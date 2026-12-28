@@ -1,8 +1,40 @@
 # Now
 
-**Updated: 2026-12-28 10:30 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
+**Updated: 2026-12-28 10:34 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
 The role and its limits: `docs/operations/SUPERVISOR_MANDATE.md`. The script and the mandate are in `dev` since #1390;
 FD-64 to FD-69 are in `dev` since carrier 1 (#1391).
+
+## Eight hours without the founder (28 December, 10:33 to about 18:30; goes before everything below)
+
+The founder, to session 5: work goes on without them. **Nobody waits; nobody asks them.** Their words in translation:
+
+- **Without asking:** push forward everything that stands in `KERNEL.md`, `LEAVES.md` and `UI_ENGINE.md`: build, test, merge. A pure move merges on the machine's five conditions and green CI. A kernel change merges after a second session's run and green CI (FD-63). A new lasting name is read by `F`; no answer: it stays on its branch, take the next thing. Repairs, internal names, order and division of work are ours.
+- **Not without the founder:** changing a reference picture, or anything that changes the visible look (prepare it, don't release it) · a new stored name or shape that a live site WRITES (reading is fine) · changing the definition of a guard counter or a measure, or raising one · anything that goes out: messages to customers, money, real service keys, customer sites · releases on karbaft.ir beyond today's rules · anything that doesn't fit the three documents.
+- **If you meet one of these:** don't stop. Put it aside, write one line for "Waiting for the founder" below (`Handover: PATH | for: 5 | run: waits for the founder: WHY`), take the next piece.
+- **If `dev` turns red:** that change is taken back, not patched over. **If the live site has a problem:** the version before it goes back on, and everything stops until the founder is here.
+
+How session 5 reads it, so that nobody has to guess: a counter may not stand higher in `dev` after a merge than before it; a piece that needs a raise first looks for a way without one. A claim file for new kernel lines (`crates/core/line-budget`) is the ordinary way and no raise; `CORE_LINE_BUDGET` and `LINES_IN_A_CIRCLE` are not touched upwards. A version may go to karbaft.ir only if no reference picture and no page at rest looks different. New pieces that nobody can store yet may bring new reference pictures of their own; an existing one never changes. A new outside library waits. **Every move is allowed for this time, row by row of LEAVES.md;** until `scripts/move-only` is proven, a move gets a second session's run like everything else.
+
+**The one queue** (session 1 merges; `4` joins when the founder has said so in its own window): v0.18.41 small (#1446, in test) · `claude/next-small` (`module-db-1`, `module-texts-2` to `-5`; `13`) · then what changes no look: the header in a pack `85d85c23e`, same bytes #1432, the six numbers #1419, the map `claude/server-kernel-map`, focus #1429, documents `docs/fd80-to-83` · then P1, line A, `drift`, form fields, the free value, each reading only, each when its second run is green and no counter rises. From the start of a version's test until its tag nobody else merges.
+
+| Who | Now | Then |
+|---|---|---|
+| `contract-crate` | the door without any raise: the old definition of the language count back; circle, raw calls and SQLite types not above `dev`; a way to register less for the new one, if there is an honest one (`F`) | if it can't be done without a raise: aside, then row "Tasks and colleagues' work" |
+| `mcp` | P1 without a raise: one SDK name that no module uses goes for `Caller`; the circle not above `dev`; F's three points | row "Keys and MCP" |
+| `shop` | its eight test parts for every version | row "Search engines": closed doors to zero first; the shop's file after the door |
+| `provision-fixes` | row "Offers and demo links" | row "Members and plans", doors only |
+| `modular` | the map's second reading; the trial of a new module on `dev` | row "Content plan" |
+| `steward worker 2` | row "Visitor numbers", doors only | row "Notices and inbox", doors only |
+| `module-db`, `module-texts` | as written further below | |
+| `contract-file` | packs for every version; `scripts/move-only` with planted faults | review by `7` |
+| `CI throughput`, `Mbaneshi karbaft` | their test parts for every version | `Mbaneshi karbaft`: form fields, reading only |
+| `cell-spec`, `cell-design` | line A and `drift`, reading only, the circle not above `dev` | the next capability of UI_ENGINE.md in their column |
+| `engine-spec`, `export` | the free value and what refuses or warns | `export`: weight of a page as Rust renders it, warns only |
+| `15`, `13` | second runs, never of their own pieces | |
+| `Karbaft platform audit` | two faults in shared parts; screens from data; what changes the look is prepared only | |
+| `2` | the eye: one line of verdict for every prepared picture | motion as data, with F's three answers |
+
+A row is done when both its numbers are zero; a piece counts when at least one of them is lower and none is higher. Take the closed doors first: replace a kernel name outside `core::sdk` by one a module may use already. A door that needs a new SDK name is written down for `F`, not opened.
 
 ## Direction: technical debt first (FD-73, the founder, 28 December, 03:06)
 
@@ -239,10 +271,19 @@ Before any run whose result counts: `git ls-files -z crates themes | xargs -0 to
 
 ## Waiting for the founder
 
-- One line typed in session 3's own window, so that it may change `.claude/CLAUDE.md`.
-- Later, one at a time, each when it is tested: the setup link (second session's run is green) · the dashboard loading one language · hook C · the kernel without the page builder ·
-  a new module starts off · one engine that builds a site · the switch `CI_MAC_GATE`. Parked features come after the debt.
-- Held by session 5: #1297, #1307, #1353 · #851 · #1003 and everything on it · the kernel as nine parts, on paper only · versions for module tables (#605) · shops in euro.
+One line each, for their return at about 18:30. Add yours by a `Handover` line for: 5.
+
+1. A line in session 3's window: "write FD-82 and FD-83 into CLAUDE.md" (the rule of the one merger).
+2. A yes in session 4's window: second merger, pure moves only.
+3. v0.18.42, the look: 18 reference pictures, before and after, in `CI throughput`'s window.
+4. `hold`: stays outside `dev` for now? (session 5's view: yes)
+5. The dashboard's new look: cream or grey ground (`claude/dashboard-look`).
+6. The whole card as one link: two pictures (#1434).
+7. Nineteen dashboard pages on a phone and their common states; the sales desk's four pictures (`claude/pages-lane-f-states`, export's `238220ea6`).
+8. The document reader's two libraries (#1431): `landlock`, `seccompiler`.
+9. In their own windows: `accounts` (a container without network), `Karbaft architecture review` (pushing the list of 34 faults), `Mbaneshi karbaft` (one card).
+10. A picture test that sees small changes on long pages (an absolute limit beside the ratio): changes a measure.
+11. Closing the old requests that are finished.
 
 ## What is allowed
 
