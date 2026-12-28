@@ -1,6 +1,6 @@
 # Now
 
-**Updated: 2026-12-29 00:38 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
+**Updated: 2026-12-29 00:55 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
 
 **The repository stays PUBLIC (the founder, 28 December, evening).** In no commit, pull request, issue or document: a customer's name, a price, personal data, a key, the inside address of a server, a weakness. Those go to session 5 alone, never into git.
 The role and its limits: `docs/operations/SUPERVISOR_MANDATE.md`. What stood here before 20:49 is in the history of this branch.
@@ -116,7 +116,7 @@ A design may be written while the piece before it is being built; code of two pi
 |---|---|---|
 | v0.18.48 | #1486 | live since 20:24 |
 | v0.18.49 | #1487, 456e93afd: the owner's door, `Find` and `Records`, the Bale repair, Languages | **live since 23:01** (merged 22:55, dev d9ebe09f4; 22 parts, 11,163 tests, two parts repeated by other machines with the same counts) |
-| v0.18.50 | #1494, 460489e65: the four small names, who may call, the measures' crate, the tests for the planted faults, two repaired tests, names out of the documents | **merged 29 December 00:06** with the new `ci-merge`, its first real merge (judge daaded2dd, read by `7`); dev 74aa320a2, tree fed8fe0a as tested; 22 parts, 11,190 tests, four parts repeated by other machines with the same counts; first pass 15 min 8 s on five machines (v0.18.49: 25 min 52 s). **Not installed yet:** waits for `contract-file`'s there-and-back v0.18.49 <-> v0.18.50 |
+| v0.18.50 | #1494, 460489e65: the four small names, who may call, the measures' crate, the tests for the planted faults | **live since 00:52 on 29 December** (merged 00:06, dev 74aa320a2; 22 parts, 11,190 tests; there and back from v0.18.49 passed). For karbaft.ir the there-and-back test runs beside the whole test and doesn't hold the install (the founder, 29 December, about 00:50); for a customer's site it comes first |
 | v0.18.51 | leads' and work's count for the morning brief without their own SQL, the licences check without the SQLite type (raw 372 -> 370, SQLite-only 497 -> 493, types 304 -> 302), the list of the 68 pages | **frozen: #1497, e897184a2, tree f729ff2c**; `15` and `steward worker 3` have run it (6,471 generated rows the same, seven planted faults red); the whole test comes now. The visits page from its document is ready (5e88732b5) but NOT in it: the founder decides how its weight is measured |
 | v0.18.52 | the stamp **and** the causes for bookings and leads, together and with nothing else, as the founder approved it (`docs/architecture/shape-stamp.md`, 5d1771d3a) | `7` has read fa13e71cd: the stamp holds; the causes need one correction first: only bookings and leads get one, orders come a version later as the design says, everything else stays empty until it is decided by name (the log can't be rewritten). Then the new head: `7` reads it, `15` runs it and goes there and back |
 | v0.18.53 | whatever of these is finished: registering, first step (`modular`, f0e8a141b, `F` has said yes, `steward worker 1` runs it) · the visits page · the country file's first step (`provision-fixes`) · #1495, light checks on GitHub | being prepared; what isn't ready stays behind |
