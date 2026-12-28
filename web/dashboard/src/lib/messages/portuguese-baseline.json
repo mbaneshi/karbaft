@@ -34,7 +34,7 @@
 	"lib/messages/kit.ts": 0,
 	"lib/messages/languages.ts": 0,
 	"lib/messages/login.ts": 0,
-	"lib/messages/mcp.ts": 0,
+	"routes/mcp/messages.ts": 0,
 	"lib/messages/modules.ts": 0,
 	"lib/messages/onboarding.ts": 0,
 	"lib/messages/outbox.ts": 0,
