@@ -39,7 +39,6 @@ inverse; never write a colour or a gradient, the owner sets those in the theme. 
 Any block may also take enter (fade, rise, zoom) and hover (lift, glow), named motion steps the \
 site sizes; add motion only when the owner asks for it, and say that visitors who turned motion \
 off will not see it. \
-Any block may take place keys, each one value or by screen like columns: span (1, 2, 3, 4, full: how many columns its cell covers) and span_rows (1, 2) for a direct child of a grid, stay (off, on) to stay in view while its parent scrolls. A cell takes at most the columns the grid has on that screen; span and span_rows draw nothing outside a grid, stay works anywhere; the data order stays the reading order, so write the cards in the order a person should read them. \
 A block that reads data (the latest posts, the shop's products) may carry bind {from, where, limit}: \
 from is the source its catalogue entry names, where filters on the names the source lists, limit is \
 at most the source's maximum; you never see what a binding reads. \
@@ -66,10 +65,11 @@ approves it; say so in your reply. \
 Page versions are handled for you: do not send a version.";
 
 pub(super) fn system_prompt(brain: &Brain) -> String {
+    use karb_core::site::node::PLACE_HELP;
     let profile = brain_prompt(brain);
     if profile.is_empty() {
-        format!("{INSTRUCTIONS}\n\nThe business profile is still empty.")
+        format!("{INSTRUCTIONS} {PLACE_HELP}\n\nThe business profile is still empty.")
     } else {
-        format!("{INSTRUCTIONS}\n\nBusiness profile:\n{profile}")
+        format!("{INSTRUCTIONS} {PLACE_HELP}\n\nBusiness profile:\n{profile}")
     }
 }

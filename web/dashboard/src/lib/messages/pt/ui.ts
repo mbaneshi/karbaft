@@ -22,6 +22,8 @@ export const UI = {
 	blockStyle: 'Aspeto do bloco',
 	blockMotion: 'Movimento',
 	blockPlace: 'Lugar no contentor',
+	keptPlace: 'Este bloco tem uma definição de lugar (colunas, linhas ou ficar à vista). Esta versão mantém-na como está: não pode ser alterada, apenas removida.',
+	removeKeptPlace: 'Remover a definição de lugar',
 	bindData: 'Dados',
 	bindLimit: 'Quantos',
 	bindWhere: 'Apenas estes',

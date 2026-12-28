@@ -1,0 +1,772 @@
+# Every command (name, permission, autonomy) and every record type (module, type)
+# of a build with the default features plus mcp, charges, content and channels,
+# as they were on 2026-12-27. Compared by tests/names_list.rs.
+# A new name: add its line by hand. A line that is gone or changed fails the
+# test: a stored name (event log, roles, pack seeds, waiting proposals, page
+# content) must keep resolving. Do not rename here; ADR 0022 says how.
+#
+# These are today's SHORT names, kept as a tripwire only. Listing a name here is
+# not approval of it: module-qualified names (ADR 0022) are not settled, and when
+# they land each old name stays here as the alias it becomes.
+block actions
+block appointments_services
+block before_after
+block booking
+block box
+block button
+block cards
+block contact
+block divider
+block drawing
+block facts
+block faq
+block footer
+block form
+block frame
+block gallery
+block grid
+block header
+block heading
+block hero
+block hours
+block icon
+block image
+block image_text
+block licenses_search
+block paragraph
+block posts
+block rail
+block services
+block shop_products
+block stack
+block stage
+block steps
+block team
+block testimonials
+block text
+blockstyle box align
+blockstyle box gap
+blockstyle box height
+blockstyle box justify
+blockstyle box pad
+blockstyle box radius
+blockstyle box scrim
+blockstyle box surface
+blockstyle button size
+blockstyle frame align
+blockstyle grid align
+blockstyle grid columns
+blockstyle grid flow
+blockstyle grid gap
+blockstyle grid tracks
+blockstyle heading size
+blockstyle icon size
+blockstyle paragraph size
+blockstyle rail align
+blockstyle rail columns
+blockstyle rail gap
+blockstyle stack align
+blockstyle stack direction
+blockstyle stack gap
+blockstyle stack justify
+command alias.create alias:write ask
+command alias.delete alias:write ask
+command alias.update alias:write ask
+command appointment.approve_and_tell booking:write ask
+command appointment.book booking:write ask
+command appointment.cancel_by_link appointment:visit never
+command appointment.confirm appointment:visit never
+command appointment.day booking:read auto
+command appointment.find_slots appointment:visit auto
+command appointment.hold appointment:visit never
+command appointment.hold.expire appointment:system never
+command appointment.hours.get availability_rule:read ask
+command appointment.hours.set availability_rule:write ask
+command appointment.low_slots appointment:system never
+command appointment.release_hold appointment:system never
+command appointment.remind appointment:system never
+command appointment.reschedule booking:write ask
+command appointment.run_due appointment:system never
+command appointment.set_status booking:write ask
+command appointment.upcoming booking:read auto
+command availability_override.create availability_override:write ask
+command availability_override.delete availability_override:write ask
+command availability_override.update availability_override:write ask
+command availability_rule.create availability_rule:write ask
+command availability_rule.delete availability_rule:write ask
+command availability_rule.update availability_rule:write ask
+command booking_settings.create booking_settings:write ask
+command booking_settings.delete booking_settings:write ask
+command booking_settings.update booking_settings:write ask
+command booking.create booking:write ask
+command booking.delete booking:write ask
+command booking.erase booking:erase never
+command booking.update booking:write ask
+command brief.send brief:system never
+command changeset.approve changeset:approve never
+command changeset.reject changeset:approve never
+command channel_profile.create channel_profile:write ask
+command channel_profile.delete channel_profile:write ask
+command channel_profile.update channel_profile:write ask
+command channels_message.create channels_message:write ask
+command channels_message.delete channels_message:write ask
+command channels_message.erase channels_message:erase never
+command channels_message.find channels_message:read auto
+command channels_message.read channels_message:read auto
+command channels_message.update channels_message:write ask
+command channels_thread.create channels_thread:write ask
+command channels_thread.delete channels_thread:write ask
+command channels_thread.erase channels_thread:erase never
+command channels_thread.find channels_thread:read auto
+command channels_thread.read channels_thread:read auto
+command channels_thread.update channels_thread:write ask
+command channels.mark_read channels:read never
+command channels.reply channels:send ask
+command channels.send channels:send ask
+command channels.thread channels:read never
+command channels.threads channels:read never
+command charges_building.create charges_building:write ask
+command charges_building.delete charges_building:write ask
+command charges_building.update charges_building:write ask
+command charges_lease.create charges_lease:write ask
+command charges_lease.delete charges_lease:write ask
+command charges_lease.update charges_lease:write ask
+command charges_tenant.create charges_tenant:write ask
+command charges_tenant.delete charges_tenant:write ask
+command charges_tenant.update charges_tenant:write ask
+command charges_unit.create charges_unit:write ask
+command charges_unit.delete charges_unit:write ask
+command charges_unit.update charges_unit:write ask
+command charges.charge.add charges_ledger:write never
+command charges.expense.add charges_ledger:write never
+command charges.expense.list charges_ledger:read never
+command charges.expense.reverse charges_ledger:write never
+command charges.leases.ending charges_ledger:read never
+command charges.line.reverse charges_ledger:write never
+command charges.month.post charges_ledger:write never
+command charges.month.preview charges_ledger:read never
+command charges.month.view charges_ledger:read never
+command charges.payment.record charges_ledger:write never
+command charges.reminder.send charges_ledger:write ask
+command charges.retention charges_tenant:system never
+command charges.setup.leases charges_lease:write never
+command charges.setup.units charges_unit:write never
+command charges.tenant.erase charges_tenant:write never
+command charges.unit.account charges_ledger:read never
+command colleagues.end_turns colleagues:system never
+command composition.create composition:write ask
+command composition.delete composition:write ask
+command composition.remove page:write ask
+command composition.save page:write ask
+command composition.update composition:write ask
+command content.plan.add content:publish never
+command content.plan.cancel content:publish never
+command content.plan.move content:publish never
+command content.plan.week content:publish never
+command content.post.send content:publish ask
+command content.publication.claim content:deliver never
+command content.publication.finish content:deliver never
+command content.publication.list content:publish never
+command content.publication.record content:record never
+command crm_activity.create crm_activity:write ask
+command crm_activity.delete crm_activity:write ask
+command crm_activity.update crm_activity:write ask
+command crm_business.create crm_business:write ask
+command crm_business.delete crm_business:write ask
+command crm_business.update crm_business:write ask
+command crm_contact.create crm_contact:write ask
+command crm_contact.delete crm_contact:write ask
+command crm_contact.erase crm_contact:erase never
+command crm_contact.update crm_contact:write ask
+command crm_growth_asset.create crm_growth_asset:write ask
+command crm_growth_asset.delete crm_growth_asset:write ask
+command crm_growth_asset.update crm_growth_asset:write ask
+command crm_offer_reply.create crm_offer_reply:write ask
+command crm_offer_reply.delete crm_offer_reply:write ask
+command crm_offer_reply.erase crm_offer_reply:erase never
+command crm_offer_reply.intake crm_offer_reply:intake auto
+command crm_offer_reply.update crm_offer_reply:write ask
+command crm_opportunity.create crm_opportunity:write ask
+command crm_opportunity.delete crm_opportunity:write ask
+command crm_opportunity.update crm_opportunity:write ask
+command crm_outreach_draft.create crm_outreach_draft:write ask
+command crm_outreach_draft.delete crm_outreach_draft:write ask
+command crm_outreach_draft.update crm_outreach_draft:write ask
+command crm_outreach_settings.create crm_outreach_settings:write ask
+command crm_outreach_settings.delete crm_outreach_settings:write ask
+command crm_outreach_settings.update crm_outreach_settings:write ask
+command crm_site_audit.create crm_site_audit:write ask
+command crm_site_audit.delete crm_site_audit:write ask
+command crm_site_audit.erase crm_site_audit:erase never
+command crm_site_audit.update crm_site_audit:write ask
+command crm.contact.closed crm_business:read never
+command crm.demo_link.open crm:demo_open never
+command crm.first_contact.prepare crm_opportunity:read never
+command crm.first_contact.sent crm_opportunity:write never
+command crm.first_contact.starters crm_growth_asset:write never
+command crm.import crm:manage never
+command crm.log_activity crm_activity:write ask
+command crm.next_step.set crm_opportunity:write never
+command crm.notice.clients crm_outreach:approve never
+command crm.notice.feed crm:system never
+command crm.notice.preview crm_outreach:approve never
+command crm.notice.result crm_outreach:approve never
+command crm.notice.send crm_outreach:approve never
+command crm.notice.stop crm_outreach:approve never
+command crm.offer.follow_up crm:system never
+command crm.offer.list crm_opportunity:read never
+command crm.offer.nudge crm_opportunity:write ask
+command crm.offer.opened crm:offer_open never
+command crm.offer.preview crm_opportunity:read never
+command crm.offer.ready crm_opportunity:write never
+command crm.offer.save crm_opportunity:write never
+command crm.offer.sent crm_opportunity:write never
+command crm.offer.states crm_opportunity:read never
+command crm.offer.withdraw crm_opportunity:write never
+command crm.opportunity.attach_demo crm_opportunity:write ask
+command crm.opportunity.mark_won crm_opportunity:write ask
+command crm.outreach.approve crm_outreach:approve never
+command crm.outreach.check crm_outreach_draft:write auto
+command crm.outreach.draft crm_outreach_draft:write auto
+command crm.outreach.erase crm_outreach:approve never
+command crm.outreach.log_reply crm_outreach_draft:write ask
+command crm.outreach.mark_sent crm_outreach:approve never
+command crm.outreach.reconcile crm_outreach_draft:write auto
+command crm.outreach.reject crm_outreach_draft:write ask
+command crm.outreach.settings_set crm_outreach_settings:write never
+command crm.payment.record crm_payment:write never
+command crm.payment.void crm_payment:write never
+command crm.payments crm_opportunity:read never
+command crm.prospect.file crm:prospect ask
+command crm.pulse.run crm:system never
+command crm.referral.ask crm:system never
+command crm.stage_history crm_opportunity:read never
+command document.get page:read never
+command document.history page:read never
+command document.pin page:write ask
+command document.revert page:write ask
+command document.unpin page:write ask
+command engine.approval.decide engine:approve never
+command engine.approval.list engine:approve never
+command engine.assistant.set engine:control never
+command engine.budget.raise_today engine:budget never
+command engine.documents.set engine:control never
+command engine.hold_outbox engine:control never
+command engine.pause_agents engine:control never
+command engine.pause_role engine:control never
+command engine.run.start engine:run never
+command engine.workflow.list engine:workflows never
+command engine.workflow.set engine:workflows never
+command entitlement.expire entitlement:system never
+command entitlement.grant entitlement:grant never
+command entitlement.purchase entitlement:purchase never
+command faq_item.create faq_item:write ask
+command faq_item.delete faq_item:write ask
+command faq_item.update faq_item:write ask
+command fleet_customer_site.create fleet_customer_site:write ask
+command fleet_customer_site.delete fleet_customer_site:write ask
+command fleet_customer_site.update fleet_customer_site:write ask
+command fleet_demo.create fleet_demo:write ask
+command fleet_demo.delete fleet_demo:write ask
+command fleet_demo.update fleet_demo:write ask
+command fleet_site_request.create fleet_site_request:write ask
+command fleet_site_request.delete fleet_site_request:write ask
+command fleet_site_request.erase fleet_site_request:erase never
+command fleet_site_request.update fleet_site_request:write ask
+command fleet.site.accept fleet:accept ask
+command fleet.site.check_certificate fleet:lifecycle ask
+command fleet.site.request fleet:request ask
+command fleet.site.resume fleet:lifecycle ask
+command fleet.site.retry fleet:accept ask
+command fleet.site.set_host fleet:lifecycle ask
+command fleet.site.stop_waiting fleet:accept ask
+command fleet.site.suspend fleet:lifecycle ask
+command inbound.process inbound:system never
+command inbox.notice inbox:system never
+command job.list job:read never
+command job.pause job:manage never
+command job.stop job:manage never
+command kb_source.create kb_source:write ask
+command kb_source.delete kb_source:write ask
+command kb_source.update kb_source:write ask
+command knowledge.search kb_source:read auto
+command lead.create lead:write ask
+command lead.delete lead:write ask
+command lead.erase lead:erase never
+command lead.find lead:read auto
+command lead.followup.check lead:read auto
+command lead.followup.claim lead:system never
+command lead.followup.due lead:system never
+command lead.followup.send lead:write ask
+command lead.intake lead:intake auto
+command lead.read lead:read auto
+command lead.update lead:write ask
+command licenses.derive licenses:manage never
+command licenses.import licenses:manage never
+command location.create location:write ask
+command location.delete location:write ask
+command location.update location:write ask
+command mcp.api.sweep mcp:system never
+command mcp.key.create mcp:manage never
+command mcp.key.list mcp:manage never
+command mcp.key.revoke mcp:manage never
+command mcp.key.revoke_for_user mcp:system never
+command modules.set_enabled modules:write ask
+command notify.link_code notify:write ask
+command outbox.delivery outbox:system never
+command outbox.retry outbox:retry never
+command outbox.send outbox:system never
+command page.add_block page:write ask
+command page.change page:write ask
+command page.create page:write ask
+command page.delete page:write ask
+command page.set_block page:write ask
+command page.update page:write ask
+command payment.reconcile payment:system never
+command plans.refund plans:refund never
+command plans.save plans:write never
+command post.create post:write ask
+command post.delete post:write ask
+command post.update post:write ask
+command proactive.scan proactive:system never
+command proposal.decide proposal:decide never
+command proposal.sweep proposal:system never
+command provider_service.create provider_service:write ask
+command provider_service.delete provider_service:write ask
+command provider_service.update provider_service:write ask
+command provider.create provider:write ask
+command provider.delete provider:write ask
+command provider.update provider:write ask
+command redirects_rule.create redirects_rule:write ask
+command redirects_rule.delete redirects_rule:write ask
+command redirects_rule.update redirects_rule:write ask
+command resource_pool.create resource_pool:write ask
+command resource_pool.delete resource_pool:write ask
+command resource_pool.update resource_pool:write ask
+command resource_unit.create resource_unit:write ask
+command resource_unit.delete resource_unit:write ask
+command resource_unit.update resource_unit:write ask
+command seo_meta.create seo_meta:write ask
+command seo_meta.delete seo_meta:write ask
+command seo_meta.update seo_meta:write ask
+command seo_site.create seo_site:write ask
+command seo_site.delete seo_site:write ask
+command seo_site.update seo_site:write ask
+command seo_tag.create seo_tag:write ask
+command seo_tag.delete seo_tag:write ask
+command seo_tag.update seo_tag:write ask
+command service_requirement.create service_requirement:write ask
+command service_requirement.delete service_requirement:write ask
+command service_requirement.update service_requirement:write ask
+command service.create service:write ask
+command service.delete service:write ask
+command service.update service:write ask
+command settings.update settings:write ask
+command shop_category.create shop_category:write ask
+command shop_category.delete shop_category:write ask
+command shop_category.update shop_category:write ask
+command shop_delivery_method.create shop_delivery_method:write ask
+command shop_delivery_method.delete shop_delivery_method:write ask
+command shop_delivery_method.update shop_delivery_method:write ask
+command shop_order.cancel shop_order:write never
+command shop_order.close_money shop_order:write never
+command shop_order.confirm_payment shop_order:write never
+command shop_order.create shop_order:write ask
+command shop_order.delete shop_order:delete ask
+command shop_order.erase shop_order:erase never
+command shop_order.intake shop_order:intake auto
+command shop_order.note_claim shop_order:system never
+command shop_order.retention shop_order:system never
+command shop_order.set_state shop_order:write never
+command shop_order.step_back shop_order:write never
+command shop_order.update shop_order:write ask
+command shop_order.waiting shop_order:count auto
+command shop_payment_claim.create shop_payment_claim:write ask
+command shop_payment_claim.delete shop_payment_claim:write ask
+command shop_payment_claim.intake shop_payment_claim:intake auto
+command shop_payment_claim.update shop_payment_claim:write ask
+command shop_product.create shop_product:write ask
+command shop_product.delete shop_product:write ask
+command shop_product.find shop_product:read auto
+command shop_product.read shop_product:read auto
+command shop_product.update shop_product:write ask
+command shop_request.create shop_request:write ask
+command shop_request.delete shop_request:write ask
+command shop_request.erase shop_request:erase never
+command shop_request.intake shop_request:intake auto
+command shop_request.update shop_request:write ask
+command shop_settings.create shop_settings:write ask
+command shop_settings.delete shop_settings:write ask
+command shop_settings.update shop_settings:write ask
+command shop.catalogue shop_product:read ask
+command shop.product shop_product:read ask
+command shop.product.check shop_product:read ask
+command studio_composition.change studio_composition:write ask
+command studio_composition.create studio_composition:write ask
+command studio_composition.delete studio_composition:write ask
+command studio_composition.update studio_composition:write ask
+command subscription.scan subscription:system never
+command translation.delete translation:write ask
+command translation.set translation:write ask
+command users.add staff:manage never
+command users.list staff:manage never
+command users.set_active staff:manage never
+command users.set_role staff:manage never
+command users.sign_in_link staff:manage never
+command wallet.hold.expire wallet:system never
+command wallet.hold.sweep wallet:system never
+command wallet.topup_request wallet:topup never
+command work_task.create work_task:write ask
+command work_task.delete work_task:write ask
+command work_task.erase work_task:erase never
+command work_task.update work_task:write ask
+command work.close work:system never
+command work.ensure work:system never
+command work.rules work:system never
+entity aliases alias
+entity appointments availability_override
+entity appointments availability_rule
+entity appointments booking
+entity appointments booking_settings
+entity appointments location
+entity appointments provider
+entity appointments provider_service
+entity appointments resource_pool
+entity appointments resource_unit
+entity appointments service
+entity appointments service_requirement
+entity channels channels_message
+entity channels channels_thread
+entity charges charges_building
+entity charges charges_lease
+entity charges charges_tenant
+entity charges charges_unit
+entity content channel_profile
+entity crm crm_activity
+entity crm crm_business
+entity crm crm_contact
+entity crm crm_growth_asset
+entity crm crm_offer_reply
+entity crm crm_opportunity
+entity crm crm_outreach_draft
+entity crm crm_outreach_settings
+entity crm crm_site_audit
+entity faq faq_item
+entity fleet fleet_customer_site
+entity fleet fleet_demo
+entity fleet fleet_site_request
+entity knowledge kb_source
+entity leads lead
+entity redirects redirects_rule
+entity seo seo_meta
+entity seo seo_site
+entity seo seo_tag
+entity shop shop_category
+entity shop shop_delivery_method
+entity shop shop_order
+entity shop shop_payment_claim
+entity shop shop_product
+entity shop shop_request
+entity shop shop_settings
+entity site composition
+entity site page
+entity site post
+entity studio studio_composition
+entity work work_task
+job appointments appointments.due appointment.run_due
+job appointments appointments.low_slots appointment.low_slots
+job charges charges.retention charges.retention
+job crm crm.notice.feed crm.notice.feed
+job crm crm.pulse crm.pulse.run
+job mcp mcp.api_sweep mcp.api.sweep
+job shop shop.order_retention shop_order.retention
+permission alias:read
+permission alias:write
+permission appointment:system
+permission appointment:visit
+permission availability_override:read
+permission availability_override:write
+permission availability_rule:read
+permission availability_rule:write
+permission booking_settings:read
+permission booking_settings:write
+permission booking:erase
+permission booking:read
+permission booking:write
+permission brief:system
+permission changeset:approve
+permission channel_profile:read
+permission channel_profile:write
+permission channels_message:erase
+permission channels_message:read
+permission channels_message:write
+permission channels_thread:erase
+permission channels_thread:read
+permission channels_thread:write
+permission channels:read
+permission channels:send
+permission charges_building:read
+permission charges_building:write
+permission charges_lease:read
+permission charges_lease:write
+permission charges_ledger:read
+permission charges_ledger:write
+permission charges_tenant:read
+permission charges_tenant:system
+permission charges_tenant:write
+permission charges_unit:read
+permission charges_unit:write
+permission colleagues:system
+permission composition:read
+permission composition:write
+permission content:deliver
+permission content:publish
+permission content:record
+permission crm_activity:read
+permission crm_activity:write
+permission crm_business:read
+permission crm_business:write
+permission crm_contact:erase
+permission crm_contact:read
+permission crm_contact:write
+permission crm_growth_asset:read
+permission crm_growth_asset:write
+permission crm_offer_reply:erase
+permission crm_offer_reply:intake
+permission crm_offer_reply:read
+permission crm_offer_reply:write
+permission crm_opportunity:read
+permission crm_opportunity:write
+permission crm_outreach_draft:read
+permission crm_outreach_draft:write
+permission crm_outreach_settings:read
+permission crm_outreach_settings:write
+permission crm_outreach:approve
+permission crm_payment:write
+permission crm_site_audit:erase
+permission crm_site_audit:read
+permission crm_site_audit:write
+permission crm:demo_open
+permission crm:manage
+permission crm:offer_open
+permission crm:prospect
+permission crm:system
+permission engine:approve
+permission engine:budget
+permission engine:control
+permission engine:run
+permission engine:workflows
+permission entitlement:grant
+permission entitlement:purchase
+permission entitlement:system
+permission faq_item:read
+permission faq_item:write
+permission fleet_customer_site:read
+permission fleet_customer_site:write
+permission fleet_demo:read
+permission fleet_demo:write
+permission fleet_site_request:erase
+permission fleet_site_request:read
+permission fleet_site_request:write
+permission fleet:accept
+permission fleet:lifecycle
+permission fleet:request
+permission inbound:system
+permission inbox:system
+permission job:manage
+permission job:read
+permission kb_source:read
+permission kb_source:write
+permission lead:erase
+permission lead:intake
+permission lead:read
+permission lead:system
+permission lead:write
+permission licenses:manage
+permission location:read
+permission location:write
+permission mcp:manage
+permission mcp:system
+permission modules:write
+permission notify:write
+permission outbox:retry
+permission outbox:system
+permission page:read
+permission page:write
+permission payment:system
+permission plans:refund
+permission plans:write
+permission post:read
+permission post:write
+permission proactive:system
+permission proposal:decide
+permission proposal:system
+permission provider_service:read
+permission provider_service:write
+permission provider:read
+permission provider:write
+permission redirects_rule:read
+permission redirects_rule:write
+permission resource_pool:read
+permission resource_pool:write
+permission resource_unit:read
+permission resource_unit:write
+permission seo_meta:read
+permission seo_meta:write
+permission seo_site:read
+permission seo_site:write
+permission seo_tag:read
+permission seo_tag:write
+permission service_requirement:read
+permission service_requirement:write
+permission service:read
+permission service:write
+permission settings:write
+permission shop_category:read
+permission shop_category:write
+permission shop_delivery_method:read
+permission shop_delivery_method:write
+permission shop_order:count
+permission shop_order:delete
+permission shop_order:erase
+permission shop_order:intake
+permission shop_order:read
+permission shop_order:system
+permission shop_order:write
+permission shop_payment_claim:intake
+permission shop_payment_claim:read
+permission shop_payment_claim:write
+permission shop_product:read
+permission shop_product:write
+permission shop_request:erase
+permission shop_request:intake
+permission shop_request:read
+permission shop_request:write
+permission shop_settings:read
+permission shop_settings:write
+permission staff:manage
+permission studio_composition:read
+permission studio_composition:write
+permission subscription:system
+permission translation:write
+permission wallet:system
+permission wallet:topup
+permission work_task:erase
+permission work_task:read
+permission work_task:write
+permission work:system
+settings ai
+settings brain
+settings brief
+settings chrome
+settings header
+settings layout
+settings notify
+settings phone
+settings proactive
+settings public_sample
+settings site
+settings task_rules
+settings theme
+style align
+style columns
+style direction
+style enter
+style flow
+style gap
+style height
+style hide_below
+style hide_from
+style hover
+style justify
+style pad
+style radius
+style scrim
+style size
+style space_after
+style space_block
+style span
+style span_rows
+style stay
+style surface
+style tracks
+style width
+subscription content content.post.created post.created content.publication.record
+subscription content content.post.updated post.updated content.publication.record
+subscription crm crm.offer.interest crm_offer_reply.created crm.offer.follow_up
+subscription crm crm.referral.created crm_opportunity.created crm.referral.ask
+subscription crm crm.referral.updated crm_opportunity.updated crm.referral.ask
+subscription leads leads.follow_up lead.created lead.followup.due
+subscription mcp mcp.password_changed user.password_changed mcp.key.revoke_for_user
+subscription mcp mcp.user_link_issued user.link_issued mcp.key.revoke_for_user
+subscription mcp mcp.user_switched_off user.switched_off mcp.key.revoke_for_user
+subscription shop shop.claim_note shop_payment_claim.created shop_order.note_claim
+variant actions band
+variant actions inline
+variant appointments_services cards
+variant appointments_services list
+variant before_after side-by-side
+variant before_after stacked
+variant booking default
+variant box banner
+variant box card
+variant box default
+variant button default
+variant cards grid
+variant cards list
+variant cards strip
+variant contact card
+variant contact split
+variant divider default
+variant drawing default
+variant facts cells
+variant facts line
+variant facts rows
+variant faq accordion
+variant faq open
+variant footer columns
+variant footer simple
+variant form compact
+variant form default
+variant frame browser
+variant frame phone
+variant gallery grid
+variant gallery scroll
+variant grid default
+variant header bar
+variant header centered
+variant heading default
+variant hero centered
+variant hero plain
+variant hero split
+variant hours compact
+variant hours table
+variant icon default
+variant image contained
+variant image wide
+variant image_text image-end
+variant image_text image-start
+variant licenses_search default
+variant paragraph default
+variant paragraph lead
+variant paragraph marker
+variant paragraph muted
+variant paragraph price
+variant paragraph strong
+variant posts cards
+variant posts list
+variant rail default
+variant rail slider
+variant services cards
+variant services list
+variant shop_products grid
+variant shop_products strip
+variant stack default
+variant stage default
+variant steps default
+variant team grid
+variant team list
+variant testimonials cards
+variant testimonials quote
+variant text default
+variant text lead

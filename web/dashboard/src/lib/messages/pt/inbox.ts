@@ -4,7 +4,6 @@ export const INBOX = {
 	sources: {
 		proposal: 'Proposta do assistente',
 		changeset: 'Alteração de página',
-		crm_outreach_draft: 'Mensagem pronta a enviar'
 	} as Record<string, string>,
 	approve: 'Aprovar',
 	reject: 'Rejeitar',

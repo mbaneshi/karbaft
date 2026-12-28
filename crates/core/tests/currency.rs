@@ -108,26 +108,32 @@ async fn a_rial_site_needs_no_key_and_says_nothing_without_one() {
 }
 
 #[tokio::test]
-async fn a_site_from_before_the_row_is_rial_whatever_the_config_says() {
+async fn a_site_from_before_the_row_stays_rial_and_gets_no_row() {
     let (_d, pool) = site().await;
     used(&pool).await;
-    assert_eq!(
-        store_currency(&pool, Some(EUR)).await.unwrap(),
-        CurrencyNote::KeptStored {
-            stored: IRR,
-            wanted: Some(EUR)
-        }
-    );
-    assert_eq!(read(&pool).await, IRR);
-    assert_eq!(rows(&pool).await, 1, "the rial row is written, once");
+    // Three starts with a key that asks for euro: reported each time.
+    for _ in 0..3 {
+        assert_eq!(
+            store_currency(&pool, Some(EUR)).await.unwrap(),
+            CurrencyNote::KeptStored {
+                stored: IRR,
+                wanted: Some(EUR)
+            }
+        );
+        assert_eq!(read(&pool).await, IRR);
+        assert_eq!(rows(&pool).await, 0, "nothing is written");
+    }
 }
 
 #[tokio::test]
-async fn a_site_from_before_the_row_without_a_key_gets_rial() {
+async fn a_site_from_before_the_row_without_a_key_says_and_writes_nothing() {
     let (_d, pool) = site().await;
     used(&pool).await;
-    assert_eq!(
-        store_currency(&pool, None).await.unwrap(),
-        CurrencyNote::Written(IRR)
-    );
+    for wanted in [None, Some(IRR)] {
+        assert_eq!(
+            store_currency(&pool, wanted).await.unwrap(),
+            CurrencyNote::Unchanged
+        );
+    }
+    assert_eq!(rows(&pool).await, 0);
 }

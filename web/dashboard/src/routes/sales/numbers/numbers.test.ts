@@ -13,7 +13,7 @@ vi.mock('$lib/api/entities', async (orig) => {
 
 import * as entities from '$lib/api/entities';
 import * as mods from '$lib/api/modules';
-import { SALES } from '$lib/messages/sales';
+import { SALES } from '../messages';
 import type { EntityRow, ModuleInfo } from '$lib/types';
 import { DAYS, GOAL_WON, WEEKS, addDays, atStage, bySource, commercial, conversions, daily, lastDays, totals, weekStart, weekly } from './logic';
 import Numbers from './+page.svelte';

@@ -1,0 +1,3 @@
+# A stored piece that does not read is logged by its row and the place reading
+# failed, never with serde's message, which can quote the piece's text.
+4

@@ -473,6 +473,20 @@ describe('section and block style (UI primitives stage 3b)', () => {
 			expect(looks.map((d) => d.open)).toEqual([false, false]);
 		});
 
+		it('a stored place setting with no control is shown as kept, and can only be removed', async () => {
+			const kept = { ...styled, 'x-style-kept': ['span', 'span_rows', 'stay'] };
+			const value = reactive({
+				sections: [{ blocks: [{ ...block('b-aaaaaaaa', 'text', {}), style: { span: '2', stay: 'on', hide_from: 'desktop' } } as Record<string, unknown>] }]
+			});
+			render(Blocks, { id: 'f-doc', label: 'محتوا', field: kept, value: value as never });
+			expect(screen.getByText(UI.keptPlace)).toBeInTheDocument();
+			expect(screen.queryByText(UI.blockPlace)).toBeNull();
+			expect(screen.queryByText(UI.unreadStyle)).toBeNull();
+			expect(value.sections[0].blocks[0].style).toEqual({ span: '2', stay: 'on', hide_from: 'desktop' });
+			await fireEvent.click(screen.getByRole('button', { name: UI.removeKeptPlace }));
+			expect(value.sections[0].blocks[0].style).toEqual({ hide_from: 'desktop' });
+		});
+
 		it('an older server without a motion form shows no motion fold', () => {
 			const value = reactive({ sections: [{ blocks: [block('b-aaaaaaaa', 'text', {})] }] });
 			render(Blocks, { id: 'f-doc', label: 'محتوا', field: styled, value: value as never });

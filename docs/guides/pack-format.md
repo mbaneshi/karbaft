@@ -2,8 +2,11 @@
 
 A pack seeds a site: `karb pack apply <name-or-dir> [--dry-run]`. It only
 adds what is missing; the owner's edits are kept. Top-level keys: `id`,
-`version`, `modules`, `theme`, `languages`, `brain`, `site`, `chrome`, `pages`, `posts`,
+`version`, `modules`, `theme`, `languages`, `brain`, `site`, `chrome`, `header`, `phone`, `pages`, `posts`,
 `posts_in`, `plans`, `seed`, `imports`. Images live in `media/` next to `pack.json` (see `crates/server/src/pack.rs`).
+`header` is the settings group of that name (`{"stay": true}` keeps the header in view from the tablet screen up).
+`header` and `phone` land on a new site only: a site at work keeps its look, and a dry run prints `= header header (not applied, the site is already running)`.
+A release older than the key refuses a `pack.json` that has it.
 Made-up content lives in a second file, `demo.json`, and needs `--demo` (see "Demo data" below).
 
 ## Modules
@@ -63,7 +66,7 @@ with `pack needs module <id>` before writing anything.
   own command, recorded in the ledger). Fix the pack and apply again: the rows
   already made are kept and apply continues from the failed one.
 - A dry run prints `+ seed <type> <key>` (would add) or `= seed <type> <key>` (there).
-- Not for seeding a settings group; those have their own keys (`site`, `chrome`, `brain`).
+- Not for seeding a settings group; those have their own keys (`site`, `chrome`, `header`, `phone`, `brain`).
 
 ```json
 "seed": [

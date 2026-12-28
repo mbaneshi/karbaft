@@ -5,14 +5,15 @@
 //! until an order is placed. None of these pages is in the sitemap, and each
 //! asks not to be indexed.
 
+use crate::address;
 use crate::cart::{self, Delivery, Line, Problem};
 use crate::order::{
-    MAX_CLAIMS, Order, OrderState, PROVINCES, PaymentClaim, PaymentMethod, PaymentState,
-    TOKEN_BYTES, hash, is_token, real_card,
+    MAX_CLAIMS, Order, OrderState, PaymentClaim, PaymentMethod, PaymentState, TOKEN_BYTES, hash,
+    is_token, real_card,
 };
 use karb_core::sdk::{
-    Lang, ModuleBuilder, PageError, PageFuture, PageInput, PublicPage, Read, Value, anyhow, json,
-    sqlx,
+    Lang, ModuleBuilder, PageError, PageFuture, PageInput, PublicPage, Read, Value, anyhow,
+    country_in, json, sqlx,
 };
 
 /// The order pages' fixed wording, `[fa, ar, en]`.
@@ -144,6 +145,14 @@ const WORDING: &[(&str, [&str; 3])] = &[
             "کد پستی ده رقم است.",
             "الرمز البريدي عشرة أرقام.",
             "A postal code has ten digits.",
+        ],
+    ),
+    (
+        "shop.order.postal_bad_pt",
+        [
+            "کد پستی چهار رقم، خط تیره و سه رقم است: 1000-001",
+            "الرمز البريدي أربعة أرقام ثم شرطة ثم ثلاثة: 1000-001",
+            "A postal code looks like 1000-001.",
         ],
     ),
     (
@@ -656,7 +665,9 @@ async fn form(
     data["ordering"] = json!(cart::ordering(read.conn()).await.map_err(failed)?);
     data["action"] = json!(format!("/checkout/{key}/{}", items_in_path(&wanted)));
     data["key"] = json!(key);
-    data["provinces"] = json!(PROVINCES);
+    let rule = address::of(country_in(read.conn()).await.map_err(failed)?);
+    data["provinces"] = json!(rule.regions);
+    data["postal_bad"] = json!(rule.postal_bad);
     Ok(data)
 }
 

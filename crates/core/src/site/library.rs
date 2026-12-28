@@ -222,7 +222,7 @@ pub async fn adopt_ops(
     conn: &mut SqliteConnection,
     type_: &str,
     to: u32,
-) -> anyhow::Result<Vec<crate::changeset::Op>> {
+) -> anyhow::Result<Vec<crate::changeset_op::Op>> {
     let mut by_page: Vec<(String, Vec<Value>)> = vec![];
     for u in uses(conn, type_)
         .await?
@@ -244,7 +244,7 @@ pub async fn adopt_ops(
             .await?;
         let input = json!({"page_id": page_id, "version": version, "ops": ops});
         let command = "page.change".to_owned();
-        out.push(crate::changeset::Op { command, input });
+        out.push(crate::changeset_op::Op { command, input });
     }
     Ok(out)
 }
@@ -265,13 +265,17 @@ async fn pinned(conn: &mut SqliteConnection, t: &str, version: u32) -> anyhow::R
 }
 
 async fn read_all(conn: &mut SqliteConnection) -> anyhow::Result<Vec<PieceDef>> {
-    let rows: Vec<String> = sqlx::query_scalar("SELECT data FROM site_composition ORDER BY id")
-        .fetch_all(&mut *conn)
-        .await?;
-    let read = |d: &String| match read_stored(d) {
+    let rows: Vec<(String, String)> =
+        sqlx::query_as("SELECT id, data FROM site_composition ORDER BY id")
+            .fetch_all(&mut *conn)
+            .await?;
+    let read = |(id, d): &(String, String)| match read_stored(d) {
         Ok(p) => Some(p),
         Err(e) => {
-            tracing::warn!(error = %e, "stored piece does not read; skipped");
+            // The row and where it failed: serde's own message can quote the
+            // piece's text, which does not belong in a log.
+            let (kind, line, column) = (e.classify(), e.line(), e.column());
+            tracing::warn!(row = %id, ?kind, line, column, "stored piece does not read; skipped");
             None
         }
     };

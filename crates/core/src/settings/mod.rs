@@ -145,18 +145,7 @@ impl Registry {
     }
 }
 
-/// The site's base language on the caller's connection: the `languages`
-/// group's `base`, or Persian when there is no row or it cannot be read.
-pub async fn base_lang_in(conn: &mut SqliteConnection) -> anyhow::Result<Lang> {
-    let row: Option<String> =
-        sqlx::query_scalar(r#"SELECT value FROM settings WHERE "group" = 'languages'"#)
-            .fetch_optional(&mut *conn)
-            .await?;
-    Ok(row
-        .and_then(|v| serde_json::from_str::<Value>(&v).ok())
-        .and_then(|v| serde_json::from_value(v.get("base")?.clone()).ok())
-        .unwrap_or_default())
-}
+pub use crate::base_lang::base_lang_in;
 
 /// Whether the page builder is on (the `layout` group, UI primitives stage
 /// 5b-2): false without a row or when it cannot be read.
@@ -256,8 +245,7 @@ pub enum CurrencyNote {
     /// Nothing to write or to say: the key agrees with the stored currency, or
     /// there is no key and the site is rial.
     Unchanged,
-    /// The row was written, once, when the site was made (or, for a site from
-    /// before the row existed, as rial).
+    /// The row was written, once, when the site was made.
     Written(Currency),
     /// The stored currency won over the config: `wanted` is the config's key
     /// (`None`: the key is missing on a site that is not rial). The site runs
@@ -321,44 +309,39 @@ async fn database_is_new(conn: &mut SqliteConnection) -> anyhow::Result<bool> {
 /// runs with a config on a new database writes the row, rial included. After
 /// that the stored row always wins; a missing key or a different key changes
 /// nothing, and the row is never deleted. A database that is not new and has
-/// no row (a site from before this row) gets rial. A wrong currency on a fresh
-/// site is put right by making the site again. Not a settings group.
+/// no row (a site from before this row) runs on rial and gets no row: an
+/// upgrade adds nothing the older program does not know. A wrong currency on a
+/// fresh site is put right by making the site again. Not a settings group.
 pub async fn store_currency(
     pool: &SqlitePool,
     wanted: Option<Currency>,
 ) -> anyhow::Result<CurrencyNote> {
     let mut conn = pool.acquire().await?;
-    if let Some(stored) = stored_currency(&mut conn).await? {
-        return Ok(match wanted {
-            Some(w) if w != stored => CurrencyNote::KeptStored {
-                stored,
-                wanted: Some(w),
-            },
-            None if stored != Currency::IRR => CurrencyNote::KeptStored {
-                stored,
-                wanted: None,
-            },
-            _ => CurrencyNote::Unchanged,
-        });
-    }
-    let value = if database_is_new(&mut conn).await? {
-        wanted.unwrap_or(Currency::IRR)
-    } else {
-        Currency::IRR
+    let stored = match stored_currency(&mut conn).await? {
+        Some(stored) => stored,
+        None if database_is_new(&mut conn).await? => {
+            let value = wanted.unwrap_or(Currency::IRR);
+            sqlx::query(
+                r#"INSERT INTO settings ("group", value, version) VALUES ('currency', ?, 1)
+                   ON CONFLICT("group") DO NOTHING"#,
+            )
+            .bind(json!({"code": value.code()}).to_string())
+            .execute(&mut *conn)
+            .await?;
+            return Ok(CurrencyNote::Written(value));
+        }
+        None => Currency::IRR,
     };
-    sqlx::query(
-        r#"INSERT INTO settings ("group", value, version) VALUES ('currency', ?, 1)
-           ON CONFLICT("group") DO NOTHING"#,
-    )
-    .bind(json!({"code": value.code()}).to_string())
-    .execute(&mut *conn)
-    .await?;
     Ok(match wanted {
-        Some(w) if w != value => CurrencyNote::KeptStored {
-            stored: value,
+        Some(w) if w != stored => CurrencyNote::KeptStored {
+            stored,
             wanted: Some(w),
         },
-        _ => CurrencyNote::Written(value),
+        None if stored != Currency::IRR => CurrencyNote::KeptStored {
+            stored,
+            wanted: None,
+        },
+        _ => CurrencyNote::Unchanged,
     })
 }
 

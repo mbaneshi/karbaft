@@ -1,9 +1,10 @@
 import { bilingual } from '$lib/i18n';
+import { moduleAbout, moduleNeeds } from '$lib/moduleTexts';
 import { MODULES as EN_MODULES } from './en/modules';
 import { MODULES as PT_MODULES } from './pt/modules';
 
 /** Copy for the site's features page (#366): which parts of the dashboard are on. */
-export const MODULES = bilingual({
+const OWN_MODULES = bilingual({
 	nav: 'امکانات سایت',
 	title: 'امکانات سایت',
 	intro: 'هر بخشی که کسب‌وکارتان لازم دارد روشن کنید؛ بخش خاموش از منو و سایت کنار می‌رود و داده‌هایش می‌ماند.',
@@ -43,18 +44,13 @@ export const MODULES = bilingual({
 	noTopupRight: 'افزایش اعتبار کیف پول در دسترسی شما نیست؛ از مدیر سایت بخواهید.',
 	/** What the owner fills in before visitors can use a feature. */
 	needs: {
-		appointments: 'پیش از آن‌که بازدیدکننده‌ها بتوانند نوبت بگیرند، باید شعبه، خدمت، پزشک یا کارشناس و ساعت کاری را خودتان وارد کنید.',
-		shop: 'پیش از باز شدن فروشگاه برای بازدیدکننده‌ها، باید دست‌کم یک دسته و یک کالا را خودتان وارد و منتشر کنید.'
 	} as Record<string, string>,
 	notLoaded:
 		'فهرست مجوزها هنوز روی این سایت بارگذاری نشده و از پنل وارد نمی‌شود؛ تا مدیر فنی آن را بارگذاری نکند، فعال‌سازی ممکن نیست.',
 	noOffer: 'شرایط فعال‌سازی خوانده نشد. کمی بعد دوباره تلاش کنید.',
 	/** One plain line per module id; a module without one shows only its name. */
 	about: {
-		appointments: 'نوبت‌دهی آنلاین، روز کاری، پزشکان یا کارشناسان و خدمات.',
 		leads: 'پیام‌ها و درخواست‌هایی که بازدیدکننده‌ها از فرم‌های سایت می‌فرستند.',
-		shop: 'کالاها، دسته‌ها و درخواست‌های خرید.',
-		crm: 'مدیریت کامل مشتریان: کسب‌وکارها، مخاطبان، فرصت‌های فروش و خط فروش.',
 		faq: 'فهرست جداگانهٔ پرسش‌های متداول.',
 		knowledge: 'منبع‌های دانش برای دستیار هوشمند.',
 		fleet: 'اتاق کنترل: سایت‌های مشتری و درخواست‌های سایت.',
@@ -67,3 +63,10 @@ export const MODULES = bilingual({
 		work: 'کارهایی که باید انجام شود: چه کاری، تا کی، به عهدهٔ چه کسی و دربارهٔ کدام درخواست یا نوبت.'
 	} as Record<string, string>
 } as const, EN_MODULES, PT_MODULES);
+
+/** The screen's words; a module's sentence about itself and what it needs are its own (routes/<module>/texts.ts). */
+export const MODULES = {
+	...OWN_MODULES,
+	about: { ...OWN_MODULES.about, ...moduleAbout } as Record<string, string>,
+	needs: { ...OWN_MODULES.needs, ...moduleNeeds } as Record<string, string>
+};

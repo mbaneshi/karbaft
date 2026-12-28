@@ -153,6 +153,11 @@ async fn five_frames_stand_as_one_labelled_group_each_frame_keeping_its_own_labe
         html.contains(r#"class="block l l-stage" data-count="5""#),
         "{html}"
     );
+    // The described `arrange` reaches the page; a page that leaves it out stands as a fan.
+    assert!(
+        html.contains(r#"data-mid="2" data-arrange="fan""#),
+        "{html}"
+    );
     assert_eq!(ds(&html), vec![-2, -1, 0, 1, 2], "the middle one is d 0");
     // The frames are inside the hidden floor, in reading order.
     let at = html

@@ -12,6 +12,7 @@ import { Problem } from '$lib/api';
 import * as commands from '$lib/api/commands';
 import * as entities from '$lib/api/entities';
 import { toasts } from '$lib/components';
+import { buildMenu } from '$lib/menu';
 import { CHARGES } from '$lib/messages/charges';
 import Month from './+page.svelte';
 import { menu } from './menu';
@@ -79,10 +80,13 @@ describe('the rest of the helpers', () => {
 	it('is in the menu only when the module is on', () => {
 		expect((menu as (ctx: never) => unknown)({ entities: [] } as never)).toEqual([]);
 		expect((menu as (ctx: never) => unknown)({ entities: [{ type: 'charges_building' }], currency: 'IRR' } as never)).toMatchObject([{ href: '/charges' }]);
-		// Rent counts in whole rials: not on a site that counts in another currency, nor before it is known.
+		// Rent counts in whole rials (this folder says `currencies = ['IRR']`): the menu leaves it out on a
+		// site that counts in another currency, and before the currency is known.
 		for (const currency of ['EUR', undefined]) {
-			expect((menu as (ctx: never) => unknown)({ entities: [{ type: 'charges_building' }], currency } as never)).toEqual([]);
+			const ctx = { entities: [{ type: 'charges_building' }], perms: ['*:*'], currency } as never;
+			expect(buildMenu({ '../routes/charges/menu.ts': menu }, ctx)).toEqual([]);
 		}
+		expect(buildMenu({ '../routes/charges/menu.ts': menu }, { entities: [{ type: 'charges_building' }], perms: ['*:*'], currency: 'IRR' } as never).map((e) => e.href)).toEqual(['/charges']);
 	});
 });
 

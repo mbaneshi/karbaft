@@ -19,6 +19,9 @@ use rand::RngExt;
 use serde::Serialize;
 use sqlx::{SqliteConnection, SqlitePool};
 
+/// FD-11: agent chats, and the chat links that carry them, are kept 90 days.
+pub const AGENT_MESSAGE_DAYS: i64 = 90;
+
 const CODE_TTL_MINUTES: i64 = 10;
 const LINK_TTL_DAYS: i64 = 30;
 /// A use renews the expiry only when fewer than this many days remain, so
@@ -383,7 +386,7 @@ pub struct Swept {
     /// Codes used or expired more than [`CODE_KEEP_DAYS`] ago.
     pub codes: u64,
     /// Links revoked or expired more than
-    /// [`crate::retention::AGENT_MESSAGE_DAYS`] ago (`external_ref` is
+    /// [`AGENT_MESSAGE_DAYS`] ago (`external_ref` is
     /// personal data).
     pub links: u64,
 }
@@ -391,7 +394,7 @@ pub struct Swept {
 /// Retention (H0-4) for codes and ended links.
 pub async fn sweep(pool: &SqlitePool, now: DateTime<Utc>) -> anyhow::Result<Swept> {
     let code_cutoff = to_db(now - Duration::days(CODE_KEEP_DAYS));
-    let link_cutoff = to_db(now - Duration::days(crate::retention::AGENT_MESSAGE_DAYS));
+    let link_cutoff = to_db(now - Duration::days(AGENT_MESSAGE_DAYS));
     Ok(Swept {
         codes: sqlx::query("DELETE FROM chat_link_code WHERE used_at < ? OR expires_at < ?")
             .bind(&code_cutoff)

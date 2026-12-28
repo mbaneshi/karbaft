@@ -1443,7 +1443,7 @@ async fn pack_apply(
             .iter()
             .filter_map(|c| match c {
                 PackChange::Added { kind, slug } => Some(format!("{kind} {slug}:")),
-                PackChange::Kept { .. } => None,
+                PackChange::Kept { .. } | PackChange::SiteAtWork { .. } => None,
             })
             .collect();
         let shown = match demo.as_ref() {

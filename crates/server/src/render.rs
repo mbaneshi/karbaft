@@ -56,6 +56,8 @@ impl Renderer {
         env.add_filter("jalali", jalali_filter);
         env.add_filter("pt_date", |s: &str| crate::dates::full_text(s));
         env.add_global("brand", brand_value());
+        env.add_filter("day", day_filter);
+        env.add_filter("summary", summary_filter);
         let mut error_env = Environment::new();
         error_env.set_fuel(Some(FUEL));
         load_templates(&mut error_env, None);
@@ -287,6 +289,55 @@ pub(crate) fn jalali_filter(s: &str) -> String {
     }
 }
 
+const EN_MONTHS: [&str; 12] = [
+    "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
+];
+const AR_MONTHS: [&str; 12] = [
+    "يناير",
+    "فبراير",
+    "مارس",
+    "أبريل",
+    "مايو",
+    "يونيو",
+    "يوليو",
+    "أغسطس",
+    "سبتمبر",
+    "أكتوبر",
+    "نوفمبر",
+    "ديسمبر",
+];
+
+/// `{{ post.published_at|day }}`: the day in the page's language: Jalali on a
+/// Persian page, "26 Nov 2026" in English, the Arabic month name in Arabic, the
+/// Portuguese long date in Portuguese.
+fn day_filter(state: &minijinja::State, s: &str) -> String {
+    day_in(&page_lang(state), s)
+}
+
+fn day_in(lang: &str, s: &str) -> String {
+    let months = match lang {
+        "en" => &EN_MONTHS,
+        "ar" => &AR_MONTHS,
+        "pt" => return crate::dates::full_text(s),
+        _ => return jalali_filter(s),
+    };
+    let part = |r: std::ops::Range<usize>| s.get(r).and_then(|p| p.parse::<usize>().ok());
+    let ok = s.len() >= 10 && s.as_bytes()[4] == b'-' && s.as_bytes()[7] == b'-';
+    match (ok, part(0..4), part(5..7), part(8..10)) {
+        (true, Some(y), Some(m @ 1..=12), Some(d @ 1..=31)) => {
+            format!("{d} {} {y}", months[m - 1])
+        }
+        _ => s.to_owned(),
+    }
+}
+
+/// `{{ post.body|summary }}`: the excerpt line when the body has one, else
+/// the start of its first paragraph, as plain text; empty when neither.
+fn summary_filter(body: &str) -> String {
+    crate::posts_source::excerpt_of(body)
+        .unwrap_or_else(|| crate::markdown::first_paragraph(body, 200))
+}
+
 /// `{{ href|safe_url }}`: the allow-listed link (empty when refused),
 /// escaped for a quoted attribute. Unlike autoescape it leaves `/` alone,
 /// so `/about` stays `/about` in the markup.
@@ -401,6 +452,28 @@ mod jalali_tests {
         assert_eq!(to_jalali(2025, 3, 20), (1403, 12, 30));
         assert_eq!(jalali_filter("2026-12-08T10:00:00Z"), "۱۷ آذر ۱۴۰۵");
         assert_eq!(jalali_filter("نامعلوم"), "نامعلوم");
+    }
+
+    #[test]
+    fn a_day_follows_the_page_language() {
+        let at = "2026-11-26T09:00:00Z";
+        assert_eq!(day_in("en", at), "26 Nov 2026");
+        assert_eq!(day_in("ar", at), "26 نوفمبر 2026");
+        assert_eq!(day_in("fa", at), jalali_filter(at));
+        assert_eq!(day_in("en", "soon"), "soon");
+    }
+
+    #[test]
+    fn a_summary_is_the_excerpt_line_or_the_first_paragraph() {
+        assert_eq!(summary_filter("<!--excerpt: Short. -->\nBody"), "Short.");
+        assert_eq!(
+            summary_filter("# Title\n\nThe **first** [paragraph](/a)\ngoes on.\n\nSecond."),
+            "The first paragraph goes on."
+        );
+        assert_eq!(summary_filter("- only\n- a list"), "");
+        let long = "word ".repeat(100);
+        let cut = summary_filter(&long);
+        assert!(cut.ends_with('…') && cut.chars().count() <= 201, "{cut}");
     }
 }
 

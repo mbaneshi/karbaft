@@ -1026,6 +1026,58 @@ fn refuse_language_slug(
     Err(CommandError::Invalid(errors))
 }
 
+/// The place style keys of a page or a saved piece, while this release only
+/// reads them ([`crate::stored_shapes::WRITES_PLACE_KEYS`]). `before`: the data
+/// whose keys may be carried over.
+pub(crate) fn refuse_place_keys(
+    def_type: &str,
+    data: &Value,
+    before: &[Value],
+) -> Result<(), CommandError> {
+    if def_type != "page" && def_type != "composition" {
+        return Ok(());
+    }
+    let mut errors = FieldErrors::default();
+    for (pointer, code) in crate::stored_shapes::refuse_place_writes(data, before) {
+        errors.insert(
+            format!("/data{pointer}"),
+            code.to_owned(),
+            "span, span_rows and stay are only read in this release: they cannot be added or \
+             changed; removing one is accepted"
+                .to_owned(),
+        );
+    }
+    if errors.is_empty() {
+        Ok(())
+    } else {
+        Err(CommandError::Invalid(errors))
+    }
+}
+
+/// The stored versions of the saved piece `data` names. A new version of a
+/// piece is a new row, so what it may carry over is what those rows hold.
+pub(crate) async fn piece_versions(
+    tx: &mut SqliteConnection,
+    def: &EntityDef,
+    data: &Value,
+) -> Result<Vec<Value>, CommandError> {
+    if def.type_ != "composition" {
+        return Ok(vec![]);
+    }
+    let rows: Vec<String> = sqlx::query_scalar(AssertSqlSafe(format!(
+        "SELECT data FROM {} WHERE json_extract(data, '$.type') = ?",
+        def.table
+    )))
+    .bind(data["type"].as_str().unwrap_or(""))
+    .fetch_all(&mut *tx)
+    .await
+    .map_err(anyhow::Error::from)?;
+    Ok(rows
+        .iter()
+        .filter_map(|r| serde_json::from_str(r).ok())
+        .collect())
+}
+
 /// What a create would store: the data validated in the record's language
 /// with its references checked, then that language and the site's base
 /// language. The write and its dry run both call this.
@@ -1040,6 +1092,8 @@ async fn checked_new(
     let phones = phones_in(tx).await?;
     let data = def.validate(data, lang, phones)?;
     refuse_language_slug(def, &data, None)?;
+    let carried = piece_versions(tx, def, &data).await?;
+    refuse_place_keys(&def.type_, &data, &carried)?;
     check_refs(tx, def, &data, None).await?;
     Ok((data, lang, base))
 }
@@ -1061,6 +1115,7 @@ async fn checked_update(
     let data = def.validate(data, lang, phones)?;
     let before = fetch_data(tx, def, id).await?;
     refuse_language_slug(def, &data, before.as_ref())?;
+    refuse_place_keys(&def.type_, &data, before.as_slice())?;
     check_refs(tx, def, &data, before.as_ref()).await?;
     Ok((before, data))
 }
