@@ -174,7 +174,27 @@
 		}
 	}
 
+	/**
+	 * Where the row was opened. A save or a delete draws the table anew, so the
+	 * cell that had the focus is gone when the sheet closes: the focus goes to
+	 * the same column of the same row, or, when the row is not on the page, to
+	 * the table's own tab stop.
+	 */
+	let table = $state<HTMLElement>();
+	let from: { cell: HTMLElement; key: string } | null = null;
+	function backToRow(e: Event) {
+		if (!from || from.cell.isConnected || !table) return;
+		const r = shownRows.findIndex((x) => x.key === from!.key) + 1;
+		const cell = r > 0 ? table.querySelector<HTMLElement>(`tbody [data-r="${r}"][data-c="${from.cell.dataset.c}"]`) : null;
+		const target = cell ?? table.querySelector<HTMLElement>('[role="grid"] [tabindex="0"]');
+		if (!target) return;
+		e.preventDefault();
+		target.focus();
+	}
+
 	function openRow(r: Row) {
+		const cell = (document.activeElement as HTMLElement | null)?.closest<HTMLElement>('td[data-r]');
+		from = cell && table?.contains(cell) ? { cell, key: r.key } : null;
 		mode = 'view';
 		notice = '';
 		row = r;
@@ -182,6 +202,7 @@
 		void fetchRow(r.key, r);
 	}
 	function openKeyed(key: string) {
+		from = null;
 		mode = 'view';
 		notice = '';
 		row = null;
@@ -204,6 +225,7 @@
 		}
 	}
 	function startCreate() {
+		from = null;
 		form = { value: {} };
 		formKey++;
 		row = null;
@@ -249,7 +271,7 @@
 
 	<!-- Enter on a cell opens the row (keyboard); a click on a cell does the same here. -->
 	<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-	<div class="table" {onclick}>
+	<div class="table" bind:this={table} {onclick}>
 		{#key `${q}|${generation}`}
 			<DataTable
 				label={entity.labelPlural}
@@ -265,7 +287,7 @@
 	</div>
 </div>
 
-<Sheet bind:open={sheetOpen} title={sheetTitle}>
+<Sheet bind:open={sheetOpen} title={sheetTitle} onclosefocus={backToRow}>
 	{#if mode === 'view'}
 		{#if notice}<p class="notice" role="status">{notice}</p>{/if}
 		{#if rowStatus === 'error'}

@@ -1748,3 +1748,34 @@ async fn a_buyer_in_portugal_orders_through_the_form() {
     assert_eq!(row["mobile"], "+351912345678");
     assert_eq!(row["postal_code"], "1000-001");
 }
+
+/// `agreed_to` is the record of what a buyer agreed to: in each language it
+/// is the sentence that stood beside the tick on the page they sent.
+#[tokio::test]
+async fn the_order_stores_the_consent_the_page_showed_in_every_language() {
+    for lang in ["fa", "ar", "en", "pt"] {
+        let t = setup(true).await;
+        command(
+            &t,
+            "settings.update",
+            json!({"group": "languages", "version": 0, "value": {"base": lang, "enabled": []}}),
+        )
+        .await;
+        let (action, mut fields) = filled(&t, "case:1").await;
+        let at = form_address(&t, "/checkout?items=case:1").await;
+        let (_, page) = private(&t, &at).await;
+        let tick = &page[page
+            .find("name=\"agree\"")
+            .unwrap_or_else(|| panic!("{lang}: no tick in {page}"))..];
+        let tick = &tick[tick.find("<span>").unwrap() + "<span>".len()..];
+        let shown = &tick[..tick.find("</span>").unwrap()];
+        assert!(!shown.trim().is_empty(), "{lang}");
+
+        fields.push(("agree", "1".to_owned()));
+        let (status, _, body) = post(&t, &action, &fields).await;
+        assert_eq!(status, StatusCode::SEE_OTHER, "{lang}: {body}");
+        let rows = order_rows(&t).await;
+        assert_eq!(rows.len(), 1, "{lang}");
+        assert_eq!(rows[0]["agreed_to"].as_str().unwrap(), shown, "{lang}");
+    }
+}

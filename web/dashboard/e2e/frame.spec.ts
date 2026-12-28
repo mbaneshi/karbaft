@@ -161,3 +161,19 @@ for (const mode of MODES) {
 		expect(result.violations).toEqual([]);
 	});
 }
+
+test('Ctrl+K right after Escape opens the search again, while the last one is still leaving', async ({ page, external }) => {
+	void external;
+	await page.setViewportSize({ width: 1280, height: 860 });
+	await open(page, '/wallet', 'light');
+	await page.keyboard.press('Control+k');
+	const box = page.getByRole('dialog').getByRole('combobox');
+	await expect(box).toBeFocused();
+	await page.keyboard.press('Escape');
+	await page.keyboard.press('Control+k');
+	await expect(page.locator('[role=dialog][data-state=open]')).toBeVisible();
+	await expect(box).toBeFocused({ timeout: 3000 });
+	await box.fill('وبلاگ');
+	await page.keyboard.press('Enter');
+	await expect(page).toHaveURL(/\/admin\/e\/post/);
+});

@@ -761,7 +761,8 @@ describe('the post editor’s save button', () => {
 					label: 'نوشته',
 					label_plural: 'وبلاگ',
 					title_field: 'title',
-					schema: { properties: { title: { type: 'string', 'x-label': 'عنوان' }, slug: { type: 'string', 'x-label': 'نشانی' } } }
+					// The order is the real post's (`site/post.rs`).
+					schema: { 'x-order': ['title', 'slug'], properties: { title: { type: 'string', 'x-label': 'عنوان' }, slug: { type: 'string', 'x-label': 'نشانی' } } }
 				}
 			]
 		}

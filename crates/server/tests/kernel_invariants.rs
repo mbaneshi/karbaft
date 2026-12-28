@@ -3406,14 +3406,9 @@ async fn k2_link_code_misses_never_change_business_state() {
     });
     let changed = infra_changes(&w, || async {
         let mut offset = 0;
-        let n = notify::poll_links(
-            &w.state.settings,
-            &w.caps,
-            w.state.clock.clone(),
-            &mut offset,
-        )
-        .await
-        .unwrap();
+        let n = notify::poll_links(&w.state.settings, &w.caps, &w.owner, &mut offset)
+            .await
+            .unwrap();
         assert_eq!(n, 0);
     })
     .await;

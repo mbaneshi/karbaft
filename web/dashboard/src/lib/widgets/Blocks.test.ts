@@ -1,6 +1,7 @@
 import { fireEvent, render, screen, within } from '@testing-library/svelte';
 import { describe, expect, it } from 'vitest';
 import Blocks from './Blocks.svelte';
+import { fieldMessage } from '$lib/messages';
 import { UI } from '$lib/messages/ui';
 import type { BlockDef } from '$lib/types';
 import { reactive } from '$lib/testing/reactive.svelte';
@@ -614,5 +615,19 @@ describe('action form (UI primitives stage 4b)', () => {
 		const value = reactive({ sections: [{ blocks: [block('t-aaaaaaaa', 'text', {})] }] });
 		render(Blocks, { id: 'f-doc', label: 'محتوا', field: acting, value: value as never });
 		expect(screen.queryByText(UI.actForm)).toBeNull();
+	});
+
+	it('says on the box what a save refused in its looks or its action', () => {
+		const value = reactive({ sections: [{ blocks: [block('a', 'text'), block('b', 'text')] }] });
+		const { container } = render(Blocks, {
+			id: 'f-doc',
+			label: 'محتوا',
+			field,
+			value,
+			errorCodes: { '/sections/0/blocks/1/style/width': 'style.value', '/sections/0/blocks/1/on': 'node.on' }
+		});
+		const alerts = screen.getAllByRole('alert').map((a) => a.textContent);
+		expect(alerts).toEqual([fieldMessage('style.value'), fieldMessage('node.on')]);
+		expect(container.querySelectorAll('[role="alert"]')).toHaveLength(2);
 	});
 });

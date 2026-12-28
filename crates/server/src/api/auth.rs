@@ -7,7 +7,7 @@ use axum::{
     response::{IntoResponse, Response},
     routing::{get, post},
 };
-use karb_core::auth::{self, User};
+use karb_core::auth::{self, Actor};
 use karb_core::phone_signin::{self, CodeError, Purpose};
 use karb_core::policy::Decision;
 use karb_core::types::phone::Country;
@@ -32,7 +32,7 @@ pub fn routes() -> Router<AppState> {
 }
 
 /// The authenticated user, resolved from the session cookie.
-pub struct CurrentUser(pub User);
+pub struct CurrentUser(pub Actor);
 
 fn token_from(headers: &HeaderMap) -> Option<String> {
     headers
