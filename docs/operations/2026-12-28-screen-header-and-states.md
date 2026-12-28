@@ -13,6 +13,14 @@ For the three pages; tried on the visits page only, behind the screen switch, wh
 
 `text:…` is a key of the module's own words. `en/` and `pt/` copies of this document are gone.
 
+## The form's rules (F's answer on shape 1)
+
+- A visible value is `text:key` or one whole `{{item.x}}`; gluing and raw text are refused (a test reads the files as written). `{"field": …}` is withdrawn.
+- Every text key exists in every language, or the tests are red.
+- `{{item.x}}` in a header needs a declared main read. None is declared, so the table page has **no header in its document for now**.
+- Text with a number in it: shape 2, when needed.
+- A refused document with no hand-written page: the content is replaced by "made with a newer version" and one reload button; after one try, "could not be shown" with the screen's name. Built (`ScreenRefused`), used by the operator home. The Portuguese and English words are unread.
+
 ## F's points
 
 | Point | Now |
@@ -54,9 +62,9 @@ So the hand-written page goes in the same merge that switches the new one on (FD
 
 ## The second and third page
 
-`daftar-table`: header `{{item.title}}` / `{{item.description}}`, filled from the record, behind the switch. Its seven browser tests give the same pictures with the switch on as today's page. No `states`: the list says its own empty.
+`daftar-table`: no header until a main read is declared. No `states`: the list says its own empty.
 
-`operator-home` (no switch, live): words are text keys. Persian and English pictures unchanged. **One visible change: in Portuguese the block titles, links and empty words now read Portuguese where the module has them; they read English before.** Six Portuguese strings are new and nobody has read them. The control room's host and request words have no Portuguese and stay English.
+`operator-home` (no switch, live): words are text keys. Nothing a person sees changes: in Portuguese these words stay English on purpose (listed in the screens test) until the texts are approved; the Portuguese is held in a stacked draft.
 
 The switch for the visits page is one prepared commit on `claude/dashboard-bazdid-switch`: −416 bytes against v0.18.49; 81 browser tests give the same pictures before and after.
 

@@ -41,5 +41,9 @@ export const KIT = {
 	required: 'Required',
 	treeView: 'Tree',
 	compareView: 'Side by side',
-	footer: 'Built with karb, free software'
+	footer: 'Built with karb, free software',
+	// Unread: nobody has read these three yet.
+	screenNewer: 'This page was made with a newer version',
+	screenReload: 'Load again',
+	screenNotShown: (name: string) => `This page could not be shown (${name})`
 };
