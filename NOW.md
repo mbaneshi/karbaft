@@ -1,6 +1,6 @@
 # Now
 
-**Updated: 2026-12-28 04:22 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
+**Updated: 2026-12-28 04:26 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
 The role and its limits: `docs/operations/SUPERVISOR_MANDATE.md`. The script and the mandate are in `dev` since #1390;
 FD-64 to FD-69 are in `dev` since carrier 1 (#1391).
 
@@ -73,9 +73,9 @@ founder's approval.
 | `modular` | what a change costs: a new module and a rule, two agents per side; one trial run done, no difference visible yet (30th, 18:00) | `claude/change-cost` `ff8579f74` |
 | `mcp` | planted mistakes: what does a test catch; ten of them lose a customer's data in an update; and a feature sold for a year that runs 364 days (30th, 18:00) | raw runs to 7 first; icons and markers parked |
 | `provision-fixes` | the rehearsal ends red when a step fails: done, second run open; setup link without a column, ready or not (28th, 18:00); then one engine that builds a site instead of two (30th, 16:00) | `claude/rehearsal` `07dcf48bd`, `claude/setup-link-no-migration` `5992fdedb`, `claude/one-engine` |
-| `accounts` | the way back: a cut restore or rollback is finished or refused; a rollback keeps today's data when the pair of versions is proven, and refuses otherwise; both pushed, second run and the proof file open (30th, 18:00); then a half backup no longer counts as whole (31st, 12:00) | `claude/cut-proof-rollback` `351361696` |
+| `accounts` | **first: a rollback names a config line the old program refuses before it stops the site** (29th, 12:00); the way back: a cut restore or rollback is finished or refused; a rollback keeps today's data when the pair of versions is proven, and refuses otherwise; both pushed, second run and the proof file open (30th, 18:00); then a half backup no longer counts as whole (31st, 12:00) | `claude/cut-proof-rollback` `351361696` |
 | `cell-spec` | the lock on the release knows every step that must be there; a failed, lost or silent step closes it: done, second run open; now the day-one table for sites made by a real order | `claude/release-lock` `f1a141d03` |
-| `contract-file` | no currency row for an existing site, then the eleven packs again (29th, 12:00); then what the raw database calls of the modules are for (30th, 18:00) | `claude/lane-f-read-only-styles` `750ddf8bd`; must be in `dev` before any release |
+| `contract-file` | **the way back holds: eleven packs there and back, all five checks 11 of 11** (its own run, without the newest `dev`); now joined on top of #1414, and the proof file for the pair v0.18.35 and this build (29th, 12:00); then what the raw database calls of the modules are for (30th, 18:00) | `claude/lane-f-read-only-styles` `6e2b2effc`, draft #1415; must be in `dev` before any release |
 | `engine-spec` | pulled the plug at every step: 303 cuts of an update and 180 kills during orders, bookings and enquiries lost nothing; four losses in rollback and restore. Now: who notices a site that an interrupted update leaves down, and the shortest test that keeps this (30th, 18:00) | `claude/pull-the-plug` `811455532`, `docs/pull-the-plug/RESULT.md` |
 | `CI throughput investigation` | the whole check of tree `08924f46` on one container, and the same tree shared by four: `export`, `contract-crate`, `shop`, `ent-org` run one share each | `claude/trusting-cray-sgnwz2` `1dd473db4`; shares on `check/08924f46-share-1` to `-4` |
 | `export` | the three repairs in the site alarm are in, 15 runs it again; the shop with a warehouse made only of data is tried: none of ten requirements passes whole with data alone (one example), F reads | `claude/site-alarms` `c304bd98a`; `claude/data-only-app` `000d86c40` |
