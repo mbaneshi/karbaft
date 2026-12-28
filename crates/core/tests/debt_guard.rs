@@ -48,6 +48,25 @@ const WAYS_TO_REGISTER: usize = 16;
 /// By this definition: v0.18.35 / dev b812767b8 / bundle 08924f46 = 166 / 160 / 151.
 const SERVER_TO_MODULE_LINES: usize = 151;
 
+/// Lines in the modules' source that use SQL only SQLite has (`json_extract`,
+/// `strftime`, `INSERT OR`, `PRAGMA`, `rowid`, ...). Each is a line that stops
+/// a module from running on another database (the founder's first principle).
+/// By this definition: v0.18.35 / dev b812767b8 / bundle 08924f46 = 420 / 489 / 495.
+const MODULE_SQLITE_ONLY_QUERIES: usize = 495;
+/// `SqliteConnection` and `SqlitePool` named in the modules' source (code, not
+/// strings): the storage type leaking into a module instead of `Db`/`Read`/`Tx`.
+/// By this definition: v0.18.35 / dev b812767b8 / bundle 08924f46 = 249 / 302 / 304.
+const MODULE_SQLITE_TYPES: usize = 304;
+/// Lines anywhere that list the languages as a closed set: a match arm on one
+/// `Lang::X`, or two language codes in one string list. A new language means
+/// touching every one.
+/// By this definition: v0.18.35 / dev b812767b8 / bundle 08924f46 = 40 / 47 / 47.
+const CLOSED_LANGUAGE_LINES: usize = 47;
+/// The same for currencies: a match arm on one `Currency::X`, or two currency
+/// codes in one list.
+/// By this definition: v0.18.35 / dev b812767b8 / bundle 08924f46 = 6 / 17 / 17.
+const CLOSED_CURRENCY_LINES: usize = 17;
+
 // --- reading the tree ------------------------------------------------------
 
 fn root() -> PathBuf {
@@ -134,6 +153,90 @@ fn lines_with(code: &str, test: impl Fn(&str) -> bool) -> usize {
 }
 
 // --- the counts ------------------------------------------------------------
+
+/// Every crate's production source, the kernel's too.
+fn all_source_files() -> Vec<PathBuf> {
+    let mut crates = crates_outside_the_kernel();
+    crates.push(root().join("crates/core"));
+    let mut out = Vec::new();
+    for dir in crates {
+        out.extend(src_files(&dir));
+    }
+    out
+}
+
+const SQLITE_ONLY: [&str; 12] = [
+    "json_extract(",
+    "json_each(",
+    "json_set(",
+    "strftime(",
+    "datetime(",
+    "julianday(",
+    "INSERT OR ",
+    "REPLACE INTO",
+    "PRAGMA",
+    "rowid",
+    "GLOB ",
+    "AUTOINCREMENT",
+];
+
+fn module_sqlite_only_queries() -> usize {
+    let mut n = 0;
+    for dir in module_dirs() {
+        for file in src_files(&dir) {
+            n += lines_with(&lex(&read(&file), true), |l| {
+                SQLITE_ONLY.iter().any(|k| l.contains(k))
+            });
+        }
+    }
+    n
+}
+
+fn module_sqlite_types() -> usize {
+    let mut n = 0;
+    for dir in module_dirs() {
+        for file in src_files(&dir) {
+            let code = lex(&read(&file), false);
+            n += occurrences(&code, "SqliteConnection") + occurrences(&code, "SqlitePool");
+        }
+    }
+    n
+}
+
+/// A line that spells out a closed set of `kind` (`Lang`, `Currency`): a match
+/// arm on one `Kind::X` (`=>` or `|` after it), or two of `codes` in quotes.
+fn closed_list_lines(kind: &str, codes: &[&str]) -> usize {
+    let mut n = 0;
+    for file in all_source_files() {
+        n += lines_with(&lex(&read(&file), true), |l| {
+            let arm = l.match_indices(&format!("{kind}::")).any(|(at, _)| {
+                let rest = &l[at + kind.len() + 2..];
+                let name: String = rest.chars().take_while(|c| c.is_alphanumeric()).collect();
+                name.chars().next().is_some_and(|c| c.is_ascii_uppercase())
+                    && matches!(
+                        rest[name.len()..].trim_start().chars().next(),
+                        Some('=' | '|')
+                    )
+                    && (rest[name.len()..].trim_start().starts_with("=>")
+                        || rest[name.len()..].trim_start().starts_with('|'))
+            });
+            let quoted = codes
+                .iter()
+                .filter(|c| l.contains(&format!("\"{c}\"")))
+                .count();
+            arm || quoted >= 2
+        });
+    }
+    n
+}
+
+fn closed_language_lines() -> usize {
+    closed_list_lines("Lang", &["fa", "ar", "en", "pt"])
+}
+
+fn closed_currency_lines() -> usize {
+    closed_list_lines("Currency", &["IRR", "AED", "USD", "EUR"])
+}
 
 fn module_raw_queries() -> usize {
     let mut n = 0;
@@ -343,16 +446,119 @@ fn the_server_names_modules_no_more_than_before() {
 }
 
 #[test]
+fn sqlite_only_sql_in_modules_may_only_fall() {
+    hold(
+        "lines of SQLite-only SQL in modules' source",
+        module_sqlite_only_queries(),
+        MODULE_SQLITE_ONLY_QUERIES,
+        "use plain SQL a second database would run, or ask the owning kernel function",
+    );
+}
+
+#[test]
+fn sqlite_types_in_modules_may_only_fall() {
+    hold(
+        "SqliteConnection and SqlitePool named in modules' source",
+        module_sqlite_types(),
+        MODULE_SQLITE_TYPES,
+        "take the module's Db, Read or Tx from core::sdk; do not name the storage type",
+    );
+}
+
+#[test]
+fn closed_language_lists_may_only_fall() {
+    hold(
+        "lines that list the languages as a closed set",
+        closed_language_lines(),
+        CLOSED_LANGUAGE_LINES,
+        "ask the kernel for the site's languages (the `languages` setting), do not spell them out",
+    );
+}
+
+#[test]
+fn closed_currency_lists_may_only_fall() {
+    hold(
+        "lines that list the currencies as a closed set",
+        closed_currency_lines(),
+        CLOSED_CURRENCY_LINES,
+        "ask the kernel for the site's currency (the `site` setting), do not spell the set out",
+    );
+}
+
+#[test]
 fn print_the_counts() {
     // Not a guard: `cargo test --test debt_guard print_the_counts -- --nocapture`
     // shows today's numbers when a baseline has to be set.
     println!(
-        "MODULE_RAW_QUERIES={} SDK_NAMES={} MODULES_USING_CRM={} LANGUAGE_LINES={} WAYS_TO_REGISTER={} SERVER_TO_MODULE_LINES={}",
+        "SQLITE_ONLY={} SQLITE_TYPES={} CLOSED_LANG={} CLOSED_CUR={} MODULE_RAW_QUERIES={} SDK_NAMES={} MODULES_USING_CRM={} LANGUAGE_LINES={} WAYS_TO_REGISTER={} SERVER_TO_MODULE_LINES={}",
+        module_sqlite_only_queries(),
+        module_sqlite_types(),
+        closed_language_lines(),
+        closed_currency_lines(),
         module_raw_queries(),
         sdk_names(),
         modules_using_crm(),
         language_lines_outside_the_kernel(),
         ways_to_register(),
         server_to_module_lines(),
+    );
+}
+
+#[test]
+fn the_reader_keeps_a_reference_after_every_kind_of_string() {
+    let src = r##"
+fn f() {
+    let a = "one \
+             continued";
+    crate::after_continued::x();
+    let b = "http://example.org/a";
+    crate::after_slashes::x();
+    let c = '"';
+    crate::after_quote_char::x();
+    let d = r#"raw "quoted" // not a comment"#;
+    crate::after_raw::x();
+    /* a /* nested */ comment crate::in_comment::x(); */
+    crate::after_block::x();
+    let e: &'static str = "lifetime";
+    crate::after_lifetime::x();
+}
+#[cfg(test)]
+fn only_in_tests() { crate::in_test_fn::x(); }
+crate::after_test_fn::x();
+// crate::in_line_comment::x();
+let s = "crate::in_string::x()";
+#[cfg(test)]
+mod tests { fn t() { crate::in_test_mod::x(); } }
+crate::last::x();
+"##;
+    let code = lex(src, false);
+    for kept in [
+        "after_continued",
+        "after_slashes",
+        "after_quote_char",
+        "after_raw",
+        "after_block",
+        "after_lifetime",
+        "after_test_fn",
+        "last",
+    ] {
+        assert!(
+            code.contains(&format!("crate::{kept}::x")),
+            "{kept} lost:\n{code}"
+        );
+    }
+    for gone in [
+        "in_comment",
+        "in_test_fn",
+        "in_line_comment",
+        "in_string",
+        "in_test_mod",
+    ] {
+        assert!(!code.contains(gone), "{gone} still there:\n{code}");
+    }
+    assert_eq!(
+        code.matches('\n').count(),
+        src.matches('\n').count(),
+        "lines kept"
     );
 }
