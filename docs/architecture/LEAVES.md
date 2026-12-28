@@ -24,7 +24,7 @@ A row is done only when lines and doors are both zero: code moved to a new folde
 
 ## The rows
 
-The numbers below are the starting numbers: the first version in `dev` is the definition. "Page builder and look" starts at 87 doors; an earlier draft on this branch said 85, because the counter changed since, not the code.
+The numbers below are the starting numbers, counted on `dev` `67052936f`: the first version in `dev` is the definition. The same table for 10:33 that day: [`2026-12-28-leaves-start.md`](../operations/2026-12-28-leaves-start.md). "Page builder and look" starts at 87 doors; an earlier draft on this branch said 85, because the counter changed since, not the code.
 
 | Row | Where it goes | Lines | Doors | Calls |
 |---|---|---|---|---|
@@ -32,24 +32,24 @@ The numbers below are the starting numbers: the first version in `dev` is the de
 | Shop | the `shop` module | 94 | 0 | 5 |
 | Content plan | the `content` module | 532 | 9 | 3 |
 | Offers and demo links | the `crm` module | 179 | 8 | 2 |
-| Tasks and colleagues' work | the `work` module | 226 | 6 | 3 |
+| Tasks and colleagues' work | the `work` module | 246 | 7 | 3 |
 | Studio | the `studio` module | 619 | 18 | 0 |
 | Keys and MCP | the `mcp` module | 1,438 | 17 | 5 |
 | Search engines | the `seo` module | 435 | 9 | 5 |
 | Control room | the `fleet` module | 2,616 | 23 | 8 |
-| Agent and brief | a consumer of the kernel: the agent loop | 7,252 | 107 | 37 |
-| Page builder and look | a shared program | 18,837 | 87 | 247 |
+| Agent and brief | a consumer of the kernel: the agent loop | 7,321 | 110 | 32 |
+| Page builder and look | a shared program | 18,840 | 87 | 247 |
 | Visitor numbers | a shared program | 2,845 | 9 | 8 |
-| Members and plans | a shared program | 3,286 | 49 | 19 |
-| Sign-in and staff | a shared program | 2,200 | 43 | 50 |
+| Members and plans | a shared program | 3,315 | 55 | 18 |
+| Sign-in and staff | a shared program | 2,210 | 43 | 49 |
 | Files | a shared program | 4,233 | 32 | 26 |
-| Languages | a shared program | 2,591 | 37 | 71 |
+| Languages | a shared program | 2,614 | 38 | 70 |
 | Notices and inbox | a shared program | 747 | 21 | 37 |
-| Wallet's shop front | a shared program | 232 | 15 | 5 |
-| Packs and samples | a tool beside the server | 5,694 | 39 | 39 |
+| Wallet's shop front | a shared program | 259 | 22 | 4 |
+| Packs and samples | a tool beside the server | 5,712 | 39 | 39 |
 | Dashboard shell | a shared program | 5,456 | 65 | 17 |
-| Stays: server | the program that starts, listens and hands out | 7,945 | – | – |
-| Stays: kernel | the eleven parts and what they stand on | 21,349 | – | – |
+| Stays: server | the program that starts, listens and hands out | 7,920 | – | – |
+| Stays: kernel | the eleven parts and what they stand on | 21,373 | – | – |
 
 ## Order of the moves
 
