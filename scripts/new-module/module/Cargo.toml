@@ -1,0 +1,13 @@
+[package]
+name = "karb-module-toybox"
+edition.workspace = true
+license = "Apache-2.0"
+version.workspace = true
+authors.workspace = true
+homepage.workspace = true
+repository.workspace = true
+
+[dependencies]
+karb-core = { path = "../../core" }
+schemars = "1"
+serde = { version = "1.0.229", features = ["derive"] }
