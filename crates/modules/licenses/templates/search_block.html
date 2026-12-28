@@ -1,5 +1,5 @@
 {#- The licence search section (module licenses). `block.props`: title, text, ready (searches separated by «،»). A plain GET form, no script. A site overrides it with theme/licenses/search_block.html. -#}
-<section class="licenses-search">
+<section id="{{ block.id }}" class="block licenses-search">
 {% if block.props.title %}<h2>{{ block.props.title }}</h2>{% endif %}
 {% if block.props.text %}<p class="licenses-search-text">{{ block.props.text }}</p>{% endif %}
 <form class="licenses-search-field" method="get" action="/licenses" role="search">

@@ -3,7 +3,7 @@ Guarantee: the strip is a CSS scroll-snap row with no script, and a keyboard use
 {%- set bp = "" if site.home|default("/") == "/" else site.home -%}
 {#- With nothing published a visitor gets nothing, heading included; the editor's preview says why. -#}
 {%- if block.data.products or site.preview -%}
-<section class="shop-block shop-block-{{ block.variant }}"{% if block.props.title %} aria-label="{{ block.props.title }}"{% endif %}>
+<section id="{{ block.id }}" class="block shop-block shop-block-{{ block.variant }}"{% if block.props.title %} aria-label="{{ block.props.title }}"{% endif %}>
 {% if block.props.title %}<h2 id="{{ block.id }}-t">{{ block.props.title }}</h2>{% endif %}
 {% if not block.data.products %}<p class="notice" role="note">{{ icon("info") }}<span>{{ t("shop.none_in_category" if block.props.category else "shop.none_preview") }}</span></p>
 {% else %}{% set items = block.data.products %}{% set hl = 3 %}{% set scroll = block.variant == "strip" %}{% set scroll_title = (block.id ~ "-t") if block.props.title else "" %}{% include "shop/card.html" %}{% if block.props.more_label %}<p class="shop-more"><a class="btn btn-quiet" href="{{ (bp ~ "/products" ~ ("?category=" ~ block.props.category if block.props.category else ""))|safe_url }}">{{ block.props.more_label }}</a></p>{% endif %}{% endif %}

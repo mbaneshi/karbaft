@@ -187,7 +187,10 @@ for (const view of Object.keys(VIEWS) as View[]) {
 		test(`axe: shop ${view} ${mode}`, async ({ page, external }) => {
 			void external;
 			await show(page, view, mode);
-			expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+			for (const size of SIZES) {
+				await page.setViewportSize(size);
+				expect((await new AxeBuilder({ page }).analyze()).violations, `${size.width} px`).toEqual([]);
+			}
 		});
 	}
 }

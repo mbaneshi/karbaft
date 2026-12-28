@@ -7,6 +7,7 @@ import { FLEET as EN_FLEET, REQUESTS as EN_REQUESTS } from '$lib/messages/en/fle
 import { INBOX as EN_INBOX } from '$lib/messages/en/inbox';
 import { USAGE as EN_USAGE } from '$lib/messages/en/usage';
 import { FLEET, REQUESTS } from '$lib/messages/fleet';
+import { BAZDID as PT_BAZDID } from '$lib/messages/pt/bazdid';
 import { USAGE } from '$lib/messages/usage';
 import { VIEWS } from '$lib/view/registry';
 import served from '../../../e2e/fixtures/views.json';
@@ -17,6 +18,7 @@ import bazdidEn from './en/bazdid-overview.json';
 import homeEn from './en/operator-home.json';
 import { fill, SCREENS, TREE_KEY, TREE_SCREENS, useTree, type ScreenDocument, type ScreenName, type SwitchedScreen } from './index';
 import homeFa from './operator-home.json';
+import bazdidPt from './pt/bazdid-overview.json';
 
 const DEFS = served.views as unknown as ViewDefinition[];
 const READS = served.reads as unknown as ReadInfo[];
@@ -25,6 +27,7 @@ const READS = served.reads as unknown as ReadInfo[];
 const FILES: Record<string, ScreenDocument> = {
 	'bazdid-overview.json': bazdidFa as unknown as ScreenDocument,
 	'en/bazdid-overview.json': bazdidEn as unknown as ScreenDocument,
+	'pt/bazdid-overview.json': bazdidPt as unknown as ScreenDocument,
 	'daftar-table.json': daftar as unknown as ScreenDocument,
 	'operator-home.json': homeFa as unknown as ScreenDocument,
 	'en/operator-home.json': homeEn as unknown as ScreenDocument
@@ -57,7 +60,12 @@ function pathField(v: unknown): string | null {
 	return v.slice('{{item.'.length, -2);
 }
 
-afterEach(() => localStorage.removeItem(TREE_KEY));
+/** The switches as shipped; a test that turns one off gets it back here. */
+const SHIPPED = { ...TREE_SCREENS };
+afterEach(() => {
+	localStorage.removeItem(TREE_KEY);
+	Object.assign(TREE_SCREENS, SHIPPED);
+});
 
 describe('screen documents', () => {
 	it('each screen document names only registered views', () => {
@@ -81,12 +89,15 @@ describe('screen documents', () => {
 		}
 	});
 
-	it('the switch is off for every screen on merge', () => {
+	it('the switch is on for every screen that has one', () => {
 		expect(NAMES.length).toBe(3);
 		expect(Object.keys(TREE_SCREENS).sort()).toEqual([...SWITCHED].sort());
 		expect(SWITCHED.length).toBe(2);
 		for (const name of SWITCHED) {
-			expect(TREE_SCREENS[name], name).toBe(false);
+			expect(TREE_SCREENS[name], name).toBe(true);
+			expect(useTree(name), name).toBe(true);
+			// off again is the route's own drawing
+			TREE_SCREENS[name] = false;
 			expect(useTree(name), name).toBe(false);
 		}
 	});
@@ -98,7 +109,8 @@ describe('screen documents', () => {
 		expect(SCREENS['operator-home'].screen).toBe('operator-home');
 	});
 
-	it('the local switch turns every screen on', () => {
+	it('with its switch off, the local switch turns a screen on', () => {
+		for (const name of SWITCHED) TREE_SCREENS[name] = false;
 		for (const other of ['0', 'true', 'on', '']) {
 			localStorage.setItem(TREE_KEY, other);
 			for (const name of SWITCHED) expect(useTree(name), `${name} with ${JSON.stringify(other)}`).toBe(false);
@@ -142,7 +154,7 @@ describe('screen documents', () => {
 		expect(one).not.toBe(d.root);
 	});
 
-	it("the words of the Bazdid overview are today's messages, in both languages", () => {
+	it("the words of the Bazdid overview are today's messages, in every language", () => {
 		type Words = typeof EN_BAZDID;
 		const WORDS: [id: string, prop: string, word: (m: Words) => string][] = [
 			['totals', 'label', (m) => m.section.overview],
@@ -157,9 +169,11 @@ describe('screen documents', () => {
 		expect(WORDS).toHaveLength(8);
 		// vitest runs in Persian, so BAZDID is the Persian copy
 		expect(BAZDID.title).not.toBe(EN_BAZDID.title);
+		expect(PT_BAZDID.title).not.toBe(EN_BAZDID.title);
 		for (const [file, messages] of [
 			['bazdid-overview.json', BAZDID as Words],
-			['en/bazdid-overview.json', EN_BAZDID]
+			['en/bazdid-overview.json', EN_BAZDID],
+			['pt/bazdid-overview.json', PT_BAZDID]
 		] as const) {
 			for (const [id, prop, word] of WORDS) {
 				expect(node(FILES[file].root, id).props?.[prop], `${file} ${id}.${prop}`).toBe(word(messages));
@@ -179,7 +193,22 @@ describe('screen documents', () => {
 			// a document without words has no twin: it is the same file in both languages
 			expect(english.SCREENS['daftar-table']).toEqual(FILES['daftar-table.json']);
 			expect(english.SCREENS['operator-home']).toEqual(FILES['en/operator-home.json']);
-			expect(Object.values(english.TREE_SCREENS)).toEqual([false, false]);
+			expect(Object.values(english.TREE_SCREENS)).toEqual([true, true]);
+		} finally {
+			localStorage.removeItem('karb.dashboard.lang');
+			vi.resetModules();
+		}
+	});
+
+	it('a Portuguese page load takes the Portuguese overview', async () => {
+		localStorage.setItem('karb.dashboard.lang', 'pt');
+		vi.resetModules();
+		try {
+			const portuguese = await import('./index');
+			const root = portuguese.SCREENS['bazdid-overview'].root;
+			expect(node(root, 'visitors').props?.label).toBe(PT_BAZDID.visitorsTitle);
+			expect(portuguese.SCREENS['bazdid-overview']).toEqual(FILES['pt/bazdid-overview.json']);
+			expect(portuguese.SCREENS['daftar-table']).toEqual(FILES['daftar-table.json']);
 		} finally {
 			localStorage.removeItem('karb.dashboard.lang');
 			vi.resetModules();

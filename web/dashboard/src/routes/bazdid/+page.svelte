@@ -32,7 +32,7 @@
 
 	/**
 	 * The overview from its screen document (UI primitives stage 6b-2), behind
-	 * a switch that is off: once the read has answered with data, the document
+	 * a switch that is on: once the read has answered with data, the document
 	 * draws the totals and the trend from that answer through `ViewTree`. The
 	 * route keeps the read, the range and the waiting, failed and empty states.
 	 */

@@ -1,11 +1,11 @@
 import { expect, open, test } from './fixtures';
 
 /**
- * The switch of UI primitives stage 6b-2 reaches the app. Under the project
- * `chromium` a screen is drawn by its route's own markup; under
- * `chromium-tree` the same screen is drawn from its screen document, and
- * the gallery draws a composable entry through the tree. The other specs of
- * the tree project compare pictures; this one says who drew them.
+ * The switches of UI primitives stage 6b-2 reach the app. A screen that has
+ * a document is drawn from it for everyone, so under both projects; under
+ * `chromium-tree` the browser's own switch is set too, and the gallery draws
+ * a composable entry through the tree. The other specs compare pictures;
+ * this one says who drew them.
  */
 const OVERVIEW = {
 	range: { from: '2026-12-07', to: '2026-12-08' },
@@ -17,13 +17,13 @@ const OVERVIEW = {
 	previous: null
 };
 
-test('the switch decides who draws the Bazdid overview', async ({ page, external, tree }) => {
+test('the Bazdid overview is drawn from its document, whatever the browser says', async ({ page, external, tree }) => {
 	void external;
 	await page.route('**/v1/bazdid/**', (route) => route.fulfill({ json: OVERVIEW }));
 	await open(page, '/bazdid', 'light');
 	await expect(page.getByRole('article', { name: 'بازدیدکنندگان', exact: true })).toBeVisible();
-	await expect(page.locator('.view-grid')).toHaveCount(tree ? 1 : 0);
-	await expect(page.locator('[data-testid="totals"]')).toHaveCount(tree ? 0 : 1);
+	await expect(page.locator('.view-grid')).toHaveCount(1);
+	await expect(page.locator('[data-testid="totals"]')).toHaveCount(0);
 	expect(await page.evaluate(() => localStorage.getItem('karb.screens.tree'))).toBe(tree ? '1' : null);
 });
 

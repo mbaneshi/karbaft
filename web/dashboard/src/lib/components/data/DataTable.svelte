@@ -807,6 +807,10 @@
 		thead th:not(.sortable):not(.sel) {
 			display: none;
 		}
+		/* no heading left to show: an empty row is no row to a screen reader; its place stays */
+		thead tr:not(:has(.sortable, .sel)) {
+			visibility: hidden;
+		}
 		thead .sel {
 			inline-size: auto;
 			min-inline-size: var(--size-touch);

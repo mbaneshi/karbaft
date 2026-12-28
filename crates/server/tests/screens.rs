@@ -171,7 +171,8 @@ fn every_screen_document_passes_check_view() {
             "daftar-table",
             "operator-home",
             "en/bazdid-overview",
-            "en/operator-home"
+            "en/operator-home",
+            "pt/bazdid-overview"
         ],
         "the screen documents under web/dashboard/src/lib/screens"
     );

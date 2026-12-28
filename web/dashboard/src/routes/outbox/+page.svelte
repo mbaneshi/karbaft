@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { tick } from 'svelte';
 	import { NETWORK_ERROR, Problem } from '$lib/api';
 	import { outboxFailures, retryOutbox, type OutboxFailure } from '$lib/api/outbox';
 	import { Badge, Button, EmptyState, ErrorPanel, Ltr, PageHeader, Skeleton } from '$lib/components';
@@ -44,7 +45,20 @@
 		load();
 	});
 
+	let list = $state<HTMLUListElement>();
+
+	/** The pressed button is disabled and may go with its card: the focus goes back to that card, or the one in its place. */
+	async function keepFocus(id: string, at: number) {
+		await tick();
+		if (document.activeElement && document.activeElement !== document.body) return;
+		const same = items.findIndex((f) => f.id === id);
+		const cards = list?.isConnected ? list.querySelectorAll<HTMLElement>(':scope > li') : [];
+		const card = cards[same >= 0 ? same : Math.min(at, cards.length - 1)];
+		(card ?? document.getElementById('main'))?.focus();
+	}
+
 	async function retry(id: string) {
+		const at = items.findIndex((f) => f.id === id);
 		busy = id;
 		error = '';
 		notice = '';
@@ -57,6 +71,7 @@
 		} finally {
 			busy = null;
 		}
+		await keepFocus(id, at);
 	}
 </script>
 
@@ -80,9 +95,9 @@
 {:else}
 	{#if total}<p class="total" data-testid="total">{OUTBOX.total(total)}</p>{/if}
 	{#if undelivered}<p class="total" data-testid="undelivered">{OUTBOX.undelivered(undelivered)}</p>{/if}
-	<ul class="failures">
+	<ul class="failures" bind:this={list}>
 		{#each items as f (f.id)}
-			<li class="card" aria-labelledby="ob-{f.id}">
+			<li class="card" aria-labelledby="ob-{f.id}" tabindex="-1">
 				<div class="head" id="ob-{f.id}">
 					<Badge tone={f.undelivered ? 'warning' : 'danger'}>{OUTBOX.channels[f.channel] ?? f.channel}</Badge>
 					{#if f.undelivered}<span>{OUTBOX.notArrived}</span>{/if}
@@ -137,6 +152,10 @@
 		border: 1px solid var(--color-border-default);
 		border-radius: var(--radius-card);
 		min-inline-size: 0;
+	}
+	.card:focus-visible {
+		outline: var(--size-focus-ring) solid var(--color-focus-ring);
+		outline-offset: 2px;
 	}
 	.head {
 		display: flex;

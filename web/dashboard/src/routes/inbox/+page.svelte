@@ -153,6 +153,7 @@
 	async function settle(i: InboxItem, run: () => Promise<Notice | null>) {
 		const k = key(i);
 		if (busy[k]) return;
+		const at = position(k);
 		busy[k] = true;
 		delete notices[k];
 		gone = null;
@@ -168,6 +169,24 @@
 			else gone = notice;
 		}
 		busy[k] = false;
+		await keepFocus(k, at);
+	}
+
+	let list = $state<HTMLUListElement>();
+	const position = (k: string) => view?.items.findIndex((x) => key(x) === k) ?? 0;
+
+	/**
+	 * A decision disables its button and often removes its card, so the focus falls to the
+	 * page. It goes back to that card, or to the one now in its place; never to a button,
+	 * where a second Enter would decide the next item.
+	 */
+	async function keepFocus(k: string, at: number) {
+		await tick();
+		if (document.activeElement && document.activeElement !== document.body) return;
+		const same = view?.items.findIndex((x) => key(x) === k) ?? -1;
+		const cards = list?.isConnected ? list.querySelectorAll<HTMLElement>(':scope > li') : [];
+		const card = cards[same >= 0 ? same : Math.min(at, cards.length - 1)];
+		(card ?? document.getElementById('main'))?.focus();
 	}
 
 	const act = (i: InboxItem, approve: boolean) =>
@@ -190,9 +209,11 @@
 			return null;
 		});
 
-	function pageChangeDecided(status: string) {
+	async function pageChangeDecided(i: InboxItem, status: string) {
+		const at = position(key(i));
 		if (status === 'approved') toasts.show(AGENT.published, 'success');
-		void load();
+		await load();
+		await keepFocus(key(i), at);
 	}
 
 	const staleNote = problemMessage(new Problem({ status: 409, title: '', detail: '', code: 'changeset.stale' }));
@@ -215,7 +236,7 @@
 	{#if showEmpty(view)}
 		<EmptyState title={INBOX.empty} text={INBOX.emptyText} icon="check-circle" />
 	{:else if view.items.length}
-		<ul class="list">
+		<ul class="list" bind:this={list}>
 			{#each view.items as i, n (key(i))}
 				{@const k = key(i)}
 				{@const summaryId = `inbox-summary-${n}`}
@@ -227,7 +248,7 @@
 				{@const blocked = blockedReason(i, off)}
 				{@const asker = askedBy(i)}
 				{@const person = askedByName(i)}
-				<li class="card" data-testid="inbox-item" id="item-{i.source}-{i.id}">
+				<li class="card" data-testid="inbox-item" id="item-{i.source}-{i.id}" tabindex="-1">
 					<!-- The card's heading: what kind of decision this is. A page change's own card has headings one level below. -->
 					<h2 class="head">
 						<Badge tone="neutral">{sourceLabel(i.source)}</Badge>
@@ -235,7 +256,7 @@
 						{#if flags(i).includes('stale')}<Badge tone="warning">{INBOX.stale}</Badge>{/if}
 					</h2>
 					{#if set}
-						<ChangesetCard changeset={set} ondecided={pageChangeDecided} />
+						<ChangesetCard changeset={set} ondecided={(status) => void pageChangeDecided(i, status)} />
 					{:else}
 						{#if i.source === 'proposal'}
 							<p class="summary" id={summaryId} dir="auto"><PlainText text={i.summary} /></p>
@@ -394,6 +415,10 @@
 		background: var(--color-surface-raised);
 		border: 1px solid var(--color-border-default);
 		border-radius: var(--radius-card);
+	}
+	.card:focus-visible {
+		outline: var(--size-focus-ring) solid var(--color-focus-ring);
+		outline-offset: 2px;
 	}
 	.head {
 		margin: 0;
