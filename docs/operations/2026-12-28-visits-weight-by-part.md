@@ -38,3 +38,18 @@ Bytes; minus is lighter. "Built" = the whole dashboard built and summed, mean of
 Not counted, and either could decide it: what is left of the hand-written layout when all eight have moved (saves), the code that turns the named read's rows into labels (costs, once), the map as a block for `places` (costs).
 
 **Do not use single-page removals from the built dashboard:** the bundler regroups shared code, and removing `places` or `paths` made it heavier.
+
+## Later the same night (built, mean of 15 names; samples, not real pages)
+
+| Sample on the frame (ebe34f178) | Against the sample before it |
+|---|---|
+| tabs and footnote repeated in seven more documents | +178 |
+| the tab list written once instead | −36: **not worth it**, repeats compress away |
+| `date-range` block added | +242 (the earlier +587 was measured alone) |
+| the hand-made layout emptied | **−2,404** (an upper bound) |
+
+With frame, date range and no hand-made layout the build is 715 **below** the reviewed pair; adding `follow-status`, the frame rules and the pages with the named read (−2,350, estimated) gives about −2,400. Not counted: the map block, turning rows into labels.
+
+Giving each screen its own module (#1504) **adds** 555 and saves almost nothing per page.
+
+The half page on the named read for the visits pages and `/sales/numbers` is **not written**.
