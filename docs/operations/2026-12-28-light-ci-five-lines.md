@@ -17,11 +17,17 @@ The founder said yes on 28 December, in this order: the six-session run ends onc
 - **The honest limit:** the rule turns back at once. A full result still takes its 45 to 100 minutes plus the runner's queue.
 - **For good:** `git revert` of the one commit "ci: the heavy jobs run only by hand or by the switch".
 
+## The rehearsal of the way back (2026-12-29, 00:10 Tehran)
+
+By the revert, on a cloud machine, on a throwaway checkout of this branch on top of `dev` 74aa320a2, with a clock: checkout 1 s, `git revert` of the one commit 1 s without a conflict, `ci.yml` then byte for byte `dev`'s of today, ten test sets green and `--drift` clean in 42 s. **So the revert is ready within a minute.** Not rehearsed: opening its pull request and merging it. That one changes the check itself, so it needs a full run on GitHub: 45 to 100 minutes and the runner's queue. That is why the switch comes first in an emergency.
+
+The switch was not rehearsed, because only the founder sets it. What it does: with `CI_HEAVY` = `true` every run that begins after it has the heavy jobs again; runs that ended before are not repeated, so a waiting pull request needs a new push, or "Re-run all jobs" by hand. The condition is tested by `scripts/test-ci-light.sh`, on the text of `ci.yml`, not on GitHub.
+
 ## Before it is merged
 
-- The release script on session 1's machine must be told to ask `wait-verdict`: `WAITCI=<checkout>/scripts/wait-verdict`. If it goes on asking whether the `ci` run of `dev` is green, it would release on light checks alone.
-- One rehearsal of the way back with a clock.
-- This change's own pull request runs light, by its own `ci.yml`. Proof for this one merge: a full run started by hand on its branch if GitHub takes the start before `dev` has the trigger (not tried). Otherwise with `CI_HEAVY` on for this one pull request: that works before the merge, because the pull request's own `ci.yml` reads the variable, and it is not less than today's rule.
+- **For session 1, the release script on the Mac.** One thing changes: what it asks before it releases. Today `waitci.sh` waits for the `ci` run of `dev` to be green; after this change that run is light and green although no code was tested. In its place: `WAITCI=<checkout of dev>/scripts/wait-verdict`, called the same way (branch, commit; prints `success` and ends 0, else `failure` and 1). It is green only with the whole verdict for that tree, or a full run on GitHub, and with `deploy` and `boundary` green. Until this is in, nothing is released from a `dev` that has this change. It can be set today: it also works on a `dev` without this change. It is `1`'s script and `1`'s decision.
+- One full run of every job on this branch's final head, because the check itself changes: started by hand if GitHub takes the start before `dev` has the trigger (not tried), otherwise with `CI_HEAVY` on for this one pull request (the pull request's own `ci.yml` reads it). Both are the founder's hand.
+- `7` reads the difference on that head. The whole test of v0.18.51 goes first on the machines.
 
 ## Until `dev` has the gate
 
