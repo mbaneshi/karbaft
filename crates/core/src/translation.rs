@@ -61,15 +61,13 @@ async fn load(
     target_type: &str,
     target_id: &str,
 ) -> Result<Value, CommandError> {
+    const SETTINGS: &str = r#"SELECT value FROM settings WHERE "group" = ?"#;
     let (sql, default) = match (target_type, target_id) {
         ("page", _) => ("SELECT data FROM site_page WHERE id = ?", None),
         ("post", _) => ("SELECT data FROM site_post WHERE id = ?", None),
-        ("settings", "site") => (
-            r#"SELECT value FROM settings WHERE "group" = ?"#,
-            serde_json::to_value(SiteSettings::default()).ok(),
-        ),
+        ("settings", "site") => (SETTINGS, serde_json::to_value(SiteSettings::default()).ok()),
         ("settings", "chrome") => (
-            r#"SELECT value FROM settings WHERE "group" = ?"#,
+            SETTINGS,
             serde_json::to_value(ChromeSettings::default()).ok(),
         ),
         _ => {
@@ -122,20 +120,15 @@ fn problems(target_type: &str, target_id: &str, src: &Value, m: &Merged) -> Vec<
         ("settings", "site") => translatable::apply_site(&mut shown, m),
         _ => translatable::apply_chrome(&mut shown, m),
     }
-    let list = |v: &Value| -> Vec<String> {
-        match (target_type, target_id) {
-            ("page", _) => Page::check(v)
-                .into_iter()
-                .map(|(p, c)| format!("{p} ({c})"))
-                .collect(),
-            ("post", _) => Post::check(v)
-                .into_iter()
-                .map(|(p, c)| format!("{p} ({c})"))
-                .chain(schema_problems::<Post>(v))
-                .collect(),
-            ("settings", "site") => schema_problems::<SiteSettings>(v),
-            _ => schema_problems::<ChromeSettings>(v),
-        }
+    let named = |found: Vec<(String, String)>| -> Vec<String> {
+        let name = |(p, c)| format!("{p} ({c})");
+        found.into_iter().map(name).collect()
+    };
+    let list = |v: &Value| match (target_type, target_id) {
+        ("page", _) => named(Page::check(v)),
+        ("post", _) => [named(Post::check(v)), schema_problems::<Post>(v)].concat(),
+        ("settings", "site") => schema_problems::<SiteSettings>(v),
+        _ => schema_problems::<ChromeSettings>(v),
     };
     let before = list(src);
     list(&shown)
