@@ -44,7 +44,8 @@ impl From<CommandError> for PageError {
     }
 }
 
-pub type PageFuture<'a> = Pin<Box<dyn Future<Output = Result<Value, PageError>> + Send + 'a>>;
+pub type PageFuture<'a, T = Value> =
+    Pin<Box<dyn Future<Output = Result<T, PageError>> + Send + 'a>>;
 pub type SitemapFuture<'a> =
     Pin<Box<dyn Future<Output = Result<Vec<SitemapEntry>, PageError>> + Send + 'a>>;
 pub type Loader = for<'a> fn(&'a mut Read, PageInput) -> PageFuture<'a>;
@@ -82,6 +83,7 @@ pub enum Address {
         form: bool,
         headers: &'static [&'static str],
         template: &'static str,
+        away: Option<AwayFrom>,
         answer: Answering,
     },
     /// `/<path>`, anyone, GET only: a visitor's form goes the one path that has
@@ -90,6 +92,7 @@ pub enum Address {
         path: &'static str,
         headers: &'static [&'static str],
         template: &'static str,
+        away: Option<AwayFrom>,
         answer: Answering,
     },
 }
@@ -100,8 +103,8 @@ impl From<PublicPage> for Address {
     }
 }
 
-/// All the module's code is given of a request.
-pub struct Ask {
+/// The request that reached an address: all the module's code is given of it.
+pub struct AddressRequest {
     /// Who asks, and the clock.
     pub ctx: Ctx,
     pub params: BTreeMap<String, String>,
@@ -126,16 +129,16 @@ pub enum Answer {
     },
     /// 303 to an address on this site.
     See(String),
-    /// 302 to an `https://` address the module stored, never one from the
-    /// request.
+    /// 302 to the `https://` address the server reads from the stored record
+    /// this key finds. The address declares `away`; the code gives only the key.
     Away(String),
-    /// The server runs this command of the module and sends the caller to its
-    /// output's `to`. A visitor's command must say `VISITOR`; a person's runs
-    /// only for a sent form, never for a link they followed.
+    /// The server runs this command of the module, then answers with `then`.
+    /// A visitor's command must say `VISITOR`; a person's runs only for a sent
+    /// form, never for a link they followed.
     Run {
         command: &'static str,
         input: Value,
-        to: &'static str,
+        then: Box<Answer>,
     },
     Json(Value),
     File {
@@ -144,6 +147,9 @@ pub enum Answer {
     },
 }
 
-pub type AnswerFuture<'a> = Pin<Box<dyn Future<Output = Result<Answer, PageError>> + Send + 'a>>;
-/// Reads only, as a page's loader does; a write is [`Answer::Run`].
-pub type Answering = for<'a> fn(&'a mut Read, Ask) -> AnswerFuture<'a>;
+/// The module's code behind an address. It reads only; a write is [`Answer::Run`].
+pub type Answering = for<'a> fn(&'a mut Read, AddressRequest) -> PageFuture<'a, Answer>;
+
+/// Where an address's [`Answer::Away`] may lead: the module's record type,
+/// the field that finds one record, and the field that holds its address.
+pub type AwayFrom = (&'static str, &'static str, &'static str);

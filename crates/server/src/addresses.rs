@@ -1,7 +1,7 @@
-//! A module's other addresses ([`Address`]). Who is asking, whether they may,
-//! what a preview fetch is and how an answer is sent are decided here, before
-//! and after the module's code, which never sees the request. Generic: this
-//! file names no module.
+//! A module's other addresses ([`Address`]), and their only way in. Who is
+//! asking, whether they may, what a preview fetch is and where an answer may
+//! send are decided in this file, before and after the module's code, which
+//! never sees the request. Generic: this file names no module.
 
 use crate::api::auth::CurrentUser;
 use crate::app::AppState;
@@ -19,7 +19,7 @@ use axum::{
 };
 use karb_core::module_db::Read;
 use karb_core::policy::Decision;
-use karb_core::public_page::{Address, Answer, Answering, Ask, PageError};
+use karb_core::public_page::{Address, AddressRequest, Answer, Answering, AwayFrom, PageError};
 use karb_core::{auth::Actor, auth::ActorKind, command::CommandError, ctx::Ctx};
 use minijinja::{Value, context};
 use std::collections::BTreeMap;
@@ -33,13 +33,14 @@ struct Door {
     form: bool,
     headers: &'static [&'static str],
     template: &'static str,
+    away: Option<AwayFrom>,
     answer: Answering,
 }
 
 pub fn routes(state: &AppState) -> Router<AppState> {
     let mut router = Router::new();
     for (module, address) in state.modules.addresses() {
-        let (path, permission, form, headers, template, answer) = match address {
+        let (path, permission, form, headers, template, away, answer) = match address {
             Address::Page(_) => continue,
             Address::Person {
                 path,
@@ -47,17 +48,35 @@ pub fn routes(state: &AppState) -> Router<AppState> {
                 form,
                 headers,
                 template,
+                away,
                 answer,
             } => {
                 let path = format!("/v1{path}");
-                (path, Some(permission), form, headers, template, answer)
+                (
+                    path,
+                    Some(permission),
+                    form,
+                    headers,
+                    template,
+                    away,
+                    answer,
+                )
             }
             Address::Visitor {
                 path,
                 headers,
                 template,
+                away,
                 answer,
-            } => (path.to_owned(), None, false, headers, template, answer),
+            } => (
+                path.to_owned(),
+                None,
+                false,
+                headers,
+                template,
+                away,
+                answer,
+            ),
         };
         let door = Door {
             module,
@@ -65,6 +84,7 @@ pub fn routes(state: &AppState) -> Router<AppState> {
             form,
             headers,
             template,
+            away,
             answer,
         };
         let route = match permission {
@@ -173,7 +193,7 @@ async fn open(
         .headers
         .iter()
         .filter_map(|name| header_of(&headers, name).map(|v| (*name, v.to_owned())));
-    let ask = Ask {
+    let asked = AddressRequest {
         ctx: ctx.clone(),
         params: params.iter().map(pairs).collect(),
         query: query.0,
@@ -183,7 +203,7 @@ async fn open(
     };
     let sent = method == Method::POST;
     let answered = match Read::begin(&state.read_pool).await {
-        Ok(mut read) => (door.answer)(&mut read, ask).await,
+        Ok(mut read) => (door.answer)(&mut read, asked).await,
         Err(e) => Err(PageError::Failed(e.into())),
     };
     Ok(match answered {
@@ -217,14 +237,90 @@ async fn page(
     }
 }
 
-async fn send(
+/// The address [`Answer::Away`] leads to: the declared field of the record
+/// `key` finds, read here. Nothing the request or the module's code holds can
+/// be it.
+async fn kept_address(state: &AppState, door: &Door, key: &str) -> Response {
+    let Some((record, by, field)) = door.away else {
+        return server_error(state, &door.module, &"the address declares no away");
+    };
+    let Some(def) = state.modules.entity(record) else {
+        return server_error(state, &door.module, &"no such record type");
+    };
+    // The names were checked at boot; written out so an index on `by` is used.
+    let found: Result<Option<Option<String>>, _> =
+        sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+            "SELECT json_extract(data, '$.{field}') FROM {} \
+             WHERE json_extract(data, '$.{by}') = ?1 AND json_extract(data, '$.{by}') != ''",
+            def.table
+        )))
+        .bind(key)
+        .fetch_optional(&state.read_pool)
+        .await;
+    match found {
+        Ok(Some(Some(at))) if at.starts_with("https://") => to(state, StatusCode::FOUND, &at),
+        Ok(None) => not_found(state).await,
+        Ok(Some(_)) => server_error(state, &door.module, &"the record holds no https address"),
+        Err(e) => server_error(state, &door.module, &e),
+    }
+}
+
+/// Runs the command an [`Answer::Run`] names, as whoever asked. `Some` is the
+/// response when it may not or did not run.
+async fn run(
     state: &AppState,
     door: &Door,
     mut ctx: Ctx,
+    sent: bool,
+    command: &str,
+    input: serde_json::Value,
+) -> Option<Response> {
+    let mine = command.starts_with(&format!("{}.", door.module));
+    if door.permission.is_none() {
+        let permission = state.commands.visitor_permission(command);
+        let Some(permission) = permission.filter(|_| mine) else {
+            let why = "not the module's visitor command";
+            return Some(server_error(state, command, &why));
+        };
+        ctx.actor = Actor::visitor(vec![permission.to_owned()]);
+    } else if !mine || !sent {
+        let why = "not the module's command, or not a sent form";
+        return Some(server_error(state, command, &why));
+    }
+    match state.commands.run(&ctx, command, input).await {
+        Ok(_) => None,
+        Err(
+            CommandError::EntityNotFound
+            | CommandError::NotFound(_)
+            | CommandError::Forbidden { .. }
+            | CommandError::ModuleDisabled
+            | CommandError::ModuleUnknown,
+        ) => Some(not_found(state).await),
+        Err(e) => Some(server_error(state, command, &format!("{e:?}"))),
+    }
+}
+
+async fn send(
+    state: &AppState,
+    door: &Door,
+    ctx: Ctx,
     uri: &Uri,
     sent: bool,
     answer: Answer,
 ) -> Result<Response, Problem> {
+    let answer = match answer {
+        Answer::Run {
+            command,
+            input,
+            then,
+        } => {
+            if let Some(refused) = run(state, door, ctx, sent, command, input).await {
+                return Ok(refused);
+            }
+            *then
+        }
+        other => other,
+    };
     Ok(match answer {
         Answer::Page(data) => page(state, door, uri, data, BTreeMap::new()).await,
         Answer::Refused { data, errors } => {
@@ -238,50 +334,9 @@ async fn send(
         Answer::See(at) if at.starts_with('/') && !at.starts_with("//") && !at.contains('\\') => {
             to(state, StatusCode::SEE_OTHER, &at)
         }
-        Answer::Away(at) if at.starts_with("https://") => to(state, StatusCode::FOUND, &at),
-        Answer::See(_) | Answer::Away(_) => {
-            server_error(state, &door.module, &"the address may not be sent to")
-        }
-        Answer::Run {
-            command,
-            input,
-            to: field,
-        } => {
-            let mine = command.starts_with(&format!("{}.", door.module));
-            if door.permission.is_none() {
-                let permission = state.commands.visitor_permission(command);
-                let Some(permission) = permission.filter(|_| mine) else {
-                    return Ok(server_error(
-                        state,
-                        command,
-                        &"not the module's visitor command",
-                    ));
-                };
-                ctx.actor = Actor::visitor(vec![permission.to_owned()]);
-            } else if !mine || !sent {
-                return Ok(server_error(
-                    state,
-                    command,
-                    &"not the module's command, or not a sent form",
-                ));
-            }
-            match state.commands.run(&ctx, command, input).await {
-                Ok(out) => match out[field].as_str() {
-                    Some(at) if at.starts_with("https://") || at.starts_with('/') => {
-                        to(state, StatusCode::FOUND, at)
-                    }
-                    _ => server_error(state, command, &"no address to send to"),
-                },
-                Err(
-                    CommandError::EntityNotFound
-                    | CommandError::NotFound(_)
-                    | CommandError::Forbidden { .. }
-                    | CommandError::ModuleDisabled
-                    | CommandError::ModuleUnknown,
-                ) => not_found(state).await,
-                Err(e) => server_error(state, command, &format!("{e:?}")),
-            }
-        }
+        Answer::See(_) => server_error(state, &door.module, &"the address is not on this site"),
+        Answer::Away(key) => kept_address(state, door, &key).await,
+        Answer::Run { .. } => server_error(state, &door.module, &"one command an answer"),
         Answer::Json(v) => axum::Json(v).into_response(),
         Answer::File {
             content_type,

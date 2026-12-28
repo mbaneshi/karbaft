@@ -12,7 +12,7 @@ use karb_core::{
     capability::Capabilities,
     config::Config,
     module::Module,
-    sdk::{Address, Answer, AnswerFuture, Ask, ModuleBuilder, Read, Value, json},
+    sdk::{Address, AddressRequest, Answer, Entity, ModuleBuilder, PageFuture, Read, Value, json},
     site::SiteModule,
 };
 use karb_server::app::build_app_with;
@@ -21,12 +21,25 @@ use tower::ServiceExt;
 
 static RUNS: AtomicUsize = AtomicUsize::new(0);
 
-fn told(_: &mut Read, ask: Ask) -> AnswerFuture<'_> {
+#[derive(serde::Serialize, serde::Deserialize, schemars::JsonSchema)]
+struct Link {
+    key: String,
+    url: String,
+}
+
+impl Entity for Link {
+    const TYPE: &'static str = "probe_link";
+    const LABEL: &'static str = "پیوند";
+    const LABEL_PLURAL: &'static str = "پیوندها";
+    const TITLE_FIELD: &'static str = "key";
+}
+
+fn told(_: &mut Read, asked: AddressRequest) -> PageFuture<'_, Answer> {
     RUNS.fetch_add(1, Ordering::SeqCst);
     Box::pin(async move {
-        let answer = match ask.params["what"].as_str() {
-            "see" => Answer::See(ask.query["to"].clone()),
-            "away" => Answer::Away(ask.query["to"].clone()),
+        let answer = match asked.params["what"].as_str() {
+            "see" => Answer::See(asked.query["to"].clone()),
+            "away" => Answer::Away(asked.query["to"].clone()),
             "file" => Answer::File {
                 content_type: "text/plain; charset=utf-8",
                 bytes: b"a file".to_vec(),
@@ -38,13 +51,13 @@ fn told(_: &mut Read, ask: Ask) -> AnswerFuture<'_> {
             "run" => Answer::Run {
                 command: "modules.set_enabled",
                 input: json!({"module": "probe", "enabled": false}),
-                to: "url",
+                then: Box::new(Answer::See("/plans".into())),
             },
             _ => Answer::Json(json!({
-                "headers": ask.headers,
-                "form": ask.form,
-                "note_visit": ask.note_visit,
-                "actor": ask.ctx.actor.username,
+                "headers": asked.headers,
+                "form": asked.form,
+                "note_visit": asked.note_visit,
+                "actor": asked.ctx.actor.username,
             })),
         };
         Ok(answer)
@@ -58,6 +71,7 @@ impl Module for Probe {
         "id = \"probe\"\nversion = \"0.1.0\"\nlabel = \"probe\"\nkernel = \">=0.0.1\"\n"
     }
     fn register(&self, m: &mut ModuleBuilder) {
+        m.entity::<Link>();
         m.templates(&[("probe/x.html", "<p>{{ errors.name }}</p>")]);
         m.public_page(Address::Person {
             path: "/probe/{what}",
@@ -65,12 +79,14 @@ impl Module for Probe {
             form: true,
             headers: &[],
             template: "probe/x.html",
+            away: Some(("probe_link", "key", "url")),
             answer: told,
         });
         m.public_page(Address::Visitor {
             path: "/probe/{what}",
             headers: &["if-none-match"],
             template: "probe/x.html",
+            away: Some(("probe_link", "key", "url")),
             answer: told,
         });
     }
@@ -200,13 +216,27 @@ async fn every_check_runs_before_the_modules_code() {
         (status, &h[header::LOCATION]),
         (StatusCode::SEE_OTHER, &"/plans".parse().unwrap())
     );
-    let (status, h, _) = s.get("/probe/away?to=https://sample.example/x").await;
+    // Away leads where a stored record says; the query only picks the record.
+    let kept = json!({"data": {"key": "k1", "url": "https://sample.example/x"}});
+    let req = Request::post("/v1/entities/probe_link")
+        .header(header::COOKIE, &admin)
+        .header(header::CONTENT_TYPE, "application/json")
+        .body(Body::from(kept.to_string()))
+        .unwrap();
+    let (status, _, body) = send(&s.app, req).await;
+    assert!(status.is_success(), "{body}");
+    let (status, h, _) = s.get("/probe/away?to=k1").await;
     assert_eq!(status, StatusCode::FOUND);
     assert_eq!(h[header::LOCATION], "https://sample.example/x");
+    // An address taken from the query is only a key that finds nothing.
+    for taken in ["away?to=https://else.example", "away?to=javascript:1"] {
+        let (status, h, _) = s.get(&format!("/probe/{taken}")).await;
+        assert_eq!(status, StatusCode::NOT_FOUND, "{taken}");
+        assert!(!h.contains_key(header::LOCATION), "{taken}");
+    }
     for bad in [
         "see?to=//else.example",
         "see?to=https://else.example",
-        "away?to=javascript:1",
         "run",
     ] {
         let (status, h, _) = s.get(&format!("/probe/{bad}")).await;
@@ -225,4 +255,28 @@ async fn every_check_runs_before_the_modules_code() {
     let (status, _, body) = s.get("/probe/refused").await;
     assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
     assert!(body.contains("<p>missing</p>"), "{body}");
+}
+
+/// The checks stand in one file, so nothing else may mount an address.
+#[test]
+fn only_the_addresses_file_mounts_an_address() {
+    fn walk(dir: &std::path::Path, found: &mut Vec<String>) {
+        for entry in std::fs::read_dir(dir).unwrap() {
+            let path = entry.unwrap().path();
+            if path.is_dir() {
+                walk(&path, found);
+            } else if std::fs::read_to_string(&path)
+                .unwrap()
+                .contains(".addresses()")
+            {
+                found.push(path.file_name().unwrap().to_string_lossy().into_owned());
+            }
+        }
+    }
+    let mut found = Vec::new();
+    walk(
+        &std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src"),
+        &mut found,
+    );
+    assert_eq!(found, ["addresses.rs"]);
 }

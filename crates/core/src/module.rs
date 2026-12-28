@@ -283,15 +283,25 @@ fn check_pages(b: &ModuleBuilder, claimed: &mut HashMap<&str, String>) -> anyhow
         crate::site::action::check_page_intake(id, path, p.intake, &b.entities)?;
     }
     for a in &b.opened {
-        let (path, template) = match *a {
+        let (path, template, away) = match *a {
             Address::Page(_) => continue,
-            Address::Person { path, template, .. } => (path, template),
+            Address::Person {
+                path,
+                template,
+                away,
+                ..
+            } => (path, template, away),
             // It takes a parameter, so it claims no page's name from the owner.
-            Address::Visitor { path, template, .. } => {
+            Address::Visitor {
+                path,
+                template,
+                away,
+                ..
+            } => {
                 let prefix = path.trim_start_matches('/').split('/').next().unwrap_or("");
                 let ok = slug_ok(prefix) && !RESERVED.contains(&prefix) && path.contains("/{");
                 ensure!(ok, "module {id}: {path}: reserved or bad address");
-                (path, template)
+                (path, template, away)
             }
         };
         let has = template.is_empty() || b.templates.iter().any(|(n, _)| *n == template);
@@ -299,6 +309,16 @@ fn check_pages(b: &ModuleBuilder, claimed: &mut HashMap<&str, String>) -> anyhow
             path.starts_with('/') && has,
             "module {id}: {path}: no template {template}"
         );
+        if let Some((record, by, field)) = away {
+            let def = b.entities.iter().find(|d| d.type_ == record);
+            let kept = |f: &str| {
+                is_identifier(f) && def.is_some_and(|d| d.schema["properties"].get(f).is_some())
+            };
+            ensure!(
+                kept(by) && kept(field),
+                "module {id}: {path}: away names no field of its own record {record}"
+            );
+        }
     }
     for &AppMount { prefix } in &b.mounts {
         let ok = slug_ok(prefix) && !RESERVED.contains(&prefix);

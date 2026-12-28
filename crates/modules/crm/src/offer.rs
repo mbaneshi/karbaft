@@ -19,7 +19,7 @@ use crate::prospect::current_sentence;
 use crate::{Activity, NextStep, Opportunity, Verification};
 use chrono::{DateTime, Datelike, Days, NaiveDate, Utc};
 use karb_core::sdk::{
-    ActorKind, Address, Answer, AnswerFuture, Ask, Audit, Autonomy, Command, CommandError, Ctx,
+    ActorKind, Address, AddressRequest, Answer, Audit, Autonomy, Command, CommandError, Ctx,
     Currency, Db, Entity, FieldErrors, ModuleBuilder, PageError, PageFuture, PageInput, PublicPage,
     Read, SqliteConnection, SubscriptionDecl, Value, anyhow, async_trait, currency_in, jalali,
     json, sqlx, zone_in,
@@ -559,26 +559,26 @@ async fn as_its_reader(read: &mut Read, ctx: &Ctx, id: i64) -> Result<Value, Com
 
 /// `GET /v1/offers/{id}/preview`: the person's own look before the offer is
 /// made ready. The button is shown and has no address yet.
-fn preview(read: &mut Read, ask: Ask) -> AnswerFuture<'_> {
+fn preview(read: &mut Read, asked: AddressRequest) -> PageFuture<'_, Answer> {
     Box::pin(async move {
-        let id = ask.params.get("id").and_then(|v| v.parse().ok());
+        let id = asked.params.get("id").and_then(|v| v.parse().ok());
         let id = id.ok_or(PageError::NotFound)?;
-        let mut data = as_its_reader(read, &ask.ctx, id).await?;
+        let mut data = as_its_reader(read, &asked.ctx, id).await?;
         data["preview"] = json!(true);
         data["path"] = json!("");
         Ok(Answer::Page(data))
     })
 }
 
-/// `GET /d/{tag}`: a demo link that was sent to somebody. The command says
-/// where it leads, so nothing from the request can.
-fn demo_link(_read: &mut Read, ask: Ask) -> AnswerFuture<'_> {
+/// `GET /d/{tag}`: a demo link that was sent to somebody. The command notes
+/// the open; where it leads is the record's own `demo_url`.
+fn demo_link(_read: &mut Read, asked: AddressRequest) -> PageFuture<'_, Answer> {
     Box::pin(async move {
-        let tag = ask.params.get("tag").cloned().unwrap_or_default();
+        let tag = asked.params.get("tag").cloned().unwrap_or_default();
         Ok(Answer::Run {
             command: "crm.demo_link.open",
-            input: json!({"tag": tag, "record": ask.note_visit}),
-            to: "demo_url",
+            input: json!({"tag": tag, "record": asked.note_visit}),
+            then: Box::new(Answer::Away(tag)),
         })
     })
 }
@@ -1062,12 +1062,14 @@ pub(crate) fn register(m: &mut ModuleBuilder) {
         form: false,
         headers: &[],
         template: TEMPLATE,
+        away: None,
         answer: preview,
     });
     m.public_page(Address::Visitor {
         path: "/d/{tag}",
         headers: &[],
         template: "",
+        away: Some(("crm_opportunity", "demo_tag", "demo_url")),
         answer: demo_link,
     });
     m.templates(&[(TEMPLATE, include_str!("../templates/offer.html"))]);

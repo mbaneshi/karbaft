@@ -9,8 +9,8 @@ use karb_core::db;
 use karb_core::module::{Capabilities, Module, ModuleRegistry};
 use karb_core::policy::RolePolicy;
 use karb_core::sdk::{
-    Entity, ModuleBuilder, PageError, PageFuture, PageInput, PublicPage, Read, SitemapEntry,
-    SitemapFuture, json,
+    Address, AddressRequest, Answer, Entity, ModuleBuilder, PageError, PageFuture, PageInput,
+    PublicPage, Read, SitemapEntry, SitemapFuture, json,
 };
 use karb_core::settings::Registry;
 use karb_core::site::SiteModule;
@@ -293,4 +293,43 @@ async fn a_module_prefix_is_refused_as_a_page_address_even_when_disabled() {
         .run(&admin, "page.create", page("things-else"))
         .await
         .unwrap();
+}
+
+fn nothing(_: &mut Read, _: AddressRequest) -> PageFuture<'_, Answer> {
+    Box::pin(async { Err(PageError::NotFound) })
+}
+
+fn link(path: &'static str, away: (&'static str, &'static str, &'static str)) -> Address {
+    Address::Visitor {
+        path,
+        headers: &[],
+        template: "",
+        away: Some(away),
+        answer: nothing,
+    }
+}
+
+#[tokio::test]
+async fn away_must_name_a_field_of_the_modules_own_record() {
+    let e = boot_error(|m| {
+        m.public_page(link("/go/{key}", ("lead", "name", "name")));
+    })
+    .await;
+    assert!(e.contains("lead"), "{e}");
+    let e = boot_error(|m| {
+        m.entity::<Thing>();
+        m.public_page(link("/go/{key}", ("pp_thing", "name", "url")));
+    })
+    .await;
+    assert!(e.contains("away"), "{e}");
+}
+
+#[tokio::test]
+async fn a_visitors_address_without_a_parameter_stops_the_boot() {
+    let e = boot_error(|m| {
+        m.entity::<Thing>();
+        m.public_page(link("/go", ("pp_thing", "name", "name")));
+    })
+    .await;
+    assert!(e.contains("/go"), "{e}");
 }
