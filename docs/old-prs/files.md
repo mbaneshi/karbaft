@@ -16,7 +16,8 @@ The picture is served as uploaded.
 
 This branch: `train/v0.18.37` (`a76d408cc`), then #1083 at `428f55083`, then the
 filter covering open descriptors and x32 call numbers, then the two guards being
-required. No file of the four shared ones is touched.
+required, then the reader starting threads and no other process. No file of the
+four shared ones is touched.
 
 New libraries, both Linux only:
 

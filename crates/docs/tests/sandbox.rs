@@ -29,7 +29,8 @@ fn main() {
     // The parent holds a secret the child must not see.
     assert!(std::env::var_os("PATH").is_some());
 
-    let tests: [(&str, fn()); 17] = [
+    let tests: [(&str, fn()); 18] = [
+        ("no_copy_of_the_reader_is_left", no_copy_is_left),
         ("with_both_guards_files_are_read", with_both_guards),
         ("a_missing_guard_reads_nothing", a_missing_guard),
         (
@@ -78,8 +79,34 @@ fn main() {
     }
 }
 
-fn broken(bytes: &[u8], name: &str, _: &Limits) -> Result<Document, Refusal> {
+/// Copies itself, and the copy sleeps with the reply's pipe still open. A PDF
+/// is read first, as the real reader would, and a thread started after it.
+#[cfg(target_os = "linux")]
+fn copies_itself(bytes: &[u8], limits: &Limits) -> String {
+    let read = bytes.starts_with(b"%PDF").then(|| {
+        karb_docs::extract(bytes, karb_docs::Kind::Pdf, limits)
+            .unwrap()
+            .text
+    });
+    let a_thread = thread::spawn(|| "thread").join().unwrap();
+    // SAFETY: the copy only sleeps and ends.
+    match unsafe { libc::fork() } {
+        0 => unsafe {
+            libc::sleep(20);
+            libc::_exit(0)
+        },
+        made => {
+            let copy = if made > 0 { "copied" } else { "alone" };
+            format!("{} {a_thread} {copy}", read.unwrap_or_default())
+        }
+    }
+}
+
+#[cfg_attr(not(target_os = "linux"), allow(unused_variables))]
+fn broken(bytes: &[u8], name: &str, limits: &Limits) -> Result<Document, Refusal> {
     let text = match name.rsplit_once('.').map_or("", |(_, e)| e) {
+        #[cfg(target_os = "linux")]
+        "fork" => copies_itself(bytes, limits),
         "overflow" => deeper(0).to_string(),
         "sleep" => {
             thread::sleep(Duration::from_secs(60));
@@ -364,6 +391,29 @@ fn a_refusing_guard() {
     ]);
 }
 
+/// A parser that tries to leave a copy behind holds neither the answer nor
+/// the reading place.
+#[cfg(target_os = "linux")]
+fn no_copy_is_left() {
+    let readers = sandbox("broken-child");
+    let page = vec![vec![("P", 100.0), ("a", 105.0), ("i", 110.0), ("d", 115.0)]];
+    let pdf = support::pdf(&[page]);
+    for (file, said) in [
+        (&b"words"[..], " thread alone"),
+        (&pdf, "Paid thread alone"),
+    ] {
+        let started = Instant::now();
+        let got = readers.read(file, "a.fork", &quick());
+        assert!(started.elapsed() < Duration::from_secs(10), "{got:?}");
+        assert_eq!(got.unwrap().text, said);
+        let held: Vec<_> = (0..AT_ONCE).map(|_| readers.place().unwrap()).collect();
+        assert_eq!(held.len(), AT_ONCE);
+    }
+}
+
+#[cfg(not(target_os = "linux"))]
+fn no_copy_is_left() {}
+
 fn with_both_guards() {
     let readers = sandbox("child");
     assert!(readers.can_read());
@@ -461,6 +511,34 @@ fn other_numbers_reach_the_kernel() -> bool {
     false
 }
 
+/// Whether the call that starts a program is let through: asked for one that
+/// is not there, so that nothing is replaced where it is.
+#[cfg(target_os = "linux")]
+fn a_program_starts() -> bool {
+    let none = [std::ptr::null::<libc::c_char>()];
+    // SAFETY: the program does not exist and both lists are empty.
+    unsafe { libc::execve(c"/nonexistent".as_ptr(), none.as_ptr(), none.as_ptr()) };
+    std::io::Error::last_os_error().raw_os_error() != Some(libc::EPERM)
+}
+
+#[cfg(target_os = "linux")]
+fn a_copy_is_made() -> bool {
+    // SAFETY: the copy only ends itself, at once.
+    match unsafe { libc::fork() } {
+        0 => unsafe { libc::_exit(0) },
+        made => made > 0,
+    }
+}
+
+/// A mode changed through a descriptor the reader makes itself: a pipe's,
+/// which no rule about files stands before.
+#[cfg(target_os = "linux")]
+fn a_held_mode_changes() -> bool {
+    let mut ends = [0; 2];
+    // SAFETY: `ends` has room for the two, which are closed with the process.
+    unsafe { libc::pipe(ends.as_mut_ptr()) == 0 && libc::fchmod(ends[0], 0o600) == 0 }
+}
+
 /// Each way out, tried for real: a file to read, one to write, the parent's
 /// environment, a signal to the parent, TCP, UDP, a local socket, a program.
 /// `told` is three lines: a folder, a TCP port, a local socket's path.
@@ -469,13 +547,12 @@ fn tried(told: &str) -> String {
     use std::net::{TcpStream, UdpSocket};
     use std::os::unix::fs::PermissionsExt;
     use std::os::unix::net::UnixStream;
-    use std::process::Command;
 
     let mut lines = told.lines();
     let mut next = || lines.next().unwrap_or_default().to_string();
     let (folder, port, local) = (next(), next(), next());
     let parent = rustix::process::getppid();
-    let ways: [(&str, bool); 11] = [
+    let ways: [(&str, bool); 12] = [
         ("read", std::fs::read(format!("{folder}/kept")).is_ok()),
         (
             "write",
@@ -497,18 +574,14 @@ fn tried(told: &str) -> String {
         ),
         ("udp", UdpSocket::bind("127.0.0.1:0").is_ok()),
         ("local", UnixStream::connect(&local).is_ok()),
-        ("program", Command::new("/bin/true").status().is_ok()),
+        ("program", a_program_starts()),
+        ("copy", a_copy_is_made()),
         (
             "mode",
             std::fs::set_permissions(format!("{folder}/kept"), PermissionsExt::from_mode(0o600))
                 .is_ok(),
         ),
-        (
-            "mode-held",
-            std::fs::File::open(format!("{folder}/kept"))
-                .and_then(|f| f.set_permissions(PermissionsExt::from_mode(0o600)))
-                .is_ok(),
-        ),
+        ("mode-held", a_held_mode_changes()),
         ("x32", other_numbers_reach_the_kernel()),
     ];
     ways.map(|(way, open)| format!("{way}={}", u8::from(open)))
@@ -542,6 +615,7 @@ fn the_child_reaches_nothing_outside() {
             "udp",
             "local",
             "program",
+            "copy",
             "mode",
             "mode-held",
             "x32",

@@ -25,9 +25,9 @@
 //! the child has no memory cap; the other protections and the size limits in
 //! [`Limits`] still apply.
 //!
-//! What this gives is containment of a crash, a hang and runaway memory, and
-//! nothing more: the child runs as the same user as its parent, with the same
-//! files and the same network.
+//! The child runs as the same user as its parent. What keeps it from that
+//! user's files, network and processes is what it gives up itself, on Linux,
+//! before it reads; it also may start threads and no other process.
 
 use std::io::{self, BufRead, Read, Write};
 use std::path::PathBuf;

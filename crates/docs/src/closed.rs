@@ -151,6 +151,7 @@ fn no_calls() -> bool {
         let program: BpfProgram = filter.try_into().ok()?;
         #[cfg(target_arch = "x86_64")]
         seccompiler::apply_filter(&no_x32()).ok()?;
+        seccompiler::apply_filter(&threads_only()).ok()?;
         seccompiler::apply_filter(&program).ok()
     };
     apply().is_some()
@@ -180,6 +181,67 @@ fn no_x32() -> [seccompiler::sock_filter; 4] {
     ]
 }
 
+/// One process, however many threads: no copy of the reader is made, so what
+/// the parent stops is all there is. `clone3` hides its flags behind a
+/// pointer, so it answers that it does not exist and a thread is started with
+/// `clone`, whose flags can be read.
+#[cfg(all(
+    target_os = "linux",
+    any(target_arch = "x86_64", target_arch = "aarch64")
+))]
+fn threads_only() -> Vec<seccompiler::sock_filter> {
+    let step = |code: u32, jt: u8, jf: u8, k: u32| seccompiler::sock_filter {
+        code: code as u16,
+        jt,
+        jf,
+        k,
+    };
+    let load = |at| step(libc::BPF_LD | libc::BPF_W | libc::BPF_ABS, 0, 0, at);
+    let answer = |k| step(libc::BPF_RET | libc::BPF_K, 0, 0, k);
+    let refused = || answer(libc::SECCOMP_RET_ERRNO | libc::EPERM.unsigned_abs());
+    let allowed = || answer(libc::SECCOMP_RET_ALLOW);
+    // Where the call's number is this one: answer so. Otherwise go on.
+    let when = |call: libc::c_long, then| {
+        let is = step(
+            libc::BPF_JMP | libc::BPF_JEQ | libc::BPF_K,
+            0,
+            1,
+            call as u32,
+        );
+        [is, then]
+    };
+
+    // The number is the first word of what a filter is shown.
+    let mut program = vec![load(0)];
+    let absent = answer(libc::SECCOMP_RET_ERRNO | libc::ENOSYS.unsigned_abs());
+    program.extend(when(libc::SYS_clone3, absent));
+    // aarch64 has only `clone`.
+    #[cfg(target_arch = "x86_64")]
+    for call in [libc::SYS_fork, libc::SYS_vfork] {
+        program.extend(when(call, refused()));
+    }
+    program.extend([
+        step(
+            libc::BPF_JMP | libc::BPF_JEQ | libc::BPF_K,
+            1,
+            0,
+            libc::SYS_clone as u32,
+        ),
+        allowed(),
+        // `clone`'s flags are its first argument; the low word is at 16.
+        load(16),
+        step(
+            libc::BPF_JMP | libc::BPF_JSET | libc::BPF_K,
+            1,
+            0,
+            libc::CLONE_THREAD.unsigned_abs(),
+        ),
+        refused(),
+        allowed(),
+    ]);
+    program
+}
+
 /// No file written, and no more than a handful of descriptors.
 #[cfg(all(
     target_os = "linux",
@@ -201,6 +263,34 @@ fn few_descriptors() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The call filter by itself, on a thread of its own, which it ends with:
+    /// with Landlock over it as well, a kernel may refuse the same things and
+    /// hide that the filter does not.
+    #[cfg(all(
+        target_os = "linux",
+        any(target_arch = "x86_64", target_arch = "aarch64")
+    ))]
+    #[test]
+    fn the_call_filter_alone_refuses_signals_and_programs() {
+        fn tried() -> [bool; 2] {
+            let parent = rustix::process::getppid().unwrap();
+            let none = [std::ptr::null::<libc::c_char>()];
+            // SAFETY: a program that is not there, with empty lists: the
+            // call returns and changes nothing.
+            unsafe { libc::execve(c"/nonexistent".as_ptr(), none.as_ptr(), none.as_ptr()) };
+            let ran = std::io::Error::last_os_error().raw_os_error() != Some(libc::EPERM);
+            [rustix::process::test_kill_process(parent).is_ok(), ran]
+        }
+
+        std::thread::spawn(|| {
+            assert_eq!(tried(), [true, true], "the tries themselves must work");
+            assert!(no_calls());
+            assert_eq!(tried(), [false, false]);
+        })
+        .join()
+        .unwrap();
+    }
 
     #[test]
     fn only_a_development_build_on_macos_reads_unguarded() {
