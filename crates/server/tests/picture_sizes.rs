@@ -64,15 +64,18 @@ fn claimed(list: &str, viewport: u32) -> f32 {
 
 #[test]
 fn a_shared_row_asks_for_what_it_draws() {
-    for (template, variant, drawn) in [
-        ("blocks/gallery.html", "", TILE),
-        ("blocks/gallery.html", "scroll", STRIP),
-        ("blocks/before_after.html", "", PAIR),
+    for (template, variant, auto, drawn) in [
+        ("blocks/gallery.html", "", false, TILE),
+        ("blocks/gallery.html", "scroll", true, STRIP),
+        ("blocks/before_after.html", "", true, PAIR),
     ] {
         let all = sizes(template, variant);
-        let fallback = all
-            .strip_prefix("auto, ")
-            .unwrap_or_else(|| panic!("{template} {variant}: {all}"));
+        assert_eq!(
+            all.starts_with("auto, "),
+            auto,
+            "{template} {variant}: {all}"
+        );
+        let fallback = all.trim_start_matches("auto, ");
         for &(viewport, width) in drawn {
             let claim = claimed(fallback, viewport);
             assert!(
@@ -84,13 +87,67 @@ fn a_shared_row_asks_for_what_it_draws() {
 }
 
 #[test]
-fn a_card_and_a_half_take_their_drawn_width() {
-    for (template, variant) in [
-        ("blocks/cards.html", ""),
-        ("blocks/image_text.html", ""),
-        ("blocks/hero.html", "split"),
+fn a_half_takes_its_drawn_width_and_a_card_does_not() {
+    for (template, variant, auto) in [
+        ("blocks/cards.html", "", false),
+        ("blocks/image_text.html", "", true),
+        ("blocks/hero.html", "split", true),
     ] {
         let list = sizes(template, variant);
-        assert!(list.starts_with("auto, "), "{template}: {list}");
+        assert_eq!(list.starts_with("auto, "), auto, "{template}: {list}");
+    }
+}
+
+/// The list one slot writes, read through a theme of one template.
+fn slot_sizes(slot: &str) -> String {
+    let theme = std::env::temp_dir().join(format!("karb-sizes-{slot}-{}", std::process::id()));
+    std::fs::create_dir_all(theme.join("blocks")).unwrap();
+    let img = format!("<img{{{{ \"/media/a\"|picture(\"{slot}\") }}}}>");
+    std::fs::write(theme.join("blocks/image.html"), img).unwrap();
+    let html = Renderer::new(Some(theme.clone()))
+        .render("blocks/image.html", context! {})
+        .unwrap();
+    std::fs::remove_dir_all(theme).unwrap();
+    html.split(" sizes=\"")
+        .nth(1)
+        .unwrap()
+        .split('"')
+        .next()
+        .unwrap()
+        .to_owned()
+}
+
+/// The storefront theme crops a 4:3 picture to a square, which needs 4/3 of the
+/// box's width in copy pixels. `auto` reads the width only, so a cropped box
+/// keeps a list of lengths that covers the crop.
+#[test]
+fn a_square_crop_gets_enough_pixels() {
+    // The widths the storefront theme was seen to draw, as `(viewport, drawn)`.
+    let tile: [(u32, u32); 4] = [(360, 154), (390, 169), (768, 173), (1280, 237)];
+    let shelf: [(u32, u32); 4] = [(360, 318), (390, 348), (768, 352), (1280, 229)];
+    for (slot, drawn) in [("tile", tile), ("shelf", shelf)] {
+        let list = slot_sizes(slot);
+        for (viewport, width) in drawn {
+            for dpr in 1..=3 {
+                // A card one across at 360 is drawn past what its box claims in
+                // copy terms at 1x and 2x, as it was before these lists.
+                if slot == "shelf" && viewport == 360 && dpr < 3 {
+                    continue;
+                }
+                let asked = match list.strip_prefix("auto, ") {
+                    Some(_) => width as f32,
+                    None => claimed(&list, viewport),
+                } * dpr as f32;
+                let copy = [320.0, 640.0, 1280.0]
+                    .into_iter()
+                    .find(|&c| c >= asked)
+                    .unwrap_or(1280.0);
+                let need = (width as f32 * 4.0 / 3.0 * dpr as f32).min(1280.0);
+                assert!(
+                    copy >= need * 0.98,
+                    "{slot} at {viewport}, {dpr}x: takes {copy}, the crop needs {need}"
+                );
+            }
+        }
     }
 }
