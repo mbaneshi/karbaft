@@ -1,6 +1,6 @@
 # Now
 
-**Updated: 2026-12-28 10:34 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
+**Updated: 2026-12-28 10:35 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
 The role and its limits: `docs/operations/SUPERVISOR_MANDATE.md`. The script and the mandate are in `dev` since #1390;
 FD-64 to FD-69 are in `dev` since carrier 1 (#1391).
 
@@ -284,6 +284,9 @@ One line each, for their return at about 18:30. Add yours by a `Handover` line f
 9. In their own windows: `accounts` (a container without network), `Karbaft architecture review` (pushing the list of 34 faults), `Mbaneshi karbaft` (one card).
 10. A picture test that sees small changes on long pages (an absolute limit beside the ratio): changes a measure.
 11. Closing the old requests that are finished.
+
+Later, one at a time, each when it is tested: the setup link · the dashboard loading one language · the kernel without the page builder · a new module starts off · one engine that builds a site · the switch `CI_MAC_GATE`.
+Held by session 5: #1297, #1307, #1353 · #851 · #1003 and everything on it · the kernel as nine parts, on paper only · versions for module tables (#605) · shops in euro.
 
 ## What is allowed
 
