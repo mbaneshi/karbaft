@@ -546,6 +546,17 @@ pub struct RevokedAll {
     pub revoked: u64,
 }
 
+/// A command of the job runner: every other caller is refused, whatever
+/// rights they hold. Checked before anything is read.
+fn job_only(ctx: &Ctx) -> Result<(), CommandError> {
+    if ctx.actor.kind != ActorKind::System {
+        return Err(CommandError::Forbidden {
+            reason: "only the site's own jobs run this".to_owned(),
+        });
+    }
+    Ok(())
+}
+
 pub struct RevokeForUser {
     db: Db,
 }
@@ -563,6 +574,7 @@ impl Command for RevokeForUser {
     /// nothing. Only keys made before the event go, so a key made after a
     /// password change survives a late run.
     async fn execute(&self, ctx: &Ctx, input: EventInput) -> Result<RevokedAll, CommandError> {
+        job_only(ctx)?;
         if input.entity_type != "user" {
             return Ok(RevokedAll { revoked: 0 });
         }
@@ -619,6 +631,7 @@ impl Command for SweepRepeats {
     type Output = Swept;
 
     async fn execute(&self, ctx: &Ctx, _input: SweepInput) -> Result<Swept, CommandError> {
+        job_only(ctx)?;
         let mut tx = self.db.write(Self::NAME).await?;
         let removed = sqlx::query("DELETE FROM mcp_api_idempotency WHERE created_at < ?")
             .bind(to_db(ctx.clock.now() - Duration::hours(REPLAY_HOURS)))
