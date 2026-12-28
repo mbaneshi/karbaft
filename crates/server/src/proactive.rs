@@ -668,3 +668,28 @@ pub async fn offer_seen(State(state): State<AppState>, req: Request, next: Next)
     }
     res
 }
+
+/// The scan that offers the owner cards. The returned cell is filled with the
+/// finished registry.
+pub(crate) async fn register_commands(
+    commands: &mut Commands,
+    config: &karb_core::config::Config,
+    pool: &sqlx::SqlitePool,
+    settings: &std::sync::Arc<SettingsStore>,
+    modules: &ModuleRegistry,
+    proposals: &Proposals,
+) -> anyhow::Result<std::sync::Arc<std::sync::OnceLock<std::sync::Weak<Commands>>>> {
+    // Its own table: the cases that had a card.
+    sqlx::raw_sql(SETUP).execute(pool).await?;
+    proposals.limit(ORIGIN, MAX_PENDING);
+    let scan_commands = std::sync::Arc::new(std::sync::OnceLock::new());
+    commands.register(Scan {
+        pool: pool.clone(),
+        settings: settings.clone(),
+        modules: modules.clone(),
+        proposals: proposals.clone(),
+        commands: scan_commands.clone(),
+        tz: config.tz(),
+    });
+    Ok(scan_commands)
+}
