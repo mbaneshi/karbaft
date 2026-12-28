@@ -1,6 +1,8 @@
+import type { Page } from '@playwright/test';
 import { expect, open, test } from './fixtures';
 
 /** Shared parts in a language written from the left, whose words are longer. */
+const speak = (page: Page, lang: string) => page.addInitScript((l) => localStorage.setItem('karb.dashboard.lang', l), lang);
 
 test('a badge is one line while its place has room, and wraps inside a narrower one', async ({ page, external: _ }) => {
 	await open(page, '/dev-kit/catalog/badge', 'light');
@@ -26,3 +28,18 @@ test('a badge is one line while its place has room, and wraps inside a narrower 
 	expect(await at(600)).toEqual({ lines: 1, over: 0 });
 	expect(await at(160)).toEqual({ lines: 3, over: 0 });
 });
+
+for (const [lang, side] of [
+	['fa', 'right'],
+	['pt', 'left']
+] as const)
+	test(`the assistant's empty message box starts on the ${side} in ${lang}`, async ({ page, external: _ }) => {
+		await speak(page, lang);
+		await page.setViewportSize({ width: 1280, height: 800 });
+		await page.route('**/v1/agent/**', (route) => route.fulfill({ json: { items: [] } }));
+		await open(page, '/agent', 'light');
+		const box = page.locator('form textarea');
+		await expect(box).toBeVisible();
+		await page.locator('form', { has: page.locator('textarea') }).screenshot({ path: `test-results/box-${lang}.png` });
+		expect(await box.evaluate((el) => getComputedStyle(el).direction)).toBe(side === 'right' ? 'rtl' : 'ltr');
+	});

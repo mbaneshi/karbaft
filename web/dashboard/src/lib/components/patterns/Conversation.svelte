@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { DIR } from '$lib/i18n';
 	import { onMount, tick, type Snippet } from 'svelte';
 	import { chat, conversation } from '$lib/api/agent';
 	import { getSettings } from '$lib/api/settings';
@@ -437,13 +438,13 @@
 					/>
 					<Button icon="file" disabled={busy} loading={readingDoc} onclick={() => picker?.click()}>{AGENT.attach}</Button>
 				{/if}
-				<!-- RTL while empty, so the caret and any punctuation start on the right; then the text decides. -->
+				<!-- While empty the interface's direction, so the caret and the placeholder start where its words do; then the text decides. -->
 				<textarea
 					bind:this={box}
 					{id}
 					class="kit-input"
 					rows="1"
-					dir={text.trim() ? 'auto' : 'rtl'}
+					dir={text.trim() ? 'auto' : DIR}
 					aria-describedby={describedby}
 					placeholder={AGENT.message}
 					bind:value={text}
