@@ -21,4 +21,6 @@ The `overview` read also takes `compare` (the previous period); none of the abov
 - **Totals the page adds up itself.** The sources page sums its at most 200 rows by kind, so past 200 hosts the chart leaves some out. The read should answer the totals.
 - **Entry and exit pages** are the top 5 picked from the 200 *most viewed* pages, so a busy entry page outside those 200 is missed. A read of its own answers it.
 
-Both are today's behaviour; changing either changes what a person sees only on a large site.
+**Decided (F):** neither is repaired in the move. The read computes over the same 200 rows; a test with more than 200 proves it gives the same number and calls it a known fault. The repair comes afterwards as its own small job, shown to the founder first, because a number on the page changes.
+
+**The shared form (F):** one answer is several named parts, each "one value" or "rows with the count left out"; a node names the part. `mcp` writes it into the piece-1 page.
