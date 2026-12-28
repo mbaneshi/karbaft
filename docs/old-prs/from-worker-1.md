@@ -20,3 +20,11 @@
 - By the worker's count the calls of "Visitor numbers" are back at 8, as in `dev`. **So the question to 5 about 8 to 20 falls away.** Doors 9 to 1; "Notices and inbox" 21 to 18.
 - By the worker's report all `karb-server` tests are green on that commit, in the default build. `mac-check` and other feature builds were not run. **All six commits still need a second session's run.** The steward checked only that the commit is there and which files changed.
 - When it is joined with `LEAVES.md`, `server/api/visits.rs` is listed there under "Stays: server".
+
+## Fourth report, 2026-12-28, 12:03 UTC
+
+- **"Languages" is ready for `13`:** take `42d9eebc20166f96faef2bfbd1b92e3a07c36c3c`, two commits on `8a78d4726` (v0.18.44), reachable from `claude/steward-docs-1`. "Visitor numbers" (`26355b7b8`) stands on `dev` and is not inside it: two separate pieces.
+- By the worker's report: doors 38 to 36, all counted lines and calls lower or equal, the whole workspace green on exactly that commit. `mac-check` and the browser suites were not run. **It changes kernel files, so it needs a second session's run.**
+- The steward read the changes to tests and limits: `LINES_IN_A_CIRCLE` goes **down**, 17,942 to 17,915; in `layout.rs` and `translatable.rs` only the way of calling changed, no expectation. Nothing was run here.
+- Text: `docs/leaves/languages.md` at `4c63f1cf` on `claude/steward-docs-1`.
+- **Worker 2 is free.** Its next piece is session 5's to name.
