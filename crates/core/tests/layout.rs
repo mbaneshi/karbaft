@@ -666,6 +666,7 @@ const BLOCK_FORM: &str = r#"{"additionalProperties": false, "properties": {"hide
 
 #[test]
 fn the_section_and_block_style_forms_are_unchanged() {
+    karb_core::site::node::write_look_in_tests();
     karb_module_blocks::install();
     let s = style_schema();
     let lit = |t: &str| serde_json::from_str::<Value>(t).unwrap();

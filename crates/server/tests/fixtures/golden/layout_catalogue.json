@@ -24,7 +24,9 @@
         "direction",
         "gap",
         "align",
-        "justify"
+        "justify",
+        "sequence",
+        "connector"
       ],
       "type": "stack",
       "variants": [
@@ -76,7 +78,9 @@
         "tracks",
         "gap",
         "align",
-        "flow"
+        "flow",
+        "sequence",
+        "connector"
       ],
       "type": "grid",
       "variants": [
@@ -254,7 +258,8 @@
         "shadow",
         "gap",
         "align",
-        "justify"
+        "justify",
+        "sequence"
       ],
       "type": "box",
       "variants": [
@@ -614,7 +619,8 @@
       },
       "slots": [],
       "style": [
-        "size"
+        "size",
+        "text_fill"
       ],
       "type": "heading",
       "variants": [

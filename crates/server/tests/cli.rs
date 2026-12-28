@@ -1228,6 +1228,7 @@ async fn seed_motion(dir: &Path) -> PathBuf {
 
 #[tokio::test]
 async fn unmotion_clears_every_motion_key() {
+    karb_core::site::node::write_look_in_tests();
     let _one = ONE.lock().await;
     let dir = tempfile::tempdir().unwrap();
     let cfg = seed_motion(dir.path()).await;
@@ -1259,6 +1260,7 @@ async fn unmotion_clears_every_motion_key() {
 
 #[tokio::test]
 async fn unmotion_dry_run_writes_nothing() {
+    karb_core::site::node::write_look_in_tests();
     let _one = ONE.lock().await;
     let dir = tempfile::tempdir().unwrap();
     let cfg = seed_motion(dir.path()).await;
@@ -1873,6 +1875,7 @@ async fn data_import_loads_a_locked_module() {
 
 #[tokio::test]
 async fn unmotion_names_a_saved_piece_that_holds_a_motion_key() {
+    karb_core::site::node::write_look_in_tests();
     use serde_json::json;
     let _one = ONE.lock().await;
     let dir = tempfile::tempdir().unwrap();
@@ -1914,7 +1917,7 @@ async fn unmotion_names_a_saved_piece_that_holds_a_motion_key() {
     let err = String::from_utf8_lossy(&out.stderr);
     assert!(!out.status.success(), "a piece still holds a key: {err}");
     assert!(err.contains("lib_rising_card v1 (enter)"), "{err}");
-    assert_eq!(String::from_utf8_lossy(&out.stdout), "page a: unmotion 2\n");
+    assert_eq!(String::from_utf8_lossy(&out.stdout), "page a: unmotion 3\n");
 }
 
 #[tokio::test]
@@ -1998,6 +2001,7 @@ async fn seed_badges(dir: &Path) -> PathBuf {
 
 #[tokio::test]
 async fn unbadge_turns_badges_into_paragraphs() {
+    karb_core::site::node::write_look_in_tests();
     use serde_json::json;
     let _one = ONE.lock().await;
     let dir = tempfile::tempdir().unwrap();
@@ -2036,6 +2040,7 @@ async fn unbadge_turns_badges_into_paragraphs() {
 
 #[tokio::test]
 async fn unbadge_dry_run_writes_nothing() {
+    karb_core::site::node::write_look_in_tests();
     let _one = ONE.lock().await;
     let dir = tempfile::tempdir().unwrap();
     let cfg = seed_badges(dir.path()).await;

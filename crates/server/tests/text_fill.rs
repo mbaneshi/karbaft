@@ -150,6 +150,7 @@ fn heading_doc(style: Value, band: Option<&str>) -> Value {
 
 #[tokio::test]
 async fn a_deep_blend_fills_in_light_mode_only() {
+    karb_core::site::node::write_look_in_tests();
     let t = setup(heading_doc(
         json!({"size": "display", "text_fill": "blend-1"}),
         None,
@@ -187,6 +188,7 @@ async fn a_deep_blend_fills_in_light_mode_only() {
 
 #[tokio::test]
 async fn a_middle_blend_fills_in_both_modes_with_one_rule() {
+    karb_core::site::node::write_look_in_tests();
     let t = setup(heading_doc(
         json!({"size": "display", "text_fill": "blend-1"}),
         None,
@@ -210,6 +212,7 @@ async fn a_middle_blend_fills_in_both_modes_with_one_rule() {
 
 #[tokio::test]
 async fn a_heading_inside_a_container_is_filled_and_one_on_a_tone_is_not() {
+    karb_core::site::node::write_look_in_tests();
     let boxed = |surface: Option<&str>| {
         let mut style = json!({});
         if let Some(s) = surface {
@@ -232,6 +235,7 @@ async fn a_heading_inside_a_container_is_filled_and_one_on_a_tone_is_not() {
 
 #[tokio::test]
 async fn a_pale_blend_fills_in_dark_mode_only_and_an_unset_one_nowhere() {
+    karb_core::site::node::write_look_in_tests();
     let t = setup(heading_doc(
         json!({"size": "display", "text_fill": "blend-1"}),
         None,
@@ -265,6 +269,7 @@ async fn a_pale_blend_fills_in_dark_mode_only_and_an_unset_one_nowhere() {
 
 #[tokio::test]
 async fn a_heading_on_a_palette_band_stays_solid_and_one_below_xl_is_refused() {
+    karb_core::site::node::write_look_in_tests();
     let t = setup(heading_doc(
         json!({"size": "display", "text_fill": "blend-1"}),
         Some("tone-4"),
@@ -298,6 +303,7 @@ async fn a_heading_without_the_key_writes_no_fill_rule() {
 
 #[tokio::test]
 async fn the_blend_is_painted_on_an_inner_span_only_when_the_key_is_set() {
+    karb_core::site::node::write_look_in_tests();
     let doc = json!({"sections": [
         {"blocks": [{"id": "fill", "type": "heading", "props": {"text": "کاربافت", "level": 2},
             "style": {"size": "display", "text_fill": "blend-1"}}]},
