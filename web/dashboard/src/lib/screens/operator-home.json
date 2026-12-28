@@ -1,4 +1,5 @@
 {
+  "shape": 1,
   "screen": "operator-home",
   "arguments": {},
   "root": {
@@ -9,17 +10,26 @@
       {
         "id": "blocks",
         "type": "view-stack",
-        "props": { "gap": "l" },
+        "props": {
+          "gap": "l"
+        },
         "children": [
           {
             "id": "first",
             "type": "view-stack",
-            "props": { "gap": "l", "direction": "row-from-tablet" },
+            "props": {
+              "gap": "l",
+              "direction": "row-from-tablet"
+            },
             "children": [
               {
                 "id": "waiting",
                 "type": "view-section",
-                "props": { "title": "منتظر تصمیم", "href": "/inbox", "more": "صندوق تأیید" },
+                "props": {
+                  "title": "text:home.sections.waiting",
+                  "href": "/inbox",
+                  "more": "text:inbox.title"
+                },
                 "children": [
                   {
                     "id": "waiting-list",
@@ -29,17 +39,23 @@
                       "count": "{{item.count}}",
                       "note": "{{item.note}}",
                       "limit": 5,
-                      "emptyTitle": "چیزی منتظر تصمیم شما نیست.",
-                      "emptyText": "هر وقت کاری به تأیید شما نیاز داشته باشد، اینجا می‌آید."
+                      "emptyTitle": "text:inbox.empty",
+                      "emptyText": "text:inbox.emptyText"
                     },
-                    "bind": { "from": "inbox.waiting" }
+                    "bind": {
+                      "from": "inbox.waiting"
+                    }
                   }
                 ]
               },
               {
                 "id": "fleet",
                 "type": "view-section",
-                "props": { "title": "سرورها و سایت‌ها", "href": "/fleet", "more": "سایت‌های مشتری" },
+                "props": {
+                  "title": "text:home.sections.fleet",
+                  "href": "/fleet",
+                  "more": "text:fleet.nav"
+                },
                 "children": [
                   {
                     "id": "fleet-list",
@@ -48,10 +64,12 @@
                       "entries": "{{item.entries}}",
                       "count": "{{item.count}}",
                       "limit": 12,
-                      "emptyTitle": "هنوز سروری گزارش نداده است.",
-                      "emptyText": "وقتی نخستین سرور گزارش بدهد، این‌جا نشان داده می‌شود."
+                      "emptyTitle": "text:fleet.empty",
+                      "emptyText": "text:fleet.emptyText"
                     },
-                    "bind": { "from": "fleet.status" }
+                    "bind": {
+                      "from": "fleet.status"
+                    }
                   }
                 ]
               }
@@ -60,12 +78,19 @@
           {
             "id": "second",
             "type": "view-stack",
-            "props": { "gap": "l", "direction": "row-from-tablet" },
+            "props": {
+              "gap": "l",
+              "direction": "row-from-tablet"
+            },
             "children": [
               {
                 "id": "requests",
                 "type": "view-section",
-                "props": { "title": "درخواست‌های در جریان", "href": "/fleet/requests", "more": "ساخت دمو" },
+                "props": {
+                  "title": "text:home.sections.requests",
+                  "href": "/fleet/requests",
+                  "more": "text:requests.nav"
+                },
                 "children": [
                   {
                     "id": "requests-list",
@@ -74,23 +99,34 @@
                       "entries": "{{item.entries}}",
                       "count": "{{item.count}}",
                       "limit": 5,
-                      "emptyTitle": "درخواستی در جریان نیست.",
-                      "emptyText": "درخواست‌های آماده و متوقف در «ساخت دمو» هستند."
+                      "emptyTitle": "text:home.noRequests",
+                      "emptyText": "text:home.noRequestsText"
                     },
-                    "bind": { "from": "fleet.requests" }
+                    "bind": {
+                      "from": "fleet.requests"
+                    }
                   }
                 ]
               },
               {
                 "id": "money",
                 "type": "view-section",
-                "props": { "title": "پول و مصرف", "href": "/usage", "more": "گزارش مصرف" },
+                "props": {
+                  "title": "text:home.sections.money",
+                  "href": "/usage",
+                  "more": "text:usage.nav"
+                },
                 "children": [
                   {
                     "id": "money-figures",
                     "type": "wallet-figures",
-                    "props": { "figures": "{{item.figures}}", "note": "{{item.note}}" },
-                    "bind": { "from": "wallet.status" }
+                    "props": {
+                      "figures": "{{item.figures}}",
+                      "note": "{{item.note}}"
+                    },
+                    "bind": {
+                      "from": "wallet.status"
+                    }
                   }
                 ]
               }
