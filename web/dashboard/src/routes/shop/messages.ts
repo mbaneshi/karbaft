@@ -1,6 +1,6 @@
 import { bilingual } from '$lib/i18n';
-import { ORDERS as EN_ORDERS, SHOP as EN_SHOP } from '$lib/messages/en/shop';
-import { ORDERS as PT_ORDERS, SHOP as PT_SHOP } from '$lib/messages/pt/shop';
+import { ORDERS as EN_ORDERS, SHOP as EN_SHOP } from './en/messages';
+import { ORDERS as PT_ORDERS, SHOP as PT_SHOP } from './pt/messages';
 
 /** Copy for the shop screens (plain words; numbers arrive already in Persian digits). */
 export const SHOP = bilingual({

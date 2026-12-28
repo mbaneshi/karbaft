@@ -44,7 +44,6 @@ const OWN_MODULES = bilingual({
 	noTopupRight: 'افزایش اعتبار کیف پول در دسترسی شما نیست؛ از مدیر سایت بخواهید.',
 	/** What the owner fills in before visitors can use a feature. */
 	needs: {
-		shop: 'پیش از باز شدن فروشگاه برای بازدیدکننده‌ها، باید دست‌کم یک دسته و یک کالا را خودتان وارد و منتشر کنید.'
 	} as Record<string, string>,
 	notLoaded:
 		'فهرست مجوزها هنوز روی این سایت بارگذاری نشده و از پنل وارد نمی‌شود؛ تا مدیر فنی آن را بارگذاری نکند، فعال‌سازی ممکن نیست.',
@@ -52,7 +51,6 @@ const OWN_MODULES = bilingual({
 	/** One plain line per module id; a module without one shows only its name. */
 	about: {
 		leads: 'پیام‌ها و درخواست‌هایی که بازدیدکننده‌ها از فرم‌های سایت می‌فرستند.',
-		shop: 'کالاها، دسته‌ها و درخواست‌های خرید.',
 		faq: 'فهرست جداگانهٔ پرسش‌های متداول.',
 		knowledge: 'منبع‌های دانش برای دستیار هوشمند.',
 		fleet: 'اتاق کنترل: سایت‌های مشتری و درخواست‌های سایت.',

@@ -34,14 +34,12 @@ export const MODULES = {
 		`One payment takes at most ${rial.toLocaleString('en-US')} rial, so that is filled in; top up again for the rest.`,
 	noTopupRight: 'Your account may not add wallet credit; ask the site manager.',
 	needs: {
-		shop: 'Before visitors can use the store, you need to enter and publish at least one category and one product.'
 	},
 	notLoaded:
 		'The licence list is not loaded on this site yet and cannot be entered from the panel; activation opens once the technical operator loads it.',
 	noOffer: 'The terms could not be read. Try again shortly.',
 	about: {
 		leads: 'Messages and requests visitors send from your site forms.',
-		shop: 'Products, categories and purchase requests.',
 		faq: 'A separate list of frequently asked questions.',
 		knowledge: 'Knowledge sources for the smart assistant.',
 		fleet: 'Control room: customer sites and site requests.',

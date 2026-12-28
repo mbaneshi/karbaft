@@ -69,7 +69,6 @@ export const USAGE = {
 		mcp: 'Door for outside agents (MCP)',
 		redirects: 'Old addresses',
 		seo: 'SEO',
-		shop: 'Shop',
 		studio: 'Studio',
 		work: 'Tasks'
 	},
