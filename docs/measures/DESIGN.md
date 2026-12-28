@@ -41,6 +41,11 @@ be refused). **Not built:** the one-click button; the two warnings.
 **The cost, for the founder:** `LINES_IN_A_CIRCLE` 17942 -> 18048. Every page write (a command, an approved change,
 a module's write) passes through `entity/`, which lies in a circle, so no check there costs nothing.
 
+**One finding** (`theme/finding.rs`), for a refusal and a warning alike: `measure` (contrast, page_weight,
+glass_surfaces), `level` (refuse, warn), `found`, `limit`, `at` (a pointer into the record, empty for the whole page),
+`nearest` (a veil step, a text role, or a font, picture or video file with its size). `page-weight`'s `judge()` returns
+this; its `Kind` maps to `nearest.file.kind`, and only the owner's files are ever named.
+
 ## A new key of the look: the order (measured by `contract-file`, `cbd9f120`)
 1. **v0.18.40 live first.** It is the first release that keeps the owner's look beside a top-level key it does not
    know; v0.18.39 and older draw the default look.

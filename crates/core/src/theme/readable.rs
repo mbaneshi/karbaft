@@ -3,10 +3,10 @@
 //! passes, and only what is added or changed is measured. Today the one stored
 //! thing that can fail is the veil of a box with a picture.
 
+use super::finding::{Finding, Level, Measure, Nearest};
 use super::free::Role;
 use super::see_through::worst_contrast;
 use super::{Band, Derived, Mode};
-use serde::Serialize;
 use serde_json::Value;
 use std::collections::HashSet;
 
@@ -15,23 +15,6 @@ pub const VEILS: [(&str, u8); 2] = [("soft", 140), ("strong", 191)];
 
 /// WCAG AA for text.
 const NEEDED: f64 = 4.5;
-
-/// The nearest value that passes: a stronger veil, or else a text colour.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "lowercase")]
-pub enum Offer {
-    Veil(&'static str),
-    Text(Role),
-}
-
-#[derive(Debug, Clone, PartialEq, Serialize)]
-pub struct Finding {
-    /// A pointer into the record's data.
-    pub at: String,
-    pub measured: f64,
-    pub needed: f64,
-    pub offer: Option<Offer>,
-}
 
 /// The lowest contrast of `text` on a veil over any picture, in both modes of
 /// the veil's band (the inverse one, which a box with a picture must have).
@@ -52,7 +35,7 @@ fn lowest(text: Role, alpha: u8, look: &Derived) -> f64 {
 
 /// `text` on the veil step `veil`: `None` when it reads, else what was measured
 /// and the nearest value that passes.
-pub fn on_veil(text: Role, veil: &str, look: &Derived) -> Option<(f64, Option<Offer>)> {
+pub fn on_veil(text: Role, veil: &str, look: &Derived) -> Option<(f64, Option<Nearest>)> {
     let at = VEILS.iter().position(|(name, _)| *name == veil)?;
     let measured = lowest(text, VEILS[at].1, look);
     if measured >= NEEDED {
@@ -61,10 +44,10 @@ pub fn on_veil(text: Role, veil: &str, look: &Derived) -> Option<(f64, Option<Of
     let stronger = VEILS[at + 1..]
         .iter()
         .find(|(_, a)| lowest(text, *a, look) >= NEEDED)
-        .map(|(name, _)| Offer::Veil(name));
+        .map(|(name, _)| Nearest::Veil(name));
     let colour = || {
         (lowest(Role::TextDefault, VEILS[at].1.max(VEILS[1].1), look) >= NEEDED)
-            .then_some(Offer::Text(Role::TextDefault))
+            .then_some(Nearest::Text(Role::TextDefault))
     };
     Some((measured, stronger.or_else(colour)))
 }
@@ -110,12 +93,14 @@ pub fn unreadable<'a>(
     now.into_iter()
         .filter(|(_, id, veil)| !old.contains(&(*id, *veil)))
         .filter_map(|(at, _, veil)| {
-            let (measured, offer) = on_veil(Role::TextDefault, veil, look)?;
+            let (found, nearest) = on_veil(Role::TextDefault, veil, look)?;
             Some(Finding {
+                measure: Measure::Contrast,
+                level: Level::Refuse,
+                found,
+                limit: NEEDED,
                 at,
-                measured,
-                needed: NEEDED,
-                offer,
+                nearest,
             })
         })
         .collect()
