@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# One test for each loss in docs/pull-the-plug/FOUR-CASES.md. All four are RED today.
+# One test for each loss in docs/pull-the-plug/FOUR-CASES.md. All four are red on v0.18.36's karb-ctl.
 #   scripts/update-costs-nothing OLD_KARB NEW_KARB
 # Exit 0 only when none of them loses anything. Invented data, throwaway folders.
 set -u
@@ -15,10 +15,11 @@ t() { # t <name> <command...>
 		grep -E '^LOSS|Error|no step matches' <<<"$out" | sed 's/^/     /' | head -4
 	fi
 }
-cut=("$here/cut-upgrade" rollback "--old=$old" "--new=$new" --mode=power --expect-nothing-lost)
-t "1 a cut rollback keeps the site" "${cut[@]}" '--at=mv [^ ]*/karb\.db [^ ]*before-:after'
+cut=("$here/cut-upgrade" rollback "--old=$old" "--new=$new" --mode=power --proof --expect-nothing-lost)
+# Each pattern names the old step, or the one that replaced it in a karb-ctl that keeps the database in place.
+t "1 a cut rollback keeps the site" "${cut[@]}" '--at=mv [^ ]*/karb\.db [^ ]*before-|mv -f [^ ]*/sites/site\.tmp :after'
 t "2 a cut restore keeps the site" "$here/pull-the-plug" restore --new "$new" --expect-nothing-lost \
-	--at 'mv [^ ]*/karb\.db [^ ]*before-:after'
+	--at 'mv [^ ]*/karb\.db [^ ]*before-|mv [^ ]*/karb\.db\.tmp [^ ]*/karb\.db:after'
 t "3 a cut restore keeps the files" "$here/pull-the-plug" restore --new "$new" --expect-nothing-lost \
 	--at 'mv [^ ]*/storage [^ ]*before-:after'
 t "4 a rollback keeps what came after the update" "${cut[@]}" --no-cut

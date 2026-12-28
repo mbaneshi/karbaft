@@ -3,7 +3,7 @@
 
     scripts/cut-upgrade upgrade|rollback|full|work --old=KARB --new=KARB
         [--mode=power|script|program|all] [--out=FILE] [--at=N|TEXT:before|after] [--no-cut]
-        [--expect-nothing-lost] [--watch=KARB_WATCH]
+        [--expect-nothing-lost] [--watch=KARB_WATCH] [--proof]
 
 The site, the stand-in host and the helpers are scripts/there-and-back's (loaded from it, not copied).
 A step is one command karb-ctl runs (mv, cp, ln, rm, sync, tar, chmod, mktemp, install, sha256sum,
@@ -97,6 +97,7 @@ case "$1 $2" in
 	if ! alive; then
 		# karb-recover@ runs before the unit; a unit whose program dies is not restarted here.
 		env -u PLUG_AT {CTL} upgrade-recover site --pre-start >>$TOP/recover.log 2>&1 || exit 1
+		[[ ! -e {lib}/sites/site.swap ]] || exit 1
 		env -u PLUG_AT PATH="$CLEAN_PATH" setsid {lib}/sites/site serve --config {cfg} >>$TOP/serve.log 2>&1 </dev/null 8>&- &
 		echo $! >$TOP/serve.pid
 	fi ;;
@@ -388,6 +389,14 @@ def cuts(snap, args, had):
             report({"mode": mode, "n": n, "step": step, "when": when, **outcome(had, at_cut), "told": told(log, rc), **alarm})
 
 
+def write_proof():
+    """--proof: the there-and-back proof for this pair, which a rollback that keeps the database asks for."""
+    import hashlib
+    old, new = (hashlib.sha256((lib / "versions" / f"karb-{v}").read_bytes()).hexdigest() for v in ("v0.18.35", VERSION))
+    (lib / "proofs").mkdir(exist_ok=True)
+    (lib / "proofs" / f"{old}-{new}").write_text(f"there-and-back 1\nold {old}\nnew {new}\n")
+
+
 def upgraded_snapshot():
     """Upgraded, open, and worked on since: what a rollback meets."""
     systemctl("start")
@@ -395,6 +404,8 @@ def upgraded_snapshot():
     rc, _, log = ctl(["upgrade-release", "site", VERSION])
     if rc:
         raise SystemExit(f"upgrade-release: exit {rc}\n{log[-2000:]}")
+    if "proof" in ARGS:
+        write_proof()
     sign_in()
     add_work(11, "after")
     return holdings(), snapshot("upgraded")

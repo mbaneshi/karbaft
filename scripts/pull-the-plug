@@ -597,6 +597,14 @@ def restore_env(root, s):
         (plug / d).mkdir(parents=True, exist_ok=True)
     (plug / "etc/instances").write_text(f"alpha alpha.example {s.port}\n")
     (plug / "etc/alpha.toml").write_text(s.cfg.read_text())
+    if not (plug / "lib/sites/alpha").is_symlink():
+        (plug / "lib/sites/alpha").symlink_to(A.new)
+    # A karb-ctl may refuse to restore unless the units it needs are installed.
+    deploy = Path(A.ctl).resolve().parent
+    (plug / "systemd").mkdir(parents=True, exist_ok=True)
+    for src, unit in (("karb.service", "karb@.service"), ("karb-recover@.service", "karb-recover@.service")):
+        if (deploy / src).exists():
+            shutil.copy(deploy / src, plug / "systemd" / unit)
     sc = plug / "bin/systemctl"
     sc.write_text(SYSTEMCTL)
     sc.chmod(0o755)
@@ -609,7 +617,7 @@ def restore_env(root, s):
         sh.chmod(0o755)
     env = dict(os.environ, PLUG=str(plug), KARB_ETC=str(plug / "etc"),
                KARB_LIB=str(plug / "lib"), KARB_STATE=str(plug / "state"),
-               SYSTEMCTL=str(sc), CURL=str(curl), REQUIRE_ROOT="0", READY_TIMEOUT="3",
+               SYSTEMCTL=str(sc), CURL=str(curl), REQUIRE_ROOT="0", READY_TIMEOUT="3", SYSTEMD_DIR=str(plug / "systemd"),
                READY_INTERVAL="0", CTL=A.ctl, FILES_RESERVE_KB="0",
                PLUG_CTL=A.ctl, PLUG_KARB=A.new, PLUG_CFG=str(s.cfg))
     return env
@@ -673,9 +681,21 @@ def trial_restore():
         r = {"i": i, "killed": f"{when} {log[n - 1][:90] if len(log) >= n else n}", "rc": rc,
              "live_db": which, "files": files,
              "left_aside": [h for h in have if "before-" in h or h.endswith(".tmp") or h.startswith(".restore")]}
-        # A reboot, or a person: the service is started on what is there.
+        # A reboot, or a person: the service is started on what is there. A karb-ctl that swaps
+        # under a marker finishes the swap first, and no program starts while the marker is there.
         users = None
-        r["starts"] = s.start()
+        root = Path(env["PLUG"])
+        if "swap_file()" in Path(A.ctl).read_text():
+            with open(root / "recover.log", "w") as log_:
+                subprocess.run(["bash", A.ctl, "upgrade-recover", "alpha", "--pre-start"], env=env,
+                               stdout=log_, stderr=log_, timeout=300)
+        r["starts"] = not (root / "lib/sites/alpha.swap").exists() and s.start()
+        have = sorted(p.name for p in data.iterdir())
+        which = None
+        if live.exists():
+            which = "current" if one(live, "SELECT 1 FROM sqlite_master WHERE name='since_backup'") else "backup"
+        files = marker.read_text() if marker.exists() else None
+        r.update(live_db=which, files=files)
         if r["starts"]:
             users = one(s.db, "SELECT COUNT(*) FROM users")
             s.stop()
@@ -689,7 +709,7 @@ def trial_restore():
         report(r)
     summary(["live_db", "files", "starts", "users_after_start", "second_run_rc", "live_after_second"])
     if A.expect_nothing_lost:
-        bad = [r for r in RESULTS if not r["users_after_start"] or r["files"] is None]
+        bad = [r for r in RESULTS if not r["users_after_start"] or r["files"] is None]  # judged after the server's own start
         for r in bad:
             print(f"LOSS: {r['killed']}: users {r['users_after_start']}, files {r['files']}")
         sys.exit(1 if bad else 0)
