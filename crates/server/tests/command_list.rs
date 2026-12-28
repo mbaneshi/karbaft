@@ -140,6 +140,8 @@ async fn only_the_compiled_modules_are_modules() {
         .await
         .unwrap();
     assert_eq!(stored, compiled);
-    assert!(state.modules.is_built_in("site"));
+    for part in ["site", "inbound"] {
+        assert!(state.modules.is_built_in(part), "{part}");
+    }
     assert!(!compiled.iter().any(|m| state.modules.is_built_in(m)));
 }
