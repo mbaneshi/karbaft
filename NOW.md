@@ -1,6 +1,6 @@
 # Now
 
-**Updated: 2026-12-28 07:24 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
+**Updated: 2026-12-28 07:33 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
 The role and its limits: `docs/operations/SUPERVISOR_MANDATE.md`. The script and the mandate are in `dev` since #1390;
 FD-64 to FD-69 are in `dev` since carrier 1 (#1391).
 
@@ -112,6 +112,8 @@ founder's approval.
 
 **Ten counts for the interface programme #670 (the founder, 28 December, 07:20).** Only counting; until F's page and the founder's decision no new block, pattern or name is built. Each on its machine's own branch, `docs/operations/ui-count/NN-*.md`: 01, 02, 03 pages (steward workers 1, 2, 3; the last one joins them as `00-pages.md`) · 04 the programme (`Karbaft architecture review`) · 05 the two switched-off pages (`contract-file`) · 06 the shop's product list from a tree (`cell-design`) · 07 place of a module (`modular`, its own trial) · 08 templates (`Svelte-Rust stack architecture review`) · 09 texts (`Mbaneshi karbaft`) · 10 base line (`Karbaft platform audit and improvements`). `13` names missing files at 10:00 and 12:00.
 The one door (`refactor/owner-work-train`) is with `contract-crate`: F's three changes to its names, 28th 20:00, then a second run by `13`, then the founder.
+
+**v0.18.38** is joined by `shop` on `claude/train-v0.18.38` (base `a76d408cc`): library updates and the first-month guide `b5f1a784`, the kernel text `7239cf895`, `mcp`'s `52f9a04e`. Whole check on `shop`'s machine, packs from v0.18.37 there and back by `contract-file`. Nothing is added after the check starts.
 
 Outside the sections: **7** independent reviewer · **5** supervisor: decides, assigns, answers the founder · **4** saved what exists only on the Mac (done 07:24) and closes.
 Finished today: v0.18.36 live (06:40) · five library updates (`shop`, `0a7ec98c`, for v0.18.38) · the verdict on each of the 387 raw calls (`engine-spec`) · one door for what waits for a person (6, second run open).
