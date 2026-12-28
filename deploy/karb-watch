@@ -12,8 +12,13 @@
 # messages to the owner have waited over an hour.
 #
 # One line when a thing starts and one when it is over. At most DAILY_LIMIT
-# lines a day; the last one says how many more there are. A line holds a site's
-# name and what to do first: never a log line, a name, a phone or a message.
+# tries a day, confirmed or not; the last one says how many more there are. A
+# line that was not confirmed is tried again after 1, 2, 4 ... 180 minutes.
+# A line holds a site's name and what to do first: never a log line, a name, a
+# phone or a message.
+#
+# While the door cannot send, it is asked every DOOR_CHECK seconds whether it
+# answers again (nothing is posted).
 #
 # A suspended site, an upgrade holding the site closed and a running backup are
 # planned: nothing is said about them.
@@ -44,6 +49,11 @@ DISK_FULL=${DISK_FULL:-90}
 DISK_OK=${DISK_OK:-85}
 CERT_DAYS=${CERT_DAYS:-14}
 WAIT_MAX=${WAIT_MAX:-3600}
+# One call of the door ends within ALERT_TIMEOUT, and a run starts no new one
+# after SEND_BUDGET: both well inside the unit's 10 minutes.
+ALERT_TIMEOUT=${ALERT_TIMEOUT:-100}
+SEND_BUDGET=${SEND_BUDGET:-300}
+DOOR_CHECK=${DOOR_CHECK:-600}
 W=$KARB_STATE/karb-watch
 
 die() {
@@ -58,7 +68,13 @@ read_or() { if [[ -f $1 ]]; then cat "$1"; else echo "$2"; fi; }
 
 status() {
 	local f
-	if [[ -f $W/door ]]; then echo "door: CANNOT SEND since $(cat "$W/door")"; else echo "door: ok"; fi
+	if [[ -f $W/door ]]; then
+		echo "door: CANNOT SEND since $(cat "$W/door")"
+	elif [[ -f $W/arrived ]]; then
+		echo "door: works (last line arrived $(cat "$W/arrived"))"
+	else
+		echo "door: never tried (no line has arrived yet)"
+	fi
 	if [[ -f $W/checked ]]; then echo "last check: $(cat "$W/checked")"; else echo "last check: never"; fi
 	for f in "$W"/on/*; do
 		[[ -f $f ]] && echo "on: ${f##*/} since $(cat "$f")"
@@ -239,19 +255,56 @@ check_owner() {
 	fi
 }
 
-# 0 the line went out; 1 it did not and is tried again next run.
+# Runs the door with a short wait and no repeat of its own: a line whose reply
+# is lost must not arrive three times for one try.
+door() { ALERT_MAX_TIME=30 ALERT_RETRY=0 timeout -k 5 "$ALERT_TIMEOUT" "$ALERT" "$@" >/dev/null; }
+
+# Whether the wait after a line that was not confirmed is over.
+may_try() {
+	local n at
+	read -r n at <<<"$(read_or "$W/retry" '0 0')"
+	(($(now) >= at))
+}
+
+# 0 the line went out; 1 it did not and is tried again later.
 send() {
-	local rc=0
-	"$ALERT" --alert "$1" >/dev/null || rc=$?
+	local rc=0 n at wait
+	tried=1
+	door --alert "$1" || rc=$?
 	# 2: one of the groups has it. Saying it again would repeat it there.
 	if ((rc == 2)); then log "the alert reached only some of its groups"; fi
 	if ((rc == 0 || rc == 2)); then
-		rm -f "$W/door"
+		date -u -d "@$(now)" +%Y-%m-%dT%H:%M:%SZ >"$W/arrived"
+		rm -f "$W/door" "$W/retry" "$W/unreachable"
 		return 0
 	fi
-	[[ -f $W/door ]] || date -u +%Y-%m-%dT%H:%M:%SZ >"$W/door"
+	[[ -f $W/door ]] || date -u -d "@$(now)" +%Y-%m-%dT%H:%M:%SZ >"$W/door"
+	read -r n at <<<"$(read_or "$W/retry" '0 0')"
+	wait=$((n < 8 ? 60 << n : 10800))
+	echo "$((n + 1)) $(($(now) + wait))" >"$W/retry"
+	now >"$W/probed"
 	log "THE ALERT DOOR CANNOT SEND (exit $rc): $1"
 	return 1
+}
+
+# While the door cannot send and no line was tried: does it answer again?
+probe() {
+	local rc=0 n at
+	[[ -f $W/door ]] || return 0
+	(($(now) - $(read_or "$W/probed" 0) >= DOOR_CHECK)) || return 0
+	now >"$W/probed"
+	door --check || rc=$?
+	if ((rc != 0 && rc != 2)); then
+		: >"$W/unreachable"
+		return 0
+	fi
+	rm -f "$W/door"
+	# It was out of reach and is back: what waits goes out at once.
+	if [[ -f $W/unreachable ]]; then
+		rm -f "$W/unreachable"
+		read -r n at <<<"$(read_or "$W/retry" '0 0')"
+		echo "$n 0" >"$W/retry"
+	fi
 }
 
 # The operator now knows of the event $1.
@@ -264,41 +317,50 @@ told() {
 	fi
 }
 
+# Counted before the door is called: a try stays counted when no
+# confirmation comes back, or the run is cut off.
+count_try() {
+	sent=$((sent + 1))
+	echo "$sent" >"$W/sent"
+}
+
 say_events() {
-	local day today sent held n=${#events[@]} room i
+	local today sent held n=${#events[@]} room i text rest
 	today=$(date -u -d "@$(now)" +%Y-%m-%d)
-	day=$(read_or "$W/day" "$today")
 	sent=$(read_or "$W/sent" 0)
 	held=$(read_or "$W/held" 0)
-	if [[ $day != "$today" ]]; then
-		sent=0
-		if ((held)); then
-			# Until it goes out the day stays the old one, and it is tried again.
-			send "$held more changes were not sent on $day. First: sudo karb-watch status" || return 0
-			held=0 sent=1
-		fi
-	fi
+	[[ $(read_or "$W/day" "$today") == "$today" ]] || sent=0
 	echo "$today" >"$W/day"
-	room=$((DAILY_LIMIT - sent))
+	echo "$sent" >"$W/sent"
+	may_try || return 0
+	if ((held && sent < DAILY_LIMIT)) && [[ $(read_or "$W/held-day" "$today") != "$today" ]]; then
+		count_try
+		send "$held more changes were not sent on $(cat "$W/held-day"). First: sudo karb-watch status" || return 0
+		held=0
+		echo 0 >"$W/held"
+	fi
 	for ((i = 0; i < n; i++)); do
-		# The last line of the day speaks for all that are left.
+		((SECONDS < SEND_BUDGET)) || break
+		room=$((DAILY_LIMIT - sent))
+		text=${events[i]##*$'\t'} rest=$((n - i - 1))
 		if ((room <= 0)); then
+			# Nothing is given up while the last try is unconfirmed.
+			[[ ! -f $W/retry ]] || break
 			told "${events[i]}"
 			held=$((held + 1))
-		elif ((room == 1 && n - i > 1)); then
-			local text=${events[i]##*$'\t'} rest=$((n - i - 1))
-			send "$text (and $rest more: sudo karb-watch status)" || break
-			sent=$((sent + 1)) room=0
-			told "${events[i]}"
+			echo "$held" >"$W/held"
+			echo "$today" >"$W/held-day"
+			continue
+		fi
+		# The last try of the day speaks for all that are left.
+		if ((room == 1 && rest > 0)); then text="$text (and $rest more: sudo karb-watch status)"; fi
+		count_try
+		send "$text" || break
+		told "${events[i]}"
+		if ((room == 1)); then
 			while ((++i < n)); do told "${events[i]}"; done
-		else
-			send "${events[i]##*$'\t'}" || break
-			sent=$((sent + 1)) room=$((room - 1))
-			told "${events[i]}"
 		fi
 	done
-	echo "$sent" >"$W/sent"
-	echo "$held" >"$W/held"
 }
 
 case ${1:-} in
@@ -334,6 +396,8 @@ for f in "$W"/on/*; do
 	name=${f##*/}
 	[[ $listed == *" ${name%.*} "* ]] || rm -f "$f"
 done
+tried=0
 say_events
+((tried)) || probe
 date -u +%Y-%m-%dT%H:%M:%SZ >"$W/checked"
 exit 0

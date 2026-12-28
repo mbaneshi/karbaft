@@ -35,6 +35,10 @@ STUB
 cat >"$T.door" <<'STUB'
 #!/usr/bin/env bash
 rc=$(cat "$STUB/door-rc" 2>/dev/null || echo 0)
+if [[ $1 == --check ]]; then echo check >>"$STUB/checks"; [[ ! -f $STUB/check-rc ]] || rc=$(cat "$STUB/check-rc"); exit "$rc"; fi
+[[ ! -f $STUB/hang ]] || sleep 30
+# A line that arrives and is not confirmed.
+[[ ! -f $STUB/unconfirmed ]] || { echo "$2" >>"$STUB/sent"; exit 1; }
 [[ $rc == 1 ]] || echo "$2" >>"$STUB/sent"
 exit "$rc"
 STUB
@@ -266,10 +270,10 @@ else
 	fails=$((fails + 1))
 fi
 rm "$T/door-rc"
-run 1
+run 8
 check 'the line goes out once the door opens' 1 'alpha is DOWN'
 state=$("$watch" status)
-if [[ $state == 'door: ok'* ]]; then echo 'ok   the door is fine again'; else
+if [[ $state == 'door: works (last line arrived 20'* ]]; then echo 'ok   the door is fine again'; else
 	echo 'FAIL door still shown closed'
 	fails=$((fails + 1))
 fi
@@ -280,9 +284,74 @@ echo 2 >"$T/door-rc"
 run 10
 check 'a line that reached one group is not said again' 1
 
+# Arrives, never confirmed: the tries are what the limit counts.
+fresh
+printf 000 >"$T/health-18081"
+: >"$T/unconfirmed"
+run 30
+check 'unconfirmed: the waits grow' 5 'alpha is DOWN'
+run 600
+check 'unconfirmed: the tenth try is the last of the day' 10
+run 200
+check 'unconfirmed: never more than the daily limit' 10
+NOW=$((NOW + 86400))
+rm "$T/unconfirmed"
+run 1
+check 'unconfirmed: still owed the next day, once' 11 'alpha is DOWN'
+run 5
+check 'unconfirmed: then quiet' 11
+
+# A door that hangs is cut off and written down.
+fresh
+printf 000 >"$T/health-18081"
+: >"$T/hang"
+began=$SECONDS
+ALERT_TIMEOUT=1 run 3
+if [[ $("$watch" status) == 'door: CANNOT SEND'* ]] && ((SECONDS - began < 20)); then
+	echo 'ok   a door that hangs shows as cannot send'
+else
+	echo "FAIL a door that hangs: $((SECONDS - began)) s, $("$watch" status | head -n 1)"
+	fails=$((fails + 1))
+fi
+
+door_is() { # what, how the first line of status starts
+	if [[ $("$watch" status) == "$2"* ]]; then echo "ok   $1"; else
+		echo "FAIL $1: $("$watch" status | head -n 1)"
+		fails=$((fails + 1))
+	fi
+}
+fresh
+run 2
+door_is 'no line yet is not "works"' 'door: never tried'
+printf 000 >"$T/health-18081"
+echo 1 >"$T/door-rc"
+run 3
+rm "$T/health-18081"
+run 5
+door_is 'a trouble that ended by itself leaves the failure shown' 'door: CANNOT SEND'
+rm "$T/door-rc"
+run 11
+door_is 'a repaired door clears with nothing new to say' 'door: never tried'
+check 'and asking it posts nothing' 0
+if [[ -s $T/checks ]]; then echo 'ok   it was asked'; else
+	echo 'FAIL the door was never asked'
+	fails=$((fails + 1))
+fi
+fresh
+printf 000 >"$T/health-18081"
+echo 1 >"$T/door-rc"
+run 200
+rm "$T/door-rc"
+run 12
+check 'after a long outage the line goes out within minutes' 1 'alpha is DOWN'
+
 # The install steps leave karb-ctl to care-install, which first checks that
 # the host loses no verb; a copy by hand would pass that check by itself.
 book=${RUNBOOK:-$root/docs/runbooks/site-alarms-install.md}
+if grep -q 'command -v [^`]*jq' "$book"; then echo 'ok   the runbook looks for jq'; else
+	echo 'FAIL the runbook does not look for jq'
+	fails=$((fails + 1))
+fi
 hand='(install|cp|mv|ln|rsync|tee|dd) [^`]*(sbin/karb-ctl|karb-ctl[^`]* /usr/local/sbin/?) *(`|$|&&|;)|> */usr/local/sbin/karb-ctl([ `]|$)'
 if ! grep -En -- "$hand" "$book" && grep -q 'bash deploy/care-install`' "$book" &&
 	grep -q 'bash deploy/care-install --undo`' "$book"; then

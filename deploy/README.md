@@ -1106,11 +1106,12 @@ and one more when it is over.
 | messages to the owner | pending over an hour, or given up on in the last day | none waiting and, after one was given up on, a later one sent |
 
 Nothing is said about a suspended site, an upgrade holding the site closed or
-a site stopped while its backup runs. At most 10 lines a day
+a site stopped while its backup runs. At most 10 tries a day, confirmed or not
 (`DAILY_LIMIT` in `ctl.env`); the last one says how many more there are. A line
 holds a site's name and what to do first, never anything from a log or a
 message. `sudo karb-watch status` lists what is on now and whether the door can
-send; `karb-ctl status` says so too when it cannot. Installing:
+send (works, cannot send, or never tried); `karb-ctl status` says so too when
+it cannot. Installing:
 `docs/runbooks/site-alarms-install.md`.
 
 ### Restore

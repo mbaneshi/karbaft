@@ -128,4 +128,17 @@ rc=0
 rm "$T/reply" "$T/reply-tg"
 ok "--alert exits 2 when only some groups took the line, 1 when none did"
 
+# 8. --check asks each group and posts nothing.
+: >"$T/curl.log"
+"$off" --check >/dev/null || fail "--check"
+[[ $(grep -c '^URL .*/getChat$' "$T/curl.log") == 2 ]] || fail "--check did not ask both groups"
+if grep -q '/send' "$T/curl.log"; then fail "--check posted"; fi
+ok "--check asks every target and posts nothing"
+
+# 9. A caller can bound the wait and switch the repeat off.
+: >"$T/curl.log"
+ALERT_MAX_TIME=30 ALERT_RETRY=0 "$off" --alert x >/dev/null
+grep '^ARGV' "$T/curl.log" | grep -q -- '-m 30 --retry 0 ' || fail "bounds not passed to curl"
+ok "--alert takes a shorter wait and no repeat"
+
 echo "all karb-offsite tests passed"

@@ -6,6 +6,8 @@
 #   karb-offsite <site>...  send only these sites
 #   karb-offsite --alert <text>   post one line to the group (OnFailure=);
 #                                 exit 2 when only some groups took it
+#   karb-offsite --check          ask each group whether the bot can reach it,
+#                                 posting nothing; same exit codes
 #
 # It dumps nothing itself: it takes the newest karb-<UTC>.db that the
 # site's own karb-backup@ unit wrote, refuses one older than MAX_AGE_HOURS
@@ -63,7 +65,7 @@ post() {
 	local net=(--noproxy '*')
 	[[ -n $proxy ]] && net=(--proxy "$proxy")
 	reply=$(printf 'url = "%s/bot%s/%s"\n' "$api" "$token" "$method" |
-		"$CURL" -sS -m 120 --retry 2 "${net[@]}" --config - "$@") || return 1
+		"$CURL" -sS -m "${ALERT_MAX_TIME:-120}" --retry "${ALERT_RETRY:-2}" "${net[@]}" --config - "$@") || return 1
 	[[ $(jq -r '.ok' <<<"$reply" 2>/dev/null) == true ]] || {
 		echo "karb-offsite: $method refused: $(jq -c '{error_code,description}' <<<"$reply" 2>/dev/null || echo "$reply")" >&2
 		return 1
@@ -86,6 +88,16 @@ if [[ ${1:-} == --alert ]]; then
 		if post "$api" "$token" sendMessage "$proxy" -- --data-urlencode "chat_id=$chat" --data-urlencode "text=${text:0:3900}" >/dev/null; then ok=1; else bad=1; fi
 	done < <(targets)
 	# 1: nobody has the line. 2: some of the groups have it, others do not.
+	((bad)) || exit 0
+	((ok)) && exit 2
+	exit 1
+fi
+
+if [[ ${1:-} == --check ]]; then
+	ok=0 bad=0
+	while IFS=$'\t' read -r name api token chat proxy; do
+		if post "$api" "$token" getChat "$proxy" -- --data-urlencode "chat_id=$chat" >/dev/null; then ok=1; else bad=1; fi
+	done < <(targets)
 	((bad)) || exit 0
 	((ok)) && exit 2
 	exit 1

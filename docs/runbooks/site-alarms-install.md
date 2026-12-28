@@ -12,7 +12,8 @@ Before:
 
 1. `test -s /etc/karb/offsite.env` — the group that gets the lines
    (`BALE_BOT_TOKEN`, `BALE_CHAT_ID`; mode 0600). If it is missing, create it.
-2. `command -v python3 curl flock` — all three are found.
+2. `command -v python3 curl flock jq` — all four are found. Without `jq` no
+   line is ever confirmed.
 3. `ls /etc/systemd/system/karb-care-*.timer` — write down whether the host
    already has the site-care timers; the way back depends on it.
 4. `cp -a /usr/local/sbin/karb-offsite /root/karb-offsite.before-watch` (skip
