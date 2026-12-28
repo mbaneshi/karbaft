@@ -149,31 +149,14 @@ pub struct Style {
     pub text_fill: Option<Blend>,
 }
 
-/// The style keys a section takes, in form order.
-pub const SECTION_STYLE: [&str; 6] = [
-    "surface",
-    "space_block",
-    "gap",
-    "width",
-    "hide_below",
-    "hide_from",
-];
-/// The style keys a page block takes, in form order.
-pub const BLOCK_STYLE: [&str; 3] = ["space_after", "hide_below", "hide_from"];
-/// The motion keys every page block takes, in form order (stage 6a); served
-/// as their own kind so the section and block forms stay as they were.
-pub const MOTION_STYLE: [&str; 2] = ["enter", "hover"];
-/// The look keys a leaf block may declare on its entry (#670 package 1), in
-/// form order.
-pub const LEAF_STYLE: [&str; 3] = ["size", "surface", "text_fill"];
-/// The keys of [`LEAF_STYLE`] a container may declare too. Every other key
-/// of that list is a leaf's alone, and every key outside it a container's.
-pub const SHARED_STYLE: [&str; 1] = ["surface"];
 #[cfg(feature = "testkit")]
 pub use crate::stored_shapes::write_look_in_tests;
 pub use crate::stored_shapes::{
     LOOK_BLOCKS, LOOK_HOVERS, LOOK_STYLE, PLACE_HELP, PLACE_REFUSED, PLACE_STYLE, WRITES_LOOK,
     WRITES_PLACE_KEYS, refuse_unwritten, style_help, writes_look,
+};
+pub use crate::style_labels::{
+    BLOCK_STYLE, LEAF_STYLE, MOTION_STYLE, SECTION_STYLE, SHARED_STYLE, STYLE_KEYS,
 };
 
 /// The style keys a stored block may hold that the editor keeps and can
@@ -187,39 +170,6 @@ pub(crate) fn kept_keys() -> Vec<&'static str> {
 pub(crate) fn kept_blocks() -> &'static [&'static str] {
     if writes_look() { &[] } else { &LOOK_BLOCKS }
 }
-
-/// Every style key: a section's, then `space_after`, then a container's own,
-/// then the motion keys.
-/// then the motion keys, then a leaf's look keys.
-pub const STYLE_KEYS: [&str; 27] = [
-    "surface",
-    "space_block",
-    "gap",
-    "width",
-    "hide_below",
-    "hide_from",
-    "space_after",
-    "direction",
-    "columns",
-    "tracks",
-    "align",
-    "justify",
-    "flow",
-    "pad",
-    "radius",
-    "height",
-    "scrim",
-    "shadow",
-    "enter",
-    "hover",
-    "sequence",
-    "connector",
-    "size",
-    "text_fill",
-    "span",
-    "span_rows",
-    "stay",
-];
 
 impl Style {
     /// The keys set, by name.

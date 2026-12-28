@@ -1,5 +1,5 @@
 # The look of line A is read and drawn first, written in the release after:
 # the refusal, the schema filter and the assistant's words for it (core-change, FD-72).
 # Also covers what the joined pieces left over their own claims.
-# 43,364 allowed before, 43,489 after.
-125
+# 43,391 allowed without this claim on dev 67052936f, 43,524 after.
+133
