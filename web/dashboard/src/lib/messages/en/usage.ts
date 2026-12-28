@@ -57,7 +57,6 @@ export const USAGE = {
 	},
 	features: {
 		fleet: 'Fleet',
-		mcp: 'Door for outside agents (MCP)',
 	},
 	otherFeature: 'Another feature',
 	units: { '30d': 'one month', '365d': 'one year', message: 'per message' }

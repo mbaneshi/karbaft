@@ -57,7 +57,6 @@ export const USAGE = {
 	},
 	features: {
 		fleet: 'Frota',
-		mcp: 'Porta para agentes externos (MCP)',
 	},
 	otherFeature: 'Outra funcionalidade',
 	units: { '30d': 'um mês', '365d': 'um ano', message: 'por mensagem' }

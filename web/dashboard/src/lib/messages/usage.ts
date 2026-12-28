@@ -66,7 +66,6 @@ const OWN_USAGE = bilingual({
 	/** A sold feature by its module id; the ledger's key is never shown. */
 	features: {
 		fleet: 'ناوگان',
-		mcp: 'درِ عامل‌های بیرونی (MCP)',
 	} as Record<string, string>,
 	otherFeature: 'امکان دیگر',
 	units: { '30d': 'یک ماه', '365d': 'یک سال', message: 'هر پیام' } as Record<string, string>

@@ -1,5 +1,5 @@
 import type { MenuDecl } from '$lib/menu';
-import { MCP } from '$lib/messages/mcp';
+import { MCP } from './messages';
 
 /** «دسترسی دستیارهای بیرونی» (#459): only when the site's `mcp` module is on. */
 export const menu: MenuDecl = ({ modules }) =>
