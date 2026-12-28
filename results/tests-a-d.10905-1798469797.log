@@ -1,0 +1,75 @@
+   Compiling tokio v1.55.0
+   Compiling karb-fleet-proto v0.1.0 (/root/review-dev/crates/fleet-proto)
+   Compiling tracing-serde v0.2.0
+   Compiling predicates-core v1.0.10
+   Compiling tracing-subscriber v0.3.24
+   Compiling karb-server v0.1.0 (/root/review-dev/crates/server)
+   Compiling karb-docs v0.1.0 (/root/review-dev/crates/docs)
+   Compiling difflib v0.4.0
+   Compiling assert_cmd v2.2.2
+   Compiling termtree v0.5.1
+   Compiling karb-agent v0.1.0 (/root/review-dev/crates/agent)
+   Compiling predicates-tree v1.0.13
+   Compiling predicates v3.1.4
+   Compiling karb-contract v0.1.0 (/root/review-dev/crates/contract)
+   Compiling bstr v1.14.0
+   Compiling wait-timeout v0.2.1
+   Compiling tokio-stream v0.1.19
+   Compiling sqlx-core v0.9.1
+   Compiling hyper v1.13.0
+   Compiling hyper-util v0.1.21
+   Compiling sqlx-sqlite v0.9.1
+   Compiling tower v0.5.3
+   Compiling tokio-rustls v0.26.6
+   Compiling tower-http v0.6.11
+   Compiling hyper-rustls v0.27.10
+   Compiling sqlx v0.9.1
+   Compiling karb-core v0.1.0 (/root/review-dev/crates/core)
+   Compiling reqwest v0.12.28
+   Compiling axum v0.8.9
+   Compiling libm v0.2.16
+   Compiling icu_calendar_data v2.4.0
+   Compiling ixdtf v0.6.7
+   Compiling core_maths v0.1.1
+   Compiling calendrical_calculations v0.2.4
+   Compiling icu_calendar v2.4.0
+   Compiling karb-module-blocks v0.1.0 (/root/review-dev/crates/modules/blocks)
+   Compiling karb-engine v0.1.0 (/root/review-dev/crates/engine)
+   Compiling karb-module-crm v0.1.0 (/root/review-dev/crates/modules/crm)
+   Compiling karb-module-shop v0.1.0 (/root/review-dev/crates/modules/shop)
+   Compiling karb-module-licenses v0.1.0 (/root/review-dev/crates/modules/licenses)
+   Compiling karb-provider-openai-compat v0.1.0 (/root/review-dev/crates/providers/openai_compat)
+   Compiling karb-module-studio v0.1.0 (/root/review-dev/crates/modules/studio)
+   Compiling karb-module-knowledge v0.1.0 (/root/review-dev/crates/modules/knowledge)
+   Compiling karb-provider-kavenegar v0.1.0 (/root/review-dev/crates/providers/kavenegar)
+   Compiling karb-module-journeys v0.1.0 (/root/review-dev/crates/modules/journeys)
+   Compiling karb-module-work v0.1.0 (/root/review-dev/crates/modules/work)
+   Compiling karb-module-seo v0.1.0 (/root/review-dev/crates/modules/seo)
+   Compiling karb-provider-mellipayamak v0.1.0 (/root/review-dev/crates/providers/mellipayamak)
+   Compiling karb-module-aliases v0.1.0 (/root/review-dev/crates/modules/aliases)
+   Compiling karb-module-redirects v0.1.0 (/root/review-dev/crates/modules/redirects)
+   Compiling karb-module-faq v0.1.0 (/root/review-dev/crates/modules/faq)
+   Compiling karb-provider-s3 v0.1.0 (/root/review-dev/crates/providers/s3)
+   Compiling karb-provider-bale v0.1.0 (/root/review-dev/crates/providers/bale)
+   Compiling karb-module-fleet v0.1.0 (/root/review-dev/crates/modules/fleet)
+   Compiling karb-provider-smsgate v0.1.0 (/root/review-dev/crates/providers/smsgate)
+   Compiling karb-provider-zarinpal v0.1.0 (/root/review-dev/crates/providers/zarinpal)
+   Compiling karb-daftar v0.1.0 (/root/review-dev/crates/daftar)
+   Compiling karb-provider-stripe v0.1.0 (/root/review-dev/crates/providers/stripe)
+   Compiling karb-provider-zibal v0.1.0 (/root/review-dev/crates/providers/zibal)
+   Compiling karb-provider-ifthenpay v0.1.0 (/root/review-dev/crates/providers/ifthenpay)
+   Compiling karb-module-appointments v0.1.0 (/root/review-dev/crates/modules/appointments)
+   Compiling karb-module-leads v0.1.0 (/root/review-dev/crates/modules/leads)
+   Compiling karb-modules v0.1.0 (/root/review-dev/crates/modules/all)
+    Finished `test` profile [unoptimized] target(s) in 2m 04s
+114 programs in 132 processes, 3 at once
+
+1253 passed, 0 failed, 6 ignored in 128 s; the longest:
+      29 s  assistant_parity
+      27 s  cli
+      24 s  demo_packs every_pack_applies_on_the_demo_build_and_twice_adds_nothing
+      20 s  assistant
+      18 s  booking_flow
+      16 s  demo_packs every_direction_of_every_pack_applies
+      16 s  compositions
+      15 s  assistant_answers
