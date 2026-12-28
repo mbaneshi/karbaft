@@ -4,7 +4,7 @@
 use crate::color::Rgb;
 use crate::finding::Nearest;
 use crate::free::Role;
-use crate::see_through::worst_contrast;
+use crate::see_through::{reads, worst_contrast};
 
 /// The veil's steps and opacities, weakest first, as the server draws them.
 pub const VEILS: [(&str, u8); 2] = [("soft", 140), ("strong", 191)];
@@ -34,16 +34,19 @@ pub fn on_veil(
 ) -> Option<(f64, Option<Nearest>)> {
     let at = VEILS.iter().position(|(name, _)| *name == veil)?;
     let measured = lowest(text, VEILS[at].1, grounds);
-    if measured >= NEEDED {
+    if reads(measured, NEEDED) {
         return None;
     }
     let stronger = VEILS[at + 1..]
         .iter()
-        .find(|(_, a)| lowest(text, *a, grounds) >= NEEDED)
+        .find(|(_, a)| reads(lowest(text, *a, grounds), NEEDED))
         .map(|(name, _)| Nearest::Veil(name));
     let colour = || {
-        (lowest(Role::TextDefault, VEILS[at].1.max(VEILS[1].1), grounds) >= NEEDED)
-            .then_some(Nearest::Text(Role::TextDefault))
+        reads(
+            lowest(Role::TextDefault, VEILS[at].1.max(VEILS[1].1), grounds),
+            NEEDED,
+        )
+        .then_some(Nearest::Text(Role::TextDefault))
     };
     Some((measured, stronger.or_else(colour)))
 }
