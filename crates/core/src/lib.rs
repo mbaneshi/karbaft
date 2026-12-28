@@ -42,6 +42,7 @@ pub mod policy;
 pub mod portuguese;
 pub mod proposal;
 pub mod public_page;
+pub mod records;
 pub mod reserved;
 pub mod retention;
 pub mod sdk;

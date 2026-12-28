@@ -3,6 +3,7 @@
 //! for its full `hold_min`. A system command: no visitor, agent or person
 //! runs it.
 
+use crate::due::load;
 use karb_core::sdk::{Autonomy, Command, CommandError, Ctx, Db, Value, anyhow, async_trait, sqlx};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -38,16 +39,8 @@ impl Command for ReleaseHold {
     async fn execute(&self, ctx: &Ctx, input: ReleaseInput) -> Result<Released, CommandError> {
         let id = input.booking.trim();
         let mut tx = self.db.write(Self::NAME).await?;
-        let row: Option<(String, i64)> =
-            sqlx::query_as("SELECT data, version FROM appointments_booking WHERE id = ?")
-                .bind(id)
-                .fetch_optional(tx.conn())
-                .await
-                .map_err(other)?;
-        let Some((text, version)) = row else {
-            return Err(CommandError::EntityNotFound);
-        };
-        let mut data: Value = serde_json::from_str(&text).map_err(other)?;
+        let row = load(&mut tx, id).await?;
+        let (mut data, version) = row.ok_or(CommandError::EntityNotFound)?;
         if data["status"].as_str() != Some("held") {
             return Ok(Released { released: false });
         }
