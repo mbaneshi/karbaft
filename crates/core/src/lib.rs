@@ -5,6 +5,7 @@ pub mod backup;
 pub(crate) mod base_lang;
 pub mod bot_link;
 pub mod capability;
+pub mod change;
 pub mod changeset;
 pub(crate) mod changeset_op;
 pub mod clock;

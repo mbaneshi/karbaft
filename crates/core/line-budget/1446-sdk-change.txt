@@ -1,0 +1,3 @@
+# A trial (core-change): the door for a change an agent proposes for a person,
+# so a module can file one without the store or the record definitions. +130 lines.
+130

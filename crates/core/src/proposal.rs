@@ -161,7 +161,7 @@ pub fn content_hash(command: &str, input: &Value) -> String {
 
 #[derive(Clone)]
 pub struct Proposals {
-    pool: SqlitePool,
+    pub(crate) pool: SqlitePool,
     clock: Arc<dyn Clock>,
     /// Per-origin caps, shared by every clone.
     caps: Arc<Mutex<HashMap<String, u32>>>,

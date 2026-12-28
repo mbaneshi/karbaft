@@ -126,7 +126,7 @@ impl Proposals {
         self.mark(ctx, &row, "approved", Some(&result)).await
     }
 
-    pub(super) fn registry(&self) -> anyhow::Result<Arc<Commands>> {
+    pub(crate) fn registry(&self) -> anyhow::Result<Arc<Commands>> {
         let bound: &Weak<Commands> = self
             .commands
             .get()

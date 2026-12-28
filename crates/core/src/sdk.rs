@@ -98,6 +98,7 @@
 //! and an owner in one call.
 
 pub use crate::auth::{Actor, ActorKind};
+pub use crate::change::Changes;
 pub use crate::command::{Autonomy, Command, CommandError, FieldErrors};
 pub use crate::ctx::Ctx;
 pub use crate::entity::{Entity, PublicRule};

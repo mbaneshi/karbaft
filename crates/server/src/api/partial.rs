@@ -18,38 +18,33 @@
 
 use crate::app::AppState;
 use karb_core::{
+    change::Changes,
     command::{CommandError, FieldErrors},
     ctx::Ctx,
-    entity::{EntityDef, partial},
     proposal::{Submitted, Why},
 };
 use serde_json::Value;
 use sqlx::AssertSqlSafe;
-use std::sync::Arc;
 
-/// The record type of an update the doors offer.
-fn target(state: &AppState, command: &str) -> Option<Arc<EntityDef>> {
-    let type_ = command.strip_suffix(".update")?;
-    state
-        .modules
-        .agent_proposed()
-        .into_iter()
-        .find(|d| d.type_ == type_)
+/// The kernel's door for a change, over the types the site offers agents.
+fn changes(state: &AppState) -> Changes {
+    Changes::new(
+        state.proposals.clone(),
+        state.entities.clone(),
+        state.modules.agent_proposed(),
+    )
 }
 
 /// What a door says `command` takes: for an update, any of the fields the
 /// caller may send, none of them required.
 pub fn door_schema(state: &AppState, command: &str, schema: Value) -> Value {
-    match target(state, command) {
-        Some(def) => partial::schema(&def, schema),
-        None => schema,
-    }
+    changes(state).schema(command, schema)
 }
 
-/// What a door does with a call: the change is completed from the stored
-/// record and goes through [`karb_core::proposal::Proposals::submit`]. With
-/// `published_only`, it is judged as if every row the key may not see were
-/// not there.
+/// What a door does with a call: a change goes to the kernel's door for
+/// changes, any other command through
+/// [`karb_core::proposal::Proposals::submit`]. With `published_only`, it is
+/// judged as if every row the key may not see were not there.
 pub async fn file(
     state: &AppState,
     ctx: &Ctx,
@@ -64,13 +59,14 @@ pub async fn file(
     } else {
         Vec::new()
     };
-    let done = match fill(state, command, input).await {
-        Ok(whole) => state
-            .proposals
-            .submit(ctx, command, whole, why)
+    let changes = changes(state);
+    let done = if changes.takes(command) {
+        changes
+            .propose(ctx, command, &input, why)
             .await
-            .map_err(|e| guard(state, command, sent, e)),
-        Err(e) => Err(e),
+            .map(Submitted::Proposed)
+    } else {
+        state.proposals.submit(ctx, command, input, why).await
     };
     done.map_err(|e| unhide(e, &swaps))
 }
@@ -106,7 +102,7 @@ async fn hide(
         let Some(id) = slot.as_str().map(str::to_owned) else {
             continue;
         };
-        if hidden(state, &def, &id).await? {
+        if hidden(state, &def.table, def.public_condition(&def.table), &id).await? {
             let stand_in = format!("00000000-0000-0000-0000-{:012}", swaps.len());
             *slot = stand_in.clone().into();
             swaps.push((stand_in, id));
@@ -117,14 +113,14 @@ async fn hide(
 
 /// Whether the row is there and the type's public rule hides it; with no rule
 /// no row is public.
-async fn hidden(state: &AppState, def: &EntityDef, id: &str) -> Result<bool, CommandError> {
-    let public = def
-        .public_condition(&def.table)
-        .unwrap_or_else(|| "0".to_owned());
-    let sql = format!(
-        "SELECT EXISTS(SELECT 1 FROM {} WHERE id = ? AND NOT ({public}))",
-        def.table
-    );
+async fn hidden(
+    state: &AppState,
+    table: &str,
+    public: Option<String>,
+    id: &str,
+) -> Result<bool, CommandError> {
+    let public = public.unwrap_or_else(|| "0".to_owned());
+    let sql = format!("SELECT EXISTS(SELECT 1 FROM {table} WHERE id = ? AND NOT ({public}))");
     Ok(sqlx::query_scalar(AssertSqlSafe(sql))
         .bind(id)
         .fetch_one(&state.pool)
@@ -148,34 +144,7 @@ fn unhide(e: CommandError, swaps: &[(String, String)]) -> CommandError {
     CommandError::Invalid(told)
 }
 
-/// The whole input of `command`, filled from the stored record. Any other
-/// command, and an input not shaped like an update, comes back as it was, for
-/// the command itself to judge.
-pub async fn fill(state: &AppState, command: &str, input: Value) -> Result<Value, CommandError> {
-    match target(state, command) {
-        Some(def) => partial::fill(&state.entities, &def, input).await,
-        None => Ok(input),
-    }
-}
-
 /// The fields of the record that `input` left to the store: names only.
 pub fn kept(state: &AppState, command: &str, input: &Value) -> Option<Vec<String>> {
-    let def = target(state, command)?;
-    let sent = input["data"].as_object()?;
-    let fields = def.schema["properties"].as_object()?;
-    Some(
-        fields
-            .keys()
-            .filter(|f| !sent.contains_key(*f) && !partial::may_send(&def, f))
-            .cloned()
-            .collect(),
-    )
-}
-
-/// [`partial::guard`] for a refusal of an update; any other stays as it is.
-pub fn guard(state: &AppState, command: &str, sent: &Value, e: CommandError) -> CommandError {
-    match target(state, command) {
-        Some(_) => partial::guard(sent, e),
-        None => e,
-    }
+    changes(state).kept(command, input)
 }
