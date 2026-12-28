@@ -432,10 +432,6 @@
 		align-items: center;
 		gap: 0.5rem;
 	}
-	/* A state's words are long in Latin script: the badge takes two lines on a phone. */
-	.head :global(.badge) {
-		white-space: normal;
-	}
 	.card:focus-visible {
 		outline: var(--size-focus-ring) solid var(--color-focus-ring);
 		outline-offset: 2px;
