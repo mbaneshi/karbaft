@@ -780,6 +780,7 @@ pub struct ExpireHoldInput {
 #[async_trait]
 impl Command for ExpireHold {
     const NAME: &'static str = "wallet.hold.expire";
+    const CALLERS: &'static [crate::command::Caller] = crate::command::Caller::JOBS;
     const DESCRIPTION: &'static str = "Release a wallet hold whose time has run out.";
     const PERMISSION: &'static str = "wallet:system";
     const AUTONOMY: Autonomy = Autonomy::Never;
@@ -829,6 +830,7 @@ pub struct SweepHoldsInput {}
 #[async_trait]
 impl Command for SweepHolds {
     const NAME: &'static str = "wallet.hold.sweep";
+    const CALLERS: &'static [crate::command::Caller] = crate::command::Caller::JOBS;
     const DESCRIPTION: &'static str = "Release every wallet hold whose time has run out.";
     const PERMISSION: &'static str = "wallet:system";
     const AUTONOMY: Autonomy = Autonomy::Never;

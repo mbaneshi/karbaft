@@ -16,6 +16,7 @@ use crate::outreach::{check_day, other, queued_body, quiet};
 use crate::said_no::{closed, number_keys};
 use crate::{Channel, OutreachSettings, load_settings};
 use chrono::{DateTime, Utc};
+use karb_core::sdk::to_db;
 use karb_core::sdk::{CommandError, Ctx, SqliteConnection, anyhow, mobile_in, outbox, sqlx};
 
 pub const SETUP: &str = "
@@ -93,7 +94,7 @@ pub(crate) async fn queue(
         .await
         .map_err(CommandError::Other)?;
     sqlx::query("INSERT INTO crm_outreach_direct (decided_at, source) VALUES (?, ?)")
-        .bind(ctx.clock.now().format(crate::outreach::TS).to_string())
+        .bind(to_db(ctx.clock.now()))
         .bind(source)
         .execute(conn)
         .await

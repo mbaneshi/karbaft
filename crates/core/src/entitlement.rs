@@ -781,6 +781,7 @@ pub struct ExpireInput {}
 #[async_trait]
 impl Command for Expire {
     const NAME: &'static str = "entitlement.expire";
+    const CALLERS: &'static [crate::command::Caller] = crate::command::Caller::JOBS;
     const DESCRIPTION: &'static str = "Apply ended entitlements and announce the ones ending soon.";
     const PERMISSION: &'static str = SYSTEM_PERMISSION;
     const AUTONOMY: Autonomy = Autonomy::Never;

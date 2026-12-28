@@ -10,6 +10,7 @@
 
 use crate::outreach::{SQL_OPPORTUNITY, fetch, no_visitors};
 use crate::{CUSTOMER_STAGES, Opportunity};
+use karb_core::sdk::to_db;
 use karb_core::sdk::{
     ActorKind, Audit, Autonomy, Command, CommandError, Ctx, Currency, Db, Entity, Value,
     async_trait, currency_in, json, sqlx,
@@ -123,7 +124,7 @@ impl Command for RecordPayment {
         if used > 0 {
             return refused("reference_used");
         }
-        let at = now.format(crate::outreach::TS).to_string();
+        let at = to_db(now);
         sqlx::query(
             "INSERT INTO crm_payment (opportunity_id, business_id, amount_rial, paid_on,
                                       reference, verified_by, verified_at)
@@ -207,7 +208,7 @@ impl Command for VoidPayment {
             "UPDATE crm_payment SET voided_by = ?, voided_at = ?, void_reason = ? WHERE id = ?",
         )
         .bind(&ctx.actor.username)
-        .bind(ctx.clock.now().format(crate::outreach::TS).to_string())
+        .bind(to_db(ctx.clock.now()))
         .bind(reason)
         .bind(input.id)
         .execute(tx.conn())

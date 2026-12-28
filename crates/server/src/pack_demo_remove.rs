@@ -135,7 +135,7 @@ fn marker_pack_id(state: &AppState) -> Option<String> {
 }
 
 fn ctx(state: &AppState, perms: Vec<String>) -> Ctx {
-    let mut actor = Actor::system();
+    let mut actor = Actor::job(&[]);
     actor.perms = perms;
     Ctx {
         lang: None,
@@ -172,7 +172,7 @@ async fn touched(
     .bind(&row.1)
     .fetch_all(&state.pool)
     .await?;
-    let system = Actor::system().sub;
+    let system = Actor::job(&[]).sub;
     let made_here = events.first().is_some_and(|(event, actor)| {
         *event == format!("{}.created", row.0)
             && actor

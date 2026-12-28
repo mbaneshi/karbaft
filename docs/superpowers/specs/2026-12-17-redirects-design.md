@@ -87,4 +87,4 @@ Iranian hosting and both deploy targets unaffected (one table, SQLite). Lookup c
 5. A hit counter writes on a public GET; acceptable, or keep reads write-free (ADR 0026 point 4) and drop `hits`?
 
 ## 10. Not verified
-Rule counts per site; whether WordPress-era sites for taban and yousefi used Arabic letter variants; the exact shape of `blog_post_inner` not-found; the in-memory cache pattern to follow; whether `modules/all` features can host a module with no public pages and no templates; whether `h0_safety.rs` needs a reviewed entry; the dependency tree for percent-decoding and NFC; how packs would carry rules.
+Rule counts per site; whether WordPress-era sites for taban and sample-customer-3 used Arabic letter variants; the exact shape of `blog_post_inner` not-found; the in-memory cache pattern to follow; whether `modules/all` features can host a module with no public pages and no templates; whether `h0_safety.rs` needs a reviewed entry; the dependency tree for percent-decoding and NFC; how packs would carry rules.
