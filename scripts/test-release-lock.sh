@@ -18,7 +18,7 @@ suite() {
 	(
 		cd "$w/repo"
 		mkdir -p scripts packs/a packs/b
-		cp "$from/promote" "$from/release-gate" "$from/release-check" "$from/release-steps.txt" scripts/
+		cp "$from/promote" "$from/release-gate" "$from/release-check" "$from/release-steps.txt" "$from/release-losses.txt" scripts/
 		echo '{}' >packs/a/pack.json
 		echo '{}' >packs/b/pack.json
 		git add . && git commit -qm one
@@ -108,18 +108,42 @@ for what, code, lines in (("a test not run", 0, told[:1]), ("a test ignored", 0,
         red(f"the assistant part passed with {what}")
 
 req = m["steps_file"]("scripts/release-steps.txt")
-for part in ("upgrade", "there_and_back"):
+listed = m["losses_file"]("scripts/release-losses.txt")
+lost = m["losses_of"](listed, "a", {"booking"})
+if not lost or len(lost) < 2:
+    red("the list of what the way over the backup loses is empty")
+end = ["== 99 passed, 0 failed, 0 skipped"]
+for part, backup in (("there_and_back", lost), ("upgrade", None)):
     names = req[part]["*"] + req[part].get("booking", [])
-    whole = [f"PASS {n}" for n in names] + ["== 99 passed, 0 failed, 0 skipped"]
-    if pack(0, whole, req[part], {"booking"})[0] != "passed":
-        red(f"a whole {part} log is refused: {pack(0, whole, req[part], {'booking'})}")
-    for what, lines in {"a silent step": whole[1:], "a skip nobody knows": whole + ["SKIP the rollback  [no backup was made]"],
-                        "a skip of what the pack has": whole + ["SKIP bookings  [no page]"],
-                        "a FAIL line and exit 0": whole + ["FAIL something new"], "a loss": whole + ["INFO LOST: a booking"],
-                        "a line it does not know": whole + ["BROKEN x"], "no closing count": whole[:-1]}.items():
-        if pack(0, lines, req[part], {"booking"})[0] == "passed":
+    whole = [f"PASS {n}" for n in names]
+    if backup:
+        # as there-and-back prints it: the way over the backup is section 3, the plain way section 6
+        whole = ["== 3. back"] + [f"INFO LOST: {n}" for n in backup] + ["== 6. the plain way"] + whole
+    whole += end
+    read = lambda lines, code=0: pack(code, lines, req[part], {"booking"}, backup)
+    body = whole[:-1]
+    if read(whole)[0] != "passed":
+        red(f"a whole {part} log is refused: {read(whole)}")
+    cases = {"a silent step": [x for x in whole if x != f"PASS {names[0]}"], "a skip nobody knows": body + ["SKIP the rollback  [no backup was made]"] + end,
+             "a skip of what the pack has": body + ["SKIP bookings  [no page]"] + end, "a FAIL line and exit 0": body + ["FAIL something new"] + end,
+             "a row lost on the plain way": body + ["INFO LOST: a booking"] + end, "a line it does not know": body + ["BROKEN x"] + end,
+             "no closing count": body}
+    if backup:
+        first = f"INFO LOST: {backup[0]}"
+        cases = {
+            # a step's digit reads as N, so steps 5 and 6 are both "N: "
+            "the plain way skipped": [x for x in body if not x.startswith("PASS N: ")] + ["SKIP 6: the plain way back  [not run]"] + end,
+            "the plain way not there at all": [x for x in whole if not x.startswith("PASS N: ")],
+            "the plain way's row check not there": [x for x in whole if x != "PASS N: no row is gone or changed"],
+            "a loss over the backup that is not listed": ["== 3. back", "INFO LOST: the owner's settings"] + whole[1:],
+            "a listed loss that is not reported": [x for x in whole if x != first],
+            "a listed loss reported twice": ["== 3. back", first] + whole[1:],
+            "a listed loss on the plain way": body + [first] + end,
+        } | cases
+    for what, lines in cases.items():
+        if read(lines)[0] == "passed":
             red(f"{part} passed with {what}")
-    if pack(None, whole, req[part], {"booking"})[0] == "passed" or pack(1, whole, req[part], {"booking"})[0] == "passed":
+    if read(whole, None)[0] == "passed" or read(whole, 1)[0] == "passed":
         red(f"{part} passed although it did not end well")
 PY
 	) || bad=1
@@ -136,7 +160,7 @@ suite "$here" || {
 plant() {
 	local d=$top/plant-${1// /-}
 	mkdir "$d"
-	cp "$here/promote" "$here/release-gate" "$here/release-check" "$here/release-steps.txt" "$d/"
+	cp "$here/promote" "$here/release-gate" "$here/release-check" "$here/release-steps.txt" "$here/release-losses.txt" "$d/"
 	sed -i "$3" "$d/$2"
 	if cmp -s "$here/$2" "$d/$2"; then
 		echo "FAIL: the planted fault \"$1\" changed nothing; update this test"
@@ -157,6 +181,10 @@ plant "a STEP FAIL is not read" release-check 's/(FAIL|LOST)  ", line)/(LOST)  "
 plant "the assistant tests are not asked for" release-gate 's/^SITE_PARTS = .*/SITE_PARTS = ("rehearsal",)/'
 plant "a silent assistant test is accepted" release-check 's/ if f"test {n} ... ok" not in lines\]/ if False]/'
 plant "a silent pack step is accepted" release-check 's/^    if missing:$/    if False:/'
+plant "a loss on the plain way is let through" release-check 's/bad.append("lost going back: " + line.removeprefix("INFO LOST: "))/pass/'
+plant "a loss that is not listed is let through" release-check '/over the backup, lost and not listed/d'
+plant "a listed loss that is missing is let through" release-check '/over the backup, listed as lost and not reported/d'
+plant "a skipped plain way is accepted" release-check 's/^    if missing:$/    if False:/; s/unsure.append("skipped: " + line\[5:\].split("  \[")\[0\])$/pass/'
 
 grep -qE '^[[:space:]]+run: .*scripts/test-release-lock\.sh' "$here/../.github/workflows/ci.yml" || {
 	echo "FAIL: CI no longer runs this test"

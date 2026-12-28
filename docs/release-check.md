@@ -16,8 +16,10 @@ It needs docker, gpg, pnpm and cargo, and about 20 GB of free disk.
   When a part's words change, the lock stays closed until they are written there.
 - The `assistant` part requires `the_assistant_cannot_add_one`, `the_assistant_cannot_add_one_in_a_durable_run`
   and `a_stored_one_is_drawn_kept_and_can_be_removed` to say ok by name: what `there-and-back` cannot try.
-- "Lost nothing" is rule 4: a pack whose way back reports something lost is "failed", even when the script
-  that reports it exits 0.
+- **Proposal, not adopted.** "Lost nothing" is rule 4, read per way. The plain way (`karb-ctl rollback`):
+  any LOST line is "failed", even when the script that reports it exits 0. The way over the backup
+  (`rollback --with-backup`, step 3 of `there-and-back`): its losses are printed and must be exactly those in
+  `release-losses.txt` for that pack; one more or one fewer is "failed". The upgrade part has no such list.
 - Every pack of the tree must be in the verdict. A pack the last release did not ship has no old site, so it
   is "not run" and closes the gate. Today there is no such pack.
 - `scripts/there-and-back` has its old tag written in it (v0.18.35). After the next release its parts are

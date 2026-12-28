@@ -773,6 +773,7 @@ try:
     named = [k for k in ("dashboard_languages", "currency", "stripe", "ifthenpay") if k in cfg.read_text()]
     info(f"CONFIG: the upgraded site's own file names {named or 'none of them'}")
     print("== 5. the way back when such a line was added to the site's own file by hand", flush=True)
+    data = state / "karb" / "site"  # steps 4 and 4b read copies; from here on it is the site again
     at["url"] = BASE
     systemctl("start", "karb@site.service"); wait_up()
     check("5: karb-ctl upgrade succeeds again", ctl("upgrade", "site", NEW, "again") == 0)

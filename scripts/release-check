@@ -13,6 +13,7 @@ scripts/promote asks the gate. A part is "passed", "failed" or "not run", and on
 Only invented data, only on this machine. Exit 0 when the gate would open, 1 when not, 2 for a wrong call.
 """
 import hashlib, json, os, re, shutil, subprocess, sys, time
+from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -67,6 +68,22 @@ def steps_file(path):
     return out
 
 
+def losses_of(listed, pack, kinds):
+    """What release-losses.txt says going back over the backup loses for this pack; None without a list."""
+    names = [n for who in ("*", *sorted(kinds), f"pack:{pack}") for n in listed.get(who, [])]
+    return names if listed.get("*") else None
+
+
+def losses_file(path):
+    """release-losses.txt as {who: [name, ...]}; who is "*", a kind of pack, or pack:NAME."""
+    out = {}
+    for line in Path(path).read_text(encoding="utf-8").splitlines():
+        if line and not line.startswith("#"):
+            who, name = line.split(" ", 1)
+            out.setdefault(who, []).append(name)
+    return out
+
+
 def step_name(line):
     """A PASS line's name without what differs from run to run: numbers, paths, the pack."""
     name = line[5:].split("  [")[0].strip()
@@ -97,16 +114,24 @@ def closing(bad, unsure):
     return "passed", ""
 
 
-def read_pack(code, lines, required, kinds):
-    """One pack's log of upgrade-check or there-and-back. `required` is that part's {kind: names}."""
+def read_pack(code, lines, required, kinds, backup=None):
+    """One pack's log of upgrade-check or there-and-back. `required` is that part's {kind: names}.
+    `backup` is what section 3 of there-and-back, the way over the backup, must report as lost: exactly
+    these. A LOST line anywhere else, or with no list, is a loss on a way that may lose nothing."""
     if code is None or not lines:
         return "not run", "it did not start, timed out or left no log"
     bad, unsure, seen, total, after_info = [], [], set(), None, False
+    section, over_backup = "", []
     for line in lines:
+        if m := re.match(r"== (\d+[a-z]?)\. ", line):
+            section = m.group(1)
         if line.startswith("FAIL ") or "Traceback" in line:
             bad.append(line.split("  [")[0])
-        elif line.startswith("INFO LOST: "):  # FD-72 rule 4: "and lost nothing"
-            bad.append("lost going back: " + line.removeprefix("INFO LOST: "))
+        elif line.startswith("INFO LOST: "):  # FD-72 rule 4: the plain way loses nothing
+            if backup is not None and section == "3":
+                over_backup.append(line.removeprefix("INFO LOST: "))
+            else:
+                bad.append("lost going back: " + line.removeprefix("INFO LOST: "))
         elif line.startswith("PASS "):
             seen.add(step_name(line))
         elif line.startswith("SKIP ") and not skip_is_nothing_to_try(line, kinds):
@@ -127,7 +152,15 @@ def read_pack(code, lines, required, kinds):
         unsure.append("the lock has no list of this part's steps")
     if missing:
         unsure.append(f"{len(missing)} step(s) did not say PASS: " + "; ".join(missing))
-    return closing(bad, unsure)
+    if backup is not None:
+        more = Counter(over_backup) - Counter(backup)
+        fewer = Counter(backup) - Counter(over_backup)
+        bad += [f"over the backup, lost and not listed: {n}" for n in more.elements()]
+        bad += [f"over the backup, listed as lost and not reported: {n}" for n in fewer.elements()]
+    result, why = closing(bad, unsure)
+    if result == "passed" and over_backup:
+        why = f"over the backup, lost as listed ({len(over_backup)}): " + "; ".join(over_backup)
+    return result, why
 
 
 def read_rehearsal(code, lines, kinds):
@@ -262,6 +295,8 @@ def main():
 
     listed = new / "scripts/release-steps.txt"
     required = steps_file(listed) if listed.exists() else {}
+    lost_listed = new / "scripts/release-losses.txt"
+    losses = losses_file(lost_listed) if lost_listed.exists() else {}
 
     def upgrade(pack):
         script, part = new / "scripts/upgrade-all", work / "upgrade" / pack
@@ -290,7 +325,10 @@ def main():
                    logs / f"there-{pack}.log", new, 1800)
         log = part / "there-and-back" / f"{pack}.log"
         lines = log.read_text(errors="replace").splitlines() if log.exists() else []
-        return read_pack(code, lines, required.get("there_and_back", {}), kinds[pack])
+        expected = losses_of(losses, pack, kinds[pack])
+        if expected is None:
+            return "not run", "this tree has no list of what going back over the backup loses"
+        return read_pack(code, lines, required.get("there_and_back", {}), kinds[pack], expected)
 
     def part(job):
         name, fn, pack = job
@@ -300,6 +338,8 @@ def main():
         except Exception as e:  # a part that broke the checker did not run
             result, why = "not run", f"{type(e).__name__}: {e}"
         print(f"release-check: {pack} {name}: {result} ({time.time() - began:.0f} s)", flush=True)
+        if result == "passed" and why:
+            print(f"release-check: {pack} {name}: {why}", flush=True)
         return pack, name, {"result": result, "why": why, "seconds": round(time.time() - began)}
 
     todo = [(n, f, p) for p in packs for n, f in (("upgrade", upgrade), ("there_and_back", there_and_back))]

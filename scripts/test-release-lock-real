@@ -1,0 +1,49 @@
+#!/usr/bin/env python3
+"""The release lock against a real database: one pack of there-and-back as it is, which must read "passed",
+and once with a row deleted by the plain way back in a throwaway copy of deploy/karb-ctl, which must not.
+
+    scripts/test-release-lock-real OLD_KARB NEW_KARB [--pack=NAME]
+
+Takes the committed tree (HEAD). Needs what there-and-back needs; CI does not run it.
+"""
+import runpy, subprocess, sys, tempfile
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+args = [a for a in sys.argv[1:] if not a.startswith("--pack=")]
+pack = next((a[len("--pack="):] for a in sys.argv[1:] if a.startswith("--pack=")), "salon")
+if len(args) != 2: print(__doc__); sys.exit(2)
+old, new = (Path(a).resolve() for a in args)
+sys.dont_write_bytecode = True
+lock = runpy.run_path(str(ROOT / "scripts/release-check"))
+steps = lock["steps_file"](ROOT / "scripts/release-steps.txt")["there_and_back"]
+listed = lock["losses_file"](ROOT / "scripts/release-losses.txt")
+kinds = lock["has"]((ROOT / "packs" / pack / "pack.json").read_text())
+
+# The plain way back, after it has pointed the site at the old program and before that starts.
+BACK = 'the database stays"\n\t\t"$SYSTEMCTL" stop "karb@$site.service" || true\n\t\tpoint "$site" "$prev"\n'
+PLANT = ('\t\tpython3 -I -c \'import sqlite3, sys\nc = sqlite3.connect(sys.argv[1]); c.execute("DELETE FROM site_page WHERE rowid = '
+         '(SELECT min(rowid) FROM site_page)"); c.commit()\' "$(data_dir "$site")/karb.db"\n')
+
+bad = 0
+with tempfile.TemporaryDirectory() as tmp:
+    for name, planted in (("nothing planted", False), ("a row deleted by the plain way back", True)):
+        tree, work = Path(tmp) / f"tree-{planted:d}", Path(tmp) / f"work-{planted:d}"
+        subprocess.run(["git", "worktree", "add", "-q", "--detach", tree, "HEAD"], cwd=ROOT, check=True)
+        try:
+            if planted:
+                ctl = tree / "deploy/karb-ctl"
+                text = ctl.read_text()
+                assert text.count(BACK) == 1, "the place to plant it is gone from karb-ctl"
+                ctl.write_text(text.replace(BACK, BACK + PLANT))
+            code = subprocess.run([sys.executable, tree / "scripts/there-and-back", f"--pack={pack}", f"--old={old}",
+                                   f"--new={new}", f"--work={work}"], capture_output=True, timeout=900).returncode
+            log = work / "there-and-back" / f"{pack}.log"
+            lines = log.read_text(errors="replace").splitlines() if log.exists() else []
+            result, why = lock["read_pack"](code, lines, steps, kinds, lock["losses_of"](listed, pack, kinds))
+        finally:
+            subprocess.run(["git", "worktree", "remove", "--force", tree], cwd=ROOT, check=True)
+        good = (result != "passed" and "6: no row is gone or changed" in why) if planted else result == "passed"
+        bad += not good
+        print(f"{'ok  ' if good else 'FAIL'} {name}: the lock reads {result}" + (f"  [{why[:200]}]" if planted or not good else ""))
+sys.exit(1 if bad else 0)

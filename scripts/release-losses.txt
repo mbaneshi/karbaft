@@ -1,0 +1,31 @@
+# What going back OVER THE BACKUP (`karb-ctl rollback --with-backup`, step 3 of scripts/there-and-back)
+# loses, read by scripts/release-check. A pack's run must report exactly these: one more or one fewer closes
+# the lock. The plain way back (`karb-ctl rollback`) has no list: it may lose nothing.
+# Each line is who and the sentence after "LOST: ". `*` is every pack; booking and order are packs that have
+# them; pack:NAME is for a pack where a spare module is switched off during the run.
+* decision: proposal P1 approved, and the question it created
+* decision: proposal P2 rejected
+* decision: changeset C1 approved, and page one on version 2
+* decision: changeset C2 rejected
+* new page /after
+* edit of page two's title
+* new post after-post
+* question added by hand
+* style change
+* person added (newperson)
+* new key after-key
+* revocation of the old key
+* owner's new password
+* visitor's form entry
+* visit counts made since the update
+* waiting proposal filed after the update
+* waiting changeset filed after the update
+* saved piece lib_new and the pages /shapes and /held
+* record of the uploaded file after.txt
+booking booking taken after the update
+order order placed after the update
+pack:dental a module switched off
+pack:dental-leads a module switched off
+pack:engineering a module switched off
+pack:law-office a module switched off
+pack:showcase a module switched off
