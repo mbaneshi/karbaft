@@ -148,3 +148,30 @@ for (const width of [360, 1280])
 		expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), 'no sideways scroll').toBeLessThanOrEqual(0);
 	});
 
+// The dark theme, and a required field left empty. The browser's own check is
+// switched off, so the server's line is what shows: there is no other mark
+// for a required field on the page.
+for (const width of [360, 1280])
+	test(`a refused form in the dark theme, and an empty required field, ${width} px`, async ({ browser }) => {
+		const context = await browser.newContext({ viewport: { width, height: 900 }, colorScheme: 'dark', locale: 'fa-IR' });
+		const page = await context.newPage();
+		await page.goto(`${origin('karbaft')}/form-fields`);
+		expect((await new AxeBuilder({ page }).analyze()).violations.map((v) => v.id), 'dark').toEqual([]);
+		for (const id of ['bar', 'stack']) {
+			const f = page.locator(`[id="${id}"] form`);
+			await f.evaluate((el: HTMLFormElement) => (el.noValidate = true));
+			await f.locator('[name=phone]').fill('09123456789');
+			await f.locator('[name=consent]').check();
+			await f.locator('button').click();
+			// The name is required: its line stands under it, it has the focus, the phone is kept.
+			const name = page.locator(`[id="${id}"] [name=name]`);
+			await expect(name).toBeFocused();
+			await expect(name).toHaveAttribute('aria-invalid', 'true');
+			await expect(page.locator(`[id="${id}"] .field-error`)).toHaveCount(1);
+			await expect(page.locator(`[id="${id}"] [name=phone]`)).toHaveValue('09123456789');
+			expect((await new AxeBuilder({ page }).analyze()).violations.map((v) => v.id), `${id}: dark, refused`).toEqual([]);
+			expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), 'no sideways scroll').toBeLessThanOrEqual(0);
+		}
+		await context.close();
+	});
+

@@ -94,6 +94,15 @@ Row "Page builder and look" of `docs/architecture/LEAVES.md`, in a throwaway joi
 | A refused send, stacked | `form-after-stacked-refused-360.png` | `form-after-stacked-refused-1280.png` |
 | A refused send, one bar | `form-after-bar-refused-360.png` | `form-after-bar-refused-1280.png` |
 
+| A required field left empty, stacked | `form-after-stacked-required-360.png` | `form-after-stacked-required-1280.png` |
+| A required field left empty, one bar | `form-after-bar-required-360.png` | `form-after-bar-required-1280.png` |
+| Dark theme, stacked | `form-after-stacked-dark-360.png` | `form-after-stacked-dark-1280.png` |
+| Dark theme, one bar | `form-after-bar-dark-360.png` | `form-after-bar-dark-1280.png` |
+| Dark theme, a refused send, stacked | `form-after-stacked-dark-refused-360.png` | `form-after-stacked-dark-refused-1280.png` |
+| Dark theme, a refused send, one bar | `form-after-bar-dark-refused-360.png` | `form-after-bar-dark-refused-1280.png` |
+
+The required pictures: the theme has NO mark of its own for a required field (no star, no word beside the label). Name and phone carry the browser's `required`, and a browser stops an empty send with its own bubble, which is no part of a page. What a person sees from the page is the server's line: for the picture the browser's check is switched off, the name is left empty and the form is sent; the line «این خانه نباید خالی باشد.» stands under the name, which has the red border and the focus, and the phone that was typed is kept. Whether a required field should carry a mark before it is sent is a question, not built here.
+
 The refused pictures: the name is typed, the keyboard goes to the phone with Tab, "12" is typed, consent is ticked and the form is sent. The server refuses it: the error line stands under the phone, the phone has the red border and the keyboard's focus ring, and what was typed is kept. Name and phone are required fields; the browser's own bubble for an empty required field is not part of a page and is in no picture.
 
 ## After the second look (session 2), as commits of their own on `a5ebbb4ca`
@@ -102,6 +111,7 @@ The refused pictures: the name is typed, the keyboard goes to the phone with Tab
 - The commit after it: this page and the ten pictures (the six earlier ones drawn again, four new).
 - The commit after that, `fix(forms): a form with a field list keeps its width…`, after session 7's question: `de5db2ac` had made the form its own size container, and in a horizontal stack or a centred box such a form has no width of its own: it was 42 px wide, bar and stacked, at 360 and at 1280. The form is no size container any more; from the tablet width up the button of a refused bar is held to the top of its row, on a phone nothing changes. `form-fields.spec.ts` keeps the check as a test (a bar, a stacked list and a form without a list, in a row and in a centred box, at both widths): 6 of 6 with a local Chromium. The ten pictures, drawn again, are the same to the byte.
 - What it costs: in a narrow column of a wide screen a bar folds, and its button then has a label's height of room above it while a field is refused.
+- The commit after those: twelve more pictures (a required field left empty, the dark theme, the dark theme refused) and their lines in `form-fields.spec.ts`: in the dark theme axe is clean before and after a refused send, an empty name is refused with its line and the focus, the phone is kept. 8 of 8 with a local Chromium. No Rust file and no rule changed in it.
 - The Rust tests on these commits: not run yet; the four-feature run follows once line A's own final run has left the machine.
 
 ## Open
