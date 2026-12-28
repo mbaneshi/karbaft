@@ -13,9 +13,9 @@ from upgrade_owner import visible
 
 PACKS = "dental dental-leads engineering handicrafts law-office mobile-shop one-page professional restaurant salon showcase".split()
 DIGITS = "[۰-۹]"
-DAY = rf'<time datetime="\d{{4}}-\d\d-\d\d">\s*{DIGITS}{{1,2}} [آ-ی]+ {DIGITS}{{4}}\s*</time>'
+DAY = rf'(?:<bdi>)?<time datetime="\d{{4}}-\d\d-\d\d">\s*{DIGITS}{{1,2}} [آ-ی]+ {DIGITS}{{4}}\s*</time>(?:</bdi>)?'
 IN_LIST = rf'\s*<span class="muted">\s*{DAY}\s*</span>'
-SUMMARY = rf'(?<=</time></span>)\s*<p class="muted">([^<]*)</p>(?=\s*</li>)'
+SUMMARY = rf'(?:(?<=</time></span>)|(?<=</time></bdi></span>))\s*<p class="muted">([^<]*)</p>(?=\s*</li>)'
 ON_POST = rf'\s*<p class="muted">\s*{DAY}\s*</p>'
 BACK = r'\s*<p>\s*<a href="/blog">\s*همهٔ نوشته‌ها\s*</a>\s*</p>(?=\s*</article>)'
 
