@@ -1,6 +1,6 @@
 # Now
 
-**Updated: 2026-12-28 05:59 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
+**Updated: 2026-12-28 06:02 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
 The role and its limits: `docs/operations/SUPERVISOR_MANDATE.md`. The script and the mandate are in `dev` since #1390;
 FD-64 to FD-69 are in `dev` since carrier 1 (#1391).
 
@@ -157,6 +157,8 @@ Base: `train/v0.18.36` `9ca369a13`. Verdicts by 28th, 14:00, in `docs/old-prs/AR
 | documents, tools | steward | the 28 documents; #561 #1402 #1413. #813 to #816 stay the founder's | `claude/old-prs-documents` |
 
 - **Nobody changes the four shared files but session 3 until its split is in.** A piece that needs a line there says which.
+- **Two more files with one owner each (28 December, 06:05):** `crates/server/src/main.rs` session 3, `crates/server/src/pack.rs` provision-fixes. Who needs a line there tells the owner which. In 14 days on `dev`: app.rs 76 commits, public.rs 73, main.rs 59, module.rs 32, pack.rs 31, sdk.rs 20.
+- **Before you start, write the files you will change into your branch's first commit message**, one line `Touches: PATH`. 13 compares the open branches when it collects the verdicts and tells two sessions that name the same file.
 - **No new piece in an area before its old ones have a verdict.** Refactoring steps are not stopped by this.
 - **Lasting things stay asked:** a migration, a new stored key, a new sdk name, what is marked for the founder. Bringing such a piece up to date on a branch is allowed, `dev` is not.
 - Session 13 collects the verdicts into one list for the founder this evening. Closing stays with the founder.
