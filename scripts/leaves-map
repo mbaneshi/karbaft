@@ -1,0 +1,183 @@
+#!/usr/bin/env python3
+"""What leaves the server and the kernel, and how much of it is still there.
+
+Usage: scripts/leaves-map [--write | --doors ROW]
+
+Reads docs/architecture/LEAVES.md. Every file of crates/server/src and
+crates/core/src stands in exactly one row or under "Stays"; anything else is an
+error. Per row it counts:
+  lines  lines still at the old place
+  doors  distinct names it uses that a module may not: kernel names outside
+         core::sdk, and names of server files that are not in the same row
+--write puts the two numbers into the file; --doors ROW lists the doors.
+Names are found by reading `use` lines and paths, so a name reached through a
+method or a macro is not seen: the number is a lower bound.
+"""
+import re
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+PAGE = ROOT / "docs/architecture/LEAVES.md"
+SRC = {"server": ROOT / "crates/server/src", "core": ROOT / "crates/core/src"}
+
+
+def files():
+    for crate, src in SRC.items():
+        for f in sorted(src.rglob("*")):
+            if f.is_file():
+                yield f"{crate}/{f.relative_to(src)}"
+
+
+def expand(tree, head=()):
+    """`a::{b, c::{d}}` as a list of paths."""
+    tree = tree.strip()
+    brace = tree.find("{")
+    if brace < 0:
+        name = tree.split(" as ")[0].strip()
+        yield head + tuple(p.strip() for p in name.split("::") if p.strip() and p.strip() != "self")
+        return
+    head += tuple(p.strip() for p in tree[:brace].split("::") if p.strip())
+    depth, start, inner = 0, 0, tree[brace + 1 : tree.rfind("}")]
+    for i, c in enumerate(inner + ","):
+        depth += (c == "{") - (c == "}")
+        if c == "," and depth == 0:
+            if inner[start:i].strip():
+                yield from expand(inner[start:i], head)
+            start = i + 1
+
+
+def code(path):
+    text = path.read_text()
+    text = re.split(r"\n#\[cfg\(test\)\]\s*\nmod \w+ \{", text)[0]
+    return re.sub(r"//[^\n]*", "", text)
+
+
+def modules(crate):
+    """Module path -> file, for one crate."""
+    out = {}
+    for f in SRC[crate].rglob("*.rs"):
+        parts = f.relative_to(SRC[crate]).with_suffix("").parts
+        out[parts[:-1] if parts[-1] == "mod" else parts] = f"{crate}/{f.relative_to(SRC[crate])}"
+    return out
+
+
+MODULES = {c: modules(c) for c in SRC}
+
+
+def resolve(crate, path):
+    """(file, name) of a path inside a crate; None when it is not a module's name."""
+    for n in range(len(path), 0, -1):
+        if path[:n] in MODULES[crate]:
+            rest = path[n:]
+            return MODULES[crate][path[:n]], rest[0] if rest else ""
+    return None
+
+
+def paths(text):
+    for tree in re.findall(r"\buse\s+([^;]+);", text):
+        yield from expand(tree)
+    body = re.sub(r"\buse\s+[^;]+;", "", text)
+    for p in re.findall(r"\b(?:crate|super|karb_core|karb_server)(?:::\w+)+", body):
+        yield tuple(p.split("::"))
+
+
+def uses(name):
+    """Everything a file names in the kernel and the server, without repeats."""
+    crate, rel = name.split("/", 1)
+    path = SRC[crate] / rel
+    if path.suffix != ".rs":
+        return set()
+    here = next(k for k, v in MODULES[crate].items() if v == name)
+    found, short = set(), {}
+    text = code(path)
+    for p in paths(text):
+        if p[0] == "crate":
+            target, p = crate, p[1:]
+        elif p[0] == "super":
+            target, p = crate, here[:-1] + p[1:]
+        elif p[0] in ("karb_core", "karb_server"):
+            target, p = p[0][5:], p[1:]
+        else:
+            continue
+        hit = resolve(target, p)
+        if hit and hit[1]:
+            found.add(hit)
+        elif hit:
+            short[p[-1]] = hit[0]
+    # `use karb_core::settings;` and then `settings::load`.
+    for mod, file in short.items():
+        for item in re.findall(rf"(?<![\w:]){mod}::(\w+)", text):
+            found.add((file, item))
+    return found
+
+
+def open_names():
+    """What core::sdk hands out; a file with an empty name is open as a whole."""
+    text = re.sub(r"//[^\n]*", "", (SRC["core"] / "sdk.rs").read_text())
+    names = set()
+    for tree in re.findall(r"pub use\s+([^;]+);", text):
+        for p in expand(tree):
+            if p[0] == "crate":
+                hit = resolve("core", p[1:])
+                if hit:
+                    names.add(hit)
+    return names
+
+
+def read_page():
+    """Row name -> files, from the list under "Files"."""
+    rows, order = {}, []
+    for name, body in re.findall(r"^- \*\*(.+?)\*\*[^`\n]*((?:`[^`]+`[ ,.]*)+)$", PAGE.read_text(), re.M):
+        order.append(name)
+        rows[name] = re.findall(r"`([^`]+)`", body)
+    return rows, order
+
+
+def members(rows):
+    everything, owner, wrong = list(files()), {}, []
+    for row, patterns in rows.items():
+        for p in patterns:
+            hits = [f for f in everything if f == p or (p.endswith("/") and f.startswith(p))]
+            if not hits:
+                wrong.append(f"{row}: {p} is not there")
+            for f in hits:
+                if f in owner:
+                    wrong.append(f"{f}: in {owner[f]} and in {row}")
+                owner[f] = row
+    wrong += [f"{f}: in no row" for f in everything if f not in owner]
+    return owner, wrong
+
+
+def main():
+    rows, order = read_page()
+    owner, wrong = members(rows)
+    if wrong:
+        sys.exit("\n".join(wrong))
+    allowed = open_names()
+    text, out = PAGE.read_text(), []
+    for row in order:
+        mine = [f for f, r in owner.items() if r == row]
+        lines = 0
+        for f in mine:
+            crate, rel = f.split("/", 1)
+            lines += len((SRC[crate] / rel).read_text().splitlines())
+        doors = set()
+        if not row.startswith("Stays"):
+            for f in mine:
+                doors |= {d for d in uses(f) if owner[d[0]] != row and d not in allowed and (d[0], "") not in allowed}
+        if sys.argv[1:2] == ["--doors"] and row == sys.argv[2]:
+            print("\n".join(f"{f}: {n}" for f, n in sorted(doors)))
+            return
+        out.append((row, lines, len(doors)))
+        text = re.sub(rf"^(\| {re.escape(row)} \|.*?\|) *[\d,]* *\| *[\d,–]* *\|$",
+                      lambda m: f"{m[1]} {lines:,} | {'–' if row.startswith('Stays') else len(doors)} |", text, flags=re.M)
+    for row, lines, doors in out:
+        print(f"{lines:7,} {doors:4}  {row}")
+    if "--write" in sys.argv:
+        PAGE.write_text(text)
+    elif text != PAGE.read_text():
+        sys.exit("the page is behind the code: scripts/leaves-map --write")
+
+
+main()
