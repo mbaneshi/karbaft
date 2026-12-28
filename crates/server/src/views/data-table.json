@@ -25,15 +25,18 @@
         "type": "integer",
         "x-label": "ردیف در هر صفحه",
         "minimum": 1,
-        "maximum": 200
+        "maximum": 200,
+        "default": 50
       },
       "selectable": {
         "type": "boolean",
-        "x-label": "انتخاب ردیف"
+        "x-label": "انتخاب ردیف",
+        "default": false
       },
       "tools": {
         "type": "boolean",
-        "x-label": "ابزار پالایش و ستون"
+        "x-label": "ابزار پالایش و ستون",
+        "default": true
       }
     }
   },
