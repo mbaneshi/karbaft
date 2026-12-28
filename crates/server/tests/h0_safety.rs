@@ -607,12 +607,6 @@ async fn f1_visitor_runs_only_the_reviewed_list() {
     let mut marked: Vec<&str> = entries
         .iter()
         .filter(|c| c["visitor"].as_bool().expect("list entry has `visitor`"))
-        // The generated intake commands take visitors too; the rest is
-        // reviewed, a command written by hand under such a name included.
-        .filter(|c| {
-            let generated = c["name"].as_str().unwrap().strip_suffix(".intake");
-            !generated.is_some_and(|t| state.modules.entity(t).is_some_and(|d| d.is_intake()))
-        })
         .map(|c| c["name"].as_str().unwrap())
         .collect();
     marked.sort_unstable();

@@ -135,6 +135,9 @@ impl ErasedCommand for CrudCommand {
             Op::Create | Op::Update | Op::Delete | Op::Erase => Caller::DEFAULT,
         }
     }
+    fn generated_intake(&self) -> bool {
+        matches!(self.op, Op::Intake)
+    }
     fn input_schema(&self) -> Value {
         match self.op {
             Op::Create | Op::Intake => input_schema(&self.def, false, false, true),
