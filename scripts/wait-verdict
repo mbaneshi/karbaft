@@ -9,7 +9,8 @@
 #   green full run on GitHub of this commit or its pull request (ci-full-run);
 # - GitHub's `deploy` job, and `boundary` where ci.yml has one, green for this
 #   commit (the push run of dev, or, when that skipped a job as passed before,
-#   the pull request's run of the same tree).
+#   the pull request's run of the same tree, or that of an earlier commit of it with
+#   the same tree, as ci-merge looks).
 # A job that has failed in either run refuses it too: that is the second look.
 # WAIT_ACCEPT="name name": the names the merger accepted (scripts/ci-merge).
 set -euo pipefail
@@ -55,6 +56,16 @@ $pr" | head -3 | tr '\n' ';') || true
 		if [ "$state" = skipped ]; then
 			seen=$(sed -n "s/ $job\$//p" <<<"$pr")
 			state=${seen:-skipped}
+			# Skipped there too, as passed before: dev was taken into the version and its
+			# tree stayed the same. ci-merge took the earlier commit's job, so this does too.
+			if [ "$state" = skipped ] && [ -n "$head" ]; then
+				for twin in $(git rev-list --max-count=50 "$commit^1..$head"); do
+					[ "$twin" != "$head" ] && [ "$(git rev-parse "$twin^{tree}")" = "$tree" ] || continue
+					seen=$(bash "$here/ci-jobs" "$twin" pull_request) || no "cannot read the runs of $twin"
+					seen=$(sed -n "s/ $job\$//p" <<<"$seen")
+					[ -z "$seen" ] || [ "$seen" = skipped ] || { state=$seen && break; }
+				done
+			fi
 		fi
 		case "$state" in
 		success) ;;

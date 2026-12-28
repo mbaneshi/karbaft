@@ -80,7 +80,7 @@ waiting() {
 look() {
 	git fetch -q --prune origin "+refs/heads/check-results/$tree/*:refs/remotes/look/*"
 	green='' red='' claims=''
-	local ref f text
+	local ref f text run
 	for ref in $(git for-each-ref --format='%(refname)' refs/remotes/look/); do
 		case "$ref" in refs/remotes/look/claim/*)
 			claims+="${ref##*/} $(git log -1 --format=%ct "$ref")"$'\n'
@@ -91,7 +91,15 @@ look() {
 			text=$(git cat-file blob "$ref:$f")
 			# The judge ignores results of another mac-check, so they decide nothing here.
 			grep -qx "checker=$checker" <<<"$text" || continue
-			if grep -qx 'exit=0' <<<"$text" && grep -qx 'failed=0' <<<"$text"; then green+=" $(sed -n 's/^part=//p' <<<"$text") "; else red+=" $(sed -n 's/^part=//p' <<<"$text") "; fi
+			if grep -qx 'exit=0' <<<"$text" && grep -qx 'failed=0' <<<"$text"; then
+				# Green counts only from a run that ended on this tree, as in the verdict.
+				run=${f%.result} && run=${run##*.}
+				run=$(git cat-file blob "$ref:${f%/*}/run.$run.end" 2>/dev/null) || continue
+				grep -qx "tree=$tree" <<<"$run" || continue
+				green+=" $(sed -n 's/^part=//p' <<<"$text") "
+			else
+				red+=" $(sed -n 's/^part=//p' <<<"$text") "
+			fi
 		done
 	done
 }
@@ -99,12 +107,12 @@ look() {
 decided() { local p; for p in ${1//,/ }; do [[ "$green$red" == *" $p "* ]] || return 1; done; }
 free_gb() { mkdir -p "$work" && df -Pk "$work" | awk 'NR==2 {print int($4 / 1048576)}'; }
 # fits <parts>: is there room? mac-check begins no part under 10 GB (check-share) and a
-# cold machine needs 30. What a piece takes is what it took here before; else 5, a guess.
+# cold machine needs 30. What a piece takes is what it took here before; else 8, a guess (two pieces took 6 each and more on v0.18.52).
 fits() {
 	local need=30 took
 	if [ -d "$work/target/debug" ]; then
 		took=$(sed -n "s/^$1 //p" "$work/took" 2>/dev/null | sort -n | tail -1) || took=
-		need=$((10 + ${took:-5}))
+		need=$((10 + ${took:-8}))
 	fi
 	[ "$(free_gb)" -ge "$need" ]
 }
@@ -145,11 +153,20 @@ claim() {
 	held="$at:$ref-free"
 	[ "$try" -lt 3 ] || held=
 }
+# why <reason>: says it for the run that has just begun here and has no end mark, so the
+# merger sees it. To accept it stays with the merger.
+why() {
+	local start id
+	start=$(find "$work/out" -name 'run.*.start' -newer "$began" 2>/dev/null | tail -1)
+	[ -n "$start" ] && [ ! -e "${start%.start}.end" ] || return 0
+	id=${start##*/run.} && id=${id%.start}
+	(cd "$work/tree" && bash "$here/ci-verdict" reason "$me" "$id=$1") || say "the reason was not published"
+}
 # run <parts> <why>
 run() {
 	say "$branch ${commit:0:9}: $1 ($2)"
 	mkdir -p "$work" && touch "$began"
-	local child head id rc=0 before least now
+	local child head rc=0 before least now log
 	before=$(free_gb) least=$before
 	set -m # a process group of its own, so that it can be stopped whole
 	MAC_CHECK_PUBLISH=$me MAC_CHECK_WHY=$2 bash "$here/check-share" "$1" "$commit" "$tree" "$work" &
@@ -165,8 +182,7 @@ run() {
 		say "$branch is ${head:0:9} now: $1 on ${commit:0:9} is stopped"
 		kill -TERM -- "-$child" 2>/dev/null || true
 		wait "$child" 2>/dev/null || true
-		id=$(find "$work/out" -name 'run.*.start' -newer "$began" 2>/dev/null | sed 's/.*run\.\(.*\)\.start$/\1/' | tail -1)
-		[ -z "$id" ] || (cd "$work/tree" && bash "$here/ci-verdict" reason "$me" "$id=stopped, $branch has a new head ${head:0:9}") || say "the reason was not published"
+		why "stopped, $branch has a new head ${head:0:9}"
 		return 0
 	done
 	wait "$child" || rc=$?
@@ -174,6 +190,9 @@ run() {
 		echo "$1 $((before - least))" >>"$work/took"
 		return 0
 	fi
+	log=$(find "$work/out" -name run.log -newer "$began" 2>/dev/null | tail -1)
+	log=$([ -z "$log" ] || grep -a '^MAC CHECK FAIL' "$log" | tail -1 | tr -cd '[:print:]' | cut -c1-200)
+	why "ended without its end mark, the queue says; the check's last word: ${log:-none}"
 	look
 	# A machine that cannot run must not go on taking pieces.
 	decided "$1" && return 0

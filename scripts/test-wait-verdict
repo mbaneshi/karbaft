@@ -66,6 +66,19 @@ fresh; jobs "$commit" push "pending deploy"; want failure "deploy: pending" "dep
 fresh; jobs "$commit" push "skipped deploy"; want failure "is skipped" "deploy skipped and never run for the tree"
 fresh; jobs "$commit" push "skipped deploy" "success boundary" "skipped tools-tests-docker-hub-npm"; jobs "$head" pull_request "success deploy" "success tools-tests-docker-hub-npm"; want success "" "deploy passed in the pull request's run"
 fresh; jobs "$commit" push "success deploy"; want failure "boundary: there is none" "boundary missing"
+# dev was taken into the version and the tree stayed the same: GitHub skips the job on
+# dev and on the head; an earlier commit of the same tree has it.
+plain=$commit older=$head
+head=$(git commit-tree "$tree" -p "$older" -p HEAD~1 -m "takes dev in")
+commit=$(git commit-tree "$tree" -p HEAD~1 -p "$head" -m merge)
+git push -q -f origin "$commit:refs/heads/dev"
+both() { fresh; jobs "$commit" push "skipped deploy" "success boundary" "success tools-tests-docker-hub-npm"; jobs "$head" pull_request "skipped deploy"; }
+both; jobs "$older" pull_request "success deploy"; want success "" "deploy skipped twice, green on an earlier commit of the same tree"
+both; jobs "$older" pull_request "failure deploy"; want failure "is failure" "the same with red"
+both; want failure "is skipped" "the same, never run"
+both; jobs "$(git rev-parse HEAD~1)" pull_request "success deploy"; want failure "is skipped" "green only on another tree"
+commit=$plain head=$older
+git push -q -f origin "$commit:refs/heads/dev"
 fresh; jobs "$commit" push "success deploy" "success boundary"; want failure "tools-tests-docker-hub-npm: there is none" "tools job missing"
 fresh; jobs "$commit" push "success deploy" "failure boundary"; want failure "GitHub is red" "boundary red"
 fresh; jobs "$head" pull_request "failure rust (test)"; want failure "GitHub is red" "the second look is red"

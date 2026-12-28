@@ -24,7 +24,13 @@ cat >"$t/s/check-share" <<'X'
 set -euo pipefail
 case ${MAC_CHECK_WHY:-} in *drawn*) again=again: && sleep 1.1 ;; *) again= ;; esac
 echo "$MAC_CHECK_PUBLISH $again$1 ${2:0:9}" >>"$RAN"
-[ -z "${DIES:-}" ] || exit 1
+if [ -n "${DIES:-}" ]; then
+	[ -d "$4/tree" ] || git worktree add -q --detach "$4/tree" "$2"
+	git -C "$4/tree" checkout -q --detach "$2"
+	mkdir -p "$4/out/run-1" && rm -f "$4/out/run-1/"* && : >"$4/out/run-1/run.88-1.start"
+	echo "MAC CHECK FAIL: stopped before x: under 10 GB free" >"$4/out/run-1/run.log"
+	exit 1
+fi
 if [ -n "${SLOW:-}" ]; then
 	[ -d "$4/tree" ] || git worktree add -q --detach "$4/tree" "$2"
 	git -C "$4/tree" checkout -q --detach "$2"
@@ -35,7 +41,8 @@ export GIT_INDEX_FILE=$4.index
 rm -f "$GIT_INDEX_FILE"
 add() { git update-index --add --cacheinfo "100644,$(git hash-object -w --stdin),results/$1"; }
 date -u +time=%Y-%m-%dT%H:%M:%SZ | add run.start
-for p in ${1//,/ }; do printf 'part=%s\nchecker=%s\ntree=%s\ncommit=%s\nexit=%s\npassed=1\nfailed=0\nignored=0\n' "$p" "${CHECKER:-$(git hash-object "$(dirname "$0")/mac-check")}" "$3" "$2" "$([ "$p" != "${RED:-}" ] && echo 0 || echo 1)" | add "$p.result"; done
+for p in ${1//,/ }; do printf 'part=%s\nchecker=%s\ntree=%s\ncommit=%s\nexit=%s\npassed=1\nfailed=0\nignored=0\n' "$p" "${CHECKER:-$(git hash-object "$(dirname "$0")/mac-check")}" "$3" "$2" "$([ "$p" != "${RED:-}" ] && echo 0 || echo 1)" | add "$p.9-9.result"; done
+[ -n "${NOEND:-}" ] || echo "tree=$3" | add run.9-9.end
 git push -q origin "$(git commit-tree "$(git write-tree)" -m r):refs/heads/check-results/$3/$MAC_CHECK_PUBLISH/$(date +%s%N)"
 X
 export RAN=$t/ran
@@ -142,6 +149,7 @@ git push -q origin ":refs/heads/train/v3" ":refs/heads/train/v4"
 version train/v5 five
 five=$(git rev-parse HEAD)
 is "a machine that leaves no result stops and gives the piece back" "$(DIES=1 q shop | grep -c "this machine stops\|is given back")" 2
+is "and says why by itself" "$(git fetch -q origin "+refs/heads/check-results/*:refs/remotes/r/*" && git show "$(git for-each-ref --format='%(refname)' "refs/remotes/r/$(git rev-parse "$five^{tree}")/shop/")":results/said.reason)" "88-1=ended without its end mark, the queue says; the check's last word: MAC CHECK FAIL: stopped before x: under 10 GB free"
 q export b >/dev/null; is "another takes it at once" "$(last)" "export without-leads"
 DIES=1 q shop >/dev/null || true
 DIES=1 q export b >/dev/null || true
@@ -151,6 +159,11 @@ is "not a third time" "$(git ls-remote origin "refs/heads/check-results/$(git re
 q export b >/dev/null; is "a piece just taken is not taken again" "$(last)" "export tests-p-z"
 CLAIM_SECONDS=0 q export b >/dev/null; is "an old claim without results is taken over" "$(last)" "export release"
 is "and the claims before it are still there" "$(git ls-remote origin "refs/heads/check-results/*/claim/release-*" | grep -v free | grep -c "$(git rev-parse "$five^{tree}")")" 4
+
+# Green results of a run that did not end: the verdict ignores them, so the piece is open.
+NOEND=1 q shop >/dev/null; lost=$(last) && lost=${lost#* }
+CLAIM_SECONDS=0 q export b >/dev/null; is "green without an end mark is taken again" "$(last)" "export $lost"
+is "and with one it is not" "$(CLAIM_SECONDS=0 q shop >/dev/null; [ "$(last)" != "shop $lost" ] && echo no)" no
 
 # The branch gets a new commit with the same tree: the run stays on the first one.
 git push -q origin "$(git commit-tree "$five^{tree}" -p "$five" -m again):refs/heads/train/v5"

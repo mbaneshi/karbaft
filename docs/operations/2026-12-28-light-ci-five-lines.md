@@ -1,6 +1,6 @@
 # The heavy tests leave GitHub (2026-12-28)
 
-The founder said yes on 28 December, in this order: the six-session run ends once, whole and green; one real merge with `ci-merge` is done correctly; then this is merged. If the cloud test fails later, it is turned back within the same hour.
+The founder said yes on 28 December, in this order: the six-session run ends once, whole and green; one real merge with `ci-merge` is done correctly; then this is merged. If the cloud test fails later, it is turned back within the same hour: the rule turns back at once; a full result still takes 45 to 100 minutes plus the queue.
 
 1. **What changes:** `web`, `rust`, `dashboard-e2e` and `site-e2e` keep their text and get one condition: they run when somebody starts the workflow by hand, or while the repository variable `CI_HEAVY` is `true`. `mac-check --drift` still reads them.
 2. **What stays automatic:** `changes`, `boundary`, `deploy` and the collecting job, now called "check (light checks only)". New: `record`, a warning on `dev` when something was merged past `ci-merge`.
@@ -22,6 +22,10 @@ The founder said yes on 28 December, in this order: the six-session run ends onc
 By the revert, on a cloud machine, on a throwaway checkout of this branch on top of `dev` 74aa320a2, with a clock: checkout 1 s, `git revert` of the one commit 1 s without a conflict, `ci.yml` then byte for byte `dev`'s of today, ten test sets green and `--drift` clean in 42 s. **So the revert is ready within a minute.** Not rehearsed: opening its pull request and merging it. That one changes the check itself, so it needs a full run on GitHub: 45 to 100 minutes and the runner's queue. That is why the switch comes first in an emergency.
 
 The switch was not rehearsed, because only the founder sets it. What it does: with `CI_HEAVY` = `true` every run that begins after it has the heavy jobs again; runs that ended before are not repeated, so a waiting pull request needs a new push (whether "Re-run all jobs" reads the new value is not tried). The condition is tested by `scripts/test-ci-light.sh`, on the text of `ci.yml`, not on GitHub.
+
+## Known, and left as it is
+
+`ci-merge`, `wait-verdict` and `check-queue` ask GitHub for the latest run of a commit. When a pull request is closed and opened again, that run can be one that says nothing. The way out is "Re-run all jobs" by hand.
 
 ## Before it is merged
 
