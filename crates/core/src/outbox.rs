@@ -609,6 +609,8 @@ pub struct Failure {
     pub retryable: bool,
     /// A provider took it and it did not reach the phone.
     pub undelivered: bool,
+    /// The provider gave no answer: it may have arrived.
+    pub unknown: bool,
     /// Why, as `provider:code`.
     pub why: Option<String>,
 }
@@ -651,6 +653,7 @@ struct FailureRow {
     last_error: Option<String>,
     has_body: bool,
     undelivered: bool,
+    unknown: bool,
     provider: Option<String>,
     provider_code: Option<String>,
 }
@@ -664,7 +667,8 @@ pub async fn failures(
 ) -> anyhow::Result<Vec<Failure>> {
     let rows: Vec<FailureRow> = sqlx::query_as(
         "SELECT id, channel, recipient, created_at, attempts, last_error, body != '' AS has_body,
-                status = 'sent' AS undelivered, provider, provider_code,
+                status = 'sent' AS undelivered, delivery IS 'unknown' AS unknown,
+                provider, provider_code,
                 CASE status WHEN 'sent' THEN COALESCE(delivery_asked_at, sent_at)
                             ELSE next_at END AS ended_at
          FROM outbox
@@ -687,6 +691,7 @@ pub async fn failures(
             attempts: r.attempts,
             retryable: r.has_body && !r.undelivered,
             undelivered: r.undelivered,
+            unknown: r.unknown,
             why: (r.undelivered)
                 .then(|| why(r.provider.as_deref(), r.provider_code.as_deref()))
                 .flatten(),

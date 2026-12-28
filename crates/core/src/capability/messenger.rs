@@ -35,7 +35,7 @@ pub trait MessengerProvider: Send + Sync {
     async fn updates(&self, offset: i64) -> Result<Vec<Update>, CapabilityError>;
 }
 
-/// Tries providers in order with failover.
+/// Tries providers in order with failover, never after an `Unknown`: that one may have arrived.
 #[derive(Clone)]
 pub struct MessengerSender {
     providers: Vec<Arc<dyn MessengerProvider>>,
