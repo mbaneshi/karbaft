@@ -6,26 +6,12 @@
  */
 import type { Filter, ForeignKey, HistoryEntry, Row } from '$lib/api/daftar';
 import type { ObjectSchema } from '$lib/types';
-import type { Option } from '../types';
 import type { TableColumn, TablePage, TableQuery } from '../data/table';
 
 /** A list/detail column: a table column, plus where its value links to. */
 export interface PatternColumn extends TableColumn {
 	/** The related row, when the column refers to another table. */
 	foreignKey?: ForeignKey | null;
-}
-
-export type FieldKind = 'text' | 'textarea' | 'number' | 'rial' | 'date' | 'select' | 'boolean';
-
-/** One form field; `name` is the key in the command's `data`. */
-export interface EntityField {
-	name: string;
-	label: string;
-	kind: FieldKind;
-	required?: boolean;
-	/** For `select`. */
-	options?: Option[];
-	hint?: string;
 }
 
 /** Command names, run through `POST /v1/commands/{name}`. A missing name means the operation is not offered. */
@@ -45,16 +31,8 @@ export interface EntityDescription {
 	columns: PatternColumn[];
 	/** The column that names a row in the detail title; the row key is the fallback. */
 	titleColumn?: string;
-	/**
-	 * The record's JSON schema (U9: from its Definition, `describeRecord`),
-	 * rendered by `SchemaForm` when no `fields` are given.
-	 */
+	/** The record's JSON schema (U9: from its Definition, `describeRecord`), rendered by `SchemaForm`. */
 	schema: ObjectSchema;
-	/**
-	 * Kit controls in place of the schema's form, only where a field kind has
-	 * no schema keyword (the gallery's rial field); `describeRecord` never sets it.
-	 */
-	fields?: EntityField[];
 	commands: EntityCommands;
 }
 
