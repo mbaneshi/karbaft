@@ -130,7 +130,10 @@ for (const mode of MODES) {
 		await mock(page);
 		await openAnswer(page, mode);
 		await settle(page);
-		expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+		for (const size of SIZES) {
+			await page.setViewportSize(size);
+			expect((await new AxeBuilder({ page }).analyze()).violations, `${size.width} px`).toEqual([]);
+		}
 	});
 }
 

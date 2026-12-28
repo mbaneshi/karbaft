@@ -121,7 +121,10 @@ for (const id of ENTRIES) {
 			await open(page, `/dev-kit/catalog/${id}`, mode);
 			await expect(page.locator('[data-fixture]').first()).toBeVisible();
 			await settle(page);
-			expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+			for (const size of SIZES) {
+				await page.setViewportSize(size);
+				expect((await new AxeBuilder({ page }).analyze()).violations, `${size.width} px`).toEqual([]);
+			}
 			for (const o of await overlays(page)) {
 				const trigger = await openOverlay(page, o);
 				// Every rule but `region`: the closed page above was audited with all of them. An open
@@ -159,7 +162,10 @@ for (const id of TREE) {
 			await open(page, `/dev-kit/catalog/${id}?view=tree`, mode);
 			await expect(page.locator('[data-fixture]').first()).toBeVisible();
 			await settle(page);
-			expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+			for (const size of SIZES) {
+				await page.setViewportSize(size);
+				expect((await new AxeBuilder({ page }).analyze()).violations, `${size.width} px`).toEqual([]);
+			}
 		});
 	}
 }
