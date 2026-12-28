@@ -1,6 +1,6 @@
 # Now
 
-**Updated: 2026-12-28 07:03 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
+**Updated: 2026-12-28 07:17 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
 The role and its limits: `docs/operations/SUPERVISOR_MANDATE.md`. The script and the mandate are in `dev` since #1390;
 FD-64 to FD-69 are in `dev` since carrier 1 (#1391).
 
@@ -45,31 +45,31 @@ customer's data, the law, access and servers; they have their own rows below.
 
 | Row | Owner now | Branch | State, and what it waits for |
 |---|---|---|---|
-| who | 6, with `provision-fixes` | `refactor/visitor-form-step` | reaches a module's command with the form step, shop first, 29th 20:00; **as a value in the call, nothing new is stored**. Joining the four places where people are kept waits for "change of shape" |
-| who | `provision-fixes` | on 6's branch | **booking uses the site's visitor sign-in, not its own code (decided)**: page for F 30th 20:00, built 2 January 18:00. Shown before `dev`: who books once is no lasting member, old bookings are read |
+| who | `mcp`, `shop` (from 6) | `refactor/visitor-form-step` | reaches a module's command with the form step, shop first, 29th 20:00; **as a value in the call, nothing new is stored**. Joining the four places where people are kept waits for "change of shape" |
+| who | `provision-fixes` | on `refactor/visitor-form-step` | **booking uses the site's visitor sign-in, not its own code (decided)**: page for F 30th 20:00, built 2 January 18:00. Shown before `dev`: who books once is no lasting member, old bookings are read |
 | record | `export` | | works; ready constraints between records are missing. Only those that replace a raw query of today, from `engine-spec`'s count: design for F 31st 12:00, nothing built before |
-| command | 6, `mcp` | `refactor/visitor-form-step`, `claude/job-only-commands` | who may call it: a set, same names as "who" |
+| command | `mcp` | `refactor/visitor-form-step`, `claude/job-only-commands` | who may call it: a set, same names as "who" |
 | authority | nobody | | yes/no and approval exist; limit, end date and passing on don't. After "who" |
 | (the text itself) | 3 | `docs/kernel-made-of` | `KERNEL.md`, the entry rule, rows FD-77 to FD-79: 28th 16:00 |
-| (the rules, while writing) | 3 | | a warning after an edit, never a block: 30th 18:00. The map of what leaves server and kernel, two numbers per row, lines left and closed doors: 31st 18:00 |
+| (the rules, while writing) | `modular` | | a warning after an edit, never a block: 30th 18:00. The map of what leaves server and kernel, two numbers per row, lines left and closed doors: 31st 18:00 |
 | event ledger | 3 | `refactor/event-golden-and-names` | works, in `dev` |
 | outbound queue | `ent-org` | `claude/old-prs-messages` | works; a message can be stopped before sending: the six old reminder pieces |
 | time | `mcp` | | works with the rights its module declares; the ledger calls every such actor "system". Count first, 31st 12:00 |
 | port | nobody | | works |
-| catalogue of abilities | 3 | `refactor/registration-per-module` | works; each module registers in its own function, 29th 16:00 |
-| change of shape | `engine-spec` | | missing, and **its design comes before anything about people is stored anew**: one page for F 30th 18:00, then a trial on an invented price field, 1 January 18:00. Nothing of it in `dev` |
+| catalogue of abilities | `cell-spec` | its own | works; each module registers in its own function, 29th 20:00 |
+| change of shape | `engine-spec` | | missing, and **its design comes before anything about people is stored anew**: one page for F 29th 20:00, then a trial on an invented price field, 1 January 18:00. Nothing of it in `dev` |
 | claim on a resource | nobody | | two of them today, the wallet's hold and booking's slots. Trial later: a shop's stock |
-| **move 1:** a module's work leaves the server | 6 | `refactor/owner-work-train` `3126bbc06`, `refactor/visitor-form-step` | one door built, second run by `contract-crate` 28th 20:00, then F reads four names, then the founder; the form step on shop 29th 20:00. Booking and shop are the pattern; no other module moves before it stands |
+| **move 1:** a module's work leaves the server | `mcp`, `shop` (from 6) | `refactor/owner-work-train` `02d73102b`, `refactor/visitor-form-step` | one door built, second run by `contract-crate` 28th 20:00, then F reads four names, then the founder; the form step on shop 29th 20:00. Booking and shop are the pattern; no other module moves before it stands |
 | **move 2:** its tests stand beside it | `contract-crate` | `claude/tests-beside-booking` | 30th 12:00 |
 | **move 3:** no raw database query in it | `engine-spec` | `claude/module-without-raw-db` | count 29th 12:00, sketch 30th 18:00 |
-| **move 4:** its texts and its registration are its own | 2, 3 | `local/module-texts` | 29th 20:00 |
+| **move 4:** its texts and its registration are its own | `ent-org`, `cell-spec` | `local/module-texts` | 29th 20:00 |
 | later: language, country, currency as data; business meaning out of the kernel | nobody | | after the pattern; each move out of the kernel is asked by itself |
-| **release and way back** | 1, `accounts`, `contract-file`, 4 | `claude/cut-proof-rollback`, `ci/verdict-gate` | runs beside everything; never waits for a primitive |
+| **release and way back** | `CI throughput`, `accounts`, `contract-file`, 1 | `claude/cut-proof-rollback`, `ci/verdict-gate` | runs beside everything; never waits for a primitive |
 | **faults, and what the founder can see** | the areas below | `train/*` | goes into the next version |
 | **the project board** | steward | | states come from GitHub by themselves; "in progress" and "now" show only the rows of this table; feature work that waited for a go is "parked"; two empty columns go: 29th 18:00 |
 | **old drafts** | 13, nine areas | `claude/old-prs-*` | four verdicts, the candidates for closing as one list: 28th 18:00 |
 
-**When is "modular" done?** Six numbers, decided by the founder, counted by session 3 and in every evening's report: server lines naming a module (151 → 0) · a module touching another's table (written 0, read not counted yet) · a change inside a module builds and tests only it · a new module touches 2 shared files (34 on `dev` b812767b8; `modular` counts again on v0.18.36, 29th 20:00) · a module reaches the database only through the kernel (387 raw queries → 0) · each module can be taken away and the rest stays green (not measured; 15, 30th 18:00). First full line 30th 12:00, then every Monday. Beside them: how many of the last 20 changes of a module stayed in its folder (booking: 4). Ready constraints start before the checkpoint. None counts as "almost".
+**When is "modular" done?** Six numbers, decided by the founder, counted by `modular` from session 3's rules and in every evening's report: server lines naming a module (151 → 0) · a module touching another's table (written 0, read not counted yet) · a change inside a module builds and tests only it · a new module touches 2 shared files (34 on `dev` b812767b8; `modular` counts again on v0.18.36, 29th 20:00) · a module reaches the database only through the kernel (387 raw queries → 0) · each module can be taken away and the rest stays green (not measured; 15, 30th 18:00). First full line 30th 12:00, then every Monday. Beside them: how many of the last 20 changes of a module stayed in its folder (booking: 4). Ready constraints start before the checkpoint. None counts as "almost".
 
 ## Who you talk to (FD-71, 28 December)
 
@@ -97,31 +97,21 @@ founder's approval.
 
 **Heavy builds on the Mac take turns by themselves:** `~/.local/share/karbaft-ops/bin/mac-turn <command...>`, `--list` shows the queue, `MAC_TURN_WHO` names you. Nobody waits for session 5's word.
 
-| Session | Owns | Branch |
-|---|---|---|
-| 1 | v0.18.36 is merged (#1417, 06:26) and live on karbaft.ir since 06:40; v0.18.37 (#1418, `a76d408cc`) waits for its whole cloud check; the program travels to the server packed (22 MB instead of 93) | `dev` = `35747afd8` since 06:26 |
-| 2 | its four ready pieces joined into one branch on top of #1414 with one full run and the first screen measured again (29th, 12:00); then the texts of booking and shop (29th, 20:00). Done: a module brings its texts in its own folder, a toy module touched no shared file | `local/module-texts` `13e95d2e6`, `local/share-get` `c41d74a58`, `local/menu-currencies` `a7c52e2d5`, `local/precompress` `c6e15d922` |
-| 3 | **first: each module registers in its own function (29th, 16:00)**; done: rules enforced where the code is written, `scripts/boundary-check` takes 2 to 6 seconds without cargo (`chore/enforce-rules-in-code` `53ef00c7f`, cargo run open); now into CI as the first step, and as a warning before a push; six guards that let debt only fall are written, each shown red; now the same counts for three trees; then the two-crate trial as an experiment | `refactor/page-builder-ties` `7d2d6c4c0` (the next bundle takes `547a76225`) |
-| 4 | the merge gate, second reading by 7: repairs hold and three more are in; now three real merges judged both ways with the switch off, and one planted red; the gate enters `dev` only after the founder's word. Written: 3 h 39 and 4 h 39 from the last change to karbaft.ir, 70 to 80 % of it the check | `ci/verdict-gate` `29723957c`, switch off; `docs/release-timing` `775b6a983`; `ci/dependabot-on-demand` `61dda9409` ready |
-| 5 | supervisor; second test of kernel changes | `supervisor` |
-| 6 | **first: what the kernel lacks so that a module can leave the server.** Counted: about 1,560 of booking's 1,727 lines there wait for six missing pieces (`refactor/booking-out-of-server` `ddc30ea85`); the two largest on paper, F has read them (shape right, three changes); built on a branch, shop first (29th, 20:00), `refactor/visitor-form-step`; `dev` after the founder's word; booking brings its own words: pushed, green by its own run, second run with 13, the founder is asked before `dev`. Counted: 4 of its last 20 changes stayed inside the module, 6 would with every tie gone | `refactor/booking-own-words` `4797bc425`; `demo/appointments-independence` `a6b0caf22`; hook C read by F (one door, two kinds of answer), `refactor/owner-work-train`; second run, then the founder |
-| 7 | independent reviewer: read the merge gate twice, not yet; reads the raw results of the three rehearsals | |
-| `modular` | what a new module costs: 33 files outside it in v0.18.35, 34 on `dev` b812767b8, so no gain up to there; now the same on `train/v0.18.36` (29th, 12:00), the repeats 30th, 18:00 | `claude/change-cost` `afd819bdf` |
-| `mcp` | planted mistakes: what does a test catch; ten of them lose a customer's data in an update; and a feature sold for a year that runs 364 days (30th, 18:00) | raw runs to 7 first; icons and markers parked |
-| `provision-fixes` | the rehearsal ends red when a step fails: done, second run open; setup link without a column, ready or not (28th, 18:00); then one engine that builds a site instead of two (30th, 16:00) | `claude/rehearsal` `07dcf48bd`, `claude/setup-link-no-migration` `5992fdedb`, `claude/one-engine` |
-| `accounts` | **first: a rollback names a config line the old program refuses before it stops the site** (29th, 12:00); the way back: a cut restore or rollback is finished or refused; a rollback keeps today's data when the pair of versions is proven, and refuses otherwise; both pushed, second run and the proof file open (30th, 18:00); then a half backup no longer counts as whole (31st, 12:00) | `claude/cut-proof-rollback` `351361696` |
-| `cell-spec` | the lock on the release knows every step that must be there; a failed, lost or silent step closes it: done, second run open; now the day-one table for sites made by a real order | `claude/release-lock` `f1a141d03` |
-| `contract-file` | **the way back holds: eleven packs there and back, all five checks 11 of 11** (its own run, without the newest `dev`); now joined on top of #1414, and the proof file for the pair v0.18.35 and this build (29th, 12:00) | `claude/lane-f-read-only-styles` `6e2b2effc`, draft #1415; must be in `dev` before any release |
-| `engine-spec` | **one module without a raw database connection**: what the 387 raw calls are for (29th, 12:00), one small module moved and a sketch of the missing reads for F (30th, 18:00). Done: 303 cuts and 180 kills lost nothing; lane-c split, #1416 | `claude/module-without-raw-db`; `claude/pull-the-plug` `7a2221ba5` |
-| `CI throughput investigation` | the whole check of tree `08924f46` on one container, and the same tree shared by four: `export`, `contract-crate`, `shop`, `ent-org` run one share each | `claude/trusting-cray-sgnwz2` `1dd473db4`; shares on `check/08924f46-share-1` to `-4` |
-| `export` | the three repairs in the site alarm are in, 15 runs it again; the shop with a warehouse made only of data is tried: none of ten requirements passes whole with data alone (one example), F reads | `claude/site-alarms` `c304bd98a`; `claude/data-only-app` `000d86c40` |
-| `13` | the supervisor's communicator (FD-71): reports, stops, lanes to their outcome; a script that shows stalled lanes and unread handovers by itself (28th, 18:00) | `claude/upbeat-rubin-1wsjvo` |
-| `15` | compressed dashboard files: 1,831 server tests passed, ready; fewer test programs: done, 13 runs it a second time; next: the repaired alarm, lock and rehearsal once more | `claude/dazzling-faraday-siblc4` `a7589a39c` |
-| `F` | the kernel question, on Fable, with the founder in its own window. Its order: rules enforced (3, in v0.18.36), module work out of the server (6 and 2), each module's proof beside the module (`contract-crate`), no raw database connection in a module (`engine-spec`); language, currency, identity and programs from data come after. Reads P1/P2 (`refactor/booking-out-of-server` `1f73247af`) before anything of it is built | `docs/what-a-program-declares` `ffa8ac98a` |
-| `contract-crate` | **booking's tests beside the module**: the 186 server test files sorted (28th, 20:00), booking's own moved, time from a change to its answer before and after (30th, 12:00), with one module alone three ways | `claude/tests-beside-booking`; `claude/affected-checks` `4eed38249` (#1413) |
-| `shop` | share 3; then build once, test many: does it work, how big, how does it travel (29th, 20:00) | own branch |
-| `ent-org` | share 4; then the two assistant loops side by side, reading only (29th, 20:00) | own branch |
-| steward (cloud) | repository order: labels, documents, forgotten work | #1393 |
+**Code work leaves the Mac (the founder, 28 December, 07:12).** Sessions 2, 3, 4 and 6 hand over by `Handover:` lines on their branches, 10:00 (6: 12:00), then answer and read, without builds. Karbaft is built on the Mac only for a release, by session 1. Base for everything: `train/v0.18.37` `a76d408cc`.
+
+**Six sections, one lead each.** The lead says who goes first when two pieces touch one file, and sends 13 five lines at 19:00: finished, stuck, next. **What counts is finished pieces: nobody starts a second piece while the first is open.**
+
+| Section | Lead | With | Now, in this order |
+|---|---|---|---|
+| **Release and test** | `CI throughput investigation` | `contract-file` (packs there and back), `15` (look, second readings), 1 (merges, tags, installs; stays on the Mac) | v0.18.37 whole check · the merge gate from session 4: what is missing before `dev`, 29th 12:00 · a release built on a cloud machine, no install, 29th 18:00 · 15: each module taken away once, 30th 18:00 |
+| **Way back and servers** | `accounts` | | list of planted faults per check · the site closed until the new version is checked, 30th 12:00 · which data survives a way back, 29th 16:00 |
+| **Kernel** | `engine-spec` | `export`, `cell-spec`, `modular`; `F` reads designs; 3 writes the kernel text today 16:00 and answers | change of shape, page for F 29th 20:00 · registration per module (`cell-spec`) 29th 20:00 · new-module trial (`modular`) 29th 20:00, six numbers 30th 12:00, warning while editing 30th 18:00, map 31st 18:00 · the document reader and its table (`export`) 28th 18:00, ready constraints 31st 12:00 |
+| **Modules out of the server** | `mcp` | `shop`, `provision-fixes`, `contract-crate`; 6 answers and reads | who calls a command (from 6, nearly built, `refactor/visitor-form-step`) 29th 20:00 · the form step on the shop (`shop`) 29th 20:00 · one door, second run (`contract-crate`) 28th 20:00 · booking on the visitor's sign-in (`provision-fixes`) page 30th 20:00, built 2 January · one engine that builds a site 30th 16:00 |
+| **What people see** | `ent-org` | 2, the eye for looks | verdict on six reminder pieces 28th 14:00 · three ready pieces joined 29th 12:00 · texts of booking and shop beside their modules 29th 20:00 · look pictures with 2's recommendation 28th 17:00 |
+| **Old work and order** | `13` | `steward`, the nine areas | four verdicts and one list of candidates for closing 28th 18:00 · the project board 29th 18:00 · holds every lead to the dates |
+
+Outside the sections: **7** independent reviewer · **5** supervisor: decides, assigns, answers the founder · **4** saves what exists only on the Mac, 28th 14:00, then closes.
+Finished today: v0.18.36 live (06:40) · five library updates (`shop`, `0a7ec98c`, for v0.18.38) · the verdict on each of the 387 raw calls (`engine-spec`) · one door for what waits for a person (6, second run open).
 
 Session 8, the Android app and the other cloud sessions are parked: ask session 5 before waking one. Messages between sessions work only
 between open sessions of the founder's account.
@@ -182,8 +172,8 @@ Base: `train/v0.18.36` `9ca369a13`. Verdicts by 28th, 14:00, in `docs/old-prs/AR
 
 | Area | Owner | Pull requests | Branch |
 |---|---|---|---|
-| looks and blocks | 2 | #924 and #883 done on `local/look-join`; #986 #1007 #950 #1013 #1008 #876: pictures first, the founder picks | `local/look-join` |
-| kernel and registration | 3 | the split of `app.rs` and `public.rs` was measured and saves no conflict (19 / 19, 22 / 22), so it does not go in. Instead each module registers in its own function, 29th, 16:00 (`refactor/registration-per-module`). Verdicts on #828 #1009 #1003 with F | `refactor/registration-per-module` |
+| looks and blocks | 2, then `ent-org` | #924 and #883 done on `local/look-join`; #986 #1007 #950 #1013 #1008 #876: pictures first, the founder picks | `local/look-join` |
+| kernel and registration | 3 for the verdicts, `cell-spec` for the work | the split of `app.rs` and `public.rs` was measured and saves no conflict (19 / 19, 22 / 22), so it does not go in. Instead each module registers in its own function, 29th, 20:00. Verdicts on #828 #1009 #1003 with F | the owner's |
 | message queue and reminders | `ent-org` | #972 #987 #978 #984 #1001 #1006, one chain on #972. Corrected 28th, 06:39: #972 stores nothing new, #978 and #984 add a table (`appointments_queued`), and all six add names to the sdk; so `F` reads the names and the founder is asked before `dev` | `claude/old-prs-messages` |
 | sign-in and setup link | `provision-fixes` | #933 #797 #801; the setup link without a column replaces #797 | `claude/old-prs-sign-in` |
 | files, pictures, documents | `export` | #956 #1083 #1408 (red in lint and tests) | `claude/old-prs-files` |
@@ -193,7 +183,7 @@ Base: `train/v0.18.36` `9ca369a13`. Verdicts by 28th, 14:00, in `docs/old-prs/AR
 | documents, tools | steward | the 28 documents; #561 #1402 #1413. #813 to #816 stay the founder's | `claude/old-prs-documents` |
 
 - **The lock on `app.rs`, `public.rs`, `module.rs` and `sdk.rs` ended at 06:10.** Join directly on `train/v0.18.37` `a76d408cc`.
-- **Two more files with one owner each (28 December, 06:05):** `crates/server/src/main.rs` session 3, `crates/server/src/pack.rs` provision-fixes. Who needs a line there tells the owner which. In 14 days on `dev`: app.rs 76 commits, public.rs 73, main.rs 59, module.rs 32, pack.rs 31, sdk.rs 20.
+- **Two more files with one owner each (28 December, 06:05):** `crates/server/src/main.rs` `cell-spec`, `crates/server/src/pack.rs` provision-fixes. Who needs a line there tells the owner which. In 14 days on `dev`: app.rs 76 commits, public.rs 73, main.rs 59, module.rs 32, pack.rs 31, sdk.rs 20.
 - **Before you start, write the files you will change into your branch's first commit message**, one line `Touches: PATH`. 13 compares the open branches when it collects the verdicts and tells two sessions that name the same file.
 - **No new piece in an area before its old ones have a verdict.** Refactoring steps are not stopped by this.
 - **Lasting things stay asked:** a migration, a new stored key, a new sdk name, what is marked for the founder. Bringing such a piece up to date on a branch is allowed, `dev` is not.
