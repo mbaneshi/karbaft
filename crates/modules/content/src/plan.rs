@@ -12,6 +12,7 @@
 use crate::{POST, StoredPost, bale_handle, invalid, other, stored_post, stored_posts};
 use chrono::{Datelike, Duration, NaiveDate};
 use karb_core::sdk::sqlx::{self, SqliteConnection};
+use karb_core::sdk::to_db;
 use karb_core::sdk::{CommandError, Ctx, Value, json};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -199,7 +200,7 @@ impl Plan<'_> {
         .bind(channel)
         .bind(&day)
         .bind(&ctx.actor.sub)
-        .bind(ctx.clock.now().format("%Y-%m-%dT%H:%M:%S%.3fZ").to_string())
+        .bind(to_db(ctx.clock.now()))
         .execute(&mut *self.conn)
         .await
         .map_err(other)?;

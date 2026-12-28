@@ -21,12 +21,14 @@ use crate::clock::{Clock, to_db};
 use crate::command::{Autonomy, Command, CommandError, FieldErrors};
 use crate::ctx::Ctx;
 use crate::eventlog::{self, NewEvent};
+use crate::module_db::Read;
+use crate::policy::{Decision, Policy, RolePolicy};
 use async_trait::async_trait;
 use chrono::{DateTime, Duration, Utc};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use sqlx::{SqliteConnection, SqlitePool};
+use sqlx::{SqliteConnection, SqliteExecutor, SqlitePool};
 use std::collections::{BTreeMap, HashMap};
 use std::sync::Arc;
 
@@ -160,7 +162,10 @@ pub async fn run_due(
                     }
                 }
             };
-            let error = result.as_ref().err().map(|e| truncate(&e.to_string()));
+            // A provider may quote what it was given: the text is taken out
+            // before the error is kept, the rest is redacted when read.
+            let error =
+                (result.as_ref().err()).map(|e| truncate(&without_text(&e.to_string(), &body)));
             let was_sent = matches!(outcome, Outcome::Sent(_));
             // The provider has the message by now: recording that must not
             // give up on one failed write (a locked database under a burst, a
@@ -631,6 +636,15 @@ fn mask(recipient: &str) -> String {
     }
 }
 
+/// `error` without the message's text. A text of under 8 characters stays:
+/// it would be found inside ordinary words.
+fn without_text(error: &str, body: &str) -> String {
+    match body.chars().count() {
+        0..8 => error.to_owned(),
+        _ => error.replace(body, "[TEXT]"),
+    }
+}
+
 /// `error` with the recipient and any phone number, email or card number
 /// replaced by a placeholder.
 fn redact_error(error: &str, recipient: &str) -> String {
@@ -661,7 +675,7 @@ struct FailureRow {
 /// Failed messages, and those of the last [`UNDELIVERED_DAYS`] days that did
 /// not arrive; newest first, at most `limit`.
 pub async fn failures(
-    pool: &SqlitePool,
+    db: impl SqliteExecutor<'_>,
     now: DateTime<Utc>,
     limit: i64,
 ) -> anyhow::Result<Vec<Failure>> {
@@ -677,7 +691,7 @@ pub async fn failures(
     )
     .bind(to_db(now - Duration::days(UNDELIVERED_DAYS)))
     .bind(limit)
-    .fetch_all(pool)
+    .fetch_all(db)
     .await?;
     Ok(rows
         .into_iter()
@@ -700,22 +714,67 @@ pub async fn failures(
 }
 
 /// How many messages of the last [`UNDELIVERED_DAYS`] days did not arrive.
-pub async fn undelivered_count(pool: &SqlitePool, now: DateTime<Utc>) -> anyhow::Result<i64> {
+pub async fn undelivered_count(
+    db: impl SqliteExecutor<'_>,
+    now: DateTime<Utc>,
+) -> anyhow::Result<i64> {
     Ok(sqlx::query_scalar(
         "SELECT COUNT(*) FROM outbox WHERE delivery = 'undelivered' AND sent_at > ?",
     )
     .bind(to_db(now - Duration::days(UNDELIVERED_DAYS)))
-    .fetch_one(pool)
+    .fetch_one(db)
     .await?)
 }
 
 /// How many messages are failed (waiting for a retry or for nothing).
-pub async fn failed_count(pool: &SqlitePool) -> anyhow::Result<i64> {
+pub async fn failed_count(db: impl SqliteExecutor<'_>) -> anyhow::Result<i64> {
     Ok(
         sqlx::query_scalar("SELECT COUNT(*) FROM outbox WHERE status = 'failed'")
-            .fetch_one(pool)
+            .fetch_one(db)
             .await?,
     )
+}
+
+/// Messages still waiting to be sent: how many, and when the oldest was queued.
+pub async fn waiting(db: impl SqliteExecutor<'_>) -> sqlx::Result<(i64, Option<String>)> {
+    sqlx::query_as("SELECT COUNT(*), MIN(created_at) FROM outbox WHERE status = 'pending'")
+        .fetch_one(db)
+        .await
+}
+
+/// What did not go out, as the owner is shown it.
+#[derive(Serialize)]
+pub struct NotGoneOut {
+    /// [`failures`], newest first.
+    pub items: Vec<Failure>,
+    pub total: i64,
+    pub undelivered: i64,
+    pub waiting: i64,
+    pub waiting_since: Option<String>,
+}
+
+/// The owner's read of what did not go out, of ALL modules (a message does not
+/// keep which module queued it): it asks for `outbox:retry`. No message text.
+pub async fn not_gone_out(
+    ctx: &Ctx,
+    read: &mut Read,
+    limit: i64,
+) -> Result<NotGoneOut, CommandError> {
+    if let Decision::Deny { reason } = RolePolicy.check(&ctx.actor, Retry::PERMISSION) {
+        return Err(CommandError::Forbidden { reason });
+    }
+    let (conn, now) = (read.conn(), ctx.clock.now());
+    let items = failures(&mut *conn, now, limit.clamp(1, 200)).await?;
+    let total = failed_count(&mut *conn).await?;
+    let undelivered = undelivered_count(&mut *conn, now).await?;
+    let (waiting, waiting_since) = waiting(&mut *conn).await.map_err(anyhow::Error::from)?;
+    Ok(NotGoneOut {
+        items,
+        total,
+        undelivered,
+        waiting,
+        waiting_since,
+    })
 }
 
 /// `outbox.retry`: puts one failed message back in the queue (K7). Audited;

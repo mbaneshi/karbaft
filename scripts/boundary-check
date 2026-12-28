@@ -25,6 +25,7 @@ checks=(
   "crates/core/tests/write_rule.rs crates/core"
   "crates/core/tests/debt_guard.rs crates/core"
   "crates/core/tests/leaves_map.rs crates/core"
+  "crates/core/tests/look_crate.rs crates/core"
   "crates/server/tests/docker_embeds.rs crates/server"
 )
 if [ "${1:-}" = "--list" ]; then
