@@ -1,6 +1,6 @@
 # Now
 
-**Updated: 2026-12-28 13:19 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
+**Updated: 2026-12-28 13:22 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
 The role and its limits: `docs/operations/SUPERVISOR_MANDATE.md`. The script and the mandate are in `dev` since #1390;
 FD-64 to FD-69 are in `dev` since carrier 1 (#1391).
 
@@ -332,7 +332,7 @@ One line each, for their return at about 18:30. Add yours by a `Handover` line f
 28. `F`'s single document "Karbaft as an autonomous business system" lies in its window and waits for a yes or changes; nothing is built from it.
 29. The independent evaluation from eight angles by new sessions, which the founder asked `F` about at 11:02: `F` wrote the order for it, the founder has not sent it; new sessions are opened only on their word.
 30. For the version that changes only the check: one Rust test is built by no part (`api::keyed`, late answer; passes by hand) and eleven test files are named by no job; adding them only makes the check wider.
-31. KERNEL.md part 11, claim on a resource: one or two? `mcp`'s page says two on purpose (a quantity, an exclusive slot), one set of rules, no stored change. Two decisions in it: does a wallet hold end at its time, and does the rule go into KERNEL.md. After `F`'s reading.
+31. KERNEL.md part 11, claim on a resource. `F` has read `mcp`'s page (12:35): two kinds, yes (a quantity, an exclusive slot), with one list of tests that wallet, slot and storage all pass; no stored change. Two decisions for the founder, apart: (a) the sentence in KERNEL.md: the kernel has the rule and the tests of both kinds and builds the quantity kind; the exclusive kind stays in appointments until a second module needs it; (b) does a wallet hold end at its own time instead of when a job runs (`F`: yes; it changes behaviour). Nothing is built from it.
 32. `claude/set-aside-pair` changes the path in one existing check of `test-ctl` and one lookup in `there-and-back`, because the kept files have new names; the checks are the same.
 33. **How rows leave the server.** Counted on 28 Dec: no single door does it; each row needs one or two names of its own subject, and `SDK_NAMES` (93) may not rise today. Question, after `F`'s answer: may the founder's yes be given per ROW ("this row may bring N names, for M lines and K doors that go") instead of name by name? `F` says yes to a budget per row (12:50), with four conditions: only what stays in the kernel needs a name; names shared by several rows are decided first and once; each name says which guarantee it keeps, `F` reads a row's names together; `SDK_NAMES` rises only with that row's approved budget, and the row falls in the same merge.
 
