@@ -27,6 +27,8 @@ export const UI = bilingual({
 	blockStyle: 'ظاهر بلوک',
 	blockMotion: 'حرکت',
 	blockPlace: 'جای بلوک',
+	keptPlace: 'این بلوک تنظیمِ جا دارد (چند ستون، چند ردیف یا ماندن در دید). در این نسخه همان‌طور که هست می‌ماند؛ نمی‌شود عوضش کرد، فقط برداشت.',
+	removeKeptPlace: 'برداشتن تنظیم جا',
 	bindData: 'داده‌ها',
 	bindLimit: 'تعداد',
 	bindWhere: 'فقط این‌ها',

@@ -40,6 +40,11 @@ pub fn t(lang: Lang, key: &str) -> &'static str {
             "رمز الدخول إلى لوحة تحكم {site}: {code}\nلا تعطِ هذا الرمز لأحد.",
             "Your dashboard sign-in code for {site}: {code}\nDo not give this code to anyone.",
         ),
+        "piece_unread" => (
+            "یک قطعهٔ ذخیره‌شده در اینجا خوانده نشد؛ محتوای آن در صفحه نیست.",
+            "تعذّرت قراءة قطعة محفوظة هنا؛ محتواها غير موجود في الصفحة.",
+            "A saved piece here could not be read; its content is not on the page.",
+        ),
         "main_nav" => ("اصلی", "الرئيسية", "Main"),
         "footer_nav" => ("پانویس", "التذييل", "Footer"),
         "menu_toggle" => ("منو", "القائمة", "Menu"),
@@ -63,6 +68,7 @@ pub fn t(lang: Lang, key: &str) -> &'static str {
             "Back to the home page",
         ),
         "blog_title" => ("وبلاگ", "المدونة", "Blog"),
+        "all_posts" => ("همهٔ نوشته‌ها", "كل المقالات", "All posts"),
         "no_posts" => (
             "هنوز نوشته‌ای منتشر نشده است.",
             "لم تُنشر أي مقالات بعد.",

@@ -19,13 +19,16 @@ pub async fn deliver_once(state: &AppState, caps: &Capabilities) -> Result<bool,
         ids: state.ids.clone(),
         cause: None,
     };
-    if !state.modules.is_enabled("content") {
-        return Ok(false);
-    }
-    let out = state
+    // While content is switched off its command says so: nothing to send.
+    let out = match state
         .commands
         .run(&ctx, "content.publication.claim", json!({}))
-        .await?;
+        .await
+    {
+        Ok(out) => out,
+        Err(CommandError::ModuleDisabled) => return Ok(false),
+        Err(e) => return Err(e),
+    };
     let next = &out["next"];
     let (Some(id), Some(handle), Some(text)) = (
         next["id"].as_str(),

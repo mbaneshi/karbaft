@@ -1,17 +1,24 @@
-//! The server's one-field reads and the rows it lists for its delivery check:
+//! The server's names read and the rows it lists for its delivery check:
 //! direct calls, answered the same with the module on or off.
 
 use karb_core::sdk::json;
 use karb_core::sdk::testkit::TestSite as Site;
-use karb_module_appointments::{Appointments, Row, row_field, sample_rows};
+use karb_module_appointments::{Appointments, BookingNames, booking_names, sample_rows};
 
 #[tokio::test]
-async fn a_field_comes_back_for_each_kind_and_nothing_for_a_missing_row_on_or_off() {
+async fn the_names_come_back_in_one_answer_and_nothing_for_missing_rows_on_or_off() {
     let s = Site::new(vec![Box::new(Appointments)]).await;
     let loc = s
         .create(
             "location",
             json!({"name": "کلینیک", "timezone": "Asia/Tehran", "address": "خیابان الف"}),
+        )
+        .await
+        .unwrap();
+    let other = s
+        .create(
+            "location",
+            json!({"name": "شعبه دو", "timezone": "Europe/Lisbon"}),
         )
         .await
         .unwrap();
@@ -29,58 +36,64 @@ async fn a_field_comes_back_for_each_kind_and_nothing_for_a_missing_row_on_or_of
         )
         .await
         .unwrap();
+    let some = |v: &str| Some(v.to_owned());
     for enabled in [true, false] {
         s.set_enabled("appointments", enabled).await;
         let mut c = s.pool().acquire().await.unwrap();
-        let got = |v: Option<String>| v.unwrap();
+        // The booking's own place.
         assert_eq!(
-            got(row_field(&mut c, Row::Location, &loc, "timezone")
-                .await
-                .unwrap()),
-            "Asia/Tehran"
-        );
-        assert_eq!(
-            got(row_field(&mut c, Row::Location, &loc, "address")
-                .await
-                .unwrap()),
-            "خیابان الف"
-        );
-        assert_eq!(
-            got(row_field(&mut c, Row::Service, &svc, "location")
-                .await
-                .unwrap()),
-            loc
-        );
-        assert_eq!(
-            got(row_field(&mut c, Row::Service, &svc, "name").await.unwrap()),
-            "ویزیت"
-        );
-        assert_eq!(
-            got(row_field(&mut c, Row::Provider, &prov, "title")
-                .await
-                .unwrap()),
-            "متخصص"
-        );
-        // another kind's id, a missing row and a missing field are all nothing
-        assert_eq!(
-            row_field(&mut c, Row::Provider, &svc, "name")
+            booking_names(&mut c, &svc, Some(&loc), &prov)
                 .await
                 .unwrap(),
-            None
+            BookingNames {
+                service: some("ویزیت"),
+                timezone: some("Asia/Tehran"),
+                place: some("کلینیک"),
+                address: some("خیابان الف"),
+                provider: some("دکتر الف"),
+                provider_title: some("متخصص"),
+            }
         );
+        // A booking's place wins over the service's; an address left out is
+        // empty (as the entity stores it), a missing provider is nothing.
+        let n = booking_names(&mut c, &svc, Some(&other), "").await.unwrap();
         assert_eq!(
-            row_field(&mut c, Row::Service, "nope", "name")
+            (
+                n.timezone,
+                n.place,
+                n.address.filter(|a| !a.is_empty()),
+                n.provider
+            ),
+            (some("Europe/Lisbon"), some("شعبه دو"), None, None)
+        );
+        // No place given: the place the service is given at.
+        let n = booking_names(&mut c, &svc, None, "").await.unwrap();
+        assert_eq!(n.timezone, some("Asia/Tehran"));
+        // Another kind's id, an empty id and a missing row are all nothing.
+        assert_eq!(
+            booking_names(&mut c, &prov, Some(&svc), &svc)
                 .await
                 .unwrap(),
-            None
+            BookingNames::default()
         );
         assert_eq!(
-            row_field(&mut c, Row::Service, &svc, "absent")
+            booking_names(&mut c, "nope", Some(""), "nope")
                 .await
                 .unwrap(),
-            None
+            BookingNames::default()
         );
     }
+}
+
+#[tokio::test]
+async fn a_failed_read_is_an_error_not_an_empty_answer() {
+    let s = Site::new(vec![Box::new(Appointments)]).await;
+    let mut c = s.pool().acquire().await.unwrap();
+    karb_core::sdk::sqlx::query("ALTER TABLE appointments_location RENAME TO gone")
+        .execute(&mut *c)
+        .await
+        .unwrap();
+    assert!(booking_names(&mut c, "x", Some("y"), "z").await.is_err());
 }
 
 #[tokio::test]

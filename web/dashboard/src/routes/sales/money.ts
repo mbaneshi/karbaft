@@ -1,5 +1,5 @@
 import { faDigits } from '$lib/components/digits';
-import { SALES } from '$lib/messages/sales';
+import { SALES } from './messages';
 
 /** Stored rials as grouped toman digits (ADR 0003), for the two sales screens. */
 export const tomanDigits = (rial: number): string => faDigits(Math.trunc(rial / 10).toLocaleString('en-US').replace(/,/g, '٬'));

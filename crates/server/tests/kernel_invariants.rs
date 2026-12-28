@@ -1081,6 +1081,8 @@ const JOB_ONLY: &[&str] = &[
     "content.publication.record",
     "content.publication.claim",
     "content.publication.finish",
+    "mcp.key.revoke_for_user",
+    "mcp.api.sweep",
 ];
 
 /// The caller `cmd` is run as: the owner, or the job runner; at noon in Tehran
@@ -1094,7 +1096,7 @@ fn caller(w: &World, cmd: &str) -> Ctx {
     }
     if JOB_ONLY.contains(&cmd) {
         return Ctx {
-            actor: Actor::job(&["content:record", "content:deliver"]),
+            actor: Actor::job(&["content:record", "content:deliver", "mcp:system"]),
             ..w.owner.clone()
         };
     }
@@ -3390,14 +3392,9 @@ async fn k2_link_code_misses_never_change_business_state() {
     });
     let changed = infra_changes(&w, || async {
         let mut offset = 0;
-        let n = notify::poll_links(
-            &w.state.settings,
-            &w.caps,
-            w.state.clock.clone(),
-            &mut offset,
-        )
-        .await
-        .unwrap();
+        let n = notify::poll_links(&w.state.settings, &w.caps, &w.owner, &mut offset)
+            .await
+            .unwrap();
         assert_eq!(n, 0);
     })
     .await;

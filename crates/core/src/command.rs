@@ -10,8 +10,10 @@ use async_trait::async_trait;
 use schemars::JsonSchema;
 use serde::{Serialize, de::DeserializeOwned};
 use serde_json::{Value, json};
-use std::collections::{BTreeMap, HashMap};
+use std::collections::HashMap;
 use std::sync::Arc;
+
+pub use crate::command_error::{CommandError, FieldErrors};
 
 /// What an **agent** actor may do with a command; a **visitor** may run
 /// only `Auto` commands. Humans holding the permission always run it directly.
@@ -21,130 +23,6 @@ pub enum Autonomy {
     Auto,
     Ask,
     Never,
-}
-
-/// Validation failures keyed by JSON pointer (`""` for the root): English
-/// messages for developers, and the failing JSON-Schema keyword (or
-/// `invalid`) for machines. Derefs to the messages.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct FieldErrors {
-    pub messages: BTreeMap<String, String>,
-    pub codes: BTreeMap<String, String>,
-}
-
-impl FieldErrors {
-    pub fn root(code: &str, message: String) -> FieldErrors {
-        let mut e = FieldErrors::default();
-        e.insert(String::new(), code.to_owned(), message);
-        e
-    }
-
-    /// Keeps the first error seen for a pointer.
-    pub fn insert(&mut self, pointer: String, code: String, message: String) {
-        if !self.messages.contains_key(&pointer) {
-            self.codes.insert(pointer.clone(), code);
-            self.messages.insert(pointer, message);
-        }
-    }
-}
-
-impl std::ops::Deref for FieldErrors {
-    type Target = BTreeMap<String, String>;
-    fn deref(&self) -> &Self::Target {
-        &self.messages
-    }
-}
-
-#[derive(Debug, thiserror::Error)]
-pub enum CommandError {
-    #[error("forbidden: {reason}")]
-    Forbidden { reason: String },
-    #[error("needs approval")]
-    NeedsApproval,
-    #[error("version conflict (current {current})")]
-    Conflict { current: i64 },
-    #[error("invalid input: {0:?}")]
-    Invalid(FieldErrors),
-    #[error("not found: {0}")]
-    NotFound(String),
-    #[error("unknown settings group")]
-    UnknownGroup,
-    #[error("entity not found")]
-    EntityNotFound,
-    #[error("entity version conflict (current {current})")]
-    EntityConflict { current: i64 },
-    /// A delete of a row that `count` rows of `by` still point at (`x-ref`).
-    #[error("referenced by {count} {by} row(s) through {field}")]
-    EntityReferenced {
-        by: String,
-        field: String,
-        count: i64,
-    },
-    #[error("module is disabled")]
-    ModuleDisabled,
-    /// A module that is off because what was paid for it has ended.
-    #[error("subscription ended")]
-    SubscriptionEnded,
-    #[error("unknown module")]
-    ModuleUnknown,
-    #[error("missing capability: {0}")]
-    CapabilityMissing(String),
-    /// A module that is sold on this site, with no entitlement for it.
-    #[error("not entitled: {0}")]
-    EntitlementMissing(String),
-    #[error("changeset not found")]
-    ChangesetNotFound,
-    #[error("changeset already decided")]
-    ChangesetDecided,
-    #[error("a page changed after the changeset was proposed")]
-    ChangesetStale,
-    /// The payment gateway could not open a payment (C4).
-    #[error("payment gateway unavailable")]
-    PaymentUnavailable,
-    /// One op of an approved changeset failed, so none was applied. The
-    /// code is the op's own.
-    #[error("operation {op} ({command}) failed, nothing was applied: {source}")]
-    ChangesetOp {
-        op: usize,
-        command: String,
-        source: Box<CommandError>,
-    },
-    /// No turn at the database's write lock within the wait limit
-    /// (`db::begin_write`): nothing was done, the same request can be sent
-    /// again.
-    #[error("the server is busy; try again")]
-    Busy,
-    #[error(transparent)]
-    Other(#[from] anyhow::Error),
-}
-
-impl CommandError {
-    /// Stable, machine-readable; part of the public API contract.
-    pub fn code(&self) -> &'static str {
-        match self {
-            CommandError::Forbidden { .. } => "auth.forbidden",
-            CommandError::NeedsApproval => "command.needs_approval",
-            CommandError::Conflict { .. } => "settings.conflict",
-            CommandError::Invalid(_) => "validation.failed",
-            CommandError::NotFound(_) => "command.not_found",
-            CommandError::UnknownGroup => "settings.unknown_group",
-            CommandError::EntityNotFound => "entity.not_found",
-            CommandError::EntityConflict { .. } => "entity.conflict",
-            CommandError::EntityReferenced { .. } => "entity.referenced",
-            CommandError::ModuleDisabled => "module.disabled",
-            CommandError::SubscriptionEnded => "subscription.ended",
-            CommandError::ModuleUnknown => "module.unknown",
-            CommandError::CapabilityMissing(_) => "capability.missing",
-            CommandError::EntitlementMissing(_) => "entitlement.missing",
-            CommandError::ChangesetNotFound => "changeset.not_found",
-            CommandError::ChangesetDecided => "changeset.decided",
-            CommandError::ChangesetStale => "changeset.stale",
-            CommandError::PaymentUnavailable => "payment.unavailable",
-            CommandError::ChangesetOp { source, .. } => source.code(),
-            CommandError::Busy => "server.busy",
-            CommandError::Other(_) => "internal",
-        }
-    }
 }
 
 #[async_trait]
@@ -360,7 +238,7 @@ impl Commands {
     /// The input schema of a registered command (whether or not it is
     /// currently available); `None` for an unknown name.
     pub fn input_schema(&self, name: &str) -> Option<Value> {
-        self.by_name.get(name).map(|c| c.input_schema())
+        self.by_name.get(name).map(|c| served_schema(c.as_ref()))
     }
 
     /// `[{ name, description, permission, autonomy, visitor, input_schema }]`, sorted by name.
@@ -395,12 +273,20 @@ impl Commands {
                         "permission": c.permission(),
                         "autonomy": c.autonomy(),
                         "visitor": c.visitor(),
-                        "input_schema": c.input_schema(),
+                        "input_schema": served_schema(c),
                     })
                 })
                 .collect(),
         )
     }
+}
+
+/// A command's input schema as it is served: without what this release does
+/// not write.
+fn served_schema(c: &dyn ErasedCommand) -> Value {
+    let mut schema = c.input_schema();
+    crate::stored_shapes::hide_place_keys(&mut schema);
+    schema
 }
 
 #[cfg(test)]

@@ -14,9 +14,65 @@ use karb_core::text::Lang;
 use rust_embed::{EmbeddedFile, RustEmbed};
 use serde_json::json;
 
+/// The dashboard's own files. The build also leaves a Brotli and a gzip copy of each text file
+/// beside it (`precompress` in svelte.config.js). The copies of the page itself are in there too
+/// (a few hundred bytes) but are never sent: the page is never sent compressed (see
+/// [`encoding_for`]), and no stored copy is served by its own name.
 #[derive(RustEmbed)]
 #[folder = "../../web/dashboard/build/"]
 struct Dashboard;
+
+/// The encodings a file may be sent in, best first, as the extension of its stored copy.
+const ENCODINGS: [(&str, &str); 2] = [("br", "br"), ("gzip", "gz")];
+
+/// How much the client wants `coding` (`Accept-Encoding: gzip, br;q=0.8, *;q=0`): the quality it
+/// names, or, when not named, the one of a `*`; `None` when it takes it not at all (an explicit
+/// zero is a no).
+fn wants(asked: &HeaderMap, coding: &str) -> Option<f32> {
+    let (mut named, mut star) = (None, None);
+    for value in asked.get_all(header::ACCEPT_ENCODING) {
+        for token in value.to_str().unwrap_or("").split(',') {
+            let mut parts = token.split(';');
+            let name = parts.next().unwrap_or("").trim();
+            let q = parts
+                .find_map(|p| p.trim().strip_prefix("q="))
+                .and_then(|q| q.trim().parse::<f32>().ok())
+                .unwrap_or(1.0);
+            if name.eq_ignore_ascii_case(coding) {
+                named = Some(q);
+            } else if name == "*" {
+                star = Some(q);
+            }
+        }
+    }
+    named.or(star).filter(|q| *q > 0.0)
+}
+
+/// The stored copy to send for `name`, with its `Content-Encoding`, when the file is one that
+/// travels compressed. NOT the page (it is built per request and holds the site's own words) and
+/// NOT anything that is not a text file of the build; the API is not here at all. Compressing an
+/// answer that holds a secret next to something a visitor can influence is a known attack
+/// (BREACH), so those need their own decision first.
+fn encoding_for(
+    name: &str,
+    asked: &HeaderMap,
+    plain_len: usize,
+) -> Option<(&'static str, EmbeddedFile)> {
+    if name.ends_with(".html") || name.is_empty() {
+        return None;
+    }
+    // What the client takes, the one it wants most first; Brotli, listed first, wins a tie.
+    let mut wanted: Vec<(f32, &str, &str)> = ENCODINGS
+        .iter()
+        .filter_map(|(coding, ext)| wants(asked, coding).map(|q| (q, *coding, *ext)))
+        .collect();
+    wanted.sort_by(|a, b| b.0.total_cmp(&a.0));
+    // A copy that is not smaller than the file (a tiny script) is not worth sending.
+    wanted.into_iter().find_map(|(_, coding, ext)| {
+        let copy = Dashboard::get(&format!("{name}.{ext}"))?;
+        (copy.data.len() < plain_len).then_some((coding, copy))
+    })
+}
 
 pub fn admin_router() -> Router<AppState> {
     Router::new()
@@ -48,6 +104,10 @@ fn serve(path: &str, asked: &HeaderMap, state: &AppState) -> Response {
     }
     if let Some(response) = branded(crate::brand::current(), path) {
         return response;
+    }
+    // The stored compressed copies are never served by their own name.
+    if path.ends_with(".br") || path.ends_with(".gz") {
+        return StatusCode::NOT_FOUND.into_response();
     }
     if !path.is_empty()
         && let Some(file) = Dashboard::get(path)
@@ -156,9 +216,32 @@ fn manifest(brand: &Brand) -> String {
 /// a new release shows at the next load and an unchanged file is not sent
 /// twice. None of it is private: it is the same for every site.
 fn respond(name: &str, file: EmbeddedFile, asked: &HeaderMap) -> Response {
-    respond_as(name, file, asked, "")
+    // A file with compressed copies is sent in the best one the client takes, with `Vary` so a
+    // cache keeps each apart, and an entity tag of its own per encoding. A client that takes
+    // none gets the plain file. Where something in front already compresses (Caddy) it sees
+    // `Content-Encoding` and leaves the body as it is.
+    let has_copies = !name.ends_with(".html") && Dashboard::get(&format!("{name}.br")).is_some();
+    match encoding_for(name, asked, file.data.len()) {
+        Some((coding, copy)) => {
+            let mut res = respond_as(name, copy, asked, "");
+            res.headers_mut()
+                .insert(header::CONTENT_ENCODING, HeaderValue::from_static(coding));
+            res.headers_mut()
+                .append(header::VARY, HeaderValue::from_static("Accept-Encoding"));
+            res
+        }
+        None => {
+            let mut res = respond_as(name, file, asked, "");
+            if has_copies {
+                res.headers_mut()
+                    .append(header::VARY, HeaderValue::from_static("Accept-Encoding"));
+            }
+            res
+        }
+    }
 }
 
+/// `name` is the plain file's: its type and its cache rule apply when `file` is a stored copy of it.
 fn respond_as(name: &str, file: EmbeddedFile, asked: &HeaderMap, variant: &str) -> Response {
     let mime = mime_guess::from_path(name).first_or_octet_stream();
     let hash = file.metadata.sha256_hash();

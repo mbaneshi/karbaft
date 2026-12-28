@@ -4,7 +4,6 @@ use crate::ctx::Ctx;
 use anyhow::Context;
 use serde::Serialize;
 use serde_json::Value;
-use sha2::{Digest, Sha256};
 use sqlx::{SqliteConnection, SqlitePool};
 
 pub const GENESIS: &str = "0000000000000000000000000000000000000000000000000000000000000000";
@@ -130,8 +129,7 @@ fn hash_of(prev_hash: &str, f: &Fields<'_>) -> String {
         seq: f.seq,
     })
     .expect("canonical form serializes");
-    let digest = Sha256::digest(format!("{prev_hash}\n{canonical}").as_bytes());
-    digest.iter().map(|b| format!("{b:02x}")).collect()
+    crate::hash::sha256_hex(format!("{prev_hash}\n{canonical}").as_bytes())
 }
 
 /// Appends one event and returns its `seq`.

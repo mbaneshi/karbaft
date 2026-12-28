@@ -4,7 +4,7 @@ use crate::header_ui::HeaderSettings;
 use crate::phone_ui::PhoneSettings;
 use crate::style::StyleUse;
 use crate::{
-    analytics::{self, Visit},
+    analytics::Visit,
     app::AppState,
     booking::{self, BookingQuery},
     forms,
@@ -35,9 +35,9 @@ pub fn public_router() -> Router<AppState> {
         .route("/blog/{slug}", get(blog_post))
         .route("/{lang}/blog", get(lang_blog).fallback(fallback))
         .route("/static/{*path}", get(static_file))
-        .route("/robots.txt", get(crate::seo::robots))
-        .route("/sitemap.xml", get(crate::seo::sitemap))
-        .route("/rss.xml", get(crate::seo::rss))
+        .route("/robots.txt", get(crate::app::robots))
+        .route("/sitemap.xml", get(crate::app::sitemap))
+        .route("/rss.xml", get(crate::app::rss))
         .route("/whats-new", get(crate::whats_new::whats_new))
         .route(
             "/f/{slug}/{block_id}",
@@ -99,10 +99,7 @@ pub(crate) async fn fallback(State(state): State<AppState>, method: Method, uri:
 /// What the owner's list of old addresses says about this request, if
 /// anything (NC-14, #438). Reads only.
 async fn old_address(state: &AppState, uri: &Uri) -> Option<karb_modules::OldAddress> {
-    if !state.modules.is_enabled("redirects") {
-        return None;
-    }
-    karb_modules::old_address(&state.read_pool, uri.path()).await
+    karb_modules::old_address(&state.modules, &state.read_pool, uri.path()).await
 }
 
 /// Turns a 404 `res` into the owner's answer: 301 to the new address, or 410
@@ -148,10 +145,8 @@ pub(crate) async fn old_address_or(state: &AppState, uri: &Uri, res: Response) -
 /// the page or post it names, never a redirect. Runs only on a 404, so a
 /// live address always wins; a missing or unpublished target stays a 404.
 async fn alias_served(state: &AppState, uri: &Uri) -> Option<Response> {
-    if !state.modules.is_enabled("aliases") {
-        return None;
-    }
-    let res = match karb_modules::alias_target(&state.read_pool, uri.path()).await? {
+    let res = match karb_modules::alias_target(&state.modules, &state.read_pool, uri.path()).await?
+    {
         karb_modules::AliasTarget::Page(slug) => match load_page(state, &slug).await {
             Ok(Some(page)) => {
                 let form = FormState::default();
@@ -344,11 +339,7 @@ pub(crate) async fn base_ctx_in(
         .map(|(l, u)| context! { lang => *l, url => u })
         .collect();
     // What the chrome says of the store (`karb_modules::store_front`).
-    let (on_sale, takes_orders) = if state.modules.is_enabled("shop") {
-        karb_modules::store_front(&state.read_pool).await
-    } else {
-        (false, false)
-    };
+    let (on_sale, takes_orders) = karb_modules::store_front(&state.modules, &state.read_pool).await;
     // The site's currency, for prices on its pages (`|toman` reads it).
     let currency = match state.read_pool.acquire().await {
         Ok(mut conn) => karb_core::settings::currency_in(&mut conn)
@@ -1038,6 +1029,19 @@ fn render_block(
         .find(|b| b.type_ == block.type_)
         .or(module);
     let Some(def) = def else {
+        // An instance still here after expansion is a saved piece this build
+        // could not read, or a version it does not have. A preview says that
+        // something is missing; a visitor's page leaves it out.
+        if block.version.is_some() {
+            tracing::warn!(block = %block.id, version = block.version, "saved piece not available; left out");
+            let signed_in = site.get_attr("signed_in").is_ok_and(|v| v.is_true());
+            return signed_in.then(|| {
+                let code = site.get_attr("lang").ok();
+                let code = code.as_ref().and_then(|v| v.as_str()).unwrap_or("");
+                let text = crate::wording::t(crate::wording::lang_of(code), "piece_unread");
+                format!("<p class=\"piece-unread\" role=\"status\">{text}</p>")
+            });
+        }
         tracing::warn!(page = %page.slug, block = %block.id, type_ = %block.type_, "unknown block type; skipped");
         return None;
     };
@@ -1214,6 +1218,8 @@ pub(crate) async fn render_page_in(
         preview => preview,
         // The page editor's render of an unsaved page: the same, and nothing else.
         draft => draft,
+        // Someone signed in is drawing the page, never a visitor.
+        signed_in => preview || draft || theme.is_some(),
     };
     let cx = RenderCx {
         form,
@@ -1365,7 +1371,7 @@ async fn home(State(state): State<AppState>, Query(q): Query<PageQuery>, visit: 
 
 /// Counts the view when the response is a 200, then returns it.
 pub(crate) fn counted(state: &AppState, visit: &Visit, res: Response) -> Response {
-    analytics::count(state, visit, res.status());
+    crate::api::visits::count(state, visit, res.status());
     res
 }
 

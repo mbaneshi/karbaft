@@ -1,0 +1,22 @@
+{
+	"آغاز": "Start",
+	"اجاره و شارژ": "Rent and charges",
+	"اجارهٔ ماهانه (ریال)": "Monthly rent (rial)",
+	"روز پرداخت در ماه": "Payment day of the month",
+	"ساختمان": "Building",
+	"ساختمانی که اجاره و شارژ آن را می‌گیرید.": "A building whose rent and service charge you collect.",
+	"ساختمان‌ها": "Buildings",
+	"شماره یا نام واحد": "Unit number or name",
+	"شیوهٔ پرداخت (در پیام یادآوری می‌آید)": "How to pay (shown in the reminder message)",
+	"قرارداد": "Contract",
+	"قراردادهای اجاره": "Rental contracts",
+	"قراردادهای اجاره. اجارهٔ هر ماه از روی قرارداد ثبت می‌شود.": "Rental contracts. Each month's rent is recorded from the contract.",
+	"متراژ (متر مربع)": "Area (square metres)",
+	"مستأجر": "Tenant",
+	"مستأجران": "Tenants",
+	"مستأجران. نام و شمارهٔ آن‌ها دادهٔ شخصی است.": "Tenants. Their names and numbers are personal data.",
+	"نام ساختمان": "Building name",
+	"واحدها": "Units",
+	"واحدهای ساختمان.": "The units of a building.",
+	"ودیعه (ریال)": "Deposit (rial)"
+}

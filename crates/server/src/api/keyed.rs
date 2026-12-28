@@ -24,7 +24,7 @@ use axum::{
     response::{IntoResponse, Response},
     routing::{get, post},
 };
-use chrono::{DateTime, Duration, Utc};
+use chrono::{DateTime, Duration, SecondsFormat::Millis, Utc};
 use karb_core::{
     auth::Actor,
     command::{CommandError, FieldErrors},
@@ -370,10 +370,10 @@ async fn claim(
     key: &str,
     hash: &str,
 ) -> Result<Claim, sqlx::Error> {
-    let at = karb_core::clock::to_db(now);
+    let at = now.to_rfc3339_opts(Millis, true);
     // Too old to count, whether or not the hourly sweep has passed.
     sqlx::query("DELETE FROM mcp_api_idempotency WHERE created_at < ?")
-        .bind(karb_core::clock::to_db(now - Duration::hours(REPLAY_HOURS)))
+        .bind((now - Duration::hours(REPLAY_HOURS)).to_rfc3339_opts(Millis, true))
         .execute(pool)
         .await?;
     // The row can go between the insert and the read (its call was refused):
@@ -425,7 +425,7 @@ async fn claim(
         .bind(&at)
         .bind(key_id)
         .bind(key)
-        .bind(karb_core::clock::to_db(now - Duration::seconds(CLAIM_SECS)))
+        .bind((now - Duration::seconds(CLAIM_SECS)).to_rfc3339_opts(Millis, true))
         .execute(pool)
         .await?
         .rows_affected()
@@ -481,7 +481,7 @@ async fn has_room(state: &AppState, key_id: &str, proposal_key: &str) -> Result<
          AND expires_at > ? AND substr(key, 1, ?) = ? AND key <> ?",
     )
     .bind(ORIGIN)
-    .bind(karb_core::clock::to_db(state.clock.now()))
+    .bind(state.clock.now().to_rfc3339_opts(Millis, true))
     .bind(i64::try_from(prefix.len()).unwrap_or(i64::MAX))
     .bind(&prefix)
     .bind(proposal_key)

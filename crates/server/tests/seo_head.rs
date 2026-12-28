@@ -317,6 +317,29 @@ async fn the_api_and_not_found_pages_are_left_alone() {
     assert!(!body.contains("og:title"));
 }
 
+/// The dashboard is HTML with a 200 too, but not a page of the site.
+#[tokio::test]
+async fn the_dashboard_never_gets_the_owners_head() {
+    let (app, cookie, _dir) = site().await;
+    page(&app, &cookie, "about", "درباره").await;
+    let uris = ["/admin/", "/admin/settings/site"];
+    let mut before = vec![];
+    for uri in uris {
+        let (status, _, html) = get(&app, "GET", uri).await;
+        assert_eq!(status, StatusCode::OK, "{uri}");
+        assert!(html.contains("</head>"), "{uri}: {html}");
+        before.push(html);
+    }
+    let row = json!({"name": "x", "defaults": true});
+    let (s, b) = entity(&app, &cookie, "seo_site", row).await;
+    assert!(s.is_success(), "{s} {b}");
+    let (_, _, about) = get(&app, "GET", "/about").await;
+    assert!(about.contains("og:title"), "the site's own page has it");
+    for (uri, before) in uris.into_iter().zip(before) {
+        assert_eq!(get(&app, "GET", uri).await.2, before, "{uri}");
+    }
+}
+
 #[tokio::test]
 async fn a_moved_sites_own_json_ld_and_home_canonical_are_served_as_given() {
     let (app, cookie, _dir) = site().await;
@@ -412,4 +435,30 @@ async fn long_real_titles_and_descriptions_are_accepted_up_to_the_limit() {
         .await;
         assert!(!bad.0.is_success(), "{title} {desc} was accepted");
     }
+}
+
+#[tokio::test]
+async fn a_switched_off_seo_module_leaves_pages_and_sitemap_alone() {
+    let (app, cookie, _dir) = site().await;
+    page(&app, &cookie, "secret", "پنهان").await;
+    let (s, b) = entity(
+        &app,
+        &cookie,
+        "seo_meta",
+        json!({"address": "/secret", "noindex": true}),
+    )
+    .await;
+    assert!(s.is_success(), "{s} {b}");
+    let (s, b) = post(
+        &app,
+        &cookie,
+        "/v1/commands/modules.set_enabled",
+        json!({"module": "seo", "enabled": false}),
+    )
+    .await;
+    assert!(s.is_success(), "{s} {b}");
+    let (_, _, html) = get(&app, "GET", "/secret").await;
+    assert!(!html.contains("content=\"noindex\""), "{html}");
+    let (_, _, map) = get(&app, "GET", "/sitemap.xml").await;
+    assert!(map.contains("/secret"), "{map}");
 }

@@ -1,9 +1,10 @@
 import { bilingual } from '$lib/i18n';
+import { moduleFeatures } from '$lib/moduleTexts';
 import { USAGE as EN_USAGE, PROBLEMS as EN_PROBLEMS } from './en/usage';
 import { USAGE as PT_USAGE, PROBLEMS as PT_PROBLEMS } from './pt/usage';
 
 /** Copy for the Usage (wallet) page. */
-export const USAGE = bilingual({
+const OWN_USAGE = bilingual({
 	nav: 'گزارش مصرف',
 	title: 'گزارش مصرف',
 	freeMode: 'کیف پول هنوز فعال نشده است؛ مصرف ثبت می‌شود اما هزینه‌ای کم نمی‌شود.',
@@ -64,28 +65,14 @@ export const USAGE = bilingual({
 	} as Record<string, string>,
 	/** A sold feature by its module id; the ledger's key is never shown. */
 	features: {
-		aliases: 'نشانی‌های قدیمی با محتوا',
-		appointments: 'نوبت‌دهی',
-		cad: 'نقشه‌کشی',
-		charges: 'اجاره و شارژ',
-		content: 'محتوا',
-		crm: 'مشتریان',
-		faq: 'پرسش‌های متداول',
 		fleet: 'ناوگان',
-		journeys: 'سفرها',
-		knowledge: 'دانش',
-		leads: 'سرنخ‌ها',
-		licenses: 'مجوزها',
-		mcp: 'درِ عامل‌های بیرونی (MCP)',
-		redirects: 'نشانی‌های قدیمی',
-		seo: 'سئو',
-		shop: 'فروشگاه',
-		studio: 'استودیو',
-		work: 'کارها'
 	} as Record<string, string>,
 	otherFeature: 'امکان دیگر',
 	units: { '30d': 'یک ماه', '365d': 'یک سال', message: 'هر پیام' } as Record<string, string>
 }, EN_USAGE, PT_USAGE);
+
+/** The usage screen's words; a module's name on it is its own (routes/<module>/texts.ts). */
+export const USAGE = { ...OWN_USAGE, features: { ...OWN_USAGE.features, ...moduleFeatures } as Record<string, string> };
 
 /** Problem codes of the wallet feature, merged into `problemMessage` by the index. */
 export const PROBLEMS: Record<string, string> = bilingual({

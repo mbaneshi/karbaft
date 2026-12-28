@@ -1,6 +1,6 @@
 import { bilingual } from '$lib/i18n';
-import { ORDERS as EN_ORDERS, SHOP as EN_SHOP } from '$lib/messages/en/shop';
-import { ORDERS as PT_ORDERS, SHOP as PT_SHOP } from '$lib/messages/pt/shop';
+import { ORDERS as EN_ORDERS, SHOP as EN_SHOP } from './en/messages';
+import { ORDERS as PT_ORDERS, SHOP as PT_SHOP } from './pt/messages';
 
 /** Copy for the shop screens (plain words; numbers arrive already in Persian digits). */
 export const SHOP = bilingual({
@@ -15,13 +15,13 @@ export const SHOP = bilingual({
 	firstCategory: 'اولین دسته را بسازید',
 
 	search: 'جست‌وجوی کالا',
-	searchHint: 'نام یا کد کالا را بنویسید.',
+	searchHint: 'نام کالا را بنویسید.',
 	category: 'دسته',
 	allCategories: 'همهٔ دسته‌ها',
 	list: 'فهرست کالاها',
 	count: (n: string) => `${n} کالا`,
 	countOf: (shown: string, all: string) => `${shown} از ${all} کالا`,
-	capped: (n: string) => `فقط محصولات بارگذاری‌شده (${n} کالای تازه‌تر) این‌جاست؛ دسته هم فقط همین‌ها را نشان می‌دهد. برای پیدا کردن بقیه، نام یا کدشان را جست‌وجو کنید.`,
+	capped: (n: string) => `فقط محصولات بارگذاری‌شده (${n} کالای تازه‌تر) این‌جاست؛ دسته هم فقط همین‌ها را نشان می‌دهد. برای پیدا کردن بقیه، نامشان را جست‌وجو کنید.`,
 
 	inStock: 'موجود',
 	outOfStock: 'ناموجود',

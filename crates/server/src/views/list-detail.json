@@ -19,15 +19,18 @@
         "type": "integer",
         "x-label": "ردیف در هر صفحه",
         "minimum": 1,
-        "maximum": 200
+        "maximum": 200,
+        "default": 25
       },
       "searchable": {
         "type": "boolean",
-        "x-label": "جست‌وجو"
+        "x-label": "جست‌وجو",
+        "default": true
       },
       "idPrefix": {
         "type": "string",
-        "x-label": "پیشوند شناسه"
+        "x-label": "پیشوند شناسه",
+        "default": "ld-"
       },
       "openKey": {
         "type": "string",

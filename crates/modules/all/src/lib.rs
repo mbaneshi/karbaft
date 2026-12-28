@@ -1,6 +1,6 @@
 //! The single list of modules compiled into the binary.
 
-use karb_core::module::Module;
+use karb_core::module::{Module, ModuleRegistry};
 
 /// The base block catalogue, installed before any module registers its blocks.
 pub fn install_catalogue() {
@@ -106,12 +106,16 @@ pub enum AliasTarget {
 }
 
 pub async fn alias_target(
+    modules: &ModuleRegistry,
     pool: &karb_core::sdk::sqlx::SqlitePool,
     path: &str,
 ) -> Option<AliasTarget> {
     #[cfg(feature = "aliases")]
     {
         use karb_module_aliases::Kind;
+        if !modules.is_enabled("aliases") {
+            return None;
+        }
         karb_module_aliases::lookup(pool, path)
             .await
             .map(|t| match t.kind {
@@ -121,7 +125,7 @@ pub async fn alias_target(
     }
     #[cfg(not(feature = "aliases"))]
     {
-        let _ = (pool, path);
+        let _ = (modules, pool, path);
         None
     }
 }
@@ -137,12 +141,16 @@ pub enum OldAddress {
 }
 
 pub async fn old_address(
+    modules: &ModuleRegistry,
     pool: &karb_core::sdk::sqlx::SqlitePool,
     path: &str,
 ) -> Option<OldAddress> {
     #[cfg(feature = "redirects")]
     {
         use karb_module_redirects::Outcome;
+        if !modules.is_enabled("redirects") {
+            return None;
+        }
         karb_module_redirects::lookup(pool, path)
             .await
             .map(|o| match o {
@@ -152,7 +160,7 @@ pub async fn old_address(
     }
     #[cfg(not(feature = "redirects"))]
     {
-        let _ = (pool, path);
+        let _ = (modules, pool, path);
         None
     }
 }
@@ -173,22 +181,43 @@ pub fn booking_token_service(token: &str) -> Option<String> {
 
 /// What the site's chrome says of the store: whether a product is on sale
 /// (the menu then leads to it) and whether orders are taken (every page then
-/// carries the cart). Both false in a build without the `shop` module, and
-/// when the reading fails.
-pub async fn store_front(pool: &karb_core::sdk::sqlx::SqlitePool) -> (bool, bool) {
+/// carries the cart). Both false in a build without the `shop` module, while
+/// it is switched off, and when the reading fails.
+pub async fn store_front(
+    modules: &ModuleRegistry,
+    pool: &karb_core::sdk::sqlx::SqlitePool,
+) -> (bool, bool) {
     #[cfg(feature = "shop")]
     {
+        if !modules.is_enabled("shop") {
+            return (false, false);
+        }
         karb_module_shop::front(pool).await.unwrap_or_default()
     }
     #[cfg(not(feature = "shop"))]
     {
-        let _ = pool;
+        let _ = (modules, pool);
         (false, false)
     }
 }
 
 /// Whether this build can accept leads (personal data) from visitors.
 pub const ACCEPTS_LEADS: bool = cfg!(feature = "leads");
+
+/// Whether the owner's SEO applies to pages now: the `seo` module is in this
+/// build and switched on. Asked before a page's body is read, so a site
+/// without it pays nothing.
+pub fn seo_on(modules: &ModuleRegistry) -> bool {
+    #[cfg(feature = "seo")]
+    {
+        modules.is_enabled("seo")
+    }
+    #[cfg(not(feature = "seo"))]
+    {
+        let _ = modules;
+        false
+    }
+}
 
 /// The page's HTML with the owner's SEO applied (NC-15): unchanged in a
 /// build without the `seo` module. `post` is a blog post's published and
@@ -213,28 +242,35 @@ pub async fn seo_inject(
 }
 
 /// Addresses the owner marked `noindex` (they leave the sitemap); empty in a
-/// build without the `seo` module.
-pub async fn seo_noindex(pool: &karb_core::sdk::sqlx::SqlitePool) -> Vec<String> {
+/// build without the `seo` module and while it is switched off.
+pub async fn seo_noindex(
+    modules: &ModuleRegistry,
+    pool: &karb_core::sdk::sqlx::SqlitePool,
+) -> Vec<String> {
     #[cfg(feature = "seo")]
     {
+        if !modules.is_enabled("seo") {
+            return Vec::new();
+        }
         karb_module_seo::noindex_keys(pool).await
     }
     #[cfg(not(feature = "seo"))]
     {
-        let _ = pool;
+        let _ = (modules, pool);
         Vec::new()
     }
 }
 
-/// The matching key of an address as the seo module keys its rows (`/` is
-/// home); `None` for something that is not an address.
-pub fn address_key(path: &str) -> Option<String> {
+/// Whether the address `path` is one the owner marked `noindex`, among the
+/// `keys` of [`seo_noindex`]; never in a build without the `seo` module.
+pub fn seo_hidden(keys: &[String], path: &str) -> bool {
     #[cfg(feature = "seo")]
     {
-        karb_module_seo::address_key(path)
+        karb_module_seo::is_hidden(keys, path)
     }
     #[cfg(not(feature = "seo"))]
     {
-        Some(path.to_owned())
+        let _ = (keys, path);
+        false
     }
 }

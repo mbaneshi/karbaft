@@ -23,50 +23,18 @@
 //! and blanks them on finished orders older than the period the shop's
 //! settings give; with none set, they are kept.
 
+use crate::address;
 use crate::attributes::fold;
 use crate::cart::{self, Problem};
 use karb_core::sdk::{
     ActorKind, CommandError, Ctx, Currency, Entity, FieldErrors, Lang, Money, SqliteConnection,
-    Value, anyhow, currency_in, display_money, jalali, json, normalize_ir_mobile, notify, sqlx,
+    Value, anyhow, base_lang_in, country_in, currency_in, display_money, jalali, json, mobile_in,
+    notify, sqlx,
 };
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
-/// Iran's provinces, as the order form offers them and an order takes them.
-pub const PROVINCES: [&str; 31] = [
-    "آذربایجان شرقی",
-    "آذربایجان غربی",
-    "اردبیل",
-    "اصفهان",
-    "البرز",
-    "ایلام",
-    "بوشهر",
-    "تهران",
-    "چهارمحال و بختیاری",
-    "خراسان جنوبی",
-    "خراسان رضوی",
-    "خراسان شمالی",
-    "خوزستان",
-    "زنجان",
-    "سمنان",
-    "سیستان و بلوچستان",
-    "فارس",
-    "قزوین",
-    "قم",
-    "کردستان",
-    "کرمان",
-    "کرمانشاه",
-    "کهگیلویه و بویراحمد",
-    "گلستان",
-    "گیلان",
-    "لرستان",
-    "مازندران",
-    "مرکزی",
-    "هرمزگان",
-    "همدان",
-    "یزد",
-];
 /// The first order of a site.
 const FIRST_NUMBER: i64 = 1001;
 /// Claims one order takes; more is noise.
@@ -550,32 +518,30 @@ impl Entity for Order {
             return Err(refuse(&[("state", "computed")]));
         }
 
+        let rule = address::of(country_in(tx).await?);
         let mut missing: Vec<(&str, &str)> = vec![];
-        for (field, text) in [
-            ("name", &order.name),
-            ("province", &order.province),
-            ("city", &order.city),
-            ("address", &order.address),
+        for (field, text, asked) in [
+            ("name", &order.name, true),
+            ("province", &order.province, !rule.regions.is_empty()),
+            ("city", &order.city, true),
+            ("address", &order.address, true),
         ] {
-            if text.trim().is_empty() {
+            if asked && text.trim().is_empty() {
                 missing.push((field, "required"));
             }
         }
-        match order.mobile.as_deref().and_then(normalize_ir_mobile) {
+        match mobile_in(tx, order.mobile.as_deref().unwrap_or("")).await? {
             Some(mobile) => order.mobile = Some(mobile),
             None => missing.push(("mobile", "phone")),
         }
-        order.postal_code = fold(&order.postal_code)
-            .chars()
-            .filter(|c| !matches!(c, ' ' | '-'))
-            .collect();
-        if !order.postal_code.is_empty()
-            && (order.postal_code.len() != 10
-                || !order.postal_code.bytes().all(|b| b.is_ascii_digit()))
-        {
-            missing.push(("postal_code", "postal_code"));
+        order.postal_code = fold(&order.postal_code).trim().to_owned();
+        if !order.postal_code.is_empty() {
+            match rule.postcode(&order.postal_code) {
+                Some(code) => order.postal_code = code,
+                None => missing.push(("postal_code", "postal_code")),
+            }
         }
-        if !order.province.is_empty() && !PROVINCES.contains(&order.province.as_str()) {
+        if !order.province.is_empty() && !rule.regions.contains(&order.province.as_str()) {
             missing.push(("province", "province"));
         }
         if order.agree.is_empty() {
@@ -688,7 +654,12 @@ impl Entity for Order {
             jalali::persian_digits(&order.number.to_string())
         );
         let now = timestamp(ctx);
-        order.agreed_to = crate::order_pages::consent_text(ctx.lang).to_owned();
+        // No language on the request means the site's own, not Persian.
+        let lang = match ctx.lang {
+            Some(lang) => lang,
+            None => base_lang_in(&mut *tx).await?,
+        };
+        order.agreed_to = crate::order_pages::consent_text(Some(lang)).to_owned();
         order.agreed_at = Some(now.clone());
         order.placed_at = Some(now);
         order.items = String::new();

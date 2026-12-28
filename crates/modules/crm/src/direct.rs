@@ -174,14 +174,32 @@ fn only(mut ids: impl Iterator<Item = String>) -> Option<String> {
     ids.next().is_none().then_some(first)
 }
 
-/// The contact's addresses and flags, or `None` when it is gone.
-pub async fn contact_flags(
+/// The contact's name, or `None` when the contact is gone (`Some(None)`: it
+/// is there without a name). For another module's lists and views, so none
+/// names this module's tables.
+pub async fn contact_name(
     conn: &mut SqliteConnection,
     contact_id: &str,
-) -> Result<Option<ContactFlags>, CommandError> {
-    type Row = (Option<String>, Option<String>, Option<i64>, Option<i64>);
-    let row: Option<Row> = sqlx::query_as(
-        "SELECT CAST(json_extract(data, '$.phone') AS TEXT),
+) -> Result<Option<Option<String>>, CommandError> {
+    Ok(contact_row(conn, contact_id).await?.map(|r| r.0))
+}
+
+/// A contact's name, phone, Bale chat id and two flags, as stored.
+type ContactRow = (
+    Option<String>,
+    Option<String>,
+    Option<String>,
+    Option<i64>,
+    Option<i64>,
+);
+
+async fn contact_row(
+    conn: &mut SqliteConnection,
+    contact_id: &str,
+) -> Result<Option<ContactRow>, CommandError> {
+    sqlx::query_as(
+        "SELECT CAST(json_extract(data, '$.name') AS TEXT),
+                CAST(json_extract(data, '$.phone') AS TEXT),
                 CAST(json_extract(data, '$.bale_id') AS TEXT),
                 json_extract(data, '$.do_not_contact') = 1,
                 json_extract(data, '$.offers_ok') = 1
@@ -190,8 +208,16 @@ pub async fn contact_flags(
     .bind(contact_id)
     .fetch_optional(conn)
     .await
-    .map_err(other)?;
-    Ok(row.map(|(phone, bale_id, no, offers)| ContactFlags {
+    .map_err(other)
+}
+
+/// The contact's addresses and flags, or `None` when it is gone.
+pub async fn contact_flags(
+    conn: &mut SqliteConnection,
+    contact_id: &str,
+) -> Result<Option<ContactFlags>, CommandError> {
+    let row = contact_row(conn, contact_id).await?;
+    Ok(row.map(|(_, phone, bale_id, no, offers)| ContactFlags {
         phone: phone.filter(|p| !p.trim().is_empty()),
         bale_id: bale_id.filter(|b| !b.trim().is_empty()),
         do_not_contact: no == Some(1),

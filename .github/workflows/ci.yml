@@ -5,19 +5,20 @@ on:
     branches: [dev]
     # `ready_for_review` is here so that a draft, which runs only the short
     # jobs, gets the full set the moment it is marked ready.
-    types: [opened, synchronize, reopened, ready_for_review]
+    # `closed` runs no job: its run is in the pull request's concurrency group,
+    # so GitHub cancels the run still going. After a merge made before that run
+    # ended, only dev's run stays; dev skips what had already passed.
+    types: [opened, synchronize, reopened, ready_for_review, closed]
   push:
     branches: [dev]
 
 permissions:
   contents: read
 
-# A newer push to the same pull request cancels its older run. A running run on
-# dev is never cancelled: the release script waits for CI on the exact dev tip.
-# With CI_MAC_GATE on, runs on dev share one group: the running one finishes and
-# only the newest waiting one is kept, so ten merges do not queue ten full runs.
+# A newer push to the same pull request cancels its older run. Runs on dev are
+# never cancelled: the release script waits for CI on the exact dev tip.
 concurrency:
-  group: ci-${{ github.event.pull_request.number || (vars.CI_MAC_GATE == 'true' && github.ref) || github.sha }}
+  group: ci-${{ github.event.pull_request.number || github.sha }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 # Was one `check` job running everything in a row (~19 min, #249). Now the
@@ -26,21 +27,33 @@ concurrency:
 # A single pull request runs the light set; dev and release carriers run the
 # full one (scripts/ci-scope.sh).
 jobs:
-  # A merge into dev that the merge command did not write down is said, not failed.
-  record:
-    if: github.event_name == 'push'
+  # The rules that only read the source (scripts/boundary-check): no cargo, no
+  # server, no waiting for `changes`. It starts at once on GitHub's own machine,
+  # so a broken rule is red within a minute instead of after the queue.
+  boundary:
+    if: github.event.action != 'closed'
     runs-on: ubuntu-latest
+    env:
+      RUSTUP_TOOLCHAIN: stable
     steps:
+      # Full history and tags: scripts/boundary-rises reads the commits since a release.
       - uses: actions/checkout@v4
         with:
-          fetch-depth: 2
-      - run: bash scripts/ci-record-check "$GITHUB_SHA"
+          fetch-depth: 0
+          fetch-tags: true
+      - name: the rules that read the source
+        run: |
+          rustc --version
+          scripts/boundary-check
+      - name: every raised number says why
+        run: scripts/boundary-rises
 
   # Does this change need the code checks? Pushes to dev always do. A pull
   # request does not when every changed file is under docs/ or a top-level
   # *.md, except docs/architecture/SYSTEM_MAP.md, which a test compares with
   # the code.
   changes:
+    if: github.event.action != 'closed'
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -48,8 +61,8 @@ jobs:
       pull-requests: read
     outputs:
       code: ${{ steps.diff.outputs.code }}
+      held: ${{ steps.diff.outputs.held }}
       full: ${{ steps.diff.outputs.full }}
-      gate: ${{ steps.diff.outputs.gate }}
       tree: ${{ steps.proven.outputs.tree }}
       sets: ${{ steps.proven.outputs.sets }}
       scope: ${{ steps.scope.outputs.set }}
@@ -67,10 +80,11 @@ jobs:
           BASE: ${{ github.event.pull_request.base.sha }}
           HEAD: ${{ github.event.pull_request.head.sha }}
           DRAFT: ${{ github.event.pull_request.draft }}
-          MAC_GATE: ${{ vars.CI_MAC_GATE }}
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
           PR: ${{ github.event.pull_request.number }}
+          AUTHOR: ${{ github.event.pull_request.user.login }}
+          ATTEMPT: ${{ github.run_attempt }}
         run: |
           code=true
           if [ "$EVENT" = pull_request ]; then
@@ -85,15 +99,10 @@ jobs:
               esac
             done < <(git diff --name-only "$BASE...$HEAD")
           fi
-          # Where the Mac run is the check before the merge, a pull request
-          # takes no time on our runner (scripts/ci-gate.sh).
-          files=
-          if [ "$EVENT" = pull_request ]; then
-            files=$(git diff --name-only --no-renames "$BASE...$HEAD") || files=
-          fi
-          gate=$(printf '%s\n' "$files" | bash scripts/ci-gate.sh)
-          [ "$gate" != gate=true ] || code=false
-          echo "$gate" >>"$GITHUB_OUTPUT"
+          # Dependabot's pull requests wait until somebody asks (scripts/ci-held.sh).
+          held=$(bash scripts/ci-held.sh)
+          echo "$held" >>"$GITHUB_OUTPUT"
+          [ "$held" != held=true ] || code=false
           echo "code=$code" >>"$GITHUB_OUTPUT"
           # A draft pull request runs only the short jobs (web, rust lint):
           # the long ones wait until it is marked ready. Pushes to dev are
@@ -144,6 +153,8 @@ jobs:
     runs-on: ${{ (vars.CI_RUNNER != '' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)) && vars.CI_RUNNER || 'ubuntu-latest' }}
     steps:
       - uses: actions/checkout@v4
+      - name: clear what a cancelled job left running
+        run: bash scripts/ci-leftovers
       - uses: pnpm/action-setup@v6
         with:
           version: 9.15.4
@@ -201,6 +212,8 @@ jobs:
           sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup /usr/share/swift
           df -h / | tail -n 1
       - uses: actions/checkout@v4
+      - name: clear what a cancelled job left running
+        run: bash scripts/ci-leftovers
 
       # The server embeds the dashboard build, so it must exist before any cargo step.
       - uses: pnpm/action-setup@v6
@@ -297,10 +310,11 @@ jobs:
         if: matrix.set == 'cad'
         run: >-
           scripts/ci-test --workspace --locked --features mcp,karb-server/charges,karb-server/content,karb-server/channels
-          --test mcp_door --test bot_api --test kernel_invariants --test h0_safety
-          --test reserved_module_prefixes --test features --test api_contract
+          --test mcp_door --test bot_api --test api_keyed --test kernel_invariants --test h0_safety
+          --test reserved_module_prefixes --test features --test api_contract --test names_list
           --test charges --test home_export --test staff
           --test content_delivery --test content_job_only
+          --test content_plan --test content_publish
           --test channels_proposal --test channels_retention
 
       - name: disk after the run
@@ -330,25 +344,24 @@ jobs:
   # Deploy scripts: no Rust needed (test-ctl stubs cargo).
   deploy:
     needs: changes
-    # Also under the Mac gate: it runs on GitHub's machine, and the Mac cannot.
-    if: (needs.changes.outputs.full == 'true' || needs.changes.outputs.gate == 'true') && !contains(fromJSON(needs.changes.outputs.proven), 'deploy')
+    if: needs.changes.outputs.full == 'true' && !contains(fromJSON(needs.changes.outputs.proven), 'deploy')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: the merge and release rules
-        run: shellcheck -S warning scripts/ci-jobs scripts/wait-verdict scripts/test-wait-verdict && bash scripts/test-wait-verdict
+      - name: a closed pull request runs no job
+        run: shellcheck scripts/test-ci-closed.sh scripts/ci-leftovers && bash scripts/test-ci-closed.sh
       - name: deploy gate
         run: bash deploy/test-gate.sh
       - name: which rust legs run
         run: shellcheck scripts/ci-legs.sh scripts/test-ci-legs.sh && bash scripts/test-ci-legs.sh
-      - name: when the Mac run is the check
-        run: shellcheck scripts/ci-gate.sh scripts/test-ci-gate.sh && bash scripts/test-ci-gate.sh
-      - name: a verdict made elsewhere
-        run: bash scripts/test-check-verdict && bash scripts/test-ci-verdict && bash scripts/test-ci-merge && bash scripts/test-mac-check
+      - name: every feature test runs somewhere
+        run: scripts/test-ci-features
       - name: how much CI runs
         run: shellcheck scripts/ci-scope.sh scripts/test-ci-scope.sh && bash scripts/test-ci-scope.sh
       - name: a draft is read now, not from the event
         run: shellcheck scripts/ci-full.sh scripts/test-ci-full.sh && bash scripts/test-ci-full.sh
+      - name: a Dependabot pull request waits to be asked
+        run: shellcheck scripts/ci-held.sh scripts/test-ci-held.sh && bash scripts/test-ci-held.sh
       - name: what the runner keeps between jobs
         run: shellcheck scripts/ci-trim scripts/test-ci-trim.sh && bash scripts/test-ci-trim.sh
       - name: the takeover script
@@ -391,25 +404,19 @@ jobs:
 
   # The required status. Passes only when `changes` succeeded and every other
   # job succeeded or was skipped because the change is docs only.
-  # Skipped under CI_MAC_GATE: a green `check` with nothing compiled would mislead.
   check:
-    if: ${{ !cancelled() }}
-    needs: [changes, web, rust, deploy]
+    if: ${{ !cancelled() && github.event.action != 'closed' }}
+    needs: [changes, web, rust, deploy, boundary]
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: ${{ needs.changes.outputs.gate == 'true' && 0 || 1 }}
-          ref: ${{ needs.changes.outputs.gate == 'true' && github.event.pull_request.head.sha || github.sha }}
-      # Under the Mac gate nothing is compiled here: the check passes only on
-      # result files of exactly this tree (scripts/ci-verdict).
-      - name: the verdict made elsewhere
-        if: needs.changes.outputs.gate == 'true'
+      # A skipped required check counts as passed, so this one fails instead.
+      - name: NOT RUN, and not a pass
+        if: needs.changes.outputs.held == 'true'
         run: |
-          set -o pipefail
-          bash scripts/ci-verdict | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "::error title=not run::Nothing was tested: a Dependabot pull request waits until somebody asks. Use Re-run all jobs, or put it in a bundle."
+          exit 1
+      - uses: actions/checkout@v4
       - name: what this run covered
-        if: needs.changes.outputs.gate != 'true'
         env:
           CODE: ${{ needs.changes.outputs.code }}
           FULL: ${{ needs.changes.outputs.full }}
@@ -451,6 +458,8 @@ jobs:
     runs-on: ${{ (vars.CI_RUNNER != '' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)) && vars.CI_RUNNER || 'ubuntu-latest' }}
     steps:
       - uses: actions/checkout@v4
+      - name: clear what a cancelled job left running
+        run: bash scripts/ci-leftovers
       - uses: pnpm/action-setup@v6
         with:
           version: 9.15.4
@@ -463,7 +472,7 @@ jobs:
         run: pnpm -C web/dashboard install --frozen-lockfile
       - name: playwright (chromium, offline)
         run: >-
-          docker run --rm --ipc=host --user "$(id -u):$(id -g)" -e HOME=/tmp -e CI=1
+          docker run --rm --ipc=host --label "karb-ci-runner=$RUNNER_NAME" --user "$(id -u):$(id -g)" -e HOME=/tmp -e CI=1
           -v "$GITHUB_WORKSPACE:$GITHUB_WORKSPACE" -w "$GITHUB_WORKSPACE/web/dashboard"
           mcr.microsoft.com/playwright:v1.66.0-noble
           node_modules/.bin/playwright test
@@ -507,6 +516,8 @@ jobs:
     runs-on: ${{ (vars.CI_RUNNER != '' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)) && vars.CI_RUNNER || 'ubuntu-24.04' }}
     steps:
       - uses: actions/checkout@v4
+      - name: clear what a cancelled job left running
+        run: bash scripts/ci-leftovers
       - uses: pnpm/action-setup@v6
         with:
           version: 9.15.4
@@ -560,7 +571,7 @@ jobs:
           fi
       - name: playwright (chromium, offline, real server)
         run: >-
-          docker run --rm --ipc=host --user "$(id -u):$(id -g)" -e HOME=/tmp -e CI=1
+          docker run --rm --ipc=host --label "karb-ci-runner=$RUNNER_NAME" --user "$(id -u):$(id -g)" -e HOME=/tmp -e CI=1
           -e KARB_BIN="$GITHUB_WORKSPACE/target/debug/karb"
           -v "$GITHUB_WORKSPACE:$GITHUB_WORKSPACE" -w "$GITHUB_WORKSPACE/web/dashboard"
           mcr.microsoft.com/playwright:v1.66.0-noble

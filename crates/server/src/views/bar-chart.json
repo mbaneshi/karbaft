@@ -61,7 +61,8 @@
         "x-labels": [
           "افقی",
           "ستونی"
-        ]
+        ],
+        "default": "horizontal"
       },
       "format": {
         "type": "string",
@@ -79,13 +80,15 @@
           "مدت",
           "ریال",
           "کوتاه"
-        ]
+        ],
+        "default": "number"
       },
       "height": {
         "type": "integer",
         "x-label": "بلندی",
         "minimum": 80,
-        "maximum": 600
+        "maximum": 600,
+        "default": 220
       }
     }
   },

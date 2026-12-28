@@ -7,11 +7,10 @@ use crate::clock::{Clock, to_db};
 use crate::command::{Command as _, CommandError, Commands, FieldErrors};
 use crate::ctx::Ctx;
 use crate::eventlog::{self, NewEvent};
-use crate::inbox::{Call, InboxItem, InboxSource};
+use crate::inbox_item::{Call, InboxItem, InboxSource};
 use chrono::Duration;
 use serde::Serialize;
 use serde_json::{Value, json};
-use sha2::{Digest, Sha256};
 use sqlx::{Row as _, SqliteConnection, SqlitePool};
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, OnceLock, Weak};
@@ -134,10 +133,7 @@ fn canonical(v: &Value, out: &mut String) {
 pub fn canonical_hash(v: &Value) -> String {
     let mut s = String::new();
     canonical(v, &mut s);
-    Sha256::digest(s.as_bytes())
-        .iter()
-        .map(|b| format!("{b:02x}"))
-        .collect()
+    crate::hash::sha256_hex(s.as_bytes())
 }
 
 /// What [`Proposals::submit`] did with a non-human's request.

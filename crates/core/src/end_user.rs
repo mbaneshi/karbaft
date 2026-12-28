@@ -15,16 +15,14 @@
 //! the logs or an audit value: events carry the subject id only. A code is
 //! stored as a hash and lives [`CODE_TTL_SECS`] seconds.
 
-use crate::auth::{Actor, ActorKind};
+use crate::auth::{Actor, ActorKind, new_token, token_hash};
 use crate::clock::to_db;
 use crate::ctx::Ctx;
 use crate::eventlog::{self, NewEvent};
 use crate::ids::IdGen;
-use crate::otp::{Judged, new_code, sha_hex};
+use crate::otp::{Judged, new_code};
 use crate::types::phone::{Country, local_mobile, normalize_international, normalize_ir_mobile};
-use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
 use chrono::{DateTime, Duration, Utc};
-use rand::Rng;
 use serde::Serialize;
 use serde_json::{Value, json};
 use sqlx::{SqliteConnection, SqlitePool};
@@ -77,16 +75,6 @@ pub struct EndUser {
 
 fn code_hash(phone: &str, code: &str) -> String {
     crate::otp::code_hash("end-user-code", phone, code)
-}
-
-fn token_hash(token: &str) -> String {
-    sha_hex(token)
-}
-
-fn new_token() -> String {
-    let mut bytes = [0u8; 32];
-    rand::rng().fill_bytes(&mut bytes);
-    URL_SAFE_NO_PAD.encode(bytes)
 }
 
 /// The phone as the platform stores it, or `InvalidPhone`.

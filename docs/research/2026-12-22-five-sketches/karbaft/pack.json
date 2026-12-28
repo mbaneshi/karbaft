@@ -1,0 +1,2468 @@
+{
+  "id": "sketch-karbaft",
+  "version": 1,
+  "layout": true,
+  "modules": [
+    "leads"
+  ],
+  "theme": {
+    "preset": "custom",
+    "primary": "#006B70",
+    "accent": "#F2B84B",
+    "look": "classic",
+    "type_pair": "lalezar-vazirmatn",
+    "roundness": "soft",
+    "density": "comfortable",
+    "motion": "expressive",
+    "scales": {
+      "type": {
+        "display": 3,
+        "xl": 2.4,
+        "lg": 1.3
+      },
+      "width": {
+        "page": 72,
+        "narrow": 49
+      },
+      "space": {
+        "2xl": 2.75,
+        "3xl": 5
+      },
+      "radius": {
+        "control": 0.75,
+        "card": 0.875
+      },
+      "screen": {
+        "tablet": 48.75,
+        "desktop": 56.25
+      }
+    },
+    "derivation_version": 1
+  },
+  "site": {
+    "name": "کاربافت",
+    "tagline": "وب‌سایت کسب‌وکارتان را آماده تحویل بگیرید و با گفت‌وگو اداره کنید",
+    "primary_color": "#006B70",
+    "show_tagline": false
+  },
+  "chrome": {
+    "header_variant": "bar",
+    "menu": [
+      {
+        "label": "یک روز کاری",
+        "href": "#story"
+      },
+      {
+        "label": "صنف‌ها",
+        "href": "#packs"
+      },
+      {
+        "label": "نقشهٔ راه",
+        "href": "#road"
+      },
+      {
+        "label": "پرسش‌ها",
+        "href": "#faq"
+      }
+    ],
+    "header_cta_label": "نمونهٔ رایگان",
+    "header_cta_href": "#request",
+    "footer_variant": "simple",
+    "footer_note": "کاربافت؛ کد متن‌باز، میزبانی در ایران.",
+    "footer_links": [
+      {
+        "label": "karbaft.ir",
+        "href": "https://karbaft.ir"
+      }
+    ],
+    "footer_credit_hidden": true
+  },
+  "pages": [
+    {
+      "slug": "home",
+      "title": "کاربافت",
+      "published": true,
+      "doc": {
+        "sections": [
+          {
+            "id": "top",
+            "anchor": "top",
+            "band": "light",
+            "spacing": "loose",
+            "gap": "2xl",
+            "blocks": [
+              {
+                "id": "top-grid",
+                "type": "grid",
+                "props": {},
+                "children": [
+                  {
+                    "id": "pitch",
+                    "type": "stack",
+                    "props": {},
+                    "children": [
+                      {
+                        "id": "top-h",
+                        "type": "heading",
+                        "props": {
+                          "text": "وب‌سایت کسب‌وکارتان را آماده تحویل بگیرید و با گفت‌وگو اداره کنید",
+                          "level": 1
+                        }
+                      },
+                      {
+                        "id": "top-lead",
+                        "type": "paragraph",
+                        "props": {
+                          "text": "کاربافت برای کسب‌وکارهای کوچک و متخصصان مستقل سایت فارسی می‌سازد؛ روی زیرساخت ایرانی و با دادهٔ جدا برای هر کسب‌وکار. هیچ تغییری بدون تأیید شما منتشر نمی‌شود."
+                        },
+                        "variant": "lead"
+                      },
+                      {
+                        "id": "try",
+                        "type": "stack",
+                        "props": {},
+                        "children": [
+                          {
+                            "id": "try-label",
+                            "type": "paragraph",
+                            "props": {
+                              "text": "نام کسب‌وکارتان را بنویسید؛ سایت نمونه همان لحظه مال شما می‌شود."
+                            },
+                            "variant": "strong"
+                          },
+                          {
+                            "id": "try-field",
+                            "type": "box",
+                            "props": {},
+                            "children": [
+                              {
+                                "id": "try-ph",
+                                "type": "paragraph",
+                                "props": {
+                                  "text": "مثلاً دندان‌پزشکی مهر"
+                                },
+                                "variant": "muted"
+                              }
+                            ],
+                            "style": {
+                              "pad": "s",
+                              "radius": "control"
+                            },
+                            "variant": "card"
+                          },
+                          {
+                            "id": "chips",
+                            "type": "stack",
+                            "props": {},
+                            "children": [
+                              {
+                                "id": "chip-0",
+                                "type": "box",
+                                "props": {},
+                                "children": [
+                                  {
+                                    "id": "chip-0t",
+                                    "type": "paragraph",
+                                    "props": {
+                                      "text": "دندان‌پزشکی"
+                                    },
+                                    "variant": "strong"
+                                  }
+                                ],
+                                "style": {
+                                  "surface": "inverse",
+                                  "pad": "xs",
+                                  "radius": "pill"
+                                }
+                              },
+                              {
+                                "id": "chip-1",
+                                "type": "box",
+                                "props": {},
+                                "children": [
+                                  {
+                                    "id": "chip-1t",
+                                    "type": "paragraph",
+                                    "props": {
+                                      "text": "دفتر وکالت"
+                                    },
+                                    "variant": "strong"
+                                  }
+                                ],
+                                "style": {
+                                  "pad": "xs",
+                                  "radius": "pill"
+                                },
+                                "variant": "card"
+                              },
+                              {
+                                "id": "chip-2",
+                                "type": "box",
+                                "props": {},
+                                "children": [
+                                  {
+                                    "id": "chip-2t",
+                                    "type": "paragraph",
+                                    "props": {
+                                      "text": "رستوران"
+                                    },
+                                    "variant": "strong"
+                                  }
+                                ],
+                                "style": {
+                                  "pad": "xs",
+                                  "radius": "pill"
+                                },
+                                "variant": "card"
+                              },
+                              {
+                                "id": "chip-3",
+                                "type": "box",
+                                "props": {},
+                                "children": [
+                                  {
+                                    "id": "chip-3t",
+                                    "type": "paragraph",
+                                    "props": {
+                                      "text": "سالن زیبایی"
+                                    },
+                                    "variant": "strong"
+                                  }
+                                ],
+                                "style": {
+                                  "pad": "xs",
+                                  "radius": "pill"
+                                },
+                                "variant": "card"
+                              }
+                            ],
+                            "style": {
+                              "direction": "row",
+                              "gap": "xs",
+                              "align": "center"
+                            }
+                          }
+                        ],
+                        "style": {
+                          "gap": "s"
+                        }
+                      },
+                      {
+                        "id": "go",
+                        "type": "stack",
+                        "props": {},
+                        "children": [
+                          {
+                            "id": "go-btn",
+                            "type": "button",
+                            "props": {
+                              "label": "نمونهٔ رایگان سایت من",
+                              "href": "#request"
+                            }
+                          },
+                          {
+                            "id": "go-free",
+                            "type": "paragraph",
+                            "props": {
+                              "text": "دیدن نمونه رایگان است و تعهدی ندارد."
+                            },
+                            "variant": "muted"
+                          }
+                        ],
+                        "style": {
+                          "direction": "row",
+                          "gap": "l",
+                          "align": "center"
+                        }
+                      }
+                    ],
+                    "style": {
+                      "gap": "l",
+                      "justify": "center"
+                    }
+                  },
+                  {
+                    "id": "stage-wrap",
+                    "type": "stack",
+                    "props": {},
+                    "children": [
+                      {
+                        "id": "stage",
+                        "type": "box",
+                        "props": {},
+                        "children": [
+                          {
+                            "id": "stage-addr",
+                            "type": "paragraph",
+                            "props": {
+                              "text": "shoma.karbaft.ir"
+                            },
+                            "variant": "muted"
+                          },
+                          {
+                            "id": "s-head",
+                            "type": "stack",
+                            "props": {},
+                            "children": [
+                              {
+                                "id": "s-name",
+                                "type": "paragraph",
+                                "props": {
+                                  "text": "دندان‌پزشکی مهر"
+                                },
+                                "variant": "strong"
+                              },
+                              {
+                                "id": "s-nav",
+                                "type": "stack",
+                                "props": {},
+                                "children": [
+                                  {
+                                    "id": "s-nav-0",
+                                    "type": "paragraph",
+                                    "props": {
+                                      "text": "خدمات"
+                                    },
+                                    "variant": "muted"
+                                  },
+                                  {
+                                    "id": "s-nav-1",
+                                    "type": "paragraph",
+                                    "props": {
+                                      "text": "دربارهٔ ما"
+                                    },
+                                    "variant": "muted"
+                                  },
+                                  {
+                                    "id": "s-nav-2",
+                                    "type": "paragraph",
+                                    "props": {
+                                      "text": "تماس"
+                                    },
+                                    "variant": "muted"
+                                  }
+                                ],
+                                "style": {
+                                  "direction": "row",
+                                  "gap": "m"
+                                }
+                              }
+                            ],
+                            "style": {
+                              "direction": "row",
+                              "justify": "between",
+                              "align": "center",
+                              "gap": "m"
+                            }
+                          },
+                          {
+                            "id": "s-hero",
+                            "type": "box",
+                            "props": {},
+                            "children": [
+                              {
+                                "id": "s-title",
+                                "type": "heading",
+                                "props": {
+                                  "text": "لبخندتان را به ما بسپارید",
+                                  "level": 3
+                                }
+                              },
+                              {
+                                "id": "s-sub",
+                                "type": "paragraph",
+                                "props": {
+                                  "text": "معاینه، ترمیم و زیبایی؛ با وقت قبلی."
+                                }
+                              },
+                              {
+                                "id": "s-btn",
+                                "type": "box",
+                                "props": {},
+                                "children": [
+                                  {
+                                    "id": "s-btn-t",
+                                    "type": "paragraph",
+                                    "props": {
+                                      "text": "درخواست وقت"
+                                    },
+                                    "variant": "strong"
+                                  }
+                                ],
+                                "style": {
+                                  "surface": "brand",
+                                  "pad": "xs",
+                                  "radius": "control"
+                                }
+                              }
+                            ],
+                            "style": {
+                              "pad": "l",
+                              "radius": "card",
+                              "gap": "xs",
+                              "align": "start"
+                            },
+                            "variant": "card"
+                          },
+                          {
+                            "id": "s-cards",
+                            "type": "grid",
+                            "props": {},
+                            "children": [
+                              {
+                                "id": "s-card-0",
+                                "type": "box",
+                                "props": {},
+                                "children": [
+                                  {
+                                    "id": "s-card-0t",
+                                    "type": "paragraph",
+                                    "props": {
+                                      "text": "معاینه و جرم‌گیری"
+                                    },
+                                    "variant": "strong"
+                                  }
+                                ],
+                                "style": {
+                                  "pad": "s",
+                                  "radius": "control"
+                                },
+                                "variant": "card"
+                              },
+                              {
+                                "id": "s-card-1",
+                                "type": "box",
+                                "props": {},
+                                "children": [
+                                  {
+                                    "id": "s-card-1t",
+                                    "type": "paragraph",
+                                    "props": {
+                                      "text": "ترمیم و پرکردن"
+                                    },
+                                    "variant": "strong"
+                                  }
+                                ],
+                                "style": {
+                                  "pad": "s",
+                                  "radius": "control"
+                                },
+                                "variant": "card"
+                              },
+                              {
+                                "id": "s-card-2",
+                                "type": "box",
+                                "props": {},
+                                "children": [
+                                  {
+                                    "id": "s-card-2t",
+                                    "type": "paragraph",
+                                    "props": {
+                                      "text": "ایمپلنت"
+                                    },
+                                    "variant": "strong"
+                                  }
+                                ],
+                                "style": {
+                                  "pad": "s",
+                                  "radius": "control"
+                                },
+                                "variant": "card"
+                              }
+                            ],
+                            "style": {
+                              "columns": "3",
+                              "gap": "s"
+                            }
+                          },
+                          {
+                            "id": "s-foot",
+                            "type": "box",
+                            "props": {},
+                            "children": [
+                              {
+                                "id": "s-foot-row",
+                                "type": "stack",
+                                "props": {},
+                                "children": [
+                                  {
+                                    "id": "s-hours",
+                                    "type": "paragraph",
+                                    "props": {
+                                      "text": "شنبه تا چهارشنبه، ۹ تا ۱۸"
+                                    }
+                                  },
+                                  {
+                                    "id": "s-foot-name",
+                                    "type": "paragraph",
+                                    "props": {
+                                      "text": "دندان‌پزشکی مهر"
+                                    }
+                                  }
+                                ],
+                                "style": {
+                                  "direction": "row",
+                                  "justify": "between",
+                                  "gap": "m"
+                                }
+                              }
+                            ],
+                            "style": {
+                              "surface": "brand",
+                              "pad": "s",
+                              "radius": "control"
+                            }
+                          }
+                        ],
+                        "style": {
+                          "surface": "inverse",
+                          "pad": "m",
+                          "radius": "card",
+                          "gap": "s"
+                        }
+                      },
+                      {
+                        "id": "toast-row",
+                        "type": "stack",
+                        "props": {},
+                        "children": [
+                          {
+                            "id": "toast",
+                            "type": "box",
+                            "props": {},
+                            "children": [
+                              {
+                                "id": "toast-top",
+                                "type": "stack",
+                                "props": {},
+                                "children": [
+                                  {
+                                    "id": "toast-app",
+                                    "type": "paragraph",
+                                    "props": {
+                                      "text": "بله"
+                                    },
+                                    "variant": "strong"
+                                  },
+                                  {
+                                    "id": "toast-when",
+                                    "type": "paragraph",
+                                    "props": {
+                                      "text": "همین حالا"
+                                    },
+                                    "variant": "muted"
+                                  }
+                                ],
+                                "style": {
+                                  "direction": "row",
+                                  "justify": "between",
+                                  "gap": "xl"
+                                }
+                              },
+                              {
+                                "id": "toast-t",
+                                "type": "paragraph",
+                                "props": {
+                                  "text": "درخواست تازه از سایت شما"
+                                }
+                              }
+                            ],
+                            "style": {
+                              "pad": "s",
+                              "radius": "card",
+                              "gap": "0"
+                            },
+                            "variant": "card"
+                          }
+                        ],
+                        "style": {
+                          "direction": "row",
+                          "justify": "end"
+                        }
+                      }
+                    ],
+                    "style": {
+                      "gap": "s",
+                      "justify": "center",
+                      "enter": "rise"
+                    }
+                  }
+                ],
+                "style": {
+                  "columns": {
+                    "base": "1",
+                    "desktop": "2"
+                  },
+                  "gap": "2xl"
+                }
+              },
+              {
+                "id": "top-rule",
+                "type": "divider",
+                "props": {}
+              },
+              {
+                "id": "facts",
+                "type": "stack",
+                "props": {},
+                "children": [
+                  {
+                    "id": "fact-0",
+                    "type": "paragraph",
+                    "props": {
+                      "text": "میزبانی ایرانی"
+                    },
+                    "variant": "muted"
+                  },
+                  {
+                    "id": "fact-1",
+                    "type": "paragraph",
+                    "props": {
+                      "text": "پشتیبان‌گیری هر شب"
+                    },
+                    "variant": "muted"
+                  },
+                  {
+                    "id": "fact-2",
+                    "type": "paragraph",
+                    "props": {
+                      "text": "اتصال امن (SSL)"
+                    },
+                    "variant": "muted"
+                  },
+                  {
+                    "id": "fact-3",
+                    "type": "paragraph",
+                    "props": {
+                      "text": "پشتیبانی به فارسی"
+                    },
+                    "variant": "muted"
+                  }
+                ],
+                "style": {
+                  "direction": "row",
+                  "gap": "2xl",
+                  "space_after": "0"
+                }
+              }
+            ]
+          },
+          {
+            "id": "story",
+            "anchor": "story",
+            "band": "muted",
+            "spacing": "loose",
+            "gap": "2xl",
+            "blocks": [
+              {
+                "id": "story-head",
+                "type": "stack",
+                "props": {},
+                "children": [
+                  {
+                    "id": "story-h",
+                    "type": "heading",
+                    "props": {
+                      "text": "یک روز کاری با کاربافت",
+                      "level": 2
+                    }
+                  },
+                  {
+                    "id": "story-sub",
+                    "type": "paragraph",
+                    "props": {
+                      "text": "پایین بروید. هر گام چیزی است که همین امروز کار می‌کند."
+                    },
+                    "variant": "lead"
+                  }
+                ],
+                "style": {
+                  "gap": "s",
+                  "enter": "rise"
+                }
+              },
+              {
+                "id": "day-1",
+                "type": "grid",
+                "props": {},
+                "children": [
+                  {
+                    "id": "day-1-t",
+                    "type": "lib_step",
+                    "version": 1,
+                    "props": {
+                      "n": "۱",
+                      "title": "مشتری از سایت شما درخواست می‌دهد",
+                      "body": "فرم تماس روی سایت هست. بازدیدکننده نام و شماره‌اش را می‌نویسد؛ همین کافی است."
+                    },
+                    "variant": "middle"
+                  },
+                  {
+                    "id": "sc1",
+                    "type": "box",
+                    "props": {},
+                    "children": [
+                      {
+                        "id": "sc1-win",
+                        "type": "box",
+                        "props": {},
+                        "children": [
+                          {
+                            "id": "sc1-addr",
+                            "type": "paragraph",
+                            "props": {
+                              "text": "shoma.karbaft.ir/contact"
+                            },
+                            "variant": "muted"
+                          },
+                          {
+                            "id": "sc1-to",
+                            "type": "paragraph",
+                            "props": {
+                              "text": "پیام به دندان‌پزشکی مهر"
+                            },
+                            "variant": "strong"
+                          },
+                          {
+                            "id": "sc1-f1",
+                            "type": "box",
+                            "props": {},
+                            "children": [
+                              {
+                                "id": "sc1-f1l",
+                                "type": "paragraph",
+                                "props": {
+                                  "text": "نام"
+                                },
+                                "variant": "muted"
+                              },
+                              {
+                                "id": "sc1-f1v",
+                                "type": "paragraph",
+                                "props": {
+                                  "text": "سارا محمدی"
+                                },
+                                "variant": "strong"
+                              }
+                            ],
+                            "style": {
+                              "pad": "s",
+                              "radius": "control",
+                              "gap": "0"
+                            },
+                            "variant": "card"
+                          },
+                          {
+                            "id": "sc1-f2",
+                            "type": "box",
+                            "props": {},
+                            "children": [
+                              {
+                                "id": "sc1-f2l",
+                                "type": "paragraph",
+                                "props": {
+                                  "text": "شمارهٔ همراه"
+                                },
+                                "variant": "muted"
+                              },
+                              {
+                                "id": "sc1-f2v",
+                                "type": "paragraph",
+                                "props": {
+                                  "text": "۰۹۱۷ ••• ••۴۲"
+                                },
+                                "variant": "strong"
+                              }
+                            ],
+                            "style": {
+                              "pad": "s",
+                              "radius": "control",
+                              "gap": "0"
+                            },
+                            "variant": "card"
+                          },
+                          {
+                            "id": "sc1-f3",
+                            "type": "box",
+                            "props": {},
+                            "children": [
+                              {
+                                "id": "sc1-f3l",
+                                "type": "paragraph",
+                                "props": {
+                                  "text": "پیام"
+                                },
+                                "variant": "muted"
+                              },
+                              {
+                                "id": "sc1-f3v",
+                                "type": "paragraph",
+                                "props": {
+                                  "text": "برای معاینه وقت می‌خواستم."
+                                },
+                                "variant": "strong"
+                              }
+                            ],
+                            "style": {
+                              "pad": "s",
+                              "radius": "control",
+                              "gap": "0"
+                            },
+                            "variant": "card"
+                          },
+                          {
+                            "id": "sc1-send-row",
+                            "type": "stack",
+                            "props": {},
+                            "children": [
+                              {
+                                "id": "sc1-send",
+                                "type": "box",
+                                "props": {},
+                                "children": [
+                                  {
+                                    "id": "sc1-send-t",
+                                    "type": "paragraph",
+                                    "props": {
+                                      "text": "ارسال درخواست"
+                                    },
+                                    "variant": "strong"
+                                  }
+                                ],
+                                "style": {
+                                  "surface": "brand",
+                                  "pad": "xs",
+                                  "radius": "control"
+                                }
+                              }
+                            ],
+                            "style": {
+                              "direction": "row",
+                              "justify": "start"
+                            }
+                          }
+                        ],
+                        "style": {
+                          "surface": "inverse",
+                          "pad": "m",
+                          "radius": "card",
+                          "gap": "s"
+                        }
+                      }
+                    ],
+                    "style": {
+                      "pad": {
+                        "base": "m",
+                        "tablet": "2xl"
+                      },
+                      "radius": "card",
+                      "height": "half",
+                      "justify": "center",
+                      "gap": "s"
+                    },
+                    "variant": "card"
+                  }
+                ],
+                "style": {
+                  "columns": {
+                    "base": "1",
+                    "desktop": "2"
+                  },
+                  "gap": "2xl",
+                  "space_after": "3xl"
+                }
+              },
+              {
+                "id": "day-2",
+                "type": "grid",
+                "props": {},
+                "children": [
+                  {
+                    "id": "day-2-t",
+                    "type": "lib_step",
+                    "version": 1,
+                    "props": {
+                      "n": "۲",
+                      "title": "همان لحظه خبردار می‌شوید",
+                      "body": "خبر هر درخواست در بله و با پیامک به شما می‌رسد."
+                    },
+                    "variant": "middle"
+                  },
+                  {
+                    "id": "sc2",
+                    "type": "box",
+                    "props": {},
+                    "children": [
+                      {
+                        "id": "sc2-phone",
+                        "type": "box",
+                        "props": {},
+                        "children": [
+                          {
+                            "id": "sc2-time",
+                            "type": "stack",
+                            "props": {},
+                            "children": [
+                              {
+                                "id": "sc2-clock",
+                                "type": "paragraph",
+                                "props": {
+                                  "text": "۱۰:۴۲"
+                                },
+                                "variant": "strong"
+                              },
+                              {
+                                "id": "sc2-date",
+                                "type": "paragraph",
+                                "props": {
+                                  "text": "سه‌شنبه ۱ دی"
+                                },
+                                "variant": "muted"
+                              }
+                            ],
+                            "style": {
+                              "gap": "0",
+                              "align": "center"
+                            }
+                          },
+                          {
+                            "id": "sc2-n1",
+                            "type": "box",
+                            "props": {},
+                            "children": [
+                              {
+                                "id": "sc2-n1-top",
+                                "type": "stack",
+                                "props": {},
+                                "children": [
+                                  {
+                                    "id": "sc2-n1-app",
+                                    "type": "paragraph",
+                                    "props": {
+                                      "text": "بله"
+                                    },
+                                    "variant": "muted"
+                                  },
+                                  {
+                                    "id": "sc2-n1-when",
+                                    "type": "paragraph",
+                                    "props": {
+                                      "text": "اکنون"
+                                    },
+                                    "variant": "muted"
+                                  }
+                                ],
+                                "style": {
+                                  "direction": "row",
+                                  "justify": "between",
+                                  "gap": "m"
+                                }
+                              },
+                              {
+                                "id": "sc2-n1-from",
+                                "type": "paragraph",
+                                "props": {
+                                  "text": "کاربافت"
+                                },
+                                "variant": "strong"
+                              },
+                              {
+                                "id": "sc2-n1-t",
+                                "type": "paragraph",
+                                "props": {
+                                  "text": "درخواست تازه از سایت دندان‌پزشکی مهر: سارا محمدی، معاینه"
+                                }
+                              }
+                            ],
+                            "style": {
+                              "surface": "muted",
+                              "pad": "s",
+                              "radius": "card",
+                              "gap": "2xs"
+                            }
+                          },
+                          {
+                            "id": "sc2-n2",
+                            "type": "box",
+                            "props": {},
+                            "children": [
+                              {
+                                "id": "sc2-n2-top",
+                                "type": "stack",
+                                "props": {},
+                                "children": [
+                                  {
+                                    "id": "sc2-n2-app",
+                                    "type": "paragraph",
+                                    "props": {
+                                      "text": "پیامک"
+                                    },
+                                    "variant": "muted"
+                                  },
+                                  {
+                                    "id": "sc2-n2-when",
+                                    "type": "paragraph",
+                                    "props": {
+                                      "text": "اکنون"
+                                    },
+                                    "variant": "muted"
+                                  }
+                                ],
+                                "style": {
+                                  "direction": "row",
+                                  "justify": "between",
+                                  "gap": "m"
+                                }
+                              },
+                              {
+                                "id": "sc2-n2-t",
+                                "type": "paragraph",
+                                "props": {
+                                  "text": "کاربافت: یک درخواست تازه روی سایت‌تان ثبت شد."
+                                }
+                              }
+                            ],
+                            "style": {
+                              "surface": "muted",
+                              "pad": "s",
+                              "radius": "card",
+                              "gap": "2xs"
+                            }
+                          }
+                        ],
+                        "style": {
+                          "surface": "light",
+                          "pad": "m",
+                          "radius": "card",
+                          "gap": "s"
+                        }
+                      }
+                    ],
+                    "style": {
+                      "pad": {
+                        "base": "m",
+                        "tablet": "2xl"
+                      },
+                      "radius": "card",
+                      "height": "half",
+                      "justify": "center",
+                      "gap": "s"
+                    },
+                    "variant": "card"
+                  }
+                ],
+                "style": {
+                  "columns": {
+                    "base": "1",
+                    "desktop": "2"
+                  },
+                  "gap": "2xl",
+                  "space_after": "3xl"
+                }
+              },
+              {
+                "id": "day-3",
+                "type": "grid",
+                "props": {},
+                "children": [
+                  {
+                    "id": "day-3-t",
+                    "type": "lib_step",
+                    "version": 1,
+                    "props": {
+                      "n": "۳",
+                      "title": "هیچ درخواستی گم نمی‌شود",
+                      "body": "فهرست مشتری‌ها و پیگیری‌ها کنار سایت؛ نه در دفترچه و نه در فایل‌های پراکنده."
+                    },
+                    "variant": "middle"
+                  },
+                  {
+                    "id": "sc3",
+                    "type": "box",
+                    "props": {},
+                    "children": [
+                      {
+                        "id": "sc3-win",
+                        "type": "box",
+                        "props": {},
+                        "children": [
+                          {
+                            "id": "sc3-head",
+                            "type": "stack",
+                            "props": {},
+                            "children": [
+                              {
+                                "id": "sc3-title",
+                                "type": "paragraph",
+                                "props": {
+                                  "text": "درخواست‌ها"
+                                },
+                                "variant": "strong"
+                              },
+                              {
+                                "id": "sc3-tag",
+                                "type": "paragraph",
+                                "props": {
+                                  "text": "دادهٔ نمونه"
+                                },
+                                "variant": "muted"
+                              }
+                            ],
+                            "style": {
+                              "direction": "row",
+                              "justify": "between",
+                              "align": "center",
+                              "gap": "m"
+                            }
+                          },
+                          {
+                            "id": "sc3-r1",
+                            "type": "box",
+                            "props": {},
+                            "children": [
+                              {
+                                "id": "sc3-r1g",
+                                "type": "grid",
+                                "props": {},
+                                "children": [
+                                  {
+                                    "id": "sc3-r1n",
+                                    "type": "paragraph",
+                                    "props": {
+                                      "text": "سارا محمدی"
+                                    },
+                                    "variant": "strong"
+                                  },
+                                  {
+                                    "id": "sc3-r1d",
+                                    "type": "paragraph",
+                                    "props": {
+                                      "text": "معاینه"
+                                    },
+                                    "variant": "muted"
+                                  },
+                                  {
+                                    "id": "sc3-r1s",
+                                    "type": "paragraph",
+                                    "props": {
+                                      "text": "تازه"
+                                    },
+                                    "variant": "marker"
+                                  }
+                                ],
+                                "style": {
+                                  "columns": "3",
+                                  "gap": "s",
+                                  "align": "center"
+                                }
+                              }
+                            ],
+                            "style": {
+                              "pad": "s",
+                              "radius": "control"
+                            },
+                            "variant": "card"
+                          },
+                          {
+                            "id": "sc3-r2",
+                            "type": "box",
+                            "props": {},
+                            "children": [
+                              {
+                                "id": "sc3-r2g",
+                                "type": "grid",
+                                "props": {},
+                                "children": [
+                                  {
+                                    "id": "sc3-r2n",
+                                    "type": "paragraph",
+                                    "props": {
+                                      "text": "علی رضایی"
+                                    },
+                                    "variant": "strong"
+                                  },
+                                  {
+                                    "id": "sc3-r2d",
+                                    "type": "paragraph",
+                                    "props": {
+                                      "text": "دیروز"
+                                    },
+                                    "variant": "muted"
+                                  },
+                                  {
+                                    "id": "sc3-r2s",
+                                    "type": "paragraph",
+                                    "props": {
+                                      "text": "پیگیری شد"
+                                    },
+                                    "variant": "marker"
+                                  }
+                                ],
+                                "style": {
+                                  "columns": "3",
+                                  "gap": "s",
+                                  "align": "center"
+                                }
+                              }
+                            ],
+                            "style": {
+                              "pad": "s",
+                              "radius": "control"
+                            }
+                          },
+                          {
+                            "id": "sc3-r3",
+                            "type": "box",
+                            "props": {},
+                            "children": [
+                              {
+                                "id": "sc3-r3g",
+                                "type": "grid",
+                                "props": {},
+                                "children": [
+                                  {
+                                    "id": "sc3-r3n",
+                                    "type": "paragraph",
+                                    "props": {
+                                      "text": "مینا کریمی"
+                                    },
+                                    "variant": "strong"
+                                  },
+                                  {
+                                    "id": "sc3-r3d",
+                                    "type": "paragraph",
+                                    "props": {
+                                      "text": "۲۸ آذر"
+                                    },
+                                    "variant": "muted"
+                                  },
+                                  {
+                                    "id": "sc3-r3s",
+                                    "type": "paragraph",
+                                    "props": {
+                                      "text": "پیگیری شد"
+                                    },
+                                    "variant": "marker"
+                                  }
+                                ],
+                                "style": {
+                                  "columns": "3",
+                                  "gap": "s",
+                                  "align": "center"
+                                }
+                              }
+                            ],
+                            "style": {
+                              "pad": "s",
+                              "radius": "control"
+                            }
+                          },
+                          {
+                            "id": "sc3-r4",
+                            "type": "box",
+                            "props": {},
+                            "children": [
+                              {
+                                "id": "sc3-r4g",
+                                "type": "grid",
+                                "props": {},
+                                "children": [
+                                  {
+                                    "id": "sc3-r4n",
+                                    "type": "paragraph",
+                                    "props": {
+                                      "text": "حسین احمدی"
+                                    },
+                                    "variant": "strong"
+                                  },
+                                  {
+                                    "id": "sc3-r4d",
+                                    "type": "paragraph",
+                                    "props": {
+                                      "text": "۲۶ آذر"
+                                    },
+                                    "variant": "muted"
+                                  },
+                                  {
+                                    "id": "sc3-r4s",
+                                    "type": "paragraph",
+                                    "props": {
+                                      "text": "انجام شد"
+                                    },
+                                    "variant": "marker"
+                                  }
+                                ],
+                                "style": {
+                                  "columns": "3",
+                                  "gap": "s",
+                                  "align": "center"
+                                }
+                              }
+                            ],
+                            "style": {
+                              "pad": "s",
+                              "radius": "control"
+                            }
+                          }
+                        ],
+                        "style": {
+                          "surface": "inverse",
+                          "pad": "m",
+                          "radius": "card",
+                          "gap": "2xs"
+                        }
+                      }
+                    ],
+                    "style": {
+                      "pad": {
+                        "base": "m",
+                        "tablet": "2xl"
+                      },
+                      "radius": "card",
+                      "height": "half",
+                      "justify": "center",
+                      "gap": "s"
+                    },
+                    "variant": "card"
+                  }
+                ],
+                "style": {
+                  "columns": {
+                    "base": "1",
+                    "desktop": "2"
+                  },
+                  "gap": "2xl",
+                  "space_after": "3xl"
+                }
+              },
+              {
+                "id": "day-4",
+                "type": "grid",
+                "props": {},
+                "children": [
+                  {
+                    "id": "day-4-t",
+                    "type": "lib_step",
+                    "version": 1,
+                    "props": {
+                      "n": "۴",
+                      "title": "سایت را با یک جمله تغییر می‌دهید",
+                      "body": "بنویسید چه تغییری می‌خواهید. دستیار آماده‌اش می‌کند، شما پیش‌نمایش را می‌بینید و تأیید می‌کنید."
+                    },
+                    "variant": "middle"
+                  },
+                  {
+                    "id": "sc4",
+                    "type": "box",
+                    "props": {},
+                    "children": [
+                      {
+                        "id": "sc4-me-row",
+                        "type": "stack",
+                        "props": {},
+                        "children": [
+                          {
+                            "id": "sc4-me",
+                            "type": "box",
+                            "props": {},
+                            "children": [
+                              {
+                                "id": "sc4-me-t",
+                                "type": "paragraph",
+                                "props": {
+                                  "text": "ساعت کاری پنجشنبه را ۹ تا ۱۳ بگذار"
+                                },
+                                "variant": "strong"
+                              }
+                            ],
+                            "style": {
+                              "surface": "brand",
+                              "pad": "s",
+                              "radius": "card"
+                            }
+                          }
+                        ],
+                        "style": {
+                          "direction": "row",
+                          "justify": "start"
+                        }
+                      },
+                      {
+                        "id": "sc4-ai",
+                        "type": "box",
+                        "props": {},
+                        "children": [
+                          {
+                            "id": "sc4-ai-t",
+                            "type": "paragraph",
+                            "props": {
+                              "text": "آماده است. این تغییر را ببینید:"
+                            }
+                          },
+                          {
+                            "id": "sc4-diff",
+                            "type": "box",
+                            "props": {},
+                            "children": [
+                              {
+                                "id": "sc4-diff-l",
+                                "type": "paragraph",
+                                "props": {
+                                  "text": "ساعت کاری"
+                                },
+                                "variant": "muted"
+                              },
+                              {
+                                "id": "sc4-diff-old",
+                                "type": "paragraph",
+                                "props": {
+                                  "text": "شنبه تا چهارشنبه، ۹ تا ۱۸"
+                                }
+                              },
+                              {
+                                "id": "sc4-diff-new",
+                                "type": "paragraph",
+                                "props": {
+                                  "text": "+ پنجشنبه، ۹ تا ۱۳"
+                                },
+                                "variant": "strong"
+                              }
+                            ],
+                            "style": {
+                              "pad": "s",
+                              "radius": "control",
+                              "gap": "0"
+                            },
+                            "variant": "card"
+                          },
+                          {
+                            "id": "sc4-acts",
+                            "type": "stack",
+                            "props": {},
+                            "children": [
+                              {
+                                "id": "sc4-yes",
+                                "type": "box",
+                                "props": {},
+                                "children": [
+                                  {
+                                    "id": "sc4-yes-t",
+                                    "type": "paragraph",
+                                    "props": {
+                                      "text": "تأیید و انتشار"
+                                    },
+                                    "variant": "strong"
+                                  }
+                                ],
+                                "style": {
+                                  "surface": "brand",
+                                  "pad": "xs",
+                                  "radius": "control"
+                                }
+                              },
+                              {
+                                "id": "sc4-no",
+                                "type": "paragraph",
+                                "props": {
+                                  "text": "نه، دست نزن"
+                                },
+                                "variant": "muted"
+                              }
+                            ],
+                            "style": {
+                              "direction": "row",
+                              "gap": "m",
+                              "align": "center"
+                            }
+                          }
+                        ],
+                        "style": {
+                          "surface": "inverse",
+                          "pad": "m",
+                          "radius": "card",
+                          "gap": "xs"
+                        }
+                      },
+                      {
+                        "id": "sc4-done-row",
+                        "type": "stack",
+                        "props": {},
+                        "children": [
+                          {
+                            "id": "sc4-done",
+                            "type": "box",
+                            "props": {},
+                            "children": [
+                              {
+                                "id": "sc4-done-t",
+                                "type": "paragraph",
+                                "props": {
+                                  "text": "منتشر شد."
+                                },
+                                "variant": "strong"
+                              }
+                            ],
+                            "style": {
+                              "surface": "inverse",
+                              "pad": "xs",
+                              "radius": "pill"
+                            }
+                          }
+                        ],
+                        "style": {
+                          "direction": "row",
+                          "justify": "end"
+                        }
+                      }
+                    ],
+                    "style": {
+                      "pad": {
+                        "base": "m",
+                        "tablet": "2xl"
+                      },
+                      "radius": "card",
+                      "height": "half",
+                      "justify": "center",
+                      "gap": "s"
+                    },
+                    "variant": "card"
+                  }
+                ],
+                "style": {
+                  "columns": {
+                    "base": "1",
+                    "desktop": "2"
+                  },
+                  "gap": "2xl",
+                  "space_after": "0"
+                }
+              }
+            ]
+          },
+          {
+            "id": "packs",
+            "anchor": "packs",
+            "band": "light",
+            "spacing": "loose",
+            "gap": "2xl",
+            "blocks": [
+              {
+                "id": "packs-head",
+                "type": "stack",
+                "props": {},
+                "children": [
+                  {
+                    "id": "packs-h",
+                    "type": "heading",
+                    "props": {
+                      "text": "هر صنف، ظاهر خودش",
+                      "level": 2
+                    }
+                  },
+                  {
+                    "id": "packs-sub",
+                    "type": "paragraph",
+                    "props": {
+                      "text": "هشت ظاهر آماده داریم. سایت شما از یکی شروع می‌شود و با نام، رنگ و نوشته‌های خودتان مال شما می‌شود."
+                    },
+                    "variant": "lead"
+                  }
+                ],
+                "style": {
+                  "gap": "s",
+                  "enter": "rise"
+                }
+              },
+              {
+                "id": "thumbs",
+                "type": "grid",
+                "props": {},
+                "children": [
+                  {
+                    "id": "th-0",
+                    "type": "lib_thumb",
+                    "version": 1,
+                    "props": {
+                      "name": "دندان‌پزشکی"
+                    }
+                  },
+                  {
+                    "id": "th-1",
+                    "type": "lib_thumb",
+                    "version": 1,
+                    "props": {
+                      "name": "دفتر مهندسی"
+                    }
+                  },
+                  {
+                    "id": "th-2",
+                    "type": "lib_thumb",
+                    "version": 1,
+                    "props": {
+                      "name": "صنایع‌دستی"
+                    }
+                  },
+                  {
+                    "id": "th-3",
+                    "type": "lib_thumb",
+                    "version": 1,
+                    "props": {
+                      "name": "دفتر وکالت"
+                    }
+                  },
+                  {
+                    "id": "th-4",
+                    "type": "lib_thumb",
+                    "version": 1,
+                    "props": {
+                      "name": "موبایل‌فروشی"
+                    }
+                  },
+                  {
+                    "id": "th-5",
+                    "type": "lib_thumb",
+                    "version": 1,
+                    "props": {
+                      "name": "خدمات تخصصی"
+                    }
+                  },
+                  {
+                    "id": "th-6",
+                    "type": "lib_thumb",
+                    "version": 1,
+                    "props": {
+                      "name": "رستوران"
+                    }
+                  },
+                  {
+                    "id": "th-7",
+                    "type": "lib_thumb",
+                    "version": 1,
+                    "props": {
+                      "name": "سالن زیبایی"
+                    }
+                  }
+                ],
+                "style": {
+                  "columns": {
+                    "base": "2",
+                    "desktop": "4"
+                  },
+                  "gap": "xl",
+                  "align": "start",
+                  "space_after": "xl"
+                }
+              },
+              {
+                "id": "packs-more",
+                "type": "stack",
+                "props": {},
+                "children": [
+                  {
+                    "id": "packs-more-t",
+                    "type": "paragraph",
+                    "props": {
+                      "text": "اگر صنف شما این‌جا نیست، بگویید تا با شما شروع کنیم."
+                    },
+                    "variant": "muted"
+                  }
+                ],
+                "style": {
+                  "gap": "0",
+                  "space_after": "0",
+                  "enter": "rise"
+                }
+              }
+            ]
+          },
+          {
+            "id": "why",
+            "anchor": "why",
+            "band": "inverse",
+            "spacing": "loose",
+            "gap": "xl",
+            "blocks": [
+              {
+                "id": "why-head",
+                "type": "stack",
+                "props": {},
+                "children": [
+                  {
+                    "id": "why-h",
+                    "type": "heading",
+                    "props": {
+                      "text": "چرا کاربافت",
+                      "level": 2
+                    }
+                  },
+                  {
+                    "id": "why-manifest",
+                    "type": "text",
+                    "props": {
+                      "markdown": "کسب‌وکار کوچک نباید برای داشتن یک سایت درست برنامه‌نویس استخدام کند، یا به سرویس‌هایی تکیه کند که فردا در دسترس نیستند. ما ابزاری می‌سازیم که فارسی است، روی زیرساخت ایرانی می‌ماند و اختیارش دست صاحب کسب‌وکار است."
+                    },
+                    "variant": "lead"
+                  }
+                ],
+                "style": {
+                  "gap": "m",
+                  "enter": "rise"
+                }
+              },
+              {
+                "id": "why-rule",
+                "type": "divider",
+                "props": {}
+              },
+              {
+                "id": "vows",
+                "type": "grid",
+                "props": {},
+                "children": [
+                  {
+                    "id": "vow-0",
+                    "type": "lib_point",
+                    "version": 1,
+                    "props": {
+                      "title": "میزبانی در ایران",
+                      "body": "آنچه بازدیدکنندهٔ شما بارگذاری می‌کند به هیچ سرویس خارجی وابسته نیست."
+                    }
+                  },
+                  {
+                    "id": "vow-1",
+                    "type": "lib_point",
+                    "version": 1,
+                    "props": {
+                      "title": "داده مال شماست",
+                      "body": "هر کسب‌وکار پایگاه دادهٔ جدای خودش را دارد و هر شب از آن پشتیبان گرفته می‌شود."
+                    }
+                  },
+                  {
+                    "id": "vow-2",
+                    "type": "lib_point",
+                    "version": 1,
+                    "props": {
+                      "title": "فارسی از روز اول",
+                      "body": "صفحه‌ها، نوشته‌ها و تاریخ شمسی؛ راست‌به‌چپ در سایت و در پنل."
+                    }
+                  },
+                  {
+                    "id": "vow-3",
+                    "type": "lib_point",
+                    "version": 1,
+                    "props": {
+                      "title": "کد متن‌باز",
+                      "body": "کد کاربافت متن‌باز است و هیچ تغییری بدون تأیید شما منتشر نمی‌شود."
+                    }
+                  }
+                ],
+                "style": {
+                  "columns": {
+                    "base": "1",
+                    "tablet": "2",
+                    "desktop": "4"
+                  },
+                  "gap": "xl",
+                  "align": "start",
+                  "space_after": "3xl"
+                }
+              },
+              {
+                "id": "steps",
+                "type": "stack",
+                "props": {},
+                "children": [
+                  {
+                    "id": "steps-rule",
+                    "type": "divider",
+                    "props": {}
+                  }
+                ],
+                "style": {
+                  "gap": "0",
+                  "space_after": "3xl"
+                }
+              },
+              {
+                "id": "steps-head",
+                "type": "stack",
+                "props": {},
+                "children": [
+                  {
+                    "id": "steps-h",
+                    "type": "heading",
+                    "props": {
+                      "text": "سه گام تا سایت خودتان",
+                      "level": 2
+                    }
+                  }
+                ],
+                "style": {
+                  "gap": "0",
+                  "enter": "rise"
+                }
+              },
+              {
+                "id": "three",
+                "type": "grid",
+                "props": {},
+                "children": [
+                  {
+                    "id": "step-1",
+                    "type": "lib_step",
+                    "version": 1,
+                    "props": {
+                      "n": "۱",
+                      "title": "درخواست می‌دهید",
+                      "body": "نام و شماره‌تان را می‌گذارید. تماس می‌گیریم و از کسب‌وکارتان می‌پرسیم."
+                    }
+                  },
+                  {
+                    "id": "step-2",
+                    "type": "lib_step",
+                    "version": 1,
+                    "props": {
+                      "n": "۲",
+                      "title": "نمونهٔ سایت‌تان را می‌بینید",
+                      "body": "سایتی با نام و خدمات خودتان آماده می‌کنیم و با هم مرورش می‌کنیم."
+                    }
+                  },
+                  {
+                    "id": "step-3",
+                    "type": "lib_step",
+                    "version": 1,
+                    "props": {
+                      "n": "۳",
+                      "title": "تصمیم با شماست",
+                      "body": "اگر پسندیدید، یک طرح انتخاب می‌کنید و سایت مال شما می‌شود. اگر نه، هزینه‌ای ندارد."
+                    }
+                  }
+                ],
+                "style": {
+                  "columns": {
+                    "base": "1",
+                    "tablet": "3"
+                  },
+                  "gap": "2xl",
+                  "align": "start",
+                  "space_after": "3xl"
+                }
+              },
+              {
+                "id": "road",
+                "type": "stack",
+                "props": {},
+                "children": [
+                  {
+                    "id": "road-rule",
+                    "type": "divider",
+                    "props": {}
+                  }
+                ],
+                "style": {
+                  "gap": "0",
+                  "space_after": "3xl"
+                }
+              },
+              {
+                "id": "road-head",
+                "type": "stack",
+                "props": {},
+                "children": [
+                  {
+                    "id": "road-h",
+                    "type": "heading",
+                    "props": {
+                      "text": "نقشهٔ راه، بی‌تعارف",
+                      "level": 2
+                    }
+                  }
+                ],
+                "style": {
+                  "gap": "0",
+                  "enter": "rise"
+                }
+              },
+              {
+                "id": "road-grid",
+                "type": "grid",
+                "props": {},
+                "children": [
+                  {
+                    "id": "road-0",
+                    "type": "lib_point",
+                    "version": 1,
+                    "props": {
+                      "title": "اکنون",
+                      "body": "سایت و وبلاگ، فرم تماس و فهرست سرنخ‌ها، خبر هر درخواست در بله و با پیامک، ویرایش با گفت‌وگو، پشتیبان‌گیری شبانه."
+                    },
+                    "variant": "ruled"
+                  },
+                  {
+                    "id": "road-1",
+                    "type": "lib_point",
+                    "version": 1,
+                    "props": {
+                      "title": "بعد",
+                      "body": "نوبت‌دهی آنلاین و سایت آزمایشی که خودتان در چند دقیقه می‌سازید."
+                    },
+                    "variant": "ruled"
+                  },
+                  {
+                    "id": "road-2",
+                    "type": "lib_point",
+                    "version": 1,
+                    "props": {
+                      "title": "دیرتر",
+                      "body": "پرداخت آنلاین، فروشگاه، و دستیاری که به پرسش مشتری‌های شما پاسخ می‌دهد."
+                    },
+                    "variant": "ruled"
+                  }
+                ],
+                "style": {
+                  "columns": {
+                    "base": "1",
+                    "tablet": "3"
+                  },
+                  "gap": "2xl",
+                  "align": "start",
+                  "space_after": "3xl"
+                }
+              },
+              {
+                "id": "faq",
+                "type": "stack",
+                "props": {},
+                "children": [
+                  {
+                    "id": "faq-rule",
+                    "type": "divider",
+                    "props": {}
+                  }
+                ],
+                "style": {
+                  "gap": "0",
+                  "space_after": "3xl"
+                }
+              },
+              {
+                "id": "faq-head",
+                "type": "stack",
+                "props": {},
+                "children": [
+                  {
+                    "id": "faq-h",
+                    "type": "heading",
+                    "props": {
+                      "text": "پرسش‌های متداول",
+                      "level": 2
+                    }
+                  }
+                ],
+                "style": {
+                  "gap": "0",
+                  "enter": "rise"
+                }
+              },
+              {
+                "id": "faq-wrap",
+                "type": "grid",
+                "props": {},
+                "children": [
+                  {
+                    "id": "faq-list",
+                    "type": "faq",
+                    "props": {
+                      "items": [
+                        {
+                          "question": "هزینهٔ شروع چقدر است؟",
+                          "answer": "دیدن نمونهٔ سایت‌تان رایگان است. اگر خواستید نگهش دارید، یک طرح انتخاب می‌کنید؛ قیمت را پیش از هر تعهدی به شما می‌گوییم."
+                        },
+                        {
+                          "question": "سایت من کجا میزبانی می‌شود؟",
+                          "answer": "روی سرورهای داخل ایران. آنچه بازدیدکنندهٔ شما بارگذاری می‌کند به هیچ سرویس خارجی وابسته نیست."
+                        },
+                        {
+                          "question": "داده‌های من مال کیست؟",
+                          "answer": "مال شما. هر کسب‌وکار پایگاه دادهٔ جدای خودش را دارد و هر شب از آن پشتیبان گرفته می‌شود."
+                        },
+                        {
+                          "question": "باید برنامه‌نویسی بلد باشم؟",
+                          "answer": "نه. تغییرها را به زبان ساده می‌نویسید، پیش‌نمایش را می‌بینید و تأیید می‌کنید."
+                        },
+                        {
+                          "question": "اگر نخواستم ادامه بدهم چه می‌شود؟",
+                          "answer": "تعهدی ندارید. نمونه خاموش می‌شود و هزینه‌ای از شما گرفته نمی‌شود."
+                        }
+                      ]
+                    },
+                    "variant": "accordion"
+                  }
+                ],
+                "style": {
+                  "tracks": "start_wide",
+                  "gap": "0",
+                  "space_after": "0"
+                }
+              }
+            ]
+          },
+          {
+            "id": "request",
+            "anchor": "request",
+            "band": "light",
+            "spacing": "loose",
+            "gap": "2xl",
+            "blocks": [
+              {
+                "id": "req-grid",
+                "type": "grid",
+                "props": {},
+                "children": [
+                  {
+                    "id": "req-text",
+                    "type": "stack",
+                    "props": {},
+                    "children": [
+                      {
+                        "id": "req-h",
+                        "type": "heading",
+                        "props": {
+                          "text": "نمونهٔ رایگان سایت خودتان را درخواست کنید",
+                          "level": 2
+                        }
+                      },
+                      {
+                        "id": "req-sub",
+                        "type": "paragraph",
+                        "props": {
+                          "text": "نام و شماره‌تان را بگذارید. تماس می‌گیریم و از کسب‌وکارتان می‌پرسیم. قیمت را پیش از هر تعهدی به شما می‌گوییم."
+                        },
+                        "variant": "lead"
+                      }
+                    ],
+                    "style": {
+                      "gap": "s"
+                    }
+                  },
+                  {
+                    "id": "rq",
+                    "type": "form",
+                    "props": {
+                      "target": "lead",
+                      "submit_label": "درخواست نمونهٔ رایگان"
+                    },
+                    "variant": "compact"
+                  }
+                ],
+                "style": {
+                  "columns": {
+                    "base": "1",
+                    "desktop": "2"
+                  },
+                  "gap": "2xl",
+                  "align": "start",
+                  "space_after": "0"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ],
+  "posts": [],
+  "compositions": [
+    {
+      "type": "lib_step",
+      "version": 1,
+      "label": "یک گام",
+      "hint": "شماره، عنوان و توضیح یک گام",
+      "description": "One numbered step: a marker, a heading and a line of text.",
+      "region": "page",
+      "schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "n",
+          "title"
+        ],
+        "properties": {
+          "n": {
+            "type": "string",
+            "maxLength": 8,
+            "x-label": "شماره"
+          },
+          "title": {
+            "type": "string",
+            "maxLength": 160,
+            "x-label": "عنوان",
+            "x-translatable": true
+          },
+          "body": {
+            "type": "string",
+            "maxLength": 2000,
+            "x-label": "توضیح",
+            "x-translatable": true
+          }
+        }
+      },
+      "variants": [
+        {
+          "id": "default",
+          "label": "ساده",
+          "body": {
+            "id": "step",
+            "type": "stack",
+            "props": {},
+            "children": [
+              {
+                "id": "n",
+                "type": "paragraph",
+                "props": {
+                  "text": "{{props.n}}"
+                },
+                "variant": "marker"
+              },
+              {
+                "id": "t",
+                "type": "heading",
+                "props": {
+                  "text": "{{props.title}}",
+                  "level": 3
+                }
+              },
+              {
+                "id": "b",
+                "type": "paragraph",
+                "props": {
+                  "text": "{{props.body}}"
+                },
+                "variant": "muted"
+              }
+            ],
+            "style": {
+              "gap": "xs",
+              "enter": "rise"
+            }
+          }
+        },
+        {
+          "id": "middle",
+          "label": "وسط‌چین عمودی",
+          "body": {
+            "id": "step",
+            "type": "stack",
+            "props": {},
+            "children": [
+              {
+                "id": "n",
+                "type": "paragraph",
+                "props": {
+                  "text": "{{props.n}}"
+                },
+                "variant": "marker"
+              },
+              {
+                "id": "t",
+                "type": "heading",
+                "props": {
+                  "text": "{{props.title}}",
+                  "level": 3
+                }
+              },
+              {
+                "id": "b",
+                "type": "paragraph",
+                "props": {
+                  "text": "{{props.body}}"
+                },
+                "variant": "muted"
+              }
+            ],
+            "style": {
+              "gap": "xs",
+              "justify": "center"
+            }
+          }
+        }
+      ],
+      "slots": [],
+      "fixtures": [
+        {
+          "n": "۱",
+          "title": "درخواست می‌دهید",
+          "body": "نام و شماره‌تان را می‌گذارید."
+        }
+      ]
+    },
+    {
+      "type": "lib_point",
+      "version": 1,
+      "label": "یک نکته",
+      "hint": "عنوان کوتاه و یک جمله زیر آن",
+      "description": "A short term and one sentence under it; the ruled variant opens with a rule and a heading.",
+      "region": "page",
+      "schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "title"
+        ],
+        "properties": {
+          "title": {
+            "type": "string",
+            "maxLength": 160,
+            "x-label": "عنوان",
+            "x-translatable": true
+          },
+          "body": {
+            "type": "string",
+            "maxLength": 2000,
+            "x-label": "توضیح",
+            "x-translatable": true
+          }
+        }
+      },
+      "variants": [
+        {
+          "id": "default",
+          "label": "ساده",
+          "body": {
+            "id": "point",
+            "type": "stack",
+            "props": {},
+            "children": [
+              {
+                "id": "t",
+                "type": "paragraph",
+                "props": {
+                  "text": "{{props.title}}"
+                },
+                "variant": "strong"
+              },
+              {
+                "id": "b",
+                "type": "paragraph",
+                "props": {
+                  "text": "{{props.body}}"
+                },
+                "variant": "muted"
+              }
+            ],
+            "style": {
+              "gap": "2xs",
+              "enter": "rise"
+            }
+          }
+        },
+        {
+          "id": "ruled",
+          "label": "با خط بالا",
+          "body": {
+            "id": "point",
+            "type": "stack",
+            "props": {},
+            "children": [
+              {
+                "id": "r",
+                "type": "divider",
+                "props": {}
+              },
+              {
+                "id": "t",
+                "type": "heading",
+                "props": {
+                  "text": "{{props.title}}",
+                  "level": 3
+                }
+              },
+              {
+                "id": "b",
+                "type": "paragraph",
+                "props": {
+                  "text": "{{props.body}}"
+                },
+                "variant": "muted"
+              }
+            ],
+            "style": {
+              "gap": "s",
+              "enter": "rise"
+            }
+          }
+        }
+      ],
+      "slots": [],
+      "fixtures": [
+        {
+          "title": "میزبانی در ایران",
+          "body": "روی سرورهای داخل ایران."
+        }
+      ]
+    },
+    {
+      "type": "lib_thumb",
+      "version": 1,
+      "label": "نمونهٔ کوچک یک ظاهر",
+      "hint": "یک سایت کوچک و نام صنف زیر آن",
+      "description": "A still miniature of a site (a strip, a block and three cells) with a name under it.",
+      "region": "page",
+      "schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "name"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 80,
+            "x-label": "نام",
+            "x-translatable": true
+          }
+        }
+      },
+      "variants": [
+        {
+          "id": "default",
+          "label": "ساده",
+          "body": {
+            "id": "thumb",
+            "type": "stack",
+            "props": {},
+            "children": [
+              {
+                "id": "site",
+                "type": "box",
+                "props": {},
+                "children": [
+                  {
+                    "id": "nav",
+                    "type": "box",
+                    "props": {},
+                    "children": [
+                      {
+                        "id": "nav-l",
+                        "type": "divider",
+                        "props": {}
+                      }
+                    ],
+                    "style": {
+                      "pad": "xs",
+                      "radius": "control"
+                    },
+                    "variant": "card"
+                  },
+                  {
+                    "id": "hero",
+                    "type": "box",
+                    "props": {},
+                    "children": [
+                      {
+                        "id": "hero-l",
+                        "type": "divider",
+                        "props": {}
+                      }
+                    ],
+                    "style": {
+                      "surface": "brand",
+                      "pad": "2xl",
+                      "radius": "control"
+                    }
+                  },
+                  {
+                    "id": "cells",
+                    "type": "grid",
+                    "props": {},
+                    "children": [
+                      {
+                        "id": "c1",
+                        "type": "box",
+                        "props": {},
+                        "children": [
+                          {
+                            "id": "c1-l",
+                            "type": "divider",
+                            "props": {}
+                          }
+                        ],
+                        "style": {
+                          "pad": "m",
+                          "radius": "control"
+                        },
+                        "variant": "card"
+                      },
+                      {
+                        "id": "c2",
+                        "type": "box",
+                        "props": {},
+                        "children": [
+                          {
+                            "id": "c2-l",
+                            "type": "divider",
+                            "props": {}
+                          }
+                        ],
+                        "style": {
+                          "pad": "m",
+                          "radius": "control"
+                        },
+                        "variant": "card"
+                      },
+                      {
+                        "id": "c3",
+                        "type": "box",
+                        "props": {},
+                        "children": [
+                          {
+                            "id": "c3-l",
+                            "type": "divider",
+                            "props": {}
+                          }
+                        ],
+                        "style": {
+                          "pad": "m",
+                          "radius": "control"
+                        },
+                        "variant": "card"
+                      }
+                    ],
+                    "style": {
+                      "columns": "3",
+                      "gap": "xs"
+                    }
+                  }
+                ],
+                "style": {
+                  "surface": "inverse",
+                  "pad": "xs",
+                  "radius": "control",
+                  "gap": "xs"
+                }
+              },
+              {
+                "id": "name",
+                "type": "paragraph",
+                "props": {
+                  "text": "{{props.name}}"
+                },
+                "variant": "strong"
+              }
+            ],
+            "style": {
+              "gap": "s",
+              "enter": "rise"
+            }
+          }
+        }
+      ],
+      "slots": [],
+      "fixtures": [
+        {
+          "name": "دندان‌پزشکی"
+        }
+      ]
+    }
+  ]
+}

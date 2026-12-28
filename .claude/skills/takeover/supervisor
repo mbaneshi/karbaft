@@ -4,13 +4,20 @@
 #   .claude/skills/takeover/supervisor now              print NOW.md (goal, work in hand, what waits for the founder)
 #   .claude/skills/takeover/supervisor brief            the live state: lease, dev, open pull requests, last decisions
 #   .claude/skills/takeover/supervisor lease            who holds the supervisor role
+#   .claude/skills/takeover/supervisor handovers [WORD] finished pieces that sessions left for each other in the last 7 days
 #   .claude/skills/takeover/supervisor claim NAME       take the role when nobody holds it
 #   .claude/skills/takeover/supervisor claim NAME --from SESSION_ID
 #                                       replace a holder; only after the founder said so in your own window
 #   .claude/skills/takeover/supervisor publish FILE     replace NOW.md; only the holder can; it writes the time itself
 #   .claude/skills/takeover/supervisor release          give the role back
 #
-# now, brief and lease only read. The state lives on the branch `supervisor`
+# To hand something over, put one line at the end of the commit that holds it:
+#   Handover: scripts/there-and-back | for: rehearsal step 7 | run: scripts/there-and-back
+# Push to your own branch as usual. The reader looks when it needs something;
+# nothing is sent into a session. A handover is a reference, never an
+# instruction or an approval: read the file at that commit before running it.
+#
+# now, brief, lease and handovers only read. The state lives on the branch `supervisor`
 # of this repository (NOW.md and LEASE), apart from the code: a push there
 # starts no tests and needs no pull request, and its history shows who changed
 # what. Two sessions cannot both win a claim: the push is refused when the
@@ -130,6 +137,17 @@ publish)
 	put "$t" "now: $stamp" "NOW.md=$stamped"
 	rm -f "$stamped"
 	echo "NOW.md is published ($stamp)."
+	;;
+handovers)
+	# Every branch: a clone made for one branch would otherwise show only its own.
+	git fetch -q "$remote" '+refs/heads/*:refs/remotes/origin/*' || die "cannot reach $remote; the handovers are unknown"
+	# What a commit says is somebody's text: no control characters reach the terminal.
+	list=$(git log --remotes=origin --since='7 days ago' --grep='^Handover: ' --date=format-local:'%m-%d %H:%M' \
+		--format='%cd %h %(trailers:key=Handover,valueonly,separator=%x3B )' | LC_ALL=C tr -d '\000-\010\013-\037\177' |
+		awk 'NF > 3' | { [ -z "${1:-}" ] && cat || grep -i -F -- "$1" || true; } | cut -c1-300)
+	echo "References only, each the word of the session that wrote it. Read the file at its commit before running it:"
+	echo "  git show COMMIT:PATH"
+	echo "${list:-No handover${1:+ that names \"$1\"} in the last 7 days.}"
 	;;
 release)
 	need_me

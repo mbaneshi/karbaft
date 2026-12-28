@@ -5,14 +5,15 @@
 //! until an order is placed. None of these pages is in the sitemap, and each
 //! asks not to be indexed.
 
+use crate::address;
 use crate::cart::{self, Delivery, Line, Problem};
 use crate::order::{
-    MAX_CLAIMS, Order, OrderState, PROVINCES, PaymentClaim, PaymentMethod, PaymentState,
-    TOKEN_BYTES, hash, is_token, real_card,
+    MAX_CLAIMS, Order, OrderState, PaymentClaim, PaymentMethod, PaymentState, TOKEN_BYTES, hash,
+    is_token, real_card,
 };
 use karb_core::sdk::{
-    Lang, ModuleBuilder, PageError, PageFuture, PageInput, PublicPage, Read, Value, anyhow, json,
-    sqlx,
+    Lang, ModuleBuilder, PageError, PageFuture, PageInput, PublicPage, Read, Value, anyhow,
+    country_in, json, sqlx,
 };
 
 /// The order pages' fixed wording, `[fa, ar, en]`.
@@ -144,6 +145,14 @@ const WORDING: &[(&str, [&str; 3])] = &[
             "کد پستی ده رقم است.",
             "الرمز البريدي عشرة أرقام.",
             "A postal code has ten digits.",
+        ],
+    ),
+    (
+        "shop.order.postal_bad_pt",
+        [
+            "کد پستی چهار رقم، خط تیره و سه رقم است: 1000-001",
+            "الرمز البريدي أربعة أرقام ثم شرطة ثم ثلاثة: 1000-001",
+            "A postal code looks like 1000-001.",
         ],
     ),
     (
@@ -656,7 +665,9 @@ async fn form(
     data["ordering"] = json!(cart::ordering(read.conn()).await.map_err(failed)?);
     data["action"] = json!(format!("/checkout/{key}/{}", items_in_path(&wanted)));
     data["key"] = json!(key);
-    data["provinces"] = json!(PROVINCES);
+    let rule = address::of(country_in(read.conn()).await.map_err(failed)?);
+    data["provinces"] = json!(rule.regions);
+    data["postal_bad"] = json!(rule.postal_bad);
     Ok(data)
 }
 
@@ -668,13 +679,17 @@ fn items_in_path(wanted: &[(String, u32)]) -> String {
     }
 }
 
+/// A new order form's secret key: `TOKEN_BYTES` random bytes in lowercase hex.
+fn form_key() -> String {
+    rand::random::<[u8; TOKEN_BYTES]>()
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect()
+}
+
 fn checkout_page(read: &mut Read, input: PageInput) -> PageFuture<'_> {
     Box::pin(async move {
-        let key: String = sqlx::query_scalar("SELECT lower(hex(randomblob(?)))")
-            .bind(TOKEN_BYTES as i64)
-            .fetch_one(read.conn())
-            .await
-            .map_err(|e| failed(e.into()))?;
+        let key = form_key();
         let items = input.query.get("items").map_or("", String::as_str);
         let delivery = input.query.get("delivery").map(String::as_str);
         let wanted = cart::read_items(items);
@@ -797,4 +812,32 @@ fn order_page(read: &mut Read, input: PageInput) -> PageFuture<'_> {
             "note": settings.after_note,
         }))
     })
+}
+
+#[cfg(test)]
+mod form_key_tests {
+    use super::{PageInput, Read, checkout_page, form_key, is_token};
+    use karb_core::sdk::testkit::TestSite;
+
+    #[test]
+    fn a_form_key_is_a_token_and_no_two_are_alike() {
+        let keys: std::collections::HashSet<String> = (0..64).map(|_| form_key()).collect();
+        assert_eq!(keys.len(), 64);
+        assert!(keys.iter().all(|k| is_token(k)), "{keys:?}");
+    }
+
+    #[tokio::test]
+    async fn the_checkout_page_gives_its_form_a_new_key_each_time() {
+        let s = TestSite::new(vec![Box::new(crate::Shop)]).await;
+        let mut keys = Vec::new();
+        for _ in 0..2 {
+            let mut read = Read::begin(s.pool()).await.unwrap();
+            let data = checkout_page(&mut read, PageInput::default())
+                .await
+                .unwrap();
+            keys.push(data["key"].as_str().unwrap().to_owned());
+        }
+        assert!(keys.iter().all(|k| is_token(k)), "{keys:?}");
+        assert_ne!(keys[0], keys[1]);
+    }
 }

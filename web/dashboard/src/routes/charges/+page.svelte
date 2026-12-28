@@ -2,7 +2,8 @@
 	import { base } from '$app/paths';
 	import { Button, Dialog, EmptyState, ErrorPanel, Link, PageHeader, Select, Skeleton, Tabs } from '$lib/components';
 	import { faDigits } from '$lib/components/digits';
-	import { CHARGES } from '$lib/messages/charges';
+	import { CHARGES } from './messages';
+	import { GUIDE_LINK } from './guideLink';
 	import type { EntityRow } from '$lib/types';
 	import { listUpTo } from '../shop/data';
 	import Expenses from './Expenses.svelte';
@@ -107,10 +108,12 @@
 {:else if buildings === null}
 	<Skeleton />
 {:else if buildings.length === 0}
+	<p><Link href={`${base}/guide/rent`}>{GUIDE_LINK.firstMonth}</Link></p>
 	<EmptyState title={CHARGES.noBuilding} text={CHARGES.noBuildingText} icon="empty">
 		{#snippet action()}<Link href={`${base}/e/charges_building/new`}>{CHARGES.addBuilding}</Link>{/snippet}
 	</EmptyState>
 {:else}
+	<p><Link href={`${base}/guide/rent`}>{GUIDE_LINK.firstMonth}</Link></p>
 	<div class="filters">
 		{#if buildings.length > 1}
 			<Select id="charges-building" label={CHARGES.building} bind:value={building} options={buildings.map((b) => ({ value: b.id, label: String(b.data.title ?? b.id) }))} />

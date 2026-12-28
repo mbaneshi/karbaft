@@ -9,16 +9,8 @@ import { rial } from '$lib/messages/format';
 import { MONEY } from '$lib/messages/money';
 import { toman } from '$lib/messages/plans';
 
-/** Screens that count in whole rials: closed on a site whose currency is not rial. */
-export const RIAL_ONLY_PATHS = ['/wallet', '/usage', '/plans', '/charges'];
-
 /** The currency is known and it is not rial. */
 export const isForeign = (currency: string | undefined) => !!currency && currency !== 'IRR';
-
-/** A rial-only screen opened by address on a site that is not rial. */
-export function closedHere(currency: string | undefined, path: string): boolean {
-	return isForeign(currency) && RIAL_ONLY_PATHS.some((p) => path === p || path.startsWith(`${p}/`));
-}
 
 /** Decimal digits of one major unit, as the server's `Currency::exponent`. */
 const EXPONENT: Record<string, number> = { IRR: 0, AED: 2, USD: 2, EUR: 2 };

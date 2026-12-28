@@ -39,6 +39,8 @@ export interface FieldSchema {
 	/** On a `blocks` field: the style keys a section and a page block take, each a choice of steps. */
 	/** Style forms by node kind: the section's, a leaf block's, and one per container type (stage 5b). */
 	'x-style'?: { section: ObjectSchema; block: ObjectSchema; [type: string]: ObjectSchema };
+	/** On a `blocks` field: style keys a stored block may hold that are kept and can be removed, with no control to set them. */
+	'x-style-kept'?: string[];
 	/** On a `blocks` field: the public sources a block that reads may name (UI primitives stage 4a). */
 	'x-sources'?: SourceInfo[];
 	/** On a `blocks` field: the intake commands a form may run (UI primitives stage 4b). */

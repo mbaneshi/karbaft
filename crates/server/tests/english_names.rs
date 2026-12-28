@@ -95,9 +95,29 @@ fn composed(key: &str, fa: &str, names: &BTreeMap<String, String>) -> bool {
     rest.is_empty()
 }
 
+/// Every English name the dashboard has: the shared file, and each module's own
+/// in its folder (`routes/<module>/names/en.json`). The folders are looked up, so
+/// a module that brings its names is not entered here.
 fn dictionary() -> BTreeMap<String, String> {
-    let file = format!("{DASHBOARD}/messages/en/server-names.json");
-    serde_json::from_str(&std::fs::read_to_string(file).unwrap()).unwrap()
+    let read = |file: &str| -> BTreeMap<String, String> {
+        serde_json::from_str(&std::fs::read_to_string(file).unwrap()).unwrap()
+    };
+    let mut all = read(&format!("{DASHBOARD}/messages/en/server-names.json"));
+    for folder in std::fs::read_dir(format!("{DASHBOARD}/../routes")).unwrap() {
+        let file = folder.unwrap().path().join("names/en.json");
+        if !file.exists() {
+            continue;
+        }
+        for (fa, en) in read(file.to_str().unwrap()) {
+            let other = all.insert(fa.clone(), en.clone());
+            assert!(
+                other.as_ref().is_none_or(|o| *o == en),
+                "{fa} has two English names: {other:?} and {en} ({})",
+                file.display()
+            );
+        }
+    }
+    all
 }
 
 #[test]

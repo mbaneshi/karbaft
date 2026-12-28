@@ -183,3 +183,44 @@ async fn a_contacts_no_never_cuts_the_owners_notes() {
     assert!(flag);
     assert_eq!(kept, notes);
 }
+
+/// Another module reads a contact's name through the CRM, never its table:
+/// a name, a contact without one, and a gone contact are told apart.
+#[tokio::test]
+async fn another_module_reads_a_contact_name_through_the_crm() {
+    let s = Site::new(vec![Box::new(Crm)]).await;
+    s.set_enabled("crm", true).await;
+    let b = business(&s, "02112345678").await;
+    let named = says_no(&s, &b).await;
+    let mut c = s.pool().acquire().await.unwrap();
+    assert_eq!(
+        direct::contact_name(&mut c, &named).await.unwrap(),
+        Some(Some("مخاطب نمونه".to_owned()))
+    );
+    sqlx::query("UPDATE crm_crm_contact SET data = json_remove(data, '$.name') WHERE id = ?")
+        .bind(&named)
+        .execute(&mut *c)
+        .await
+        .unwrap();
+    assert_eq!(
+        direct::contact_name(&mut c, &named).await.unwrap(),
+        Some(None)
+    );
+    assert_eq!(direct::contact_name(&mut c, "gone").await.unwrap(), None);
+    // A name stored as a number is read as text: the flags of the send guard,
+    // read in the same row, still come back.
+    sqlx::query("UPDATE crm_crm_contact SET data = json_set(data, '$.name', 12) WHERE id = ?")
+        .bind(&named)
+        .execute(&mut *c)
+        .await
+        .unwrap();
+    assert_eq!(
+        direct::contact_name(&mut c, &named).await.unwrap(),
+        Some(Some("12".to_owned()))
+    );
+    let flags = direct::contact_flags(&mut c, &named)
+        .await
+        .unwrap()
+        .unwrap();
+    assert!(flags.do_not_contact);
+}

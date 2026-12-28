@@ -13,7 +13,7 @@ use axum::{
 use http_body_util::BodyExt;
 use karb_core::{
     auth::create_user, capability::Capabilities, config::Config, ctx::Ctx, module::Module,
-    site::SiteModule,
+    site::SiteModule, types::phone::Country,
 };
 use karb_server::app::{AppState, build_app_with};
 use serde_json::{Value, json};
@@ -41,16 +41,18 @@ async fn run(t: &T, command: &str, data: Value) -> String {
 
 /// A store with one priced product; `selling` adds delivery and payment.
 async fn setup(selling: bool) -> T {
+    setup_in(selling, Country::Ir).await
+}
+
+async fn setup_in(selling: bool, country: Country) -> T {
     let dir = tempfile::tempdir().unwrap();
+    let mut config = Config::minimal(dir.path());
+    config.country = country;
     let mut modules: Vec<Box<dyn Module>> = vec![Box::new(SiteModule)];
     modules.extend(karb_modules::all());
-    let (app, state) = build_app_with(
-        Config::minimal(dir.path()),
-        modules,
-        Capabilities::default(),
-    )
-    .await
-    .unwrap();
+    let (app, state) = build_app_with(config, modules, Capabilities::default())
+        .await
+        .unwrap();
     let password = format!(
         "p{}-{:x}",
         std::process::id(),
@@ -1694,4 +1696,248 @@ async fn an_order_sent_while_the_database_is_busy_comes_back_filled_with_a_sente
     let (status, _, body) = post(&t, &action, &fields).await;
     assert_eq!(status, StatusCode::SEE_OTHER, "{body}");
     assert_eq!(order_rows(&t).await.len(), 1);
+}
+
+/// The same walk on a site with `country = "PT"`, through the form the site
+/// serves. The euro is not open, so the amounts are still rials.
+#[tokio::test]
+async fn a_buyer_in_portugal_orders_through_the_form() {
+    let t = setup_in(true, Country::Pt).await;
+    let at = form_address(&t, "/checkout?items=case:1").await;
+    let (status, page) = private(&t, &at).await;
+    assert_eq!(status, StatusCode::OK, "{page}");
+    assert!(!page.contains("name=\"province\""), "{page}");
+    let action = after(
+        &page,
+        "class=\"lead shop-checkout\" method=\"post\" action=\"",
+    )
+    .to_owned();
+    let mut fields = vec![
+        ("website", String::new()),
+        ("items", "case:1".to_owned()),
+        ("key", after(&page, "name=\"key\" value=\"").to_owned()),
+        (
+            "quoted",
+            after(&page, "name=\"quoted\" value=\"").to_owned(),
+        ),
+        ("name", "Ana Exemplo".to_owned()),
+        ("mobile", "912345678".to_owned()),
+        ("city", "Lisboa".to_owned()),
+        ("address", "Rua do Exemplo 7".to_owned()),
+        ("postal_code", "123".to_owned()),
+        ("note", String::new()),
+        (
+            "delivery",
+            after(&page, "name=\"delivery\" value=\"").to_owned(),
+        ),
+        ("payment_method", "card".to_owned()),
+        ("agree", "1".to_owned()),
+    ];
+    let (_, _, refused) = post(&t, &action, &fields).await;
+    assert!(refused.contains("1000-001"), "{refused}");
+    assert!(order_rows(&t).await.is_empty());
+
+    fields[8].1 = "1000-001".to_owned();
+    let (status, location, body) = post(&t, &action, &fields).await;
+    assert_eq!(status, StatusCode::SEE_OTHER, "{body}");
+    let location = location.unwrap();
+    assert!(location.starts_with("/orders/"), "{location}");
+    let (status, page) = private(&t, &location).await;
+    assert_eq!(status, StatusCode::OK, "{page}");
+    let row = &order_rows(&t).await[0];
+    assert_eq!(row["mobile"], "+351912345678");
+    assert_eq!(row["postal_code"], "1000-001");
+}
+
+/// `agreed_to` is the record of what a buyer agreed to: in each language it
+/// is the sentence that stood beside the tick on the page they sent.
+#[tokio::test]
+async fn the_order_stores_the_consent_the_page_showed_in_every_language() {
+    for lang in ["fa", "ar", "en", "pt"] {
+        let t = setup(true).await;
+        command(
+            &t,
+            "settings.update",
+            json!({"group": "languages", "version": 0, "value": {"base": lang, "enabled": []}}),
+        )
+        .await;
+        let (action, mut fields) = filled(&t, "case:1").await;
+        let at = form_address(&t, "/checkout?items=case:1").await;
+        let (_, page) = private(&t, &at).await;
+        let tick = &page[page
+            .find("name=\"agree\"")
+            .unwrap_or_else(|| panic!("{lang}: no tick in {page}"))..];
+        let tick = &tick[tick.find("<span>").unwrap() + "<span>".len()..];
+        let shown = &tick[..tick.find("</span>").unwrap()];
+        assert!(!shown.trim().is_empty(), "{lang}");
+
+        fields.push(("agree", "1".to_owned()));
+        let (status, _, body) = post(&t, &action, &fields).await;
+        assert_eq!(status, StatusCode::SEE_OTHER, "{lang}: {body}");
+        let rows = order_rows(&t).await;
+        assert_eq!(rows.len(), 1, "{lang}");
+        assert_eq!(rows[0]["agreed_to"].as_str().unwrap(), shown, "{lang}");
+    }
+}
+
+/// A Persian store that also serves Arabic and English: each second language
+/// needs a translated home page, site name and menu before it is shown.
+async fn with_second_languages(t: &T, base: &str, others: &[&str]) {
+    command(
+        t,
+        "page.create",
+        json!({"data": {"slug": "home", "title": "خانه", "published": true, "doc": {"sections": [
+            {"blocks": [{"id": "t1", "type": "text", "props": {"markdown": "سلام"}}]}]}}}),
+    )
+    .await;
+    command(
+        t,
+        "settings.update",
+        json!({"group": "languages", "version": 0, "value": {"base": base, "enabled": others}}),
+    )
+    .await;
+    command(
+        t,
+        "settings.update",
+        json!({"group": "site", "version": 0, "value": {"name": "نمونه", "tagline": "",
+            "primary_color": "#16235A", "show_tagline": true}}),
+    )
+    .await;
+    command(
+        t,
+        "settings.update",
+        json!({"group": "chrome", "version": 0,
+            "value": {"menu": [{"label": "خانه", "href": "/"}]}}),
+    )
+    .await;
+    let home: String =
+        sqlx::query_scalar("SELECT id FROM site_page WHERE json_extract(data, '$.slug') = 'home'")
+            .fetch_one(&t.state.pool)
+            .await
+            .unwrap();
+    for lang in others {
+        for (target, id, fields) in [
+            ("settings", "site", json!({"name": "Sample"})),
+            ("settings", "chrome", json!({"menu://label": "Home"})),
+            (
+                "page",
+                home.as_str(),
+                json!({"title": "Home", "block:t1/markdown": "Hello"}),
+            ),
+        ] {
+            command(
+                t,
+                "translation.set",
+                json!({"target_type": target, "target_id": id, "lang": lang,
+                    "fields": fields, "published": true}),
+            )
+            .await;
+        }
+    }
+}
+
+/// The words beside the tick, as they stand in the page's HTML.
+fn beside_the_tick(page: &str) -> &str {
+    let tick = &page[page
+        .find("name=\"agree\"")
+        .unwrap_or_else(|| panic!("no tick in {page}"))..];
+    let tick = &tick[tick.find("<span>").unwrap() + "<span>".len()..];
+    &tick[..tick.find("</span>").unwrap()]
+}
+
+/// The checkout form at `prefix` ("" is the base language), filled in and
+/// ticked: the address it posts to, the fields, the sentence it showed.
+async fn ticked(t: &T, prefix: &str) -> (String, Vec<(&'static str, String)>, String) {
+    let at = form_address(t, &format!("{prefix}/checkout?items=case:1")).await;
+    let (status, page) = private(t, &at).await;
+    assert_eq!(status, StatusCode::OK, "{page}");
+    let action = after(
+        &page,
+        "class=\"lead shop-checkout\" method=\"post\" action=\"",
+    )
+    .replace("&#x2f;", "/");
+    let fields = vec![
+        ("website", String::new()),
+        ("items", "case:1".to_owned()),
+        ("key", after(&page, "name=\"key\" value=\"").to_owned()),
+        (
+            "quoted",
+            after(&page, "name=\"quoted\" value=\"").to_owned(),
+        ),
+        ("name", "خریدار آزمایشی".to_owned()),
+        ("mobile", "09121234567".to_owned()),
+        ("province", "فارس".to_owned()),
+        ("city", "شیراز".to_owned()),
+        ("address", "خیابان نمونه".to_owned()),
+        (
+            "delivery",
+            after(&page, "name=\"delivery\" value=\"").to_owned(),
+        ),
+        ("payment_method", "card".to_owned()),
+        ("agree", "1".to_owned()),
+    ];
+    let shown = beside_the_tick(&page).to_owned();
+    (action, fields, shown)
+}
+
+/// An order sent from a second-language page stores the sentence of that page,
+/// not the base language's.
+#[tokio::test]
+async fn an_order_from_a_second_language_page_stores_that_page_s_sentence() {
+    let t = setup(true).await;
+    with_second_languages(&t, "fa", &["ar", "en"]).await;
+    let (_, _, base) = ticked(&t, "").await;
+    for (n, lang) in ["ar", "en"].into_iter().enumerate() {
+        let (action, fields, shown) = ticked(&t, &format!("/{lang}")).await;
+        assert!(
+            action.starts_with(&format!("/{lang}/checkout/")),
+            "{action}"
+        );
+        assert_ne!(shown, base, "{lang}");
+        let (status, _, body) = post(&t, &action, &fields).await;
+        assert_eq!(status, StatusCode::SEE_OTHER, "{lang}: {body}");
+        let stored: String = sqlx::query_scalar(
+            "SELECT json_extract(data, '$.agreed_to') FROM shop_shop_order
+             ORDER BY json_extract(data, '$.number') DESC LIMIT 1",
+        )
+        .fetch_one(&t.state.pool)
+        .await
+        .unwrap();
+        assert_eq!(order_rows(&t).await.len(), n + 1, "{lang}");
+        assert_eq!(stored, shown, "{lang}");
+    }
+}
+
+/// An order the owner makes by command comes from no page: it stores the
+/// sentence of the site's base language, whatever the command named.
+#[tokio::test]
+async fn an_order_made_by_hand_stores_the_site_s_sentence() {
+    for lang in ["ar", "en", "pt"] {
+        let t = setup(true).await;
+        command(
+            &t,
+            "settings.update",
+            json!({"group": "languages", "version": 0, "value": {"base": lang, "enabled": []}}),
+        )
+        .await;
+        let (_, _, shown) = ticked(&t, "").await;
+        let delivery: String = sqlx::query_scalar("SELECT id FROM shop_shop_delivery_method")
+            .fetch_one(&t.state.pool)
+            .await
+            .unwrap();
+        run(
+            &t,
+            "shop_order.create",
+            json!({"items": "case:1", "delivery": delivery, "payment_method": "card",
+                "name": "خریدار نمونه", "mobile": "09120000000", "province": "فارس",
+                "city": "شیراز", "address": "نشانی نمونه", "agree": "1",
+                "agreed_to": "typed"}),
+        )
+        .await;
+        assert_eq!(
+            order_rows(&t).await[0]["agreed_to"],
+            shown.as_str(),
+            "{lang}"
+        );
+    }
 }

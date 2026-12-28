@@ -211,3 +211,21 @@ async fn bad_and_duplicate_aliases_are_refused() {
         assert!(!s.is_success(), "{path} {target} was accepted");
     }
 }
+
+#[tokio::test]
+async fn a_switched_off_aliases_module_serves_nothing() {
+    let (app, cookie, _d) = site().await;
+    page(&app, &cookie, "target", "صفحهٔ مقصد", true).await;
+    let (s, b) = alias(&app, &cookie, "/old.html", "page", "target").await;
+    assert!(s.is_success(), "{s} {b}");
+    assert_eq!(get(&app, "GET", "/old.html").await.0, StatusCode::OK);
+    let (s, b) = post(
+        &app,
+        &cookie,
+        "/v1/commands/modules.set_enabled",
+        json!({"module": "aliases", "enabled": false}),
+    )
+    .await;
+    assert!(s.is_success(), "{s} {b}");
+    assert_eq!(get(&app, "GET", "/old.html").await.0, StatusCode::NOT_FOUND);
+}
