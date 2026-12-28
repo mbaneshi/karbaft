@@ -20,7 +20,10 @@ So on it this run tries to write each of them through the editor's save, the com
 that each is refused and nothing is written (and that an API key, which has no door to pages, gets 403), and
 then does the same work without them. (The
 assistant needs a model; crates/server/tests/only_read.rs tries it with a scripted one.) The last step also
-says which config lines the old program refuses. Where the pack has a shop, orders are placed before and
+says which config lines the old program refuses, and that `rollback` with
+such a line in the site's file changes nothing. Step 3 is the way back over the backup
+(`rollback --with-backup`); step 6 is the plain one, which keeps the database. When every pack passed,
+the proof `rollback` asks for is written beside the new program as <new>.proof-<sha256 of the old>. Where the pack has a shop, orders are placed before and
 after the update. The site folders are deleted at the end.
 PASS, FAIL, SKIP, INFO per line; exit 0 when nothing FAILED.
 """
@@ -70,6 +73,12 @@ if PACK is None:
     listed = subprocess.run(["git", "ls-tree", "-r", "--name-only", TAG, "packs"], cwd=ROOT, capture_output=True, text=True, check=True).stdout
     names = sorted(m.group(1) for m in re.finditer(r"(?m)^packs/([^/]+)/pack\.json$", listed))
     if set(ONLY) - set(names): sys.exit(f"there-and-back: {TAG} has no pack {sorted(set(ONLY) - set(names))}; it has {names}")
+    # The proof `karb-ctl rollback` asks for, beside the new program (a release carries it with it,
+    # and the install puts it where rollback looks). Never left over from an earlier run.
+    sha = lambda p: hashlib.sha256(p.read_bytes()).hexdigest()
+    old_sha, new_sha = sha(OLD), sha(NEW)
+    proof = NEW.with_name(f"{NEW.name}.proof-{old_sha}")
+    proof.unlink(missing_ok=True)
     logs = WORK / "there-and-back"
     logs.mkdir(parents=True, exist_ok=True)
     summary, lost, failed, started = [], {}, [], {}
@@ -98,6 +107,11 @@ if PACK is None:
                      [f"  {len(where):2}  {what}" for what, where in started.items()]) + "\n"
     (logs / "summary.txt").write_text(text)
     print(f"\n{text}\nfull logs: {logs}")
+    if failed or ONLY or (sha(OLD), sha(NEW)) != (old_sha, new_sha):
+        print("no proof written: " + ("a pack failed" if failed else "not every pack was run" if ONLY else "a program changed during the run"))
+    else:
+        proof.write_text(f"there-and-back 1\nold {old_sha}\nnew {new_sha}\n")
+        print(f"proof for this pair: {proof}")
     sys.exit(1 if failed else 0)
 
 counts = {"PASS": 0, "FAIL": 0, "SKIP": 0}
@@ -130,7 +144,7 @@ fake.write_text(f"""#!/usr/bin/env bash
 # Stands in for systemd: the two units karb-ctl starts and stops here.
 set -eu
 pid={top}/serve.pid
-case "$1 $2" in
+case "$1 ${{2:-}}" in
 'start karb@site.service')
   setsid {lib}/sites/site serve --config {cfg} >>{top}/serve.log 2>&1 </dev/null 8>&- &
   echo $! >"$pid" ;;
@@ -147,7 +161,31 @@ case "$1 $2" in
 esac
 """)
 fake.chmod(0o755)
-CTL_ENV = dict(os.environ, KARB_ETC=str(etc), KARB_LIB=str(lib), KARB_STATE=str(state), SYSTEMD_DIR=str(top / "units"),
+sandbox = top / "systemd-run"
+sandbox.write_text("""#!/usr/bin/env bash
+# Stands in for systemd-run: the config arrives as a credential, the rest runs as it is.
+cred=
+while (($#)); do
+  case $1 in
+  -p) [[ $2 != LoadCredential=config:* ]] || cred=${2#LoadCredential=config:}; shift 2 ;;
+  -*) shift ;;
+  *) break ;;
+  esac
+done
+CREDENTIALS_DIRECTORY=$(mktemp -d) || exit 1
+export CREDENTIALS_DIRECTORY
+cp "$cred" "$CREDENTIALS_DIRECTORY/config"
+"$@"; rc=$?
+rm -rf "${CREDENTIALS_DIRECTORY:?}"
+exit $rc
+""")
+sandbox.chmod(0o755)
+# The unit files a host has staged; karb-ctl installs them when the installed ones would not hold
+# back a start over a half-done swap.
+(lib / "units").mkdir(exist_ok=True)
+for name, source in (("karb@.service", "karb.service"), *((n, n) for n in ("karb-backup@.service", "karb-backup@.timer", "karb-recover@.service"))):
+    shutil.copy(ROOT / "deploy" / source, lib / "units" / name)
+CTL_ENV = dict(os.environ, SYSTEMD_RUN=str(sandbox), KARB_ETC=str(etc), KARB_LIB=str(lib), KARB_STATE=str(state), SYSTEMD_DIR=str(top / "units"),
                SYSTEMCTL=str(fake), NO_PROXY="127.0.0.1", no_proxy="127.0.0.1", READY_INTERVAL="0.5")
 def ctl(*a):
     r = subprocess.run([ROOT / "deploy/karb-ctl", *map(str, a)], env=CTL_ENV, capture_output=True, text=True, timeout=600)
@@ -537,7 +575,7 @@ try:
     info(f"after stopping the new program, karb.db-wal holds {wal.stat().st_size if wal.exists() else 0} bytes")
 
     print("== 3. back: karb-ctl rollback", flush=True)
-    check("karb-ctl rollback succeeds", ctl("rollback", "site") == 0)
+    check("karb-ctl rollback succeeds", ctl("rollback", "site", "--with-backup") == 0)
     check("back: the old program runs", os.readlink(lib / "sites" / "site").endswith("karb-v0.18.35"))
     systemctl("stop", "karb@site.service")
     restored = dump(data / "karb.db")
@@ -552,12 +590,12 @@ try:
     def set_aside(with_wal):
         folder = Path(tempfile.mkdtemp(dir=top))
         shutil.copy(kept[0], folder / "karb.db")
-        if with_wal and (data / f"karb.db-wal{stamp}").exists(): shutil.copy(data / f"karb.db-wal{stamp}", folder / "karb.db-wal")
+        if with_wal and (data / f"karb.db{stamp}-wal").exists(): shutil.copy(data / f"karb.db{stamp}-wal", folder / "karb.db-wal")
         c = sqlite3.connect(folder / "karb.db")
         try: return c.execute("SELECT count(*) FROM event_log").fetchone()[0]
         finally: c.close()
     info(f"events: upgraded {events_upgraded}, restored {events(data / 'karb.db')}; set aside, karb.db{stamp} alone {set_aside(False)}, "
-         f"together with its karb.db-wal{stamp} {set_aside(True)}")
+         f"together with its karb.db{stamp}-wal {set_aside(True)}")
     check("back: the set-aside database with its wal file holds everything the new program wrote", set_aside(True) == events_upgraded)
     systemctl("start", "karb@site.service"); wait_up()
     check("back: sign-in is as it was before the update", bool(login()) and not login(PW2))
@@ -743,12 +781,36 @@ try:
     cfg.write_text(own + 'currency = "IRR"\n')
     CTL_ENV["READY_TIMEOUT"] = "10"
     code = ctl("rollback", "site")
-    # Reported, not judged: karb-ctl does not read the config before it stops the site (STORED_SHAPES.md).
-    info(f"5: with a `currency` line, karb-ctl rollback exits {code}; the program is {os.readlink(lib / 'sites' / 'site').rsplit('/', 1)[-1]}, "
-         f"the site {'serves' if wait_up() else 'is DOWN'}")
+    check("5: with a `currency` line, karb-ctl rollback refuses, the program stays and the site serves",
+          code != 0 and os.readlink(lib / "sites" / "site").endswith("karb-again") and wait_up(), code)
     cfg.write_text(own)
     systemctl("stop", "karb@site.service"); systemctl("start", "karb@site.service")
-    check("5: with the line taken out and the unit started again, the old program serves", wait_up())
+    check("5: with the line taken out and the unit started again, the site serves", wait_up())
+
+    print("== 6. the way back that keeps the database: karb-ctl rollback", flush=True)
+    # The proof under test stands where an installed one would, in this run's throwaway folder. The
+    # one that leaves this script is written only after every pack has passed this step.
+    CTL_ENV["READY_TIMEOUT"] = "60"
+    old_sha, new_sha = (hashlib.sha256(p.read_bytes()).hexdigest() for p in (OLD, NEW))
+    (lib / "proofs").mkdir(exist_ok=True)
+    (lib / "proofs" / f"{old_sha}-{new_sha}").write_text(f"there-and-back 1\nold {old_sha}\nnew {new_sha}\n")
+    cookie = login()
+    command("page.create", {"data": {"slug": "kept", "title": "پس از به‌روزرسانی", "published": True, "doc": {"sections": []}}})
+    systemctl("stop", "karb@site.service")
+    kept_before = dump(data / "karb.db")
+    systemctl("start", "karb@site.service"); wait_up()
+    check("6: karb-ctl rollback succeeds", ctl("rollback", "site") == 0)
+    check("6: the old program runs and serves", os.readlink(lib / "sites" / "site").endswith("karb-v0.18.35") and wait_up())
+    check("6: the page made after the update answers", http("GET", "/kept", ip="198.51.100.9")[0] == 200)
+    cookie = login()
+    check("6: the owner signs in", bool(cookie))
+    broken, asked = owner.read_api(http, type("S", (), {"cookie": cookie}))
+    check(f"6: every record list and settings group reads ({asked})", not broken, broken)
+    systemctl("stop", "karb@site.service")
+    moving = r"sessions|visit_|pageview_|job_state|heartbeat|subscription_bookmark|\(schema\)"
+    gone_rows = {t: n for t, n in changed(kept_before, dump(data / "karb.db")).items() if n[0] and not re.match(moving, t)}
+    check("6: no row is gone or changed", not gone_rows, gone_rows)
+    check("6: audit verify", audit(OLD)[0] == 0, audit(OLD))
 except SystemExit as e:
     check("the run could go on", False, e.code)
 except Exception as e:

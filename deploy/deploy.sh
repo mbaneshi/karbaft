@@ -119,6 +119,10 @@ onprem)
   scp "$root/target/$target/release/karb" "$root/deploy/karb-ctl" \
     "$root/deploy/karb-backup@.service" "$root/deploy/karb-backup@.timer" \
     "$root/deploy/karb-recover@.service" "$DEPLOY_HOST:$stage/"
+  # The there-and-back proofs beside the program, when the release has them.
+  for proof in "$root/target/$target/release/karb".proof-*; do
+    [[ ! -f $proof ]] || scp "$proof" "$DEPLOY_HOST:$stage/"
+  done
   # The home units are only staged: `karb-ctl home init` installs them.
   scp "$root/deploy/karb-home-commit@.service" "$root/deploy/karb-home-commit@.timer" \
     "$root/deploy/karb-home-push@.service" "$root/deploy/karb-home-push@.timer" \

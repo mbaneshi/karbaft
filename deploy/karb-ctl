@@ -7,12 +7,12 @@
 #   karb-ctl upgrade-release <site> <vX.Y.Z>
 #   karb-ctl upgrade-recover <site> [--pre-start]   (--pre-start: karb-recover@ only)
 #   karb-ctl backup    <site>
-#   karb-ctl restore   <site> <backup-file> [--damaged]
+#   karb-ctl restore   <site> <backup-file> [--damaged] [--database-only]
 #   karb-ctl backup-files <data-dir> <backup-dir>   (run by karb-backup@)
 #   karb-ctl remove    <site>
 #   karb-ctl exec      <site> -- <karb arguments>
 #   karb-ctl smoke     <site> [version]
-#   karb-ctl rollback  <site>
+#   karb-ctl rollback  <site> [--with-backup]
 #   karb-ctl deploy    <site> <binary> <label> [version]
 #   karb-ctl suspend   <site>
 #   karb-ctl resume    <site>
@@ -148,8 +148,12 @@ previous_file() { echo "$KARB_LIB/sites/$1.previous"; }
 # Present while an upgrade-release runs, or after one was killed or failed to
 # roll back: phase, previous version, new version, backup, one per line.
 job_file() { echo "$KARB_LIB/sites/$1.job"; }
+# Present from the moment a restore or a rollback has everything it will put
+# in place until all of it is there. karb.service does not start over it.
+swap_file() { echo "$KARB_LIB/sites/$1.swap"; }
 no_pending_job() {
 	[[ ! -e $(job_file "$1") ]] || die "$1 has an unfinished upgrade: run karb-ctl upgrade-recover $1 first"
+	[[ ! -e $(swap_file "$1") ]] || die "$1 has an unfinished restore or rollback: run karb-ctl upgrade-recover $1 first"
 }
 
 # While this file exists the site answers 503 (maintenance mode).
@@ -181,7 +185,31 @@ install_version() {
 	label=${label:-${sum:0:12}}
 	[[ $label =~ ^[a-z0-9][a-z0-9._-]*$ ]] || die "label must match [a-z0-9._-]: $label"
 	shared_dirs "$KARB_LIB" "$KARB_LIB/sites"
-	install_immutable "$bin" "$KARB_LIB/versions" "karb-$label"
+	local dest
+	dest=$(install_immutable "$bin" "$KARB_LIB/versions" "karb-$label") || exit
+	install_proofs "$bin" "$dest"
+	echo "$dest"
+}
+
+# The there-and-back proofs a release carries beside its program, as
+# <program>.proof-<sha256 of the old program>: put where `rollback` looks.
+install_proofs() { # install_proofs <program as given> <installed program>
+	local f old new
+	new=$(sha256 "$2")
+	for f in "$1".proof-*; do
+		[[ -f $f ]] || continue
+		old=${f##*.proof-}
+		if [[ $old =~ ^[0-9a-f]{64}$ ]] && grep -qx 'there-and-back 1' "$f" &&
+			grep -qx "old $old" "$f" && grep -qx "new $new" "$f"; then
+			shared_dirs "$KARB_LIB/proofs"
+			cp "$f" "$KARB_LIB/proofs/$old-$new.tmp"
+			chmod 0644 "$KARB_LIB/proofs/$old-$new.tmp"
+			mv "$KARB_LIB/proofs/$old-$new.tmp" "$KARB_LIB/proofs/$old-$new"
+			say "installed the there-and-back proof from $f"
+		else
+			say "WARNING: $f is not a proof for this program: not installed"
+		fi
+	done
 }
 
 # Copies $1 to $2/$3 unless that file exists, refusing different content
@@ -456,32 +484,65 @@ aside_stamp() {
 	local s t n=1
 	s=$(date -u +%Y%m%dT%H%M%SZ)
 	t=$s
-	while compgen -G "$1/*.before-$t" >/dev/null; do
+	while compgen -G "$1/*.before-$t" >/dev/null || compgen -G "$1/*.before-$t-[sw][ha][ml]" >/dev/null; do
 		n=$((n + 1))
 		t=$s-$n
 	done
 	echo "$t"
 }
 
-# Moves the live database aside (never deletes it) and puts $2 in its place,
-# owned like the data directory. The new copy is written first, so a full
-# disk leaves the live database where it was. The site must be stopped.
-put_database() {
-	local site=$1 file=$2 stamp=${3:-} dir f
-	dir=$(data_dir "$site")
+# Writes the copy of $2 that will take the live database's name, owned like
+# the data directory and on disk. Nothing else changes.
+stage_database() {
+	local file=$2 dir
+	dir=$(data_dir "$1")
 	[[ -d $dir ]] || die "no data directory at $dir"
-	[[ -n $stamp ]] || stamp=$(aside_stamp "$dir")
 	cp "$file" "$dir/karb.db.tmp" || { rm -f "$dir/karb.db.tmp"; return 1; }
 	chmod 0600 "$dir/karb.db.tmp" || return 1
 	chown_like "$dir" "$dir/karb.db.tmp" || return 1
-	# On disk before it takes the live database's name, and the names after.
+	# On disk before it takes the live database's name.
 	sync || return 1
-	for f in karb.db karb.db-wal karb.db-shm; do
-		if [[ -e $dir/$f ]]; then mv "$dir/$f" "$dir/$f.before-$stamp" || return 1; fi
+}
+
+# Puts the staged copy in place of the live database, which is kept (never
+# deleted) as karb.db.before-STAMP with its -wal and -shm beside it, so it
+# opens as it lies. karb.db exists at every moment: an empty one is never
+# made by a start after a cut. A second run finishes what a first one began:
+# without the staged copy the new database is already in place.
+swap_database() {
+	local site=$1 stamp=$2 dir old f
+	dir=$(data_dir "$site")
+	old=$dir/karb.db.before-$stamp
+	[[ -e $dir/karb.db.tmp ]] || return 0
+	if [[ -e $dir/karb.db && ! -e $old ]]; then
+		# A second name for the same file. Where links are refused, a copy
+		# that takes the name only when it is whole.
+		if ! ln "$dir/karb.db" "$old" 2>/dev/null; then
+			cp -p "$dir/karb.db" "$old.part" && chown_like "$dir" "$old.part" && mv "$old.part" "$old" || return 1
+		fi
+	fi
+	for f in wal shm; do
+		[[ -e $dir/karb.db-$f ]] || continue
+		# Already kept: what is there now was made by a start between two halves.
+		if [[ -e $old-$f ]]; then
+			mv "$dir/karb.db-$f" "$dir/karb.db.stray-$stamp-$f" || return 1
+		else
+			mv "$dir/karb.db-$f" "$old-$f" || return 1
+		fi
 	done
+	sync || return 1
 	mv "$dir/karb.db.tmp" "$dir/karb.db" || return 1
 	sync || return 1
-	say "previous database kept as $dir/karb.db.before-$stamp"
+	say "previous database kept as $old"
+}
+
+# The database $2 and the program $3, for an upgrade's way back: under the swap
+# file, like a rollback, so that no start meets half of it.
+put_database() {
+	local site=$1 file=$2 prog=$3
+	stage_database "$site" "$file" || return 1
+	begin_swap "$site" "$(aside_stamp "$(data_dir "$site")")" "$prog" '' '' || return 1
+	finish_swap "$site"
 }
 
 # Refuses a files archive that holds anything but plain files and directories
@@ -521,21 +582,89 @@ unpack_files() {
 	return 1
 }
 
-# Moves the current directories aside (never deletes them) and puts the
-# unpacked ones in their place.
+# Moves aside (never deletes) the directory $2 of the data directory $1.
+set_aside() {
+	local dir=$1 d=$2 stamp=$3 to
+	to=$dir/$d.before-$stamp
+	# Already kept: what is there now was made by a start between two halves.
+	[[ ! -e $to && ! -L $to ]] || to=$dir/$d.stray-$stamp
+	mv "$dir/$d" "$to" || return 1
+	say "previous $d/ kept as $to"
+}
+
+# Puts the unpacked directories in place of the current ones. `put` are those
+# the stage holds, `drop` those it does not and that are moved aside; both are
+# written down before the first move, so a second run finishes the first.
 swap_files() {
-	local stage=$1 dir=$2 stamp=$3 d
-	for d in $FILE_DIRS; do
-		# The brand says whose site this is. A backup from before brand folders
-		# holds none: the one in place stays.
-		if [[ $d == brand && ! -d $stage/$d ]]; then continue; fi
-		if [[ -e $dir/$d || -L $dir/$d ]]; then
-			mv "$dir/$d" "$dir/$d.before-$stamp" || return 1
-			say "previous $d/ kept as $dir/$d.before-$stamp"
+	local stage=$1 dir=$2 stamp=$3 put=$4 drop=$5 d
+	for d in $drop; do
+		if [[ (-e $dir/$d || -L $dir/$d) && ! -e $dir/$d.before-$stamp && ! -L $dir/$d.before-$stamp ]]; then
+			set_aside "$dir" "$d" "$stamp" || return 1
 		fi
-		if [[ -d $stage/$d ]]; then mv "$stage/$d" "$dir/$d" || return 1; fi
 	done
-	rmdir "$stage" || say "WARNING: $stage is left behind; it can be removed"
+	for d in $put; do
+		[[ -d $stage/$d ]] || continue
+		if [[ -e $dir/$d || -L $dir/$d ]]; then set_aside "$dir" "$d" "$stamp" || return 1; fi
+		mv "$stage/$d" "$dir/$d" || return 1
+	done
+	sync || return 1
+	[[ ! -d $stage ]] || rmdir "$stage" || say "WARNING: $stage is left behind; it can be removed"
+}
+
+# --- a restore or rollback that a cut cannot leave half done ----------------
+
+# Whether the installed units finish a swap before a start, and refuse one
+# that could not be finished.
+guards_swap() {
+	recovers_before_start &&
+		grep -qsx 'AssertPathExists=!/usr/local/lib/karb/sites/%i.swap' "$SYSTEMD_DIR/karb@.service"
+}
+
+# Installs the units when the installed ones would not hold back a start over
+# a half-done swap. Refuses before anything of the site is touched.
+need_guard() {
+	guards_swap && return 0
+	install_units "$1"
+	guards_swap ||
+		die "the unit files do not hold back a start over a half-done swap; nothing was changed (put the current karb@.service and karb-recover@.service in $KARB_LIB/units)"
+}
+
+# Commits to a swap: everything it needs is staged and on disk. Lines: stamp,
+# program to run (or empty), unpacked files (or empty), put, drop, the
+# rollback record to mark used (or empty).
+begin_swap() {
+	local site=$1 stamp=$2 prog=$3 stage=$4 used=$5 put='' drop='' d f
+	if [[ -n $stage ]]; then
+		for d in $FILE_DIRS; do
+			if [[ -d $stage/$d ]]; then
+				put+="$d "
+			# The brand says whose site this is. A backup from before brand
+			# folders holds none: the one in place stays.
+			elif [[ $d != brand ]]; then
+				drop+="$d "
+			fi
+		done
+	fi
+	f=$(swap_file "$site")
+	mkdir -p "$KARB_LIB/sites" || return 1
+	printf '%s\n' "$stamp" "$prog" "$stage" "$put" "$drop" "$used" >"$f.tmp" && sync && mv -f "$f.tmp" "$f" && sync
+}
+
+# Does what the swap file says, or what is left of it. Safe to run again after
+# any cut. The site must be stopped.
+finish_swap() {
+	local site=$1 dir stamp prog stage put drop used
+	dir=$(data_dir "$site")
+	{ read -r stamp && read -r prog && read -r stage && read -r put && read -r drop && read -r used; } \
+		<"$(swap_file "$site")" || return 1
+	swap_database "$site" "$stamp" || return 1
+	if [[ -n $stage ]]; then swap_files "$stage" "$dir" "$stamp" "$put" "$drop" || return 1; fi
+	if [[ -n $prog ]]; then
+		[[ -x $prog ]] || return 1
+		point "$site" "$prog" || return 1
+	fi
+	if [[ -n $used && -f $used ]]; then mv "$used" "$used.used-$stamp" || return 1; fi
+	rm -f "$(swap_file "$site")" && sync
 }
 
 # Reads every page and index of the database copy $1 (shown as $2) without
@@ -601,16 +730,41 @@ add_sum() {
 	fi
 }
 
+# The newest backup of $1 that is whole: the database copy and its files.
+newest_whole_backup() {
+	local d db
+	d=$(backup_dir "$1")
+	[[ -d $d ]] || return 0
+	while IFS= read -r db; do
+		if [[ -f $(files_of "$db") ]]; then
+			echo "$db"
+			return 0
+		fi
+	done < <(find -H "$d" -maxdepth 1 -name 'karb-*.db' -type f | sort -r)
+}
+
+# What a backup that was killed left behind: removes the unfinished database
+# copies in $1 that are older than the copy $2. These names and no others.
+clear_partials() {
+	local f name
+	for f in "$1"/.karb-*.db.partial*; do
+		name=${f##*/}
+		[[ $name =~ ^\.(karb-[0-9]{8}T[0-9]{6}Z\.db)\.partial(-journal|-wal|-shm)?$ ]] || continue
+		if [[ ${BASH_REMATCH[1]} < $2 ]]; then rm -f "$f"; fi
+	done
+}
+
 # The date from which every backup set in $1 has a checksum for each of its
-# files; empty when the newest set has not.
+# files; empty when the newest set has not, or is not whole. An older set whose
+# archive was rotated away keeps its line in the sums file; one that never had
+# an archive has none.
 checked_since() {
 	local db sums since=''
 	while IFS= read -r db; do
 		sums=$(sums_of "$db")
 		[[ -f $sums && -n $(sum_in "$sums" "${db##*/}") ]] || break
-		if [[ -e $(files_of "$db") ]]; then
-			[[ -n $(sum_in "$sums" "$(basename "$(files_of "$db")")") ]] || break
-		fi
+		[[ -e $(files_of "$db") || -n $since ]] || break
+		[[ -n $(sum_in "$sums" "$(basename "$(files_of "$db")")") ]] || break
 		since=${db##*/karb-}
 	done < <(find -H "$1" -maxdepth 1 -type f -name 'karb-*.db' 2>/dev/null | sort -r)
 	[[ $since =~ ^([0-9]{4})([0-9]{2})([0-9]{2})T ]] || return 0
@@ -713,6 +867,7 @@ cmd_backup_files() {
 			say "files: $new"
 			add_sum "$out" "$(sums_of "$db")" "${new##*/}" || true
 			prune_archives "$out" "$new"
+			clear_partials "$out" "${db##*/}"
 			return 0
 		fi
 		rm -f "$partial" "$list"
@@ -731,9 +886,12 @@ cmd_backup_files() {
 # and swapped for its path inside the service: the site's user reads it
 # without the file ever being readable by that user on disk.
 RUN_VARS=''
+# RUN_BIN, when set, is another program run the same way (old_reads_config).
 run_as_site() {
 	local site=$1 keys=()
 	shift
+	# No program opens a database that is half swapped.
+	[[ ! -e $(swap_file "$site") ]] || die "$site has an unfinished restore or rollback: run karb-ctl upgrade-recover $site first"
 	# The provider keys too, so `karb status` sees what the site sees.
 	if [[ -d $(key_dir "$site") ]]; then keys=(-p "LoadCredential=keys:$(key_dir "$site")"); fi
 	if [[ -n $RUN_VARS ]]; then keys+=(-p "LoadCredential=vars:$RUN_VARS"); fi
@@ -745,7 +903,7 @@ run_as_site() {
 		/bin/sh -c 'cfg=$1; vars=$2; bin=$3; shift 3; n=$#
 while [ "$n" -gt 0 ]; do a=$1; shift; [ "$a" = "$cfg" ] && a=$CREDENTIALS_DIRECTORY/config
 [ -n "$vars" ] && [ "$a" = "$vars" ] && a=$CREDENTIALS_DIRECTORY/vars; set -- "$@" "$a"; n=$((n - 1)); done
-exec "$bin" "$@"' sh "$KARB_ETC/$site.toml" "$RUN_VARS" "$(site_link "$site")" "$@"
+exec "$bin" "$@"' sh "$KARB_ETC/$site.toml" "$RUN_VARS" "${RUN_BIN:-$(site_link "$site")}" "$@"
 }
 
 is_sqlite() { [[ $(head -c 15 "$1" 2>/dev/null) == "SQLite format 3" ]]; }
@@ -1352,7 +1510,7 @@ cmd_home() {
 }
 
 cmd_status() {
-	local list site hp host port json=0 objs='' obj unit ver ready nb cs closed
+	local list site hp host port json=0 objs='' obj unit ver ready nb cs closed whole=''
 	if [[ ${1:-} == --json ]]; then
 		json=1
 		shift
@@ -1372,18 +1530,20 @@ cmd_status() {
 		ver=$(current_version "$site")
 		ready=$(ready_code "$port")
 		nb=$(newest_backup "$site")
+		whole=$(newest_whole_backup "$site")
 		cs=$(checked_since "$(backup_dir "$site")")
 		closed=''
 		if [[ -e $(maintenance_file "$site") || -L $(maintenance_file "$site") ]]; then closed=1; fi
 		if ((json)); then
 			usage=$(site_usage "$site" "$show") || usage='{}'
 			obj=$(jq -nc --argjson usage "$usage" --arg site "$site" --arg domain "$host" --arg unit "$unit" \
-				--arg version "$(base "$ver")" --arg code "$ready" --arg nb "$(base "$nb")" --arg cs "$cs" \
+				--arg version "$(base "$ver")" --arg code "$ready" --arg nb "$(base "$nb")" --arg nw "$(base "${whole:--}")" --arg cs "$cs" \
 				--argjson care "$(care_json "$site")" \
 				'{site: $site, domain: $domain, unit: $unit,
 				  version: (if $version == "-" then null else $version end),
 				  ready: ($code == "200"),
 				  newest_backup: (if $nb == "-" then null else $nb end),
+				  newest_whole_backup: (if $nw == "-" then null else $nw end),
 				  checked_since: (if $cs == "" then null else $cs end),
 				  care: $care}
 				+ (if $usage == {} then {} else {usage: $usage} end)')
@@ -1391,6 +1551,9 @@ cmd_status() {
 			objs+=$obj$'\n'
 		else
 			printf '%-14s %-24s %-10s %-22s %-6s %-28s %s\n' "$site" "$host" "$unit" "$(base "$ver")" "$ready" "$(base "$nb")" "${cs:-none yet}"
+			if [[ $nb != - && -n $nb && $nb != "$whole" ]]; then
+				say "  $site: the newest backup is the database only; the newest whole one: $(base "${whole:--}")"
+			fi
 			if [[ -n $closed ]]; then
 				echo "  MAINTENANCE: $site is CLOSED to visitors ($(maintenance_file "$site")). With no upgrade running, restart karb@$site to open it (an unfinished upgrade is undone)."
 			fi
@@ -1465,8 +1628,8 @@ cmd_upgrade() {
 	fi
 	say "$site NOT READY on $(basename "$next"): rolling back to $(basename "$prev") and $pre"
 	"$SYSTEMCTL" stop "karb@$site.service" || true
-	put_database "$site" "$pre"
-	point "$site" "$prev"
+	put_database "$site" "$pre" "$prev" ||
+		die "the way back is half done and $site stays stopped: run karb-ctl upgrade-recover $site"
 	"$SYSTEMCTL" start "karb@$site.service" || true
 	if wait_ready "$port"; then
 		die "upgrade failed and was rolled back; $site runs $(basename "$prev") again (journalctl -u karb@$site)"
@@ -1579,8 +1742,7 @@ turns_visitors_away() { # turns_visitors_away <host> <port>
 # running the new program; it has been closed since the backup.
 restore_previous() { # restore_previous <site> <prev> <next> <backup>
 	[[ -x $2 && -f $4 ]] || return 1
-	(put_database "$1" "$4") || return 1
-	point "$1" "$2" || return 1
+	(put_database "$1" "$4" "$2") || return 1
 	write_job "$1" restored "$2" "$3" "$4"
 }
 
@@ -1661,9 +1823,14 @@ lock_upgrade() {
 recover_before_start() {
 	local site=$1 phase='' prev='' next='' pre=''
 	valid_site "$site"
-	[[ -e $(job_file "$site") ]] || is_closed "$site" || return 0
+	[[ -e $(job_file "$site") || -e $(swap_file "$site") ]] || is_closed "$site" || return 0
 	lookup "$site" >/dev/null
 	lock_upgrade "$site" -n || return 0
+	if [[ -e $(swap_file "$site") ]]; then
+		say "$site: finishing an interrupted restore or rollback"
+		finish_swap "$site" ||
+			die "$(swap_file "$site") could not be finished; $site does not start over a half-done swap: run karb-ctl upgrade-recover $site"
+	fi
 	if [[ -e $(job_file "$site") ]]; then
 		read_job "$site" || die "unreadable $(job_file "$site"); $site stays closed"
 		if was_opened "$site" "$phase" "$next"; then
@@ -1690,6 +1857,17 @@ cmd_upgrade_recover() {
 	[[ $# -eq 1 ]] || usage
 	lookup "$site" >/dev/null || exit "$E_REFUSED"
 	lock_upgrade "$site" -w 60 || refuse "another run holds $(upgrade_lock "$site")"
+	if [[ -e $(swap_file "$site") ]]; then
+		say "$site: finishing an interrupted restore or rollback"
+		"$SYSTEMCTL" stop "karb@$site.service" || true
+		finish_swap "$site" || die "$(swap_file "$site") could not be finished; $site stays stopped"
+		if ! is_suspended "$site"; then
+			"$SYSTEMCTL" start "karb@$site.service" || true
+			wait_ready "$(lookup "$site" | cut -d' ' -f2)" || die "$site is not ready (journalctl -u karb@$site)"
+		fi
+		say "$site: the restore or rollback is finished"
+		[[ -e $(job_file "$site") ]] || return 0
+	fi
 	if [[ ! -e $(job_file "$site") ]]; then
 		say "$site has no unfinished upgrade"
 		return
@@ -1775,35 +1953,52 @@ cmd_backup() {
 RESTORE_HOLD=''
 
 # A restore that fails half way leaves the site stopped: says what state it is
-# in and the command that goes on. $1 is what happened, $2 --damaged or empty.
-# Uses cmd_restore's variables. The chosen set is put back beside itself if the
-# safety backup rotated it away, so that the command finds it.
+# in and the command that goes on. $1 is what happened. Uses cmd_restore's
+# variables. The chosen set is put back beside itself if the safety backup
+# rotated it away, so that it is not lost.
 stop_mid_restore() {
 	local held name
 	for held in "karb.db:$file" "files.tar:$files"; do
 		name=${held#*:}
 		[[ -z $name || -f $name ]] || ln "$RESTORE_HOLD/${held%%:*}" "$name" || say "WARNING: $name could not be kept"
 	done
-	die "$site is STOPPED: $1. Nothing was deleted: what was there is in $dir as *.before-$stamp. Fix the cause shown above, then run: karb-ctl restore $site $file${2:+ $2}"
+	die "$site is STOPPED: $1. Nothing was deleted: what was there is in $dir as *.before-$stamp. Fix the cause shown above, then run: karb-ctl upgrade-recover $site"
 }
 
 cmd_restore() {
-	local site=$1 file=$2 damaged=${3:-} hp port dir files='' stage='' sums='' stamp rc=0
+	local site=$1 file=$2 hp port dir files='' stage='' sums='' stamp rc=0 damaged='' database_only='' flag
+	shift 2
+	for flag; do
+		case $flag in
+		--damaged) damaged=$flag ;;
+		--database-only) database_only=$flag ;;
+		*) usage ;;
+		esac
+	done
 	hp=$(lookup "$site")
 	no_pending_job "$site"
 	port=${hp#* }
-	[[ -z $damaged || $damaged == --damaged ]] || usage
 	[[ -f $file ]] || die "no backup at $file"
 	is_sqlite "$file" || die "$file is not a SQLite database"
 	dir=$(data_dir "$site")
 	[[ -d $dir ]] || die "no data directory at $dir"
 	if [[ $file == *.db && -f $(files_of "$file") ]]; then files=$(files_of "$file"); fi
 	if [[ $file == *.db && -f $(sums_of "$file") ]]; then sums=$(sums_of "$file"); fi
+	# A backup is good when it is whole. Said before anything is touched.
+	if [[ -z $files && -z $database_only ]]; then
+		die "nothing was changed: $file has no files archive beside it ($(files_of "$file") is missing), so storage, engine, themes and apps would stay as they are now. The newest whole backup: $(newest_whole_backup "$site" | grep . || echo 'none'). To restore the database alone: karb-ctl restore $site $file --database-only${damaged:+ $damaged}"
+	fi
+	if [[ -n $database_only ]]; then
+		files=''
+		say "--database-only: storage, engine, themes and apps stay as they are now"
+	fi
 	RESTORE_HOLD=$(mktemp -d "$KARB_STATE/.karb-restore.XXXXXX")
 	trap 'rm -rf "$RESTORE_HOLD"' EXIT
 	hold "$file" "$RESTORE_HOLD/karb.db"
 	[[ -z $sums ]] || check_sum "$sums" "$file" "$RESTORE_HOLD/karb.db"
 	check_database "$RESTORE_HOLD/karb.db" "$file" "$damaged"
+	need_guard "$site"
+	lock_upgrade "$site" -w 60 || die "another run holds $(upgrade_lock "$site")"
 	if [[ -n $files ]]; then
 		hold "$files" "$RESTORE_HOLD/files.tar"
 		[[ -z $sums ]] || check_sum "$sums" "$files" "$RESTORE_HOLD/files.tar"
@@ -1816,7 +2011,7 @@ cmd_restore() {
 		# In a subshell: a failed backup must not end the run before the message.
 		(take_backup "$site") >/dev/null || rc=$?
 		((rc == 0 || rc == DB_ONLY)) ||
-			die "no safety backup, so nothing was changed. If the current database is damaged, run: karb-ctl restore $site $file --damaged"
+			die "no safety backup, so nothing was changed. If the current database is damaged, run: karb-ctl restore $site $file --damaged${database_only:+ $database_only}"
 		# The safety backup counts as one more archive, so it may have pushed
 		# the chosen one out: it goes back beside its database copy.
 		if [[ -n $files && -f $file && ! -e $files ]]; then
@@ -1829,27 +2024,23 @@ cmd_restore() {
 		die "could not unpack $files (is the disk full?); nothing was changed"
 	fi
 	stamp=$(aside_stamp "$dir")
-	if ! put_database "$site" "$RESTORE_HOLD/karb.db" "$stamp"; then
-		[[ -z $stage ]] || rm -rf "$stage"
-		# With the live database moved away a start would make an empty one,
-		# and a safety backup has nothing to copy.
-		if [[ -e $dir/karb.db.before-$stamp ]]; then
-			stop_mid_restore "the live database was moved aside and $file could not be put in its place" --damaged
-		fi
+	if ! stage_database "$site" "$RESTORE_HOLD/karb.db" || ! begin_swap "$site" "$stamp" '' "$stage" ''; then
+		rm -rf "$dir/karb.db.tmp" "$(swap_file "$site")" ${stage:+"$stage"}
 		"$SYSTEMCTL" start "karb@$site.service" || true
 		die "could not put $file in place; nothing was replaced and $site was started again"
 	fi
-	if [[ -n $stage ]] && ! swap_files "$stage" "$dir" "$stamp"; then
-		rm -rf "$stage"
-		stop_mid_restore "the database is restored from $file, but the files are only partly replaced" "$damaged"
+	if ! finish_swap "$site"; then
+		[[ ! -e $dir/karb.db.tmp ]] ||
+			stop_mid_restore "$file is not yet in place of the database, which is as it was"
+		stop_mid_restore "the database is restored from $file, but the files are only partly replaced"
 	fi
 	"$SYSTEMCTL" start "karb@$site.service" || true
 	wait_ready "$port" || die "$site is not ready after the restore (journalctl -u karb@$site)"
 	if [[ -n $damaged ]]; then
-		say "NOT saved: there is no safety backup of the database that was replaced. Its files, as they were, are $dir/karb.db*.before-$stamp: keep them"
+		say "NOT saved: there is no safety backup of the database that was replaced. Its files, as they were, are $dir/karb.db.before-$stamp*: keep them"
 	fi
 	if [[ -z $files ]]; then
-		say "this backup has no files archive: storage, engine, themes and apps were NOT restored and are as they were"
+		say "the database only: storage, engine, themes and apps were NOT restored and are as they were"
 	fi
 	# The day this site's backup was last proven by putting it back.
 	if ! { mkdir -p "$KARB_STATE/karb-care/$site" && date -u +%Y-%m-%dT%H:%M:%SZ >"$KARB_STATE/karb-care/$site/restored"; }; then
@@ -1909,10 +2100,149 @@ cmd_smoke() {
 	say "smoke: $site ok on $(basename "$(current_version "$site")")"
 }
 
-# Puts back the version and database from before the last successful
-# upgrade. Writes made since that upgrade are in the database moved aside.
+# --- the way back ------------------------------------------------------------
+
+# A proof that the program `$2` may run on a database the program `$3` has used,
+# written by the there-and-back check when it passed for exactly these two
+# files. Lines: `there-and-back 1`, `old <sha256>`, `new <sha256>`, then one
+# `unread <sentence>` for each thing the old program does not show.
+proof_of() { echo "$KARB_LIB/proofs/$(sha256 "$1")-$(sha256 "$2")"; }
+
+# The migrations the database has and the copy from before the upgrade did
+# not: the old program does not know them. Prints them; fails when unreadable.
+# Both are read from copies, so that nothing is created beside the live one.
+newer_migrations() { # newer_migrations <data dir> <pre-upgrade copy>
+	local tmp rc=0
+	tmp=$(mktemp -d "$KARB_STATE/.karb-way.XXXXXX") || return 1
+	cp "$1/karb.db" "$tmp/now.db" || rc=1
+	if [[ -e $1/karb.db-wal ]]; then cp "$1/karb.db-wal" "$tmp/now.db-wal" || rc=1; fi
+	cp "$2" "$tmp/before.db" || rc=1
+	((rc != 0)) || "$KARB_PYTHON" -I -c 'import sqlite3, sys
+def applied(path):
+    return {r[0] for r in sqlite3.connect(path).execute("SELECT version FROM _sqlx_migrations")}
+print(" ".join(str(v) for v in sorted(applied(sys.argv[1]) - applied(sys.argv[2]))))' "$tmp/now.db" "$tmp/before.db" || rc=1
+	rm -rf "$tmp"
+	return "$rc"
+}
+
+# Whether the old program may run on the present database, found out now. Sets
+# WHY when not, UNREAD (lines) when so.
+# NO_PROOF is set when a proof, and only a proof, is what is missing.
+WHY='' UNREAD='' NO_PROOF=''
+may_go_back() { # may_go_back <site> <prev> <next> <pre>
+	local newer proof line first='' old='' new=''
+	WHY='' UNREAD='' NO_PROOF=''
+	if ! newer=$(newer_migrations "$(data_dir "$1")" "$4"); then
+		WHY="the database could not be read to see which migrations it carries"
+		return 1
+	fi
+	if [[ -n $newer ]]; then
+		WHY="the database carries migrations $(basename "$2") does not know ($newer)"
+		return 1
+	fi
+	proof=$(proof_of "$2" "$3")
+	NO_PROOF=1
+	if [[ ! -f $proof ]]; then
+		WHY="there is no there-and-back proof for $(basename "$2") and $(basename "$3") (wanted $proof)"
+		return 1
+	fi
+	while IFS= read -r line || [[ -n $line ]]; do
+		if [[ -z $first ]]; then first=$line; continue; fi
+		case $line in
+		'old '*) old=${line#old } ;;
+		'new '*) new=${line#new } ;;
+		'unread '*) UNREAD+=${line#unread }$'\n' ;;
+		esac
+	done <"$proof"
+	if [[ $first != 'there-and-back 1' || $old != "$(sha256 "$2")" || $new != "$(sha256 "$3")" ]]; then
+		WHY="$proof is not a proof for these two programs"
+		return 1
+	fi
+}
+
+# Whether the program $2 can read this site's config, asked of that program:
+# `status` reads the config before anything else, changes nothing, and ends
+# with an `overall` line when it got that far. Sets WHY when it did not.
+old_reads_config() { # old_reads_config <site> <program>
+	local out said
+	out=$(RUN_BIN=$2 run_as_site "$1" status --config "$KARB_ETC/$1.toml" 2>&1) || true
+	grep -q '^overall ' <<<"$out" && return 0
+	said=$(grep -m1 . <<<"$out" || echo 'it said nothing')
+	WHY="$(basename "$2") cannot read $KARB_ETC/$1.toml: ${said#Error: parsing config *: }"
+	return 1
+}
+
+# Whether anything was written since the copy $2 was taken: the event log, and
+# what the outbox has sent or tried (going back would send it again). Prints
+# `same` only when both are as in the copy.
+written_since() { # written_since <data dir> <copy>
+	local tmp rc=0
+	tmp=$(mktemp -d "$KARB_STATE/.karb-way.XXXXXX") || return 1
+	cp "$1/karb.db" "$tmp/now.db" || rc=1
+	if [[ -e $1/karb.db-wal ]]; then cp "$1/karb.db-wal" "$tmp/now.db-wal" || rc=1; fi
+	cp "$2" "$tmp/before.db" || rc=1
+	((rc != 0)) || "$KARB_PYTHON" -I -c 'import sqlite3, sys
+def marks(path):
+    db = sqlite3.connect(path)
+    return (sorted(db.execute("SELECT id FROM event_log")),
+            sorted(db.execute("SELECT id, status, attempts FROM outbox")))
+print("same" if marks(sys.argv[1]) == marks(sys.argv[2]) else "written")' "$tmp/now.db" "$tmp/before.db" || rc=1
+	rm -rf "$tmp"
+	return "$rc"
+}
+
+# The plain way back is refused: what state the site is in, what would allow it,
+# and the way over the backup last, with what it costs.
+refuse_plain() { # refuse_plain <site> <prev> <next> <pre>
+	local state='is not running (this command did not stop it)' at
+	[[ $("$SYSTEMCTL" is-active "karb@$1.service" 2>/dev/null || true) != active ]] || state='is running'
+	at=$(basename "$4" .db)
+	[[ $at =~ ^karb-([0-9]{4})([0-9]{2})([0-9]{2})T([0-9]{2})([0-9]{2}) ]] &&
+		at="${BASH_REMATCH[1]}-${BASH_REMATCH[2]}-${BASH_REMATCH[3]} ${BASH_REMATCH[4]}:${BASH_REMATCH[5]} UTC"
+	say "nothing was changed and $1 $state: $WHY."
+	if [[ -n $NO_PROOF ]]; then
+		say "To keep everything, this pair needs its proof. A release that passed carries it as $(basename "$3").proof-<sha256 of the old program>: copy that file to $(proof_of "$2" "$3")"
+		say "Without one, on a checkout of the new release: scripts/there-and-back --old=$2 --new=$3 writes it when every pack passes. Then run karb-ctl rollback $1 again."
+	fi
+	die "Last resort: karb-ctl rollback $1 --with-backup (goes back over the backup, loses everything entered since $at)"
+}
+
+# What the site loses when the copy $2 takes the database's place. Counts.
+newer_than() { # newer_than <data dir> <copy>
+	local tmp rc=0
+	tmp=$(mktemp -d "$KARB_STATE/.karb-way.XXXXXX") || return 1
+	cp "$1/karb.db" "$tmp/now.db" || rc=1
+	if [[ -e $1/karb.db-wal ]]; then cp "$1/karb.db-wal" "$tmp/now.db-wal" || rc=1; fi
+	cp "$2" "$tmp/before.db" || rc=1
+	((rc != 0)) || "$KARB_PYTHON" -I -c 'import sqlite3, sys
+now, before = (sqlite3.connect(p) for p in sys.argv[1:3])
+def rows(db, table):
+    if not db.execute("SELECT 1 FROM sqlite_master WHERE type=\"table\" AND name=?", (table,)).fetchone():
+        return {}
+    return {r[0]: r for r in db.execute("SELECT * FROM " + table)}
+def count(table, changed):
+    a, b = rows(now, table), rows(before, table)
+    return sum(1 for k, v in a.items() if k not in b or (changed and b[k] != v))
+print("%d bookings, %d orders, %d enquiries, %d new or changed pages and posts" % (
+    count("appointments_booking", False), count("shop_shop_order", False), count("leads_lead", False),
+    count("site_page", True) + count("site_post", True)))' "$tmp/now.db" "$tmp/before.db" || rc=1
+	rm -rf "$tmp"
+	return "$rc"
+}
+
+# An automatic call never takes the way over the backup: the site is closed
+# and a person decides.
+close_for_a_person() { # close_for_a_person <site> <what happened>
+	(cmd_suspend "$1") || "$SYSTEMCTL" disable --now "karb@$1.service" || true
+	die "$1 is CLOSED: $2. Nothing of its data was changed. A person decides: karb-ctl resume $1 opens it on the program it has now; karb-ctl rollback $1 --with-backup goes back over the backup from before the upgrade"
+}
+
+# Goes back to the program from before the last successful upgrade and keeps
+# the present database, when that can be shown to be safe; otherwise changes
+# nothing. --with-backup puts the pre-upgrade database back too, after saying
+# what that loses. --auto is what `deploy` passes.
 cmd_rollback() {
-	local site=$1 hp port f prev pre next cur
+	local site=$1 how=${2:-} hp port f prev pre next cur stamp lost at
 	hp=$(lookup "$site")
 	no_pending_job "$site"
 	port=${hp#* }
@@ -1921,13 +2251,69 @@ cmd_rollback() {
 	{ read -r prev && read -r pre && read -r next; } <"$f" || die "unreadable $f"
 	[[ -x $prev && -f $pre ]] || die "$f points at a missing version or backup"
 	cur=$(current_version "$site")
-	[[ $cur == "$next" ]] || die "$site runs $(base "$cur"), not $(basename "$next") from its last upgrade: nothing to roll back"
-	say "$site: rolling back $(basename "$cur") -> $(basename "$prev") with $pre"
+	# Already on the previous program with the record unused: a run that was
+	# cut before it saw the site ready. It goes on.
+	[[ $cur == "$next" || $cur == "$prev" ]] ||
+		die "$site runs $(base "$cur"), not $(basename "$next") from its last upgrade: nothing to roll back"
+	# Before anything is stopped, on either way back.
+	if ! old_reads_config "$site" "$prev"; then
+		[[ $how != --auto ]] || close_for_a_person "$site" "it cannot go back by itself: $WHY"
+		die "nothing was changed: $WHY. Take that out of the file, then run karb-ctl rollback again"
+	fi
+
+	# By itself, without a proof: over the backup only when nothing was written
+	# since it was taken, so that nothing is lost. Looked at with the site stopped.
+	if [[ $how == --auto ]] && ! may_go_back "$site" "$prev" "$next" "$pre"; then
+		(need_guard "$site") || close_for_a_person "$site" "it cannot go back by itself: $WHY"
+		lock_upgrade "$site" -w 60 || die "another run holds $(upgrade_lock "$site")"
+		"$SYSTEMCTL" stop "karb@$site.service" || true
+		[[ $(written_since "$(data_dir "$site")" "$pre") == same ]] ||
+			close_for_a_person "$site" "it cannot go back by itself: $WHY; and something was written since the backup, or it could not be read"
+		say "$site: $WHY; nothing was written since the backup, so going back with it loses nothing"
+		how=--with-backup
+	fi
+
+	if [[ $how != --with-backup ]]; then
+		may_go_back "$site" "$prev" "$next" "$pre" || refuse_plain "$site" "$prev" "$next" "$pre"
+		lock_upgrade "$site" -w 60 || die "another run holds $(upgrade_lock "$site")"
+		say "$site: rolling back $(basename "$cur") -> $(basename "$prev"); the database stays"
+		"$SYSTEMCTL" stop "karb@$site.service" || true
+		point "$site" "$prev"
+		"$SYSTEMCTL" start "karb@$site.service" || true
+		if ! wait_ready "$port" || ! (cmd_smoke "$site"); then
+			"$SYSTEMCTL" stop "karb@$site.service" || true
+			point "$site" "$next"
+			[[ $how != --auto ]] || close_for_a_person "$site" "$(basename "$prev") does not serve it either"
+			"$SYSTEMCTL" start "karb@$site.service" || true
+			die "$(basename "$prev") does not serve this site: it is on $(basename "$next") again, with its database untouched. Last resort: karb-ctl rollback $site --with-backup (loses everything entered since the upgrade)"
+		fi
+		mv "$f" "$f.used-$(date -u +%Y%m%dT%H%M%SZ)"
+		say "$site runs $(basename "$prev") again, with everything written since the upgrade"
+		while IFS= read -r at; do
+			[[ -z $at ]] || say "not shown until the next update: $at"
+		done <<<"$UNREAD"
+		return
+	fi
+
+	need_guard "$site"
+	lock_upgrade "$site" -w 60 || die "another run holds $(upgrade_lock "$site")"
 	"$SYSTEMCTL" stop "karb@$site.service" || true
-	put_database "$site" "$pre"
-	point "$site" "$prev"
+	if ! lost=$(newer_than "$(data_dir "$site")" "$pre"); then
+		"$SYSTEMCTL" start "karb@$site.service" || true
+		die "nothing was changed: what the backup would lose could not be counted (a damaged database is restored with: karb-ctl restore $site $pre --database-only --damaged)"
+	fi
+	at=$(basename "$pre" .db)
+	say "$site: the backup is of ${at#karb-}. Newer than it, and gone from the site after this: $lost"
+	say "$site: rolling back $(basename "$cur") -> $(basename "$prev") with $pre"
+	stamp=$(aside_stamp "$(data_dir "$site")")
+	if ! stage_database "$site" "$pre" || ! begin_swap "$site" "$stamp" "$prev" '' "$f"; then
+		rm -f "$(data_dir "$site")/karb.db.tmp" "$(swap_file "$site")"
+		"$SYSTEMCTL" start "karb@$site.service" || true
+		die "could not put $pre in place; nothing was replaced and $site was started again"
+	fi
+	finish_swap "$site" ||
+		die "the rollback is half done and $site stays stopped: run karb-ctl upgrade-recover $site"
 	say "the database goes back; files in $FILE_DIRS stay as they are"
-	mv "$f" "$f.used-$(date -u +%Y%m%dT%H%M%SZ)"
 	"$SYSTEMCTL" start "karb@$site.service" || true
 	wait_ready "$port" || die "$site is not ready after the rollback: look at journalctl -u karb@$site now"
 	say "$site runs $(basename "$prev") again"
@@ -1941,7 +2327,7 @@ cmd_deploy() {
 	(cmd_upgrade "$site" "$bin" "$label") || exit 4
 	if ! (cmd_smoke "$site" "$version"); then
 		say "smoke failed on $site: redeploying the previous version"
-		(cmd_rollback "$site") || exit 6
+		(cmd_rollback "$site" --auto) || exit 6
 		die "deploy of $label to $site failed its smoke test and was rolled back"
 	fi
 	say "deployed $label to $site"
@@ -2487,11 +2873,11 @@ upgrade) (($# == 2 || $# == 3)) || usage; cmd_upgrade "$@" ;;
 upgrade-release) (($# == 2)) || usage; cmd_upgrade_release "$@" ;;
 upgrade-recover) (($# == 1 || $# == 2)) || usage; cmd_upgrade_recover "$@" ;;
 backup) (($# == 1)) || usage; cmd_backup "$@" ;;
-restore) (($# == 2 || $# == 3)) || usage; cmd_restore "$@" ;;
+restore) (($# >= 2 && $# <= 4)) || usage; cmd_restore "$@" ;;
 remove) (($# == 1)) || usage; cmd_remove "$@" ;;
 exec) (($# >= 2)) || usage; cmd_exec "$@" ;;
 smoke) (($# == 1 || $# == 2)) || usage; cmd_smoke "$@" ;;
-rollback) (($# == 1)) || usage; cmd_rollback "$@" ;;
+rollback) (($# == 1 || $# == 2)) && [[ ${2:---with-backup} == --with-backup ]] || usage; cmd_rollback "$@" ;;
 deploy) (($# == 3 || $# == 4)) || usage; cmd_deploy "$@" ;;
 suspend) (($# == 1)) || usage; cmd_suspend "$@" ;;
 resume) (($# == 1)) || usage; cmd_resume "$@" ;;

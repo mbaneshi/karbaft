@@ -46,11 +46,24 @@ serve)
 	db=$KARB_STATE/karb/$2/karb.db
 	mkdir -p "$(dirname "$db")"
 	[[ -f $db ]] || echo "SQLite format 3" >"$db"
-	echo "migrated by $name" >>"$db"
+	if [[ $(head -c 16 "$db" | od -An -tx1 | tr -d ' \n') == *00 ]]; then
+		[[ ! -f $STUB/writes-$name ]] || python3 -I -c 'import sqlite3, sys, uuid
+c = sqlite3.connect(sys.argv[1]); c.execute("INSERT INTO event_log VALUES (?)", (str(uuid.uuid4()),)); c.commit()' "$db"
+	else
+		echo "migrated by $name" >>"$db"
+	fi
 	[[ $mode == broken ]] || touch "$STUB/ready/$2" ;;
 --version) echo "karb ${version#v}" ;;
 health) [[ -f $STUB/ready/$(site_of "$3") ]] ;;
 audit) [[ $mode != badaudit ]] && echo "ok: 1 events" ;;
+status)
+	# v0.2.0 does not know the `currency` key, as v0.18.35 does not.
+	n=$(grep -n -m1 '^currency' "$3" | cut -d: -f1 || true)
+	if [[ -n $n && $version == v0.2.0 ]]; then
+		echo "Error: parsing config $3: line $n: unknown field \`currency\`, expected one of \`data_dir\`" >&2
+		exit 1
+	fi
+	echo "overall    healthy" ;;
 keycheck) [[ $(cat "$CREDENTIALS_DIRECTORY/keys_kavenegar.key") == KEY ]] ;;
 pack)
 	if [[ $2 == directions ]]; then
@@ -65,6 +78,13 @@ pack)
 esac
 EOF
 	chmod +x "$T/$1.bin"
+}
+# What there-and-back writes when an old and a new program passed: prove <old> <new>.
+prove() {
+	local o n
+	o=$(sha256sum "$1" | cut -c1-64) n=$(sha256sum "$2" | cut -c1-64)
+	mkdir -p "$KARB_LIB/proofs"
+	printf 'there-and-back 1\nold %s\nnew %s\nunread %s\n' "$o" "$n" 'the currency row' >"$KARB_LIB/proofs/$o-$n"
 }
 mkbin v1
 mkbin v2
@@ -396,13 +416,133 @@ check "broken tag: pre-upgrade database back" [ "$(db beta)" = "$(printf '%s\nmi
 check "deploy of a broken tag fails" not run deploy beta "$T/t030.bin" v0.3.0 v0.3.0
 check "deploy of a broken tag leaves v0.2.0" [ "$(link beta)" = "$KARB_LIB/versions/karb-v0.2.0" ]
 before=$(db beta)
-check "deploy that fails its smoke" not run deploy beta "$T/t040.bin" v0.4.0 v0.4.0
-check "it redeployed the previous version" grep -q 'redeploying the previous version' "$T/out"
-check "smoke failure: back on v0.2.0" [ "$(link beta)" = "$KARB_LIB/versions/karb-v0.2.0" ]
-check "smoke failure: pre-upgrade database back" [ "$(db beta)" = "$(printf '%s\nmigrated by t020' "$before")" ]
-check "smoke failure: the newer database kept aside" grep -lq 'migrated by t040' "$KARB_STATE/karb/beta/"karb.db.before-*
-check "beta ready after the rollback" [ -f "$T/ready/beta" ]
+# No proof for the pair: an automatic call takes no backup, it closes the site.
+check "deploy that fails its smoke, no proof" not run deploy beta "$T/t040.bin" v0.4.0 v0.4.0
+check "no proof, unreadable log: not taken for unwritten" grep -q 'something was written since the backup, or it could not be read' "$T/out"
+check "no proof: says the site is closed and why" grep -q 'beta is CLOSED: it cannot go back by itself: there is no there-and-back proof' "$T/out"
+check "no proof: the database is as the new program left it" [ "$(db beta)" = "$(printf '%s\nmigrated by t040' "$before")" ]
+check "no proof: the site is off" grep -q 'disable --now karb@beta.service' "$T/log"
+check "no proof: a person's rollback changes nothing" not run rollback beta
+check "no proof: and says so" grep -q 'nothing was changed and beta is not running (this command did not stop it): there is no there-and-back proof' "$T/out"
+check "no proof: nor did it" [ "$(link beta)" = "$KARB_LIB/versions/karb-v0.4.0" ]
+# The named way: over the backup, after saying what that loses.
+check "rollback over the backup, named" run rollback beta --with-backup
+check "it says what is newer than the backup" grep -q 'Newer than it, and gone from the site after this:' "$T/out"
+check "over the backup: back on v0.2.0" [ "$(link beta)" = "$KARB_LIB/versions/karb-v0.2.0" ]
+check "over the backup: the database from before" [ "$(db beta)" = "$(printf '%s\nmigrated by t020' "$before")" ]
+check "over the backup: the newer one kept aside" grep -lq 'migrated by t040' "$KARB_STATE/karb/beta/"karb.db.before-*
 check "rollback is used once" not run rollback beta
+check "resume after it" run resume beta
+
+# There, back and there again, with a proof: nothing written is lost.
+check "upgrade to t050" run upgrade beta "$T/t050.bin" v0.5.0
+prove "$KARB_LIB/versions/karb-v0.2.0" "$KARB_LIB/versions/karb-v0.5.0"
+echo 'order after the update' >>"$KARB_STATE/karb/beta/karb.db"
+check "rollback with a proof" run rollback beta
+check "back: on v0.2.0" [ "$(link beta)" = "$KARB_LIB/versions/karb-v0.2.0" ]
+check "back: what was written since the update is there" grep -q 'order after the update' "$KARB_STATE/karb/beta/karb.db"
+check "back: says what the old version will not show" grep -q 'not shown until the next update: the currency row' "$T/out"
+echo 'order written by the old version' >>"$KARB_STATE/karb/beta/karb.db"
+check "there again" run upgrade beta "$T/t050.bin" v0.5.0
+check "there again: both orders are there" [ "$(grep -c '^order ' "$KARB_STATE/karb/beta/karb.db")" = 2 ]
+check "there again: and it can go back again" run rollback beta
+check "... still with both" [ "$(grep -c '^order ' "$KARB_STATE/karb/beta/karb.db")" = 2 ]
+# A config line the old program does not know: said before anything is stopped.
+check "upgrade to t050 again" run upgrade beta "$T/t050.bin" v0.5.0
+cp "$KARB_ETC/beta.toml" "$T/beta.toml.keep"
+echo 'currency = "IRR"' >>"$KARB_ETC/beta.toml"
+line=$(grep -c '' "$KARB_ETC/beta.toml")
+for how in '' --with-backup; do
+	: >"$T/log"
+	before=$(db beta)
+	check "config ${how:-rollback}: refused" not run rollback beta $how
+	check "config ${how:-rollback}: names the line" grep -q "nothing was changed: karb-v0.2.0 cannot read .*beta.toml: line $line: unknown field .currency." "$T/out"
+	check "config ${how:-rollback}: not stopped" not grep -qE '(stop|disable).* karb@beta' "$T/log"
+	check "config ${how:-rollback}: program and database as they were" [ "$(link beta)" = "$KARB_LIB/versions/karb-v0.5.0" -a "$(db beta)" = "$before" ]
+done
+cp "$T/beta.toml.keep" "$KARB_ETC/beta.toml"
+check "config: with the line out it goes back" run rollback beta
+# The same when a deploy would go back by itself: closed, for a person.
+echo 'currency = "IRR"' >>"$KARB_ETC/beta.toml"
+prove "$KARB_LIB/versions/karb-v0.2.0" "$T/t040.bin"
+check "config: a failed deploy does not go back" not run deploy beta "$T/t040.bin" v0.4.0 v0.4.0
+check "config: closed, and says why" grep -q 'beta is CLOSED: .*cannot read .*currency' "$T/out"
+check "config: still the new program" [ "$(link beta)" = "$KARB_LIB/versions/karb-v0.4.0" ]
+cp "$T/beta.toml.keep" "$KARB_ETC/beta.toml"
+check "config: resume" run resume beta
+check "config: and back by hand" run rollback beta --with-backup
+# The refusal: nothing changed and running, where a proof comes from, the backup last.
+check "upgrade to t050 for the refusal" run upgrade beta "$T/t050.bin" v0.5.0
+p=$KARB_LIB/proofs/$(sha256sum "$KARB_LIB/versions/karb-v0.2.0" | cut -c1-64)-$(sha256sum "$KARB_LIB/versions/karb-v0.5.0" | cut -c1-64)
+rm -f "$p"
+check "refusal: refused" not run rollback beta
+check "refusal: first that nothing changed and the site runs" grep -q 'nothing was changed and beta is running' "$T/out"
+check "refusal: then how to get the proof" grep -q 'there-and-back --old=.*karb-v0.2.0 --new=.*karb-v0.5.0' "$T/out"
+check "refusal: the backup last, and its cost" eval 'tail -n 1 "$T/out" | grep -q -- "rollback beta --with-backup .* loses everything entered since [0-9-]* [0-9:]* UTC"'
+check "refusal: the named way works" run rollback beta --with-backup
+# A proof that came with the release is installed with the program.
+o=$(sha256sum "$KARB_LIB/versions/karb-v0.2.0" | cut -c1-64)
+cp "$T/t020.bin" "$T/rel.bin"; echo '# a release' >>"$T/rel.bin"
+n=$(sha256sum "$T/rel.bin" | cut -c1-64)
+printf 'there-and-back 1\nold %s\nnew %s\n' "$o" "$n" >"$T/rel.bin.proof-$o"
+printf 'there-and-back 1\nold %s\nnew 0000\n' "$n" >"$T/rel.bin.proof-$n"
+check "release proof: upgrade" run upgrade beta "$T/rel.bin" v0.6.0
+check "release proof: installed where rollback looks" cmp -s "$T/rel.bin.proof-$o" "$KARB_LIB/proofs/$o-$n"
+check "release proof: one for another program is not installed" [ ! -e "$KARB_LIB/proofs/$n-$n" ]
+check "release proof: rollback takes it" run rollback beta
+# A migration the old program does not know refuses, proof or no proof.
+prove "$KARB_LIB/versions/karb-v0.2.0" "$KARB_LIB/versions/karb-v0.5.0"
+cp "$KARB_STATE/karb/beta/karb.db" "$T/beta.db.keep"
+realdb() { # realdb <file> <migration>...
+	rm -f "${1:?}"
+	python3 -I -c 'import sqlite3, sys
+c = sqlite3.connect(sys.argv[1])
+c.execute("CREATE TABLE _sqlx_migrations (version INTEGER)"); c.execute("CREATE TABLE event_log (id TEXT)")
+c.execute("CREATE TABLE outbox (id TEXT, status TEXT, attempts INTEGER)")
+c.executemany("INSERT INTO _sqlx_migrations VALUES (?)", [(int(v),) for v in sys.argv[2:]]); c.commit()' "$@"
+}
+check "upgrade to t050, newer migration" run upgrade beta "$T/t050.bin" v0.5.0
+pre=$(sed -n 2p "$KARB_LIB/sites/beta.previous")
+realdb "$pre" 1
+realdb "$KARB_STATE/karb/beta/karb.db" 1 2
+: >"$T/log"
+check "newer migration with a valid proof: refused" not run rollback beta
+check "newer migration: says which" grep -q 'carries migrations karb-v0.2.0 does not know (2)' "$T/out"
+check "newer migration: no proof is promised to help" not grep -q 'there-and-back --old' "$T/out"
+check "newer migration: not stopped" not grep -qE '(stop|disable).* karb@beta' "$T/log"
+check "back from it" run rollback beta --with-backup
+# A deploy whose smoke fails, without a proof: back by itself when nothing was written.
+realdb "$KARB_STATE/karb/beta/karb.db" 1
+rm -f "${KARB_LIB:?}"/proofs/*
+check "deploy, nothing written: fails" not run deploy beta "$T/t040.bin" v0.4.0 v0.4.0
+check "deploy, nothing written: says so" grep -q 'nothing was written since the backup' "$T/out"
+check "deploy, nothing written: back and open" [ "$(link beta)" = "$KARB_LIB/versions/karb-v0.2.0" -a -f "$T/ready/beta" ]
+check "deploy, nothing written: not suspended" not grep -q 'CLOSED' "$T/out"
+: >"$T/writes-t040"
+check "deploy, an event written: fails" not run deploy beta "$T/t040.bin" v0.4.0 v0.4.0
+check "deploy, an event written: closed for a person" grep -q 'beta is CLOSED: .*something was written since the backup' "$T/out"
+check "deploy, an event written: still the new program, its event kept" [ "$(link beta)" = "$KARB_LIB/versions/karb-v0.4.0" -a "$(python3 -I -c 'import sqlite3,sys; print(sqlite3.connect(sys.argv[1]).execute("select count(*) from event_log").fetchone()[0])' "$KARB_STATE/karb/beta/karb.db")" = 1 ]
+rm -f "${T:?}/writes-t040"
+check "deploy, closed: resume" run resume beta
+check "deploy, closed: and back by hand" run rollback beta --with-backup
+cp "$T/beta.db.keep" "$KARB_STATE/karb/beta/karb.db"
+check "upgrade to t050 before the pair tests" run upgrade beta "$T/t050.bin" v0.5.0
+check "and back" eval 'prove "$KARB_LIB/versions/karb-v0.2.0" "$KARB_LIB/versions/karb-v0.5.0" && run rollback beta'
+# A proof for another pair is none.
+check "upgrade to t050 once more" run upgrade beta "$T/t050.bin" v0.5.0
+p=$KARB_LIB/proofs/$(sha256sum "$KARB_LIB/versions/karb-v0.2.0" | cut -c1-64)-$(sha256sum "$KARB_LIB/versions/karb-v0.5.0" | cut -c1-64)
+sed -i 's/^new .*/new 0000/' "$p"
+check "a proof naming other programs is refused" not run rollback beta
+check "... and nothing changed" [ "$(link beta)" = "$KARB_LIB/versions/karb-v0.5.0" ]
+prove "$KARB_LIB/versions/karb-v0.2.0" "$KARB_LIB/versions/karb-v0.5.0"
+check "and back" run rollback beta
+# A deploy that fails its smoke, with a proof, goes back and keeps the data.
+prove "$KARB_LIB/versions/karb-v0.2.0" "$T/t040.bin"
+echo 'order before the deploy' >>"$KARB_STATE/karb/beta/karb.db"
+check "deploy that fails its smoke, with a proof" not run deploy beta "$T/t040.bin" v0.4.0 v0.4.0
+check "it redeployed the previous version" grep -q 'redeploying the previous version' "$T/out"
+check "with a proof: back on v0.2.0, ready" [ "$(link beta)" = "$KARB_LIB/versions/karb-v0.2.0" -a -f "$T/ready/beta" ]
+check "with a proof: what the new one wrote stays" grep -q 'migrated by t040' "$KARB_STATE/karb/beta/karb.db"
 check "deploy of a good tag" run deploy beta "$T/t020.bin" v0.2.0 v0.2.0
 check "alpha untouched by beta's deploys" [ "$(link alpha)" = "$KARB_LIB/versions/karb-v2" ]
 
@@ -824,7 +964,7 @@ check "failed database copy: backup exits 1, not 7" [ "$rc" = 1 ]
 cp "$T/phi.db" "$D/karb.db"
 check "short disk: an upgrade still goes on" env "DF=$T/bin/df-full" bash "$ctl" upgrade phi "$T/v2.bin" v2 >"$T/out" 2>&1
 echo after-upgrade >"$D/storage/objects/o/after-upgrade"
-check "rollback: works" run rollback phi
+check "rollback: works" run rollback phi --with-backup
 check "rollback: leaves newer files where they are" [ -f "$D/storage/objects/o/after-upgrade" ]
 check "rollback: says so" grep -q 'files in .* stay as they are' "$T/out"
 rm "$D/storage/objects/o/after-upgrade"
@@ -1035,7 +1175,10 @@ echo 'written by a visitor' >>"$R/karb.db"
 check "killed after it passed: stays" ends 0 upgrade-recover rel
 check "killed after it passed: ... on the new version, open" [ "$(link rel)" = "$KARB_LIB/versions/karb-v1.4.0-f.leads" -a ! -e "$mm" ]
 check "killed after it passed: ... keeps the writes" grep -q 'written by a visitor' "$R/karb.db"
+read -r was <"$KARB_LIB/sites/rel.previous"
+prove "$was" "$KARB_LIB/versions/karb-v1.4.0-f.leads"
 check "killed after it passed: ... rollback still works" run rollback rel
+check "killed after it passed: ... and the writes are still there" grep -q 'written by a visitor' "$R/karb.db"
 switched switched v1.2.0
 check "killed, broken: the next run takes it back, then upgrades" ends 0 upgrade-release rel v1.4.0
 check "killed, broken: ... says taking back" grep -q 'taking back' "$T/out"
@@ -1103,7 +1246,10 @@ check "no brand in it: the one in place stays" grep -q Partner "$D/brand/brand.t
 # A backup from before files were carried.
 cp "$set3" "$T/old.db"
 echo keep >"$D/storage/objects/o/keep"
-check "restore of a backup with no files archive" run restore phi "$T/old.db"
+check "half set: restore is refused" not run restore phi "$T/old.db"
+check "half set: says what is missing, nothing changed" grep -q 'nothing was changed: .*old.db has no files archive' "$T/out"
+check "half set: named but unknown flag" not run restore phi "$T/old.db" --database
+check "restore of a backup with no files archive" run restore phi "$T/old.db" --database-only
 check "restore: says the files were not restored" grep -q 'NOT restored' "$T/out"
 check "restore: and leaves them" [ -f "$D/storage/objects/o/keep" ]
 
@@ -1178,7 +1324,8 @@ keep 1
 backup_of >/dev/null
 echo keep >"$D/storage/objects/o/keep"
 check "keep: the older set lost its archive" [ ! -e "$(arch "$old")" -a -f "$old" ]
-check "keep: restore of a rotated set" run restore phi "$old"
+check "keep: restore of a rotated set is refused" not run restore phi "$old"
+check "keep: restore of a rotated set" run restore phi "$old" --database-only
 check "keep: says the files were not restored" grep -q 'NOT restored' "$T/out"
 check "keep: and leaves them" [ -f "$D/storage/objects/o/keep" ]
 cp "$T/ctl.env.keep" "$KARB_ETC/ctl.env"
@@ -1186,7 +1333,7 @@ cp "$T/ctl.env.keep" "$KARB_ETC/ctl.env"
 # A move that fails half way leaves the site stopped, says so, and the command
 # it prints goes on. $MV_FAILS: the move from a path matching it fails.
 mkdir -p "$T/mvbin"
-printf '#!/usr/bin/env bash\n[[ -n ${MV_FAILS:-} && $1 == $MV_FAILS ]] && { echo "mv: cannot move $1" >&2; exit 1; }\nexec %s "$@"\n' "$(command -v mv)" >"$T/mvbin/mv"
+printf '#!/usr/bin/env bash\nfrom=$1; [[ $from != -f ]] || from=$2\n[[ -n ${MV_FAILS:-} && $from == $MV_FAILS ]] && { echo "mv: cannot move $from" >&2; exit 1; }\nexec %s "$@"\n' "$(command -v mv)" >"$T/mvbin/mv"
 chmod +x "$T/mvbin/mv"
 mv_fails() { # pattern, restore arguments
 	local pat=$1
@@ -1204,10 +1351,11 @@ for part in "*/themes" "*/.restore-files.*/engine"; do
 	mv_fails "$part" "$set8"
 	check "failed move $part: exits non-zero" [ "$rc" = 1 ]
 	check "failed move $part: says the site is stopped, and what was replaced" grep -q 'phi is STOPPED: the database is restored from .*files are only partly replaced' "$T/out"
-	check "failed move $part: names the command" grep -qF "then run: karb-ctl restore phi $set8" "$T/out"
+	check "failed move $part: names the command" grep -qF "then run: karb-ctl upgrade-recover phi" "$T/out"
 	check "failed move $part: the site was left stopped" stopped
-	check "failed move $part: no staging left" [ -z "$(find "$D" -maxdepth 1 -name '.restore-*')" ]
+	check "failed move $part: another restore waits for this one" not bash "$ctl" restore phi "$set8" >/dev/null 2>&1
 	check "failed move $part: the command goes on" go_on
+	check "failed move $part: no staging left" [ -z "$(find "$D" -maxdepth 1 -name '.restore-*')" ]
 	check "failed move $part: and the files are whole" [ -f "$D/themes/active/home.html" -a -f "$D/engine/agents/drafter.toml" -a -f "$D/storage/objects/o/picture one" -a ! -e "$D/storage/objects/o/since" ]
 	rm -f "$T/ready/phi"; touch "$T/ready/phi"
 done
@@ -1217,17 +1365,39 @@ echo "$set8" >"$T/rotate"
 mv_fails "*/themes" "$set8"
 check "failed move after rotation: the chosen backup is there again" [ -f "$set8" -a -f "$(arch "$set8")" ]
 check "failed move after rotation: the command goes on" go_on
-# The database itself: nothing is started on a data directory without one.
+# The database itself: the old one stays under its name until the new one takes it.
 mv_fails "*/karb.db.tmp" "$set8"
-check "failed database move: says stopped and names --damaged" grep -qF "then run: karb-ctl restore phi $set8 --damaged" "$T/out"
+check "failed database move: says stopped" grep -q 'phi is STOPPED: .*not yet in place of the database' "$T/out"
 check "failed database move: the site was left stopped" stopped
-check "failed database move: there is no database" [ ! -e "$D/karb.db" ]
+check "failed database move: there is still a database" [ -f "$D/karb.db" ]
 check "failed database move: the command goes on" go_on
-check "failed database move: and there is one again" [ -f "$D/karb.db" ]
-# Nothing moved yet: the site is started again, as before.
-mv_fails "*/karb.db" "$set8"
-check "failed first move: nothing replaced, site started" grep -q 'nothing was replaced and phi was started again' "$T/out"
-check "failed first move: started" grep -q 'start karb@phi' "$T/log"
+check "failed database move: and nothing is pending" [ ! -e "$KARB_LIB/sites/phi.swap" -a ! -e "$D/karb.db.tmp" ]
+# Nothing committed yet: the site is started again, as before.
+mv_fails "*/phi.swap.tmp" "$set8"
+check "failed commit: nothing replaced, site started" grep -q 'nothing was replaced and phi was started again' "$T/out"
+check "failed commit: started" grep -q 'start karb@phi' "$T/log"
+check "failed commit: nothing is pending" [ ! -e "$KARB_LIB/sites/phi.swap" -a ! -e "$D/karb.db.tmp" ]
+
+# --- a set is good only when it is whole; leftovers of a killed backup --------
+B=$KARB_STATE/karb-backups/phi
+check "whole: a backup" run backup phi
+whole=$(find "$B" -name 'karb-*.db' | sort | tail -1)
+half=$B/karb-29990101T000000Z.db
+cp "$whole" "$half"
+printf '%s  %s\n' "$(sha256sum "$half" | cut -c1-64)" "${half##*/}" >"${half%.db}.sha256"
+check "whole: status" run status --json
+check "whole: status names the last whole one" [ "$(jq -r '.[] | select(.site == "phi").newest_whole_backup' "$T/out")" = "${whole##*/}" ]
+check "whole: and the newest" [ "$(jq -r '.[] | select(.site == "phi").newest_backup' "$T/out")" = "${half##*/}" ]
+check "whole: a half set is not checked" [ "$(jq -r '.[] | select(.site == "phi").checked_since' "$T/out")" = null ]
+check "whole: status says it in words" run status
+check "whole: ... database only" grep -q 'phi: the newest backup is the database only' "$T/out"
+rm -f "$half" "${half%.db}.sha256"
+for f in .karb-20200101T000000Z.db.partial .karb-20200101T000000Z.db.partial-journal .karb-29990101T000000Z.db.partial \
+	.karb-mine.db.partial karb-20200101T000000Z.db.partial.kept; do : >"$B/$f"; done
+check "leftovers: a backup" run backup phi
+check "leftovers: the older unfinished copies are gone" [ ! -e "$B/.karb-20200101T000000Z.db.partial" -a ! -e "$B/.karb-20200101T000000Z.db.partial-journal" ]
+check "leftovers: a newer one and other names stay" [ -e "$B/.karb-29990101T000000Z.db.partial" -a -e "$B/.karb-mine.db.partial" -a -e "$B/karb-20200101T000000Z.db.partial.kept" ]
+rm -f "$B"/.karb-29990101T000000Z.db.partial "$B"/.karb-mine.db.partial "$B"/karb-20200101T000000Z.db.partial.kept
 
 # --- restore over a damaged database -----------------------------------------
 set5=$(backup_of)
@@ -1243,8 +1413,8 @@ check "damaged: an unknown flag is refused" not run restore phi "$set5" --force
 check "damaged: restore with the flag" run restore phi "$set5" --damaged
 check "damaged: the database is the backup's" grep -q 'SQLite format 3' "$D/karb.db"
 check "damaged: the damaged database is kept" grep -qx CORRUPT <(for f in "$D"/karb.db.before-*; do cat "$f"; echo; done)
-check "damaged: its wal and shm are kept" [ "$(cat "$D"/karb.db-wal.before-*)" = wal -a "$(cat "$D"/karb.db-shm.before-*)" = shm ]
-check "damaged: says what was not saved and where it is" grep -q "NOT saved: .*$D/karb.db\*.before-" "$T/out"
+check "damaged: its wal and shm are kept beside it" [ "$(cat "$D"/karb.db.before-*-wal)" = wal -a "$(cat "$D"/karb.db.before-*-shm)" = shm ]
+check "damaged: says what was not saved and where it is" grep -q "NOT saved: .*$D/karb.db.before-" "$T/out"
 check "damaged: the site is ready" [ -f "$T/ready/phi" ]
 
 # --- maintenance mode: status, and recovery of an interrupted upgrade -------------
@@ -1340,12 +1510,12 @@ head -c 4096 /dev/zero | tr '\0' x | dd of="$T/page.db" bs=4096 seek=$((size / 8
 before=$(cat "$D/karb.db"; ls "$D" "$B")
 for bad in cut page; do
 	: >"$T/log"
-	check "damaged set: a $bad database is refused" not run restore phi "$T/$bad.db"
+	check "damaged set: a $bad database is refused" not run restore phi "$T/$bad.db" --database-only
 	check "damaged set: $bad: says why" grep -q 'integrity check failed); nothing was changed' "$T/out"
-	check "damaged set: $bad: with --damaged too" not run restore phi "$T/$bad.db" --damaged
+	check "damaged set: $bad: with --damaged too" not run restore phi "$T/$bad.db" --damaged --database-only
 	check "damaged set: $bad: the site was not stopped or backed up" not grep -qE '(stop|start) karb' "$T/log"
 done
-check "damaged set: a whole database passes" run restore phi "$T/good.db" --damaged
+check "damaged set: a whole database passes" run restore phi "$T/good.db" --damaged --database-only
 echo "file contents" >"$D/storage/objects/o/big"
 set7=$(backup_of)
 tar7=${set7%.db}.files.tar
@@ -1395,16 +1565,19 @@ rm "$D/engine"; mv "$D/engine.real" "$D/engine"
 # Since when the sets have checksums, as status says it.
 since() { bash "$ctl" status --json phi | jq -r '.[0].checked_since'; }
 mkdir -p "$T/held"; mv "$B"/karb-* "$T/held/"
-day() { printf 'SQLite format 3\n' >"$B/karb-$1T000000Z.db"; }
+day() { printf 'SQLite format 3\n' >"$B/karb-$1T000000Z.db"; tar -cf "$B/karb-$1T000000Z.files.tar" -T /dev/null; }
 sum() { (cd "$B" && sha256sum "$@" >"${1%.db}.sha256"); }
 day 20250101
 check "since: none yet" [ "$(since)" = null ]
 check "since: and in the table" eval 'run status phi && grep -q "none yet" "$T/out"'
-day 20250102; sum karb-20250102T000000Z.db
-day 20250103; sum karb-20250103T000000Z.db
+day 20250102; sum karb-20250102T000000Z.db karb-20250102T000000Z.files.tar
+day 20250103; sum karb-20250103T000000Z.db karb-20250103T000000Z.files.tar
 check "since: the first of the unbroken run" [ "$(since)" = 2025-01-02 ]
 check "since: in the table" eval 'run status phi && grep -q "CHECKED SINCE" "$T/out" && grep -q " 2025-01-02\$" "$T/out"'
+rm "$B/karb-20250102T000000Z.files.tar"
+check "since: an older set whose archive rotated away still counts" [ "$(since)" = 2025-01-02 ]
 tar -cf "$B/karb-20250102T000000Z.files.tar" -T /dev/null
+sum karb-20250102T000000Z.db
 check "since: a set whose sums miss its archive does not count" [ "$(since)" = 2025-01-03 ]
 day 20250104
 check "since: the newest set without sums means none" [ "$(since)" = null ]

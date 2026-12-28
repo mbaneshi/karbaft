@@ -6,6 +6,8 @@
 Description=karb home commit %i
 Requisite=karb@%i.service
 After=karb@%i.service
+# Not over a restore or rollback that is half done (see karb.service).
+AssertPathExists=!/usr/local/lib/karb/sites/%i.swap
 
 [Service]
 Type=oneshot
