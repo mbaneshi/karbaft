@@ -1,6 +1,6 @@
 GREEN: everything GitHub's `deploy` job runs, by hand on v0.18.44's head 8a78d4726: 23 of 23 steps. This doesn't replace the job for a merge.
 
-Steps read from that commit's `ci.yml` and run in its order, on Linux, in a clean folder, 09:10 to 09:30 UTC. Nothing had to be looked up on 595366a14 as a fault of the code.
+Steps read from that commit's `ci.yml` and run in its order, on Linux, in a clean folder, 09:10 to 09:22 UTC. Nothing had to be looked up on 595366a14 as a fault of the code.
 
 | Step | Result |
 |---|---|
