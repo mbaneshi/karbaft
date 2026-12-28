@@ -106,6 +106,12 @@ It is the hash of the page's HTML, which carries the new `sizes` text. On a yes:
 UPDATE_GOLDEN=1 cargo test -p karb-server --test proof_site every_proof_page_renders_stable
 ```
 
+## Checks
+
+On the code of this branch: full server suite with
+`--features mcp,charges,content,channels`, 1921 passed, 1 failed (the hash above), 2
+ignored; public-site browser suite 153 of 153; `boundary-check` passes.
+
 ## Not covered
 
 - No Safari or real phone; "without `auto`" is Chromium with the word removed.
