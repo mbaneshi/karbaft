@@ -65,6 +65,29 @@ The crate takes about 1,200 lines off the growth. **It does not stop the row fro
 is above today's number either way. The about 200 lines of CSS writing were picked by their signatures, not moved.
 
 Part B, prepared, not for merging: the kernel's circle rises 17,942 to 18,048; `Stays: kernel` +31 (the hook in
-`entity/mod.rs`). The dashboard now words the three refusals in fa, en and pt. **Not built:** FD-84's "one click takes
-the nearest value": the message names it, nothing takes it. Not run for this head: the full server tests (they wait
+`entity/mod.rs`). The dashboard now words the three refusals in fa, en and pt. **Still missing:** FD-84 asks for the nearest value to be
+taken in ONE click. That is part of the measure, not an extra: part B is not complete without it. Today the message
+only names the value. Not run for this head: the full server tests (they wait
 for the final place) and the browser tests.
+
+## Could the lines that stay be born outside the kernel and the server? (read, nothing built)
+**Where "outside" is.** `crates/modules/blocks` is not it: it is a module (can be switched off) holding the block
+catalogue's data, and `LEAVES.md` sends the page builder to a **shared program**. No such crate exists. It would use
+`karb-core`; the server would use it; neither the kernel nor it could call the server.
+
+| Piece | Could be born there | Needs these names (outside `core::sdk` = a door) | Can't, because |
+|---|---|---|---|
+| Shadow, underline, rail, sequence CSS (206) | today, in `karb-look` | none: step names and selectors in, CSS out | – |
+| The warning's text (61) | today, once the new crate exists | `sdk::Lang`, `sdk::jalali`, `karb_look::finding`, the pure `Weight` | the upload sizes beside it need the database and `storage::media::pick` (not in the SDK): server |
+| `text_fill_css` (122) | yes, with doors | `site::{PageDoc, Block, Surface, Band}`, `site::theme::ThemeSettings`, `theme::{derive, Input, Mode}` | – |
+| Drift's walk, glow on shadow | only with `StyleUse` | `site::{PageDoc, Section, Block, Style}`, `theme::scale::{SpaceStep, Hover}` | they return `StyleUse`, a type of `server/style.rs` with some 30 uses elsewhere in the server: it has to move first |
+| Page tools: the changes they compute | yes, with doors | `site::{Page, Block, is_container}`, `site::change::{ChangeOp, apply}` | the command and its database part need `AppState`: server |
+| Step words and step enums | no | – | the kernel's page type itself asks them (`site/node.rs`) |
+| Block list and its boot check | no | – | the kernel's install checks it (`site/blocks.rs`) |
+| The refusal (74) | no | – | the kernel's save of a page calls it |
+
+**Answer.** About 270 lines (the CSS writers and the warning's text) could be born outside without a new door. The page
+walks could be born outside only by opening doors on the page's types, which moves lines and leaves the row's other
+number up: by the map's own rule that is a move in name only. For the rest the order is: **first the page's type (and
+`StyleUse`), then the pieces.** And the shared-program crate has to exist, with its doors counted, before anything is
+born in it: today `leaves_map` reads only `server`, `core` and `look`.
