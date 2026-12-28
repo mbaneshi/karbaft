@@ -37,8 +37,7 @@ reading. No index or table change.
 
 ## To know
 
-- `debt_guard`'s `MODULE_SQLITE_TYPES` falls from 304 to 302, so its test fails
-  until the number in `crates/core/tests/debt_guard.rs` is lowered. That file is
-  outside this change. Raw queries and SQLite-only lines are unchanged.
+- `debt_guard`'s `MODULE_SQLITE_TYPES` is lowered from 304 to 302, as the guard
+  asks. Raw queries and SQLite-only lines are unchanged.
 - The reading inside takes any range of days; `find_slots` has no `from`/`to`
   input and gives the hours of one day, as before.
