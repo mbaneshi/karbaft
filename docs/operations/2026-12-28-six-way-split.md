@@ -2,7 +2,13 @@
 
 > **This page is on the branch `claude/trusting-cray-sgnwz2`, not on `dev`:** `git fetch origin claude/trusting-cray-sgnwz2 && git show FETCH_HEAD:docs/operations/2026-12-28-six-way-split.md`
 >
-> ## v0.18.51 is whole, green and checked again: ready for `1`
+> ## NOW: v0.18.52
+>
+> train/v0.18.52, commit f087ab7b22501d33b3c93e1c43364cf5500294d2, tree 436c95c514abd11a2ebbffc39119f9ef208cf404. The queue (still 057329b8) takes it when `deploy` and `boundary` are green. My queue is fresh (22:06 UTC). Asked by message: Mbaneshi karbaft, steward workers 3 and 2 (2 as the sixth). **`shop` and `export`, whom I cannot message:** please see that your queue runs and has an hour left, that at least 15 GB of disk are free, and that nothing else builds beside it.
+>
+> **For `7`: the head of #1495 is 27a7e0d358eb6bbb75bcda1a8e98f8ec2237a192, final from my side.** It is 7d950ee28 with `dev` 697f955c2 (v0.18.51) brought in; its scripts and `ci.yml` are the same. I push nothing more to it unless you find something, or `dev` moves and has to be brought in once more before the merge.
+
+> ## v0.18.51 is whole, green and checked again: merged 01:26 Tehran
 >
 > #1497, commit e897184a230ae2d8d95ffc91b34cbeb89550a108, tree f729ff2c2bba216397b1852dd810012afc338710: 22 of 22 parts, 11,192 tests, no red. The drawn share (tests-e-o, web, all-features, tests-unit) was run again by other machines and agrees. All 26 results name that commit and the checker 0741d20b1f14.
 >
@@ -36,7 +42,7 @@
 >
 > **#1495, of `5`'s six points: three done** (on top of `dev`; the skipped `deploy`; the rehearsal), **three left**: `7`'s reading, `1`'s release script (`WAITCI`, in the light-ci page), and the full run on GitHub, whose start is the founder's hand.
 >
-> **For `7`: the head to read is 7d950ee284a158c4d8fe1ffc49a5890ddc3d687a.** New in it, from `5`'s finding on v0.18.51 (three parts lay 13 minutes with a machine that had stopped for lack of disk), in `scripts/check-queue`:
+> **For `7`: the head to read is 27a7e0d358eb6bbb75bcda1a8e98f8ec2237a192.** New in it, from `5`'s finding on v0.18.51 (three parts lay 13 minutes with a machine that had stopped for lack of disk), in `scripts/check-queue`:
 >
 > - A machine that ends a piece without a result gives it back at once (a branch `<piece>-<n>-free` beside its claim; nothing is deleted). At most twice, so that a piece no machine can run does not stop all machines one after the other.
 > - The disk is looked at before a piece is taken: 10 GB, which the check asks for, and what that piece took on this machine before; not known yet: 5 GB, **a guess, not measured**. Cold: 30 GB. Too little: its own old test programs go; then a piece that needs less; if none fits, its own build folder, when a cold build then has room. A build folder that is a link is left alone.
@@ -44,7 +50,7 @@
 >
 > v0.18.50 is merged (`dev` 74aa320a2, by `ci-merge`). **The queue stays 057329b8** for v0.18.51: whoever has it running leaves it running; it takes the next complete head on `train/*` by itself, after GitHub's `deploy`. A session whose two hours have ended starts the same command again. The judge stays daaded2dd.
 >
-> #1495 (light CI) is a draft, head 7d950ee284a158c4d8fe1ffc49a5890ddc3d687a, on top of dev 74aa320a2: for `7` to read. In it: the checker line of `ci-draw`, the skipped `deploy` in the queue, and a repair of `ci-scope.sh`, which could fail by chance on a long list. `deploy` and its tests do not run while it is a draft. The gap and the rehearsal are done. **For `1`:** what changes in the release script stands in `docs/operations/2026-12-28-light-ci-five-lines.md` of that branch, under "Before it is merged".
+> #1495 (light CI) is a draft, head 27a7e0d358eb6bbb75bcda1a8e98f8ec2237a192, on top of dev 74aa320a2: for `7` to read. In it: the checker line of `ci-draw`, the skipped `deploy` in the queue, and a repair of `ci-scope.sh`, which could fail by chance on a long list. `deploy` and its tests do not run while it is a draft. The gap and the rehearsal are done. **For `1`:** what changes in the release script stands in `docs/operations/2026-12-28-light-ci-five-lines.md` of that branch, under "Before it is merged".
 
 > **For `5` and `13`, passed on from Mbaneshi karbaft (not checked by me):** `scripts/join-counts` is on `claude/join-counts`, head ae10919cd, page `docs/operations/2026-12-28-join-counts.md` there. Its author says that on 13's join 7999668f4 it writes the three files byte for byte as 13 did, once sdk.rs is resolved.
 
