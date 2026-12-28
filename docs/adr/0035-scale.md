@@ -32,3 +32,5 @@
 - `LATER_KEYS` is empty: this binary reads every theme key it knows.
 
 Consequences of the amendment: rung 3 (a raw value on a typed property) waits for the fenced module and a publish-time check; per-screen values and layout wait for map stage 5; shadow still waits (S8). The space range is set by measurement: the plan wrote every step up to 6rem, which let a site push its page and card insets past what a 360 px phone holds. The site e2e check at the extremes (every step from `2xs` to `2xl` at the top of its range together, the largest type, radius and widths, the smallest screens, in both densities) fits at 2.75rem and overflows at 2.875rem, so those steps stop at 2.75rem; `3xl` is vertical room only and keeps 6rem. Reversal of 3b alone: revert; 3a's reader drops the theme keys and ignores section and block style.
+
+> *lifted, 28 December 2026, FD-80: this default is no longer a refusal; the rule is now "allowed, with measuring" (FD-80, `docs/architecture/reviews/2026-12-07-fable/FOUNDER_DECISIONS.md`). The text above stays as written.*

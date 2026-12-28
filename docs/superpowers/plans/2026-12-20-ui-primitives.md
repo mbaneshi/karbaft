@@ -18,7 +18,7 @@ This is the map. Each stage gets its own implementation plan, task by task, writ
 
 | Expectation | Delivered by | What stays out of this program |
 |---|---|---|
-| Anything can be done in the UI | Stages 2 to 5: any arrangement, any depth, site scales, business data, commands | A free canvas (FD-18 stays); new piece types and new commands are code (the boundary below) |
+| Anything can be done in the UI | Stages 2 to 5: any arrangement, any depth, site scales, business data, commands | A free canvas (FD-18 stays); new piece types and new commands are code (the boundary below) *(lifted, 28 December 2026, FD-80)* |
 | Logic, database and the rest stay configurable and working | Definition (stage 1) describes records and pieces in one format; Binding and Action (stage 4) reach data and commands only through the kernel's doors | Record types defined from the dashboard at run time: data on top later, not a primitive here |
 | Security and maintainability | The security rules below, each with a test; one vocabulary; each stage behind its own tests | |
 | Dynamic, animated, AI-generated UI | Motion as data (stage 6); the assistant uses the same operation list as a person (stage 2) and proposes compositions (stage 5) | The assistant writing code |

@@ -28,6 +28,8 @@ The founder used the dashboard on the lab copy of karbaft.ir (2026-12-07) and fo
 ## Non-goals
 
 - A free canvas (drag anything anywhere). Ruled out by the platform spec; it breaks mobile, RTL and agent editing.
+
+> *lifted, 28 December 2026, FD-80: this default is no longer a refusal; the rule is now "allowed, with measuring" (FD-80, `docs/architecture/reviews/2026-12-07-fable/FOUNDER_DECISIONS.md`). The text above stays as written.*
 - Visitor accounts, favourites or sign-in. Visitors get appearance preferences only (founder, 2026-12-07).
 - Custom CSS or HTML from admins in v1. A later, explicitly unsafe escape hatch may come; it is not designed here.
 - Third-party themes or a theme marketplace.
