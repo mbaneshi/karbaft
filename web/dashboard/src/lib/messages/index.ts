@@ -150,6 +150,9 @@ const OWNER_FIELDS: Record<string, string> = bilingual<Record<string, string>>({
 	'node.on': 'این بلوک کاری انجام نمی‌دهد و تنظیم عمل ندارد.',
 	'node.parent': 'این بلوک اینجا جا نمی‌گیرد.',
 	'style.value': 'این ترکیب ظاهر درست نیست.',
+	'contrast.use.strong': 'متن روی این پرده خوانا نیست؛ پردهٔ «پررنگ» را انتخاب کنید.',
+	'contrast.use.text.default': 'متن روی این پرده خوانا نیست؛ رنگ متن اصلی را انتخاب کنید.',
+	'contrast.use.remove': 'متن روی این تصویر خوانا نیست؛ تصویر را بردارید.',
 	'style.not_yet': '«چند ستون»، «چند ردیف» و «ماندن در دید» در این نسخه فقط خوانده می‌شوند؛ نمی‌شود افزودشان یا عوضشان کرد. برداشتنشان آزاد است.',
 	'layout.off': 'صفحه‌ساز خاموش است؛ آن را در تنظیمات روشن کنید.',
 	'wrap.siblings': 'فقط بلوک‌های پشت سر هم در یک جا را می‌توان با هم در کادر گذاشت.',
@@ -175,6 +178,9 @@ const OWNER_FIELDS: Record<string, string> = bilingual<Record<string, string>>({
 	'repeat.field': 'این خانه در داده‌ها نیست.',
 	'repeat.each': 'تکرار باید روی یک فهرست قطعه باشد.'
 }, en.FIELDS, {
+	'contrast.use.strong': 'O texto não se lê sobre este véu. Escolha o véu forte.',
+	'contrast.use.text.default': 'O texto não se lê sobre este véu. Escolha a cor de texto principal.',
+	'contrast.use.remove': 'O texto não se lê sobre esta imagem. Retire a imagem.',
 	'style.not_yet': 'Colunas, linhas e ficar à vista só são lidos nesta versão: não podem ser adicionados nem alterados. Podem ser removidos.'
 });
 

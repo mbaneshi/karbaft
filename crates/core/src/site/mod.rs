@@ -12,6 +12,7 @@ pub mod library;
 pub mod node;
 pub mod page;
 pub mod post;
+mod readable;
 pub mod source;
 pub mod theme;
 pub mod translatable;

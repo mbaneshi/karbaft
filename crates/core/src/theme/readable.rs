@@ -1,8 +1,7 @@
 //! The veil measure ([`karb_look::readable`]) asked of a site's page and look:
-//! which boxes hold a veil and what is added or changed are the kernel's. Nothing
-//! asks it yet, so nothing is refused (`UI_ENGINE.md` point 11 says a page whose
-//! text does not read is not saved).
-
+//! which boxes hold a veil and what is added or changed are the kernel's. The
+//! page's save asks it (`site/readable.rs`) and refuses what does not read
+//! (`UI_ENGINE.md` point 11).
 use super::finding::{Finding, Level, Measure, Nearest};
 use super::free::Role;
 use super::{Band, Derived, Mode};

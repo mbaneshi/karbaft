@@ -54,7 +54,7 @@ Lines of the row's own files, from the map's start `67052936f` to each head. `st
 | Form fields `d699d31ed`, beyond line A | +17 | none | +17 | page and form code |
 | Page weight `1539f18b1` | +474 (no row today) | about 355: `weigh`, `judge`, types, reading of tags | about 120: the warning's text (61), upload sizes (50) | words a person reads; the database. Its author counts 420 to the crate, with the text |
 | My measures (already in the trial's count) | +550 without the crate | all but the walk and colour lookup | 89 | they read the page and the look |
-| Part B, the refusal | about +75 | none | about 75 | it refuses a save |
+| Part B, the refusal (built on `claude/unreadable-not-saved-look`) | +74, and 2 doors (87 to 89) | none | 74 | it refuses a save |
 
 **The one number on each side**, all of the above in (estimates; nothing was merged or built together):
 
@@ -63,3 +63,8 @@ Lines of the row's own files, from the map's start `67052936f` to each head. `st
 
 The crate takes about 1,200 lines off the growth. **It does not stop the row from growing:** with everything in, the row
 is above today's number either way. The about 200 lines of CSS writing were picked by their signatures, not moved.
+
+Part B, prepared, not for merging: the kernel's circle rises 17,942 to 18,048; `Stays: kernel` +31 (the hook in
+`entity/mod.rs`). The dashboard now words the three refusals in fa, en and pt. **Not built:** FD-84's "one click takes
+the nearest value": the message names it, nothing takes it. Not run for this head: the full server tests (they wait
+for the final place) and the browser tests.
