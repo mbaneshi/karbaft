@@ -22,6 +22,20 @@ At 360 the first two pictures were not to be seen at all.
 | 360 | ![before, 360](gallery-scroll/scroll-gallery-360-before.jpg) | ![after, 360](gallery-scroll/scroll-gallery-360-after.jpg) |
 | 1280 | ![before, 1280](gallery-scroll/scroll-gallery-1280-before.jpg) | ![after, 1280](gallery-scroll/scroll-gallery-1280-after.jpg) |
 
+## Captions
+
+A short and a long caption under the tiles, invented content: neither is cut at 360
+or 1280. The long one wraps (4 lines at 360, 3 at 1280) and the strip grows with it.
+Drawn from the test page with every block (`golden/every_block.html`) and the
+theme's `look.css` after it, in Chromium; not from an installed theme.
+
+| 360 | 1280 |
+|---|---|
+| ![captions, 360](gallery-scroll/scroll-gallery-360-captions.jpg) | ![captions, 1280](gallery-scroll/scroll-gallery-1280-captions.jpg) |
+
+Later step, not done here: let the strip run to the screen's edge. No pack uses the
+strip today.
+
 ## Repair
 
 One rule in `themes/storefront/css/look.css`: the strip has no columns, as in the
