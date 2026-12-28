@@ -1,4 +1,7 @@
 # One new name that would close the most doors here: a change of some fields of a record (fill, may_send, schema, guard, the declared type), 5 of 15.
+# F's question (3), is the table of keys a registered record: no. `mcp_key` and its three side tables are the module's own tables (SETUP in modules/mcp/src/lib.rs).
+# Making it one changes what is stored (waits, FD-72): the columns would move into the `data` text of an entity table with version and search_key, every live key would have to be moved, and token_hash would need to be kept out of the general reading of records.
+# The five doors do not need it: they change records of ANY module that agents may propose (server/api/partial.rs, target), not the keys. So condition (2), only a type the module registered itself, would not fit this use.
 door	files:times	times	verdict	what does it today	close first	other rows that miss it
 core/entity/partial.rs:fill	server/api/partial.rs:1	1	needs a new name	nothing open: the whole input of a change is filled from the stored record only in the kernel	1: one name for "a change of some fields" closes 5 with may_send, schema, guard and EntityDef (top line)	
 core/entity/partial.rs:may_send	server/api/partial.rs:1	1	needs a new name	nothing open	1: with fill	
