@@ -1,0 +1,14 @@
+part=web
+tree=d210a02c0022ad6c89d4ad7f98b3d890417f0b79
+commit=28717d29d4859704149cbe7d5ddb635f3d24d472
+dev=89dff2d8e1c8ac81ca31e51c58ff21f374ab85cf
+checker=97ceaaedc5a93cb38ccf47933942976d4913d448
+exit=0
+seconds=84
+log=5cd6eb7e1a9d904d322692e55bf01d523a04c38f
+passed=1952
+failed=0
+ignored=0
+os=Linux
+machine=Linux x86_64 vm
+node=26.15.1
