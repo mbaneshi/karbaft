@@ -71,7 +71,6 @@ const OWN_USAGE = bilingual({
 		content: 'محتوا',
 		faq: 'پرسش‌های متداول',
 		fleet: 'ناوگان',
-		journeys: 'سفرها',
 		knowledge: 'دانش',
 		leads: 'سرنخ‌ها',
 		licenses: 'مجوزها',

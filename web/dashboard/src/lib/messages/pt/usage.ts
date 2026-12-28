@@ -62,7 +62,6 @@ export const USAGE = {
 		content: 'Conteúdo',
 		faq: 'Perguntas e respostas',
 		fleet: 'Frota',
-		journeys: 'Percursos',
 		knowledge: 'Conhecimento',
 		leads: 'Contactos',
 		licenses: 'Licenças',
