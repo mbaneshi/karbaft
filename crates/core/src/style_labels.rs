@@ -1,0 +1,32 @@
+//! The Persian label of every block style key, in the order of the keys. An
+//! area of its own, naming no other: the style forms ask it.
+
+pub(crate) const STYLE_LABELS: [(&str, &str); 27] = [
+    ("surface", "رنگ زمینه"),
+    ("space_block", "فاصلهٔ بالا و پایین"),
+    ("gap", "فاصلهٔ میان بلوک‌ها"),
+    ("width", "پهنای محتوا"),
+    ("space_after", "فاصلهٔ پس از بلوک"),
+    ("hide_below", "پنهان در صفحه‌های کوچک‌تر از"),
+    ("hide_from", "پنهان از این اندازه به بالا"),
+    ("direction", "جهت چیدن"),
+    ("columns", "شمار ستون‌ها"),
+    ("tracks", "پهنای ستون‌ها"),
+    ("align", "تراز"),
+    ("justify", "پخش در راستا"),
+    ("flow", "ترتیب چیدن"),
+    ("pad", "فاصلهٔ درون کادر"),
+    ("radius", "گردی گوشه"),
+    ("height", "کمترین بلندی"),
+    ("scrim", "پردهٔ روی تصویر"),
+    ("shadow", "سایه"),
+    ("enter", "ورود به دید"),
+    ("hover", "زیر نشانگر"),
+    ("sequence", "یکی پس از دیگری"),
+    ("connector", "خط پیوند"),
+    ("size", "اندازهٔ نوشته"),
+    ("text_fill", "پر کردن نوشته با آمیزه"),
+    ("span", "چند ستون"),
+    ("span_rows", "چند ردیف"),
+    ("stay", "ماندن در دید"),
+];
