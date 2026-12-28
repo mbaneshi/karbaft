@@ -87,6 +87,32 @@ pub trait WaitingCounts: Send + Sync {
 pub trait Readiness: Send + Sync {
     /// Reads only.
     async fn missing(&self) -> anyhow::Result<Missing>;
+
+    /// The module's lines of the owner's setup list, in the order listed.
+    /// The list shows them while the module is switched on. Reads only.
+    async fn setup_steps(&self) -> anyhow::Result<Vec<SetupStep>> {
+        Ok(Vec::new())
+    }
+
+    /// The module's stored rows the check before a site is delivered reads
+    /// for sample text, as `(kind, data)` with the data as stored (JSON
+    /// text); asked while the module is off too. Reads only.
+    async fn sample_rows(&self) -> anyhow::Result<Vec<(&'static str, String)>> {
+        Ok(Vec::new())
+    }
+}
+
+/// One line of the owner's setup list, answered by its module.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct SetupStep {
+    /// The name the dashboard draws the line by.
+    pub key: &'static str,
+    pub done: bool,
+    /// The dashboard path it is done on.
+    pub href: &'static str,
+    pub skippable: bool,
+    /// Listed after the facts only the owner can write, not before them.
+    pub after_facts: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

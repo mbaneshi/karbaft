@@ -56,7 +56,6 @@ pub mod render;
 pub mod sample_site;
 pub mod sample_text;
 pub mod seo;
-pub mod shop_facts;
 pub mod sms_alarm;
 pub mod status;
 pub mod storage;
