@@ -1,0 +1,647 @@
+#!/usr/bin/env python3
+"""Can the business work on the day its site is built? Every pack, one command.
+
+    scripts/day-one-check KARB [--pack=NAME|DIR ...] [--country=PT] [--json=FILE] [--keep]
+
+    scripts/day-one-check --url=ADDRESS --owner=NAME [--password-file=FILE] [--host=NAME]
+
+The second form asks the three questions of a site that is ALREADY RUNNING, signed in as an owner made for
+the test (password in FILE, or in DAY_ONE_PASSWORD; never on the command line). One line per question:
+yes, no, or can't be tested here. Exit 1 on a no. It enters nothing for the owner, but it does leave a test
+enquiry, appointment and order behind, so it takes only an address on this machine or under .test.
+
+For each pack: a fresh site with invented business details, then, over HTTP only, a visitor and the owner.
+  form     a visitor sends the form; does the owner see it with that name and number?
+  booking  a visitor books a free time; is the same time then refused, and does the owner see it?
+  answer   the owner answers that booking (approves or cancels it); does the visitor get a message?
+  order    a visitor places an order up to the point of paying; does the owner see it?
+  told     does a message about it reach the owner's phone? (a stand-in SMS provider on this machine records it)
+It is tried twice: as delivered, with nothing entered by the owner, and again after entering only what turned
+out to be missing, one thing at a time, so that the list of what a person must enter is what was really needed.
+Nothing leaves this machine. KARB is a built `karb`; nothing is built here.
+--country=PT makes the site the way the Portuguese profile does (country, euro, foreign lane) with a
+Portuguese visitor, and switches the shop on where the pack leaves it off: can a shop take an order from
+the country it is meant for?
+Exit code: 0 when everything that applies works after those entries, 1 when something does not, 2 for a wrong call.
+"""
+import datetime, html, json, os, re, secrets, shutil, socket, subprocess, sys, tempfile, threading, time
+import urllib.error, urllib.parse, urllib.request
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from upgrade_owner import fill_form  # the public form filled from the page, as upgrade-check --owner does
+
+ROOT = Path(__file__).resolve().parent.parent
+args = [a for a in sys.argv[1:] if not a.startswith("--")]
+flags = [a for a in sys.argv[1:] if a.startswith("--")]
+def option(name):
+    return next((f.split("=", 1)[1] for f in flags if f.startswith(f"--{name}=")), None)
+
+
+URL = option("url")
+known = ("--pack=", "--json=", "--country=", "--url=", "--owner=", "--password-file=", "--host=")
+if any(f != "--keep" and not f.startswith(known) for f in flags) \
+        or (URL and (args or not option("owner"))) or (not URL and (len(args) != 1 or not Path(args[0]).is_file())):
+    print(__doc__); sys.exit(2)
+KARB = None if URL else str(Path(args[0]).resolve())
+ONLY = [f.split("=", 1)[1] for f in flags if f.startswith("--pack=")]
+REPORT = next((f.split("=", 1)[1] for f in flags if f.startswith("--json=")), None)
+
+COUNTRY = next((f.split("=", 1)[1] for f in flags if f.startswith("--country=")), "IR")
+if COUNTRY not in ("IR", "PT"):
+    print("--country takes IR or PT"); sys.exit(2)
+if COUNTRY == "IR":
+    PLACE = {"owner": "09120000055", "visitor": "0912000{n:04d}", "other": "0912999{n:04d}", "province": "فارس", "city": "ملایرآباد",
+             "address": "کوچهٔ فرضی، پلاک ۱۲", "postal": "", "price": 2500000, "config": "",
+             "business": {"business_name": "کسب‌وکار آزمایشی سپیدار", "city": "ملایرآباد", "mobile": "09120000055",
+                          "address": "کوچهٔ فرضی، پلاک ۱۲", "hours": "همه‌روزه ۱۰ تا ۲۲"}}
+else:
+    PLACE = {"owner": "912000055", "visitor": "91200{n:04d}", "other": "91299{n:04d}", "province": "", "city": "Vila Inventada",
+             "address": "Rua Inventada 12", "postal": "1000-001", "price": 2500,
+             "config": 'lane = "foreign"\ncountry = "PT"\ncurrency = "EUR"\ntimezone = "Europe/Lisbon"\n',
+             "business": {"business_name": "Negócio Inventado", "city": "Vila Inventada", "mobile": "912000055",
+                          "address": "Rua Inventada 12", "hours": "10–19"}}
+OWNER_PHONE, BUSINESS = PLACE["owner"], PLACE["business"]
+FA_DIGITS = str.maketrans("۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩", "01234567890123456789")
+
+SENT = []  # (to, text) the stand-in SMS provider was asked to send
+
+
+class Recorder(BaseHTTPRequestHandler):
+    def do_POST(self):
+        form = urllib.parse.parse_qs(self.rfile.read(int(self.headers.get("content-length") or 0)).decode())
+        SENT.append((form.get("receptor", [""])[0], form.get("message", [""])[0] or " ".join(form.get("token", []))))
+        body = json.dumps({"return": {"status": 200, "message": "ok"}, "entries": [{"messageid": len(SENT), "status": 1}]}).encode()
+        self.send_response(200)
+        self.send_header("content-type", "application/json"); self.send_header("content-length", str(len(body)))
+        self.end_headers(); self.wfile.write(body)
+
+    def log_message(self, *a):
+        pass
+
+
+recorder = ThreadingHTTPServer(("127.0.0.1", 0), Recorder)
+threading.Thread(target=recorder.serve_forever, daemon=True).start()
+
+
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *a, **k):
+        return None
+
+
+opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), NoRedirect)
+
+
+class Site:
+    def __init__(self, pack_dir, root):
+        self.root, self.pack_dir = root, pack_dir
+        with socket.socket() as s:
+            s.bind(("127.0.0.1", 0)); port = s.getsockname()[1]
+        self.base = f"http://127.0.0.1:{port}"
+        (root / "sms.key").write_text("stand-in-key\n")
+        self.cfg = root / "site.toml"
+        self.cfg.write_text(
+            f'data_dir = "{root / "data"}"\nbind = "127.0.0.1:{port}"\nbase_url = "{self.base}/"\ntrust_proxy = true\n' + PLACE["config"] +
+            f'[[sms]]\nprovider = "kavenegar"\nkey_file = "{root / "sms.key"}"\n'
+            f'api_base = "http://127.0.0.1:{recorder.server_address[1]}/"\n')
+        self.cookie, self.p, self.visitor = None, None, 0
+
+    def karb(self, *a, inp=None):
+        return subprocess.run([KARB, *a, "--config", str(self.cfg)], capture_output=True, text=True, input=inp, timeout=180)
+
+    def start(self):
+        pw = "p" + secrets.token_hex(12)
+        for r in (self.karb("migrate"), self.karb("user", "add", "--username", "owner", "--role", "admin", inp=pw + "\n")):
+            if r.returncode:
+                raise RuntimeError((r.stderr or r.stdout)[-300:])
+        pack = json.loads((self.pack_dir / "pack.json").read_text(encoding="utf-8"))
+        recipe = {"recipe": 1, "pack": str(self.pack_dir), "business": BUSINESS,
+                  "languages": {"base": (pack.get("languages") or {}).get("base", "fa"), "enabled": []}}
+        (self.root / "recipe.json").write_text(json.dumps(recipe, ensure_ascii=False), encoding="utf-8")
+        r = self.karb("pack", "apply", "--recipe", str(self.root / "recipe.json"))
+        note = None
+        if r.returncode:
+            why = (r.stderr or r.stdout).strip().splitlines()[-1][-200:]
+            r = self.karb("pack", "apply", "--pack", str(self.pack_dir))
+            if r.returncode:
+                raise RuntimeError("the pack does not apply: " + (r.stderr or r.stdout)[-300:])
+            note = f"not applied with business details ({why}); applied bare"
+        log = open(self.root / "serve.log", "w")
+        self.p = subprocess.Popen([KARB, "serve", "--config", str(self.cfg)], stdout=log, stderr=log)
+        for _ in range(240):
+            if self.p.poll() is not None:
+                break
+            try:
+                if self.http("GET", "/healthz")[0] == 200:
+                    s, h, _ = self.http("POST", "/v1/auth/login", js={"username": "owner", "password": pw})
+                    self.cookie = (h.get_all("set-cookie") or [""])[0].split(";")[0]
+                    if s in (200, 204) and self.cookie:
+                        return pack, note
+                    raise RuntimeError(f"the owner could not sign in: {s}")
+            except OSError:
+                pass
+            time.sleep(0.25)
+        raise RuntimeError("the site did not start or the owner could not sign in: " + (self.root / "serve.log").read_text()[-300:])
+
+    def stop(self):
+        if self.p and self.p.poll() is None:
+            self.p.terminate()
+            try:
+                self.p.wait(30)
+            except subprocess.TimeoutExpired:
+                self.p.kill()
+
+    def http(self, method, path, js=None, form=None, owner=False, ip=None):
+        h, body = {"sec-fetch-site": "same-origin"}, None
+        if js is not None:
+            body, h["content-type"] = json.dumps(js).encode(), "application/json"
+        if form is not None:
+            body, h["content-type"] = urllib.parse.urlencode(form).encode(), "application/x-www-form-urlencoded"
+        if owner:
+            h["cookie"] = self.cookie
+        if getattr(self, "host", None):
+            h["host"], h["x-forwarded-proto"] = self.host, "https"
+        if ip:
+            h["x-forwarded-for"] = ip
+        try:
+            with opener.open(urllib.request.Request(self.base + path, data=body, method=method, headers=h), timeout=30) as r:
+                return r.status, r.headers, r.read().decode("utf-8", "replace")
+        except urllib.error.HTTPError as e:
+            return e.code, e.headers, e.read().decode("utf-8", "replace")
+
+    def ip(self):
+        """A new visitor, so one visitor's rate limit is not another's."""
+        self.visitor += 1
+        return f"203.0.113.{self.visitor}"
+
+    def items(self, kind):
+        s, _, b = self.http("GET", f"/v1/entities/{kind}?limit=200", owner=True)
+        if s != 200:
+            s, _, b = self.http("GET", f"/v1/entities/{kind}", owner=True)
+        return json.loads(b).get("items", []) if s == 200 else []
+
+    def create(self, kind, data):
+        s, _, b = self.http("POST", f"/v1/commands/{kind}.create", js={"data": data}, owner=True)
+        return (json.loads(b).get("id"), None) if s == 200 else (None, f"{kind}.create answered {s}: {b[:200]}")
+
+    def setting(self, group, value):
+        s, _, b = self.http("GET", f"/v1/settings/{group}", owner=True)
+        now = json.loads(b) if s == 200 else {}
+        s, _, b = self.http("PUT", f"/v1/settings/{group}", js={"value": {**(now.get("value") or {}), **value}, "version": now.get("version", 0)}, owner=True)
+        return None if s == 200 else f"saving the {group} settings answered {s}: {b[:200]}"
+
+    def blocks(self, kind):
+        """(page slug, block id) of every block of this type on a published page."""
+        found = []
+
+        def walk(node, slug):
+            if isinstance(node, dict):
+                if node.get("type") == kind and node.get("id"):
+                    found.append((slug, node["id"]))
+                for v in node.values():
+                    walk(v, slug)
+            elif isinstance(node, list):
+                for v in node:
+                    walk(v, slug)
+        for item in self.items("page"):
+            d = item["data"]
+            if d.get("published"):
+                walk(d.get("doc"), d.get("slug", "home"))
+        return found
+
+
+def page_path(slug):
+    return "/" if slug == "home" else "/" + slug
+
+
+def owner_sms(since, wait=14):
+    """The first message to the owner's phone after number `since`, waiting for the outbox to run."""
+    end = time.time() + wait
+    while True:
+        for to, text in SENT[since:]:
+            if to.endswith(OWNER_PHONE[1:]):
+                return text
+        if time.time() > end:
+            return None
+        time.sleep(0.5)
+
+
+def record_has(records, name, phone):
+    text = json.dumps([r["data"] for r in records], ensure_ascii=False).translate(FA_DIGITS)
+    return name in text and phone[1:] in text
+
+
+# ---- the three things a visitor does ----------------------------------------
+# Each returns (True, note) when it worked, (False, why) when it did not.
+
+def send_form(site, forms, n):
+    slug, block = forms[0]
+    name, phone = f"مریم فرضی {n}", PLACE["visitor"].format(n=n)
+    s, _, page = site.http("GET", page_path(slug), ip=site.ip())
+    fields = fill_form(page, slug, block, n) if s == 200 else None
+    if fields is None:
+        return False, f"the form is not on the page {page_path(slug)} ({s})"
+    fields.update(name=name, phone=phone)
+    s, _, body = site.http("POST", f"/f/{slug}/{block}", form=fields, ip=site.ip())
+    if s != 303:
+        return False, f"the form answered {s}"
+    if not record_has(site.items("lead"), name, phone):
+        return False, "the form was taken, but the owner has no entry with that name and number"
+    return True, f"on {page_path(slug)}"
+
+
+def free_times(site, slug, service, provider):
+    for ahead in range(2, 16):
+        day = (datetime.date.today() + datetime.timedelta(days=ahead)).isoformat()
+        s, _, page = site.http("GET", f"{page_path(slug)}?s={service}&p={provider}&d={day}", ip=site.ip())
+        tokens = re.findall(r'<button name="token" value="([^"]*)"', page) if s == 200 else []
+        if tokens:
+            return day, [html.unescape(t) for t in tokens]
+    return None, []
+
+
+def book(site, blocks, n):
+    slug, block = blocks[0]
+    services = [i["id"] for i in site.items("service") if i["data"].get("active", True)]
+    providers = [i["id"] for i in site.items("provider") if i["data"].get("active", True)]
+    if not services:
+        return False, "there is no service to choose"
+    if not providers:
+        return False, "there is no staff member to choose"
+    pick = None
+    for service in services[:6]:
+        for provider in providers[:4]:
+            day, tokens = free_times(site, slug, service, provider)
+            if tokens:
+                pick = (service, provider, day, tokens[0])
+                break
+        if pick:
+            break
+    if not pick:
+        return False, "no service and staff member has a free time in the next two weeks"
+    service, provider, day, token = pick
+    name, mobile = f"نرگس فرضی {n}", PLACE["visitor"].format(n=n)
+
+    def hold(who, number):
+        form = {"token": token, "name": who, "mobile": number, "s": service, "p": provider, "d": day, "website": ""}
+        return site.http("POST", f"/b/{slug}/{block}/hold", form=form, ip=site.ip())
+
+    mark = len(SENT)
+    s, h, body = hold(name, mobile)
+    where = (h or {}).get("location") or ""
+    if s == 303 and "/code/" in where:
+        end, code = time.time() + 20, None
+        while time.time() < end and not code:
+            for to, text in SENT[mark:]:
+                found = re.search(r"(?<!\d)\d{4,8}(?!\d)", text.translate(FA_DIGITS))
+                if to.endswith(mobile[1:]) and found:
+                    code = found.group(0)
+            time.sleep(0.5)
+        if not code:
+            return False, "the visitor is asked for an SMS code and none was sent"
+        s, _, page = site.http("GET", where, ip=site.ip())
+        action = re.search(r'<form class="lead" method="post" action="([^"]+)"', page)
+        booking = re.search(r'name="booking" value="([^"]+)"', page)
+        if not action or not booking:
+            return False, "the code page has no code form"
+        s, h, body = site.http("POST", html.unescape(action.group(1)), form={"booking": booking.group(1), "code": code}, ip=site.ip())
+        where = (h or {}).get("location") or ""
+    if s != 303 or "/done/" not in where:
+        return False, f"booking the free time answered {s}"
+    s, h, _ = hold("مهمان دوم فرضی", PLACE["other"].format(n=n))
+    second = (h or {}).get("location") or ""
+    if s == 303 and ("/done/" in second or "/code/" in second):
+        return False, "the same time was given to a second visitor"
+    if not record_has(site.items("booking"), name, mobile):
+        return False, "booked, but the owner has no booking with that name and number"
+    return True, f"{day}; a second visitor was refused ({s})"
+
+
+def answer(site, n):
+    """The owner answers the newest booking of this visitor: approves a waiting one, cancels a confirmed one."""
+    mine = [r for r in site.items("booking") if f"نرگس فرضی" in r["data"].get("name", "")
+            and r["data"].get("status") in ("booked", "pending_approval")]
+    if not mine:
+        return False, "there is no booking to answer"
+    b = mine[-1]
+    status = "booked" if b["data"]["status"] == "pending_approval" else "cancelled"
+    mobile, mark = b["data"]["mobile"].translate(FA_DIGITS), len(SENT)
+    s, _, body = site.http("POST", "/v1/commands/appointment.set_status", js={"booking": b["id"], "status": status}, owner=True)
+    if s != 200:
+        return False, f"the owner's answer got {s}: {body[:160]}"
+    end = time.time() + 14
+    while time.time() < end:
+        if any(to.endswith(mobile[-8:]) for to, _ in SENT[mark:]):
+            return True, f"set to {status}; the visitor got a message"
+        time.sleep(0.5)
+    return False, f"set to {status}, but no message reached the visitor within 14 s"
+
+
+def order(site, n, method):
+    slugs = [i["data"]["slug"] for i in site.items("shop_product") if i["data"].get("published")]
+    if not slugs:
+        return False, "there is nothing to buy"
+    ip = site.ip()
+    s, h, _ = site.http("GET", "/checkout?items=" + urllib.parse.quote(slugs[0] + ":1"), ip=ip)
+    if s != 303:
+        return False, f"the checkout answered {s}"
+    at = h["location"]
+    s, _, page = site.http("GET", at, ip=ip)
+
+    def value(key):
+        m = re.search(rf'name="{key}" value="([^"]*)"', page)
+        return html.unescape(m.group(1)) if m else ""
+    offered = re.findall(r'name="payment_method" value="([^"]+)"', page)
+    if not offered:
+        return False, "the checkout offers no way to pay"
+    if method not in offered:
+        return False, f"the checkout does not offer {method} (it offers {', '.join(offered)})"
+    name, mobile = f"خریدار فرضی {n}", PLACE["visitor"].format(n=n)
+    form = {"website": "", "items": value("items") or slugs[0] + ":1", "key": value("key"), "quoted": value("quoted"),
+            "name": name, "mobile": mobile, "province": PLACE["province"], "city": PLACE["city"], "address": PLACE["address"],
+            "postal_code": PLACE["postal"], "note": "", "delivery": value("delivery"), "payment_method": method, "agree": "1"}
+    s, h, body = site.http("POST", at, form=form, ip=ip)
+    if s != 303 or "/orders/" not in ((h or {}).get("location") or ""):
+        said = [re.sub(r"<[^>]+>", " ", x).strip() for x in re.findall(r'(?s)class="field-error"[^>]*>(.*?)<', body)]
+        return False, f"the order form answered {s}" + (f" ({'; '.join(said[:3])})" if said else "")
+    if not record_has(site.items("shop_order"), name, mobile):
+        return False, "ordered, but the owner has no order with that name and number"
+    return True, {"on_delivery": "cash on delivery", "card": "card to card"}[method]
+
+
+# ---- what a person enters, one thing at a time -------------------------------
+
+def add_product(site):
+    cats = site.items("shop_category")
+    if not cats:
+        cat, why = site.create("shop_category", {"name": "دستهٔ فرضی", "slug": "things", "position": 1, "attributes": [], "published": True})
+        if why:
+            return why
+        cats = [{"id": cat, "data": {"attributes": []}}]
+    values = []
+    for a in cats[0]["data"].get("attributes", []):
+        if a.get("required"):
+            v = a["choices"][0]["value"] if a.get("choices") else ("1" if a.get("kind") == "number" else "فرضی")
+            values.append({"key": a["key"], "value": v})
+    _, why = site.create("shop_product", {"name": "کالای فرضی", "slug": "made-up-item", "code": "D1", "category": cats[0]["id"],
+                                          "price_rial": PLACE["price"], "in_stock": True, "photos": [], "description": "",
+                                          "attributes": values, "published": True})
+    return why
+
+
+def add_delivery(site):
+    return site.create("shop_delivery_method", {"name": "پیک", "price_rial": 600000, "position": 1, "active": True})[1]
+
+
+def add_card(site):
+    value = {"key": "site", "on_delivery": True, "card": True, "card_number": "6037 9975 9999 9993", "card_holder": "نام فرضی", "after_note": ""}
+    rows = site.items("shop_settings")
+    if not rows:
+        return site.create("shop_settings", value)[1]
+    s, _, b = site.http("PUT", f"/v1/entities/shop_settings/{rows[0]['id']}", js={"data": {**rows[0]["data"], **value}, "version": rows[0]["version"]}, owner=True)
+    return None if s == 200 else f"saving the shop settings answered {s}: {b[:200]}"
+
+
+# ---- one pack ----------------------------------------------------------------
+
+def on_modules(site):
+    s, _, b = site.http("GET", "/v1/modules", owner=True)
+    mods = json.loads(b) if s == 200 else []
+    return {m["id"] for m in (mods["modules"] if isinstance(mods, dict) else mods) if m.get("enabled")}
+
+
+def check_pack(pack_dir, root):
+    site, out = Site(pack_dir, root), {"notes": [], "enter": [], "results": {}}
+    if json.loads((pack_dir / "pack.json").read_text(encoding="utf-8")).get("demo_only"):
+        out["notes"].append("a demonstration pack, not one a customer is given: not checked")
+        return out
+    try:
+        pack, note = site.start()
+        if note:
+            out["notes"].append(note)
+        if COUNTRY != "IR" and "shop" not in on_modules(site):
+            s, _, b = site.http("POST", "/v1/commands/modules.set_enabled", js={"module": "shop", "enabled": True}, owner=True)
+            if s == 200:
+                out["enter"].append("the shop, switched on")
+            else:
+                out["notes"].append(f"switching the shop on answered {s}: {b[:160]}")
+        on = on_modules(site)
+        seeded = {k: len(site.items(k)) for k in ("provider", "service", "availability_rule", "shop_category", "shop_product", "shop_delivery_method") if k.split("_")[0] != "shop" or "shop" in on}
+        out["seeded"] = {k: v for k, v in seeded.items() if v}
+        if seeded.get("provider"):
+            out["staff_from_the_pack"] = [i["data"].get("name") for i in site.items("provider")]
+        forms, booking_blocks = site.blocks("form"), site.blocks("booking")
+        wants = []
+        if forms:
+            wants.append(("form", lambda n: send_form(site, forms, n)))
+        if "appointments" in on:
+            if booking_blocks:
+                wants.append(("booking", lambda n: book(site, booking_blocks, n)))
+            else:
+                out["results"]["booking"] = {"state": "does not work", "why": "booking is switched on, but no published page offers it"}
+        if "shop" in on:
+            wants.append(("order, cash on delivery", lambda n: order(site, n, "on_delivery")))
+            if COUNTRY == "IR":
+                wants.append(("order, card to card", lambda n: order(site, n, "card")))
+
+        n = 100 * (1 + len(SENT) % 7)
+        told = {}
+        for label, act in wants:
+            n += 1
+            mark = len(SENT)
+            ok, why = act(n)
+            out["results"][label] = {"state": "works" if ok else "does not work", "why": why, "as_delivered": "works" if ok else why}
+            if ok:
+                told[label] = owner_sms(mark) is not None
+
+        # What is missing, entered one thing at a time, and the failed things tried again after each.
+        shop = [w for w in wants if w[0].startswith("order")]
+        for words, step in (("a product", add_product), ("a delivery method", add_delivery), ("the card number and holder for card payment", add_card)):
+            failing = [w for w in shop if out["results"][w[0]]["state"] != "works"]
+            if not failing:
+                break
+            why = step(site)
+            if why:
+                out["notes"].append(why)
+                continue
+            out["enter"].append(words)
+            for label, act in failing:
+                n += 1
+                ok, why = act(n)
+                out["results"][label].update(state="works" if ok else "does not work", why=why)
+                if ok:
+                    out["results"][label]["needs"] = list(out["enter"])
+
+        if out["results"].get("booking", {}).get("state") == "works":
+            n += 1
+            ok, why = answer(site, n)
+            out["results"]["booking answered"] = {"state": "works" if ok else "does not work", "why": why}
+
+        working = [w for w in wants if out["results"][w[0]]["state"] == "works"]
+        if working:
+            silent = [label for label, _ in working if told.get(label) is False]
+            unknown = [label for label, _ in working if label not in told]
+            why = site.setting("notify", {"sms_phone": OWNER_PHONE}) if silent or unknown else None
+            if why:
+                out["notes"].append(why)
+            elif silent or unknown:
+                out["enter"].append("the owner's mobile for alerts")
+            for label, act in working:
+                if label in silent or label in unknown:
+                    n += 1
+                    mark = len(SENT)
+                    ok, again = act(n)
+                    text = owner_sms(mark) if ok else None
+                    state = "works" if text else ("does not work" if ok else "not tried")
+                    why = "" if text else ("no message reached the owner's phone within 14 s" if ok else f"the second try failed: {again}")
+                    out["results"][f"owner told: {label}"] = {"state": state, "why": why, "as_delivered": "nobody is told" if label in silent else "not tried",
+                                                            "needs": ["the owner's mobile for alerts"]}
+                else:
+                    out["results"][f"owner told: {label}"] = {"state": "works", "why": "", "as_delivered": "works"}
+    except (RuntimeError, OSError, ValueError, KeyError) as e:
+        out["results"]["the site"] = {"state": "does not work", "why": str(e)[:400]}
+    finally:
+        site.stop()
+    return out
+
+
+# ---- a running site ----------------------------------------------------------
+
+class Running(Site):
+    """A site someone else started: only its address and an owner's sign-in."""
+    def __init__(self, url, host):
+        self.base, self.host, self.cookie, self.visitor = url.rstrip("/"), host, None, 0
+
+    def http(self, method, path, js=None, form=None, owner=False, ip=None):
+        if path.startswith(("http://", "https://")):  # a redirect to the site's public name
+            u = urllib.parse.urlsplit(path)
+            path = u.path + ("?" + u.query if u.query else "")
+        return super().http(method, path, js=js, form=form, owner=owner, ip=ip)
+
+    def sign_in(self, user, password):
+        s, h, _ = self.http("POST", "/v1/auth/login", js={"username": user, "password": password})
+        self.cookie = (h.get_all("set-cookie") or [""])[0].split(";")[0]
+        return s in (200, 204) and bool(self.cookie)
+
+
+# what cannot be told from outside such a site
+UNSEEN = ("SMS code", "the visitor got", "no message reached the visitor")
+
+
+def check_running():
+    name = urllib.parse.urlsplit(URL).hostname or ""
+    host = option("host")
+    if not (name in ("127.0.0.1", "localhost", "::1") or name.endswith(".test")):
+        print("refused: this leaves test records behind, so the address must be on this machine or under .test"); return 2
+    password = Path(option("password-file")).read_text().strip() if option("password-file") else os.environ.get("DAY_ONE_PASSWORD", "")
+    if not password:
+        print("refused: give --password-file=FILE or DAY_ONE_PASSWORD"); return 2
+    site = Running(URL, host)
+    try:
+        if not site.sign_in(option("owner"), password):
+            print("no  the owner cannot sign in"); return 1
+        on = on_modules(site)
+        forms, blocks = site.blocks("form"), site.blocks("booking")
+    except (OSError, ValueError) as e:
+        print(f"can't be tested here  the site does not answer: {e}"); return 2
+    lines = []
+
+    def say(question, verdict, why):
+        lines.append(verdict)
+        print(f"{verdict:20} {question}: {why}", flush=True)
+
+    n = secrets.randbelow(800) + 100
+    if "appointments" not in on:
+        say("appointment", "can't be tested here", "the site takes no appointments")
+    elif not blocks:
+        say("appointment", "no", "booking is switched on, but no published page offers it")
+    else:
+        ok, why = book(site, blocks, n)
+        if not ok:
+            say("appointment", "can't be tested here" if "SMS code" in why else "no", why)
+        else:
+            answered, again = answer(site, n)
+            if not answered and "set to" not in again:
+                say("appointment", "no", f"taken and seen by the owner, but {again}")
+            else:
+                say("appointment", "yes", f"taken for {why}, seen and answered (whether the visitor is told cannot be seen from here)")
+    if "shop" not in on:
+        say("order", "can't be tested here", "the site has no shop")
+    else:
+        ok, why = order(site, n + 1, "on_delivery")
+        if not ok:
+            ok, why = order(site, n + 2, "card")
+        say("order", "yes" if ok else "no", f"placed and seen by the owner, {why}" if ok else why)
+    if not forms:
+        say("enquiry", "no" if "leads" in on else "can't be tested here", "no published page has a form")
+    else:
+        ok, why = send_form(site, forms, n + 3)
+        say("enquiry", "yes" if ok else "no", f"sent {why} and seen by the owner" if ok else why)
+    return 1 if "no" in lines else 0
+
+
+if URL:
+    code = check_running()
+    recorder.shutdown()
+    sys.exit(code)
+
+# ---- every pack --------------------------------------------------------------
+
+if ONLY:
+    dirs = [Path(p).resolve() if Path(p, "pack.json").is_file() else ROOT / "packs" / p for p in ONLY]
+else:
+    dirs = sorted(p.parent for p in (ROOT / "packs").glob("*/pack.json"))
+missing = [str(d) for d in dirs if not (d / "pack.json").is_file()]
+if missing or not dirs:
+    print(f"no pack at {missing or ROOT / 'packs'}"); sys.exit(2)
+
+report, work = {}, Path(tempfile.mkdtemp(prefix="day-one-"))
+for d in dirs:
+    root = work / d.name
+    root.mkdir()
+    began = time.time()
+    SENT.clear()
+    r = report[d.name] = check_pack(d, root)
+    print(f"\n== {d.name}  ({time.time() - began:.0f} s)", flush=True)
+    for note in r["notes"]:
+        print(f"   note: {note}")
+    if r.get("seeded"):
+        print(f"   the pack brought: {', '.join(f'{v} {k}' for k, v in r['seeded'].items())}")
+    if r.get("staff_from_the_pack"):
+        print(f"   staff names from the pack (not the business's people): {', '.join(r['staff_from_the_pack'])}")
+    for label, x in r["results"].items():
+        extra = f"  (only after: {', '.join(x['needs'])})" if x.get("needs") else ""
+        print(f"   {x['state'].upper():13} {label}{extra}" + (f"  -  {x['why']}" if x.get("why") else ""))
+    for part in ("form", "booking", "order, cash on delivery"):
+        if part not in r["results"] and "the site" not in r["results"] and r["results"]:
+            print(f"   {'n/a':13} {part.split(',')[0]}")
+    if r["enter"]:
+        print(f"   a person must enter: {'; '.join(r['enter'])}")
+
+recorder.shutdown()
+if REPORT:
+    Path(REPORT).write_text(json.dumps(report, ensure_ascii=False, indent=1), encoding="utf-8")
+if "--keep" in flags:
+    print(f"\nthe sites are kept under {work}")
+else:
+    shutil.rmtree(work, ignore_errors=True)
+def cell(r, labels):
+    found = [r["results"][l] for l in labels if l in r["results"]]
+    if "the site" in r["results"]:
+        return "site failed"
+    if not found:
+        return "n/a"
+    if any(x["state"] != "works" for x in found):
+        return "NO"
+    return "after entry" if any(x.get("needs") for x in found) else "yes"
+
+
+print("\n| pack | appointment taken, seen, answered | order from the country | enquiry reaches owner | owner is told (after entering a mobile) |")
+print("|---|---|---|---|---|")
+for p, r in report.items():
+    print(f"| {p} | {cell(r, ['booking', 'booking answered'])} | {cell(r, ['order, cash on delivery', 'order, card to card'])} | "
+          f"{cell(r, ['form'])} | {cell(r, [l for l in r['results'] if l.startswith('owner told')])} |")
+bad = [f"{p}: {label}" for p, r in report.items() for label, x in r["results"].items() if x["state"] != "works"]
+print(f"\n== {len(report)} pack(s); {len(bad)} thing(s) do not work" + ("".join(f"\n   {b}" for b in bad)))
+sys.exit(1 if bad else 0)

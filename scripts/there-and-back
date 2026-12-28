@@ -556,7 +556,10 @@ try:
         c = sqlite3.connect(folder / "karb.db")
         try: return c.execute("SELECT count(*) FROM event_log").fetchone()[0]
         finally: c.close()
-    info(f"events: upgraded {events_upgraded}, restored {events(data / 'karb.db')}; set aside, karb.db{stamp} alone {set_aside(False)}, "
+    # The file alone is information only: without its wal it may not even open, and that must not hide the rest.
+    try: alone = set_aside(False)
+    except sqlite3.DatabaseError as e: alone = f"does not read ({e})"
+    info(f"events: upgraded {events_upgraded}, restored {events(data / 'karb.db')}; set aside, karb.db{stamp} alone {alone}, "
          f"together with its karb.db-wal{stamp} {set_aside(True)}")
     check("back: the set-aside database with its wal file holds everything the new program wrote", set_aside(True) == events_upgraded)
     systemctl("start", "karb@site.service"); wait_up()
