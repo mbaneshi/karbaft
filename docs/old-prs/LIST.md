@@ -1,6 +1,6 @@
 # The old pull requests: one list
 
-**Draft, 28 December, about 08:10 Tehran. Final at 18:00.** 71 are open. 13 wait for ent-org, 4 are the founder's (#813 to #816). Compared with `train/v0.18.37` `a76d408cc` by a trial merge, not a build. Nothing is closed.
+**Draft, 28 December, 07:34 Tehran. Final at 18:00.** 71 are open. 13 wait for ent-org, 4 are the founder's (#813 to #816). Compared with `train/v0.18.37` `a76d408cc` by a trial merge, not a build. Nothing is closed.
 
 **The one question for the founder:** close these 17, every branch stays? #1407, #1409, #1410, #1411, #1416 and #1418 when v0.18.37 is merged; #797 and #1024 only after their replacement is in `dev`; #819 after its table is copied to #826. Asked separately, one by one: #956, #801, #561, #1177.
 
