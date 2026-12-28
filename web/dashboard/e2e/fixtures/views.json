@@ -1,4 +1,45 @@
 {
+  "offers": {
+    "data-table": {
+      "facts": {}
+    },
+    "report-panel": {
+      "facts": {
+        "data": [
+          "trend"
+        ]
+      }
+    },
+    "stat-card": {
+      "facts": {
+        "ends": [
+          "ends"
+        ],
+        "previous": [
+          "previous_visitors",
+          "previous_views",
+          "previous_avg_seconds",
+          "previous_bounce_rate"
+        ],
+        "series": [
+          "visitors_by_day",
+          "views_by_day"
+        ],
+        "value": [
+          "visitors",
+          "views",
+          "avg_seconds",
+          "bounce_rate"
+        ]
+      }
+    },
+    "view-grid": {
+      "facts": {}
+    },
+    "view-stack": {
+      "facts": {}
+    }
+  },
   "reads": [
     {
       "fields": [

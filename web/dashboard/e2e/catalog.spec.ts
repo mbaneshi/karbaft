@@ -348,3 +348,19 @@ test('world map: countries are shaded and the tooltip shows the number', async (
 	await map.locator('path[data-code="BR"]').hover();
 	await expect(map.locator('.tip')).toContainText('بدون داده');
 });
+
+test("a view's facts say what the assistant may do with it", async ({ page, external }) => {
+	void external;
+	for (const [id, line, facts] of [
+		['stat-card', 'offered', ['previous ← previous_visitors | previous_views | previous_avg_seconds | previous_bounce_rate']],
+		['data-table', 'offered; no fact to fill', []],
+		['entity-form', 'not offered', []]
+	] as const) {
+		await open(page, `/dev-kit/catalog/${id}`, 'light');
+		await page.locator('details.facts > summary').click();
+		const said = page.locator('dt', { hasText: /^assistant$/ }).locator('xpath=following-sibling::dd[1]');
+		await expect(said).toHaveText(new RegExp(`^\\s*${line}`));
+		for (const f of facts) await expect(said).toContainText(f);
+		if (id === 'entity-form') await expect(said).toHaveText(/^\s*not offered\s*$/);
+	}
+});

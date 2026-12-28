@@ -4,7 +4,7 @@
 	import { ErrorPanel, Link, PageHeader } from '$lib/components';
 	import { faDigits } from '$lib/components/digits';
 	import { entryById, fixtureAttrs, fixtureView } from '$lib/components/catalog';
-	import { views, type ViewDefinition } from '$lib/api/views';
+	import { views, type ViewDefinition, type ViewOffer } from '$lib/api/views';
 	import { KIT } from '$lib/messages/kit';
 	import { localTree } from '$lib/screens';
 	import { galleryReads } from '$lib/view/galleryReads';
@@ -22,11 +22,18 @@
 	 */
 	const mode = $derived(page.url.searchParams.get('view') ?? (localTree() ? 'tree' : null));
 	let defs = $state<ViewDefinition[] | null>(null);
+	let offers = $state<Record<string, ViewOffer>>({});
 	const def = $derived(defs?.find((d) => d.type === entry?.definition));
 	const fromTree = $derived(!!entry?.definition && (mode === 'tree' || mode === 'compare'));
 
 	$effect(() => {
-		if (entry?.definition && !defs) views().then((r) => (defs = r.views), () => (defs = []));
+		if (entry?.definition && !defs) views().then(
+				(r) => {
+					offers = r.offers;
+					defs = r.views;
+				},
+				() => (defs = [])
+			);
 	});
 
 	/** A Definition's fields for the facts: name, type, required, fact. */
@@ -39,6 +46,9 @@
 			fact: (f as Record<string, unknown>)['x-fact'] === true
 		}));
 	}
+
+	/** What the assistant may put in each fact of this view; undefined: it never places the view. */
+	const offer = $derived(def && offers[def.type]);
 
 	const nodeOf = (id: string) => def?.fixtures.find((x) => x.id === id)?.node;
 </script>
@@ -88,6 +98,15 @@
 							</ul>
 						{/if}
 					</dd>
+					{#if def}
+						<dt>assistant</dt>
+						<dd>
+							{#if !offer}not offered{:else if !Object.keys(offer.facts).length}offered; no fact to fill{:else}offered
+								<ul>
+									{#each Object.entries(offer.facts) as [prop, fits] (prop)}<li><code>{prop} ← {fits.join(' | ')}</code></li>{/each}
+								</ul>{/if}
+						</dd>
+					{/if}
 				{:else}
 					<dt>props</dt>
 					<dd>

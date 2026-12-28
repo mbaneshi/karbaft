@@ -12,7 +12,6 @@ use axum::{
 };
 use karb_core::command::FieldErrors;
 use karb_core::site::source::{self, Bind};
-use karb_core::view;
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
@@ -23,9 +22,8 @@ pub fn routes() -> Router<AppState> {
         .route("/sources/{name}", get(items))
 }
 
-/// `{views, reads}`: every view Definition and every dashboard read.
 async fn list(CurrentUser(_): CurrentUser) -> Json<Value> {
-    Json(json!({"views": view::views_json(), "reads": view::reads_json()}))
+    Json(crate::views::listing())
 }
 
 #[derive(Deserialize)]
