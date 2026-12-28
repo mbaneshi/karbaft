@@ -521,11 +521,11 @@ const mock = (full: boolean) =>
 		'GET /v1/overview': { services: { ai: { configured: true, providers: [] }, sms: { configured: true, providers: ['test'] }, bale: { own_bot: false, linked: false }, payments: { configured: false, test_mode: false } } }
 	});
 const at = (name: string, path: string, reads: string[]) => ({ name, path, reads, mock: mock(true), empty: mock(false) as (page: Page) => Promise<unknown> });
-const commands = '**/v1/commands/appointment.*';
+const commands = '**/v1/commands/appointment.';
 pages([
-	// The frame's menu makes these reads too: while they wait there is no frame.
-	{ ...at('appointments', '/appointments', [commands]), bare: ['waiting'] },
-	{ ...at('appointments-all', '/appointments/all', [commands]), bare: ['waiting'] },
+	// Not appointment.*: the frame waits for find_slots (the provider's word) before it shows anything.
+	at('appointments', '/appointments', [commands + 'day', commands + 'upcoming']),
+	at('appointments-all', '/appointments/all', [commands + 'upcoming']),
 	at('appointments-closed', '/appointments/closed', ['**/v1/entities/**']),
 	at('appointments-settings', '/appointments/settings', ['**/v1/entities/booking_settings**', '**/v1/commands/appointment.hours.*'])
 ]);
