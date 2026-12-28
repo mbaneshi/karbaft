@@ -156,3 +156,7 @@ Session 2: a visitor learned that a field is required only by failing once. In a
 
 The ten pictures of the stacked form, which lists the message, are drawn again in this folder, in the Playwright image; no reference picture changed. `form-fields.spec.ts` and `contrast.spec.ts` in the same image: 11 of 11.
 
+
+### The one full run on `f170eb7ec`
+
+`scripts/ci-test --workspace --locked --features mcp,karb-server/charges,karb-server/content,karb-server/channels`: 4,877 passed, 0 failed, 12 ignored (line A's final head had 4,871; six tests are this branch's). `cargo fmt --all --check` clean, `scripts/boundary-check` and `scripts/boundary-rises` exit 0, dashboard `pnpm test` 1,954 of 1,954, `pnpm check` 0 errors. CI's `CARGO_PROFILE_*`, Node 26.15.1, files touched before the build. Not run: clippy on this head, the other browser specs, `scripts/there-and-back`.
