@@ -12,8 +12,6 @@ import { USAGE } from '$lib/messages/usage';
 import { HOME } from '$lib/messages/home';
 import { HOME as EN_HOME } from '$lib/messages/en/home';
 import { HOME as PT_HOME } from '$lib/messages/pt/home';
-import { INBOX as PT_INBOX } from '$lib/messages/pt/inbox';
-import { USAGE as PT_USAGE } from '$lib/messages/pt/usage';
 import { VIEWS } from '$lib/view/registry';
 import served from '../../../e2e/fixtures/views.json';
 import { INBOX } from '../../routes/inbox/messages';
@@ -61,10 +59,24 @@ function pathField(v: unknown): string | null {
 
 /** The words the operator home's document names, in one language (the control room has no Portuguese). */
 function homeWords(lang: 'fa' | 'en' | 'pt') {
-	if (lang === 'fa') return { home: HOME, inbox: INBOX, fleet: FLEET, requests: REQUESTS, usage: USAGE };
-	const control = { fleet: EN_FLEET, requests: EN_REQUESTS };
-	return lang === 'en' ? { home: EN_HOME, inbox: EN_INBOX, usage: EN_USAGE, ...control } : { home: PT_HOME, inbox: PT_INBOX, usage: PT_USAGE, ...control };
+	if (lang === 'fa') return { home: HOME, fleet: FLEET, requests: REQUESTS };
+	return { home: lang === 'en' ? EN_HOME : PT_HOME, fleet: EN_FLEET, requests: EN_REQUESTS };
 }
+
+/**
+ * Words of the operator home that the Portuguese copy leaves in English on
+ * purpose, as the screen showed them before its document was one for every
+ * language. They are not forgotten: they wait for the founder's yes to texts.
+ */
+const ENGLISH_IN_PORTUGUESE = [
+	'sections',
+	'approvals',
+	'nothingWaiting',
+	'nothingWaitingText',
+	'noRequests',
+	'noRequestsText',
+	'usageReport'
+] as const;
 
 afterEach(() => localStorage.removeItem(TREE_KEY));
 
@@ -273,11 +285,70 @@ describe('screen documents', () => {
 		expect(SCREENS['operator-home']).toEqual(worded(FILES['operator-home.json'], homeWords('fa')));
 	});
 
-	it('a value from the record is the whole value of a key, or refused', () => {
-		const d = FILES['daftar-table.json'];
-		expect(frameErrors(d)).toEqual([]);
-		for (const title of ['جدول {{item.title}}', '{{item.title}}{{item.title}}', '{{item.title | upper}}', '{{user.name}}'])
-			expect(frameErrors({ ...d, header: { title } }), title).toEqual(['header.title must be words, or one {{item.field}} alone.']);
+	it('in Portuguese the operator home reads as it did: in English, on purpose', () => {
+		for (const key of ENGLISH_IN_PORTUGUESE) expect(PT_HOME[key], key).toEqual(EN_HOME[key]);
+		const d = FILES['operator-home.json'];
+		expect(worded(d, homeWords('pt'))).toEqual(worded(d, homeWords('en')));
+		// the four copies are the inbox's and the usage page's own words
+		for (const [home, inbox, usage] of [
+			[HOME, INBOX, USAGE],
+			[EN_HOME, EN_INBOX, EN_USAGE]
+		] as const)
+			expect([home.approvals, home.nothingWaiting, home.nothingWaitingText, home.usageReport]).toEqual([inbox.title, inbox.empty, inbox.emptyText, usage.nav]);
+	});
+
+	it('a header takes no value from a record while no document declares a main read', () => {
+		const d = FILES['bazdid-overview.json'];
+		expect(frameErrors(worded({ ...d, header: { title: '{{item.title}}' } }, BAZDID))).toEqual(['header.title must be words: the document declares no main read.']);
+	});
+
+	it('a document holds no visible text of its own: a text key or one whole {{item.x}}', () => {
+		const VISIBLE = ['label', 'title', 'description', 'caption', 'more', 'emptyTitle', 'emptyText'];
+		const VALUE = /^(text:[A-Za-z0-9_.]+|\{\{item\.[a-z][a-z0-9_]*\}\})$/;
+		const raw: string[] = [];
+		const walk = (at: string, v: unknown) => {
+			if (typeof v !== 'object' || v === null) return;
+			for (const [k, x] of Object.entries(v)) {
+				if (VISIBLE.includes(k) && typeof x === 'string' && !VALUE.test(x)) raw.push(`${at}.${k}: ${x}`);
+				else walk(`${at}.${k}`, x);
+			}
+		};
+		for (const [file, d] of Object.entries(FILES)) walk(file, { header: (d as { header?: unknown }).header, states: (d as { states?: unknown }).states, root: d.root });
+		expect(raw).toEqual([]);
+	});
+
+	it("the words of the operator home are today's messages, in every language", () => {
+		type Messages = { HOME: typeof EN_HOME; INBOX: typeof EN_INBOX; FLEET: typeof EN_FLEET; REQUESTS: typeof EN_REQUESTS; USAGE: typeof EN_USAGE };
+		const WORDS: [id: string, prop: string, word: (m: Messages) => string][] = [
+			['waiting', 'title', (m) => m.HOME.sections.waiting],
+			['fleet', 'title', (m) => m.HOME.sections.fleet],
+			['requests', 'title', (m) => m.HOME.sections.requests],
+			['money', 'title', (m) => m.HOME.sections.money],
+			['waiting', 'more', (m) => m.INBOX.title],
+			['fleet', 'more', (m) => m.FLEET.nav],
+			['requests', 'more', (m) => m.REQUESTS.nav],
+			['money', 'more', (m) => m.USAGE.nav],
+			['waiting-list', 'emptyTitle', (m) => m.INBOX.empty],
+			['waiting-list', 'emptyText', (m) => m.INBOX.emptyText],
+			['fleet-list', 'emptyTitle', (m) => m.FLEET.empty],
+			['fleet-list', 'emptyText', (m) => m.FLEET.emptyText],
+			['requests-list', 'emptyTitle', (m) => m.HOME.noRequests],
+			['requests-list', 'emptyText', (m) => m.HOME.noRequestsText]
+		];
+		// vitest runs in Persian, so these are the Persian copies
+		const fa = { HOME, INBOX, FLEET, REQUESTS, USAGE } as unknown as Messages;
+		const en: Messages = { HOME: EN_HOME, INBOX: EN_INBOX, FLEET: EN_FLEET, REQUESTS: EN_REQUESTS, USAGE: EN_USAGE };
+		expect(fa.INBOX.title).not.toBe(en.INBOX.title);
+		// Portuguese shows the English here on purpose (ENGLISH_IN_PORTUGUESE)
+		for (const [lang, messages] of [
+			['fa', fa],
+			['en', en],
+			['pt', en]
+		] as const) {
+			const root = worded(FILES['operator-home.json'], homeWords(lang)).root;
+			for (const [id, prop, word] of WORDS) expect(node(root, id).props?.[prop], `${lang} ${id}.${prop}`).toBe(word(messages));
+		}
+		expect(SCREENS['operator-home']).toEqual(worded(FILES['operator-home.json'], homeWords('fa')));
 	});
 
 	it('the operator home is filled with nothing, and a fill is a copy', () => {

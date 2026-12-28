@@ -20,7 +20,13 @@ export const HOME = {
 		`${n === 1 ? '1 site' : `${n} sites`}, ${down} ${down === 1 ? 'não está pronto' : 'não estão prontos'}`,
 	spent: 'Gasto até agora',
 	uses: (n: number) => (n === 1 ? '1 utilização' : `${n} utilizações`),
-	sections: { waiting: 'A aguardar decisão', fleet: 'Servidores e sites', requests: 'Pedidos em curso', money: 'Dinheiro e consumo' },
-	noRequests: 'Não há pedidos em curso.',
-	noRequestsText: 'Os pedidos prontos e suspensos estão em «Build a demo».'
+	// English on purpose until the founder says yes to texts.
+	sections: { waiting: 'Waiting for a decision', fleet: 'Servers and sites', requests: 'Requests in progress', money: 'Money and usage' },
+	noRequests: 'No request is in progress.',
+	noRequestsText: 'Ready and suspended requests are on "Build a demo".',
+	// English on purpose until the founder says yes to texts.
+	approvals: 'Approvals',
+	nothingWaiting: 'Nothing is waiting for your decision.',
+	nothingWaitingText: 'When something needs your approval, it shows up here.',
+	usageReport: 'Usage report'
 };

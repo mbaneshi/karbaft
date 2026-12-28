@@ -37,5 +37,10 @@ export const HOME = bilingual({
 	/** The titles of the four blocks, and the empty list of requests (the screen document names these). */
 	sections: { waiting: 'منتظر تصمیم', fleet: 'سرورها و سایت‌ها', requests: 'درخواست‌های در جریان', money: 'پول و مصرف' },
 	noRequests: 'درخواستی در جریان نیست.',
-	noRequestsText: 'درخواست‌های آماده و متوقف در «ساخت دمو» هستند.'
+	noRequestsText: 'درخواست‌های آماده و متوقف در «ساخت دمو» هستند.',
+	/** The operator home's own copy of four words of the inbox and usage pages: see `ENGLISH_IN_PORTUGUESE` in the screens test. */
+	approvals: 'صندوق تأیید',
+	nothingWaiting: 'چیزی منتظر تصمیم شما نیست.',
+	nothingWaitingText: 'هر وقت کاری به تأیید شما نیاز داشته باشد، اینجا می‌آید.',
+	usageReport: 'گزارش مصرف'
 }, EN_HOME, PT_HOME);

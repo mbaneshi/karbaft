@@ -47,5 +47,9 @@ export const KIT = bilingual({
 	required: 'الزامی',
 	treeView: 'درخت',
 	compareView: 'کنار هم',
-	footer: 'ساخته‌شده با karb، نرم‌افزار آزاد'
+	footer: 'ساخته‌شده با karb، نرم‌افزار آزاد',
+	/** A screen document this dashboard cannot draw (`ScreenRefused`). */
+	screenNewer: 'این صفحه با نسخهٔ تازه‌تری ساخته شده',
+	screenReload: 'بارگذاریِ دوباره',
+	screenNotShown: (name: string) => `این صفحه نشان داده نشد (${name})`
 } as const, EN_KIT, PT_KIT);
