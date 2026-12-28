@@ -18,7 +18,9 @@ use crate::command::CommandError;
 use crate::ctx::Ctx;
 use crate::entity::{EntityDef, EntityStore, ListOrder, create_in, delete_in, update_in};
 use crate::eventlog::{self, NewEvent};
+use crate::person_message::{GONE, NO_SENDER, Rules};
 use anyhow::anyhow;
+use chrono::{DateTime, Utc};
 use serde_json::Value;
 use sqlx::{Sqlite, SqliteConnection, SqlitePool, Transaction};
 use std::sync::Arc;
@@ -28,6 +30,7 @@ struct Inner {
     store: EntityStore,
     module: String,
     entities: Vec<Arc<EntityDef>>,
+    rules: Rules,
 }
 
 /// One module's handle on the site database. Cheap to clone.
@@ -42,6 +45,7 @@ impl Db {
         store: EntityStore,
         module: String,
         entities: Vec<Arc<EntityDef>>,
+        rules: Rules,
     ) -> Db {
         Db {
             inner: Arc::new(Inner {
@@ -49,6 +53,7 @@ impl Db {
                 store,
                 module,
                 entities,
+                rules,
             }),
         }
     }
@@ -116,6 +121,53 @@ impl Db {
             .store
             .list_ordered(&def, q, after, limit, ListOrder::Newest)
             .await?)
+    }
+}
+
+impl Db {
+    /// The number in the one phone field of this module's record, or `None`
+    /// when the record is gone.
+    async fn phone_of(
+        &self,
+        conn: &mut SqliteConnection,
+        type_: &str,
+        id: &str,
+    ) -> Result<Option<String>, CommandError> {
+        let def = self.def(type_)?;
+        let [field] = def.phone_fields.as_slice() else {
+            return Err(CommandError::Other(anyhow!(
+                "{type_} needs exactly one phone field to be written to"
+            )));
+        };
+        let row: Option<Option<String>> = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+            "SELECT CAST(json_extract(data, '$.{field}') AS TEXT) FROM {} WHERE id = ?",
+            def.table
+        )))
+        .bind(id)
+        .fetch_optional(conn)
+        .await
+        .map_err(anyhow::Error::from)?;
+        Ok(row.map(Option::unwrap_or_default))
+    }
+
+    /// Whether `body` may go at `now` to the person this module's record is
+    /// about: the text as it would be queued, or the refusal's code. Sends
+    /// nothing (see [`Tx::message_to`]).
+    pub async fn may_message(
+        &self,
+        conn: &mut SqliteConnection,
+        now: DateTime<Utc>,
+        type_: &str,
+        id: &str,
+        body: &str,
+    ) -> Result<Result<String, &'static str>, CommandError> {
+        let Some(phone) = self.phone_of(conn, type_, id).await? else {
+            return Ok(Err(GONE));
+        };
+        match &self.inner.rules {
+            Some(rules) => rules.check(conn, now, &phone, body).await,
+            None => Ok(Err(NO_SENDER)),
+        }
     }
 }
 
@@ -251,6 +303,29 @@ impl Tx {
         self.events += 1;
         self.emitted.push((def, id.to_owned(), "deleted"));
         Ok(())
+    }
+
+    /// Queues `body` to the person this module's record `type_`/`id` is about,
+    /// under the rules for messages of this site: the outbox id, or the
+    /// refusal's code. The message goes out only if this transaction commits,
+    /// and is not an event: log what the command did as for any other write.
+    pub async fn message_to(
+        &mut self,
+        ctx: &Ctx,
+        type_: &str,
+        id: &str,
+        body: &str,
+    ) -> Result<Result<String, &'static str>, CommandError> {
+        let Some(phone) = self.db.phone_of(&mut self.tx, type_, id).await? else {
+            return Ok(Err(GONE));
+        };
+        match &self.db.inner.rules {
+            Some(rules) => {
+                let source = &self.db.inner.module;
+                rules.send(&mut self.tx, ctx, source, &phone, body).await
+            }
+            None => Ok(Err(NO_SENDER)),
+        }
     }
 
     /// Commits. Refused (and rolled back) when rows changed but no event

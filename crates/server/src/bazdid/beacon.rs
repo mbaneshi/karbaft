@@ -10,38 +10,17 @@
 //! of the page view (carries `w`, the viewport width), `c` clicks as
 //! `[kind, target]` with kind `l` link, `b` button, `t` a `data-track` name.
 //! Answers 204 (also when ignored: bots), 400 malformed, 403 cross-origin,
-//! 413 over [`BODY_LIMIT`], 429 over the per-address rate.
+//! 413 over the server's limit, 429 over the per-address rate.
 
-use super::Beacon;
+use super::{Bazdid, Beacon};
 use crate::analytics::normalize_path;
 use crate::api::bazdid::{CLICK_LABEL_MAX, ClickKind};
-use crate::app::AppState;
-use crate::forms::{ClientKey, RateLimiter};
-use axum::{
-    Router,
-    body::Bytes,
-    extract::{DefaultBodyLimit, State},
-    http::{HeaderMap, StatusCode, Uri, header},
-    routing::post,
-};
+use axum::http::{HeaderMap, StatusCode, Uri, header};
+use chrono::{DateTime, Utc};
 use serde::Deserialize;
 
-/// Bodies above this are refused with 413.
-pub const BODY_LIMIT: usize = 2 * 1024;
 /// Clicks taken from one beacon; the rest are ignored.
 pub const MAX_CLICKS: usize = 20;
-
-/// Beacons per client address: 60 a minute (a page sends one or two).
-pub fn limiter() -> RateLimiter {
-    RateLimiter::new(60, chrono::Duration::minutes(1), 10_000)
-}
-
-pub fn routes() -> Router<AppState> {
-    Router::new().route(
-        "/a/e",
-        post(receive).layer(DefaultBodyLimit::max(BODY_LIMIT)),
-    )
-}
 
 /// `Sec-GPC: 1` or `DNT: 1`: the visitor asked not to be tracked.
 pub fn private(headers: &HeaderMap) -> bool {
@@ -119,30 +98,35 @@ pub fn parse(body: &[u8]) -> Option<Beacon> {
     })
 }
 
-async fn receive(
-    State(state): State<AppState>,
-    ClientKey(client): ClientKey,
-    headers: HeaderMap,
-    body: Bytes,
-) -> StatusCode {
-    if !same_origin(&headers) {
-        return StatusCode::FORBIDDEN;
+impl Bazdid {
+    /// Takes one beacon. `allowed` counts it against the address's rate; it is
+    /// asked only for one from the site itself.
+    pub fn receive(
+        &self,
+        client: &str,
+        headers: &HeaderMap,
+        body: &[u8],
+        now: DateTime<Utc>,
+        allowed: impl FnOnce() -> bool,
+    ) -> StatusCode {
+        if !same_origin(headers) {
+            return StatusCode::FORBIDDEN;
+        }
+        if !allowed() {
+            return StatusCode::TOO_MANY_REQUESTS;
+        }
+        let ua = headers
+            .get(header::USER_AGENT)
+            .and_then(|v| v.to_str().ok());
+        if crate::analytics::is_bot(ua) {
+            return StatusCode::NO_CONTENT;
+        }
+        let Some(b) = parse(body) else {
+            return StatusCode::BAD_REQUEST;
+        };
+        self.beacon(&b, ua, client, private(headers), now);
+        StatusCode::NO_CONTENT
     }
-    let now = state.clock.now();
-    if !state.bazdid.limiter.allow(&client, now) {
-        return StatusCode::TOO_MANY_REQUESTS;
-    }
-    let ua = headers
-        .get(header::USER_AGENT)
-        .and_then(|v| v.to_str().ok());
-    if crate::analytics::is_bot(ua) {
-        return StatusCode::NO_CONTENT;
-    }
-    let Some(b) = parse(&body) else {
-        return StatusCode::BAD_REQUEST;
-    };
-    state.bazdid.beacon(&b, ua, &client, private(&headers), now);
-    StatusCode::NO_CONTENT
 }
 
 #[cfg(test)]

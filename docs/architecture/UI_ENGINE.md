@@ -41,9 +41,11 @@
 - CSS را فقط Rust می‌سازد.
 
 **اضافه‌شده توسط F، ۲۸ دسامبر (به بند ۵؛ متن تأییدشدهٔ بالا دست نخورده است):**
-- شیءِ «هر اندازهٔ صفحه» در برابر شیءِ «مقدار آزاد»: «شیئی که base دارد مقدارِ هر اندازهٔ صفحه است. هر شیء دیگر مقدار آزاد است و با کلیدِ خودش شناخته می‌شود (len، deg، l یا role، kind). مقدار آزاد می‌تواند داخل base، tablet و desktop بیاید. این نام‌ها رزرو است: هیچ مقدار آزادی کلیدِ base، tablet یا desktop نمی‌گیرد، و شیئی که هیچ‌کدام از این کلیدها را ندارد رد می‌شود.»
-- عدد اعشاری و Copy/Eq: در JSON همان عددِ خوانا بماند (۱٫۵)، چون آدم و دستیار آن را می‌نویسند. در Rust یک نوعِ اعشارِ ثابت (عدد صحیحِ صدم) با serde خودش: ۱٫۵ را ۱۵۰ می‌خواند، بیش از دو رقم اعشار را رد می‌کند، و دوباره ۱٫۵ می‌نویسد. Copy و Eq می‌ماند و دو نوشتنِ یک مقدار یک شکل دارد. برای رنگ همان: l و c و a صدم یا هزارم، h دهمِ درجه؛ دقتش را سازنده بگوید. گرادیان: آرایهٔ ثابتِ پنج‌تایی از ایستگاهِ اختیاری، تا Copy نشکند.
-- «انتشارِ قدیمی کلیدِ ناخوانا را کنار می‌گذارد و قطعه را نگه می‌دارد؛ ذخیره در آن انتشار آن ظاهر را از دست می‌دهد.»
+- شیءِ «هر اندازهٔ صفحه» در برابر شیءِ «مقدار آزاد»: «شیئی که base دارد مقدارِ هر اندازهٔ صفحه است. هر شیء دیگر مقدار آزاد است و با کلیدِ خودش شناخته می‌شود. فهرستِ کلیدها و نام‌های رزرو و ترتیبِ تودرتویی را اصلاحِ F در ۲۸ دسامبر عوض کرده است (همین بند، پایین). مقدار آزاد می‌تواند داخل base، tablet و desktop بیاید، و شیئی که هیچ‌کدام از کلیدهای شناسایی را ندارد رد می‌شود.»
+- اصلاح F، ۲۸ دسامبر (جای فهرستِ قبلیِ کلیدها): «فهرستِ کلیدهای شناسایی: هر اندازهٔ صفحه: base (با tablet و desktop) · طول: len · زاویه: deg · رنگِ نقش: role · رنگِ آزاد: light (با dark) · گرادیان: kind. پس l دیگر کلیدِ شناسایی نیست؛ فقط داخلِ light و dark می‌آید. نام‌های رزرو: base، tablet، desktop، light، dark. هیچ شیء دیگری این کلیدها را نمی‌گیرد. ترتیبِ تودرتویی یکی باشد: اندازهٔ صفحه بیرون، روشن و تیره درون: {"base": {"light": {..}, "dark": {..}}, "desktop": {..}} برعکسش رد شود، تا یک مقدار دو شکلِ ذخیره نداشته باشد.»
+- عدد اعشاری و Copy/Eq: در JSON همان عددِ خوانا بماند (۱٫۵)، چون آدم و دستیار آن را می‌نویسند. در Rust یک نوعِ اعشارِ ثابت (عدد صحیحِ صدم) با serde خودش: ۱٫۵ را ۱۵۰ می‌خواند، بیش از دو رقم اعشار را رد می‌کند، و دوباره ۱٫۵ می‌نویسد. Copy و Eq می‌ماند و دو نوشتنِ یک مقدار یک شکل دارد. برای رنگ (اصلاح F، ۲۸ دسامبر): l و c ده‌هزارم، h صدم، a هزارم؛ رنگِ دقیقِ برند بماند. گرادیان: آرایهٔ ثابتِ پنج‌تایی از ایستگاهِ اختیاری، تا Copy نشکند.
+- «انتشارِ قدیمی کلیدِ ناخوانا را کنار می‌گذارد و قطعه را نگه می‌دارد؛ ذخیره در آن انتشار آن ظاهر را از دست می‌دهد.» اصلاح F، ۲۸ دسامبر: نسخهٔ «خواننده» باید مقدار را نگه دارد، در ذخیره و بازگردانی بپذیرد، و فقط افزودن و تغییر را رد کند؛ جملهٔ بالا با همین اصلاح خوانده شود.
+- اصلاح F، ۲۸ دسامبر: {"role": ..} بدون پوشش؛ رنگِ آزاد همیشه {"light": .., "dark": ..}. رنگِ آزادِ بی‌پوشش رد شود. تا ساختنِ dark از light ساخته نشده، dark اجباری است؛ رنگی که در تیره سنجیده نشده ذخیره نشود. ایستگاه‌های گرادیان به hex بیرون بروند.
 - «قالب آزادانه عوض می‌شود» یعنی: آزاد تا وقتی هیچ سایتِ روشنی آن را ذخیره نکرده. برای karbaft.ir و سایت‌های روشن FD-72 سر جایش است: یک انتشار بخواند، بعدی بنویسد.
 
 ۶. قالبِ لایه
@@ -85,6 +87,8 @@
 ۱۱. هنوز باز
 صفحه‌ای که در سنجش رد شد: منتشر نشود، یا با هشدار منتشر شود. تا جواب من، «رد» بسازید.
 
+*پاسخ داده شد، برای همهٔ سنجش‌ها: FD-84، ۲۸ دسامبر. صفحه‌ای که در سنجش کیفیت رد می‌شود ذخیره نمی‌شود، با سه شرط (پیام نزدیک‌ترین مقدارِ قبول‌شده را با یک کلیک پیشنهاد می‌کند؛ فقط برای چیزِ اضافه یا عوض‌شده؛ سنجش‌هایی که بازدیدکننده را از کار نمی‌اندازند فقط هشدار می‌دهند). «تا جواب من، رد بسازید» تمام شد؛ متن کاملِ تصمیم در FD-84.*
+
 جواب بده: هر بند، صاحبش.
 
 </div>
@@ -124,9 +128,11 @@ The Iran rules (no foreign source); data only from reads and logic only in comma
 - Only Rust makes CSS.
 
 **Added by F, 28 December (to point 5; the approved text above is untouched):**
-- The object for "every screen size" against the object for "free value": "An object that has `base` is the value for every screen size. Any other object is a free value and is recognised by its own key (`len`, `deg`, `l` or `role`, `kind`). A free value may appear inside `base`, `tablet` and `desktop`. These names are reserved: no free value takes the key `base`, `tablet` or `desktop`, and an object with none of these keys is refused."
-- Decimal numbers and Copy/Eq: in JSON the readable number stays (1.5), because people and the assistant write it. In Rust a fixed-point type (an integer count of hundredths) with its own serde: it reads 1.5 as 150, refuses more than two decimals, and writes 1.5 again. Copy and Eq stay, and two writings of one value have one shape. For colour the same: l, c and a in hundredths or thousandths, h in tenths of a degree; the builder names the precision. Gradient: a fixed array of five optional stops, so that Copy does not break.
-- What an older release does with a key it cannot read: "The old release drops the unreadable key and keeps the piece; a save in that release loses that look."
+- The object for "every screen size" against the object for "free value": "An object that has `base` is the value for every screen size. Any other object is a free value and is recognised by its own key. The list of keys, the reserved names and the nesting order were changed by F's correction of 28 December (this same item, below). A free value may appear inside `base`, `tablet` and `desktop`, and an object with none of the identifying keys is refused."
+- F's correction, 28 December (replaces the earlier list of keys): "The list of identifying keys: every screen size: `base` (with `tablet` and `desktop`) · length: `len` · angle: `deg` · colour by role: `role` · free colour: `light` (with `dark`) · gradient: `kind`. So `l` is no longer an identifying key; it comes only inside `light` and `dark`. Reserved names: `base`, `tablet`, `desktop`, `light`, `dark`. No other object takes these keys. The nesting order is one: screen size outside, light and dark inside: `{"base": {"light": {..}, "dark": {..}}, "desktop": {..}}`; the reverse is refused, so that one value does not have two stored shapes."
+- Decimal numbers and Copy/Eq: in JSON the readable number stays (1.5), because people and the assistant write it. In Rust a fixed-point type (an integer count of hundredths) with its own serde: it reads 1.5 as 150, refuses more than two decimals, and writes 1.5 again. Copy and Eq stay, and two writings of one value have one shape. For colour (F's correction, 28 December): l and c in ten-thousandths, h in hundredths, a in thousandths; the brand's exact colour stays. Gradient: a fixed array of five optional stops, so that Copy does not break.
+- What an older release does with a key it cannot read: "The old release drops the unreadable key and keeps the piece; a save in that release loses that look." F's correction, 28 December: the "reader" release must keep the value, accept it in a save and a restore, and refuse only an add or a change; the sentence above is to be read with this correction.
+- F's correction, 28 December: `{"role": ..}` without a cover; a free colour is always `{"light": .., "dark": ..}`, and a free colour without a cover is refused. Until `dark` can be made from `light`, `dark` is mandatory; a colour not measured in dark is not saved. Gradient stops go out as hex.
 - "The format may change freely" means: free as long as no site that is switched on has stored it. For karbaft.ir and any switched-on site FD-72 stands: one release reads, the next writes.
 
 **6. Format of the layer**
@@ -166,5 +172,7 @@ Words: still / floating / turning / flowing; calm / normal; free duration with a
 
 **11. Still open**
 A page that failed measurement: not published, or published with a warning. Until my answer, build "refused".
+
+*Answered, for all measures: FD-84, 28 December. A page that fails the quality measure is not saved, on three conditions (the message offers the nearest accepted value with one click; only for what is added or changed; measures that do not stop a visitor only warn). "Until my answer, build refused" is over; the full text of the decision is in FD-84.*
 
 Answer: every point, its owner.

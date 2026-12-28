@@ -207,7 +207,7 @@ pub struct EntityDef {
     /// by the registry, which knows the tables `through` leads to.
     pub(crate) public_sql: Option<String>,
     /// Top-level properties with `x-type: phone`, normalized on every write.
-    phone_fields: Vec<String>,
+    pub(crate) phone_fields: Vec<String>,
     /// Top-level properties with `x-ref: <type>`: each holds the id of a row
     /// of that type. The registry resolves the target tables at boot.
     pub refs: Vec<RefField>,

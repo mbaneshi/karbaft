@@ -685,13 +685,8 @@ impl Command for LogActivity {
         let mut opportunity_version = None;
         if let Some(next) = activity["next_follow_up"].as_str() {
             let opp = activity["opportunity"].as_str().unwrap_or_default();
-            let (data, version): (String, i64) =
-                sqlx::query_as("SELECT data, version FROM crm_crm_opportunity WHERE id = ?")
-                    .bind(opp)
-                    .fetch_one(tx.conn())
-                    .await
-                    .map_err(anyhow::Error::from)?;
-            let mut data: Value = serde_json::from_str(&data).map_err(anyhow::Error::from)?;
+            let (mut data, version) =
+                outreach::fetch_ref(tx.conn(), outreach::SQL_OPPORTUNITY, opp).await?;
             data["next_follow_up"] = json!(next);
             opportunity_version = Some(
                 tx.update(ctx, Opportunity::TYPE, opp, data, version)
@@ -1179,16 +1174,11 @@ impl Command for AttachDemo {
             )));
         }
         let mut tx = self.db.write(Self::NAME).await?;
-        let found: Option<(String, i64)> =
-            sqlx::query_as("SELECT data, version FROM crm_crm_opportunity WHERE id = ?")
-                .bind(&input.opportunity)
-                .fetch_optional(tx.conn())
-                .await
-                .map_err(anyhow::Error::from)?;
-        let Some((data, version)) = found else {
+        let found =
+            outreach::fetch(tx.conn(), outreach::SQL_OPPORTUNITY, &input.opportunity).await?;
+        let Some((mut data, version)) = found else {
             return Err(CommandError::EntityNotFound);
         };
-        let mut data: Value = serde_json::from_str(&data).map_err(anyhow::Error::from)?;
         let mut tag = data["demo_tag"].as_str().unwrap_or("").to_owned();
         if tag.is_empty() {
             // The tag is the only secret behind the public `/d/<tag>` link.
@@ -1246,16 +1236,11 @@ impl Command for MarkWon {
             return Ok(json!({"refused": "value_negative"}));
         }
         let mut tx = self.db.write(Self::NAME).await?;
-        let found: Option<(String, i64)> =
-            sqlx::query_as("SELECT data, version FROM crm_crm_opportunity WHERE id = ?")
-                .bind(&input.opportunity)
-                .fetch_optional(tx.conn())
-                .await
-                .map_err(anyhow::Error::from)?;
-        let Some((data, version)) = found else {
+        let found =
+            outreach::fetch(tx.conn(), outreach::SQL_OPPORTUNITY, &input.opportunity).await?;
+        let Some((mut data, version)) = found else {
             return Err(CommandError::EntityNotFound);
         };
-        let mut data: Value = serde_json::from_str(&data).map_err(anyhow::Error::from)?;
         let stage = data["stage"].as_str().unwrap_or("discovered");
         if stage == "lost" || CUSTOMER_STAGES.contains(&stage) {
             return Ok(json!({"refused": "already_closed"}));
@@ -1422,6 +1407,7 @@ impl Module for Crm {
         m.setup(SETUP);
         m.setup(guard::SETUP);
         m.setup(direct::SETUP);
+        m.message_rules(direct::Rules);
         m.setup(history::SETUP);
         m.setup(assess::SETUP);
         m.setup(payments::SETUP);

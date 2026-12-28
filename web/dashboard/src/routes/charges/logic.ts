@@ -4,7 +4,7 @@ import { faDigits, parseNumber } from '$lib/components/digits';
 import { jalaliDay, jalaliMonthLength, toJalali } from '$lib/jalali';
 import { LATIN } from '$lib/i18n';
 import { problemMessage } from '$lib/messages';
-import { CHARGES } from '$lib/messages/charges';
+import { CHARGES } from './messages';
 
 /** The server keeps rials; people here read and type toman. */
 export const money = (rial: number) =>

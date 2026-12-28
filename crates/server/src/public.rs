@@ -4,7 +4,7 @@ use crate::header_ui::HeaderSettings;
 use crate::phone_ui::PhoneSettings;
 use crate::style::StyleUse;
 use crate::{
-    analytics::{self, Visit},
+    analytics::Visit,
     app::AppState,
     booking::{self, BookingQuery},
     forms,
@@ -35,9 +35,9 @@ pub fn public_router() -> Router<AppState> {
         .route("/blog/{slug}", get(blog_post))
         .route("/{lang}/blog", get(lang_blog).fallback(fallback))
         .route("/static/{*path}", get(static_file))
-        .route("/robots.txt", get(crate::seo::robots))
-        .route("/sitemap.xml", get(crate::seo::sitemap))
-        .route("/rss.xml", get(crate::seo::rss))
+        .route("/robots.txt", get(crate::app::robots))
+        .route("/sitemap.xml", get(crate::app::sitemap))
+        .route("/rss.xml", get(crate::app::rss))
         .route("/whats-new", get(crate::whats_new::whats_new))
         .route(
             "/f/{slug}/{block_id}",
@@ -1371,7 +1371,7 @@ async fn home(State(state): State<AppState>, Query(q): Query<PageQuery>, visit: 
 
 /// Counts the view when the response is a 200, then returns it.
 pub(crate) fn counted(state: &AppState, visit: &Visit, res: Response) -> Response {
-    analytics::count(state, visit, res.status());
+    crate::api::visits::count(state, visit, res.status());
     res
 }
 

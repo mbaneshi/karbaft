@@ -16,7 +16,9 @@ use crate::outreach::{check_day, other, queued_body, quiet};
 use crate::said_no::{closed, number_keys};
 use crate::{Channel, OutreachSettings, load_settings};
 use chrono::{DateTime, Utc};
-use karb_core::sdk::{CommandError, Ctx, SqliteConnection, anyhow, mobile_in, outbox, sqlx};
+use karb_core::sdk::{
+    CommandError, Ctx, MessageRules, SqliteConnection, anyhow, async_trait, mobile_in, outbox, sqlx,
+};
 
 pub const SETUP: &str = "
     CREATE TABLE IF NOT EXISTS crm_outreach_direct (
@@ -76,6 +78,34 @@ pub async fn send_sms(
         return Ok(Err("needs_mobile"));
     };
     Ok(Ok(queue(conn, ctx, source, "sms", &mobile, &text).await?))
+}
+
+/// The CRM's rules as the kernel hands them to a module that names a record
+/// instead of a number: the two functions above, unchanged.
+pub(crate) struct Rules;
+
+#[async_trait]
+impl MessageRules for Rules {
+    async fn check(
+        &self,
+        conn: &mut SqliteConnection,
+        now: DateTime<Utc>,
+        phone: &str,
+        body: &str,
+    ) -> Result<Result<String, &'static str>, CommandError> {
+        check_sms(conn, now, phone, body).await
+    }
+
+    async fn send(
+        &self,
+        conn: &mut SqliteConnection,
+        ctx: &Ctx,
+        source: &str,
+        phone: &str,
+        body: &str,
+    ) -> Result<Result<String, &'static str>, CommandError> {
+        send_sms(conn, ctx, source, phone, body).await
+    }
 }
 
 /// Queues `text` on `channel` ("sms" or "bale") and counts it against the

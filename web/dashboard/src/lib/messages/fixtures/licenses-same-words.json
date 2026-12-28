@@ -1,0 +1,41 @@
+{
+	"guides": {
+		"fa": {},
+		"en": {},
+		"pt": {}
+	},
+	"about": {
+		"fa": "فهرست مرجع انواع مجوز برای نمایش در سایت؛ فقط خواندنی است و از پنل ویرایش نمی‌شود.",
+		"en": "A reference list of licence types shown on the site; read-only, not edited from the panel.",
+		"pt": "Lista de referência dos tipos de licença mostrada no site; só de leitura, não se edita no painel."
+	},
+	"feature": {
+		"fa": "مجوزها",
+		"en": "Licences",
+		"pt": "Licenças"
+	},
+	"names": {
+		"en": {
+			"با «،» از هم جدا کنید.": "Separate with commas.",
+			"توضیح زیر تیتر": "Text under the headline",
+			"تیتر، کادر جست‌وجو و جست‌وجوهای آماده.": "Headline, search box and ready searches.",
+			"جست‌وجوهای آماده": "Ready searches",
+			"جست‌وجوی مجوزها": "Licence search",
+			"مجوز کسب‌وکارتان را پیدا کنید": "Find the licence your business needs",
+			"مجوزها": "Licences",
+			"کادر جست‌وجوی مجوز، برای بالای صفحه.": "A licence search box, for the top of a page.",
+			"کافه، نانوایی": "cafe, bakery"
+		},
+		"pt": {
+			"با «،» از هم جدا کنید.": "Separe com vírgulas.",
+			"توضیح زیر تیتر": "Texto sob o título",
+			"تیتر، کادر جست‌وجو و جست‌وجوهای آماده.": "Título, caixa de pesquisa e pesquisas prontas.",
+			"جست‌وجوهای آماده": "Pesquisas prontas",
+			"جست‌وجوی مجوزها": "Pesquisa de licença",
+			"مجوز کسب‌وکارتان را پیدا کنید": "Encontre a licença de que a sua empresa precisa",
+			"مجوزها": "Licenças",
+			"کادر جست‌وجوی مجوز، برای بالای صفحه.": "Uma caixa de pesquisa de licenças, para o topo de uma página.",
+			"کافه، نانوایی": "café, padaria"
+		}
+	}
+}

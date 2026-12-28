@@ -1,6 +1,6 @@
 //! Approving a waiting booking and telling the patient, in one step. The
 //! approval message stands for the day-before reminder, so the patient never
-//! gets two messages the evening before. The SMS goes through the CRM's one
+//! gets two messages the evening before. The SMS goes through the site's one
 //! outreach door: do-not-contact, quiet hours and the opt-out line apply.
 
 use crate::confirm::hook_error;
@@ -11,7 +11,6 @@ use karb_core::sdk::{
     ActorKind, Autonomy, Command, CommandError, Ctx, Db, SqliteConnection, Value, async_trait,
     json, sqlx,
 };
-use karb_module_crm::direct;
 use schemars::JsonSchema;
 use serde::Deserialize;
 
@@ -41,13 +40,12 @@ fn stale() -> CommandError {
     root("stale", "the booking no longer waits for this message")
 }
 
-/// The booking, its version and the patient's mobile, if it still waits for
-/// approval, has not started and would still get the same words.
+/// The booking and its version, if it still waits for approval, has not started and would still get the same words.
 async fn waiting(
     conn: &mut SqliteConnection,
     ctx: &Ctx,
     input: &ApproveInput,
-) -> Result<(Value, i64, String), CommandError> {
+) -> Result<(Value, i64), CommandError> {
     let row: Option<(String, i64)> =
         sqlx::query_as("SELECT data, version FROM appointments_booking WHERE id = ?")
             .bind(&input.booking)
@@ -65,8 +63,7 @@ async fn waiting(
     {
         return Err(stale());
     }
-    let mobile = data["mobile"].as_str().unwrap_or_default().to_owned();
-    Ok((data, version, mobile))
+    Ok((data, version))
 }
 
 #[async_trait]
@@ -85,8 +82,10 @@ impl Command for ApproveAndTell {
             });
         }
         let mut tx = self.db.write(Self::NAME).await?;
-        let (mut data, version, mobile) = waiting(tx.conn(), ctx, &input).await?;
-        let sent = direct::send_sms(tx.conn(), ctx, "appointments", &mobile, &input.body).await?;
+        let (mut data, version) = waiting(tx.conn(), ctx, &input).await?;
+        let sent = tx
+            .message_to(ctx, "booking", &input.booking, &input.body)
+            .await?;
         let queued = match sent {
             Ok(id) => id,
             Err(code) => {
@@ -112,7 +111,7 @@ impl Command for ApproveAndTell {
 
     async fn dry_run(&self, ctx: &Ctx, input: ApproveInput) -> Result<Option<Value>, CommandError> {
         let mut read = self.db.read().await?;
-        let (data, _, mobile) = waiting(read.conn(), ctx, &input).await?;
+        let (data, _) = waiting(read.conn(), ctx, &input).await?;
         let mut preview = json!({
             "before": { "status": "pending_approval" },
             "after": { "status": "booked" },
@@ -121,7 +120,12 @@ impl Command for ApproveAndTell {
         if ctx.actor.kind == ActorKind::Human {
             preview["sms"]["to"] = data["name"].clone();
         }
-        match direct::check_sms(read.conn(), ctx.clock.now(), &mobile, &input.body).await? {
+        let now = ctx.clock.now();
+        match self
+            .db
+            .may_message(read.conn(), now, "booking", &input.booking, &input.body)
+            .await?
+        {
             Ok(text) => preview["sms"]["characters"] = json!(text.chars().count()),
             Err(code) => preview["held"] = json!(code),
         }

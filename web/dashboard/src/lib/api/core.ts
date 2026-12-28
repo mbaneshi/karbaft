@@ -1,4 +1,4 @@
-import { LATIN } from '$lib/i18n';
+import { LATIN, bilingual } from '$lib/i18n';
 import { named } from '$lib/serverNames';
 import type { Errors } from '$lib/types';
 
@@ -174,4 +174,8 @@ async function send<T>(method: string, path: string, body?: unknown, signal?: Ab
 }
 
 /** Shown when fetch itself fails (offline, server restarting). */
-export const NETWORK_ERROR = 'اتصال به سرور برقرار نشد.';
+export const NETWORK_ERROR = bilingual<string>(
+	'اتصال به سرور برقرار نشد.',
+	'The server could not be reached.',
+	'Não foi possível contactar o servidor.'
+);

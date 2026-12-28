@@ -13,6 +13,7 @@ use crate::ids::IdGen;
 use crate::inbox::{InboxItem, InboxSource};
 use crate::jobs::JobDecl;
 use crate::module_db::Db;
+use crate::person_message::MessageRules;
 use crate::public_page::{PublicPage, RESERVED, Sitemap, slug_ok};
 use crate::settings::{Registry, SettingsGroup};
 use crate::subscription::SubscriptionDecl;
@@ -144,6 +145,7 @@ pub struct ModuleBuilder {
     subscriptions: Vec<SubscriptionDecl>,
     blocks: Vec<crate::site::ModuleBlock>,
     sources: Vec<crate::site::source::SourceDecl>,
+    message_rules: crate::person_message::Rules,
 }
 
 /// Builds commands once the entity store exists (they need to write entities).
@@ -249,6 +251,12 @@ impl ModuleBuilder {
     /// type starts with `<module id>_` and its templates come from `templates`.
     pub fn block(&mut self, b: crate::site::ModuleBlock) {
         self.blocks.push(b);
+    }
+
+    /// The rules for messages to people outside; one module of a build holds
+    /// them. They stand while that module is off.
+    pub fn message_rules(&mut self, rules: impl MessageRules + 'static) {
+        self.message_rules = Some(Arc::new(rules));
     }
 
     /// A public read a page block may show; checked at boot (name
@@ -849,6 +857,7 @@ impl ModuleRegistry {
                 subscriptions: Vec::new(),
                 blocks: Vec::new(),
                 sources: Vec::new(),
+                message_rules: None,
             };
             module.register(&mut builder);
             check_pages(&builder, &mut claimed)?;
@@ -937,6 +946,15 @@ impl ModuleRegistry {
                 .collect::<Vec<_>>(),
         )?;
 
+        let mut holders = collected
+            .iter_mut()
+            .filter_map(|c| Some((c.manifest.id.clone(), c.builder.message_rules.take()?)));
+        let rules = holders.next();
+        if let (Some((a, _)), Some((b, _))) = (&rules, holders.next()) {
+            bail!("modules {a} and {b} both hold the rules for messages");
+        }
+        let rules = rules.map(|(_, r)| r);
+
         // Phase 2: tables and enablement.
         let store = EntityStore::new(pool.clone(), bus);
         let cache: Cache = Arc::new(RwLock::new(HashMap::new()));
@@ -977,6 +995,7 @@ impl ModuleRegistry {
                 store.clone(),
                 manifest.id.clone(),
                 entities.clone(),
+                rules.clone(),
             );
             let inbox: Vec<Arc<dyn InboxSource>> = builder
                 .inbox

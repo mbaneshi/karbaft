@@ -26,7 +26,6 @@ use karb_core::sdk::{
     SqliteConnection, SubscriptionDecl, Value, async_trait, at, country_in, json, local_mobile,
     sqlx,
 };
-use karb_module_crm::direct;
 use schemars::JsonSchema;
 use serde::Deserialize;
 
@@ -164,13 +163,14 @@ const QUIET_MARGIN: std::time::Duration = std::time::Duration::from_secs(10 * 60
 
 /// Whether the quiet hours begin within [`QUIET_MARGIN`].
 async fn quiet_soon(
+    db: &Db,
     conn: &mut SqliteConnection,
     ctx: &Ctx,
-    phone: &str,
+    id: &str,
     body: &str,
 ) -> Result<bool, CommandError> {
     let soon = ctx.clock.now() + QUIET_MARGIN;
-    Ok(direct::check_sms(conn, soon, phone, body).await? == Err("quiet_hours"))
+    Ok(db.may_message(conn, soon, Lead::TYPE, id, body).await? == Err("quiet_hours"))
 }
 
 /// What a subscription hands its command.
@@ -376,12 +376,12 @@ impl Command for Send {
         let body = sendable(&input.body)?;
         let mut tx = self.db.write(Self::NAME).await?;
         let (mut lead, version) = waiting(tx.conn(), &input.id).await?;
-        if quiet_soon(tx.conn(), ctx, &lead.phone, body).await? {
+        if quiet_soon(&self.db, tx.conn(), ctx, &input.id, body).await? {
             return Err(held("quiet_hours"));
         }
         // The one outreach path: quiet hours, the daily cap, the opt-out
-        // line and do-not-contact are the CRM's, and this send counts there.
-        if let Err(code) = direct::send_sms(tx.conn(), ctx, MODULE, &lead.phone, body).await? {
+        // line and do-not-contact are the site's, and this send counts there.
+        if let Err(code) = tx.message_to(ctx, Lead::TYPE, &input.id, body).await? {
             return Err(held(code));
         }
         sqlx::query("UPDATE leads_follow_up SET sent_at = ? WHERE lead = ?")
@@ -417,9 +417,11 @@ impl Command for Send {
         // What approving now would answer. A message the outreach rules
         // hold back is still shown, with the rule's code: the hour passes
         // and the owner can approve then.
-        let mut checked =
-            direct::check_sms(read.conn(), ctx.clock.now(), &lead.phone, body).await?;
-        if checked.is_ok() && quiet_soon(read.conn(), ctx, &lead.phone, body).await? {
+        let mut checked = self
+            .db
+            .may_message(read.conn(), ctx.clock.now(), Lead::TYPE, &input.id, body)
+            .await?;
+        if checked.is_ok() && quiet_soon(&self.db, read.conn(), ctx, &input.id, body).await? {
             checked = Err("quiet_hours");
         }
         let mut to = json!({ "page": lead.page });
