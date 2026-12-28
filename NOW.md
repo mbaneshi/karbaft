@@ -1,8 +1,8 @@
 # Now
 
-**Updated: 2026-12-28 21:40 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
+**Updated: 2026-12-28 21:45 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
 
-**The repository is PUBLIC until v0.18.50 is merged; then the founder makes it private.** In no commit, pull request, issue or document: a customer's name, a price, personal data, a key, the inside address of a server, a weakness. Those go to session 5 alone, never into git.
+**The repository is PUBLIC; the founder decides about it later.** In no commit, pull request, issue or document: a customer's name, a price, personal data, a key, the inside address of a server, a weakness. Those go to session 5 alone, never into git.
 The role and its limits: `docs/operations/SUPERVISOR_MANDATE.md`. What stood here before 20:49 is in the history of this branch.
 
 ## The founder's order of work, version 2 (28 December, about 20:47)
@@ -24,13 +24,13 @@ It takes the place of every earlier ORDER of work. It does not take the place of
 7. Without CI: only when GitHub has been down for an hour for a reason outside the code, and the reviewer has run everything on exactly that commit, `deploy` and `boundary` too. `scripts/ci-merge` learns this after job 0; it does not know it yet.
 8. Not touched: Cell to Cell, self-serve, a second database.
 
-**Until the weekly reset (Wednesday 18:30): only job 0.** R is done, the design of job 1 is approved. **If the weekly share runs short:** v0.18.49 first, then v0.18.50; v0.18.51 may come after the reset.
+**The wait for Wednesday is lifted (the founder, 21:41).** Running now: job 0, job 1, the repair of `store_country` (first piece of job 4) and job 6. The others wait; the ceiling of three goes up when the test queue is open. **Two whole test runs at the same time:** `steward worker 3` and, new, `steward worker 2`, each on its own machine. **If the weekly share runs short:** v0.18.49 first, then v0.18.50; v0.18.51 may come after the reset.
 
 | Job, in this order | Owner | Done when | Kernel budget |
 |---|---|---|---|
 | **0. The queue and the two trembling tests** | `1` the queue, `13` joins, `steward worker 1` the tests | v0.18.49, v0.18.50 and v0.18.51 are live on karbaft.ir (contents below); both tests green because the cause is repaired, no automatic repeat | v0.18.49: 7 names, 1 way to register, 20 lines, given once. v0.18.50: 3 names net (100 -> 103), circle 17,962 -> 17,947, no way to register (`2026-12-28-v0.18.50-budget.md`, 36da449c5) |
 | **R. SMS and payments, Iran and abroad, read only** | `5` | done 20:44, given to the founder | none |
-| **1. A shape stamp on every record** | `contract-crate` | the design is approved by the founder (21:35, `docs/architecture/shape-stamp.md`, 5d1771d3a), with its three proposals; built after the reset; **installed only on the sample site and karbaft.ir**. Done: every new and old row has a shape, a sample site went there and back; by the approved design a new booking and a new order store their cause, or "unknown" | in the design |
+| **1. A shape stamp on every record** | `contract-crate` | the design is approved by the founder (21:35, `docs/architecture/shape-stamp.md`, 5d1771d3a), with its three proposals; building since 21:41; **installed only on the sample site and karbaft.ir**. Done: every new and old row has a shape, a sample site went there and back; by the approved design a new booking and a new order store their cause, or "unknown" | in the design |
 | **5. Request, answer, current user + the named read + one small row** | `mcp` | that row is gone from LEAVES.md. Other rows only after the founder has seen it | to be written |
 | **2. `leads` without SQL**, with the kernel's "write transaction + event" | `accounts` | no SQL and no sqlx type in the module; the hardest query of the five big modules has an answer on paper. The design says how a module tells the kernel its table, its unique key and its index | to be written |
 | **3. The converter (up from an old shape)**, on `leads`, with one real change of a field | `contract-crate` | version N reads both, N+1 writes the new one, the way back works | to be written |
@@ -46,11 +46,11 @@ It takes the place of every earlier ORDER of work. It does not take the place of
 | Version | Contents | State |
 |---|---|---|
 | v0.18.48 | #1486 | live since 20:24 |
-| v0.18.49 | #1487, d0d7891c7: the owner's door, `Find` and `Records`, the Bale repair, Languages | allowed by the founder. Before the merge: the reviewer's 22 parts on it, there and back from v0.18.48, and the reviewer's whole run of `dev` itself on 4d456c5bd |
+| v0.18.49 | #1487, d0d7891c7: the owner's door, `Find` and `Records`, the Bale repair, Languages | **RED at 21:40**: 20 parts green, `release` and `without-leads` red, only in tests this version adds. `13` repairs, one round, then all 22 parts again. Still needed too: there and back from v0.18.48, and a whole run of `dev` itself on 4d456c5bd (`steward worker 2`) |
 | v0.18.50 | the four small names, who may call (c0fc7b51), the measures' crate (ffdba4d33), the tests for the planted faults nobody saw, the row for 0609 in `docs/adr/README.md`, the two repaired tests | **merged only when the four faults in `Caller` that no test saw have their tests, green (the founder, 21:35)**: `mcp` writes them, `15` plants them again. `Caller`'s second run holds; the crate's is running |
 | v0.18.51 | line A (2ef94ad93), the contact form with the owner's own fields, the 4 queries and 2 types back | after the crate |
 
-**The daily report, five lines:** (1) how many lines still have to leave core and server, and how many left today · (2) raw SQL · (3) dashboard pages written by hand · (4) what was merged, and which of it without CI · (5) what stopped, and why.
+**Every report to the founder begins with three lines, without a version number:** where is the refactoring? where is the UI? what can I see or try right now? **Then the daily five:** (1) how many lines still have to leave core and server, and how many left today · (2) raw SQL · (3) dashboard pages written by hand · (4) what was merged, and which of it without CI · (5) what stopped, and why.
 
 ## Still in force, unchanged
 
