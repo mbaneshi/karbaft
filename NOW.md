@@ -1,6 +1,6 @@
 # Now
 
-**Updated: 2026-12-28 05:51 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
+**Updated: 2026-12-28 05:59 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
 The role and its limits: `docs/operations/SUPERVISOR_MANDATE.md`. The script and the mandate are in `dev` since #1390;
 FD-64 to FD-69 are in `dev` since carrier 1 (#1391).
 
@@ -65,7 +65,7 @@ founder's approval.
 |---|---|---|
 | 1 | the merge line: #1404 (bundle 4) is in `dev` since 03:40, exactly the tested tree; next, five pieces in this order: #1405, #1406, `local/module-ties` `74441bdc5`, `refactor/event-golden-and-names` `9a7cff317`, `refactor/page-builder-ties` `547a76225` (joined tree `08924f46`, `refs/sv/next-bundle-trial-2`), green in a container (`ee4da744d`) and by three of four shares; open as #1414 since 03:44, waiting for the merge machine | `dev` = `c7f3845da` since 03:40 (#1404) |
 | 2 | its four ready pieces joined into one branch on top of #1414 with one full run and the first screen measured again (29th, 12:00); then the texts of booking and shop (29th, 20:00). Done: a module brings its texts in its own folder, a toy module touched no shared file | `local/module-texts` `13e95d2e6`, `local/share-get` `c41d74a58`, `local/menu-currencies` `a7c52e2d5`, `local/precompress` `c6e15d922` |
-| 3 | **done: rules enforced where the code is written**, `scripts/boundary-check` takes 2 to 6 seconds without cargo (`chore/enforce-rules-in-code` `53ef00c7f`, cargo run open); now into CI as the first step, and as a warning before a push; six guards that let debt only fall are written, each shown red; now the same counts for three trees; then the two-crate trial as an experiment | `refactor/page-builder-ties` `7d2d6c4c0` (the next bundle takes `547a76225`) |
+| 3 | **first: splits the four shared files by moving (28th, 16:00)**; done: rules enforced where the code is written, `scripts/boundary-check` takes 2 to 6 seconds without cargo (`chore/enforce-rules-in-code` `53ef00c7f`, cargo run open); now into CI as the first step, and as a warning before a push; six guards that let debt only fall are written, each shown red; now the same counts for three trees; then the two-crate trial as an experiment | `refactor/page-builder-ties` `7d2d6c4c0` (the next bundle takes `547a76225`) |
 | 4 | the merge gate, second reading by 7: repairs hold and three more are in; now three real merges judged both ways with the switch off, and one planted red; the gate enters `dev` only after the founder's word. Written: 3 h 39 and 4 h 39 from the last change to karbaft.ir, 70 to 80 % of it the check | `ci/verdict-gate` `29723957c`, switch off; `docs/release-timing` `775b6a983`; `ci/dependabot-on-demand` `61dda9409` ready |
 | 5 | supervisor; second test of kernel changes | `supervisor` |
 | 6 | **first: what the kernel lacks so that a module can leave the server.** Counted: about 1,560 of booking's 1,727 lines there wait for six missing pieces (`refactor/booking-out-of-server` `ddc30ea85`); the two largest on paper by 28th, 14:00, F reads them, nothing is built; booking brings its own words: pushed, green by its own run, second run with 13, the founder is asked before `dev`. Counted: 4 of its last 20 changes stayed inside the module, 6 would with every tie gone | `refactor/booking-own-words` `4797bc425`; `demo/appointments-independence` `a6b0caf22`; hook C `c2f25ba30` is held for F |
@@ -129,7 +129,7 @@ and the reviewed files (`FOUNDER_DECISIONS.md`, the mandate, `.claude/CLAUDE.md`
 | Merge work whose issue says "Not authorised for implementation" | after the founder's exact words, logged |
 | Upgrade karbaft.ir | session 1, backup first, report after (FD-50) |
 | Customer sites | stay on v0.18.35; each upgrade is asked, one site at a time (FD-64) |
-| Release | session 1 only merges, tags and installs. **v0.18.36 is frozen at `9ca369a13`** (`train/v0.18.36`, #1417); nothing more goes in, only the repair of a red test. The founder, 28 December, about 05:37 (FD-75, `docs/fd-75-fast-release` `1f9c246e9`): it goes to karbaft.ir as soon as a cloud machine passed exactly this version, without waiting for our own runner; backup first; going-back tests afterwards; customer sites unchanged. The going-back test is green already, 11 of 11 packs. Later versions follow FD-74. **No draft pull request before a version needs it.** |
+| Release | session 1 only merges, tags and installs. **No fixed hour (the founder, 28 December, about 05:57):** what is ready is tested in the cloud at once and goes live at once. **v0.18.36** `9ca369a13` (#1417), whole check running on `claude/trusting-cray-sgnwz2`. **v0.18.37** `c9c625b8a` (`train/v0.18.37`), whole check running on shop's machine, report on `claude/old-prs-shop`. Both are frozen; only the repair of a red test changes them. karbaft.ir goes live on the cloud machine's whole green result, backup first, our own runner afterwards (FD-74 to FD-76). A version that changes `ci.yml` is asked first. Customer sites stay on v0.18.35. **Finished something? Push it and tell session 5 or 13; it goes into the next version, not into an evening's.** |
 | Close or edit pull requests and issues | the founder; sessions prepare lists and texts |
 | Spending, messages to people outside, prices, publishing, deleting, customer data, permissions | the founder |
 
@@ -138,7 +138,7 @@ and the reviewed files (`FOUNDER_DECISIONS.md`, the mandate, `.claude/CLAUDE.md`
 **Merged:** the exact tested version is in `dev` and `dev`'s own run is green. Released, on a site, and used by someone are
 three further steps; never say one when you mean another. While customer sites stay on v0.18.35, work ends at "merged".
 
-## Old pull requests: one owner per area (28 December, 05:55)
+## Old pull requests: one owner per area (28 December, 05:52)
 
 The founder, 28 December, to session 1: refactoring first, "but these pr need to be resolved first , or by examination discard", in parallel in the cloud, released soon.
 **Every old pull request gets one verdict:** `take` (brought up to date on the area's branch, tested), `replaced by X`, `discard: one line why`, or `founder: the question in one line`.
