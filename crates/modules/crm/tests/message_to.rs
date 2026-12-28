@@ -265,8 +265,8 @@ async fn the_settings_hold_the_same_messages_back() {
         .unwrap();
     assert_eq!(both(&s, &id, "سلام", DAY).await.0, "queued");
     sqlx::query(
-        "INSERT INTO crm_crm_outreach_draft (id, data, version, created_at, updated_at)
-         VALUES ('d', json_object('state', 'sent', 'decided_at', ?1), 1, ?1, ?1)",
+        "INSERT INTO crm_crm_outreach_draft (id, data, version, created_at, updated_at, search_key)
+         VALUES ('d', json_object('state', 'sent', 'decided_at', ?1), 1, ?1, ?1, '')",
     )
     .bind("2026-12-17T08:00:00.000Z")
     .execute(s.pool())
