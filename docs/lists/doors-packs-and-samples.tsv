@@ -1,0 +1,62 @@
+door	files:times	times	verdict	what does it today	close first
+server/booking.rs:MODULE	server/pack.rs:1	1	open today	it is the constant "appointments"; the tool can hold its own, at the cost of two copies	1: one constant string
+server/booking_facts.rs:sample_rows	server/pack.rs:2	2	needs a new name	nothing open: each module would have to declare its sample rows (one door for both)	2: with shop_facts: one declared-sample-rows door closes 2 and unties the tool from two modules; needs a new name
+server/problem.rs:Problem	server/sample_site.rs:1	1	partly	CommandError is what a command returns and the server already turns into a problem; a hand-written route has nothing	3: one use in sample_site.rs; look there first whether a plain error will do
+core/db.rs:begin_write_in	server/pack.rs:1	1	partly	Db::write(command) -> Tx. Tx::commit refuses changed rows without an event, and a Db belongs to a module: not a drop-in	
+core/settings/languages.rs:Languages	server/pack.rs:3 server/recipe.rs:1	4	partly	sdk::base_lang_in (base only)	
+core/settings/site.rs:SiteSettings	server/pack.rs:5	5	partly	sdk::zone_in, country_in, currency_in, base_lang_in, messages_go_out read single values; the whole group is not open	
+core/site/mod.rs:acts_of	server/pack.rs:1	1	partly	sdk::BlockAct is the answer's type; asking by block type is not open	
+server/language.rs:available	server/home_links.rs:1	1	partly	sdk::base_lang_in gives the base language only, not the enabled ones	
+server/public.rs:base_ctx_in	server/sample_site.rs:1	1	partly	PublicPage (load + template) with PageError::NotFound / Failed; read-only GET, no signed-in member, no own POST handler	
+server/public.rs:server_error	server/sample_site.rs:2	2	partly	PublicPage (load + template) with PageError::NotFound / Failed; read-only GET, no signed-in member, no own POST handler	
+server/wording.rs:t	server/sample_site.rs:3	3	partly	ModuleBuilder::wording registers a module's own words for templates; no open lookup from code	
+core/agent/mod.rs:Brain	server/pack.rs:2	2	needs a new name	nothing open (row Agent and brief)	
+core/clock.rs:to_db	server/pack.rs:1	1	needs a new name	nothing in core::sdk; modules keep their own format string (crm TS). One name for the stored timestamp format	
+core/config.rs:Config	server/recipe.rs:1	1	needs a new name	nothing open reads the site config file	
+core/entity/mod.rs:EntityDef	server/home.rs:1	1	needs a new name	nothing open	
+core/settings/mod.rs:SettingsGroup	server/sample_site.rs:1	1	needs a new name	ModuleBuilder::settings<G> takes one, but the trait itself is not in core::sdk	
+core/site/composition.rs:PieceDef	server/pack.rs:2	2	needs a new name	nothing open (row Page builder and look)	
+core/site/library.rs:install_batch	server/pack.rs:2	2	needs a new name	nothing open (row Page builder and look)	
+core/site/library.rs:sync	server/pack.rs:1	1	needs a new name	nothing open (row Page builder and look)	
+core/site/mod.rs:ChromeSettings	server/pack.rs:2	2	needs a new name	nothing open (row Page builder and look)	
+core/site/mod.rs:Page	server/pack.rs:1	1	needs a new name	nothing open (row Page builder and look)	
+core/site/mod.rs:Post	server/pack.rs:2 server/pack_demo.rs:1	3	needs a new name	nothing open (row Page builder and look)	
+core/site/mod.rs:SiteModule	server/recipe.rs:1	1	needs a new name	nothing open (row Page builder and look)	
+core/site/node.rs:refuse_place_writes	server/pack.rs:1	1	needs a new name	nothing open (row Page builder and look)	
+core/site/node.rs:style_problems	server/pack.rs:1	1	needs a new name	nothing open (row Page builder and look)	
+core/site/theme.rs:ThemeSettings	server/pack.rs:6 server/recipe.rs:1	7	needs a new name	nothing open (row Page builder and look)	
+core/storage/mod.rs:Kind	server/pack.rs:1	1	needs a new name	nothing open (row Files)	
+core/storage/mod.rs:SITE_SUBJECT	server/pack.rs:1	1	needs a new name	nothing open (row Files)	
+server/api/auth.rs:CurrentUser	server/sample_site.rs:1	1	needs a new name	a module has no signed-in routes (only public_page, app_mount, commands, sources)	
+server/app.rs:AppState	server/home.rs:4 server/home_links.rs:3 server/pack.rs:23 server/pack_demo.rs:8 server/pack_demo_remove.rs:10 server/recipe.rs:1 server/sample_site.rs:7	56	needs a new name	no open name. A module gets Db, Ctx and PublicPage input instead; see the state.* fields below for what is really taken	
+server/app.rs:build_state	server/recipe.rs:1	1	needs a new name	nothing open: a tool beside the server starts the site's state; F says whether a tool goes through core::sdk at all	
+server/app.rs:capabilities	server/recipe.rs:1	1	needs a new name	nothing open: a tool beside the server starts the site's state; F says whether a tool goes through core::sdk at all	
+server/brand.rs:current	server/pack.rs:2 server/pack_demo.rs:2 server/sample_site.rs:1	5	needs a new name	nothing open (row Page builder and look)	
+server/language.rs:for_base	server/sample_site.rs:2	2	needs a new name	nothing open (row Languages)	
+server/language.rs:for_lang	server/sample_site.rs:2	2	needs a new name	nothing open (row Languages)	
+server/language.rs:parse	server/home_links.rs:2 server/pack.rs:2 server/sample_site.rs:1	5	needs a new name	nothing open (row Languages)	
+server/language.rs:retired	server/home_links.rs:3	3	needs a new name	nothing open (row Languages)	
+server/phone_ui.rs:PhoneSettings	server/pack.rs:2	2	needs a new name	nothing open (row Page builder and look)	
+server/shop_facts.rs:sample_rows	server/pack.rs:2	2	needs a new name	nothing open: each module would have to declare its sample rows (one door for both)	
+NOT COUNTED state.clock	server/pack.rs:2 server/pack_demo.rs:2 server/pack_demo_remove.rs:1 server/sample_site.rs:1	6	found	reached through AppState, so the map does not see it	
+NOT COUNTED state.commands	server/pack.rs:2 server/pack_demo.rs:3 server/pack_demo_remove.rs:2 server/sample_site.rs:1	8	found	reached through AppState, so the map does not see it	
+NOT COUNTED state.config	server/home_links.rs:1 server/pack.rs:1 server/pack_demo.rs:1 server/pack_demo_remove.rs:3 server/sample_site.rs:1	7	found	reached through AppState, so the map does not see it	
+NOT COUNTED state.files	server/pack.rs:1	1	found	reached through AppState, so the map does not see it	
+NOT COUNTED state.ids	server/pack.rs:1 server/pack_demo.rs:1 server/pack_demo_remove.rs:1 server/sample_site.rs:1	4	found	reached through AppState, so the map does not see it	
+NOT COUNTED state.modules	server/home.rs:4 server/home_links.rs:3 server/pack.rs:9 server/pack_demo.rs:5 server/pack_demo_remove.rs:10	31	found	reached through AppState, so the map does not see it	
+NOT COUNTED state.pool	server/pack.rs:18 server/pack_demo_remove.rs:9	27	found	reached through AppState, so the map does not see it	
+NOT COUNTED state.read_pool	server/home.rs:1	1	found	reached through AppState, so the map does not see it	
+NOT COUNTED state.registry	server/pack.rs:1	1	found	reached through AppState, so the map does not see it	
+NOT COUNTED state.renderer	server/sample_site.rs:1	1	found	reached through AppState, so the map does not see it	
+NOT COUNTED state.sample_forms	server/sample_site.rs:1	1	found	reached through AppState, so the map does not see it	
+NOT COUNTED state.settings	server/pack.rs:7 server/pack_demo_remove.rs:1 server/sample_site.rs:2	10	found	reached through AppState, so the map does not see it	
+NOT COUNTED table event_log	server/home.rs:1 server/pack_demo_remove.rs:2	3	found	SQL names the table; who owns it decides whether the file can leave without a stored change	
+NOT COUNTED table pack_seed	server/pack.rs:3 server/pack_demo_remove.rs:1	4	found	SQL names the table; who owns it decides whether the file can leave without a stored change	
+NOT COUNTED table plan	server/pack.rs:1	1	found	SQL names the table; who owns it decides whether the file can leave without a stored change	
+NOT COUNTED table settings	server/home.rs:1 server/pack.rs:1	2	found	SQL names the table; who owns it decides whether the file can leave without a stored change	
+NOT COUNTED table shop_shop_category	server/home_links.rs:1	1	found	SQL names the table; who owns it decides whether the file can leave without a stored change	
+NOT COUNTED table shop_shop_product	server/home_links.rs:1	1	found	SQL names the table; who owns it decides whether the file can leave without a stored change	
+NOT COUNTED table site_page	server/pack.rs:1	1	found	SQL names the table; who owns it decides whether the file can leave without a stored change	
+NOT COUNTED table site_post	server/pack.rs:1 server/pack_demo_remove.rs:1	2	found	SQL names the table; who owns it decides whether the file can leave without a stored change	
+NOT COUNTED table sqlite_master	server/home_links.rs:1 server/pack.rs:2	3	found	SQL names the table; who owns it decides whether the file can leave without a stored change	
+NOT COUNTED table translation	server/home.rs:1 server/home_links.rs:1 server/pack_demo_remove.rs:1	3	found	SQL names the table; who owns it decides whether the file can leave without a stored change	
