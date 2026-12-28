@@ -1,4 +1,8 @@
-# From an old shape to a new one: a design for F (2026-12-28). Nothing built.
+# Change of shape: from an old stored shape to a new one. One page for F (2026-12-28). Nothing built.
+
+**Why it is a kernel matter (the entry rule):** an upgraded site that is sent back must lose nothing (FD-72), and
+**the guarantee lost outside the kernel is that every save path keeps what a newer release stored.** The trial
+starts inside one module; the kernel's part is frozen only after it.
 
 ## What v0.18.36 does with a new key (probed: throwaway test on `shop_product`, rows set by SQL, invented data)
 | stored row | read | saved again unchanged |
@@ -27,9 +31,10 @@ instead (which types do: not checked).
   going back is kept (FD-72 rule 2), and the next upgrade carries it into `price`.
 - **v0.18.36 cannot be R**: it does not keep the key. Going from R+1 past R to it loses `price`, which is derived,
   so nothing the owner typed is lost, and converting again restores it.
-- **One place (d):** `shop/src/product.rs` holds the two fields and one pure `carry(data) -> data`. `on_save` and the
-  one-time conversion both call it. No server or kernel code. (A kernel hook can come with the second record that
-  needs it; adding one now is a lasting contract.)
+- **One place (d):** `shop/src/product.rs` holds the two fields and one pure `carry`, run by the struct's own
+  deserialisation (`serde(from)`): every create and update already goes through it, so no hook is needed (**not yet
+  tried**; the store has no hook before a write, so this page's earlier "`on_save`" was wrong). Raw writes to an
+  entity table skip it (7 today, two in `shop/order.rs`).
 - **Conversion:** a shop command run once as a job: `Db::list` pages all products (by creation, so saving does not
   move the pages), `Tx::update` saves each that `carry` would change. It ends by counting rows still old and reports
   the ids it could not save (a row that today's validation refuses; a version conflict is retried).
@@ -42,6 +47,17 @@ instead (which types do: not checked).
 looks. **They bite at R+2**: 4 statements in `shop/src/catalogue.rs` read `$.price_rial` by name, and nothing fails
 at build time when the key goes; they show a missing price instead.
 
+## People (nothing is stored anew before this is agreed)
+Today a person is kept in four places (enquiry, contact, booking, order). Joining them is a change of shape across
+records, and three more rules apply. **Reasoned from the store's code, not run.**
+1. A link from an old record to a person is a new key on it: an older program drops it on save. So the link is
+   **derived** (from the phone number, again after every upgrade), never the only copy of anything.
+2. What a person decides by hand (these two are one; these two are not) goes in **a new record**, never a key on an
+   old one: an older program leaves what it does not know.
+3. An older program that erases or expires a customer does not know the new record, so **personal data would stay
+   after an erasure**. Therefore: the reading release R already erases the new record with its sources, and nothing
+   writes one while a site can go back below R.
+
 ## The trial's tests (after F has read this; 1 January 18:00)
 | planted mistake | the test that turns red |
 |---|---|
@@ -51,4 +67,5 @@ at build time when the key goes; they show a missing price instead.
 | an old program meets the new shape | v0.18.36's real binary on the converted folder: price shown, product saved, then R+1 again: equal |
 | R that does not keep the key | save through R: `price` still there |
 
-Questions for F: is "old key wins until R+2" the contract? Is a module-only conversion enough until a second record?
+Questions for F: is "old key wins until R+2" the contract? Are the three rules for people enough to let the person
+record be designed?
