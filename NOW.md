@@ -1,6 +1,6 @@
 # Now
 
-**Updated: 2026-12-28 21:56 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
+**Updated: 2026-12-28 21:59 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
 
 **The repository stays PUBLIC (the founder, 28 December, evening).** In no commit, pull request, issue or document: a customer's name, a price, personal data, a key, the inside address of a server, a weakness. Those go to session 5 alone, never into git.
 The role and its limits: `docs/operations/SUPERVISOR_MANDATE.md`. What stood here before 20:49 is in the history of this branch.
@@ -24,10 +24,12 @@ It takes the place of every earlier ORDER of work. It does not take the place of
 7. Without CI: only when GitHub has been down for an hour for a reason outside the code, and the reviewer has run everything on exactly that commit, `deploy` and `boundary` too. `scripts/ci-merge` learns this after job 0; it does not know it yet.
 8. Not touched: Cell to Cell, self-serve, a second database.
 
-**The founder's newest word (28 December, about 21:47) goes before everything older here.** The focus is only: kernel pieces, refactoring, independence from the database, the interface. What is not in this list is not started; write one line and park it.
+**The founder's newest word (28 December, about 21:57) goes before everything older here.** The focus is only: kernel pieces, refactoring, independence from the database, the interface. What is not in this list is not started; write one line and park it.
 1. **First priority: the full test runs on cloud sessions, split and at the same time**, not on GitHub and not on the founder's machines. Lead: `CI throughput`. Group A: `CI throughput`, `shop`, `Mbaneshi karbaft`. Group B: `steward worker 3`, `steward worker 2`, `export`. Two versions waiting: one group each; one waiting: all six. Version N+1 stands on N: if N is red, N and what follows go back. `ci-merge` takes the green cloud result for exactly that tree; GitHub keeps the light checks. No test is removed or loosened.
-2. **Running now, side by side:** the stamp and the cause, then the unfinished kernel pieces one by one (`contract-crate`); `leads` without SQL (`accounts`); the country file (`provision-fixes`); three dashboard pages from screen documents (`cell-design`). The ceiling of jobs goes from three to five when the split test works.
-3. **Parked:** jobs 5 and 7 below, except the four tests for Caller that v0.18.50 waits for.
+2. **Running now, side by side:** the stamp and the cause in the kernel (`contract-crate`); the country file (`provision-fixes`); three dashboard pages from screen documents (`cell-design`). **`leads` without SQL (`accounts`): the page now, the code after the stamp's code**; `SideTable` yes with F's four conditions, no `owner_alert` on the record, `Find::phone_ends` yes. Done there means: zero SQL, zero types, four connections still open; nobody writes "independent of the database". The ceiling of jobs goes from three to five when the split test works.
+3. **Parked:** jobs 5 and 7 below, except the four tests for Caller that v0.18.50 waits for; everything about SMS, payments and CI cost, until before the first real payment.
+4. **Kernel details are settled with `F`,** not with the founder. To the founder only: no agreement, a changed form of stored data, or a change to one of the five decisions below.
+5. **Names in the texts:** the ten documents are merged; in the others only names of real persons are replaced. The git history is not touched.
 
 **If the weekly share runs short:** v0.18.49 first, then v0.18.50; v0.18.51 may come after the reset.
 
