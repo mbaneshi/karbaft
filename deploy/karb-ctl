@@ -456,7 +456,7 @@ aside_stamp() {
 	local s t n=1
 	s=$(date -u +%Y%m%dT%H%M%SZ)
 	t=$s
-	while compgen -G "$1/*.before-$t" >/dev/null; do
+	while compgen -G "$1/*.before-$t" >/dev/null || compgen -G "$1/karb.db.before-$t-wal" >/dev/null; do
 		n=$((n + 1))
 		t=$s-$n
 	done
@@ -466,6 +466,8 @@ aside_stamp() {
 # Moves the live database aside (never deletes it) and puts $2 in its place,
 # owned like the data directory. The new copy is written first, so a full
 # disk leaves the live database where it was. The site must be stopped.
+# The three keep names that belong together (karb.db.before-X, -X-wal, -X-shm),
+# so that SQLite finds the wal of a database set aside.
 put_database() {
 	local site=$1 file=$2 stamp=${3:-} dir f
 	dir=$(data_dir "$site")
@@ -477,11 +479,14 @@ put_database() {
 	# On disk before it takes the live database's name, and the names after.
 	sync || return 1
 	for f in karb.db karb.db-wal karb.db-shm; do
-		if [[ -e $dir/$f ]]; then mv "$dir/$f" "$dir/$f.before-$stamp" || return 1; fi
+		if [[ -e $dir/$f ]]; then mv "$dir/$f" "$dir/karb.db.before-$stamp${f#karb.db}" || return 1; fi
 	done
 	mv "$dir/karb.db.tmp" "$dir/karb.db" || return 1
 	sync || return 1
 	say "previous database kept as $dir/karb.db.before-$stamp"
+	if [[ -s $dir/karb.db.before-$stamp-wal ]]; then
+		say "karb.db.before-$stamp-wal beside it belongs to it: copy or restore the two together"
+	fi
 }
 
 # Refuses a files archive that holds anything but plain files and directories
@@ -1846,7 +1851,7 @@ cmd_restore() {
 	"$SYSTEMCTL" start "karb@$site.service" || true
 	wait_ready "$port" || die "$site is not ready after the restore (journalctl -u karb@$site)"
 	if [[ -n $damaged ]]; then
-		say "NOT saved: there is no safety backup of the database that was replaced. Its files, as they were, are $dir/karb.db*.before-$stamp: keep them"
+		say "NOT saved: there is no safety backup of the database that was replaced. Its files, as they were, are $dir/karb.db*.before-$stamp (with -wal and -shm beside it): keep them"
 	fi
 	if [[ -z $files ]]; then
 		say "this backup has no files archive: storage, engine, themes and apps were NOT restored and are as they were"

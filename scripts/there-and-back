@@ -546,18 +546,20 @@ try:
     check("back: every row is as it was before the update (sessions, visit counts and job bookkeeping aside)",
           not {t for t in changed(before_up, restored) if not re.match(moving, t)}, changed(before_up, restored))
     check("back: audit verify", audit(OLD)[0] == 0, audit(OLD))
-    kept = sorted(data.glob("karb.db.before-*"))
+    kept = sorted(p for p in data.glob("karb.db.before-*") if not p.name.endswith(("-wal", "-shm")))
     check("back: the database of the new program is set aside, not deleted", bool(kept))
     stamp = kept[0].name.split("karb.db")[1]
     def set_aside(with_wal):
         folder = Path(tempfile.mkdtemp(dir=top))
         shutil.copy(kept[0], folder / "karb.db")
-        if with_wal and (data / f"karb.db-wal{stamp}").exists(): shutil.copy(data / f"karb.db-wal{stamp}", folder / "karb.db-wal")
+        # karb-ctl keeps the pair as karb.db<stamp>[-wal]; older ones as karb.db-wal<stamp>.
+        wals = [p for p in (data / f"karb.db{stamp}-wal", data / f"karb.db-wal{stamp}") if p.exists()]
+        if with_wal and wals: shutil.copy(wals[0], folder / "karb.db-wal")
         c = sqlite3.connect(folder / "karb.db")
         try: return c.execute("SELECT count(*) FROM event_log").fetchone()[0]
         finally: c.close()
     info(f"events: upgraded {events_upgraded}, restored {events(data / 'karb.db')}; set aside, karb.db{stamp} alone {set_aside(False)}, "
-         f"together with its karb.db-wal{stamp} {set_aside(True)}")
+         f"together with its wal {set_aside(True)}")
     check("back: the set-aside database with its wal file holds everything the new program wrote", set_aside(True) == events_upgraded)
     systemctl("start", "karb@site.service"); wait_up()
     check("back: sign-in is as it was before the update", bool(login()) and not login(PW2))
