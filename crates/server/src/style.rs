@@ -664,14 +664,11 @@ fn primitive(type_: &str) -> &'static [&'static str] {
         // By the form's own width, not the screen's: a bar in a narrow column
         // folds to rows. A button in a row ends where the inputs end.
         "form_fields" => &[
-            "form.lead.lead-fields{display:flex;flex-wrap:wrap;align-items:flex-start;container-type:inline-size}",
+            "form.lead.lead-fields{display:flex;flex-wrap:wrap;align-items:flex-start}",
             "form.lead.lead-fields>*{flex:1 1 100%}",
             "form.lead.lead-fields>.share{flex:1 1 11rem}",
             // The button of a bar is as tall as the fields beside it: their padding.
             "form.lead.lead-fields>button{flex:0 0 auto;align-self:flex-end;padding-block:var(--space-gap-inline)}",
-            // An error line under a field of the bar makes the row taller: the
-            // button then stands beside the fields, under the line of their labels.
-            "@container (min-width:36rem){form.lead.lead-fields:has(>.share .field-error)>button{align-self:flex-start;margin-block-start:calc(1lh + var(--space-gap-inline))}}",
         ],
         "badge" => &[
             ".l-badge{display:flex;align-items:center;justify-content:center;box-sizing:border-box;inline-size:fit-content;block-size:fit-content;min-block-size:2em;padding-block:0;padding-inline:var(--space-gap-stack);border:2px solid transparent;border-radius:var(--radius-pill);background-color:var(--color-surface-inverse);background-origin:border-box;color:var(--color-text-on-inverse);font-weight:700;text-decoration:none}",
@@ -1112,6 +1109,21 @@ pub fn node_css(scales: &Scales, uses: &[StyleUse]) -> String {
         let t = scales.screen.tablet.as_str();
         out += &format!(
             "@media (min-width:{t}){{@supports selector(::scroll-button(*)){{.l-rail[data-variant=\"slider\"]{{grid-auto-columns:100%;anchor-name:--slider}}.l-rail[data-variant=\"slider\"]::scroll-button(*){{position:absolute;position-anchor:--slider;inset-block-start:anchor(center);translate:0 -50%;margin:0;z-index:2;min-inline-size:44px;min-block-size:44px}}.l-rail[data-variant=\"slider\"]::scroll-button(inline-start){{inset-inline-start:calc(anchor(start) + .75rem)}}.l-rail[data-variant=\"slider\"]::scroll-button(inline-end){{inset-inline-end:calc(anchor(end) + .75rem)}}}}}}@media not all and (min-width:{t}){{.l-rail[data-variant=\"slider\"]::scroll-button(*){{content:none}}.l-rail[data-variant=\"slider\"]{{margin-inline:calc(-1 * var(--space-inset-card));padding-inline:var(--space-inset-card);scroll-padding-inline:var(--space-inset-card)}}main>section[data-width=\"full\"]>.block.l-rail[data-variant=\"slider\"]{{inline-size:auto;margin-inline:0}}}}"
+        );
+    }
+    if uses.contains(&StyleUse::Primitive {
+        type_: "form_fields",
+    }) {
+        // An error line under a field of a bar makes its row taller, and the
+        // button is held to the row's bottom. From the tablet screen up it is
+        // held to the top instead, under the line of the labels, so it stays
+        // beside the fields; on a phone the button has a row of its own. No
+        // size container: a
+        // form in a row or in a box that takes its content's width would
+        // lose its own width.
+        out += &format!(
+            "@media (min-width:{}){{form.lead.lead-fields:has(>.share .field-error)>button{{align-self:flex-start;margin-block-start:calc(1lh + var(--space-gap-inline))}}}}",
+            scales.screen.tablet.as_str()
         );
     }
     if uses.contains(&StyleUse::Primitive { type_: "stage" }) {
