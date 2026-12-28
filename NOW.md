@@ -1,6 +1,6 @@
 # Now
 
-**Updated: 2026-12-28 22:06 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
+**Updated: 2026-12-28 22:11 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
 
 **The repository stays PUBLIC (the founder, 28 December, evening).** In no commit, pull request, issue or document: a customer's name, a price, personal data, a key, the inside address of a server, a weakness. Those go to session 5 alone, never into git.
 The role and its limits: `docs/operations/SUPERVISOR_MANDATE.md`. What stood here before 20:49 is in the history of this branch.
@@ -25,23 +25,29 @@ It takes the place of every earlier ORDER of work. It does not take the place of
 8. Not touched: Cell to Cell, self-serve, a second database.
 
 **The founder's newest word (28 December, about 21:57) goes before everything older here.** The focus is only: kernel pieces, refactoring, independence from the database, the interface. What is not in this list is not started; write one line and park it.
+
+**Narrower still (the founder, about 22:09): only four things are worked on: the kernel, refactoring, independence from the database, and the base of the interface. Tests of these four count as part of them. Every session whose work is none of these stands still.**
+- **The interface now means only its base:** the screen document, the shared code that draws a page from it, the waiting, failed and empty states, and one document for all languages. Pages are built in today's look.
+- **Parked until the founder says so:** colour, animation, the dashboard's new look, the sample site, the pages' texts, the introduction page.
+- **With work:** `contract-crate`, `accounts`, `mcp`, `provision-fixes`, `modular` (kernel and database) · `cell-design` (base of the interface) · `F`, `7`, `15` (reading, second runs) · `13`, `1` (joining, merging) · `CI throughput`, `shop`, `Mbaneshi karbaft`, `export`, `steward worker 1`, `2` and `3`, `contract-file` (tests of these versions). **Standing still:** every other session.
 1. **First priority: the full test runs on cloud sessions, split and at the same time**, not on GitHub and not on the founder's machines. Lead: `CI throughput`. Group A: `CI throughput`, `shop`, `Mbaneshi karbaft`. Group B: `steward worker 3`, `steward worker 2`, `export`. Two versions waiting: one group each; one waiting: all six. Version N+1 stands on N: if N is red, N and what follows go back. `ci-merge` takes the green cloud result for exactly that tree; GitHub keeps the light checks. No test is removed or loosened.
-2. **Running now, side by side:** the stamp and the cause in the kernel (`contract-crate`); the country file (`provision-fixes`); three dashboard pages from screen documents (`cell-design`). **`leads` without SQL (`accounts`): the page now, the code after the stamp's code**; `SideTable` yes with F's four conditions, no `owner_alert` on the record, `Find::phone_ends` yes. Done there means: zero SQL, zero types, four connections still open; nobody writes "independent of the database". The ceiling of jobs goes from three to five when the split test works.
+2. **Running now, side by side:** the stamp and the cause in the kernel (`contract-crate`); the country file (`provision-fixes`); the visits page from its screen document, in today's look (`cell-design`). **`leads` without SQL (`accounts`): the code, on the stamp's first commit f1a355746**; `SideTable` yes with F's four conditions, no `owner_alert` on the record, `Find::phone_ends` yes. Done there means: zero SQL, zero types, four connections still open; nobody writes "independent of the database". The ceiling of jobs goes from three to five when the split test works.
 3. **Job 5 is no longer parked (the founder, about 22:05):** `mcp` writes its design now, `F` reads it, the code comes after the stamp's code. First the four tests for Caller, v0.18.50 waits for them. **Parked:** job 7 as a whole (undo and the agent's authority); everything about SMS, payments and CI cost, until before the first real payment.
 4. **Kernel details are settled with `F`,** not with the founder. To the founder only: no agreement, a changed form of stored data, or a change to one of the five decisions below.
 5. **Names in the texts:** the ten documents are merged; in the others only names of real persons are replaced. The git history is not touched.
 6. **Nothing enters `dev`, documents included, between v0.18.49's whole test and its merge:** a document changes the tree too, and the result would no longer count.
 
-**The six kernel pieces, in this order, one after the other, each after the stamp's code** (doors = closed names the leaving rows still use, counted on v0.18.47):
+**The six kernel pieces, in this order, each after the stamp's code, except 5a, which runs now beside the others; F has read them (22:07) and the "done" lines are F's** (doors = closed names the leaving rows still use, counted on v0.18.47):
 
 | # | Piece | Owner | Done when | Now |
 |---|---|---|---|---|
-| 1 | **Request, answer, current user** (in place of `AppState`), with the **named read** | `mcp` | one small row of LEAVES.md is gone, lines and doors zero, with no `AppState` in it | design now, `F` reads; about 58 doors in 16 rows |
+| 1 | **Request, answer, current user** (in place of `AppState`), with the **named read** | `mcp` | every address declares its permission and the kernel checks it before the module's code; `ctx.may("...")` is only for showing or hiding; one small row of LEAVES.md is gone, lines and doors zero, with no `AppState` in it | design now, `F` reads; about 58 doors in 16 rows, and most of the doors of `Decision` close here |
 | 2 | **A write together with its event** | `accounts` | `leads`: zero SQL, zero storage types; a write without an event is still refused; four connections stay open and are named | page ready, code after the stamp; about 61 doors in 15 rows |
 | 3 | **Settings and the facts of the site** (country, language, currency, lane) | `provision-fixes` | the kernel gets the country's rules as one value and names no country; today's sites the same byte for byte | file's shape accepted, budget next; about 33 doors in 13 rows |
-| 4 | **Decision**: allowed, needs a person, or refused, with the reason | `modular` | one answer for person, agent and visitor, tried in one row, doors down | not started; `F` reads this line first |
-| 5 | **Commands**: a module lets another command of the site run | `modular` | through a kernel handle, with the caller's own rights, never more | not started; `F` reads this line first |
-| 6 | **Limits**: how much may still be spent, sent or held | `modular` | asked in one place, and "the limit is full" is the same answer everywhere | not started; `F` reads this line first |
+| 4 | **Decision** | `modular` | the gate of a Command gives one of three answers: allowed, a person must approve, refused with the reason; the same answer reaches the dashboard, MCP and the agent; tried on one Command. `Policy.check` keeps its two answers: "a person is needed" comes from Caller and autonomy, not from the permission | after 1 |
+| 5a | **Commands, registering** | `modular` | no row registers with `&mut Commands`, all through `ModuleBuilder`; no new name; the list of commands is the same before and after | **starts now, beside the others**; 13 files of the server, 9 rows |
+| 5b | **Commands, running** another command of the site | `modular` | through a kernel handle, with the caller's own rights, never more; the cause reaches the second command, and the second command passes the same gate as in 4 | after 4 |
+| 6 | **Limits** | `modular` | the module declares a limit (name, key, number, per time or at once, survives a restart or not), the kernel asks before the work, and "full" is the same answer everywhere; tried on one limit for what comes in and one for what is sent. What is spent or held (wallet, booking) is a Claim and stays apart | after 5b |
 
 A design may be written while the piece before it is being built; code of two pieces never changes the same kernel file at the same time.
 
@@ -56,7 +62,7 @@ A design may be written while the piece before it is being built; code of two pi
 | **2. `leads` without SQL**, with the kernel's "write transaction + event" | `accounts` | no SQL and no sqlx type in the module; the hardest query of the five big modules has an answer on paper. The design says how a module tells the kernel its table, its unique key and its index | to be written |
 | **3. The converter (up from an old shape)**, on `leads`, with one real change of a field | `contract-crate` | version N reads both, N+1 writes the new one, the way back works | to be written |
 | **4. The country file**, Iran and Portugal, with the settings piece | `provision-fixes` | first `store_country` is repaired (a stored country the program does not know was read as Iran; now it is refused; no site has a wrong value): ready on `claude/store-country`, waits for its second run; the lane is read from the file; today's sites are the same byte for byte | to be written |
-| **6. Three dashboard pages from the screen documents that exist**, in the look of `F`'s sample | `cell-design` | session 2 has confirmed with pictures that they are no worse; the document's form is not fixed before the founder has seen it | to be written |
+| **6. The base of the interface: a page from its screen document**, first the visits page, in today's look | `cell-design` | waiting, failed and empty come from the shared code; one document serves all languages; the page is the same picture as today; the hand-written page goes in the same merge; the document's form is not fixed before the founder has seen it. F's points (part B) are binding | to be written |
 | **7. Undo and the agent's authority**, only karbaft.ir, "propose only" by default | `modular` | a design and one sample. A run that adds anything to the outbox stops. Undo has its own store: short-lived, only for the agent's work, with a rule for deleting. A person's consent and a cap on messages per person are part of it | to be written |
 
 **Parked:** the growth module (it comes back when the cause is stored) · question 21.
@@ -68,8 +74,8 @@ A design may be written while the piece before it is being built; code of two pi
 |---|---|---|
 | v0.18.48 | #1486 | live since 20:24 |
 | v0.18.49 | #1487, d0d7891c7: the owner's door, `Find` and `Records`, the Bale repair, Languages | **RED at 21:40**: 20 parts green, `release` and `without-leads` red, only in tests this version adds. `13` repairs, one round, then all 22 parts again. Still needed too: there and back from v0.18.48, and a whole run of `dev` itself on 4d456c5bd (`steward worker 2`) |
-| v0.18.50 | the four small names, who may call (c0fc7b51), the measures' crate (ffdba4d33), the tests for the planted faults nobody saw, the row for 0609 in `docs/adr/README.md`, the two repaired tests | **merged only when the four faults in `Caller` that no test saw have their tests, green (the founder, 21:35)**: `mcp` writes them, `15` plants them again. `Caller`'s second run holds; the crate's is running |
-| v0.18.51 | line A (2ef94ad93), the contact form with the owner's own fields, the 4 queries and 2 types back | after the crate |
+| v0.18.50 | the four small names, who may call (c0fc7b51), the measures' crate (ffdba4d33), the tests for the planted faults nobody saw, the row for 0609 in `docs/adr/README.md`, the two repaired tests | **merged only when the four faults in `Caller` that no test saw have their tests, green (the founder, 21:35)**: `mcp` writes them, `15` plants them again. `Caller`'s second run holds, the crate's too (15, 22:08: every answer the same) |
+| v0.18.51 | the 4 queries and 2 types back | after v0.18.50. Line A (2ef94ad93) and the contact form with the owner's own fields are finished and wait, parked: they are not the base of the interface |
 
 **Every report to the founder begins with three lines, without a version number:** where is the refactoring? where is the UI? what can I see or try right now? **Then the daily five:** (1) how many lines still have to leave core and server, and how many left today · (2) raw SQL · (3) dashboard pages written by hand · (4) what was merged, and which of it without CI · (5) what stopped, and why.
 
