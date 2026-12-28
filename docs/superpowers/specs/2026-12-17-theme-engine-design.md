@@ -11,7 +11,7 @@ Owners judge KarBaft by how their site looks. Give them rich, modern, Persian-na
 |---|---|---|
 | A | One template set per theme | Unique looks; every block is rebuilt per theme and drifts |
 | **B (recommended)** | A look is a named set of token values, plus optional motif and section variants | One set of blocks; looks are less radically different |
-| C | Free canvas | Anything is possible; breaks phones, RTL and AI editing; ruled out by FD-18 |
+| C | Free canvas | Anything is possible; breaks phones, RTL and AI editing; ruled out by FD-18 *(lifted, 28 December 2026, FD-80)* |
 
 The page copies on the eight preview sites are approach A by hand. They are temporary.
 
