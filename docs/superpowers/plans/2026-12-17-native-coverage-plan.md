@@ -18,8 +18,8 @@ If another branch already does it, the item becomes "use that", and nothing is b
 | Rebuild the home from existing blocks; add the works section; parity run | sample-customer-4 | coverage 95 % or each missing line explained; preview swapped on the founder's yes (#425) |
 | Rebuild 4 pages, `nobat`, images | sample-customer-3 | same; consent for photos recorded |
 | Rebuild 18 topic pages, FAQ, credits, article | sample-customer-5 | same; list of linked cards that lose their link |
-| Home from hero, services, cards, text; import 3 posts; the book as 11 posts | sample-customer-8 | same |
-| Landing as real hero and cards blocks (not one flattened text block) | sample-customer-9, sample-customer-10 | same |
+| Home from hero, services, cards, text; import 3 posts; the book as 11 posts | aiautobiz | same |
+| Landing as real hero and cards blocks (not one flattened text block) | houshkar, sample-customer-10 | same |
 | Home as hero and cards | sample-customer-1 | same (the library itself is NC-20) |
 | A readiness line per site in the epic | all | each site lists the NC items it still needs |
 
@@ -27,7 +27,7 @@ If another branch already does it, the item becomes "use that", and nothing is b
 NC-10 video block · NC-11 gallery behaviours · NC-12 linked cards, anchors · NC-13 logo and favicon in packs · NC-14 redirects. New blocks go through the module seam. NC-14 is the first, because every cut-over needs it. Acceptance of NC-1 (the look) on sample-customer-4 runs alongside.
 
 ## Stage 2: content features
-NC-15 page SEO and structured data · NC-16 rich content (callouts, TOC, footnotes, maths, code) · NC-17 post series · NC-18 provenance fields. Order inside the stage: NC-16 first (it unblocks sample-customer-8 and sample-customer-1), then NC-17, NC-15, NC-18.
+NC-15 page SEO and structured data · NC-16 rich content (callouts, TOC, footnotes, maths, code) · NC-17 post series · NC-18 provenance fields. Order inside the stage: NC-16 first (it unblocks aiautobiz and sample-customer-1), then NC-17, NC-15, NC-18.
 
 ## Stage 3: the knowledge library
 NC-21 importer, then NC-20a documents, NC-20b concepts and relations, NC-20c faceted search. NC-22 island blocks last. Start when LANG slice 2 and LIC are merged. Needs its own spec and ADR before code (a new module with its own tables).
