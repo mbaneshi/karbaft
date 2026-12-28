@@ -99,3 +99,15 @@ Nothing was added. To make this a part of the engine:
    unavailable, "needs".
 4. The calendar from the site, not from the page's language.
 5. A way to ask only for the changed part of a page.
+
+## Against F's answers (2026-12-28)
+
+| F's rule | The trial |
+|---|---|
+| A named read declares its inputs with a schema and a limit each; `from`/`to`; several days in one answer | **Differs.** The inputs have a schema, no limits; no `from`/`to`; hours for one day. (`claude/booking-fewer-reads` reads any range inside, with no new input.) |
+| One read for dashboard and public page: a command with `reads()` that names its callers; the page only names it | **Partly.** The visitor may call it and it returns no personal data; it does not declare `reads()`, and the server code calls it, not the page's document. |
+| The choice stands in the address: no script needed, can be sent, "back" is right | **Partly.** No script needed and the address can be sent. With the script the address is replaced, so "back" leaves the page instead of undoing one choice. |
+| "Unavailable" comes from the read; no expressions in the document | **So.** A closed day is the read's `free`. The document also has `needs` and a `when` flag for "any", and the server code drops person and day when the service changes. |
+| The value reaches the command as a named field; the command checks again | **So.** `token` to `hold`, which re-checks. |
+| Calendar and zone are the site's; language gives words and digits | **Differs.** The calendar follows the page's language. |
+| No mechanism for a part of a page | **So** on the server: the script fetches the whole page and keeps one part. |
