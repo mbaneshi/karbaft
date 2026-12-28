@@ -50,6 +50,6 @@ this theme.
 cargo test -p karb-server --test storefront_strip
 ```
 
-Also passing on this branch: `boundary-check`, `boundary_ratchet`, `header_chrome`,
-`proof_site`, `brand_golden`, `dial_links`, `privacy_links`. The full server suite
-was not run.
+The whole workspace passes on this branch with
+`--features mcp,karb-server/charges,karb-server/content,karb-server/channels`
+(`scripts/ci-test`): 4853 passed, 0 failed, 12 ignored. `boundary-check` passes.
