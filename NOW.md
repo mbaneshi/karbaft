@@ -1,6 +1,6 @@
 # Now
 
-**Updated: 2026-12-28 06:02 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
+**Updated: 2026-12-28 06:08 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
 The role and its limits: `docs/operations/SUPERVISOR_MANDATE.md`. The script and the mandate are in `dev` since #1390;
 FD-64 to FD-69 are in `dev` since carrier 1 (#1391).
 
@@ -65,10 +65,10 @@ founder's approval.
 |---|---|---|
 | 1 | the merge line: #1404 (bundle 4) is in `dev` since 03:40, exactly the tested tree; next, five pieces in this order: #1405, #1406, `local/module-ties` `74441bdc5`, `refactor/event-golden-and-names` `9a7cff317`, `refactor/page-builder-ties` `547a76225` (joined tree `08924f46`, `refs/sv/next-bundle-trial-2`), green in a container (`ee4da744d`) and by three of four shares; open as #1414 since 03:44, waiting for the merge machine | `dev` = `c7f3845da` since 03:40 (#1404) |
 | 2 | its four ready pieces joined into one branch on top of #1414 with one full run and the first screen measured again (29th, 12:00); then the texts of booking and shop (29th, 20:00). Done: a module brings its texts in its own folder, a toy module touched no shared file | `local/module-texts` `13e95d2e6`, `local/share-get` `c41d74a58`, `local/menu-currencies` `a7c52e2d5`, `local/precompress` `c6e15d922` |
-| 3 | **first: splits the four shared files by moving (28th, 16:00)**; done: rules enforced where the code is written, `scripts/boundary-check` takes 2 to 6 seconds without cargo (`chore/enforce-rules-in-code` `53ef00c7f`, cargo run open); now into CI as the first step, and as a warning before a push; six guards that let debt only fall are written, each shown red; now the same counts for three trees; then the two-crate trial as an experiment | `refactor/page-builder-ties` `7d2d6c4c0` (the next bundle takes `547a76225`) |
+| 3 | **first: each module registers in its own function (29th, 16:00)**; done: rules enforced where the code is written, `scripts/boundary-check` takes 2 to 6 seconds without cargo (`chore/enforce-rules-in-code` `53ef00c7f`, cargo run open); now into CI as the first step, and as a warning before a push; six guards that let debt only fall are written, each shown red; now the same counts for three trees; then the two-crate trial as an experiment | `refactor/page-builder-ties` `7d2d6c4c0` (the next bundle takes `547a76225`) |
 | 4 | the merge gate, second reading by 7: repairs hold and three more are in; now three real merges judged both ways with the switch off, and one planted red; the gate enters `dev` only after the founder's word. Written: 3 h 39 and 4 h 39 from the last change to karbaft.ir, 70 to 80 % of it the check | `ci/verdict-gate` `29723957c`, switch off; `docs/release-timing` `775b6a983`; `ci/dependabot-on-demand` `61dda9409` ready |
 | 5 | supervisor; second test of kernel changes | `supervisor` |
-| 6 | **first: what the kernel lacks so that a module can leave the server.** Counted: about 1,560 of booking's 1,727 lines there wait for six missing pieces (`refactor/booking-out-of-server` `ddc30ea85`); the two largest on paper by 28th, 14:00, F reads them, nothing is built; booking brings its own words: pushed, green by its own run, second run with 13, the founder is asked before `dev`. Counted: 4 of its last 20 changes stayed inside the module, 6 would with every tie gone | `refactor/booking-own-words` `4797bc425`; `demo/appointments-independence` `a6b0caf22`; hook C `c2f25ba30` is held for F |
+| 6 | **first: what the kernel lacks so that a module can leave the server.** Counted: about 1,560 of booking's 1,727 lines there wait for six missing pieces (`refactor/booking-out-of-server` `ddc30ea85`); the two largest on paper, F has read them (shape right, three changes); built on a branch, shop first (29th, 20:00), `refactor/visitor-form-step`; `dev` after the founder's word; booking brings its own words: pushed, green by its own run, second run with 13, the founder is asked before `dev`. Counted: 4 of its last 20 changes stayed inside the module, 6 would with every tie gone | `refactor/booking-own-words` `4797bc425`; `demo/appointments-independence` `a6b0caf22`; hook C `c2f25ba30` is held for F |
 | 7 | independent reviewer: read the merge gate twice, not yet; reads the raw results of the three rehearsals | |
 | `modular` | what a new module costs: 33 files outside it in v0.18.35, 34 on `dev` b812767b8, so no gain up to there; now the same on `train/v0.18.36` (29th, 12:00), the repeats 30th, 18:00 | `claude/change-cost` `afd819bdf` |
 | `mcp` | planted mistakes: what does a test catch; ten of them lose a customer's data in an update; and a feature sold for a year that runs 364 days (30th, 18:00) | raw runs to 7 first; icons and markers parked |
@@ -147,7 +147,7 @@ Base: `train/v0.18.36` `9ca369a13`. Verdicts by 28th, 14:00, in `docs/old-prs/AR
 | Area | Owner | Pull requests | Branch |
 |---|---|---|---|
 | looks and blocks | 2 | #924 and #883 done on `local/look-join`; #986 #1007 #950 #1013 #1008 #876: pictures first, the founder picks | `local/look-join` |
-| the four files everybody touches: `app.rs`, `public.rs`, `module.rs`, `sdk.rs` | 3 | split by moving only, behaviour and names unchanged, ready 28th, 16:00; everybody else joins on top of it. Verdicts on #828 #1009 #1003 with F | `refactor/split-shared-files` |
+| kernel and registration | 3 | the split of `app.rs` and `public.rs` was measured and saves no conflict (19 / 19, 22 / 22), so it does not go in. Instead each module registers in its own function, 29th, 16:00 (`refactor/registration-per-module`). Verdicts on #828 #1009 #1003 with F | `refactor/registration-per-module` |
 | message queue and reminders | `ent-org` | #972 #987 #978 #984 #1001 #1006, one chain, no new stored shape | `claude/old-prs-messages` |
 | sign-in and setup link | `provision-fixes` | #933 #797 #801; the setup link without a column replaces #797 | `claude/old-prs-sign-in` |
 | files, pictures, documents | `export` | #956 #1083 #1408 (red in lint and tests) | `claude/old-prs-files` |
@@ -156,7 +156,7 @@ Base: `train/v0.18.36` `9ca369a13`. Verdicts by 28th, 14:00, in `docs/old-prs/AR
 | shop, packs, lessons | `shop` | #1416 #1411 #1410 ready; #917 #1082; #1407 #1409 (library updates) | `claude/old-prs-shop` |
 | documents, tools | steward | the 28 documents; #561 #1402 #1413. #813 to #816 stay the founder's | `claude/old-prs-documents` |
 
-- **Nobody changes the four shared files but session 3 until its split is in.** A piece that needs a line there says which.
+- **The lock on `app.rs`, `public.rs`, `module.rs` and `sdk.rs` ended at 06:10.** Join directly on `train/v0.18.37` `c9c625b8a`.
 - **Two more files with one owner each (28 December, 06:05):** `crates/server/src/main.rs` session 3, `crates/server/src/pack.rs` provision-fixes. Who needs a line there tells the owner which. In 14 days on `dev`: app.rs 76 commits, public.rs 73, main.rs 59, module.rs 32, pack.rs 31, sdk.rs 20.
 - **Before you start, write the files you will change into your branch's first commit message**, one line `Touches: PATH`. 13 compares the open branches when it collects the verdicts and tells two sessions that name the same file.
 - **No new piece in an area before its old ones have a verdict.** Refactoring steps are not stopped by this.
