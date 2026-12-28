@@ -1,14 +1,14 @@
 //! What waits for the owner here: the unanswered requests, for the brief.
 
-use karb_core::sdk::{Db, OwnerWork, Waiting, anyhow, async_trait, sqlx};
+use karb_core::sdk::{Db, WaitingCount, WaitingCounts, anyhow, async_trait, sqlx};
 
 pub(crate) struct Requests {
     pub(crate) db: Db,
 }
 
 #[async_trait]
-impl OwnerWork for Requests {
-    async fn waiting(&self, _day: &str) -> anyhow::Result<Vec<Waiting>> {
+impl WaitingCounts for Requests {
+    async fn counts(&self, _day: &str) -> anyhow::Result<Vec<WaitingCount>> {
         let mut read = self.db.read().await?;
         let (count, oldest): (i64, Option<String>) = sqlx::query_as(
             "SELECT COUNT(*), MIN(created_at) FROM leads_lead
@@ -16,7 +16,7 @@ impl OwnerWork for Requests {
         )
         .fetch_one(read.conn())
         .await?;
-        Ok(vec![Waiting {
+        Ok(vec![WaitingCount {
             count,
             late: 0,
             oldest,

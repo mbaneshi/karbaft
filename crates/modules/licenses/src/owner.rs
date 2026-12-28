@@ -1,7 +1,7 @@
 //! What the licences module lacks before its pages open: licences of its own,
 //! not only a demo's samples. No panel screen loads them: the operator does.
 
-use karb_core::sdk::{Db, OwnerWork, Setup, SqliteConnection, anyhow, async_trait, sqlx};
+use karb_core::sdk::{Db, Missing, Readiness, SqliteConnection, anyhow, async_trait, sqlx};
 
 /// A demo's made-up licences have ids starting `nemooneh-`; they do not count.
 pub async fn loaded(conn: &mut SqliteConnection) -> anyhow::Result<bool> {
@@ -17,13 +17,13 @@ pub(crate) struct Licences {
 }
 
 #[async_trait]
-impl OwnerWork for Licences {
-    async fn first_missing(&self) -> anyhow::Result<Setup> {
+impl Readiness for Licences {
+    async fn missing(&self) -> anyhow::Result<Missing> {
         let mut read = self.db.read().await?;
         Ok(if loaded(read.conn()).await? {
-            Setup::Ready
+            Missing::Nothing
         } else {
-            Setup::NotOnPanel("licenses.not_loaded")
+            Missing::NotOnPanel("licenses.not_loaded")
         })
     }
 }

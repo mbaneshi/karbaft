@@ -2,4 +2,6 @@
 # waits (counts and keys of its own words) and the setup list what it still lacks,
 # so the server names no module for either. One trait, one struct, one
 # builder method and one registry list, beside the inbox sources.
-110
+# Then, two questions, two doors: what a module lacks left the waiting door for
+# `ModuleBuilder::readiness`, and the boot refuses a right no command asks for.
+198

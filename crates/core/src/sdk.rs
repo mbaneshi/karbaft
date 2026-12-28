@@ -108,7 +108,7 @@ pub use crate::module_db::{Audit, Db, Read, Tx};
 pub use crate::money::{
     Currency, Money, display as display_money, parse_major, toman, toman_number,
 };
-pub use crate::owner_work::{OwnerWork, Setup, Waiting, Waits};
+pub use crate::owner_work::{Missing, Readiness, WaitingCount, WaitingCounts, Waits};
 pub use crate::portuguese;
 pub use crate::proposal::{Provenance, Submitted, Why};
 pub use crate::public_page::{

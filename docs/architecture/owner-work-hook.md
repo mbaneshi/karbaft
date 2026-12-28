@@ -1,19 +1,21 @@
 # What waits for the owner: the hook on one page
 
-For F, before the founder is asked. All in `crates/core/src/owner_work.rs`; `core::sdk` exports the three types.
+For F, before the founder is asked. All in `crates/core/src/owner_work.rs`; `core::sdk` exports the five names.
 
-**The builder method.** `ModuleBuilder::waiting(|db| Waits::counts(MyWork { db }))`: since F's reading, one door for what waits for a person, the inbox's decisions (`Waits::decisions`) and these counts (`Waits::counts`), the two answer types kept apart. The registry keeps the counts (`ModuleRegistry::owner_work()`), asked whether the module is on or not.
+**Two questions, two doors.** `m.waiting(|db| Waits::counts(MyWork { db }))` is what waits for a person: the inbox's decisions (`Waits::decisions`) and these counts, kept apart. `m.readiness(|db| MyWork { db })` is what the module still lacks, which decides whether its public pages open; nobody is waiting. The registry keeps both (`waiting_counts()`, `readiness()`), asked whether the module is on or not.
 
-**The three types.**
-- `trait OwnerWork { async fn waiting(&self, day) -> Vec<Waiting>; async fn first_missing(&self) -> Setup }`. Both are read-only and both have a default (nothing waits; `Setup::Ready`).
-- `struct Waiting { count, late, oldest, noun, short, late_word, optional, href, read }`: one line of the owner's morning brief. Numbers, and keys of the module's own words (`ModuleBuilder::wording`). No visitor's name or text can reach the brief, which leaves the site by SMS or Bale.
-- `enum Setup { Ready, Step(path), NotOnPanel(key) }`: what the module lacks before its public pages open. `Step` names the dashboard screen; `NotOnPanel` names the module's sentence, and a sale is refused with it.
+**The types.**
+- `trait WaitingCounts { async fn counts(&self, day) -> Vec<WaitingCount> }`. Reads only.
+- `struct WaitingCount { count, late, oldest, noun, short, late_word, optional, href, read }`: one line of the owner's morning brief. Numbers, and keys of the module's own words (`ModuleBuilder::wording`). No visitor's name or text can reach the brief, which leaves the site by SMS or Bale.
+- `trait Readiness { async fn missing(&self) -> Missing }`, `enum Missing { Nothing, Step(path), NotOnPanel(key) }`. `Step` names the dashboard screen; `NotOnPanel` names the module's sentence, and a sale is refused with it.
 
-**One real use: work** (`crates/modules/work/src/owner.rs`). Open tasks due today and late ones are counted in one read of the module's own table and returned as one `Waiting { count, late, noun: "work.owner.today", short: "work.owner.tasks", late_word: "work.owner.late", optional: true, href: "admin/e/work_task", read: "work_task:read" }`. The module registers `owner::WORDS` beside it (fa, en). The brief (`server/src/brief.rs`, `Line::of`) writes `۳ کار امروز، ۲ عقب‌افتاده` and shows the line only to someone holding `work_task:read`. One more use, `licenses`, answers `Setup::NotOnPanel("licenses.not_loaded")` until its list is loaded, so the licences can't be sold before they can be filled.
+**Checked.** A `read` right that no command asks for and that reads no declared record stops the server's start and names the module (the server asks after its last command is registered, each module once; a count that cannot be read only warns). That the dashboard has every `href` and `Step` screen is a server test (`waiting_hrefs.rs`), since the kernel cannot know the dashboard.
+
+**One real use: work** (`crates/modules/work/src/owner.rs`). Open tasks due today and late ones are counted in one read of the module's own table and returned as one `WaitingCount { count, late, noun: "work.owner.today", short: "work.owner.tasks", late_word: "work.owner.late", optional: true, href: "admin/e/work_task", read: "work_task:read" }`. The module registers `owner::WORDS` beside it (fa, en). The brief (`server/src/brief.rs`, `Line::of`) writes `۳ کار امروز، ۲ عقب‌افتاده` and shows the line only to someone holding `work_task:read`. One more use, `licenses`, answers `Missing::NotOnPanel("licenses.not_loaded")` until its list is loaded, so the licences can't be sold before they can be filled.
 
 **What the server no longer does.** It names no module to build the brief or the setup list, and keeps no module's sentence. Five modules use the hook: leads, shop, work, booking, licenses (and journeys).
 
-**What it costs.** Three sdk names and one way to register (`debt_guard`: 93 → 96 and 16 → 17), and 90 kernel lines.
+**What it costs.** Five sdk names and two ways to register.
 
 ## One door with the inbox? (F's question)
 
@@ -27,4 +29,4 @@ For F, before the founder is asked. All in `crates/core/src/owner_work.rs`; `cor
 
 **Advice.** One door, two answer types; `Setup` declared separately. Cheapest now. After more modules use either, each joins its own way.
 
-**Built** (F's reading, 28 December): `ModuleBuilder::waiting` and `Waits` replace `inbox_with` and `owner_work`; 17 → 16 ways to register, one more sdk name (`Waits`). `Setup` still answers through `OwnerWork` until what a program declares has a place for it.
+**Built** (F's reading, 28 December): `ModuleBuilder::waiting` and `Waits` replace `inbox_with` and `owner_work`, and what a module lacks left that door for `ModuleBuilder::readiness`: 17 ways to register, `Waits` and `Readiness` one sdk name each more. The sections above on one door were written before the split, with the names of then.

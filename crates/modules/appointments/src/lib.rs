@@ -51,6 +51,7 @@ impl Module for Appointments {
     fn register(&self, m: &mut ModuleBuilder) {
         m.wording(booking_words::BOOKING_WORDS);
         m.waiting(|db| karb_core::sdk::Waits::counts(owner::Bookings { db }));
+        m.readiness(|db| owner::Bookings { db });
         m.wording(owner::WORDS);
         m.entity::<Location>();
         m.entity::<Service>();

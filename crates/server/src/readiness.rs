@@ -7,7 +7,7 @@
 
 use crate::app::AppState;
 use karb_core::entitlement::Gate;
-use karb_core::owner_work::{OwnerWork, Setup};
+use karb_core::owner_work::{Missing, Readiness};
 use karb_core::text::Lang;
 use karb_core::wallet;
 use serde_json::{Value, json};
@@ -15,15 +15,15 @@ use std::sync::Arc;
 
 /// The first missing step of a module. `path` is the dashboard screen it is
 /// filled on; `None` when the panel has none (the operator loads the data).
-pub struct Missing {
+pub struct Lacks {
     pub path: Option<&'static str>,
 }
 
-/// The modules that can say what they lack (`OwnerWork::first_missing`).
+/// The modules that can say what they lack (`Readiness::missing`).
 fn modules(state: &AppState) -> Vec<String> {
     state
         .modules
-        .owner_work()
+        .readiness()
         .into_iter()
         .map(|(id, _)| id)
         .collect()
@@ -67,19 +67,19 @@ async fn holds(state: &AppState, sql: &'static str) -> sqlx::Result<bool> {
 }
 
 /// What `module` says it lacks; nothing for a module that cannot say.
-async fn step(state: &AppState, module: &str) -> anyhow::Result<Option<Missing>> {
+async fn step(state: &AppState, module: &str) -> anyhow::Result<Option<Lacks>> {
     let work = state
         .modules
-        .owner_work()
+        .readiness()
         .into_iter()
         .find(|(id, _)| id == module);
     let Some((_, work)) = work else {
         return Ok(None);
     };
-    Ok(match work.first_missing().await? {
-        Setup::Ready => None,
-        Setup::Step(path) => Some(Missing { path: Some(path) }),
-        Setup::NotOnPanel(_) => Some(Missing { path: None }),
+    Ok(match work.missing().await? {
+        Missing::Nothing => None,
+        Missing::Step(path) => Some(Lacks { path: Some(path) }),
+        Missing::NotOnPanel(_) => Some(Lacks { path: None }),
     })
 }
 
@@ -87,7 +87,7 @@ async fn step(state: &AppState, module: &str) -> anyhow::Result<Option<Missing>>
 const NOT_A_CONTROL_ROOM: &str = "این بخش فقط روی سایت اتاق کنترل کار می‌کند و اینجا فروخته نمی‌شود.";
 
 /// A purchase is refused where paying could not be followed by filling the
-/// module in: it lacks something no panel screen fills (`Setup::NotOnPanel`;
+/// module in: it lacks something no panel screen fills (`Missing::NotOnPanel`;
 /// today the licences and the journeys made of them), said in the module's
 /// own words, in Persian as the purchase's other refusals are. Asked
 /// of the module whether it is switched on or not: a sale comes first. Also
@@ -95,7 +95,7 @@ const NOT_A_CONTROL_ROOM: &str = "این بخش فقط روی سایت اتاق 
 /// read refuses too, since money is at stake.
 pub(crate) fn refuse_unfillable(
     gate: &Gate,
-    work: Vec<(String, Arc<dyn OwnerWork>)>,
+    work: Vec<(String, Arc<dyn Readiness>)>,
     control_room: bool,
 ) {
     let work = Arc::new(work);
@@ -109,9 +109,9 @@ pub(crate) fn refuse_unfillable(
             let Some((_, answers)) = work.iter().find(|(id, _)| id == module) else {
                 return Ok(None);
             };
-            Ok(match answers.first_missing().await? {
-                Setup::NotOnPanel(key) => Some(crate::wording::t(Lang::Fa, key).to_owned()),
-                Setup::Ready | Setup::Step(_) => None,
+            Ok(match answers.missing().await? {
+                Missing::NotOnPanel(key) => Some(crate::wording::t(Lang::Fa, key).to_owned()),
+                Missing::Nothing | Missing::Step(_) => None,
             })
         })
     }));
@@ -127,7 +127,7 @@ pub(crate) async fn only_samples(state: &AppState, module: &str) -> bool {
 
 /// What `module`, sold here, still lacks. A failed read leaves it as open as
 /// it was.
-async fn lacks(state: &AppState, module: &str) -> Option<Missing> {
+async fn lacks(state: &AppState, module: &str) -> Option<Lacks> {
     step(state, module).await.unwrap_or_else(|e| {
         tracing::warn!(module, error = %e, "setup check failed");
         None
@@ -135,7 +135,7 @@ async fn lacks(state: &AppState, module: &str) -> Option<Missing> {
 }
 
 /// What `module` still lacks, whether it is on or off.
-pub(crate) async fn missing(state: &AppState, module: &str) -> Option<Missing> {
+pub(crate) async fn missing(state: &AppState, module: &str) -> Option<Lacks> {
     if !sold(state).await.iter().any(|m| m == module) {
         return None;
     }

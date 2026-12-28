@@ -1,18 +1,18 @@
 //! What waits for the owner here (today's bookings, for the brief) and what
 //! booking still lacks before its pages open.
 
-use karb_core::sdk::{Db, OwnerWork, Setup, Waiting, anyhow, async_trait};
+use karb_core::sdk::{Db, Missing, Readiness, WaitingCount, WaitingCounts, anyhow, async_trait};
 
 pub(crate) struct Bookings {
     pub(crate) db: Db,
 }
 
 #[async_trait]
-impl OwnerWork for Bookings {
-    async fn waiting(&self, day: &str) -> anyhow::Result<Vec<Waiting>> {
+impl WaitingCounts for Bookings {
+    async fn counts(&self, day: &str) -> anyhow::Result<Vec<WaitingCount>> {
         let mut read = self.db.read().await?;
         let count = crate::counts::day_screen_bookings(read.conn(), day).await?;
-        Ok(vec![Waiting {
+        Ok(vec![WaitingCount {
             count,
             late: 0,
             oldest: None,
@@ -24,12 +24,15 @@ impl OwnerWork for Bookings {
             read: "booking:read",
         }])
     }
+}
 
-    async fn first_missing(&self) -> anyhow::Result<Setup> {
+#[async_trait]
+impl Readiness for Bookings {
+    async fn missing(&self) -> anyhow::Result<Missing> {
         let mut read = self.db.read().await?;
         Ok(crate::readiness::first_missing_step(read.conn())
             .await?
-            .map_or(Setup::Ready, Setup::Step))
+            .map_or(Missing::Nothing, Missing::Step))
     }
 }
 

@@ -942,7 +942,7 @@ async fn build_parts(
     .await?;
     // A sale is judged by what the module says it lacks, so the refusal is
     // bound once the modules exist; nothing is sold before then.
-    crate::readiness::refuse_unfillable(&gate, modules.owner_work(), config.control_room.is_some());
+    crate::readiness::refuse_unfillable(&gate, modules.readiness(), config.control_room.is_some());
     commands.register(entitlement::Purchase {
         registry: modules.clone(),
         gate: gate.clone(),
@@ -1101,6 +1101,8 @@ async fn build_parts(
     declared.extend(crate::colleagues::subscriptions());
     let subscriptions = karb_core::subscription::Subscriptions::new(pool.clone(), declared)?;
     subscriptions.register_commands(&mut commands);
+    let today = clock.now().format("%Y-%m-%d").to_string();
+    modules.check_waiting_rights(&commands, &today).await?;
     let commands = Arc::new(commands);
     subscriptions.check(&commands)?;
     #[cfg(feature = "work")]

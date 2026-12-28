@@ -34,7 +34,7 @@ const MODULE_RAW_QUERIES: usize = 390;
 /// Names `core::sdk` exports (every name in a `pub use`, and each `pub mod`).
 /// Each is a promise to every module.
 /// By this definition: v0.18.35 / dev b812767b8 / bundle 08924f46 = 85 / 93 / 93.
-const SDK_NAMES: usize = 97;
+const SDK_NAMES: usize = 98;
 /// Module crates that depend on another module's crate for `karb-module-crm`.
 /// By this definition: v0.18.35 / dev b812767b8 / bundle 08924f46 = 2 / 3 / 3.
 const MODULES_USING_CRM: usize = 3;
@@ -43,7 +43,7 @@ const MODULES_USING_CRM: usize = 3;
 const LANGUAGE_LINES_OUTSIDE_THE_KERNEL: usize = 77;
 /// Ways to register something in `ModuleBuilder` (`pub fn` of its `impl`).
 /// By this definition: v0.18.35 / dev b812767b8 / bundle 08924f46 = 16 / 16 / 16.
-const WAYS_TO_REGISTER: usize = 16;
+const WAYS_TO_REGISTER: usize = 17;
 /// Server lines that know a module in any of three ways: SQL that names its
 /// table, a typed call (`karb_module_*`), or its id written as a string. One
 /// sum, each line once, so a tie that only changes its kind is no progress.

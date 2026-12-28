@@ -119,6 +119,7 @@ struct SettingsDecl {
 
 type DbCommand = Box<dyn FnOnce(Db) -> Box<dyn ErasedCommand> + Send>;
 type DbWaits = Box<dyn FnOnce(Db) -> crate::owner_work::Waits + Send>;
+type DbReadiness = Box<dyn FnOnce(Db) -> Arc<dyn crate::owner_work::Readiness> + Send>;
 
 /// A built browser app served under `/<prefix>/` from the directory the site
 /// config names in `[apps] <module id>` (ADR 0027).
@@ -136,6 +137,7 @@ pub struct ModuleBuilder {
     setup: Vec<&'static str>,
     db_commands: Vec<DbCommand>,
     waiting: Vec<DbWaits>,
+    readiness: Vec<DbReadiness>,
     pages: Vec<PublicPage>,
     templates: Vec<(&'static str, &'static str)>,
     sitemaps: Vec<Sitemap>,
@@ -187,7 +189,7 @@ impl ModuleBuilder {
     }
 
     /// What waits for a person here, through one door: the decisions the
-    /// inbox lists and the counts the owner's brief and setup list read
+    /// inbox lists and the counts the owner's brief reads
     /// ([`crate::owner_work::Waits`]), built once at boot with the module's
     /// [`Db`]: `m.waiting(|db| Waits::counts(Tasks { db }))`. Decisions read
     /// nothing while the module is off; counts are said once per module.
@@ -196,6 +198,17 @@ impl ModuleBuilder {
         F: FnOnce(Db) -> crate::owner_work::Waits + Send + 'static,
     {
         self.waiting.push(Box::new(build));
+    }
+
+    /// What the module still lacks before its public pages open, built once at
+    /// boot with the module's [`Db`]: `m.readiness(|db| Shop { db })`. Asked
+    /// while the module is off too, since a sale comes first; said once.
+    pub fn readiness<F, R>(&mut self, build: F)
+    where
+        F: FnOnce(Db) -> R + Send + 'static,
+        R: crate::owner_work::Readiness + 'static,
+    {
+        self.readiness.push(Box::new(move |db| Arc::new(build(db))));
     }
 
     /// Idempotent DDL for the module's own side tables (e.g. an FTS5 index
@@ -497,7 +510,8 @@ struct ModuleInfo {
     jobs: Vec<JobDecl>,
     subscriptions: Vec<SubscriptionDecl>,
     inbox: Vec<Arc<dyn InboxSource>>,
-    owner_work: Option<Arc<dyn crate::owner_work::OwnerWork>>,
+    counts: Option<Arc<dyn crate::owner_work::WaitingCounts>>,
+    readiness: Option<Arc<dyn crate::owner_work::Readiness>>,
 }
 
 struct Inner {
@@ -841,6 +855,7 @@ impl ModuleRegistry {
                 setup: Vec::new(),
                 db_commands: Vec::new(),
                 waiting: Vec::new(),
+                readiness: Vec::new(),
                 pages: Vec::new(),
                 templates: Vec::new(),
                 sitemaps: Vec::new(),
@@ -945,7 +960,7 @@ impl ModuleRegistry {
         let boot = Ctx {
             lang: None,
             actor: Actor::system(),
-            clock,
+            clock: clock.clone(),
             ids: id_gen,
             cause: None,
         };
@@ -979,24 +994,33 @@ impl ModuleRegistry {
                 entities.clone(),
             );
             let mut inbox: Vec<Arc<dyn InboxSource>> = Vec::new();
-            let mut owner_work = None;
+            let mut counts = None;
             for build in builder.waiting {
-                let waits = build(db.clone());
-                if let Some(inner) = waits.decisions {
+                let (decisions, said) = build(db.clone()).into_parts();
+                if let Some(inner) = decisions {
                     inbox.push(Arc::new(EnabledOnly {
                         module: manifest.id.clone(),
                         cache: cache.clone(),
                         inner,
                     }));
                 }
-                if let Some(counts) = waits.counts {
+                if let Some(said) = said {
                     anyhow::ensure!(
-                        owner_work.is_none(),
+                        counts.is_none(),
                         "module {} says its counts twice",
                         manifest.id
                     );
-                    owner_work = Some(counts);
+                    counts = Some(said);
                 }
+            }
+            let mut readiness = None;
+            for build in builder.readiness {
+                anyhow::ensure!(
+                    readiness.is_none(),
+                    "module {} says what it lacks twice",
+                    manifest.id
+                );
+                readiness = Some(build(db.clone()));
             }
             for build in builder.db_commands {
                 guarded.push(Guarded {
@@ -1050,7 +1074,8 @@ impl ModuleRegistry {
                 jobs: builder.jobs,
                 subscriptions: builder.subscriptions,
                 inbox,
-                owner_work,
+                counts,
+                readiness,
             });
         }
 
@@ -1094,6 +1119,7 @@ impl ModuleRegistry {
         commands.register(SetEnabled {
             registry: registry.clone(),
         });
+
         Ok(registry)
     }
 
@@ -1261,11 +1287,57 @@ impl ModuleRegistry {
         m.flat_map(|m| m.inbox.iter().cloned()).collect()
     }
 
-    /// Every module's owner-work answers, `(module id, answers)`, in module
+    /// Refuses a waiting count whose right does not exist: a count is told to
+    /// whoever holds its right, so a mistyped one would hide the line for good.
+    /// The right is only in the answer, so each module is asked once. A host
+    /// calls this at start, after its last command is registered. A right
+    /// exists when a command asks for it, or when it reads a kind of record
+    /// some module declares.
+    pub async fn check_waiting_rights(
+        &self,
+        commands: &Commands,
+        today: &str,
+    ) -> anyhow::Result<()> {
+        let records: Vec<String> = self
+            .inner
+            .modules
+            .iter()
+            .flat_map(|m| m.entities.iter().map(|d| format!("{}:read", d.type_)))
+            .collect();
+        let unknown = |right: &str| !commands.asks(right) && records.iter().all(|r| r != right);
+        for m in &self.inner.modules {
+            let Some(counts) = &m.counts else { continue };
+            match counts.counts(today).await {
+                Ok(lines) => {
+                    if let Some(line) = lines.iter().find(|l| unknown(l.read)) {
+                        bail!(
+                            "module {}: no command or record has the right {:?} of a waiting count",
+                            m.manifest.id,
+                            line.read
+                        );
+                    }
+                }
+                // A count that cannot be read must not keep the site down.
+                Err(e) => {
+                    tracing::warn!(module = m.manifest.id, error = %e, "waiting count unreadable at boot");
+                }
+            }
+        }
+        Ok(())
+    }
+
+    /// Every module's counts of waiting work, `(module id, counts)`, in module
     /// order, switched on or off: the caller asks only the ones it needs.
-    pub fn owner_work(&self) -> Vec<(String, Arc<dyn crate::owner_work::OwnerWork>)> {
+    pub fn waiting_counts(&self) -> Vec<(String, Arc<dyn crate::owner_work::WaitingCounts>)> {
         let m = self.inner.modules.iter();
-        m.filter_map(|m| Some((m.manifest.id.clone(), m.owner_work.clone()?)))
+        m.filter_map(|m| Some((m.manifest.id.clone(), m.counts.clone()?)))
+            .collect()
+    }
+
+    /// Every module that can say what it lacks, as [`Self::waiting_counts`].
+    pub fn readiness(&self) -> Vec<(String, Arc<dyn crate::owner_work::Readiness>)> {
+        let m = self.inner.modules.iter();
+        m.filter_map(|m| Some((m.manifest.id.clone(), m.readiness.clone()?)))
             .collect()
     }
 

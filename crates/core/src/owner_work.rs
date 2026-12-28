@@ -1,9 +1,11 @@
 //! What waits for the owner, as each module counts it, and what a module
-//! still lacks before its public pages open. The server puts the owner's
-//! brief and the setup checklist together from these answers, so it names no
-//! module to do so. Registered with `ModuleBuilder::waiting` ([`Waits`]).
+//! still lacks before its public pages open: two questions, asked separately.
+//! The server puts the owner's brief and the setup checklist together from the
+//! answers, so it names no module to do so. Counts are registered with
+//! `ModuleBuilder::waiting` ([`Waits`]), what is missing with
+//! `ModuleBuilder::readiness` ([`Readiness`]).
 //!
-//! A [`Waiting`] holds numbers and keys of the module's own words only
+//! A [`WaitingCount`] holds numbers and keys of the module's own words only
 //! (`ModuleBuilder::wording`): no visitor's name, number or text can reach the
 //! brief, which leaves the site by SMS or Bale, and the server says the words
 //! in the brief's language.
@@ -16,10 +18,14 @@ use std::sync::Arc;
 /// (`ModuleBuilder::waiting`): the decisions the inbox lists one by one, and
 /// the counts of work the owner's brief and setup list read. Two kinds of
 /// answer, kept apart: a count holds no visitor's text, a decision may.
+/// Made only by [`Waits::decisions`] and [`Waits::counts`].
 pub struct Waits {
-    pub decisions: Option<Arc<dyn InboxSource>>,
-    pub counts: Option<Arc<dyn OwnerWork>>,
+    decisions: Option<Arc<dyn InboxSource>>,
+    counts: Option<Arc<dyn WaitingCounts>>,
 }
+
+/// What a [`Waits`] holds, taken apart for the module registry.
+pub(crate) type WaitsParts = (Option<Arc<dyn InboxSource>>, Option<Arc<dyn WaitingCounts>>);
 
 impl Waits {
     /// Decisions only: `m.waiting(|db| Waits::decisions(Drafts { db }))`.
@@ -31,17 +37,21 @@ impl Waits {
     }
 
     /// Counts only: `m.waiting(|db| Waits::counts(Tasks { db }))`.
-    pub fn counts(work: impl OwnerWork + 'static) -> Waits {
+    pub fn counts(work: impl WaitingCounts + 'static) -> Waits {
         Waits {
             decisions: None,
             counts: Some(Arc::new(work)),
         }
     }
+
+    pub(crate) fn into_parts(self) -> WaitsParts {
+        (self.decisions, self.counts)
+    }
 }
 
 /// One line of the owner's brief, counted by its module.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Waiting {
+pub struct WaitingCount {
     /// How many wait (for a line with a day: today's).
     pub count: i64,
     /// Of the same kind, due before today; said after `late_word`.
@@ -59,29 +69,29 @@ pub struct Waiting {
     pub optional: bool,
     /// The dashboard screen that shows the same number.
     pub href: &'static str,
-    /// The right a person needs to be told the line.
+    /// The right a person needs to be told the line. The boot refuses a right
+    /// that no command asks for and that reads no declared record.
     pub read: &'static str,
 }
 
 #[async_trait]
-pub trait OwnerWork: Send + Sync {
+pub trait WaitingCounts: Send + Sync {
     /// What waits on the site-local `day` (`YYYY-MM-DD`); nothing to say is an
     /// empty list. Reads only.
-    async fn waiting(&self, _day: &str) -> anyhow::Result<Vec<Waiting>> {
-        Ok(Vec::new())
-    }
-
-    /// What the module still lacks before its public pages open.
-    async fn first_missing(&self) -> anyhow::Result<Setup> {
-        Ok(Setup::Ready)
-    }
+    async fn counts(&self, day: &str) -> anyhow::Result<Vec<WaitingCount>>;
 }
 
-/// What a module lacks before its public pages open.
+/// What a module still lacks before its public pages open. Not something that
+/// waits for a person: it decides whether those pages may open.
+#[async_trait]
+pub trait Readiness: Send + Sync {
+    /// Reads only.
+    async fn missing(&self) -> anyhow::Result<Missing>;
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Setup {
-    /// Nothing.
-    Ready,
+pub enum Missing {
+    Nothing,
     /// A step the owner fills on the dashboard screen at this path.
     Step(&'static str),
     /// Something no dashboard screen fills (the operator loads it), with the

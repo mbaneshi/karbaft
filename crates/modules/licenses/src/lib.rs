@@ -119,7 +119,7 @@ impl Module for Licenses {
         include_str!("../module.toml")
     }
     fn register(&self, m: &mut ModuleBuilder) {
-        m.waiting(|db| karb_core::sdk::Waits::counts(owner::Licences { db }));
+        m.readiness(|db| owner::Licences { db });
         m.wording(owner::WORDS);
         m.setup(SETUP);
         m.command_with(|db| Import { db });

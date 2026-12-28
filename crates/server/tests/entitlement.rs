@@ -1717,9 +1717,9 @@ struct Unloaded;
 struct UnloadedWork;
 
 #[async_trait::async_trait]
-impl karb_core::sdk::OwnerWork for UnloadedWork {
-    async fn first_missing(&self) -> anyhow::Result<karb_core::sdk::Setup> {
-        Ok(karb_core::sdk::Setup::NotOnPanel("unloaded.not_loaded"))
+impl karb_core::sdk::Readiness for UnloadedWork {
+    async fn missing(&self) -> anyhow::Result<karb_core::sdk::Missing> {
+        Ok(karb_core::sdk::Missing::NotOnPanel("unloaded.not_loaded"))
     }
 }
 
@@ -1733,7 +1733,7 @@ impl Module for Unloaded {
         "id = \"unloaded\"\nversion = \"0.1.0\"\nlabel = \"unloaded\"\nkernel = \">=0.0.1\""
     }
     fn register(&self, m: &mut karb_core::sdk::ModuleBuilder) {
-        m.waiting(|_db| karb_core::sdk::Waits::counts(UnloadedWork));
+        m.readiness(|_db| UnloadedWork);
         m.wording(UNLOADED_WORDS);
     }
 }

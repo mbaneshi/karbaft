@@ -1,21 +1,21 @@
 //! What journeys lack before their pages open: the licences they are made
 //! of, asked of the licences module (journeys read its rows).
 
-use karb_core::sdk::{Db, OwnerWork, Setup, anyhow, async_trait};
+use karb_core::sdk::{Db, Missing, Readiness, anyhow, async_trait};
 
 pub(crate) struct Journeys {
     pub(crate) db: Db,
 }
 
 #[async_trait]
-impl OwnerWork for Journeys {
-    async fn first_missing(&self) -> anyhow::Result<Setup> {
+impl Readiness for Journeys {
+    async fn missing(&self) -> anyhow::Result<Missing> {
         let mut read = self.db.read().await?;
         let loaded = karb_module_licenses::owner::loaded(read.conn()).await?;
         Ok(if loaded {
-            Setup::Ready
+            Missing::Nothing
         } else {
-            Setup::NotOnPanel("journeys.not_loaded")
+            Missing::NotOnPanel("journeys.not_loaded")
         })
     }
 }

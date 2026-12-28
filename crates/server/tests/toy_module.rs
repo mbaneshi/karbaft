@@ -188,7 +188,7 @@ async fn a_new_module_version_can_change_its_own_table() {
 
 // ------------------------------------------- what waits, told by the module
 
-use karb_core::sdk::{OwnerWork, Setup, Waiting};
+use karb_core::sdk::{Missing, Readiness, WaitingCount, WaitingCounts};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
@@ -196,15 +196,15 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 static ASKED: AtomicUsize = AtomicUsize::new(0);
 
 /// A module that says one thing waits and one setup step is missing, through
-/// `OwnerWork` alone: no line of the server names it.
+/// `WaitingCounts` and `Readiness` alone: no line of the server names it.
 struct Waits;
 
 struct WaitsWork;
 
 #[async_trait::async_trait]
-impl OwnerWork for WaitsWork {
-    async fn waiting(&self, _day: &str) -> anyhow::Result<Vec<Waiting>> {
-        Ok(vec![Waiting {
+impl WaitingCounts for WaitsWork {
+    async fn counts(&self, _day: &str) -> anyhow::Result<Vec<WaitingCount>> {
+        Ok(vec![WaitingCount {
             count: 1,
             late: 0,
             oldest: None,
@@ -213,12 +213,15 @@ impl OwnerWork for WaitsWork {
             late_word: "",
             optional: false,
             href: "admin/toy",
-            read: "toy:read",
+            read: "job:read",
         }])
     }
+}
 
-    async fn first_missing(&self) -> anyhow::Result<Setup> {
-        Ok(Setup::Step("/toy/start"))
+#[async_trait::async_trait]
+impl Readiness for WaitsWork {
+    async fn missing(&self) -> anyhow::Result<Missing> {
+        Ok(Missing::Step("/toy/start"))
     }
 }
 
@@ -228,6 +231,7 @@ impl Module for Waits {
     }
     fn register(&self, m: &mut ModuleBuilder) {
         m.waiting(|_db| karb_core::sdk::Waits::counts(WaitsWork));
+        m.readiness(|_db| WaitsWork);
         m.wording(WAITS_WORDS);
     }
 }
@@ -244,8 +248,8 @@ struct Broken;
 struct BrokenWork;
 
 #[async_trait::async_trait]
-impl OwnerWork for BrokenWork {
-    async fn waiting(&self, _day: &str) -> anyhow::Result<Vec<Waiting>> {
+impl WaitingCounts for BrokenWork {
+    async fn counts(&self, _day: &str) -> anyhow::Result<Vec<WaitingCount>> {
         anyhow::bail!("this toy cannot be read")
     }
 }
@@ -265,8 +269,8 @@ struct Counted;
 struct CountedWork;
 
 #[async_trait::async_trait]
-impl OwnerWork for CountedWork {
-    async fn waiting(&self, _day: &str) -> anyhow::Result<Vec<Waiting>> {
+impl WaitingCounts for CountedWork {
+    async fn counts(&self, _day: &str) -> anyhow::Result<Vec<WaitingCount>> {
         ASKED.fetch_add(1, Ordering::SeqCst);
         Ok(Vec::new())
     }

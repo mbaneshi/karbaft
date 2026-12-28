@@ -40,7 +40,7 @@ use karb_core::jobs::{JobDecl, Lane};
 use karb_core::module::ModuleRegistry;
 use karb_core::notify::NotifySettings;
 use karb_core::outbox::{self, SendDue, SendDueInput};
-use karb_core::owner_work::Waiting;
+use karb_core::owner_work::WaitingCount;
 use karb_core::phone_signin;
 use karb_core::settings::mobile_in;
 use karb_core::settings::{SettingsGroup, SettingsStore};
@@ -167,7 +167,7 @@ impl Line {
     /// A module's count as the brief says it: the count and its words, the
     /// oldest's age when it has one, the late ones after their word. The words
     /// are the module's own, by key, in Persian: the brief's one language.
-    fn of(w: &Waiting, now: DateTime<Utc>) -> Line {
+    fn of(w: &WaitingCount, now: DateTime<Utc>) -> Line {
         let word = |key: &str| crate::wording::t(karb_core::text::Lang::Fa, key);
         let mut text = format!("{} {}", fa(w.count), word(w.noun));
         if let Some(oldest) = w.oldest.as_deref() {
@@ -187,7 +187,7 @@ impl Line {
 
     /// Where the line stands: what has waited longest first, then the day's
     /// counts, then the lines an SMS may leave out.
-    fn rank(w: &Waiting) -> u8 {
+    fn rank(w: &WaitingCount) -> u8 {
         match (w.oldest.is_some(), w.optional) {
             (true, _) => 0,
             (false, false) => 1,
@@ -473,12 +473,12 @@ impl SendBrief {
         let mut unread = false;
         // Each switched-on module counts its own; a module that cannot be
         // read costs only its own line.
-        let mut counted: Vec<Waiting> = Vec::new();
-        for (module, work) in self.modules.owner_work() {
+        let mut counted: Vec<WaitingCount> = Vec::new();
+        for (module, work) in self.modules.waiting_counts() {
             if !self.modules.is_enabled(&module) {
                 continue;
             }
-            match work.waiting(today).await {
+            match work.counts(today).await {
                 Ok(found) => counted.extend(found.into_iter().filter(|w| w.count + w.late > 0)),
                 Err(e) => {
                     tracing::warn!(module = %module, error = %e, "morning brief: a module's count failed");
@@ -682,7 +682,7 @@ mod tests {
         karb_core::wording::register(WORDS);
         let now = Utc::now();
         let old = to_db(now - Duration::days(999));
-        let count = |noun, short, oldest: Option<&str>| Waiting {
+        let count = |noun, short, oldest: Option<&str>| WaitingCount {
             count: 999,
             late: 0,
             oldest: oldest.map(str::to_owned),
