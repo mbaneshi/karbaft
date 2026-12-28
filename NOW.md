@@ -1,6 +1,6 @@
 # Now
 
-**Updated: 2026-12-28 06:40 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
+**Updated: 2026-12-28 06:43 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
 The role and its limits: `docs/operations/SUPERVISOR_MANDATE.md`. The script and the mandate are in `dev` since #1390;
 FD-64 to FD-69 are in `dev` since carrier 1 (#1391).
 
@@ -61,6 +61,8 @@ customer's data, the law, access and servers; they have their own rows below.
 | **release and way back** | 1, `accounts`, `contract-file`, 4 | `claude/cut-proof-rollback`, `ci/verdict-gate` | runs beside everything; never waits for a primitive |
 | **faults, and what the founder can see** | the areas below | `train/*` | goes into the next version |
 
+**When is "modular" done?** Six numbers, `F`'s proposal, counted by session 3: server lines naming a module (151 → 0) · a module touching another's table (written 0, read not counted yet) · a change inside a module builds and tests only it · a new module touches 2 shared files (34 on `dev` b812767b8) · raw queries in modules (387 → 0) · each module can be taken away and the rest stays green (not measured; 15, 30th 18:00). First full line 30th 12:00, then every Monday. None counts as "almost".
+
 ## Who you talk to (FD-71, 28 December)
 
 - **Session 13** takes routine reports, questions and results, and passes on what needs session 5. If a message to 13 is refused, leave the report in your last commit with a `Handover:` line `for: 13`; don't look for another way.
@@ -89,7 +91,7 @@ founder's approval.
 
 | Session | Owns | Branch |
 |---|---|---|
-| 1 | v0.18.36 is merged (#1417, 06:26) and being installed on karbaft.ir; v0.18.37 is open as #1418 and waits for its whole cloud check; the program travels to the server packed (22 MB instead of 93) | `dev` = `35747afd8` since 06:26 |
+| 1 | v0.18.36 is merged (#1417, 06:26) and live on karbaft.ir since 06:40; v0.18.37 is open as #1418 and waits for its whole cloud check; the program travels to the server packed (22 MB instead of 93) | `dev` = `35747afd8` since 06:26 |
 | 2 | its four ready pieces joined into one branch on top of #1414 with one full run and the first screen measured again (29th, 12:00); then the texts of booking and shop (29th, 20:00). Done: a module brings its texts in its own folder, a toy module touched no shared file | `local/module-texts` `13e95d2e6`, `local/share-get` `c41d74a58`, `local/menu-currencies` `a7c52e2d5`, `local/precompress` `c6e15d922` |
 | 3 | **first: each module registers in its own function (29th, 16:00)**; done: rules enforced where the code is written, `scripts/boundary-check` takes 2 to 6 seconds without cargo (`chore/enforce-rules-in-code` `53ef00c7f`, cargo run open); now into CI as the first step, and as a warning before a push; six guards that let debt only fall are written, each shown red; now the same counts for three trees; then the two-crate trial as an experiment | `refactor/page-builder-ties` `7d2d6c4c0` (the next bundle takes `547a76225`) |
 | 4 | the merge gate, second reading by 7: repairs hold and three more are in; now three real merges judged both ways with the switch off, and one planted red; the gate enters `dev` only after the founder's word. Written: 3 h 39 and 4 h 39 from the last change to karbaft.ir, 70 to 80 % of it the check | `ci/verdict-gate` `29723957c`, switch off; `docs/release-timing` `775b6a983`; `ci/dependabot-on-demand` `61dda9409` ready |
@@ -155,7 +157,7 @@ and the reviewed files (`FOUNDER_DECISIONS.md`, the mandate, `.claude/CLAUDE.md`
 | Merge work whose issue says "Not authorised for implementation" | after the founder's exact words, logged |
 | Upgrade karbaft.ir | session 1, backup first, report after (FD-50) |
 | Customer sites | stay on v0.18.35; each upgrade is asked, one site at a time (FD-64) |
-| Release | session 1 only merges, tags and installs. **No fixed hour (the founder, 28 December, about 05:57):** what is ready is tested in the cloud at once and goes live at once. **v0.18.36** `9ca369a13`: green, merged, being installed. **v0.18.37** `c9c625b8a` (#1418), whole check running on shop's machine; the founder accepted the blog's new day, summary and way back in the there-and-back test, for this version only. It is frozen; only the repair of a red test changes it. **v0.18.38**: joined as soon as something is ready. karbaft.ir goes live on the cloud machine's whole green result, backup first, our own runner afterwards (FD-74 to FD-76). A version that changes `ci.yml` is asked first. Customer sites stay on v0.18.35. **Finished something? Push it and tell session 5 or 13; it goes into the next version, not into an evening's.** |
+| Release | session 1 only merges, tags and installs. **No fixed hour (the founder, 28 December, about 05:57):** what is ready is tested in the cloud at once and goes live at once. **v0.18.36** `9ca369a13`: live on karbaft.ir since 06:40, 2 to 3 seconds without an answer; our own runner tests it afterwards on `dev`. **v0.18.37** `c9c625b8a` (#1418), whole check running on shop's machine; the founder accepted the blog's new day, summary and way back in the there-and-back test, for this version only. It is frozen; only the repair of a red test changes it. **v0.18.38**: joined as soon as something is ready. karbaft.ir goes live on the cloud machine's whole green result, backup first, our own runner afterwards (FD-74 to FD-76). A version that changes `ci.yml` is asked first. Customer sites stay on v0.18.35. **Finished something? Push it and tell session 5 or 13; it goes into the next version, not into an evening's.** |
 | Close or edit pull requests and issues | the founder; sessions prepare lists and texts |
 | Spending, messages to people outside, prices, publishing, deleting, customer data, permissions | the founder |
 
