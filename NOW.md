@@ -1,6 +1,6 @@
 # Now
 
-**Updated: 2026-12-28 21:59 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
+**Updated: 2026-12-28 22:06 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
 
 **The repository stays PUBLIC (the founder, 28 December, evening).** In no commit, pull request, issue or document: a customer's name, a price, personal data, a key, the inside address of a server, a weakness. Those go to session 5 alone, never into git.
 The role and its limits: `docs/operations/SUPERVISOR_MANDATE.md`. What stood here before 20:49 is in the history of this branch.
@@ -27,9 +27,23 @@ It takes the place of every earlier ORDER of work. It does not take the place of
 **The founder's newest word (28 December, about 21:57) goes before everything older here.** The focus is only: kernel pieces, refactoring, independence from the database, the interface. What is not in this list is not started; write one line and park it.
 1. **First priority: the full test runs on cloud sessions, split and at the same time**, not on GitHub and not on the founder's machines. Lead: `CI throughput`. Group A: `CI throughput`, `shop`, `Mbaneshi karbaft`. Group B: `steward worker 3`, `steward worker 2`, `export`. Two versions waiting: one group each; one waiting: all six. Version N+1 stands on N: if N is red, N and what follows go back. `ci-merge` takes the green cloud result for exactly that tree; GitHub keeps the light checks. No test is removed or loosened.
 2. **Running now, side by side:** the stamp and the cause in the kernel (`contract-crate`); the country file (`provision-fixes`); three dashboard pages from screen documents (`cell-design`). **`leads` without SQL (`accounts`): the page now, the code after the stamp's code**; `SideTable` yes with F's four conditions, no `owner_alert` on the record, `Find::phone_ends` yes. Done there means: zero SQL, zero types, four connections still open; nobody writes "independent of the database". The ceiling of jobs goes from three to five when the split test works.
-3. **Parked:** jobs 5 and 7 below, except the four tests for Caller that v0.18.50 waits for; everything about SMS, payments and CI cost, until before the first real payment.
+3. **Job 5 is no longer parked (the founder, about 22:05):** `mcp` writes its design now, `F` reads it, the code comes after the stamp's code. First the four tests for Caller, v0.18.50 waits for them. **Parked:** job 7 as a whole (undo and the agent's authority); everything about SMS, payments and CI cost, until before the first real payment.
 4. **Kernel details are settled with `F`,** not with the founder. To the founder only: no agreement, a changed form of stored data, or a change to one of the five decisions below.
 5. **Names in the texts:** the ten documents are merged; in the others only names of real persons are replaced. The git history is not touched.
+6. **Nothing enters `dev`, documents included, between v0.18.49's whole test and its merge:** a document changes the tree too, and the result would no longer count.
+
+**The six kernel pieces, in this order, one after the other, each after the stamp's code** (doors = closed names the leaving rows still use, counted on v0.18.47):
+
+| # | Piece | Owner | Done when | Now |
+|---|---|---|---|---|
+| 1 | **Request, answer, current user** (in place of `AppState`), with the **named read** | `mcp` | one small row of LEAVES.md is gone, lines and doors zero, with no `AppState` in it | design now, `F` reads; about 58 doors in 16 rows |
+| 2 | **A write together with its event** | `accounts` | `leads`: zero SQL, zero storage types; a write without an event is still refused; four connections stay open and are named | page ready, code after the stamp; about 61 doors in 15 rows |
+| 3 | **Settings and the facts of the site** (country, language, currency, lane) | `provision-fixes` | the kernel gets the country's rules as one value and names no country; today's sites the same byte for byte | file's shape accepted, budget next; about 33 doors in 13 rows |
+| 4 | **Decision**: allowed, needs a person, or refused, with the reason | `modular` | one answer for person, agent and visitor, tried in one row, doors down | not started; `F` reads this line first |
+| 5 | **Commands**: a module lets another command of the site run | `modular` | through a kernel handle, with the caller's own rights, never more | not started; `F` reads this line first |
+| 6 | **Limits**: how much may still be spent, sent or held | `modular` | asked in one place, and "the limit is full" is the same answer everywhere | not started; `F` reads this line first |
+
+A design may be written while the piece before it is being built; code of two pieces never changes the same kernel file at the same time.
 
 **If the weekly share runs short:** v0.18.49 first, then v0.18.50; v0.18.51 may come after the reset.
 
