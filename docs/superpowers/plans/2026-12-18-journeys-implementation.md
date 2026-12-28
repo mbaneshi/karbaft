@@ -3,21 +3,21 @@
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 > **Status: APPROVED by the founder on 2026-12-18**, including both open points in the self-review: (1) the single recorded module edge `journeys` to `licenses`, and (2) a licences import v2 as the next licences task. Landed in `docs/superpowers/plans/` by a docs-only PR. A worker starts at Task 0 only after the founder names the worker session.
 
-**Goal:** a new module `journeys` that turns a list of catalogue items plus a few facts about a person into a staged roadmap (a pure function), proves it by rebuilding the rah-andaz licence roadmap, then serves it on public pages whose state lives in the address.
+**Goal:** a new module `journeys` that turns a list of catalogue items plus a few facts about a person into a staged roadmap (a pure function), proves it by rebuilding the sample customer 7 licence roadmap, then serves it on public pages whose state lives in the address.
 
 **Architecture:** the roadmap builder is pure Rust (plain structs in, plain structs out; no database, no `core::sdk`). A thin adapter reads licence items through the `licenses` crate. Public pages follow ADR 0026 (server-rendered, no module script). **No kernel change**, so no `core-change` label and no F20 budget change.
 
 **Tech Stack:** Rust 2024, `karb_core::sdk` only, minijinja templates, sqlx via the SDK, the SDK `testkit`. No new dependency.
 
-**Spec:** `docs/superpowers/specs/2026-12-17-journeys-design.md` (approved by the founder 2026-12-17). Input: the rah-andaz design `docs/superpowers/specs/2026-12-17-rah-andaz-on-karbaft-design.md` and rah-andaz's own `docs/superpowers/specs/2026-11-28-assessment-on-catalog.md` (read only).
+**Spec:** `docs/superpowers/specs/2026-12-17-journeys-design.md` (approved by the founder 2026-12-17). Input: the design for sample customer 7, 2026-12-17, and sample customer 7's own `docs/superpowers/specs/2026-11-28-assessment-on-catalog.md` (read only).
 
 ## Global Constraints
 - Modules use only `karb_core::sdk` (boundary test). Module-to-module crate dependencies must be recorded in `ALLOWED_MODULE_EDGES` (`crates/core/tests/architecture.rs`) with a reason (F22).
 - Public pages: ADR 0026; **no module script**; every new page gets a reviewed entry in `REVIEWED_PUBLIC_PAGES` (`crates/server/tests/h0_safety.rs`).
-- **Nothing is dropped, reworded or hidden**: every catalogue item appears exactly once, text unchanged; an item for another applicant is only **marked** (rah-andaz rule, kept).
+- **Nothing is dropped, reworded or hidden**: every catalogue item appears exactly once, text unchanged; an item for another applicant is only **marked** (sample customer 7 rule, kept).
 - Persian-first, RTL, Jalali dates, no foreign runtime dependencies.
 - Production builds stay `--no-default-features --features leads`. The `journeys` feature is **not** added to production or the ship script without the founder's go.
-- Tests use run-time generated values for any secret-like string (CodeQL flags literals). Fixtures contain public catalogue data only, no personal data. Do not read `~/rah-andaz/data/events*.sqlite`.
+- Tests use run-time generated values for any secret-like string (CodeQL flags literals). Fixtures contain public catalogue data only, no personal data. Do not read `~/sample-customer-7/data/events*.sqlite`.
 - Workflow: one issue = one worktree (copy `.sid-identity` and `.envrc`); `CARGO_TARGET_DIR=$PWD/target CARGO_BUILD_JOBS=3`; `cargo fmt`, `cargo clippy --workspace -- -D warnings` and the module tests pass locally before every push; Docker e2e only under the lock.
 - Tag a PR with its meaning (rule in #468); only the release-agent merges.
 
@@ -82,7 +82,7 @@ The spec is silent on these, and a visitor will meet them. Each is pinned by a t
 **Files:** `src/engine.rs`, `src/definitions.rs`; Test `tests/engine.rs`.
 **Interfaces:** `pub struct AudienceRule { pub who: &'static str, pub phrases: &'static [&'static str] }`. `build` sets `for_applicant = false` when an item's text contains a phrase of a rule whose `who` differs from `facts["applicant"]` and no rule for the applicant matches.
 - [ ] **Step 1: failing tests:** `item_for_another_applicant_is_marked_not_dropped`, `item_with_no_audience_words_is_for_everyone`, `no_applicant_fact_marks_nothing`.
-- [ ] **Step 2-4:** Implement with plain substring matching. Seed phrases from rah-andaz's list (foreign: اتباع خارجی، گذرنامه، پروانه کار; company: اشخاص حقوقی، شخص حقوقی، روزنامه رسمی، شناسه ملی، اساسنامه; person: اشخاص حقیقی ایرانی، نظام وظیفه). No regex dependency.
+- [ ] **Step 2-4:** Implement with plain substring matching. Seed phrases from sample customer 7's list (foreign: اتباع خارجی، گذرنامه، پروانه کار; company: اشخاص حقوقی، شخص حقوقی، روزنامه رسمی، شناسه ملی، اساسنامه; person: اشخاص حقیقی ایرانی، نظام وظیفه). No regex dependency.
 - [ ] **Step 5:** Commit. (`requires` and `applies_if` edges are not built: the first consumer does not need them. They arrive with the export/import consumer.)
 
 ### Task 4: Licences as a source
@@ -95,7 +95,7 @@ The spec is silent on these, and a visitor will meet them. Each is pinned by a t
 ### Task 5: Parity and consistency proof (the stage 2 check)
 **Files:** `tests/parity.rs`, `tests/fixtures/sample-licenses.jsonl`; a short `tests/fixtures/README.md` saying how it was sampled.
 - [ ] **Step 1:** Create the fixture: 20 licences spanning at least 8 sectors, taken from the existing licence export (public data), including one with no items, one with 100+ items, one with two items sharing `(kind, seq)`, and one whose text has half-spaces and Persian digits.
-- [ ] **Step 2: failing tests** (mirror rah-andaz's own consistency test): `roadmap_keeps_every_item_once_for_every_sample`, `stage_counts_equal_kind_counts`, `text_is_byte_identical_to_the_row`, `a_large_licence_builds_under_50_ms`, `duplicate_kind_and_seq_does_not_panic`.
+- [ ] **Step 2: failing tests** (mirror sample customer 7's own consistency test): `roadmap_keeps_every_item_once_for_every_sample`, `stage_counts_equal_kind_counts`, `text_is_byte_identical_to_the_row`, `a_large_licence_builds_under_50_ms`, `duplicate_kind_and_seq_does_not_panic`.
 - [ ] **Step 3-4:** Make them pass with no engine change if Tasks 2 and 3 are right; fix the engine if not.
 - [ ] **Step 5:** Commit. **Gate M1: stop and report to the founder** (engine proven, no pages yet).
 
@@ -114,7 +114,7 @@ The spec is silent on these, and a visitor will meet them. Each is pinned by a t
 
 ## Founder-gated steps (not worker tasks)
 - Adding `journeys` to the ship script or production features.
-- A private preview on arvan-box and any customer-facing link.
+- A private preview on the host and any customer-facing link.
 - The licences import v2 (authority, gateway, base-kit flag, receiver types, family key): needed to rebuild the **base-kit stage, by-authority checks and "licences with the same requirements"**, which this plan does not cover.
 - The second consumer (export/import) and the `requires` / `applies_if` rule edges.
 
