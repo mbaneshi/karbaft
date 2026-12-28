@@ -1,6 +1,6 @@
 # karbaft
 
-> **Draft of 28 December 2026.** The wording below was written by session F and has not yet had the founder's yes; it is not merged until the founder has seen the final text.
+> **Definition of 28 December 2026** (text by session F; the founder decided on 28 December, about 18:03, that it goes into the repository: FD-92).
 
 <div dir="rtl">
 

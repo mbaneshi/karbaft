@@ -1,6 +1,6 @@
 # Kernel ledger
 
-The kernel is the small, stable core that every site, plugin and business package builds on. It knows nothing about any one industry, language or country. It is the first of the three foundations in the definition of Karbaft (kernel, interface engine, AI; see [`VISION.md`](VISION.md), a draft awaiting the founder's yes).
+The kernel is the small, stable core that every site, plugin and business package builds on. It knows nothing about any one industry, language or country. It is the first of the three foundations in the definition of Karbaft (kernel, interface engine, AI; see [`VISION.md`](VISION.md)).
 
 It is not designed upfront. It is extracted from real use.
 
