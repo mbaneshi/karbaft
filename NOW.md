@@ -1,6 +1,6 @@
 # Now
 
-**Updated: 2026-12-28 12:09 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
+**Updated: 2026-12-28 12:10 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
 The role and its limits: `docs/operations/SUPERVISOR_MANDATE.md`. The script and the mandate are in `dev` since #1390;
 FD-64 to FD-69 are in `dev` since carrier 1 (#1391).
 
@@ -313,7 +313,7 @@ One line each, for their return at about 18:30. Add yours by a `Handover` line f
 10. A picture test that sees small changes on long pages (an absolute limit beside the ratio): changes a measure.
 11. Closing the old requests that are finished.
 12. **First of all: GitHub's billing** (Settings, Billing & plans). Until then nothing is merged.
-13. The owner's door, one question (`F`'s wording): five names and one new way to register in the kernel, three reads go from the server to the modules (raw calls 387 to 390, SQLite-only 495 to 499, types 304 to 306); in return 15 server lines that name a module go. Yes?
+13. The owner's door, ONE question. Ready as `claude/owner-work-names` 1281ff4ff, second run by `13`. Five new names and one new way to register in the kernel; 15 server lines that name a module go (150 -> 135). Higher with it: SDK_NAMES 93 -> 98, WAYS_TO_REGISTER 16 -> 17, raw calls +3, SQLite-only +4, SQLite types +2, the circle 17,942 -> 18,032. The changed definition of the language count is no longer needed (45 -> 42 by dev's own definition); all 705 texts the same. F has read the names. The shop's file rides on it.
 14. The proof of the way back on the real program: today it stops, because production has no `mcp` module. `accounts` proposes a named result "not in these programs"; it changes a check, so it waits (`docs/operations/2026-12-29-where-the-proof-is-made.md`).
 15. Setting 255 old items on the project board to "parked" (the steward).
 16. The 96 untracked files in the main folder: 60 to the recovery repository, 19 to look at, 17 stay (session 4's list).
