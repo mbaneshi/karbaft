@@ -113,3 +113,14 @@ The two parts run once more alone (`28679-1798481452`): red again, same tests, s
   (`waiting_same_counts`); samples count as loaded; never loaded; journeys always ready (`entitlement` and others).
 - By reading, not tested: a stored row that SQLite reads but serde does not (JSON5, only if written past the kernel) with an
   unknown status would now count as new.
+
+## Second run: leads without SQL, pieces 1 and 2 (33d194f5c against 011cf75a0)
+
+**Both hold.** Made-up data only.
+
+- `as_today.rs` of 011cf75a0 is green on 011cf75a0. The files as they stand on 33d194f5c, run on the old code:
+  `waiting_same_counts` green; `as_today` green but for the table list, which also holds three `leads_lead_shape_*`
+  triggers that the later record-stamp merge adds. The owner-message test (added later) is green on the old code.
+- The owner's messages, old against new: identical. No languages row, fa, ar, en, pt; three kinds of lead (plain, with
+  answers and line breaks, empty answers); 30 messages, both channels.
+- Not run yet: pieces 3 to 5, on the joined head.
