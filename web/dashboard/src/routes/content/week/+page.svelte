@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { base } from '$app/paths';
 	import { NETWORK_ERROR, Problem } from '$lib/api';
+	import { siteInfo } from '$lib/api/site';
 	import { Badge, Button, Checkbox, DatePicker, Dialog, ErrorPanel, Link, PageHeader, Select, Skeleton } from '$lib/components';
 	import { DATE_TAG } from '$lib/i18n';
 	import { jalaliDay } from '$lib/jalali';
@@ -10,6 +11,8 @@
 
 	/** One week of the plan, Saturday first, one column so a phone shows it whole. */
 	let week = $state<Week | null>(null);
+	/** Whether the site has a Bale bot to send with. */
+	let bot = $state(false);
 	let asked = $state<string | null>(null);
 	let failure = $state('');
 	let attempt = $state(0);
@@ -37,7 +40,9 @@
 	async function load(of: string | null) {
 		failure = '';
 		try {
-			week = await loadWeek(of);
+			const [read, site] = await Promise.all([loadWeek(of), siteInfo()]);
+			bot = site.bale_bot;
+			week = read;
 		} catch (e) {
 			failure = message(e);
 		}
@@ -150,7 +155,7 @@
 				{#if week && due(item, week.today)}
 					{#if item.channel === 'bale' && !week.channel}
 						<Link href="{base}/e/channel_profile">{WEEK.noChannelButton}</Link>
-					{:else if item.channel === 'bale' && !week.bot}
+					{:else if item.channel === 'bale' && !bot}
 						<span class="muted">{WEEK.noBot}</span>
 					{:else}
 						<Button variant="primary" onclick={() => void openPublish(item)}>{WEEK.publish}</Button>

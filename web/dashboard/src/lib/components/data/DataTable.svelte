@@ -795,6 +795,7 @@
 			flex-wrap: wrap;
 			gap: 0.25rem 0.5rem;
 			align-items: center;
+			position: relative;
 			margin-block-end: 0.5rem;
 		}
 		thead th {
@@ -804,8 +805,17 @@
 			padding: 0 0.25rem;
 			max-inline-size: none;
 		}
-		thead th:not(.sortable):not(.sel) {
-			display: none;
+		/* A head with nothing to press is not drawn on a phone (each cell says its column), but it stays
+		   a head: its row is never empty for a screen reader, and it shows itself while it has the focus. */
+		thead th:not(.sortable, .sel, :focus) {
+			position: absolute;
+			inline-size: 1px;
+			block-size: 1px;
+			min-inline-size: 0;
+			padding: 0;
+			overflow: hidden;
+			clip-path: inset(50%);
+			white-space: nowrap;
 		}
 		thead .sel {
 			inline-size: auto;

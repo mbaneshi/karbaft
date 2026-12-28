@@ -18,7 +18,7 @@
 use crate::app::AppState;
 use crate::forms::RateLimiter;
 use chrono::{DateTime, Duration, Utc};
-use karb_core::auth::User;
+use karb_core::auth::Actor;
 use karb_core::capability::{MessengerSender, SmsSender};
 use karb_core::phone_signin::{self, Purpose, Requested};
 
@@ -100,7 +100,7 @@ impl PhoneCodes {
 /// An operator needs a password as well as the code: anyone granted
 /// `fleet:accept` (or `fleet:*`) by name, or, on the control room, anyone
 /// for whom `fleet:accept` holds (so `*:*` too).
-pub fn is_operator(user: &User, control_room: bool) -> bool {
+pub fn is_operator(user: &Actor, control_room: bool) -> bool {
     if control_room {
         return user.can("fleet:accept");
     }
@@ -173,7 +173,7 @@ mod tests {
     use super::*;
     use karb_core::auth::{Actor, ActorKind};
 
-    fn user(perms: &[&str]) -> User {
+    fn user(perms: &[&str]) -> Actor {
         Actor {
             sub: "u".into(),
             username: "u".into(),

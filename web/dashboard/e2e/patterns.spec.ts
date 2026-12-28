@@ -99,6 +99,11 @@ async function walk(page: Page, b: Business) {
 	await page.keyboard.press('Enter');
 	await expect(dialog.getByRole('status')).toHaveText('ذخیره شد.');
 	trace.saved = await dialog.getByRole('heading').first().textContent().then((t) => t?.includes('9001'));
+
+	// 8. Escape: the list was drawn anew by the save, and the focus is in it again, never on the page body
+	await page.keyboard.press('Escape');
+	await expect(dialog).toBeHidden();
+	trace.back = await focused(page, b);
 	return trace;
 }
 
@@ -124,9 +129,11 @@ test('one pattern, two businesses: the same keyboard path gives the same result'
 		dialogTitle: '‹L› ‹N›',
 		tabsToEdit: traces[0].tabsToEdit,
 		alerts: ['چند مورد را باید اصلاح کنید.', 'این خانه لازم است.'],
-		saved: true
+		saved: true,
+		back: traces[0].back
 	});
 	expect(traces[1]).toEqual(traces[0]);
+	expect(traces[0].back).toMatch(/@grid$/);
 });
 
 /** Open the first row's form and submit it empty: the state the screenshots and axe check. */

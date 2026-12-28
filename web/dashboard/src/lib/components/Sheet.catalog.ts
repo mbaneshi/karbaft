@@ -14,7 +14,8 @@ export const entry: CatalogEntry = {
 		{ name: 'open', type: 'boolean', doc: 'Bindable; closed by default.' },
 		{ name: 'title', type: 'string', required: true, doc: 'The heading and the accessible name.' },
 		{ name: 'side', type: "'start' | 'end' | 'bottom'", doc: 'Default `end`; `end` becomes a bottom sheet under 768 px.' },
-		{ name: 'hideTitle', type: 'boolean', doc: 'Keep the title for screen readers only.' }
+		{ name: 'hideTitle', type: 'boolean', doc: 'Keep the title for screen readers only.' },
+		{ name: 'onclosefocus', type: '(e: Event) => void', doc: 'Called as focus is about to return to the opener; `preventDefault` to send it elsewhere, as when the opener was drawn anew.' }
 	],
 	variants: ['end', 'start', 'bottom'],
 	slots: ['children', 'actions'],
