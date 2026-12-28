@@ -152,7 +152,7 @@ async function send<T>(method: string, path: string, body?: unknown, signal?: Ab
 	if (res.status === 204) return undefined as T;
 	const data = (await res.json()) as T;
 	// Definitions arrive with Persian names; an English dashboard says them in English.
-	return LATIN && method === 'GET' ? named(path, data, () => request('GET', '/v1/site/info')) : data;
+	return LATIN && method === 'GET' ? named(path, data, () => keepUntilWrite('site/info', () => request('GET', '/v1/site/info'))) : data;
 }
 
 /** Shown when fetch itself fails (offline, server restarting). */

@@ -14,9 +14,10 @@ const ASKED_MORE_THAN_ONCE: Record<string, string> = {
 	// nothing yet: write the address and the reason here, never a wildcard
 };
 
-for (const path of ['/', '/modules', '/settings/site']) {
-	test(`the first screen of ${path} asks the API for no address twice`, async ({ page, external }) => {
+for (const [lang, path] of [['fa', '/'], ['fa', '/modules'], ['fa', '/settings/site'], ['en', '/'], ['pt', '/']]) {
+	test(`the first screen of ${path} in ${lang} asks the API for no address twice`, async ({ page, external }) => {
 		void external;
+		await page.addInitScript((l) => localStorage.setItem('karb.dashboard.lang', l), lang);
 		const asked = new Map<string, number>();
 		page.on('request', (r) => {
 			const url = new URL(r.url());
