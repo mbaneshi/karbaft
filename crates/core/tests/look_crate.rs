@@ -10,7 +10,10 @@ use std::path::{Path, PathBuf};
 const LIBRARIES: [&str; 2] = ["serde", "serde_json"];
 
 /// Words that reach outside a value, or whose answer may differ run to run.
-const FORBIDDEN: [&str; 22] = [
+const FORBIDDEN: [&str; 24] = [
+    // Grouped or renamed `std` would hide the paths below.
+    "std::{",
+    "std as ",
     "std::fs",
     "std::io",
     "std::net",
