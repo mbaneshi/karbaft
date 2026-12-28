@@ -7,12 +7,12 @@ use karb_core::settings::languages::Languages;
 use karb_core::settings::site::SiteSettings;
 use karb_core::site::node::for_each_block_mut;
 use karb_core::site::translatable::{
-    apply_chrome, apply_page, apply_post, apply_site, chrome_fields, merge, page_fields,
-    post_fields, site_fields,
+    apply_chrome, apply_page, apply_post, apply_site, chrome_fields, page_fields, post_fields,
+    site_fields,
 };
 use karb_core::site::{ChromeSettings, Page, Post};
 use karb_core::text::Lang;
-use karb_core::translation::{self, Translation};
+use karb_core::translation::{self, Translation, merge};
 use serde::Deserialize;
 use serde::de::value::{Error as NotALanguage, StrDeserializer};
 use serde_json::Value;
@@ -278,7 +278,7 @@ async fn translated_row(
         None => {
             let tr = published(conn, "post", id, lang).await?;
             let m = merge(&post_fields(&v), &tr);
-            apply_post(&mut v, &m);
+            apply_post(&mut v, &m.values);
         }
     }
     if let Some(b) = v["body"].as_str() {
@@ -565,10 +565,10 @@ pub async fn for_lang_of(state: &AppState, lang: Lang, subject: Subject<'_>) -> 
     let mut conn = state.pool.acquire().await.ok()?;
     let site_tr = published(&mut conn, "settings", "site", lang).await?;
     let m = merge(&site_fields(&site), &site_tr);
-    apply_site(&mut site, &m);
+    apply_site(&mut site, &m.values);
     if let Some(tr) = published(&mut conn, "settings", "chrome", lang).await {
         let m = merge(&chrome_fields(&chrome), &tr);
-        apply_chrome(&mut chrome, &m);
+        apply_chrome(&mut chrome, &m.values);
     }
     for list in ["menu", "footer_links"] {
         for item in chrome[list].as_array_mut().into_iter().flatten() {
@@ -628,7 +628,7 @@ pub async fn nav_pages(
         };
         if let Some(tr) = published(&mut conn, "page", &id, lang).await {
             let m = merge(&page_fields(&page), &tr);
-            apply_page(&mut page, &m);
+            apply_page(&mut page, &m.values);
             out.push((slug, page["title"].as_str().unwrap_or_default().to_owned()));
         }
     }
@@ -642,7 +642,7 @@ pub async fn translated_page(state: &AppState, lang: Lang, slug: &str) -> Option
     let (id, mut page) = row(&mut conn, PAGE, slug).await?;
     let tr = published(&mut conn, "page", &id, lang).await?;
     let m = merge(&page_fields(&page), &tr);
-    apply_page(&mut page, &m);
+    apply_page(&mut page, &m.values);
     localize_page(&mut page, &format!("/{}", lang.as_str()));
     Page::lenient(&page)
 }
