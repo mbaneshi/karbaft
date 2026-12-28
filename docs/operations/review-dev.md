@@ -28,3 +28,17 @@ tests-e-o 1492 to 1496, tests-p-z 1423 to 1424, tests-unit 613 to 616; the other
 | 8a78d472 (on dev 67052936f) | 7d4781f75a30fbdabeba4f15e8f0a680ebd1006b | 22 of 22 green, one run, 3220 s | `check-results/<tree>/steward-worker-3/25447-1798448456` |
 
 No part has fewer tests than on v0.18.43: mcp 177 to 180, web 2050 to 2076, the others are the same.
+
+## v0.18.45, before it is merged
+
+| commit | tree | result | results |
+|---|---|---|---|
+| d12dae40 (on dev 67052936f) | babca34a279df8ba19e8ce1ee88dab7a61a9a9eb | 22 of 22 green, over two runs | `check-results/<tree>/steward-worker-3/5149-1798453339` and `25162-1798456054` |
+
+No part has fewer tests than on v0.18.44.
+
+In the first run `browser-site` and `browser-dashboard` ended at 0 s: the Docker daemon on the reviewer's machine was
+gone, so no test of theirs started. Only those two were run again (153 and 1044 passed). The red run stays published,
+and `scripts/ci-verdict` still says CHECK FAIL for this tree until the merger accepts the two reasons (`--accept`).
+The first reason published says "whole check run again"; the later one is the right one.
+`scripts/test-same-program` is in neither ci.yml nor `mac-check` and was not run.
