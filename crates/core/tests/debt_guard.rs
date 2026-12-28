@@ -6,8 +6,10 @@
 //!
 //! A number that rises fails with one sentence on what to do instead. A number
 //! that falls fails too, asking for the new one: lower it here. There is no
-//! list of exceptions; a raise needs a reason written beside the number, in a
-//! pull request that says so.
+//! list of exceptions. A raise needs its reason in the same commit, one line in
+//! the commit message: `Raises: NAME old -> new: why` (`scripts/boundary-rises`
+//! lists every rise since a release with that line, and says `NO REASON` where
+//! there is none).
 //!
 //! Counted on the tree it runs on, not on a release.
 //!

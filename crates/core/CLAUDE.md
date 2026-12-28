@@ -11,3 +11,4 @@ Only rules a test or script checks are written here; the check is named beside e
 - The event log's hash recipe, and rows waiting since v0.18.35, keep reading: `tests/eventlog_golden.rs`, `tests/pending_from_v0_18_35.rs`.
 - Raw queries, SQLite types, sdk names, languages, currencies, `ModuleBuilder` ways: counted, may only fall: `tests/debt_guard.rs`.
 - Stored command, record, permission and setting names keep resolving: `crates/server/tests/names_list.rs` and `names.txt`.
+- A raised guard number carries `Raises: NAME old -> new: why` in its commit: `scripts/boundary-rises` lists them and fails on one without.
