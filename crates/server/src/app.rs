@@ -547,13 +547,20 @@ fn spawn_link_poller(
             offset.clone(),
         );
         let maintenance = maintenance.clone();
+        let ctx = Ctx {
+            lang: None,
+            actor: Actor::system(),
+            clock,
+            ids: Arc::new(UuidV7),
+            cause: None,
+        };
         async move {
             let mut tick = tokio::time::interval(LINK_POLL_EVERY);
             tick.set_missed_tick_behavior(MissedTickBehavior::Delay);
             loop {
                 tick.tick().await;
                 maintenance.open().await;
-                match notify::has_live_code(&pool, clock.as_ref()).await {
+                match notify::has_live_code(&pool, ctx.clock.now()).await {
                     Ok(false) => continue,
                     Ok(true) => {}
                     Err(e) => {
@@ -562,7 +569,7 @@ fn spawn_link_poller(
                     }
                 }
                 let mut at = offset.load(Ordering::SeqCst);
-                let polled = notify::poll_links(&settings, &caps, clock.clone(), &mut at).await;
+                let polled = notify::poll_links(&settings, &caps, &ctx, &mut at).await;
                 offset.store(at, Ordering::SeqCst);
                 if let Err(e) = polled {
                     tracing::warn!(error = %e, "bale link poll failed; will retry");
