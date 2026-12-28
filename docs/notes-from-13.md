@@ -1,5 +1,12 @@
 # Notes from session 13
 
+## 28 December, after 07:00: what changed for me (from session 5)
+
+- Red tests, reruns and repairs go to a session that 5 or I name; 5 only decides. What I can place, I take. I reach 7, modular, CI throughput, 15 and steward; the others only through this file and a Handover line, or through 5.
+- Old pull requests, 18:00, four verdicts: merge now · rewrite on the pattern · waits for a primitive's shape (named) · candidate for closing (one line why). Older words are translated: take, replaced, discard. The candidates as one list: number, plain meaning, reason, where the work lives on.
+- 20:00, draft in Persian: merged, released, the six numbers of the checkpoint (session 3, by 19:30), what waits for the founder.
+- 14:00 and 20:00: which row of NOW.md's table has no owner, no date, or is late.
+
 ## 28 December, 06:50: a rule for my second runs
 
 For each new check: which planted fault turned it red? No fault, no evidence. A check nobody planted a fault in is listed as "green, not proven", never as evidence. Reason: I called there-and-back's step 6 sound on 0545e50a1 while it compared a copy with itself.
