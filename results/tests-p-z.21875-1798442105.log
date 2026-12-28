@@ -1,0 +1,48 @@
+   Compiling karb-core v0.1.0 (/root/review-dev/crates/core)
+   Compiling karb-fleet-proto v0.1.0 (/root/review-dev/crates/fleet-proto)
+   Compiling karb-docs v0.1.0 (/root/review-dev/crates/docs)
+   Compiling karb-server v0.1.0 (/root/review-dev/crates/server)
+   Compiling karb-agent v0.1.0 (/root/review-dev/crates/agent)
+   Compiling karb-contract v0.1.0 (/root/review-dev/crates/contract)
+   Compiling karb-hub v0.1.0 (/root/review-dev/crates/hub)
+   Compiling karb-module-blocks v0.1.0 (/root/review-dev/crates/modules/blocks)
+   Compiling karb-module-crm v0.1.0 (/root/review-dev/crates/modules/crm)
+   Compiling karb-engine v0.1.0 (/root/review-dev/crates/engine)
+   Compiling karb-module-licenses v0.1.0 (/root/review-dev/crates/modules/licenses)
+   Compiling karb-module-shop v0.1.0 (/root/review-dev/crates/modules/shop)
+   Compiling karb-module-journeys v0.1.0 (/root/review-dev/crates/modules/journeys)
+   Compiling karb-module-studio v0.1.0 (/root/review-dev/crates/modules/studio)
+   Compiling karb-module-work v0.1.0 (/root/review-dev/crates/modules/work)
+   Compiling karb-provider-openai-compat v0.1.0 (/root/review-dev/crates/providers/openai_compat)
+   Compiling karb-module-fleet v0.1.0 (/root/review-dev/crates/modules/fleet)
+   Compiling karb-module-aliases v0.1.0 (/root/review-dev/crates/modules/aliases)
+   Compiling karb-module-faq v0.1.0 (/root/review-dev/crates/modules/faq)
+   Compiling karb-module-knowledge v0.1.0 (/root/review-dev/crates/modules/knowledge)
+   Compiling karb-module-seo v0.1.0 (/root/review-dev/crates/modules/seo)
+   Compiling karb-provider-bale v0.1.0 (/root/review-dev/crates/providers/bale)
+   Compiling karb-module-redirects v0.1.0 (/root/review-dev/crates/modules/redirects)
+   Compiling karb-provider-zarinpal v0.1.0 (/root/review-dev/crates/providers/zarinpal)
+   Compiling karb-provider-ifthenpay v0.1.0 (/root/review-dev/crates/providers/ifthenpay)
+   Compiling karb-provider-stripe v0.1.0 (/root/review-dev/crates/providers/stripe)
+   Compiling karb-provider-zibal v0.1.0 (/root/review-dev/crates/providers/zibal)
+   Compiling karb-provider-s3 v0.1.0 (/root/review-dev/crates/providers/s3)
+   Compiling karb-provider-mellipayamak v0.1.0 (/root/review-dev/crates/providers/mellipayamak)
+   Compiling karb-daftar v0.1.0 (/root/review-dev/crates/daftar)
+   Compiling karb-provider-smsgate v0.1.0 (/root/review-dev/crates/providers/smsgate)
+   Compiling karb-provider-kavenegar v0.1.0 (/root/review-dev/crates/providers/kavenegar)
+   Compiling karb-module-appointments v0.1.0 (/root/review-dev/crates/modules/appointments)
+   Compiling karb-module-leads v0.1.0 (/root/review-dev/crates/modules/leads)
+   Compiling karb-module-channels v0.1.0 (/root/review-dev/crates/modules/channels)
+   Compiling karb-modules v0.1.0 (/root/review-dev/crates/modules/all)
+    Finished `test` profile [unoptimized] target(s) in 1m 39s
+155 programs in 179 processes, 3 at once
+
+1423 passed, 0 failed, 5 ignored in 162 s; the longest:
+      45 s  pack_demo demo_rows_land_once
+      26 s  theme_palette
+      25 s  showcases
+      20 s  sample_site
+      19 s  pack_targets
+      17 s  page_snapshots every_pack_v2_page_renders_stable
+      15 s  page_snapshots every_pack_page_s_motion_stops_under_reduced_motion
+      14 s  portuguese
