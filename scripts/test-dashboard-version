@@ -1,0 +1,23 @@
+#!/usr/bin/env bash
+# The dashboard is the same bytes for the same commit, and an open one still
+# notices another build. Run from the repository root after `pnpm install` in
+# web/dashboard. Needs node, python3 and a Chromium that playwright finds.
+set -euo pipefail
+root=$(cd "$(dirname "$0")/.." && pwd)
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+cd "$root/web/dashboard"
+
+build() { # build <KARB_BUILD, may be empty> <copy name>
+	KARB_BUILD=$1 pnpm build >"$work/build.log" 2>&1 || { cat "$work/build.log"; exit 1; }
+	cp -R build "$work/$2"
+}
+build '' first; sleep 1; build '' again
+diff -r "$work/first" "$work/again" >/dev/null || { echo "FAIL: two builds of one commit differ"; diff -rq "$work/first" "$work/again" | head -5; exit 1; }
+echo "PASS: two builds of one commit are the same, file by file"
+want=$(git -C "$root" rev-parse --short=12 HEAD)
+grep -q "\"$want\"" "$work/first/_app/version.json" || { echo "FAIL: the build is not named after the commit"; exit 1; }
+build aaaaaaaaaaaa old; build bbbbbbbbbbbb new
+cp -R "$work/old" "$work/same"; cp -R "$work/new" "$work/unnamed-new"
+cp "$work/old/_app/version.json" "$work/unnamed-new/_app/version.json"
+node "$root/scripts/test-dashboard-version.cjs" "$work"

@@ -16,7 +16,9 @@ COPY web/dashboard/package.json web/dashboard/pnpm-lock.yaml ./
 RUN --mount=type=cache,id=karb-pnpm-store,target=/pnpm-store \
     pnpm install --frozen-lockfile --store-dir /pnpm-store --package-import-method copy
 COPY web/dashboard/ ./
-RUN pnpm build
+# The commit names the build (svelte.config.js); .git is not in the context.
+ARG KARB_BUILD=
+RUN KARB_BUILD="$KARB_BUILD" pnpm build
 
 # The compiler runs natively on the build host and cross-compiles to the
 # target: on an Apple-silicon Mac this avoids emulating amd64, which dominated
