@@ -41,7 +41,6 @@ export const MODULES = {
 	about: {
 		leads: 'Mensagens e pedidos que os visitantes enviam pelos formulários do seu site.',
 		faq: 'Uma lista separada de perguntas frequentes.',
-		knowledge: 'Fontes de conhecimento para o assistente inteligente.',
 		journeys: 'Percursos passo a passo que guiam o visitante do ponto de partida até ao objetivo.',
 		studio: 'Cria um cartaz, diapositivos, um vídeo curto ou áudio a partir de um documento simples.',
 		seo: 'O título, a descrição e o endereço principal de cada página para os motores de pesquisa, e as etiquetas de verificação do site.',

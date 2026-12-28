@@ -41,7 +41,6 @@ export const MODULES = {
 	about: {
 		leads: 'Messages and requests visitors send from your site forms.',
 		faq: 'A separate list of frequently asked questions.',
-		knowledge: 'Knowledge sources for the smart assistant.',
 		fleet: 'Control room: customer sites and site requests.',
 		journeys: 'Step-by-step paths that guide a visitor from where they start to what they want.',
 		studio: 'Make a poster, slides, a short video or audio from one simple document.',

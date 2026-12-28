@@ -6,7 +6,6 @@ export const GUIDES = {
 	'/e/post': { why: 'News and articles that bring visitors in.', example: 'Clinic: "Care after an implant".', steps: ['Make a new post', 'Write the title and text', 'Publish'] },
 	'/e/faq_item': { why: 'Questions that customers ask a lot.', example: '"Does an implant hurt?" and its short answer.', steps: ['Write the question', 'Give a plain answer', 'Publish'] },
 	'/e/lead': { why: 'People who sent a request from the site.', example: 'Maryam left her number for a check-up.', steps: ['Open the new request', 'Call them', 'Record the status'] },
-	'/e/kb_source': { why: 'The texts the assistant answers from.', example: 'A price sheet and opening hours.', steps: ['Add the text', 'Save', 'Ask the assistant'] },
 	'/e/fleet_customer_site': { why: 'The sites we host for customers.', example: 'A clinic\'s site on a server.', steps: ['Record the site', 'Write the domain', 'Check its status'] },
 	'/e/fleet_site_request': { why: 'Requests to build a new site.', example: 'A request waiting for approval.', steps: ['Open the request', 'Review it', 'Approve'] },
 	'/channels': { why: 'SMS and Bale conversations with customers, with each message\'s real stage.', example: 'You text a customer and see "Delivered".', steps: ['Start a new conversation or open one', 'Write the message and send it', 'Read the mark beside the message'] },
