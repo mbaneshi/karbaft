@@ -134,3 +134,19 @@ R1 and R2 can go in parallel. R3 needs R2's verb name only. Nothing reaches a ho
 2. **A used link stays as a row.** Reversed on 28 December 2026: no migration may enter `dev` for now, so a used link is removed on use and the event log answers instead.
 3. **The operator may correct the phone number** before a resend, only while the request is `link_failed`, through the request's normal edit, which is audited.
 4. **Limits:** 3 resends per request per 24 hours in the control room, and 3 per site per day on the host.
+
+## Status, 28 December: finished, on `claude/setup-link-for-dev`
+
+This branch is the setup link joined with `dev` at `c7f3845da`, and nothing else. No migration and no
+schema change: `git diff --name-only v0.18.35 -- 'crates/*/migrations/*' crates/engine/src/schema.rs`
+is empty.
+
+- Ran on this tree: `cargo test -p karb-core` 1260 passed, 0 failed; `cargo test -p karb-server`
+  1837 passed, 0 failed; clippy on both with warnings as errors; `cargo fmt --check`.
+- Ran earlier on the same code over an older `dev`, not repeated here: the check against a v0.18.35
+  database (a used link is refused, an unused one is replaced, v0.18.35 `audit verify` passes).
+- Not run: CI, the other crates' tests, the browser tests, a real server.
+- `claude/order-for-dev` must not enter `dev` as it is. Its `deploy/karb-order` builds a site with its
+  own steps, a second engine beside `karb-job-runner`, and it brings an order file whose form is not
+  agreed. Take this branch for the setup link. The guard against a second engine is on
+  `claude/one-engine-for-dev`.
