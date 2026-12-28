@@ -68,6 +68,7 @@ for (const brand of ['karbaft', 'law'])
 				expect(bar.phone.x + bar.phone.width, 'the phone follows the name').toBeLessThan(bar.name.x);
 				expect(bar.button.x + bar.button.width, 'the button follows the phone').toBeLessThan(bar.phone.x);
 				expect(Math.abs(bottom(bar.button) - bottom(bar.name)), 'the button ends with the inputs').toBeLessThan(2);
+				expect(Math.abs(bar.button.height - bar.name.height), 'the button is as tall as a field').toBeLessThan(1);
 			} else {
 				expect(bar.phone.y, 'a column on a phone').toBeGreaterThan(bottom(bar.name));
 				expect(bar.button.y).toBeGreaterThan(bottom(bar.phone));
@@ -104,4 +105,9 @@ for (const brand of ['karbaft', 'law'])
 			await f.locator('button').click();
 			await expect(page.locator('[id="bar"] [name=phone]')).toBeFocused();
 			await expect(page.locator('[id="bar"] [name=name]')).toHaveValue('مریم');
+			// The error line under the phone does not pull the button down: it stays beside the fields.
+			await expect(page.locator('[id="bar"] .field-error')).toBeVisible();
+			const refused = await at('bar');
+			expect(Math.abs(refused.button.y - refused.phone.y), 'the button stays beside the fields').toBeLessThan(2);
+			expect(Math.abs(refused.button.height - refused.phone.height), 'as tall as a field').toBeLessThan(1);
 		});
