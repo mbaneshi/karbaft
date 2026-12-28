@@ -25,11 +25,12 @@ it('offers one reload for a tree that fails as it draws, and after it names the 
 	expect(screen.getByText(KIT.screenNotShown('operator-home'))).toBeInTheDocument();
 });
 
-it('a browser that refuses storage is offered the reload, and nothing throws', () => {
-	for (const m of ['getItem', 'setItem'] as const)
-		vi.spyOn(Storage.prototype, m).mockImplementation(() => {
-			throw new Error('refused');
-		});
+it.each(['getItem', 'setItem'] as const)('a browser whose %s throws is given the name at once, not a reload for ever', (m) => {
+	vi.spyOn(Storage.prototype, m).mockImplementation(() => {
+		throw new Error('refused');
+	});
+	render(OperatorHome);
+	expect(screen.getByText(KIT.screenNotShown('operator-home'))).toBeInTheDocument();
+	expect(screen.queryByText(KIT.screenNewer)).toBeNull();
 	expect(() => reloadedFor('operator-home').set()).not.toThrow();
-	expect(reloadedFor('operator-home').get()).toBe(false);
 });
