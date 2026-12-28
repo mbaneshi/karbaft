@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { onMount } from 'svelte';
+	import { onMount, tick } from 'svelte';
 	import { base } from '$app/paths';
 	import { NETWORK_ERROR, Problem } from '$lib/api';
 	import { me } from '$lib/api/auth';
@@ -108,6 +108,13 @@
 		}
 	}
 
+	/** The pressed button is disabled and may be replaced: the focus goes back to the person's row. */
+	async function keepRow(id: string) {
+		await tick();
+		if (!document.activeElement || document.activeElement === document.body)
+			document.querySelector<HTMLElement>(`li[data-person="${CSS.escape(id)}"]`)?.focus();
+	}
+
 	async function act(run: () => Promise<unknown>, done: string) {
 		busy = true;
 		try {
@@ -123,7 +130,19 @@
 		}
 	}
 
-	const giveLink = (p: Colleague) => act(async () => showLink((await newSignInLink(p.id)).token), '');
+	/** The focus is back on the pressed button before the dialog opens, so closing it returns there. */
+	async function giveLink(p: Colleague, button: HTMLElement) {
+		let token = '';
+		if (!(await act(async () => (token = (await newSignInLink(p.id)).token), ''))) return;
+		await tick();
+		button.focus();
+		showLink(token);
+	}
+
+	async function turnOn(p: Colleague) {
+		await act(() => switchOn(p.id), T.switchedOn);
+		await keepRow(p.id);
+	}
 
 	function startRole(p: Colleague) {
 		changing = p;
@@ -162,6 +181,8 @@
 			offOpen = false;
 			toasts.show(T.switchedOff, 'success');
 			await load();
+			busy = false;
+			await keepRow(p.id);
 		} catch (e) {
 			offError = say(e);
 		} finally {
@@ -190,7 +211,7 @@
 {:else}
 	<ul class="people">
 		{#each people as p (p.id)}
-			<li class="person" data-testid="person">
+			<li class="person" data-testid="person" data-person={p.id} tabindex="-1">
 				<div class="who">
 					<strong><Ltr text={p.username} /></strong>
 					<span class="role">{roleLabel(p.role)}</span>
@@ -202,10 +223,10 @@
 					<div class="acts">
 						{#if p.active}
 							<Button variant="quiet" disabled={busy} onclick={() => startRole(p)}>{T.changeRole}</Button>
-							<Button variant="quiet" disabled={busy} onclick={() => giveLink(p)}>{T.newLink}</Button>
+							<Button variant="quiet" disabled={busy} onclick={(e) => giveLink(p, e.currentTarget as HTMLElement)}>{T.newLink}</Button>
 							<Button variant="danger" disabled={busy} onclick={() => startOff(p)}>{T.switchOff}</Button>
 						{:else}
-							<Button disabled={busy} onclick={() => act(() => switchOn(p.id), T.switchedOn)}>{T.switchOn}</Button>
+							<Button disabled={busy} onclick={() => turnOn(p)}>{T.switchOn}</Button>
 						{/if}
 					</div>
 				{/if}
@@ -303,6 +324,10 @@
 		align-items: center;
 		justify-content: space-between;
 	}
+	.person:focus-visible {
+		outline: var(--size-focus-ring) solid var(--color-focus-ring);
+		outline-offset: 2px;
+	}
 	.who,
 	.acts {
 		display: flex;
@@ -335,6 +360,6 @@
 		font-size: var(--font-size-md);
 	}
 	.error {
-		color: var(--color-danger);
+		color: var(--color-state-danger);
 	}
 </style>
