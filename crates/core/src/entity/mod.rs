@@ -681,7 +681,7 @@ impl EntityStore {
             .execute(&self.pool)
             .await?;
         }
-        Ok(())
+        crate::shape_stamp::ensure(&self.pool, t, &def.type_).await
     }
 
     /// `{id: title}` of the rows that `items`' reference fields point at,

@@ -491,6 +491,7 @@ async fn a_request_from_the_product_page_creates_a_shop_request() {
             ("message", "رنگ مشکی دارید؟"),
             ("product", &product),
             ("website", ""),
+            ("from", "search"),
             // Not the visitor's to set: dropped.
             ("status", "done"),
             ("page", "elsewhere"),
@@ -512,6 +513,13 @@ async fn a_request_from_the_product_page_creates_a_shop_request() {
             .await
             .unwrap();
     assert_eq!(kind, "visitor");
+    let causes: Vec<Option<String>> =
+        sqlx::query_scalar("SELECT cause FROM event_log WHERE event = 'shop_request.created'")
+            .fetch_all(&t.state.pool)
+            .await
+            .unwrap();
+    // Sent through a marked link, and saying nothing of it: only the listed say.
+    assert_eq!(causes, [None]);
     let (_, body) = get(&t, "/products/galaxy-a55?sent=1").await;
     assert!(body.contains("class=\"thanks\""), "{body}");
 }
