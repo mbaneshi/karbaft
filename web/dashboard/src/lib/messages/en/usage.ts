@@ -60,7 +60,6 @@ export const USAGE = {
 		fleet: 'Fleet',
 		journeys: 'Journeys',
 		mcp: 'Door for outside agents (MCP)',
-		work: 'Tasks'
 	},
 	otherFeature: 'Another feature',
 	units: { '30d': 'one month', '365d': 'one year', message: 'per message' }

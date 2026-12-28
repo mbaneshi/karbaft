@@ -40,7 +40,6 @@ export const MODULES = {
 	noOffer: 'Não foi possível ler as condições. Tente novamente dentro de instantes.',
 	about: {
 		journeys: 'Percursos passo a passo que guiam o visitante do ponto de partida até ao objetivo.',
-		work: 'Coisas a fazer: o quê, para quando, quem trata e a que pedido ou marcação se refere.',
 		fleet: 'Sala de controlo: sites de clientes e pedidos de sites.'
 	}
 };

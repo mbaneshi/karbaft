@@ -1,0 +1,47 @@
+{
+	"guides": {
+		"fa": {},
+		"en": {},
+		"pt": {}
+	},
+	"about": {
+		"fa": "کارهایی که باید انجام شود: چه کاری، تا کی، به عهدهٔ چه کسی و دربارهٔ کدام درخواست یا نوبت.",
+		"en": "Things to do: what, by when, who does it, and which request or booking it is about.",
+		"pt": "Coisas a fazer: o quê, para quando, quem trata e a que pedido ou marcação se refere."
+	},
+	"feature": {
+		"fa": "کارها",
+		"en": "Tasks",
+		"pt": "Tarefas"
+	},
+	"names": {
+		"en": {
+			"آماده‌سازی": "Preparation",
+			"با چه کسی": "With whom",
+			"تا روز": "Due",
+			"دربارهٔ": "About",
+			"درخواست": "Request",
+			"قاعده": "Rule",
+			"مراجعه": "Visit",
+			"نوبت‌ها": "Appointments",
+			"کار دیگر": "Other work",
+			"کارها": "Tasks",
+			"کارهای امروز و پیش رو: چه کاری، تا چه روزی و با چه کسی.": "Today's and coming tasks: what, by which day and with whom.",
+			"کنار گذاشته شد": "Set aside"
+		},
+		"pt": {
+			"آماده‌سازی": "Preparação",
+			"با چه کسی": "Com quem",
+			"تا روز": "Prazo",
+			"دربارهٔ": "Sobre",
+			"درخواست": "Pedido",
+			"قاعده": "Regra",
+			"مراجعه": "Visita",
+			"نوبت‌ها": "Marcações",
+			"کار دیگر": "Outro trabalho",
+			"کارها": "Tarefas",
+			"کارهای امروز و پیش رو: چه کاری، تا چه روزی و با چه کسی.": "Tarefas de hoje e dos próximos dias: o quê, para que dia e com quem.",
+			"کنار گذاشته شد": "Reservado"
+		}
+	}
+}

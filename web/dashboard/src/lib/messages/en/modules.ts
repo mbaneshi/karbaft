@@ -41,6 +41,5 @@ export const MODULES = {
 	about: {
 		fleet: 'Control room: customer sites and site requests.',
 		journeys: 'Step-by-step paths that guide a visitor from where they start to what they want.',
-		work: 'Things to do: what, by when, who does it, and which request or booking it is about.'
 	}
 };
