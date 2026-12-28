@@ -5,8 +5,9 @@
  * header, what it loads, its whole-screen waiting, failed and empty states)
  * and hands the tree what it loaded; `ViewTree` draws the content.
  *
- * A document that holds words has an English twin under `en/`, chosen by
- * the language of this page load as the message files are. A server test
+ * A document that holds words has an English twin under `en/`, and the
+ * visits overview a Portuguese one under `pt/`, chosen by the language of
+ * this page load as the message files are. A server test
  * (`crates/server/tests/screens.rs`) checks every file with the kernel's
  * `check_view`, as written and with its arguments' examples filled in.
  *
@@ -20,12 +21,13 @@
  * its blocks reads for itself through `apiReads`.
  */
 import type { ViewNode } from '$lib/api/views';
-import { LATIN } from '$lib/i18n';
+import { LATIN, LOCALE } from '$lib/i18n';
 import bazdidOverview from './bazdid-overview.json';
 import daftarTable from './daftar-table.json';
 import bazdidOverviewEn from './en/bazdid-overview.json';
 import operatorHomeEn from './en/operator-home.json';
 import operatorHome from './operator-home.json';
+import bazdidOverviewPt from './pt/bazdid-overview.json';
 
 export type ScreenName = 'bazdid-overview' | 'daftar-table' | 'operator-home';
 
@@ -53,9 +55,9 @@ export interface ScreenDocument {
 /** A JSON file as a document; its shape is checked by the server test, not here. */
 const document = (file: unknown) => file as ScreenDocument;
 
-/** Each screen's document, in the language of this page load (the English twin where one exists). */
+/** Each screen's document, in the language of this page load (its twin where one exists; the operator home has no Portuguese one and shows the English). */
 export const SCREENS: Record<ScreenName, ScreenDocument> = {
-	'bazdid-overview': document(LATIN ? bazdidOverviewEn : bazdidOverview),
+	'bazdid-overview': document({ fa: bazdidOverview, en: bazdidOverviewEn, pt: bazdidOverviewPt }[LOCALE]),
 	'daftar-table': document(daftarTable),
 	'operator-home': document(LATIN ? operatorHomeEn : operatorHome)
 };
