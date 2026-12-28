@@ -1,6 +1,6 @@
 # Now
 
-**Updated: 2026-12-28 09:05 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
+**Updated: 2026-12-28 09:10 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
 The role and its limits: `docs/operations/SUPERVISOR_MANDATE.md`. The script and the mandate are in `dev` since #1390;
 FD-64 to FD-69 are in `dev` since carrier 1 (#1391).
 
@@ -44,11 +44,11 @@ evolvable platform is." Row FD-73 on `docs/fd-73-debt-first`.
 
 | Version | Head | Holds | State |
 |---|---|---|---|
-| v0.18.38 | `a751aba39` | first-month guide, library updates | last three parts running |
+| v0.18.38 | `a751aba39` | first-month guide, library updates | merged 09:07 (`dev` `22c1e744`), being built and installed |
 | v0.18.39 | `0590086618` | true words for the searches | in test |
-| v0.18.40 | `8d53ed77f` (`train/v0.18.40-ground`) | blog dates, a look with an unknown part still opens, each area registers its own commands, booking's tests | test after 39; kernel part: second run by `15` |
-| v0.18.41 | `88abcd129` | tables, visits overview in Portuguese, inbox on a phone, space after products, readability tests | test after 40; the founder sees the pictures first |
-| v0.18.42 | not made | document reader (`export`), the header from a pack (`15`), a card as one link (`modular`) | waits for the three heads |
+| v0.18.40 | `f8c58fd25` (`train/v0.18.40-ground`) | blog dates, a look with an unknown part still opens, each area registers its own commands, booking's tests | test after 39; kernel part: second run by `15` |
+| v0.18.41 | `83bd1696b` | tables, visits overview in Portuguese, inbox on a phone, space after products, readability tests | test after 40; the founder sees the pictures first |
+| v0.18.42 | not made | document reader (`export`), the header from a pack (`15`), a card as one link (`modular`), four customer pages on a phone and the import crash (`contract-file`) | waits for the heads |
 
 **Who tests what, the same for every version, with Node 26 (the version in `ci.yml`; results with another one don't count for a release):** `CI throughput`: web, fmt, binary, both browser parts, the four clippy · `shop`: without-leads, module-list, release, cad, cad-module, mcp, all-features · `Mbaneshi karbaft`: the five Rust test parts, boundary · `contract-file`: every pack there and back. Nobody repeats another's part; a run that is stopped gets its reason in the same minute.
 
