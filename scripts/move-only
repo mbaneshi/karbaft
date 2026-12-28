@@ -65,10 +65,11 @@ Limits, so that a pass is not read as more than it is:
    test holds that, and this script cannot run it (it needs cargo).
 It is strict on purpose: an honest move can be refused. Then it is not this gate's.
 
-Scope: NOT is a good reason to stop. MOVE ONLY counts for a move inside one crate or between
-crates, always with the full green run of that commit; never for code that calls this
-repository's own macros, code under `cfg`, or anything with a stored shape. The script says
-NOT for those where it can.
+Scope: NOT is a good reason to stop. MOVE ONLY counts for plain functions, constants and types
+without a stored shape inside one crate, and between crates where the outside traits imported in
+the two files are the same, always with the full green run of that commit; never for the
+repository's own macros, code under `cfg`, stored shapes, or a move that needs a Cargo.toml, SQL,
+template or dashboard file. The script says NOT for those.
 """
 import collections
 import json
