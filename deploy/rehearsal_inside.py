@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """The steps of deploy/rehearsal that happen on a machine: `first` and `second`."""
-import datetime, html, http.client, json, re, secrets, shutil, subprocess, sys, time, urllib.parse
+import datetime, html, http.client, json, os, re, secrets, shutil, subprocess, sys, time, urllib.parse
 from pathlib import Path
 
 SITE, HOST = "shokufeh", "shokufeh.rehearsal.test"
@@ -14,9 +14,26 @@ LISTS = CARRY / "lists.json"
 lists = json.loads(LISTS.read_text()) if LISTS.exists() else {"itself": [], "hand": []}
 
 
+failed = []  # what makes this half of the run red
+BREAK = os.environ.get("REHEARSAL_BREAK", "")  # for deploy/test-rehearsal: a step number, or "lost"
+# What one step back is known to lose, and the founder has been told: named here, or the run is red.
+ACCEPTED_LOSSES = (r"booking: 1 made after the update", r"the page change made after the update")
+
+
 def step(n, ok, words):
+    ok = ok and BREAK != str(n)
     print(f"STEP {n} {'PASS' if ok else 'FAIL'}  {words}", flush=True)
+    if not ok:
+        failed.append(n)
     return ok
+
+
+def lose(n, what):
+    accepted = any(re.fullmatch(a, what) for a in ACCEPTED_LOSSES)
+    print(f"STEP {n} LOST  {what}", flush=True)
+    if not accepted and what != "nothing":
+        print(f"STEP {n} FAIL  lost and not named as accepted: {what}", flush=True)
+        failed.append(n)
 
 
 def itself(words, ok):
@@ -158,6 +175,8 @@ def first():
                  "--password-file=/root/pw", f"--host={HOST}")
     for line in out.strip().splitlines():
         print(f"STEP 3 {line}")
+    if rc:
+        failed.append(3)
     have = seen(cookie)
     total, missing = pictures()
     step(4, have.get("service", 0) > 0 and have.get("appointment", have.get("booking", 0)) > 0 and total > 0 and not missing,
@@ -199,10 +218,12 @@ def first():
     lost = [f"{kind}: {after[kind] - back.get(kind, 0)} made after the update" for kind in after if after[kind] != back.get(kind)]
     if LATER not in page("/contact"):
         lost.append("the page change made after the update")
+    if BREAK == "lost":
+        lost.append("something invented, for the test of this script")
     if back != kept:
         lost.append(f"not as before the change: {back} against {kept}")
     for line in lost or ["nothing"]:
-        print(f"STEP 7 LOST  {line}")
+        lose(7, line)
     rc, out = sh("karb-ctl", "upgrade", SITE, "/opt/karb-new", "new")
     cookie = sign_in(password)
     step(7, rc == 0 and cookie is not None and CHANGE in page("/contact"), "updated again")
@@ -222,7 +243,7 @@ def first():
     hand("ran karb-carry pack with the operator's public key")
     hand("moved the one bundle file off the machine (where it goes is not decided)")
     LISTS.write_text(json.dumps(lists, ensure_ascii=False))
-    return 0
+    return 3 if failed else 0  # 3: red, and the run can go on
 
 
 def second():
@@ -248,9 +269,9 @@ def second():
     itself("the phone menu as it was", ("data-fold" in shown) == was["fold"])
     step(8, not any(x.startswith("NOT BACK") for x in lists["hand"]), "what the business needs is back")
     out = ["", "== came back on the empty machine"] + [f"  - {x}" for x in lists["itself"]] \
-        + ["== a person did by hand"] + [f"  {i}. {x}" for i, x in enumerate(lists["hand"], 1)]
+        + ["== a person did by hand (written in this script, not observed)"] + [f"  {i}. {x}" for i, x in enumerate(lists["hand"], 1)]
     (CARRY / "lists.txt").write_text("\n".join(out) + "\n")
-    return 0
+    return 1 if failed else 0
 
 
 if __name__ == "__main__":

@@ -4,11 +4,36 @@
 # Needs docker and gpg. The image is built from deploy/rehearsal.Dockerfile the first time.
 # REHEARSAL_SCREEN=/path/out.png also signs the owner in on a screen (node with playwright, port 443).
 # Prints each step and ends with two lists: what came back by itself, and what a person did by hand.
+# Exit 0 only when every step passed, nothing was lost beyond the accepted losses (named in
+# rehearsal_inside.py) and upgrade-check passed. 2: it could not start.
+# Both programs must be built with the same features; a module that is new in NEW and meant to be
+# there is named in REHEARSAL_NEW_MODULES.
 set -uo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 root=$(dirname "$here")
 old=$1 new=$2 tag=${3:-v0.18.35}
 image=${REHEARSAL_IMAGE:-karb-host-rehearsal}
+
+# The modules a program was built with, asked of it on an empty site of its own.
+modules_of() {
+	local d
+	d=$(mktemp -d) || return 1
+	printf 'data_dir = "%s/d"\nbind = "127.0.0.1:0"\nbase_url = "http://probe.invalid/"\n' "$d" >"$d/c.toml"
+	"$1" migrate --config "$d/c.toml" >/dev/null 2>&1 &&
+		"$1" pack apply --config "$d/c.toml" --pack "$root/packs/salon" --dry-run 2>/dev/null |
+		sed -n 's/^[+=~] module \([a-z_-]*\).*/\1/p' | sort -u
+	rm -rf "$d"
+}
+have_old=$(modules_of "$old") have_new=$(modules_of "$new")
+[[ -n $have_old && -n $have_new ]] || { echo "rehearsal: could not ask a program what it was built with: $old, $new" >&2; exit 2; }
+only_old=$(comm -23 <(echo "$have_old") <(echo "$have_new") | tr '\n' ' ')
+only_new=$(comm -13 <(echo "$have_old") <(echo "$have_new") | grep -vxF -f <(tr ' ' '\n' <<<"${REHEARSAL_NEW_MODULES:-none}") | tr '\n' ' ')
+if [[ -n ${only_old// /} || -n ${only_new// /} ]]; then
+	echo "rehearsal: the two programs were not built with the same features. Only in OLD: ${only_old:-none}. Only in NEW: ${only_new:-none}. Build both with the same --features." >&2
+	exit 2
+fi
+[[ -z ${REHEARSAL_PROBE_ONLY:-} ]] || exit 0
+failed=0
 if ! docker image inspect "$image" >/dev/null 2>&1; then
 	# host network and the caller's proxy settings, for the package downloads only
 	docker build -q --network host --build-arg http_proxy --build-arg https_proxy -t "$image" - <"$here/rehearsal.Dockerfile" || exit 2
@@ -35,7 +60,7 @@ host() { # host NAME: an empty machine with a checkout on it, and nothing of kar
 	docker cp "$new" "$1:/opt/karb-new"
 	docker exec "$1" bash /opt/karb/deploy/rehearsal-host.sh >/dev/null || exit 2
 }
-inside() { docker exec "$1" python3 /opt/karb/deploy/rehearsal_inside.py "$2"; }
+inside() { docker exec -e REHEARSAL_BREAK="${REHEARSAL_BREAK:-}" "$1" python3 /opt/karb/deploy/rehearsal_inside.py "$2"; }
 
 host life-a
 docker exec life-a bash -c '/opt/karb/deploy/karb-host-install /opt/karb-old /opt/karb/packs &&
@@ -44,7 +69,10 @@ docker exec life-a bash -c '/opt/karb/deploy/karb-host-install /opt/karb-old /op
 		PACKS_DIR=/usr/local/share/karb/packs RELEASES_DIR=/usr/local/share/karb/releases >/etc/karb/ctl.env &&
 		chmod 0644 /etc/karb/ctl.env' || exit 2
 docker cp "$T/operator.pub.asc" life-a:/opt/operator.pub.asc
-inside life-a first || exit 1
+inside life-a first
+rc=$?
+((rc == 0 || rc == 3)) || exit 1
+((rc == 0)) || failed=1
 docker cp life-a:/opt/carry/. "$T/carry"
 echo "== the machine is lost; an empty one. The operator decrypts the bundle where the private key is."
 gpg --batch --quiet --decrypt --output "$T/carry/bundle.tar" "$T/carry/bundle.tar.gpg" || exit 1
@@ -53,14 +81,16 @@ host life-b
 docker cp "$T/carry/." life-b:/opt/carry
 docker exec life-b chmod -R a+rX /opt/carry
 docker exec life-b /opt/karb/deploy/karb-carry unpack /opt/carry/bundle.tar --program /opt/karb-new --packs /opt/karb/packs |
-	grep -E '^(== (host|bundle|shokufeh)|PASS|FAIL|karb-)'
-inside life-b second
-docker cp life-b:/opt/carry/lists.txt "$T/lists.txt" && cat "$T/lists.txt"
+	grep -E '^(== (host|bundle|shokufeh)|PASS|FAIL|karb-)' || failed=1
+inside life-b second || failed=1
+{ docker cp life-b:/opt/carry/lists.txt "$T/lists.txt" && cat "$T/lists.txt"; } || failed=1
 if command -v node >/dev/null && [[ -n ${REHEARSAL_SCREEN:-} ]]; then
 	docker cp life-b:/opt/carry/was.json "$T/was.json"
 	# the browser reaches the container through the local door, never a proxy
-	env -u HTTP_PROXY -u HTTPS_PROXY -u http_proxy -u https_proxy -u ALL_PROXY -u all_proxy node "$here/rehearsal-screen.js" life-b "$T/was.json" "$REHEARSAL_SCREEN"
+	env -u HTTP_PROXY -u HTTPS_PROXY -u http_proxy -u https_proxy -u ALL_PROXY -u all_proxy node "$here/rehearsal-screen.js" life-b "$T/was.json" "$REHEARSAL_SCREEN" || failed=1
 fi
 echo "== the deeper tests of the way back, each on its own invented site"
 python3 "$root/scripts/upgrade-check" "$old" "$new" --pack="$T/packs/salon" --owner --need=page,forms,booking |
-	grep -E '^(FAIL|SKIP)|^== [0-9]+ passed'
+	grep -E '^(FAIL|SKIP)|^== [0-9]+ passed' || failed=1
+((failed == 0)) || echo "== rehearsal: FAILED" >&2
+exit "$failed"
