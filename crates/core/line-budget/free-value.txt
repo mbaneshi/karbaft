@@ -1,0 +1,4 @@
+# The free value's type (UI_ENGINE.md, point 5, FD-81): what a style key holds
+# when it is not a step. Kernel because pages, pieces and looks are stored in it
+# and Rust alone turns it into CSS. 348 lines in theme/free.rs and 1 in theme/mod.rs.
+349

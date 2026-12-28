@@ -1,0 +1,4 @@
+# The readability measure of what may be stored (UI_ENGINE.md point 11):
+# theme/readable.rs (122) and its line in theme/mod.rs. Kernel: the save that
+# will ask it is, and it reads the theme's own colours.
+123

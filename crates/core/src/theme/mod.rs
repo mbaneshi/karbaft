@@ -17,9 +17,12 @@
 
 pub mod color;
 mod derive;
+pub mod free;
 pub mod palette;
 mod presets;
+pub mod readable;
 pub mod scale;
+pub mod see_through;
 
 pub use color::{Oklch, Rgb, contrast, shown as shown_ratio};
 pub use derive::{

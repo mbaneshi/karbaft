@@ -7,6 +7,26 @@
 use serde_json::Value;
 use std::collections::HashSet;
 
+/// Every key the stored look (settings group `theme`) may hold, at any depth,
+/// each read by the release before this one. A new key goes: v0.18.40 live (the
+/// first that keeps the owner's look beside a top-level key it does not know);
+/// then a release that reads it; only then one that stores it and names it here,
+/// and whose note says the way back ends at the reading release. A top-level key
+/// waits in `site::theme::LATER_KEYS`; inside `palette` or `scales` nothing
+/// tolerates one yet. `tests/look_keys.rs` holds the type to this list.
+pub const LOOK_KEYS: &str = "accent body_face density derivation_version heading_face look motion \
+    preset primary roundness type_pair palette palette.ground palette.blends palette.blends.blend-1 \
+    palette.blends.blend-1.from palette.blends.blend-1.to palette.blends.blend-2 \
+    palette.blends.blend-2.from palette.blends.blend-2.to palette.blends.blend-3 \
+    palette.blends.blend-3.from palette.blends.blend-3.to palette.tones palette.tones.tone-1 \
+    palette.tones.tone-2 palette.tones.tone-3 palette.tones.tone-4 palette.tones.tone-5 \
+    palette.tones.tone-6 scales scales.motion scales.motion.base scales.motion.distance \
+    scales.motion.fast scales.radius scales.radius.card scales.radius.control scales.screen \
+    scales.screen.desktop scales.screen.small scales.screen.tablet scales.space scales.space.2xl \
+    scales.space.2xs scales.space.3xl scales.space.l scales.space.m scales.space.s scales.space.xl \
+    scales.space.xs scales.type scales.type.2xl scales.type.display scales.type.heading_weight \
+    scales.type.lg scales.type.sm scales.type.xl scales.width scales.width.narrow scales.width.page";
+
 /// Where a block stands in its parent (kind `place`); served as its own kind
 /// so the section, block and motion forms stay as they were. Every page block
 /// takes them; a key its parent does not use is kept and draws nothing, so
