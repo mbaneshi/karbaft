@@ -1,4 +1,4 @@
-# A1 on `train/v0.18.36` (5e24f4c14): what is expected, written before the run
+# A1 on `train/v0.18.36` (9ca369a1): what is expected, written before the run
 
 Read from the code, not measured. The run waits for the founder's word. Numbers in brackets are those of `A1-ties.md`.
 

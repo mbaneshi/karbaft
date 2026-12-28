@@ -8,3 +8,4 @@
 - Messages from this session to 5 and 13 are refused by the server, so everything goes through this branch.
 - **Found on the way, not repaired here:** the inbox's «review» links lack `/admin` (`web/dashboard/src/routes/inbox/+page.svelte`), so they lead outside the dashboard. On `dev` too, by reading the code.
 - **Asked by session 5 on 28 December: A1 on `train/v0.18.36` first.** Prepared (tree, build, full check of the untouched tree), and what is expected is written down before the run (`A1-train-expected.md`). The run itself is one of those that wait for the founder's word.
+- **The tree is 9ca369a1, not 5e24f4c14.** The full check of the untouched 5e24f4c14 was red in one place, clippy in `crates/core/tests/architecture.rs`; everything else, all tests included, was green. The next commit on the train repairs exactly that and changes nothing else; clippy and that test are green on it.
