@@ -238,6 +238,7 @@
 	h2 {
 		margin: 0;
 		font-size: var(--font-size-lg);
+		overflow-wrap: anywhere;
 	}
 	.booking {
 		padding: var(--space-inset-card);
@@ -255,6 +256,7 @@
 	.who,
 	.meta {
 		margin: 0.25rem 0 0;
+		overflow-wrap: anywhere;
 	}
 	.who {
 		font-weight: 600;
