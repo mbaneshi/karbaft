@@ -1,6 +1,6 @@
 # Now
 
-**Updated: 2026-12-28 08:44 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
+**Updated: 2026-12-28 08:51 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
 The role and its limits: `docs/operations/SUPERVISOR_MANDATE.md`. The script and the mandate are in `dev` since #1390;
 FD-64 to FD-69 are in `dev` since carrier 1 (#1391).
 
@@ -39,6 +39,25 @@ evolvable platform is." Row FD-73 on `docs/fd-73-debt-first`.
   **A yes to the text is no leave to move anything: every move is asked by itself.** Session 3 writes it into `KERNEL.md`.
 
 **The founder, 28 December, about 08:40; goes before everything below.** No site has been handed to a customer yet, so the dashboard is not "after the customer's site": same weight, now. Quality counts as much as freedom. The direction for `F`'s text: **every ability open, with quality control.** And: **no dates and hours any more.** An assignment has an order, not a deadline; whoever finishes takes the next piece at once and says so in one line.
+
+**The interface engine has its reference text (written by `F`, approved by the founder, 28 December, about 08:55; FD-81).** `docs/architecture/UI_ENGINE.md` on the branch `docs/lift-seven-refusals`; every other design refers to it, and where one says something else, this text counts. Order of work, its point 8; C and D run side by side; no dates:
+
+| | What | Owner |
+|---|---|---|
+| A | the half-done pieces to `dev` | `cell-spec` (line A), `cell-design` (drift, hold), `Mbaneshi karbaft` (form as blocks), `Karbaft platform audit` (two pages, the shared table) |
+| B | a whole card is one link; the header that stays, for a pack | `modular`; `15` |
+| C | a module brings its page, read and action; first the shop's product list | `modular` leads, `shop` on the shop's side |
+| D | open style: free length, angle, colour, gradient, and the measure for each | `engine-spec` (format and measures), `steward worker 3` (readability) |
+| D | glass, the answer to the pointer · layers and shape · continuous movement · fonts and video | `cell-spec` · `Mbaneshi karbaft` · `cell-design` · `export` |
+| E | computed reads and a choice in the page; first day and time of a booking | `provision-fixes` |
+| F | patterns of the dashboard; each page into its module's folder | `Karbaft platform audit`; the module's owner |
+| G | the new look of the dashboard on this engine | `Karbaft platform audit`, `2` as the eye |
+| H | a coded piece, and the agent that programs one | `engine-spec`, last |
+| | the closing numbers (point 9) | `modular` counts them with its six |
+| | the motion design (point 10) | `2` |
+| | open (point 11): what a page does that fails a measure. Until the founder answers: **build "refused"** | the founder |
+
+One point of the format is with `F`: a value per screen is already an object ({"base": ..}), so a free value must be told apart from it. Nobody stores a free value before that is settled.
 
 **The seven refusals are lifted (the founder, 28 December, about 08:43).** The rule is no longer "forbidden" but "allowed, with a measure": free canvas, overlap and layers (FD-18, lifted by the founder) · free values on style beside the named steps · free colour and gradient · movement without end, moving band, flowing ground · more typefaces, files on the site itself · video · the assistant writing code for a new piece (after the first six, needs a safe place to run). **Unchanged:** nothing foreign in a page; the ceiling for decorative script; reduced motion means no motion, anything over five seconds can be stopped, text stays readable; the assistant writes no number and no address, data comes from reads and logic from commands; a stored name stays valid for ever, so `F` reads the format of a free value once before any site stores one. **Nothing of D reaches `dev` without its own measure.**
 
@@ -161,7 +180,7 @@ Base: `train/v0.18.39`. The first release reads and draws the new keys and refus
 
 | Track | Owner | What | When |
 |---|---|---|---|
-| 1. look of the dashboard: tokens, shared components, frame | `Karbaft platform audit` | home, products, site settings before and after, as pictures; the founder approves by eye, no reference picture changes before | after its two pages |
+| 1. look of the dashboard: tokens, shared components, frame | `Karbaft platform audit` | the new look comes on the engine (G), not before; no reference picture changes before the founder has seen it | after F |
 | 2. the owner's home, "waiting for you" first | `contract-crate` | after the one door is merged | after the door |
 | 3. a module brings its view, read and action | `modular` | one page, no code; F reads, then the founder is asked | |
 | 4. public sites | `cell-design`, 2 | the restaurant sample with today's pieces and the list of gaps; motion as data, one page; then the trade packs designed one by one, restaurant and dental first | pictures, page |
