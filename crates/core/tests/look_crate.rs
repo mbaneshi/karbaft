@@ -78,7 +78,9 @@ fn its_code_reaches_nothing_outside_a_value() {
     files(&root().join("src"), &mut all);
     assert!(!all.is_empty());
     for file in all {
-        let code = code_only::code_only(&std::fs::read_to_string(&file).unwrap(), false);
+        // The `'static` lifetime is not a `static` item.
+        let code = code_only::code_only(&std::fs::read_to_string(&file).unwrap(), false)
+            .replace("'static", "'_");
         for word in FORBIDDEN {
             assert!(!code.contains(word), "{}: `{word}`", file.display());
         }

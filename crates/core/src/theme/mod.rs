@@ -15,7 +15,8 @@
 //! Versioned: a site stores the `derivation_version` it was published with,
 //! and [`derive`] keeps every released version reproducible.
 
-pub use karb_look::{color, see_through};
+pub mod readable;
+pub use karb_look::{color, finding, free, see_through};
 mod derive;
 pub mod palette;
 mod presets;

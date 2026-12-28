@@ -3,4 +3,7 @@
 //! It measures and gives findings; whether a save is refused is the kernel's.
 
 pub mod color;
+pub mod finding;
+pub mod free;
+pub mod readable;
 pub mod see_through;

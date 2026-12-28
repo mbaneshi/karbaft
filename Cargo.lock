@@ -1981,6 +1981,9 @@ dependencies = [
 [[package]]
 name = "karb-look"
 version = "0.1.0"
+dependencies = [
+ "serde",
+]
 
 [[package]]
 name = "karb-module-aliases"
