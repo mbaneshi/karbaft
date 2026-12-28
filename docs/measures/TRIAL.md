@@ -65,10 +65,11 @@ The crate takes about 1,200 lines off the growth. **It does not stop the row fro
 is above today's number either way. The about 200 lines of CSS writing were picked by their signatures, not moved.
 
 Part B, prepared, not for merging: the kernel's circle rises 17,942 to 18,048; `Stays: kernel` +31 (the hook in
-`entity/mod.rs`). The dashboard now words the three refusals in fa, en and pt. **Still missing:** FD-84 asks for the nearest value to be
-taken in ONE click. That is part of the measure, not an extra: part B is not complete without it. Today the message
-only names the value. Not run for this head: the full server tests (they wait
-for the final place) and the browser tests.
+`entity/mod.rs`). The dashboard now words the three refusals in fa, en and pt. **FD-84's one click is built** (dashboard): the box shows the refusal with a button, the strong veil or remove
+the picture; checked in a browser at 360 and 1280. To correct: the editor's note under a box with a picture still
+says the veil guarantees readability, which the soft veil does not.
+Not run for this head: the full server tests (they wait
+for the final place) and the browser test suite.
 
 ## Could the lines that stay be born outside the kernel and the server? (read, nothing built)
 **Where "outside" is.** `crates/modules/blocks` is not it: it is a module (can be switched off) holding the block
