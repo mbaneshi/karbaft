@@ -15,10 +15,10 @@ const AVATAR: &str = "4.5rem";
 const FULL: &str = "(min-width: 75rem) 72rem, calc(100vw - 2.5rem)";
 
 const VIEWPORTS: [u32; 4] = [360, 390, 768, 1280];
-/// A 4:3 picture in the default theme's 4:3 box, and cropped to the
-/// storefront theme's square, which needs a third more than the box's width.
-const WHOLE: f32 = 1.0;
-const SQUARE: f32 = 4.0 / 3.0;
+/// A 16:9 picture, the widest tried: cropped to the default theme's 4:3 box it
+/// needs a third more than the box's width, to the storefront's square 16/9.
+const WHOLE: f32 = 4.0 / 3.0;
+const SQUARE: f32 = 16.0 / 9.0;
 
 /// Block, slot, today's list, crop, and the width seen at each viewport.
 #[rustfmt::skip]

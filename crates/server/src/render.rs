@@ -361,19 +361,19 @@ fn safe_url_filter(url: &str) -> Value {
 /// route's own (`/media/{id}?w=`).
 const PICTURE_WIDTHS: [u32; 3] = [320, 640, 1280];
 
-/// How wide each kind of place draws a picture. A theme may crop a box to a
-/// square, so a length covers the crop: no `auto`, which reads the width only.
+/// How wide each kind of place draws a picture. A tile and a pair cover a 16:9
+/// picture cropped to a square box; no `auto`, which reads the width only.
 #[rustfmt::skip]
 fn picture_sizes(slot: &str) -> &'static str {
     match slot {
         // Half of a split from the tablet up.
         "half" => "(min-width: 48rem) 36rem, calc(100vw - 2.5rem)",
         // One of a before and after pair.
-        "pair" => "(min-width: 64rem) 40rem, calc(67vw - 2rem)",
+        "pair" => "(min-width: 40rem) 36rem, calc(70vw - 2rem)",
         // Inside a card of a grid, which has its own padding.
         "card" => "(min-width: 40rem) 36rem, calc(100vw - 4rem)",
         // A tile of a gallery grid, and of its scrolling strip.
-        "tile" => "(min-width: 40rem) 18rem, (min-width: 27.5rem) calc(50vw - 1.5rem), calc(100vw - 2.5rem)",
+        "tile" => "(min-width: 64rem) 24rem, (min-width: 40rem) 18rem, calc(100vw - 2.5rem)",
         "strip" => "(min-width: 24rem) 18rem, 80vw",
         // The storefront's photo cards: one, two, then four across.
         "shelf" => "(min-width: 64rem) 18rem, (min-width: 40rem) 36rem, calc(100vw - 2.5rem)",
