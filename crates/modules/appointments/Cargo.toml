@@ -20,5 +20,6 @@ serde_json = "1.0.154"
 sha2 = "0.11.3"
 
 [dev-dependencies]
+tracing = "0.1.44"
 karb-core = { path = "../../core", features = ["testkit"] }
 tokio = { version = "1.54.1", features = ["macros", "rt-multi-thread"] }
