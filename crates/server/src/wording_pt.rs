@@ -398,8 +398,9 @@ mod tests {
     use karb_core::text::Lang;
     use std::collections::BTreeSet;
 
-    /// Every key of the three-language tables: this crate's and the modules',
-    /// read from the source so that a key added later is seen.
+    /// Every key of the three-language tables: this crate's and those of the
+    /// modules in this build, read from the source so that a key added later
+    /// is seen.
     fn keys() -> BTreeSet<&'static str> {
         let mut keys = BTreeSet::new();
         for line in include_str!("wording.rs").lines() {
@@ -408,17 +409,20 @@ mod tests {
                 keys.insert(key);
             }
         }
-        for (source, prefix) in [
+        let modules: &[(&str, &str)] = &[
+            #[cfg(feature = "shop")]
             (include_str!("../../modules/shop/src/pages.rs"), "shop."),
+            #[cfg(feature = "appointments")]
             (
                 include_str!("../../modules/appointments/src/block.rs"),
                 "appointments.",
             ),
-        ] {
+        ];
+        for (source, prefix) in modules {
             let (_, table) = source.split_once("const WORDING").expect("a table");
             let (table, _) = table.split_once("\n];").expect("its end");
             keys.extend(table.split('"').filter(|p| {
-                p.strip_prefix(prefix).is_some_and(|rest| {
+                p.strip_prefix(*prefix).is_some_and(|rest| {
                     !rest.is_empty()
                         && rest
                             .chars()
@@ -440,7 +444,11 @@ mod tests {
     #[test]
     fn every_key_has_its_portuguese_line() {
         let keys = keys();
-        assert!(keys.len() >= 170, "{}", keys.len());
+        let of = |prefix: &str| keys.iter().filter(|k| k.starts_with(prefix)).count();
+        let (shop, booking) = (of("shop."), of("appointments."));
+        assert!(keys.len() - shop - booking >= 140, "{}", keys.len());
+        assert!(!cfg!(feature = "shop") || shop >= 40, "{shop}");
+        assert!(!cfg!(feature = "appointments") || booking >= 2, "{booking}");
         let missing: Vec<_> = keys.iter().filter(|k| get(k).is_none()).collect();
         assert!(missing.is_empty(), "no Portuguese line for {missing:?}");
         for key in keys {
