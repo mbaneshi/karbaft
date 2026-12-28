@@ -12,8 +12,9 @@
  * `check_view`, as written and with its arguments' examples filled in.
  *
  * A screen that also has a route's own drawing draws from its document
- * only when its switch is on. Every switch is off: to try the documents in
- * one browser, run
+ * when its switch is on, and every switch is on: setting one to false gives
+ * everyone the route's own drawing again. With a switch off, one browser can
+ * still try the documents: run
  * `localStorage.setItem('karb.screens.tree', '1'); location.reload()` in
  * the console, and `localStorage.removeItem('karb.screens.tree')` to go back.
  * A screen with one drawing, its document, has no switch: the operator home
@@ -63,12 +64,12 @@ export const SCREENS: Record<ScreenName, ScreenDocument> = {
 };
 
 /**
- * Which screens draw from their document for everyone. All off on merge:
- * turning one on is its own one-line change, after the founder has looked.
+ * Which screens draw from their document for everyone. Turning one off is a
+ * one-line change that brings back the route's own drawing.
  */
 export const TREE_SCREENS: Record<SwitchedScreen, boolean> = {
-	'bazdid-overview': false,
-	'daftar-table': false
+	'bazdid-overview': true,
+	'daftar-table': true
 };
 
 export const TREE_KEY = 'karb.screens.tree';

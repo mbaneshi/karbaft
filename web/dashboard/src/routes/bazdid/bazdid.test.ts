@@ -25,7 +25,7 @@ vi.mock('$lib/api/bazdid', async (orig) => {
 import * as api from '$lib/api/bazdid';
 import { BAZDID } from '$lib/messages/bazdid';
 import { KIT_DATA } from '$lib/messages/kit-data';
-import { TREE_KEY } from '$lib/screens';
+import { TREE_SCREENS } from '$lib/screens';
 import { drawing, settle } from '$lib/testing/drawing';
 import Layout from './+layout.svelte';
 import Overview from './+page.svelte';
@@ -100,13 +100,16 @@ describe('bazdid layout', () => {
 	});
 });
 
+/** The switch as shipped: a test that turns it off puts it back. */
+const SHIPPED = TREE_SCREENS['bazdid-overview'];
+
 /** Both drawings of the overview: the route's own markup, and its screen document through the tree. */
 describe.each([
 	['as today', false],
 	['from its document', true]
 ])('bazdid overview, %s', (_, tree) => {
-	beforeEach(() => (tree ? localStorage.setItem(TREE_KEY, '1') : localStorage.removeItem(TREE_KEY)));
-	afterEach(() => localStorage.removeItem(TREE_KEY));
+	beforeEach(() => void (TREE_SCREENS['bazdid-overview'] = tree));
+	afterEach(() => void (TREE_SCREENS['bazdid-overview'] = SHIPPED));
 
 	it('is drawn by the route or by its document, as the switch says', async () => {
 		vi.mocked(api.overview).mockResolvedValue(OVERVIEW);
@@ -159,12 +162,11 @@ describe.each([
 });
 
 describe('bazdid overview from its document', () => {
-	afterEach(() => localStorage.removeItem(TREE_KEY));
+	afterEach(() => void (TREE_SCREENS['bazdid-overview'] = SHIPPED));
 
 	/** Renders the overview with the switch off or on and lets the read settle. */
 	async function drawn(tree: boolean) {
-		if (tree) localStorage.setItem(TREE_KEY, '1');
-		else localStorage.removeItem(TREE_KEY);
+		TREE_SCREENS['bazdid-overview'] = tree;
 		const view = render(Overview);
 		await settle();
 		return view;
