@@ -1,6 +1,6 @@
 # Now
 
-**Updated: 2026-12-28 12:46 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
+**Updated: 2026-12-28 12:48 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
 The role and its limits: `docs/operations/SUPERVISOR_MANDATE.md`. The script and the mandate are in `dev` since #1390;
 FD-64 to FD-69 are in `dev` since carrier 1 (#1391).
 
@@ -43,7 +43,7 @@ How session 5 reads it, so that nobody has to guess: a counter may not stand hig
 | `steward worker 1` | no code: door by door for the rows "Members and plans", "Sign-in and staff", "Notices and inbox", "Packs and samples": the name, the file, what in `core::sdk` does the same today, or "needs `F`" | |
 | `Karbaft architecture review` | the contract between Languages and the page builder: the 19 doors read one by one, in its own window | |
 | `steward` | proof, request by request, for the nine old pull requests that look finished; closes nothing | |
-| `accounts` | the interface engine's point E, one page and a trial: a booking's day and hour as a computed read and a choice | ready: `claude/set-aside-pair` 002477f49 (second run by `CI throughput`; installing waits for the founder), #1453 6f0fb7e87 (with `13`) |
+| `accounts` | the free hours of a booking with fewer reads of the database, same answers (from v0.18.44's head, inside `appointments`) | point E: the trial is ready (`claude/booking-read-and-choice` 6e066cd9e), five questions with `F`; `claude/set-aside-pair` 002477f49 (second run by `CI throughput`; installing waits for the founder); #1453 6f0fb7e87 (with `13`) |
 
 **The watch.** Session 5 looks every hour at every session, the queue and `dev`, wakes who is silent or gives the piece to somebody else. If the time at the top of this page is older than 90 minutes, `13` does the round and `1` merges nothing new until 5 answers. `F` measures `dev` every hour on its own and reports only to the founder. `cell-design`'s table in its own file is on `claude/style-labels-own-file` (9d430e00), for line A. Open for `F`: whether "turning" is only an element in place or also a moving ground, and whether "floating" includes a breathing glow (`2`).
 
