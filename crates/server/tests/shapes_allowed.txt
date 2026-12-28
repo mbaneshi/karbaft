@@ -1,0 +1,26 @@
+# Differences from tests/shapes.txt that this release is allowed to have.
+# "+ <line>": read here, written by nothing here. "- <line>": no longer declared,
+# and what was stored with it is still read. "~ <line>": can be written here and
+# is NOT read by the release; a known gap. A trailing * matches a beginning.
+
+# Only read in this release: the block style keys `span`, `span_rows`, `stay`
+# (node::WRITES_PLACE_KEYS is off; tests/only_read.rs tries to write them).
++ page style.span*
++ page style.stay*
+# Only read: no currency but the rial is open, and a rial order carries none.
++ record shop_order.currency*
++ input shop_order*
+
+# Gaps, allowed for one reason: the channels module is in no customer's build of
+# the next release. Its records and commands are written only where the module is
+# built in and used, and the release a site goes back to does not show them.
+# names_list.rs fails when a default or deployed build would hold the module.
+~ input channels*
+~ record channels*
+# Config keys: the release refuses to start on a config that names one.
+# karb-provision writes `dashboard_languages` for a new site and `currency` for
+# a site that does not count in rial.
+~ config dashboard_languages
+~ config currency
+~ config stripe
+~ config ifthenpay

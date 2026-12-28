@@ -120,6 +120,7 @@ pub use crate::settings::{
 pub use crate::site::action::BlockAct;
 pub use crate::site::source::{BlockRead, SourceDecl, SourceQuery, SourceRead};
 pub use crate::site::{Accepts, BlockData, BlockDef, Layout, ModuleBlock, Slot, Variant};
+pub use crate::stored_shapes::WRITES_PLACE_KEYS;
 pub use crate::subscription::SubscriptionDecl;
 pub use crate::text::Lang;
 pub use crate::types::PHONE;

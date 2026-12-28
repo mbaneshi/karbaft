@@ -159,6 +159,7 @@ fn doc_schema(g: &mut SchemaGenerator) -> Schema {
     s.insert("x-label".into(), json!("محتوا"));
     s.insert("x-widget".into(), json!("blocks"));
     s.insert("x-style".into(), node::style_schema());
+    s.insert("x-style-kept".into(), json!(node::kept_keys()));
     with_catalogue(&mut s);
     s
 }
@@ -201,6 +202,7 @@ pub fn refresh_catalogue(schema: &mut Value) {
     {
         doc.extend(catalogue().map(|(k, v)| (k.to_owned(), v)));
         doc.insert("x-style".into(), node::style_schema());
+        doc.insert("x-style-kept".into(), json!(node::kept_keys()));
     }
 }
 

@@ -238,7 +238,7 @@ impl Commands {
     /// The input schema of a registered command (whether or not it is
     /// currently available); `None` for an unknown name.
     pub fn input_schema(&self, name: &str) -> Option<Value> {
-        self.by_name.get(name).map(|c| c.input_schema())
+        self.by_name.get(name).map(|c| served_schema(c.as_ref()))
     }
 
     /// `[{ name, description, permission, autonomy, visitor, input_schema }]`, sorted by name.
@@ -273,12 +273,20 @@ impl Commands {
                         "permission": c.permission(),
                         "autonomy": c.autonomy(),
                         "visitor": c.visitor(),
-                        "input_schema": c.input_schema(),
+                        "input_schema": served_schema(c),
                     })
                 })
                 .collect(),
         )
     }
+}
+
+/// A command's input schema as it is served: without what this release does
+/// not write.
+fn served_schema(c: &dyn ErasedCommand) -> Value {
+    let mut schema = c.input_schema();
+    crate::stored_shapes::hide_place_keys(&mut schema);
+    schema
 }
 
 #[cfg(test)]

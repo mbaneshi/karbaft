@@ -24,3 +24,19 @@ export function queueThemeDraft(brand, id, theme) {
 		db.close();
 	}
 }
+
+// Puts a page's document in its row by hand: the block style keys `span`,
+// `span_rows` and `stay` are drawn and no door writes them
+// (docs/architecture/STORED_SHAPES.md). Safe to repeat.
+export function storePageDoc(brand, slug, doc) {
+	const db = new DatabaseSync(join(tmpdir(), 'karb-site-e2e', brand, 'data', 'karb.db'));
+	try {
+		db.exec('PRAGMA busy_timeout = 5000');
+		const done = db
+			.prepare(`UPDATE site_page SET data = json_set(data, '$.doc', json(?)) WHERE json_extract(data, '$.slug') = ?`)
+			.run(JSON.stringify(doc), slug);
+		if (Number(done.changes) !== 1) throw new Error(`no page ${slug}`);
+	} finally {
+		db.close();
+	}
+}
