@@ -1321,6 +1321,21 @@ def check_pairs(base, head, pairs, reasons, notes=None):
                 found |= {t[1][0] for _, t in rev.path_from(module, segs) if t[0] == "ext"}
         return sorted(found - {"std", "core", "alloc", "proc_macro", "test"})
 
+    def through_globs(rev, module, asker, seen):
+        """Outside paths that a glob of an own module brings along."""
+        found = []
+        for segs, vis, _ in module.globs:
+            for _, t in rev.path_from(module, segs):
+                if t[0] == "mod" and (module is asker or rev.visible(vis, module, asker)) and id(t[1]) not in seen:
+                    seen.add(id(t[1]))
+                    for _, path, use_vis, _ in t[1].uses:
+                        if rev.visible(use_vis, t[1], asker):
+                            found += [(t[1], path) for _, x in rev.path_from(t[1], path) if x[0] == "ext"]
+                    found += [(t[1], s) for s, v, _ in t[1].globs if rev.visible(v, t[1], asker)
+                              and not any(x[0] == "mod" for _, x in rev.path_from(t[1], s))]
+                    found += through_globs(rev, t[1], asker, seen)
+        return found
+
     cache = {}
 
     def meaning(rev, module, segs, mapper):
@@ -1371,6 +1386,12 @@ def check_pairs(base, head, pairs, reasons, notes=None):
                 if called & names and t in traits_in(head, b.module):
                     if t.match is None or t.match not in traits_in(base, a.module):
                         say(f"a trait that declares a method {b.label()} calls is in scope and was not: {t.label()}")
+        if called or re.search(r"(?<!\S)(?:P )?(?:write|writeln) !", text):
+            had = {meaning(base, m, s, itself) for m, s in through_globs(base, a.module, a.module, set())}
+            had |= {meaning(base, a.module, s, itself) for _, s, _, _ in a.module.uses}
+            for m, s in through_globs(head, b.module, b.module, set()):
+                if meaning(head, m, s, partner) not in had:
+                    say(f"an outside import reached through a glob now applies: `{'::'.join(s)}` over {b.label()}")
         if outside_globs(base, a.module, itself) != outside_globs(head, b.module, partner):
             say(f"the outside glob imports around {b.label()} are not those it had")
         local_macro = any(macro and any(t[0] == "item" and t[1].kind == "macro_rules" for _, t in found)

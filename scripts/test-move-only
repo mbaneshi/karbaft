@@ -337,6 +337,10 @@ MOVED.update({
     "x4 a private field no moved code uses is made public": (
         add(W, "\npub struct Held {\n    secret: usize,\n}\n"), "no moved code accounts for",
         edit(W, "    secret: usize,", "    pub secret: usize,")),
+    "x5 an outside trait arrives through a glob of an own module": (
+        with_files(declare("core", "prelude"), put("crates/core/src/prelude.rs", "pub use std::fmt::Write;\n")),
+        "reached through a glob",
+        edit(G, "use crate::text::Lang;\n", "use crate::prelude::*;\nuse crate::text::Lang;\n")),
 })
 
 PAGE = """| Row | Where it goes | Lines | Doors | Calls |
