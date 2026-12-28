@@ -2172,21 +2172,37 @@ old_reads_config() { # old_reads_config <site> <program>
 	return 1
 }
 
-# Whether anything was written since the copy $2 was taken: the event log, and
-# what the outbox has sent or tried (going back would send it again). Prints
-# `same` only when both are as in the copy.
+# Whether anything was written since the copy $2 was taken. Every table's row
+# count and highest id, so that a write nobody thought of is seen; and the
+# content of the event log and the outbox. Sign-ins and visit counts may differ,
+# and so may what the upgrade and its backup write themselves. Prints `same`,
+# or `written` and the tables.
 written_since() { # written_since <data dir> <copy>
 	local tmp rc=0
 	tmp=$(mktemp -d "$KARB_STATE/.karb-way.XXXXXX") || return 1
 	cp "$1/karb.db" "$tmp/now.db" || rc=1
 	if [[ -e $1/karb.db-wal ]]; then cp "$1/karb.db-wal" "$tmp/now.db-wal" || rc=1; fi
 	cp "$2" "$tmp/before.db" || rc=1
-	((rc != 0)) || "$KARB_PYTHON" -I -c 'import sqlite3, sys
+	((rc != 0)) || "$KARB_PYTHON" -I -c 'import re, sqlite3, sys
+MAY = r"sessions|end_user_session|visit_.*|pageview_.*|_sqlx_migrations|backup_mark"
 def marks(path):
     db = sqlite3.connect(path)
-    return (sorted(db.execute("SELECT id FROM event_log")),
-            sorted(db.execute("SELECT id, status, attempts FROM outbox")))
-print("same" if marks(sys.argv[1]) == marks(sys.argv[2]) else "written")' "$tmp/now.db" "$tmp/before.db" || rc=1
+    out = {}
+    for name, sql in db.execute("SELECT name, sql FROM sqlite_master WHERE type = \"table\"").fetchall():
+        if re.fullmatch(MAY, name) or (sql or "").startswith("CREATE VIRTUAL"):
+            continue
+        top = "1" if "WITHOUT ROWID" in (sql or "") else "rowid"
+        mark = db.execute("SELECT count(*), max(%s) FROM \"%s\"" % (top, name)).fetchone()
+        if mark[0]:
+            out[name] = mark
+    for name, query in (("event_log", "SELECT id FROM event_log"), ("outbox", "SELECT id, status, attempts FROM outbox")):
+        rows = sorted(db.execute(query))
+        if rows:
+            out[name] = rows
+    return out
+now, before = marks(sys.argv[1]), marks(sys.argv[2])
+changed = sorted(t for t in set(now) | set(before) if now.get(t) != before.get(t))
+print("written " + ", ".join(changed) if changed else "same")' "$tmp/now.db" "$tmp/before.db" || rc=1
 	rm -rf "$tmp"
 	return "$rc"
 }
@@ -2267,8 +2283,11 @@ cmd_rollback() {
 		(need_guard "$site") || close_for_a_person "$site" "it cannot go back by itself: $WHY"
 		lock_upgrade "$site" -w 60 || die "another run holds $(upgrade_lock "$site")"
 		"$SYSTEMCTL" stop "karb@$site.service" || true
-		[[ $(written_since "$(data_dir "$site")" "$pre") == same ]] ||
-			close_for_a_person "$site" "it cannot go back by itself: $WHY; and something was written since the backup, or it could not be read"
+		at=$(written_since "$(data_dir "$site")" "$pre") || at=''
+		if [[ $at != same ]]; then
+			[[ $at != written\ * ]] || at="something was written since the backup (${at#written })"
+			close_for_a_person "$site" "it cannot go back by itself: $WHY; and ${at:-what was written since the backup could not be read}"
+		fi
 		say "$site: $WHY; nothing was written since the backup, so going back with it loses nothing"
 		how=--with-backup
 	fi
