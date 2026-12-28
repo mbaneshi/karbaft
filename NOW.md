@@ -1,6 +1,6 @@
 # Now
 
-**Updated: 2026-12-28 10:56 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
+**Updated: 2026-12-28 11:00 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
 The role and its limits: `docs/operations/SUPERVISOR_MANDATE.md`. The script and the mandate are in `dev` since #1390;
 FD-64 to FD-69 are in `dev` since carrier 1 (#1391).
 
@@ -23,10 +23,10 @@ How session 5 reads it, so that nobody has to guess: a counter may not stand hig
 
 | Who | Now | Then |
 |---|---|---|
-| `contract-crate` | the owner's door is put aside for the founder, but made ready (`F`, 10:38): second run by `13`, the change to the language count taken out into its own branch, the three added reads named; one question instead of three | row "Tasks and colleagues' work": closed doors that need no new name |
+| `contract-crate` | the owner's door is put aside for the founder, but made ready (`F`, 10:38): second run by `13`, the change to the language count taken out into its own branch, the three added reads named; one question instead of three | row "Tasks and colleagues' work", then "Files" (and the one door of "Languages"): closed doors that need no new name |
 | `mcp` | P1: `Caller` comes, one dead SDK name goes (`F` agrees: dead by the compiler, not by search; `SourceRead` only after asking `modular`; both named in the commit); `F`'s three earlier points | row "Keys and MCP" |
 | `shop` | its eight test parts for every version; its own file made ready on top of the owner's door, so that one yes moves both | row "Search engines": closed doors first |
-| `provision-fixes` | row "Offers and demo links" | row "Members and plans", doors only |
+| `provision-fixes` | row "Offers and demo links" | `claude/leave-members-1`: the few doors of "Members", "Sign-in" and "Packs" that close today |
 | `modular` | the map's second reading; the trial of a new module on `dev` | row "Content plan" |
 | `steward worker 2` | row "Visitor numbers", doors only | row "Notices and inbox", doors only |
 | `module-db`, `module-texts` | as written further below. `module-texts-1` is live, `-2` to `-5` and `module-db-1` are in v0.18.42, `-6` to `-12` are joined next. **The list `WHOLE_FILES` in `moduleTextsInShared.test.ts` stays as in `dev`, also when its file is gone; no guard's list or definition is touched.** `module-db`: the page READ-SHAPE.md (84e60228a) is very good and lies with `F`, then the founder; **no kernel name is built before that.** Until then: every raw call that goes without a new name, small pieces from `dev` 67052936f; if none is left, the 5 calls where the server only has to pass a `Read` (aliases, seo), as far as they need no new name; if that is empty too, say so in one line and take the row "Studio" of LEAVES.md, closed doors only | from now on several modules in one branch, one commit each: every branch costs a pull request and a run |
@@ -41,7 +41,7 @@ How session 5 reads it, so that nobody has to guess: a counter may not stand hig
 | `steward worker 3` | **THE REVIEWER. Builds nothing.** Runs everything on `dev`, all 22 parts, not only what changed: now on 67052936f, then after every two or three merges | a red holds the queue: `1` looks at its last result before each merge |
 | `7` | watches the rule above: did anything since 2d894e94a loosen, remove or redefine a test, counter, measure or picture? In `dev` and in every branch of the queue | review of `scripts/move-only` |
 | `steward worker 1` | no code: door by door for the rows "Members and plans", "Sign-in and staff", "Notices and inbox", "Packs and samples": the name, the file, what in `core::sdk` does the same today, or "needs `F`" | |
-| `Karbaft architecture review` | reading only, nothing pushed: the same for "Files" and "Languages", in its own window | |
+| `Karbaft architecture review` | done: 34 dashboard faults and the doors of "Files" and "Languages", in its own window; nothing pushed | |
 | `steward` | proof, request by request, for the nine old pull requests that look finished; closes nothing | |
 | `accounts` | #1453 (the program doesn't depend on file times) for a second run | a pack with a second language in there-and-back: adds a check, takes none away |
 
@@ -282,6 +282,21 @@ the other, neither is in `dev`. `claude/home-pack-on-dev` is out of date, but ho
 something is missing that exists in your source, touch the crates' `lib.rs` and `main.rs` and build again.
 Before any run whose result counts: `git ls-files -z crates themes | xargs -0 touch -c`. Faults planted on purpose go into a target folder of their own.
 
+## For `module-db`: `F`'s six points on READ-SHAPE.md
+
+Work them into the page on `claude/module-db-2`; still no code and no kernel name before the founder's yes. Facts from `dev` 67052936f, read by session 5.
+
+1. `count` on `Records`: yes. Already so in ee3b5b015 (`F` had read 84e60228a). Sum, minimum and maximum stay out until something real needs them.
+2. **The most important one for years: `Find` is data, not only a Rust builder.** The same shape with serde, so that a page document, the assistant's read and the MCP door write the same thing. Before the name is final the page says how `Find` relates to the filters that exist: `where` of a page binding (`core/site/source.rs`, `SourceQuery`: equality on declared names, literal values, a limit), `where` of the assistant's find (`core/entity/agent_read.rs`, `FindIn`: a map, a limit, which rows), and `GET /v1/entities/{type}` (`server/api/entities.rs`, `ListQuery`: search, after, limit, sort; no filter by field today). They become one shape. Name what already saved pages hold: a stored `where` must stay readable as it is.
+3. `Hook`: no name of its own, unless it allows or forbids something `Tx` does not. If `Tx` already has the module's list of types, a hook takes `&mut Tx`, or `&mut impl Records` when it only reads. If there is a difference, write it in one line, and then the name may stay. (To check: a hook also runs for the generated commands, which do not go through a module's `Tx`.)
+4. Add `IN` and "is empty / is not empty": both join with AND and need no expression language. `OR`, `LIKE`, joins and chosen columns stay out. Say how many of the 25 reads left outside come back with these two.
+5. Order: `created_at`, then `id`, is good and final. For every query without an order that is replaced: first a test that pins today's winner, then the rewrite. Those that break ties by `rowid` stay outside for now.
+6. Two limits to write on the page: `conn()` stays, accepted as a step (a module is confined only when the counter of raw calls is zero; this step only lowers it). And `Records` is for the module's own code; a read shown to a person, the assistant or a visitor takes the same `Find`, but with the right of the caller (`Caller`) and personal fields covered. One filter, two doors; they are not mixed.
+
+A small proposal of `F`: a typed method on the same trait (`get_as::<E>(id)` with `E::TYPE`), without a new SDK name.
+
+When the page is changed: one Handover line for 5. Meanwhile the raw calls that need no new name go on.
+
 ## Waiting for the founder
 
 One line each, for their return at about 18:30. Add yours by a `Handover` line for: 5.
@@ -302,7 +317,7 @@ One line each, for their return at about 18:30. Add yours by a `Handover` line f
 14. The proof of the way back on the real program: today it stops, because production has no `mcp` module. `accounts` proposes a named result "not in these programs"; it changes a check, so it waits (`docs/operations/2026-12-29-where-the-proof-is-made.md`).
 15. Setting 255 old items on the project board to "parked" (the steward).
 16. The 96 untracked files in the main folder: 60 to the recovery repository, 19 to look at, 17 stay (session 4's list).
-20. A small read for modules, the next big step against raw database calls: two names (`Records`, `Find`) take up to 72 of 375 calls away, a third (`Hook`) 7 more, a server change 5 more. `docs/module-db/READ-SHAPE.md` on `claude/module-db-2`; `F` reads it first.
+20. A small read for modules, the next big step against raw database calls: two names (`Records`, `Find`) take up to 72 of 375 calls away. `F` has read it (28 Dec, about 11:00): the cut is right, with six points; `module-db` works them into the page, then one question to the founder.
 17. The new definition of Karbaft: its text did not arrive with the message of 10:48; best pasted whole in session 3's window. Everything else is prepared (`docs/new-definition` 7333b4caf: every place, the Iranian rules moved word for word). One question with it: does "Persian-first, Jalali everywhere, e-invoicing" go under the Iranian lane as a whole (session 5's view: yes, a site in Portugal is neither), or only the e-invoicing sentence?
 18. Existing tests that expect something else afterwards (found by `7`; nothing hidden in them): a) the header in a pack: the plan names the header where it said "kept"; b) focus stays on a waiting button, #1429: the button is announced as unavailable, no longer switched off, and one shows a spinner; c) line A: a single element may have a surface of its own, so the test that refused it goes; d) P1: a filter in the safety test of what a visitor may run.
 19. One guard's list follows a moved file (`charges.ts`): the list was left as it is; to be decided whether a gone file's name may leave it.
