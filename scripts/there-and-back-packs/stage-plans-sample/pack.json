@@ -1,0 +1,152 @@
+{
+ "id": "stage-plans-sample",
+ "version": 1,
+ "layout": true,
+ "modules": [
+  "leads"
+ ],
+ "theme": {
+  "preset": "custom",
+  "primary": "#1F4E79",
+  "accent": "#D9822B",
+  "look": "soft",
+  "type_pair": "vazirmatn",
+  "roundness": "soft",
+  "density": "comfortable",
+  "motion": "subtle",
+  "derivation_version": 1
+ },
+ "site": {
+  "name": "کارگاه نمونه",
+  "tagline": "متن نمونه برای آزمایش",
+  "show_tagline": true,
+  "primary_color": "#1F4E79"
+ },
+ "pages": [
+  {
+   "slug": "home",
+   "title": "خانه",
+   "published": true,
+   "doc": {
+    "sections": [
+     {
+      "blocks": [
+       {
+        "id": "scene",
+        "type": "stage",
+        "props": {
+         "label": "سه نمای ساختگی",
+         "arrange": "fan"
+        },
+        "children": [
+         {
+          "id": "s1",
+          "type": "frame",
+          "variant": "phone",
+          "props": {
+           "label": "نمای ساختگی یکم"
+          },
+          "children": [
+           {
+            "id": "s1-img",
+            "type": "image",
+            "props": {
+             "image_src": "/static/samples/room.svg",
+             "image_alt": "نمای ساختگی یکم"
+            }
+           }
+          ]
+         },
+         {
+          "id": "s2",
+          "type": "frame",
+          "variant": "phone",
+          "props": {
+           "label": "نمای ساختگی دوم"
+          },
+          "children": [
+           {
+            "id": "s2-img",
+            "type": "image",
+            "props": {
+             "image_src": "/static/samples/room.svg",
+             "image_alt": "نمای ساختگی دوم"
+            }
+           }
+          ]
+         },
+         {
+          "id": "s3",
+          "type": "frame",
+          "variant": "phone",
+          "props": {
+           "label": "نمای ساختگی سوم"
+          },
+          "children": [
+           {
+            "id": "s3-img",
+            "type": "image",
+            "props": {
+             "image_src": "/static/samples/room.svg",
+             "image_alt": "نمای ساختگی سوم"
+            }
+           }
+          ]
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "slug": "contact",
+   "title": "تماس",
+   "published": true,
+   "doc": {
+    "sections": [
+     {
+      "blocks": [
+       {
+        "id": "contact",
+        "type": "form",
+        "props": {
+         "title": "فرم نمونه",
+         "target": "lead",
+         "submit_label": "ارسال"
+        }
+       }
+      ]
+     }
+    ]
+   }
+  }
+ ],
+ "posts": [
+  {
+   "slug": "nemuneh",
+   "title": "نوشتهٔ نمونه",
+   "body": "متن نوشتهٔ نمونه.",
+   "published": true
+  }
+ ],
+ "plans": [
+  {
+   "slug": "sample-small",
+   "name": "طرح کوچک نمونه",
+   "description": "طرح ساختگی برای آزمایش",
+   "price_rial": 1500000,
+   "duration_days": 30,
+   "position": 1
+  },
+  {
+   "slug": "sample-large",
+   "name": "طرح بزرگ نمونه",
+   "description": "طرح ساختگی برای آزمایش",
+   "price_rial": 4500000,
+   "duration_days": 90,
+   "position": 2
+  }
+ ]
+}

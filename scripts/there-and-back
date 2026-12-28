@@ -143,6 +143,7 @@ for d in (etc, lib / "sites", lib / "versions", data, backups): d.mkdir(parents=
 def free_port():
     with socket.socket() as s: s.bind(("127.0.0.1", 0)); return s.getsockname()[1]
 PORT = free_port()
+sample_port = free_port()
 BASE = f"http://127.0.0.1:{PORT}"
 cfg = etc / "site.toml"
 def config(path, folder, port):
@@ -394,6 +395,54 @@ def languages_of(folder):
     for lang, posts in pack.get("posts_in", {}).items():
         for post in posts: words[f"/{lang}/blog/{post['slug']}"] = post["title"]
     return words
+def walk_blocks(node):
+    if isinstance(node, dict):
+        if node.get("type"): yield node
+        for v in node.values(): yield from walk_blocks(v)
+    elif isinstance(node, list):
+        for v in node: yield from walk_blocks(v)
+# What one of the own packs holds that no shipped pack does: plans on sale, a stage, a public sample.
+plan_names, stage_words, sample_dir, sample_cfg = [], [], top / "sample", top / "sample.toml"
+def put_on_sale():
+    for row in q("SELECT id, version, slug, name, description, price_rial, duration_days, quotas, position FROM plan"):
+        keys = ("id", "version", "slug", "name", "description", "price_rial", "duration_days", "quotas", "position")
+        plan = dict(zip(keys, row), active=True)
+        plan["quotas"] = json.loads(plan["quotas"])
+        command("plans.save", plan)
+def make_sample(folder):
+    """A copy of the site the old program made, switched to a public sample. It is served in turn by the
+    program of each step, so the old one reads what the new one left."""
+    shutil.copytree(data, sample_dir)
+    config(sample_cfg, sample_dir, sample_port)
+    r = run(OLD, "pack", "apply", "--config", str(sample_cfg), "--pack", str(folder), "--public-sample")
+    check("old: a copy of the site is made a public sample", r.returncode == 0, r.stderr[-300:])
+def check_sample(step, program):
+    leads = lambda: q("SELECT count(*) FROM " + q("SELECT name FROM sqlite_master WHERE type = 'table' AND name LIKE '%lead' ORDER BY length(name)")[0][0], db=sample_dir / "karb.db")[0][0]
+    at["url"] = f"http://127.0.0.1:{sample_port}"
+    log = open(top / "sample.log", "a")
+    p = subprocess.Popen([program, "serve", "--config", str(sample_cfg)], stdout=log, stderr=log)
+    try:
+        up = wait_up()
+        status, _, page_ = http("GET", "/contact", ip="198.51.100.9") if up else (0, None, "")
+        check(f"{step}: the public sample says above its form that nothing is sent", status == 200 and "sample-closed" in page_, status)
+        before = leads()
+        if up: http("POST", "/f/contact/contact", form=owner.fill_form(page_, "contact", "contact", 40) or {"name": "x"}, ip="203.0.113.40")
+        check(f"{step}: the public sample keeps nothing a visitor sends", up and leads() == before, (before, leads()))
+    finally:
+        p.terminate(); p.wait(30); log.close()
+        at["url"] = BASE
+def check_own(step, program):
+    check_languages(step)
+    if plan_names:
+        status, _, page_ = http("GET", "/plans", ip="198.51.100.9")
+        missing = [n for n in plan_names if n not in page_]
+        check(f"{step}: the plan page lists the plans on sale", status == 200 and not missing, (status, missing))
+    if stage_words:
+        status, _, page_ = http("GET", "/", ip="198.51.100.9")
+        missing = [w for w in stage_words if w not in page_]
+        check(f"{step}: the stage shows every frame", status == 200 and "l-stage" in page_ and not missing, (status, missing))
+    if sample_dir.is_dir(): check_sample(step, program)
+
 def check_languages(step):
     if not language_words: return
     wrong = {}
@@ -430,9 +479,16 @@ try:
         check("old: the pack's translations are imported", r.returncode == 0, (r.stdout + r.stderr)[-600:])
         language_words.update(languages_of(own))
         language_seeds.extend(language_words)
+    if own.is_dir():
+        content = json.loads((own / "pack.json").read_text())
+        plan_names.extend(p["name"] for p in content.get("plans", []))
+        if plan_names: language_seeds.append("/plans")
+        stage_words.extend(f["props"]["label"] for b in walk_blocks(content["pages"]) if b["type"] == "stage" for f in b["children"])
+        if (own / "public-sample").is_file(): make_sample(own)
     systemctl("start", "karb@site.service")
     if not wait_up(): raise SystemExit("there-and-back: the old program does not serve")
     cookie = login()
+    put_on_sale()
 
     def page(slug, title, blocks=()):
         doc = {"sections": [{"blocks": [{"id": "hero", "type": "hero", "props": {"title": title}}, *blocks]}]}
@@ -490,7 +546,7 @@ try:
     else: skip(f"orders ({why})")
     check("old: two proposals and two changesets are waiting", waiting(), statuses())
     check("old: a kept-back change is not on the site", not shows("one") and not shows("two") and not questions() & {"پرسش تأییدشده", "پرسش ردشده"})
-    check_languages("old")
+    check_own("old", OLD)
     old_pages = crawl()
     check("old: the event chain verifies", audit(OLD)[0] == 0, audit(OLD))
 
@@ -505,7 +561,7 @@ try:
     systemctl("start", "karb@site.service"); wait_up()
     cookie = login()
     same_pages("up", old_pages, crawl(), markup_may=True)
-    check_languages("2")
+    check_own("2", NEW)
     check("up: all four approvals are still waiting", waiting(), statuses())
     systemctl("stop", "karb@site.service")
     shutil.copytree(data, top / "copy-still-waiting")
@@ -658,7 +714,7 @@ try:
     check("back: sign-in is as it was before the update", bool(login()) and not login(PW2))
     cookie = login()
     same_pages("back", old_pages, crawl())
-    check_languages("back")
+    check_own("back", OLD)
     check("back: all four approvals are waiting again", waiting(), statuses())
     slugs = {i["data"]["slug"] for i in entities("page")}
     title_two = next(i["data"]["title"] for i in entities("page") if i["data"]["slug"] == "two")
@@ -699,7 +755,7 @@ try:
     check("karb-ctl restore succeeds", ctl("restore", "site", pre) == 0)
     cookie = login()
     same_pages("restore", old_pages, crawl())
-    check_languages("restore")
+    check_own("restore", OLD)
     check("restore: all four approvals are waiting again", waiting(), statuses())
     check("restore: audit verify", audit(OLD)[0] == 0, audit(OLD))
     now = files(data)
@@ -873,7 +929,7 @@ try:
     check("6: karb-ctl rollback succeeds", ctl("rollback", "site") == 0)
     check("6: the old program runs and serves", os.readlink(lib / "sites" / "site").endswith(f"karb-{TAG}") and wait_up())
     check("6: the page made after the update answers", http("GET", "/kept", ip="198.51.100.9")[0] == 200)
-    check_languages("6")
+    check_own("6", OLD)
     cookie = login()
     check("6: the owner signs in", bool(cookie))
     broken, asked = owner.read_api(http, type("S", (), {"cookie": cookie}))
