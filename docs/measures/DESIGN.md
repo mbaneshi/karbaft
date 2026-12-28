@@ -1,0 +1,41 @@
+# A measure for each thing that opens (2026-12-28). One page, for sv and F.
+
+A site has no browser. So a measure is either **proved from the data** (Rust, at saving) or **needs a drawn page**.
+
+| Measure | From the data, at saving | Needs a drawn page | Opens |
+|---|---|---|---|
+| **Text readable** | solid pairs (today, `PAIRS`); see-through surface over the worst ground (**built**, below); a free gradient, bounded by its stops | text straight on a photo or video with no surface under it: refused by rule rather than looked at | free colour, gradient, glass |
+| **Text not covered** | only if the format makes it so: text always above see-through and decoration, and two text boxes never placed freely over each other | any free position or negative margin: text height depends on font, width and words | canvas, layers, free values |
+| **Phone width** (360 px) | each free value inside bounds that cannot overflow: no fixed width above 360, no unbroken box | wrapping of real words, and everything the bounds do not cover | free values, canvas, fonts |
+| **Weight of the page** | bytes of the HTML, CSS and script as rendered in Rust, plus stored sizes of fonts, pictures and video; script already has its 2,048 ceiling | nothing | fonts, video, later code |
+| **Glass on a cheap phone** | a budget: how many blurred surfaces, their radius, none animated | frame time, and only on a real phone: a desktop browser slowed down is a guess | glass, endless motion |
+
+**Where each runs.** Data measures: in the kernel, in the one save path, so the editor, API, packs and assistant all
+meet it. Drawn measures, three places, none complete: (a) CI, over the shipped blocks and presets with long Persian
+text at 360 px: proves our parts, not an owner's page; (b) the editor's own browser: sees the real page, but a save
+by API or assistant skips it and the result cannot be trusted as proof; (c) a browser on another machine (the control
+room): complete, a new piece to run, and on-premises sites may not reach it. **Suggested:** a and the data rules first.
+
+**A failed measure: the founder chooses. Not decided here.**
+
+| | Refuse at saving | Publish with a warning |
+|---|---|---|
+| Visitor | never meets unreadable text | may |
+| Owner and assistant | stopped until fixed; the message must name the nearest value that passes | free; warnings get ignored |
+| Old pages when a measure tightens | need a rule: keep what is stored, refuse only new | nothing breaks |
+
+## Built: see-through surfaces (`theme/see_through.rs`)
+A browser paints `a·surface + (1−a)·ground` per channel, so **every** ground, blurred or not, lies between the
+surface over black and over white. Two numbers decide the worst contrast. `least_alpha` gives the value to offer.
+It stays a safe bound when see-through layers are stacked (the lower ones are just another ground).
+Presets (5, light and dark), least opacity of a raised surface for 4.5:1: **default text 53–65%, muted 83–84%,
+brand 56–78%**. Muted text does not belong on glass.
+
+**Does not cover:** see-through *text*; blending other than the normal one; the hand-written `rgba()` values in theme
+CSS. **Nothing calls it yet:** no stored value is see-through today.
+
+## The seam with F (to settle)
+1. A surface in the free format is **a colour and an opacity, as two values**, with its text colour known with it.
+2. Text always draws above see-through and decorative layers, by the format, not by a number the owner types.
+3. A gradient is a list of stops; free sizes are numbers in a closed set of units with stated bounds.
+4. Blend modes and filters that change what lies under text are not in the first format.
