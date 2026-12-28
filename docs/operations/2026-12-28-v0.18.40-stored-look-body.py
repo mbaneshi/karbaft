@@ -65,12 +65,16 @@ if WHEN == "after": row("1 after the upgrade, before planting"); plant(); row("2
 else: row("2 after the upgrade")
 planted_version = q("SELECT max(version) FROM document_version WHERE kind = 'settings:theme'")[0][0]
 look("3 opened on new"); row("3 after opening")
-save("4 save on new"); row("4 after saving"); look("4 after saving")
-revert("4b history", planted_version); row("4b after the history restore")
-if WAY == "rollback": ok_ = ctl("rollback", "site") == 0
-else: ok_ = ctl("upgrade", "site", OLD, "old") == 0
+if not NOSAVE:
+    save("4 save on new"); row("4 after saving"); look("4 after saving")
+    revert("4b history", planted_version); row("4b after the history restore")
+code = ctl("rollback", "site") if WAY == "rollback" else ctl("upgrade", "site", OLD, "old")
+info(f"DO karb-ctl exit code {code}")
+ok_ = code == 0
 info(f"DO way back {WAY}: succeeded {ok_}; program now {os.readlink(lib / 'sites' / 'site').rsplit('/', 1)[1]}")
 assert ok_, "the way back failed"
 cookie = login()
 row("5 after going back"); look("5 old again")
 info(f"audit verify (old): {audit(OLD)}")
+for line in [x for x in (top / "serve.log").read_text().splitlines() if "theme settings unreadable" in x][-1:]: info("old program log: " + re.sub(r"\x1b\[[0-9;]*m", "", line)[:300])
+if NOSAVE: save("6 extra: the owner saves on the old program"); row("6 after that save"); look("6 after that save")
