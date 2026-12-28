@@ -29,3 +29,9 @@ On batch/bundle-5 (1e2118ab0) with the lock and the rehearsal joined (28 Decembe
 `upgrade` passes in 11 of 11 packs; `there_and_back` fails in 11 and the rehearsal fails, each naming what going
 back loses. With those losses taken out the rehearsal's log reads as passed: no line of it is unknown to the
 lock. A full run takes about 8 minutes on 4 cores.
+
+`scripts/there-and-back --pack=restaurant` of claude/lane-f-read-only-styles 6e2b2effc, not yet joined: 90 passed,
+0 failed, 2 not tried; the old program reads everything. Step 5: with a `currency` line `karb-ctl rollback` exits 1
+and the site is down (that branch's karb-ctl; claude/cut-proof-rollback was not tried). The way back still lists
+what it loses, and the lock reads that list as failed. When it is joined here, its renamed steps go into
+`release-steps.txt` and its skip "the assistant adding a key" needs a decision: today it closes the lock.
