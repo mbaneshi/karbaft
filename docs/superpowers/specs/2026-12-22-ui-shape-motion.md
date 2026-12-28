@@ -233,6 +233,8 @@ Its cost would be 78 bytes for a step's keyframes, once, and about 160 bytes for
 
 **Refused, as data and as a request.** An endless loop without a control on the page that stops it. A row that scrolls by itself (a moving carousel, a ticker). A surface whose colours or pattern keep flowing. A small film of the product made of moving cursors, typed lines and dropping notes: that is a recording, and belongs in a `frame` as a picture. Anything that blinks. A loop on text.
 
+> *lifted, 28 December 2026, FD-80: this default is no longer a refusal; the rule is now "allowed, with measuring" (FD-80, `docs/architecture/reviews/2026-12-07-fable/FOUNDER_DECISIONS.md`). The text above stays as written.*
+
 **Why nothing is built.** The four loops in the sketches are a breathing glow behind a hero, a flowing ribbon, a looping film of the product and a slowly drifting row of thumbnails. Each is on the refused list or needs a surface that moves. None is a `float` or a `pulse`, so the steps above would enter the kernel with no consumer, and the kernel takes a primitive from two.
 
 ---
