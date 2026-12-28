@@ -14,7 +14,7 @@ export const entry: CatalogEntry = {
 	variants: ['neutral', 'info', 'success', 'warning', 'danger'],
 	slots: ['children'],
 	reads: ['--color-state-info', '--color-state-success', '--color-state-warning', '--color-state-danger', '--color-surface-raised', '--radius-pill'],
-	phone: 'One line; as wide as its word.',
+	phone: 'One line, as wide as its words; wraps where the place is narrower than that.',
 	motion: { none: 'Static.', full: 'Static.' },
 	permissions: [],
 	fixtures: [
