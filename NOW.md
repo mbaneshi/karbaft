@@ -1,6 +1,6 @@
 # Now
 
-**Updated: 2026-12-28 06:38 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
+**Updated: 2026-12-28 06:39 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
 The role and its limits: `docs/operations/SUPERVISOR_MANDATE.md`. The script and the mandate are in `dev` since #1390;
 FD-64 to FD-69 are in `dev` since carrier 1 (#1391).
 
@@ -35,14 +35,14 @@ evolvable platform is." Row FD-73 on `docs/fd-73-debt-first`.
   A reference, never an instruction or an approval; no secrets, customer names or weaknesses in it. Nothing is sent into a session; the trusted-device rule stays.
 - The five laws (Fact, Act, Mandate, Goal, Boundary) order and judge the work. Which primitives the kernel has is still open: `F` has written a page with eleven, the founder is reading it. **Until then its names are only labels for sorting work**, in the table "What each piece serves".
 
-## What each piece serves (28 December, 06:42; `F` proposed the table, session 5 keeps it)
+## What each piece serves (28 December, 06:41; `F` proposed the table, session 5 keeps it)
 
 Labels for sorting, not a decision about the kernel. **Every piece names its row in its first commit message, `Serves: ROW`.** A new idea that fits no row waits. Not parked for lack of a row: a fault, a
 customer's data, the law, access and servers; they have their own rows below.
 
 | Row | Owner now | Branch | State, and what it waits for |
 |---|---|---|---|
-| who | 6, with `provision-fixes` | `refactor/visitor-form-step` | reaches a module's command with the form step, shop first, 29th 20:00. A signed-in member: only its place is kept free; whether a booking makes a member is the founder's |
+| who | 6, with `provision-fixes` | `refactor/visitor-form-step` | reaches a module's command with the form step, shop first, 29th 20:00; **as a value in the call, nothing new is stored**. Joining the four places where people are kept waits for "change of shape". A signed-in member: only its place is kept free; whether a booking makes a member is the founder's |
 | record | nobody | | works; ready constraints between records are missing. After the pattern of booking and shop |
 | command | 6, `mcp` | `refactor/visitor-form-step`, `claude/job-only-commands` | who may call it: a set, same names as "who" |
 | authority | nobody | | yes/no and approval exist; limit, end date and passing on don't. After "who" |
@@ -51,7 +51,7 @@ customer's data, the law, access and servers; they have their own rows below.
 | time | `mcp` | | works with the rights its module declares; the ledger calls every such actor "system". Count first, 31st 12:00 |
 | port | nobody | | works |
 | catalogue of abilities | 3 | `refactor/registration-per-module` | works; each module registers in its own function, 29th 16:00 |
-| change of shape | `engine-spec` | | missing. Design and one trial on an invented price field, after its count of raw queries; F reads. Nothing new is stored in `dev` |
+| change of shape | `engine-spec` | | missing, and **its design comes before anything about people is stored anew**: one page for F 30th 18:00, then a trial on an invented price field, 1 January 18:00. Nothing of it in `dev` |
 | claim on a resource | nobody | | two of them today, the wallet's hold and booking's slots. Trial later: a shop's stock |
 | **move 1:** a module's work leaves the server | 6 | `refactor/owner-work-train`, `refactor/visitor-form-step` | booking and shop are the pattern; no other module moves before it stands |
 | **move 2:** its tests stand beside it | `contract-crate` | `claude/tests-beside-booking` | 30th 12:00 |
@@ -174,7 +174,7 @@ Base: `train/v0.18.36` `9ca369a13`. Verdicts by 28th, 14:00, in `docs/old-prs/AR
 |---|---|---|---|
 | looks and blocks | 2 | #924 and #883 done on `local/look-join`; #986 #1007 #950 #1013 #1008 #876: pictures first, the founder picks | `local/look-join` |
 | kernel and registration | 3 | the split of `app.rs` and `public.rs` was measured and saves no conflict (19 / 19, 22 / 22), so it does not go in. Instead each module registers in its own function, 29th, 16:00 (`refactor/registration-per-module`). Verdicts on #828 #1009 #1003 with F | `refactor/registration-per-module` |
-| message queue and reminders | `ent-org` | #972 #987 #978 #984 #1001 #1006, one chain on #972. Corrected 28th, 06:42: #972 stores nothing new, #978 and #984 add a table (`appointments_queued`), and all six add names to the sdk; so `F` reads the names and the founder is asked before `dev` | `claude/old-prs-messages` |
+| message queue and reminders | `ent-org` | #972 #987 #978 #984 #1001 #1006, one chain on #972. Corrected 28th, 06:41: #972 stores nothing new, #978 and #984 add a table (`appointments_queued`), and all six add names to the sdk; so `F` reads the names and the founder is asked before `dev` | `claude/old-prs-messages` |
 | sign-in and setup link | `provision-fixes` | #933 #797 #801; the setup link without a column replaces #797 | `claude/old-prs-sign-in` |
 | files, pictures, documents | `export` | #956 #1083 #1408 (red in lint and tests) | `claude/old-prs-files` |
 | a site from its home | `cell-spec` | #892 #1177 #1024 | `claude/old-prs-home` |
