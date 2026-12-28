@@ -1,5 +1,5 @@
 use super::{SettingsError, SettingsStore};
-use crate::command::{Autonomy, Command, CommandError};
+use crate::command::{Autonomy, Command, CommandError, Commands};
 use crate::ctx::Ctx;
 use async_trait::async_trait;
 use schemars::JsonSchema;
@@ -8,13 +8,18 @@ use serde_json::Value;
 
 /// `settings.update`: delegates to the store, which owns optimistic locking,
 /// the single transaction, revision, event-log row and the event after commit.
-pub struct UpdateSettings {
-    store: SettingsStore,
-}
+pub struct UpdateSettings(SettingsStore);
 
 impl UpdateSettings {
     pub fn new(store: SettingsStore) -> UpdateSettings {
-        UpdateSettings { store }
+        UpdateSettings(store)
+    }
+}
+
+impl SettingsStore {
+    /// Saving a group: the store's own command.
+    pub fn register_commands(&self, commands: &mut Commands) {
+        commands.register(UpdateSettings(self.clone()));
     }
 }
 
@@ -45,10 +50,8 @@ impl Command for UpdateSettings {
         ctx: &Ctx,
         input: UpdateSettingsInput,
     ) -> Result<UpdateSettingsOutput, CommandError> {
-        let version = self
-            .store
-            .put(ctx, &input.group, input.value, input.version)
-            .await?;
+        let saved = self.0.put(ctx, &input.group, input.value, input.version);
+        let version = saved.await?;
         Ok(UpdateSettingsOutput { version })
     }
 }

@@ -702,48 +702,25 @@ pub fn module_features(modules: &[Box<dyn Module>]) -> anyhow::Result<BTreeSet<S
     Ok(keys)
 }
 
-/// Decides one module's switch and writes it, with its event, when it
-/// changed: at boot, and whenever an entitlement changes. `turn_on` also
-/// undoes an owner's disable (they have just bought the module).
-async fn settle(
+/// `(enabled, reason)` as stored; `None`: never decided.
+async fn switch_row(
+    tx: &mut sqlx::SqliteConnection,
+    id: &str,
+) -> anyhow::Result<Option<(i64, Option<String>)>> {
+    let sql = "SELECT enabled, reason FROM site_modules WHERE module = ?";
+    let row = sqlx::query_as(sql).bind(id).fetch_optional(tx).await?;
+    Ok(row)
+}
+
+/// Writes one module's switch over what stood there, with its event.
+async fn write_switch(
     tx: &mut sqlx::SqliteConnection,
     ctx: &Ctx,
     command: Option<&str>,
-    manifest: &Manifest,
-    caps: &Capabilities,
-    entitled: &Entitled,
-    turn_on: bool,
-) -> anyhow::Result<(bool, Option<String>)> {
-    let id = &manifest.id;
-    let row: Option<(i64, Option<String>)> =
-        sqlx::query_as("SELECT enabled, reason FROM site_modules WHERE module = ?")
-            .bind(id)
-            .fetch_optional(&mut *tx)
-            .await?;
-    let automatic = |r: &str| r.starts_with("capability.missing:") || r.starts_with("entitlement.");
-    let missing = manifest.requires.iter().find(|r| !caps.has(r));
-    let state = match (row.clone(), missing) {
-        // an owner's disable is kept as is, so it outlives a capability blip
-        (Some((0, None)), Some(_)) => (false, None),
-        // otherwise a missing capability wins, whatever the row says
-        (_, Some(cap)) => (false, Some(format!("capability.missing:{cap}"))),
-        (None, None) => (true, None),
-        // capability or entitlement back: undo only an automatic disable
-        (Some((0, Some(reason))), None) if automatic(&reason) => (true, None),
-        (Some((0, _)), None) if turn_on => (true, None),
-        (Some((e, reason)), None) => (e != 0, reason),
-    };
-    let state = match entitled {
-        Entitled::No { expired, .. } if state.0 => {
-            let why = if *expired { "expired" } else { "missing" };
-            let feature = module_feature(id);
-            (false, Some(format!("entitlement.{why}:{feature}")))
-        }
-        _ => state,
-    };
-    if row.as_ref() == Some(&(i64::from(state.0), state.1.clone())) {
-        return Ok(state);
-    }
+    id: &str,
+    row: Option<(i64, Option<String>)>,
+    state: &(bool, Option<String>),
+) -> anyhow::Result<()> {
     sqlx::query(
         "INSERT INTO site_modules (module, enabled, reason, updated_at) VALUES (?1, ?2, ?3, ?4)
          ON CONFLICT(module) DO UPDATE SET enabled = ?2, reason = ?3, updated_at = ?4",
@@ -768,6 +745,48 @@ async fn settle(
         },
     )
     .await?;
+    Ok(())
+}
+
+/// Decides one module's switch and writes it, with its event, when it
+/// changed: at boot, and whenever an entitlement changes. `turn_on` also
+/// undoes an owner's disable (they have just bought the module).
+async fn settle(
+    tx: &mut sqlx::SqliteConnection,
+    ctx: &Ctx,
+    command: Option<&str>,
+    manifest: &Manifest,
+    caps: &Capabilities,
+    entitled: &Entitled,
+    turn_on: bool,
+) -> anyhow::Result<(bool, Option<String>)> {
+    let id = &manifest.id;
+    let row = switch_row(tx, id).await?;
+    let automatic = |r: &str| r.starts_with("capability.missing:") || r.starts_with("entitlement.");
+    let missing = manifest.requires.iter().find(|r| !caps.has(r));
+    let state = match (row.clone(), missing) {
+        // an owner's disable is kept as is, so it outlives a capability blip
+        (Some((0, None)), Some(_)) => (false, None),
+        // otherwise a missing capability wins, whatever the row says
+        (_, Some(cap)) => (false, Some(format!("capability.missing:{cap}"))),
+        (None, None) => (true, None),
+        // capability or entitlement back: undo only an automatic disable
+        (Some((0, Some(reason))), None) if automatic(&reason) => (true, None),
+        (Some((0, _)), None) if turn_on => (true, None),
+        (Some((e, reason)), None) => (e != 0, reason),
+    };
+    let state = match entitled {
+        Entitled::No { expired, .. } if state.0 => {
+            let why = if *expired { "expired" } else { "missing" };
+            let feature = module_feature(id);
+            (false, Some(format!("entitlement.{why}:{feature}")))
+        }
+        _ => state,
+    };
+    if row.as_ref() == Some(&(i64::from(state.0), state.1.clone())) {
+        return Ok(state);
+    }
+    write_switch(tx, ctx, command, id, row, &state).await?;
     Ok(state)
 }
 
@@ -1405,46 +1424,15 @@ impl ModuleRegistry {
                 return Err(CommandError::EntitlementMissing(feature));
             }
         }
-        let now = crate::clock::to_db(ctx.clock.now());
         let mut tx = crate::db::begin_write_in(&self.inner.pool)
             .await
             .map_err(anyhow::Error::from)?;
-        let before: Option<(i64, Option<String>)> =
-            sqlx::query_as("SELECT enabled, reason FROM site_modules WHERE module = ?")
-                .bind(module)
-                .fetch_optional(&mut *tx)
-                .await
-                .map_err(anyhow::Error::from)?;
-        sqlx::query(
-            "INSERT INTO site_modules (module, enabled, reason, updated_at) VALUES (?1, ?2, NULL, ?3)
-             ON CONFLICT(module) DO UPDATE SET enabled = ?2, reason = NULL, updated_at = ?3",
-        )
-        .bind(module)
-        .bind(i64::from(enabled))
-        .bind(&now)
-        .execute(&mut *tx)
-        .await
-        .map_err(anyhow::Error::from)?;
-        eventlog::append(
-            &mut tx,
-            ctx,
-            Some("modules.set_enabled"),
-            NewEvent {
-                entity_type: "module",
-                entity_id: module,
-                event: if enabled { "enabled" } else { "disabled" },
-                before: before.map(|(e, r)| json!({"enabled": e != 0, "reason": r})),
-                after: Some(json!({"enabled": enabled, "reason": null})),
-                changed: None,
-            },
-        )
-        .await?;
+        let row = switch_row(&mut tx, module).await?;
+        let state = (enabled, None);
+        let command = Some("modules.set_enabled");
+        write_switch(&mut tx, ctx, command, module, row, &state).await?;
         tx.commit().await.map_err(anyhow::Error::from)?;
-        self.inner
-            .cache
-            .write()
-            .expect("module cache lock")
-            .insert(module.to_owned(), (enabled, None));
+        self.remember(module, state);
         Ok(json!({"module": module, "enabled": enabled}))
     }
 

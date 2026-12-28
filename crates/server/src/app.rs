@@ -1060,6 +1060,8 @@ async fn build_parts(
         clock.clone(),
         ids.clone(),
     )));
+    Gate::register_commands(&gate, &modules, &mut commands);
+    settings.register_commands(&mut commands);
     let staff = karb_core::staff::Staff::new(pool.clone(), PasswordGate::standard());
     karb_core::staff::Staff::register_commands(&Arc::new(staff), &mut commands);
     let entities = EntityStore::new(pool.clone(), bus.clone());
@@ -1118,8 +1120,6 @@ async fn build_parts(
             bot: config.bale.is_some(),
         },
     );
-    crate::entitlements::register_commands(&mut commands, &modules, gate);
-    crate::live::register_commands(&mut commands, &settings);
     let payments = crate::pay::register_commands(&mut commands, &config, &pool, &caps)?;
     crate::plans::register_commands(&mut commands, &pool);
     let scan_commands = crate::proactive::register_commands(

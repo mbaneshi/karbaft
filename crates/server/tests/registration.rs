@@ -28,8 +28,15 @@ fn the_registration_calls_are_sorted_by_path() {
         .filter_map(|rest| rest.split_once('(').map(|(path, _)| path))
         .filter(|path| path.contains("::register"))
         .collect();
-    // An area leaves the marks when it becomes a built-in part.
-    let gone = parts.matches("part!(\"").count();
+    // An area leaves the marks when it becomes a built-in part, or when the
+    // kernel registers what was the kernel's.
+    let now = [
+        "part!(\"",
+        "inbound_work::Process {",
+        " Gate::register_commands(",
+        " settings.register_commands(",
+    ];
+    let gone: usize = now.iter().map(|n| parts.matches(n).count()).sum();
     assert!(
         calls.len() + gone > 10,
         "the marks hold the calls: {calls:?}"
