@@ -5,6 +5,8 @@
 > This file is the **single current architecture source**. Detail lives in the files it references (`docs/architecture/*.md`, `docs/architecture/reviews/2026-12-07-fable/`, `docs/adr/*`, `KERNEL.md`, `PRINCIPLES.md`); where they disagree, this file wins.
 > Founder decisions: `docs/architecture/reviews/2026-12-07-fable/FOUNDER_DECISIONS.md` (FD-1 to FD-16, and the later decisions listed there). Accepted corrections: `…/ERRATA.md`.
 >
+> **Reference for the interface engine (FD-81, 28 December 2026):** `docs/architecture/UI_ENGINE.md`, written by F and approved by the founder. Designs about pages, style, layers and motion refer to it; where this text differs, that document counts.
+>
 > **Changed since (2026-12-27).** The tags below are as of the verified commit unless a line says otherwise. Read these with care:
 > - **K3** is narrower in the code than "every mutation": wallet, storage, payments, plans, sign-in and `karb data put` change state outside the command registry (#600).
 > - **Fitness checks** F6, F7, F11 to F13 and F15 to F18 were not found as tests by the audit in #600 (its commit: `b82e30b`). An API contract snapshot exists today: `crates/server/tests/api_contract.rs`.
@@ -311,6 +313,8 @@ All sixteen items were decided on 2026-12-07 (`reviews/2026-12-07-fable/FOUNDER_
 ## 20. Design system: Rangnameh [T] (FD-10, ADR 0021; timing amended by FD-18: built after H0-4)
 
 **Amendment (FD-18, 2026-12-07).** The owner-facing model is specified in `docs/superpowers/specs/2026-12-07-rangnameh-composer-design.md`: three layers of control (platform, site admin, visitor); owners pick a palette and the platform derives contrast-checked colour themes that section bands choose; block contract v2 with variants whose look never changes once shipped; drafts that cover pages and site-wide settings; visitor appearance preferences in the browser only. The structure below is unchanged.
+
+> *lifted, 28 December 2026, FD-80: this default is no longer a refusal; the rule is now "allowed, with measuring" (FD-80, `docs/architecture/reviews/2026-12-07-fable/FOUNDER_DECISIONS.md`). The text above stays as written.*
 - **One token source** in the Design Tokens Community Group format (2025.10):
   - primitive tokens: the six palettes Orosi, Ronas, Zaferan, Khesht, Hirkan and Tazhib as OKLCH ramps, plus neutrals, type, space, radius, elevation, motion and breakpoints;
   - semantic tokens: surface, text, accent, state, focus, border, motion, radius;
