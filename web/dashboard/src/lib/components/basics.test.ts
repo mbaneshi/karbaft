@@ -63,7 +63,7 @@ describe('Button', () => {
 	it('is announced as busy and unavailable while loading', () => {
 		render(Button, { variant: 'primary', loading: true, children: text('ذخیره') });
 		const b = screen.getByRole('button');
-		expect(b).toBeDisabled();
+		expect(b).toHaveAttribute('aria-disabled', 'true');
 		expect(b).toHaveAttribute('aria-busy', 'true');
 		expect(b).toHaveTextContent('در حال بارگذاری');
 	});
