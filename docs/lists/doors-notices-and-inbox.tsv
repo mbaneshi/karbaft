@@ -1,0 +1,32 @@
+door	files:times	times	verdict	what does it today	close first
+core/clock.rs:Clock	core/notify.rs:3	3	open today	Ctx::clock.now(); calling it needs no trait name	1: the only door here the open names close today (ctx.clock.now)
+core/outbox.rs:failures	server/api/outbox.rs:3	3	needs a new name	sdk::outbox has enqueue and progress only (one door: what did not go out)	2: with failed_count, undelivered_count and outbox_waiting: one new name in sdk::outbox closes 4 of 21
+core/eventlog.rs:append	server/sms_alarm.rs:1 core/inbox.rs:1 core/notify.rs:1	3	partly	Tx::audit writes field names only (before/after None). Entity writes log by themselves. An event that stores values in after/before needs a new name	3: with NewEvent: Tx::audit fits where before/after are None; check inbox.rs and notify.rs, which store values
+core/command.rs:Commands	core/inbox.rs:1	1	partly	ModuleBuilder::command / command_with registers; nothing open runs or holds the registry	
+core/db.rs:begin_write_in	server/sms_alarm.rs:1 core/inbox.rs:1 core/notify.rs:2	4	partly	Db::write(command) -> Tx. Tx::commit refuses changed rows without an event, and a Db belongs to a module: not a drop-in	
+core/eventlog.rs:NewEvent	server/sms_alarm.rs:1 core/inbox.rs:1 core/notify.rs:1	3	partly	Tx::audit writes field names only (before/after None). Entity writes log by themselves. An event that stores values in after/before needs a new name	
+core/ids.rs:UuidV7	core/notify.rs:1	1	partly	ctx.ids.new_id(); the trait is passed as a parameter or used to build a Ctx, so the caller must pass its Ctx instead	
+core/policy.rs:Decision	server/api/outbox.rs:1	1	partly	a command or entity is permission-checked by the kernel; a module has no route that asks itself. Closing means turning the handler into a command (address changes)	
+core/settings/site.rs:SiteSettings	core/notify.rs:1	1	partly	sdk::zone_in, country_in, currency_in, base_lang_in, messages_go_out read single values; the whole group is not open	
+server/problem.rs:Problem	server/api/outbox.rs:6	6	partly	CommandError is what a command returns and the server already turns into a problem; a hand-written route has nothing	
+server/supervise.rs:supervise_on	server/sms_alarm.rs:1	1	partly	ModuleBuilder::job declares durable background work; this is a supervised loop	
+core/capability/mod.rs:Capabilities	core/notify.rs:1	1	needs a new name	nothing open	
+core/clock.rs:to_db	server/sms_alarm.rs:1 core/inbox.rs:1 core/notify.rs:3	5	needs a new name	nothing in core::sdk; modules keep their own format string (crm TS). One name for the stored timestamp format	
+core/outbox.rs:failed_count	server/api/outbox.rs:1	1	needs a new name	sdk::outbox has enqueue and progress only (one door: what did not go out)	
+core/outbox.rs:undelivered_count	server/api/outbox.rs:1	1	needs a new name	sdk::outbox has enqueue and progress only (one door: what did not go out)	
+core/settings/mod.rs:SettingsGroup	core/notify.rs:2	2	needs a new name	ModuleBuilder::settings<G> takes one, but the trait itself is not in core::sdk	
+core/settings/mod.rs:SettingsStore	core/notify.rs:2	2	needs a new name	nothing open	
+core/text.rs:search_key	core/notify.rs:1	1	needs a new name	nothing open (sdk::portuguese is not it)	
+server/api/auth.rs:CurrentUser	server/api/inbox.rs:2 server/api/outbox.rs:2	4	needs a new name	a module has no signed-in routes (only public_page, app_mount, commands, sources)	
+server/app.rs:AppState	server/api/inbox.rs:2 server/api/outbox.rs:2 server/sms_alarm.rs:2	6	needs a new name	no open name. A module gets Db, Ctx and PublicPage input instead; see the state.* fields below for what is really taken	
+server/status.rs:outbox_waiting	server/api/outbox.rs:1	1	needs a new name	sdk::outbox has enqueue and progress only (one door: what did not go out)	
+NOT COUNTED state.clock	server/api/inbox.rs:1 server/api/outbox.rs:1 server/sms_alarm.rs:1	3	found	reached through AppState, so the map does not see it	
+NOT COUNTED state.ids	server/api/inbox.rs:1 server/sms_alarm.rs:1	2	found	reached through AppState, so the map does not see it	
+NOT COUNTED state.inbox	server/api/inbox.rs:1	1	found	reached through AppState, so the map does not see it	
+NOT COUNTED state.maintenance	server/sms_alarm.rs:1	1	found	reached through AppState, so the map does not see it	
+NOT COUNTED state.policy	server/api/outbox.rs:1	1	found	reached through AppState, so the map does not see it	
+NOT COUNTED state.pool	server/api/outbox.rs:4 server/sms_alarm.rs:2	6	found	reached through AppState, so the map does not see it	
+NOT COUNTED state.tasks	server/sms_alarm.rs:1	1	found	reached through AppState, so the map does not see it	
+NOT COUNTED table event_log	server/sms_alarm.rs:1 core/inbox.rs:1	2	found	SQL names the table; who owns it decides whether the file can leave without a stored change	
+NOT COUNTED table notify_link_codes	core/notify.rs:5	5	found	SQL names the table; who owns it decides whether the file can leave without a stored change	
+NOT COUNTED table settings	core/notify.rs:1	1	found	SQL names the table; who owns it decides whether the file can leave without a stored change	
