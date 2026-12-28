@@ -17,12 +17,12 @@ For the three pages; tried on the visits page only, behind the screen switch, wh
 
 | Point | Now |
 |---|---|
-| One document for all languages | done for the visits page; `operator-home` still has its `en/` copy |
+| One document for all languages | done: no document exists twice (`operator-home`'s `en/` copy is gone too) |
 | `shape`; unknown keys refused | done. A test refuses with a sentence; at run time the route draws today's page. The kernel does not check the new keys |
 | Waiting and failed without `states` | done |
 | `emptyWhenZero` gone | done; `states` holds only words for `nothingYet` / `nothingHere` |
 | One failure, one retry for the page | the frame can (`oneFailure`); not on, so a person sees what they see today |
-| `{"field": …}` for `{{item.…}}` | not built: the visits header has no such value, and checking it needs the screen's named read. Inside `root` the kernel already checks `{{item.x}}` against the read |
+| `{"field": …}` for `{{item.…}}` | kept as `{{item.x}}` (5): only the whole value of a key, anything else refused. The table page's header uses it |
 
 ## Waits for the named read (job 5); no substitute built
 
@@ -52,6 +52,12 @@ So the hand-written page goes in the same merge that switches the new one on (FD
 
 48 pairs, today's page against the document's: Persian, English, Portuguese; light, dark; 360, 1280; normal, waiting, failed, empty. All pixel-identical (Chromium, invented data).
 
-## Not tried
+## The second and third page
 
-`operator-home` and `daftar-table`. Header actions and `parent` come with the second page that needs them.
+`daftar-table`: header `{{item.title}}` / `{{item.description}}`, filled from the record, behind the switch. Its seven browser tests give the same pictures with the switch on as today's page. No `states`: the list says its own empty.
+
+`operator-home` (no switch, live): words are text keys. Persian and English pictures unchanged. **One visible change: in Portuguese the block titles, links and empty words now read Portuguese where the module has them; they read English before.** Six Portuguese strings are new and nobody has read them. The control room's host and request words have no Portuguese and stay English.
+
+The switch for the visits page is one prepared commit on `claude/dashboard-bazdid-switch`: −416 bytes against v0.18.49; 81 browser tests give the same pictures before and after.
+
+Header actions and `parent` come with the first page that needs them.
