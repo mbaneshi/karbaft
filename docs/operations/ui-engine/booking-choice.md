@@ -64,9 +64,6 @@ The count grows with doctors, units and the days looked at; with nothing free
 on the shown days the read goes on through the horizon. With the script each
 change is one such page (fetched whole, one part kept).
 
-What stops somebody asking a hundred times: answered to 5 directly. Sending
-(`hold`) is limited per address, as today.
-
 ## Worse than today's page
 
 - Changing a day costs the same read but the script fetches the whole page to
@@ -102,4 +99,3 @@ Nothing was added. To make this a part of the engine:
    unavailable, "needs".
 4. The calendar from the site, not from the page's language.
 5. A way to ask only for the changed part of a page.
-6. A limit on public reads (see above).
