@@ -46,7 +46,12 @@ serve)
 	db=$KARB_STATE/karb/$2/karb.db
 	mkdir -p "$(dirname "$db")"
 	[[ -f $db ]] || echo "SQLite format 3" >"$db"
-	echo "migrated by $name" >>"$db"
+	if [[ $(head -c 16 "$db" | od -An -tx1 | tr -d ' \n') == *00 ]]; then
+		[[ ! -f $STUB/writes-$name ]] || python3 -I -c 'import sqlite3, sys, uuid
+c = sqlite3.connect(sys.argv[1]); c.execute("INSERT INTO event_log VALUES (?)", (str(uuid.uuid4()),)); c.commit()' "$db"
+	else
+		echo "migrated by $name" >>"$db"
+	fi
 	[[ $mode == broken ]] || touch "$STUB/ready/$2" ;;
 --version) echo "karb ${version#v}" ;;
 health) [[ -f $STUB/ready/$(site_of "$3") ]] ;;
@@ -413,11 +418,12 @@ check "deploy of a broken tag leaves v0.2.0" [ "$(link beta)" = "$KARB_LIB/versi
 before=$(db beta)
 # No proof for the pair: an automatic call takes no backup, it closes the site.
 check "deploy that fails its smoke, no proof" not run deploy beta "$T/t040.bin" v0.4.0 v0.4.0
+check "no proof, unreadable log: not taken for unwritten" grep -q 'something was written since the backup, or it could not be read' "$T/out"
 check "no proof: says the site is closed and why" grep -q 'beta is CLOSED: it cannot go back by itself: there is no there-and-back proof' "$T/out"
 check "no proof: the database is as the new program left it" [ "$(db beta)" = "$(printf '%s\nmigrated by t040' "$before")" ]
 check "no proof: the site is off" grep -q 'disable --now karb@beta.service' "$T/log"
 check "no proof: a person's rollback changes nothing" not run rollback beta
-check "no proof: and says so" grep -q 'nothing was changed: there is no there-and-back proof' "$T/out"
+check "no proof: and says so" grep -q 'nothing was changed and beta is not running (this command did not stop it): there is no there-and-back proof' "$T/out"
 check "no proof: nor did it" [ "$(link beta)" = "$KARB_LIB/versions/karb-v0.4.0" ]
 # The named way: over the backup, after saying what that loses.
 check "rollback over the backup, named" run rollback beta --with-backup
@@ -465,6 +471,63 @@ check "config: still the new program" [ "$(link beta)" = "$KARB_LIB/versions/kar
 cp "$T/beta.toml.keep" "$KARB_ETC/beta.toml"
 check "config: resume" run resume beta
 check "config: and back by hand" run rollback beta --with-backup
+# The refusal: nothing changed and running, where a proof comes from, the backup last.
+check "upgrade to t050 for the refusal" run upgrade beta "$T/t050.bin" v0.5.0
+p=$KARB_LIB/proofs/$(sha256sum "$KARB_LIB/versions/karb-v0.2.0" | cut -c1-64)-$(sha256sum "$KARB_LIB/versions/karb-v0.5.0" | cut -c1-64)
+rm -f "$p"
+check "refusal: refused" not run rollback beta
+check "refusal: first that nothing changed and the site runs" grep -q 'nothing was changed and beta is running' "$T/out"
+check "refusal: then how to get the proof" grep -q 'there-and-back --old=.*karb-v0.2.0 --new=.*karb-v0.5.0' "$T/out"
+check "refusal: the backup last, and its cost" eval 'tail -n 1 "$T/out" | grep -q -- "rollback beta --with-backup .* loses everything entered since [0-9-]* [0-9:]* UTC"'
+check "refusal: the named way works" run rollback beta --with-backup
+# A proof that came with the release is installed with the program.
+o=$(sha256sum "$KARB_LIB/versions/karb-v0.2.0" | cut -c1-64)
+cp "$T/t020.bin" "$T/rel.bin"; echo '# a release' >>"$T/rel.bin"
+n=$(sha256sum "$T/rel.bin" | cut -c1-64)
+printf 'there-and-back 1\nold %s\nnew %s\n' "$o" "$n" >"$T/rel.bin.proof-$o"
+printf 'there-and-back 1\nold %s\nnew 0000\n' "$n" >"$T/rel.bin.proof-$n"
+check "release proof: upgrade" run upgrade beta "$T/rel.bin" v0.6.0
+check "release proof: installed where rollback looks" cmp -s "$T/rel.bin.proof-$o" "$KARB_LIB/proofs/$o-$n"
+check "release proof: one for another program is not installed" [ ! -e "$KARB_LIB/proofs/$n-$n" ]
+check "release proof: rollback takes it" run rollback beta
+# A migration the old program does not know refuses, proof or no proof.
+prove "$KARB_LIB/versions/karb-v0.2.0" "$KARB_LIB/versions/karb-v0.5.0"
+cp "$KARB_STATE/karb/beta/karb.db" "$T/beta.db.keep"
+realdb() { # realdb <file> <migration>...
+	rm -f "${1:?}"
+	python3 -I -c 'import sqlite3, sys
+c = sqlite3.connect(sys.argv[1])
+c.execute("CREATE TABLE _sqlx_migrations (version INTEGER)"); c.execute("CREATE TABLE event_log (id TEXT)")
+c.execute("CREATE TABLE outbox (id TEXT, status TEXT, attempts INTEGER)")
+c.executemany("INSERT INTO _sqlx_migrations VALUES (?)", [(int(v),) for v in sys.argv[2:]]); c.commit()' "$@"
+}
+check "upgrade to t050, newer migration" run upgrade beta "$T/t050.bin" v0.5.0
+pre=$(sed -n 2p "$KARB_LIB/sites/beta.previous")
+realdb "$pre" 1
+realdb "$KARB_STATE/karb/beta/karb.db" 1 2
+: >"$T/log"
+check "newer migration with a valid proof: refused" not run rollback beta
+check "newer migration: says which" grep -q 'carries migrations karb-v0.2.0 does not know (2)' "$T/out"
+check "newer migration: no proof is promised to help" not grep -q 'there-and-back --old' "$T/out"
+check "newer migration: not stopped" not grep -qE '(stop|disable).* karb@beta' "$T/log"
+check "back from it" run rollback beta --with-backup
+# A deploy whose smoke fails, without a proof: back by itself when nothing was written.
+realdb "$KARB_STATE/karb/beta/karb.db" 1
+rm -f "${KARB_LIB:?}"/proofs/*
+check "deploy, nothing written: fails" not run deploy beta "$T/t040.bin" v0.4.0 v0.4.0
+check "deploy, nothing written: says so" grep -q 'nothing was written since the backup' "$T/out"
+check "deploy, nothing written: back and open" [ "$(link beta)" = "$KARB_LIB/versions/karb-v0.2.0" -a -f "$T/ready/beta" ]
+check "deploy, nothing written: not suspended" not grep -q 'CLOSED' "$T/out"
+: >"$T/writes-t040"
+check "deploy, an event written: fails" not run deploy beta "$T/t040.bin" v0.4.0 v0.4.0
+check "deploy, an event written: closed for a person" grep -q 'beta is CLOSED: .*something was written since the backup' "$T/out"
+check "deploy, an event written: still the new program, its event kept" [ "$(link beta)" = "$KARB_LIB/versions/karb-v0.4.0" -a "$(python3 -I -c 'import sqlite3,sys; print(sqlite3.connect(sys.argv[1]).execute("select count(*) from event_log").fetchone()[0])' "$KARB_STATE/karb/beta/karb.db")" = 1 ]
+rm -f "${T:?}/writes-t040"
+check "deploy, closed: resume" run resume beta
+check "deploy, closed: and back by hand" run rollback beta --with-backup
+cp "$T/beta.db.keep" "$KARB_STATE/karb/beta/karb.db"
+check "upgrade to t050 before the pair tests" run upgrade beta "$T/t050.bin" v0.5.0
+check "and back" eval 'prove "$KARB_LIB/versions/karb-v0.2.0" "$KARB_LIB/versions/karb-v0.5.0" && run rollback beta'
 # A proof for another pair is none.
 check "upgrade to t050 once more" run upgrade beta "$T/t050.bin" v0.5.0
 p=$KARB_LIB/proofs/$(sha256sum "$KARB_LIB/versions/karb-v0.2.0" | cut -c1-64)-$(sha256sum "$KARB_LIB/versions/karb-v0.5.0" | cut -c1-64)

@@ -1135,11 +1135,20 @@ as `currency`, `dashboard_languages`, `[stripe]` or `[ifthenpay]` for v0.18.35,
 is named and nothing changes. `restore` needs no such check: it never changes
 the program.
 
-Otherwise it changes nothing and says why. `--with-backup` is the way over the
+**Where the proof comes from.** `scripts/there-and-back` writes it beside the
+new program, as `<program>.proof-<sha256 of the old one>`, when every pack
+passed. The release carries that file beside the program, and `provision`,
+`upgrade` and `deploy` install it where `rollback` looks. Nobody types one.
+`karb-host-ops install-new-sites` does not carry it yet.
+
+Otherwise it changes nothing and says whether the site is running, why, how to
+get the proof, and last the way over the backup and since when it loses what
+was entered. `--with-backup` is the way over the
 pre-upgrade backup: it first says the time of that backup and how many
 bookings, orders, enquiries, pages and posts are newer. `deploy`, which goes
-back by itself when its smoke test fails, never takes that way: without a
-proof it suspends the site and a person decides.
+back by itself when its smoke test fails, takes it without a proof only when
+nothing was written since the backup (the same event log, and the same outbox);
+otherwise it suspends the site and a person decides.
 
 ### Restore
 

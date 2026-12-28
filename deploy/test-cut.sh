@@ -156,7 +156,8 @@ cuts() { # cuts <name> <files after> <command...>
 			local at
 			at="$name cut $when step $n ($(sed -n "s/^$n //p" "$top/steps" | sed "s|$top/w/||g"))"
 			case $db in
-			refused) continue ;;
+			# The boot after a cut finishes what was begun: a site still held back is down.
+			refused) bad "$at: the site stays down after the boot" ;;
 			now) [[ $f == now && ($name != rollback || $prog == karb-v2) ]] || bad "$at: old database, files '$f', $prog" ;;
 			then)
 				[[ $f == "$after" && ($name != rollback || $prog == karb-v1) ]] || bad "$at: restored database, files '$f', $prog"

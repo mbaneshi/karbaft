@@ -185,7 +185,31 @@ install_version() {
 	label=${label:-${sum:0:12}}
 	[[ $label =~ ^[a-z0-9][a-z0-9._-]*$ ]] || die "label must match [a-z0-9._-]: $label"
 	shared_dirs "$KARB_LIB" "$KARB_LIB/sites"
-	install_immutable "$bin" "$KARB_LIB/versions" "karb-$label"
+	local dest
+	dest=$(install_immutable "$bin" "$KARB_LIB/versions" "karb-$label") || exit
+	install_proofs "$bin" "$dest"
+	echo "$dest"
+}
+
+# The there-and-back proofs a release carries beside its program, as
+# <program>.proof-<sha256 of the old program>: put where `rollback` looks.
+install_proofs() { # install_proofs <program as given> <installed program>
+	local f old new
+	new=$(sha256 "$2")
+	for f in "$1".proof-*; do
+		[[ -f $f ]] || continue
+		old=${f##*.proof-}
+		if [[ $old =~ ^[0-9a-f]{64}$ ]] && grep -qx 'there-and-back 1' "$f" &&
+			grep -qx "old $old" "$f" && grep -qx "new $new" "$f"; then
+			shared_dirs "$KARB_LIB/proofs"
+			cp "$f" "$KARB_LIB/proofs/$old-$new.tmp"
+			chmod 0644 "$KARB_LIB/proofs/$old-$new.tmp"
+			mv "$KARB_LIB/proofs/$old-$new.tmp" "$KARB_LIB/proofs/$old-$new"
+			say "installed the there-and-back proof from $f"
+		else
+			say "WARNING: $f is not a proof for this program: not installed"
+		fi
+	done
 }
 
 # Copies $1 to $2/$3 unless that file exists, refusing different content
@@ -2103,10 +2127,11 @@ print(" ".join(str(v) for v in sorted(applied(sys.argv[1]) - applied(sys.argv[2]
 
 # Whether the old program may run on the present database, found out now. Sets
 # WHY when not, UNREAD (lines) when so.
-WHY='' UNREAD=''
+# NO_PROOF is set when a proof, and only a proof, is what is missing.
+WHY='' UNREAD='' NO_PROOF=''
 may_go_back() { # may_go_back <site> <prev> <next> <pre>
 	local newer proof line first='' old='' new=''
-	WHY='' UNREAD=''
+	WHY='' UNREAD='' NO_PROOF=''
 	if ! newer=$(newer_migrations "$(data_dir "$1")" "$4"); then
 		WHY="the database could not be read to see which migrations it carries"
 		return 1
@@ -2116,6 +2141,7 @@ may_go_back() { # may_go_back <site> <prev> <next> <pre>
 		return 1
 	fi
 	proof=$(proof_of "$2" "$3")
+	NO_PROOF=1
 	if [[ ! -f $proof ]]; then
 		WHY="there is no there-and-back proof for $(basename "$2") and $(basename "$3") (wanted $proof)"
 		return 1
@@ -2144,6 +2170,41 @@ old_reads_config() { # old_reads_config <site> <program>
 	said=$(grep -m1 . <<<"$out" || echo 'it said nothing')
 	WHY="$(basename "$2") cannot read $KARB_ETC/$1.toml: ${said#Error: parsing config *: }"
 	return 1
+}
+
+# Whether anything was written since the copy $2 was taken: the event log, and
+# what the outbox has sent or tried (going back would send it again). Prints
+# `same` only when both are as in the copy.
+written_since() { # written_since <data dir> <copy>
+	local tmp rc=0
+	tmp=$(mktemp -d "$KARB_STATE/.karb-way.XXXXXX") || return 1
+	cp "$1/karb.db" "$tmp/now.db" || rc=1
+	if [[ -e $1/karb.db-wal ]]; then cp "$1/karb.db-wal" "$tmp/now.db-wal" || rc=1; fi
+	cp "$2" "$tmp/before.db" || rc=1
+	((rc != 0)) || "$KARB_PYTHON" -I -c 'import sqlite3, sys
+def marks(path):
+    db = sqlite3.connect(path)
+    return (sorted(db.execute("SELECT id FROM event_log")),
+            sorted(db.execute("SELECT id, status, attempts FROM outbox")))
+print("same" if marks(sys.argv[1]) == marks(sys.argv[2]) else "written")' "$tmp/now.db" "$tmp/before.db" || rc=1
+	rm -rf "$tmp"
+	return "$rc"
+}
+
+# The plain way back is refused: what state the site is in, what would allow it,
+# and the way over the backup last, with what it costs.
+refuse_plain() { # refuse_plain <site> <prev> <next> <pre>
+	local state='is not running (this command did not stop it)' at
+	[[ $("$SYSTEMCTL" is-active "karb@$1.service" 2>/dev/null || true) != active ]] || state='is running'
+	at=$(basename "$4" .db)
+	[[ $at =~ ^karb-([0-9]{4})([0-9]{2})([0-9]{2})T([0-9]{2})([0-9]{2}) ]] &&
+		at="${BASH_REMATCH[1]}-${BASH_REMATCH[2]}-${BASH_REMATCH[3]} ${BASH_REMATCH[4]}:${BASH_REMATCH[5]} UTC"
+	say "nothing was changed and $1 $state: $WHY."
+	if [[ -n $NO_PROOF ]]; then
+		say "To keep everything, this pair needs its proof. A release that passed carries it as $(basename "$3").proof-<sha256 of the old program>: copy that file to $(proof_of "$2" "$3")"
+		say "Without one, on a checkout of the new release: scripts/there-and-back --old=$2 --new=$3 writes it when every pack passes. Then run karb-ctl rollback $1 again."
+	fi
+	die "Last resort: karb-ctl rollback $1 --with-backup (goes back over the backup, loses everything entered since $at)"
 }
 
 # What the site loses when the copy $2 takes the database's place. Counts.
@@ -2200,11 +2261,20 @@ cmd_rollback() {
 		die "nothing was changed: $WHY. Take that out of the file, then run karb-ctl rollback again"
 	fi
 
+	# By itself, without a proof: over the backup only when nothing was written
+	# since it was taken, so that nothing is lost. Looked at with the site stopped.
+	if [[ $how == --auto ]] && ! may_go_back "$site" "$prev" "$next" "$pre"; then
+		(need_guard "$site") || close_for_a_person "$site" "it cannot go back by itself: $WHY"
+		lock_upgrade "$site" -w 60 || die "another run holds $(upgrade_lock "$site")"
+		"$SYSTEMCTL" stop "karb@$site.service" || true
+		[[ $(written_since "$(data_dir "$site")" "$pre") == same ]] ||
+			close_for_a_person "$site" "it cannot go back by itself: $WHY; and something was written since the backup, or it could not be read"
+		say "$site: $WHY; nothing was written since the backup, so going back with it loses nothing"
+		how=--with-backup
+	fi
+
 	if [[ $how != --with-backup ]]; then
-		if ! may_go_back "$site" "$prev" "$next" "$pre"; then
-			[[ $how != --auto ]] || close_for_a_person "$site" "it cannot go back by itself: $WHY"
-			die "nothing was changed: $WHY. To go back over the backup from before the upgrade: karb-ctl rollback $site --with-backup"
-		fi
+		may_go_back "$site" "$prev" "$next" "$pre" || refuse_plain "$site" "$prev" "$next" "$pre"
 		lock_upgrade "$site" -w 60 || die "another run holds $(upgrade_lock "$site")"
 		say "$site: rolling back $(basename "$cur") -> $(basename "$prev"); the database stays"
 		"$SYSTEMCTL" stop "karb@$site.service" || true
@@ -2215,7 +2285,7 @@ cmd_rollback() {
 			point "$site" "$next"
 			[[ $how != --auto ]] || close_for_a_person "$site" "$(basename "$prev") does not serve it either"
 			"$SYSTEMCTL" start "karb@$site.service" || true
-			die "$(basename "$prev") does not serve this site: it is on $(basename "$next") again, with its database untouched"
+			die "$(basename "$prev") does not serve this site: it is on $(basename "$next") again, with its database untouched. Last resort: karb-ctl rollback $site --with-backup (loses everything entered since the upgrade)"
 		fi
 		mv "$f" "$f.used-$(date -u +%Y%m%dT%H%M%SZ)"
 		say "$site runs $(basename "$prev") again, with everything written since the upgrade"
