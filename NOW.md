@@ -1,6 +1,6 @@
 # Now
 
-**Updated: 2026-12-28 09:20 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
+**Updated: 2026-12-28 09:22 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
 The role and its limits: `docs/operations/SUPERVISOR_MANDATE.md`. The script and the mandate are in `dev` since #1390;
 FD-64 to FD-69 are in `dev` since carrier 1 (#1391).
 
@@ -48,7 +48,7 @@ evolvable platform is." Row FD-73 on `docs/fd-73-debt-first`.
 | v0.18.39 | `13b42ef6d` | the shop's product search says what it searches, descriptions of the pieces, old plans kept | in test |
 | v0.18.40 | `04343a9da` (`train/v0.18.40-ground`) | blog dates, a look with an unknown part still opens, each area registers its own commands, booking's tests | test after 39; kernel part: second run by `15` |
 | v0.18.41 | `e1e360c32`, six pictures to come | tables, visits overview in Portuguese, inbox on a phone, space after products, readability tests | test after 40; the founder sees the pictures first |
-| v0.18.42 | not made | document reader (`export`), the header from a pack (`15`), a card as one link (`modular`), four customer pages on a phone and the import crash (`contract-file`) | waits for the heads |
+| v0.18.42 | not made | document reader (`export`), the header from a pack (`15`), a card as one link (`modular`), four customer pages on a phone and the import crash (`contract-file`), the same commit builds the same dashboard (#1432, `accounts`), the documents of `docs/lift-seven-refusals` `885590d12` (join them on v0.18.41 or later, never on `dev`: the branch stands on an older v0.18.39) | waits for the heads |
 
 **Who tests what, the same for every version, with Node 26 (the version in `ci.yml`; results with another one don't count for a release):** `CI throughput`: web, fmt, binary, both browser parts, the four clippy · `shop`: without-leads, module-list, release, cad, cad-module, mcp, all-features, tests-p-z · `Mbaneshi karbaft`: tests-a-d, tests-e-o, tests-unit, tests-doc, boundary · `contract-file`: every pack there and back. Nobody repeats another's part; a run that is stopped gets its reason in the same minute.
 
