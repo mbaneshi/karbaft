@@ -516,6 +516,8 @@ fn the_sdk_may_only_shrink() {
     );
 }
 
+/// Catches this one format string only: the same format spelled otherwise
+/// passes.
 #[test]
 fn no_module_writes_the_stored_time_format_itself() {
     let written: Vec<String> = module_dirs()

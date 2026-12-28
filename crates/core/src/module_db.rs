@@ -14,6 +14,7 @@
 //! A command gets its `Db` once, at boot, through
 //! `ModuleBuilder::command_with(|db| MyCommand { db })`.
 
+use crate::clock::is_db_time;
 use crate::command::CommandError;
 use crate::ctx::Ctx;
 use crate::entity::{EntityDef, EntityStore, ListOrder, create_in, delete_in, update_in};
@@ -159,7 +160,7 @@ pub struct Audit<'a> {
 }
 
 /// Whether `values` may stand in the log: an object with no key outside
-/// `keys` and no text but an id, a day or one of `words`. The error names
+/// `keys` and no text but an id, a day, a moment or one of `words`. The error names
 /// the key, never the value.
 fn only_plain(values: &Value, keys: &[&str], words: &[&str]) -> anyhow::Result<()> {
     let id = |s: &str| s.len() == 36 && uuid::Uuid::try_parse(s).is_ok();
@@ -173,7 +174,7 @@ fn only_plain(values: &Value, keys: &[&str], words: &[&str]) -> anyhow::Result<(
             "K6: a logged value under an undeclared key"
         );
         let plain = match value {
-            Value::String(s) => id(s) || day(s) || words.contains(&s.as_str()),
+            Value::String(s) => id(s) || day(s) || is_db_time(s) || words.contains(&s.as_str()),
             Value::Array(_) | Value::Object(_) => false,
             Value::Null | Value::Bool(_) | Value::Number(_) => true,
         };
@@ -209,9 +210,9 @@ impl Tx {
 
     /// [`Tx::audit`] with values: `a.changed` names the only keys `before`
     /// and `after` may hold. A text is refused unless it is an id, a day
-    /// (`2026-12-28`) or one of `words`, which stand in the module's code:
-    /// an allowed key could carry a name or a note, and the log is never
-    /// erased. Numbers, yes/no and null are free.
+    /// (`2026-12-28`), a moment as `to_db` writes it or one of `words`, which
+    /// stand in the module's code: an allowed key could carry a name or a
+    /// note, and the log is never erased. Numbers, yes/no and null are free.
     pub async fn audit_values(
         &mut self,
         ctx: &Ctx,

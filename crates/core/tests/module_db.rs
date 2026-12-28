@@ -380,7 +380,7 @@ async fn noted(t: &T) -> Vec<Noted> {
     .unwrap()
 }
 
-/// An id, a day, a declared word, a number, yes/no and nothing: all that
+/// An id, a day, a stored moment, a declared word, a number, yes/no and nothing: all that
 /// can't say who somebody is or what they wrote.
 #[tokio::test]
 async fn an_event_keeps_ids_days_declared_words_and_numbers() {
@@ -390,7 +390,7 @@ async fn an_event_keeps_ids_days_declared_words_and_numbers() {
     let input = json!({"before": {"day": "2026-12-27", "post": null}, "after": after});
     t.run("kn.note", input).await.unwrap();
     // A removal: no `after`, and it still names what it took out.
-    let input = json!({"before": {"day": "2026-12-28"}, "after": null});
+    let input = json!({"before": {"day": "2026-12-28T10:00:00.000Z"}, "after": null});
     t.run("kn.note", input).await.unwrap();
 
     let rows = noted(&t).await;
@@ -398,7 +398,7 @@ async fn an_event_keeps_ids_days_declared_words_and_numbers() {
         |s: &Option<String>| -> Value { serde_json::from_str(s.as_deref().unwrap()).unwrap() };
     assert_eq!(read(&rows[0].0), json!({"day": "2026-12-27", "post": null}));
     assert_eq!(read(&rows[0].1), after);
-    assert_eq!(read(&rows[1].0), json!({"day": "2026-12-28"}));
+    assert_eq!(read(&rows[1].0), json!({"day": "2026-12-28T10:00:00.000Z"}));
     assert_eq!(rows[1].1, None);
     let names = json!(["day", "channel", "post", "count", "on"]);
     assert_eq!(read(&rows[1].2), names);
@@ -417,6 +417,10 @@ async fn free_text_under_an_allowed_key_is_refused() {
         json!({"day": "2026-13-40"}),
         json!({"day": "2026-1-2"}),
         json!({"day": "2026-12-28 مریم"}),
+        json!({"day": "2026-12-28T10:00:00.000Z مریم"}),
+        // A moment in another form than the stored one.
+        json!({"day": "2026-12-28T10:00:00Z"}),
+        json!({"day": "2026-12-28T13:30:00.000+03:30"}),
         json!({"channel": ["مریم"]}),
         json!({"channel": {"name": "مریم"}}),
         json!({"channel": ""}),

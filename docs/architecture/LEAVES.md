@@ -49,7 +49,7 @@ The numbers below are the starting numbers, counted on `dev` `67052936f`: the fi
 | Packs and samples | a tool beside the server | 5,712 | 38 | 39 |
 | Dashboard shell | a shared program | 5,456 | 64 | 17 |
 | Stays: server | the program that starts, listens and hands out | 7,918 | – | – |
-| Stays: kernel | the eleven parts and what they stand on | 21,448 | – | – |
+| Stays: kernel | the eleven parts and what they stand on | 21,509 | – | – |
 
 ## Order of the moves
 
