@@ -42,6 +42,8 @@ Comparing versions does not work: v0.18.35 changes record data without moving `v
 
 **Instead:** `record_shape(kind, id, shape)` and **three triggers** per record table, made at start where the table is made (`core/src/entity/mod.rs:660`), no migration: after insert; after update of `data` **or `id`** (drops the old and the new id); after delete. Tried in SQLite 3.55: update, upsert, `INSERT OR REPLACE`, delete and `UPDATE OR REPLACE` onto a stamped id all leave no stale stamp; two triggers would not. **M** A test holds the cases. The program stamps as the last step of its own write; its in-place writes stamp again by one method. A missed one reads 0, never a wrong number. v0.18.35 on such a database is not tried yet. **U**
 
+Two rules for whoever changes this later. A trigger's text never changes under one name: the names carry a number, a changed body takes the next one and drops the old name. `DROP TABLE` runs no delete trigger, and a rename takes the triggers along: whoever drops, rebuilds or renames a record table (a converter, for one) deletes its kind's stamps in the same transaction and makes the triggers again. Nothing in v0.18.35 or in N does either to a record table.
+
 Old rows: no row = 0, "not known". No backfill. Another database keeps the same rule (a data write that does not stamp leaves no stamp) by its own triggers or in its one write function.
 
 ## 3. Export, restore, and what stays outside
