@@ -316,6 +316,11 @@ MOVED.update({
                        "pub fn cap() -> usize {\n    use crate::glob_cfg::*;\n    LIMIT\n}\n")),
         "a name means another thing",
         edit("crates/server/src/glob_cfg.rs", "FIVE as LIMIT", "NINE as LIMIT")),
+    "x2 moved code that reads its crate folder": (
+        edit(W, "    out\n}", '    let _ = sqlx::migrate!("./migrations");\n    out\n}'), "may read its crate's folder"),
+    "x2 a derive outside the list changes crate": (
+        edit(W, "pub fn greeting", "#[derive(RustEmbed)]\n#[folder = \"assets/\"]\npub fn greeting"),
+        "derive(RustEmbed)"),
 })
 
 PAGE = """| Row | Where it goes | Lines | Doors | Calls |

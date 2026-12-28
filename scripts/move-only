@@ -1115,6 +1115,64 @@ def in_test(item):
     return item.module.crate[1] in ("test", "bench") or any("cfg ( test )" in c for c in item.ctx) or item.is_test()
 
 
+# What moved code may call and carry when it changes crate: none of these reads its crate's folder.
+CRATE_FREE_MACROS = set("""format format_args vec write writeln assert assert_eq assert_ne debug_assert
+debug_assert_eq debug_assert_ne matches panic unreachable todo unimplemented print println eprint eprintln
+concat stringify json serde_json::json anyhow anyhow::anyhow bail anyhow::bail ensure anyhow::ensure""".split())
+CRATE_FREE_ATTRS = set("allow warn deny expect must_use inline derive doc non_exhaustive default error cfg test".split())
+CRATE_FREE_DERIVES = set("""Debug Clone Copy PartialEq Eq PartialOrd Ord Hash Default Serialize Deserialize
+serde::Serialize serde::Deserialize Error thiserror::Error""".split())
+
+
+def path_at(words, k):
+    """The path that ends at `words[k]`."""
+    path = [words[k].s]
+    while k >= 2 and words[k - 1].s == "::" and words[k - 2].k == "id":
+        k -= 2
+        path.insert(0, words[k].s)
+    return "::".join(path)
+
+
+def attributes(words):
+    """(name, [derived names]) of every attribute in a run of tokens."""
+    for i, t in enumerate(words):
+        if t.s != "#":
+            continue
+        j = i + (2 if i + 1 < len(words) and words[i + 1].s == "!" else 1)
+        if j + 1 >= len(words) or words[j].s != "[":
+            continue
+        k = j + 1
+        while k + 2 < len(words) and words[k + 1].s == "::":
+            k += 2
+        name, derived = path_at(words, k), []
+        if name == "derive":
+            m = k + 2
+            while m < len(words) and words[m].s != ")":
+                if words[m].k == "id" and words[m + 1].s != "::":
+                    derived.append(path_at(words, m))
+                m += 1
+        yield name, derived
+
+
+def not_crate_free(item):
+    """What in the item, or around it, is not on the short lists."""
+    out = []
+    words = list(item.toks)
+    for text in item.ctx:
+        words += lex(text, item.module.file)[0]
+    for name, derived in attributes(words):
+        if name not in CRATE_FREE_ATTRS:
+            out.append(f"#[{name}]")
+        out.extend(f"derive({d})" for d in derived if d not in CRATE_FREE_DERIVES)
+    for i, t in enumerate(words):
+        if (t.s == "!" and 0 < i < len(words) - 1 and words[i - 1].k == "id" and words[i - 1].s not in KEYWORDS
+                and words[i + 1].s in ("(", "[", "{")):
+            path = path_at(words, i - 1)
+            if path not in CRATE_FREE_MACROS:
+                out.append(path + "!")
+    return out
+
+
 def check_pairs(base, head, pairs, reasons):
     moved = {}
     for a, b in pairs:
@@ -1222,6 +1280,8 @@ def check_pairs(base, head, pairs, reasons):
             if PLACE_BOUND.search(text):
                 say(f"moved code logs, asks where it is, or includes a file: {a.label()} -> {b.where()}")
             if a.module.crate != b.module.crate:
+                for what in not_crate_free(b):
+                    say(f"code that changed crate uses {what}, which may read its crate's folder: {b.label()}")
                 if any("cfg" in c for c in a.ctx + b.ctx) or re.search(r"\bcfg(?:_attr)?\b|feature =", text):
                     say(f"code under `cfg` changed crate, where a feature is another feature: {a.label()} -> {b.where()}")
                 if a.module.crate[1] != b.module.crate[1] or in_test(a):
