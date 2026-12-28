@@ -1,6 +1,6 @@
 # Now
 
-**Updated: 2026-12-28 10:44 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
+**Updated: 2026-12-28 10:46 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
 The role and its limits: `docs/operations/SUPERVISOR_MANDATE.md`. The script and the mandate are in `dev` since #1390;
 FD-64 to FD-69 are in `dev` since carrier 1 (#1391).
 
@@ -34,7 +34,7 @@ How session 5 reads it, so that nobody has to guess: a counter may not stand hig
 | `CI throughput` | its test parts for every version; second runs of #1422 (colour pairs) and #1423 (readability tests) | the look version: the inbox table with columns 25/30/45, before and after, prepared only |
 | `Mbaneshi karbaft` | its test parts for every version | form fields, reading only |
 | `cell-spec`, `cell-design` | line A and `drift`, reading only, the circle not above `dev` | the next capability of UI_ENGINE.md in their column |
-| `engine-spec`, `export` | the free value and what refuses or warns | `export`: weight of a page as Rust renders it, warns only |
+| `engine-spec`, `export` | the free value and what refuses or warns. **One function for both when a save is measured: `judge(before, after)`, answer: the findings, each refuse or warn** (proposal in `docs/operations/ui-engine/page-weight.md` on `claude/page-weight` 88b0afea3; `engine-spec` builds the place that calls it, or says there what is wrong with it) | `export`: two repairs in charges, then the date picker, prepared only |
 | `15`, `13` | second runs, never of their own pieces | |
 | `Karbaft platform audit` | two faults in shared parts; screens from data; what changes the look is prepared only | |
 | `2` | verdicts done (`local/motion-as-data` 274f2a447, `docs/operations/2026-12-28-picture-verdicts.md`) | the eye for every new picture |
