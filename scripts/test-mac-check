@@ -158,6 +158,24 @@ planted "a feature only ci.yml has" .github/workflows/ci.yml '--features cad -- 
 planted "a new script in the web job" .github/workflows/ci.yml 'tokens:check$' 'tokens:verify' "tokens:verify (job web)"
 planted "a job nobody has a part for" .github/workflows/ci.yml '^  site-e2e:$' '  another-e2e:' "the job another-e2e"
 planted "another browser suite" .github/workflows/ci.yml 'playwright.site.config.ts$' 'playwright.other.config.ts' "playwright.other.config.ts (job site-e2e)"
+# The one command of the web job that tests nothing, and only as it stands.
+planted "a second unknown command beside the cleaning one" .github/workflows/ci.yml 'tokens:check$' 'tokens:check\n      - run: bash scripts\/ci-leftovers\n      - run: bash scripts\/ci-other' "not run by mac-check: bash scripts/ci-other (job web)"
+planted "the cleaning command with a word more" .github/workflows/ci.yml 'tokens:check$' 'tokens:check\n      - run: bash scripts\/ci-leftovers --all' "bash scripts/ci-leftovers --all (job web)"
+python3 -I - "$REPO/.github/workflows/ci.yml" <<'PY' || { echo "FAIL: the cleaning step was not planted"; bad=1; }
+import re, sys
+s = open(sys.argv[1]).read()
+s, n = re.subn(r'( *)run: pnpm -C web/dashboard tokens:check\n', lambda m: m[0] + m[1][:-2] + '- run: bash scripts/ci-leftovers\n', s)
+open(sys.argv[1], 'w').write(s)
+sys.exit(n != 1)
+PY
+git -C "$REPO" commit -qam cleaning && git -C "$REPO" push -qf origin dev
+tree=$(git -C "$REPO" rev-parse 'HEAD^{tree}')
+check "the cleaning command alone" 0 "MAC CHECK PASS tree $tree"
+if (cd "$REPO" && scripts/mac-check --drift) >"$t/out" 2>&1 && grep -q '^no drift' "$t/out"; then echo "ok: --drift on a clean tree"; else echo "FAIL: --drift on a clean tree"; cat "$t/out"; bad=1; fi
+sed -i.bak 's/run: bash scripts\/ci-leftovers$/run: bash scripts\/ci-other/' "$REPO/.github/workflows/ci.yml" && rm "$REPO/.github/workflows/ci.yml.bak"
+if ! (cd "$REPO" && scripts/mac-check --drift) >"$t/out" 2>&1 && grep -qF 'not run by mac-check: bash scripts/ci-other (job web)' "$t/out"; then echo "ok: --drift names an unknown command"; else echo "FAIL: --drift passed an unknown command"; cat "$t/out"; bad=1; fi
+git -C "$REPO" reset -q --soft HEAD~1 && git -C "$REPO" checkout -q HEAD -- . && git -C "$REPO" reset -q && git -C "$REPO" push -qf origin dev
+tree=$(git -C "$REPO" rev-parse 'HEAD^{tree}')
 check "clean again" 0 "MAC CHECK PASS tree $tree"
 check "a cargo that is still ending is waited for" 0 "MAC CHECK PASS tree $tree" BUSY=once
 check "a cargo that stays stops the run and is named" fail "another cargo is still running after 2 s: pid $$ in " BUSY=always

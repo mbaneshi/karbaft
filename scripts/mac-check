@@ -4,7 +4,9 @@
 # verdict line that names the tree it tested.
 #
 #   scripts/mac-check           all groups, on the committed files of this worktree
-#   scripts/mac-check --list    print the parts that would run, run nothing
+#   scripts/mac-check --list    print the parts that would run, run nothing;
+#                               it does NOT compare them with ci.yml
+#   scripts/mac-check --drift   only that comparison, on this checkout's ci.yml
 #   scripts/mac-check --only a,b   only these parts, for a check shared by several
 #                               machines; never prints PASS (see check-verdict)
 #   scripts/mac-check --stop    stop what an earlier run left running in the container
@@ -133,7 +135,7 @@ marked() {
 mode=${1:-}
 only=
 case "$mode" in
-'' | --list) ;;
+'' | --list | --drift) ;;
 --only)
 	only=${2:-}
 	[ -n "$only" ] || die "--only needs the names of parts"
@@ -223,42 +225,10 @@ differs() {
 	[ -z "$new" ] || echo "$new"
 }
 
-if [ "$list" = 0 ]; then
-	git merge-base --is-ancestor "$dev" HEAD || die "the branch does not contain the dev tip"
-	dirty=$(differs)
-	[ -z "$dirty" ] || die "files differ from the commit: $(echo "$dirty" | head -3 | tr '\n' ' ')"
-	if [ "${MAC_CHECK_SWEEP:-0}" = 1 ] && [ "$target" = "$shared" ]; then
-		die "MAC_CHECK_SWEEP needs a target folder of your own, never the shared one"
-	fi
-	if [ -n "$cont" ] && [ "$lint" = "$shared" ]; then die "MAC_CHECK_LINT_TARGET may not be the shared target"; fi
-	trap finish EXIT
-	trap 'exit 130' INT TERM HUP
-	mkdir -p "$HOME/.local/share/karbaft-ops" || die "no folder for the lock"
-	lock=$HOME/.local/share/karbaft-ops/mac-check.lock
-	if ! mkdir "$lock" 2>/dev/null; then
-		holder=$(cat "$lock/pid" 2>/dev/null)
-		if ! [[ $holder =~ ^[0-9]+$ ]] || kill -0 "$holder" 2>/dev/null; then
-			die "another mac-check holds $lock (if none runs: remove that folder)"
-		fi
-		echo "taking over the lock of run $holder, which is gone"
-		rm -f "$lock/pid"
-		rmdir "$lock" && mkdir "$lock" 2>/dev/null || die "lost the race for $lock"
-	fi
-	echo $$ >"$lock/pid"
-	locks+=("$lock")
-	if [ -n "$cont" ]; then
-		alive=$(marked) || die "cannot look into the container $cont"
-		[ -z "$alive" ] || die "an earlier run is still alive in $cont (scripts/mac-check --stop ends it)"
-	fi
-	{ box mkdir -p "$target" && box touch "$target/mac-check.stamp"; } || die "no target folder"
-	logs=$(mktemp -d "${TMPDIR:-/tmp}/mac-check.XXXXXX") || die "no log folder"
-	echo "logs in $logs"
-fi
-
 # Every cargo test, clippy and fmt command of ci.yml (outside the deploy job) must
 # be a part here, with the same packages, features and test files. Without it a
 # hand-copied command fell behind and 49 tests went missing without a word.
-if [ "$list" = 0 ]; then
+drift() {
 	plan=$(BROWSER=1 bash "$me" --list) || die "cannot list the parts"
 	python3 -I - "$plan" <<'PY' || die "ci.yml runs tests or lints that this script does not; tree $tree"
 import re, shlex, sys
@@ -326,7 +296,9 @@ for job, command in commands(named=True):
     command = ' '.join(command.split())
     if job == 'web' and command and not command.startswith('echo '):
         step = re.fullmatch(r'pnpm -C web/dashboard (.+)', command)
-        if not step or step[1] not in scripts:
+        # One command tests nothing: it removes what a cancelled job left on our
+        # own runner. Named whole; scripts/ci* is a check file to the judge.
+        if command != 'bash scripts/ci-leftovers' and (not step or step[1] not in scripts):
             missing.append(f'{command} (job web)')
     if job in ('dashboard-e2e', 'site-e2e') and (test := re.search(r'playwright test(.*)', command)):
         if suites.get(test[1].strip()) not in parts:
@@ -338,7 +310,48 @@ if len(wanted) < 8:
     sys.exit(1)
 sys.exit(1 if missing else 0)
 PY
+}
+
+if [ "$mode" = --drift ]; then
+	tree=$(git rev-parse 'HEAD^{tree}') || die "no commit here"
+	drift
+	echo "no drift: every test and lint of ci.yml is a part here; tree $tree"
+	exit 0
 fi
+
+if [ "$list" = 0 ]; then
+	git merge-base --is-ancestor "$dev" HEAD || die "the branch does not contain the dev tip"
+	dirty=$(differs)
+	[ -z "$dirty" ] || die "files differ from the commit: $(echo "$dirty" | head -3 | tr '\n' ' ')"
+	if [ "${MAC_CHECK_SWEEP:-0}" = 1 ] && [ "$target" = "$shared" ]; then
+		die "MAC_CHECK_SWEEP needs a target folder of your own, never the shared one"
+	fi
+	if [ -n "$cont" ] && [ "$lint" = "$shared" ]; then die "MAC_CHECK_LINT_TARGET may not be the shared target"; fi
+	trap finish EXIT
+	trap 'exit 130' INT TERM HUP
+	mkdir -p "$HOME/.local/share/karbaft-ops" || die "no folder for the lock"
+	lock=$HOME/.local/share/karbaft-ops/mac-check.lock
+	if ! mkdir "$lock" 2>/dev/null; then
+		holder=$(cat "$lock/pid" 2>/dev/null)
+		if ! [[ $holder =~ ^[0-9]+$ ]] || kill -0 "$holder" 2>/dev/null; then
+			die "another mac-check holds $lock (if none runs: remove that folder)"
+		fi
+		echo "taking over the lock of run $holder, which is gone"
+		rm -f "$lock/pid"
+		rmdir "$lock" && mkdir "$lock" 2>/dev/null || die "lost the race for $lock"
+	fi
+	echo $$ >"$lock/pid"
+	locks+=("$lock")
+	if [ -n "$cont" ]; then
+		alive=$(marked) || die "cannot look into the container $cont"
+		[ -z "$alive" ] || die "an earlier run is still alive in $cont (scripts/mac-check --stop ends it)"
+	fi
+	{ box mkdir -p "$target" && box touch "$target/mac-check.stamp"; } || die "no target folder"
+	logs=$(mktemp -d "${TMPDIR:-/tmp}/mac-check.XXXXXX") || die "no log folder"
+	echo "logs in $logs"
+fi
+
+if [ "$list" = 0 ]; then drift; fi
 
 failed=0
 touched=0
