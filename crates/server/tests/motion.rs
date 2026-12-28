@@ -292,7 +292,8 @@ async fn floating_stops_with_the_page_s_button_and_a_still_page_has_none() {
         if motion {
             badge["style"] = json!({"motion": "floating"});
         }
-        json!({"sections": [{"blocks": [badge]}]})
+        let head = json!({"id": "hd", "type": "heading", "props": {"text": "رزرو", "level": 1}});
+        json!({"sections": [{"blocks": [head]}, {"blocks": [badge]}]})
     };
     let page = |d: Value| async move {
         let t = setup(d).await;
@@ -308,8 +309,11 @@ async fn floating_stops_with_the_page_s_button_and_a_still_page_has_none() {
     ] {
         assert!(html.contains(part), "{part}: {html}");
     }
-    // The button is in the frame, ahead of the page's own words.
-    assert!(html.find("motion-stop\"").unwrap() < html.find("<main").unwrap());
+    // The button stands where the movement begins: after what comes before the
+    // moving block, right ahead of it, once.
+    let at = |part: &str| html.find(part).unwrap();
+    assert!(at("id=\"hd\"") < at("motion-stop\"") && at("motion-stop\"") < at("id=\"bd\""));
+    assert_eq!(html.matches("class=\"motion-stop\"").count(), 1);
     let scripts: usize = html
         .split("<script")
         .skip(1)

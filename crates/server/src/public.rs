@@ -938,6 +938,11 @@ fn rails(steps: &[crate::style::LayoutStep]) -> Vec<(&'static str, bool)> {
     out
 }
 
+/// Whether the block, or one inside it, moves without end.
+fn moves(b: &Block) -> bool {
+    b.style.is_some_and(|st| st.motion.is_some()) || b.children.iter().any(moves)
+}
+
 /// A container whose children render: its template, and its style uses.
 fn render_container<'a>(
     state: &AppState,
@@ -1305,6 +1310,18 @@ pub(crate) async fn render_page_in(
     // too. A preview (of a changeset, or of a draft) keeps it.
     let keep_empty = preview || theme.is_some();
     let mut drawn = vec![];
+    let resolved = match theme {
+        Some(t) => t.clone(),
+        None => self::theme(state).await,
+    };
+    // The stop button of endless movement stands where the movement begins:
+    // before the first block that holds any, once on the page.
+    let mut stop = crate::style::motion_on(&resolved.scales()).then(|| {
+        format!(
+            "<div class=\"motion-bar\"><button type=\"button\" class=\"motion-stop\" data-motion-stop aria-pressed=\"false\" hidden>{}</button></div>",
+            crate::wording::t(cx.lang, "motion_stop")
+        )
+    });
     let sections: Vec<Value> = page
         .doc
         .sections
@@ -1348,7 +1365,13 @@ pub(crate) async fn render_page_in(
             let blocks: Vec<Value> = s
                 .blocks
                 .iter()
-                .filter_map(|b| render_node(state, page, b, &cx, &mut uses, false, &mut count))
+                .filter_map(|b| {
+                    let html = render_node(state, page, b, &cx, &mut uses, false, &mut count)?;
+                    Some(match stop.take_if(|_| moves(b)) {
+                        Some(button) => button + &html,
+                        None => html,
+                    })
+                })
                 .map(|mut html| {
                     if !eager_done && let Some(eager) = first_picture_eager(&html) {
                         html = eager;
@@ -1372,10 +1395,6 @@ pub(crate) async fn render_page_in(
             })
         })
         .collect();
-    let resolved = match theme {
-        Some(t) => t.clone(),
-        None => self::theme(state).await,
-    };
     // Only the style this page uses, sized by the site's own scales; then
     // the scheme of each palette step the page names.
     surfaces.extend(page.doc.blocks().filter_map(|b| b.style?.surface));
@@ -1420,12 +1439,8 @@ pub(crate) async fn render_page_in(
     page_css += &crate::style::joins_css(&resolved.scales(), &drawn);
     page_css += &crate::style::text_fill_css(&resolved, &page.doc);
     let (site, theme) = base_ctx_in(state, Some(&resolved), site_draft, pl).await;
-    // A page that holds endless movement shows the button that stops it.
-    let motion_stop = crate::style::motion_on(&resolved.scales())
-        && page
-            .doc
-            .blocks()
-            .any(|b| b.style.is_some_and(|st| st.motion.is_some()));
+    // The script that works the button goes with it.
+    let motion_stop = crate::style::motion_on(&resolved.scales()) && stop.is_none();
     let page_css = Value::from_safe_string(page_css);
     match state.renderer.render(
         "page.html",
