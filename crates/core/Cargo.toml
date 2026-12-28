@@ -45,4 +45,3 @@ karb-core = { path = ".", features = ["contract"] }
 karb-module-blocks = { path = "../modules/blocks" }
 tempfile = "3.27.0"
 icu_calendar = "2"
-regex = "1"
