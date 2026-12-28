@@ -73,7 +73,7 @@
 
 	/**
 	 * The list from its screen document (UI primitives stage 6b-2), behind a
-	 * switch that is off: the document's one `list-detail` node draws the
+	 * switch that is on: the document's one `list-detail` node draws the
 	 * toolbar, the table and the sheet through `ViewTree`. The route keeps the
 	 * header, the table facts, what it loads first and the permissions.
 	 */

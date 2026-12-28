@@ -137,7 +137,28 @@ for (const mode of MODES) {
 		await mock(page);
 		await open(page, '/daftar/t/note', mode);
 		await settle(page);
-		expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+		for (const size of SIZES) {
+			await page.setViewportSize(size);
+			expect((await new AxeBuilder({ page }).analyze()).violations, `${size.width} px`).toEqual([]);
+		}
+	});
+}
+
+for (const mode of MODES) {
+	test(`axe: daftar query result ${mode}`, async ({ page, external }) => {
+		void external;
+		await mock(page);
+		await page.route('**/v1/daftar/query', (route) =>
+			route.fulfill({ json: { columns: ['title', 'n'], rows: [['یادداشت نمونه', 1], ['یادداشت دوم', 2]], truncated: false, elapsed_ms: 3, event_seq: 12 } })
+		);
+		await open(page, '/daftar/query', mode);
+		await page.locator('#daftar-sql').fill('select title, 1 as n from note');
+		await page.locator('form.box button[type="submit"]').click();
+		await expect(page.getByRole('gridcell', { name: 'یادداشت نمونه' })).toBeVisible();
+		for (const size of SIZES) {
+			await page.setViewportSize(size);
+			expect((await new AxeBuilder({ page }).analyze()).violations, `${size.width} px`).toEqual([]);
+		}
 	});
 }
 
