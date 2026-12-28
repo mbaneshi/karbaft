@@ -55,25 +55,22 @@ The page is over `PAGE_BYTES` (1 MiB, **a proposal**) and the save added weight,
 
 `warning(finding, page, lang)` is the warning (Persian, Portuguese, else English): what is heavy, how heavy, what to change. For weight it names one file the owner chose, never the theme's own: the smallest that alone brings the page under, else the largest, and then says that alone is not enough. Shape and tests only; nothing shows it to a person. The fixed 2 KiB of decorative script is checked by `tests/public.rs` and is not judged a second time.
 
-## For `engine-spec`: one `Finding`, yours
-`judge(before, after) -> Vec<Finding>` is the shared function (NOW.md). Your `Finding` (`theme/readable.rs`: `at`, `measured`, `needed`, `offer`) is about contrast only, so there is one more in `page_weight.rs`, in exactly the shape proposed for yours in `theme/`; when yours has it, mine is deleted and yours used. No `core::sdk` name.
+## For `engine-spec`: one `Finding`, and mine gives way
+Your `theme/finding.rs` (`fa5a33900`) says everything mine says, so mine goes; not built on yet, while you decide where the type lives.
+Nothing in mine is missing from yours: `nearest`'s most bytes is your file's `bytes` less (`found` - `limit`).
 
-```rust
-pub enum Level { Refuse, Warn }
-pub struct Finding {
-    pub at: Option<String>,        // what to change: a pointer into the record, or a file's address
-    pub measured: &'static str,    // which measure: "text_contrast", "page_weight", "glass_surfaces"
-    pub value: f64,                // yours today: `measured`
-    pub limit: f64,                // yours today: `needed`
-    pub nearest: Option<String>,   // the nearest passing value, as `at` would write it ("strong", "188416"); yours today: `offer`
-    pub level: Level,              // FD-84: weight and glass only ever `Warn`
-}
-```
+- **At once or whole page:** one finding, on the whole page. "At once" is the browser's choice (12 or 14 of 24, by connection).
+- **Several heavy files, one `nearest`:** one finding per measure, naming the smallest file that alone brings the page under, else the largest and saying that is not enough.
 
-Words are not in the type: each measure words its own (`page_weight::warning`). `weigh` needs the rendered page, which only the server has, so the save that calls `judge` is handed the `Weight`. Today your save path refuses with a `CommandError` and has no way to return a warning, so nothing calls `judge`.
+`weigh` needs the rendered page, which only the server has. Today the save path returns no warning, so nothing calls `judge`.
+
+## Where these lines stand (`LEAVES.md`, v0.18.43)
+`server/page_weight.rs` stands in no row yet, so the guard will be red when the two meet. Its row is "Page builder and look": counted with `v0.18.44`'s guard it takes lines 18,840 -> 19,314 and doors 87 -> 88, two `Raises:` lines.
+
+**It need not stay in the server.** Not a module: a site can switch a module off. A small crate (the page's "shared program", and the type's if it moves there) can hold the count, `judge` and the warning; the server keeps the call and the one read of uploaded sizes (`weigh_with_uploads`, about 40 lines). No kernel change. No such crate exists yet and the page leaves that kind to the founder to confirm, so making it is a founder question.
 
 ## Checked
-The whole `cargo test -p karb-server` (default features) is run on the head that carries this text; `dev` 67052936f is joined in it. Each behaviour below went red with its fault planted:
+The whole `cargo test -p karb-server` (default features) passed on `a067348f1`, before `dev` 67052936f was joined; after that only the weight tests, clippy for `karb-server` and the source guards were run. Each behaviour below went red with its fault planted:
 
 | behaviour | planted fault |
 |---|---|
