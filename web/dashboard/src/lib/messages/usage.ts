@@ -76,7 +76,6 @@ const OWN_USAGE = bilingual({
 		leads: 'سرنخ‌ها',
 		licenses: 'مجوزها',
 		mcp: 'درِ عامل‌های بیرونی (MCP)',
-		redirects: 'نشانی‌های قدیمی',
 		seo: 'سئو',
 		studio: 'استودیو',
 		work: 'کارها'
