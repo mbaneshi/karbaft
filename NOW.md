@@ -1,6 +1,6 @@
 # Now
 
-**Updated: 2026-12-28 12:48 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
+**Updated: 2026-12-28 12:49 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
 The role and its limits: `docs/operations/SUPERVISOR_MANDATE.md`. The script and the mandate are in `dev` since #1390;
 FD-64 to FD-69 are in `dev` since carrier 1 (#1391).
 
@@ -24,7 +24,7 @@ How session 5 reads it, so that nobody has to guess: a counter may not stand hig
 | Who | Now | Then |
 |---|---|---|
 | `contract-crate` | the owner's door is put aside for the founder, but made ready (`F`, 10:38): second run by `13`, the change to the language count taken out into its own branch, the three added reads named; one question instead of three | row "Tasks and colleagues' work", then "Files"; after that the contract between Languages and the page builder: Languages below, the page builder above, which registers itself as a source of translatable text; measure: 19 doors to 0 before a line moves (`F`, 10:59) |
-| `mcp` | counts in all rows how many doors the ONE name "a module's address" would close; `server/api/studio.rs` as its second real case (offers is with `provision-fixes`); Studio 18 -> 17 | with `13`: four tests for the two claims (`claude/tender-tesla-k25k7k-claim-tests`, only added), "Keys and MCP" 17 -> 15. With `F`: the claim page, and who may change records of any module on a person's behalf. P1 0d901d8f8: second run by `15` |
+| `mcp` | three of the four small kernel names, each on its own commit and used at once, so that their worth is counted (text form of a time, a secret with its hash, what did not go out) | counted: "a module's address" closes 4 of 284 doors in twelve rows, 16 with JSON, 31 at most, no row emptied (`claude/tender-tesla-k25k7k-address` d3fd67cb), so it doesn't come first. With `13`: Studio 18 -> 17 (1ee2b53c), four added tests for the two claims, "Keys and MCP" 17 -> 15. P1 0d901d8f8: second run by `15` |
 | `shop` | its test parts when a version needs them; column kinds (image, money, reference, named yes/no) and records as cards, general, tried on the shop's product list BESIDE today's page (`claude/ui-product-list`, first trial c4eb584dd: works, still worse than today) | its own file on the owner's door (`claude/leave-shop-1`), without a new name if it can be done; "Search engines" (9 doors to 0) goes to `13` for v0.18.45; `F`: the three files stay in the host and leave later with the page builder |
 | `provision-fixes` | `claude/leave-members-1`: the few doors of "Members", "Sign-in" and "Packs" that close today | a module's address as one door with two kinds of caller, one page and a trial on offers (`F` answered 11:57); then the founder |
 | `modular` | a slow Bale answer is recorded as "not known", not sent again (from `dev`, second run by `15`) | `audit_values` as `F` worded it, prepared on a branch; the bot's note on the screen; then the trial of a new module on `dev` |
@@ -333,6 +333,7 @@ One line each, for their return at about 18:30. Add yours by a `Handover` line f
 30. For the version that changes only the check: one Rust test is built by no part (`api::keyed`, late answer; passes by hand) and eleven test files are named by no job; adding them only makes the check wider.
 31. KERNEL.md part 11, claim on a resource: one or two? `mcp`'s page says two on purpose (a quantity, an exclusive slot), one set of rules, no stored change. Two decisions in it: does a wallet hold end at its time, and does the rule go into KERNEL.md. After `F`'s reading.
 32. `claude/set-aside-pair` changes the path in one existing check of `test-ctl` and one lookup in `there-and-back`, because the kept files have new names; the checks are the same.
+33. **How rows leave the server.** Counted on 28 Dec: no single door does it; each row needs one or two names of its own subject, and `SDK_NAMES` (93) may not rise today. Question, after `F`'s answer: may the founder's yes be given per ROW ("this row may bring N names, for M lines and K doors that go") instead of name by name?
 
 Later, one at a time, each when it is tested: the setup link · the dashboard loading one language · the kernel without the page builder · a new module starts off · one engine that builds a site · the switch `CI_MAC_GATE`.
 Held by session 5: #1297, #1307, #1353 · #851 · #1003 and everything on it · the kernel as nine parts, on paper only · versions for module tables (#605) · shops in euro.
