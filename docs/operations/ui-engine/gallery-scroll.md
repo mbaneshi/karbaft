@@ -1,0 +1,51 @@
+# The storefront theme's scrolling gallery is one row of full tiles
+
+**Status (2026-12-28):** repaired on branch `claude/gallery-scroll`, base
+`origin/train/v0.18.44` (8a78d4726). Not merged, no pull request. **Waits for the
+founder:** it changes what a page shows at rest.
+
+## What was wrong
+
+The storefront theme gives every gallery a grid of columns (four, two on a phone).
+The scrolling strip is a gallery too, so its first tiles were squeezed into those
+columns. Six square pictures, tile widths in px:
+
+| screen | before | after |
+|---|---|---|
+| 360 | 0, 0, 256, 256, 256, 256 | 256 each |
+| 1280 | 87, 87, 87, 87, 288, 288 | 288 each |
+
+At 360 the first two pictures were not to be seen at all.
+
+| | before | after |
+|---|---|---|
+| 360 | ![before, 360](gallery-scroll/before-360.jpg) | ![after, 360](gallery-scroll/after-360.jpg) |
+| 1280 | ![before, 1280](gallery-scroll/before-1280.jpg) | ![after, 1280](gallery-scroll/after-1280.jpg) |
+
+## Repair
+
+One rule in `themes/storefront/css/look.css`: the strip has no columns, as in the
+default theme. A site gets it when its theme is composed and installed again.
+
+## Who uses it
+
+No industry pack, proof site or test page under `packs/` or
+`crates/server/tests/fixtures/` sets a gallery to scroll (the salon pack's two
+galleries are grids). An owner can choose it in the editor. Sites on customer
+machines were not looked at.
+
+## Reference files
+
+None changed. The public-site reference pictures come from sites without the
+storefront theme's stylesheet.
+
+## Test
+
+`crates/server/tests/storefront_strip.rs` reads the stylesheet: the last rule on the
+strip's columns is the one that gives it none. Red without the rule. The widths
+above were read in Chromium from a composed theme; no automated browser test draws
+this theme.
+
+```
+cargo test -p karb-server --test storefront_strip
+```
