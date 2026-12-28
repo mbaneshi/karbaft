@@ -472,15 +472,16 @@ pub(crate) async fn block_view(
     }
 }
 
-/// The published page and its booking block, if both exist.
+/// The published page and its booking block, if both exist and a module
+/// has registered the words of its pages: a build without booking has none.
 async fn booking_block(
     state: &AppState,
     slug: &str,
     block_id: &str,
 ) -> Result<Option<(Page, Block)>, Response> {
     let page = match load_page(state, slug).await {
-        Ok(Some(p)) => p,
-        Ok(None) => return Ok(None),
+        Ok(Some(p)) if w("bk_unknown_t") != "??" => p,
+        Ok(_) => return Ok(None),
         Err(e) => return Err(server_error(state, "booking page lookup", &e)),
     };
     // A booking inside a piece is found at its expanded id (stage 5c).

@@ -2,6 +2,7 @@
 //! changed or removed: the database refuses it.
 
 use crate::{MAX_RIAL, amount, month, month_name, other, past_day, person, refused};
+use karb_core::sdk::to_db;
 use karb_core::sdk::{
     Audit, Autonomy, Command, CommandError, Ctx, Db, Value, anyhow, async_trait, jalali, json, sqlx,
 };
@@ -166,7 +167,7 @@ fn request(id: &str) -> Result<&str, CommandError> {
 }
 
 pub(crate) fn now(ctx: &Ctx) -> String {
-    ctx.clock.now().format("%Y-%m-%dT%H:%M:%S%.3fZ").to_string()
+    to_db(ctx.clock.now())
 }
 
 #[derive(Debug, Deserialize, JsonSchema)]

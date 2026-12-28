@@ -1,13 +1,12 @@
 use crate::ctx::Ctx;
 use crate::eventlog::{self, NewEvent};
+use crate::hash::Secret;
 use crate::{clock, ids};
 use anyhow::{Context, anyhow};
 use argon2::{
     Argon2,
     password_hash::{PasswordHasher, PasswordVerifier, phc::PasswordHash},
 };
-use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
-use rand::Rng;
 use serde_json::json;
 use sqlx::SqlitePool;
 use std::sync::{Arc, OnceLock};
@@ -184,16 +183,6 @@ fn dummy_hash() -> &'static str {
     DUMMY.get_or_init(|| hash_password("dummy-password").expect("hash dummy password"))
 }
 
-pub(crate) fn token_hash(token: &str) -> String {
-    crate::hash::sha256_hex(token.as_bytes())
-}
-
-pub(crate) fn new_token() -> String {
-    let mut bytes = [0u8; 32];
-    rand::rng().fill_bytes(&mut bytes);
-    URL_SAFE_NO_PAD.encode(bytes)
-}
-
 /// The shortest new password accepted, in characters (H0-10).
 pub const MIN_PASSWORD_CHARS: usize = 8;
 
@@ -321,12 +310,12 @@ pub(crate) async fn start_session(
     user_id: &str,
     now: chrono::DateTime<chrono::Utc>,
 ) -> anyhow::Result<String> {
-    let token = new_token();
+    let secret = Secret::generate();
     let made = sqlx::query(
         "INSERT INTO sessions (token_hash, user_id, created_at, expires_at)
          SELECT ?, id, ?, ? FROM users WHERE id = ? AND active = 1",
     )
-    .bind(token_hash(&token))
+    .bind(&secret.hash)
     .bind(clock::to_db(now))
     .bind(clock::to_db(now + chrono::Duration::days(SESSION_DAYS)))
     .bind(user_id)
@@ -336,7 +325,7 @@ pub(crate) async fn start_session(
         made.rows_affected() == 1,
         "no session for a user who is off"
     );
-    Ok(token)
+    Ok(secret.text)
 }
 
 impl PasswordGate {
@@ -379,7 +368,7 @@ impl PasswordGate {
             .await?;
         let ended = sqlx::query("DELETE FROM sessions WHERE user_id = ? AND token_hash != ?")
             .bind(user_id)
-            .bind(token_hash(keep_token))
+            .bind(Secret::hash_of(keep_token))
             .execute(&mut *tx)
             .await?
             .rows_affected();
@@ -406,7 +395,7 @@ pub async fn revoke_other_sessions(
     let mut tx = crate::db::begin_write_in(pool).await?;
     let ended = sqlx::query("DELETE FROM sessions WHERE user_id = ? AND token_hash != ?")
         .bind(user_id)
-        .bind(token_hash(keep_token))
+        .bind(Secret::hash_of(keep_token))
         .execute(&mut *tx)
         .await?
         .rows_affected();
@@ -545,15 +534,15 @@ pub async fn issue_setup_link(
     user_id: &str,
     ttl: Duration,
 ) -> anyhow::Result<String> {
-    let token = new_token();
+    let secret = Secret::generate();
     let expires = clock::now_utc() + chrono::Duration::from_std(ttl)?;
     sqlx::query("INSERT INTO setup_link (token_hash, user_id, expires_at) VALUES (?, ?, ?)")
-        .bind(token_hash(&token))
+        .bind(&secret.hash)
         .bind(user_id)
         .bind(clock::to_db(expires))
         .execute(pool)
         .await?;
-    Ok(token)
+    Ok(secret.text)
 }
 
 /// Sets the password of the link's user, then removes the link and ends the
@@ -566,7 +555,7 @@ pub async fn redeem_setup_link(
     new_password: &str,
 ) -> Result<String, AuthError> {
     check_new_password(new_password)?;
-    let hash = token_hash(token);
+    let hash = Secret::hash_of(token);
     let row: Option<(String, String, String)> = sqlx::query_as(
         "SELECT s.user_id, s.expires_at, u.username FROM setup_link s \
          JOIN users u ON u.id = s.user_id WHERE s.token_hash = ? AND u.active = 1",
@@ -608,7 +597,7 @@ pub async fn redeem_setup_link(
 pub async fn session_user(pool: &SqlitePool, token: &str) -> anyhow::Result<Option<User>> {
     let user_id: Option<String> =
         sqlx::query_scalar("SELECT user_id FROM sessions WHERE token_hash = ? AND expires_at > ?")
-            .bind(token_hash(token))
+            .bind(Secret::hash_of(token))
             .bind(clock::to_db(clock::now_utc()))
             .fetch_optional(pool)
             .await?;
@@ -655,7 +644,7 @@ pub async fn user_by_id(pool: &SqlitePool, id: &str) -> anyhow::Result<Option<Us
 
 pub async fn logout(pool: &SqlitePool, token: &str) -> anyhow::Result<()> {
     sqlx::query("DELETE FROM sessions WHERE token_hash = ?")
-        .bind(token_hash(token))
+        .bind(Secret::hash_of(token))
         .execute(pool)
         .await?;
     Ok(())

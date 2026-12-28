@@ -6,6 +6,7 @@
 //! path, inside the write's own transaction.
 
 use chrono::{DateTime, Duration, DurationRound, Utc};
+use karb_core::sdk::to_db;
 use karb_core::sdk::{SqliteConnection, Value, anyhow, sqlx};
 
 /// Idempotent DDL run at every boot (`ModuleBuilder::setup`).
@@ -60,7 +61,7 @@ fn cell() -> Duration {
 /// karb_core's stored timestamp format: fixed width, so text order is time
 /// order (`expires_at < now` compares strings).
 pub fn db_time(t: DateTime<Utc>) -> String {
-    t.format("%Y-%m-%dT%H:%M:%S%.3fZ").to_string()
+    to_db(t)
 }
 
 fn parse(v: &str) -> anyhow::Result<DateTime<Utc>> {

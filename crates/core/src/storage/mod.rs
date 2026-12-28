@@ -31,7 +31,6 @@ pub mod media;
 pub use crate::storage_config::{Backend, S3Config, StorageConfig};
 pub use blob::{BlobError, BlobKey, BlobStore, CompletedPart, Disposition, PresignedRequest};
 
-use crate::auth::{Actor, ActorKind, new_token, token_hash};
 use crate::capability::Picture;
 use crate::clock::{Clock, to_db};
 use crate::ctx::Ctx;
@@ -39,6 +38,7 @@ use crate::eventlog::{self, NewEvent};
 use crate::ids::UuidV7;
 use crate::policy::{Decision, Policy, RolePolicy};
 use crate::wallet::{self, HoldId, PriceList, WalletCtx, WalletError};
+use crate::{auth::Actor, auth::ActorKind, hash::Secret};
 use chrono::{DateTime, Duration, Utc};
 use serde::Serialize;
 use serde_json::json;
@@ -1006,7 +1006,7 @@ impl Storage {
                 "the download limit must be at least 1".into(),
             ));
         }
-        let token = new_token();
+        let secret = Secret::generate();
         let now = ctx.clock.now();
         let share_id = ctx.ids.new_id();
         let expires_at = to_db(now + Duration::hours(i64::from(expires_in_hours)));
@@ -1018,7 +1018,7 @@ impl Storage {
         )
         .bind(&share_id)
         .bind(id)
-        .bind(token_hash(&token))
+        .bind(&secret.hash)
         .bind(to_db(now))
         .bind(&expires_at)
         .bind(max_downloads.map(i64::from))
@@ -1038,7 +1038,7 @@ impl Storage {
             .into_iter()
             .find(|s| s.id == share_id)
             .ok_or(StorageError::NotFound)?;
-        Ok((v, token))
+        Ok((v, secret.text))
     }
 
     pub async fn shares(&self, id: &str, scope: Scope<'_>) -> Result<Vec<ShareView>, StorageError> {
@@ -1109,7 +1109,7 @@ impl Storage {
             return Err(StorageError::LinkGone);
         }
         let now = clock.now();
-        let hash = token_hash(token);
+        let hash = Secret::hash_of(token);
         let mut tx = crate::db::begin_write_in(&self.pool).await?;
         let spent: Option<(String, String, i64)> = sqlx::query_as(
             "UPDATE storage_share SET downloads = downloads + 1

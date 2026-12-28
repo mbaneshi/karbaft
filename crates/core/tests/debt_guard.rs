@@ -37,7 +37,7 @@ const ACTOR_LINES_IN_MODULES: usize = 0;
 /// Names `core::sdk` exports (every name in a `pub use`, and each `pub mod`).
 /// Each is a promise to every module.
 /// By this definition: v0.18.35 / dev b812767b8 / bundle 08924f46 = 85 / 93 / 93.
-const SDK_NAMES: usize = 100;
+const SDK_NAMES: usize = 103;
 /// Module crates that depend on another module's crate for `karb-module-crm`.
 /// By this definition: v0.18.35 / dev b812767b8 / bundle 08924f46 = 2 / 3 / 3.
 const MODULES_USING_CRM: usize = 3;
@@ -595,6 +595,22 @@ fn the_sdk_may_only_shrink() {
     );
 }
 
+/// Catches this one format string only: the same format spelled otherwise
+/// passes.
+#[test]
+fn no_module_writes_the_stored_time_format_itself() {
+    let written: Vec<String> = module_dirs()
+        .iter()
+        .flat_map(|dir| src_files(dir))
+        .filter(|file| read(file).contains("%H:%M:%S%.3fZ"))
+        .map(|file| file.display().to_string())
+        .collect();
+    assert!(
+        written.is_empty(),
+        "use karb_core::sdk::to_db for a stored time: {written:?}"
+    );
+}
+
 #[test]
 fn modules_using_crm_may_only_fall() {
     hold(
@@ -652,6 +668,43 @@ fn sqlite_types_in_modules_may_only_fall() {
         module_sqlite_types(),
         MODULE_SQLITE_TYPES,
         "take the module's Db, Read or Tx from core::sdk; do not name the storage type",
+    );
+}
+
+/// The highest version that has a release note in this tree.
+fn newest_release_note() -> (u32, u32, u32) {
+    let notes = root().join("docs/releases");
+    std::fs::read_dir(&notes)
+        .expect("docs/releases")
+        .filter_map(|entry| {
+            let name = entry.expect("a release note").file_name();
+            let version = name.to_str()?.strip_prefix('v')?.strip_suffix(".md")?;
+            let parts: Vec<u32> = version
+                .split('.')
+                .map(|part| part.parse().ok())
+                .collect::<Option<_>>()?;
+            <[u32; 3]>::try_from(parts).ok().map(|[a, b, c]| (a, b, c))
+        })
+        .max()
+        .expect("a release note named vX.Y.Z.md")
+}
+
+/// v0.18.49 was allowed four queries and two types more, once, by the founder
+/// (2026-12-28), to be given back by v0.18.51. No version is cut without its
+/// note, so the note of v0.18.51 or of any later version turns this red until
+/// they are back.
+#[test]
+fn what_v0_18_49_was_lent_is_back_by_v0_18_51() {
+    let newest = newest_release_note();
+    assert!(newest >= (0, 18, 49), "read {newest:?} as the newest note");
+    if newest < (0, 18, 51) {
+        return;
+    }
+    let (queries, types) = (module_sqlite_only_queries(), module_sqlite_types());
+    assert!(
+        queries <= 493 && types <= 302,
+        "{newest:?}: {queries} lines of SQLite-only SQL (at most 493) and {types} SQLite types \
+         (at most 302) in the modules; v0.18.49's loan is due"
     );
 }
 
