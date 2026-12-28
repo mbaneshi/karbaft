@@ -56,7 +56,7 @@ one=$(share)
 [ "$one" = "$(share)" ] && [ -n "$one" ] && echo "ok   a second draw is the same share" || { echo "FAIL the draw changed"; failed=1; }
 want 1 "no second result" "nobody ran it again" check
 out=$(python3 -I "$t/s/ci-draw")
-may=$(sed -n 's/^  one of: //p' <<<"$out") not=$(sed -n 's/^  not by: //p' <<<"$out")
+may=$(sed -n 's/^  .*; one of: //p' <<<"$out" | head -1) not=$(sed -n 's/^  .*: not by \([^;]*\);.*/\1/p' <<<"$out" | head -1)
 [ -n "$not" ] && ! grep -qwF -- "$not" <<<"$may" && echo "ok   who ran it may not run it again" || { echo "FAIL who may: $out"; failed=1; }
 # shellcheck disable=SC2086
 ran "$not" 7 $one; want 1 "no second result" "the same machine again does not count" check
@@ -80,6 +80,25 @@ one=$(share)
 ran ci-throughput 7 $one; want 1 "no second result" "the same group does not count" check
 # shellcheck disable=SC2086
 ran export 7 $one; want 0 "CHECKED AGAIN" "the other group does" check
+
+# Two machines had parts of the same share: each may run the other's again.
+six
+one=$(share)
+# shellcheck disable=SC2086
+set -- $one
+fresh
+rest=$(tr ' ' '\n' <<<"$real" | grep -vxF "$(tr ' ' '\n' <<<"$one")" || true)
+for i in $(seq 60); do
+	fresh
+	# shellcheck disable=SC2086
+	ran shop 7 $rest "$1" && ran export 7 ${one#* }
+	[ "$(share)" != "$one" ] || break
+done
+ran export 7 "$1"
+want 1 "$2: no second result" "one part again, the others not yet" check
+want 0 "$1: not by shop; one of: ci-throughput mbaneshi-karbaft steward-worker-3 steward-worker-2 export; done" "the part that was run again is named"
+# shellcheck disable=SC2086
+ran shop 7 ${one#* }; want 0 "CHECKED AGAIN" "each ran the other's parts" check
 
 # Every share comes up: the lot is not stuck on one.
 seen=$(for i in $(seq 40); do

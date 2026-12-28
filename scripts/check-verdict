@@ -62,16 +62,18 @@ accepted() { grep -qxF -- "$1" <<<"${CHECK_ACCEPT:-}"; }
 number() { [[ $1 =~ ^[0-9]{1,9}$ ]]; }
 note() { echo "  note: $*"; }
 declare -A ok red most reds ran
+commits=
 tests=0 seconds=0
 for d in "$@"; do
 	for f in "$d"/run.*.start; do
 		[ ! -f "${f%.start}.end" ] || continue
 		id=${f##*/run.} && id=${id%.start}
 		why=$(said "$id")
+		what="$(get "$f" parts)" && what=${what:+ ($what; $(get "$f" why))}
 		if [ -n "$why" ] && accepted "$id"; then
 			note "run $id of $(get "$f" session) did not end: $why"
 		else
-			say "run $id of $(get "$f" session) did not end (killed, or still running)${why:+; said: $why}; the session says why (ci-verdict reason), the merger: --accept $id"
+			say "run $id of $(get "$f" session)$what did not end (killed, or still running)${why:+; said: $why}; the session says why (ci-verdict reason), the merger: --accept $id"
 		fi
 	done
 done
@@ -84,6 +86,8 @@ for f in ${files[@]+"${files[@]}"}; do
 	# A result file is text a session wrote: only digits reach the arithmetic.
 	if ! { number "$n" && number "$bad_n" && number "$rc" && number "$took"; }; then say "$p: a number in the result is not a number"; continue; fi
 	ran[$p]=$((${ran[$p]:-0} + 1))
+	c=$(get "$f" commit)
+	commits+=${c:-none}$'\n'
 	elsewhere=
 	if [ "${CHECK_RELEASE:-0}" = 1 ]; then
 		[ "$(get "$f" os)" = Linux ] || elsewhere="ran on $(get "$f" os), not Linux"
@@ -127,6 +131,16 @@ for f in ${files[@]+"${files[@]}"}; do
 	ok[$p]=1
 	[ "$n" -le "${most[$p]:-0}" ] || most[$p]=$n
 done
+# One tree can have two commits (dev taken into a version): their results are not
+# added up, each part must have run on the same commit.
+commits=$(sort -u <<<"$commits" | sed '/^$/d')
+[ "$(wc -l <<<"$commits")" -le 1 ] || say "results of more than one commit: $(cut -c1-9 <<<"$commits" | tr '\n' ' ')"
+# Not HEAD's own: only from a commit that HEAD contains, with the same tree (dev was
+# taken into a version after the one below it was merged).
+if [[ $commits =~ ^[0-9a-f]{40,64}$ ]] && [ "$commits" != "$(git rev-parse HEAD)" ]; then
+	{ git merge-base --is-ancestor "$commits" HEAD && [ "$(git rev-parse "$commits^{tree}")" = "$tree" ]; } 2>/dev/null ||
+		say "the results are of ${commits:0:9}, which HEAD does not contain with the same tree"
+fi
 for p in $parts; do
 	if [ -n "${red[$p]:-}" ]; then
 		why=$(said "$p")

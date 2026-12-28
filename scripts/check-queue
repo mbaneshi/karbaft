@@ -1,0 +1,158 @@
+#!/usr/bin/env bash
+# A test machine that starts by itself: it looks at the versions that wait, takes a
+# piece of the whole check nobody has, runs it, publishes, and takes the next.
+# No message is needed, and a machine that comes late or stands still leaves no hole.
+#
+#   scripts/check-queue <session> [work folder]          until it is stopped
+#   scripts/check-queue --once <session> [work folder]   one piece, or "nothing to do"
+#   scripts/check-queue --pieces                         the pieces
+#
+# What waits: every branch train/* on origin, and no other name, because its code is
+# run here, that contains the tip of dev and is not in dev. A version that is not
+# complete yet is prepared on next/*. The lowest goes first. The next one is taken
+# when every piece of the first is taken, only if it contains the first one's head
+# as it is now, and not at all once the first has a red result.
+#
+# Taking a piece is a new branch check-results/<tree>/claim/<piece>-1. The server
+# creates it for one machine only. Nothing is deleted or rewritten: a piece whose
+# results are not there after twice its own time (15 minutes at least, for a cold
+# machine) can be taken once more, as -2, -3.
+# The first claim of a tree fixes the COMMIT, and all pieces run on that one.
+# When all parts are green each part of the drawn share (scripts/ci-draw) is a piece
+# too, for the machines that may run it: it takes as long as its longest part.
+set -euo pipefail
+
+# Longest first, with the seconds on a warm machine (28 December); parts that build
+# the same things are together.
+table='without-leads 530
+release 514
+tests-p-z 503
+browser-dashboard 425
+tests-a-d 415
+tests-e-o 354
+binary,browser-site,clippy 345
+cad,cad-module,clippy-cad 285
+mcp 236
+all-features,clippy-mcp 235
+web,fmt,boundary,clippy-without-leads 190
+tests-unit,tests-doc,module-list 180'
+pieces=$(cut -d' ' -f1 <<<"$table")
+# Heads on train/* nobody runs: v0.18.49, whole and green before this script; and a
+# v0.18.50 that is not complete, pushed there before next/* existed.
+skip='456e93afdbc47bcd7832da25801ec1bec3396125
+39a3de54a68317fa214bb396d86132b929ddb137'
+if [ "${1:-}" = --pieces ]; then echo "$pieces"; exit; fi
+once=
+if [ "${1:-}" = --once ]; then once=1 && shift; fi
+me=${1:-} work=${2:-$HOME/karb-share}
+[[ $me =~ ^[A-Za-z0-9_-]+$ && $me != claim ]] || { sed -n '6,8s/^# *//p' "$0"; exit 2; }
+here=$(CDPATH='' cd -- "$(dirname "$0")" >/dev/null && pwd)
+if [ "$(git rev-parse --is-shallow-repository)" = true ]; then git fetch -q --unshallow origin; fi
+checker=$(git hash-object "$here/mac-check")
+say() { echo "$(date -u +%H:%M:%S) $*"; }
+
+# The waiting versions, lowest first: "<commit> <tree> <branch>".
+waiting() {
+	local ref commit below=
+	for ref in $(git for-each-ref --format='%(refname)' refs/remotes/queue/); do
+		commit=$(git rev-parse "$ref")
+		! grep -qxF "$commit" <<<"$skip" || continue
+		if git merge-base --is-ancestor "$dev" "$commit" && [ "$commit" != "$dev" ]; then
+			echo "$(git rev-list --count "$dev..$commit") $commit $(git rev-parse "$commit^{tree}") ${ref#refs/remotes/queue/}"
+		fi
+	done | sort -n | cut -d' ' -f2- | while read -r commit ref; do
+		[ -z "$below" ] || git merge-base --is-ancestor "$below" "$commit" || continue
+		below=$commit
+		echo "$commit $ref"
+	done
+}
+# What is published for $tree: files green, red, claims.
+look() {
+	git fetch -q --prune origin "+refs/heads/check-results/$tree/*:refs/remotes/look/*"
+	green='' red='' claims=''
+	local ref f text
+	for ref in $(git for-each-ref --format='%(refname)' refs/remotes/look/); do
+		case "$ref" in refs/remotes/look/claim/*)
+			claims+="${ref##*/} $(git log -1 --format=%ct "$ref")"$'\n'
+			continue
+			;;
+		esac
+		for f in $(git ls-tree -r --name-only "$ref" | grep '\.result$' || true); do
+			text=$(git cat-file blob "$ref:$f")
+			# The judge ignores results of another mac-check, so they decide nothing here.
+			grep -qx "checker=$checker" <<<"$text" || continue
+			if grep -qx 'exit=0' <<<"$text" && grep -qx 'failed=0' <<<"$text"; then green+=" $(sed -n 's/^part=//p' <<<"$text") "; else red+=" $(sed -n 's/^part=//p' <<<"$text") "; fi
+		done
+	done
+}
+# Is every part of this piece decided, green or red?
+decided() { local p; for p in ${1//,/ }; do [[ "$green$red" == *" $p "* ]] || return 1; done; }
+# claim <name>: 0 when this machine has it now.
+claim() {
+	local try=1 last at index ref long
+	long=$(sed -n "s/^$1[^ ]* //p" <<<"$table")
+	long=$((2 * ${long:-600}))
+	long=${CLAIM_SECONDS:-$((long > 900 ? long : 900))}
+	last=$(sed -n "s/^$1-\([0-9]*\) \([0-9]*\)$/\1 \2/p" <<<"$claims" | sort -n | tail -1)
+	if [ -n "$last" ]; then
+		at=${last#* }
+		[ $(($(date +%s) - at)) -ge "$long" ] || return 1
+		try=$((${last% *} + 1))
+	fi
+	ref=refs/heads/check-results/$tree/claim/$1-$try
+	index=$(mktemp -u)
+	GIT_INDEX_FILE=$index git update-index --add --cacheinfo "100644,$(printf 'session=%s\ncommit=%s\npiece=%s\n' "$me" "$commit" "$1" | git hash-object -w --stdin),results/claim"
+	at=$(GIT_INDEX_FILE=$index git write-tree)
+	rm -f "$index"
+	# Only when the branch does not exist: of two machines the server takes one.
+	git push -q --force-with-lease="$ref:" origin "$(git commit-tree "$at" -m "$1 taken by $me")":"$ref" 2>/dev/null
+}
+# run <parts> <why>
+run() {
+	say "$branch ${commit:0:9}: $1 ($2)"
+	if MAC_CHECK_PUBLISH=$me MAC_CHECK_WHY=$2 bash "$here/check-share" "$1" "$commit" "$tree" "$work"; then return; fi
+	look
+	# A machine that cannot run must not go on taking pieces.
+	decided "$1" || { say "$1 left no result: this machine stops, see above"; exit 1; }
+}
+
+step() {
+	git fetch -q origin dev && dev=$(git rev-parse FETCH_HEAD)
+	git fetch -q --prune origin '+refs/heads/train/*:refs/remotes/queue/*'
+	local line piece name first
+	while read -r commit tree branch; do
+		[ -n "$commit" ] || continue
+		look
+		first=$(git for-each-ref --sort=committerdate --count=1 --format='%(refname)' refs/remotes/look/claim/)
+		[ -z "$first" ] || commit=$(git cat-file blob "$first:results/claim" | sed -n 's/^commit=//p')
+		for piece in $pieces; do
+			decided "$piece" && continue
+			case $piece in *browser*) docker info >/dev/null 2>&1 || continue ;; esac
+			name=${piece%%,*}
+			claim "$name" || continue
+			run "$piece" "a piece of the check"
+			return 0
+		done
+		if [ -z "$red" ] && decided "$(tr '\n' ',' <<<"$pieces" | sed 's/,$//')"; then
+			[ -d "$work/tree" ] || { mkdir -p "$work" && git worktree add -q --detach "$work/tree" "$commit"; }
+			line=$(git -C "$work/tree" checkout -q --detach "$commit" 2>/dev/null && cd "$work/tree" && python3 -I "$here/ci-draw") || line=
+			# Each part by itself, the longest first, so several machines divide the share.
+			for piece in $(tr ',' '\n' <<<"${pieces//$'\n'/,}"); do
+				grep -q "^  $piece: not by .*; one of:[^;]* $me\( [^;]*\|$\)$" <<<"$line" || continue
+				case $piece in browser*) docker info >/dev/null 2>&1 || continue ;; esac
+				claim "again-$piece" || continue
+				run "$piece" "the drawn share, run again"
+				return 0
+			done
+		fi
+		# What stands on a red version is not worth a machine.
+		if [ -n "$red" ]; then say "$branch has a red part:$red"; return 1; fi
+	done < <(waiting)
+	return 1
+}
+
+while true; do
+	if step; then [ -z "$once" ] || exit 0; continue; fi
+	[ -z "$once" ] || { echo "nothing to do"; exit 0; }
+	sleep "${QUEUE_SECONDS:-20}"
+done

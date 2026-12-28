@@ -2,6 +2,7 @@
 # One machine's share of the whole check, on a clean Linux container.
 #
 #   scripts/check-share <1|2|3|4> <ref on origin> <tree> [work folder]
+#   scripts/check-share <part,part> <ref on origin> <tree> [work folder]
 #   scripts/check-share --parts <1|2|3|4>    print the parts of a share
 #
 # It checks what the machine needs, makes a checkout of the ref, refuses any other
@@ -18,7 +19,8 @@ share() {
 	2) echo tests-p-z,tests-unit,tests-doc,without-leads ;;
 	3) echo web,release,module-list,cad,cad-module,mcp,all-features ;;
 	4) echo fmt,boundary,binary,tests-e-o,clippy,clippy-mcp,clippy-without-leads,clippy-cad,browser-site ;;
-	*) echo "no share $1" >&2; return 2 ;;
+	*[!a-z0-9,-]* | [0-9]* | '') echo "no share $1" >&2; return 2 ;;
+	*) echo "$1" ;; # the names of the parts themselves (scripts/check-queue)
 	esac
 }
 if [ "${1:-}" = --parts ]; then share "${2:-}"; exit; fi
@@ -46,6 +48,9 @@ commit=$(git rev-parse 'FETCH_HEAD^{commit}')
 if ! git merge-base --is-ancestor origin/dev "$commit" && [ "$(git rev-parse --is-shallow-repository)" = true ]; then git fetch -q --unshallow origin; fi
 git merge-base --is-ancestor origin/dev "$commit" || stop "$ref does not contain the tip of dev"
 if [ -d "$w/tree" ]; then git -C "$w/tree" checkout -q --detach "$commit"; else git worktree add -q --detach "$w/tree" "$commit"; fi
+# check-verdict counts no result of another Node.
+node=$(sed -n "s/^ *node-version: *['\"]*\([0-9]*\).*/\1/p" "$w/tree/.github/workflows/ci.yml" | sort -u)
+[ "$(node -p 'process.versions.node.split(".")[0]')" = "$node" ] || stop "Node $(node -v), ci.yml says $node"
 cp "$w/tree/.github/ci-cargo.toml" "$w/.cargo/config.toml"
 
 case ",$parts," in *,browser-*)
@@ -65,7 +70,8 @@ out=$w/out/run-$run
 [ -z "${CHECK_SHARE_DRY:-}" ] || { echo "CHECK SHARE $n READY ($state), $(($(date +%s) - began)) s of preparation: $parts"; exit 0; }
 mkdir "$out"
 
-export BROWSER=1 CI_TEST_PROGRAMS=4 MIN_FREE_GB=10 MAC_CHECK_SWEEP=1 TMPDIR=$w/tmp
+# Four browser workers: the same 1,046 tests in 425 s, with two 582 s (28 December).
+export BROWSER=1 CI_TEST_PROGRAMS=4 CI_BROWSER_WORKERS=${CI_BROWSER_WORKERS:-4} MIN_FREE_GB=10 MAC_CHECK_SWEEP=1 TMPDIR=$w/tmp
 export CARGO_TARGET_DIR=$w/target MAC_CHECK_RESULTS=$out MAC_CHECK_PUBLISH=${MAC_CHECK_PUBLISH:-share-$n}
 export CARGO_PROFILE_DEV_DEBUG=0 CARGO_PROFILE_TEST_DEBUG=0 CARGO_PROFILE_DEV_STRIP=symbols CARGO_PROFILE_TEST_STRIP=symbols
 ready=$(date +%s) rc=0

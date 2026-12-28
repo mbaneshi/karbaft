@@ -44,6 +44,7 @@
 # program of the first build. Set CI's CARGO_PROFILE_* there too: with debug
 # symbols the test programs are about eleven times larger.
 #
+# MAC_CHECK_WHY=text: why this run, for its start file (the drawn share, say).
 # MAC_CHECK_RESULTS=folder: each part that ENDED leaves one file there with the
 # tree, its result and its counts. scripts/check-verdict makes one verdict of them.
 #
@@ -411,7 +412,7 @@ self=$(git hash-object "$me")
 if [ -n "$results" ] && [ "$list" = 0 ]; then
 	mkdir -p "$results" && results=$(cd "$results" && pwd) || die "no folder for the results"
 	# A run that is killed leaves this beside what it ended, and no end mark.
-	printf 'tree=%s\nsession=%s\ntime=%s\n' "$tree" "$MAC_CHECK_PUBLISH" "$(date -u +%FT%TZ)" >"$results/run.$run_id.start" ||
+	printf 'tree=%s\ncommit=%s\nsession=%s\ntime=%s\nparts=%s\nwhy=%s\n' "$tree" "$commit" "$MAC_CHECK_PUBLISH" "$(date -u +%FT%TZ)" "${only:-all}" "$(tr '\n' ' ' <<<"${MAC_CHECK_WHY:-the check}")" >"$results/run.$run_id.start" ||
 		die "cannot write the start of the run"
 	started=1
 	# On origin before the first part, so a run that is killed can be seen.
@@ -419,13 +420,23 @@ if [ -n "$results" ] && [ "$list" = 0 ]; then
 fi
 # Was this part asked for?
 wanted() { [ -z "$only" ] || case ",$only," in *",$1,"*) ;; *) return 1 ;; esac; }
+# built <log>: the seconds cargo says it built, whole; the rest of a part is testing.
+built() {
+	awk '/^ *Finished .* in [0-9.]+(m [0-9.]+)?s?/ {
+		t = $0; sub(/.* in /, "", t); m = 0
+		if (t ~ /m /) {m = t + 0; sub(/^[0-9]+m /, "", t)}
+		s += m * 60 + t} END {printf "%d", s}' "$1"
+}
 # result <part> <exit> <seconds> <log>: written whole or not at all, and only after
 # the part ended, so one that was stopped or never started leaves nothing.
 result() {
 	[ -n "$results" ] || return 0
+	local b
+	b=$(built "$4")
+	[ "$b" -le "$3" ] || b=$3
 	cp "$4" "$results/$1.$run_id.log" || die "cannot keep the log of $1"
-	printf 'part=%s\ntree=%s\ncommit=%s\ndev=%s\nchecker=%s\nexit=%s\nseconds=%s\nlog=%s\n%s\nos=%s\nmachine=%s\nnode=%s\n' \
-		"$1" "$tree" "$commit" "$dev" "$self" "$2" "$3" "$(git hash-object "$4")" "$(count "$4")" "${5:-$(uname -s)}" "$(uname -sm) $(hostname)" "$(node -p process.versions.node 2>/dev/null || echo none)" \
+	printf 'part=%s\ntree=%s\ncommit=%s\ndev=%s\nchecker=%s\nexit=%s\nseconds=%s\nbuild_seconds=%s\ntest_seconds=%s\nlog=%s\n%s\nos=%s\nmachine=%s\nnode=%s\n' \
+		"$1" "$tree" "$commit" "$dev" "$self" "$2" "$3" "$b" "$(($3 - b))" "$(git hash-object "$4")" "$(count "$4")" "${5:-$(uname -s)}" "$(uname -sm) $(hostname)" "$(node -p process.versions.node 2>/dev/null || echo none)" \
 		>"$results/.$1.$run_id" &&
 		mv "$results/.$1.$run_id" "$results/$1.$run_id.result" || die "cannot write the result of $1"
 }
@@ -627,7 +638,8 @@ if [ "$dashboard" = 1 ] && wanted browser-dashboard; then
 	fi
 	on=Linux # both ways run it in the Linux browser image
 	if [ -n "$linux" ]; then
-		part browser-dashboard bash -c ci_playwright
+		# shellcheck disable=SC2016 # expanded inside; beside the public suite runs clippy, so only here
+		part browser-dashboard bash -c 'ci_playwright ${CI_BROWSER_WORKERS:+--workers=$CI_BROWSER_WORKERS}'
 	else
 		part browser-dashboard pnpm -C web/dashboard e2e:docker
 	fi
