@@ -65,7 +65,7 @@ Common to all, so it is said once: **CSS first**; a tool that needs script says 
 ### 4.2 A moving band (`flow`)
 
 - **Draws with:** one `transform: translateX` on the row; the items are rendered twice by the server (the second copy `aria-hidden` and not focusable), so no script measures anything. In RTL it moves in the reading direction.
-- **Touching it:** the band pauses while the pointer is over it or a link in it has focus (`:hover`, `:focus-within`); this is the cheap half of a stop control and costs nothing.
+- **Touching it:** the band pauses while the pointer is over it or a link in it has focus (`:hover`, `:focus-within`); this is the cheap half of a stop and costs nothing.
 - **Reduced motion:** the band does not move: the row wraps into lines (or scrolls by hand), and every item is shown once. The hidden copy is not displayed.
 - **Older browser:** the same (it needs only `transform` and `animation`).
 - **Five seconds:** always endless by nature, so it needs the site's stop button of section 5. An owner cannot choose "a band that stops": that is not a band.
@@ -77,7 +77,7 @@ Common to all, so it is said once: **CSS first**; a tool that needs script says 
 - **Colour:** brand or accent from the site's palette, so contrast against the text on top is checked once at build by the existing palette rules (a glow never goes behind text it makes unreadable: the glow's strongest value is capped below the text-contrast floor).
 - **Reduced motion:** the glow stays (it is not motion); it stops breathing.
 - **Older browser:** a radial gradient is decades old; nothing to fall back to.
-- **Five seconds:** *breathing* is endless: it needs the page control (or default (a), a few breaths).
+- **Five seconds:** *breathing* is endless: it needs the site stop button (or default (a), a few breaths).
 - **To measure:** a full-width section glow on a 6x-throttled CPU and on a real phone: frame times while scrolling, because a large animated layer is what costs.
 
 ### 4.4 A glass header (`header.glass`), and what F says glass is
