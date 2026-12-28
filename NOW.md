@@ -1,6 +1,6 @@
 # Now
 
-**Updated: 2026-12-28 05:43 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
+**Updated: 2026-12-28 05:51 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
 The role and its limits: `docs/operations/SUPERVISOR_MANDATE.md`. The script and the mandate are in `dev` since #1390;
 FD-64 to FD-69 are in `dev` since carrier 1 (#1391).
 
@@ -98,7 +98,7 @@ One clean merge took 213 machine minutes for v0.18.35 and 152 for bundle 3. Fini
 **Not to be merged along with other documents:** #814, #815 and #816 (three architecture documents that disagree). They are clean, but the
 decisions file records no approval for any of them. The founder decides.
 
-**Not to be taken over onto a fresh branch without the founder's word** (session 1's list, 2026-12-27): #828 (shared envelope, direction changed) ·
+**Not into `dev` without the founder's word** (session 1's list, 2026-12-27; preparing them on the area's branch is allowed since 28 December): #828 (shared envelope, direction changed) ·
 #851 (FD-61 and FD-62) · #1003 (kernel batch), and with it #797, #933 and #956, which are inside it. #801 builds on the same setup link as #797:
 compare them first. #1013 marks its own kernel part as on hold. Also inside #1003: #972 and everything on it (#978, #984, #987, #1001, #1006).
 
@@ -138,11 +138,28 @@ and the reviewed files (`FOUNDER_DECISIONS.md`, the mandate, `.claude/CLAUDE.md`
 **Merged:** the exact tested version is in `dev` and `dev`'s own run is green. Released, on a site, and used by someone are
 three further steps; never say one when you mean another. While customer sites stay on v0.18.35, work ends at "merged".
 
-## Old code pull requests that still join `dev` (read by session 7, 2026-12-26)
+## Old pull requests: one owner per area (28 December, 05:55)
 
-Keep and finish: #1336, #1335, later #1083 (document reader shuts itself in; adds two libraries, needs a full run). Wait: #1024 (a tool for
-release rehearsals), #855 (messenger rules, first customer). #956 is inside #1003 and follows the founder's decision on #1003.
-About 45 more hold something new but conflict with `dev`; they are sorted after the refactoring, not before.
+The founder, 28 December, to session 1: refactoring first, "but these pr need to be resolved first , or by examination discard", in parallel in the cloud, released soon.
+**Every old pull request gets one verdict:** `take` (brought up to date on the area's branch, tested), `replaced by X`, `discard: one line why`, or `founder: the question in one line`.
+Base: `train/v0.18.36` `9ca369a13`. Verdicts by 28th, 14:00, in `docs/old-prs/AREA.md` on the area's branch; taken pieces ready 29th, 12:00, one branch per area, no pull request.
+
+| Area | Owner | Pull requests | Branch |
+|---|---|---|---|
+| looks and blocks | 2 | #924 and #883 done on `local/look-join`; #986 #1007 #950 #1013 #1008 #876: pictures first, the founder picks | `local/look-join` |
+| the four files everybody touches: `app.rs`, `public.rs`, `module.rs`, `sdk.rs` | 3 | split by moving only, behaviour and names unchanged, ready 28th, 16:00; everybody else joins on top of it. Verdicts on #828 #1009 #1003 with F | `refactor/split-shared-files` |
+| message queue and reminders | `ent-org` | #972 #987 #978 #984 #1001 #1006, one chain, no new stored shape | `claude/old-prs-messages` |
+| sign-in and setup link | `provision-fixes` | #933 #797 #801; the setup link without a column replaces #797 | `claude/old-prs-sign-in` |
+| files, pictures, documents | `export` | #956 #1083 #1408 (red in lint and tests) | `claude/old-prs-files` |
+| a site from its home | `cell-spec` | #892 #1177 #1024 | `claude/old-prs-home` |
+| channels and content | `mcp` | #855 #893 #1293 #1296 #1368; foreign channels wait for the first customer, so verdicts only | `claude/old-prs-channels` |
+| shop, packs, lessons | `shop` | #1416 #1411 #1410 ready; #917 #1082; #1407 #1409 (library updates) | `claude/old-prs-shop` |
+| documents, tools | steward | the 28 documents; #561 #1402 #1413. #813 to #816 stay the founder's | `claude/old-prs-documents` |
+
+- **Nobody changes the four shared files but session 3 until its split is in.** A piece that needs a line there says which.
+- **No new piece in an area before its old ones have a verdict.** Refactoring steps are not stopped by this.
+- **Lasting things stay asked:** a migration, a new stored key, a new sdk name, what is marked for the founder. Bringing such a piece up to date on a branch is allowed, `dev` is not.
+- Session 13 collects the verdicts into one list for the founder this evening. Closing stays with the founder.
 
 ## Known gaps
 
