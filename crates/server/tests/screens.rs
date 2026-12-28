@@ -334,11 +334,11 @@ fn the_english_twin_differs_only_in_words() {
     }
 }
 
-/// While `arguments` is provisional no document is stored in a database (the
-/// founder, 28 December). Nothing in the server can: no source file of any
-/// crate reads the documents. It does not watch what a browser might send.
+/// No server source names the documents. While `arguments` is provisional no
+/// document is stored in a database (the founder, 28 December); this is a
+/// tripwire for that, not a proof: it does not watch what a browser sends.
 #[test]
-fn no_server_code_reads_a_screen_document() {
+fn no_server_source_names_the_documents() {
     fn walk(dir: &std::path::Path, found: &mut Vec<String>) {
         for e in std::fs::read_dir(dir).unwrap().flatten() {
             let p = e.path();
@@ -360,5 +360,5 @@ fn no_server_code_reads_a_screen_document() {
         &std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(".."),
         &mut found,
     );
-    assert!(found.is_empty(), "{found:?} reads a screen document");
+    assert!(found.is_empty(), "{found:?} names a screen document");
 }

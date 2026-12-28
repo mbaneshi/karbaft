@@ -2,7 +2,6 @@
 	import { page } from '$app/state';
 	import { overview, type Overview } from '$lib/api/bazdid';
 	import { fill, draws, SCREENS } from '$lib/screens';
-	import { reloadedFor } from '$lib/view/refused';
 	import ScreenRefused from '$lib/view/ScreenRefused.svelte';
 	import { bazdidItem } from '$lib/view/reads';
 	import ScreenFrame from '$lib/view/ScreenFrame.svelte';
@@ -22,7 +21,6 @@
 	const empty = $derived(!!o && o.totals.views === 0 && o.totals.visitors === 0);
 	// No hand-written page is left: a document that is refused is said so, never half drawn.
 	const refused = !draws(SCREENS['bazdid-overview']);
-	if (!refused) reloadedFor('bazdid-overview').clear();
 	/** The screen document draws the page, its states included; the route keeps the read and the range. */
 	const doc = $derived(fill(SCREENS['bazdid-overview'], { range: rangeText(range) }));
 </script>

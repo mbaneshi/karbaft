@@ -137,6 +137,7 @@ describe('bazdid overview', () => {
 		render(Overview);
 		expect(await screen.findByText(BAZDID.emptyWhy)).toBeInTheDocument();
 		expect(screen.getByText(BAZDID.emptyWhy)).toHaveTextContent('GPC');
+		expect(screen.queryByRole('region', { name: BAZDID.trend })).toBeNull();
 	});
 
 	it('shows an error with a retry that asks again', async () => {

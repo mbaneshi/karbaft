@@ -10,7 +10,6 @@
 	import { REQUESTS } from '$lib/messages/fleet';
 	import { HOME } from '$lib/messages/home';
 	import { fill, draws, SCREENS } from '$lib/screens';
-	import { reloadedFor } from '$lib/view/refused';
 	import ScreenRefused from '$lib/view/ScreenRefused.svelte';
 	import { apiReads } from '$lib/view/apiReads';
 	import { ROW_ACTIONS, type RowActions } from '$lib/view/rowActions';
@@ -30,7 +29,6 @@
 	 */
 	// This screen has no hand-written page: a document that is refused is said so, never half drawn.
 	const refused = !draws(SCREENS['operator-home']);
-	if (!refused) reloadedFor('operator-home').clear();
 	const root = refused ? undefined : fill(SCREENS['operator-home']);
 	let attempt = $state(0);
 
