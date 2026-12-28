@@ -506,6 +506,7 @@ async fn one_key_never_fills_the_queue() {
     assert_eq!(status, StatusCode::ACCEPTED, "{body}");
 }
 
+#[cfg(feature = "appointments")]
 #[tokio::test]
 async fn free_times_answer_a_key_as_they_answer_a_visitor() {
     let t = setup().await;
@@ -854,6 +855,7 @@ async fn a_change_names_only_rows_the_key_may_see() {
     assert_eq!(mcp["result"]["isError"], false, "{mcp}");
 }
 
+#[cfg(feature = "leads")]
 #[tokio::test]
 async fn a_key_is_not_made_to_read_what_it_never_could() {
     let t = setup().await;

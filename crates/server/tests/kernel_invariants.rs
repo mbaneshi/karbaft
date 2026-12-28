@@ -1999,6 +1999,24 @@ async fn prepare(w: &World, name: &str) -> Value {
             waiting_lead(w).await;
             json!({})
         }
+        // Without requests: the booking task of a day that is over is dropped.
+        #[cfg(not(feature = "leads"))]
+        "work.rules" => {
+            run_owner(
+                w,
+                "settings.update",
+                json!({"group": "task_rules", "version": 0, "value": {"confirm_bookings": true}}),
+            )
+            .await;
+            let day = "2020-01-01";
+            let mut task = ensure_task();
+            task["rule"] = json!("confirm_bookings");
+            task["key"] = json!(format!("bookings:{day}"));
+            task["about"] = json!("bookings");
+            task["about_id"] = json!(day);
+            run_owner(w, "work.ensure", task).await;
+            json!({})
+        }
         // The service notice: one client, reached by Bale.
         "crm.notice.clients" => json!({}),
         "crm.notice.preview" => {

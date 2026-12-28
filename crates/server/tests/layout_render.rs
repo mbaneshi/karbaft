@@ -203,10 +203,12 @@ async fn containers_render_their_children_in_order() {
 
 #[tokio::test]
 async fn an_empty_container_renders_nothing() {
-    let shop = leaf("p1", "shop_products", json!({"limit": 6}));
+    // The box round a block of a module that is off; without the shop in the
+    // build, an empty one.
+    let shop = cfg!(feature = "shop").then(|| leaf("p1", "shop_products", json!({"limit": 6})));
     let t = setup(section(vec![
         holder("e1", "box", Value::Null, vec![]),
-        holder("e2", "box", Value::Null, vec![shop]),
+        holder("e2", "box", Value::Null, shop.iter().cloned().collect()),
         holder(
             "e3",
             "stack",
@@ -217,11 +219,13 @@ async fn an_empty_container_renders_nothing() {
     ]))
     .await;
     // The shop's block reads only while its module is on (`bound_data`).
-    t.run(
-        "modules.set_enabled",
-        json!({"module": "shop", "enabled": false}),
-    )
-    .await;
+    if shop.is_some() {
+        t.run(
+            "modules.set_enabled",
+            json!({"module": "shop", "enabled": false}),
+        )
+        .await;
+    }
     let body = t.html("/a").await;
     for id in ["e1", "e2", "e3", "e4", "p1"] {
         assert!(!body.contains(&format!("id=\"{id}\"")), "{id}: {body}");

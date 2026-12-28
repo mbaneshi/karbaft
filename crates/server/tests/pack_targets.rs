@@ -1105,7 +1105,7 @@ async fn the_first_contact_texts_apply_and_name_no_price() {
 /// A shop pack opens no ordering by itself; its sample does, on a new site
 /// only. Applying either again, or for the first time on a shop already at
 /// work, switches neither ordering nor a way to pay on.
-#[cfg(feature = "shop")]
+#[cfg(all(feature = "shop", feature = "leads"))]
 #[tokio::test]
 async fn a_pack_never_switches_ordering_on_for_a_shop_at_work() {
     let mut modules: Vec<Box<dyn Module>> = vec![Box::new(SiteModule)];

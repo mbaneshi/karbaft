@@ -39,3 +39,22 @@ With `redirects`, `seo`, `journeys` and `aliases` left out together, 12 server t
 - 2 (`names_list`) compare with a list made with exactly one set of features, and did not ask for all of that set.
 
 With every feature on, nothing is left out: the same tests run on the same packs. A module that is really deleted, not only switched off, still has to be taken out of `names.txt` and out of the packs that list it, by hand; a condition on a feature that no longer exists is an error in clippy.
+
+## The server's tests without one module, measured
+
+The whole test run of `karb-server` with every other module in it, on this branch:
+
+| Left out | Red at first | Now |
+|---|---|---|
+| licenses, journeys, studio, work, mcp, charges, content and channels together | 0 of 1,792 | 0 |
+| journeys, redirects, seo and aliases together | 12 of 1,860 | 0 |
+| shop | 1 of 1,633 | 0 |
+| appointments | 3 of 1,582 | 0 |
+| leads | 17 of 1,560 | 0 |
+
+No red was a fault of the program. Each test was about that module, or applied a pack that lists it, and now runs only where the module
+is built in; two got a second half for a build without it (`an_empty_container_renders_nothing`, and the sample call of `work.rules`).
+After the repair only the files that had been red were run again, not the whole list. With all modules in, the number of tests is the same as before.
+
+**`leads` is the module that everything stands on:** every business pack lists it, so a build without it can apply none of them. That is
+a fact about the packs, not about the tests.

@@ -576,7 +576,7 @@ fn the_cli_lists_and_takes_a_direction() {
 
 /// The pack's booking hours are sample hours: a customer's site with no hours
 /// of its own gets none of them.
-#[cfg(feature = "appointments")]
+#[cfg(all(feature = "appointments", feature = "leads"))]
 #[tokio::test]
 async fn a_customers_site_gets_no_sample_hours() {
     async fn rules(dir: &Path) -> i64 {
@@ -625,7 +625,7 @@ async fn a_customers_site_gets_no_sample_hours() {
 }
 
 /// The file's hours and people are what a visitor can book.
-#[cfg(feature = "appointments")]
+#[cfg(all(feature = "appointments", feature = "leads"))]
 #[tokio::test]
 async fn the_files_hours_and_people_become_the_booking_setup() {
     let tmp = tempfile::tempdir().unwrap();
@@ -672,7 +672,7 @@ async fn the_files_hours_and_people_become_the_booking_setup() {
 }
 
 /// The sample rows are checked against the providers that are left.
-#[cfg(feature = "appointments")]
+#[cfg(all(feature = "appointments", feature = "leads"))]
 #[test]
 fn names_and_sample_data_go_together() {
     let tmp = tempfile::tempdir().unwrap();

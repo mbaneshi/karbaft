@@ -331,6 +331,7 @@ async fn the_daily_pass_keeps_on_what_was_given_while_it_waited() {
 /// The price list decides what is sold and the rows what is held: only the
 /// operator writes either without paying.
 /// The owner holds every permission of the site and tries each way in.
+#[cfg(feature = "leads")]
 #[tokio::test]
 async fn the_site_owner_has_no_way_to_raise_their_own_access() {
     let t = shop_on_sale().await;
@@ -594,7 +595,7 @@ async fn a_price_list_with_another_period_stops_the_start() {
 }
 
 /// What the demo builder runs on a new site: a pack whose modules are sold.
-#[cfg(feature = "appointments")]
+#[cfg(all(feature = "appointments", feature = "leads"))]
 #[tokio::test]
 async fn a_pack_applies_on_a_new_site_with_priced_modules() {
     use karb_server::pack::{self, PackVars};
@@ -700,7 +701,7 @@ async fn a_pack_applies_on_a_new_site_with_priced_modules() {
 
 /// Booking only sends its confirmation through the CRM and shows none of its
 /// rows: a CRM that is sold and not paid for closes no booking page.
-#[cfg(feature = "appointments")]
+#[cfg(all(feature = "appointments", feature = "leads"))]
 #[tokio::test]
 async fn a_locked_crm_leaves_the_booking_page_open() {
     use karb_server::pack::{self, PackVars};
@@ -759,6 +760,7 @@ async fn a_bought_module_with_nothing_in_it_is_not_open_yet() {
     // No panel screen: the operator loads the licences.
     assert_eq!(setup("licenses"), json!({"path": null}));
     assert_eq!(setup("journeys"), json!({"path": null}));
+    #[cfg(feature = "leads")]
     assert_eq!(setup("leads"), Value::Null);
 }
 
@@ -1180,6 +1182,8 @@ async fn pages_holding_only_samples_say_so() {
 /// A demo writes nothing into a locked module, and says which rows it left
 /// out, so removing the demo leaves nothing behind after a purchase.
 #[cfg(all(
+    feature = "leads",
+    feature = "appointments",
     feature = "licenses",
     feature = "journeys",
     feature = "redirects",
@@ -1580,7 +1584,12 @@ async fn after_a_subscription_ends_reading_is_open_and_writing_is_refused() {
 
 /// What a site holds from the upgrade is never asked whether it is filled in:
 /// a price changes nothing a visitor sees.
-#[cfg(all(feature = "licenses", feature = "journeys"))]
+#[cfg(all(
+    feature = "leads",
+    feature = "appointments",
+    feature = "licenses",
+    feature = "journeys"
+))]
 #[tokio::test]
 async fn a_price_takes_nothing_from_a_site_that_held_the_module() {
     use karb_server::pack::{self, PackVars};
