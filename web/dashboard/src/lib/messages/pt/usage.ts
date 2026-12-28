@@ -60,7 +60,6 @@ export const USAGE = {
 		fleet: 'Frota',
 		journeys: 'Percursos',
 		mcp: 'Porta para agentes externos (MCP)',
-		studio: 'Estúdio',
 		work: 'Tarefas'
 	},
 	otherFeature: 'Outra funcionalidade',

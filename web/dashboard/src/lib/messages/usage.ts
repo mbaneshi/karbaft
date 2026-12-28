@@ -69,7 +69,6 @@ const OWN_USAGE = bilingual({
 		fleet: 'ناوگان',
 		journeys: 'سفرها',
 		mcp: 'درِ عامل‌های بیرونی (MCP)',
-		studio: 'استودیو',
 		work: 'کارها'
 	} as Record<string, string>,
 	otherFeature: 'امکان دیگر',
