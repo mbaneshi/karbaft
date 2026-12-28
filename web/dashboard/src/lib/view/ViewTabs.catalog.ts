@@ -40,7 +40,7 @@ export const entry: CatalogEntry = {
     "id": "plain",
     "label": "بدون صفحهٔ جاری",
     "props": {
-      "label": "بخش‌های بازدید",
+      "label": "بخش‌های دیگر",
       "links": [
         {
           "label": "نمای کلی",

@@ -97,7 +97,7 @@
         "id": "plain",
         "type": "view-tabs",
         "props": {
-          "label": "بخش‌های بازدید",
+          "label": "بخش‌های دیگر",
           "links": [
             {
               "label": "نمای کلی",
