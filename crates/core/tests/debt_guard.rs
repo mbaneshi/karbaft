@@ -56,13 +56,14 @@ const WAYS_TO_REGISTER: usize = 16;
 const SERVER_TO_MODULE_LINES: usize = 151;
 
 /// The six numbers that say whether a module stands alone (the table is printed
-/// by `the_six_numbers`). Four are read from the source here; the last changes
+/// by `the_six_numbers`). Most are read from the source here; the last changes
 /// of a module and the trial with a new module are `scripts/module-numbers`.
 ///
-/// Lines in a module's source whose SQL writes a table of another module. A
-/// table belongs to the module whose id starts its name.
-const WRITES_TO_ANOTHER_MODULE: usize = 0;
-/// The same for reads (`FROM`, `JOIN`).
+/// Lines in a module's source whose SQL reads (`FROM`, `JOIN`) a table of
+/// another module. A table belongs to the module whose id starts its name.
+/// A lower bound: while modules make raw calls (`MODULE_RAW_QUERIES`), a table
+/// name put together at run time is not seen here. Writes are not counted
+/// here: `table_writers.rs` is the one definition of who writes a table.
 const READS_OF_ANOTHER_MODULE: usize = 0;
 /// Places where a crate names a module's crate as a dependency, except the one
 /// crate whose job that is (`modules/all`) and test-only dependencies. Each
@@ -396,16 +397,15 @@ fn names_a_module_table(line: &str, ids: &[String]) -> bool {
     false
 }
 
-/// Lines in a module's source with SQL on another module's table, by the
-/// keywords given: `(module, line)`.
-fn sql_on_another_module(keys: &[&str]) -> Vec<String> {
+/// Each line in a module's source that reads another module's table.
+fn reads_of_another_module() -> Vec<String> {
     let ids: Vec<String> = module_dirs().iter().map(|d| module_id(d)).collect();
     let mut out = Vec::new();
     for dir in module_dirs() {
         let own = module_id(&dir);
         for file in src_files(&dir) {
             for line in lex(&read(&file), true).lines() {
-                if let Some(other) = other_modules_table(line, keys, &own, &ids) {
+                if let Some(other) = other_modules_table(line, &own, &ids) {
                     let name = file.strip_prefix(root().join("crates/modules")).unwrap();
                     out.push(format!("{} -> {other}", name.display()));
                 }
@@ -415,11 +415,11 @@ fn sql_on_another_module(keys: &[&str]) -> Vec<String> {
     out
 }
 
-fn other_modules_table(line: &str, keys: &[&str], own: &str, ids: &[String]) -> Option<String> {
-    for key in keys {
+fn other_modules_table(line: &str, own: &str, ids: &[String]) -> Option<String> {
+    for key in READING {
         for (at, _) in line.match_indices(key) {
             // `DELETE FROM x` is a write, not a read.
-            if *key == "FROM " && line[..at].ends_with("DELETE ") {
+            if key == "FROM " && line[..at].ends_with("DELETE ") {
                 continue;
             }
             let name = line[at + key.len()..].trim_start_matches(['"', '`', '[']);
@@ -434,7 +434,6 @@ fn other_modules_table(line: &str, keys: &[&str], own: &str, ids: &[String]) -> 
 }
 
 const READING: [&str; 2] = ["FROM ", "JOIN "];
-const WRITING: [&str; 3] = ["INTO ", "UPDATE ", "DELETE FROM "];
 
 /// Every `karb-module-*` line under `[dependencies]` of every crate, as
 /// `(crate, module, optional)`.
@@ -603,20 +602,10 @@ fn closed_currency_lists_may_only_fall() {
 }
 
 #[test]
-fn no_module_writes_another_modules_table() {
-    hold(
-        "lines in a module that write another module's table",
-        sql_on_another_module(&WRITING).len(),
-        WRITES_TO_ANOTHER_MODULE,
-        "run the owning module's command",
-    );
-}
-
-#[test]
 fn reads_of_another_modules_table_may_only_fall() {
     hold(
         "lines in a module that read another module's table",
-        sql_on_another_module(&READING).len(),
+        reads_of_another_module().len(),
         READS_OF_ANOTHER_MODULE,
         "ask the owning module through a function it offers",
     );
@@ -653,26 +642,21 @@ fn the_six_numbers() {
         "SIX server_lines_naming_a_module={}",
         server_to_module_lines()
     );
-    show("writes_to_another_module", sql_on_another_module(&WRITING));
-    show("reads_of_another_module", sql_on_another_module(&READING));
+    show("reads_of_another_module", reads_of_another_module());
     show("crates_tied_to_a_module", crates_tied_to_a_module());
     println!("SIX raw_queries_in_modules={}", module_raw_queries());
     show("modules_not_removable", modules_not_removable());
 }
 
 #[test]
-fn another_modules_table_is_seen_and_its_own_is_not() {
+fn a_read_of_another_modules_table_is_seen_and_its_own_is_not() {
     let ids = ["crm".to_owned(), "shop".to_owned()];
-    let see = |line: &str, keys: &[&str]| other_modules_table(line, keys, "shop", &ids);
-    assert_eq!(see("SELECT 1 FROM crm_offer", &READING), Some("crm".into()));
-    assert_eq!(see("SELECT 1 FROM shop_order", &READING), None);
-    assert_eq!(see("DELETE FROM crm_offer", &READING), None);
-    assert_eq!(see("DELETE FROM crm_offer", &WRITING), Some("crm".into()));
-    assert_eq!(
-        see("UPDATE \"crm_offer\" SET x", &WRITING),
-        Some("crm".into())
-    );
-    assert_eq!(see("SELECT 1 FROM settings", &READING), None);
+    let see = |line: &str| other_modules_table(line, "shop", &ids);
+    assert_eq!(see("SELECT 1 FROM crm_offer"), Some("crm".into()));
+    assert_eq!(see("JOIN \"crm_offer\" o"), Some("crm".into()));
+    assert_eq!(see("SELECT 1 FROM shop_order"), None);
+    assert_eq!(see("DELETE FROM crm_offer"), None);
+    assert_eq!(see("SELECT 1 FROM settings"), None);
 }
 
 #[test]

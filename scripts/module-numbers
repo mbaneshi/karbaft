@@ -5,8 +5,8 @@ how many of each module's last 20 changes stayed in its own folder.
     scripts/module-numbers            the table (seconds; needs rustc and git)
     scripts/module-numbers --lines    also the lines behind each number
 
-The source counts are those of crates/core/tests/debt_guard.rs, not a second
-way of counting. What this script cannot know says "not measured".
+The source counts are those of debt_guard.rs and table_writers.rs in
+crates/core/tests, not a second way of counting. What this script cannot know says "not measured".
 """
 import os, re, subprocess, sys
 
@@ -15,17 +15,20 @@ os.chdir(root)
 LAST = 20
 
 
-def source_counts():
-    out = "target/module-numbers"
+def printed(check, test):
+    """What one test of a check prints; compiled with rustc alone, as scripts/boundary-check does."""
+    out = f"target/module-numbers-{check}"
     os.makedirs("target", exist_ok=True)
     env = {**os.environ, "CARGO_MANIFEST_DIR": f"{root}/crates/core"}
-    subprocess.run(["rustc", "--edition", "2024", "--test", "crates/core/tests/debt_guard.rs", "-o", out],
-                   check=True, env=env)
-    text = subprocess.run([out, "--exact", "the_six_numbers", "--nocapture"],
-                          check=True, env=env, capture_output=True, text=True).stdout
+    subprocess.run(["rustc", "--edition", "2024", "--test", f"crates/core/tests/{check}.rs", "-o", out], check=True, env=env)
+    return subprocess.run([out, "--exact", test, "--nocapture"], check=True, env=env, capture_output=True, text=True).stdout
+
+
+def source_counts():
+    text = printed("debt_guard", "the_six_numbers") + printed("table_writers", "tables_written_by_two_modules")
     found = {k: int(v) for k, v in re.findall(r"SIX (\w+)=(\d+)", text)}
     if len(found) != 6:
-        sys.exit(f"module-numbers: expected 6 counts from debt_guard.rs, read {len(found)}:\n{text}")
+        sys.exit(f"module-numbers: expected 6 counts, read {len(found)}:\n{text}")
     return found, text
 
 
@@ -54,7 +57,8 @@ print(f"tree {head}{' + uncommitted' if subprocess.check_output(['git', 'status'
 print("| number | now |")
 print("|---|---|")
 print(f"| 1. server lines naming a module | {n['server_lines_naming_a_module']} |")
-print(f"| 2. SQL lines in a module on another module's table: writes / reads | {n['writes_to_another_module']} / {n['reads_of_another_module']} |")
+print(f"| 2. tables written by two modules | {n['tables_written_by_two_modules']} |")
+print(f"| 2. SQL lines in a module that read another module's table | at least {n['reads_of_another_module']}: a lower bound while there are raw calls (5) |")
 print(f"| 3. a change in a module builds and tests only it | not measured; places where another crate depends on a module: {n['crates_tied_to_a_module']} |")
 print("| 4. shared files a new module touches | not measured here: docs/measurements/change-cost on claude/change-cost |")
 print(f"| 5. raw database calls in modules | {n['raw_queries_in_modules']} |")
