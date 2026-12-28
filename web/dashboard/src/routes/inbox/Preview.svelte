@@ -10,6 +10,7 @@
 	 * The fields a proposal would change, before and after. `labels` are the
 	 * record's own field labels where the dashboard has them; a field without
 	 * one shows its name. Values can be model text: rendered as text only.
+	 * Also shown by the agent page, under a proposed record (agent/RecordProposal).
 	 */
 	let {
 		changes,
