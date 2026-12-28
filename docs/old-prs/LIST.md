@@ -1,14 +1,14 @@
 # The old pull requests: one list
 
-**Draft, 28 December, 07:34 Tehran. Final when the last 13 verdicts are in.** 71 are open. 13 wait for a verdict (it comes as `messages-and-looks.md` on `claude/steward-docs-1`), 4 are the founder's (#813 to #816). Compared with `train/v0.18.37` `a76d408cc` by a trial merge, not a build. Eight of the 71 are closed since, 63 are open.
+**Draft, 28 December, 07:34 Tehran. Final when the last 13 verdicts are in.** 71 were open when the list began. 13 wait for a verdict (it comes as `messages-and-looks.md` on `claude/steward-docs-1`), 4 are the founder's (#813 to #816). Compared with `train/v0.18.37` `a76d408cc` by a trial merge, not a build. Since then six are merged and eight closed: 57 of the 71 are open.
 
-**Closed on 28 December at 07:37 Tehran (8):** #892, #917, #1003, #855, #893, #1368, #1408, #1402. All eight branches are still on the server (checked by 13 after the closing). The other nine follow when their condition is met: #1407, #1409, #1410, #1411, #1416 and #1418 when v0.18.37 is merged; #797 and #1024 only after their replacement is in `dev`; #819 after its table is copied to #826. Asked separately, one by one: #956, #801, #561, #1177.
+**Closed on 28 December at 07:37 Tehran (8):** #892, #917, #1003, #855, #893, #1368, #1408, #1402. All eight branches are still on the server (checked by 13 after the closing). **Finished with v0.18.37 (6):** #1407, #1409, #1410, #1411, #1416 and #1418 are merged, `dev` `302c6c80e`. **Still to close, each with its condition (3):** #797 and #1024 once their replacement is in `dev`; #819 once its table is copied to #826. Asked separately, one by one: #956, #801, #561, #1177.
 
 **Closing means: the request is closed, the branch stays.** Source of each verdict: `docs/old-prs/{channels,files,home,shop,sign-in,documents}.md` on the areas' branches. *Checked by 13* means I looked in the code or the history, not only in that text.
 
-## 1. Candidates for closing (17, and #561 by itself)
+## 1. Finished (6), closed (8), still to close (3), and #561 by itself
 
-### Already in v0.18.37: close when it is merged (6)
+### Finished: merged with v0.18.37 (6)
 
 Checked by 13: joining them changes no file.
 
