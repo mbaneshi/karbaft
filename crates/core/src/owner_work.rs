@@ -1,0 +1,50 @@
+//! What waits for the owner, as each module counts it, and what a module
+//! still lacks before its public pages open. The server puts the owner's
+//! brief and the setup checklist together from these answers, so it names no
+//! module to do so. Registered with `ModuleBuilder::owner_work`.
+//!
+//! A [`Waiting`] holds numbers and fixed words only (`&'static str`): no
+//! visitor's name, number or text can reach the brief, which leaves the site
+//! by SMS or Bale.
+
+use async_trait::async_trait;
+
+/// One line of the owner's brief, counted by its module.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Waiting {
+    /// How many wait (for a line with a day: today's).
+    pub count: i64,
+    /// Of the same kind, due before today; said after `late_word`.
+    pub late: i64,
+    /// When the oldest started waiting (RFC 3339): the line then says its age
+    /// and is one of the first lines.
+    pub oldest: Option<String>,
+    /// The words after the count, e.g. "درخواست بی‌پاسخ".
+    pub noun: &'static str,
+    /// The words after the count when an SMS has no room for more.
+    pub short: &'static str,
+    /// The word after `late`.
+    pub late_word: &'static str,
+    /// Left out of an SMS that would not fit otherwise; such lines come last.
+    pub optional: bool,
+    /// The dashboard screen that shows the same number.
+    pub href: &'static str,
+    /// The right a person needs to be told the line.
+    pub read: &'static str,
+}
+
+#[async_trait]
+pub trait OwnerWork: Send + Sync {
+    /// What waits on the site-local `day` (`YYYY-MM-DD`); nothing to say is an
+    /// empty list. Reads only.
+    async fn waiting(&self, _day: &str) -> anyhow::Result<Vec<Waiting>> {
+        Ok(Vec::new())
+    }
+
+    /// What the module still lacks before its public pages open: `None` when
+    /// nothing; `Some(path)` with the dashboard screen it is filled on, or
+    /// `Some(None)` when no screen fills it (the operator loads the data).
+    async fn first_missing(&self) -> anyhow::Result<Option<Option<&'static str>>> {
+        Ok(None)
+    }
+}
