@@ -262,7 +262,8 @@ impl karb_core::command::Command for Listed {
     const DESCRIPTION: &'static str = "Test command a visitor may run.";
     const PERMISSION: &'static str = "t:visit";
     const AUTONOMY: karb_core::command::Autonomy = karb_core::command::Autonomy::Ask;
-    const VISITOR: bool = true;
+    const CALLERS: &'static [karb_core::command::Caller] =
+        karb_core::command::Caller::WITH_VISITORS;
     type Input = Empty;
     type Output = Value;
 

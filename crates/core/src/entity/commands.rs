@@ -4,7 +4,7 @@
 //! is the stored row and is shown only to a caller who may read the type.
 
 use super::{EntityDef, EntityStore};
-use crate::command::{Autonomy, CommandError, ErasedCommand, FieldErrors};
+use crate::command::{Autonomy, Caller, CommandError, ErasedCommand, FieldErrors};
 use crate::ctx::Ctx;
 use async_trait::async_trait;
 use serde::Deserialize;
@@ -126,6 +126,13 @@ impl ErasedCommand for CrudCommand {
             Op::Create | Op::Update | Op::Delete => Autonomy::Ask,
             // Erasing a person is irreversible: a person decides, never an agent.
             Op::Erase => Autonomy::Never,
+        }
+    }
+    fn callers(&self) -> &'static [Caller] {
+        // Intake is the anonymous visitor's path (F1 allowlist).
+        match self.op {
+            Op::Intake => Caller::WITH_VISITORS,
+            Op::Create | Op::Update | Op::Delete | Op::Erase => Caller::DEFAULT,
         }
     }
     fn input_schema(&self) -> Value {

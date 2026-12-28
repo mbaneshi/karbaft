@@ -138,7 +138,7 @@ impl Command for CancelByLink {
     const DESCRIPTION: &'static str = "The patient's cancel link: show the booking the token names and, with cancel set and while self-cancel and the cancellation window allow, cancel it. Visitors only; never an agent.";
     const PERMISSION: &'static str = "appointment:visit";
     const AUTONOMY: Autonomy = Autonomy::Never;
-    const VISITOR: bool = true;
+    const CALLERS: &'static [karb_core::sdk::Caller] = karb_core::sdk::Caller::WITH_VISITORS;
     type Input = CancelInput;
     type Output = CancelOut;
 
