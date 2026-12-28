@@ -6,7 +6,7 @@
 Runs one pack once as it is, which must pass, and once for each fault planted in a copy of
 deploy/karb-ctl, which must fail at the check named for it. Exit 0 when all of that holds.
 """
-import subprocess, sys, tempfile
+import shlex, subprocess, sys, tempfile
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -19,9 +19,12 @@ ctl = (ROOT / "deploy" / "karb-ctl").read_text()
 
 # The plain way back, after it has pointed the site at the old program and before that starts.
 BACK = 'the database stays"\n\t\t"$SYSTEMCTL" stop "karb@$site.service" || true\n\t\tpoint "$site" "$prev"\n'
-def on_rows(sql):
-    return (BACK, BACK + '\t\tpython3 -I -c \'import sqlite3, sys\nc = sqlite3.connect(sys.argv[1]); c.execute(sys.argv[2]); c.commit()\' '
-                         f'"$(data_dir "$site")/karb.db" \'{sql}\'\n')
+def on_rows(sql, after=None):
+    place = after or BACK
+    return (place, ('' if after else place) + '\t\tpython3 -I -c \'import sqlite3, sys\nc = sqlite3.connect(sys.argv[1]); c.executescript(sys.argv[2]); c.commit()\' '
+                         f'"$(data_dir "$site")/karb.db" {shlex.quote(sql)}\n' + (place if after else ''))
+# SAID: the rollback's last message, once the old program has passed its own checks.
+SAID = 'say "$site runs $(basename "$prev") again, with everything written since the upgrade"\n'
 FAULTS = {
     "a row deleted by the rollback": (on_rows("DELETE FROM site_page WHERE rowid = (SELECT min(rowid) FROM site_page)"),
                                       "6: no row is gone or changed"),
@@ -29,6 +32,13 @@ FAULTS = {
                                       "6: no row is gone or changed"),
     "the config check taken out": (('if ! old_reads_config "$site" "$prev"; then', 'if false; then'),
                                    "5: with a `currency` line, karb-ctl rollback refuses"),
+    "rollback ending in an error": ((SAID, SAID + '\t\tdie "planted"\n'), "6: karb-ctl rollback succeeds"),
+    "the old program never put back": ((BACK, BACK.replace('point "$site" "$prev"\n', ':\n')), "6: the old program runs and serves"),
+    "the new page dropped": (on_rows("DELETE FROM site_page WHERE data LIKE '%kept%'", SAID), "6: the page made after the update answers"),
+    "the password spoiled": (on_rows('UPDATE users SET password_hash = "x"'), "6: the owner signs in"),
+    "a list that no longer reads": (on_rows("ALTER TABLE site_post RENAME TO site_post_gone", SAID),
+                                    "6: every record list and settings group reads"),
+    "the event log altered": (on_rows('DROP TRIGGER event_log_no_update; UPDATE event_log SET event = "x" WHERE seq = 1', SAID), "6: audit verify"),
 }
 
 with tempfile.TemporaryDirectory() as tmp:

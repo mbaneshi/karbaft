@@ -600,6 +600,10 @@ try:
         if with_wal and (data / f"karb.db{stamp}-wal").exists(): shutil.copy(data / f"karb.db{stamp}-wal", folder / "karb.db-wal")
         c = sqlite3.connect(folder / "karb.db")
         try: return c.execute("SELECT count(*) FROM event_log").fetchone()[0]
+        # Without its wal file the copy may not open at all, and that loses nothing.
+        except sqlite3.DatabaseError as e:
+            if with_wal: raise
+            return f"unreadable ({e})"
         finally: c.close()
     info(f"events: upgraded {events_upgraded}, restored {events(data / 'karb.db')}; set aside, karb.db{stamp} alone {set_aside(False)}, "
          f"together with its karb.db{stamp}-wal {set_aside(True)}")

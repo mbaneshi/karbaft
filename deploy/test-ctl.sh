@@ -1302,7 +1302,7 @@ cp "$set3" "$T/old.db"
 echo keep >"$D/storage/objects/o/keep"
 check "half set: restore is refused" not run restore phi "$T/old.db"
 check "half set: says what is missing, nothing changed" grep -q 'nothing was changed: .*old.db has no files archive' "$T/out"
-check "half set: named but unknown flag" not run restore phi "$T/old.db" --database
+check "half set: named but unknown flag" ends 2 restore phi "$T/old.db" --database
 check "restore of a backup with no files archive" run restore phi "$T/old.db" --database-only
 check "restore: says the files were not restored" grep -q 'NOT restored' "$T/out"
 check "restore: and leaves them" [ -f "$D/storage/objects/o/keep" ]
@@ -1407,7 +1407,7 @@ for part in "*/themes" "*/.restore-files.*/engine"; do
 	check "failed move $part: says the site is stopped, and what was replaced" grep -q 'phi is STOPPED: the database is restored from .*files are only partly replaced' "$T/out"
 	check "failed move $part: names the command" grep -qF "then run: karb-ctl upgrade-recover phi" "$T/out"
 	check "failed move $part: the site was left stopped" stopped
-	check "failed move $part: another restore waits for this one" not bash "$ctl" restore phi "$set8" >/dev/null 2>&1
+	check "failed move $part: another restore waits for this one" eval '! bash "$ctl" restore phi "$set8" >"$T/out2" 2>&1 && grep -q "has an unfinished restore or rollback" "$T/out2"'
 	check "failed move $part: the command goes on" go_on
 	check "failed move $part: no staging left" [ -z "$(find "$D" -maxdepth 1 -name '.restore-*')" ]
 	check "failed move $part: and the files are whole" [ -f "$D/themes/active/home.html" -a -f "$D/engine/agents/drafter.toml" -a -f "$D/storage/objects/o/picture one" -a ! -e "$D/storage/objects/o/since" ]
