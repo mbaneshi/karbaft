@@ -159,23 +159,28 @@ Questions and gaps:
 5. Still others': `columns`, `sort`, links, texts, focus (platform audit); module read, view and screen document,
    total, `on` (F, then the founder).
 
-## Trial: the module declares its own read (branch `claude/ui-module-read`, not for `dev`)
+## The module declares its own read (branch `claude/named-reads`, not for `dev` before the founder's yes)
 
-**For the session that leads point C (`modular`):** `m.dashboard(Dashboard { screens, reads, views })` is built and
-used by `shop` and `appointments`; take it or change it from here. It is one question for the founder together with
-the page, so no commit carries a `Raises:` line and the guard numbers are not edited.
+F's answers of 2026-12-28 on the first trial (`claude/ui-module-read` a3b3cb08f), and what became of them:
 
-- A read is a name, a label, a record of the module, a `Find` (READ-SHAPE.md's; only `Find`, not `Records` or `Hook`)
-  and the fields a caller may narrow by. `GET /v1/dashboard` gives screens and reads; `GET /v1/reads/{name}` answers,
-  and counts only with `count=true` («۵۰۰۰ کالا», «۱۶۶۴ از ۵۰۰۰ کالا»).
-- **Right:** the route calls the same `readable` function as `/v1/entities`, before it looks at the request, and the
-  same `ref_titles` gate. There is no field-level restriction in `/v1/entities`, so none is applied here: who may read
-  the record gets all of `data`. Narrowing is limited to the declared fields, values are bound, the order is the
-  module's. `daftar.browse` is unchanged and still masks. Tests: `crates/server/tests/dashboard_reads.rs`. Seen on a
-  running server with a role that reads products only: products whole, providers, their count and search: 403.
-- Added to each item beside what `/v1/entities` gives: `created_at`, `updated_at`.
+| F | here |
+|---|---|
+| `views` out until its first use | gone |
+| the read is a thing of its own, because public pages will use it too | `NamedRead`: name, label, record, `Find`, what may narrow it. `m.read(..)` declares it |
+| the dashboard only refers to it by name | `m.screen(..)`: the document names its reads, and there is no second list of them |
+| who may call it, by default no visitor | whoever may read the record, signed in. `NamedRead` is made with `new`, so that "a visitor too" is one more method on it at its first use and no module changes |
+| `Find` and `Records` first, then this | `claude/find-and-records`, on which this stands |
+| order by `created_at`, then `id` | kept; the 10 ms are accepted |
 
-### Cost (release build, one machine, 5,000 products, page of 25)
+- `GET /v1/dashboard` gives the screens and reads of the modules that are on; `GET /v1/reads/{name}` answers, and counts only with
+  `count=true`. The addresses and answers are those of the trial, so no screen changed.
+- **Right:** the route calls the same `readable` as `/v1/entities`, before it looks at the request, and the same `ref_titles` gate.
+  Narrowing is limited to the declared fields, values are bound, the order is the module's. `daftar.browse` still masks.
+- The page and its two numbers now come from one snapshot.
+- A test that walks every order, both directions and four page sizes found that rows with an equal value were skipped between two
+  pages in my first version; it stays.
+
+### Cost, measured on the first trial (release build, one machine, 5,000 products, page of 25)
 
 | Request | SQL statements | Median |
 |---|---|---|
@@ -190,15 +195,18 @@ today: 16, 92, about 580 ms (it loads 1,000 products).
 
 ### What it takes in the kernel
 
-`WAYS_TO_REGISTER` 16 to 17. `SDK_NAMES` 93 to 96 (`Dashboard`, `DashboardRead`, `Find`). Core 337 lines more
-(`records.rs` 228, `dashboard.rs` 46, `view.rs` 41, `module.rs` 18, `lib.rs` 2, `sdk.rs` 2). Lines in a circle of
-areas 17942 to 18001. One rule changed: a view of rows may bind a module's read of records.
-Failing only because of these numbers: `architecture` (`f20_core_stays_within_its_line_budget`,
-`the_kernel_circle_may_only_shrink`), `debt_guard` (`the_sdk_may_only_shrink`, `the_ways_to_register_may_only_fall`).
+| | first trial | here |
+|---|---|---|
+| lines in the circle of areas | +59 | +17 |
+| names in `core::sdk` | +3 (one of them `Find`) | +1 beside `Find` and `Records` |
+| ways to register | +1 | +2 (`read`, `screen`) |
+| kernel lines | +337 | +224 beside the 178 of `Find` and `Records` |
+
+The circle grows less because `named_read.rs` knows neither the page builder nor the module registry; both look a name up in it. What is left
+is what each needs to do so.
 
 ### Seen and left
 
-- `views` in `Dashboard` is registered but no module uses it and nothing draws it.
 - Without the right to a referenced record (categories), a card shows the id.
 - The providers page tells a user without the right that the module is off (the menu's module list leaves it out).
 - `count` is a new prop of `list-detail` (draft name).

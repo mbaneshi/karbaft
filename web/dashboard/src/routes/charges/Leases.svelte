@@ -3,7 +3,7 @@
 	import { faDigits } from '$lib/components/digits';
 	import { createEntity, updateEntity } from '$lib/api/entities';
 	import { base } from '$app/paths';
-	import { CHARGES } from '$lib/messages/charges';
+	import { CHARGES } from './messages';
 	import type { EntityRow } from '$lib/types';
 	import { listUpTo } from '../shop/data';
 	import { day, message, money, rials } from './logic';

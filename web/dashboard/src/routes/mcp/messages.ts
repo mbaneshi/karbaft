@@ -1,6 +1,6 @@
 import { bilingual } from '$lib/i18n';
-import { MCP as EN_MCP, MCP_ERRORS as EN_MCP_ERRORS } from './en/mcp';
-import { MCP as PT_MCP, MCP_ERRORS as PT_MCP_ERRORS } from './pt/mcp';
+import { MCP as EN_MCP, MCP_ERRORS as EN_MCP_ERRORS } from './en/messages';
+import { MCP as PT_MCP, MCP_ERRORS as PT_MCP_ERRORS } from './pt/messages';
 
 /** Copy for the access keys of outside assistants (the MCP door, #459). */
 export const MCP = bilingual({

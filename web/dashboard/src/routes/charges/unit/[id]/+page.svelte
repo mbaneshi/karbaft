@@ -4,7 +4,7 @@
 	import { Button, Dialog, EmptyState, ErrorPanel, Link, PageHeader, Select, Skeleton, TextField } from '$lib/components';
 	import { faDigits } from '$lib/components/digits';
 	import { getEntity } from '$lib/api/entities';
-	import { CHARGES } from '$lib/messages/charges';
+	import { CHARGES } from '../../messages';
 	import { listUpTo } from '../../../shop/data';
 	import { day, message, money, monthLabel, requestId, rials, run, thisMonth } from '../../logic';
 	import MoneyField from '../../MoneyField.svelte';

@@ -40,8 +40,7 @@ pub use product::{Photo, Product};
 pub use request::{Request, RequestStatus, owner_text};
 
 use karb_core::sdk::{
-    Dashboard, DashboardRead, Entity, Find, JobDecl, Lane, Module, ModuleBuilder, SubscriptionDecl,
-    anyhow, sqlx,
+    Entity, Find, JobDecl, Lane, Module, ModuleBuilder, NamedRead, SubscriptionDecl, anyhow, sqlx,
 };
 use std::time::Duration;
 
@@ -107,17 +106,15 @@ impl Module for Shop {
             perms: &["shop_order:system"],
         });
         // The product list as a screen from data (UI_ENGINE.md, point 8 "C").
-        m.dashboard(Dashboard {
-            screens: &[include_str!("../screens/products.json")],
-            reads: vec![DashboardRead {
-                name: "shop.product_list",
-                label: "کالاها",
-                record: Product::TYPE,
-                find: Find::all().order_by("created_at").descending().limit(25),
-                filters: &["category", "in_stock", "published"],
-            }],
-            views: &[],
-        });
+        let newest = Find::all().descending().limit(25);
+        m.read(
+            NamedRead::new("shop.product_list", "کالاها", Product::TYPE, newest).narrow_by(&[
+                "category",
+                "in_stock",
+                "published",
+            ]),
+        );
+        m.screen(include_str!("../screens/products.json"));
         pages::register(m);
         order_pages::register(m);
     }

@@ -6,7 +6,6 @@ use crate::auth::{Actor, ActorKind};
 use crate::clock::Clock;
 use crate::command::{Autonomy, Command, CommandError, Commands, ErasedCommand};
 use crate::ctx::Ctx;
-use crate::dashboard::Dashboard;
 use crate::entity::{Entity, EntityDef, EntityStore, crud_commands};
 use crate::eventlog::{self, NewEvent};
 use crate::events::Bus;
@@ -145,7 +144,7 @@ pub struct ModuleBuilder {
     subscriptions: Vec<SubscriptionDecl>,
     blocks: Vec<crate::site::ModuleBlock>,
     sources: Vec<crate::site::source::SourceDecl>,
-    dashboard: Dashboard,
+    named: crate::named_read::Declared,
 }
 
 /// Builds commands once the entity store exists (they need to write entities).
@@ -259,10 +258,14 @@ impl ModuleBuilder {
         self.sources.push(s);
     }
 
-    /// The module's screens, the reads they name and its own views; checked
-    /// at boot. Called once.
-    pub fn dashboard(&mut self, d: Dashboard) {
-        self.dashboard = d;
+    /// Declares a named read of one of the module's records.
+    pub fn read(&mut self, r: crate::named_read::NamedRead) {
+        self.named.reads.push(r);
+    }
+
+    /// Declares a dashboard screen: a JSON document that names its reads.
+    pub fn screen(&mut self, document: &'static str) {
+        self.named.screens.push(document);
     }
 }
 
@@ -506,7 +509,6 @@ struct ModuleInfo {
     jobs: Vec<JobDecl>,
     subscriptions: Vec<SubscriptionDecl>,
     inbox: Vec<Arc<dyn InboxSource>>,
-    dashboard: Dashboard,
 }
 
 struct Inner {
@@ -858,7 +860,7 @@ impl ModuleRegistry {
                 subscriptions: Vec::new(),
                 blocks: Vec::new(),
                 sources: Vec::new(),
-                dashboard: Dashboard::default(),
+                named: Default::default(),
             };
             module.register(&mut builder);
             check_pages(&builder, &mut claimed)?;
@@ -880,7 +882,7 @@ impl ModuleRegistry {
                     manifest.id
                 );
             }
-            crate::dashboard::check(&manifest.id, &builder.dashboard, &builder.entities)?;
+            crate::named_read::declare(&manifest.id, &builder.named, &builder.entities)?;
             for b in std::mem::take(&mut builder.blocks) {
                 crate::site::blocks::register_module_block(&manifest.id, b)?;
             }
@@ -1052,7 +1054,6 @@ impl ModuleRegistry {
                 jobs: builder.jobs,
                 subscriptions: builder.subscriptions,
                 inbox,
-                dashboard: builder.dashboard,
             });
         }
 
@@ -1254,12 +1255,6 @@ impl ModuleRegistry {
         let m = self.inner.modules.iter();
         m.flat_map(|m| m.subscriptions.iter().map(|s| (m.manifest.id.clone(), *s)))
             .collect()
-    }
-
-    /// Every module's screens, reads and views, with the module's id.
-    pub fn dashboards(&self) -> impl Iterator<Item = (&str, &Dashboard)> {
-        let all = self.inner.modules.iter();
-        all.map(|m| (m.manifest.id.as_str(), &m.dashboard))
     }
 
     /// Every module's inbox sources. Each returns nothing while its module

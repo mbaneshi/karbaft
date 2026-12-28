@@ -282,6 +282,17 @@ fn a_table_has_one_writer_unless_it_is_listed() {
 }
 
 #[test]
+fn tables_written_by_two_modules() {
+    // Not a guard (the one above is): the number `scripts/module-numbers` shows.
+    let (found, _) = found();
+    let two = found.iter().filter(|(_, units)| {
+        let modules = units.iter().filter(|u| u.starts_with("modules/"));
+        modules.count() > 1
+    });
+    println!("SIX tables_written_by_two_modules={}", two.count());
+}
+
+#[test]
 fn the_shared_list_only_gets_shorter() {
     let (found, _) = found();
     let mut stale = Vec::new();

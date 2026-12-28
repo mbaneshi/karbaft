@@ -230,6 +230,15 @@ async fn who_may_read_the_record_gets_every_field_unmasked() {
     let dash = t.json("/v1/dashboard", &desk).await;
     assert_eq!(dash["screens"].as_array().unwrap().len(), 2);
     assert_eq!(dash["reads"].as_array().unwrap().len(), 2);
+    // A module that is off shows neither its screen nor its read.
+    let off = json!({"module": "appointments", "enabled": false});
+    let set = t.state.commands.run(&t.admin, "modules.set_enabled", off);
+    set.await.unwrap();
+    let dash = t.json("/v1/dashboard", &desk).await;
+    assert_eq!(dash["screens"].as_array().unwrap().len(), 1);
+    assert_eq!(dash["reads"][0]["name"], "shop.product_list");
+    let (status, _) = t.get(PEOPLE, &desk).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
 }
 
 #[tokio::test]

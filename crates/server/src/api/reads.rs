@@ -1,4 +1,4 @@
-//! A module's dashboard reads and screens (`karb_core::dashboard`). A read is
+//! A module's named reads and screens (`karb_core::named_read`). A read is
 //! answered under the caller's own right on its record, by the same check as
 //! `/v1/entities/{type}`, and with the same fields: nothing is masked for who
 //! may read the record, and nothing at all is read for who may not.
@@ -14,9 +14,10 @@ use axum::{
     http::StatusCode,
     routing::get,
 };
-use karb_core::module::ModuleRegistry;
-use karb_core::site::node::Node;
-use karb_core::view::{self, ReadDecl, Shape, Writer};
+use karb_core::module_db::Read;
+use karb_core::site::{node::Node, source::source};
+use karb_core::view::{self, Writer};
+use karb_core::{named_read, records};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
@@ -33,29 +34,19 @@ struct Screen {
     root: Node,
 }
 
-/// At boot, after the server's views: every module's reads and views become
-/// known to the view check, then every screen must be a tree it accepts, each
-/// name used once. An error stops the boot.
-pub(crate) fn register(modules: &ModuleRegistry) -> anyhow::Result<()> {
-    let mut names = std::collections::HashSet::new();
-    for (module, d) in modules.dashboards() {
-        for r in &d.reads {
-            let decl = ReadDecl {
-                name: r.name,
-                label: r.label,
-                shape: Shape::Records,
-                filters: r.filters,
-                fields: &[],
-                route: "GET /v1/reads/{name}",
-                permission: "signed in; <type>:read of the record",
-            };
-            view::register_record_read(module, decl)?;
-        }
-        for json in d.views {
-            view::register(module, serde_json::from_str(json)?)?;
-        }
+/// At boot, after the server's views and the page sources: no module's read
+/// has the name of one of those, and every module's screen is a tree the view
+/// check accepts, each name used once. An error stops the boot.
+pub(crate) fn check() -> anyhow::Result<()> {
+    for r in named_read::all() {
+        anyhow::ensure!(
+            view::read(r.name).is_none() && source(r.name).is_none(),
+            "read {}: another read has this name",
+            r.name
+        );
     }
-    for text in modules.dashboards().flat_map(|(_, d)| d.screens) {
+    let mut names = std::collections::HashSet::new();
+    for (_, text) in named_read::screens() {
         let s: Screen = serde_json::from_str(text)?;
         let errors = view::check_view(&s.root, Writer::Person);
         anyhow::ensure!(errors.is_empty(), "screen {}: {errors:?}", s.screen);
@@ -64,24 +55,23 @@ pub(crate) fn register(modules: &ModuleRegistry) -> anyhow::Result<()> {
     Ok(())
 }
 
-/// `{screens, reads}`: the documents and, per read, its record and filters.
-/// Declarations only: no row is served here.
+/// `{screens, reads}` of the modules this site has on: the documents and, per
+/// read, its record and filters. Declarations only: no row is served here.
 async fn dashboard(
     State(state): State<AppState>,
     CurrentUser(_): CurrentUser,
 ) -> Result<Json<Value>, Problem> {
-    let screens = state
-        .modules
-        .dashboards()
-        .flat_map(|(_, d)| d.screens.iter().copied())
-        .map(serde_json::from_str::<Value>)
+    let here = |m: &str| state.modules.is_enabled(m) || state.modules.open_to_read(m);
+    let screens = named_read::screens()
+        .into_iter()
+        .filter(|(m, _)| here(m))
+        .map(|(_, text)| serde_json::from_str::<Value>(text))
         .collect::<Result<Vec<_>, _>>()
         .map_err(|e| Problem::internal(&e.into()))?;
-    let reads: Vec<Value> = state
-        .modules
-        .dashboards()
-        .flat_map(|(_, d)| &d.reads)
-        .map(|r| json!({"name": r.name, "record": r.record, "filters": r.filters}))
+    let reads: Vec<Value> = named_read::all()
+        .into_iter()
+        .filter(|r| r.name.split_once('.').is_some_and(|(m, _)| here(m)))
+        .map(|r| json!({"name": r.name, "record": r.record, "filters": r.narrow}))
         .collect();
     Ok(Json(json!({"screens": screens, "reads": reads})))
 }
@@ -111,8 +101,7 @@ async fn read(
     Path(name): Path<String>,
     Query(p): Query<ReadQuery>,
 ) -> Result<Json<Value>, Problem> {
-    let mut reads = state.modules.dashboards().flat_map(|(_, d)| &d.reads);
-    let Some(decl) = reads.find(|r| r.name == name) else {
+    let Some(decl) = named_read::named(&name) else {
         return Err(Problem::new(
             StatusCode::NOT_FOUND,
             "read.not_found",
@@ -125,38 +114,33 @@ async fn read(
         None => BTreeMap::new(),
         Some(raw) => serde_json::from_str(raw).map_err(|_| refused("/where"))?,
     };
-    let mut find = decl.find.clone();
-    for (field, value) in &asked {
-        let plain = matches!(value, Value::String(_) | Value::Number(_) | Value::Bool(_));
-        if !decl.filters.contains(&field.as_str()) || !plain {
-            return Err(refused(&format!("/where/{field}")));
-        }
-        find = find.eq(field, value.clone());
-    }
+    let find = decl
+        .narrowed(&asked)
+        .map_err(|field| refused(&format!("/where/{field}")))?;
     let q = p.q.as_deref().filter(|q| !q.trim().is_empty());
     let internal = |e: anyhow::Error| Problem::internal(&e);
-    let entities = &state.entities;
-    let out = entities
-        .find_records(&def, &find, q, p.after.as_deref())
+    // One snapshot: the page and its two numbers belong together.
+    let mut read = Read::begin(&state.pool)
+        .await
+        .map_err(|e| internal(anyhow::anyhow!("{e:?}")))?;
+    let mut out = records::page(read.conn(), &def, &find, q, p.after.as_deref())
         .await
         .map_err(internal)?;
-    let mut out = with_ref_titles(&state, &user, &def, out).await?;
     if p.count == Some(true) {
-        let count = entities
-            .count_records(&def, &find, q)
+        let count = records::count(read.conn(), &def, &find, q)
             .await
             .map_err(internal)?;
         // Nothing narrows the list: the two numbers are one, counted once.
         out["total"] = if asked.is_empty() && q.is_none() {
             count.into()
         } else {
-            entities
-                .count_records(&def, &decl.find, None)
+            records::count(read.conn(), &def, &decl.find, None)
                 .await
                 .map_err(internal)?
                 .into()
         };
         out["count"] = count.into();
     }
-    Ok(Json(out))
+    drop(read);
+    Ok(Json(with_ref_titles(&state, &user, &def, out).await?))
 }
