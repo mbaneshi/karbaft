@@ -4,7 +4,7 @@
 //! blurred or not) lands between the surface over black and over white.
 //! This measures; what a failed measure does is not decided here.
 
-use crate::color::{Oklch, Rgb, contrast};
+use crate::color::{Oklch, Rgb, contrast, shown};
 use crate::free::{Colour, Lch, Role};
 
 /// The lowest contrast `text` can have on `surface` at `alpha` (0 clear, 255
@@ -25,10 +25,14 @@ pub fn worst_contrast(text: Rgb, surface: Rgb, alpha: u8) -> f64 {
 
 /// The most see-through `surface` may be and still give `min`, or `None` when
 /// the pair fails even opaque.
+pub fn reads(ratio: f64, needed: f64) -> bool {
+    shown(ratio) >= needed
+}
+
 pub fn least_alpha(text: Rgb, surface: Rgb, min: f64) -> Option<u8> {
     // The grounds reachable at a higher alpha are among those of a lower one,
     // so the first alpha that passes is the least.
-    (0..=255).find(|&a| worst_contrast(text, surface, a) >= min)
+    (0..=255).find(|&a| reads(worst_contrast(text, surface, a), min))
 }
 
 /// A free colour as it is painted, in dark mode or light: the hex Rust writes

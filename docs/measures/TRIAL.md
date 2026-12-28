@@ -34,9 +34,11 @@ tests, 0 failed; clippy clean. Browser tests were not run.
    reads (`x-labels`), reads `design/tokens` with `include_str!` and uses the theme's `Input`. Each breaks the rule.
 2. **Of the contrast measures only `color.rs` was pure and apart.** The rest of them are private helpers inside
    `derive.rs`, and `gradient_contrast` is A's new code, not kernel code.
-3. **"Same answer on every machine" is not proven.** `color.rs` uses `powf`, `cbrt`, `sin`, `cos`, `atan2`, whose last
-   bit Rust does not fix across platforms. It matters only where a result sits on a rounding edge. It does so today,
-   in `dev`. Closing it means a third library (`libm`) or our own functions.
+3. **"Same answer on every machine": held by rounding and a test, no library** (`core/tests/edge.rs`, F's three rules).
+   A verdict is given on the ratio rounded down to two decimals (`reads`); no pair of greys and no preset's veil verdict
+   stands near enough the threshold for a last bit to move it; what is stored is the typed number, byte for byte.
+   **Not covered:** an arbitrary pair of colours could still stand on the edge (not all 2^48 pairs were tried), and
+   rounding alone only moves an edge. The existing comparisons in `derive.rs` are untouched.
 4. The guard reads text. It cannot see what a dependency does, nor whether something is a "business rule".
 5. Not moved: CSS writing.
 
