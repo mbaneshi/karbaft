@@ -1,50 +1,54 @@
-# Piece 1, second merge: the public pages become addresses
+# Piece 1, second merge: the public pages take the address form
 
-Paper, no code. Read on `dev` 460489e65 and the first merge. "Estimate" means not measured.
+Paper, no code. F's form (28 December). Read on the first merge (d7d43035). "Estimate" means not measured.
 
-## Three things to decide first
+## The form
 
-1. **Existing tests name what is to go.** `public_page`, `PublicPage` or `public_pages()` stand in `core/tests/public_pages.rs` (12 places), `core/tests/module.rs`, `server/tests/module_form_errors.rs`, `server/tests/h0_safety.rs` and one guard line in `core/tests/architecture.rs`. "PublicPage goes" means these are rewritten, one for one, asking the same thing of the new form. That needs your yes: the rule is that no existing test is redefined. If they may not change, `PublicPage` stays and the loan cannot be paid this way.
-2. **The first paper was wrong about "four names leave".** `PageError` and `PageFuture` also serve block sources (`appointments`, `shop`), `server/posts_source.rs`, `core/site/source.rs` and `api/views.rs`: they stay. `PageInput` stays while the loaders keep their signature (a test in `shop` builds one). So this merge gives back `PublicPage` and the way `public_page`: names 108, ways 17. To reach **105**, three names that no module uses leave the sdk with it: of `Flow`, `Provenance`, `Submitted`, `SourceRead`, `outbox::not_gone_out`. Tried: with all five taken out the whole workspace still compiles (all targets, `mcp,charges,content,channels`).
-3. **Shop comes last.** Two of the five files are `shop/pages.rs` and `shop/order_pages.rs`. They do not touch the files of the row Shop (`server/shop_facts.rs`, its callers `pack.rs` and `api/onboarding.rs`). But an unmerged branch (`claude/trusting-cray-sgnwz2`) changes `shop/order_pages.rs` and `shop/lib.rs`, and `contract-crate` works in `shop` now. The loan is paid only when the last page has moved, so: one merge, made after that work is merged.
+`PublicPage` stays as the data it is (`path`, `load`, `template`, `intake`) and implements `Address` **once, in the kernel**. In the modules only `m.public_page(..)` becomes `m.address(..)`. The way `public_page` goes, the type stays. Loaders and templates do not change.
 
-## The five files, 14 pages
-
-| File | Pages | Forms |
-|---|---|---|
-| `crm/offer.rs` | `/proposal/{token}` | yes |
-| `journeys/pages.rs` | `/assessment`, `/roadmap` | no |
-| `licenses/pages.rs` (loaders also in `sector_pages.rs`, `compare_page.rs`) | 5 | no |
-| `shop/pages.rs` | `/products`, `/products/{slug}` | one |
-| `shop/order_pages.rs` | `/cart`, `/checkout`, `/checkout/{key}/{items}`, `/orders/{token}` | two |
-
-The loader functions and the templates do not change.
-
-## The doors: what a page needs that an address does not give yet
-
-| Need | Form |
+| `Address` | What `PublicPage` answers |
 |---|---|
-| The query string | `req.query` |
-| Reading the database, never writing | `req.read()` gives `Read`, on the query-only pool |
-| The form of the page | `const INTAKE: Option<&str>`: the server's one visitor path, unchanged; a refused send asks the address again |
-| The same page under `/{lang}`, "not open yet", a visit counted | one `const PUBLISHED: bool` |
-| The page in the site's frame with errors, values, sent, business contact | `Answer::Published`, its path the one asked |
-| A module switched off and a page a token opens | the data field `readable_while_off`, as today: no door |
-| Another address on this site | the data field `see_other`, as today: no door |
+| `path()` | `path` |
+| `who()` | `Who::Anyone` |
+| `published()` (default `false`) | `true` |
+| `intake()` (default `None`) | `intake` |
+| `answer(req)` | runs `load` on `req.read()` with `req.params` and `req.query`; gives `Answer::Published` |
 
-## What F named for this merge, and where it goes
+- **`Who::Anyone`:** no right at all. It runs no command, it only reads; `Request::run` refuses it by name. No right is invented for pages.
+- **`req.link_preview()`** replaces `link_preview` in the sdk, and `user_agent` becomes private. So the kernel's `request(..)` takes the agent from the server. `crm/addresses.rs` changes one line.
+- **`req.read()`** gives `Read` on the query-only pool. **`Answer::Published`** carries template and data; the server draws it in the site's frame with the asked path, errors, values, sent, business contact and the module-off mark.
+- `private()` is not used for a published address: the server keeps today's rule by path (two different referrer headers).
 
-- `sent => false` in `server/public.rs` and the path in `Answer::Page`: `Published` carries the asked path, the server fills `sent`.
-- Prefixes reserved as for pages: `check_pages` reads the published addresses.
-- "Not there" becomes the 404 page in one place: the server, for any `Refuse::Command` on a page that says not found.
-- Settings not read on every request: `forms_closed` is read only for an address that declares it asks.
+## What `published()` switches on, all of it today's behaviour in `module_pages.rs`
 
-## Open
+The same page again under `/{lang}` · "not open yet" for a waiting module · off means `shows(module)`, not `is_enabled`, and a `{token}` page may still be read when its data says `readable_while_off` · `see_other` · the visit counted · headers by path · the form, through the server's one visitor path, when `intake()` names one.
 
-- **14 near-equal `impl Address` blocks** (about 200 lines in modules, estimate), because path and intake are constants of a type. The other way is to make them methods, so one adapter carries all 14; that changes the first merge's form. I propose constants, and F decides.
-- **Who else reads the list of pages:** `readiness.rs` (menu links of a waiting module) moves to the published addresses.
-- **Kernel lines:** `PublicPage`, `Loader` and two methods go; the `PUBLISHED` and `INTAKE` declarations and the read handle come. Estimate: about level. **Server:** `module_pages.rs` changes its type, not its behaviour; `addresses.rs` hands the published ones to it.
+## The rest, as F said
 
-## Accepted when
+Prefixes reserved as for pages: `check_pages` reads the published addresses. "Not there" becomes the 404 page in one place. `forms_closed` is read only for an address that asks for it. The `/{lang}` routes go through the same refusal of a taken route.
 
-The page tests are green with their questions unchanged; the 14 pages draw byte for byte the same, in both languages; names 105 and ways 17, and the loan guard is gone with them.
+## One thing to add to the form, for F
+
+`server/tests/h0_safety.rs` and `core/tests/public_pages.rs` ask the registry for `public_pages()` and use the page's fields, one of them its loader. With only `published()` and `intake()` those tests must be rewritten. A third method, `fn page(&self) -> Option<&PublicPage>` (default `None`), keeps `public_pages()` and both tests as they are, and can stand in place of `published()` and `intake()`: it is one method where there were two. **I propose `page()`.**
+
+## Tests
+
+- With `page()`: the old tests change one word, `public_page(` to `address(`, in `core/tests/public_pages.rs`, `core/tests/module.rs` and `server/tests/module_form_errors.rs`.
+- `core/tests/architecture.rs` looks for the text `.public_page(`. It must look for `.address(`, or it sees nothing and stays green: in the table, with a planted fault that shows it still bites.
+- The table old → new in the commit, no test fewer, expectations untouched, 15 plants the same faults before and after.
+- The loan guard goes: its condition is met.
+
+## Numbers
+
+Names **107** (with Shop's `OwnerStep`; `link_preview` leaves), ways **17**. Kernel: `Loader` and `PublicPage` stay, one `impl`, `Anyone`, the read and the query come; estimate +40. Server: `module_pages.rs` changes what it takes, not what it does; estimate about level.
+
+## Order and files
+
+After Shop and after `contract-crate`'s work in `shop` is in `dev`. Of the five module files two are in `shop` (`pages.rs`, `order_pages.rs`). `server/proactive.rs` (an offer's page noted as opened) stays where it is: it watches the answer from outside, and one `impl` for all pages gives `crm` no place for it. Moving it is a job of its own.
+
+## For the merge that takes the forms (not merge 1 or 2)
+
+1. The kernel reads the visitor's word from the request and puts it into `ctx.cause`; a module neither reads it nor can change it.
+2. The form's hidden field is put in by the frame, not by each module.
+
+Five doors that v0.18.52 opened (booking 2, page builder 2, visitor numbers 1) close with that.
