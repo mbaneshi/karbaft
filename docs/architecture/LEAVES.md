@@ -28,8 +28,8 @@ The numbers below are the starting numbers, counted on `dev` `67052936f`: the fi
 
 | Row | Where it goes | Lines | Doors | Calls |
 |---|---|---|---|---|
-| Booking | the `appointments` module | 1,727 | 23 | 18 |
-| Shop | the `shop` module | 94 | 0 | 5 |
+| Booking | the `appointments` module | 1,706 | 23 | 16 |
+| Shop | the `shop` module | 74 | 0 | 3 |
 | Content plan | the `content` module | 221 | 9 | 3 |
 | Offers and demo links | the `crm` module | 179 | 7 | 2 |
 | Tasks and colleagues' work | the `work` module | 246 | 7 | 3 |
@@ -37,19 +37,19 @@ The numbers below are the starting numbers, counted on `dev` `67052936f`: the fi
 | Keys and MCP | the `mcp` module | 1,438 | 15 | 5 |
 | Search engines | the `seo` module | 396 | 0 | 10 |
 | Control room | the `fleet` module | 2,616 | 23 | 8 |
-| Agent and brief | a consumer of the kernel: the agent loop | 7,321 | 110 | 32 |
-| Page builder and look | a shared program | 18,840 | 87 | 244 |
+| Agent and brief | a consumer of the kernel: the agent loop | 7,265 | 109 | 32 |
+| Page builder and look | a shared program | 18,805 | 84 | 241 |
 | Visitor numbers | a shared program | 2,767 | 1 | 8 |
-| Members and plans | a shared program | 3,300 | 49 | 18 |
+| Members and plans | a shared program | 3,300 | 49 | 16 |
 | Sign-in and staff | a shared program | 2,210 | 42 | 48 |
 | Files | a shared program | 4,233 | 32 | 26 |
-| Languages | a shared program | 2,614 | 38 | 69 |
-| Notices and inbox | a shared program | 729 | 18 | 37 |
+| Languages | a shared program | 2,372 | 36 | 70 |
+| Notices and inbox | a shared program | 686 | 18 | 20 |
 | Wallet's shop front | a shared program | 259 | 22 | 4 |
 | Packs and samples | a tool beside the server | 5,712 | 39 | 39 |
 | Dashboard shell | a shared program | 5,456 | 65 | 17 |
-| Stays: server | the program that starts, listens and hands out | 8,183 | – | – |
-| Stays: kernel | the eleven parts and what they stand on | 21,373 | – | – |
+| Stays: server | the program that starts, listens and hands out | 8,200 | – | – |
+| Stays: kernel | the eleven parts and what they stand on | 21,849 | – | – |
 
 ## Order of the moves
 
