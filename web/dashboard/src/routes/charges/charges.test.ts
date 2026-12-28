@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('$app/navigation', () => ({ goto: vi.fn() }));
 vi.mock('$lib/api/commands', () => ({ runCommand: vi.fn() }));
+vi.mock('$lib/api/modules', () => ({ modules: vi.fn(async () => []) }));
 vi.mock('$lib/api/entities', async (orig) => {
 	const real = await orig<typeof import('$lib/api/entities')>();
 	return { ...real, listEntities: vi.fn() };
@@ -11,6 +12,7 @@ vi.mock('$lib/api/entities', async (orig) => {
 import { Problem } from '$lib/api';
 import * as commands from '$lib/api/commands';
 import * as entities from '$lib/api/entities';
+import * as served from '$lib/api/modules';
 import { toasts } from '$lib/components';
 import { buildMenu } from '$lib/menu';
 import { CHARGES } from './messages';
@@ -152,4 +154,29 @@ describe('the month screen', () => {
 			)
 		);
 	});
+
+	// The day the payment dialog offers is the site's, at an hour when UTC still says another.
+	for (const [site, at, today] of [
+		// 01:00 in Tehran on 29 December.
+		['Asia/Tehran', '2026-12-28T21:30:00Z', '2026-12-29'],
+		// A Portuguese site at 00:30 in summer, and in winter when Tehran is already on the next day.
+		['Europe/Lisbon', '2026-06-30T23:30:00Z', '2026-07-01'],
+		['Europe/Lisbon', '2026-12-29T22:00:00Z', '2026-12-29']
+	] as const) {
+		it(`offers ${today} for a payment on a site in ${site} at ${at}`, async () => {
+			vi.useFakeTimers({ toFake: ['Date'] });
+			vi.setSystemTime(new Date(at));
+			vi.mocked(served.modules).mockResolvedValue([{ entities: [{ schema: { properties: { publish_at: { 'x-timezone': site } } } }] }] as never);
+			try {
+				render(Month);
+				await fireEvent.click(await screen.findByRole('button', { name: CHARGES.paid }));
+				await fireEvent.click(await screen.findByRole('button', { name: CHARGES.save }));
+				await waitFor(() =>
+					expect(commands.runCommand).toHaveBeenCalledWith('charges.payment.record', expect.objectContaining({ paid_on: today }))
+				);
+			} finally {
+				vi.useRealTimers();
+			}
+		});
+	}
 });
