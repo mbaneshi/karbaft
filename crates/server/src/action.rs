@@ -182,6 +182,11 @@ pub(crate) fn of_module_page(target: &str, path: &str) -> Option<VisitorAction> 
 /// sees what a sent form shows.
 const ADDRESSED: &[(&str, &str)] = &[("shop_order", "/orders/")];
 
+/// The records that say where their sender came from, by name: any other
+/// intake says nothing until it is added here (a booking's hold says it in
+/// `booking.rs`).
+const SAYS_WHERE_FROM: &[&str] = &["lead"];
+
 /// Fields a visitor must choose: one that was not posted is sent empty.
 const CHOSEN: &[&str] = &["payment_method"];
 
@@ -359,9 +364,9 @@ pub(crate) async fn run(
         actor: Actor::visitor(perms),
         clock: state.clock.clone(),
         ids: state.ids.clone(),
-        cause: Some(karb_core::came_from::cause(
-            first(fields, crate::carried::FIELD).as_deref(),
-        )),
+        cause: SAYS_WHERE_FROM
+            .contains(&a.target.as_str())
+            .then(|| karb_core::came_from::cause(first(fields, crate::carried::FIELD).as_deref())),
     };
     let input = json!({ "data": Value::Object(data) });
     let command = format!("{}.intake", a.target);
