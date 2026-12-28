@@ -128,13 +128,35 @@ async fn a_row_is_added_once_set_read_and_goes_with_its_record() {
 
 #[tokio::test]
 async fn a_side_write_is_no_event() {
-    let (_dir, _pool, db, _owner) = build(mark()).await.unwrap();
+    let (_dir, _pool, db, owner) = build(mark()).await.unwrap();
     let mut tx = db.write("rec.quiet").await.unwrap();
     assert!(tx.add_row(&mark(), "x", &[("at", AT)]).await.unwrap());
     let refused = tx.commit().await.unwrap_err();
     assert!(format!("{refused:?}").contains("logged no event"));
     let mut read = db.read().await.unwrap();
     assert_eq!(read.row(&mark(), "x").await.unwrap(), None);
+    drop(read);
+
+    let mut tx = db.write("rec.fill").await.unwrap();
+    let (id, _) = tx
+        .create(&owner, "thing", json!({"phone": "0912"}))
+        .await
+        .unwrap();
+    assert!(tx.add_row(&mark(), &id, &[("at", AT)]).await.unwrap());
+    tx.commit().await.unwrap();
+    let mut tx = db.write("rec.quiet").await.unwrap();
+    assert!(
+        tx.set_row(&mark(), &id, &[("by", "job:one")])
+            .await
+            .unwrap()
+    );
+    let refused = tx.commit().await.unwrap_err();
+    assert!(format!("{refused:?}").contains("logged no event"));
+    let mut read = db.read().await.unwrap();
+    assert_eq!(
+        read.row(&mark(), &id).await.unwrap(),
+        Some(json!({"at": AT, "by": null}))
+    );
 }
 
 #[tokio::test]
