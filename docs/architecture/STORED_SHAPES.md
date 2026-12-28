@@ -55,6 +55,8 @@ What an older program does with it: v0.18.40 and every release before this one d
 
 The three rules of a list (the name and the phone are in it, nothing is listed twice, only the `compact` variant lists) are not in this release: nothing can write a list, so nothing would reach them, and they are kernel lines. A list put into a row by hand is drawn as it stands; the server still asks for the name, the phone and the consent, whatever the page lists.
 
+An empty list, `"fields": []`, is never stored, in this release or any later one: the program before this one leaves out a block that holds the key, so an empty list would cost a page its whole form on the way back and gives nothing here. The save gate refuses it with `form.fields_empty` ("leave the list out for the usual form, or name its fields") at every way in. A row that already holds one is drawn as the form without a list, is kept when the page is saved again and can lose the key.
+
 To turn writing on, with the look: the same one line, and those three rules with their test and their three messages (they are in `95e52e43a`). Then put the sentence about `fields` back into the `compact` variant's description in `crates/modules/blocks/src/lib.rs`, take `a_form_s_field_list_is_only_read` out of `only_read.rs`, and refresh `crates/core/tests/fixtures/schemas.json` and `crates/server/tests/fixtures/golden/catalogue.json`.
 
 ## v0.18.35 to this branch, run

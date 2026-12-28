@@ -278,6 +278,7 @@ pub const PT: &[(&str, &str)] = &[
     ("form_phone", "Telefone"),
     ("form_message", "Mensagem"),
     ("form_send", "Enviar"),
+    ("form_optional", "opcional"),
     (
         "form_thanks",
         "Obrigado, recebemos a sua mensagem e entraremos em contacto em breve.",

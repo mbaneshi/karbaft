@@ -118,3 +118,41 @@ The refused pictures: the name is typed, the keyboard goes to the phone with Tab
 
 - The pictures were not made in the Playwright image; fonts can differ by a hair from the reference pictures.
 - A list put into a row by hand without the name or the phone is drawn as it stands; the server then refuses every submit of that form, as it asks for both. The rule that prevents it comes back with writing.
+
+## After the second run by accounts (`claude/form-fields-second-run` 52171fea)
+
+The branch now stands on line A's final head `2ef94ad98`; the commits named above have new ids with the same content (`a5ebbb4ca` is `cefc7ab4`, `de5db2ac` is `125decf9`, `3ea87f717` is `7f41f9dd`, `f405c36e` is `dc819398`).
+
+### An empty list is never stored
+
+accounts found it: `"fields": []` passed the gate (it looked only at lists with an item), `page.create` stored it and the assistant could queue it, and v0.18.40 then left the whole form out. Repaired in `stored_shapes.rs`: an empty list is a use too, in every release, written or not, with its own code `form.fields_empty` and a sentence in the dashboard's three languages: leave the list out for the usual form, or name its fields. A pack names the code and the place. A row that already holds one is drawn as the form without a list, kept on saving and removable.
+
+`only_read.rs`, `an_empty_field_list_is_never_stored`, tries each way in: `page.create`, `page.update`, the editor's PUT, `page.change` (`set` and `add`), `page.set_block`, `page.add_block`, the dry run a proposal is checked with, a pack, and a restored copy (the earlier revision saved over the page); then that nothing was written and no change queued; then the row with `[]` put in by hand: the same bytes as the form without a list. Not in the test: the assistant with a scripted model (it goes through `page.set_block`, which is tried), and approving a waiting change altered by hand.
+
+### What the new program stores and v0.18.40 then draws
+
+Both real programs (this branch; tag v0.18.40, default features). v0.18.40 makes a site with 17 pages, each a compact form and a text. This branch's program takes the folder, and each value is sent to one page through the editor's PUT. Then v0.18.40 is started directly on that folder, and again on its own folder with the stored pages put in.
+
+| Value | This branch | v0.18.40 with what was stored |
+|---|---|---|
+| `fields: []` | refused, `form.fields_empty` | nothing stored |
+| `fields: []` on a form that is not compact | refused, `form.fields_empty` | nothing stored |
+| `fields` with two fields | refused, `style.not_yet` | nothing stored |
+| `fields` with only an optional field (`message`) | refused, `style.not_yet` | nothing stored |
+| `fields` with a duplicate (`name` twice) | refused, `style.not_yet` | nothing stored |
+| `fields` with an unknown field | refused by the schema (`enum`) | nothing stored |
+| `fields: null`, `fields: {}` | refused by the schema (`type`) | nothing stored |
+| an unknown block type | refused, `block.unknown` | nothing stored |
+| a badge block | refused, `style.not_yet` | nothing stored |
+| style `hover: grow` | refused, `style.not_yet` | nothing stored |
+| style `shadow: soft` on a text | refused, `style.not_allowed` | nothing stored |
+| style `shadow`, `sequence`, `connector`, `text_fill` or `hover` set to `null` | stored | the form and the text are drawn |
+
+v0.18.40 started directly on the folder this branch's program had used: one form on each of the 17 pages. So after the repair no value was found that this branch stores and v0.18.40 answers by leaving a block out. Not tried: a saved piece's body, and values inside `questions`.
+
+### An optional field says so
+
+Session 2: a visitor learned that a field is required only by failing once. In a form with a list, a field that may stay empty has «(اختیاری)» behind its label (Arabic «اختياري», English "optional", Portuguese "opcional", from the wording table); no asterisk, `required` stays on the others. Today that is the message, and a question that is not required. A form with a list always asks for consent, so it always has both kinds. The form without a list is unchanged to the byte (the golden files). `forms.rs`, `a_listed_form_names_its_optional_field`.
+
+The ten pictures of the stacked form, which lists the message, are drawn again in this folder, in the Playwright image; no reference picture changed. `form-fields.spec.ts` and `contrast.spec.ts` in the same image: 11 of 11.
+

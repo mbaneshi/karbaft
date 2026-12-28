@@ -1,4 +1,5 @@
 # The list of fields a form draws (#670) is read and drawn first, written in the release after
 # (FD-72): it joins the look's switch, save gate, served description and the assistant's words.
-# Its three write-time rules are not here; they come back with writing.
-+37
+# Its three write-time rules are not here; they come back with writing. Seven of the lines: an
+# empty list is refused at the save gate in every release, with its own code.
++44

@@ -150,6 +150,7 @@ const OWNER_FIELDS: Record<string, string> = bilingual<Record<string, string>>({
 	'node.on': 'این بلوک کاری انجام نمی‌دهد و تنظیم عمل ندارد.',
 	'node.parent': 'این بلوک اینجا جا نمی‌گیرد.',
 	'style.value': 'این ترکیب ظاهر درست نیست.',
+	'form.fields_empty': 'فهرست خانه‌های فرم نمی‌تواند خالی باشد: برای فرم همیشگی فهرست را بردارید، یا خانه‌هایش را نام ببرید.',
 	'style.not_yet': 'این تنظیم یا بلوک در این نسخه فقط خوانده می‌شود؛ نمی‌شود افزودش یا عوضش کرد. برداشتنش آزاد است.',
 	'layout.off': 'صفحه‌ساز خاموش است؛ آن را در تنظیمات روشن کنید.',
 	'wrap.siblings': 'فقط بلوک‌های پشت سر هم در یک جا را می‌توان با هم در کادر گذاشت.',
@@ -175,6 +176,7 @@ const OWNER_FIELDS: Record<string, string> = bilingual<Record<string, string>>({
 	'repeat.field': 'این خانه در داده‌ها نیست.',
 	'repeat.each': 'تکرار باید روی یک فهرست قطعه باشد.'
 }, en.FIELDS, {
+	'form.fields_empty': 'A lista de campos de um formulário não pode estar vazia: retire a lista para o formulário habitual, ou indique os campos.',
 	'style.not_yet': 'Esta definição ou bloco só é lido nesta versão: não pode ser adicionado nem alterado. Pode ser removido.'
 });
 

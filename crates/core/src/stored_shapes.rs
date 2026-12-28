@@ -41,6 +41,11 @@ pub const LOOK_BLOCKS: [&str; 1] = ["badge"];
 /// The props that came with them, as `(block type, prop)`: the list of
 /// fields a form draws.
 pub const LOOK_PROPS: [(&str, &str); 1] = [("form", "fields")];
+/// An empty list of them is never stored, in any release: the program before
+/// this one leaves out a block that holds the key, so an empty list would
+/// cost a page its form on the way back and give nothing here. A row that
+/// holds one is drawn as a form without a list, kept and removable.
+pub const LIST_EMPTY: &str = "form.fields_empty";
 
 /// Whether this release writes the look. `false`: read, drawn, kept and
 /// removable, never added or changed, as for [`WRITES_PLACE_KEYS`].
@@ -137,12 +142,12 @@ fn unwritten_uses<'a>(
             {
                 out.push((format!("{at}/type"), id, "type", x));
             }
-            if !writes_look()
-                && let Some(t) = o.get("type").and_then(Value::as_str)
-            {
+            if let Some(t) = o.get("type").and_then(Value::as_str) {
                 for (_, key) in LOOK_PROPS.iter().filter(|(b, _)| *b == t) {
                     let x = o.get("props").and_then(|p| p.get(*key));
-                    if let Some(x) = x.filter(|x| x.as_array().is_some_and(|a| !a.is_empty())) {
+                    // An empty list is a use too, written or not: see `LIST_EMPTY`.
+                    let used = |a: &Vec<Value>| !writes_look() || a.is_empty();
+                    if let Some(x) = x.filter(|x| x.as_array().is_some_and(used)) {
                         out.push((format!("{at}/props/{key}"), id, key, x));
                     }
                 }
@@ -179,7 +184,10 @@ pub fn refuse_unwritten(after: &Value, before: &[Value]) -> Vec<(String, &'stati
     unwritten_uses(after, String::new(), &keys, &mut now);
     now.into_iter()
         .filter(|(_, id, k, x)| !had.contains(&(*id, *k, x.to_string())))
-        .map(|(at, ..)| (at, PLACE_REFUSED))
+        .map(|(at, _, _, x)| {
+            let empty = x.as_array().is_some_and(Vec::is_empty);
+            (at, if empty { LIST_EMPTY } else { PLACE_REFUSED })
+        })
         .collect()
 }
 

@@ -748,3 +748,107 @@ async fn a_form_s_field_list_is_only_read() {
         );
     }
 }
+
+/// An empty list of fields is never stored, by any way in: the program before
+/// this one leaves out a block that holds the key, so a site that goes back
+/// would lose the form. A row that already holds one is drawn as the form
+/// without a list, kept on saving, and can lose the key.
+#[tokio::test]
+async fn an_empty_field_list_is_never_stored() {
+    let t = setup().await;
+    let form = |fields: Option<Value>| {
+        let mut form = json!({"id": "ask", "type": "form", "variant": "compact",
+                               "props": {"target": "lead"}});
+        if let Some(fields) = fields {
+            form["props"]["fields"] = fields;
+        }
+        form
+    };
+    let page = |slug: &str, form: Value| {
+        json!({"slug": slug, "title": "t", "published": true,
+               "doc": {"sections": [{"blocks": [form]}]}})
+    };
+    let empty = || form(Some(json!([])));
+    let says = |what: &str, out: Result<Value, CommandError>| {
+        let e = out.err().unwrap_or_else(|| panic!("{what}: stored"));
+        let CommandError::Invalid(e) = e else {
+            panic!("{what}: {e:?}")
+        };
+        assert!(
+            e.codes.values().any(|c| c == "form.fields_empty"),
+            "{what}: {e:?}"
+        );
+    };
+    let made = run(&t, "page.create", json!({"data": page("ask", form(None))})).await;
+    let id = made.unwrap()["id"].as_str().unwrap().to_owned();
+    let usual = visit(&t, "/ask").await;
+
+    says(
+        "page.create",
+        run(&t, "page.create", json!({"data": page("b", empty())})).await,
+    );
+    let edit = json!({"id": id, "version": 1, "data": page("ask", empty())});
+    says("page.update", run(&t, "page.update", edit).await);
+    let body = json!({"version": 1, "data": page("ask", empty())});
+    let (status, b) = call(&t, "PUT", &format!("/v1/entities/page/{id}"), Some(body)).await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "editor: {b}");
+    assert!(b.to_string().contains("form.fields_empty"), "editor: {b}");
+    let set = json!({"op": "set", "id": "ask", "props": {"fields": []}});
+    let input = json!({"page_id": id, "version": 1, "ops": [set]});
+    says("page.change set", run(&t, "page.change", input).await);
+    let mut again = empty();
+    again["id"] = json!("again");
+    let add = json!({"op": "add", "parent": "section-1", "after": "ask", "node": again.clone()});
+    let input = json!({"page_id": id, "version": 1, "ops": [add]});
+    says("page.change add", run(&t, "page.change", input).await);
+    let input = json!({"page_id": id, "version": 1, "block_id": "ask", "props": {"fields": []}});
+    says("page.set_block", run(&t, "page.set_block", input).await);
+    let input = json!({"page_id": id, "version": 1, "after": "ask", "block": again});
+    says("page.add_block", run(&t, "page.add_block", input).await);
+    // What a proposal is checked with before it waits for the owner.
+    let create = json!({"data": page("c", empty())});
+    let c = ctx();
+    let dry = t.state.commands.dry_run(&c, "page.create", create).await;
+    says("a proposal", dry.map(|_| Value::Null));
+    let dir = tempfile::tempdir().unwrap();
+    let pack = json!({"id": "p", "pages": [page("a", empty())]});
+    std::fs::write(dir.path().join("pack.json"), pack.to_string()).unwrap();
+    let e = karb_server::pack::load(dir.path().to_str().unwrap())
+        .err()
+        .expect("a pack with an empty list loads");
+    assert!(format!("{e:#}").contains("form.fields_empty"), "{e:#}");
+    assert_eq!(stored(&t, &id).await.1, 1, "something was written");
+    assert_eq!(count(&t, "site_page").await, 1);
+    assert_eq!(count(&t, "changeset").await, 0, "a change was queued");
+
+    // A row that holds one, as a hand or an earlier build left it.
+    sqlx::query("UPDATE site_page SET data = json_set(data, '$.doc.sections[0].blocks[0].props.fields', json('[]')) WHERE id = ?")
+        .bind(&id)
+        .execute(&t.state.pool)
+        .await
+        .unwrap();
+    assert_eq!(
+        visit(&t, "/ask").await,
+        usual,
+        "not the form without a list"
+    );
+    let put = |data: Value, version: i64| {
+        let (t, uri) = (&t, format!("/v1/entities/page/{id}"));
+        let body = json!({"data": data, "version": version});
+        async move { call(t, "PUT", &uri, Some(body)).await }
+    };
+    let (held, version) = stored(&t, &id).await;
+    let (status, body) = put(held.clone(), version).await;
+    assert_eq!(status, StatusCode::OK, "saving it again: {body}");
+    let (mut data, version) = stored(&t, &id).await;
+    let props = data.pointer_mut("/doc/sections/0/blocks/0/props").unwrap();
+    props.as_object_mut().unwrap().remove("fields");
+    let (status, body) = put(data, version).await;
+    assert_eq!(status, StatusCode::OK, "removing it: {body}");
+    // A restored copy: the earlier revision, which holds the empty list, saved over this one.
+    let (_, version) = stored(&t, &id).await;
+    let (status, body) = put(held, version).await;
+    assert_ne!(status, StatusCode::OK, "a restored copy brought it back");
+    assert!(body.to_string().contains("form.fields_empty"), "{body}");
+    assert_eq!(visit(&t, "/ask").await, usual);
+}

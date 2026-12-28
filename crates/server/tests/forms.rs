@@ -1078,3 +1078,30 @@ async fn the_consent_line_and_the_privacy_link_stay_whatever_a_form_lists() {
     }
     assert_ne!(lines[0], lines[1], "publishing the notice adds its link");
 }
+
+/// A form with a list says in words which field may stay empty; a required
+/// one keeps `required` and gets no mark. The form without a list says
+/// nothing new (its bytes are held by the golden files above).
+#[tokio::test]
+async fn a_listed_form_names_its_optional_field() {
+    karb_core::site::node::write_look_in_tests();
+    let t = setup(false).await;
+    let with = json!([{"field": "name"}, {"field": "phone"}, {"field": "message"}]);
+    let (status, body) = save_page(&t, listed_page(Some("compact"), with, "with")).await;
+    assert!(status.is_success(), "{body}");
+    let without = json!([{"field": "name"}, {"field": "phone"}]);
+    let (status, body) = save_page(&t, listed_page(Some("compact"), without, "without")).await;
+    assert!(status.is_success(), "{body}");
+
+    let form = form_of(&t, "/with").await;
+    assert!(form.contains("<label>پیام (اختیاری)<textarea"), "{form}");
+    assert_eq!(form.matches("اختیاری").count(), 1, "{form}");
+    for required in ["<label>نام<input", "<label>تلفن<input"] {
+        assert!(form.contains(required), "{form}");
+    }
+    assert!(!form.contains('*'), "{form}");
+    for path in ["/without", "/start", "/"] {
+        let form = form_of(&t, path).await;
+        assert!(!form.contains("اختیاری"), "{path}: {form}");
+    }
+}

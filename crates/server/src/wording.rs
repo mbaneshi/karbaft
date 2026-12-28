@@ -427,6 +427,7 @@ pub fn t(lang: Lang, key: &str) -> &'static str {
         "form_phone" => ("تلفن", "الهاتف", "Phone"),
         "form_message" => ("پیام", "الرسالة", "Message"),
         "form_send" => ("ارسال", "إرسال", "Send"),
+        "form_optional" => ("اختیاری", "اختياري", "optional"),
         "form_thanks" => (
             "پیام شما رسید؛ به‌زودی تماس می‌گیریم.",
             "وصلتنا رسالتك، وسنتواصل معك قريبًا.",
