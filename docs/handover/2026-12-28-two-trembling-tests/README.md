@@ -5,7 +5,8 @@
 The commits are here as patches, because this session may push to `steward` only. On `dev` `4d456c5bd`:
 
     git switch -c fix/two-trembling-tests 4d456c5bd
-    git am docs/handover/2026-12-28-two-trembling-tests/*.patch   # paths from a checkout of `steward`
+    git fetch origin steward
+    for p in $(git ls-tree --name-only origin/steward docs/handover/2026-12-28-two-trembling-tests/ | grep patch); do git show origin/steward:$p | git am; done
 
 | Patch | What |
 |---|---|
