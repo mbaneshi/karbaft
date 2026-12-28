@@ -1078,10 +1078,7 @@ async fn form_of(t: &T, path: &str) -> String {
 #[tokio::test]
 async fn a_form_without_a_field_list_is_drawn_as_before() {
     let t = setup(false).await;
-    for (path, file) in [
-        ("/", "form_default.html"),
-        ("/start", "form_compact.html"),
-    ] {
+    for (path, file) in [("/", "form_default.html"), ("/start", "form_compact.html")] {
         let body = form_of(&t, path).await;
         let at = format!(
             "{}/tests/fixtures/golden/{file}",
@@ -1107,7 +1104,9 @@ async fn the_consent_line_and_the_privacy_link_stay_whatever_a_form_lists() {
     let (status, body) = save_page(&t, listed_page(Some("compact"), stacked, "listed")).await;
     assert!(status.is_success(), "{body}");
     let line = |form: &str| {
-        let from = form.find("<label class=\"consent\">").expect("a consent line");
+        let from = form
+            .find("<label class=\"consent\">")
+            .expect("a consent line");
         let to = form[from..].find("</label>").unwrap() + from;
         form[from..to].to_owned()
     };

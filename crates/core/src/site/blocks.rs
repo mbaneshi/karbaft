@@ -292,7 +292,11 @@ fn kernel_entries() {
 }
 
 fn describe_entry(def: &BlockDef, fixture: &Value) -> Value {
-    def.definition(fixture).to_json()
+    // The whole schema, not the served one: a declaration is the same one
+    // whether or not this process writes everything it reads.
+    let mut d = def.definition(fixture);
+    d.schema = def.schema.clone();
+    d.to_json()
 }
 
 /// The checks on one block of the base catalogue; the error names the block.

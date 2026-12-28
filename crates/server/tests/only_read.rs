@@ -564,7 +564,8 @@ async fn a_form_s_field_list_is_only_read() {
     let t = setup().await;
     let list = json!([{"field": "phone", "width": "share"}, {"field": "name", "width": "share"}]);
     let page = |fields: Value| {
-        let mut form = json!({"id": "ask", "type": "form", "variant": "compact", "props": {}});
+        let mut form = json!({"id": "ask", "type": "form", "variant": "compact",
+                               "props": {"target": "lead"}});
         if !fields.is_null() {
             form["props"]["fields"] = fields;
         }
@@ -586,11 +587,22 @@ async fn a_form_s_field_list_is_only_read() {
     let html = visit(&t, "/ask").await;
     assert!(html.contains("lead-fields"), "the stored list is not drawn");
     let phone = html.find("name=\"phone\"").unwrap();
-    assert!(phone < html.find("name=\"name\"").unwrap(), "not in its order");
+    assert!(
+        phone < html.find("name=\"name\"").unwrap(),
+        "not in its order"
+    );
 
     let put = |data: Value, version: i64| {
         let (t, uri) = (&t, format!("/v1/entities/page/{id}"));
-        async move { call(t, "PUT", &uri, Some(json!({"data": data, "version": version}))).await }
+        async move {
+            call(
+                t,
+                "PUT",
+                &uri,
+                Some(json!({"data": data, "version": version})),
+            )
+            .await
+        }
     };
     let (data, version) = stored(&t, &id).await;
     let (status, body) = put(data, version).await;
@@ -612,6 +624,9 @@ async fn a_form_s_field_list_is_only_read() {
     let (_, modules) = call(&t, "GET", "/v1/modules", None).await;
     let offered = [modules.to_string(), t.state.commands.list().to_string()];
     for text in offered {
-        assert!(!text.contains("خانه‌های فرم"), "a form or a command offers the list");
+        assert!(
+            !text.contains("خانه‌های فرم"),
+            "a form or a command offers the list"
+        );
     }
 }
