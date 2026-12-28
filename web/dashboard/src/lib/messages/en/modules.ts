@@ -43,7 +43,6 @@ export const MODULES = {
 		faq: 'A separate list of frequently asked questions.',
 		knowledge: 'Knowledge sources for the smart assistant.',
 		fleet: 'Control room: customer sites and site requests.',
-		licenses: 'A reference list of licence types shown on the site; read-only, not edited from the panel.',
 		journeys: 'Step-by-step paths that guide a visitor from where they start to what they want.',
 		studio: 'Make a poster, slides, a short video or audio from one simple document.',
 		seo: 'The title, description and main address of each page for search engines, and site verification tags.',
