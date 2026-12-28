@@ -1,6 +1,6 @@
 # Now
 
-**Updated: 2026-12-28 22:11 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
+**Updated: 2026-12-28 22:31 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
 
 **The repository stays PUBLIC (the founder, 28 December, evening).** In no commit, pull request, issue or document: a customer's name, a price, personal data, a key, the inside address of a server, a weakness. Those go to session 5 alone, never into git.
 The role and its limits: `docs/operations/SUPERVISOR_MANDATE.md`. What stood here before 20:49 is in the history of this branch.
@@ -25,6 +25,42 @@ It takes the place of every earlier ORDER of work. It does not take the place of
 8. Not touched: Cell to Cell, self-serve, a second database.
 
 **The founder's newest word (28 December, about 21:57) goes before everything older here.** The focus is only: kernel pieces, refactoring, independence from the database, the interface. What is not in this list is not started; write one line and park it.
+
+**The goal (the founder, about 22:28): no hurry, clean and completely refactored code. 3 January is no deadline for this.** "The base is ready" means all of this:
+- all 20 rows of `docs/architecture/LEAVES.md` have left core and server completely, and their old code is deleted
+- no SQL outside the kernel, neither in the modules nor in the server
+- the stamp and all six kernel pieces are on karbaft.ir
+- the dashboard's pages are made from documents; exceptions stand in a list, with their reason
+- what the product does has not changed, and no test was loosened
+
+**Rules for it:** a row that is started is finished completely, no two ways side by side in the code · first ONE row completely, then the method is corrected, then the others · first what others depend on, not what is easier · no new ability until this is done, unless the founder asks · work that is running is not stopped · no row that depends on `AppState` starts before `F` says yes to piece 1, whose design fits three rows on paper (simple, middle, hardest; `F` chooses them, `mcp` designs) · no new builder session until the test queue is empty · dates are not guessed.
+
+**The order of the 20 rows** (counted on v0.18.50: 266 closed names go from one leaving row into another; in this order 43 of them point to a row that hasn't left yet, the least possible is 42; `F` checks it):
+
+| # | Row | Why here |
+|---|---|---|
+| 1 | Search engines | the sample: no closed name, but 6 database calls and 10 callers; Languages needs it |
+| 2 | Shop | no closed name; two rows need it |
+| 3 | Visitor numbers | one closed name; 29 database calls; two rows need it |
+| 4 | Sign-in and staff | 13 rows need it; **from here on only after the yes to piece 1**; always a version of its own |
+| 5 | Languages | 6 rows need it, 38 names |
+| 6 | Page builder and look | 13 rows need it, 121 names; the largest |
+| 7 | Booking | 5 rows need it |
+| 8 | Files | 4 rows need it |
+| 9 | Notices and inbox | 3 rows need it |
+| 10 | Members and plans | 3 rows need it; needs 4 to 6 and 8 |
+| 11 | Packs and samples | 4 rows need it; needs 5 to 8 |
+| 12 | Offers and demo links | 2 rows need it; needs 4, 6 and 11 |
+| 13 | Wallet's shop front | needs 10; the dashboard shell needs it |
+| 14 | Tasks and colleagues' work | needs one name of Booking; nobody needs it |
+| 15 | Content plan | nobody needs it |
+| 16 | Studio | needs 6 and 8; nobody needs it |
+| 17 | Control room | needs 6 and 11 |
+| 18 | Dashboard shell | needs almost all before it |
+| 19 | Agent and brief | needs 6, 8, 7 and 18 |
+| 20 | Keys and MCP | needs 19 |
+
+**Opening the queue** (the founder, about 22:29; responsible: `CI throughput`): measured first (building, testing, waiting; the three slowest parts) · independent finished changes in one version with one whole test; red: the guilty one goes out · **a changed form of stored data, money and sign-in always come alone** · the next version is tested on top of the one in test, and void if that one changes · every builder makes its own parts green on its branch first · more test machines while the time really falls, long parts split, never fewer tests · built once, if repeated building costs the time, with the same commit and hash. Test sessions start by themselves. All 22 parts on one fixed commit.
 
 **Narrower still (the founder, about 22:09): only four things are worked on: the kernel, refactoring, independence from the database, and the base of the interface. Tests of these four count as part of them. Every session whose work is none of these stands still.**
 - **The interface now means only its base:** the screen document, the shared code that draws a page from it, the waiting, failed and empty states, and one document for all languages. Pages are built in today's look.
@@ -73,9 +109,10 @@ A design may be written while the piece before it is being built; code of two pi
 | Version | Contents | State |
 |---|---|---|
 | v0.18.48 | #1486 | live since 20:24 |
-| v0.18.49 | #1487, d0d7891c7: the owner's door, `Find` and `Records`, the Bale repair, Languages | **RED at 21:40**: 20 parts green, `release` and `without-leads` red, only in tests this version adds. `13` repairs, one round, then all 22 parts again. Still needed too: there and back from v0.18.48, and a whole run of `dev` itself on 4d456c5bd (`steward worker 2`) |
+| v0.18.49 | #1487, 456e93afd: the owner's door, `Find` and `Records`, the Bale repair, Languages | repaired; being tested whole since 22:13; there and back from v0.18.48 passed |
 | v0.18.50 | the four small names, who may call (c0fc7b51), the measures' crate (ffdba4d33), the tests for the planted faults nobody saw, the row for 0609 in `docs/adr/README.md`, the two repaired tests | **merged only when the four faults in `Caller` that no test saw have their tests, green (the founder, 21:35)**: `mcp` writes them, `15` plants them again. `Caller`'s second run holds, the crate's too (15, 22:08: every answer the same) |
-| v0.18.51 | the 4 queries and 2 types back | after v0.18.50. Line A (2ef94ad93) and the contact form with the owner's own fields are finished and wait, parked: they are not the base of the interface |
+| v0.18.51 | the 4 queries and 2 types back (`13`), and what is independent and ready | after v0.18.50. Line A (2ef94ad93) and the contact form with the owner's own fields are finished and wait, parked |
+| v0.18.52 | the stamp and the cause, alone (`claude/shape-stamp-n` f6808d8ea) | full run on its branch; second run by `15` |
 
 **Every report to the founder begins with three lines, without a version number:** where is the refactoring? where is the UI? what can I see or try right now? **Then the daily five:** (1) how many lines still have to leave core and server, and how many left today · (2) raw SQL · (3) dashboard pages written by hand · (4) what was merged, and which of it without CI · (5) what stopped, and why.
 
