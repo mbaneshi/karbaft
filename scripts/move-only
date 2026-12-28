@@ -63,10 +63,12 @@ Limits, so that a pass is not read as more than it is:
  - the string comparison covers Rust only (no other file may change);
  - boundary_ratchet.json is trusted to be what the tree counts: CI's boundary_ratchet
    test holds that, and this script cannot run it (it needs cargo).
+ - moved code can bring an outside trait's import into a file where an unmoved function calls
+   a method of the same name; it passes and nothing is printed (accepted inside one crate).
 It is strict on purpose: an honest move can be refused. Then it is not this gate's.
 
-Scope: NOT is a good reason to stop. MOVE ONLY counts for plain functions, constants and types
-without a stored shape inside one crate, and between crates where the outside traits imported in
+Scope: NOT is a good reason to stop. MOVE ONLY counts for plain functions, constants, types
+without a stored shape, traits and impl blocks inside one crate, and between crates where the outside traits imported in
 the two files are the same, always with the full green run of that commit; never for the
 repository's own macros, code under `cfg`, stored shapes, or a move that needs a Cargo.toml, SQL,
 template or dashboard file. The script says NOT for those.
@@ -1327,6 +1329,41 @@ def new_uses(base, head, pairs, moved, say):
                     f"{module.file}: {'::'.join(segs)}{'::*' if alias == '*' else ''}")
 
 
+def gone_uses(base, head, pairs, moved, say):
+    """A `use` that BASE's module had and HEAD's has not was for something that moved, or for
+    code that left the file."""
+    def said(rev, module, mapper):
+        out = {}
+        for alias, segs, _, cfg in module.uses:
+            found = rev.path_from(module, segs, skip=alias if segs[0] == alias else None)
+            out[(alias, canon(found, mapper), cfg)] = (alias, segs, found)
+        for segs, vis, cfg in module.globs:
+            found = rev.path_from(module, segs)
+            out[("*" + vis, canon(found, mapper), cfg)] = ("*", segs, found)
+        return out
+
+    left = [a for a, _ in pairs if moved[id(a)]]
+    emptied = {(a.module.crate, a.module.path[:k]) for a in left for k in range(len(a.module.path) + 1)}
+    for key, module in base.modules.items():
+        here = [a for a in left if a.module.file == module.file]
+        wanted = {path.split("::")[0] for a in here for _, path, _, _ in a.refs + a.head_refs}
+        written = {path.split("::")[0] for i in base.items if i.module is module
+                   for _, path, _, _ in i.refs + i.head_refs}
+        # an import whose name nothing writes is there for its methods
+        calls = any(re.search(r"(?<!\S)(?:\.|::) \w+|(?<!\S)(?:P )?(?:write|writeln) !", " ".join(a.shape))
+                    or any("::" in path for _, path, _, _ in a.refs) for a in here)
+        now = said(head, head.modules[key], partner) if key in head.modules else {}
+        for was, (alias, segs, found) in said(base, module, itself).items():
+            if was in now:
+                continue
+            named = any(
+                (t[0] == "item" and moved.get(id(t[1]))) or (t[0] == "mod" and (t[1].crate, t[1].path) in emptied)
+                for _, t in found)
+            if not named and alias not in wanted and not (alias not in written and calls):
+                say(f"a `use` is gone, and neither what it named moved nor code that used it left the file: "
+                    f"{module.file}: {'::'.join(segs)}{'::*' if alias == '*' else ''}")
+
+
 def has_stored_shape(item):
     """A type that is written to, or read from, a row or a message."""
     shaped = {"Serialize", "Deserialize", "FromRow", "Encode", "Decode", "Type"}
@@ -1365,6 +1402,7 @@ def check_pairs(base, head, pairs, reasons, notes=None):
         return [(i, set(re.findall(r"\bfn (\w+)", " ".join(i.shape)))) for i in rev.items if i.kind == "trait"]
 
     head_traits = methods(head)
+    base_traits = methods(base)
     reach = {}
 
     def traits_in(rev, module):
@@ -1493,6 +1531,10 @@ def check_pairs(base, head, pairs, reasons, notes=None):
                     say(f"code that changed crate calls by name, and the two files import different outside traits or types: {b.label()}: {what}")
                 elif notes is not None:
                     notes.append(f"outside imports differ between the two files of {b.label()}: {what}")
+        for t, names in base_traits:
+            if called & names and t in traits_in(base, a.module):
+                if t.match is None or t.match not in traits_in(head, b.module):
+                    say(f"a trait that declares a method {b.label()} calls was in scope and is not: {t.label()}")
         if outside_globs(base, a.module, itself) != outside_globs(head, b.module, partner):
             say(f"the outside glob imports around {b.label()} are not those it had")
         local_macro = any(macro and any(t[0] == "item" and t[1].kind == "macro_rules" for _, t in found)
@@ -1525,6 +1567,7 @@ def check_pairs(base, head, pairs, reasons, notes=None):
         if not in_test(a) and counted_place(a) and not counted_place(b):
             say(f"production code moved to a place the guards do not count: {a.label()} -> {b.where()}")
     new_uses(base, head, pairs, moved, say)
+    gone_uses(base, head, pairs, moved, say)
     widened(base, head, pairs, moved, reasons, [] if notes is None else notes)
     return sum(1 for a, _ in pairs if moved[id(a)])
 

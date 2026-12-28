@@ -300,6 +300,10 @@ def declare(crate, *names):
 
 
 TRAITS = ("pub trait One {\n    fn code() -> u8;\n}\n\npub trait Two {\n    fn code() -> u8;\n}\n\nimpl One for u8 {\n    fn code() -> u8 {\n        1\n    }\n}\n\nimpl Two for u8 {\n    fn code() -> u8 {\n        2\n    }\n}\n")
+SAME = "pub trait Code {{\n    fn code({0}) -> u8;\n}}\n\nimpl Code for u8 {{\n    fn code({0}) -> u8 {{\n        {1}\n    }}\n}}\n"
+OWN = ("pub trait {0} {{\n    fn code({1}) -> u8;\n}}\n\nimpl {0} for u8 {{\n    fn code({1}) -> u8 {{\n        {2}\n    }}\n}}\n")
+GO = "pub fn go() -> u8 {\n    5u8.code()\n}\n"
+BOTH = "use crate::first::One;\nuse crate::second::Two;\n\n"
 CODE = "pub fn code() -> u8 {\n    u8::code()\n}\n"
 
 MOVED.update({
@@ -399,6 +403,25 @@ MOVED.update({
         both(edit(W, "use karb_core::text::Lang;\n", "use karb_core::text::Lang;\nuse std::fmt::Write;\n"),
              edit(W, "    out\n}", '    let _ = write!(out, "");\n    out\n}')),
         "the two files import different outside traits"),
+    "y6 an explicit use goes and a glob brings another trait": (
+        with_files(declare("server", "ta", "tb", "go"), put("crates/server/src/ta.rs", SAME.format("self", 1)),
+                   put("crates/server/src/tb.rs", SAME.format("self", 2)),
+                   put("crates/server/src/go.rs", "use crate::ta::Code;\nuse crate::tb::*;\n\n" + GO)),
+        "was in scope and is not", edit("crates/server/src/go.rs", "use crate::ta::Code;\n", "")),
+    "y6 one of two traits with a method of one name is no longer imported": (
+        with_files(declare("server", "first", "second", "go"),
+                   put("crates/server/src/first.rs", OWN.format("One", "self", 1)),
+                   put("crates/server/src/second.rs", OWN.format("Two", "&self", 2)),
+                   put("crates/server/src/go.rs", BOTH + GO)),
+        "a `use` is gone", edit("crates/server/src/go.rs", "use crate::first::One;\n", "")),
+    "y6 a function moves to a file that has only the other trait": (
+        with_files(declare("server", "first", "second", "go", "to"),
+                   put("crates/server/src/first.rs", OWN.format("One", "self", 1)),
+                   put("crates/server/src/second.rs", OWN.format("Two", "&self", 2)),
+                   put("crates/server/src/go.rs", BOTH + GO),
+                   put("crates/server/src/to.rs", "use crate::second::Two;\n\npub fn other() -> u8 {\n    5u8.code()\n}\n")),
+        "was in scope and is not",
+        both(edit("crates/server/src/go.rs", GO, ""), add("crates/server/src/to.rs", "\n" + GO), lambda t: tidy(t))),
 })
 
 PAGE = """| Row | Where it goes | Lines | Doors | Calls |
