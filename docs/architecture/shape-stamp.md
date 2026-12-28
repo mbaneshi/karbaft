@@ -24,7 +24,7 @@ writes it                          = 0
 | `from:post/<id>` | a post published on a channel |
 | `from:message`, `from:search`, `from:social`, `from:site`, `from:unknown` | the word alone |
 
-A new word is only ever added; the meaning of an existing word never changes. **The id is written only when the message had at least 10 recipients; fewer: `from:message`.** It is never one person's copy (a recipient row, an offer link). A post has no recipient list: its id is written because it is public. **To confirm.**
+A new word is only ever added; the meaning of an existing word never changes. **The id is written only when the message had at least 10 recipients; fewer: `from:message`.** It is never one person's copy (a recipient row, an offer link). A post is only what was published on a public channel. What goes to a closed group or a limited list is a notice and has the same rule of ten recipients.
 
 **One kernel function judges**, not a module or the server: what may enter a log that cannot be erased is a closed word, or a word with an id of generated shape. The same file decides, when a link is made, whether the id may be in it (the sender reports the number of recipients; the threshold is the kernel's). A notice's key is text the screen sends (`modules/crm/src/notice.rs:379`), so another shape is refused.
 
