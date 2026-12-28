@@ -14,6 +14,8 @@
 # continue-on-error, a failure swallowed another way; a test under another kind
 # of name (ctl-test.sh, test.sh, a tests/ folder, *.test.svelte.ts). Rust tests
 # are cargo's to find; test files behind a feature are scripts/test-ci-features'.
+# Neither sees a unit test in the server behind `cad` (clippy compiles it, no step
+# runs it), or behind a new optional feature that no step switches on.
 set -euo pipefail
 CDPATH='' cd -- "$(dirname "$0")/.." >/dev/null
 yml=$(grep -vE '^\s*#|\|\| *true' "${1:-.github/workflows/ci.yml}")
@@ -31,9 +33,11 @@ named() { python3 -I -c 'import re,sys; sys.exit(not re.search(r"(?<![\w./*-])" 
 
 bad=0 n=0
 if grep -qE '^\s*(- )?if:\s*(\$\{\{\s*)?false\b' <<<"$yml"; then echo "FAIL ci.yml switches a step or job off with if: false"; bad=1; fi
-# The suites that take their files by folder: without the command nothing runs.
+# The suites that take their files by folder or target: without the command
+# nothing runs. The last two are the main Rust run and the unit tests with mcp.
 for suite in 'pnpm -C web/dashboard test$' 'node_modules/\.bin/playwright test$' \
-	'node_modules/\.bin/playwright test -c playwright\.site\.config\.ts$' 'bun test'; do
+	'node_modules/\.bin/playwright test -c playwright\.site\.config\.ts$' 'bun test' \
+	'scripts/ci-test --workspace --locked$' '^ *--test .* --lib$'; do
 	grep -qE -- "$suite" <<<"$yml" || { echo "FAIL ci.yml starts no suite with: ${suite//\\/}"; bad=1; }
 done
 while IFS= read -r f; do
