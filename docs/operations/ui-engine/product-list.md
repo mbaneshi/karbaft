@@ -251,18 +251,38 @@ Failing, numbers not edited: `architecture` (`f20_core_stays_within_its_line_bud
 `definition` (`every_keyword_is_listed_once_and_starts_with_x`: 28 of 27, `x-tones`), `leaves_map`
 (`core/dashboard.rs`, `core/records.rs`, `server/api/reads.rs` stand in no row of `LEAVES.md`).
 
+### Second round of picture verdicts
+
+- **No id is ever shown** for a referenced row, in a card, a table cell, the row's sheet or its history: without the
+  right to it (or past the 1,000 titles that are read) the place is empty.
+- **Beside the search: two ready choices**, the first two of the screen document's `columns` that have known values
+  and a declared filter (for the shop: category, stock). The third is under «افزودن فیلتر». The two is `list-detail`'s
+  own number, the same for every list; which two is the document's.
+- At 360 the category is the first thing the tools button opens. Visible without it is not said by any property.
+- «نمایش همه»: the empty-search state has its button (it clears the search and the filters), in other words than today.
+
+**For F, with `zeroWords`: what a screen document cannot say today (none of these is added)**
+
+- `filtersInSight`: which filters stay in sight on a phone (the shop: category); doctors (branch), orders and
+  requests (state).
+- `newLabel`: the words of the "new" button («کالای تازه»); doctors, orders, requests.
+- `noMatchText` / `noMatchAction`: the words of "nothing matches" and its button («نمایش همهٔ کالاها»); the same three.
+
 ### Pictures (a real server, `mobile-shop` and `dental` sample data)
 
-In the pairs **left is today, right is new.**
+**Left is today, then new.**
 
-- [360, light then dark](module-read/before-after-360.png), [1280](module-read/before-after-1280.png)
-- New page: [sold out chosen, nothing found, no product yet, providers, 360](module-read/states-360.png),
-  [1280](module-read/states-1280.png), [providers](module-read/providers.png)
+- [360: today, new, new with the tools button opened](module-read/before-after-360.png), [1280](module-read/before-after-1280.png)
+- [360: nothing found today, nothing found new, no product yet, a user without the right to categories](module-read/states-360.png),
+  [1280](module-read/states-1280.png)
+- Above 1,000 products (1,012): [360](module-read/over-1000-360.png), [1280](module-read/over-1000-1280.png). Today
+  loads 1,000 and says so; the new list pages on the server, counts all and has nothing to say.
 
-A product with no price is the first card in the pairs; the demo's two services have none.
+A product with no price is among the first cards («تماس بگیرید»); the first has «ناموجود».
 
 ### Still unlike today's page
 
-- «افزودن کالا» where today says «کالای تازه».
-- At 360 the category choice is behind the tools button; today it stands open.
-- At 1280 the three choices and two tool buttons share the search's line; today one choice does.
+- «افزودن کالا» where today (and the guide) says «کالای تازه».
+- At 360 the category choice is one tap further.
+- At 1280 the stock choice and two tool buttons share the search's line besides the category.
+

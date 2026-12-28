@@ -46,7 +46,7 @@ export function kindColumns(
 	const wanted = $derived([...new Set(shaped.flatMap((c) => (c.show?.as === 'reference' ? [c.show.type] : [])))].join(' '));
 	$effect(() => {
 		for (const type of wanted ? wanted.split(' ') : []) {
-			// A type the person may not read keeps its ids.
+			// A type the person may not read has no titles, and its ids are not shown.
 			titlesOf(type).then(
 				(t) => (titles = { ...titles, [type]: t }),
 				() => (titles = { ...titles, [type]: {} })

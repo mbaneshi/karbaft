@@ -95,8 +95,8 @@ export function wordsOf(value: unknown, show: Show): string {
 		if (value === 0 && show.zero) return show.zero;
 		return showAmount(value, show.currency, 'rial');
 	}
-	// A title that could not be read leaves the id: an empty cell would claim there is nothing.
-	if (show.as === 'reference') return show.titles ? (show.titles[String(value)] ?? String(value)) : '';
+	// Never an id: a row whose title may not be read (or is not there) says nothing.
+	if (show.as === 'reference') return show.titles?.[String(value)] ?? '';
 	if (show.as === 'yesno') return value === true || value === 1 || value === 'true' ? show.yes.text : show.no.text;
 	return '';
 }

@@ -1,14 +1,15 @@
 <script lang="ts">
 	/**
-	 * A ready choice above a list for each column whose values are known: a
-	 * referenced title, a yes or no. It sets the list's own filters, so the
+	 * A ready choice above a list for the first two columns, in the order given,
+	 * whose values are known: a referenced title, a yes or no. The others are one
+	 * step away, in the list's «add a filter». It sets the list's own filters, so the
 	 * table's filter chips and this stay one state.
 	 */
 	import type { Filter } from '$lib/api/daftar';
 	import { KIT_DATA } from '$lib/messages/kit-data';
 	import Select from '../Select.svelte';
 	import { choicesOf } from './kinds';
-	import type { TableColumn } from './table';
+	import { opsFor, type TableColumn } from './table';
 
 	let {
 		idPrefix,
@@ -20,7 +21,8 @@
 		filters?: Filter[];
 	} = $props();
 
-	const choosable = $derived(columns.filter((c) => (choicesOf(c)?.length ?? 0) > 0));
+	// Two beside the search is what a line holds; which two is the screen's column order.
+	const choosable = $derived(columns.filter((c) => (choicesOf(c)?.length ?? 0) > 0 && opsFor(c).includes('eq')).slice(0, 2));
 	const chosen = (column: string) => String(filters.find((f) => f.column === column && f.op === 'eq')?.value ?? '');
 	function choose(c: TableColumn, value: string) {
 		const rest = filters.filter((f) => f.column !== c.key);

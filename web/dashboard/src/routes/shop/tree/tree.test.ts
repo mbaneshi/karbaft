@@ -15,6 +15,7 @@ vi.mock('$lib/api/entities', async (orig) => {
 import * as entities from '$lib/api/entities';
 import * as reads from '$lib/api/moduleReads';
 import * as mods from '$lib/api/modules';
+import { Problem } from '$lib/api/core';
 import { KIT_DATA } from '$lib/messages/kit-data';
 import { PATTERNS } from '$lib/messages/patterns';
 import { readOnlyContext } from '$lib/readOnly';
@@ -27,7 +28,7 @@ import Page from './+page.svelte';
 /** As `crates/modules/shop/screens/products.json`, which the server serves and checks at boot. */
 const SCREEN = {
 	screen: 'shop-products',
-	root: { id: '', type: 'view', children: [{ id: 'records', type: 'list-detail', props: { idPrefix: 'shop-', layout: 'cards', count: true, zeroWords: { 'data.price_rial': 'shop.ask_price' }, rowPage: 'product', newPage: 'new-product' }, bind: { from: 'shop.product_list' } }] }
+	root: { id: '', type: 'view', children: [{ id: 'records', type: 'list-detail', props: { idPrefix: 'shop-', layout: 'cards', count: true, zeroWords: { 'data.price_rial': 'shop.ask_price' }, rowPage: 'product', newPage: 'new-product', columns: ['data.photos', 'data.name', 'data.price_rial', 'data.category', 'data.in_stock', 'data.published'] }, bind: { from: 'shop.product_list' } }] }
 };
 const schema = {
 	type: 'object',
@@ -94,6 +95,26 @@ describe('the product list drawn from data', () => {
 		render(Page, { context: readOnlyContext() });
 		await dom.findByRole('link', { name: 'قاب' });
 		expect(dom.queryByRole('button', { name: PATTERNS.create('کالا') })).toBeNull();
+	});
+
+	it('offers beside the search the first two choices of the screen\'s columns, and no more', async () => {
+		render(Page);
+		await dom.findByRole('link', { name: 'قاب' });
+		await vi.waitFor(() => expect(document.getElementById('shop-by-data-category')).not.toBeNull());
+		expect([...document.querySelectorAll('[id^="shop-by-"]')].map((e) => e.id)).toEqual(['shop-by-data-category', 'shop-by-data-in_stock']);
+	});
+
+	it('shows no id where the referenced row may not be read', async () => {
+		vi.mocked(entities.listEntities).mockImplementation(async (type) => {
+			if (type === 'shop_category') throw new Problem({ title: '', detail: '', status: 403, code: 'auth.forbidden' });
+			return { items: [PRODUCT], next: null };
+		});
+		vi.mocked(entities.revisions).mockResolvedValue([{ version: 1, at: '2026-12-28T00:00:00Z', actor: 'u', event: 'created', data: PRODUCT.data }]);
+		vi.mocked(entities.getEntity).mockResolvedValue(PRODUCT as never);
+		render(Page, { context: readOnlyContext() });
+		await dom.findByRole('link', { name: 'قاب' });
+		await vi.waitFor(() => expect(entities.listEntities).toHaveBeenCalledWith('shop_category', expect.anything()));
+		expect(document.body.textContent).not.toContain('c1');
 	});
 
 	it('says there is no product yet', async () => {

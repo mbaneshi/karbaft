@@ -391,6 +391,19 @@
 		generation++;
 	}
 
+	/** The history's rows with each referenced id as its title, or nothing: an id is never shown. */
+	const shownHistory = $derived.by(() => {
+		if (!history) return history;
+		const refs = drawn.columns.flatMap((c) => (c.show?.as === 'reference' ? [{ key: c.key, titles: c.show.titles }] : []));
+		return history.map((h) => {
+			const cells = { ...h.cells };
+			for (const { key, titles } of refs) {
+				const cell = cells[key];
+				if (cell?.state === 'value') cells[key] = { state: 'value', value: titles?.[String(cell.value)] ?? null };
+			}
+			return { ...h, cells };
+		});
+	});
 	const columnMap = $derived(Object.fromEntries(entity.columns.map((c) => [c.key, { label: c.label, kind: c.kind }])));
 </script>
 
@@ -426,7 +439,7 @@
 				>
 			</div>
 			<div class="tools" class:open={toolsOpen} id="{idPrefix}tools">
-				<ColumnChoices {idPrefix} columns={drawn.columns} bind:filters />
+				<ColumnChoices {idPrefix} columns={ordered} bind:filters />
 				<div class="tool-buttons">
 					<Button icon="plus" aria-expanded={editing} onclick={() => (editing = !editing)}>{KIT_DATA.addFilter}</Button>
 					<Button icon="table" aria-expanded={picking} onclick={() => (picking = !picking)}>{KIT_DATA.columns}</Button>
@@ -537,7 +550,7 @@
 					{:else if history === null}
 						<Skeleton lines={2} />
 					{:else}
-						<HistoryDiff items={history} columns={columnMap} title={PATTERNS.history} />
+						<HistoryDiff items={shownHistory!} columns={columnMap} title={PATTERNS.history} />
 					{/if}
 				</section>
 			{/if}

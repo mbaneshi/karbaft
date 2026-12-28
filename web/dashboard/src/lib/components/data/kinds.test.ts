@@ -43,7 +43,7 @@ describe('column kinds', () => {
 		expect(wordsOf(5000, show('fee')!)).toBe(showAmount(5000, 'IRR', 'rial'));
 		const room: Show = { as: 'reference', type: 'room', titles: { r1: 'one' } };
 		expect(wordsOf('r1', room)).toBe('one');
-		expect(wordsOf('gone', room)).toBe('gone');
+		expect(wordsOf('gone', room)).toBe('');
 		expect(wordsOf('r1', { as: 'reference', type: 'room' })).toBe('');
 		expect(wordsOf(false, show('lit')!)).toBe('off');
 		expect(show('lit')).toMatchObject({ yes: { tone: 'neutral' }, no: { tone: 'warning' } });
