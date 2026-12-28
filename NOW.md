@@ -302,7 +302,7 @@ One line each, for their return at about 18:30. Add yours by a `Handover` line f
 14. The proof of the way back on the real program: today it stops, because production has no `mcp` module. `accounts` proposes a named result "not in these programs"; it changes a check, so it waits (`docs/operations/2026-12-29-where-the-proof-is-made.md`).
 15. Setting 255 old items on the project board to "parked" (the steward).
 16. The 96 untracked files in the main folder: 60 to the recovery repository, 19 to look at, 17 stay (session 4's list).
-17. The new definition of Karbaft: its text did not arrive with the message of 10:48; best pasted whole in session 3's window.
+17. The new definition of Karbaft: its text did not arrive with the message of 10:48; best pasted whole in session 3's window. Everything else is prepared (`docs/new-definition` 7333b4caf: every place, the Iranian rules moved word for word). One question with it: does "Persian-first, Jalali everywhere, e-invoicing" go under the Iranian lane as a whole (session 5's view: yes, a site in Portugal is neither), or only the e-invoicing sentence?
 18. Existing tests that expect something else afterwards (found by `7`; nothing hidden in them): a) the header in a pack: the plan names the header where it said "kept"; b) focus stays on a waiting button, #1429: the button is announced as unavailable, no longer switched off, and one shows a spinner; c) line A: a single element may have a surface of its own, so the test that refused it goes; d) P1: a filter in the safety test of what a visitor may run.
 19. One guard's list follows a moved file (`charges.ts`): the list was left as it is; to be decided whether a gone file's name may leave it.
 
