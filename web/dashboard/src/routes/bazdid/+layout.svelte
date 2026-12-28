@@ -5,7 +5,8 @@
 	import { PageHeader } from '$lib/components';
 	import { BAZDID } from '$lib/messages/bazdid';
 	import RangeControl from './RangeControl.svelte';
-	import { draws, SCREENS } from '$lib/screens';
+	import { draws } from '$lib/screens';
+	import { BAZDID_OVERVIEW } from '$lib/screens/bazdid-overview';
 	import { readRange, writeRange, type BazdidRange } from './range';
 
 	let { children } = $props();
@@ -18,7 +19,7 @@
 	const range = $derived(readRange(page.url.searchParams));
 
 	// The overview's title is its document's.
-	const doc = SCREENS['bazdid-overview'];
+	const doc = BAZDID_OVERVIEW;
 	const header = draws(doc) ? doc.header : undefined;
 	const head = $derived((current === 'overview' && header) || BAZDID);
 

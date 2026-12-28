@@ -9,7 +9,8 @@
 	import { problemMessage } from '$lib/messages';
 	import { REQUESTS } from '$lib/messages/fleet';
 	import { HOME } from '$lib/messages/home';
-	import { fill, draws, SCREENS } from '$lib/screens';
+	import { fill, draws } from '$lib/screens';
+	import { OPERATOR_HOME } from '$lib/screens/operator-home';
 	import ScreenRefused from '$lib/view/ScreenRefused.svelte';
 	import { apiReads } from '$lib/view/apiReads';
 	import { ROW_ACTIONS, type RowActions } from '$lib/view/rowActions';
@@ -28,7 +29,7 @@
 	 * question, by a person who holds `fleet:accept`.
 	 */
 	// This screen has no hand-written page: a document that is refused is said so, never half drawn.
-	const doc = SCREENS['operator-home'];
+	const doc = OPERATOR_HOME;
 	const root = fill(doc);
 	let attempt = $state(0);
 

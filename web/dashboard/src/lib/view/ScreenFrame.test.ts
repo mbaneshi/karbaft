@@ -1,6 +1,6 @@
 import { render, screen } from '@testing-library/svelte';
 import { expect, it } from 'vitest';
-import { SCREENS } from '$lib/screens';
+import { SCREENS } from '$lib/screens/all';
 import ScreenFrame from './ScreenFrame.svelte';
 
 const root = SCREENS['bazdid-overview'].root;

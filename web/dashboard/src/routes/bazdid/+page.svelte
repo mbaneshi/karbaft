@@ -1,7 +1,8 @@
 <script lang="ts">
 	import { page } from '$app/state';
 	import { overview, type Overview } from '$lib/api/bazdid';
-	import { fill, draws, SCREENS } from '$lib/screens';
+	import { fill, draws } from '$lib/screens';
+	import { BAZDID_OVERVIEW } from '$lib/screens/bazdid-overview';
 	import ScreenRefused from '$lib/view/ScreenRefused.svelte';
 	import { bazdidItem } from '$lib/view/reads';
 	import ScreenFrame from '$lib/view/ScreenFrame.svelte';
@@ -20,13 +21,13 @@
 	const o = $derived(r.data);
 	const empty = $derived(!!o && o.totals.views === 0 && o.totals.visitors === 0);
 	/** The screen document draws the page, its states included; the route keeps the read and the range. */
-	const doc = $derived(fill(SCREENS['bazdid-overview'], { range: rangeText(range) }));
+	const doc = $derived(fill(BAZDID_OVERVIEW, { range: rangeText(range) }));
 </script>
 
-<ScreenRefused screen="bazdid-overview" ok={draws(SCREENS['bazdid-overview'])}>
+<ScreenRefused screen="bazdid-overview" ok={draws(BAZDID_OVERVIEW)}>
 	<ScreenFrame
 		root={doc}
-		states={SCREENS['bazdid-overview'].states}
+		states={BAZDID_OVERVIEW.states}
 		status={r.status}
 		read={empty ? 'nothing-here' : 'data'}
 		item={o ? bazdidItem(range.compare ? o : { ...o, previous: null }) : undefined}

@@ -10,7 +10,8 @@
 	import { allowed } from '$lib/menu';
 	import { problemMessage } from '$lib/messages';
 	import { DAFTAR, TABLES } from '$lib/messages/daftar';
-	import { fill, SCREENS, useTree } from '$lib/screens';
+	import { fill, useTree } from '$lib/screens';
+	import { DAFTAR_TABLE } from '$lib/screens/daftar-table';
 	import type { EntityInfo } from '$lib/types';
 	import { givenReads, type RecordsSource } from '$lib/view/reads';
 	import ViewTree from '$lib/view/ViewTree.svelte';
@@ -78,7 +79,7 @@
 	 * header, the table facts, what it loads first and the permissions.
 	 */
 	const tree = useTree('daftar-table');
-	const doc = $derived(fill(SCREENS['daftar-table'], { table: name, open: openKey }));
+	const doc = $derived(fill(DAFTAR_TABLE, { table: name, open: openKey }));
 	/** What the markup below passes to ListDetail, as the read's answer: a loader is present or absent by the same permissions. */
 	const source = $derived<RecordsSource | null>(
 		table && entity
