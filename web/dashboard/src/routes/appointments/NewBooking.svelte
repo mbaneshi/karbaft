@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { NETWORK_ERROR, Problem } from '$lib/api';
-	import { Button, Dialog, TextField, Toggle, toasts } from '$lib/components';
+	import { Button, Dialog, ErrorLine, LoadState, TextField, Toggle, toasts } from '$lib/components';
 	import { latinDigits } from '$lib/components/digits';
 	import { problemMessage } from '$lib/messages';
 	import JalaliDate from '$lib/widgets/JalaliDate.svelte';
@@ -27,10 +27,13 @@
 		moving?: { id: string; service: string; provider: string } | null;
 	} = $props();
 
-	let services = $state<SlotsOut['services']>([]);
+	/** Null until the server answers: nothing is called none before that. */
+	let services = $state<SlotsOut['services'] | null>(null);
 	let providers = $state<SlotsOut['providers']>([]);
 	let anyProvider = $state(false);
-	let slots = $state<SlotsOut['slots']>([]);
+	let slots = $state<SlotsOut['slots'] | null>(null);
+	/** Why the services did not come. */
+	let unread = $state('');
 	let service = $state('');
 	let provider = $state('');
 	let start = $state('');
@@ -56,8 +59,9 @@
 		}
 	}
 
-	$effect(() => {
-		void guard(async () => {
+	async function readServices() {
+		unread = '';
+		try {
 			const first = await findSlots({});
 			services = first.services;
 			label = first.provider_label;
@@ -65,17 +69,20 @@
 				await pickService(moving.service);
 				provider = moving.provider;
 			}
-		});
+		} catch (e) {
+			unread = message(e);
+		}
+	}
+	$effect(() => {
+		void readServices();
 	});
 
 	// The free times follow the chosen service, provider and day.
 	$effect(() => {
 		const [s, p, d] = [service, provider, day];
 		start = '';
-		if (!s || !p || !d) {
-			slots = [];
-			return;
-		}
+		slots = null;
+		if (!s || !p || !d) return;
 		void guard(async () => {
 			slots = (await findSlots({ service: s, provider: p, day: d })).slots;
 		});
@@ -131,11 +138,13 @@
 		<fieldset hidden={!!moving}>
 			<legend>{APPT.service}</legend>
 			<div class="chips">
-				{#each services as s (s.id)}
-					<Button variant={service === s.id ? 'primary' : 'secondary'} aria-pressed={service === s.id} onclick={() => pickService(s.id)}>{s.name}</Button>
-				{:else}
-					<p class="muted">{APPT.noServices}</p>
-				{/each}
+				<LoadState value={services} error={unread} onretry={readServices} emptyTitle={APPT.noServices} small>
+					{#snippet children(services)}
+						{#each services as s (s.id)}
+							<Button variant={service === s.id ? 'primary' : 'secondary'} aria-pressed={service === s.id} onclick={() => pickService(s.id)}>{s.name}</Button>
+						{/each}
+					{/snippet}
+				</LoadState>
 			</div>
 		</fieldset>
 		<fieldset>
@@ -155,11 +164,20 @@
 		<fieldset>
 			<legend>{APPT.time}</legend>
 			<div class="chips">
-				{#each slots as s (s.start)}
-					<Button variant={start === s.start ? 'primary' : 'secondary'} aria-pressed={start === s.start} onclick={() => (start = s.start)}>{s.label}</Button>
-				{:else}
-					<p class="muted">{provider ? APPT.noSlots : service ? words.pick : ''}</p>
-				{/each}
+				{#if service && provider && day}
+					<!-- A refused answer is said once, under the form. -->
+					{#if slots || !failure}
+						<LoadState value={slots} emptyTitle={APPT.noSlots} small>
+							{#snippet children(slots)}
+								{#each slots as s (s.start)}
+									<Button variant={start === s.start ? 'primary' : 'secondary'} aria-pressed={start === s.start} onclick={() => (start = s.start)}>{s.label}</Button>
+								{/each}
+							{/snippet}
+						</LoadState>
+					{/if}
+				{:else if service}
+					<p class="muted">{words.pick}</p>
+				{/if}
 			</div>
 		</fieldset>
 		{#if !moving}
@@ -167,7 +185,7 @@
 			<TextField id="appt-mobile" label={APPT.mobile} type="tel" dir="ltr" bind:value={mobile} required />
 			<Toggle id="appt-notify" label={APPT.notify} bind:checked={notify} />
 		{/if}
-		{#if failure}<p class="error" role="alert">{failure}</p>{/if}
+		<ErrorLine message={failure} />
 	</form>
 	{#snippet actions()}
 		<Button onclick={() => (open = false)}>{APPT.cancel}</Button>
@@ -196,12 +214,12 @@
 		flex-wrap: wrap;
 		gap: var(--space-gap-inline);
 	}
+	/* In a row of chips the waiting bar would otherwise have no width. */
+	.chips > :global([data-state='waiting']) {
+		flex-basis: 100%;
+	}
 	.muted {
 		margin: 0;
 		color: var(--color-text-muted);
-	}
-	.error {
-		margin: 0;
-		color: var(--color-state-danger);
 	}
 </style>

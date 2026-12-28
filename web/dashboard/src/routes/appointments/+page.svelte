@@ -4,7 +4,7 @@
 	import { base } from '$app/paths';
 	import { may } from '$lib/session.svelte';
 	import { NETWORK_ERROR, Problem } from '$lib/api';
-	import { Badge, Button, EmptyState, ErrorPanel, PageHeader, Skeleton, toasts } from '$lib/components';
+	import { Badge, Button, LoadState, PageHeader, toasts } from '$lib/components';
 	import { fromIso, toIso, today } from '$lib/components/jalaliCalendar';
 	import { problemMessage } from '$lib/messages';
 	import type { EntityInfo } from '$lib/types';
@@ -137,52 +137,56 @@
 	{/if}
 	{#if day}<p class="label" data-testid="date-label">{day.date_label}</p>{/if}
 
-	{#if failure}
-		<ErrorPanel message={failure} onretry={() => void attempt++} />
-	{:else if !day}
-		<Skeleton lines={6} />
-	{:else if day.providers.length === 0}
-		<EmptyState title={words.none} icon="calendar" />
-	{:else}
+	<LoadState
+		value={day}
+		error={failure}
+		onretry={() => void attempt++}
+		isEmpty={(d) => d.providers.length === 0}
+		emptyTitle={words.none}
+		emptyIcon="calendar"
+		lines={6}
+	>
+		{#snippet children(day)}
 		<div class="columns">
-			{#each day.providers as p (p.id)}
-				<section class="column" data-testid="provider-column" aria-labelledby="appt-p-{p.id}">
-					<h2 id="appt-p-{p.id}">{p.name}</h2>
-					{#each p.bookings as b (b.id)}
-						<article class="booking" data-testid="booking-{b.id}">
-							<header>
-								<strong dir="ltr">{b.start_label} – {b.end_label}</strong>
-								<Badge tone={tone(b.status)}>{label(b.status)}</Badge>
-							</header>
-							<p class="who">{b.name}</p>
-							<p class="meta">{b.service}</p>
-							<p class="meta" dir="auto">{APPT.phone(b.mobile)}{b.tracking_code ? ` · ${APPT.tracking(b.tracking_code)}` : ''}</p>
-							{#if b.status !== 'attended' && reminder(b.reminder)}
-								<p class="meta" class:missed={missed(b.reminder)} data-testid="reminder-{b.id}">{reminder(b.reminder)}</p>
-							{/if}
-							{#if b.allowed.length || b.movable}
-<Write>
-								<div class="moves">
-									{#each b.allowed as s (s)}
-										<Button variant={s === 'cancelled' ? 'danger' : 'secondary'} disabled={busy === b.id} onclick={() => move(b.id, s)}>{label(s)}</Button>
-									{/each}
-									{#if b.movable}
-										<Button icon="calendar" disabled={busy === b.id} onclick={() => {
-												moving = { id: b.id, service: b.service_id, provider: p.id };
-												movingOpen = true;
-											}}>{APPT.move}</Button>
-									{/if}
-								</div>
-							</Write>
-							{/if}
-						</article>
-					{:else}
-						<p class="empty">{APPT.noBookings}</p>
+					{#each day.providers as p (p.id)}
+						<section class="column" data-testid="provider-column" aria-labelledby="appt-p-{p.id}">
+							<h2 id="appt-p-{p.id}">{p.name}</h2>
+							<LoadState value={p.bookings} emptyTitle={APPT.noBookings} small>
+								{#each p.bookings as b (b.id)}
+									<article class="booking" data-testid="booking-{b.id}">
+										<header>
+											<strong dir="ltr">{b.start_label} – {b.end_label}</strong>
+											<Badge tone={tone(b.status)}>{label(b.status)}</Badge>
+										</header>
+										<p class="who">{b.name}</p>
+										<p class="meta">{b.service}</p>
+										<p class="meta" dir="auto">{APPT.phone(b.mobile)}{b.tracking_code ? ` · ${APPT.tracking(b.tracking_code)}` : ''}</p>
+										{#if b.status !== 'attended' && reminder(b.reminder)}
+											<p class="meta" class:missed={missed(b.reminder)} data-testid="reminder-{b.id}">{reminder(b.reminder)}</p>
+										{/if}
+										{#if b.allowed.length || b.movable}
+			<Write>
+											<div class="moves">
+												{#each b.allowed as s (s)}
+													<Button variant={s === 'cancelled' ? 'danger' : 'secondary'} disabled={busy === b.id} onclick={() => move(b.id, s)}>{label(s)}</Button>
+												{/each}
+												{#if b.movable}
+													<Button icon="calendar" disabled={busy === b.id} onclick={() => {
+															moving = { id: b.id, service: b.service_id, provider: p.id };
+															movingOpen = true;
+														}}>{APPT.move}</Button>
+												{/if}
+											</div>
+										</Write>
+										{/if}
+									</article>
+								{/each}
+							</LoadState>
+						</section>
 					{/each}
-				</section>
-			{/each}
-		</div>
-	{/if}
+				</div>
+		{/snippet}
+	</LoadState>
 {/if}
 
 {#if creating && date}
@@ -262,7 +266,6 @@
 		font-weight: 600;
 	}
 	.meta,
-	.empty,
 	.note {
 		color: var(--color-text-muted);
 	}
