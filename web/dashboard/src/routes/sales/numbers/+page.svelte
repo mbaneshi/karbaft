@@ -2,7 +2,7 @@
 	import { goto } from '$app/navigation';
 	import { base } from '$app/paths';
 	import { NETWORK_ERROR, Problem } from '$lib/api';
-	import { Button, ErrorPanel, PageHeader, Skeleton } from '$lib/components';
+	import { Button, LoadState, PageHeader } from '$lib/components';
 	import { faDigits } from '$lib/components/digits';
 	import { LATIN } from '$lib/i18n';
 	import { jalali, jalaliDay } from '$lib/jalali';
@@ -85,11 +85,9 @@
 
 {#if off}
 	<p class="note">{SALES.off}</p>
-{:else if failure}
-	<ErrorPanel message={failure} onretry={() => void attempt++} />
-{:else if !sum || !com}
-	<Skeleton lines={8} />
 {:else}
+	<LoadState value={sum && com ? { sum, com } : null} error={failure} onretry={() => void attempt++} lines={8}>
+		{#snippet children({ sum, com })}
 	{#if noActivities}<p class="note" role="status">{SALES.numbersNoActivities}</p>{/if}
 
 	<section aria-labelledby="sales-commercial">
@@ -245,6 +243,8 @@
 	</section>
 
 	<p class="note">{SALES.numbersLimit}</p>
+		{/snippet}
+	</LoadState>
 {/if}
 
 <style>
