@@ -4,7 +4,10 @@
 //! failover order and says since when smsgate has been failing.
 
 use chrono::{DateTime, Duration, Utc};
-use karb_core::{capability::Capabilities, config::Config, module::Module, site::SiteModule};
+use karb_core::{
+    auth::Actor, capability::Capabilities, config::Config, ctx::Ctx, module::Module,
+    site::SiteModule,
+};
 use karb_server::app::{AppState, build_state};
 use karb_server::sms_alarm::{self, Observation};
 use karb_server::status::{self, Level};
@@ -41,6 +44,16 @@ async fn site(dir: &Path) -> AppState {
     .await
     .unwrap();
     state
+}
+
+fn ctx(state: &AppState) -> Ctx {
+    Ctx {
+        lang: None,
+        actor: Actor::system(),
+        clock: state.clock.clone(),
+        ids: state.ids.clone(),
+        cause: None,
+    }
 }
 
 async fn owner_messages(state: &AppState) -> Vec<String> {
@@ -85,7 +98,7 @@ async fn failing_is_recorded_alerted_once_and_recovery_once() {
     let t0 = Utc::now() - Duration::minutes(30);
 
     // healthy: nothing recorded, the line lists the failover order
-    sms_alarm::observe(&state, "smsgate", obs(None, None))
+    sms_alarm::observe(&state.pool, &ctx(&state), "smsgate", obs(None, None))
         .await
         .unwrap();
     assert!(events(&state).await.is_empty());
@@ -94,10 +107,10 @@ async fn failing_is_recorded_alerted_once_and_recovery_once() {
     assert!(line.contains("smsgate, kavenegar"), "{line}");
 
     // starts failing: one event, one owner alert, status degraded
-    sms_alarm::observe(&state, "smsgate", obs(Some(t0), None))
+    sms_alarm::observe(&state.pool, &ctx(&state), "smsgate", obs(Some(t0), None))
         .await
         .unwrap();
-    sms_alarm::observe(&state, "smsgate", obs(Some(t0), None))
+    sms_alarm::observe(&state.pool, &ctx(&state), "smsgate", obs(Some(t0), None))
         .await
         .unwrap();
     assert_eq!(events(&state).await, ["sms_gateway.failing"]);
@@ -109,13 +122,14 @@ async fn failing_is_recorded_alerted_once_and_recovery_once() {
     assert!(line.contains("smsgate failing since"), "{line}");
 
     // a restart forgets the in-memory state: no send yet, so no recovery
-    sms_alarm::observe(&state, "smsgate", obs(None, None))
+    sms_alarm::observe(&state.pool, &ctx(&state), "smsgate", obs(None, None))
         .await
         .unwrap();
     assert_eq!(events(&state).await.len(), 1);
     // a success older than the failure is not a recovery either
     sms_alarm::observe(
-        &state,
+        &state.pool,
+        &ctx(&state),
         "smsgate",
         obs(None, Some(t0 - Duration::minutes(1))),
     )
@@ -125,10 +139,10 @@ async fn failing_is_recorded_alerted_once_and_recovery_once() {
 
     // a send succeeded after the failure: recovered, said once
     let ok = Some(t0 + Duration::minutes(20));
-    sms_alarm::observe(&state, "smsgate", obs(None, ok))
+    sms_alarm::observe(&state.pool, &ctx(&state), "smsgate", obs(None, ok))
         .await
         .unwrap();
-    sms_alarm::observe(&state, "smsgate", obs(None, ok))
+    sms_alarm::observe(&state.pool, &ctx(&state), "smsgate", obs(None, ok))
         .await
         .unwrap();
     assert_eq!(
@@ -141,9 +155,14 @@ async fn failing_is_recorded_alerted_once_and_recovery_once() {
     assert!(!line.contains("failing"), "{line}");
 
     // and a new failure is a new alarm
-    sms_alarm::observe(&state, "smsgate", obs(Some(Utc::now()), ok))
-        .await
-        .unwrap();
+    sms_alarm::observe(
+        &state.pool,
+        &ctx(&state),
+        "smsgate",
+        obs(Some(Utc::now()), ok),
+    )
+    .await
+    .unwrap();
     assert_eq!(events(&state).await.len(), 3);
     assert_eq!(owner_messages(&state).await.len(), 3);
 }

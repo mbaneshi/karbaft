@@ -4,7 +4,7 @@ use crate::header_ui::HeaderSettings;
 use crate::phone_ui::PhoneSettings;
 use crate::style::StyleUse;
 use crate::{
-    analytics::{self, Visit},
+    analytics::Visit,
     app::AppState,
     booking::{self, BookingQuery},
     forms,
@@ -1371,7 +1371,7 @@ async fn home(State(state): State<AppState>, Query(q): Query<PageQuery>, visit: 
 
 /// Counts the view when the response is a 200, then returns it.
 pub(crate) fn counted(state: &AppState, visit: &Visit, res: Response) -> Response {
-    analytics::count(state, visit, res.status());
+    crate::api::visits::count(state, visit, res.status());
     res
 }
 

@@ -317,6 +317,29 @@ async fn the_api_and_not_found_pages_are_left_alone() {
     assert!(!body.contains("og:title"));
 }
 
+/// The dashboard is HTML with a 200 too, but not a page of the site.
+#[tokio::test]
+async fn the_dashboard_never_gets_the_owners_head() {
+    let (app, cookie, _dir) = site().await;
+    page(&app, &cookie, "about", "درباره").await;
+    let uris = ["/admin/", "/admin/settings/site"];
+    let mut before = vec![];
+    for uri in uris {
+        let (status, _, html) = get(&app, "GET", uri).await;
+        assert_eq!(status, StatusCode::OK, "{uri}");
+        assert!(html.contains("</head>"), "{uri}: {html}");
+        before.push(html);
+    }
+    let row = json!({"name": "x", "defaults": true});
+    let (s, b) = entity(&app, &cookie, "seo_site", row).await;
+    assert!(s.is_success(), "{s} {b}");
+    let (_, _, about) = get(&app, "GET", "/about").await;
+    assert!(about.contains("og:title"), "the site's own page has it");
+    for (uri, before) in uris.into_iter().zip(before) {
+        assert_eq!(get(&app, "GET", uri).await.2, before, "{uri}");
+    }
+}
+
 #[tokio::test]
 async fn a_moved_sites_own_json_ld_and_home_canonical_are_served_as_given() {
     let (app, cookie, _dir) = site().await;

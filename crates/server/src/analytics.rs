@@ -9,15 +9,14 @@
 //! [`count`] also hands each counted view to Bazdid (`crate::bazdid`), which
 //! keeps the richer daily aggregates and the one-day visitor paths.
 
-use crate::app::AppState;
-use axum::{
-    extract::FromRequestParts,
-    http::{Method, header, request::Parts},
-};
+use crate::bazdid::Bazdid;
+use axum::http::{Method, header, request::Parts};
 use chrono::{DateTime, Utc};
+use karb_core::text::Lang;
+use serde::Deserialize;
+use serde::de::{IntoDeserializer, value::StrDeserializer};
 use sqlx::SqlitePool;
 use std::collections::HashMap;
-use std::convert::Infallible;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicU64, Ordering};
 
@@ -39,19 +38,15 @@ pub struct Visit {
     pub referer: Option<String>,
     pub user_agent: Option<String>,
     pub host: Option<String>,
-    /// The client address key under the trusted-proxy rule
-    /// ([`crate::forms::ClientKey`]): an IPv4 address or an IPv6 /64.
+    /// The client address key under the server's trusted-proxy rule: an IPv4 address or an IPv6 /64.
     pub client: String,
     /// `Sec-GPC: 1` or `DNT: 1`: counts only, no visitor key.
     pub private: bool,
 }
 
-impl FromRequestParts<AppState> for Visit {
-    type Rejection = Infallible;
-
-    async fn from_request_parts(parts: &mut Parts, state: &AppState) -> Result<Self, Infallible> {
-        let crate::forms::ClientKey(client) =
-            crate::forms::ClientKey::from_request_parts(parts, state).await?;
+impl Visit {
+    /// What `parts` says of a request from the address key `client`.
+    pub fn of(parts: &Parts, client: String) -> Visit {
         let h = |name| {
             parts
                 .headers
@@ -59,7 +54,7 @@ impl FromRequestParts<AppState> for Visit {
                 .and_then(|v| v.to_str().ok())
                 .map(str::to_owned)
         };
-        Ok(Visit {
+        Visit {
             is_get: parts.method == Method::GET,
             path: parts.uri.path().to_owned(),
             referer: h(header::REFERER),
@@ -67,7 +62,36 @@ impl FromRequestParts<AppState> for Visit {
             host: h(header::HOST),
             client,
             private: crate::bazdid::beacon::private(&parts.headers),
-        })
+        }
+    }
+
+    /// Counts one shown page in both counters.
+    pub fn count(&self, analytics: &Analytics, bazdid: &Bazdid, now: DateTime<Utc>) {
+        let own = bazdid.site();
+        analytics.record(self, own, &bazdid.day_of(now));
+        if !self.is_get || is_bot(self.user_agent.as_deref()) {
+            return;
+        }
+        let request_host = self.host.as_deref().and_then(host_of_authority);
+        let own_hosts: Vec<&str> = [Some(own), request_host.as_deref()]
+            .into_iter()
+            .flatten()
+            .collect();
+        let path = normalize_path(&self.path);
+        bazdid.view(
+            &crate::bazdid::View {
+                path: &path,
+                source: crate::bazdid::source_of(
+                    self.referer.as_deref().and_then(host_of),
+                    &own_hosts,
+                ),
+                user_agent: self.user_agent.as_deref(),
+                client: &self.client,
+                ip: self.client.parse().ok(),
+                private: self.private,
+            },
+            now,
+        );
     }
 }
 
@@ -170,47 +194,6 @@ async fn write(pool: &SqlitePool, batch: &HashMap<Key, u64>) -> anyhow::Result<(
     Ok(())
 }
 
-/// The site-timezone calendar day (`YYYY-MM-DD`) of an instant.
-pub fn day_of(state: &AppState, at: DateTime<Utc>) -> String {
-    at.with_timezone(&state.config.tz())
-        .format("%Y-%m-%d")
-        .to_string()
-}
-
-/// Counts a view when the response is a 200 (renders, not 404s or errors).
-pub fn count(state: &AppState, visit: &Visit, status: axum::http::StatusCode) {
-    if status != axum::http::StatusCode::OK {
-        return;
-    }
-    let own = state.config.base_url.host_str().unwrap_or_default();
-    let now = state.clock.now();
-    let day = day_of(state, now);
-    state.analytics.record(visit, own, &day);
-    if !visit.is_get || is_bot(visit.user_agent.as_deref()) {
-        return;
-    }
-    let request_host = visit.host.as_deref().and_then(host_of_authority);
-    let own_hosts: Vec<&str> = [Some(own), request_host.as_deref()]
-        .into_iter()
-        .flatten()
-        .collect();
-    let path = normalize_path(&visit.path);
-    state.bazdid.view(
-        &crate::bazdid::View {
-            path: &path,
-            source: crate::bazdid::source_of(
-                visit.referer.as_deref().and_then(host_of),
-                &own_hosts,
-            ),
-            user_agent: visit.user_agent.as_deref(),
-            client: &visit.client,
-            ip: visit.client.parse().ok(),
-            private: visit.private,
-        },
-        now,
-    );
-}
-
 /// Strips query and fragment, drops a trailing slash (except the root), and
 /// caps the length. A booking cancel link (`/b/cancel/{token}`) is kept as
 /// `/b/cancel`: its token is a secret. In the same way nothing after
@@ -255,8 +238,13 @@ fn masked(path: &str) -> Option<String> {
         return Some(format!("/{first}"));
     }
     let second = segments.next()?;
-    (crate::language::parse(first).is_some() && MASKED.contains(&second))
-        .then(|| format!("/{first}/{second}"))
+    (is_language(first) && MASKED.contains(&second)).then(|| format!("/{first}/{second}"))
+}
+
+/// Whether a path segment is a language's code (`en`).
+fn is_language(code: &str) -> bool {
+    let code: StrDeserializer<'_, serde::de::value::Error> = code.into_deserializer();
+    Lang::deserialize(code).is_ok()
 }
 
 /// The lower-cased host of a referrer URL; `None` when it has none.
@@ -437,6 +425,14 @@ mod tests {
         let a = Analytics::default();
         a.record(&visit(&format!("/orders/{t}"), None), "example.ir", "d");
         assert_eq!(only(&a).0.1, "/orders");
+    }
+
+    #[test]
+    fn a_language_is_what_the_server_takes_for_one() {
+        for code in ["fa", "ar", "en", "pt", "de", "EN", "Fa", "", "en "] {
+            let known = crate::language::parse(code).is_some();
+            assert_eq!(is_language(code), known, "{code:?}");
+        }
     }
 
     #[test]

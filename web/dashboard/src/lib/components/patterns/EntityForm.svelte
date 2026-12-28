@@ -2,6 +2,7 @@
 	import { onMount, tick, untrack } from 'svelte';
 	import { NETWORK_ERROR, Problem } from '$lib/api/core';
 	import { runCommand } from '$lib/api/commands';
+	import { orderedFields } from '$lib/schemaFields';
 	import { entityPayload, fillDefaults } from '$lib/entityPayload';
 	import { fieldMessage, problemMessage } from '$lib/messages';
 	import { PATTERNS } from '$lib/messages/patterns';
@@ -184,7 +185,13 @@
 		return out;
 	}
 
-	const fieldNames = $derived(entity.fields ? entity.fields.map((f) => f.name) : Object.keys(entity.schema.properties ?? {}));
+	/** The fields as they stand on screen: the form's own order (`x-order`), the folded ones last. */
+	const fieldNames = $derived.by(() => {
+		if (entity.fields) return entity.fields.map((f) => f.name);
+		const names = orderedFields(entity.schema).map(([n]) => n);
+		return [...names.filter((n) => !folded.includes(n)), ...names.filter((n) => folded.includes(n))];
+	});
+	const control = (name: string) => document.getElementById(`${idPrefix}f-${name}`);
 
 	async function fail(e: unknown) {
 		if (!(e instanceof Problem)) {
@@ -202,7 +209,7 @@
 		if (folded.some((n) => errorCodes[`/${n}`])) foldOpen = true;
 		await tick();
 		const first = fieldNames.find((n) => errorCodes[`/${n}`]);
-		if (first) document.getElementById(`${idPrefix}f-${first}`)?.focus();
+		if (first) control(first)?.focus();
 	}
 
 	/**
@@ -270,7 +277,8 @@
 
 	onMount(() => {
 		baseline = snapshot();
-		if (autofocus && fieldNames[0]) document.getElementById(`${idPrefix}f-${fieldNames[0]}`)?.focus();
+		// The first one a person can fill: a field the system fills is off or read-only.
+		if (autofocus) fieldNames.map(control).find((el) => el?.matches(':enabled:not([readonly])'))?.focus();
 	});
 
 	const err = (name: string) => {
