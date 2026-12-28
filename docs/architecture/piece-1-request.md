@@ -1,96 +1,121 @@
 # Piece 1: request, answer, current user
 
-Design, no code. Read on `dev` 2a71e2df. `F` reads it; `F` wrote the needs of three rows, not the form. Not yet here: `F`'s needs of Page builder and Sign-in.
+Design, no code. Read on `dev` 2a71e2df. Second round, after `F`'s reading of 4a2a5d14 and questions 9 to 12.
 
 ## The shape
 
-A module declares **addresses** the way it declares commands. The handler is a struct that holds the module's own parts; it gets a `Request` and gives an `Answer`. It never sees `AppState`, a pool, axum, the renderer or the config.
+A module declares **addresses** the way it declares commands. The handler is a struct that holds the module's own parts; it gets a `Request` and gives an `Answer` or a `Refuse`. It never sees `AppState`, a pool, axum, the renderer, a cookie or the config.
 
 ```rust
 trait Address {
-    const METHOD: Method;  const PATH: &str;
-    const WHO: Who;                              // no default
-    const TAKES: Takes = Takes::Nothing;         // Form(max bytes) | Json(max bytes)
-    const ALSO: &[(&str, &str)] = &[];           // (input field, right it needs when present)
-    const LEAVES_SITE: bool = false;             // may redirect outside
-    const FINISHES: bool = false;                // goes on if the client leaves
+    const METHOD: Method;  const PATH: &str;  const AREA: Area;   // Api: under /v1 · Site: also under /{lang}
+    const WHO: Who;                                  // no default: without it, it does not compile
+    const PRIVATE: bool = false;                     // the three headers, on every answer and refusal
     async fn answer(&self, req: Request) -> Result<Answer, Refuse>;
 }
-enum Who { Person(right), Signed, Visitor(right), PersonOrVisitor(right), Bot, Nobody }
+enum Who { Person(&[right]), Visitor(right) }        // Person: any one of the rights
 ```
 
-Before the handler runs the kernel has checked: the module is on, the language is on, the body's size, who is calling, `WHO`'s right and each `ALSO` right. `req.may("...")` only shows or hides (the `ctx.may` of the task; `Ctx` holds no policy). `Policy.check` keeps its two answers.
+`Who::Bot`, `Signed`, `Nobody` and `PersonOrVisitor` come with their first case.
 
-## The eight questions
+Later merges add, each with a default: `TAKES` (form or JSON with a size), `ALSO` (a right needed when an input field is **not empty**; every line must hold), `CLOSED` (the page for "module or language off"), `WRITES_ON_GET`, `LEAVES_SITE`, `FINISHES`.
 
-1. **One value for identity:** `Who`. An address without it does not compile, so there is nothing to refuse at start.
-2. **Right before code:** yes. A right that depends on content is a line of `ALSO`.
-3. **A page with any status:** `Answer::page(template, data).status(..)`; `Answer::published(page).form(block, errors, values)` draws a published page again. The kernel draws the frame.
-4. **Headers and redirects:** closed. `.private()` sets the three headers together. `see_other` takes an address of this site only; `leave(url)` works only with `LEAVES_SITE`, and a test lists those addresses.
-5. **Language, size, visitor's key:** kernel. `req.client()` is a key that does not print as an address.
-6. **Finish when the client left:** here (`FINISHES`), because the caller still waits for the answer. Jobs stay for work nobody waits for.
-7. **Named read:** the same identity and the same input rules; the date range is its own input.
-8. **`PublicPage`:** goes. It becomes an address whose answer is a page. One way.
+## What the kernel does around every handler
+
+- **Who and right** before the handler. `req.may("...")` only shows or hides. `Policy.check` keeps its two answers.
+- **Same origin** for every address that is not a GET. No address declares it.
+- **A GET writes nothing:** in a GET, `req.run` accepts only a command whose `reads()` is true. An exception is declared by name, `WRITES_ON_GET`, and a test lists them.
+- **Module on, language on, "not open yet".** Off answers the address's `CLOSED` page, else "not found". One case passes: an address opened by a `{token}` whose answer says `.readable_while_off()` (a buyer's open order), GET only, its forms refused.
+- **The visit is counted** on page answers, as today. **A refused form** is read again after the redirect (`req.refused()`): on a visitor's own page a refusal redirects.
+- **Logs** name the address's `PATH`, never the path as asked, so a secret in it stays out.
+- **Order:** an exact address first, `/{slug}` and `/{lang}/{slug}` last, then the fallback. Two owners of one address are refused at start.
+
+## The eight questions, as they stand now
+
+1. Identity is one value, `Who`. 2. The right is checked before the module's code; content rights are `ALSO`. One OR exists today (Page builder's preview: `settings:write`, or `page:write` with no theme and site draft): `WHO = Person(both)` and `ALSO` `theme`, `site` → `settings:write`. 3. `Answer::page(template, data).status(..)` or `Answer::published(page).form(..)`. 4. Closed list: `PRIVATE`, `see_other` (this site), `leave` (outside, only with `LEAVES_SITE`), `retry_after`. 5. Language, size and the visitor's key are the kernel's. 6. `FINISHES` here; jobs stay for work nobody waits for. 7. See the named read. 8. `PublicPage` goes; it becomes an address.
+
+## Frame and session: room kept
+
+- **9. The frame:** the kernel knows one *frame drawer*; none or two are refused at start. A module gives template, data, status and language and never sees the frame. In the first merge the server's drawing registers as that one; Page builder takes it over.
+- **10. What the frame asks others** (the shop's menu link, pages not open yet): declarations the drawer reads, no module's name in it. Designed with the row Page builder.
+- **11. Sessions:** only the built-in Sign-in gets the kernel handle that starts one; no `Answer` sets a cookie. The kernel sets and clears it and ends a person's other sessions. Designed with that row.
 
 ## The small row: Offers and demo links (179 lines, 7 doors, 2 calls)
 
-It uses the request, an answer and a refusal, a person and a visitor. **It has no named read, and no small row has one:** none of them has an address that lists a module's records. So the named read is proven on the product list (already on `claude/named-reads`), apart from the row. `F`, `5`: is that enough for "done"?
-
-| Today | After |
-|---|---|
-| `State<AppState>`, `CurrentUser(user)`, `Path(id)` | `req: Request` |
-| `if !modules.is_enabled("crm") { not_found }` | the kernel |
-| `Ctx { actor, clock, ids, .. }` | the kernel |
-| `commands.run(&ctx, "crm.offer.preview", ..)` | `req.run("crm.offer.preview", ..)` |
-| `base_ctx`, `renderer.render(..)`, `server_error` | `Ok(Answer::page(..))` |
-| `map_response(with_headers)` | `.private()` |
+Its two handlers, whole.
 
 ```rust
-impl Address for Preview {                       // after, whole
-    const METHOD: Method = Method::Get;
-    const PATH: &str = "/v1/offers/{id}/preview";
-    const WHO: Who = Who::Person("crm_opportunity:read");
+impl Address for Preview {                  // GET, Area::Api, PRIVATE
+    const PATH: &str = "/offers/{id}/preview";
+    const WHO: Who = Who::Person(&["crm_opportunity:read"]);
     async fn answer(&self, req: Request) -> Result<Answer, Refuse> {
         let id = json!({ "id": req.param_i64("id")? });
         let mut data = req.run("crm.offer.preview", id).await?;
         data["preview"] = json!(true);
         data["path"] = json!("");
-        Ok(Answer::page("crm/offer.html", data).at("/proposal").private())
+        Ok(Answer::page("crm/offer.html", data).at("/proposal"))
+    }
+}
+impl Address for Open {                     // GET and HEAD, Area::Site, PRIVATE, WRITES_ON_GET, LEAVES_SITE
+    const PATH: &str = "/d/{tag}";
+    const WHO: Who = Who::Visitor("crm:demo_open");
+    async fn answer(&self, req: Request) -> Result<Answer, Refuse> {
+        let tag = req.param("tag");
+        if !tag_shape_ok(tag) { return Err(Refuse::NotFound) }         // before any write lock
+        let record = req.method() == Method::Get                       // HEAD is redirected, not noted
+            && !link_preview(req.user_agent())
+            && !req.forms_closed().await;                              // a public sample notes nothing
+        match req.run("crm.demo_link.open", json!({"tag": tag, "record": record})).await {
+            Ok(v) => Answer::leave(v["demo_url"].as_str().ok_or_else(Refuse::failed)?),
+            Err(e) if e.is_absent() => Err(Refuse::NotFound),          // unknown, forbidden, module off: one answer
+            Err(e) => Err(Refuse::failed_with(e)),
+        }
     }
 }
 ```
 
-From `AppState`, in this row: modules on/off, clock, ids → the kernel before the handler. Commands → `req.run` (running another command is piece 5b; this is only the request's own). Settings, theme, renderer → the answer. `sample_site::forms_closed` → `req.forms_closed()`, a fact of the site (piece 3 may move it). `is_preview` is also called by `proactive.rs` → `sdk::link_preview(user_agent)`.
+`crm.demo_link.open` stays a visitor command; the target comes only from its answer. `is_preview` is also called by `proactive.rs` → `sdk::link_preview`.
 
-## A visitor and a signed-in person
+**Offer opened (`offer_seen`)** is not in the first merge: that page is a `PublicPage` and moves with the second. There `crm` writes it itself, with today's event row (`crm_offer.opened`), today's conditions (GET, 200, a user agent that is no preview, nobody signed in) and today's actor, a system job. A visitor cannot run it. Open for that merge: a module makes no actor (a guard holds 0), so the kernel must hand it the site's own, with no rights.
 
-One form. The same `Request`; only `Who` differs, and `req.run` carries the caller it got.
-
-## Booking `confirm`, on paper
+## Booking `confirm`, every branch
 
 ```rust
-const WHO: Who = Who::Visitor("appointments:confirm");
-const TAKES: Takes = Takes::Form(8 * 1024);
+const PATH: &str = "/b/{slug}/{block_id}/code";           // POST, Area::Site
+const WHO: Who = Who::Visitor("appointment:visit");
+const TAKES: Takes = Takes::Form(16 * 1024);
+const CLOSED: Page = closed();                            // module or language off: booking's "closed", not "not found"
 
-let (page, block) = req.published_block("slug", "block_id", "booking")?;  // none: "closed"
-self.limits.allow(req.client())?;                // Refuse::limited: 429, Retry-After, the site's page
+let Some((page, block)) = req.published_block("slug", "block_id", "booking")? else { return closed() };
+let client = req.client();
+if !self.limits.submit(client) { return many(600) }                          // 429
+if let Some(wait) = self.limits.wrong_wait(client) { return wrong_many(wait) }   // 429
 let booking = req.field("booking");
-match req.run("appointment.confirm", input(&booking, req.field("code"), req.base_url())).await {
-    Ok(_) => Ok(Answer::see_other(done(&page, &block, &booking))),
-    Err(e) if e.code() == "hold.expired" => Ok(Answer::page("booking/expired.html", back(&page, &block)).status(410)),
-    Err(e) if e.code() == "code.wrong" => Ok(Answer::page("booking/code.html", wrong(&e)).status(422)),
-    Err(e) => Err(e.into()),
+match req.run("appointment.confirm", input(booking, req.field("code"), req.base_url())).await {
+    Ok(_) => done(booking),                                                  // 303
+    Err(e) if e.is_invalid() => match e.root_code() {
+        "hold.unknown" if self.is_done(booking).await => done(booking),      // the form sent twice
+        "hold.unknown" => unknown(),                                         // 404, booking's own
+        "code.burnt" => { self.limits.wrong(client); expired(&page, &block, booking) }  // 410
+        "hold.expired" => expired(&page, &block, booking),                   // 410
+        "code.wrong" => { self.limits.wrong(client); code_page(booking, tries_left(&e)) }  // 200
+        _ => closed(),                                                       // 404
+    },
+    Err(e) if e.is_absent() => closed(),
+    Err(e) if e.is_busy() => code_page(booking, busy()).status(503).retry_after(5),  // the same form
+    Err(e) => Err(Refuse::failed_with(e)),
 }
 ```
 
-## Agent `chat`, on paper
+The limiter is the module's own until piece 6 (its place stays open). `is_done` and the booking's choices are the module's reads; today the server reads the table itself.
+
+## Agent `chat`
 
 ```rust
-const WHO: Who = Who::Person("agent:chat");
+const WHO: Who = Who::Person(&["agent:chat"]);
 const TAKES: Takes = Takes::Json(64 * 1024);
-const ALSO: &[(&str, &str)] =
-    &[("document", "storage:read"), ("attachments", "storage:read"), ("context", "page:read")];
-const FINISHES: bool = true;
+const ALSO = &[("document", "storage:read"), ("attachments", "storage:read"), ("context", "page:read")];
+const FINISHES: bool = true;                     // the turn is not cut when the client leaves
 
 let input: ChatIn = req.json()?;                 // a named error per field
 check_text(&input.text)?;                        // Refuse::field("/text", "maxLength", ..)
@@ -99,27 +124,44 @@ let out = self.assistant.ask(req.actor(), input, pictures).await?;   // same tur
 Ok(Answer::json(out))
 ```
 
-`assistant`, the document reader and the limits are the module's own parts, given to it when it registers: none comes from the request.
+An empty `attachments` list needs no right, as today.
 
-## The named read, and a page's document
+## The named read
 
-The document names `{"read": "shop_product.list", "narrow": {..}, "between": {..}, "after": ..}` and gets `{"state": "data" | "nothing_yet" | "nothing_here", "rows": [..], "next": .., "total": ..}`. `nothing_yet`: there is no record at all. `nothing_here`: there are records, none for this question.
+A document names `{"read": "..", "narrow": {..}, "between": {..}, "after": ..}`. The answer is **several named parts**, each either **one value** or **rows, their count left out**; a list is just one part of rows. One address, `/v1/reads/{name}`, with the reader's right.
 
-Of the seven red server tests (15, section 21): six (`role_reads` 2, `roles` 4) are answered: both new addresses declare a right, and the tables of who reads what get their two rows (rows added, no test loosened; an address for every signed-in role must say `Signed`). The seventh (`api_contract`) is a changed input of `shop_product.create` and belongs to that trial, not here.
+```rust
+NamedRead::new("shop_product.list").rows("products", "shop_product", find).narrow_by(&["category"])
+NamedRead::new("bazdid.overview")
+    .value("totals", &["visitors", "views", .., "trend"])
+    .rows("by_day", &["day", "visitors", "views"])
+    .right("analytics:read").takes(&["days", "compare"]).load(overview)          // the date range
+```
+
+`devices` is four parts of rows, `paths` one, `live` values and rows together: no other shape. A node of a document names the part; at start the kernel checks that the part and its field exist. A part of records pages with `next` and may give `total`, as today's list does.
+
+The answer carries `state`, for the whole answer: `data`, `nothing_yet` (nothing was ever there) or `nothing_here` (nothing for this question). An empty part simply has no rows.
+
+In the move a visits read computes over the same 200 rows as today, so the numbers stay the same. A test with more than 200 rows shows it and says beside itself that this is a known fault; repairing it is a later job of its own, shown to the founder first.
+
+Today's `ReadDecl` (seven reads, name plus route) **goes**: its reads become these and views look them up here; the second name for a route is not kept beside it. Piece 1 is done only when a named read has stood on one real page. The row Offers lists no records, so that proof (the product list, then `bazdid.overview` for the value shape) counts for the piece, not for the row.
+
+Of the seven red server tests (15, section 21): six are answered, both new addresses declare their right and the tables of who reads what get their two rows (added, none loosened). The seventh is a changed input of `shop_product.create` and belongs to that trial.
 
 ## The shared names of the 13 rows
 
-`CurrentUser` → `req.actor()`. `base_ctx`, `base_ctx_in` → gone, the kernel draws. `not_found`, `server_error` → `Refuse::NotFound`, `Refuse::Failed`. `Problem` → `Refuse` (the server writes JSON or a page by what the address answers). `ClientKey` → `req.client()`. `FormState` → `.form(block, errors, values)`; its booking choices become plain values. `RateLimiter`: piece 6, place left open.
+`CurrentUser` → `req.actor()`. `base_ctx`, `base_ctx_in` → the frame drawer. `not_found`, `server_error` → `Refuse`. `Problem` → `Refuse` (JSON under `Api`, a page under `Site`). `ClientKey` → `req.client()`. `FormState` → `.form(block, errors, values)`, the booking choices plain values. `RateLimiter` → piece 6.
 
-## Budget (estimates, to be measured)
+## Merges and ceilings
 
-- Names: 7 new (`Address`, `Who`, `Takes`, `Request`, `Answer`, `Refuse`, `link_preview`), 4 gone (`PublicPage`, `PageInput`, `PageError`, `PageFuture`): net +3. The named read counts with its own branch.
-- Lines: about 300 in the kernel, outside the circle (the new file must not import `module.rs`), and about 250 in the server that serves the addresses.
-- Doors: this row 7 → 0, calls 2 → 0. Counted today: 77 doors of ten of these names (with `AppState`, `Decision`) in 16 rows, 70 of them in the other fifteen; they close as each row moves, not with this piece.
+1. **First:** only what Offers needs: `Who` with `Person` and `Visitor`, no body, `Answer` page, private and leave, `Refuse`, the order of addresses and the one frame drawer. At most **180 lines in the kernel and 150 in the server**; 179 lines leave the server. Names: `Address`, `Who`, `Request`, `Answer`, `Refuse`, `link_preview`. Doors of the row 7 → 0, calls 2 → 0.
+2. **Second, before any other row:** `PublicPage` goes (five files in `crm`, `journeys`, `licenses`, `shop`); four names leave the sdk.
+3. **Then one each:** forms, JSON, `ALSO`, `FINISHES`, `published_block`, the named read.
+
+Counted today: 77 doors of these names (with `AppState` and `Decision`) in 16 rows, 70 outside this row; they close as each row moves.
 
 ## Open, not hidden
 
-- `Who::Bot`: the bot's token is checked in the server today; who tells the kernel it is good is not designed here.
-- Agent's views list the record tables a person may open; that list belongs to the row "Dashboard shell" now and needs a kernel name of its own.
-- `offer_seen` leaves this handler: `crm` records it itself (`F`'s judgement).
-- Page builder and Sign-in: after `F`'s needs; where one of them needs an exception, the shape changes.
+- The kernel's name for the site's own actor, for `offer_seen`.
+- Agent's views list the record tables a person may open; that list is in the row "Dashboard shell" today.
+- Lines are ceilings and estimates, not measured.
