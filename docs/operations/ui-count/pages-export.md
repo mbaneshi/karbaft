@@ -1,4 +1,4 @@
-Status 2026-12-28: finished for narrow screens, keyboard, light/dark and languages on nine pages; stuck: nothing; next: the common waiting/empty/failed parts.
+Status 2026-12-28: finished, the nine pages use the shared waiting, failed and empty parts; stuck: nothing; next: taking the commits into a version.
 
 # Appointments, charges, channels, content/week: repairs
 
@@ -23,7 +23,22 @@ Base `train/v0.18.39` (`927426c56`). One commit per page; the second charges com
 | channels | long names and messages wrap; empty send log and empty thread use the empty state |
 | content/week | long titles wrap |
 
-## Left for the common parts (platform audit)
+## Shared waiting, failed and empty parts
+Brought in after `9469aaa79` by merging `origin/claude/common-states` (no rebase), then one commit per page, so a version can take the repairs above without these. No shared component changed. Pictures: `pages-export/states-*`, only where the look changed.
+
+| page | change |
+|---|---|
+| appointments | day, bookings per doctor and the booking form use `LoadState`; the form shows waiting for services, offers retry when they do not come, and says "none" only after the answer |
+| appointments/all, closed, settings | `LoadState` and `ErrorLine` in place of hand-made chains; looks the same |
+| charges | "nobody owes" and leases through `LoadState`; the month preview has a waiting shape; a refused reminder is an error line |
+| charges/setup, unit | `LoadState` and `ErrorLine`; looks the same |
+| channels | send log, conversations and contact search through `LoadState`; a failed search shows the error and retry, not "no contact"; a refused reply or new conversation is an error line |
+| content/week | refused actions are error lines; week, empty day and publish preview use `LoadState` |
+
+## Still plain, on purpose or for later
 - `NETWORK_ERROR` (`src/lib/api/core.ts`) is Persian in all three languages; every one of these pages can show it.
-- Failed and empty places still drawn as plain lines: refused actions inside dialogs (charges, channels, week), "nobody owes", an empty day in the week, "no contacts" in the new conversation, the closed-days list, the send confirmations.
-- The charge preview in the new-month dialog has no waiting shape.
+- Success confirmations ("sent") stay plain status lines: there is no shared part for them.
+- Hints and warnings that are not states stay as they are: "pick a service", "pick a conversation", no posts or channel in the week (with their links), booked days and hour conflicts, a refused row in setup.
+
+## Run
+`npm run check`: 0 errors. Unit tests: 1,978 passed. Browser suite in the container: 1,058 passed, 6 failed (FAQ and posts at 360, fleet demos at 360), the same six as on the base.
