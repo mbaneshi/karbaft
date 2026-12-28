@@ -277,7 +277,7 @@ F1–F12 as in `SYSTEM_ARCHITECTURE.md` §12, plus:
 | Module rules | ADR 0009 (wins over the brief's module→module dependencies) |
 | License boundary | ADR 0013 (motivates the SDK) |
 | Persistence | ADR 0008, **wording to amend** (generic store instead of per-module traits) [Q] |
-| Kernel admission | `KERNEL.md` (two consumers to enter) |
+| Kernel admission | `KERNEL.md` (needed for the destination, and a guarantee is lost outside; one line each) |
 | **Everything else** | this blueprint |
 
 **Stale sources to fix in the H1 docs PR:** `PRIMITIVES.md` statuses, the waves ↔ phases mapping, and ADR 0008's wording.
