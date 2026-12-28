@@ -10,6 +10,8 @@ export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_SYSTEM=/dev/null
 export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@example.invalid GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@example.invalid
 mkdir "$t/s" "$t/bin" && cp "$here/check-queue" "$here/ci-draw" "$t/s/"
 printf '#!/bin/sh\nexit ${NO_DOCKER:-0}\n' >"$t/bin/docker" && chmod +x "$t/bin/docker"
+# The free disk: $FREE GB, and 20 more when the file $BIG is gone.
+printf '#!/bin/sh\nn=${FREE:-100}; [ -z "${BIG:-}" ] || [ -e "$BIG" ] || n=$((n + 20))\necho head; echo "x 1 1 $((n * 1048576)) 1 /"\n' >"$t/bin/df" && chmod +x "$t/bin/df"
 export PATH=$t/bin:$PATH
 parts=$(bash "$here/check-queue" --pieces | tr ',' '\n')
 # shellcheck disable=SC2086 # one word a part
@@ -106,6 +108,8 @@ seven=$(git rev-parse HEAD)
 for _ in $(seq $((total - 1))); do q shop >/dev/null; done
 DIES=1 q shop >/dev/null || true
 lost=$(tail -1 "$RAN" | cut -d' ' -f2)
+# As if it were still running: not given back.
+git push -q origin ":refs/heads/check-results/$(git rev-parse "$seven^{tree}")/claim/${lost%%,*}-1-free"
 version train/v8 eight train/v7
 eight=$(git rev-parse HEAD)
 git checkout -q --detach origin/dev && echo x >other && git add other && git commit -qm x && echo y >other && git commit -qam y && echo z >other && git commit -qam z
@@ -137,10 +141,16 @@ version train/v4 none
 git push -q origin ":refs/heads/train/v3" ":refs/heads/train/v4"
 version train/v5 five
 five=$(git rev-parse HEAD)
-is "a machine that leaves no result stops" "$(DIES=1 q shop | tail -1 | grep -c "this machine stops")" 1
-q export b >/dev/null; is "a piece just taken is not taken again" "$(last)" "export release"
-CLAIM_SECONDS=0 q export b >/dev/null; is "an old claim without results is taken over" "$(last)" "export without-leads"
-is "and the first claim is still there" "$(git ls-remote origin "refs/heads/check-results/*/claim/without-leads-*" | grep -c "$(git rev-parse "$five^{tree}")")" 2
+is "a machine that leaves no result stops and gives the piece back" "$(DIES=1 q shop | grep -c "this machine stops\|is given back")" 2
+q export b >/dev/null; is "another takes it at once" "$(last)" "export without-leads"
+DIES=1 q shop >/dev/null || true
+DIES=1 q export b >/dev/null || true
+is "given back twice" "$(git ls-remote origin "refs/heads/check-results/$(git rev-parse "$five^{tree}")/claim/release-*-free" | wc -l)" 2
+DIES=1 q shop >/dev/null || true
+is "not a third time" "$(git ls-remote origin "refs/heads/check-results/$(git rev-parse "$five^{tree}")/claim/release-*" | wc -l)" 5
+q export b >/dev/null; is "a piece just taken is not taken again" "$(last)" "export tests-p-z"
+CLAIM_SECONDS=0 q export b >/dev/null; is "an old claim without results is taken over" "$(last)" "export release"
+is "and the claims before it are still there" "$(git ls-remote origin "refs/heads/check-results/*/claim/release-*" | grep -v free | grep -c "$(git rev-parse "$five^{tree}")")" 4
 
 # The branch gets a new commit with the same tree: the run stays on the first one.
 git push -q origin "$(git commit-tree "$five^{tree}" -p "$five" -m again):refs/heads/train/v5"
@@ -166,6 +176,27 @@ is "deploy skipped, red on the same tree" "$(GATE=skipped OLDGATE=failure q expo
 is "deploy skipped, nowhere run" "$(GATE=skipped OLDGATE=skipped q export b | grep -c "deploy on GitHub is skipped")" 1
 is "deploy skipped, green on the same tree" "$(GATE=skipped OLDGATE=success q export b | grep -c "a piece of the check")" 1
 unset OLDER
+
+# The disk, before a piece is taken.
+git push -q origin ":refs/heads/train/v10"
+version train/v11 disk
+claims() { git ls-remote origin "refs/heads/check-results/$(git rev-parse 'HEAD^{tree}')/claim/*" | wc -l; }
+work=$t/work-shop
+is "a cold machine under 30 GB takes nothing" "$(FREE=29 q shop | grep -c "too little for without-leads: not taken") $(claims)" "1 0"
+mkdir -p "$work/target/debug/deps" && : >"$work/target/debug/deps/old-1" && : >"$work/target/debug/deps/lib.rlib"
+printf 'without-leads 9\nrelease 3\n' >"$work/took"
+FREE=14 BIG=$work/target/debug/deps/lib.rlib q shop >/dev/null
+is "too little for the first piece: a smaller one" "$(last) $([ -e "$work/target/debug/deps/old-1" ] && echo kept || echo swept)" "shop release swept"
+: >"$work/target/debug/deps/old-1"
+FREE=11 BIG=$work/target/debug/deps/old-1 q shop >/dev/null
+is "its own old test programs go first" "$(last) $(ls "$work/target/debug/deps")" "shop without-leads lib.rlib"
+n=$(claims)
+is "nothing fits, and its build folder would not help" "$(FREE=9 q shop | grep -c "not taken") $([ -e "$work/target" ] && echo there || echo gone)" "1 there"
+printf '#!/bin/sh\necho "22020096 x"\n' >"$t/bin/du" && chmod +x "$t/bin/du"
+is "nothing fits: its build folder goes" "$(FREE=9 q shop | grep -c "the old builds of this queue go") $([ -e "$work/target" ] && echo there || echo gone) $(($(claims) - n))" "1 gone 0"
+mkdir -p "$t/shared/debug/deps" && : >"$t/shared/debug/deps/old-1" && ln -s "$t/shared" "$work/target"
+is "a build folder that is a link is left alone" "$(FREE=9 q shop | grep -c "not taken") $(ls "$t/shared/debug/deps")" "1 old-1"
+q shop >/dev/null; is "what a piece took is written down" "$(tail -1 "$work/took")" "tests-p-z 0"
 
 # dev moved: a version without dev's tip waits.
 git checkout -q --detach origin/dev && echo new >g && git add g && git commit -qm new && git push -q origin HEAD:refs/heads/dev

@@ -16,7 +16,13 @@
 # Taking a piece is a new branch check-results/<tree>/claim/<piece>-1. The server
 # creates it for one machine only. Nothing is deleted or rewritten: a piece whose
 # results are not there after twice its own time (15 minutes at least, for a cold
-# machine) can be taken once more, as -2, -3.
+# machine) can be taken once more, as -2, -3. A machine that ends a piece without a
+# result gives it back at once: a branch <piece>-<n>-free beside its claim. Not a third
+# time, so that a piece no machine can run does not stop them all in a row.
+# The disk is looked at before a piece is taken. Too little: first this queue's own old
+# test programs go, then a piece that needs less is taken, and when none fits its whole
+# build folder goes, if a cold build then has room. A build folder that is a link is
+# somebody else's too and is left alone.
 # The first claim of a tree fixes the COMMIT, and all pieces run on that one.
 # Nothing is taken before GitHub's deploy and boundary are green on that commit. When
 # the branch gets another tree while a piece runs, that piece is stopped and says so.
@@ -91,36 +97,67 @@ look() {
 }
 # Is every part of this piece decided, green or red?
 decided() { local p; for p in ${1//,/ }; do [[ "$green$red" == *" $p "* ]] || return 1; done; }
-# claim <name>: 0 when this machine has it now.
-claim() {
-	local try=1 last at index ref long
+free_gb() { mkdir -p "$work" && df -Pk "$work" | awk 'NR==2 {print int($4 / 1048576)}'; }
+# fits <parts>: is there room? mac-check begins no part under 10 GB (check-share) and a
+# cold machine needs 30. What a piece takes is what it took here before; else 5, a guess.
+fits() {
+	local need=30 took
+	if [ -d "$work/target/debug" ]; then
+		took=$(sed -n "s/^$1 //p" "$work/took" 2>/dev/null | sort -n | tail -1) || took=
+		need=$((10 + ${took:-5}))
+	fi
+	[ "$(free_gb)" -ge "$need" ]
+}
+own() { [ -d "$work/target/debug" ] && [ ! -L "$work/target" ]; }
+sweep() {
+	own || return 0
+	find "$work/target/debug/deps" -maxdepth 1 -type f ! -name '*.*' -delete 2>/dev/null || true
+	rm -rf "$work"/target/*/incremental
+}
+# try_of <name>: the number a claim would get now, or 1 when somebody has it.
+try=
+try_of() {
+	local last at long
+	try=1
 	long=$(sed -n "s/^$1[^ ]* //p" <<<"$table")
 	long=$((2 * ${long:-600}))
 	long=${CLAIM_SECONDS:-$((long > 900 ? long : 900))}
 	last=$(sed -n "s/^$1-\([0-9]*\) \([0-9]*\)$/\1 \2/p" <<<"$claims" | sort -n | tail -1)
 	if [ -n "$last" ]; then
 		at=${last#* }
-		[ $(($(date +%s) - at)) -ge "$long" ] || return 1
+		grep -q "^$1-${last% *}-free " <<<"$claims" || [ $(($(date +%s) - at)) -ge "$long" ] || return 1
 		try=$((${last% *} + 1))
 	fi
+}
+# claim <name>: 0 when this machine has it now.
+held=
+claim() {
+	local at index ref
+	try_of "$1" || return 1
 	ref=refs/heads/check-results/$tree/claim/$1-$try
 	index=$(mktemp -u)
 	GIT_INDEX_FILE=$index git update-index --add --cacheinfo "100644,$(printf 'session=%s\ncommit=%s\npiece=%s\n' "$me" "$commit" "$1" | git hash-object -w --stdin),results/claim"
 	at=$(GIT_INDEX_FILE=$index git write-tree)
 	rm -f "$index"
 	# Only when the branch does not exist: of two machines the server takes one.
-	git push -q --force-with-lease="$ref:" origin "$(git commit-tree "$at" -m "$1 taken by $me")":"$ref" 2>/dev/null
+	at=$(git commit-tree "$at" -m "$1 taken by $me")
+	git push -q --force-with-lease="$ref:" origin "$at:$ref" 2>/dev/null || return 1
+	held="$at:$ref-free"
+	[ "$try" -lt 3 ] || held=
 }
 # run <parts> <why>
 run() {
 	say "$branch ${commit:0:9}: $1 ($2)"
 	mkdir -p "$work" && touch "$began"
-	local child head id rc=0
+	local child head id rc=0 before least now
+	before=$(free_gb) least=$before
 	set -m # a process group of its own, so that it can be stopped whole
 	MAC_CHECK_PUBLISH=$me MAC_CHECK_WHY=$2 bash "$here/check-share" "$1" "$commit" "$tree" "$work" &
 	child=$!
 	set +m
 	while sleep "${QUEUE_SECONDS:-20}" && kill -0 "$child" 2>/dev/null; do
+		now=$(free_gb)
+		[ "$now" -ge "$least" ] || least=$now
 		head=$(git ls-remote origin "refs/heads/$branch" 2>/dev/null | cut -f1) || head=
 		if [ -z "$head" ] || [ "$head" = "$commit" ]; then continue; fi
 		git fetch -q origin "$head" 2>/dev/null || continue
@@ -133,10 +170,16 @@ run() {
 		return 0
 	done
 	wait "$child" || rc=$?
-	[ "$rc" != 0 ] || return 0
+	if [ "$rc" = 0 ]; then
+		echo "$1 $((before - least))" >>"$work/took"
+		return 0
+	fi
 	look
 	# A machine that cannot run must not go on taking pieces.
-	decided "$1" || { say "$1 left no result: this machine stops, see above"; exit 1; }
+	decided "$1" && return 0
+	if [ -n "$held" ] && git push -q origin "$held" 2>/dev/null; then say "$1 is given back"; fi
+	say "$1 left no result: this machine stops, see above"
+	exit 1
 }
 
 # The light jobs of GitHub on this commit: a version that they refuse gets a new
@@ -166,10 +209,19 @@ light() {
 	done
 	passed=$commit
 }
+# roomy <claim> <parts>: can it be taken, and is there room? Notes what was too big.
+roomy() {
+	try_of "$1" || return 1
+	fits "$2" && return 0
+	[ -n "$swept" ] || { sweep && swept=1; }
+	fits "$2" && return 0
+	tight=${tight:-$2}
+	return 1
+}
 step() {
 	git fetch -q origin dev && dev=$(git rev-parse FETCH_HEAD)
 	git fetch -q --prune origin '+refs/heads/train/*:refs/remotes/queue/*'
-	local line piece name first
+	local line piece name first tight='' swept=''
 	while read -r commit tree branch; do
 		[ -n "$commit" ] || continue
 		look
@@ -180,6 +232,7 @@ step() {
 			decided "$piece" && continue
 			case $piece in *browser*) docker info >/dev/null 2>&1 || continue ;; esac
 			name=${piece%%,*}
+			roomy "$name" "$piece" || continue
 			claim "$name" || continue
 			run "$piece" "a piece of the check"
 			return 0
@@ -191,10 +244,21 @@ step() {
 			for piece in $(tr ',' '\n' <<<"${pieces//$'\n'/,}"); do
 				grep -q "^  $piece: not by .*; one of:[^;]* $me\( [^;]*\|$\)$" <<<"$line" || continue
 				case $piece in browser*) docker info >/dev/null 2>&1 || continue ;; esac
+				roomy "again-$piece" "$piece" || continue
 				claim "again-$piece" || continue
 				run "$piece" "the drawn share, run again"
 				return 0
 			done
+		fi
+		if [ -n "$tight" ]; then
+			# Only when that makes room enough for a cold build.
+			if own && [ $(($(free_gb) + $(du -sk "$work/target" | awk '{print int($1 / 1048576)}'))) -ge 30 ]; then
+				say "$(free_gb) GB free, too little for $tight: the old builds of this queue go"
+				rm -rf "$work/target"
+				return 0
+			fi
+			[ "$tight" = "${full:-}" ] || say "$(free_gb) GB free, too little for $tight: not taken"
+			full=$tight
 		fi
 		# What stands on a red version is not worth a machine.
 		if [ -n "$red" ]; then say "$branch has a red part:$red"; return 1; fi
