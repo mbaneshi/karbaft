@@ -563,13 +563,14 @@ pub(crate) fn consent_text(lang: Option<Lang>) -> &'static str {
 
 pub(crate) fn register(m: &mut ModuleBuilder) {
     // An order stores this sentence as what the buyer agreed to: a site does
-    // not start with it missing in a language.
-    for lang in [Lang::Fa, Lang::Ar, Lang::En] {
-        assert!(
-            !consent_text(Some(lang)).is_empty(),
-            "shop.order.agree has no text for {lang:?}"
-        );
-    }
+    // not start with a block of the table that lacks it.
+    assert!(
+        WORDING.len() == 3
+            && WORDING.iter().all(|(_, texts)| texts
+                .iter()
+                .any(|(key, text)| *key == "shop.order.agree" && !text.is_empty())),
+        "shop.order.agree has no text in a language"
+    );
     m.wording(WORDING);
     m.public_page(PublicPage {
         path: "/cart",
@@ -761,13 +762,17 @@ fn items_in_path(wanted: &[(String, u32)]) -> String {
     }
 }
 
+/// A new order form's secret key: `TOKEN_BYTES` random bytes in lowercase hex.
+fn form_key() -> String {
+    rand::random::<[u8; TOKEN_BYTES]>()
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect()
+}
+
 fn checkout_page(read: &mut Read, input: PageInput) -> PageFuture<'_> {
     Box::pin(async move {
-        let key: String = sqlx::query_scalar("SELECT lower(hex(randomblob(?)))")
-            .bind(TOKEN_BYTES as i64)
-            .fetch_one(read.conn())
-            .await
-            .map_err(|e| failed(e.into()))?;
+        let key = form_key();
         let items = input.query.get("items").map_or("", String::as_str);
         let delivery = input.query.get("delivery").map(String::as_str);
         let wanted = cart::read_items(items);
@@ -890,4 +895,32 @@ fn order_page(read: &mut Read, input: PageInput) -> PageFuture<'_> {
             "note": settings.after_note,
         }))
     })
+}
+
+#[cfg(test)]
+mod form_key_tests {
+    use super::{PageInput, Read, checkout_page, form_key, is_token};
+    use karb_core::sdk::testkit::TestSite;
+
+    #[test]
+    fn a_form_key_is_a_token_and_no_two_are_alike() {
+        let keys: std::collections::HashSet<String> = (0..64).map(|_| form_key()).collect();
+        assert_eq!(keys.len(), 64);
+        assert!(keys.iter().all(|k| is_token(k)), "{keys:?}");
+    }
+
+    #[tokio::test]
+    async fn the_checkout_page_gives_its_form_a_new_key_each_time() {
+        let s = TestSite::new(vec![Box::new(crate::Shop)]).await;
+        let mut keys = Vec::new();
+        for _ in 0..2 {
+            let mut read = Read::begin(s.pool()).await.unwrap();
+            let data = checkout_page(&mut read, PageInput::default())
+                .await
+                .unwrap();
+            keys.push(data["key"].as_str().unwrap().to_owned());
+        }
+        assert!(keys.iter().all(|k| is_token(k)), "{keys:?}");
+        assert_ne!(keys[0], keys[1]);
+    }
 }

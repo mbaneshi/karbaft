@@ -13,7 +13,7 @@ import * as commands from '$lib/api/commands';
 import * as entities from '$lib/api/entities';
 import { toasts } from '$lib/components';
 import { buildMenu } from '$lib/menu';
-import { CHARGES } from '$lib/messages/charges';
+import { CHARGES } from './messages';
 import Month from './+page.svelte';
 import { menu } from './menu';
 import { message, money, monthOptions, requestId, rials } from './logic';

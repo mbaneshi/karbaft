@@ -11,17 +11,34 @@ fn failed(e: sqlx::Error) -> PageError {
     PageError::Failed(e.into())
 }
 
-/// Every sector that has a page, largest first: `(slug, name, licences)`.
-pub(crate) async fn public_sectors(
+/// Every sector a licence names, largest first: `(slug, name, licences)`.
+pub(crate) async fn sector_counts(
     read: &mut Read,
-) -> Result<Vec<(String, String, i64)>, sqlx::Error> {
-    let rows: Vec<(String, String, i64)> = sqlx::query_as(
+) -> Result<Vec<(String, String, i64)>, PageError> {
+    sqlx::query_as(
         "SELECT l.sector, COALESCE(s.name, l.sector), count(*)
          FROM licenses_license l LEFT JOIN licenses_sector s ON s.slug = l.sector
          GROUP BY l.sector ORDER BY count(*) DESC, l.sector",
     )
     .fetch_all(read.conn())
-    .await?;
+    .await
+    .map_err(failed)
+}
+
+/// The sector's stored name, if it has one.
+pub(crate) async fn sector_name(read: &mut Read, slug: &str) -> Result<Option<String>, PageError> {
+    sqlx::query_scalar("SELECT name FROM licenses_sector WHERE slug = ?")
+        .bind(slug)
+        .fetch_optional(read.conn())
+        .await
+        .map_err(failed)
+}
+
+/// Every sector that has a page, largest first: `(slug, name, licences)`.
+pub(crate) async fn public_sectors(
+    read: &mut Read,
+) -> Result<Vec<(String, String, i64)>, PageError> {
+    let rows = sector_counts(read).await?;
     // A licence stored with no sector has no page either.
     Ok(rows
         .into_iter()
@@ -33,7 +50,7 @@ pub(crate) async fn public_sectors(
 /// the stated issuing times. Not found while no licence is in a sector.
 pub fn sectors_page(read: &mut Read, _input: PageInput) -> PageFuture<'_> {
     Box::pin(async move {
-        let listed = public_sectors(read).await.map_err(failed)?;
+        let listed = public_sectors(read).await?;
         if listed.is_empty() {
             return Err(PageError::NotFound);
         }
@@ -119,12 +136,7 @@ pub fn sector_page(read: &mut Read, input: PageInput) -> PageFuture<'_> {
                 mode,
             })
             .collect();
-        let name: Option<String> =
-            sqlx::query_scalar("SELECT name FROM licenses_sector WHERE slug = ?")
-                .bind(&slug)
-                .fetch_optional(read.conn())
-                .await
-                .map_err(failed)?;
+        let name = sector_name(read, &slug).await?;
         let computed = computed(read, &slug).await.map_err(failed)?;
         let time = sectors::issue_time(&rows);
         let who = sectors::applicants(&rows);

@@ -1,0 +1,72 @@
+#!/usr/bin/env python3
+"""The six numbers of "does a module stand alone", as one table, and beside them
+how many of each module's last 20 changes stayed in its own folder.
+
+    scripts/module-numbers            the table (seconds; needs rustc and git)
+    scripts/module-numbers --lines    also the lines behind each number
+
+The source counts are those of debt_guard.rs and table_writers.rs in
+crates/core/tests, not a second way of counting. What this script cannot know says "not measured".
+"""
+import os, re, subprocess, sys
+
+root = subprocess.check_output(["git", "rev-parse", "--show-toplevel"], text=True).strip()
+os.chdir(root)
+LAST = 20
+
+
+def printed(check, test):
+    """What one test of a check prints; compiled with rustc alone, as scripts/boundary-check does."""
+    out = f"target/module-numbers-{check}"
+    os.makedirs("target", exist_ok=True)
+    env = {**os.environ, "CARGO_MANIFEST_DIR": f"{root}/crates/core"}
+    subprocess.run(["rustc", "--edition", "2024", "--test", f"crates/core/tests/{check}.rs", "-o", out], check=True, env=env)
+    return subprocess.run([out, "--exact", test, "--nocapture"], check=True, env=env, capture_output=True, text=True).stdout
+
+
+def source_counts():
+    text = printed("debt_guard", "the_six_numbers") + printed("table_writers", "tables_written_by_two_modules")
+    found = {k: int(v) for k, v in re.findall(r"SIX (\w+)=(\d+)", text)}
+    if len(found) != 6:
+        sys.exit(f"module-numbers: expected 6 counts, read {len(found)}:\n{text}")
+    return found, text
+
+
+def modules():
+    return sorted(d for d in os.listdir("crates/modules") if d != "all" and os.path.isdir(f"crates/modules/{d}/src"))
+
+
+def last_changes(module):
+    """(changes looked at, stayed in the crate, stayed in the crate or its dashboard folder)"""
+    own = f"crates/modules/{module}/"
+    screens = f"web/dashboard/src/routes/{module}/"
+    ids = subprocess.check_output(["git", "log", "--no-merges", f"-{LAST}", "--format=%H", "--", own], text=True).split()
+    crate = both = 0
+    for i in ids:
+        files = subprocess.check_output(["git", "show", "--format=", "--name-only", i], text=True).split("\n")
+        files = [f for f in files if f]
+        crate += all(f.startswith(own) for f in files)
+        both += all(f.startswith((own, screens)) for f in files)
+    return len(ids), crate, both
+
+
+n, text = source_counts()
+head = subprocess.check_output(["git", "log", "-1", "--format=%h %cs"], text=True).strip()
+total = len(modules())
+print(f"tree {head}{' + uncommitted' if subprocess.check_output(['git', 'status', '--porcelain', '-uno'], text=True) else ''}\n")
+print("| number | now |")
+print("|---|---|")
+print(f"| 1. server lines naming a module | {n['server_lines_naming_a_module']} |")
+print(f"| 2. tables written by two modules | {n['tables_written_by_two_modules']} |")
+print(f"| 2. SQL lines in a module that read another module's table | at least {n['reads_of_another_module']}: a lower bound while there are raw calls (5) |")
+print(f"| 3. a change in a module builds and tests only it | not measured; places where another crate depends on a module: {n['crates_tied_to_a_module']} |")
+print("| 4. shared files a new module touches | not measured here: docs/measurements/change-cost on claude/change-cost |")
+print(f"| 5. raw database calls in modules | {n['raw_queries_in_modules']} |")
+print(f"| 6. modules a build can leave out | {total - n['modules_not_removable']} of {total} |")
+rows = [(m, *last_changes(m)) for m in modules()]
+print(f"\n| module | last changes | stayed in its crate | or its crate and its dashboard folder |\n|---|---:|---:|---:|")
+for m, a, c, b in rows:
+    print(f"| {m} | {a} | {c} | {b} |")
+print(f"| **all** | {sum(r[1] for r in rows)} | {sum(r[2] for r in rows)} | {sum(r[3] for r in rows)} |")
+if "--lines" in sys.argv:
+    print("\n" + "\n".join(l for l in text.split("\n") if l.startswith(("SIX", "  "))))

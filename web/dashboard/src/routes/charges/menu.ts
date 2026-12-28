@@ -1,5 +1,5 @@
 import type { MenuDecl } from '$lib/menu';
-import { CHARGES } from '$lib/messages/charges';
+import { CHARGES } from './messages';
 
 
 /** Which currencies this folder's screens can handle (codes, as the site's `currency`): they count in whole rials. A folder that says nothing handles all. */

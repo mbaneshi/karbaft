@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { Button, Dialog, Select } from '$lib/components';
 	import { faDigits } from '$lib/components/digits';
-	import { CHARGES } from '$lib/messages/charges';
+	import { CHARGES } from './messages';
 	import { message, money, monthLabel, requestId, rials, run } from './logic';
 	import MoneyField from './MoneyField.svelte';
 

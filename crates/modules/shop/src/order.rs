@@ -28,7 +28,8 @@ use crate::attributes::fold;
 use crate::cart::{self, Problem};
 use karb_core::sdk::{
     ActorKind, CommandError, Ctx, Currency, Entity, FieldErrors, Lang, Money, SqliteConnection,
-    Value, anyhow, country_in, currency_in, display_money, jalali, json, mobile_in, notify, sqlx,
+    Value, anyhow, base_lang_in, country_in, currency_in, display_money, jalali, json, mobile_in,
+    notify, sqlx,
 };
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -653,7 +654,12 @@ impl Entity for Order {
             jalali::persian_digits(&order.number.to_string())
         );
         let now = timestamp(ctx);
-        let agreed_to = crate::order_pages::consent_text(ctx.lang);
+        // No language on the request means the site's own, not Persian.
+        let lang = match ctx.lang {
+            Some(lang) => lang,
+            None => base_lang_in(&mut *tx).await?,
+        };
+        let agreed_to = crate::order_pages::consent_text(Some(lang));
         // A record of consent with nothing in it is worse than no order.
         if agreed_to.is_empty() {
             return Err(anyhow::anyhow!("shop.order.agree has no text").into());

@@ -20,8 +20,7 @@ use karb_core::sdk::{
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-mod plan;
-pub use plan::{plan_add, plan_remove, plan_set_day};
+pub mod plan;
 
 #[cfg(test)]
 mod tests;
@@ -147,6 +146,7 @@ fn invalid(path: &str, message: &str) -> CommandError {
 }
 
 struct StoredPost {
+    id: String,
     version: i64,
     published: bool,
     title: String,
@@ -160,40 +160,76 @@ impl StoredPost {
     }
 }
 
-/// `(version, published, title, body)` of a post.
-type PostRow = (i64, Option<bool>, Option<String>, Option<String>);
+/// `published`, `title` and `body` of a row `s` of `site_post`.
+const POST: &str = "json_extract(s.data, '$.published'), json_extract(s.data, '$.title'), \
+    json_extract(s.data, '$.body')";
 
-async fn stored_post(conn: &mut SqliteConnection, id: &str) -> Result<StoredPost, CommandError> {
-    let row: Option<PostRow> = sqlx::query_as(
-        "SELECT version, json_extract(data, '$.published'), json_extract(data, '$.title'), \
-         json_extract(data, '$.body') FROM site_post WHERE id = ?",
-    )
-    .bind(id)
-    .fetch_optional(conn)
-    .await
-    .map_err(other)?;
-    let (version, published, title, body) = row.ok_or(CommandError::EntityNotFound)?;
-    Ok(StoredPost {
-        version,
-        published: published == Some(true),
-        title: title.unwrap_or_default(),
-        body: body.unwrap_or_default(),
-    })
-}
+/// `(id, version, published, title, body)` of a post.
+type PostRow = (String, i64, Option<bool>, Option<String>, Option<String>);
 
-async fn sent_already(
+/// The post `id`, or without one the newest posts, `limit` at most.
+async fn stored_posts(
     conn: &mut SqliteConnection,
-    post_id: &str,
-    channel: &str,
-) -> Result<Option<Publication>, CommandError> {
-    let sql = format!("{SELECT} WHERE p.post_id = ? AND p.channel = ?");
-    let row: Option<Row> = sqlx::query_as(sqlx::AssertSqlSafe(sql))
-        .bind(post_id)
-        .bind(channel)
-        .fetch_optional(conn)
+    id: Option<&str>,
+    limit: i64,
+) -> Result<Vec<StoredPost>, CommandError> {
+    let sql = format!(
+        "SELECT s.id, s.version, {POST} FROM site_post s WHERE ?1 IS NULL OR s.id = ?1 \
+         ORDER BY s.created_at DESC, s.id DESC LIMIT ?2"
+    );
+    let rows: Vec<PostRow> = sqlx::query_as(sqlx::AssertSqlSafe(sql))
+        .bind(id)
+        .bind(limit)
+        .fetch_all(conn)
         .await
         .map_err(other)?;
-    Ok(row.map(publication))
+    Ok(rows
+        .into_iter()
+        .map(|(id, version, published, title, body)| StoredPost {
+            id,
+            version,
+            published: published == Some(true),
+            title: title.unwrap_or_default(),
+            body: body.unwrap_or_default(),
+        })
+        .collect())
+}
+
+async fn stored_post(conn: &mut SqliteConnection, id: &str) -> Result<StoredPost, CommandError> {
+    let found = stored_posts(conn, Some(id), 1).await?.pop();
+    found.ok_or(CommandError::EntityNotFound)
+}
+
+/// The Bale channel a post is sent to: the first one that is on.
+async fn bale_handle(conn: &mut SqliteConnection) -> Result<Option<String>, CommandError> {
+    sqlx::query_scalar(
+        "SELECT json_extract(data, '$.handle') FROM content_channel_profile \
+         WHERE json_extract(data, '$.channel') = 'bale' \
+         AND json_extract(data, '$.enabled') = 1 ORDER BY id LIMIT 1",
+    )
+    .fetch_optional(conn)
+    .await
+    .map_err(other)
+}
+
+/// The publications of `post_id`, or of every post, on `channel` or on every
+/// one, newest first (100 at most).
+async fn publications(
+    conn: &mut SqliteConnection,
+    post_id: Option<&str>,
+    channel: Option<&str>,
+) -> Result<Vec<Publication>, CommandError> {
+    let sql = format!(
+        "{SELECT} WHERE (?1 IS NULL OR p.post_id = ?1) AND (?2 IS NULL OR p.channel = ?2) \
+         ORDER BY p.sent_at DESC, p.event_id DESC, p.id DESC LIMIT 100"
+    );
+    let rows: Vec<Row> = sqlx::query_as(sqlx::AssertSqlSafe(sql))
+        .bind(post_id)
+        .bind(channel)
+        .fetch_all(conn)
+        .await
+        .map_err(other)?;
+    Ok(rows.into_iter().map(publication).collect())
 }
 
 #[derive(Debug, Deserialize, JsonSchema)]
@@ -230,15 +266,7 @@ async fn prepare(
             "نوشته تغییر کرده است؛ دوباره ببینید.",
         ));
     }
-    let handle: Option<String> = sqlx::query_scalar(
-        "SELECT json_extract(data, '$.handle') FROM content_channel_profile \
-         WHERE json_extract(data, '$.channel') = 'bale' \
-         AND json_extract(data, '$.enabled') = 1 ORDER BY id LIMIT 1",
-    )
-    .fetch_optional(&mut *conn)
-    .await
-    .map_err(other)?;
-    let Some(handle) = handle else {
+    let Some(handle) = bale_handle(conn).await? else {
         return Err(invalid("/post_id", "کانال بلهٔ فعالی تعریف نشده است."));
     };
     let text = match &input.text {
@@ -272,7 +300,9 @@ impl Command for SendPost {
 
     async fn execute(&self, ctx: &Ctx, input: SendInput) -> Result<Value, CommandError> {
         let mut tx = self.db.write(Self::NAME).await?;
-        let earlier = sent_already(tx.conn(), &input.post_id, "bale").await?;
+        let earlier = publications(tx.conn(), Some(&input.post_id), Some("bale"))
+            .await?
+            .pop();
         if let Some(p) = &earlier
             && !may_send(p, input.again)
         {
@@ -307,14 +337,18 @@ impl Command for SendPost {
             },
         )
         .await?;
-        let p = sent_already(tx.conn(), &input.post_id, "bale").await?;
+        let p = publications(tx.conn(), Some(&input.post_id), Some("bale"))
+            .await?
+            .pop();
         tx.commit().await?;
         Ok(json!({"already": false, "publication": p}))
     }
 
     async fn dry_run(&self, _ctx: &Ctx, input: SendInput) -> Result<Option<Value>, CommandError> {
         let mut read = self.db.read().await?;
-        if let Some(p) = sent_already(read.conn(), &input.post_id, "bale").await?
+        if let Some(p) = publications(read.conn(), Some(&input.post_id), Some("bale"))
+            .await?
+            .pop()
             && !may_send(&p, input.again)
         {
             return Ok(Some(json!({"before": p, "after": p})));
@@ -358,6 +392,7 @@ fn published_by(before: Option<&str>, after: Option<&str>) -> Option<String> {
     }
     let field = |name: &str| after[name].as_str().unwrap_or("").to_owned();
     let post = StoredPost {
+        id: String::new(),
         version: 0,
         published: true,
         title: field("title"),
@@ -459,12 +494,18 @@ async fn set_status(
     status: &str,
     event: &str,
 ) -> Result<(), CommandError> {
-    sqlx::query("UPDATE content_publication SET status = ? WHERE id = ?")
-        .bind(status)
-        .bind(id)
-        .execute(tx.conn())
-        .await
-        .map_err(other)?;
+    // The time of the claim is written with the claim and stays afterwards.
+    let claimed = (status == "sending").then(|| ctx.clock.now().to_rfc3339());
+    sqlx::query(
+        "UPDATE content_publication SET status = ?, claimed_at = COALESCE(?, claimed_at) \
+         WHERE id = ?",
+    )
+    .bind(status)
+    .bind(claimed)
+    .bind(id)
+    .execute(tx.conn())
+    .await
+    .map_err(other)?;
     tx.audit(
         ctx,
         Audit {
@@ -534,12 +575,6 @@ impl Command for Claim {
             tx.commit().await?;
             return Ok(json!({"next": null}));
         }
-        sqlx::query("UPDATE content_publication SET claimed_at = ? WHERE id = ?")
-            .bind(&now)
-            .bind(&id)
-            .execute(tx.conn())
-            .await
-            .map_err(other)?;
         set_status(&mut tx, ctx, &id, "sending", "content_publication.sending").await?;
         tx.commit().await?;
         Ok(json!({"next": {"id": id, "handle": handle, "text": text}}))
@@ -635,15 +670,7 @@ impl Command for ListPublications {
 
     async fn execute(&self, _ctx: &Ctx, input: ListInput) -> Result<Value, CommandError> {
         let mut read = self.db.read().await?;
-        let sql = format!(
-            "{SELECT} WHERE ?1 IS NULL OR p.post_id = ?1 ORDER BY p.sent_at DESC, p.event_id DESC, p.id DESC LIMIT 100"
-        );
-        let rows: Vec<Row> = sqlx::query_as(sqlx::AssertSqlSafe(sql))
-            .bind(input.post_id)
-            .fetch_all(read.conn())
-            .await
-            .map_err(other)?;
-        let items: Vec<Publication> = rows.into_iter().map(publication).collect();
+        let items = publications(read.conn(), input.post_id.as_deref(), None).await?;
         Ok(json!({ "items": items }))
     }
 }
