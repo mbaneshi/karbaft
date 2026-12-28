@@ -181,7 +181,10 @@ brief)
 			([.statusCheckRollup[]? | .conclusion // .state // ""]) as $c | ([.statusCheckRollup[]? | .status // ""]) as $s |
 			"  #\(.number) \(.headRefOid[0:9]) \(.mergeable | ascii_downcase) checks: \(
 				if ($c | any(. == "FAILURE" or . == "ERROR" or . == "TIMED_OUT")) then "failed"
-				elif ($s | any(. == "IN_PROGRESS")) then "running" elif ($c | any(. == "")) then "queued" elif ($c | length) == 0 then "none" else "passed" end) \(.title[0:90])"' || echo "$unknown"
+				elif ($s | any(. == "IN_PROGRESS")) then "running" elif ($c | any(. == "")) then "queued" elif ($c | length) == 0 then "none"
+				elif ($c | any(. == "CANCELLED")) then "cancelled"
+				elif any(.statusCheckRollup[]?; .name == "not tested here: Mac check needed" and .conclusion == "SUCCESS") then "not tested here, Mac check needed"
+				elif any(.statusCheckRollup[]?; .name == "check" and .conclusion == "SKIPPED") then "skipped" else "passed" end) \(.title[0:90])"' || echo "$unknown"
 		echo "Drafts: $(gh pr list --draft --limit 300 --json number --jq length || echo "$unknown")"
 	else
 		echo "gh is not signed in: pull requests and test runs are unknown."

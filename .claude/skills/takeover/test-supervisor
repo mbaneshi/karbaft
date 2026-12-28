@@ -86,6 +86,42 @@ is "the state branch holds two files and no code" 0 "^2$" sh -c "git --git-dir='
 printf '# Mandate without a number\n' >"$tmp/a/docs/operations/SUPERVISOR_MANDATE.md"
 two release >/dev/null
 is "no claim without a mandate version" 1 "do not lead without it" one claim five
+# The open pull requests, with a stand-in for `gh` that runs the script's own jq.
+mkdir "$tmp/bin"
+cat >"$tmp/bin/gh" <<'E'
+#!/usr/bin/env bash
+case "$1 $2" in
+"auth status") ;;
+"run list") ;;
+"pr list")
+	if [[ " $* " == *" --draft "* ]]; then echo 0; exit; fi
+	while [ "$1" != --jq ]; do shift; done
+	jq -r "$2" "$(dirname "$0")/prs.json"
+	;;
+esac
+E
+chmod +x "$tmp/bin/gh"
+pr() { # NUMBER "job name=CONCLUSION"...
+	local n=$1
+	shift
+	jq -n --argjson n "$n" '{number: $n, title: "t", isDraft: false, mergeable: "MERGEABLE", headRefOid: "0000000000",
+		statusCheckRollup: [$ARGS.positional[] | split("=") | {name: .[0], conclusion: .[1], status: "COMPLETED"}]}' --args "$@"
+}
+mac="not tested here: Mac check needed"
+{
+	pr 1 check=SUCCESS "$mac=SKIPPED"
+	pr 2 check=SKIPPED "$mac=SUCCESS" deploy=SUCCESS
+	pr 3 check=SKIPPED "$mac=SKIPPED"
+	pr 4 check=SKIPPED "$mac=SUCCESS" deploy=FAILURE
+	pr 5 check=CANCELLED "$mac=SKIPPED"
+} | jq -s . >"$tmp/bin/prs.json"
+# shellcheck disable=SC2329 # called through `is`
+listed() { PATH="$tmp/bin:$PATH" one brief; }
+is "a green check reads passed, whatever else was skipped" 0 "#1 .* checks: passed " listed
+is "under the Mac gate it says nothing was tested here" 0 "#2 .* checks: not tested here, Mac check needed " listed
+is "a skipped check never reads passed" 0 "#3 .* checks: skipped " listed
+is "a failure wins over the gate" 0 "#4 .* checks: failed " listed
+is "a cancelled check never reads passed" 0 "#5 .* checks: cancelled " listed
 is "help" 0 "supervisor claim NAME" one
 
 is "no handover yet" 0 "No handover in the last 7 days" one handovers

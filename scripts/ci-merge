@@ -1,0 +1,165 @@
+#!/usr/bin/env bash
+# Merge one tested pull request into dev: the merge itself checks. A green or red
+# `check` on the pull request is only a colour, because dev cannot require it.
+#
+#   scripts/ci-merge <pull request> <commit> [--accept name]...
+#   scripts/ci-merge --would <pull request> <commit> [--accept name]...
+#
+# --would is the rehearsal: it judges and compares against the live dev with the
+# scripts beside this file, says WOULD MERGE or WOULD REFUSE and why, and merges,
+# records and writes nothing.
+#
+# 1. reads the dev tip of NOW; the commit must contain it, so that the merge
+#    makes exactly the commit's tree;
+# 2. judges the result files of that tree (scripts/ci-verdict), with the scripts
+#    as dev has them, not as the commit has them;
+# 3. merges with a merge commit, only if the pull request still ends at that
+#    commit (GitHub's REST interface; GraphQL is refused on some machines);
+# 4. reads dev again: its tree must be the tested one. If dev moved between 1 and
+#    3 it is not, and this says so and names both trees. The next step is then a
+#    full run on dev, not a repair by hand.
+#
+# Versions one after the other are tested at the same time: version N+1 is made
+# on the head of N (branches train/*), and both are tested at once. A verdict
+# belongs to the tree. When N is merged, `git merge origin/dev` in N+1 makes a
+# new commit of the same tree, so its results still count and only GitHub's light
+# jobs run again. Nothing else may enter dev between the two: then the tree is
+# another one, and N+1 is tested again.
+# N is red: N goes back, and so does everything made on it, also when N+1 itself
+# is green; what stands before N stays. So a commit made on a version that is not
+# in dev yet is refused here.
+#
+# --accept: a part that was red or ran fewer tests than in the last merge made
+# here, or a run with a start and no end. The session that ran has to have said
+# why (scripts/ci-verdict reason); the merger only accepts it. What was accepted
+# is written, with the counts, to the branch check-results/merged; so is every
+# merge made here, documents and changes to the check too.
+#
+# A verdict also needs GitHub's `deploy` job of exactly that commit green, and
+# `boundary` where ci.yml has one.
+#
+# A change to the check itself is not judged by a verdict: it needs a green
+# ordinary run of exactly that commit, and the same reading of dev before and after.
+#
+# Only session 1 runs this, and not before the founder switches the verdict on.
+set -euo pipefail
+would=0
+if [ "${1:-}" = --would ]; then would=1 && shift; fi
+stop() {
+	if [ "$would" = 1 ]; then echo "WOULD REFUSE, because: $*"; else echo "NOT MERGED: $*"; fi
+	exit 1
+}
+[ $# -ge 2 ] || { sed -n '5,6s/^# *//p' "$0"; exit 2; }
+here=$(CDPATH='' cd -- "$(dirname "$0")" >/dev/null && pwd)
+pr=$1
+[[ $pr =~ ^[0-9]+$ ]] || stop "not a pull request number: $pr"
+sha=$(git rev-parse --verify -q "$2^{commit}") || stop "no commit $2"
+tree=$(git rev-parse "$sha^{tree}")
+shift 2
+accept=''
+while [ $# -gt 0 ]; do
+	{ [ "$1" = --accept ] && [[ ${2:-} =~ ^[a-z0-9-]+$ ]]; } || stop "expected --accept name, got $1 ${2:-}"
+	accept+=$2$'\n'
+	shift 2
+done
+
+git fetch -q origin dev || stop "cannot read the dev tip"
+dev=$(git rev-parse FETCH_HEAD)
+git merge-base --is-ancestor "$dev" "$sha" || stop "the commit does not contain the dev tip ${dev:0:9}: the merge would make a tree nobody tested"
+files=$(git diff --name-only --no-renames "$dev" "$sha")
+[ -n "$files" ] || stop "nothing to merge"
+read -r base draft <<<"$(gh api "repos/{owner}/{repo}/pulls/$pr" --jq '"\(.base.ref) \(.draft)"')" || stop "cannot read pull request $pr"
+[ "$base" = dev ] || stop "pull request $pr goes to ${base:-an unknown branch}, not dev"
+[ "$draft" = false ] || stop "pull request $pr is a draft"
+# The version this one was made on goes first.
+trains=$(for page in 1 2 3; do
+	gh api "repos/{owner}/{repo}/pulls?base=dev&state=open&per_page=100&page=$page" \
+		--jq '.[] | select(.head.ref | startswith("train/")) | "\(.head.sha) \(.head.ref) \(.number)"' || exit 1
+done) || stop "cannot read the open pull requests"
+while read -r head name number; do
+	{ [ -n "$head" ] && [ "$number" != "$pr" ]; } || continue
+	git cat-file -e "$head^{commit}" 2>/dev/null || git fetch -q origin "$head" 2>/dev/null || stop "cannot read $name"
+	! git merge-base --is-ancestor "$head" "$sha" || git merge-base --is-ancestor "$head" "$dev" ||
+		stop "it is made on $name (pull request $number), which is not in dev: that one first. If that one is red, this one goes back with it"
+done <<<"$trains"
+
+tmp=$(mktemp -d)
+trap 'git worktree remove --force "$tmp/tree" >/dev/null 2>&1 || true; rm -rf "$tmp"' EXIT
+if [ "$would" = 1 ]; then
+	# dev has no gate yet: the rehearsal is judged by the branch this file is on.
+	cp -R "$here" "$tmp/scripts"
+	echo "rehearsal: judged by the scripts in $here, against dev ${dev:0:9}"
+else
+	git archive "$dev" scripts | tar -x -C "$tmp"
+fi
+gate=$(printf '%s\n' "$files" | EVENT=pull_request MAC_GATE=true bash "$tmp/scripts/ci-gate.sh")
+case "$gate" in
+gate=docs)
+	echo "documents only: nothing to test"
+	by="documents only"
+	;;
+gate=true)
+	git worktree add -q --detach "$tmp/tree" "$sha"
+	(cd "$tmp/tree" && CHECK_ACCEPT=$accept CHECK_COUNTS_OUT=$tmp/counts bash "$tmp/scripts/ci-verdict") | tee "$tmp/verdict" ||
+		stop "no verdict for this tree: $(sed -n 's/^  \([^n].*\)/\1/p' "$tmp/verdict" | head -5 | tr '\n' ';')$(grep '^NOT TESTED' "$tmp/verdict" || true)"
+	# GitHub's own machine runs `deploy` (install, backup), which no verdict covers,
+	# and `boundary` (the rules that read the source), where ci.yml has that job.
+	jobs=$(bash "$tmp/scripts/ci-jobs" "$sha" pull_request) || stop "cannot read the runs of this commit"
+	need=deploy
+	! grep -q '^  boundary:$' "$tmp/tree/.github/workflows/ci.yml" 2>/dev/null || need='deploy boundary'
+	! grep -q '^  tools-tests-docker-hub-npm:$' "$tmp/tree/.github/workflows/ci.yml" 2>/dev/null || need+=' tools-tests-docker-hub-npm'
+	for job in $need; do
+		state=$(sed -n "s/ $job\$//p" <<<"$jobs")
+		[ "$state" = success ] || stop "the $job job of exactly this commit is not green: ${state:-none}"
+	done
+	by=verdict
+	;;
+gate=false)
+	# A verdict cannot vouch for a change to the check itself: the ordinary run decides.
+	run=$(gh api "repos/{owner}/{repo}/actions/workflows/ci.yml/runs?event=pull_request&head_sha=$sha&per_page=1" \
+		--jq '.workflow_runs[0] | "\(.status) \(.conclusion) \(.id)"') || stop "cannot read the runs of this commit"
+	[[ $run =~ ^completed\ success\ ([0-9]+)$ ]] || stop "it changes the check itself and the latest ordinary run of exactly this commit is not green: ${run:-none}"
+	by="ordinary run ${BASH_REMATCH[1]}"
+	echo "$by is green"
+	;;
+*) stop "the rule gave no answer: $gate" ;;
+esac
+
+if [ "$would" = 1 ]; then
+	[ ! -s "$tmp/counts" ] || sed 's/^/count /' "$tmp/counts"
+	echo "WOULD MERGE pull request $pr ($by): tree $tree onto dev ${dev:0:9}"
+	echo "after the ordinary merge, this must print that tree: git fetch origin dev && git rev-parse 'origin/dev^{tree}'"
+	exit 0
+fi
+
+merged=0
+gh api -X PUT "repos/{owner}/{repo}/pulls/$pr/merge" -f merge_method=merge -f "sha=$sha" --jq .message || merged=$?
+git fetch -q origin dev || stop "gh ran (exit $merged) and dev cannot be read: look at dev before anything else"
+now=$(git rev-parse FETCH_HEAD)
+git merge-base --is-ancestor "$sha" "$now" || stop "gh did not merge it (exit $merged)"
+got=$(git rev-parse "$now^{tree}")
+if [ "$got" != "$tree" ]; then
+	echo "MERGED AN UNTESTED TREE: dev moved between the check and the merge."
+	echo "  tested: $tree"
+	echo "  dev is: $got (commit $now)"
+	echo "  Next: a full run on dev. No release until it is green. No repair by hand."
+	exit 1
+fi
+echo "MERGED pull request $pr: dev ${now:0:9} is the tested tree $tree"
+
+# Every merge made here is written down, on a history of its own, with the counts
+# the next verdict is compared with.
+record() {
+	local parent=() index=$tmp/index
+	if [ -n "$(git ls-remote origin refs/heads/check-results/merged)" ]; then
+		git fetch -q origin refs/heads/check-results/merged || return 1
+		parent=(-p "$(git rev-parse FETCH_HEAD)")
+		[ -s "$tmp/counts" ] || git show FETCH_HEAD:counts >"$tmp/counts" || return 1
+	fi
+	[ -e "$tmp/counts" ] || : >"$tmp/counts"
+	GIT_INDEX_FILE=$index git update-index --add --cacheinfo "100644,$(git hash-object -w "$tmp/counts"),counts" || return 1
+	git push -q origin "$(git commit-tree "$(GIT_INDEX_FILE=$index git write-tree)" ${parent[@]+"${parent[@]}"} \
+		-m "merged pull request $pr, $sha onto $dev" -m "by: $by" -m "accepted: ${accept:-none}" \
+		-m "$([ ! -f "$tmp/verdict" ] || grep '^  note:' "$tmp/verdict" || echo 'no notes')"):refs/heads/check-results/merged"
+}
+record || echo "WARNING: merged, but the record was not written; the next verdict compares with the one before"
