@@ -1207,3 +1207,15 @@ async fn switch_shop_off(state: &AppState) {
         .await
         .unwrap();
 }
+
+/// The test that stood in the server's file for the shop, with its name and
+/// expectation: in a build without the shop no module answers for it.
+#[cfg(not(feature = "shop"))]
+#[tokio::test]
+async fn a_build_without_the_shop_answers_nothing_to_every_question() {
+    let (_app, state, _owner, _dir) = every_module().await;
+    for (module, answers) in state.modules.readiness() {
+        assert!(answers.setup_steps().await.unwrap().is_empty(), "{module}");
+        assert!(answers.sample_rows().await.unwrap().is_empty(), "{module}");
+    }
+}

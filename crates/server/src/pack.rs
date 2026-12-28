@@ -1307,8 +1307,8 @@ pub async fn sample_strings(state: &AppState) -> anyhow::Result<Vec<String>> {
             _ => {}
         }
     }
-    // The site's own tables, then the rows the booking and shop modules give
-    // for theirs (a build without a module gives none), in this order.
+    // The site's own tables, then the rows booking gives for its own, then
+    // those each module answers with (a build without a module gives none).
     let mut rows: Vec<(&str, String)> = Vec::new();
     for (table, what) in [("site_page", "page"), ("site_post", "post")] {
         let there: bool = sqlx::query_scalar(
@@ -1327,7 +1327,9 @@ pub async fn sample_strings(state: &AppState) -> anyhow::Result<Vec<String>> {
         rows.extend(own.into_iter().map(|data| (what, data)));
     }
     rows.extend(crate::booking_facts::sample_rows(&state.pool).await?);
-    rows.extend(crate::shop_facts::sample_rows(&state.pool).await?);
+    for (_, answers) in state.modules.readiness() {
+        rows.extend(answers.sample_rows().await?);
+    }
     let mut out = Vec::new();
     for (what, row) in rows {
         let data: Value = serde_json::from_str(&row)?;

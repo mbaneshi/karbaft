@@ -29,7 +29,6 @@ The numbers below are the starting numbers, counted on `dev` `67052936f`: the fi
 | Row | Where it goes | Lines | Doors | Calls |
 |---|---|---|---|---|
 | Booking | the `appointments` module | 1,706 | 23 | 16 |
-| Shop | the `shop` module | 74 | 0 | 3 |
 | Content plan | the `content` module | 221 | 9 | 3 |
 | Offers and demo links | the `crm` module | 179 | 8 | 2 |
 | Tasks and colleagues' work | the `work` module | 246 | 7 | 3 |
@@ -46,10 +45,10 @@ The numbers below are the starting numbers, counted on `dev` `67052936f`: the fi
 | Languages | a shared program | 2,375 | 38 | 72 |
 | Notices and inbox | a shared program | 704 | 21 | 20 |
 | Wallet's shop front | a shared program | 259 | 22 | 4 |
-| Packs and samples | a tool beside the server | 5,712 | 39 | 39 |
-| Dashboard shell | a shared program | 5,456 | 65 | 17 |
-| Stays: server | the program that starts, listens and hands out | 7,937 | – | – |
-| Stays: kernel | the eleven parts and what they stand on | 21,666 | – | – |
+| Packs and samples | a tool beside the server | 5,712 | 38 | 39 |
+| Dashboard shell | a shared program | 5,440 | 63 | 17 |
+| Stays: server | the program that starts, listens and hands out | 7,936 | – | – |
+| Stays: kernel | the eleven parts and what they stand on | 21,692 | – | – |
 
 ## Order of the moves
 
@@ -66,7 +65,6 @@ Proposed by F and 5. Each move still needs the founder's own yes.
 ## Files
 
 - **Booking** `server/booking.rs`, `server/booking_facts.rs`
-- **Shop** `server/shop_facts.rs`
 - **Content plan** `server/content_plan.rs`, `server/content_deliver.rs`
 - **Offers and demo links** `server/api/offer_preview.rs`, `server/demo_link.rs`
 - **Tasks and colleagues' work** `server/work_rules.rs`

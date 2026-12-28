@@ -1,14 +1,13 @@
-//! The four questions the server asks of the shop's own tables: what the
-//! owner still has to fill in, whether the shop can take an order, whether the
-//! owner has published a product of their own, and how many purchase requests
-//! wait unanswered.
+//! The questions the server asks of the shop's own tables: what the owner
+//! still has to fill in, whether the shop can take an order, whether the owner
+//! has published a product of their own, how many purchase requests wait
+//! unanswered, and which rows the delivery check reads.
 //!
-//! These are **direct calls from the server** (`karb-server`'s
-//! `shop_facts.rs` calls them when the `shop` feature is built), not
-//! commands: the questions are asked while the module is switched off too, and
-//! a command is refused while its module is off. A hook the module declares
-//! (proposal B) would replace those calls. They read only this module's
-//! tables and change nothing; each query is the one the server held before.
+//! The server asks them through the module's declared answers (`owner.rs`:
+//! `ModuleBuilder::waiting` and `::readiness`), not commands: the questions
+//! are asked while the module is switched off too, and a command is refused
+//! while its module is off. They read only this module's tables and change
+//! nothing; each query is the one the server held before.
 
 use karb_core::sdk::{SqliteConnection, sqlx};
 
