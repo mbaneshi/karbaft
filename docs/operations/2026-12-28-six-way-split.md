@@ -2,9 +2,9 @@
 
 > **This page is on the branch `claude/trusting-cray-sgnwz2`, not on `dev`:** `git fetch origin claude/trusting-cray-sgnwz2 && git show FETCH_HEAD:docs/operations/2026-12-28-six-way-split.md`
 >
-> ## NOW: v0.18.50 waits for a new head
+> ## NOW: v0.18.50, commit 460489e6593339101b89b22f033326d96d833d60, tree fed8fe0a35848af588463098b2ee6913d55e826c
 >
-> **713c80d9a does not count** (tree 675b8290): GitHub's `deploy` is red on it. Take no new piece on it. What was started may run on until the new head stands on `train/v0.18.50`; then it is stopped. `13` makes the new head.
+> On `train/v0.18.50` since 23:33 Tehran. All 22 parts on this one commit. The queue begins by itself when GitHub's `deploy` and `boundary` are green on it. **713c80d9a (tree 675b8290) does not count.**
 >
 > **The queue has a new number, 057329b8012d340d24b4479fce1fa75bc501cf3b.** It takes nothing before GitHub's `deploy` and `boundary` are green on the commit, and when the branch gets another tree it stops its piece itself and publishes why. So it can be started now and waits. (Whoever still runs 815ed71e6: end that first.)
 > - Only `check-queue` and its test differ from 815ed71e6. `scripts/mac-check` is the same byte for byte (checker 0741d20b1f144f22798d9a031ad5c15064899d80), and so is every file of the judge. **The judge stays 815ed71e67a2f49e3a90fede2eb70dd5fb8a11f0.**
