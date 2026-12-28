@@ -34,7 +34,7 @@ What did **not** change, and every tool here must pass:
 - **Reduced motion means no motion**; **any movement longer than five seconds has a way to stop it**; text stays legible.
 - No motion rule at all for a site whose own motion setting is «بدون حرکت»; no shipped pack or piece carries motion (0046 M14), so no existing page changes until its owner opts in.
 - The assistant writes no number and no address; a stored name stays valid for ever (FD-58).
-- **The measure** of each tool: the five of the founder's list (readability, text not covered, breaking at phone width, page weight, glass or heavy motion on a cheap phone). The thresholds come from F's engine-spec; I have not seen it, so each tool below says *what is measured*, not a number.
+- **The measure** of each tool: the five of the founder's list (readability, text not covered, breaking at phone width, page weight, glass or heavy motion on a cheap phone). The measures and their numbers come from the session `engine-spec` (the format of a free value and of a layer from F's text on the architecture); I have not seen either yet, so each tool below says *what is measured*, not a number.
 
 ## 3. What an owner chooses: a few words, no numbers
 
@@ -145,7 +145,7 @@ No pack, twin or shipped piece carries any of them (M14).
 
 ## 9. Open for F and the founder
 
-**To F (three answers wanted; Handover line `for: F` in the commit that carries this page):** (1) **the stop**: finite by default plus one page control for what is endless (session 5's position), or something else; (2) **the ceiling**: raw under 2,048 bytes as today's test, or more; (3) **the words**: `float`/`pulse`, `flow`, `glow` (still, breathing), `material` (glass) and the owner's Persian labels. Also: where is the engine-spec, so the thresholds of the measures can go into this page?
+**To F (three answers wanted; Handover line `for: F` in the commit that carries this page):** (1) **the stop**: finite by default plus one page control for what is endless (session 5's position), or something else; (2) **the ceiling**: raw under 2,048 bytes as today's test, or more; (3) **the words**: `float`/`pulse`, `flow`, `glow` (still, breathing), `material` (glass) and the owner's Persian labels. (The measures' numbers are not F's: they come from the session `engine-spec`.)
 
 
 

@@ -101,7 +101,7 @@ Of ten abstractions, dev says **arrangement, surface and adapting** well; **form
 
 **What does not change** (the founder's own list): Iran's rules (no external source on a page; the decorative script ceiling is the same, 2,048 bytes raw); accessibility ("less motion" means no motion; any movement longer than five seconds has a way to stop it; text stays legible); the assistant writes no number and no address (data comes from a *read*, logic from a *command*); **a stored name stays valid for ever (FD-58)**, so the format of a free value is read once by F before anything is stored at a customer's site.
 
-**The five measures** (the founder's: readability, text not covered, breaking at phone width, page weight, glass on a cheap phone). Their *thresholds* are to come from **F's engine-spec, which is not in the repository yet; I have not seen it**. What follows are the tests I would write and the numbers already in the code; nothing is invented as a threshold.
+**The five measures** (the founder's: readability, text not covered, breaking at phone width, page weight, glass on a cheap phone). **The measures and their numbers come from the session `engine-spec`** (a cloud session, not a document: it leads the measures, writes one page on what can be proved from the data alone and what needs a drawn page, and builds the first, see-through surfaces over the worst ground); **the format of a free value and of a layer comes from F's text on the architecture.** I have seen neither yet. What follows are the tests I would write and the numbers already in the code; nothing is invented as a threshold.
 
 | Measure | A test that can be run | A number already in the code |
 |---|---|---|
