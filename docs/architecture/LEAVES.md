@@ -38,17 +38,17 @@ The numbers below are the starting numbers, counted on `dev` `67052936f`: the fi
 | Search engines | the `seo` module | 396 | 0 | 10 |
 | Control room | the `fleet` module | 2,616 | 23 | 8 |
 | Agent and brief | a consumer of the kernel: the agent loop | 7,321 | 110 | 32 |
-| Page builder and look | a shared program | 18,840 | 87 | 247 |
-| Visitor numbers | a shared program | 2,845 | 9 | 8 |
-| Members and plans | a shared program | 3,315 | 55 | 18 |
-| Sign-in and staff | a shared program | 2,210 | 43 | 49 |
+| Page builder and look | a shared program | 18,840 | 87 | 244 |
+| Visitor numbers | a shared program | 2,767 | 1 | 8 |
+| Members and plans | a shared program | 3,315 | 54 | 18 |
+| Sign-in and staff | a shared program | 2,210 | 42 | 48 |
 | Files | a shared program | 4,233 | 32 | 26 |
-| Languages | a shared program | 2,614 | 38 | 70 |
-| Notices and inbox | a shared program | 747 | 21 | 37 |
+| Languages | a shared program | 2,614 | 38 | 69 |
+| Notices and inbox | a shared program | 729 | 18 | 37 |
 | Wallet's shop front | a shared program | 259 | 22 | 4 |
 | Packs and samples | a tool beside the server | 5,712 | 39 | 39 |
 | Dashboard shell | a shared program | 5,456 | 65 | 17 |
-| Stays: server | the program that starts, listens and hands out | 8,011 | – | – |
+| Stays: server | the program that starts, listens and hands out | 8,158 | – | – |
 | Stays: kernel | the eleven parts and what they stand on | 21,373 | – | – |
 
 ## Order of the moves
