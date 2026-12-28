@@ -4,7 +4,7 @@
 
 use chrono::{Duration, Utc};
 use karb_core::auth::{Actor, ActorKind};
-use karb_core::clock::{Clock, FixedClock};
+use karb_core::clock::FixedClock;
 use karb_core::ctx::Ctx;
 use karb_core::storage::local::LocalDisk;
 use karb_core::storage::{
@@ -98,6 +98,13 @@ async fn upload(t: &T, ctx: &Ctx, req: StartUpload, body: &[u8]) -> storage::Fil
     t.s.complete_upload(ctx, &plan.file.id, Scope::All, &parts)
         .await
         .unwrap()
+}
+
+/// A caller's context whose clock stands at `now`.
+fn at(now: chrono::DateTime<Utc>) -> Ctx {
+    let mut ctx = Ctx::system(Actor::system());
+    ctx.clock = Arc::new(FixedClock(now));
+    ctx
 }
 
 #[tokio::test]
@@ -234,7 +241,7 @@ async fn share_links_expire_and_honour_the_download_limit() {
             .await
             .unwrap();
     assert_eq!(share.max_downloads, Some(2));
-    let clock = FixedClock(Utc::now());
+    let clock = at(Utc::now());
     let (_, url) = t.s.redeem_share(&token, &clock).await.unwrap();
     let grant = t.disk.verify_get(&query(&url.url), Utc::now()).unwrap();
     assert_eq!(grant.content_type, "application/pdf");
@@ -249,7 +256,7 @@ async fn share_links_expire_and_honour_the_download_limit() {
         t.s.create_share(&ctx, &f.id, Scope::All, 1, None)
             .await
             .unwrap();
-    let later = FixedClock(Utc::now() + Duration::hours(2));
+    let later = at(Utc::now() + Duration::hours(2));
     assert!(matches!(
         t.s.redeem_share(&token2, &later).await,
         Err(StorageError::LinkGone)
@@ -319,9 +326,7 @@ async fn concurrent_redemptions_never_exceed_the_limit() {
     for _ in 0..12 {
         let (s, token) = (t.s.clone(), token.clone());
         tasks.push(tokio::spawn(async move {
-            s.redeem_share(&token, &FixedClock(Utc::now()))
-                .await
-                .is_ok()
+            s.redeem_share(&token, &at(Utc::now())).await.is_ok()
         }));
     }
     let mut ok = 0;
@@ -351,8 +356,8 @@ async fn the_sweep_removes_expired_files_and_abandoned_uploads() {
     let r = t.s.sweep(Arc::new(FixedClock(Utc::now()))).await.unwrap();
     assert_eq!((r.expired_files, r.abandoned_uploads), (0, 0));
 
-    let later: Arc<dyn Clock> = Arc::new(FixedClock(Utc::now() + Duration::hours(25)));
-    let r = t.s.sweep(later.clone()).await.unwrap();
+    let later = at(Utc::now() + Duration::hours(25));
+    let r = t.s.sweep(&later).await.unwrap();
     assert_eq!((r.expired_files, r.abandoned_uploads), (1, 1));
     assert!(t.disk.head(&key).await.unwrap().is_none());
     assert!(matches!(
@@ -365,7 +370,7 @@ async fn the_sweep_removes_expired_files_and_abandoned_uploads() {
     ));
     assert!(t.s.get(&keep.id, Scope::All).await.is_ok());
     assert!(matches!(
-        t.s.redeem_share(&token, later.as_ref()).await,
+        t.s.redeem_share(&token, &later).await,
         Err(StorageError::LinkGone)
     ));
     let events: i64 = sqlx::query_scalar(
@@ -376,8 +381,8 @@ async fn the_sweep_removes_expired_files_and_abandoned_uploads() {
     .unwrap();
     assert_eq!(events, 2);
     // Tombstones go after 30 days.
-    let much_later = Arc::new(FixedClock(Utc::now() + Duration::days(32)));
-    let r = t.s.sweep(much_later).await.unwrap();
+    let much_later = at(Utc::now() + Duration::days(32));
+    let r = t.s.sweep(&much_later).await.unwrap();
     assert!(r.tombstones >= 2, "{r:?}");
 }
 
@@ -405,9 +410,7 @@ async fn usage_is_metered_through_the_wallet() {
         t.s.create_share(&ctx, &f.id, Scope::All, 1, None)
             .await
             .unwrap();
-    t.s.redeem_share(&token, &FixedClock(Utc::now()))
-        .await
-        .unwrap();
+    t.s.redeem_share(&token, &at(Utc::now())).await.unwrap();
     let units: Vec<_> = wallet::ledger(&t.pool, None, 20)
         .await
         .unwrap()

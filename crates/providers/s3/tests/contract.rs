@@ -285,6 +285,13 @@ fn human() -> Ctx {
 
 /// The acceptance test: a 26 MiB file in 6 parts, sent by the "browser"
 /// straight to the bucket through presigned URLs, never through `Storage`.
+/// A caller's context whose clock stands at `now`.
+fn at(now: chrono::DateTime<Utc>) -> Ctx {
+    let mut ctx = Ctx::system(Actor::system());
+    ctx.clock = Arc::new(FixedClock(now));
+    ctx
+}
+
 #[tokio::test]
 async fn a_large_multipart_upload_goes_straight_to_the_bucket() {
     let (s3, fake) = store().await;
@@ -364,17 +371,13 @@ async fn a_large_multipart_upload_goes_straight_to_the_bucket() {
         .create_share(&ctx, &f.id, Scope::All, 1, Some(1))
         .await
         .unwrap();
-    st.redeem_share(&token, &FixedClock(Utc::now()))
-        .await
-        .unwrap();
+    st.redeem_share(&token, &at(Utc::now())).await.unwrap();
     assert!(matches!(
-        st.redeem_share(&token, &FixedClock(Utc::now())).await,
+        st.redeem_share(&token, &at(Utc::now())).await,
         Err(StorageError::LinkGone)
     ));
     let r = st
-        .sweep(Arc::new(FixedClock(
-            Utc::now() + chrono::Duration::hours(49),
-        )))
+        .sweep(&at(Utc::now() + chrono::Duration::hours(49)))
         .await
         .unwrap();
     assert_eq!(r.expired_files, 1);

@@ -53,7 +53,6 @@ use karb_core::{
     auth::{Actor, ActorKind},
     ctx::Ctx,
     end_user,
-    policy::Decision,
     storage::{
         CHAT_SUBJECT, CompletedPart, FileView, Kind, SITE_SUBJECT, Scope, StartUpload, Storage,
         StorageError, valid_subject,
@@ -168,13 +167,14 @@ impl Caller {
         }
     }
 
-    fn require(&self, state: &AppState, perm: &str) -> Result<(), Problem> {
+    fn require(&self, perm: &str) -> Result<(), Problem> {
         if self.own.is_some() {
             return Ok(());
         }
-        match state.policy.check(&self.ctx.actor, perm) {
-            Decision::Allow => Ok(()),
-            Decision::Deny { .. } => Err(Problem::forbidden()),
+        if self.ctx.actor.can(perm) {
+            Ok(())
+        } else {
+            Err(Problem::forbidden())
         }
     }
 }
@@ -199,12 +199,8 @@ impl FromRequestParts<AppState> for Caller {
         } else {
             match CurrentUser::from_request_parts(parts, state).await {
                 Ok(CurrentUser(user)) => {
-                    let site_only = !matches!(
-                        state.policy.check(&user, "storage:members"),
-                        Decision::Allow
-                    );
-                    let every_chat =
-                        matches!(state.policy.check(&user, "data:read"), Decision::Allow);
+                    let site_only = !user.can("storage:members");
+                    let every_chat = user.can("data:read");
                     return Ok(Caller {
                         every_chat,
                         ctx: ctx(user),
@@ -255,7 +251,7 @@ async fn list(
     caller: Caller,
     Query(q): Query<ListQuery>,
 ) -> Result<Json<Value>, Problem> {
-    caller.require(&state, "storage:read")?;
+    caller.require("storage:read")?;
     let mut kind = q.kind;
     if caller.limits.is_some() {
         if kind == Some(Kind::Media) {
@@ -317,10 +313,10 @@ async fn start(
     caller: Caller,
     Json(b): Json<StartBody>,
 ) -> Result<(StatusCode, Json<Value>), Problem> {
-    caller.require(&state, "storage:write")?;
+    caller.require("storage:write")?;
     caller.unrestricted()?;
     let subject_id = caller.subject_for(b.subject_id.as_deref())?;
-    let now = karb_core::clock::Clock::now(state.clock.as_ref());
+    let now = caller.ctx.clock.now();
     state
         .files
         .check_site_cap(state.config.storage.site_cap_bytes, b.size_bytes, now)
@@ -356,7 +352,7 @@ async fn complete(
     Path(id): Path<String>,
     Json(b): Json<CompleteBody>,
 ) -> Result<Json<Value>, Problem> {
-    caller.require(&state, "storage:write")?;
+    caller.require("storage:write")?;
     caller.unrestricted()?;
     let subject = caller.subject_of(&state, &id).await?;
     let f = state
@@ -373,7 +369,7 @@ async fn abort(
     caller: Caller,
     Path(id): Path<String>,
 ) -> Result<StatusCode, Problem> {
-    caller.require(&state, "storage:write")?;
+    caller.require("storage:write")?;
     caller.unrestricted()?;
     let subject = caller.subject_of(&state, &id).await?;
     state
@@ -402,7 +398,7 @@ async fn small(
     headers: HeaderMap,
     body: Body,
 ) -> Result<(StatusCode, Json<Value>), Problem> {
-    caller.require(&state, "storage:write")?;
+    caller.require("storage:write")?;
     if q.kind == Kind::Media {
         caller.unrestricted()?;
     }
@@ -417,7 +413,7 @@ async fn small(
         ),
         None => None,
     };
-    let now = karb_core::clock::Clock::now(state.clock.as_ref());
+    let now = caller.ctx.clock.now();
     if caller.limits.is_some() && !state.files.member_may_upload(&subject, now) {
         return Err(Problem::rate_limited());
     }
@@ -493,7 +489,7 @@ async fn store(
     // A member's account may have been erased while the bytes were in
     // flight: nothing is kept for nobody.
     if caller.limits.is_some() {
-        let now = karb_core::clock::Clock::now(state.clock.as_ref());
+        let now = caller.ctx.clock.now();
         let account = end_user::get(&state.pool, &subject, now)
             .await
             .map_err(|e| Problem::internal(&e))?;
@@ -512,16 +508,12 @@ async fn download(
     caller: Caller,
     Path(id): Path<String>,
 ) -> Result<Json<Value>, Problem> {
-    caller.require(&state, "storage:read")?;
+    caller.require("storage:read")?;
     let subject = caller.subject_of(&state, &id).await?;
     let r = state
         .files
         .storage
-        .download(
-            &id,
-            Scope::Subject(&subject),
-            karb_core::clock::Clock::now(state.clock.as_ref()),
-        )
+        .download(&id, Scope::Subject(&subject), caller.ctx.clock.now())
         .await
         .map_err(problem)?;
     Ok(Json(json!({ "url": r.url, "expires_at": r.expires_at })))
@@ -540,7 +532,7 @@ async fn preview(
     Path(id): Path<String>,
     Query(q): Query<PreviewQuery>,
 ) -> Result<Response, Problem> {
-    caller.require(&state, "storage:read")?;
+    caller.require("storage:read")?;
     let subject = caller.subject_of(&state, &id).await?;
     let r = state
         .files
@@ -549,7 +541,7 @@ async fn preview(
             &id,
             Scope::Subject(&subject),
             q.w.unwrap_or(320).min(4096),
-            karb_core::clock::Clock::now(state.clock.as_ref()),
+            caller.ctx.clock.now(),
         )
         .await
         .map_err(problem)?;
@@ -575,7 +567,7 @@ async fn remove(
     caller: Caller,
     Path(id): Path<String>,
 ) -> Result<StatusCode, Problem> {
-    caller.require(&state, "storage:write")?;
+    caller.require("storage:write")?;
     let subject = caller.subject_of(&state, &id).await?;
     state
         .files
@@ -591,7 +583,7 @@ async fn shares(
     caller: Caller,
     Path(id): Path<String>,
 ) -> Result<Json<Value>, Problem> {
-    caller.require(&state, "storage:read")?;
+    caller.require("storage:read")?;
     caller.unrestricted()?;
     let subject = caller.subject_of(&state, &id).await?;
     let items = state
@@ -616,7 +608,7 @@ async fn share(
     Path(id): Path<String>,
     Json(b): Json<ShareBody>,
 ) -> Result<(StatusCode, Json<Value>), Problem> {
-    caller.require(&state, "storage:share")?;
+    caller.require("storage:share")?;
     caller.unrestricted()?;
     let subject = caller.subject_of(&state, &id).await?;
     let (share, token) = state
@@ -647,7 +639,7 @@ async fn unshare(
     caller: Caller,
     Path(id): Path<String>,
 ) -> Result<StatusCode, Problem> {
-    caller.require(&state, "storage:share")?;
+    caller.require("storage:share")?;
     caller.unrestricted()?;
     state
         .files
@@ -668,9 +660,9 @@ async fn quota(
     caller: Caller,
     Query(q): Query<QuotaQuery>,
 ) -> Result<Json<Value>, Problem> {
-    caller.require(&state, "storage:read")?;
+    caller.require("storage:read")?;
     let subject = caller.subject_for(q.subject.as_deref())?;
-    let now = karb_core::clock::Clock::now(state.clock.as_ref());
+    let now = caller.ctx.clock.now();
     let quota = caller
         .storage(&state)
         .quota(&subject, now)
@@ -709,7 +701,7 @@ async fn set_quota(
     if caller.own.is_some() {
         return Err(Problem::forbidden());
     }
-    caller.require(&state, "storage:quota")?;
+    caller.require("storage:quota")?;
     state
         .files
         .storage

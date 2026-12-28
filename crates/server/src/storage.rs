@@ -29,6 +29,7 @@ use axum::{
 };
 use chrono::{DateTime, Utc};
 use karb_core::config::Config;
+use karb_core::sdk::{Actor, Ctx};
 use karb_core::storage::{
     Backend, BlobError, Limits, Storage, StorageError, content, local::LocalDisk,
 };
@@ -356,7 +357,9 @@ pub fn spawn_sweep(state: &AppState) {
             loop {
                 tick.tick().await;
                 maintenance.open().await;
-                match files.storage.sweep(clock.clone()).await {
+                let mut ctx = Ctx::system(Actor::system());
+                ctx.clock = clock.clone();
+                match files.storage.sweep(&ctx).await {
                     Ok(r) => tracing::info!(
                         expired = r.expired_files,
                         abandoned = r.abandoned_uploads,
@@ -566,10 +569,12 @@ async fn share(
     State(state): State<AppState>,
     Path(token): Path<String>,
 ) -> Result<Response, Problem> {
+    let mut ctx = Ctx::system(Actor::system());
+    ctx.clock = state.clock.clone();
     let (_, url) = state
         .files
         .storage
-        .redeem_share(&token, state.clock.as_ref())
+        .redeem_share(&token, &ctx)
         .await
         .map_err(problem)?;
     redirect(&url.url, "no-store")

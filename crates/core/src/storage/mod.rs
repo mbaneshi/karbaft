@@ -33,11 +33,9 @@ pub use blob::{BlobError, BlobKey, BlobStore, CompletedPart, Disposition, Presig
 
 use crate::auth::{Actor, ActorKind, new_token, token_hash};
 use crate::capability::Picture;
-use crate::clock::{Clock, to_db};
+use crate::clock::to_db;
 use crate::ctx::Ctx;
 use crate::eventlog::{self, NewEvent};
-use crate::ids::UuidV7;
-use crate::policy::{Decision, Policy, RolePolicy};
 use crate::wallet::{self, HoldId, PriceList, WalletCtx, WalletError};
 use chrono::{DateTime, Duration, Utc};
 use serde::Serialize;
@@ -367,7 +365,7 @@ impl Storage {
     ) -> Result<(), StorageError> {
         let allowed = match ctx.actor.kind {
             ActorKind::System => true,
-            ActorKind::Human => RolePolicy.check(&ctx.actor, QUOTA_PERMISSION) == Decision::Allow,
+            ActorKind::Human => ctx.actor.can(QUOTA_PERMISSION),
             ActorKind::Agent | ActorKind::Visitor => false,
         };
         if !allowed {
@@ -1103,12 +1101,12 @@ impl Storage {
     pub async fn redeem_share(
         &self,
         token: &str,
-        clock: &dyn Clock,
+        ctx: &Ctx,
     ) -> Result<(FileView, PresignedRequest), StorageError> {
         if token.is_empty() || token.len() > 100 {
             return Err(StorageError::LinkGone);
         }
-        let now = clock.now();
+        let now = ctx.clock.now();
         let hash = token_hash(token);
         let mut tx = crate::db::begin_write_in(&self.pool).await?;
         let spent: Option<(String, String, i64)> = sqlx::query_as(
@@ -1135,13 +1133,9 @@ impl Storage {
         };
         tx.commit().await?;
         let size = r.6.unwrap_or(0) as u64;
-        let sys = Ctx {
-            lang: None,
-            actor: Actor::system(),
-            clock: Arc::new(crate::clock::FixedClock(now)),
-            ids: Arc::new(UuidV7),
-            cause: Some(format!("storage.share:{share_id}")),
-        };
+        let mut sys = Ctx::system(Actor::system());
+        sys.clock = Arc::new(crate::clock::FixedClock(now));
+        sys.cause = Some(format!("storage.share:{share_id}"));
         let w = WalletCtx::new(&self.pool, &sys);
         let price = self
             .prices()
@@ -1311,15 +1305,11 @@ impl Storage {
     /// uploads unfinished after [`UPLOAD_HOURS`], and drops the rows of
     /// files and links gone for [`TOMBSTONE_DAYS`]. Failures on one file are
     /// logged and retried at the next sweep.
-    pub async fn sweep(&self, clock: Arc<dyn Clock>) -> Result<SweepReport, StorageError> {
-        let now = clock.now();
-        let ctx = Ctx {
-            lang: None,
-            actor: Actor::system(),
-            clock,
-            ids: Arc::new(UuidV7),
-            cause: Some("retention".to_owned()),
-        };
+    pub async fn sweep(&self, caller: &Ctx) -> Result<SweepReport, StorageError> {
+        let now = caller.clock.now();
+        let mut ctx = Ctx::system(Actor::system());
+        ctx.clock = caller.clock.clone();
+        ctx.cause = Some("retention".to_owned());
         let mut report = SweepReport::default();
         let expired: Vec<(String, String)> = sqlx::query_as(
             "SELECT id, blob_key FROM storage_object

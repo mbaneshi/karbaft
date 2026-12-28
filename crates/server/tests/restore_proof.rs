@@ -790,12 +790,9 @@ async fn starting_on_the_restored_database_runs_no_migration_and_purges_nothing_
     )
     .await
     .unwrap();
-    state
-        .files
-        .storage
-        .sweep(state.clock.clone())
-        .await
-        .unwrap();
+    let mut swept_at = karb_core::sdk::Ctx::system(karb_core::sdk::Actor::system());
+    swept_at.clock = state.clock.clone();
+    state.files.storage.sweep(&swept_at).await.unwrap();
     let after_start = dump(&state.pool).await;
 
     assert_eq!(
