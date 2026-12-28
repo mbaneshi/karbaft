@@ -201,17 +201,21 @@ pub async fn foreign_phones_in(conn: &mut SqliteConnection) -> anyhow::Result<bo
 /// commands and modules can read it. The config owns it: no row means Iran.
 /// Not a settings group: nobody edits it on a screen.
 pub async fn store_country(pool: &SqlitePool, country: Country, sms: bool) -> anyhow::Result<()> {
-    if country == Country::Ir {
-        sqlx::query(r#"DELETE FROM settings WHERE "group" = 'country'"#)
-            .execute(pool)
-            .await?;
-        return Ok(());
-    }
+    // No catch-all: a country added to the type has to say here what it stores.
+    let code = match country {
+        Country::Ir => {
+            sqlx::query(r#"DELETE FROM settings WHERE "group" = 'country'"#)
+                .execute(pool)
+                .await?;
+            return Ok(());
+        }
+        Country::Pt => "PT",
+    };
     sqlx::query(
         r#"INSERT INTO settings ("group", value, version) VALUES ('country', ?, 1)
            ON CONFLICT("group") DO UPDATE SET value = excluded.value"#,
     )
-    .bind(serde_json::json!({"code": "PT", "sms": sms}).to_string())
+    .bind(serde_json::json!({"code": code, "sms": sms}).to_string())
     .execute(pool)
     .await?;
     Ok(())
@@ -222,14 +226,16 @@ async fn country_row(conn: &mut SqliteConnection) -> anyhow::Result<Option<Value
         sqlx::query_scalar(r#"SELECT value FROM settings WHERE "group" = 'country'"#)
             .fetch_optional(&mut *conn)
             .await?;
-    Ok(row.and_then(|v| serde_json::from_str(&v).ok()))
+    Ok(row.map(|v| serde_json::from_str(&v)).transpose()?)
 }
 
+/// No row is Iran. A row must name a country this program knows.
 pub async fn country_in(conn: &mut SqliteConnection) -> anyhow::Result<Country> {
-    Ok(match country_row(conn).await? {
-        Some(v) if v["code"] == "PT" => Country::Pt,
-        _ => Country::Ir,
-    })
+    let Some(v) = country_row(conn).await? else {
+        return Ok(Country::Ir);
+    };
+    serde_json::from_value(v["code"].clone())
+        .map_err(|e| anyhow::anyhow!("the stored country of this site cannot be read: {e}"))
 }
 
 /// The config's `timezone`, copied into the database at start like the
