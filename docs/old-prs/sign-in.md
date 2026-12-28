@@ -33,6 +33,15 @@ tests (293) and type check pass. The train then fixed those 2 (`a76d408cc`): joi
 `blocks_catalogue` pass (23). The full run was not repeated after that join. CI not run. Both pieces change `crates/core`
 (`core-change`).
 
+## #933 alone, for the `core-change` label
+
+`claude/password-queue-on-train` `515c5d5c7`, on `train/v0.18.37` `a76d408cc`: `karb-core` and `karb-server` 3132 passed, 0 failed;
+clippy and fmt clean; no migration; CI not run. The circle in the kernel shrank, so its limit goes from 17915 to 17813.
+
+`claude/setup-link-for-dev` stays a separate question. After #933 it conflicts in `crates/core/src/auth.rs`; this branch
+(`claude/old-prs-sign-in`) shows it resolved. It also adds about 100 lines inside the circle, so joined after #933 that limit
+has to go back up, or the setup-link code moves to a file of its own.
+
 ## To ask about the setup link
 
 «می‌خواهی پیوند راه‌اندازیِ استفاده‌نشدهٔ صاحب سایت دوباره ساخته شود (بدون هیچ تغییری در پایگاه داده و فقط تا وقتی که او هنوز راهی برای ورود ندارد) و وارد dev شود؟»
