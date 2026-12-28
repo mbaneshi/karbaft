@@ -43,3 +43,23 @@ tests, 0 failed; clippy clean. Browser tests were not run.
 ## Part B with the crate (estimate, not built)
 The refusal stays in the kernel: about 75 more lines in the look row (about 18,800, still under today's 18,840), and
 the kernel's circle still rises (17,942 to about 18,048): the crate does not change that.
+
+## The other pieces that want this row (engine-spec, 2026-12-28; counted and read, no code)
+Lines of the row's own files, from the map's start `67052936f` to each head. `style_labels.rs` is new and is counted here.
+
+| Piece | Row lines | Pure, could stand in the crate | Stays in kernel or server | Why it stays |
+|---|---|---|---|---|
+| Line A `01ed37cf2` | +783 | about 200: shadow, underline, rail and sequence CSS | about 580: `text_fill_css` (122), block list, step words, page tools | they read `PageDoc`/`Node`, the database, or hold words a person reads |
+| Drift `775982ebc`, beyond line A | +260 (by difference) | none without changing it | all: `Room` and the walk (`drift_uses`, `drift_node`) | the walk reads blocks; `Room` is built on `SpaceStep`, which stays with `theme/scale.rs` |
+| Form fields `d699d31ed`, beyond line A | +17 | none | +17 | page and form code |
+| Page weight `1539f18b1` | +474 (no row today) | about 355: `weigh`, `judge`, types, reading of tags | about 120: the warning's text (61), upload sizes (50) | words a person reads; the database. Its author counts 420 to the crate, with the text |
+| My measures (already in the trial's count) | +550 without the crate | all but the walk and colour lookup | 89 | they read the page and the look |
+| Part B, the refusal | about +75 | none | about 75 | it refuses a save |
+
+**The one number on each side**, all of the above in (estimates; nothing was merged or built together):
+
+- **With the crate: about 19,770** (+930 over today's 18,840).
+- **Without it: about 21,000** (+2,160).
+
+The crate takes about 1,200 lines off the growth. **It does not stop the row from growing:** with everything in, the row
+is above today's number either way. The about 200 lines of CSS writing were picked by their signatures, not moved.
