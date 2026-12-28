@@ -37,5 +37,9 @@ impl OwnerWork for Bookings {
 /// today, English is here for when it speaks more.
 pub(crate) const WORDS: &[(&str, &[(&str, &str)])] = &[(
     "appointments.owner.today",
-    &[("fa", "نوبت امروز"), ("en", "bookings today")],
+    &[
+        ("fa", "نوبت امروز"),
+        ("en", "bookings today"),
+        ("pt", "marcações de hoje"),
+    ],
 )];

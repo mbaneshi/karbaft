@@ -38,10 +38,18 @@ impl OwnerWork for Shop {
 pub(crate) const WORDS: &[(&str, &[(&str, &str)])] = &[
     (
         "shop.owner.new_requests",
-        &[("fa", "درخواست خرید تازه"), ("en", "new purchase requests")],
+        &[
+            ("fa", "درخواست خرید تازه"),
+            ("en", "new purchase requests"),
+            ("pt", "novos pedidos de compra"),
+        ],
     ),
     (
         "shop.owner.requests",
-        &[("fa", "درخواست خرید"), ("en", "purchase requests")],
+        &[
+            ("fa", "درخواست خرید"),
+            ("en", "purchase requests"),
+            ("pt", "pedidos de compra"),
+        ],
     ),
 ];

@@ -37,8 +37,18 @@ impl OwnerWork for Tasks {
 pub(crate) const WORDS: &[(&str, &[(&str, &str)])] = &[
     (
         "work.owner.today",
-        &[("fa", "کار امروز"), ("en", "tasks today")],
+        &[
+            ("fa", "کار امروز"),
+            ("en", "tasks today"),
+            ("pt", "tarefas de hoje"),
+        ],
     ),
-    ("work.owner.tasks", &[("fa", "کار"), ("en", "tasks")]),
-    ("work.owner.late", &[("fa", "عقب‌افتاده"), ("en", "late")]),
+    (
+        "work.owner.tasks",
+        &[("fa", "کار"), ("en", "tasks"), ("pt", "tarefas")],
+    ),
+    (
+        "work.owner.late",
+        &[("fa", "عقب‌افتاده"), ("en", "late"), ("pt", "em atraso")],
+    ),
 ];

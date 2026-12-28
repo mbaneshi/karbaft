@@ -21,6 +21,11 @@ pub fn register(entries: Entries) {
     }
 }
 
+/// Every table registered so far, for a test that reads them all.
+pub fn tables() -> Vec<Entries> {
+    TABLE.read().expect("wording lock").clone()
+}
+
 /// The text of `key` in the language `code`, if a module wrote one.
 pub fn text(key: &str, code: &str) -> Option<&'static str> {
     let t = TABLE.read().expect("wording lock");

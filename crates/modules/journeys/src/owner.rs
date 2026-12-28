@@ -33,5 +33,9 @@ pub(crate) const WORDS: &[(&str, &[(&str, &str)])] = &[(
             "en",
             "The licence list has not been loaded on this site yet and cannot be entered from the panel; until the technical administrator loads it, it cannot be switched on.",
         ),
+        (
+            "pt",
+            "A lista de licenças ainda não foi carregada neste site e não pode ser introduzida a partir do painel; enquanto o administrador técnico não a carregar, não é possível ativá-la.",
+        ),
     ],
 )];

@@ -34,5 +34,9 @@ impl OwnerWork for Requests {
 /// today, English is here for when it speaks more.
 pub(crate) const WORDS: &[(&str, &[(&str, &str)])] = &[(
     "leads.owner.unanswered",
-    &[("fa", "درخواست بی‌پاسخ"), ("en", "unanswered requests")],
+    &[
+        ("fa", "درخواست بی‌پاسخ"),
+        ("en", "unanswered requests"),
+        ("pt", "pedidos sem resposta"),
+    ],
 )];
