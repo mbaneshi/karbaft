@@ -5,6 +5,7 @@
  */
 
 import { parseNumber } from '$lib/components/digits';
+import { LATIN } from '$lib/i18n';
 import { CRM } from './messages';
 
 /** The import header, exactly (lead-scout's `CSV_COLUMNS`). */
@@ -433,7 +434,7 @@ export function tomanToRial(text: string): number | undefined | null {
 /** The typed toman amount grouped, to be read back beside the field; '' while it is not a number above zero. */
 export function tomanEcho(amountToman: string): string {
 	const rial = tomanToRial(amountToman);
-	return rial ? (rial / 10).toLocaleString('en-US').replace(/,/g, '٬') : '';
+	return rial ? (rial / 10).toLocaleString('en-US').replace(/,/g, LATIN ? ',' : '٬') : '';
 }
 
 /**

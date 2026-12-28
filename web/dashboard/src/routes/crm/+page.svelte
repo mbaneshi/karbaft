@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { tick } from 'svelte';
+	import { LATIN } from '$lib/i18n';
 	import { useReadOnly } from '$lib/readOnly';
 	import Write from '$lib/Write.svelte';
 	import { goto } from '$app/navigation';
@@ -120,6 +122,7 @@
 			return;
 		}
 		busy = o.id;
+		let failed = false;
 		try {
 			const data = { ...o.data, stage, ...extra };
 			const res = await updateEntity('crm_opportunity', o.id, data, o.version);
@@ -128,10 +131,14 @@
 			toasts.show(CRM.moved(String(o.data.title), stageLabels[stage] ?? stage), 'success');
 		} catch (e) {
 			toasts.show(message(e), 'danger');
-			attempt++;
+			failed = true;
 		} finally {
 			busy = null;
 		}
+		if (failed) attempt++;
+		// The select was disabled, and the card may now stand in another column: the focus goes back to it.
+		await tick();
+		if (!document.activeElement || document.activeElement === document.body) document.getElementById(`crm-stage-${o.id}`)?.focus();
 	}
 
 	async function confirmLost(e: SubmitEvent) {
@@ -149,7 +156,7 @@
 			? ''
 			: isForeign(session.currency)
 				? showAmount(rial, session.currency)
-				: CRM.toman(faDigits(Math.trunc(rial / 10).toLocaleString('en-US').replace(/,/g, '٬')));
+				: CRM.toman(faDigits(Math.trunc(rial / 10).toLocaleString('en-US').replace(/,/g, LATIN ? ',' : '٬')));
 
 	const readOnly = useReadOnly();
 </script>
@@ -332,6 +339,14 @@
 		gap: var(--space-gap-stack);
 		overflow-x: auto;
 		padding-block-end: 0.5rem;
+	}
+	/* On a phone the stages stand one under another, so nothing is off to the side. */
+	@media (max-width: 40rem) {
+		.board {
+			grid-auto-flow: row;
+			grid-auto-columns: minmax(0, 1fr);
+			overflow-x: visible;
+		}
 	}
 	.column {
 		display: flex;
