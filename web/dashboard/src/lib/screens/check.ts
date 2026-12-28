@@ -2,8 +2,9 @@ import { TEXT } from '.';
 
 /**
  * What is wrong with a worded document of `shape` 1, one sentence each. An
- * unknown key is refused, not skipped. A route draws from the document only
- * when this is empty, so a wrong value leaves today's page, never a blank one.
+ * unknown key is refused, not skipped. Only the tests run this, over every
+ * document and language, so a wrong document turns the build red and never
+ * ships; the browser asks the short question (`draws`).
  */
 export function frameErrors(doc: object): string[] {
 	const out: string[] = [];
