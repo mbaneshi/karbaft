@@ -105,3 +105,41 @@ async fn while_content_is_off_nothing_is_claimed_or_sent_and_the_send_waits() {
     assert!(deliver_once(&state, &caps).await.unwrap());
     assert_eq!(bale.sent.lock().unwrap().len(), 1);
 }
+
+/// The claim writes when it was made: without that time a send whose answer
+/// never came would stand on "sending" for good.
+#[tokio::test]
+async fn a_claimed_send_waits_two_minutes_for_its_answer_and_no_longer() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut modules: Vec<Box<dyn Module>> = vec![Box::new(SiteModule)];
+    modules.extend(karb_modules::all());
+    let (_, state) = build_app_with(
+        Config::minimal(dir.path()),
+        modules,
+        Capabilities::default(),
+    )
+    .await
+    .unwrap();
+    let post = json!({"slug": "a", "title": "a", "body": "متن", "published": true});
+    let post = run(&state, "post.create", json!({ "data": post })).await["id"].clone();
+    let channel = json!({"channel": "bale", "handle": "777", "voice": "", "enabled": true});
+    run(&state, "channel_profile.create", json!({ "data": channel })).await;
+    let send = json!({"post_id": post, "post_version": 1});
+    run(&state, "content.post.send", send).await;
+    let mut seen = Vec::new();
+    for at in ["10:00:00", "10:01:59", "10:02:00"] {
+        let mut job = Ctx::system(Actor::job(&["content:deliver"]));
+        let at = format!("2026-06-10T{at}Z").parse().unwrap();
+        job.clock = Arc::new(karb_core::clock::FixedClock(at));
+        let claim = state
+            .commands
+            .run(&job, "content.publication.claim", json!({}))
+            .await
+            .unwrap();
+        let list = run(&state, "content.publication.list", json!({"post_id": post})).await;
+        let state = list["items"][0]["state"].as_str().unwrap().to_owned();
+        seen.push((claim["next"].is_null(), state));
+    }
+    let want = [(false, "sending"), (true, "sending"), (true, "unclear")];
+    assert_eq!(seen, want.map(|(none, state)| (none, state.to_owned())));
+}

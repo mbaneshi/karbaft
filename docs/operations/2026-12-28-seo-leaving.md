@@ -18,3 +18,5 @@ No new name was opened. Three things stand in the way.
 3. The lists read `site_page`, `site_post`, `translation` and `record_language` with raw SQL. In a module this raises the raw query and SQLite-only counters. It needs a read of published addresses through a door, which is a new SDK name.
 
 `SERVER_TO_MODULE_LINES` 150 -> 147 is one badly named helper that was counted, not a tie that went.
+
+For the map: in claude/leave-seo-1 about 100 lines of handlers went to `server/app.rs`. They did not leave the server.

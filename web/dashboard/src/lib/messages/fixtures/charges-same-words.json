@@ -1,0 +1,89 @@
+{
+	"guides": {
+		"fa": {
+			"/charges": {
+				"why": "اجاره و شارژ هر ماه: چه کسی باید بدهد، چه کسی داده و چه کسی هنوز بدهکار است.",
+				"example": "واحد ۳ اجاره را کارت‌به‌کارت کرده و شما «پرداخت شد» را می‌زنید.",
+				"steps": [
+					"ساختمان، واحد، مستأجر و قرارداد را بسازید",
+					"«ماه تازه» را ببینید و ثبت کنید",
+					"پرداخت‌ها را ثبت کنید و به بدهکاران یادآوری بفرستید"
+				]
+			}
+		},
+		"en": {
+			"/charges": {
+				"why": "Each month's rent and shared charge: who should pay, who has, and who still owes.",
+				"example": "Unit 3 paid by card transfer and you press \"Paid\".",
+				"steps": [
+					"Add the building, units, tenants and leases",
+					"Preview the new month and post it",
+					"Record payments and remind those who owe"
+				]
+			}
+		},
+		"pt": {
+			"/charges": {
+				"why": "A renda e o encargo comum de cada mês: quem deve pagar, quem já pagou e quem ainda deve.",
+				"example": "A fração 3 pagou por transferência e carrega em «Pago».",
+				"steps": [
+					"Adicione o prédio, as frações, os inquilinos e os contratos",
+					"Pré-visualize o mês novo e lance-o",
+					"Registe os pagamentos e lembre quem deve"
+				]
+			}
+		}
+	},
+	"about": {},
+	"feature": {
+		"fa": "اجاره و شارژ",
+		"en": "Rent and charges",
+		"pt": "Rendas e encargos"
+	},
+	"names": {
+		"en": {
+			"آغاز": "Start",
+			"اجاره و شارژ": "Rent and charges",
+			"اجارهٔ ماهانه (ریال)": "Monthly rent (rial)",
+			"روز پرداخت در ماه": "Payment day of the month",
+			"ساختمان": "Building",
+			"ساختمانی که اجاره و شارژ آن را می‌گیرید.": "A building whose rent and service charge you collect.",
+			"ساختمان‌ها": "Buildings",
+			"شماره یا نام واحد": "Unit number or name",
+			"شیوهٔ پرداخت (در پیام یادآوری می‌آید)": "How to pay (shown in the reminder message)",
+			"قرارداد": "Contract",
+			"قراردادهای اجاره": "Rental contracts",
+			"قراردادهای اجاره. اجارهٔ هر ماه از روی قرارداد ثبت می‌شود.": "Rental contracts. Each month's rent is recorded from the contract.",
+			"متراژ (متر مربع)": "Area (square metres)",
+			"مستأجر": "Tenant",
+			"مستأجران": "Tenants",
+			"مستأجران. نام و شمارهٔ آن‌ها دادهٔ شخصی است.": "Tenants. Their names and numbers are personal data.",
+			"نام ساختمان": "Building name",
+			"واحدها": "Units",
+			"واحدهای ساختمان.": "The units of a building.",
+			"ودیعه (ریال)": "Deposit (rial)"
+		},
+		"pt": {
+			"آغاز": "Início",
+			"اجاره و شارژ": "Renda e encargos",
+			"اجارهٔ ماهانه (ریال)": "Renda mensal (rial)",
+			"روز پرداخت در ماه": "Dia do mês do pagamento",
+			"ساختمان": "Edifício",
+			"ساختمانی که اجاره و شارژ آن را می‌گیرید.": "Um edifício cuja renda e despesas de condomínio cobra.",
+			"ساختمان‌ها": "Edifícios",
+			"شماره یا نام واحد": "Número ou nome da unidade",
+			"شیوهٔ پرداخت (در پیام یادآوری می‌آید)": "Como pagar (mostrado na mensagem de lembrete)",
+			"قرارداد": "Contrato",
+			"قراردادهای اجاره": "Contratos de arrendamento",
+			"قراردادهای اجاره. اجارهٔ هر ماه از روی قرارداد ثبت می‌شود.": "Contratos de arrendamento. A renda de cada mês é registada a partir do contrato.",
+			"متراژ (متر مربع)": "Área (metros quadrados)",
+			"مستأجر": "Inquilino",
+			"مستأجران": "Inquilinos",
+			"مستأجران. نام و شمارهٔ آن‌ها دادهٔ شخصی است.": "Inquilinos. Os seus nomes e números são dados pessoais.",
+			"نام ساختمان": "Nome do edifício",
+			"واحدها": "Unidades",
+			"واحدهای ساختمان.": "As unidades de um edifício.",
+			"ودیعه (ریال)": "Sinal (rial)"
+		}
+	}
+}

@@ -176,17 +176,18 @@ pub enum Outcome {
 /// Reads only; a failing read is logged and answers `None`, never an error
 /// page where a 404 was expected.
 pub async fn lookup(pool: &SqlitePool, path: &str) -> Option<Outcome> {
-    let rows: Vec<(String,)> = match sqlx::query_as("SELECT data FROM redirects_redirects_rule")
-        .fetch_all(pool)
-        .await
-    {
-        Ok(rows) => rows,
+    let loaded = match pool.acquire().await {
+        Ok(mut conn) => all_rules(&mut conn).await,
+        Err(e) => Err(e.into()),
+    };
+    let rules = match loaded {
+        Ok(rules) => rules,
         Err(e) => {
             tracing::warn!(error = %e, "redirect rules failed to load");
             return None;
         }
     };
-    match matching::resolve(&parse(rows), path)? {
+    match matching::resolve(&rules, path)? {
         Verdict::Moved(to) => Some(Outcome::Moved(to)),
         Verdict::Gone => Some(Outcome::Gone),
         Verdict::Loop => None,

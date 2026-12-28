@@ -1,0 +1,29 @@
+{
+	"guides": {
+		"fa": {},
+		"en": {},
+		"pt": {}
+	},
+	"about": {},
+	"feature": {
+		"fa": "محتوا",
+		"en": "Content",
+		"pt": "Conteúdo"
+	},
+	"names": {
+		"en": {
+			"لحن نوشتن": "Writing tone",
+			"مثلاً ‎@ourshop. ربات سایت باید مدیر کانال باشد.": "For example @ourshop. The site's bot must be an admin of the channel.",
+			"نشانی کانال": "Channel address",
+			"کانال‌ها": "Channels",
+			"کانال‌هایی که نوشته‌ها با دکمهٔ شما به آن‌ها فرستاده می‌شوند.": "Channels that posts are sent to when you press the button."
+		},
+		"pt": {
+			"لحن نوشتن": "Tom de escrita",
+			"مثلاً ‎@ourshop. ربات سایت باید مدیر کانال باشد.": "Por exemplo @ourshop. O bot do site tem de ser administrador do canal.",
+			"نشانی کانال": "Endereço do canal",
+			"کانال‌ها": "Canais",
+			"کانال‌هایی که نوشته‌ها با دکمهٔ شما به آن‌ها فرستاده می‌شوند.": "Canais para onde as publicações são enviadas quando carrega no botão."
+		}
+	}
+}

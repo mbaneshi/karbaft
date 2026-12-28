@@ -1,0 +1,55 @@
+{
+	"guides": {
+		"fa": {
+			"/e/faq_item": {
+				"why": "پرسش‌هایی که مشتری زیاد می‌پرسد.",
+				"example": "«ایمپلنت درد دارد؟» و پاسخ کوتاه آن.",
+				"steps": [
+					"پرسش را بنویسید",
+					"پاسخ ساده بدهید",
+					"منتشر کنید"
+				]
+			}
+		},
+		"en": {
+			"/e/faq_item": {
+				"why": "Questions that customers ask a lot.",
+				"example": "\"Does an implant hurt?\" and its short answer.",
+				"steps": [
+					"Write the question",
+					"Give a plain answer",
+					"Publish"
+				]
+			}
+		},
+		"pt": {
+			"/e/faq_item": {
+				"why": "Perguntas que os clientes fazem muitas vezes.",
+				"example": "«O implante dói?» e a sua resposta curta.",
+				"steps": [
+					"Escreva a pergunta",
+					"Dê uma resposta simples",
+					"Publique"
+				]
+			}
+		}
+	},
+	"about": {
+		"fa": "فهرست جداگانهٔ پرسش‌های متداول.",
+		"en": "A separate list of frequently asked questions.",
+		"pt": "Uma lista separada de perguntas frequentes."
+	},
+	"feature": {
+		"fa": "پرسش‌های متداول",
+		"en": "Questions and answers",
+		"pt": "Perguntas e respostas"
+	},
+	"names": {
+		"en": {
+			"پرسش‌های متداول و پاسخ‌هایشان.": "Frequently asked questions and their answers."
+		},
+		"pt": {
+			"پرسش‌های متداول و پاسخ‌هایشان.": "Perguntas frequentes e respetivas respostas."
+		}
+	}
+}

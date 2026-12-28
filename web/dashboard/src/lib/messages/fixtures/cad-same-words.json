@@ -1,0 +1,21 @@
+{
+	"guides": {
+		"fa": {},
+		"en": {},
+		"pt": {}
+	},
+	"about": {},
+	"feature": {
+		"fa": "نقشه‌کشی",
+		"en": "Drawings",
+		"pt": "Desenhos"
+	},
+	"names": {
+		"en": {
+			"نقشه‌کشی": "Drawing"
+		},
+		"pt": {
+			"نقشه‌کشی": "Desenho"
+		}
+	}
+}

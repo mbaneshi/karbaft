@@ -344,14 +344,7 @@ pub fn list_page(read: &mut Read, input: PageInput) -> PageFuture<'_> {
         if want.page > pages {
             return Err(PageError::NotFound);
         }
-        let sectors: Vec<(String, String, i64)> = sqlx::query_as(
-            "SELECT l.sector, COALESCE(s.name, l.sector), count(*)
-             FROM licenses_license l LEFT JOIN licenses_sector s ON s.slug = l.sector
-             GROUP BY l.sector ORDER BY count(*) DESC, l.sector",
-        )
-        .fetch_all(read.conn())
-        .await
-        .map_err(failed)?;
+        let sectors = crate::sector_pages::sector_counts(read).await?;
         let name_of = |slug: &str| {
             sectors
                 .iter()
@@ -439,13 +432,9 @@ pub fn detail_page(read: &mut Read, input: PageInput) -> PageFuture<'_> {
         .fetch_all(read.conn())
         .await
         .map_err(failed)?;
-        let sector_name: Option<String> =
-            sqlx::query_scalar("SELECT name FROM licenses_sector WHERE slug = ?")
-                .bind(&sector)
-                .fetch_optional(read.conn())
-                .await
-                .map_err(failed)?;
-        let sector_name = sector_name.unwrap_or_else(|| sector.clone());
+        let sector_name = crate::sector_pages::sector_name(read, &sector)
+            .await?
+            .unwrap_or_else(|| sector.clone());
         let mut groups = vec![];
         for (kind, heading) in GROUPS {
             let of_kind: Vec<Value> = items
@@ -489,9 +478,7 @@ pub fn addresses(read: &mut Read) -> SitemapFuture<'_> {
             lastmod: newest.clone(),
         }];
         // The sectors and each sector that has a page, dated like the list.
-        let sectors = crate::sector_pages::public_sectors(read)
-            .await
-            .map_err(failed)?;
+        let sectors = crate::sector_pages::public_sectors(read).await?;
         if !sectors.is_empty() {
             out.push(SitemapEntry {
                 path: "/sectors".to_owned(),
