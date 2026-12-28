@@ -4,11 +4,10 @@
 	import { base } from '$app/paths';
 	import { may } from '$lib/session.svelte';
 	import { NETWORK_ERROR, Problem } from '$lib/api';
-	import { Badge, Button, LoadState, PageHeader, toasts } from '$lib/components';
+	import { Badge, Button, DatePicker, LoadState, PageHeader, toasts } from '$lib/components';
 	import { fromIso, toIso, today } from '$lib/components/jalaliCalendar';
 	import { problemMessage } from '$lib/messages';
 	import type { EntityInfo } from '$lib/types';
-	import JalaliDate from '$lib/widgets/JalaliDate.svelte';
 	import NewBooking from './NewBooking.svelte';
 	import { apptInfo, type DayOut, loadDay, loadUpcoming, type ReminderLine, setStatus, type UpcomingBooking } from './data';
 	import { faDigits } from '$lib/components/digits';
@@ -122,7 +121,7 @@
 	<p class="note">{APPT.off}</p>
 {:else}
 	<div class="bar">
-		<div class="date"><JalaliDate id="appt-date" label={APPT.dayPicker} field={{}} bind:value={date} /></div>
+		<div class="date"><DatePicker id="appt-date" label={APPT.dayPicker} bind:value={date} required /></div>
 		<div class="steps">
 			<Button onclick={() => step(-1)}>{APPT.previousDay}</Button>
 			<Button onclick={() => (date = toIso(today()))}>{APPT.today}</Button>

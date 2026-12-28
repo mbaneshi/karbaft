@@ -2,13 +2,12 @@
 	import Write from '$lib/Write.svelte';
 	import { NETWORK_ERROR, Problem } from '$lib/api';
 	import { createEntity, deleteEntity, listEntities } from '$lib/api/entities';
-	import { Button, ErrorLine, LoadState, PageHeader, Select, TextField, toasts } from '$lib/components';
+	import { Button, DatePicker, ErrorLine, LoadState, PageHeader, Select, TextField, toasts } from '$lib/components';
 	import { faDigits, latinDigits } from '$lib/components/digits';
 	import { toIso, today } from '$lib/components/jalaliCalendar';
 	import { jalaliDay } from '$lib/jalali';
 	import { problemMessage } from '$lib/messages';
 	import type { EntityRow } from '$lib/types';
-	import JalaliDate from '$lib/widgets/JalaliDate.svelte';
 	import { loadDay } from '../data';
 	import { CLOSED as T } from '../messages';
 
@@ -137,8 +136,8 @@
 
 <LoadState value={rows} error={failure} onretry={() => void attempt++} isEmpty={() => false} lines={5}>
 		<Write><form onsubmit={save} novalidate>
-			<JalaliDate id="closed-from" label={T.from} field={{}} bind:value={from} />
-			<JalaliDate id="closed-until" label={T.until} field={{}} bind:value={until} />
+			<DatePicker id="closed-from" label={T.from} bind:value={from} min={now} required />
+			<DatePicker id="closed-until" label={T.until} bind:value={until} min={from ?? now} />
 			<Select id="closed-kind" label={T.kind} bind:value={kind} options={[{ value: 'closed', label: T.closed }, { value: 'open', label: T.open }]} />
 			{#if kind === 'open'}
 				<TextField id="closed-start" label={T.start} bind:value={start} />

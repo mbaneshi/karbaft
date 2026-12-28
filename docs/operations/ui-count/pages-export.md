@@ -35,6 +35,9 @@ Brought in after `9469aaa79` by merging `origin/claude/common-states` (no rebase
 | channels | send log, conversations and contact search through `LoadState`; a failed search shows the error and retry, not "no contact"; a refused reply or new conversation is an error line |
 | content/week | refused actions are error lines; week, empty day and publish preview use `LoadState` |
 
+## One date field
+The three appointments places that had their own day, month and year lists (the day view, the booking form, closed days) use the kit's `DatePicker`, which is already on this branch; nothing was brought in from `claude/form-by-schema` (`696ebd727` is where the idea is noted). The stored value is the same `YYYY-MM-DD`; `src/routes/appointments/storedDate.test.ts` moves an existing booking and checks it. Closed days: past days cannot be picked, "until" cannot be before "from", and "until" can now be cleared. Pictures: `pages-export/dates-*`, 360 and 1280.
+
 ## Still plain, on purpose or for later
 - The top bar cuts a long business name at 360 px with no "…" (`web/dashboard/src/lib/components/frame/AppShell.svelte:130`: `.brand` is `inline-flex`, so `text-overflow: ellipsis` does not reach the text). It is shared, so it is not changed here; the charges pictures use a shorter invented name and do not show a repair.
 - `NETWORK_ERROR` (`src/lib/api/core.ts`) is Persian in all three languages; every one of these pages can show it.
@@ -42,4 +45,4 @@ Brought in after `9469aaa79` by merging `origin/claude/common-states` (no rebase
 - Hints and warnings that are not states stay as they are: "pick a service", "pick a conversation", no posts or channel in the week (with their links), booked days and hour conflicts, a refused row in setup.
 
 ## Run
-`npm run check`: 0 errors. Unit tests: 1,978 passed. Browser suite in the container: 1,058 passed, 6 failed (FAQ and posts at 360, fleet demos at 360), the same six as on the base.
+`npm run check`: 0 errors. Unit tests: 1,979 passed. Browser suite in the container: 1,058 passed, 6 failed (FAQ and posts at 360, fleet demos at 360), the same six as on the base.

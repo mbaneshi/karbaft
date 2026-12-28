@@ -1,9 +1,8 @@
 <script lang="ts">
 	import { NETWORK_ERROR, Problem } from '$lib/api';
-	import { Button, Dialog, ErrorLine, LoadState, TextField, Toggle, toasts } from '$lib/components';
+	import { Button, DatePicker, Dialog, ErrorLine, LoadState, TextField, Toggle, toasts } from '$lib/components';
 	import { latinDigits } from '$lib/components/digits';
 	import { problemMessage } from '$lib/messages';
-	import JalaliDate from '$lib/widgets/JalaliDate.svelte';
 	import { book, findSlots, reschedule, type SlotsOut } from './data';
 	import { APPT } from './messages';
 
@@ -160,7 +159,7 @@
 				{/if}
 			</div>
 		</fieldset>
-		<JalaliDate id="appt-new-day" label={APPT.dayPicker} field={{}} bind:value={day} />
+		<DatePicker id="appt-new-day" label={APPT.dayPicker} bind:value={day} required />
 		<fieldset>
 			<legend>{APPT.time}</legend>
 			<div class="chips">
