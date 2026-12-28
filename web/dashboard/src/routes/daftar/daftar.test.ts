@@ -33,7 +33,7 @@ import * as mods from '$lib/api/modules';
 import { problemMessage } from '$lib/messages';
 import { DAFTAR, PROBLEMS, TABLES } from '$lib/messages/daftar';
 import { PATTERNS } from '$lib/messages/patterns';
-import { fill, SCREENS, TREE_KEY } from '$lib/screens';
+import { fill, SCREENS, TREE_KEY, TREE_SCREENS } from '$lib/screens';
 import { drawing, settle } from '$lib/testing/drawing';
 import type { ModuleInfo } from '$lib/types';
 import ListPage from './+page.svelte';
@@ -197,13 +197,16 @@ describe('Daftar table list', () => {
 	});
 });
 
+/** The switch as shipped: a test that turns it off puts it back. */
+const SHIPPED = TREE_SCREENS['daftar-table'];
+
 /** Both drawings of the screen: the route's own markup, and its screen document through the tree. */
 describe.each([
 	['as today', false],
 	['from its document', true]
 ])('Daftar table screen, %s', (_, tree) => {
-	beforeEach(() => (tree ? localStorage.setItem(TREE_KEY, '1') : localStorage.removeItem(TREE_KEY)));
-	afterEach(() => localStorage.removeItem(TREE_KEY));
+	beforeEach(() => void (TREE_SCREENS['daftar-table'] = tree));
+	afterEach(() => void (TREE_SCREENS['daftar-table'] = SHIPPED));
 
 	it('is drawn by the route or by its document, as the switch says', async () => {
 		signedIn(['*:*']);
@@ -298,12 +301,14 @@ describe.each([
 });
 
 describe('Daftar table screen from its document', () => {
-	afterEach(() => localStorage.removeItem(TREE_KEY));
+	afterEach(() => {
+		TREE_SCREENS['daftar-table'] = SHIPPED;
+		localStorage.removeItem(TREE_KEY);
+	});
 
 	/** Renders the screen with the switch off or on and waits for its row. */
 	async function drawn(tree: boolean, label = 'یادداشت‌ها') {
-		if (tree) localStorage.setItem(TREE_KEY, '1');
-		else localStorage.removeItem(TREE_KEY);
+		TREE_SCREENS['daftar-table'] = tree;
 		const view = render(TablePage);
 		const g = await screen.findByRole('grid', { name: label });
 		await waitFor(() => expect(within(g).getAllByRole('row').length).toBeGreaterThan(1));
@@ -358,22 +363,29 @@ describe('Daftar table screen from its document', () => {
 		}
 	});
 
-	it('with the switch on the route fills its document with the table and the row to open', async () => {
+	it('with the switch on, for everyone or in this browser, the route fills its document with the table and the row to open', async () => {
 		signedIn(['*:*']);
 		state.params = { table: 'users' };
 		state.url = new URL('http://x/admin/daftar/t/users?by=id&v=u7');
 		vi.mocked(daftar.getRow).mockResolvedValue({ key: 'u7', version: null, cells: { id: { state: 'value', value: 'u7' }, username: { state: 'masked' } } });
 
+		TREE_SCREENS['daftar-table'] = false;
 		const off = render(TablePage);
 		expect(await screen.findByRole('dialog')).toHaveTextContent('u7');
 		expect(fill).not.toHaveBeenCalled();
 		off.unmount();
 
-		localStorage.setItem(TREE_KEY, '1');
-		render(TablePage);
-		expect(await screen.findByRole('dialog')).toHaveTextContent('u7');
-		expect(fill).toHaveBeenLastCalledWith(SCREENS['daftar-table'], { table: 'users', open: 'u7' });
-		expect(daftar.getRow).toHaveBeenLastCalledWith('users', 'u7');
+		for (const everyone of [false, true]) {
+			TREE_SCREENS['daftar-table'] = everyone;
+			if (everyone) localStorage.removeItem(TREE_KEY);
+			else localStorage.setItem(TREE_KEY, '1');
+			vi.mocked(fill).mockClear();
+			const on = render(TablePage);
+			expect(await screen.findByRole('dialog')).toHaveTextContent('u7');
+			expect(fill).toHaveBeenLastCalledWith(SCREENS['daftar-table'], { table: 'users', open: 'u7' });
+			expect(daftar.getRow).toHaveBeenLastCalledWith('users', 'u7');
+			on.unmount();
+		}
 	});
 });
 

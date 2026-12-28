@@ -460,7 +460,10 @@ for (const s of SCREENS) {
 			await s.setup?.(page);
 			await open(page, s.path, mode);
 			await settle(page);
-			expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+			for (const size of SIZES) {
+				await page.setViewportSize(size);
+				expect((await new AxeBuilder({ page }).analyze()).violations, `${size.width} px`).toEqual([]);
+			}
 		});
 	}
 }

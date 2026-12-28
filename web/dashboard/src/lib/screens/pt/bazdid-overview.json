@@ -1,0 +1,78 @@
+{
+  "screen": "bazdid-overview",
+  "arguments": {
+    "range": { "node": "trend", "prop": "caption", "example": "از ۱۸ آبان ۱۴۰۵ تا ۱۷ آذر ۱۴۰۵" }
+  },
+  "root": {
+    "id": "",
+    "type": "view",
+    "props": {},
+    "children": [
+      {
+        "id": "totals",
+        "type": "view-grid",
+        "props": { "gap": "m", "min": "card", "label": "Resumo" },
+        "children": [
+          {
+            "id": "visitors",
+            "type": "stat-card",
+            "props": {
+              "label": "Visitantes",
+              "value": "{{item.visitors}}",
+              "previous": "{{item.previous_visitors}}",
+              "series": "{{item.visitors_by_day}}",
+              "ends": "{{item.ends}}"
+            },
+            "bind": { "from": "bazdid.overview" }
+          },
+          {
+            "id": "views",
+            "type": "stat-card",
+            "props": {
+              "label": "visualização",
+              "value": "{{item.views}}",
+              "previous": "{{item.previous_views}}",
+              "series": "{{item.views_by_day}}",
+              "ends": "{{item.ends}}"
+            },
+            "bind": { "from": "bazdid.overview" }
+          },
+          {
+            "id": "avg-time",
+            "type": "stat-card",
+            "props": {
+              "label": "Tempo médio na página",
+              "value": "{{item.avg_seconds}}",
+              "previous": "{{item.previous_avg_seconds}}",
+              "format": "duration"
+            },
+            "bind": { "from": "bazdid.overview" }
+          },
+          {
+            "id": "bounce",
+            "type": "stat-card",
+            "props": {
+              "label": "Taxa de saída imediata",
+              "value": "{{item.bounce_rate}}",
+              "previous": "{{item.previous_bounce_rate}}",
+              "format": "percent",
+              "better": "down"
+            },
+            "bind": { "from": "bazdid.overview" }
+          }
+        ]
+      },
+      {
+        "id": "trend",
+        "type": "report-panel",
+        "props": {
+          "title": "Tendência diária",
+          "data": "{{item.trend}}",
+          "emptyTitle": "Sem dados neste período",
+          "emptyText": "As estatísticas são recolhidas desde o dia em que o registo de visitantes começou neste site. Os visitantes que ativaram «não rastrear» (GPC ou DNT) são contados apenas nos totais de visualizações; o visitante, o percurso e o tempo não são registados."
+        },
+        "bind": { "from": "bazdid.overview" }
+      }
+    ]
+  }
+}
