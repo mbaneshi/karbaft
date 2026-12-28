@@ -4,10 +4,15 @@
 # no gate, no reference picture. fa, en, pt; 360x780 and 1280x860; light and dark;
 # normal, waiting, failed, empty: 48 pairs a page.
 #
-#   scripts/compare-pages BASE HEAD [OUT_DIR]
-#   PAGES='visits shop-orders-id' scripts/compare-pages BASE HEAD    # parts of names
+#   scripts/compare-pages BASE HEAD [page ...]
+#   scripts/compare-pages HEAD HEAD visits-live crm-queue    # only these
+#   OUT=somewhere scripts/compare-pages BASE HEAD shop       # keep the pictures
 #
-# BASE = HEAD shows whether a page gives 0 against itself. WORKERS=4 by default.
+# A page is its name (visits-overview, shop-orders-id, e-type) or a part of one;
+# a whole name takes only that page. No page named: all of them.
+# BASE = HEAD shows whether a page gives 0 against itself. Both builds are shot
+# side by side; WORKERS (default: the processors) browsers are split between them.
+# One page takes about a minute.
 # Needs web/dashboard/node_modules of the current checkout (same lock file),
 # Python with Pillow, and Chromium at /opt/pw-browsers/chromium.
 #
@@ -15,22 +20,28 @@
 # (bazdid, shop, shop-orders), the same for both builds. "empty" on a page of one
 # record means the record is not there.
 set -euo pipefail
-[ $# -ge 2 ] || { sed -n '2,11p' "$0"; exit 2; }
+[ $# -ge 2 ] || { sed -n '2,23p' "$0"; exit 2; }
+base_ref=$1 head_ref=$2
+shift 2
+export PAGES="$*"
+workers=${WORKERS:-$(nproc)}
+each=$((workers > 1 ? workers / 2 : 1))
 root=$(git rev-parse --show-toplevel)
 tmp=$(mktemp -d)
-out=${3:-$tmp/pics}
+out=${OUT:-$tmp/pics}
 mkdir -p "$out/base" "$out/head"
+rm -f "$out"/base/*.png "$out"/head/*.png
 out=$(cd "$out" && pwd)
 trap 'for d in "$tmp"/*-tree; do git -C "$root" worktree remove --force "$d" 2>/dev/null || true; done' EXIT
 
-shoot() { # ref, side
+shoot() { # ref, side, port
 	local dir="$tmp/$2-tree"
 	git -C "$root" worktree add --quiet --detach "$dir" "$1"
 	ln -s "$root/web/dashboard/node_modules" "$dir/web/dashboard/node_modules"
 	cd "$dir/web/dashboard"
-	python3 -I - "$root/web/dashboard/e2e" <<'PY'
+	python3 -I - "$root/web/dashboard/e2e" "$3" <<'PY'
 import shutil, sys
-src = sys.argv[1]
+src, port = sys.argv[1], sys.argv[2]
 shutil.copytree(src + '/fixtures', 'e2e/fixtures', dirs_exist_ok=True)
 
 def data(file, until):
@@ -44,6 +55,8 @@ write('zz-pages.ts', r'''
 import type { Page, Route } from '@playwright/test';
 import { open, quiet, test } from './fixtures';
 
+const ALL: string[] = JSON.parse(process.env.ALL_PAGES ?? '[]');
+
 export interface Spec {
 	name: string;
 	path: string;
@@ -51,6 +64,10 @@ export interface Spec {
 	/** The page's own reads: they wait or fail. */
 	reads: string[];
 	empty: (page: Page) => Promise<unknown>;
+	/** What must be on the page before a normal or empty picture. */
+	ready?: (page: Page) => Promise<unknown>;
+	/** States in which the frame itself does not come up (the page's read is the frame's too). */
+	bare?: string[];
 }
 
 async function still(page: Page, ms: number) {
@@ -67,7 +84,8 @@ async function still(page: Page, ms: number) {
 
 export function pages(list: Spec[]) {
 	const want = (process.env.PAGES ?? '').split(/\s+/).filter(Boolean);
-	for (const p of list.filter((p) => !want.length || want.some((w) => p.name.includes(w))))
+	const asked = (name: string) => !want.length || want.some((w) => (ALL.includes(w) ? name === w : name.includes(w)));
+	for (const p of list.filter((p) => asked(p.name)))
 		for (const lang of ['fa', 'en', 'pt'])
 			for (const [w, h] of [[360, 780], [1280, 860]])
 				for (const mode of ['light', 'dark'] as const)
@@ -75,7 +93,9 @@ export function pages(list: Spec[]) {
 						test(`${p.name} ${lang} ${w} ${mode} ${state}`, async ({ page, external }) => {
 							void external;
 							await p.mock(page);
-							// A colour still on its way to its end value gives a few pixels of difference.
+							// Transitions off, in both builds: a button's colour caught on its way to its end
+							// value left about 30 pixels, one step off in one channel, now and then between two
+							// runs of the same build. The end state, which is what is compared, is unchanged.
 							await page.addInitScript(() =>
 								addEventListener('DOMContentLoaded', () => {
 									const off = document.createElement('style');
@@ -89,8 +109,12 @@ export function pages(list: Spec[]) {
 									await page.route(glob, (route: Route) => (state === 'waiting' ? undefined : route.fulfill({ status: 500, json: { title: 'x', detail: 'x' } })));
 							await page.addInitScript((l) => localStorage.setItem('karb.dashboard.lang', l), lang);
 							await page.setViewportSize({ width: w, height: h });
-							await open(page, p.path, mode);
+							if (p.bare?.includes(state)) {
+								await page.addInitScript((m) => localStorage.setItem('karb.dashboard.mode', m), mode);
+								await page.goto(`/admin${p.path}`);
+							} else await open(page, p.path, mode);
 							if (state !== 'waiting') await quiet(page);
+							if (p.ready && (state === 'normal' || state === 'empty')) await p.ready(page);
 							await still(page, state === 'waiting' ? 1000 : 500);
 							await page.evaluate(() => document.querySelectorAll('img').forEach((i) => (i.loading = 'eager')));
 							await page.waitForFunction(() => [...document.images].every((i) => i.complete));
@@ -149,19 +173,137 @@ pages([{
 }]);
 ''')
 
+write('zz-crm.spec.ts', data('sales.spec.ts', 'const views') + r'''
+const draft = (id: string, state: string, business: string) => row(id, { opportunity: `o${id.slice(1)}`, business, channel: 'sms', state, text: 'سلام، وقتتان به خیر. نمونهٔ سایت آماده است؛ اگر مایل نیستید بفرمایید.', first_contact: id === 'd1' });
+const QUEUE: Record<string, unknown[]> = { crm_outreach_draft: [draft('d1', 'draft', 'b1'), draft('d2', 'approved', 'b2'), draft('d3', 'sent', 'b3')], crm_outreach_settings: [] };
+const OUTREACH = ['crm_outreach_draft', 'crm_outreach_settings'];
+const withQueue = [{ ...MODULES[0], entities: [...MODULES[0].entities, ...OUTREACH.map((t) => entity(t, t, {}))] }];
+
+async function crm(page: Page) {
+	await mock(page);
+	await page.route('**/v1/modules', (route) => route.fulfill({ json: withQueue }));
+	await page.route('**/v1/entities/crm_outreach_**', (route) => {
+		const type = new URL(route.request().url()).pathname.split('/').pop() ?? '';
+		return route.fulfill({ json: { items: QUEUE[type] ?? [], next: null, ref_titles: { o1: 'سایت و نوبت‌دهی', o2: 'سایت و نوبت‌دهی', o3: 'سایت و نوبت‌دهی', b1: 'کلینیک نمونهٔ ۲', b2: 'کلینیک نمونهٔ ۳', b3: 'کلینیک نمونهٔ ۴' } } });
+	});
+	await page.route('**/v1/commands/crm.outreach**', (route) => route.fulfill({ json: { allowed: true, reasons: [], refusals: [] } }));
+}
+const none = async (page: Page) => {
+	await page.route('**/v1/entities/**', (route) => route.fulfill({ json: { items: [], next: null, ref_titles: {} } }));
+	await page.route('**/v1/commands/crm.payments', (route) => route.fulfill({ json: { payments: [] } }));
+	await page.route('**/v1/commands/crm.stage_history', (route) => route.fulfill({ json: { since: '2026-12-07T07:00:00.000Z', changes: [] } }));
+};
+pages([['crm', '/crm'], ['crm-queue', '/crm/queue'], ['crm-import', '/crm/import'], ['sales', '/sales'], ['sales-numbers', '/sales/numbers']]
+	.map(([name, path]) => ({ name, path, mock: crm, empty: none, reads: ['**/v1/entities/**', '**/v1/commands/crm.*'] })));
+''')
+
+write('zz-notice.spec.ts', data('notice.spec.ts', 'async function show') + r'''
+const answer = (clients: unknown, result: unknown) => async (page: Page) => {
+	await page.route('**/v1/commands/crm.notice.clients', (route) => route.fulfill({ json: clients }));
+	await page.route('**/v1/commands/crm.notice.result', (route) => route.fulfill({ json: result }));
+};
+pages([{ name: 'crm-notice', path: '/crm/notice', reads: ['**/v1/commands/crm.notice.*'], mock: answer(CLIENTS, LATEST), empty: answer({ ...CLIENTS, clients: [] }, { key: null, messages: [] }) }]);
+''')
+
+write('zz-rent.spec.ts', data('rent.spec.ts', 'async function show') + r'''
+const rent = (buildings: unknown[], month: unknown) => async (page: Page) => {
+	await page.route('**/v1/entities/**', (route) => {
+		const path = new URL(route.request().url()).pathname;
+		const items = path.includes('charges_building') ? buildings : path.includes('charges_unit') && buildings.length ? [1, 2, 3].map((n) => row(`u${n}`, { label: String(n), building: 'b1' })) : [];
+		return route.fulfill({ json: { items, next: null } });
+	});
+	await page.route('**/v1/commands/charges.**', (route) => {
+		const name = route.request().url().split('/').pop();
+		if (name === 'charges.leases.ending') return route.fulfill({ json: { leases: [] } });
+		if (name === 'charges.expense.list') return route.fulfill({ json: { total_rial: 0, expenses: [] } });
+		return route.fulfill({ json: month });
+	});
+};
+const month = { month: '1405-09', posted: false, expected_rial: 255_000_000, received_rial: 0, owed_rial: 255_000_000, owing };
+const building = [row('b1', { title: 'ساختمان نمونه' })];
+pages([['charges', '/charges'], ['charges-setup', '/charges/setup']].map(([name, path]) => ({
+	name, path, reads: ['**/v1/entities/**', '**/v1/commands/charges.**'],
+	mock: rent(building, month), empty: rent([], { ...month, expected_rial: 0, owed_rial: 0, owing: [] })
+})));
+''')
+
+write('zz-channels.spec.ts', r'''
+import type { Page } from '@playwright/test';
+import { pages } from './zz-pages';
+
+const at = '2026-12-07T08:30:00.000Z';
+const thread = (id: string, name: string | null, unread: number, text: string) => ({ id, channel: 'sms', contact_id: `c${id}`, contact_name: name, address_masked: '0912***0000', state: 'open', unread, last_at: at, last_preview_masked: text });
+const THREADS = [thread('t1', 'مشتری ساختگی الف', 2, 'سلام، فردا باز هستید؟'), thread('t2', 'مشتری ساختگی ب', 0, 'ممنون، رسید.'), thread('t3', null, 0, 'قیمت را می‌فرمایید؟')];
+
+const answer = (items: unknown[]) => async (page: Page) => {
+	await page.route('**/v1/commands/channels.threads', (route) => route.fulfill({ json: { items } }));
+	await page.route('**/v1/overview', (route) => route.fulfill({ json: { services: { ai: { configured: true, providers: [] }, sms: { configured: true, providers: ['test'] }, bale: { own_bot: false, linked: false }, payments: { configured: false, test_mode: false } } } }));
+};
+pages([{ name: 'channels', path: '/channels', reads: ['**/v1/commands/channels.*'], mock: answer(THREADS), empty: answer([]) }]);
+''')
+
+write('zz-modules.spec.ts', r'''
+import type { Page } from '@playwright/test';
+import { pages } from './zz-pages';
+
+const module = (id: string, label: string, enabled: boolean, over: object = {}) => ({ id, version: '1', label, enabled, reason: null, entities: [], settings: [], ...over });
+const LIST = [module('blog', 'وبلاگ', true), module('shop', 'فروشگاه', false), module('crm', 'مشتریان', false, { reason: 'این بخش به تنظیم پیامک نیاز دارد.' }), module('channels', 'گفت‌وگوها', false, { locked: { feature: 'channels', unit: 'month', trial_available: true } })];
+const answer = (json: unknown) => (page: Page) => page.route('**/v1/modules', (route) => route.fulfill({ json }));
+pages([{ name: 'modules', path: '/modules', reads: ['**/v1/modules'], mock: answer(LIST), empty: answer([]), bare: ['waiting', 'failed'] }]);
+''')
+
+write('zz-entities.spec.ts', data('content.spec.ts', 'const UNSTUCK') + r'''
+const none = (page: Page) =>
+	page.route('**/v1/entities/**', (route) =>
+		/\/v1\/entities\/[^/]+$/.test(new URL(route.request().url()).pathname)
+			? route.fulfill({ json: { items: [], next: null, ref_titles: {} } })
+			: route.fulfill({ status: 404, json: { title: 'not found', code: 'entity.not_found' } }));
+pages([['e-type', '/e/post'], ['e-type-id', '/e/post/tax-1405'], ['e-type-id-page', '/e/page/about']]
+	.map(([name, path]) => ({ name, path, mock: (page: Page) => mock(page), empty: none, reads: ['**/v1/entities/**'] })));
+''')
+
+write('zz-settings.spec.ts', data('settings.spec.ts', '/** Pick an option') + r'''
+// "empty" is a group nobody has saved yet: the kernel's defaults.
+const none = (page: Page) =>
+	page.route('**/v1/settings/*', (route) => {
+		const g = new URL(route.request().url()).pathname.split('/').pop()!;
+		return route.fulfill({ json: { value: (FIXTURE.defaults as Record<string, unknown>)[g] ?? {}, version: 0 } });
+	});
+const ready = (group: string) => async (page: Page) => {
+	await page.waitForSelector('form.schema-form');
+	if (group !== 'theme' && group !== 'site') return;
+	const html = page.frameLocator('iframe[data-preview-mode]').locator('html');
+	await html.locator('nav').first().waitFor();
+	await html.evaluate(() => document.fonts.ready.then(() => true));
+};
+pages(GROUPS.map((g) => ({ name: `settings-group-${g}`, path: `/settings/${g}`, mock: (page: Page) => mock(page), empty: none, ready: ready(g), reads: ['**/v1/settings/*'] })));
+''')
+
+# The two drawing flags: with them off, the same build against itself differed now and
+# then by about 30 pixels at a button's rounded edge. Chromium then redraws only the
+# part of a tile that changed (partial raster) and picks its drawing code by processor
+# at run time (skia runtime opts); both may round a colour one step differently.
 write('../zz.config.ts', """import base from './playwright.config';
-export default { ...base, testDir: './e2e', testMatch: 'zz-*.spec.ts', reporter: 'line', webServer: { ...base.webServer, reuseExistingServer: false },
+export default { ...base, testDir: './e2e', testMatch: 'zz-*.spec.ts', reporter: 'line',
+	use: { ...base.use, baseURL: 'http://localhost:PORT' },
+	webServer: { ...base.webServer, command: 'node_modules/.bin/vite build && node_modules/.bin/vite preview --port PORT --strictPort', url: 'http://localhost:PORT/admin/', reuseExistingServer: false },
 	projects: [{ name: 'c', use: { browserName: 'chromium' as const, launchOptions: { executablePath: '/opt/pw-browsers/chromium', args: ['--disable-partial-raster', '--disable-skia-runtime-opts'] } } }] };
-""")
+""".replace('PORT', port))
 PY
-	OUT="$out/$2" CI=1 node_modules/.bin/playwright test -c zz.config.ts --trace off --workers "${WORKERS:-4}" >"$out/$2.log" 2>&1 || true
-	grep -E "^ +[0-9]+ (passed|failed|flaky)|^ +[0-9]+\) " "$out/$2.log" | head -20
-	cd "$root"
+	ALL_PAGES="$all" OUT="$out/$2" CI=1 node_modules/.bin/playwright test -c zz.config.ts --trace off --workers "$each" >"$out/$2.log" 2>&1 || true
+	echo "$2: $(grep -E "^ +[0-9]+ (passed|failed|flaky)" "$out/$2.log" | tr -s ' \n' ' ')"
+	grep -E "^ +[0-9]+\) " "$out/$2.log" | head -10 || true
 }
 
-shoot "$1" base
-shoot "$2" head
-python3 -I - "$out" <<'PY'
+# Every page's name, so that a whole name asked for takes only that page.
+all='["visits-overview","visits-pages","visits-sources","visits-devices","visits-places","visits-clicks","visits-paths","visits-live","shop","shop-categories","shop-categories-id","shop-products-id","shop-requests","shop-requests-id","shop-orders","shop-orders-id","shop-delivery","shop-delivery-id","shop-settings","charges-unit-id","crm","crm-queue","crm-import","sales","sales-numbers","crm-notice","charges","charges-setup","channels","modules","e-type","e-type-id","e-type-id-page","settings-group-site","settings-group-theme","settings-group-brain","settings-group-ai","settings-group-notify"]'
+shoot "$base_ref" base 4311 &
+b=$!
+shoot "$head_ref" head 4312 &
+h=$!
+wait "$b" "$h"
+
+python3 - "$out" <<'PY'
 import collections, glob, os, sys
 from PIL import Image, ImageChops
 S = sys.argv[1]
@@ -188,7 +330,10 @@ for name in names:
 		row[3].append(state)
 for page, (n, pixels, differ, same) in sorted(pages.items()):
 	print(f'{page}: {n} pairs, {pixels} differing pixels, {len(differ)} differ {differ[:4]}' + (f'; same as normal: {dict(collections.Counter(same))}' if same else ''))
-ok = pages and all(n == 48 and not differ for n, _, differ, _ in pages.values())
+unknown = [w for w in os.environ.get('PAGES', '').split() if not any(w in p for p in pages)]
+if unknown:
+	print('no page of that name:', ' '.join(unknown))
+ok = pages and not unknown and all(n == 48 and not differ for n, _, differ, _ in pages.values())
 sys.exit(0 if ok else 1)
 PY
 echo "pictures and logs in $out"
