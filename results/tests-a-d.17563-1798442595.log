@@ -1,0 +1,77 @@
+   Compiling karb-core v0.1.0 (/home/user/mbaneshi/kb-n42/crates/core)
+   Compiling karb-fleet-proto v0.1.0 (/home/user/mbaneshi/kb-n42/crates/fleet-proto)
+   Compiling karb-server v0.1.0 (/home/user/mbaneshi/kb-n42/crates/server)
+   Compiling karb-docs v0.1.0 (/home/user/mbaneshi/kb-n42/crates/docs)
+   Compiling karb-agent v0.1.0 (/home/user/mbaneshi/kb-n42/crates/agent)
+   Compiling karb-contract v0.1.0 (/home/user/mbaneshi/kb-n42/crates/contract)
+   Compiling karb-module-blocks v0.1.0 (/home/user/mbaneshi/kb-n42/crates/modules/blocks)
+   Compiling karb-engine v0.1.0 (/home/user/mbaneshi/kb-n42/crates/engine)
+   Compiling karb-module-crm v0.1.0 (/home/user/mbaneshi/kb-n42/crates/modules/crm)
+   Compiling karb-module-shop v0.1.0 (/home/user/mbaneshi/kb-n42/crates/modules/shop)
+   Compiling karb-module-licenses v0.1.0 (/home/user/mbaneshi/kb-n42/crates/modules/licenses)
+   Compiling karb-provider-kavenegar v0.1.0 (/home/user/mbaneshi/kb-n42/crates/providers/kavenegar)
+   Compiling karb-module-knowledge v0.1.0 (/home/user/mbaneshi/kb-n42/crates/modules/knowledge)
+   Compiling karb-provider-openai-compat v0.1.0 (/home/user/mbaneshi/kb-n42/crates/providers/openai_compat)
+   Compiling karb-module-studio v0.1.0 (/home/user/mbaneshi/kb-n42/crates/modules/studio)
+   Compiling karb-module-journeys v0.1.0 (/home/user/mbaneshi/kb-n42/crates/modules/journeys)
+   Compiling karb-provider-bale v0.1.0 (/home/user/mbaneshi/kb-n42/crates/providers/bale)
+   Compiling karb-module-aliases v0.1.0 (/home/user/mbaneshi/kb-n42/crates/modules/aliases)
+   Compiling karb-module-redirects v0.1.0 (/home/user/mbaneshi/kb-n42/crates/modules/redirects)
+   Compiling karb-provider-smsgate v0.1.0 (/home/user/mbaneshi/kb-n42/crates/providers/smsgate)
+   Compiling karb-module-faq v0.1.0 (/home/user/mbaneshi/kb-n42/crates/modules/faq)
+   Compiling karb-module-fleet v0.1.0 (/home/user/mbaneshi/kb-n42/crates/modules/fleet)
+   Compiling karb-provider-mellipayamak v0.1.0 (/home/user/mbaneshi/kb-n42/crates/providers/mellipayamak)
+   Compiling karb-module-work v0.1.0 (/home/user/mbaneshi/kb-n42/crates/modules/work)
+   Compiling karb-module-seo v0.1.0 (/home/user/mbaneshi/kb-n42/crates/modules/seo)
+   Compiling karb-provider-s3 v0.1.0 (/home/user/mbaneshi/kb-n42/crates/providers/s3)
+   Compiling karb-daftar v0.1.0 (/home/user/mbaneshi/kb-n42/crates/daftar)
+   Compiling karb-provider-stripe v0.1.0 (/home/user/mbaneshi/kb-n42/crates/providers/stripe)
+   Compiling karb-provider-zibal v0.1.0 (/home/user/mbaneshi/kb-n42/crates/providers/zibal)
+   Compiling karb-provider-ifthenpay v0.1.0 (/home/user/mbaneshi/kb-n42/crates/providers/ifthenpay)
+   Compiling karb-provider-zarinpal v0.1.0 (/home/user/mbaneshi/kb-n42/crates/providers/zarinpal)
+   Compiling karb-module-appointments v0.1.0 (/home/user/mbaneshi/kb-n42/crates/modules/appointments)
+   Compiling karb-module-leads v0.1.0 (/home/user/mbaneshi/kb-n42/crates/modules/leads)
+   Compiling karb-modules v0.1.0 (/home/user/mbaneshi/kb-n42/crates/modules/all)
+    Finished `test` profile [unoptimized] target(s) in 2m 02s
+114 programs in 132 processes, 3 at once
+
+===== boundary_ratchet (exit 101)
+
+running 8 tests
+test l2_module_depends_on_module ... ok
+test l3_module_source_names_sqlx ... FAILED
+test l1_server_sql_naming_module_tables ... ok
+test l5_writes_beside_the_door ... ok
+test l6_deferred_transactions_beside_the_write_queue ... ok
+test l4_module_id_literals_in_server ... ok
+test the_walk_finds_what_it_counts ... ok
+test l7_module_sql_naming_another_modules_table ... ok
+
+failures:
+
+---- l3_module_source_names_sqlx stdout ----
+
+thread 'l3_module_source_names_sqlx' (27056) panicked at crates/server/tests/boundary_ratchet.rs:431:5:
+L3 (`sqlx::` in module source) grew, total now 444:
+  crates/modules/licenses/src/sector_pages.rs: 12 now, 10 allowed. Lines: crates/modules/licenses/src/sector_pages.rs:10, crates/modules/licenses/src/sector_pages.rs:17, crates/modules/licenses/src/sector_pages.rs:18, crates/modules/licenses/src/sector_pages.rs:31, crates/modules/licenses/src/sector_pages.rs:32, crates/modules/licenses/src/sector_pages.rs:41, crates/modules/licenses/src/sector_pages.rs:58, crates/modules/licenses/src/sector_pages.rs:91, crates/modules/licenses/src/sector_pages.rs:119, crates/modules/licenses/src/sector_pages.rs:191, crates/modules/licenses/src/sector_pages.rs:192, crates/modules/licenses/src/sector_pages.rs:215
+Remove these lines, or go through the module's own command or the sdk instead. Why this test exists: a module that the server names, or that holds a raw database connection, cannot be added, switched off or replaced on its own, so every such line makes the next module harder to build.
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    l3_module_source_names_sqlx
+
+test result: FAILED. 7 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.38s
+
+
+
+1252 passed, 1 failed, 6 ignored in 372 s; the longest:
+      75 s  assistant_parity
+      56 s  assistant
+      47 s  demo_packs every_pack_applies_on_the_demo_build_and_twice_adds_nothing
+      47 s  demo_packs every_direction_of_every_pack_applies
+      45 s  cli
+      45 s  assistant_answers
+      43 s  compositions
+      33 s  agent_answer
+not passed: boundary_ratchet
