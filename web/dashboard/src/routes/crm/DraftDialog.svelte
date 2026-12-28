@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { NETWORK_ERROR, Problem } from '$lib/api';
 	import { draftOutreach } from '$lib/api/crm';
-	import { Button, Dialog } from '$lib/components';
+	import { Button, Dialog, ErrorLine } from '$lib/components';
 	import { problemMessage } from '$lib/messages';
 	import { listAll } from './data';
 	import { CRM } from './messages';
@@ -109,7 +109,7 @@
 				{#if loaded && contacts.length === 0}<p class="hint">{CRM.draftNoContact}</p>{/if}
 			</div>
 		{/if}
-		{#if failure}<p class="error" role="alert">{failure}</p>{/if}
+		<ErrorLine message={failure} onretry={loaded ? undefined : load} />
 	</form>
 	{#snippet actions()}
 		<Button onclick={() => (open = false)}>{CRM.cancel}</Button>
@@ -130,9 +130,5 @@
 		margin: 0;
 		color: var(--color-text-muted);
 		font-size: var(--font-size-sm);
-	}
-	.error {
-		margin: 0;
-		color: var(--color-state-danger);
 	}
 </style>

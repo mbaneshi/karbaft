@@ -10,7 +10,7 @@
 	import { isForeign, showAmount } from '$lib/money';
 	import { NETWORK_ERROR, Problem } from '$lib/api';
 	import { updateEntity } from '$lib/api/entities';
-	import { Badge, Button, Dialog, EmptyState, ErrorPanel, PageHeader, Select, Skeleton, TextField, toasts } from '$lib/components';
+	import { Badge, Button, Dialog, LoadState, PageHeader, Select, TextField, toasts } from '$lib/components';
 	import { faDigits } from '$lib/components/digits';
 	import { jalali } from '$lib/jalali';
 	import { problemMessage } from '$lib/messages';
@@ -175,15 +175,19 @@
 
 {#if off}
 	<p class="note">{CRM.off}</p>
-{:else if failure}
-	<ErrorPanel message={failure} onretry={() => void attempt++} />
-{:else if !columns}
-	<Skeleton lines={6} />
-{:else if opps?.length === 0}
-	<EmptyState title={CRM.empty} text={readOnly() ? undefined : CRM.emptyText} icon="columns">
-		{#snippet action()}<Write>{#if may('crm:manage')}<Button variant="primary" onclick={() => goto(`${base}/crm/import`)}>{CRM.importAction}</Button>{/if}</Write>{/snippet}
-	</EmptyState>
 {:else}
+	<LoadState
+		value={columns}
+		error={failure}
+		onretry={() => void attempt++}
+		isEmpty={() => opps?.length === 0}
+		emptyTitle={CRM.empty}
+		emptyText={readOnly() ? undefined : CRM.emptyText}
+		emptyIcon="columns"
+		lines={6}
+	>
+		{#snippet emptyAction()}<Write>{#if may('crm:manage')}<Button variant="primary" onclick={() => goto(`${base}/crm/import`)}>{CRM.importAction}</Button>{/if}</Write>{/snippet}
+		{#snippet children(columns)}
 	<div class="board" data-testid="pipeline">
 		{#each shownStages((s) => columns?.[s].length ?? 0) as stage (stage)}
 			<section class="column" aria-labelledby="crm-col-{stage}" data-stage={stage}>
@@ -273,6 +277,8 @@
 			</section>
 		{/each}
 	</div>
+		{/snippet}
+	</LoadState>
 {/if}
 
 <Dialog bind:open={lostOpen} title={CRM.lostTitle}>

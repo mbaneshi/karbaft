@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { NETWORK_ERROR, Problem } from '$lib/api';
 	import { recordPayment } from '$lib/api/crm';
-	import { Button, DatePicker, Dialog, NumberField, TextField } from '$lib/components';
+	import { Button, DatePicker, Dialog, ErrorLine, NumberField, TextField } from '$lib/components';
 	import { problemMessage } from '$lib/messages';
 	import { paymentOf, tomanEcho } from './logic';
 	import { faDigits } from '$lib/components/digits';
@@ -78,7 +78,7 @@
 		<DatePicker id="crm-close-day" label={CRM.paymentDay} bind:value={day} />
 		<TextField id="crm-close-ref" label={CRM.paymentReference} hint={CRM.paymentReferenceHint} bind:value={reference} maxlength={120} dir="ltr" required />
 		<p class="confirm">{CRM.closeDealConfirm}</p>
-		{#if failure}<p class="error" role="alert">{failure}</p>{/if}
+		<ErrorLine message={failure} />
 	</form>
 	{#snippet actions()}
 		<Button onclick={() => (open = false)}>{CRM.cancel}</Button>
@@ -97,9 +97,5 @@
 	}
 	.confirm {
 		margin: 0;
-	}
-	.error {
-		margin: 0;
-		color: var(--color-state-danger);
 	}
 </style>

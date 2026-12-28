@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { NETWORK_ERROR, Problem } from '$lib/api';
 	import { logReply } from '$lib/api/crm';
-	import { Button, Checkbox, Dialog } from '$lib/components';
+	import { Button, Checkbox, Dialog, ErrorLine } from '$lib/components';
 	import { problemMessage } from '$lib/messages';
 	import { CRM } from './messages';
 
@@ -40,7 +40,7 @@
 <Dialog bind:open title={CRM.replyTitle(opportunity.title)}>
 	<form id="crm-reply" class="form" onsubmit={save}>
 		<Checkbox id="crm-reply-stop" label={CRM.replyStop} hint={CRM.replyStopHint} bind:checked={stop} />
-		{#if failure}<p class="error" role="alert">{failure}</p>{/if}
+		<ErrorLine message={failure} />
 	</form>
 	{#snippet actions()}
 		<Button onclick={() => (open = false)}>{CRM.cancel}</Button>
@@ -52,9 +52,5 @@
 	.form {
 		display: grid;
 		gap: var(--space-gap-stack);
-	}
-	.error {
-		margin: 0;
-		color: var(--color-state-danger);
 	}
 </style>

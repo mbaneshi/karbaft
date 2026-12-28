@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { NETWORK_ERROR, Problem } from '$lib/api';
 	import { runCommand } from '$lib/api/commands';
-	import { Button, DatePicker, Dialog, Select } from '$lib/components';
+	import { Button, DatePicker, Dialog, ErrorLine, Select } from '$lib/components';
 	import { problemMessage } from '$lib/messages';
 	import Textarea from '$lib/widgets/Textarea.svelte';
 	import { toUtc } from '$lib/widgets/datetime';
@@ -70,7 +70,7 @@
 		<Select id="crm-activity-kind" label={CRM.kind} {options} bind:value={kind} />
 		<Textarea id="crm-activity-summary" label={CRM.summary} field={{ maxLength: 2000 }} bind:value={summary} />
 		<DatePicker id="crm-activity-next" label={CRM.nextFollowUp} hint={CRM.nextFollowUpHint} bind:value={next} />
-		{#if failure}<p class="error" role="alert">{failure}</p>{/if}
+		<ErrorLine message={failure} />
 	</form>
 	{#snippet actions()}
 		<Button onclick={() => (open = false)}>{CRM.cancel}</Button>
@@ -84,9 +84,5 @@
 	.form {
 		display: grid;
 		gap: var(--space-gap-stack);
-	}
-	.error {
-		margin: 0;
-		color: var(--color-state-danger);
 	}
 </style>
