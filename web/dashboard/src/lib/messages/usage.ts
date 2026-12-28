@@ -72,7 +72,6 @@ const OWN_USAGE = bilingual({
 		faq: 'پرسش‌های متداول',
 		fleet: 'ناوگان',
 		journeys: 'سفرها',
-		knowledge: 'دانش',
 		leads: 'سرنخ‌ها',
 		licenses: 'مجوزها',
 		mcp: 'درِ عامل‌های بیرونی (MCP)',

@@ -63,7 +63,6 @@ export const USAGE = {
 		faq: 'Perguntas e respostas',
 		fleet: 'Frota',
 		journeys: 'Percursos',
-		knowledge: 'Conhecimento',
 		leads: 'Contactos',
 		licenses: 'Licenças',
 		mcp: 'Porta para agentes externos (MCP)',
