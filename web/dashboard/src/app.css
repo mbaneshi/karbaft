@@ -63,13 +63,7 @@ body {
 	border: 1px solid var(--color-border-default);
 	border-radius: var(--radius-control);
 	background: var(--color-surface-raised);
-	color: var(--color-text-brand);
-	font-weight: 400;
 	text-decoration: none;
-}
-
-:where(main li, main td) a:where([href^='tel:']):hover {
-	background: var(--color-surface-hover);
 }
 
 :where(main) :is(a, button, input, select, textarea, summary):focus-visible {

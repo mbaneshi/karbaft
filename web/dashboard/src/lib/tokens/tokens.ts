@@ -138,7 +138,7 @@ export const modes = {
 		'color.surface.selected': "#1f424b",
 		'color.surface.inverse': "#38c8be",
 		'color.text.default': "#eef1f3",
-		'color.text.muted': "#9aa5ae",
+		'color.text.muted': "#a2adb6",
 		'color.text.on-inverse': "#0e1114",
 		'color.text.brand': "#38c8be",
 		'color.text.on-state': "#0e1114",

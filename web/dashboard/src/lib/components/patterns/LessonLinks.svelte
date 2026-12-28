@@ -46,9 +46,6 @@
 		color: var(--color-text-brand);
 		text-decoration: none;
 	}
-	.link:hover {
-		background: var(--color-surface-hover);
-	}
 	.link:focus-visible {
 		outline: var(--size-focus-ring) solid var(--color-focus-ring);
 		outline-offset: 2px;
