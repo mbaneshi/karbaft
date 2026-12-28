@@ -311,6 +311,8 @@ All sixteen items were decided on 2026-12-07 (`reviews/2026-12-07-fable/FOUNDER_
 ## 20. Design system: Rangnameh [T] (FD-10, ADR 0021; timing amended by FD-18: built after H0-4)
 
 **Amendment (FD-18, 2026-12-07).** The owner-facing model is specified in `docs/superpowers/specs/2026-12-07-rangnameh-composer-design.md`: three layers of control (platform, site admin, visitor); owners pick a palette and the platform derives contrast-checked colour themes that section bands choose; block contract v2 with variants whose look never changes once shipped; drafts that cover pages and site-wide settings; visitor appearance preferences in the browser only. The structure below is unchanged.
+
+> *lifted, 28 December 2026, FD-80: this default is no longer a refusal; the rule is now "allowed, with measuring" (FD-80, `docs/architecture/reviews/2026-12-07-fable/FOUNDER_DECISIONS.md`). The text above stays as written.*
 - **One token source** in the Design Tokens Community Group format (2025.10):
   - primitive tokens: the six palettes Orosi, Ronas, Zaferan, Khesht, Hirkan and Tazhib as OKLCH ramps, plus neutrals, type, space, radius, elevation, motion and breakpoints;
   - semantic tokens: surface, text, accent, state, focus, border, motion, radius;

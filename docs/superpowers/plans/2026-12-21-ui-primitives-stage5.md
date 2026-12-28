@@ -50,6 +50,8 @@ Each part is one pull request, a draft until its turn in the order of kernel pul
 - **Behaviour does not change for existing sites.** Every golden and snapshot of stages 2 to 4 and of each part passes without a refresh, except schema snapshots that a part names in its own step with its diff read (5b and 5c add optional fields to the page schema: `crates/core/tests/fixtures/schemas.json`, `web/dashboard/e2e/fixtures/settings.json` if the settings registry lists the new group). A rendering golden is never refreshed. 5d moves the pack snapshot to frozen copies of today's pack files before the packs change (decision L12).
 - **Stored data stays valid.** No stored row is rewritten in place. New keys (`children`, `version`, container style keys, the `layout` group, the `composition` rows) appear only when an owner, a pack or the assistant writes them.
 - **Rungs of value freedom:** rung 1 and 2 only (steps of the site's scales). Raw values, raw CSS and raw HTML stay refused; the fenced hatch is RFC stage 0, a module, outside this stage.
+
+> *lifted, 28 December 2026, FD-80: this default is no longer a refusal; the rule is now "allowed, with measuring" (FD-80, `docs/architecture/reviews/2026-12-07-fable/FOUNDER_DECISIONS.md`). The text above stays as written.*
 - **No script for layout.** No primitive or composition adds a `<script>`; the public page keeps the 2 KiB decorative script budget (FD-27).
 - Local runs as the earlier stages: named test binaries, `CARGO_BUILD_JOBS=3`, the shared `CARGO_TARGET_DIR=/Users/bm/.cache/karbaft-ui-stages-target`, `df -h /` before a cold build (not under 60 GB free), the dashboard built before any `karb-server` test, Docker e2e only under the `e2e.lock` of the standing rules. zsh is the shell: quote globs, use absolute paths. Plain English, no em dashes; dashboard wording in `web/dashboard/src/lib/messages/*.ts` with its English counterpart.
 
@@ -343,16 +345,16 @@ Stored instance: `{"id": "pr1", "type": "lib_price_row", "version": 3, "variant"
 
 | Today | After stage 5 | Goes to |
 |---|---|---|
-| Hero background video with a poster (`themes/storefront/blocks/hero.html`) | A box with a backdrop image and a scrim; no video | A `video` leaf (code, later); the fenced hatch meanwhile |
-| A dark gradient over the hero image (`look.css`, `.block.hero-full::before`) | A flat scrim from the inverse surface | Rung 3 or the hatch (gradients are not a role) |
+| Hero background video with a poster (`themes/storefront/blocks/hero.html`) | A box with a backdrop image and a scrim; no video | A `video` leaf (code, later); the fenced hatch meanwhile *(lifted, 28 December 2026, FD-80)* |
+| A dark gradient over the hero image (`look.css`, `.block.hero-full::before`) | A flat scrim from the inverse surface | Rung 3 or the hatch (gradients are not a role) *(lifted, 28 December 2026, FD-80)* |
 | 92vh full-bleed hero | `height: screen` on a box (100svh) and `width: full` | Done in 5b |
 | Sticky header with a checkbox burger menu, a three-column footer reading the overlay's site data map (`d.footer_nav`, `d.contact`, `d.strings`) | The default header and footer variants | The chrome as nodes (L16, later) |
 | Cards with option chips and one link, from the body convention `"a, b||label|href"` | A piece with a list prop of chips and a button | Done in 5c and 5d; the convention is not needed since PR #664 (cards have `href`, `image_src`, `marker`) |
 | Shop catalogue tiers and the product page (`shop/catalogue.html`, `shop/product.html`) | The product list as a data page; the product page keeps the shop's template | Record pages (question 2) and module pages on Node (later) |
 | Blog list and post templates (`blog.html`, `post.html`), the excerpt marker `<!--excerpt:` | The blog list as a data page bound to `site.posts`; the post page keeps its template | Record pages; an excerpt field on posts (data, later) |
-| Six free colour tokens (ink, navy, orange, orange-strong, paper, water) in the overlay's `tokens.css` | The brand's two colours and the derived roles | The theme's own colours stay the contrast-checked way; more roles are a theme decision |
+| Six free colour tokens (ink, navy, orange, orange-strong, paper, water) in the overlay's `tokens.css` | The brand's two colours and the derived roles | The theme's own colours stay the contrast-checked way; more roles are a theme decision *(lifted, 28 December 2026, FD-80)* |
 | Heading letter-spacing −0.025em, system font stack | The type pair `vazirmatn-system`; no letter-spacing key | A `tracking` step in the type scale (3b's ranges, small) if the founder wants it |
-| houshkar's candy gradient (native coverage NC-1) | Not possible | Rung 3 or the hatch |
+| houshkar's candy gradient (native coverage NC-1) | Not possible | Rung 3 or the hatch *(lifted, 28 December 2026, FD-80)* |
 
 **Open points.** Whether a gap found while building the proof needs a kernel line (then 5e is a kernel pull request with the label); whether `/blog` and `/products` should read a page document (a small server change with its own snapshot); who builds the overlay fixture (it must contain no client text: run the package's `leakcheck` idea against it).
 
