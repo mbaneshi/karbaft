@@ -1,4 +1,4 @@
-import { DEFAULT_PROVIDER } from '$lib/providerWord';
+import { DEFAULT_PROVIDER } from '../../../routes/appointments/providerWord';
 
 /** The site's word for the provider, as it stands mid-sentence: a role word has no capital there. */
 const inSentence = (word: string) => word.charAt(0).toLowerCase() + word.slice(1);

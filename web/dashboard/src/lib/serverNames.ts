@@ -91,6 +91,12 @@ export function inEnglish<T>(data: T, names: Names, samples = true): T {
 	return walk(data, false, false) as T;
 }
 
+/** A module's translations of the labels its crate sends: only the language in use is read. */
+const MODULE_NAMES_EN = import.meta.glob<Record<string, string>>('../routes/*/names/en.json', { import: 'default' });
+const MODULE_NAMES_PT = import.meta.glob<Record<string, string>>('../routes/*/names/pt.json', { import: 'default' });
+const moduleNames = async (found: Record<string, () => Promise<Record<string, string>>>) =>
+	Object.assign({}, ...(await Promise.all(Object.values(found).map((load) => load()))));
+
 let base: Promise<string | undefined> | undefined;
 
 /** The site's language, asked once a page load; a failed question is asked again. */
@@ -110,8 +116,12 @@ function siteLanguage(ask: () => Promise<{ language?: string }>): Promise<string
 export async function named<T>(path: string, data: T, info: () => Promise<{ language?: string }>): Promise<T> {
 	if (!DEFINITIONS.includes(path)) return data;
 	const [names, language] = await Promise.all([import('$lib/messages/en/server-names.json'), siteLanguage(info)]);
+	// A module's own names (routes/<module>/names/<language>.json) lie over the shared ones.
+	const english = { ...names.default, ...(await moduleNames(MODULE_NAMES_EN)) };
 	// Portuguese lays its own names over the English ones: a name it lacks shows in English, never Persian.
 	const dictionary =
-		LOCALE === 'pt' ? { ...names.default, ...(await import('$lib/messages/pt/server-names.json')).default } : names.default;
+		LOCALE === 'pt'
+			? { ...english, ...(await import('$lib/messages/pt/server-names.json')).default, ...(await moduleNames(MODULE_NAMES_PT)) }
+			: english;
 	return inEnglish(data, dictionary, language !== undefined && language !== 'fa');
 }

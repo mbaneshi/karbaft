@@ -10,7 +10,7 @@
 	import { may, session } from '$lib/session.svelte';
 	import { isForeign } from '$lib/money';
 	import { MONEY } from '$lib/messages/money';
-	import { SALES } from '$lib/messages/sales';
+	import { SALES } from './messages';
 	import FirstContact from './FirstContact.svelte';
 	import Offer from './Offer.svelte';
 	import { applyEdit, editOf, editValid, stepChange, stepOff, type Deal } from './logic';

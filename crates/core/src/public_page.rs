@@ -7,6 +7,19 @@ use serde_json::Value;
 use std::collections::BTreeMap;
 use std::{future::Future, pin::Pin};
 
+/// Slugs are `^[a-z0-9-]{1,60}$`: page and module addresses follow it.
+pub(crate) fn slug_ok(slug: &str) -> bool {
+    (1..=60).contains(&slug.len())
+        && slug
+            .bytes()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
+}
+
+/// Slugs the public router owns: no page and no module address may take one.
+pub(crate) const RESERVED: [&str; 10] = [
+    "admin", "v1", "static", "blog", "f", "healthz", "plans", "ar", "en", "fa",
+];
+
 /// What a loader gets: the address parameters and the query string.
 #[derive(Debug, Clone, Default)]
 pub struct PageInput {

@@ -20,7 +20,7 @@ import * as mods from '$lib/api/modules';
 import type { EntityRow, ModuleInfo } from '$lib/types';
 import { NO_FILTERS, applyEdit, deals, editOf, editValid, missingOwnerOrAction, distinct, dueState, fold, lastActivities, matches, sortDeals, stageCounts, stepChange, stepOff } from './logic';
 import { menu } from './menu';
-import { SALES } from '$lib/messages/sales';
+import { SALES } from './messages';
 import { MONEY } from '$lib/messages/money';
 import Sales from './+page.svelte';
 import opportunitySchema from './opportunity.schema.json';

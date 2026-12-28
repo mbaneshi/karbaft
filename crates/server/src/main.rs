@@ -1321,12 +1321,16 @@ async fn pages_flatten(
         eprintln!("dry run: nothing written");
     }
     // A saved piece is never edited: the ones that still hold the keys keep this from being a clean way back.
-    if tool == "unstyle" {
-        let keys: Vec<String> = only
-            .unwrap_or_default()
-            .split(',')
-            .map(str::to_owned)
-            .collect();
+    if tool == "unstyle" || tool == "unmotion" {
+        // unmotion is the back-out of the two motion keys: the same check.
+        let keys: Vec<String> = if tool == "unmotion" {
+            vec!["enter".to_owned(), "hover".to_owned()]
+        } else {
+            only.unwrap_or_default()
+                .split(',')
+                .map(str::to_owned)
+                .collect()
+        };
         let held = karb_server::pages_cli::pieces_holding(&state, &keys).await?;
         if !held.is_empty() {
             let names: Vec<String> = held

@@ -6,7 +6,7 @@ use karb_core::sdk::json;
 use karb_core::site::PageDoc;
 use karb_core::site::change::{ChangeOp, apply_tree};
 use karb_core::site::node::{
-    PLACE_STYLE, STYLE_KEYS, Style, page_accepts, style_allowed, style_schema,
+    PLACE_STYLE, STYLE_KEYS, Style, WRITES_PLACE_KEYS, page_accepts, style_allowed, style_schema,
 };
 use karb_core::theme::scale::{Responsive, Span, SpanRows, Stay};
 use serde_json::Value;
@@ -34,7 +34,13 @@ fn the_kind_has_three_members_and_no_other_form_changes() {
     assert_eq!(PLACE_STYLE, ["span", "span_rows", "stay"]);
     assert_eq!(&STYLE_KEYS[20..], PLACE_STYLE);
     let s = style_schema();
-    assert_eq!(s["place"]["x-order"], json!(PLACE_STYLE));
+    // While the keys are only read there is no form to set them with.
+    let form = if WRITES_PLACE_KEYS {
+        json!(PLACE_STYLE)
+    } else {
+        json!(null)
+    };
+    assert_eq!(s["place"]["x-order"], form);
     for form in ["block", "motion"] {
         for k in PLACE_STYLE {
             assert!(s[form]["properties"].get(k).is_none(), "{form} {k}");

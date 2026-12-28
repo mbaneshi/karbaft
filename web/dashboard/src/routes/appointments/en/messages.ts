@@ -1,5 +1,5 @@
 /** English twin of routes/appointments/messages.ts (same shape). */
-import { DEFAULT_PROVIDER } from '$lib/providerWord';
+import { DEFAULT_PROVIDER } from '../../../routes/appointments/providerWord';
 
 export const APPT = {
 	title: 'Appointments',

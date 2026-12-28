@@ -44,8 +44,95 @@ export class Problem extends Error {
 	}
 }
 
-/** One API call: JSON in, JSON out, a `Problem` on any non-2xx. */
-export async function request<T>(method: string, path: string, body?: unknown, signal?: AbortSignal): Promise<T> {
+/**
+ * How many writes have been made (started or finished) since the page opened. A POST, PUT, PATCH or
+ * DELETE counts, unless its caller says it only reads (`read`: a command that is a question).
+ * An answer kept from before a write may be out of date; one kept from after the last write is not.
+ */
+let writes = 0;
+export const writeCount = () => writes;
+
+/** Answers kept until the next write, by name (`keepUntilWrite`). */
+const kept = new Map<string, { at: number; since: number; answer: Promise<unknown> }>();
+
+/**
+ * How long a kept answer may be used, at the most. THIS page knows only its own writes. The
+ * assistant, a second tab, a colleague, or the control room can switch a module on, change the
+ * site's name or its settings schema without this page seeing it, so a kept answer is also dropped
+ * when the tab becomes visible again, and never older than this.
+ */
+const KEPT_FOR_MS = 60_000;
+if (typeof document !== 'undefined') {
+	document.addEventListener('visibilitychange', () => {
+		if (document.visibilityState === 'visible') kept.clear();
+	});
+}
+
+/**
+ * An answer that does not change unless something is written (the site's modules, its name, the
+ * schema of its settings): asked for ONCE and handed to every part that needs it, each with a copy
+ * of its own, until the next write. A write is any POST, PUT, PATCH or DELETE that is not marked as
+ * only a read, so a module switched on or off, a sign-in and a saved setting all make the next
+ * ask go to the server. A failed ask is not kept. Reads that CHANGE on their own (counts, lists
+ * that others edit) must not use this: they are asked each time. Everybody gets a copy, the first
+ * asker too, so one part changing its object changes nobody else's.
+ */
+export async function keepUntilWrite<T>(name: string, load: () => Promise<T>): Promise<T> {
+	const held = kept.get(name);
+	if (held && held.at === writes && Date.now() - held.since < KEPT_FOR_MS) return structuredClone(await held.answer) as T;
+	const mine = { at: writes, since: Date.now(), answer: load() as Promise<unknown> };
+	kept.set(name, mine);
+	mine.answer.catch(() => {
+		if (kept.get(name) === mine) kept.delete(name);
+	});
+	return structuredClone(await mine.answer) as T;
+}
+
+/** Drop a kept answer (a part that needs a fresh one on purpose, or a test). */
+export const forgetKept = (name: string) => void kept.delete(name);
+
+/**
+ * GETs under way, by address, with the write count they began at: a second ask for the same address
+ * rides on the first ONLY if no write has happened since the first began (an ask made after a write
+ * must see the write, so it asks anew).
+ */
+const underway = new Map<string, { at: number; answer: Promise<unknown> }>();
+
+/** What a call may say about itself. */
+export interface CallOptions {
+	/** A POST that only reads (a command that answers a question): it is not a write. */
+	read?: boolean;
+}
+
+/**
+ * One API call: JSON in, JSON out, a `Problem` on any non-2xx. EVERY call of the dashboard goes
+ * through here, so this is where a question asked twice at once is asked once: while a GET for an
+ * address is under way (no abort signal on it) and no write has happened since it began, another
+ * GET for the same address gets that answer, and no second request leaves. EVERY asker gets a copy
+ * of its own. A part that needs a fresh answer on purpose asks after the first has come back.
+ */
+export function request<T>(method: string, path: string, body?: unknown, signal?: AbortSignal, options?: CallOptions): Promise<T> {
+	const write = method !== 'GET' && !options?.read;
+	if (write) writes++;
+	if (method === 'GET' && body === undefined && !signal) {
+		const running = underway.get(path);
+		if (running && running.at === writes) return (running.answer as Promise<T>).then((v) => structuredClone(v));
+		const mine = { at: writes, answer: send<T>(method, path, body, signal) as Promise<unknown> };
+		underway.set(path, mine);
+		const done = () => {
+			if (underway.get(path) === mine) underway.delete(path);
+		};
+		mine.answer.then(done, done);
+		return (mine.answer as Promise<T>).then((v) => structuredClone(v));
+	}
+	const call = send<T>(method, path, body, signal);
+	if (!write) return call;
+	const after = () => void writes++;
+	call.then(after, after);
+	return call;
+}
+
+async function send<T>(method: string, path: string, body?: unknown, signal?: AbortSignal): Promise<T> {
 	const res = await fetch(path, {
 		method,
 		signal,
@@ -83,7 +170,7 @@ export async function request<T>(method: string, path: string, body?: unknown, s
 	if (res.status === 204) return undefined as T;
 	const data = (await res.json()) as T;
 	// Definitions arrive with Persian names; an English dashboard says them in English.
-	return LATIN && method === 'GET' ? named(path, data, () => request('GET', '/v1/site/info')) : data;
+	return LATIN && method === 'GET' ? named(path, data, () => keepUntilWrite('site/info', () => request('GET', '/v1/site/info'))) : data;
 }
 
 /** Shown when fetch itself fails (offline, server restarting). */

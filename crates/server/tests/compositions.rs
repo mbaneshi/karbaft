@@ -934,3 +934,37 @@ async fn a_piece_saved_from_the_editor_is_accepted() {
         &["سلام", "room.svg", "ثابت"],
     );
 }
+
+#[tokio::test]
+async fn a_pack_piece_with_a_style_key_this_build_cannot_read_is_refused_by_name() {
+    let t = bare().await;
+    let mut bad = fixture("price_row", "lib_pack_key");
+    bad["variants"][0]["body"]["children"][0]["style"] = json!({"gapp": "m"});
+    let p = pack_with(vec![bad], vec![row("lib_pack_key", json!({"title": "x"}))]);
+    let e = pack::apply(&t.state, &p, &PackVars::default(), false)
+        .await
+        .unwrap_err();
+    let e = format!("{e:#}");
+    assert!(
+        e.contains("lib_pack_key") && e.contains("unknown field `gapp`"),
+        "{e}"
+    );
+    assert_eq!(count(&t, "site_composition").await, 0);
+}
+
+#[tokio::test]
+async fn composition_save_refuses_a_style_key_this_build_cannot_read() {
+    let t = setup().await;
+    let mut bad = fixture("price_row", "lib_save_key");
+    bad["variants"][0]["body"]["children"][0]["style"] = json!({"gap": "m", "gapp": "m"});
+    let e = t
+        .try_run("composition.save", json!({"piece": bad, "base_version": 0}))
+        .await
+        .unwrap_err();
+    let e = format!("{e:?}");
+    assert!(
+        e.contains("/data/variants/0/body/children/0/style") && e.contains("invalid"),
+        "refused by the schema, at the style: {e}"
+    );
+    assert_eq!(count(&t, "site_composition").await, 0);
+}

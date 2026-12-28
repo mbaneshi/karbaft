@@ -148,7 +148,7 @@ impl Entity for Composition {
         .fetch_optional(&mut *tx)
         .await?
         .flatten();
-        let p = before.and_then(|b| serde_json::from_str::<PieceDef>(&b).ok());
+        let p = before.and_then(|b| read_stored(&b).ok());
         let Some(p) = p else { return Ok(()) };
         anyhow::ensure!(
             !pinned(tx, &p.type_, p.version).await?,
@@ -222,7 +222,7 @@ pub async fn adopt_ops(
     conn: &mut SqliteConnection,
     type_: &str,
     to: u32,
-) -> anyhow::Result<Vec<crate::changeset::Op>> {
+) -> anyhow::Result<Vec<crate::changeset_op::Op>> {
     let mut by_page: Vec<(String, Vec<Value>)> = vec![];
     for u in uses(conn, type_)
         .await?
@@ -244,7 +244,7 @@ pub async fn adopt_ops(
             .await?;
         let input = json!({"page_id": page_id, "version": version, "ops": ops});
         let command = "page.change".to_owned();
-        out.push(crate::changeset::Op { command, input });
+        out.push(crate::changeset_op::Op { command, input });
     }
     Ok(out)
 }
@@ -265,13 +265,17 @@ async fn pinned(conn: &mut SqliteConnection, t: &str, version: u32) -> anyhow::R
 }
 
 async fn read_all(conn: &mut SqliteConnection) -> anyhow::Result<Vec<PieceDef>> {
-    let rows: Vec<String> = sqlx::query_scalar("SELECT data FROM site_composition ORDER BY id")
-        .fetch_all(&mut *conn)
-        .await?;
-    let read = |d: &String| match serde_json::from_str::<PieceDef>(d) {
+    let rows: Vec<(String, String)> =
+        sqlx::query_as("SELECT id, data FROM site_composition ORDER BY id")
+            .fetch_all(&mut *conn)
+            .await?;
+    let read = |(id, d): &(String, String)| match read_stored(d) {
         Ok(p) => Some(p),
         Err(e) => {
-            tracing::warn!(error = %e, "stored piece does not read; skipped");
+            // The row and where it failed: serde's own message can quote the
+            // piece's text, which does not belong in a log.
+            let (kind, line, column) = (e.classify(), e.line(), e.column());
+            tracing::warn!(row = %id, ?kind, line, column, "stored piece does not read; skipped");
             None
         }
     };
@@ -521,4 +525,44 @@ pub fn commands(store: &EntityStore, defs: &[Arc<EntityDef>]) -> Vec<Box<dyn Era
         def: def.clone(),
     };
     vec![Box::new(Save(s())), Box::new(Remove(s()))]
+}
+
+/// A STORED piece, read leniently like a stored page: a style key this binary cannot read is
+/// dropped alone (with a warning), never the piece. A piece somebody writes (composition.save,
+/// a pack, a proposal) is not read here: `PieceDef` itself stays strict.
+pub fn read_stored(raw: &str) -> Result<PieceDef, serde_json::Error> {
+    fn walk(n: &mut Value) {
+        let emptied = match n.get_mut("style") {
+            Some(Value::Object(style)) => {
+                let bad: Vec<String> =
+                    crate::site::node::unread_keys(&Value::Object(style.clone()))
+                        .into_iter()
+                        .map(|(k, _)| k.clone())
+                        .collect();
+                for k in bad {
+                    tracing::warn!(key = %k, "a style key this version cannot read; dropped alone");
+                    style.remove(&k);
+                }
+                style.is_empty()
+            }
+            _ => false,
+        };
+        // Nothing left reads as no style, as on a stored page, not as an empty one.
+        if emptied && let Some(o) = n.as_object_mut() {
+            o.remove("style");
+        }
+        n.get_mut("children")
+            .and_then(Value::as_array_mut)
+            .into_iter()
+            .flatten()
+            .for_each(walk);
+    }
+    let mut v: Value = serde_json::from_str(raw)?;
+    let bodies = v.get_mut("variants").and_then(Value::as_array_mut);
+    bodies
+        .into_iter()
+        .flatten()
+        .filter_map(|x| x.get_mut("body"))
+        .for_each(walk);
+    serde_json::from_value(v)
 }

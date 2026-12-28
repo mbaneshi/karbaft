@@ -1627,7 +1627,7 @@ async fn seed_place(dir: &Path) -> PathBuf {
     let a = json!({"sections": [{"blocks": [{"id": "g", "type": "grid", "props": {},
         "style": {"columns": {"base": "1", "tablet": "2"}}, "children": [
         {"id": "x", "type": "paragraph", "props": {"text": "یک"},
-            "style": {"span": "2", "span_rows": "2", "stay": "on", "space_after": "l"}},
+            "style": {"space_after": "l"}},
         {"id": "y", "type": "paragraph", "props": {"text": "دو"}}]}]}]});
     let b = json!({"sections": [{"blocks": [{"id": "t", "type": "text", "props": {"markdown": "یک"}}]}]});
     for (slug, doc) in [("a", a), ("b", b)] {
@@ -1638,6 +1638,18 @@ async fn seed_place(dir: &Path) -> PathBuf {
             .await
             .unwrap();
     }
+    // This release only reads the place keys: planted, as a build that wrote
+    // them left the row.
+    let style = r#"{"span":"2","span_rows":"2","stay":"on","space_after":"l"}"#;
+    sqlx::query(
+        "UPDATE site_page SET data = json_set(data,
+         '$.doc.sections[0].blocks[0].children[0].style', json(?))
+         WHERE json_extract(data, '$.slug') = 'a'",
+    )
+    .bind(style)
+    .execute(&state.pool)
+    .await
+    .unwrap();
     state.pool.close().await;
     cfg
 }
@@ -1726,7 +1738,7 @@ async fn seed_place_with_a_piece(dir: &Path) -> PathBuf {
         "region": "page",
         "schema": {"type": "object", "additionalProperties": false, "properties": {}},
         "variants": [{"id": "card", "label": "کارت", "body": {
-            "id": "box", "type": "box", "props": {}, "style": {"span": "2", "space_after": "l"},
+            "id": "box", "type": "box", "props": {}, "style": {"space_after": "l"},
             "children": [{"id": "h", "type": "heading", "props": {"text": "x", "level": 3}}]}}],
         "slots": [], "fixtures": [{}]
     });
@@ -1739,6 +1751,13 @@ async fn seed_place_with_a_piece(dir: &Path) -> PathBuf {
         )
         .await
         .unwrap();
+    sqlx::query(
+        "UPDATE site_composition SET data = json_set(data, '$.variants[0].body.style', json(?))",
+    )
+    .bind(r#"{"span":"2","space_after":"l"}"#)
+    .execute(&state.pool)
+    .await
+    .unwrap();
     state.pool.close().await;
     cfg
 }
@@ -1849,4 +1868,50 @@ async fn data_import_loads_a_locked_module() {
     let file = dir.path().join("in.jsonl");
     std::fs::write(&file, format!("{}\n", licence_line("1", "cost"))).unwrap();
     data_import(&cfg, "licenses.import", &file).success();
+}
+
+#[tokio::test]
+async fn unmotion_names_a_saved_piece_that_holds_a_motion_key() {
+    use serde_json::json;
+    let _one = ONE.lock().await;
+    let dir = tempfile::tempdir().unwrap();
+    let cfg = seed_motion(dir.path()).await;
+    let (_app, state) = build_app(Config::load(&cfg).unwrap()).await.unwrap();
+    let mut actor = Actor::system();
+    actor.perms = vec!["page:write".into()];
+    let ctx = Ctx {
+        lang: None,
+        actor,
+        clock: Arc::new(SystemClock),
+        ids: Arc::new(UuidV7),
+        cause: None,
+    };
+    let piece = json!({
+        "type": "lib_rising_card", "version": 1, "label": "کارت", "hint": "", "description": "",
+        "region": "page",
+        "schema": {"type": "object", "additionalProperties": false, "properties": {}},
+        "variants": [{"id": "card", "label": "کارت", "body": {
+            "id": "box", "type": "box", "props": {}, "style": {"enter": "rise"},
+            "children": [{"id": "h", "type": "heading", "props": {"text": "x", "level": 3}}]}}],
+        "slots": [], "fixtures": [{}]
+    });
+    state
+        .commands
+        .run(
+            &ctx,
+            "composition.save",
+            json!({"piece": piece, "base_version": 0}),
+        )
+        .await
+        .unwrap();
+    state.pool.close().await;
+    let out = karb()
+        .args(["pages", "unmotion", "--config"])
+        .arg(&cfg)
+        .output()
+        .unwrap();
+    let err = String::from_utf8_lossy(&out.stderr);
+    assert!(!out.status.success(), "a piece still holds a key: {err}");
+    assert!(err.contains("lib_rising_card v1 (enter)"), "{err}");
+    assert_eq!(String::from_utf8_lossy(&out.stdout), "page a: unmotion 2\n");
 }

@@ -6,7 +6,7 @@
 	import { faDigits } from '$lib/components/digits';
 	import { jalali, jalaliDay } from '$lib/jalali';
 	import { problemMessage } from '$lib/messages';
-	import { SALES } from '$lib/messages/sales';
+	import { SALES } from '../messages';
 	import type { EntityInfo, EntityRow } from '$lib/types';
 	import { crmInfo, enumLabels, listAll, siteTz } from '../../crm/data';
 	import { shownStages, stageLabel } from '../../crm/logic';

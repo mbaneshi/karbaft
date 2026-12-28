@@ -18,6 +18,15 @@ await Promise.all(
 /** Files whose Portuguese is deliberately not written: our own control-room screens, no customer sees them. */
 const EXEMPT = new Set(['lib/messages/fleet.ts']);
 
+/**
+ * Files whose Portuguese is known to be missing, and why, so the gap is a decision and not an oversight.
+ * The baseline below still stops it from growing; an entry here must still be missing, or it is stale (a test).
+ */
+const KNOWN_GAPS: Record<string, string> = {
+	'lib/messages/charges.ts':
+		'charges is a rial-only screen set (routes/charges/menu.ts: currencies = [\'IRR\']), so a site that shows euro never lists it; translate when a Portuguese site needs it (28 Dec: no translation now)'
+};
+
 type Tree = Record<string, unknown>;
 const isTree = (v: unknown): v is Tree => v !== null && typeof v === 'object' && !Array.isArray(v);
 
@@ -75,6 +84,14 @@ describe('Portuguese twins', () => {
 			console.info('Lower the baseline: ' + JSON.stringify(Object.fromEntries(files.map((f) => [f, rows[f].missing]))));
 		}
 		expect(total).toBeGreaterThan(0);
+	});
+
+	it('every known gap is still a gap, with its reason', () => {
+		for (const [f, why] of Object.entries(KNOWN_GAPS)) {
+			expect(rows[f], `${f} is not a message file any more`).toBeDefined();
+			expect(rows[f].missing, `${f} now has all its Portuguese: remove it from KNOWN_GAPS (${why})`).toBeGreaterThan(0);
+			expect(why.length).toBeGreaterThan(20);
+		}
 	});
 
 	it('has no Portuguese key that English lacks (a typo would never show)', () => {

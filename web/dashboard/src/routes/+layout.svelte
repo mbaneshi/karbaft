@@ -18,7 +18,6 @@
 	import { schema } from '$lib/api/settings';
 	import { conversations } from '$lib/api/agent';
 	import { siteInfo } from '$lib/api/site';
-	import { closedHere } from '$lib/money';
 	import { MONEY } from '$lib/messages/money';
 	import { BitsConfig } from 'bits-ui';
 	import { applyLocale, DIR } from '$lib/i18n';
@@ -27,7 +26,7 @@
 	import ErrorPanel from '$lib/components/ErrorPanel.svelte';
 	import { colorMode } from '$lib/components/mode.svelte';
 	import type { Crumb } from '$lib/components/types';
-	import { buildMenu, currentEntry, routeMenus, type MenuContext } from '$lib/menu';
+	import { buildMenu, closedHere, currentEntry, routeMenus, type MenuContext } from '$lib/menu';
 	import { problemMessage } from '$lib/messages';
 	import { KIT } from '$lib/messages/kit';
 
