@@ -56,6 +56,7 @@ One file, `shop.spec.ts`, 8 lines: `open()` holds the font until the page has be
   picture, 6 of 6 for five orders. With a fixed address the strip is gone. Counts as 0.
 - **look-soft-karbaft, not found.** The edge of the moon in the header, 30 pixels. Seen once, in one full render of dev; then 0 of 148 (quiet, busy, new browser each time, late
   icon, late font, and 60 inside a run of the whole suite).
+  Added later: the same 29 pixels once on look-civic-karbaft, again in a full run only. So it moves between the looks and seems to need the whole suite beside it.
 
 ## 5. The pictures that can cost a run
 
