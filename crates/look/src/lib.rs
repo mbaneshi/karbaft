@@ -7,3 +7,6 @@ pub mod finding;
 pub mod free;
 pub mod readable;
 pub mod see_through;
+mod style_use;
+
+pub use style_use::StyleUse;
