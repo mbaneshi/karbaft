@@ -63,3 +63,12 @@ No part has fewer tests than on v0.18.46.
 
 Not run again: the tree of f62beb101aaab253cf35b6b01c659ef3ece5ab2b is 631c503b13cd0b9d5db16dcb1e9c345a826c131c, the tree of
 8cd97d6a (v0.18.47) above, run 22 of 22 green (`check-results/<tree>/steward-worker-3/23991-1798463557`).
+
+## v0.18.48 (#1486), before it is merged
+
+| commit | tree | result | results |
+|---|---|---|---|
+| 7d448a38 (contains dev f62beb101) | bf5b392f2d8b3f512a5c831e98c90858411ff3bb | 22 of 22 green, one run, 3374 s | `check-results/<tree>/steward-worker-3/3326-1798471110` |
+
+No part has fewer tests than on v0.18.47. The head before it, 2df58b03 (tree 7ff6b797), was not judged: it did not contain
+the dev tip, and the one-minute run of it was stopped when the head changed (reason published).
