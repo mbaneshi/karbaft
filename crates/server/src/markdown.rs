@@ -321,6 +321,41 @@ fn isolate_all<'a>(events: Vec<Event<'a>>) -> Vec<Event<'a>> {
     out
 }
 
+/// The text of the first paragraph outside lists, quotes and tables, cut at
+/// a word boundary to at most `max` characters (then "…"). Raw HTML and
+/// images add nothing.
+pub(crate) fn first_paragraph(md: &str, max: usize) -> String {
+    let mut depth = 0usize;
+    let mut inside = false;
+    let mut image = false;
+    let mut out = String::new();
+    for ev in Parser::new_ext(md, Options::ENABLE_TABLES | Options::ENABLE_STRIKETHROUGH) {
+        match ev {
+            Event::Start(Tag::List(_) | Tag::BlockQuote(_) | Tag::Table(_)) => depth += 1,
+            Event::End(TagEnd::List(_) | TagEnd::BlockQuote(_) | TagEnd::Table) => depth -= 1,
+            Event::Start(Tag::Paragraph) if depth == 0 => inside = true,
+            Event::End(TagEnd::Paragraph) if inside => {
+                inside = false;
+                if !out.trim().is_empty() {
+                    break;
+                }
+            }
+            Event::Start(Tag::Image { .. }) => image = true,
+            Event::End(TagEnd::Image) => image = false,
+            Event::Text(t) | Event::Code(t) if inside && !image => out.push_str(&t),
+            Event::SoftBreak | Event::HardBreak if inside => out.push(' '),
+            _ => {}
+        }
+    }
+    let out = out.split_whitespace().collect::<Vec<_>>().join(" ");
+    let Some((end, _)) = out.char_indices().nth(max) else {
+        return out;
+    };
+    let head = &out[..end];
+    let head = head.rsplit_once(' ').map_or(head, |(h, _)| h);
+    format!("{head}…")
+}
+
 pub fn markdown_to_html(md: &str) -> String {
     let (md, cut) = if md.len() > MAX_BYTES {
         let mut end = MAX_BYTES;

@@ -58,6 +58,7 @@ pub const PT: &[(&str, &str)] = &[
     ("not_found_text", "Voltar à página inicial"),
     ("blog_title", "Blogue"),
     ("no_posts", "Ainda não há artigos publicados."),
+    ("all_posts", "Todos os artigos"),
     ("bk_closed_t", "A marcação não está disponível"),
     (
         "bk_closed_m",
