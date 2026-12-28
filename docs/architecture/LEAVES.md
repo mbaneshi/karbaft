@@ -2,36 +2,64 @@
 
 A direction, no leave to move anything: every move is asked for on its own ([`KERNEL.md`](../../KERNEL.md)).
 
-Two numbers per row. **Lines**: what is still at the old place. **Doors**: names the row uses that a module may not use, that is kernel names outside `core::sdk` and names of server files in another row. A row is done only when both are zero: code moved to a new folder that still reaches back through closed doors has moved in name only.
+## What the words mean
 
-`scripts/leaves-map` counts both and refuses a file that stands in no row or in two. `--doors ROW` lists the doors of a row. A name reached through a method or a macro is not seen, so doors is a lower bound. Not counted either: who calls the row from outside. `shop_facts.rs` needs no closed door, yet the server calls it to read the shop's own tables, and that call has to go too.
+- **Lines**: what is still at the old place.
+- **Doors**: names the row uses that a module may not use, that is kernel names outside `core::sdk` and names of server files in another row.
+- **Calls**: names of the row that files outside it use, each once per file.
 
-Nothing runs the script by itself yet; the numbers are those of the day they were last written.
+A row is done only when lines and doors are both zero: code moved to a new folder that still reaches back through closed doors has moved in name only. Calls say what a move breaks for others: each needs a door of its own first.
 
-| Row | Where it goes | Lines | Doors |
-|---|---|---|---|
-| Booking | the `appointments` module | 1,727 | 23 |
-| Shop | the `shop` module | 94 | 0 |
-| Content plan | the `content` module | 532 | 9 |
-| Offers and demo links | the `crm` module | 179 | 8 |
-| Tasks and colleagues' work | the `work` module | 226 | 6 |
-| Studio | the `studio` module | 619 | 18 |
-| Keys and MCP | the `mcp` module | 1,438 | 17 |
-| Search engines | the `seo` module | 435 | 9 |
-| Control room | the `fleet` module | 2,616 | 23 |
-| Agent and brief | a consumer of the kernel: the agent loop | 7,252 | 107 |
-| Page builder and look | a shared program | 18,837 | 85 |
-| Visitor numbers | a shared program | 2,845 | 9 |
-| Members and plans | a shared program | 3,286 | 49 |
-| Sign-in and staff | a shared program | 2,200 | 43 |
-| Files | a shared program | 4,233 | 32 |
-| Languages | a shared program | 2,591 | 37 |
-| Notices and inbox | a shared program | 747 | 21 |
-| Wallet's shop front | a shared program | 232 | 15 |
-| Packs and samples | a tool beside the server | 5,694 | 39 |
-| Dashboard shell | a shared program | 5,456 | 65 |
-| Stays: server | the program that starts, listens and hands out | 7,945 | – |
-| Stays: kernel | the eleven parts and what they stand on | 21,349 | – |
+**A shared program** (proposed by F and 5, the founder confirms) is a crate of its own, always built in, not switchable per site, that uses only what the kernel offers in public. What can be switched off is a module.
+
+- It registers through the same doors as a module. It has no private way to register, and the server does not know its name except in the build list.
+- It depends on no module.
+- A module reaches it only through a declared contract, and those names are counted; otherwise every shared program becomes a second `core::sdk`. No such crate exists today, so nothing counts them yet.
+
+## How it is held
+
+[`leaves_map.rs`](../../crates/core/tests/leaves_map.rs) counts all three and runs in `scripts/boundary-check`. It is red when a file stands in no row or in two, and when lines or doors rise above the one written here. A rise that must be is written here with `UPDATE_LEAVES=1 scripts/boundary-check`, and its reason in the same commit: `Raises: leaves:<row>:<lines|doors> old -> new: why`. Calls are written down, not limited. A number falls because code left; moving lines about only to make it fall is no progress.
+
+`LEAVES_ROW="Booking" cargo test -p karb-core --test leaves_map -- --nocapture` lists the doors and the calls of a row. A name reached through a method or a macro is not seen, so doors and calls are lower bounds.
+
+## The rows
+
+| Row | Where it goes | Lines | Doors | Calls |
+|---|---|---|---|---|
+| Booking | the `appointments` module | 1,727 | 23 | 18 |
+| Shop | the `shop` module | 94 | 0 | 5 |
+| Content plan | the `content` module | 532 | 9 | 3 |
+| Offers and demo links | the `crm` module | 179 | 8 | 2 |
+| Tasks and colleagues' work | the `work` module | 226 | 6 | 3 |
+| Studio | the `studio` module | 619 | 18 | 0 |
+| Keys and MCP | the `mcp` module | 1,438 | 17 | 5 |
+| Search engines | the `seo` module | 435 | 9 | 5 |
+| Control room | the `fleet` module | 2,616 | 23 | 8 |
+| Agent and brief | a consumer of the kernel: the agent loop | 7,252 | 107 | 37 |
+| Page builder and look | a shared program | 18,837 | 87 | 247 |
+| Visitor numbers | a shared program | 2,845 | 9 | 8 |
+| Members and plans | a shared program | 3,286 | 49 | 19 |
+| Sign-in and staff | a shared program | 2,200 | 43 | 50 |
+| Files | a shared program | 4,233 | 32 | 26 |
+| Languages | a shared program | 2,591 | 37 | 71 |
+| Notices and inbox | a shared program | 747 | 21 | 37 |
+| Wallet's shop front | a shared program | 232 | 15 | 5 |
+| Packs and samples | a tool beside the server | 5,694 | 39 | 39 |
+| Dashboard shell | a shared program | 5,456 | 65 | 17 |
+| Stays: server | the program that starts, listens and hands out | 7,945 | – | – |
+| Stays: kernel | the eleven parts and what they stand on | 21,349 | – | – |
+
+## Order of the moves
+
+Proposed by F and 5. Each move still needs the founder's own yes.
+
+1. The door with its new names (branch `refactor/owner-work-train`).
+2. **Shop.** The file needs no closed door; it waits for its callers. Five calls in four files today: `api/onboarding.rs` twice, `brief.rs`, `pack.rs`, `readiness.rs`. With the door (`02d73102b`) those of `brief.rs` and `readiness.rs` are gone.
+3. P1 (as `NOW.md` on the branch `supervisor` names it), then the buyer's limits in `action.rs` and `forms.rs`. They are the shop's, but stand in the row "Page builder and look" because the files do. The shop's file does not wait for them.
+4. **Offers, tasks, search engines.** The calls agree with this order: 2, 3 and 5. Two things to know first:
+   - Tasks uses a closed door into booking (`booking_facts.rs: unconfirmed_bookings`), so booking has to answer that question through a door before tasks can leave.
+   - Offers and search engines use the server's own web parts (`AppState`, `server_error`), which no module may use today.
+5. **Booking**, after P1: 23 doors and 18 calls.
 
 ## Files
 
