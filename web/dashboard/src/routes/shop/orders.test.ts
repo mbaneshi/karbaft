@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('$app/navigation', () => ({ goto: vi.fn() }));
 vi.mock('$lib/api/entities', async (orig) => {
@@ -8,9 +8,11 @@ vi.mock('$lib/api/entities', async (orig) => {
 });
 vi.mock('$lib/api/commands', () => ({ runCommand: vi.fn() }));
 vi.mock('$lib/api/auth', () => ({ me: vi.fn() }));
+vi.mock('$lib/api/site', () => ({ siteInfo: vi.fn() }));
 
 import { Problem } from '$lib/api';
 import * as auth from '$lib/api/auth';
+import * as site from '$lib/api/site';
 import * as commands from '$lib/api/commands';
 import * as entities from '$lib/api/entities';
 import type { EntityRow, Revision } from '$lib/types';
@@ -417,20 +419,56 @@ describe('the order page', () => {
 		expect(names(scope)).toEqual(buttons);
 	});
 
-	it('records the money returned with today, or that none came', async () => {
+	/** Opens the dialog of money given back, on a device in Los Angeles. */
+	async function returning(at: string, zone: string | null) {
+		vi.useFakeTimers({ toFake: ['Date'] });
+		vi.setSystemTime(new Date(at));
+		if (zone) vi.mocked(site.siteInfo).mockResolvedValue({ timezone: zone } as never);
+		else vi.mocked(site.siteInfo).mockRejectedValue(new Error('no'));
 		const scope = await show({ state: 'cancelled', payment_state: 'claimed', cancel_reason: 'x' });
+		vi.mocked(commands.runCommand).mockReset();
 		vi.mocked(commands.runCommand).mockResolvedValue({});
 		scope.getByRole('button', { name: ORDERS.returnMoney }).click();
-		(await screen.findByRole('button', { name: ORDERS.returnYes })).click();
-		await waitFor(() =>
-			expect(commands.runCommand).toHaveBeenCalledWith('shop_order.close_money', {
-				id: 'o1',
-				outcome: 'returned',
-				day: expect.stringMatching(/^\d{4}-\d\d-\d\d$/),
-				seen_state: 'cancelled',
-				seen_payment: 'claimed'
-			})
-		);
+		const yes = await screen.findByRole('button', { name: ORDERS.returnYes });
+		await new Promise((done) => setTimeout(done));
+		yes.click();
+	}
+
+	describe('the day money is given back is the site’s, not the device’s', () => {
+		beforeAll(() => {
+			vi.stubEnv('TZ', 'America/Los_Angeles');
+			// The stub must reach Date, or these cases prove nothing.
+			expect(new Date('2026-12-28T12:00:00Z').getTimezoneOffset()).toBe(480);
+		});
+		afterAll(() => void vi.unstubAllEnvs());
+		afterEach(() => void vi.useRealTimers());
+
+		// A minute before and after midnight in Tehran and in Lisbon.
+		for (const [zone, at, day] of [
+			['Asia/Tehran', '2026-12-28T20:29:00Z', '2026-12-28'],
+			['Asia/Tehran', '2026-12-28T20:31:00Z', '2026-12-29'],
+			['Europe/Lisbon', '2026-06-30T22:59:00Z', '2026-06-30'],
+			['Europe/Lisbon', '2026-06-30T23:01:00Z', '2026-07-01']
+		] as const) {
+			it(`on a site in ${zone} at ${at} it is ${day}`, async () => {
+				await returning(at, zone);
+				await waitFor(() =>
+					expect(commands.runCommand).toHaveBeenCalledWith('shop_order.close_money', {
+						id: 'o1',
+						outcome: 'returned',
+						day,
+						seen_state: 'cancelled',
+						seen_payment: 'claimed'
+					})
+				);
+			});
+		}
+
+		it('is asked for, and nothing is sent, when the time zone cannot be read', async () => {
+			await returning('2026-12-28T21:30:00Z', null);
+			await screen.findByText(ORDERS.dayWrong);
+			expect(commands.runCommand).not.toHaveBeenCalled();
+		});
 	});
 
 	it('a move refused as no longer possible is said in words and the order is read again', async () => {
