@@ -2,6 +2,7 @@
 //! commands); the registry turns that into tables, guarded commands and
 //! settings groups, and tracks per-site enablement.
 
+use crate::address::{Address, Declared};
 use crate::auth::{Actor, ActorKind};
 use crate::clock::Clock;
 use crate::command::{Autonomy, Caller, Command, CommandError, Commands, ErasedCommand};
@@ -57,29 +58,8 @@ const RESERVED_TABLES: &[&str] = &[
 ];
 
 pub use crate::capability::Capabilities;
-
-#[derive(Debug, Clone, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct Manifest {
-    pub id: String,
-    pub version: String,
-    pub label: String,
-    pub kernel: String,
-    #[serde(default)]
-    pub requires: Vec<String>,
-    #[serde(default)]
-    pub provides: Vec<String>,
-    /// The modules whose rows this one's public pages show. While one of
-    /// them is locked, they are not shown ([`ModuleRegistry::shows`]).
-    #[serde(default)]
-    pub reads: Vec<String>,
-}
-
-fn is_identifier(s: &str) -> bool {
-    let mut chars = s.chars();
-    matches!(chars.next(), Some('a'..='z'))
-        && chars.all(|c| matches!(c, 'a'..='z' | '0'..='9' | '_'))
-}
+use crate::manifest::is_identifier;
+pub use crate::manifest::{AppMount, Manifest};
 
 /// `<id>_` for every module in `modules`: the table namespaces they own
 /// (ADR 0022), which no kernel migration may create a table under.
@@ -118,15 +98,9 @@ type DbCommand = Box<dyn FnOnce(Db) -> Box<dyn ErasedCommand> + Send>;
 type DbWaits = Box<dyn FnOnce(Db) -> crate::owner_work::Waits + Send>;
 type DbReadiness = Box<dyn FnOnce(Db) -> Arc<dyn crate::owner_work::Readiness> + Send>;
 
-/// A built browser app served under `/<prefix>/` from the directory the site
-/// config names in `[apps] <module id>` (ADR 0027).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct AppMount {
-    pub prefix: &'static str,
-}
-
 pub struct ModuleBuilder {
     module: String,
+    addresses: Vec<Declared>,
     entities: Vec<EntityDef>,
     settings: Vec<SettingsDecl>,
     commands: Vec<Box<dyn ErasedCommand>>,
@@ -221,6 +195,11 @@ impl ModuleBuilder {
     /// A page on the public site (ADR 0026); checked at boot.
     pub fn public_page(&mut self, page: PublicPage) {
         self.pages.push(page);
+    }
+
+    /// An address the module answers ([`crate::address`]).
+    pub fn address<A: Address>(&mut self, address: A) {
+        self.addresses.push(Declared::of(Arc::new(address)));
     }
 
     /// A place for a built browser app (ADR 0027); checked at boot.
@@ -509,6 +488,7 @@ struct ModuleInfo {
     built_in: bool,
     entities: Vec<Arc<EntityDef>>,
     settings: Vec<Value>,
+    addresses: Vec<Declared>,
     pages: Vec<PublicPage>,
     templates: Vec<(&'static str, &'static str)>,
     sitemaps: Vec<Sitemap>,
@@ -847,6 +827,7 @@ impl ModuleRegistry {
         let mut collected: Vec<Collected> = Vec::new();
         let mut ids = HashSet::new();
         let mut claimed = HashMap::new();
+        let mut routes = HashSet::new();
         let parts = built_in.iter().map(|m| (true, m));
         let parts = parts.chain(modules.iter().map(|m| (false, m)));
         for (index, (built_in, module)) in parts.enumerate() {
@@ -883,6 +864,7 @@ impl ModuleRegistry {
                 waiting: Vec::new(),
                 readiness: Vec::new(),
                 pages: Vec::new(),
+                addresses: Vec::new(),
                 templates: Vec::new(),
                 sitemaps: Vec::new(),
                 mounts: Vec::new(),
@@ -893,6 +875,13 @@ impl ModuleRegistry {
             };
             module.register(&mut builder);
             check_pages(&builder, &mut claimed)?;
+            let pages = builder.pages.iter().map(|p| p.path);
+            for path in pages.chain(builder.addresses.iter().map(|a| a.path)) {
+                ensure!(routes.insert(path), "{path} is declared twice");
+            }
+            for a in &builder.addresses {
+                ensure!(a.who.names_a_right(), "{} names no right", a.path);
+            }
             for b in &builder.blocks {
                 let (templates, sources) = (&builder.templates, &builder.sources);
                 crate::site::blocks::check_module_block(&manifest.id, b, templates, sources)?;
@@ -1087,6 +1076,7 @@ impl ModuleRegistry {
                 built_in,
                 entities,
                 settings,
+                addresses: builder.addresses,
                 pages: builder.pages,
                 templates: builder.templates,
                 sitemaps: builder.sitemaps,
@@ -1270,6 +1260,13 @@ impl ModuleRegistry {
     pub fn public_pages(&self) -> Vec<(String, PublicPage)> {
         let m = self.parts();
         m.flat_map(|m| m.pages.iter().map(|p| (m.manifest.id.clone(), *p)))
+            .collect()
+    }
+
+    /// Every module's addresses as `(module, address)`, enabled or not.
+    pub fn addresses(&self) -> Vec<(&str, &Declared)> {
+        let m = self.inner.modules.iter();
+        m.flat_map(|m| m.addresses.iter().map(|a| (m.manifest.id.as_str(), a)))
             .collect()
     }
 

@@ -540,6 +540,11 @@ impl Command for Preview {
     type Input = OfferId;
     type Output = Value;
 
+    /// Changes nothing, so the preview's address, a GET, may run it.
+    fn reads(&self) -> bool {
+        true
+    }
+
     async fn execute(&self, ctx: &Ctx, input: OfferId) -> Result<Value, CommandError> {
         person(ctx, Self::NAME)?;
         let mut snapshot = self.db.read().await?;
