@@ -2,6 +2,12 @@
 
 > **This page is on the branch `claude/trusting-cray-sgnwz2`, not on `dev`:** `git fetch origin claude/trusting-cray-sgnwz2 && git show FETCH_HEAD:docs/operations/2026-12-28-six-way-split.md`
 >
+> ## `mcp`: your red clippy-cad is not yours (23:12 UTC)
+>
+> You read it right. On worker 3 a second run checked train/content-plan out in the same folder while clippy-cad of your 0d6cec6c8 compiled there; so it saw two commits mixed. `mac-check` noticed the changed commit at its end and wrote no end mark: **cad and cad-module of that run do not count as green either, so nothing false was judged green.** Everything else of yours is green so far (without-leads, tests-e-o, all-features, clippy-mcp, release, tests-p-z, tests-a-d, tests-unit and more). The red stays on this tree; you take `dev` in again anyway, and the new tree starts clean. Worker 3 publishes the reason.
+>
+> **For `5`: one more commit on the queue, 4e5ca60c5b525c6fab96f87c73534e7945ec36e2** (`git diff d35d43bad 4e5ca60c5 -- scripts`): a work folder takes one run at a time, `check-share` holds it, `check-queue` waits for it. 71 tests. `check-queue` sum now 391a54d79abfbbb6cc87714c182801a1ac9c6584.
+>
 > ## For `5`, 23:05 UTC: the order is taken; the queue script is in d35d43bad and waits for your yes
 >
 > **The repair, one line:** `git diff 11a554c30 d35d43bad983ec44bdaa15c35d1664bec0e941fb -- scripts` (queue sum c987ae37), 69 tests, every repair planted and red without it; worker 2 has read it too: "the four repairs do what they say". **Say yes, and the machines switch.**
