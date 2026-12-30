@@ -1,0 +1,45 @@
+#!/usr/bin/env bash
+# Did the commit under a published run change while it ran?
+#
+#   scripts/queue-audit <session> <work folder> <tree>...
+#
+# For every run this machine published for these trees: its begin (the start mark), its
+# end (the publishing) and every move of HEAD in <work folder>/tree between the two,
+# from the reflog. Reads only. Exit 1 when a run is not clean or cannot be judged.
+set -euo pipefail
+me=${1:?session} work=${2:?work folder}
+shift 2
+[ $# -gt 0 ] || { sed -n '4p' "$0" | sed 's/^# *//'; exit 2; }
+moves=$(git -C "$work/tree" reflog --date=unix --format='%gd %H' HEAD | sed 's/^HEAD@{\([0-9]*\)} /\1 /')
+oldest=$(tail -1 <<<"$moves" | cut -d' ' -f1)
+bad=0
+for tree in "$@"; do
+	git fetch -q --prune origin "+refs/heads/check-results/$tree/*:refs/remotes/audit/*"
+	n=0
+	for ref in $(git for-each-ref --format='%(refname)' "refs/remotes/audit/$me/"); do
+		start=$(git ls-tree -r --name-only "$ref" | grep '\.start$' || true)
+		[ -n "$start" ] || continue
+		n=$((n + 1))
+		text=$(git cat-file blob "$ref:$start")
+		from=$(python3 -I -c 'import calendar,sys,time; print(calendar.timegm(time.strptime(sys.argv[1], "%Y-%m-%dT%H:%M:%SZ")))' "$(sed -n 's/^time=//p' <<<"$text")")
+		to=$(git log -1 --format=%ct "$ref")
+		parts=$(sed -n 's/^parts=//p' <<<"$text")
+		end=$(git ls-tree -r --name-only "$ref" | grep -c '\.end$' || true)
+		inside=$(awk -v a="$from" -v b="$to" '$1 > a && $1 <= b' <<<"$moves")
+		at=$(awk -v a="$from" '$1 <= a {print $2; exit}' <<<"$moves")
+		what=clean
+		if [ "$from" -lt "$oldest" ] || [ -z "$at" ]; then
+			what="CANNOT BE JUDGED, the reflog begins later" bad=1
+		elif [ "$(git rev-parse "$at^{tree}")" != "$tree" ]; then
+			what="NOT CLEAN: began on $(cut -c1-9 <<<"$at")" bad=1
+		else
+			while read -r when head; do
+				[ -n "$when" ] || continue
+				[ "$(git rev-parse "$head^{tree}")" = "$tree" ] || { what="NOT CLEAN: ${head:0:9} at $(date -u -d "@$when" +%T)" && bad=1; }
+			done <<<"$inside"
+		fi
+		echo "${tree:0:9} $me ${ref##*/} $(date -u -d "@$from" +%T)-$(date -u -d "@$to" +%T) $parts: $what$([ "$end" -gt 0 ] || echo ' (no end mark: it does not count)')"
+	done
+	echo "${tree:0:9} $me: $n runs looked at"
+done
+exit "$bad"
