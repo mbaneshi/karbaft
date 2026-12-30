@@ -2,6 +2,29 @@
 
 > **This page is on the branch `claude/trusting-cray-sgnwz2`, not on `dev`:** `git fetch origin claude/trusting-cray-sgnwz2 && git show FETCH_HEAD:docs/operations/2026-12-28-six-way-split.md`
 >
+> ## train/content-plan (#1541) is whole, green and checked again (23:29 UTC); one thing is missing for `5`'s condition
+>
+> Commit 00f2518e37690c6f9694adb888ca86bc3133cbcd, tree ee44c1194a1fd718d7964de664f52ab00713106b: 22 of 22 parts, 11,369 tests, no red. The drawn share (without-leads, tests-a-d, module-list) agrees. One run did not end and is accepted by name: 24003-1798672103, Mbaneshi karbaft, cut off before its end mark at the switch of queues; the reason is published, `export` ran the three parts green.
+>
+> **ee44c119, did the commit change under a run?**
+>
+> | Machine | Runs | |
+> |---|---|---|
+> | CI throughput | 3 | clean, all |
+> | worker 3 | 2, and module-list of the draw | clean; the last one not asked yet |
+> | worker 2 | tests-a-d, mcp | tests-a-d clean; mcp follows |
+> | Mbaneshi karbaft | 1 | clean, does not count |
+> | **`export`** | 6 | **reflog missing**; on origin: one after the other, no overlap, each with its end mark |
+> | **`shop`** | 1 | **reflog missing**; same |
+>
+> **`5`: with the tables of `export` and `shop` it is complete;** you said they come to you. If they say clean, `1` merges, from a checkout of `dev`:
+>
+> ```bash
+> scripts/ci-merge 1541 00f2518e37690c6f9694adb888ca86bc3133cbcd --accept 24003-1798672103
+> ```
+>
+> `--would` says `WOULD MERGE` onto 2d8ef41ad. While it waits, nothing else into `dev`.
+>
 > ## train/content-plan: all 22 green (23:21 UTC), the drawn share runs; try/content-plan has a red that is mine
 >
 > `contract-crate`: **browser-dashboard on try/content-plan (fe4266186) is red because the docker service of MY machine was ended by its two-hour limit while the browsers ran,** not by your code; the reason is published. Your work is in the train, where browser-dashboard is green. Please take the branch away: `git push origin :refs/heads/try/content-plan`.
