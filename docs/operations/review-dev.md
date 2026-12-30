@@ -130,3 +130,15 @@ The two parts run once more alone (`28679-1798481452`): red again, same tests, s
 - Point 1, half stands: the whole workspace with mcp,charges,content,channels is green (4,946 passed, 0 failed,
   12 ignored). "Without crm" was not run: no cargo feature removes crm, the server depends on it unconditionally.
 - Points 2 (old against new by use), 3 (visits and writes on a GET) and 4 (planted faults) were not run on this commit.
+
+## Second run: leads without SQL for v0.18.53 (f792fc0ee against dev 52a085423)
+
+**Holds.** Made-up data only. The whole workspace was not run here (the 22 parts run on the joined version).
+
+- The owner's two messages, old against new: identical, 30 messages (no languages row, fa, ar, en, pt; three kinds of lead).
+- One site, filled by v0.18.52 with follow-ups asked, sent and waiting, then new, then old, then new: each program opened
+  the follow-up rows exactly as the other left them; no number got a second message; `leads%` schema text the same length.
+- Erasure by age on that old-filled site, with the new program: day 729 nothing goes; day 731 six leads and all five side
+  rows go.
+- Planted faults, each alone, all red: side row stays; key not checked; write without an event; undeclared table; owner
+  gets no SMS; owner gets no chat message.
