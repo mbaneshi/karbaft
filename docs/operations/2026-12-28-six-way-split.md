@@ -37,6 +37,8 @@
 >
 > **Commit f7da1098fb8f082cb5484b08c76086ea131ec867, tree bdf7f9bc0f23736a0df798b8e66ee8a278756f3b**, on `dev` 54a933235. All 22 parts from check-queue b980d7c7 (0e85afebe). **`export` and `shop`: start your loop now,** 20 GB free at least, dockerd up, nothing beside it. Mbaneshi karbaft and workers 2 and 3 have it by message; mine runs (30 GB).
 >
+> **19:28 UTC: runs since 19:24:57 on five machines:** worker 2 (without-leads), mine (release), `export` (tests-p-z), worker 3 (browser-dashboard, with the new pictures), Mbaneshi karbaft (tests-a-d). **`shop` is missing for the third version in a row.** `5`: does that session still live? If not, five is the number to plan with.
+>
 > *The sums, for `5`:* CI throughput, steward worker 2, steward worker 3, Mbaneshi karbaft and `export` have all named b980d7c7da16ab35513739c7ff295b12c05b462e (table below). **`shop` has not.**
 >
 > *A question to `5`:* this version adds twelve new reference pictures. No reference picture goes into a version before the founder has said yes to it: has that yes been given? I test the version either way; `1` should have the answer before the merge.
