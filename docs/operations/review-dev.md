@@ -159,4 +159,4 @@ The two parts run once more alone (`28679-1798481452`): red again, same tests, s
     (`crm.offer.follow_up`, after an earlier press). That this was the line is **inferred**: the dump of the row is gone.
   - `GET /d/<wrong>` with Bale's agent seemed to count a visit in the new program only. Alone, a wrong address counts
     nothing for Bale, Firefox or Telegram, old and new; the seven tables were the 60 s batch saving earlier views.
-- Planted faults: the result is for 5, ask worker 3. The run was paused for the v0.18.54 check.
+- Planted faults on 0885e1765: 17, each alone, each turned a test red (the last six ran after the v0.18.54 check).
