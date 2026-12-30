@@ -27,6 +27,15 @@ import { BAZDID } from '$lib/messages/bazdid';
 
 export type Item = Record<string, unknown>;
 
+/** Where a given item keeps its read's state, under a key no read's field can have. */
+export const READ = '$read';
+
+export interface ReadState {
+	status: 'loading' | 'ready' | 'error';
+	error?: string;
+	retry?: () => unknown;
+}
+
 /** What list-detail, data-table and entity-form take from a records read. */
 export interface RecordsSource {
 	entity: EntityDescription;

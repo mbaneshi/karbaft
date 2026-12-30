@@ -6,7 +6,7 @@
 	import { KIT } from '$lib/messages/kit';
 	import type { ReadState, ScreenStates } from '$lib/screens';
 	import type { ViewNode } from '$lib/api/views';
-	import { givenReads, type Item } from './reads';
+	import { givenReads, READ, type Item } from './reads';
 	import ViewTree from './ViewTree.svelte';
 
 	/**
@@ -38,7 +38,7 @@
 	const empty = $derived(read !== 'data');
 	const words = $derived(read === 'nothing-yet' ? states?.nothingYet : states?.nothingHere);
 	/** A block that shows the read's state itself: then the tree is drawn whatever the state. */
-	const shows = (n: ViewNode): boolean => (n.type === 'report-panel' && n.props?.status !== undefined) || !!n.children?.some(shows);
+	const shows = (n: ViewNode): boolean => (n.type === 'report-panel' && !!item?.[READ]) || !!n.children?.some(shows);
 	const word = (n: ViewNode, k: string) => n.props?.[k] as string | undefined;
 </script>
 

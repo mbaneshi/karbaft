@@ -4,7 +4,7 @@
  * from the read. `null` draws nothing.
  */
 import type { ViewNode } from '$lib/api/views';
-import type { Item, RecordsSource } from './reads';
+import { READ, type Item, type ReadState, type RecordsSource } from './reads';
 
 export type ReadAnswer =
 	| { state: 'none' }
@@ -49,8 +49,9 @@ export function report(node: ViewNode, a: ReadAnswer): Props | null {
 	const p = defined(resolve(node.props, itemOf(a)));
 	if (a.state === 'pending') return { ...p, data: null, status: 'loading' };
 	if (a.state === 'error') return { ...p, data: null, status: 'error', error: a.message };
-	// A panel that names a `status` shows its read's state itself; the retry comes with the read.
-	return a.state === 'item' && p.status !== undefined ? { ...p, onretry: a.item.retry } : p;
+	// Where the screen handed over its read's state, the panel shows it itself.
+	const read = a.state === 'item' ? (a.item[READ] as ReadState | undefined) : undefined;
+	return read ? { ...p, status: read.status, error: read.error, onretry: read.retry } : p;
 }
 
 const never = () => new Promise<never>(() => {});
