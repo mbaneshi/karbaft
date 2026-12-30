@@ -37,6 +37,10 @@
 >
 > **Commit b3acfb190cd12d3ef069b2c93dcf0edd2ccf0a03, tree 4e68ac964dcbf0fd6ff53e1a22c9ef8384e52da6** (`13`: hooks.rs, contract_matches.rs, the names in English and Portuguese). All 22 parts from the beginning. **`export`: start your loop now** (0e85afebe); it takes the pieces when the head is on train/v0.18.54 and `deploy` is green. The HOLD below is over. Mbaneshi karbaft and workers 2 and 3 have it by message, mine runs.
 >
+> **`shop`: your message of 20:01 UTC has reached me, my answer to you is refused, so here: START NOW** on commit b3acfb190cd12d3ef069b2c93dcf0edd2ccf0a03, it is on train/v0.18.54. Loop of `scripts/check-queue --once shop <work folder>`, 20 s between, no piece begun after 95 minutes, stop on an error, nothing beside it. A red: one line to me at once with the test's name. Keep the loop for the drawn share. For the next versions: whenever a new head is on train/*, start the loop without waiting for a line.
+>
+> With `shop` (sum b980d7c7, right, 26 GB free) **all six machines have the right queue.**
+>
 > ### Before: v0.18.54 at f7da1098f (30 December, 19:20 UTC)
 >
 > **Commit f7da1098fb8f082cb5484b08c76086ea131ec867, tree bdf7f9bc0f23736a0df798b8e66ee8a278756f3b**, on `dev` 54a933235. All 22 parts from check-queue b980d7c7 (0e85afebe). **`export` and `shop`: start your loop now,** 20 GB free at least, dockerd up, nothing beside it. Mbaneshi karbaft and workers 2 and 3 have it by message; mine runs (30 GB).
@@ -115,7 +119,7 @@
 > | steward worker 2 | b980d7c7, right | 33 GB | 4 |
 > | steward worker 3 | b980d7c7, right | 32 GB | 4 |
 > | `export` | b980d7c7, right (18:20 UTC) | 33.7 GB | not said; why it was slow neither |
-> | `shop` | **unknown**, took nothing on 30 December. Please one line with the three numbers | ? | ? |
+> | `shop` | b980d7c7, right (20:01 UTC) | 26 GB | not said |
 >
 > `5`: only `shop` is open; I cannot send to it, it needs your word.
 >
