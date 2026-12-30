@@ -9,6 +9,8 @@
 #                                             curl the build image has
 #
 # Needs python3 (the server); not run in CI. It never asks ziglang.org.
+# shellcheck disable=SC2016,SC2034 # each check is a text that `ok` evals later, so its
+# variables are in single quotes on purpose, and `rc` and `out` are read only there.
 set -euo pipefail
 here=$(CDPATH='' cd -- "$(dirname "$0")" && pwd)
 work=$(mktemp -d)
@@ -84,9 +86,7 @@ ok "no part is left" '[ ! -e "$k/zig-made-up.tar.xz.part" ]'
 
 echo "2. with the copy: the server is asked nothing"
 : >"$work/log"
-took=$(date +%s)
 fetch "$k"
-ok "it does not wait for its watcher to end ($(($(date +%s) - took)) s)" '[ $(($(date +%s) - took)) -le 3 ]'
 ok "exit 0 from the kept copy, sum right" '[ "$rc" = 0 ] && [ "$out" = "$k/zig-made-up.tar.xz" ] && grep -q "from the kept copy, sum right" "$work/err"'
 ok "no request was made" '[ ! -s "$work/log" ]'
 
@@ -111,6 +111,14 @@ k=$work/kept5 && mkdir "$k" && echo other >"$work/mode"
 fetch "$k"
 ok "red: $(tail -1 "$work/err" | cut -c1-110)" '[ "$rc" = 1 ] && grep -q "RED: .* gave a file with the sum" "$work/err"'
 ok "nothing is kept" '[ -z "$(ls "$k")" ]'
+
+echo "6. a fetch that ends at once does not wait for its watcher (which sleeps 10 s here)"
+k=$work/kept6 && mkdir "$k" && : >"$work/log" && echo whole >"$work/mode"
+took=$(date +%s)
+fetch "$k"
+took=$(($(date +%s) - took))
+ok "it fetched (a request from byte $(head -1 "$work/log")), the sum is right" '[ "$rc" = 0 ] && [ "$(head -1 "$work/log")" = 0 ] && grep -q "fetched in 1 tries" "$work/err"'
+ok "and ended in $took s, not after the watcher's sleep" '[ "$took" -le 4 ]'
 
 echo
 if [ "$failed" = 0 ]; then echo "test-fetch-kept: ok"; else echo "test-fetch-kept: FAIL"; fi

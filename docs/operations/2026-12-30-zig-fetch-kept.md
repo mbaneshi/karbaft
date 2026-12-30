@@ -32,7 +32,7 @@ Only zig's step had the fault as described (one `curl`, no second try, nothing k
 
 ## How it was checked
 
-`bash deploy/test-fetch-kept.sh` (new; needs python3, not in CI): a made-up file of 3 MB from a server on the same machine that can cut the line, stand still or give another file; 16 checks, ok (the two added: it says meanwhile how much has come, and it does not wait for that watcher when it ends), with this machine's curl and, with `--docker`, in `buildpack-deps:bookworm-curl` (curl 7.88.1, the build image's).
+`bash deploy/test-fetch-kept.sh` (new; needs python3, not in CI): a made-up file of 3 MB from a server on the same machine that can cut the line, stand still or give another file; 17 checks, ok (added since the first version: it says meanwhile how much has come; and a sixth case, a fetch that ends at once does not wait for the watcher's sleep, red when the watcher's output is left on the pipe), with this machine's curl and, with `--docker`, in `buildpack-deps:bookworm-curl` (curl 7.88.1, the build image's).
 
 The step alone under BuildKit, on Docker 29.9.3: the step's own lines from `deploy/Dockerfile` in a Dockerfile of their own, on `buildpack-deps:bookworm`, with the url and the sums replaced by a made-up archive on a local server (the only two things replaced), `--network host`:
 

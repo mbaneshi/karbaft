@@ -369,7 +369,7 @@ jobs:
       - name: the runner of the test programs
         run: shellcheck scripts/test-ci-test && bash scripts/test-ci-test
       - name: shellcheck deploy scripts
-        run: shellcheck deploy/*.sh deploy/karb-ctl deploy/migrate-ground-to-karb deploy/karbaft-ops deploy/karb-offsite deploy/karb-agent-ops deploy/karb-job-runner deploy/karb-host-ops deploy/restore-drill deploy/rollout-backup deploy/karb-care deploy/care-install
+        run: shellcheck deploy/*.sh deploy/fetch-kept deploy/karb-ctl deploy/migrate-ground-to-karb deploy/karbaft-ops deploy/karb-offsite deploy/karb-agent-ops deploy/karb-job-runner deploy/karb-host-ops deploy/restore-drill deploy/rollout-backup deploy/karb-care deploy/care-install
       - name: karb-ctl
         run: bash deploy/test-ctl.sh
       - name: site-care tests
