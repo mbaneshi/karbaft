@@ -68,6 +68,18 @@ pub fn reads() -> [(&'static str, ReadDecl); 8] {
         (
             "bazdid",
             ReadDecl {
+                name: "bazdid.sources",
+                label: "مبدأهای بازدید",
+                shape: Shape::Scalar,
+                filters: &[],
+                fields: &["rows", "more", "kinds"],
+                route: "GET /v1/bazdid/sources",
+                permission: "signed in",
+            },
+        ),
+        (
+            "bazdid",
+            ReadDecl {
                 name: "bazdid.live",
                 label: "بازدیدکنندگان هم‌اکنون",
                 shape: Shape::Scalar,
