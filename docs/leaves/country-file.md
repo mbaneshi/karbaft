@@ -121,11 +121,30 @@ Portuguese match arms in `phone.rs` and `staff.rs`; the server's twin in `api/au
 shapes 0 · new names in `core::sdk` 1 (the rule's type). **If the circle counter rises, it does not go in.** The postcode is not
 the one to try: it already lives in `shop`, so it would lower no count in the kernel. The Iranian rule stays code in this step.
 
-## An unreadable stored country, after the repair (measured on d0d7891c7 plus the repair, with a throwaway test)
+## An unreadable stored country, after the repair: what a person sees (3's question)
 
-- The owner's password sign-in works; the dashboard's sign-in by phone code reads the config, not the stored row (from the code).
-- A visitor asking for or entering a code gets status 500 with a page that says «خطای داخلی. مشکلی پیش آمد. لطفاً دوباره تلاش کنید.».
-- The operator's members list gets a plain 500 (`internal`); the log line carries the reason.
-- The site's home and sign-in pages open.
-- One change to know: booking messages are **not queued** for such a row. Before the repair they were.
-- Reach: every start rewrites the row from the config, so it takes a write to the database while the site runs.
+**How it can happen:** every start rewrites the row from the config, so it takes a write to the database while the site runs.
+A restart puts it right. **This replaces an earlier form of this section, which was wrong:** it said the dashboard's sign-in by
+phone code did not read the row. It does.
+
+Tried with a throwaway test on a Portuguese sample site, the row set to an unknown code:
+
+| Who does what | What they see |
+|---|---|
+| Owner signs in with a password | **works** |
+| Owner signs in by phone code (ask, enter), or adds a phone | 500, `internal server error` |
+| Visitor signs in (ask, enter the code) | 500 page, «Erro interno. Algo correu mal. Volte a tentar.» (the site's language) |
+| Visitor sends the contact form | the same page, and **the request is not stored** |
+| Visitor confirms a booking with its code | the same page |
+| Operator opens the members list | 500, `internal server error` |
+| Anyone saves content, with a phone field or without | refused: every create and update of a record asks for the country |
+| Home page | opens |
+
+From reading the code, not tried: booking a time, placing a shop order and its checkout page, adding a colleague and a CRM send
+fail the same way; an owner alert by SMS, when the owner's number is set, fails the action that raised it; a booking's message
+to the patient is **not queued**, with no error.
+
+The log line carries the reason. No page tells the person what is wrong. Before the repair these read such a row as Iran.
+
+**Better, if wanted (not built):** when the row cannot be read, answer with the country in the config, which is the one that was
+chosen, and log it. Nothing would then fail for a person. It has no budget yet; it is kernel code.
