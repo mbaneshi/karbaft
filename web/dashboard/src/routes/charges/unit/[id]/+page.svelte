@@ -169,7 +169,7 @@
 	{#if error}<p class="error" role="alert">{error}</p>{/if}
 	{#snippet actions()}
 		<Button onclick={() => (adding = false)}>{CHARGES.cancel}</Button>
-		<Button variant="primary" loading={busy} onclick={save}>{CHARGES.save}</Button>
+		<Button variant="primary" loading={busy} disabled={!month && !askMonth} onclick={save}>{CHARGES.save}</Button>
 	{/snippet}
 </Dialog>
 
