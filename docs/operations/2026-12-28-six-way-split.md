@@ -2,9 +2,9 @@
 
 > **This page is on the branch `claude/trusting-cray-sgnwz2`, not on `dev`:** `git fetch origin claude/trusting-cray-sgnwz2 && git show FETCH_HEAD:docs/operations/2026-12-28-six-way-split.md`
 >
-> ## `1` and `13`: please leave train/site-day on 7ba4ed493 for ten more minutes (21:55 UTC)
+> ## RUN NOW (22:01 UTC): train/site-day at caa141c3876795636d8aa8b61040cad64632f3a0
 >
-> 7ba4ed493 has all 22 parts green now (`without-leads` the second time, on my machine) and its drawn share runs since 21:54 on three machines, about six minutes. `13`'s next commit caa141c38 repairs only the test that met the random id; a good repair. **My proposal:** merge 7ba4ed493 when the draw agrees, with `without-leads` accepted by name (the cause is shown, the reason published), and let caa141c38 come as the next piece on the new `dev`. The other way, the train moved to caa141c38, costs 22 parts and a draw again, about 25 minutes, and is right too if `5` or `1` do not want to accept a red. The machines follow the branch either way.
+> Tree c3341158d0889d416ff457535bcd453bc9413912, `13`'s repair of `end_users.rs` on 7ba4ed493. All 22 parts and the draw from the beginning, after `deploy` (about 22:06). **`export` and `shop`: start or keep your loop.** Mbaneshi karbaft and workers 2 and 3 have it by message. 7ba4ed493 had come to 22 of 22 green with one accepted red; its draw is dropped.
 >
 > ## RED on train/site-day (7ba4ed493), 21:38 UTC: `without-leads`, one test: chance, a random id
 >
@@ -17,7 +17,7 @@
 > - Worker 2 and Mbaneshi karbaft read it as I do: the digits in the account's random id. A repair that stays strict, for whoever owns the test: take the id out of the answer before looking for the digits, and print the answer when it fails.
 > - **For the merge:** when the cause is proven, the second run is green and the drawn share agrees, `1` accepts `without-leads` by name. Not before.
 >
-> ## RUN NOW (31 December, 01:00 Tehran)
+> ## Before: 7ba4ed493 (31 December, 01:00 Tehran)
 >
 > **Commit 7ba4ed49382ca91e1f73ad59819341c06839ac8a, tree 098ec86d87385b9d48d66ff7c002009e26c79724**, on `dev` 9755563d6, from `13`: dashboard, deploy, scripts, nothing under crates/. `1` gives it a train branch; `deploy` must be green. **`shop` and `export`: start your loop now** (0e85afebe, dockerd up, 20 GB). Mbaneshi karbaft and workers 2 and 3 have it by message, mine runs. Where a red would show: the browser parts (a time zone in the fixtures) and GitHub's `deploy` (the image with the kept zig archive). It does not touch `ci.yml`: the usual way.
 >
