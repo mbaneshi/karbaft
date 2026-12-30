@@ -193,7 +193,12 @@ fn every_screen_document_passes_check_view() {
     let found: Vec<String> = docs.iter().map(|(s, l, _)| name(s, l)).collect();
     assert_eq!(
         found,
-        ["bazdid-overview", "daftar-table", "operator-home"],
+        [
+            "bazdid-live",
+            "bazdid-overview",
+            "daftar-table",
+            "operator-home"
+        ],
         "the screen documents under web/dashboard/src/lib/screens"
     );
     for (stem, lang, doc) in &docs {
@@ -208,7 +213,7 @@ fn every_screen_document_passes_check_view() {
         // `shape`, `header` and `states` are read by the dashboard only; until
         // the kernel checks them, at least their keys are closed here.
         trial_keys(&file, doc);
-        keys.retain(|k| !["header", "shape", "states"].contains(k));
+        keys.retain(|k| !["follow", "header", "shape", "states"].contains(k));
         assert_eq!(keys, ["arguments", "root", "screen"], "{file}: its keys");
         assert_eq!(
             doc["screen"],

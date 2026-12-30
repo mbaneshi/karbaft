@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import source from './+layout.svelte?raw';
+import source from '$lib/view/ViewTabs.svelte?raw';
 
 // Brand v1.0: accent.default is saffron, a fill that fails as a thin line on
 // ivory (1.70:1). The active-tab underline is a line, so it reads accent.edge.

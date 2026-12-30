@@ -3,6 +3,20 @@
     {
       "fields": [
         "visitors",
+        "last_seen",
+        "at",
+        "pages"
+      ],
+      "filters": [],
+      "label": "بازدیدکنندگان هم‌اکنون",
+      "name": "bazdid.live",
+      "permission": "signed in",
+      "route": "GET /v1/bazdid/live",
+      "shape": "scalar"
+    },
+    {
+      "fields": [
+        "visitors",
         "views",
         "avg_seconds",
         "bounce_rate",
@@ -224,7 +238,7 @@
       "kind": "view",
       "label": "نمودار میله‌ای",
       "reads": {
-        "source": "bazdid.overview"
+        "source": "any"
       },
       "region": "dashboard",
       "schema": {
@@ -567,7 +581,7 @@
       "kind": "view",
       "label": "نمودار حلقه‌ای",
       "reads": {
-        "source": "bazdid.overview"
+        "source": "any"
       },
       "region": "dashboard",
       "schema": {
@@ -733,6 +747,120 @@
           "hint": "",
           "id": "edit",
           "label": "ویرایش"
+        }
+      ],
+      "version": 1
+    },
+    {
+      "accepts": "views",
+      "description": "The head of a screen that follows its read: following or paused, the time of the last answer, and what it holds.",
+      "fixtures": [
+        {
+          "id": "on",
+          "label": "زنده",
+          "node": {
+            "id": "on",
+            "props": {
+              "description": "بازدیدکنندگانی که در ۵ دقیقهٔ گذشته دیده شده‌اند.",
+              "following": true,
+              "hint": "هر ۱۵ ثانیه خودکار تازه می‌شود",
+              "label": "بازدیدکنندگان هم‌اکنون",
+              "off": "متوقف",
+              "on": "زنده",
+              "paused": "تازه‌سازی تا بازگشت به این تب متوقف است.",
+              "updated": "به‌روز شده: ۱۰:۳۰"
+            },
+            "type": "follow-status"
+          }
+        },
+        {
+          "id": "off",
+          "label": "متوقف",
+          "node": {
+            "id": "off",
+            "props": {
+              "description": "بازدیدکنندگانی که در ۵ دقیقهٔ گذشته دیده شده‌اند.",
+              "following": false,
+              "hint": "هر ۱۵ ثانیه خودکار تازه می‌شود",
+              "label": "بازدیدکنندگان، متوقف",
+              "off": "متوقف",
+              "on": "زنده",
+              "paused": "تازه‌سازی تا بازگشت به این تب متوقف است.",
+              "updated": "به‌روز شده: ۱۰:۳۰"
+            },
+            "type": "follow-status"
+          }
+        }
+      ],
+      "group": "layout",
+      "hint": "",
+      "icon": null,
+      "kind": "view",
+      "label": "وضعیت دنبال کردن",
+      "region": "dashboard",
+      "schema": {
+        "additionalProperties": false,
+        "properties": {
+          "description": {
+            "type": "string",
+            "x-label": "توضیح"
+          },
+          "following": {
+            "type": "boolean",
+            "x-label": "در حال دنبال کردن"
+          },
+          "hint": {
+            "type": "string",
+            "x-label": "راهنمای زنده"
+          },
+          "label": {
+            "type": "string",
+            "x-label": "نام بخش"
+          },
+          "off": {
+            "type": "string",
+            "x-label": "واژهٔ متوقف"
+          },
+          "on": {
+            "type": "string",
+            "x-label": "واژهٔ زنده"
+          },
+          "paused": {
+            "type": "string",
+            "x-label": "یادداشت توقف"
+          },
+          "updated": {
+            "type": "string",
+            "x-label": "زمان آخرین پاسخ"
+          }
+        },
+        "required": [
+          "label",
+          "description",
+          "on",
+          "off",
+          "paused"
+        ],
+        "type": "object",
+        "x-order": [
+          "label",
+          "description",
+          "following",
+          "updated",
+          "on",
+          "hint",
+          "off",
+          "paused"
+        ]
+      },
+      "slots": [],
+      "type": "follow-status",
+      "variants": [
+        {
+          "description": "",
+          "hint": "",
+          "id": "follow",
+          "label": "وضعیت دنبال کردن"
         }
       ],
       "version": 1
@@ -1378,7 +1506,7 @@
       "kind": "view",
       "label": "نمودار خطی",
       "reads": {
-        "source": "bazdid.overview"
+        "source": "any"
       },
       "region": "dashboard",
       "schema": {
@@ -1969,7 +2097,7 @@
       "kind": "view",
       "label": "پنل گزارش",
       "reads": {
-        "source": "bazdid.overview"
+        "source": "any"
       },
       "region": "dashboard",
       "schema": {
@@ -2434,7 +2562,7 @@
       "kind": "view",
       "label": "کارت آمار",
       "reads": {
-        "source": "bazdid.overview"
+        "source": "any"
       },
       "region": "dashboard",
       "schema": {
@@ -2549,6 +2677,55 @@
           "hint": "",
           "id": "trend",
           "label": "با خط روند"
+        }
+      ],
+      "version": 1
+    },
+    {
+      "description": "A short note under a screen's content, in small muted text.",
+      "fixtures": [
+        {
+          "id": "note",
+          "label": "یک یادداشت",
+          "node": {
+            "id": "note",
+            "props": {
+              "text": "شمارش بدون کوکی و بدون ردگیری بازدیدکننده‌هاست."
+            },
+            "type": "view-footnote"
+          }
+        }
+      ],
+      "group": "layout",
+      "hint": "",
+      "icon": null,
+      "kind": "view",
+      "label": "پانوشت صفحه",
+      "region": "dashboard",
+      "schema": {
+        "additionalProperties": false,
+        "properties": {
+          "text": {
+            "type": "string",
+            "x-label": "متن"
+          }
+        },
+        "required": [
+          "text"
+        ],
+        "type": "object",
+        "x-order": [
+          "text"
+        ]
+      },
+      "slots": [],
+      "type": "view-footnote",
+      "variants": [
+        {
+          "description": "",
+          "hint": "",
+          "id": "footnote",
+          "label": "پانوشت صفحه"
         }
       ],
       "version": 1
@@ -2848,6 +3025,125 @@
           "hint": "",
           "id": "stack",
           "label": "پشته"
+        }
+      ],
+      "version": 1
+    },
+    {
+      "description": "The screens of one area as a row of links by screen name, the current one marked; the address's query is carried to every link.",
+      "fixtures": [
+        {
+          "id": "current",
+          "label": "با صفحهٔ جاری",
+          "node": {
+            "id": "current",
+            "props": {
+              "current": "bazdid-overview",
+              "label": "بخش‌های بازدید",
+              "links": [
+                {
+                  "label": "نمای کلی",
+                  "to": "bazdid-overview"
+                },
+                {
+                  "label": "صفحه‌ها",
+                  "to": "bazdid-pages"
+                }
+              ]
+            },
+            "type": "view-tabs"
+          }
+        },
+        {
+          "id": "plain",
+          "label": "بدون صفحهٔ جاری",
+          "node": {
+            "id": "plain",
+            "props": {
+              "label": "بخش‌های دیگر",
+              "links": [
+                {
+                  "label": "نمای کلی",
+                  "to": "bazdid-overview"
+                },
+                {
+                  "label": "صفحه‌ها",
+                  "to": "bazdid-pages"
+                }
+              ]
+            },
+            "type": "view-tabs"
+          }
+        }
+      ],
+      "group": "layout",
+      "hint": "",
+      "icon": null,
+      "kind": "view",
+      "label": "زبانه‌های صفحه",
+      "region": "dashboard",
+      "schema": {
+        "additionalProperties": false,
+        "properties": {
+          "current": {
+            "pattern": "^[a-z][a-z0-9-]*$",
+            "type": "string",
+            "x-label": "صفحهٔ جاری"
+          },
+          "label": {
+            "type": "string",
+            "x-label": "نام ردیف"
+          },
+          "links": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "label": {
+                  "type": "string",
+                  "x-label": "متن پیوند"
+                },
+                "to": {
+                  "pattern": "^[a-z][a-z0-9-]*$",
+                  "type": "string",
+                  "x-label": "صفحه"
+                }
+              },
+              "required": [
+                "label",
+                "to"
+              ],
+              "type": "object"
+            },
+            "minItems": 1,
+            "type": "array",
+            "x-label": "صفحه‌ها"
+          },
+          "query": {
+            "default": "",
+            "type": "string",
+            "x-label": "پرسش نشانی"
+          }
+        },
+        "required": [
+          "label",
+          "links"
+        ],
+        "type": "object",
+        "x-order": [
+          "label",
+          "links",
+          "current",
+          "query"
+        ]
+      },
+      "slots": [],
+      "type": "view-tabs",
+      "variants": [
+        {
+          "description": "",
+          "hint": "",
+          "id": "tabs",
+          "label": "زبانه‌های صفحه"
         }
       ],
       "version": 1

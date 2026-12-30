@@ -36,6 +36,7 @@ use axum::{
     http::StatusCode,
     routing::{get, post},
 };
+use karb_core::owner_work::StepState;
 use karb_core::site::Page;
 use karb_core::{
     agent::Brain,
@@ -251,6 +252,42 @@ fn judged(present: bool, seeded: bool, confirmed: bool) -> (bool, bool) {
     (done, present && !done)
 }
 
+/// What the modules that are on ask of the owner, as each says it
+/// (`Readiness::owner_steps`).
+async fn module_steps(state: &AppState) -> anyhow::Result<Vec<Step>> {
+    // The stored switches, not only the live copy, which may lag another process.
+    let on: Vec<String> = sqlx::query_scalar("SELECT module FROM site_modules WHERE enabled = 1")
+        .fetch_all(&state.pool)
+        .await?;
+    let mut out = Vec::new();
+    for (module, work) in state.modules.readiness() {
+        if !state.modules.is_enabled(&module) || !on.contains(&module) {
+            continue;
+        }
+        for said in work.owner_steps().await? {
+            let (done, review) = match said.state {
+                StepState::Open => (false, false),
+                StepState::Done => (true, false),
+                StepState::Seeded => judged(true, true, confirmed(state, said.key).await?),
+            };
+            out.push(Step {
+                key: said.key,
+                done,
+                review,
+                href: said.href.into(),
+                skippable: said.skippable,
+                places: Vec::new(),
+            });
+        }
+    }
+    Ok(out)
+}
+
+fn take(steps: &mut Vec<Step>, key: &str) -> Option<Step> {
+    let at = steps.iter().position(|s| s.key == key)?;
+    Some(steps.remove(at))
+}
+
 async fn steps(state: &AppState, user: &karb_core::auth::User) -> Result<Vec<Step>, Problem> {
     let internal = |e: anyhow::Error| Problem::internal(&e);
 
@@ -436,7 +473,10 @@ async fn steps(state: &AppState, user: &karb_core::auth::User) -> Result<Vec<Ste
             .is_some();
         steps.push(step("phone", (has_phone, false), "/account".into(), false));
     }
-    steps.extend(first_product(state).await.map_err(internal)?);
+    // The modules' own steps. Two have their place in the list; any other
+    // comes before the first post.
+    let mut theirs = module_steps(state).await.map_err(internal)?;
+    steps.extend(take(&mut theirs, "first_product"));
     // A dentist's site is advertising under the Medical Council's directive
     // (28 Dey 1402): a permit comes before the address is given out. Only the
     // owner can say they hold it, so the step is a confirmation, shown first.
@@ -458,7 +498,8 @@ async fn steps(state: &AppState, user: &karb_core::auth::User) -> Result<Vec<Ste
         let written = confirmed(state, key).await.map_err(internal)?;
         steps.push(step(key, (written, !written), "/e/page".into(), false));
     }
-    steps.extend(delivery_step(state).await.map_err(internal)?);
+    steps.extend(take(&mut theirs, "delivery"));
+    steps.append(&mut theirs);
     let post_href = match (first_post.1, sample_post_id(state).await.map_err(internal)?) {
         (true, Some(id)) => format!("/e/post/{id}"),
         _ => NEW_POST.into(),
@@ -467,57 +508,11 @@ async fn steps(state: &AppState, user: &karb_core::auth::User) -> Result<Vec<Ste
     Ok(steps)
 }
 
-/// A shop takes orders only with a delivery method and a way to pay (none is
-/// on until the owner turns one on): the step is there while the shop is on,
-/// done once both are, and leads to the one still missing.
-async fn delivery_step(state: &AppState) -> anyhow::Result<Option<Step>> {
-    if !state.modules.is_enabled("shop") {
-        return Ok(None);
-    }
-    let (delivers, paid) = crate::shop_facts::delivery_and_payment(&state.pool).await?;
-    // Done, or with nothing to deliver by: the delivery methods.
-    let href = if delivers && !paid {
-        "/shop/settings"
-    } else {
-        "/shop/delivery"
-    };
-    Ok(Some(Step {
-        key: "delivery",
-        done: delivers && paid,
-        review: false,
-        href: href.into(),
-        skippable: true,
-        places: Vec::new(),
-    }))
-}
-
 /// Whether the site has booking hours at all, whether any provider or any of
 /// those hours is still as a pack wrote it, and whether it has a provider.
 /// Only asked while booking is on.
 async fn booking_as_seeded(state: &AppState) -> anyhow::Result<(bool, bool, bool)> {
     Ok(crate::booking_facts::hours_as_seeded(&state.pool).await?)
-}
-
-/// On a site whose shop is on: done once a product of the owner's own is
-/// published; a pack's sample does not count.
-async fn first_product(state: &AppState) -> anyhow::Result<Option<Step>> {
-    let on: bool = sqlx::query_scalar(
-        "SELECT EXISTS (SELECT 1 FROM site_modules WHERE module = 'shop' AND enabled = 1)",
-    )
-    .fetch_one(&state.pool)
-    .await?;
-    if !on {
-        return Ok(None);
-    }
-    let done = crate::shop_facts::has_own_product(&state.pool).await?;
-    Ok(Some(Step {
-        key: "first_product",
-        done,
-        review: false,
-        href: "/shop/products/new".into(),
-        skippable: true,
-        places: vec![],
-    }))
 }
 
 /// The newest published post the system wrote: the sample to review.

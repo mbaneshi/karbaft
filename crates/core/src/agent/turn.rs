@@ -462,11 +462,14 @@ const FORM_ONLY: &[&str] = &[
     "x-show-when",
 ];
 
+/// Notes for the server alone: no model and no key is given them.
+pub const OUR_NOTES: &[&str] = &["x-sample-text"];
+
 /// Removes the form-only keywords from a schema, at every depth.
 fn without_form_hints(schema: &mut Value) {
     match schema {
         Value::Object(o) => {
-            o.retain(|k, _| !FORM_ONLY.contains(&k.as_str()));
+            o.retain(|k, _| !FORM_ONLY.iter().chain(OUR_NOTES).any(|n| n == k));
             o.values_mut().for_each(without_form_hints);
         }
         Value::Array(a) => a.iter_mut().for_each(without_form_hints),
