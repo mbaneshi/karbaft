@@ -46,6 +46,11 @@ impl T {
         let (app, state) = build_app_with(Config::minimal(dir.path()), modules, Default::default())
             .await
             .unwrap();
+        // The first pass only starts the bookmarks: an event from before it is
+        // never followed, and on a slow machine a press can overtake it.
+        let job = Ctx::system(Actor::job(&["subscription:system"]));
+        let scan = state.commands.run(&job, "subscription.scan", json!({}));
+        scan.await.unwrap();
         // A run-time password: no secret literal in the source.
         let password = format!("{:x}{:x}", rand::random::<u64>(), rand::random::<u64>());
         create_user(&state.pool, "admin", &password, "admin")
@@ -125,7 +130,20 @@ impl T {
             .await
             .unwrap();
         while self.state.jobs.run_due().await.unwrap() > 0 {}
-        status
+        // The site's own runner works beside this one: a job it has taken is
+        // waited for, or the test looks before its work is done.
+        for _ in 0..400 {
+            let taken: i64 =
+                sqlx::query_scalar("SELECT COUNT(*) FROM job_once WHERE status = 'running'")
+                    .fetch_one(&self.state.pool)
+                    .await
+                    .unwrap();
+            if taken == 0 {
+                return status;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(25)).await;
+        }
+        panic!("a run-once job never ended");
     }
 
     /// A business, its deal and a draft offer for it.
