@@ -31,7 +31,7 @@ use crate::public::{
 use axum::{
     Form, Router,
     extract::{DefaultBodyLimit, Query, RawPathParams, State},
-    http::{HeaderValue, StatusCode, Uri, header},
+    http::{HeaderMap, HeaderValue, StatusCode, Uri, header},
     middleware,
     response::{Html, IntoResponse, Response},
     routing::get,
@@ -122,6 +122,7 @@ fn page_route(
         move |State(state): State<AppState>,
               uri: Uri,
               params: RawPathParams,
+              headers: HeaderMap,
               Query(query): Query<BTreeMap<String, String>>,
               visit: crate::analytics::Visit| async move {
             let lane = match lane(&state, with_lang, &params, &uri).await {
@@ -132,7 +133,7 @@ fn page_route(
                 .get("again")
                 .and_then(|id| state.flash.read(id, uri.path(), state.clock.now()));
             let sent = query.get("sent").is_some_and(|v| v == "1");
-            let input = page_input(&params, query);
+            let input = page_input(&params, query, &headers);
             let res = match refusal {
                 Some(r) => refused(&state, &m, &a, &uri, input, r, &lane).await,
                 None => {
@@ -151,13 +152,14 @@ fn page_route(
             move |State(state): State<AppState>,
                   uri: Uri,
                   params: RawPathParams,
+                  headers: HeaderMap,
                   ClientKey(client): ClientKey,
                   Form(fields): Form<Vec<(String, String)>>| async move {
                 let lane = match lane(&state, with_lang, &params, &uri).await {
                     Ok(l) => l,
                     Err(res) => return res,
                 };
-                let input = page_input(&params, BTreeMap::new());
+                let input = page_input(&params, BTreeMap::new(), &headers);
                 submit(&state, &module, &at, &uri, input, &client, fields, &lane).await
             },
         );
@@ -199,13 +201,22 @@ pub(crate) async fn private(mut res: Response) -> Response {
     res
 }
 
-fn page_input(params: &RawPathParams, query: BTreeMap<String, String>) -> PageInput {
+/// What a page is asked with: the loader's input and the caller's agent.
+type Asked = (PageInput, String);
+
+fn page_input(
+    params: &RawPathParams,
+    query: BTreeMap<String, String>,
+    headers: &HeaderMap,
+) -> Asked {
     let params = params
         .iter()
         .filter(|(k, _)| *k != "lang")
         .map(|(k, v)| (k.to_owned(), v.to_owned()))
         .collect();
-    PageInput { params, query }
+    let agent = headers.get(header::USER_AGENT);
+    let agent = agent.and_then(|v| v.to_str().ok()).unwrap_or("").to_owned();
+    (PageInput { params, query }, agent)
 }
 
 /// What a loader answered with: data to draw, or another address.
@@ -229,11 +240,12 @@ pub(crate) fn caller_ctx(state: &AppState, actor: Actor) -> Ctx {
 async fn load(
     state: &AppState,
     at: &Declared,
-    input: PageInput,
+    input: Asked,
 ) -> Result<(&'static str, Loaded), PageError> {
     let ctx = caller_ctx(state, Actor::visitor(Vec::new()));
     let reads = state.read_pool.clone();
-    let mut request = at.request(ctx, state.commands.clone(), reads, "");
+    let (input, agent) = input;
+    let mut request = at.request(ctx, state.commands.clone(), reads, &agent);
     (request.params, request.query) = (input.params, input.query);
     let (template, data) = match at.answer(request).await {
         Ok(Answer::Published { template, data }) => (template, data),
@@ -281,7 +293,7 @@ async fn view(
     module: &str,
     at: &Declared,
     uri: &Uri,
-    input: PageInput,
+    input: Asked,
     form: FormState,
     lane: &Lane,
 ) -> Response {
@@ -350,7 +362,7 @@ async fn submit(
     module: &str,
     at: &Declared,
     uri: &Uri,
-    input: PageInput,
+    input: Asked,
     client: &str,
     fields: Vec<(String, String)>,
     lane: &Lane,
@@ -416,7 +428,7 @@ async fn answer_refusal(
     module: &str,
     at: &Declared,
     uri: &Uri,
-    input: PageInput,
+    input: Asked,
     refusal: Refusal,
     lane: &Lane,
 ) -> Response {
@@ -434,7 +446,7 @@ async fn refused(
     module: &str,
     at: &Declared,
     uri: &Uri,
-    input: PageInput,
+    input: Asked,
     refusal: Refusal,
     lane: &Lane,
 ) -> Response {
