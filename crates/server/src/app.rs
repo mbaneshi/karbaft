@@ -854,7 +854,6 @@ pub async fn build_app_with(
         .merge(crate::storage::public_routes())
         .merge(crate::plans::public_routes())
         .merge(crate::end_users::routes())
-        .merge(crate::module_pages::routes(&state))
         .merge(crate::app_mounts::routes(&state))
         .merge(public::public_router());
     let app = crate::addresses::mount(&state, app)?

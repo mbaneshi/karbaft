@@ -303,6 +303,62 @@ fn f22_module_dependencies_are_allow_listed() {
     );
 }
 
+/// Whether a module's source puts something on the public site.
+fn shows_on_the_site(text: &str) -> bool {
+    text.contains(".address(") || text.contains("m.block(")
+}
+
+/// The words above bite: a planted page and a planted block are seen.
+#[test]
+fn a_page_and_a_block_are_seen_as_public() {
+    assert!(shows_on_the_site("    m.address(PublicPage {"));
+    assert!(shows_on_the_site("    m.block(ModuleBlock {"));
+    assert!(!shows_on_the_site("    m.command(Convert);"));
+}
+
+/// The types `source` makes addresses that hold a `Db`.
+fn addresses_with_a_db(source: &str) -> Vec<&str> {
+    let holds = |name: &&str| {
+        let declared = source.split(&format!("struct {name}")).nth(1);
+        // Up to the end of the declaration: `;` or the closing brace.
+        let body = declared.and_then(|d| d.split([';', '}']).next());
+        let mut words = body
+            .unwrap_or("")
+            .split(|c: char| !c.is_alphanumeric() && c != '_');
+        words.any(|w| w == "Db")
+    };
+    addresses_in(source).filter(holds).collect()
+}
+
+fn addresses_in(source: &str) -> impl Iterator<Item = &str> {
+    let after = source.split("impl Address for ").skip(1);
+    after.filter_map(|rest| rest.split([' ', '{', '<']).next())
+}
+
+/// An address reads through its request and writes through a command: a type
+/// that is one holds no `Db`. Type and `impl` share a file, so it is seen.
+#[test]
+fn a_type_that_is_an_address_holds_no_db() {
+    let planted = "struct Keeps { db: Db }\nimpl Address for Keeps {}\n\
+                   struct Tuple(Db);\nimpl Address for Tuple {}\n\
+                   struct Plain;\nimpl Address for Plain {}\n";
+    assert_eq!(addresses_with_a_db(planted), ["Keeps", "Tuple"]);
+    let mut sources = Vec::new();
+    files(&repo_root().join("crates/modules"), "rs", &mut sources);
+    let mut seen = 0;
+    for file in sources {
+        let text = std::fs::read_to_string(&file).unwrap();
+        for name in addresses_in(&text) {
+            let here = text.contains(&format!("struct {name}"));
+            assert!(here, "{}: declare {name} beside its impl", file.display());
+            seen += 1;
+        }
+        let holds = addresses_with_a_db(&text);
+        assert!(holds.is_empty(), "{}: {holds:?} holds a Db", file.display());
+    }
+    assert!(seen >= 2, "no address seen: the words above went blind");
+}
+
 /// A module with public pages that is built on another one's crate may show its
 /// rows, and says so in `module.toml`: that line is what keeps them off the public site while
 /// the other module is locked. It sees Cargo dependencies only: raw SQL into
@@ -320,7 +376,7 @@ fn a_module_that_uses_another_declares_what_it_reads() {
         files(&dir.join("src"), "rs", &mut sources);
         let public = sources.iter().any(|f| {
             let text = std::fs::read_to_string(f).unwrap();
-            text.contains(".public_page(") || text.contains("m.block(")
+            shows_on_the_site(&text)
         });
         if !public {
             continue;
@@ -523,7 +579,7 @@ fn the_page_builder_is_named_only_where_listed() {
 ///    appending the event happen in one user transaction; `ctx` holds the actor.
 ///
 /// (for: F)
-const LINES_IN_A_CIRCLE: usize = 17_985;
+const LINES_IN_A_CIRCLE: usize = 17_981;
 
 #[path = "support/code_only.rs"]
 mod code_only_support;

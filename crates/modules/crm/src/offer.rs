@@ -1024,7 +1024,7 @@ pub(crate) fn register(m: &mut ModuleBuilder) {
         delay: Duration::ZERO,
         perms: &["crm:system"],
     });
-    m.public_page(PublicPage {
+    m.address(PublicPage {
         path: "/proposal/{token}",
         load,
         template: TEMPLATE,

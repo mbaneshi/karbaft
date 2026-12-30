@@ -36,9 +36,11 @@ use axum::{
     response::{Html, IntoResponse, Response},
     routing::get,
 };
+use karb_core::address::{Answer, Declared, Refuse};
 use karb_core::module_db::Read;
 use karb_core::public_page::{PageError, PageInput, PublicPage, SitemapEntry};
 use karb_core::text::Lang;
+use karb_core::{auth::Actor, ctx::Ctx};
 use minijinja::{Value, context};
 use sqlx::SqlitePool;
 use sqlx::sqlite::{SqliteConnectOptions, SqlitePoolOptions};
@@ -60,17 +62,14 @@ pub async fn read_pool(data_dir: &Path) -> anyhow::Result<SqlitePool> {
         .await?)
 }
 
-/// One route per declared page, whatever the module's state (checked per
-/// request, so switching a module on needs no restart), and the same page
-/// again under `/{lang}` for a second language (ADR 0028, slice 4).
-pub fn routes(state: &AppState) -> Router<AppState> {
-    let mut router = Router::new();
-    for (module, page) in state.modules.public_pages() {
-        router = router.route(page.path, page_route(module.clone(), page, false));
-        let prefixed: &'static str = Box::leak(format!("/{{lang}}{}", page.path).into_boxed_str());
-        router = router.route(prefixed, page_route(module, page, true));
-    }
-    router
+/// The routes of one page, whatever the module's state (checked per request,
+/// so switching a module on needs no restart), and the same page again under
+/// `/{lang}` for a second language (ADR 0028, slice 4).
+pub fn routes(module: &str, at: &Declared, page: PublicPage) -> Router<AppState> {
+    let prefixed: &'static str = Box::leak(format!("/{{lang}}{}", page.path).into_boxed_str());
+    Router::new()
+        .route(page.path, page_route(module, at, page, false))
+        .route(prefixed, page_route(module, at, page, true))
 }
 
 /// What a request to a module page is in: the base language, or a second
@@ -112,11 +111,13 @@ async fn lane(
 }
 
 fn page_route(
-    module: String,
+    module: &str,
+    at: &Declared,
     page: PublicPage,
     with_lang: bool,
 ) -> axum::routing::MethodRouter<AppState> {
-    let m = module.clone();
+    let (module, m) = (module.to_owned(), module.to_owned());
+    let (at, a) = (at.clone(), at.clone());
     let mut route = get(
         move |State(state): State<AppState>,
               uri: Uri,
@@ -133,13 +134,13 @@ fn page_route(
             let sent = query.get("sent").is_some_and(|v| v == "1");
             let input = page_input(&params, query);
             let res = match refusal {
-                Some(r) => refused(&state, &m, &page, &uri, input, r, &lane).await,
+                Some(r) => refused(&state, &m, &a, &uri, input, r, &lane).await,
                 None => {
                     let form = FormState {
                         sent,
                         ..Default::default()
                     };
-                    view(&state, &m, &page, &uri, input, form, &lane).await
+                    view(&state, &m, &a, &uri, input, form, &lane).await
                 }
             };
             counted(&state, &visit, res)
@@ -157,7 +158,7 @@ fn page_route(
                     Err(res) => return res,
                 };
                 let input = page_input(&params, BTreeMap::new());
-                submit(&state, &module, &page, &uri, input, &client, fields, &lane).await
+                submit(&state, &module, &at, &uri, input, &client, fields, &lane).await
             },
         );
     }
@@ -213,19 +214,38 @@ enum Loaded {
     SeeOther(String),
 }
 
-async fn load(state: &AppState, page: &PublicPage, input: PageInput) -> Result<Loaded, PageError> {
-    let mut read = Read::begin(&state.read_pool)
-        .await
-        .map_err(|e| PageError::Failed(e.into()))?;
-    let data = (page.load)(&mut read, input).await?;
+/// The page's answer, asked as anyone: its template and data.
+async fn load(
+    state: &AppState,
+    at: &Declared,
+    input: PageInput,
+) -> Result<(&'static str, Loaded), PageError> {
+    let ctx = Ctx {
+        lang: None,
+        actor: Actor::visitor(Vec::new()),
+        clock: state.clock.clone(),
+        ids: state.ids.clone(),
+        cause: None,
+    };
+    let reads = state.read_pool.clone();
+    let mut request = at.request(ctx, state.commands.clone(), reads, "");
+    (request.params, request.query) = (input.params, input.query);
+    let (template, data) = match at.answer(request).await {
+        Ok(Answer::Published { template, data }) => (template, data),
+        Ok(_) => return Err(PageError::Failed(anyhow::anyhow!("not a page's answer"))),
+        Err(Refuse::NotFound) => return Err(PageError::NotFound),
+        Err(Refuse::Command(e)) => return Err(e.into()),
+        Err(Refuse::Failed(e)) => return Err(PageError::Failed(anyhow::anyhow!(e))),
+    };
     // A path on this site only: `//host` would leave it.
     let to = data["see_other"]
         .as_str()
         .filter(|to| to.starts_with('/') && !to.starts_with("//") && !to.contains('\\'));
-    Ok(match to {
+    let loaded = match to {
         Some(to) => Loaded::SeeOther(to.to_owned()),
         None => Loaded::Data(Value::from(minijinja::value::Serde(&data))),
-    })
+    };
+    Ok((template, loaded))
 }
 
 /// 303 to `to`.
@@ -254,7 +274,7 @@ async fn not_open(state: &AppState, lane: &Lane, samples: bool) -> Response {
 async fn view(
     state: &AppState,
     module: &str,
-    page: &PublicPage,
+    at: &Declared,
     uri: &Uri,
     input: PageInput,
     form: FormState,
@@ -264,25 +284,25 @@ async fn view(
     // only when its loader says so (`readable_while_off`): a buyer's open
     // order. Its forms stay refused (`submit`), so the template hides them.
     let off = !state.modules.shows(module);
-    if off && !page.path.contains("{token}") {
+    if off && !at.path.contains("{token}") {
         return not_found(state).await;
     }
     if crate::readiness::waiting(state, module).await {
         let samples = crate::readiness::only_samples(state, module).await;
         return not_open(state, lane, samples).await;
     }
-    let data = match load(state, page, input).await {
-        Ok(Loaded::Data(data)) => {
+    let (template, data) = match load(state, at, input).await {
+        Ok((template, Loaded::Data(data))) => {
             let readable = data
                 .get_attr("readable_while_off")
                 .is_ok_and(|v| v.is_true());
             if off && !readable {
                 return not_found(state).await;
             }
-            data
+            (template, data)
         }
-        Ok(Loaded::SeeOther(_)) if off => return not_found(state).await,
-        Ok(Loaded::SeeOther(to)) => {
+        Ok((_, Loaded::SeeOther(_))) if off => return not_found(state).await,
+        Ok((_, Loaded::SeeOther(to))) => {
             return see(
                 state,
                 match lane {
@@ -292,7 +312,10 @@ async fn view(
             );
         }
         Err(PageError::NotFound) => return not_found(state).await,
-        Err(PageError::Failed(e)) => return server_error(state, page.template, &e),
+        Err(PageError::Failed(e)) => {
+            let what = at.page.map_or(at.path, |p| p.template);
+            return server_error(state, what, &e);
+        }
     };
     let (site, theme) = match lane {
         Lane::Base => base_ctx(state).await,
@@ -310,9 +333,9 @@ async fn view(
         errors => form.errors,
         values => form.values,
     };
-    match state.renderer.render(page.template, ctx) {
+    match state.renderer.render(template, ctx) {
         Ok(html) => Html(html).into_response(),
-        Err(e) => server_error(state, page.template, &e),
+        Err(e) => server_error(state, template, &e),
     }
 }
 
@@ -320,14 +343,14 @@ async fn view(
 async fn submit(
     state: &AppState,
     module: &str,
-    page: &PublicPage,
+    at: &Declared,
     uri: &Uri,
     input: PageInput,
     client: &str,
     fields: Vec<(String, String)>,
     lane: &Lane,
 ) -> Response {
-    let Some(target) = page.intake else {
+    let Some(target) = at.page.and_then(|p| p.intake) else {
         return forms::closed(state).await;
     };
     if !state.modules.shows(module) {
@@ -357,7 +380,7 @@ async fn submit(
                 values,
                 limited: false,
             };
-            answer_refusal(state, module, page, uri, input, refusal, lane).await
+            answer_refusal(state, module, at, uri, input, refusal, lane).await
         }
         Outcome::Limited { values } => {
             let refusal = Refusal {
@@ -365,7 +388,7 @@ async fn submit(
                 values,
                 limited: true,
             };
-            answer_refusal(state, module, page, uri, input, refusal, lane).await
+            answer_refusal(state, module, at, uri, input, refusal, lane).await
         }
         Outcome::Busy { values } => {
             // The key `busy` is read by `refused` (a 503) and by the module's
@@ -375,7 +398,7 @@ async fn submit(
                 values,
                 limited: false,
             };
-            answer_refusal(state, module, page, uri, input, refusal, lane).await
+            answer_refusal(state, module, at, uri, input, refusal, lane).await
         }
         Outcome::Answer(res) => res,
     }
@@ -386,25 +409,25 @@ async fn submit(
 async fn answer_refusal(
     state: &AppState,
     module: &str,
-    page: &PublicPage,
+    at: &Declared,
     uri: &Uri,
     input: PageInput,
     refusal: Refusal,
     lane: &Lane,
 ) -> Response {
-    if crate::analytics::is_private(page.path) {
+    if crate::analytics::is_private(at.path) {
         let path = uri.path();
         let id = state.flash.keep(path, refusal, state.clock.now());
         return see(state, format!("{path}?again={id}"));
     }
-    refused(state, module, page, uri, input, refusal, lane).await
+    refused(state, module, at, uri, input, refusal, lane).await
 }
 
 /// The page with a refused send's errors and what was typed.
 async fn refused(
     state: &AppState,
     module: &str,
-    page: &PublicPage,
+    at: &Declared,
     uri: &Uri,
     input: PageInput,
     refusal: Refusal,
@@ -416,7 +439,7 @@ async fn refused(
         values: refusal.values,
         ..Default::default()
     };
-    let mut res = view(state, module, page, uri, input, form, lane).await;
+    let mut res = view(state, module, at, uri, input, form, lane).await;
     if busy && res.status() == StatusCode::OK {
         *res.status_mut() = StatusCode::SERVICE_UNAVAILABLE;
         res.headers_mut()

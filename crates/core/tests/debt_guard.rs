@@ -41,8 +41,9 @@ const ACTOR_LINES_IN_MODULES: usize = 0;
 /// of written, and `RecordHook`, a record hook without the connection (F's
 /// reading, the founder's yes, 28 December), to 110 by `Address`, `Answer`,
 /// `Refuse`, `Request`, `Who` and `link_preview`, with `Flow` and
-/// `SourceRead` gone, and to 111 by `OwnerStep`.
-const SDK_NAMES: usize = 111;
+/// `SourceRead` gone, to 111 by `OwnerStep`, and 110 when `link_preview`
+/// became a method of `Request`.
+const SDK_NAMES: usize = 110;
 /// Module crates that depend on another module's crate for `karb-module-crm`.
 /// By this definition: v0.18.35 / dev b812767b8 / bundle 08924f46 = 2 / 3 / 3.
 const MODULES_USING_CRM: usize = 3;
@@ -51,7 +52,7 @@ const MODULES_USING_CRM: usize = 3;
 const LANGUAGE_LINES_OUTSIDE_THE_KERNEL: usize = 68;
 /// Ways to register something in `ModuleBuilder` (`pub fn` of its `impl`).
 /// By this definition: v0.18.35 / dev b812767b8 / bundle 08924f46 = 16 / 16 / 16.
-const WAYS_TO_REGISTER: usize = 18;
+const WAYS_TO_REGISTER: usize = 17;
 /// Server lines that know a module in any of three ways: SQL that names its
 /// table, a typed call (`karb_module_*`), or its id written as a string. One
 /// sum, each line once, so a tie that only changes its kind is no progress.
@@ -639,27 +640,6 @@ fn languages_named_outside_the_kernel_may_only_fall() {
         LANGUAGE_LINES_OUTSIDE_THE_KERNEL,
         "ask the kernel for the site's language or the words for it; do not match on Lang here",
     );
-}
-
-/// The address form was lent one way to register, to be paid back by the merge
-/// in which the public pages take the form. Until then no other module takes it.
-#[test]
-fn only_offers_uses_addresses_until_the_loan_is_paid() {
-    // Paid when the pages' own way is gone, whatever the number says.
-    let builder = lex(&read(&root().join("crates/core/src/module.rs")), false);
-    if !builder.contains("pub fn public_page(") {
-        return;
-    }
-    let users: Vec<String> = module_dirs()
-        .iter()
-        .filter(|dir| {
-            src_files(dir)
-                .iter()
-                .any(|f| lex(&read(f), false).contains(".address("))
-        })
-        .map(|dir| dir.file_name().unwrap().to_string_lossy().into_owned())
-        .collect();
-    assert_eq!(users, ["crm"], "addresses before the loan is paid");
 }
 
 #[test]

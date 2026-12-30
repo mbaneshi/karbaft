@@ -643,7 +643,7 @@ pub async fn offer_seen(State(state): State<AppState>, req: Request, next: Next)
         .get(header::USER_AGENT)
         .and_then(|v| v.to_str().ok())
         .unwrap_or("");
-    let person = !ua.is_empty() && !karb_core::address::link_preview(ua);
+    let person = !ua.is_empty() && !karb_core::address::Request::is_preview(ua);
     let (mut parts, body) = req.into_parts();
     let signed_in = crate::api::auth::CurrentUser::from_request_parts(&mut parts, &state)
         .await

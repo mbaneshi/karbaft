@@ -575,25 +575,25 @@ pub(crate) fn register(m: &mut ModuleBuilder) {
         "shop.order.agree: a language is without it, or one is new"
     );
     m.wording(WORDING);
-    m.public_page(PublicPage {
+    m.address(PublicPage {
         path: "/cart",
         load: cart_page,
         template: "shop/cart.html",
         intake: None,
     });
-    m.public_page(PublicPage {
+    m.address(PublicPage {
         path: "/checkout",
         load: checkout_page,
         template: "shop/checkout.html",
         intake: None,
     });
-    m.public_page(PublicPage {
+    m.address(PublicPage {
         path: "/checkout/{key}/{items}",
         load: checkout_form_page,
         template: "shop/checkout.html",
         intake: Some("shop_order"),
     });
-    m.public_page(PublicPage {
+    m.address(PublicPage {
         path: "/orders/{token}",
         load: order_page,
         template: "shop/order.html",

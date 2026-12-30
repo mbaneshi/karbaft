@@ -2,7 +2,7 @@
 //! commands); the registry turns that into tables, guarded commands and
 //! settings groups, and tracks per-site enablement.
 
-use crate::address::{Address, Declared};
+use crate::address::{Address, Declared, Who};
 use crate::auth::{Actor, ActorKind};
 use crate::clock::Clock;
 use crate::command::{Autonomy, Caller, Command, CommandError, Commands, ErasedCommand};
@@ -109,7 +109,6 @@ pub struct ModuleBuilder {
     db_commands: Vec<DbCommand>,
     waiting: Vec<DbWaits>,
     readiness: Vec<DbReadiness>,
-    pages: Vec<PublicPage>,
     templates: Vec<(&'static str, &'static str)>,
     sitemaps: Vec<Sitemap>,
     mounts: Vec<AppMount>,
@@ -192,11 +191,6 @@ impl ModuleBuilder {
         self.setup.push(setup.into());
     }
 
-    /// A page on the public site (ADR 0026); checked at boot.
-    pub fn public_page(&mut self, page: PublicPage) {
-        self.pages.push(page);
-    }
-
     /// An address the module answers ([`crate::address`]).
     pub fn address<A: Address>(&mut self, address: A) {
         self.addresses.push(Declared::of(Arc::new(address)));
@@ -254,7 +248,7 @@ fn check_pages(b: &ModuleBuilder, claimed: &mut HashMap<&str, String>) -> anyhow
         let mine = name.starts_with(&format!("{id}/"));
         ensure!(mine, "module {id}: template {name} not under {id}/");
     }
-    for p in &b.pages {
+    for p in b.addresses.iter().filter_map(|a| a.page) {
         let (path, template) = (p.path, p.template);
         let prefix = path.trim_start_matches('/').split('/').next().unwrap_or("");
         let ok = path.starts_with('/') && slug_ok(prefix) && !RESERVED.contains(&prefix);
@@ -489,7 +483,6 @@ struct ModuleInfo {
     entities: Vec<Arc<EntityDef>>,
     settings: Vec<Value>,
     addresses: Vec<Declared>,
-    pages: Vec<PublicPage>,
     templates: Vec<(&'static str, &'static str)>,
     sitemaps: Vec<Sitemap>,
     mounts: Vec<AppMount>,
@@ -863,7 +856,6 @@ impl ModuleRegistry {
                 db_commands: Vec::new(),
                 waiting: Vec::new(),
                 readiness: Vec::new(),
-                pages: Vec::new(),
                 addresses: Vec::new(),
                 templates: Vec::new(),
                 sitemaps: Vec::new(),
@@ -875,12 +867,17 @@ impl ModuleRegistry {
             };
             module.register(&mut builder);
             check_pages(&builder, &mut claimed)?;
-            let pages = builder.pages.iter().map(|p| p.path);
-            for path in pages.chain(builder.addresses.iter().map(|a| a.path)) {
-                ensure!(routes.insert(path), "{path} is declared twice");
-            }
             for a in &builder.addresses {
-                ensure!(a.who.names_a_right(), "{} names no right", a.path);
+                let path = a.path;
+                ensure!(routes.insert(path), "{path} is declared twice");
+                ensure!(a.who.names_a_right(), "{path} names no right");
+                let page = a
+                    .page
+                    .is_none_or(|p| p.path == path && a.who == Who::Anyone);
+                ensure!(
+                    page,
+                    "{path}: a page is for anyone and stands at its address"
+                );
             }
             for b in &builder.blocks {
                 let (templates, sources) = (&builder.templates, &builder.sources);
@@ -1077,7 +1074,6 @@ impl ModuleRegistry {
                 entities,
                 settings,
                 addresses: builder.addresses,
-                pages: builder.pages,
                 templates: builder.templates,
                 sitemaps: builder.sitemaps,
                 mounts: builder.mounts,
@@ -1258,8 +1254,8 @@ impl ModuleRegistry {
     /// Every module's public pages as `(module, page)`, enabled or not: the
     /// server mounts them all and answers not-found while one is off.
     pub fn public_pages(&self) -> Vec<(String, PublicPage)> {
-        let m = self.parts();
-        m.flat_map(|m| m.pages.iter().map(|p| (m.manifest.id.clone(), *p)))
+        let all = self.addresses().into_iter();
+        all.filter_map(|(m, a)| a.page.map(|p| (m.to_owned(), p)))
             .collect()
     }
 

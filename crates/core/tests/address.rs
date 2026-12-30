@@ -105,7 +105,7 @@ const PAGE: PublicPage = PublicPage {
 #[tokio::test]
 async fn a_module_page_is_the_owner_of_its_path() {
     fn page(m: &mut ModuleBuilder) {
-        m.public_page(PAGE);
+        m.address(PAGE);
         m.templates(&[("bb/page.html", "")]);
     }
     for order in [["aa", "bb"], ["bb", "aa"]] {
@@ -120,6 +120,52 @@ async fn a_module_page_is_the_owner_of_its_path() {
             refused.contains("/here/{id} is declared twice"),
             "{refused}"
         );
+    }
+}
+
+/// Says it is [`PAGE`] while standing where `.0` and for whom `.1` say.
+struct Poses(&'static str, Who);
+
+#[async_trait]
+impl Address for Poses {
+    fn path(&self) -> &'static str {
+        self.0
+    }
+    fn who(&self) -> Who {
+        self.1
+    }
+    fn page(&self) -> Option<&PublicPage> {
+        Some(&PAGE)
+    }
+    async fn answer(&self, _: Request) -> Result<Answer, Refuse> {
+        Err(Refuse::NotFound)
+    }
+}
+
+/// The server draws a page without asking who calls, so only an address for
+/// anyone is one, and its page is at its own path.
+#[tokio::test]
+async fn a_page_is_for_anyone_and_stands_at_its_address() {
+    fn guarded(m: &mut ModuleBuilder) {
+        m.templates(&[("bb/page.html", "")]);
+        m.address(Poses("/here/{id}", Who::Person(&["aa:see"])));
+    }
+    fn elsewhere(m: &mut ModuleBuilder) {
+        m.templates(&[("bb/page.html", "")]);
+        m.address(Poses("/there", Who::Anyone));
+    }
+    for f in [guarded, elsewhere] {
+        let refused = refusal(vec![Box::new(M("bb", f))]).await;
+        assert!(refused.contains("a page is for anyone"), "{refused}");
+    }
+}
+
+#[tokio::test]
+async fn anyone_runs_no_command() {
+    let anyone = request(&Declared::of(Arc::new(PAGE)));
+    for name in ["aa.write", "aa.other"] {
+        let refused = anyone.run(name, json!({})).await.unwrap_err();
+        assert!(refused.to_string().contains("for anyone"), "{refused}");
     }
 }
 
@@ -246,7 +292,8 @@ fn request(declared: &Declared) -> Request {
         ids: Arc::new(karb_core::ids::UuidV7),
         cause: None,
     };
-    declared.request(ctx, Arc::new(commands))
+    let reads = sqlx::SqlitePool::connect_lazy("sqlite::memory:").unwrap();
+    declared.request(ctx, Arc::new(commands), reads, "")
 }
 
 #[tokio::test]
