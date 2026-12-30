@@ -17,13 +17,12 @@ const OVERVIEW = {
 	previous: null
 };
 
-test('the switch decides who draws the Bazdid overview', async ({ page, external, tree }) => {
+test('the Bazdid overview is drawn from its document, with the switch off or on', async ({ page, external, tree }) => {
 	void external;
 	await page.route('**/v1/bazdid/**', (route) => route.fulfill({ json: OVERVIEW }));
 	await open(page, '/bazdid', 'light');
 	await expect(page.getByRole('article', { name: 'بازدیدکنندگان', exact: true })).toBeVisible();
-	await expect(page.locator('.view-grid')).toHaveCount(tree ? 1 : 0);
-	await expect(page.locator('[data-testid="totals"]')).toHaveCount(tree ? 0 : 1);
+	await expect(page.locator('.view-grid')).toHaveCount(1);
 	expect(await page.evaluate(() => localStorage.getItem('karb.screens.tree'))).toBe(tree ? '1' : null);
 });
 

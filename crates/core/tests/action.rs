@@ -82,6 +82,7 @@ async fn boot() {
     let pool = db::open(dir.path()).await.unwrap();
     let mut commands = Commands::new(Arc::new(RolePolicy));
     ModuleRegistry::build(
+        vec![],
         vec![Box::new(M)],
         pool,
         &mut Registry::new(),

@@ -174,6 +174,7 @@ async fn boot(modules: Vec<Box<dyn Module>>) -> anyhow::Result<ModuleRegistry> {
     let pool = db::open(dir.path()).await.unwrap();
     let mut commands = Commands::new(Arc::new(RolePolicy));
     ModuleRegistry::build(
+        vec![],
         modules,
         pool,
         &mut Registry::new(),

@@ -132,7 +132,7 @@ fn filled(doc: &Value) -> Value {
 }
 
 /// A copy of `root` with every word (a [`WORDS`] prop holding text that is
-/// not a path) set to ""; whether any was found.
+/// not a path and not a `text:` key of the module's words) set to ""; whether any was found.
 fn without_words(root: &Value) -> (Value, bool) {
     fn blank(node: &mut Value, found: &mut bool) {
         if let Some(props) = node.get_mut("props").and_then(Value::as_object_mut) {
@@ -140,7 +140,7 @@ fn without_words(root: &Value) -> (Value, bool) {
                 let word = props
                     .get(key)
                     .and_then(Value::as_str)
-                    .is_some_and(|s| !s.starts_with("{{"));
+                    .is_some_and(|s| !s.starts_with("{{") && !s.starts_with("text:"));
                 if word {
                     props.insert(key.to_owned(), json!(""));
                     *found = true;
@@ -159,6 +159,33 @@ fn without_words(root: &Value) -> (Value, bool) {
     (copy, found)
 }
 
+/// The keys of `header` and `states`, and `shape`: nothing unknown gets in.
+fn trial_keys(file: &str, doc: &Value) {
+    let only = |at: &str, v: &Value, known: &[&str]| {
+        let object = v
+            .as_object()
+            .unwrap_or_else(|| panic!("{file}: {at} is not an object"));
+        for k in object.keys() {
+            assert!(
+                known.contains(&k.as_str()),
+                "{file}: {k} is not a key of {at}"
+            );
+        }
+    };
+    if let Some(shape) = doc.get("shape") {
+        assert_eq!(shape, &json!(1), "{file}: shape");
+    }
+    if let Some(header) = doc.get("header") {
+        only("header", header, &["title", "description"]);
+    }
+    if let Some(states) = doc.get("states") {
+        only("states", states, &["nothingYet", "nothingHere"]);
+        for (answer, words) in states.as_object().into_iter().flatten() {
+            only(answer, words, &["emptyTitle", "emptyText"]);
+        }
+    }
+}
+
 #[test]
 fn every_screen_document_passes_check_view() {
     setup();
@@ -166,13 +193,7 @@ fn every_screen_document_passes_check_view() {
     let found: Vec<String> = docs.iter().map(|(s, l, _)| name(s, l)).collect();
     assert_eq!(
         found,
-        [
-            "bazdid-overview",
-            "daftar-table",
-            "operator-home",
-            "en/bazdid-overview",
-            "en/operator-home"
-        ],
+        ["bazdid-overview", "daftar-table", "operator-home"],
         "the screen documents under web/dashboard/src/lib/screens"
     );
     for (stem, lang, doc) in &docs {
@@ -184,6 +205,10 @@ fn every_screen_document_passes_check_view() {
             .map(String::as_str)
             .collect();
         keys.sort_unstable();
+        // `shape`, `header` and `states` are read by the dashboard only; until
+        // the kernel checks them, at least their keys are closed here.
+        trial_keys(&file, doc);
+        keys.retain(|k| !["header", "shape", "states"].contains(k));
         assert_eq!(keys, ["arguments", "root", "screen"], "{file}: its keys");
         assert_eq!(
             doc["screen"],
@@ -307,4 +332,33 @@ fn the_english_twin_differs_only_in_words() {
             "{file}: it differs from {stem}.json in more than words"
         );
     }
+}
+
+/// No server source names the documents. While `arguments` is provisional no
+/// document is stored in a database (the founder, 28 December); this is a
+/// tripwire for that, not a proof: it does not watch what a browser sends.
+#[test]
+fn no_server_source_names_the_documents() {
+    fn walk(dir: &std::path::Path, found: &mut Vec<String>) {
+        for e in std::fs::read_dir(dir).unwrap().flatten() {
+            let p = e.path();
+            if p.is_dir() {
+                walk(&p, found);
+            } else if p.extension().is_some_and(|x| x == "rs")
+                && p.components().any(|c| c.as_os_str() == "src")
+                && std::fs::read_to_string(&p)
+                    .unwrap()
+                    .contains("lib/screens/")
+                && std::fs::read_to_string(&p).unwrap().contains(".json")
+            {
+                found.push(p.display().to_string());
+            }
+        }
+    }
+    let mut found = Vec::new();
+    walk(
+        &std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(".."),
+        &mut found,
+    );
+    assert!(found.is_empty(), "{found:?} names a screen document");
 }
