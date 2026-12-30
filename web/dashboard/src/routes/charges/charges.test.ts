@@ -1,18 +1,18 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/svelte';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('$app/navigation', () => ({ goto: vi.fn() }));
 vi.mock('$lib/api/commands', () => ({ runCommand: vi.fn() }));
-vi.mock('$lib/api/modules', () => ({ modules: vi.fn(async () => []) }));
+vi.mock('$lib/api/site', () => ({ siteInfo: vi.fn(async () => ({ timezone: 'Asia/Tehran' })) }));
 vi.mock('$lib/api/entities', async (orig) => {
 	const real = await orig<typeof import('$lib/api/entities')>();
-	return { ...real, listEntities: vi.fn() };
+	return { ...real, listEntities: vi.fn(), createEntity: vi.fn() };
 });
 
 import { Problem } from '$lib/api';
 import * as commands from '$lib/api/commands';
 import * as entities from '$lib/api/entities';
-import * as served from '$lib/api/modules';
+import * as site from '$lib/api/site';
 import { toasts } from '$lib/components';
 import { buildMenu } from '$lib/menu';
 import { CHARGES } from './messages';
@@ -154,29 +154,114 @@ describe('the month screen', () => {
 			)
 		);
 	});
+});
 
-	// The day the payment dialog offers is the site's, at an hour when UTC still says another.
-	for (const [site, at, today] of [
-		// 01:00 in Tehran on 29 December.
-		['Asia/Tehran', '2026-12-28T21:30:00Z', '2026-12-29'],
-		// A Portuguese site at 00:30 in summer, and in winter when Tehran is already on the next day.
-		['Europe/Lisbon', '2026-06-30T23:30:00Z', '2026-07-01'],
-		['Europe/Lisbon', '2026-12-29T22:00:00Z', '2026-12-29']
-	] as const) {
-		it(`offers ${today} for a payment on a site in ${site} at ${at}`, async () => {
-			vi.useFakeTimers({ toFake: ['Date'] });
-			vi.setSystemTime(new Date(at));
-			vi.mocked(served.modules).mockResolvedValue([{ entities: [{ schema: { properties: { publish_at: { 'x-timezone': site } } } }] }] as never);
-			try {
-				render(Month);
+describe("the day the three dialogs offer is the site's", () => {
+	const DIALOGS = [
+		{
+			name: 'a payment',
+			command: 'charges.payment.record',
+			day: 'paid_on',
+			async open() {
 				await fireEvent.click(await screen.findByRole('button', { name: CHARGES.paid }));
-				await fireEvent.click(await screen.findByRole('button', { name: CHARGES.save }));
-				await waitFor(() =>
-					expect(commands.runCommand).toHaveBeenCalledWith('charges.payment.record', expect.objectContaining({ paid_on: today }))
-				);
-			} finally {
-				vi.useRealTimers();
 			}
+		},
+		{
+			name: 'an expense',
+			command: 'charges.expense.add',
+			day: 'spent_on',
+			async open() {
+				await fireEvent.click(await screen.findByRole('tab', { name: CHARGES.expensesTab }));
+				await fireEvent.click(await screen.findByRole('button', { name: CHARGES.addExpense }));
+				await fireEvent.input(await screen.findByLabelText(CHARGES.amount), { target: { value: '100' } });
+			}
+		},
+		{
+			name: 'a new lease',
+			command: 'charges_lease',
+			day: 'from',
+			async open() {
+				await fireEvent.click(await screen.findByRole('tab', { name: CHARGES.allLeases }));
+				const add = await screen.findByRole('button', { name: CHARGES.newLease });
+				await waitFor(() => expect((add as HTMLButtonElement).disabled).toBe(false));
+				await fireEvent.click(add);
+				await fireEvent.input(await screen.findByLabelText(CHARGES.name), { target: { value: 'الف' } });
+				await fireEvent.input(await screen.findByLabelText(CHARGES.rentMonthly), { target: { value: '100' } });
+			}
+		}
+	];
+
+	/** What the dialog sent as its day, or undefined while it sent nothing. */
+	function sent(d: (typeof DIALOGS)[number]): unknown {
+		if (d.command === 'charges_lease') {
+			const call = vi.mocked(entities.createEntity).mock.calls.find((c) => c[0] === 'charges_lease');
+			return call && (call[1] as Record<string, unknown>)[d.day];
+		}
+		const call = vi.mocked(commands.runCommand).mock.calls.find((c) => c[0] === d.command);
+		return call && (call[1] as Record<string, unknown>)[d.day];
+	}
+	const save = () => fireEvent.click(screen.getByRole('button', { name: CHARGES.save }));
+
+	beforeEach(() => {
+		vi.mocked(entities.listEntities).mockImplementation(async (type) => ({
+			items: type === 'charges_building' ? [row('b1', { title: 'ساختمان نمونه' })] : type === 'charges_unit' ? [row('u1', { label: '1', building: 'b1' })] : []
+		}) as never);
+		vi.mocked(entities.createEntity).mockReset();
+		vi.mocked(entities.createEntity).mockResolvedValue({ id: 'n1' } as never);
+		vi.mocked(commands.runCommand).mockReset();
+		vi.mocked(commands.runCommand).mockImplementation(async (name) => {
+			if (name === 'charges.leases.ending') return { leases: [] } as never;
+			if (name === 'charges.expense.list') return { total_rial: 0, expenses: [] } as never;
+			return {
+				month: '1405-10', posted: true, expected_rial: 1_000_000, received_rial: 0, owed_rial: 1_000_000,
+				owing: [{ lease: 'l1', unit: 'u1', unit_label: '1', tenant_name: 'الف', has_phone: false, owed_rial: 1_000_000, reminded_at: null }]
+			} as never;
+		});
+		vi.useFakeTimers({ toFake: ['Date'] });
+	});
+	afterEach(() => void vi.useRealTimers());
+
+	for (const d of DIALOGS) {
+		// No module list is read for the day, so a person who may read none of them gets it too.
+		for (const [zone, at, today] of [
+			// 01:00 in Tehran on 29 December.
+			['Asia/Tehran', '2026-12-28T21:30:00Z', '2026-12-29'],
+			// A Portuguese site at 00:30 in summer, and in winter when Tehran is already on the next day.
+			['Europe/Lisbon', '2026-06-30T23:30:00Z', '2026-07-01'],
+			['Europe/Lisbon', '2026-12-29T22:00:00Z', '2026-12-29']
+		] as const) {
+			it(`${d.name} on a site in ${zone} at ${at} is dated ${today}`, async () => {
+				vi.setSystemTime(new Date(at));
+				vi.mocked(site.siteInfo).mockResolvedValue({ timezone: zone } as never);
+				render(Month);
+				await d.open();
+				await save();
+				await waitFor(() => expect(sent(d)).toBe(today));
+			});
+		}
+
+		it(`${d.name} gets its day when the time zone answers after the dialog has opened`, async () => {
+			vi.setSystemTime(new Date('2026-12-28T21:30:00Z'));
+			let answer: (v: never) => void = () => {};
+			vi.mocked(site.siteInfo).mockReturnValue(new Promise((done) => (answer = done)));
+			render(Month);
+			await d.open();
+			await save();
+			await screen.findByText(CHARGES.errors.date);
+			expect(sent(d)).toBeUndefined();
+			answer({ timezone: 'Asia/Tehran' } as never);
+			await new Promise((done) => setTimeout(done));
+			await save();
+			await waitFor(() => expect(sent(d)).toBe('2026-12-29'));
+		});
+
+		it(`${d.name} is left without a day, and not sent, when the time zone cannot be read`, async () => {
+			vi.mocked(site.siteInfo).mockRejectedValue(new Error('no'));
+			render(Month);
+			await d.open();
+			await save();
+			await screen.findByText(CHARGES.errors.date);
+			expect(sent(d)).toBeUndefined();
 		});
 	}
 });

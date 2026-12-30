@@ -22,9 +22,9 @@
 
 use crate::{Lead, LeadStatus};
 use karb_core::sdk::{
-    ActorKind, Audit, Autonomy, Command, CommandError, Ctx, Db, Entity, FieldErrors, Lane, Once,
-    SqliteConnection, SubscriptionDecl, Value, async_trait, at, country_in, json, local_mobile,
-    sqlx,
+    ActorKind, Audit, Autonomy, Column, Command, CommandError, Country, Ctx, Db, Entity,
+    FieldErrors, Find, Lane, Once, Read, SideTable, SubscriptionDecl, Tx, Value, async_trait, at,
+    country_in, json, local_mobile,
 };
 use karb_module_crm::direct;
 use schemars::JsonSchema;
@@ -40,13 +40,16 @@ const MODULE: &str = "leads";
 
 /// The leads a follow-up was asked for, one row each: when the module asked
 /// the engine for the run, and when the message was queued. A message is
-/// accepted only for a lead in this table, once. No personal data.
-pub(crate) const SETUP: &str = "
-    CREATE TABLE IF NOT EXISTS leads_follow_up (
-        lead TEXT PRIMARY KEY,
-        asked_at TEXT NOT NULL,
-        sent_at TEXT
-    );";
+/// accepted only for a lead in this table, once. No personal data. A row goes
+/// with its lead.
+pub(crate) fn table() -> SideTable {
+    SideTable::new("leads_follow_up")
+        .shape(1)
+        .key("lead", Column::Id)
+        .required("asked_at", Column::Moment)
+        .optional("sent_at", Column::Moment)
+        .goes_with(Lead::TYPE)
+}
 
 pub(crate) const SUBSCRIPTION: SubscriptionDecl = SubscriptionDecl {
     name: "leads.follow_up",
@@ -55,31 +58,6 @@ pub(crate) const SUBSCRIPTION: SubscriptionDecl = SubscriptionDecl {
     delay: WAIT,
     perms: &["lead:system"],
 };
-
-/// The lead's row in `leads_follow_up`: none when no follow-up was asked
-/// for it, with `sent_at` once its message was queued.
-async fn follow_up_row(
-    conn: &mut SqliteConnection,
-    id: &str,
-) -> Result<Option<(Option<String>,)>, CommandError> {
-    sqlx::query_as("SELECT sent_at FROM leads_follow_up WHERE lead = ?")
-        .bind(id)
-        .fetch_optional(conn)
-        .await
-        .map_err(other)
-}
-
-/// Removes the follow-up row of a lead that is gone.
-pub(crate) async fn forget(
-    tx: &mut SqliteConnection,
-    id: &str,
-) -> karb_core::sdk::anyhow::Result<()> {
-    sqlx::query("DELETE FROM leads_follow_up WHERE lead = ?")
-        .bind(id)
-        .execute(&mut *tx)
-        .await?;
-    Ok(())
-}
 
 fn other(e: impl Into<karb_core::sdk::anyhow::Error>) -> CommandError {
     CommandError::Other(e.into())
@@ -98,15 +76,11 @@ fn no_visitors(ctx: &Ctx, name: &str) -> Result<(), CommandError> {
     Ok(())
 }
 
-/// The lead and its row version, if it is there and readable.
-async fn load(conn: &mut SqliteConnection, id: &str) -> Result<Option<(Lead, i64)>, CommandError> {
-    let row: Option<(String, i64)> =
-        sqlx::query_as("SELECT data, version FROM leads_lead WHERE id = ?")
-            .bind(id)
-            .fetch_optional(conn)
-            .await
-            .map_err(other)?;
-    Ok(row.and_then(|(data, version)| Some((serde_json::from_str(&data).ok()?, version))))
+/// The lead and its row version from a record's row, if it is readable.
+fn lead_of(row: Option<Value>) -> Option<(Lead, i64)> {
+    let row = row?;
+    let version = row["version"].as_i64()?;
+    Some((serde_json::from_value(row["data"].clone()).ok()?, version))
 }
 
 /// Why a lead gets no follow-up, or `None` when it still waits for one.
@@ -119,39 +93,61 @@ fn settled(lead: Option<&Lead>) -> Option<&'static str> {
     }
 }
 
+/// What a write and a read snapshot both give this file.
+#[async_trait]
+trait Store: std::marker::Send {
+    /// The lead's row, as the kernel reads it.
+    async fn lead_row(&mut self, id: &str) -> Result<Option<Value>, CommandError>;
+    async fn leads(&mut self, find: &Find) -> Result<Vec<Value>, CommandError>;
+    /// The lead's row in [`table`]: none when no follow-up was asked for it.
+    async fn follow_up(&mut self, id: &str) -> Result<Option<Value>, CommandError>;
+}
+
+macro_rules! store {
+    ($type:ty) => {
+        #[async_trait]
+        impl Store for $type {
+            async fn lead_row(&mut self, id: &str) -> Result<Option<Value>, CommandError> {
+                self.records().get(Lead::TYPE, id).await
+            }
+            async fn leads(&mut self, find: &Find) -> Result<Vec<Value>, CommandError> {
+                self.records().find(Lead::TYPE, find).await
+            }
+            async fn follow_up(&mut self, id: &str) -> Result<Option<Value>, CommandError> {
+                self.row(&table(), id).await
+            }
+        }
+    };
+}
+store!(Tx);
+store!(Read);
+
 /// A follow-up is one per phone number, not one per request. Another request
 /// from the same number that was answered, won or lost, or that already got
 /// a follow-up, settles this one too.
 async fn number_settled(
-    conn: &mut SqliteConnection,
+    db: &mut impl Store,
     id: &str,
     phone: &str,
+    country: Country,
 ) -> Result<Option<&'static str>, CommandError> {
-    let country = country_in(conn).await?;
     let Some(mobile) = local_mobile(phone, country) else {
         return Ok(None);
     };
     // Stored forms differ (+98, spaces): narrow by the last ten digits, then
     // compare the normal form.
     let tail = &mobile[mobile.len().saturating_sub(10)..];
-    let rows: Vec<(String, Option<String>)> = sqlx::query_as(
-        "SELECT l.data, f.sent_at FROM leads_lead l
-         LEFT JOIN leads_follow_up f ON f.lead = l.id
-         WHERE l.id != ?1
-           AND replace(replace(COALESCE(json_extract(l.data, '$.phone'), ''), ' ', ''), '-', '')
-               LIKE '%' || ?2",
-    )
-    .bind(id)
-    .bind(tail)
-    .fetch_all(conn)
-    .await
-    .map_err(other)?;
-    for (data, sent_at) in rows {
-        let lead: Lead = serde_json::from_str(&data).map_err(other)?;
+    for row in db.leads(&Find::all().phone_ends("phone", tail)).await? {
+        let other_id = row["id"].as_str().unwrap_or_default();
+        if other_id == id {
+            continue;
+        }
+        let lead: Lead = serde_json::from_value(row["data"].clone()).map_err(other)?;
         if local_mobile(&lead.phone, country).as_deref() != Some(mobile.as_str()) {
             continue;
         }
-        if lead.status != LeadStatus::New || sent_at.is_some() {
+        let sent = db.follow_up(other_id).await?;
+        if lead.status != LeadStatus::New || sent.is_some_and(|r| !r["sent_at"].is_null()) {
             return Ok(Some("answered"));
         }
     }
@@ -161,17 +157,6 @@ async fn number_settled(
 /// A message is not queued this close to the quiet hours: it is delivered a
 /// little after the approval, not at it.
 const QUIET_MARGIN: std::time::Duration = std::time::Duration::from_secs(10 * 60);
-
-/// Whether the quiet hours begin within [`QUIET_MARGIN`].
-async fn quiet_soon(
-    conn: &mut SqliteConnection,
-    ctx: &Ctx,
-    phone: &str,
-    body: &str,
-) -> Result<bool, CommandError> {
-    let soon = ctx.clock.now() + QUIET_MARGIN;
-    Ok(direct::check_sms(conn, soon, phone, body).await? == Err("quiet_hours"))
-}
 
 /// What a subscription hands its command.
 #[derive(Debug, Deserialize, JsonSchema)]
@@ -204,14 +189,15 @@ impl Command for Due {
         }
         let id = input.entity_id.as_str();
         let mut tx = self.db.write(Self::NAME).await?;
-        let lead = load(tx.conn(), id).await?;
+        let lead = lead_of(tx.lead_row(id).await?);
         if let Some(why) = settled(lead.as_ref().map(|(l, _)| l)) {
             return skipped(why);
         }
-        if let Some((l, _)) = &lead
-            && let Some(why) = number_settled(tx.conn(), id, &l.phone).await?
-        {
-            return skipped(why);
+        if let Some((l, _)) = &lead {
+            let country = country_in(tx.conn()).await?;
+            if let Some(why) = number_settled(&mut tx, id, &l.phone, country).await? {
+                return skipped(why);
+            }
         }
         // The engine keeps one run per (workflow, key): a second ask for the
         // same lead returns that run.
@@ -236,12 +222,8 @@ impl Command for Due {
         )
         .await
         .map_err(other)?;
-        sqlx::query("INSERT OR IGNORE INTO leads_follow_up (lead, asked_at) VALUES (?, ?)")
-            .bind(id)
-            .bind(ctx.clock.now().to_rfc3339())
-            .execute(tx.conn())
-            .await
-            .map_err(other)?;
+        let now = ctx.clock.now().to_rfc3339();
+        tx.add_row(&table(), id, &[("asked_at", &now)]).await?;
         tx.audit(
             ctx,
             Audit {
@@ -278,23 +260,22 @@ impl Command for Claim {
         let no = json!({ "claimed": false });
         let id = input.id.as_str();
         let mut tx = self.db.write(Self::NAME).await?;
-        let lead = load(tx.conn(), id).await?;
+        let lead = lead_of(tx.lead_row(id).await?);
         let Some((lead, _)) = lead.filter(|(l, _)| settled(Some(l)).is_none()) else {
             return Ok(no);
         };
-        if number_settled(tx.conn(), id, &lead.phone).await?.is_some() {
+        let country = country_in(tx.conn()).await?;
+        if number_settled(&mut tx, id, &lead.phone, country)
+            .await?
+            .is_some()
+        {
             return Ok(no);
         }
-        let row = follow_up_row(tx.conn(), id).await?;
-        if let Some((sent_at,)) = row {
-            return Ok(json!({ "claimed": sent_at.is_none() }));
+        if let Some(row) = tx.row(&table(), id).await? {
+            return Ok(json!({ "claimed": row["sent_at"].is_null() }));
         }
-        sqlx::query("INSERT INTO leads_follow_up (lead, asked_at) VALUES (?, ?)")
-            .bind(id)
-            .bind(ctx.clock.now().to_rfc3339())
-            .execute(tx.conn())
-            .await
-            .map_err(other)?;
+        let now = ctx.clock.now().to_rfc3339();
+        tx.add_row(&table(), id, &[("asked_at", &now)]).await?;
         tx.audit(
             ctx,
             Audit {
@@ -332,10 +313,11 @@ impl Command for Check {
     async fn execute(&self, ctx: &Ctx, input: CheckInput) -> Result<Value, CommandError> {
         no_visitors(ctx, Self::NAME)?;
         let mut read = self.db.read().await?;
-        let lead = load(read.conn(), &input.id).await?;
+        let lead = lead_of(read.lead_row(&input.id).await?);
         let mut waiting = settled(lead.as_ref().map(|(l, _)| l)).is_none();
         if waiting && let Some((l, _)) = &lead {
-            waiting = number_settled(read.conn(), &input.id, &l.phone)
+            let country = country_in(read.conn()).await?;
+            waiting = number_settled(&mut read, &input.id, &l.phone, country)
                 .await?
                 .is_none();
         }
@@ -375,8 +357,10 @@ impl Command for Send {
         }
         let body = sendable(&input.body)?;
         let mut tx = self.db.write(Self::NAME).await?;
-        let (mut lead, version) = waiting(tx.conn(), &input.id).await?;
-        if quiet_soon(tx.conn(), ctx, &lead.phone, body).await? {
+        let country = country_in(tx.conn()).await?;
+        let (mut lead, version) = waiting(&mut tx, &input.id, country).await?;
+        let soon = ctx.clock.now() + QUIET_MARGIN;
+        if direct::check_sms(tx.conn(), soon, &lead.phone, body).await? == Err("quiet_hours") {
             return Err(held("quiet_hours"));
         }
         // The one outreach path: quiet hours, the daily cap, the opt-out
@@ -384,12 +368,9 @@ impl Command for Send {
         if let Err(code) = direct::send_sms(tx.conn(), ctx, MODULE, &lead.phone, body).await? {
             return Err(held(code));
         }
-        sqlx::query("UPDATE leads_follow_up SET sent_at = ? WHERE lead = ?")
-            .bind(ctx.clock.now().to_rfc3339())
-            .bind(&input.id)
-            .execute(tx.conn())
-            .await
-            .map_err(other)?;
+        let now = ctx.clock.now().to_rfc3339();
+        tx.set_row(&table(), &input.id, &[("sent_at", &now)])
+            .await?;
         lead.status = LeadStatus::Contacted;
         let data = serde_json::to_value(&lead).map_err(other)?;
         tx.update(ctx, Lead::TYPE, &input.id, data, version).await?;
@@ -413,13 +394,17 @@ impl Command for Send {
         no_visitors(ctx, Self::NAME)?;
         let body = sendable(&input.body)?;
         let mut read = self.db.read().await?;
-        let (lead, _) = waiting(read.conn(), &input.id).await?;
+        let country = country_in(read.conn()).await?;
+        let (lead, _) = waiting(&mut read, &input.id, country).await?;
         // What approving now would answer. A message the outreach rules
         // hold back is still shown, with the rule's code: the hour passes
         // and the owner can approve then.
         let mut checked =
             direct::check_sms(read.conn(), ctx.clock.now(), &lead.phone, body).await?;
-        if checked.is_ok() && quiet_soon(read.conn(), ctx, &lead.phone, body).await? {
+        let soon = ctx.clock.now() + QUIET_MARGIN;
+        if checked.is_ok()
+            && direct::check_sms(read.conn(), soon, &lead.phone, body).await? == Err("quiet_hours")
+        {
             checked = Err("quiet_hours");
         }
         let mut to = json!({ "page": lead.page });
@@ -499,17 +484,22 @@ fn sendable(body: &str) -> Result<&str, CommandError> {
 }
 
 /// The lead and its row version, if it still waits for a follow-up.
-async fn waiting(conn: &mut SqliteConnection, id: &str) -> Result<(Lead, i64), CommandError> {
-    let lead = load(&mut *conn, id).await?;
+async fn waiting(
+    db: &mut impl Store,
+    id: &str,
+    country: Country,
+) -> Result<(Lead, i64), CommandError> {
+    let lead = lead_of(db.lead_row(id).await?);
     match (settled(lead.as_ref().map(|(l, _)| l)), lead) {
         (None, Some(lead)) => {
             // Only a lead the module itself asked a follow-up for, and once:
             // a call cannot pick some other lead.
-            let asked = follow_up_row(&mut *conn, id).await?;
-            match asked {
+            match db.follow_up(id).await? {
                 None => Err(refuse("not_due", "no follow-up was asked for this lead")),
-                Some((Some(_),)) => Err(refuse("answered", "this lead was already answered")),
-                Some((None,)) => match number_settled(conn, id, &lead.0.phone).await? {
+                Some(row) if !row["sent_at"].is_null() => {
+                    Err(refuse("answered", "this lead was already answered"))
+                }
+                Some(_) => match number_settled(db, id, &lead.0.phone, country).await? {
                     None => Ok(lead),
                     Some(_) => Err(refuse("answered", "this number was already answered")),
                 },

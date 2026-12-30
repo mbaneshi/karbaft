@@ -1,11 +1,11 @@
 import { NETWORK_ERROR, Problem } from '$lib/api';
 import { runCommand } from '$lib/api/commands';
-import { modules } from '$lib/api/modules';
+import { siteInfo } from '$lib/api/site';
 import { faDigits, parseNumber } from '$lib/components/digits';
 import { jalaliDay, jalaliMonthLength, toJalali } from '$lib/jalali';
 import { LATIN } from '$lib/i18n';
 import { problemMessage } from '$lib/messages';
-import { DEFAULT_TZ, knownTz } from '$lib/widgets/datetime';
+import { knownTz, nowLocal } from '$lib/widgets/datetime';
 import { CHARGES } from './messages';
 
 /** The server keeps rials; people here read and type toman. */
@@ -29,14 +29,14 @@ export function monthLabel(value: string): string {
 	return `${names[m - 1] ?? value} ${faDigits(y)}`;
 }
 
-/** The site's time zone, as the server stamps it on every date-time field (a post's is always one). */
-export const siteZone = (): Promise<string> =>
-	modules().then(
-		(mods) => {
-			const fields = mods.flatMap((m) => m.entities).flatMap((e) => Object.values(e.schema?.properties ?? {}));
-			return knownTz(fields.map((f) => (f as { 'x-timezone'?: string })['x-timezone']).find(Boolean));
-		},
-		() => DEFAULT_TZ
+/**
+ * Today where the site is (`YYYY-MM-DD`), from the time zone every signed-in person is given;
+ * null when it cannot be read, and then the person picks the day.
+ */
+export const siteToday = (): Promise<string | null> =>
+	siteInfo().then(
+		(s) => (s.timezone ? nowLocal(knownTz(s.timezone)).day : null),
+		() => null
 	);
 
 /** The Jalali month of `now`. */

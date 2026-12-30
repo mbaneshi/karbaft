@@ -1,8 +1,7 @@
 <script lang="ts">
 	import { Button, DatePicker, Dialog, EmptyState, Select, TextField } from '$lib/components';
 	import { CHARGES } from './messages';
-	import { day, message, money, requestId, rials, run, siteZone } from './logic';
-	import { DEFAULT_TZ, nowLocal } from '$lib/widgets/datetime';
+	import { day, message, money, requestId, rials, run, siteToday } from './logic';
 	import MoneyField from './MoneyField.svelte';
 
 	interface Expense {
@@ -15,9 +14,6 @@
 		reversed: boolean;
 	}
 
-	// Today is the site's day, not the UTC one.
-	let zone = DEFAULT_TZ;
-	void siteZone().then((z) => (zone = z));
 	let { building }: { building: string } = $props();
 
 	let list = $state<Expense[]>([]);
@@ -62,7 +58,9 @@
 		category = 'cleaning';
 		title = typed = error = '';
 		once = requestId();
-		spentOn = nowLocal(zone).day;
+		// The site's day; a day the person has picked meanwhile stays.
+		spentOn = null;
+		void siteToday().then((d) => (spentOn ??= d));
 		open = true;
 	}
 
@@ -70,6 +68,10 @@
 		const amount = rials(typed);
 		if (!amount) {
 			error = CHARGES.wholeAmount;
+			return;
+		}
+		if (!spentOn) {
+			error = CHARGES.errors.date;
 			return;
 		}
 		busy = true;

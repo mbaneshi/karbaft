@@ -100,6 +100,7 @@ async fn build() -> T {
         .unwrap();
     let out = Arc::new(Mutex::new(None));
     ModuleRegistry::build(
+        vec![],
         vec![Box::new(Rec(out.clone())), Box::new(Other)],
         pool.clone(),
         &mut Registry::new(),

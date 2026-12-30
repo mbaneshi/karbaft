@@ -6,14 +6,10 @@
 	import { CHARGES } from './messages';
 	import type { EntityRow } from '$lib/types';
 	import { listUpTo } from '../shop/data';
-	import { day, message, money, rials, siteZone } from './logic';
-	import { DEFAULT_TZ, nowLocal } from '$lib/widgets/datetime';
+	import { day, message, money, rials, siteToday } from './logic';
 	import MoneyField from './MoneyField.svelte';
 
 	/** The building's leases, in toman, with their own form. */
-	// Today is the site's day, not the UTC one.
-	let zone = DEFAULT_TZ;
-	void siteZone().then((z) => (zone = z));
 	let { units, ending }: { units: EntityRow[]; ending: { lease: string }[] } = $props();
 
 	let leases = $state<EntityRow[]>([]);
@@ -60,7 +56,9 @@
 		rent = d.rent_rial ? String(Number(d.rent_rial) / 10) : '';
 		deposit = d.deposit_rial ? String(Number(d.deposit_rial) / 10) : '';
 		payDay = d.pay_day ? Number(d.pay_day) : null;
-		from = d.from ? String(d.from) : nowLocal(zone).day;
+		// A new lease starts on the site's day; a day the person has picked meanwhile stays.
+		from = d.from ? String(d.from) : null;
+		if (!d.from) void siteToday().then((today) => (from ??= today));
 		until = d.until ? String(d.until) : null;
 		open = true;
 	}
@@ -74,6 +72,10 @@
 		}
 		if (!tenant && name.trim() === '') {
 			error = CHARGES.errors.name;
+			return;
+		}
+		if (!from) {
+			error = CHARGES.errors.date;
 			return;
 		}
 		busy = true;

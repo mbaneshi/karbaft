@@ -3,7 +3,7 @@
 //! table and checked field names, and binds every value. It writes
 //! `json_extract(data, '$.f')`, as modules do, so their indexes still serve.
 //!
-//! Not here: `OR`, `IN`, `LIKE`, a join, a sum, chosen columns, any write.
+//! Not here: `OR`, `IN`, a free `LIKE`, a join, a sum, chosen columns, any write.
 
 use crate::command::CommandError;
 use crate::entity::EntityDef;
@@ -11,6 +11,9 @@ use anyhow::{anyhow, ensure};
 use serde_json::{Value, json};
 use sqlx::{AssertSqlSafe, SqliteConnection};
 use std::sync::Arc;
+
+/// The one condition that is not an operator of the database.
+const PHONE_ENDS: &str = "phone ends";
 
 /// Conditions joined by AND, one order, at most so many rows.
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -39,6 +42,15 @@ impl Find {
     // `ne` holds for a row without the field too; the four others do not.
     conditions!(eq "IS", ne "IS NOT", lt "<", le "<=", gt ">", ge ">=");
 
+    /// A phone number in `field` that ends with `digits`, whatever spaces and
+    /// hyphens it was stored with. A narrowing: the caller still compares the
+    /// number's normal form.
+    pub fn phone_ends(mut self, field: &'static str, digits: impl Into<String>) -> Find {
+        self.conditions
+            .push((field, PHONE_ENDS, Value::from(digits.into())));
+        self
+    }
+
     /// Without it: `created_at`. Rows that are equal come by `id`.
     pub fn order_by(mut self, field: &'static str) -> Find {
         self.order = Some(field);
@@ -63,7 +75,16 @@ impl Find {
         for (field, op, value) in &self.conditions {
             let plain = value.is_string() || value.is_number() || value.is_boolean();
             ensure!(plain, "find: {field}: a text, a number or yes/no");
-            sql += &format!(" AND {} {op} ?", column(def, field)?);
+            let column = column(def, field)?;
+            if *op == PHONE_ENDS {
+                let digits = |s: &str| !s.is_empty() && s.bytes().all(|c| c.is_ascii_digit());
+                ensure!(value.as_str().is_some_and(digits), "find: {field}: digits");
+                sql += &format!(
+                    " AND replace(replace(coalesce({column}, ''), ' ', ''), '-', '') LIKE '%' || ?"
+                );
+            } else {
+                sql += &format!(" AND {column} {op} ?");
+            }
         }
         Ok(sql)
     }

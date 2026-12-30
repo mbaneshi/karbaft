@@ -4,7 +4,9 @@ use karb_core::command::{CommandError, Commands};
 use karb_core::ctx::Ctx;
 use karb_core::db;
 use karb_core::entity::Entity;
-use karb_core::module::{Capabilities, Module, ModuleBuilder, ModuleRegistry};
+use karb_core::module::{
+    Capabilities, Entitled, Entitlements, Module, ModuleBuilder, ModuleRegistry,
+};
 use karb_core::policy::RolePolicy;
 use karb_core::sdk::{AppMount, JobDecl, PageFuture, PageInput, PublicPage, Read};
 use karb_core::settings::Registry;
@@ -90,10 +92,19 @@ async fn try_build(
     modules: Vec<Box<dyn Module>>,
     caps: &Capabilities,
 ) -> (T, anyhow::Result<ModuleRegistry>) {
+    try_build_beside(vec![], modules, caps).await
+}
+
+async fn try_build_beside(
+    built_in: Vec<Box<dyn Module>>,
+    modules: Vec<Box<dyn Module>>,
+    caps: &Capabilities,
+) -> (T, anyhow::Result<ModuleRegistry>) {
     let (dir, pool, admin) = pool().await;
     let mut commands = Commands::new(Arc::new(RolePolicy));
     let mut settings = Registry::new();
     let r = ModuleRegistry::build(
+        built_in,
         modules,
         pool.clone(),
         &mut settings,
@@ -375,6 +386,7 @@ async fn rebuild(pool: &SqlitePool, manifest: &'static str, caps: &Capabilities)
     let mut commands = Commands::new(Arc::new(RolePolicy));
     let mut settings = Registry::new();
     ModuleRegistry::build(
+        vec![],
         vec![notes(manifest)],
         pool.clone(),
         &mut settings,
@@ -431,6 +443,7 @@ async fn owner_disabled_stays_disabled_across_boot() {
     let mut commands = Commands::new(Arc::new(RolePolicy));
     let mut settings = Registry::new();
     ModuleRegistry::build(
+        vec![],
         vec![notes(NEEDS_SMS)],
         pool.clone(),
         &mut settings,
@@ -482,6 +495,7 @@ async fn owner_disable_survives_capability_blip() {
     let mut commands = Commands::new(Arc::new(RolePolicy));
     let mut settings = Registry::new();
     ModuleRegistry::build(
+        vec![],
         vec![notes(NEEDS_SMS)],
         pool.clone(),
         &mut settings,
@@ -725,8 +739,9 @@ async fn app_mount_clashing_with_public_page_stops_boot() {
 
 #[tokio::test]
 async fn page_slug_cannot_take_app_prefix() {
-    let (t, r) = try_build(
-        vec![Box::new(SiteModule), mounting(NOTES, mount_tool)],
+    let (t, r) = try_build_beside(
+        vec![Box::new(SiteModule)],
+        vec![mounting(NOTES, mount_tool)],
         &Capabilities::default(),
     )
     .await;
@@ -975,4 +990,110 @@ async fn the_start_counts_nothing() {
     )
     .await;
     r.unwrap().check_waiting_rights(&t.commands).unwrap();
+}
+
+/// Nothing is entitled: every module is locked.
+struct Closed;
+
+#[async_trait::async_trait]
+impl Entitlements for Closed {
+    fn entitled(&self, _: &str) -> Entitled {
+        Entitled::No {
+            unit: "month".to_owned(),
+            expired: true,
+        }
+    }
+}
+
+/// The site a built-in part starts on: it lacks the part's capability, has
+/// paid for nothing, and an older release left it switched off.
+#[tokio::test]
+async fn a_built_in_part_is_switched_off_by_nothing() {
+    let (_dir, pool, admin) = pool().await;
+    let old = "('notes', 0, NULL, '2026-11-01T08:00:00.000Z')";
+    let sql =
+        format!("INSERT INTO site_modules (module, enabled, reason, updated_at) VALUES {old}");
+    sqlx::query(sqlx::AssertSqlSafe(sql))
+        .execute(&pool)
+        .await
+        .unwrap();
+    let mut commands = Commands::new(Arc::new(RolePolicy));
+    let r = ModuleRegistry::build_gated(
+        vec![notes(NEEDS_SMS)],
+        vec![],
+        pool.clone(),
+        &mut Registry::new(),
+        &mut commands,
+        &Capabilities::default(),
+        clock(),
+        ids(),
+        karb_core::events::Bus::new(),
+        Arc::new(Closed),
+    )
+    .await
+    .unwrap();
+    assert!(r.is_built_in("notes") && r.is_enabled("notes") && !r.withheld("notes"));
+    let note = json!({"data": {"title": "x"}});
+    commands.run(&admin, "note.create", note).await.unwrap();
+    assert!(r.list()[0].get("locked").is_none());
+
+    // No key: refused both ways, as a module that is not there.
+    for enabled in [false, true] {
+        let input = json!({"module": "notes", "enabled": enabled});
+        let e = commands.run(&admin, "modules.set_enabled", input).await;
+        assert!(matches!(e, Err(CommandError::ModuleUnknown)), "{e:?}");
+    }
+    assert!(r.is_enabled("notes"));
+
+    // The old row stands as it was, and no event says anything was switched.
+    let row: (i64, Option<String>, String) =
+        sqlx::query_as("SELECT enabled, reason, updated_at FROM site_modules")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(row, (0, None, "2026-11-01T08:00:00.000Z".to_owned()));
+    let events: i64 =
+        sqlx::query_scalar("SELECT COUNT(*) FROM event_log WHERE entity_type = 'module'")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(events, 0);
+}
+
+/// The place in the host's lists says it, not the manifest: the same module
+/// among the modules has a switch, a row and a price.
+#[tokio::test]
+async fn a_module_cannot_call_itself_built_in() {
+    let (t, r) = try_build(vec![notes(NOTES)], &Capabilities::default()).await;
+    assert!(!r.unwrap().is_built_in("notes"));
+    let rows: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM site_modules")
+        .fetch_one(&t.pool)
+        .await
+        .unwrap();
+    assert_eq!(rows, 1);
+    let claims =
+        "id = \"notes\"\nversion = \"0.1.0\"\nlabel = \"x\"\nkernel = \">=0.1\"\nbuilt_in = true";
+    let (_t, r) = try_build(vec![notes(claims)], &Capabilities::default()).await;
+    assert!(format!("{:#}", r.err().unwrap()).contains("built_in"));
+    let (_t, r) = try_build_beside(
+        vec![notes(NOTES)],
+        vec![notes(NOTES)],
+        &Capabilities::default(),
+    )
+    .await;
+    assert!(format!("{:#}", r.err().unwrap()).contains("duplicate module id"));
+}
+
+/// The list is read for the records: a built-in part without any is not there.
+#[tokio::test]
+async fn a_built_in_part_without_records_is_not_listed() {
+    let bare = Box::new(Notes {
+        manifest: "id = \"bare\"\nversion = \"0.1.0\"\nlabel = \"x\"\nkernel = \">=0.1\"",
+        entity: |_| {},
+    });
+    let (_t, r) =
+        try_build_beside(vec![bare, notes(NOTES)], vec![], &Capabilities::default()).await;
+    let list = r.unwrap().list();
+    let ids: Vec<_> = list.as_array().unwrap().iter().map(|m| &m["id"]).collect();
+    assert_eq!(ids, ["notes"]);
 }
