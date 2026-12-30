@@ -11,8 +11,8 @@
 > | Machine | Runs | |
 > |---|---|---|
 > | CI throughput | 3 | clean, all |
-> | worker 3 | 2, and module-list of the draw | clean; the last one not asked yet |
-> | worker 2 | tests-a-d, mcp | tests-a-d clean; mcp follows |
+> | worker 3 | 3, module-list of the draw among them | clean, all |
+> | worker 2 | 2 | clean, all |
 > | Mbaneshi karbaft | 1 | clean, does not count |
 > | **`export`** | 6 | **reflog missing**; on origin: one after the other, no overlap, each with its end mark |
 > | **`shop`** | 1 | **reflog missing**; same |
