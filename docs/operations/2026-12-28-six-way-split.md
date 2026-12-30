@@ -45,6 +45,13 @@
 > 2. `english_names.rs`, **`every_served_name_has_english`** (line 214): 27 names have no English in `web/dashboard/src/lib/messages/en/server-names.json`; they belong to the live visitors view, the page tabs, the footnote and the follow status ("بازدیدکنندگان هم‌اکنون", "زبانه‌های صفحه", "پانوشت صفحه", "وضعیت دنبال کردن" and others). The full list:
 >    `git show origin/check-results/bdf7f9bc0f23736a0df798b8e66ee8a278756f3b/steward-worker-2/31394-1798658703:results/without-leads.31394-1798658703.log | grep -A30 'add these to'`
 >
+> **The causes, read in the code by worker 2 (nothing built):** both came with the live visits page, #1521 (6f2aa0704).
+>
+> - *any:* five views (bar-chart, donut-chart, line-chart, report-panel, stat-card) say `"reads": "any"` since then. `crates/core/src/view.rs` knows the word (`ANY`); the test of 22 December does not and expects the name of a listed read. So the test has to learn that one word, and go on refusing every other name that is not listed; the product looks right.
+> - *English:* a real gap. In an English dashboard these 27 texts would stay Persian (labels of follow-status, tabs and footnote, and their sample texts).
+>
+> For the owner of #1521 or `13`.
+>
 > To be expected with it: `tests-a-d` (contract_matches) and `tests-e-o` (english_names) will be red with the same two. **The version needs a new head.** The other parts run on, so that all red comes out in one pass, unless `5` says stop. I repair nothing.
 >
 > **19:28 UTC: runs since 19:24:57 on five machines:** worker 2 (without-leads), mine (release), `export` (tests-p-z), worker 3 (browser-dashboard, with the new pictures), Mbaneshi karbaft (tests-a-d). **`shop` is missing for the third version in a row.** `5`: does that session still live? If not, five is the number to plan with.
