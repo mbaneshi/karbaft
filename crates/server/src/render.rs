@@ -1,6 +1,7 @@
 //! Template rendering: the default theme is embedded in the binary; a theme
 //! directory under the data dir can override any template or static file.
 
+use karb_core::jalali::persian_digits;
 use minijinja::{Environment, Value, context};
 use rust_embed::RustEmbed;
 use std::collections::BTreeMap;
@@ -266,15 +267,6 @@ pub(crate) fn to_jalali(gy: i64, gm: i64, gd: i64) -> (i64, i64, i64) {
     (jy, jm, jd)
 }
 
-fn persian_digits(s: &str) -> String {
-    s.chars()
-        .map(|c| match c.to_digit(10) {
-            Some(d) => char::from_u32(0x06F0 + d).unwrap_or(c),
-            None => c,
-        })
-        .collect()
-}
-
 /// `{{ "2026-12-08T…"|jalali }}` → `۱۷ آذر ۱۴۰۵`. Anything that does not
 /// start `YYYY-MM-DD` is returned unchanged.
 pub(crate) fn jalali_filter(s: &str) -> String {
@@ -511,7 +503,7 @@ fn toman_filter(state: &minijinja::State, rial: i64) -> String {
         return karb_core::money::display(karb_core::money::Money::new(rial, currency), lang);
     }
     match page_lang(state).as_str() {
-        "fa" => crate::plans::toman(rial),
+        "fa" => karb_core::money::toman(rial),
         lang => {
             let n = (rial / 10).to_string();
             let mut out = String::new();
@@ -529,7 +521,7 @@ fn toman_filter(state: &minijinja::State, rial: i64) -> String {
 /// `{{ v|fa_digits }}`: Persian digits on Persian pages, unchanged elsewhere.
 fn fa_digits_filter(state: &minijinja::State, v: Value) -> String {
     if page_lang(state) == "fa" {
-        crate::plans::fa_digits(&v.to_string())
+        persian_digits(&v.to_string())
     } else {
         v.to_string()
     }

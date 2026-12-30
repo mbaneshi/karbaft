@@ -59,143 +59,6 @@ pub const PT: &[(&str, &str)] = &[
     ("blog_title", "Blogue"),
     ("no_posts", "Ainda não há artigos publicados."),
     ("all_posts", "Todos os artigos"),
-    ("bk_closed_t", "A marcação não está disponível"),
-    (
-        "bk_closed_m",
-        "Esta secção de marcações está fechada ou não existe.",
-    ),
-    ("bk_unknown_t", "Marcação não encontrada"),
-    (
-        "bk_unknown_m",
-        "A ligação está errada ou a marcação já não existe.",
-    ),
-    ("bk_many_t", "Demasiadas tentativas"),
-    (
-        "bk_many_m",
-        "Demasiadas tentativas; volte a tentar dentro de alguns minutos.",
-    ),
-    ("bk_smsmany_t", "Demasiadas mensagens"),
-    (
-        "bk_smsmany_m",
-        "Foram enviadas demasiadas mensagens com códigos; volte a tentar daqui a pouco.",
-    ),
-    ("bk_cap_t", "Este número atingiu o limite de marcações"),
-    (
-        "bk_cap_m",
-        "Este número já tem uma marcação futura; contacte-nos para fazer outra.",
-    ),
-    ("bk_smsfail_t", "Não foi possível enviar a mensagem"),
-    (
-        "bk_smsfail_m",
-        "O envio do SMS falhou; volte a tentar dentro de alguns minutos.",
-    ),
-    (
-        "bk_wrongmany_m",
-        "Demasiados códigos errados; volte a tentar dentro de alguns minutos.",
-    ),
-    (
-        "bk_wrongcode",
-        "O código não está certo; pode tentar mais {n} vezes.",
-    ),
-    ("bk_link_t", "Esta ligação não é válida"),
-    (
-        "bk_link_m",
-        "Esta ligação não é válida ou já foi utilizada.",
-    ),
-    ("bk_any_soonest", "Qualquer um (hora mais próxima)"),
-    ("bk_any", "Qualquer um"),
-    ("bk_who", "Com quem pretende a marcação?"),
-    (
-        "bk_sms",
-        "O seu código de confirmação da marcação em {site}: {code}",
-    ),
-    ("bk_st_booked", "A sua marcação está feita"),
-    ("bk_st_confirmed", "A sua marcação está confirmada"),
-    (
-        "bk_st_pending",
-        "O seu pedido ficou registado; o estabelecimento responde-lhe",
-    ),
-    ("bk_st_attended", "Esta marcação já se realizou"),
-    ("bk_st_cancelled", "Esta marcação foi cancelada"),
-    ("bk_st_gone", "Esta marcação já não está válida"),
-    (
-        "bk_none",
-        "De momento não há horários livres; contacte-nos.",
-    ),
-    (
-        "bk_off",
-        "A marcação online não está disponível de momento.",
-    ),
-    (
-        "bk_off_call",
-        "A marcação online não está disponível de momento; ligue-nos.",
-    ),
-    ("bk_pick_service", "Escolha um serviço:"),
-    ("bk_service", "Serviço"),
-    ("bk_with", "Com"),
-    ("bk_day", "Dia"),
-    ("bk_time", "Hora"),
-    ("bk_change", "Alterar"),
-    ("bk_pick_day", "Escolha um dia:"),
-    ("bk_book", "Marcar"),
-    ("bk_pick_time", "escolha uma hora."),
-    ("bk_full_name", "Nome completo"),
-    ("bk_mobile", "Telemóvel"),
-    (
-        "bk_day_full",
-        "Este dia não tem horas livres; escolha outro dia.",
-    ),
-    ("bk_earlier", "Dias anteriores"),
-    ("bk_later", "Dias seguintes"),
-    ("bk_back", "Voltar"),
-    ("bk_back_home", "Voltar à página inicial"),
-    ("bk_tracking", "Código de acompanhamento"),
-    (
-        "bk_track_note",
-        "Guarde o código de acompanhamento; indique-o quando nos contactar ou alterar a marcação.",
-    ),
-    ("bk_your_appt", "A sua marcação"),
-    ("bk_ticket", "Comprovativo de marcação"),
-    ("bk_ticket_link", "Comprovativo de marcação (para imprimir)"),
-    ("bk_print", "Imprimir"),
-    ("bk_provider", "Com"),
-    ("bk_place", "Morada"),
-    (
-        "bk_ticket_note",
-        "Traga este comprovativo e indique o código de acompanhamento.",
-    ),
-    ("bk_cancel_t", "Cancelar a marcação"),
-    ("bk_cancelled_now", "A marcação foi cancelada"),
-    (
-        "bk_cancel_ask",
-        "Se não puder comparecer, cancele para libertar a hora para outra pessoa.",
-    ),
-    (
-        "bk_cancel_no",
-        "Já não é possível cancelar esta marcação online; ligue-nos",
-    ),
-    ("bk_code_title", "Código de confirmação"),
-    ("bk_code_h", "Introduza o código de confirmação"),
-    (
-        "bk_code_p",
-        "Introduza o código de 6 dígitos que enviámos por SMS. Guardamos esta hora para si durante alguns minutos.",
-    ),
-    ("bk_code_label", "Código de confirmação"),
-    ("bk_confirm", "Confirmar a marcação"),
-    ("bk_expired_t", "O tempo acabou"),
-    ("bk_expired_h", "A reserva desta hora terminou"),
-    (
-        "bk_expired_p",
-        "Esta hora foi libertada. Se ainda a quiser, escolha de novo o dia e a hora.",
-    ),
-    ("bk_again", "Escolher de novo"),
-    ("bk_taken_t", "Essa hora foi ocupada"),
-    ("bk_taken_h", "Essa hora acabou de ser ocupada"),
-    (
-        "bk_taken_p",
-        "Alguém a marcou primeiro, ou já não pode ser marcada. As suas escolhas foram mantidas; escolha outra hora.",
-    ),
-    ("bk_other_time", "Escolher outra hora"),
     ("member_sign_in", "Iniciar sessão"),
     ("member_account", "A sua conta"),
     (
@@ -380,11 +243,16 @@ pub const PT: &[(&str, &str)] = &[
     ("shop.phone", "Telefone"),
     ("shop.message", "Mensagem"),
     ("shop.send", "Enviar pedido"),
+    ("bk_back_home", "Voltar à página inicial"),
     (
-        "appointments.none",
-        "Os visitantes não veem esta secção: ainda não há nenhum serviço ativo.",
+        "bk_off",
+        "A marcação online não está disponível de momento.",
     ),
-    ("appointments.minutes", "minutos"),
+    ("bk_closed_t", "A marcação não está disponível"),
+    (
+        "bk_closed_m",
+        "Esta secção de marcações está fechada ou não existe.",
+    ),
 ];
 
 pub fn get(key: &str) -> Option<&'static str> {
@@ -396,37 +264,84 @@ mod tests {
     use super::*;
     use crate::wording::t;
     use karb_core::text::Lang;
-    use std::collections::BTreeSet;
+    use std::collections::{BTreeMap, BTreeSet};
 
-    /// Every key of the three-language tables: this crate's and the modules',
-    /// read from the source so that a key added later is seen.
-    fn keys() -> BTreeSet<&'static str> {
-        let mut keys = BTreeSet::new();
+    /// Every key of the public wording: this crate's and the modules', read
+    /// from the source so that a key added later is seen. `true` where the
+    /// module's own table already has the key in Portuguese.
+    fn keys() -> BTreeMap<&'static str, bool> {
+        let mut keys = BTreeMap::new();
         for line in include_str!("wording.rs").lines() {
             let line = line.trim_start();
             if let Some((key, _)) = line.strip_prefix('"').and_then(|l| l.split_once("\" => (")) {
-                keys.insert(key);
+                keys.insert(key, false);
             }
         }
-        for (source, prefix) in [
-            (include_str!("../../modules/shop/src/pages.rs"), "shop."),
+        for (source, table_start, prefix) in [
+            (
+                include_str!("../../modules/shop/src/pages.rs"),
+                "const WORDING",
+                "shop.",
+            ),
             (
                 include_str!("../../modules/appointments/src/block.rs"),
+                "const WORDING",
                 "appointments.",
             ),
+            (
+                include_str!("../../modules/appointments/src/booking_words.rs"),
+                "const BOOKING_WORDS",
+                "bk_",
+            ),
         ] {
-            let (_, table) = source.split_once("const WORDING").expect("a table");
+            let (_, table) = source.split_once(table_start).expect("a table");
             let (table, _) = table.split_once("\n];").expect("its end");
-            keys.extend(table.split('"').filter(|p| {
-                p.strip_prefix(prefix).is_some_and(|rest| {
-                    !rest.is_empty()
-                        && rest
-                            .chars()
-                            .all(|c| c.is_ascii_lowercase() || c == '.' || c == '_')
-                })
-            }));
+            for (code, key, _) in rows(table) {
+                if key.starts_with(prefix) {
+                    *keys.entry(key).or_insert(false) |= code == "pt";
+                }
+            }
         }
         keys
+    }
+
+    /// The entries of a module's word table as its source spells them:
+    /// language, key, and the text where it is written as a string. A table
+    /// is one block for each language: `("pt", &[("key", "text"), ..])`.
+    fn rows(source: &'static str) -> Vec<(&'static str, &'static str, Option<&'static str>)> {
+        let parts: Vec<&str> = source.split('"').collect();
+        let mut out = Vec::new();
+        let mut code = "";
+        // Strings are the odd parts; the one before each ends in `(` where
+        // the string opens a block or an entry.
+        for i in (1..parts.len().saturating_sub(1)).step_by(2) {
+            if !parts[i - 1].trim_end().ends_with('(') {
+                continue;
+            }
+            let after = parts[i + 1].trim();
+            if ["fa", "ar", "en", "pt"].contains(&parts[i]) && after.contains("&[") {
+                code = parts[i];
+            } else if !code.is_empty() && after.starts_with(',') {
+                out.push((code, parts[i], (after == ",").then(|| parts[i + 2])));
+            }
+        }
+        out
+    }
+
+    /// The Portuguese texts the modules carry in their own tables.
+    fn module_portuguese() -> Vec<&'static str> {
+        let mut out = Vec::new();
+        for source in [
+            include_str!("../../modules/appointments/src/block.rs"),
+            include_str!("../../modules/appointments/src/booking_words.rs"),
+        ] {
+            for (code, _, text) in rows(source) {
+                if code == "pt" {
+                    out.extend(text);
+                }
+            }
+        }
+        out
     }
 
     fn marks(s: &str) -> BTreeSet<&str> {
@@ -441,9 +356,14 @@ mod tests {
     fn every_key_has_its_portuguese_line() {
         let keys = keys();
         assert!(keys.len() >= 170, "{}", keys.len());
-        let missing: Vec<_> = keys.iter().filter(|k| get(k).is_none()).collect();
+        // Here, or in the module's own table.
+        let missing: Vec<_> = keys
+            .iter()
+            .filter(|(k, in_module)| !**in_module && get(k).is_none())
+            .map(|(k, _)| k)
+            .collect();
         assert!(missing.is_empty(), "no Portuguese line for {missing:?}");
-        for key in keys {
+        for key in keys.keys() {
             assert_eq!(marks(t(Lang::Pt, key)), marks(t(Lang::En, key)), "{key}");
         }
     }
@@ -456,7 +376,12 @@ mod tests {
             cadastrar salvar equipe contato contatar faturamento cotação registro usuário \
             tela você tu";
         let pack = include_str!("../../../showcases/showcase-portuguese/pack.json");
-        for text in PT.iter().map(|(_, t)| *t).chain([pack]) {
+        for text in PT
+            .iter()
+            .map(|(_, t)| *t)
+            .chain(module_portuguese())
+            .chain([pack])
+        {
             let lower = text.to_lowercase();
             for word in lower.split(|c: char| !c.is_alphabetic()) {
                 assert!(
@@ -475,6 +400,14 @@ mod tests {
             assert!(
                 !text.chars().any(|c| ('\u{600}'..='\u{6ff}').contains(&c)),
                 "{key}"
+            );
+        }
+        let module = module_portuguese();
+        assert!(module.len() >= 69, "{}", module.len());
+        for text in module {
+            assert!(
+                !text.chars().any(|c| ('\u{600}'..='\u{6ff}').contains(&c)),
+                "{text}"
             );
         }
     }

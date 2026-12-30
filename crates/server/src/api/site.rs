@@ -55,6 +55,10 @@ pub struct SiteInfo {
     /// it shows amounts without a unit and keeps money inputs off.
     #[serde(default)]
     pub currency: String,
+    /// The site's IANA time zone from its config: which day it is there, for
+    /// every signed-in person whatever they may read.
+    #[serde(default)]
+    pub timezone: String,
 }
 
 /// `GET /v1/version`.
@@ -83,6 +87,7 @@ async fn info(State(state): State<AppState>, CurrentUser(user): CurrentUser) -> 
     };
     Json(SiteInfo {
         currency: currency.code().to_owned(),
+        timezone: state.config.timezone.clone(),
         site_name: state.live.site().name.clone(),
         language: state
             .settings

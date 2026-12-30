@@ -776,7 +776,7 @@ impl Command for FindSlots {
     const DESCRIPTION: &'static str = "List the bookable services, then the providers of a service, then free days, then free start times (service, provider or \"any\", day). Returns no personal data.";
     const PERMISSION: &'static str = "appointment:visit";
     const AUTONOMY: Autonomy = Autonomy::Auto;
-    const VISITOR: bool = true;
+    const CALLERS: &'static [karb_core::sdk::Caller] = karb_core::sdk::Caller::WITH_VISITORS;
     type Input = FindSlotsInput;
     type Output = FindSlotsOutput;
 

@@ -13,12 +13,13 @@
 //! set with the draft as a fast filter; the referral draft itself (any
 //! state) is the record that keeps each opportunity to one ask.
 
-use crate::outreach::{SQL_OPPORTUNITY, TS, no_visitors, other};
+use crate::outreach::{SQL_OPPORTUNITY, no_visitors, other};
 use crate::pulse::{
     Kind, RowErr, UNREADABLE, draft_one, refused_write, row, row_opt, savepoint, settle,
 };
 use crate::{Opportunity, OutreachSettings, load_settings};
 use chrono::{DateTime, Duration, Utc};
+use karb_core::sdk::to_db;
 use karb_core::sdk::{
     Audit, Autonomy, Command, CommandError, Ctx, Db, Entity, Lane, Once, SubscriptionDecl, Tx,
     Value, async_trait, at, json, sqlx,
@@ -114,7 +115,7 @@ impl Command for ReferralAsk {
         if due > now + Duration::seconds(1) {
             again(&mut tx, ctx, &input, due).await?;
             tx.commit().await?;
-            return Ok(json!({ "asked": false, "scheduled": due.format(TS).to_string() }));
+            return Ok(json!({ "asked": false, "scheduled": to_db(due) }));
         }
         let code = if !settings.pulse_enabled || settings.referral_asset_tag.trim().is_empty() {
             "off".to_owned()
@@ -149,7 +150,7 @@ async fn ask(
 ) -> Result<(), RowErr> {
     draft_one(tx, ctx, settings, id, Kind::Referral).await?;
     let (mut opp, version) = row(tx.conn(), SQL_OPPORTUNITY, id).await?;
-    opp["referral_asked_at"] = json!(now.format(TS).to_string());
+    opp["referral_asked_at"] = json!(to_db(now));
     tx.update(ctx, Opportunity::TYPE, id, opp, version)
         .await
         .map_err(refused_write)?;

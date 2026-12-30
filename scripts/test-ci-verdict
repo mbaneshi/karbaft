@@ -1,0 +1,52 @@
+#!/usr/bin/env bash
+# scripts/ci-verdict from publish to verdict, with a repository that plays origin.
+set -euo pipefail
+here=$(CDPATH='' cd -- "$(dirname "$0")" >/dev/null && pwd)
+t=$(mktemp -d)
+trap 'rm -rf "$t"' EXIT
+export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@example.com GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@example.com
+git init -q --bare "$t/origin.git"
+git init -q "$t/work"
+cd "$t/work"
+git remote add origin "$t/origin.git"
+mkdir scripts r
+cp "$here/check-verdict" "$here/ci-verdict" scripts/
+# A list of five parts, and a counting rule.
+cat >scripts/mac-check <<'X'
+[ "$1" != --count ] || { awk '{p += $1} END {printf "passed=%d\nfailed=0\nignored=0\n", p}' "$2"; exit; }
+for p in web fmt tests-a-d release tests-doc; do echo "$p: a command"; done
+X
+printf 'web 5\ntests-a-d 7\nrelease 4\n' >scripts/check-counts
+git add scripts && git commit -qm x
+git push -q origin HEAD:refs/heads/dev
+tree=$(git rev-parse 'HEAD^{tree}')
+checker=$(git hash-object scripts/mac-check)
+put() { # part passed
+	echo "$2" >"r/$1.1.log"
+	printf 'part=%s\ntree=%s\nchecker=%s\nexit=0\nseconds=1\nlog=%s\npassed=%s\nfailed=0\nignored=0\nos=Linux\nmachine=m\n' \
+		"$1" "$tree" "$checker" "$(git hash-object "r/$1.1.log")" "$2" >"r/$1.1.result"
+}
+failed=0
+want() { # name, exit wanted (0 or 1), words
+	out=$(bash scripts/ci-verdict 2>&1) && rc=0 || rc=1
+	if [ "$rc" = "$2" ] && grep -qF -- "$3" <<<"$out"; then echo "ok   $1"; else
+		echo "FAIL $1: $out"
+		failed=1
+	fi
+}
+want "nothing published: not tested" 1 "no results for tree"
+put web 5 && put fmt 0 && put tests-a-d 7 && echo "tree=$tree" >r/run.1.end
+bash scripts/ci-verdict publish one r >/dev/null
+want "one machine's half: not a pass" 1 "release: no passing result"
+rm -f r/*
+put release 4 && put tests-doc 0 && echo "tree=$tree" >r/run.1.end
+bash scripts/ci-verdict publish two r >/dev/null
+want "two halves of one tree" 0 "CHECK PASS tree $tree"
+want "and it says who made them" 0 "results of two/"
+echo change >new && git add new && git commit -qm y
+want "one more commit: those results are of another tree" 1 "no results for tree"
+git reset -q --hard HEAD~1
+want "back on the tested tree" 0 "CHECK PASS"
+git push -q origin "$(git commit-tree "HEAD^{tree}" -p HEAD -m "dev went elsewhere"):refs/heads/dev"
+want "dev moved after the green: the same question is now red" 1 "does not contain the tip of dev"
+exit "$failed"

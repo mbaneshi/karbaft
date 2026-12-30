@@ -40,6 +40,7 @@ async fn setup(enabled: &str) -> T {
     let mut commands = Commands::new(Arc::new(RolePolicy));
     ModuleRegistry::build(
         vec![Box::new(SiteModule)],
+        vec![],
         pool.clone(),
         &mut Registry::new(),
         &mut commands,

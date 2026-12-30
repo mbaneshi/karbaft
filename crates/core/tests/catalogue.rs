@@ -270,6 +270,7 @@ fn boot_with_note(id: &'static str, f: fn(&mut ModuleBuilder)) {
         let pool = db::open(dir.path()).await.unwrap();
         let mut commands = Commands::new(Arc::new(RolePolicy));
         ModuleRegistry::build(
+            vec![],
             vec![Box::new(M { id, f })],
             pool,
             &mut Registry::new(),

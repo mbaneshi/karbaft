@@ -14,13 +14,13 @@
 //!   to `user.switched_off` and `user.link_issued`.
 //! - Events name the user's id and roles, never a name or a phone (K6).
 
-use crate::auth::{ActorKind, PasswordGate, new_token, token_hash};
 use crate::clock::to_db;
 use crate::command::{Autonomy, Command, CommandError, Commands, FieldErrors};
 use crate::ctx::Ctx;
 use crate::eventlog::{self, NewEvent};
 use crate::settings::country_in;
 use crate::types::phone::{Country, local_mobile};
+use crate::{auth::ActorKind, auth::PasswordGate, hash::Secret};
 use anyhow::{Context, anyhow};
 use async_trait::async_trait;
 use chrono::{DateTime, Duration, Utc};
@@ -196,15 +196,15 @@ async fn new_link(
     user_id: &str,
     now: DateTime<Utc>,
 ) -> Result<String, CommandError> {
-    let token = new_token();
+    let secret = Secret::generate();
     sqlx::query("INSERT INTO setup_link (token_hash, user_id, expires_at) VALUES (?, ?, ?)")
-        .bind(token_hash(&token))
+        .bind(&secret.hash)
         .bind(user_id)
         .bind(to_db(now + Duration::hours(LINK_HOURS)))
         .execute(tx)
         .await
         .map_err(other)?;
-    Ok(token)
+    Ok(secret.text)
 }
 
 async fn event(
@@ -317,7 +317,7 @@ impl Command for Add {
         let unusable = self
             .0
             .passwords
-            .hash(new_token())
+            .hash(Secret::generate().text)
             .await
             .map_err(|e| other(anyhow!(e)))?;
         let now = ctx.clock.now();

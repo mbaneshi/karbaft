@@ -30,28 +30,33 @@ use std::path::{Path, PathBuf};
 /// through its own functions; every raw query is one more place the table's
 /// shape is known outside its owner.
 /// By this definition: v0.18.35 / dev b812767b8 / bundle 08924f46 = 346 / 389 / 387.
-const MODULE_RAW_QUERIES: usize = 375;
+const MODULE_RAW_QUERIES: usize = 359;
 /// Lines of a module's production code that build an `Actor`, call one of its
 /// makers or write one of its fields: who acts comes from the kernel.
 const ACTOR_LINES_IN_MODULES: usize = 0;
 /// Names `core::sdk` exports (every name in a `pub use`, and each `pub mod`).
 /// Each is a promise to every module.
 /// By this definition: v0.18.35 / dev b812767b8 / bundle 08924f46 = 85 / 93 / 93.
-const SDK_NAMES: usize = 93;
+/// Raised to 106 by `SideTable` and `Column`, a side table declared instead
+/// of written, and `RecordHook`, a record hook without the connection (F's
+/// reading, the founder's yes, 28 December), to 110 by `Address`, `Answer`,
+/// `Refuse`, `Request`, `Who` and `link_preview`, with `Flow` and
+/// `SourceRead` gone, and to 111 by `OwnerStep`.
+const SDK_NAMES: usize = 111;
 /// Module crates that depend on another module's crate for `karb-module-crm`.
 /// By this definition: v0.18.35 / dev b812767b8 / bundle 08924f46 = 2 / 3 / 3.
 const MODULES_USING_CRM: usize = 3;
 /// Lines outside the kernel that name a language (`Lang::Fa` and so on).
 /// By this definition: v0.18.35 / dev b812767b8 / bundle 08924f46 = 72 / 78 / 78.
-const LANGUAGE_LINES_OUTSIDE_THE_KERNEL: usize = 69;
+const LANGUAGE_LINES_OUTSIDE_THE_KERNEL: usize = 68;
 /// Ways to register something in `ModuleBuilder` (`pub fn` of its `impl`).
 /// By this definition: v0.18.35 / dev b812767b8 / bundle 08924f46 = 16 / 16 / 16.
-const WAYS_TO_REGISTER: usize = 16;
+const WAYS_TO_REGISTER: usize = 18;
 /// Server lines that know a module in any of three ways: SQL that names its
 /// table, a typed call (`karb_module_*`), or its id written as a string. One
 /// sum, each line once, so a tie that only changes its kind is no progress.
 /// By this definition: v0.18.35 / dev b812767b8 / bundle 08924f46 = 166 / 160 / 151.
-const SERVER_TO_MODULE_LINES: usize = 139;
+const SERVER_TO_MODULE_LINES: usize = 113;
 
 /// The six numbers that say whether a module stands alone (the table is printed
 /// by `the_six_numbers`). Most are read from the source here; the last changes
@@ -75,20 +80,25 @@ const MODULES_NOT_REMOVABLE: usize = 5;
 /// `strftime`, `INSERT OR`, `PRAGMA`, `rowid`, ...). Each is a line that stops
 /// a module from running on another database (the founder's first principle).
 /// By this definition: v0.18.35 / dev b812767b8 / bundle 08924f46 = 420 / 489 / 495.
-const MODULE_SQLITE_ONLY_QUERIES: usize = 493;
+const MODULE_SQLITE_ONLY_QUERIES: usize = 491;
 /// `SqliteConnection` and `SqlitePool` named in the modules' source (code, not
 /// strings): the storage type leaking into a module instead of `Db`/`Read`/`Tx`.
 /// By this definition: v0.18.35 / dev b812767b8 / bundle 08924f46 = 249 / 302 / 304.
-const MODULE_SQLITE_TYPES: usize = 302;
+const MODULE_SQLITE_TYPES: usize = 290;
 /// Lines anywhere that list the languages as a closed set: a match arm on one
 /// `Lang::X`, or two language codes in one string list. A new language means
 /// touching every one.
 /// By this definition: v0.18.35 / dev b812767b8 / bundle 08924f46 = 40 / 47 / 47.
-const CLOSED_LANGUAGE_LINES: usize = 45;
+const CLOSED_LANGUAGE_LINES: usize = 42;
 /// The same for currencies: a match arm on one `Currency::X`, or two currency
 /// codes in one list.
 /// By this definition: v0.18.35 / dev b812767b8 / bundle 08924f46 = 6 / 17 / 17.
 const CLOSED_CURRENCY_LINES: usize = 17;
+
+/// Lines outside the kernel that make a system actor other than through
+/// `Actor::job`. A system actor is what a command for the site's jobs
+/// accepts, so the kernel's constructors are the one way to make one.
+const SYSTEM_ACTORS_MADE_OUTSIDE_THE_KERNEL: usize = 0;
 
 // --- reading the tree ------------------------------------------------------
 
@@ -595,6 +605,22 @@ fn the_sdk_may_only_shrink() {
     );
 }
 
+/// Catches this one format string only: the same format spelled otherwise
+/// passes.
+#[test]
+fn no_module_writes_the_stored_time_format_itself() {
+    let written: Vec<String> = module_dirs()
+        .iter()
+        .flat_map(|dir| src_files(dir))
+        .filter(|file| read(file).contains("%H:%M:%S%.3fZ"))
+        .map(|file| file.display().to_string())
+        .collect();
+    assert!(
+        written.is_empty(),
+        "use karb_core::sdk::to_db for a stored time: {written:?}"
+    );
+}
+
 #[test]
 fn modules_using_crm_may_only_fall() {
     hold(
@@ -613,6 +639,27 @@ fn languages_named_outside_the_kernel_may_only_fall() {
         LANGUAGE_LINES_OUTSIDE_THE_KERNEL,
         "ask the kernel for the site's language or the words for it; do not match on Lang here",
     );
+}
+
+/// The address form was lent one way to register, to be paid back by the merge
+/// in which the public pages take the form. Until then no other module takes it.
+#[test]
+fn only_offers_uses_addresses_until_the_loan_is_paid() {
+    // Paid when the pages' own way is gone, whatever the number says.
+    let builder = lex(&read(&root().join("crates/core/src/module.rs")), false);
+    if !builder.contains("pub fn public_page(") {
+        return;
+    }
+    let users: Vec<String> = module_dirs()
+        .iter()
+        .filter(|dir| {
+            src_files(dir)
+                .iter()
+                .any(|f| lex(&read(f), false).contains(".address("))
+        })
+        .map(|dir| dir.file_name().unwrap().to_string_lossy().into_owned())
+        .collect();
+    assert_eq!(users, ["crm"], "addresses before the loan is paid");
 }
 
 #[test]
@@ -655,6 +702,43 @@ fn sqlite_types_in_modules_may_only_fall() {
     );
 }
 
+/// The highest version that has a release note in this tree.
+fn newest_release_note() -> (u32, u32, u32) {
+    let notes = root().join("docs/releases");
+    std::fs::read_dir(&notes)
+        .expect("docs/releases")
+        .filter_map(|entry| {
+            let name = entry.expect("a release note").file_name();
+            let version = name.to_str()?.strip_prefix('v')?.strip_suffix(".md")?;
+            let parts: Vec<u32> = version
+                .split('.')
+                .map(|part| part.parse().ok())
+                .collect::<Option<_>>()?;
+            <[u32; 3]>::try_from(parts).ok().map(|[a, b, c]| (a, b, c))
+        })
+        .max()
+        .expect("a release note named vX.Y.Z.md")
+}
+
+/// v0.18.49 was allowed four queries and two types more, once, by the founder
+/// (2026-12-28), to be given back by v0.18.51. No version is cut without its
+/// note, so the note of v0.18.51 or of any later version turns this red until
+/// they are back.
+#[test]
+fn what_v0_18_49_was_lent_is_back_by_v0_18_51() {
+    let newest = newest_release_note();
+    assert!(newest >= (0, 18, 49), "read {newest:?} as the newest note");
+    if newest < (0, 18, 51) {
+        return;
+    }
+    let (queries, types) = (module_sqlite_only_queries(), module_sqlite_types());
+    assert!(
+        queries <= 493 && types <= 302,
+        "{newest:?}: {queries} lines of SQLite-only SQL (at most 493) and {types} SQLite types \
+         (at most 302) in the modules; v0.18.49's loan is due"
+    );
+}
+
 #[test]
 fn closed_language_lists_may_only_fall() {
     hold(
@@ -672,6 +756,58 @@ fn closed_currency_lists_may_only_fall() {
         closed_currency_lines(),
         CLOSED_CURRENCY_LINES,
         "ask the kernel for the site's currency (the `site` setting), do not spell the set out",
+    );
+}
+
+fn system_actors_made_outside_the_kernel() -> usize {
+    let mut n = 0;
+    for dir in crates_outside_the_kernel() {
+        for file in src_files(&dir) {
+            n += lines_with(&lex(&read(&file), false), makes_a_system_actor);
+        }
+    }
+    n
+}
+
+/// Whether a line makes a system actor by hand: the kind given before a comma
+/// or at the end of the line, or written into an actor.
+fn makes_a_system_actor(l: &str) -> bool {
+    // At the end of a line, with or without `;`; a comparison makes nothing.
+    let end = l.trim_end().trim_end_matches(';');
+    let last = end.ends_with("ActorKind::System") && !l.contains("==") && !l.contains("!=");
+    let given = l.contains("ActorKind::System,") || last;
+    l.contains("Actor::system()")
+        || (l.contains("kind") && given)
+        || l.contains(".kind = ActorKind::System")
+        || l.contains(".kind = auth::ActorKind::System")
+}
+
+#[test]
+fn a_system_actor_made_by_hand_is_seen() {
+    for line in [
+        "let a = Actor::system();",
+        "kind: ActorKind::System,",
+        "kind: auth::ActorKind::System",
+        "let kind = ActorKind::System;",
+        "let kind = auth::ActorKind::System;",
+    ] {
+        assert!(makes_a_system_actor(line), "{line}");
+    }
+    for line in [
+        "(ActorKind::System, Op::Topup) => Ok(()),",
+        "let job = ctx.actor.kind == ActorKind::System;",
+    ] {
+        assert!(!makes_a_system_actor(line), "{line}");
+    }
+}
+
+#[test]
+fn system_actors_made_outside_the_kernel_may_only_fall() {
+    hold(
+        "lines outside the kernel that make a system actor by hand",
+        system_actors_made_outside_the_kernel(),
+        SYSTEM_ACTORS_MADE_OUTSIDE_THE_KERNEL,
+        "make it with Actor::job(perms); do not build or change a system actor by hand",
     );
 }
 
@@ -808,5 +944,57 @@ crate::last::x();
         code.matches('\n').count(),
         src.matches('\n').count(),
         "lines kept"
+    );
+}
+
+/// The bodies of the `impl Entity for` blocks in a source text.
+fn entity_impls(code: &str) -> impl Iterator<Item = &str> {
+    code.split("Entity for ")
+        .skip(1)
+        .map(|body| body.split("\n}\n").next().unwrap_or(body))
+}
+
+fn writes_both_creation_hooks(code: &str) -> bool {
+    entity_impls(code).any(|body| body.contains("fn on_created(") && body.contains("fn created("))
+}
+
+/// Every Rust source a record type may be written in.
+fn all_sources() -> Vec<PathBuf> {
+    let mut dirs = crates_outside_the_kernel();
+    dirs.push(root().join("crates/core"));
+    dirs.iter().flat_map(|dir| src_files(dir)).collect()
+}
+
+/// A type has `on_created` or `created`, never both: a running program has no
+/// mark of which default a type replaced, so the source is read instead.
+#[test]
+fn no_record_type_writes_both_creation_hooks() {
+    let wrong = "impl Entity for X {\n    async fn on_created() {}\n    async fn created() {}\n}\n";
+    assert!(writes_both_creation_hooks(wrong), "the test must see this");
+    let both: Vec<PathBuf> = all_sources()
+        .into_iter()
+        .filter(|file| writes_both_creation_hooks(&read(file)))
+        .collect();
+    assert!(both.is_empty(), "one hook per type: {both:?}");
+}
+
+/// Record types that still write `on_created`, which takes the connection.
+/// It is on its way out for `created`: this number may only fall.
+const OLD_CREATION_HOOKS: usize = 19;
+
+#[test]
+fn types_on_the_old_creation_hook_may_only_fall() {
+    let found = all_sources()
+        .iter()
+        .map(|file| {
+            entity_impls(&read(file))
+                .filter(|body| body.contains("fn on_created("))
+                .count()
+        })
+        .sum::<usize>();
+    assert_eq!(
+        found, OLD_CREATION_HOOKS,
+        "types on `on_created`: {found}, {OLD_CREATION_HOOKS} listed. A new type writes \
+         `created`; when one moves, lower the number"
     );
 }

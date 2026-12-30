@@ -22,17 +22,19 @@ use karb_server::app::{AppState, build_app_with};
 use karb_server::hooks;
 use karb_server::inbound_work::{Delivery, InboundHandler};
 use serde_json::{Value, json};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
 use tower::ServiceExt;
 
 const PATH_SECRET: &str = "Abcdefghijklmnopqrstuv-_0123";
 const TOKEN: &str = "s3cret-value";
 
+/// The time of every event here: when this program started. The site's own
+/// retention sweep runs on the real clock and empties a body after seven days,
+/// so a date written in the test would turn it red a week later.
 fn t0() -> DateTime<Utc> {
-    DateTime::parse_from_rfc3339("2026-12-22T12:00:00Z")
-        .unwrap()
-        .to_utc()
+    static START: OnceLock<DateTime<Utc>> = OnceLock::new();
+    *START.get_or_init(Utc::now)
 }
 
 #[derive(Default)]
@@ -283,8 +285,9 @@ async fn a_failing_handler_is_retried_until_the_last_attempt_and_then_marked_fai
         "INSERT INTO job_once (id, module, key, command, input, perms, lane, status, run_at,
                                attempts, max_attempts, created_at)
          VALUES ('j1', 'inbound', 'ev:x1', 'inbound.process', '{}', '[]', 'default', 'running',
-                 '2026-12-22T12:00:00.000Z', 1, 5, '2026-12-22T12:00:00.000Z')",
+                 ?1, 1, 5, ?1)",
     )
+    .bind(karb_core::clock::to_db(t0()))
     .execute(&r.state.pool)
     .await
     .unwrap();

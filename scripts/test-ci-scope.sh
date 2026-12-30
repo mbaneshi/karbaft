@@ -28,14 +28,21 @@ is "the site browser config" full pull_request fix/x web/dashboard/playwright.si
 is "the dashboard browser docker script" full pull_request fix/x web/dashboard/scripts/e2e-docker.sh
 is "the site browser docker script" full pull_request fix/x web/dashboard/scripts/e2e-site-docker.sh
 is "a push to dev" full push "" crates/a.rs
+is "a run started by hand" full workflow_dispatch "" crates/a.rs
+HEAVY=true is "a single pull request with CI_HEAVY on" full pull_request fix/x crates/a.rs
 is "an unknown event" full merge_group fix/x crates/a.rs
 is "no event" full "" fix/x crates/a.rs
 is "no branch name" full pull_request "" crates/a.rs
 is "no changed files" full pull_request fix/x ""
+# A list longer than a pipe holds, decided before it is read: the writer ends well.
+if seq 100000 | EVENT=push bash "$here/ci-scope.sh" >/dev/null; then echo "ok   a long list"; else
+	echo "FAIL a long list"
+	failed=1
+fi
 
 says() {
 	local out
-	out=$(CODE=$2 FULL=$3 SCOPE=$4 WHY=why SETS='["test"]' bash "$here/ci-scope.sh" summary)
+	out=$(HEAVY=${HEAVY-true} CODE=$2 FULL=$3 SCOPE=$4 WHY=why SETS='["test"]' bash "$here/ci-scope.sh" summary)
 	if [[ $out == *"$5"* ]]; then echo "ok   $1"; else
 		echo "FAIL $1: no '$5' in the summary"
 		failed=1
@@ -47,4 +54,6 @@ says "a full run says so" true true full "Full set."
 says "a draft says so" true false light "Draft"
 says "documents only says so" false false full "only documents"
 PROOF="web:11 site-e2e:12" says "a proven job names its run" true true full "site-e2e passed on exactly these files in run 12"
+HEAVY=false says "a run nobody started by hand says it is light" true true full "this green is not a test of the code"
+HEAVY='' says "not knowing means light" true true full "Light checks only"
 exit "$failed"

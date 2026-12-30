@@ -1,0 +1,17 @@
+#!/usr/bin/env bash
+# The jobs of GitHub's latest `ci` run of a commit, one "<result> <name>" a line:
+# success, failure, skipped, cancelled, pending. Nothing when there is no run.
+#
+#   ci-jobs <commit> <push|pull_request>
+set -euo pipefail
+commit=${1:?commit} event=${2:?event}
+# The latest run that ran something: a run whose every job is skipped (a closed
+# pull request's) says nothing, and must not hide the one before it.
+ids=$(gh api "repos/{owner}/{repo}/actions/workflows/ci.yml/runs?event=$event&head_sha=$commit&per_page=5" --jq '.workflow_runs[].id')
+for id in $ids; do
+	jobs=$(gh api "repos/{owner}/{repo}/actions/runs/$id/jobs?per_page=100" --jq '.jobs[] | "\(if .status == "completed" then .conclusion else "pending" end) \(.name)"')
+	if grep -qv '^skipped ' <<<"$jobs"; then
+		echo "$jobs"
+		exit
+	fi
+done

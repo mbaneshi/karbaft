@@ -126,6 +126,69 @@ The founder answered each item directly in the maintainer's session on 2026-12-0
 | FD-84 | 2026-12-28 | **A page that fails the quality measure is not saved, on three conditions; this settles point 11 of `docs/architecture/UI_ENGINE.md` for all measures.** The founder wrote it themselves in session 5's window, on 28 December (complete text): «صفحه‌ای که در سنجش کیفیت رد می‌شود ذخیره نمی‌شود، با سه شرط: ۱. پیام نزدیک‌ترین مقداری را که قبول می‌شود بگوید و با یک کلیک قابل انتخاب باشد. ۲. فقط برای چیزی که اضافه یا عوض می‌شود. آنچه از قبل ذخیره شده با ذخیرهٔ دوباره رد نشود. ۳. سنجش‌هایی که بازدیدکننده را از کار نمی‌اندازند (وزن صفحه، تعداد سطح شیشه‌ای) فقط هشدار بدهند. آنچه بازدیدکننده را از کار می‌اندازد و همیشه رد است: متن ناخوانا، متن یا دکمهٔ پوشیده‌شده، صفحهٔ شکسته در عرض گوشی، حرکتِ بی‌پایانِ بدون توقف، نبودِ دسترسی با صفحه‌کلید.» In English: (1) the message names the nearest value that is accepted, selectable with one click; (2) only for what is added or changed; what is already saved is not refused when saved again; (3) measures that do not stop a visitor from using the page (page weight, number of glass surfaces) only warn; what does stop a visitor, and is always refused: unreadable text, covered text or button, a page broken at phone width, endless motion without a stop, no keyboard access. **It replaced an earlier answer given about ten minutes before (about 10:25, on 'readability only': a page that fails is not published, the draft is saved).** The default "until the founder answers, build refused" is over. |
 | FD-85 | 2026-12-28 | **A move is asked once for each row of the map, not for each piece.** Session 5 asked the founder, about 10:27: «موافقی اجازهٔ جابه‌جایی را برای هر سطر نقشه یک بار بدهی، نه برای هر تکه؟» The answer: "ok, yes". Limits as session 5 put them: only changes that `scripts/move-only` calls a pure move (FD-83); lasting names, stored shapes and customer sites are still asked separately; the new number is reported after each merge. It narrows FD-78's «هیچ جابه‌جایی بدون سؤال جدا» to one question for each row of `LEAVES.md`. **No row has its yes yet.** |
 | FD-86 | 2026-12-28 | **Eight hours without the founder: work goes on without asking, inside stated limits; for this time only.** Given to session 5 at about 10:33 on 28 December; it ends at the founder's return, about 18:30. The complete Persian text and a faithful English version are under the table. Session 5 reads it as also giving, for this time, the yes to the moves of `LEAVES.md` that FD-85 asks for row by row (a reading by 5; the text itself speaks of "only a move" with the five machine conditions and two mergers, one queue). It is a permission for this time only and creates no standing rule. **Narrowed by the founder's second message, about 10:38 (below the table): point 4 binds everybody, in these eight hours no test, counter, measure or reference picture is loosened, removed or redefined; work that cannot go on without that is set aside.** |
+| FD-87 | 2026-12-28 | **New kernel names no longer wait for the founder; they follow the entry rule, a second session's run and a green test, and the founder sees the daily report.** The founder to session 5, about 18:03 (complete Persian text under the table). Point 1: «نام‌های تازهٔ هسته دیگر منتظرِ من نیستند: F خوانده و نوشته «با قاعدهٔ ورود می‌خواند»، یک نشستِ دوم اجرا کرده، آزمون سبز؛ بعد ادغام. من گزارشِ روزانه می‌بینم و هر چه نخواستم برمی‌گردانم.» Free under this rule: the owner's door of work; Caller ("operator = person"); the four small names after F's two corrections; Find, Records and the named read; a name budget for each row. **What it changes:** it replaces "a new lasting name is asked separately" (the limits of FD-85 and the list of FD-86). **What stays:** the entry rule of FD-78 itself; stored shapes and customer sites are still asked. |
+| FD-88 | 2026-12-28 | **A behaviour change that an owner or a customer sees follows the same rule: F confirms, the founder sees the report.** Point 2: «تغییرِ رفتاری که مالک یا مشتری می‌بیند هم با همان قاعده: F تأیید می‌کند، من گزارش می‌بینم.» Free under it: the fix of the "repeated yes message"; the end of a wallet hold at its own time, with F's two conditions. **What it changes:** the earlier rule that such a change was asked first (the list of what is still asked, 28 December about 07:00). |
+| FD-89 | 2026-12-28 | **The interface goes now, with a ceiling: the row "Page builder and look" may rise to 660 lines for a while, on four conditions of F.** Point 3: «رابط الان، با سقف: سطرِ «صفحه‌ساز و ظاهر» موقتاً تا ۶۶۰ خط بالا می‌رود، با چهار شرطِ F.» **What it changes:** for this one row, for a while, what `LEAVES.md` says about its number (a number may only fall); the four conditions are F's and are kept where F wrote them, not copied here. The ceiling is 660; above it nothing is allowed. |
+| FD-90 | 2026-12-28 | **The new look of the dashboard: F's sample "the dashboard home, a new direction" is the approved direction.** Point 4: «ظاهرِ تازهٔ داشبورد: نمونهٔ F («خانهٔ داشبورد، جهتِ تازه») جهتِ تأییدشده است.» It is a direction, not a finished design; each step still passes the quality measure of FD-84. |
+| FD-91 | 2026-12-28 | **The automatic agent starts: a "growth" module, only on karbaft.ir, steps 1 and 2.** Point 5: «عاملِ خودکار شروع شود: ماژولِ «رشد» فقط روی karbaft.ir، گام ۱ و ۲ (عددها را بخواند و گزارش بدهد؛ هفته‌ای سه پیشنهاد در صندوق). هیچ اقدامی خودش نمی‌کند. یک نشست. طرحِ یک‌صفحه‌ای را F پیش از ساختن بخواند.» It reads the numbers, reports, and puts three proposals a week in the inbox; it acts on nothing by itself; one session; F reads the one-page plan before anything is built. |
+| FD-92 | 2026-12-28 | **The new definition of Karbaft (F's text) goes into the repository; the Iranian rules go under "the Iran line", exactly as strict as today.** Point 6: «تعریفِ تازهٔ کاربافت (متنِ F) به مخزن برود: .claude/CLAUDE.md، VISION.md، README.md، مقدمهٔ KERNEL.md. قاعده‌های ایران زیرِ «خطِ ایران»، با همان سختی.» Draft: branch `docs/new-definition` (session 3); it states what is built and what is only the aim. **`.claude/CLAUDE.md` is named by the founder here, but session 3 edits it only on the founder's own words in its own window**; the other files and one "old definition" line in the old documents go ahead. The sales texts of karbaft.ir are not part of this. |
+| FD-93 | 2026-12-28 | **When GitHub's CI is down for a reason other than the code, a full run on the reviewing machine takes its place after one hour; and with more than two unmerged versions in the queue, no session starts new work.** Point 7: «قطعی و صف: اگر CI گیت‌هاب به دلیلی غیر از کد از کار افتاد، بعد از یک ساعت اجرای کامل روی ماشینِ بازبین جای آن حساب می‌شود (با ثبتِ ماشین، کامیت، نتیجه). اگر بیش از دو نسخه ادغام‌نشده در صف است، هیچ نشستی کارِ تازه شروع نمی‌کند.» **What it changes:** FD-74 (the cloud machines' green result), for an outage only; the record of machine, commit and result is part of the rule. |
+| FD-94 | 2026-12-28 | **The repository stays public until the queue v0.18.42 to v0.18.47 is empty; the founder is told when it is, and makes it private.** Point 8: «مخزن عمومی می‌ماند تا صفِ ۴۲ تا ۴۷ خالی شود. وقتی خالی شد به من خبر بده تا خصوصی کنم.» Priority right now, in the founder's words: «اولویتِ همین حالا: صف. مصرفِ هفتگی ۸۶٪ است؛ آزمایش و صفحهٔ طرحِ تازه فقط اگر جلوی یک ادغام را باز می‌کند.» (The queue first; weekly use is 86 percent; an experiment or a new design page only if it opens the way to a merge.) While the repository is public, no row, text or message may carry anything about customers, servers or weaknesses. |
+| FD-95 | 2026-12-28 | **A move of a row is free when a second session ran it and every answer is the same; no second merger for now.** The founder to session 5, about 18:17, answering the sixteen questions «همه بله، با این شرط‌ها» (complete text under the table). Question 16: «۱۶: بله؛ ادغام‌کنندهٔ دوم فعلاً لازم نیست.» **What it changes:** it replaces "asked once for each row of the map" (FD-85) with: a row may move when a second session ran it and every answer is the same. FD-82 (a second merger) rests; FD-83 (a pure move needs no second run) has no case today, because the check script passed none of five real moves. Only session 1 merges. |
+| FD-96 | 2026-12-28 | **If CI is down again for a reason other than the code, session 1 does not ask: after one hour it merges on the reviewing machine's full run and only reports.** First correction: «نشست ۱: اگر CI دوباره به دلیلی غیر از کد قطع شد، از من نپرس. بعد از یک ساعت طبقِ تصمیمِ هفتم با اجرای کاملِ ماشینِ بازبین ادغام کن و فقط گزارش بده.» **What it changes:** FD-93 (the same rule, point 7): the founder is not asked in an outage; the record of machine, commit and result stays. |
+| FD-97 | 2026-12-28 | **No session stays behind a permission question for more than ten minutes.** Second correction: «هیچ نشستی پشتِ پرسشِ اجازه نماند: اگر پرسش تا ده دقیقه بی‌جواب ماند، آن کار را کنار بگذارد، کارِ بعدی را بردارد و در گزارش بنویسد چه پرسشی بود. متنِ پرسشِ سه نشستِ مانده را برایم بیاور.» An unanswered question for ten minutes: set that work aside, take the next work, and write in the report what the question was. It does not make any permission yes: the work stays set aside. |
+| FD-98 | 2026-12-28 | **A trembling test is repaired at its cause, with no automatic repeat; where a device has no safe box, a document is not read.** Questions 10 and 11: «۱۰: علتِ لرزش درست شود؛ تکرارِ خودکار اضافه نشود.» «۱۱: جایی که دستگاه جعبهٔ امن ندارد، سند خوانده نشود.» No retry loop is added to hide a test that sometimes fails; and reading an uploaded document is switched off where the machine cannot give the reader a sandbox. |
+| FD-99 | 2026-12-28 | **Conditions on the other yes answers.** Question 1 (line A): «اول در یک خط بگو کدام آزمون کمتر سخت می‌گیرد و چرا. F ببیند؛ اگر سنجشِ کیفیت است، نه.» (first say in one line which test becomes less strict and why; F looks; if it is a quality measure, no: this agrees with point 4 of FD-86, no measure is loosened). Question 3: «جدولِ صندوق در گوشی اول درست شود.» (the inbox table on a phone is repaired first). Question 12: «بعد از خالی‌شدنِ صف.» (after the queue is empty). The remaining questions were answered yes without conditions; they are work items, not rules. |
+
+**FD-87 to FD-94, the founder's complete text (28 December 2026, about 18:03, to session 5; Persian, verbatim; session 3 records them as the founder asked):**
+
+>
+> به نشست ۵، از بنیان‌گذار. هشت تصمیم، ۲۸ دسامبر. نشست ۳ در مخزن ثبت کند.
+>
+> ۱. نام‌های تازهٔ هسته دیگر منتظرِ من نیستند: F خوانده و نوشته «با قاعدهٔ ورود می‌خواند»، یک
+> نشستِ دوم اجرا کرده، آزمون سبز؛ بعد ادغام. من گزارشِ روزانه می‌بینم و هر چه نخواستم برمی‌گردانم.
+> آزاد با همین قاعده: درِ کارهای مالک؛ Caller («اپراتور = آدم»)؛ چهار نامِ کوچک بعد از دو اصلاحِ F؛
+> Find، Records و خواندنِ نام‌دار؛ بودجهٔ نام برای هر سطر.
+>
+> ۲. تغییرِ رفتاری که مالک یا مشتری می‌بیند هم با همان قاعده: F تأیید می‌کند، من گزارش می‌بینم.
+> آزاد: اصلاحِ «پیامِ دوبارهٔ بله»؛ پایانِ نگه‌داشتِ کیف پول سرِ زمانِ خودش، با دو شرطِ F.
+>
+> ۳. رابط الان، با سقف: سطرِ «صفحه‌ساز و ظاهر» موقتاً تا ۶۶۰ خط بالا می‌رود، با چهار شرطِ F.
+>
+> ۴. ظاهرِ تازهٔ داشبورد: نمونهٔ F («خانهٔ داشبورد، جهتِ تازه») جهتِ تأییدشده است.
+>
+> ۵. عاملِ خودکار شروع شود: ماژولِ «رشد» فقط روی karbaft.ir، گام ۱ و ۲ (عددها را بخواند و گزارش
+> بدهد؛ هفته‌ای سه پیشنهاد در صندوق). هیچ اقدامی خودش نمی‌کند. یک نشست. طرحِ یک‌صفحه‌ای را F
+> پیش از ساختن بخواند.
+>
+> ۶. تعریفِ تازهٔ کاربافت (متنِ F) به مخزن برود: .claude/CLAUDE.md، VISION.md، README.md، مقدمهٔ
+> KERNEL.md. قاعده‌های ایران زیرِ «خطِ ایران»، با همان سختی.
+>
+> ۷. قطعی و صف: اگر CI گیت‌هاب به دلیلی غیر از کد از کار افتاد، بعد از یک ساعت اجرای کامل روی
+> ماشینِ بازبین جای آن حساب می‌شود (با ثبتِ ماشین، کامیت، نتیجه). اگر بیش از دو نسخه ادغام‌نشده
+> در صف است، هیچ نشستی کارِ تازه شروع نمی‌کند.
+>
+> ۸. مخزن عمومی می‌ماند تا صفِ ۴۲ تا ۴۷ خالی شود. وقتی خالی شد به من خبر بده تا خصوصی کنم.
+>
+> اولویتِ همین حالا: صف. مصرفِ هفتگی ۸۶٪ است؛ آزمایش و صفحهٔ طرحِ تازه فقط اگر جلوی یک ادغام
+> را باز می‌کند.
+
+**FD-95 to FD-99, the founder's complete text (28 December 2026, about 18:17, to session 5; Persian, verbatim; items about files, servers and weaknesses are left out of this book because the repository is public):**
+
+>
+> به نشست ۵، از بنیان‌گذار. جوابِ شانزده سؤال: همه بله، با این شرط‌ها.
+> ۱ (خط A): اول در یک خط بگو کدام آزمون کمتر سخت می‌گیرد و چرا. F ببیند؛ اگر سنجشِ کیفیت است، نه.
+> ۳: جدولِ صندوق در گوشی اول درست شود.
+> ۱۰: علتِ لرزش درست شود؛ تکرارِ خودکار اضافه نشود.
+> ۱۱: جایی که دستگاه جعبهٔ امن ندارد، سند خوانده نشود.
+> ۱۲: بعد از خالی‌شدنِ صف.
+> ۱۶: بله؛ ادغام‌کنندهٔ دوم فعلاً لازم نیست.
+>
+> دو اصلاح:
+> - نشست ۱: اگر CI دوباره به دلیلی غیر از کد قطع شد، از من نپرس. بعد از یک ساعت طبقِ تصمیمِ هفتم
+>   با اجرای کاملِ ماشینِ بازبین ادغام کن و فقط گزارش بده.
+> - هیچ نشستی پشتِ پرسشِ اجازه نماند: اگر پرسش تا ده دقیقه بی‌جواب ماند، آن کار را کنار بگذارد،
+>   کارِ بعدی را بردارد و در گزارش بنویسد چه پرسشی بود. متنِ پرسشِ سه نشستِ مانده را برایم بیاور.
 
 **FD-80, the founder's complete text (28 December 2026, about 08:43, to session 5; Persian, verbatim):**
 

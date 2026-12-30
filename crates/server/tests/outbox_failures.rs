@@ -395,3 +395,97 @@ async fn a_text_that_did_not_arrive_is_listed_and_is_no_failure() {
         (0, 0, 0)
     );
 }
+
+/// A Bale that is asked over the wire: `how` says what becomes of a request.
+/// Returns its address and how many messages it took.
+async fn bale_that(how: &'static str) -> (String, Arc<std::sync::atomic::AtomicUsize>) {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    let took = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let socket = tokio::net::TcpSocket::new_v4().unwrap();
+    socket.bind("127.0.0.1:0".parse().unwrap()).unwrap();
+    let base = format!("http://{}/", socket.local_addr().unwrap());
+    let count = took.clone();
+    tokio::spawn(async move {
+        if how == "is not there" {
+            // The port stays held and nobody listens on it.
+            let _held = socket;
+            return std::future::pending::<()>().await;
+        }
+        let listener = socket.listen(16).unwrap();
+        loop {
+            let (mut stream, _) = listener.accept().await.unwrap();
+            let count = count.clone();
+            tokio::spawn(async move {
+                let _ = stream.read(&mut [0; 4096]).await;
+                count.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                match how {
+                    "answers late" => tokio::time::sleep(std::time::Duration::from_secs(5)).await,
+                    "cuts off" => {
+                        let half = b"HTTP/1.1 200 OK\r\ncontent-length: 500\r\n\r\n{\"ok\":tr";
+                        let _ = stream.write_all(half).await;
+                    }
+                    other => panic!("{other}"),
+                }
+            });
+        }
+    });
+    (base, took)
+}
+
+/// One Bale message, then two runs of the outbox a day apart. What the owner
+/// reads about it, and how many times Bale got it.
+async fn sent_through_a_bale_that(how: &'static str) -> (Value, usize) {
+    let t = setup().await;
+    let (base, took) = bale_that(how).await;
+    let wait = std::time::Duration::from_millis(200);
+    let bale =
+        karb_provider_bale::Bale::with_timeout("1:test", base.parse().unwrap(), wait).unwrap();
+    let caps = Capabilities::default().with_messenger(Arc::new(bale));
+    let mut tx = t.state.pool.begin_with("BEGIN IMMEDIATE").await.unwrap();
+    outbox::enqueue(&mut tx, &system(), "bale", "5551234777", BODY)
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+    let now = t.state.clock.now();
+    for at in [now, now + chrono::Duration::days(1)] {
+        let clock = karb_core::clock::FixedClock(at);
+        outbox::run_due(&t.state.pool, &caps, &clock, 10)
+            .await
+            .unwrap();
+    }
+    let owner = login(&t.app, "owner").await;
+    let (status, text) = call(&t.app, "GET", "/v1/outbox/failures", &owner, None).await;
+    assert_eq!(status, StatusCode::OK, "{text}");
+    let took = took.load(std::sync::atomic::Ordering::SeqCst);
+    (serde_json::from_str(&text).unwrap(), took)
+}
+
+/// Bale took the message and its answer was lost: the owner reads that it is
+/// not known, can send it again by hand, and nothing sends it by itself.
+#[tokio::test]
+async fn a_bale_message_without_an_answer_is_shown_as_not_known_and_goes_out_once() {
+    for how in ["answers late", "cuts off"] {
+        let (list, took) = sent_through_a_bale_that(how).await;
+        assert_eq!(took, 1, "{how}: the message went out {took} times");
+        assert_eq!(
+            (&list["total"], &list["waiting"]),
+            (&json!(1), &json!(0)),
+            "{how}: {list}"
+        );
+        let one = &list["items"][0];
+        assert_eq!(one["unknown"], true, "{how}: {list}");
+        assert_eq!(one["undelivered"], false, "{how}: {list}");
+        assert_eq!(one["retryable"], true, "{how}: {list}");
+    }
+}
+
+/// Nobody answered the door: certainly not sent, so it stays queued.
+#[tokio::test]
+async fn a_bale_message_that_never_left_waits_for_another_try() {
+    let (list, _) = sent_through_a_bale_that("is not there").await;
+    assert_eq!(
+        (&list["total"], &list["waiting"]),
+        (&json!(0), &json!(1)),
+        "{list}"
+    );
+}

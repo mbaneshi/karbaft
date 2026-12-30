@@ -34,6 +34,7 @@ async fn setup() -> T {
     settings.register::<Brain>();
     ModuleRegistry::build(
         vec![Box::new(SiteModule)],
+        vec![],
         pool.clone(),
         &mut settings,
         &mut commands,

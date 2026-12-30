@@ -7,6 +7,7 @@
 //! matched.
 
 use crate::outreach::other;
+use karb_core::sdk::to_db;
 use karb_core::sdk::{
     CommandError, Ctx, Db, Read, SqliteConnection, Value, anyhow, async_trait, jalali, json, sqlx,
 };
@@ -156,7 +157,7 @@ pub(crate) async fn keep(
     )
     .bind(contact["business"].as_str().unwrap_or_default())
     .bind(note)
-    .bind(ctx.clock.now().format(crate::outreach::TS).to_string())
+    .bind(to_db(ctx.clock.now()))
     .execute(conn)
     .await?;
     Ok(())

@@ -17,15 +17,16 @@ host, the control room's view of every site, then the first write verbs
   "Host agent (#191)", "Job runner" and "Control room".
 - **Issues:** #191 (host agent, create site), #190 (site status).
 
-**Names used here.** `karbaft` is the control-room server (`ssh karbaft`); the
+**Names used here.** `host2` is the control-room server (`ssh host2`); the
 control room is the `karbaft` site on it (`karb@karbaft`, config
-`/etc/karb/karbaft.toml`). `arvan-box` is the site host (`ssh arvan-box`).
+`/etc/karb/karbaft.toml`). `host` is the site host (`ssh host`).
+`host` and `host2` are sample names; use your own ssh names and your real host id.
 This repository is public: addresses, ports and keys appear only as
 placeholders (`<CONTROL_IP>`, `$SITE_WG_IP`, ...). The real values live in
 the founder's private notes and are pasted into each SSH session (step 0).
 
 Every step that changes production is marked **⚠ founder runs this**. Root on
-`karbaft` needs the founder's password (OPS-1); only `karbaft-ops` is
+`host2` needs the founder's password (OPS-1); only `karbaft-ops` is
 password-free there.
 
 ## Before you start
@@ -38,12 +39,12 @@ below are closed.
 
 **Prerequisites.**
 
-- SSH to both servers from the Mac: `ssh karbaft`, `ssh arvan-box`.
-- The founder's password for `sudo` on `karbaft`.
+- SSH to both servers from the Mac: `ssh host2`, `ssh host`.
+- The founder's password for `sudo` on `host2`.
 - A checkout of this repository on the Mac (`~/svelte-rust-stack`) with the
   release tag fetched, and the build output of that release from
   `ship-karb.sh` (it holds `karb-agent`, see G4).
-- The private facts file (`~/.local/share/karbaft-ops/rfc-191-host-facts.md`)
+- The private facts file
   for the public addresses.
 - For step 4 only: a release that contains the setup link (G1), the
   paused-page server (G3), an SMS provider on karbaft.ir and DNS for demo
@@ -65,13 +66,13 @@ paper over them: the steps that depend on a gap say so.
 | G1 | **No `karb user create-owner --setup-link` and no `/admin/setup` page on `dev`.** The job runner calls exactly that command to create the owner; without it every provision stops at `owner_created` and the new site is suspended. It is PR #276, still open: it changes the kernel, needs the founder's `core-change` label, its `check` job was red on 2026-12-14, and together with #272 it pushes core over the F20 line budget (founder's call). | `crates/server/src/main.rs` (`UserCommand` has only `SetPassword`, `Add`), `deploy/karb-job-runner` (`do_provision`) | Step 4 |
 | G2 | **The shipped agent unit cannot write the spool.** `deploy/karb-agent.service` has `ProtectSystem=strict` and no `ReadWritePaths=`, so `/var/lib/karb-agent/jobs` and `results` are read-only to the agent; `deploy/README.md` ("Job runner") says the unit needs them. With the write verbs on, every `provision`, `suspend`, `resume` (and the token removal in `job`) fails. Step 4.2 adds a drop-in until the shipped unit is fixed. | `deploy/karb-agent.service`, `crates/agent/src/spool.rs` | Step 4 (worked around) |
 | G3 | **No unit for the paused-page server.** The runner refuses to start (exit 4) without `PAUSED_URL` in `ctl.env`, and a failed or suspended site points at it. `deploy/README.md` only suggests "for example a unit running `python3 -m http.server` ... with `DynamicUser=yes`"; no unit file is in `deploy/`. | `deploy/`, `deploy/traefik/` (only `paused.html` and the route template) | Step 4 |
-| G4 | **No release path for `karb-agent`, and none for new-site binaries to arvan-box.** The Dockerfile exports `/karb-agent`, but `ship-karb.sh` (private ops) neither checks nor stages it, and stages `karb` only to `karbaft`. This runbook copies both files by hand from the build output. | `deploy/Dockerfile`, `~/.local/share/karbaft-ops/ship-karb.sh` | Nothing (manual copy) |
+| G4 | **No release path for `karb-agent`, and none for new-site binaries to the host.** The Dockerfile exports `/karb-agent`, but `ship-karb.sh` (private ops) neither checks nor stages it, and stages `karb` only to `host2`. This runbook copies both files by hand from the build output. | `deploy/Dockerfile`, `ship-karb.sh` | Nothing (manual copy) |
 | G5 | **No silence alert.** RFC §7 step 4 (a host silent for 15 min, or a site not ready for two polls, messages the operators' Bale group) is not built. The poller only stores the error; the dashboard shows «بی‌خبر» after `stale_after_secs` (default 900 s = 15 min). | `crates/server/src/fleet/poller.rs`, `crates/server/src/fleet/`, `crates/modules/fleet/` | Step 3.4 (dashboard only) |
 | G6 | **No operator tool that signs a request.** `karb-agent` has only `serve` and `self-test`; the control room is the only signer. The RFC's "signed `ping` → 200" check is done through the control room's first poll, and the runner is tested with job files written by hand. | `crates/agent/src/main.rs` | Nothing (checks adapted) |
 | G7 | **No install script** for the agent or the runner: `deploy/README.md` gives commands only. This runbook uses those commands. | `deploy/` | Nothing |
 | G8 | **`packs/professional` has no `{{business_name}}` or `{{city}}`.** `--vars` therefore changes nothing visible: a demo shows the pack's generic text. | `packs/` | Nothing (demos are generic) |
 | G9 | **README order for clearing a failed job is reversed.** It says "inventory line, then `karb-ctl remove`", but `remove` looks the site up in the inventory and dies once the line is gone. Correct order: `remove` first, then the line (appendix B). | `deploy/karb-ctl` (`cmd_remove`, `lookup`), `deploy/README.md` | Nothing |
-| G10 | **Nothing creates DNS for `<site>.karbaft.ir`.** The route asks Let's Encrypt for a certificate, which needs the name to resolve to arvan-box. Automatic DNS is #196 (later). | `deploy/karb-ctl` (`write_route`), `deploy/traefik/karb-instance.yml.example` | Step 4 (HTTPS checks) |
+| G10 | **Nothing creates DNS for `<site>.karbaft.ir`.** The route asks Let's Encrypt for a certificate, which needs the name to resolve to the host. Automatic DNS is #196 (later). | `deploy/karb-ctl` (`write_route`), `deploy/traefik/karb-instance.yml.example` | Step 4 (HTTPS checks) |
 
 ## Step 0: preflight and collect facts (read-only)
 
@@ -86,11 +87,11 @@ the repo:
 
 | Name | What | How to choose |
 |---|---|---|
-| `CONTROL_IP` | public IPv4 of `karbaft` | private facts file |
-| `SITE_HOST_IP` | public IPv4 of `arvan-box` | private facts file |
+| `CONTROL_IP` | public IPv4 of `host2` | private facts file |
+| `SITE_HOST_IP` | public IPv4 of `host` | private facts file |
 | `WG_PORT` | UDP port of `wg0`, same on both | not in `ss -lun` on either host |
-| `CONTROL_WG_IP`, `SITE_WG_IP` | tunnel addresses in one private /24 | a /24 that no route on either host uses (`ip -4 route`; Docker and Tailscale take ranges on arvan-box) |
-| `AGENT_PORT` | the agent's TCP port on `SITE_WG_IP` | not in `ss -ltn` on arvan-box |
+| `CONTROL_WG_IP`, `SITE_WG_IP` | tunnel addresses in one private /24 | a /24 that no route on either host uses (`ip -4 route`; Docker and Tailscale take ranges on the host) |
+| `AGENT_PORT` | the agent's TCP port on `SITE_WG_IP` | not in `ss -ltn` on the host |
 | `VERSION` | the release to install, `vX.Y.Z` | v0.17.0 or later for steps 1 to 3; for step 4, a release that also has #276 (G1) |
 
 At the start of **every** SSH session in this runbook, paste this block with
@@ -107,15 +108,15 @@ AGENT_PORT=<AGENT_PORT>
 VERSION=<VERSION>
 ```
 
-### 0.2 Control room (`karbaft`)
+### 0.2 Control room (`host2`)
 
 From the Mac:
 
 ```sh
-ssh karbaft 'sudo -n /usr/local/sbin/karbaft-ops status'
-ssh karbaft 'uname -r; modinfo wireguard | head -2; dpkg -s wireguard-tools 2>&1 | grep -m1 -E "^Status|not installed"; ip -br link show wg0 2>&1; ss -lun; df -h /var/lib; timedatectl show -p NTPSynchronized; sudo --version | head -1; command -v openssl'
-ssh -t karbaft 'sudo ufw status verbose'          # asks for the founder's password
-ssh -t karbaft 'sudo ls -l /etc/karb/ /etc/karb/karbaft.d/'
+ssh host2 'sudo -n /usr/local/sbin/karbaft-ops status'
+ssh host2 'uname -r; modinfo wireguard | head -2; dpkg -s wireguard-tools 2>&1 | grep -m1 -E "^Status|not installed"; ip -br link show wg0 2>&1; ss -lun; df -h /var/lib; timedatectl show -p NTPSynchronized; sudo --version | head -1; command -v openssl'
+ssh -t host2 'sudo ufw status verbose'          # asks for the founder's password
+ssh -t host2 'sudo ls -l /etc/karb/ /etc/karb/karbaft.d/'
 ```
 
 **Expected.**
@@ -132,12 +133,12 @@ ssh -t karbaft 'sudo ls -l /etc/karb/ /etc/karb/karbaft.d/'
 - `/etc/karb/karbaft.toml` and `/etc/karb/karbaft.d/` exist; no `fleet.key`
   yet.
 
-### 0.3 Site host (`arvan-box`)
+### 0.3 Site host (`host`)
 
 ```sh
-ssh arvan-box 'sudo karb-ctl status; command -v jq; sudo karb-ctl status --json | jq -c ".[] | {site, unit, version, ready}"'
-ssh arvan-box 'uname -r; modinfo wireguard | head -2; dpkg -s wireguard-tools 2>&1 | grep -m1 -E "^Status|not installed"; ip -br link show wg0 2>&1; ss -lun; ss -ltn; ip -4 route; df -h /var/lib; free -h; timedatectl show -p NTPSynchronized; sudo --version | head -1; systemctl --version | head -1'
-ssh arvan-box 'sudo ufw status verbose; systemctl status karb-agent karb-job-runner.path 2>&1 | grep -E "Loaded|could not be found"; sudo cat /etc/karb/ctl.env; ls -l /usr/local/lib/karb/versions/'
+ssh host 'sudo karb-ctl status; command -v jq; sudo karb-ctl status --json | jq -c ".[] | {site, unit, version, ready}"'
+ssh host 'uname -r; modinfo wireguard | head -2; dpkg -s wireguard-tools 2>&1 | grep -m1 -E "^Status|not installed"; ip -br link show wg0 2>&1; ss -lun; ss -ltn; ip -4 route; df -h /var/lib; free -h; timedatectl show -p NTPSynchronized; sudo --version | head -1; systemctl --version | head -1'
+ssh host 'sudo ufw status verbose; systemctl status karb-agent karb-job-runner.path 2>&1 | grep -E "Loaded|could not be found"; sudo cat /etc/karb/ctl.env; ls -l /usr/local/lib/karb/versions/'
 ```
 
 **Expected.**
@@ -158,14 +159,14 @@ ssh arvan-box 'sudo ufw status verbose; systemctl status karb-agent karb-job-run
 
 ## Step 1: WireGuard tunnel between the two servers ⚠ founder runs this
 
-**What and why.** A direct, in-kernel encrypted link between `karbaft` and
-`arvan-box`, inside Iran, with no third party (RFC Q1). Each host makes its own
+**What and why.** A direct, in-kernel encrypted link between `host2` and
+`host`, inside Iran, with no third party (RFC Q1). Each host makes its own
 key; private keys never leave their host; only public keys are exchanged. The
 UDP port is opened only to the peer's public address.
 
 ### 1.1 Install the tools (both hosts) ⚠ founder runs this
 
-On `karbaft` and on `arvan-box`:
+On `host2` and on `host`:
 
 ```sh
 sudo apt-get update && sudo apt-get install -y wireguard-tools
@@ -185,7 +186,7 @@ sudo sh -c 'wg pubkey < /etc/wireguard/wg0.key'
 ```
 
 The last line prints this host's **public** key. Put it in the private notes as
-`CONTROL_WG_PUB` (from `karbaft`) or `SITE_WG_PUB` (from `arvan-box`), and add
+`CONTROL_WG_PUB` (from `host2`) or `SITE_WG_PUB` (from `host`), and add
 both to the paste block of step 0.1. The private key stays in
 `/etc/wireguard/wg0.key`; do not print or copy it.
 
@@ -197,7 +198,7 @@ both to the paste block of step 0.1. The private key stays in
 The private key is loaded from its file by `PostUp`, so it is not repeated in
 the config.
 
-On `karbaft` (with the paste block, including `SITE_WG_PUB`):
+On `host2` (with the paste block, including `SITE_WG_PUB`):
 
 ```sh
 sudo sh -c 'umask 077; cat > /etc/wireguard/wg0.conf' <<EOF
@@ -207,7 +208,7 @@ ListenPort = $WG_PORT
 PostUp = wg set %i private-key /etc/wireguard/%i.key
 
 [Peer]
-# arvan-box
+# host
 PublicKey = $SITE_WG_PUB
 Endpoint = $SITE_HOST_IP:$WG_PORT
 AllowedIPs = $SITE_WG_IP/32
@@ -215,7 +216,7 @@ PersistentKeepalive = 25
 EOF
 ```
 
-On `arvan-box` (with `CONTROL_WG_PUB`):
+On `host` (with `CONTROL_WG_PUB`):
 
 ```sh
 sudo sh -c 'umask 077; cat > /etc/wireguard/wg0.conf' <<EOF
@@ -225,7 +226,7 @@ ListenPort = $WG_PORT
 PostUp = wg set %i private-key /etc/wireguard/%i.key
 
 [Peer]
-# karbaft (control room)
+# host2 (control room)
 PublicKey = $CONTROL_WG_PUB
 Endpoint = $CONTROL_IP:$WG_PORT
 AllowedIPs = $CONTROL_WG_IP/32
@@ -239,16 +240,16 @@ an error, and its `PublicKey` is the *other* host's key.
 
 ### 1.4 Firewall: the UDP port from the peer only ⚠ founder runs this
 
-On `karbaft`:
+On `host2`:
 
 ```sh
-sudo ufw allow proto udp from "$SITE_HOST_IP" to any port "$WG_PORT" comment 'wg0 from arvan-box'
+sudo ufw allow proto udp from "$SITE_HOST_IP" to any port "$WG_PORT" comment 'wg0 from host'
 ```
 
-On `arvan-box`:
+On `host`:
 
 ```sh
-sudo ufw allow proto udp from "$CONTROL_IP" to any port "$WG_PORT" comment 'wg0 from karbaft'
+sudo ufw allow proto udp from "$CONTROL_IP" to any port "$WG_PORT" comment 'wg0 from host2'
 ```
 
 **Verify (each host):** `sudo ufw status numbered | grep "$WG_PORT/udp"` shows
@@ -272,14 +273,14 @@ sudo systemctl enable --now wg-quick@wg0
 # each host
 sudo wg show wg0 latest-handshakes     # the peer key and a Unix time from the last two minutes
 systemctl is-enabled wg-quick@wg0      # enabled
-# on karbaft
+# on host2
 ping -c 3 "$SITE_WG_IP"                 # 0% packet loss, about 15 ms
-# on arvan-box
+# on host
 ping -c 3 "$CONTROL_WG_IP"              # 0% packet loss
 ```
 
 **If there is no handshake:** the provider's own firewall in front of
-arvan-box (the ArvanCloud panel, outside ufw) may drop inbound UDP. Check it
+the host (the ArvanCloud panel, outside ufw) may drop inbound UDP. Check it
 for `WG_PORT` from `CONTROL_IP`; if it is closed and cannot be opened, try one
 other port (RFC §7, Fallback). If UDP is blocked outright, stop here: the SSH
 forward fallback in the RFC is a design, not an installed path.
@@ -287,18 +288,18 @@ forward fallback in the RFC is a design, not an installed path.
 **Rollback (both hosts):** `sudo systemctl disable --now wg-quick@wg0`, then
 1.4's rollback. Nothing else depends on the tunnel yet.
 
-## Step 2: the host agent on arvan-box, read-only ⚠ founder runs this
+## Step 2: the host agent on the host, read-only ⚠ founder runs this
 
 **What and why.** `karb-agent` answers signed requests from the control room,
 on the tunnel address only, as an unprivileged user. In this step it serves
 only `ping`, `status` and `capabilities`; its one root path is
 `sudo -n /usr/local/sbin/karb-agent-ops status` (RFC Q4, Q5).
 
-### 2.1 The control room's signing key (on `karbaft`) ⚠ founder runs this
+### 2.1 The control room's signing key (on `host2`) ⚠ founder runs this
 
 The control room signs every request with an Ed25519 key; the agent holds only
 the public half. The private key is made in place, in the site's root-only key
-directory, and never leaves `karbaft` (RFC §7, Key handling).
+directory, and never leaves `host2` (RFC §7, Key handling).
 
 ```sh
 sudo sh -c 'umask 077; [ -e /etc/karb/karbaft.d/fleet.key ] || openssl genpkey -algorithm ed25519 -outform DER -out /etc/karb/karbaft.d/fleet.key'
@@ -313,7 +314,7 @@ the private notes and the paste block as `CONTROL_PUB`.
 commands against the code.)
 **Rollback:** `sudo rm /etc/karb/karbaft.d/fleet.key` (nothing reads it yet).
 
-### 2.2 Stage the files on arvan-box (from the Mac)
+### 2.2 Stage the files on the host (from the Mac)
 
 Not a production change: files go to a private temporary directory.
 `karb-agent` comes from the build output `ship-karb.sh` left for `VERSION`
@@ -324,16 +325,16 @@ release flow.
 V=<VERSION>
 OUT="${TMPDIR:-/tmp}/karbaft-ship/karbaft-build-$V"
 ls -l "$OUT/karb-agent" "$OUT/karb" && shasum -a 256 "$OUT/karb-agent" "$OUT/karb"
-ssh arvan-box 'rm -rf /tmp/karb-agent-install && mkdir -m 700 /tmp/karb-agent-install'
-scp "$OUT/karb-agent" "$OUT/karb" arvan-box:/tmp/karb-agent-install/
+ssh host 'rm -rf /tmp/karb-agent-install && mkdir -m 700 /tmp/karb-agent-install'
+scp "$OUT/karb-agent" "$OUT/karb" host:/tmp/karb-agent-install/
 git -C ~/svelte-rust-stack fetch --tags origin
-git -C ~/svelte-rust-stack archive "$V" deploy packs | ssh arvan-box 'tar -x -C /tmp/karb-agent-install'
-ssh arvan-box 'cd /tmp/karb-agent-install && chmod 755 karb-agent karb && sha256sum karb-agent karb && ./karb-agent --version && ./karb --version'
+git -C ~/svelte-rust-stack archive "$V" deploy packs | ssh host 'tar -x -C /tmp/karb-agent-install'
+ssh host 'cd /tmp/karb-agent-install && chmod 755 karb-agent karb && sha256sum karb-agent karb && ./karb-agent --version && ./karb --version'
 ```
 
 **Verify:** the two sha256 sums match the Mac's; `karb-agent --version` and
 `karb --version` print `VERSION` without the `v`.
-**Rollback:** `ssh arvan-box 'rm -rf /tmp/karb-agent-install'`.
+**Rollback:** `ssh host 'rm -rf /tmp/karb-agent-install'`.
 
 ### 2.3 `karb-ctl` and `jq`, if step 0 found them missing or old ⚠ founder runs this
 
@@ -341,7 +342,7 @@ Skip if `sudo karb-ctl status --json` already worked in step 0.3. Replacing
 `karb-ctl` changes the tool every site is managed with (not the running sites),
 so keep the old copy.
 
-On `arvan-box`:
+On `host`:
 
 ```sh
 command -v jq || sudo apt-get install -y jq
@@ -355,7 +356,7 @@ count of step 0), and `sudo karb-ctl status` shows the same table as before.
 
 ### 2.4 User, binary, wrapper, config ⚠ founder runs this
 
-On `arvan-box` (paste block with `CONTROL_PUB`):
+On `host` (paste block with `CONTROL_PUB`):
 
 ```sh
 cd /tmp/karb-agent-install
@@ -365,7 +366,7 @@ sudo install -o root -g root -m 0755 deploy/karb-agent-ops /usr/local/sbin/karb-
 sudo install -d -m 0750 -o root -g karb-agent /etc/karb-agent
 sudo install -m 0640 -o root -g karb-agent /dev/stdin /etc/karb-agent/agent.toml <<EOF
 # deploy/agent.toml.example documents every field.
-host_id = "arvan-box"
+host_id = "host"
 listen = "$SITE_WG_IP:$AGENT_PORT"
 trusted_keys = [
   "$CONTROL_PUB",
@@ -422,11 +423,11 @@ sudo systemctl daemon-reload && sudo systemctl enable --now karb-agent
 **Verify.**
 
 ```sh
-# arvan-box
+# host
 systemctl is-active karb-agent                     # active
 sudo ss -ltnp | grep karb-agent                    # only $SITE_WG_IP:$AGENT_PORT, never 0.0.0.0 or *
 sudo journalctl -u karb-agent -n 20 --no-pager     # self-test lines, then "agent starting" with verbs ping, status, capabilities
-# karbaft: an unsigned request is refused
+# host2: an unsigned request is refused
 curl -s -o /dev/null -w '%{http_code}\n' "http://$SITE_WG_IP:$AGENT_PORT/v1/ping"   # 401
 # the Mac (a third machine): the public address does not offer the port
 nc -vz -w3 "$SITE_HOST_IP" "$AGENT_PORT"            # times out or is refused
@@ -435,7 +436,7 @@ nc -vz -w3 "$SITE_HOST_IP" "$AGENT_PORT"            # times out or is refused
 A signed request can only come from the control room (G6), so the "signed
 ping → 200" check is step 3's first poll.
 
-After the next planned reboot of arvan-box, check `systemctl is-active
+After the next planned reboot of the host, check `systemctl is-active
 karb-agent` again: the agent binds the tunnel address, so it retries
 (`Restart=on-failure`) until `wg0` is up.
 
@@ -443,7 +444,7 @@ karb-agent` again: the agent binds the tunnel address, so it retries
 `sudo ufw delete allow in on wg0 proto tcp from "$CONTROL_WG_IP" to "$SITE_WG_IP" port "$AGENT_PORT"`,
 then 2.5 and 2.4 rollbacks if removing entirely.
 
-## Step 3: the control room sees arvan-box ⚠ founder runs this
+## Step 3: the control room sees the host ⚠ founder runs this
 
 **What and why.** The karbaft.ir instance becomes the control room: it polls
 the agent every `poll_secs` with signed `GET /v1/status` and shows every site
@@ -451,7 +452,7 @@ on «سایت‌های مشتری». Status carries no personal data (RFC Q5, Q7
 
 ### 3.1 Add `[control_room]` to the site config ⚠ founder runs this
 
-On `karbaft`:
+On `host2`:
 
 ```sh
 sudo cp -p /etc/karb/karbaft.toml "/etc/karb/karbaft.toml.bak-$(date -u +%Y%m%dT%H%M%SZ)"
@@ -463,7 +464,7 @@ poll_secs = 300
 stale_after_secs = 900
 
 [[control_room.hosts]]
-id = "arvan-box"                 # = host_id in arvan-box's agent.toml
+id = "host"                 # = host_id in host's agent.toml
 base_url = "http://$SITE_WG_IP:$AGENT_PORT/"
 transport = "http"
 EOF
@@ -498,14 +499,14 @@ Sign in to `https://karbaft.ir/admin/` as an admin and open
 
 **Verify.**
 
-- `arvan-box` is listed with the nine sites, each with its version, ready
+- `host` is listed with the nine sites, each with its version, ready
   state and newest backup, and the host's free disk. Right after the restart
   it may show «بی‌خبر» («هنوز گزارشی نرسیده است.»); the first poll runs at
   start, so this clears within a minute.
-- On arvan-box, `sudo journalctl -u karb-agent --since -10min --no-pager`
+- On the host, `sudo journalctl -u karb-agent --since -10min --no-pager`
   shows signed `GET /v1/status` requests answered, and no `unauthorized`.
   That is the signed check of G6.
-- On karbaft, `sudo -n /usr/local/sbin/karbaft-ops logs karb 10 warning` has
+- On `host2`, `sudo -n /usr/local/sbin/karbaft-ops logs karb 10 warning` has
   no `fleet poll failed`.
 - An `auth` badge means a wrong key, a wrong `id` or skewed clocks: compare
   `CONTROL_PUB` with `trusted_keys`, `id` with `host_id`, and
@@ -520,7 +521,7 @@ silent for 15 minutes or a site is not ready for two polls. That code does not
 exist. Until it does, the only signal is the page: a host with no good report
 for `stale_after_secs` (900 s) turns «بی‌خبر».
 
-Optional, harmless check of that signal: on arvan-box
+Optional, harmless check of that signal: on the host
 `sudo systemctl stop karb-agent`, wait 16 minutes, see «بی‌خبر» on the page,
 then `sudo systemctl start karb-agent` and see it recover at the next poll
 (up to 5 minutes).
@@ -542,17 +543,17 @@ then the «ساخت دمو» flow from the dashboard.
 Do not start step 4 until all of these hold:
 
 - [ ] G1 closed: #276 merged and a release `VERSION` cut with it; that
-      release's `karb` and `karb-agent` staged on arvan-box (redo 2.2 with the
+      release's `karb` and `karb-agent` staged on the host (redo 2.2 with the
       new `VERSION`), and karbaft.ir upgraded to it (the `/admin/setup` page is
       served by each new site, the SMS text is built by the control room).
 - [ ] G3 closed: a reviewed unit for the paused-page server on
-      `127.0.0.1:<PAUSED_PORT>` on arvan-box, serving
+      `127.0.0.1:<PAUSED_PORT>` on the host, serving
       `/usr/local/share/karb/paused/paused.html`.
 - [ ] G2 either fixed in the shipped unit, or the drop-in of 4.2 accepted.
 - [ ] An SMS provider is configured on karbaft.ir (the job follower posts
       nothing while it is missing: `fleet jobs: provision waits for
       control_room.provision_zone and an sms provider` in the log).
-- [ ] DNS: the demo names resolve to arvan-box (a wildcard `*.karbaft.ir`, or
+- [ ] DNS: the demo names resolve to the host (a wildcard `*.karbaft.ir`, or
       one record per demo by hand; G10).
 - [ ] The values for `ctl.env` chosen (4.1).
 
@@ -571,7 +572,7 @@ see it (`ProtectHome=yes`) and refuses every job in its preflight. Install the
 drop-in from `deploy/README.md` (job runner, "`TRAEFIK_DYNAMIC` under `/home`")
 before enabling the path unit, or keep the directory outside `/home`.
 
-On `arvan-box`:
+On `host`:
 
 ```sh
 cd /tmp/karb-agent-install
@@ -661,11 +662,11 @@ release), first install the new one:
 **Verify:** `systemctl is-active karb-agent` is `active`; the journal's
 `agent starting` line lists the seven verbs;
 `systemctl show karb-agent -p ReadWritePaths` names the two directories; the
-«سایت‌های مشتری» page still shows arvan-box after the next poll.
+«سایت‌های مشتری» page still shows the host after the next poll.
 **Rollback:** set `allowed_verbs` back to the three read verbs, remove the
 drop-in, `daemon-reload`, restart.
 
-### 4.3 Refusals first (arvan-box)
+### 4.3 Refusals first (the host)
 
 Hand-written job files exercise the runner without the control room (G6).
 Each refused job changes nothing but its state file. Use a fresh id each time.
@@ -687,14 +688,14 @@ sleep 5; sudo cat "/var/lib/karb-agent/state/$ID"
 
 # 2. a job file owned by someone else (root)
 ID=$(openssl rand -hex 16)
-printf 'id=%s\nverb=suspend\nsite=rayangeo\n' "$ID" | sudo tee "$SPOOL/$ID.job" >/dev/null
+printf 'id=%s\nverb=suspend\nsite=sample-customer-11\n' "$ID" | sudo tee "$SPOOL/$ID.job" >/dev/null
 sleep 5; sudo cat "/var/lib/karb-agent/state/$ID"
 
 # 3. suspend of a hand-provisioned site, written by the agent's user
 ID=$(openssl rand -hex 16)
 put_job "$ID" "id=$ID
 verb=suspend
-site=rayangeo
+site=sample-customer-11
 "
 sleep 5; sudo cat "/var/lib/karb-agent/state/$ID"
 sudo journalctl -u karb-job-runner --since -5min --no-pager | grep refused
@@ -703,7 +704,7 @@ sudo journalctl -u karb-job-runner --since -5min --no-pager | grep refused
 **Expected:** each state file reads `steps=queued` and `failed=preflight`; the
 journal shows `refused: reserved name`, `refused: wrong owner` and
 `refused: not a site this runner provisioned`. `sudo karb-ctl status` still
-shows every site `active` and `200`; `rayangeo` was never touched.
+shows every site `active` and `200`; `sample-customer-11` was never touched.
 **Rollback:** nothing to undo (state files are records; leave them).
 
 ### 4.4 One throwaway site by hand: provision, suspend, resume, remove
@@ -791,10 +792,10 @@ without storing it.
 
 1. On `https://karbaft.ir/admin/settings`, group «اتاق کنترل», set
    «دامنهٔ سایت‌های تازه» (`provision_zone`) to `karbaft.ir`. It must equal
-   `PROVISION_ZONE` on arvan-box; nothing checks this for you.
+   `PROVISION_ZONE` on the host; nothing checks this for you.
 2. Open «ساخت دمو» (`https://karbaft.ir/admin/fleet/requests`). New request:
    a fresh name (for example `runbook-t2`), pack `professional`, any business
-   name and city, **the founder's own mobile number**, server `arvan-box`,
+   name and city, **the founder's own mobile number**, server `host`,
    consent ticked. «ثبت درخواست» → state «در انتظار تأیید».
 3. «تأیید» → «تأیید شد». Write down the time.
 4. Wait. The follower runs after each poll (`poll_secs`, 300 s): one poll to
@@ -803,7 +804,7 @@ without storing it.
 
 **Verify.**
 
-- The request reads «آماده»; on arvan-box
+- The request reads «آماده»; on the host
   `sudo journalctl -u karb-job-runner --since -30min --no-pager` shows
   `runbook-t2 ready`, and `sudo karb-ctl status runbook-t2` shows `200`.
 - The SMS link opens `https://runbook-t2.karbaft.ir/admin/setup?token=…`;
@@ -814,7 +815,7 @@ without storing it.
   «ادامه» → «در حال ادامه» → «آماده».
 - No token or phone number in either journal:
   `sudo journalctl -u karb-agent -u karb-job-runner --since -1h --no-pager | grep -c '<the token>'`
-  on arvan-box and `karbaft-ops logs karb 60` on karbaft show none.
+  on the host and `karbaft-ops logs karb 60` on `host2` show none.
 
 If it sticks in «تأیید شد», the follower is waiting for `provision_zone` or
 an SMS provider (`karbaft-ops logs karb 30 warning`). «پیوند نرسید» means
@@ -858,7 +859,7 @@ All must be yes:
 - [ ] Agent listens on the tunnel address only; unsigned request → 401; the
       public address does not offer the port (checked from the Mac).
 - [ ] `sudo -l -U karb-agent` shows only `karb-agent-ops status`.
-- [ ] «سایت‌های مشتری» shows all arvan-box sites with correct versions; no
+- [ ] «سایت‌های مشتری» shows all the host sites with correct versions; no
       `auth` badge.
 - [ ] 4.3: all three refusals refused, nothing changed.
 - [ ] 4.4: throwaway site went `ready`, suspended, resumed and was removed
@@ -879,7 +880,7 @@ to 3, which are read-only.
 Stops all remote control without touching any customer site:
 
 ```sh
-# arvan-box: no more jobs, no more agent
+# host: no more jobs, no more agent
 sudo systemctl disable --now karb-job-runner.path karb-agent
 # both hosts, if the channel itself must go
 sudo systemctl disable --now wg-quick@wg0

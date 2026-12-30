@@ -33,7 +33,7 @@ use karb_core::{
     events::Bus,
     ids::{IdGen, UuidV7},
     jobs::{JobDecl, Lane},
-    module::{Capabilities, Module, ModuleRegistry},
+    module::{Capabilities, Module, ModuleBuilder, ModuleRegistry},
     notify::{self, NotifySettings},
     payment::Payments,
     policy::{Policy, RolePolicy},
@@ -142,10 +142,8 @@ pub struct AppState {
 }
 
 pub async fn build_app(config: Config) -> anyhow::Result<(Router, AppState)> {
-    let mut modules: Vec<Box<dyn Module>> = vec![Box::new(SiteModule)];
-    modules.extend(karb_modules::all());
     let (caps, gates) = capabilities_and_gates(&config)?;
-    let (app, state) = build_app_with(config, modules, caps).await?;
+    let (app, state) = build_app_with(config, karb_modules::all(), caps).await?;
     fleet_only_on_control_room(&state).await?;
     spawn_sms_alarm(&state, gates);
     Ok((app, state))
@@ -161,7 +159,7 @@ async fn fleet_only_on_control_room(state: &AppState) -> anyhow::Result<()> {
     if state.config.control_room.is_some() || !state.modules.is_enabled(fleet) {
         return Ok(());
     }
-    let mut actor = Actor::system();
+    let mut actor = Actor::job(&[]);
     actor.perms = vec!["modules:write".into()];
     let ctx = Ctx {
         lang: None,
@@ -550,7 +548,7 @@ fn spawn_link_poller(
         let maintenance = maintenance.clone();
         let ctx = Ctx {
             lang: None,
-            actor: Actor::system(),
+            actor: Actor::job(&[]),
             clock,
             ids: Arc::new(UuidV7),
             cause: None,
@@ -704,7 +702,7 @@ where
 fn system_ctx(state: &AppState) -> Ctx {
     Ctx {
         lang: None,
-        actor: Actor::system(),
+        actor: Actor::job(&[]),
         clock: state.clock.clone(),
         ids: state.ids.clone(),
         cause: None,
@@ -723,7 +721,7 @@ async fn adopt_open_holds(state: &AppState) {
     }
     let ctx = Ctx {
         lang: None,
-        actor: Actor::system(),
+        actor: Actor::job(&[]),
         clock: state.clock.clone(),
         ids: state.ids.clone(),
         cause: Some("wallet.hold_expired".to_owned()),
@@ -858,7 +856,8 @@ pub async fn build_app_with(
         .merge(crate::end_users::routes())
         .merge(crate::module_pages::routes(&state))
         .merge(crate::app_mounts::routes(&state))
-        .merge(public::public_router())
+        .merge(public::public_router());
+    let app = crate::addresses::mount(&state, app)?
         .fallback(public::fallback)
         .layer(axum::middleware::from_fn_with_state(
             state.clone(),
@@ -870,6 +869,8 @@ pub async fn build_app_with(
         state.clone(),
         crate::proactive::offer_seen,
     ));
+    // A link's `?from=` rides the page's own links and forms.
+    let app = app.layer(axum::middleware::from_fn(crate::carried::keep));
     // Passes everything on until the owner or operator closes the forms.
     let app = app.layer(axum::middleware::from_fn_with_state(
         state.clone(),
@@ -928,6 +929,19 @@ pub fn report_currency(note: karb_core::settings::CurrencyNote) {
     }
 }
 
+/// A built-in part that is its commands alone: its manifest, what registers
+/// them, and the database they work on.
+struct Part<F>(&'static str, F, SqlitePool);
+
+impl<F: Fn(&mut ModuleBuilder, &SqlitePool) + Send + Sync> Module for Part<F> {
+    fn manifest(&self) -> &'static str {
+        self.0
+    }
+    fn register(&self, m: &mut ModuleBuilder) {
+        (self.1)(m, &self.2);
+    }
+}
+
 /// [`build_state`] plus the engine's stores, for the background tick.
 async fn build_parts(
     config: Config,
@@ -971,13 +985,53 @@ async fn build_parts(
     let ids: Arc<dyn IdGen> = Arc::new(UuidV7);
     // The kernel's own public source; checked with the modules' at boot.
     karb_core::site::source::register("site", crate::posts_source::decl())?;
+    // Provider events: the route stores them, a run-once job processes them (F2b, F2c).
+    let inbound = Arc::new(crate::hooks::Inbound::new());
+    // The server's own parts: always on, with no switch and no price. A caller
+    // may still name one among its modules, as before; it is taken once.
+    let events = crate::inbound_work::Process {
+        pool: pool.clone(),
+        hooks: inbound.clone(),
+    };
+    let payments = crate::pay::payments(&config, &pool, &caps)?;
+    let paid = payments.clone();
+    let pay = move |m: &mut ModuleBuilder, db: &SqlitePool| crate::pay::register(m, db, &paid);
+    macro_rules! part {
+        ($id:literal, $register:expr) => {
+            Box::new(Part(
+                concat!(
+                    "id = '",
+                    $id,
+                    "'\nlabel = '",
+                    $id,
+                    "'\nversion = '0.1.0'\nkernel = '>=0.0.1'"
+                ),
+                $register,
+                pool.clone(),
+            ))
+        };
+    }
+    // The ones that are their commands alone, sorted by path.
+    let built_in: Vec<Box<dyn Module>> = vec![
+        Box::new(SiteModule),
+        Box::new(events),
+        part!("colleagues", crate::colleagues::register),
+        part!("hooks", crate::hooks::register),
+        part!("pay", pay),
+        part!("plans", crate::plans::register),
+        part!("jobs", crate::supervise::register),
+        part!("translations", crate::translations_view::register),
+    ];
+    let part = |m: &str| built_in.iter().any(|b| b.manifest() == m);
+    let mut modules = modules;
+    modules.retain(|m| !part(m.manifest()));
     // A module the operator sells is on only while the site is entitled.
     let prices = config.wallet.as_ref().and_then(|w| w.prices.clone());
     let sold = karb_core::module::module_features(&modules)?;
     let gate = Arc::new(Gate::new(pool.clone(), clock.clone(), prices, sold));
     gate.close_ended(ids.clone()).await?;
-    crate::readiness::refuse_unfillable(&gate, pool.clone(), config.control_room.is_some());
     let modules = ModuleRegistry::build_gated(
+        built_in,
         modules,
         pool.clone(),
         &mut registry,
@@ -989,6 +1043,9 @@ async fn build_parts(
         gate.clone(),
     )
     .await?;
+    // A sale is judged by what the module says it lacks, so the refusal is
+    // bound once the modules exist; nothing is sold before then.
+    crate::readiness::refuse_unfillable(&gate, modules.readiness(), config.control_room.is_some());
     // The dashboard's views and reads (stage 6b-1), once every source is in.
     crate::views::install()?;
     // The site's pieces (UI primitives stage 5c), once their table exists.
@@ -999,14 +1056,14 @@ async fn build_parts(
         registry.clone(),
         bus.clone(),
     ));
-    // Provider events: the route stores them, a run-once job processes them (F2b, F2c).
-    let inbound = Arc::new(crate::hooks::Inbound::new());
     // The intake starts in the Iranian lane; the site's own configuration says which it is.
     inbound.set_lane(config.lane.into());
     inbound.set_sink(Arc::new(crate::inbound_work::JobSink::new(
         clock.clone(),
         ids.clone(),
     )));
+    Gate::register_commands(&gate, &modules, &mut commands);
+    settings.register_commands(&mut commands);
     let staff = karb_core::staff::Staff::new(pool.clone(), PasswordGate::standard());
     karb_core::staff::Staff::register_commands(&Arc::new(staff), &mut commands);
     let entities = EntityStore::new(pool.clone(), bus.clone());
@@ -1040,6 +1097,7 @@ async fn build_parts(
         vec![Arc::new(proposals.clone()), Arc::new(changesets.clone())];
     sources.extend(modules.inbox_sources());
     let inbox = Arc::new(karb_core::inbox::Inbox::new(sources.clone())?);
+    crate::colleagues::ensure_roles(&pool).await?;
     // One `register_commands` per area, beside what it registers. A new area
     // adds its call here, sorted by path (tests/registration.rs), so two new
     // areas add lines in two places.
@@ -1054,7 +1112,6 @@ async fn build_parts(
         &modules,
         sources,
     )?;
-    crate::colleagues::register_commands(&mut commands, &pool).await?;
     #[cfg(feature = "content")]
     crate::content_plan::register(
         &mut commands,
@@ -1065,12 +1122,6 @@ async fn build_parts(
             bot: config.bale.is_some(),
         },
     );
-    crate::entitlements::register_commands(&mut commands, &modules, gate);
-    crate::hooks::register_commands(&mut commands, &pool);
-    crate::inbound_work::register_commands(&mut commands, &pool, &inbound);
-    crate::live::register_commands(&mut commands, &settings);
-    let payments = crate::pay::register_commands(&mut commands, &config, &pool, &caps)?;
-    crate::plans::register_commands(&mut commands, &pool);
     let scan_commands = crate::proactive::register_commands(
         &mut commands,
         &config,
@@ -1080,8 +1131,6 @@ async fn build_parts(
         &proposals,
     )
     .await?;
-    crate::supervise::register_job_commands(&mut commands, &pool);
-    crate::translations_view::register_commands(&mut commands, &pool);
     #[cfg(feature = "work")]
     let task_commands =
         crate::work_rules::register_commands(&mut commands, &config, &pool, &settings, &modules);
@@ -1090,6 +1139,7 @@ async fn build_parts(
     declared.extend(crate::colleagues::subscriptions());
     let subscriptions = karb_core::subscription::Subscriptions::new(pool.clone(), declared)?;
     subscriptions.register_commands(&mut commands);
+    modules.check_waiting_rights(&commands)?;
     let commands = Arc::new(commands);
     subscriptions.check(&commands)?;
     #[cfg(feature = "work")]
