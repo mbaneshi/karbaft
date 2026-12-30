@@ -29,6 +29,12 @@
 >
 > ## NOW (30 December): getting ready for v0.18.53
 >
+> ### NOW: the new head of v0.18.53 (16:52 UTC)
+>
+> **Commit 544814616b031e8f6e9b535a4b0cc12455db7a2c, tree 4fd908d0e64c8dcc479f923e6f327baf700f5317**, on train/v0.18.53; one test file differs from cd6923b4a. All 22 parts from the beginning, queue 0e85afebe. **`shop`: start your loop now.** **`export`: end what runs on d5f55888 (the queue does it by itself when the new head is on origin), and start your loop about 5 minutes after `deploy` is green,** so that the long pieces are taken and it gets the smaller ones.
+>
+> **For `5`, why `export` was slow: I do not know it from here, only that it was the machine.** The same 1,046 tests with the same four workers and nothing to build took 802 s there, 395 s on `shop` for v0.18.52; tests-p-z took 639 s there for v0.18.52, 410 s on mine now. On v0.18.51 it was as fast as the others (without-leads 331 s). So probably something else ran beside it. `export` can say. Until then yes: smaller pieces only, by the later start; the queue itself has no setting for it.
+>
 > ### STOP for v0.18.53, tree d5f55888: take no new piece (`5`, 16:40 UTC)
 >
 > **`export` (and `shop`, if it has begun): let the running piece end, then stop the loop. Keep the folder warm.** The cause of the red is nearly certain, found by `5`: `inbound_work.rs` stores an event dated 22 December, bodies are kept 7 days, so since 29 December the retention sweep empties it under the test, on any version. It is not the code of v0.18.53 and no machine's fault. The new head comes from `13`; I name it here. My own pointer to `build_parts` below was a wrong track.
