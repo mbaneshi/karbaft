@@ -2,7 +2,8 @@
 """For the one who joins branches: when a merge stopped ONLY on what is counted from the
 code, count it again on the joined tree and write it.
 
-    scripts/join-counts            in a checkout where `git merge` has stopped
+    scripts/join-counts            in a checkout where `git merge` has stopped, or
+                                   right after a join that made its commit
     scripts/join-counts --dry      say what it would do, change nothing
 
 Two branches that both moved a counted number conflict in that number and in nothing
@@ -22,9 +23,20 @@ has, without what the other side took out, with what the other side put in, each
 file after the one it follows on the side that added it. So a file is never put into
 a row by guessing; the guard `leaves_map` is red when one stands in no row or in two.
 
+The table of LEAVES.md is counted on EVERY join, in conflict or not, and written when
+it differs, with a line for each number that moved: a row that fell on one side joins
+without a conflict, and the guards refuse only a row that grew. So the script is also
+run after a merge that did not stop: then HEAD is the join, its first parent the side
+joined into, and what it writes is for a commit on top.
+
 It does NOTHING, and names the place, when a conflict is in something else: another
 file; lines of these files that are not such a number, row or list; the page's text,
 when the other side changed it against the base; a row the other side added or removed.
+
+It stops RED before it touches anything when one side took a guard's constant out
+(architecture.rs's circle, any constant of debt_guard.rs) and no commit of that side
+says so: it prints "removed by <branch>: NAME". The word is a line in a commit message
+of the side that removes it, as with a rise:  Removes: <NAME>: why
 
 It stops RED, and puts every file back as the merge left it, when a guarded number of
 the joined tree is
@@ -56,6 +68,7 @@ KNOWN = (ARCH, DEBT, LEAVES)
 CONST = re.compile(r"\s*(?:pub )?const ([A-Z][A-Z0-9_]*): usize = ([0-9_]+);\s*$")
 ROW = re.compile(r"\| (.+?) \| (.*) \| ([\d,]+) \| (\d+|–) \| (\d+|–) \|\s*$")
 LIST = re.compile(r"- \*\*(.+?)\*\* (.*)$")
+REMOVES = re.compile(r"\s*Removes:\s+([A-Z][A-Z0-9_]*):\s*\S")  # the name, a colon, a reason
 RAISES = re.compile(r"\s*Raises:\s+(\S+)\s+([\d,_]+)\s*->\s*([\d,_]+)")
 SENTINEL = 7_000_001  # a number no guard can count, to find which message is whose
 
@@ -274,15 +287,21 @@ def main():
         return 2
     root = git("rev-parse", "--show-toplevel").strip()
     os.chdir(root)
+    # The parent that is joined into, and the branches joined: of a merge that has
+    # stopped (or waits for its commit), or of the join HEAD already is.
     heads = git("rev-parse", "--git-path", "MERGE_HEAD").strip()
-    if not os.path.exists(heads):
-        print("join-counts: no merge is stopped here; nothing done")
-        return 2
-    joined = open(heads).read().split()
+    if os.path.exists(heads):
+        P, joined = "HEAD", open(heads).read().split()
+    else:
+        parents = git("rev-list", "--parents", "-n", "1", "HEAD").split()[1:]
+        if len(parents) < 2:
+            print("join-counts: no merge is stopped here and HEAD is no join; nothing done")
+            return 2
+        if git("status", "--porcelain", "--untracked-files=no").strip():
+            print("join-counts: HEAD is a join, but the checkout has changes of its own; nothing done")
+            return 2
+        P, joined = "HEAD^1", parents[1:]
     unmerged = sorted(set(git("diff", "--name-only", "--diff-filter=U").split()))
-    if not unmerged:
-        print("join-counts: the merge has no conflict; nothing done")
-        return 2
     read = lambda path: open(path, encoding="utf-8").read() if os.path.exists(path) else ""
 
     # 1. Every conflict must be its case. Nothing is touched before this is known.
@@ -316,6 +335,10 @@ def main():
             for name in names:
                 sentinels[name] = (path, SENTINEL + len(sentinels))
         writes[path] = text
+    # The table is counted on every join, in conflict or not: a row that fell on one side
+    # merges without a conflict and keeps a number no guard refuses (they refuse a rise).
+    if LEAVES not in texts and os.path.exists(LEAVES):
+        texts[LEAVES] = read(LEAVES)
     if other:
         print("join-counts: nothing done, a conflict is in something else:")
         print("\n".join("  " + o for o in other))
@@ -323,10 +346,29 @@ def main():
 
     names = {b: (git("name-rev", "--name-only", b) or "").strip() for b in joined}
     names = {b: b[:9] if n in ("", "undefined") else n for b, n in names.items()}
-    parent = all_numbers(lambda path: git("show", f"HEAD:{path}", ok=True))
+    parent = all_numbers(lambda path: git("show", f"{P}:{path}", ok=True))
     others = {b: all_numbers(lambda path, b=b: git("show", f"{b}:{path}", ok=True)) for b in joined}
+    # A guard must not disappear silently: a constant one side took out needs a line
+    # `Removes: NAME: why` in a commit of that side. Nothing is touched before it is there.
+    silent = []
+    for b in [P, *joined]:
+        base = git("merge-base", P, joined[0] if b == P else b).strip()
+        had = all_numbers(lambda path, base=base: git("show", f"{base}:{path}", ok=True))
+        has = parent if b == P else others[b]
+        said = {m[1] for m in map(REMOVES.match, git("log", "--format=%B", f"{base}..{b}").splitlines()) if m}
+        for name in sorted(k for k in had if k not in has and not k.startswith("leaves:")):
+            who = "HEAD" if b == P else names[b]
+            if name in said:
+                print(f"join-counts: removed by {who}: {name} (its commit says so)")
+            else:
+                silent.append(f"  removed by {who}: {name}")
+    if silent:
+        print("join-counts: RED, a guard's constant is taken out without a word; nothing touched:")
+        print("\n".join(silent))
+        print("The side that removes it says so in a commit, with its reason: `Removes: <NAME>: why`.")
+        return 1
     if dry:
-        print(f"join-counts: {', '.join(unmerged)} conflict only in what is counted; "
+        print(f"join-counts: {', '.join(unmerged) or 'nothing'} in conflict, only in what is counted; "
               f"would count again on the tree joined with {', '.join(names.values())}")
         return 0
 
@@ -349,7 +391,8 @@ def main():
                 if hits != 1:
                     return red(f"  {name} stands {hits} times in {path}")
         open(path, "w", encoding="utf-8").write(text)
-    failing, said, out, whole = check(root, LEAVES in writes)
+    table = page_parts(writes.get(LEAVES, texts.get(LEAVES, "")))[1]
+    failing, said, out, whole = check(root, True)
     # Red here may come only from the guards whose constants hold a made-up number.
     expected = {os.path.basename(path)[:-3] for path, _ in sentinels.values()}
     if not whole or not set(failing) <= expected:
@@ -368,7 +411,7 @@ def main():
         return red("  a guarded number both sides have is not in what was written: " + ", ".join(gone))
 
     # 3. No guarded number above both parents, and none above HEAD's plus what was declared.
-    said_by = {b: declared("HEAD", b) for b in joined}
+    said_by = {b: declared(P, b) for b in joined}
     over = []
     for name, n in sorted(now.items()):
         # A number only one side brings (a new guard, a new row of HEAD's) has no other
@@ -406,8 +449,20 @@ def main():
         return red(f"  on the joined tree scripts/boundary-check is not green: {', '.join(failing) or 'a guard was not built or did not run (rustc?)'}",
                    "\n".join(l for l in out.splitlines() if "panicked" in l or l.startswith("FAIL") or "stands in" in l or "error" in l)[:2000])
 
+    changed = sorted(path for path, text in texts.items() if read(path) != text)
+    if not changed:
+        print("join-counts: nothing to write: the table and the constants are what the guards count on the joined tree")
+        return 0
     print("join-counts: counted on the joined tree and written:")
+    # Every number of the table that moved against what the join had, the rows no guard holds too.
+    for row, line in page_parts(read(LEAVES))[1].items():
+        if row in table and line != table[row]:
+            was, is_ = ROW.match(table[row]), ROW.match(line)
+            moved = [f"{what} {was[i]} -> {is_[i]}" for i, what in ((3, "lines"), (4, "doors"), (5, "calls")) if was[i] != is_[i]]
+            print(f"  LEAVES.md, {row}: " + ", ".join(moved))
     for name, n in sorted(now.items()):
+        if name.startswith("leaves:"):
+            continue
         if n != parent.get(name) or name in sentinels:
             print(f"  {name}: {n}   (HEAD {parent.get(name, 'none')}, " + ", ".join(f"{names[b]} {others[b].get(name, 'none')}" for b in joined) + ")")
     if LEAVES in writes:
@@ -424,7 +479,7 @@ def main():
         for name, a, b in rose:
             print(f"  Raises: {name} {a} -> {b}: joined with {', '.join(names.values())}, counted on the joined tree")
     print("Not staged, not committed. Look at them, then: scripts/boundary-rises, scripts/test-ci-features, "
-          f"git add {' '.join(sorted(texts))} && git commit")
+          f"git add {' '.join(changed)} && git commit" + ("" if P == "HEAD" else " (the join is made already: a commit on top of it, or --amend before it is pushed)"))
     return 0
 
 
