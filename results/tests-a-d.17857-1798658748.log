@@ -1,0 +1,75 @@
+   Compiling karb-look v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/look)
+   Compiling karb-fleet-proto v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/fleet-proto)
+   Compiling karb-server v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/server)
+   Compiling karb-docs v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/docs)
+   Compiling karb-core v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/core)
+   Compiling karb-agent v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/agent)
+   Compiling karb-contract v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/contract)
+   Compiling karb-module-blocks v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/modules/blocks)
+   Compiling karb-module-crm v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/modules/crm)
+   Compiling karb-engine v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/engine)
+   Compiling karb-module-shop v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/modules/shop)
+   Compiling karb-module-licenses v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/modules/licenses)
+   Compiling karb-module-studio v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/modules/studio)
+   Compiling karb-provider-kavenegar v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/providers/kavenegar)
+   Compiling karb-module-knowledge v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/modules/knowledge)
+   Compiling karb-provider-openai-compat v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/providers/openai_compat)
+   Compiling karb-module-journeys v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/modules/journeys)
+   Compiling karb-module-fleet v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/modules/fleet)
+   Compiling karb-provider-mellipayamak v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/providers/mellipayamak)
+   Compiling karb-provider-s3 v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/providers/s3)
+   Compiling karb-provider-bale v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/providers/bale)
+   Compiling karb-module-work v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/modules/work)
+   Compiling karb-module-seo v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/modules/seo)
+   Compiling karb-provider-smsgate v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/providers/smsgate)
+   Compiling karb-module-aliases v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/modules/aliases)
+   Compiling karb-module-redirects v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/modules/redirects)
+   Compiling karb-module-faq v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/modules/faq)
+   Compiling karb-provider-zibal v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/providers/zibal)
+   Compiling karb-provider-ifthenpay v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/providers/ifthenpay)
+   Compiling karb-provider-zarinpal v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/providers/zarinpal)
+   Compiling karb-daftar v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/daftar)
+   Compiling karb-provider-stripe v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/providers/stripe)
+   Compiling karb-module-appointments v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/modules/appointments)
+   Compiling karb-module-leads v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/modules/leads)
+   Compiling karb-modules v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/modules/all)
+    Finished `test` profile [unoptimized] target(s) in 2m 04s
+121 programs in 139 processes, 4 at once
+
+===== contract_matches (exit 101)
+
+running 7 tests
+test a_key_the_types_do_not_carry_is_found_at_any_depth ... ok
+test a_refused_command_reads_as_a_problem_with_its_code ... ok
+test a_record_of_the_contract_file_reads ... ok
+test every_record_schema_reads ... ok
+test every_command_description_reads ... ok
+test every_view_document_reads ... FAILED
+test the_inbox_reads ... ok
+
+failures:
+
+---- every_view_document_reads stdout ----
+
+thread 'every_view_document_reads' (27939) panicked at crates/server/tests/contract_matches.rs:319:13:
+bar-chart reads any, which is not listed
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    every_view_document_reads
+
+test result: FAILED. 6 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 7.45s
+
+
+
+1298 passed, 1 failed, 6 ignored in 225 s; the longest:
+      63 s  cli
+      57 s  assistant_parity
+      51 s  booking_flow
+      46 s  demo_packs every_pack_applies_on_the_demo_build_and_twice_adds_nothing
+      40 s  compositions
+      37 s  demo_packs every_direction_of_every_pack_applies
+      34 s  assistant
+      30 s  binding_action
+not passed: contract_matches
