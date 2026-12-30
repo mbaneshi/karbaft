@@ -137,6 +137,78 @@ async fn an_old_terminal_failure_stays_counted() {
     assert!(out.contains("outbox.retry"), "{out}");
 }
 
+async fn failed_job(state: &AppState, id: &str, command: &str, finished: String) {
+    sqlx::query(
+        "INSERT INTO job_once (id, module, key, command, input, perms, lane, status, run_at,
+                               attempts, max_attempts, created_at, finished_at)
+         VALUES (?1, 'leads', ?2, ?3, '{\"id\":\"rec-777\"}', '[]', 'default', 'failed', ?4,
+                 5, 5, ?4, ?4)",
+    )
+    .bind(id)
+    .bind(format!("rec-777:{id}"))
+    .bind(command)
+    .bind(finished)
+    .execute(&state.pool)
+    .await
+    .unwrap();
+}
+
+#[tokio::test]
+async fn failed_run_once_jobs_are_counted_by_command() {
+    let dir = tempfile::tempdir().unwrap();
+    let (cfg, state) = site(dir.path()).await;
+    let (_, out) = status(&cfg);
+    assert!(
+        out.contains("0 failed in 24 h, 0 failed in 30 days"),
+        "{out}"
+    );
+
+    failed_job(&state, "j1", "leads.follow_up", minutes_ago(3 * 24 * 60)).await;
+    let (code, out) = status(&cfg);
+    assert_eq!(code, 0, "an old failure stays counted: {out}");
+    assert!(
+        out.contains("0 failed in 24 h, 1 failed in 30 days (leads.follow_up 1)"),
+        "{out}"
+    );
+
+    failed_job(&state, "j2", "leads.follow_up", minutes_ago(3)).await;
+    failed_job(&state, "j3", "inbound.process", minutes_ago(3)).await;
+    let (code, out) = status(&cfg);
+    assert_eq!(code, 1, "{out}");
+    assert!(
+        out.contains(
+            "2 failed in 24 h, 3 failed in 30 days (inbound.process 1, leads.follow_up 2)"
+        ),
+        "{out}"
+    );
+    assert!(
+        !out.contains("rec-777"),
+        "a key or input holds a record: {out}"
+    );
+}
+
+#[tokio::test]
+async fn an_unknown_stored_country_is_said_without_its_value() {
+    let dir = tempfile::tempdir().unwrap();
+    let (cfg, state) = site(dir.path()).await;
+    let (_, out) = status(&cfg);
+    assert!(!out.contains("stored country"), "{out}");
+
+    for stored in [r#"{"code":"XQ","sms":true}"#, "not json XQ"] {
+        sqlx::query(
+            r#"INSERT OR REPLACE INTO settings ("group", value, version) VALUES ('country', ?, 1)"#,
+        )
+        .bind(stored)
+        .execute(&state.pool)
+        .await
+        .unwrap();
+        let (code, out) = status(&cfg);
+        assert_eq!(code, 1, "{stored}: {out}");
+        assert!(out.contains("the stored country cannot be read"), "{out}");
+        assert!(!out.contains("XQ"), "{out}");
+    }
+}
+
 #[tokio::test]
 async fn a_stale_heartbeat_is_critical() {
     let dir = tempfile::tempdir().unwrap();
