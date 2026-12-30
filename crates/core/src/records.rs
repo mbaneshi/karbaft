@@ -146,17 +146,20 @@ impl<'a> Records<'a> {
         Ok(rows.into_iter().next())
     }
 
-    async fn stored(&mut self, type_: &str, find: &Find) -> Result<Vec<Row>, CommandError> {
+    fn select(&self, what: &str, type_: &str, find: &Find) -> Result<String, CommandError> {
         let def = self.def(type_)?;
         let way = if find.descending { "DESC" } else { "ASC" };
-        let sql = format!(
-            "SELECT id, version, data, created_at, updated_at FROM {} WHERE {} \
-             ORDER BY {} {way}, id {way} LIMIT {}",
+        Ok(format!(
+            "SELECT {what} FROM {} WHERE {} ORDER BY {} {way}, id {way} LIMIT {}",
             def.table,
             find.condition(&def)?,
             column(&def, find.order.unwrap_or("created_at"))?,
             find.limit.map_or(-1, i64::from),
-        );
+        ))
+    }
+
+    async fn stored(&mut self, type_: &str, find: &Find) -> Result<Vec<Row>, CommandError> {
+        let sql = self.select("id, version, data, created_at, updated_at", type_, find)?;
         let query = sqlx::query_as::<_, Row>(AssertSqlSafe(sql));
         Ok(bind!(query, find.conditions.iter().map(|c| &c.2))
             .fetch_all(&mut *self.conn)
@@ -184,6 +187,21 @@ impl<'a> Records<'a> {
         let rows = self.stored(type_, find).await?;
         let row = |r: Row| (r.0, r.1, serde_json::from_str(&r.2));
         Ok(rows.into_iter().map(row).collect())
+    }
+
+    /// [`Records::find_as`], data alone: for a public page, as the driver
+    /// copies every column of every row (sqlx-sqlite 0.9.1, `row.rs:31-45`).
+    pub async fn find_values<T: DeserializeOwned>(
+        &mut self,
+        type_: &str,
+        find: &Find,
+    ) -> Result<Vec<serde_json::Result<T>>, CommandError> {
+        let sql = self.select("data", type_, find)?;
+        let query = sqlx::query_scalar::<_, String>(AssertSqlSafe(sql));
+        let query = bind!(query, find.conditions.iter().map(|c| &c.2));
+        let rows = query.fetch_all(&mut *self.conn).await;
+        let rows = rows.map_err(anyhow::Error::from)?;
+        Ok(rows.iter().map(|d| serde_json::from_str(d)).collect())
     }
 
     /// How many rows the conditions match; order and limit play no part.

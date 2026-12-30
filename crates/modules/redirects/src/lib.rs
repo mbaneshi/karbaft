@@ -144,12 +144,12 @@ async fn refuse_loop(records: &mut Records<'_>, saved: &Value) -> anyhow::Result
     Ok(())
 }
 
-/// Every rule, the oldest first.
+/// Every rule, the oldest first: an id is given in the order of making.
 async fn all_rules(records: &mut Records<'_>) -> anyhow::Result<Vec<Rule>> {
     let rows = records
-        .find_as::<RedirectRule>(RedirectRule::TYPE, &Find::all())
+        .find_values::<RedirectRule>(RedirectRule::TYPE, &Find::all().order_by("id"))
         .await?;
-    let readable = |(_, _, row): (_, _, Result<RedirectRule, _>)| match row {
+    let readable = |row: Result<RedirectRule, _>| match row {
         Ok(r) => Some(r.rule()),
         Err(e) => {
             tracing::warn!(error = %e, "stored redirect rule unreadable; skipped");
