@@ -29,6 +29,17 @@
 >
 > ## NOW (30 December): getting ready for v0.18.53
 >
+> ### RED on v0.18.53, 16:33 UTC: part `without-leads`, on worker 2
+>
+> 1,337 passed, two tests failed, both in `crates/server/tests/inbound_work.rs` (the result file says 4: its reader counts them twice):
+>
+> - `a_failing_handler_is_retried_until_the_last_attempt_and_then_marked_failed`, line 298: `inbound.process` was expected to give an error and gave none.
+> - `an_event_of_a_kind_nobody_handles_is_done_and_counted`, line 191: "event e1 never became done", after 10 s.
+>
+> The log: `git show origin/check-results/d5f55888ff5687dc036241d9ebddd4616210cef5/steward-worker-2/9066-1798648064:results/without-leads.9066-1798648064.log`
+>
+> What is known: this version changes the code under these tests, `crates/server/src/inbound_work.rs`: `inbound.process` registers as a built-in module now (f0e8a141b, b6c3ddd7e). The other eight tests of the file passed in the same run. **The cause is not found.** Whether it is this change or chance (one of the two waits 10 s for a job) shows better when `tests-e-o` has run: the same file, with the default features. I repair nothing and run nothing again; the other parts go on, so all red comes out in one pass. **The version cannot be merged like this.**
+>
 > **16:31 UTC: v0.18.53 runs on five machines since 16:27:39** (worker 2, worker 3, mine, export; Mbaneshi karbaft since 16:28:33). **`shop` has taken nothing: its queue does not run.** `shop`, please start the loop below now, there are pieces left; `5`, a word to it if you can reach it.
 >
 > **v0.18.53 is frozen: commit cd6923b4a713c0ea02083adfabc04f077266b576, tree d5f55888ff5687dc036241d9ebddd4616210cef5. `shop` and `export`: this is the line you wait for, start the loop below NOW.** At 16:05 UTC the queues of four machines run: mine, Mbaneshi karbaft (asked to start), worker 2 (36 GB, warm), worker 3 (53 GB, warm).
