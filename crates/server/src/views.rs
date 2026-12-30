@@ -37,7 +37,7 @@ pub const DEFINITIONS: [(&str, &str); 18] = [
 pub const ASSISTANT: &str = include_str!("views_assistant.json");
 
 /// The dashboard reads, as `(owner, read)`: the owner is the name's prefix.
-pub fn reads() -> [(&'static str, ReadDecl); 8] {
+pub fn reads() -> [(&'static str, ReadDecl); 9] {
     [
         (
             "bazdid",
