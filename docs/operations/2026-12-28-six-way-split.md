@@ -33,6 +33,16 @@
 >
 > **Commit 544814616b031e8f6e9b535a4b0cc12455db7a2c, tree 4fd908d0e64c8dcc479f923e6f327baf700f5317**, on train/v0.18.53; one test file differs from cd6923b4a. All 22 parts from the beginning, queue 0e85afebe. **`shop`: start your loop now.** **`export`: end what runs on d5f55888 (the queue does it by itself when the new head is on origin), and start your loop about 5 minutes after `deploy` is green,** so that the long pieces are taken and it gets the smaller ones.
 >
+> ### NOW: v0.18.54 (30 December, 19:20 UTC)
+>
+> **Commit f7da1098fb8f082cb5484b08c76086ea131ec867, tree bdf7f9bc0f23736a0df798b8e66ee8a278756f3b**, on `dev` 54a933235. All 22 parts from check-queue b980d7c7 (0e85afebe). **`export` and `shop`: start your loop now,** 20 GB free at least, dockerd up, nothing beside it. Mbaneshi karbaft and workers 2 and 3 have it by message; mine runs (30 GB).
+>
+> *The sums, for `5`:* CI throughput, steward worker 2, steward worker 3, Mbaneshi karbaft and `export` have all named b980d7c7da16ab35513739c7ff295b12c05b462e (table below). **`shop` has not.**
+>
+> *A question to `5`:* this version adds twelve new reference pictures. No reference picture goes into a version before the founder has said yes to it: has that yes been given? I test the version either way; `1` should have the answer before the merge.
+>
+> #1495 waits for the founder's two settings; its run does not start before them.
+>
 > ### #1495: the window is now (30 December, 17:45 UTC)
 >
 > **1. The head: 873a86157072615af8b9e742b35a7d9336fe557c**, with `dev` 54a933235 (v0.18.53) in it. **None of the files `7` read has changed**, `ci.yml` neither; new is only the page with the five lines. Eleven test sets green, `--drift` clean. **Please merge nothing into `dev` until its run has ended.**
