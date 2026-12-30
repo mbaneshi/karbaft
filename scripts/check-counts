@@ -1,0 +1,16 @@
+# The fewest tests each part may report (scripts/check-verdict). Fewer is refused:
+# to remove tests, lower the number here and say why on the line above it.
+# From the whole run of 2026-12-28 (tree 5cf153af; all-features from 08924f46).
+web 1834
+tests-a-d 1234
+tests-e-o 1479
+tests-p-z 1414
+tests-unit 605
+without-leads 1278
+module-list 3
+release 1365
+cad 49
+mcp 174
+all-features 67
+browser-site 153
+browser-dashboard 1038
