@@ -30,8 +30,8 @@ The switch was not rehearsed, because only the founder sets it. What it does: wi
 ## Before it is merged
 
 - **For session 1, the release script on the Mac.** One thing changes: what it asks before it releases. Today `waitci.sh` waits for the `ci` run of `dev` to be green; after this change that run is light and green although no code was tested. In its place: `WAITCI=<checkout of dev>/scripts/wait-verdict`, called the same way (branch, commit; prints `success` and ends 0, else `failure` and 1). It is green only with the whole verdict for that tree, or a full run on GitHub, and with `deploy` and `boundary` green. Until this is in, nothing is released from a `dev` that has this change. It can be set today: tried on `dev` 74aa320a2 (v0.18.50), which does not have this change, it says `success`. It is `1`'s script and `1`'s decision.
-- One full run of every job on this branch's final head, because the check itself changes: started by hand if GitHub takes the start before `dev` has the trigger (not tried), otherwise with `CI_HEAVY` on for this one pull request (the pull request's own `ci.yml` reads it). Both are the founder's hand.
-- `7` reads the difference on that head. The whole test of v0.18.51 goes first on the machines.
+- One full run of every job on this branch's final head, with `dev`'s tip in it, because the check itself changes. The founder sets `CI_HEAVY` = `true`; `dev`'s `ci.yml` does not read it, so it moves this pull request only; then it is marked ready, which starts the run with `deploy`. While it runs nothing is merged into `dev`. Afterwards `CI_HEAVY` is deleted, before the merge.
+- `7` has read the scripts and `ci.yml` as they are here (29 December, 0e85afebe).
 
 ## Until `dev` has the gate
 
