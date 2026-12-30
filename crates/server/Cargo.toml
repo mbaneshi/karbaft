@@ -31,6 +31,8 @@ studio = ["karb-modules/studio", "dep:karb-module-studio", "dep:image"]
 cad = ["karb-modules/cad"]
 # Publishing posts to the business's own channels, by hand (#388). Off unless a build asks for it.
 content = ["karb-modules/content"]
+# `tickets` is where a person asks the business for something. Not default.
+tickets = ["karb-modules/tickets"]
 # Rent and the shared charge of a building (#993). Not default.
 charges = ["karb-modules/charges"]
 # Conversations with customers over SMS and Bale. Not default.

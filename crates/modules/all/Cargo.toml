@@ -30,6 +30,7 @@ karb-module-work = { path = "../work", optional = true }
 karb-module-seo = { path = "../seo", optional = true }
 karb-module-studio = { path = "../studio", optional = true }
 karb-module-mcp = { path = "../mcp", optional = true }
+karb-module-tickets = { path = "../tickets", optional = true }
 
 [features]
 # `leads` accepts personal data from visitors. A build without it carries no
@@ -62,6 +63,8 @@ channels = ["dep:karb-module-channels"]
 mcp = ["dep:karb-module-mcp"]
 # `cad` mounts a browser app for signed-in end users (ADR 0027). Not default.
 cad = ["dep:karb-module-cad"]
+# `tickets` is where a person asks the business for something. Not default.
+tickets = ["dep:karb-module-tickets"]
 # `content` sends a published post to the business's own channel when a person says so (#388). Not default.
 content = ["dep:karb-module-content"]
 

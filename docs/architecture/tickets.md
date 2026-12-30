@@ -1,6 +1,6 @@
 # Tickets: what it is, and what stands in the way
 
-Design for review; nothing is stored yet. Read on `00f2518e3`.
+The staff side is built on this branch; nothing of it is in `dev`. Read on `00f2518e3`.
 
 A ticket is the one place where a person asks a business for something and the business answers: "put this photo there", "change the menu". Module `tickets`, label «تیکت‌ها», off unless built in (cargo feature `tickets`).
 
@@ -13,7 +13,6 @@ A ticket is the one place where a person asks a business for something and the b
 | `subject`, `body` | what was asked (1–120, 1–4000 characters) |
 | `picture` | one media id, optional |
 | `state` | `open`, `answered`, `waiting`, `resolved` |
-| `contact` | optional reference to `crm_contact` |
 | `assignee` | a name as typed, as `work_task` has it |
 | `replies` | list of `{at, by: staff or customer, text}`, at most 100 |
 | `notes` | list of `{at, text}`, staff only; what a customer is shown is built by naming fields, and this one is never named |
@@ -43,15 +42,15 @@ Commands: `tickets.answer` (with `waiting: true` to ask), `tickets.note`, `ticke
 
 ## What it uses instead of repeating
 
-- **inbox:** open tickets are waiting items (`ModuleBuilder::waiting`); no list of its own.
-- **crm_contact:** a reference; no copy of a name or a phone.
+- **owner's brief:** counts the open tickets (`ModuleBuilder::waiting`). Not the inbox: a ticket has nothing to approve.
+- **crm_contact:** not used yet. A reference to another module's record makes the module depend on it, and the guard allows no such edge without an entry (`architecture`, f22). A ticket therefore names no person today.
 - **media:** the picture is a media id; no file store of its own.
 - **work_task:** not used. A module creates records of its own kinds only, so a ticket cannot open a task.
 - **channels:** not used. Nothing is sent.
 
 ## Retention
 
-730 days. Without a condition the sweep goes by the day of creation and would remove a ticket still open. Keeping open ones needs `RETENTION_WHERE`, which is a line of SQL text. **To decide:** allow that one declared line, or accept the plain rule.
+730 days from the day of creation, so a ticket still open goes too. Counting from the last change, or keeping open ones, cannot be said without a line of SQL text (`RETENTION_WHERE`), which is not used.
 
 ## What is missing for the customer side (slice 1 stops here)
 
@@ -71,4 +70,18 @@ The ticket starts in their dashboard and must appear on karbaft.ir, through the 
 
 - `new-karb.md` names record types without the module's prefix; several modules add it, which doubles it in the table's name. This design follows the guide.
 - A built module is switched on until someone switches it off; a manifest cannot say "off at first".
-- No view part runs a module's command from a screen. The staff screen is `list-detail` over `ticket` and its form; `answer` and `resolve` have no button.
+- No view part runs a module's command from a screen.
+
+## What staff can't do yet
+
+The list and the form come from the record itself; no page was written. So:
+
+- no button for answer, note, resolve or reopen: these run through the API (`POST /v1/commands/tickets.answer`) or a person approves the assistant's proposal;
+- the form edits the record as it is: a reply or a note added there gets no time and no author by itself, and an earlier reply can be changed;
+- no person is linked to a ticket.
+- the screen is the record's own list: no one-sentence purpose with one main button chosen by us, no counts and tabs by whose turn it is ("open" is ours; "answered" and "waiting" are theirs), no "last answer" column, not "the longest waiting for us first", no words of our own when the list is empty, and no reason and way out beside an action that cannot be done.
+
+## The waiting queue
+
+`ModuleBuilder::waiting` carries, for tickets, how many are open (our turn), the day the oldest of them was opened, and one tap to the list filtered to them.
+Missing: who waits, since when it has been our turn (not since it was opened), and a tap to the one ticket: it is a count per module, not one line per waiting person.
