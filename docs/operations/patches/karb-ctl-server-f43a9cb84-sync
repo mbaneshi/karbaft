@@ -1,0 +1,1420 @@
+#!/usr/bin/env bash
+# karb-ctl: the lifecycle of karb sites on one host (H0-13, ADR 0020).
+#
+#   karb-ctl status    [--json] [site]
+#   karb-ctl provision <site> <binary> [label]
+#   karb-ctl upgrade   <site> <binary> [label]
+#   karb-ctl backup    <site>
+#   karb-ctl restore   <site> <backup-file> [--damaged]
+#   karb-ctl backup-files <data-dir> <backup-dir>   (run by karb-backup@)
+#   karb-ctl remove    <site>
+#   karb-ctl exec      <site> -- <karb arguments>
+#   karb-ctl smoke     <site> [version]
+#   karb-ctl rollback  <site>
+#   karb-ctl deploy    <site> <binary> <label> [version]
+#   karb-ctl suspend   <site>
+#   karb-ctl resume    <site>
+#   karb-ctl set-host  <site> <host> [--drop-old]
+#   karb-ctl pack-apply <site> <pack> [vars-file|-] [look|-] [sample] [primary=#rrggbb] [accent=#rrggbb]
+#   karb-ctl pack-looks <binary> <pack>
+#   karb-ctl pack-flags <binary>
+#   karb-ctl hub-status
+#   karb-ctl hub-upgrade <binary> <version>
+#
+# `backup` exits 0 when database and files are saved, 7 when the database copy
+# is saved and the files are not, and anything else when no new copy was made.
+#
+# Sites are listed in $KARB_ETC/instances, one per line: `site host port`
+# (`#` starts a comment). $KARB_ETC/ctl.env may set TRAEFIK_DYNAMIC, the
+# directory Traefik's file provider watches (FD-5a); without it no route is
+# written. PAUSED_URL there (http://127.0.0.1:<port>) is the static server
+# that holds paused.html, which a suspended site's route serves. Binaries are immutable under $KARB_LIB/versions; each site runs
+# through its own symlink $KARB_LIB/sites/<site>, so upgrading one site
+# never moves another. Unit files staged in $KARB_LIB/units are installed
+# by provision and upgrade. Each site's provider keys live root-only in
+# $KARB_ETC/<site>.d, which provision and upgrade create for every listed
+# site (the unit fails to start without it). Nothing here ever deletes a
+# database. A backup is karb-<UTC>.db and, beside it, karb-<UTC>.files.tar
+# with the data directory's storage/, engine/, themes/ and apps/; restore
+# puts both back and keeps what it replaces. Database copies stay 30 days
+# (karb-backup@.service); files archives are counted instead: FILES_KEEP in
+# ctl.env, 7 when unset. The Bale hub (karb-hub.service, one per host) runs the same way
+# through $KARB_LIB/hub/current, a symlink into $KARB_LIB/hub/versions.
+set -euo pipefail
+
+KARB_ETC=${KARB_ETC:-/etc/karb}
+KARB_LIB=${KARB_LIB:-/usr/local/lib/karb}
+KARB_STATE=${KARB_STATE:-/var/lib/private}
+SYSTEMD_DIR=${SYSTEMD_DIR:-/etc/systemd/system}
+SYSTEMCTL=${SYSTEMCTL:-systemctl}
+SYSTEMD_RUN=${SYSTEMD_RUN:-systemd-run}
+CURL=${CURL:-curl}
+READY_TIMEOUT=${READY_TIMEOUT:-60}
+READY_INTERVAL=${READY_INTERVAL:-1}
+TIMEZONE=${TIMEZONE:-Asia/Tehran}
+TAR=${TAR:-tar}
+DF=${DF:-df}
+# Free space the files archive must leave for the site and tomorrow's
+# database copy (or 3 times the database, if that is more).
+FILES_RESERVE_KB=${FILES_RESERVE_KB:-2097152}
+# How many files archives a site keeps (the newest ones). `-`, not `:-`: an
+# empty value is a mistake, not the default.
+FILES_KEEP=${FILES_KEEP-7}
+# Reads a database copy before it is restored.
+KARB_PYTHON=${KARB_PYTHON:-python3}
+# What a backup carries beside the database, under the data directory.
+FILE_DIRS="storage engine themes apps"
+# The tests run unprivileged against a temporary root.
+REQUIRE_ROOT=${REQUIRE_ROOT:-1}
+UNITS="karb@.service karb-backup@.service karb-backup@.timer"
+# The hub: its unit, the binary a unit from before hub-upgrade runs (adopted
+# once, never removed), and how long a restarted hub must stay up.
+HUB_UNIT=karb-hub.service
+HUB_LEGACY_BIN=${HUB_LEGACY_BIN:-/usr/local/bin/karb-hub}
+HUB_SETTLE=${HUB_SETTLE:-8}
+
+die() { echo "karb-ctl: $*" >&2; exit 1; }
+say() { echo "== $*" >&2; }
+usage() { sed -n '2,20p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2; }
+
+# shellcheck source=/dev/null
+# -r: the backup unit runs backup-files as the site's user.
+if [[ -r $KARB_ETC/ctl.env ]]; then source "$KARB_ETC/ctl.env"; fi
+TRAEFIK_DYNAMIC=${TRAEFIK_DYNAMIC:-}
+PAUSED_URL=${PAUSED_URL:-}
+
+# --- inventory -------------------------------------------------------------
+
+valid_site() { [[ $1 =~ ^[a-z0-9][a-z0-9-]*$ ]] || die "site must match [a-z0-9-]: $1"; }
+
+# Prints "host port" for a site, or fails.
+lookup() {
+	local site=$1 line
+	valid_site "$site"
+	[[ -f $KARB_ETC/instances ]] || die "no inventory at $KARB_ETC/instances"
+	line=$(awk -v s="$site" '!/^[[:space:]]*(#|$)/ && $1 == s { print $2, $3 }' "$KARB_ETC/instances")
+	[[ -n $line ]] || die "$site is not in $KARB_ETC/instances"
+	[[ $(wc -l <<<"$line") -eq 1 ]] || die "$site is listed twice in the inventory"
+	local host=${line% *} port=${line#* }
+	[[ $host =~ ^[a-z0-9.-]+$ ]] || die "bad host for $site: $host"
+	if [[ ! $port =~ ^[0-9]+$ ]] || ((port < 1024 || port > 65535)); then die "bad port for $site: $port"; fi
+	local dup
+	dup=$(awk -v p="$port" '!/^[[:space:]]*(#|$)/ && $3 == p' "$KARB_ETC/instances" | wc -l)
+	((dup == 1)) || die "port $port is used by more than one site"
+	echo "$host $port"
+}
+
+sites() {
+	[[ -f $KARB_ETC/instances ]] || die "no inventory at $KARB_ETC/instances"
+	awk '!/^[[:space:]]*(#|$)/ { print $1 }' "$KARB_ETC/instances"
+}
+
+data_dir() { echo "$KARB_STATE/karb/$1"; }
+backup_dir() { echo "$KARB_STATE/karb-backups/$1"; }
+site_link() { echo "$KARB_LIB/sites/$1"; }
+# Written by a successful upgrade: the previous version, the pre-upgrade
+# backup and the new version, one per line, for `rollback`.
+previous_file() { echo "$KARB_LIB/sites/$1.previous"; }
+
+# --- pieces ----------------------------------------------------------------
+
+sha256() {
+	if command -v sha256sum >/dev/null; then sha256sum "$1"; else shasum -a 256 "$1"; fi | cut -c1-64
+}
+
+# Installs a binary as an immutable version; prints its path.
+install_version() {
+	local bin=$1 label=${2:-} sum
+	[[ -f $bin ]] || die "no binary at $bin"
+	sum=$(sha256 "$bin")
+	label=${label:-${sum:0:12}}
+	[[ $label =~ ^[a-z0-9][a-z0-9._-]*$ ]] || die "label must match [a-z0-9._-]: $label"
+	mkdir -p "$KARB_LIB/sites"
+	install_immutable "$bin" "$KARB_LIB/versions" "karb-$label"
+}
+
+# Copies $1 to $2/$3 unless that file exists, refusing different content
+# under the same name; prints the destination.
+install_immutable() {
+	local bin=$1 dir=$2 name=$3 sum dest
+	[[ -f $bin ]] || die "no binary at $bin"
+	[[ $name =~ ^[a-z0-9][a-z0-9._-]*$ ]] || die "label must match [a-z0-9._-]: $name"
+	sum=$(sha256 "$bin")
+	dest=$dir/$name
+	mkdir -p "$dir"
+	if [[ -e $dest ]]; then
+		[[ $(sha256 "$dest") == "$sum" ]] || die "$dest exists with different content; versions are immutable"
+	else
+		cp "$bin" "$dest.tmp"
+		chmod 0755 "$dest.tmp"
+		mv "$dest.tmp" "$dest"
+		say "installed $dest"
+	fi
+	echo "$dest"
+}
+
+# Atomic: rename(2) replaces the old link, never the binary behind it.
+point() {
+	local link
+	link=$(site_link "$1")
+	ln -sfn "$2" "$link.tmp"
+	mv -f "$link.tmp" "$link"
+}
+
+base() { if [[ -n ${1:-} ]]; then basename "$1"; else echo -; fi; }
+
+current_version() { readlink "$(site_link "$1")" 2>/dev/null || true; }
+
+# Installs the unit files staged in $KARB_LIB/units when they differ from
+# the installed ones. The units run every site through its symlink, so they
+# are refused while another running site has none: it would lose its binary
+# at its next restart. Such a site is adopted with `provision` first.
+install_units() {
+	local site=$1 src=$KARB_LIB/units u changed='' s
+	for u in $UNITS; do
+		[[ -f $src/$u ]] || return 0
+		cmp -s "$src/$u" "$SYSTEMD_DIR/$u" || changed=1
+	done
+	[[ -n $changed ]] || return 0
+	while read -r u _; do
+		s=${u#karb@}
+		s=${s%.service}
+		[[ -n $s && $s != "$site" && ! -L $(site_link "$s") ]] || continue
+		die "karb@$s runs without a pinned binary in $KARB_LIB/sites; adopt it first (karb-ctl provision $s <binary>)"
+	done < <("$SYSTEMCTL" list-units --all --plain --no-legend 'karb@*.service' 2>/dev/null || true)
+	mkdir -p "$SYSTEMD_DIR"
+	for u in $UNITS; do
+		cp "$src/$u" "$SYSTEMD_DIR/$u.tmp"
+		chmod 0644 "$SYSTEMD_DIR/$u.tmp"
+		mv "$SYSTEMD_DIR/$u.tmp" "$SYSTEMD_DIR/$u"
+	done
+	"$SYSTEMCTL" daemon-reload
+	say "installed units from $src"
+}
+
+key_dir() { echo "$KARB_ETC/$1.d"; }
+
+# The unit loads $KARB_ETC/<site>.d as a credential directory and fails to
+# start when it is missing, so every listed site gets one (empty is fine).
+# Root-only: it holds provider keys. Never touches files already in it.
+ensure_key_dirs() {
+	local s d
+	for s in $(sites) "$@"; do
+		valid_site "$s"
+		d=$(key_dir "$s")
+		[[ -d $d ]] || { mkdir -p "$d" && say "created $d"; }
+		chmod 0700 "$d"
+	done
+}
+
+write_config() {
+	local site=$1 host=$2 port=$3 cfg=$KARB_ETC/$1.toml
+	if [[ -f $cfg ]]; then
+		say "keeping existing $cfg"
+		return
+	fi
+	mkdir -p "$KARB_ETC"
+	printf '%s\n' \
+		"data_dir = \"/var/lib/karb/$site\"" \
+		"bind = \"127.0.0.1:$port\"" \
+		"base_url = \"https://$host/\"" \
+		"timezone = \"$TIMEZONE\"" \
+		"trust_proxy = true" >"$cfg.tmp"
+	# Secrets live here: root-only. The units hand it to the site's user as a
+	# systemd credential (LoadCredential=), so the file needs no wider mode.
+	chmod 0600 "$cfg.tmp"
+	mv "$cfg.tmp" "$cfg"
+	say "wrote $cfg"
+}
+
+ROUTE_MARK='# Generated by karb-ctl'
+# Traefik priority of a site's routes. A site on its own domain (set-host)
+# gets SET_HOST_PRIORITY and keeps whatever its route file already says, so a
+# later resume or provision never lowers it.
+ROUTE_PRIORITY=${ROUTE_PRIORITY:-1000}
+SET_HOST_PRIORITY=${SET_HOST_PRIORITY:-1002}
+FORCE_PRIORITY=''
+
+# The priority for $1's next route: forced by set-host, else the one its
+# route file (ours) already has, else the default.
+route_priority() {
+	local f cur=''
+	if [[ -n $FORCE_PRIORITY ]]; then echo "$FORCE_PRIORITY"; return; fi
+	f=$(route_file "$1")
+	if [[ -n $TRAEFIK_DYNAMIC && -f $f ]] && route_is_ours "$1"; then
+		cur=$(awk '/^[[:space:]]*priority: [0-9]+$/ { print $2; exit }' "$f")
+	fi
+	echo "${cur:-$ROUTE_PRIORITY}"
+}
+
+# The route Traefik's file provider picks up (template:
+# deploy/traefik/karb-instance.yml.example).
+traefik_route() {
+	local site=$1 host=$2 port=$3 re pr
+	pr=$(route_priority "$site")
+	re="^https://www\\\\.${host//./\\\\.}/(.*)"
+	cat <<EOF
+$ROUTE_MARK for $site; edit the inventory, not this file.
+http:
+  routers:
+    karb-$site:
+      rule: "Host(\`$host\`)"
+      priority: $pr
+      entryPoints: [websecure]
+      service: karb-$site
+      tls:
+        certResolver: letsencrypt
+    karb-$site-www:
+      rule: "Host(\`www.$host\`)"
+      priority: $pr
+      entryPoints: [websecure]
+      middlewares: [karb-$site-to-apex]
+      service: karb-$site
+      tls:
+        certResolver: letsencrypt
+  middlewares:
+    karb-$site-to-apex:
+      redirectRegex:
+        regex: "$re"
+        replacement: "https://$host/\${1}"
+        permanent: true
+  services:
+    karb-$site:
+      loadBalancer:
+        servers:
+          - url: "http://127.0.0.1:$port"
+        healthCheck: { path: /healthz, interval: 15s, timeout: 3s }
+        passHostHeader: true
+EOF
+}
+
+route_file() { echo "$TRAEFIK_DYNAMIC/karb-$1.yml"; }
+
+# True when the route file is absent or ours to replace.
+route_is_ours() {
+	local f
+	f=$(route_file "$1")
+	[[ ! -e $f ]] || [[ $(head -1 "$f") == "$ROUTE_MARK"* ]]
+}
+
+write_route() {
+	local site=$1 host=$2 port=$3 f
+	if [[ -z $TRAEFIK_DYNAMIC ]]; then
+		say "TRAEFIK_DYNAMIC not set in $KARB_ETC/ctl.env: no route written"
+		return
+	fi
+	f=$(route_file "$site")
+	if ! route_is_ours "$site"; then
+		say "leaving $f alone: it was not written by karb-ctl"
+		return
+	fi
+	traefik_route "$site" "$host" "$port" >"$f.tmp"
+	mv "$f.tmp" "$f"
+	say "route $f"
+}
+
+# The route of a suspended site: the same Host() rules, every path answered
+# with paused.html from $PAUSED_URL (template:
+# deploy/traefik/karb-paused.yml.example).
+paused_route() {
+	local site=$1 host=$2 r pr
+	pr=$(route_priority "$site")
+	echo "$ROUTE_MARK for $site (suspended); edit the inventory, not this file."
+	echo "http:"
+	echo "  routers:"
+	for r in "karb-$site:$host" "karb-$site-www:www.$host"; do
+		cat <<EOF
+    ${r%%:*}:
+      rule: "Host(\`${r#*:}\`)"
+      priority: $pr
+      entryPoints: [websecure]
+      middlewares: [karb-$site-paused]
+      service: karb-$site-paused
+      tls:
+        certResolver: letsencrypt
+EOF
+	done
+	cat <<EOF
+  middlewares:
+    karb-$site-paused:
+      replacePath:
+        path: /paused.html
+  services:
+    karb-$site-paused:
+      loadBalancer:
+        servers:
+          - url: "$PAUSED_URL"
+EOF
+}
+
+ready_code() {
+	local code
+	code=$("$CURL" -s -o /dev/null -m 3 -w '%{http_code}' "http://127.0.0.1:$1/readyz" 2>/dev/null) || true
+	echo "${code:-000}"
+}
+
+wait_ready() {
+	local port=$1 i
+	for ((i = 0; i < READY_TIMEOUT; i++)); do
+		[[ $(ready_code "$port") == 200 ]] && return 0
+		sleep "$READY_INTERVAL"
+	done
+	return 1
+}
+
+newest_backup() {
+	local d
+	d=$(backup_dir "$1")
+	[[ -d $d ]] || return 0
+	find "$d" -maxdepth 1 -name 'karb-*.db' -type f | sort | tail -1
+}
+
+# The exit code of a backup whose database copy is saved and files are not.
+DB_ONLY=7
+
+# Runs the site's backup unit once (as the site's own user) and prints the
+# new database copy. Returns $DB_ONLY when the copy landed but the unit failed
+# afterwards: the database is saved, the files may not be.
+take_backup() {
+	local site=$1 before after rc=0
+	before=$(newest_backup "$site")
+	"$SYSTEMCTL" start "karb-backup@$site.service" || rc=$?
+	after=$(newest_backup "$site")
+	if [[ -z $after || $after == "$before" ]]; then
+		((rc == 0)) || die "backup of $site failed (journalctl -u karb-backup@$site)"
+		die "backup of $site produced no new file"
+	fi
+	echo "$after"
+	((rc == 0)) && return 0
+	say "WARNING: the database of $site is saved, but the backup unit failed after it: the files are NOT in this backup (journalctl -u karb-backup@$site)"
+	return "$DB_ONLY"
+}
+
+# The files archive that belongs to a database copy.
+files_of() { echo "${1%.db}.files.tar"; }
+
+# The owner and group of $1.
+owner_of() { stat -c %u:%g "$1" 2>/dev/null || stat -f %u:%g "$1"; }
+
+# Gives $2 the owner and group of $1.
+chown_like() { chown "$(owner_of "$1")" "$2"; }
+
+# A suffix no file or directory moved aside in $1 has yet.
+aside_stamp() {
+	local s t n=1
+	s=$(date -u +%Y%m%dT%H%M%SZ)
+	t=$s
+	while compgen -G "$1/*.before-$t" >/dev/null; do
+		n=$((n + 1))
+		t=$s-$n
+	done
+	echo "$t"
+}
+
+# Moves the live database aside (never deletes it) and puts $2 in its place,
+# owned like the data directory. The new copy is written first, so a full
+# disk leaves the live database where it was. The site must be stopped.
+put_database() {
+	local site=$1 file=$2 stamp=${3:-} dir f
+	dir=$(data_dir "$site")
+	[[ -d $dir ]] || die "no data directory at $dir"
+	[[ -n $stamp ]] || stamp=$(aside_stamp "$dir")
+	cp "$file" "$dir/karb.db.tmp" || { rm -f "$dir/karb.db.tmp"; return 1; }
+	chmod 0600 "$dir/karb.db.tmp" || return 1
+	chown_like "$dir" "$dir/karb.db.tmp" || return 1
+	for f in karb.db karb.db-wal karb.db-shm; do
+		if [[ -e $dir/$f ]]; then mv "$dir/$f" "$dir/$f.before-$stamp" || return 1; fi
+	done
+	mv "$dir/karb.db.tmp" "$dir/karb.db" || return 1
+	say "previous database kept as $dir/karb.db.before-$stamp"
+}
+
+# Refuses a files archive that holds anything but plain files and directories
+# under FILE_DIRS. $2 is the name shown.
+check_archive() {
+	local tar=$1 shown=$2 names types
+	# tar stops quietly at an archive cut between two files, so its closing
+	# blocks of zeros must be there.
+	[[ $(wc -c <"$tar") -ge 1024 && $(tail -c 1024 "$tar" | tr -d '\0' | wc -c) -eq 0 ]] ||
+		die "$shown is cut short; nothing was changed (to restore the database alone, move that file away)"
+	names=$(LC_ALL=C "$TAR" -tf "$tar") || die "$shown cannot be read; nothing was changed"
+	types=$(LC_ALL=C "$TAR" -tvf "$tar") || die "$shown cannot be read; nothing was changed"
+	[[ -n $names ]] || return 0
+	if grep -Evq '^(storage|engine|themes|apps)(/|$)' <<<"$names" ||
+		grep -Eq '(^|/)\.\.(/|$)' <<<"$names" || grep -q '^[^-d]' <<<"$types"; then
+		die "$shown holds a path or a link that a karb backup never does; nothing was changed (to restore the database alone, move that file away)"
+	fi
+}
+
+# Whether an archive just written holds nothing but files and directories.
+only_plain() {
+	local types
+	types=$(LC_ALL=C "$TAR" -tvf "$1") && ! grep -q '^[^-d]' <<<"$types"
+}
+
+# Unpacks a checked files archive into a new directory inside the data
+# directory, owned like it, and prints that directory.
+unpack_files() {
+	local tar=$1 dir=$2 stage
+	stage=$(mktemp -d "$dir/.restore-files.XXXXXX") || return 1
+	if (umask 022 && "$TAR" -xf "$tar" -C "$stage" --no-same-owner --no-same-permissions) &&
+		chown -R "$(owner_of "$dir")" "$stage"; then
+		echo "$stage"
+		return 0
+	fi
+	rm -rf "$stage"
+	return 1
+}
+
+# Moves the current directories aside (never deletes them) and puts the
+# unpacked ones in their place.
+swap_files() {
+	local stage=$1 dir=$2 stamp=$3 d
+	for d in $FILE_DIRS; do
+		if [[ -e $dir/$d || -L $dir/$d ]]; then
+			mv "$dir/$d" "$dir/$d.before-$stamp" || return 1
+			say "previous $d/ kept as $dir/$d.before-$stamp"
+		fi
+		if [[ -d $stage/$d ]]; then mv "$stage/$d" "$dir/$d" || return 1; fi
+	done
+	rmdir "$stage" || say "WARNING: $stage is left behind; it can be removed"
+}
+
+# Reads every page and index of the database copy $1 (shown as $2) without
+# writing to it. $3 is --damaged or empty: with it, a host where the check
+# cannot run at all goes on unchecked; a copy found damaged never does.
+check_database() {
+	local rc=0
+	if command -v "$KARB_PYTHON" >/dev/null; then
+		# 3: SQLite says the copy is damaged. Anything else that is not 0: the
+		# check itself failed, and its error is on stderr.
+		"$KARB_PYTHON" -I -c 'import sys
+try:
+    import sqlite3
+    db = sqlite3.connect("file:" + sys.argv[1] + "?mode=ro&immutable=1", uri=True)
+    sys.exit(0 if db.execute("PRAGMA integrity_check(1)").fetchall() == [("ok",)] else 3)
+except SystemExit:
+    raise
+except Exception as e:
+    print(type(e).__name__ + ": " + str(e), file=sys.stderr)
+    damaged = type(e).__name__ == "DatabaseError"
+    sys.exit(3 if damaged else 1)' "$1" || rc=$?
+	else
+		echo "$KARB_PYTHON is not installed" >&2
+		rc=127
+	fi
+	case $rc in
+	0) return 0 ;;
+	3) die "$2 is damaged (the integrity check failed); nothing was changed" ;;
+	esac
+	[[ ${3:-} == --damaged ]] ||
+		die "the integrity check of $2 could not run (see above); nothing was changed. To restore it without that check, add --damaged (which also takes no safety backup)"
+	say "WARNING: this backup was NOT checked (the check could not run on this host); it is restored as it is"
+}
+
+# The checksums written beside a backup set.
+sums_of() { echo "${1%.db}.sha256"; }
+
+# The checksum the sums file $1 holds for the file name $2; empty when none.
+sum_in() { awk -v n="$2" 'length($1) == 64 && $2 == n { print $1; exit }' "$1"; }
+
+# Dies unless the sums file $1 has the checksum of $2, equal to that of the
+# held copy $3. A set with no sums file is not passed here.
+check_sum() {
+	local want
+	want=$(sum_in "$1" "${2##*/}")
+	[[ -n $want ]] ||
+		die "$1 has no checksum for ${2##*/}; nothing was changed. Move that file aside to restore without it (the files archive, or the sums file if the set was renamed)"
+	[[ $(sha256sum "$3" | cut -d' ' -f1) == "$want" ]] ||
+		die "$2 is not what was written at backup time (its checksum differs); nothing was changed"
+}
+
+# Adds the checksum of $3 (a name in $1) to the sums file $2, by rename.
+add_sum() {
+	local tmp=$1/.${2##*/}.partial
+	if { [[ ! -f $2 ]] || cat "$2"; } >"$tmp" 2>/dev/null && (cd "$1" && sha256sum "$3") >>"$tmp" 2>/dev/null; then
+		mv -f "$tmp" "$2"
+	else
+		rm -f "$tmp"
+		say "WARNING: no checksum could be written for $3: a restore can only check its structure"
+		return 1
+	fi
+}
+
+# The date from which every backup set in $1 has a checksum for each of its
+# files; empty when the newest set has not.
+checked_since() {
+	local db sums since=''
+	while IFS= read -r db; do
+		sums=$(sums_of "$db")
+		[[ -f $sums && -n $(sum_in "$sums" "${db##*/}") ]] || break
+		if [[ -e $(files_of "$db") ]]; then
+			[[ -n $(sum_in "$sums" "$(basename "$(files_of "$db")")") ]] || break
+		fi
+		since=${db##*/karb-}
+	done < <(find -H "$1" -maxdepth 1 -type f -name 'karb-*.db' 2>/dev/null | sort -r)
+	[[ $since =~ ^([0-9]{4})([0-9]{2})([0-9]{2})T ]] || return 0
+	echo "${BASH_REMATCH[1]}-${BASH_REMATCH[2]}-${BASH_REMATCH[3]}"
+}
+
+# Keeps $1 readable as $2 whatever happens to the name $1: the safety backup
+# of a restore rotates old backups, and the chosen one may be among them.
+hold() {
+	if [[ ! -L $1 ]] && ln "$1" "$2" 2>/dev/null; then return 0; fi
+	cp "$1" "$2"
+}
+
+# Removes all but the FILES_KEEP newest files archives in $1; never $2, the one
+# just written. A value that is not a positive number removes nothing.
+prune_archives() {
+	local out=$1 new=$2 f n=0
+	if [[ ! $FILES_KEEP =~ ^[1-9][0-9]{0,8}$ ]]; then
+		say "WARNING: FILES_KEEP must be a positive number, not '$FILES_KEEP' ($KARB_ETC/ctl.env): no files archive was removed"
+		return 0
+	fi
+	while IFS= read -r f; do
+		n=$((n + 1))
+		if ((n > FILES_KEEP)) && [[ $f != "$new" ]]; then rm -f "$f"; fi
+	done < <(find -H "$out" -maxdepth 1 -type f -name 'karb-*.files.tar' | sort -r)
+}
+
+# Writes the files archive that belongs to the newest database copy in $2
+# from the data directory $1. The backup unit runs this after `karb backup`,
+# as the site's user. The archive gets its name only when it is complete.
+cmd_backup_files() {
+	local data=$1 out=$2 db new partial list f d i kb=0 db_kb reserve avail links prev present=() walk
+	umask 077
+	# -H: under DynamicUser= the unit's $out is a symlink into private/, and
+	# find does not follow one it starts from without it.
+	db=$(find -H "$out" -maxdepth 1 -type f -name 'karb-*.db' | sort | tail -1)
+	[[ -n $db ]] || die "no database copy in $out to put the files beside"
+	rm -f "$(sums_of "$db")" "$out"/.karb-*.sha256.partial
+	add_sum "$out" "$(sums_of "$db")" "${db##*/}" || true
+	[[ -d $data ]] || die "no data directory at $data"
+	new=$(files_of "$db")
+	partial=$out/.${new##*/}.partial
+	list=$out/.${new##*/}.list
+	# An archive and a sums file go when their database copy has been rotated
+	# away. The sums of this copy are written again below.
+	for f in "$out"/karb-*.files.tar; do
+		if [[ -e $f && ! -e ${f%.files.tar}.db ]]; then rm -f "$f"; fi
+	done
+	for f in "$out"/karb-*.sha256; do
+		if [[ -e $f && ! -e ${f%.sha256}.db ]]; then rm -f "$f"; fi
+	done
+	rm -f "$out"/.karb-*.files.tar.partial "$out"/.karb-*.files.tar.list
+	for d in $FILE_DIRS; do
+		[[ ! -L $data/$d ]] || die "$data/$d is a link: the files are NOT in this backup (the database is: $db)"
+		if [[ -d $data/$d ]]; then
+			present+=("$d")
+			kb=$((kb + $(du -sk "$data/$d" | cut -f1)))
+		fi
+	done
+	db_kb=$(($(wc -c <"$db") / 1024))
+	reserve=$((db_kb * 3 > FILES_RESERVE_KB ? db_kb * 3 : FILES_RESERVE_KB))
+	avail=$("$DF" -Pk "$out" | awk 'NR == 2 { print $4 }')
+	[[ $avail =~ ^[0-9]+$ ]] || die "cannot read the free space under $out: the files are NOT in this backup (the database is: $db)"
+	((avail >= kb + reserve)) ||
+		die "not enough space for the files: $kb KiB to write and $reserve KiB to keep free, $avail KiB free under $out. The files are NOT in this backup (the database is: $db)"
+	if ((${#present[@]})); then
+		links=$(cd "$data" && find "${present[@]}" -type l | wc -l)
+		((links == 0)) || say "WARNING: $((links)) links under $data are not carried by the backup"
+	fi
+	# tar walks down from the top directories itself and is not given the
+	# paths below them: for a path with a slash, newer versions of GNU tar
+	# call openat2, which systemd refuses to a unit with DynamicUser=
+	# (test-backup-systemd.sh runs this under the real unit).
+	# Uploads still in progress are left out, and so is all that is not a file
+	# or a directory ($list). A file that goes away while it is being read
+	# fails the attempt, so it is tried again.
+	walk=(--exclude=storage/uploads --exclude=storage/tmp '--exclude=storage/*.tmp')
+	if [[ $("$TAR" --version 2>/dev/null) == *'GNU tar'* ]]; then
+		walk=(--hard-dereference --sort=name --anchored --wildcards "${walk[@]}" --no-wildcards)
+	fi
+	for i in 1 2 3; do
+		if {
+			: >"$list"
+			if ((${#present[@]})); then
+				(cd "$data" && find "${present[@]}" ! -type f ! -type d -print) >"$list" &&
+					LC_ALL=C "$TAR" -cf "$partial" -C "$data" "${walk[@]}" --exclude-from="$list" "${present[@]}"
+			else
+				"$TAR" -cf "$partial" -T /dev/null
+			fi
+		} && only_plain "$partial"; then
+			rm -f "$list"
+			# The same bytes as the last archive are stored once: an archive
+			# is never written again, so the two names can share them.
+			prev=$(find -H "$out" -maxdepth 1 -type f -name 'karb-*.files.tar' | sort | tail -1)
+			if [[ -n $prev && $prev != "$new" ]] && cmp -s "$prev" "$partial" && ln -f "$prev" "$new" 2>/dev/null; then
+				rm -f "$partial"
+			else
+				mv -f "$partial" "$new"
+			fi
+			say "files: $new"
+			add_sum "$out" "$(sums_of "$db")" "${new##*/}" || true
+			prune_archives "$out" "$new"
+			return 0
+		fi
+		rm -f "$partial" "$list"
+		say "archiving the files failed (attempt $i of 3)"
+		sleep "$READY_INTERVAL"
+	done
+	die "the files could not be archived: they are NOT in this backup (the database is: $db)"
+}
+
+# Runs the site's pinned binary once as the site's own user, in its sandbox:
+# never a fresh dynamic user, which would re-own the data directory and stop
+# the site writing. The config is root-only, so it is passed as a systemd
+# credential; any argument equal to the site's config path is swapped for the
+# credential's path inside the service (where $CREDENTIALS_DIRECTORY is set).
+# RUN_VARS, when set, is a file loaded the same way as the credential `vars`
+# and swapped for its path inside the service: the site's user reads it
+# without the file ever being readable by that user on disk.
+RUN_VARS=''
+run_as_site() {
+	local site=$1 keys=()
+	shift
+	# The provider keys too, so `karb status` sees what the site sees.
+	if [[ -d $(key_dir "$site") ]]; then keys=(-p "LoadCredential=keys:$(key_dir "$site")"); fi
+	if [[ -n $RUN_VARS ]]; then keys+=(-p "LoadCredential=vars:$RUN_VARS"); fi
+	# shellcheck disable=SC2016 # expanded by the sh inside the service, not here
+	"$SYSTEMD_RUN" --wait --pipe --quiet --collect \
+		-p DynamicUser=yes -p "User=karb-$site" -p "StateDirectory=karb/$site" \
+		-p "LoadCredential=config:$KARB_ETC/$site.toml" "${keys[@]}" \
+		-p NoNewPrivileges=yes -p ProtectSystem=strict -p ProtectHome=yes \
+		/bin/sh -c 'cfg=$1; vars=$2; bin=$3; shift 3; n=$#
+while [ "$n" -gt 0 ]; do a=$1; shift; [ "$a" = "$cfg" ] && a=$CREDENTIALS_DIRECTORY/config
+[ -n "$vars" ] && [ "$a" = "$vars" ] && a=$CREDENTIALS_DIRECTORY/vars; set -- "$@" "$a"; n=$((n - 1)); done
+exec "$bin" "$@"' sh "$KARB_ETC/$site.toml" "$RUN_VARS" "$(site_link "$site")" "$@"
+}
+
+is_sqlite() { [[ $(head -c 15 "$1" 2>/dev/null) == "SQLite format 3" ]]; }
+
+# Rewrites ONLY the base_url line of a site's config to https://<host>/.
+# The copy keeps mode and owner (cp -p), then replaces the file by rename.
+set_base_url() {
+	local site=$1 host=$2 cfg=$KARB_ETC/$1.toml
+	[[ -f $cfg ]] || die "no config at $cfg"
+	grep -q '^base_url[[:space:]]*=' "$cfg" || die "$cfg has no base_url line to rewrite"
+	cp -p "$cfg" "$cfg.tmp"
+	awk -v v="base_url = \"https://$host/\"" '/^base_url[[:space:]]*=/ { print v; next } { print }' "$cfg" >"$cfg.tmp"
+	mv "$cfg.tmp" "$cfg"
+	say "wrote base_url https://$host/ in $cfg"
+}
+
+# Replaces the host of one inventory line, atomically (copy keeps the mode).
+set_inventory_host() {
+	local site=$1 host=$2 inv=$KARB_ETC/instances
+	cp -p "$inv" "$inv.tmp"
+	awk -v s="$site" -v h="$host" '!/^[[:space:]]*(#|$)/ && $1 == s { $2 = h } { print }' "$inv" >"$inv.tmp"
+	mv "$inv.tmp" "$inv"
+}
+
+old_route_file() { echo "$TRAEFIK_DYNAMIC/karb-$1-oldhost.yml"; }
+
+# True when the old-host redirect file is absent or ours to replace.
+old_route_is_ours() {
+	local f
+	f=$(old_route_file "$1")
+	[[ ! -e $f ]] || [[ $(head -1 "$f") == "$ROUTE_MARK"* ]]
+}
+
+# A permanent redirect of the old host (and www.) to the new one, so links
+# that were already handed out keep working. No service: the redirect
+# middleware answers.
+old_host_route() {
+	local site=$1 old=$2 new=$3 re pr=$SET_HOST_PRIORITY r
+	re="^https?://(www\\\\.)?${old//./\\\\.}/(.*)"
+	echo "$ROUTE_MARK for $site: $old now redirects to $new; edit the inventory, not this file."
+	echo "http:"
+	echo "  routers:"
+	for r in "karb-$site-old:$old" "karb-$site-old-www:www.$old"; do
+		cat <<EOF
+    ${r%%:*}:
+      rule: "Host(\`${r#*:}\`)"
+      priority: $pr
+      entryPoints: [websecure]
+      middlewares: [karb-$site-old-to-new]
+      service: noop@internal
+      tls:
+        certResolver: letsencrypt
+EOF
+	done
+	cat <<EOF
+  middlewares:
+    karb-$site-old-to-new:
+      redirectRegex:
+        regex: "$re"
+        replacement: "https://$new/\${2}"
+        permanent: true
+EOF
+}
+
+# --- commands --------------------------------------------------------------
+
+cmd_status() {
+	local list site hp host port json=0 objs='' unit ver ready nb cs
+	if [[ ${1:-} == --json ]]; then
+		json=1
+		shift
+		command -v jq >/dev/null || die "status --json needs jq (not installed)"
+	fi
+	if (($#)); then list=$1; else list=$(sites); fi
+	((json)) || printf '%-14s %-24s %-10s %-22s %-6s %-28s %s\n' SITE HOST UNIT VERSION READY "NEWEST BACKUP" "CHECKED SINCE"
+	for site in $list; do
+		hp=$(lookup "$site")
+		host=${hp% *} port=${hp#* }
+		unit=$("$SYSTEMCTL" is-active "karb@$site.service" 2>/dev/null || true)
+		ver=$(current_version "$site")
+		ready=$(ready_code "$port")
+		nb=$(newest_backup "$site")
+		cs=$(checked_since "$(backup_dir "$site")")
+		if ((json)); then
+			objs+=$(jq -nc --arg site "$site" --arg domain "$host" --arg unit "$unit" \
+				--arg version "$(base "$ver")" --arg code "$ready" --arg nb "$(base "$nb")" --arg cs "$cs" \
+				'{site: $site, domain: $domain, unit: $unit,
+				  version: (if $version == "-" then null else $version end),
+				  ready: ($code == "200"),
+				  newest_backup: (if $nb == "-" then null else $nb end),
+				  checked_since: (if $cs == "" then null else $cs end)}')
+			objs+=$'\n'
+		else
+			printf '%-14s %-24s %-10s %-22s %-6s %-28s %s\n' "$site" "$host" "$unit" "$(base "$ver")" "$ready" "$(base "$nb")" "${cs:-none yet}"
+		fi
+	done
+	if ((json)); then printf '%s' "$objs" | jq -s .; fi
+}
+
+cmd_provision() {
+	local site=$1 bin=$2 label=${3:-} hp host port version
+	hp=$(lookup "$site")
+	host=${hp% *} port=${hp#* }
+	[[ -z $(current_version "$site") ]] || die "$site is already provisioned; use upgrade"
+	if [[ -n $TRAEFIK_DYNAMIC ]] && ! route_is_ours "$site"; then
+		die "$(route_file "$site") exists and was not written by karb-ctl; move it away first"
+	fi
+	version=$(install_version "$bin" "$label")
+	write_config "$site" "$host" "$port"
+	point "$site" "$version"
+	ensure_key_dirs "$site"
+	install_units "$site"
+	"$SYSTEMCTL" daemon-reload
+	# A site that already has data (one set up before karb-ctl) is
+	# adopted: back it up first, then restart it on the pinned binary.
+	if [[ -f $(data_dir "$site")/karb.db ]]; then
+		say "existing database found: backup before adopting $site"
+		take_backup "$site" >/dev/null || (($? == DB_ONLY)) || exit 1
+	fi
+	"$SYSTEMCTL" enable "karb@$site.service"
+	"$SYSTEMCTL" restart "karb@$site.service" || true
+	"$SYSTEMCTL" enable --now "karb-backup@$site.timer"
+	wait_ready "$port" || die "$site did not become ready on :$port (journalctl -u karb@$site)"
+	write_route "$site" "$host" "$port"
+	say "$site ready on $host ($(basename "$version"))"
+}
+
+cmd_upgrade() {
+	local site=$1 bin=$2 label=${3:-} hp port prev next pre
+	hp=$(lookup "$site")
+	port=${hp#* }
+	prev=$(current_version "$site")
+	[[ -n $prev ]] || die "$site is not provisioned; use provision"
+	next=$(install_version "$bin" "$label")
+	if [[ $next == "$prev" ]]; then
+		say "$site already runs $(basename "$next")"
+		return
+	fi
+	ensure_key_dirs "$site"
+	install_units "$site"
+	# The new programs' copies reach the disk while the site still answers: the
+	# backup after the stop would wait for them.
+	sync || die "the disk takes no writes: $site keeps running $(basename "$prev")"
+	# Stopped before the backup, so the backup is exactly the database the
+	# old binary left: a rollback loses no write.
+	"$SYSTEMCTL" stop "karb@$site.service"
+	say "backup before upgrade"
+	# DB_ONLY: the database is saved and the files are not. An upgrade and its
+	# rollback change only the database, so it goes on.
+	local rc=0
+	pre=$(take_backup "$site") || rc=$?
+	if ((rc != 0 && rc != DB_ONLY)); then
+		"$SYSTEMCTL" start "karb@$site.service" || true
+		die "no backup, no upgrade: $site restarted on $(basename "$prev")"
+	fi
+	say "$site: $(basename "$prev") -> $(basename "$next")"
+	point "$site" "$next"
+	"$SYSTEMCTL" start "karb@$site.service" || true
+	if wait_ready "$port"; then
+		printf '%s\n%s\n%s\n' "$prev" "$pre" "$next" >"$(previous_file "$site")"
+		say "$site ready on $(basename "$next"); pre-upgrade backup $pre"
+		return
+	fi
+	say "$site NOT READY on $(basename "$next"): rolling back to $(basename "$prev") and $pre"
+	"$SYSTEMCTL" stop "karb@$site.service" || true
+	put_database "$site" "$pre"
+	point "$site" "$prev"
+	"$SYSTEMCTL" start "karb@$site.service" || true
+	if wait_ready "$port"; then
+		die "upgrade failed and was rolled back; $site runs $(basename "$prev") again (journalctl -u karb@$site)"
+	fi
+	die "upgrade failed AND the rollback is not ready: look at journalctl -u karb@$site now"
+}
+
+cmd_backup() {
+	lookup "$1" >/dev/null
+	take_backup "$1" || exit "$?"
+}
+
+RESTORE_HOLD=''
+
+# A restore that fails half way leaves the site stopped: says what state it is
+# in and the command that goes on. $1 is what happened, $2 --damaged or empty.
+# Uses cmd_restore's variables. The chosen set is put back beside itself if the
+# safety backup rotated it away, so that the command finds it.
+stop_mid_restore() {
+	local held name
+	for held in "karb.db:$file" "files.tar:$files"; do
+		name=${held#*:}
+		[[ -z $name || -f $name ]] || ln "$RESTORE_HOLD/${held%%:*}" "$name" || say "WARNING: $name could not be kept"
+	done
+	die "$site is STOPPED: $1. Nothing was deleted: what was there is in $dir as *.before-$stamp. Fix the cause shown above, then run: karb-ctl restore $site $file${2:+ $2}"
+}
+
+cmd_restore() {
+	local site=$1 file=$2 damaged=${3:-} hp port dir files='' stage='' sums='' stamp rc=0
+	hp=$(lookup "$site")
+	port=${hp#* }
+	[[ -z $damaged || $damaged == --damaged ]] || usage
+	[[ -f $file ]] || die "no backup at $file"
+	is_sqlite "$file" || die "$file is not a SQLite database"
+	dir=$(data_dir "$site")
+	[[ -d $dir ]] || die "no data directory at $dir"
+	if [[ $file == *.db && -f $(files_of "$file") ]]; then files=$(files_of "$file"); fi
+	if [[ $file == *.db && -f $(sums_of "$file") ]]; then sums=$(sums_of "$file"); fi
+	RESTORE_HOLD=$(mktemp -d "$KARB_STATE/.karb-restore.XXXXXX")
+	trap 'rm -rf "$RESTORE_HOLD"' EXIT
+	hold "$file" "$RESTORE_HOLD/karb.db"
+	[[ -z $sums ]] || check_sum "$sums" "$file" "$RESTORE_HOLD/karb.db"
+	check_database "$RESTORE_HOLD/karb.db" "$file" "$damaged"
+	if [[ -n $files ]]; then
+		hold "$files" "$RESTORE_HOLD/files.tar"
+		[[ -z $sums ]] || check_sum "$sums" "$files" "$RESTORE_HOLD/files.tar"
+		check_archive "$RESTORE_HOLD/files.tar" "$files"
+	fi
+	if [[ -n $damaged ]]; then
+		say "--damaged: NO safety backup of the current database is taken"
+	else
+		say "safety backup of the current database"
+		# In a subshell: a failed backup must not end the run before the message.
+		(take_backup "$site") >/dev/null || rc=$?
+		((rc == 0 || rc == DB_ONLY)) ||
+			die "no safety backup, so nothing was changed. If the current database is damaged, run: karb-ctl restore $site $file --damaged"
+		# The safety backup counts as one more archive, so it may have pushed
+		# the chosen one out: it goes back beside its database copy.
+		if [[ -n $files && -f $file && ! -e $files ]]; then
+			ln "$RESTORE_HOLD/files.tar" "$files" || say "WARNING: $files could not be kept in the backups; the restore still uses it"
+		fi
+	fi
+	"$SYSTEMCTL" stop "karb@$site.service"
+	if [[ -n $files ]] && ! stage=$(unpack_files "$RESTORE_HOLD/files.tar" "$dir"); then
+		"$SYSTEMCTL" start "karb@$site.service" || true
+		die "could not unpack $files (is the disk full?); nothing was changed"
+	fi
+	stamp=$(aside_stamp "$dir")
+	if ! put_database "$site" "$RESTORE_HOLD/karb.db" "$stamp"; then
+		[[ -z $stage ]] || rm -rf "$stage"
+		# With the live database moved away a start would make an empty one,
+		# and a safety backup has nothing to copy.
+		if [[ -e $dir/karb.db.before-$stamp ]]; then
+			stop_mid_restore "the live database was moved aside and $file could not be put in its place" --damaged
+		fi
+		"$SYSTEMCTL" start "karb@$site.service" || true
+		die "could not put $file in place; nothing was replaced and $site was started again"
+	fi
+	if [[ -n $stage ]] && ! swap_files "$stage" "$dir" "$stamp"; then
+		rm -rf "$stage"
+		stop_mid_restore "the database is restored from $file, but the files are only partly replaced" "$damaged"
+	fi
+	"$SYSTEMCTL" start "karb@$site.service" || true
+	wait_ready "$port" || die "$site is not ready after the restore (journalctl -u karb@$site)"
+	if [[ -n $damaged ]]; then
+		say "NOT saved: there is no safety backup of the database that was replaced. Its files, as they were, are $dir/karb.db*.before-$stamp: keep them"
+	fi
+	if [[ -z $files ]]; then
+		say "this backup has no files archive: storage, engine, themes and apps were NOT restored and are as they were"
+	fi
+	say "$site restored from $file; check it with: karb-ctl exec $site -- audit verify --config $KARB_ETC/$site.toml"
+}
+
+cmd_remove() {
+	local site=$1 f
+	lookup "$site" >/dev/null
+	"$SYSTEMCTL" disable --now "karb-backup@$site.timer" || true
+	"$SYSTEMCTL" disable --now "karb@$site.service" || true
+	if [[ -n $TRAEFIK_DYNAMIC ]]; then
+		f=$(route_file "$site")
+		if route_is_ours "$site"; then rm -f "$f"; else say "leaving $f alone: it was not written by karb-ctl"; fi
+	fi
+	rm -f "$(site_link "$site")"
+	say "$site stopped and unrouted. Kept: $(data_dir "$site"), $(backup_dir "$site"), $KARB_ETC/$site.toml, $(key_dir "$site")"
+	say "take it out of $KARB_ETC/instances when you no longer need it"
+}
+
+cmd_exec() {
+	local site=$1
+	shift
+	if [[ ${1:-} == -- ]]; then shift; fi
+	(($#)) || usage
+	lookup "$site" >/dev/null
+	[[ -n $(current_version "$site") ]] || die "$site is not provisioned"
+	run_as_site "$site" "$@"
+}
+
+# Post-deploy smoke (H0-14): /readyz through `karb health --ready`, the
+# public home page, the audit chain and, when given, the version the binary
+# reports. Exits non-zero on the first failure.
+cmd_smoke() {
+	local site=$1 want=${2:-} hp host port cfg got
+	hp=$(lookup "$site")
+	host=${hp% *} port=${hp#* }
+	cfg=$KARB_ETC/$site.toml
+	[[ -n $(current_version "$site") ]] || die "$site is not provisioned"
+	if [[ -n $want ]]; then
+		got=$(run_as_site "$site" --version) || die "smoke: $site: --version failed"
+		[[ $got == "karb ${want#v}" ]] || die "smoke: $site reports '$got', expected 'karb ${want#v}'"
+	fi
+	run_as_site "$site" health --config "$cfg" --ready >/dev/null || die "smoke: $site is not ready"
+	"$CURL" -fsS -o /dev/null -m 10 -H "Host: $host" -H "X-Forwarded-Proto: https" "http://127.0.0.1:$port/" ||
+		die "smoke: $site's home page failed"
+	run_as_site "$site" audit verify --config "$cfg" || die "smoke: $site's audit chain does not verify"
+	say "smoke: $site ok on $(basename "$(current_version "$site")")"
+}
+
+# Puts back the version and database from before the last successful
+# upgrade. Writes made since that upgrade are in the database moved aside.
+cmd_rollback() {
+	local site=$1 hp port f prev pre next cur
+	hp=$(lookup "$site")
+	port=${hp#* }
+	f=$(previous_file "$site")
+	[[ -f $f ]] || die "$site has no upgrade to roll back"
+	{ read -r prev && read -r pre && read -r next; } <"$f" || die "unreadable $f"
+	[[ -x $prev && -f $pre ]] || die "$f points at a missing version or backup"
+	cur=$(current_version "$site")
+	[[ $cur == "$next" ]] || die "$site runs $(base "$cur"), not $(basename "$next") from its last upgrade: nothing to roll back"
+	say "$site: rolling back $(basename "$cur") -> $(basename "$prev") with $pre"
+	"$SYSTEMCTL" stop "karb@$site.service" || true
+	put_database "$site" "$pre"
+	point "$site" "$prev"
+	say "the database goes back; files in $FILE_DIRS stay as they are"
+	mv "$f" "$f.used-$(date -u +%Y%m%dT%H%M%SZ)"
+	"$SYSTEMCTL" start "karb@$site.service" || true
+	wait_ready "$port" || die "$site is not ready after the rollback: look at journalctl -u karb@$site now"
+	say "$site runs $(basename "$prev") again"
+}
+
+# What deploy.sh runs on the host (H0-14): upgrade (which rolls itself back
+# when the new version is not ready), then smoke; a failed smoke rolls back to
+# the previous version and database.
+cmd_deploy() {
+	local site=$1 bin=$2 label=$3 version=${4:-}
+	(cmd_upgrade "$site" "$bin" "$label") || exit 4
+	if ! (cmd_smoke "$site" "$version"); then
+		say "smoke failed on $site: redeploying the previous version"
+		(cmd_rollback "$site") || exit 6
+		die "deploy of $label to $site failed its smoke test and was rolled back"
+	fi
+	say "deployed $label to $site"
+}
+
+# Stops a site and serves its paused page instead; data, backups, config,
+# keys and the backup timer stay. The paused route is written first, so a
+# visitor never sees an error in between.
+cmd_suspend() {
+	local site=$1 hp host f
+	hp=$(lookup "$site")
+	host=${hp% *}
+	[[ -n $(current_version "$site") ]] || die "$site is not provisioned"
+	if [[ -n $TRAEFIK_DYNAMIC ]]; then
+		route_is_ours "$site" || die "$(route_file "$site") was not written by karb-ctl; not touching it"
+		[[ $PAUSED_URL =~ ^http://127\.0\.0\.1:[0-9]{1,5}$ ]] ||
+			die "set PAUSED_URL=http://127.0.0.1:<port> in $KARB_ETC/ctl.env (the server holding paused.html)"
+		f=$(route_file "$site")
+		paused_route "$site" "$host" >"$f.tmp"
+		mv "$f.tmp" "$f"
+		say "route $f: paused page"
+	else
+		say "TRAEFIK_DYNAMIC not set in $KARB_ETC/ctl.env: no paused route written"
+	fi
+	"$SYSTEMCTL" disable --now "karb@$site.service"
+	say "$site suspended. Kept: $(data_dir "$site"), $(backup_dir "$site"), $KARB_ETC/$site.toml"
+}
+
+# Starts a suspended site and, once it is ready, puts its normal route back.
+# A site that does not become ready keeps its paused route.
+cmd_resume() {
+	local site=$1 hp host port
+	hp=$(lookup "$site")
+	host=${hp% *} port=${hp#* }
+	[[ -n $(current_version "$site") ]] || die "$site is not provisioned"
+	"$SYSTEMCTL" enable "karb@$site.service"
+	"$SYSTEMCTL" start "karb@$site.service" || true
+	wait_ready "$port" || die "$site did not become ready on :$port; it stays paused (journalctl -u karb@$site)"
+	write_route "$site" "$host" "$port"
+	say "$site resumed on $host"
+}
+
+# Snapshots $@ into $SNAP (copy with mode and owner, or an .absent marker).
+snap_files() {
+	local f
+	for f in "$@"; do
+		if [[ -e $f ]]; then cp -p "$f" "$SNAP/$(basename "$f")"; else : >"$SNAP/$(basename "$f").absent"; fi
+	done
+}
+
+# Puts every snapshotted file back (or removes one that did not exist).
+snap_restore() {
+	local f b
+	for f in "$@"; do
+		b=$(basename "$f")
+		if [[ -e $SNAP/$b ]]; then
+			cp -p "$SNAP/$b" "$f.tmp" && mv "$f.tmp" "$f"
+		elif [[ -e $SNAP/$b.absent ]]; then
+			rm -f "$f"
+		fi
+	done
+}
+
+# The host rules: a lowercase DNS name with at least one dot and a letter TLD
+# (so no IP), no scheme, port or path, not www., at most 253 characters.
+valid_host() {
+	local h=$1
+	((${#h} <= 253)) || return 1
+	[[ $h =~ ^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]([a-z0-9-]{0,61}[a-z0-9])?$ ]] || return 1
+	[[ $h != www.* ]]
+}
+
+# What must be done outside this host. Printed, never performed.
+print_dns_checklist() {
+	local host=$1 ip=${KARB_PUBLIC_IPV4:-}
+	[[ $ip =~ ^[0-9]{1,3}(\.[0-9]{1,3}){3}$ ]] || ip="this host's public IPv4"
+	cat <<EOF
+DNS (not done by karb-ctl; do it at the registrar or DNS provider):
+  $host      A  $ip
+  www.$host  A  $ip
+Certificate: Traefik asks Let's Encrypt (HTTP-01) on its own once both names
+resolve to this host; no wildcard certificate is needed. Until then the new
+name shows a certificate warning or does not answer.
+EOF
+}
+
+# The steps of set-host, each failing the function on its own.
+set_host_apply() {
+	local site=$1 old=$2 new=$3 port=$4 drop=$5 f
+	set_inventory_host "$site" "$new" || return 1
+	set_base_url "$site" "$new" || return 1
+	if [[ -n $TRAEFIK_DYNAMIC ]]; then
+		FORCE_PRIORITY=$SET_HOST_PRIORITY write_route "$site" "$new" "$port" || return 1
+		f=$(old_route_file "$site")
+		if ((drop)); then
+			if old_route_is_ours "$site"; then rm -f "$f"; fi
+		elif old_route_is_ours "$site"; then
+			old_host_route "$site" "$old" "$new" >"$f.tmp" && mv "$f.tmp" "$f" || return 1
+			say "redirect $f: $old -> $new"
+		else
+			say "leaving $f alone: it was not written by karb-ctl"
+		fi
+	else
+		say "TRAEFIK_DYNAMIC not set in $KARB_ETC/ctl.env: no route written"
+	fi
+	"$SYSTEMCTL" restart "karb@$site.service" || return 1
+	wait_ready "$port" || return 1
+	(cmd_smoke "$site") || return 1
+}
+
+# Moves a site from its current address to its own domain: inventory, base_url,
+# Traefik routes (the new host, plus a permanent redirect from the old one;
+# --drop-old removes that redirect instead), restart, ready, smoke. Anything
+# failing puts every file back and restarts the site on the old values.
+cmd_set_host() {
+	local site=$1 new=$2 drop=0 hp old port f
+	shift 2
+	if [[ ${1:-} == --drop-old ]]; then drop=1; shift; fi
+	(($# == 0)) || usage
+	valid_host "$new" || die "not a plain lowercase DNS name (no scheme, port, path or IP; not www.): '$new'"
+	hp=$(lookup "$site")
+	old=${hp% *} port=${hp#* }
+	[[ -n $(current_version "$site") ]] || die "$site is not provisioned"
+	[[ -f $KARB_ETC/$site.toml ]] || die "no config at $KARB_ETC/$site.toml"
+	if [[ $old == "$new" ]]; then
+		say "$site already uses $new: nothing to do"
+		return
+	fi
+	if awk -v s="$site" -v h="$new" '!/^[[:space:]]*(#|$)/ && $1 != s && ($2 == h || "www." $2 == h || $2 == "www." h) { f = 1 } END { exit !f }' "$KARB_ETC/instances"; then
+		die "$new is already used by another site in $KARB_ETC/instances"
+	fi
+	[[ $("$SYSTEMCTL" is-active "karb@$site.service" 2>/dev/null || true) == active ]] ||
+		die "$site is not running (suspended?); resume it first"
+	if [[ -n $TRAEFIK_DYNAMIC ]]; then
+		route_is_ours "$site" || die "$(route_file "$site") was not written by karb-ctl; not touching it"
+	fi
+	SNAP=$(mktemp -d)
+	local files=("$KARB_ETC/instances" "$KARB_ETC/$site.toml")
+	if [[ -n $TRAEFIK_DYNAMIC ]]; then files+=("$(route_file "$site")" "$(old_route_file "$site")"); fi
+	snap_files "${files[@]}"
+	say "$site: $old -> $new"
+	if set_host_apply "$site" "$old" "$new" "$port" "$drop"; then
+		rm -rf "$SNAP"
+		say "$site now answers on $new (https://$new/)"
+		if [[ -n $TRAEFIK_DYNAMIC ]]; then
+			if ((drop)); then say "$old is no longer routed to this site"; else say "$old redirects permanently to $new"; fi
+		fi
+		print_dns_checklist "$new"
+		return
+	fi
+	say "set-host FAILED on $site: restoring $old"
+	snap_restore "${files[@]}"
+	rm -rf "$SNAP"
+	"$SYSTEMCTL" restart "karb@$site.service" || true
+	if wait_ready "$port"; then
+		die "set-host failed and was rolled back; $site answers on $old again (journalctl -u karb@$site)"
+	fi
+	die "set-host failed AND the rollback is not ready: look at journalctl -u karb@$site now"
+}
+
+# `karb pack apply` as the site's user. The vars file (free text: business
+# name, city) is never read here: systemd hands it to the site's process as
+# a credential, and karb parses it as data. A pack switches the site's
+# modules (#366), which a running site reads at boot: it is restarted.
+cmd_pack_apply() {
+	local site=$1 pack=$2 vars=${3:-} look=${4:-} sample='' colours=() extra args hp
+	hp=$(lookup "$site")
+	[[ -n $(current_version "$site") ]] || die "$site is not provisioned"
+	[[ $vars != - ]] || vars=''
+	[[ $look != - ]] || look=''
+	for extra in "${@:5}"; do
+		if [[ $extra == sample ]]; then
+			sample=sample
+		elif [[ $extra =~ ^(primary|accent)=(#[0-9A-Fa-f]{6})$ ]]; then
+			colours+=("--${BASH_REMATCH[1]}" "${BASH_REMATCH[2]}")
+		else
+			die "after the look: sample, primary=#rrggbb or accent=#rrggbb"
+		fi
+	done
+	args=(pack apply --config "$KARB_ETC/$site.toml" --pack "$pack")
+	# One of the pack's looks, by id; the pack refuses one it does not have.
+	if [[ -n $look ]]; then
+		[[ $look =~ ^[a-z][a-z0-9-]{1,30}$ ]] || die "not a look id: $look"
+		args+=(--direction "$look")
+	fi
+	if [[ -n $vars ]]; then
+		[[ -f $vars && ! -L $vars ]] || die "no vars file at $vars"
+		RUN_VARS=$vars
+		args+=(--vars "$vars")
+	fi
+	# Made-up sample rows. A release from before `--demo` still builds the
+	# site, without them.
+	if [[ -n $sample ]]; then
+		if [[ $(run_as_site "$site" pack apply --help 2>/dev/null) == *--demo* ]]; then
+			args+=(--demo)
+		else
+			echo "karb-ctl: this release adds no sample data" >&2
+		fi
+	fi
+	# The business's colours, when the release can lay them.
+	if ((${#colours[@]})); then
+		if [[ $(run_as_site "$site" pack apply --help 2>/dev/null) == *--primary* ]]; then
+			args+=("${colours[@]}")
+		else
+			echo "karb-ctl: this release cannot set the colours" >&2
+		fi
+	fi
+	run_as_site "$site" "${args[@]}"
+	if [[ $("$SYSTEMCTL" is-active "karb@$site.service" 2>/dev/null || true) == active ]]; then
+		"$SYSTEMCTL" restart "karb@$site.service" || true
+		wait_ready "${hp#* }" || die "$site did not come back after pack-apply (journalctl -u karb@$site)"
+	fi
+}
+
+# The ids of the looks a pack offers, one a line, `default` first: what
+# `<binary> pack directions` lists. It reads only the pack, so it runs as a
+# throwaway user with no site, before one exists.
+cmd_pack_looks() {
+	local bin=$1 pack=$2 out
+	[[ -f $bin && -x $bin ]] || die "no binary at $bin"
+	[[ -f $pack/pack.json ]] || die "no pack at $pack"
+	out=$("$SYSTEMD_RUN" --wait --pipe --quiet --collect \
+		-p DynamicUser=yes -p NoNewPrivileges=yes -p ProtectSystem=strict -p ProtectHome=yes \
+		"$bin" pack directions --pack "$pack") || die "the looks of $pack could not be read"
+	cut -f1 <<<"$out"
+}
+
+# What a release's `pack apply` can do beyond the pack itself, one per line:
+# `demo` (sample data) and `colours`. The job runner asks before it builds.
+cmd_pack_flags() {
+	local bin=$1 out
+	[[ -f $bin && -x $bin ]] || die "no binary at $bin"
+	out=$("$SYSTEMD_RUN" --wait --pipe --quiet --collect \
+		-p DynamicUser=yes -p NoNewPrivileges=yes -p ProtectSystem=strict -p ProtectHome=yes \
+		"$bin" pack apply --help) || die "$bin could not be asked"
+	[[ $out != *--demo* ]] || echo demo
+	[[ $out != *--primary* ]] || echo colours
+}
+
+# --- the Bale hub ----------------------------------------------------------
+
+# The path the unit runs. A literal, like the sites' /usr/local/lib/karb/
+# sites/%i in karb@.service: the unit names the production layout.
+HUB_UNIT_BIN=/usr/local/lib/karb/hub/current
+HUB_UNIT_BIN_LEGACY=/usr/local/bin/karb-hub
+
+hub_link() { echo "$KARB_LIB/hub/current"; }
+hub_unit_file() { echo "$SYSTEMD_DIR/$HUB_UNIT"; }
+hub_installed() { [[ -f $(hub_unit_file) ]]; }
+hub_current() { readlink "$(hub_link)" 2>/dev/null || true; }
+hub_active() { [[ $("$SYSTEMCTL" is-active "$HUB_UNIT" 2>/dev/null || true) == active ]]; }
+hub_nrestarts() { "$SYSTEMCTL" show -p NRestarts --value "$HUB_UNIT" 2>/dev/null || echo '?'; }
+
+hub_point() {
+	local link
+	link=$(hub_link)
+	ln -sfn "$1" "$link.tmp"
+	mv -f "$link.tmp" "$link"
+}
+
+# A unit from before hub-upgrade runs $HUB_UNIT_BIN_LEGACY directly. Its
+# binary is adopted as a version (the file itself is left alone) and the
+# unit is rewritten to run the symlink. Idempotent; the running hub keeps
+# running until the restart.
+hub_migrate() {
+	local unit adopted
+	unit=$(hub_unit_file)
+	grep -q "^Exec[A-Za-z]*=$HUB_UNIT_BIN_LEGACY " "$unit" || return 0
+	if [[ -z $(hub_current) && -f $HUB_LEGACY_BIN ]]; then
+		adopted=$(install_immutable "$HUB_LEGACY_BIN" "$KARB_LIB/hub/versions" "karb-hub-adopted-$(sha256 "$HUB_LEGACY_BIN" | cut -c1-12)")
+		hub_point "$adopted"
+		say "hub: adopted $HUB_LEGACY_BIN as $(basename "$adopted") (the original stays)"
+	fi
+	sed "/^Exec/s#=$HUB_UNIT_BIN_LEGACY #=$HUB_UNIT_BIN #" "$unit" >"$unit.tmp"
+	chmod 0644 "$unit.tmp"
+	mv "$unit.tmp" "$unit"
+	"$SYSTEMCTL" daemon-reload
+	say "hub: $unit now runs $HUB_UNIT_BIN"
+}
+
+# Restarts the hub and checks it stays up: active after $HUB_SETTLE seconds
+# and no automatic restart in between (the unit has Restart=on-failure, so
+# a crashing hub shows as activating or as a higher NRestarts).
+hub_restart_ok() {
+	local n0 n1
+	"$SYSTEMCTL" restart "$HUB_UNIT" || return 1
+	n0=$(hub_nrestarts)
+	sleep "$HUB_SETTLE"
+	hub_active || return 1
+	n1=$(hub_nrestarts)
+	[[ $n0 == "$n1" ]]
+}
+
+# The version the binary reports, run once without privileges.
+hub_reports() {
+	"$SYSTEMD_RUN" --wait --pipe --quiet --collect \
+		-p DynamicUser=yes -p NoNewPrivileges=yes -p ProtectSystem=strict -p ProtectHome=yes \
+		"$1" --version
+}
+
+cmd_hub_status() {
+	if ! hub_installed; then
+		echo "hub: not installed ($(hub_unit_file) absent)"
+		return
+	fi
+	local cur
+	cur=$(hub_current)
+	cur=$(base "$cur")
+	if grep -q "^Exec[A-Za-z]*=$HUB_UNIT_BIN_LEGACY " "$(hub_unit_file)"; then cur="$HUB_UNIT_BIN_LEGACY (before hub-upgrade)"; fi
+	printf '%-10s %-34s %s\n' UNIT VERSION RESTARTS
+	printf '%-10s %-34s %s\n' "$("$SYSTEMCTL" is-active "$HUB_UNIT" 2>/dev/null || true)" "$cur" "$(hub_nrestarts)"
+}
+
+# Installs the hub binary as an immutable version, switches the symlink and
+# restarts; a hub that does not stay up is switched back and restarted.
+cmd_hub_upgrade() {
+	local bin=$1 version=$2 next prev got was_active=''
+	if ! hub_installed; then
+		say "hub: $HUB_UNIT is not installed here; nothing to do"
+		return
+	fi
+	[[ $version =~ ^[a-z0-9][a-z0-9._-]*$ ]] || die "version must match [a-z0-9._-]: $version"
+	next=$(install_immutable "$bin" "$KARB_LIB/hub/versions" "karb-hub-$version")
+	got=$(hub_reports "$next") || die "hub: $(basename "$next") --version failed"
+	[[ $got == "karb-hub ${version#v}" ]] || die "hub: the binary reports '$got', expected 'karb-hub ${version#v}'"
+	hub_active && was_active=1
+	hub_migrate
+	prev=$(hub_current)
+	if [[ $prev == "$next" ]]; then
+		say "hub already runs $(basename "$next")"
+		return
+	fi
+	say "hub: $(base "$prev") -> $(basename "$next")"
+	hub_point "$next"
+	if [[ -z $was_active ]]; then
+		say "hub was not running: switched to $(basename "$next") and left stopped (systemctl start $HUB_UNIT)"
+		return
+	fi
+	if hub_restart_ok; then
+		say "hub runs $(basename "$next")"
+		return
+	fi
+	[[ -n $prev ]] || die "hub did not stay up on $(basename "$next") and there is no previous version to go back to: look at journalctl -u $HUB_UNIT now"
+	say "hub NOT UP on $(basename "$next"): rolling back to $(basename "$prev")"
+	hub_point "$prev"
+	if hub_restart_ok; then
+		die "hub upgrade failed and was rolled back; the hub runs $(basename "$prev") again (journalctl -u $HUB_UNIT)"
+	fi
+	die "hub upgrade failed AND the rollback did not stay up: look at journalctl -u $HUB_UNIT now"
+}
+
+(($#)) || usage
+cmd=$1
+shift
+case $cmd in
+status | provision | upgrade | backup | backup-files | restore | remove | exec | smoke | rollback | deploy | suspend | resume | set-host | pack-apply | pack-looks | pack-flags | hub-status | hub-upgrade) ;;
+-h | --help | help) usage ;;
+*) usage ;;
+esac
+
+# The backup unit's step: as the site's user, under the caller's lock.
+if [[ $cmd == backup-files ]]; then
+	(($# == 2)) || usage
+	cmd_backup_files "$@"
+	exit
+fi
+
+if [[ $REQUIRE_ROOT == 1 && $(id -u) != 0 ]]; then die "run as root (sudo karb-ctl $cmd ...)"; fi
+
+# One change at a time per host (flock is util-linux; absent on macOS tests).
+if [[ $cmd != status && $cmd != exec && $cmd != smoke && $cmd != pack-apply && $cmd != pack-looks && $cmd != pack-flags && $cmd != hub-status ]] && command -v flock >/dev/null; then
+	mkdir -p "$KARB_LIB"
+	exec 9>"$KARB_LIB/.lock"
+	flock -n 9 || die "another karb-ctl is running"
+fi
+
+case $cmd in
+status) (($# <= 1)) || [[ $# -eq 2 && $1 == --json ]] || usage; cmd_status "$@" ;;
+provision) (($# == 2 || $# == 3)) || usage; cmd_provision "$@" ;;
+upgrade) (($# == 2 || $# == 3)) || usage; cmd_upgrade "$@" ;;
+backup) (($# == 1)) || usage; cmd_backup "$@" ;;
+restore) (($# == 2 || $# == 3)) || usage; cmd_restore "$@" ;;
+remove) (($# == 1)) || usage; cmd_remove "$@" ;;
+exec) (($# >= 2)) || usage; cmd_exec "$@" ;;
+smoke) (($# == 1 || $# == 2)) || usage; cmd_smoke "$@" ;;
+rollback) (($# == 1)) || usage; cmd_rollback "$@" ;;
+deploy) (($# == 3 || $# == 4)) || usage; cmd_deploy "$@" ;;
+suspend) (($# == 1)) || usage; cmd_suspend "$@" ;;
+resume) (($# == 1)) || usage; cmd_resume "$@" ;;
+set-host) (($# == 2 || $# == 3)) || usage; cmd_set_host "$@" ;;
+pack-apply) (($# >= 2 && $# <= 7)) || usage; cmd_pack_apply "$@" ;;
+pack-looks) (($# == 2)) || usage; cmd_pack_looks "$@" ;;
+pack-flags) (($# == 1)) || usage; cmd_pack_flags "$@" ;;
+hub-status) (($# == 0)) || usage; cmd_hub_status ;;
+hub-upgrade) (($# == 2)) || usage; cmd_hub_upgrade "$@" ;;
+esac

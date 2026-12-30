@@ -26,7 +26,7 @@ V["sync before; files before the stop"] = (once(src, STOP, "\tFILES_FIRST=1 \"$S
 V["triggers in one write"] = (src, NEW1, 0)
 V["sync before + triggers"] = (V["sync before the stop"][0], NEW1, 0)
 V["all three"] = (V["sync before; files before the stop"][0], NEW1, 2)
-V["no sync at the switch"] = (once(src, 'mv -f "$link.tmp" "$link" && sync', 'mv -f "$link.tmp" "$link"'), NEW, 0)
+if '"$link" && sync' in src: V["no sync at the switch"] = (once(src, 'mv -f "$link.tmp" "$link" && sync', 'mv -f "$link.tmp" "$link"'), NEW, 0)
 V["today; no triggers to make"] = (src, OLD, 0)
 V["sync before; files before the stop; no triggers to make"] = (V["sync before; files before the stop"][0], OLD, 2)
 V["sync before; no triggers to make"] = (V["sync before the stop"][0], OLD, 0)

@@ -1,5 +1,7 @@
 # A shorter upgrade: two changes, built and measured
 
+**Corrected on 30 December:** the gain of A below is that of dev's `karb-ctl`. On the server's older file it is smaller, see "The file for the server".
+
 Each stands on dev `52a085423` as one commit. The branches exist only on the machine that made them, so the commits are here as patches: `git am docs/operations/patches/<file>`.
 
 | | Branch and commit | Patch |
@@ -24,26 +26,48 @@ With A the site stays up about 7 s longer before the stop: that is the same writ
 - If the disk takes no writes, the upgrade is refused and the site keeps running.
 - `deploy/test-ctl.sh` is green with six new checks; the check of the order turns red without the line. shellcheck is clean.
 
-**On the server, by the founder's hand**, from a checkout that has the change. First see that the server has the file this change was made from; if the sum is another one, stop:
+These numbers are for the `karb-ctl` of dev. The server runs an older one; see below.
+
+## The file for the server
+
+The server's `karb-ctl` is that of `f43a9cb84` (23 December). `patches/karb-ctl-server-f43a9cb84-sync` is that file with the one line in `cmd_upgrade` and nothing else. `upgrade-release` does not exist in it. That version's own `deploy/test-ctl.sh` is green with the three new checks, which turn red without the line.
+
+**It brings less there than on dev.** The same rebuild, without triggers to make:
+
+| Site away | Without the line | With it |
+|---|---|---|
+| the disk is quiet when the upgrade begins | 1.5 s | 1.5 s |
+| the system is already writing the new programs out | **4.8 s** | **1.4 s** |
+
+- In the second case the stop alone took 3.5 s, with the warning "a write held the database turn for more than a second", as in the server's log. This is the slow stop that could not be reproduced before. That it is what happened on the server is likely, not proved.
+- The big gain above, 8.8 to 1.5 s, comes from dev's newer file: it waits for the whole disk during the backup (`add_sum`), while the site is away. **So the newer file must not go to the server without the line of A**: it would make an upgrade longer.
+- Three runs each for the first row, four for the second, all within 0.1 s.
+
+**The founder's commands**, from a checkout of `claude/steward-docs-1`. First the sum; if it is another one, stop:
 
 ```
-sha256sum /usr/local/sbin/karb-ctl    # must be 4e5b668067087c7497050b91fda6767976512b580a7154e4a971ef8f11b172b7
+sha256sum /usr/local/sbin/karb-ctl
+# e5c226c98b427f2a8399b0ca9c430b9629791f5ff60faa0bc8c3d0a727a22ac6
 ```
-
-The two commands:
 
 ```
 sudo cp -p /usr/local/sbin/karb-ctl /root/karb-ctl.before
-sudo install -o root -g root -m 0755 deploy/karb-ctl /usr/local/sbin/karb-ctl
+sudo install -o root -g root -m 0755 docs/operations/patches/karb-ctl-server-f43a9cb84-sync /usr/local/sbin/karb-ctl
 ```
 
-Afterwards the sum is `8eece0ace8f360692c2a54345b50e68536769d0eb5f02c684cacdfc25a9be962`. The way back:
+Afterwards the sum is `801e657d44280cd3f965c2392bedd5eab7ecbd3591f7a0a502d3bf5c2520856f`. The way back:
 
 ```
 sudo install -o root -g root -m 0755 /root/karb-ctl.before /usr/local/sbin/karb-ctl
 ```
 
 No site is restarted by this. It works from the next upgrade on.
+
+### What the other 1,150 lines change for a site that only uses `upgrade`
+
+1. **The backup carries the `brand` folder.** The server's file leaves it out, so a site's brand files are in none of its backups. This is the one that matters now.
+2. The backup, the switch of the version and the return after a failure are written to the disk before the next step, so a power cut leaves no half file. An upgrade also refuses to start on one that was cut short, and installs a unit that undoes it before a start.
+3. The rest is new commands (`home`, `upgrade-release`, `care`, more for `set-host` and `status`) that `upgrade` does not use.
 
 ## B. The triggers
 
@@ -61,4 +85,4 @@ One thing for F: if a later release adds a record type, its triggers are made in
 2. The write now comes last, after the port has closed, so every second it waits is a second the site is away.
 3. Better: on the stop signal, write both once while the port is still open. That usually takes everything, and a slow disk costs no visitor anything.
 4. Then close the port, let open requests end with a deadline, and write the small rest. If that fails, try again for a few seconds before giving up; a failed write already puts its counts back in memory.
-5. With A the disk is quiet at the stop, so this should become rare. It is worth building only if the warning still shows after A is on the server.
+5. With the line of A the disk is quiet at the stop, so this should become rare. It is worth building only if the warning still shows after the line is on the server.
