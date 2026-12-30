@@ -33,6 +33,14 @@
 >
 > **Commit 544814616b031e8f6e9b535a4b0cc12455db7a2c, tree 4fd908d0e64c8dcc479f923e6f327baf700f5317**, on train/v0.18.53; one test file differs from cd6923b4a. All 22 parts from the beginning, queue 0e85afebe. **`shop`: start your loop now.** **`export`: end what runs on d5f55888 (the queue does it by itself when the new head is on origin), and start your loop about 5 minutes after `deploy` is green,** so that the long pieces are taken and it gets the smaller ones.
 >
+> ### #1495: the full run is under way since 20:31 UTC. NOTHING goes into `dev` until it has ended
+>
+> Head **222926685370fbfea49488b18991446c6295b891**, with `dev` ceca9c04f (v0.18.54) in it; none of the files `7` read has changed; the one line in `web/dashboard/package.json` is new. The founder said yes in my window. Run 52834218001, nine heavy jobs on GitHub's machines, about 25 minutes by tonight's times. When it ends, `scripts/ci-full-run 222926685370fbfea49488b18991446c6295b891` decides. After a green one, before the merge: the founder deletes `CI_HEAVY` and sets `CI_RUNNER` back to `karb-ci`.
+>
+> `slots_reads` can make `rust (test)` red by chance; `modular` repairs it. If it does, the repair has to come into `dev` or into this branch, and the run is made again on the new head.
+>
+> *For all six machines, from `5`:* 14 min 51 s for 22 parts, the best so far; thank you. *For the next version:* sweep only test programs older than the last version, not all of them: Mbaneshi karbaft built 134 again, 174 s.
+>
 > ### v0.18.54 is whole, green and checked again (20:28 UTC): `ci-merge` would take it; read the two reds on GitHub first
 >
 > #1531, commit b3acfb190cd12d3ef069b2c93dcf0edd2ccf0a03, tree 4e68ac964dcbf0fd6ff53e1a22c9ef8384e52da6: 22 of 22 parts, 11,354 tests, no red, no run that did not end. The drawn share (without-leads, tests-a-d, module-list) was run again by other machines and agrees. Nothing to accept by name.
