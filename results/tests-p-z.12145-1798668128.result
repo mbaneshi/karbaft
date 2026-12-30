@@ -1,0 +1,16 @@
+part=tests-p-z
+tree=c3341158d0889d416ff457535bcd453bc9413912
+commit=caa141c3876795636d8aa8b61040cad64632f3a0
+dev=9755563d6f911de113f6a5886f7a9e453d2d0381
+checker=0741d20b1f144f22798d9a031ad5c15064899d80
+exit=0
+seconds=674
+build_seconds=411
+test_seconds=263
+log=3cc93077fc1d1583d5b20868e2176d648b0f5c5d
+passed=1482
+failed=0
+ignored=5
+os=Linux
+machine=Linux x86_64 vm
+node=26.15.1
