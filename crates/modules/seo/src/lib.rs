@@ -350,8 +350,8 @@ async fn load(
     key: String,
 ) -> Result<Facts, CommandError> {
     // An address stands once, so the order of the rows plays no part.
-    // The page's own row first; a row stored in another spelling of the
-    // address needs them all.
+    // The page's own row first. A row is stored as the owner typed it
+    // ("/About/" for "/about"), so another spelling is found only among all.
     let exact = Find::all().eq("address", key.clone());
     let mut metas = rows::<SeoMeta>(records, &exact).await?;
     if metas.is_empty() {
