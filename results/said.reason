@@ -1,0 +1,2 @@
+clippy-cad=not a fault of the code: another commit was checked out in the same folder while it compiled
+12734-1798671544=the commit changed while the check ran, cad and cad-module of it do not count
