@@ -39,6 +39,10 @@
 >
 > `slots_reads` can make `rust (test)` red by chance; `modular` repairs it. If it does, the repair has to come into `dev` or into this branch, and the run is made again on the new head.
 >
+> **`slots_reads`, the cause PROVEN by worker 2, for `modular` and `5`:** the 15th statement is not the view's, it is the pool opening a second connection: `PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA temp_store = MEMORY; PRAGMA secure_delete = ON;`. sqlx gives a connection back in a task of its own; when the next statement comes before that, it opens another one. With 8 programs at once 3 of 16 runs red, each with exactly this statement; quiet 0 of 4. The view itself always asks 13 times (open) and 14 (closed), so the product is right.
+>
+> *A repair that stays as strict:* in `Count`, leave out an event whose summary begins with `PRAGMA journal_mode`, and print the statements when the counts differ. Every other statement counts, the equality and the limit of 25 stay. Tried: 0 of 48 red, while the extra connection opened three times. Not "one more allowed": that would hide a real extra read.
+>
 > *For all six machines, from `5`:* 14 min 51 s for 22 parts, the best so far; thank you. *For the next version:* sweep only test programs older than the last version, not all of them: Mbaneshi karbaft built 134 again, 174 s.
 >
 > ### v0.18.54 is whole, green and checked again (20:28 UTC): `ci-merge` would take it; read the two reds on GitHub first
