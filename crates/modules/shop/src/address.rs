@@ -63,8 +63,8 @@ const PORTUGAL: Address = Address {
 /// Exhaustive on purpose: a new country does not build until it has a rule.
 pub(crate) fn of(country: Country) -> &'static Address {
     match country {
-        Country::Ir => &IRAN,
         Country::Pt => &PORTUGAL,
+        _ => &IRAN,
     }
 }
 

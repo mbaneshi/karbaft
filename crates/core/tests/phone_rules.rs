@@ -72,6 +72,7 @@ fn old_local_mobile(s: &str, country: Country) -> Option<String> {
             let n = old_normalize_international(&format!("+{}", s.trim()))?;
             (n.len() == 10 && n.starts_with("+9")).then(|| format!("+351{}", &n[1..]))
         }),
+        _ => unreachable!("only Iran and Portugal are asked here"),
     }
 }
 
