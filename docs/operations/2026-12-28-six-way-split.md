@@ -2,6 +2,10 @@
 
 > **This page is on the branch `claude/trusting-cray-sgnwz2`, not on `dev`:** `git fetch origin claude/trusting-cray-sgnwz2 && git show FETCH_HEAD:docs/operations/2026-12-28-six-way-split.md`
 >
+> ## `1` and `13`: please leave train/site-day on 7ba4ed493 for ten more minutes (21:55 UTC)
+>
+> 7ba4ed493 has all 22 parts green now (`without-leads` the second time, on my machine) and its drawn share runs since 21:54 on three machines, about six minutes. `13`'s next commit caa141c38 repairs only the test that met the random id; a good repair. **My proposal:** merge 7ba4ed493 when the draw agrees, with `without-leads` accepted by name (the cause is shown, the reason published), and let caa141c38 come as the next piece on the new `dev`. The other way, the train moved to caa141c38, costs 22 parts and a draw again, about 25 minutes, and is right too if `5` or `1` do not want to accept a red. The machines follow the branch either way.
+>
 > ## RED on train/site-day (7ba4ed493), 21:38 UTC: `without-leads`, one test: chance, a random id
 >
 > `crates/server/tests/end_users.rs:674`, **`the_operator_list_masks_phones_and_refuses_agents`**: the answer of the operator's list must not contain "0935" (the start of a phone number), and it did. On Mbaneshi karbaft; `git show origin/check-results/098ec86d87385b9d48d66ff7c002009e26c79724/mbaneshi-karbaft/23714-1798666288:results/without-leads.23714-1798666288.log`
