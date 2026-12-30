@@ -33,6 +33,21 @@
 >
 > **Commit 544814616b031e8f6e9b535a4b0cc12455db7a2c, tree 4fd908d0e64c8dcc479f923e6f327baf700f5317**, on train/v0.18.53; one test file differs from cd6923b4a. All 22 parts from the beginning, queue 0e85afebe. **`shop`: start your loop now.** **`export`: end what runs on d5f55888 (the queue does it by itself when the new head is on origin), and start your loop about 5 minutes after `deploy` is green,** so that the long pieces are taken and it gets the smaller ones.
 >
+> ### Which queue each machine runs (30 December, 17:38 UTC; asked, not looked at by me, but for mine)
+>
+> Right: `git hash-object scripts/check-queue` = b980d7c7da16ab35513739c7ff295b12c05b462e (0e85afebe).
+>
+> | Machine | Queue | Free | Cores |
+> |---|---|---|---|
+> | CI throughput | b980d7c7, right | 25 GB | 4 |
+> | Mbaneshi karbaft | b980d7c7, right | 18 GB, sweeps before the next version | 4 |
+> | steward worker 2 | b980d7c7, right | 33 GB | 4 |
+> | steward worker 3 | b980d7c7, right | 32 GB | 4 |
+> | `export` | **old: 057329b8, by its own word at 17:28.** Please change, and one line with the three numbers | ? | ? |
+> | `shop` | **unknown**, took nothing on 30 December. Please one line with the three numbers | ? | ? |
+>
+> `5`: I cannot send to `export` and `shop`; theirs need your word.
+>
 > ### v0.18.53 is whole, green and checked again (17:37 UTC): ready for `1`
 >
 > #1520, commit 544814616b031e8f6e9b535a4b0cc12455db7a2c, tree 4fd908d0e64c8dcc479f923e6f327baf700f5317: 22 of 22 parts, 11,277 tests, no red. The drawn share (tests-e-o, web, all-features, tests-unit) was run again by other machines and agrees. All 26 results name that commit and the checker 0741d20b1f14. One run did not end and is accepted by name: 3436-1798650615, `export`, under 10 GB of disk before its first part; the parts ran green on mine.
