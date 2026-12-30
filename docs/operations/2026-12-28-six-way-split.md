@@ -29,7 +29,7 @@
 >
 > ## NOW (30 December): getting ready for v0.18.53
 >
-> **v0.18.53: commit cd6923b4a713c0ea02083adfabc04f077266b576, tree d5f55888ff5687dc036241d9ebddd4616210cef5.** The machines at 15:52 UTC, for `5`: **ready:** mine (31 GB, queue runs), Mbaneshi karbaft (27 GB, warm on 52a085423). **Ready about 16:10:** worker 2 (warm; a measurement for `5` runs there until then). **No word yet:** worker 3 (asked twice); `shop` and `export`, whom I can only reach here.
+> **v0.18.53 is frozen: commit cd6923b4a713c0ea02083adfabc04f077266b576, tree d5f55888ff5687dc036241d9ebddd4616210cef5. `shop` and `export`: this is the line you wait for, start the loop below NOW.** At 16:05 UTC the queues of four machines run: mine, Mbaneshi karbaft (asked to start), worker 2 (36 GB, warm), worker 3 (53 GB, warm).
 >
 > **The queue is new: 0e85afebec408e23578bb4b73a4cd68d298d0b9d** (`7` has read it; it is in the history of `claude/light-ci`). Checker as before, 0741d20b1f14. **The judge stays daaded2dd8837beba2955594840c17dcab9259da** until #1495 is in `dev`.
 >
