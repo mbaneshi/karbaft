@@ -125,8 +125,6 @@ pub struct Records<'a> {
     own: Vec<RecordType<'a>>,
 }
 
-type Row = (String, i64, String, String, String);
-
 impl<'a> Records<'a> {
     pub(crate) fn new(
         conn: &'a mut SqliteConnection,
@@ -158,40 +156,28 @@ impl<'a> Records<'a> {
         ))
     }
 
-    async fn stored(&mut self, type_: &str, find: &Find) -> Result<Vec<Row>, CommandError> {
-        let sql = self.select("id, version, data, created_at, updated_at", type_, find)?;
-        let query = sqlx::query_as::<_, Row>(AssertSqlSafe(sql));
-        Ok(bind!(query, find.conditions.iter().map(|c| &c.2))
-            .fetch_all(&mut *self.conn)
-            .await
-            .map_err(anyhow::Error::from)?)
-    }
-
+    /// Whole rows: id, version, data and times. For a write, or when you must
+    /// know which row it is.
     pub async fn find(&mut self, type_: &str, find: &Find) -> Result<Vec<Value>, CommandError> {
+        type Row = (String, i64, String, String, String);
         let row = |(id, version, data, created_at, updated_at): Row| {
             let data: Value = serde_json::from_str(&data).unwrap_or(Value::Null);
             json!({"id": id, "version": version, "data": data,
                    "created_at": created_at, "updated_at": updated_at})
         };
-        let rows = self.stored(type_, find).await?;
+        let sql = self.select("id, version, data, created_at, updated_at", type_, find)?;
+        let query = sqlx::query_as::<_, Row>(AssertSqlSafe(sql));
+        let rows = bind!(query, find.conditions.iter().map(|c| &c.2))
+            .fetch_all(&mut *self.conn)
+            .await
+            .map_err(anyhow::Error::from)?;
         Ok(rows.into_iter().map(row).collect())
     }
 
-    /// As [`Records::find`], each row's data read once, into the module's own
-    /// type: `(id, version, data)`. A row that does not fit it says why.
+    /// Only the data, read straight into your own type: for anything a visitor
+    /// waits for. The driver copies every column of every row (sqlx-sqlite
+    /// 0.9.1, `row.rs:31-45`). A row that does not fit says why.
     pub async fn find_as<T: DeserializeOwned>(
-        &mut self,
-        type_: &str,
-        find: &Find,
-    ) -> Result<Vec<(String, i64, serde_json::Result<T>)>, CommandError> {
-        let rows = self.stored(type_, find).await?;
-        let row = |r: Row| (r.0, r.1, serde_json::from_str(&r.2));
-        Ok(rows.into_iter().map(row).collect())
-    }
-
-    /// [`Records::find_as`], data alone: for a public page, as the driver
-    /// copies every column of every row (sqlx-sqlite 0.9.1, `row.rs:31-45`).
-    pub async fn find_values<T: DeserializeOwned>(
         &mut self,
         type_: &str,
         find: &Find,
