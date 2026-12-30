@@ -7,15 +7,18 @@ import { FLEET as EN_FLEET, REQUESTS as EN_REQUESTS } from '$lib/messages/en/fle
 import { INBOX as EN_INBOX } from '$lib/messages/en/inbox';
 import { USAGE as EN_USAGE } from '$lib/messages/en/usage';
 import { FLEET, REQUESTS } from '$lib/messages/fleet';
+import { BAZDID as PT_BAZDID } from '$lib/messages/pt/bazdid';
 import { USAGE } from '$lib/messages/usage';
+import { HOME } from '$lib/messages/home';
+import { HOME as EN_HOME } from '$lib/messages/en/home';
+import { HOME as PT_HOME } from '$lib/messages/pt/home';
 import { VIEWS } from '$lib/view/registry';
 import served from '../../../e2e/fixtures/views.json';
 import { INBOX } from '../../routes/inbox/messages';
 import bazdidFa from './bazdid-overview.json';
 import daftar from './daftar-table.json';
-import bazdidEn from './en/bazdid-overview.json';
-import homeEn from './en/operator-home.json';
-import { fill, SCREENS, TREE_KEY, TREE_SCREENS, useTree, type ScreenDocument, type ScreenName, type SwitchedScreen } from './index';
+import { fill, SCREENS, worded, TREE_KEY, TREE_SCREENS, useTree, type ScreenDocument, type ScreenName, type SwitchedScreen } from './index';
+import { frameErrors } from './check';
 import homeFa from './operator-home.json';
 
 const DEFS = served.views as unknown as ViewDefinition[];
@@ -24,17 +27,15 @@ const READS = served.reads as unknown as ReadInfo[];
 /** Every document file, the twin included, by file name. */
 const FILES: Record<string, ScreenDocument> = {
 	'bazdid-overview.json': bazdidFa as unknown as ScreenDocument,
-	'en/bazdid-overview.json': bazdidEn as unknown as ScreenDocument,
 	'daftar-table.json': daftar as unknown as ScreenDocument,
-	'operator-home.json': homeFa as unknown as ScreenDocument,
-	'en/operator-home.json': homeEn as unknown as ScreenDocument
+	'operator-home.json': homeFa as unknown as ScreenDocument
 };
 
 const NAMES = Object.keys(SCREENS) as ScreenName[];
 /** The screens that also have a route's own drawing, and so a switch. */
-const SWITCHED = NAMES.filter((n) => n !== 'operator-home') as SwitchedScreen[];
+const SWITCHED = NAMES.filter((n) => n !== 'operator-home' && n !== 'bazdid-overview') as SwitchedScreen[];
 /** The operator home's two files, by language. */
-const HOME_FILES = ['operator-home.json', 'en/operator-home.json'] as const;
+const HOME_FILES = ['operator-home.json'] as const;
 
 /** Every node below the root, parents first. */
 function below(root: ViewNode): ViewNode[] {
@@ -56,6 +57,20 @@ function pathField(v: unknown): string | null {
 	if (typeof v !== 'string' || !v.startsWith('{{item.') || !v.endsWith('}}')) return null;
 	return v.slice('{{item.'.length, -2);
 }
+
+/** The words the operator home's document names, in one language (the control room has no Portuguese). */
+function homeWords(lang: 'fa' | 'en' | 'pt') {
+	if (lang === 'fa') return { home: HOME, inbox: INBOX, fleet: FLEET, requests: REQUESTS, usage: USAGE };
+	// Portuguese takes the inbox's and the usage page's English here, as `SCREENS` does
+	return { home: lang === 'en' ? EN_HOME : PT_HOME, inbox: EN_INBOX, fleet: EN_FLEET, requests: EN_REQUESTS, usage: EN_USAGE };
+}
+
+/**
+ * Words of the operator home that the Portuguese copy leaves in English on
+ * purpose, as the screen showed them before its document was one for every
+ * language. They are not forgotten: they wait for the founder's yes to texts.
+ */
+const ENGLISH_IN_PORTUGUESE = ['sections', 'noRequests', 'noRequestsText'] as const;
 
 afterEach(() => localStorage.removeItem(TREE_KEY));
 
@@ -84,18 +99,19 @@ describe('screen documents', () => {
 	it('the switch is off for every screen on merge', () => {
 		expect(NAMES.length).toBe(3);
 		expect(Object.keys(TREE_SCREENS).sort()).toEqual([...SWITCHED].sort());
-		expect(SWITCHED.length).toBe(2);
+		expect(SWITCHED.length).toBe(1);
 		for (const name of SWITCHED) {
 			expect(TREE_SCREENS[name], name).toBe(false);
 			expect(useTree(name), name).toBe(false);
 		}
 	});
 
-	it('the operator home has no switch', () => {
-		// It has one drawing, its document: there is nothing to switch between.
-		expect(Object.hasOwn(SCREENS, 'operator-home')).toBe(true);
-		expect(Object.hasOwn(TREE_SCREENS, 'operator-home')).toBe(false);
-		expect(SCREENS['operator-home'].screen).toBe('operator-home');
+	it('a screen with one drawing has no switch', () => {
+		// The operator home and the visits overview have one drawing, their document.
+		for (const name of ['operator-home', 'bazdid-overview'] as const) {
+			expect(Object.hasOwn(TREE_SCREENS, name)).toBe(false);
+			expect(SCREENS[name].screen).toBe(name);
+		}
 	});
 
 	it('the local switch turns every screen on', () => {
@@ -142,31 +158,26 @@ describe('screen documents', () => {
 		expect(one).not.toBe(d.root);
 	});
 
-	it("the words of the Bazdid overview are today's messages, in both languages", () => {
-		type Words = typeof EN_BAZDID;
-		const WORDS: [id: string, prop: string, word: (m: Words) => string][] = [
-			['totals', 'label', (m) => m.section.overview],
-			['visitors', 'label', (m) => m.visitorsTitle],
-			['views', 'label', (m) => m.views],
-			['avg-time', 'label', (m) => m.avgTime],
-			['bounce', 'label', (m) => m.bounce],
-			['trend', 'title', (m) => m.trend],
-			['trend', 'emptyTitle', (m) => m.emptyTitle],
-			['trend', 'emptyText', (m) => m.emptyWhy]
-		];
-		expect(WORDS).toHaveLength(8);
+	it("the Bazdid overview is one document whose keys give today's messages, in every language", () => {
+		const raw = FILES['bazdid-overview.json'];
 		// vitest runs in Persian, so BAZDID is the Persian copy
-		expect(BAZDID.title).not.toBe(EN_BAZDID.title);
-		for (const [file, messages] of [
-			['bazdid-overview.json', BAZDID as Words],
-			['en/bazdid-overview.json', EN_BAZDID]
-		] as const) {
-			for (const [id, prop, word] of WORDS) {
-				expect(node(FILES[file].root, id).props?.[prop], `${file} ${id}.${prop}`).toBe(word(messages));
-			}
+		expect(PT_BAZDID.title).not.toBe(EN_BAZDID.title);
+		for (const m of [BAZDID as typeof EN_BAZDID, EN_BAZDID, PT_BAZDID]) {
+			const d = worded(raw, m);
+			expect(frameErrors(d)).toEqual([]);
+			expect(d.header).toEqual({ title: m.title, description: m.description });
+			expect(d.states).toEqual({ nothingHere: { emptyTitle: m.emptyTitle, emptyText: m.emptyWhy } });
+			const got = (id: string, prop: string) => node(d.root, id).props?.[prop];
+			expect([got('totals', 'label'), got('visitors', 'label'), got('views', 'label'), got('avg-time', 'label'), got('bounce', 'label')]).toEqual([
+				m.section.overview,
+				m.visitorsTitle,
+				m.views,
+				m.avgTime,
+				m.bounce
+			]);
+			expect([got('trend', 'title'), got('trend', 'emptyTitle'), got('trend', 'emptyText')]).toEqual([m.trend, m.emptyTitle, m.emptyWhy]);
 		}
-		// this page load is Persian, so the screen is the Persian document
-		expect(SCREENS['bazdid-overview']).toEqual(FILES['bazdid-overview.json']);
+		expect(SCREENS['bazdid-overview']).toEqual(worded(raw, BAZDID));
 		expect(SCREENS['daftar-table']).toEqual(FILES['daftar-table.json']);
 	});
 
@@ -175,15 +186,40 @@ describe('screen documents', () => {
 		vi.resetModules();
 		try {
 			const english = await import('./index');
-			expect(english.SCREENS['bazdid-overview']).toEqual(FILES['en/bazdid-overview.json']);
-			// a document without words has no twin: it is the same file in both languages
+			expect(english.SCREENS['bazdid-overview']).toEqual(worded(FILES['bazdid-overview.json'], EN_BAZDID));
+			// a document without words is the same in every language
 			expect(english.SCREENS['daftar-table']).toEqual(FILES['daftar-table.json']);
-			expect(english.SCREENS['operator-home']).toEqual(FILES['en/operator-home.json']);
-			expect(Object.values(english.TREE_SCREENS)).toEqual([false, false]);
+			expect(english.SCREENS['operator-home']).toEqual(worded(FILES['operator-home.json'], homeWords('en')));
+			expect(Object.values(english.TREE_SCREENS)).toEqual([false]);
 		} finally {
 			localStorage.removeItem('karb.dashboard.lang');
 			vi.resetModules();
 		}
+	});
+
+	it('a Portuguese page load takes the Portuguese overview', async () => {
+		localStorage.setItem('karb.dashboard.lang', 'pt');
+		vi.resetModules();
+		try {
+			const portuguese = await import('./index');
+			const root = portuguese.SCREENS['bazdid-overview'].root;
+			expect(node(root, 'visitors').props?.label).toBe(PT_BAZDID.visitorsTitle);
+			expect(portuguese.SCREENS['bazdid-overview']).toEqual(worded(FILES['bazdid-overview.json'], PT_BAZDID));
+			expect(portuguese.SCREENS['daftar-table']).toEqual(FILES['daftar-table.json']);
+		} finally {
+			localStorage.removeItem('karb.dashboard.lang');
+			vi.resetModules();
+		}
+	});
+
+	it('a wrong or unknown key of a new-form document is named in a sentence', () => {
+		const good = worded(FILES['bazdid-overview.json'], BAZDID);
+		expect(frameErrors({ ...good, shape: 2 })).toEqual(['shape must be 1.']);
+		expect(frameErrors({ ...good, refresh: true })).toEqual(['refresh is not a key of the document.']);
+		expect(frameErrors({ ...good, header: 'x' })).toEqual(['header must be an object.']);
+		expect(frameErrors({ ...good, header: { description: '' } })).toEqual(['header.description must be a text key.', 'header.title is missing.']);
+		expect(frameErrors({ ...good, states: { emptyWhenZero: ['views'] } })).toEqual(['emptyWhenZero is not a key of states.']);
+		expect(frameErrors(worded({ ...good, header: { title: 'text:nothing' } }, BAZDID))).toEqual(['there are no words for text:nothing.']);
 	});
 
 	it('each read of the operator home is bound by one node', () => {
@@ -231,9 +267,51 @@ describe('screen documents', () => {
 		}
 	});
 
-	it("the words of the operator home are today's messages, in both languages", () => {
-		type Messages = { INBOX: typeof EN_INBOX; FLEET: typeof EN_FLEET; REQUESTS: typeof EN_REQUESTS; USAGE: typeof EN_USAGE };
+	it('every text key of every document has a word in Persian, English and Portuguese', () => {
+		const words: Record<string, object[]> = {
+			'bazdid-overview.json': [BAZDID, EN_BAZDID, PT_BAZDID],
+			'daftar-table.json': [{}, {}, {}],
+			'operator-home.json': [homeWords('fa'), homeWords('en'), homeWords('pt')]
+		};
+		expect(Object.keys(words).sort()).toEqual(Object.keys(FILES).sort());
+		for (const [file, languages] of Object.entries(words))
+			for (const [i, m] of languages.entries()) expect(frameErrors(worded(FILES[file], m)), `${file}, language ${i}`).toEqual([]);
+		expect(SCREENS['operator-home']).toEqual(worded(FILES['operator-home.json'], homeWords('fa')));
+	});
+
+	it('in Portuguese the operator home reads as it did: in English, on purpose', () => {
+		for (const key of ENGLISH_IN_PORTUGUESE) expect(PT_HOME[key], key).toEqual(EN_HOME[key]);
+		const d = FILES['operator-home.json'];
+		expect(worded(d, homeWords('pt'))).toEqual(worded(d, homeWords('en')));
+	});
+
+	it('a header takes no value from a record while no document declares a main read', () => {
+		const d = FILES['bazdid-overview.json'];
+		expect(frameErrors(worded({ ...d, header: { title: '{{item.title}}' } }, BAZDID))).toEqual(['header.title must be words: the document declares no main read.']);
+	});
+
+	it('a document holds no visible text of its own: a text key or one whole {{item.x}}', () => {
+		const VISIBLE = ['label', 'title', 'description', 'caption', 'more', 'emptyTitle', 'emptyText'];
+		const VALUE = /^(text:[A-Za-z0-9_.]+|\{\{item\.[a-z][a-z0-9_]*\}\})$/;
+		const raw: string[] = [];
+		const walk = (at: string, v: unknown) => {
+			if (typeof v !== 'object' || v === null) return;
+			for (const [k, x] of Object.entries(v)) {
+				if (VISIBLE.includes(k) && typeof x === 'string' && !VALUE.test(x)) raw.push(`${at}.${k}: ${x}`);
+				else walk(`${at}.${k}`, x);
+			}
+		};
+		for (const [file, d] of Object.entries(FILES)) walk(file, { header: (d as { header?: unknown }).header, states: (d as { states?: unknown }).states, root: d.root });
+		expect(raw).toEqual([]);
+	});
+
+	it("the words of the operator home are today's messages, in every language", () => {
+		type Messages = { HOME: typeof EN_HOME; INBOX: typeof EN_INBOX; FLEET: typeof EN_FLEET; REQUESTS: typeof EN_REQUESTS; USAGE: typeof EN_USAGE };
 		const WORDS: [id: string, prop: string, word: (m: Messages) => string][] = [
+			['waiting', 'title', (m) => m.HOME.sections.waiting],
+			['fleet', 'title', (m) => m.HOME.sections.fleet],
+			['requests', 'title', (m) => m.HOME.sections.requests],
+			['money', 'title', (m) => m.HOME.sections.money],
 			['waiting', 'more', (m) => m.INBOX.title],
 			['fleet', 'more', (m) => m.FLEET.nav],
 			['requests', 'more', (m) => m.REQUESTS.nav],
@@ -241,22 +319,24 @@ describe('screen documents', () => {
 			['waiting-list', 'emptyTitle', (m) => m.INBOX.empty],
 			['waiting-list', 'emptyText', (m) => m.INBOX.emptyText],
 			['fleet-list', 'emptyTitle', (m) => m.FLEET.empty],
-			['fleet-list', 'emptyText', (m) => m.FLEET.emptyText]
+			['fleet-list', 'emptyText', (m) => m.FLEET.emptyText],
+			['requests-list', 'emptyTitle', (m) => m.HOME.noRequests],
+			['requests-list', 'emptyText', (m) => m.HOME.noRequestsText]
 		];
-		expect(WORDS).toHaveLength(8);
 		// vitest runs in Persian, so these are the Persian copies
-		const fa = { INBOX, FLEET, REQUESTS, USAGE } as unknown as Messages;
-		const en: Messages = { INBOX: EN_INBOX, FLEET: EN_FLEET, REQUESTS: EN_REQUESTS, USAGE: EN_USAGE };
+		const fa = { HOME, INBOX, FLEET, REQUESTS, USAGE } as unknown as Messages;
+		const en: Messages = { HOME: EN_HOME, INBOX: EN_INBOX, FLEET: EN_FLEET, REQUESTS: EN_REQUESTS, USAGE: EN_USAGE };
 		expect(fa.INBOX.title).not.toBe(en.INBOX.title);
-		for (const [file, messages] of [
-			['operator-home.json', fa],
-			['en/operator-home.json', en]
+		// Portuguese shows the English here on purpose (ENGLISH_IN_PORTUGUESE)
+		for (const [lang, messages] of [
+			['fa', fa],
+			['en', en],
+			['pt', en]
 		] as const) {
-			for (const [id, prop, word] of WORDS) {
-				expect(node(FILES[file].root, id).props?.[prop], `${file} ${id}.${prop}`).toBe(word(messages));
-			}
+			const root = worded(FILES['operator-home.json'], homeWords(lang)).root;
+			for (const [id, prop, word] of WORDS) expect(node(root, id).props?.[prop], `${lang} ${id}.${prop}`).toBe(word(messages));
 		}
-		expect(SCREENS['operator-home']).toEqual(FILES['operator-home.json']);
+		expect(SCREENS['operator-home']).toEqual(worded(FILES['operator-home.json'], homeWords('fa')));
 	});
 
 	it('the operator home is filled with nothing, and a fill is a copy', () => {
