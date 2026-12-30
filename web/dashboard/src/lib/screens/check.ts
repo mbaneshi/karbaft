@@ -25,7 +25,7 @@ export function frameErrors(doc: object): string[] {
 			else if (x.includes('{{')) out.push(`${at}.${k} must be words: the document declares no main read.`);
 		}
 	};
-	const d = keys('the document', doc, ['shape', 'screen', 'arguments', 'header', 'states', 'root']);
+	const d = keys('the document', doc, ['shape', 'screen', 'follow', 'arguments', 'header', 'states', 'root']);
 	if (d.shape !== 1) out.push('shape must be 1.');
 	if (d.header !== undefined) {
 		words('header', d.header, ['title', 'description']);

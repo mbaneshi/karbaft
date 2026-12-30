@@ -21,9 +21,10 @@
 
 <script lang="ts">
 	import { live, type Live } from '$lib/api/bazdid';
-	import { StatCard } from '$lib/components/data';
-	import ReportPanel from '$lib/components/patterns/ReportPanel.svelte';
 	import { jalali } from '$lib/jalali';
+	import { draws, fill, SCREENS } from '$lib/screens';
+	import ScreenFrame from '$lib/view/ScreenFrame.svelte';
+	import ScreenRefused from '$lib/view/ScreenRefused.svelte';
 	import { pathLabel } from '../labels';
 	import { Loaded } from '../load.svelte';
 
@@ -43,111 +44,31 @@
 		return () => clearInterval(t);
 	});
 
-	const last = $derived(r.data ? ago(r.data.last_seen, r.data.at) : '');
-	const lastText = $derived(last ? BAZDID.lastVisit(last) : BAZDID.noVisitYet);
+	/** The answer as the parts the screen document names. */
+	function parts(d: Live | null) {
+		const last = d ? ago(d.last_seen, d.at) : '';
+		const lastText = last ? BAZDID.lastVisit(last) : BAZDID.noVisitYet;
+		return {
+			visitors: d?.visitors,
+			last_seen: d?.last_seen,
+			at: d?.at,
+			updated: d ? BAZDID.liveAt(jalali(d.at)) : undefined,
+			last_text: d ? lastText : undefined,
+			empty_text: d ? `${lastText} ${BAZDID.liveWhy}` : BAZDID.liveWhy,
+			pages: d && {
+				shape: 'ranking',
+				chart: 'none',
+				keyLabel: BAZDID.page,
+				measures: [{ key: 'visitors', label: BAZDID.visitors }],
+				rows: d.pages.map((p) => ({ key: p.path, label: pathLabel(p.path), values: { visitors: p.visitors } }))
+			}
+		};
+	}
+
+	const doc = fill(SCREENS['bazdid-live']);
+	const item = $derived({ ...parts(r.data), following: !hidden, status: r.status, error: r.error, retry: r.retry });
 </script>
 
-<section aria-labelledby="bz-live" class="live">
-	<h2 id="bz-live" class="kit-visually-hidden">{BAZDID.liveTitle}</h2>
-	<div class="bar">
-		<p class="desc">{BAZDID.liveDesc}</p>
-		<p class="status" data-state={hidden ? 'off' : 'on'} title={hidden ? undefined : BAZDID.liveOnHint}>
-			<span class="dot" aria-hidden="true"></span>
-			<span class="word">{hidden ? BAZDID.liveOff : BAZDID.liveOn}</span>
-			{#if r.data}<span class="at">{BAZDID.liveAt(jalali(r.data.at))}</span>{/if}
-		</p>
-	</div>
-	{#if r.data}
-		<div class="now">
-			<StatCard label={BAZDID.liveTitle} value={r.data.visitors} compare={false} hint={lastText} />
-		</div>
-	{/if}
-	{#if hidden}<p class="desc" role="status">{BAZDID.livePaused}</p>{/if}
-</section>
-
-<ReportPanel
-	title={BAZDID.livePages}
-	status={r.status}
-	error={r.error}
-	onretry={r.retry}
-	emptyTitle={BAZDID.liveNone}
-	emptyText={r.data ? `${lastText} ${BAZDID.liveWhy}` : BAZDID.liveWhy}
-	emptyIcon="users"
-	data={r.data && {
-		shape: 'ranking',
-		chart: 'none',
-		keyLabel: BAZDID.page,
-		measures: [{ key: 'visitors', label: BAZDID.visitors }],
-		rows: r.data.pages.map((p) => ({ key: p.path, label: pathLabel(p.path), values: { visitors: p.visitors } }))
-	}}
-/>
-
-<style>
-	.live {
-		display: flex;
-		flex-direction: column;
-		gap: var(--space-gap-stack);
-	}
-	.bar {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: center;
-		justify-content: space-between;
-		gap: 0.5rem 1rem;
-	}
-	.now {
-		max-inline-size: 22rem;
-	}
-	.desc {
-		margin: 0;
-		font-size: var(--font-size-sm);
-		color: var(--color-text-muted);
-	}
-	.status {
-		margin: 0;
-		display: inline-flex;
-		align-items: center;
-		gap: 0.45rem;
-		font-size: var(--font-size-sm);
-		color: var(--color-text-muted);
-	}
-	.word {
-		font-weight: 700;
-		color: var(--color-text-default);
-	}
-	.dot {
-		position: relative;
-		inline-size: 0.6rem;
-		block-size: 0.6rem;
-		border-radius: 50%;
-		background: var(--color-state-success);
-	}
-	[data-state='off'] .dot {
-		background: var(--color-text-muted);
-	}
-	/* a soft ring that breathes while polling; still under reduced motion */
-	[data-state='on'] .dot::after {
-		content: '';
-		position: absolute;
-		inset: 0;
-		border-radius: 50%;
-		background: var(--color-state-success);
-		animation: pulse 2s ease-out infinite;
-	}
-	@keyframes pulse {
-		from {
-			transform: scale(1);
-			opacity: 0.6;
-		}
-		to {
-			transform: scale(2.6);
-			opacity: 0;
-		}
-	}
-	@media (prefers-reduced-motion: reduce) {
-		[data-state='on'] .dot::after {
-			animation: none;
-			opacity: 0;
-		}
-	}
-</style>
+<ScreenRefused screen="bazdid-live" ok={draws(SCREENS['bazdid-live'])}>
+	<ScreenFrame root={doc} status={r.status} {item} error={r.error} onretry={r.retry} />
+</ScreenRefused>

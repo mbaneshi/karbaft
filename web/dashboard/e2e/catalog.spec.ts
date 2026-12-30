@@ -30,6 +30,7 @@ const ENTRIES = [
 	'error-panel',
 	'field',
 	'file-picker',
+	'follow-status',
 	'history-diff',
 	'host-list',
 	'icon',

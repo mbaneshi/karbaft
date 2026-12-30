@@ -28,14 +28,15 @@ import { INBOX } from '../../routes/inbox/messages';
 import { BAZDID } from '$lib/messages/bazdid';
 import { FLEET, REQUESTS } from '$lib/messages/fleet';
 import { HOME } from '$lib/messages/home';
+import bazdidLive from './bazdid-live.json';
 import bazdidOverview from './bazdid-overview.json';
 import daftarTable from './daftar-table.json';
 import operatorHome from './operator-home.json';
 
-export type ScreenName = 'bazdid-overview' | 'daftar-table' | 'operator-home';
+export type ScreenName = 'bazdid-live' | 'bazdid-overview' | 'daftar-table' | 'operator-home';
 
 /** The screens that also have a route's own drawing, and so a switch. */
-export type SwitchedScreen = Exclude<ScreenName, 'operator-home' | 'bazdid-overview'>;
+export type SwitchedScreen = Exclude<ScreenName, 'operator-home' | 'bazdid-live' | 'bazdid-overview'>;
 
 /** One hole the route fills: a filter of the node's bind, or one of its props. */
 export interface ScreenArgument {
@@ -76,6 +77,8 @@ export type ReadState = 'data' | 'nothing-yet' | 'nothing-here';
 export interface ScreenDocument {
 	/** The document's form. A screen with `shape` also draws its header, waiting and failed. */
 	shape?: 1;
+	/** The screen asks its read again while it is looked at. */
+	follow?: boolean;
 	header?: ScreenHeader;
 	states?: ScreenStates;
 	screen: ScreenName;
@@ -92,6 +95,7 @@ const document = (file: unknown) => file as ScreenDocument;
 /** Each screen's document, worded in the language of this page load. */
 export const SCREENS: Record<ScreenName, ScreenDocument> = {
 	'bazdid-overview': document(worded(bazdidOverview, BAZDID)),
+	'bazdid-live': document(worded(bazdidLive, BAZDID)),
 	'daftar-table': document(daftarTable),
 	// In Portuguese the inbox's and the usage page's words stay English here, as this screen
 	// showed them before its document was one for every language: texts wait for the founder.

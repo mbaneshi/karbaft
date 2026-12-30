@@ -1,5 +1,5 @@
 //! The dashboard's views as Definitions (UI primitives stage 6b-1, ADR
-//! 0047; the operator home's views, #804): seventeen view Definitions as data
+//! 0047; the operator home's views, #804): eighteen view Definitions as data
 //! under `views/`, and the dashboard reads they name, each a name for a
 //! route that already exists with its own permission checks. Installed at
 //! boot, served at `GET /v1/views`.
@@ -11,7 +11,7 @@ use std::collections::BTreeMap;
 use std::sync::{Mutex, PoisonError};
 
 /// `(type, Definition)`, leaves before the layout views that hold them.
-pub const DEFINITIONS: [(&str, &str); 17] = [
+pub const DEFINITIONS: [(&str, &str); 18] = [
     ("stat-card", include_str!("views/stat-card.json")),
     ("report-panel", include_str!("views/report-panel.json")),
     ("list-detail", include_str!("views/list-detail.json")),
@@ -28,6 +28,7 @@ pub const DEFINITIONS: [(&str, &str); 17] = [
     ("wallet-figures", include_str!("views/wallet-figures.json")),
     ("view-section", include_str!("views/view-section.json")),
     ("view-tabs", include_str!("views/view-tabs.json")),
+    ("follow-status", include_str!("views/follow-status.json")),
     ("view-footnote", include_str!("views/view-footnote.json")),
 ];
 
@@ -36,7 +37,7 @@ pub const DEFINITIONS: [(&str, &str); 17] = [
 pub const ASSISTANT: &str = include_str!("views_assistant.json");
 
 /// The dashboard reads, as `(owner, read)`: the owner is the name's prefix.
-pub fn reads() -> [(&'static str, ReadDecl); 7] {
+pub fn reads() -> [(&'static str, ReadDecl); 8] {
     [
         (
             "bazdid",
@@ -61,6 +62,30 @@ pub fn reads() -> [(&'static str, ReadDecl); 7] {
                     "trend",
                 ],
                 route: "GET /v1/bazdid/overview",
+                permission: "signed in",
+            },
+        ),
+        (
+            "bazdid",
+            ReadDecl {
+                name: "bazdid.live",
+                label: "بازدیدکنندگان هم‌اکنون",
+                shape: Shape::Scalar,
+                filters: &[],
+                // The read's parts, then what the route makes of them until the named read does.
+                fields: &[
+                    "visitors",
+                    "last_seen",
+                    "at",
+                    "pages",
+                    "status",
+                    "error",
+                    "following",
+                    "updated",
+                    "last_text",
+                    "empty_text",
+                ],
+                route: "GET /v1/bazdid/live",
                 permission: "signed in",
             },
         ),
