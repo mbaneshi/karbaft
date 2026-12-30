@@ -36,6 +36,7 @@ import Clicks from './clicks/+page.svelte';
 import Paths from './paths/+page.svelte';
 import Live, { ago } from './live/+page.svelte';
 import { rangeText } from './range';
+import { SCREENS } from '$lib/screens';
 
 globalThis.ResizeObserver ??= class {
 	observe() {}
@@ -344,6 +345,11 @@ describe('bazdid live', () => {
 		await screen.findByRole('article', { name: BAZDID.liveTitle });
 		await act(() => vi.advanceTimersByTimeAsync(15_000));
 		expect(screen.getByRole('article', { name: BAZDID.liveTitle })).toHaveTextContent('۳');
+		// during the failed repeat the panel shows the error; the words and the dot stay
+		expect(await screen.findByRole('button', { name: /دوباره/ })).toBeInTheDocument();
+		expect(screen.getByText(BAZDID.liveOn)).toBeInTheDocument();
+		expect(document.querySelector('.status .dot')).not.toBeNull();
+		expect(document.querySelector('.status')).toHaveAttribute('data-state', 'on');
 		await act(() => vi.advanceTimersByTimeAsync(15_000));
 		await waitFor(() => expect(screen.getByRole('article', { name: BAZDID.liveTitle })).toHaveTextContent('۵'));
 		expect(screen.queryByRole('button', { name: /دوباره/ })).toBeNull();
@@ -356,6 +362,8 @@ describe('bazdid live', () => {
 		expect(api.live).toHaveBeenCalledTimes(1);
 		await vi.advanceTimersByTimeAsync(15_000);
 		expect(api.live).toHaveBeenCalledTimes(2);
+		// the document that says it follows is the one of the page that was just seen to ask twice
+		expect(SCREENS['bazdid-live'].follow).toBe(true);
 
 		await setVisibility('hidden');
 		expect(screen.getByText(BAZDID.livePaused)).toBeInTheDocument();
