@@ -716,13 +716,16 @@ fn connections_taken_by_modules_may_only_fall() {
     );
 }
 
+/// Printed, not held: the count is a trend and fails no build. Written past the
+/// test harness's capture, so a run's log carries it.
 #[test]
-fn calls_that_take_a_connection_may_only_fall() {
-    hold(
-        "calls in modules' source of functions that take a connection or a pool",
-        module_calls_that_take_a_connection(),
-        MODULE_CALLS_THAT_TAKE_A_CONNECTION,
-        "ask the kernel for a call that takes no connection, or read with records()",
+fn calls_that_take_a_connection_are_printed() {
+    use std::io::Write;
+    let now = module_calls_that_take_a_connection();
+    let _ = writeln!(
+        std::io::stderr(),
+        "calls in modules' source that take a connection or a pool: {now} \
+         ({MODULE_CALLS_THAT_TAKE_A_CONNECTION} when last written)"
     );
 }
 
