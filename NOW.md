@@ -1,6 +1,6 @@
 # Now
 
-**Updated: 2026-12-30 20:20 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
+**Updated: 2026-12-30 20:28 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
 
 **GOING ON since 30 December, 18:58 (the founder: go), with v0.18.53 first; since 19:03 everybody with a task works again (the quota has been reset).** `13` joins v0.18.53; `mcp` and `contract-crate` bring Offers and Shop to an end for v0.18.54; `accounts` writes the shape of the record hook for all 19 old types; `steward worker 2` makes an upgrade shorter; the test machines are woken by `CI throughput`. The parts' own whole runs are left out: the 22 parts on the joined head count for all. **`F` is asked to read again;** the first merge of piece 1 with its addition, Shop, and "reads": "any" do not enter `dev` before `F` has read them. The founder has loosened four rules a bit (29 December, 03:10): money code that is only moved may travel with others; small repairs of a plain fault go in and are reported; the dashboard may weigh up to 3,000 bytes more in all, for a time; a page that gains nothing from a document stays by hand, with its reason. **#1510 and #1511 to #1518 are research by the founder's adviser, not orders:** inputs only; a task comes from session 5.
 
@@ -26,7 +26,7 @@ It takes the place of every earlier ORDER of work. It does not take the place of
 5. A new kernel name: `F`'s sentence, a second session's run, green tests.
 6. The founder is away: reversible work goes on and is reported. What can't be undone (the shape of stored data, a customer's site, a message outside, money, deleting) stops; take the next job in the list. A question without an answer after ten minutes is put aside and named in the report.
 7. Without CI: only when GitHub has been down for an hour for a reason outside the code, and the reviewer has run everything on exactly that commit, `deploy` and `boundary` too. `scripts/ci-merge` learns this after job 0; it does not know it yet.
-8. Not touched: Cell to Cell, self-serve, a second database.
+8. Not touched: Cell to Cell, self-serve, a second database. One exception, approved by the founder on 30 December: a small, disposable PostgreSQL experiment after `leads`, `redirects` and `seo` are in `dev`: a branch that is never merged, made-up data, production storage unchanged; it reports what does not carry over (storage, transactions, reads across modules) before any new abstraction.
 
 **The founder's newest word (28 December, about 21:57) goes before everything older here.** The focus is only: kernel pieces, refactoring, independence from the database, the interface. What is not in this list is not started; write one line and park it.
 
