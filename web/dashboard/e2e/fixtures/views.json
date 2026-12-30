@@ -41,6 +41,19 @@
       "shape": "scalar"
     },
     {
+      "fields": [
+        "rows",
+        "more",
+        "kinds"
+      ],
+      "filters": [],
+      "label": "مبدأهای بازدید",
+      "name": "bazdid.sources",
+      "permission": "signed in",
+      "route": "GET /v1/bazdid/sources",
+      "shape": "scalar"
+    },
+    {
       "fields": [],
       "filters": [
         "table",

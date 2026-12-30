@@ -326,6 +326,25 @@ describe('bazdid sources past 200 hosts', () => {
 	});
 });
 
+describe('bazdid sources without rows', () => {
+	const panel = (name: string) => screen.getByRole('region', { name });
+
+	it('a failed read: both panels say it and offer to try again', async () => {
+		vi.mocked(api.sources).mockRejectedValue(new Error('x'));
+		render(Sources);
+		await waitFor(() => expect(screen.getAllByRole('button', { name: /دوباره/ })).toHaveLength(2));
+		expect(panel(BAZDID.sourceKinds)).toContainElement(screen.getAllByRole('alert')[0]);
+		expect(panel(BAZDID.sourceHosts)).toContainElement(screen.getAllByRole('alert')[1]);
+	});
+
+	it('an empty period: both panels show the title and the words of the document', async () => {
+		vi.mocked(api.sources).mockResolvedValue(report<api.SourceRow>([]));
+		render(Sources);
+		await waitFor(() => expect(screen.getAllByText(BAZDID.emptyTitle)).toHaveLength(2));
+		expect(screen.getAllByText(BAZDID.emptyWhy)).toHaveLength(2);
+	});
+});
+
 describe('bazdid live', () => {
 	const LIVE: api.Live = { at: '2026-12-08T05:30:00Z', visitors: 3, pages: [{ path: '/', visitors: 2 }] };
 	let state: DocumentVisibilityState = 'visible';
