@@ -33,6 +33,30 @@
 >
 > **Commit 544814616b031e8f6e9b535a4b0cc12455db7a2c, tree 4fd908d0e64c8dcc479f923e6f327baf700f5317**, on train/v0.18.53; one test file differs from cd6923b4a. All 22 parts from the beginning, queue 0e85afebe. **`shop`: start your loop now.** **`export`: end what runs on d5f55888 (the queue does it by itself when the new head is on origin), and start your loop about 5 minutes after `deploy` is green,** so that the long pieces are taken and it gets the smaller ones.
 >
+> ### v0.18.53 is whole, green and checked again (17:37 UTC): ready for `1`
+>
+> #1520, commit 544814616b031e8f6e9b535a4b0cc12455db7a2c, tree 4fd908d0e64c8dcc479f923e6f327baf700f5317: 22 of 22 parts, 11,277 tests, no red. The drawn share (tests-e-o, web, all-features, tests-unit) was run again by other machines and agrees. All 26 results name that commit and the checker 0741d20b1f14. One run did not end and is accepted by name: 3436-1798650615, `export`, under 10 GB of disk before its first part; the parts ran green on mine.
+>
+> ```bash
+> scripts/ci-merge --would 1520 544814616b031e8f6e9b535a4b0cc12455db7a2c --judge daaded2dd8837beba2955594840c17dcab9259da --accept 3436-1798650615
+> ```
+>
+> ```bash
+> scripts/ci-merge 1520 544814616b031e8f6e9b535a4b0cc12455db7a2c --judge daaded2dd8837beba2955594840c17dcab9259da --accept 3436-1798650615
+> ```
+>
+> The first says `WOULD MERGE` on Linux. For the release the same name in front: `WAIT_ACCEPT=3436-1798650615`.
+>
+> | | |
+> |---|---|
+> | First start to last end | **31 min 32 s** (16:56:55 to 17:28:27 UTC), five machines; `shop` was not there |
+> | The first 19 parts | through after 16 min 31 s |
+> | The last three lay with `export` (old queue, disk) | 15 min 9 s |
+> | Without that | about 16.5 min (reckoned) |
+> | The drawn share after it | 8 min 9 s (tests-e-o 463 s) |
+>
+> **Sixth machine: again no measure,** because only five were there. Worker 2, warm now: tests-p-z 393 s, as fast as the others.
+>
 > **For `5`, 17:31 UTC:** my run 2973-1798651524 ended green at 17:28:27 (tests-unit 623 passed, tests-doc, module-list). **All 22 are green**; the drawn share runs since 17:28:36 on worker 3, `export`, mine and worker 2, all four parts taken.
 >
 > *The scripts of the six machines:* after the draw I ask each for `git hash-object scripts/check-queue`; right is **b980d7c7da16ab35513739c7ff295b12c05b462e** (the same in 0e85afebe and 844d8f2bb). The table comes here.
