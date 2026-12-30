@@ -979,7 +979,6 @@ impl ModuleRegistry {
             let entities: Vec<Arc<EntityDef>> =
                 builder.entities.into_iter().map(Arc::new).collect();
             for def in &entities {
-                let _ = def.peers.set(entities.iter().map(Arc::downgrade).collect());
                 store.ensure_table(def).await?;
                 for cmd in crud_commands(def.clone(), store.clone()) {
                     guarded.push(Guarded {

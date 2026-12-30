@@ -14,10 +14,10 @@ impl crate::module::ModuleRegistry {
     }
 }
 
-impl crate::entity::RecordHook<'_> {
+impl crate::record_hook::RecordHook<'_> {
     /// The module's own records, as this write sees them.
     pub fn records(&mut self) -> crate::records::Records<'_> {
-        crate::records::Records::new(self.conn, &self.own)
+        crate::records::Records::new(self.conn, [self.own])
     }
 
     /// The site's base language.

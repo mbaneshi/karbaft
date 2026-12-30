@@ -149,7 +149,7 @@ impl Read {
 
     /// The module's own records; none on a read begun from a pool.
     pub fn records(&mut self) -> Records<'_> {
-        Records::new(&mut self.tx, &self.own)
+        Records::new(&mut self.tx, self.own.iter().map(|d| d.record_type()))
     }
 
     /// The row of one of the module's side tables under `key`.
@@ -224,7 +224,8 @@ impl Tx {
 
     /// The module's own records, as this transaction sees them.
     pub fn records(&mut self) -> Records<'_> {
-        Records::new(&mut self.tx, &self.db.inner.entities)
+        let own = self.db.inner.entities.iter().map(|d| d.record_type());
+        Records::new(&mut self.tx, own)
     }
 
     /// The row of one of the module's side tables under `key`.

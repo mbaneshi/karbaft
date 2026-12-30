@@ -146,22 +146,17 @@ async fn refuse_loop(records: &mut Records<'_>, saved: &Value) -> anyhow::Result
 
 /// Every rule, the oldest first.
 async fn all_rules(records: &mut Records<'_>) -> anyhow::Result<Vec<Rule>> {
-    let rows = records.find(RedirectRule::TYPE, &Find::all()).await?;
-    Ok(parse(rows))
-}
-
-fn parse(rows: Vec<Value>) -> Vec<Rule> {
-    rows.into_iter()
-        .filter_map(
-            |mut row| match serde_json::from_value::<RedirectRule>(row["data"].take()) {
-                Ok(r) => Some(r.rule()),
-                Err(e) => {
-                    tracing::warn!(error = %e, "stored redirect rule unreadable; skipped");
-                    None
-                }
-            },
-        )
-        .collect()
+    let rows = records
+        .find_as::<RedirectRule>(RedirectRule::TYPE, &Find::all())
+        .await?;
+    let readable = |(_, _, row): (_, _, Result<RedirectRule, _>)| match row {
+        Ok(r) => Some(r.rule()),
+        Err(e) => {
+            tracing::warn!(error = %e, "stored redirect rule unreadable; skipped");
+            None
+        }
+    };
+    Ok(rows.into_iter().filter_map(readable).collect())
 }
 
 /// What the server does with an address it has no page for.
