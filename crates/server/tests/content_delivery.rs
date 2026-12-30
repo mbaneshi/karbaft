@@ -8,7 +8,7 @@ use karb_core::ctx::Ctx;
 use karb_core::module::Module;
 use karb_core::site::SiteModule;
 use karb_server::app::{AppState, build_app_with};
-use karb_server::send_once::deliver_once;
+use karb_server::send_once::{deliver_once, sends};
 use serde_json::{Value, json};
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
@@ -56,8 +56,11 @@ async fn each_send_is_called_once_and_ends_as_the_answer_says() {
         bale.down.store(ends.len() == 2, Ordering::SeqCst);
         let send = json!({"post_id": post, "post_version": 1});
         run(&state, "content.post.send", send).await;
-        assert!(deliver_once(&state, &caps).await.unwrap());
-        assert!(!deliver_once(&state, &caps).await.unwrap(), "no second try");
+        assert!(deliver_once(&state, &caps, &sends(&state)).await.unwrap());
+        assert!(
+            !deliver_once(&state, &caps, &sends(&state)).await.unwrap(),
+            "no second try"
+        );
         let list = run(&state, "content.publication.list", json!({"post_id": post})).await;
         let channel_row = list["items"]
             .as_array()
@@ -98,11 +101,11 @@ async fn while_content_is_off_nothing_is_claimed_or_sent_and_the_send_waits() {
     let switch = |on: bool| json!({"module": "content", "enabled": on});
     run(&state, "modules.set_enabled", switch(false)).await;
     // The same answer as a site without content: nothing was there to send.
-    assert!(!deliver_once(&state, &caps).await.unwrap());
+    assert!(!deliver_once(&state, &caps, &sends(&state)).await.unwrap());
     assert!(bale.sent.lock().unwrap().is_empty());
     // Not claimed: once content is on again, the send is still waiting.
     run(&state, "modules.set_enabled", switch(true)).await;
-    assert!(deliver_once(&state, &caps).await.unwrap());
+    assert!(deliver_once(&state, &caps, &sends(&state)).await.unwrap());
     assert_eq!(bale.sent.lock().unwrap().len(), 1);
 }
 

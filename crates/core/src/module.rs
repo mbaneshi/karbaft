@@ -139,9 +139,9 @@ impl ModuleBuilder {
         });
     }
 
-    /// The server runs `claim`, sends the message in its `next`
-    /// (`{id, handle, text}`) exactly once, and tells `finish` the `ending`:
-    /// `sent`, `refused` or `unclear`, never tried again. Jobs only, both.
+    /// at most once: between a module's claim and its finish the server calls the provider one time
+    /// and never repeats it. A send cut short or without a clear answer is told as unclear.
+    /// Both are its own job-only commands; what they say is in `server/send_once.rs`.
     pub fn sends_once(&mut self, claim: &'static str, finish: &'static str) {
         self.once.push([claim, finish]);
     }

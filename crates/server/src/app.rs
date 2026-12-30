@@ -497,21 +497,21 @@ const KERNEL: &str = "kernel";
 
 /// Makes the modules' once-only sends, one at a time.
 fn spawn_once_sends(state: &AppState, caps: Capabilities) {
-    if !caps.has("messenger") || state.modules.sends_once().is_empty() {
+    let sends = Arc::new(crate::send_once::sends(state));
+    if !caps.has("messenger") || sends.is_empty() {
         return;
     }
     let state_ = state.clone();
     supervise_on(&state.tasks, "once-delivery", move || {
-        let (state, caps) = (state_.clone(), caps.clone());
+        let (state, caps, sends) = (state_.clone(), caps.clone(), sends.clone());
         async move {
             loop {
                 state.maintenance.open().await;
-                match crate::send_once::deliver_once(&state, &caps).await {
+                match crate::send_once::deliver_once(&state, &caps, &sends).await {
                     Ok(true) => continue,
                     Ok(false) => {}
-                    Err(e) => {
-                        tracing::warn!(code = e.code(), "a once-only delivery failed; will retry");
-                    }
+                    // Logged where it failed, with the module's command.
+                    Err(_) => {}
                 }
                 tokio::time::sleep(Duration::from_secs(5)).await;
             }
