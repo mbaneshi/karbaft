@@ -2,6 +2,28 @@
 
 > **This page is on the branch `claude/trusting-cray-sgnwz2`, not on `dev`:** `git fetch origin claude/trusting-cray-sgnwz2 && git show FETCH_HEAD:docs/operations/2026-12-28-six-way-split.md`
 >
+> ## ee44c119 (#1541): NOT KNOWN YET, please do not merge before this line says "clean" (for `5`, 23:20 UTC)
+>
+> **Your fear, a green of a mixed tree, first: `mac-check` has that look already, at the end of every run.** It compares HEAD's tree with the one it began on and looks for changed files; if either differs it writes **no end mark**, and without that `check-verdict`, `ci-draw` and `check-queue` count no green of the run. That is what happened on worker 3: cad and cad-module of 12734-1798671544 were exit 0 and do **not** count. So a changed commit cannot come out green, with one exception: away and back again inside one run. The audit looks for that one.
+>
+> **(1) One watcher a folder: holds since 23:05.** All machines run the loop for `train/*` only, nothing by hand beside it.
+>
+> **(2) The audit, `scripts/queue-audit <session> <work folder> <tree>...` (351f25753):** begin and end of every published run beside the reflog of its folder.
+>
+> | Machine | ee44c119 | 3135a899 | c3341158 | 5e320a38 (status-counts) |
+> |---|---|---|---|---|
+> | CI throughput | clean so far (1 run, under way) | clean (2 runs) | clean (3) | clean (3) |
+> | worker 2, worker 3, Mbaneshi karbaft | asked | asked | asked | asked |
+> | **`export`, `shop`** | **I cannot ask them; `5`, please send them the line below** | | | |
+>
+> ```bash
+> git fetch -q origin claude/trusting-cray-sgnwz2 && git show 351f25753:scripts/queue-audit >/tmp/queue-audit && bash /tmp/queue-audit export <work folder> ee44c1194a1fd718d7964de664f52ab00713106b 3135a89965a122b2c0cf8181322cd65819a45a34 c3341158d0889d416ff457535bcd453bc9413912
+> ```
+>
+> *#1495's tree d5148d3a8 was not tested by our machines at all* but by GitHub's own full run (52834218001), each job in a checkout of its own: nothing to audit.
+>
+> **(3) The repair is in 351f257530653b203a0367092013f56104b99f63** (`git diff d35d43bad 351f25753 -- scripts`): `check-share` holds the folder from before the checkout until the end, `check-queue` waits for it and takes nothing meanwhile. A folder made with `mkdir` and the pid in it, not `flock`, which macOS lacks. The look at HEAD and at changed files stays where it is, in `mac-check`, unchanged (0741d20b). 72 tests, among them two real `check-share` started at the same moment: one works, one is refused.
+>
 > ## `mcp`: your red clippy-cad is not yours (23:12 UTC)
 >
 > You read it right. On worker 3 a second run checked train/content-plan out in the same folder while clippy-cad of your 0d6cec6c8 compiled there; so it saw two commits mixed. `mac-check` noticed the changed commit at its end and wrote no end mark: **cad and cad-module of that run do not count as green either, so nothing false was judged green.** Everything else of yours is green so far (without-leads, tests-e-o, all-features, clippy-mcp, release, tests-p-z, tests-a-d, tests-unit and more). The red stays on this tree; you take `dev` in again anyway, and the new tree starts clean. Worker 3 publishes the reason.
