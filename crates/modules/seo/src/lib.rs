@@ -167,12 +167,9 @@ impl Entity for SeoMeta {
 /// One row per address.
 async fn refuse_duplicate(records: &mut Records<'_>, id: &str, data: &Value) -> anyhow::Result<()> {
     let mine = address_key(data["address"].as_str().unwrap_or_default());
-    let found = records
-        .find_as::<SeoMeta>(SeoMeta::TYPE, &Find::all())
-        .await?;
-    for (other, _, row) in found {
-        let theirs = row.ok().and_then(|m| address_key(&m.address));
-        if other != id && theirs.is_some() && theirs == mine {
+    for row in records.find(SeoMeta::TYPE, &Find::all()).await? {
+        let theirs = address_key(row["data"]["address"].as_str().unwrap_or_default());
+        if row["id"] != id && theirs.is_some() && theirs == mine {
             anyhow::bail!("this address already has an SEO row");
         }
     }
@@ -181,7 +178,7 @@ async fn refuse_duplicate(records: &mut Records<'_>, id: &str, data: &Value) -> 
 
 /// The records `find` names; a row that does not fit its type is left out.
 async fn rows<T: Entity>(records: &mut Records<'_>, find: &Find) -> Result<Vec<T>, CommandError> {
-    let found = records.find_values::<T>(T::TYPE, find).await?;
+    let found = records.find_as::<T>(T::TYPE, find).await?;
     Ok(found.into_iter().filter_map(Result::ok).collect())
 }
 
@@ -353,7 +350,13 @@ async fn load(
     key: String,
 ) -> Result<Facts, CommandError> {
     // An address stands once, so the order of the rows plays no part.
-    let metas = rows::<SeoMeta>(records, &Find::all().order_by("id")).await?;
+    // The page's own row first; a row stored in another spelling of the
+    // address needs them all.
+    let exact = Find::all().eq("address", key.clone());
+    let mut metas = rows::<SeoMeta>(records, &exact).await?;
+    if metas.is_empty() {
+        metas = rows::<SeoMeta>(records, &Find::all().order_by("id")).await?;
+    }
     let meta = metas.into_iter().find_map(|m| {
         (address_key(&m.address).as_deref() == Some(key.as_str())).then_some(Meta {
             title: m.title,
