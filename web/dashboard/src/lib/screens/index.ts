@@ -5,8 +5,8 @@
  * header, what it loads, its whole-screen waiting, failed and empty states)
  * and hands the tree what it loaded; `ViewTree` draws the content.
  *
- * A document that holds words has an English twin under `en/`, chosen by
- * the language of this page load as the message files are. A server test
+ * A document is one for every language: where it holds words it names text
+ * keys of its modules' words (`worded`). A server test
  * (`crates/server/tests/screens.rs`) checks every file with the kernel's
  * `check_view`, as written and with its arguments' examples filled in.
  *
@@ -20,17 +20,22 @@
  * its blocks reads for itself through `apiReads`.
  */
 import type { ViewNode } from '$lib/api/views';
-import { LATIN } from '$lib/i18n';
+import { LOCALE } from '$lib/i18n';
+import { INBOX as EN_INBOX } from '$lib/messages/en/inbox';
+import { USAGE as EN_USAGE } from '$lib/messages/en/usage';
+import { USAGE } from '$lib/messages/usage';
+import { INBOX } from '../../routes/inbox/messages';
+import { BAZDID } from '$lib/messages/bazdid';
+import { FLEET, REQUESTS } from '$lib/messages/fleet';
+import { HOME } from '$lib/messages/home';
 import bazdidOverview from './bazdid-overview.json';
 import daftarTable from './daftar-table.json';
-import bazdidOverviewEn from './en/bazdid-overview.json';
-import operatorHomeEn from './en/operator-home.json';
 import operatorHome from './operator-home.json';
 
 export type ScreenName = 'bazdid-overview' | 'daftar-table' | 'operator-home';
 
 /** The screens that also have a route's own drawing, and so a switch. */
-export type SwitchedScreen = Exclude<ScreenName, 'operator-home'>;
+export type SwitchedScreen = Exclude<ScreenName, 'operator-home' | 'bazdid-overview'>;
 
 /** One hole the route fills: a filter of the node's bind, or one of its props. */
 export interface ScreenArgument {
@@ -44,20 +49,55 @@ export interface ScreenArgument {
 	example: unknown;
 }
 
+/** The page's own title and line under it (a trial: read only behind the switch). */
+export interface ScreenHeader {
+	title: string;
+	description?: string;
+}
+
+/** The words of the two ways a screen can have nothing: a list's own two. */
+export interface EmptyWords {
+	emptyTitle?: string;
+	emptyText?: string;
+}
+
+/**
+ * The words for a screen whose one main read has nothing (a trial). The read
+ * says which: nothing has ever come in, or nothing for what was asked.
+ */
+export interface ScreenStates {
+	nothingYet?: EmptyWords;
+	nothingHere?: EmptyWords;
+}
+
+/** What a screen's main read says about itself. */
+export type ReadState = 'data' | 'nothing-yet' | 'nothing-here';
+
 export interface ScreenDocument {
+	/** The document's form. A screen with `shape` also draws its header, waiting and failed. */
+	shape?: 1;
+	header?: ScreenHeader;
+	states?: ScreenStates;
 	screen: ScreenName;
 	arguments: Record<string, ScreenArgument>;
 	root: ViewNode;
 }
 
+/** How a document names a word of its module's words. Declared first: `SCREENS` words a document as it loads. */
+export const TEXT = 'text:';
+
 /** A JSON file as a document; its shape is checked by the server test, not here. */
 const document = (file: unknown) => file as ScreenDocument;
 
-/** Each screen's document, in the language of this page load (the English twin where one exists). */
+/** Each screen's document, worded in the language of this page load. */
 export const SCREENS: Record<ScreenName, ScreenDocument> = {
-	'bazdid-overview': document(LATIN ? bazdidOverviewEn : bazdidOverview),
+	'bazdid-overview': document(worded(bazdidOverview, BAZDID)),
 	'daftar-table': document(daftarTable),
-	'operator-home': document(LATIN ? operatorHomeEn : operatorHome)
+	// In Portuguese the inbox's and the usage page's words stay English here, as this screen
+	// showed them before its document was one for every language: texts wait for the founder.
+	'operator-home': document(
+		worded(operatorHome, { home: HOME, fleet: FLEET, requests: REQUESTS, inbox: LOCALE === 'pt' ? EN_INBOX : INBOX, usage: LOCALE === 'pt' ? EN_USAGE : USAGE })
+	)
 };
 
 /**
@@ -65,11 +105,36 @@ export const SCREENS: Record<ScreenName, ScreenDocument> = {
  * turning one on is its own one-line change, after the founder has looked.
  */
 export const TREE_SCREENS: Record<SwitchedScreen, boolean> = {
-	'bazdid-overview': false,
 	'daftar-table': false
 };
 
 export const TREE_KEY = 'karb.screens.tree';
+
+/**
+ * The document with every `text:a.b` replaced by that word of the module's
+ * words, so one document serves every language. A key with no word stays as
+ * it is, and `check.ts` names it.
+ */
+export function worded<T>(value: T, words: object): T {
+	if (typeof value === 'string' && value.startsWith(TEXT)) {
+		let at: unknown = words;
+		for (const k of value.slice(TEXT.length).split('.')) at = (at as Record<string, unknown> | undefined)?.[k];
+		return (typeof at === 'string' ? at : value) as T;
+	}
+	if (Array.isArray(value)) return value.map((v) => worded(v, words)) as T;
+	if (typeof value !== 'object' || value === null) return value;
+	return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, worded(v, words)])) as T;
+}
+
+/**
+ * The one question the browser asks: does this document draw? The long check
+ * (`check.ts`) runs in the tests, over every document and language, so a wrong
+ * document never ships; here only a newer shape or a key without a word is
+ * caught, and the screen then says so instead of drawing.
+ */
+export function draws(doc: ScreenDocument): boolean {
+	return doc.shape === 1 && !JSON.stringify(doc).includes(`"${TEXT}`);
+}
 
 /** The browser's own switch: every screen that has a document draws from it. */
 export function localTree(): boolean {
@@ -109,7 +174,10 @@ export function fill(doc: ScreenDocument, values: Record<string, unknown> = {}):
 		if (!node) throw new Error(`screen ${doc.screen}: argument ${name} names no node`);
 		if (arg.where !== undefined) {
 			if (!node.bind) throw new Error(`screen ${doc.screen}: argument ${name} filters a node that reads nothing`);
-			node.bind = { ...node.bind, where: { ...node.bind.where, [arg.where]: value } };
+			node.bind = {
+				...node.bind,
+				where: { ...node.bind.where, [arg.where]: value }
+			};
 		} else if (arg.prop !== undefined) {
 			node.props = { ...node.props, [arg.prop]: value };
 		}

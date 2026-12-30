@@ -112,10 +112,7 @@ pub async fn missing(
 }
 
 /// Writing and removing a translation.
-pub(crate) fn register_commands(
-    commands: &mut karb_core::command::Commands,
-    pool: &sqlx::SqlitePool,
-) {
-    commands.register(translation::SetTranslation::new(pool.clone()));
-    commands.register(translation::DeleteTranslation::new(pool.clone()));
+pub(crate) fn register(m: &mut karb_core::module::ModuleBuilder, pool: &sqlx::SqlitePool) {
+    m.command(translation::SetTranslation::new(pool.clone()));
+    m.command(translation::DeleteTranslation::new(pool.clone()));
 }

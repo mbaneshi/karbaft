@@ -15,7 +15,7 @@
 
 use crate::auth::{Actor, ActorKind};
 use crate::clock::{Clock, to_db};
-use crate::command::{Autonomy, Command, CommandError, FieldErrors};
+use crate::command::{Autonomy, Command, CommandError, Commands, FieldErrors};
 use crate::ctx::Ctx;
 use crate::eventlog::{self, NewEvent};
 use crate::ids::IdGen;
@@ -308,6 +308,15 @@ impl Gate {
         }
     }
 
+    /// Buying, granting and expiring a feature: the gate's own commands.
+    pub fn register_commands(gate: &Arc<Gate>, registry: &ModuleRegistry, commands: &mut Commands) {
+        let (registry, gate) = (registry.clone(), gate.clone());
+        let desk = Desk { registry, gate };
+        commands.register(Purchase(desk.clone()));
+        commands.register(Grant(desk.clone()));
+        commands.register(Expire(desk));
+    }
+
     /// Asked by every purchase. Set once, at start.
     pub fn refuse_sale_when(&self, check: Unsellable) {
         let _ = self.unsellable.set(check);
@@ -512,6 +521,13 @@ fn module_of<'a>(gate: &Gate, feature: &'a str) -> Result<Option<&'a str>, Comma
     }
 }
 
+/// What the three commands work with.
+#[derive(Clone)]
+struct Desk {
+    registry: ModuleRegistry,
+    gate: Arc<Gate>,
+}
+
 /// Sets the switch of the feature's module, when it has one.
 async fn switch(
     registry: &ModuleRegistry,
@@ -592,10 +608,7 @@ async fn event(
 
 /// `entitlement.purchase`: the wallet capture, the row and the switch, all
 /// in one transaction.
-pub struct Purchase {
-    pub registry: ModuleRegistry,
-    pub gate: Arc<Gate>,
-}
+pub struct Purchase(Desk);
 
 #[derive(Debug, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
@@ -618,14 +631,14 @@ impl Command for Purchase {
     type Output = Value;
 
     async fn execute(&self, ctx: &Ctx, input: PurchaseInput) -> Result<Value, CommandError> {
-        crate::settings::ensure_rial_site(&self.gate.pool).await?;
+        crate::settings::ensure_rial_site(&self.0.gate.pool).await?;
         let feature = input.feature.as_str();
-        let module = module_of(&self.gate, feature)?;
-        if let Some(cap) = module.and_then(|m| self.registry.missing_capability(m)) {
+        let module = module_of(&self.0.gate, feature)?;
+        if let Some(cap) = module.and_then(|m| self.0.registry.missing_capability(m)) {
             return Err(CommandError::CapabilityMissing(cap.to_owned()));
         }
-        self.gate.observe().await?;
-        let offers = self.gate.offers().await?;
+        self.0.gate.observe().await?;
+        let offers = self.0.gate.offers().await?;
         let Some((offer, days)) = offers.get(feature).and_then(|o| Some((o, o.days()?))) else {
             return Err(invalid("/feature", "not_sold", "این امکان فروشی نیست."));
         };
@@ -634,17 +647,17 @@ impl Command for Purchase {
             let message = "قیمت تغییر کرده است؛ دوباره نگاه کنید.";
             return Err(invalid("/amount_rial", "price_changed", message));
         }
-        if let Some(check) = self.gate.unsellable.get()
+        if let Some(check) = self.0.gate.unsellable.get()
             && let Some(why) = check(feature.to_owned()).await?
         {
             return Err(invalid("/feature", "nothing_to_sell", &why));
         }
-        if let Some(label) = module.and_then(|m| self.registry.locked_read(m)) {
+        if let Some(label) = module.and_then(|m| self.0.registry.locked_read(m)) {
             let why = format!("این امکان داده‌های «{label}» را نشان می‌دهد؛ اول آن را فعال کنید.");
             return Err(invalid("/feature", "nothing_to_sell", &why));
         }
-        let now = self.gate.now();
-        let mut tx = crate::db::begin_write_in(&self.gate.pool)
+        let now = self.0.gate.now();
+        let mut tx = crate::db::begin_write_in(&self.0.gate.pool)
             .await
             .map_err(db)?;
         // Never paid twice: a feature held past the renewal window is
@@ -679,13 +692,13 @@ impl Command for Purchase {
         insert(&mut tx, ctx, Self::NAME, row).await?;
         // A renewal keeps the switch as the owner left it.
         let first = from == now;
-        let state = switch(&self.registry, &mut tx, ctx, Self::NAME, module, first).await?;
+        let state = switch(&self.0.registry, &mut tx, ctx, Self::NAME, module, first).await?;
         tx.commit().await.map_err(db)?;
         let enabled = state.as_ref().map(|s| s.0);
         if let (Some(module), Some(state)) = (module, state) {
-            self.registry.remember(module, state);
+            self.0.registry.remember(module, state);
         }
-        self.gate.refresh().await?;
+        self.0.gate.refresh().await?;
         Ok(json!({"feature": feature, "expires_at": to_db(expires), "enabled": enabled}))
     }
 }
@@ -693,10 +706,7 @@ impl Command for Purchase {
 /// `entitlement.grant`: the operator's entitlement, with no charge. The
 /// site's own users hold every permission of the site, so the actor kind is
 /// what keeps this the operator's: System only (`karb entitlement grant`).
-pub struct Grant {
-    pub registry: ModuleRegistry,
-    pub gate: Arc<Gate>,
-}
+struct Grant(Desk);
 
 #[derive(Debug, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
@@ -726,9 +736,9 @@ impl Command for Grant {
             });
         }
         let feature = input.feature.as_str();
-        let module = module_of(&self.gate, feature)?;
-        self.gate.observe().await?;
-        let now = self.gate.now();
+        let module = module_of(&self.0.gate, feature)?;
+        self.0.gate.observe().await?;
+        let now = self.0.gate.now();
         let until = match input.until.as_deref() {
             None => None,
             Some(u) => Some(
@@ -742,7 +752,7 @@ impl Command for Grant {
         if input.note.chars().count() > 300 {
             return Err(invalid("/note", "maxLength", "at most 300 characters"));
         }
-        let mut tx = crate::db::begin_write_in(&self.gate.pool)
+        let mut tx = crate::db::begin_write_in(&self.0.gate.pool)
             .await
             .map_err(db)?;
         let row = NewRow {
@@ -756,23 +766,20 @@ impl Command for Grant {
                 .map(String::as_str),
         };
         insert(&mut tx, ctx, Self::NAME, row).await?;
-        let state = switch(&self.registry, &mut tx, ctx, Self::NAME, module, false).await?;
+        let state = switch(&self.0.registry, &mut tx, ctx, Self::NAME, module, false).await?;
         tx.commit().await.map_err(db)?;
         let enabled = state.as_ref().map(|s| s.0);
         if let (Some(module), Some(state)) = (module, state) {
-            self.registry.remember(module, state);
+            self.0.registry.remember(module, state);
         }
-        self.gate.refresh().await?;
+        self.0.gate.refresh().await?;
         Ok(json!({"feature": feature, "expires_at": until.map(to_db), "enabled": enabled}))
     }
 }
 
 /// `entitlement.expire`, run daily: tells the owner of an entitlement about
 /// to end, and sets every switch by what is held now.
-pub struct Expire {
-    pub registry: ModuleRegistry,
-    pub gate: Arc<Gate>,
-}
+struct Expire(Desk);
 
 #[derive(Debug, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
@@ -789,14 +796,14 @@ impl Command for Expire {
     type Output = Value;
 
     async fn execute(&self, ctx: &Ctx, _input: ExpireInput) -> Result<Value, CommandError> {
-        self.gate.observe().await?;
-        let offers = self.gate.offers().await?;
-        let mut tx = crate::db::begin_write_in(&self.gate.pool)
+        self.0.gate.observe().await?;
+        let offers = self.0.gate.offers().await?;
+        let mut tx = crate::db::begin_write_in(&self.0.gate.pool)
             .await
             .map_err(db)?;
         // Read under the lock: a payment this pass waited for has begun by
         // now, and is not to be switched off as one that has not.
-        let time = self.gate.now();
+        let time = self.0.gate.now();
         let now = to_db(time);
         let soon = to_db(time + Duration::days(ALERT_DAYS));
         // Ending soon, with nothing held that lasts longer, and not yet told.
@@ -819,7 +826,7 @@ impl Command for Expire {
                 continue;
             }
             let module = feature.strip_prefix("module:");
-            let label = module.and_then(|m| self.registry.label(m));
+            let label = module.and_then(|m| self.0.registry.label(m));
             let label = label.unwrap_or("یکی از امکانات سایت");
             let text = format!(
                 "دسترسی به «{label}» به‌زودی تمام می‌شود؛ برای ادامه، آن را از صفحهٔ \
@@ -846,9 +853,10 @@ impl Command for Expire {
             ..Snapshot::default()
         };
         let mut states = Vec::new();
-        for module in self.registry.ids() {
+        for module in self.0.registry.ids() {
             let entitled = snapshot.entitled(&module_feature(module), &now);
             let state = self
+                .0
                 .registry
                 .settle_tx(&mut tx, ctx, Self::NAME, module, &entitled, false)
                 .await?;
@@ -858,9 +866,9 @@ impl Command for Expire {
         let mut off = 0;
         for (module, state) in states {
             off += usize::from(!state.0);
-            self.registry.remember(module, state);
+            self.0.registry.remember(module, state);
         }
-        self.gate.refresh().await?;
+        self.0.gate.refresh().await?;
         Ok(json!({"alerted": alerted, "off": off}))
     }
 }
