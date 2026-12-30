@@ -1,0 +1,93 @@
+   Compiling karb-look v0.1.0 (/tmp/claude-0/s/832185828451/scratchpad/share/tree/crates/look)
+   Compiling karb-fleet-proto v0.1.0 (/tmp/claude-0/s/832185828451/scratchpad/share/tree/crates/fleet-proto)
+   Compiling karb-agent v0.1.0 (/tmp/claude-0/s/832185828451/scratchpad/share/tree/crates/agent)
+   Compiling karb-docs v0.1.0 (/tmp/claude-0/s/832185828451/scratchpad/share/tree/crates/docs)
+   Compiling karb-core v0.1.0 (/tmp/claude-0/s/832185828451/scratchpad/share/tree/crates/core)
+   Compiling karb-server v0.1.0 (/tmp/claude-0/s/832185828451/scratchpad/share/tree/crates/server)
+   Compiling karb-contract v0.1.0 (/tmp/claude-0/s/832185828451/scratchpad/share/tree/crates/contract)
+   Compiling karb-hub v0.1.0 (/tmp/claude-0/s/832185828451/scratchpad/share/tree/crates/hub)
+   Compiling karb-module-blocks v0.1.0 (/tmp/claude-0/s/832185828451/scratchpad/share/tree/crates/modules/blocks)
+   Compiling karb-module-crm v0.1.0 (/tmp/claude-0/s/832185828451/scratchpad/share/tree/crates/modules/crm)
+   Compiling karb-module-licenses v0.1.0 (/tmp/claude-0/s/832185828451/scratchpad/share/tree/crates/modules/licenses)
+   Compiling karb-module-shop v0.1.0 (/tmp/claude-0/s/832185828451/scratchpad/share/tree/crates/modules/shop)
+   Compiling karb-module-journeys v0.1.0 (/tmp/claude-0/s/832185828451/scratchpad/share/tree/crates/modules/journeys)
+   Compiling karb-module-studio v0.1.0 (/tmp/claude-0/s/832185828451/scratchpad/share/tree/crates/modules/studio)
+   Compiling karb-module-knowledge v0.1.0 (/tmp/claude-0/s/832185828451/scratchpad/share/tree/crates/modules/knowledge)
+   Compiling karb-module-seo v0.1.0 (/tmp/claude-0/s/832185828451/scratchpad/share/tree/crates/modules/seo)
+   Compiling karb-engine v0.1.0 (/tmp/claude-0/s/832185828451/scratchpad/share/tree/crates/engine)
+   Compiling karb-module-redirects v0.1.0 (/tmp/claude-0/s/832185828451/scratchpad/share/tree/crates/modules/redirects)
+   Compiling karb-module-fleet v0.1.0 (/tmp/claude-0/s/832185828451/scratchpad/share/tree/crates/modules/fleet)
+   Compiling karb-module-aliases v0.1.0 (/tmp/claude-0/s/832185828451/scratchpad/share/tree/crates/modules/aliases)
+   Compiling karb-module-faq v0.1.0 (/tmp/claude-0/s/832185828451/scratchpad/share/tree/crates/modules/faq)
+   Compiling karb-module-work v0.1.0 (/tmp/claude-0/s/832185828451/scratchpad/share/tree/crates/modules/work)
+   Compiling karb-provider-bale v0.1.0 (/tmp/claude-0/s/832185828451/scratchpad/share/tree/crates/providers/bale)
+   Compiling karb-provider-zibal v0.1.0 (/tmp/claude-0/s/832185828451/scratchpad/share/tree/crates/providers/zibal)
+   Compiling karb-provider-openai-compat v0.1.0 (/tmp/claude-0/s/832185828451/scratchpad/share/tree/crates/providers/openai_compat)
+   Compiling karb-provider-zarinpal v0.1.0 (/tmp/claude-0/s/832185828451/scratchpad/share/tree/crates/providers/zarinpal)
+   Compiling karb-provider-stripe v0.1.0 (/tmp/claude-0/s/832185828451/scratchpad/share/tree/crates/providers/stripe)
+   Compiling karb-daftar v0.1.0 (/tmp/claude-0/s/832185828451/scratchpad/share/tree/crates/daftar)
+   Compiling karb-provider-smsgate v0.1.0 (/tmp/claude-0/s/832185828451/scratchpad/share/tree/crates/providers/smsgate)
+   Compiling karb-provider-kavenegar v0.1.0 (/tmp/claude-0/s/832185828451/scratchpad/share/tree/crates/providers/kavenegar)
+   Compiling karb-provider-s3 v0.1.0 (/tmp/claude-0/s/832185828451/scratchpad/share/tree/crates/providers/s3)
+   Compiling karb-provider-ifthenpay v0.1.0 (/tmp/claude-0/s/832185828451/scratchpad/share/tree/crates/providers/ifthenpay)
+   Compiling karb-provider-mellipayamak v0.1.0 (/tmp/claude-0/s/832185828451/scratchpad/share/tree/crates/providers/mellipayamak)
+   Compiling karb-module-charges v0.1.0 (/tmp/claude-0/s/832185828451/scratchpad/share/tree/crates/modules/charges)
+   Compiling karb-module-appointments v0.1.0 (/tmp/claude-0/s/832185828451/scratchpad/share/tree/crates/modules/appointments)
+   Compiling karb-module-leads v0.1.0 (/tmp/claude-0/s/832185828451/scratchpad/share/tree/crates/modules/leads)
+   Compiling karb-module-channels v0.1.0 (/tmp/claude-0/s/832185828451/scratchpad/share/tree/crates/modules/channels)
+   Compiling karb-modules v0.1.0 (/tmp/claude-0/s/832185828451/scratchpad/share/tree/crates/modules/all)
+    Finished `test` profile [unoptimized] target(s) in 2m 04s
+133 programs in 191 processes, 4 at once
+
+===== inbound_work (exit 101)
+
+running 10 tests
+test a_failing_handler_is_retried_until_the_last_attempt_and_then_marked_failed ... FAILED
+test a_failed_event_run_again_and_succeeding_is_recorded_as_done ... ok
+test a_repeated_event_does_not_make_a_second_job ... ok
+test a_handler_is_told_the_account_of_the_stored_event ... ok
+test a_retried_batch_calls_the_handler_again_with_the_same_row_and_index_so_a_keyed_effect_is_made_once ... ok
+test an_accepted_event_gets_one_job_that_runs_its_handler_once ... FAILED
+test an_event_of_a_kind_nobody_handles_is_done_and_counted ... FAILED
+test an_unreadable_or_emptied_body_fails_at_once_without_retries ... ok
+test processing_twice_runs_the_handler_once ... ok
+test the_failure_view_lists_failed_events_to_an_admin_and_never_shows_a_body ... ok
+
+failures:
+
+---- a_failing_handler_is_retried_until_the_last_attempt_and_then_marked_failed stdout ----
+
+thread 'a_failing_handler_is_retried_until_the_last_attempt_and_then_marked_failed' (28549) panicked at crates/server/tests/inbound_work.rs:291:5:
+assertion failed: run_process(&r, &id, Some("once:j1".into())).await.is_err()
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+---- an_accepted_event_gets_one_job_that_runs_its_handler_once stdout ----
+
+thread 'an_accepted_event_gets_one_job_that_runs_its_handler_once' (28747) panicked at crates/server/tests/inbound_work.rs:191:5:
+event e1 never became done
+
+---- an_event_of_a_kind_nobody_handles_is_done_and_counted stdout ----
+
+thread 'an_event_of_a_kind_nobody_handles_is_done_and_counted' (28816) panicked at crates/server/tests/inbound_work.rs:191:5:
+event e1 never became done
+
+
+failures:
+    a_failing_handler_is_retried_until_the_last_attempt_and_then_marked_failed
+    an_accepted_event_gets_one_job_that_runs_its_handler_once
+    an_event_of_a_kind_nobody_handles_is_done_and_counted
+
+test result: FAILED. 7 passed; 3 failed; 0 ignored; 0 measured; 0 filtered out; finished in 24.57s
+
+
+
+1531 passed, 3 failed, 1 ignored in 378 s; the longest:
+      86 s  language_public
+      64 s  fleet_jobs
+      55 s  entitlement
+      42 s  home_export
+      40 s  empty_section
+      39 s  layout_render
+      34 s  fleet_demos
+      31 s  jobs
+not passed: inbound_work
