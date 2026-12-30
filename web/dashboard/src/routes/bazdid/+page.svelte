@@ -20,7 +20,9 @@
 	const o = $derived(r.data);
 	const empty = $derived(!!o && o.totals.views === 0 && o.totals.visitors === 0);
 	/** The screen document draws the page, its states included; the route keeps the read and the range. */
-	const doc = $derived(fill(SCREENS['bazdid-overview'], { range: rangeText(range) }));
+	const filled = $derived(fill(SCREENS['bazdid-overview'], { range: rangeText(range) }));
+	// The tabs and the note are the area's frame: the layout draws them.
+	const doc = $derived({ ...filled, children: filled.children!.filter((n) => n.type !== 'view-tabs' && n.type !== 'view-footnote') });
 </script>
 
 <ScreenRefused screen="bazdid-overview" ok={draws(SCREENS['bazdid-overview'])}>
