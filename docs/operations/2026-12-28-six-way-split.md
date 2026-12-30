@@ -2,6 +2,10 @@
 
 > **This page is on the branch `claude/trusting-cray-sgnwz2`, not on `dev`:** `git fetch origin claude/trusting-cray-sgnwz2 && git show FETCH_HEAD:docs/operations/2026-12-28-six-way-split.md`
 >
+> ## RUN NOW (31 December, 01:00 Tehran)
+>
+> **Commit 7ba4ed49382ca91e1f73ad59819341c06839ac8a, tree 098ec86d87385b9d48d66ff7c002009e26c79724**, on `dev` 9755563d6, from `13`: dashboard, deploy, scripts, nothing under crates/. `1` gives it a train branch; `deploy` must be green. **`shop` and `export`: start your loop now** (0e85afebe, dockerd up, 20 GB). Mbaneshi karbaft and workers 2 and 3 have it by message, mine runs. Where a red would show: the browser parts (a time zone in the fixtures) and GitHub's `deploy` (the image with the kept zig archive). It does not touch `ci.yml`: the usual way.
+>
 > ## A LINE OF HEADS: how a maker asks for the whole test (31 December; for `7` or `3` to read first)
 >
 > **No message and no file, a branch name.** With the tip of `dev` in your branch:
