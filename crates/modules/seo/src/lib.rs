@@ -167,25 +167,22 @@ impl Entity for SeoMeta {
 /// One row per address.
 async fn refuse_duplicate(records: &mut Records<'_>, id: &str, data: &Value) -> anyhow::Result<()> {
     let mine = address_key(data["address"].as_str().unwrap_or_default());
-    for (other, meta) in rows::<SeoMeta>(records, &Find::all()).await? {
-        if other != id && mine.is_some() && address_key(&meta.address) == mine {
+    let found = records
+        .find_as::<SeoMeta>(SeoMeta::TYPE, &Find::all())
+        .await?;
+    for (other, _, row) in found {
+        let theirs = row.ok().and_then(|m| address_key(&m.address));
+        if other != id && theirs.is_some() && theirs == mine {
             anyhow::bail!("this address already has an SEO row");
         }
     }
     Ok(())
 }
 
-/// The records `find` names, with their ids; a row that does not fit its type
-/// is left out.
-async fn rows<T: Entity>(
-    records: &mut Records<'_>,
-    find: &Find,
-) -> Result<Vec<(String, T)>, CommandError> {
-    let found = records.find_as::<T>(T::TYPE, find).await?;
-    Ok(found
-        .into_iter()
-        .filter_map(|(id, _, row)| Some((id, row.ok()?)))
-        .collect())
+/// The records `find` names; a row that does not fit its type is left out.
+async fn rows<T: Entity>(records: &mut Records<'_>, find: &Find) -> Result<Vec<T>, CommandError> {
+    let found = records.find_values::<T>(T::TYPE, find).await?;
+    Ok(found.into_iter().filter_map(Result::ok).collect())
 }
 
 /// A `<meta name content>` verification tag (Google, Bing, Yandex, ...).
@@ -355,8 +352,9 @@ async fn load(
     req: &Request<'_>,
     key: String,
 ) -> Result<Facts, CommandError> {
-    let metas = rows::<SeoMeta>(records, &Find::all()).await?;
-    let meta = metas.into_iter().find_map(|(_, m)| {
+    // An address stands once, so the order of the rows plays no part.
+    let metas = rows::<SeoMeta>(records, &Find::all().order_by("id")).await?;
+    let meta = metas.into_iter().find_map(|m| {
         (address_key(&m.address).as_deref() == Some(key.as_str())).then_some(Meta {
             title: m.title,
             description: m.description,
@@ -377,8 +375,8 @@ async fn load(
         path: key,
         origin: req.origin.trim_end_matches('/').to_owned(),
         meta,
-        site: site.first().map(|(_, s)| s.site()),
-        tags: tags.into_iter().map(|(_, t)| (t.name, t.content)).collect(),
+        site: site.first().map(SeoSite::site),
+        tags: tags.into_iter().map(|t| (t.name, t.content)).collect(),
         post: req.post.clone().map(|(published, modified)| Post {
             published,
             modified,
@@ -397,7 +395,7 @@ pub async fn noindex_keys(read: Result<Read, CommandError>) -> Vec<String> {
     match found {
         Ok(found) => found
             .into_iter()
-            .filter_map(|(_, m)| address_key(&m.address))
+            .filter_map(|m| address_key(&m.address))
             .collect(),
         Err(e) => {
             tracing::warn!(error = ?e, "seo rows failed to load");

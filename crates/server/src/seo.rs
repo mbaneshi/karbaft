@@ -8,7 +8,6 @@ use axum::{
     response::{IntoResponse, Response},
 };
 use chrono::{DateTime, FixedOffset, NaiveDate, NaiveDateTime, NaiveTime, Utc};
-use karb_core::module::ModuleRegistry;
 use sqlx::SqlitePool;
 use std::fmt::Write;
 use url::Url;
@@ -198,7 +197,7 @@ pub(crate) fn takes_head(path: &str, is_get: bool, res: &Response) -> bool {
 
 /// Adds the owner's SEO to a page [`takes_head`] accepted, on its way out.
 pub(crate) async fn with_head(
-    modules: &ModuleRegistry,
+    modules: &karb_core::module::ModuleRegistry,
     read_pool: &SqlitePool,
     base: &Url,
     path: &str,
