@@ -57,3 +57,19 @@ The pages themselves still wait for the Shop row to leave (the founder).
 ### Kernel check at start
 
 The command exists; every required input field is filled and no unknown one; each `{{item.x}}` is a field of the block's named read; each `form` name is in the input schema. `text:` keys are checked by the test. The right is the command's own.
+
+## 3. The first button: `tickets.resolve` (read on dev `e5219b721`)
+
+`tickets.resolve` has no code yet: `claude/ticket` holds the design page only.
+
+| Question | Proposed |
+|---|---|
+| Named | `"command": "tickets.resolve", "input": { "id": "{{item.id}}", "version": "{{item.version}}" }` |
+| Seen | Drawn only if the served command list has it. `list_for` checks available, right and agent `Never`, **not `CALLERS`**: a jobs-only command is listed to a person and then refused. The button must also need `Person` |
+| Pressed | The gate decides again (right, then who may call). Hiding is never the guard |
+| Refused | Error shown, reads repeated. A command that answers `{"refused": …}` stays unpressable from a document |
+| Twice, stale | Button off while running. The design's record has no version, so an old screen can resolve a ticket the customer has just reopened: resolve takes the version the person saw and refuses another |
+| Second yes | Outward, money, delete: never on one press. Slice 1 has **no confirmation**, so a reviewed list in the screen test names the pressable commands, `tickets.resolve` alone. The generated `ticket.delete` and `erase` are not on it |
+| Kernel | Slice 1: none. With the first command that needs a second yes: `crates/core/src/command.rs`, a declared `confirm` (default none), in the served list, about 25 lines. The second yes is the dashboard's: the gate asks approval of agents only |
+
+**Shared files:** `command.rs` is touched by neither mcp's merge 2 (`try/mcp-piece1`: `address.rs`, `module.rs`, `sdk.rs`) nor the named read (`claude/named-reads`: `view.rs`, `named_read.rs`, `module.rs`, `records.rs`, `sdk.rs`, `lib.rs`). All of them may move the number in `architecture.rs`.
