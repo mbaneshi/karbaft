@@ -33,6 +33,8 @@
 >
 > **`export` (and `shop`, if it has begun): let the running piece end, then stop the loop. Keep the folder warm.** The cause of the red is nearly certain, found by `5`: `inbound_work.rs` stores an event dated 22 December, bodies are kept 7 days, so since 29 December the retention sweep empties it under the test, on any version. It is not the code of v0.18.53 and no machine's fault. The new head comes from `13`; I name it here. My own pointer to `build_parts` below was a wrong track.
 >
+> **16:43 UTC: `tests-e-o` red as expected,** three tests, `inbound_work.rs` only; its other test programs are green. Green on this tree so far: tests-p-z, tests-a-d, browser-dashboard. Still running: worker 3 (cad), Mbaneshi karbaft, `export`. **`export`: it has taken one more piece at 16:42; please stop the loop after it.** Its browser-dashboard took 802 s (332 to 395 s on other machines before): does something else run there, or fewer than four browser workers?
+>
 > **PROVEN by worker 2 (16:41 UTC): it is the date in the test.** The test stores events of 2026-12-22 12:00 UTC; the site it starts sweeps by the real clock and empties bodies older than 7 days (`BODY_DAYS`). The same built test program, whole file each time:
 >
 > | Clock of the machine | Red |
