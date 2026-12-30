@@ -33,6 +33,35 @@
 >
 > **Commit 544814616b031e8f6e9b535a4b0cc12455db7a2c, tree 4fd908d0e64c8dcc479f923e6f327baf700f5317**, on train/v0.18.53; one test file differs from cd6923b4a. All 22 parts from the beginning, queue 0e85afebe. **`shop`: start your loop now.** **`export`: end what runs on d5f55888 (the queue does it by itself when the new head is on origin), and start your loop about 5 minutes after `deploy` is green,** so that the long pieces are taken and it gets the smaller ones.
 >
+> ### v0.18.54 is whole, green and checked again (20:28 UTC): `ci-merge` would take it; read the two reds on GitHub first
+>
+> #1531, commit b3acfb190cd12d3ef069b2c93dcf0edd2ccf0a03, tree 4e68ac964dcbf0fd6ff53e1a22c9ef8384e52da6: 22 of 22 parts, 11,354 tests, no red, no run that did not end. The drawn share (without-leads, tests-a-d, module-list) was run again by other machines and agrees. Nothing to accept by name.
+>
+> ```bash
+> scripts/ci-merge --would 1531 b3acfb190cd12d3ef069b2c93dcf0edd2ccf0a03 --judge daaded2dd8837beba2955594840c17dcab9259da
+> ```
+>
+> ```bash
+> scripts/ci-merge 1531 b3acfb190cd12d3ef069b2c93dcf0edd2ccf0a03 --judge daaded2dd8837beba2955594840c17dcab9259da
+> ```
+>
+> | | v0.18.50 | v0.18.52 | v0.18.54 |
+> |---|---|---|---|
+> | Machines | 5 | 6, one cold | **6, all warm** |
+> | First start to last end | 15 min 7 s | 17 min 5 s | **14 min 51 s** |
+> | The drawn share after it | 6 min 54 s | 2 min 35 s | 6 min 19 s |
+>
+> *The sixth machine brings little:* 16 s against five on v0.18.50 (another version, more tests). The end is now set by one long piece: tests-e-o took 586 s on Mbaneshi karbaft (352 s in the rehearsal on worker 2), and that machine then had the last piece.
+>
+> **GitHub's own run of the same commit (52829214974) has two red jobs:**
+>
+> 1. `dashboard-e2e`: explained by `5`, the missing `.svelte-kit`; repaired in #1495.
+> 2. **`rust (test)`, one test, NOT explained yet:** `crates/modules/appointments/tests/slots_reads.rs:111`, one view of the free hours counted 15 statements instead of 14, once in nine. On our machines green every time. The test counts every statement of the whole process, so a statement of something else can fall in; that is a guess, worker 2 looks for the proof. The test is in `dev` since before this version.
+>
+> **For `1` and `5`:** `ci-merge` does not ask for these jobs, so it would merge. But **`wait-verdict` refuses a release when GitHub is red on the same tree**, by design, and the push run of `dev` will have `dashboard-e2e` red again (the repair is only in #1495). So v0.18.54 can be merged, and a release from it waits for #1495. `5` decides whether to merge before the cause of `slots_reads` is known.
+>
+> **GitHub's machines, side by side, the measure we did not have** (from 20:02): web 2 min, lint 5, site-e2e 14, without-leads 15, release 18, cad 20, **test 24**. dashboard-e2e unknown. So #1495's full run should take about 25 minutes. The founder has said yes to it in my window (20:27): it starts when v0.18.54 is merged and `dev` is in.
+>
 > ### #1495: the line is in, and the run waits for v0.18.54's merge (20:10 UTC, for `5`)
 >
 > - **Head 8716027e3d09f9278c84da649d0ebee447595efa:** `"prepare": "svelte-kit sync || echo ''"` in `web/dashboard/package.json`, nothing else. None of the files `7` read has changed. Please read the line.
