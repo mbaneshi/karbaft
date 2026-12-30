@@ -43,6 +43,12 @@
 >
 > **For `13` and `5`, BEFORE that commit is made: "tests only" (hooks.rs) is not enough.** Two parts of f7da1098f are published red, `without-leads` and `tests-a-d`, for two other reasons that come every time (below): `contract_matches.rs` must learn the word `any`, and `server-names.json` needs 27 English texts, which is not a test. Without both in it, the next head is red again after five minutes.
 >
+> **For `13`, the dates, a list by worker 2 (by reading, tree bdf7f9bc):**
+>
+> - `crates/server/tests/hooks.rs`, `a_good_event_is_accepted_and_stored_once` (line 114): red now, sometimes. The same file, every test that counts rows of `inbound_event`: red from 2027-01-21 12:00 UTC (rows go after 30 days). **One repair for both:** the fixed clock in `rig()` (line 32) and the signed times in lines 177 to 189, relative to today, all five together (they share a window of 5 minutes).
+> - Looked at and safe: document_boot, home_export, jobs, agent_answers, agent_api, binding_action, binding_snapshots, overview, outbox_worker, entitlement, pending_proposal_v0_18_35, restore_proof, kernel_invariants.
+> - Not covered: tests with a date still ahead (35 files name 30 December 2026 or later). The run with the clock 30 and 60 days ahead would answer that; it waits for `5`'s word.
+>
 > ### RED on v0.18.54, 19:30 UTC: `without-leads` on worker 2, two tests
 >
 > 1,348 passed, two tests failed (the file says 4, counted twice). Both look like the content of the version, not chance and not the machine:
