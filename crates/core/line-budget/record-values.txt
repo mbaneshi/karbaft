@@ -1,4 +1,0 @@
-# Records::find_values (core-change): the data alone, for a public page. The
-# driver copies every column of every row, so reading id and version that a page
-# does not use made a site with 1,000 rows twice as slow.
-18

@@ -4,9 +4,10 @@
 	import { Button, Dialog, EmptyState, ErrorPanel, Link, PageHeader, Select, Skeleton, TextField } from '$lib/components';
 	import { faDigits } from '$lib/components/digits';
 	import { getEntity } from '$lib/api/entities';
+	import { siteToday } from '$lib/siteDay';
 	import { CHARGES } from '../../messages';
 	import { listUpTo } from '../../../shop/data';
-	import { day, message, money, monthLabel, requestId, rials, run, thisMonth } from '../../logic';
+	import { day, message, money, monthLabel, monthOptions, requestId, rials, run, thisMonth } from '../../logic';
 	import MoneyField from '../../MoneyField.svelte';
 
 	interface Line {
@@ -38,6 +39,9 @@
 	let lease = $state('');
 	let title = $state('');
 	let typed = $state('');
+	let month = $state('');
+	/** The site's month cannot be read, so the person says which one. */
+	let askMonth = $state(false);
 	let once = '';
 
 	async function load() {
@@ -85,6 +89,9 @@
 		lease = leases[0]?.value ?? '';
 		title = typed = error = '';
 		once = requestId();
+		month = '';
+		askMonth = false;
+		void siteToday().then((d) => (d ? (month = thisMonth(new Date(`${d}T12:00`))) : (askMonth = true)));
 		adding = true;
 	}
 	function save() {
@@ -93,7 +100,11 @@
 			error = CHARGES.wholeAmount;
 			return;
 		}
-		void act('charges.charge.add', { lease, month: thisMonth(), amount_rial: amount, title, request_id: once }, () => (adding = false));
+		if (!month) {
+			error = CHARGES.errors.date;
+			return;
+		}
+		void act('charges.charge.add', { lease, month, amount_rial: amount, title, request_id: once }, () => (adding = false));
 	}
 </script>
 
@@ -152,6 +163,7 @@
 
 <Dialog bind:open={adding} title={CHARGES.addCharge}>
 	<Select id="charge-lease" label={CHARGES.lease} options={leases} bind:value={lease} />
+	{#if askMonth}<Select id="charge-month" label={CHARGES.month} options={monthOptions()} bind:value={month} />{/if}
 	<TextField id="charge-title" label={CHARGES.chargeTitle} bind:value={title} />
 	<MoneyField id="charge-amount" label={CHARGES.amount} bind:value={typed} />
 	{#if error}<p class="error" role="alert">{error}</p>{/if}

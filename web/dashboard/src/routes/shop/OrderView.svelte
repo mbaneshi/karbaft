@@ -9,7 +9,7 @@
 	import { getEntity, revisions as fetchRevisions } from '$lib/api/entities';
 	import { Badge, Button, DatePicker, Dialog, EmptyState, ErrorPanel, Link, Ltr, PageHeader, Skeleton, Stepper, TextField, toasts } from '$lib/components';
 	import { faDigits } from '$lib/components/digits';
-	import { toIso, today } from '$lib/components/jalaliCalendar';
+	import { siteToday } from '$lib/siteDay';
 	import { jalali } from '$lib/jalali';
 	import { allowed } from '$lib/menu';
 	import { problemMessage } from '$lib/messages';
@@ -60,6 +60,8 @@
 	let asking = $state<'pay' | 'send' | 'delivered' | 'cancel' | 'return' | 'nothing' | 'unstep' | 'unpay' | null>(null);
 	let day = $state<string | null>(null);
 	let dayError = $state('');
+	/** Today where the site is: the latest day a return can carry. */
+	let latest = $state<string>();
 	let reason = $state('');
 	let reasonError = $state('');
 	let tracking = $state('');
@@ -170,6 +172,16 @@
 	const previous = $derived(backTo(data));
 	const backWord = $derived(previous ? stateWord(previous) : '');
 
+	function askReturn() {
+		day = null;
+		dayError = '';
+		asking = 'return';
+		// A day the person has picked meanwhile stays.
+		void siteToday().then((d) => {
+			latest = d ?? undefined;
+			day ??= d;
+		});
+	}
 	function returnMoney() {
 		if (!day) {
 			dayError = ORDERS.dayWrong;
@@ -255,7 +267,7 @@
 					{/if}
 					{#if moneyCase(data)}
 						<div class="actions">
-							<Button variant="primary" disabled={!!busy} onclick={() => ((day = toIso(today())), (dayError = ''), (asking = 'return'))}>{ORDERS.returnMoney}</Button>
+							<Button variant="primary" disabled={!!busy} onclick={askReturn}>{ORDERS.returnMoney}</Button>
 							{#if moneyCase(data) === 'claimed'}
 								<Button variant="secondary" disabled={!!busy} onclick={() => (asking = 'nothing')}>{ORDERS.nothingCame}</Button>
 							{/if}
@@ -409,7 +421,7 @@
 	title={ORDERS.returnTitle}
 	description={ORDERS.returnText(amount(Number(data.total_rial ?? 0)))}
 >
-	<DatePicker id="returned-on" label={ORDERS.returnDay} bind:value={day} max={toIso(today())} error={dayError || undefined} required />
+	<DatePicker id="returned-on" label={ORDERS.returnDay} bind:value={day} max={latest} error={dayError || undefined} required />
 	{#snippet actions()}
 		<Button variant="quiet" onclick={() => (asking = null)}>{ORDERS.keep}</Button>
 		<Button variant="primary" loading={!!busy} onclick={returnMoney}>{ORDERS.returnYes}</Button>

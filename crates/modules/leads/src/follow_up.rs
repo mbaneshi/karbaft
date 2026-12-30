@@ -76,6 +76,13 @@ fn no_visitors(ctx: &Ctx, name: &str) -> Result<(), CommandError> {
     Ok(())
 }
 
+/// The lead and its row version from a record's row, if it is readable.
+fn lead_of(row: Option<Value>) -> Option<(Lead, i64)> {
+    let row = row?;
+    let version = row["version"].as_i64()?;
+    Some((serde_json::from_value(row["data"].clone()).ok()?, version))
+}
+
 /// Why a lead gets no follow-up, or `None` when it still waits for one.
 fn settled(lead: Option<&Lead>) -> Option<&'static str> {
     match lead {
@@ -86,19 +93,12 @@ fn settled(lead: Option<&Lead>) -> Option<&'static str> {
     }
 }
 
-/// `(id, version, data)` of a stored lead.
-type LeadRow = (String, i64, serde_json::Result<Lead>);
-
 /// What a write and a read snapshot both give this file.
 #[async_trait]
 trait Store: std::marker::Send {
-    /// The lead and its row version, if it is there and readable.
-    async fn lead(&mut self, id: &str) -> Result<Option<(Lead, i64)>, CommandError> {
-        let rows = self.leads(&Find::all().eq("id", id.to_owned())).await?;
-        let row = rows.into_iter().next();
-        Ok(row.and_then(|(_, version, lead)| Some((lead.ok()?, version))))
-    }
-    async fn leads(&mut self, find: &Find) -> Result<Vec<LeadRow>, CommandError>;
+    /// The lead's row, as the kernel reads it.
+    async fn lead_row(&mut self, id: &str) -> Result<Option<Value>, CommandError>;
+    async fn leads(&mut self, find: &Find) -> Result<Vec<Value>, CommandError>;
     /// The lead's row in [`table`]: none when no follow-up was asked for it.
     async fn follow_up(&mut self, id: &str) -> Result<Option<Value>, CommandError>;
 }
@@ -107,8 +107,11 @@ macro_rules! store {
     ($type:ty) => {
         #[async_trait]
         impl Store for $type {
-            async fn leads(&mut self, find: &Find) -> Result<Vec<LeadRow>, CommandError> {
-                self.records().find_as(Lead::TYPE, find).await
+            async fn lead_row(&mut self, id: &str) -> Result<Option<Value>, CommandError> {
+                self.records().get(Lead::TYPE, id).await
+            }
+            async fn leads(&mut self, find: &Find) -> Result<Vec<Value>, CommandError> {
+                self.records().find(Lead::TYPE, find).await
             }
             async fn follow_up(&mut self, id: &str) -> Result<Option<Value>, CommandError> {
                 self.row(&table(), id).await
@@ -134,12 +137,12 @@ async fn number_settled(
     // Stored forms differ (+98, spaces): narrow by the last ten digits, then
     // compare the normal form.
     let tail = &mobile[mobile.len().saturating_sub(10)..];
-    for (other_id, _, lead) in db.leads(&Find::all().phone_ends("phone", tail)).await? {
-        let other_id = other_id.as_str();
+    for row in db.leads(&Find::all().phone_ends("phone", tail)).await? {
+        let other_id = row["id"].as_str().unwrap_or_default();
         if other_id == id {
             continue;
         }
-        let lead = lead.map_err(other)?;
+        let lead: Lead = serde_json::from_value(row["data"].clone()).map_err(other)?;
         if local_mobile(&lead.phone, country).as_deref() != Some(mobile.as_str()) {
             continue;
         }
@@ -186,7 +189,7 @@ impl Command for Due {
         }
         let id = input.entity_id.as_str();
         let mut tx = self.db.write(Self::NAME).await?;
-        let lead = tx.lead(id).await?;
+        let lead = lead_of(tx.lead_row(id).await?);
         if let Some(why) = settled(lead.as_ref().map(|(l, _)| l)) {
             return skipped(why);
         }
@@ -257,7 +260,7 @@ impl Command for Claim {
         let no = json!({ "claimed": false });
         let id = input.id.as_str();
         let mut tx = self.db.write(Self::NAME).await?;
-        let lead = tx.lead(id).await?;
+        let lead = lead_of(tx.lead_row(id).await?);
         let Some((lead, _)) = lead.filter(|(l, _)| settled(Some(l)).is_none()) else {
             return Ok(no);
         };
@@ -310,7 +313,7 @@ impl Command for Check {
     async fn execute(&self, ctx: &Ctx, input: CheckInput) -> Result<Value, CommandError> {
         no_visitors(ctx, Self::NAME)?;
         let mut read = self.db.read().await?;
-        let lead = read.lead(&input.id).await?;
+        let lead = lead_of(read.lead_row(&input.id).await?);
         let mut waiting = settled(lead.as_ref().map(|(l, _)| l)).is_none();
         if waiting && let Some((l, _)) = &lead {
             let country = country_in(read.conn()).await?;
@@ -486,7 +489,7 @@ async fn waiting(
     id: &str,
     country: Country,
 ) -> Result<(Lead, i64), CommandError> {
-    let lead = db.lead(id).await?;
+    let lead = lead_of(db.lead_row(id).await?);
     match (settled(lead.as_ref().map(|(l, _)| l)), lead) {
         (None, Some(lead)) => {
             // Only a lead the module itself asked a follow-up for, and once:
