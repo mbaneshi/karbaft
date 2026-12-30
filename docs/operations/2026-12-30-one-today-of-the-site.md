@@ -35,3 +35,13 @@ Left as they are: ages and timers (`Date.now()` in fleet, inbox, bot links, cach
 2. The places where a day or month is saved: unit charge, shop return.
 3. Ranges and lists.
 4. The date picker last: it is in every form, so its default has to be decided once (waiting for the zone, or showing no marked day until it is known).
+
+## Later: a save pressed before the answer waits for it
+
+Not built into a release. Today a press that comes before the site's answer says the date is not right and sends nothing; one presses again. A first try is on `claude/site-today-wait`. The form it has to take, in the charges dialogs, the unit's charge and the shop's return:
+
+- Each opening of a dialog takes its own number, kept before the wait and compared after it: an answer for an earlier opening does nothing.
+- Closing the dialog clears the busy state.
+- `const d = await siteToday(); paidOn ??= d;`, so a day picked during the wait stays.
+- A time limit, after which the person is asked for the day.
+- A test each for: closed and opened for another record during the wait; an answer that never comes; a day picked during the wait.
