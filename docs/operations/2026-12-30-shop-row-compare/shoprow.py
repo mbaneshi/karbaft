@@ -3,7 +3,7 @@
 from outside, so that an old and a new build can be compared line by line.
 Made-up data only.
 
-    shoprow.py run  <repo> <dir with full, noshop, nobook> <out.json>
+    shoprow.py run  <repo> <dir with full, noshop, nobook> <out.json> [v0.18.52's karb]
     shoprow.py diff <old.json> <new.json>
 
 <repo> gives the packs; use the same one for both runs.
@@ -29,7 +29,7 @@ def port():
 
 
 class Site:
-    def __init__(self, repo, bin_, work, bale=False):
+    def __init__(self, repo, bin_, work, bale=False, sms=False):
         self.repo, self.bin = repo, bin_
         self.dir = tempfile.mkdtemp(dir=work)
         os.makedirs(self.dir + '/data')
@@ -39,6 +39,10 @@ class Site:
         text = f'data_dir = "{self.dir}/data"\nbind = "127.0.0.1:{self.port}"\nbase_url = "{self.url}/"\n'
         if bale:
             text += '[bale]\ntoken = "made-up"\napi_base = "http://127.0.0.1:9/"\n'
+        if sms:  # an SMS provider nobody answers: the alerts and phone steps appear
+            open(self.dir + '/smskey', 'w').write('made-up\n')
+            os.chmod(self.dir + '/smskey', 0o600)
+            text += f'[[sms]]\nprovider = "kavenegar"\nkey_file = "{self.dir}/smskey"\napi_base = "http://127.0.0.1:9/"\n'
         open(self.cfg, 'w').write(text)
         open(self.dir + '/vars', 'w', encoding='utf-8').write(VARS)
         self.pw = secrets.token_hex(16)
@@ -80,20 +84,27 @@ class Site:
         st, t = self.req('POST', '/v1/auth/login', {'username': 'probe', 'password': self.pw})
         assert st < 300, (st, t)
 
+    def setting(self, group, **over):
+        st, t = self.req('GET', f'/v1/settings/{group}')
+        assert st == 200, (group, st, t)
+        st, t = self.req('PUT', f'/v1/settings/{group}', {'value': {**t['value'], **over}, 'version': t['version']})
+        assert st < 300, (group, st, t)
+
     def down(self):
         self.p.terminate()
         self.p.wait(30)
         self.log.close()
 
-    def req(self, method, path, body=None):
+    def req(self, method, path, body=None, headers=None):
         r = urllib.request.Request(self.url + path, method=method,
                                    data=None if body is None else json.dumps(body).encode(),
-                                   headers={'content-type': 'application/json', 'origin': self.url})
+                                   headers={'content-type': 'application/json', 'origin': self.url, **(headers or {})})
         try:
             with self.o.open(r, timeout=60) as x:
                 st, t = x.status, x.read()
         except urllib.error.HTTPError as e:
             st, t = e.code, e.read()
+        self.raw = t.decode(errors='replace')
         try:
             t = json.loads(t)
         except Exception:
@@ -134,8 +145,14 @@ class Site:
             return self.clean(lines)
         return self.clean([st, t])
 
+    def stable(self, text):
+        """A body as sent, with only what differs between two sites replaced."""
+        names = self.names()
+        return UUID.sub(lambda m: names.get(m.group(0), '<id>'), text).replace(self.dir, '<dir>').replace(str(self.port), '<port>')
+
     def checklist(self, label):
         note(label, self.shape(self.req('GET', '/v1/onboarding')))
+        note(label + ' | bytes', self.stable(self.raw))
 
     def check(self, label):
         """The check before delivery, on a copy: an empty pack applied with a
@@ -152,6 +169,8 @@ class Site:
         json.dump(probe, open(pack + '/pack.json', 'w'))
         open(d + '/site.toml', 'w').write(open(self.cfg).read().replace(self.dir, d))
         shutil.copy(self.dir + '/vars', d + '/vars')
+        if os.path.exists(self.dir + '/smskey'):
+            shutil.copy(self.dir + '/smskey', d + '/smskey')
         out = self.cli('pack', 'apply', '--config', d + '/site.toml', '--pack', pack, '--vars', d + '/vars')
         lines = out.split('\n')
         at = lines.index('sample text still on the site:') if 'sample text still on the site:' in lines else len(lines)
@@ -269,7 +288,162 @@ def many(site, n=450):
     c.close()
 
 
-def run(repo, bins, out):
+def sms_steps(repo, full, work):
+    for pack in ('mobile-shop', 'salon'):
+        s = Site(repo, full, work, sms=True)
+        s.apply(pack)
+        s.up()
+        s.checklist(f'sms {pack} 0 as applied')
+        s.setting('notify', sms_phone='09120000000')
+        s.checklist(f'sms {pack} 1 owner mobile set')
+        s.cli('user', 'set-phone', 'probe', '09120000001', '--config', s.cfg)
+        s.checklist(f'sms {pack} 2 own phone verified')
+        s.setting('notify', sms_phone=None)
+        for m in ('shop', 'leads'):
+            note(f'sms {pack} | switch {m} off', s.shape(s.switch(m, False)))
+            s.checklist(f'sms {pack} 3 {m} off')
+        s.down()
+
+
+def upgrade(repo, full, old_release, work):
+    """A checklist half done on v0.18.52, then this program, then back."""
+    for pack in ('mobile-shop', 'restaurant'):
+        s = Site(repo, old_release, work, bale=True)
+        s.apply(pack)
+
+        def on(bin_, label, work_=None):
+            s.up(bin_)
+            s.checklist(f'upgrade {pack} {label} | on start')
+            if work_:
+                work_()
+                s.checklist(f'upgrade {pack} {label} | after the owner')
+            s.down()
+
+        ids = {}
+
+        def first():
+            for step in ('name', 'sample_text'):
+                note(f'upgrade {pack} 1 confirm {step}', s.shape(s.req('POST', f'/v1/onboarding/confirm/{step}')))
+            st, t = s.req('GET', '/v1/entities/shop_category?limit=1')
+            ids['cat'] = t['items'][0]['id']
+            ids['prod'] = s.create('shop_product', {'name': 'کالای خودم', 'slug': 'own', 'code': 'own', 'category': ids['cat'],
+                                                    'price_rial': 5000, 'in_stock': True, 'photos': [], 'description': '',
+                                                    'attributes': [], 'published': True})
+            ids['paid'] = s.create('shop_settings', {'key': 'site', 'on_delivery': True, 'card': False})
+
+        def second():
+            ids['way'] = s.create('shop_delivery_method', {'name': 'حضوری', 'price_rial': 0, 'position': 1, 'active': True})
+            note(f'upgrade {pack} 2 confirm contact', s.shape(s.req('POST', '/v1/onboarding/confirm/contact')))
+
+        def third():
+            s.change('shop_product', ids['prod'], published=False)
+
+        on(old_release, '1 v0.18.52', first)
+        on(full, '2 this program', second)
+        on(old_release, '3 back to v0.18.52', third)
+        on(full, '4 this program again')
+
+
+def languages(repo, full, work):
+    """A site whose own language is fa, en or pt, a shop and a dentist."""
+    for lang in ('fa', 'en', 'pt'):
+        for pack in ('mobile-shop', 'dental', 'restaurant'):
+            s = Site(repo, full, work)
+            d = s.dir + '/pack'
+            shutil.copytree(f'{repo}/packs/{pack}', d)
+            j = json.load(open(d + '/pack.json', encoding='utf-8'))
+            j['languages'] = {'base': lang, 'enabled': []}
+            json.dump(j, open(d + '/pack.json', 'w', encoding='utf-8'), ensure_ascii=False)
+            try:
+                s.cli('pack', 'apply', '--config', s.cfg, '--pack', d, '--vars', s.dir + '/vars')
+            except RuntimeError as e:
+                note(f'language {lang} {pack} | apply', str(e).replace(s.dir, '<dir>')[-300:])
+                continue
+            s.up()
+            s.checklist(f'language {lang} {pack}')
+            st, t = s.req('GET', '/v1/settings/languages')
+            note(f'language {lang} {pack} | site language', [st, t.get('value') if st == 200 else None])
+            for ask in ('fa', 'en', 'pt'):
+                st, t = s.req('GET', f'/v1/onboarding?lang={ask}', headers={'accept-language': ask})
+                note(f'language {lang} {pack} | asked in {ask}', s.stable(s.raw))
+            s.down()
+
+
+def twice(repo, full, work):
+    for pack in ('mobile-shop', 'restaurant', 'dental'):
+        for demo in (False, True):
+            s = Site(repo, full, work)
+            name = f'twice {pack} {"demo" if demo else "client"}'
+            for n in (1, 2):
+                out = s.apply(pack, demo=demo)
+                note(f'{name} | apply {n} output', s.stable(out).split('\n'))
+                s.up()
+                s.checklist(f'{name} | after apply {n}')
+                s.down()
+            s.check(name)
+
+
+def keys(repo, full, work):
+    """The public API's description and a key's tool list."""
+    for pack in ('mobile-shop', 'restaurant', 'showcase'):
+        s = Site(repo, full, work)
+        s.apply(pack, demo=pack == 'showcase')
+        s.up()
+        note(f'keys {pack} | mcp on', s.shape(s.switch('mcp', True)))
+        cmd = lambda input_: s.req('POST', '/v1/commands/mcp.key.create', input_)
+        st, listed = s.req('GET', '/v1/commands')
+        all_names = sorted(c['name'] for c in (listed if isinstance(listed, list) else listed['commands']))
+        def revoke(t):
+            st, r = s.req('POST', '/v1/commands/mcp.key.revoke', {'id': t['id']})
+            assert st == 200, (st, r)
+
+        allowed = []
+        for name in all_names:
+            st, t = cmd({'label': 'probe', 'api': [name]})
+            if st == 200:
+                allowed.append(name)
+                revoke(t)
+        note(f'keys {pack} | commands a plain HTTP key may hold', allowed)
+
+        def seen(label):
+            for n in range(0, len(allowed), 50):
+                st, t = cmd({'label': 'api', 'api': allowed[n:n + 50], 'unpublished': True})
+                assert st == 200, (st, t)
+                st, _ = s.req('GET', '/v1/api/openapi.json', headers={'authorization': 'Bearer ' + t['key']})
+                note(f'keys {pack} {label} | description {n // 50}', [st, s.stable(s.raw)])
+                revoke(t)
+            for kind, extra in (('published', {}), ('unpublished', {'unpublished': True})):
+                st, t = cmd({'label': kind, **extra})
+                assert st == 200, (st, t)
+                st, _ = s.req('POST', '/v1/mcp', {'jsonrpc': '2.0', 'id': 1, 'method': 'tools/list'},
+                              headers={'authorization': 'Bearer ' + t['key']})
+                note(f'keys {pack} {label} | tools {kind}', [st, s.stable(s.raw)])
+                revoke(t)
+            for path in ('/v1/commands', '/v1/schema', '/v1/modules'):
+                st, _ = s.req('GET', path)
+                note(f'keys {pack} {label} | signed in {path}', [st, s.stable(s.raw)])
+
+        seen('shop as applied')
+        note(f'keys {pack} | shop switched', s.shape(s.switch('shop', False)))
+        seen('shop off')
+        s.down()
+
+
+def timed(repo, full, work):
+    """The delivery check over a few thousand records, five times."""
+    s = Site(repo, full, work)
+    s.apply('mobile-shop', demo=True)
+    s.unsample()
+    many(s, 5000)
+    took = []
+    for n in range(5):
+        start = time.monotonic()
+        s.check(f'5000 products, run {n}')
+        took.append(time.monotonic() - start)
+    print('TIMED seconds', ' '.join(f'{t:.2f}' for t in took), flush=True)
+
+
+def run(repo, bins, out, old_release=None):
     work = tempfile.mkdtemp(prefix='shoprow-')
     full = f'{bins}/full'
     packs = ('mobile-shop', 'handicrafts', 'restaurant', 'salon', 'dental', 'showcase', 'professional')
@@ -373,7 +547,14 @@ def run(repo, bins, out):
             s.down()
         return go
 
+    scenario('languages', lambda: languages(repo, full, work))
+    scenario('twice', lambda: twice(repo, full, work))
+    scenario('keys', lambda: keys(repo, full, work))
+    scenario('timed', lambda: timed(repo, full, work))
     scenario('states', states)
+    scenario('sms', lambda: sms_steps(repo, full, work))
+    if old_release:
+        scenario('upgrade', lambda: upgrade(repo, full, old_release, work))
     scenario('owner saved one', own_edit)
     scenario('poison', poisoned)
     scenario('bulk', bulk)
@@ -413,6 +594,6 @@ def diff(a, b):
 
 if __name__ == '__main__':
     if sys.argv[1] == 'run':
-        run(*sys.argv[2:5])
+        run(*sys.argv[2:6])
     else:
         sys.exit(1 if diff(*sys.argv[2:4]) else 0)

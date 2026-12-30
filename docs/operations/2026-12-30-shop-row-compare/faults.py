@@ -22,5 +22,9 @@ elif which == 'G3':  # a state never reached
     sub(S + 'owner.rs', 'delivers && paid, missing)', 'delivers && paid && false, missing)')
 elif which == 'G4':  # the check blind for one type
     sub(S + 'category.rs', '#[schemars(extend("x-sample-text" = true))]\npub struct Category', 'pub struct Category')
+elif which == 'G6':  # the check reads one page of a type and stops
+    sub('crates/server/src/pack.rs', 'after = page["next"].as_str().map(str::to_owned);', 'after = page["next"].as_str().map(str::to_owned).filter(|_| false);')
+elif which == 'G7':  # the check skips a module that is switched off
+    sub('crates/server/src/pack.rs', '.flat_map(|m| m["entities"].as_array().into_iter().flatten())', '.filter(|m| m["enabled"] == true)\n        .flat_map(|m| m["entities"].as_array().into_iter().flatten())')
 else:
-    sys.exit('G1, G2, G3 or G4')
+    sys.exit('G1, G2, G3, G4, G6 or G7')

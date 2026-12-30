@@ -1,6 +1,8 @@
-# The row Shop: the comparison, prepared before the commit is named
+# The row Shop: the comparison
 
-The script asks one `karb` program from outside (the owner's checklist over HTTP, the check before delivery through `pack apply`) and writes the answers as JSON. Old is `dev` `52a085423`; its answers are in `old-52a085423.json` (339 observations; asked twice, no difference). Made-up data only.
+The result on the named commit is in `RESULT.md`. The script has grown since what follows was written: languages, a pack applied twice, a key's description and tools, the timed check, SMS steps, the upgrade (pass v0.18.52's program as a fourth argument), and the builds carry `mcp`. The old answers are now `old-54a933235.json`.
+
+The script asks one `karb` program from outside (the owner's checklist over HTTP, the check before delivery through `pack apply`) and writes the answers as JSON. Old is `dev` `52a085423`; its answers are in `old-54a933235.json` (339 observations; asked twice, no difference). Made-up data only.
 
 ## Run it on the new commit
 
@@ -13,7 +15,7 @@ In a checkout of the commit, with the dashboard built (`pnpm -C web/dashboard bu
 | `nobook` | `--no-default-features --features leads,shop,licenses,journeys,redirects,seo,aliases,studio,work` |
 
     python3 shoprow.py run <checkout of 52a085423> <folder> new.json
-    python3 shoprow.py diff old-52a085423.json new.json
+    python3 shoprow.py diff old-54a933235.json new.json
 
 Always give the checkout of `52a085423` as the first argument, so both runs read the same packs. A run takes about three and a half minutes.
 
@@ -42,4 +44,4 @@ Not asked: the `alerts` and `phone` steps (they need an SMS provider), and the m
 
 **8 observations differ, all from one case:** a site whose database has the shop on, opened by a build without the shop. The old program lists `first_product` (open), and the new one does not. Everything else is the same, line for line. It looks like a repair rather than a loss, but the builder and session 5 should know it is a change.
 
-Handover: docs/operations/2026-12-30-shop-row-compare/README.md | for: 5, contract-crate | run: python3 shoprow.py diff old-52a085423.json new.json
+Handover: docs/operations/2026-12-30-shop-row-compare/README.md | for: 5, contract-crate | run: python3 shoprow.py diff old-54a933235.json new.json
