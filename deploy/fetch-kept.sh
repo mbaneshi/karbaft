@@ -2,7 +2,7 @@
 # Fetches one pinned file for the image build and keeps it, so that a lost
 # build layer does not mean a new download.
 #
-#   fetch-kept <url> <sha256> <folder that is kept> [seconds to wait, 5400]
+#   fetch-kept.sh <url> <sha256> <folder that is kept> [seconds to wait, 5400]
 #
 # Prints the path of the file, whose sum is right. Everything else goes to
 # stderr. In deploy/Dockerfile the folder is a BuildKit cache mount.

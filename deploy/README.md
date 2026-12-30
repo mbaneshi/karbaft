@@ -826,7 +826,7 @@ A production deploy ships a tagged release and nothing else:
   a small change rebuilds only what changed. The caches live in the local
   builder; `docker builder prune` makes the next build cold again.
 - zig's archive (53 MB from ziglang.org) is kept in such a cache too
-  (`deploy/fetch-kept`): a lost layer does not fetch it again, a slow or
+  (`deploy/fetch-kept.sh`): a lost layer does not fetch it again, a slow or
   broken line goes on where it stopped, and its sum is checked at every
   build, and every two minutes the build says how much has come. One build
   waits `ZIG_WAIT` seconds for it (5400: the release has made its tag by

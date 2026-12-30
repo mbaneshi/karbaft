@@ -34,12 +34,12 @@ RUN apt-get update \
  && apt-get clean
 # The archive (53 MB) is kept in a BuildKit cache, so a lost layer does not
 # mean a new download, and a slow or broken line goes on where it stopped;
-# its sum is checked every time (deploy/fetch-kept). ZIG_WAIT: the seconds one
+# its sum is checked every time (deploy/fetch-kept.sh). ZIG_WAIT: the seconds one
 # build waits for the download before it ends red; the part fetched is kept.
 # 90 minutes: at 20 KB/s the file took 45 (v0.18.53), and a release has made
 # its tag before this build, so giving up early is worse than waiting. A line
 # that stands still is tried again after 30 s whatever this number is.
-COPY deploy/fetch-kept /usr/local/bin/fetch-kept
+COPY deploy/fetch-kept.sh /usr/local/bin/fetch-kept
 ARG ZIG_WAIT=5400
 RUN --mount=type=cache,id=karb-zig,target=/kept,sharing=locked set -eu; \
     case "$(uname -m)" in \

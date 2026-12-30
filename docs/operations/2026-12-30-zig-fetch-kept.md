@@ -4,7 +4,7 @@ Asked by 5 on 2026-12-30. The release build of v0.18.53 hung on one step of `dep
 
 ## What changed
 
-The step now calls `deploy/fetch-kept` with a BuildKit cache mount (`id=karb-zig`). The version, both sums and the one source are as they were.
+The step now calls `deploy/fetch-kept.sh` with a BuildKit cache mount (`id=karb-zig`). The version, both sums and the one source are as they were.
 
 1. **Kept.** The archive lies in the cache mount. When the layer is lost the step runs again and takes the kept copy without asking the network.
 2. **Tried again, continued, limited.** A line that stands still (under 1 KB/s for 30 s) or breaks off is tried again after 5 s and goes on where it stopped (`curl -C -`); the part lies in the same cache mount, so it also survives the build. Every two minutes one line says how much has come ("N bytes of <file> have come, S s of 5400"), so that a crawling line can be told from a hanging one. After `ZIG_WAIT` seconds (5400, a build argument) the step ends red: "waited 5400 s for <url> and have N bytes of it after T tries. The part is kept; the next build goes on from there."

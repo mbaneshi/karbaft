@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The test of deploy/fetch-kept, the step of deploy/Dockerfile that fetches
+# The test of deploy/fetch-kept.sh, the step of deploy/Dockerfile that fetches
 # zig: a made-up file of 3 MB from a server on this machine that can break
 # the line, stand still, or give another file.
 #
@@ -66,11 +66,11 @@ for _ in $(seq 50); do curl -fs -o /dev/null "$url" 2>/dev/null && break; sleep 
 fetch() {
 	rc=0
 	if [ "${docker:-}" = 1 ]; then
-		out=$(docker run --rm --network host -e FETCH_KEPT_SAYS=10 -v "$here/fetch-kept:/fetch-kept:ro" -v "$1:/kept" buildpack-deps:bookworm-curl \
+		out=$(docker run --rm --network host -e FETCH_KEPT_SAYS=10 -v "$here/fetch-kept.sh:/fetch-kept:ro" -v "$1:/kept" buildpack-deps:bookworm-curl \
 			sh /fetch-kept "$url" "$sha" /kept "${2:-60}" 2>"$work/err") || rc=$?
 		out=${out/#\/kept/$1}
 	else
-		out=$(FETCH_KEPT_SAYS=10 sh "$here/fetch-kept" "$url" "$sha" "$1" "${2:-60}" 2>"$work/err") || rc=$?
+		out=$(FETCH_KEPT_SAYS=10 sh "$here/fetch-kept.sh" "$url" "$sha" "$1" "${2:-60}" 2>"$work/err") || rc=$?
 	fi
 }
 ok() { if eval "$2"; then echo "  ok   $1"; else echo "  FAIL $1"; sed 's/^/       /' "$work/err" | tail -4; failed=1; fi; }
