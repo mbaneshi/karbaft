@@ -68,3 +68,35 @@ async fn a_stamp_written_before_the_data_does_not_stay() {
         assert_eq!(shape.unwrap(), left, "{first}");
     }
 }
+
+/// A site from before the stamps, or one that got only some of the triggers,
+/// has them all after a start.
+#[tokio::test]
+async fn a_start_makes_the_triggers_that_are_missing() {
+    let dir = tempfile::tempdir().unwrap();
+    let names = async |pool| -> Vec<String> {
+        sqlx::query_scalar(
+            "SELECT name FROM sqlite_master WHERE type = 'trigger' AND name GLOB '*_shape_*_1'
+             ORDER BY name",
+        )
+        .fetch_all(pool)
+        .await
+        .unwrap()
+    };
+    let (_, state) = build_app(Config::minimal(dir.path())).await.unwrap();
+    let all = names(&state.pool).await;
+    assert!(all.len() > 90 && all.len() % 3 == 0, "{}", all.len());
+    for left in [0, 4] {
+        for name in &all[left..] {
+            sqlx::query(sqlx::AssertSqlSafe(format!(
+                "DROP TRIGGER IF EXISTS {name}"
+            )))
+            .execute(&state.pool)
+            .await
+            .unwrap();
+        }
+        assert_eq!(names(&state.pool).await, all[..left]);
+        build_app(Config::minimal(dir.path())).await.unwrap();
+        assert_eq!(names(&state.pool).await, all, "{left} were left");
+    }
+}
