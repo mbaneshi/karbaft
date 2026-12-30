@@ -1,0 +1,10 @@
+use karb_core::config::Config;
+use karb_server::app::build_app;
+#[tokio::test]
+async fn twin() {
+    let dir = tempfile::tempdir().unwrap();
+    let (_, state) = build_app(Config::minimal(dir.path())).await.unwrap();
+    let list = state.commands.list();
+    let callers: Vec<String> = list.as_array().unwrap().iter().map(|c| { let n = c["name"].as_str().unwrap(); format!("{n} {:?}", state.commands.callers(n)) }).collect();
+    std::fs::write(std::env::var("TWIN").unwrap(), serde_json::to_string_pretty(&serde_json::json!({"list": list, "callers": callers})).unwrap()).unwrap();
+}

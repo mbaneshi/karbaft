@@ -1,0 +1,453 @@
+#![allow(dead_code, unused_imports)]
+//! #92 over HTTP, with the real Zibal adapter against an in-process gateway
+//! that answers like Zibal's sandbox: an end user buys a plan, the gateway
+//! calls back, the entitlement is granted once; receipts, refunds and the
+//! dashboard API. Most tests take the end user's subject from a stub
+//! source; `a_signed_in_member_buys_end_to_end` uses the real end-user
+//! sign-in (#91, a code by a recording SMS stand-in) and covers success,
+//! failure, cancel, duplicate callbacks and tampered amounts.
+//!
+//! Every test runs an isolated throwaway site in a temp dir against the
+//! in-process gateway with the sandbox merchant: no real gateway, no real
+//! money, no real balances.
+
+use async_trait::async_trait;
+use axum::{
+    Json, Router,
+    body::Body,
+    extract::State,
+    http::{HeaderMap, Request, Response, StatusCode, header},
+    routing::post,
+};
+use http_body_util::BodyExt;
+use karb_core::{
+    auth::create_user,
+    capability::{Capabilities, CapabilityError, SmsProvider},
+    config::{Config, EndUsersConfig},
+    module::Module,
+    site::SiteModule,
+};
+use karb_provider_zibal::{SANDBOX_MERCHANT, Zibal};
+use karb_server::app::{AppState, build_app_with};
+use karb_server::plans::SubjectSource;
+use serde_json::{Value, json};
+use std::collections::HashMap;
+use std::sync::atomic::{AtomicI64, AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+use tower::ServiceExt;
+
+// ------------------------------------------------- a sandbox-like gateway
+
+#[derive(Clone, Debug)]
+struct Payment {
+    amount: i64,
+    order_id: String,
+    /// Zibal's inquiry status: -1 waiting, 2 paid, 1 verified, 3 cancelled.
+    status: i64,
+    /// What the gateway reports as paid (a test may make it differ).
+    paid: i64,
+}
+
+#[derive(Clone, Default)]
+struct Sandbox {
+    payments: Arc<Mutex<HashMap<i64, Payment>>>,
+    next: Arc<AtomicI64>,
+    verifies: Arc<AtomicUsize>,
+}
+
+impl Sandbox {
+    fn with(&self, track: &str, f: impl FnOnce(&mut Payment)) {
+        let id: i64 = track.parse().unwrap();
+        f(self.payments.lock().unwrap().get_mut(&id).unwrap());
+    }
+    fn pay(&self, track: &str) {
+        self.with(track, |p| p.status = 2);
+    }
+}
+
+fn merchant_ok(body: &Value) -> bool {
+    body["merchant"] == SANDBOX_MERCHANT
+}
+
+async fn z_request(State(s): State<Sandbox>, Json(b): Json<Value>) -> Json<Value> {
+    if !merchant_ok(&b) {
+        return Json(json!({"result": 102, "message": "merchant یافت نشد."}));
+    }
+    let amount = b["amount"].as_i64().unwrap_or(0);
+    if amount < 1_000 {
+        return Json(json!({"result": 105, "message": "amount بایستی بزرگتر از 1,000 ریال باشد."}));
+    }
+    let id = 15_966_442_233_000 + s.next.fetch_add(1, Ordering::SeqCst);
+    s.payments.lock().unwrap().insert(
+        id,
+        Payment {
+            amount,
+            order_id: b["orderId"].as_str().unwrap_or("").to_owned(),
+            status: -1,
+            paid: amount,
+        },
+    );
+    Json(json!({"trackId": id, "result": 100, "message": "success"}))
+}
+
+fn settled(id: i64, p: &Payment) -> Value {
+    json!({"paidAt": "2026-12-07T13:43:01.053000", "amount": p.paid, "result": 100,
+           "status": 1, "refNumber": 12000 + id % 1000, "cardNumber": "62741****44",
+           "orderId": p.order_id, "message": "success"})
+}
+
+async fn z_verify(State(s): State<Sandbox>, Json(b): Json<Value>) -> Json<Value> {
+    s.verifies.fetch_add(1, Ordering::SeqCst);
+    if !merchant_ok(&b) {
+        return Json(json!({"result": 102}));
+    }
+    let id = b["trackId"].as_i64().unwrap_or(0);
+    let mut m = s.payments.lock().unwrap();
+    let Some(p) = m.get_mut(&id) else {
+        return Json(json!({"result": 203, "message": "trackId نامعتبر می‌باشد."}));
+    };
+    Json(match p.status {
+        2 => {
+            p.status = 1;
+            settled(id, p)
+        }
+        1 => json!({"result": 201, "message": "قبلا تایید شده"}),
+        _ => {
+            json!({"result": 202, "status": 3, "message": "سفارش پرداخت نشده یا ناموفق بوده است."})
+        }
+    })
+}
+
+async fn z_inquiry(State(s): State<Sandbox>, Json(b): Json<Value>) -> Json<Value> {
+    let id = b["trackId"].as_i64().unwrap_or(0);
+    let m = s.payments.lock().unwrap();
+    let Some(p) = m.get(&id) else {
+        return Json(json!({"result": 203}));
+    };
+    let mut v = settled(id, p);
+    v["status"] = json!(p.status);
+    if p.status == -1 {
+        v["amount"] = json!(p.amount);
+    }
+    Json(v)
+}
+
+async fn sandbox() -> (url::Url, Sandbox) {
+    let s = Sandbox::default();
+    let app = Router::new()
+        .route("/v1/request", post(z_request))
+        .route("/v1/verify", post(z_verify))
+        .route("/v1/inquiry", post(z_inquiry))
+        .with_state(s.clone());
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+    (format!("http://{addr}/").parse().unwrap(), s)
+}
+
+// ------------------------------------------------- the site
+
+/// Test stand-in for end-user sign-in (#91): the subject is a header.
+struct HeaderSubject;
+
+#[async_trait]
+impl SubjectSource for HeaderSubject {
+    async fn subject(&self, headers: &HeaderMap) -> Option<String> {
+        headers
+            .get("x-test-subject")
+            .and_then(|v| v.to_str().ok())
+            .map(str::to_owned)
+    }
+}
+
+struct T {
+    app: Router,
+    state: AppState,
+    gateway: Sandbox,
+    cookie: String,
+    _dir: tempfile::TempDir,
+}
+
+/// Records sign-in codes instead of sending them.
+#[derive(Default)]
+struct Sms {
+    sent: Mutex<Vec<String>>,
+}
+
+#[async_trait]
+impl SmsProvider for Sms {
+    fn id(&self) -> &'static str {
+        "test"
+    }
+    async fn send(&self, _to: &str, text: &str) -> Result<String, CapabilityError> {
+        let mut s = self.sent.lock().unwrap();
+        s.push(text.to_owned());
+        Ok(format!("m{}", s.len()))
+    }
+}
+
+async fn setup() -> T {
+    setup_with(None).await
+}
+
+/// With `sms`, `[end_users]` is on and the buyer is whoever signs in;
+/// without it, the stub header source stands in for sign-in.
+async fn setup_with(sms: Option<Arc<Sms>>) -> T {
+    let dir = tempfile::tempdir().unwrap();
+    let (base, gateway) = sandbox().await;
+    let zibal = Zibal::new(SANDBOX_MERCHANT.into(), base, Duration::from_secs(5)).unwrap();
+    let mut caps = Capabilities::default().with_payments(Arc::new(zibal));
+    let mut config = Config::minimal(dir.path());
+    if let Some(sms) = &sms {
+        caps = caps.with_sms(sms.clone());
+        config.end_users = Some(EndUsersConfig::default());
+    }
+    let modules: Vec<Box<dyn Module>> = vec![Box::new(SiteModule)];
+    let (app, state) = build_app_with(config, modules, caps).await.unwrap();
+    if sms.is_none() {
+        assert!(state.plans.set_subjects(Arc::new(HeaderSubject)));
+    } else {
+        // Sign-in is attached already; a second source is refused.
+        assert!(!state.plans.set_subjects(Arc::new(HeaderSubject)));
+    }
+    create_user(&state.pool, "admin", "pw-123456", "admin")
+        .await
+        .unwrap();
+    let mut t = T {
+        app,
+        state,
+        gateway,
+        cookie: String::new(),
+        _dir: dir,
+    };
+    let res = send(
+        &t,
+        "POST",
+        "/v1/auth/login",
+        &[],
+        Some(json!({"username": "admin", "password": "pw-123456"})),
+    )
+    .await;
+    assert_eq!(res.status(), StatusCode::NO_CONTENT);
+    t.cookie = res.headers()[header::SET_COOKIE]
+        .to_str()
+        .unwrap()
+        .split(';')
+        .next()
+        .unwrap()
+        .to_owned();
+    t
+}
+
+async fn send(
+    t: &T,
+    method: &str,
+    uri: &str,
+    headers: &[(&str, &str)],
+    body: Option<Value>,
+) -> Response<Body> {
+    let mut b = Request::builder().method(method).uri(uri);
+    for (k, v) in headers {
+        b = b.header(*k, *v);
+    }
+    let req = match body {
+        Some(v) => b
+            .header(header::CONTENT_TYPE, "application/json")
+            .body(Body::from(v.to_string()))
+            .unwrap(),
+        None => b.body(Body::empty()).unwrap(),
+    };
+    t.app.clone().oneshot(req).await.unwrap()
+}
+
+async fn owner(t: &T, method: &str, uri: &str, body: Option<Value>) -> (StatusCode, Value) {
+    let res = send(t, method, uri, &[("cookie", &t.cookie)], body).await;
+    let status = res.status();
+    let bytes = res.into_body().collect().await.unwrap().to_bytes();
+    (
+        status,
+        serde_json::from_slice(&bytes).unwrap_or(Value::Null),
+    )
+}
+
+async fn text(res: Response<Body>) -> String {
+    String::from_utf8(res.into_body().collect().await.unwrap().to_bytes().to_vec()).unwrap()
+}
+
+fn location(res: &Response<Body>) -> String {
+    res.headers()[header::LOCATION].to_str().unwrap().to_owned()
+}
+
+async fn create_plan(t: &T) {
+    let (s, plan) = owner(
+        t,
+        "POST",
+        "/v1/plans",
+        Some(
+            json!({"slug": "pro", "name": "حرفه‌ای", "description": "برای تیم‌ها",
+                    "price_rial": 1_500_000, "duration_days": 30,
+                    "quotas": {"storage_bytes": 10_000_000_000i64}}),
+        ),
+    )
+    .await;
+    assert_eq!(s, StatusCode::OK, "{plan}");
+    assert_eq!(plan["version"], 1);
+}
+
+/// Buys `pro` as `subject`; returns the gateway track id.
+async fn buy(t: &T, subject: &str) -> String {
+    let res = send(
+        t,
+        "POST",
+        "/plans/pro/buy",
+        &[
+            ("x-test-subject", subject),
+            ("sec-fetch-site", "same-origin"),
+        ],
+        None,
+    )
+    .await;
+    assert_eq!(res.status(), StatusCode::SEE_OTHER);
+    let to = location(&res);
+    let track = to.rsplit('/').next().unwrap().to_owned();
+    assert!(to.ends_with(&format!("/start/{track}")), "{to}");
+    track
+}
+
+async fn callback(t: &T, track: &str) -> String {
+    let res = send(
+        t,
+        "GET",
+        &format!("/pay/callback?trackId={track}&success=1&status=2"),
+        &[],
+        None,
+    )
+    .await;
+    assert_eq!(res.status(), StatusCode::SEE_OTHER);
+    location(&res)
+}
+
+async fn entitlements(t: &T) -> i64 {
+    sqlx::query_scalar("SELECT COUNT(*) FROM entitlement")
+        .fetch_one(&t.state.pool)
+        .await
+        .unwrap()
+}
+
+
+// ---- the twin: one made-up scenario, everything it answers and writes, raw.
+async fn rows(t: &T, table: &str, tail: &str) -> Value {
+    let cols: Vec<String> = sqlx::query_scalar("SELECT name FROM pragma_table_info(?) ORDER BY name")
+        .bind(table).fetch_all(&t.state.pool).await.unwrap();
+    assert!(!cols.is_empty(), "{table}");
+    let cols: Vec<_> = cols.iter().filter(|c| !c.contains("hash")).map(|c| format!("'{c}', \"{c}\"")).collect();
+    let sql = format!("SELECT json_object({}) FROM {table} {tail}", cols.join(","));
+    let r: Vec<String> = sqlx::query_scalar(sqlx::AssertSqlSafe(sql)).fetch_all(&t.state.pool).await.unwrap();
+    r.iter().map(|s| serde_json::from_str::<Value>(s).unwrap()).collect()
+}
+
+async fn state(t: &T, from: i64) -> Value {
+    let events = rows(t, "event_log", &format!("WHERE seq > {from} ORDER BY seq")).await;
+    let events: Value = events.as_array().unwrap().iter().cloned().map(|mut e| { e.as_object_mut().unwrap().remove("seq"); e }).collect();
+    json!({
+        "events": events,
+        "audit": rows(t, "audit", "ORDER BY rowid").await,
+        "wallet": rows(t, "wallet", "").await,
+        "ledger": rows(t, "ledger_entry", "ORDER BY id").await,
+        "holds": rows(t, "wallet_hold", "ORDER BY id").await,
+        "intents": rows(t, "payment_intent", "ORDER BY rowid").await,
+        "plans": rows(t, "plan", "ORDER BY rowid").await,
+        "purchases": rows(t, "plan_purchase", "ORDER BY rowid").await,
+        "entitlements": rows(t, "entitlement", "ORDER BY rowid").await,
+        "jobs": rows(t, "job_once", "ORDER BY rowid").await,
+    })
+}
+
+async fn topup(t: &T, amount: i64) -> (Value, String) {
+    let (s, v) = owner(t, "POST", "/v1/wallet/topup", Some(json!({"amount_rial": amount}))).await;
+    let track = v["track_id"].as_str().unwrap_or("").to_owned();
+    (json!([s.as_u16(), v]), track)
+}
+
+#[tokio::test]
+async fn twin() {
+    use karb_core::{auth::{Actor, ActorKind}, ctx::Ctx, wallet};
+    let t = setup().await;
+    let from: i64 = sqlx::query_scalar("SELECT MAX(seq) FROM event_log").fetch_one(&t.state.pool).await.unwrap();
+    let mut said = Vec::new();
+    // A top-up: asked, paid, credited; the callback again credits nothing.
+    let (a, track) = topup(&t, 500_000).await;
+    t.gateway.pay(&track);
+    said.push(json!(["topup", a, callback(&t, &track).await, callback(&t, &track).await]));
+    // Three that fail: not paid, another amount, too small to ask.
+    let (a, track) = topup(&t, 700_000).await;
+    said.push(json!(["topup unpaid", a, callback(&t, &track).await]));
+    let (a, track) = topup(&t, 800_000).await;
+    t.gateway.with(&track, |p| { p.status = 2; p.paid = 10_000; });
+    said.push(json!(["topup mismatch", a, callback(&t, &track).await]));
+    said.push(json!(["topup small", topup(&t, 5).await.0, topup(&t, -5).await.0]));
+    // A plan: bought, then refunded: too much, right, twice.
+    create_plan(&t).await;
+    let track = buy(&t, "s-1").await;
+    t.gateway.pay(&track);
+    said.push(json!(["buy", callback(&t, &track).await]));
+    let (_, list) = owner(&t, "GET", "/v1/plans/purchases", None).await;
+    let id = list["items"][0]["id"].as_str().unwrap().to_owned();
+    for amount in [1_500_001, 1_000_000, 1_000_000] {
+        let uri = format!("/v1/plans/purchases/{id}/refund");
+        let (s, v) = owner(&t, "POST", &uri, Some(json!({"amount_rial": amount, "note": "n-1"}))).await;
+        said.push(json!(["refund", amount, s.as_u16(), v]));
+    }
+    // Two holds: the first runs out by its own job, the second by the sweep.
+    let meter = Ctx::system(Actor::job(&[]));
+    let w = wallet::WalletCtx::new(&t.state.pool, &meter);
+    wallet::hold(&w, "sms.send", "h-1", 40_000).await.unwrap();
+    wallet::hold(&w, "sms.send", "h-2", 60_000).await.unwrap();
+    said.push(json!(["held", wallet::status(&t.state.pool).await.unwrap()]));
+    let old = "2020-01-01T00:00:00.000Z";
+    sqlx::query("UPDATE wallet_hold SET expires_at = ? WHERE ref = 'h-1'").bind(old).execute(&t.state.pool).await.unwrap();
+    sqlx::query("UPDATE job_once SET run_at = ? WHERE id = (SELECT id FROM job_once WHERE command = 'wallet.hold.expire' ORDER BY rowid LIMIT 1)").bind(old).execute(&t.state.pool).await.unwrap();
+    for _ in 0..200 {
+        t.state.jobs.run_due().await.unwrap();
+        let open: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM wallet_hold WHERE state = 'open'").fetch_one(&t.state.pool).await.unwrap();
+        if open == 1 { break; }
+        tokio::time::sleep(Duration::from_millis(25)).await;
+    }
+    said.push(json!(["ran out", wallet::status(&t.state.pool).await.unwrap()]));
+    sqlx::query("UPDATE wallet_hold SET expires_at = ? WHERE ref = 'h-2'").bind(old).execute(&t.state.pool).await.unwrap();
+    // Who may: every money command, by every kind of caller.
+    let (admin,): (String,) = sqlx::query_as("SELECT id FROM users WHERE username = 'admin'").fetch_one(&t.state.pool).await.unwrap();
+    let who = |kind, perms: &[&str]| Actor { sub: admin.clone(), username: "admin".into(), perms: perms.iter().map(|p| p.to_string()).collect(), kind };
+    let owner_ = who(ActorKind::Human, &["*:*"]);
+    let actors = [
+        ("person without rights", who(ActorKind::Human, &[])),
+        ("person with wallet:system", who(ActorKind::Human, &["wallet:system", "payment:system"])),
+        ("agent", Actor::agent_for(&owner_)),
+        ("visitor", who(ActorKind::Visitor, &["*:*"])),
+        ("job without rights", Actor::job(&[])),
+        ("owner", owner_.clone()),
+        ("job", Actor::job(&["wallet:system", "payment:system", "plans:write", "plans:refund", "wallet:topup"])),
+    ];
+    let calls = [
+        ("wallet.topup_request", json!({"amount_rial": 300_000})),
+        ("payment.reconcile", json!({})),
+        ("wallet.hold.expire", json!({"id": 1})),
+        ("wallet.hold.sweep", json!({})),
+        ("plans.save", json!({"slug": "two", "name": "دو", "price_rial": 20_000, "duration_days": 1})),
+        ("plans.refund", json!({"purchase_id": id, "amount_rial": 1})),
+    ];
+    for (name, input) in &calls {
+        let callers = t.state.commands.callers(name);
+        said.push(json!(["callers", name, format!("{callers:?}")]));
+        for (label, actor) in &actors {
+            let out = t.state.commands.run(&Ctx::system(actor.clone()), name, input.clone()).await;
+            said.push(json!([name, label, format!("{out:?}")]));
+        }
+    }
+    said.push(json!(["end", wallet::status(&t.state.pool).await.unwrap()]));
+    let (s, v) = owner(&t, "GET", "/v1/wallet", None).await;
+    said.push(json!(["GET wallet", s.as_u16(), v]));
+    let out = json!({"said": said, "stored": state(&t, from).await});
+    std::fs::write(std::env::var("TWIN").unwrap(), serde_json::to_string_pretty(&out).unwrap()).unwrap();
+}
