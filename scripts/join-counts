@@ -26,6 +26,11 @@ It does NOTHING, and names the place, when a conflict is in something else: anot
 file; lines of these files that are not such a number, row or list; the page's text,
 when the other side changed it against the base; a row the other side added or removed.
 
+It stops RED before it touches anything when one side took a guard's constant out
+(architecture.rs's circle, any constant of debt_guard.rs) and no commit of that side
+says so: it prints "removed by <branch>: NAME". The word is a line in a commit message
+of the side that removes it, as with a rise:  Removes: <NAME>: why
+
 It stops RED, and puts every file back as the merge left it, when a guarded number of
 the joined tree is
   - new on one side only (a guard or a row the other side does not have) and not
@@ -56,6 +61,7 @@ KNOWN = (ARCH, DEBT, LEAVES)
 CONST = re.compile(r"\s*(?:pub )?const ([A-Z][A-Z0-9_]*): usize = ([0-9_]+);\s*$")
 ROW = re.compile(r"\| (.+?) \| (.*) \| ([\d,]+) \| (\d+|–) \| (\d+|–) \|\s*$")
 LIST = re.compile(r"- \*\*(.+?)\*\* (.*)$")
+REMOVES = re.compile(r"\s*Removes:\s+([A-Z][A-Z0-9_]*)\b")
 RAISES = re.compile(r"\s*Raises:\s+(\S+)\s+([\d,_]+)\s*->\s*([\d,_]+)")
 SENTINEL = 7_000_001  # a number no guard can count, to find which message is whose
 
@@ -325,6 +331,25 @@ def main():
     names = {b: b[:9] if n in ("", "undefined") else n for b, n in names.items()}
     parent = all_numbers(lambda path: git("show", f"HEAD:{path}", ok=True))
     others = {b: all_numbers(lambda path, b=b: git("show", f"{b}:{path}", ok=True)) for b in joined}
+    # A guard must not disappear silently: a constant one side took out needs a line
+    # `Removes: NAME: why` in a commit of that side. Nothing is touched before it is there.
+    silent = []
+    for b in ["HEAD", *joined]:
+        base = git("merge-base", "HEAD", joined[0] if b == "HEAD" else b).strip()
+        had = all_numbers(lambda path, base=base: git("show", f"{base}:{path}", ok=True))
+        has = parent if b == "HEAD" else others[b]
+        said = {m[1] for m in map(REMOVES.match, git("log", "--format=%B", f"{base}..{b}").splitlines()) if m}
+        for name in sorted(k for k in had if k not in has and not k.startswith("leaves:")):
+            who = "HEAD" if b == "HEAD" else names[b]
+            if name in said:
+                print(f"join-counts: removed by {who}: {name} (its commit says so)")
+            else:
+                silent.append(f"  removed by {who}: {name}")
+    if silent:
+        print("join-counts: RED, a guard's constant is taken out without a word; nothing touched:")
+        print("\n".join(silent))
+        print("The side that removes it says so in a commit: `Removes: <NAME>: why`.")
+        return 1
     if dry:
         print(f"join-counts: {', '.join(unmerged)} conflict only in what is counted; "
               f"would count again on the tree joined with {', '.join(names.values())}")

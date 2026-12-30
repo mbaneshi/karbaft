@@ -11,14 +11,15 @@ In a checkout where `git merge` has stopped, `scripts/join-counts`:
    - `crates/core/tests/debt_guard.rs`: any `const NAME: usize = N;`;
    - `docs/architecture/LEAVES.md`: rows of the table, and under "## Files" the list of files of a row.
    Any other file still in conflict, any other line of these files, the page's text when the other side changed it against the base, a row the other side added or removed: it does nothing, names the place, exit 2.
-2. counts on the joined tree with the guards as they are. No side's number is taken (two sides that both lowered a number give a third). `UPDATE_LEAVES=1 scripts/boundary-check` writes the table. A constant in conflict is first given a number no guard can count, so the guard's own message about it ("N, 7000001 listed") says what it counts, and N is written.
-3. joins the lists of files three ways, row by row, from the three versions git kept: HEAD's list, without what the other side took out, with what it put in, each new file after the one it follows on the side that added it. A file is never put into a row by guessing.
-4. is red, and puts every file back as the merge left it, when a guarded number of the joined tree is
-   - new on one side only (a guard or a row the other side does not have) and not exactly what that side wrote. Exactly that number passes: it has no other side to be above, and the guard holds it to what it counts in step 5; or
+2. looks for a guard's constant that one side took out (the circle, any constant of `debt_guard.rs`). It prints `removed by <branch>: NAME`, and is red, touching nothing, until a commit of that side says so in its message: `Removes: NAME: why`. A guard never disappears silently.
+3. counts on the joined tree with the guards as they are. No side's number is taken (two sides that both lowered a number give a third). `UPDATE_LEAVES=1 scripts/boundary-check` writes the table. A constant in conflict is first given a number no guard can count, so the guard's own message about it ("N, 7000001 listed") says what it counts, and N is written.
+4. joins the lists of files three ways, row by row, from the three versions git kept: HEAD's list, without what the other side took out, with what it put in, each new file after the one it follows on the side that added it. A file is never put into a row by guessing.
+5. is red, and puts every file back as the merge left it, when a guarded number of the joined tree is
+   - new on one side only (a guard or a row the other side does not have) and not exactly what that side wrote. Exactly that number passes: it has no other side to be above, and the guard holds it to what it counts in step 6; or
    - above both parents' numbers (it prints both and the joined one): 13's rule, a rise needs its own `Raises:` line and the founder; or
    - above HEAD's number plus what the joined branch declared for it since it left HEAD's history: 5's rule. It says by how much and which branch.
-5. runs `scripts/boundary-check` once more without `UPDATE_LEAVES`. Anything but green is red, files put back: a red guard is a finding about the join, and a guard that was not built or did not run has counted nothing. `scripts/boundary-check` prints `FAIL name` for a red guard but only an error and exit 1 for one that rustc cannot build, or when rustc is missing; so the script trusts a run only when every guard it lists answered `ok` or `FAIL` and the exit code agrees. The first run, with the made-up numbers, may be red only through the guards of the constants in conflict. Red too when a guard does not say its count, or when a number both sides have is missing from what was written.
-6. prints what it wrote, which files came into which row from the other side, and the `Raises:` lines for numbers above HEAD's. It does not stage, commit, merge or push. `scripts/boundary-rises` and `scripts/test-ci-features` are for the one who joins to run after it.
+6. runs `scripts/boundary-check` once more without `UPDATE_LEAVES`. Anything but green is red, files put back: a red guard is a finding about the join, and a guard that was not built or did not run has counted nothing. `scripts/boundary-check` prints `FAIL name` for a red guard but only an error and exit 1 for one that rustc cannot build, or when rustc is missing; so the script trusts a run only when every guard it lists answered `ok` or `FAIL` and the exit code agrees. The first run, with the made-up numbers, may be red only through the guards of the constants in conflict. Red too when a guard does not say its count, or when a number both sides have is missing from what was written.
+7. prints what it wrote, which files came into which row from the other side, and the `Raises:` lines for numbers above HEAD's. It does not stage, commit, merge or push. `scripts/boundary-rises` and `scripts/test-ci-features` are for the one who joins to run after it.
 
 No counter and no guard is changed; the script only calls them. It needs `rustc`, not cargo, and takes a few seconds.
 
@@ -31,7 +32,7 @@ No counter and no guard is changed; the script only calls them. It needs `rustc`
 
 ## The test
 
-`scripts/test-join-counts` makes a throwaway copy of the checkout and seven joins, counted by the real guards (about a minute here), 28 checks:
+`scripts/test-join-counts` makes a throwaway copy of the checkout and eight joins, counted by the real guards (about a minute and a half here), 34 checks:
 
 | Join | Made up | Expected, and so it is |
 |---|---|---|
@@ -42,6 +43,9 @@ No counter and no guard is changed; the script only calls them. It needs `rustc`
 | the lists of files | each branch adds a new file to the row "Stays: kernel" | exit 0; both files stand in that row and in no other; the guards are green |
 | a guard that cannot be built | the join before, only `LEAVES.md` in conflict, the guards' programs deleted and rustc out of `PATH` | exit 1; "a guard was not built or did not run"; every file as the merge left it |
 | a constant only one side brings | one branch adds a guard with its own constant, both move the circle | exit 0; the constant is what its branch wrote; the circle is the third number; the guards are green |
+| a guard's constant taken out | a branch removes a guard with its constant, first without a word, then with `Removes:` in its commit | without: exit 1, "removed by eight-b: MADE_UP_GUARD", no file touched; with: exit 0, it still says who removed it, the guards are green |
+
+The eighth is 5's rule of 30 December; with the script as it was, the removal passed without a word. 13 tried the seventh's repair (`7eab9287c`) on the join it had refused: ten seconds, every number right.
 
 The seventh is 13's finding at the join of v0.18.53 (30 December): `leads` brought a new constant, `OLD_CREATION_HOOKS = 19`, and the script read it as a rise from 0 and refused the join. With the script as it was, the seventh join is red.
 
