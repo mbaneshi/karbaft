@@ -14,7 +14,7 @@ use crate::money::Currency;
 use crate::text::Lang;
 use crate::types::phone::{Country, local_mobile};
 use crate::validate::{keyword_code, normalize_strings};
-use anyhow::anyhow;
+use anyhow::{Context, anyhow};
 use schemars::JsonSchema;
 use serde::{Serialize, de::DeserializeOwned};
 use serde_json::{Value, json};
@@ -211,7 +211,7 @@ pub async fn store_country(pool: &SqlitePool, country: Country, sms: bool) -> an
         r#"INSERT INTO settings ("group", value, version) VALUES ('country', ?, 1)
            ON CONFLICT("group") DO UPDATE SET value = excluded.value"#,
     )
-    .bind(serde_json::json!({"code": "PT", "sms": sms}).to_string())
+    .bind(serde_json::json!({"code": country, "sms": sms}).to_string())
     .execute(pool)
     .await?;
     Ok(())
@@ -222,13 +222,13 @@ async fn country_row(conn: &mut SqliteConnection) -> anyhow::Result<Option<Value
         sqlx::query_scalar(r#"SELECT value FROM settings WHERE "group" = 'country'"#)
             .fetch_optional(&mut *conn)
             .await?;
-    Ok(row.and_then(|v| serde_json::from_str(&v).ok()))
+    Ok(row.map(|v| serde_json::from_str(&v).unwrap_or_default()))
 }
 
 pub async fn country_in(conn: &mut SqliteConnection) -> anyhow::Result<Country> {
     Ok(match country_row(conn).await? {
-        Some(v) if v["code"] == "PT" => Country::Pt,
-        _ => Country::Ir,
+        Some(v) => serde_json::from_value(v["code"].clone()).context("unknown stored country")?,
+        None => Country::Ir,
     })
 }
 
