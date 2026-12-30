@@ -27,10 +27,16 @@ between the two saves.
 
 ## Who takes the connection
 
-`connections_taken_by_modules_may_only_fall` counts 431 places (`.conn()` in
-the modules' source, tests apart).
+Two guards, side by side, over the modules' source, tests apart. Both may only
+fall.
 
-Where they go is counted by a second, rougher script (408 places; it stops at
+- 431 places take the connection directly (`.conn()`).
+- 398 calls go to functions declared to take a connection or a pool, passing one
+  through included. Found by name, so it is not exact: a helper renamed to a
+  common name (`load`, `get`) would drop out of it, and a method of the same
+  name elsewhere adds to it. The guard says so in its own text.
+
+Where the `.conn()` places go is counted by a second, rougher script (408 places; it stops at
 a file's first test module):
 
 - 170: the module's own SQL (`execute`, `fetch…`). They fall with the SQL.

@@ -22,6 +22,7 @@
 mod code_only;
 
 use code_only::code_only as lex;
+use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
 // --- the numbers ---------------------------------------------------------
@@ -35,6 +36,16 @@ const MODULE_RAW_QUERIES: usize = 362;
 /// (`.conn()`). Each hands the database itself to a module or to a kernel
 /// function that wants it, so none of them could stand on another store.
 const MODULE_CONNECTIONS_TAKEN: usize = 431;
+/// Calls in the modules' source of functions (the kernel's or a module's) that
+/// are declared to take a connection or a pool, passing one through included,
+/// so that moving `.conn()` into a helper moves nothing out of sight.
+/// **Not exact: read it as a trend, not as a total.** Calls are found by
+/// name. It can miss: a name also declared without a connection (`new`, `get`,
+/// `load`) is left out, so renaming a helper to such a name would hide it; so
+/// are a method of a type that keeps a pool, a closure, a call a macro builds,
+/// and sqlx's own `execute` and `fetch…`, which the raw query count holds. It
+/// can add: another type's method of the same name is counted too.
+const MODULE_CALLS_THAT_TAKE_A_CONNECTION: usize = 398;
 /// Lines of a module's production code that build an `Actor`, call one of its
 /// makers or write one of its fields: who acts comes from the kernel.
 const ACTOR_LINES_IN_MODULES: usize = 0;
@@ -291,6 +302,92 @@ fn module_connections_taken() -> usize {
         }
     }
     n
+}
+
+/// `(name, takes a connection or a pool)` for every function declared in `code`.
+fn declared_fns(code: &str) -> Vec<(String, bool)> {
+    let word = |c: char| c.is_ascii_alphanumeric() || c == '_';
+    let mut out = Vec::new();
+    for (at, _) in code.match_indices("fn ") {
+        if code[..at].ends_with(word) {
+            continue;
+        }
+        let rest = &code[at + 3..];
+        let name: String = rest.chars().take_while(|c| word(*c)).collect();
+        // The signature ends where the body starts, or at a `;` in a trait.
+        let end = rest.find(['{', ';']).unwrap_or(rest.len());
+        let signature = &rest[..end];
+        let parameters = signature.split(") ->").next().unwrap_or(signature);
+        let takes = ["SqliteConnection", "SqlitePool", "Executor", "Acquire"];
+        if !name.is_empty() {
+            out.push((name, takes.iter().any(|t| parameters.contains(t))));
+        }
+    }
+    out
+}
+
+/// Calls of one of `names` in `code`: the name, then `(` or `::<`.
+fn calls_of(code: &str, names: &BTreeSet<String>) -> usize {
+    let word = |c: char| c.is_ascii_alphanumeric() || c == '_';
+    let mut n = 0;
+    for name in names {
+        for (at, _) in code.match_indices(name.as_str()) {
+            let before = &code[..at];
+            let after = &code[at + name.len()..];
+            let call = after.starts_with('(') || after.starts_with("::<");
+            // `Box::pin` is not a module's `pin`.
+            let call = call && !before.ends_with("Box::");
+            if call && !before.ends_with(word) && !before.ends_with("fn ") {
+                n += 1;
+            }
+        }
+    }
+    n
+}
+
+fn module_calls_that_take_a_connection() -> usize {
+    const SQLX: [&str; 6] = [
+        "execute",
+        "fetch",
+        "fetch_all",
+        "fetch_one",
+        "fetch_optional",
+        "fetch_many",
+    ];
+    let mut modules = Vec::new();
+    for dir in module_dirs() {
+        modules.extend(src_files(&dir));
+    }
+    let mut declaring = src_files(&root().join("crates/core"));
+    declaring.extend(modules.clone());
+    let (mut takes, mut plain) = (BTreeSet::new(), BTreeSet::new());
+    for file in declaring {
+        for (name, connection) in declared_fns(&lex(&read(&file), false)) {
+            if connection {
+                takes.insert(name);
+            } else {
+                plain.insert(name);
+            }
+        }
+    }
+    let names: BTreeSet<String> = takes
+        .difference(&plain)
+        .filter(|n| !SQLX.contains(&n.as_str()))
+        .cloned()
+        .collect();
+    let code = modules.iter().map(|f| lex(&read(f), false));
+    code.map(|c| calls_of(&c, &names)).sum()
+}
+
+#[test]
+fn a_call_that_takes_a_connection_is_seen() {
+    let code = "async fn helper<'a>(c: &'a mut SqliteConnection) {}\n\
+                fn other(n: u32) -> SqlitePool {}\n\
+                fn go() { helper(c); my_helper(c); helper::<u8>(c); other(1); }";
+    let declared = declared_fns(code);
+    assert!(declared.contains(&("helper".into(), true)));
+    assert!(declared.contains(&("other".into(), false)));
+    assert_eq!(calls_of(code, &BTreeSet::from(["helper".to_owned()])), 2);
 }
 
 /// `a::b::{c, d as e}` -> `[c, e]`; a glob counts as one name.
@@ -614,6 +711,16 @@ fn connections_taken_by_modules_may_only_fall() {
         module_connections_taken(),
         MODULE_CONNECTIONS_TAKEN,
         "read with records() or a SideTable, and ask the kernel for a call that takes no connection",
+    );
+}
+
+#[test]
+fn calls_that_take_a_connection_may_only_fall() {
+    hold(
+        "calls in modules' source of functions that take a connection or a pool",
+        module_calls_that_take_a_connection(),
+        MODULE_CALLS_THAT_TAKE_A_CONNECTION,
+        "ask the kernel for a call that takes no connection, or read with records()",
     );
 }
 
