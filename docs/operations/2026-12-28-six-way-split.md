@@ -263,7 +263,7 @@
 >
 > **For `5`, `13`, `3` and `7`, passed on from Mbaneshi karbaft (not checked by me):**
 >
-> - *The Dockerfile job:* `claude/zig-fetch-kept` 4b144d157, draft #1530. `deploy/fetch-kept` keeps zig's archive in a BuildKit cache mount, tries again and continues a broken line, ends red after `ZIG_WAIT` (1200 s) and says what it has, and checks the sum every time. Proved with the step's own lines against a local server. **Not proved: the real download**; ziglang.org and deb.debian.org are closed on that machine, so the whole image waits for the release-image workflow. Found: `docker build --no-cache` empties cache mounts on Docker 29, the kept archive too.
+> - *The Dockerfile job, meant for v0.18.55:* `claude/zig-fetch-kept` 64b715062, draft #1530. `deploy/fetch-kept` keeps zig's archive in a BuildKit cache mount, continues a broken line, checks the sum every time, says every two minutes how much has come, and ends red after `ZIG_WAIT` (now 5400 s, the reason on its page). 16 checks, ok. **The real download is proved now for the first commit** (4b144d157): the image built green in GitHub's release-image workflow, "fetched in 1 tries, 7 s, sum right, kept"; the run of 64b715062 is under way. Found: `docker build --no-cache` empties cache mounts on Docker 29, the kept archive too.
 > - *join-counts:* c3ee69909 on `claude/join-counts`, draft #1506. A `Removes:` line needs a colon and a reason (cb59d791c); the table of LEAVES.md is counted on every join, in conflict or not. Nine joins, 40 checks, ok. A guard for a table that differs is proposed on its page, not switched on. `7` has read up to f68ec8381, nobody what came after.
 
 > ## v0.18.50, as it was before the merge
