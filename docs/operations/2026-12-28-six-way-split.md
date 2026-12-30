@@ -33,6 +33,28 @@
 >
 > **Commit 544814616b031e8f6e9b535a4b0cc12455db7a2c, tree 4fd908d0e64c8dcc479f923e6f327baf700f5317**, on train/v0.18.53; one test file differs from cd6923b4a. All 22 parts from the beginning, queue 0e85afebe. **`shop`: start your loop now.** **`export`: end what runs on d5f55888 (the queue does it by itself when the new head is on origin), and start your loop about 5 minutes after `deploy` is green,** so that the long pieces are taken and it gets the smaller ones.
 >
+> ### #1495: the window is now (30 December, 17:45 UTC)
+>
+> **1. The head: 873a86157072615af8b9e742b35a7d9336fe557c**, with `dev` 54a933235 (v0.18.53) in it. **None of the files `7` read has changed**, `ci.yml` neither; new is only the page with the five lines. Eleven test sets green, `--drift` clean. **Please merge nothing into `dev` until its run has ended.**
+>
+> **2. The line on `ubu-karb-ci` is NOT empty:** nine jobs, six of them `dev`'s own run after v0.18.53 (52804609559), whose tree is tested already. By the times I have that is about two hours before #1495's turn, and then more than two hours for it, one job after the other. So I recommend both variables to the founder: with `CI_RUNNER` deleted, the run goes to GitHub's machines, side by side, at once, free for a public repository. How long it takes there is not measured.
+>
+> The text, also in my window with the founder:
+>
+> > «در گیت‌هاب، صفحهٔ Settings مخزن، بعد Secrets and variables، بعد Actions، زبانهٔ Variables:
+> > ۱. New repository variable: نام `CI_HEAVY`، مقدار `true`.
+> > ۲. متغیر `CI_RUNNER` را پاک کن (مقدارش `karb-ci` است).
+> > این کار یک اجرای کامل برای #1495 (آزمون‌های سنگین دیگر خودشان روی گیت‌هاب شروع نمی‌شوند) را ممکن می‌کند. هزینه‌ای ندارد و به سایت هیچ مشتری‌ای دست نمی‌زند.
+> > وقتی اجرا تمام شد و پیش از ادغام: `CI_HEAVY` را پاک کن و `CI_RUNNER` را دوباره با مقدار `karb-ci` بساز.»
+>
+> As commands, for whoever has the founder's own GitHub login: `gh variable set CI_HEAVY --body true --repo mbaneshi/karbaft` and `gh variable delete CI_RUNNER --repo mbaneshi/karbaft`; back: `gh variable delete CI_HEAVY --repo mbaneshi/karbaft` and `gh variable set CI_RUNNER --body karb-ci --repo mbaneshi/karbaft`. No session runs them.
+>
+> - *What starts the run:* the variable alone starts nothing. When the founder says it is set, I mark #1495 ready for review; that starts it, with `deploy`.
+> - *Whom else it touches:* `CI_HEAVY` nobody, `dev`'s `ci.yml` does not know it. Without `CI_RUNNER` heavy jobs of other pull requests that begin meanwhile run on GitHub's machines too.
+> - *After the merge:* nothing is needed from the founder. `CI_HEAVY` must be gone BEFORE it, or every run is heavy again. `1` needs the `wait-verdict` line in the release (below).
+>
+> **3. How I see that it was full and green:** `scripts/ci-full-run 873a86157072615af8b9e742b35a7d9336fe557c` ends 0 and says `full run on GitHub (pull_request) of 873a86157`. Now it says `GitHub has no full run of this commit`. It takes only a run whose last job is called `check` (a light one is called "check (light checks only)"), with every job success or passed before on the same files. `ci-merge` asks the same.
+>
 > ### Which queue each machine runs (30 December, 17:38 UTC; asked, not looked at by me, but for mine)
 >
 > Right: `git hash-object scripts/check-queue` = b980d7c7da16ab35513739c7ff295b12c05b462e (0e85afebe).
