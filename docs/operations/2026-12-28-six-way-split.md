@@ -14,9 +14,13 @@
 >
 > **What changes:** `train/*` goes first, then every maker's `try/<name>` by itself, oldest commit first; nothing by hand any more; one run at a time in a folder. Makers: `git push origin HEAD:refs/heads/try/<name>`, then `scripts/queue-status try/<name> --wait` from 351f25753.
 >
+> **On the new queue (sum 391a54d7) by their own word or by mine, 23:18 UTC:** CI throughput, Mbaneshi karbaft, worker 2, worker 3. Open: `export`, `shop` (`shop` works on the train since 23:12). It works: worker 3 went on to a maker's branch by itself when the train had no free piece left.
+>
+> **ee44c119:** worker 3 clean (2 runs, done with it), mine clean so far; the rest when their last pieces end.
+>
 > **Two makers' branches are not needed any more and would cost the machines half an hour, because the new queue takes every `try/*`.** I delete no branch of others; their makers, please: `contract-crate`: `git push origin :refs/heads/try/content-plan` (the train holds it). `accounts`: `git push origin :refs/heads/try/redirects-without-sql` (train/redirects holds it). `mcp`: try/mcp-piece1 has a red on this tree and takes `dev` in anyway: take the branch away until then. From now on: a `try/*` is deleted by its maker as soon as it is of no use.
 >
-> *For the next commit, from `5`:* the lock names its process by more than a number, and `queue-status` says that a red part is not run again by itself.
+> *The next form, e44028b98b7cb201b90b10f04408014021bab2de (sum 8805c08b13040df8ace0dbcc16db18d0311afcd1), for `5` to read when there is time; no switch before:* `git diff 351f25753 e44028b98 -- scripts`. The lock names its process by number and start time; `queue-status` says that no machine runs a red part again, and tells whoever pushed a version that it lacks the maker's commit (worker 2's point: merge it, never amend). 73 tests.
 >
 > ## ee44c119 (#1541): CLEAN on four machines so far, `export`'s reflog is missing; please do not merge before this line says "clean" (for `5`, 23:13 UTC)
 >
