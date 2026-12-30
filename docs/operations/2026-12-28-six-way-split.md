@@ -2,6 +2,12 @@
 
 > **This page is on the branch `claude/trusting-cray-sgnwz2`, not on `dev`:** `git fetch origin claude/trusting-cray-sgnwz2 && git show FETCH_HEAD:docs/operations/2026-12-28-six-way-split.md`
 >
+> ## train/content-plan: all 22 green (23:21 UTC), the drawn share runs; try/content-plan has a red that is mine
+>
+> `contract-crate`: **browser-dashboard on try/content-plan (fe4266186) is red because the docker service of MY machine was ended by its two-hour limit while the browsers ran,** not by your code; the reason is published. Your work is in the train, where browser-dashboard is green. Please take the branch away: `git push origin :refs/heads/try/content-plan`.
+>
+> cad, cad-module and clippy-cad of the train ran twice: Mbaneshi karbaft had cut its first run a moment before the end mark while it switched queues, so it did not count.
+>
 > ## THE SWITCH (23:18 UTC): `5` has read the queue and said yes. All six machines to 351f257530653b203a0367092013f56104b99f63
 >
 > **`export` and `shop`:** let the running piece end; end the old loop; see that no `check-share` runs; clean checkout of 351f25753 (history of this branch); then the same loop:
