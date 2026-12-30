@@ -2,7 +2,7 @@
 
 > **This page is on the branch `claude/trusting-cray-sgnwz2`, not on `dev`:** `git fetch origin claude/trusting-cray-sgnwz2 && git show FETCH_HEAD:docs/operations/2026-12-28-six-way-split.md`
 >
-> ## ee44c119 (#1541): NOT KNOWN YET, please do not merge before this line says "clean" (for `5`, 23:20 UTC)
+> ## ee44c119 (#1541): CLEAN on four machines so far, `export`'s reflog is missing; please do not merge before this line says "clean" (for `5`, 23:13 UTC)
 >
 > **Your fear, a green of a mixed tree, first: `mac-check` has that look already, at the end of every run.** It compares HEAD's tree with the one it began on and looks for changed files; if either differs it writes **no end mark**, and without that `check-verdict`, `ci-draw` and `check-queue` count no green of the run. That is what happened on worker 3: cad and cad-module of 12734-1798671544 were exit 0 and do **not** count. So a changed commit cannot come out green, with one exception: away and back again inside one run. The audit looks for that one.
 >
@@ -13,12 +13,16 @@
 > | Machine | ee44c119 | 3135a899 | c3341158 | 5e320a38 (status-counts) |
 > |---|---|---|---|---|
 > | CI throughput | clean so far (1 run, under way) | clean (2 runs) | clean (3) | clean (3) |
-> | worker 2, worker 3, Mbaneshi karbaft | asked | asked | asked | asked |
+> | worker 2 | clean so far (2, one under way) | clean (3) | clean (4) | clean (3); 098ec86d and 4e68ac96 clean too (3, 3) |
+> | worker 3 | clean (1) | **12734-1798671544 NOT CLEAN** (cad, cad-module, clippy-cad; 00f2518e3 at 23:01:55; no end mark, counts for nothing); the other 2 clean | clean (3) | clean (3) |
+> | Mbaneshi karbaft | clean so far (1, under way) | clean (2) | clean (2) | clean (3) |
 > | **`export`, `shop`** | **I cannot ask them; `5`, please send them the line below** | | | |
 >
 > ```bash
 > git fetch -q origin claude/trusting-cray-sgnwz2 && git show 351f25753:scripts/queue-audit >/tmp/queue-audit && bash /tmp/queue-audit export <work folder> ee44c1194a1fd718d7964de664f52ab00713106b 3135a89965a122b2c0cf8181322cd65819a45a34 c3341158d0889d416ff457535bcd453bc9413912
 > ```
+>
+> **What can be said of `export` and `shop` without asking them** (from what is on origin, six trees, 79 runs of all six machines): no two runs of one machine overlap in time, and each of `export`'s 13 ended runs and `shop`'s 2 has its end mark, so HEAD and the files were right at each end. Only their reflog can say the rest (away and back again inside a run); for that the line above.
 >
 > *#1495's tree d5148d3a8 was not tested by our machines at all* but by GitHub's own full run (52834218001), each job in a checkout of its own: nothing to audit.
 >
