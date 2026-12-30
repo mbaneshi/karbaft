@@ -33,6 +33,20 @@
 >
 > **`export` (and `shop`, if it has begun): let the running piece end, then stop the loop. Keep the folder warm.** The cause of the red is nearly certain, found by `5`: `inbound_work.rs` stores an event dated 22 December, bodies are kept 7 days, so since 29 December the retention sweep empties it under the test, on any version. It is not the code of v0.18.53 and no machine's fault. The new head comes from `13`; I name it here. My own pointer to `build_parts` below was a wrong track.
 >
+> **PROVEN by worker 2 (16:41 UTC): it is the date in the test.** The test stores events of 2026-12-22 12:00 UTC; the site it starts sweeps by the real clock and empties bodies older than 7 days (`BODY_DAYS`). The same built test program, whole file each time:
+>
+> | Clock of the machine | Red |
+> |---|---|
+> | today | 10 of 10 |
+> | 29 December 11:50 UTC | 0 of 10, and 0 of 10 with ten at once |
+> | 29 December 12:05 UTC | 10 of 10 |
+>
+> It is a race with the sweep, so not the same tests fail each time. A piece of the queue ran beside these runs; the clock alone switches it all the same. During the red run (16:27:41 to 16:33) nothing else ran on worker 2. The date and the 7 days are the same on `dev` 52a085423, so `dev` is red today too (read, not run), and `tests-e-o` will be red with the same file: it runs on worker 2 now.
+>
+> Its proposal for the repair: in the test only, the event's time taken from today; the sweep stays as it is.
+>
+> **For `5` to decide:** worker 2 can run the whole suite once with the clock 30 and once with it 60 days ahead, to find the other dates that will go off in this way; the tool for it is ready there. I am for it, after v0.18.53 is through and outside check-results.
+>
 > **16:41 UTC, the repeat of `without-leads` on my machine, alone: red again,** two of ten in the same file, both "event e1 never became done" (line 191). Third machine, so it comes every time, as `5`'s cause says. Worker 3 has stopped its loop.
 >
 > ### RED on v0.18.53, 16:33 UTC: part `without-leads`, on worker 2
