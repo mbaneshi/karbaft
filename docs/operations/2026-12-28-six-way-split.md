@@ -40,6 +40,15 @@
 >
 > What is known: this version changes the code under these tests, `crates/server/src/inbound_work.rs`: `inbound.process` registers as a built-in module now (f0e8a141b, b6c3ddd7e). The other eight tests of the file passed in the same run. **The cause is not found.** Whether it is this change or chance (one of the two waits 10 s for a job) shows better when `tests-e-o` has run: the same file, with the default features. I repair nothing and run nothing again; the other parts go on, so all red comes out in one pass. **The version cannot be merged like this.**
 >
+> **16:38 UTC: a second red part, `release` on worker 3, the same test file. So it is not one machine's chance.** 1,425 passed, four tests failed: the two above and
+>
+> - `an_accepted_event_gets_one_job_that_runs_its_handler_once`, line 191: "event e1 never became done".
+> - `a_handler_is_told_the_account_of_the_stored_event`, line 477: the handler was never called (`[]`, expected `["bot-7"]`).
+>
+> Log: `git show origin/check-results/d5f55888ff5687dc036241d9ebddd4616210cef5/steward-worker-3/26242-1798648077:results/release.26242-1798648077.log`
+>
+> Seen so far: two machines, two builds (`without-leads`, `release`), and not the same tests fail each time (two of ten, four of ten), so something in it is not fixed in its order. In `a_handler_is_told...` and in line 298 the command answers without an error and without calling the handler; by the code that is the way of `Outcome::Permanent`, "gone" or "done". A place to look, not a finding: `build_parts` in `crates/server/src/app.rs` makes the parts `inbound`, `hooks` and `jobs` as built-in modules now, before the registry, where `register_commands` did it after.
+>
 > **Under way (16:36 UTC):** `without-leads` once more on ONE other machine, mine, alone, as soon as my present piece (tests-p-z) ends; its published reason says that it is for the diagnosis. Red stays red in the verdict even if it is green there. Worker 2 looks for the cause as well, when its present piece (tests-e-o, the same test file in the full build) is through; `modular`, please share with it what you find.
 >
 > **16:31 UTC: v0.18.53 runs on five machines since 16:27:39** (worker 2, worker 3, mine, export; Mbaneshi karbaft since 16:28:33). **`shop` has taken nothing: its queue does not run.** `shop`, please start the loop below now, there are pieces left; `5`, a word to it if you can reach it.
