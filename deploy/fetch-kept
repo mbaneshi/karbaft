@@ -2,7 +2,7 @@
 # Fetches one pinned file for the image build and keeps it, so that a lost
 # build layer does not mean a new download.
 #
-#   fetch-kept <url> <sha256> <folder that is kept> [seconds to wait, 1200]
+#   fetch-kept <url> <sha256> <folder that is kept> [seconds to wait, 5400]
 #
 # Prints the path of the file, whose sum is right. Everything else goes to
 # stderr. In deploy/Dockerfile the folder is a BuildKit cache mount.
@@ -13,12 +13,16 @@
 # - A line that stands still (under 1 KB/s for 30 s) or breaks off is tried
 #   again and goes on where it stopped: the part is kept in the same folder,
 #   also for the next build.
+# - A line that crawls but moves is waited for: every two minutes one line
+#   says how much has come, so that crawling can be told from hanging.
 # - After the seconds given, the step ends red and says what it waited for
-#   and how much of the file it has.
+#   and how much of the file it has. The wait is long on purpose (90 minutes):
+#   a release makes its tag before this build, so giving up early leaves a
+#   tagged version that cannot be built again without a hand.
 # - A fetched file with a wrong sum is red and removed. Only the one url.
 set -eu
 [ $# -ge 3 ] || { sed -n '5s/^# *//p' "$0" >&2; exit 2; }
-url=$1 sha=$2 dir=$3 wait=${4:-1200}
+url=$1 sha=$2 dir=$3 wait=${4:-5400}
 kept=$dir/${url##*/} part=$dir/${url##*/}.part
 mkdir -p "$dir"
 sum() { sha256sum "$1" | cut -d' ' -f1; }
@@ -37,6 +41,13 @@ if [ -f "$kept" ]; then
 fi
 
 began=$(date +%s) tries=0
+# Its own output goes nowhere: the caller reads this script's output for the
+# path and would wait for the watcher's last sleep.
+(while sleep "${FETCH_KEPT_SAYS:-120}"; do
+	echo "fetch-kept: $(size "$part") bytes of ${url##*/} have come, $(($(date +%s) - began)) s of $wait" >&2
+done) >/dev/null &
+says=$!
+trap 'kill "$says" 2>/dev/null || true' EXIT
 while :; do
 	left=$((wait - $(date +%s) + began))
 	if [ "$left" -le 0 ]; then

@@ -36,8 +36,11 @@ RUN apt-get update \
 # mean a new download, and a slow or broken line goes on where it stopped;
 # its sum is checked every time (deploy/fetch-kept). ZIG_WAIT: the seconds one
 # build waits for the download before it ends red; the part fetched is kept.
+# 90 minutes: at 20 KB/s the file took 45 (v0.18.53), and a release has made
+# its tag before this build, so giving up early is worse than waiting. A line
+# that stands still is tried again after 30 s whatever this number is.
 COPY deploy/fetch-kept /usr/local/bin/fetch-kept
-ARG ZIG_WAIT=1200
+ARG ZIG_WAIT=5400
 RUN --mount=type=cache,id=karb-zig,target=/kept,sharing=locked set -eu; \
     case "$(uname -m)" in \
       aarch64) sha=9e8d11661d4ae3bd57702a3832781e23ad151dde5798e16a5ccd503f65234ff8 ;; \

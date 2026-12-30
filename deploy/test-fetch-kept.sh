@@ -64,11 +64,11 @@ for _ in $(seq 50); do curl -fs -o /dev/null "$url" 2>/dev/null && break; sleep 
 fetch() {
 	rc=0
 	if [ "${docker:-}" = 1 ]; then
-		out=$(docker run --rm --network host -v "$here/fetch-kept:/fetch-kept:ro" -v "$1:/kept" buildpack-deps:bookworm-curl \
+		out=$(docker run --rm --network host -e FETCH_KEPT_SAYS=10 -v "$here/fetch-kept:/fetch-kept:ro" -v "$1:/kept" buildpack-deps:bookworm-curl \
 			sh /fetch-kept "$url" "$sha" /kept "${2:-60}" 2>"$work/err") || rc=$?
 		out=${out/#\/kept/$1}
 	else
-		out=$(sh "$here/fetch-kept" "$url" "$sha" "$1" "${2:-60}" 2>"$work/err") || rc=$?
+		out=$(FETCH_KEPT_SAYS=10 sh "$here/fetch-kept" "$url" "$sha" "$1" "${2:-60}" 2>"$work/err") || rc=$?
 	fi
 }
 ok() { if eval "$2"; then echo "  ok   $1"; else echo "  FAIL $1"; sed 's/^/       /' "$work/err" | tail -4; failed=1; fi; }
@@ -84,7 +84,9 @@ ok "no part is left" '[ ! -e "$k/zig-made-up.tar.xz.part" ]'
 
 echo "2. with the copy: the server is asked nothing"
 : >"$work/log"
+took=$(date +%s)
 fetch "$k"
+ok "it does not wait for its watcher to end ($(($(date +%s) - took)) s)" '[ $(($(date +%s) - took)) -le 3 ]'
 ok "exit 0 from the kept copy, sum right" '[ "$rc" = 0 ] && [ "$out" = "$k/zig-made-up.tar.xz" ] && grep -q "from the kept copy, sum right" "$work/err"'
 ok "no request was made" '[ ! -s "$work/log" ]'
 
@@ -99,6 +101,7 @@ k=$work/kept4 && mkdir "$k" && : >"$work/log" && echo stall >"$work/mode"
 fetch "$k" 45
 ok "red after 45 s: $(tail -1 "$work/err" | cut -c1-150)" '[ "$rc" = 1 ] && grep -q "RED: waited 45 s for $url and have [1-9][0-9]* bytes of it" "$work/err"'
 ok "the part is kept" '[ -s "$k/zig-made-up.tar.xz.part" ]'
+ok "meanwhile it said how much had come: $(grep -m1 'have come' "$work/err")" 'grep -q "fetch-kept: [1-9][0-9]* bytes of zig-made-up.tar.xz have come, [0-9]* s of 45" "$work/err"'
 : >"$work/log" && echo whole >"$work/mode"
 fetch "$k"
 ok "the next run begins at the part's end ($(head -1 "$work/log")), not at 0, and ends right" '[ "$rc" = 0 ] && [ "$(head -1 "$work/log")" -gt 0 ] && [ "$(sha256sum "$out" | cut -d" " -f1)" = "$sha" ]'
