@@ -103,6 +103,7 @@ pub use crate::auth::{Actor, ActorKind};
 pub use crate::clock::to_db;
 pub use crate::command::{Autonomy, Caller, Command, CommandError, FieldErrors};
 pub use crate::ctx::Ctx;
+pub use crate::entity::RecordHook;
 pub use crate::entity::{Entity, PublicRule};
 pub use crate::hash::Secret;
 pub use crate::inbox_item::{Call, InboxItem, InboxSource};
@@ -118,7 +119,6 @@ pub use crate::proposal::{Provenance, Submitted, Why};
 pub use crate::public_page::{
     PageError, PageFuture, PageInput, PublicPage, SitemapEntry, SitemapFuture,
 };
-pub use crate::record_hook::RecordHook;
 pub use crate::records::{Find, Records};
 pub use crate::settings::base_lang_in;
 pub use crate::settings::{

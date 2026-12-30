@@ -501,9 +501,9 @@ fn public_sql(
 /// `module -> (enabled, reason)`. Never held across an `.await`.
 type Cache = Arc<RwLock<HashMap<String, (bool, Option<String>)>>>;
 
-struct ModuleInfo {
-    manifest: Manifest,
-    entities: Vec<Arc<EntityDef>>,
+pub(crate) struct ModuleInfo {
+    pub(crate) manifest: Manifest,
+    pub(crate) entities: Vec<Arc<EntityDef>>,
     settings: Vec<Value>,
     pages: Vec<PublicPage>,
     templates: Vec<(&'static str, &'static str)>,
@@ -514,9 +514,9 @@ struct ModuleInfo {
     inbox: Vec<Arc<dyn InboxSource>>,
 }
 
-struct Inner {
+pub(crate) struct Inner {
     pool: SqlitePool,
-    modules: Vec<ModuleInfo>,
+    pub(crate) modules: Vec<ModuleInfo>,
     owner: crate::owner_work::Declared,
     cache: Cache,
     caps: Capabilities,
@@ -525,7 +525,7 @@ struct Inner {
 
 #[derive(Clone)]
 pub struct ModuleRegistry {
-    inner: Arc<Inner>,
+    pub(crate) inner: Arc<Inner>,
 }
 
 /// Rejects a command with `ModuleDisabled` while its module is off.
@@ -979,6 +979,7 @@ impl ModuleRegistry {
             let entities: Vec<Arc<EntityDef>> =
                 builder.entities.into_iter().map(Arc::new).collect();
             for def in &entities {
+                let _ = def.peers.set(entities.iter().map(Arc::downgrade).collect());
                 store.ensure_table(def).await?;
                 for cmd in crud_commands(def.clone(), store.clone()) {
                     guarded.push(Guarded {

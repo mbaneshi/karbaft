@@ -1,6 +1,25 @@
-//! `RecordHook`'s two calls. Nothing names this file, so it closes no circle.
+//! `RecordHook`'s calls and a module's public read; nothing names this file.
 
-impl crate::record_hook::RecordHook<'_> {
+impl crate::module::ModuleRegistry {
+    /// A read of `module`'s own records on `pool`, for its public pages.
+    pub async fn read(
+        &self,
+        module: &str,
+        pool: &sqlx::SqlitePool,
+    ) -> Result<crate::module_db::Read, crate::command::CommandError> {
+        let mut read = crate::module_db::Read::begin(pool).await?;
+        let of = self.inner.modules.iter().find(|m| m.manifest.id == module);
+        read.own = of.map(|m| m.entities.clone()).unwrap_or_default();
+        Ok(read)
+    }
+}
+
+impl crate::entity::RecordHook<'_> {
+    /// The module's own records, as this write sees them.
+    pub fn records(&mut self) -> crate::records::Records<'_> {
+        crate::records::Records::new(self.conn, &self.own)
+    }
+
     /// The site's base language.
     pub async fn base_lang(&mut self) -> anyhow::Result<crate::text::Lang> {
         crate::base_lang::base_lang_in(self.conn).await

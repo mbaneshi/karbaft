@@ -12,7 +12,6 @@ use crate::command::{CommandError, FieldErrors};
 use crate::ctx::Ctx;
 use crate::eventlog::{self, NewEvent};
 use crate::events::{Bus, Event};
-use crate::record_hook::RecordHook;
 use crate::text::{Lang, search_key};
 use crate::types::phone::{Country, local_mobile, normalize_phone};
 use crate::validate::{normalize_strings, schema_errors};
@@ -108,8 +107,19 @@ pub trait Entity: Serialize + DeserializeOwned + JsonSchema + Send + Sync + 'sta
 
     /// Runs inside the update transaction, after the event-log append, with
     /// the new canonical data; an `Err` rolls the whole update back.
+    /// On its way out for [`Entity::updated`].
     fn on_updated(
         _tx: &mut SqliteConnection,
+        _ctx: &Ctx,
+        _id: &str,
+        _data: &Value,
+    ) -> impl Future<Output = anyhow::Result<()>> + Send {
+        async { Ok(()) }
+    }
+
+    /// [`Entity::on_updated`] with a [`RecordHook`]; a type writes one.
+    fn updated(
+        _hook: &mut RecordHook<'_>,
         _ctx: &Ctx,
         _id: &str,
         _data: &Value,
@@ -143,9 +153,26 @@ pub trait Entity: Serialize + DeserializeOwned + JsonSchema + Send + Sync + 'sta
     }
 }
 
+/// A record hook's handle, without the connection; calls: `record_hook_calls`.
+pub struct RecordHook<'a> {
+    pub(crate) conn: &'a mut SqliteConnection,
+    pub(crate) ctx: &'a Ctx,
+    pub(crate) own: Vec<Arc<EntityDef>>,
+}
+
+/// The record types of one module, set on each of them at boot.
+type Peers = std::sync::OnceLock<Vec<std::sync::Weak<EntityDef>>>;
+
+fn hook<'a>(conn: &'a mut SqliteConnection, ctx: &'a Ctx, of: &Peers) -> RecordHook<'a> {
+    let own = of.get().into_iter().flatten();
+    let own = own.filter_map(std::sync::Weak::upgrade).collect();
+    RecordHook { conn, ctx, own }
+}
+
 type BoxFuture<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
 
 type OnCreated = for<'a> fn(
+    &'a Peers,
     &'a mut SqliteConnection,
     &'a Ctx,
     &'a str,
@@ -156,12 +183,16 @@ type OnDeleted =
     for<'a> fn(&'a mut SqliteConnection, &'a Ctx, &'a str) -> BoxFuture<'a, anyhow::Result<()>>;
 
 fn on_updated_of<'a, E: Entity>(
+    peers: &'a Peers,
     tx: &'a mut SqliteConnection,
     ctx: &'a Ctx,
     id: &'a str,
     data: &'a Value,
 ) -> BoxFuture<'a, anyhow::Result<()>> {
-    Box::pin(E::on_updated(tx, ctx, id, data))
+    Box::pin(async move {
+        E::on_updated(tx, ctx, id, data).await?;
+        E::updated(&mut hook(tx, ctx, peers), ctx, id, data).await
+    })
 }
 
 fn on_deleted_of<'a, E: Entity>(
@@ -173,6 +204,7 @@ fn on_deleted_of<'a, E: Entity>(
 }
 
 fn on_created_of<'a, E: Entity>(
+    peers: &'a Peers,
     tx: &'a mut SqliteConnection,
     ctx: &'a Ctx,
     id: &'a str,
@@ -180,7 +212,7 @@ fn on_created_of<'a, E: Entity>(
 ) -> BoxFuture<'a, anyhow::Result<()>> {
     Box::pin(async move {
         E::on_created(tx, ctx, id, data).await?;
-        E::created(&mut RecordHook { conn: tx, ctx }, ctx, id, data).await
+        E::created(&mut hook(tx, ctx, peers), ctx, id, data).await
     })
 }
 
@@ -239,6 +271,8 @@ pub struct EntityDef {
     on_created: OnCreated,
     on_updated: OnCreated,
     on_deleted: OnDeleted,
+    /// The module's record types, for its hooks.
+    pub(crate) peers: Peers,
     /// `(table, key column)` of the side tables whose rows go with a record.
     pub(crate) side: Vec<(&'static str, &'static str)>,
 }
@@ -338,6 +372,7 @@ impl EntityDef {
             on_created: on_created_of::<E>,
             on_updated: on_updated_of::<E>,
             on_deleted: on_deleted_of::<E>,
+            peers: Peers::default(),
             side: Vec::new(),
         }
     }
@@ -1201,7 +1236,7 @@ pub(crate) async fn create_in(
     )
     .await?;
     record_version(tx, ctx, def, &id, 1, &data, None).await?;
-    (def.on_created)(tx, ctx, &id, &data).await?;
+    (def.on_created)(&def.peers, tx, ctx, &id, &data).await?;
     Ok((id, 1))
 }
 
@@ -1253,7 +1288,7 @@ pub(crate) async fn update_in(
     )
     .await?;
     record_version(tx, ctx, def, id, new_version, &data, ops).await?;
-    (def.on_updated)(tx, ctx, id, &data).await?;
+    (def.on_updated)(&def.peers, tx, ctx, id, &data).await?;
     Ok(new_version)
 }
 

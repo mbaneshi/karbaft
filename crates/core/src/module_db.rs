@@ -135,7 +135,7 @@ async fn total_changes(conn: &mut SqliteConnection) -> Result<i64, CommandError>
 /// A read snapshot (see [`Db::read`]).
 pub struct Read {
     tx: Transaction<'static, Sqlite>,
-    own: Vec<Arc<EntityDef>>,
+    pub(crate) own: Vec<Arc<EntityDef>>,
 }
 
 impl Read {

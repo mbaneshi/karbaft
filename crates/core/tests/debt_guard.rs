@@ -30,7 +30,7 @@ use std::path::{Path, PathBuf};
 /// through its own functions; every raw query is one more place the table's
 /// shape is known outside its owner.
 /// By this definition: v0.18.35 / dev b812767b8 / bundle 08924f46 = 346 / 389 / 387.
-const MODULE_RAW_QUERIES: usize = 363;
+const MODULE_RAW_QUERIES: usize = 362;
 /// Lines of a module's production code that build an `Actor`, call one of its
 /// makers or write one of its fields: who acts comes from the kernel.
 const ACTOR_LINES_IN_MODULES: usize = 0;
@@ -82,7 +82,7 @@ const MODULE_SQLITE_ONLY_QUERIES: usize = 491;
 /// `SqliteConnection` and `SqlitePool` named in the modules' source (code, not
 /// strings): the storage type leaking into a module instead of `Db`/`Read`/`Tx`.
 /// By this definition: v0.18.35 / dev b812767b8 / bundle 08924f46 = 249 / 302 / 304.
-const MODULE_SQLITE_TYPES: usize = 292;
+const MODULE_SQLITE_TYPES: usize = 285;
 /// Lines anywhere that list the languages as a closed set: a match arm on one
 /// `Lang::X`, or two language codes in one string list. A new language means
 /// touching every one.
@@ -935,6 +935,10 @@ fn writes_both_creation_hooks(code: &str) -> bool {
     entity_impls(code).any(|body| body.contains("fn on_created(") && body.contains("fn created("))
 }
 
+fn writes_both_update_hooks(code: &str) -> bool {
+    entity_impls(code).any(|body| body.contains("fn on_updated(") && body.contains("fn updated("))
+}
+
 /// Every Rust source a record type may be written in.
 fn all_sources() -> Vec<PathBuf> {
     let mut dirs = crates_outside_the_kernel();
@@ -955,9 +959,41 @@ fn no_record_type_writes_both_creation_hooks() {
     assert!(both.is_empty(), "one hook per type: {both:?}");
 }
 
+#[test]
+fn no_record_type_writes_both_update_hooks() {
+    let wrong = "impl Entity for X {\n    async fn on_updated() {}\n    async fn updated() {}\n}\n";
+    assert!(writes_both_update_hooks(wrong), "the test must see this");
+    let both: Vec<PathBuf> = all_sources()
+        .into_iter()
+        .filter(|file| writes_both_update_hooks(&read(file)))
+        .collect();
+    assert!(both.is_empty(), "one hook per type: {both:?}");
+}
+
+/// Record types that still write `on_updated`; `updated` replaces it. This
+/// number may only fall.
+const OLD_UPDATE_HOOKS: usize = 16;
+
+#[test]
+fn types_on_the_old_update_hook_may_only_fall() {
+    let found = all_sources()
+        .iter()
+        .map(|file| {
+            entity_impls(&read(file))
+                .filter(|body| body.contains("fn on_updated("))
+                .count()
+        })
+        .sum::<usize>();
+    assert_eq!(
+        found, OLD_UPDATE_HOOKS,
+        "types on `on_updated`: {found}, {OLD_UPDATE_HOOKS} listed. A new type writes \
+         `updated`; when one moves, lower the number"
+    );
+}
+
 /// Record types that still write `on_created`, which takes the connection.
 /// It is on its way out for `created`: this number may only fall.
-const OLD_CREATION_HOOKS: usize = 19;
+const OLD_CREATION_HOOKS: usize = 18;
 
 #[test]
 fn types_on_the_old_creation_hook_may_only_fall() {
