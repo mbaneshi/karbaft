@@ -36,7 +36,7 @@ export const entry: CatalogEntry = {
     "id": "off",
     "label": "متوقف",
     "props": {
-      "label": "بازدیدکنندگان هم‌اکنون",
+      "label": "بازدیدکنندگان، متوقف",
       "description": "بازدیدکنندگانی که در ۵ دقیقهٔ گذشته دیده شده‌اند.",
       "following": false,
       "updated": "به‌روز شده: ۱۰:۳۰",
