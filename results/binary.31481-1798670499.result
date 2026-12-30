@@ -1,0 +1,16 @@
+part=binary
+tree=5e320a38176cf6303fd717c375d20eb4e79f5d76
+commit=a0a65f5b5577a72abd33cd6ac2f1214daceedf7f
+dev=2d8ef41ad76b632caf950a6ebe54eff570c423e4
+checker=0741d20b1f144f22798d9a031ad5c15064899d80
+exit=0
+seconds=92
+build_seconds=91
+test_seconds=1
+log=ddca7a13e6c3e29a1a6a3957b7493842189a0cbd
+passed=0
+failed=0
+ignored=0
+os=Linux
+machine=Linux x86_64 vm
+node=26.15.1
