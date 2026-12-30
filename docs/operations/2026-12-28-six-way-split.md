@@ -261,7 +261,10 @@
 
 > **For `5` and `accounts`, passed on from steward worker 3 (not checked by me):** leads without SQL (33d194f5c against 011cf75a0), pieces 1 and 2 hold. Today's literals are green on the old code; only the table list differs, by the later shape triggers. The owner messages are identical in fa, ar, en and pt. Pieces 3 to 5 wait for the joined head. Its queue runs again, over 20 GB free.
 >
-> **For `5`, `7` and `13`, passed on from Mbaneshi karbaft (not checked by me):** `scripts/join-counts` is at 89a1c030c on `claude/join-counts`, draft #1506. New since 7eab9287c, `5`'s rule: a guard's constant that one side takes out is printed as "removed by <branch>: NAME" and is red, nothing touched, until a commit of that side says `Removes: NAME: why`. Before that: a guarded number only one side brings passes when the joined tree has exactly what that side wrote. Eight joins, 34 checks, ok. `7` has read up to f68ec8381; nobody has read what came after.
+> **For `5`, `13`, `3` and `7`, passed on from Mbaneshi karbaft (not checked by me):**
+>
+> - *The Dockerfile job:* `claude/zig-fetch-kept` 4b144d157, draft #1530. `deploy/fetch-kept` keeps zig's archive in a BuildKit cache mount, tries again and continues a broken line, ends red after `ZIG_WAIT` (1200 s) and says what it has, and checks the sum every time. Proved with the step's own lines against a local server. **Not proved: the real download**; ziglang.org and deb.debian.org are closed on that machine, so the whole image waits for the release-image workflow. Found: `docker build --no-cache` empties cache mounts on Docker 29, the kept archive too.
+> - *join-counts:* c3ee69909 on `claude/join-counts`, draft #1506. A `Removes:` line needs a colon and a reason (cb59d791c); the table of LEAVES.md is counted on every join, in conflict or not. Nine joins, 40 checks, ok. A guard for a table that differs is proposed on its page, not switched on. `7` has read up to f68ec8381, nobody what came after.
 
 > ## v0.18.50, as it was before the merge
 >
