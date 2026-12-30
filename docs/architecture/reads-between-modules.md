@@ -4,7 +4,7 @@ A page for F, no code. Asked for by 5 as the first of the shared contracts betwe
 estimates; the others are counted.
 
 **In one paragraph.** The form exists: `NamedRead`, tried in #1474 for the dashboard's lists. It needs three things to serve modules too: an
-answer made by a function when one table is not enough, a list of the parts it gives out, and a second door with another question at it. A
+answer made by a function when one table is not enough, a list of the fields it gives out, and a second door with another question at it. A
 person at the dashboard is asked for *their right*. A module is asked whether *it said it would read this*. One form, two doors.
 
 ## What is there today
@@ -32,7 +32,7 @@ its phone number. The SQL goes round the right.
 
 | Piece | Carries | Lacks for this |
 |---|---|---|
-| `NamedRead` (#1474, draft) | name, label, record, conditions, what may narrow it; boot checks; answers under the person's right | a join; chosen parts; a caller that is a module |
+| `NamedRead` (#1474, draft) | name, label, record, conditions, what may narrow it; boot checks; answers under the person's right | a join; chosen fields; a caller that is a module |
 | `SourceDecl` (public pages) | name, **fields**, filters, `read: fn(&mut Read, …)` | anybody but a visitor |
 | `ReadDecl` (`view.rs`) | a name for a route, for the dashboard | it reads nothing itself, and gives its right "in words" |
 | `Records`, `Find` | one table without SQL | only the module's own, on purpose |
@@ -51,27 +51,13 @@ connection, so it does not see what the caller's open transaction has just writt
 
 ## The form
 
-```rust
-// leads
-m.read(
-    NamedRead::new("leads.unanswered", "درخواست‌های بی‌پاسخ", Lead::TYPE,
-        Find::all().eq("status", "new"))
-    .gives(&["phone"])            // beside id and created_at
-    .narrow_by(&["id"]),
-);
+Fixed for both pages in [`named-read.md`](named-read.md): a read has one or more **parts**, a part is a value or rows, `gives` lists the fields
+of one part, and a function is `load`. `NamedRead` belongs to `mcp` (piece 1).
 
-// shop: two of its own tables, so a function answers
-m.read(NamedRead::by("shop.addresses", "نشانی کالاها", Product::TYPE, addresses)
-    .gives(&["slug", "shown"]));
-```
-
-- **Name.** `<module>.<name>`, checked at start as in #1474. Permanent, as every stored name (ADR 0022): a screen's document holds it.
-- **Parts.** `gives` lists what leaves the module; what is not listed is not sent. A part has the name of its field, unless the owner says which
-  field fills it. `narrow_by` speaks of parts too, never of fields.
-- **Right.** `<record>:read` of its record, as today. Never written in words.
-- **Version: none.** This is where I break the first thought. All modules of a program are built together, so a number could only ever be
-  compared with itself. A part may be added. A part that goes, or means something else, is a new name. The start refuses an asker that names
-  a part that is not given.
+- **Name.** `<module>.<name>`, checked at start. Permanent, as every stored name (ADR 0022): a screen's document holds it.
+- **What leaves the module** is what `gives` lists, nothing else.
+- **Version: none** (F: yes). All modules of a program are built together, so a number could only ever be compared with itself. A field may be
+  added. One that goes, or means something else, is a new name. The start refuses an asker that needs a field that is not given.
 
 ### Two doors
 
@@ -83,7 +69,7 @@ m.read(NamedRead::by("shop.addresses", "نشانی کالاها", Product::TYPE,
 | A visitor | never | does not come into it: the module asks, and answers for what it shows |
 
 5's rule "the asker's own rights" holds at the first door only. At the second it would refuse the licences to the visitor's page. What
-replaces it is a line anybody can read in the manifest, and the list of parts.
+replaces it is a line anybody can read in the manifest, and the list of fields.
 
 For a job I would keep both: it has a list of rights already, so `proactive.scan` gets `lead:read`. **That adds a right to a job. It says
 what is true today.**
@@ -100,7 +86,7 @@ its manifest. The server needs no way of its own.
 | not in this build | unknown name | `None` |
 | switched off by the owner | as `/v1/entities` | `None` |
 | period ended, rows still the owner's | open to read | `None` |
-| name misspelt, or a part not given | unknown name | the start stops, when the owner is in the build |
+| name misspelt, or a field not given | unknown name | the start stops, when the owner is in the build |
 
 The last line has a hole: with the owner absent, a misspelt name looks like an absent module. The full build has every module, so its start
 catches it, and that build is tested on every change.
@@ -115,10 +101,10 @@ by hand 100 lines further down.
 After:
 
 ```rust
-let Some(rows) = self.db.ask("leads.unanswered", &Find::all()).await? else {
-    return Ok(());
+let Some(answer) = self.db.ask("leads.unanswered").await? else {
+    return Ok(());                      // nobody to ask: `leads` is off or not in this build
 };
-for r in rows { let (id, phone, created) = (&r["id"], &r["phone"], &r["created_at"]); … }
+for r in answer.rows("leads") { let (id, phone, created) = (&r["id"], &r["phone"], &r["created_at"]); … }
 ```
 
 `leads` owns what "unanswered" means. Today it is written three times: here, and twice in `work_rules.rs`. **One difference to settle:** the
@@ -141,9 +127,9 @@ side. If F does not want it, this place keeps its SQL and stays counted.
 
 ## Two cases from the outside review (#1513)
 
-**The owner renames a table or a field: who has to change?** With the form, nobody but the owner: the part keeps its name and the owner says
-which field fills it now. The name carries no version, for the reason above; a part that goes, or means something else, is a new read beside
-the old one, and the start stops an asker that still names a part no longer given. Today every reader with SQL of its own has to change, and
+**The owner renames a table or a field: who has to change?** With the form, nobody but the owner: the read keeps its name and its fields, and
+the owner fills the old field from the new one, in a function (`load`). The name carries no version, for the reason above; a field that goes, or means something else, is a new read beside
+the old one, and the start stops an asker that still needs a field no longer given. Today every reader with SQL of its own has to change, and
 nothing says so at build time. A renamed *table* at least fails when the query runs. A renamed *field* does not: `json_extract` answers
 `NULL`. If `leads` renamed `status`, both readers would take
 `COALESCE(NULL, 'new')` and see every lead as new. In `proactive.rs` that costs only work: `leads` looks again itself when a follow-up is
@@ -157,13 +143,13 @@ pack's seed rows), which `shapes.txt` guards.
 on saving that the row exists, nothing more, and the list shows its title only to who holds `<type>:read`; others see that there is a link,
 not to what. That is right and stays. The right on *content* is checked in three places. *A screen*: at the route, as the signed-in person,
 `invoice:read` (`ReadDecl` only repeats that in words; the route does it). *A module*: at start, by its line in `asks`, and the owner's
-`gives` is the limit: billing offers `billing.invoice_label` with number and state, the total is not a part, so tickets cannot show it to
+`gives` is the limit: billing offers `billing.invoice_label` with number and state, the total is not among them, so tickets cannot show it to
 anybody, by mistake or otherwise. *The agent*: at each call, with the person's rights less what an agent never gets, and then only fields
 marked `x-agent`; a named read gives it nothing beyond that until somebody decides so. **Nobody needs a broader role:** who works on the
 ticket sees number and state because the ticket's screen shows them under `ticket:read`; asking for `billing.invoice_label` directly at the
 person's door still needs `invoice:read`. The price has to be said: by listing number and state, the owner of the invoices agrees that
 *every* asking module may show them to its own readers. That is a decision of the owner in code, seen in review, not one a site can take back
-in a role. Where that is too much, the part must not be listed.
+in a role. Where that is too much, the field must not be listed.
 
 One limit found here: a link by `x-ref` ties the two modules in the build. The start refuses a reference to a record type nobody declares.
 One such link crosses today, `fleet` to `crm_business`, and `fleet` does not start without `crm`; its manifest does not say so. "Invoice on a
@@ -207,9 +193,12 @@ a copy kept by events (a second place with phone numbers, and late).
 4. The person's door and the lists of #1474, on the same form.
 5. `crm`: the three reads, with the measurement for lists.
 
-## Questions for F
+## F's answers (30 December)
 
-1. Two doors, with the manifest's `asks` in place of the person's right at the second: yes?
-2. No version number, a new name instead: yes?
-3. The product addresses: hidden while there is nobody to ask, or does that place keep its SQL?
-4. The budget: about +315 with #1474, or first the module's door alone, about +150 *est.*?
+1. Two doors, `asks` at the second: **yes**, if one test lists every `asks` line and its fields, personal ones apart.
+2. No version, a new name instead: **yes**.
+3. The product addresses in a build without the shop: **hidden**, and the export writes a line saying what it left out for this reason.
+4. The budget: **the module's door first**, at most 150 kernel lines, circle 20, one sdk name (`NamedRead`). First user `proactive.rs`. After
+   `mcp`'s second merge.
+5. `lead:read` for `proactive.scan`: **yes**.
+6. Undeclared ties: a test with a short list, not `reads` in the manifests. Built: `claude/undeclared-ties`.
