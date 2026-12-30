@@ -37,11 +37,12 @@ w=$(cd "$w" && pwd -P)
 # One at a time in a work folder: the next one checks its commit out in the same tree,
 # under the feet of what compiles there.
 if ! mkdir "$w/busy" 2>/dev/null; then
-	holder=$(cat "$w/busy/pid" 2>/dev/null) || holder=
-	if [ -z "$holder" ] || kill -0 "$holder" 2>/dev/null; then stop "another run (${holder:-just begun}) works in $w; if none does, remove $w/busy"; fi
+	holder=$(head -1 "$w/busy/pid" 2>/dev/null) || holder=
+	# The number with its start: after a restart it can belong to another program.
+	if [ -z "$holder" ] || [ "$(ps -o lstart= -p "$holder" 2>/dev/null)" = "$(sed -n 2p "$w/busy/pid")" ]; then stop "another run (${holder:-just begun}) works in $w; if none does, remove $w/busy"; fi
 	echo "taking $w over from run $holder, which is gone"
 fi
-echo $$ >"$w/busy/pid"
+{ echo $$ && ps -o lstart= -p $$; } >"$w/busy/pid"
 trap 'rm -rf "$w/busy"' EXIT
 state=cold
 [ ! -d "$w/target/debug" ] || state=warm

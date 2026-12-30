@@ -279,8 +279,8 @@ roomy() {
 # busy: does another run, by hand or of a second queue, work in this folder?
 busy() {
 	local holder
-	holder=$(cat "$work/busy/pid" 2>/dev/null) || return 1
-	kill -0 "$holder" 2>/dev/null
+	holder=$(head -1 "$work/busy/pid" 2>/dev/null) && [ -n "$holder" ] || return 1
+	[ "$(ps -o lstart= -p "$holder" 2>/dev/null)" = "$(sed -n 2p "$work/busy/pid")" ]
 }
 step() {
 	if busy; then
