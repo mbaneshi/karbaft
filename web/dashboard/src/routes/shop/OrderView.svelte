@@ -182,7 +182,11 @@
 			day ??= d;
 		});
 	}
-	function returnMoney() {
+	async function returnMoney() {
+		busy = 'day';
+		day ??= await siteToday();
+		busy = '';
+		if (asking !== 'return') return;
 		if (!day) {
 			dayError = ORDERS.dayWrong;
 			return;

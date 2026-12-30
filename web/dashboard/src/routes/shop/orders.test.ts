@@ -464,6 +464,21 @@ describe('the order page', () => {
 			});
 		}
 
+		it('confirmed before the time zone has answered, is sent when it does', async () => {
+			let answer: (v: never) => void = () => {};
+			vi.mocked(site.siteInfo).mockReturnValue(new Promise((done) => (answer = done)));
+			const scope = await show({ state: 'cancelled', payment_state: 'claimed', cancel_reason: 'x' });
+			vi.mocked(commands.runCommand).mockReset();
+			vi.mocked(commands.runCommand).mockResolvedValue({});
+			scope.getByRole('button', { name: ORDERS.returnMoney }).click();
+			(await screen.findByRole('button', { name: ORDERS.returnYes })).click();
+			await new Promise((done) => setTimeout(done));
+			expect(commands.runCommand).not.toHaveBeenCalled();
+			expect(screen.queryByText(ORDERS.dayWrong)).toBeNull();
+			answer({ timezone: 'Asia/Tehran' } as never);
+			await waitFor(() => expect(commands.runCommand).toHaveBeenCalledOnce());
+		});
+
 		it('is asked for, and nothing is sent, when the time zone cannot be read', async () => {
 			await returning('2026-12-28T21:30:00Z', null);
 			await screen.findByText(ORDERS.dayWrong);

@@ -72,6 +72,10 @@
 			error = CHARGES.wholeAmount;
 			return;
 		}
+		busy = true;
+		paidOn ??= await siteToday();
+		busy = false;
+		if (!open) return;
 		if (!paidOn) {
 			error = CHARGES.errors.date;
 			return;
