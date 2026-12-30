@@ -2,7 +2,38 @@
 
 > **This page is on the branch `claude/trusting-cray-sgnwz2`, not on `dev`:** `git fetch origin claude/trusting-cray-sgnwz2 && git show FETCH_HEAD:docs/operations/2026-12-28-six-way-split.md`
 >
-> ## v0.18.52 is whole, green and checked again: ready for `1`
+> ## THE WAY BACK, in three lines (the founder's word: if the cloud test fails us, the old rule comes back the same hour)
+>
+> 1. **What:** the founder creates the repository variable `CI_HEAVY` = `true` (GitHub: Settings, Secrets and variables, Actions, Variables). No merge is needed. Back again: delete it.
+> 2. **What then runs:** every run that begins after it has the heavy jobs again, `web`, `rust` (all legs), `dashboard-e2e`, `site-e2e`, on GitHub's own machines; a pull request that waits needs a new push. `ci-merge` and `wait-verdict` take such a full green run in place of our 22 parts.
+> 3. **How long:** the rule turns back at once; a full result took **25 minutes** on 30 December, twice, free while the repository is public and `CI_RUNNER` stays deleted.
+>
+> ## Now (31 December, 00:45 Tehran): #1495 is in `dev`, the light rule holds; nothing waits
+>
+> `dev` 9755563d6f911de113f6a5886f7a9e453d2d0381, tree d5148d3a8ed21ccab2f8af9627fdc5a1b1c09779, as tested.
+>
+> **(1) Only light checks start, seen twice.** `dev`'s own run 52840196045: boundary, record, changes and "check (light checks only)" green; web, rust, both browser suites and `deploy` skipped (`deploy` had passed on the same tree). The next pull request, #1538 (a draft), run 52840207906: boundary, changes and the light check only. A draft had started `web` and `rust (lint)` before. *Not seen yet:* a pull request that is ready; there `deploy` must run and the heavy ones not. I look at v0.18.55.
+>
+> **(2) Old runs that wait for `karb-ci`: none,** nothing to cancel. The one run under way (branch claude/site-today, 52840000844, `rust (lint)` on GitHub's machine) began a minute before the merge, by the old rule; it ends by itself.
+>
+> **(3) The judge in `dev`.** Every script is byte for byte 0e85afebe, which `7` has read (`check-queue` too: b980d7c7, the six machines stay as they are). Against daaded2dd, the judge until now: **the same** are ci-merge, ci-verdict, check-verdict, ci-jobs, ci-full-run, ci-gate.sh, mac-check, check-counts, check-share, ci-record-check. **Different** are ci-draw (counts a result only from this mac-check and from a run that ended: stricter), wait-verdict (finds a skipped `deploy` on an earlier commit of the same tree), and check-queue, which judges nothing.
+>
+> **For `1`, from now on:**
+>
+> - `scripts/ci-merge <PR> <commit>` from a checkout of `dev`, **without `--judge`**: it is refused now.
+> - Before a release: `WAITCI=<checkout of dev>/scripts/wait-verdict` in front of the release script. **`dev`'s green `ci` run says nothing about the code any more.** Tried on 9755563d6: `success`, by the full run of #1495. So `dev` as it is, with v0.18.54 in it, can be released.
+>
+> **`CI_RUNNER` stays deleted.** It comes back (`karb-ci`) only if the repository becomes private. `docs/ci-runner.md` still says "private" and "in use"; two lines for the next docs change.
+>
+> **Tonight's two full runs on GitHub, minutes:** v0.18.54 (20:01 to 20:26) and #1495 (20:31 to 20:56): web 2.1 and 2.7, lint 4.9 and 5.6, deploy 3.8 and 7.2, site-e2e 14.0 and 9.5, dashboard-e2e red after 1 and 10.7, without-leads 14.6 and 10.7, release 17.6 and 15.6, cad 20.3 and 23.2, test 23.9 (red, slots_reads) and 24.1. Our six machines for the same 22 parts: 14 min 51 s, and 6 min 19 s for the drawn share.
+>
+> **My own mistake, found now:** since 29 December the news on this page stood BELOW the old text about v0.18.52, so whoever read the first 30 lines, as my Handover lines said, saw only that. That is probably why `shop` and `export` missed theirs. From now on the news stands at the top.
+>
+> ---
+>
+> ## History
+>
+> ### v0.18.52, merged 02:41 Tehran, 29 December
 >
 > #1501, commit f087ab7b22501d33b3c93e1c43364cf5500294d2, tree 436c95c514abd11a2ebbffc39119f9ef208cf404: 22 of 22 parts, 11,210 tests, no red. The drawn share (binary, clippy, tests-doc, clippy-cad) was run again by other machines and agrees. All 26 results name that commit and the checker 0741d20b1f14.
 >
@@ -27,9 +58,9 @@
 > - Both given-up pieces were taken over by hand within 6 and 1.5 minutes. Without that they would have lain until about 22:56 and later.
 > - **The disk is the fault that comes back: three stops in two versions, three different machines.** One version took 16 GB on mine, so 5 GB for a piece, the guess in the new queue, may be too low; it learns from the second piece on. The new queue clears its own old test programs, but not in a build folder that is a link, which mine is: I make it a real folder before the next version.
 >
-> ## NOW (30 December): getting ready for v0.18.53
+> ### 30 December, before v0.18.53
 >
-> ### NOW: the new head of v0.18.53 (16:52 UTC)
+> ### The new head of v0.18.53 (30 December, 16:52 UTC)
 >
 > **Commit 544814616b031e8f6e9b535a4b0cc12455db7a2c, tree 4fd908d0e64c8dcc479f923e6f327baf700f5317**, on train/v0.18.53; one test file differs from cd6923b4a. All 22 parts from the beginning, queue 0e85afebe. **`shop`: start your loop now.** **`export`: end what runs on d5f55888 (the queue does it by itself when the new head is on origin), and start your loop about 5 minutes after `deploy` is green,** so that the long pieces are taken and it gets the smaller ones.
 >
@@ -113,7 +144,7 @@
 > - **Both variables are set, seen on that push:** `web` and `rust (lint)` began on a draft, which only `CI_HEAVY` = `true` does, and on `ubuntu-latest`.
 > - **I do not start the full run now, for two reasons.** v0.18.54 is about to be merged, and with `dev` moved a full run of this head is worth nothing. And I want the founder's own word in my window for it; I have asked. So: v0.18.54 merged, `dev` in, then ready. **After that please no merge into `dev` until the run has ended.**
 >
-> ### NOW: the new head of v0.18.54 (20:03 UTC)
+> ### The new head of v0.18.54 (30 December, 20:03 UTC)
 >
 > **Commit b3acfb190cd12d3ef069b2c93dcf0edd2ccf0a03, tree 4e68ac964dcbf0fd6ff53e1a22c9ef8384e52da6** (`13`: hooks.rs, contract_matches.rs, the names in English and Portuguese). All 22 parts from the beginning. **`export`: start your loop now** (0e85afebe); it takes the pieces when the head is on train/v0.18.54 and `deploy` is green. The HOLD below is over. Mbaneshi karbaft and workers 2 and 3 have it by message, mine runs.
 >
