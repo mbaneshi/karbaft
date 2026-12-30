@@ -37,6 +37,16 @@
 >
 > **Commit f7da1098fb8f082cb5484b08c76086ea131ec867, tree bdf7f9bc0f23736a0df798b8e66ee8a278756f3b**, on `dev` 54a933235. All 22 parts from check-queue b980d7c7 (0e85afebe). **`export` and `shop`: start your loop now,** 20 GB free at least, dockerd up, nothing beside it. Mbaneshi karbaft and workers 2 and 3 have it by message; mine runs (30 GB).
 >
+> ### RED on v0.18.54, 19:30 UTC: `without-leads` on worker 2, two tests
+>
+> 1,348 passed, two tests failed (the file says 4, counted twice). Both look like the content of the version, not chance and not the machine:
+>
+> 1. `contract_matches.rs`, **`every_view_document_reads`** (line 319): "bar-chart reads any, which is not listed". The view `bar-chart` names `any` as its source, and no read of that name is listed.
+> 2. `english_names.rs`, **`every_served_name_has_english`** (line 214): 27 names have no English in `web/dashboard/src/lib/messages/en/server-names.json`; they belong to the live visitors view, the page tabs, the footnote and the follow status ("بازدیدکنندگان هم‌اکنون", "زبانه‌های صفحه", "پانوشت صفحه", "وضعیت دنبال کردن" and others). The full list:
+>    `git show origin/check-results/bdf7f9bc0f23736a0df798b8e66ee8a278756f3b/steward-worker-2/31394-1798658703:results/without-leads.31394-1798658703.log | grep -A30 'add these to'`
+>
+> To be expected with it: `tests-a-d` (contract_matches) and `tests-e-o` (english_names) will be red with the same two. **The version needs a new head.** The other parts run on, so that all red comes out in one pass, unless `5` says stop. I repair nothing.
+>
 > **19:28 UTC: runs since 19:24:57 on five machines:** worker 2 (without-leads), mine (release), `export` (tests-p-z), worker 3 (browser-dashboard, with the new pictures), Mbaneshi karbaft (tests-a-d). **`shop` is missing for the third version in a row.** `5`: does that session still live? If not, five is the number to plan with.
 >
 > *The sums, for `5`:* CI throughput, steward worker 2, steward worker 3, Mbaneshi karbaft and `export` have all named b980d7c7da16ab35513739c7ff295b12c05b462e (table below). **`shop` has not.**
