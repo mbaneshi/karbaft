@@ -131,7 +131,7 @@ pub struct ModuleBuilder {
     settings: Vec<SettingsDecl>,
     commands: Vec<Box<dyn ErasedCommand>>,
     store_commands: Vec<StoreCommands>,
-    setup: Vec<&'static str>,
+    setup: Vec<crate::side_table::Setup>,
     db_commands: Vec<DbCommand>,
     waiting: Vec<DbWaits>,
     readiness: Vec<DbReadiness>,
@@ -209,12 +209,13 @@ impl ModuleBuilder {
     }
 
     /// Idempotent DDL for the module's own side tables (e.g. an FTS5 index
-    /// and the triggers that keep it in step with an entity table), run at
+    /// and the triggers that keep it in step with an entity table), or a
+    /// [`SideTable`](crate::side_table::SideTable) declared, run at
     /// every boot after the module's entity tables exist. Every object must
     /// be named `<module>_...` and created `IF NOT EXISTS`; see
     /// [`crate::reserved::check_module_ddl`]. A violation stops the boot.
-    pub fn setup(&mut self, sql: &'static str) {
-        self.setup.push(sql);
+    pub fn setup(&mut self, setup: impl Into<crate::side_table::Setup>) {
+        self.setup.push(setup.into());
     }
 
     /// A page on the public site (ADR 0026); checked at boot.
@@ -899,9 +900,12 @@ impl ModuleRegistry {
             for def in &builder.entities {
                 crate::definition::ensure_schema(&manifest.id, &def.type_, &def.schema)?;
             }
-            for sql in &builder.setup {
-                crate::reserved::check_module_ddl(&manifest.id, sql)
+            for setup in &builder.setup {
+                crate::reserved::check_module_ddl(&manifest.id, &setup.sql())
                     .map_err(|e| anyhow::anyhow!(e))?;
+                if let crate::side_table::Setup::Table(table) = setup {
+                    table.attach(&mut builder.entities)?;
+                }
             }
             if !builder.settings.is_empty() {
                 bail!(
@@ -1020,8 +1024,8 @@ impl ModuleRegistry {
                 let crud = crud_commands(def.clone(), store.clone());
                 ready.extend(crud.into_iter().map(guarded));
             }
-            for sql in &builder.setup {
-                sqlx::raw_sql(sqlx::AssertSqlSafe(*sql))
+            for setup in &builder.setup {
+                sqlx::raw_sql(sqlx::AssertSqlSafe(setup.sql().into_owned()))
                     .execute(&pool)
                     .await
                     .with_context(|| format!("module {} setup DDL", manifest.id))?;
