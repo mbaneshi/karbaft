@@ -214,19 +214,24 @@ enum Loaded {
     SeeOther(String),
 }
 
+/// The context an address is asked in.
+pub(crate) fn caller_ctx(state: &AppState, actor: Actor) -> Ctx {
+    Ctx {
+        lang: None,
+        actor,
+        clock: state.clock.clone(),
+        ids: state.ids.clone(),
+        cause: None,
+    }
+}
+
 /// The page's answer, asked as anyone: its template and data.
 async fn load(
     state: &AppState,
     at: &Declared,
     input: PageInput,
 ) -> Result<(&'static str, Loaded), PageError> {
-    let ctx = Ctx {
-        lang: None,
-        actor: Actor::visitor(Vec::new()),
-        clock: state.clock.clone(),
-        ids: state.ids.clone(),
-        cause: None,
-    };
+    let ctx = caller_ctx(state, Actor::visitor(Vec::new()));
     let reads = state.read_pool.clone();
     let mut request = at.request(ctx, state.commands.clone(), reads, "");
     (request.params, request.query) = (input.params, input.query);

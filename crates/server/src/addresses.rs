@@ -14,7 +14,7 @@ use axum::{
     routing::get,
 };
 use karb_core::address::{Answer, Declared, Refuse, Who};
-use karb_core::{auth::Actor, command::CommandError, ctx::Ctx, policy::Decision};
+use karb_core::{auth::Actor, command::CommandError, policy::Decision};
 use minijinja::{Value, context};
 use std::panic::{AssertUnwindSafe, catch_unwind};
 
@@ -41,7 +41,7 @@ pub fn mount(state: &AppState, mut app: Router<AppState>) -> anyhow::Result<Rout
             one = one.layer(from_fn(crate::origin::same_origin));
         }
         if private {
-            one = one.layer(map_response(private_headers));
+            one = one.layer(map_response(crate::module_pages::private));
         }
         let merged = catch_unwind(AssertUnwindSafe(move || app.merge(one)));
         app = merged.map_err(refused)?;
@@ -52,17 +52,6 @@ pub fn mount(state: &AppState, mut app: Router<AppState>) -> anyhow::Result<Rout
 /// The dashboard's API: same origin asked, refusals as JSON.
 fn is_api(path: &str) -> bool {
     path.starts_with("/v1/")
-}
-
-async fn private_headers(mut res: Response) -> Response {
-    let h = res.headers_mut();
-    h.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
-    h.insert(
-        header::REFERRER_POLICY,
-        HeaderValue::from_static("no-referrer"),
-    );
-    h.insert("x-robots-tag", HeaderValue::from_static("noindex"));
-    res
 }
 
 /// Who is calling, when the address lets them in.
@@ -108,13 +97,7 @@ async fn serve(state: AppState, module: &str, at: &Declared, parts: &mut Parts) 
         Ok(caller) => caller,
         Err(res) => return res,
     };
-    let ctx = Ctx {
-        lang: None,
-        actor,
-        clock: state.clock.clone(),
-        ids: state.ids.clone(),
-        cause: None,
-    };
+    let ctx = crate::module_pages::caller_ctx(&state, actor);
     let agent = parts.headers.get(header::USER_AGENT);
     let agent = agent.and_then(|v| v.to_str().ok()).unwrap_or("");
     let reads = state.read_pool.clone();
