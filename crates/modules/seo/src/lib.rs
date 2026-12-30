@@ -8,8 +8,9 @@ pub mod address;
 pub mod head;
 
 use head::{Facts, Meta, Post, Site};
-use karb_core::sdk::sqlx::SqlitePool;
-use karb_core::sdk::{Ctx, Entity, Module, ModuleBuilder, SqliteConnection, sqlx};
+use karb_core::sdk::{
+    CommandError, Ctx, Entity, Find, Module, ModuleBuilder, Read, RecordHook, Records, anyhow,
+};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -144,44 +145,47 @@ impl Entity for SeoMeta {
         e
     }
 
-    async fn on_created(
-        tx: &mut SqliteConnection,
+    async fn created(
+        hook: &mut RecordHook<'_>,
         _ctx: &Ctx,
         id: &str,
         data: &Value,
-    ) -> karb_core::sdk::anyhow::Result<()> {
-        refuse_duplicate(tx, id, data).await
+    ) -> anyhow::Result<()> {
+        refuse_duplicate(&mut hook.records(), id, data).await
     }
 
-    async fn on_updated(
-        tx: &mut SqliteConnection,
+    async fn updated(
+        hook: &mut RecordHook<'_>,
         _ctx: &Ctx,
         id: &str,
         data: &Value,
-    ) -> karb_core::sdk::anyhow::Result<()> {
-        refuse_duplicate(tx, id, data).await
+    ) -> anyhow::Result<()> {
+        refuse_duplicate(&mut hook.records(), id, data).await
     }
 }
 
 /// One row per address.
-async fn refuse_duplicate(
-    tx: &mut SqliteConnection,
-    id: &str,
-    data: &Value,
-) -> karb_core::sdk::anyhow::Result<()> {
+async fn refuse_duplicate(records: &mut Records<'_>, id: &str, data: &Value) -> anyhow::Result<()> {
     let mine = address_key(data["address"].as_str().unwrap_or_default());
-    let rows: Vec<(String, String)> = sqlx::query_as("SELECT id, data FROM seo_seo_meta")
-        .fetch_all(&mut *tx)
-        .await?;
-    for (other, d) in rows {
-        let theirs = serde_json::from_str::<Value>(&d)
-            .ok()
-            .and_then(|v| address_key(v["address"].as_str().unwrap_or_default()));
-        if other != id && theirs.is_some() && theirs == mine {
-            karb_core::sdk::anyhow::bail!("this address already has an SEO row");
+    for (other, meta) in rows::<SeoMeta>(records, &Find::all()).await? {
+        if other != id && mine.is_some() && address_key(&meta.address) == mine {
+            anyhow::bail!("this address already has an SEO row");
         }
     }
     Ok(())
+}
+
+/// The records `find` names, with their ids; a row that does not fit its type
+/// is left out.
+async fn rows<T: Entity>(
+    records: &mut Records<'_>,
+    find: &Find,
+) -> Result<Vec<(String, T)>, CommandError> {
+    let found = records.find_as::<T>(T::TYPE, find).await?;
+    Ok(found
+        .into_iter()
+        .filter_map(|(id, _, row)| Some((id, row.ok()?)))
+        .collect())
 }
 
 /// A `<meta name content>` verification tag (Google, Bing, Yandex, ...).
@@ -303,17 +307,18 @@ impl Entity for SeoSite {
         e
     }
 
-    async fn on_created(
-        tx: &mut SqliteConnection,
+    /// One row holds because there is one writer: the count runs inside the
+    /// create's write transaction, so no second create stands between its
+    /// insert and its count. A store with concurrent writers would need a
+    /// unique key.
+    async fn created(
+        hook: &mut RecordHook<'_>,
         _ctx: &Ctx,
         _id: &str,
         _data: &Value,
-    ) -> karb_core::sdk::anyhow::Result<()> {
-        let (n,): (i64,) = sqlx::query_as("SELECT COUNT(*) FROM seo_seo_site")
-            .fetch_one(&mut *tx)
-            .await?;
-        if n > 1 {
-            karb_core::sdk::anyhow::bail!("there is only one organization row");
+    ) -> anyhow::Result<()> {
+        if hook.records().count(Self::TYPE, &Find::all()).await? > 1 {
+            anyhow::bail!("there is only one organization row");
         }
         Ok(())
     }
@@ -328,26 +333,30 @@ pub struct Request<'a> {
 
 /// `html` with this site's SEO applied for the request; the page itself when
 /// nothing is set, the address is not a public page, or a read fails.
-pub async fn inject(pool: &SqlitePool, req: &Request<'_>, html: String) -> String {
+pub async fn inject(read: Result<Read, CommandError>, req: &Request<'_>, html: String) -> String {
     let Some(key) = address_key(req.path) else {
         return html;
     };
-    let facts = match load(pool, req, key).await {
-        Ok(f) => f,
-        Err(e) => {
-            tracing::warn!(error = %e, "seo rows failed to load");
-            return html;
-        }
+    let facts = match read {
+        Ok(mut read) => load(&mut read.records(), req, key).await,
+        Err(e) => Err(e),
     };
-    head::apply(&html, &facts)
+    match facts {
+        Ok(facts) => head::apply(&html, &facts),
+        Err(e) => {
+            tracing::warn!(error = ?e, "seo rows failed to load");
+            html
+        }
+    }
 }
 
-async fn load(pool: &SqlitePool, req: &Request<'_>, key: String) -> Result<Facts, sqlx::Error> {
-    let metas: Vec<(String,)> = sqlx::query_as("SELECT data FROM seo_seo_meta")
-        .fetch_all(pool)
-        .await?;
-    let meta = metas.into_iter().find_map(|(d,)| {
-        let m: SeoMeta = serde_json::from_str(&d).ok()?;
+async fn load(
+    records: &mut Records<'_>,
+    req: &Request<'_>,
+    key: String,
+) -> Result<Facts, CommandError> {
+    let metas = rows::<SeoMeta>(records, &Find::all()).await?;
+    let meta = metas.into_iter().find_map(|(_, m)| {
         (address_key(&m.address).as_deref() == Some(key.as_str())).then_some(Meta {
             title: m.title,
             description: m.description,
@@ -362,25 +371,14 @@ async fn load(pool: &SqlitePool, req: &Request<'_>, key: String) -> Result<Facts
             },
         })
     });
-    let site: Option<SeoSite> =
-        sqlx::query_as::<_, (String,)>("SELECT data FROM seo_seo_site LIMIT 1")
-            .fetch_optional(pool)
-            .await?
-            .and_then(|(d,)| serde_json::from_str(&d).ok());
-    let tags: Vec<(String, String)> =
-        sqlx::query_as::<_, (String,)>("SELECT data FROM seo_seo_tag ORDER BY created_at, id")
-            .fetch_all(pool)
-            .await?
-            .into_iter()
-            .filter_map(|(d,)| serde_json::from_str::<SeoTag>(&d).ok())
-            .map(|t| (t.name, t.content))
-            .collect();
+    let site = rows::<SeoSite>(records, &Find::all().limit(1)).await?;
+    let tags = rows::<SeoTag>(records, &Find::all()).await?;
     Ok(Facts {
         path: key,
         origin: req.origin.trim_end_matches('/').to_owned(),
         meta,
-        site: site.as_ref().map(SeoSite::site),
-        tags,
+        site: site.first().map(|(_, s)| s.site()),
+        tags: tags.into_iter().map(|(_, t)| (t.name, t.content)).collect(),
         post: req.post.clone().map(|(published, modified)| Post {
             published,
             modified,
@@ -390,22 +388,22 @@ async fn load(pool: &SqlitePool, req: &Request<'_>, key: String) -> Result<Facts
 
 /// The matching keys of the addresses the owner marked `noindex`: they
 /// leave `sitemap.xml`.
-pub async fn noindex_keys(pool: &SqlitePool) -> Vec<String> {
-    let rows: Vec<(String,)> = match sqlx::query_as("SELECT data FROM seo_seo_meta")
-        .fetch_all(pool)
-        .await
-    {
-        Ok(rows) => rows,
-        Err(e) => {
-            tracing::warn!(error = %e, "seo rows failed to load");
-            return vec![];
-        }
+pub async fn noindex_keys(read: Result<Read, CommandError>) -> Vec<String> {
+    let marked = Find::all().eq("noindex", true);
+    let found = match read {
+        Ok(mut read) => rows::<SeoMeta>(&mut read.records(), &marked).await,
+        Err(e) => Err(e),
     };
-    rows.into_iter()
-        .filter_map(|(d,)| serde_json::from_str::<SeoMeta>(&d).ok())
-        .filter(|m| m.noindex)
-        .filter_map(|m| address_key(&m.address))
-        .collect()
+    match found {
+        Ok(found) => found
+            .into_iter()
+            .filter_map(|(_, m)| address_key(&m.address))
+            .collect(),
+        Err(e) => {
+            tracing::warn!(error = ?e, "seo rows failed to load");
+            vec![]
+        }
+    }
 }
 
 pub struct Seo;
