@@ -169,12 +169,16 @@ mod with_the_shop {
         }
 
         async fn switch_off(&self) {
+            self.switch(false).await;
+        }
+
+        async fn switch(&self, enabled: bool) {
             call(
                 &self.app,
                 &self.owner,
                 "POST",
                 "/v1/commands/modules.set_enabled",
-                json!({"module": "shop", "enabled": false}),
+                json!({"module": "shop", "enabled": enabled}),
             )
             .await;
         }
@@ -233,6 +237,19 @@ mod with_the_shop {
         assert_eq!(s.step("delivery").await, None);
         assert_eq!(s.step("first_product").await, None);
         assert_eq!(s.samples().await, SAMPLES);
+    }
+
+    #[tokio::test]
+    async fn a_shop_switched_on_later_says_its_steps_again() {
+        let s = site().await;
+        s.switch_off().await;
+        assert_eq!(s.step("delivery").await, None);
+        s.switch(true).await;
+        assert_eq!(
+            s.step("delivery").await,
+            Some(delivery(false, "/shop/delivery"))
+        );
+        assert_eq!(s.step("first_product").await, Some(first_product(false)));
     }
 
     /// The order of the two among the other steps, which the owner sees.
@@ -337,7 +354,7 @@ async fn module_steps_stay_in_the_dashboard_and_keys_are_said_once() {
     let mut keys = Vec::new();
     for (module, work) in s.state.modules.readiness() {
         for step in work.owner_steps().await.unwrap() {
-            let (key, _, href, _) = step.read();
+            let (key, href) = (step.key, step.href);
             let inside = href.starts_with('/') && !href.starts_with("//");
             assert!(inside && !href.contains(':'), "{module}: {href}");
             assert!(!keys.contains(&key), "{module}: {key}");

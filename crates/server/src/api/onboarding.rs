@@ -36,6 +36,7 @@ use axum::{
     http::StatusCode,
     routing::{get, post},
 };
+use karb_core::owner_work::StepState;
 use karb_core::site::Page;
 use karb_core::{
     agent::Brain,
@@ -264,18 +265,17 @@ async fn module_steps(state: &AppState) -> anyhow::Result<Vec<Step>> {
             continue;
         }
         for said in work.owner_steps().await? {
-            let (key, filled, href, skippable) = said.read();
-            let (done, review) = match filled {
-                None => (false, false),
-                Some(false) => (true, false),
-                Some(true) => judged(true, true, confirmed(state, key).await?),
+            let (done, review) = match said.state {
+                StepState::Open => (false, false),
+                StepState::Done => (true, false),
+                StepState::Seeded => judged(true, true, confirmed(state, said.key).await?),
             };
             out.push(Step {
-                key,
+                key: said.key,
                 done,
                 review,
-                href: href.into(),
-                skippable,
+                href: said.href.into(),
+                skippable: said.skippable,
                 places: Vec::new(),
             });
         }

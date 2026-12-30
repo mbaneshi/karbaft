@@ -99,34 +99,44 @@ pub trait Readiness: Send + Sync {
     }
 }
 
-/// One thing an owner still has to do before a module serves customers, as the
-/// module says it: open, filled with sample data only, or done. The server
-/// orders the steps and draws them; it never knows which module spoke.
+/// A module's step for its owner: a `key` no other says, `href` its screen.
 #[derive(Clone, Copy)]
-// Key; `None` open, `Some(true)` a pack's sample only; screen; skippable.
-pub struct OwnerStep(&'static str, Option<bool>, &'static str, bool);
+#[non_exhaustive]
+pub struct OwnerStep {
+    pub key: &'static str,
+    pub state: StepState,
+    pub href: &'static str,
+    pub skippable: bool,
+}
+
+#[derive(Clone, Copy)]
+pub enum StepState {
+    Open,
+    Seeded,
+    Done,
+}
 
 impl OwnerStep {
-    /// No two modules say the same `key`; `href` is the screen it is done on.
     pub fn open(key: &'static str, href: &'static str) -> Self {
-        Self::said(key, href, None)
+        Self::said(StepState::Open, key, href)
     }
     pub fn seeded(key: &'static str, href: &'static str) -> Self {
-        Self::said(key, href, Some(true))
+        Self::said(StepState::Seeded, key, href)
     }
     pub fn done(key: &'static str, href: &'static str) -> Self {
-        Self::said(key, href, Some(false))
+        Self::said(StepState::Done, key, href)
     }
-    fn said(key: &'static str, href: &'static str, filled: Option<bool>) -> Self {
-        Self(key, filled, href, false)
+    fn said(state: StepState, key: &'static str, href: &'static str) -> Self {
+        Self {
+            key,
+            state,
+            href,
+            skippable: false,
+        }
     }
     pub fn skippable(mut self) -> Self {
-        self.3 = true;
+        self.skippable = true;
         self
-    }
-    /// `(key, filled, href, skippable)`.
-    pub fn read(self) -> (&'static str, Option<bool>, &'static str, bool) {
-        (self.0, self.1, self.2, self.3)
     }
 }
 
