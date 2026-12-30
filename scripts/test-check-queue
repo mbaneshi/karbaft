@@ -16,7 +16,7 @@ export PATH=$t/bin:$PATH
 parts=$(bash "$here/check-queue" --pieces | tr ',' '\n')
 # shellcheck disable=SC2086 # one word a part
 printf 'echo "%s: a command"\n' $parts >"$t/s/mac-check"
-printf '#!/bin/sh\n[ "$1" != "${OLDER:-}" ] || GATE=$OLDGATE; echo "${GATE:-success} deploy"; echo "success boundary"\n' >"$t/s/ci-jobs"
+printf '#!/bin/sh\n[ -z "${ONLY:-}" ] || [ "$1" = "$ONLY" ] || exit 0; [ "$1" != "${OLDER:-}" ] || GATE=$OLDGATE; echo "${GATE:-success} deploy"; echo "success boundary"\n' >"$t/s/ci-jobs"
 cp "$here/ci-verdict" "$t/s/"
 export QUEUE_SECONDS=0.1
 # The run of a piece: publishes green results, red for $RED, none with $DIES.
@@ -25,6 +25,7 @@ set -euo pipefail
 case ${MAC_CHECK_WHY:-} in *drawn*) again=again: && sleep 1.1 ;; *) again= ;; esac
 echo "$MAC_CHECK_PUBLISH $again$1 ${2:0:9}" >>"$RAN"
 if [ -n "${DIES:-}" ]; then
+	[ -z "${LATE:-}" ] || sleep 2
 	[ -d "$4/tree" ] || git worktree add -q --detach "$4/tree" "$2"
 	git -C "$4/tree" checkout -q --detach "$2"
 	mkdir -p "$4/out/run-1" && rm -f "$4/out/run-1/"* && : >"$4/out/run-1/run.88-1.start"
@@ -224,22 +225,55 @@ q shop >/dev/null; is "a maker's branch needs no job of GitHub" "$(tail -1 "$RAN
 version train/v12 twelve
 twelve=$(git rev-parse HEAD)
 GATE=success q shop >/dev/null; is "a version goes before it" "$(tail -1 "$RAN" | cut -d' ' -f3)" "${twelve:0:9}"
-GATE=pending q shop >/dev/null; is "a version whose deploy runs keeps the machines free" "$(wc -l <"$RAN" | tr -d ' ')" 2
-q shop >/dev/null; is "a version GitHub refuses does not hold it up" "$(tail -1 "$RAN")" "shop release ${mine:0:9}"
-RED=tests-p-z q shop >/dev/null || true
-is "its maker sees the red part at once" "$(status try/one --wait | grep -c "RED tests-p-z on shop") $(status try/one >/dev/null; echo $?)" "1 1"
+ONLY=none q shop >/dev/null; is "nor one GitHub has no job of yet, for ten minutes" "$(wc -l <"$RAN" | tr -d ' ')" 2
+is "after that a maker's run begins" "$(ONLY=none YOUNG_MINUTES=0 q export b >/dev/null; tail -1 "$RAN")" "export release ${mine:0:9}"
+GATE=pending q shop >/dev/null; is "a version whose deploy runs keeps the machines free" "$(wc -l <"$RAN" | tr -d ' ')" 3
+q shop >/dev/null; is "a version GitHub refuses does not hold it up" "$(tail -1 "$RAN")" "shop tests-p-z ${mine:0:9}"
+RED=browser-dashboard q shop >/dev/null || true
+is "its maker sees the red part at once" "$(status try/one --wait | grep -c "RED browser-dashboard on shop") $(status try/one >/dev/null; echo $?)" "1 1"
 version try/two other
 other=$(git rev-parse HEAD)
-for _ in $(seq $((total - 3))); do q shop >/dev/null; done
+for _ in $(seq $((total - 4))); do q shop >/dev/null; done
 is "a red one still gets all its pieces" "$(grep -c "${mine:0:9}" "$RAN")" "$total"
 for _ in $(seq "$total"); do q export b >/dev/null; done
 is "then the next one" "$(grep -c "${other:0:9}" "$RAN")" "$total"
-is "all green" "$(status try/two --wait | tail -1)" "ALL GREEN"
+is "all green" "$(status try/two --wait | tail -1)" "ALL GREEN: $(wc -w <<<"$parts") parts; GitHub's deploy and boundary are asked at the merge"
 is "no drawn share for a maker's run" "$(grep -c again "$RAN" || true) $(q9 shop)" "0 nothing to do"
 unset GATE
 GATE=success q export b >/dev/null; is "and the version is still there" "$(tail -1 "$RAN" | cut -d' ' -f3)" "${twelve:0:9}"
-version try/three third
 git push -q origin ":refs/heads/train/v12" ":refs/heads/try/one" ":refs/heads/try/two"
+
+# A maker's work lands unchanged: the same files under try/* and train/*, the maker's
+# claims stand first, and GitHub knows only the head of the version.
+version try/same same
+same=$(git rev-parse HEAD)
+q shop >/dev/null; is "the maker's run begins" "$(tail -1 "$RAN")" "shop without-leads ${same:0:9}"
+landed=$(git commit-tree "$same^{tree}" -p "$(git rev-parse origin/dev)" -p "$same" -m landed)
+git push -q origin "$landed:refs/heads/train/v13"
+ONLY=$landed q export b >/dev/null
+is "the version goes on where the maker was, asked about its own head" "$(tail -1 "$RAN")" "export release ${same:0:9}"
+is "and waits while its own deploy is red" "$(ONLY=$landed GATE=failure q export b | grep -c "train/v13 ${landed:0:9} waits: deploy on GitHub is failure")" 1
+foreign=$(git commit-tree "$same^{tree}" -p "$(git rev-parse origin/dev)" -m foreign)
+git push -q -f origin "$foreign:refs/heads/train/v13"
+is "a version without the maker's commit is told why" "$(q shop | grep -c "is not in it: merge that commit in")" 1
+git push -q origin ":refs/heads/train/v13" ":refs/heads/try/same"
+
+# The branch goes away while its piece fails: the machine goes on.
+version try/gone gone
+(until [ -n "$(git ls-remote origin "refs/heads/check-results/$(git rev-parse 'HEAD^{tree}')/claim/*")" ]; do sleep 0.05; done; git push -q origin ":refs/heads/try/gone") &
+is "a piece whose branch has gone stops no machine" "$(LATE=1 DIES=1 q shop | grep -c "is dropped") $(git ls-remote origin refs/heads/try/gone | wc -l)" "1 0"
+wait
+
+# A try no machine can run costs a version nothing.
+version try/bad bad
+is "a machine leaves alone what it cannot run, and goes on" "$(DIES=1 q shop | grep -c "leaves try/bad alone\|this machine stops\|is given back") $(q shop)" "2 nothing to do"
+is "its maker reads why" "$(status try/bad | grep -c "^said by shop: 88-1=ended without its end mark")" 1
+git push -q origin ":refs/heads/try/bad"
+version try/big big
+mkdir -p "$t/work-m9/target/debug/deps" && : >"$t/work-m9/target/debug/deps/lib.rlib"
+is "a try never gets the warm build folder" "$(FREE=14 q m9 a | tail -1) $(ls "$t/work-m9/target/debug/deps")" "nothing to do lib.rlib"
+git push -q origin ":refs/heads/try/big"
+version try/three third
 
 # dev moved: a version without dev's tip waits.
 git checkout -q --detach origin/dev && echo new >g && git add g && git commit -qm new && git push -q origin HEAD:refs/heads/dev

@@ -12,6 +12,11 @@
 # try/<name> is a maker's own run before they hand over (scripts/queue-status says how it
 # goes): all parts, oldest commit first, each head by itself, without GitHub's jobs and
 # without the drawn share. It is a rehearsal; the merge asks for the run of train/*.
+# It must never cost a version anything: a try/* that a machine cannot run is left alone
+# by that machine (its trees stand in <work folder>/refused), and it never gets the disk
+# of a warm build folder. Results belong to the files, not to the branch: green and red
+# of a try/* count for a version with the same files, a red by chance too; no machine
+# runs such a part again by itself.
 # Of train/*: A version that is not
 # complete yet is prepared on next/*. The lowest goes first. The next one is taken
 # when every piece of the first is taken, only if it contains the first one's head
@@ -207,38 +212,60 @@ run() {
 	# A machine that cannot run must not go on taking pieces.
 	decided "$1" && return 0
 	if [ -n "$held" ] && git push -q origin "$held" 2>/dev/null; then say "$1 is given back"; fi
+	# The branch has gone or has other files: the piece is over, the machine is well.
+	if head=$(git ls-remote origin "refs/heads/$branch" 2>/dev/null); then
+		head=${head%%[[:space:]]*}
+		if [ -z "$head" ] || { git fetch -q origin "$head" 2>/dev/null && [ "$(git rev-parse "$head^{tree}")" != "$tree" ]; } ||
+			{ git fetch -q origin dev && ! git merge-base --is-ancestor FETCH_HEAD "$commit"; }; then
+			say "$branch or dev has moved on: $1 on ${commit:0:9} is dropped"
+			return 0
+		fi
+	fi
+	if [[ $branch == try/* ]]; then
+		echo "$tree" >>"$work/refused"
+		say "$1 left no result: this machine leaves $branch alone, see above"
+		return 0
+	fi
 	say "$1 left no result: this machine stops, see above"
 	exit 1
 }
 
-# The light jobs of GitHub on this commit: a version that they refuse gets a new
-# head, and what ran on the old one was for nothing. Read only.
+# The light jobs of GitHub on the branch's OWN head ($own): the pieces may run on an
+# older commit of the same tree, a maker's, for which GitHub has no deploy. A version
+# that they refuse gets a new head, and what ran on the old one was for nothing. Read only.
 passed='' state=''
 light() {
 	local jobs job twin seen
-	[ "$passed" != "$commit" ] || return 0
+	[ "$passed" != "$own" ] || return 0
 	# A maker's branch has no pull request that is ready, so GitHub runs no deploy on it.
 	[[ $branch != try/* ]] || return 0
-	jobs=$(bash "$here/ci-jobs" "$commit" pull_request 2>/dev/null) || jobs=
+	jobs=$(bash "$here/ci-jobs" "$own" pull_request 2>/dev/null) || jobs=
 	for job in deploy boundary; do
 		state=$(sed -n "s/ $job\$//p" <<<"$jobs")
 		# Skipped, as passed on these files before: a commit of the same tree has it.
 		# The same look as in ci-merge, so nothing begins that it would refuse.
 		if [ "$state" = skipped ]; then
-			for twin in $(git rev-list --max-count=50 "$dev..$commit"); do
-				[ "$twin" != "$commit" ] && [ "$(git rev-parse "$twin^{tree}")" = "$tree" ] || continue
+			for twin in $(git rev-list --max-count=50 "$dev..$own"); do
+				[ "$twin" != "$own" ] && [ "$(git rev-parse "$twin^{tree}")" = "$tree" ] || continue
 				seen=$(bash "$here/ci-jobs" "$twin" pull_request 2>/dev/null | sed -n "s/ $job\$//p") || seen=
 				[ -z "$seen" ] || [ "$seen" = skipped ] || { state=$seen && break; }
 			done
 		fi
 		if [ "$state" != success ]; then
-			job="$branch ${commit:0:9} waits: $job on GitHub is ${state:-not there yet}"
+			job="$branch ${own:0:9} waits: $job on GitHub is ${state:-not there yet}"
 			[ "$job" = "${told:-}" ] || say "$job"
 			told=$job
 			return 1
 		fi
 	done
-	passed=$commit
+	passed=$own
+}
+# young: GitHub shows no job yet of a version pushed a moment ago; for ten minutes after
+# this machine first saw that head it is waited for as if its deploy ran.
+young() {
+	mkdir -p "$work/seen"
+	[ -e "$work/seen/$own" ] || : >"$work/seen/$own"
+	[ -n "$(find "$work/seen/$own" -mmin "-${YOUNG_MINUTES:-10}")" ]
 }
 # roomy <claim> <parts>: can it be taken, and is there room? Notes what was too big.
 roomy() {
@@ -257,12 +284,20 @@ step() {
 		[ -n "$commit" ] || continue
 		# After a version that waits for GitHub or is red, no other version, but a maker's run.
 		[ -z "$held_up" ] || [[ $branch == try/* ]] || continue
+		if [[ $branch == try/* ]] && grep -qxF "$tree" "$work/refused" 2>/dev/null; then continue; fi
 		look
+		own=$commit
 		first=$(git for-each-ref --sort=committerdate --count=1 --format='%(refname)' refs/remotes/look/claim/)
 		[ -z "$first" ] || commit=$(git cat-file blob "$first:results/claim" | sed -n 's/^commit=//p')
+		# Results count only from a commit that the head contains (check-verdict).
+		if [[ $branch != try/* ]] && ! git merge-base --is-ancestor "$commit" "$own" 2>/dev/null; then
+			[ "$own" = "${told_foreign:-}" ] || say "$branch ${own:0:9} has the files of ${commit:0:9}, which was taken first and is not in it: merge that commit in"
+			told_foreign=$own held_up=1
+			continue
+		fi
 		if ! light; then
-			# deploy is under way: a few minutes, and the version goes first.
-			[ "$state" != pending ] || return 1
+			# deploy is under way or about to be: a few minutes, and the version goes first.
+			if [ "$state" = pending ] || { [ -z "$state" ] && young; }; then return 1; fi
 			held_up=1
 			continue
 		fi
@@ -288,7 +323,9 @@ step() {
 				return 0
 			done
 		fi
-		if [ -n "$tight" ]; then
+		if [ -n "$tight" ] && [[ $branch == try/* ]]; then
+			tight=
+		elif [ -n "$tight" ]; then
 			# Only when that makes room enough for a cold build.
 			if own && [ $(($(free_gb) + $(du -sk "$work/target" | awk '{print int($1 / 1048576)}'))) -ge 30 ]; then
 				say "$(free_gb) GB free, too little for $tight: the old builds of this queue go"
