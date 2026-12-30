@@ -1,12 +1,17 @@
 //! The week plan (#388): a post, a channel and a day. Nothing is sent by it.
 #![cfg(feature = "content")]
 
+use chrono::{DateTime, Duration, Utc};
 use karb_core::auth::{Actor, ActorKind};
+use karb_core::capability::{Capabilities, FakeMessenger};
+use karb_core::clock::FixedClock;
 use karb_core::command::CommandError;
 use karb_core::config::Config;
 use karb_core::ctx::Ctx;
-use karb_server::app::{AppState, build_app};
+use karb_core::settings::zone_in;
+use karb_server::app::{AppState, build_app, build_app_with};
 use serde_json::{Value, json};
+use std::sync::Arc;
 
 fn ctx(s: &AppState, kind: ActorKind) -> Ctx {
     Ctx {
@@ -178,6 +183,18 @@ async fn a_day_that_passed_without_publishing_is_missed_and_can_be_moved() {
     assert_eq!(week(&s, None).await["missed"], json!([]));
 }
 
+/// The week says whether the site can send: the module asks its own handle.
+#[tokio::test]
+async fn the_week_says_whether_the_site_has_a_bot() {
+    let dir = tempfile::tempdir().unwrap();
+    let caps = Capabilities::default().with_messenger(Arc::new(FakeMessenger::default()));
+    let built = build_app_with(Config::minimal(dir.path()), karb_modules::all(), caps).await;
+    let (_, s) = built.unwrap();
+    assert_eq!(week(&s, None).await["bot"], true);
+    let (without, _d) = site().await;
+    assert_eq!(week(&without, None).await["bot"], false);
+}
+
 /// What the plan's three commands write to the event log: the event, and the
 /// before and after (names and values the panel shows), in order.
 #[tokio::test]
@@ -233,6 +250,21 @@ async fn adding_moving_and_cancelling_leave_their_events() {
             ),
         ]
     );
+    let lines: Vec<(String, String)> = sqlx::query_as(
+        "SELECT command, coalesce(changed, '') FROM event_log
+         WHERE entity_type = 'content_plan' AND entity_id = ? ORDER BY seq",
+    )
+    .bind(&plan)
+    .fetch_all(&s.pool)
+    .await
+    .unwrap();
+    let all = r#"["channel","day","post_id"]"#;
+    let want = [
+        ("content.plan.add", all),
+        ("content.plan.move", r#"["day"]"#),
+        ("content.plan.cancel", all),
+    ];
+    assert_eq!(lines, want.map(|(c, f)| (c.to_owned(), f.to_owned())));
     // And the row itself is gone.
     let left: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM content_plan WHERE id = ?")
         .bind(&plan)
@@ -318,5 +350,37 @@ async fn while_content_is_off_the_plan_answers_nothing() {
             matches!(answer, Err(CommandError::ModuleDisabled)),
             "{name}"
         );
+    }
+}
+
+/// The plan's day is the configured zone's (`config.tz()`), and the stored
+/// zone a module would read (`zone_in`) gives the same one. Asked a second
+/// before and after local midnight, on zones far from the default, on one
+/// database restarted from zone to zone and back to the default.
+#[tokio::test]
+async fn the_plan_and_the_stored_zone_name_the_same_day() {
+    let dir = tempfile::tempdir().unwrap();
+    // (zone, local midnight as UTC) on the night into 2999-01-06.
+    for (zone, midnight) in [
+        ("Pacific/Auckland", "2999-01-05T11:00:00Z"),
+        ("America/Los_Angeles", "2999-01-06T08:00:00Z"),
+        ("Europe/Lisbon", "2999-01-06T00:00:00Z"),
+        ("Asia/Tehran", "2999-01-05T20:30:00Z"),
+    ] {
+        let mut config = Config::minimal(dir.path());
+        config.timezone = zone.into();
+        let (_, s) = build_app(config).await.unwrap();
+        let midnight: DateTime<Utc> = midnight.parse().unwrap();
+        for (at, day) in [(-1, "2999-01-05"), (0, "2999-01-06")] {
+            let now = midnight + Duration::seconds(at);
+            let mut ctx = ctx(&s, ActorKind::Human);
+            ctx.clock = Arc::new(FixedClock(now));
+            let week = s.commands.run(&ctx, "content.plan.week", json!({}));
+            let old = week.await.unwrap()["today"].clone();
+            let mut conn = s.pool.acquire().await.unwrap();
+            let stored = zone_in(&mut conn).await.unwrap();
+            let new = now.with_timezone(&stored).date_naive().to_string();
+            assert_eq!((old, new.as_str()), (json!(day), day), "{zone} {at}");
+        }
     }
 }
