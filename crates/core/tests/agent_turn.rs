@@ -60,11 +60,12 @@ async fn setup_with(script: Vec<Result<AiResponse, CapabilityError>>, records: b
     registry.register::<AiSettings>();
     registry.register::<karb_core::settings::layout::LayoutSettings>();
     let mut commands = Commands::new(Arc::new(RolePolicy));
-    let mut list: Vec<Box<dyn karb_core::module::Module>> = vec![Box::new(SiteModule)];
+    let mut list: Vec<Box<dyn karb_core::module::Module>> = vec![];
     if records {
         list.push(Box::new(Tips));
     }
     let modules = ModuleRegistry::build(
+        vec![Box::new(SiteModule)],
         list,
         pool.clone(),
         &mut registry,

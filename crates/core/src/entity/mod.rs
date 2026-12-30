@@ -12,6 +12,7 @@ use crate::command::{CommandError, FieldErrors};
 use crate::ctx::Ctx;
 use crate::eventlog::{self, NewEvent};
 use crate::events::{Bus, Event};
+use crate::record_hook::RecordHook;
 use crate::text::{Lang, search_key};
 use crate::types::phone::{Country, local_mobile, normalize_phone};
 use crate::validate::{normalize_strings, schema_errors};
@@ -84,8 +85,20 @@ pub trait Entity: Serialize + DeserializeOwned + JsonSchema + Send + Sync + 'sta
 
     /// Runs inside the create transaction, after the event-log append; an
     /// `Err` rolls the whole create back (row, event and the hook's writes).
+    /// On its way out for [`Entity::created`]: no new type writes it.
     fn on_created(
         _tx: &mut SqliteConnection,
+        _ctx: &Ctx,
+        _id: &str,
+        _data: &Value,
+    ) -> impl Future<Output = anyhow::Result<()>> + Send {
+        async { Ok(()) }
+    }
+
+    /// [`Entity::on_created`] with a [`RecordHook`] in place of the
+    /// connection, run after it. A type writes one of the two.
+    fn created(
+        _hook: &mut RecordHook<'_>,
         _ctx: &Ctx,
         _id: &str,
         _data: &Value,
@@ -165,7 +178,10 @@ fn on_created_of<'a, E: Entity>(
     id: &'a str,
     data: &'a Value,
 ) -> BoxFuture<'a, anyhow::Result<()>> {
-    Box::pin(E::on_created(tx, ctx, id, data))
+    Box::pin(async move {
+        E::on_created(tx, ctx, id, data).await?;
+        E::created(&mut RecordHook { conn: tx, ctx }, ctx, id, data).await
+    })
 }
 
 pub struct EntityDef {
@@ -223,6 +239,8 @@ pub struct EntityDef {
     on_created: OnCreated,
     on_updated: OnCreated,
     on_deleted: OnDeleted,
+    /// `(table, key column)` of the side tables whose rows go with a record.
+    pub(crate) side: Vec<(&'static str, &'static str)>,
 }
 
 /// Module and type names end up in DDL/DML as identifiers, so they are
@@ -320,6 +338,7 @@ impl EntityDef {
             on_created: on_created_of::<E>,
             on_updated: on_updated_of::<E>,
             on_deleted: on_deleted_of::<E>,
+            side: Vec::new(),
         }
     }
 
@@ -900,6 +919,7 @@ impl EntityStore {
             },
         )
         .await?;
+        crate::side_rows::drop_of(&mut tx, &def.side, id).await?;
         (def.on_deleted)(&mut tx, ctx, id).await?;
         tx.commit().await?;
         self.changed(def, id, verb);
@@ -1269,6 +1289,7 @@ pub(crate) async fn delete_in(
         crate::document::erase_in(tx, &def.type_, id).await?;
     }
     append(tx, ctx, def, "deleted", id, before, None, command).await?;
+    crate::side_rows::drop_of(tx, &def.side, id).await?;
     (def.on_deleted)(tx, ctx, id).await?;
     Ok(())
 }

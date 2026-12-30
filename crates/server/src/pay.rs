@@ -14,7 +14,9 @@ use karb_core::command::Command;
 use karb_core::{
     auth::Actor,
     ctx::Ctx,
-    payment::{Purpose, Settlement, TopupRequest},
+    module::ModuleBuilder,
+    payment::{Payments, Purpose, Reconcile, Settlement, TopupRequest},
+    wallet,
 };
 use serde_json::Value;
 use std::collections::HashMap;
@@ -143,29 +145,24 @@ impl karb_core::payment::WalletSink for CoreWallet {
     }
 }
 
-/// Payments and the wallet they credit (C1).
-pub(crate) fn register_commands(
-    commands: &mut karb_core::command::Commands,
+/// The site's payments; a verified one credits the wallet primitive (C1).
+pub(crate) fn payments(
     config: &karb_core::config::Config,
     pool: &sqlx::SqlitePool,
     caps: &karb_core::module::Capabilities,
-) -> anyhow::Result<karb_core::payment::Payments> {
-    use karb_core::{payment, wallet};
-    // Verified payments credit the wallet primitive (C1).
-    let payments = payment::Payments::new(
-        pool.clone(),
-        caps.payments(),
-        config.base_url.join("pay/callback")?,
-    );
+) -> anyhow::Result<Payments> {
+    let back = config.base_url.join("pay/callback")?;
+    let payments = Payments::new(pool.clone(), caps.payments(), back);
     payments.set_wallet(std::sync::Arc::new(CoreWallet));
-    commands.register(payment::TopupRequest::new(payments.clone()));
-    // The kernel's own jobs' commands (#702): always registered, declared as
-    // jobs only for the providers this site has (`kernel_jobs`).
-    commands.register(payment::Reconcile::new(
-        payments.clone(),
-        chrono::Duration::minutes(STALE_AFTER_MINUTES),
-    ));
-    commands.register(wallet::ExpireHold::new(pool.clone()));
-    commands.register(wallet::SweepHolds::new(pool.clone()));
     Ok(payments)
+}
+
+/// Topping up. The kernel's own jobs' commands too (#702): always registered,
+/// declared as jobs only for the providers this site has (`kernel_jobs`).
+pub(crate) fn register(m: &mut ModuleBuilder, pool: &sqlx::SqlitePool, payments: &Payments) {
+    m.command(TopupRequest::new(payments.clone()));
+    let stale = chrono::Duration::minutes(STALE_AFTER_MINUTES);
+    m.command(Reconcile::new(payments.clone(), stale));
+    m.command(wallet::ExpireHold::new(pool.clone()));
+    m.command(wallet::SweepHolds::new(pool.clone()));
 }

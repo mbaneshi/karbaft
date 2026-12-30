@@ -1,7 +1,9 @@
 //! What waits for the owner here (new purchase requests, for the brief) and
 //! what the shop still lacks before its pages open.
 
-use karb_core::sdk::{Db, Missing, Readiness, WaitingCount, WaitingCounts, anyhow, async_trait};
+use karb_core::sdk::{
+    Db, Missing, OwnerStep, Readiness, WaitingCount, WaitingCounts, anyhow, async_trait,
+};
 
 pub(crate) struct Shop {
     pub(crate) db: Db,
@@ -37,6 +39,33 @@ impl Readiness for Shop {
         Ok(crate::facts::first_missing_step(read.conn())
             .await?
             .map_or(Missing::Nothing, Missing::Step))
+    }
+
+    /// A shop takes orders only with a delivery method and a way to pay (none
+    /// is on until the owner turns one on); a pack's sample product is not the
+    /// owner's own.
+    async fn owner_steps(&self) -> anyhow::Result<Vec<OwnerStep>> {
+        let mut read = self.db.read().await?;
+        let (delivers, paid) = crate::facts::delivery_and_payment(read.conn()).await?;
+        let own = crate::facts::has_own_product(read.conn()).await?;
+        let step = |key, done: bool, href| {
+            let said = if done {
+                OwnerStep::done(key, href)
+            } else {
+                OwnerStep::open(key, href)
+            };
+            said.skippable()
+        };
+        // Done, or with nothing to deliver by: the delivery methods.
+        let missing = if delivers && !paid {
+            "/shop/settings"
+        } else {
+            "/shop/delivery"
+        };
+        Ok(vec![
+            step("first_product", own, "/shop/products/new"),
+            step("delivery", delivers && paid, missing),
+        ])
     }
 }
 

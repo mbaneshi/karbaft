@@ -108,11 +108,6 @@ mod with {
             provider_title,
         })
     }
-
-    pub async fn sample_rows(pool: &SqlitePool) -> sqlx::Result<Vec<(&'static str, String)>> {
-        let mut conn = pool.acquire().await?;
-        karb_module_appointments::sample_rows(&mut conn).await
-    }
 }
 
 #[cfg(feature = "appointments")]
@@ -162,10 +157,6 @@ mod without {
     ) -> sqlx::Result<BookingNames> {
         Ok(BookingNames::default())
     }
-
-    pub async fn sample_rows(_: &SqlitePool) -> sqlx::Result<Vec<(&'static str, String)>> {
-        Ok(Vec::new())
-    }
 }
 
 #[cfg(not(feature = "appointments"))]
@@ -196,6 +187,5 @@ mod tests {
             booking_names(&pool, "x", None, "y").await.unwrap(),
             BookingNames::default()
         );
-        assert!(sample_rows(&pool).await.unwrap().is_empty());
     }
 }

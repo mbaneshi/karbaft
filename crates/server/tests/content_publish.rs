@@ -32,9 +32,23 @@ async fn run(state: &AppState, who: &str, name: &str, input: Value) -> Value {
 
 /// What the running server does in the background: find new events, then run
 /// what they scheduled.
+/// The site's own runner works beside this one: a job it has taken is waited
+/// for, or the test counts before the record is written.
 async fn settle(state: &AppState) {
     run(state, "system", "subscription.scan", json!({})).await;
     state.jobs.run_due().await.unwrap();
+    for _ in 0..400 {
+        let taken: i64 =
+            sqlx::query_scalar("SELECT COUNT(*) FROM job_once WHERE status = 'running'")
+                .fetch_one(&state.pool)
+                .await
+                .unwrap();
+        if taken == 0 {
+            return;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(25)).await;
+    }
+    panic!("a run-once job never ended");
 }
 
 /// A site whose subscriptions have made their first pass.

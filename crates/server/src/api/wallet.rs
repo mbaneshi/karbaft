@@ -51,7 +51,7 @@ async fn status(
     let has = |f: &str| {
         let id = f.strip_prefix("module:");
         let mut all = modules.as_array().into_iter().flatten();
-        id.is_some_and(|id| id != "site" && all.any(|m| m["id"] == id))
+        id.is_some_and(|id| !state.modules.is_built_in(id) && all.any(|m| m["id"] == id))
     };
     prices.units.retain(|u| {
         u.capability
