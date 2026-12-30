@@ -211,8 +211,39 @@ mkdir -p "$t/shared/debug/deps" && : >"$t/shared/debug/deps/old-1" && ln -s "$t/
 is "a build folder that is a link is left alone" "$(FREE=9 q shop | grep -c "not taken") $(ls "$t/shared/debug/deps")" "1 old-1"
 q shop >/dev/null; is "what a piece took is written down" "$(tail -1 "$work/took")" "tests-p-z 0"
 
+# A maker's own run: branches try/*.
+git push -q origin ":refs/heads/train/v11"
+export GATE=failure
+q9() { q "$1" a | tail -1; }
+version try/one mine
+mine=$(git rev-parse HEAD)
+cp "$here/queue-status" "$t/s/" && status() { STATUS_SECONDS=0.1 bash "$t/s/queue-status" "$@" 2>&1; }
+is "nothing taken yet" "$(status try/one | grep -c "0 of $(wc -w <<<"$parts") parts green")" 1
+: >"$RAN"
+q shop >/dev/null; is "a maker's branch needs no job of GitHub" "$(tail -1 "$RAN")" "shop without-leads ${mine:0:9}"
+version train/v12 twelve
+twelve=$(git rev-parse HEAD)
+GATE=success q shop >/dev/null; is "a version goes before it" "$(tail -1 "$RAN" | cut -d' ' -f3)" "${twelve:0:9}"
+GATE=pending q shop >/dev/null; is "a version whose deploy runs keeps the machines free" "$(wc -l <"$RAN" | tr -d ' ')" 2
+q shop >/dev/null; is "a version GitHub refuses does not hold it up" "$(tail -1 "$RAN")" "shop release ${mine:0:9}"
+RED=tests-p-z q shop >/dev/null || true
+is "its maker sees the red part at once" "$(status try/one --wait | grep -c "RED tests-p-z on shop") $(status try/one >/dev/null; echo $?)" "1 1"
+version try/two other
+other=$(git rev-parse HEAD)
+for _ in $(seq $((total - 3))); do q shop >/dev/null; done
+is "a red one still gets all its pieces" "$(grep -c "${mine:0:9}" "$RAN")" "$total"
+for _ in $(seq "$total"); do q export b >/dev/null; done
+is "then the next one" "$(grep -c "${other:0:9}" "$RAN")" "$total"
+is "all green" "$(status try/two --wait | tail -1)" "ALL GREEN"
+is "no drawn share for a maker's run" "$(grep -c again "$RAN" || true) $(q9 shop)" "0 nothing to do"
+unset GATE
+GATE=success q export b >/dev/null; is "and the version is still there" "$(tail -1 "$RAN" | cut -d' ' -f3)" "${twelve:0:9}"
+version try/three third
+git push -q origin ":refs/heads/train/v12" ":refs/heads/try/one" ":refs/heads/try/two"
+
 # dev moved: a version without dev's tip waits.
 git checkout -q --detach origin/dev && echo new >g && git add g && git commit -qm new && git push -q origin HEAD:refs/heads/dev
 is "a version without the tip of dev is left alone" "$(q shop)" "nothing to do"
+is "and its maker is told" "$(status try/three | grep -c "take dev in and push again")" 1
 is "the pieces are the real list of parts" "$(sort <<<"$parts")" "$(cd "$here/.." && BROWSER=1 bash "$here/mac-check" --list | sed -n 's/^\([a-z0-9-]*\): .*/\1/p' | sort)"
 exit "$failed"

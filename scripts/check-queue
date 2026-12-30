@@ -7,8 +7,12 @@
 #   scripts/check-queue --once <session> [work folder]   one piece, or "nothing to do"
 #   scripts/check-queue --pieces                         the pieces
 #
-# What waits: every branch train/* on origin, and no other name, because its code is
-# run here, that contains the tip of dev and is not in dev. A version that is not
+# What waits: every branch train/* on origin, then every branch try/*, and no other name,
+# because its code is run here, that contains the tip of dev and is not in dev.
+# try/<name> is a maker's own run before they hand over (scripts/queue-status says how it
+# goes): all parts, oldest commit first, each head by itself, without GitHub's jobs and
+# without the drawn share. It is a rehearsal; the merge asks for the run of train/*.
+# Of train/*: A version that is not
 # complete yet is prepared on next/*. The lowest goes first. The next one is taken
 # when every piece of the first is taken, only if it contains the first one's head
 # as it is now, and not at all once the first has a red result.
@@ -74,6 +78,12 @@ waiting() {
 		[ -z "$below" ] || git merge-base --is-ancestor "$below" "$commit" || continue
 		below=$commit
 		echo "$commit $ref"
+	done
+	for ref in $(git for-each-ref --sort=committerdate --format='%(refname)' refs/remotes/try/); do
+		commit=$(git rev-parse "$ref")
+		if git merge-base --is-ancestor "$dev" "$commit" && [ "$commit" != "$dev" ]; then
+			echo "$commit $(git rev-parse "$commit^{tree}") try/${ref#refs/remotes/try/}"
+		fi
 	done
 }
 # What is published for $tree: files green, red, claims.
@@ -203,10 +213,12 @@ run() {
 
 # The light jobs of GitHub on this commit: a version that they refuse gets a new
 # head, and what ran on the old one was for nothing. Read only.
-passed=
+passed='' state=''
 light() {
-	local jobs job state twin seen
+	local jobs job twin seen
 	[ "$passed" != "$commit" ] || return 0
+	# A maker's branch has no pull request that is ready, so GitHub runs no deploy on it.
+	[[ $branch != try/* ]] || return 0
 	jobs=$(bash "$here/ci-jobs" "$commit" pull_request 2>/dev/null) || jobs=
 	for job in deploy boundary; do
 		state=$(sed -n "s/ $job\$//p" <<<"$jobs")
@@ -239,14 +251,21 @@ roomy() {
 }
 step() {
 	git fetch -q origin dev && dev=$(git rev-parse FETCH_HEAD)
-	git fetch -q --prune origin '+refs/heads/train/*:refs/remotes/queue/*'
-	local line piece name first tight='' swept=''
+	git fetch -q --prune origin '+refs/heads/train/*:refs/remotes/queue/*' '+refs/heads/try/*:refs/remotes/try/*'
+	local line piece name first tight='' swept='' held_up='' state=''
 	while read -r commit tree branch; do
 		[ -n "$commit" ] || continue
+		# After a version that waits for GitHub or is red, no other version, but a maker's run.
+		[ -z "$held_up" ] || [[ $branch == try/* ]] || continue
 		look
 		first=$(git for-each-ref --sort=committerdate --count=1 --format='%(refname)' refs/remotes/look/claim/)
 		[ -z "$first" ] || commit=$(git cat-file blob "$first:results/claim" | sed -n 's/^commit=//p')
-		light || return 1
+		if ! light; then
+			# deploy is under way: a few minutes, and the version goes first.
+			[ "$state" != pending ] || return 1
+			held_up=1
+			continue
+		fi
 		for piece in $pieces; do
 			decided "$piece" && continue
 			case $piece in *browser*) docker info >/dev/null 2>&1 || continue ;; esac
@@ -256,7 +275,7 @@ step() {
 			run "$piece" "a piece of the check"
 			return 0
 		done
-		if [ -z "$red" ] && decided "$(tr '\n' ',' <<<"$pieces" | sed 's/,$//')"; then
+		if [[ $branch != try/* ]] && [ -z "$red" ] && decided "$(tr '\n' ',' <<<"$pieces" | sed 's/,$//')"; then
 			[ -d "$work/tree" ] || { mkdir -p "$work" && git worktree add -q --detach "$work/tree" "$commit"; }
 			line=$(git -C "$work/tree" checkout -q --detach "$commit" 2>/dev/null && cd "$work/tree" && python3 -I "$here/ci-draw") || line=
 			# Each part by itself, the longest first, so several machines divide the share.
@@ -280,7 +299,10 @@ step() {
 			full=$tight
 		fi
 		# What stands on a red version is not worth a machine.
-		if [ -n "$red" ]; then say "$branch has a red part:$red"; return 1; fi
+		if [ -n "$red" ] && [[ $branch != try/* ]]; then
+			[ "$tree" = "${told_red:-}" ] || say "$branch has a red part:$red"
+			told_red=$tree held_up=1
+		fi
 	done < <(waiting)
 	return 1
 }
