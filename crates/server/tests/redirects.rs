@@ -263,3 +263,23 @@ async fn a_switched_off_redirects_module_moves_nothing() {
     assert_eq!(status, StatusCode::NOT_FOUND);
     assert_eq!(location, None);
 }
+
+/// Two spellings of one address are both accepted; the older rule answers.
+#[tokio::test]
+async fn two_rules_for_one_address_the_older_one_answers() {
+    let (app, cookie, _dir) = site().await;
+    for (from, to) in [
+        ("/Twice", "/about"),
+        ("/twice", "/blog"),
+        ("/twice/", "/contact"),
+        ("/deep/*", "/about"),
+        ("/Deep/*", "/blog"),
+    ] {
+        let (status, body) = rule(&app, &cookie, from, to, "moved").await;
+        assert!(status.is_success(), "{from}: {body}");
+    }
+    for uri in ["/twice", "/Twice", "/deep/x"] {
+        let (_, location, _) = get(&app, "GET", uri).await;
+        assert_eq!(location.as_deref(), Some("/about"), "{uri}");
+    }
+}
