@@ -1,0 +1,7 @@
+# A record hook reads its own type, Entity::updated beside created, a module's
+# read for its public pages (ModuleRegistry::read), and Records::find_as
+# (core-change). +81 net lines, measured against the leads-without-sql branch.
+# Over the 60 first set; accepted once by the kernel lane: find_as stays because
+# seo, next, reads three record types on every public page through it, and a
+# row that cannot be read comes with its reason.
+81

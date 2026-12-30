@@ -31,6 +31,10 @@ use std::path::{Path, PathBuf};
 /// shape is known outside its owner.
 /// By this definition: v0.18.35 / dev b812767b8 / bundle 08924f46 = 346 / 389 / 387.
 const MODULE_RAW_QUERIES: usize = 362;
+/// Places in the modules' source, tests apart, that take the connection
+/// (`.conn()`). Each hands the database itself to a module or to a kernel
+/// function that wants it, so none of them could stand on another store.
+const MODULE_CONNECTIONS_TAKEN: usize = 431;
 /// Lines of a module's production code that build an `Actor`, call one of its
 /// makers or write one of its fields: who acts comes from the kernel.
 const ACTOR_LINES_IN_MODULES: usize = 0;
@@ -274,6 +278,16 @@ fn module_raw_queries() -> usize {
     for dir in module_dirs() {
         for file in src_files(&dir) {
             n += occurrences(&lex(&read(&file), false), "sqlx::query");
+        }
+    }
+    n
+}
+
+fn module_connections_taken() -> usize {
+    let mut n = 0;
+    for dir in module_dirs() {
+        for file in src_files(&dir) {
+            n += occurrences(&lex(&read(&file), false), ".conn()");
         }
     }
     n
@@ -590,6 +604,16 @@ fn raw_queries_in_modules_may_only_fall() {
         module_raw_queries(),
         MODULE_RAW_QUERIES,
         "put the query in the owning module's one function for that table and call it",
+    );
+}
+
+#[test]
+fn connections_taken_by_modules_may_only_fall() {
+    hold(
+        "places in modules' source that take the connection",
+        module_connections_taken(),
+        MODULE_CONNECTIONS_TAKEN,
+        "read with records() or a SideTable, and ask the kernel for a call that takes no connection",
     );
 }
 
