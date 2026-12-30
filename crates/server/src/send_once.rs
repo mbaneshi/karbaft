@@ -1,7 +1,8 @@
-//! The one call of a channel send (module content). The module marks the send
-//! `sending` first and records how it ended; this makes the call between the
+//! The one call of a send that must not be repeated
+//! (`ModuleBuilder::sends_once`). The module marks its row before the call
+//! (claim) and records how it ended (finish); this makes the call between the
 //! two, once. It is not the outbox, which sends again when an answer is lost:
-//! a channel that customers read must not get the same post twice.
+//! a channel that customers read must not get the same message twice.
 
 use crate::app::AppState;
 use karb_core::auth::Actor;
@@ -12,19 +13,36 @@ use serde_json::{Value, json};
 
 /// Takes one queued send and makes it; whether there was one.
 pub async fn deliver_once(state: &AppState, caps: &Capabilities) -> Result<bool, CommandError> {
+    for [claim, finish] in state.modules.sends_once() {
+        if deliver(state, caps, claim, finish).await? {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
+async fn deliver(
+    state: &AppState,
+    caps: &Capabilities,
+    claim: &str,
+    finish: &str,
+) -> Result<bool, CommandError> {
+    // A job that holds what these two commands ask, and nothing else.
+    let listed = state.commands.list();
+    let listed = listed.as_array().into_iter().flatten();
+    let rights: Vec<&str> = listed
+        .filter(|c| c["name"] == claim || c["name"] == finish)
+        .filter_map(|c| c["permission"].as_str())
+        .collect();
     let ctx = Ctx {
         lang: None,
-        actor: Actor::job(&["content:deliver"]),
+        actor: Actor::job(&rights),
         clock: state.clock.clone(),
         ids: state.ids.clone(),
         cause: None,
     };
-    // While content is switched off its command says so: nothing to send.
-    let out = match state
-        .commands
-        .run(&ctx, "content.publication.claim", json!({}))
-        .await
-    {
+    // While the module is switched off its command says so: nothing to send.
+    let out = match state.commands.run(&ctx, claim, json!({})).await {
         Ok(out) => out,
         Err(CommandError::ModuleDisabled) => return Ok(false),
         Err(e) => return Err(e),
@@ -38,14 +56,8 @@ pub async fn deliver_once(state: &AppState, caps: &Capabilities) -> Result<bool,
         return Ok(false);
     };
     let ending = ending(caps.messenger().send(handle, text).await);
-    state
-        .commands
-        .run(
-            &ctx,
-            "content.publication.finish",
-            json!({"id": id, "ending": ending}),
-        )
-        .await?;
+    let input = json!({"id": id, "ending": ending});
+    state.commands.run(&ctx, finish, input).await?;
     Ok(true)
 }
 

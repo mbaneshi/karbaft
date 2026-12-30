@@ -495,23 +495,22 @@ fn kernel_jobs(caps: &Capabilities) -> Vec<(String, JobDecl)> {
 /// The module name kernel jobs are listed under.
 const KERNEL: &str = "kernel";
 
-/// Makes the queued channel sends one at a time (module content).
-#[cfg(feature = "content")]
-fn spawn_content_delivery(state: &AppState, caps: Capabilities) {
-    if !caps.has("messenger") {
+/// Makes the modules' once-only sends, one at a time.
+fn spawn_once_sends(state: &AppState, caps: Capabilities) {
+    if !caps.has("messenger") || state.modules.sends_once().is_empty() {
         return;
     }
     let state_ = state.clone();
-    supervise_on(&state.tasks, "content-delivery", move || {
+    supervise_on(&state.tasks, "once-delivery", move || {
         let (state, caps) = (state_.clone(), caps.clone());
         async move {
             loop {
                 state.maintenance.open().await;
-                match crate::content_deliver::deliver_once(&state, &caps).await {
+                match crate::send_once::deliver_once(&state, &caps).await {
                     Ok(true) => continue,
                     Ok(false) => {}
                     Err(e) => {
-                        tracing::warn!(code = e.code(), "content delivery failed; will retry");
+                        tracing::warn!(code = e.code(), "a once-only delivery failed; will retry");
                     }
                 }
                 tokio::time::sleep(Duration::from_secs(5)).await;
@@ -834,8 +833,7 @@ pub async fn build_app_with(
     spawn_jobs(&state);
     crate::engine::spawn_engine(&state, engine).await;
     crate::storage::spawn_sweep(&state);
-    #[cfg(feature = "content")]
-    spawn_content_delivery(&state, caps.clone());
+    spawn_once_sends(&state, caps.clone());
     spawn_link_poller(
         &state.tasks,
         state.pool.clone(),

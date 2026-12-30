@@ -677,6 +677,7 @@ impl Module for Content {
         m.command_with(|db| RecordSite { db });
         m.command_with(|db| Claim { db });
         m.command_with(|db| Finish { db });
+        m.sends_once(Claim::NAME, Finish::NAME);
         m.command_with(|db| ListPublications { db });
         m.command_with(|db| plan::Add { db });
         m.command_with(|db| plan::Move { db });

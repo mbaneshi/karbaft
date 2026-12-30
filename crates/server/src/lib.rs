@@ -13,8 +13,6 @@ pub mod brief;
 pub mod carried;
 mod chat_files;
 pub mod colleagues;
-#[cfg(feature = "content")]
-pub mod content_deliver;
 pub mod contract;
 mod dates;
 pub mod end_users;
@@ -54,6 +52,7 @@ pub mod recipe;
 pub mod render;
 pub mod sample_site;
 pub mod sample_text;
+pub mod send_once;
 pub mod seo;
 pub mod sms_alarm;
 pub mod status;

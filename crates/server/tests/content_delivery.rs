@@ -8,7 +8,7 @@ use karb_core::ctx::Ctx;
 use karb_core::module::Module;
 use karb_core::site::SiteModule;
 use karb_server::app::{AppState, build_app_with};
-use karb_server::content_deliver::deliver_once;
+use karb_server::send_once::deliver_once;
 use serde_json::{Value, json};
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
