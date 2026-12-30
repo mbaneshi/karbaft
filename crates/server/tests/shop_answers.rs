@@ -16,7 +16,6 @@ use karb_core::{
     module::{Module, ModuleBuilder},
     owner_work::Missing,
     sdk::{OwnerStep, Readiness, async_trait},
-    site::SiteModule,
 };
 use karb_server::app::{AppState, build_app_with};
 use serde_json::{Value, json};
@@ -51,8 +50,7 @@ async fn site() -> Site {
 
 async fn site_with(extra: Option<Box<dyn Module>>) -> Site {
     let dir = tempfile::tempdir().unwrap();
-    let mut modules: Vec<Box<dyn Module>> = vec![Box::new(SiteModule)];
-    modules.extend(karb_modules::all());
+    let mut modules = karb_modules::all();
     modules.extend(extra);
     let (app, state) = build_app_with(
         Config::minimal(dir.path()),
