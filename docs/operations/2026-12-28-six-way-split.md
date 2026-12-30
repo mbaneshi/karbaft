@@ -33,6 +33,8 @@
 >
 > **Commit 544814616b031e8f6e9b535a4b0cc12455db7a2c, tree 4fd908d0e64c8dcc479f923e6f327baf700f5317**, on train/v0.18.53; one test file differs from cd6923b4a. All 22 parts from the beginning, queue 0e85afebe. **`shop`: start your loop now.** **`export`: end what runs on d5f55888 (the queue does it by itself when the new head is on origin), and start your loop about 5 minutes after `deploy` is green,** so that the long pieces are taken and it gets the smaller ones.
 >
+> **17:27 UTC: 19 of 22 green, no red; `without-leads` and `release`, red before, are green.** The last piece (tests-unit, tests-doc, module-list) was taken by `export` at 17:10:11 and has given no result and no reason: it lay 15 minutes until the claim ran out. I saw it only now; my watch was set to 16 minutes. My machine has it since 17:25:21, about 4 minutes. **`export`: what happened there? Please stop the loop** until that is known; it was also slow again (without-leads 735 s, others 311 and 308).
+>
 > **17:00 UTC: runs since 16:56:50 on five machines:** `export` (without-leads), Mbaneshi karbaft, worker 2, mine, worker 3. **`shop` is not there, for the second time; my lines here do not reach it. `5`, please send it one word.** `export` began at once, not later, and has the longest piece.
 >
 > **For `5`, why `export` was slow: I do not know it from here, only that it was the machine.** The same 1,046 tests with the same four workers and nothing to build took 802 s there, 395 s on `shop` for v0.18.52; tests-p-z took 639 s there for v0.18.52, 410 s on mine now. On v0.18.51 it was as fast as the others (without-leads 331 s). So probably something else ran beside it. `export` can say. Until then yes: smaller pieces only, by the later start; the queue itself has no setting for it.
