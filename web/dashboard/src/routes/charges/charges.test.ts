@@ -240,21 +240,19 @@ describe("the day the three dialogs offer is the site's", () => {
 			});
 		}
 
-		it(`${d.name}, saved before the time zone has answered, is sent once when it does`, async () => {
+		it(`${d.name} gets its day when the time zone answers after the dialog has opened`, async () => {
 			vi.setSystemTime(new Date('2026-12-28T21:30:00Z'));
 			let answer: (v: never) => void = () => {};
 			vi.mocked(site.siteInfo).mockReturnValue(new Promise((done) => (answer = done)));
 			render(Month);
 			await d.open();
 			await save();
-			// No second press while it waits.
-			expect((screen.getByRole('button', { name: new RegExp(CHARGES.save) }) as HTMLButtonElement).disabled).toBe(true);
+			await screen.findByText(CHARGES.errors.date);
 			expect(sent(d)).toBeUndefined();
-			expect(screen.queryByText(CHARGES.errors.date)).toBeNull();
 			answer({ timezone: 'Asia/Tehran' } as never);
+			await new Promise((done) => setTimeout(done));
+			await save();
 			await waitFor(() => expect(sent(d)).toBe('2026-12-29'));
-			const made = [...vi.mocked(commands.runCommand).mock.calls, ...vi.mocked(entities.createEntity).mock.calls];
-			expect(made.filter(([name]) => name === d.command)).toHaveLength(1);
 		});
 
 		it(`${d.name} is left without a day, and not sent, when the time zone cannot be read`, async () => {

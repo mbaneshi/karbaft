@@ -42,7 +42,6 @@
 	let month = $state('');
 	/** The site's month cannot be read, so the person says which one. */
 	let askMonth = $state(false);
-	let asked: Promise<unknown>;
 	let once = '';
 
 	async function load() {
@@ -92,19 +91,15 @@
 		once = requestId();
 		month = '';
 		askMonth = false;
-		asked = siteToday().then((d) => (d ? (month = thisMonth(new Date(`${d}T12:00`))) : (askMonth = true)));
+		void siteToday().then((d) => (d ? (month = thisMonth(new Date(`${d}T12:00`))) : (askMonth = true)));
 		adding = true;
 	}
-	async function save() {
+	function save() {
 		const amount = rials(typed);
 		if (!amount) {
 			error = CHARGES.wholeAmount;
 			return;
 		}
-		busy = true;
-		await asked;
-		busy = false;
-		if (!adding) return;
 		if (!month) {
 			error = CHARGES.errors.date;
 			return;

@@ -75,10 +75,6 @@
 			error = CHARGES.errors.name;
 			return;
 		}
-		busy = true;
-		from ??= await siteToday();
-		busy = false;
-		if (!open) return;
 		if (!from) {
 			error = CHARGES.errors.date;
 			return;

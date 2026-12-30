@@ -67,20 +67,4 @@ describe('the month a charge is added to is the site’s, not the device’s', (
 		expect(dialog.getByText(CHARGES.month)).toBeTruthy();
 		expect(sent()).toBeUndefined();
 	});
-
-	it('saved before the time zone has answered, is sent when it does', async () => {
-		let answer: (v: never) => void = () => {};
-		vi.mocked(site.siteInfo).mockReturnValue(new Promise((done) => (answer = done)));
-		vi.setSystemTime(new Date('2026-12-21T20:31:00Z'));
-		render(Unit);
-		(await screen.findByRole('button', { name: CHARGES.addCharge })).click();
-		const dialog = within(await screen.findByRole('dialog'));
-		await fireEvent.input(dialog.getByLabelText(CHARGES.amount, { exact: false }), { target: { value: '1000' } });
-		dialog.getByRole('button', { name: CHARGES.save }).click();
-		await new Promise((done) => setTimeout(done));
-		expect(sent()).toBeUndefined();
-		expect(screen.queryByText(CHARGES.errors.date)).toBeNull();
-		answer({ timezone: 'Asia/Tehran' } as never);
-		await waitFor(() => expect(sent()?.month).toBe('1405-10'));
-	});
 });
