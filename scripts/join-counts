@@ -61,7 +61,7 @@ KNOWN = (ARCH, DEBT, LEAVES)
 CONST = re.compile(r"\s*(?:pub )?const ([A-Z][A-Z0-9_]*): usize = ([0-9_]+);\s*$")
 ROW = re.compile(r"\| (.+?) \| (.*) \| ([\d,]+) \| (\d+|–) \| (\d+|–) \|\s*$")
 LIST = re.compile(r"- \*\*(.+?)\*\* (.*)$")
-REMOVES = re.compile(r"\s*Removes:\s+([A-Z][A-Z0-9_]*)\b")
+REMOVES = re.compile(r"\s*Removes:\s+([A-Z][A-Z0-9_]*):\s*\S")  # the name, a colon, a reason
 RAISES = re.compile(r"\s*Raises:\s+(\S+)\s+([\d,_]+)\s*->\s*([\d,_]+)")
 SENTINEL = 7_000_001  # a number no guard can count, to find which message is whose
 
@@ -348,7 +348,7 @@ def main():
     if silent:
         print("join-counts: RED, a guard's constant is taken out without a word; nothing touched:")
         print("\n".join(silent))
-        print("The side that removes it says so in a commit: `Removes: <NAME>: why`.")
+        print("The side that removes it says so in a commit, with its reason: `Removes: <NAME>: why`.")
         return 1
     if dry:
         print(f"join-counts: {', '.join(unmerged)} conflict only in what is counted; "

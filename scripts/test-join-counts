@@ -226,6 +226,15 @@ def main():
         expect("8", "it names the constant and the branch", "removed by eight-b: MADE_UP_GUARD" in r.stdout)
         expect("8", "no file touched", same)
         sh("git", "merge", "--abort", cwd=w)
+        # The name alone is no word: the line promises a reason.
+        for bare in ("Removes: MADE_UP_GUARD", "Removes: MADE_UP_GUARD:"):
+            sh("git", "branch", "-D", "eight-c", cwd=w, ok=True)
+            side(w, "eight-c", -1, True, base="seven-b", removes=bare)
+            r, same = join(w, "8", "eight-a", "eight-c")
+            expect("8", f"with `{bare}` and no reason: exit 1, named, no file touched", r.returncode == 1 and "removed by eight-c: MADE_UP_GUARD" in r.stdout and same)
+            sh("git", "merge", "--abort", cwd=w)
+            sh("git", "checkout", "-q", "base", cwd=w)
+        sh("git", "branch", "-D", "eight-c", cwd=w)
         side(w, "eight-c", -1, True, base="seven-b", removes="Removes: MADE_UP_GUARD: made up, the test's own")
         r, same = join(w, "8", "eight-a", "eight-c")
         expect("8", f"with `Removes:` in its commit: exit 0 (was {r.returncode}): {(r.stdout.strip() or r.stderr.strip())[:160]}", r.returncode == 0)

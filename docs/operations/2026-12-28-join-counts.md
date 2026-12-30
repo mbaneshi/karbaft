@@ -32,7 +32,7 @@ No counter and no guard is changed; the script only calls them. It needs `rustc`
 
 ## The test
 
-`scripts/test-join-counts` makes a throwaway copy of the checkout and eight joins, counted by the real guards (about a minute and a half here), 34 checks:
+`scripts/test-join-counts` makes a throwaway copy of the checkout and eight joins, counted by the real guards (about a minute and a half here), 36 checks:
 
 | Join | Made up | Expected, and so it is |
 |---|---|---|
@@ -43,7 +43,7 @@ No counter and no guard is changed; the script only calls them. It needs `rustc`
 | the lists of files | each branch adds a new file to the row "Stays: kernel" | exit 0; both files stand in that row and in no other; the guards are green |
 | a guard that cannot be built | the join before, only `LEAVES.md` in conflict, the guards' programs deleted and rustc out of `PATH` | exit 1; "a guard was not built or did not run"; every file as the merge left it |
 | a constant only one side brings | one branch adds a guard with its own constant, both move the circle | exit 0; the constant is what its branch wrote; the circle is the third number; the guards are green |
-| a guard's constant taken out | a branch removes a guard with its constant, first without a word, then with `Removes:` in its commit | without: exit 1, "removed by eight-b: MADE_UP_GUARD", no file touched; with: exit 0, it still says who removed it, the guards are green |
+| a guard's constant taken out | a branch removes a guard with its constant, first without a word, then with `Removes:` in its commit | without: exit 1, "removed by eight-b: MADE_UP_GUARD", no file touched; with the name alone, or the name and a colon and no reason: the same; with: exit 0, it still says who removed it, the guards are green |
 
 The eighth is 5's rule of 30 December; with the script as it was, the removal passed without a word. 13 tried the seventh's repair (`7eab9287c`) on the join it had refused: ten seconds, every number right.
 
