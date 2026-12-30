@@ -8,6 +8,10 @@ Counted on `claude/seo-without-sql` (redirects and seo gone): every
 appointments (60) are left out. Each was sorted by reading its SQL; the code
 around it was read only here and there, so a row can be off by a few.
 
+**Corrected after:** the "side table" column (11) is wrong. A side table holds
+only ids and moments and must go with a record, so those tables cannot be
+declared as they are. Read the 11 as "not yet": 25 go now, 117 need a piece.
+
 ## By module
 
 "Now" is `find`, `find_as`, `count`, `get`, records in hooks. "Side table" is
