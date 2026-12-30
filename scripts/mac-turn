@@ -1,0 +1,230 @@
+#!/usr/bin/env python3
+"""One heavy build on the Mac at a time, first come first served.
+
+    scripts/mac-turn <command...>          wait for the turn, then run the command here
+    scripts/mac-turn --first <command...>  ahead of the other waiters (a merge waits for it)
+    scripts/mac-turn --list                who runs and who waits
+
+A turn is a file lock, so it frees itself when the command's processes are gone,
+however they ended; nothing here kills another caller's process. The command
+gets CARGO_BUILD_JOBS and CI_TEST_PROGRAMS of 8 at most. No turn starts under
+MIN_FREE_GB (15) of free disk. MAC_TURN_WHO names the caller in the list
+(default: the worktree's folder name). Inside a turn, mac-turn just runs.
+
+Worktrees share one build folder, and cargo takes a crate another worktree built
+for its own when its sources are older. So inside a turn `cargo` is this script:
+before it compiles, it touches the sources of the worktree cargo is building,
+once per turn and build folder, and again when another worktree used the folder
+in between. It works wherever the command changes to. It does not reach a cargo
+called by its full path or with a PATH of its own, or a build outside a turn.
+"""
+import fcntl, json, os, re, shutil, signal, subprocess, sys, time
+
+DIR = os.environ.get('MAC_TURN_DIR') or os.path.expanduser('~/.local/share/karbaft-ops/mac-turn')
+JOBS = 8
+
+
+# Subcommands that compile nothing.
+QUIET = {'metadata', 'fmt', 'version', 'help', 'tree', 'locate-project', '--version', '-V', '--list'}
+
+
+def git(folder, *args):
+    r = subprocess.run(['git', '-C', folder, *args], capture_output=True)
+    return r.stdout.decode(errors='surrogateescape') if r.returncode == 0 else ''
+
+
+def touch(top):
+    """Newer than any build so far: tracked files, and new ones a build could read."""
+    names = git(top, 'ls-files', '-z').split('\0')
+    names += git(top, 'ls-files', '-z', '--others', '--exclude-standard', '--',
+                 'crates', 'web', 'themes', 'packs', 'showcases', 'scripts', '.cargo', 'src').split('\0')
+    for name in filter(None, names):
+        try:
+            os.utime(os.path.join(top, name))
+        except OSError:
+            pass
+
+
+def cargo(args):
+    """Stands in for cargo inside a turn."""
+    real = os.environ['MAC_TURN_CARGO']
+    sub = next((a for a in args if not a.startswith('+') and (not a.startswith('-') or a in QUIET)), '')
+    if sub and sub not in QUIET:
+        options = args[:args.index('--')] if '--' in args else args
+        given = {}
+        for i, a in enumerate(options):
+            for flag in ('--manifest-path', '--target-dir'):
+                if a == flag and i + 1 < len(options):
+                    given[flag] = options[i + 1]
+                elif a.startswith(flag + '='):
+                    given[flag] = a.split('=', 1)[1]
+        manifest = given.get('--manifest-path')
+        folder = os.path.dirname(os.path.abspath(manifest)) if manifest else os.getcwd()
+        top = git(folder, 'rev-parse', '--show-toplevel').strip()
+        if top:
+            target = given.get('--target-dir')
+            if not target:
+                ask = [real, 'metadata', '--no-deps', '--format-version', '1']
+                ask += ['--manifest-path', manifest] if manifest else []
+                r = subprocess.run(ask, capture_output=True, text=True)
+                try:
+                    target = json.loads(r.stdout)['target_directory']
+                except (ValueError, KeyError):
+                    target = 'unknown'  # touched every time
+            seen_path = os.environ['MAC_TURN_SEEN']
+            with open(seen_path + '.lock', 'a') as guard:
+                fcntl.flock(guard, fcntl.LOCK_EX)
+                seen = read(seen_path)
+                key = os.path.realpath(target)
+                if seen.get(key) != top or key.endswith('unknown'):
+                    touch(top)
+                    seen[key] = top
+                    with open(seen_path, 'w') as f:
+                        json.dump(seen, f)
+    os.execv(real, [real, *args])
+
+
+def lock(f):
+    try:
+        fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        return True
+    except BlockingIOError:
+        return False
+
+
+def read(path):
+    try:
+        with open(path) as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return {}
+
+
+def waiting():
+    """Live tickets in turn order; a ticket nobody holds is removed. Call under the gate."""
+    live = []
+    for name in sorted(n for n in os.listdir(DIR) if n.startswith('t-')):
+        path = os.path.join(DIR, name)
+        with open(path) as f:
+            if lock(f):
+                os.remove(path)
+            else:
+                live.append(path)
+    return live
+
+
+def line(info):
+    since = time.strftime('%H:%M:%S', time.localtime(info.get('since', 0)))
+    return f"{info.get('who', '?'):14} pid {info.get('pid', '?'):<7} since {since}  {info.get('cmd', '?')}"
+
+
+def show():
+    with open(os.path.join(DIR, 'gate'), 'a') as gate:
+        fcntl.flock(gate, fcntl.LOCK_EX)
+        with open(os.path.join(DIR, 'running'), 'a') as running:
+            busy = not lock(running)
+        print('running: ' + (line(read(os.path.join(DIR, 'running'))) if busy else 'nothing'))
+        for i, path in enumerate(waiting(), 1):
+            info = read(path)
+            print(f"waiting {i}: {line(info)}{'  --first' if info.get('first') else ''}")
+
+
+def turn(command, first):
+    for flag, value in zip(command, command[1:] + ['']):
+        m = re.fullmatch(r'(?:-j|--jobs=?)(\d*)', flag)
+        if m and (m[1] or value).isdigit() and int(m[1] or value) > JOBS:
+            sys.exit(f'mac-turn: at most {JOBS} jobs')
+    info = {'who': os.environ.get('MAC_TURN_WHO') or os.path.basename(worktree()),
+            'pid': os.getpid(), 'since': time.time(), 'cmd': ' '.join(command)[:100], 'first': first}
+    ticket = os.path.join(DIR, f"t-{0 if first else 1}-{time.time_ns():020}-{os.getpid()}")
+    with open(os.path.join(DIR, 'gate'), 'a') as gate:
+        # The ticket is locked before anyone who holds the gate can see it.
+        fcntl.flock(gate, fcntl.LOCK_EX)
+        mine = open(ticket, 'w')
+        lock(mine)
+        json.dump(info, mine)
+        mine.flush()
+        fcntl.flock(gate, fcntl.LOCK_UN)
+        running = open(os.path.join(DIR, 'running'), 'a+')
+        said = None
+        try:
+            while True:
+                fcntl.flock(gate, fcntl.LOCK_EX)
+                queue = waiting()
+                if queue[0] == ticket and lock(running):
+                    os.remove(ticket)
+                    break
+                fcntl.flock(gate, fcntl.LOCK_UN)
+                ahead = queue.index(ticket)
+                if ahead != said:
+                    said = ahead
+                    print(f'mac-turn: waiting, {ahead} ahead in the queue (mac-turn --list)', file=sys.stderr, flush=True)
+                time.sleep(2)
+        except KeyboardInterrupt:
+            os.remove(ticket)
+            sys.exit(130)
+        info['since'] = time.time()
+        running.seek(0)
+        running.truncate()
+        json.dump(info, running)
+        running.flush()
+        fcntl.flock(gate, fcntl.LOCK_UN)
+
+    free = shutil.disk_usage(os.path.expanduser('~')).free // 2**30
+    floor = int(os.environ.get('MIN_FREE_GB') or 15)
+    if free < floor:
+        sys.exit(f'mac-turn: {free} GB free, under {floor}; nothing was run')
+    env = dict(os.environ, MAC_TURN=str(os.getpid()))
+    for key in ('CARGO_BUILD_JOBS', 'CI_TEST_PROGRAMS'):
+        asked = env.get(key, '')
+        env[key] = str(min(int(asked), JOBS) if asked.isdigit() and int(asked) else JOBS)
+    real = shutil.which('cargo')
+    if real:
+        shim = os.path.join(DIR, 'shim')
+        os.makedirs(shim, exist_ok=True)
+        link = os.path.join(shim, 'cargo')
+        if os.path.lexists(link):
+            os.remove(link)
+        os.symlink(os.path.abspath(__file__), link)
+        seen = os.path.join(DIR, 'seen')
+        with open(seen, 'w') as f:
+            f.write('{}')
+        env.update(MAC_TURN_CARGO=real, MAC_TURN_SEEN=seen, PATH=shim + os.pathsep + env.get('PATH', os.defpath))
+    top = git(os.getcwd(), 'rev-parse', '--show-toplevel').strip()
+    if top and os.path.exists(os.path.join(top, 'Cargo.toml')):
+        touch(top)
+    # The command inherits the lock: the turn stays taken while any of it lives,
+    # also when this process is killed.
+    try:
+        child = subprocess.Popen(command, env=env, pass_fds=[running.fileno()])
+    except OSError as e:
+        sys.exit(f'mac-turn: cannot run {command[0]}: {e.strerror}')
+    for sig in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
+        signal.signal(sig, lambda s, _: child.send_signal(s))
+    code = child.wait()
+    sys.exit(128 - code if code < 0 else code)
+
+
+def worktree():
+    r = subprocess.run(['git', 'rev-parse', '--show-toplevel'], capture_output=True, text=True)
+    return r.stdout.strip() or os.getcwd()
+
+
+def main():
+    if os.path.basename(sys.argv[0]) == 'cargo':
+        return cargo(sys.argv[1:])
+    args = sys.argv[1:]
+    first = args[:1] == ['--first']
+    args = args[1:] if first else args
+    if args == ['--list'] and not first:
+        os.makedirs(DIR, exist_ok=True)
+        return show()
+    if not args or args[0].startswith('--'):
+        sys.exit(__doc__)
+    if os.environ.get('MAC_TURN'):
+        os.execvp(args[0], args)
+    os.makedirs(DIR, exist_ok=True)
+    turn(args, first)
+
+
+main()
