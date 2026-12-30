@@ -142,3 +142,21 @@ The two parts run once more alone (`28679-1798481452`): red again, same tests, s
   rows go.
 - Planted faults, each alone, all red: side row stays; key not checked; write without an event; undeclared table; owner
   gets no SMS; owner gets no chat message.
+
+## Offers as addresses, joined (0885e1765 against dev 54a933235)
+
+**By use: no new difference.** Made-up data only. Nothing below was carried over from 43b7e90d0: all of it ran on 0885e1765.
+
+- Every address of the offer row (offer page, preview, demo link; visitor, staff, owner; six methods; crm on and off;
+  wrong, long and malformed input): answers differ only for a preview id that is not a number (400 text becomes 403 for
+  staff without the right, the not-found page for those with it), bad UTF-8 (still 400, message without the
+  "Invalid URL:" prefix) and 405 on `/d/{tag}` (now carries the private headers).
+- Visits: twelve cases, old and new the same. Bale's robot is counted on a real offer page, Telegram's is not (both).
+- Without crm: the same refusal at start in old and new (`fleet_customer_site.business_id` refers to `crm_business`).
+- Two write differences in the table, both background writes and not faults:
+  - Staff `POST /proposal/<unknown>` seemed to add an event-log line in the old program only. Sent alone, old and new
+    behave the same. The one row that appears with no request is `job_once.scheduled` by system
+    (`crm.offer.follow_up`, after an earlier press). That this was the line is **inferred**: the dump of the row is gone.
+  - `GET /d/<wrong>` with Bale's agent seemed to count a visit in the new program only. Alone, a wrong address counts
+    nothing for Bale, Firefox or Telegram, old and new; the seven tables were the 60 s batch saving earlier views.
+- Planted faults: the result is for 5, ask worker 3. The run was paused for the v0.18.54 check.
