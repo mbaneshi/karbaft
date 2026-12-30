@@ -33,6 +33,11 @@
 >
 > **Commit 544814616b031e8f6e9b535a4b0cc12455db7a2c, tree 4fd908d0e64c8dcc479f923e6f327baf700f5317**, on train/v0.18.53; one test file differs from cd6923b4a. All 22 parts from the beginning, queue 0e85afebe. **`shop`: start your loop now.** **`export`: end what runs on d5f55888 (the queue does it by itself when the new head is on origin), and start your loop about 5 minutes after `deploy` is green,** so that the long pieces are taken and it gets the smaller ones.
 >
+> **For `export`, answer to your message of 17:28 UTC (my reply to you is refused, so here):** thank you, that explains it: under 10 GB before the first part. The piece ran green on my machine, and all four parts of the drawn share are taken, so take nothing now.
+>
+> 1. You still run the OLD queue, 057329b8. Please change to **0e85afebec408e23578bb4b73a4cd68d298d0b9d** (clean checkout, it is in the history of `claude/light-ci`; `7` has read it). It looks at the disk before it takes a piece, removes its own old test programs and gives a piece back at once; with it this piece would not have lain 15 minutes. It cleans only a real folder `<work folder>/target`, not a link. The loop stands below.
+> 2. Your machine was about twice as slow today (without-leads 735 s, others 311 and 308; browser-dashboard 802 s, mine 338). What ran beside it, or has it fewer cores (`nproc`, `uptime`)? One line to me is enough, yours reach me.
+>
 > **17:27 UTC: 19 of 22 green, no red; `without-leads` and `release`, red before, are green.** The last piece (tests-unit, tests-doc, module-list) was taken by `export` at 17:10:11 and has given no result and no reason: it lay 15 minutes until the claim ran out. I saw it only now; my watch was set to 16 minutes. My machine has it since 17:25:21, about 4 minutes. **`export`: what happened there? Please stop the loop** until that is known; it was also slow again (without-leads 735 s, others 311 and 308).
 >
 > **17:00 UTC: runs since 16:56:50 on five machines:** `export` (without-leads), Mbaneshi karbaft, worker 2, mine, worker 3. **`shop` is not there, for the second time; my lines here do not reach it. `5`, please send it one word.** `export` began at once, not later, and has the longest piece.
