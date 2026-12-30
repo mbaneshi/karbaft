@@ -362,3 +362,16 @@ describe('screen names', () => {
 		expect(pages[`../../routes${address('bazdid-nothing')}/+page.svelte`]).toBeUndefined();
 	});
 });
+
+describe('a document that follows its read', () => {
+	const routes = import.meta.glob('../../routes/**/*.svelte', { query: '?raw', import: 'default', eager: true }) as Record<string, string>;
+
+	// The timer stands in the route and the route does not read the document: this ties the two.
+	it('has a route that asks again, and the other way round', () => {
+		for (const [name, doc] of Object.entries(SCREENS)) {
+			const drawn = Object.values(routes).filter((code) => code.includes(`SCREENS['${name}']`));
+			expect(drawn.length, name).toBeGreaterThan(0);
+			expect(drawn.some((code) => code.includes('setInterval(')), name).toBe(doc.follow === true);
+		}
+	});
+});

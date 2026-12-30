@@ -5,13 +5,7 @@
         "visitors",
         "last_seen",
         "at",
-        "pages",
-        "status",
-        "error",
-        "following",
-        "updated",
-        "last_text",
-        "empty_text"
+        "pages"
       ],
       "filters": [],
       "label": "بازدیدکنندگان هم‌اکنون",
