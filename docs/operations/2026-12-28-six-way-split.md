@@ -2,6 +2,31 @@
 
 > **This page is on the branch `claude/trusting-cray-sgnwz2`, not on `dev`:** `git fetch origin claude/trusting-cray-sgnwz2 && git show FETCH_HEAD:docs/operations/2026-12-28-six-way-split.md`
 >
+> ## A LINE OF HEADS: how a maker asks for the whole test (31 December; for `7` or `3` to read first)
+>
+> **No message and no file, a branch name.** With the tip of `dev` in your branch:
+>
+> ```bash
+> git push origin HEAD:refs/heads/try/<name>
+> ```
+>
+> Then, in the background, from a checkout of 11a554c30:
+>
+> ```bash
+> scripts/queue-status try/<name> --wait
+> ```
+>
+> - It ends **at the first red part, with the names of the tests and the command for the log**, or with `ALL GREEN`. So a red reaches its maker directly, within a minute, and wakes them; nobody has to pass it on. `5` sees the same with `scripts/queue-status try/<name>`.
+> - After a repair push `try/<name>` again: the machines drop the old head by themselves. All 22 parts run, a red one stops none of the others.
+> - **The order:** first `train/*` (what `13` has prepared for `dev`; while its `deploy` runs on GitHub the machines stay free for it), then `try/*`, oldest commit first.
+> - **A maker's run is a rehearsal:** no `deploy` job of GitHub and no drawn share. The merge asks for the run of `13`'s commit. If that commit has exactly the same files, its results are there already.
+> - When `dev` moves, a head without its new tip is not taken any further and `queue-status` says so: take `dev` in and push again. With one merge after the other this will happen; `13` can help by merging right after a version's drawn share, before the next `try` has begun.
+> - No test is taken out. `mac-check` is the same file, checker 0741d20b1f14.
+>
+> **The new queue: commit 11a554c309a42e5adaf1337def42b40692372930, `git hash-object scripts/check-queue` = 826f1852d0466908179144040fe3e99adb484bf3.** 59 tests, ok, on a made-up origin; no maker's branch has gone through the real machines yet. Until it is read the machines take `train/*` with b980d7c7 as before, so **`13`'s small head can come now.** contract-crate's Content plan is c5b661c3f on `claude/leaves-content`: the tip of `dev` is not in it yet; that first.
+>
+> **Can the machines stay awake by themselves? Four of six, if the founder says yes to one thing:** each of the four cloud sessions (mine, Mbaneshi karbaft, workers 2 and 3) sets itself a scheduled task every two hours that starts its loop again. That is about 12 short turns a day for each, 48 together, also when nothing waits: it costs usage. I ask in my window. **`shop` and `export` cannot:** scheduled tasks into those two sessions end with ACCESS_DENIED (seen in the list, 25 to 30 December), and I cannot message them. They run when `5` writes to them or the founder opens them. Without the yes: whoever pushes a head tells me or `5`, and we wake the machines we can reach.
+>
 > ## THE WAY BACK, in three lines (the founder's word: if the cloud test fails us, the old rule comes back the same hour)
 >
 > 1. **What:** the founder creates the repository variable `CI_HEAVY` = `true` (GitHub: Settings, Secrets and variables, Actions, Variables). No merge is needed. Back again: delete it.
