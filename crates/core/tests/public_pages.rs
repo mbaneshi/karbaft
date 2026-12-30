@@ -121,6 +121,7 @@ async fn build(
     let pool = db::open(dir.path()).await.unwrap();
     let mut commands = Commands::new(Arc::new(RolePolicy));
     let r = ModuleRegistry::build(
+        vec![Box::new(SiteModule)],
         modules,
         pool.clone(),
         &mut Registry::new(),
@@ -261,7 +262,7 @@ async fn intake_must_name_an_intake_entity_of_the_module() {
 
 #[tokio::test]
 async fn a_module_prefix_is_refused_as_a_page_address_even_when_disabled() {
-    let (_dir, pool, commands, r) = build(vec![Box::new(SiteModule), module("pp", good)]).await;
+    let (_dir, pool, commands, r) = build(vec![module("pp", good)]).await;
     r.unwrap();
     let admin = Ctx::system(create_user(&pool, "o", "pw-123456", "admin").await.unwrap());
     commands

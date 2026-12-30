@@ -844,6 +844,7 @@ async fn site(layout: bool) -> Site {
     let mut commands = Commands::new(std::sync::Arc::new(RolePolicy));
     ModuleRegistry::build(
         vec![Box::new(SiteModule)],
+        vec![],
         pool.clone(),
         &mut Registry::new(),
         &mut commands,
