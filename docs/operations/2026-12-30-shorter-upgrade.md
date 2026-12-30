@@ -2,12 +2,12 @@
 
 **Corrected on 30 December:** the gain of A below is that of dev's `karb-ctl`. On the server's older file it is smaller, see "The file for the server".
 
-Each stands on dev `52a085423` as one commit. The branches exist only on the machine that made them, so the commits are here as patches: `git am docs/operations/patches/<file>`.
+A stands on dev `52a085423`, B on `54a933235`, each as one commit. The branches exist only on the machine that made them, so the commits are here as patches: `git am docs/operations/patches/<file>`.
 
 | | Branch and commit | Patch |
 |---|---|---|
 | A. `karb-ctl`: a `sync` before the stop | `claude/upgrade-sync-first` caf166d82 | `2026-12-30-karb-ctl-sync-first.patch` |
-| B. The triggers in one write (kernel, F reads it) | `claude/triggers-one-write` 7be71c2dc | `2026-12-30-triggers-one-write.patch` |
+| B. The triggers in one write (kernel, F reads it) | `claude/triggers-one-write` 8d24a1251, on dev `54a933235` (v0.18.53) | `2026-12-30-triggers-one-write.patch` |
 
 ## Measured
 
@@ -71,13 +71,21 @@ No site is restarted by this. It works from the next upgrade on.
 
 ## B. The triggers
 
-- There are 126, three for each of 42 record types in karbaft.ir's build. Each was a write of its own; now they are one transaction, made after all tables exist.
-- **Killed in the middle:** the program was killed at 30 moments of its first start. The old way left anything from 0 to 126 triggers. The new way left 0 or 126, never a part. After the next start all 126 were there both ways, and the database was whole.
-- When nothing is missing, it takes no write lock, so a command typed beside a running site does not wait for it.
-- Kernel: `entity` no longer calls `shape_stamp`; the circle goes from 17,948 to 17,947 lines. No new name in `core::sdk`.
-- Green: all of `karb-core` (1,321 tests), clippy on it, and the three stamp tests on a real site. The rest of the workspace was not run.
+Second version, after F's reading, on v0.18.53. It goes onto dev again once v0.18.54 is there.
 
-One thing for F: if a later release adds a record type, its triggers are made in a transaction that begins with a read. Another program writing at that very moment would make the start fail once, and systemd starts it again after two seconds. Taking the write lock from the beginning would avoid that, at the price of a lock at every start.
+**Start, the first one of a site from v0.18.51**, same slow disk, made-up data, the server's `karb-ctl` with the `sync`, three runs each:
+
+| | Site away | Of it the start |
+|---|---|---|
+| v0.18.53 as it is | 6.6, 6.4, 6.4 s | 5.4 s |
+| with the change | **1.5, 1.6, 1.6 s** | **0.4 s** |
+
+- There are 126 triggers, three for each of 42 record types in karbaft.ir's build. Each was a write of its own; now they are one, after all tables exist.
+- **Killed at 30 moments of that start:** v0.18.53 left anything from 0 to 126 triggers; with the change it was 0 or 126, never a part. The next start had all 126, both ways, and the database was whole.
+- **Another program writes at that moment** (F's point): the first version could fail with "database is locked"; a test shows it. Now the transaction holds the write lock from its beginning (`begin_write_in`) and waits. When nothing is missing, only names are read and no lock is taken. One test for both; each half turns red when its rule is taken out.
+- Kernel: `entity` no longer calls `shape_stamp`; the circle goes from 17,963 to 17,962 lines. No new name in `core::sdk`.
+- Exit code 0 each: all of `karb-core` (1,337 tests), the server's `shape_stamp`, `boundary_ratchet` and `registration`, clippy on `karb-core` with its tests, fmt, `boundary-check`. The rest of the workspace was not run.
+- A first measurement of this version was thrown away: the build had handed out the old program twice. The two programs are now compared before measuring.
 
 ## C. "analytics flush at shutdown failed", on paper
 

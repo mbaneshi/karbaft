@@ -1,35 +1,35 @@
-From 7be71c2dc561e99e5de1b127e56468c2cce060a5 Mon Sep 17 00:00:00 2001
+From 8d24a1251e4af58da7bf1edcbd965888a3280a80 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Wed, 30 Dec 2026 16:00:47 +0000
 Subject: [PATCH] perf(records): the shape stamp's triggers are made in one
  write
 
-Each of the 126 triggers (three per record type) waited for the disk on its
-own. On a disk held to 30 MB/s and 200 writes a second the first start took
-5.6 s, now 0.4 s. A site makes them once, at its first start on v0.18.52 or
-later, so this is for the sites that come from an older version.
+Each trigger (three per record type) waited for the disk on its own. A site
+makes them once, at its first start on v0.18.52 or later, so this is for the
+sites that come from an older version.
 
-One transaction, so all or nothing: killed at 30 moments of that start, the
-old way left between 0 and 126 of them, this way 0 or 126, and the next start
-completed both. When there is nothing to make it takes no write lock.
+One transaction, so all or nothing: cut short, none is there and the next
+start makes them. It holds the write lock from its beginning, so another
+program's write at that moment is waited for; begun as a reading one it failed
+with "database is locked". When nothing is missing it takes no lock.
 
-entity no longer calls shape_stamp: 17,948 -> 17,947 lines in the circle.
+entity no longer calls shape_stamp: 17,963 -> 17,962 lines in the circle.
 
 Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
 Claude-Session: https://claude.ai/code/session_01T4w3H848QUhLAyZLLoZrk2
 ---
- crates/core/src/entity/mod.rs      |  2 +-
- crates/core/src/module.rs          |  7 ++-
- crates/core/src/shape_stamp.rs     | 87 +++++++++++++++++++++++++-----
- crates/core/tests/architecture.rs  |  2 +-
- crates/server/tests/shape_stamp.rs | 32 +++++++++++
- 5 files changed, 111 insertions(+), 19 deletions(-)
+ crates/core/src/entity/mod.rs      |   2 +-
+ crates/core/src/module.rs          |   7 +-
+ crates/core/src/shape_stamp.rs     | 149 +++++++++++++++++++++++++----
+ crates/core/tests/architecture.rs  |   2 +-
+ crates/server/tests/shape_stamp.rs |  32 +++++++
+ 5 files changed, 167 insertions(+), 25 deletions(-)
 
 diff --git a/crates/core/src/entity/mod.rs b/crates/core/src/entity/mod.rs
-index a954af566..455872ba3 100644
+index 8efb5baeb..e670b0d3c 100644
 --- a/crates/core/src/entity/mod.rs
 +++ b/crates/core/src/entity/mod.rs
-@@ -681,7 +681,7 @@ impl EntityStore {
+@@ -700,7 +700,7 @@ impl EntityStore {
              .execute(&self.pool)
              .await?;
          }
@@ -39,10 +39,10 @@ index a954af566..455872ba3 100644
  
      /// `{id: title}` of the rows that `items`' reference fields point at,
 diff --git a/crates/core/src/module.rs b/crates/core/src/module.rs
-index f0a3472d8..dd6a31383 100644
+index ee35b75e5..51dd44ba6 100644
 --- a/crates/core/src/module.rs
 +++ b/crates/core/src/module.rs
-@@ -1069,11 +1069,10 @@ impl ModuleRegistry {
+@@ -1097,11 +1097,10 @@ impl ModuleRegistry {
              });
          }
  
@@ -58,44 +58,40 @@ index f0a3472d8..dd6a31383 100644
                  bail!(
                      "entity {}.{}: RETENTION_WHERE needs RETENTION_DAYS",
 diff --git a/crates/core/src/shape_stamp.rs b/crates/core/src/shape_stamp.rs
-index 912df6ba7..9872a540d 100644
+index 912df6ba7..0bca41d78 100644
 --- a/crates/core/src/shape_stamp.rs
 +++ b/crates/core/src/shape_stamp.rs
-@@ -5,7 +5,9 @@
+@@ -5,7 +5,10 @@
  //! writes one does it in the transaction of the data write and AFTER it:
  //! written before, the trigger removes it again.
  
 +use crate::entity::EntityDef;
  use sqlx::{AssertSqlSafe, SqlitePool};
++use std::collections::HashSet;
 +use std::sync::Arc;
  
  /// The stamps' table, and the triggers that keep `kind`'s records in `table`
  /// from holding a stale one. `INSERT OR REPLACE` removes a row without running
-@@ -15,28 +17,41 @@ use sqlx::{AssertSqlSafe, SqlitePool};
+@@ -15,28 +18,56 @@ use sqlx::{AssertSqlSafe, SqlitePool};
  /// A site keeps a trigger for ever once made. To change one, give it the next
  /// number and drop the old name here (`DROP TRIGGER IF EXISTS`).
  ///
 +/// One transaction for the whole site: each write of its own waits for the
 +/// disk, and a site coming from an older version makes about 150. Cut short,
-+/// none is there and the next start makes them. It asks for no write lock when
-+/// there is nothing to make.
++/// none is there and the next start makes them. It holds the write lock from its
++/// beginning, so another program's write is waited for and cannot fail it; when
++/// nothing is missing it asks for no lock.
 +///
  /// `table` and `kind` go into the text: `EntityDef::of`, which alone makes a
  /// record type's names, asserts both are `^[a-z][a-z0-9_]*$`.
 -pub(crate) async fn ensure(pool: &SqlitePool, table: &str, kind: &str) -> anyhow::Result<()> {
-+pub(crate) async fn ensure(
-+    pool: &SqlitePool,
-+    records: impl Iterator<Item = &Arc<EntityDef>>,
-+) -> anyhow::Result<()> {
-+    let mut tx = pool.begin().await?;
-     sqlx::query(
-         "CREATE TABLE IF NOT EXISTS record_shape (
-             kind TEXT NOT NULL, id TEXT NOT NULL, shape INTEGER NOT NULL,
-             PRIMARY KEY (kind, id))",
-     )
+-    sqlx::query(
+-        "CREATE TABLE IF NOT EXISTS record_shape (
+-            kind TEXT NOT NULL, id TEXT NOT NULL, shape INTEGER NOT NULL,
+-            PRIMARY KEY (kind, id))",
+-    )
 -    .execute(pool)
-+    .execute(&mut *tx)
-     .await?;
+-    .await?;
 -    for (name, after, ids) in [
 -        ("insert", "INSERT", "NEW.id"),
 -        ("update", "UPDATE OF data, id", "OLD.id, NEW.id"),
@@ -107,6 +103,24 @@ index 912df6ba7..9872a540d 100644
 -        )))
 -        .execute(pool)
 -        .await?;
++pub(crate) async fn ensure(
++    pool: &SqlitePool,
++    records: impl Iterator<Item = &Arc<EntityDef>>,
++) -> anyhow::Result<()> {
++    let made: HashSet<String> = sqlx::query_scalar("SELECT name FROM sqlite_master")
++        .fetch_all(pool)
++        .await?
++        .into_iter()
++        .collect();
++    let mut missing = Vec::new();
++    if !made.contains("record_shape") {
++        missing.push(
++            "CREATE TABLE IF NOT EXISTS record_shape (
++                kind TEXT NOT NULL, id TEXT NOT NULL, shape INTEGER NOT NULL,
++                PRIMARY KEY (kind, id))"
++                .to_owned(),
++        );
++    }
 +    for def in records {
 +        let (table, kind) = (&def.table, &def.type_);
 +        for (name, after, ids) in [
@@ -114,19 +128,27 @@ index 912df6ba7..9872a540d 100644
 +            ("update", "UPDATE OF data, id", "OLD.id, NEW.id"),
 +            ("delete", "DELETE", "OLD.id"),
 +        ] {
-+            sqlx::query(AssertSqlSafe(format!(
-+                "CREATE TRIGGER IF NOT EXISTS {table}_shape_{name}_1 AFTER {after} ON {table}
-+                 BEGIN DELETE FROM record_shape WHERE kind = '{kind}' AND id IN ({ids}); END"
-+            )))
-+            .execute(&mut *tx)
-+            .await?;
++            let trigger = format!("{table}_shape_{name}_1");
++            if !made.contains(&trigger) {
++                missing.push(format!(
++                    "CREATE TRIGGER IF NOT EXISTS {trigger} AFTER {after} ON {table}
++                     BEGIN DELETE FROM record_shape WHERE kind = '{kind}' AND id IN ({ids}); END"
++                ));
++            }
 +        }
++    }
++    if missing.is_empty() {
++        return Ok(());
      }
++    let mut tx = crate::db::begin_write_in(pool).await?;
++    for sql in missing {
++        sqlx::query(AssertSqlSafe(sql)).execute(&mut *tx).await?;
++    }
 +    tx.commit().await?;
      Ok(())
  }
  
-@@ -50,3 +65,49 @@ pub async fn shape_of(pool: &SqlitePool, kind: &str, id: &str) -> anyhow::Result
+@@ -50,3 +81,83 @@ pub async fn shape_of(pool: &SqlitePool, kind: &str, id: &str) -> anyhow::Result
              .await?;
      Ok(shape.unwrap_or(0))
  }
@@ -144,48 +166,82 @@ index 912df6ba7..9872a540d 100644
 +        const TITLE_FIELD: &'static str = "";
 +    }
 +
++    fn records() -> [Arc<EntityDef>; 2] {
++        ["m_a", "m_b"].map(|t| {
++            let mut def = EntityDef::of::<Made>("made");
++            def.table = t.to_owned();
++            Arc::new(def)
++        })
++    }
++    async fn table(pool: &SqlitePool, name: &str) {
++        let sql = format!("CREATE TABLE {name} (id TEXT PRIMARY KEY, data TEXT)");
++        sqlx::query(AssertSqlSafe(sql)).execute(pool).await.unwrap();
++    }
++    async fn made(pool: &SqlitePool) -> i64 {
++        sqlx::query_scalar("SELECT count(*) FROM sqlite_master WHERE sql LIKE '%record_shape%'")
++            .fetch_one(pool)
++            .await
++            .unwrap()
++    }
++
 +    /// Cut short at the last table, nothing is there; the next call makes all.
 +    #[tokio::test]
 +    async fn all_triggers_or_none() {
 +        let dir = tempfile::tempdir().unwrap();
 +        let pool = crate::db::open(dir.path()).await.unwrap();
-+        let made = async || -> i64 {
-+            sqlx::query_scalar("SELECT count(*) FROM sqlite_master WHERE sql LIKE '%record_shape%'")
-+                .fetch_one(&pool)
-+                .await
-+                .unwrap()
-+        };
-+        let records = ["m_a", "m_b"].map(|t| {
-+            let mut def = EntityDef::of::<Made>("made");
-+            def.table = t.to_owned();
-+            Arc::new(def)
-+        });
-+        sqlx::query("CREATE TABLE m_a (id TEXT PRIMARY KEY, data TEXT)")
-+            .execute(&pool)
-+            .await
-+            .unwrap();
-+        assert!(ensure(&pool, records.iter()).await.is_err());
-+        assert_eq!(made().await, 0);
-+        sqlx::query("CREATE TABLE m_b (id TEXT PRIMARY KEY, data TEXT)")
-+            .execute(&pool)
-+            .await
-+            .unwrap();
++        table(&pool, "m_a").await;
++        assert!(ensure(&pool, records().iter()).await.is_err());
++        assert_eq!(made(&pool).await, 0);
++        table(&pool, "m_b").await;
 +        for _ in 0..2 {
-+            ensure(&pool, records.iter()).await.unwrap();
-+            assert_eq!(made().await, 7, "the table and three triggers per type");
++            ensure(&pool, records().iter()).await.unwrap();
++            assert_eq!(
++                made(&pool).await,
++                7,
++                "the table and three triggers per type"
++            );
 +        }
++    }
++
++    /// Another program writes at that moment: with something to make, its write
++    /// is waited for; with nothing to make, nobody waits.
++    #[tokio::test]
++    async fn another_writer_is_waited_for_only_when_something_is_missing() {
++        let dir = tempfile::tempdir().unwrap();
++        let pool = crate::db::open(dir.path()).await.unwrap();
++        table(&pool, "m_a").await;
++        ensure(&pool, records()[..1].iter()).await.unwrap();
++        table(&pool, "m_b").await;
++        let mut other = pool.begin().await.unwrap();
++        sqlx::query("INSERT INTO m_a (id) VALUES ('x')")
++            .execute(&mut *other)
++            .await
++            .unwrap();
++
++        let (all, a) = (records(), std::time::Instant::now());
++        ensure(&pool, all[..1].iter()).await.unwrap();
++        assert!(a.elapsed().as_secs() < 2, "nothing to make, so no lock");
++
++        let waits = ensure(&pool, all.iter());
++        let writes = async {
++            tokio::time::sleep(std::time::Duration::from_millis(400)).await;
++            other.commit().await.unwrap();
++        };
++        let (done, ()) = tokio::join!(waits, writes);
++        done.unwrap();
++        assert_eq!(made(&pool).await, 7);
 +    }
 +}
 diff --git a/crates/core/tests/architecture.rs b/crates/core/tests/architecture.rs
-index e64a6fa7d..2c0fdbbc9 100644
+index 777cab832..b9458e95e 100644
 --- a/crates/core/tests/architecture.rs
 +++ b/crates/core/tests/architecture.rs
 @@ -523,7 +523,7 @@ fn the_page_builder_is_named_only_where_listed() {
  ///    appending the event happen in one user transaction; `ctx` holds the actor.
  ///
  /// (for: F)
--const LINES_IN_A_CIRCLE: usize = 17_948;
-+const LINES_IN_A_CIRCLE: usize = 17_947;
+-const LINES_IN_A_CIRCLE: usize = 17_963;
++const LINES_IN_A_CIRCLE: usize = 17_962;
  
  #[path = "support/code_only.rs"]
  mod code_only_support;
