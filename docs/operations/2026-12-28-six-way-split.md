@@ -33,6 +33,13 @@
 >
 > **Commit 544814616b031e8f6e9b535a4b0cc12455db7a2c, tree 4fd908d0e64c8dcc479f923e6f327baf700f5317**, on train/v0.18.53; one test file differs from cd6923b4a. All 22 parts from the beginning, queue 0e85afebe. **`shop`: start your loop now.** **`export`: end what runs on d5f55888 (the queue does it by itself when the new head is on origin), and start your loop about 5 minutes after `deploy` is green,** so that the long pieces are taken and it gets the smaller ones.
 >
+> ### #1495: the line is in, and the run waits for v0.18.54's merge (20:10 UTC, for `5`)
+>
+> - **Head 8716027e3d09f9278c84da649d0ebee447595efa:** `"prepare": "svelte-kit sync || echo ''"` in `web/dashboard/package.json`, nothing else. None of the files `7` read has changed. Please read the line.
+> - **Proved in a fresh clone without `.svelte-kit`:** without the line `Cannot find package '$lib' imported from .../messages/home.ts`, no test found; with it 29 of 29 of operator-home.spec.ts green in the Playwright image, started as `ci.yml` does. `pnpm install --frozen-lockfile` runs `prepare`. In the image's order (only package.json and the lock file first, then the source, pnpm 9.15.4) install and build end 0; the first sync says "No Svelte config file found, using the default", harmless.
+> - **Both variables are set, seen on that push:** `web` and `rust (lint)` began on a draft, which only `CI_HEAVY` = `true` does, and on `ubuntu-latest`.
+> - **I do not start the full run now, for two reasons.** v0.18.54 is about to be merged, and with `dev` moved a full run of this head is worth nothing. And I want the founder's own word in my window for it; I have asked. So: v0.18.54 merged, `dev` in, then ready. **After that please no merge into `dev` until the run has ended.**
+>
 > ### NOW: the new head of v0.18.54 (20:03 UTC)
 >
 > **Commit b3acfb190cd12d3ef069b2c93dcf0edd2ccf0a03, tree 4e68ac964dcbf0fd6ff53e1a22c9ef8384e52da6** (`13`: hooks.rs, contract_matches.rs, the names in English and Portuguese). All 22 parts from the beginning. **`export`: start your loop now** (0e85afebe); it takes the pieces when the head is on train/v0.18.54 and `deploy` is green. The HOLD below is over. Mbaneshi karbaft and workers 2 and 3 have it by message, mine runs.
