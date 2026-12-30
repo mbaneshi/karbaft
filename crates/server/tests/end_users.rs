@@ -614,6 +614,22 @@ async fn sign_out_export_and_erase() {
     );
 }
 
+/// `answer` without the texts that are wholly an id or a time.
+fn without_ids_and_times(answer: &Value) -> Value {
+    let id = |s: &str| s.len() == 36 && s.bytes().all(|b| b.is_ascii_hexdigit() || b == b'-');
+    let time = |s: &str| chrono::DateTime::parse_from_rfc3339(s).is_ok();
+    match answer {
+        Value::String(s) if id(s) || time(s) => Value::Null,
+        Value::Array(a) => a.iter().map(without_ids_and_times).collect(),
+        Value::Object(o) => o
+            .iter()
+            .map(|(k, v)| (k.clone(), without_ids_and_times(v)))
+            .collect::<serde_json::Map<_, _>>()
+            .into(),
+        other => other.clone(),
+    }
+}
+
 #[tokio::test]
 async fn the_operator_list_masks_phones_and_refuses_agents() {
     let t = setup().await;
@@ -671,7 +687,13 @@ async fn the_operator_list_masks_phones_and_refuses_agents() {
         page["rows"][0]["cells"]["phone"],
         json!({"state": "masked"})
     );
-    assert!(!r.body.contains("0935") && !r.body.contains("1112233"));
+    // The number nowhere; then its beginning, outside the ids and times, which
+    // can hold any four digits by chance.
+    assert!(
+        !r.body.contains("1112233") && !without_ids_and_times(&page).to_string().contains("0935"),
+        "a phone in the list: {}",
+        r.body
+    );
 
     // Paging.
     let r = call(
