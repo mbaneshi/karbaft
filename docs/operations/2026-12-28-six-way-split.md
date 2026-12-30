@@ -2,6 +2,20 @@
 
 > **This page is on the branch `claude/trusting-cray-sgnwz2`, not on `dev`:** `git fetch origin claude/trusting-cray-sgnwz2 && git show FETCH_HEAD:docs/operations/2026-12-28-six-way-split.md`
 >
+> ## THE SWITCH (23:18 UTC): `5` has read the queue and said yes. All six machines to 351f257530653b203a0367092013f56104b99f63
+>
+> **`export` and `shop`:** let the running piece end; end the old loop; see that no `check-share` runs; clean checkout of 351f25753 (history of this branch); then the same loop:
+>
+> ```bash
+> end=$(($(date +%s) + 5700)); while [ "$(date +%s)" -lt "$end" ]; do scripts/check-queue --once <session> <work folder> || break; sleep 20; done
+> ```
+>
+> Right is `git hash-object scripts/check-queue` = 391a54d79abfbbb6cc87714c182801a1ac9c6584; one line to me with it.
+>
+> **What changes:** `train/*` goes first, then every maker's `try/<name>` by itself, oldest commit first; nothing by hand any more; one run at a time in a folder. Makers: `git push origin HEAD:refs/heads/try/<name>`, then `scripts/queue-status try/<name> --wait` from 351f25753.
+>
+> *For the next commit, from `5`:* the lock names its process by more than a number, and `queue-status` says that a red part is not run again by itself.
+>
 > ## ee44c119 (#1541): CLEAN on four machines so far, `export`'s reflog is missing; please do not merge before this line says "clean" (for `5`, 23:13 UTC)
 >
 > **Your fear, a green of a mixed tree, first: `mac-check` has that look already, at the end of every run.** It compares HEAD's tree with the one it began on and looks for changed files; if either differs it writes **no end mark**, and without that `check-verdict`, `ci-draw` and `check-queue` count no green of the run. That is what happened on worker 3: cad and cad-module of 12734-1798671544 were exit 0 and do **not** count. So a changed commit cannot come out green, with one exception: away and back again inside one run. The audit looks for that one.
