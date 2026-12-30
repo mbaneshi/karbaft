@@ -118,11 +118,13 @@ pub use crate::proposal::{Provenance, Submitted, Why};
 pub use crate::public_page::{
     PageError, PageFuture, PageInput, PublicPage, SitemapEntry, SitemapFuture,
 };
+pub use crate::record_hook::RecordHook;
 pub use crate::records::{Find, Records};
 pub use crate::settings::base_lang_in;
 pub use crate::settings::{
     country_in, currency_in, ensure_rial, messages_go_out, mobile_in, zone_in,
 };
+pub use crate::side_table::{Column, SideTable};
 pub use crate::site::action::BlockAct;
 pub use crate::site::source::{BlockRead, SourceDecl, SourceQuery, SourceRead};
 pub use crate::site::{Accepts, BlockData, BlockDef, Layout, ModuleBlock, Slot, Variant};

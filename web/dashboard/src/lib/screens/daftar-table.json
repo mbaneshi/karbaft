@@ -1,4 +1,5 @@
 {
+  "shape": 1,
   "screen": "daftar-table",
   "arguments": {
     "table": { "node": "rows", "where": "table", "example": "site_post" },
