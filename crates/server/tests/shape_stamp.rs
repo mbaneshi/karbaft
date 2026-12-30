@@ -85,7 +85,11 @@ async fn a_start_makes_the_triggers_that_are_missing() {
     };
     let (_, state) = build_app(Config::minimal(dir.path())).await.unwrap();
     let all = names(&state.pool).await;
-    assert!(all.len() > 90 && all.len() % 3 == 0, "{}", all.len());
+    let modules = state.modules.list();
+    let types = modules.as_array().unwrap().iter();
+    let types = types.map(|m| m["entities"].as_array().unwrap().len());
+    assert_eq!(all.len(), 3 * types.sum::<usize>(), "three per record type");
+    assert!(all.len() > 4);
     for left in [0, 4] {
         for name in &all[left..] {
             sqlx::query(sqlx::AssertSqlSafe(format!(
