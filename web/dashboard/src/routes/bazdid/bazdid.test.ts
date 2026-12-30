@@ -313,6 +313,19 @@ describe('bazdid reports', () => {
 	});
 });
 
+describe('bazdid sources past 200 hosts', () => {
+	it('KNOWN FAULT: the totals per kind are summed over the rows returned, not over all of them', async () => {
+		const rows = Array.from({ length: 200 }, (_, i) => ({ host: `h${i}.example`, kind: 'referral', views: 1, visitors: 1 }) as api.SourceRow);
+		// 50 more hosts were left out: the chart says 200 where the truth is 250
+		vi.mocked(api.sources).mockResolvedValue({ ...report<api.SourceRow>(rows), more: 50 });
+		render(Sources);
+		const chart = await screen.findByRole('region', { name: BAZDID.sourceKinds });
+		await waitFor(() => expect(chart).toHaveAttribute('aria-busy', 'false'));
+		expect(chart).toHaveTextContent('۲۰۰');
+		expect(chart).not.toHaveTextContent('۲۵۰');
+	});
+});
+
 describe('bazdid live', () => {
 	const LIVE: api.Live = { at: '2026-12-08T05:30:00Z', visitors: 3, pages: [{ path: '/', visitors: 2 }] };
 	let state: DocumentVisibilityState = 'visible';

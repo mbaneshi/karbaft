@@ -24,6 +24,7 @@
 	import { jalali } from '$lib/jalali';
 	import { draws, fill, SCREENS } from '$lib/screens';
 	import ScreenFrame from '$lib/view/ScreenFrame.svelte';
+	import { READ } from '$lib/view/reads';
 	import ScreenRefused from '$lib/view/ScreenRefused.svelte';
 	import { pathLabel } from '../labels';
 	import { Loaded } from '../load.svelte';
@@ -65,8 +66,8 @@
 		};
 	}
 
-	const item = $derived({ ...parts(r.data), status: r.status, error: r.error, retry: r.retry });
-	const doc = $derived(fill(SCREENS['bazdid-live'], { following: !hidden, updated: item.updated, last: item.last_text, status: item.status, error: item.error, emptyText: item.empty_text }));
+	const item = $derived({ ...parts(r.data), [READ]: { status: r.status, error: r.error, retry: r.retry } });
+	const doc = $derived(fill(SCREENS['bazdid-live'], { following: !hidden, updated: item.updated, last: item.last_text, emptyText: item.empty_text }));
 </script>
 
 <ScreenRefused screen="bazdid-live" ok={draws(SCREENS['bazdid-live'])}>
