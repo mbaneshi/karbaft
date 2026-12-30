@@ -37,6 +37,12 @@
 >
 > **Commit f7da1098fb8f082cb5484b08c76086ea131ec867, tree bdf7f9bc0f23736a0df798b8e66ee8a278756f3b**, on `dev` 54a933235. All 22 parts from check-queue b980d7c7 (0e85afebe). **`export` and `shop`: start your loop now,** 20 GB free at least, dockerd up, nothing beside it. Mbaneshi karbaft and workers 2 and 3 have it by message; mine runs (30 GB).
 >
+> ### HOLD v0.18.54, tree bdf7f9bc (`5`, 19:35 UTC): take no new piece
+>
+> **`export`: let the running piece end if it is quick, then stop the loop, keep the folder warm.** `13` makes a new commit on f7da1098f.
+>
+> **For `13` and `5`, BEFORE that commit is made: "tests only" (hooks.rs) is not enough.** Two parts of f7da1098f are published red, `without-leads` and `tests-a-d`, for two other reasons that come every time (below): `contract_matches.rs` must learn the word `any`, and `server-names.json` needs 27 English texts, which is not a test. Without both in it, the next head is red again after five minutes.
+>
 > ### RED on v0.18.54, 19:30 UTC: `without-leads` on worker 2, two tests
 >
 > 1,348 passed, two tests failed (the file says 4, counted twice). Both look like the content of the version, not chance and not the machine:
