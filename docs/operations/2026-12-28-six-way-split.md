@@ -65,10 +65,10 @@
 > | Mbaneshi karbaft | b980d7c7, right | 18 GB, sweeps before the next version | 4 |
 > | steward worker 2 | b980d7c7, right | 33 GB | 4 |
 > | steward worker 3 | b980d7c7, right | 32 GB | 4 |
-> | `export` | **old: 057329b8, by its own word at 17:28.** Please change, and one line with the three numbers | ? | ? |
+> | `export` | b980d7c7, right (18:20 UTC) | 33.7 GB | not said; why it was slow neither |
 > | `shop` | **unknown**, took nothing on 30 December. Please one line with the three numbers | ? | ? |
 >
-> `5`: I cannot send to `export` and `shop`; theirs need your word.
+> `5`: only `shop` is open; I cannot send to it, it needs your word.
 >
 > ### v0.18.53 is whole, green and checked again (17:37 UTC): ready for `1`
 >
