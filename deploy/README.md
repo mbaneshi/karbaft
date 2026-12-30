@@ -825,6 +825,14 @@ A production deploy ships a tagged release and nothing else:
   cargo's registry and build folder in BuildKit cache mounts: a release after
   a small change rebuilds only what changed. The caches live in the local
   builder; `docker builder prune` makes the next build cold again.
+- zig's archive (53 MB from ziglang.org) is kept in such a cache too
+  (`deploy/fetch-kept`): a lost layer does not fetch it again, a slow or
+  broken line goes on where it stopped, and its sum is checked at every
+  build. One build waits `ZIG_WAIT` seconds for it (1200; `--build-arg
+  ZIG_WAIT=3600` on a slow line) and then ends red, saying what it has; the
+  part stays for the next build. `docker build --no-cache` and `docker
+  builder prune` empty the cache, the kept archive with it. Test:
+  `bash deploy/test-fetch-kept.sh`.
 - The image is built in CI before a tag, not only after it (#476). The
   `release-image` workflow builds `deploy/Dockerfile` for amd64 with the
   production features, without pushing, and starts the three binaries. It
