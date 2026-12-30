@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { Button, DatePicker, Dialog, EmptyState, Select, TextField } from '$lib/components';
 	import { CHARGES } from './messages';
+	import { siteToday } from '$lib/siteDay';
 	import { day, message, money, requestId, rials, run } from './logic';
 	import MoneyField from './MoneyField.svelte';
 
@@ -58,7 +59,9 @@
 		category = 'cleaning';
 		title = typed = error = '';
 		once = requestId();
-		spentOn = new Date().toISOString().slice(0, 10);
+		// The site's day; a day the person has picked meanwhile stays.
+		spentOn = null;
+		void siteToday().then((d) => (spentOn ??= d));
 		open = true;
 	}
 
@@ -66,6 +69,10 @@
 		const amount = rials(typed);
 		if (!amount) {
 			error = CHARGES.wholeAmount;
+			return;
+		}
+		if (!spentOn) {
+			error = CHARGES.errors.date;
 			return;
 		}
 		busy = true;

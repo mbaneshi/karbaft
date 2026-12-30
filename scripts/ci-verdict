@@ -1,0 +1,101 @@
+#!/usr/bin/env bash
+# The result files of a tree, kept in git, and the verdict on them.
+#
+#   ci-verdict publish <session> <folder> [run]  send the runs in a result folder
+#                                           (MAC_CHECK_RESULTS) for the tree of HEAD;
+#                                           mac-check does this itself when
+#                                           MAC_CHECK_PUBLISH=<session> is set
+#   ci-verdict reason <session> <name>=<why>...  what the session that ran says about
+#                                           a red part, a run that did not end (its
+#                                           id) or fewer tests; the merger accepts it
+#   ci-verdict                              judge HEAD against the dev tip of now
+#
+# One branch per run, check-results/<tree>/<session>/<run>: a commit without
+# history, never forced, so a later run stands beside an earlier one and does not
+# replace it. No workflow runs on such a branch. check-results/merged holds what
+# the merge command (scripts/ci-merge) accepted last.
+set -euo pipefail
+here=$(CDPATH='' cd -- "$(dirname "$0")" >/dev/null && pwd)
+head=$(git rev-parse 'HEAD^{tree}')
+tree=$head
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+
+if [ "${1:-}" = publish ]; then
+	session=${2:?session name} from=${3:?result folder} only=${4:-}
+	[[ $session =~ ^[A-Za-z0-9_-]+$ ]] || { echo "session name: letters, digits, _ - only"; exit 2; }
+	runs=$(for f in "$from"/*.result "$from"/run.*.start "$from"/run.*.end; do
+		[ -f "$f" ] || continue
+		b=${f##*/}
+		case "$b" in run.*) b=${b#run.} && echo "${b%.*}" ;; *) b=${b%.result} && echo "${b##*.}" ;; esac
+	done | sort -u)
+	[ -z "$only" ] || runs=$(grep -xF -- "$only" <<<"$runs" || true)
+	[ -n "$runs" ] || { echo "no result files in $from"; exit 1; }
+	for run in $runs; do
+		[[ $run =~ ^[0-9-]+$ ]] || { echo "not a run id: $run"; exit 1; }
+		# A commit made while the run went on must not move its results.
+		tree=
+		[ ! -f "$from/run.$run.start" ] || tree=$(sed -n 's/^tree=//p' "$from/run.$run.start")
+		[[ $tree =~ ^[0-9a-f]{40,64}$ ]] || tree=$head
+		ref=refs/heads/check-results/$tree/$session/$run
+		index=$work/index.$run
+		for f in "$from"/*."$run".result "$from"/*."$run".log "$from/run.$run.start" "$from/run.$run.end"; do
+			[ -f "$f" ] || continue
+			GIT_INDEX_FILE=$index git update-index --add --cacheinfo "100644,$(git hash-object -w "$f"),results/${f##*/}"
+		done
+		files=$(GIT_INDEX_FILE=$index git write-tree)
+		had=$(git ls-remote origin "$ref" | cut -f1)
+		parent=()
+		if [ -n "$had" ]; then
+			git fetch -q origin "$ref"
+			[ "$(git rev-parse 'FETCH_HEAD^{tree}')" != "$files" ] || continue
+			# Only a start mark is added to, by an ordinary push; nothing is replaced.
+			[ "$(git ls-tree -r --name-only FETCH_HEAD)" = "results/run.$run.start" ] || { echo "$ref is there with other files; it is not replaced"; exit 1; }
+			parent=(-p "$had")
+		fi
+		git push -q origin "$(git commit-tree "$files" ${parent[@]+"${parent[@]}"} -m "run $run of $session for tree $tree"):$ref"
+		echo "published: ${ref#refs/heads/}"
+	done
+	exit
+fi
+
+if [ "${1:-}" = reason ]; then
+	session=${2:?session name}
+	shift 2
+	[[ $session =~ ^[A-Za-z0-9_-]+$ ]] || { echo "session name: letters, digits, _ - only"; exit 2; }
+	[ $# -gt 0 ] || { echo "a reason is name=why"; exit 2; }
+	for r in "$@"; do
+		[[ $r =~ ^[a-z0-9-]+=.*[^[:space:]] ]] || { echo "a reason is name=why, with words: $r"; exit 2; }
+	done
+	printf '%s\n' "$@" >"$work/said"
+	GIT_INDEX_FILE=$work/index git update-index --add --cacheinfo "100644,$(git hash-object -w "$work/said"),results/said.reason"
+	ref=refs/heads/check-results/$tree/$session/reason-$(date +%s)-$$
+	git push -q origin "$(git commit-tree "$(GIT_INDEX_FILE=$work/index git write-tree)" -m "reason from $session for tree $tree"):$ref"
+	echo "published: ${ref#refs/heads/}"
+	exit
+fi
+
+no() { echo "NOT TESTED: $*"; exit 1; }
+git fetch -q origin dev || no "cannot read the dev tip"
+git merge-base --is-ancestor FETCH_HEAD HEAD || no "the branch does not contain the tip of dev as it is now"
+git fetch -q --prune origin "+refs/heads/check-results/$tree/*:refs/remotes/verdict/*" || no "cannot read the result branches"
+folders=()
+while read -r ref; do
+	name=${ref#refs/remotes/verdict/}
+	mkdir -p "$work/$name/results"
+	# Plain files with plain names only: a branch is written by a session.
+	while read -r mode _ blob path; do
+		file=${path#results/}
+		{ [ "$mode" = 100644 ] && [ "$file" != "$path" ] && [[ $file =~ ^[A-Za-z0-9._-]+$ ]]; } || no "$name holds something that is not a result file"
+		git cat-file blob "$blob" >"$work/$name/results/$file"
+	done < <(git ls-tree -r "$ref")
+	folders+=("$work/$name/results")
+	echo "results of $name: $(git log -1 --format='%h %an' "$ref")"
+done < <(git for-each-ref --format='%(refname)' refs/remotes/verdict/)
+[ "${#folders[@]}" -gt 0 ] || no "no results for tree $tree (scripts/check-share or scripts/mac-check with MAC_CHECK_PUBLISH)"
+if [ -n "$(git ls-remote origin refs/heads/check-results/merged)" ]; then
+	git fetch -q origin refs/heads/check-results/merged || no "cannot read the counts of the last merge"
+	git show FETCH_HEAD:counts >"$work/last" || no "cannot read the counts of the last merge"
+	export CHECK_LAST=$work/last
+fi
+bash "$here/check-verdict" "${folders[@]}"

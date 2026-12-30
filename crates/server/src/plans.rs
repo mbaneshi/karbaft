@@ -416,12 +416,9 @@ pub fn receipt_path(purchase_id: &str, status: &str) -> String {
 }
 
 /// Saving a plan, and giving a purchase back.
-pub(crate) fn register_commands(
-    commands: &mut karb_core::command::Commands,
-    pool: &sqlx::SqlitePool,
-) {
-    commands.register(karb_core::plans::SavePlan::new(pool.clone()));
-    commands.register(karb_core::plans::RefundPurchase::new(pool.clone()));
+pub(crate) fn register(m: &mut karb_core::module::ModuleBuilder, pool: &sqlx::SqlitePool) {
+    m.command(karb_core::plans::SavePlan::new(pool.clone()));
+    m.command(karb_core::plans::RefundPurchase::new(pool.clone()));
 }
 
 #[cfg(test)]

@@ -127,10 +127,12 @@ async fn modules_list_shows_notes_with_schema() {
     let c = login(&app).await;
     let (status, body) = call(&app, "GET", "/v1/modules", &c, None).await;
     assert_eq!(status, StatusCode::OK);
-    assert_eq!(body[0]["id"], "notes");
-    assert_eq!(body[0]["enabled"], true);
-    assert_eq!(body[0]["entities"][0]["type"], "note");
-    assert!(body[0]["entities"][0]["schema"]["properties"]["title"].is_object());
+    // `site` is a part of the server, there whatever modules are given.
+    let mut list = body.as_array().unwrap().iter();
+    let notes = list.find(|m| m["id"] == "notes").unwrap();
+    assert_eq!(notes["enabled"], true);
+    assert_eq!(notes["entities"][0]["type"], "note");
+    assert!(notes["entities"][0]["schema"]["properties"]["title"].is_object());
 }
 
 #[tokio::test]

@@ -302,12 +302,25 @@ async fn commands_named(t: &T, name: &str) -> bool {
     commands.iter().any(|c| c.name == name)
 }
 
+/// The word of a view that takes whichever one-answer read its node binds
+/// (`ANY` in the kernel's `view.rs`). It is no read's name, so only the views
+/// written here may say it: a new one is added by hand.
+const ANY: &str = "any";
+const READS_ANY: [&str; 5] = [
+    "bar-chart",
+    "donut-chart",
+    "line-chart",
+    "report-panel",
+    "stat-card",
+];
+
 #[tokio::test]
 async fn every_view_document_reads() {
     let t = setup().await;
     let views: Views = get(&t, view::VIEWS).await.read("the views");
     assert!(!views.views.is_empty() && !views.reads.is_empty());
     let mut nodes = 0;
+    let mut any = Vec::new();
     for def in &views.views {
         assert_eq!(def.kind, view::Kind::View, "{}", def.type_);
         assert!(!def.variants.is_empty(), "{} has no variant", def.type_);
@@ -316,6 +329,10 @@ async fn every_view_document_reads() {
             nodes += 1;
         }
         if let Some(read) = def.reads.as_ref().and_then(|r| r["source"].as_str()) {
+            if read == ANY {
+                any.push(def.type_.as_str());
+                continue;
+            }
             assert!(
                 views.reads.iter().any(|r| r.name == read),
                 "{} reads {read}, which is not listed",
@@ -324,6 +341,8 @@ async fn every_view_document_reads() {
         }
     }
     assert!(nodes > 0, "no fixture was read as a node");
+    any.sort_unstable();
+    assert_eq!(any, READS_ANY, "the views that take any one-answer read");
 }
 
 #[tokio::test]

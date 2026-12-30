@@ -19,6 +19,8 @@ export interface SiteInfo {
 	document_max_bytes?: number;
 	/** The site's currency code (`IRR`, `EUR`): what every amount on its screens counts in. */
 	currency?: string;
+	/** The site's IANA time zone (`Asia/Tehran`): which day it is there. */
+	timezone?: string;
 }
 export const siteInfo = () => keepUntilWrite('site/info', () => request<SiteInfo>('GET', '/v1/site/info'));
 

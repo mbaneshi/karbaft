@@ -57,6 +57,7 @@ impl TestSite {
         let bus = Bus::new();
         let mut commands = Commands::new(Arc::new(RolePolicy));
         let registry = ModuleRegistry::build(
+            vec![],
             modules,
             pool.clone(),
             &mut Registry::new(),

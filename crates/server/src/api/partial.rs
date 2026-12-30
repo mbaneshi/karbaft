@@ -17,6 +17,7 @@
 //! records only, any other row answers as one that does not exist.
 
 use crate::app::AppState;
+use karb_core::agent::turn::OUR_NOTES;
 use karb_core::{
     command::{CommandError, FieldErrors},
     ctx::Ctx,
@@ -40,9 +41,23 @@ fn target(state: &AppState, command: &str) -> Option<Arc<EntityDef>> {
 /// What a door says `command` takes: for an update, any of the fields the
 /// caller may send, none of them required.
 pub fn door_schema(state: &AppState, command: &str, schema: Value) -> Value {
-    match target(state, command) {
+    let mut schema = match target(state, command) {
         Some(def) => partial::schema(&def, schema),
         None => schema,
+    };
+    without_our_notes(&mut schema);
+    schema
+}
+
+/// Our own notes on a schema: no key sees them.
+fn without_our_notes(schema: &mut Value) {
+    match schema {
+        Value::Object(map) => {
+            map.retain(|key, _| !OUR_NOTES.iter().any(|note| note == key));
+            map.values_mut().for_each(without_our_notes);
+        }
+        Value::Array(items) => items.iter_mut().for_each(without_our_notes),
+        _ => {}
     }
 }
 

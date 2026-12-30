@@ -103,13 +103,3 @@ async fn reload(live: &Live, store: &SettingsStore) {
         Err(e) => tracing::warn!(error = %e, "live site reload failed; keeping previous value"),
     }
 }
-
-/// Saving settings, which the live site then reloads.
-pub(crate) fn register_commands(
-    commands: &mut karb_core::command::Commands,
-    settings: &std::sync::Arc<karb_core::settings::SettingsStore>,
-) {
-    commands.register(karb_core::settings::commands::UpdateSettings::new(
-        (**settings).clone(),
-    ));
-}

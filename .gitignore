@@ -31,3 +31,4 @@ web/dashboard/test-results-site/
 web/dashboard/playwright-site-report/
 .playwright-mcp
 __pycache__/
+.DS_Store

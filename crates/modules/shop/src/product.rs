@@ -35,6 +35,7 @@ pub struct Photo {
     "x-icon" = "squares",
     "x-description" = "کالاهای فروشگاه با قیمت، عکس و ویژگی‌های هر کدام."
 ))]
+#[schemars(extend("x-sample-text" = true))]
 pub struct Product {
     #[schemars(
         length(min = 1, max = 160),
