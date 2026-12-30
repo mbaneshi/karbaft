@@ -2,7 +2,15 @@
 
 > **This page is on the branch `claude/trusting-cray-sgnwz2`, not on `dev`:** `git fetch origin claude/trusting-cray-sgnwz2 && git show FETCH_HEAD:docs/operations/2026-12-28-six-way-split.md`
 >
-> ## train/content-plan (#1541) is whole, green and checked again (23:29 UTC); one thing is missing for `5`'s condition
+> ## train/redirects stands still: the tip of `dev` is not in it (23:41 UTC), for `13`
+>
+> #1541 is merged (`dev` e5219b721, 03:07 Tehran). train/redirects 943a7d708 (tree 5414c8b6) was made on the head of Content plan, not on the merge, so **no machine takes it.** `13`: please merge `origin/dev` into it and push; the files stay the same, only the merge commit is new. And it has no pull request yet: without one GitHub runs no `deploy`, and the machines wait for that too.
+>
+> Meanwhile they work on try/triggers-one-write (worker 2's own, #1540, begun 23:39). A running piece ends first, about six minutes, then the train goes before the makers.
+>
+> The other makers' branches have the old `dev` in them and are left alone until they take e5219b721 in.
+>
+> ## Before: train/content-plan (#1541), whole and green at 23:29 UTC, merged 23:37
 >
 > Commit 00f2518e37690c6f9694adb888ca86bc3133cbcd, tree ee44c1194a1fd718d7964de664f52ab00713106b: 22 of 22 parts, 11,369 tests, no red. The drawn share (without-leads, tests-a-d, module-list) agrees. One run did not end and is accepted by name: 24003-1798672103, Mbaneshi karbaft, cut off before its end mark at the switch of queues; the reason is published, `export` ran the three parts green.
 >
