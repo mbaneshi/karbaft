@@ -9,7 +9,8 @@
 	import { problemMessage } from '$lib/messages';
 	import { REQUESTS } from '$lib/messages/fleet';
 	import { HOME } from '$lib/messages/home';
-	import { fill, SCREENS } from '$lib/screens';
+	import { fill, draws, SCREENS } from '$lib/screens';
+	import ScreenRefused from '$lib/view/ScreenRefused.svelte';
 	import { apiReads } from '$lib/view/apiReads';
 	import { ROW_ACTIONS, type RowActions } from '$lib/view/rowActions';
 	import ViewTree from '$lib/view/ViewTree.svelte';
@@ -26,7 +27,9 @@
 	 * A request that waits can be accepted from its row (#852), after a
 	 * question, by a person who holds `fleet:accept`.
 	 */
-	const root = fill(SCREENS['operator-home']);
+	// This screen has no hand-written page: a document that is refused is said so, never half drawn.
+	const doc = SCREENS['operator-home'];
+	const root = fill(doc);
 	let attempt = $state(0);
 
 	let mayAccept = $state(false);
@@ -70,9 +73,12 @@
 	{/snippet}
 </PageHeader>
 
+<!-- Outside the boundary: «تازه‌سازی» builds it anew, and the requests stay when the tree fails. -->
 {#key attempt}
 	<NewRequests demo />
-	<ViewTree {root} reads={apiReads({ onRequested: (r) => (requested = r) })} />
+	<ScreenRefused screen="operator-home" ok={draws(doc)}>
+		<ViewTree {root} reads={apiReads({ onRequested: (r) => (requested = r) })} />
+	</ScreenRefused>
 {/key}
 
 <Dialog bind:open title={HOME.acceptTitle} description={asking ? HOME.acceptText(asking.site) : ''}>

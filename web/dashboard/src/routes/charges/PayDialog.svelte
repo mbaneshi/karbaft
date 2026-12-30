@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { Button, DatePicker, Dialog, Select, TextField, ToggleGroup, toasts } from '$lib/components';
 	import { CHARGES } from './messages';
-	import { message, money, requestId, rials, run } from './logic';
+	import { message, money, requestId, rials, run, siteToday } from './logic';
 	import MoneyField from './MoneyField.svelte';
 
 	/** «پرداخت شد»: what the owner saw arrive. Sent twice with one id, it is recorded once. */
@@ -27,7 +27,9 @@
 		if (!target) return;
 		open = true;
 		typed = String(Math.max(0, Math.trunc(target.owed_rial / 10)) || '');
-		paidOn = new Date().toISOString().slice(0, 10);
+		// The site's day; a day the person has picked meanwhile stays.
+		paidOn = null;
+		void siteToday().then((d) => (paidOn ??= d));
 		method = 'card';
 		how = 'full';
 		tracking = error = '';
@@ -67,6 +69,10 @@
 		const amount = rials(typed);
 		if (!amount) {
 			error = CHARGES.wholeAmount;
+			return;
+		}
+		if (!paidOn) {
+			error = CHARGES.errors.date;
 			return;
 		}
 		busy = true;

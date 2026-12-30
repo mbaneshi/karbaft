@@ -55,6 +55,7 @@ async fn setup() -> T {
     registry.register::<ThemeSettings>();
     let modules = ModuleRegistry::build(
         vec![Box::new(SiteModule)],
+        vec![],
         pool.clone(),
         &mut registry,
         &mut commands,

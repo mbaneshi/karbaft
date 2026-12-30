@@ -1,6 +1,7 @@
 import AxeBuilder from '@axe-core/playwright';
 import type { Page } from '@playwright/test';
 import HOME_DOC from '../src/lib/screens/operator-home.json' with { type: 'json' };
+import { HOME } from '../src/lib/messages/home';
 import { expect, MODES, open, SIZES, test, type Mode } from './fixtures';
 import { asked, CONTROL_ROOM, mock, mockMessage, READ_PATHS, type View } from './operatorHomeMock';
 import { mock as mockOverview } from './overviewMock';
@@ -12,7 +13,10 @@ import { mock as mockOverview } from './overviewMock';
  * site keeps its home and asks none of the operator home's reads. The API
  * is mocked here, on top of `fixtures.ts` (its clock is 17 Azar 1405).
  */
-const SECTIONS = HOME_DOC.root.children[0].children.flatMap((row) => row.children).map((s) => ({ title: s.props.title, href: s.props.href }));
+const SECTIONS = HOME_DOC.root.children[0].children.flatMap((row) => row.children).map((s) => ({
+	title: HOME.sections[s.props.title.slice('text:home.sections.'.length) as keyof typeof HOME.sections],
+	href: s.props.href
+}));
 
 const region = (page: Page, i: number) => page.getByRole('region', { name: SECTIONS[i].title, exact: true });
 

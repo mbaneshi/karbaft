@@ -207,6 +207,7 @@ async fn build(setup: &'static str) -> anyhow::Result<T> {
     for _ in 0..2 {
         commands = Commands::new(Arc::new(RolePolicy));
         ModuleRegistry::build(
+            vec![],
             vec![Box::new(Kn { setup })],
             pool.clone(),
             &mut Registry::new(),

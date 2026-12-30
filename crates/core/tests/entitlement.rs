@@ -77,6 +77,7 @@ impl Site {
         gate.close_ended(Arc::new(UuidV7)).await.unwrap();
         let mut commands = Commands::new(Arc::new(RolePolicy));
         let registry = ModuleRegistry::build_gated(
+            vec![],
             vec![Box::new(Notes)],
             pool.clone(),
             &mut Registry::new(),
@@ -89,18 +90,7 @@ impl Site {
         )
         .await
         .unwrap();
-        commands.register(entitlement::Purchase {
-            registry: registry.clone(),
-            gate: gate.clone(),
-        });
-        commands.register(entitlement::Grant {
-            registry: registry.clone(),
-            gate: gate.clone(),
-        });
-        commands.register(entitlement::Expire {
-            registry: registry.clone(),
-            gate: gate.clone(),
-        });
+        Gate::register_commands(&gate, &registry, &mut commands);
         // Permissions only: the password is never used.
         let owner = Actor {
             sub: "owner-1".into(),

@@ -30,14 +30,17 @@ use std::path::{Path, PathBuf};
 /// through its own functions; every raw query is one more place the table's
 /// shape is known outside its owner.
 /// By this definition: v0.18.35 / dev b812767b8 / bundle 08924f46 = 346 / 389 / 387.
-const MODULE_RAW_QUERIES: usize = 370;
+const MODULE_RAW_QUERIES: usize = 363;
 /// Lines of a module's production code that build an `Actor`, call one of its
 /// makers or write one of its fields: who acts comes from the kernel.
 const ACTOR_LINES_IN_MODULES: usize = 0;
 /// Names `core::sdk` exports (every name in a `pub use`, and each `pub mod`).
 /// Each is a promise to every module.
 /// By this definition: v0.18.35 / dev b812767b8 / bundle 08924f46 = 85 / 93 / 93.
-const SDK_NAMES: usize = 103;
+/// Raised to 106 by `SideTable` and `Column`, a side table declared instead
+/// of written, and `RecordHook`, a record hook without the connection (F's
+/// reading, the founder's yes, 28 December).
+const SDK_NAMES: usize = 106;
 /// Module crates that depend on another module's crate for `karb-module-crm`.
 /// By this definition: v0.18.35 / dev b812767b8 / bundle 08924f46 = 2 / 3 / 3.
 const MODULES_USING_CRM: usize = 3;
@@ -75,11 +78,11 @@ const MODULES_NOT_REMOVABLE: usize = 5;
 /// `strftime`, `INSERT OR`, `PRAGMA`, `rowid`, ...). Each is a line that stops
 /// a module from running on another database (the founder's first principle).
 /// By this definition: v0.18.35 / dev b812767b8 / bundle 08924f46 = 420 / 489 / 495.
-const MODULE_SQLITE_ONLY_QUERIES: usize = 493;
+const MODULE_SQLITE_ONLY_QUERIES: usize = 491;
 /// `SqliteConnection` and `SqlitePool` named in the modules' source (code, not
 /// strings): the storage type leaking into a module instead of `Db`/`Read`/`Tx`.
 /// By this definition: v0.18.35 / dev b812767b8 / bundle 08924f46 = 249 / 302 / 304.
-const MODULE_SQLITE_TYPES: usize = 302;
+const MODULE_SQLITE_TYPES: usize = 292;
 /// Lines anywhere that list the languages as a closed set: a match arm on one
 /// `Lang::X`, or two language codes in one string list. A new language means
 /// touching every one.
@@ -918,5 +921,57 @@ crate::last::x();
         code.matches('\n').count(),
         src.matches('\n').count(),
         "lines kept"
+    );
+}
+
+/// The bodies of the `impl Entity for` blocks in a source text.
+fn entity_impls(code: &str) -> impl Iterator<Item = &str> {
+    code.split("Entity for ")
+        .skip(1)
+        .map(|body| body.split("\n}\n").next().unwrap_or(body))
+}
+
+fn writes_both_creation_hooks(code: &str) -> bool {
+    entity_impls(code).any(|body| body.contains("fn on_created(") && body.contains("fn created("))
+}
+
+/// Every Rust source a record type may be written in.
+fn all_sources() -> Vec<PathBuf> {
+    let mut dirs = crates_outside_the_kernel();
+    dirs.push(root().join("crates/core"));
+    dirs.iter().flat_map(|dir| src_files(dir)).collect()
+}
+
+/// A type has `on_created` or `created`, never both: a running program has no
+/// mark of which default a type replaced, so the source is read instead.
+#[test]
+fn no_record_type_writes_both_creation_hooks() {
+    let wrong = "impl Entity for X {\n    async fn on_created() {}\n    async fn created() {}\n}\n";
+    assert!(writes_both_creation_hooks(wrong), "the test must see this");
+    let both: Vec<PathBuf> = all_sources()
+        .into_iter()
+        .filter(|file| writes_both_creation_hooks(&read(file)))
+        .collect();
+    assert!(both.is_empty(), "one hook per type: {both:?}");
+}
+
+/// Record types that still write `on_created`, which takes the connection.
+/// It is on its way out for `created`: this number may only fall.
+const OLD_CREATION_HOOKS: usize = 19;
+
+#[test]
+fn types_on_the_old_creation_hook_may_only_fall() {
+    let found = all_sources()
+        .iter()
+        .map(|file| {
+            entity_impls(&read(file))
+                .filter(|body| body.contains("fn on_created("))
+                .count()
+        })
+        .sum::<usize>();
+    assert_eq!(
+        found, OLD_CREATION_HOOKS,
+        "types on `on_created`: {found}, {OLD_CREATION_HOOKS} listed. A new type writes \
+         `created`; when one moves, lower the number"
     );
 }
