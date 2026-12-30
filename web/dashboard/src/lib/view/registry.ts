@@ -11,10 +11,13 @@ import { EntityForm, ListDetail } from '$lib/components/patterns';
 import ReportPanel from '$lib/components/patterns/ReportPanel.svelte';
 import { dataTable, entityForm, layout, listDetail, plain, report, type Props, type ReadAnswer } from './adapters';
 import StatusList from './StatusList.svelte';
+import FollowStatus from './FollowStatus.svelte';
+import ViewFootnote from './ViewFootnote.svelte';
 import ViewGrid from './ViewGrid.svelte';
 import ViewSection from './ViewSection.svelte';
 import WalletFigures from './WalletFigures.svelte';
 import ViewStack from './ViewStack.svelte';
+import ViewTabs from './ViewTabs.svelte';
 
 export interface ViewRenderer {
 	component: Component<any>;
@@ -41,5 +44,9 @@ export const VIEWS: Record<string, ViewRenderer> = {
 	'host-list': { component: StatusList, takes: 'item', adapt: plain },
 	'request-list': { component: StatusList, takes: 'item', adapt: plain },
 	'wallet-figures': { component: WalletFigures, takes: 'item', adapt: plain },
-	'view-section': { component: ViewSection, takes: 'none', container: true, adapt: layout }
+	'view-section': { component: ViewSection, takes: 'none', container: true, adapt: layout },
+	// The frame of an area's pages: the row of links over them, the note under them.
+	'view-tabs': { component: ViewTabs, takes: 'none', adapt: plain },
+	'follow-status': { component: FollowStatus, takes: 'item', container: true, adapt: plain },
+	'view-footnote': { component: ViewFootnote, takes: 'none', adapt: plain }
 };

@@ -1306,9 +1306,9 @@ pub async fn sample_strings(state: &AppState) -> anyhow::Result<Vec<String>> {
             _ => {}
         }
     }
-    // The site's own tables, then the rows the booking and shop modules give
-    // for theirs (a build without a module gives none), in this order.
-    let mut rows: Vec<(&str, String)> = Vec::new();
+    // The site's own tables, then every record type that says a pack may fill
+    // it with sample text (`x-sample-text`), switched on or not.
+    let mut rows: Vec<(String, String)> = Vec::new();
     for (table, what) in [("site_page", "page"), ("site_post", "post")] {
         let there: bool = sqlx::query_scalar(
             "SELECT EXISTS (SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?)",
@@ -1323,10 +1323,9 @@ pub async fn sample_strings(state: &AppState) -> anyhow::Result<Vec<String>> {
             sqlx::query_scalar(sqlx::AssertSqlSafe(format!("SELECT data FROM {table}")))
                 .fetch_all(&state.pool)
                 .await?;
-        rows.extend(own.into_iter().map(|data| (what, data)));
+        rows.extend(own.into_iter().map(|data| (what.to_owned(), data)));
     }
-    rows.extend(crate::booking_facts::sample_rows(&state.pool).await?);
-    rows.extend(crate::shop_facts::sample_rows(&state.pool).await?);
+    rows.extend(marked_rows(state).await?);
     let mut out = Vec::new();
     for (what, row) in rows {
         let data: Value = serde_json::from_str(&row)?;
@@ -1346,6 +1345,40 @@ pub async fn sample_strings(state: &AppState) -> anyhow::Result<Vec<String>> {
             &format!("settings {group}"),
             &mut out,
         );
+    }
+    Ok(out)
+}
+
+/// The rows of the record types marked `x-sample-text`, as `(word, data)`: the
+/// word is the type without its module's prefix. In table order, and within a
+/// table oldest first.
+async fn marked_rows(state: &AppState) -> anyhow::Result<Vec<(String, String)>> {
+    let listed = state.modules.list();
+    let mut marked: Vec<_> = (listed.as_array().into_iter().flatten())
+        .flat_map(|m| m["entities"].as_array().into_iter().flatten())
+        .filter(|e| e["schema"]["x-sample-text"] == true)
+        .filter_map(|e| state.modules.entity(e["type"].as_str()?))
+        .collect();
+    marked.sort_by(|a, b| a.table.cmp(&b.table));
+    let mut out = Vec::new();
+    for def in marked {
+        let prefix = format!("{}_", def.module);
+        let word = def.type_.strip_prefix(&prefix).unwrap_or(&def.type_);
+        let (mut rows, mut after) = (Vec::new(), None::<String>);
+        loop {
+            let page = state
+                .entities
+                .list(&def, None, after.as_deref(), 200)
+                .await?;
+            let items = page["items"].as_array().into_iter().flatten();
+            rows.extend(items.map(|i| (word.to_owned(), i["data"].to_string())));
+            after = page["next"].as_str().map(str::to_owned);
+            if after.is_none() {
+                break;
+            }
+        }
+        rows.reverse();
+        out.extend(rows);
     }
     Ok(out)
 }

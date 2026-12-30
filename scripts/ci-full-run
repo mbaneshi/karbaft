@@ -1,0 +1,26 @@
+#!/usr/bin/env bash
+# Has GitHub run the whole set, green, on one of these commits? Then that stands
+# in for a verdict (scripts/ci-merge, scripts/wait-verdict). The way back when the
+# other machines are down.
+#
+#   ci-full-run <commit>...   prints which run says so; exit 1 and why when none
+#
+# Only a run with every heavy job on calls its last job `check`; a light run and a
+# draft's call it "check (light checks only)" (ci.yml, scripts/test-ci-light.sh).
+# A job that is skipped in such a run had passed on exactly these files before.
+set -euo pipefail
+here=$(CDPATH='' cd -- "$(dirname "$0")" >/dev/null && pwd)
+[ $# -gt 0 ] || { echo "usage: ci-full-run <commit>..."; exit 2; }
+for commit in "$@"; do
+	for event in workflow_dispatch pull_request push; do
+		jobs=$(bash "$here/ci-jobs" "$commit" "$event") || { echo "cannot read the runs of $commit"; exit 1; }
+		grep -q ' check$' <<<"$jobs" || continue
+		odd=$(grep -vE '^(success|skipped) ' <<<"$jobs" | head -3 | tr '\n' ';') || true
+		[ -z "$odd" ] || { echo "the full run ($event) of ${commit:0:9} is not green: $odd"; exit 1; }
+		grep -qx 'success check' <<<"$jobs" || continue
+		echo "full run on GitHub ($event) of ${commit:0:9}"
+		exit
+	done
+done
+echo "GitHub has no full run of this commit"
+exit 1

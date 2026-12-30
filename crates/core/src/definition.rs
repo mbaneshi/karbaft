@@ -61,6 +61,7 @@ pub const VOCABULARY: &[Keyword] = keywords![
     "x-menu", Object, Bool, "whether a record has a menu entry";
     "x-menu-order", Object, Integer, "the place of a record in its menu section";
     "x-menu-advanced", Object, Bool, "the menu entry sits under \"advanced\"";
+    "x-sample-text", Object, Bool, "a pack may fill this record with sample text; the delivery check looks for what is left";
     "x-show-when", Field, Object, "shown only while other fields hold given values";
     "x-blocks", Field, Array, "the block catalogue for a page editor (added by the kernel)";
     "x-block-groups", Field, Array, "the picker's groups for a page editor (added by the kernel)";
