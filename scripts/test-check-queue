@@ -273,6 +273,14 @@ version try/big big
 mkdir -p "$t/work-m9/target/debug/deps" && : >"$t/work-m9/target/debug/deps/lib.rlib"
 is "a try never gets the warm build folder" "$(FREE=14 q m9 a | tail -1) $(ls "$t/work-m9/target/debug/deps")" "nothing to do lib.rlib"
 git push -q origin ":refs/heads/try/big"
+
+# One run at a time in a work folder.
+version try/room room
+mkdir -p "$t/work-m8/busy" && echo $$ >"$t/work-m8/busy/pid"
+is "nothing is taken while another run works in the folder" "$(q m8 a | grep -c "another run works in\|nothing to do")" 2
+echo 999999999 >"$t/work-m8/busy/pid"
+q m8 a >/dev/null; is "a run that is gone holds nothing" "$(last)" "m8 without-leads"
+git push -q origin ":refs/heads/try/room"
 version try/three third
 
 # dev moved: a version without dev's tip waits.
