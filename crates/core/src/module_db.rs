@@ -14,6 +14,7 @@
 //! A command gets its `Db` once, at boot, through
 //! `ModuleBuilder::command_with(|db| MyCommand { db })`.
 
+use crate::capability::Capabilities;
 use crate::clock::is_db_time;
 use crate::command::CommandError;
 use crate::ctx::Ctx;
@@ -32,6 +33,7 @@ struct Inner {
     store: EntityStore,
     module: String,
     entities: Vec<Arc<EntityDef>>,
+    caps: Capabilities,
 }
 
 /// One module's handle on the site database. Cheap to clone.
@@ -46,6 +48,7 @@ impl Db {
         store: EntityStore,
         module: String,
         entities: Vec<Arc<EntityDef>>,
+        caps: Capabilities,
     ) -> Db {
         Db {
             inner: Arc::new(Inner {
@@ -53,8 +56,14 @@ impl Db {
                 store,
                 module,
                 entities,
+                caps,
             }),
         }
+    }
+
+    /// Whether the site has `name`, in the words of a manifest's `requires`.
+    pub fn has(&self, name: &str) -> bool {
+        self.inner.caps.has(name)
     }
 
     /// The module this handle belongs to.
