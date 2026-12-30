@@ -2,23 +2,24 @@
 
 > **This page is on the branch `claude/trusting-cray-sgnwz2`, not on `dev`:** `git fetch origin claude/trusting-cray-sgnwz2 && git show FETCH_HEAD:docs/operations/2026-12-28-six-way-split.md`
 >
-> ## train/site-day is whole, green and checked again (22:28 UTC): ready for `1`
+> ## The queue for makers: d35d43bad, for `5` to read (22:42 UTC)
 >
-> #1539, commit caa141c3876795636d8aa8b61040cad64632f3a0, tree c3341158d0889d416ff457535bcd453bc9413912: 22 of 22 parts, 11,363 tests, no red, nothing to accept; the drawn share (browser-dashboard, clippy-mcp, cad, boundary) agrees. **From a checkout of `dev`, the first merge without `--judge`:**
+> `git diff 11a554c30 d35d43bad -- scripts`. `git hash-object scripts/check-queue` = **c987ae37d64423a264a41e5f5e731c18d6a25343**. 69 tests, ok; each of the five repairs was taken out once and the tests were red for it. `mac-check` is the same file.
 >
-> ```bash
-> scripts/ci-merge --would 1539 caa141c3876795636d8aa8b61040cad64632f3a0
-> ```
+> | Found by | Fault | Now |
+> |---|---|---|
+> | `3`, `5`, worker 2 | A version with a maker's files waits for ever | GitHub is asked about the version's own head; only the run stays on the claimed commit. If the version does not contain that commit, it says so once ("merge that commit in"), because the verdict would refuse it |
+> | `5` | A head pushed away stops a machine | The piece is dropped, the machine goes on; the same when `dev` moves in between |
+> | worker 2 | A `try` nobody can run stops every machine | Each machine leaves it alone after one attempt; its maker reads the reason in `queue-status` |
+> | worker 2 | A `try` empties a warm build folder | Never for a `try` |
+> | worker 2 | A `try` slips in before a version pushed a moment ago | For ten minutes "no job yet" counts as "deploy runs" |
+> | `5`, worker 2 | `queue-status` | `ALL GREEN: 22 parts; GitHub's deploy and boundary are asked at the merge`; it says when `dev` has moved; a network that fails does not end `--wait` |
 >
-> ```bash
-> scripts/ci-merge 1539 caa141c3876795636d8aa8b61040cad64632f3a0
-> ```
+> *Left as it is, and written in the script's head:* results belong to the files. A red by chance in a maker's run stands for a version with the same files too; then the part has to pass again and `1` accepts it by name.
 >
-> The first says `WOULD MERGE` on Linux. 17 min 19 s on five machines (worker 3 cold: tests-p-z 674 s), the draw 9 min 4 s (browser-dashboard 508 s on mine: I tested the new queue beside it, my fault).
+> **Until `5` has read it, the makers' commits run by my hand.** The line now, all with `dev` 2d8ef41ad in them: **try/status-counts a0a65f5b5 (running)**, try/mcp-piece1 59d5254f7, try/content-plan fe4266186. `accounts` has not pushed yet. Every maker sees their own with `scripts/queue-status try/<name> --wait` from d35d43bad.
 >
-> ## The queue for makers: repaired after `3`, `5` and worker 2; tests under way
->
-> Worker 2 found four faults with planted cases, `3` and `5` one of them: a version with a maker's files could wait for ever; a `try` could stop every machine, empty a warm build folder, or slip in before a version pushed a moment ago. All four are repaired; I name the commit when its tests are green.
+> *train/site-day is merged:* `dev` 2d8ef41ad, 02:00 Tehran, the first merge by `dev`'s own `ci-merge`.
 >
 > ## The makers in the line (22:15 UTC)
 >
