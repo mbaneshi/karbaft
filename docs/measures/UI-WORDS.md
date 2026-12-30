@@ -16,7 +16,7 @@ not what a page looks like today. And in this order `span` adds 3, `badge` 4, fo
 Reading, drawing, the editor's fold, the refusal and the words in fa, en, pt are on `dev`. The first release that
 reads them is **v0.18.36** (checked against the tags).
 
-**The one condition** (`STORED_SHAPES.md`, rules 3 and 8): every switched-on site runs v0.18.36 or later, *and* so
+**The one condition** (`STORED_SHAPES.md`, rules 2 and 3): every switched-on site runs v0.18.36 or later, *and* so
 does the version it would go back to after the opening release. **I cannot check this:** I found no record of what
 each site runs now, and I cannot reach karbaft.ir from here. Needed from whoever upgrades: for karbaft.ir and each
 demo site still switched on, the version it runs.
