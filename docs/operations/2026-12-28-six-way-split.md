@@ -2,13 +2,14 @@
 
 > **This page is on the branch `claude/trusting-cray-sgnwz2`, not on `dev`:** `git fetch origin claude/trusting-cray-sgnwz2 && git show FETCH_HEAD:docs/operations/2026-12-28-six-way-split.md`
 >
-> ## RED on train/site-day (7ba4ed493), 21:38 UTC: `without-leads`, one test, probably chance, NOT proven
+> ## RED on train/site-day (7ba4ed493), 21:38 UTC: `without-leads`, one test: chance, a random id
 >
 > `crates/server/tests/end_users.rs:674`, **`the_operator_list_masks_phones_and_refuses_agents`**: the answer of the operator's list must not contain "0935" (the start of a phone number), and it did. On Mbaneshi karbaft; `git show origin/check-results/098ec86d87385b9d48d66ff7c002009e26c79724/mbaneshi-karbaft/23714-1798666288:results/without-leads.23714-1798666288.log`
 >
 > - This head changes **nothing under crates/**; the same Rust code was green on v0.18.54. The assertions before it hold: the phone's cell says "masked".
 > - So the four digits probably stand in something random (a row's id or a cursor). By my reckoning one id holds them once in about 6,500, so it is rare, and **the log does not show the answer**. Because the test guards a phone number, I do not call it chance before the answer has been seen: Mbaneshi karbaft runs this test some hundred times and prints it.
 > - **21:47 UTC: the other 21 parts are green** (15 min 27 s for all 22, five machines), among them tests-e-o, which holds the same test: green on worker 2. `without-leads` runs once more on my machine now.
+> - **21:49 UTC, the cause, by looking at every field of the answer (Mbaneshi karbaft):** the times cannot hold "0935", the phone is `{"state":"masked"}` without a digit and is asserted so just before, in the red run too; **the only place is the row's id, a random UUIDv7** that stands there twice, about 1.5 times in 10,000 runs. 400 repeats green. 24,000 more run, to catch one such answer as the seal. I take the cause as shown; no phone number was in the answer.
 > - Worker 2 and Mbaneshi karbaft read it as I do: the digits in the account's random id. A repair that stays strict, for whoever owns the test: take the id out of the answer before looking for the digits, and print the answer when it fails.
 > - **For the merge:** when the cause is proven, the second run is green and the drawn share agrees, `1` accepts `without-leads` by name. Not before.
 >
