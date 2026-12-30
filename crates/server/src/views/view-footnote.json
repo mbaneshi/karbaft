@@ -1,0 +1,45 @@
+{
+  "type": "view-footnote",
+  "label": "پانوشت صفحه",
+  "hint": "",
+  "description": "A short note under a screen's content, in small muted text.",
+  "group": "layout",
+  "schema": {
+    "type": "object",
+    "x-order": [
+      "text"
+    ],
+    "required": [
+      "text"
+    ],
+    "additionalProperties": false,
+    "properties": {
+      "text": {
+        "type": "string",
+        "x-label": "متن"
+      }
+    }
+  },
+  "variants": [
+    {
+      "id": "footnote",
+      "label": "پانوشت صفحه",
+      "hint": "",
+      "description": ""
+    }
+  ],
+  "accepts": "nothing",
+  "fixtures": [
+    {
+      "id": "note",
+      "label": "یک یادداشت",
+      "node": {
+        "id": "note",
+        "type": "view-footnote",
+        "props": {
+          "text": "شمارش بدون کوکی و بدون ردگیری بازدیدکننده‌هاست."
+        }
+      }
+    }
+  ]
+}
