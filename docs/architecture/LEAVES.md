@@ -28,7 +28,7 @@ The numbers below are the starting numbers, counted on `dev` `67052936f`: the fi
 
 | Row | Where it goes | Lines | Doors | Calls |
 |---|---|---|---|---|
-| Booking | the `appointments` module | 1,693 | 23 | 15 |
+| Booking | the `appointments` module | 1,696 | 25 | 15 |
 | Shop | the `shop` module | 0 | 0 | 0 |
 | Content plan | the `content` module | 221 | 9 | 3 |
 | Offers and demo links | the `crm` module | 179 | 7 | 2 |
@@ -38,8 +38,8 @@ The numbers below are the starting numbers, counted on `dev` `67052936f`: the fi
 | Search engines | the `seo` module | 396 | 0 | 10 |
 | Control room | the `fleet` module | 2,616 | 22 | 8 |
 | Agent and brief | a consumer of the kernel: the agent loop | 7,266 | 107 | 32 |
-| Page builder and look | a shared program | 18,558 | 83 | 240 |
-| Visitor numbers | a shared program | 2,767 | 1 | 8 |
+| Page builder and look | a shared program | 18,565 | 85 | 240 |
+| Visitor numbers | a shared program | 2,935 | 2 | 11 |
 | Members and plans | a shared program | 3,300 | 46 | 16 |
 | Sign-in and staff | a shared program | 2,210 | 39 | 48 |
 | Files | a shared program | 4,233 | 29 | 26 |
@@ -48,8 +48,8 @@ The numbers below are the starting numbers, counted on `dev` `67052936f`: the fi
 | Wallet's shop front | a shared program | 259 | 22 | 4 |
 | Packs and samples | a tool beside the server | 5,745 | 36 | 39 |
 | Dashboard shell | a shared program | 5,451 | 62 | 17 |
-| Stays: server | the program that starts, listens and hands out | 8,179 | – | – |
-| Stays: kernel | the eleven parts and what they stand on | 22,122 | – | – |
+| Stays: server | the program that starts, listens and hands out | 8,182 | – | – |
+| Stays: kernel | the eleven parts and what they stand on | 22,214 | – | – |
 | Stays: look, pure | `karb-look`, a library under the kernel | 258 | – | – |
 
 ## Order of the moves
@@ -77,7 +77,7 @@ Proposed by F and 5. Each move still needs the founder's own yes.
 - **Control room** `server/fleet/`, `server/api/fleet.rs`
 - **Agent and brief** `server/api/agent.rs`, `server/api/bot.rs`, `server/api/brief.rs`, `server/brief.rs`, `server/chat_files.rs`, `server/engine.rs`, `server/engine_alerts.rs`, `server/proactive.rs`, `server/views_assistant.json`, `core/agent/`, `core/bot_link.rs`, `core/changeset.rs`, `core/changeset_op.rs`, `server/api/changesets.rs`
 - **Page builder and look** `server/api/compositions.rs`, `server/api/theme.rs`, `server/brand.rs`, `server/forms.rs`, `server/action.rs`, `server/header_ui.rs`, `server/phone_ui.rs`, `server/markdown.rs`, `server/mathml.rs`, `server/pages_cli.rs`, `server/posts_source.rs`, `server/public.rs`, `server/render.rs`, `server/style.rs`, `server/tokens.rs`, `core/document.rs`, `core/document/`, `core/settings/layout.rs`, `core/settings/site.rs`, `core/site/`, `core/theme/`
-- **Visitor numbers** `server/analytics.rs`, `server/api/analytics.rs`, `server/api/bazdid.rs`, `server/bazdid/`
+- **Visitor numbers** `server/carried.rs`, `server/analytics.rs`, `server/api/analytics.rs`, `server/api/bazdid.rs`, `server/bazdid/`
 - **Members and plans** `server/api/end_users.rs`, `server/api/plans.rs`, `server/end_users.rs`, `server/plans.rs`, `core/end_user.rs`, `core/plans.rs`
 - **Sign-in and staff** `server/api/auth.rs`, `server/api/colleagues.rs`, `server/colleagues.rs`, `server/phone_codes.rs`, `core/otp.rs`, `core/phone_signin.rs`, `core/staff.rs`
 - **Files** `server/api/storage.rs`, `server/storage.rs`, `core/storage/`, `core/storage_config.rs`
@@ -87,5 +87,5 @@ Proposed by F and 5. Each move still needs the founder's own yes.
 - **Packs and samples** `server/home.rs`, `server/home_links.rs`, `server/opening.rs`, `server/pack.rs`, `server/pack_demo.rs`, `server/pack_demo_remove.rs`, `server/recipe.rs`, `server/sample_site.rs`, `server/sample_text.rs`
 - **Dashboard shell** `server/admin.rs`, `server/api/daftar.rs`, `server/api/onboarding.rs`, `server/api/overview.rs`, `server/api/views.rs`, `server/views.rs`, `server/views/`, `server/whats_new.rs`, `core/view.rs`
 - **Stays: server** `server/api/ai_usage.rs`, `server/api/commands.rs`, `server/api/entities.rs`, `server/api/inbound.rs`, `server/api/mod.rs`, `server/api/modules.rs`, `server/api/settings.rs`, `server/api/site.rs`, `server/api/visits.rs`, `server/app.rs`, `server/app_mounts.rs`, `server/contract.rs`, `server/entitlements.rs`, `server/flash.rs`, `server/health.rs`, `server/hooks.rs`, `server/inbound_work.rs`, `server/lib.rs`, `server/live.rs`, `server/main.rs`, `server/maintenance.rs`, `server/module_pages.rs`, `server/origin.rs`, `server/problem.rs`, `server/readiness.rs`, `server/status.rs`, `server/supervise.rs`
-- **Stays: kernel** `core/actor.rs`, `core/ai_usage.rs`, `core/auth.rs`, `core/backup.rs`, `core/capability/`, `core/clock.rs`, `core/command.rs`, `core/command_error.rs`, `core/config.rs`, `core/ctx.rs`, `core/db.rs`, `core/definition.rs`, `core/entitlement.rs`, `core/entity/`, `core/eventlog.rs`, `core/events.rs`, `core/hash.rs`, `core/ids.rs`, `core/inbound.rs`, `core/inbox_item.rs`, `core/jalali.rs`, `core/jobs.rs`, `core/jobs/`, `core/lane.rs`, `core/lib.rs`, `core/module.rs`, `core/module_db.rs`, `core/money.rs`, `core/outbox.rs`, `core/owner_work.rs`, `core/payment.rs`, `core/policy.rs`, `core/proposal.rs`, `core/proposal/`, `core/public_page.rs`, `core/records.rs`, `core/reserved.rs`, `core/retention.rs`, `core/sdk.rs`, `core/settings/commands.rs`, `core/settings/mod.rs`, `core/stored_shapes.rs`, `core/subscription.rs`, `core/subscription/`, `core/testkit.rs`, `core/text.rs`, `core/types/`, `core/validate.rs`, `core/wallet.rs`
+- **Stays: kernel** `core/actor.rs`, `core/ai_usage.rs`, `core/auth.rs`, `core/backup.rs`, `core/came_from.rs`, `core/capability/`, `core/clock.rs`, `core/command.rs`, `core/command_error.rs`, `core/config.rs`, `core/ctx.rs`, `core/db.rs`, `core/definition.rs`, `core/entitlement.rs`, `core/entity/`, `core/eventlog.rs`, `core/events.rs`, `core/hash.rs`, `core/ids.rs`, `core/inbound.rs`, `core/inbox_item.rs`, `core/jalali.rs`, `core/jobs.rs`, `core/jobs/`, `core/lane.rs`, `core/lib.rs`, `core/module.rs`, `core/module_db.rs`, `core/money.rs`, `core/outbox.rs`, `core/owner_work.rs`, `core/payment.rs`, `core/policy.rs`, `core/proposal.rs`, `core/proposal/`, `core/public_page.rs`, `core/records.rs`, `core/reserved.rs`, `core/retention.rs`, `core/sdk.rs`, `core/settings/commands.rs`, `core/settings/mod.rs`, `core/shape_stamp.rs`, `core/stored_shapes.rs`, `core/subscription.rs`, `core/subscription/`, `core/testkit.rs`, `core/text.rs`, `core/types/`, `core/validate.rs`, `core/wallet.rs`
 - **Stays: look, pure** `look/color.rs`, `look/lib.rs`, `look/style_use.rs`

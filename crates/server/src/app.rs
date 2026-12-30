@@ -870,6 +870,8 @@ pub async fn build_app_with(
         state.clone(),
         crate::proactive::offer_seen,
     ));
+    // A link's `?from=` rides the page's own links and forms.
+    let app = app.layer(axum::middleware::from_fn(crate::carried::keep));
     // Passes everything on until the owner or operator closes the forms.
     let app = app.layer(axum::middleware::from_fn_with_state(
         state.clone(),
