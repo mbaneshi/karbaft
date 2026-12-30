@@ -162,9 +162,9 @@ person's door still needs `invoice:read`. The price has to be said: by listing n
 *every* asking module may show them to its own readers. That is a decision of the owner in code, seen in review, not one a site can take back
 in a role. Where that is too much, the part must not be listed.
 
-One limit found here: no `x-ref` crosses a module today, and it could not in a build without the other one, because the start refuses a
-reference to a record type nobody declares. So "invoice on a ticket" needs an answer to that as well, before any read. It is not in this
-page's budget.
+One limit found here: a link by `x-ref` ties the two modules in the build. The start refuses a reference to a record type nobody declares.
+One such link crosses today, `fleet` to `crm_business`, and `fleet` does not start without `crm`; its manifest does not say so. "Invoice on a
+ticket" in a build that may lack either needs an answer to that before any read. It is not in this page's budget.
 
 ## What it costs
 
