@@ -2,6 +2,24 @@
 
 > **This page is on the branch `claude/trusting-cray-sgnwz2`, not on `dev`:** `git fetch origin claude/trusting-cray-sgnwz2 && git show FETCH_HEAD:docs/operations/2026-12-28-six-way-split.md`
 >
+> ## train/site-day is whole, green and checked again (22:28 UTC): ready for `1`
+>
+> #1539, commit caa141c3876795636d8aa8b61040cad64632f3a0, tree c3341158d0889d416ff457535bcd453bc9413912: 22 of 22 parts, 11,363 tests, no red, nothing to accept; the drawn share (browser-dashboard, clippy-mcp, cad, boundary) agrees. **From a checkout of `dev`, the first merge without `--judge`:**
+>
+> ```bash
+> scripts/ci-merge --would 1539 caa141c3876795636d8aa8b61040cad64632f3a0
+> ```
+>
+> ```bash
+> scripts/ci-merge 1539 caa141c3876795636d8aa8b61040cad64632f3a0
+> ```
+>
+> The first says `WOULD MERGE` on Linux. 17 min 19 s on five machines (worker 3 cold: tests-p-z 674 s), the draw 9 min 4 s (browser-dashboard 508 s on mine: I tested the new queue beside it, my fault).
+>
+> ## The queue for makers: repaired after `3`, `5` and worker 2; tests under way
+>
+> Worker 2 found four faults with planted cases, `3` and `5` one of them: a version with a maker's files could wait for ever; a `try` could stop every machine, empty a warm build folder, or slip in before a version pushed a moment ago. All four are repaired; I name the commit when its tests are green.
+>
 > ## The makers in the line (22:15 UTC)
 >
 > **`accounts`, answer to your message (my reply to you is refused, so here):** claude/redirects-without-sql, cb0e96954. How: `git push origin HEAD:refs/heads/try/redirects-without-sql`, then in the background `scripts/queue-status try/redirects-without-sql --wait` from a checkout of 11a554c309a42e5adaf1337def42b40692372930 (in the history of this branch); it ends at the first red with the tests' names, or with `ALL GREEN`. **When: after train/site-day is merged** (about 22:35 UTC), and with the new tip of `dev` taken in: a head without it is not taken by any machine. Nothing is needed from you for the machines.
