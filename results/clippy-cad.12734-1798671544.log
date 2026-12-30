@@ -1,0 +1,120 @@
+    Checking karb-look v0.1.0 (/root/karb-queue/tree/crates/look)
+    Checking karb-fleet-proto v0.1.0 (/root/karb-queue/tree/crates/fleet-proto)
+    Checking karb-docs v0.1.0 (/root/karb-queue/tree/crates/docs)
+   Compiling karb-server v0.1.0 (/root/karb-queue/tree/crates/server)
+    Checking karb-core v0.1.0 (/root/karb-queue/tree/crates/core)
+   Compiling karb-agent v0.1.0 (/root/karb-queue/tree/crates/agent)
+    Checking karb-contract v0.1.0 (/root/karb-queue/tree/crates/contract)
+   Compiling karb-hub v0.1.0 (/root/karb-queue/tree/crates/hub)
+    Checking karb-module-blocks v0.1.0 (/root/karb-queue/tree/crates/modules/blocks)
+    Checking karb-module-crm v0.1.0 (/root/karb-queue/tree/crates/modules/crm)
+    Checking karb-engine v0.1.0 (/root/karb-queue/tree/crates/engine)
+    Checking karb-module-licenses v0.1.0 (/root/karb-queue/tree/crates/modules/licenses)
+    Checking karb-module-shop v0.1.0 (/root/karb-queue/tree/crates/modules/shop)
+    Checking karb-module-studio v0.1.0 (/root/karb-queue/tree/crates/modules/studio)
+    Checking karb-module-journeys v0.1.0 (/root/karb-queue/tree/crates/modules/journeys)
+    Checking karb-module-knowledge v0.1.0 (/root/karb-queue/tree/crates/modules/knowledge)
+    Checking karb-module-work v0.1.0 (/root/karb-queue/tree/crates/modules/work)
+    Checking karb-module-redirects v0.1.0 (/root/karb-queue/tree/crates/modules/redirects)
+    Checking karb-module-cad v0.1.0 (/root/karb-queue/tree/crates/modules/cad)
+    Checking karb-module-fleet v0.1.0 (/root/karb-queue/tree/crates/modules/fleet)
+    Checking karb-module-seo v0.1.0 (/root/karb-queue/tree/crates/modules/seo)
+    Checking karb-provider-openai-compat v0.1.0 (/root/karb-queue/tree/crates/providers/openai_compat)
+    Checking karb-module-faq v0.1.0 (/root/karb-queue/tree/crates/modules/faq)
+    Checking karb-module-aliases v0.1.0 (/root/karb-queue/tree/crates/modules/aliases)
+    Checking karb-provider-bale v0.1.0 (/root/karb-queue/tree/crates/providers/bale)
+    Checking karb-provider-kavenegar v0.1.0 (/root/karb-queue/tree/crates/providers/kavenegar)
+    Checking karb-provider-zarinpal v0.1.0 (/root/karb-queue/tree/crates/providers/zarinpal)
+    Checking karb-provider-zibal v0.1.0 (/root/karb-queue/tree/crates/providers/zibal)
+    Checking karb-provider-s3 v0.1.0 (/root/karb-queue/tree/crates/providers/s3)
+    Checking karb-provider-mellipayamak v0.1.0 (/root/karb-queue/tree/crates/providers/mellipayamak)
+    Checking karb-provider-smsgate v0.1.0 (/root/karb-queue/tree/crates/providers/smsgate)
+    Checking karb-provider-ifthenpay v0.1.0 (/root/karb-queue/tree/crates/providers/ifthenpay)
+    Checking karb-provider-stripe v0.1.0 (/root/karb-queue/tree/crates/providers/stripe)
+    Checking karb-daftar v0.1.0 (/root/karb-queue/tree/crates/daftar)
+    Checking karb-module-charges v0.1.0 (/root/karb-queue/tree/crates/modules/charges)
+    Checking karb-module-appointments v0.1.0 (/root/karb-queue/tree/crates/modules/appointments)
+    Checking karb-module-leads v0.1.0 (/root/karb-queue/tree/crates/modules/leads)
+    Checking karb-module-channels v0.1.0 (/root/karb-queue/tree/crates/modules/channels)
+    Checking karb-modules v0.1.0 (/root/karb-queue/tree/crates/modules/all)
+error[E0425]: cannot find function `link_preview` in module `karb_core::address`
+   --> crates/server/src/proactive.rs:646:57
+    |
+646 |     let person = !ua.is_empty() && !karb_core::address::link_preview(ua);
+    |                                                         ^^^^^^^^^^^^ not found in `karb_core::address`
+
+error[E0004]: non-exhaustive patterns: `karb_core::address::Who::Anyone` not covered
+  --> crates/server/src/addresses.rs:68:24
+   |
+68 |     let person = match who {
+   |                        ^^^ pattern `karb_core::address::Who::Anyone` not covered
+   |
+note: `karb_core::address::Who` defined here
+  --> crates/core/src/address.rs:13:0
+  ::: crates/core/src/address.rs:19:4
+   |
+   = note: not covered
+   = note: the matched value is of type `karb_core::address::Who`
+help: ensure that all possible cases are being handled by adding a match arm with a wildcard pattern or an explicit pattern as shown
+   |
+73 ~         Who::Visitor(_) => None,
+74 ~         karb_core::address::Who::Anyone => todo!(),
+   |
+
+error[E0004]: non-exhaustive patterns: `(karb_core::address::Who::Anyone, _)` not covered
+  --> crates/server/src/addresses.rs:80:11
+   |
+80 |     match (who, person) {
+   |           ^^^^^^^^^^^^^ pattern `(karb_core::address::Who::Anyone, _)` not covered
+   |
+   = note: the matched value is of type `(karb_core::address::Who, std::option::Option<karb_core::auth::Actor>)`
+help: ensure that all possible cases are being handled by adding a match arm with a wildcard pattern or an explicit pattern as shown
+   |
+93 ~         (Who::Person(_), None) => Err(Problem::unauthorized().into_response()),
+94 ~         (karb_core::address::Who::Anyone, _) => todo!(),
+   |
+
+error[E0061]: this method takes 4 arguments but 2 arguments were supplied
+   --> crates/server/src/addresses.rs:109:26
+    |
+109 |     let mut request = at.request(ctx, state.commands.clone());
+    |                          ^^^^^^^----------------------------- two arguments of type `sqlx::Pool<sqlx::Sqlite>` and `&str` are missing
+    |
+note: method defined here
+   --> crates/core/src/address.rs:93:11
+help: provide the arguments
+    |
+109 |     let mut request = at.request(ctx, state.commands.clone(), /* Pool<Sqlite> */, /* &str */);
+    |                                                             ++++++++++++++++++++++++++++++++
+
+error[E0616]: field `user_agent` of struct `karb_core::address::Request` is private
+   --> crates/server/src/addresses.rs:111:13
+    |
+111 |     request.user_agent = agent.and_then(|v| v.to_str().ok()).unwrap_or("").to_owned();
+    |             ^^^^^^^^^^ private field
+
+error[E0599]: no method named `public_page` found for mutable reference `&mut karb_core::module::ModuleBuilder` in the current scope
+  --> crates/modules/journeys/src/pages.rs:29:7
+   |
+29 |     m.public_page(PublicPage {
+   |     --^^^^^^^^^^^ method not found in `&mut karb_core::module::ModuleBuilder`
+
+error[E0599]: no method named `public_page` found for mutable reference `&mut karb_core::module::ModuleBuilder` in the current scope
+  --> crates/modules/journeys/src/pages.rs:35:7
+   |
+35 |     m.public_page(PublicPage {
+   |     --^^^^^^^^^^^ method not found in `&mut karb_core::module::ModuleBuilder`
+
+For more information about this error, try `rustc --explain E0599`.
+error: could not compile `karb-module-journeys` (lib test) due to 2 previous errors
+warning: build failed, waiting for other jobs to finish...
+error[E0599]: no method named `sends_once` found for struct `std::sync::Arc<karb_core::module::ModuleRegistry>` in the current scope
+  --> crates/server/src/send_once.rs:35:31
+   |
+35 |     let pairs = state.modules.sends_once().into_iter();
+   |                               ^^^^^^^^^^ method not found in `std::sync::Arc<karb_core::module::ModuleRegistry>`
+
+Some errors have detailed explanations: E0004, E0061, E0425, E0599, E0616.
+For more information about an error, try `rustc --explain E0004`.
+error: could not compile `karb-server` (lib) due to 6 previous errors
+error: could not compile `karb-server` (lib test) due to 6 previous errors
