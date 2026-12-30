@@ -66,7 +66,8 @@ m.read(NamedRead::by("shop.addresses", "نشانی کالاها", Product::TYPE,
 ```
 
 - **Name.** `<module>.<name>`, checked at start as in #1474. Permanent, as every stored name (ADR 0022): a screen's document holds it.
-- **Parts.** `gives` lists what leaves the module. The owner may rename an inner field and keep the part. What is not listed is not sent.
+- **Parts.** `gives` lists what leaves the module; what is not listed is not sent. A part has the name of its field, unless the owner says which
+  field fills it. `narrow_by` speaks of parts too, never of fields.
 - **Right.** `<record>:read` of its record, as today. Never written in words.
 - **Version: none.** This is where I break the first thought. All modules of a program are built together, so a number could only ever be
   compared with itself. A part may be added. A part that goes, or means something else, is a new name. The start refuses an asker that names
@@ -137,6 +138,33 @@ With a named read that knowledge is lost: no shop in the build, no answer. The e
 and an SEO row or a redirect to it could leave with the home files. With `None` told apart from an empty list the export can do the safe
 thing: **a `/products/…` address is judged hidden while there is nobody to ask.** That changes behaviour in that one build, to the cautious
 side. If F does not want it, this place keeps its SQL and stays counted.
+
+## Two cases from the outside review (#1513)
+
+**The owner renames a table or a field: who has to change?** With the form, nobody but the owner: the part keeps its name and the owner says
+which field fills it now. The name carries no version, for the reason above; a part that goes, or means something else, is a new read beside
+the old one, and the start stops an asker that still names a part no longer given. Today every reader with SQL of its own has to change, and
+nothing says so at build time. A renamed *table* at least fails when the query runs. A renamed *field* does not: `json_extract` answers
+`NULL`. If `leads` renamed `status`, `proactive.rs:511` would read `COALESCE(NULL, 'new')`, and every lead young enough for the rule
+would count as unanswered, the answered ones too. This is the strongest single reason for the form. Two things it does not take off the owner: rows already stored keep the old
+key and must be rewritten or read both ways, and a rename still changes the record's own public shape (`/v1/entities`, its commands, a
+pack's seed rows), which `shapes.txt` guards.
+
+**Somebody links an invoice to a ticket without the right to see its total.** Linking asks for no right on the invoice today: `x-ref` checks
+on saving that the row exists, nothing more, and the list shows its title only to who holds `<type>:read`; others see that there is a link,
+not to what. That is right and stays. The right on *content* is checked in three places. *A screen*: at the route, as the signed-in person,
+`invoice:read` (`ReadDecl` only repeats that in words; the route does it). *A module*: at start, by its line in `asks`, and the owner's
+`gives` is the limit: billing offers `billing.invoice_label` with number and state, the total is not a part, so tickets cannot show it to
+anybody, by mistake or otherwise. *The agent*: at each call, with the person's rights less what an agent never gets, and then only fields
+marked `x-agent`; a named read gives it nothing beyond that until somebody decides so. **Nobody needs a broader role:** who works on the
+ticket sees number and state because the ticket's screen shows them under `ticket:read`; asking for `billing.invoice_label` directly at the
+person's door still needs `invoice:read`. The price has to be said: by listing number and state, the owner of the invoices agrees that
+*every* asking module may show them to its own readers. That is a decision of the owner in code, seen in review, not one a site can take back
+in a role. Where that is too much, the part must not be listed.
+
+One limit found here: no `x-ref` crosses a module today, and it could not in a build without the other one, because the start refuses a
+reference to a record type nobody declares. So "invoice on a ticket" needs an answer to that as well, before any read. It is not in this
+page's budget.
 
 ## What it costs
 
