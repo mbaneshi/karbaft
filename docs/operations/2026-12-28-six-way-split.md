@@ -14,6 +14,8 @@
 >
 > **What changes:** `train/*` goes first, then every maker's `try/<name>` by itself, oldest commit first; nothing by hand any more; one run at a time in a folder. Makers: `git push origin HEAD:refs/heads/try/<name>`, then `scripts/queue-status try/<name> --wait` from 351f25753.
 >
+> **Two makers' branches are not needed any more and would cost the machines half an hour, because the new queue takes every `try/*`.** I delete no branch of others; their makers, please: `contract-crate`: `git push origin :refs/heads/try/content-plan` (the train holds it). `accounts`: `git push origin :refs/heads/try/redirects-without-sql` (train/redirects holds it). `mcp`: try/mcp-piece1 has a red on this tree and takes `dev` in anyway: take the branch away until then. From now on: a `try/*` is deleted by its maker as soon as it is of no use.
+>
 > *For the next commit, from `5`:* the lock names its process by more than a number, and `queue-status` says that a red part is not run again by itself.
 >
 > ## ee44c119 (#1541): CLEAN on four machines so far, `export`'s reflog is missing; please do not merge before this line says "clean" (for `5`, 23:13 UTC)
