@@ -20,7 +20,7 @@ use karb_core::sdk::{
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-pub mod plan;
+mod plan;
 
 #[cfg(test)]
 mod tests;
@@ -678,6 +678,10 @@ impl Module for Content {
         m.command_with(|db| Claim { db });
         m.command_with(|db| Finish { db });
         m.command_with(|db| ListPublications { db });
+        m.command_with(|db| plan::Add { db });
+        m.command_with(|db| plan::Move { db });
+        m.command_with(|db| plan::Cancel { db });
+        m.command_with(|db| plan::Week { db });
         m.on(on_post("content.post.created", "post.created"));
         m.on(on_post("content.post.updated", "post.updated"));
     }

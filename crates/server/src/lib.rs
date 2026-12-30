@@ -15,8 +15,6 @@ mod chat_files;
 pub mod colleagues;
 #[cfg(feature = "content")]
 pub mod content_deliver;
-#[cfg(feature = "content")]
-pub mod content_plan;
 pub mod contract;
 mod dates;
 pub mod end_users;

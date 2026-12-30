@@ -1112,16 +1112,6 @@ async fn build_parts(
         &modules,
         sources,
     )?;
-    #[cfg(feature = "content")]
-    crate::content_plan::register(
-        &mut commands,
-        crate::content_plan::Parts {
-            pool: pool.clone(),
-            modules: Arc::new(modules.clone()),
-            tz: config.tz(),
-            bot: config.bale.is_some(),
-        },
-    );
     let scan_commands = crate::proactive::register_commands(
         &mut commands,
         &config,

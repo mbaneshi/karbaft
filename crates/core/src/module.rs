@@ -1024,6 +1024,7 @@ impl ModuleRegistry {
                 store.clone(),
                 manifest.id.clone(),
                 entities.clone(),
+                caps.clone(),
             );
             let mut inbox: Vec<Arc<dyn InboxSource>> = Vec::new();
             for build in builder.waiting {

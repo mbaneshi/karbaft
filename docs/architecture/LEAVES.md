@@ -30,7 +30,7 @@ The numbers below are the starting numbers, counted on `dev` `67052936f`: the fi
 |---|---|---|---|---|
 | Booking | the `appointments` module | 1,696 | 25 | 15 |
 | Shop | the `shop` module | 0 | 0 | 0 |
-| Content plan | the `content` module | 221 | 9 | 3 |
+| Content plan | the `content` module | 64 | 3 | 1 |
 | Tasks and colleagues' work | the `work` module | 246 | 6 | 3 |
 | Studio | the `studio` module | 619 | 17 | 0 |
 | Keys and MCP | the `mcp` module | 1,453 | 16 | 5 |
@@ -47,8 +47,8 @@ The numbers below are the starting numbers, counted on `dev` `67052936f`: the fi
 | Wallet's shop front | a shared program | 256 | 21 | 5 |
 | Packs and samples | a tool beside the server | 5,741 | 35 | 39 |
 | Dashboard shell | a shared program | 5,760 | 63 | 17 |
-| Stays: server | the program that starts, listens and hands out | 8,304 | – | – |
-| Stays: kernel | the eleven parts and what they stand on | 22,805 | – | – |
+| Stays: server | the program that starts, listens and hands out | 8,292 | – | – |
+| Stays: kernel | the eleven parts and what they stand on | 22,815 | – | – |
 | Stays: look, pure | `karb-look`, a library under the kernel | 258 | – | – |
 
 ## Order of the moves
@@ -67,7 +67,7 @@ Proposed by F and 5. Each move still needs the founder's own yes.
 
 - **Booking** `server/booking.rs`, `server/booking_facts.rs`
 - **Shop** no file left in the server
-- **Content plan** `server/content_plan.rs`, `server/content_deliver.rs`
+- **Content plan** `server/content_deliver.rs`
 - **Tasks and colleagues' work** `server/work_rules.rs`
 - **Studio** `server/api/studio.rs`, `server/studio_brand.rs`
 - **Keys and MCP** `server/api/keyed.rs`, `server/api/mcp.rs`, `server/api/partial.rs`
