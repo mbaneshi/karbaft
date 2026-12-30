@@ -37,11 +37,30 @@ fn karb() -> Command {
     Command::cargo_bin("karb").unwrap()
 }
 
+/// The finder's file as if it had looked yesterday: the site believes a look
+/// for 30 days only, and the file's own dates stand still.
+fn fresh_file(cfg: &Path) -> PathBuf {
+    let text = std::fs::read_to_string(FIXTURE).unwrap();
+    let mut out = text.clone();
+    for (day, ago) in [("2026-12-21T", 1), ("2026-12-20T", 2)] {
+        assert!(text.contains(day), "the fixture's dates changed: {day}");
+        let now = chrono::Utc::now() - chrono::Duration::days(ago);
+        out = out.replace(day, &now.format("%Y-%m-%dT").to_string());
+    }
+    let path = cfg.with_file_name("prospects.jsonl");
+    // Written once: the second run reads the very same file.
+    if !path.exists() {
+        std::fs::write(&path, out).unwrap();
+    }
+    path
+}
+
 fn import(cfg: &Path) -> String {
     let out = karb()
         .args(["data", "import", "--config"])
         .arg(cfg)
-        .args(["--command", "crm.import", "--input", FIXTURE])
+        .args(["--command", "crm.import", "--input"])
+        .arg(fresh_file(cfg))
         .assert()
         .success();
     String::from_utf8(out.get_output().stdout.clone()).unwrap()
