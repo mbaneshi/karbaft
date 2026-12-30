@@ -975,3 +975,100 @@ fn types_on_the_old_creation_hook_may_only_fall() {
          `created`; when one moves, lower the number"
     );
 }
+
+/// A module that another one cannot do without, and why it may. Neither says
+/// so in its manifest: `reads` there means something else (its public pages
+/// close while the other is locked). `crate`: it calls the other's functions;
+/// `link`: a record of its points at one of the other's (`x-ref`), and the
+/// server does not start in a build without the other. Shorter only.
+const TIES: [(&str, &str, &str, &str); 5] = [
+    (
+        "appointments",
+        "crm",
+        "crate",
+        "the approval's SMS goes out under crm's contact rules (`crm::direct`)",
+    ),
+    (
+        "channels",
+        "crm",
+        "crate",
+        "a thread belongs to a contact, and an answer goes out under crm's contact rules",
+    ),
+    (
+        "fleet",
+        "crm",
+        "link",
+        "a site names the business it was built for (`business_id`)",
+    ),
+    (
+        "journeys",
+        "licenses",
+        "crate",
+        "its pages list the licences each step needs",
+    ),
+    (
+        "leads",
+        "crm",
+        "crate",
+        "the follow-up's SMS goes out under crm's contact rules (`crm::direct`)",
+    ),
+];
+
+/// The strings a source gives after `key`, e.g. the types it declares.
+fn values_after(code: &str, key: &str) -> Vec<String> {
+    code.match_indices(key)
+        .filter_map(|(at, _)| code[at + key.len()..].split('"').nth(1))
+        .map(str::to_owned)
+        .collect()
+}
+
+/// `(module, what it needs, how)` for every tie between two modules.
+fn ties() -> Vec<(String, String, &'static str)> {
+    let mut code = Vec::new();
+    for dir in module_dirs() {
+        let all: String = src_files(&dir)
+            .iter()
+            .map(|f| lex(&read(f), true))
+            .collect();
+        code.push((module_id(&dir), all));
+    }
+    let owner = |type_: &String| {
+        code.iter()
+            .find(|(_, c)| values_after(c, "const TYPE: &'static str =").contains(type_))
+            .map(|(id, _)| id.clone())
+    };
+    let mut out = Vec::new();
+    for (id, c) in &code {
+        for type_ in values_after(c, "\"x-ref\" =") {
+            let other = owner(&type_).unwrap_or_else(|| panic!("{id}: x-ref to {type_}: whose?"));
+            if other != *id {
+                out.push((id.clone(), other, "link"));
+            }
+        }
+    }
+    for (by, module, _) in module_dependencies() {
+        if code.iter().any(|(id, _)| *id == by) {
+            out.push((by, module, "crate"));
+        }
+    }
+    out.sort();
+    out.dedup();
+    out
+}
+
+#[test]
+fn every_tie_between_modules_is_listed_with_its_reason() {
+    let found = ties();
+    let listed: Vec<_> = TIES
+        .iter()
+        .map(|(a, b, how, _)| ((*a).to_owned(), (*b).to_owned(), *how))
+        .collect();
+    let new: Vec<_> = found.iter().filter(|t| !listed.contains(t)).collect();
+    assert!(
+        new.is_empty(),
+        "one module needs another and nothing says so: {new:?}. Better none: let the owner offer \
+         what is needed. If it must be, add it to TIES with its reason"
+    );
+    let gone: Vec<_> = listed.iter().filter(|t| !found.contains(t)).collect();
+    assert!(gone.is_empty(), "gone, good: take it out of TIES: {gone:?}");
+}
