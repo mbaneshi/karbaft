@@ -7,30 +7,32 @@ Nothing here is built. Lines are on `dev` 4d456c5bd. **M** measured, **J** judge
 ```
                  record            record_shape                   log, "created" line
 before           data A, v3        (no row) = 0                   cause: –
-after            data B, v4        1                              cause: from:notice/<id>
+after            data B, v4        1                              cause: from:message
 old program      data B', v4 or 5  (row dropped by the database)  unchanged
 writes it                          = 0
 ```
 
 ## 1. The cause (ships first: booking and lead in N)
 
-**Where:** the `cause` of the record's "created" line in the event log: an existing column, inside the hash chain, shown by the data browser (`crates/daftar/src/catalogue.rs:101`); update and delete are refused (`crates/core/migrations/0003_event_log.sql:22-25`). v0.18.35 writes and keeps it, and no reader in it matches a `from:` value. So it needs no reading version. **M**
+**What v0.18.52 does.** A cause is `from:` and one of five words: `unknown`, `site`, `search`, `social`, `message`. Never an id. Anything else a link or a form carries, `post.<id>` and `notice.<id>` included, is stored as `from:unknown`. Only two senders say a cause: the leads' own intake (`lead`) and the booking's hold. Orders, payment claims, purchase requests and offer replies say none.
 
-**One list, for booking, order and lead together**
+**Where it stands:** the `cause` column of the event log, inside the hash chain, shown by the data browser; update and delete are refused. It stands on the record's "created" line. A booking's hold writes more lines as the same visitor, and they carry the same word:
 
-| Value | Means |
-|---|---|
-| `from:notice/<id>` | the owner's notice to clients |
-| `from:post/<id>` | a post published on a channel |
-| `from:message`, `from:search`, `from:social`, `from:site`, `from:unknown` | the word alone |
+- the booking's "updated" line, when the service needs no code and the hold books at once;
+- the `job_once.scheduled` line of the booking's own hold-expiry job;
+- the "updated" line of an earlier held booking of the same mobile, which the new hold expires, and the cancelling of that booking's job. There the word is the later visit's, not that booking's.
 
-A new word is only ever added; the meaning of an existing word never changes. **The id is written only when the message had at least 10 recipients; fewer: `from:message`.** It is never one person's copy (a recipient row, an offer link). A post is only what was published on a public channel. What goes to a closed group or a limited list is a notice and has the same rule of ten recipients.
+The count reads only "created" lines, so these do not change a number.
 
-**One kernel function judges**, not a module or the server: what may enter a log that cannot be erased is a closed word, or a word with an id of generated shape. The same file decides, when a link is made, whether the id may be in it (the sender reports the number of recipients; the threshold is the kernel's). A notice's key is text the screen sends (`modules/crm/src/notice.rs:379`), so another shape is refused.
+**One list, for booking, order and lead together.** A new word is only ever added; the meaning of an existing word never changes.
+
+**Ids are not built.** A design of this document wrote the id of a notice or post sent to at least ten. v0.18.52 does not: nothing can yet tell that an id in a link was sent to many and not made by hand to mark one person, and the log cannot be rewritten. It comes back only when the kernel checks that itself, from a new row it writes after counting; that is new stored data and needs the founder first.
+
+**One kernel function judges**, not a module or the server: what may enter a log that cannot be erased is one of the closed words.
 
 **The way to count:** the kernel gives one read: the number of "created" lines by record type and cause.
 
-**How it travels:** `…/page?from=notice.<id>` → the site's own links on that page carry `from` on → the form holds it in a hidden field → the handler asks the kernel function and sets the visitor's cause: bookings (`server/src/booking.rs:302`, `:852`, created at `appointments/src/hold.rs:445`), leads (the form submit, `server/src/forms.rs:425`). Shop orders: same list; carrying through the cart is N+1 work, not designed. **U** A tagged link lengthens an SMS; a short id form is not designed. **U**
+**How it travels:** `…/page?from=search` → the site's own links on that page carry `from` on → the form holds it in a hidden field → the handler asks the kernel function and sets the visitor's cause: bookings (`server/src/booking.rs`, created in `appointments/src/hold.rs`), leads (the visitor's intake, `server/src/action.rs`, by a list that names `lead`). Shop orders: same list; carrying through the cart is N+1 work, not designed. **U** A tagged link lengthens an SMS. **U** A page larger than 4 MiB, or of unknown size, is sent as it is, without the word.
 
 **No cookie, and not `visit_session`.** Its key is made from the address and browser (`server/src/bazdid/mod.rs:13-17`): people behind one shared address with the same phone would get each other's word, visitors who ask not to be tracked have no session, and it would tie a visit to a named record. **J** **This share is lost:** a later visit, another device, a typed address, or a link that did not carry the word counts as unknown. How large it is: **U**
 
@@ -63,6 +65,6 @@ Settings, waiting approvals, saved page versions, module side tables: later. Job
 
 | Choice | Recommended | What follows |
 |---|---|---|
-| Which causes | the list above, ids from 10 recipients up | what is not stored from the first day can never be split later |
+| Which causes | five closed words, no id (v0.18.52) | what is not stored from the first day can never be split later |
 | Versions | causes in N, stamp writing in N+1 | causes are collected one version sooner |
 | Old records | no number | nothing stored is rewritten, and 0 honestly means "not known" |
