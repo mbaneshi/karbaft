@@ -8,7 +8,9 @@
 >
 > - This head changes **nothing under crates/**; the same Rust code was green on v0.18.54. The assertions before it hold: the phone's cell says "masked".
 > - So the four digits probably stand in something random (a row's id or a cursor). By my reckoning one id holds them once in about 6,500, so it is rare, and **the log does not show the answer**. Because the test guards a phone number, I do not call it chance before the answer has been seen: Mbaneshi karbaft runs this test some hundred times and prints it.
-> - The other parts go on. **For the merge:** when the cause is proven, `without-leads` has to pass on another machine, the reason is published, and `1` accepts `without-leads` by name. Not before.
+> - **21:47 UTC: the other 21 parts are green** (15 min 27 s for all 22, five machines), among them tests-e-o, which holds the same test: green on worker 2. `without-leads` runs once more on my machine now.
+> - Worker 2 and Mbaneshi karbaft read it as I do: the digits in the account's random id. A repair that stays strict, for whoever owns the test: take the id out of the answer before looking for the digits, and print the answer when it fails.
+> - **For the merge:** when the cause is proven, the second run is green and the drawn share agrees, `1` accepts `without-leads` by name. Not before.
 >
 > ## RUN NOW (31 December, 01:00 Tehran)
 >
