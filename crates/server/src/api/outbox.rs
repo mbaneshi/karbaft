@@ -8,9 +8,9 @@ use axum::{
     extract::{Query, State},
     routing::get,
 };
-use karb_core::{outbox, policy::Decision};
+use karb_core::{ctx::Ctx, module_db::Read, outbox, policy::Decision};
 use serde::Deserialize;
-use serde_json::{Value, json};
+use serde_json::Value;
 
 pub fn routes() -> Router<AppState> {
     Router::new().route("/outbox/failures", get(failures))
@@ -32,25 +32,17 @@ async fn failures(
     if let Decision::Deny { .. } = state.policy.check(&user, "outbox:retry") {
         return Err(Problem::forbidden());
     }
-    let limit = p.limit.unwrap_or(50).clamp(1, 200);
-    let now = state.clock.now();
-    let items = outbox::failures(&state.pool, now, limit)
-        .await
-        .map_err(|e| Problem::internal(&e))?;
-    let total = outbox::failed_count(&state.pool)
-        .await
-        .map_err(|e| Problem::internal(&e))?;
-    let undelivered = outbox::undelivered_count(&state.pool, now)
-        .await
-        .map_err(|e| Problem::internal(&e))?;
-    let (waiting, waiting_since) = crate::status::outbox_waiting(&state.pool)
-        .await
-        .map_err(|e| Problem::internal(&e.into()))?;
-    Ok(Json(json!({
-        "items": items,
-        "total": total,
-        "undelivered": undelivered,
-        "waiting": waiting,
-        "waiting_since": waiting_since,
-    })))
+    let limit = p.limit.unwrap_or(50);
+    let ctx = Ctx {
+        lang: None,
+        actor: user,
+        clock: state.clock.clone(),
+        ids: state.ids.clone(),
+        cause: None,
+    };
+    let mut read = Read::begin(&state.pool).await?;
+    let all = outbox::not_gone_out(&ctx, &mut read, limit).await?;
+    Ok(Json(
+        serde_json::to_value(all).map_err(|e| Problem::internal(&e.into()))?,
+    ))
 }

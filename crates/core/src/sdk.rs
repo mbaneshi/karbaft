@@ -47,7 +47,8 @@
 //! - `ModuleBuilder::command_with(|db| MyCommand { db })`: a command holding
 //!   a [`Db`]. `db.write(NAME)` gives a [`Tx`]: entity writes
 //!   (`create`/`update`/`delete`, own types only), `conn()` for side tables,
-//!   and `audit(ctx, Audit { .. })` (field names only). `commit` refuses a
+//!   and `audit(ctx, Audit { .. })` (field names only) or `audit_values`
+//!   (ids, days, declared words, numbers; free text is refused). `commit` refuses a
 //!   transaction that changed rows without logging an event (K1).
 //!   `db.read()` is a snapshot that is always rolled back; `db.get`/`db.list`
 //!   read the module's entities.
@@ -98,9 +99,12 @@
 //! and an owner in one call.
 
 pub use crate::auth::{Actor, ActorKind};
-pub use crate::command::{Autonomy, Command, CommandError, FieldErrors};
+/// The stored text of a time: fixed width, so text order is time order.
+pub use crate::clock::to_db;
+pub use crate::command::{Autonomy, Caller, Command, CommandError, FieldErrors};
 pub use crate::ctx::Ctx;
 pub use crate::entity::{Entity, PublicRule};
+pub use crate::hash::Secret;
 pub use crate::inbox_item::{Call, InboxItem, InboxSource};
 pub use crate::jobs::{Flow, JobDecl, Lane, Once, at, cancel_key, progress};
 pub use crate::module::{AppMount, Module, ModuleBuilder};
@@ -150,7 +154,7 @@ pub mod notify {
 /// body)` queues a message that exists only if the caller's transaction
 /// commits. Commands never call a provider themselves (K5).
 pub mod outbox {
-    pub use crate::outbox::{Progress, Stage, enqueue, progress};
+    pub use crate::outbox::{Progress, Stage, enqueue, not_gone_out, progress};
 }
 
 /// Bindings and the read through a source, as the renderer runs them (for a
@@ -163,7 +167,7 @@ pub mod source {
 /// (`crates/modules/blocks`). Installed once at boot; a module adds its own
 /// blocks with `ModuleBuilder::block`.
 pub mod catalogue {
-    pub use crate::site::blocks::{Catalogue, install, uninstall};
+    pub use crate::site::blocks::{Catalogue, install};
 }
 
 /// The Jalali calendar and Persian digits.

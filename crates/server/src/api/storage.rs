@@ -32,7 +32,7 @@
 //! upload one file at a time (a second gets 429; a body that stalls 20 s or
 //! takes over 2 minutes ends with 408 and frees the turn), and their storage is shut
 //! while no configured app may be served. A new route
-//! here must say which side it is on ([`Caller::unrestricted`]).
+//! here must say which side it is on ([`StorageCaller::unrestricted`]).
 
 use crate::{
     api::auth::CurrentUser,
@@ -81,7 +81,7 @@ pub fn routes() -> Router<AppState> {
 }
 
 /// Who is calling: a site user (any subject) or an end user (their own).
-pub struct Caller {
+pub struct StorageCaller {
     ctx: Ctx,
     /// `Some` for an end user: every call is scoped to this subject.
     own: Option<String>,
@@ -95,7 +95,7 @@ pub struct Caller {
     every_chat: bool,
 }
 
-impl Caller {
+impl StorageCaller {
     fn scope(&self) -> Scope<'_> {
         match &self.own {
             Some(s) => Scope::Subject(s),
@@ -179,7 +179,7 @@ impl Caller {
     }
 }
 
-impl FromRequestParts<AppState> for Caller {
+impl FromRequestParts<AppState> for StorageCaller {
     type Rejection = Problem;
 
     async fn from_request_parts(parts: &mut Parts, state: &AppState) -> Result<Self, Problem> {
@@ -205,7 +205,7 @@ impl FromRequestParts<AppState> for Caller {
                     );
                     let every_chat =
                         matches!(state.policy.check(&user, "data:read"), Decision::Allow);
-                    return Ok(Caller {
+                    return Ok(StorageCaller {
                         every_chat,
                         ctx: ctx(user),
                         own: None,
@@ -224,7 +224,7 @@ impl FromRequestParts<AppState> for Caller {
                     && (resolver.limits().is_none()
                         || crate::app_mounts::member_storage_open(state)) =>
             {
-                Ok(Caller {
+                Ok(StorageCaller {
                     ctx: ctx(Actor {
                         sub: format!("subject:{subject}"),
                         username: "end-user".into(),
@@ -252,7 +252,7 @@ struct ListQuery {
 
 async fn list(
     State(state): State<AppState>,
-    caller: Caller,
+    caller: StorageCaller,
     Query(q): Query<ListQuery>,
 ) -> Result<Json<Value>, Problem> {
     caller.require(&state, "storage:read")?;
@@ -314,7 +314,7 @@ fn file_kind() -> Kind {
 
 async fn start(
     State(state): State<AppState>,
-    caller: Caller,
+    caller: StorageCaller,
     Json(b): Json<StartBody>,
 ) -> Result<(StatusCode, Json<Value>), Problem> {
     caller.require(&state, "storage:write")?;
@@ -352,7 +352,7 @@ struct CompleteBody {
 
 async fn complete(
     State(state): State<AppState>,
-    caller: Caller,
+    caller: StorageCaller,
     Path(id): Path<String>,
     Json(b): Json<CompleteBody>,
 ) -> Result<Json<Value>, Problem> {
@@ -370,7 +370,7 @@ async fn complete(
 
 async fn abort(
     State(state): State<AppState>,
-    caller: Caller,
+    caller: StorageCaller,
     Path(id): Path<String>,
 ) -> Result<StatusCode, Problem> {
     caller.require(&state, "storage:write")?;
@@ -397,7 +397,7 @@ struct SmallQuery {
 /// `Content-Type`. Capped at `max_small_bytes`.
 async fn small(
     State(state): State<AppState>,
-    caller: Caller,
+    caller: StorageCaller,
     Query(q): Query<SmallQuery>,
     headers: HeaderMap,
     body: Body,
@@ -454,7 +454,7 @@ async fn small(
 /// The part of [`small`] that writes.
 async fn store(
     state: AppState,
-    caller: Caller,
+    caller: StorageCaller,
     // Kept to the end, so the count stays true while this file is added.
     _turn: Option<MemberTurn>,
     subject: String,
@@ -509,7 +509,7 @@ async fn store(
 
 async fn download(
     State(state): State<AppState>,
-    caller: Caller,
+    caller: StorageCaller,
     Path(id): Path<String>,
 ) -> Result<Json<Value>, Problem> {
     caller.require(&state, "storage:read")?;
@@ -536,7 +536,7 @@ struct PreviewQuery {
 /// point here (signed in by cookie). Private: never cached by a proxy.
 async fn preview(
     State(state): State<AppState>,
-    caller: Caller,
+    caller: StorageCaller,
     Path(id): Path<String>,
     Query(q): Query<PreviewQuery>,
 ) -> Result<Response, Problem> {
@@ -572,7 +572,7 @@ async fn preview(
 
 async fn remove(
     State(state): State<AppState>,
-    caller: Caller,
+    caller: StorageCaller,
     Path(id): Path<String>,
 ) -> Result<StatusCode, Problem> {
     caller.require(&state, "storage:write")?;
@@ -588,7 +588,7 @@ async fn remove(
 
 async fn shares(
     State(state): State<AppState>,
-    caller: Caller,
+    caller: StorageCaller,
     Path(id): Path<String>,
 ) -> Result<Json<Value>, Problem> {
     caller.require(&state, "storage:read")?;
@@ -612,7 +612,7 @@ struct ShareBody {
 
 async fn share(
     State(state): State<AppState>,
-    caller: Caller,
+    caller: StorageCaller,
     Path(id): Path<String>,
     Json(b): Json<ShareBody>,
 ) -> Result<(StatusCode, Json<Value>), Problem> {
@@ -644,7 +644,7 @@ async fn share(
 
 async fn unshare(
     State(state): State<AppState>,
-    caller: Caller,
+    caller: StorageCaller,
     Path(id): Path<String>,
 ) -> Result<StatusCode, Problem> {
     caller.require(&state, "storage:share")?;
@@ -665,7 +665,7 @@ struct QuotaQuery {
 
 async fn quota(
     State(state): State<AppState>,
-    caller: Caller,
+    caller: StorageCaller,
     Query(q): Query<QuotaQuery>,
 ) -> Result<Json<Value>, Problem> {
     caller.require(&state, "storage:read")?;
@@ -702,7 +702,7 @@ struct QuotaBody {
 
 async fn set_quota(
     State(state): State<AppState>,
-    caller: Caller,
+    caller: StorageCaller,
     Json(b): Json<QuotaBody>,
 ) -> Result<StatusCode, Problem> {
     // No end user sets quotas, restricted or not.

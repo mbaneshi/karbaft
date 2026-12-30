@@ -161,7 +161,7 @@ async fn fleet_only_on_control_room(state: &AppState) -> anyhow::Result<()> {
     if state.config.control_room.is_some() || !state.modules.is_enabled(fleet) {
         return Ok(());
     }
-    let mut actor = Actor::system();
+    let mut actor = Actor::job(&[]);
     actor.perms = vec!["modules:write".into()];
     let ctx = Ctx {
         lang: None,
@@ -550,7 +550,7 @@ fn spawn_link_poller(
         let maintenance = maintenance.clone();
         let ctx = Ctx {
             lang: None,
-            actor: Actor::system(),
+            actor: Actor::job(&[]),
             clock,
             ids: Arc::new(UuidV7),
             cause: None,
@@ -704,7 +704,7 @@ where
 fn system_ctx(state: &AppState) -> Ctx {
     Ctx {
         lang: None,
-        actor: Actor::system(),
+        actor: Actor::job(&[]),
         clock: state.clock.clone(),
         ids: state.ids.clone(),
         cause: None,
@@ -723,7 +723,7 @@ async fn adopt_open_holds(state: &AppState) {
     }
     let ctx = Ctx {
         lang: None,
-        actor: Actor::system(),
+        actor: Actor::job(&[]),
         clock: state.clock.clone(),
         ids: state.ids.clone(),
         cause: Some("wallet.hold_expired".to_owned()),
@@ -870,6 +870,8 @@ pub async fn build_app_with(
         state.clone(),
         crate::proactive::offer_seen,
     ));
+    // A link's `?from=` rides the page's own links and forms.
+    let app = app.layer(axum::middleware::from_fn(crate::carried::keep));
     // Passes everything on until the owner or operator closes the forms.
     let app = app.layer(axum::middleware::from_fn_with_state(
         state.clone(),

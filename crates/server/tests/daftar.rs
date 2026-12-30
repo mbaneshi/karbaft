@@ -1068,12 +1068,19 @@ async fn cli_put_backs_up_first_and_records_the_event() {
                 .fetch_one(&pool)
                 .await
                 .unwrap_or_default();
-        (name, last)
+        let by: Option<String> =
+            sqlx::query_scalar("SELECT actor FROM event_log ORDER BY seq DESC LIMIT 1")
+                .fetch_optional(&pool)
+                .await
+                .unwrap()
+                .flatten();
+        (name, last, by)
     };
     // The backup holds the state before the write.
-    let (old, _) = read(backup).await;
+    let (old, ..) = read(backup).await;
     assert_eq!(old, "admin");
-    let (new, (event, after)) = read(dir.path().join("data").join("karb.db")).await;
+    let (new, (event, after), by) = read(dir.path().join("data").join("karb.db")).await;
+    assert_eq!(by.as_deref(), Some("operator:cli"));
     assert_eq!(new, "owner");
     assert_eq!(event, "data.put");
     assert!(

@@ -13,11 +13,12 @@
 
 use crate::assess::choose;
 use crate::first_contact::ContactWay;
-use crate::outreach::{SQL_BUSINESS, SQL_OPPORTUNITY, TS, activity, fetch, other};
+use crate::outreach::{SQL_BUSINESS, SQL_OPPORTUNITY, activity, fetch, other};
 use crate::payments::person;
 use crate::prospect::current_sentence;
 use crate::{Activity, NextStep, Opportunity, Verification};
 use chrono::{DateTime, Datelike, Days, NaiveDate, Utc};
+use karb_core::sdk::to_db;
 use karb_core::sdk::{
     ActorKind, Audit, Autonomy, Command, CommandError, Ctx, Currency, Db, Entity, FieldErrors,
     ModuleBuilder, PageError, PageFuture, PageInput, PublicPage, Read, SqliteConnection,
@@ -158,7 +159,7 @@ impl Entity for OfferReply {
         sqlx::query(
             "UPDATE crm_offer SET interested_at = ? WHERE id = ? AND interested_at IS NULL",
         )
-        .bind(now.format(TS).to_string())
+        .bind(to_db(now))
         .bind(offer.id)
         .execute(tx)
         .await?;
@@ -585,7 +586,7 @@ impl Command for Ready {
         )
         .bind(frozen)
         .bind(&page.valid_until)
-        .bind(now.format(TS).to_string())
+        .bind(to_db(now))
         .bind(&ctx.actor.sub)
         .bind(draft.id)
         .fetch_one(tx.conn())
@@ -808,7 +809,7 @@ impl Command for Sent {
         if at.with_timezone(&Utc) <= ctx.clock.now() {
             return Ok(json!({"refused": "date_in_past"}));
         }
-        let next = at.with_timezone(&Utc).format(TS).to_string();
+        let next = to_db(at.with_timezone(&Utc));
         let mut tx = self.db.write(Self::NAME).await?;
         let offer = row(tx.conn(), input.id).await?;
         let (deal, _, _, refused) = deal(tx.conn(), &offer.opportunity_id).await?;
@@ -871,7 +872,7 @@ impl Command for Sent {
         )
         .await?;
         sqlx::query("UPDATE crm_offer SET sent_at = ?, sent_by = ? WHERE id = ?")
-            .bind(now.format(TS).to_string())
+            .bind(to_db(now))
             .bind(&ctx.actor.username)
             .bind(offer.id)
             .execute(tx.conn())
@@ -962,7 +963,7 @@ impl Command for FollowUp {
         deal["next_follow_up"] = json!(at);
         deal["next_action"] = json!(FOLLOW_UP);
         sqlx::query("UPDATE crm_offer SET tasked_at = ? WHERE id = ?")
-            .bind(ctx.clock.now().format(TS).to_string())
+            .bind(to_db(ctx.clock.now()))
             .bind(offer)
             .execute(tx.conn())
             .await

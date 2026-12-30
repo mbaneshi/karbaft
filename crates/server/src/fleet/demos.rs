@@ -489,7 +489,7 @@ async fn save(state: &AppState, row: &DemoRow, verdict: Verdict, now: DateTime<U
         (result, failures)
     };
     next.checked_at = Some(to_db(now));
-    let mut actor = Actor::system();
+    let mut actor = Actor::job(&[]);
     actor.perms = vec!["fleet_demo:write".to_owned()];
     let ctx = Ctx {
         lang: None,
