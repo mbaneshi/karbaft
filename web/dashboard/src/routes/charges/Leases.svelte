@@ -6,7 +6,8 @@
 	import { CHARGES } from './messages';
 	import type { EntityRow } from '$lib/types';
 	import { listUpTo } from '../shop/data';
-	import { day, message, money, rials, siteToday } from './logic';
+	import { siteToday } from '$lib/siteDay';
+	import { day, message, money, rials } from './logic';
 	import MoneyField from './MoneyField.svelte';
 
 	/** The building's leases, in toman, with their own form. */
