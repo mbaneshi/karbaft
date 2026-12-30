@@ -65,8 +65,8 @@
 		};
 	}
 
-	const doc = fill(SCREENS['bazdid-live']);
-	const item = $derived({ ...parts(r.data), following: !hidden, status: r.status, error: r.error, retry: r.retry });
+	const item = $derived({ ...parts(r.data), status: r.status, error: r.error, retry: r.retry });
+	const doc = $derived(fill(SCREENS['bazdid-live'], { following: !hidden, updated: item.updated, last: item.last_text, status: item.status, error: item.error, emptyText: item.empty_text }));
 </script>
 
 <ScreenRefused screen="bazdid-live" ok={draws(SCREENS['bazdid-live'])}>

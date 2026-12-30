@@ -244,7 +244,7 @@
       "kind": "view",
       "label": "نمودار میله‌ای",
       "reads": {
-        "source": "bazdid.overview"
+        "source": "any"
       },
       "region": "dashboard",
       "schema": {
@@ -587,7 +587,7 @@
       "kind": "view",
       "label": "نمودار حلقه‌ای",
       "reads": {
-        "source": "bazdid.overview"
+        "source": "any"
       },
       "region": "dashboard",
       "schema": {
@@ -813,7 +813,6 @@
           },
           "following": {
             "type": "boolean",
-            "x-fact": true,
             "x-label": "در حال دنبال کردن"
           },
           "hint": {
@@ -844,7 +843,6 @@
         "required": [
           "label",
           "description",
-          "following",
           "on",
           "off",
           "paused"
@@ -1514,7 +1512,7 @@
       "kind": "view",
       "label": "نمودار خطی",
       "reads": {
-        "source": "bazdid.overview"
+        "source": "any"
       },
       "region": "dashboard",
       "schema": {
@@ -1740,7 +1738,7 @@
       "version": 1
     },
     {
-      "description": "Title, range caption and the view the data shape calls for (scalar, series or ranking), with its loading, error and empty states. Given a `status`, it shows its read's state itself.",
+      "description": "Title, range caption and the view the data shape calls for (scalar, series or ranking), with its loading, error and empty states.",
       "fixtures": [
         {
           "id": "scalar",
@@ -2105,7 +2103,7 @@
       "kind": "view",
       "label": "پنل گزارش",
       "reads": {
-        "source": "bazdid.overview"
+        "source": "any"
       },
       "region": "dashboard",
       "schema": {
@@ -2570,7 +2568,7 @@
       "kind": "view",
       "label": "کارت آمار",
       "reads": {
-        "source": "bazdid.overview"
+        "source": "any"
       },
       "region": "dashboard",
       "schema": {

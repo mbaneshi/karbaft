@@ -19,7 +19,6 @@
     "required": [
       "label",
       "description",
-      "following",
       "on",
       "off",
       "paused"
@@ -36,7 +35,6 @@
       },
       "following": {
         "type": "boolean",
-        "x-fact": true,
         "x-label": "در حال دنبال کردن"
       },
       "updated": {

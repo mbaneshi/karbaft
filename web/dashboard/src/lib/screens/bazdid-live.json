@@ -2,7 +2,38 @@
 	"shape": 1,
 	"screen": "bazdid-live",
 	"follow": true,
-	"arguments": {},
+	"arguments": {
+		"following": {
+			"node": "status",
+			"prop": "following",
+			"example": true
+		},
+		"updated": {
+			"node": "status",
+			"prop": "updated",
+			"example": "تا ساعت ۱۰:۰۰"
+		},
+		"last": {
+			"node": "now",
+			"prop": "hint",
+			"example": "آخرین بازدید: ۱۲ دقیقه پیش"
+		},
+		"status": {
+			"node": "open",
+			"prop": "status",
+			"example": "ready"
+		},
+		"error": {
+			"node": "open",
+			"prop": "error",
+			"example": "خطا"
+		},
+		"emptyText": {
+			"node": "open",
+			"prop": "emptyText",
+			"example": "هنوز بازدیدی نیست."
+		}
+	},
 	"root": {
 		"id": "",
 		"type": "view",
@@ -14,15 +45,10 @@
 				"props": {
 					"label": "text:liveTitle",
 					"description": "text:liveDesc",
-					"following": "{{item.following}}",
-					"updated": "{{item.updated}}",
 					"on": "text:liveOn",
 					"hint": "text:liveOnHint",
 					"off": "text:liveOff",
 					"paused": "text:livePaused"
-				},
-				"bind": {
-					"from": "bazdid.live"
 				},
 				"children": [
 					{
@@ -31,8 +57,7 @@
 						"props": {
 							"label": "text:liveTitle",
 							"value": "{{item.visitors}}",
-							"compare": false,
-							"hint": "{{item.last_text}}"
+							"compare": false
 						},
 						"bind": {
 							"from": "bazdid.live"
@@ -46,10 +71,7 @@
 				"props": {
 					"title": "text:livePages",
 					"data": "{{item.pages}}",
-					"status": "{{item.status}}",
-					"error": "{{item.error}}",
 					"emptyTitle": "text:liveNone",
-					"emptyText": "{{item.empty_text}}",
 					"emptyIcon": "users"
 				},
 				"bind": {

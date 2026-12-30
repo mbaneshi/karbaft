@@ -327,6 +327,28 @@ describe('bazdid live', () => {
 		await act(() => document.dispatchEvent(new Event('visibilitychange')));
 	};
 
+	it('says the first read failed in the panel, with a retry, and draws no number', async () => {
+		vi.mocked(api.live).mockReset();
+		vi.mocked(api.live).mockRejectedValueOnce(new Error('offline')).mockResolvedValue(LIVE);
+		render(Live);
+		const retry = await screen.findByRole('button', { name: /دوباره/ });
+		expect(screen.queryByRole('article', { name: BAZDID.liveTitle })).toBeNull();
+		await fireEvent.click(retry);
+		expect(await screen.findByRole('article', { name: BAZDID.liveTitle })).toHaveTextContent('۳');
+	});
+
+	it('keeps the number when a later read fails, and recovers with the next good one', async () => {
+		vi.mocked(api.live).mockReset();
+		vi.mocked(api.live).mockResolvedValueOnce(LIVE).mockRejectedValueOnce(new Error('offline')).mockResolvedValue({ ...LIVE, visitors: 5 });
+		render(Live);
+		await screen.findByRole('article', { name: BAZDID.liveTitle });
+		await act(() => vi.advanceTimersByTimeAsync(15_000));
+		expect(screen.getByRole('article', { name: BAZDID.liveTitle })).toHaveTextContent('۳');
+		await act(() => vi.advanceTimersByTimeAsync(15_000));
+		await waitFor(() => expect(screen.getByRole('article', { name: BAZDID.liveTitle })).toHaveTextContent('۵'));
+		expect(screen.queryByRole('button', { name: /دوباره/ })).toBeNull();
+	});
+
 	it('polls every 15 s while visible, stops while hidden, refreshes on return', async () => {
 		vi.mocked(api.live).mockResolvedValue(LIVE);
 		render(Live);
