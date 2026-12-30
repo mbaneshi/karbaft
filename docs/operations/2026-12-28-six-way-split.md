@@ -33,6 +33,8 @@
 >
 > **`export` (and `shop`, if it has begun): let the running piece end, then stop the loop. Keep the folder warm.** The cause of the red is nearly certain, found by `5`: `inbound_work.rs` stores an event dated 22 December, bodies are kept 7 days, so since 29 December the retention sweep empties it under the test, on any version. It is not the code of v0.18.53 and no machine's fault. The new head comes from `13`; I name it here. My own pointer to `build_parts` below was a wrong track.
 >
+> **16:41 UTC, the repeat of `without-leads` on my machine, alone: red again,** two of ten in the same file, both "event e1 never became done" (line 191). Third machine, so it comes every time, as `5`'s cause says. Worker 3 has stopped its loop.
+>
 > ### RED on v0.18.53, 16:33 UTC: part `without-leads`, on worker 2
 >
 > 1,337 passed, two tests failed, both in `crates/server/tests/inbound_work.rs` (the result file says 4: its reader counts them twice):
