@@ -145,8 +145,11 @@ side. If F does not want it, this place keeps its SQL and stays counted.
 which field fills it now. The name carries no version, for the reason above; a part that goes, or means something else, is a new read beside
 the old one, and the start stops an asker that still names a part no longer given. Today every reader with SQL of its own has to change, and
 nothing says so at build time. A renamed *table* at least fails when the query runs. A renamed *field* does not: `json_extract` answers
-`NULL`. If `leads` renamed `status`, `proactive.rs:511` would read `COALESCE(NULL, 'new')`, and every lead young enough for the rule
-would count as unanswered, the answered ones too. This is the strongest single reason for the form. Two things it does not take off the owner: rows already stored keep the old
+`NULL`. If `leads` renamed `status`, both readers would take
+`COALESCE(NULL, 'new')` and see every lead as new. In `proactive.rs` that costs only work: `leads` looks again itself when a follow-up is
+claimed, and refuses an answered one. In `work_rules.rs:126` nobody looks again: the staff would get a "call them" task for requests answered
+long ago. *(Measured since: `docs/architecture/borrowed-names.md`. An earlier version of this page said the follow-up itself would go wrong; it
+would not.)* This is the strongest single reason for the form. Two things it does not take off the owner: rows already stored keep the old
 key and must be rewritten or read both ways, and a rename still changes the record's own public shape (`/v1/entities`, its commands, a
 pack's seed rows), which `shapes.txt` guards.
 
