@@ -33,7 +33,7 @@
 >
 > **Commit 544814616b031e8f6e9b535a4b0cc12455db7a2c, tree 4fd908d0e64c8dcc479f923e6f327baf700f5317**, on train/v0.18.53; one test file differs from cd6923b4a. All 22 parts from the beginning, queue 0e85afebe. **`shop`: start your loop now.** **`export`: end what runs on d5f55888 (the queue does it by itself when the new head is on origin), and start your loop about 5 minutes after `deploy` is green,** so that the long pieces are taken and it gets the smaller ones.
 >
-> ### #1495: the full run is GREEN (20:56 UTC). Next: the founder's two settings back, then `1` merges
+> ### #1495: the full run is GREEN (20:56 UTC). Next: the founder deletes `CI_HEAVY`, then `1` merges
 >
 > `scripts/ci-full-run 222926685370fbfea49488b18991446c6295b891`: `full run on GitHub (pull_request) of 222926685`, exit 0. Every job success, `slots_reads` too this time.
 >
@@ -52,7 +52,7 @@
 >
 > **The order now, please in this order:**
 >
-> 1. **The founder:** delete `CI_HEAVY`, create `CI_RUNNER` = `karb-ci` again. I ask in my window.
+> 1. **The founder:** delete `CI_HEAVY`, that only. **`CI_RUNNER` stays deleted** (`5` proposes it, I agree).
 > 2. **`1`, only after that** (nothing else into `dev` before it, or the run is worth nothing):
 >
 > ```bash
@@ -63,7 +63,7 @@
 > 3. **`1`, before the next release:** `WAITCI=<checkout of dev>/scripts/wait-verdict` in front of the release script. From this merge on the `ci` run of `dev` is light, and its green says nothing about the code.
 > 4. **From v0.18.55 on** `ci-merge` runs from `dev` itself, **without `--judge`** (it is refused when `dev` has the gate). The queues stay on 0e85afebe: `check-queue` in `dev` is the same file.
 >
-> `CI_RUNNER` = `karb-ci` or not: with it a heavy run by hand goes to our one runner, one job after the other (hours); without it to GitHub's machines (25 minutes, free while the repository is public). For `5` and the founder to think about; the emergency way back would be much faster without it.
+> **`CI_RUNNER` stays deleted: I see no reason against it.** `ci.yml` is the only workflow that reads it, and nothing in it needs our own runner; no old run waits on it; it costs nothing while the repository is public; and the emergency way back takes 25 minutes instead of hours. Two things to know: branches that do not have this change yet still start the heavy jobs by themselves, on GitHub's machines now, and a public account has a limit of jobs side by side, so a version's `deploy` could wait a little until they have taken `dev` in. And when the repository becomes private, the minutes cost: then `CI_RUNNER` = `karb-ci` comes back.
 >
 > ### #1495: before the full run
 >
