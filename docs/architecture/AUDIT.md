@@ -1,5 +1,7 @@
 # ground — Architecture Audit (context transfer)
 
+> old definition: the text above is the definition of before 28 December 2026; see `VISION.md` for the definition now.
+
 > **Historical (2026-12-07).** Superseded where it conflicts by `ARCHITECTURE_BASELINE.md` (v1.0, approved FD-1); statements about gaps describe the code at that snapshot, many since closed. Names are from before FD-33 (`ground` → `karb`).
 
 > Self-contained report for an architect with no repository access.

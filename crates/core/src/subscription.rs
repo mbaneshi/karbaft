@@ -205,6 +205,7 @@ pub struct ScanInput {}
 #[async_trait]
 impl Command for Scan {
     const NAME: &'static str = "subscription.scan";
+    const CALLERS: &'static [crate::command::Caller] = crate::command::Caller::JOBS;
     const DESCRIPTION: &'static str = "System only: reads the events committed since the last pass and schedules the command of each subscription that names one of them.";
     const PERMISSION: &'static str = "subscription:system";
     const AUTONOMY: Autonomy = Autonomy::Never;

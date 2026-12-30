@@ -1,6 +1,6 @@
 # 0029 — The foreign lane: a host abroad runs KarBaft sites for clients outside Iran · two-way
 
-**Status.** Accepted 2026-12-18 by the founder, together with the RFC. Nothing is built yet; slice S1 of the RFC is next. The "Iranian providers only" and "no foreign runtime dependencies" constraints in `.claude/CLAUDE.md` are **unchanged**: they apply to every `iran` site, and a pointer to this ADR was added next to them by the PR that accepted it. Design: `docs/superpowers/specs/2026-12-17-foreign-lane-on-ger-rfc.md`. Issue: #474.
+**Status.** Accepted 2026-12-18 by the founder, together with the RFC. Nothing is built yet; slice S1 of the RFC is next. The "Iranian providers only" and "no foreign runtime dependencies" constraints in `.claude/CLAUDE.md` (from 28 December 2026 under the heading "خطِ ایران", the Iran line) are **unchanged**: they apply to every `iran` site, and a pointer to this ADR was added next to them by the PR that accepted it. Design: `docs/superpowers/specs/2026-12-17-foreign-lane-on-ger-rfc.md`. Issue: #474.
 
 > **Changed since (2026-12-27):** no longer "nothing is built": the `lane` setting (`crates/core/src/config.rs`), the host agent's outbound mode (#761) and payments version 2 (#748) are in `dev`. Consent-gated page tags are not.
 

@@ -58,7 +58,7 @@ def epoch(t):
     return calendar.timegm(time.strptime(t, "%Y-%m-%dT%H:%M:%SZ"))
 
 
-def runs(tree):
+def runs(tree, checker):
     """The published runs of this tree, oldest first."""
     subprocess.run(["git", "fetch", "-q", "--prune", "origin",
                     f"+refs/heads/check-results/{tree}/*:refs/remotes/draw/*"], check=True)
@@ -67,10 +67,16 @@ def runs(tree):
                     "refs/remotes/draw/").splitlines():
         ref, commit, date = line.split()
         run = {"session": ref.split("/")[3], "commit": commit, "date": int(date), "ref": ref, "parts": {}, "began": 0}
-        for name in out("git", "ls-tree", "-r", "--name-only", commit).splitlines():
+        names = out("git", "ls-tree", "-r", "--name-only", commit).splitlines()
+        # As in check-verdict: a run without its end mark for this tree counts for nothing.
+        ended = {n[:-len(".end")].rsplit("run.", 1)[-1] for n in names if n.endswith(".end")
+                 and fields(out("git", "cat-file", "blob", f"{commit}:{n}")).get("tree") == tree}
+        for name in names:
             if name.endswith(".result"):
+                if name.split(".")[-2] not in ended:
+                    continue
                 r = fields(out("git", "cat-file", "blob", f"{commit}:{name}"))
-                if r.get("tree") == tree and r.get("exit") == "0" and r.get("failed") == "0":
+                if r.get("tree") == tree and r.get("checker") == checker and r.get("exit") == "0" and r.get("failed") == "0":
                     run["parts"][r.get("part")] = tuple(r.get(k) for k in ("passed", "failed", "ignored"))
             elif name.endswith(".start"):
                 t = fields(out("git", "cat-file", "blob", f"{commit}:{name}")).get("time", "")
@@ -86,6 +92,8 @@ def main():
         print(__doc__)
         sys.exit(2)
     tree = out("git", "rev-parse", "HEAD^{tree}").strip()
+    # As in check-verdict: what another mac-check ran counts for nothing.
+    checker = out("git", "hash-object", os.path.join(HERE, "mac-check")).strip()
     listed = out("bash", os.path.join(HERE, "mac-check"), "--list", env={**os.environ, "BROWSER": "1"})
     plan = re.findall(r"^([a-z0-9-]+): ", listed, re.M)
     known = [p for s in SHARES for p in s.split()]
@@ -94,7 +102,7 @@ def main():
         stop(f"in no share, or in two: {' '.join(odd) or 'the list of parts is empty'}")
 
     first, second, missing = [], [], set(plan)
-    for run in runs(tree):
+    for run in runs(tree, checker):
         (first if missing else second).append(run)
         missing -= set(run["parts"])
     if missing:

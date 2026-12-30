@@ -91,6 +91,7 @@ async fn site_info_defaults_to_a_neutral_operator() {
     let (_, info, _) = call(&app, "GET", "/v1/site/info", Some(&cookie), None).await;
     assert_eq!(info["operator_name"], DEFAULT_OPERATOR_NAME);
     assert_eq!(info["language"], "fa", "a new site is written in Persian");
+    assert_eq!(info["timezone"], "Asia/Tehran");
     assert_eq!(
         info["bale_bot"], false,
         "no [bale] in the config: no own bot"

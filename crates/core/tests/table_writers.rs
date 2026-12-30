@@ -96,6 +96,16 @@ const HIDDEN: &[(&str, usize, &str)] = &[
         "the entity store: every entity type has its own table, named by the type",
     ),
     (
+        "core/src/side_rows.rs",
+        1,
+        "a record's side rows go with it: only tables a module declared at boot",
+    ),
+    (
+        "core/src/side_table.rs",
+        2,
+        "a declared side table: the name is checked against the module's own declarations",
+    ),
+    (
         "daftar/src/put.rs",
         1,
         "the operator's emergency edit: command line, owner only, backup first",

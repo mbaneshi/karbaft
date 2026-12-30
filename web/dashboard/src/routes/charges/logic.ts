@@ -1,9 +1,11 @@
 import { NETWORK_ERROR, Problem } from '$lib/api';
 import { runCommand } from '$lib/api/commands';
+import { siteInfo } from '$lib/api/site';
 import { faDigits, parseNumber } from '$lib/components/digits';
 import { jalaliDay, jalaliMonthLength, toJalali } from '$lib/jalali';
 import { LATIN } from '$lib/i18n';
 import { problemMessage } from '$lib/messages';
+import { knownTz, nowLocal } from '$lib/widgets/datetime';
 import { CHARGES } from './messages';
 
 /** The server keeps rials; people here read and type toman. */
@@ -26,6 +28,16 @@ export function monthLabel(value: string): string {
 	const names = LATIN ? MONTHS_EN : MONTHS_FA;
 	return `${names[m - 1] ?? value} ${faDigits(y)}`;
 }
+
+/**
+ * Today where the site is (`YYYY-MM-DD`), from the time zone every signed-in person is given;
+ * null when it cannot be read, and then the person picks the day.
+ */
+export const siteToday = (): Promise<string | null> =>
+	siteInfo().then(
+		(s) => (s.timezone ? nowLocal(knownTz(s.timezone)).day : null),
+		() => null
+	);
 
 /** The Jalali month of `now`. */
 export function thisMonth(now = new Date()): string {

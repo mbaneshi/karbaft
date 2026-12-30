@@ -3,6 +3,7 @@
 //! the 6-digit code from the SMS. No code, name or mobile reaches events,
 //! tracing or error text (K6).
 
+use crate::due::load;
 use crate::messages;
 use crate::occupancy::db_time;
 use crate::switches::{Confirmation, Effective, Payment};
@@ -98,14 +99,8 @@ pub(crate) async fn finalize(
     cancel: CancelLink<'_>,
     notify_patient: bool,
 ) -> Result<Finalized, CommandError> {
-    let row: Option<(String, i64)> =
-        sqlx::query_as("SELECT data, version FROM appointments_booking WHERE id = ?")
-            .bind(booking_id)
-            .fetch_optional(tx.conn())
-            .await
-            .map_err(other)?;
-    let (text, version) = row.ok_or(CommandError::EntityNotFound)?;
-    let mut data: Value = serde_json::from_str(&text).map_err(other)?;
+    let row = load(tx, booking_id).await?;
+    let (mut data, version) = row.ok_or(CommandError::EntityNotFound)?;
     let eff: Effective = serde_json::from_value(data["switches"].clone()).map_err(other)?;
     if eff.payment == Payment::BeforeConfirmation {
         return Err(CommandError::Invalid(FieldErrors::root(
@@ -228,7 +223,7 @@ impl Command for Confirm {
     const DESCRIPTION: &'static str = "Confirm a held booking with the 6-digit code sent by SMS: a right code books it, wrong codes count down, an expired hold releases the slot. Visitors only.";
     const PERMISSION: &'static str = "appointment:visit";
     const AUTONOMY: Autonomy = Autonomy::Never;
-    const VISITOR: bool = true;
+    const CALLERS: &'static [karb_core::sdk::Caller] = karb_core::sdk::Caller::WITH_VISITORS;
     type Input = ConfirmInput;
     type Output = Confirmed;
 
@@ -236,14 +231,8 @@ impl Command for Confirm {
         let now = db_time(ctx.clock.now());
         let unknown = || root("hold.unknown", "no such hold".to_owned());
         let mut tx = self.db.write(Self::NAME).await?;
-        let row: Option<(String, i64)> =
-            sqlx::query_as("SELECT data, version FROM appointments_booking WHERE id = ?")
-                .bind(input.booking.trim())
-                .fetch_optional(tx.conn())
-                .await
-                .map_err(other)?;
-        let (text, version) = row.ok_or_else(unknown)?;
-        let data: Value = serde_json::from_str(&text).map_err(other)?;
+        let row = load(&mut tx, input.booking.trim()).await?;
+        let (data, version) = row.ok_or_else(unknown)?;
         if data["status"].as_str() != Some("held") {
             return Err(unknown());
         }

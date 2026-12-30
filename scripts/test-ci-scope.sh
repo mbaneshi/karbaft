@@ -34,6 +34,11 @@ is "an unknown event" full merge_group fix/x crates/a.rs
 is "no event" full "" fix/x crates/a.rs
 is "no branch name" full pull_request "" crates/a.rs
 is "no changed files" full pull_request fix/x ""
+# A list longer than a pipe holds, decided before it is read: the writer ends well.
+if seq 100000 | EVENT=push bash "$here/ci-scope.sh" >/dev/null; then echo "ok   a long list"; else
+	echo "FAIL a long list"
+	failed=1
+fi
 
 says() {
 	local out

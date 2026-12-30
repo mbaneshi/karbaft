@@ -1,5 +1,7 @@
 # Prompts for ChatGPT deep research (UI system)
 
+> old definition: the text above is the definition of before 28 December 2026; see `VISION.md` for the definition now.
+
 Paste the **shared context** first, then one prompt. Use ChatGPT's *Deep research* mode. Bring the answer back here; Claude checks the sources and files it on GitHub (RFC in `docs/superpowers/specs/`, Discussion, or issues).
 
 ---

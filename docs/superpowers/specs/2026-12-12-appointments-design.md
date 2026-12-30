@@ -1,7 +1,7 @@
 # Appointments: configurable slot booking for every industry
 
 **Status:** v2 draft for founder approval, 2026-12-12. v1 went through a builder check (§11). The founder then asked for a model that handles many doctors, many services and diverse time slots, is configurable, extensible and AI-native, and lets the **admin switch behaviours at runtime** instead of having them hard-coded. The model comes from `docs/research/2026-12-12-appointment-infrastructure.md` (primary sources: Cal.com, Calendly, Acuity, Cliniko, Jane, Odoo, RFC 5545, SQLite/Postgres docs, MCP).
-**Box:** engine (`karb`), one shared capability (module `appointments`). Consumers: dental clinics first (Taban, Dr Yousefi, Implant Rescue), then law firms (Azizi, Ali), then phone-repair shops.
+**Box:** engine (`karb`), one shared capability (module `appointments`). Consumers: dental clinics first (Taban, sample customer 3, Implant Rescue), then law firms (sample customer 22, sample customer 45), then phone-repair shops.
 **Prior art:** Taban's live booking (`~/taban/clinic-next`), built by the founder; lessons in §9.
 
 > **Changed since (2026-12-27):** v2 is approved (FD-42) and built (#211, module `appointments`).

@@ -47,7 +47,8 @@
 //! - `ModuleBuilder::command_with(|db| MyCommand { db })`: a command holding
 //!   a [`Db`]. `db.write(NAME)` gives a [`Tx`]: entity writes
 //!   (`create`/`update`/`delete`, own types only), `conn()` for side tables,
-//!   and `audit(ctx, Audit { .. })` (field names only). `commit` refuses a
+//!   and `audit(ctx, Audit { .. })` (field names only) or `audit_values`
+//!   (ids, days, declared words, numbers; free text is refused). `commit` refuses a
 //!   transaction that changed rows without logging an event (K1).
 //!   `db.read()` is a snapshot that is always rolled back; `db.get`/`db.list`
 //!   read the module's entities.
@@ -82,7 +83,7 @@
 //! set time, on the caller's own transaction; `cancel_key` cancels it while
 //! it is pending. The command must be safe to run twice. A long one calls
 //! `progress(pool, ctx, done, total, step)`, which renews its lease and returns
-//! `Flow::Stop` once a person has asked it to stop or the job is no longer
+//! `karb_core::jobs::Flow::Stop` once a person has asked it to stop or the job is no longer
 //! running. To end a job a person stopped as cancelled,
 //! the command then returns an error; a command that returns `Ok` is recorded
 //! `done` with the outcome `ok_after_stop`.
@@ -97,28 +98,36 @@
 //! `testkit::TestSite::new` builds a throwaway site with the given modules
 //! and an owner in one call.
 
+pub use crate::address::{Address, Answer, Refuse, Request, Who, link_preview};
 pub use crate::auth::{Actor, ActorKind};
-pub use crate::command::{Autonomy, Command, CommandError, FieldErrors};
+/// The stored text of a time: fixed width, so text order is time order.
+pub use crate::clock::to_db;
+pub use crate::command::{Autonomy, Caller, Command, CommandError, FieldErrors};
 pub use crate::ctx::Ctx;
 pub use crate::entity::{Entity, PublicRule};
-pub use crate::inbox::{Call, InboxItem, InboxSource};
-pub use crate::jobs::{Flow, JobDecl, Lane, Once, at, cancel_key, progress};
+pub use crate::hash::Secret;
+pub use crate::inbox_item::{Call, InboxItem, InboxSource};
+pub use crate::jobs::{JobDecl, Lane, Once, at, cancel_key, progress};
 pub use crate::module::{AppMount, Module, ModuleBuilder};
 pub use crate::module_db::{Audit, Db, Read, Tx};
 pub use crate::money::{
     Currency, Money, display as display_money, parse_major, toman, toman_number,
 };
+pub use crate::owner_work::{Missing, OwnerStep, Readiness, WaitingCount, WaitingCounts, Waits};
 pub use crate::portuguese;
 pub use crate::proposal::{Provenance, Submitted, Why};
 pub use crate::public_page::{
     PageError, PageFuture, PageInput, PublicPage, SitemapEntry, SitemapFuture,
 };
+pub use crate::record_hook::RecordHook;
+pub use crate::records::{Find, Records};
 pub use crate::settings::base_lang_in;
 pub use crate::settings::{
     country_in, currency_in, ensure_rial, messages_go_out, mobile_in, zone_in,
 };
+pub use crate::side_table::{Column, SideTable};
 pub use crate::site::action::BlockAct;
-pub use crate::site::source::{BlockRead, SourceDecl, SourceQuery, SourceRead};
+pub use crate::site::source::{BlockRead, SourceDecl, SourceQuery};
 pub use crate::site::{Accepts, BlockData, BlockDef, Layout, ModuleBlock, Slot, Variant};
 pub use crate::subscription::SubscriptionDecl;
 pub use crate::text::Lang;
@@ -148,7 +157,7 @@ pub mod notify {
 /// body)` queues a message that exists only if the caller's transaction
 /// commits. Commands never call a provider themselves (K5).
 pub mod outbox {
-    pub use crate::outbox::{Progress, Stage, enqueue, progress};
+    pub use crate::outbox::{Progress, Stage, enqueue, not_gone_out, progress};
 }
 
 /// Bindings and the read through a source, as the renderer runs them (for a
@@ -161,7 +170,7 @@ pub mod source {
 /// (`crates/modules/blocks`). Installed once at boot; a module adds its own
 /// blocks with `ModuleBuilder::block`.
 pub mod catalogue {
-    pub use crate::site::blocks::{Catalogue, install, uninstall};
+    pub use crate::site::blocks::{Catalogue, install};
 }
 
 /// The Jalali calendar and Persian digits.

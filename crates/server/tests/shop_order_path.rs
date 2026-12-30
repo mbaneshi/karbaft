@@ -361,6 +361,7 @@ async fn an_order_is_placed_without_script_and_reaches_the_owner() {
     assert!(refused.contains("id=\"order-agree-error\""), "{refused}");
     assert!(refused.contains("value=\"خریدار آزمایشی\""));
     fields.push(("agree", "1".to_owned()));
+    fields.push(("from", "search".to_owned()));
 
     // What a visitor posts as the server's own fields is not used.
     let chosen = "a".repeat(48);
@@ -456,7 +457,12 @@ async fn an_order_is_placed_without_script_and_reaches_the_owner() {
     let (status, _, card) = post(&t, &claim, &[("digits", "6037 9975 9999 9993".to_owned())]).await;
     assert_eq!(status, StatusCode::OK);
     assert!(card.contains("نه کل شمارهٔ کارت"), "{card}");
-    let (status, location, _) = post(&t, &claim, &[("digits", "4321".to_owned())]).await;
+    let (status, location, _) = post(
+        &t,
+        &claim,
+        &[("digits", "4321".to_owned()), ("from", "search".to_owned())],
+    )
+    .await;
     assert_eq!(status, StatusCode::SEE_OTHER);
     // A second click, or Back and send again: answered the same, one claim.
     let (status, second, body) = post(&t, &claim, &[("digits", "۴۳ ۲۱".to_owned())]).await;
@@ -467,6 +473,20 @@ async fn an_order_is_placed_without_script_and_reaches_the_owner() {
         .await
         .unwrap();
     assert_eq!(claims, 1);
+    let causes: Vec<Option<String>> =
+        sqlx::query_scalar("SELECT cause FROM event_log WHERE event = 'shop_order.created'")
+            .fetch_all(&t.state.pool)
+            .await
+            .unwrap();
+    // Sent through a marked link, and saying nothing of it: only the listed say.
+    assert_eq!(causes, [None]);
+    let causes: Vec<Option<String>> = sqlx::query_scalar(
+        "SELECT cause FROM event_log WHERE event = 'shop_payment_claim.created'",
+    )
+    .fetch_all(&t.state.pool)
+    .await
+    .unwrap();
+    assert_eq!(causes, [None]);
     let (_, claimed) = private(&t, &location.unwrap()).await;
     assert!(claimed.contains("در انتظار بررسی"), "{claimed}");
 

@@ -7,8 +7,12 @@
 #   scripts/check-queue --once <session> [work folder]   one piece, or "nothing to do"
 #   scripts/check-queue --pieces                         the pieces
 #
-# What waits: every branch train/* on origin, and no other name, because its code is
-# run here, that contains the tip of dev and is not in dev. A version that is not
+# What waits: every branch train/* on origin, then every branch try/*, and no other name,
+# because its code is run here, that contains the tip of dev and is not in dev.
+# try/<name> is a maker's own run before they hand over (scripts/queue-status says how it
+# goes): all parts, oldest commit first, each head by itself, without GitHub's jobs and
+# without the drawn share. It is a rehearsal; the merge asks for the run of train/*.
+# Of train/*: A version that is not
 # complete yet is prepared on next/*. The lowest goes first. The next one is taken
 # when every piece of the first is taken, only if it contains the first one's head
 # as it is now, and not at all once the first has a red result.
@@ -16,7 +20,13 @@
 # Taking a piece is a new branch check-results/<tree>/claim/<piece>-1. The server
 # creates it for one machine only. Nothing is deleted or rewritten: a piece whose
 # results are not there after twice its own time (15 minutes at least, for a cold
-# machine) can be taken once more, as -2, -3.
+# machine) can be taken once more, as -2, -3. A machine that ends a piece without a
+# result gives it back at once: a branch <piece>-<n>-free beside its claim. Not a third
+# time, so that a piece no machine can run does not stop them all in a row.
+# The disk is looked at before a piece is taken. Too little: first this queue's own old
+# test programs go, then a piece that needs less is taken, and when none fits its whole
+# build folder goes, if a cold build then has room. A build folder that is a link is
+# somebody else's too and is left alone.
 # The first claim of a tree fixes the COMMIT, and all pieces run on that one.
 # Nothing is taken before GitHub's deploy and boundary are green on that commit. When
 # the branch gets another tree while a piece runs, that piece is stopped and says so.
@@ -69,12 +79,18 @@ waiting() {
 		below=$commit
 		echo "$commit $ref"
 	done
+	for ref in $(git for-each-ref --sort=committerdate --format='%(refname)' refs/remotes/try/); do
+		commit=$(git rev-parse "$ref")
+		if git merge-base --is-ancestor "$dev" "$commit" && [ "$commit" != "$dev" ]; then
+			echo "$commit $(git rev-parse "$commit^{tree}") try/${ref#refs/remotes/try/}"
+		fi
+	done
 }
 # What is published for $tree: files green, red, claims.
 look() {
 	git fetch -q --prune origin "+refs/heads/check-results/$tree/*:refs/remotes/look/*"
 	green='' red='' claims=''
-	local ref f text
+	local ref f text run
 	for ref in $(git for-each-ref --format='%(refname)' refs/remotes/look/); do
 		case "$ref" in refs/remotes/look/claim/*)
 			claims+="${ref##*/} $(git log -1 --format=%ct "$ref")"$'\n'
@@ -85,42 +101,90 @@ look() {
 			text=$(git cat-file blob "$ref:$f")
 			# The judge ignores results of another mac-check, so they decide nothing here.
 			grep -qx "checker=$checker" <<<"$text" || continue
-			if grep -qx 'exit=0' <<<"$text" && grep -qx 'failed=0' <<<"$text"; then green+=" $(sed -n 's/^part=//p' <<<"$text") "; else red+=" $(sed -n 's/^part=//p' <<<"$text") "; fi
+			if grep -qx 'exit=0' <<<"$text" && grep -qx 'failed=0' <<<"$text"; then
+				# Green counts only from a run that ended on this tree, as in the verdict.
+				run=${f%.result} && run=${run##*.}
+				run=$(git cat-file blob "$ref:${f%/*}/run.$run.end" 2>/dev/null) || continue
+				grep -qx "tree=$tree" <<<"$run" || continue
+				green+=" $(sed -n 's/^part=//p' <<<"$text") "
+			else
+				red+=" $(sed -n 's/^part=//p' <<<"$text") "
+			fi
 		done
 	done
 }
 # Is every part of this piece decided, green or red?
 decided() { local p; for p in ${1//,/ }; do [[ "$green$red" == *" $p "* ]] || return 1; done; }
-# claim <name>: 0 when this machine has it now.
-claim() {
-	local try=1 last at index ref long
+free_gb() { mkdir -p "$work" && df -Pk "$work" | awk 'NR==2 {print int($4 / 1048576)}'; }
+# fits <parts>: is there room? mac-check begins no part under 10 GB (check-share) and a
+# cold machine needs 30. What a piece takes is what it took here before; else 8, a guess (two pieces took 6 each and more on v0.18.52).
+fits() {
+	local need=30 took
+	if [ -d "$work/target/debug" ]; then
+		took=$(sed -n "s/^$1 //p" "$work/took" 2>/dev/null | sort -n | tail -1) || took=
+		need=$((10 + ${took:-8}))
+	fi
+	[ "$(free_gb)" -ge "$need" ]
+}
+own() { [ -d "$work/target/debug" ] && [ ! -L "$work/target" ]; }
+sweep() {
+	own || return 0
+	find "$work/target/debug/deps" -maxdepth 1 -type f ! -name '*.*' -delete 2>/dev/null || true
+	rm -rf "$work"/target/*/incremental
+}
+# try_of <name>: the number a claim would get now, or 1 when somebody has it.
+try=
+try_of() {
+	local last at long
+	try=1
 	long=$(sed -n "s/^$1[^ ]* //p" <<<"$table")
 	long=$((2 * ${long:-600}))
 	long=${CLAIM_SECONDS:-$((long > 900 ? long : 900))}
 	last=$(sed -n "s/^$1-\([0-9]*\) \([0-9]*\)$/\1 \2/p" <<<"$claims" | sort -n | tail -1)
 	if [ -n "$last" ]; then
 		at=${last#* }
-		[ $(($(date +%s) - at)) -ge "$long" ] || return 1
+		grep -q "^$1-${last% *}-free " <<<"$claims" || [ $(($(date +%s) - at)) -ge "$long" ] || return 1
 		try=$((${last% *} + 1))
 	fi
+}
+# claim <name>: 0 when this machine has it now.
+held=
+claim() {
+	local at index ref
+	try_of "$1" || return 1
 	ref=refs/heads/check-results/$tree/claim/$1-$try
 	index=$(mktemp -u)
 	GIT_INDEX_FILE=$index git update-index --add --cacheinfo "100644,$(printf 'session=%s\ncommit=%s\npiece=%s\n' "$me" "$commit" "$1" | git hash-object -w --stdin),results/claim"
 	at=$(GIT_INDEX_FILE=$index git write-tree)
 	rm -f "$index"
 	# Only when the branch does not exist: of two machines the server takes one.
-	git push -q --force-with-lease="$ref:" origin "$(git commit-tree "$at" -m "$1 taken by $me")":"$ref" 2>/dev/null
+	at=$(git commit-tree "$at" -m "$1 taken by $me")
+	git push -q --force-with-lease="$ref:" origin "$at:$ref" 2>/dev/null || return 1
+	held="$at:$ref-free"
+	[ "$try" -lt 3 ] || held=
+}
+# why <reason>: says it for the run that has just begun here and has no end mark, so the
+# merger sees it. To accept it stays with the merger.
+why() {
+	local start id
+	start=$(find "$work/out" -name 'run.*.start' -newer "$began" 2>/dev/null | tail -1)
+	[ -n "$start" ] && [ ! -e "${start%.start}.end" ] || return 0
+	id=${start##*/run.} && id=${id%.start}
+	(cd "$work/tree" && bash "$here/ci-verdict" reason "$me" "$id=$1") || say "the reason was not published"
 }
 # run <parts> <why>
 run() {
 	say "$branch ${commit:0:9}: $1 ($2)"
 	mkdir -p "$work" && touch "$began"
-	local child head id rc=0
+	local child head rc=0 before least now log
+	before=$(free_gb) least=$before
 	set -m # a process group of its own, so that it can be stopped whole
 	MAC_CHECK_PUBLISH=$me MAC_CHECK_WHY=$2 bash "$here/check-share" "$1" "$commit" "$tree" "$work" &
 	child=$!
 	set +m
 	while sleep "${QUEUE_SECONDS:-20}" && kill -0 "$child" 2>/dev/null; do
+		now=$(free_gb)
+		[ "$now" -ge "$least" ] || least=$now
 		head=$(git ls-remote origin "refs/heads/$branch" 2>/dev/null | cut -f1) || head=
 		if [ -z "$head" ] || [ "$head" = "$commit" ]; then continue; fi
 		git fetch -q origin "$head" 2>/dev/null || continue
@@ -128,27 +192,47 @@ run() {
 		say "$branch is ${head:0:9} now: $1 on ${commit:0:9} is stopped"
 		kill -TERM -- "-$child" 2>/dev/null || true
 		wait "$child" 2>/dev/null || true
-		id=$(find "$work/out" -name 'run.*.start' -newer "$began" 2>/dev/null | sed 's/.*run\.\(.*\)\.start$/\1/' | tail -1)
-		[ -z "$id" ] || (cd "$work/tree" && bash "$here/ci-verdict" reason "$me" "$id=stopped, $branch has a new head ${head:0:9}") || say "the reason was not published"
+		why "stopped, $branch has a new head ${head:0:9}"
 		return 0
 	done
 	wait "$child" || rc=$?
-	[ "$rc" != 0 ] || return 0
+	if [ "$rc" = 0 ]; then
+		echo "$1 $((before - least))" >>"$work/took"
+		return 0
+	fi
+	log=$(find "$work/out" -name run.log -newer "$began" 2>/dev/null | tail -1)
+	log=$([ -z "$log" ] || grep -a '^MAC CHECK FAIL' "$log" | tail -1 | tr -cd '[:print:]' | cut -c1-200)
+	why "ended without its end mark, the queue says; the check's last word: ${log:-none}"
 	look
 	# A machine that cannot run must not go on taking pieces.
-	decided "$1" || { say "$1 left no result: this machine stops, see above"; exit 1; }
+	decided "$1" && return 0
+	if [ -n "$held" ] && git push -q origin "$held" 2>/dev/null; then say "$1 is given back"; fi
+	say "$1 left no result: this machine stops, see above"
+	exit 1
 }
 
 # The light jobs of GitHub on this commit: a version that they refuse gets a new
 # head, and what ran on the old one was for nothing. Read only.
-passed=
+passed='' state=''
 light() {
-	local jobs job
+	local jobs job twin seen
 	[ "$passed" != "$commit" ] || return 0
+	# A maker's branch has no pull request that is ready, so GitHub runs no deploy on it.
+	[[ $branch != try/* ]] || return 0
 	jobs=$(bash "$here/ci-jobs" "$commit" pull_request 2>/dev/null) || jobs=
 	for job in deploy boundary; do
-		if ! grep -qx "success $job" <<<"$jobs"; then
-			job="$branch ${commit:0:9} waits: $job on GitHub is $(sed -n "s/ $job$//p" <<<"$jobs" | grep . || echo "not there yet")"
+		state=$(sed -n "s/ $job\$//p" <<<"$jobs")
+		# Skipped, as passed on these files before: a commit of the same tree has it.
+		# The same look as in ci-merge, so nothing begins that it would refuse.
+		if [ "$state" = skipped ]; then
+			for twin in $(git rev-list --max-count=50 "$dev..$commit"); do
+				[ "$twin" != "$commit" ] && [ "$(git rev-parse "$twin^{tree}")" = "$tree" ] || continue
+				seen=$(bash "$here/ci-jobs" "$twin" pull_request 2>/dev/null | sed -n "s/ $job\$//p") || seen=
+				[ -z "$seen" ] || [ "$seen" = skipped ] || { state=$seen && break; }
+			done
+		fi
+		if [ "$state" != success ]; then
+			job="$branch ${commit:0:9} waits: $job on GitHub is ${state:-not there yet}"
 			[ "$job" = "${told:-}" ] || say "$job"
 			told=$job
 			return 1
@@ -156,38 +240,69 @@ light() {
 	done
 	passed=$commit
 }
+# roomy <claim> <parts>: can it be taken, and is there room? Notes what was too big.
+roomy() {
+	try_of "$1" || return 1
+	fits "$2" && return 0
+	[ -n "$swept" ] || { sweep && swept=1; }
+	fits "$2" && return 0
+	tight=${tight:-$2}
+	return 1
+}
 step() {
 	git fetch -q origin dev && dev=$(git rev-parse FETCH_HEAD)
-	git fetch -q --prune origin '+refs/heads/train/*:refs/remotes/queue/*'
-	local line piece name first
+	git fetch -q --prune origin '+refs/heads/train/*:refs/remotes/queue/*' '+refs/heads/try/*:refs/remotes/try/*'
+	local line piece name first tight='' swept='' held_up='' state=''
 	while read -r commit tree branch; do
 		[ -n "$commit" ] || continue
+		# After a version that waits for GitHub or is red, no other version, but a maker's run.
+		[ -z "$held_up" ] || [[ $branch == try/* ]] || continue
 		look
 		first=$(git for-each-ref --sort=committerdate --count=1 --format='%(refname)' refs/remotes/look/claim/)
 		[ -z "$first" ] || commit=$(git cat-file blob "$first:results/claim" | sed -n 's/^commit=//p')
-		light || return 1
+		if ! light; then
+			# deploy is under way: a few minutes, and the version goes first.
+			[ "$state" != pending ] || return 1
+			held_up=1
+			continue
+		fi
 		for piece in $pieces; do
 			decided "$piece" && continue
 			case $piece in *browser*) docker info >/dev/null 2>&1 || continue ;; esac
 			name=${piece%%,*}
+			roomy "$name" "$piece" || continue
 			claim "$name" || continue
 			run "$piece" "a piece of the check"
 			return 0
 		done
-		if [ -z "$red" ] && decided "$(tr '\n' ',' <<<"$pieces" | sed 's/,$//')"; then
+		if [[ $branch != try/* ]] && [ -z "$red" ] && decided "$(tr '\n' ',' <<<"$pieces" | sed 's/,$//')"; then
 			[ -d "$work/tree" ] || { mkdir -p "$work" && git worktree add -q --detach "$work/tree" "$commit"; }
 			line=$(git -C "$work/tree" checkout -q --detach "$commit" 2>/dev/null && cd "$work/tree" && python3 -I "$here/ci-draw") || line=
 			# Each part by itself, the longest first, so several machines divide the share.
 			for piece in $(tr ',' '\n' <<<"${pieces//$'\n'/,}"); do
 				grep -q "^  $piece: not by .*; one of:[^;]* $me\( [^;]*\|$\)$" <<<"$line" || continue
 				case $piece in browser*) docker info >/dev/null 2>&1 || continue ;; esac
+				roomy "again-$piece" "$piece" || continue
 				claim "again-$piece" || continue
 				run "$piece" "the drawn share, run again"
 				return 0
 			done
 		fi
+		if [ -n "$tight" ]; then
+			# Only when that makes room enough for a cold build.
+			if own && [ $(($(free_gb) + $(du -sk "$work/target" | awk '{print int($1 / 1048576)}'))) -ge 30 ]; then
+				say "$(free_gb) GB free, too little for $tight: the old builds of this queue go"
+				rm -rf "$work/target"
+				return 0
+			fi
+			[ "$tight" = "${full:-}" ] || say "$(free_gb) GB free, too little for $tight: not taken"
+			full=$tight
+		fi
 		# What stands on a red version is not worth a machine.
-		if [ -n "$red" ]; then say "$branch has a red part:$red"; return 1; fi
+		if [ -n "$red" ] && [[ $branch != try/* ]]; then
+			[ "$tree" = "${told_red:-}" ] || say "$branch has a red part:$red"
+			told_red=$tree held_up=1
+		fi
 	done < <(waiting)
 	return 1
 }

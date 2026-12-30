@@ -231,10 +231,7 @@ pub async fn apply_cli(
         println!("direction {d}");
     }
     let caps = crate::app::capabilities(&config)?;
-    let mut modules: Vec<Box<dyn karb_core::module::Module>> =
-        vec![Box::new(karb_core::site::SiteModule)];
-    modules.extend(karb_modules::all());
-    let state = crate::app::build_state(config, modules, caps).await?;
+    let state = crate::app::build_state(config, karb_modules::all(), caps).await?;
     let changes = crate::pack_demo::apply(&state, &pack, &vars, sample.as_ref(), dry_run).await?;
     for change in changes {
         println!("{change}");

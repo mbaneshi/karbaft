@@ -30,143 +30,181 @@ use karb_core::sdk::{
     sqlx,
 };
 
-/// The shop pages' fixed wording, `[fa, ar, en]` (ADR 0028, slice 4).
-const WORDING: &[(&str, [&str; 3])] = &[
-    ("shop.products", ["محصولات", "المنتجات", "Products"]),
-    ("shop.path", ["مسیر", "المسار", "Breadcrumb"]),
-    ("shop.categories", ["دسته‌ها", "الفئات", "Categories"]),
-    ("shop.all", ["همه", "الكل", "All"]),
+/// The shop pages' fixed wording, by language code (ADR 0028, slice 4).
+const WORDING: &[(&str, &[(&str, &str)])] = &[
     (
-        "shop.none",
-        [
-            "هنوز کالایی اینجا نیست.",
-            "لا توجد منتجات هنا بعد.",
-            "No products here yet.",
+        "fa",
+        &[
+            ("shop.products", "محصولات"),
+            ("shop.path", "مسیر"),
+            ("shop.categories", "دسته‌ها"),
+            ("shop.all", "همه"),
+            ("shop.none", "هنوز کالایی اینجا نیست."),
+            (
+                "shop.none_preview",
+                "هنوز محصولی منتشر نشده است؛ بازدیدکننده این بخش را نمی‌بیند.",
+            ),
+            (
+                "shop.none_in_category",
+                "در این دسته هنوز محصولی منتشر نشده است؛ بازدیدکننده این بخش را نمی‌بیند.",
+            ),
+            ("shop.empty", "فهرست ما هنوز اینجا قرار نگرفته است."),
+            ("shop.call", "تماس بگیرید"),
+            ("shop.in", "موجود"),
+            ("shop.no_photo", "بدون عکس"),
+            ("shop.call_title", "قیمت با تماس"),
+            (
+                "shop.call_note",
+                "خدمات و کالاهایی که قیمتشان را با یک تماس می‌گوییم.",
+            ),
+            ("shop.find", "یافتن کالا"),
+            ("shop.search", "جست‌وجو"),
+            ("shop.search_hint", "نام یا کد کالا"),
+            ("shop.sort", "ترتیب"),
+            ("shop.sort.newest", "تازه‌ترین"),
+            ("shop.sort.cheapest", "ارزان‌ترین"),
+            ("shop.sort.dearest", "گران‌ترین"),
+            ("shop.min", "از قیمت (تومان)"),
+            ("shop.max", "تا قیمت (تومان)"),
+            ("shop.only_in", "فقط کالاهای موجود"),
+            ("shop.filters", "قیمت و موجودی"),
+            ("shop.apply", "نمایش"),
+            ("shop.clear", "پاک کردن فیلترها"),
+            ("shop.count", "کالا"),
+            ("shop.no_match", "کالایی با این مشخصات پیدا نشد."),
+            ("shop.photos", "عکس‌های کالا"),
+            ("shop.photo", "عکس"),
+            ("shop.specs", "مشخصات"),
+            ("shop.about", "توضیحات"),
+            ("shop.related", "کالاهای مرتبط"),
+            ("shop.out", "ناموجود"),
+            ("shop.more", "کالاهای بیشتر"),
+            ("shop.code", "کد کالا"),
+            ("shop.has", "دارد"),
+            ("shop.hasnt", "ندارد"),
+            ("shop.request", "درخواست خرید"),
+            ("shop.thanks", "درخواست شما رسید؛ به‌زودی تماس می‌گیریم."),
+            ("shop.name", "نام"),
+            ("shop.phone", "تلفن"),
+            ("shop.message", "پیام"),
+            ("shop.send", "فرستادن درخواست"),
         ],
     ),
     (
-        "shop.none_preview",
-        [
-            "هنوز محصولی منتشر نشده است؛ بازدیدکننده این بخش را نمی‌بیند.",
-            "لم يُنشر أي منتج بعد؛ لا يرى الزائر هذا القسم.",
-            "Nothing is published yet, so visitors do not see this section.",
+        "ar",
+        &[
+            ("shop.products", "المنتجات"),
+            ("shop.path", "المسار"),
+            ("shop.categories", "الفئات"),
+            ("shop.all", "الكل"),
+            ("shop.none", "لا توجد منتجات هنا بعد."),
+            (
+                "shop.none_preview",
+                "لم يُنشر أي منتج بعد؛ لا يرى الزائر هذا القسم.",
+            ),
+            (
+                "shop.none_in_category",
+                "لم يُنشر أي منتج في هذه الفئة بعد؛ لا يرى الزائر هذا القسم.",
+            ),
+            ("shop.empty", "قائمتنا ليست هنا بعد."),
+            ("shop.call", "اتصل بنا"),
+            ("shop.in", "متوفر"),
+            ("shop.no_photo", "بدون صورة"),
+            ("shop.call_title", "السعر عند الاتصال"),
+            ("shop.call_note", "خدمات ومنتجات نخبرك بسعرها عند الاتصال."),
+            ("shop.find", "البحث عن منتج"),
+            ("shop.search", "بحث"),
+            ("shop.search_hint", "اسم المنتج أو رمزه"),
+            ("shop.sort", "الترتيب"),
+            ("shop.sort.newest", "الأحدث"),
+            ("shop.sort.cheapest", "الأرخص"),
+            ("shop.sort.dearest", "الأغلى"),
+            ("shop.min", "السعر من (تومان)"),
+            ("shop.max", "السعر إلى (تومان)"),
+            ("shop.only_in", "المتوفر فقط"),
+            ("shop.filters", "السعر والتوفر"),
+            ("shop.apply", "عرض"),
+            ("shop.clear", "مسح الفلاتر"),
+            ("shop.count", "منتج"),
+            ("shop.no_match", "لم نجد منتجًا بهذه المواصفات."),
+            ("shop.photos", "صور المنتج"),
+            ("shop.photo", "صورة"),
+            ("shop.specs", "المواصفات"),
+            ("shop.about", "الوصف"),
+            ("shop.related", "منتجات ذات صلة"),
+            ("shop.out", "غير متوفر"),
+            ("shop.more", "المزيد من المنتجات"),
+            ("shop.code", "رمز المنتج"),
+            ("shop.has", "نعم"),
+            ("shop.hasnt", "لا"),
+            ("shop.request", "طلب شراء"),
+            ("shop.thanks", "وصلنا طلبك، وسنتواصل معك قريبًا."),
+            ("shop.name", "الاسم"),
+            ("shop.phone", "الهاتف"),
+            ("shop.message", "الرسالة"),
+            ("shop.send", "إرسال الطلب"),
         ],
     ),
     (
-        "shop.none_in_category",
-        [
-            "در این دسته هنوز محصولی منتشر نشده است؛ بازدیدکننده این بخش را نمی‌بیند.",
-            "لم يُنشر أي منتج في هذه الفئة بعد؛ لا يرى الزائر هذا القسم.",
-            "Nothing in this category is published yet, so visitors do not see this section.",
+        "en",
+        &[
+            ("shop.products", "Products"),
+            ("shop.path", "Breadcrumb"),
+            ("shop.categories", "Categories"),
+            ("shop.all", "All"),
+            ("shop.none", "No products here yet."),
+            (
+                "shop.none_preview",
+                "Nothing is published yet, so visitors do not see this section.",
+            ),
+            (
+                "shop.none_in_category",
+                "Nothing in this category is published yet, so visitors do not see this section.",
+            ),
+            ("shop.empty", "Our list is not here yet."),
+            ("shop.call", "Contact us"),
+            ("shop.in", "In stock"),
+            ("shop.no_photo", "No photo"),
+            ("shop.call_title", "Price on request"),
+            (
+                "shop.call_note",
+                "Services and products we quote when you contact us.",
+            ),
+            ("shop.find", "Find a product"),
+            ("shop.search", "Search"),
+            ("shop.search_hint", "Product name or code"),
+            ("shop.sort", "Sort by"),
+            ("shop.sort.newest", "Newest"),
+            ("shop.sort.cheapest", "Cheapest"),
+            ("shop.sort.dearest", "Most expensive"),
+            ("shop.min", "Price from (toman)"),
+            ("shop.max", "Price to (toman)"),
+            ("shop.only_in", "In stock only"),
+            ("shop.filters", "Price and stock"),
+            ("shop.apply", "Show"),
+            ("shop.clear", "Clear filters"),
+            ("shop.count", "products"),
+            ("shop.no_match", "No product matches these filters."),
+            ("shop.photos", "Product photos"),
+            ("shop.photo", "Photo"),
+            ("shop.specs", "Specifications"),
+            ("shop.about", "Description"),
+            ("shop.related", "Related products"),
+            ("shop.out", "Out of stock"),
+            ("shop.more", "More products"),
+            ("shop.code", "Product code"),
+            ("shop.has", "Yes"),
+            ("shop.hasnt", "No"),
+            ("shop.request", "Request to buy"),
+            (
+                "shop.thanks",
+                "Thank you, we received your request and will be in touch soon.",
+            ),
+            ("shop.name", "Name"),
+            ("shop.phone", "Phone"),
+            ("shop.message", "Message"),
+            ("shop.send", "Send request"),
         ],
-    ),
-    (
-        "shop.empty",
-        [
-            "فهرست ما هنوز اینجا قرار نگرفته است.",
-            "قائمتنا ليست هنا بعد.",
-            "Our list is not here yet.",
-        ],
-    ),
-    ("shop.call", ["تماس بگیرید", "اتصل بنا", "Contact us"]),
-    ("shop.in", ["موجود", "متوفر", "In stock"]),
-    ("shop.no_photo", ["بدون عکس", "بدون صورة", "No photo"]),
-    (
-        "shop.call_title",
-        ["قیمت با تماس", "السعر عند الاتصال", "Price on request"],
-    ),
-    (
-        "shop.call_note",
-        [
-            "خدمات و کالاهایی که قیمتشان را با یک تماس می‌گوییم.",
-            "خدمات ومنتجات نخبرك بسعرها عند الاتصال.",
-            "Services and products we quote when you contact us.",
-        ],
-    ),
-    (
-        "shop.find",
-        ["یافتن کالا", "البحث عن منتج", "Find a product"],
-    ),
-    ("shop.search", ["جست‌وجو", "بحث", "Search"]),
-    (
-        "shop.search_hint",
-        [
-            "نام یا کد کالا",
-            "اسم المنتج أو رمزه",
-            "Product name or code",
-        ],
-    ),
-    ("shop.sort", ["ترتیب", "الترتيب", "Sort by"]),
-    ("shop.sort.newest", ["تازه‌ترین", "الأحدث", "Newest"]),
-    ("shop.sort.cheapest", ["ارزان‌ترین", "الأرخص", "Cheapest"]),
-    ("shop.sort.dearest", ["گران‌ترین", "الأغلى", "Most expensive"]),
-    (
-        "shop.min",
-        ["از قیمت (تومان)", "السعر من (تومان)", "Price from (toman)"],
-    ),
-    (
-        "shop.max",
-        ["تا قیمت (تومان)", "السعر إلى (تومان)", "Price to (toman)"],
-    ),
-    (
-        "shop.only_in",
-        ["فقط کالاهای موجود", "المتوفر فقط", "In stock only"],
-    ),
-    (
-        "shop.filters",
-        ["قیمت و موجودی", "السعر والتوفر", "Price and stock"],
-    ),
-    ("shop.apply", ["نمایش", "عرض", "Show"]),
-    (
-        "shop.clear",
-        ["پاک کردن فیلترها", "مسح الفلاتر", "Clear filters"],
-    ),
-    ("shop.count", ["کالا", "منتج", "products"]),
-    (
-        "shop.no_match",
-        [
-            "کالایی با این مشخصات پیدا نشد.",
-            "لم نجد منتجًا بهذه المواصفات.",
-            "No product matches these filters.",
-        ],
-    ),
-    (
-        "shop.photos",
-        ["عکس‌های کالا", "صور المنتج", "Product photos"],
-    ),
-    ("shop.photo", ["عکس", "صورة", "Photo"]),
-    ("shop.specs", ["مشخصات", "المواصفات", "Specifications"]),
-    ("shop.about", ["توضیحات", "الوصف", "Description"]),
-    (
-        "shop.related",
-        ["کالاهای مرتبط", "منتجات ذات صلة", "Related products"],
-    ),
-    ("shop.out", ["ناموجود", "غير متوفر", "Out of stock"]),
-    (
-        "shop.more",
-        ["کالاهای بیشتر", "المزيد من المنتجات", "More products"],
-    ),
-    ("shop.code", ["کد کالا", "رمز المنتج", "Product code"]),
-    ("shop.has", ["دارد", "نعم", "Yes"]),
-    ("shop.hasnt", ["ندارد", "لا", "No"]),
-    (
-        "shop.request",
-        ["درخواست خرید", "طلب شراء", "Request to buy"],
-    ),
-    (
-        "shop.thanks",
-        [
-            "درخواست شما رسید؛ به‌زودی تماس می‌گیریم.",
-            "وصلنا طلبك، وسنتواصل معك قريبًا.",
-            "Thank you, we received your request and will be in touch soon.",
-        ],
-    ),
-    ("shop.name", ["نام", "الاسم", "Name"]),
-    ("shop.phone", ["تلفن", "الهاتف", "Phone"]),
-    ("shop.message", ["پیام", "الرسالة", "Message"]),
-    (
-        "shop.send",
-        ["فرستادن درخواست", "إرسال الطلب", "Send request"],
     ),
 ];
 
@@ -500,11 +538,14 @@ mod tests {
     #[test]
     fn the_wording_says_request_never_cart_or_order() {
         for (key, texts) in WORDING {
-            for text in texts {
+            for (_, text) in *texts {
                 assert_eq!(buying_words(text), [""; 0], "{key}: {text}");
             }
         }
-        let fa = |key: &str| WORDING.iter().find(|(k, _)| *k == key).unwrap().1[0];
+        let fa = |key: &str| {
+            let (_, texts) = WORDING.iter().find(|(code, _)| *code == "fa").unwrap();
+            texts.iter().find(|(k, _)| *k == key).unwrap().1
+        };
         assert_eq!(fa("shop.request"), "درخواست خرید");
     }
 

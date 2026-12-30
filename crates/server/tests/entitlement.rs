@@ -180,9 +180,14 @@ async fn on_sale(sells: &[&str]) -> T {
 
 /// The site in `dir`, started, with its owner signed in.
 async fn start(dir: tempfile::TempDir, config: Config) -> T {
+    start_with(dir, config, modules()).await
+}
+
+/// [`start`] with these modules.
+async fn start_with(dir: tempfile::TempDir, config: Config, modules: Vec<Box<dyn Module>>) -> T {
     let gateway = Arc::new(FakePayments::default());
     let caps = Capabilities::default().with_payments(gateway.clone());
-    let (app, state) = build_app_with(config, modules(), caps).await.unwrap();
+    let (app, state) = build_app_with(config, modules, caps).await.unwrap();
     let password = format!("{:032x}", rand::random::<u128>());
     create_user(&state.pool, "admin", &password, "admin")
         .await
@@ -780,6 +785,8 @@ async fn a_module_that_could_not_be_filled_is_not_sold() {
         let (status, body) = t.call("POST", uri, Some(buy(module))).await;
         assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{body}");
         assert!(body.to_string().contains("nothing_to_sell"), "{body}");
+        // In the module's own words.
+        assert!(body.to_string().contains("فهرست مجوزها"), "{body}");
     }
     assert_eq!(
         wallet::status(&t.state.pool).await.unwrap().balance_rial,
@@ -1699,6 +1706,58 @@ async fn fleet_is_not_sold_without_a_control_room() {
         wallet::status(&t.state.pool).await.unwrap().balance_rial,
         before
     );
+}
+
+/// A module no panel screen fills, that says so in a sentence of its own.
+struct Unloaded;
+
+struct UnloadedWork;
+
+#[async_trait::async_trait]
+impl karb_core::sdk::Readiness for UnloadedWork {
+    async fn missing(&self) -> anyhow::Result<karb_core::sdk::Missing> {
+        Ok(karb_core::sdk::Missing::NotOnPanel("unloaded.not_loaded"))
+    }
+}
+
+const UNLOADED_SAYS: &str = "داده‌های این ماژول آزمایشی را فقط مدیر فنی بارگذاری می‌کند.";
+
+const UNLOADED_WORDS: &[(&str, &[(&str, &str)])] =
+    &[("fa", &[("unloaded.not_loaded", UNLOADED_SAYS)])];
+
+impl Module for Unloaded {
+    fn manifest(&self) -> &'static str {
+        "id = \"unloaded\"\nversion = \"0.1.0\"\nlabel = \"unloaded\"\nkernel = \">=0.0.1\""
+    }
+    fn register(&self, m: &mut karb_core::sdk::ModuleBuilder) {
+        m.readiness(|_db| UnloadedWork);
+        m.wording(UNLOADED_WORDS);
+    }
+}
+
+/// A sale is refused in the module's own words, not in another module's:
+/// the server keeps no sentence about what a module lacks.
+#[tokio::test]
+async fn a_module_no_panel_fills_is_refused_in_its_own_words() {
+    let dir = tempfile::tempdir().unwrap();
+    operator_sells(dir.path(), vec![sold("unloaded")]).await;
+    let config = Config::minimal(dir.path());
+    let mut with = modules();
+    with.push(Box::new(Unloaded));
+    let t = start_with(dir, config, with).await;
+    let system = Ctx::system(Actor::system());
+    let wallet_ctx = WalletCtx::new(&t.state.pool, &system);
+    wallet::topup(&wallet_ctx, FAKE_TOPUP, "test")
+        .await
+        .unwrap();
+    let buy = json!({"feature": "module:unloaded", "unit": "30d", "amount_rial": FAKE_PRICE});
+    let uri = "/v1/commands/entitlement.purchase";
+    let (status, body) = t.call("POST", uri, Some(buy)).await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{body}");
+    let body = body.to_string();
+    assert!(body.contains("nothing_to_sell"), "{body}");
+    assert!(body.contains(UNLOADED_SAYS), "{body}");
+    assert!(!body.contains("فهرست مجوزها"), "{body}");
 }
 
 /// Every row of every table, as text: what a read must leave untouched. Not

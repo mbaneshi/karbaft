@@ -76,37 +76,28 @@ pub async fn missing(
     lang: Lang,
 ) -> anyhow::Result<Vec<serde_json::Value>> {
     let mut conn = state.pool.acquire().await?;
-    let pages: Vec<(String, String)> = sqlx::query_as(
-        "SELECT id, json_extract(data, '$.slug') FROM site_page ORDER BY created_at, id",
-    )
-    .fetch_all(&mut *conn)
-    .await?;
-    let mut targets = vec![
+    let mut targets: Vec<_> = ["site", "chrome"]
+        .map(|g| ("settings", g.to_owned(), format!("settings:{g}")))
+        .into();
+    for (ty, sql) in [
         (
-            "settings".to_owned(),
-            "site".to_owned(),
-            "settings:site".to_owned(),
+            "page",
+            "SELECT id, json_extract(data, '$.slug') FROM site_page ORDER BY created_at, id",
         ),
         (
-            "settings".to_owned(),
-            "chrome".to_owned(),
-            "settings:chrome".to_owned(),
+            "post",
+            "SELECT id, json_extract(data, '$.slug') FROM site_post ORDER BY created_at, id",
         ),
-    ];
-    for (id, slug) in pages {
-        targets.push(("page".to_owned(), id, format!("page:{slug}")));
-    }
-    let posts: Vec<(String, String)> = sqlx::query_as(
-        "SELECT id, json_extract(data, '$.slug') FROM site_post ORDER BY created_at, id",
-    )
-    .fetch_all(&mut *conn)
-    .await?;
-    for (id, slug) in posts {
-        targets.push(("post".to_owned(), id, format!("post:{slug}")));
+    ] {
+        let rows: Vec<(String, String)> = sqlx::query_as(sql).fetch_all(&mut *conn).await?;
+        targets.extend(
+            rows.into_iter()
+                .map(|(id, slug)| (ty, id, format!("{ty}:{slug}"))),
+        );
     }
     let mut out = vec![];
     for (ty, id, name) in targets {
-        let v = view(&mut conn, &ty, &id, lang).await?;
+        let v = view(&mut conn, ty, &id, lang).await?;
         let fields: serde_json::Map<String, serde_json::Value> = v
             .fields
             .iter()
@@ -121,10 +112,7 @@ pub async fn missing(
 }
 
 /// Writing and removing a translation.
-pub(crate) fn register_commands(
-    commands: &mut karb_core::command::Commands,
-    pool: &sqlx::SqlitePool,
-) {
-    commands.register(translation::SetTranslation::new(pool.clone()));
-    commands.register(translation::DeleteTranslation::new(pool.clone()));
+pub(crate) fn register(m: &mut karb_core::module::ModuleBuilder, pool: &sqlx::SqlitePool) {
+    m.command(translation::SetTranslation::new(pool.clone()));
+    m.command(translation::DeleteTranslation::new(pool.clone()));
 }

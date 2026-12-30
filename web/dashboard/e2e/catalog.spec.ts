@@ -30,6 +30,7 @@ const ENTRIES = [
 	'error-panel',
 	'field',
 	'file-picker',
+	'follow-status',
 	'history-diff',
 	'host-list',
 	'icon',
@@ -63,9 +64,11 @@ const ENTRIES = [
 	'toggle',
 	'toggle-group',
 	'tooltip',
+	'view-footnote',
 	'view-grid',
 	'view-section',
 	'view-stack',
+	'view-tabs',
 	'wallet-figures',
 	'world-map'
 ];

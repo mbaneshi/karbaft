@@ -760,7 +760,7 @@ impl Assistant {
             commands: deps.commands.clone(),
             configs: ConfigStore::new(pool.clone(), clock.clone()),
             // Every chat run has an owner of its own.
-            owner: Actor::system(),
+            owner: Actor::job(&[]),
             clock: clock.clone(),
             ids: engine.ids.clone(),
             sink: engine.sink,
@@ -1325,6 +1325,7 @@ mod tests {
         let ids: Arc<dyn IdGen> = Arc::new(karb_core::ids::UuidV7);
         let modules = ModuleRegistry::build(
             vec![Box::new(SiteModule)],
+            vec![],
             pool.clone(),
             &mut registry,
             &mut commands,

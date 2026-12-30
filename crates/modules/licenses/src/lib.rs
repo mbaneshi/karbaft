@@ -14,6 +14,7 @@ mod derive_cmd;
 pub mod facts;
 mod import;
 mod items;
+pub mod owner;
 mod pages;
 pub mod search;
 mod sector_pages;
@@ -118,6 +119,8 @@ impl Module for Licenses {
         include_str!("../module.toml")
     }
     fn register(&self, m: &mut ModuleBuilder) {
+        m.readiness(|db| owner::Licences { db });
+        m.wording(owner::WORDS);
         m.setup(SETUP);
         m.command_with(|db| Import { db });
         m.command_with(|db| Derive { db });

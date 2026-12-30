@@ -132,6 +132,7 @@ fn check_time_order(data: &Value, out: &mut Vec<(String, String)>) {
     "x-menu-advanced" = true,
     "x-description" = "مطب یا شعبه‌ای که نوبت‌ها در آن داده می‌شود."
 ))]
+#[schemars(extend("x-sample-text" = true))]
 pub struct Location {
     #[schemars(length(min = 1, max = 120), extend("x-label" = "نام", "x-widget" = "text"))]
     pub name: String,
@@ -191,6 +192,7 @@ pub struct Question {
     "x-menu-order" = 24,
     "x-description" = "خدماتی که بیمار برای آن نوبت می‌گیرد، با مدت و تنظیمات خاص هر خدمت."
 ))]
+#[schemars(extend("x-sample-text" = true))]
 pub struct Service {
     #[schemars(length(min = 1, max = 120), extend("x-label" = "نام", "x-widget" = "text"))]
     pub name: String,
@@ -258,6 +260,7 @@ impl Entity for Service {
     "x-menu-order" = 23,
     "x-description" = "کسانی که نوبت می‌گیرند؛ هر کدام تقویم و تنظیمات خودشان را دارند."
 ))]
+#[schemars(extend("x-sample-text" = true))]
 pub struct Provider {
     #[schemars(length(min = 1, max = 120), extend("x-label" = "نام", "x-widget" = "text"))]
     pub name: String,
