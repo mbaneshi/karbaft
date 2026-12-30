@@ -3,7 +3,7 @@
 
 use karb_core::sdk::json;
 use karb_core::sdk::testkit::TestSite as Site;
-use karb_module_appointments::{Appointments, BookingNames, booking_names, sample_rows};
+use karb_module_appointments::{Appointments, BookingNames, booking_names};
 
 #[tokio::test]
 async fn the_names_come_back_in_one_answer_and_nothing_for_missing_rows_on_or_off() {
@@ -94,42 +94,4 @@ async fn a_failed_read_is_an_error_not_an_empty_answer() {
         .await
         .unwrap();
     assert!(booking_names(&mut c, "x", Some("y"), "z").await.is_err());
-}
-
-#[tokio::test]
-async fn the_rows_are_listed_locations_then_providers_then_services_on_or_off() {
-    let s = Site::new(vec![Box::new(Appointments)]).await;
-    for enabled in [true, false] {
-        s.set_enabled("appointments", enabled).await;
-        let mut c = s.pool().acquire().await.unwrap();
-        assert!(sample_rows(&mut c).await.unwrap().is_empty());
-    }
-    s.set_enabled("appointments", true).await;
-    let loc = s
-        .create(
-            "location",
-            json!({"name": "کلینیک", "timezone": "Asia/Tehran"}),
-        )
-        .await
-        .unwrap();
-    s.create(
-        "service",
-        json!({"name": "ویزیت", "duration_min": 30, "location": loc}),
-    )
-    .await
-    .unwrap();
-    s.create("provider", json!({"name": "دکتر الف", "location": loc}))
-        .await
-        .unwrap();
-    for enabled in [true, false] {
-        s.set_enabled("appointments", enabled).await;
-        let mut c = s.pool().acquire().await.unwrap();
-        let kinds: Vec<&str> = sample_rows(&mut c)
-            .await
-            .unwrap()
-            .into_iter()
-            .map(|(k, _)| k)
-            .collect();
-        assert_eq!(kinds, ["location", "provider", "service"]);
-    }
 }

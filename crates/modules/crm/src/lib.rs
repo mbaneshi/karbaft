@@ -1394,6 +1394,8 @@ impl Module for Crm {
         include_str!("../module.toml")
     }
     fn register(&self, m: &mut ModuleBuilder) {
+        m.address(addresses::OfferPreview);
+        m.address(addresses::DemoOpen);
         m.entity::<Business>();
         m.entity::<Contact>();
         m.entity::<Opportunity>();
@@ -1454,6 +1456,7 @@ impl Module for Crm {
     }
 }
 
+mod addresses;
 mod assess;
 mod channel;
 pub mod direct;

@@ -762,3 +762,29 @@ async fn a_key_stored_today_is_accepted() {
     let answer = app.oneshot(list).await.unwrap();
     assert_eq!(answer.status(), StatusCode::OK);
 }
+
+/// The mark a record type carries for the delivery check is the server's own:
+/// neither door says it, over HTTP or to an agent.
+#[tokio::test]
+async fn no_note_of_ours_leaves_by_the_api_or_by_mcp() {
+    let t = setup().await;
+    let grants = json!(["shop_product.create", "shop_product.update"]);
+    let made = json!({"label": "accounting", "api": grants});
+    let (status, body) = call(&t, "POST", "/v1/commands/mcp.key.create", Some(made)).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let bearer = format!("Bearer {}", body["key"].as_str().unwrap());
+    let req = Request::get("/v1/api/openapi.json")
+        .header(header::AUTHORIZATION, bearer)
+        .body(Body::empty())
+        .unwrap();
+    let (status, doc) = send(&t.app, req).await;
+    assert_eq!(status, StatusCode::OK, "{doc}");
+    let (_, key) = new_key(&t).await;
+    let list = json!({"jsonrpc": "2.0", "id": 1, "method": "tools/list"});
+    let (status, tools) = mcp(&t, &key, list).await;
+    assert_eq!(status, StatusCode::OK, "{tools}");
+    for said in [doc.to_string(), tools.to_string()] {
+        assert!(said.contains("shop_product"), "{said}");
+        assert!(!said.contains("x-sample-text"), "{said}");
+    }
+}

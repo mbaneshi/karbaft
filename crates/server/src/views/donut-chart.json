@@ -87,7 +87,7 @@
     }
   ],
   "accepts": "nothing",
-  "reads": "bazdid.overview",
+  "reads": "any",
   "fixtures": [
     {
       "id": "devices",

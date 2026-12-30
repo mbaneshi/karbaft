@@ -1,0 +1,440 @@
+//! What the server holds about the modules' addresses: the ones for visitors,
+//! the ones that may write on a GET or leave the site are listed here (a new
+//! one is read before it is added); who is let in, in which order, with which
+//! headers; and no address takes another's route.
+
+use axum::{
+    Router,
+    body::Body,
+    http::{HeaderMap, Method, Request, StatusCode, header},
+};
+use http_body_util::BodyExt;
+use karb_core::sdk::{Address, Answer, ModuleBuilder, Refuse, Who, async_trait};
+use karb_core::{
+    auth::{Actor, ActorKind, create_user},
+    config::Config,
+    ctx::Ctx,
+    module::Module,
+    wallet::{self, PriceList, UnitPrice, WalletCtx},
+};
+use karb_server::app::{AppState, build_app_with};
+use serde_json::{Value, json};
+use std::sync::atomic::{AtomicUsize, Ordering};
+use tower::ServiceExt;
+
+fn modules() -> Vec<Box<dyn Module>> {
+    karb_modules::all()
+}
+
+struct T {
+    app: Router,
+    state: AppState,
+    _dir: tempfile::TempDir,
+}
+
+async fn send(t: &T, req: Request<Body>) -> (StatusCode, HeaderMap, String) {
+    let res = t.app.clone().oneshot(req).await.unwrap();
+    let (status, headers) = (res.status(), res.headers().clone());
+    let body = res.into_body().collect().await.unwrap().to_bytes();
+    (status, headers, String::from_utf8_lossy(&body).into_owned())
+}
+
+async fn call(t: &T, method: Method, uri: &str, cookie: &str) -> (StatusCode, HeaderMap, String) {
+    let mut req = Request::builder().method(method).uri(uri);
+    if !cookie.is_empty() {
+        req = req.header(header::COOKIE, cookie);
+    }
+    send(t, req.body(Body::empty()).unwrap()).await
+}
+
+async fn post(t: &T, uri: &str, cookie: &str, body: Value) -> (StatusCode, HeaderMap, String) {
+    let req = Request::post(uri)
+        .header(header::COOKIE, cookie)
+        .header(header::CONTENT_TYPE, "application/json")
+        .body(Body::from(body.to_string()))
+        .unwrap();
+    send(t, req).await
+}
+
+async fn signed_in(t: &T, role: &str) -> String {
+    // A run-time password: no secret literal in the source.
+    let password = format!("{:x}{:x}", rand::random::<u64>(), rand::random::<u64>());
+    create_user(&t.state.pool, role, &password, role)
+        .await
+        .unwrap();
+    let body = json!({"username": role, "password": password});
+    let (status, headers, _) = post(t, "/v1/auth/login", "", body).await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    let cookie = headers[header::SET_COOKIE].to_str().unwrap();
+    cookie.split(';').next().unwrap().to_owned()
+}
+
+/// A site; with `sold`, one where the module `crm` is paid for by time.
+async fn site(sold: bool) -> T {
+    let dir = tempfile::tempdir().unwrap();
+    if sold {
+        let pool = karb_core::db::open(dir.path()).await.unwrap();
+        let ctx = Ctx::system(Actor::system());
+        let list = PriceList {
+            units: vec![UnitPrice {
+                capability: "feature:module:crm".into(),
+                unit: "30d".into(),
+                rial_per_unit: 700,
+            }],
+            ..PriceList::default()
+        };
+        wallet::set_prices(&WalletCtx::new(&pool, &ctx), &list)
+            .await
+            .unwrap();
+        pool.close().await;
+    }
+    let (app, state) = build_app_with(Config::minimal(dir.path()), modules(), Default::default())
+        .await
+        .unwrap();
+    T {
+        app,
+        state,
+        _dir: dir,
+    }
+}
+
+async fn job(t: &T, right: &str, name: &str, input: Value) {
+    let ctx = Ctx::system(Actor::job(&[right]));
+    t.state.commands.run(&ctx, name, input).await.unwrap();
+}
+
+async fn command(t: &T, cookie: &str, name: &str, input: Value) -> (StatusCode, Value) {
+    let (status, _, body) = post(t, &format!("/v1/commands/{name}"), cookie, input).await;
+    (status, serde_json::from_str(&body).unwrap_or(Value::Null))
+}
+
+/// A business, its deal and a draft offer for it: the offer's id.
+async fn draft(t: &T, cookie: &str) -> i64 {
+    let make = async |type_: &str, data: Value| {
+        let uri = format!("/v1/entities/{type_}");
+        let (status, _, body) = post(t, &uri, cookie, json!({ "data": data })).await;
+        assert!(status.is_success(), "{type_}: {status} {body}");
+        serde_json::from_str::<Value>(&body).unwrap()["id"].clone()
+    };
+    let business = make(
+        "crm_business",
+        json!({"name": "آرایشگاه نمونهٔ خیالی", "category": "salon", "phone": "07100000000"}),
+    )
+    .await;
+    let deal = make(
+        "crm_opportunity",
+        json!({"business": business, "title": "سایت نمونه", "stage": "responded"}),
+    )
+    .await;
+    let input = json!({"opportunity": deal, "what_we_do": "یک سایت خیالی", "included": "صفحهٔ نمونه",
+                       "not_included": "عکاسی", "price_rial": 1000, "payment_terms": "نقدی",
+                       "valid_days": 14});
+    let (status, out) = command(t, cookie, "crm.offer.save", input).await;
+    assert_eq!(status, StatusCode::OK, "{out}");
+    out["id"].as_i64().unwrap()
+}
+
+fn assert_private(headers: &HeaderMap, what: &str) {
+    assert_eq!(headers[header::CACHE_CONTROL], "no-store", "{what}");
+    assert_eq!(headers[header::REFERRER_POLICY], "no-referrer", "{what}");
+    assert_eq!(headers["x-robots-tag"], "noindex", "{what}");
+}
+
+#[tokio::test]
+async fn visitors_writing_on_a_get_and_leaving_the_site_are_listed() {
+    let t = site(false).await;
+    let all = t.state.modules.addresses();
+    let visitors: Vec<(&str, &str)> = all
+        .iter()
+        .filter_map(|(_, a)| match a.who {
+            Who::Visitor(right) => Some((a.path, right)),
+            Who::Person(_) => None,
+        })
+        .collect();
+    assert_eq!(visitors, [("/d/{tag}", "crm:demo_open")]);
+    let writes: Vec<(&str, &[&str])> = all
+        .iter()
+        .filter(|(_, a)| !a.writes_on_get().is_empty())
+        .map(|(_, a)| (a.path, a.writes_on_get()))
+        .collect();
+    let demo: &[&str] = &["crm.demo_link.open"];
+    assert_eq!(writes, [("/d/{tag}", demo)]);
+    let leaves: Vec<&str> = all
+        .iter()
+        .filter(|(_, a)| a.leaves_site)
+        .map(|(_, a)| a.path)
+        .collect();
+    assert_eq!(leaves, ["/d/{tag}"]);
+}
+
+#[tokio::test]
+async fn signed_in_then_module_on_then_right_and_every_answer_private() {
+    let t = site(false).await;
+    let admin = signed_in(&t, "admin").await;
+    let writer = signed_in(&t, "writer").await;
+    let id = draft(&t, &admin).await;
+    let uri = format!("/v1/offers/{id}/preview");
+    let asked = async |method: Method, uri: &str, cookie: &str, want: StatusCode| {
+        let (status, headers, body) = call(&t, method.clone(), uri, cookie).await;
+        assert_eq!(status, want, "{method} {uri}");
+        assert_private(&headers, &format!("{method} {uri} {status}"));
+        body
+    };
+    asked(Method::GET, &uri, "", StatusCode::UNAUTHORIZED).await;
+    asked(Method::GET, &uri, &writer, StatusCode::FORBIDDEN).await;
+    asked(Method::GET, &uri, &admin, StatusCode::OK).await;
+    let head = asked(Method::HEAD, &uri, &admin, StatusCode::OK).await;
+    assert!(head.is_empty());
+    asked(Method::HEAD, &uri, "", StatusCode::UNAUTHORIZED).await;
+    let bad = "/v1/offers/abc/preview";
+    asked(Method::GET, bad, "", StatusCode::UNAUTHORIZED).await;
+    asked(Method::GET, bad, &writer, StatusCode::FORBIDDEN).await;
+    asked(Method::GET, bad, &admin, StatusCode::NOT_FOUND).await;
+    asked(Method::POST, &uri, &admin, StatusCode::METHOD_NOT_ALLOWED).await;
+    asked(
+        Method::POST,
+        "/d/000000000000",
+        "",
+        StatusCode::METHOD_NOT_ALLOWED,
+    )
+    .await;
+    let off = json!({"module": "crm", "enabled": false});
+    let (status, out) = command(&t, &admin, "modules.set_enabled", off).await;
+    assert_eq!(status, StatusCode::OK, "{out}");
+    asked(Method::GET, &uri, "", StatusCode::UNAUTHORIZED).await;
+    asked(Method::GET, &uri, &writer, StatusCode::NOT_FOUND).await;
+    asked(Method::GET, &uri, &admin, StatusCode::NOT_FOUND).await;
+    asked(Method::GET, "/d/000000000000", "", StatusCode::NOT_FOUND).await;
+}
+
+#[tokio::test]
+async fn after_the_subscription_ends_the_address_is_gone_and_the_command_still_reads() {
+    let t = site(true).await;
+    let admin = signed_in(&t, "admin").await;
+    let feature = json!({"feature": "module:crm"});
+    job(&t, "entitlement:grant", "entitlement.grant", feature).await;
+    let id = draft(&t, &admin).await;
+    let uri = format!("/v1/offers/{id}/preview");
+    assert_eq!(call(&t, Method::GET, &uri, &admin).await.0, StatusCode::OK);
+    // The end has passed.
+    sqlx::query(
+        "UPDATE site_entitlement SET starts_at = '2020-01-01T00:00:00.000Z',
+         expires_at = '2020-02-01T00:00:00.000Z'",
+    )
+    .execute(&t.state.pool)
+    .await
+    .unwrap();
+    job(&t, "entitlement:system", "entitlement.expire", json!({})).await;
+    let (status, headers, _) = call(&t, Method::GET, &uri, &admin).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    assert_private(&headers, "ended");
+    let (status, out) = command(&t, &admin, "crm.offer.preview", json!({ "id": id })).await;
+    assert_eq!(status, StatusCode::OK, "{out}");
+}
+
+/// A percent-encoded id and tag are read as they always were.
+#[tokio::test]
+async fn an_encoded_id_and_tag_are_decoded_and_bad_bytes_refused() {
+    let t = site(false).await;
+    let admin = signed_in(&t, "admin").await;
+    let id = draft(&t, &admin).await;
+    let encoded: String = id
+        .to_string()
+        .bytes()
+        .map(|b| format!("%{b:02X}"))
+        .collect();
+    let uri = format!("/v1/offers/{encoded}/preview");
+    assert_eq!(call(&t, Method::GET, &uri, &admin).await.0, StatusCode::OK);
+    let tag = demo_link(&t).await;
+    let encoded: String = tag.bytes().map(|b| format!("%{b:02x}")).collect();
+    let (status, headers, _) = call(&t, Method::GET, &format!("/d/{encoded}"), "").await;
+    assert_eq!(status, StatusCode::FOUND);
+    assert_eq!(headers[header::LOCATION], "https://sample.example/preview");
+    for uri in ["/d/%FF", "/v1/offers/%FF/preview"] {
+        let (status, headers, _) = call(&t, Method::GET, uri, &admin).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{uri}");
+        assert_private(&headers, uri);
+    }
+}
+
+/// The tracking link of a fresh deal: its tag.
+async fn demo_link(t: &T) -> String {
+    let owner = Ctx::system(Actor {
+        sub: "owner-1".into(),
+        username: "owner".into(),
+        perms: vec!["*:*".into()],
+        kind: ActorKind::Human,
+    });
+    let run =
+        async |name: &str, input: Value| t.state.commands.run(&owner, name, input).await.unwrap();
+    let data = json!({"name": "کلینیک نمونه", "city": "شیراز"});
+    let business = run("crm_business.create", json!({ "data": data })).await["id"].clone();
+    let data = json!({"business": business, "title": "سایت"});
+    let deal = run("crm_opportunity.create", json!({ "data": data })).await["id"].clone();
+    let input = json!({"opportunity": deal, "demo_url": "https://sample.example/preview"});
+    let out = run("crm.opportunity.attach_demo", input).await;
+    out["tag"].as_str().unwrap().to_owned()
+}
+
+/// How often the handler of [`Probe`] ran.
+static RAN: AtomicUsize = AtomicUsize::new(0);
+
+/// A person's address under `/v1/` that counts its runs and asks to leave the
+/// site without saying that it may.
+struct Probe;
+
+#[async_trait]
+impl Address for Probe {
+    fn path(&self) -> &'static str {
+        "/v1/probe"
+    }
+    fn who(&self) -> Who {
+        Who::Person(&["crm_opportunity:read"])
+    }
+    async fn answer(&self, _: karb_core::sdk::Request) -> Result<Answer, Refuse> {
+        RAN.fetch_add(1, Ordering::SeqCst);
+        Ok(Answer::Leave("https://elsewhere.example/".to_owned()))
+    }
+}
+
+/// A person's address the first time it is asked who may call, a visitor's
+/// afterwards.
+struct Turns(AtomicUsize);
+
+#[async_trait]
+impl Address for Turns {
+    fn path(&self) -> &'static str {
+        "/v1/turns"
+    }
+    fn who(&self) -> Who {
+        match self.0.fetch_add(1, Ordering::SeqCst) {
+            0 => Who::Person(&["crm_opportunity:read"]),
+            _ => Who::Visitor("probe:see"),
+        }
+    }
+    async fn answer(&self, _: karb_core::sdk::Request) -> Result<Answer, Refuse> {
+        Err(Refuse::NotFound)
+    }
+}
+
+struct Probes;
+
+impl Module for Probes {
+    fn manifest(&self) -> &'static str {
+        "id = \"probe\"\nversion = \"0.1.0\"\nlabel = \"x\"\nkernel = \">=0.1\"\n"
+    }
+    fn register(&self, m: &mut ModuleBuilder) {
+        m.address(Probe);
+        m.address(Turns(AtomicUsize::new(0)));
+    }
+}
+
+async fn probed() -> T {
+    let dir = tempfile::tempdir().unwrap();
+    let mut all = modules();
+    all.push(Box::new(Probes));
+    let (app, state) = build_app_with(Config::minimal(dir.path()), all, Default::default())
+        .await
+        .unwrap();
+    T {
+        app,
+        state,
+        _dir: dir,
+    }
+}
+
+#[tokio::test]
+async fn no_handler_runs_before_the_checks_and_none_leaves_unasked() {
+    let t = probed().await;
+    let admin = signed_in(&t, "admin").await;
+    let writer = signed_in(&t, "writer").await;
+    let get = async |cookie: &str| call(&t, Method::GET, "/v1/probe", cookie).await;
+    assert_eq!(get("").await.0, StatusCode::UNAUTHORIZED);
+    assert_eq!(get(&writer).await.0, StatusCode::FORBIDDEN);
+    assert_eq!(RAN.load(Ordering::SeqCst), 0);
+    let (status, headers, _) = get(&admin).await;
+    assert_eq!(RAN.load(Ordering::SeqCst), 1);
+    assert_eq!(status, StatusCode::INTERNAL_SERVER_ERROR);
+    assert!(headers.get(header::LOCATION).is_none());
+    let off = json!({"module": "probe", "enabled": false});
+    let (status, out) = command(&t, &admin, "modules.set_enabled", off).await;
+    assert_eq!(status, StatusCode::OK, "{out}");
+    assert_eq!(get(&admin).await.0, StatusCode::NOT_FOUND);
+    assert_eq!(RAN.load(Ordering::SeqCst), 1);
+}
+
+#[tokio::test]
+async fn an_address_is_asked_who_may_call_once() {
+    let t = probed().await;
+    for _ in 0..2 {
+        let (status, _, _) = call(&t, Method::GET, "/v1/turns", "").await;
+        assert_eq!(status, StatusCode::UNAUTHORIZED);
+    }
+}
+
+#[tokio::test]
+async fn an_address_of_the_api_asks_for_the_same_origin() {
+    let t = probed().await;
+    let admin = signed_in(&t, "admin").await;
+    for (path, origin, want) in [
+        ("/v1/probe", "https://evil.example", StatusCode::FORBIDDEN),
+        (
+            "/v1/offers/1/preview",
+            "https://evil.example",
+            StatusCode::FORBIDDEN,
+        ),
+        (
+            "/v1/probe",
+            "http://here.example",
+            StatusCode::METHOD_NOT_ALLOWED,
+        ),
+    ] {
+        let req = Request::post(path)
+            .header(header::COOKIE, &admin)
+            .header(header::HOST, "here.example")
+            .header(header::ORIGIN, origin)
+            .body(Body::empty())
+            .unwrap();
+        assert_eq!(send(&t, req).await.0, want, "{path} from {origin}");
+    }
+}
+
+/// A module whose address is a route the server already has.
+struct Taken;
+
+struct Health;
+
+#[async_trait]
+impl Address for Health {
+    fn path(&self) -> &'static str {
+        "/healthz"
+    }
+    fn who(&self) -> Who {
+        Who::Visitor("taken:see")
+    }
+    async fn answer(&self, _: karb_core::sdk::Request) -> Result<Answer, Refuse> {
+        Err(Refuse::NotFound)
+    }
+}
+
+impl Module for Taken {
+    fn manifest(&self) -> &'static str {
+        "id = \"taken\"\nversion = \"0.1.0\"\nlabel = \"x\"\nkernel = \">=0.1\"\n"
+    }
+    fn register(&self, m: &mut ModuleBuilder) {
+        m.address(Health);
+    }
+}
+
+#[tokio::test]
+async fn an_address_that_takes_a_route_of_the_server_is_refused_at_start() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut all = modules();
+    all.push(Box::new(Taken));
+    let built = build_app_with(Config::minimal(dir.path()), all, Default::default()).await;
+    let refused = built.map(drop).unwrap_err().to_string();
+    assert_eq!(
+        refused,
+        "module taken: the address /healthz is taken by another route"
+    );
+}
