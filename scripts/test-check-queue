@@ -256,6 +256,7 @@ is "and waits while its own deploy is red" "$(ONLY=$landed GATE=failure q export
 foreign=$(git commit-tree "$same^{tree}" -p "$(git rev-parse origin/dev)" -m foreign)
 git push -q -f origin "$foreign:refs/heads/train/v13"
 is "a version without the maker's commit is told why" "$(q shop | grep -c "is not in it: merge that commit in")" 1
+is "and queue-status says it to whoever pushed it" "$(status train/v13 --wait | grep -c "merge that commit in, never amend it")" 1
 git push -q origin ":refs/heads/train/v13" ":refs/heads/try/same"
 
 # The branch goes away while its piece fails: the machine goes on.
@@ -276,10 +277,10 @@ git push -q origin ":refs/heads/try/big"
 
 # One run at a time in a work folder.
 version try/room room
-mkdir -p "$t/work-m8/busy" && echo $$ >"$t/work-m8/busy/pid"
+mkdir -p "$t/work-m8/busy" && { echo $$ && ps -o lstart= -p $$; } >"$t/work-m8/busy/pid"
 is "nothing is taken while another run works in the folder" "$(q m8 a | grep -c "another run works in\|nothing to do")" 2
-echo 999999999 >"$t/work-m8/busy/pid"
-q m8 a >/dev/null; is "a run that is gone holds nothing" "$(last)" "m8 without-leads"
+{ echo $$ && echo "Thu Jan  1 00:00:00 1970"; } >"$t/work-m8/busy/pid"
+q m8 a >/dev/null; is "a number that belongs to another program now holds nothing" "$(last)" "m8 without-leads"
 git push -q origin ":refs/heads/try/room"
 # The real check-share, two at the same moment: one works, the other is refused.
 mkdir "$t/tools" && printf '#!/bin/sh\nsleep 2\necho head; echo "x 1 1 1048576 1 /"\n' >"$t/tools/df" && chmod +x "$t/tools/df"

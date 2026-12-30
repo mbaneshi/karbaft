@@ -70,9 +70,17 @@ while true; do
 	echo "$branch ${head:0:9} tree ${tree:0:9}: $done_n of $(wc -l <<<"$all") parts green"
 	if [ -n "$red" ]; then
 		printf '%s' "$red" | sed '/^$/d'
+		echo "No machine runs a red part again on the same files: push a repair. If it is red by chance, its cause has to be shown, then ask for the part by hand."
 		exit 1
 	fi
 	[ -n "$left" ] || { echo "ALL GREEN: $(wc -l <<<"$all") parts; GitHub's deploy and boundary are asked at the merge${moved:+; $moved: take dev in and run it again before you hand over}"; exit; }
+	# The queue takes nothing of a version that has a maker's files without their commit.
+	first=$(git for-each-ref --sort=committerdate --count=1 --format='%(refname)' refs/remotes/status/claim/)
+	[ -z "$first" ] || first=$(git cat-file blob "$first:results/claim" | sed -n 's/^commit=//p')
+	if [[ $branch == train/* ]] && [ -n "$first" ] && ! git merge-base --is-ancestor "$first" "$head" 2>/dev/null; then
+		echo "it has the files of ${first:0:9}, which was taken first and is not in it: no machine takes it; merge that commit in, never amend it"
+		exit 3
+	fi
 	if [ -n "$moved" ]; then
 		echo "$moved: no machine takes it further; take dev in and push again"
 		exit 3
