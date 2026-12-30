@@ -14,6 +14,7 @@ In a checkout where `git merge` has stopped, `scripts/join-counts`:
 2. counts on the joined tree with the guards as they are. No side's number is taken (two sides that both lowered a number give a third). `UPDATE_LEAVES=1 scripts/boundary-check` writes the table. A constant in conflict is first given a number no guard can count, so the guard's own message about it ("N, 7000001 listed") says what it counts, and N is written.
 3. joins the lists of files three ways, row by row, from the three versions git kept: HEAD's list, without what the other side took out, with what it put in, each new file after the one it follows on the side that added it. A file is never put into a row by guessing.
 4. is red, and puts every file back as the merge left it, when a guarded number of the joined tree is
+   - new on one side only (a guard or a row the other side does not have) and not exactly what that side wrote. Exactly that number passes: it has no other side to be above, and the guard holds it to what it counts in step 5; or
    - above both parents' numbers (it prints both and the joined one): 13's rule, a rise needs its own `Raises:` line and the founder; or
    - above HEAD's number plus what the joined branch declared for it since it left HEAD's history: 5's rule. It says by how much and which branch.
 5. runs `scripts/boundary-check` once more without `UPDATE_LEAVES`. Anything but green is red, files put back: a red guard is a finding about the join, and a guard that was not built or did not run has counted nothing. `scripts/boundary-check` prints `FAIL name` for a red guard but only an error and exit 1 for one that rustc cannot build, or when rustc is missing; so the script trusts a run only when every guard it lists answered `ok` or `FAIL` and the exit code agrees. The first run, with the made-up numbers, may be red only through the guards of the constants in conflict. Red too when a guard does not say its count, or when a number both sides have is missing from what was written.
@@ -30,7 +31,7 @@ No counter and no guard is changed; the script only calls them. It needs `rustc`
 
 ## The test
 
-`scripts/test-join-counts` makes a throwaway copy of the checkout and six joins, counted by the real guards (about a minute here), 24 checks:
+`scripts/test-join-counts` makes a throwaway copy of the checkout and seven joins, counted by the real guards (about a minute here), 28 checks:
 
 | Join | Made up | Expected, and so it is |
 |---|---|---|
@@ -40,6 +41,9 @@ No counter and no guard is changed; the script only calls them. It needs `rustc`
 | above both parents | both add lines, 3 and 5, and declare them | exit 1; both parents' numbers and the joined one are printed; every file as the merge left it |
 | the lists of files | each branch adds a new file to the row "Stays: kernel" | exit 0; both files stand in that row and in no other; the guards are green |
 | a guard that cannot be built | the join before, only `LEAVES.md` in conflict, the guards' programs deleted and rustc out of `PATH` | exit 1; "a guard was not built or did not run"; every file as the merge left it |
+| a constant only one side brings | one branch adds a guard with its own constant, both move the circle | exit 0; the constant is what its branch wrote; the circle is the third number; the guards are green |
+
+The seventh is 13's finding at the join of v0.18.53 (30 December): `leads` brought a new constant, `OLD_CREATION_HOOKS = 19`, and the script read it as a rise from 0 and refused the join. With the script as it was, the seventh join is red.
 
 The sixth is 7's finding: before the repair the script said "counted on the joined tree and written", exit 0, with HEAD's old numbers. With the old behaviour planted back, the sixth join is red in all three of its checks.
 

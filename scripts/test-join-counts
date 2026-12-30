@@ -16,6 +16,8 @@ counted by the real guards (scripts/boundary-check; no cargo, about a minute).
    above either side's, so it is red and prints both.
 5. the lists of files: each branch adds a new file to the same row; both stand in that
    row afterwards, each where its branch put it.
+7. a constant only one side brings: one branch adds a guard with its own constant;
+   it is no rise from nothing, and passes as that branch wrote it.
 6. a guard that cannot be built: the same join, only LEAVES.md in conflict, with the
    guards' programs gone and rustc out of PATH; scripts/boundary-check then prints no
    FAIL line, only an exit code; join-counts is red and writes nothing.
@@ -48,13 +50,10 @@ def expect(case, what, good):
 
 
 def counted(w):
-    out = {}
-    for path in (jc.ARCH, jc.LEAVES):
-        out.update(jc.numbers(open(os.path.join(w, path), encoding="utf-8").read(), path))
-    return out
+    return jc.all_numbers(lambda path: open(os.path.join(w, path), encoding="utf-8").read())
 
 
-def side(w, name, lines, declare, code=False, new=False):
+def side(w, name, lines, declare, code=False, new=False, guard=False):
     """A branch `name` from `base` that adds `lines` lines to the kernel (takes them out
     when negative; in a new file when `new`), with its numbers counted."""
     sh("git", "checkout", "-q", "-b", name, "base", cwd=w)
@@ -81,6 +80,11 @@ def side(w, name, lines, declare, code=False, new=False):
             else:
                 kept.append(line)
         open(path, "w", encoding="utf-8").write("\n".join(kept))
+    if guard:
+        # A new guard with its own constant, as a branch brings one.
+        with open(os.path.join(w, jc.DEBT), "a", encoding="utf-8") as f:
+            f.write('\nconst MADE_UP_GUARD: usize = 2;\n\n#[test]\nfn made_up_may_only_fall() {\n'
+                    '    hold("made up", 2, MADE_UP_GUARD, "nothing");\n}\n')
     if lines > 0:
         # The kernel's own line budget wants a claim; it is no leave for the numbers joined here.
         with open(os.path.join(w, "crates/core/line-budget", f"test-{name}.txt"), "w") as f:
@@ -190,6 +194,17 @@ def main():
         expect("5", "the guards are green on the joined tree", (lambda c: c[0] == [] and c[3])(jc.check(w, False)))
         sh("git", "merge", "--abort", cwd=w)
 
+        print("7. a constant only one side brings")
+        side(w, "seven-a", -2, True)
+        side(w, "seven-b", -1, True, guard=True)
+        r, same = join(w, "7", "seven-a", "seven-b")
+        now = counted(w)
+        expect("7", f"exit 0 (was {r.returncode}): {(r.stdout.strip() or r.stderr.strip())[:200]}", r.returncode == 0)
+        expect("7", "the new constant is what its branch wrote", now.get("MADE_UP_GUARD") == 2)
+        expect("7", f"{jc.CIRCLE} is the base's {base[jc.CIRCLE]} - 3", now.get(jc.CIRCLE) == base[jc.CIRCLE] - 3)
+        expect("7", "the guards are green on the joined tree", (lambda c: c[0] == [] and c[3])(jc.check(w, False)))
+        sh("git", "merge", "--abort", cwd=w)
+
         print("6. a guard that cannot be built")
         # Only LEAVES.md is in conflict, the guards' programs are gone and rustc is not to
         # be found: scripts/boundary-check then prints no FAIL line, only an exit code.
@@ -208,7 +223,7 @@ def main():
     if failed:
         print("\ntest-join-counts: FAIL\n  " + "\n  ".join(failed))
         return 1
-    print("\ntest-join-counts: ok, six joins")
+    print("\ntest-join-counts: ok, seven joins")
     return 0
 
 

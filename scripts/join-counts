@@ -28,6 +28,9 @@ when the other side changed it against the base; a row the other side added or r
 
 It stops RED, and puts every file back as the merge left it, when a guarded number of
 the joined tree is
+  - new on one side only (a guard or a row the other side does not have) and not
+    exactly what that side wrote; exactly that number passes, it has no other side
+    to be above; or
   - above both parents' numbers (both are printed with it): a rise needs its own
     `Raises:` line and the founder, not a script; or
   - above HEAD's number plus what the joined branches declared for it since they left
@@ -368,6 +371,14 @@ def main():
     said_by = {b: declared("HEAD", b) for b in joined}
     over = []
     for name, n in sorted(now.items()):
+        # A number only one side brings (a new guard, a new row of HEAD's) has no other
+        # side to be above. It passes when it is exactly what that side wrote; the guard,
+        # run in step 4, holds it to what it counts.
+        brought = [side[name] for side in [parent, *others.values()] if name in side]
+        if len(brought) < 1 + len(joined):
+            if n not in brought:
+                over.append(f"  {name}: {n} on the joined tree, but the side that brings it wrote {', '.join(map(str, brought)) or 'nothing'}")
+            continue
         sides = [parent.get(name, 0)] + [others[b].get(name, 0) for b in joined]
         if n > max(sides):
             over.append(f"  {name}: {n} on the joined tree, above both parents: {sides[0]} in HEAD, "
