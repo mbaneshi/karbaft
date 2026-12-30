@@ -73,6 +73,7 @@ async fn build(table: SideTable) -> anyhow::Result<(tempfile::TempDir, SqlitePoo
     let owner = create_user(&pool, "owner", &password, "admin").await?;
     let out = Arc::new(Mutex::new(None));
     ModuleRegistry::build(
+        vec![],
         vec![Box::new(Rec(out.clone(), table))],
         pool.clone(),
         &mut Registry::new(),
