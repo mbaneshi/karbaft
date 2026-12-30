@@ -20,6 +20,9 @@ counted by the real guards (scripts/boundary-check; no cargo, about a minute).
    it is no rise from nothing, and passes as that branch wrote it.
 8. a guard's constant taken out: a branch removes a guard and its constant; red and
    named until a commit of that branch says `Removes: NAME: why`, then written.
+9. a join without a conflict that leaves the table behind: one branch takes a line out
+   of a row's file and touches no number; the merge does not stop; the table is counted
+   again all the same and the row written, with a line that says which number moved.
 6. a guard that cannot be built: the same join, only LEAVES.md in conflict, with the
    guards' programs gone and rustc out of PATH; scripts/boundary-check then prints no
    FAIL line, only an exit code; join-counts is red and writes nothing.
@@ -59,12 +62,12 @@ GUARD = ('\nconst MADE_UP_GUARD: usize = 2;\n\n#[test]\nfn made_up_may_only_fall
          '    hold("made up", 2, MADE_UP_GUARD, "nothing");\n}\n')
 
 
-def side(w, name, lines, declare, code=False, new=False, guard=False, base="base", removes=None):
+def side(w, name, lines, declare, code=False, new=False, guard=False, base="base", removes=None, file=None, count=True):
     """A branch `name` from `base` that adds `lines` lines to the kernel (takes them out
     when negative; in a new file when `new`), with its numbers counted."""
     sh("git", "checkout", "-q", "-b", name, base, cwd=w)
     before = counted(w)
-    path = os.path.join(w, FILES[name[-1]])
+    path = os.path.join(w, file or FILES[name[-1]])
     if new:
         made = f"core/made_up_{name[-1]}.rs"
         with open(os.path.join(w, "crates", made.replace("core/", "core/src/")), "w", encoding="utf-8") as f:
@@ -96,7 +99,7 @@ def side(w, name, lines, declare, code=False, new=False, guard=False, base="base
         text = open(debt, encoding="utf-8").read()
         assert GUARD in text
         open(debt, "w", encoding="utf-8").write(text.replace(GUARD, ""))
-    if lines > 0:
+    if lines > 0 and not file:
         # The kernel's own line budget wants a claim; it is no leave for the numbers joined here.
         with open(os.path.join(w, "crates/core/line-budget", f"test-{name}.txt"), "w") as f:
             f.write(f"# made up by scripts/test-join-counts\n+{lines}\n")
@@ -105,6 +108,11 @@ def side(w, name, lines, declare, code=False, new=False, guard=False, base="base
         text = open(path, encoding="utf-8").read().split("\n")
         text[0] = f"{text[0]} ({name} was here)"
         open(path, "w", encoding="utf-8").write("\n".join(text))
+    if not count:
+        # A branch that changed code and left the numbers alone: the guards allow a fall.
+        sh("git", "add", "-A", cwd=w)
+        sh("git", "commit", "-q", "-m", f"{name}\n\nno number touched", cwd=w)
+        return counted(w)
     circle = jc.circle_of(jc.check(w, True)[1])
     arch = os.path.join(w, jc.ARCH)
     text = open(arch, encoding="utf-8").read()
@@ -119,11 +127,11 @@ def side(w, name, lines, declare, code=False, new=False, guard=False, base="base
     return after
 
 
-def join(w, case, a, b, env=None, before=None):
+def join(w, case, a, b, env=None, before=None, stops=True):
     sh("git", "checkout", "-q", a, cwd=w)
     m = sh("git", "merge", "--no-edit", b, cwd=w, ok=True)
-    if m.returncode == 0:
-        sys.exit(f"test-join-counts: {case}: the made-up merge did not stop")
+    if (m.returncode == 0) == stops:
+        sys.exit(f"test-join-counts: {case}: the made-up merge did {'not ' if stops else ''}stop\n{m.stdout}{m.stderr}")
     marks = {p: open(os.path.join(w, p), encoding="utf-8").read() for p in (jc.ARCH, jc.LEAVES)}
     if before:
         before()
@@ -242,6 +250,20 @@ def main():
         expect("8", "the constant is gone and the guards are green", "MADE_UP_GUARD" not in counted(w) and (lambda c: c[0] == [] and c[3])(jc.check(w, False)))
         sh("git", "merge", "--abort", cwd=w)
 
+        print("9. a join without a conflict that leaves the table behind")
+        # One side moves the kernel's numbers and writes them; the other takes a line out
+        # of a server file of the row Booking and touches no number. Nothing conflicts.
+        side(w, "nine-a", -2, True)
+        side(w, "nine-b", -1, False, file="crates/server/src/booking.rs", count=False)
+        r, same = join(w, "9", "nine-a", "nine-b", stops=False)
+        now = counted(w)
+        booking = "leaves:booking:lines"
+        expect("9", f"exit 0 (was {r.returncode}): {(r.stdout.strip() or r.stderr.strip())[:120]}", r.returncode == 0)
+        expect("9", f"the row is counted again: Booking's lines are the base's {base[booking]} - 1 = {now.get(booking)}", now.get(booking) == base[booking] - 1)
+        expect("9", "a line says which number moved", f"LEAVES.md, Booking: lines {base[booking]:,} -> {base[booking] - 1:,}" in r.stdout)
+        expect("9", "written, not committed", sh("git", "status", "--porcelain", "--untracked-files=no", cwd=w).stdout.split() == ["M", jc.LEAVES])
+        sh("git", "checkout", "-q", "--", jc.LEAVES, cwd=w)
+
         print("6. a guard that cannot be built")
         # Only LEAVES.md is in conflict, the guards' programs are gone and rustc is not to
         # be found: scripts/boundary-check then prints no FAIL line, only an exit code.
@@ -260,7 +282,7 @@ def main():
     if failed:
         print("\ntest-join-counts: FAIL\n  " + "\n  ".join(failed))
         return 1
-    print("\ntest-join-counts: ok, eight joins")
+    print("\ntest-join-counts: ok, nine joins")
     return 0
 
 
