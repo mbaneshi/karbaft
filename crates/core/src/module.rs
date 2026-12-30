@@ -117,6 +117,7 @@ pub struct ModuleBuilder {
     subscriptions: Vec<SubscriptionDecl>,
     blocks: Vec<crate::site::ModuleBlock>,
     sources: Vec<crate::site::source::SourceDecl>,
+    once: Vec<[&'static str; 2]>,
 }
 
 /// Builds commands once the entity store exists (they need to write entities).
@@ -136,6 +137,13 @@ impl ModuleBuilder {
             }),
             register: |r| r.register::<G>(),
         });
+    }
+
+    /// at most once: between a module's claim and its finish the server calls the provider one time
+    /// and never repeats it. A send cut short or without a clear answer is told as unclear.
+    /// Both are its own job-only commands; what they say is in `server/send_once.rs`.
+    pub fn sends_once(&mut self, claim: &'static str, finish: &'static str) {
+        self.once.push([claim, finish]);
     }
 
     /// Commands that read and write this module's entities through the store.
@@ -495,6 +503,7 @@ struct ModuleInfo {
     mounts: Vec<AppMount>,
     jobs: Vec<JobDecl>,
     subscriptions: Vec<SubscriptionDecl>,
+    once: Vec<[&'static str; 2]>,
     inbox: Vec<Arc<dyn InboxSource>>,
 }
 
@@ -872,6 +881,7 @@ impl ModuleRegistry {
                 subscriptions: Vec::new(),
                 blocks: Vec::new(),
                 sources: Vec::new(),
+                once: Vec::new(),
             };
             module.register(&mut builder);
             check_pages(&builder, &mut claimed)?;
@@ -1024,6 +1034,7 @@ impl ModuleRegistry {
                 store.clone(),
                 manifest.id.clone(),
                 entities.clone(),
+                caps.clone(),
             );
             let mut inbox: Vec<Arc<dyn InboxSource>> = Vec::new();
             for build in builder.waiting {
@@ -1044,12 +1055,18 @@ impl ModuleRegistry {
             for build in builder.readiness {
                 owner.add_readiness(&manifest.id, build(db.clone()))?;
             }
+            let own = ready.len();
             let with_db = builder.db_commands.into_iter();
             ready.extend(with_db.map(|build| guarded(build(db.clone()))));
             for f in &builder.store_commands {
                 ready.extend(f(&store, &entities).into_iter().map(guarded));
             }
             ready.extend(builder.commands.into_iter().map(guarded));
+            for name in builder.once.iter().flatten() {
+                let mut mine = ready[own..].iter().filter(|c| c.name() == *name);
+                let locked = mine.any(|c| c.callers() == Caller::JOBS);
+                ensure!(locked, "{}: {name}: not a job's command", manifest.id);
+            }
             let mut settings = Vec::new();
             for s in builder.settings {
                 (s.register)(settings_registry);
@@ -1083,6 +1100,7 @@ impl ModuleRegistry {
                 mounts: builder.mounts,
                 jobs: builder.jobs,
                 subscriptions: builder.subscriptions,
+                once: builder.once,
                 inbox,
             });
         }
@@ -1284,6 +1302,11 @@ impl ModuleRegistry {
         let m = self.parts();
         m.flat_map(|m| m.jobs.iter().map(|j| (m.manifest.id.clone(), *j)))
             .collect()
+    }
+
+    /// Every module's `[claim, finish]` pairs ([`ModuleBuilder::sends_once`]).
+    pub fn sends_once(&self) -> Vec<[&'static str; 2]> {
+        self.parts().flat_map(|m| m.once.iter().copied()).collect()
     }
 
     /// Every module's subscriptions as `(module, subscription)`, like

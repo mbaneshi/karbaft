@@ -1,19 +1,13 @@
 //! The week plan (#388): which post goes to which channel on which day. A
 //! plan sends nothing: the day arrives and the post waits for a person.
 //! A day is stored as an ISO date and shown in Jalali by the panel.
-//!
-//! **Called by the server** (`karb-server`'s `content_plan.rs`), which still
-//! registers the four commands. A module cannot do two things they need: log
-//! an event with its values, and know whether the site has a bot. The server
-//! gives the connection, the site's day and the answer about the bot, and
-//! writes the [`Change`] it gets back to the event log in the same
-//! transaction. Everything else about the plan is here.
 
 use crate::{POST, StoredPost, bale_handle, invalid, other, stored_post, stored_posts};
-use chrono::{Datelike, Duration, NaiveDate};
+use chrono::{Datelike, Duration, NaiveDate, TimeZone};
 use karb_core::sdk::sqlx::{self, SqliteConnection};
-use karb_core::sdk::to_db;
-use karb_core::sdk::{CommandError, Ctx, Value, json};
+use karb_core::sdk::{
+    Audit, Autonomy, Command, CommandError, Ctx, Db, Tx, Value, async_trait, json, to_db, zone_in,
+};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
@@ -69,12 +63,14 @@ pub struct WeekInput {
 
 /// What a write did: its event, with the values before and after, and what
 /// the command answers.
-pub struct Change {
-    pub id: String,
-    pub event: &'static str,
-    pub before: Option<Value>,
-    pub after: Option<Value>,
-    pub answer: Value,
+struct Change {
+    id: String,
+    event: &'static str,
+    /// The names of the values in `before` and `after`.
+    changed: &'static [&'static str],
+    before: Option<Value>,
+    after: Option<Value>,
+    answer: Value,
 }
 
 /// A planned post, its text as it is now.
@@ -144,9 +140,14 @@ fn date(text: &str) -> Result<NaiveDate, CommandError> {
 
 /// The plan, on the caller's connection and transaction. `today` is the day
 /// in the site's time zone.
-pub struct Plan<'a> {
-    pub conn: &'a mut SqliteConnection,
-    pub today: NaiveDate,
+struct Plan<'a> {
+    conn: &'a mut SqliteConnection,
+    today: NaiveDate,
+}
+
+/// The site's day, in the zone the database holds.
+fn today<Z: TimeZone>(ctx: &Ctx, zone: &Z) -> NaiveDate {
+    ctx.clock.now().with_timezone(zone).date_naive()
 }
 
 impl Plan<'_> {
@@ -174,7 +175,7 @@ impl Plan<'_> {
     }
 
     /// Puts a post on a channel on a day. A post stands in the plan once per channel.
-    pub async fn add(&mut self, ctx: &Ctx, input: &AddInput) -> Result<Change, CommandError> {
+    async fn add(&mut self, ctx: &Ctx, input: &AddInput) -> Result<Change, CommandError> {
         let day = self.day(&input.day)?;
         let channel = input.channel.name();
         let post = stored_post(self.conn, &input.post_id).await?;
@@ -206,6 +207,7 @@ impl Plan<'_> {
         .map_err(other)?;
         Ok(Change {
             event: "content_plan.created",
+            changed: &["channel", "day", "post_id"],
             before: None,
             after: Some(json!({"post_id": input.post_id, "channel": channel, "day": day})),
             answer: json!({"id": id, "day": day}),
@@ -214,7 +216,7 @@ impl Plan<'_> {
     }
 
     /// Moves a planned post to another day, today or later.
-    pub async fn set_day(&mut self, input: &MoveInput) -> Result<Change, CommandError> {
+    async fn set_day(&mut self, input: &MoveInput) -> Result<Change, CommandError> {
         let day = self.day(&input.day)?;
         let was = self.planned("id = ?", &[&input.id]).await?;
         let (_, _, was) = was.ok_or(CommandError::EntityNotFound)?;
@@ -227,6 +229,7 @@ impl Plan<'_> {
         Ok(Change {
             id: input.id.clone(),
             event: "content_plan.moved",
+            changed: &["day"],
             before: Some(json!({"day": was})),
             after: Some(json!({"day": day})),
             answer: json!({"id": input.id, "day": day}),
@@ -234,7 +237,7 @@ impl Plan<'_> {
     }
 
     /// Takes a post out of the plan. The post and what was already sent stay.
-    pub async fn cancel(&mut self, input: &CancelInput) -> Result<Change, CommandError> {
+    async fn cancel(&mut self, input: &CancelInput) -> Result<Change, CommandError> {
         let was = self.planned("id = ?", &[&input.id]).await?;
         let (post_id, channel, day) = was.ok_or(CommandError::EntityNotFound)?;
         sqlx::query("DELETE FROM content_plan WHERE id = ?")
@@ -245,6 +248,7 @@ impl Plan<'_> {
         Ok(Change {
             id: input.id.clone(),
             event: "content_plan.cancelled",
+            changed: &["channel", "day", "post_id"],
             before: Some(json!({"post_id": post_id, "channel": channel, "day": day})),
             after: None,
             answer: json!({"id": input.id}),
@@ -272,7 +276,7 @@ impl Plan<'_> {
 
     /// One week of the plan, Saturday first, with what was missed and the
     /// posts that can be planned. `bot`: whether this site can send to Bale.
-    pub async fn week(&mut self, input: &WeekInput, bot: bool) -> Result<Value, CommandError> {
+    async fn week(&mut self, input: &WeekInput, bot: bool) -> Result<Value, CommandError> {
         let asked = input.day.as_deref().map_or(Ok(self.today), date)?;
         // Days since Saturday.
         let back = (asked.weekday().num_days_from_monday() + 2) % 7;
@@ -320,5 +324,114 @@ impl Plan<'_> {
             "handle": handle,
             "bot": bot,
         }))
+    }
+}
+
+/// Logs the change on its own transaction, commits and answers.
+async fn finish(mut tx: Tx, ctx: &Ctx, c: Change) -> Result<Value, CommandError> {
+    let audit = Audit {
+        entity_type: "content_plan",
+        entity_id: &c.id,
+        event: c.event,
+        changed: c.changed,
+    };
+    let words = &["site", "bale"];
+    tx.audit_values(ctx, audit, c.before, c.after, words)
+        .await?;
+    tx.commit().await?;
+    Ok(c.answer)
+}
+
+pub(crate) struct Add {
+    pub db: Db,
+}
+
+#[async_trait]
+impl Command for Add {
+    const NAME: &'static str = "content.plan.add";
+    const DESCRIPTION: &'static str = "Plan one post for one channel on one day. Nothing is sent: on that day it waits for a person. A post stands in the plan once per channel.";
+    const PERMISSION: &'static str = "content:publish";
+    const AUTONOMY: Autonomy = Autonomy::Never;
+    type Input = AddInput;
+    type Output = Value;
+
+    async fn execute(&self, ctx: &Ctx, input: AddInput) -> Result<Value, CommandError> {
+        let mut tx = self.db.write(Self::NAME).await?;
+        let zone = zone_in(tx.conn()).await.map_err(CommandError::Other)?;
+        let today = today(ctx, &zone);
+        let conn = tx.conn();
+        let change = Plan { conn, today }.add(ctx, &input).await?;
+        finish(tx, ctx, change).await
+    }
+}
+
+pub(crate) struct Move {
+    pub db: Db,
+}
+
+#[async_trait]
+impl Command for Move {
+    const NAME: &'static str = "content.plan.move";
+    const DESCRIPTION: &'static str = "Move a planned post to another day, today or later.";
+    const PERMISSION: &'static str = "content:publish";
+    const AUTONOMY: Autonomy = Autonomy::Never;
+    type Input = MoveInput;
+    type Output = Value;
+
+    async fn execute(&self, ctx: &Ctx, input: MoveInput) -> Result<Value, CommandError> {
+        let mut tx = self.db.write(Self::NAME).await?;
+        let zone = zone_in(tx.conn()).await.map_err(CommandError::Other)?;
+        let today = today(ctx, &zone);
+        let conn = tx.conn();
+        let change = Plan { conn, today }.set_day(&input).await?;
+        finish(tx, ctx, change).await
+    }
+}
+
+pub(crate) struct Cancel {
+    pub db: Db,
+}
+
+#[async_trait]
+impl Command for Cancel {
+    const NAME: &'static str = "content.plan.cancel";
+    const DESCRIPTION: &'static str =
+        "Take a post out of the plan. The post and what was already sent stay.";
+    const PERMISSION: &'static str = "content:publish";
+    const AUTONOMY: Autonomy = Autonomy::Never;
+    type Input = CancelInput;
+    type Output = Value;
+
+    async fn execute(&self, ctx: &Ctx, input: CancelInput) -> Result<Value, CommandError> {
+        let mut tx = self.db.write(Self::NAME).await?;
+        let zone = zone_in(tx.conn()).await.map_err(CommandError::Other)?;
+        let today = today(ctx, &zone);
+        let conn = tx.conn();
+        let change = Plan { conn, today }.cancel(&input).await?;
+        finish(tx, ctx, change).await
+    }
+}
+
+pub(crate) struct Week {
+    pub db: Db,
+}
+
+#[async_trait]
+impl Command for Week {
+    const NAME: &'static str = "content.plan.week";
+    const DESCRIPTION: &'static str = "One week of the plan, Saturday first, with what was missed and the posts that can be planned. People only.";
+    const PERMISSION: &'static str = "content:publish";
+    const AUTONOMY: Autonomy = Autonomy::Never;
+    type Input = WeekInput;
+    type Output = Value;
+
+    async fn execute(&self, ctx: &Ctx, input: WeekInput) -> Result<Value, CommandError> {
+        let mut read = self.db.read().await?;
+        let zone = zone_in(read.conn()).await.map_err(CommandError::Other)?;
+        let today = today(ctx, &zone);
+        let conn = read.conn();
+        Plan { conn, today }
+            .week(&input, self.db.has("messenger"))
+            .await
     }
 }
