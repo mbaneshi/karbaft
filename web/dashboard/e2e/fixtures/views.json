@@ -2815,14 +2815,16 @@
             "enum": [
               "s",
               "m",
-              "l"
+              "l",
+              "xl"
             ],
             "type": "string",
             "x-label": "فاصله",
             "x-labels": [
               "کم",
               "میانه",
-              "زیاد"
+              "زیاد",
+              "خیلی زیاد"
             ]
           },
           "label": {
@@ -2833,13 +2835,17 @@
             "default": "card",
             "enum": [
               "card",
-              "wide"
+              "figure",
+              "wide",
+              "chart"
             ],
             "type": "string",
             "x-label": "کمینهٔ پهنا",
             "x-labels": [
               "کارت",
-              "پهن"
+              "رقم",
+              "پهن",
+              "نمودار"
             ]
           }
         },
