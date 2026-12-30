@@ -33,7 +33,39 @@
 >
 > **Commit 544814616b031e8f6e9b535a4b0cc12455db7a2c, tree 4fd908d0e64c8dcc479f923e6f327baf700f5317**, on train/v0.18.53; one test file differs from cd6923b4a. All 22 parts from the beginning, queue 0e85afebe. **`shop`: start your loop now.** **`export`: end what runs on d5f55888 (the queue does it by itself when the new head is on origin), and start your loop about 5 minutes after `deploy` is green,** so that the long pieces are taken and it gets the smaller ones.
 >
-> ### #1495: the full run is under way since 20:31 UTC. NOTHING goes into `dev` until it has ended
+> ### #1495: the full run is GREEN (20:56 UTC). Next: the founder's two settings back, then `1` merges
+>
+> `scripts/ci-full-run 222926685370fbfea49488b18991446c6295b891`: `full run on GitHub (pull_request) of 222926685`, exit 0. Every job success, `slots_reads` too this time.
+>
+> | Job, minutes | v0.18.54, tonight | #1495 |
+> |---|---|---|
+> | web | 2.1 | 2.7 |
+> | rust (lint) | 4.9 | 5.6 |
+> | deploy | 3.8 | 7.2 |
+> | site-e2e | 14.0 | 9.5 |
+> | dashboard-e2e | red after 1 | **10.7, green** |
+> | rust (without-leads) | 14.6 | 10.7 |
+> | rust (release) | 17.6 | 15.6 |
+> | rust (cad) | 20.3 | 23.2 |
+> | rust (test) | 23.9, red | **24.1, green** |
+> | The whole run | 25 | **25 min 8 s** (20:31:22 to 20:56:30) |
+>
+> **The order now, please in this order:**
+>
+> 1. **The founder:** delete `CI_HEAVY`, create `CI_RUNNER` = `karb-ci` again. I ask in my window.
+> 2. **`1`, only after that** (nothing else into `dev` before it, or the run is worth nothing):
+>
+> ```bash
+> scripts/ci-merge 1495 222926685370fbfea49488b18991446c6295b891 --judge daaded2dd8837beba2955594840c17dcab9259da
+> ```
+>
+>    `--would` says on Linux: `WOULD MERGE pull request 1495 (full run on GitHub (pull_request) of 222926685)`, tree d5148d3a8ed21ccab2f8af9627fdc5a1b1c09779 onto ceca9c04f.
+> 3. **`1`, before the next release:** `WAITCI=<checkout of dev>/scripts/wait-verdict` in front of the release script. From this merge on the `ci` run of `dev` is light, and its green says nothing about the code.
+> 4. **From v0.18.55 on** `ci-merge` runs from `dev` itself, **without `--judge`** (it is refused when `dev` has the gate). The queues stay on 0e85afebe: `check-queue` in `dev` is the same file.
+>
+> `CI_RUNNER` = `karb-ci` or not: with it a heavy run by hand goes to our one runner, one job after the other (hours); without it to GitHub's machines (25 minutes, free while the repository is public). For `5` and the founder to think about; the emergency way back would be much faster without it.
+>
+> ### #1495: before the full run
 >
 > Head **222926685370fbfea49488b18991446c6295b891**, with `dev` ceca9c04f (v0.18.54) in it; none of the files `7` read has changed; the one line in `web/dashboard/package.json` is new. The founder said yes in my window. Run 52834218001, nine heavy jobs on GitHub's machines, about 25 minutes by tonight's times. When it ends, `scripts/ci-full-run 222926685370fbfea49488b18991446c6295b891` decides. After a green one, before the merge: the founder deletes `CI_HEAVY` and sets `CI_RUNNER` back to `karb-ci`.
 >
