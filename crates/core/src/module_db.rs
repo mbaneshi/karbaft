@@ -20,6 +20,7 @@ use crate::ctx::Ctx;
 use crate::entity::{EntityDef, EntityStore, ListOrder, create_in, delete_in, update_in};
 use crate::eventlog::{self, NewEvent};
 use crate::records::Records;
+use crate::side_table::SideTable;
 use anyhow::Context;
 use anyhow::anyhow;
 use serde_json::Value;
@@ -151,6 +152,11 @@ impl Read {
         Records::new(&mut self.tx, &self.own)
     }
 
+    /// The row of one of the module's side tables under `key`.
+    pub async fn row(&mut self, t: &SideTable, key: &str) -> Result<Option<Value>, CommandError> {
+        t.row(&mut self.tx, &self.own, key).await
+    }
+
     /// For `sqlx::query(..).fetch_*(read.conn())`.
     pub fn conn(&mut self) -> &mut SqliteConnection {
         &mut self.tx
@@ -219,6 +225,33 @@ impl Tx {
     /// The module's own records, as this transaction sees them.
     pub fn records(&mut self) -> Records<'_> {
         Records::new(&mut self.tx, &self.db.inner.entities)
+    }
+
+    /// The row of one of the module's side tables under `key`.
+    pub async fn row(&mut self, t: &SideTable, key: &str) -> Result<Option<Value>, CommandError> {
+        t.row(&mut self.tx, &self.db.inner.entities, key).await
+    }
+
+    /// Adds a side row; `false` when one of this key is there. Not an event.
+    pub async fn add_row(
+        &mut self,
+        t: &SideTable,
+        key: &str,
+        values: &[(&str, &str)],
+    ) -> Result<bool, CommandError> {
+        t.add(&mut self.tx, &self.db.inner.entities, key, values)
+            .await
+    }
+
+    /// Sets columns of a side row; `false` when there is none. Not an event.
+    pub async fn set_row(
+        &mut self,
+        t: &SideTable,
+        key: &str,
+        values: &[(&str, &str)],
+    ) -> Result<bool, CommandError> {
+        t.set(&mut self.tx, &self.db.inner.entities, key, values)
+            .await
     }
 
     /// Logs one event (hash-chained, with this transaction's command and

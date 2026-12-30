@@ -18,5 +18,8 @@ export const HOME = {
 	sites: (n: number) => (n === 1 ? '1 site' : `${n} sites`),
 	sitesDown: (n: number, down: number) => `${n === 1 ? '1 site' : `${n} sites`}, ${down} not ready`,
 	spent: 'Spent so far',
-	uses: (n: number) => (n === 1 ? '1 use' : `${n} uses`)
+	uses: (n: number) => (n === 1 ? '1 use' : `${n} uses`),
+	sections: { waiting: 'Waiting for a decision', fleet: 'Servers and sites', requests: 'Requests in progress', money: 'Money and usage' },
+	noRequests: 'No request is in progress.',
+	noRequestsText: 'Ready and suspended requests are on "Build a demo".'
 };
