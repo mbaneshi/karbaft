@@ -1,0 +1,81 @@
+   Compiling karb-look v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/qwork/tree/crates/look)
+   Compiling karb-fleet-proto v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/qwork/tree/crates/fleet-proto)
+   Compiling karb-server v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/qwork/tree/crates/server)
+   Compiling karb-docs v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/qwork/tree/crates/docs)
+   Compiling karb-core v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/qwork/tree/crates/core)
+   Compiling karb-agent v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/qwork/tree/crates/agent)
+   Compiling karb-contract v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/qwork/tree/crates/contract)
+   Compiling karb-module-fleet v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/qwork/tree/crates/modules/fleet)
+   Compiling karb-module-knowledge v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/qwork/tree/crates/modules/knowledge)
+   Compiling karb-module-crm v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/qwork/tree/crates/modules/crm)
+   Compiling karb-module-blocks v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/qwork/tree/crates/modules/blocks)
+   Compiling karb-module-faq v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/qwork/tree/crates/modules/faq)
+   Compiling karb-provider-s3 v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/qwork/tree/crates/providers/s3)
+   Compiling karb-provider-openai-compat v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/qwork/tree/crates/providers/openai_compat)
+   Compiling karb-provider-zarinpal v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/qwork/tree/crates/providers/zarinpal)
+   Compiling karb-provider-bale v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/qwork/tree/crates/providers/bale)
+   Compiling karb-provider-kavenegar v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/qwork/tree/crates/providers/kavenegar)
+   Compiling karb-provider-mellipayamak v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/qwork/tree/crates/providers/mellipayamak)
+   Compiling karb-daftar v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/qwork/tree/crates/daftar)
+   Compiling karb-provider-stripe v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/qwork/tree/crates/providers/stripe)
+   Compiling karb-provider-zibal v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/qwork/tree/crates/providers/zibal)
+   Compiling karb-provider-smsgate v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/qwork/tree/crates/providers/smsgate)
+   Compiling karb-provider-ifthenpay v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/qwork/tree/crates/providers/ifthenpay)
+   Compiling karb-engine v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/qwork/tree/crates/engine)
+   Compiling karb-modules v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/qwork/tree/crates/modules/all)
+    Finished `test` profile [unoptimized] target(s) in 2m 15s
+205 programs in 254 processes, 4 at once
+
+===== inbound_work (exit 101)
+
+running 10 tests
+test a_failing_handler_is_retried_until_the_last_attempt_and_then_marked_failed ... ok
+test a_failed_event_run_again_and_succeeding_is_recorded_as_done ... ok
+test a_repeated_event_does_not_make_a_second_job ... ok
+test a_handler_is_told_the_account_of_the_stored_event ... ok
+test a_retried_batch_calls_the_handler_again_with_the_same_row_and_index_so_a_keyed_effect_is_made_once ... ok
+test an_accepted_event_gets_one_job_that_runs_its_handler_once ... FAILED
+test an_event_of_a_kind_nobody_handles_is_done_and_counted ... FAILED
+test an_unreadable_or_emptied_body_fails_at_once_without_retries ... ok
+test processing_twice_runs_the_handler_once ... ok
+test the_failure_view_lists_failed_events_to_an_admin_and_never_shows_a_body ... ok
+
+failures:
+
+---- an_accepted_event_gets_one_job_that_runs_its_handler_once stdout ----
+
+thread 'an_accepted_event_gets_one_job_that_runs_its_handler_once' (32748) panicked at crates/server/tests/inbound_work.rs:191:5:
+event e1 never became done
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+---- an_event_of_a_kind_nobody_handles_is_done_and_counted stdout ----
+
+thread 'an_event_of_a_kind_nobody_handles_is_done_and_counted' (404) panicked at crates/server/tests/inbound_work.rs:191:5:
+event e1 never became done
+
+
+failures:
+    an_accepted_event_gets_one_job_that_runs_its_handler_once
+    an_event_of_a_kind_nobody_handles_is_done_and_counted
+
+test result: FAILED. 8 passed; 2 failed; 0 ignored; 0 measured; 0 filtered out; finished in 14.00s
+
+
+
+1329 passed, 2 failed, 2 ignored in 170 s; the longest:
+      22 s  cli
+      19 s  assistant_parity
+      19 s  language_public
+      16 s  fleet_jobs
+      14 s  inbound_work
+      13 s  kernel_invariants k1_f3_every_command_is_completely_and_atomically_audited::part_5
+      13 s  fleet_demos
+      13 s  node_style
+not passed: inbound_work
+    Finished `test` profile [unoptimized] target(s) in 0.17s
+   Doc-tests karb_server
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
