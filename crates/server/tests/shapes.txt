@@ -1,4 +1,4 @@
-# release: v0.18.35
+# release: v0.18.53
 # The stored shapes of that release, made by tests/names_list.rs.
 block actions
 block actions : object
@@ -842,9 +842,12 @@ config control_room.poll_secs
 config control_room.signing_key_file
 config control_room.stale_after_secs
 config country
+config currency
+config dashboard_languages
 config data_dir
 config end_users
 config end_users.codes_per_hour
+config ifthenpay
 config lane
 config operator
 config operator.name
@@ -858,6 +861,7 @@ config storage.max_small_bytes
 config storage.part_size_bytes
 config storage.s3
 config storage.site_cap_bytes
+config stripe
 config timezone
 config trust_proxy
 config wallet
@@ -1759,6 +1763,295 @@ input channel_profile.update.id required
 input channel_profile.update.version
 input channel_profile.update.version : integer
 input channel_profile.update.version required
+input channels.mark_read
+input channels.mark_read : object
+input channels.mark_read closed
+input channels.mark_read.thread_id
+input channels.mark_read.thread_id : string
+input channels.mark_read.thread_id required
+input channels.reply
+input channels.reply : object
+input channels.reply closed
+input channels.reply.body
+input channels.reply.body : string
+input channels.reply.body required
+input channels.reply.thread_id
+input channels.reply.thread_id : string
+input channels.reply.thread_id required
+input channels.send
+input channels.send : object
+input channels.send closed
+input channels.send.body
+input channels.send.body : string
+input channels.send.body required
+input channels.send.channel
+input channels.send.channel : string
+input channels.send.channel required
+input channels.send.contact_id
+input channels.send.contact_id : string
+input channels.send.contact_id required
+input channels.send.purpose
+input channels.send.purpose : string
+input channels.send.purpose required
+input channels.thread
+input channels.thread : object
+input channels.thread closed
+input channels.thread.thread_id
+input channels.thread.thread_id : string
+input channels.thread.thread_id required
+input channels.threads
+input channels.threads : object
+input channels.threads closed
+input channels.threads.channel
+input channels.threads.channel : null
+input channels.threads.channel : string
+input channels.threads.limit
+input channels.threads.limit : integer
+input channels.threads.limit : null
+input channels.threads.limit minimum 0
+input channels.threads.state
+input channels.threads.state : null
+input channels.threads.state : string
+input channels_message.create
+input channels_message.create : object
+input channels_message.create.data
+input channels_message.create.data : object
+input channels_message.create.data required
+input channels_message.create.data.body
+input channels_message.create.data.body : string
+input channels_message.create.data.body maxLength 4000
+input channels_message.create.data.body required
+input channels_message.create.data.direction
+input channels_message.create.data.direction : string
+input channels_message.create.data.direction required
+input channels_message.create.data.kind
+input channels_message.create.data.kind : string
+input channels_message.create.data.kind required
+input channels_message.create.data.origin
+input channels_message.create.data.origin : string
+input channels_message.create.data.origin required
+input channels_message.create.data.outbox_id
+input channels_message.create.data.outbox_id : null
+input channels_message.create.data.outbox_id : string
+input channels_message.create.data.proposal_id
+input channels_message.create.data.proposal_id : null
+input channels_message.create.data.proposal_id : string
+input channels_message.create.data.provider_ref
+input channels_message.create.data.provider_ref : null
+input channels_message.create.data.provider_ref : string
+input channels_message.create.data.purpose
+input channels_message.create.data.purpose : null
+input channels_message.create.data.purpose : string
+input channels_message.create.data.refused
+input channels_message.create.data.refused : null
+input channels_message.create.data.refused : string
+input channels_message.create.data.thread_id
+input channels_message.create.data.thread_id : string
+input channels_message.create.data.thread_id required
+input channels_message.delete
+input channels_message.delete : object
+input channels_message.delete.id
+input channels_message.delete.id : string
+input channels_message.delete.id required
+input channels_message.delete.version
+input channels_message.delete.version : integer
+input channels_message.delete.version required
+input channels_message.erase
+input channels_message.erase : object
+input channels_message.erase.id
+input channels_message.erase.id : string
+input channels_message.erase.id required
+input channels_message.find
+input channels_message.find : object
+input channels_message.find.limit
+input channels_message.find.limit : integer
+input channels_message.find.limit maximum 50
+input channels_message.find.limit minimum 1
+input channels_message.find.where
+input channels_message.find.where : object
+input channels_message.find.where closed
+input channels_message.find.where.direction
+input channels_message.find.where.direction : boolean
+input channels_message.find.where.direction : number
+input channels_message.find.where.direction : string
+input channels_message.find.where.kind
+input channels_message.find.where.kind : boolean
+input channels_message.find.where.kind : number
+input channels_message.find.where.kind : string
+input channels_message.find.where.origin
+input channels_message.find.where.origin : boolean
+input channels_message.find.where.origin : number
+input channels_message.find.where.origin : string
+input channels_message.read
+input channels_message.read : object
+input channels_message.read.id
+input channels_message.read.id : string
+input channels_message.read.id required
+input channels_message.update
+input channels_message.update : object
+input channels_message.update.data
+input channels_message.update.data : object
+input channels_message.update.data required
+input channels_message.update.data.body
+input channels_message.update.data.body : string
+input channels_message.update.data.body maxLength 4000
+input channels_message.update.data.body required
+input channels_message.update.data.direction
+input channels_message.update.data.direction : string
+input channels_message.update.data.direction required
+input channels_message.update.data.kind
+input channels_message.update.data.kind : string
+input channels_message.update.data.kind required
+input channels_message.update.data.origin
+input channels_message.update.data.origin : string
+input channels_message.update.data.origin required
+input channels_message.update.data.outbox_id
+input channels_message.update.data.outbox_id : null
+input channels_message.update.data.outbox_id : string
+input channels_message.update.data.proposal_id
+input channels_message.update.data.proposal_id : null
+input channels_message.update.data.proposal_id : string
+input channels_message.update.data.provider_ref
+input channels_message.update.data.provider_ref : null
+input channels_message.update.data.provider_ref : string
+input channels_message.update.data.purpose
+input channels_message.update.data.purpose : null
+input channels_message.update.data.purpose : string
+input channels_message.update.data.refused
+input channels_message.update.data.refused : null
+input channels_message.update.data.refused : string
+input channels_message.update.data.thread_id
+input channels_message.update.data.thread_id : string
+input channels_message.update.data.thread_id required
+input channels_message.update.id
+input channels_message.update.id : string
+input channels_message.update.id required
+input channels_message.update.version
+input channels_message.update.version : integer
+input channels_message.update.version required
+input channels_thread.create
+input channels_thread.create : object
+input channels_thread.create.data
+input channels_thread.create.data : object
+input channels_thread.create.data required
+input channels_thread.create.data.account
+input channels_thread.create.data.account : string
+input channels_thread.create.data.address
+input channels_thread.create.data.address : string
+input channels_thread.create.data.address maxLength 64
+input channels_thread.create.data.address minLength 1
+input channels_thread.create.data.address required
+input channels_thread.create.data.assignee
+input channels_thread.create.data.assignee : null
+input channels_thread.create.data.assignee : string
+input channels_thread.create.data.channel
+input channels_thread.create.data.channel : string
+input channels_thread.create.data.channel required
+input channels_thread.create.data.contact_id
+input channels_thread.create.data.contact_id : null
+input channels_thread.create.data.contact_id : string
+input channels_thread.create.data.last_in_at
+input channels_thread.create.data.last_in_at : null
+input channels_thread.create.data.last_in_at : string
+input channels_thread.create.data.last_out_at
+input channels_thread.create.data.last_out_at : null
+input channels_thread.create.data.last_out_at : string
+input channels_thread.create.data.state
+input channels_thread.create.data.state : string
+input channels_thread.create.data.state required
+input channels_thread.create.data.unread
+input channels_thread.create.data.unread : integer
+input channels_thread.create.data.unread minimum 0
+input channels_thread.delete
+input channels_thread.delete : object
+input channels_thread.delete.id
+input channels_thread.delete.id : string
+input channels_thread.delete.id required
+input channels_thread.delete.version
+input channels_thread.delete.version : integer
+input channels_thread.delete.version required
+input channels_thread.erase
+input channels_thread.erase : object
+input channels_thread.erase.id
+input channels_thread.erase.id : string
+input channels_thread.erase.id required
+input channels_thread.find
+input channels_thread.find : object
+input channels_thread.find.limit
+input channels_thread.find.limit : integer
+input channels_thread.find.limit maximum 50
+input channels_thread.find.limit minimum 1
+input channels_thread.find.where
+input channels_thread.find.where : object
+input channels_thread.find.where closed
+input channels_thread.find.where.channel
+input channels_thread.find.where.channel : boolean
+input channels_thread.find.where.channel : number
+input channels_thread.find.where.channel : string
+input channels_thread.find.where.contact_id
+input channels_thread.find.where.contact_id : boolean
+input channels_thread.find.where.contact_id : number
+input channels_thread.find.where.contact_id : string
+input channels_thread.find.where.last_in_at
+input channels_thread.find.where.last_in_at : boolean
+input channels_thread.find.where.last_in_at : number
+input channels_thread.find.where.last_in_at : string
+input channels_thread.find.where.last_out_at
+input channels_thread.find.where.last_out_at : boolean
+input channels_thread.find.where.last_out_at : number
+input channels_thread.find.where.last_out_at : string
+input channels_thread.find.where.state
+input channels_thread.find.where.state : boolean
+input channels_thread.find.where.state : number
+input channels_thread.find.where.state : string
+input channels_thread.find.where.unread
+input channels_thread.find.where.unread : boolean
+input channels_thread.find.where.unread : number
+input channels_thread.find.where.unread : string
+input channels_thread.read
+input channels_thread.read : object
+input channels_thread.read.id
+input channels_thread.read.id : string
+input channels_thread.read.id required
+input channels_thread.update
+input channels_thread.update : object
+input channels_thread.update.data
+input channels_thread.update.data : object
+input channels_thread.update.data required
+input channels_thread.update.data.account
+input channels_thread.update.data.account : string
+input channels_thread.update.data.address
+input channels_thread.update.data.address : string
+input channels_thread.update.data.address maxLength 64
+input channels_thread.update.data.address minLength 1
+input channels_thread.update.data.address required
+input channels_thread.update.data.assignee
+input channels_thread.update.data.assignee : null
+input channels_thread.update.data.assignee : string
+input channels_thread.update.data.channel
+input channels_thread.update.data.channel : string
+input channels_thread.update.data.channel required
+input channels_thread.update.data.contact_id
+input channels_thread.update.data.contact_id : null
+input channels_thread.update.data.contact_id : string
+input channels_thread.update.data.last_in_at
+input channels_thread.update.data.last_in_at : null
+input channels_thread.update.data.last_in_at : string
+input channels_thread.update.data.last_out_at
+input channels_thread.update.data.last_out_at : null
+input channels_thread.update.data.last_out_at : string
+input channels_thread.update.data.state
+input channels_thread.update.data.state : string
+input channels_thread.update.data.state required
+input channels_thread.update.data.unread
+input channels_thread.update.data.unread : integer
+input channels_thread.update.data.unread minimum 0
+input channels_thread.update.id
+input channels_thread.update.id : string
+input channels_thread.update.id required
+input channels_thread.update.version
+input channels_thread.update.version : integer
+input channels_thread.update.version required
 input charges.charge.add
 input charges.charge.add : object
 input charges.charge.add closed
@@ -7447,6 +7740,9 @@ input shop_order.create.data.cancel_reason maxLength 200
 input shop_order.create.data.city
 input shop_order.create.data.city : string
 input shop_order.create.data.city maxLength 60
+input shop_order.create.data.currency
+input shop_order.create.data.currency : string
+input shop_order.create.data.currency maxLength 3
 input shop_order.create.data.delivery
 input shop_order.create.data.delivery : string
 input shop_order.create.data.delivery maxLength 64
@@ -7594,6 +7890,9 @@ input shop_order.intake.data.cancel_reason maxLength 200
 input shop_order.intake.data.city
 input shop_order.intake.data.city : string
 input shop_order.intake.data.city maxLength 60
+input shop_order.intake.data.currency
+input shop_order.intake.data.currency : string
+input shop_order.intake.data.currency maxLength 3
 input shop_order.intake.data.delivery
 input shop_order.intake.data.delivery : string
 input shop_order.intake.data.delivery maxLength 64
@@ -7818,6 +8117,9 @@ input shop_order.update.data.cancel_reason maxLength 200
 input shop_order.update.data.city
 input shop_order.update.data.city : string
 input shop_order.update.data.city maxLength 60
+input shop_order.update.data.currency
+input shop_order.update.data.currency : string
+input shop_order.update.data.currency maxLength 3
 input shop_order.update.data.delivery
 input shop_order.update.data.delivery : string
 input shop_order.update.data.delivery maxLength 64
@@ -9214,6 +9516,84 @@ page style.space_block : string
 page style.space_block = "loose"
 page style.space_block = "normal"
 page style.space_block = "tight"
+page style.span
+page style.span : null
+page style.span : object
+page style.span : string
+page style.span = "1"
+page style.span = "2"
+page style.span = "3"
+page style.span = "4"
+page style.span = "full"
+page style.span closed
+page style.span.base
+page style.span.base : string
+page style.span.base = "1"
+page style.span.base = "2"
+page style.span.base = "3"
+page style.span.base = "4"
+page style.span.base = "full"
+page style.span.base required
+page style.span.desktop
+page style.span.desktop : null
+page style.span.desktop : string
+page style.span.desktop = "1"
+page style.span.desktop = "2"
+page style.span.desktop = "3"
+page style.span.desktop = "4"
+page style.span.desktop = "full"
+page style.span.tablet
+page style.span.tablet : null
+page style.span.tablet : string
+page style.span.tablet = "1"
+page style.span.tablet = "2"
+page style.span.tablet = "3"
+page style.span.tablet = "4"
+page style.span.tablet = "full"
+page style.span_rows
+page style.span_rows : null
+page style.span_rows : object
+page style.span_rows : string
+page style.span_rows = "1"
+page style.span_rows = "2"
+page style.span_rows closed
+page style.span_rows.base
+page style.span_rows.base : string
+page style.span_rows.base = "1"
+page style.span_rows.base = "2"
+page style.span_rows.base required
+page style.span_rows.desktop
+page style.span_rows.desktop : null
+page style.span_rows.desktop : string
+page style.span_rows.desktop = "1"
+page style.span_rows.desktop = "2"
+page style.span_rows.tablet
+page style.span_rows.tablet : null
+page style.span_rows.tablet : string
+page style.span_rows.tablet = "1"
+page style.span_rows.tablet = "2"
+page style.stay
+page style.stay : null
+page style.stay : object
+page style.stay : string
+page style.stay = "off"
+page style.stay = "on"
+page style.stay closed
+page style.stay.base
+page style.stay.base : string
+page style.stay.base = "off"
+page style.stay.base = "on"
+page style.stay.base required
+page style.stay.desktop
+page style.stay.desktop : null
+page style.stay.desktop : string
+page style.stay.desktop = "off"
+page style.stay.desktop = "on"
+page style.stay.tablet
+page style.stay.tablet : null
+page style.stay.tablet : string
+page style.stay.tablet = "off"
+page style.stay.tablet = "on"
 page style.surface
 page style.surface : null
 page style.surface : string
@@ -9617,6 +9997,69 @@ record channel_profile.handle required
 record channel_profile.voice
 record channel_profile.voice : string
 record channel_profile.voice maxLength 1000
+record channels_message
+record channels_message : object
+record channels_message.body
+record channels_message.body : string
+record channels_message.body maxLength 4000
+record channels_message.body required
+record channels_message.direction
+record channels_message.direction : string
+record channels_message.direction required
+record channels_message.kind
+record channels_message.kind : string
+record channels_message.kind required
+record channels_message.origin
+record channels_message.origin : string
+record channels_message.origin required
+record channels_message.outbox_id
+record channels_message.outbox_id : null
+record channels_message.outbox_id : string
+record channels_message.proposal_id
+record channels_message.proposal_id : null
+record channels_message.proposal_id : string
+record channels_message.provider_ref
+record channels_message.provider_ref : null
+record channels_message.provider_ref : string
+record channels_message.purpose
+record channels_message.purpose : null
+record channels_message.purpose : string
+record channels_message.refused
+record channels_message.refused : null
+record channels_message.refused : string
+record channels_message.thread_id
+record channels_message.thread_id : string
+record channels_message.thread_id required
+record channels_thread
+record channels_thread : object
+record channels_thread.account
+record channels_thread.account : string
+record channels_thread.address
+record channels_thread.address : string
+record channels_thread.address maxLength 64
+record channels_thread.address minLength 1
+record channels_thread.address required
+record channels_thread.assignee
+record channels_thread.assignee : null
+record channels_thread.assignee : string
+record channels_thread.channel
+record channels_thread.channel : string
+record channels_thread.channel required
+record channels_thread.contact_id
+record channels_thread.contact_id : null
+record channels_thread.contact_id : string
+record channels_thread.last_in_at
+record channels_thread.last_in_at : null
+record channels_thread.last_in_at : string
+record channels_thread.last_out_at
+record channels_thread.last_out_at : null
+record channels_thread.last_out_at : string
+record channels_thread.state
+record channels_thread.state : string
+record channels_thread.state required
+record channels_thread.unread
+record channels_thread.unread : integer
+record channels_thread.unread minimum 0
 record charges_building
 record charges_building : object
 record charges_building.note
@@ -11052,6 +11495,9 @@ record shop_order.cancel_reason maxLength 200
 record shop_order.city
 record shop_order.city : string
 record shop_order.city maxLength 60
+record shop_order.currency
+record shop_order.currency : string
+record shop_order.currency maxLength 3
 record shop_order.delivery
 record shop_order.delivery : string
 record shop_order.delivery maxLength 64

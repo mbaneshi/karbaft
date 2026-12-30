@@ -1,47 +1,29 @@
 # Stored shapes: what a way back can read
 
-The founder chose (a) for the block styles `span`, `span_rows` and `stay`: the next release reads them and writes none. The rest of this file is proposed, not decided.
+The founder chose (a) for the block styles `span`, `span_rows` and `stay`: one release reads them and writes none, and a later one writes them. They are written now. The rest of this file is proposed, not decided.
 
 ## The rule
 
 1. A stored shape (a key, a value of a closed set, a bound, a record type, a config key) is a contract with one owner: the kernel, or the module that declares it.
-2. The measure is the oldest release a site may go back to, not the newest tag. Today that is v0.18.35. It moves when sites move.
+2. The measure is the oldest release a site may go back to, not the newest tag. Today the shapes are compared with v0.18.53. It moves when sites move.
 3. A release writes only what that release reads. "Reads" means reads it, and keeps it when the row is saved again. So a new shape is read one release before anything writes it: nothing writes it by hand, from a pack, through the API or through the assistant.
 4. With (a) in force a migration is not a way out. An older program refuses a database with a migration it does not know, so the only way back is the copy made before the upgrade, and everything done since that copy is lost. A release that must carry one needs the founder's word and a line in the release note, and moves the measure.
 5. The other direction has no migration escape: data already stored is always read, or a migration rewrites it.
 
+**Every key opened after v0.18.54:** a site on an older release goes first to a release that reads the key and does not write it, and only from there to one that writes it, so the way back is always to a release that reads.
+
 `crates/server/tests/names_list.rs` compares the shapes; its head says what it cannot see. It fails on any migration file the release does not carry, and no line lifts that. A config file is outside the database: an older program refuses a key it does not know before it opens it.
 
-## `span`, `span_rows`, `stay`: read, not written
+## `span`, `span_rows`, `stay`: written
 
-The one switch is `WRITES_PLACE_KEYS` in `crates/core/src/stored_shapes.rs`. It is off.
+v0.18.36 to v0.18.54 read them and write none. The releases after write them: the one switch,
+`WRITES_PLACE_KEYS` in `crates/core/src/stored_shapes.rs`, is on. A site goes back to a release that reads them:
+it draws them and keeps them when a page is saved again, and refuses to add or change one. A proposal or changeset
+still waiting that adds one is refused there and writes nothing.
 
-Saving again: a page or a saved piece keeps each key it already holds, on the same block id with the same value, and may remove it. Adding one, changing its value, or putting it on a block with another id is refused with `style.not_yet`. A new version of a saved piece may carry what earlier versions of that piece hold.
+`scripts/there-and-back` writes the three on the new program and holds v0.18.53 to drawing, saving and keeping them.
 
-Refused at: every write of a page or a saved piece (commands, the editor's save, dry runs, changesets, restoring a version, a module's write), and a pack when it is loaded, before anything is written. Connected tools and API keys have no door that writes a page. `crates/server/tests/only_read.rs` tries these.
-
-Still possible: a row written by hand in SQL, and everything a build made before this one already stored. Such a row is drawn, and v0.18.35 does not fully read it: `karb pages unstyle --key span --key span_rows --key stay` removes the keys from pages and names the saved pieces that hold them.
-
-### What a person and the assistant lose for one release
-
-| Lost | Instead |
-|---|---|
-| Editor: the «جای بلوک» fold with «چند ستون», «چند ردیف», «ماندن در دید», on every block | A block that holds one shows a note and a button that removes it |
-| Editor: putting a stored setting on another block or page (a copy of the block), taking a saved piece that holds one apart (detach), saving such blocks as a new piece | Remove the setting first |
-| Editor: restoring a version that holds one the page no longer has | Restore is refused |
-| Assistant: making a block span columns or rows, or stay in view (the `style` step, and blocks added with one) | A two-column grid with unequal widths (`tracks`) is unchanged |
-| Assistant: the instructions and the grid block's description no longer teach the three keys; the `page.change` tool no longer lists them | It is told to leave stored ones as they are |
-| Packs and demo sites: a pack that holds one is refused | No shipped pack holds one |
-
-### Turning writing on, in the release after
-
-1. `WRITES_PLACE_KEYS = true`: the editor's fold, the tool schema, the instructions, the grid description and the save gate follow it. One line.
-2. Make `tests/shapes.txt` at the reading release and empty `shapes_allowed.txt`. The `style` step of `page.change` then shows as added lines: the reading release does not list the keys there and does read them.
-3. Remove `only_read.rs` (its refusals fail by design) and remake `crates/core/tests/fixtures/schemas.json` and `crates/server/tests/fixtures/golden/layout_catalogue.json` (`UPDATE_GOLDEN=1`). `web/dashboard/e2e-site/place.spec.ts` stores its pages in the database by hand and can go back to the API.
-
-The step back is then to the reading release, not to v0.18.35: a site passes through it.
-
-## v0.18.35 to this branch, run
+## v0.18.35 to the reading release, run
 
 `scripts/there-and-back` (v0.18.35 against this branch, 11 of its 11 packs, localhost, invented data).
 

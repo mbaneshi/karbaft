@@ -42,8 +42,9 @@
 //! - A migration file the release does not carry fails on its own, and no
 //!   line in that file lifts it.
 //!
-//! The only-read block style keys are tried against the commands, the
-//! assistant's schema and the shipped packs in `only_read.rs`.
+//! A new page style key is listed `+` only while a switch in
+//! `core/src/stored_shapes.rs` keeps it read and not written (the last test
+//! here), so it cannot be written in the release that first reads it.
 //!
 //! What it cannot see, so a green run is not proof:
 //! - rows written by hand in SQL, outside any listed type (the `currency`
@@ -53,8 +54,8 @@
 //! - rules written in code: stricter validation, a custom deserializer;
 //! - config sections more than one level deep, environment variables, files
 //!   on disk and their names;
-//! - that a `+` line really is written by nothing (the block style keys are
-//!   tried in `only_read.rs`);
+//! - that a `+` line really is written by nothing (a `page style.` line must
+//!   at least name a key behind a read-only switch);
 //! - modules behind a feature this list is not made with.
 //!
 //! When the release a site can go back to moves, make the list at its tag with
@@ -71,7 +72,7 @@
 
 use karb_core::config::Config;
 use karb_core::site::blocks::{all_blocks, module_block_catalogue, style_of};
-use karb_core::site::node::{STYLE_KEYS, Style};
+use karb_core::site::node::{PLACE_STYLE, STYLE_KEYS, Style, WRITES_PLACE_KEYS};
 use karb_core::site::{builtin_blocks, composition::PieceDef, page::PageDoc};
 use karb_server::app::build_app;
 use schemars::schema_for;
@@ -486,4 +487,22 @@ async fn the_names_of_this_build_are_the_listed_ones() {
             .collect::<Vec<_>>()
             .join("\n"),
     );
+}
+
+/// A new page style key is red until it is first read and not written: a line
+/// in the file of allowances is not enough, the key has to be behind a switch.
+#[test]
+fn a_new_page_style_key_is_read_before_it_is_written() {
+    let read_only: &[&str] = if WRITES_PLACE_KEYS { &[] } else { &PLACE_STYLE };
+    for line in lines("shapes_allowed.txt") {
+        let Some(key) = line.strip_prefix("+ page style.") else {
+            continue;
+        };
+        let key = key.split(['*', ' ', '.']).next().unwrap_or_default();
+        assert!(
+            read_only.contains(&key),
+            "`{line}`: a new page style key is first read and not written; \
+             put it behind a switch in core/src/stored_shapes.rs"
+        );
+    }
 }

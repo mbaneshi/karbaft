@@ -13,13 +13,14 @@ use std::collections::HashSet;
 /// `move`, `unwrap` and `flatten` never fail on it.
 pub const PLACE_STYLE: [&str; 3] = ["span", "span_rows", "stay"];
 
-/// Whether this release writes [`PLACE_STYLE`]. `false`: the keys are read,
+/// Whether this release writes [`PLACE_STYLE`]. On since the release after
+/// v0.18.54. `false`: the keys are read,
 /// drawn and kept when a record is saved again, and nothing adds or changes
 /// one, so that the release a site can go back to still reads everything
 /// (`docs/architecture/STORED_SHAPES.md`). This is the only switch: the save
 /// gate ([`refuse_place_writes`]), the editor's form, the command schemas and
 /// the assistant's instructions follow it.
-pub const WRITES_PLACE_KEYS: bool = false;
+pub const WRITES_PLACE_KEYS: bool = true;
 
 /// The field error code of a refused place key.
 pub const PLACE_REFUSED: &str = "style.not_yet";

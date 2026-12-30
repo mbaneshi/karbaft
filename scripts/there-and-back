@@ -4,8 +4,8 @@ this checkout, the approvals are decided there, and `karb-ctl rollback` takes it
 
     scripts/there-and-back [--pack=NAME ...] [--old=KARB] [--new=KARB] [--work=DIR]
 
-The old program is tag v0.18.35, the new one is this checkout, both with the default features and mcp
-(built as scripts/upgrade-all does, unless --old/--new give them). It runs once for every pack v0.18.35
+The old program is tag v0.18.53, the new one is this checkout, both with the default features and mcp
+(built as scripts/upgrade-all does, unless --old/--new give them). It runs once for every pack v0.18.53
 shipped (or those named by --pack), ends with one line per pack and the list of what going back loses, and
 keeps each pack's full log in target/upgrade-all/there-and-back/. The site holds pages, two saved pieces,
 two waiting proposals and two waiting changesets (the recipe of scripts/old-rows), all invented data.
@@ -15,12 +15,10 @@ stops the program on localhost. After the way back it names what was done in bet
 restores the whole set (`karb-ctl restore`), and last starts the old program directly on a copy of the
 upgraded folder. That last step passes only if the old program refuses and writes nothing, or reads
 everything the new program wrote.
-The new program only READS the block styles span, span_rows and stay (docs/architecture/STORED_SHAPES.md).
-So on it this run tries to write each of them through the editor's save, the command door and a pack, checks
-that each is refused and nothing is written (and that an API key, which has no door to pages, gets 403), and
-then does the same work without them. (The
-assistant needs a model; crates/server/tests/only_read.rs tries it with a scripted one.) The last step also
-says which config lines the old program refuses. Where the pack has a shop, orders are placed before and
+The new program WRITES the block styles span, span_rows and stay, which v0.18.53 only reads
+(docs/architecture/STORED_SHAPES.md). So this run writes them through the editor's save, page.change and a saved
+piece, and the old program started directly on the folder must draw them, save the page again and keep them. The
+last step also says which config lines the old program refuses. Where the pack has a shop, orders are placed before and
 after the update. The site folders are deleted at the end.
 PASS, FAIL, SKIP, INFO per line; exit 0 when nothing FAILED.
 """
@@ -33,7 +31,7 @@ sys.dont_write_bytecode = True
 sys.path.insert(0, str(ROOT / "scripts"))
 import upgrade_owner as owner
 
-TAG, WORK, OLD, NEW = "v0.18.35", ROOT / "target" / "upgrade-all", None, None
+TAG, WORK, OLD, NEW = "v0.18.53", ROOT / "target" / "upgrade-all", None, None
 ONLY, PACK = [], None
 FEATURES = "leads,appointments,shop,licenses,journeys,redirects,seo,aliases,studio,work,mcp"
 for a in sys.argv[1:]:
@@ -342,8 +340,8 @@ def same_pages(name, before, after, markup_may=False):
 try:
     info(f"old {run(OLD, '--version').stdout.strip()}, new {run(NEW, '--version').stdout.strip()}")
     print("== 1. the old program makes the site", flush=True)
-    shutil.copy(OLD, lib / "versions" / "karb-v0.18.35")
-    (lib / "sites" / "site").symlink_to(lib / "versions" / "karb-v0.18.35")
+    shutil.copy(OLD, lib / "versions" / f"karb-{TAG}")
+    (lib / "sites" / "site").symlink_to(lib / "versions" / f"karb-{TAG}")
     for a, inp in ((("migrate",), None), (("user", "add", "--username", "owner", "--role", "admin"), PW + "\n"),):
         r = run(OLD, *a, "--config", str(cfg), inp=inp)
         if r.returncode: raise SystemExit(f"there-and-back: old {a[0]} failed: {r.stderr[-300:]}")
@@ -475,32 +473,24 @@ try:
                            "properties": {"title": {"type": "string", "maxLength": 160, "x-label": "عنوان"}}},
                 "variants": [{"id": "card", "label": "کارت", "body": {"id": "box", "type": "box", "props": {}, "children": blocks}}]}
     made_page = command("page.create", {"data": grid_page("shapes", "سبک‌ها", [text_block("a1", "الف"), text_block("b1", "ب"), text_block("c1", "پ")])})
-    wall = command("mcp.key.create", {"label": "style-key", "api": ["page.create"]})["key"]
     def holds():
         return holds_in(data / "karb.db")
-    def refusal(what, status, body):
-        check(f"new: {what} is refused (422, style.not_yet)", status == 422 and "style.not_yet" in body, (status, body[:250]))
-    for key_, value, _ in KEYS:
-        styled = text_block("a1", "الف", **{key_: value})
+    def written(what, status, body):
+        check(f"new: {what} is accepted", status == 200, (status, body[:250]))
+    for n, (key_, value, _) in enumerate(KEYS):
+        block = ("a1", "b1", "c1")[n]
         item = next(i for i in entities("page") if i["id"] == made_page["id"])
-        data_ = json.loads(json.dumps(item["data"]))
-        data_["doc"]["sections"][0]["blocks"][0]["children"][0]["style"] = {key_: value}
-        s, _, b = http("PUT", f"/v1/entities/page/{item['id']}", js={"data": data_, "version": item["version"]}, cookie=cookie)
-        refusal(f"the editor's save adding {key_}", s, b)
-        s, _, b = http("POST", "/v1/commands/page.change", js={"page_id": item["id"], "version": item["version"],
-                       "ops": [{"op": "style", "id": "a1", "style": {key_: value}}]}, cookie=cookie)
-        refusal(f"page.change adding {key_}", s, b)
-        s, _, b = http("POST", "/v1/commands/composition.save", js={"piece": piece_of("lib_no", "نه", [styled]), "base_version": 0}, cookie=cookie)
-        refusal(f"saving a piece with {key_}", s, b)
-        s, _, b = http("POST", "/v1/api/commands/page.create", js={"data": grid_page("no", "نه", [styled])}, bearer=wall)
-        check(f"new: an API key has no door to file a page with {key_} (403, not granted)", s == 403 and "api.not_granted" in b, (s, b[:250]))
-        folder = top / f"planted-{key_}"
-        folder.mkdir()
-        (folder / "pack.json").write_text(json.dumps({"id": "planted", "pages": [grid_page("planted", "نه", [styled])]}))
-        r = run(NEW, "pack", "apply", "--config", str(cfg), "--pack", str(folder))
-        check(f"new: a pack holding {key_} is refused", r.returncode != 0 and "only read" in r.stderr, (r.returncode, r.stderr[-250:]))
-    check("new: after every refused write, no row holds one of the three keys", not holds(), holds())
-    skip("the assistant adding a key (no model here; only_read.rs does it with a scripted one)")
+        if n == 0:
+            data_ = json.loads(json.dumps(item["data"]))
+            data_["doc"]["sections"][0]["blocks"][0]["children"][n]["style"] = {key_: value}
+            s, _, b = http("PUT", f"/v1/entities/page/{item['id']}", js={"data": data_, "version": item["version"]}, cookie=cookie)
+            written(f"the editor's save adding {key_}", s, b)
+        else:
+            s, _, b = http("POST", "/v1/commands/page.change", js={"page_id": item["id"], "version": item["version"],
+                           "ops": [{"op": "style", "id": block, "style": {key_: value}}]}, cookie=cookie)
+            written(f"page.change adding {key_}", s, b)
+    command("composition.save", {"piece": piece_of("lib_place", "جای تکه", [text_block("p1", "الف", span="2")]), "base_version": 0})
+    check("new: the page and the saved piece hold the keys", {"site_page", "site_composition"} <= set(holds()), holds())
     piece = piece_of("lib_new", "تکه تازه", [text_block("words", "{{props.title}}")])
     command("composition.save", {"piece": piece, "base_version": 0})
     page("held", "صفحهٔ تکهٔ تازه", [{"id": "row1", "type": "lib_new", "version": 1, "props": {"title": "متن تکه"}}])
@@ -538,7 +528,7 @@ try:
 
     print("== 3. back: karb-ctl rollback", flush=True)
     check("karb-ctl rollback succeeds", ctl("rollback", "site") == 0)
-    check("back: the old program runs", os.readlink(lib / "sites" / "site").endswith("karb-v0.18.35"))
+    check("back: the old program runs", os.readlink(lib / "sites" / "site").endswith(f"karb-{TAG}"))
     systemctl("stop", "karb@site.service")
     restored = dump(data / "karb.db")
     info(f"rows gone / rows that are as before again, by table: {changed(upgraded, restored)}")
@@ -657,8 +647,7 @@ try:
         html_ = http("GET", "/shapes", ip="198.51.100.9")[2]
         undrawn = [mark for mark, n in drawn.items() if html_.count(mark) < n]
         if undrawn: unread.append(f"the new block styles are not applied ({len(undrawn)} of {len(drawn)})")
-        kept = holds_in(top / "copy-upgraded" / "karb.db")
-        check("direct: the new block styles are drawn as the new program drew them, and no row holds one", not undrawn and not kept, (undrawn, kept))
+        check("direct: the new block styles are drawn as the new program drew them", not undrawn, undrawn)
         check("direct: the proposal and changeset filed by the new program are listed as waiting",
               (status_of("P3", "proposal"), status_of("C3", "changeset")) == ("pending", "proposed"))
         s, _, b = http("POST", "/v1/commands/proposal.decide", js={"id": made["P3"], "approve": True}, cookie=cookie)
@@ -690,7 +679,11 @@ try:
             check(f"direct: page {slug}, saved by the new program, can be saved again", s == 200, (s, b))
         item = next(i for i in entities("page") if i["data"]["slug"] == "shapes")
         s, _, b = http("PUT", f"/v1/entities/page/{item['id']}", js={"data": item["data"], "version": item["version"]}, cookie=cookie)
-        check("direct: the page where the new block styles were tried can be saved again", s == 200, (s, b[:250]))
+        check("direct: the page holding the new block styles can be saved again", s == 200, (s, b[:250]))
+        again = next(i for i in entities("page") if i["data"]["slug"] == "shapes")
+        check("direct: and keeps all three", again["data"] == item["data"], (again["data"], item["data"]))
+        html_ = http("GET", "/shapes", ip="198.51.100.9")[2]
+        check("direct: and still draws them", all(html_.count(mark) >= n > 0 for mark, n in drawn.items()), drawn)
         if has_booking:
             data_was, data = data, top / "copy-upgraded"
             why = book()
