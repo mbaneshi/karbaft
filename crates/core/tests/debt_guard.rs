@@ -30,7 +30,7 @@ use std::path::{Path, PathBuf};
 /// through its own functions; every raw query is one more place the table's
 /// shape is known outside its owner.
 /// By this definition: v0.18.35 / dev b812767b8 / bundle 08924f46 = 346 / 389 / 387.
-const MODULE_RAW_QUERIES: usize = 363;
+const MODULE_RAW_QUERIES: usize = 359;
 /// Lines of a module's production code that build an `Actor`, call one of its
 /// makers or write one of its fields: who acts comes from the kernel.
 const ACTOR_LINES_IN_MODULES: usize = 0;
@@ -41,8 +41,8 @@ const ACTOR_LINES_IN_MODULES: usize = 0;
 /// of written, and `RecordHook`, a record hook without the connection (F's
 /// reading, the founder's yes, 28 December), to 110 by `Address`, `Answer`,
 /// `Refuse`, `Request`, `Who` and `link_preview`, with `Flow` and
-/// `SourceRead` gone.
-const SDK_NAMES: usize = 110;
+/// `SourceRead` gone, and to 111 by `OwnerStep`.
+const SDK_NAMES: usize = 111;
 /// Module crates that depend on another module's crate for `karb-module-crm`.
 /// By this definition: v0.18.35 / dev b812767b8 / bundle 08924f46 = 2 / 3 / 3.
 const MODULES_USING_CRM: usize = 3;
@@ -56,7 +56,7 @@ const WAYS_TO_REGISTER: usize = 18;
 /// table, a typed call (`karb_module_*`), or its id written as a string. One
 /// sum, each line once, so a tie that only changes its kind is no progress.
 /// By this definition: v0.18.35 / dev b812767b8 / bundle 08924f46 = 166 / 160 / 151.
-const SERVER_TO_MODULE_LINES: usize = 123;
+const SERVER_TO_MODULE_LINES: usize = 113;
 
 /// The six numbers that say whether a module stands alone (the table is printed
 /// by `the_six_numbers`). Most are read from the source here; the last changes
@@ -84,7 +84,7 @@ const MODULE_SQLITE_ONLY_QUERIES: usize = 491;
 /// `SqliteConnection` and `SqlitePool` named in the modules' source (code, not
 /// strings): the storage type leaking into a module instead of `Db`/`Read`/`Tx`.
 /// By this definition: v0.18.35 / dev b812767b8 / bundle 08924f46 = 249 / 302 / 304.
-const MODULE_SQLITE_TYPES: usize = 292;
+const MODULE_SQLITE_TYPES: usize = 290;
 /// Lines anywhere that list the languages as a closed set: a match arm on one
 /// `Lang::X`, or two language codes in one string list. A new language means
 /// touching every one.

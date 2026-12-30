@@ -28,15 +28,15 @@ The numbers below are the starting numbers, counted on `dev` `67052936f`: the fi
 
 | Row | Where it goes | Lines | Doors | Calls |
 |---|---|---|---|---|
-| Booking | the `appointments` module | 1,706 | 25 | 16 |
-| Shop | the `shop` module | 74 | 0 | 3 |
+| Booking | the `appointments` module | 1,696 | 25 | 15 |
+| Shop | the `shop` module | 0 | 0 | 0 |
 | Content plan | the `content` module | 221 | 9 | 3 |
 | Tasks and colleagues' work | the `work` module | 246 | 6 | 3 |
 | Studio | the `studio` module | 619 | 17 | 0 |
-| Keys and MCP | the `mcp` module | 1,438 | 15 | 5 |
+| Keys and MCP | the `mcp` module | 1,453 | 16 | 5 |
 | Search engines | the `seo` module | 396 | 0 | 10 |
 | Control room | the `fleet` module | 2,616 | 22 | 8 |
-| Agent and brief | a consumer of the kernel: the agent loop | 7,266 | 106 | 32 |
+| Agent and brief | a consumer of the kernel: the agent loop | 7,269 | 106 | 33 |
 | Page builder and look | a shared program | 18,564 | 84 | 235 |
 | Visitor numbers | a shared program | 2,935 | 2 | 11 |
 | Members and plans | a shared program | 3,297 | 45 | 16 |
@@ -45,10 +45,10 @@ The numbers below are the starting numbers, counted on `dev` `67052936f`: the fi
 | Languages | a shared program | 2,369 | 34 | 71 |
 | Notices and inbox | a shared program | 678 | 13 | 21 |
 | Wallet's shop front | a shared program | 256 | 21 | 5 |
-| Packs and samples | a tool beside the server | 5,708 | 37 | 39 |
-| Dashboard shell | a shared program | 5,765 | 64 | 17 |
-| Stays: server | the program that starts, listens and hands out | 8,305 | – | – |
-| Stays: kernel | the eleven parts and what they stand on | 22,758 | – | – |
+| Packs and samples | a tool beside the server | 5,741 | 35 | 39 |
+| Dashboard shell | a shared program | 5,760 | 63 | 17 |
+| Stays: server | the program that starts, listens and hands out | 8,304 | – | – |
+| Stays: kernel | the eleven parts and what they stand on | 22,805 | – | – |
 | Stays: look, pure | `karb-look`, a library under the kernel | 258 | – | – |
 
 ## Order of the moves
@@ -56,7 +56,7 @@ The numbers below are the starting numbers, counted on `dev` `67052936f`: the fi
 Proposed by F and 5. Each move still needs the founder's own yes.
 
 1. The door with its new names (branch `refactor/owner-work-train`).
-2. **Shop.** The file needs no closed door; it waits for its callers. Five calls in four files today: `api/onboarding.rs` twice, `brief.rs`, `pack.rs`, `readiness.rs`. With the door (`02d73102b`) those of `brief.rs` and `readiness.rs` are gone.
+2. **Shop.** Done: its two setup steps are said through `Readiness::owner_steps`, and the delivery check reads every record type marked `x-sample-text`.
 3. P1 (as `NOW.md` on the branch `supervisor` names it), then the buyer's limits in `action.rs` and `forms.rs`. They are the shop's, but stand in the row "Page builder and look" because the files do. The shop's file does not wait for them.
 4. **Offers, tasks, search engines.** The calls agree with this order: 2, 3 and 5. Two things to know first:
    - Tasks uses a closed door into booking (`booking_facts.rs: unconfirmed_bookings`), so booking has to answer that question through a door before tasks can leave.
@@ -66,7 +66,7 @@ Proposed by F and 5. Each move still needs the founder's own yes.
 ## Files
 
 - **Booking** `server/booking.rs`, `server/booking_facts.rs`
-- **Shop** `server/shop_facts.rs`
+- **Shop** no file left in the server
 - **Content plan** `server/content_plan.rs`, `server/content_deliver.rs`
 - **Tasks and colleagues' work** `server/work_rules.rs`
 - **Studio** `server/api/studio.rs`, `server/studio_brand.rs`

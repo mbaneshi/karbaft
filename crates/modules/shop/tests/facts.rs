@@ -4,7 +4,7 @@
 use karb_core::sdk::testkit::TestSite as Site;
 use karb_core::sdk::{Value, json, sqlx};
 use karb_module_shop::{
-    Shop, delivery_and_payment, first_missing_step, has_own_product, new_requests, sample_rows,
+    Shop, delivery_and_payment, first_missing_step, has_own_product, new_requests,
 };
 
 async fn site() -> Site {
@@ -153,34 +153,5 @@ async fn a_request_without_a_status_is_new_and_an_answered_one_is_not() {
         let (n, oldest) = new_requests(&mut conn).await.unwrap();
         assert_eq!(n, 1);
         assert!(oldest.is_some());
-    }
-}
-
-#[tokio::test]
-async fn the_rows_are_listed_categories_then_products_on_or_off() {
-    let s = site().await;
-    for enabled in [true, false] {
-        s.set_enabled("shop", enabled).await;
-        let mut conn = s.pool().acquire().await.unwrap();
-        assert!(sample_rows(&mut conn).await.unwrap().is_empty());
-    }
-    s.set_enabled("shop", true).await;
-    let cat = s
-        .create("shop_category", category("shown", true))
-        .await
-        .unwrap();
-    s.create("shop_product", product("mine", &cat))
-        .await
-        .unwrap();
-    for enabled in [true, false] {
-        s.set_enabled("shop", enabled).await;
-        let mut conn = s.pool().acquire().await.unwrap();
-        let kinds: Vec<&str> = sample_rows(&mut conn)
-            .await
-            .unwrap()
-            .into_iter()
-            .map(|(k, _)| k)
-            .collect();
-        assert_eq!(kinds, ["category", "product"]);
     }
 }

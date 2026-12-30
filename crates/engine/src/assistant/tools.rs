@@ -11,6 +11,7 @@ use super::AssistantDeps;
 use crate::journal::{StepKind, StepRecord, StepStatus};
 use anyhow::{Context as _, anyhow};
 use karb_core::agent::tools::{command_name, command_tools};
+use karb_core::agent::turn::OUR_NOTES;
 use karb_core::agent::{ASSISTANT_ORIGIN, Brain, update_input};
 use karb_core::capability::{ToolCall, ToolSpec};
 use karb_core::changeset::{FieldErrorsAt, Op, SIMULATED_COMMANDS};
@@ -167,7 +168,7 @@ const FORM_ONLY: &[&str] = &[
 fn without_form_hints(schema: &mut Value) {
     match schema {
         Value::Object(o) => {
-            o.retain(|k, _| !FORM_ONLY.contains(&k.as_str()));
+            o.retain(|k, _| !FORM_ONLY.iter().chain(OUR_NOTES).any(|n| n == k));
             o.values_mut().for_each(without_form_hints);
         }
         Value::Array(a) => a.iter_mut().for_each(without_form_hints),
