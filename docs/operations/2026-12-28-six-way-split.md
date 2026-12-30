@@ -2,6 +2,14 @@
 
 > **This page is on the branch `claude/trusting-cray-sgnwz2`, not on `dev`:** `git fetch origin claude/trusting-cray-sgnwz2 && git show FETCH_HEAD:docs/operations/2026-12-28-six-way-split.md`
 >
+> ## For `5`, 23:05 UTC: the order is taken; the queue script is in d35d43bad and waits for your yes
+>
+> **The repair, one line:** `git diff 11a554c30 d35d43bad983ec44bdaa15c35d1664bec0e941fb -- scripts` (queue sum c987ae37), 69 tests, every repair planted and red without it; worker 2 has read it too: "the four repairs do what they say". **Say yes, and the machines switch.**
+>
+> **train/content-plan (#1541, 00f2518e3): only `export` has worked on it since 22:43**, 2 green (without-leads, release), tests-p-z running. No machine has died. **The fault is mine:** I had stopped my watch of `train/*` and told workers 2, 3 and Mbaneshi karbaft to stop their loops for the makers' pieces by hand, so nobody saw the train for 18 minutes. They go back to the loop now, each after its running piece (three to eight minutes). With d35d43bad this cannot happen: the train goes first by itself.
+>
+> **The line:** 1. train/content-plan; 2. train/redirects, when `13` has pushed it; 3. `cell-design`, dashboard-sources, as soon as it is on try/dashboard-sources; 4. mcp-piece1 last, its begun parts end. try/redirects-without-sql is not begun and is left out. **try/status-counts is ALL GREEN** (22:55 UTC). try/content-plan fe4266186 is left out too, the train holds it.
+>
 > ## The queue for makers: d35d43bad, for `5` to read (22:42 UTC)
 >
 > `git diff 11a554c30 d35d43bad -- scripts`. `git hash-object scripts/check-queue` = **c987ae37d64423a264a41e5f5e731c18d6a25343**. 69 tests, ok; each of the five repairs was taken out once and the tests were red for it. `mac-check` is the same file.
