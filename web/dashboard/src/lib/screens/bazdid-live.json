@@ -1,0 +1,83 @@
+{
+	"shape": 1,
+	"screen": "bazdid-live",
+	"follow": true,
+	"arguments": {
+		"following": {
+			"node": "status",
+			"prop": "following",
+			"example": true
+		},
+		"updated": {
+			"node": "status",
+			"prop": "updated",
+			"example": "تا ساعت ۱۰:۰۰"
+		},
+		"last": {
+			"node": "now",
+			"prop": "hint",
+			"example": "آخرین بازدید: ۱۲ دقیقه پیش"
+		},
+		"status": {
+			"node": "open",
+			"prop": "status",
+			"example": "ready"
+		},
+		"error": {
+			"node": "open",
+			"prop": "error",
+			"example": "خطا"
+		},
+		"emptyText": {
+			"node": "open",
+			"prop": "emptyText",
+			"example": "هنوز بازدیدی نیست."
+		}
+	},
+	"root": {
+		"id": "",
+		"type": "view",
+		"props": {},
+		"children": [
+			{
+				"id": "status",
+				"type": "follow-status",
+				"props": {
+					"label": "text:liveTitle",
+					"description": "text:liveDesc",
+					"on": "text:liveOn",
+					"hint": "text:liveOnHint",
+					"off": "text:liveOff",
+					"paused": "text:livePaused"
+				},
+				"children": [
+					{
+						"id": "now",
+						"type": "stat-card",
+						"props": {
+							"label": "text:liveTitle",
+							"value": "{{item.visitors}}",
+							"compare": false
+						},
+						"bind": {
+							"from": "bazdid.live"
+						}
+					}
+				]
+			},
+			{
+				"id": "open",
+				"type": "report-panel",
+				"props": {
+					"title": "text:livePages",
+					"data": "{{item.pages}}",
+					"emptyTitle": "text:liveNone",
+					"emptyIcon": "users"
+				},
+				"bind": {
+					"from": "bazdid.live"
+				}
+			}
+		]
+	}
+}

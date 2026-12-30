@@ -6,6 +6,16 @@
       "node": "trend",
       "prop": "caption",
       "example": "از ۱۸ آبان ۱۴۰۵ تا ۱۷ آذر ۱۴۰۵"
+    },
+    "current": {
+      "node": "tabs",
+      "prop": "current",
+      "example": "bazdid-overview"
+    },
+    "query": {
+      "node": "tabs",
+      "prop": "query",
+      "example": "?from=2026-12-02&to=2026-12-08"
     }
   },
   "header": {
@@ -23,6 +33,47 @@
     "type": "view",
     "props": {},
     "children": [
+      {
+        "id": "tabs",
+        "type": "view-tabs",
+        "props": {
+          "label": "text:sections",
+          "links": [
+            {
+              "label": "text:section.overview",
+              "to": "bazdid-overview"
+            },
+            {
+              "label": "text:section.pages",
+              "to": "bazdid-pages"
+            },
+            {
+              "label": "text:section.sources",
+              "to": "bazdid-sources"
+            },
+            {
+              "label": "text:section.devices",
+              "to": "bazdid-devices"
+            },
+            {
+              "label": "text:section.places",
+              "to": "bazdid-places"
+            },
+            {
+              "label": "text:section.clicks",
+              "to": "bazdid-clicks"
+            },
+            {
+              "label": "text:section.paths",
+              "to": "bazdid-paths"
+            },
+            {
+              "label": "text:section.live",
+              "to": "bazdid-live"
+            }
+          ]
+        }
+      },
       {
         "id": "totals",
         "type": "view-grid",
@@ -100,6 +151,13 @@
         },
         "bind": {
           "from": "bazdid.overview"
+        }
+      },
+      {
+        "id": "privacy",
+        "type": "view-footnote",
+        "props": {
+          "text": "text:privacy"
         }
       }
     ]
