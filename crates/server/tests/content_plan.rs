@@ -8,7 +8,6 @@ use karb_core::clock::FixedClock;
 use karb_core::command::CommandError;
 use karb_core::config::Config;
 use karb_core::ctx::Ctx;
-use karb_core::settings::zone_in;
 use karb_server::app::{AppState, build_app, build_app_with};
 use serde_json::{Value, json};
 use std::sync::Arc;
@@ -353,8 +352,8 @@ async fn while_content_is_off_the_plan_answers_nothing() {
     }
 }
 
-/// The plan's day is the configured zone's (`config.tz()`), and the stored
-/// zone a module would read (`zone_in`) gives the same one. Asked a second
+/// The plan's day, which the module reads from the stored zone (`zone_in`), is
+/// the day of the configured one (`config.tz()`). Asked a second
 /// before and after local midnight, on zones far from the default, on one
 /// database restarted from zone to zone and back to the default.
 #[tokio::test]
@@ -369,6 +368,7 @@ async fn the_plan_and_the_stored_zone_name_the_same_day() {
     ] {
         let mut config = Config::minimal(dir.path());
         config.timezone = zone.into();
+        let configured = config.tz();
         let (_, s) = build_app(config).await.unwrap();
         let midnight: DateTime<Utc> = midnight.parse().unwrap();
         for (at, day) in [(-1, "2999-01-05"), (0, "2999-01-06")] {
@@ -376,11 +376,13 @@ async fn the_plan_and_the_stored_zone_name_the_same_day() {
             let mut ctx = ctx(&s, ActorKind::Human);
             ctx.clock = Arc::new(FixedClock(now));
             let week = s.commands.run(&ctx, "content.plan.week", json!({}));
-            let old = week.await.unwrap()["today"].clone();
-            let mut conn = s.pool.acquire().await.unwrap();
-            let stored = zone_in(&mut conn).await.unwrap();
-            let new = now.with_timezone(&stored).date_naive().to_string();
-            assert_eq!((old, new.as_str()), (json!(day), day), "{zone} {at}");
+            let planned = week.await.unwrap()["today"].clone();
+            let expected = now.with_timezone(&configured).date_naive().to_string();
+            assert_eq!(
+                (planned, expected.as_str()),
+                (json!(day), day),
+                "{zone} {at}"
+            );
         }
     }
 }

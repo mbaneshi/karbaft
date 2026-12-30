@@ -497,8 +497,12 @@ const KERNEL: &str = "kernel";
 
 /// Makes the modules' once-only sends, one at a time.
 fn spawn_once_sends(state: &AppState, caps: Capabilities) {
+    // Asked first: the pairs' rights come from the list of every command.
+    if !caps.has("messenger") {
+        return;
+    }
     let sends = Arc::new(crate::send_once::sends(state));
-    if !caps.has("messenger") || sends.is_empty() {
+    if sends.is_empty() {
         return;
     }
     let state_ = state.clone();

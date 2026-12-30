@@ -59,7 +59,7 @@ pub async fn deliver_once(
                 tracing::warn!(
                     code = e.code(),
                     claim,
-                    "a once-only delivery failed; will retry"
+                    "a once-only step failed; a message already sent is not sent again"
                 );
                 failed = Some(e);
             }
