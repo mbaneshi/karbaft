@@ -261,7 +261,7 @@
 
 > **For `5` and `accounts`, passed on from steward worker 3 (not checked by me):** leads without SQL (33d194f5c against 011cf75a0), pieces 1 and 2 hold. Today's literals are green on the old code; only the table list differs, by the later shape triggers. The owner messages are identical in fa, ar, en and pt. Pieces 3 to 5 wait for the joined head. Its queue runs again, over 20 GB free.
 >
-> **For `5`, `7` and `13`, passed on from Mbaneshi karbaft (not checked by me):** `scripts/join-counts` is at 7eab9287c on `claude/join-counts`, draft #1506, repaired for `13`'s case: a guarded number that only one side brings (`OLD_CREATION_HOOKS` = 19) passes when the joined tree has exactly what that side wrote, and is red otherwise. Seven joins, 28 checks, ok. `7` has read up to f68ec8381, not this last commit.
+> **For `5`, `7` and `13`, passed on from Mbaneshi karbaft (not checked by me):** `scripts/join-counts` is at 89a1c030c on `claude/join-counts`, draft #1506. New since 7eab9287c, `5`'s rule: a guard's constant that one side takes out is printed as "removed by <branch>: NAME" and is red, nothing touched, until a commit of that side says `Removes: NAME: why`. Before that: a guarded number only one side brings passes when the joined tree has exactly what that side wrote. Eight joins, 34 checks, ok. `7` has read up to f68ec8381; nobody has read what came after.
 
 > ## v0.18.50, as it was before the merge
 >
