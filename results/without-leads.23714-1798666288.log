@@ -1,0 +1,89 @@
+   Compiling karb-look v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/look)
+   Compiling karb-fleet-proto v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/fleet-proto)
+   Compiling karb-server v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/server)
+   Compiling karb-docs v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/docs)
+   Compiling karb-core v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/core)
+   Compiling karb-agent v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/agent)
+   Compiling karb-contract v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/contract)
+   Compiling karb-module-crm v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/modules/crm)
+   Compiling karb-module-blocks v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/modules/blocks)
+   Compiling karb-module-faq v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/modules/faq)
+   Compiling karb-module-fleet v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/modules/fleet)
+   Compiling karb-module-knowledge v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/modules/knowledge)
+   Compiling karb-provider-bale v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/providers/bale)
+   Compiling karb-provider-kavenegar v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/providers/kavenegar)
+   Compiling karb-provider-s3 v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/providers/s3)
+   Compiling karb-provider-openai-compat v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/providers/openai_compat)
+   Compiling karb-provider-zarinpal v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/providers/zarinpal)
+   Compiling karb-provider-mellipayamak v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/providers/mellipayamak)
+   Compiling karb-provider-ifthenpay v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/providers/ifthenpay)
+   Compiling karb-engine v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/engine)
+   Compiling karb-daftar v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/daftar)
+   Compiling karb-provider-stripe v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/providers/stripe)
+   Compiling karb-provider-zibal v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/providers/zibal)
+   Compiling karb-provider-smsgate v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/providers/smsgate)
+   Compiling karb-modules v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/modules/all)
+    Finished `test` profile [unoptimized] target(s) in 2m 43s
+208 programs in 257 processes, 4 at once
+
+===== end_users (exit 101)
+
+running 24 tests
+test a_code_by_sms_signs_in_and_names_the_subject ... ok
+test a_failed_sms_leaves_no_live_code_and_the_honeypot_sends_nothing ... ok
+test a_file_that_lands_during_erasure_is_removed_too ... ok
+test a_file_already_gone_does_not_stop_erasure ... ok
+test a_file_that_will_not_delete_keeps_the_account ... ok
+test a_storefront_site_renders_the_sign_in_step ... ok
+test a_persian_site_keeps_its_words_on_every_step ... ok
+test an_end_user_session_never_opens_the_dashboard_or_the_admin_api ... ok
+test an_arabic_site_speaks_arabic_on_every_step ... ok
+test an_english_site_speaks_english_on_every_step ... ok
+test codes_are_throttled_per_address_and_site_wide ... ok
+test codes_are_throttled_per_phone ... ok
+test cross_origin_posts_are_refused_and_next_stays_on_site ... ok
+test erase_removes_files ... ok
+test every_member_wording_exists_in_three_languages ... ok
+test erasing_a_subject_with_no_account_touches_no_files ... ok
+test inactive_member_with_files_is_kept ... ok
+test sign_out_export_and_erase ... ok
+test sign_in_page_is_rtl_on_the_theme_and_absent_unless_configured ... ok
+test the_operator_list_masks_phones_and_refuses_agents ... FAILED
+test the_pages_are_never_cached_or_indexed_and_carry_no_script_of_their_own ... ok
+test the_sign_in_page_links_privacy_only_once_published ... ok
+test wrong_codes_burn_the_code_and_are_throttled_per_address ... ok
+test without_a_provider_the_sign_in_page_says_it_is_not_available ... ok
+
+failures:
+
+---- the_operator_list_masks_phones_and_refuses_agents stdout ----
+
+thread 'the_operator_list_masks_phones_and_refuses_agents' (9462) panicked at crates/server/tests/end_users.rs:674:5:
+assertion failed: !r.body.contains("0935") && !r.body.contains("1112233")
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    the_operator_list_masks_phones_and_refuses_agents
+
+test result: FAILED. 23 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 8.25s
+
+
+
+1341 passed, 1 failed, 2 ignored in 215 s; the longest:
+      27 s  language_public
+      24 s  cli
+      21 s  fleet_demos
+      20 s  fleet_jobs
+      18 s  node_style
+      17 s  roles
+      17 s  assistant_parity
+      16 s  kernel_invariants k1_f3_every_command_is_completely_and_atomically_audited::part_5
+not passed: end_users
+    Finished `test` profile [unoptimized] target(s) in 0.21s
+   Doc-tests karb_server
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
