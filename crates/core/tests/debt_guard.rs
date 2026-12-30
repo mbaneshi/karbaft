@@ -640,7 +640,9 @@ fn languages_named_outside_the_kernel_may_only_fall() {
 /// in which the public pages take the form. Until then no other module takes it.
 #[test]
 fn only_offers_uses_addresses_until_the_loan_is_paid() {
-    if ways_to_register() <= 17 {
+    // Paid when the pages' own way is gone, whatever the number says.
+    let builder = lex(&read(&root().join("crates/core/src/module.rs")), false);
+    if !builder.contains("pub fn public_page(") {
         return;
     }
     let users: Vec<String> = module_dirs()

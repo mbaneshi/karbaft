@@ -11,21 +11,19 @@ use axum::{
 use http_body_util::BodyExt;
 use karb_core::sdk::{Address, Answer, ModuleBuilder, Refuse, Who, async_trait};
 use karb_core::{
-    auth::{Actor, create_user},
+    auth::{Actor, ActorKind, create_user},
     config::Config,
     ctx::Ctx,
     module::Module,
-    site::SiteModule,
     wallet::{self, PriceList, UnitPrice, WalletCtx},
 };
 use karb_server::app::{AppState, build_app_with};
 use serde_json::{Value, json};
+use std::sync::atomic::{AtomicUsize, Ordering};
 use tower::ServiceExt;
 
 fn modules() -> Vec<Box<dyn Module>> {
-    let mut m: Vec<Box<dyn Module>> = vec![Box::new(SiteModule)];
-    m.extend(karb_modules::all());
-    m
+    karb_modules::all()
 }
 
 struct T {
@@ -148,8 +146,8 @@ async fn visitors_writing_on_a_get_and_leaving_the_site_are_listed() {
     let all = t.state.modules.addresses();
     let visitors: Vec<(&str, &str)> = all
         .iter()
-        .filter_map(|(_, a)| match a.who() {
-            Who::Visitor(right) => Some((a.path(), right)),
+        .filter_map(|(_, a)| match a.who {
+            Who::Visitor(right) => Some((a.path, right)),
             Who::Person(_) => None,
         })
         .collect();
@@ -157,14 +155,14 @@ async fn visitors_writing_on_a_get_and_leaving_the_site_are_listed() {
     let writes: Vec<(&str, &[&str])> = all
         .iter()
         .filter(|(_, a)| !a.writes_on_get().is_empty())
-        .map(|(_, a)| (a.path(), a.writes_on_get()))
+        .map(|(_, a)| (a.path, a.writes_on_get()))
         .collect();
     let demo: &[&str] = &["crm.demo_link.open"];
     assert_eq!(writes, [("/d/{tag}", demo)]);
     let leaves: Vec<&str> = all
         .iter()
-        .filter(|(_, a)| a.leaves_site())
-        .map(|(_, a)| a.path())
+        .filter(|(_, a)| a.leaves_site)
+        .map(|(_, a)| a.path)
         .collect();
     assert_eq!(leaves, ["/d/{tag}"]);
 }
@@ -232,6 +230,173 @@ async fn after_the_subscription_ends_the_address_is_gone_and_the_command_still_r
     assert_private(&headers, "ended");
     let (status, out) = command(&t, &admin, "crm.offer.preview", json!({ "id": id })).await;
     assert_eq!(status, StatusCode::OK, "{out}");
+}
+
+/// A percent-encoded id and tag are read as they always were.
+#[tokio::test]
+async fn an_encoded_id_and_tag_are_decoded_and_bad_bytes_refused() {
+    let t = site(false).await;
+    let admin = signed_in(&t, "admin").await;
+    let id = draft(&t, &admin).await;
+    let encoded: String = id
+        .to_string()
+        .bytes()
+        .map(|b| format!("%{b:02X}"))
+        .collect();
+    let uri = format!("/v1/offers/{encoded}/preview");
+    assert_eq!(call(&t, Method::GET, &uri, &admin).await.0, StatusCode::OK);
+    let tag = demo_link(&t).await;
+    let encoded: String = tag.bytes().map(|b| format!("%{b:02x}")).collect();
+    let (status, headers, _) = call(&t, Method::GET, &format!("/d/{encoded}"), "").await;
+    assert_eq!(status, StatusCode::FOUND);
+    assert_eq!(headers[header::LOCATION], "https://sample.example/preview");
+    for uri in ["/d/%FF", "/v1/offers/%FF/preview"] {
+        let (status, headers, _) = call(&t, Method::GET, uri, &admin).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{uri}");
+        assert_private(&headers, uri);
+    }
+}
+
+/// The tracking link of a fresh deal: its tag.
+async fn demo_link(t: &T) -> String {
+    let owner = Ctx::system(Actor {
+        sub: "owner-1".into(),
+        username: "owner".into(),
+        perms: vec!["*:*".into()],
+        kind: ActorKind::Human,
+    });
+    let run =
+        async |name: &str, input: Value| t.state.commands.run(&owner, name, input).await.unwrap();
+    let data = json!({"name": "کلینیک نمونه", "city": "شیراز"});
+    let business = run("crm_business.create", json!({ "data": data })).await["id"].clone();
+    let data = json!({"business": business, "title": "سایت"});
+    let deal = run("crm_opportunity.create", json!({ "data": data })).await["id"].clone();
+    let input = json!({"opportunity": deal, "demo_url": "https://sample.example/preview"});
+    let out = run("crm.opportunity.attach_demo", input).await;
+    out["tag"].as_str().unwrap().to_owned()
+}
+
+/// How often the handler of [`Probe`] ran.
+static RAN: AtomicUsize = AtomicUsize::new(0);
+
+/// A person's address under `/v1/` that counts its runs and asks to leave the
+/// site without saying that it may.
+struct Probe;
+
+#[async_trait]
+impl Address for Probe {
+    fn path(&self) -> &'static str {
+        "/v1/probe"
+    }
+    fn who(&self) -> Who {
+        Who::Person(&["crm_opportunity:read"])
+    }
+    async fn answer(&self, _: karb_core::sdk::Request) -> Result<Answer, Refuse> {
+        RAN.fetch_add(1, Ordering::SeqCst);
+        Ok(Answer::Leave("https://elsewhere.example/".to_owned()))
+    }
+}
+
+/// A person's address the first time it is asked who may call, a visitor's
+/// afterwards.
+struct Turns(AtomicUsize);
+
+#[async_trait]
+impl Address for Turns {
+    fn path(&self) -> &'static str {
+        "/v1/turns"
+    }
+    fn who(&self) -> Who {
+        match self.0.fetch_add(1, Ordering::SeqCst) {
+            0 => Who::Person(&["crm_opportunity:read"]),
+            _ => Who::Visitor("probe:see"),
+        }
+    }
+    async fn answer(&self, _: karb_core::sdk::Request) -> Result<Answer, Refuse> {
+        Err(Refuse::NotFound)
+    }
+}
+
+struct Probes;
+
+impl Module for Probes {
+    fn manifest(&self) -> &'static str {
+        "id = \"probe\"\nversion = \"0.1.0\"\nlabel = \"x\"\nkernel = \">=0.1\"\n"
+    }
+    fn register(&self, m: &mut ModuleBuilder) {
+        m.address(Probe);
+        m.address(Turns(AtomicUsize::new(0)));
+    }
+}
+
+async fn probed() -> T {
+    let dir = tempfile::tempdir().unwrap();
+    let mut all = modules();
+    all.push(Box::new(Probes));
+    let (app, state) = build_app_with(Config::minimal(dir.path()), all, Default::default())
+        .await
+        .unwrap();
+    T {
+        app,
+        state,
+        _dir: dir,
+    }
+}
+
+#[tokio::test]
+async fn no_handler_runs_before_the_checks_and_none_leaves_unasked() {
+    let t = probed().await;
+    let admin = signed_in(&t, "admin").await;
+    let writer = signed_in(&t, "writer").await;
+    let get = async |cookie: &str| call(&t, Method::GET, "/v1/probe", cookie).await;
+    assert_eq!(get("").await.0, StatusCode::UNAUTHORIZED);
+    assert_eq!(get(&writer).await.0, StatusCode::FORBIDDEN);
+    assert_eq!(RAN.load(Ordering::SeqCst), 0);
+    let (status, headers, _) = get(&admin).await;
+    assert_eq!(RAN.load(Ordering::SeqCst), 1);
+    assert_eq!(status, StatusCode::INTERNAL_SERVER_ERROR);
+    assert!(headers.get(header::LOCATION).is_none());
+    let off = json!({"module": "probe", "enabled": false});
+    let (status, out) = command(&t, &admin, "modules.set_enabled", off).await;
+    assert_eq!(status, StatusCode::OK, "{out}");
+    assert_eq!(get(&admin).await.0, StatusCode::NOT_FOUND);
+    assert_eq!(RAN.load(Ordering::SeqCst), 1);
+}
+
+#[tokio::test]
+async fn an_address_is_asked_who_may_call_once() {
+    let t = probed().await;
+    for _ in 0..2 {
+        let (status, _, _) = call(&t, Method::GET, "/v1/turns", "").await;
+        assert_eq!(status, StatusCode::UNAUTHORIZED);
+    }
+}
+
+#[tokio::test]
+async fn an_address_of_the_api_asks_for_the_same_origin() {
+    let t = probed().await;
+    let admin = signed_in(&t, "admin").await;
+    for (path, origin, want) in [
+        ("/v1/probe", "https://evil.example", StatusCode::FORBIDDEN),
+        (
+            "/v1/offers/1/preview",
+            "https://evil.example",
+            StatusCode::FORBIDDEN,
+        ),
+        (
+            "/v1/probe",
+            "http://here.example",
+            StatusCode::METHOD_NOT_ALLOWED,
+        ),
+    ] {
+        let req = Request::post(path)
+            .header(header::COOKIE, &admin)
+            .header(header::HOST, "here.example")
+            .header(header::ORIGIN, origin)
+            .body(Body::empty())
+            .unwrap();
+        assert_eq!(send(&t, req).await.0, want, "{path} from {origin}");
+    }
 }
 
 /// A module whose address is a route the server already has.

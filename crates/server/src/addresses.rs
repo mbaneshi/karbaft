@@ -13,7 +13,7 @@ use axum::{
     response::{Html, IntoResponse, Response},
     routing::get,
 };
-use karb_core::address::{Address, Answer, Refuse, Who};
+use karb_core::address::{Answer, Declared, Refuse, Who};
 use karb_core::{auth::Actor, command::CommandError, ctx::Ctx, policy::Decision};
 use minijinja::{Value, context};
 use std::panic::{AssertUnwindSafe, catch_unwind};
@@ -22,11 +22,12 @@ use std::panic::{AssertUnwindSafe, catch_unwind};
 /// that takes a route already there is refused.
 pub fn mount(state: &AppState, mut app: Router<AppState>) -> anyhow::Result<Router<AppState>> {
     for (module, address) in state.modules.addresses() {
-        let (route, private) = (address.path(), address.private());
+        let (module, address) = (module.to_owned(), address.clone());
+        let (route, private) = (address.path, address.private);
         let taken = format!("module {module}: the address {route} is taken by another route");
         let handler = move |State(state): State<AppState>, mut parts: Parts| {
             let (module, address) = (module.clone(), address.clone());
-            async move { serve(state, &module, &*address, &mut parts).await }
+            async move { serve(state, &module, &address, &mut parts).await }
         };
         let mut one = Router::new().route(route, get(handler));
         if is_api(route) {
@@ -63,7 +64,7 @@ async fn caller(
     module: &str,
     who: Who,
     parts: &mut Parts,
-) -> Result<Actor, Response> {
+) -> Result<(Actor, RawPathParams), Response> {
     let person = match who {
         Who::Person(_) => {
             let user = CurrentUser::from_request_parts(parts, state).await;
@@ -71,6 +72,8 @@ async fn caller(
         }
         Who::Visitor(_) => None,
     };
+    let params = RawPathParams::from_request_parts(parts, state).await;
+    let params = params.map_err(IntoResponse::into_response)?;
     if !state.modules.is_enabled(module) {
         return Err(not_found(state).await);
     }
@@ -79,29 +82,22 @@ async fn caller(
             let mut denied = String::new();
             for right in rights {
                 match state.policy.check(&user, right) {
-                    Decision::Allow => return Ok(user),
+                    Decision::Allow => return Ok((user, params)),
                     Decision::Deny { reason } => denied = reason,
                 }
             }
             let denied = CommandError::Forbidden { reason: denied };
             Err(Problem::from(denied).into_response())
         }
-        (Who::Visitor(right), _) => Ok(Actor::visitor(vec![right.to_owned()])),
+        (Who::Visitor(right), _) => Ok((Actor::visitor(vec![right.to_owned()]), params)),
         (Who::Person(_), None) => Err(Problem::unauthorized().into_response()),
     }
 }
 
-async fn serve(state: AppState, module: &str, at: &dyn Address, parts: &mut Parts) -> Response {
-    let actor = match caller(&state, module, at.who(), parts).await {
-        Ok(actor) => actor,
+async fn serve(state: AppState, module: &str, at: &Declared, parts: &mut Parts) -> Response {
+    let (actor, params) = match caller(&state, module, at.who, parts).await {
+        Ok(caller) => caller,
         Err(res) => return res,
-    };
-    let params = match RawPathParams::from_request_parts(parts, &state).await {
-        Ok(p) => p
-            .iter()
-            .map(|(k, v)| (k.to_owned(), v.to_owned()))
-            .collect(),
-        Err(_) => return not_found(&state).await,
     };
     let ctx = Ctx {
         lang: None,
@@ -113,10 +109,11 @@ async fn serve(state: AppState, module: &str, at: &dyn Address, parts: &mut Part
     let mut request = at.request(ctx, state.commands.clone());
     let agent = parts.headers.get(header::USER_AGENT);
     request.user_agent = agent.and_then(|v| v.to_str().ok()).unwrap_or("").to_owned();
-    request.params = params;
+    let params = params.iter().map(|(k, v)| (k.to_owned(), v.to_owned()));
+    request.params = params.collect();
     request.head = parts.method == Method::HEAD;
     request.forms_closed = crate::sample_site::forms_closed(&state).await;
-    let what = at.path();
+    let what = at.path;
     match at.answer(request).await {
         Ok(Answer::Page {
             template,
@@ -133,7 +130,7 @@ async fn serve(state: AppState, module: &str, at: &dyn Address, parts: &mut Part
             }
         }
         Ok(Answer::Leave(url)) => match HeaderValue::from_str(&url) {
-            Ok(url) if at.leaves_site() => {
+            Ok(url) if at.leaves_site => {
                 (StatusCode::FOUND, [(header::LOCATION, url)]).into_response()
             }
             _ => server_error(&state, what, &"may not redirect there"),

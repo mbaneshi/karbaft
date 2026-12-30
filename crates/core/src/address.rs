@@ -14,6 +14,15 @@ pub enum Who {
     Visitor(&'static str),
 }
 
+impl Who {
+    pub(crate) fn names_a_right(&self) -> bool {
+        match self {
+            Who::Person(rights) => !rights.is_empty() && !rights.contains(&""),
+            Who::Visitor(right) => !right.is_empty(),
+        }
+    }
+}
+
 /// One address a module answers: its path, who may call it, and what it does.
 #[async_trait]
 pub trait Address: Send + Sync + 'static {
@@ -28,14 +37,43 @@ pub trait Address: Send + Sync + 'static {
     fn writes_on_get(&self) -> &'static [&'static str] {
         &[]
     }
-    /// May send the caller to another site.
     fn leaves_site(&self) -> bool {
         false
     }
     async fn answer(&self, req: Request) -> Result<Answer, Refuse>;
 }
 
-impl dyn Address {
+/// What an address said at the start, kept. Not a name of the sdk.
+#[derive(Clone)]
+pub struct Declared {
+    pub path: &'static str,
+    pub who: Who,
+    pub private: bool,
+    pub leaves_site: bool,
+    writes_on_get: &'static [&'static str],
+    address: Arc<dyn Address>,
+}
+
+impl Declared {
+    pub fn of(address: Arc<dyn Address>) -> Declared {
+        Declared {
+            path: address.path(),
+            who: address.who(),
+            private: address.private(),
+            leaves_site: address.leaves_site(),
+            writes_on_get: address.writes_on_get(),
+            address,
+        }
+    }
+
+    pub fn writes_on_get(&self) -> &'static [&'static str] {
+        self.writes_on_get
+    }
+
+    pub async fn answer(&self, req: Request) -> Result<Answer, Refuse> {
+        self.address.answer(req).await
+    }
+
     /// The request for one call; what it may write is this address's own.
     pub fn request(&self, ctx: Ctx, commands: Arc<Commands>) -> Request {
         Request {
@@ -45,13 +83,12 @@ impl dyn Address {
             forms_closed: false,
             ctx,
             commands,
-            writes: self.writes_on_get(),
+            writes: self.writes_on_get,
         }
     }
 }
 
-/// What a caller asked, with the caller already known; commands run through it
-/// as that caller, and a GET writes only what its address names.
+/// What a caller asked, with the caller known; commands run as that caller.
 /// ```compile_fail
 /// fn around(req: karb_core::address::Request) {
 ///     let _ = (&req.commands, &req.ctx);
@@ -59,7 +96,6 @@ impl dyn Address {
 /// ```
 pub struct Request {
     pub params: HashMap<String, String>,
-    /// A HEAD: answered like a GET, noted like nothing.
     pub head: bool,
     pub user_agent: String,
     ctx: Ctx,
@@ -96,15 +132,12 @@ pub enum Answer {
         data: Value,
         path: &'static str,
     },
-    /// To another site; only from an address that `leaves_site`.
     Leave(String),
 }
 
-/// Why there is no answer; the kernel turns it into the same page or error
-/// everywhere.
+/// Why there is no answer; the kernel answers it the same way everywhere.
 #[derive(Debug)]
 pub enum Refuse {
-    /// The site's "not found" page.
     NotFound,
     /// A command's refusal, answered as the area answers it.
     Command(CommandError),
@@ -118,8 +151,7 @@ impl From<CommandError> for Refuse {
     }
 }
 
-/// Parts of the agents that only fetch a link to show a preview. `curl` is
-/// deliberately absent: the founder tests a link with it.
+/// Agents that only fetch a link to preview it; not `curl`, a person's test.
 const PREVIEW_AGENTS: &str =
     "bot whatsapp facebookexternalhit telegrambot bale preview crawler spider slack";
 
