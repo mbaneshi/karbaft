@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ReadInfo, ViewDefinition, ViewNode } from '$lib/api/views';
 import { buildMenu, routeMenus } from '$lib/menu';
+import { address } from './addresses';
 import { BAZDID } from '$lib/messages/bazdid';
 import { BAZDID as EN_BAZDID } from '$lib/messages/en/bazdid';
 import { FLEET as EN_FLEET, REQUESTS as EN_REQUESTS } from '$lib/messages/en/fleet';
@@ -33,7 +34,7 @@ const FILES: Record<string, ScreenDocument> = {
 
 const NAMES = Object.keys(SCREENS) as ScreenName[];
 /** The screens that also have a route's own drawing, and so a switch. */
-const SWITCHED = NAMES.filter((n) => n !== 'operator-home' && n !== 'bazdid-overview') as SwitchedScreen[];
+const SWITCHED = NAMES.filter((n) => !['operator-home', 'bazdid-overview', 'bazdid-live'].includes(n)) as SwitchedScreen[];
 /** The operator home's two files, by language. */
 const HOME_FILES = ['operator-home.json'] as const;
 
@@ -97,7 +98,7 @@ describe('screen documents', () => {
 	});
 
 	it('the switch is off for every screen on merge', () => {
-		expect(NAMES.length).toBe(3);
+		expect(NAMES.length).toBe(4);
 		expect(Object.keys(TREE_SCREENS).sort()).toEqual([...SWITCHED].sort());
 		expect(SWITCHED.length).toBe(1);
 		for (const name of SWITCHED) {
@@ -107,8 +108,8 @@ describe('screen documents', () => {
 	});
 
 	it('a screen with one drawing has no switch', () => {
-		// The operator home and the visits overview have one drawing, their document.
-		for (const name of ['operator-home', 'bazdid-overview'] as const) {
+		// The operator home and the visits overview and live pages have one drawing, their document.
+		for (const name of ['operator-home', 'bazdid-overview', 'bazdid-live'] as const) {
 			expect(Object.hasOwn(TREE_SCREENS, name)).toBe(false);
 			expect(SCREENS[name].screen).toBe(name);
 		}
@@ -348,5 +349,29 @@ describe('screen documents', () => {
 		expect(fill(d)).not.toBe(one);
 		expect(() => fill(d, { limit: 50 })).toThrow(/limit/);
 		expect(d).toEqual(before);
+	});
+});
+
+describe('screen names', () => {
+	const pages = import.meta.glob('../../routes/**/+page.svelte');
+
+	it('a document names only screens that have a page', () => {
+		const named = [...JSON.stringify(Object.values(SCREENS)).matchAll(/"to":"([^"]*)"/g)].map((m) => m[1]);
+		expect(named.length).toBeGreaterThan(0);
+		for (const name of named) expect(pages[`../../routes${address(name)}/+page.svelte`], name).toBeDefined();
+		expect(pages[`../../routes${address('bazdid-nothing')}/+page.svelte`]).toBeUndefined();
+	});
+});
+
+describe('a document that follows its read', () => {
+	const routes = import.meta.glob('../../routes/**/*.svelte', { query: '?raw', import: 'default', eager: true }) as Record<string, string>;
+
+	// The timer stands in the route and the route does not read the document: this ties the two.
+	it('has a route whose text holds a timer, and the other way round (a text search, not a run)', () => {
+		for (const [name, doc] of Object.entries(SCREENS)) {
+			const drawn = Object.values(routes).filter((code) => code.includes(`SCREENS['${name}']`));
+			expect(drawn.length, name).toBeGreaterThan(0);
+			expect(drawn.some((code) => code.includes('setInterval(')), name).toBe(doc.follow === true);
+		}
 	});
 });

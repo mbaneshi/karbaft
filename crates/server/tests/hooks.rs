@@ -6,7 +6,7 @@ use axum::{
     body::Body,
     http::{Request, StatusCode, header},
 };
-use chrono::{DateTime, Utc};
+use chrono::{DateTime, Duration, SecondsFormat, Utc};
 use http_body_util::BodyExt;
 use karb_core::{
     capability::{Capabilities, FakeInbound, SecretSet, SiteLane},
@@ -18,18 +18,18 @@ use karb_core::{
 use karb_server::app::{AppState, build_app_with};
 use karb_server::hooks::{self, EventSink};
 use sqlx::SqliteConnection;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, OnceLock};
 use tower::ServiceExt;
 
 const PATH_SECRET: &str = "Abcdefghijklmnopqrstuv-_0123";
 const TOKEN: &str = "s3cret-value";
 
-fn at(s: &str) -> DateTime<Utc> {
-    DateTime::parse_from_rfc3339(s).unwrap().to_utc()
-}
-
+/// The time of every event here: when this program started. The site's own
+/// retention sweep runs on the real clock and empties a body after seven days,
+/// so a date written in the test races with it a week later.
 fn t0() -> DateTime<Utc> {
-    at("2026-12-22T12:00:00Z")
+    static START: OnceLock<DateTime<Utc>> = OnceLock::new();
+    *START.get_or_init(Utc::now)
 }
 
 struct Rig {
@@ -166,27 +166,23 @@ async fn a_bad_missing_or_malformed_credential_is_refused() {
 async fn the_replay_window_refuses_old_and_far_future_events() {
     let r = rig().await;
     let path = format!("/hooks/fake/{PATH_SECRET}");
-    let with = |id: &str, ts: &str| {
+    let with = |id: &str, seconds: i64| {
+        let ts = t0() + Duration::seconds(seconds);
+        let ts = ts.to_rfc3339_opts(SecondsFormat::Millis, true);
         post(
             &path,
             Some(TOKEN),
             &format!(r#"{{"id":"{id}","ts":"{ts}"}}"#),
         )
     };
+    assert_eq!(send(&r.app, with("a", -299)).await.0, StatusCode::OK);
     assert_eq!(
-        send(&r.app, with("a", "2026-12-22T11:55:01Z")).await.0,
-        StatusCode::OK
-    );
-    assert_eq!(
-        send(&r.app, with("b", "2026-12-22T11:54:59Z")).await.0,
+        send(&r.app, with("b", -301)).await.0,
         StatusCode::UNAUTHORIZED
     );
+    assert_eq!(send(&r.app, with("c", 59)).await.0, StatusCode::OK);
     assert_eq!(
-        send(&r.app, with("c", "2026-12-22T12:00:59Z")).await.0,
-        StatusCode::OK
-    );
-    assert_eq!(
-        send(&r.app, with("d", "2026-12-22T12:01:30Z")).await.0,
+        send(&r.app, with("d", 90)).await.0,
         StatusCode::UNAUTHORIZED
     );
     assert_eq!(rows(&r.state).await, 2);
