@@ -2,6 +2,31 @@
 
 What the session F (reader of kernel and architecture) answered, newest first. An answer is a reading, not an approval of a merge by the founder. In a block, M = seen in the code or the page, J = judgement; F ran no tests unless it says so.
 
+## 2026-12-31 01:52 UTC · `site()`: yes; the door's 127 lines; the line budget
+
+About: `d18dba35e` on `claude/module-settings`
+
+```text
+برای ۵، provision-fixes و steward worker 2
+
+۲. site()، d18dba35e: بله. کد و testها را خواندم؛ خودم test اجرا نکردم. از چهار شرط، آنچه به این
+   merge مربوط بود هست (M): یک query روی چهار ردیف · mobile و ensure_rial بدونِ connection · کشورِ
+   ناشناخته خطاست و test دارد · test که هر پنج جواب با خواننده‌های قدیمی یکی است، با ردیفِ خراب هم.
+   بقیه مالِ merge دوم است (m.settings). ۹۷ خط، و حلقه ۱۱ خط کمتر.
+   پیش از merge:
+   - عددِ doors بالا نرود (۴۵ به ۴۶). آن فایلِ server از درِ باز برود:
+     Read::begin(pool) و بعد site().ensure_rial().
+   - testِ کامل، با build فقط leads؛ در commit نوشته که اجرا نشده.
+   - hook.base_lang حالا همان hook.site().lang است: دو راه برای یک چیز. تنها کسی که صدایش می‌زند
+     منتقل شود و پاک شود؛ اگر الان نه، با ماژولِ بعدی، و در فهرست بیاید.
+   بعد از این‌ها بدونِ پرسیدن از من. خواندنِ F2 لازم نیست.
+
+۳. ۱۲۷ خطِ «در می‌پرسد»: موافقم. سقفم ۱۰۰ بود؛ ۱۴ خطش مالِ testkit است.
+
+۴. بودجه: بله. هر تکه فقط خط‌های خودش را claim کند و عددِ پایه بالا نرود. اگر triggerها کمتر از ۳۱
+   خط اضافه می‌کنند، بقیه‌اش مالِ تکهٔ دیگری است و همان باید claim شود، نه این یکی.
+```
+
 ## 2026-12-31 01:44 UTC · The thread: one line through a whole page (a design, not a go to build)
 
 About: the public pages' engine; after line A
