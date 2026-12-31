@@ -1,13 +1,13 @@
-//! What a visitor on a phone gets on top of the page, drawn from the `phone`
-//! settings group (`karb_pages::settings::phone`).
+//! What a visitor on a phone gets on top of the page, drawn from what
+//! `pages.frame` gives of the `phone` settings group.
 
 use karb_core::text::Lang;
-use karb_pages::settings::phone::PhoneSettings;
+use karb_public::Phone;
 use minijinja::{Value, context};
 
 /// What the page draws (`site.bar`): nothing unless the bar is on and has
 /// a target. `prefix` is the page's language (`/en`, or empty).
-pub(crate) fn bar(phone: &PhoneSettings, prefix: &str, lang: Lang) -> Value {
+pub(crate) fn bar(phone: &Phone, prefix: &str, lang: Lang) -> Value {
     let call = phone.bar_phone.as_deref().map(|p| format!("tel:{p}"));
     let book = phone.bar_book_href.as_deref().map(|href| {
         if prefix.is_empty() {
@@ -37,7 +37,7 @@ mod tests {
 
     #[test]
     fn a_second_language_gets_its_own_booking_address_and_words() {
-        let phone = PhoneSettings {
+        let phone = Phone {
             action_bar: true,
             bar_book_href: Some("/nobat".into()),
             ..Default::default()

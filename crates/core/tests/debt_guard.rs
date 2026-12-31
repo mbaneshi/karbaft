@@ -1789,14 +1789,19 @@ licenses.finder page: q sector filtered total page pages prev_href next_href
 licenses.finder sectors: slug name count
 licenses.one items: kind seq label description amount
 licenses.one licence: id title sector issuer source_url retrieved_at
+pages.frame chrome: json
+pages.frame phone: fold_menu action_bar bar_phone bar_book_href bar_call_label bar_book_label
+pages.frame site: name tagline show_tagline logo_file favicon_file primary_color
 pages.look header: stay
 pages.look theme: json
 public asks kernel.sitemap
+public asks pages.frame
 public asks pages.look
 public asks seo.head
 public asks seo.hidden
 public asks site.addresses
 public asks site.feed
+public asks site.menu
 public asks site.post_dates
 seo.head address: path
 seo.head page: title description image noindex canonical jsonld kind
@@ -1823,7 +1828,7 @@ work asks leads.one
 ///   wrote to be shown to search engines on every page. Its `tags` have the
 ///   name and content of a page's meta tag. No person.
 /// - `licenses.finder`: the name of a sector of trades. No person.
-const PERSONAL_FIELDS_GIVEN: [&str; 13] = [
+const PERSONAL_FIELDS_GIVEN: [&str; 15] = [
     "appointments.day bookings: id provider start_label end_label service service_id status name mobile tracking_code movable reminded reminder_stage reminder_why reminder_reason",
     "appointments.day providers: id name",
     "appointments.hours providers: id name dated_rules",
@@ -1835,6 +1840,10 @@ const PERSONAL_FIELDS_GIVEN: [&str; 13] = [
     "crm.contact contact: contact_name",
     "licenses.finder licenses: id title issuer sector_name",
     "licenses.finder sectors: slug name count",
+    // public: on every page (the number only while the bar is on).
+    "pages.frame phone: fold_menu action_bar bar_phone bar_book_href bar_call_label bar_book_label",
+    // public: on every page.
+    "pages.frame site: name tagline show_tagline logo_file favicon_file primary_color",
     "seo.head site: name defaults logo phone address profiles seal_image seal_link",
     "seo.head tags: name content",
 ];

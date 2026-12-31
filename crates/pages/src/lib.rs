@@ -2,6 +2,7 @@
 //! with no switch and no price. It sees the kernel through `karb_core::sdk`
 //! alone and depends on no module.
 
+mod frame;
 mod look;
 pub mod settings;
 
@@ -25,5 +26,6 @@ impl Module for Pages {
         m.settings::<PhoneSettings>();
         m.settings::<HeaderSettings>();
         m.named_read(look::read());
+        m.named_read(frame::read());
     }
 }

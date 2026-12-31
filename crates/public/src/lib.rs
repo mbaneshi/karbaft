@@ -5,6 +5,7 @@
 mod address;
 pub mod chrome;
 pub mod draw;
+mod frame;
 mod head;
 mod hidden;
 mod look;
@@ -18,6 +19,7 @@ mod xml;
 
 use address::address_of;
 pub use address::url;
+pub use frame::{Frame, Phone, frame};
 pub use look::{Look, look};
 pub use page_head::{PageHead, page_head, takes_head};
 pub use rss::excerpt_of;

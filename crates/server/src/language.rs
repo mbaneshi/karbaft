@@ -340,26 +340,9 @@ pub(crate) async fn translated_newest_on(
     out
 }
 
-/// Whether `lang` has a published post, written in it or translated into it
-/// (the automatic menu links to the blog only then).
+/// Whether `lang` has a published post, as `site.menu` says it.
 pub async fn has_translated_post(state: &AppState, lang: Lang) -> bool {
-    sqlx::query_scalar::<_, i64>(
-        "SELECT 1 FROM site_post p
-         WHERE json_extract(p.data, '$.published') = 1
-           AND (EXISTS (SELECT 1 FROM record_language r
-                        WHERE r.target_id = p.id AND r.lang = ?1)
-             OR (NOT EXISTS (SELECT 1 FROM record_language r WHERE r.target_id = p.id)
-                 AND EXISTS (SELECT 1 FROM translation t
-                             WHERE t.target_id = p.id AND t.target_type = 'post'
-                               AND t.lang = ?1 AND t.published = 1)))
-         LIMIT 1",
-    )
-    .bind(lang.as_str())
-    .fetch_optional(&state.pool)
-    .await
-    .ok()
-    .flatten()
-    .is_some()
+    crate::public::stored(state, Some(lang)).await.posts
 }
 
 /// Ready means a visitor would see a whole site: the home page, the site
@@ -605,35 +588,6 @@ pub async fn retired(state: &AppState, lang: Lang) -> bool {
         .ok()
         .flatten()
         .is_some()
-}
-
-/// The menu pages of a second language: the published pages that have a
-/// published translation, with their translated titles.
-pub async fn nav_pages(
-    state: &AppState,
-    lang: Lang,
-    pages: &[minijinja::Value],
-) -> Vec<(String, String)> {
-    let Ok(mut conn) = state.pool.acquire().await else {
-        return vec![];
-    };
-    let mut out = vec![];
-    for p in pages {
-        let slug = p
-            .get_attr("slug")
-            .ok()
-            .map(|s| s.to_string())
-            .unwrap_or_default();
-        let Some((id, mut page)) = row(&mut conn, PAGE, &slug).await else {
-            continue;
-        };
-        if let Some(tr) = published(&mut conn, "page", &id, lang).await {
-            let m = merge(&page_fields(&page), &tr);
-            apply_page(&mut page, &m.values);
-            out.push((slug, page["title"].as_str().unwrap_or_default().to_owned()));
-        }
-    }
-    out
 }
 
 /// The page `slug` in `lang`: its published translation laid over the page.
