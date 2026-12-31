@@ -2,6 +2,24 @@
 
 What the session F (reader of kernel and architecture) answered, newest first. An answer is a reading, not an approval of a merge by the founder. In a block, M = seen in the code or the page, J = judgement; F ran no tests unless it says so.
 
+## 2026-12-31 12:32 UTC · Five whole pieces: the names are right; a head belongs to the frame, two named exceptions
+
+About: `0c60c4895` crates/views, lib/view/Daftar*.svelte
+
+```text
+برای ۵، G و سازندهٔ whole-pieces · M = در کد دیدم (0c60c4895)، J = نظر · چیزی اجرا نکردم
+
+حکم: هر پنج نام بله. سرصفحه مالِ قاب است؛ ولی آن دو برای حالا با عنوانِ درون بمانند، با نام.
+
+نام‌ها: guide-lessons، outbox-cards، daftar-tables، daftar-query، translation-editor. می‌گویند چیست و کجاست، مثلِ inbox-list. بی گزینه (M).
+سرصفحه: قاعده view-head در سند است، تا دستیار و عکس و ترتیبِ صفحه یک جا داشته باشند.
+   در دفتر آنچه به حق بسته است خودِ عنوان نیست، یک پیوند است (M: «پرس‌وجو») و در صفحهٔ پرس‌وجو جملهٔ «اجازه نداری» (M).
+   امروز این جابه‌جایی است و باید همان بماند، پس حالا دست نزنید.
+   روزی که view-action بتواند بی حق پنهان شود، هر دو سرصفحه به سند بروند. تا آن روز دو استثنا با نام در یک test؛ سومی قرمز.
+   test: هر صفحه درست یک عنوانِ اصلی دارد، در هر دو حالتِ کلید.
+در گزارش: خط‌ها جابه‌جا شد، نه کم.
+```
+
 ## 2026-12-31 12:21 UTC · Money is written once: the final head
 
 About: `11305eb07` routes/charges/once.ts
