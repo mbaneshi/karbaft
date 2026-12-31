@@ -1050,7 +1050,9 @@ async fn a_site_the_table_would_refuse_is_left_out_alone() {
         .await
         .unwrap();
     for (name, days) in [("a b", 0), ("a\u{7}b", 0), ("long", 0), ("x", 1)] {
-        let kept = month(site.pool(), "h1", name).await.unwrap();
+        let kept = month(&mut site.read_as("fleet").await, "h1", name)
+            .await
+            .unwrap();
         assert_eq!(kept.len(), days, "{name}");
     }
 }
