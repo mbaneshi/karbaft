@@ -255,6 +255,53 @@ impl SideTable {
         Ok(done.rows_affected() == 1)
     }
 
+    /// Adds many rows with the same columns, in one statement; how many were
+    /// added. One that is taken is left out and the others are added: whoever
+    /// wants all or none compares the number.
+    pub(crate) async fn add_all(
+        &self,
+        conn: &mut SqliteConnection,
+        own: &[SideTable],
+        rows: &[(&str, Vec<(&str, Value)>)],
+    ) -> Result<u64, CommandError> {
+        let t = self.declared(own)?;
+        let Some((_, first)) = rows.first() else {
+            return Ok(0);
+        };
+        let (key_column, kind) = t.key[0];
+        let names: Vec<&str> = t.checked(first)?.iter().map(|v| v.0).collect();
+        let required = t.columns.iter().filter(|c| c.2).map(|c| c.0);
+        for needed in required.chain(t.key.iter().skip(1).map(|k| k.0)) {
+            if !names.contains(&needed) {
+                return Err(anyhow!("side table {}: {needed} is required", t.name).into());
+            }
+        }
+        let mut all = Vec::with_capacity(rows.len());
+        for (key, values) in rows {
+            kind.check(key_column, &Value::from(*key))?;
+            let values = t.checked(values)?;
+            if !values.iter().map(|v| v.0).eq(names.iter().copied()) {
+                return Err(anyhow!("side table {}: rows of other columns", t.name).into());
+            }
+            let mut row = vec![Value::from(*key)];
+            row.extend(values.iter().map(|v| v.1.clone()));
+            all.push(Value::from(row));
+        }
+        let columns: String = names.iter().map(|n| format!(", {n}")).collect();
+        let head = format!("INSERT INTO {} ({key_column}{columns})", t.name);
+        // One text for any number of rows, so it is prepared once.
+        let cells: Vec<String> = (0..=names.len())
+            .map(|n| format!("value ->> {n}"))
+            .collect();
+        let sql = format!(
+            "{head} SELECT {} FROM json_each(?1) WHERE true ON CONFLICT DO NOTHING",
+            cells.join(", ")
+        );
+        let query = sqlx::query(AssertSqlSafe(sql)).bind(Value::from(all).to_string());
+        let done = query.execute(conn).await.map_err(anyhow::Error::from)?;
+        Ok(done.rows_affected())
+    }
+
     /// Sets columns of the rows `find` names, and says how many there were.
     pub(crate) async fn set(
         &self,

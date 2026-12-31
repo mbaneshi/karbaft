@@ -100,6 +100,16 @@ impl crate::record_hook::RecordHook<'_> {
         t.add(self.conn, self.tables, key, values).await
     }
 
+    /// Adds side rows of the same columns in one statement; how many. A taken
+    /// one is left out.
+    pub async fn add_rows(
+        &mut self,
+        t: &SideTable,
+        rows: &[(&str, Vec<(&str, Value)>)],
+    ) -> Result<u64, CommandError> {
+        t.add_all(self.conn, self.tables, rows).await
+    }
+
     /// Sets columns of a side row; `false` when there is none.
     pub async fn set_row(
         &mut self,

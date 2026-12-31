@@ -195,18 +195,23 @@ pub async fn sync(
     };
     let expires_at = Value::from(expires_at);
     let grid = cells(start, end, before, after);
+    let cell = |t: &DateTime<Utc>, kind: &str| {
+        vec![
+            ("cell_start", Value::from(db_time(*t))),
+            ("booking_id", Value::from(booking_id)),
+            ("kind", Value::from(kind)),
+            ("expires_at", expires_at.clone()),
+        ]
+    };
+    let mut rows = Vec::with_capacity(targets.len() * grid.len());
     for calendar in &targets {
-        for (t, kind) in &grid {
-            let cell = [
-                ("cell_start", Value::from(db_time(*t))),
-                ("booking_id", Value::from(booking_id)),
-                ("kind", Value::from(*kind)),
-                ("expires_at", expires_at.clone()),
-            ];
-            if !hook.add_row(&table, calendar, &cell).await? {
-                anyhow::bail!("slot.taken");
-            }
-        }
+        rows.extend(
+            grid.iter()
+                .map(|(t, kind)| (calendar.as_str(), cell(t, kind))),
+        );
+    }
+    if hook.add_rows(&table, &rows).await? != rows.len() as u64 {
+        anyhow::bail!("slot.taken");
     }
     Ok(())
 }

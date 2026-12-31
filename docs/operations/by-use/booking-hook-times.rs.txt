@@ -60,6 +60,17 @@ async fn times() {
             s.run_at(&visitor, "appointment.hold", json!({"token": token, "name": "n", "mobile": format!("0913{n:07}"), "answers": {}}), now).await.unwrap();
             t.entry("hold").or_default().push(start.elapsed().as_micros());
         }
+        if minutes == 480 {
+            // The longest booking there is: a whole day, four hours around it.
+            let rooms: Vec<&String> = calendars.iter().filter(|c| c.0 == "unit").map(|c| &c.1).collect();
+            for n in 0..40i64 {
+                let from = now + Duration::days(400 + 3 * n);
+                let whole = json!({"service": v, "provider": p, "location": l, "location_mode": "in_person", "start_at": from.to_rfc3339(), "end_at": (from + Duration::days(1)).to_rfc3339(), "local_date": from.format("%Y-%m-%d").to_string(), "status": "booked", "name": "n", "mobile": "09123456789", "source": "web", "unit_ids": rooms, "switches": {"buffer_before_min": 240, "buffer_after_min": 240}});
+                let start = Instant::now();
+                s.create("booking", whole).await.unwrap();
+                t.entry("whole day written once").or_default().push(start.elapsed().as_micros());
+            }
+        }
         for q in ["SELECT calendar_id || cell_start || kind || coalesce(expires_at, '-') FROM appointments_occupancy ORDER BY 1", "SELECT substr(key, 1, 4) || run_at FROM appointments_job_at ORDER BY 1", "SELECT substr(key, 1, 4) || status || run_at || command FROM job_once ORDER BY 1", "SELECT event || count(*) FROM event_log GROUP BY event ORDER BY 1"] {
             let mut rows: Vec<String> = sqlx::query_scalar(q).fetch_all(s.pool()).await.unwrap();
             for (n, (_, id)) in calendars.iter().enumerate() {
