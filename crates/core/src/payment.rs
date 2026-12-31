@@ -40,6 +40,23 @@ pub const MIN_TOPUP_RIAL: i64 = 10_000;
 /// ceiling of Iranian internet payment gateways).
 pub const MAX_TOPUP_RIAL: i64 = 500_000_000;
 
+/// What sort of failure `e` is, and none of its words.
+fn kind_of(e: &anyhow::Error) -> &'static str {
+    if let Some(e) = e.downcast_ref::<CommandError>() {
+        return e.code();
+    }
+    let e = match e.downcast_ref::<crate::wallet::WalletError>() {
+        Some(crate::wallet::WalletError::InsufficientFunds { .. }) => return "insufficient_funds",
+        Some(w) if w.is_forbidden() => return "forbidden",
+        Some(crate::wallet::WalletError::Other(e)) => e,
+        None => e,
+    };
+    match e.is::<sqlx::Error>() {
+        true => "database",
+        false => "other",
+    }
+}
+
 /// Where verified payments are credited. The wallet (C1) implements it with
 /// `wallet::topup_tx`; until then tests use [`FakeWallet`] and a site has no
 /// wallet, so top-up is refused.
@@ -618,7 +635,9 @@ impl Payments {
         };
         if let Err(e) = granted {
             // The money is taken and nothing is granted yet: say so.
-            tracing::warn!(intent = %intent.id, error = %e, "a paid intent was not granted");
+            // The kind only: an error's text may hold the amount.
+            let kind = kind_of(&e);
+            tracing::warn!(intent = %intent.id, kind, "a paid intent was not granted");
             // Dropping `tx` rolls the state change back: the intent stays
             // open for the reconcile pass (verify again is idempotent).
             return Ok(Settlement::Pending);
