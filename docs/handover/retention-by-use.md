@@ -5,7 +5,7 @@ By m1, not the author. Yes or no at the head of each.
 - **`claude/retention-goes-on` f79e13a9f: yes.** It takes what its rules name and nothing else that I could make it take. One thing is older than it and worth a line of code (below).
 - **`claude/booking-retention-day` 66d6a5f6b: yes.** Its first form (697542b6d) I would have refused: it deleted seven spellings of a day in 2028 as "no day". Three of those the booking form itself lets in. The form of now deletes none of them.
 
-Six questions on a made-up site with crm, booking and channels, the clock standing still; the scenario is `docs/operations/by-use/retention.rs.txt` on `claude/by-use-m1`. Four programs were built and run: dev 182c72021 (`c410577b3beb`), 65d84e0ff with the first booking rule (`d1212dc93474`), f79e13a9f (`cb976805de65`), 66d6a5f6b (`4e68ebcb2f1a`). The indexes that read the data were dropped first, so that every odd row could stand.
+Six questions on a made-up site with crm, booking and channels, the clock standing still; the scenario is `docs/operations/by-use/retention.rs.txt` (the files: `retention-files.rs.txt`) on `claude/by-use-m1`. Four programs were built and run: dev 182c72021 (`c410577b3beb`), 65d84e0ff with the first booking rule (`d1212dc93474`), f79e13a9f (`cb976805de65`), 66d6a5f6b (`4e68ebcb2f1a`). The indexes that read the data were dropped first, so that every odd row could stand.
 
 ## One too many
 
@@ -32,3 +32,20 @@ Six questions on a made-up site with crm, booking and channels, the clock standi
 Two faults were planted, one at a time: unreadable rows make the sweep forget the rule (`a8bc042f6e1a`), and the age isn't asked (`e0eeff9ff879`). Both were seen.
 
 **Not asked:** the kernel's own tables after the types (sign-in codes, sent texts, accounts), the engine's runs, the storage sweep, speed. m2's page has those. An old program after the new one was not run: neither branch adds a migration or changes what is stored.
+
+## The third look: people at work while the sweep is
+
+**`claude/retention-goes-on` 0b0183bd9 (14768780a the rows, 0b0183bd9 the files): yes.** Both were tried against f79e13a9f, the head before them.
+
+| Scene | Before | Now |
+|---|---|---|
+| Eight people write 1,440 old rows (a contact, a booking moved, a message on an old conversation) while the sweep is at work; six rounds, every other one with an odd row in each table | **411 written in time and deleted all the same** | **none** (1,252 written and kept, 188 came too late and were cleanly gone) |
+| Rows nobody wrote | all gone | all gone, none left behind, each with one event |
+| 250 old uploads finished by two calls each while one sweep is at work | **229 told "ready" and the file gone** | **none wrong**: 231 whole, 19 gone and nobody told otherwise |
+| The same with three sweeps at once | 216 wrong | none wrong |
+
+Programs: rows `be273cb77cbc` and `a900f0d708b5`, files `4f453bf3a8c7` and `992257247047`.
+
+**One thing got worse, and it is a line.** A row that turns unreadable *between* the question and its deletion now ends the whole sweep: the question asked again fails with SQLite's plain error, and that counts as the database's own. A site can hold such a conversation (`channels_thread`). What comes after it waits until the next day, when the row is left out by name as it should be. Before, the sweep went on, but deleted the odd row too, so that was no better. The repair: in the loop of `sweep`, an error that `is_the_rules` is one row left out. It loses nothing, so it needn't hold the branch up.
+
+**By reading only:** two sweeps at once could still take a file from somebody. The second gives back what the first is just deleting (`TAKEN` doesn't know whose it is), a person finishes it in that moment, and the first deletes the bytes. I did not see it in 25 rounds. The server has one loop for it, so it takes two programs on one database.
