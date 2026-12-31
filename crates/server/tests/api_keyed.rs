@@ -527,6 +527,10 @@ async fn one_key_never_fills_the_queue() {
     let (status, body) = command(&t, &k, name, product(&category, "p10")).await;
     assert_eq!(status, StatusCode::TOO_MANY_REQUESTS, "{body}");
     assert_eq!(body["code"], "api.too_many_waiting");
+    // A read is no part of what waits.
+    let find = json!({"limit": 1});
+    let (status, body) = command(&t, &k, "shop_product.find", find).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
     // The same change as one that waits is not another one.
     let (status, _) = command(&t, &k, name, product(&category, "p0")).await;
     assert_eq!(status, StatusCode::ACCEPTED);

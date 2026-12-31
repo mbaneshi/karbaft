@@ -488,6 +488,11 @@ impl RequestAgent<'_> {
             return Err(Refused::OthersAsked);
         }
         let key = format!("{}:{}", holder.id, content_hash(command, &held));
+        // Only a change that would wait is held to the key's share.
+        let waits = self
+            .offered()
+            .iter()
+            .any(|o| o.command == command && o.waits);
         let why = Why {
             origin,
             key: &key,
@@ -501,7 +506,7 @@ impl RequestAgent<'_> {
             types: self.types(),
             also: &self.also(),
             published_only: self.published_only(),
-            share: holder.share.then_some(holder.id.as_str()),
+            share: (holder.share && waits).then_some(holder.id.as_str()),
         };
         self.house.door().submit(self.ctx, ask).await
     }

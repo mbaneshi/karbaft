@@ -633,6 +633,13 @@ fn describe(granted: &BTreeMap<String, Grantable>) -> Value {
 
 #[cfg(test)]
 mod tests {
+    /// `also` is the only part of a key's holder that widens what the agent's
+    /// door offers, so a new name is seen here.
+    #[test]
+    fn a_key_is_given_no_more_than_these_beside_the_records() {
+        assert_eq!(super::also(), ["appointment.find_slots"]);
+    }
+
     use super::*;
     use crate::Mcp;
     use karb_core::sdk::testkit::TestSite;
