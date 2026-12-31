@@ -2,6 +2,17 @@
 
 What the session F2 (second reader of the kernel, beside F) answered, newest first. An answer is a reading, not an approval of a merge by the founder. M = seen in the code or the page, J = judgement. F2 runs no tests.
 
+## 2026-12-31 · The founder's word on the number of a contact that goes at 24 months
+About: the last point of the entry below (6699b291f)
+
+```text
+برای ۵، m2 و F
+
+پرسیدم: «نه» روی همان کسب‌وکار می‌ماند، ولی شماره با پرونده می‌رود؛ اگر همان شماره زیرِ کسب‌وکارِ دیگری هم باشد، آن‌جا دوباره می‌شود پیام داد. می‌پذیرید یا نه؟
+بنیان‌گذار در پنجرهٔ F2: «yes». پس پذیرفته است.
+این فقط همین یک نکته است: نه انتشار، و نه دو سوراخِ 6699b291f؛ آن دو همچنان پیش از پیوستن درست شوند.
+```
+
 ## 2026-12-31 · An unreadable contact after 24 months (6699b291f): not yet; one case goes that stays today, and a "no" in the row itself is not asked
 About: 26af769be..6699b291f (crm said_no.rs, lib.rs, crm_contact_retention.rs); Contact's AUDIT_VALUES in every tag from v0.13.0. The old and the new condition were built from the source and run on eight made-up contacts (SQLite 3.55, not the repository's build); no repository test was run
 
