@@ -1099,9 +1099,6 @@ async fn build_parts(
     registry.register::<crate::proactive::ProactiveSettings>();
     registry.register::<crate::sample_site::PublicSample>();
     registry.register::<crate::brief::BriefSettings>();
-    if config.control_room.is_some() {
-        registry.register::<crate::fleet::ControlRoomSettings>();
-    }
     let bus = Bus::new();
     let policy: Arc<dyn Policy> = Arc::new(RolePolicy);
     let mut commands = Commands::new(policy.clone());

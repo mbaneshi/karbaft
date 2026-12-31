@@ -27,7 +27,6 @@
 //! with exactly that permission and cause `fleet:job`, so each is in the
 //! audit log. Errors are logged by kind; no body, phone or token is logged.
 
-use super::settings::ControlRoomSettings;
 use super::{Transport, TransportError, domain};
 use crate::app::AppState;
 use chrono::{DateTime, Duration, Utc};
@@ -39,6 +38,7 @@ use karb_fleet_proto::{
     Capabilities, ClientDetails, JobState, ProvisionRequest, SetHostRequest, SiteJobRequest,
     clean_reason, valid_job_id,
 };
+use karb_module_fleet::ControlRoomSettings;
 use karb_module_fleet::{RequestRow, RequestState, SqliteFleetStore, active_requests};
 use serde_json::json;
 use std::net::Ipv4Addr;

@@ -1,12 +1,8 @@
 //! `control_room` settings: what the control room needs that is not a
-//! secret and may change without a restart. Registered only on a site with
-//! `[control_room]` in its config, so no other site shows the group.
-//!
-//! It lives here, in the server, and not in `[control_room]` of the site
-//! config, because that section is a kernel type (`karb_core::config`).
+//! secret and may change without a restart. Declared only where the module
+//! is built with a [`Room`](crate::Room), so no other site shows the group.
 
-use karb_core::command::FieldErrors;
-use karb_core::settings::SettingsGroup;
+use karb_core::sdk::{FieldErrors, SettingsGroup};
 use karb_fleet_proto::{PublicKey, valid_host_id};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};

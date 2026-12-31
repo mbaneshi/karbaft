@@ -21,6 +21,7 @@ mod demo;
 mod front;
 mod request;
 mod room;
+mod settings;
 mod store;
 mod usage;
 
@@ -34,6 +35,7 @@ pub use request::{
     STOP_AFTER, STOPPED, SetHost, SetHostInput, StopWaiting, Suspend,
 };
 pub use room::Room;
+pub use settings::{ControlRoomSettings, OutboundHost, valid_zone};
 pub use store::{
     FleetStore, HostRow, KEEP_PERMISSION, REPORT_MAX, RequestRow, SqliteFleetStore, active_requests,
 };
@@ -559,6 +561,7 @@ impl Module for Fleet {
         m.command_with(|db| CheckCertificate { db });
         m.command_with(|db| Resume { db });
         if let Some(room) = &self.room {
+            m.settings::<ControlRoomSettings>();
             m.address(addresses::Usage);
             m.address(addresses::Domain(room.clone()));
         }
