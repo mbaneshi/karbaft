@@ -49,11 +49,17 @@ impl Address for CancelLink {
     async fn answer(&self, req: Request) -> Result<Answer, Refuse> {
         if let Err(no) = req.limit(&[(LIMIT, req.caller())]) {
             return Err(match no {
-                Refuse::Full(wait) => Refuse::FullPage {
-                    wait,
-                    template: notice::TEMPLATE,
-                    data: notice::data("intake.rate_limited", "many"),
-                },
+                Refuse::Full(wait) => {
+                    let mut data = notice::data("intake.rate_limited", "many");
+                    // Nothing ran: whoever pressed "cancel" is told so.
+                    data["same"] = json!(true);
+                    let template = notice::TEMPLATE;
+                    Refuse::FullPage {
+                        wait,
+                        template,
+                        data,
+                    }
+                }
                 no => no,
             });
         }

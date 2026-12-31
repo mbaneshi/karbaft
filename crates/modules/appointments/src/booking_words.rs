@@ -20,6 +20,8 @@ pub(crate) const BOOKING_WORDS: &[(&str, &[(&str, &str)])] = &[
                 "bk_many_m",
                 "تلاش‌ها زیاد بود؛ چند دقیقه بعد دوباره امتحان کنید.",
             ),
+            ("bk_same", "این بار چیزی در نوبت شما تغییر نکرد."),
+            ("bk_call", "اگر عجله دارید، تماس بگیرید:"),
             ("bk_smsmany_t", "پیامک‌ها زیاد بود"),
             (
                 "bk_smsmany_m",
@@ -140,6 +142,8 @@ pub(crate) const BOOKING_WORDS: &[(&str, &[(&str, &str)])] = &[
             ("bk_unknown_m", "العنوان غير صحيح أو لم يعد الموعد موجودًا."),
             ("bk_many_t", "محاولات كثيرة"),
             ("bk_many_m", "محاولات كثيرة؛ أعد المحاولة بعد دقائق."),
+            ("bk_same", "لم يتغيّر شيء في موعدك هذه المرة."),
+            ("bk_call", "إن كنت على عجلة، اتصل بنا:"),
             ("bk_smsmany_t", "رسائل كثيرة"),
             (
                 "bk_smsmany_m",
@@ -254,6 +258,11 @@ pub(crate) const BOOKING_WORDS: &[(&str, &[(&str, &str)])] = &[
                 "bk_many_m",
                 "Too many attempts; try again in a few minutes.",
             ),
+            (
+                "bk_same",
+                "Nothing about your appointment was changed this time.",
+            ),
+            ("bk_call", "If it is urgent, call:"),
             ("bk_smsmany_t", "Too many messages"),
             (
                 "bk_smsmany_m",
@@ -389,6 +398,8 @@ pub(crate) const BOOKING_WORDS: &[(&str, &[(&str, &str)])] = &[
                 "bk_many_m",
                 "Demasiadas tentativas; volte a tentar dentro de alguns minutos.",
             ),
+            ("bk_same", "Desta vez, nada foi alterado na sua marcação."),
+            ("bk_call", "Se for urgente, ligue:"),
             ("bk_smsmany_t", "Demasiadas mensagens"),
             (
                 "bk_smsmany_m",
