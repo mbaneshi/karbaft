@@ -2,6 +2,43 @@
 
 What the session F (reader of kernel and architecture) answered, newest first. An answer is a reading, not an approval of a merge by the founder. In a block, M = seen in the code or the page, J = judgement; F ran no tests unless it says so.
 
+## 2026-12-31 03:12 UTC · A page's form: two methods of the address, no new public name
+
+About: `docs/handover/page-form-names.md` at `038112fbd`; `shop-forms.md`
+
+```text
+برای ۵، mcp و steward worker 1
+
+فرمِ صفحه، قدمِ ۲، 038112fbd. M = در کد یا صفحه دیدم، J = نظر.
+
+هدف بله: server دیگر نامِ recordهای shop را نبرد. ولی ساده‌تر، بدونِ نامِ عمومیِ تازه. حق با ۵ است:
+fills، chosen و then را کدِ خودِ ماژول بگوید. Fill و Then یک زبانِ کوچک می‌شوند که با فرمِ بعدی باز
+کلمهٔ تازه می‌خواهند.
+
+   intake همان که هست بماند. دو متد به Address اضافه شود، هر دو با پیش‌فرض:
+
+   /// پیش از اجرای intake. path نشانیِ صفحه است؛ key از همهٔ آنچه فرستاده شده ساخته می‌شود.
+   fn fill(&self, sent: &mut Map<String, Value>, path: &str, key: &str) {}
+   /// بعد از ثبت به کجا برود. پیش‌فرض: <path>?sent=1
+   fn then(&self, sent: &Map<String, Value>, path: &str) -> String
+
+   سفارش:         sent["token"] = key؛  payment_method اگر نیامده خالی؛  then: /orders/{token}?placed=1
+   درخواست و
+   یادداشتِ پرداخت: sent["page"] = path
+صفحه‌ای که این‌ها را نمی‌خواهد PublicPage بماند و هیچ خطی عوض نکند.
+
+شرط‌ها:
+   - راز و ساختنِ key در kernel بماند، از همان چیزی که امروز ساخته می‌شود، پیش از fill.
+   - ترتیب: فقط فیلدهای intake خوانده شود ← key ← fill ← محدودیت ← intake. fill فقط فیلدِ intake بنویسد؛
+     چیزِ دیگر خطا.
+   - then فقط مسیرِ همین سایت: با / شروع شود و نه با //. وگرنه خطا، نه رفتن به بیرون.
+   - برگشت بعد از رد: با private()، همان که نوشته‌اید.
+   - آزمونِ برابری: جدولِ shop-forms.md پیش و پس، هر سطر. آن صفحه خیلی خوب است.
+سقف همان ۶۰ خط. نام‌ها با این شکل پذیرفته است؛ بدونِ پرسیدنِ دوباره بسازید.
+
+۲. پیشنهادِ منقضی دیگر «در صندوق منتظر است» نگوید: درست است؛ حرفِ قبلی نادرست بود.
+```
+
 ## 2026-12-31 03:10 UTC · The missing forms of writing: put_row, set_rows; and what stays outside by name
 
 About: accounts' 108 writes on `train/b2`
