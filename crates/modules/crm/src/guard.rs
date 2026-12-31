@@ -47,7 +47,10 @@
 //! backfill is monotone: it adds rows and moves rows toward decided when the
 //! data says decided, and never turns a decided draft back into an open one.
 
-use karb_core::sdk::{CommandError, SqliteConnection, Value, anyhow, sqlx};
+use crate::OutreachDraft;
+use karb_core::sdk::{
+    Column, CommandError, Entity, SideTable, SqliteConnection, Value, anyhow, sqlx,
+};
 
 pub const SETUP: &str = "
     CREATE TABLE IF NOT EXISTS crm_outreach_seal (kind TEXT NOT NULL);
@@ -82,6 +85,14 @@ pub const SETUP: &str = "
                OR instr(COALESCE(json_extract(data, '$.reason'), ''), 'درخواست معرفی') = 1)
           AND json_extract(data, '$.opportunity') IS NOT NULL
         ON CONFLICT(id) DO NOTHING;";
+
+/// The pinned opportunity of a marked draft. [`SETUP`] makes the table first.
+pub(crate) fn followup_opportunity_table() -> SideTable {
+    SideTable::new("crm_outreach_followup_opportunity")
+        .key("id", Column::Id)
+        .required("opportunity", Column::Id)
+        .goes_with(OutreachDraft::TYPE)
+}
 
 /// What a seal lets through.
 #[derive(Clone, Copy)]
@@ -287,10 +298,11 @@ pub(crate) async fn draft_deleted(conn: &mut SqliteConnection, id: &str) -> anyh
     if !sealed && followup_reason(conn, id).await?.is_some() {
         anyhow::bail!("outreach guard: a follow-up draft is kept");
     }
+    // By hand, not by `goes_with`: the kernel takes side rows away before this
+    // hook runs, and the two refusals above read these two tables.
     for sql in [
         "DELETE FROM crm_outreach_draft_guard WHERE id = ?",
         "DELETE FROM crm_outreach_followup WHERE id = ?",
-        "DELETE FROM crm_outreach_followup_opportunity WHERE id = ?",
     ] {
         sqlx::query(sql).bind(id).execute(&mut *conn).await?;
     }

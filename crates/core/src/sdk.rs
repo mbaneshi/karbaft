@@ -49,7 +49,8 @@
 //!   (`create`/`update`/`delete`, own types only), `conn()` for side tables,
 //!   and `audit(ctx, Audit { .. })` (field names only) or `audit_values`
 //!   (ids, days, declared words, numbers; free text is refused). `commit` refuses a
-//!   transaction that changed rows without logging an event (K1).
+//!   transaction that changed rows without logging an event (K1), unless every
+//!   one of them is in a side table declared `.unlogged("why")`.
 //!   `db.read()` is a snapshot that is always rolled back; `db.get`/`db.list`
 //!   read the module's entities.
 //!

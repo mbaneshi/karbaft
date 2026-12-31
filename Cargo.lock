@@ -1871,7 +1871,9 @@ dependencies = [
  "karb-core",
  "karb-countries",
  "karb-look",
+ "karb-media",
  "karb-module-blocks",
+ "karb-provider-disk",
  "karb-theme",
  "rand",
  "schemars",
@@ -1951,6 +1953,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "karb-fleet-net"
+version = "0.1.0"
+dependencies = [
+ "karb-core",
+ "serde",
+ "tempfile",
+ "tracing",
+]
+
+[[package]]
 name = "karb-fleet-proto"
 version = "0.1.0"
 dependencies = [
@@ -1998,6 +2010,14 @@ name = "karb-markdown"
 version = "0.1.0"
 dependencies = [
  "pulldown-cmark",
+]
+
+[[package]]
+name = "karb-media"
+version = "0.1.0"
+dependencies = [
+ "image",
+ "thiserror",
 ]
 
 [[package]]
@@ -2297,6 +2317,39 @@ dependencies = [
 ]
 
 [[package]]
+name = "karb-provider-disk"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "async-trait",
+ "chrono",
+ "hmac",
+ "karb-core",
+ "sha2 0.11.3",
+ "tempfile",
+ "tokio",
+ "url",
+ "uuid",
+]
+
+[[package]]
+name = "karb-provider-fleet-http"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "async-trait",
+ "axum",
+ "chrono",
+ "karb-core",
+ "karb-fleet-net",
+ "karb-fleet-proto",
+ "reqwest",
+ "ring",
+ "tokio",
+ "url",
+]
+
+[[package]]
 name = "karb-provider-ifthenpay"
 version = "0.1.0"
 dependencies = [
@@ -2461,6 +2514,7 @@ dependencies = [
  "karb-daftar",
  "karb-docs",
  "karb-engine",
+ "karb-fleet-net",
  "karb-fleet-proto",
  "karb-look",
  "karb-markdown",
@@ -2472,6 +2526,8 @@ dependencies = [
  "karb-module-studio",
  "karb-modules",
  "karb-provider-bale",
+ "karb-provider-disk",
+ "karb-provider-fleet-http",
  "karb-provider-ifthenpay",
  "karb-provider-kavenegar",
  "karb-provider-mellipayamak",
@@ -2483,6 +2539,7 @@ dependencies = [
  "karb-provider-zibal",
  "karb-public",
  "karb-theme",
+ "karb-views",
  "karb-words",
  "lopdf",
  "mime_guess",
@@ -2513,6 +2570,15 @@ dependencies = [
  "karb-look",
  "schemars",
  "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "karb-views"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "karb-core",
  "serde_json",
 ]
 

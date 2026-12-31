@@ -1,65 +1,19 @@
-//! How the control room reaches a host agent. v1 has one transport: plain
-//! HTTP over the private tunnel, every request signed with the control
-//! room's Ed25519 key (`karb-fleet-proto`).
+//! The control room's network: the signed transport to a host agent, the
+//! asking of a demo, a name's addresses and a certificate. The traits are
+//! `karb-fleet-net`'s.
 
-use super::domain;
 use async_trait::async_trait;
 use karb_core::config::FleetHost;
+use karb_fleet_net::{
+    Answer, BODY_LIMIT, DemoProbe, INTAKE_HEADER, PROBE_BODY_LIMIT, ProbeFailed, Transport,
+    TransportError,
+};
 use karb_fleet_proto::{SigningKey, new_nonce};
-use std::net::{IpAddr, Ipv4Addr};
+use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::path::Path;
 use std::time::Duration;
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum TransportError {
-    /// No answer: connection refused, timeout, broken body. The detail is
-    /// for logs only and is never stored.
-    Unreachable(String),
-    /// The agent refused the signature (401): wrong key or skewed clock.
-    Auth,
-    /// Any other non-2xx status.
-    Status(u16),
-    /// The answer was not what the verb promises (including a body over
-    /// [`BODY_LIMIT`]).
-    Decode(String),
-}
-
-impl TransportError {
-    /// The kind string stored per host: never a response body. The poller
-    /// adds one more kind, `mismatch` (see `poll_once`).
-    pub fn kind(&self) -> String {
-        match self {
-            TransportError::Unreachable(_) => "unreachable".to_owned(),
-            TransportError::Auth => "auth".to_owned(),
-            TransportError::Status(code) => format!("http {code}"),
-            TransportError::Decode(_) => "decode".to_owned(),
-        }
-    }
-}
-
-#[async_trait]
-pub trait Transport: Send + Sync {
-    /// A signed `GET` of `path` on `host`: the path and any query are signed
-    /// exactly as sent. Returns the body of a 2xx, at most [`BODY_LIMIT`].
-    async fn get(&self, host: &FleetHost, path: &str) -> Result<Vec<u8>, TransportError>;
-    /// A signed `POST` of a JSON `body` to `path` on `host`: the body is
-    /// covered by the signature. Any 2xx (a lifecycle verb answers `202`)
-    /// returns the answer's body, at most [`BODY_LIMIT`].
-    async fn post(
-        &self,
-        host: &FleetHost,
-        path: &str,
-        body: &[u8],
-    ) -> Result<Vec<u8>, TransportError>;
-    /// The addresses a customer's domain answers with now.
-    async fn resolve(&self, name: &str) -> Option<Vec<IpAddr>> {
-        domain::resolve(name).await
-    }
-    /// Whether `ip` answers `name` over HTTPS with a trusted certificate.
-    async fn https_answers(&self, name: &str, ip: Ipv4Addr) -> bool {
-        domain::https_answers(name, ip).await
-    }
-}
+const LIMIT: Duration = Duration::from_secs(5);
 
 /// Reads the control room's PKCS#8 signing key. Errors name the config key
 /// only, never the file's content.
@@ -78,9 +32,6 @@ pub fn load_signing_key(path: &Path) -> anyhow::Result<SigningKey> {
         )
     })
 }
-
-/// The largest agent answer read; a longer body is `Decode`.
-pub const BODY_LIMIT: usize = 1024 * 1024;
 
 /// Appends `chunk` to `buf` unless that would pass `cap`.
 fn push_capped(buf: &mut Vec<u8>, chunk: &[u8], cap: usize) -> Result<(), TransportError> {
@@ -187,6 +138,14 @@ impl HttpTransport {
 
 #[async_trait]
 impl Transport for HttpTransport {
+    async fn resolve(&self, name: &str) -> Option<Vec<IpAddr>> {
+        resolve(name).await
+    }
+
+    async fn https_answers(&self, name: &str, ip: Ipv4Addr) -> bool {
+        https_answers(name, ip).await
+    }
+
     async fn get(&self, host: &FleetHost, path: &str) -> Result<Vec<u8>, TransportError> {
         self.send(host, reqwest::Method::GET, path, b"").await
     }
@@ -198,6 +157,107 @@ impl Transport for HttpTransport {
         body: &[u8],
     ) -> Result<Vec<u8>, TransportError> {
         self.send(host, reqwest::Method::POST, path, body).await
+    }
+}
+
+/// The addresses a name answers with: empty when it has none, `None` when DNS
+/// did not answer, which says nothing about the name.
+pub async fn resolve(name: &str) -> Option<Vec<IpAddr>> {
+    let look = tokio::net::lookup_host((name.to_owned(), 443));
+    let found = match tokio::time::timeout(LIMIT, look).await {
+        Ok(Ok(found)) => found,
+        Ok(Err(e)) if !e.to_string().contains("Temporary failure") => return Some(Vec::new()),
+        _ => return None,
+    };
+    let mut out: Vec<IpAddr> = found.map(|a| a.ip()).collect();
+    out.sort();
+    out.dedup();
+    Some(out)
+}
+
+/// Whether `ip` answers `name` over HTTPS with a certificate a browser takes.
+/// One request to that address only; no redirect is followed and no body read.
+pub async fn https_answers(name: &str, ip: Ipv4Addr) -> bool {
+    let client = reqwest::Client::builder()
+        .timeout(LIMIT)
+        .redirect(reqwest::redirect::Policy::none())
+        .no_proxy()
+        .resolve(name, SocketAddr::from((ip, 443)))
+        .build();
+    match client {
+        Ok(client) => client.head(format!("https://{name}/")).send().await.is_ok(),
+        Err(_) => false,
+    }
+}
+
+const PROBE_TIMEOUT: Duration = Duration::from_secs(5);
+
+/// Why no whole answer came.
+fn failed(e: reqwest::Error) -> ProbeFailed {
+    if e.is_timeout() {
+        ProbeFailed::Slow
+    } else {
+        ProbeFailed::Unreachable
+    }
+}
+
+pub struct HttpProbe {
+    client: reqwest::Client,
+}
+
+impl HttpProbe {
+    pub fn new() -> anyhow::Result<HttpProbe> {
+        HttpProbe::with_timeout(PROBE_TIMEOUT)
+    }
+
+    /// `limit` covers each whole request, the body included.
+    pub fn with_timeout(limit: Duration) -> anyhow::Result<HttpProbe> {
+        let client = reqwest::Client::builder()
+            .timeout(limit)
+            .redirect(reqwest::redirect::Policy::none())
+            .no_proxy()
+            .build()?;
+        Ok(HttpProbe { client })
+    }
+}
+
+#[async_trait]
+impl DemoProbe for HttpProbe {
+    async fn get(&self, url: &str) -> Result<Answer, ProbeFailed> {
+        let mut res = self.client.get(url).send().await.map_err(failed)?;
+        let status = res.status().as_u16();
+        let header = |name: &str| {
+            res.headers()
+                .get_all(name)
+                .iter()
+                .filter_map(|v| v.to_str().ok())
+                .collect::<Vec<_>>()
+                .join(",")
+        };
+        let (robots, intake) = (header("x-robots-tag"), header(INTAKE_HEADER));
+        let location = res
+            .headers()
+            .get(reqwest::header::LOCATION)
+            .and_then(|v| v.to_str().ok())
+            .map(str::to_owned);
+        let mut body = Vec::new();
+        let mut truncated = false;
+        while let Some(chunk) = res.chunk().await.map_err(failed)? {
+            let room = PROBE_BODY_LIMIT - body.len();
+            body.extend_from_slice(&chunk[..chunk.len().min(room)]);
+            if chunk.len() > room {
+                truncated = true;
+                break;
+            }
+        }
+        Ok(Answer {
+            status,
+            robots,
+            body: String::from_utf8_lossy(&body).into_owned(),
+            truncated,
+            intake,
+            location,
+        })
     }
 }
 
@@ -292,16 +352,5 @@ mod tests {
             push_capped(&mut buf, &[0; 1], 10).unwrap_err().kind(),
             "decode"
         );
-    }
-
-    #[test]
-    fn kinds() {
-        assert_eq!(
-            TransportError::Unreachable("x".into()).kind(),
-            "unreachable"
-        );
-        assert_eq!(TransportError::Auth.kind(), "auth");
-        assert_eq!(TransportError::Status(502).kind(), "http 502");
-        assert_eq!(TransportError::Decode("x".into()).kind(), "decode");
     }
 }

@@ -26,7 +26,7 @@ On `206476e48` (batches 1 and 2), for batch 3. In `addresses.rs` `serve` has tra
 
 Run on the joined tree: `public_same_bytes` 6, `addresses` 22, `site_public_facts`, `seo_head`, `rss_feed`, `feed_addresses`, `public_site`, `language_public`, `sample_site`, `module_pages`, `command_list`, `boundary_ratchet`, `kernel_invariants`, `entitlement`, `api_contract`, `views`, `proof_sources`, `binding_snapshots`, `catalogue_snapshots`, `bazdid`, `daftar`, the server's unit tests; every test file of the kernel; those of `karb-modules`, the system map with them (current, unchanged); `boundary-check`; clippy.
 
-**Red, and not from this join:** `role_reads`, two tests: the route `/reads/{name}` of train/2 has no row there. Neither the route nor the test is touched here.
+**Then on train/3 (`517e2ecf4`):** the lists of both sides held; `fleet-net`, `media` and `views` stand among the crates with a place of their own (none holds a query). `public_same_bytes` 6, `addresses` 22, `site_public_facts`, `seo_head`, `rss_feed`, `feed_addresses`, `sample_site`, `module_pages`, `command_list`, `boundary_ratchet`, `boundary-check`, clippy and `scripts/join-current` are green, but for one line of the last: the dashboard's names were not checked, its packages are not installed here. This branch touches no file of the dashboard. `role_reads`, red on the first join by train/2's own route, is green.
 
 **What the head costs at each visit** (G's number 3). The home page of the pack `professional` (46 KB), release builds of `206476e48` (old) and `16ca6fa42` (new), five programs at once, each request going to all five in a random order, 4,000 each, two rounds; the pages are the same to the byte.
 
