@@ -1,3 +1,4 @@
+import { requestId } from '$lib/once';
 import { fireEvent, render, screen, waitFor } from '@testing-library/svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -18,7 +19,7 @@ import { buildMenu } from '$lib/menu';
 import { CHARGES } from './messages';
 import Month from './+page.svelte';
 import { menu } from './menu';
-import { message, money, monthOptions, requestId, rials } from './logic';
+import { message, money, monthOptions, rials } from './logic';
 import { headingOf, isoOf, parseTable } from './table';
 
 const row = (id: string, data: Record<string, unknown>) => ({ id, version: 1, data, updated_at: '2026-12-01T00:00:00Z' });

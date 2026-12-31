@@ -59,6 +59,7 @@ karb-markdown = { path = "../markdown" }
 karb-theme = { path = "../theme" }
 karb-core = { path = "../core" }
 karb-words = { path = "../words" }
+karb-pages = { path = "../pages" }
 karb-visits = { path = "../visits" }
 karb-daftar = { path = "../daftar" }
 karb-notices = { path = "../notices" }
