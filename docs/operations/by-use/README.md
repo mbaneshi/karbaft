@@ -27,6 +27,9 @@ One batch, one comparison: the same scenarios run on dev (old) and on the whole 
 | `channels.rs.txt` | channels | sending and answering by SMS and Bale, every refusal, read and unread | ready (worker 1) |
 | `crm-approve.rs.txt` | crm | check and approve of messages with every refusal, marking sent, making drafts, offers; rows gone, of a wrong kind or not JSON; 45 s | ready (m1) |
 | `crm-generic.rs.txt` | crm | drafts, deals, businesses, contacts and the outreach settings forged, edited, moved and deleted through the generic commands; every refusal of the guard; every side table whole; 5 s. For the move of the hooks | ready (m1) |
+| `crm-history.rs.txt` | crm | a deal moved by every command that moves one or chooses its step, by a person and by the clock, forged ones between them; the stage history in its order, the stage last seen, the chosen step |
+| `crm-old-site.py OLD NEW FOLDER` | crm | whole programs: one site made by OLD, used by NEW, OLD, NEW, OLD, NEW; each edits, and may not change, what the other made: follow-ups, decided drafts, chosen steps |
+| shop, channels | shop, channels | orders, claims, stock; what is sent | from steward worker 1 |
 | content | content | the plan: `../2026-12-31-content-plan-compare/` is another form, over HTTP | to be brought here |
 
 ## All of them at once

@@ -89,7 +89,12 @@ async fn compare() {
                     let d = &deals[r.n(70) as usize];
                     let v = run(&s, &mut o, "crm.outreach.draft", json!({"opportunity": d, "asset_tag": "a-message", "channel": "manual"}), &at).await;
                     if let Some(id) = v["id"].as_str() {
-                        if r.n(2) == 0 { sqlx::query("INSERT INTO crm_outreach_followup_opportunity (id, opportunity) VALUES (?, ?)").bind(id).bind(d).execute(s.pool()).await.unwrap(); }
+                        if r.n(2) == 0 {
+                            // A marked draft as the pulse leaves it: marker, copy and pin together.
+                            sqlx::query("UPDATE crm_crm_outreach_draft SET data = json_set(data, '$.reason', 'پیگیری خودکار') WHERE id = ?").bind(id).execute(s.pool()).await.unwrap();
+                            sqlx::query("INSERT INTO crm_outreach_followup (id, reason) VALUES (?, 'پیگیری خودکار')").bind(id).execute(s.pool()).await.unwrap();
+                            sqlx::query("INSERT INTO crm_outreach_followup_opportunity (id, opportunity) VALUES (?, ?)").bind(id).bind(d).execute(s.pool()).await.unwrap();
+                        }
                         drafts.push(id.to_owned());
                     }
                 }

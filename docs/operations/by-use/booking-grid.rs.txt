@@ -367,3 +367,29 @@ async fn g_odd_values() {
         o.say(format!("its job {what}, moved: {} {jobs:?} record {rec:?}", told(&r)));
     }
 }
+/// Records nobody wants when the pass begins, some of them wanted again before it comes to drop them.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn h_forgotten_and_wanted_again() {
+    let mut o = Out(String::new());
+    let w = world(json!({"sms_code": false})).await;
+    let mut ids = vec![];
+    for i in 0..30usize { ids.push(w.must(w.book(&w.plain, i % 3, 45 * (i / 3) as i64, &format!("h{i}"))).await); }
+    for r in 0..25usize {
+        // All cancelled, each with a record left over and no job.
+        for id in &ids {
+            let x = w.s.get("booking", id).await.unwrap(); let mut d = x["data"].clone(); d["status"] = json!("cancelled");
+            w.one((w.me(), "booking.update".into(), json!({"id": id, "version": x["version"], "data": d}), now())).await.unwrap();
+            sqlx::query("INSERT INTO appointments_job_at (key, run_at, job_id) VALUES ('remind:' || ?, '2026-12-15T14:30:00.000Z', 'none')").bind(id).execute(w.s.pool()).await.unwrap();
+        }
+        let mut v: Vec<Ask> = (0..2).map(|_| (system(), "appointment.run_due".to_owned(), json!({}), now())).collect();
+        for k in 0..6usize {
+            let id = &ids[(r * 7 + k * 5) % 30];
+            let x = w.s.get("booking", id).await.unwrap(); let mut d = x["data"].clone(); d["status"] = json!("booked");
+            v.push((w.me(), "booking.update".into(), json!({"id": id, "version": x["version"], "data": d}), now()));
+        }
+        let rs = at_once(&w, v).await;
+        // No pass after it: what was dropped wrongly would be missing here.
+        o.say(format!("round {r}: {}", if rs.iter().all(Result::is_ok) { "all went through" } else { "NOT ALL" }));
+        sound(&mut o, &w, now(), "  after").await;
+    }
+}

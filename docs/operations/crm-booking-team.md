@@ -71,6 +71,16 @@ By reading, on train/b2 `d9f7a3ec9`. **No query of crm or booking names another 
 
 ## Report
 
+**31 December, 12:38 UTC. crm's piece of batch 7 is one branch: `claude/crm-hooks-5` 3e9bec3d1 (m1, on `claude/hook-three` 62da60d84). Take neither `-2`, `-3` nor `-4`.** In it: the settings', the draft's and the deal's hook with the stage history.
+
+- F's wish and F's three conditions for the step are kept, with tests in `crm/tests/next_step.rs`.
+- **There and back on one file, whole programs, three times to and fro with v0.18.58: 283 checks, all ok.** Neither program opens the other's decided drafts, a follow-up's text can be edited and nothing else of it, and a deal whose step the new one chose is edited in the old one (`by-use/crm-old-site.py`).
+- Still running at m1's: the server's tests with and without the default features, the times in turn, the comparison by use once more on this head.
+- Open: G on 111619a6a.
+- For the joiner, `column_sources.rs`: `crm_outreach_draft_guard.id` kernel, `.undecided` program; `crm_outreach_followup.id` kernel, `.reason` program; `crm_stage_change.id`, `.opportunity_id`, `.at`, `.actor`, `.actor_kind` kernel, `.from_stage` program, `.to_stage` field crm_opportunity.stage. (A counted `id` needs no line.)
+
+**Batch 6** 030621265: the recorded files are green too; the server's tests run now.
+
 **31 December, 12:35 UTC. For F, from m2: may "is this the row's own error or the database's?" be ONE function beside `CommandError` in the sdk** (for example `CommandError::of_the_row()`)? Each job that goes row by row has to ask it. In booking it is `of_the_row` in `due.rs` (`claude/appt-pass-1`), about 15 lines: a refused record, our own words, a text that doesn't parse are the row's; everything else stops the round. Five modules would hold five copies. You had said the law needs no new name in the kernel, hence the question. My leaning is yes: what counts as the database's error is the kernel's to know, and five copies would drift apart, the first time a new kind of error comes. Until your answer m2 keeps copies, word for word alike.
 
 **31 December, 12:34 UTC. F's second law has its list: `claude/timed-jobs-1` dde35d3ce (m2, on `claude/appt-pass-1`).** All 18 timed jobs of the repository, each with a line; a new one without is red. Eight keep the law. **Ten owe it:** one bad row stops the others there today (read in the source, not tried): `docs/operations/2026-12-31-timed-jobs.md` on that branch.
