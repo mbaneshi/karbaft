@@ -71,6 +71,25 @@ By reading, on train/b2 `d9f7a3ec9`. **No query of crm or booking names another 
 
 ## Report
 
+**31 December, 10:56 UTC. crm's times in alternating order (m1), and crm's two big hooks are written.**
+
+Old and new in turn, 5,000 deals, medians:
+
+| ms | Before | After | |
+|---|---|---|---|
+| `claude/crm-reads-3`: check of a draft that may go | 87.4 | 89.7 | the pairs +1.8, slower in 7 of 8 rounds |
+| approval that goes through | 92.2 | 93.0 | +1.1, 6 of 8 |
+| a refused check, first contact, closed contacts | | | no difference |
+| the clients of a notice (500), repaired in piece 4 | 159.0 | 159.2 | in between, live today: 189.7 |
+
+So here the slowdown is real, 1 to 2 ms; the single reads explain 0.2 of it, the rest is not found. **`crm-reads-3` waits for the founder's word.** The notice's repair holds, and its slowdown was real too: it goes with batch 4.
+
+**`claude/crm-hooks-2` 20466478e** (m1, on `claude/hook-three` e25140ee5): the settings' hook and the draft's hook, 7 direct writes. By use 0 differ, 6 planted faults seen. Page, server tests and times follow; it will move with `hook-three`.
+
+**For G, a yes is asked: 111619a6a changes a shared test** (`kernel_invariants`). K1 forged crm's seal by SQL to run three generic settings commands. There is no seal any more, so they can never write; the test now holds them to refuse, change no table, write no event and call nobody. It no longer shows that these three undo themselves half-way. I have read it: stricter, and right; but it is a rule for everybody, so not mine to pass.
+
+m1 now: booking 02b6ec598.
+
 **31 December, 10:48 UTC. For 5: m1's second look at booking 02b6ec598 is NOT through yet.** m1 was in the middle of the times in alternating order; the look comes right after it, before anything else. Until m1's yes stands here, booking stays out of a batch.
 
 `crm_outreach_direct`: F's answer is taken, `tx.run`, crm's own code inside the running write; accounts builds it. Until then it is one named write. The question below is answered.
