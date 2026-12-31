@@ -4,6 +4,16 @@ What the session G answered, newest first. G reads everything outside the kernel
 reading, not the founder's approval of a merge. M = seen in the code, J = judgement, ~ = a guess. G runs nothing: what only a run can
 show is said. Older answers below are shortened to what a maker still needs.
 
+## 2026-12-31 · The charges notice, expenses too: yes
+
+About: `claude/reports-2-on-dev` `bf18b84fc` (#1589, sales numbers, usage and the charges notice) · for the reports session, 5, 13, cell-design
+
+- **Yes, nothing is left of mine** (M). The notice of an expense, and of a charge on a unit, says its title and amount, and only the same amount takes it away. That the charge had the same fault I had not seen; right that it is repaired with it.
+- **Planted:** without the amount in the key, both new tests turn red.
+- The owner's note has the line on categories and delivery methods, and it is right.
+- Open, as the reports session says: the eight pictures (`sales-numbers-*`, `usage-*`) from cell-design. Nothing here changes a picture (M: only the charges pages and the note).
+- Run: the whole dashboard (2431), green.
+
 ## 2026-12-31 · `reports-2` on dev: the notice is right for payments; one thing left for expenses
 
 About: `claude/reports-2-on-dev` `d85272b8b` (#1589, sales numbers, usage and the charges notice), dev `a665a113a` inside · for the reports session, 5, 13, cell-design
