@@ -1,0 +1,248 @@
+//! Asks: the evening's pass while bookings are made, moved, cancelled, deleted and reminded by their own job at the same moment, two passes at once; a pass dropped at any moment, a pass that breaks at the nth message: nobody is reminded twice, nobody forgotten, no message without its stamp.
+#![allow(dead_code)]
+use chrono::{DateTime, Duration, SecondsFormat, Utc};
+use karb_core::sdk::testkit::TestSite as Site;
+use karb_core::sdk::{Actor, CommandError, Value, json, sqlx};
+use karb_module_appointments::Appointments;
+use karb_module_appointments::browse::slot_token;
+use std::collections::{BTreeMap, BTreeSet};
+use std::sync::Arc;
+
+/// What each test said, by its name, whole in the file `OUT` names.
+static ALL: std::sync::Mutex<std::collections::BTreeMap<String, String>> = std::sync::Mutex::new(std::collections::BTreeMap::new());
+fn keep(text: &str) {
+    let name = std::thread::current().name().unwrap_or("x").to_owned();
+    let mut all = ALL.lock().unwrap();
+    *all.entry(name).or_default() += text;
+    let whole: String = all.iter().map(|(n, t)| format!("== site {n}\n{t}")).collect();
+    std::fs::write(std::env::var("OUT").expect("OUT names the file"), whole).unwrap();
+}
+
+struct Out(String);
+impl Out {
+    fn say(&mut self, t: impl std::fmt::Display) { self.0 += &format!("{}\n", t.to_string().replace('\n', " / ")); }
+}
+impl Drop for Out { fn drop(&mut self) { keep(&self.0); } }
+
+fn t(s: &str) -> DateTime<Utc> { s.parse().unwrap() }
+fn db(at: DateTime<Utc>) -> String { at.to_rfc3339_opts(SecondsFormat::Millis, true) }
+/// Saturday 12 December, 11:30 in Tehran; the bookings are on Wednesday from nine.
+fn now() -> DateTime<Utc> { t("2026-12-12T08:00:00Z") }
+fn wed(m: i64) -> DateTime<Utc> { t("2026-12-16T05:30:00Z") + Duration::minutes(m) }
+fn visitor() -> Actor { Actor::visitor(vec!["appointment:visit".to_owned()]) }
+fn system() -> Actor { Actor { perms: vec!["appointment:system".into()], ..Actor::system() } }
+
+struct World { s: Site, loc: String, plain: String, roomy: String, p: Vec<String>, unit: String }
+async fn world(settings: Value) -> Arc<World> {
+    let s = Site::new(vec![Box::new(karb_module_crm::Crm), Box::new(Appointments)]).await;
+    let mut d = json!({"key": "site"});
+    for (k, v) in settings.as_object().unwrap() { d[k] = v.clone(); }
+    s.create("booking_settings", d).await.unwrap();
+    let loc = s.create("location", json!({"name": "کلینیک", "timezone": "Asia/Tehran"})).await.unwrap();
+    let pool = s.create("resource_pool", json!({"name": "اتاق", "location": loc})).await.unwrap();
+    let unit = s.create("resource_unit", json!({"pool": pool, "label": "یک"})).await.unwrap();
+    for wd in ["sat", "sun", "mon", "tue", "wed", "thu"] { s.create("availability_rule", json!({"unit": unit, "weekday": wd, "start": "08:00", "end": "18:00"})).await.unwrap(); }
+    let with = |mut d: Value| { for (k, v) in [("buffer_before_min", 5), ("buffer_after_min", 10), ("start_step_min", 5)] { d[k] = json!(v); } d };
+    let plain = s.create("service", with(json!({"name": "ویزیت", "duration_min": 30, "location": loc}))).await.unwrap();
+    let roomy = s.create("service", with(json!({"name": "در اتاق", "duration_min": 40, "location": loc}))).await.unwrap();
+    s.create("service_requirement", json!({"service": roomy, "pool": pool, "quantity": 1})).await.unwrap();
+    let mut p = vec![];
+    for n in ["الف", "ب", "ج"] {
+        let id = s.create("provider", json!({"name": n, "location": loc})).await.unwrap();
+        for wd in ["sat", "sun", "mon", "tue", "wed", "thu"] { s.create("availability_rule", json!({"provider": id, "weekday": wd, "start": "08:00", "end": "17:30"})).await.unwrap(); }
+        for svc in [&plain, &roomy] { s.create("provider_service", json!({"provider": id, "service": svc})).await.unwrap(); }
+        p.push(id);
+    }
+    Arc::new(World { s, loc, plain, roomy, p, unit })
+}
+type Ask = (Actor, String, Value, DateTime<Utc>);
+impl World {
+    fn me(&self) -> Actor { self.s.owner().clone() }
+    fn data(&self, p: usize, at: i64, len: i64, room: bool) -> Value {
+        json!({"service": self.plain, "provider": self.p[p], "location": self.loc, "location_mode": "in_person", "start_at": db(wed(at)), "end_at": db(wed(at + len)), "local_date": "2026-12-16", "status": "booked", "name": "مریم", "mobile": "09120000000", "source": "staff",
+               "unit_ids": if room { json!([self.unit]) } else { json!([]) }, "switches": {"buffer_before_min": 5, "buffer_after_min": 10}})
+    }
+    fn create(&self, d: Value) -> Ask { (self.me(), "booking.create".into(), json!({"data": d}), now()) }
+    fn book(&self, svc: &str, p: usize, at: i64, key: &str) -> Ask { (self.me(), "appointment.book".into(), json!({"service": svc, "provider": self.p[p], "start": db(wed(at)), "name": "مریم", "mobile": "09121112233", "idempotency_key": key}), now()) }
+    fn hold(&self, svc: &str, p: Option<usize>, at: i64, n: usize, when: DateTime<Utc>) -> Ask {
+        (visitor(), "appointment.hold".into(), json!({"token": slot_token(svc, p.map(|p| self.p[p].as_str()), wed(at)), "name": "مریم", "mobile": format!("0935{n:07}"), "answers": {}}), when)
+    }
+    fn moved(&self, id: &str, at: i64, p: Option<usize>, key: &str, when: DateTime<Utc>) -> Ask {
+        (self.me(), "appointment.reschedule".into(), json!({"booking": id, "start": db(wed(at)), "provider": p.map(|p| self.p[p].clone()), "idempotency_key": key}), when)
+    }
+    async fn one(&self, a: Ask) -> Result<Value, CommandError> { self.s.run_at(&a.0, &a.1, a.2, a.3).await }
+    async fn must(&self, a: Ask) -> String { let v = self.one(a).await.unwrap(); v.get("id").or(v.get("booking")).unwrap().as_str().unwrap().to_owned() }
+}
+fn told(r: &Result<Value, CommandError>) -> String {
+    match r {
+        Ok(v) => format!("ok {}", v["status"].as_str().unwrap_or("")),
+        Err(CommandError::Invalid(f)) => format!("{:?}", f.codes),
+        Err(CommandError::Other(e)) if format!("{e:#}").contains("slot.taken") => "slot.taken".into(),
+        Err(CommandError::Other(_)) => "internal error".into(),
+        Err(e) => format!("{e:?}"),
+    }
+}
+/// All of them at the same moment; what each was told.
+async fn at_once(w: &Arc<World>, all: Vec<Ask>) -> Vec<Result<Value, CommandError>> {
+    let gate = Arc::new(tokio::sync::Barrier::new(all.len()));
+    let tasks: Vec<_> = all.into_iter().map(|a| { let (w, gate) = (w.clone(), gate.clone()); tokio::spawn(async move { gate.wait().await; w.one(a).await }) }).collect();
+    let mut out = vec![];
+    for h in tasks { out.push(h.await.unwrap()); }
+    out
+}
+fn count(rs: &[Result<Value, CommandError>]) -> String { let mut m = BTreeMap::new(); for r in rs { *m.entry(told(r)).or_insert(0) += 1; } format!("{m:?}") }
+
+/// What must hold at `at`, worked out here from the bookings alone, not with the module's own code.
+async fn whole(w: &World, at: DateTime<Utc>) -> (usize, Vec<String>) {
+    let mut bad = vec![];
+    let books: Vec<(String, String)> = sqlx::query_as("SELECT id, data FROM appointments_booking ORDER BY rowid").fetch_all(w.s.pool()).await.unwrap();
+    let cells: Vec<(String, String, String, String, Option<String>)> = sqlx::query_as("SELECT calendar_id, cell_start, booking_id, kind, expires_at FROM appointments_occupancy").fetch_all(w.s.pool()).await.unwrap();
+    let mut have: BTreeMap<(String, String), (String, String, Option<String>)> = BTreeMap::new();
+    for (c, s, b, k, e) in cells { if have.insert((c, s), (b, k, e)).is_some() { bad.push("a cell twice".into()); } }
+    let (mut want, mut may) = (BTreeSet::new(), BTreeSet::new());
+    let mut jobs = BTreeMap::new();
+    for (id, d) in &books {
+        let d: Value = serde_json::from_str(d).unwrap();
+        let st = d["status"].as_str().unwrap();
+        let until = d["hold_expires_at"].as_str().map(t);
+        if st == "held" { jobs.insert(format!("hold:{id}"), db(until.unwrap())); }
+        if ["booked", "confirmed"].contains(&st) && d["switches"]["reminder"] == true && d["reminded_at"].is_null() {
+            let hour = d["switches"]["reminder_hour"].as_i64().unwrap();
+            let day = t(&format!("{}T00:00:00Z", d["local_date"].as_str().unwrap())) - Duration::minutes(210);
+            if at < day { jobs.insert(format!("remind:{id}"), db(day - Duration::days(1) + Duration::hours(hour))); }
+        }
+        if !["held", "booked", "confirmed", "pending_approval", "pending_payment"].contains(&st) { continue; }
+        let (a, b) = (t(d["start_at"].as_str().unwrap()), t(d["end_at"].as_str().unwrap()));
+        let buf = |k: &str| Duration::minutes(d["switches"][k].as_i64().unwrap_or(0));
+        let mut cals: BTreeSet<String> = d["unit_ids"].as_array().into_iter().flatten().filter_map(|u| u.as_str()).map(str::to_owned).collect();
+        cals.extend(d["provider"].as_str().map(str::to_owned));
+        let gone = st == "held" && until.unwrap() <= at;
+        let mut c = a - buf("buffer_before_min");
+        while c < b + buf("buffer_after_min") {
+            for cal in &cals {
+                let kind = if c >= a && c < b { "work" } else { "buffer" };
+                let row = ((cal.clone(), db(c)), (id.clone(), kind.to_owned(), (st == "held").then(|| db(until.unwrap()))));
+                if gone { may.insert(row); } else { want.insert(row); }
+            }
+            c += Duration::minutes(5);
+        }
+    }
+    for (k, v) in &want { match have.get(k) { Some(h) if h == v => {} Some(h) if h.0 == v.0 => bad.push("a cell of another kind or end".into()), Some(_) => bad.push("a booking's cell is another's".into()), None => bad.push("a booking lacks a cell".into()) } }
+    for (k, v) in &have { let row = (k.clone(), v.clone()); if !want.contains(&row) && !may.contains(&row) { bad.push("a cell of no booking".into()); } }
+    let recorded: BTreeMap<String, (String, String)> = sqlx::query_as::<_, (String, String, String)>("SELECT key, run_at, job_id FROM appointments_job_at").fetch_all(w.s.pool()).await.unwrap().into_iter().map(|r| (r.0, (r.1, r.2))).collect();
+    let live: Vec<(String, String, String, String)> = sqlx::query_as("SELECT id, key, run_at, input FROM job_once WHERE module = 'appointments' AND status IN ('pending','running')").fetch_all(w.s.pool()).await.unwrap();
+    for (key, run) in &jobs { match recorded.get(key) { Some(r) if r.0 == *run => {} Some(_) => bad.push(format!("a {} record of another time", &key[..4])), None => bad.push(format!("a booking lacks its {} record", &key[..4])) } }
+    for (key, r) in &recorded { if !jobs.contains_key(key) { bad.push(format!("a {} record too many", &key[..4])); } if !live.iter().any(|l| l.0 == r.1 && l.1 == *key && l.2 == r.0) { bad.push(format!("a {} record without its job", &key[..4])); } }
+    for l in &live { if !recorded.contains_key(&l.1) { bad.push("a job without its record".into()); } if !l.1.ends_with(serde_json::from_str::<Value>(&l.3).unwrap()["booking"].as_str().unwrap()) { bad.push("a job for another booking".into()); } }
+    let mut n = BTreeMap::new(); for b in bad { *n.entry(b).or_insert(0) += 1; }
+    (want.len(), n.into_iter().map(|(b, n)| format!("{n} x {b}")).collect())
+}
+async fn sound(o: &mut Out, w: &World, at: DateTime<Utc>, what: &str) { let (_, bad) = whole(w, at).await; o.say(format!("{what}: {}", if bad.is_empty() { "whole".into() } else { bad.join(", ") })); }
+/// What depends on who came first: beside the answers, not compared.
+fn note(s: String) { use std::io::Write; let p = format!("{}.note", std::env::var("OUT").unwrap()); writeln!(std::fs::OpenOptions::new().create(true).append(true).open(p).unwrap(), "{s}").unwrap(); }
+/// Tuesday, 18:30 in Tehran: the evening before the bookings.
+fn eve() -> DateTime<Utc> { t("2026-12-15T15:00:00Z") }
+fn pass() -> Ask { (system(), "appointment.run_due".to_owned(), json!({}), eve()) }
+async fn full(w: &World, r: usize) -> Vec<String> {
+    let mut ids = vec![];
+    for i in 0..24usize {
+        let mut a = w.book(&w.plain, i % 3, 45 * (i / 3) as i64, &format!("f{r}-{i}"));
+        a.2["mobile"] = json!(format!("0912{:07}", 100 * r + i));
+        ids.push(w.must(a).await);
+    }
+    // Their own jobs are lost: only the pass is left to remind them.
+    sqlx::query("DELETE FROM job_once").execute(w.s.pool()).await.unwrap();
+    ids
+}
+/// The passes at once; each of the others a little later, so that it falls between two of a pass's writes.
+async fn spread(w: &Arc<World>, all: Vec<Ask>) -> Vec<Result<Value, CommandError>> {
+    let tasks: Vec<_> = all.into_iter().enumerate().map(|(i, a)| { let w = w.clone(); tokio::spawn(async move { if i > 1 { tokio::time::sleep(std::time::Duration::from_millis(3 * (i as u64 * 7 % 17))).await; } w.one(a).await }) }).collect();
+    let mut out = vec![]; for h in tasks { out.push(h.await.unwrap()); } out
+}
+/// What is wrong now: worked out from the bookings and the messages alone. `end`: a pass has gone through since.
+async fn judge(w: &World, end: bool) -> Vec<String> {
+    let mut bad = BTreeMap::new(); let mut no = |s: &str| *bad.entry(s.to_owned()).or_insert(0) += 1;
+    // One moment of the database: a dropped pass may still finish its last write behind our back.
+    let mut c = w.s.pool().begin().await.unwrap();
+    let texts: Vec<(String, String)> = sqlx::query_as("SELECT id, recipient FROM outbox WHERE body LIKE 'یادآوری%'").fetch_all(&mut *c).await.unwrap();
+    let books: Vec<String> = sqlx::query_scalar("SELECT data FROM appointments_booking").fetch_all(&mut *c).await.unwrap();
+    let mut named = BTreeMap::new();
+    for d in &books {
+        let d: Value = serde_json::from_str(d).unwrap();
+        let id = d["reminder"]["outbox_id"].as_str();
+        if let Some(id) = id { *named.entry(id.to_owned()).or_insert(0) += 1; if !texts.iter().any(|x| x.0 == id) { no("a stamp without its message"); } }
+        if id.is_some() != !d["reminded_at"].is_null() { no("half a stamp"); }
+        let live = ["booked", "confirmed"].contains(&d["status"].as_str().unwrap()) && t(d["start_at"].as_str().unwrap()) > eve();
+        if end && live && id.is_none() { no("a person forgotten"); }
+    }
+    // A deleted booking takes its stamp along: its message then stands alone, once.
+    let gone: Vec<String> = sqlx::query_scalar("SELECT entity_id FROM event_log WHERE entity_type = 'booking' AND event = 'booking.deleted'").fetch_all(&mut *c).await.unwrap();
+    let alone = texts.iter().filter(|x| !named.contains_key(&x.0)).count();
+    if alone > gone.len() { no("a message without its stamp"); }
+    for n in named.values() { if *n > 1 { no("one message for two"); } }
+    // One number is one person here; one who was moved or deleted meanwhile may be told of both times.
+    let mut per = BTreeMap::new(); for x in &texts { *per.entry(x.1.clone()).or_insert(0) += 1; }
+    let mut own = BTreeMap::new(); for d in &books { let d: Value = serde_json::from_str(d).unwrap(); if !d["reminder"]["outbox_id"].is_null() { *own.entry(d["mobile"].as_str().unwrap().to_owned()).or_insert(0) += 1; } }
+    if gone.is_empty() { for (who, n) in &per { if own.get(who) != Some(n) { no("a person reminded twice"); } } }
+    bad.into_iter().map(|(b, n)| format!("{n} x {b}")).collect()
+}
+async fn say(o: &mut Out, w: &World, end: bool, what: &str) { let bad = judge(w, end).await; o.say(format!("{what}: {}", if bad.is_empty() { "right".into() } else { bad.join(", ") })); }
+async fn messages(w: &World) -> i64 { sqlx::query_scalar("SELECT COUNT(*) FROM outbox WHERE body LIKE 'یادآوری%'").fetch_one(w.s.pool()).await.unwrap() }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_the_pass_while_everybody_moves() {
+    let mut o = Out(String::new());
+    let (mut few, mut most, mut lost) = (i64::MAX, 0, BTreeMap::new());
+    for r in 0..20usize {
+        let w = world(json!({"sms_code": false, "reminder": true})).await;
+        let ids = full(&w, r).await;
+        let id = |k: usize| ids[(r * 5 + k) % 24].clone();
+        let mut v = vec![pass(), pass()];
+        for k in 0..4 { v.push((w.me(), "appointment.set_status".into(), json!({"booking": id(k), "status": "cancelled"}), eve())); }
+        for k in 4..8 { v.push(w.moved(&id(k), 360 + 45 * ((k as i64 - 4) / 3), Some((k - 4) % 3), &format!("m{r}{k}"), eve())); }
+        for k in 8..12 { v.push((system(), "appointment.remind".into(), json!({"booking": id(k)}), eve())); }
+        if r % 2 == 1 { for k in 12..15 { let x = w.s.get("booking", &id(k)).await.unwrap(); v.push((w.me(), "booking.delete".into(), json!({"id": id(k), "version": x["version"]}), eve())); } }
+        for k in 0..3usize { let mut a = w.book(&w.plain, (k + 4) % 3, 360 + 45 * ((k as i64 + 4) / 3), &format!("n{r}{k}")); a.2["mobile"] = json!(format!("0913{:07}", 10 * r + k)); a.3 = eve(); v.push(a); }
+        let n = v.len(); let rs = spread(&w, v).await;
+        o.say(format!("round {r}: the passes {}", if rs[..2].iter().all(Result::is_ok) { "ran" } else { "FAILED" }));
+        let what: Vec<&str> = [("cancel", 4usize), ("move", 4), ("remind", 4), ("delete", if r % 2 == 1 { 3 } else { 0 }), ("new", 3)].iter().flat_map(|x| vec![x.0; x.1]).collect();
+        for (x, what) in rs[2..n].iter().zip(what) { *lost.entry(format!("{what}: {}", told(x))).or_insert(0) += 1; }
+        say(&mut o, &w, false, "  at once after").await;
+        let m = messages(&w).await; few = few.min(m); most = most.max(m);
+        w.one(pass()).await.unwrap(); say(&mut o, &w, true, "  after one more pass").await; sound(&mut o, &w, eve(), "  the grid and the jobs").await;
+        let m = messages(&w).await; w.one(pass()).await.unwrap(); o.say(format!("  a pass with nothing left sends {}", messages(&w).await - m));
+    }
+    note(format!("messages after the round {few} to {most}, meanwhile {lost:?}"));
+}
+/// Dropped as a stopped process drops it: at another moment each time.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn b_a_pass_dropped_in_the_middle() {
+    let mut o = Out(String::new());
+    let mut stood = BTreeSet::new();
+    for r in 0..30u64 {
+        let w = world(json!({"sms_code": false, "reminder": true})).await;
+        full(&w, r as usize).await;
+        for k in 0..3u64 { let _ = tokio::time::timeout(std::time::Duration::from_micros(300 + 1700 * ((r * 3 + k * 7) % 30)), w.one(pass())).await; stood.insert(messages(&w).await); say(&mut o, &w, false, &format!("round {r}, dropped {k}")).await; }
+        w.one(pass()).await.unwrap(); say(&mut o, &w, true, "  after a whole pass").await; sound(&mut o, &w, eve(), "  the grid and the jobs").await;
+        o.say(format!("  messages {}", messages(&w).await));
+    }
+    note(format!("dropped with so many messages sent: {stood:?}"));
+}
+/// The database refuses the nth message, or the stamp after it.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn c_a_pass_that_breaks_at_the_nth() {
+    let mut o = Out(String::new());
+    let mut kept = vec![];
+    for n in [0i64, 1, 5, 12, 23] { for at in ["BEFORE INSERT ON outbox WHEN NEW.body LIKE 'یادآوری%' AND (SELECT COUNT(*) FROM outbox WHERE body LIKE 'یادآوری%')", "BEFORE UPDATE ON appointments_booking WHEN json_extract(NEW.data,'$.reminded_at') IS NOT NULL AND (SELECT COUNT(*) FROM appointments_booking WHERE json_extract(data,'$.reminded_at') IS NOT NULL)"] {
+        let w = world(json!({"sms_code": false, "reminder": true})).await;
+        full(&w, n as usize).await;
+        sqlx::query(sqlx::AssertSqlSafe(format!("CREATE TRIGGER brk {at} = {n} BEGIN SELECT RAISE(ABORT, 'x'); END"))).execute(w.s.pool()).await.unwrap();
+        let r = w.one(pass()).await; kept.push(messages(&w).await);
+        o.say(format!("breaks at {n}, {}: the pass {}", &at[..13], if r.is_err() { "fails aloud" } else { "SAYS NOTHING" }));
+        say(&mut o, &w, false, "  after").await;
+        sqlx::query("DROP TRIGGER brk").execute(w.s.pool()).await.unwrap();
+        w.one(pass()).await.unwrap(); say(&mut o, &w, true, "  after a whole pass").await; o.say(format!("  messages {}", messages(&w).await));
+        sound(&mut o, &w, eve(), "  the grid and the jobs").await;
+    } }
+    note(format!("kept from the broken passes: {kept:?}"));
+}
