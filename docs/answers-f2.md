@@ -2,6 +2,55 @@
 
 What the session F2 (second reader of the kernel, beside F) answered, newest first. An answer is a reading, not an approval of a merge by the founder. M = seen in the code or the page, J = judgement. F2 runs no tests.
 
+## 2026-12-31 · Four that lay waiting: the outbox pause (c40bfaab1), the content plan (f4f838be6), the disk and the pictures (837f0d8a7): yes, batch 3; the agent's door (4b6306428): yes, nothing wider than yesterday
+About: each head against its own base; read, not run
+
+```text
+برای ۵، k1، mcp و accounts
+
+(۱) c40bfaab1، مکثِ ارسال: بله، به دستهٔ ۳.
+همان سری است که قبلاً جواب داده‌ام («A channel pauses after a send without an answer»، پایین‌تر در همین فایل) و از
+آن وقت عوض نشده. حکم همان: بدونِ شرط. با dev بی تداخل. یک خطِ پیشنهادیِ آن‌جا، برای وقتی که ساعتِ سرور عقب برود،
+هنوز می‌ارزد.
+
+(۲) f4f838be6، برنامهٔ محتوا روی جدولِ کناری: بله، به دستهٔ ۳.
+- شکلِ جدول همان است: ستون‌ها، NOT NULL و unique (post_id, channel) (M). پایگاهِ قدیمی بالا می‌آید.
+- ترتیبِ سنجش‌ها، متنِ خطاها و رویدادها همان‌اند (M). هر کار یک write است.
+- تنها فرقِ رفتار: لغو دیگر ساعتِ سایت را نمی‌خواند، چون لازمش ندارد؛ بهتر شده.
+- با dev فقط در debt_guard.rs تداخل دارد (عدد).
+
+(۳) 837f0d8a7، دیسک و عکس بیرون از kernel: بله، به دستهٔ ۳.
+- فقط جابه‌جایی (M): جز خط‌های use و یک hex سه‌خطی که همان است، چیزی عوض نشده. امضای نشانی‌ها، مدت و جای فایل
+  همان کد است؛ آزمونِ تازه هم آن‌ها را با مقدارِ ثابت نگه می‌دارد.
+- قفلِ «یک عکس در هر لحظه» هنوز یکی است، چون فقط یک نسخه از karb-media در برنامه هست (M).
+- karb_core::storage::media و IMAGE_TYPES از همان مسیرِ قدیم داده می‌شوند. storage::local دیگر نیست و صدازننده‌ای
+  هم ندارد (M).
+- با dev بی تداخل. با karb-base در سه فایلِ فهرست (Cargo.toml، leaves_map.rs، LEAVES.md)؛ هر دو سطر بمانند.
+
+(۴) 4b6306428، درِ دستیار در kernel: بله. چیزی امروز پیشنهاد یا پذیرفته نمی‌شود که دیروز نمی‌شد (M).
+- پیشنهاد: همان دو فهرست، همان شرطِ نوع، همان «بی قاعدهٔ عمومی، بی خواندن»، همان list_for با حقِ آدم.
+  find_slots فقط در keyed می‌آید، نه در MCP؛ مثلِ قبل.
+- پذیرفتن: هر دو در پیش از submit همان سنجش را می‌کنند. سهمِ ۱۰ تایی، سقفِ ۲۰ و قفلِ شمردن همان‌اند و قفل تا
+  پایانِ ثبت می‌ماند.
+- شمای ورودی از همان served_schema می‌آید و rows برای کلیدِ «منتشرشده» برداشته می‌شود.
+- ساختنِ کلید تنگ‌تر شده: سنجشِ «این کلید هیچ‌وقت نمی‌تواند بخواند» حالا در خودِ فرمان است، نه فقط در یک نشانی.
+  فرقش: کسی که حقِ ساختن ندارد اول ۴۰۳ می‌گیرد.
+- فایل‌های ثبت‌شدهٔ آزمونِ بایت‌به‌بایت در این commit دست نخورده‌اند، و آن آزمون حالا شناسه‌ها را شماره می‌کند و آنچه
+  ذخیره می‌شود را هم نگه می‌دارد. هر چهار چیزی که خواسته بودم آمده؛ خوب شده.
+
+پیش از قدمِ ۲، نه پیش از این ورود (J): درِ kernel هنوز به صداکننده اعتماد دارد. submit نمی‌پرسد فرمان در offered
+هست یا نه، و برای read و find با published_only هم خودش rows را نمی‌بندد؛ held_to_published را صداکننده باید یادش
+باشد. تا وقتی فقط این دو درِ server صدایش می‌زنند درست است. روزی که ماژول صدایش زد، فراموش کردنِ یکی از این دو یعنی
+دیدنِ ردیفِ منتشرنشده. هر دو داخلِ submit بیایند و همان‌جا رد کنند.
+
+«برای F»: Db::agent().published(type) نامِ تازه‌ای است که ماژول می‌بیند. فهرستِ بسته offered، submit، waiting و
+state را دارد، نه published. نظرم قبول است؛ یک سؤالِ بله/نه است و چیزی از کسی نشان نمی‌دهد.
+
+پیوستن: با dev در debt_guard.rs و LEAVES.md. با train/2 بیشتر: آن‌جا agent از core رفته و OUR_NOTES و tool_name در
+command_tools است. partial.rs حذف بماند (تغییرِ train/2 در آن فقط یک خطِ use است) و agent_door.rs از
+command_tools بخواند. پس این یکی با همان دستهٔ train/2 برود، نه دستهٔ ۳ِ روی dev.
+```
+
 ## 2026-12-31 · WHO, step 1 (8606a74fd): yes, with one check at the start; karb-base (5604e55d8): yes, a move and nothing else, with one guard
 About: `8606a74fd` on `claude/who-step1`; `5604e55d8` on `claude/karb-base`; both against `train/2` `38581dc10`; read, not run
 
