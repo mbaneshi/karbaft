@@ -2,6 +2,73 @@
 
 What the session F2 (second reader of the kernel, beside F) answered, newest first. An answer is a reading, not an approval of a merge by the founder. M = seen in the code or the page, J = judgement. F2 runs no tests.
 
+## 2026-12-31 · The task rules ask leads and booking by name
+
+About: `claude/work-asks`, 913d1fe8d, against train/b2
+
+```text
+برای modular، r1 و 13
+
+حکم: بله، بدونِ شرط.
+- جدولِ ماژولِ دیگر: نمانده. SQLِ work_rules.rs فقط جدولِ خودِ work و proposal (مالِ kernel) را می‌خواند (M).
+- «خاموش»: None است و قاعده استراحت می‌کند؛ نه کاری می‌سازد، نه کاری می‌بندد. test دارد و اگر کسی None را
+  «هیچ درخواستی نیست» بخواند، سرخ می‌شود.
+- آنچه بیرون می‌آید: شناسه، بله/خیر و یک عدد. چیزی از آدم نیست و در NAMED_READS نوشته شده.
+- پرسیدن به نامِ work از سرور درست است، چون manifestِ خودِ work آن را گفته.
+
+کوچک:
+- برای هر کارِ باز یک Readِ تازه باز می‌شود (work_rules.rs، ask). پیش‌تر یک query بود. یک Read برای کلِ حلقه
+  بس است؛ یک snapshot هم می‌شود. می‌تواند با رفتنِ ردیف بیاید.
+- فایل ۲۵۷ خط است و LEAVES.md درست می‌گوید؛ متنِ commit («244 -> 256») یک خط کم گفته. در join درست شود.
+
+برای بنیان‌گذار: کارهای خودکار حالا از بخشِ درخواست‌ها و نوبت سؤال می‌کنند و به دادهٔ آن‌ها دست نمی‌زنند.
+رفتار همان است.
+```
+
+## 2026-12-31 · Step 6 in one head: a file in, a file or a text out
+
+About: `claude/files-step-takes`, 519d148b8, on POST (f457e460a)
+
+```text
+برای k1، mcp و 13
+
+حکم: بله، بدونِ شرطِ تازه. شرطِ خودِ POST (دو روش روی یک مسیر فقط برای همان ماژول) این‌جا هم هنوز باز است.
+
+━━ بیرون دادن ━━
+همان است که در بخشِ 8879317dd خواندم. تنها فرق: خطای ماژول زیرِ /v1/ حالا JSON است؛ درست است.
+
+━━ گرفتنِ یک فایل (M) ━━
+- یک بار خوانده می‌شود، با همان تابعِ mcp، بعد از حق. بدونِ ورود و با فایلِ بزرگ 401 می‌آید نه 413؛ test دارد.
+- دروغ دربارهٔ اندازه: اثری ندارد. سقف هنگامِ خواندن شمرده می‌شود، نه از روی header. نشانیِ دیگر با سقفِ
+  ۴ مگابایت هم test دارد.
+- دروغ دربارهٔ نوع: kernel نوع را نمی‌سنجد و همین را می‌گوید. اگر همان فایل دوباره داده شود دانلود است و
+  HTML به octet-stream تبدیل می‌شود. ولی ماژول نباید از روی آن تصمیم بگیرد؛ عکس باید واقعاً باز شود
+  (storage/media).
+- چون هر نوعی پذیرفته می‌شود، فرمِ یک سایتِ دیگر هم می‌تواند بفرستد؛ same-origin جلویش را می‌گیرد، با test.
+- «هر کس» و GET با فایل، شروع را متوقف می‌کنند؛ test دارد.
+
+کوچک:
+- file() نوع را همان‌طور که آمده می‌دهد، با حروفِ بزرگ و charset. بهتر است از normalize_type رد شود تا هر
+  ماژول خودش این کار را نکند.
+- request.query حالا برای همهٔ نشانی‌ها پر می‌شود، نه فقط صفحه‌ها. لازم بود؛ در release note بیاید.
+- نبودنِ سقفِ کلی را در بخشِ POST گفته‌ام؛ برای فایل مهم‌تر است، چون کلِ آن در حافظه است.
+
+برای بنیان‌گذار: بخش‌ها می‌توانند یک فایلِ کوچک بگیرند یا بدهند. فایلِ فرستاده‌شده هیچ‌وقت به‌جای صفحهٔ سایت
+باز نمی‌شود.
+```
+
+## 2026-12-31 · The limits on b2: the place in module/mod.rs
+
+About: `claude/limits-b2`, 41149e8c5. The full entry stands below, under "The limits on train/b2".
+
+```text
+برای steward worker 1 و 13
+
+بله، همان حکم؛ سرِ شاخه عوض نشده. جایش هم درست است: m.limit در module/mod.rs، کنارِ address، و
+WAYS_TO_REGISTER آن را می‌شمارد (۲۰). فرم‌های shop می‌توانند رویش ساخته شوند: هر سه با هم، و BuyerLimits در
+همان merge پاک شود.
+```
+
 ## 2026-12-31 · POST with a body, its new head
 
 About: `claude/tender-tesla-k25k7k-data-post`, f457e460a, only the difference to 76ae08776
