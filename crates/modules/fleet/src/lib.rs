@@ -420,7 +420,11 @@ impl Entity for SiteRequest {
         if !before["job_id"].is_null()
             && (before["purpose"] != data["purpose"] || data["job_id"].is_null())
         {
-            anyhow::bail!("fleet request guard: what a request is for is fixed once it has a job");
+            let why = "what a request is for is fixed once it has a job".to_owned();
+            let no = karb_core::sdk::FieldErrors::root("fleet.purpose_fixed", why);
+            return Err(anyhow::Error::new(karb_core::sdk::CommandError::Invalid(
+                no,
+            )));
         }
         Ok(())
     }

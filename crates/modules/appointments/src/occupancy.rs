@@ -8,7 +8,8 @@
 use chrono::{DateTime, Duration, DurationRound, Utc};
 use karb_core::sdk::to_db;
 use karb_core::sdk::{
-    Column, Find, RecordHook, SideTable, SqliteConnection, Value, anyhow, json, sqlx,
+    Column, CommandError, FieldErrors, Find, RecordHook, SideTable, SqliteConnection, Value,
+    anyhow, json, sqlx,
 };
 
 /// Idempotent DDL run at every boot (`ModuleBuilder::setup`).
@@ -234,7 +235,9 @@ pub(crate) async fn sync(
     // Fewer than asked: a cell is another booking's. The error takes back
     // the cells that were written, with the whole write.
     if hook.add_rows(&grid(), &rows).await? != rows.len() as u64 {
-        anyhow::bail!("slot.taken");
+        let why = "this time was just taken".to_owned();
+        let no = CommandError::Invalid(FieldErrors::root("slot.taken", why));
+        return Err(anyhow::Error::new(no));
     }
     Ok(())
 }

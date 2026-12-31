@@ -6,7 +6,8 @@
 pub mod matching;
 
 use karb_core::sdk::{
-    CommandError, Ctx, Entity, Find, Module, ModuleBuilder, Read, RecordHook, Records, anyhow,
+    CommandError, Ctx, Entity, FieldErrors, Find, Module, ModuleBuilder, Read, RecordHook, Records,
+    anyhow,
 };
 use matching::{Rule, Verdict};
 use schemars::JsonSchema;
@@ -139,9 +140,17 @@ async fn refuse_loop(records: &mut Records<'_>, saved: &Value) -> anyhow::Result
         .strip_suffix('*')
         .map_or_else(|| rule.from.clone(), |prefix| format!("{prefix}probe"));
     if matching::resolve(&rules, &own) == Some(Verdict::Loop) {
-        anyhow::bail!("redirect loop: {} leads back to itself", rule.from);
+        let why = format!("redirect loop: {} leads back to itself", rule.from);
+        return Err(refused("/data/to", "redirect.loop", &why));
     }
     Ok(())
+}
+
+/// A hook's "no" as the answer the caller sees: a 422 with this code.
+fn refused(at: &str, code: &str, message: &str) -> anyhow::Error {
+    let mut errors = FieldErrors::default();
+    errors.insert(at.to_owned(), code.to_owned(), message.to_owned());
+    anyhow::Error::new(CommandError::Invalid(errors))
 }
 
 /// Every rule, the oldest first.
