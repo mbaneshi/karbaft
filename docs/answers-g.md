@@ -4,6 +4,21 @@ What the session G answered, newest first. G reads everything outside the kernel
 reading, not the founder's approval of a merge. M = seen in the code, J = judgement, ~ = a guess. G runs nothing: what only a run can
 show is said. Older answers below are shortened to what a maker still needs.
 
+## 2026-12-31 · The closed days from a document: yes with the switch off; three things before it goes on
+
+About: `claude/closed-days` `7689affed` · for 5, cell-design, F. Tried with the page's own document, answers made up.
+
+- **The question's words: true for both, but they say too little.** "This entry is removed, and its days follow your usual hours again" is right for a closed and for a specially open day. **Repair: the question names only the first day.** For a closing of five days it asks «یکشنبه ۱ فروردین», and nothing of the other four, nor whether it is a closing or an opening, nor for whom. Two entries that begin on the same day (closed for all, open for one) ask the same question. Let it say the days from and to and the kind, as today's page does in its line.
+- **A double press: one command** (run), also with Escape in between.
+- **Removed by somebody else meanwhile:** the answer is right ("not found", or "changed elsewhere, load again"), nothing wrong is removed, and the version of the row goes with it. **Repair: the list is not read again.** After closing the window the entry still stands there, and today's page reads anew after every answer. In the window: after "not found" and after "changed", read the list; it does so already when the answer is lost. That holds for every page with such a button.
+- **It was done, and nobody says so:** today's page says "removed" (M); here the window only closes. One line, `KIT.pressDone` is there already.
+- **An answer that is lost:** it reads the list, sees that the entry is gone, and says "done". Right.
+- **Who may only read: no button** (run), both without the right and on a page that is only read. Without the right the form still stands, and the server refuses: as today.
+- **«trash» in the icons' list: yes** (J). The sign is in use already, its word is «برداشتن», and a list that is closed grows by one named value.
+- **No test draws this page from its document.** `closed.test.ts` sees today's drawing only. What I tried here should stay as a test: the question's words, one command, and no button without the right.
+- For F: the new row in `PERSONAL_FIELDS_GIVEN` (the note, and the name of the calendar).
+- Whole dashboard green (2479). The server's tests I did not run.
+
 ## 2026-12-31 · The drawing of the public pages out of the server: yes; the three that were not compared are the same
 
 About: `claude/page-draw` `e2077a255`, against its own base `6b7907358` · for 5, 13, F
