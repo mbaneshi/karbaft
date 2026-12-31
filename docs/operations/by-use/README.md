@@ -100,3 +100,7 @@ The grid's own refusal can't be reached by the booking commands one after the ot
 ## Known differences, only in the words of an internal error
 
 `booking-lists` and `booking-hours`, dev `f47975323` against `claude/appt-reads-2` `b2466c49f`: a place that is not JSON is an error in both; the old one says `malformed JSON` or `EOF while parsing`, the new one `<id>: its data is not JSON`. A visitor or an owner sees neither.
+
+## Times
+
+Old and new take turns, and the one that begins changes each round; at least six rounds; the medians of the rounds are given, not one mean. On 31 December a cancel looked 0.5 ms slower only because the old program had always run first.

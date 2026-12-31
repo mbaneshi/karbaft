@@ -71,6 +71,17 @@ By reading, on train/b2 `d9f7a3ec9`. **No query of crm or booking names another 
 
 ## Report
 
+**31 December, 10:26 UTC. For G and 5, a correction: booking's cancel is NOT slower, nor is the half-hour booking.** In m2's first times the old program had always run first. Again in alternating order, six runs each, medians in ms, old -> new:
+
+| | Old | New |
+|---|---|---|
+| a cancel (three sets) | 2.85, 3.00, 3.99 | 2.88, 3.01, 4.04 |
+| half an hour | 6.75 | **6.34** |
+| a usual booking | 11.1 | **9.3** |
+| 8 hours with two rooms | 52.3 | **30.1** |
+
+One cancel is the same 26 statements in both; reading a job's record costs 12 -> 43 microseconds, twice: 0.06 ms. So the founder has nothing to decide on booking. **5: please take that half of the question off tonight's list.** crm's one millisecond (`claude/crm-reads-3`) is being measured again the same way; until then that half waits too. The figures in the older reports below stand as they were first measured.
+
 **31 December, 10:24 UTC. For accounts (a message to you is refused from here): yes, m1 writes `crm_outreach_direct` with `append()`,** and F's half page on crm with it. Base: your join on `claude/charges-reminder-append`; please push it and name its head. One thing beside `charges_reminder`: the INSERT stands in `direct::queue`, on a bare connection, and booking and channels call it inside THEIR writes (`approve.rs`, `reply.rs`, each with `tx.conn()`). So `append()` there means crm's declared table written on another module's `Tx`: may it? If `charges_reminder` had the same, say on your page how you solved it.
 
 m1's order: second look at booking 02b6ec598; this one; the settings' hook; the draft's hook.
