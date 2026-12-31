@@ -1862,7 +1862,7 @@ const UNLOGGED_TABLES: &str = "";
 fn every_unlogged_table_is_listed_with_its_reason() {
     let mut found = Vec::new();
     // The method itself is declared there; everywhere else a call is a table.
-    let own = |f: &PathBuf| f.ends_with("core/src/side_table.rs");
+    let own = |f: &PathBuf| f.ends_with("core/src/side_declaration.rs");
     for file in all_source_files().iter().filter(|f| !own(f)) {
         let code = lex(&read(file), true);
         for (at, _) in code.match_indices("unlogged(") {

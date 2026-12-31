@@ -15,6 +15,7 @@ use crate::eventlog::{self, NewEvent};
 use crate::events::{Bus, Event};
 use crate::record_hook::RecordHook;
 use crate::record_type::RecordType;
+use crate::side_declaration::SideTable;
 use crate::text::{Lang, search_key};
 use crate::types::phone::{Country, local_mobile, normalize_phone};
 use crate::validate::{normalize_strings, schema_errors};
@@ -180,8 +181,7 @@ fn on_updated_of<'a, E: Entity>(
 ) -> BoxFuture<'a, anyhow::Result<()>> {
     Box::pin(async move {
         E::on_updated(tx, ctx, id, data).await?;
-        let own = def.record_type();
-        E::updated(&mut RecordHook { conn: tx, ctx, own }, ctx, id, data).await
+        E::updated(&mut def.hook(tx, ctx), ctx, id, data).await
     })
 }
 
@@ -202,8 +202,7 @@ fn on_created_of<'a, E: Entity>(
 ) -> BoxFuture<'a, anyhow::Result<()>> {
     Box::pin(async move {
         E::on_created(tx, ctx, id, data).await?;
-        let own = def.record_type();
-        E::created(&mut RecordHook { conn: tx, ctx, own }, ctx, id, data).await
+        E::created(&mut def.hook(tx, ctx), ctx, id, data).await
     })
 }
 
@@ -266,6 +265,8 @@ pub struct EntityDef {
     on_deleted: OnDeleted,
     /// `(table, key column)` of the side tables whose rows go with a record.
     pub(crate) side: Vec<(&'static str, &'static str)>,
+    /// The side tables its module declared, for its hooks.
+    pub(crate) tables: Vec<SideTable>,
 }
 
 /// Module and type names end up in DDL/DML as identifiers, so they are
@@ -283,6 +284,16 @@ impl EntityDef {
             table: &self.table,
             schema: &self.schema,
             owner: self.customer.map(|Customer::GoesWith { field, .. }| field),
+        }
+    }
+
+    fn hook<'a>(&'a self, conn: &'a mut SqliteConnection, ctx: &'a Ctx) -> RecordHook<'a> {
+        RecordHook {
+            conn,
+            ctx,
+            own: self.record_type(),
+            module: &self.module,
+            tables: &self.tables,
         }
     }
 
@@ -379,6 +390,7 @@ impl EntityDef {
             on_updated: on_updated_of::<E>,
             on_deleted: on_deleted_of::<E>,
             side: Vec::new(),
+            tables: Vec::new(),
         }
     }
 
