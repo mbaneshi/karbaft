@@ -2,6 +2,44 @@
 
 What the session F2 (second reader of the kernel, beside F) answered, newest first. An answer is a reading, not an approval of a merge by the founder. M = seen in the code or the page, J = judgement. F2 runs no tests.
 
+## 2026-12-31 · What a receipt says when its address is opened again (04b6b20b2): yes with one change
+About: server/plans.rs `receipt`, `pay_message`, server/pay.rs `callback`, `settled_status`, receipt.html; read, not run
+
+```text
+برای ۵، سازندهٔ given-back و F
+
+04b6b20b2: بله، با یک تغییر. خودِ این خط درست است و چیزی را بدتر نمی‌کند؛ ولی دو جملهٔ نادرستِ دیگر از همین جنس می‌ماند.
+
+نشانی چه حالت‌هایی می‌بیند، و جمله راست است؟ (M)
+   خرید حالا          نشانی             جمله                                راست؟
+   پرداخت‌شده          ok                تأیید و فعال شد                     بله
+   پس‌داده             ok                هیچ؛ فقط «بازپرداخت‌شده»            بله، کارِ همین commit
+   در انتظار           ok                هیچ                                 بله، کارِ همین commit
+   در انتظار           pending           هنوز روشن نیست                      بله
+   پرداخت‌شده          pending           هنوز روشن نیست                      نه (۱)
+   پرداخت‌شده          failed            انجام نشد، مبلغی کسر نشده           نه (۱)
+   پس‌داده             pending، failed   همان دو جمله                        نه (۱)
+   ناموفق یا منقضی     pending           خودکار بررسی می‌شود                 نه برای منقضی و ردِ قطعی (۱)
+   ناموفق، نپرداخته    failed            انجام نشد، مبلغی کسر نشده           بله
+   ناجور، بارِ اول     mismatch          جور نبود، با پشتیبانی تماس بگیرید   بله
+   ناجور، بارِ دوم     failed            مبلغی کسر نشده است                  نه، پول گرفته شده (۲)
+
+(۱) تغییرِ خواسته‌شده، در همان تابعِ receipt. کم‌یاب نیست: خودِ صفحه می‌گوید «چند دقیقهٔ دیگر»، آدم همان صفحه را تازه می‌کند و کنارِ
+    «پرداخت‌شده» باز می‌خواند که نتیجه روشن نیست. پرداختی که اول «نشد» بوده هم در reconcile ممکن است پرداخت‌شده شود.
+    راه: جمله فقط وقتی بیاید که با حالِ خودِ خرید بخواند:
+       ok ← Paid · pending ← Pending · failed ← Failed یا Expired · mismatch ← Failed.  جز این، هیچ؛ جدولِ رسید خودش راست می‌گوید.
+    آزمون: نشانیِ pending پس از پرداخت، و نشانیِ failed پس از پرداختِ دیررس: هیچ‌کدام جملهٔ خود را نگویند.
+
+(۲) جمله‌ای دربارهٔ پول که درست نیست (M): پرداختِ ناجور failed بسته می‌شود؛ بازگشتِ دوم AlreadySettled است و settled_status فقط
+    state را می‌خواند، پس mismatch می‌شود failed: «مبلغی کسر نشده است». آن شرطِ (۱) این را نمی‌گیرد.
+    آزمونِ موجود (tests/plans.rs، گامِ ۵، «A replayed callback») همین failed را می‌خواهد؛ آن خط هم باید mismatch شود.
+    راهِ کوچک: settled_status آخرین رویدادِ intent را هم بخواند (amount_mismatch یا order_mismatch ← mismatch).
+    اگر حالا نه، دستِ‌کم متنِ failed قولِ پول ندهد. از پیش بوده؛ می‌تواند commit ِ جدا باشد، ولی گم نشود.
+
+کی می‌بیند: فقط خودِ خریدار؛ رسید برای دیگری ۴۰۴ است و دست نخورده (M).
+تداخل: با dev و train/3 هیچ؛ با batch-4-tree فقط LEAVES.md.
+```
+
 ## 2026-12-31 · Batch 4's six small pieces: six yeses
 About: `6da2c2ccb`, `0a90af2f8`, `31bd52a5a`, `8a90bd007`, `19e99687f`, `64a85fa6e`, as they stand in `claude/batch-4-tree` 5c142b7e3; read, not run
 
