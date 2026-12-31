@@ -58,8 +58,8 @@ const ACTOR_LINES_IN_MODULES: usize = 0;
 /// `Refuse`, `Request`, `Who` and `link_preview`, with `Flow` and
 /// `SourceRead` gone, to 111 by `OwnerStep`, and 110 when `link_preview`
 /// became a method of `Request`, to 112 by `Method` and `Takes`, what an
-/// address that takes data says of itself.
-const SDK_NAMES: usize = 112;
+/// address that takes data says of itself, to 113 by `NamedRead`.
+const SDK_NAMES: usize = 113;
 /// Module crates that depend on another module's crate for `karb-module-crm`.
 /// By this definition: v0.18.35 / dev b812767b8 / bundle 08924f46 = 2 / 3 / 3.
 const MODULES_USING_CRM: usize = 3;
@@ -68,7 +68,7 @@ const MODULES_USING_CRM: usize = 3;
 const LANGUAGE_LINES_OUTSIDE_THE_KERNEL: usize = 68;
 /// Ways to register something in `ModuleBuilder` (`pub fn` of its `impl`).
 /// By this definition: v0.18.35 / dev b812767b8 / bundle 08924f46 = 16 / 16 / 16.
-const WAYS_TO_REGISTER: usize = 18;
+const WAYS_TO_REGISTER: usize = 19;
 /// Server lines that know a module in any of three ways: SQL that names its
 /// table, a typed call (`karb_module_*`), or its id written as a string. One
 /// sum, each line once, so a tie that only changes its kind is no progress.
@@ -88,7 +88,7 @@ const READS_OF_ANOTHER_MODULE: usize = 0;
 /// Places where a crate names a module's crate as a dependency, except the one
 /// crate whose job that is (`modules/all`) and test-only dependencies. Each
 /// makes a change in that module build and test the other crate too.
-const CRATES_TIED_TO_A_MODULE: usize = 10;
+const CRATES_TIED_TO_A_MODULE: usize = 9;
 /// Module crates some crate depends on without `optional = true`: no build can
 /// leave them out.
 const MODULES_NOT_REMOVABLE: usize = 5;
@@ -1147,5 +1147,94 @@ fn types_on_the_old_creation_hook_may_only_fall() {
         found, OLD_CREATION_HOOKS,
         "types on `on_created`: {found}, {OLD_CREATION_HOOKS} listed. A new type writes \
          `created`; when one moves, lower the number"
+    );
+}
+
+/// Every field a module gives another one by a named read, and who asks. A
+/// new line is a decision of its owner: the field may be somebody's name or
+/// number, and every asker may show it to its own readers.
+const NAMED_READS: &str = "
+journeys asks licenses.catalogue
+journeys asks licenses.finder
+journeys asks licenses.one
+licenses.catalogue catalogue: filled
+licenses.finder licenses: id title issuer sector_name
+licenses.finder page: q sector filtered total page pages prev_href next_href
+licenses.finder sectors: slug name count
+licenses.one items: kind seq label description amount
+licenses.one licence: id title sector issuer source_url retrieved_at
+";
+
+/// The given fields that are about a person. None yet; one that comes is
+/// written here too, with the asker that needs it.
+const PERSONAL_FIELDS_GIVEN: [&str; 0] = [];
+
+const PERSONAL: [&str; 12] = [
+    "phone",
+    "mobile",
+    "email",
+    "contact",
+    "address",
+    "message",
+    "note",
+    "national_id",
+    "bale_id",
+    "card",
+    "customer",
+    "person",
+];
+
+fn quoted(s: &str) -> Vec<String> {
+    s.split('"').skip(1).step_by(2).map(str::to_owned).collect()
+}
+
+/// The named reads and `asks` lines of every module, as [`NAMED_READS`].
+fn named_reads() -> Vec<String> {
+    let mut out = Vec::new();
+    for dir in module_dirs() {
+        let manifest = read(&dir.join("module.toml"));
+        for name in manifest
+            .split("\nasks = [")
+            .skip(1)
+            .flat_map(|a| quoted(a.split(']').next().unwrap()))
+        {
+            out.push(format!("{} asks {name}", module_id(&dir)));
+        }
+        for file in src_files(&dir) {
+            let code = lex(&read(&file), true);
+            for one in code.split("NamedRead::new(").skip(1) {
+                let name = &quoted(one)[0];
+                let one = one.split(".load(").next().unwrap();
+                let parts = one.split(".value(").flat_map(|p| p.split(".rows(")).skip(1);
+                for part in parts {
+                    let gives = part
+                        .split(".gives(")
+                        .nth(1)
+                        .and_then(|g| g.split(')').next());
+                    let gives = quoted(gives.unwrap_or_default()).join(" ");
+                    out.push(format!("{name} {}: {gives}", quoted(part)[0]));
+                }
+            }
+        }
+    }
+    out.sort();
+    out
+}
+
+#[test]
+fn every_named_read_is_listed_with_its_fields_and_askers() {
+    let found = named_reads();
+    let listed: Vec<&str> = NAMED_READS.trim().lines().collect();
+    assert_eq!(
+        found, listed,
+        "what one module gives another has changed: write it in NAMED_READS"
+    );
+    let personal: Vec<&String> = found
+        .iter()
+        .filter(|l| !l.contains(" asks ") && l.split([' ', '_']).any(|w| PERSONAL.contains(&w)))
+        .collect();
+    assert_eq!(
+        personal, PERSONAL_FIELDS_GIVEN,
+        "a field about a person leaves its module"
     );
 }
