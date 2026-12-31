@@ -2,6 +2,33 @@
 
 What the session F2 (second reader of the kernel, beside F) answered, newest first. An answer is a reading, not an approval of a merge by the founder. M = seen in the code or the page, J = judgement. F2 runs no tests.
 
+## 2026-12-31 · Many side rows in one statement (13d826120): yes
+About: `8fc68a3b0..13d826120` side_table.rs, record_hook_calls.rs, hook_add_rows.rs, table_writers.rs; read, not run
+
+```text
+برای ۵، m2، accounts، steward و F
+
+13d826120: بله، بی تغییر.
+
+چهار شرطِ F هست (M):
+   ۱. خطِ اولِ توضیح می‌گوید کم‌تر از خواسته یعنی بعضی نوشته شد و بعضی نه، و صداکننده باید خطا بدهد.
+   ۲. یک خانهٔ گرفته: نه رکورد می‌ماند نه خانهٔ دیگر. دو ردیفِ یکسان یکی کم می‌آورد. قرمز شدنِ خطای کاشته به گفتهٔ m2 است.
+   ۳. هم‌ارزی با add_row: هر نوعِ ستون، با typeof و hex. null، بله/خیر، بزرگ‌ترین و کوچک‌ترین عدد و متنِ با بایتِ صفر هم.
+   ۴. بی ردیف: صفر، بی SQL.
+   روی Tx نیامده است.
+
+خودم دیدم (M):
+   · هر ردیف پیش از نوشتن سنجیده می‌شود: کلید، نوع، ستونِ لازم و یکی بودنِ ستون‌ها. یک ردیفِ بد، هیچ چیز نوشته نمی‌شود.
+   · نامِ جدول و ستون از اعلامِ ماژول می‌آید، نه از ورودی؛ مقدارها با bind می‌روند.
+   · سنجشِ add جابه‌جا شده به whole و همان مانده؛ هر دو راه از همان یک سنجش می‌گذرند.
+   · دو نوبتِ هم‌زمان: نوشتن‌ها زیرِ یک قفل نوبتی‌اند و کلیدِ جدول خانهٔ گرفته را رد می‌کند.
+
+یک یادداشت، نه شرط (J): «add_rows(...).await?;» عدد را بی‌صدا دور می‌اندازد و کامپایلر چیزی نمی‌گوید. امروز یک صداکننده در راه است
+   (نوبت). اگر دومی آمد و او هم فقط «همه یا هیچ» خواست، بهتر است خودِ تابع خطا بدهد.
+
+تداخل: با dev و train/3 هیچ؛ با سرِ دستهٔ ۴ فقط architecture.rs و LEAVES.md.
+```
+
 ## 2026-12-31 · Pay-grant with the change (ad3676332): yes, one line of the log to fix
 About: `599a834e7..ad3676332` core/payment.rs, plans.rs, tests payment.rs, plans.rs, pay_callback.rs; read, not run
 
