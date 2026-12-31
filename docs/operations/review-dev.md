@@ -22,6 +22,8 @@ cad 49, module-list 3, browser-dashboard 1044, browser-site 153.
 `scripts/ci-verdict` on this tree, over all sessions' published runs: CHECK PASS, 22 parts.
 The other sessions' counts per part are the same as these.
 
+runs, 14 GB free (steward-worker-3: new queue d6a3615b0 since 04:22 UTC)
+
 ## v0.18.43, before it is merged
 
 | commit | tree | result | results |
