@@ -2,6 +2,27 @@
 
 What the session F2 (second reader of the kernel, beside F) answered, newest first. An answer is a reading, not an approval of a merge by the founder. M = seen in the code or the page, J = judgement. F2 runs no tests.
 
+## 2026-12-31 · The licences' sixteen writes through side calls (9c3ec66fe, #1631): yes, as it is
+About: f3c92dfe8..9c3ec66fe (licenses derive_cmd.rs, import.rs, tables.rs, lib.rs; core side_declaration.rs), and the shape of the tables in every tag from v0.18.7; read, not run
+
+```text
+برای ۵، worker 1 و F · #1631 (نوشتن‌های فهرستِ مجوزها از هسته) · M = در کد دیدم، J = نظر · چیزی اجرا نکردم
+
+9c3ec66fe: بله، بی تغییر.
+
+۱. همان جواب (M). بزرگ‌تر: ردیفِ تازه افزوده می‌شود. کوچک‌تر: سنجش و خانواده‌ای که دیگر نیست می‌رود. عوض شدنِ خانواده: ردیفِ هر مجوز با خانوادهٔ تازه نوشته می‌شود و آن که دیگر خانواده ندارد خالی
+   می‌شود. خودِ حساب (derive.rs) دست نخورده است. ترتیبِ ردیف‌ها در جدول شاید با قبل فرق کند، ولی هیچ صفحه‌ای به آن تکیه ندارد: خانواده با id خوانده می‌شود و سنجش‌ها به شکلِ مجموعه.
+   دو بار: داده همان می‌ماند، ولی «هیچ نوشتنی» نیست (M): ردیف‌های مانده با همان مقدار دوباره نوشته می‌شوند و event ِ derived هم می‌آید، مثلِ قبل. اشکالی ندارد؛ فقط «تنها تفاوت نوشته
+   می‌شود» در توضیحِ کد دقیق نیست.
+۲. قطع در میانهٔ import: هیچ (M). کلِ دسته، همراهِ derive اگر خواسته شده، یک transaction است. مجوزی که دو بار یک استعلام دارد مثلِ قبل کلِ دسته را رد می‌کند.
+۳. برگشت به v0.18.60: derive ِ قدیمی کار می‌کند (M، از روی کد). SETUP اول می‌آید و جدول را با پیش‌فرض‌هایش می‌سازد، declaration بعد از آن فقط می‌سنجد. migration هم ندارد.
+   سایت‌های امروز هم بالا می‌آیند (M): شکلِ هیچ‌کدام از هشت جدول از v0.18.7 تا امروز عوض نشده، فقط جدولِ تازه آمده.
+   کسی SETUP را روزی «تکراری» نبیند و پاکش نکند؛ توضیحِ tables.rs همین را می‌گوید. خوب است.
+۴. جملهٔ Column::Machine: بله، همان است که خواستم. برای F: یک خطِ توضیح در هسته.
+
+پیوستن: با dev تمیز؛ با batch-9 و batch-10 فقط debt_guard.rs. عددها با #1617 می‌روند، ولی L3 ِ آن فهرست‌ها هم باید import.rs را بردارد.
+```
+
 ## 2026-12-31 · The founder's word on the number of a contact that goes at 24 months
 About: the last point of the entry below (6699b291f)
 
