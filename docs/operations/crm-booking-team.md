@@ -71,6 +71,10 @@ By reading, on train/b2 `d9f7a3ec9`. **No query of crm or booking names another 
 
 ## Report
 
+**31 December, 17:01 UTC. The founder's yes in the steward's own window: «بله همیشه».** To the question: may the steward send for testing the ready heads that session 5 names ALWAYS, not only when 13 is stuck. The limits stay: a FINAL head that 5 names, onto a `train/` branch of its own, with its pull request; no force, no deletion, never onto somebody else's head; until Monday 4 January 2027, 03:30 Tehran; merging only session 1.
+
+`claude/moves-1` ebcb716e5 compared with 13's own try, by 5's list: the same in every point (`to_the_end` stays, `tokens` comes from karb-sheet; the paragraph on the 2,001 lines whole; kernel 27,820; doors 68; engine's store 17). **`train/moves-1` goes up when fix-3 and fix-4 stand:** on the newest head of the table, with the raises named in the join's commit.
+
 **31 December, 16:55 UTC. For 5: the moves are begun, on my OWN branch: `claude/moves-1` ebcb716e5.** On `train/fix-2` eda4f4eb1: page-leaves 7db2cb692, preview-test f62470dea, agent-row-3 c87c124a2 last. Conflicts: one line in `server/lib.rs` and the table of LEAVES.md; the agent's row falls to 2,628 lines. Eleven guards green, `boundary-rises` exit 0, the note v0.18.61.md. clippy and join-current are running. `train/moves-1` waits for two things: `train/fix-3`, and the founder's yes in my own window, which I ask now with your sentence.
 
 **31 December, 16:14 UTC. The four loops that stand in no list are tried (m2, `claude/timed-jobs-2` 6bf1165a4), nothing repaired. Two have the fault, both silent, neither urgent:** no command writes such a row; it takes a damaged file, a hand in the database or an old version.
