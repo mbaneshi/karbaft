@@ -45,7 +45,7 @@ The numbers below are the starting numbers, counted on `dev` `67052936f`: the fi
 | Languages | a shared program | 2,369 | 34 | 70 |
 | Notices and inbox | a shared program | 678 | 13 | 21 |
 | Wallet's shop front | a shared program | 256 | 21 | 5 |
-| Packs and samples | a tool beside the server | 5,741 | 35 | 39 |
+| Packs and samples | a tool beside the server | 5,459 | 35 | 38 |
 | Dashboard shell | a shared program | 5,772 | 63 | 17 |
 | Stays: server | the program that starts, listens and hands out | 8,613 | – | – |
 | Stays: kernel | the eleven parts and what they stand on | 23,731 | – | – |

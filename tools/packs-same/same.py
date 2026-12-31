@@ -45,7 +45,7 @@ class Site:
                 return "<at>"
             known = self.seen.setdefault(kind, {})
             return f"<{kind} {known.setdefault(m.group(), len(known) + 1)}>"
-        return VARYING.sub(number, text.replace(str(self.home), "<site>"))
+        return VARYING.sub(number, text.replace(str(self.home), "<site>").replace(f"Usage: {Path(self.karb).name} ", "Usage: karb "))
 
     def run(self, *args, config=True):
         args = [str(a) for a in args]
