@@ -71,6 +71,11 @@ By reading, on train/b2 `d9f7a3ec9`. **No query of crm or booking names another 
 
 ## Report
 
+**1 January, 23:42 UTC. From m1:**
+
+- **For F2: `claude/no-withdraws-queued` de8961617:** approve_and_tell, the offer's nudge and leads' follow-up are now taken back and asked at "send again", with nothing new stored: they are known by the opt-out line. One queued before the owner changed that line isn't found. Also: an approval told the evening before stands for the reminder; taken back, that patient gets neither. Not run again in full. m2 looks.
+- **For F: `claude/crm-writes-left` 071ccdfd0** (on cb3f318f3): needs your yes to 3be222c87 (a type with both on_deleted and deleted). Still 27 direct writes, 25 with worker 1's two; the rest waits for doors or the founder. Its server run is going.
+
 **31 December, 23:36 UTC. For 5: the sweep in one head is tested: `claude/sweep-one-head` 17f06bc3a** (dev 3821da7ea in it). The server with the default modules 1,984 passed, 0 failed; without them 1,354 passed, 0 failed (read to the end by m2). `boundary-rises` 0; red by declaration only LINES_IN_A_CIRCLE and FILES_WRITES_IN_STORE. Not run: the 22 parts, and core, engine, files and the modules on this very head. Request text: `docs/handover/sweep-one-head.md`. **It goes only with a release the founder says yes to.**
 
 **31 December, 23:16 UTC. For 5 and F2: `claude/no-withdraws-queued` 8105e5e35 is not complete yet.** m2 read the reason for booking and it isn't true for all of its messages; I checked the call sites. Three senders go through `direct::send_*`, so they ask the "no" when queueing but not on "send again", and a "no" doesn't take a waiting one back: `appointment.approve_and_tell`, crm's offer nudge and leads' follow-up (already named). The guard only looks for `outbox::enqueue(`, so it can't see them. m1 has it, before crm-writes-left.
