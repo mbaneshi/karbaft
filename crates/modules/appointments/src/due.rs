@@ -19,7 +19,7 @@ use crate::switches::Effective;
 use chrono::{DateTime, Duration, NaiveDate, Timelike, Utc};
 use karb_core::sdk::{
     Autonomy, Column, Command, CommandError, Ctx, Db, Find, Lang, SideTable, SqliteConnection, Tx,
-    Value, anyhow, async_trait, base_lang_in, sqlx,
+    Value, anyhow, async_trait, base_lang_in,
 };
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
