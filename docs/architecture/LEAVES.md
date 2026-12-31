@@ -44,17 +44,17 @@ The numbers below are the starting numbers, counted on `dev` `67052936f`: the fi
 | Agent and brief | a consumer of the kernel: the agent loop | 2,628 | 36 | 16 |
 | Page builder and look | a shared program | 7,278 | 67 | 113 |
 | Visitor numbers | a shared program | 0 | 0 | 0 |
-| Members and plans | a shared program | 3,252 | 49 | 17 |
+| Members and plans | a shared program | 3,233 | 49 | 16 |
 | Sign-in and staff | a shared program | 2,427 | 38 | 45 |
-| Files | a shared program; its disk adapter (487 lines) is `karb-provider-disk` beside `s3`, counted in the row Stays: providers; the kernel's own `end_user.rs` still asks the table `storage_object` whether an account has files | 1,876 | 13 | 39 |
+| Files | a shared program; its disk adapter (487 lines) is `karb-provider-disk` beside `s3`, counted in the row Stays: providers; the kernel's own `end_user.rs` still asks the table `storage_object` whether an account has files | 1,591 | 11 | 39 |
 | Languages | a shared program | 1,508 | 17 | 54 |
 | Notices and inbox | `crates/notices`; settled as staying (`F`, 31 December, 05:29 and 09:13 UTC): `inbox.rs` and `notify.rs` in the kernel, about 550 lines, not gone; the founder is asked on 31 December | 0 | 0 | 0 |
 | Wallet's shop front | a shared program | 257 | 20 | 5 |
 | Packs and samples | `crates/packs`; closed (`F`, 31 December): its last 212 lines are counted elsewhere, in the row Public side, not gone | 0 | 0 | 0 |
 | Public side | the crate of the public side: the sample site's layer around every public answer, counted under Packs until 31 December | 212 | 9 | 12 |
 | Dashboard shell | a shared program | 1,655 | 39 | 4 |
-| Stays: server | the program that starts, listens and hands out | 10,502 | – | – |
-| Stays: kernel | the eleven parts and what they stand on | 28,104 | – | – |
+| Stays: server | the program that starts, listens and hands out | 10,508 | – | – |
+| Stays: kernel | the eleven parts and what they stand on | 28,360 | – | – |
 | Stays: tree, pure | `karb-tree`, the pure part of the page tree, under the kernel beside `karb-theme`; it is not counted as gone | 6,122 | – | – |
 | Stays: look, pure | `karb-look`, a library under the kernel | 258 | – | – |
 | Stays: theme, pure | `karb-theme`, a library beside `karb-look`; it went under the kernel | 2,968 | – | – |
@@ -62,7 +62,7 @@ The numbers below are the starting numbers, counted on `dev` `67052936f`: the fi
 | Stays: words, library | `karb-words`, a library under the server only; it went out of the server | 906 | – | – |
 | Stays: media, pure | `karb-media`, pictures made smaller and clean; it went under the kernel, and is not counted as gone | 467 | – | – |
 | Stays: base, pure | `karb-base`, a library under the kernel; it left the kernel's row, not what we carry | 211 | – | – |
-| Stays: files | `karb-files`, the service behind the server's addresses; it went out of the kernel, writes only its four old tables, and is not counted as gone | 1,484 | – | – |
+| Stays: files | `karb-files`, the service behind the server's addresses; it went out of the kernel, writes only its four old tables, and is not counted as gone | 2,007 | – | – |
 | Stays: packs | `karb-packs`, a tool of the host that may see `karb-core` (F); it went out of the server | 5,593 | – | – |
 | Stays: pages, the program | `karb-pages`, the shared program of the row "Page builder and look"; what moved there is counted here, not as gone | 253 | – | – |
 | Stays: brand, library | `karb-brand`, whose name the site shows, a library under the server only; it went out of the server | 492 | – | – |
@@ -72,7 +72,7 @@ The numbers below are the starting numbers, counted on `dev` `67052936f`: the fi
 | Stays: notices | `karb-notices`, the addresses of what waits and what did not go out; they went out of the server | 76 | – | – |
 | Stays: engine | the part of `karb-engine` that came from the kernel (the chat loop) and the server (the alerts, a chat's files and history, the brief); the rest of the crate was never counted | 3,021 | – | – |
 | Stays: fleet net | `karb-fleet-net`, what the control room asks of the network; it went out of the server | 347 | – | – |
-| Stays: providers | `karb-provider-disk`, out of the kernel, and `karb-provider-fleet-http`, out of the server | 870 | – | – |
+| Stays: providers | `karb-provider-disk`, out of the kernel, and `karb-provider-fleet-http`, out of the server | 900 | – | – |
 | Dashboard views | part of Dashboard shell; `karb-views`, a crate of its own; it still asks the kernel through names no module may use | 3,611 | 0 | 0 |
 
 ## The fields of `AppState` that one row reads
@@ -142,7 +142,7 @@ Proposed by F and 5. Each move still needs the founder's own yes.
 - **Stays: markdown, pure** `markdown/lib.rs`, `markdown/markdown.rs`, `markdown/mathml.rs`
 - **Stays: words, library** `words/dates.rs`, `words/fa.rs`, `words/lib.rs`, `words/wording.rs`, `words/wording_pt.rs`
 - **Stays: media, pure** `media/lib.rs`
-- **Stays: files** `files/lib.rs`, `files/store/`
+- **Stays: files** `files/lib.rs`, `files/shelf.rs`, `files/upload.rs`, `files/caller.rs`, `files/store/`
 - **Stays: packs** `packs/`
 - **Stays: pages, the program** `pages/lib.rs`, `pages/look.rs`, `pages/settings/`
 - **Dashboard views** `views/`

@@ -35,7 +35,7 @@ use std::path::{Path, PathBuf};
 /// through its own functions; every raw query is one more place the table's
 /// shape is known outside its owner.
 /// By this definition: v0.18.35 / dev b812767b8 / bundle 08924f46 = 346 / 389 / 387.
-const MODULE_RAW_QUERIES: usize = 275;
+const MODULE_RAW_QUERIES: usize = 261;
 /// The same calls in `crates/engine`. It is the one exception to "no SQL
 /// outside the kernel", and only in its folder `src/store/`: what stands
 /// there, and what still stands beside it.
@@ -59,7 +59,7 @@ const SQLITE_ONLY_LINES_IN_THE_FOLDERS: usize = 57;
 /// Lines outside the kernel, tests apart, whose SQL writes (`INSERT`,
 /// `REPLACE`, `UPDATE x`, `DELETE FROM`). Every write is to go through the
 /// kernel, with its event, its stamp and its right: this number goes to 0.
-const SQL_WRITES_OUTSIDE_THE_KERNEL: usize = 171;
+const SQL_WRITES_OUTSIDE_THE_KERNEL: usize = 162;
 /// The same, of the files service (`crates/files`), which left the kernel on
 /// 31 December with its four old tables. A shared program may write its own
 /// old tables with its own SQL, in one folder, counted (F, 31 December): these
@@ -74,17 +74,11 @@ const FILES_TABLES: [&str; 4] = [
 ];
 /// Who else asks those tables, lines by file; all of them only read. The
 /// kernel's own stays: the sweep of empty accounts must know who has files.
-/// The server's three become functions of `karb-files` with its addresses.
-const ASKS_THE_FILES_TABLES: [(&str, usize); 4] = [
-    ("crates/core/src/end_user.rs", 2),
-    ("crates/server/src/api/storage.rs", 1),
-    ("crates/server/src/end_users.rs", 1),
-    ("crates/server/src/storage.rs", 1),
-];
+const ASKS_THE_FILES_TABLES: [(&str, usize); 1] = [("crates/core/src/end_user.rs", 2)];
 /// Places in the modules' source, tests and `src/sql` apart, that take the connection
 /// (`.conn()`). Each hands the database itself to a module or to a kernel
 /// function that wants it, so none of them could stand on another store.
-const MODULE_CONNECTIONS_TAKEN: usize = 314;
+const MODULE_CONNECTIONS_TAKEN: usize = 306;
 /// Calls in the modules' source of functions (the kernel's or a module's) that
 /// are declared to take a connection or a pool, passing one through included,
 /// so that moving `.conn()` into a helper moves nothing out of sight.
@@ -146,11 +140,11 @@ const MODULES_NOT_REMOVABLE: usize = 5;
 /// `strftime`, `INSERT OR`, `PRAGMA`, `rowid`, ...). Each is a line that stops
 /// a module from running on another database (the founder's first principle).
 /// By this definition: v0.18.35 / dev b812767b8 / bundle 08924f46 = 420 / 489 / 495.
-const MODULE_SQLITE_ONLY_QUERIES: usize = 339;
+const MODULE_SQLITE_ONLY_QUERIES: usize = 337;
 /// `SqliteConnection` and `SqlitePool` named in the modules' source (code, not
 /// strings): the storage type leaking into a module instead of `Db`/`Read`/`Tx`.
 /// By this definition: v0.18.35 / dev b812767b8 / bundle 08924f46 = 249 / 302 / 304.
-const MODULE_SQLITE_TYPES: usize = 213;
+const MODULE_SQLITE_TYPES: usize = 190;
 /// Lines anywhere that list the languages as a closed set: a match arm on one
 /// `Lang::X`, or two language codes in one string list. A new language means
 /// touching every one.
@@ -1701,7 +1695,7 @@ fn no_record_type_writes_both_update_hooks() {
 
 /// Record types that still write `on_updated`; `updated` replaces it. This
 /// number may only fall.
-const OLD_UPDATE_HOOKS: usize = 13;
+const OLD_UPDATE_HOOKS: usize = 10;
 
 #[test]
 fn types_on_the_old_update_hook_may_only_fall() {
@@ -1722,7 +1716,7 @@ fn types_on_the_old_update_hook_may_only_fall() {
 
 /// Record types that still write `on_created`, which takes the connection.
 /// It is on its way out for `created`: this number may only fall.
-const OLD_CREATION_HOOKS: usize = 14;
+const OLD_CREATION_HOOKS: usize = 11;
 
 #[test]
 fn types_on_the_old_creation_hook_may_only_fall() {
