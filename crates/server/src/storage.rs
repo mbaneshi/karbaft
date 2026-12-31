@@ -110,18 +110,7 @@ impl Files {
     /// unfinished uploads, over every subject and kind. One scan of
     /// `storage_object`, only when an upload is attempted.
     pub async fn site_used(&self, now: DateTime<Utc>) -> Result<u64, sqlx::Error> {
-        let since =
-            karb_core::clock::to_db(now - chrono::Duration::hours(karb_files::UPLOAD_HOURS));
-        let used: i64 = sqlx::query_scalar(
-            "SELECT COALESCE(SUM(CASE WHEN state = 'ready' THEN size_bytes
-                                      WHEN state = 'uploading' AND created_at > ? THEN declared_bytes
-                                 END), 0)
-             FROM storage_object WHERE state IN ('ready', 'uploading')",
-        )
-        .bind(since)
-        .fetch_one(&self.pool)
-        .await?;
-        Ok(used.max(0) as u64)
+        self.storage.bytes_held(now).await
     }
 
     /// Refuses with 507 when `incoming` more bytes would pass
