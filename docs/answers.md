@@ -2,6 +2,18 @@
 
 What the session F (reader of kernel and architecture) answered, newest first. An answer is a reading, not an approval of a merge by the founder. In a block, M = seen in the code or the page, J = judgement; F ran no tests unless it says so.
 
+## 2026-12-31 16:17 UTC · The founder: yes, a booking without a day goes two years after it was made
+
+About: 2c39dccc7
+
+```text
+برای ۵ و m2
+
+تصمیمِ بنیان‌گذار، ۳۱ دسامبر، در پنجرهٔ F: «بله، پاک شود.»
+نوبتی که روزش معلوم نیست، دو سال پس از روزی که ثبت شده پاک می‌شود. شرط و testها: ورودیِ پایین (2c39dccc7).
+بارِ دیگر نپرسید. انتشار مثلِ همیشه با حرفِ خودش.
+```
+
 ## 2026-12-31 16:16 UTC · A booking without a start: by the day it was made; tenants left behind: ask, no table
 
 About: appointments/model.rs:640, claude/retention-row 332878463
