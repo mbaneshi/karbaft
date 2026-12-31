@@ -1204,3 +1204,57 @@ async fn payments_are_closed_on_a_site_that_is_not_rial() {
     assert_eq!(out["refused"], "currency_closed");
     assert!(payments(&s).await.is_empty());
 }
+
+/// A stored deal that is not JSON is a fault, never a deal that isn't there:
+/// the commands that read one say which of the two it is.
+#[tokio::test]
+async fn a_broken_deal_is_an_error_and_an_unknown_one_is_not_found() {
+    use karb_core::sdk::sqlx;
+    let s = site().await;
+    let biz = business(&s, 1).await;
+    let opp = opportunity(&s, &biz).await;
+    // The table's own indexes refuse such a row: they go first, to stand for
+    // a database where it got in without them.
+    let indexes: Vec<String> = sqlx::query_scalar(
+        "SELECT name FROM sqlite_master WHERE type = 'index'
+         AND tbl_name = 'crm_crm_opportunity' AND sql LIKE '%json_extract%'",
+    )
+    .fetch_all(s.pool())
+    .await
+    .unwrap();
+    assert!(!indexes.is_empty());
+    for name in indexes {
+        sqlx::query(sqlx::AssertSqlSafe(format!("DROP INDEX {name}")))
+            .execute(s.pool())
+            .await
+            .unwrap();
+    }
+    sqlx::query("UPDATE crm_crm_opportunity SET data = 'not json' WHERE id = ?")
+        .bind(&opp)
+        .execute(s.pool())
+        .await
+        .unwrap();
+    for (command, more) in [
+        ("crm.opportunity.mark_won", json!({})),
+        (
+            "crm.opportunity.attach_demo",
+            json!({"demo_url": "https://a.karbaft.ir"}),
+        ),
+    ] {
+        let run = async |id: &str| {
+            let mut input = more.clone();
+            input["opportunity"] = json!(id);
+            s.run(command, input).await.unwrap_err()
+        };
+        let broken = run(&opp).await;
+        assert!(
+            matches!(broken, CommandError::Other(_)),
+            "{command}: {broken:?}"
+        );
+        let unknown = run("nope").await;
+        assert!(
+            matches!(unknown, CommandError::EntityNotFound),
+            "{command}: {unknown:?}"
+        );
+    }
+}
