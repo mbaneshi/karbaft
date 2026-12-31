@@ -24,7 +24,7 @@ pub(crate) fn safe_url(url: &str) -> bool {
 
 /// For hrefs built from props: allowlist of `#`, `/`, http(s), mailto, tel;
 /// anything else (including `javascript:`) becomes an empty string.
-pub(crate) fn safe_href(url: &str) -> String {
+pub fn safe_href(url: &str) -> String {
     let u = url.trim_start();
     let l = u.to_ascii_lowercase();
     let ok = ["#", "/", "http://", "https://", "mailto:", "tel:", "sms:"]
@@ -324,7 +324,7 @@ fn isolate_all<'a>(events: Vec<Event<'a>>) -> Vec<Event<'a>> {
 /// The text of the first paragraph outside lists, quotes and tables, cut at
 /// a word boundary to at most `max` characters (then "…"). Raw HTML and
 /// images add nothing.
-pub(crate) fn first_paragraph(md: &str, max: usize) -> String {
+pub fn first_paragraph(md: &str, max: usize) -> String {
     let mut depth = 0usize;
     let mut inside = false;
     let mut image = false;
