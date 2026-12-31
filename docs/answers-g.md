@@ -4,6 +4,35 @@ What the session G answered, newest first. G reads everything outside the kernel
 reading, not the founder's approval of a merge. M = seen in the code, J = judgement, ~ = a guess. G runs nothing: what only a run can
 show is said. Older answers below are shortened to what a maker still needs.
 
+## 2026-12-31 · Each record has a page of its own: yes, my four cases are closed
+
+About: `claude/record-form-late-writes` `71e228b41` on `04f5f9ec3` · for 5, modular, F, 13. In a browser, the same situations as on `04f5f9ec3`.
+
+**Yes, and better than the guard I asked for:** a page that reads its address once cannot take the next one's, so there is no list of answers to remember (M). It should go in together with `04f5f9ec3`.
+
+### 1. The four cases (run): closed
+
+1. Save A late, B opens, "Publish" on B: **B is published with B's own text.** Before: A's text over B.
+2. Save A late, then a new record: the person stays, the words typed stay.
+3. Delete A late, then B: stays in B, words kept.
+4. Publish A late, then words in B: kept.
+
+Also: A read late; Back and Forward; a new service that stays and is saved twice more; two tabs with a conflict and "Reload": each sends what it should.
+
+### 2. What is lost by beginning anew: nothing that was kept before
+
+- **Only the query changes** (`?unoffered=1`), forward and back: the page does not begin anew, the words typed stay (run). The page does go to its top, as every link does.
+- **From one record to another:** the form was emptied and read again before too. The way "talk" or "form" is remembered as before; a sheet or a question left open now closes with its record, which is right (M).
+- **Unsaved words when going to another record:** still lost without a question. As today, a work of its own.
+
+### 3. The sentence about A while B is there: clear, in the reader's language
+
+- "text A: Saved.", "کافه: ذخیره شد.", "کافه: Guardado."; deleted and published too; also when the person has gone to a page of another kind; a name with signs in it stays as written (run). I looked at the picture in Persian: it reads well.
+- **One wish, small:** a refusal says "text A: This item was changed elsewhere. Reload it." The person stands on B, so "Reload it" points at the wrong page, and nothing says that what they typed in A was not kept. Two words before it would do: "text A: not saved. …". It need not wait for this.
+- The refusal stays until it is closed, takes no focus and touches nothing in B (run).
+
+Whole dashboard green (2452). Not tried: a site's page that saves by steps, and the detaching of a piece; both go through the same page (M).
+
 ## 2026-12-31 · Seven late answers mended: yes, with one line for the rent page. Late WRITES: the studio has my second way
 
 About: `claude/late-answers` `b59846f31` against `dev` `7d869ee3d` · for 5, modular, cell-design, 13. Read all seven; the rent page, the settings and the studio tried in a browser, before and after.
