@@ -245,17 +245,26 @@ fn words(schema: &Value) -> anyhow::Result<()> {
     Ok(())
 }
 
+/// The owner the kernel's own reads are listed under. It is no module: no
+/// switch turns it off.
+pub(crate) const KERNEL: &str = "kernel";
+
 pub(crate) type Answering = dyn Fn(&str, bool) -> bool + Send + Sync;
 
 /// The kernel's own reads, `kernel.<name>`: a closed list this file does not
 /// know.
 #[async_trait::async_trait]
 pub(crate) trait OwnReads: Send + Sync {
+    /// Whether a module may ask `name`.
     fn has(&self, name: &str) -> bool;
+    /// Those a dashboard shows, declared as a module's are, with no `load`:
+    /// no module asks them.
+    fn screens(&self) -> Vec<NamedRead>;
     async fn answer(
         &self,
         read: &mut Read,
         name: &str,
+        narrow: Value,
         on: &Answering,
     ) -> Result<Value, CommandError>;
 }
@@ -327,6 +336,10 @@ impl Reads {
             };
             ensure!(known, "module {asker} asks {name}: no such read");
         }
+        for r in kernel.screens() {
+            ensure!(!kernel.has(r.name), "{}: for a module or a screen", r.name);
+            ensure!(r.listed(KERNEL)?.is_some(), "{}: no screen", r.name);
+        }
         let on = Box::new(on);
         Ok(Arc::new(Reads {
             all,
@@ -345,7 +358,11 @@ impl Reads {
 impl Reads {
     pub fn screens(&self) -> Vec<ScreenRead> {
         let all = self.all.values();
-        all.filter_map(|(owner, r)| r.listed(owner).expect("checked at the start"))
+        let kernels = self.kernel.screens();
+        let kernels = kernels.iter().map(|r| r.listed(KERNEL));
+        all.map(|(owner, r)| r.listed(owner))
+            .chain(kernels)
+            .filter_map(|r| r.expect("checked at the start"))
             .collect()
     }
 
@@ -356,11 +373,17 @@ impl Reads {
         name: &str,
         narrow: Value,
     ) -> Result<Value, CommandError> {
-        let found = self.all.get(name);
-        let (owner, r) = found
-            .filter(|(_, r)| r.screen.is_some())
-            .ok_or_else(|| CommandError::NotFound(name.to_owned()))?;
+        let none = || CommandError::NotFound(name.to_owned());
         let mut read = Read::begin(pool).await?;
+        if name.starts_with("kernel.") {
+            let all = self.kernel.screens();
+            let r = all.iter().find(|r| r.name == name).ok_or_else(none)?;
+            let on = self.on.as_ref();
+            let answer = self.kernel.answer(&mut read, name, narrow, on).await?;
+            return Ok(r.given(&answer).context(r.name)?);
+        }
+        let found = self.all.get(name);
+        let (owner, r) = found.filter(|(_, r)| r.screen.is_some()).ok_or_else(none)?;
         read.hand.0 = self.own(owner);
         // The server has asked the person's right.
         read.sees = crate::record_type::Sees::All;
@@ -404,7 +427,8 @@ impl Answers for Reads {
         };
         if name.starts_with("kernel.") {
             let on = self.on.as_ref();
-            return self.kernel.answer(read, name, on).await.map(Some);
+            let kernel = self.kernel.answer(read, name, narrow, on);
+            return kernel.await.map(Some);
         }
         let found = self.all.get(name);
         let Some((owner, r)) = found.filter(|(owner, _)| (self.on)(owner, *shown)) else {

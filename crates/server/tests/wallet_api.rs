@@ -239,3 +239,151 @@ async fn owner_cannot_change_prices_and_sees_them_read_only() {
     let (p, _) = wallet::prices(&state.pool, None).await.unwrap();
     assert_eq!(p, wallet::PriceList::default());
 }
+
+/// A module whose pages or jobs ask a read of the kernel's that is a screen's.
+struct Asks(&'static str);
+
+impl karb_core::module::Module for Asks {
+    fn manifest(&self) -> &'static str {
+        self.0
+    }
+    fn register(&self, _: &mut karb_core::module::ModuleBuilder) {}
+}
+
+#[tokio::test]
+async fn a_module_that_asks_for_the_wallet_stops_the_start() {
+    for name in [
+        "kernel.wallet",
+        "kernel.wallet_ledger",
+        "kernel.wallet_features",
+    ] {
+        let dir = tempfile::tempdir().unwrap();
+        let manifest = format!(
+            "id = \"peek\"\nversion = \"0.1.0\"\nlabel = \"x\"\nkernel = \">=0.1\"\nasks = [\"{name}\"]\n"
+        );
+        let modules: Vec<Box<dyn karb_core::module::Module>> =
+            vec![Box::new(Asks(manifest.leak()))];
+        let built = build_app_with(
+            Config::minimal(dir.path()),
+            modules,
+            Capabilities::default(),
+        )
+        .await;
+        let why = format!("{:#}", built.err().expect("the start stops"));
+        assert!(why.contains("no such read"), "{why}");
+    }
+}
+
+/// The screen reads answer what `/v1/wallet` answers, on a wallet with an open
+/// hold, with the default prices and with the config's.
+#[tokio::test]
+async fn the_wallet_reads_answer_the_same_numbers() {
+    for priced in [false, true] {
+        let dir = tempfile::tempdir().unwrap();
+        let mut config = Config::minimal(dir.path());
+        if priced {
+            let prices: wallet::PriceList = serde_json::from_value(json!({
+                "ai_hold_rial": 70_000,
+                "ai_models": [{"model": "*", "prompt_per_1k_rial": 5, "completion_per_1k_rial": 9}],
+                "units": [
+                    {"capability": "sms", "unit": "message", "rial_per_unit": 900},
+                    {"capability": "feature:module:journeys", "unit": "30d", "rial_per_unit": 3},
+                    {"capability": "feature:module:absent", "unit": "30d", "rial_per_unit": 4},
+                ],
+            }))
+            .unwrap();
+            config.wallet = Some(karb_core::config::WalletConfig {
+                prices: Some(prices),
+            });
+        }
+        let (app, state) = build_app_with(config, karb_modules::all(), Capabilities::default())
+            .await
+            .unwrap();
+        create_user(&state.pool, "owner", &test_password(), "admin")
+            .await
+            .unwrap();
+        let owner = login(&app, "owner").await;
+        fund(&state, 500_000).await;
+        let ctx = Ctx::system(Actor::system());
+        wallet::hold(&WalletCtx::new(&state.pool, &ctx), "sms", "otp-1", 2_000)
+            .await
+            .unwrap();
+        let get = async |uri: &str| {
+            let (status, body) = call(&app, "GET", uri, Some(&owner), None).await;
+            assert_eq!(status, StatusCode::OK, "{uri}: {body}");
+            body
+        };
+        let old = get("/v1/wallet").await;
+        let new = get("/v1/reads/kernel.wallet").await;
+        for key in ["mode", "balance_rial", "held_rial", "available_rial"] {
+            assert_eq!(new["wallet"][key], old[key], "{key}");
+        }
+        assert_eq!(new["wallet"]["held_rial"], 2_000);
+        assert_eq!(new["wallet"]["prices_source"], old["prices_source"]);
+        for key in ["ai_hold_rial", "min_charge_rial", "ai_markup_percent"] {
+            assert_eq!(new["wallet"][key], old["prices"][key], "{key}");
+        }
+        assert_eq!(new["holds"], old["holds"]);
+        assert_eq!(new["totals"], old["totals"]);
+        assert_eq!(new["ai_models"], old["prices"]["ai_models"]);
+        // Units: the old answer's, split into features and the rest.
+        let features = get("/v1/reads/kernel.wallet_features").await;
+        let mut units = new["units"].as_array().unwrap().clone();
+        units.extend(features["features"].as_array().unwrap().clone());
+        let sorted = |mut all: Vec<Value>| {
+            all.sort_by_key(|u| u["capability"].to_string());
+            all
+        };
+        assert_eq!(
+            sorted(units),
+            sorted(old["prices"]["units"].as_array().unwrap().clone())
+        );
+        if priced {
+            assert_eq!(
+                features["features"][0]["capability"],
+                "feature:module:journeys"
+            );
+        }
+        for query in ["", "?limit=1", "?limit=999", "?limit=0"] {
+            let old = get(&format!("/v1/wallet/ledger{query}")).await;
+            let new = get(&format!("/v1/reads/kernel.wallet_ledger{query}")).await;
+            assert_eq!(new["entries"], old["items"], "{query}");
+            assert_eq!(new["page"]["next"], old["next"], "{query}");
+        }
+        let next = get("/v1/reads/kernel.wallet_ledger?limit=1").await["page"]["next"].clone();
+        let rest = get(&format!("/v1/reads/kernel.wallet_ledger?before={next}")).await;
+        assert_eq!(rest["entries"][0]["kind"], "topup");
+        for (query, field) in [("before=x", "/before"), ("limit=", "/limit")] {
+            let uri = format!("/v1/reads/kernel.wallet_ledger?{query}");
+            let (status, body) = call(&app, "GET", &uri, Some(&owner), None).await;
+            assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{uri}: {body}");
+            assert!(body["error_codes"][field].is_string(), "{body}");
+        }
+        // The rights: each read asks its own, and a module's switch is no part of it.
+        sqlx::query(
+            "INSERT INTO roles (id, name, perms) VALUES ('r-buyer', 'buyer', '[\"entitlement:purchase\"]')",
+        )
+        .execute(&state.pool)
+        .await
+        .unwrap();
+        create_user(&state.pool, "buyer", &test_password(), "buyer")
+            .await
+            .unwrap();
+        let buyer = login(&app, "buyer").await;
+        for (name, buys) in [
+            ("kernel.wallet", false),
+            ("kernel.wallet_ledger", false),
+            ("kernel.wallet_features", true),
+        ] {
+            let uri = format!("/v1/reads/{name}");
+            let (status, _) = call(&app, "GET", &uri, None, None).await;
+            assert_eq!(status, StatusCode::UNAUTHORIZED, "{name}");
+            let (status, _) = call(&app, "GET", &uri, Some(&buyer), None).await;
+            let wanted = match buys {
+                true => StatusCode::OK,
+                false => StatusCode::FORBIDDEN,
+            };
+            assert_eq!(status, wanted, "{name}");
+        }
+    }
+}

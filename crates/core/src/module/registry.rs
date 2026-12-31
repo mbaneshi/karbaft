@@ -511,6 +511,13 @@ impl ModuleRegistry {
         };
         let kernel = crate::kernel_reads::KernelReads {
             sitemaps: collected.iter().map(listed).collect(),
+            pool: pool.clone(),
+            prices: gate.config_prices(),
+            sold: collected
+                .iter()
+                .filter(|c| !c.built_in)
+                .map(|c| format!("feature:{}", module_feature(&c.manifest.id)))
+                .collect(),
         };
         let brought = collected.iter_mut().map(|c| {
             let b = &mut c.builder;
@@ -710,8 +717,9 @@ impl ModuleRegistry {
         &self.inner.reads
     }
 
+    /// The kernel is no module: no switch turns its reads off.
     pub fn is_enabled(&self, id: &str) -> bool {
-        on(&self.inner.cache, id)
+        id == crate::named_read::KERNEL || on(&self.inner.cache, id)
     }
 
     /// Whether `id` is off because the site is not entitled to it. An
