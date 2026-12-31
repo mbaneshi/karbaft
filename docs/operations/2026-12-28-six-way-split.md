@@ -8,6 +8,15 @@
 >
 > **One rule in one script for the makers' runs by use?** `scripts/there-and-back` (old program against new) has two targets already. For the rest there is no such script: every session builds with plain cargo in its own folder, and on the founder's Mac one shared target is even meant (that is why `mac-check` touches). So the rule in NOW.md is enough: *two folders to be compared: two targets; and the program is started right after its own build.*
 >
+> ## `13`: BATCH 4 (#1579, 99ce2aaa4) IS RED: two recorded numbers, no fault of the program (09:38 UTC, `shop`, without-leads)
+>
+> 1. **`fewer_files_hand_site_in` (`command_list.rs:268`): 111 files, 110 allowed. That is a RISE, so do not write 111.** The one that came in is the new `crates/server/tests/private_address_numbers.rs` (61ad4760d): line 66 hands `SiteModule` in. Repair: line 66 becomes `vec![Box::new(Holds)]`, the import on line 15 goes; the server gives `site` itself.
+> 2. **`l4_module_id_literals_in_server`: smaller than recorded, good.** In `boundary_ratchet.json`, L4: `crates/server/src/api/commands.rs` goes (1 to 0), `crates/server/src/api/mod.rs` 7 becomes 6.
+>
+> Both read the source, so release and tests-a-d will show the same. To look, a minute: `cargo test -p karb-server --locked --no-default-features --test command_list --test boundary_ratchet --test private_address_numbers`. **Both belong into `ALSO` of `scripts/join-current`: neither is there, and that is why the check before the push was green.**
+>
+> The queue runs the other parts on, so a further fault shows itself; about ten minutes. **Please push after that line.** The repair of a red is what the lock allows.
+>
 > ## Two stacked: the purchase grant (#1577), batch 4 (#1579) on it. `1`: merge NEITHER before both say whole
 >
 > | Train | Pull request | Commit | Tree | Whole? |
