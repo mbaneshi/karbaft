@@ -93,7 +93,6 @@ import accountScreen from './account.json';
 import { ACCOUNT } from '$lib/messages/account';
 import crmNoticeScreen from './crm-notice.json';
 import fleetSitesScreen from './fleet-sites.json';
-import { FLEET } from '$lib/messages/fleet';
 export type ScreenName = 'bazdid-clicks' | 'bazdid-devices' | 'bazdid-pages' | 'bazdid-paths' | 'bazdid-places' | 'bazdid-live' | 'bazdid-overview' | 'bazdid-sources' | 'daftar-table' | 'operator-home' | 'sales-numbers' | 'shop-categories' | 'shop-delivery' | 'shop-requests' | 'shop-request' | 'shop-category' | 'shop-delivery-method' | 'shop-product' | 'guide' | 'outbox' | 'translations' | 'daftar' | 'daftar-query' | 'crm-import' | 'charges-setup' | 'crm-pipeline' | 'appointments-day' | 'content-week' | 'crm-queue' | 'modules-list' | 'shop-orders' | 'appointments-all' | 'appointments-past' | 'charges-overview' | 'charges-expenses' | 'charges-leases' | 'appointments-closed' | 'mcp-keys' | 'languages' | 'usage' | 'end-users' | 'sales' | 'colleagues' | 'appointments-settings' | 'account' | 'crm-notice' | 'fleet-sites';
 
 export { localTree, TREE_KEY, TREE_SCREENS, useTree } from './switch';

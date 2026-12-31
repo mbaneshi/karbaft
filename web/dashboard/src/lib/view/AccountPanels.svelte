@@ -232,7 +232,6 @@
 	}
 </script>
 
-<PageHeader title={ACCOUNT.title} />
 <LanguageSwitch />
 
 <div class="panels">
