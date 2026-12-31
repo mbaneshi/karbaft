@@ -1228,16 +1228,23 @@ work asks leads.new_since
 work asks leads.one
 ";
 
-/// The given fields that are about a person, with who gets each. The month
-/// of a building says who owes, to whoever may read its ledger: the tenant's
-/// name, and whether there is a number to remind, never the number; and whose
-/// lease ends.
-const PERSONAL_FIELDS_GIVEN: [&str; 2] = [
+/// The given fields that may be about a person, with who gets each.
+/// - A booking: the patient's name beside the service, to whoever may read the
+///   bookings (`booking:read`); no mobile.
+/// - The month of a building says who owes, and the ending leases whose they
+///   are, to whoever may read its ledger: the tenant's name, and whether there
+///   is a number to remind, never the number.
+/// - `licenses.finder`: the name of a sector of trades. No person.
+const PERSONAL_FIELDS_GIVEN: [&str; 5] = [
+    "appointments.upcoming bookings: id date day_label start_label service provider name status tracking_code",
     "charges.leases_ending leases: lease unit_label tenant_name until",
     "charges.month owing: lease unit unit_label tenant_name has_phone owed_rial reminded_at",
+    "licenses.finder licenses: id title issuer sector_name",
+    "licenses.finder sectors: slug name count",
 ];
 
-const PERSONAL: [&str; 13] = [
+const PERSONAL: [&str; 14] = [
+    "name",
     "tenant",
     "phone",
     "mobile",

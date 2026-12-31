@@ -69,10 +69,13 @@ async fn unconfirmed(read: &mut Read, asked: Value) -> Result<Value, CommandErro
     Ok(json!({"day": {"bookings": bookings}}))
 }
 
-/// A filter as text: absent, or what `T` reads.
+/// A filter, absent or what `T` reads: text from an address, a yes/no or a
+/// number as itself from another module.
 fn filter<T: std::str::FromStr + Default>(asked: &Value, name: &str) -> Result<T, CommandError> {
-    let Some(text) = asked[name].as_str() else {
-        return Ok(T::default());
+    let text = match &asked[name] {
+        Value::Null => return Ok(T::default()),
+        Value::String(text) => text.clone(),
+        other => other.to_string(),
     };
     text.parse().map_err(|_| {
         let mut errors = FieldErrors::default();
@@ -105,4 +108,23 @@ async fn upcoming(read: &mut Read, asked: Value) -> Result<Value, CommandError> 
     };
     let answer = json!({"ahead": ahead, "bookings": bookings});
     Ok(answer)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_filter_is_read_as_text_and_as_itself_and_never_passed_over() {
+        for past in [json!("true"), json!(true)] {
+            assert!(filter::<bool>(&json!({"past": past}), "past").unwrap());
+        }
+        for limit in [json!("7"), json!(7)] {
+            assert_eq!(filter::<u32>(&json!({"limit": limit}), "limit").unwrap(), 7);
+        }
+        assert!(!filter::<bool>(&json!({}), "past").unwrap());
+        for bad in [json!("yes"), json!(1), json!([true])] {
+            assert!(filter::<bool>(&json!({"past": bad}), "past").is_err());
+        }
+    }
 }
