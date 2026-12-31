@@ -71,6 +71,8 @@ By reading, on train/b2 `d9f7a3ec9`. **No query of crm or booking names another 
 
 ## Report
 
+**31 December, 20:28 UTC. The page drawing with its reasons: `claude/moves-2-ready` 49540a736, tree b64261d5,** made of batch 10 84e6b14f2, moves-2 5a02bbdd7 and page-draw-2 d2143f22f. `scripts/boundary-rises` exit 0. The tree is the same as 3cd50e965's, where the long checks are running, so they count for it. The two old commits aren't in it. It takes the place of `claude/moves-2-on-10`. It waits for 13's batch 10 on the server, G's word on the two newer commits, and yours.
+
 **31 December, 20:26 UTC. The joined tree: `claude/moves-2-on-10` 3cd50e965, tree b64261d5,** with page-draw's e40e26f0a in it. Eleven guards and fmt green; clippy twice, unit tests, recorded files and the without-leads leg are running on it. The request's text will say that two things are no pure moves: the consent line reads the answer the page already has, and `site.menu` gives titles only (F asked for it).
 
 **Still open, for 5 and contract-file:** the five missing `Raises:` lines in ac329908a and 0eeb6af0a are in this head too, and `boundary-rises` says so. If the same commits go on a new branch with those lines, I need its head before the real join.
