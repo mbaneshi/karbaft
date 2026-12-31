@@ -1,4 +1,5 @@
 use super::*;
+use std::mem::take;
 /// `module -> (enabled, reason)`. Never held across an `.await`.
 type Cache = Arc<RwLock<HashMap<String, (bool, Option<String>)>>>;
 
@@ -28,6 +29,7 @@ pub(crate) struct Inner {
     pool: SqlitePool,
     pub(crate) modules: Vec<ModuleInfo>,
     owner: crate::owner_work::Declared,
+    pub(crate) reads: Arc<crate::named_read::Reads>,
     cache: Cache,
     caps: Capabilities,
     gate: Arc<dyn Entitlements>,
@@ -381,6 +383,7 @@ impl ModuleRegistry {
                 subscriptions: Vec::new(),
                 blocks: Vec::new(),
                 sources: Vec::new(),
+                named_reads: Vec::new(),
                 once: Vec::new(),
             };
             module.register(&mut builder);
@@ -418,10 +421,10 @@ impl ModuleRegistry {
                     manifest.id
                 );
             }
-            for b in std::mem::take(&mut builder.blocks) {
+            for b in take(&mut builder.blocks) {
                 crate::site::blocks::register_module_block(&manifest.id, b)?;
             }
-            for s in std::mem::take(&mut builder.sources) {
+            for s in take(&mut builder.sources) {
                 crate::site::source::register(&manifest.id, s)?;
             }
             for d in builder.entities.iter().filter(|d| d.is_intake()) {
@@ -491,7 +494,24 @@ impl ModuleRegistry {
         // Phase 2: tables and enablement.
         let store = EntityStore::new(pool.clone(), bus);
         let cache: Cache = Arc::new(RwLock::new(HashMap::new()));
-        let mut infos = Vec::new();
+        // Weak: the gate keeps modules' `Db` (its check of a sale), a `Db` keeps
+        // this. A gate that is gone is locked.
+        let (switches, held) = (cache.clone(), Arc::downgrade(&gate));
+        let answers = move |id: &str, shown: bool| {
+            let no = |e: Entitled| matches!(e, Entitled::No { .. });
+            let locked = || {
+                held.upgrade()
+                    .is_none_or(|g| no(g.entitled(&module_feature(id))))
+            };
+            on(&switches, id) || shown && !locked()
+        };
+        let brought = collected.iter_mut().map(|c| {
+            let b = &mut c.builder;
+            let own = (take(&mut b.entities), crate::side_table::names(&b.setup));
+            (&c.manifest, take(&mut b.named_reads), own)
+        });
+        let reads = crate::named_read::Reads::new(brought, answers)?;
+        let mut infos: Vec<ModuleInfo> = Vec::new();
         let mut owner = crate::owner_work::Declared::default();
         let mut ready: Vec<Box<dyn ErasedCommand>> = Vec::new();
         let boot = Ctx {
@@ -521,25 +541,24 @@ impl ModuleRegistry {
                     inner,
                 })
             };
-            let entities: Vec<Arc<EntityDef>> =
-                builder.entities.into_iter().map(Arc::new).collect();
+            let mine = reads.own(&manifest.id);
+            let entities = mine.0.clone();
             for def in &entities {
                 store.ensure_table(def).await?;
                 let crud = crud_commands(def.clone(), store.clone());
                 ready.extend(crud.into_iter().map(guarded));
             }
             for setup in &builder.setup {
-                sqlx::raw_sql(sqlx::AssertSqlSafe(setup.sql().into_owned()))
-                    .execute(&pool)
-                    .await
-                    .with_context(|| format!("module {} setup DDL", manifest.id))?;
+                let said = || format!("module {} setup DDL", manifest.id);
+                setup.apply(&pool).await.with_context(said)?;
             }
             let db = Db::new(
                 pool.clone(),
                 store.clone(),
                 manifest.id.clone(),
-                entities.clone(),
+                mine.clone(),
                 caps.clone(),
+                reads.clone(),
             );
             let mut inbox: Vec<Arc<dyn InboxSource>> = Vec::new();
             for build in builder.waiting {
@@ -594,7 +613,7 @@ impl ModuleRegistry {
                 .expect("module cache lock")
                 .insert(manifest.id.clone(), state);
             for a in &mut builder.addresses {
-                a.own.clone_from(&entities);
+                a.own = (mine.clone(), Some((reads.clone(), manifest.id.clone())));
             }
             infos.push(ModuleInfo {
                 manifest,
@@ -612,6 +631,7 @@ impl ModuleRegistry {
             });
         }
 
+        owner.share_readiness(infos.iter().map(|m| (&m.manifest.id, &m.manifest.reads)))?;
         // Every table exists now: a retention condition must compile against them.
         for def in infos.iter().flat_map(|m| m.entities.iter()) {
             if def.retention_where.is_none() {
@@ -642,6 +662,7 @@ impl ModuleRegistry {
                 pool,
                 modules: infos,
                 owner,
+                reads,
                 cache,
                 caps: caps.clone(),
                 gate,
@@ -683,11 +704,8 @@ impl ModuleRegistry {
     /// Whether `id` is off because the site is not entitled to it. An
     /// owner's own switch is not this.
     fn locked(&self, id: &str) -> bool {
-        !self.is_enabled(id)
-            && matches!(
-                self.inner.gate.entitled(&module_feature(id)),
-                Entitled::No { .. }
-            )
+        let entitled = self.inner.gate.entitled(&module_feature(id));
+        !self.is_enabled(id) && matches!(entitled, Entitled::No { .. })
     }
 
     /// Whether `id`'s rows are not the owner's to read: it is locked and the

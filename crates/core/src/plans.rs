@@ -31,11 +31,11 @@
 //! 10 rials) and shown as toman.
 
 use crate::capability::Verified;
-use crate::clock::to_db;
 use crate::command::{Autonomy, Command, CommandError, FieldErrors};
 use crate::ctx::Ctx;
 use crate::eventlog::{self, NewEvent};
 use crate::payment::{NewIntent, Payments, Purpose};
+use crate::{clock::to_db, module_db::Read};
 use async_trait::async_trait;
 use chrono::{DateTime, Utc};
 use schemars::JsonSchema;
@@ -470,7 +470,7 @@ pub async fn checkout(
     subject_id: &str,
     slug: &str,
 ) -> Result<CheckoutStart, CommandError> {
-    crate::settings::ensure_rial(&mut *pool.acquire().await.map_err(db)?).await?;
+    Read::begin(pool).await?.site().await?.ensure_rial()?;
     let subject_id = subject_id.trim();
     if subject_id.is_empty() || subject_id.len() > 200 {
         return Err(CommandError::Invalid(FieldErrors::root(

@@ -260,6 +260,11 @@ async fn load(
         Err(Refuse::NotFound) => return Err(PageError::NotFound),
         Err(Refuse::Command(e)) => return Err(e.into()),
         Err(Refuse::Failed(e)) => return Err(PageError::Failed(anyhow::anyhow!(e))),
+        Err(Refuse::Full(_)) => {
+            return Err(PageError::Failed(anyhow::anyhow!(
+                "a full door is not built yet"
+            )));
+        }
     };
     // A path on this site only: `//host` would leave it.
     let to = data["see_other"]
