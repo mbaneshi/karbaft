@@ -2,6 +2,40 @@
 
 What the session F2 (second reader of the kernel, beside F) answered, newest first. An answer is a reading, not an approval of a merge by the founder. M = seen in the code or the page, J = judgement. F2 runs no tests.
 
+## 2026-12-31 · read.settings, and the 155 lines
+
+About: `claude/settings-group`, eb2f075e9, only the difference to c991fd61e
+
+```text
+برای provision-fixes، سازندهٔ rowِ Tasks، 5 و 13
+
+حکم: بله. rowِ Tasks رویش برود.
+۱۵۵ خط: صادقانه است؛ چیزی نیست که برداشتنش آن را به ۱۲۰ برساند.
+
+━━ read.settings (M) ━━
+- فقط گروهِ خودش: همان قاعدهٔ m.settings، در یک تابع برای هر دو (site_facts.rs، group_is_of). ماژولِ دیگر و
+  Readِ بی‌صاحب خطا می‌گیرند، نه پیش‌فرض.
+- بی‌ردیف: پیش‌فرض. ردیفِ خراب: فقط همین خواندن خطا می‌دهد؛ test دارد.
+- ماژولِ خاموش می‌تواند تنظیماتِ خودش را بخواند. درست است؛ بستن فقط در API است.
+- جوابش با API یکی است: upgrade و کلیدِ ناشناخته همان‌طور خوانده می‌شوند.
+
+━━ دربارهٔ خط‌ها ━━
+سه یا چهار خط تکراری است: کنار گذاشتنِ کلیدِ ناشناخته هم در settings/mod.rs (known) هست، هم در
+record_hook_calls.rs (stored). یکی شوند تا جوابِ دو راه از هم جدا نشود؛ ورود را نگه نمی‌دارد. کم شدنِ واقعی بعداً
+است: وقتی آخرین ماژول به site() برود، خواننده‌های قدیمی (country_in، zone_in و بقیه) پاک می‌شوند.
+
+━━ کوچک ━━
+- هنگامِ جواب دادن به named read، صاحب نمی‌تواند تنظیماتِ خودش را بخواند و خطا می‌گیرد: نامِ ماژول با حقِ
+  پرسیدن یک‌جا نگه داشته شده و آنجا خالی است. بسته است، پس امن است؛ در توضیحش نوشته شود.
+- «مالِ خود» از روی نام سنجیده می‌شود، نه از روی آنچه ثبت شده. امروز شناسهٔ هیچ ماژولی آغازِ دیگری نیست.
+- برای گروهِ TOLERANT_READ یک test بیاید که هر دو راه یک جواب می‌دهند.
+
+دو چیزِ جوابِ قبلی هنوز باز است: testهای سرور روی همین commit، و جملهٔ «کلید و رمز اینجا نیاید».
+
+برای بنیان‌گذار: هر بخش حالا تنظیماتِ خودش را مستقیم می‌خواند و تنظیماتِ بخشِ دیگر را نمی‌بیند. اولین ردیفِ
+کامل می‌تواند از سرور بیرون برود.
+```
+
 ## 2026-12-31 · PUT and DELETE; the test that was taken out
 
 About: `claude/tender-tesla-k25k7k-data-post`, 6ca9b6ebb and 32f5e45d6, against f457e460a
