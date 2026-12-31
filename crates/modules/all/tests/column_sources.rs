@@ -80,7 +80,7 @@ leads_follow_up.sent_at: kernel
 mcp_api_grant.key_id: kernel
 mcp_api_grant.name: door modules/mcp/src/lib.rs "(3..=96).contains(&n.len())"
 mcp_api_idempotency.key_id: kernel
-mcp_api_idempotency.idempotency_key: door server/src/api/keyed.rs "(1..=200).contains(&k.len())"
+mcp_api_idempotency.idempotency_key: door modules/mcp/src/http.rs "(1..=200).contains(&key.len())"
 mcp_api_idempotency.request_hash: program
 mcp_api_idempotency.proposal_id: kernel
 mcp_api_idempotency.created_at: kernel
@@ -88,6 +88,8 @@ mcp_api_request.proposal_id: kernel
 mcp_api_request.key_id: kernel
 mcp_api_request.command: program
 mcp_key_unpublished.key_id: kernel
+mcp_key_used.at: kernel
+mcp_key_used.key_id: kernel
 shop_claim_noted.claim: kernel
 "#;
 
