@@ -1871,7 +1871,9 @@ dependencies = [
  "karb-core",
  "karb-countries",
  "karb-look",
+ "karb-media",
  "karb-module-blocks",
+ "karb-provider-disk",
  "karb-theme",
  "rand",
  "schemars",
@@ -2008,6 +2010,14 @@ name = "karb-markdown"
 version = "0.1.0"
 dependencies = [
  "pulldown-cmark",
+]
+
+[[package]]
+name = "karb-media"
+version = "0.1.0"
+dependencies = [
+ "image",
+ "thiserror",
 ]
 
 [[package]]
@@ -2307,6 +2317,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "karb-provider-disk"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "async-trait",
+ "chrono",
+ "hmac",
+ "karb-core",
+ "sha2 0.11.3",
+ "tempfile",
+ "tokio",
+ "url",
+ "uuid",
+]
+
+[[package]]
 name = "karb-provider-fleet-http"
 version = "0.1.0"
 dependencies = [
@@ -2489,6 +2515,7 @@ dependencies = [
  "karb-module-studio",
  "karb-modules",
  "karb-provider-bale",
+ "karb-provider-disk",
  "karb-provider-fleet-http",
  "karb-provider-ifthenpay",
  "karb-provider-kavenegar",

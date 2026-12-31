@@ -12,14 +12,14 @@
 //! built from a [`BlobKey`] or a checked upload id, so nothing a client sends
 //! can name a file outside the root.
 
-use super::blob::{
-    BlobError, BlobKey, BlobStore, CompletedPart, Disposition, MAX_PARTS, ObjectMeta,
-    PresignedRequest, check_parts, check_upload_id,
-};
 use async_trait::async_trait;
 use chrono::{DateTime, Duration, TimeZone, Utc};
 use hmac::{Hmac, KeyInit, Mac};
-use sha2::Sha256;
+use karb_core::storage::blob::{
+    BlobError, BlobKey, BlobStore, CompletedPart, Disposition, MAX_PARTS, ObjectMeta,
+    PresignedRequest, check_parts, check_upload_id,
+};
+use sha2::{Digest, Sha256};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use tokio::io::AsyncWriteExt;
@@ -65,7 +65,7 @@ impl LocalDisk {
     }
 
     fn sign(&self, parts: &[&str]) -> String {
-        crate::hash::hex(&self.mac(parts).finalize().into_bytes())
+        hex(&self.mac(parts).finalize().into_bytes())
     }
 
     fn verify_sig(&self, parts: &[&str], sig: &str) -> bool {
@@ -151,11 +151,15 @@ impl LocalDisk {
         if target != key.as_str() {
             return Err(BlobError::Invalid("upload is for another key".into()));
         }
-        let etag = format!("\"{}\"", &crate::hash::sha256_hex(bytes)[..32]);
+        let etag = format!("\"{}\"", &hex(&Sha256::digest(bytes))[..32]);
         write_atomic(&dir, &n.to_string(), bytes).await?;
         tokio::fs::write(dir.join(format!("{n}.etag")), &etag).await?;
         Ok(etag)
     }
+}
+
+fn hex(bytes: &[u8]) -> String {
+    bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
 
 fn unhex(s: &str) -> Option<Vec<u8>> {
@@ -235,7 +239,7 @@ impl BlobStore for LocalDisk {
                 ],
             ),
             headers: Vec::new(),
-            expires_at: crate::clock::to_db(expires_at),
+            expires_at: karb_core::clock::to_db(expires_at),
         })
     }
 
@@ -329,7 +333,7 @@ impl BlobStore for LocalDisk {
                 ],
             ),
             headers: Vec::new(),
-            expires_at: crate::clock::to_db(expires_at),
+            expires_at: karb_core::clock::to_db(expires_at),
         })
     }
 
@@ -381,6 +385,33 @@ mod tests {
             .query_pairs()
             .map(|(k, v)| (k.into_owned(), v.into_owned()))
             .collect()
+    }
+
+    /// Worked out apart from this code: an address given out by an older
+    /// version opens, and a file it stored is found at the same place.
+    #[test]
+    fn addresses_and_places_are_what_they_were() {
+        let d = disk(Path::new("/data/storage"));
+        let key = BlobKey::object("abc").unwrap();
+        assert_eq!(
+            d.object_path(&key),
+            Path::new("/data/storage/objects/o/abc")
+        );
+        let end = Utc.timestamp_opt(4_102_444_800, 0).unwrap();
+        let ttl = Duration::minutes(5);
+        let now = end - ttl;
+        let (name, kind) = ("گزارش.pdf", "application/pdf");
+        let get = d.presign_get(&key, name, kind, Disposition::Attachment, now, ttl);
+        assert_eq!(
+            get.unwrap().url,
+            "https://example.ir/blob/get?k=o%2Fabc&f=%DA%AF%D8%B2%D8%A7%D8%B1%D8%B4.pdf&t=application%2Fpdf&d=a&e=4102444800&s=c46b46476da4aa8f0baf26af0d73f540e78b9f88a84ddab87c955ac203eefea9"
+        );
+        let upload = "0123456789abcdef0123456789abcdef";
+        let part = d.presign_part(&key, upload, 3, now, ttl);
+        assert_eq!(
+            part.unwrap().url,
+            "https://example.ir/blob/part?k=o%2Fabc&u=0123456789abcdef0123456789abcdef&n=3&e=4102444800&s=cdfeaf7b37dde191753fddfd57ca00a376a2eaa195febbca6e1ce19e894c82e1"
+        );
     }
 
     #[tokio::test]

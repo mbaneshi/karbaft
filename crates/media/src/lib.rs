@@ -22,12 +22,14 @@
 //! float buffer, unlike `resize`), and one image is processed at a time
 //! across the process ([`GATE`]).
 
-use super::content::IMAGE_TYPES;
 use image::{
     DynamicImage, ExtendedColorType, ImageDecoder, ImageEncoder, ImageFormat, ImageReader,
 };
 use std::io::Cursor;
 use std::sync::Mutex;
+
+/// Raster image types the media helpers decode and the site shows inline.
+pub const IMAGE_TYPES: &[&str] = &["image/jpeg", "image/png", "image/webp", "image/gif"];
 
 /// Widths a page may ask for; none is larger than the original.
 pub const WIDTHS: &[u32] = &[320, 640, 1280, 1920];

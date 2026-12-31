@@ -71,6 +71,7 @@ karb-module-fleet = { path = "../modules/fleet" }
 karb-modules = { path = "../modules/all", default-features = false }
 karb-module-shop = { path = "../modules/shop", optional = true }
 karb-module-studio = { path = "../modules/studio", optional = true }
+karb-provider-disk = { path = "../providers/disk" }
 karb-provider-bale = { path = "../providers/bale" }
 karb-provider-fleet-http = { path = "../providers/fleet_http" }
 karb-provider-kavenegar = { path = "../providers/kavenegar" }
