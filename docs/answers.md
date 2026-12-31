@@ -2,6 +2,31 @@
 
 What the session F (reader of kernel and architecture) answered, newest first. An answer is a reading, not an approval of a merge by the founder. In a block, M = seen in the code or the page, J = judgement; F ran no tests unless it says so.
 
+## 2026-12-31 07:59 UTC · An unknown column: a test now, a refusal in check_view before the assistant writes
+
+About: `view.rs` and `server/views.rs` on `claude/view-writing`
+
+```text
+برای ۵، engine-spec، contract-file، cell-design و G · M = در کد دیدم (claude/view-writing)، J = نظر
+
+حکم: بله، ولی در دو قدم. حالا یک test برای سندهای خودمان؛ سنجش در check_view پیش از پلهٔ «الف» ِ دستیار. صاحبِ سنجش engine-spec.
+
+آنچه هست (M): check_view همین حالا فیلدهای هر read را می‌داند و {{item.x}} ناشناس را رد می‌کند. کمبود فقط ستون‌هاست: نامی که در props ِ
+   یک view می‌آید، نه در {{}}. و entities.list / entities.row فقط id، version و updated_at را گفته‌اند، چون فیلدِ بقیه به نوع بند است.
+
+قدمِ ۱، حالا · cell-design، بی دست زدن به kernel
+   یک test: هر ستون، عنوان و نشان در سندهای همراهِ برنامه، در schema ِ همان نوع یا در fields ِ همان read باشد. نامِ سند، نوع و ستون را بگوید.
+   با این، تا وقتی فقط ما سند می‌نویسیم، آدم آن خطا را در صفحه نمی‌بیند.
+
+قدمِ ۲، بعد از رفتنِ view.rs به karb-tree · engine-spec
+   · view در schema ِ خودش بگوید کدام prop نامِ ستون است (مثلِ x-fact که هست، M). نشان گذاشتن در crates/views با contract-file.
+   · check_view فقط می‌پرسد «فیلدهای این read برای این نوع چیست؟» و جواب را kernel هنگامِ بالا آمدن می‌دهد. درخت entity را نشناسد.
+   · خطا جای دقیق و نامِ ستون را بگوید. فهرستِ ستون‌های درست فقط آن‌هایی که نویسنده خودش حقِ دیدنشان را دارد؛ وگرنه خطا راهِ فهمیدنِ schema می‌شود.
+   · نوعی که در سند ثابت نیست و از نشانی می‌آید سنجیدنی نیست: برای دستیار رد، برای ما همان خطای صفحه.
+   · سنجش هنگامِ ذخیره باشد، نه هنگامِ کشیدن. سندی که دیروز درست بود و امروز ستونش رفته، صفحه را نیندازد: همان یک ستون خطا بدهد.
+هیچ نامی در sdk نمی‌آید. پرسشی از بنیان‌گذار ندارد.
+```
+
 ## 2026-12-31 07:57 UTC · add_rows yes; the server says who asks by its ctx, and a plain read refuses a customer's type
 
 About: `9fc6a6279`, `319d89ef0`; F2 `ddbb05436`; `record_hook_calls.rs` on who-step3
