@@ -2,6 +2,49 @@
 
 What the session F (reader of kernel and architecture) answered, newest first. An answer is a reading, not an approval of a merge by the founder. In a block, M = seen in the code or the page, J = judgement; F ran no tests unless it says so.
 
+## 2026-12-31 17:10 UTC · The dashboard shell in the server: whose each file is, two doors, no 22nd way
+
+About: dev 11272c829
+
+```text
+برای ۵ و mcp · پوستهٔ داشبورد در server، dev 11272c829 · کد را خواندم، چیزی اجرا نکردم · M = در کد دیدم، J = نظر
+
+| فایل | مالِ کیست |
+| admin.rs | server؛ می‌ماند. بله. |
+| whats_new.rs | کارش شده: r1 آن را در 304377125 به karb-public برد (claude/row-page-answers). دوباره ساخته نشود. |
+| api/views.rs | karb-views. بله، با دو درِ پایین. |
+| module_reads.rs | نه server، نه karb-views: خودِ kernel. در پایانِ ساختنِ ModuleRegistry همان view::register_read صدا زده شود؛
+|                 | هر دو از پیش در kernel اند (M) و فایلِ server می‌رود. |
+| api/daftar.rs | karb-daftar، بعد از #1606. بله. pool و پوشهٔ داده را میزبان هنگامِ ساختنش بدهد، مثلِ karb-files؛ هیچ درِ
+|               | kernel ی pool ِ خام به ماژول ندهد. |
+| api/overview.rs | می‌ماند، همه‌اش (J). تقریباً هر خطش از state.config می‌پرسد (M): چه سرویسی وصل است، پشتیبان، نسخه، سلامت.
+|                 | این حرفِ میزبان دربارهٔ خودش است؛ دو تکه کردنش یک جواب را دو نشانی می‌کند و چیزی آزاد نمی‌شود.
+|                 | فقط PERMISSION کنارِ kernel برود تا brief و onboarding از آن نپرسند. |
+| api/onboarding.rs | برود، ولی راهش از پیش هست؛ پایین. |
+
+ترتیب: views، daftar، onboarding.
+
+━━ دو درِ views ━━
+   req.screen(name, where) -> Result<Value, Refuse>
+      readِ داشبوردیِ یک ماژول. چهار سنجش درونِ kernel: نام هست، ماژول روشن یا open_to_read، حقِ آدم، فیلترِ اعلام‌شده.
+      حق نباید در برنامهٔ بیرونی سنجیده شود. req.screens() شرحِ آن‌ها را برای فهرست می‌دهد (parts).
+   read.source(bind) -> Result<Value, PageError>      روی همان req.read()
+      منبعِ عمومی: ماژول روشن، فیلترِ اعلام‌شده با مقدارِ ساده، سقفِ limit و مهلتِ خواندن درونِ kernel. جواب ردیف‌ها، بی کلید.
+   هر سه نشانی Who::Staff. جواب‌ها امروز و فردا بایت‌به‌بایت یکی.
+
+━━ قدم‌های شروع: راهِ بیست‌ودوم لازم نیست ━━
+   همین حالا هست (M): Readiness::owner_steps، با OwnerStep ِ open، seeded، done و skippable؛ فروشگاه به کار می‌بردش.
+   کارِ مانده این است که هر قدم به صاحبش برود:
+      نوبت: booking_hours -> Readiness ِ خودِ نوبت‌دهی · نام، نشان، تماس، حریمِ خصوصی، متنِ نمونه، اولین نوشته -> صفحه‌ها
+      بله و هشدار -> notify ِ kernel · شمارهٔ ورود -> kernel
+      permit، food_facts، craft_facts -> بستهٔ صنف، نه ماژول و نه server: امروز نامِ سه صنف در کدِ server نوشته شده (M).
+         دادهٔ بسته است؛ شکلش را جدا بفرستید، آخر از همه.
+   OwnerStep سه چیزِ کوچک کم دارد: href متن باشد نه ثابت (نشانیِ یک صفحه)، places، و جا در فهرست (order: عدد)، تا take("…") برود.
+   owner_steps ctx بگیرد: «شمارهٔ خودش» برای همان آدمی است که نگاه می‌کند.
+   آنچه می‌ماند جمع کردن، judged و تأیید است: یک برنامهٔ کوچکِ داشبورد. تأیید امروز رویداد را مستقیم می‌نویسد (M)؛ یک command شود:
+   onboarding.confirm، فقط آدم، با همان رویدادِ onboarding.confirmed تا تأییدهای قبلی بمانند.
+```
+
 ## 2026-12-31 17:08 UTC · #603: the values are right, but not by a migration: a step at the start
 
 About: claude/settings-history c3b0a08f3
