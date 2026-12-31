@@ -836,14 +836,16 @@ fn sqlite_types_in_modules_may_only_fall() {
     );
 }
 
-/// The highest version that has a release note in this tree.
+/// The highest version that has a release note in this tree: a file
+/// `vX.Y.Z.md` or a folder `vX.Y.Z` with the notes of its pieces.
 fn newest_release_note() -> (u32, u32, u32) {
     let notes = root().join("docs/releases");
     std::fs::read_dir(&notes)
         .expect("docs/releases")
         .filter_map(|entry| {
             let name = entry.expect("a release note").file_name();
-            let version = name.to_str()?.strip_prefix('v')?.strip_suffix(".md")?;
+            let name = name.to_str()?.strip_prefix('v')?;
+            let version = name.strip_suffix(".md").unwrap_or(name);
             let parts: Vec<u32> = version
                 .split('.')
                 .map(|part| part.parse().ok())

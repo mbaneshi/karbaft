@@ -20,4 +20,11 @@ expect "heading-only note fails" 1 v1.0.1
 expect "empty file fails" 1 v1.0.2
 expect "bad tag is a usage error" 2 1.0.0
 expect "no tag is a usage error" 2
+mkdir -p "$tmp/docs/releases/v2.0.0" "$tmp/docs/releases/v2.0.1" "$tmp/docs/releases/v2.0.2" "$tmp/docs/releases/v1.0.0"
+printf '## برای مدیر سرور\n\n- چیزی\n' | tee "$tmp/docs/releases/v2.0.0/a.md" > "$tmp/docs/releases/v2.0.1/a.md"
+printf '## برای مدیر سرور\n\n' > "$tmp/docs/releases/v2.0.1/b.md"
+expect "a folder with one piece passes" 0 v2.0.0
+expect "one piece of two without a word fails" 1 v2.0.1
+expect "an empty folder fails" 1 v2.0.2
+expect "a file beside an empty folder passes" 0 v1.0.0
 exit $fail
