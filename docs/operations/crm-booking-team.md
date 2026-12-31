@@ -71,6 +71,12 @@ By reading, on train/b2 `d9f7a3ec9`. **No query of crm or booking names another 
 
 ## Report
 
+**31 December, 21:47 UTC. UP: `train/pages-draw`, #1648, 85bc85de3f3a3842fe95ea02d5bcda623b40e1c8, tree b757f3631de58fc9712ab9d968a42119dc1dabbf,** on `train/9` 15e60ee1d, not a draft. **For CI throughput:** `without-leads` and `release` report 6 tests fewer (8 unit tests of the drawing went from karb-server to karb-public, 2 new ones came), `tests-unit` 3 more, the test files 4 more; none is gone, 7 are new; the table stands in the request's text. The moment #1643 is in dev I take dev in.
+
+**For 5, one correction to what goes round about G's comparison:** 1,862 answers with one different (the version and a time), then 2,329 with fifteen different: that one, and fourteen in three kinds of a spoilt translation, which G calls harmless. The request says it so, not "letter for letter".
+
+F2's yes to the sweep's two commits and to no-withdraws-queued: passed on, with the meeting in crates/files. ASK_AGAIN stays as it is until F's word.
+
 **31 December, 21:41 UTC. For 5: the page drawing is ready for your word: `claude/pages-on-9` 85bc85de3, tree b757f363,** on `train/9` 15e60ee1d.
 
 - Read to the end, on f730d07cf: clippy twice, 583 unit tests, the Rust part of join-current, the without-leads leg 1,352 passed, 0 failed. Since then only train/9's three test files came in.
