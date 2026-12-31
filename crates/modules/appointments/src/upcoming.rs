@@ -2,17 +2,28 @@
 //! or the past ones, newest first. Read only. The same rules as the day view:
 //! a visitor is refused, and an agent sees no patient name or full mobile.
 
-use crate::hold::other;
+use crate::own::{parts, texts, zones};
 use crate::staff::mask;
-use chrono::{DateTime, NaiveDate};
-use chrono_tz::Tz;
+use chrono::{DateTime, Duration, NaiveDate};
 use karb_core::sdk::jalali::{day_label, persian_digits};
 use karb_core::sdk::{
-    ActorKind, Autonomy, Command, CommandError, Ctx, Db, Value, async_trait, sqlx, zone_in,
+    ActorKind, Autonomy, Command, CommandError, Ctx, Db, Find, Value, async_trait, zone_in,
 };
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
-use std::collections::HashMap;
+use std::cmp::Reverse;
+
+/// The statuses of a booking that is still to happen.
+const LIVE: &[&str] = &["booked", "confirmed", "pending_approval", "pending_payment"];
+
+/// The second in `field` of a found booking; `None` when it is no moment.
+fn moment(booking: &Value, field: &str) -> Option<i64> {
+    let text = booking["data"][field].as_str()?;
+    Some(DateTime::parse_from_rfc3339(text).ok()?.timestamp())
+}
+
+/// How far back the past ones are read at first.
+const RECENT_DAYS: i64 = 60;
 
 /// Most rows one call returns.
 const MAX_ROWS: u32 = 200;
@@ -81,71 +92,60 @@ impl Command for Upcoming {
             0 => 50,
             n => n.min(MAX_ROWS),
         };
-        let now = ctx.clock.now().timestamp();
-        let (end, order) = if input.past {
-            ("< ?1", "DESC")
-        } else {
-            (">= ?1", "ASC")
-        };
-        let statuses = if input.live {
-            "IN ('booked','confirmed','pending_approval','pending_payment')"
-        } else {
-            "<> 'held'"
-        };
-        let sql = format!(
-            "SELECT id, data, updated_at FROM appointments_booking
-             WHERE unixepoch(json_extract(data, '$.end_at')) {end}
-               AND json_extract(data, '$.status') {statuses}
-             ORDER BY unixepoch(json_extract(data, '$.start_at')) {order}, id
-             LIMIT ?2"
-        );
+        let now = ctx.clock.now();
+        // A moment may be stored in any zone's hours: its text is within a day
+        // of now's, so the text only narrows, and the moment decides.
+        let day = |n: i64| (now + Duration::days(n)).format("%Y-%m-%d").to_string();
+        let over = |b: &Value| moment(b, "end_at").map(|t| t < now.timestamp());
+        let wait = Find::all()
+            .eq("status", "pending_approval")
+            .ge("end_at", day(-2));
+
         let mut read = self.db.read().await?;
-        let conn = read.conn();
-        let rows: Vec<(String, String, String)> = sqlx::query_as(sqlx::AssertSqlSafe(sql))
-            .bind(now)
-            .bind(limit)
-            .fetch_all(&mut *conn)
-            .await
-            .map_err(other)?;
-        let waiting: i64 = sqlx::query_scalar(
-            "SELECT COUNT(*) FROM appointments_booking
-             WHERE unixepoch(json_extract(data, '$.end_at')) >= ?1
-               AND json_extract(data, '$.status') = 'pending_approval'",
-        )
-        .bind(now)
-        .fetch_one(&mut *conn)
-        .await
-        .map_err(other)?;
-        let services: HashMap<String, String> = sqlx::query_as::<_, (String, String)>(
-            "SELECT id, json_extract(data, '$.name') FROM appointments_service",
-        )
-        .fetch_all(&mut *conn)
-        .await
-        .map_err(other)?
-        .into_iter()
-        .collect();
-        let providers: HashMap<String, String> = sqlx::query_as::<_, (String, String)>(
-            "SELECT id, json_extract(data, '$.name') FROM appointments_provider",
-        )
-        .fetch_all(&mut *conn)
-        .await
-        .map_err(other)?
-        .into_iter()
-        .collect();
-        let site = zone_in(conn).await?;
-        let zones: HashMap<String, Tz> = sqlx::query_as::<_, (String, String)>(
-            "SELECT id, json_extract(data, '$.timezone') FROM appointments_location",
-        )
-        .fetch_all(&mut *conn)
-        .await
-        .map_err(other)?
-        .into_iter()
-        .filter_map(|(id, z)| z.parse::<Tz>().ok().map(|z| (id, z)))
-        .collect();
+        let mut records = read.records();
+        let shown = |b: &Value| {
+            let status = b["data"]["status"].as_str();
+            over(b) == Some(input.past) && status.is_some_and(|s| !input.live || LIVE.contains(&s))
+        };
+        let asked = Find::all().ne("status", "held");
+        let mut rows = if input.past {
+            // The newest are asked for: the last weeks usually hold enough.
+            let behind = asked.le("end_at", day(2));
+            let recent = behind.clone().ge("end_at", day(-RECENT_DAYS));
+            let mut rows = records.find("booking", &recent).await?;
+            rows.retain(shown);
+            // Whatever was left out started before this.
+            let sure = (now - Duration::days(RECENT_DAYS - 2)).timestamp();
+            let newer = |b: &&Value| moment(b, "start_at").is_some_and(|t| t >= sure);
+            if rows.iter().filter(newer).count() < limit as usize {
+                rows = records.find("booking", &behind).await?;
+                rows.retain(shown);
+            }
+            rows
+        } else {
+            let ahead = asked.ge("end_at", day(-2));
+            let mut rows = records.find("booking", &ahead).await?;
+            rows.retain(shown);
+            rows
+        };
+        rows.sort_by_cached_key(|b| {
+            let start = moment(b, "start_at");
+            let soonest = (!input.past).then_some(start);
+            let id = b["id"].as_str().unwrap_or_default().to_owned();
+            (soonest, input.past.then_some(Reverse(start)), id)
+        });
+        rows.truncate(limit as usize);
+        let waiting = records.find("booking", &wait).await?;
+        let waiting = waiting.iter().filter(|b| over(b) == Some(false)).count();
+        let services = texts(&mut records, "service", "name").await?;
+        let providers = texts(&mut records, "provider", "name").await?;
+        let zones = zones(&mut records).await?;
+        let site = zone_in(read.conn()).await?;
 
         let mut bookings = Vec::with_capacity(rows.len());
-        for (id, text, updated_at) in rows {
-            let d: Value = serde_json::from_str(&text).map_err(other)?;
+        for row in rows {
+            let updated_at = row["updated_at"].as_str().unwrap_or_default().to_owned();
+            let (id, d) = parts(row)?;
             let g = |k: &str| d[k].as_str().unwrap_or_default().to_owned();
             let zone = zones.get(&g("location")).copied().unwrap_or(site);
             let date = g("local_date");

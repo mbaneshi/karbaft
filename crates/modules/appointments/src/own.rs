@@ -12,6 +12,7 @@ use chrono_tz::Tz;
 use karb_core::sdk::{
     CommandError, Find, Read, Records, SqliteConnection, Tx, Value, anyhow, zone_in,
 };
+use std::collections::HashMap;
 
 /// A [`Read`] or a [`Tx`].
 pub trait Own: Send {
@@ -67,6 +68,31 @@ pub(crate) fn text(data: &Value, field: &str) -> Result<Option<String>, CommandE
         Value::String(s) => Ok(Some(s.clone())),
         _ => Err(CommandError::Other(anyhow::anyhow!("{field}: not a text"))),
     }
+}
+
+/// The text in `field` of every record of `type_`, by id; one without it is an
+/// error.
+pub(crate) async fn texts(
+    records: &mut Records<'_>,
+    type_: &str,
+    field: &str,
+) -> Result<HashMap<String, String>, CommandError> {
+    let rows = records.find(type_, &Find::all()).await?;
+    let one = |row| {
+        let (id, data) = parts(row)?;
+        match text(&data, field)? {
+            Some(t) => Ok((id, t)),
+            None => Err(CommandError::Other(anyhow::anyhow!("{id}: no {field}"))),
+        }
+    };
+    rows.into_iter().map(one).collect()
+}
+
+/// The timezone of every place that names one, by the place's id.
+pub(crate) async fn zones(records: &mut Records<'_>) -> Result<HashMap<String, Tz>, CommandError> {
+    let named = texts(records, "location", "timezone").await?;
+    let known = |(id, z): (String, String)| Some((id, z.parse::<Tz>().ok()?));
+    Ok(named.into_iter().filter_map(known).collect())
 }
 
 /// The site's booking settings; the defaults when none are stored.

@@ -384,6 +384,70 @@ async fn upcoming_is_soonest_first_and_an_agent_sees_no_name() {
     assert!(!text.contains(rows[0]["mobile"].as_str().unwrap()));
 }
 
+/// The moment decides, in whatever zone's hours it was stored; equal starts
+/// come by id both ways; a limit counts only what is shown, and the past goes
+/// back beyond the last weeks when they don't hold enough.
+#[tokio::test]
+async fn upcoming_goes_by_the_moment_and_the_limit_counts_what_is_shown() {
+    let s = site().await;
+    let c = clinic(&s, json!({})).await;
+    let loc = s.list("location").await[0]["id"].clone();
+    let now: DateTime<Utc> = "2026-12-15T20:00:00Z".parse().unwrap();
+    let put = async |provider: Option<&str>, start: &str, end: &str, status: &str| {
+        let row = json!({
+            "service": c.svc, "provider": provider, "location": loc,
+            "location_mode": "in_person", "start_at": start, "end_at": end,
+            "local_date": &start[..10], "status": status, "name": NAME,
+            "mobile": MOBILE, "source": "staff",
+            "hold_expires_at": "2099-01-01T00:00:00.000Z",
+        });
+        s.create("booking", row).await.unwrap()
+    };
+    let z = ("2026-12-15T19:00:00.000Z", "2026-12-15T19:30:00.000Z");
+    // Over since 30 minutes, though its text says the 16th.
+    let east = ("2026-12-16T01:00:00+06:00", "2026-12-16T01:30:00+06:00");
+    // Still ahead, though its text says the 15th at noon.
+    let west = ("2026-12-15T12:00:00-11:00", "2026-12-15T12:30:00-11:00");
+    let a = put(Some(&c.p1), z.0, z.1, "attended").await;
+    let b = put(Some(&c.p2), east.0, east.1, "cancelled").await;
+    let ahead = put(Some(&c.p1), west.0, west.1, "pending_approval").await;
+    let old = put(
+        Some(&c.p1),
+        "2026-06-01T08:00:00.000Z",
+        "2026-06-01T08:30:00.000Z",
+        "booked",
+    )
+    .await;
+    put(
+        Some(&c.p1),
+        "2026-12-15T17:00:00.000Z",
+        "2026-12-15T17:30:00.000Z",
+        "held",
+    )
+    .await;
+    let ask = async |input: Value| {
+        let out = s
+            .run_at(s.owner(), "appointment.upcoming", input, now)
+            .await
+            .unwrap();
+        let rows = out["bookings"].as_array().unwrap();
+        let ids: Vec<String> = rows
+            .iter()
+            .map(|r| r["id"].as_str().unwrap().to_owned())
+            .collect();
+        (ids, out["waiting"].as_u64().unwrap())
+    };
+    let mut same = vec![a, b];
+    same.sort();
+    assert_eq!(ask(json!({})).await, (vec![ahead], 1));
+    let past = json!({"past": true, "limit": 2});
+    assert_eq!(ask(past).await, (same.clone(), 1));
+    same.push(old.clone());
+    assert_eq!(ask(json!({"past": true})).await, (same, 1));
+    let live = json!({"past": true, "live": true, "limit": 1});
+    assert_eq!(ask(live).await, (vec![old], 1));
+}
+
 fn day_in(date: &str) -> Value {
     json!({"date": date})
 }
