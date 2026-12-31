@@ -3,7 +3,7 @@
 	import { CHARGES } from './messages';
 	import { siteToday } from '$lib/siteDay';
 	import { day, Earlier, message, money, NotKnown, rials, run } from './logic';
-	import { runOnce } from './once';
+	import { runOnce, tellEarlier } from './once';
 	import MoneyField from './MoneyField.svelte';
 
 	interface Expense {
@@ -78,13 +78,14 @@
 		busy = true;
 		error = '';
 		try {
-			await runOnce('charges.expense.add', building, { building, category, title, amount_rial: amount, spent_on: spentOn });
+			await runOnce('charges.expense.add', building, { building, category, title, amount_rial: amount, spent_on: spentOn }, true);
 			open = false;
+			toasts.show(CHARGES.amountRecorded(money(amount)), 'success');
 			await load();
 		} catch (e) {
 			if (e instanceof Earlier) {
 				open = false;
-				toasts.show(message(e), 'info', 0);
+				tellEarlier(e, `${title} · ${money(amount)}`);
 			} else error = message(e);
 			if (e instanceof Earlier || e instanceof NotKnown) void load(true);
 		} finally {

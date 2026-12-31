@@ -3,7 +3,7 @@
 	import { CHARGES } from './messages';
 	import { siteToday } from '$lib/siteDay';
 	import { Earlier, message, money, NotKnown, rials, run } from './logic';
-	import { runOnce } from './once';
+	import { runOnce, tellEarlier } from './once';
 	import MoneyField from './MoneyField.svelte';
 
 	/** «پرداخت شد»: what the owner saw arrive. Sent twice for one lease with no answer between, it is recorded once. */
@@ -96,8 +96,8 @@
 			done();
 		} catch (e) {
 			if (e instanceof Earlier) {
+				tellEarlier(e, CHARGES.unit(target?.unit ?? ''));
 				open = false;
-				toasts.show(message(e), 'info', 0);
 			} else error = message(e);
 			if (e instanceof Earlier || e instanceof NotKnown) reread();
 		} finally {

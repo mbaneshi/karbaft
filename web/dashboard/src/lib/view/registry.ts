@@ -18,6 +18,8 @@ import ViewHead from './ViewHead.svelte';
 import ViewAction from './ViewAction.svelte';
 import ViewTable from './ViewTable.svelte';
 import ViewRecord from './ViewRecord.svelte';
+import ViewMap from './ViewMap.svelte';
+import ViewRange from './ViewRange.svelte';
 import ViewSection from './ViewSection.svelte';
 import WalletFigures from './WalletFigures.svelte';
 import ViewStack from './ViewStack.svelte';
@@ -51,8 +53,10 @@ export const VIEWS: Record<string, ViewRenderer> = {
 	'request-list': { component: StatusList, takes: 'item', adapt: plain },
 	'wallet-figures': { component: WalletFigures, takes: 'item', adapt: plain },
 	'view-section': { component: ViewSection, takes: 'none', container: true, adapt: layout },
-	// The frame of an area's pages: the row of links over them, the note under them.
+	// The frame of an area's pages: the row of links over them, their date range, the note under them.
 	'view-tabs': { component: ViewTabs, takes: 'none', adapt: plain },
+	'view-range': { component: ViewRange, takes: 'none', adapt: plain },
+	'view-map': { component: ViewMap, takes: 'item', adapt: report },
 	'follow-status': { component: FollowStatus, takes: 'item', container: true, adapt: plain },
 	'view-footnote': { component: ViewFootnote, takes: 'none', adapt: plain },
 	// The head of a page and its buttons; a table's rows hold `view-action` too.

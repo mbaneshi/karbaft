@@ -17,6 +17,8 @@ import * as mods from '$lib/api/modules';
 import * as reads from '$lib/api/reads';
 import { Problem } from '$lib/api';
 import { answer, served } from './answer';
+import { jalaliDay } from '$lib/jalali';
+import { session } from '$lib/session.svelte';
 import { SALES } from '../messages';
 import type { EntityRow, ModuleInfo } from '$lib/types';
 import { DAYS, GOAL_WON, WEEKS, addDays, atStage, bySource, commercial, conversions, daily, lastDays, totals, weekStart, weekly } from './logic';
@@ -185,7 +187,10 @@ function setup(data: Record<string, unknown[] | Error> = {}, paid: Payment[] = [
 	}) as never);
 }
 const refused = () => new Problem({ status: 403, title: 't', detail: 'd' });
-const tile = (root: HTMLElement, name: string) => root.querySelector<HTMLElement>(`[data-tile="${name}"]`)!;
+const part = (name: string) => screen.getByRole('region', { name });
+const rows = (name: string) => within(part(name)).getAllByRole('row').slice(1);
+const card = (label: string) => screen.getByText(label).closest('article')!;
+vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} });
 
 describe('conversion and sources', () => {
 	const change = (opportunity: string, to: string) => ({ opportunity, from: null, to, at: '2026-12-20T09:00:00.000Z', actor: 'u', actor_kind: 'human' });
@@ -228,78 +233,78 @@ describe('sales numbers screen', () => {
 		vi.clearAllMocks();
 		vi.useFakeTimers({ toFake: ['Date'] });
 		vi.setSystemTime(NOW);
+		session.currency = 'IRR';
 	});
 
 	it('shows the headline numbers, the days and the weeks', async () => {
 		setup();
 		render(Numbers);
-		const tiles = await screen.findByTestId('tiles');
-		expect(tile(tiles, 'won')).toHaveTextContent('۳');
-		expect(tile(tiles, 'open')).toHaveTextContent('۲');
-		expect(tile(tiles, 'contacts')).toHaveTextContent('۵');
-		expect(tile(tiles, 'reply-rate')).toHaveTextContent(SALES.percent(50));
-		expect(tile(tiles, 'won-value')).toHaveTextContent('۱۵٬۰۰۰٬۰۰۰');
-		expect(within(screen.getByTestId('daily')).getAllByRole('row')).toHaveLength(DAYS + 1);
-		expect(within(screen.getByTestId('weekly')).getAllByRole('row')).toHaveLength(WEEKS + 1);
-		const com = screen.getByTestId('commercial');
-		expect(tile(com, 'paying')).toHaveTextContent(SALES.tileWonOf(2, GOAL_WON));
-		expect(tile(com, 'unverified')).toHaveTextContent('۱');
-		expect(tile(com, 'collected')).toHaveTextContent('۲٬۰۰۰٬۰۰۰');
-		expect(tile(com, 'qualified')).toHaveTextContent('۵');
-		expect(tile(com, 'demos-prepared')).toHaveTextContent('۱');
-		expect(tile(com, 'lost-count')).toHaveTextContent('۱');
-		expect(within(screen.getByTestId('lost-reasons')).getByText(SALES.noReason)).toBeInTheDocument();
-		const today = screen.getByTestId('daily').querySelector('[data-day="2026-12-22"]')!;
-		expect([...today.querySelectorAll('td')].map((c) => c.textContent)).toEqual(['۲', '۱', '۰', '۰']);
+		await screen.findByRole('region', { name: SALES.commercialTitle });
+		expect(card(SALES.tileWon)).toHaveTextContent('۳');
+		expect(card(SALES.tileOpen)).toHaveTextContent('۲');
+		expect(card(SALES.tileContacts(DAYS))).toHaveTextContent('۵');
+		expect(card(SALES.tileReplyRate(DAYS))).toHaveTextContent(SALES.percent(50));
+		// The site's own money, tenfold smaller than the rial the read gives, with its unit.
+		expect(card(SALES.tileWonValue)).toHaveTextContent(/(^|[^۰-۹٬])۱۵٬۰۰۰٬۰۰۰ تومان/);
+		expect(rows(SALES.dailyTitle(DAYS))).toHaveLength(DAYS);
+		expect(rows(SALES.weeklyTitle(WEEKS))).toHaveLength(WEEKS);
+		expect(rows(SALES.colWon)).toHaveLength(WEEKS);
+		expect(card(SALES.cPaying)).toHaveTextContent('۲');
+		expect(card(SALES.cPaying)).toHaveTextContent(SALES.ofGoal(GOAL_WON));
+		expect(card(SALES.paymentUnverified)).toHaveTextContent('۱');
+		expect(card(SALES.collected)).toHaveTextContent(/(^|[^۰-۹٬])۲٬۰۰۰٬۰۰۰ تومان/);
+		expect(card(SALES.cQualified)).toHaveTextContent('۵');
+		expect(card(SALES.cDemosPrepared)).toHaveTextContent('۱');
+		expect(within(within(part(SALES.commercialTitle)).getByText(SALES.cLost).closest('article')!).getByText('۱')).toBeInTheDocument();
+		expect(within(part(SALES.lostReasonsTitle)).getByText(SALES.noReason)).toBeInTheDocument();
+		const today = rows(SALES.dailyTitle(DAYS))[0];
+		expect(within(today).getByRole('rowheader')).toHaveTextContent(jalaliDay('2026-12-22'));
+		expect([...today.querySelectorAll('td')].map((c) => c.textContent?.trim())).toEqual(['۲', '۱', '۰', '۰']);
 	});
 
 	it('still shows deal numbers when activities cannot be read, and says so', async () => {
 		setup({ crm_activity: new Error('down') });
 		render(Numbers);
-		const tiles = await screen.findByTestId('tiles');
-		expect(tile(tiles, 'won')).toHaveTextContent('۳');
-		expect(tile(tiles, 'reply-rate')).toHaveTextContent(SALES.unknown);
-		expect(tile(tiles, 'contacts')).toHaveTextContent(SALES.unknown);
-		const com = screen.getByTestId('commercial');
-		expect(tile(com, 'conversations')).toHaveTextContent(SALES.unknown);
-		expect(tile(com, 'demos-presented')).toHaveTextContent(SALES.unknown);
-		expect(tile(com, 'paying')).toHaveTextContent(SALES.tileWonOf(2, GOAL_WON));
-		expect(screen.getByText(SALES.numbersNoActivities)).toBeInTheDocument();
+		await screen.findByRole('region', { name: SALES.commercialTitle });
+		expect(card(SALES.tileWon)).toHaveTextContent('۳');
+		expect(card(SALES.cConversations)).toHaveTextContent(SALES.unknown);
+		expect(card(SALES.cPaying)).toHaveTextContent('۲');
+		for (const label of [SALES.tileReplyRate(DAYS), SALES.tileContacts(DAYS), SALES.cDemosPresented]) expect(screen.queryByText(label)).toBeNull();
+		expect(screen.getAllByRole('alert')).toHaveLength(1);
 	});
 
 	it('shows the deals to a person who may not read activities, with no error', async () => {
 		setup({ crm_activity: refused() });
 		render(Numbers);
-		const tiles = await screen.findByTestId('tiles');
-		expect(tile(tiles, 'won')).toHaveTextContent('۳');
-		expect(tile(tiles, 'contacts')).toHaveTextContent(SALES.unknown);
-		expect(tile(screen.getByTestId('commercial'), 'conversations')).toHaveTextContent(SALES.unknown);
-		expect(screen.queryByTestId('daily')).not.toBeInTheDocument();
-		expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+		await screen.findByRole('region', { name: SALES.commercialTitle });
+		expect(card(SALES.tileWon)).toHaveTextContent('۳');
+		expect(card(SALES.cConversations)).toHaveTextContent(SALES.unknown);
+		await vi.waitFor(() => expect(screen.queryByText(SALES.tileContacts(DAYS))).toBeNull());
+		expect(screen.queryByRole('region', { name: SALES.dailyTitle(DAYS) })).toBeNull();
+		expect(screen.queryByRole('alert')).toBeNull();
 	});
 
 	it('shows the activities to a person who may not read deals, with no error', async () => {
 		setup({ crm_opportunity: refused() });
 		render(Numbers);
-		const tiles = await screen.findByTestId('tiles');
-		expect(tile(tiles, 'contacts')).toHaveTextContent('۵');
-		expect(tiles.querySelector('[data-tile="won"]')).toBeNull();
-		expect(screen.getByTestId('daily')).toBeInTheDocument();
-		expect(screen.queryByTestId('commercial')).not.toBeInTheDocument();
-		expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+		await screen.findByRole('region', { name: SALES.dailyTitle(DAYS) });
+		expect(card(SALES.tileContacts(DAYS))).toHaveTextContent('۵');
+		expect(screen.queryByText(SALES.tileWon)).toBeNull();
+		expect(screen.queryByRole('region', { name: SALES.commercialTitle })).toBeNull();
+		expect(screen.queryByRole('alert')).toBeNull();
 	});
 
 	it('shows an error with a retry for the deals and keeps the activities, when the deals read fails', async () => {
 		setup({ crm_opportunity: new Error('down') });
 		render(Numbers);
 		expect(await screen.findByRole('alert')).toBeInTheDocument();
-		expect(tile(screen.getByTestId('tiles'), 'contacts')).toHaveTextContent('۵');
-		expect(screen.getByTestId('daily')).toBeInTheDocument();
-		expect(screen.queryByTestId('commercial')).not.toBeInTheDocument();
+		expect(card(SALES.tileContacts(DAYS))).toHaveTextContent('۵');
+		expect(screen.getByRole('region', { name: SALES.dailyTitle(DAYS) })).toBeInTheDocument();
+		expect(screen.queryByRole('region', { name: SALES.commercialTitle })).toBeNull();
 		setup();
 		await fireEvent.click(within(screen.getByRole('alert')).getByRole('button'));
-		expect(await screen.findByTestId('commercial')).toBeInTheDocument();
-		expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+		expect(await screen.findByRole('region', { name: SALES.commercialTitle })).toBeInTheDocument();
+		expect(screen.queryByRole('alert')).toBeNull();
 	});
 
 	it('shows the off note when the CRM is not enabled', async () => {

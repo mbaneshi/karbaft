@@ -1,0 +1,41 @@
+{
+	"shape": 1,
+	"screen": "bazdid-clicks",
+	"arguments": {
+		"caption": {
+			"node": "clicks",
+			"prop": "caption",
+			"example": "از ۱ آذر تا ۷ آذر"
+		},
+		"note": {
+			"node": "clicks",
+			"prop": "note",
+			"example": "۳ ردیف دیگر نشان داده نشده است."
+		},
+		"emptyText": {
+			"node": "clicks",
+			"prop": "emptyText",
+			"example": "هنوز کلیکی ثبت نشده است."
+		}
+	},
+	"root": {
+		"id": "",
+		"type": "view",
+		"props": {},
+		"children": [
+			{
+				"id": "clicks",
+				"type": "report-panel",
+				"props": {
+					"title": "text:clickList",
+					"data": "{{item.rows}}",
+					"emptyTitle": "text:emptyTitle",
+					"emptyText": "text:emptyWhy"
+				},
+				"bind": {
+					"from": "bazdid.clicks"
+				}
+			}
+		]
+	}
+}
