@@ -31,14 +31,14 @@ between the two saves.
 
 ## Who takes the connection
 
-Two guards, side by side, over the modules' source, tests apart. Both may only
-fall.
+Two counts, side by side, over the modules' source, tests apart. The first is a
+guard and may only fall; the second is only printed.
 
 - 433 places take the connection directly (`.conn()`).
 - 390 calls go to functions declared to take a connection or a pool, passing one
   through included. Found by name, so it is not exact: a helper renamed to a
   common name (`load`, `get`) would drop out of it, and a method of the same
-  name elsewhere adds to it. The guard says so in its own text.
+  name elsewhere adds to it. It is a trend, not a total.
 
 Where the `.conn()` places go is counted by a second, rougher script (408 places; it stops at
 a file's first test module):

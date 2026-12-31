@@ -14,8 +14,9 @@
 
 pub mod address;
 
-use karb_core::sdk::sqlx::SqlitePool;
-use karb_core::sdk::{Ctx, Entity, Module, ModuleBuilder, SqliteConnection, sqlx};
+use karb_core::sdk::{
+    CommandError, Ctx, Entity, Find, Module, ModuleBuilder, Read, RecordHook, Records, anyhow,
+};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -83,41 +84,31 @@ impl Entity for Alias {
         e
     }
 
-    async fn on_created(
-        tx: &mut SqliteConnection,
+    async fn created(
+        hook: &mut RecordHook<'_>,
         _ctx: &Ctx,
         id: &str,
         data: &Value,
-    ) -> karb_core::sdk::anyhow::Result<()> {
-        refuse_duplicate(tx, id, data).await
+    ) -> anyhow::Result<()> {
+        refuse_duplicate(&mut hook.records(), id, data).await
     }
 
-    async fn on_updated(
-        tx: &mut SqliteConnection,
+    async fn updated(
+        hook: &mut RecordHook<'_>,
         _ctx: &Ctx,
         id: &str,
         data: &Value,
-    ) -> karb_core::sdk::anyhow::Result<()> {
-        refuse_duplicate(tx, id, data).await
+    ) -> anyhow::Result<()> {
+        refuse_duplicate(&mut hook.records(), id, data).await
     }
 }
 
 /// One alias per path (the unique index is the backstop).
-async fn refuse_duplicate(
-    tx: &mut SqliteConnection,
-    id: &str,
-    data: &Value,
-) -> karb_core::sdk::anyhow::Result<()> {
+async fn refuse_duplicate(records: &mut Records<'_>, id: &str, data: &Value) -> anyhow::Result<()> {
     let path = data["path"].as_str().unwrap_or_default();
-    let other: Option<String> = sqlx::query_scalar(
-        "SELECT id FROM aliases_alias WHERE json_extract(data,'$.path') = ? AND id != ?",
-    )
-    .bind(path)
-    .bind(id)
-    .fetch_optional(&mut *tx)
-    .await?;
-    if other.is_some() {
-        karb_core::sdk::anyhow::bail!("this address already has an alias");
+    let others = Find::all().eq("path", path).ne("id", id);
+    if records.count(Alias::TYPE, &others).await? > 0 {
+        anyhow::bail!("this address already has an alias");
     }
     Ok(())
 }
@@ -130,27 +121,28 @@ pub struct Target {
 }
 
 /// The alias for a request path, if any. One indexed read; `None` for a path
-/// that is not a plain site address.
-pub async fn lookup(pool: &SqlitePool, path: &str) -> Option<Target> {
+/// that is not a plain site address, and when the read fails.
+pub async fn lookup(read: Result<Read, CommandError>, path: &str) -> Option<Target> {
     let key = address::key(path)?;
-    let row: Option<(Option<String>, Option<String>)> = sqlx::query_as(
-        "SELECT json_extract(data,'$.kind'), json_extract(data,'$.target')
-         FROM aliases_alias WHERE json_extract(data,'$.path') = ?",
-    )
-    .bind(&key)
-    .fetch_optional(pool)
-    .await
-    .ok()
-    .flatten();
-    let (kind, slug) = row?;
-    Some(Target {
-        kind: if kind.as_deref() == Some("post") {
-            Kind::Post
-        } else {
-            Kind::Page
-        },
-        slug: slug.filter(|s| slug_ok(s))?,
-    })
+    let at = Find::all().eq("path", key);
+    let rows = read
+        .ok()?
+        .records()
+        .find_as::<Value>(Alias::TYPE, &at)
+        .await;
+    target(&rows.ok()?.into_iter().next()?.ok()?)
+}
+
+/// What a stored row serves. A kind that is a number or yes/no serves nothing;
+/// anything else but `post` is a page.
+fn target(data: &Value) -> Option<Target> {
+    let kind = match &data["kind"] {
+        Value::Number(_) | Value::Bool(_) => return None,
+        kind if kind == "post" => Kind::Post,
+        _ => Kind::Page,
+    };
+    let slug = data["target"].as_str().filter(|s| slug_ok(s))?.to_owned();
+    Some(Target { kind, slug })
 }
 
 pub struct Aliases;

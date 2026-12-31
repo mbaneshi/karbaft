@@ -1,9 +1,10 @@
 //! The names a booking's public pages show, in one answer, for the server's
 //! public booking pages. **Direct calls from the server**
 //! (`karb-server`'s `booking_facts.rs`), not commands: they are asked while
-//! the module is switched off too. They read only this module's tables.
+//! the module is switched off too. They read only this module's records.
 
-use karb_core::sdk::{SqliteConnection, sqlx};
+use crate::own::{data_of, text};
+use karb_core::sdk::{CommandError, Records, Value};
 
 /// What a booking's pages say about its service, place and provider. A field
 /// is `None` when its row or the field is missing.
@@ -23,46 +24,37 @@ pub struct BookingNames {
     pub provider_title: Option<String>,
 }
 
-/// The names for one booking, read in one query. `location` is the booking's
-/// place; `None` means the place the service is given at. A failed read is an
-/// error, never an empty answer.
+/// The names for one booking. `location` is the booking's place; `None` means
+/// the place the service is given at. A failed read is an error, never an
+/// empty answer. Three reads by id: asked once by the code page, the
+/// done page and the ticket, and on a Portuguese site once more by the
+/// booking page when a service is chosen; never once per listed time.
 pub async fn booking_names(
-    conn: &mut SqliteConnection,
+    records: &mut Records<'_>,
     service: &str,
     location: Option<&str>,
     provider: &str,
-) -> sqlx::Result<BookingNames> {
-    type Names = (
-        Option<String>,
-        Option<String>,
-        Option<String>,
-        Option<String>,
-        Option<String>,
-        Option<String>,
-    );
-    let (service, timezone, place, address, provider, provider_title): Names = sqlx::query_as(
-        "WITH loc AS (SELECT COALESCE(?2, \
-           (SELECT json_extract(data, '$.location') FROM appointments_service WHERE id = ?1)) AS id), \
-         place AS (SELECT l.data FROM appointments_location l, loc WHERE l.id = loc.id) \
-         SELECT \
-           (SELECT json_extract(data, '$.name') FROM appointments_service WHERE id = ?1), \
-           (SELECT json_extract(data, '$.timezone') FROM place), \
-           (SELECT json_extract(data, '$.name') FROM place), \
-           (SELECT json_extract(data, '$.address') FROM place), \
-           (SELECT json_extract(data, '$.name') FROM appointments_provider WHERE id = ?3), \
-           (SELECT json_extract(data, '$.title') FROM appointments_provider WHERE id = ?3)",
-    )
-    .bind(service)
-    .bind(location)
-    .bind(provider)
-    .fetch_one(conn)
-    .await?;
+) -> Result<BookingNames, CommandError> {
+    let service = data_of(records, "service", service)
+        .await?
+        .unwrap_or_default();
+    let location = match location {
+        Some(id) => Some(id.to_owned()),
+        None => text(&service, "location")?,
+    };
+    let place = match location {
+        Some(id) => data_of(records, "location", &id).await?.unwrap_or_default(),
+        None => Value::Null,
+    };
+    let provider = data_of(records, "provider", provider)
+        .await?
+        .unwrap_or_default();
     Ok(BookingNames {
-        service,
-        timezone,
-        place,
-        address,
-        provider,
-        provider_title,
+        service: text(&service, "name")?,
+        timezone: text(&place, "timezone")?,
+        place: text(&place, "name")?,
+        address: text(&place, "address")?,
+        provider: text(&provider, "name")?,
+        provider_title: text(&provider, "title")?,
     })
 }

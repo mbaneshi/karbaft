@@ -159,13 +159,9 @@ async fn status_mapping() {
 
 #[tokio::test]
 async fn connect_error_is_unavailable_and_hides_the_password() {
-    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-    let addr = listener.local_addr().unwrap();
-    drop(listener);
-    let g = gate(
-        &format!("http://{addr}").parse().unwrap(),
-        Limits::default(),
-    );
+    // Nobody listens on port 1. A port taken and given back may be another
+    // test's a moment later.
+    let g = gate(&"http://127.0.0.1:1".parse().unwrap(), Limits::default());
     let e = g.send("09121234567", "hi").await.unwrap_err();
     assert!(matches!(e, CapabilityError::Unavailable(_)), "{e:?}");
     assert_no_secret(&e);
@@ -175,9 +171,10 @@ async fn connect_error_is_unavailable_and_hides_the_password() {
 /// reached it the first time, so the retry cannot send a second copy.
 #[tokio::test]
 async fn a_refused_connection_is_tried_once_more() {
-    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-    let addr = listener.local_addr().unwrap();
-    drop(listener);
+    // Bound and not yet listening: refused, and nobody else can take it.
+    let socket = tokio::net::TcpSocket::new_v4().unwrap();
+    socket.bind("127.0.0.1:0".parse().unwrap()).unwrap();
+    let addr = socket.local_addr().unwrap();
     let stub = Arc::new(Stub::default());
     let app = Router::new()
         .route("/message", post(send))
@@ -185,7 +182,7 @@ async fn a_refused_connection_is_tried_once_more() {
     // The phone "wakes" while the provider pauses before its retry.
     tokio::spawn(async move {
         tokio::time::sleep(Duration::from_millis(100)).await;
-        let listener = tokio::net::TcpListener::bind(addr).await.unwrap();
+        let listener = socket.listen(16).unwrap();
         axum::serve(listener, app).await.unwrap()
     });
     let g = gate(
@@ -381,17 +378,10 @@ async fn smsgate_times_out_and_kavenegar_sends() {
 
 #[tokio::test]
 async fn kavenegar_down_and_smsgate_sends() {
-    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-    let dead = listener.local_addr().unwrap();
-    drop(listener);
+    // Nobody listens on port 1. A port taken and given back may be another
+    // test's a moment later.
     let kv = Arc::new(
-        Kavenegar::new(
-            KV_KEY,
-            format!("http://{dead}/").parse().unwrap(),
-            None,
-            None,
-        )
-        .unwrap(),
+        Kavenegar::new(KV_KEY, "http://127.0.0.1:1/".parse().unwrap(), None, None).unwrap(),
     );
     let (base, stub) = fake().await;
     let sender = SmsSender::new(vec![kv, Arc::new(gate(&base, Limits::default()))]);

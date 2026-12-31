@@ -1,0 +1,54 @@
+{
+	"shape": 1,
+	"screen": "bazdid-sources",
+	"arguments": {
+		"kindsCaption": {
+			"node": "kinds",
+			"prop": "caption",
+			"example": "از ۱ آذر تا ۷ آذر"
+		},
+		"hostsCaption": {
+			"node": "hosts",
+			"prop": "caption",
+			"example": "از ۱ آذر تا ۷ آذر"
+		},
+		"hostsNote": {
+			"node": "hosts",
+			"prop": "note",
+			"example": "۳ ردیف دیگر نشان داده نشده است."
+		}
+	},
+	"root": {
+		"id": "",
+		"type": "view",
+		"props": {},
+		"children": [
+			{
+				"id": "kinds",
+				"type": "report-panel",
+				"props": {
+					"title": "text:sourceKinds",
+					"data": "{{item.kinds}}",
+					"emptyTitle": "text:emptyTitle",
+					"emptyText": "text:emptyWhy"
+				},
+				"bind": {
+					"from": "bazdid.sources"
+				}
+			},
+			{
+				"id": "hosts",
+				"type": "report-panel",
+				"props": {
+					"title": "text:sourceHosts",
+					"data": "{{item.rows}}",
+					"emptyTitle": "text:emptyTitle",
+					"emptyText": "text:emptyWhy"
+				},
+				"bind": {
+					"from": "bazdid.sources"
+				}
+			}
+		]
+	}
+}

@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 use std::time::Instant;
 
 use karb_core::sdk::testkit::TestSite as Site;
-use karb_core::sdk::{Read, Value, json};
+use karb_core::sdk::{Value, json};
 use karb_module_journeys::{Facts, Item, Journeys, LICENSES, Roadmap, build, from_license};
 use karb_module_licenses::Licenses;
 
@@ -38,7 +38,7 @@ fn flat(r: &Roadmap) -> Vec<&Item> {
 #[tokio::test]
 async fn roadmap_keeps_every_item_once_for_every_sample() {
     let s = loaded().await;
-    let mut read = Read::begin(s.pool()).await.unwrap();
+    let mut read = s.read_as("journeys").await;
     for l in sample() {
         let id = l["id"].as_str().unwrap();
         let (_, items) = from_license(&mut read, id).await.unwrap().unwrap();
@@ -55,7 +55,7 @@ async fn roadmap_keeps_every_item_once_for_every_sample() {
 #[tokio::test]
 async fn stage_counts_equal_kind_counts() {
     let s = loaded().await;
-    let mut read = Read::begin(s.pool()).await.unwrap();
+    let mut read = s.read_as("journeys").await;
     for l in sample() {
         let id = l["id"].as_str().unwrap();
         let (_, items) = from_license(&mut read, id).await.unwrap().unwrap();
@@ -83,7 +83,7 @@ async fn stage_counts_equal_kind_counts() {
 #[tokio::test]
 async fn text_is_byte_identical_to_the_row() {
     let s = loaded().await;
-    let mut read = Read::begin(s.pool()).await.unwrap();
+    let mut read = s.read_as("journeys").await;
     let applicants = ["person", "company", "foreign"];
     for l in sample() {
         let id = l["id"].as_str().unwrap();
@@ -123,7 +123,7 @@ async fn text_is_byte_identical_to_the_row() {
 #[tokio::test]
 async fn a_large_licence_builds_under_50_ms() {
     let s = loaded().await;
-    let mut read = Read::begin(s.pool()).await.unwrap();
+    let mut read = s.read_as("journeys").await;
     let big = sample()
         .into_iter()
         .max_by_key(|l| l["items"].as_array().unwrap().len())
