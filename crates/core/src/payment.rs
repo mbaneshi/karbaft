@@ -517,6 +517,18 @@ impl Payments {
         let Some(track_id) = intent.track_id.as_deref() else {
             return Ok(Settlement::Pending);
         };
+        let purpose = Purpose::parse(&intent.purpose).ok_or_else(|| {
+            CommandError::Other(anyhow::anyhow!("unknown intent purpose {}", intent.purpose))
+        })?;
+        // Asked before the gateway: `verify` takes the money for good, so with
+        // nothing to grant it the intent stays open and unsettled.
+        let (wallet, purchases) = match purpose {
+            Purpose::Topup => (self.wallet.get(), None),
+            Purpose::Purchase => (None, self.purchases.get()),
+        };
+        if wallet.is_none() && purchases.is_none() {
+            return Ok(Settlement::Pending);
+        }
         let verified = match provider.verify(track_id).await {
             Ok(v) => v,
             // Still not paid: a reopened intent stays as it is (no new event).
@@ -573,17 +585,6 @@ impl Payments {
                 Settlement::AlreadySettled
             });
         }
-        let purpose = Purpose::parse(&intent.purpose).ok_or_else(|| {
-            CommandError::Other(anyhow::anyhow!("unknown intent purpose {}", intent.purpose))
-        })?;
-        // Without what it pays for attached, an intent stays open.
-        let (wallet, purchases) = match purpose {
-            Purpose::Topup => (self.wallet.get(), None),
-            Purpose::Purchase => (None, self.purchases.get()),
-        };
-        if wallet.is_none() && purchases.is_none() {
-            return Ok(Settlement::Pending);
-        }
         // One transaction: the guarded state change, the wallet credit (or
         // the purchase's grant) and
         // the event commit together or not at all. The guard is taken first,
@@ -615,7 +616,9 @@ impl Payments {
             (None, Some(p)) => p.grant_tx(&mut tx, ctx, &intent.id, &verified).await,
             (None, None) => unreachable!("an intent with nothing attached returned above"),
         };
-        if granted.is_err() {
+        if let Err(e) = granted {
+            // The money is taken and nothing is granted yet: say so.
+            tracing::warn!(intent = %intent.id, error = %e, "a paid intent was not granted");
             // Dropping `tx` rolls the state change back: the intent stays
             // open for the reconcile pass (verify again is idempotent).
             return Ok(Settlement::Pending);

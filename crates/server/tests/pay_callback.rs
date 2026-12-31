@@ -14,7 +14,6 @@ use karb_core::{
     capability::{Capabilities, FakePayments},
     config::Config,
     module::Module,
-    site::SiteModule,
 };
 use karb_server::app::{AppState, build_app_with};
 use serde_json::{Value, json};
@@ -32,7 +31,7 @@ struct T {
 async fn setup(with_gateway: bool) -> T {
     let dir = tempfile::tempdir().unwrap();
     let config = Config::minimal(dir.path());
-    let modules: Vec<Box<dyn Module>> = vec![Box::new(SiteModule)];
+    let modules: Vec<Box<dyn Module>> = Vec::new();
     let gateway = Arc::new(FakePayments::default());
     let caps = if with_gateway {
         Capabilities::default().with_payments(gateway.clone())

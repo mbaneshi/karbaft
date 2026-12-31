@@ -570,10 +570,17 @@ async fn a_purchase_with_nothing_to_grant_it_is_not_begun_and_stays_open() {
     assert_eq!(count(&t, "SELECT COUNT(*) FROM plan_purchase").await, 1);
     let settled = without.settle(&system_at(t0()), &track).await.unwrap();
     assert_eq!(settled, Settlement::Pending);
+    // Nor is the gateway asked to take the money.
+    assert_eq!(t.gateway.verifies.load(Ordering::SeqCst), 0);
     let held = plans::entitlements_for(&t.pool, "sub-1", t0())
         .await
         .unwrap();
     assert!(held.is_empty());
     let later = t.payments.settle(&system_at(t0()), &track).await.unwrap();
     assert_eq!(later, Settlement::Credited);
+    assert_eq!(t.gateway.verifies.load(Ordering::SeqCst), 1);
+    let held = plans::entitlements_for(&t.pool, "sub-1", t0())
+        .await
+        .unwrap();
+    assert_eq!(held.items.len(), 1);
 }
