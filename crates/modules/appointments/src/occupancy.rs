@@ -154,11 +154,19 @@ fn str_field<'a>(data: &'a Value, key: &str) -> anyhow::Result<&'a str> {
         .ok_or_else(|| anyhow::anyhow!("booking without {key}"))
 }
 
+/// A provider or a room. Our commands write their ids; but a booking's
+/// `unit_ids` is free text in the generic form, of any length, and one such
+/// row must not stop a write that went through before.
+const CALENDAR: Column = Column::Machine {
+    max: usize::MAX,
+    made_by: "an id of a provider or a room, as the booking holds it",
+};
+
 /// The grid, declared: what the hooks write it by. [`SETUP`] makes it first,
 /// with the index on the booking that a declaration can't say.
 pub(crate) fn grid() -> SideTable {
     SideTable::new("appointments_occupancy")
-        .key("calendar_id", Column::Id)
+        .key("calendar_id", CALENDAR)
         .key("cell_start", Column::Moment)
         .required("booking_id", Column::Id)
         .required("kind", Column::Word(&["work", "buffer"]))

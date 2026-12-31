@@ -62,6 +62,22 @@ So no difference beyond the runs' own. With many records to forget at once it is
 
 Not asked: a site older than v0.18.35, one whose tables were changed by hand, and the program with `forget` (it changes no table).
 
+## Repaired after m1's second session: a room that is no id
+
+m1 (`claude/by-use-booking-hook` `cee2b8f1a`) found the grid sound with many at once, and one fault of mine: `calendar_id` was `Column::Id`. A booking's `unit_ids` is free text in the generic form. An empty one, one with a space or over 100 bytes failed the write, and one such stored booking stopped the evening's reminders for everybody. Now it is text of any length: the schema sets no limit, so neither does the grid. Tests: seven odd rooms, among them 3,000 bytes and a zero byte, are stored and block the time for others; with an empty, a spaced and a 300-byte room among four bookings, all four are reminded. Both were red before.
+
+The other columns, asked the same:
+
+| Column | Written by | Can a value that passed before be refused? |
+|---|---|---|
+| `booking_id` | the kernel's own id of the record | no |
+| `cell_start`, `expires_at`, `run_at` | `db_time`, from a parsed moment | only an end of a hold after the year 9999 |
+| `key` of a job | `hold:` or `remind:` and the record's id; the kernel's jobs take only `a-z 0-9 _ . : -` in it, as before | no |
+| `job_id` | the kernel | no |
+| `kind` | our two words | no |
+
+Seen beside it, the same before my change: a booking after the year 2262, typed in the generic form, makes the program panic in `occupancy::floor` (`TimestampExceedsLimit`). It is not stored.
+
 What follows is the page as it stood before the code: what was missing, and why.
 
 **Answer: `at` and `cancel_key` are not all. Three more are needed:** a `deleted` that gets the `RecordHook`, the place's record, and one way to run the same code from the hourly pass. The booking settings are not needed: the switches in force are stored in the booking.

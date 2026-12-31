@@ -267,6 +267,43 @@ async fn moving_a_booking_moves_its_cells() {
     assert_eq!(cells[0].0, "2026-12-20T06:15:00.000Z");
 }
 
+/// The rooms of a booking are free text in the generic form: what it lets in,
+/// the grid takes.
+#[tokio::test]
+async fn what_the_form_lets_in_the_grid_takes() {
+    let s = site().await;
+    let c = clinic(&s).await;
+    let long = "x".repeat(3_000);
+    let odd = [
+        "",
+        " ",
+        "room 1",
+        "اتاق ۱",
+        "a\nb\"\\",
+        "a\0b",
+        long.as_str(),
+    ];
+    for (n, unit) in odd.iter().enumerate() {
+        let at = |m: &str| format!("2026-12-20T{:02}:{m}:00Z", 5 + n);
+        let mut whole = booking(&c, &c.p1, &at("00"), &at("30"));
+        whole["unit_ids"] = json!([unit]);
+        let id = s.create("booking", whole.clone()).await;
+        let id = id.unwrap_or_else(|e| panic!("{unit:?}: {e:?}"));
+        assert_eq!(cells_of(&s, &id).await.len(), 12, "{unit:?}");
+        // The room is taken for the others too.
+        whole["provider"] = json!(c.p2);
+        let twice = s.create("booking", whole).await.unwrap_err();
+        assert!(format!("{twice:?}").contains("slot.taken"), "{twice:?}");
+        s.run("booking.delete", json!({"id": id, "version": 1}))
+            .await
+            .unwrap();
+    }
+    assert_eq!(
+        count(&s, "SELECT COUNT(*) FROM appointments_occupancy").await,
+        0
+    );
+}
+
 /// Everything the hooks write, and the records themselves.
 async fn whole(s: &Site) -> Vec<String> {
     let mut out = Vec::new();

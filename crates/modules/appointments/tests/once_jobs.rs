@@ -643,6 +643,44 @@ async fn the_hourly_pass_forgets_jobs_whose_booking_is_gone() {
     assert_eq!(job_records(&s, &key).await, 0);
 }
 
+/// One stored booking with a room no id could be (typed in the form, or from
+/// an old import) takes nobody's reminder away.
+#[tokio::test]
+async fn an_odd_room_in_one_booking_leaves_everybody_their_reminder() {
+    let s = site().await;
+    let c = clinic(&s).await;
+    for (n, time) in ["09:00", "09:30", "10:00", "10:30"].iter().enumerate() {
+        let token = slot_token(&c.svc, Some(&c.p1), at(14, time));
+        let mobile = format!("0912000000{n}");
+        let input = json!({"token": token, "name": NAME, "mobile": mobile, "answers": {}});
+        s.run_at(&visitor(), "appointment.hold", input, now())
+            .await
+            .unwrap();
+    }
+    lose_jobs(&s, true).await;
+    for (n, unit) in ["", "room 1", &"x".repeat(300)].iter().enumerate() {
+        sqlx::query(
+            "UPDATE appointments_booking SET data = json_set(data, '$.unit_ids', json_array(?),
+             '$.status', 'booked') WHERE json_extract(data, '$.mobile') LIKE '%' || ?",
+        )
+        .bind(unit)
+        .bind(n as i64)
+        .execute(s.pool())
+        .await
+        .unwrap();
+    }
+    sqlx::query("UPDATE appointments_booking SET data = json_set(data, '$.status', 'booked')")
+        .execute(s.pool())
+        .await
+        .unwrap();
+    let out = run_due(&s, at(13, "18:30")).await;
+    assert_eq!(out["reminded"], 4, "{out}");
+    let sent = s.outbox().await;
+    let sent = sent.iter().filter(|m| m.2.starts_with("یادآوری"));
+    let to: std::collections::BTreeSet<&str> = sent.map(|m| m.1.as_str()).collect();
+    assert_eq!(to.len(), 4, "{to:?}");
+}
+
 /// Several writes' worth of records, and only those that nobody wants.
 #[tokio::test]
 async fn the_hourly_pass_forgets_many_and_keeps_what_is_wanted() {
