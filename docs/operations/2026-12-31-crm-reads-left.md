@@ -48,3 +48,5 @@ Order: of two messages sent at the same instant the one with the later id counts
 | `crm_notice`, `crm_notice_to`, `crm_notice_price` | `notice.rs` 5 | the first holds a person's words; the second is declared, but one of its two reads joins the first; the third has a number as key |
 
 **The order I would take:** `rules` and `evaluate` on a `Tx` or `Read` (then `usable_asset`, `latest_finding` and most of `fetch` fall together); `stored_settings`; `history.rs` into `src/sql`; then the public calls of `direct.rs` with their callers.
+
+The comparison ran in two folders, each with its own target. The server's tests that name crm, on `47ee9b095`: 390 passed, 1 failed, `boundary_ratchet`, for fallen numbers alone (`first_contact.rs` 1 -> 0, `inbox.rs` 2 -> 0, `outreach.rs` 9 -> 6).
