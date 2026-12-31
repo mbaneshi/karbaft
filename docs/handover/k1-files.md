@@ -35,6 +35,8 @@ This branch holds `claude/files-step-packs` `0053dc994` (`train/3` `517e2ecf4` w
 
 **The guard for SQL that writes outside the kernel** (new in `train/3`) would have gone from 188 to 204. By `F`'s rule and 5's word the service's SQL now stands in one folder, `crates/files/src/store/`, all thirty texts, letter for letter the same: **188 stays, and 16 stand beside it with a guard of their own**, named one by one in `docs/architecture/files-writes.md`. Planted, each found: a seventeenth, another table, one without a reason, SQL beside the folder.
 
+**`F`'s conditions (`47b09a839`):** the guard knows the four tables by name; no sentence and no transaction border changed; the kernel's question in `end_user.rs` stays and is counted by name, with the server's three reads (`api/storage.rs`, `end_users.rs`, `storage.rs`), which become functions of `karb-files` with the addresses. A new reader, or a write by one of the four, is red. Planted again on this head: a fifth table, a write outside `store/`, a new reader.
+
 F2's two wishes are done: `sdk_boundary` refuses `karb_files` and `karb_packs` in a module; `LEAVES.md` says beside the row that `core/end_user.rs` asks `storage_object` itself.
 
 **By FD-95** this row's move is free once a second session ran it and every answer is the same: `steward worker 2`, with `scripts/by-use`.
