@@ -71,6 +71,10 @@ By reading, on train/b2 `d9f7a3ec9`. **No query of crm or booking names another 
 
 ## Report
 
+**31 December, 05:59 UTC.** Batch 2 is not in dev yet (dev 87636e632, batch 1). `claude/appt-count` 33100f725: G yes. `claude/decisions-1` 0b1f9f847: G yes, and the founder has confirmed FD-108 and FD-114 in G's window; ready to go in as a document. The third piece meets batch 2 in three files only (one import line in `history.rs`, the numbers, `LEAVES.md`).
+
+**For 5:** the eleven writes inside hooks wait for one kernel step that F has already said yes to; it has no maker (`docs/operations/direct-writes.md`, "What F has said already").
+
 **31 December, 05:49 UTC. Finding a business (crm-1) and the referral ask (crm-3) are seen by use: the same. From my side nothing of crm and booking holds batch 2 (55924c08f) any more.** Old dev 87636e632, new 55924c08f, two hashes, three planted faults that show: 12,441 lines, 20 differ, all only in the words of an internal error on a spoiled row. Page: `docs/operations/2026-12-31-first-piece-by-use/batch-2.md`. m1's own repeat is still to come and is a second look, not a condition. Still open for batch 2, not mine: the assistant (steward worker 1 and 3 have your order with the two heads).
 
 - **The other error on spoiled rows (v0.18.55):** a deal whose stored data is the bare word `null` is an internal error now, before "business and title are required". Not worth a repair: nothing writes such a row.

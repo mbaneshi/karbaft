@@ -68,6 +68,12 @@ Under b) F names six of our tables. By the code on train/b2 three of them don't 
 - `crm_stage_change` and `crm_stage_seen`: written in the deal's hook; only the removal of `stage_seen` falls today. `stage_change` also has a counted number as key.
 - `crm_offer_seen`: the update fits; `add_row` can't give a number as key.
 
+## What F has said already (31 December, 00:52 UTC, `docs/answers.md`)
+
+- **Side rows inside a hook: yes**, for tables of the same module, together with its first user from crm or booking. The deletion hook gets a new form as well. `goes_with` on the tables comes first: done where it fits (`claude/crm-booking-4`). The first users are ready to name: `appointments_occupancy`, `appointments_job_at`, `crm_outreach_draft_guard`, `crm_stage_seen`, `shop_order_move`. What is missing is a maker for the kernel step (session 5 names one).
+- **Rows the database numbers itself** (`crm_stage_change`, `crm_outreach_direct`): SQL stays and is counted. So they belong in the column "exception by name" once F says so by name.
+- **What holds a person's words or money:** a record, after the change of shape.
+
 ## Questions to F
 
 1. **Side rows inside a record hook.** (F: it is step c, hooks on `Tx`; one maker, F names the form.) Six tables of three modules write there (crm, booking, shop), 11 statements: the largest group after the offers. `RecordHook` has the connection inside and hides it; may it get `add_row`, `set_rows`, `drop_rows` for tables the module declared? Three modules want it: enough consumers by KERNEL.md.
