@@ -165,6 +165,37 @@ async fn a_rule_rests_while_its_module_is_off() {
     assert_eq!(states, ["done", "open", "open"]);
 }
 
+/// The title says that a drafted message waits, as long as the inbox shows it:
+/// not once it is decided, and not once its time is over.
+#[tokio::test]
+async fn a_draft_is_in_the_title_while_the_inbox_shows_it() {
+    const LEAD: &str = "00000000-0000-7000-8000-000000000001";
+    let dir = tempfile::tempdir().unwrap();
+    let state = site(dir.path()).await;
+    switch_on(&state).await;
+    lead(&state, LEAD, "new").await;
+    let draft = "INSERT INTO proposal (id, origin, key, command, input, content_hash, provenance,
+             effect_key, proposed_by, created_at, expires_at)
+         VALUES ('p1', 'test', 'k', 'lead.followup.send', ?1, 'h', 'internal', 'e', 'test',
+             '2026-12-22T04:00:00.000Z', '2099-01-01T00:00:00.000Z')";
+    let draft = sqlx::query(draft).bind(json!({"id": LEAD}).to_string());
+    draft.execute(&state.pool).await.unwrap();
+    let plain = "تماس با درخواست تازه";
+    let waits = "تماس با درخواست تازه — پیش‌نویس پیام در صندوق منتظر است";
+    for (change, title) in [
+        ("status = 'pending'", waits),
+        ("status = 'rejected'", plain),
+        ("status = 'pending'", waits),
+        ("expires_at = '2026-12-22T05:00:00.000Z'", plain),
+    ] {
+        let sql = format!("UPDATE proposal SET {change}");
+        let sql = sqlx::query(sqlx::AssertSqlSafe(sql));
+        sql.execute(&state.pool).await.unwrap();
+        run(&state, "work.rules", json!({})).await;
+        assert_eq!(tasks(&state).await, [(title.into(), "open".into())]);
+    }
+}
+
 #[tokio::test]
 async fn the_morning_brief_counts_tasks_and_names_nobody() {
     let dir = tempfile::tempdir().unwrap();

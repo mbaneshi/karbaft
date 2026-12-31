@@ -54,6 +54,7 @@ show nothing. No such build exists. Blocks, sources and sitemaps begin a read th
 
 `work` asks `leads.new_since`, `leads.one` and `appointments.unconfirmed`. Its rules still run in the server, which asks **as** `work`
 (`ModuleRegistry::read("work", pool)`), so the lines move with the row unchanged. Given: ids, yes/no and one number; nothing of a person.
+Whether a drafted message waits comes from `leads` too (`drafted`): the command is its own, so it may ask `Read::proposed`.
 `work` does not `read` the two in its manifest: while one is off, its rule rests, neither making tasks nor closing them.
 
 ## The next users (a list, nothing begun)

@@ -135,11 +135,8 @@ impl RunRules {
         // Only the requests whose task is missing or reads differently.
         let due: Vec<(String, bool)> = sqlx::query_as(
             "WITH fresh AS (
-                SELECT json_extract(r.value, '$.id') AS id, EXISTS (
-                    SELECT 1 FROM proposal p
-                    WHERE p.status = 'pending' AND p.command = 'lead.followup.send'
-                      AND json_extract(p.input, '$.id') = json_extract(r.value, '$.id')) AS drafted
-                FROM json_each(?1) r)
+                SELECT json_extract(value, '$.id') AS id, json_extract(value, '$.drafted') AS drafted
+                FROM json_each(?1))
              SELECT f.id, f.drafted FROM fresh f
              LEFT JOIN work_work_task t
                ON json_extract(t.data, '$.key') = 'request:' || f.id
