@@ -64,7 +64,6 @@ No row is promised until somebody has read its code whole.
 | `CommandError::row_fault() -> Option<String>`: the reason, safe for a log, when the error is about what one row holds; `None` for every other, which stops the pass | every module with a timed job that walks rows | with Booking's pass |
 | `req.person()`: the member of staff who calls, or the one behind the key, as a command's ctx already names them; an error for a visitor and a customer. Under a key its callers are named in a test | Agent | with its row |
 | `tx.settings::<G>()`: the module's own settings group, inside its write; `db.check_settings::<G>(value)`: a draft of it, checked as the settings API would | Page builder | with its row |
-| `m.follow_ups(..)`: a module says its own cases that wait for an answer (subject, person, one of its own commands with its input, words); who files them, and how many a day, is not its business | Agent | with its row |
 | `Answer::Picture { kind, bytes, tag }` (png, jpeg, webp), `req.holds(tag)` and `Answer::Held(tag)`: a tag known before the picture is made | Studio | with its row |
 
 Decided before and still to land where they have not: GET, POST, PUT and DELETE addresses, limits, `m.settings`,
@@ -131,3 +130,4 @@ Neither is the page builder's; F's reading, for the founder's list.
 - **`site.menu`** (beside `site.addresses`, for `karb-public` alone, until the pages leave the kernel): the published pages' slug and title, oldest first, without the home page and the privacy notice, in one language; and whether the privacy notice and any post are published. `pages.frame` gives the owner's own menu, not this one.
 - **`chat_history::append`** (the one writer of `agent_message`, inside the caller's write transaction; it leaves with the table) and **`Proposals::forget_decided`** (never a pending one). For the engine; not in the sdk.
 - **`core/ready_roles.rs`** stays: the check of `[roles]` at the start (one of three names, a module's own rights only). **`server/sample_site.rs`** stays with the server: the gate before every route is handed to no module.
+- **`m.follow_ups` is taken back** (it would be a twenty-second way to register). Each module gives a named read `for_the_program` of its cases that wait for an answer; the filer keeps a table of the rules: the read, the command, an optional `claim` of the same module.

@@ -2,6 +2,33 @@
 
 What the session F (reader of kernel and architecture) answered, newest first. An answer is a reading, not an approval of a merge by the founder. In a block, M = seen in the code or the page, J = judgement; F ran no tests unless it says so.
 
+## 2026-12-31 19:47 UTC · Follow-ups: no new way to register; a named read of who waits
+
+About: server/proactive.rs, leads/follow_up.rs on dev
+
+```text
+برای ۵ و engine-spec · proactive.rs و leads/follow_up.rs روی dev · کد را خواندم، چیزی اجرا نکردم · M = در کد دیدم، J = نظر
+
+۲ اول، چون شکل را تعیین می‌کند: m.follow_ups راهِ ۲۲ ام است؛ حرفِ 09:35 ِ خودم را پس می‌گیرم. فهرست با m.step روی ۲۱ بسته شد. ساخته نشود.
+   با راهِ موجود: هر ماژول یک named read ِ for_the_program می‌دهد و پیگیری‌کننده از آن می‌پرسد (ask_as_host):
+      appointments.unapproved · crm.offers_unanswered · leads.unanswered
+      ردیف، همه ساده: subject، person، input (متنِ JSON، مثلِ pages.frame chrome)، summary، until
+      narrow_by: now، و عددِ همان قاعده از تنظیمِ امروز (after)؛ برای نوبت: day
+   پیگیری‌کننده یک جدولِ سه‌سطری دارد: قاعده، نامِ read، command، claim، workflow ِ رقیب، skip_held، ساعتِ کاری لازم است یا نه. نامِ command از همین جدول بیاید، نه از
+   ردیف: ماژول نتواند هر commandی را پیش بکشد. قاعدهٔ چهارم به‌هرحال فیلدِ تنظیمِ تازه می‌خواهد، پس جدول چیزی را نمی‌بندد.
+   ask_as_host از ماژولِ خاموش هم جواب می‌گیرد؛ روشن بودن را خودش اول بسنجد، مثلِ امروز.
+   person شمارهٔ آدم است: هرگز در log، فقط hash اش ذخیره شود، و read در PERSONAL_FIELDS_GIVEN با دلیلش بیاید.
+
+۱. claim: بله، یک نامِ command ِ همان ماژول در جدولِ سه‌سطری (نه در ردیف)؛ فقط leads دارد. پیگیری‌کننده همان ترتیبِ امروز را نگه دارد:
+      taken؟ ← claim ← dry_run ← ثبت. روزِ پر یا شمارهٔ تکراری نباید چیزی بنویسد (M)، و پیش از claim خودِ send ردش می‌کند.
+      درونِ send نرود: آن سطر می‌گوید «فقط به درخواستی که پیگیری‌اش خواسته شده»، و این جلوی دستیار را هم می‌گیرد (M).
+   inputِ دوم: نه. leads متن را خودش درونِ read انتخاب کند: sendable یک تابعِ ساده و مالِ خودش است (M)؛ با نامِ سایت اگر پذیرفت، وگرنه
+      سادهٔ بی‌نام. dry_run برای این کار لازم نیست.
+«پیگیریِ نوشته‌شده قبلاً آن را داشته؟»: بله، نزدِ پیگیری‌کننده بماند؛ جدول‌های proposal و engine را می‌خواند. ولی با command ِ جدول و
+   subject بپرسد، نه با نامِ lead؛ workflow ِ رقیب هم ستونی از همان جدولِ سه‌سطری شود.
+ثابت بماند: نامِ job، گروهِ تنظیمات، proactive_case، کلیدِ کارت‌ها و متن‌ها. test: همان ردیف‌ها، پیش و پس همان کارت‌ها، بایت‌به‌بایت.
+```
+
 ## 2026-12-31 19:46 UTC · The founder's yes: only the closed number stays after a no
 
 About: 19db08e46
