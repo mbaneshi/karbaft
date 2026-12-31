@@ -14,6 +14,7 @@ pub mod contract;
 use karb_words::dates;
 pub mod end_users;
 mod engine;
+mod faults;
 mod flash;
 pub mod fleet;
 pub mod forms;
