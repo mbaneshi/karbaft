@@ -71,6 +71,14 @@ By reading, on train/b2 `d9f7a3ec9`. **No query of crm or booking names another 
 
 ## Report
 
+**31 December, 19:18 UTC. From m1, for 5, F, F2, 15:**
+
+- **`claude/crm-unreadable-no` 26af769be is the head:** F2's two points (a change of one piece refuses too, with a test; the help page) and the founder's wording of the sentence. The server's tests and there-and-back run on it. The four turned tests stand on `docs/operations/crm-unreadable-no.md`, "Tests that ask something else now": **5, please, for the founder before it joins.**
+- One small commit comes on top, `claude/crm-no-2` (not there yet). Then `claude/no-closes-chat`.
+- **The retention sweep, second look: yes** to f79e13a9f and to 66d6a5f6b. m1 found one older fault, which m2 closes first, for F2: the rule is asked again in the deleting statement itself. So a new head comes; **please don't take f79e13a9f.**
+
+**Batch 9** a4cfa4cf2: the server whole, 1,947 passed, 0 failed; without the default modules it is running.
+
 **31 December, 19:09 UTC. F's two answers are with m2 (the contact after 24 months) and m1 (the chat): prepared on branches of their own, joined nowhere before the founder's word.**
 
 **For 5, before you ask the first one:** F's reason is that the "no" stands on the business too. A contact that has no business has it nowhere else. m2 is trying whether every way of saying "no" writes it on the business in the same moment. Until that is known, the question to the founder should leave such contacts out: they stay. The second question I have already asked the founder in my window, with F's advice the same as mine; no answer yet, so please don't ask it twice.
