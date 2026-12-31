@@ -3,8 +3,10 @@
 //! code moves; the recorded files are not written again afterwards.
 //!
 //! Each block is one answer: its status, the names of its headers, the values
-//! of `content-type`, `www-authenticate` and `retry-after`, and its body. Ids,
-//! times, seconds to wait and the build's version are replaced by a word.
+//! of `content-type`, `www-authenticate` and `retry-after`, and its body. After
+//! the answers stands what the calls left behind: proposals and the causes on
+//! events. Ids and hashes are numbered in the order they are first seen; seconds
+//! to wait and the build's version are replaced by a word.
 #![cfg(all(feature = "mcp", feature = "shop", feature = "appointments"))]
 
 use axum::{
@@ -16,7 +18,7 @@ use http_body_util::BodyExt;
 use karb_core::{auth::create_user, config::Config, proposal::content_hash};
 use karb_server::app::{AppState, build_app};
 use serde_json::{Value, json};
-use std::fmt::Write as _;
+use std::{fmt::Write as _, time::Duration};
 use tower::ServiceExt;
 
 struct T {
@@ -145,39 +147,36 @@ fn uuid(b: &[u8]) -> bool {
             .all(|part| hex(part))
 }
 
-/// The length of a stored time at the start of `b`, when one stands there.
-fn time(b: &[u8]) -> Option<usize> {
-    let digits =
-        |r: std::ops::Range<usize>| b.get(r).is_some_and(|p| p.iter().all(u8::is_ascii_digit));
-    let at = |i: usize, c: u8| b.get(i) == Some(&c);
-    let date = digits(0..4) && at(4, b'-') && digits(5..7) && at(7, b'-') && digits(8..10);
-    if !(date && at(10, b'T') && digits(11..13) && at(13, b':') && digits(14..16)) {
-        return None;
-    }
-    let mut n = 16;
-    while b.get(n).is_some_and(|c| b"0123456789:.+Z".contains(c)) {
-        n += 1;
-    }
-    Some(n)
-}
-
 fn plain(text: &str) -> String {
     let version = format!("\"version\":\"{}\"", env!("KARB_VERSION"));
-    let text = text.replace(&version, "\"version\":\"<version>\"");
+    text.replace(&version, "\"version\":\"<version>\"")
+}
+
+/// Each id and each hash becomes its number in the order of first appearance,
+/// so that one record stays one record through the whole file.
+fn numbered(text: &str) -> String {
     let b = text.as_bytes();
+    let mut ids: Vec<&[u8]> = Vec::new();
+    let mut hashes: Vec<&[u8]> = Vec::new();
     let mut out = Vec::new();
     let mut i = 0;
     while i < b.len() {
-        if uuid(&b[i..]) {
-            out.extend_from_slice(b"<id>");
-            i += 36;
-        } else if let Some(n) = time(&b[i..]) {
-            out.extend_from_slice(b"<time>");
-            i += n;
+        let (word, seen, len) = if b.len() - i >= 64 && hex(&b[i..i + 64]) {
+            ("hash", &mut hashes, 64)
+        } else if uuid(&b[i..]) {
+            ("id", &mut ids, 36)
         } else {
             out.push(b[i]);
             i += 1;
-        }
+            continue;
+        };
+        let value = &b[i..i + len];
+        let n = seen.iter().position(|v| *v == value).unwrap_or_else(|| {
+            seen.push(value);
+            seen.len() - 1
+        });
+        out.extend_from_slice(format!("<{word} {}>", n + 1).as_bytes());
+        i += len;
     }
     String::from_utf8(out).unwrap()
 }
@@ -193,8 +192,11 @@ async fn answer(app: Router, req: Request<Body>) -> (String, Value) {
         if let Some(value) = res.headers().get(name) {
             let value = value.to_str().unwrap();
             // How long is left of a minute is the clock's.
-            let value = match name {
-                "retry-after" if value.parse::<u64>().is_ok() => "<seconds>",
+            let value = match (name, value.parse::<u64>()) {
+                ("retry-after", Ok(seconds)) => {
+                    assert!((1..=60).contains(&seconds), "retry-after: {seconds}");
+                    "<seconds>"
+                }
                 _ => value,
             };
             let _ = writeln!(out, "{name}: {value}");
@@ -252,6 +254,40 @@ fn run(key: &str, name: &str, input: &Value, repeat: Option<&str>) -> Request<Bo
     json_body(req, input.to_string())
 }
 
+/// An event's command, kind of actor, record type, name and cause.
+type Caused = (Option<String>, Option<String>, String, String, String);
+
+/// What the calls left behind and no answer shows.
+async fn stored(t: &mut T) {
+    // By the key that filed, then as filed: two calls at one moment have no
+    // fixed order between them.
+    let proposals: Vec<(String, String, String, String)> = sqlx::query_as(
+        "SELECT origin, key, summary, provenance FROM proposal ORDER BY \
+         (SELECT rowid FROM mcp_key WHERE id = substr(proposal.key, 1, 36)), rowid",
+    )
+    .fetch_all(&t.state.pool)
+    .await
+    .unwrap();
+    let _ = writeln!(t.out, "== stored: proposals");
+    for (origin, key, summary, provenance) in proposals {
+        let _ = writeln!(t.out, "{origin} | {key} | {summary} | {provenance}");
+    }
+    let events: Vec<Caused> = sqlx::query_as(
+        "SELECT command, actor_kind, entity_type, event, cause FROM event_log \
+         WHERE cause IS NOT NULL ORDER BY \
+         (SELECT rowid FROM mcp_key WHERE id = substr(event_log.cause, 5)), seq",
+    )
+    .fetch_all(&t.state.pool)
+    .await
+    .unwrap();
+    let _ = writeln!(t.out, "== stored: events with a cause");
+    for (command, kind, entity, event, cause) in events {
+        let command = command.unwrap_or_default();
+        let kind = kind.unwrap_or_default();
+        let _ = writeln!(t.out, "{command} | {kind} | {entity} | {event} | {cause}");
+    }
+}
+
 /// Compares with the recorded file; `RECORD_KEY_DOORS=1` writes it.
 fn same(name: &str, out: &str) {
     let path = format!(
@@ -259,6 +295,7 @@ fn same(name: &str, out: &str) {
         env!("CARGO_MANIFEST_DIR")
     );
     assert!(!out.contains("karb_mcp_"), "a key in what is recorded");
+    let out = &numbered(out)[..];
     if std::env::var_os("RECORD_KEY_DOORS").is_some() {
         std::fs::write(&path, out).unwrap();
         return;
@@ -267,13 +304,18 @@ fn same(name: &str, out: &str) {
     for (seen, want) in out.split("\n== ").zip(held.split("\n== ")) {
         assert_eq!(seen, want);
     }
-    assert_eq!(out, held);
+    assert_eq!(out, held.as_str());
 }
 
 // --- the cases
 
 /// Every route of the two doors, asked with `key` or with none.
 async fn each_route(t: &mut T, what: &str, key: Option<&str>) {
+    let auth = key.map(|k| (header::AUTHORIZATION, format!("Bearer {k}")));
+    each_route_as(t, what, auth).await;
+}
+
+async fn each_route_as(t: &mut T, what: &str, who: Option<(header::HeaderName, String)>) {
     let ping = request("ping", json!({})).to_string();
     for (method, uri, body) in [
         ("POST", "/v1/mcp", Some(ping.as_str())),
@@ -282,8 +324,8 @@ async fn each_route(t: &mut T, what: &str, key: Option<&str>) {
         ("GET", "/v1/api/proposals/none", None),
     ] {
         let mut req = Request::builder().method(method).uri(uri);
-        if let Some(k) = key {
-            req = req.header(header::AUTHORIZATION, format!("Bearer {k}"));
+        if let Some((name, value)) = &who {
+            req = req.header(name, value);
         }
         let req = match body {
             Some(b) => json_body(req, b),
@@ -323,6 +365,21 @@ async fn who_is_refused_at_the_doors() {
     command(&t, &t.admin, "modules.set_enabled", on).await;
     command(&t, &t.admin, "mcp.key.revoke", json!({ "id": id })).await;
     each_route(&mut t, "revoked", Some(&key)).await;
+    let cookie = (header::COOKIE, t.admin.clone());
+    each_route_as(&mut t, "an owner's session, no key", Some(cookie)).await;
+    let (id, key) = program(&t).await;
+    sqlx::query("UPDATE mcp_key SET expires_at = '2000-01-01T00:00:00.000Z' WHERE id = ?")
+        .bind(&id)
+        .execute(&t.state.pool)
+        .await
+        .unwrap();
+    each_route(&mut t, "out of date", Some(&key)).await;
+    let (_, key) = program(&t).await;
+    sqlx::query("UPDATE users SET active = 0 WHERE username = 'admin'")
+        .execute(&t.state.pool)
+        .await
+        .unwrap();
+    each_route(&mut t, "its person deactivated", Some(&key)).await;
     same("refused", &t.out);
 }
 
@@ -393,6 +450,14 @@ async fn what_the_mcp_door_answers() {
     ] {
         record(&mut t, name, rpc(&key, &message)).await;
     }
+    // A record type that another key is offered, called by this one.
+    let input = json!({"label": "unlimited"});
+    let (_, unlimited) = key_of(&t, &t.admin, input).await;
+    let list = request("tools/list", json!({}));
+    let (seen, _) = answer(t.app.clone(), rpc(&unlimited, &list)).await;
+    assert!(seen.contains("\"faq_item__create\""), "{seen}");
+    let message = tool("faq_item__create", json!({"data": {}}));
+    record(&mut t, "a type the key is not given", rpc(&key, &message)).await;
     update["id"] = secret.clone().into();
     let message = tool("shop_product__update", update);
     record(&mut t, "a change of a hidden row", rpc(&key, &message)).await;
@@ -411,6 +476,7 @@ async fn what_the_mcp_door_answers() {
         rpc(&seer, &tool("shop_product__create", new)),
     )
     .await;
+    stored(&mut t).await;
     same("mcp", &t.out);
 }
 
@@ -426,7 +492,7 @@ async fn what_a_program_is_answered() {
     let doc = empty(bearer("GET", "/v1/api/openapi.json", &seer));
     record(&mut t, "the description, unpublished too", doc).await;
 
-    for name in ["none.such", "settings.update"] {
+    for name in ["none.such", "settings.update", "faq_item.create"] {
         record(&mut t, name, run(&key, name, &json!({}), None)).await;
     }
     let find = "/v1/api/commands/shop_product.find";
@@ -612,6 +678,7 @@ async fn what_a_program_is_answered() {
         let at = made["status_url"].as_str().unwrap();
         record(&mut t, name, empty(bearer("GET", at, &key))).await;
     }
+    stored(&mut t).await;
     same("programs", &t.out);
 }
 
@@ -684,7 +751,51 @@ async fn how_many_changes_may_wait() {
             record(&mut t, "mcp is full", rpc(&key, &message)).await;
         }
     }
+    stored(&mut t).await;
     same("waiting", &t.out);
+}
+
+/// The caller goes away while its change is being filed: the work goes on,
+/// and both rows are there afterwards.
+#[tokio::test]
+async fn a_caller_that_hangs_up() {
+    let mut t = setup().await;
+    let (category, _, _) = stocked(&t).await;
+    let (_, key) = program(&t).await;
+    // The key's first use writes when it was used; after it, nothing before
+    // the filing needs to write.
+    let first = run(&key, "shop_product.find", &json!({}), None);
+    answer(t.app.clone(), first).await;
+    let mut held = t.state.pool.acquire().await.unwrap();
+    sqlx::query("BEGIN IMMEDIATE")
+        .execute(&mut *held)
+        .await
+        .unwrap();
+    let coffee = product(&category, "coffee");
+    let send = run(&key, "shop_product.create", &coffee, Some("h"));
+    let call = t.app.clone().oneshot(send);
+    let gone = tokio::time::timeout(Duration::from_millis(500), call).await;
+    assert!(gone.is_err(), "answered while nothing could be written");
+    sqlx::query("ROLLBACK").execute(&mut *held).await.unwrap();
+    drop(held);
+    let done = "SELECT COUNT(*) FROM mcp_api_idempotency i \
+                JOIN mcp_api_request r ON r.proposal_id = i.proposal_id";
+    let mut rows: i64 = 0;
+    for _ in 0..100 {
+        rows = sqlx::query_scalar(done)
+            .fetch_one(&t.state.pool)
+            .await
+            .unwrap();
+        if rows == 1 {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    assert_eq!(rows, 1, "the work stopped with its caller");
+    let again = run(&key, "shop_product.create", &coffee, Some("h"));
+    record(&mut t, "asked again", again).await;
+    stored(&mut t).await;
+    same("hang_up", &t.out);
 }
 
 /// Which of the two is answered first is not fixed, so this holds what every
@@ -786,6 +897,7 @@ async fn a_person_who_loses_a_right_between_two_calls() {
         run(&program, "shop_product.find", &json!({}), None),
     )
     .await;
+    stored(&mut t).await;
     same("lost_right", &t.out);
 }
 
@@ -852,6 +964,11 @@ async fn who_the_keys_screen_answers() {
         json!({"module": "mcp", "enabled": true}),
     )
     .await;
+    let (_, key) = program(&t).await;
+    for uri in routes {
+        let req = empty(bearer("GET", uri, &key));
+        record(&mut t, &format!("a key, no session: {uri}"), req).await;
+    }
     let input = json!({"label": "x", "api": ["lead.find"]});
     let req = Request::post("/v1/commands/mcp.key.create").header(header::COOKIE, &admin);
     record(

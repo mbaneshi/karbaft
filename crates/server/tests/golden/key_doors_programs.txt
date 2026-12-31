@@ -22,6 +22,12 @@ headers: content-length content-type
 content-type: application/problem+json
 {"code":"api.not_granted","detail":"این کلید اجازهٔ این کار را ندارد.","status":403,"title":"Forbidden","type":"about:blank"}
 
+== faq_item.create
+403
+headers: content-length content-type
+content-type: application/problem+json
+{"code":"api.not_granted","detail":"این کلید اجازهٔ این کار را ندارد.","status":403,"title":"Forbidden","type":"about:blank"}
+
 == a wrong media type
 400
 headers: content-length content-type
@@ -56,7 +62,7 @@ content-type: application/problem+json
 200
 headers: content-length content-type
 content-type: application/json
-{"items":[{"data":{"category":"<id>","code":"TEA","currency":"IRR","description":"توضیح","in_stock":true,"name":"tea","price_rial":1000},"id":"<id>"}]}
+{"items":[{"data":{"category":"<id 1>","code":"TEA","currency":"IRR","description":"توضیح","in_stock":true,"name":"tea","price_rial":1000},"id":"<id 2>"}]}
 
 == more than published
 403
@@ -74,13 +80,13 @@ content-type: application/json
 202
 headers: content-length content-type
 content-type: application/json
-{"proposal_id":"<id>","status":"waiting","status_url":"/v1/api/proposals/<id>"}
+{"proposal_id":"<id 3>","status":"waiting","status_url":"/v1/api/proposals/<id 3>"}
 
 == repeated
 202
 headers: content-length content-type
 content-type: application/json
-{"proposal_id":"<id>","status":"waiting","status_url":"/v1/api/proposals/<id>"}
+{"proposal_id":"<id 3>","status":"waiting","status_url":"/v1/api/proposals/<id 3>"}
 
 == reused
 422
@@ -98,7 +104,7 @@ content-type: application/problem+json
 202
 headers: content-length content-type
 content-type: application/json
-{"proposal_id":"<id>","status":"waiting","status_url":"/v1/api/proposals/<id>"}
+{"proposal_id":"<id 3>","status":"waiting","status_url":"/v1/api/proposals/<id 3>"}
 
 == refused
 422
@@ -116,7 +122,7 @@ content-type: application/problem+json
 202
 headers: content-length content-type
 content-type: application/json
-{"kept":["attributes","photos","slug"],"proposal_id":"<id>","status":"waiting","status_url":"/v1/api/proposals/<id>"}
+{"kept":["attributes","photos","slug"],"proposal_id":"<id 4>","status":"waiting","status_url":"/v1/api/proposals/<id 4>"}
 
 == an old version
 409
@@ -140,13 +146,13 @@ content-type: application/problem+json
 202
 headers: content-length content-type
 content-type: application/json
-{"proposal_id":"<id>","status":"waiting","status_url":"/v1/api/proposals/<id>"}
+{"proposal_id":"<id 5>","status":"waiting","status_url":"/v1/api/proposals/<id 5>"}
 
 == state: waiting
 200
 headers: content-length content-type
 content-type: application/json
-{"command":"shop_product.create","proposal_id":"<id>","status":"waiting"}
+{"command":"shop_product.create","proposal_id":"<id 3>","status":"waiting"}
 
 == state: another key's
 404
@@ -164,23 +170,37 @@ content-type: application/problem+json
 200
 headers: content-length content-type
 content-type: application/json
-{"command":"shop_product.create","proposal_id":"<id>","result_id":"<id>","status":"accepted"}
+{"command":"shop_product.create","proposal_id":"<id 3>","result_id":"<id 6>","status":"accepted"}
 
 == repeated after it was accepted
 202
 headers: content-length content-type
 content-type: application/json
-{"proposal_id":"<id>","status":"waiting","status_url":"/v1/api/proposals/<id>"}
+{"proposal_id":"<id 3>","status":"waiting","status_url":"/v1/api/proposals/<id 3>"}
 
 == state: refused
 200
 headers: content-length content-type
 content-type: application/json
-{"command":"shop_product.create","proposal_id":"<id>","status":"refused"}
+{"command":"shop_product.create","proposal_id":"<id 7>","status":"refused"}
 
 == state: expired
 200
 headers: content-length content-type
 content-type: application/json
-{"command":"shop_product.create","proposal_id":"<id>","status":"expired"}
+{"command":"shop_product.create","proposal_id":"<id 8>","status":"expired"}
 
+== stored: proposals
+api | <id 9>:<hash 1> | درخواست «program» از بیرون: shop_product.create | untrusted
+api | <id 9>:<hash 2> | درخواست «program» از بیرون: shop_product.update | untrusted
+api | <id 9>:<hash 3> | درخواست «program» از بیرون: shop_product.create | untrusted
+api | <id 9>:<hash 4> | درخواست «program» از بیرون: shop_product.create | untrusted
+api | <id 10>:<hash 5> | درخواست «program» از بیرون: shop_product.create | untrusted
+== stored: events with a cause
+shop_product.create | human | shop_product | shop_product.created | proposal:<id 3>
+shop_product.find | agent | shop_product | shop_product.found | api:<id 9>
+ | agent | proposal | proposal.proposed | api:<id 9>
+ | agent | proposal | proposal.proposed | api:<id 9>
+ | agent | proposal | proposal.proposed | api:<id 9>
+ | agent | proposal | proposal.proposed | api:<id 9>
+ | agent | proposal | proposal.proposed | api:<id 10>

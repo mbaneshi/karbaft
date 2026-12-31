@@ -8,7 +8,7 @@ content-type: application/json
 202
 headers: content-length content-type
 content-type: application/json
-{"proposal_id":"<id>","status":"waiting","status_url":"/v1/api/proposals/<id>"}
+{"proposal_id":"<id 1>","status":"waiting","status_url":"/v1/api/proposals/<id 1>"}
 
 == tools after
 200
@@ -38,7 +38,7 @@ content-type: application/problem+json
 200
 headers: content-length content-type
 content-type: application/json
-{"command":"shop_product.create","proposal_id":"<id>","status":"waiting"}
+{"command":"shop_product.create","proposal_id":"<id 1>","status":"waiting"}
 
 == the description after
 200
@@ -50,5 +50,10 @@ content-type: application/json
 200
 headers: content-length content-type
 content-type: application/json
-{"items":[{"data":{"category":"<id>","code":"TEA","currency":"IRR","description":"توضیح","in_stock":true,"name":"tea","price_rial":1000},"id":"<id>"}]}
+{"items":[{"data":{"category":"<id 2>","code":"TEA","currency":"IRR","description":"توضیح","in_stock":true,"name":"tea","price_rial":1000},"id":"<id 3>"}]}
 
+== stored: proposals
+api | <id 4>:<hash 1> | درخواست «program» از بیرون: shop_product.create | untrusted
+== stored: events with a cause
+ | agent | proposal | proposal.proposed | api:<id 4>
+shop_product.find | agent | shop_product | shop_product.found | api:<id 4>
