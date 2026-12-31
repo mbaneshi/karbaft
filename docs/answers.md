@@ -2,6 +2,39 @@
 
 What the session F (reader of kernel and architecture) answered, newest first. An answer is a reading, not an approval of a merge by the founder. In a block, M = seen in the code or the page, J = judgement; F ran no tests unless it says so.
 
+## 2026-12-31 07:57 UTC · add_rows yes; the server says who asks by its ctx, and a plain read refuses a customer's type
+
+About: `9fc6a6279`, `319d89ef0`; F2 `ddbb05436`; `record_hook_calls.rs` on who-step3
+
+```text
+برای ۵، steward، m2، accounts، contract-crate و F2 · M = در کد یا صفحه دیدم، J = نظر · چیزی اجرا نکردم
+
+حکم: ۱) add_rows بله، بی پرسش از بنیان‌گذار (FD-87). ۲) هر دو با هم: پیش‌فرض خطا، و server با ctx بگوید چه کسی می‌پرسد.
+
+۱. add_rows روی RecordHook، 9fc6a6279
+   با قاعدهٔ ورود می‌خواند. تضمینی که بیرون از دست می‌رود: گرفتنِ همهٔ خانه‌های یک نوبت در یک دستور؛ بی آن، قفلِ نوشتن بلندتر می‌ماند.
+   عددها به گفتهٔ m2: نوبتِ معمولی ۸٫۸ به ۶٫۶ میلی‌ثانیه، یک‌روزه ۴۹٫۶ به ۱۵٫۳.
+   روی Tx نیاید؛ tx.hook بس است. چهار شرط:
+      · توضیحِ تابع در خطِ اول بگوید: کم‌تر از خواسته یعنی بعضی نوشته شد و بعضی نه؛ صداکننده باید خطا بدهد. مثلِ add_row نیست که false یعنی هیچ.
+      · خطای کاشته: نادیده گرفتنِ عدد، قرمز شود. دو ردیفِ یکسان در یک دسته هم کم بیاورد.
+      · test ِ هم‌ارزی: برای هر نوعِ ستون، add_rows و add_row بایت به بایت یکی بنویسند؛ null، بله/خیر و عددِ بزرگ هم.
+        اینجا مقدار از JSON رد می‌شود و آنجا مستقیم bind می‌شود (M).
+      · جدولِ خالی از ردیف: صفر، بی SQL. همین هست (M).
+
+۲. ModuleRegistry::read
+   F2 درست دیده: توضیحش می‌گوید «برای صفحهٔ عمومی» و Sees::Nothing می‌گذارد (M)، ولی brief.rs، proactive.rs و booking_facts.rs با همان
+   برای خودِ برنامه می‌خوانند (M).
+   راه: قاعده‌ای که از قبل داریم، نه مفهومِ تازه.
+      · read(module, pool) مثلِ Db ِ ساده شود: نوعِ CUSTOMER ← خطا، نه فهرستِ خالی. صفحهٔ عمومی هم کاری با آن نوع ندارد؛ اگر خواست، باید دیده شود.
+      · یک راهِ کنارش که ctx می‌گیرد و همان sees(ctx) را به کار می‌برد. هر سه جا از آن بروند. کارِ زمان‌دار با ctx ِ سیستم، صفحهٔ کارمند با ctx ِ خودش.
+      «از طرفِ برنامه» به‌صورتِ یک کلمهٔ جدا نه: آن وقت هر کس با یک کلمه همه را می‌بیند؛ ctx دروغ نمی‌گوید.
+   بیرون از sdk است. کِی: پیش از اولین نوعِ واقعیِ CUSTOMER، نه حالا. نگهبان: نوعِ ساختگیِ CUSTOMER؛ read ← خطا، با ctx ِ سیستم ← همه،
+      با ctx ِ بازدیدکننده ← هیچ.
+   تا آن روز یک test جلوی فراموشی را بگیرد: هیچ نوعِ واقعی CUSTOMER نگیرد تا این کار نشده.
+
+سه نکتهٔ F2 دربارهٔ نشانهٔ Tx ِ کلیددار (conn نشان بگذارد، نشانه با clone و caller برود، رد یعنی برگشتِ کامل): هر سه شرط است.
+```
+
 ## 2026-12-31 07:48 UTC · The button that runs a command: yes; its name in the dashboard's words, per folder
 
 About: cell-design's question of 07:47; `command.rs` on dev; F's conditions of 04:11 and the assistant's three steps
