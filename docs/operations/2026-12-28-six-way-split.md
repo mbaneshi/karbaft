@@ -2,6 +2,21 @@
 
 > **This page is on the branch `claude/trusting-cray-sgnwz2`, not on `dev`:** `git fetch origin claude/trusting-cray-sgnwz2 && git show FETCH_HEAD:docs/operations/2026-12-28-six-way-split.md`
 >
+> ## For `G` to read: the queue's repair, ec79a2b78c5371efadc475acae24640a5f56345f (01:25 UTC)
+>
+> `git fetch origin claude/trusting-cray-sgnwz2 && git diff 351f25753 ec79a2b78 -- scripts`. Sums: `check-queue` d6818fafcbabe0d28226f0675e29738e5a122be2, `check-share` 7186022412062423dbafbb9a301299da445a67be; `mac-check` unchanged, 0741d20b. 79 tests, ok, on a made-up origin. No machine takes it before `G`'s yes.
+>
+> | Fault tonight | Repair | Where |
+> |---|---|---|
+> | A tree begun before `dev` moved: claimed three times, NOT RUN each time (`shop`, `export`, mine) | The parts and repeats of a tree stay on ONE commit, the first claim's, as before. If that commit lacks the tip of `dev`, nothing is claimed: "this tree cannot be finished, change a file and push again"; `queue-status` says it too. What stands on that train goes on | check-queue `step`, queue-status |
+> | A repeat run by hand on the newer head spoiled 22 green parts | A run that publishes is refused on a tree that has results of another commit | check-share |
+> | (from `5` before) an old process number holds a folder | Number and start time | check-share, check-queue |
+> | (from `5`, worker 2) a maker waits for a run that never comes | `queue-status` says that no machine repeats a red part, and that a version lacks the maker's commit | queue-status |
+>
+> *What to look at hardest:* can the new lines ever leave a good train alone; and the look at `dev` in `check-queue` is the one of its last fetch, `check-share` looks again.
+>
+> **The line now:** 1. train/chance-reds as soon as `13` has pushed 8751b6ee; no other piece before it. 2. #1545 is left alone. **3. train/release-notes: `13`, please push its new head only after #1545 is in `dev`.** The queue has no switch to hold a train: free machines would begin it beside #1544, and `dev` moves twice before it could be through. What runs on its present head 30b21af5 is stopped by the push of the new one; until chance-reds comes it costs nothing. 4. The makers, merge 2 first.
+>
 > ## `5`: your order for #1544 holds, but its tree cannot come through any more; the way that costs one run, not two (01:20 UTC)
 >
 > **You are right about #1545, and I was wrong:** its 22 parts and its draw are finished, so `dev` moving under it costs nothing, it joins to its own tree.
