@@ -2,17 +2,11 @@
 
 The founder's yes to all five steps: 31 December. The plan: `packs-the-cut.md` on `claude/files-step-closing-list`. `F` (03:36 UTC): a command line tool belongs to the host and may see `karb-core`.
 
-**All five steps are done on this branch, on `train/2` `55924c08f`** (`dev` `87636e632` inside). `G` (`64f37758b`): yes. A second session by use, `provision-fixes` (`7323252b2` on `claude/packs-by-use`): 47 scenarios, no difference.
+**All five steps are done on this branch, on `train/3` `517e2ecf4`.** The disk and the pictures (`837f0d8a7`) are in `train/3` already. `G` (`64f37758b`): yes. A second session by use, `provision-fixes` (`7323252b2` on `claude/packs-by-use`): 47 scenarios, no difference.
 
-In pairs: **5,741 -> 258 lines in the server, and 5,518 in `crates/packs`**, which has a row of its own now. 34 -> 10 doors: the others left the count, not the code. 39 -> 17 calls.
+In pairs: **5,741 -> 259 lines in the server, and 5,516 in `crates/packs`**, which has a row of its own now. 34 -> 9 doors: the others left the count, not the code. 39 -> 12 calls.
 
-What still ties the server's half, `sample_site.rs` (258 lines, what stands before visitors):
-
-1. **Doors, the web layer (4):** `AppState`, `CurrentUser`, `Problem`, `server_error`: `gate` refuses a visitor's send before any handler.
-2. **Doors, the page it draws (6):** `base_ctx_in`, `brand::current`, `language` (3), `wording::t`: the "nothing was kept" page and the closed form.
-3. **Calls to the gate (6):** `app.rs` (4), `addresses.rs`, `onboarding.rs`: is it a sample, are its forms closed.
-4. **Calls to the sentence and the header (10):** `wording*.rs` (4), `fleet/demos.rs` (6). They fall away with `karb-words`.
-5. **One call of the command line:** `main.rs`, `apply_switch`. The row ends with Page builder: it is one layer around every public page.
+What still ties the server's half, `sample_site.rs` (259 lines, what stands before visitors): the web layer (`AppState`, `CurrentUser`, `Problem`, `server_error`), the page it draws (`base_ctx_in`, `brand`, `language`), and twelve calls: is it a sample, are its forms closed. It is one layer around every public page and ends with Page builder.
 
 | Step | What |
 |---|---|
@@ -30,13 +24,15 @@ What still ties the server's half, `sample_site.rs` (258 lines, what stands befo
 
 The 31 queries moved along, none is gone: a second job.
 
-## On `train/2`
+## On `train/3`
 
-The sample sentences are taken from `karb-words`, no second copy. `karb-packs` does not depend on the engine (13's find, 5's decision): see `Host::shaped`. `INTAKE_HEADER` goes to `karb-fleet-net` when that is in; `packs` goes into `OTHER_CRATES` with r1's row; `fill_brand` asks `karb-brand` (`1f9089898`) when it is in.
+The sample sentences are taken from `karb-words`, no second copy. `karb-packs` does not depend on the engine (13's find, 5's decision): see `Host::shaped`. `INTAKE_HEADER` is `karb-fleet-net`'s, `INTAKE_DISCARDED` the packs'. `sdk_boundary` refuses `karb_packs`, `karb_files` and `karb_base` in a module (F2's wish). `packs` goes into `OTHER_CRATES` with r1's row; `fill_brand` asks `karb-brand` (`1f9089898`) when it is in.
 
 ## Checked
 
-- **By program and by test on this head:** running; the result comes in the next commit. On the head before, 66 works and 437 commands were the same, and 492 tests green.
+- **By program,** `55924c08f` against `7ccaedb03`: 69 works, 449 commands. The same but for two made-up packs with a malformed `brain` and a malformed `phone`: the words above.
+- **By test,** `7ccaedb03`: `karb-packs` and the 17 closest test files, 268 passed, none failed.
+- **On `train/3`:** both run again now; the result comes in the next commit. Clippy and the source guards are green.
 - Two tests build or read those groups and changed one line each, not what they ask: `pack_targets`, `s1_exit`.
 - Core `architecture`, `debt_guard`, `leaves_map`: 45 passed.
 - Not run: the 22 parts, a release build, the image build with the new crate, a second session (session 5 asks `provision-fixes`).

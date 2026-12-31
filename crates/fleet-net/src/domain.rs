@@ -4,7 +4,7 @@
 
 use serde::Serialize;
 use std::borrow::Cow;
-use std::net::{IpAddr, Ipv4Addr, SocketAddr};
+use std::net::{IpAddr, Ipv4Addr};
 use std::path::Path;
 use std::time::Duration;
 
@@ -12,7 +12,6 @@ use std::time::Duration;
 pub const CERT_TRIES: u32 = 6;
 /// The least time between two checks of one site's certificate.
 pub const CERT_EVERY: Duration = Duration::from_secs(600);
-const LIMIT: Duration = Duration::from_secs(5);
 
 /// The names one domain needs records for: what `karb-ctl` routes for a
 /// site's host (`write_route`; a test below reads it there).
@@ -58,7 +57,7 @@ pub struct DomainCheck {
 
 /// The shipped list: the providers' ranges, their sources and the date are in
 /// the file. It only chooses the panel's sentence and decides nothing.
-const CDN: &str = include_str!("../../../../deploy/cdn-ranges.txt");
+const CDN: &str = include_str!("../../../deploy/cdn-ranges.txt");
 /// A file of this name in the data folder replaces the shipped list.
 const CDN_FILE: &str = "cdn-ranges.txt";
 
@@ -156,36 +155,6 @@ pub fn judge(
     }
 }
 
-/// The addresses a name answers with: empty when it has none, `None` when DNS
-/// did not answer, which says nothing about the name.
-pub async fn resolve(name: &str) -> Option<Vec<IpAddr>> {
-    let look = tokio::net::lookup_host((name.to_owned(), 443));
-    let found = match tokio::time::timeout(LIMIT, look).await {
-        Ok(Ok(found)) => found,
-        Ok(Err(e)) if !e.to_string().contains("Temporary failure") => return Some(Vec::new()),
-        _ => return None,
-    };
-    let mut out: Vec<IpAddr> = found.map(|a| a.ip()).collect();
-    out.sort();
-    out.dedup();
-    Some(out)
-}
-
-/// Whether `ip` answers `name` over HTTPS with a certificate a browser takes.
-/// One request to that address only; no redirect is followed and no body read.
-pub async fn https_answers(name: &str, ip: Ipv4Addr) -> bool {
-    let client = reqwest::Client::builder()
-        .timeout(LIMIT)
-        .redirect(reqwest::redirect::Policy::none())
-        .no_proxy()
-        .resolve(name, SocketAddr::from((ip, 443)))
-        .build();
-    match client {
-        Ok(client) => client.head(format!("https://{name}/")).send().await.is_ok(),
-        Err(_) => false,
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -257,7 +226,7 @@ mod tests {
 
     #[test]
     fn the_names_asked_for_are_the_ones_karb_ctl_routes() {
-        let ctl = include_str!("../../../../deploy/karb-ctl");
+        let ctl = include_str!("../../../deploy/karb-ctl");
         assert!(ctl.contains(r#"for r in "karb-$site:$host" "karb-$site-www:www.$host"; do"#));
         assert_eq!(names("a.ir"), ["a.ir".to_owned(), "www.a.ir".to_owned()]);
     }

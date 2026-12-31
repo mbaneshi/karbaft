@@ -13,12 +13,12 @@ use crate::outreach::{SQL_BUSINESS, SQL_OPPORTUNITY, activity, fetch, other};
 use crate::payments::person;
 use crate::prospect::current_sentence;
 use crate::said_no::business_said_no;
-use crate::{GrowthAsset, NextStep, Verification};
+use crate::{Activity, GrowthAsset, NextStep, Opportunity, Verification};
 use chrono::{DateTime, Utc};
 use karb_core::sdk::to_db;
 use karb_core::sdk::{
-    Autonomy, Command, CommandError, Ctx, Db, Entity, SqliteConnection, Value, anyhow, async_trait,
-    json, sqlx,
+    Autonomy, Command, CommandError, Ctx, Db, Entity, Find, Records, SqliteConnection, Value,
+    anyhow, async_trait, json, sqlx,
 };
 use schemars::JsonSchema;
 use serde::Deserialize;
@@ -29,30 +29,39 @@ const MAX_TEXT: usize = 1800;
 /// Where a text names the sender and the person has not yet written it in.
 pub const SENDER_BLANK: &str = "[نام شما]";
 
+/// The kinds of activity that are a contact.
+const CONTACT: [&str; 5] = ["outreach_sent", "message", "call", "meeting", "reply"];
+
+/// Whether any deal of the business has a contact logged.
+async fn contacted(records: &mut Records<'_>, business: &str) -> Result<bool, CommandError> {
+    let theirs = Find::all().eq("business", business);
+    for deal in records.find(Opportunity::TYPE, &theirs).await? {
+        let logged = Find::all().eq("opportunity", deal["id"].as_str().unwrap_or(""));
+        for activity in records.find(Activity::TYPE, &logged).await? {
+            let kind = activity["data"]["kind"].as_str();
+            if kind.is_some_and(|k| CONTACT.contains(&k)) {
+                return Ok(true);
+            }
+        }
+    }
+    Ok(false)
+}
+
 /// Why this deal gets no box. A "no" comes first.
 async fn closed_to_contact(
     conn: &mut SqliteConnection,
     deal: &Value,
     business: &str,
     biz: &Value,
+    contacted: bool,
 ) -> Result<Option<&'static str>, CommandError> {
-    let count = |sql: &'static str| sqlx::query_scalar::<_, i64>(sql).bind(business.to_owned());
     if business_said_no(&mut *conn, business).await? {
         return Ok(Some("do_not_contact"));
     }
     if biz["verification"] == json!(Verification::Rejected) || deal["stage"] == "lost" {
         return Ok(Some("business_rejected"));
     }
-    let contacted = count(
-        "SELECT COUNT(*) FROM crm_crm_activity a
-         JOIN crm_crm_opportunity o ON o.id = json_extract(a.data, '$.opportunity')
-         WHERE json_extract(o.data, '$.business') = ?
-           AND json_extract(a.data, '$.kind') IN ('outreach_sent', 'message', 'call', 'meeting', 'reply')",
-    )
-    .fetch_one(&mut *conn)
-    .await
-    .map_err(other)?;
-    if contacted > 0 {
+    if contacted {
         return Ok(Some("already_contacted"));
     }
     let step = deal["next_step"].as_str().unwrap_or("none");
@@ -150,7 +159,9 @@ impl Command for Prepare {
         person(ctx, Self::NAME)?;
         let mut snapshot = self.db.read().await?;
         let (deal, _, business, biz) = read(snapshot.conn(), &input.opportunity).await?;
-        if let Some(code) = closed_to_contact(snapshot.conn(), &deal, &business, &biz).await? {
+        let contacted = contacted(&mut snapshot.records(), &business).await?;
+        let closed = closed_to_contact(snapshot.conn(), &deal, &business, &biz, contacted).await?;
+        if let Some(code) = closed {
             return Ok(json!({"refused": code}));
         }
         let trade = trade_slug(biz["category"].as_str().unwrap_or(""));
@@ -252,7 +263,9 @@ impl Command for Sent {
         let next = to_db(at.with_timezone(&Utc));
         let mut tx = self.db.write(Self::NAME).await?;
         let (deal, _, business, biz) = read(tx.conn(), &input.opportunity).await?;
-        if let Some(code) = closed_to_contact(tx.conn(), &deal, &business, &biz).await? {
+        let contacted = contacted(&mut tx.records(), &business).await?;
+        let closed = closed_to_contact(tx.conn(), &deal, &business, &biz, contacted).await?;
+        if let Some(code) = closed {
             return Ok(json!({"refused": code}));
         }
         let summary = format!("{}، توسط {}\n{text}", input.way.label(), ctx.actor.username);

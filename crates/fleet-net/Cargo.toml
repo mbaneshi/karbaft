@@ -1,0 +1,17 @@
+[package]
+name = "karb-fleet-net"
+description = "What the control room asks of the network, as traits, and the parts of its checks that need none."
+edition.workspace = true
+license.workspace = true
+version.workspace = true
+authors.workspace = true
+homepage.workspace = true
+repository.workspace = true
+
+[dependencies]
+karb-core = { path = "../core" }
+serde = { version = "1.0.229", features = ["derive"] }
+tracing = "0.1.44"
+
+[dev-dependencies]
+tempfile = "3.27.0"
