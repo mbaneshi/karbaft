@@ -16,7 +16,7 @@
 
 use crate::asked::Asked;
 use crate::auth::ActorKind;
-use crate::capability::Capabilities;
+use crate::capability::{Capabilities, files::Files};
 use crate::clock::{Clock, is_db_time, to_db};
 use crate::command::{CommandError, ErasedCommand};
 use crate::ctx::Ctx;
@@ -108,6 +108,13 @@ impl Db {
     /// Whether the site has `name`, in the words of a manifest's `requires`.
     pub fn has(&self, name: &str) -> bool {
         self.inner.caps.has(name)
+    }
+
+    /// The site's files, to keep one or read a public picture. Not for an
+    /// address for a key: its handle notes only what needs no event.
+    pub fn files(&self) -> Result<Files, CommandError> {
+        let files = self.inner.caps.files().filter(|_| !self.quiet);
+        files.ok_or_else(|| CommandError::CapabilityMissing("files".into()))
     }
 
     /// The agent's door, for a command that must know what it would offer.

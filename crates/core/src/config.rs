@@ -202,8 +202,9 @@ impl ControlRoomConfig {
         }
         let mut seen = std::collections::HashSet::new();
         for h in &self.hosts {
-            if h.id.trim().is_empty() || h.id.len() > 100 {
-                anyhow::bail!("[[control_room.hosts]] id must be 1 to 100 characters");
+            let spaced = |c: char| c.is_whitespace() || c.is_control();
+            if h.id.is_empty() || h.id.len() > 100 || h.id.contains(spaced) {
+                anyhow::bail!("[[control_room.hosts]] id must be 1 to 100 characters, no spaces");
             }
             if !seen.insert(h.id.as_str()) {
                 anyhow::bail!("[[control_room.hosts]] host `{}` is listed twice", h.id);

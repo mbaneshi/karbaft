@@ -1,4 +1,6 @@
 import AxeBuilder from '@axe-core/playwright';
+import type { WalletStatus } from '../src/lib/types';
+import { walletReads } from './walletMock';
 import type { Locator, Page } from '@playwright/test';
 import { expect, MODES, open, quiet, SIZES, test } from './fixtures';
 
@@ -240,7 +242,7 @@ const table = (name: string, cls: string, rows: number, label: string | null = n
 	columns: [col('id')]
 });
 
-const WALLET = {
+const WALLET: WalletStatus = {
 	mode: 'prepaid',
 	balance_rial: 1_970_000,
 	held_rial: 50_000,
@@ -366,14 +368,15 @@ const API: Record<string, unknown> = {
 			{ id: 1, at: '2026-12-08T05:00:00Z', turn_ref: 't1', call_index: 0, conversation_id: 'c1', actor_sub: 'u1', agent_sub: 'a1', provider: 'example', cached_tokens: 0, reasoning_tokens: 0, list_price_rial: 900, currency: 'IRR', latency_ms: 120, tool_call_names: [], model: 'gpt-4o-mini', prompt_tokens: null, completion_tokens: null, estimated_cost_rial: 0, customer_charge_rial: 0, status: 'ok', error_category: null }
 		]
 	},
-	'GET /v1/wallet': WALLET,
-	'GET /v1/wallet/ledger': {
-		items: [
+	'GET /v1/reads/kernel.wallet': walletReads(WALLET).wallet,
+	'GET /v1/reads/kernel.wallet_features': walletReads(WALLET).features,
+	'GET /v1/reads/kernel.wallet_ledger': {
+		entries: [
 			ledger(3, 'capture', 3_000, 'ai', '2026-12-08T05:10:00Z'),
 			ledger(2, 'hold', 50_000, 'ai', '2026-12-08T05:00:00Z'),
 			ledger(1, 'topup', 2_000_000, null, '2026-12-01T07:00:00Z')
 		],
-		next: null
+		page: { next: null }
 	}
 };
 

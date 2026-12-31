@@ -1,4 +1,4 @@
-use super::SettingsGroup;
+use karb_core::sdk::SettingsGroup;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 

@@ -27,7 +27,7 @@ fn err(at: &str, keyword: &str, code: &'static str) -> KeywordError {
 
 #[test]
 fn every_keyword_is_listed_once_and_starts_with_x() {
-    assert_eq!(VOCABULARY.len(), 28);
+    assert_eq!(VOCABULARY.len(), 29);
     let mut names: Vec<&str> = VOCABULARY.iter().map(|k| k.name).collect();
     assert!(names.iter().all(|n| n.starts_with("x-")), "{names:?}");
     names.sort_unstable();
@@ -588,5 +588,23 @@ fn x_money_is_for_whole_numbers_only() {
     let off = json!({"properties": {"p": {"type": "string", "x-money": false}}});
     assert!(check_schema(&off).is_empty());
     let bad = json!({"properties": {"p": {"type": "integer", "x-money": "yes"}}});
+    assert_eq!(check_schema(&bad)[0].code, "keyword.value");
+}
+
+#[test]
+fn x_month_is_for_text_only() {
+    let with = |ty: serde_json::Value| json!({"properties": {"m": {"type": ty, "x-month": true}}});
+    for ty in [json!("string"), json!(["string", "null"])] {
+        assert!(check_schema(&with(ty.clone())).is_empty(), "{ty}");
+    }
+    for ty in [json!("integer"), json!(["string", "integer"]), json!(null)] {
+        let errors = check_schema(&with(ty.clone()));
+        assert_eq!(errors.len(), 1, "{ty}");
+        assert_eq!(errors[0].code, "month.type");
+        assert_eq!(errors[0].at, "/properties/m");
+    }
+    let off = json!({"properties": {"m": {"type": "integer", "x-month": false}}});
+    assert!(check_schema(&off).is_empty());
+    let bad = json!({"properties": {"m": {"type": "string", "x-month": "yes"}}});
     assert_eq!(check_schema(&bad)[0].code, "keyword.value");
 }

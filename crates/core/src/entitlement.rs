@@ -398,6 +398,10 @@ impl Gate {
 
 #[async_trait]
 impl Entitlements for Gate {
+    fn config_prices(&self) -> Option<PriceList> {
+        self.prices.clone()
+    }
+
     fn ever_held(&self, feature: &str) -> bool {
         let s = self.snapshot.read().expect("gate lock");
         s.ever.contains(feature)

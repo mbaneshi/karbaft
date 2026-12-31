@@ -30,14 +30,16 @@ use axum::{
 use chrono::{DateTime, Utc};
 use karb_core::config::Config;
 use karb_core::wallet::PriceList;
-use karb_files::{Backend, BlobError, Limits, Storage, StorageError, content};
-use karb_provider_disk::LocalDisk;
+use karb_files::{
+    Backend, FilesRefused, Limits, MemberTurns, Storage, StorageError, content, read_body,
+};
+pub use karb_files::{BodyError, MemberLimits, MemberTurn, UploadTimeouts};
+use karb_provider_disk::{LocalDisk, signing_secret};
 use karb_provider_s3::S3Store;
-use rand::Rng;
 use sqlx::SqlitePool;
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::path::PathBuf;
-use std::sync::{Arc, Mutex, RwLock};
+use std::sync::{Arc, RwLock};
 use std::time::Duration;
 use tokio::io::AsyncReadExt;
 use tokio::time::MissedTickBehavior;
@@ -51,17 +53,6 @@ pub trait SubjectResolver: Send + Sync {
     fn limits(&self) -> Option<MemberLimits> {
         None
     }
-}
-
-/// What a signed-in member gets instead of the whole end-user surface.
-#[derive(Debug, Clone, Copy)]
-pub struct MemberLimits {
-    /// Their quota, unless one is set for the subject.
-    pub quota_bytes: u64,
-    /// Live files each may keep, unfinished uploads included.
-    pub max_files: u64,
-    /// Uploads each may attempt in an hour (in memory, per process).
-    pub uploads_per_hour: usize,
 }
 
 /// The stub until end-user sign-in lands: nobody is an end user.
@@ -82,8 +73,7 @@ pub struct Files {
     subjects: RwLock<Arc<dyn SubjectResolver>>,
     /// Sized by the attached resolver's [`MemberLimits`].
     member_uploads: RwLock<Arc<RateLimiter>>,
-    /// Members with an upload under way.
-    member_busy: Arc<Mutex<HashSet<String>>>,
+    member_turns: MemberTurns,
     /// How long an upload body may stall, and take in all.
     upload_timeouts: RwLock<UploadTimeouts>,
     pool: SqlitePool,
@@ -106,24 +96,6 @@ impl Files {
         Storage::new(self.pool.clone(), blob, limits, self.prices.clone())
     }
 
-    /// Bytes the site holds: ready files plus the declared size of recent
-    /// unfinished uploads, over every subject and kind. One scan of
-    /// `storage_object`, only when an upload is attempted.
-    pub async fn site_used(&self, now: DateTime<Utc>) -> Result<u64, sqlx::Error> {
-        let since =
-            karb_core::clock::to_db(now - chrono::Duration::hours(karb_files::UPLOAD_HOURS));
-        let used: i64 = sqlx::query_scalar(
-            "SELECT COALESCE(SUM(CASE WHEN state = 'ready' THEN size_bytes
-                                      WHEN state = 'uploading' AND created_at > ? THEN declared_bytes
-                                 END), 0)
-             FROM storage_object WHERE state IN ('ready', 'uploading')",
-        )
-        .bind(since)
-        .fetch_one(&self.pool)
-        .await?;
-        Ok(used.max(0) as u64)
-    }
-
     /// Refuses with 507 when `incoming` more bytes would pass
     /// `[storage] site_cap_bytes` (0 = no cap). Concurrent uploads can
     /// overshoot by at most what they carry at once.
@@ -133,21 +105,8 @@ impl Files {
         incoming: u64,
         now: DateTime<Utc>,
     ) -> Result<(), Problem> {
-        if cap == 0 {
-            return Ok(());
-        }
-        let used = self
-            .site_used(now)
-            .await
-            .map_err(|e| Problem::internal(&e.into()))?;
-        if used.saturating_add(incoming) > cap {
-            return Err(Problem::new(
-                StatusCode::INSUFFICIENT_STORAGE,
-                "storage.site_full",
-                "this site has no room for more files; free some space or ask the owner",
-            ));
-        }
-        Ok(())
+        let room = self.storage.ask_room(cap, incoming, now).await;
+        room.map_err(said)
     }
 
     /// Replaces the upload body timeouts (tests use short ones).
@@ -158,28 +117,8 @@ impl Files {
     /// Reads an upload body of at most `max` bytes, giving up when it
     /// stalls or drags on past [`UploadTimeouts`].
     pub async fn read_upload_body(&self, body: Body, max: u64) -> Result<Vec<u8>, BodyError> {
-        use futures_util::StreamExt;
-        let t = *self.upload_timeouts.read().expect("not poisoned");
-        let read = async {
-            let mut stream = body.into_data_stream();
-            let mut out = Vec::new();
-            loop {
-                match tokio::time::timeout(t.idle, stream.next()).await {
-                    Err(_) => return Err(BodyError::TimedOut),
-                    Ok(None) => return Ok(out),
-                    Ok(Some(Err(_))) => return Err(BodyError::Interrupted),
-                    Ok(Some(Ok(chunk))) => {
-                        if (out.len() + chunk.len()) as u64 > max {
-                            return Err(BodyError::TooLarge);
-                        }
-                        out.extend_from_slice(&chunk);
-                    }
-                }
-            }
-        };
-        tokio::time::timeout(t.total, read)
-            .await
-            .unwrap_or(Err(BodyError::TimedOut))
+        let timeouts = *self.upload_timeouts.read().expect("not poisoned");
+        read_body(body.into_data_stream(), timeouts, max).await
     }
 
     /// Plugs in the end-user resolver (the sign-in capability, or a test stub).
@@ -195,58 +134,9 @@ impl Files {
         limiter.allow(subject, now)
     }
 
-    /// The member's one upload, or `None` while another is under way. Taken
-    /// before the body is read and held until the file is stored: one body
-    /// per member in memory, and uploads arriving together cannot all pass
-    /// the file count. A slow client holds up nobody but itself.
+    /// The member's one upload, or `None` while another is under way.
     pub fn try_member_turn(&self, subject: &str) -> Option<MemberTurn> {
-        let mut busy = self.member_busy.lock().expect("not poisoned");
-        busy.insert(subject.to_owned()).then(|| MemberTurn {
-            busy: self.member_busy.clone(),
-            subject: subject.to_owned(),
-        })
-    }
-}
-
-/// How long a `small` upload body may take. A slow client holds a
-/// connection, and a member's one upload slot, for as long as the server
-/// waits for it, so both bounds are on.
-#[derive(Debug, Clone, Copy)]
-pub struct UploadTimeouts {
-    /// No byte for this long ends the upload.
-    pub idle: Duration,
-    /// The whole body must have arrived by then, however it trickles.
-    pub total: Duration,
-}
-
-impl Default for UploadTimeouts {
-    /// 10 MiB in 2 minutes is about 90 KiB/s: slow links still finish.
-    fn default() -> Self {
-        UploadTimeouts {
-            idle: Duration::from_secs(20),
-            total: Duration::from_secs(120),
-        }
-    }
-}
-
-/// Why an upload body was not read.
-#[derive(Debug)]
-pub enum BodyError {
-    TooLarge,
-    TimedOut,
-    Interrupted,
-}
-
-/// Frees the member's turn when dropped.
-pub struct MemberTurn {
-    busy: Arc<Mutex<HashSet<String>>>,
-    subject: String,
-}
-
-impl Drop for MemberTurn {
-    fn drop(&mut self) {
-        let mut busy = self.busy.lock().expect("not poisoned");
-        busy.remove(&self.subject);
+        self.member_turns.take(subject)
     }
 }
 
@@ -256,31 +146,6 @@ fn member_uploads(per_hour: usize) -> Arc<RateLimiter> {
         chrono::Duration::hours(1),
         10_000,
     ))
-}
-
-/// Reads or creates the local adapter's URL-signing secret (0600).
-fn signing_secret(dir: &std::path::Path) -> anyhow::Result<Vec<u8>> {
-    let path = dir.join("signing.key");
-    if let Ok(s) = std::fs::read_to_string(&path) {
-        let bytes: Option<Vec<u8>> = (0..s.trim().len())
-            .step_by(2)
-            .map(|i| u8::from_str_radix(s.trim().get(i..i + 2)?, 16).ok())
-            .collect();
-        if let Some(b) = bytes.filter(|b| b.len() >= 32) {
-            return Ok(b);
-        }
-        anyhow::bail!("storage signing.key is corrupt");
-    }
-    std::fs::create_dir_all(dir)?;
-    let mut raw = [0u8; 32];
-    rand::rng().fill_bytes(&mut raw);
-    let hex: String = raw.iter().map(|b| format!("{b:02x}")).collect();
-    let mut opts = std::fs::OpenOptions::new();
-    opts.write(true).create_new(true);
-    #[cfg(unix)]
-    std::os::unix::fs::OpenOptionsExt::mode(&mut opts, 0o600);
-    std::io::Write::write_all(&mut opts.open(&path)?, hex.as_bytes())?;
-    Ok(raw.to_vec())
 }
 
 /// Where the local adapter keeps its files.
@@ -331,7 +196,7 @@ pub fn build(config: &Config, pool: SqlitePool) -> anyhow::Result<Files> {
         local,
         subjects: RwLock::new(Arc::new(NoEndUsers)),
         member_uploads: RwLock::new(member_uploads(0)),
-        member_busy: Default::default(),
+        member_turns: MemberTurns::default(),
         upload_timeouts: RwLock::new(UploadTimeouts::default()),
         pool,
         prices,
@@ -383,46 +248,13 @@ pub fn body_problem(e: BodyError, max: u64) -> Problem {
 
 /// The problem a storage error answers with.
 pub fn problem(e: StorageError) -> Problem {
-    use StorageError as E;
-    match e {
-        E::NotFound | E::Blob(BlobError::NotFound) => {
-            Problem::new(StatusCode::NOT_FOUND, "storage.not_found", "file not found")
-        }
-        E::Forbidden => Problem::forbidden(),
-        E::QuotaExceeded { needed, available } => Problem::new(
-            StatusCode::CONFLICT,
-            "storage.quota_exceeded",
-            format!("the quota is full: needed {needed} bytes, {available} available"),
-        ),
-        E::TooLarge { max } => Problem::new(
-            StatusCode::PAYLOAD_TOO_LARGE,
-            "storage.too_large",
-            format!("the file is larger than {max} bytes"),
-        ),
-        E::Invalid(m) => Problem::new(StatusCode::UNPROCESSABLE_ENTITY, "storage.invalid", m),
-        E::Blob(BlobError::Invalid(m)) => {
-            Problem::new(StatusCode::UNPROCESSABLE_ENTITY, "storage.invalid", m)
-        }
-        E::LinkGone => Problem::new(
-            StatusCode::GONE,
-            "storage.link_gone",
-            "the link has expired or been used up",
-        ),
-        E::InsufficientFunds => Problem::new(
-            StatusCode::PAYMENT_REQUIRED,
-            "wallet.insufficient_funds",
-            "the wallet cannot cover this",
-        ),
-        E::Blob(BlobError::Unavailable(m)) => {
-            tracing::warn!(error = %m, "blob store unavailable");
-            Problem::new(
-                StatusCode::BAD_GATEWAY,
-                "storage.unavailable",
-                "file storage is unavailable; try again shortly",
-            )
-        }
-        E::Blob(BlobError::Other(e)) | E::Other(e) => Problem::internal(&e),
-    }
+    said(e.into())
+}
+
+fn said(e: FilesRefused) -> Problem {
+    let status = StatusCode::from_u16(e.status);
+    let status = status.unwrap_or(StatusCode::INTERNAL_SERVER_ERROR);
+    Problem::new(status, e.code, e.text)
 }
 
 pub fn public_routes() -> Router<AppState> {
