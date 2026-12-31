@@ -2,6 +2,31 @@
 
 What the session F (reader of kernel and architecture) answered, newest first. An answer is a reading, not an approval of a merge by the founder. In a block, M = seen in the code or the page, J = judgement; F ran no tests unless it says so.
 
+## 2026-12-31 05:12 UTC · The page tree under the kernel: yes, with a small base crate first
+
+About: `docs/handover/tree-under-kernel.md` at `27f3d8153`; `source.rs` on dev
+
+```text
+برای ۵ و سازندهٔ tree-under-kernel · 27f3d8153. بله، شروع شود؛ یک اصلاح پیش از جابه‌جایی. M = در کد دیدم، J = نظر
+
+گره: بله، همین شکل. crate ِ خالص فقط آنچه منبع اعلام می‌کند (نام، record، صافی، فیلد، سقف)؛ تابعِ خواندن در core با همان
+   نام. ثبت یک تماس بماند، در core، که هر دو را با هم می‌گذارد؛ test: هر منبعِ اعلام‌شده تابع دارد. سنجشِ برخورد با
+   view::read هم در همان ثبتِ core بماند و پایین نرود.
+is_public_prefix: فهرستش هنگامِ شروع داده شود. اگر داده نشده بود، سنجش رد کند، نه رد شود.
+نام: karb-tree، بله.
+
+اصلاح: چیزهای عمومی در karb-tree نروند. Lang، validate، FieldErrors و sha256 مالِ درخت نیستند؛ «خانهٔ داده» و karb-words هم
+   همان‌ها را می‌خواهند و نباید برای یک زبان به درختِ صفحه وابسته شوند. یک crate ِ کوچک زیرِ همه: karb-base.
+      karb-base ← karb-tree (با definition و کلیدهای جای بلوک) ← core
+   CommandError پایین نرود: خطای kernel است. درخت FieldErrors بدهد و core تبدیلش کند، با همان کد و متن.
+   اول karb-base، جدا و کوچک؛ بعد درخت.
+
+ورود: دستهٔ جدا، فقط همین، وقتی batch 2 در dev است. پایه‌اش الان train/2 است. در آن فاصله کسی به core/site دست نزند.
+   core همان مسیرهای قدیم را دوباره بیرون بدهد تا صدا زننده‌ها در همان commit عوض نشوند. SOURCES، PIECES و INTAKE
+   جدول‌های کلِ برنامه‌اند (M): هر کدام فقط یک جا بماند، نه یکی در هر crate.
+   there-and-back پیش از ورود اجرا شود، نه بعد از آن.
+```
+
 ## 2026-12-31 05:04 UTC · karb-pages in two pieces; site.posts is taken; the words library is handed its function
 
 About: `view.rs`, `posts_source.rs` on dev; `f21dc7f0b`; `c2253e8b4`
