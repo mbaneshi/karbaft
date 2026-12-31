@@ -1,0 +1,105 @@
+#!/usr/bin/env python3
+"""Runs the module scenarios of this folder on two commits and compares them.
+
+    run-scenarios OLD NEW WORKDIR [name ...]
+
+Each commit gets a checkout and a cargo target of its own in WORKDIR, every
+source file's time is set to now, and each scenario becomes a test of its
+module. For every scenario it prints both SHA-256, the lines and how many
+differ, and STOPS when both programs are the same file. The first lines that
+differ stand in WORKDIR/<name>.diff. Exit 1 when anything differs or fails.
+
+Two sides may need another line of a scenario: LINES below, by a word that
+only the newer source has. A planted fault is yours: change WORKDIR/new by
+hand, call again with --keep, and look whether it shows.
+"""
+import hashlib, os, re, subprocess, sys
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+MODULE = {"booking": "appointments", "crm": "crm", "shop": "shop", "channels": "channels"}
+# (scenario, line as it stands, line for a side whose FILE holds WORD, FILE, WORD)
+LINES = [("booking-holds", "let mut c = self.s.pool().acquire().await.unwrap();",
+          'let mut c = self.s.read_as("appointments").await;',
+          "crates/modules/appointments/src/approve.rs", "read: &mut Read")]
+keep = "--keep" in sys.argv
+args = [a for a in sys.argv[1:] if a != "--keep"]
+if len(args) < 3:
+    sys.exit(__doc__)
+old, new, work, only = args[0], args[1], Path(args[2]).resolve(), args[3:]
+names = [f.name[: -len(".rs.txt")] for f in sorted(HERE.glob("*.rs.txt"))]
+names = [n for n in names if not only or n in only]
+env = {**os.environ, "CARGO_INCREMENTAL": "0", "CARGO_PROFILE_DEV_DEBUG": "0", "CARGO_PROFILE_TEST_DEBUG": "0"}
+
+
+def sh(*cmd, cwd=None, env=env, log=None):
+    out = open(log, "w") if log else subprocess.PIPE
+    return subprocess.run(cmd, cwd=cwd, env=env, stdout=out, stderr=subprocess.STDOUT, text=True)
+
+
+def build(side, commit):
+    src = work / side
+    if not src.exists():
+        r = sh("git", "worktree", "add", "-q", "--detach", str(src), commit, cwd=HERE)
+        assert r.returncode == 0, r.stdout
+    elif not keep:
+        r = sh("git", "checkout", "-q", "--detach", commit, cwd=src)
+        assert r.returncode == 0, r.stdout
+    if not keep:
+        sh("bash", "-c", "git ls-files -z crates Cargo.lock Cargo.toml | xargs -0 touch -c", cwd=src)
+    packages = []
+    for n in names:
+        text = (HERE / f"{n}.rs.txt").read_text()
+        for which, a, b, file, word in LINES:
+            if which == n and word in (src / file).read_text():
+                assert a in text, f"{n}: the line to change is gone"
+                text = text.replace(a, b)
+        module = MODULE[n.split("-")[0]]
+        (src / f"crates/modules/{module}/tests/by_use_{n.replace('-', '_')}.rs").write_text(text)
+        packages.append(f"karb-module-{module}")
+    cmd = ["cargo", "test", "--locked", "--no-run"]
+    for p in sorted(set(packages)):
+        cmd += ["-p", p]
+    for n in names:
+        cmd += ["--test", f"by_use_{n.replace('-', '_')}"]
+    log = work / f"{side}-build.log"
+    r = sh(*cmd, cwd=src, env={**env, "CARGO_TARGET_DIR": str(work / f"target-{side}")}, log=log)
+    assert r.returncode == 0, f"{side}: the build failed, see {log}"
+    text = log.read_text()
+    found = dict(re.findall(r"tests/(by_use_\w+)\.rs \((.+?)\)", text))
+    return {n: str((src / found[f"by_use_{n.replace('-', '_')}"]).resolve()) for n in names}
+
+
+def run(side, n, program):
+    out = work / f"{n}.{side}.txt"
+    cwd = work / side / "crates/modules" / MODULE[n.split("-")[0]]
+    out.unlink(missing_ok=True)
+    r = sh(program, cwd=cwd, env={**env, "OUT": str(out)}, log=work / f"{n}.{side}.log")
+    return r.returncode == 0 and out.exists()
+
+
+work.mkdir(parents=True, exist_ok=True)
+with ThreadPoolExecutor(2) as two:
+    a, b = two.submit(build, "old", old), two.submit(build, "new", new)
+    programs = {"old": a.result(), "new": b.result()}
+sha = lambda p: hashlib.sha256(Path(p).read_bytes()).hexdigest()
+jobs = [(s, n) for n in names for s in ("old", "new")]
+with ThreadPoolExecutor(max(2, (os.cpu_count() or 4) // 2)) as pool:
+    ran = dict(zip(jobs, pool.map(lambda j: run(j[0], j[1], programs[j[0]][j[1]]), jobs)))
+bad = False
+for side, commit in (("old", old), ("new", new)):
+    print(side, commit, sh("git", "log", "-1", "--format=%h %s", cwd=work / side).stdout.strip())
+for n in names:
+    x, y = sha(programs["old"][n]), sha(programs["new"][n])
+    if x == y:
+        sys.exit(f"STOP: {n}: both programs are the same file, {x}")
+    if not (ran["old", n] and ran["new", n]):
+        bad = True
+        print(f"{n}: DID NOT FINISH, see {work}/{n}.*.log")
+        continue
+    r = sh(sys.executable, str(HERE / "compare.py"), str(work / f"{n}.old.txt"), str(work / f"{n}.new.txt"), "20")
+    (work / f"{n}.diff").write_text(r.stdout)
+    bad |= r.returncode != 0
+    print(f"{n}: {r.stdout.splitlines()[0]} | old {x[:16]} new {y[:16]}")
+sys.exit(1 if bad else 0)

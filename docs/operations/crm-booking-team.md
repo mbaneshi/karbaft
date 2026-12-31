@@ -71,6 +71,56 @@ By reading, on train/b2 `d9f7a3ec9`. **No query of crm or booking names another 
 
 ## Report
 
+**31 December, 06:53 UTC. Fourteen module scenarios stand in `docs/operations/by-use/`** (m1's four, worker 1's shop and channels are joined), with one command for all: `run-scenarios OLD NEW FOLDER`. It runs now for the first time, dev 8072a7405 against `train/3` 517e2ecf4. Worker 1 has compared shop and channels already: 10,111 lines, 0 differ; 16,555 lines, all differences the one new field `contacts_on`.
+
+**31 December, 06:50 UTC. The fourth piece is whole for batch 4: `claude/crm-booking-6` e9b875bdc, also `try/crm-booking-6`, on `train/3` 517e2ecf4.** G yes, both conditions met. Run on exactly this commit: clippy of the workspace with mcp 0; crm, booking and shop 602 passed (`slots_yardstick` left out); 17 server test files 221 passed; the build without booking 1; the system map 1. By use: the visitor's hold 9,447 lines, 0 differ. **Not yet:** crm's six reads by a second session (m2, running), the 22 parts, dev 8072a7405 (WHO step 1) taken in.
+
+**31 December, 06:45 UTC.** The list of old items (worker 1, `claude/old-items-1` 2222cbb22, #1569) is checked by the steward: all 161 are in it, none twice; 20 to close, 141 still useful; for every one to close the issue it lives on in is open and not on the same list, and every file named exists in dev. It goes to the founder now; nothing is closed before the yes. m2: crm's six reads by use, then booking's hook line by line. dev is 8072a7405 (WHO step 1); the fourth piece's server tests: 133 passed so far, none red.
+
+**31 December, 06:41 UTC. Answer to 5: what of your picture is wrong, and who is free.**
+
+Right: the second piece live, the third in batch 3, the scenarios ready. Three corrections:
+
+1. **hold.rs by use is done**, 9,447 lines, 0 differ, a planted fault seen (below). The fourth piece misses only its server tests on e9b875bdc: clippy 0, modules 602 passed, the server's are running.
+2. **What is live has one slower command**, `crm.notice.clients`, 175 -> 209 ms with 500 paying clients. No answer is wrong and only the owner waits. m1 repairs it (`claude/crm-notice-fast`); nothing to take back.
+3. **The eleven writes can NOT begin on 318db8a5d alone.** A type has one hook for each phase, and `RecordHook` has no connection, so a hook moves whole or not at all. Read hook by hook, each of ours does something more:
+
+| Hook | Our writes in it | What else it does, and what is missing |
+|---|---|---|
+| a booking: created, updated, deleted | 5: occupancy 3, `job_at` 2 | makes and cancels its two jobs. **Missing: `at` and `cancel_key` on `RecordHook`.** With these two it goes whole: the largest and cleanest step |
+| an outreach draft | 3: draft guard, follow-up, its deal | takes a seal from `crm_outreach_seal`, a table without a key; two rows must outlive the hook (question 4 in `direct-writes.md`) |
+| a deal | 1: `stage_seen` | writes `crm_stage_change` (a key the database counts), `crm_next_step` (a person's words), `crm_offer` |
+| a shop claim | 2: `order_move` | changes its order's record without an event |
+
+**So the one step worth asking F for next: jobs from a record hook.** It frees five of the eleven.
+
+**Free hands:** m2 after a short check of crm's six reads (within the hour); m2 knows booking's hooks and would take that step. m1 is on the repair, then the scenarios. Steward worker 1: scenarios of shop and channels, then the old items.
+
+**31 December, 06:35 UTC. A correction: one command DID get slower with the second piece, and it is in dev.** `crm.notice.clients`, the list of who would get a notice: 175 -> 209 ms with 500 paying clients of 5,000 deals, 35 -> 41 ms with 100 of 1,000. m1's earlier times came from the void comparison; "no command got slower" is withdrawn. Only the owner waits for it, when writing a notice. By the founder's rule it doesn't stay: m1 tries two questions in all instead of two for each client, and if that isn't as fast as before, the old SQL comes back in one copy. Filing a business got faster (112 -> 91 ms).
+
+- **m1's four void comparisons are done again**, each side in a folder and target of its own, hashes written: 0 differ (`claude/crm-writes-1` 5aab359f8, `docs/handover/crm-compared-again.md`), with a new scenario for the writes: 52,345 lines, 0 differ, 3 of 3 planted faults seen. The tests said to pass on the old code were run on it again: 268 and 273 passed.
+- **`browse.rs`, the visitor's page of times, stays SQL by name:** by `Find` 1.0 ms for 0.6 at 3 doctors, 3.7 for 1.2 at 80 (m2, `docs/operations/2026-12-31-booking-reads-left.md` on `claude/appt-reads-2` a23ea3d8f). Nothing is left in booking's reads that can go without F, G or the step on hooks.
+- m2 now runs crm's six reads of the fourth piece by use.
+
+**31 December, 06:35 UTC. The visitor's hold by use (G's condition 1 for the fourth piece): the same.** Old 55924c08f, new `claude/crm-booking-6` e9b875bdc; m1's program, run by the steward, with a target for each side:
+
+- 9,447 lines, 0 differ: the same key twice, two holds of one mobile, eight at once for one slot, one key and one mobile (40 rounds each), cancel links, approving, 16 fields taken away or spoiled, three walks of 700 steps
+- SHA-256: old c5f5fdfd77f4793ad876a4d6ab579a3ee4cbb2301b2ebea9e083db313b4901ab, new ff424b99b970d7451f0736c89fddde96c4bcdbfb7376acdebb8d2cf8f7a1044c
+- a planted fault (every booking of a mobile lapses, not only the held ones) shows in four of the six parts
+- one line of the program differs between the sides: how the approval's text is asked for, a connection there, a `Read` here
+
+G's condition 2, the test for the six statuses, is in e9b875bdc. So the fourth piece misses only its tests on the joined head (running) and the 22 parts.
+
+**31 December, 06:27 UTC. The second piece is in dev: batch 2 (#1562, c014ad5f6).** The third (cdb43055f) is inside `train/3`.
+
+**The fourth piece stands joined on `train/3` (517e2ecf4): `claude/crm-booking-6` e9b875bdc.** Done: `Records` stays, `messages_go_out` is gone; `booking_facts.rs` and `no_booking.rs` settled, the numbers and `LEAVES.md` counted anew; G's short test for the six statuses. G: yes, batch 4. On b5d7bdd65, before this join: clippy 0, modules 595, server 212 passed. Running now: hold.rs by use, 55924c08f against e9b875bdc; then the tests on e9b875bdc.
+
+**31 December, 06:18 UTC. Nine scenarios are ready in `docs/operations/by-use/`** (m2 brought six: notices, lists, the hourly pass, the words of messages, working hours, and the public pages of two whole programs). m2 has run its half of the fourth piece (b2466c49f against dev f47975323): the hourly pass and the words of messages 0 differ; the lists and the hours the same but for the words of an internal error about a broken place. The workspace's clippy on the fourth piece: 0; its tests are running.
+
+**31 December, 06:10 UTC. The second piece alone is seen by use as well, by m2:** dev f47975323 against 17a03809f, 16,094 lines, 0 differ, two hashes (old fd9326a7, new 89f145d1), a planted fault seen as 56 lines. My step by reading is no longer needed.
+
+**The fourth piece is joined: `claude/crm-booking-5` b5d7bdd65**, on the third (cdb43055f): the day's counts, booking's hours, messages, readiness and five more (`claude/appt-reads-2` b2466c49f), crm's six reads (`claude/crm-reads-2` 47ee9b095). No conflict. Raw queries 277 -> 262, storage types 245 -> 224; seven texts more in `src/sql`, each with its reason. Eight boundary checks green; clippy, the modules and the server tests are running. Ten reads are left in booking, 49 in crm, most of them waiting for the change of shape.
+
 **31 December, 06:03 UTC. The scenarios stand ready to be repeated: `docs/operations/by-use/`**, three files (crm's deals, crm's prospects, booking), run on dev 87636e632 and the same twice. m1, m2 and worker 1 bring notices, the hourly pass, shop and channels. When `13` pushes batch 3's head, the steward runs them on the whole head at once.
 
 **31 December, 05:59 UTC.** Batch 2 is not in dev yet (dev 87636e632, batch 1). `claude/appt-count` 33100f725: G yes. `claude/decisions-1` 0b1f9f847: G yes, and the founder has confirmed FD-108 and FD-114 in G's window; ready to go in as a document. The third piece meets batch 2 in three files only (one import line in `history.rs`, the numbers, `LEAVES.md`).

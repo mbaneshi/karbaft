@@ -14,11 +14,23 @@ One batch, one comparison: the same scenarios run on dev (old) and on the whole 
 | `booking-hours.rs.txt` | appointments | the working hours read, checked and set | ready |
 | `booking-slots.rs.txt` | appointments | the free times a visitor sees, holds and staff bookings on them, 3 to 80 doctors, fields missing; prints times (run it with `--release` for those) | ready |
 | `booking-pages.py` | two whole programs | the public pages, the brief, onboarding, tasks and cards over HTTP; its use stands at its top | ready |
-| booking, the hourly pass and the reads | appointments | reminders over hours; same key, same mobile, eight at once | from m1 |
-| shop, channels | shop, channels | orders, claims, stock; what is sent | from steward worker 1 |
+| `booking-hours-pass.rs.txt` | appointments | the hourly pass over 72 hours; 120 changes between passes; broken rows; 7,000 bookings; 40 s | ready (m1) |
+| `booking-holds.rs.txt` | appointments | one key twice, two holds of a mobile, lapsed holds, eight at once, cancel links, approving, 16 fields spoiled, three random walks; 3 min. From `claude/crm-booking-5` on, line 100 reads `self.s.read_as("appointments").await` | ready (m1) |
+| `crm-side-tables.rs.txt` | crm | notices sent, fed and stopped, reminders, drafts and deals deleted, a "no" between them; every side table whole; 10 s | ready (m1) |
+| `crm-reads.rs.txt` | crm | the first message, a reply logged, the settings, "not suitable", the waiting drafts; fields and whole rows spoiled; 20 s | ready (m1) |
+| `shop.rs.txt` | shop | orders, claims, notes, the number counter, stock, purchase requests, over-long values | ready (worker 1) |
+| `channels.rs.txt` | channels | sending and answering by SMS and Bale, every refusal, read and unread | ready (worker 1) |
 | content | content | the plan: `../2026-12-31-content-plan-compare/` is another form, over HTTP | to be brought here |
 
-## How a file runs
+## All of them at once
+
+```bash
+docs/operations/by-use/run-scenarios <old commit> <new commit> <an empty folder>
+```
+
+It builds both sides apart, prints both SHA-256 of every scenario, stops when they are the same, and says how many lines differ. A name at the end runs that one alone; `--keep` leaves the two checkouts as they are, for a planted fault. `scripts/by-use` (steward worker 2) is its brother for two whole programs over HTTP: `booking-pages.py` runs under it.
+
+## How a file runs by itself
 
 It is a test of its module: copy it to `crates/modules/<module>/tests/by_use_tmp.rs` in BOTH checkouts, then in each:
 
@@ -37,8 +49,6 @@ sha256sum <the program named in the line "Running tests/by_use_tmp.rs">
 ```bash
 python3 docs/operations/by-use/compare.py old.txt new.txt 9
 ```
-
-`scripts/by-use` (steward worker 2) takes these steps over when it is there.
 
 ## What makes a result count
 
