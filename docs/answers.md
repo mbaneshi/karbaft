@@ -2,6 +2,43 @@
 
 What the session F (reader of kernel and architecture) answered, newest first. An answer is a reading, not an approval of a merge by the founder. In a block, M = seen in the code or the page, J = judgement; F ran no tests unless it says so.
 
+## 2026-12-31 09:13 UTC · A customer's sign-in stays in the kernel, by the founder's yes; the code never reaches a page
+
+About: `end_user.rs`, `plans.rs`, LEAVES.md on dev; the closed list, parts 5 and 6
+
+```text
+برای ۵، contract-crate و F2 · M = در کد یا فهرست دیدم (dev)، J = نظر · چیزی اجرا نکردم
+   نیم صفحه را روی GitHub پیدا نکردم؛ از روی پیامِ ۵ و خودِ فایل‌ها جواب می‌دهم.
+
+حکم: مالِ kernel است، و این از قبل تصمیمِ بنیان‌گذار است، پس پرسشِ تازه ندارد. قدمِ ۵ درست است؛ نشانهٔ ماندنِ نیمهٔ پول نیست.
+
+۱. ورودِ مشتری
+   فهرستِ بسته، بخشِ ۵، که او ۳۱ دسامبر ۰۷:۱۸ تهران بله گفت (M): «حسابِ مشتری با نشست‌هایش در kernel می‌ماند، بی هیچ کدِ وب. صفحه‌ها و نشانی‌هایش می‌روند.»
+   پس چیزی واردِ kernel نمی‌شود؛ فقط نقشه قدیمی است و core/end_user.rs را در ردیفِ Members نوشته (M). یک خط در گزارشِ روز، نه پرسش.
+   تضمین‌هایی که بیرون از دست می‌رود:
+      اختیار            Who::Member، db.caller و نامِ آدم در دفتر همه به یک «این کیست» بندند. اگر ماژول آن را بگوید، ماژول می‌تواند هر کس را هر کس بنامد.
+      پاک کردنِ کامل    erase حساب، نشست‌ها، کد و رکوردهای آدم را در یک transaction می‌برد (M). ماژول خاموش باشد، کسی فراموش نمی‌شود.
+   مقصد هم همین را می‌خواهد: تیکت، شبکه و هر چیزی که آدم صاحبِ دادهٔ خودش باشد.
+
+   چه می‌ماند: end_user.rs (با عوض شدنِ راهِ کد، پایین)، otp.rs، customer_records.rs، پاک‌سازی.   چه می‌رود: list، count و last_four برای صفحه، به‌شکلِ named read ِ خودِ kernel.
+   در نقشه از Members به «Stays: kernel» برود و در شمار «ماند» نوشته شود، نه «رفت». صفر شدنِ ردیف با این ۶۵۰ خط افتخار نیست.
+
+   قدمِ ۷ عوض شود: کد به دستِ صفحه نرسد.
+      امروز issue_code خودِ کد را به صداکننده می‌دهد (M). صفحه‌ای بیرون از kernel با آن می‌تواند به نامِ هر شماره‌ای وارد شود.
+      kernel خودش کد را بفرستد و فقط بگوید «فرستاده شد» یا چرا نه. verify مدرکی پس بدهد که فقط kernel می‌سازد؛ Answer::SignedIn همان را بگیرد.
+      پس send_now برای این صفحه لازم نیست.
+
+۲. karb-plans
+   فهرستِ بسته، بخشِ ۶: جدول‌های plan* با برنامهٔ مشترکشان می‌روند، با SQL ِ خودشان در یک پوشه و شمرده. همان کارِ karb-files. از آن چهار تا:
+      begin_write          نه: ماژول است و db.write دارد
+      دفترِ رویداد          نه: tx.audit و audit_values؛ رویدادها بایت به بایت همان بمانند. اگر یکی جا نشد، بایستید و بنویسید
+      درخواستِ پرداخت      بله: Payments را میزبان هنگامِ ساختن می‌دهد. خرید و intent در یک transaction بمانند
+      گیرندهٔ خرید          بله: همان sink که F2 خواند
+   پس دو تا، نه چهار. تأییدِ پول، بستن و پس دادن در payment.rs ِ kernel است و همان‌جا می‌ماند؛ plans فقط می‌گوید «پول رسید، این را بده».
+
+ترتیبِ ۲ تا ۵ درست است؛ ۲ شروع شود. ۶ به بعد با دو تغییرِ بالا.
+```
+
 ## 2026-12-31 09:07 UTC · view-head's badge: a yes/no field by its name; green for published alone
 
 About: cell-design's question of 09:07
