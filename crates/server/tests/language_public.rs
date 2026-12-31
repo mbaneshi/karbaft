@@ -1906,3 +1906,82 @@ async fn a_translation_of_a_post_written_in_a_third_language_is_no_blog() {
     assert!(!karb_server::language::has_translated_post(&state, karb_core::text::Lang::En).await);
     assert!(karb_server::language::has_translated_post(&state, karb_core::text::Lang::Ar).await);
 }
+
+/// The menu of a second language reads only the title of each translation: a
+/// long page is listed like a short one, one translated without a title keeps
+/// its own, and a row that cannot be read leaves only its page out.
+#[tokio::test]
+async fn the_menu_takes_a_title_from_long_and_broken_translations() {
+    let (app, state, cookie, _dir) = persian_site().await;
+    let long = "متن بلند ".repeat(20_000);
+    let block = |id: &str| json!([{"id": id, "type": "text", "props": {"markdown": long}}]);
+    create_page(&app, &cookie, "long", "بلند", block("l1")).await;
+    create_page(&app, &cookie, "broken", "خراب", block("b1")).await;
+    run(
+        &state,
+        "settings.update",
+        json!({"group": "languages", "version": 0, "value": {"base": "fa", "enabled": ["en"]}}),
+    )
+    .await;
+    run(
+        &state,
+        "settings.update",
+        json!({"group": "site", "version": 0, "value": {"name": "فرزانیکا", "tagline": "",
+               "primary_color": "#16235A", "show_tagline": true}}),
+    )
+    .await;
+    translate(
+        &state,
+        ("settings", "site"),
+        json!({"name": "Farzanica"}),
+        true,
+    )
+    .await;
+    // The menu stays the automatic one: a language needs the row, even empty.
+    translate(&state, ("settings", "chrome"), json!({}), true).await;
+    let words = "long words ".repeat(20_000);
+    let pages = [
+        (
+            "home",
+            json!({"title": "Home", "block:h1/title": "Office", "block:h1/subtitle": "s",
+                   "block:t1/markdown": "t"}),
+        ),
+        (
+            "about",
+            json!({"title": "About", "block:t2/markdown": "us"}),
+        ),
+        (
+            "long",
+            json!({"title": "Long page", "block:l1/markdown": words}),
+        ),
+        (
+            "broken",
+            json!({"title": "Broken", "block:b1/markdown": "x"}),
+        ),
+    ];
+    for (slug, fields) in pages {
+        let id = page_id(&state, slug).await;
+        translate(&state, ("page", &id), fields, true).await;
+    }
+    let about = page_id(&state, "about").await;
+    sqlx::query("UPDATE translation SET data = json_remove(data, '$.title') WHERE target_id = ?")
+        .bind(&about)
+        .execute(&state.pool)
+        .await
+        .unwrap();
+    let broken = page_id(&state, "broken").await;
+    sqlx::query("UPDATE translation SET data = '{' WHERE target_id = ?")
+        .bind(&broken)
+        .execute(&state.pool)
+        .await
+        .unwrap();
+
+    let (status, body) = get(&app, "/en").await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(
+        body.contains(r#"<a href="/en/long">Long page</a>"#),
+        "{body}"
+    );
+    assert!(body.contains(r#"<a href="/en/about">درباره</a>"#), "{body}");
+    assert!(!body.contains(r#"href="/en/broken""#), "{body}");
+}

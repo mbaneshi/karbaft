@@ -4,7 +4,7 @@
 use crate::api::auth::CurrentUser;
 use crate::app::AppState;
 use crate::app_mounts::none_match;
-use crate::end_users::Subject;
+use crate::end_users::{MaybeSubject, Subject};
 use crate::forms::too_many;
 use crate::limiter::ClientKey;
 use crate::module_pages::{on_this_site, see};
@@ -31,8 +31,7 @@ use karb_core::{
 use karb_visits::analytics::Visit;
 use minijinja::{Value, context};
 use std::borrow::Cow;
-use std::collections::BTreeMap;
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::{Arc, RwLock};
 use std::time::Duration;
@@ -58,6 +57,7 @@ pub fn mount(state: &AppState, mut app: Router<AppState>) -> anyhow::Result<Rout
             None => free(&app, route).map_err(refused)?,
         }
         let member = matches!(address.who, Who::Member(_));
+        let may_be = matches!(address.who, Who::MaybeMember(_));
         if let Some(page) = address.page {
             let routes = crate::module_pages::routes(&module, &address, page);
             let merged = catch_unwind(AssertUnwindSafe(move || app.merge(routes)));
@@ -87,6 +87,9 @@ pub fn mount(state: &AppState, mut app: Router<AppState>) -> anyhow::Result<Rout
         // What a customer is told is theirs alone, declared or not.
         if private || member {
             one = one.layer(map_response(crate::module_pages::private));
+        } else if may_be {
+            // The answer hangs on who asked, refusals and faults too.
+            one = one.layer(map_response(not_kept));
         }
         let merged = catch_unwind(AssertUnwindSafe(move || app.merge(one)));
         app = merged.map_err(refused)?;
@@ -98,7 +101,7 @@ pub fn mount(state: &AppState, mut app: Router<AppState>) -> anyhow::Result<Rout
 /// a visitor is out of everyone else's reach by it.
 fn rights_apart(all: &[(&str, &Declared)]) -> anyhow::Result<()> {
     for (_, member) in all {
-        let Who::Member(right) = member.who else {
+        let (Who::Member(right) | Who::MaybeMember(right)) = member.who else {
             continue;
         };
         let path = member.path;
@@ -150,7 +153,7 @@ fn said(at: &Declared) -> Result<(), &'static str> {
     if at.who == Who::Anyone && !(reads && bare) {
         return Err("is for anyone, who changes nothing but by a page's form");
     }
-    let member = matches!(at.who, Who::Member(_));
+    let member = matches!(at.who, Who::Member(_) | Who::MaybeMember(_));
     // A customer writes by POST, never by opening a link.
     if member && !at.writes_on_get().is_empty() {
         return Err("is a customer's address, which writes nothing on a GET");
@@ -251,6 +254,12 @@ async fn caller(
             member = Some(subject.map_err(IntoResponse::into_response)?.0);
             None
         }
+        // The same session, when there is one.
+        Who::MaybeMember(_) => {
+            let subject = MaybeSubject::from_request_parts(parts, state).await;
+            member = subject.map_err(IntoResponse::into_response)?.0;
+            None
+        }
     };
     let params = RawPathParams::from_request_parts(parts, state).await;
     let params = params.map_err(IntoResponse::into_response)?;
@@ -262,10 +271,12 @@ async fn caller(
         // public address answers everyone alike.
         return Err(match who {
             Who::Person(_) | Who::Staff | Who::Key => Problem::module_disabled().into_response(),
-            Who::Visitor(_) | Who::Anyone | Who::Member(_) => match is_api(parts.uri.path()) {
-                true => nothing_here(),
-                false => not_found(state).await,
-            },
+            Who::Visitor(_) | Who::Anyone | Who::Member(_) | Who::MaybeMember(_) => {
+                match is_api(parts.uri.path()) {
+                    true => nothing_here(),
+                    false => not_found(state).await,
+                }
+            }
         });
     }
     match (who, person) {
@@ -285,6 +296,14 @@ async fn caller(
             let actor = match member {
                 Some(id) => end_user::actor(&id, right),
                 None => Actor::visitor(right),
+            };
+            Ok((actor, params))
+        }
+        // Nobody signed in holds no right.
+        (Who::MaybeMember(right), _) => {
+            let actor = match member {
+                Some(id) => end_user::actor(&id, vec![right.to_owned()]),
+                None => Actor::visitor(Vec::new()),
             };
             Ok((actor, params))
         }
@@ -328,7 +347,7 @@ fn one_of_each(uri: &Uri) -> Result<BTreeMap<String, String>, FieldErrors> {
 fn staffs(who: Who) -> bool {
     match who {
         Who::Person(_) | Who::Staff => true,
-        Who::Visitor(_) | Who::Anyone | Who::Member(_) | Who::Key => false,
+        Who::Visitor(_) | Who::Anyone | Who::Member(_) | Who::MaybeMember(_) | Who::Key => false,
     }
 }
 
@@ -342,9 +361,16 @@ fn only_reads(who: Who, method: &Method, writes_on_get: &[&str]) -> bool {
 /// caller does not compile until it is said here.
 fn one_callers_own(who: Who) -> bool {
     match who {
-        Who::Person(_) | Who::Staff | Who::Member(_) | Who::Key => true,
+        Who::Person(_) | Who::Staff | Who::Member(_) | Who::MaybeMember(_) | Who::Key => true,
         Who::Visitor(_) | Who::Anyone => false,
     }
+}
+
+/// Never kept by anyone on the way.
+async fn not_kept(mut res: Response) -> Response {
+    let none = HeaderValue::from_static("no-store");
+    res.headers_mut().insert(header::CACHE_CONTROL, none);
+    res
 }
 
 /// One caller's data is never kept by anyone on the way.
@@ -402,6 +428,10 @@ pub(crate) fn drawn(status: u16) -> Option<StatusCode> {
     page_status(status).then(|| StatusCode::from_u16(status).ok())?
 }
 
+/// The templates a site may already have its own copy of: their data stands at
+/// the top too, under the names it had. The list does not grow (F).
+const OWN_COPIES: [&str; 3] = ["plans.html", "receipt.html", "notice.html"];
+
 /// A module's page in the site's frame: its template, its data, and where the
 /// template is told it is.
 async fn draw(
@@ -411,10 +441,22 @@ async fn draw(
     status: StatusCode,
     (template, data, path): (&'static str, serde_json::Value, &str),
 ) -> Response {
+    let own = OWN_COPIES.contains(&template);
+    let taken = ["site", "theme", "data"];
+    if own && let Some(name) = taken.iter().find(|n| data.get(n).is_some()) {
+        let why = format!("{name} is a name of the frame");
+        return server_error(state, template, &why);
+    }
     let data = Value::from(minijinja::value::Serde(&data));
     let (site, theme) = base_ctx(state).await;
-    let page = context! { path };
-    let ctx = context! { site, theme, data, page, sent => false };
+    let ctx = match own {
+        // Their values by name, as a site's own copy has them.
+        true => {
+            let top = data.clone();
+            context! { site, theme, data, ..top }
+        }
+        false => context! { site, theme, data, page => context! { path }, sent => false },
+    };
     match state.renderer.render(template, ctx) {
         // A page anyone may open counts as one of the site's pages.
         Ok(html) if at.who == Who::Anyone => {
@@ -501,7 +543,11 @@ async fn serve(state: AppState, module: &str, at: &Declared, request: Request) -
             data,
             path,
         }) => {
-            let Some(status) = drawn(status) else {
+            // 401 asks a browser for nothing without a challenge, and only
+            // the page for a customer who may be signed in says it.
+            let asks = matches!(at.who, Who::MaybeMember(_)) && status == 401;
+            let asks = asks.then_some(StatusCode::UNAUTHORIZED);
+            let Some(status) = asks.or_else(|| drawn(status)) else {
                 return server_error(&state, what, &format!("{status} is no page's status"));
             };
             draw(&state, at, &mut parts, status, (template, data, path)).await

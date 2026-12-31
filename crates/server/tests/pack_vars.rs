@@ -252,7 +252,7 @@ fn professional_pack_names_the_business() {
 #[tokio::test]
 async fn a_demo_is_named_after_the_business() {
     karb_server::brand::install_own().unwrap();
-    use karb_core::settings::site::SiteSettings;
+    use karb_pages::settings::site::SiteSettings;
     let dir = vars_pack();
     let p = pack::load(dir.path().to_str().unwrap()).unwrap();
     assert!(p.site.is_none(), "the test pack has no `site` of its own");

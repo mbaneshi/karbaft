@@ -1,8 +1,6 @@
 //! The frame of a page: the look, the header and footer, the menu, the not-found
 //! page and the reads of a stored page.
 
-use super::*;
-use crate::phone_ui::PhoneSettings;
 use crate::{
     app::AppState,
     booking::BookingQuery,
@@ -12,10 +10,12 @@ use axum::{
     http::StatusCode,
     response::{Html, IntoResponse, Response},
 };
-use karb_core::settings::site::SiteSettings;
-use karb_core::site::{
-    ChromeSettings, Page, block_def, node::Node, props_valid, theme::ThemeSettings,
+use karb_core::site::{Page, theme::ThemeSettings};
+use karb_pages::settings::{
+    chrome::{ChromeSettings, MenuItem},
+    site::SiteSettings,
 };
+use karb_public::chrome::{Chrome, render_chrome};
 use minijinja::{Value, context, value::Serde};
 use serde::Deserialize;
 use std::collections::BTreeMap;
@@ -130,32 +130,31 @@ pub(super) async fn base_ctx_of(
     site_draft: Option<&SiteSettings>,
     pl: &PageLang,
 ) -> (Value, Value) {
-    let published = published_pages(state).await;
+    let lang = (!pl.prefix.is_empty()).then_some(pl.lang);
+    let stored = stored(state, lang).await;
     // The privacy notice is linked only once the owner has published it:
     // until then the address answers "not found".
-    let privacy_page = published.iter().any(|(slug, _)| slug == "privacy");
-    let nav_pages = menu_pages(published);
+    let privacy_page = stored.privacy;
     // A second language lists only the pages it has, under its own address.
     let nav_pages: Vec<Value> = if pl.prefix.is_empty() {
-        nav_pages
+        menu_pages(stored.pages)
     } else {
-        language::nav_pages(state, pl.lang, &nav_pages)
-            .await
+        stored
+            .pages
             .into_iter()
             .map(|(slug, title)| {
                 context! { slug => format!("{}/{slug}", pl.prefix.trim_start_matches('/')), title => title }
             })
             .collect()
     };
-    let has_posts = if pl.prefix.is_empty() {
-        has_published_post(state).await
-    } else {
-        language::has_translated_post(state, pl.lang).await
-    };
+    let has_posts = stored.posts;
     let blog_href = format!("{}/blog", pl.prefix);
     let mut chrome = match &pl.chrome {
         Some(c) => c.clone(),
-        None => chrome(state).await,
+        None => stored
+            .chrome
+            .and_then(|v| serde_json::from_value::<ChromeSettings>(v).ok())
+            .unwrap_or_default(),
     };
     // No menu leads to a page that is not open yet.
     let closed = crate::readiness::closed_addresses(state).await;
@@ -175,7 +174,11 @@ pub(super) async fn base_ctx_of(
         .collect();
     let site_info = match (site_draft, &pl.site) {
         (Some(s), _) | (None, Some(s)) => Value::from(Serde(s)),
-        (None, None) => Value::from(Serde(&*state.live.site())),
+        // A row that cannot be read leaves the last good one standing.
+        (None, None) => match stored.site.and_then(|v| serde_json::from_value(v).ok()) {
+            Some(s) => Value::from(Serde::<SiteSettings>(s)),
+            None => Value::from(Serde(&*state.live.site())),
+        },
     };
     let alternates: Vec<Value> = pl
         .alternates
@@ -211,26 +214,32 @@ pub(super) async fn base_ctx_of(
         member_login => state.end_users.enabled() && state.end_users.sms_ready(),
         ..site_info
     };
-    let phone = state
-        .settings
-        .get_typed::<PhoneSettings>()
-        .await
-        .unwrap_or_else(|e| {
-            tracing::warn!(error = %e, "phone settings unreadable; the features stay off");
-            PhoneSettings::default()
-        });
+    let phone = stored.phone;
     let stay = seen.stay;
+    let pairs = |items: &[MenuItem]| -> Vec<(String, String)> {
+        items
+            .iter()
+            .map(|m| (m.label.clone(), m.href.clone()))
+            .collect()
+    };
+    let (header_block, footer_block) = (chrome.header_block(), chrome.footer_block());
+    let (menu, footer_links) = (pairs(&chrome.menu), pairs(&chrome.footer_links));
     let (header, footer) = render_chrome(
-        state,
+        &state.renderer,
         (phone.fold_menu, stay),
-        &chrome,
+        Chrome {
+            header: &header_block,
+            footer: &footer_block,
+            menu: &menu,
+            footer_links: &footer_links,
+        },
         &site_info,
         &nav_pages,
         (has_posts, &blog_href),
         on_sale.then(|| format!("{}/products", pl.prefix)),
         pl.lang,
     );
-    let bar = phone.bar(&pl.prefix, pl.lang);
+    let bar = crate::phone_ui::bar(&phone, &pl.prefix, pl.lang);
     let site = context! {
         bar => bar,
         fold => phone.fold_menu,
@@ -287,165 +296,17 @@ pub(super) async fn base_ctx_of(
     (site, theme)
 }
 
-async fn chrome(state: &AppState) -> ChromeSettings {
-    state
-        .settings
-        .get_typed::<ChromeSettings>()
-        .await
-        .unwrap_or_else(|e| {
-            tracing::warn!(error = %e, "chrome settings unreadable; using defaults");
-            ChromeSettings::default()
-        })
-}
-
-/// The menu the header shows: the owner's items, or the automatic one
-/// (published pages, then the store once a product is on sale and the blog
-/// once it has a published post: a link to an empty list only makes a new
-/// site look unfinished).
-fn menu_items(
-    chrome: &ChromeSettings,
-    nav_pages: &[Value],
-    blog: (bool, &str),
-    store: Option<String>,
-    lang: karb_core::text::Lang,
-) -> Vec<Value> {
-    let (has_posts, blog_href) = blog;
-    if !chrome.menu.is_empty() {
-        return chrome
-            .menu
-            .iter()
-            .map(|m| context! { label => &m.label, href => &m.href })
-            .collect();
-    }
-    nav_pages
-        .iter()
-        .map(|p| {
-            let slug = p
-                .get_attr("slug")
-                .ok()
-                .map(|s| s.to_string())
-                .unwrap_or_default();
-            context! { label => p.get_attr("title").ok(), href => format!("/{slug}") }
-        })
-        .chain(store.map(
-            |href| context! { label => crate::wording::t(lang, "nav_products"), href => href },
-        ))
-        .chain(
-            has_posts
-                .then(|| context! { label => crate::wording::t(lang, "blog"), href => blog_href }),
-        )
-        .collect()
-}
-
-/// Renders one chrome slot; `None` (the theme's built-in fallback) when the
-/// block cannot render.
-fn render_slot(state: &AppState, slot: &Node, extra: Value) -> Option<Value> {
-    let def = block_def(&slot.type_)?;
-    if props_valid(&slot.type_, &slot.props) != Some(true) {
-        tracing::warn!(slot = slot.type_, "chrome props invalid; built-in fallback");
-        return None;
-    }
-    let variant = def
-        .variant(slot.variant.as_deref())
-        .or_else(|| def.variant(None))?;
-    let ctx = context! {
-        block => context! { type => slot.type_.as_str(), variant => variant.id, props => Value::from(Serde(&slot.props)) },
-        ..extra
-    };
-    match state.renderer.render(variant.template, ctx) {
-        Ok(html) => Some(Value::from_safe_string(html)),
-        Err(e) => {
-            tracing::warn!(slot = slot.type_, error = %e, "chrome render failed; built-in fallback");
-            None
-        }
-    }
-}
-
-/// The header and footer slots as HTML (`site.header`, `site.footer`).
-#[allow(clippy::too_many_arguments)]
-fn render_chrome(
+/// What `pages.frame` says, in one snapshot.
+pub(crate) async fn stored(
     state: &AppState,
-    (fold, stay): (bool, bool),
-    chrome: &ChromeSettings,
-    site: &Value,
-    nav_pages: &[Value],
-    blog: (bool, &str),
-    store: Option<String>,
-    lang: karb_core::text::Lang,
-) -> (Option<Value>, Option<Value>) {
-    let menu = menu_items(chrome, nav_pages, blog, store, lang);
-    // The footer repeats the menu; the owner's footer links follow, minus
-    // any the menu already has.
-    let in_menu: Vec<String> = menu
-        .iter()
-        .filter_map(|m| m.get_attr("href").ok().map(|h| h.to_string()))
-        .collect();
-    let links: Vec<Value> = chrome
-        .footer_links
-        .iter()
-        .filter(|m| !in_menu.contains(&m.href))
-        .map(|m| context! { label => &m.label, href => &m.href })
-        .collect();
-    let header = render_slot(
-        state,
-        &chrome.header_block(),
-        context! { site => site.clone(), menu => menu.clone(), fold => fold, stay => stay },
-    );
-    let footer = render_slot(
-        state,
-        &chrome.footer_block(),
-        context! { site => site.clone(), menu => menu, links => links },
-    );
-    // Done here, on the finished slot, so that no theme has to remember it:
-    // a theme prints the owner's links and some of its own.
-    let published = site.get_attr("privacy_page").is_ok_and(|p| p.is_true());
-    let checked = |html: Value| match html.as_str() {
-        Some(h) if !published => Value::from_safe_string(without_privacy_links(h)),
-        _ => html,
-    };
-    (header.map(checked), footer.map(checked))
-}
-
-/// `html` without its links to the privacy notice of this site, in either
-/// language (`/privacy`, `/en/privacy`).
-fn without_privacy_links(html: &str) -> String {
-    let mut out = String::with_capacity(html.len());
-    let mut rest = html;
-    while let Some(at) = rest.find("<a ") {
-        let (before, from) = rest.split_at(at);
-        out.push_str(before);
-        let open = from.find('>').map_or(from.len(), |i| i + 1);
-        let end = from.find("</a>").map_or(from.len(), |i| i + 4);
-        if to_privacy(&from[..open]) {
-            rest = &from[end..];
-        } else {
-            out.push_str(&from[..open]);
-            rest = &from[open..];
+    lang: Option<karb_core::text::Lang>,
+) -> karb_public::Frame {
+    match state.modules.read("public", &state.read_pool).await {
+        Ok(mut read) => karb_public::frame(&mut read, lang).await,
+        Err(e) => {
+            tracing::warn!(error = ?e, "the frame of the page could not be read");
+            karb_public::Frame::default()
         }
-    }
-    out.push_str(rest);
-    out
-}
-
-/// Whether an `<a …>` tag's address is the privacy notice.
-fn to_privacy(tag: &str) -> bool {
-    let Some((_, value)) = tag.split_once(" href=") else {
-        return false;
-    };
-    let Some(quote) = value.chars().next().filter(|c| matches!(c, '"' | '\'')) else {
-        return false;
-    };
-    let href = value[1..].split(quote).next().unwrap_or_default();
-    // A theme may print an address escaped.
-    let href = href.replace("&#x2f;", "/");
-    let path = href.split(['?', '#']).next().unwrap_or_default();
-    let Some(path) = path.strip_prefix('/') else {
-        return false;
-    };
-    let path = path.strip_suffix('/').unwrap_or(path);
-    match path.split_once('/') {
-        None => path == "privacy",
-        Some((lang, page)) => lang.len() == 2 && page == "privacy",
     }
 }
 
@@ -466,37 +327,15 @@ pub(super) async fn not_found_in(state: &AppState, pl: &PageLang) -> Response {
 
 /// Published pages for the site menu (`site.nav_pages`): every page but the
 /// home page and the privacy notice (which the footer links), oldest first.
-///
-/// This runs for every public page, the 404 page included, so the database
-/// picks the slug, title and published flag out of each row. Loading the
-/// pages whole here made a site with long pages parse all of its content
-/// (tens of megabytes) for every visitor. The rules are those of
-/// `Page::lenient`: a slug that is text, a title that is text or else empty,
-/// published only when it is `true`; a row that is not JSON is skipped.
 pub(crate) async fn nav_pages(state: &AppState) -> Vec<Value> {
-    menu_pages(published_pages(state).await)
+    menu_pages(stored(state, None).await.pages)
 }
 
-fn menu_pages(published: Vec<(String, String)>) -> Vec<Value> {
-    published
+fn menu_pages(pages: Vec<(String, String)>) -> Vec<Value> {
+    pages
         .into_iter()
-        .filter(|(slug, _)| slug != "home" && slug != "privacy")
         .map(|(slug, title)| context! { slug => slug, title => title })
         .collect()
-}
-
-/// Whether the privacy notice is published, so a link to it leads somewhere.
-pub(super) async fn privacy_published(state: &AppState) -> bool {
-    sqlx::query_scalar(
-        "SELECT EXISTS (SELECT 1 FROM site_page
-         WHERE CASE WHEN json_valid(data)
-                    THEN json_extract(data, '$.slug') = 'privacy'
-                         AND json_type(data, '$.published') = 'true'
-                    ELSE 0 END)",
-    )
-    .fetch_one(&state.pool)
-    .await
-    .unwrap_or(false)
 }
 
 /// The business's own way to be reached, from its published pages: the
@@ -539,36 +378,19 @@ pub(crate) async fn business_contact(state: &AppState) -> Option<String> {
     }
 }
 
-/// Every published page, `(slug, title)`, oldest first.
-async fn published_pages(state: &AppState) -> Vec<(String, String)> {
-    let rows: Vec<(String, String)> = match sqlx::query_as(
-        "SELECT json_extract(data, '$.slug'),
-                CASE WHEN json_type(data, '$.title') = 'text'
-                     THEN json_extract(data, '$.title') ELSE '' END
-         FROM site_page
-         WHERE CASE WHEN json_valid(data)
-                    THEN json_type(data, '$.slug') = 'text'
-                         AND json_type(data, '$.published') = 'true'
-                    ELSE 0 END
-         ORDER BY created_at, id",
-    )
-    .fetch_all(&state.pool)
-    .await
-    {
-        Ok(rows) => rows,
-        Err(e) => {
-            tracing::warn!(error = %e, "menu pages failed to load");
-            return Vec::new();
-        }
-    };
-    rows
+pub(crate) async fn load_page(state: &AppState, slug: &str) -> anyhow::Result<Option<Page>> {
+    published_page(&state.pool, slug).await
 }
 
-pub(crate) async fn load_page(state: &AppState, slug: &str) -> anyhow::Result<Option<Page>> {
+/// [`load_page`] for who holds the database alone.
+pub(crate) async fn published_page(
+    pool: &sqlx::SqlitePool,
+    slug: &str,
+) -> anyhow::Result<Option<Page>> {
     let row: Option<(String,)> =
         sqlx::query_as("SELECT data FROM site_page WHERE json_extract(data, '$.slug') = ?")
             .bind(slug)
-            .fetch_optional(&state.pool)
+            .fetch_optional(pool)
             .await?;
     let Some((data,)) = row else { return Ok(None) };
     let v: serde_json::Value = serde_json::from_str(&data)?;
@@ -585,17 +407,4 @@ pub(crate) async fn load_page_by_id(state: &AppState, id: &str) -> anyhow::Resul
     let Some((data,)) = row else { return Ok(None) };
     let v: serde_json::Value = serde_json::from_str(&data)?;
     Ok(Page::lenient(&v))
-}
-
-#[cfg(test)]
-mod privacy_link_tests {
-    use super::without_privacy_links;
-
-    #[test]
-    fn only_links_to_this_sites_notice_are_taken_out() {
-        let kept = r##"<a href="/privacy-policy">a</a><a href="/blog/privacy">b</a><a href="https://example.com/privacy">c</a><a href="#">d</a><a>e</a>"##;
-        assert_eq!(without_privacy_links(kept), kept);
-        let gone = r#"<a href="/privacy">a</a><a class="x" href="/en/privacy/">b</a><a href='/privacy?x#y' rel="noopener"><bdi>c</bdi></a><a href="&#x2f;privacy">d</a>"#;
-        assert_eq!(without_privacy_links(&format!("<p>{gone}</p>")), "<p></p>");
-    }
 }

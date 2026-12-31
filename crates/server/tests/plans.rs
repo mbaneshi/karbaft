@@ -15,7 +15,7 @@ use axum::{
     Json, Router,
     body::Body,
     extract::State,
-    http::{HeaderMap, Request, Response, StatusCode, header},
+    http::{Request, Response, StatusCode, header},
     routing::post,
 };
 use http_body_util::BodyExt;
@@ -28,7 +28,6 @@ use karb_core::{
 };
 use karb_provider_zibal::{SANDBOX_MERCHANT, Zibal};
 use karb_server::app::{AppState, build_app_with};
-use karb_server::plans::SubjectSource;
 use serde_json::{Value, json};
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicI64, AtomicUsize, Ordering};
@@ -147,24 +146,13 @@ async fn sandbox() -> (url::Url, Sandbox) {
 
 // ------------------------------------------------- the site
 
-/// Test stand-in for end-user sign-in (#91): the subject is a header.
-struct HeaderSubject;
-
-#[async_trait]
-impl SubjectSource for HeaderSubject {
-    async fn subject(&self, headers: &HeaderMap) -> Option<String> {
-        headers
-            .get("x-test-subject")
-            .and_then(|v| v.to_str().ok())
-            .map(str::to_owned)
-    }
-}
-
 struct T {
     app: Router,
     state: AppState,
     gateway: Sandbox,
     cookie: String,
+    /// Whether buyers sign in by code; else `send` signs them in itself.
+    by_code: bool,
     _dir: tempfile::TempDir,
 }
 
@@ -190,26 +178,20 @@ async fn setup() -> T {
     setup_with(None).await
 }
 
-/// With `sms`, `[end_users]` is on and the buyer is whoever signs in;
-/// without it, the stub header source stands in for sign-in.
+/// With `sms`, the buyer signs in by code; without it, a request that names a
+/// subject in `x-test-subject` is given that customer's session.
 async fn setup_with(sms: Option<Arc<Sms>>) -> T {
     let dir = tempfile::tempdir().unwrap();
     let (base, gateway) = sandbox().await;
     let zibal = Zibal::new(SANDBOX_MERCHANT.into(), base, Duration::from_secs(5)).unwrap();
     let mut caps = Capabilities::default().with_payments(Arc::new(zibal));
     let mut config = Config::minimal(dir.path());
+    config.end_users = Some(EndUsersConfig::default());
     if let Some(sms) = &sms {
         caps = caps.with_sms(sms.clone());
-        config.end_users = Some(EndUsersConfig::default());
     }
     let modules: Vec<Box<dyn Module>> = vec![Box::new(SiteModule)];
     let (app, state) = build_app_with(config, modules, caps).await.unwrap();
-    if sms.is_none() {
-        assert!(state.plans.set_subjects(Arc::new(HeaderSubject)));
-    } else {
-        // Sign-in is attached already; a second source is refused.
-        assert!(!state.plans.set_subjects(Arc::new(HeaderSubject)));
-    }
     create_user(&state.pool, "admin", "pw-123456", "admin")
         .await
         .unwrap();
@@ -218,6 +200,7 @@ async fn setup_with(sms: Option<Arc<Sms>>) -> T {
         state,
         gateway,
         cookie: String::new(),
+        by_code: sms.is_some(),
         _dir: dir,
     };
     let res = send(
@@ -239,6 +222,32 @@ async fn setup_with(sms: Option<Arc<Sms>>) -> T {
     t
 }
 
+/// The cookie of `subject`, a customer of the site with a live session.
+async fn session(t: &T, subject: &str) -> String {
+    let token = format!("session-of-{subject}");
+    let at = "2026-12-07T09:00:00.000Z";
+    sqlx::query(
+        "INSERT OR IGNORE INTO end_user (id, phone, created_at, last_seen_at)
+         VALUES (?1, ?1, ?2, ?2)",
+    )
+    .bind(subject)
+    .bind(at)
+    .execute(&t.state.pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT OR IGNORE INTO end_user_session (token_hash, end_user_id, created_at, expires_at)
+         VALUES (?, ?, ?, '2099-01-01T00:00:00.000Z')",
+    )
+    .bind(karb_core::sdk::Secret::hash_of(&token))
+    .bind(subject)
+    .bind(at)
+    .execute(&t.state.pool)
+    .await
+    .unwrap();
+    format!("karb_member={token}")
+}
+
 async fn send(
     t: &T,
     method: &str,
@@ -248,7 +257,10 @@ async fn send(
 ) -> Response<Body> {
     let mut b = Request::builder().method(method).uri(uri);
     for (k, v) in headers {
-        b = b.header(*k, *v);
+        b = match *k {
+            "x-test-subject" if !t.by_code => b.header(header::COOKIE, session(t, v).await),
+            _ => b.header(*k, *v),
+        };
     }
     let req = match body {
         Some(v) => b

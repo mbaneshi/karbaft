@@ -120,8 +120,12 @@ async fn a_deleted_draft_takes_the_pin_of_its_deal_along() {
     let input = json!({"id": drafts[0], "version": 7});
     assert!(s.run("crm_outreach_draft.delete", input).await.is_err());
     assert_eq!(count(&s, pin, &drafts[0]).await, 1);
+    // A pinned draft is a marked one: the generic way keeps it, the module's own removes it.
     let input = json!({"id": drafts[0], "version": 1});
-    s.run("crm_outreach_draft.delete", input).await.unwrap();
+    assert!(s.run("crm_outreach_draft.delete", input).await.is_err());
+    assert_eq!(count(&s, pin, &drafts[0]).await, 1);
+    let input = json!({"id": drafts[0]});
+    s.run("crm.outreach.erase", input).await.unwrap();
     assert_eq!(count(&s, pin, &drafts[0]).await, 0);
     assert_eq!(count(&s, pin, &drafts[1]).await, 1);
 }

@@ -155,7 +155,10 @@ async fn visitors_writing_on_a_get_and_leaving_the_site_are_listed() {
         .iter()
         .filter_map(|(_, a)| match a.who {
             Who::Visitor(right) => Some((a.path, right)),
-            Who::Person(_) | Who::Staff | Who::Anyone | Who::Member(_) | Who::Key => None,
+            Who::Person(_) | Who::Staff | Who::Anyone | Who::Member(_) | Who::MaybeMember(_) => {
+                None
+            }
+            Who::Key => None,
         })
         .collect();
     assert_eq!(visitors, [("/d/{tag}", "crm:demo_open")]);
@@ -163,10 +166,20 @@ async fn visitors_writing_on_a_get_and_leaving_the_site_are_listed() {
         .iter()
         .filter_map(|(_, a)| match a.who {
             Who::Member(right) => Some((a.path, right)),
-            Who::Person(_) | Who::Staff | Who::Anyone | Who::Visitor(_) | Who::Key => None,
+            Who::Person(_) | Who::Staff | Who::Anyone | Who::Visitor(_) => None,
+            Who::MaybeMember(_) | Who::Key => None,
         })
         .collect();
     assert_eq!(customers, [] as [(&str, &str); 0]);
+    let may_be: Vec<(&str, &str)> = all
+        .iter()
+        .filter_map(|(_, a)| match a.who {
+            Who::MaybeMember(right) => Some((a.path, right)),
+            _ => None,
+        })
+        .collect();
+    let plans = ["/plans", "/plans/{slug}/buy", "/plans/receipt/{id}"];
+    assert_eq!(may_be, plans.map(|path| (path, "plans:buy")));
     // Open to any person signed in, with no right asked.
     let staff = all.iter().filter(|(_, a)| a.who == Who::Staff);
     let staff: Vec<_> = staff.map(|(_, a)| a.path).collect();
@@ -195,7 +208,7 @@ async fn visitors_writing_on_a_get_and_leaving_the_site_are_listed() {
         .filter(|(_, a)| a.leaves_site)
         .map(|(_, a)| a.path)
         .collect();
-    assert_eq!(leaves, ["/d/{tag}"]);
+    assert_eq!(leaves, ["/plans/{slug}/buy", "/d/{tag}"]);
 }
 
 #[tokio::test]
@@ -1970,6 +1983,78 @@ impl Module for Customers {
     fn register(&self, m: &mut ModuleBuilder) {
         m.command(SeeTheirs);
         m.address(Theirs);
+        m.address(MayBeTheirs);
+    }
+}
+
+/// Says who it sees and whether its command ran; or a page of a said status.
+struct MayBeTheirs;
+
+#[async_trait]
+impl Address for MayBeTheirs {
+    fn path(&self) -> &'static str {
+        "/maybe"
+    }
+    fn who(&self) -> Who {
+        Who::MaybeMember("theirs:see")
+    }
+    async fn answer(&self, req: karb_core::sdk::Request) -> Result<Answer, Refuse> {
+        if let Some(status) = req.query.get("said") {
+            let data = json!({"code": "c", "title": "t", "message": "m"});
+            return Ok(Answer::Page {
+                status: status.parse().unwrap_or(0),
+                template: "notice.html",
+                data,
+                path: "/maybe",
+            });
+        }
+        let ran = req.run(SeeTheirs::NAME, json!({})).await.is_ok();
+        let body = json!({"member": req.member(), "ran": ran});
+        Ok(Answer::Data { status: 200, body })
+    }
+}
+
+#[tokio::test]
+async fn a_customer_who_may_be_signed_in_is_named_only_when_they_are() {
+    for sign_in in [true, false] {
+        let dir = tempfile::tempdir().unwrap();
+        let mut all = modules();
+        all.push(Box::new(Customers));
+        let config = Config {
+            end_users: sign_in.then(Default::default),
+            ..Config::minimal(dir.path())
+        };
+        let (app, state) = build_app_with(config, all, Default::default())
+            .await
+            .unwrap();
+        let t = T {
+            app,
+            state,
+            _dir: dir,
+        };
+        let admin = signed_in(&t, "admin").await;
+        let (one, cookie) = customer(&t, "09120000001").await;
+        let nobody = json!({"member": null, "ran": false});
+        let them = json!({"member": one, "ran": true});
+        for (asked_with, want) in [
+            ("", &nobody),
+            ("karb_member=made-up", &nobody),
+            (admin.as_str(), &nobody),
+            // A site without customer sign-in has nobody signed in.
+            (cookie.as_str(), if sign_in { &them } else { &nobody }),
+        ] {
+            let (status, headers, body) = call(&t, Method::GET, "/maybe", asked_with).await;
+            assert_eq!(status, StatusCode::OK, "{sign_in}: {body}");
+            assert_eq!(headers[header::CACHE_CONTROL], "no-store");
+            assert_eq!(&serde_json::from_str::<Value>(&body).unwrap(), want);
+        }
+        // It alone answers a page with 401, and refusals are not kept either.
+        for (said, sent) in [(401, 401), (407, 500), (408, 500)] {
+            let uri = format!("/maybe?said={said}");
+            let (status, headers, _) = call(&t, Method::GET, &uri, "").await;
+            assert_eq!(status.as_u16(), sent);
+            assert_eq!(headers[header::CACHE_CONTROL], "no-store", "{said}");
+        }
     }
 }
 

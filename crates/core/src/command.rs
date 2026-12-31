@@ -315,7 +315,9 @@ impl Commands {
     /// allow, and never a `Never` command for an agent.
     pub fn list_for(&self, actor: &Actor) -> Value {
         self.describe(|c| {
+            // A job's command is in no person's and no assistant's list.
             c.available()
+                && c.callers().contains(&Caller::of(&actor.kind))
                 && matches!(self.policy.check(actor, c.permission()), Decision::Allow)
                 && !(actor.kind == ActorKind::Agent && c.autonomy() == Autonomy::Never)
         })

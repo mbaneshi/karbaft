@@ -4,12 +4,15 @@
 //! demo-request flow made for a prospect is never listed.
 //!
 //! The control room's check (in the server) writes its result through
-//! `fleet_demo.update` with cause [`CHECK_CAUSE`]; only those writes reach
-//! `fleet_demo_check`, the side table the public door reads. Every other
-//! write has its result fields replaced by the check's last ones. A result
-//! belongs to the address it was taken from, so a new address clears it.
+//! `fleet.demo.record`, with cause [`CHECK_CAUSE`]. The result's fields are
+//! the program's ([`Entity::PROGRAM_FIELDS`]): another value sent on them is
+//! refused. A result belongs to the address it was taken from, so a new
+//! address clears it.
 
-use karb_core::sdk::{Ctx, Entity, FieldErrors, SqliteConnection, Value, anyhow, sqlx, sqlx::Row};
+use karb_core::sdk::{
+    Autonomy, Caller, Command, CommandError, Ctx, Db, Entity, FieldErrors, RecordHook,
+    SqliteConnection, Value, anyhow, async_trait, json, sqlx, sqlx::Row,
+};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
@@ -254,54 +257,6 @@ async fn allowed(conn: &mut SqliteConnection, data: &Value) -> anyhow::Result<()
     Ok(())
 }
 
-/// Copies the check's result to the table the door reads.
-async fn keep_result(conn: &mut SqliteConnection, id: &str, data: &Value) -> anyhow::Result<()> {
-    let s = |k: &str| data[k].as_str().unwrap_or_default();
-    sqlx::query(
-        "INSERT INTO fleet_demo_check
-           (demo_id, address, result, failed, advice, failures, checked_at)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)
-         ON CONFLICT(demo_id) DO UPDATE SET address = excluded.address,
-           result = excluded.result, failed = excluded.failed, advice = excluded.advice,
-           failures = excluded.failures, checked_at = excluded.checked_at",
-    )
-    .bind(id)
-    .bind(s("address"))
-    .bind(s("check_result"))
-    .bind(s("failed"))
-    .bind(s("advice"))
-    .bind(data["failures"].as_i64().unwrap_or_default())
-    .bind(s("checked_at"))
-    .execute(conn)
-    .await?;
-    Ok(())
-}
-
-/// Only the check writes its fields: after any other write the row holds the
-/// last result of its address, or none. A result of another address is
-/// dropped, so going back to it does not bring it back.
-async fn restore_result(conn: &mut SqliteConnection, id: &str, data: &Value) -> anyhow::Result<()> {
-    sqlx::query("DELETE FROM fleet_demo_check WHERE demo_id = ?1 AND address <> ?2")
-        .bind(id)
-        .bind(data["address"].as_str().unwrap_or_default())
-        .execute(&mut *conn)
-        .await?;
-    sqlx::query(
-        "UPDATE fleet_fleet_demo SET data = json_set(data,
-           '$.check_result', COALESCE(c.result, 'never'),
-           '$.failed', COALESCE(c.failed, ''),
-           '$.advice', COALESCE(c.advice, ''),
-           '$.checked_at', c.checked_at,
-           '$.failures', COALESCE(c.failures, 0))
-         FROM (SELECT 1) LEFT JOIN fleet_demo_check c ON c.demo_id = ?1
-         WHERE id = ?1",
-    )
-    .bind(id)
-    .execute(conn)
-    .await?;
-    Ok(())
-}
-
 impl Entity for Demo {
     const TYPE: &'static str = "fleet_demo";
     const LABEL: &'static str = "نمونه‌سایت";
@@ -320,36 +275,42 @@ impl Entity for Demo {
         "failures",
     ];
 
+    const PROGRAM_FIELDS: &'static [&'static str] =
+        &["check_result", "failed", "advice", "checked_at", "failures"];
+
+    /// A result belongs to the address it was taken from.
+    async fn fill(hook: &mut RecordHook<'_>, _ctx: &Ctx, data: &mut Value) -> anyhow::Result<()> {
+        let was = hook.before().map(|b| b["address"].clone());
+        if was.is_some_and(|was| was != data["address"]) {
+            data["check_result"] = json!("never");
+            data["failed"] = json!("");
+            data["advice"] = json!("");
+            data["checked_at"] = Value::Null;
+            data["failures"] = json!(0);
+        }
+        Ok(())
+    }
+
     async fn on_created(
         tx: &mut SqliteConnection,
         _ctx: &Ctx,
-        id: &str,
+        _id: &str,
         data: &Value,
     ) -> anyhow::Result<()> {
-        allowed(tx, data).await?;
-        restore_result(tx, id, data).await
+        allowed(tx, data).await
     }
 
     async fn on_updated(
         tx: &mut SqliteConnection,
         ctx: &Ctx,
-        id: &str,
+        _id: &str,
         data: &Value,
     ) -> anyhow::Result<()> {
+        // The check records its result for a demo that may no longer pass.
         if ctx.cause.as_deref() == Some(CHECK_CAUSE) {
-            keep_result(tx, id, data).await
-        } else {
-            allowed(tx, data).await?;
-            restore_result(tx, id, data).await
+            return Ok(());
         }
-    }
-
-    async fn on_deleted(tx: &mut SqliteConnection, _ctx: &Ctx, id: &str) -> anyhow::Result<()> {
-        sqlx::query("DELETE FROM fleet_demo_check WHERE demo_id = ?")
-            .bind(id)
-            .execute(tx)
-            .await?;
-        Ok(())
+        allowed(tx, data).await
     }
 
     fn check(data: &Value) -> Vec<(String, String)> {
@@ -375,7 +336,8 @@ impl Entity for Demo {
     }
 }
 
-/// Unique trade keys, and the check's results.
+/// Unique trade keys. `fleet_demo_check` held the check's results before they
+/// stood in the record; it is made for an older program and no longer written.
 pub(crate) const SETUP: &str = "
 CREATE UNIQUE INDEX IF NOT EXISTS fleet_fleet_demo_trade_uq
     ON fleet_fleet_demo (json_extract(data, '$.trade'));
@@ -389,6 +351,51 @@ CREATE TABLE IF NOT EXISTS fleet_demo_check (
     checked_at TEXT NOT NULL
 );
 ";
+
+/// The check's result, for [`Record`].
+#[derive(Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct Found {
+    pub id: String,
+    pub version: i64,
+    pub check_result: CheckResult,
+    pub failed: String,
+    pub advice: String,
+    pub failures: u32,
+    pub checked_at: String,
+}
+
+/// `fleet.demo.record`: what the control room's check found on a demo.
+pub struct Record {
+    pub(crate) db: Db,
+}
+
+#[async_trait]
+impl Command for Record {
+    const NAME: &'static str = "fleet.demo.record";
+    const DESCRIPTION: &'static str = "Record what the control room's check found on a demo.";
+    const PERMISSION: &'static str = "fleet_demo:write";
+    const AUTONOMY: Autonomy = Autonomy::Never;
+    const CALLERS: &'static [Caller] = Caller::JOBS;
+    type Input = Found;
+    type Output = Value;
+
+    async fn execute(&self, ctx: &Ctx, found: Found) -> Result<Value, CommandError> {
+        let mut tx = self.db.write(Self::NAME).await?;
+        let row = tx.records().get(Demo::TYPE, &found.id).await?;
+        let mut data = row.ok_or(CommandError::EntityNotFound)?["data"].take();
+        data["check_result"] = json!(found.check_result);
+        data["failed"] = json!(found.failed);
+        data["advice"] = json!(found.advice);
+        data["failures"] = json!(found.failures);
+        data["checked_at"] = json!(found.checked_at);
+        let version = tx
+            .update(ctx, Demo::TYPE, &found.id, data, found.version)
+            .await?;
+        tx.commit().await?;
+        Ok(json!({ "version": version }))
+    }
+}
 
 /// What the check last found.
 #[derive(Debug, Clone, PartialEq)]
@@ -417,23 +424,19 @@ impl DemoRow {
     }
 }
 
-const SELECT: &str = "SELECT d.id, d.version, d.data, c.address, c.result, c.failures, c.checked_at
-    FROM fleet_fleet_demo d LEFT JOIN fleet_demo_check c ON c.demo_id = d.id";
+const SELECT: &str = "SELECT d.id, d.version, d.data FROM fleet_fleet_demo d";
 
 /// A row that does not parse is `None`, never half-read.
 fn demo_row(r: &sqlx::sqlite::SqliteRow) -> anyhow::Result<Option<DemoRow>> {
-    let Ok(data) = serde_json::from_str(r.try_get("data")?) else {
+    let Ok(data) = serde_json::from_str::<Demo>(r.try_get("data")?) else {
         return Ok(None);
     };
-    let last = match r.try_get::<Option<String>, _>("address")? {
-        Some(address) => Some(LastCheck {
-            address,
-            up: r.try_get::<String, _>("result")? == "up",
-            failures: r.try_get::<i64, _>("failures")?.try_into().unwrap_or(0),
-            checked_at: r.try_get("checked_at")?,
-        }),
-        None => None,
-    };
+    let last = data.checked_at.clone().map(|checked_at| LastCheck {
+        address: data.address.clone(),
+        up: data.check_result == CheckResult::Up,
+        failures: data.failures,
+        checked_at,
+    });
     Ok(Some(DemoRow {
         id: r.try_get("id")?,
         version: r.try_get("version")?,
