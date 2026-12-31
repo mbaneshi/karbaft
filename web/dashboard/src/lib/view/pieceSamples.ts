@@ -3,6 +3,7 @@
  * that holds the gallery's drawing against the view's: one set of answers, so
  * a preview asks nothing and writes nothing.
  */
+import { Problem } from '$lib/api/core';
 import type { OutboxFailure } from '$lib/api/outbox';
 
 const failure: OutboxFailure = { id: 'a', channel: 'bale', recipient: '…۷۷۷', created_at: '2026-12-07T10:00:00.000Z', failed_at: '2026-12-07T16:00:00.000Z', attempts: 6, error: 'invalid recipient', retryable: true };
@@ -69,6 +70,8 @@ export const SAMPLE = {
 	mcpTypes: async () => ({ items: [{ type: 'page', label: 'صفحه‌ها', read: true, propose: true }] }),
 	apiNames: async () => ({ items: [] }),
 	createKey: async () => ({ id: 'a', key: '…', expires_at: '2027-03-07T10:00:00.000Z' }),
+	/** Opens no payment: a press says the gateway is not there, and nobody leaves the gallery. */
+	openPayment: () => Promise.reject(new Problem({ status: 503, title: '', detail: '', code: 'payment.unavailable' })),
 	me: async () => ({ sub: 'u', username: 'u', perms: ['data:query', 'crm_outreach:approve'] }),
 	catalogue: async () => ({ tables: [{ name: 'note', class: 'entity', rows: 3, editable: true, columns: [], text: 'یادداشت‌ها' }] }),
 	runQuery: async () => ({ columns: [], rows: [], truncated: false, elapsed_ms: 1, event_seq: 1 })

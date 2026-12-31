@@ -73,13 +73,15 @@ import shopOrders from './shop-orders.json';
 import { MODULES } from '$lib/messages/modules';
 import { guideFor } from '$lib/messages/guides';
 import mcpKeys from './mcp-keys.json';
+import walletScreen from './wallet.json';
+import { WALLET } from '$lib/wallet';
 import { MCP } from '../../routes/mcp/messages';
 import { APPT, CLOSED } from '../../routes/appointments/messages';
 import { ORDERS, SHOP } from '../../routes/shop/messages';
 import { SALES } from '../../routes/sales/messages';
 import { DAYS, WEEKS } from '../../routes/sales/numbers/span';
 
-export type ScreenName = 'bazdid-clicks' | 'bazdid-devices' | 'bazdid-pages' | 'bazdid-paths' | 'bazdid-places' | 'bazdid-live' | 'bazdid-overview' | 'bazdid-sources' | 'daftar-table' | 'operator-home' | 'sales-numbers' | 'shop-categories' | 'shop-delivery' | 'shop-requests' | 'shop-request' | 'shop-category' | 'shop-delivery-method' | 'shop-product' | 'guide' | 'outbox' | 'translations' | 'daftar' | 'daftar-query' | 'crm-import' | 'charges-setup' | 'crm-pipeline' | 'appointments-day' | 'content-week' | 'crm-queue' | 'modules-list' | 'shop-orders' | 'appointments-all' | 'appointments-past' | 'charges-overview' | 'charges-expenses' | 'charges-leases' | 'appointments-closed' | 'mcp-keys';
+export type ScreenName = 'bazdid-clicks' | 'bazdid-devices' | 'bazdid-pages' | 'bazdid-paths' | 'bazdid-places' | 'bazdid-live' | 'bazdid-overview' | 'bazdid-sources' | 'daftar-table' | 'operator-home' | 'sales-numbers' | 'shop-categories' | 'shop-delivery' | 'shop-requests' | 'shop-request' | 'shop-category' | 'shop-delivery-method' | 'shop-product' | 'guide' | 'outbox' | 'translations' | 'daftar' | 'daftar-query' | 'crm-import' | 'charges-setup' | 'crm-pipeline' | 'appointments-day' | 'content-week' | 'crm-queue' | 'modules-list' | 'shop-orders' | 'appointments-all' | 'appointments-past' | 'charges-overview' | 'charges-expenses' | 'charges-leases' | 'appointments-closed' | 'mcp-keys' | 'wallet';
 
 export { localTree, TREE_KEY, TREE_SCREENS, useTree } from './switch';
 
@@ -165,6 +167,7 @@ export const SCREENS: Record<ScreenName, ScreenDocument> = {
 	'charges-leases': document(worded(chargesLeases, { CHARGES })),
 	'appointments-closed': document(worded(appointmentsClosed, { APPT, CLOSED })),
 	'mcp-keys': document(worded(mcpKeys, { MCP })),
+	wallet: document(worded(walletScreen, { WALLET, GUIDE })),
 	'guide': document(worded(guide, { GUIDE })),
 	'outbox': document(worded(outbox, { OUTBOX })),
 	translations: document(worded(translations, { T: TRANSLATIONS })),

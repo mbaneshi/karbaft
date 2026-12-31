@@ -258,6 +258,9 @@ const NOT_REACHED: Record<string, Record<string, string>> = {
 		read: 'a function: the piece asks the server by itself; the gallery hands it a sample',
 		send: 'a function: the piece asks the server by itself; the gallery hands it a sample'
 	},
+	'wallet-topup': {
+		open: 'a function: the piece asks for the payment by itself; the gallery hands it one that opens nothing'
+	},
 	'access-key-form': {
 		typesOf: 'a function: the piece reads by itself; the gallery hands it a sample',
 		namesOf: 'a function: the piece reads by itself; the gallery hands it a sample',

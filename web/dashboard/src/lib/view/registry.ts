@@ -76,6 +76,7 @@ export const VIEWS: Record<string, ViewRenderer> = {
 	'outbox-cards': { load: () => import('./OutboxCards.svelte'), takes: 'none', adapt: () => ({}) },
 	'guide-lessons': { load: () => import('./GuideLessons.svelte'), takes: 'none', adapt: () => ({}) },
 	'closing-form': { load: () => import('./ClosingForm.svelte'), takes: 'none', adapt: () => ({}) },
+	'wallet-topup': { load: () => import('./WalletTopup.svelte'), takes: 'none', adapt: () => ({}) },
 	'access-key-form': { load: () => import('./AccessKeyForm.svelte'), takes: 'none', adapt: () => ({}) }
 };
 
