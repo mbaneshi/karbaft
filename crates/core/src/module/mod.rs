@@ -2,7 +2,7 @@
 //! commands); the registry turns that into tables, guarded commands and
 //! settings groups, and tracks per-site enablement.
 
-use crate::address::{Address, Declared, Who};
+use crate::address::{Address, Declared};
 use crate::auth::{Actor, ActorKind};
 use crate::clock::Clock;
 use crate::command::{Autonomy, Caller, Command, CommandError, Commands, ErasedCommand};

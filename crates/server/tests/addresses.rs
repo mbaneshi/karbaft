@@ -2554,3 +2554,195 @@ async fn the_start_checks_what_is_declared_a_customers_record() {
     let said = format!("{:#}", built.err().expect("the start is refused"));
     assert!(said.contains("needs RETENTION_DAYS"), "{said}");
 }
+
+/// A page whose form runs a command of its module's own.
+static STEP: PublicPage = PublicPage {
+    path: "/step/{place}",
+    load: |_, _| Box::pin(async { Ok(json!({})) }),
+    template: "steps/page.html",
+    intake: None,
+};
+
+/// `.0` is who may call, `.1` whether it says it is private.
+struct Step(Who, bool);
+
+#[async_trait]
+impl Address for Step {
+    fn path(&self) -> &'static str {
+        STEP.path
+    }
+    fn who(&self) -> Who {
+        self.0
+    }
+    fn private(&self) -> bool {
+        self.1
+    }
+    fn page(&self) -> Option<&PublicPage> {
+        Some(&STEP)
+    }
+    fn runs(&self) -> Option<&'static str> {
+        Some(TakeStep::NAME)
+    }
+    fn fill(&self, sent: &mut Map<String, Value>, path: &str, _key: &str) {
+        sent.insert("path".into(), json!(path));
+    }
+    fn then(&self, sent: &Map<String, Value>, path: &str) -> String {
+        match sent["n"].as_str() {
+            Some("9") => "/next".to_owned(),
+            Some("8") => "//evil.example".to_owned(),
+            _ => format!("{path}?sent=1"),
+        }
+    }
+    async fn answer(&self, req: karb_core::sdk::Request) -> Result<Answer, Refuse> {
+        let place = req.param("place");
+        Ok(Answer::Page {
+            status: if place == "shut" { 410 } else { 200 },
+            template: STEP.template,
+            data: json!({"place": place}),
+            path: "/told",
+        })
+    }
+}
+
+static STEPS_TAKEN: AtomicUsize = AtomicUsize::new(0);
+
+struct TakeStep;
+
+#[async_trait]
+impl Command for TakeStep {
+    const NAME: &'static str = "steps.take";
+    const DESCRIPTION: &'static str = "One step.";
+    const PERMISSION: &'static str = "steps:take";
+    const AUTONOMY: Autonomy = Autonomy::Never;
+    const CALLERS: &'static [Caller] = &[Caller::Visitor];
+    type Input = Value;
+    type Output = Value;
+    async fn execute(&self, ctx: &Ctx, input: Value) -> Result<Value, CommandError> {
+        STEPS_TAKEN.fetch_add(1, Ordering::SeqCst);
+        let n = input["n"].as_str().unwrap_or("");
+        if n == "busy" {
+            return Err(CommandError::Busy);
+        }
+        if n.parse::<u8>().is_err() {
+            let mut e = karb_core::sdk::FieldErrors::default();
+            e.insert("/n".into(), "choice".into(), "not a number".into());
+            return Err(CommandError::Invalid(e));
+        }
+        Ok(
+            json!({"place": input["place"], "n": n, "path": input["path"],
+                  "lang": ctx.lang.map(|l| l.as_str())}),
+        )
+    }
+}
+
+struct Steps(Who, bool);
+
+impl Module for Steps {
+    fn manifest(&self) -> &'static str {
+        "id = \"steps\"\nversion = \"0.1.0\"\nlabel = \"x\"\nkernel = \">=0.1\"\n"
+    }
+    fn register(&self, m: &mut ModuleBuilder) {
+        m.command(TakeStep);
+        m.address(Step(self.0, self.1));
+        m.templates(&[(
+            "steps/page.html",
+            "{{ data.place }},{{ data.n }},{{ data.path|safe }},{{ data.lang or '' }},\
+             {{ 'sent' if sent else 'open' }},{{ values.n }},{{ 'wrong' if errors.n else 'right' }}",
+        )]);
+    }
+}
+
+#[tokio::test]
+async fn a_pages_own_form_runs_its_command_and_shows_what_it_gave() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut all = modules();
+    all.push(Box::new(Steps(Who::Visitor("steps:take"), true)));
+    let config = Config::minimal(dir.path());
+    let built = build_app_with(config, all, Default::default()).await;
+    let (app, state) = built.unwrap();
+    let t = T {
+        app,
+        state,
+        _dir: dir,
+    };
+    let to = |headers: &HeaderMap| headers[header::LOCATION].to_str().unwrap().to_owned();
+    let open = async |uri: &str| {
+        let (status, _, body) = call(&t, Method::GET, uri, "").await;
+        (status.as_u16(), body)
+    };
+
+    // The address's own parameter stands, whatever was sent under its name.
+    let (status, headers, _) = send(&t, posted("/step/a", "n=2&place=evil&path=evil")).await;
+    assert_eq!(status, StatusCode::SEE_OTHER);
+    let there = to(&headers);
+    assert!(there.starts_with("/step/a?sent="), "{there}");
+    let shown = (200, "a,2,/step/a,,sent,,right".to_owned());
+    assert_eq!(open(&there).await, shown);
+    assert_eq!(open(&there).await, shown, "a reload sends nothing");
+    // It is that page's alone, and a made-up name shows the page as it is.
+    let id = there.split('=').next_back().unwrap();
+    for uri in [format!("/step/b?sent={id}"), "/step/b?sent=made-up".into()] {
+        assert_eq!(open(&uri).await.1, "b,,,,open,,right", "{uri}");
+    }
+
+    // Refused: back to the page, with the error and what was typed.
+    let (status, headers, _) = send(&t, posted("/step/a", "n=x")).await;
+    assert_eq!(status, StatusCode::SEE_OTHER);
+    let again = to(&headers);
+    assert!(again.starts_with("/step/a?again="), "{again}");
+    assert_eq!(open(&again).await.1, "a,,,,open,x,wrong");
+    let (_, headers, _) = send(&t, posted("/step/a", "n=busy")).await;
+    assert_eq!(open(&to(&headers)).await.0, 503);
+
+    // On to another page, and never out of the site; nothing runs then.
+    let (_, headers, _) = send(&t, posted("/step/a", "n=9")).await;
+    assert_eq!(to(&headers), "/next");
+    let before = STEPS_TAKEN.load(Ordering::SeqCst);
+    let (status, headers, _) = send(&t, posted("/step/a", "n=8")).await;
+    assert_eq!(status, StatusCode::INTERNAL_SERVER_ERROR);
+    assert!(!headers.contains_key(header::LOCATION));
+    // Nor where the page is not there to send from.
+    let (status, headers, body) = send(&t, posted("/step/shut", "n=2")).await;
+    assert_eq!(status, StatusCode::GONE, "{body}");
+    assert_eq!(headers[header::CACHE_CONTROL], "no-store");
+    let mut foreign = posted("/step/a", "n=2");
+    let origin = "https://evil.example".parse().unwrap();
+    foreign.headers_mut().insert(header::ORIGIN, origin);
+    assert_eq!(send(&t, foreign).await.0, StatusCode::FORBIDDEN);
+    assert_eq!(STEPS_TAKEN.load(Ordering::SeqCst), before);
+
+    // In a second language it stays in it, and the command is told.
+    with_english(&t).await;
+    let (_, headers, _) = send(&t, posted("/en/step/a", "n=3")).await;
+    let there = to(&headers);
+    assert!(there.starts_with("/en/step/a?sent="), "{there}");
+    assert_eq!(open(&there).await.1, "a,3,/step/a,en,sent,,right");
+    let (_, headers, _) = send(&t, posted("/en/step/a", "n=9")).await;
+    assert_eq!(to(&headers), "/en/next");
+
+    // Switched off, neither the page nor what it kept is shown.
+    let off = json!({"module": "steps", "enabled": false});
+    let owner = Ctx::system(Actor {
+        sub: "o".into(),
+        username: "o".into(),
+        perms: vec!["*:*".into()],
+        kind: ActorKind::Human,
+    });
+    let done = t.state.commands.run(&owner, "modules.set_enabled", off);
+    done.await.unwrap();
+    assert_eq!(open(&there).await.0, 404);
+    let (status, _, _) = send(&t, posted("/step/a", "n=2")).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+}
+
+#[tokio::test]
+async fn a_page_that_runs_a_command_is_private_and_names_a_right() {
+    for (who, private) in [(Who::Visitor("steps:take"), false), (Who::Anyone, true)] {
+        let dir = tempfile::tempdir().unwrap();
+        let mut all = modules();
+        all.push(Box::new(Steps(who, private)));
+        let built = build_app_with(Config::minimal(dir.path()), all, Default::default()).await;
+        let e = format!("{:#}", built.err().expect("the start must stop"));
+        assert!(e.contains("/step/{place}: a page that runs"), "{e}");
+    }
+}
