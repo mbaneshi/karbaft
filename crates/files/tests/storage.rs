@@ -685,6 +685,34 @@ async fn an_upload_deleted_while_it_is_finished_stays_deleted() {
     }
 }
 
+/// A small picture whose arrival can't be written down leaves none of the
+/// sizes made of it.
+#[tokio::test]
+async fn a_small_picture_that_is_taken_back_leaves_no_size_of_it() {
+    let t = setup().await;
+    sqlx::query(
+        "CREATE TRIGGER no_upload BEFORE INSERT ON event_log
+         WHEN NEW.event = 'storage.uploaded' BEGIN SELECT RAISE(ABORT, 'made up'); END",
+    )
+    .execute(&t.pool)
+    .await
+    .unwrap();
+    let mut png = Vec::new();
+    image::DynamicImage::ImageRgb8(image::RgbImage::new(700, 300))
+        .write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png)
+        .unwrap();
+    let ctx = human();
+    let put =
+        t.s.put_small(&ctx, "s", Kind::Media, "a.png", "image/png", png);
+    assert!(put.await.is_err());
+    assert_eq!(objects(&t), 0);
+    let sizes: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM storage_variant")
+        .fetch_one(&t.pool)
+        .await
+        .unwrap();
+    assert_eq!(sizes, 0);
+}
+
 /// Finished by two at once: one file, one event, one charge, and both are
 /// told of it.
 #[tokio::test]

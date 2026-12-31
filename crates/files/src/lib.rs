@@ -890,7 +890,7 @@ impl Storage {
             self.mark_ready(ctx, &id, size).await
         };
         if let Err(e) = stored.await {
-            let _ = self.blob.delete(&key).await;
+            let _ = self.drop_bytes(&id, &key).await;
             self.mark_deleted(ctx, &id, "storage.aborted").await?;
             self.release_hold(ctx, Some(hold.0)).await;
             return Err(e);
