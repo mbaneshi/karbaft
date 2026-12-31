@@ -420,9 +420,10 @@ impl Command for Retention {
             .to_string();
         let mut tx = self.db.write(Self::NAME).await?;
         // The last day anything of theirs ran to; a lease with no end keeps.
+        // The `+` lets SQLite use the leases' index by tenant.
         let due: Vec<String> = sqlx::query_scalar(
             "SELECT t.id FROM charges_charges_tenant t
-             LEFT JOIN charges_charges_lease l ON json_extract(l.data, '$.tenant') = t.id
+             LEFT JOIN charges_charges_lease l ON json_extract(l.data, '$.tenant') = +t.id
              WHERE json_extract(t.data, '$.name') <> ?2
              GROUP BY t.id
              HAVING MAX(CASE
