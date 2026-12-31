@@ -20,7 +20,6 @@ use axum::{
 };
 use karb_core::types::phone::Country;
 use karb_core::{
-    agent::{AgentDeps, Brain},
     auth::{Actor, PasswordGate},
     changeset::Changesets,
     clock::{Clock, SystemClock},
@@ -42,6 +41,7 @@ use karb_core::{
     site::{ChromeSettings, Post, SiteModule, theme::ThemeSettings},
     wallet,
 };
+use karb_engine::agent::{AgentDeps, Brain};
 use karb_engine::register_engine_commands;
 use karb_provider_bale::Bale;
 use karb_provider_ifthenpay::Ifthenpay;
@@ -1167,8 +1167,8 @@ async fn build_parts(
     .with_record_proposals(proposals.clone(), modules.agent_proposed());
     // At most this many of the assistant's proposals wait at once: from one
     // person, and on the whole site.
-    proposals.limit_each(karb_core::agent::ASSISTANT_ORIGIN, 20);
-    proposals.limit(karb_core::agent::ASSISTANT_ORIGIN, 60);
+    proposals.limit_each(karb_engine::agent::ASSISTANT_ORIGIN, 20);
+    proposals.limit(karb_engine::agent::ASSISTANT_ORIGIN, 60);
     #[cfg(feature = "mcp")]
     proposals.limit(crate::api::mcp::ORIGIN, crate::api::mcp::MAX_PENDING);
     #[cfg(feature = "mcp")]
