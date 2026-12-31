@@ -43,7 +43,7 @@ export const ACCOUNT = {
 	phoneCode: 'Código de confirmação',
 	phoneVerify: 'Confirmar número',
 	phoneDone: 'Número confirmado. A partir de agora pode iniciar sessão com um código por SMS.',
-	phonePassword: 'Palavra-passe da conta',
+	phonePassword: 'Palavra-passe atual',
 	phoneProof: 'Para adicionar um número, escreva a sua palavra-passe atual.',
 	phoneProofOld: 'Para mudar o número, escreva a palavra-passe atual ou o código enviado para o número atual.',
 	phoneCurrentSend: 'Enviar um código para o número atual',
