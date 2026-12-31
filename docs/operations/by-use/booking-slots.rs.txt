@@ -1,4 +1,4 @@
-//! Asks: the free times a visitor sees, and a hold and a staff booking made on them, in clinics of 3, 20 and 80 doctors with shared rooms, dated hours, absences and taken times; then with hours, doctors, links and rooms whose fields are missing. Prints the times.
+//! Asks: the free times a visitor sees, and a hold and a staff booking made on them, in clinics of 3, 20 and 80 doctors with shared rooms, dated hours, absences and taken times, some with time kept free around and all with a notice, today among the days; then with hours, doctors, links and rooms whose fields are missing. Prints the times.
 
 use chrono::{DateTime, Duration, Utc};
 use karb_core::auth::Actor;
@@ -53,7 +53,7 @@ async fn by_use() {
         }
         for i in 0..6 {
             rows.push(("service", format!("s{i}"), json!({"name": format!("S{i}"), "duration_min": 20 + 10 * (i % 3), "location": format!("l{}", i % 3), "active": i != 5,
-                "online": if i == 4 { json!(false) } else { Value::Null }, "sms_code": i % 2 == 0, "min_notice_min": 60})));
+                "online": if i == 4 { json!(false) } else { Value::Null }, "sms_code": i % 2 == 0, "min_notice_min": 60 + 90 * i, "buffer_before_min": 10 * (i % 2), "buffer_after_min": 15 * (i % 3)})));
             if i % 2 == 1 {
                 rows.push(("service_requirement", format!("q{i}"), json!({"service": format!("s{i}"), "pool": format!("o{}", i % 3), "quantity": 1})));
             }
@@ -121,7 +121,7 @@ async fn by_use() {
                 asks.push(("doctors", json!({"service": format!("s{i}")})));
                 for who in ["any", "p00", "p01", "p02", "nobody"] {
                     asks.push(("days", json!({"service": format!("s{i}"), "provider": who})));
-                    for day in ["2026-12-14", "2026-12-20", "2027-01-05"] {
+                    for day in ["2026-12-12", "2026-12-14", "2026-12-20", "2027-01-05"] {
                         asks.push((
                             "times",
                             json!({"service": format!("s{i}"), "provider": who, "day": day}),

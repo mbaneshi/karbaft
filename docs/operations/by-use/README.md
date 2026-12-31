@@ -63,6 +63,23 @@ python3 docs/operations/by-use/compare.py old.txt new.txt 9
 
 One line at the top: what it asks. `OUT` names the file it writes, one line for each answer, `== site N` before each site. Its clock is its own, in whole seconds (`run_at`): `compare.py` masks only times with thousandths. A command that isn't there on the old side belongs in a file of its own.
 
+## Which planted faults were seen
+
+In `e9b875bdc`, one at a time, against the sound program of the same commit (m2, 31 December):
+
+| Scenario | Fault | Lines that differ |
+|---|---|---|
+| `booking-lists` | the coming list shows holds too | 14 of 798 |
+| `booking-lists` | the day view isn't ordered by time | 74 |
+| `booking-words` | a message gives the time in the site's zone, not the place's | 116 of 890 |
+| `booking-hours` | "how many lie outside" counts in the site's zone | 61 of 135 |
+| `booking-slots` | the notice before a booking is ignored | **0 at first**; 786 of 1,732 now |
+| `booking-slots` | the time kept free after a booking is ignored | **0 at first**; 816 now |
+| `booking-pass` | a reminder isn't noted as sent | it fails by itself: 41 of 45 reminded twice |
+| `booking-pass` | a reminder goes on any day | it fails by itself: 52 not due |
+
+`booking-slots` was blind to both: no service had time kept free, and no asked day was near. It asks today now, and the services differ in both. A comparison made with the older file says nothing of these two.
+
 ## Known differences, only in the words of an internal error
 
 `booking-lists` and `booking-hours`, dev `f47975323` against `claude/appt-reads-2` `b2466c49f`: a place that is not JSON is an error in both; the old one says `malformed JSON` or `EOF while parsing`, the new one `<id>: its data is not JSON`. A visitor or an owner sees neither.
