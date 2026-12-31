@@ -57,7 +57,7 @@ const ACTOR_LINES_IN_MODULES: usize = 0;
 /// reading, the founder's yes, 28 December), to 110 by `Address`, `Answer`,
 /// `Refuse`, `Request`, `Who` and `link_preview`, with `Flow` and
 /// `SourceRead` gone, and to 111 by `OwnerStep`.
-const SDK_NAMES: usize = 111;
+const SDK_NAMES: usize = 112;
 /// Module crates that depend on another module's crate for `karb-module-crm`.
 /// By this definition: v0.18.35 / dev b812767b8 / bundle 08924f46 = 2 / 3 / 3.
 const MODULES_USING_CRM: usize = 3;
@@ -66,7 +66,7 @@ const MODULES_USING_CRM: usize = 3;
 const LANGUAGE_LINES_OUTSIDE_THE_KERNEL: usize = 68;
 /// Ways to register something in `ModuleBuilder` (`pub fn` of its `impl`).
 /// By this definition: v0.18.35 / dev b812767b8 / bundle 08924f46 = 16 / 16 / 16.
-const WAYS_TO_REGISTER: usize = 19;
+const WAYS_TO_REGISTER: usize = 20;
 /// Server lines that know a module in any of three ways: SQL that names its
 /// table, a typed call (`karb_module_*`), or its id written as a string. One
 /// sum, each line once, so a tie that only changes its kind is no progress.

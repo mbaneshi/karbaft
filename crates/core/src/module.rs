@@ -190,6 +190,11 @@ impl ModuleBuilder {
         self.readiness.push(Box::new(move |db| Arc::new(build(db))));
     }
 
+    /// What another module may read of this one, by name; see [`NamedRead`].
+    ///
+    /// [`NamedRead`]: crate::named_read::NamedRead
+    pub fn named_read(&mut self, _read: crate::named_read::NamedRead) {}
+
     /// Idempotent DDL for the module's own side tables (e.g. an FTS5 index
     /// and the triggers that keep it in step with an entity table), or a
     /// [`SideTable`](crate::side_table::SideTable) declared, run at

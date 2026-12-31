@@ -94,6 +94,12 @@ impl Db {
         Ok(read)
     }
 
+    /// Another module's named read, on a snapshot of its own; see
+    /// [`Read::ask`].
+    pub async fn ask(&self, name: &str, _narrow: Value) -> Result<Option<Value>, CommandError> {
+        Err(CommandError::Other(anyhow!("{name}: not built yet")))
+    }
+
     /// A write transaction for the command `command` (recorded on every
     /// event it logs). Holds the database write lock until commit or drop
     /// (drop = rollback), so keep it short and never await a provider in it.
@@ -164,6 +170,14 @@ impl Read {
     /// The row of one of the module's side tables under `key`.
     pub async fn row(&mut self, t: &SideTable, key: &str) -> Result<Option<Value>, CommandError> {
         t.row(&mut self.tx, &self.own, key).await
+    }
+
+    /// Another module's named read `name`, which this module's manifest says
+    /// it `asks`, narrowed by an object of plain values: one key for each part,
+    /// with the fields that are given. `None`: nobody to ask, the owner is off
+    /// or not in this build. That is not an empty list.
+    pub async fn ask(&mut self, name: &str, _narrow: Value) -> Result<Option<Value>, CommandError> {
+        Err(CommandError::Other(anyhow!("{name}: not built yet")))
     }
 
     /// For `sqlx::query(..).fetch_*(read.conn())`.
@@ -240,6 +254,11 @@ impl Tx {
     /// The row of one of the module's side tables under `key`.
     pub async fn row(&mut self, t: &SideTable, key: &str) -> Result<Option<Value>, CommandError> {
         t.row(&mut self.tx, &self.db.inner.entities, key).await
+    }
+
+    /// As [`Read::ask`], and the owner sees what this transaction wrote.
+    pub async fn ask(&mut self, name: &str, _narrow: Value) -> Result<Option<Value>, CommandError> {
+        Err(CommandError::Other(anyhow!("{name}: not built yet")))
     }
 
     /// Adds a side row; `false` when one of this key is there. Not an event.

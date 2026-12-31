@@ -35,6 +35,7 @@ mod manifest;
 pub mod module;
 pub mod module_db;
 pub mod money;
+mod named_read;
 pub mod notify;
 pub mod otp;
 pub mod outbox;
