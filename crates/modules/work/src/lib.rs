@@ -9,7 +9,7 @@
 mod owner;
 mod rules;
 
-use karb_core::sdk::{Entity, Module, ModuleBuilder};
+use karb_core::sdk::{Entity, Module, ModuleBuilder, SettingsGroup};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
@@ -17,6 +17,31 @@ pub use rules::{Close, Ensure, RULE_PERMISSION};
 
 /// As long as a lead: a task never outlives the request it is about by much.
 const RETENTION_DAYS: u32 = 730;
+
+/// Settings group `task_rules`.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(default, deny_unknown_fields)]
+#[schemars(extend("x-order" = ["new_request", "confirm_bookings"]))]
+pub struct TaskRules {
+    #[schemars(extend(
+        "x-label" = "برای هر درخواست تازه، کار «تماس»",
+        "x-widget" = "boolean",
+        "x-hint" = "کار تا همان روز است و با پاسخ دادن به درخواست، خودش بسته می‌شود. درخواست‌های قدیمی‌تر از یک هفته کار نمی‌سازند."
+    ))]
+    pub new_request: bool,
+    #[schemars(extend(
+        "x-label" = "هر روز یک کار «تأیید نوبت‌های فردا»",
+        "x-widget" = "boolean",
+        "x-hint" = "یک کار برای همهٔ نوبت‌های فردا که هنوز تأیید نشده‌اند. روزی که چنین نوبتی نباشد، کاری ساخته نمی‌شود."
+    ))]
+    pub confirm_bookings: bool,
+}
+
+impl SettingsGroup for TaskRules {
+    const GROUP: &'static str = "task_rules";
+    const LABEL: &'static str = "قاعده‌های کار";
+    const AUDIT_VALUES: &'static [&'static str] = &["new_request", "confirm_bookings"];
+}
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
@@ -119,6 +144,7 @@ impl Module for Work {
         include_str!("../module.toml")
     }
     fn register(&self, m: &mut ModuleBuilder) {
+        m.settings::<TaskRules>();
         m.waiting(|db| karb_core::sdk::Waits::counts(owner::Tasks { db }));
         m.wording(owner::WORDS);
         m.entity::<WorkTask>();

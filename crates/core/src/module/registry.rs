@@ -3,6 +3,9 @@ use std::mem::take;
 /// `module -> (enabled, reason)`. Never held across an `.await`.
 type Cache = Arc<RwLock<HashMap<String, (bool, Option<String>)>>>;
 
+/// Stored names that are not their module's id: a live site's name never changes.
+const OLD_GROUPS: [(&str, &str); 1] = [("work", "task_rules")];
+
 /// Whether the switch of `id` stands on.
 fn on(cache: &Cache, id: &str) -> bool {
     let switches = cache.read().expect("module cache lock");
@@ -414,12 +417,11 @@ impl ModuleRegistry {
                     table.attach(&mut builder.entities)?;
                 }
             }
-            if !builder.settings.is_empty() {
-                bail!(
-                    "module {} declares a settings group: module settings are not supported \
-                     until the settings API enforces module enablement",
-                    manifest.id
-                );
+            for s in &builder.settings {
+                let (id, g) = (manifest.id.as_str(), s.group);
+                let own = g == id || g.strip_prefix(id).is_some_and(|r| r.starts_with('_'));
+                let ok = own || OLD_GROUPS.contains(&(id, g));
+                ensure!(ok, "{id}: settings group {g} is not named for its module");
             }
             for b in take(&mut builder.blocks) {
                 crate::site::blocks::register_module_block(&manifest.id, b)?;
@@ -588,6 +590,8 @@ impl ModuleRegistry {
             let mut settings = Vec::new();
             for s in builder.settings {
                 (s.register)(settings_registry);
+                let (cache, id) = (cache.clone(), manifest.id.clone());
+                settings_registry.owned(move || on(&cache, &id));
                 settings.push(s.info);
             }
 

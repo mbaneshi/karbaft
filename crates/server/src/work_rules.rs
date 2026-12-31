@@ -13,9 +13,9 @@ use karb_core::ctx::Ctx;
 use karb_core::jalali::persian_digits;
 use karb_core::jobs::{JobDecl, Lane};
 use karb_core::module::ModuleRegistry;
-use karb_core::settings::{SettingsGroup, SettingsStore};
+use karb_core::settings::SettingsStore;
 use schemars::JsonSchema;
-use serde::{Deserialize, Serialize};
+use serde::Deserialize;
 use serde_json::{Value, json};
 use sqlx::SqlitePool;
 use std::sync::{Arc, OnceLock, Weak};
@@ -35,31 +35,6 @@ pub const JOB: JobDecl = JobDecl {
     perms: &["work:system"],
     lane: Lane::Default,
 };
-
-/// Settings group `task_rules`.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
-#[serde(default, deny_unknown_fields)]
-#[schemars(extend("x-order" = ["new_request", "confirm_bookings"]))]
-pub struct TaskRules {
-    #[schemars(extend(
-        "x-label" = "برای هر درخواست تازه، کار «تماس»",
-        "x-widget" = "boolean",
-        "x-hint" = "کار تا همان روز است و با پاسخ دادن به درخواست، خودش بسته می‌شود. درخواست‌های قدیمی‌تر از یک هفته کار نمی‌سازند."
-    ))]
-    pub new_request: bool,
-    #[schemars(extend(
-        "x-label" = "هر روز یک کار «تأیید نوبت‌های فردا»",
-        "x-widget" = "boolean",
-        "x-hint" = "یک کار برای همهٔ نوبت‌های فردا که هنوز تأیید نشده‌اند. روزی که چنین نوبتی نباشد، کاری ساخته نمی‌شود."
-    ))]
-    pub confirm_bookings: bool,
-}
-
-impl SettingsGroup for TaskRules {
-    const GROUP: &'static str = "task_rules";
-    const LABEL: &'static str = "قاعده‌های کار";
-    const AUDIT_VALUES: &'static [&'static str] = &["new_request", "confirm_bookings"];
-}
 
 /// `work.rules`.
 pub struct RunRules {
@@ -210,12 +185,13 @@ impl Command for RunRules {
     async fn execute(&self, ctx: &Ctx, _: RunRulesInput) -> Result<Value, CommandError> {
         let mut changed = 0;
         if self.modules.is_enabled("work") {
-            let rules: TaskRules = self.settings.get_typed().await?;
+            // The `work` module's own group, with its two switches.
+            let (rules, _) = self.settings.get("task_rules").await.map_err(other)?;
             let today = ctx.clock.now().with_timezone(&self.tz).date_naive();
-            if rules.new_request && self.modules.is_enabled("leads") {
+            if rules["new_request"] == true && self.modules.is_enabled("leads") {
                 changed += self.requests(ctx, today).await?;
             }
-            if rules.confirm_bookings && self.modules.is_enabled("appointments") {
+            if rules["confirm_bookings"] == true && self.modules.is_enabled("appointments") {
                 changed += self.bookings(ctx, today).await?;
             }
         }
