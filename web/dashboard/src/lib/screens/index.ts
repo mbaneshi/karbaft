@@ -45,10 +45,14 @@ import translations from './translations.json';
 import daftar from './daftar.json';
 import daftarQuery from './daftar-query.json';
 import { TRANSLATIONS } from '$lib/messages/translations';
+import crmImport from './crm-import.json';
+import chargesSetup from './charges-setup.json';
+import { CHARGES } from '../../routes/charges/messages';
+import { CRM } from '../../routes/crm/messages';
 import { guideFor } from '$lib/messages/guides';
 import { ORDERS, SHOP } from '../../routes/shop/messages';
 
-export type ScreenName = 'bazdid-live' | 'bazdid-overview' | 'bazdid-sources' | 'daftar-table' | 'operator-home' | 'shop-categories' | 'shop-delivery' | 'shop-requests' | 'shop-request' | 'guide' | 'outbox' | 'translations' | 'daftar' | 'daftar-query';
+export type ScreenName = 'bazdid-live' | 'bazdid-overview' | 'bazdid-sources' | 'daftar-table' | 'operator-home' | 'shop-categories' | 'shop-delivery' | 'shop-requests' | 'shop-request' | 'guide' | 'outbox' | 'translations' | 'daftar' | 'daftar-query' | 'crm-import' | 'charges-setup';
 
 /** The screens that also have a route's own drawing, and so a switch. */
 export type SwitchedScreen = Exclude<ScreenName, 'operator-home' | 'bazdid-live' | 'bazdid-overview' | 'bazdid-sources'>;
@@ -122,6 +126,8 @@ export const SCREENS: Record<ScreenName, ScreenDocument> = {
 	translations: document(worded(translations, { T: TRANSLATIONS })),
 	daftar: document(daftar),
 	'daftar-query': document(daftarQuery),
+	'crm-import': document(worded(crmImport, { CRM })),
+	'charges-setup': document(worded(chargesSetup, { CHARGES })),
 	// In Portuguese the inbox's and the usage page's words stay English here, as this screen
 	// showed them before its document was one for every language: texts wait for the founder.
 	'operator-home': document(
@@ -143,7 +149,9 @@ export const TREE_SCREENS: Record<SwitchedScreen, boolean> = {
 	'outbox': false,
 	translations: false,
 	daftar: false,
-	'daftar-query': false
+	'daftar-query': false,
+	'crm-import': false,
+	'charges-setup': false
 };
 
 export const TREE_KEY = 'karb.screens.tree';

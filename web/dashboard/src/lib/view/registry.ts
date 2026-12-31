@@ -18,6 +18,8 @@ import ViewHead from './ViewHead.svelte';
 import ViewAction from './ViewAction.svelte';
 import ViewTable from './ViewTable.svelte';
 import ViewRecord from './ViewRecord.svelte';
+import ChargesSetup from './ChargesSetup.svelte';
+import CrmImport from './CrmImport.svelte';
 import DaftarQuery from './DaftarQuery.svelte';
 import DaftarTables from './DaftarTables.svelte';
 import TranslationEditor from './TranslationEditor.svelte';
@@ -66,6 +68,8 @@ export const VIEWS: Record<string, ViewRenderer> = {
 	'view-head': { component: ViewHead, takes: 'records', container: true, slotless: true, adapt: viewHead },
 	'view-action': { component: ViewAction, takes: 'none', adapt: plain },
 	'record-view': { component: ViewRecord, takes: 'records', adapt: recordView },
+	'charges-setup': { component: ChargesSetup, takes: 'none', adapt: plain },
+	'crm-import': { component: CrmImport, takes: 'none', adapt: plain },
 	'daftar-query': { component: DaftarQuery, takes: 'none', adapt: plain },
 	'daftar-tables': { component: DaftarTables, takes: 'none', adapt: plain },
 	'translation-editor': { component: TranslationEditor, takes: 'none', adapt: plain },

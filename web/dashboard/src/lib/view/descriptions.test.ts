@@ -185,6 +185,15 @@ const FILLED: Record<string, string[]> = {
  * about the views, not about this list.
  */
 const NOT_REACHED: Record<string, Record<string, string>> = {
+	'charges-setup': {
+		list: 'a function: the piece asks the server by itself; the gallery hands it a sample',
+		send: 'a function: the piece asks the server by itself; the gallery hands it a sample'
+	},
+	'crm-import': {
+		info: 'a function: the piece asks the server by itself; the gallery hands it a sample',
+		businesses: 'a function: the piece asks the server by itself; the gallery hands it a sample',
+		create: 'a function: the piece asks the server by itself; the gallery hands it a sample'
+	},
 	'daftar-query': {
 		who: 'a function: the piece asks the server by itself; the gallery hands it a sample',
 		ask: 'a function: the piece asks the server by itself; the gallery hands it a sample'

@@ -11,7 +11,7 @@ use std::collections::BTreeMap;
 use std::sync::{Mutex, PoisonError};
 
 /// `(type, Definition)`, leaves before the layout views that hold them.
-pub const DEFINITIONS: [(&str, &str); 26] = [
+pub const DEFINITIONS: [(&str, &str); 28] = [
     ("stat-card", include_str!("views/stat-card.json")),
     ("report-panel", include_str!("views/report-panel.json")),
     ("list-detail", include_str!("views/list-detail.json")),
@@ -33,6 +33,8 @@ pub const DEFINITIONS: [(&str, &str); 26] = [
     ("view-action", include_str!("views/view-action.json")),
     ("view-head", include_str!("views/view-head.json")),
     ("record-view", include_str!("views/record-view.json")),
+    ("charges-setup", include_str!("views/charges-setup.json")),
+    ("crm-import", include_str!("views/crm-import.json")),
     ("daftar-query", include_str!("views/daftar-query.json")),
     ("daftar-tables", include_str!("views/daftar-tables.json")),
     (

@@ -20,6 +20,8 @@ const sampled = vi.hoisted(() => async (orig: () => Promise<object>, name: strin
 	const { SAMPLE } = (await import('./pieceSamples')) as unknown as { SAMPLE: Record<string, () => unknown> };
 	return { ...real, [name]: (...a: unknown[]) => (gallery.on ? SAMPLE[name]() : real[name](...a)) };
 });
+vi.mock('../../routes/crm/data', (orig) => sampled(orig as () => Promise<object>, 'crmInfo'));
+vi.mock('../../routes/shop/data', (orig) => sampled(orig as () => Promise<object>, 'listUpTo'));
 vi.mock('$lib/api/modules', (orig) => sampled(orig as () => Promise<object>, 'modules'));
 vi.mock('$lib/api/outbox', (orig) => sampled(orig as () => Promise<object>, 'outboxFailures'));
 vi.mock('$lib/api/settings', (orig) => sampled(orig as () => Promise<object>, 'getSettings'));
@@ -66,7 +68,7 @@ afterEach(() => {
 describe('ViewTree', () => {
 	it('renders each fixture through its registered component', async () => {
 		gallery.on = true;
-		expect(VIEW_DEFS.length).toBe(26);
+		expect(VIEW_DEFS.length).toBe(28);
 		for (const def of VIEW_DEFS) {
 			const entry = CATALOG.find((e) => e.id === def.type);
 			expect(entry, def.type).toBeTruthy();

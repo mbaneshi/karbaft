@@ -393,6 +393,78 @@
       "version": 1
     },
     {
+      "description": "A building's units made from one number to another, then tenants and leases from a pasted table. A whole piece: it reads and writes by itself and takes no option.",
+      "fixtures": [
+        {
+          "id": "sample",
+          "label": "نمونه",
+          "node": {
+            "id": "sample",
+            "props": {},
+            "type": "charges-setup"
+          }
+        }
+      ],
+      "group": "patterns",
+      "hint": "",
+      "icon": null,
+      "kind": "view",
+      "label": "راه‌اندازی شارژ",
+      "region": "dashboard",
+      "schema": {
+        "additionalProperties": false,
+        "properties": {},
+        "type": "object"
+      },
+      "slots": [],
+      "type": "charges-setup",
+      "variants": [
+        {
+          "description": "",
+          "hint": "",
+          "id": "setup",
+          "label": "راه‌اندازی شارژ"
+        }
+      ],
+      "version": 1
+    },
+    {
+      "description": "A file of businesses read in the browser, each line with its verdict, then created through the ordinary commands. A whole piece: it reads and writes by itself and takes no option.",
+      "fixtures": [
+        {
+          "id": "sample",
+          "label": "نمونه",
+          "node": {
+            "id": "sample",
+            "props": {},
+            "type": "crm-import"
+          }
+        }
+      ],
+      "group": "patterns",
+      "hint": "",
+      "icon": null,
+      "kind": "view",
+      "label": "ورود کسب‌وکارها از فایل",
+      "region": "dashboard",
+      "schema": {
+        "additionalProperties": false,
+        "properties": {},
+        "type": "object"
+      },
+      "slots": [],
+      "type": "crm-import",
+      "variants": [
+        {
+          "description": "",
+          "hint": "",
+          "id": "import",
+          "label": "ورود کسب‌وکارها از فایل"
+        }
+      ],
+      "version": 1
+    },
+    {
       "description": "The read-only query box of Daftar, for a person who holds the right: one question, its table and the number of the event that records it. A whole piece, its title included: it takes no option.",
       "fixtures": [
         {

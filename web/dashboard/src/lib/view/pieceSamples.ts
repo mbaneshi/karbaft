@@ -8,6 +8,11 @@ import type { OutboxFailure } from '$lib/api/outbox';
 const failure: OutboxFailure = { id: 'a', channel: 'bale', recipient: '…۷۷۷', created_at: '2026-12-07T10:00:00.000Z', failed_at: '2026-12-07T16:00:00.000Z', attempts: 6, error: 'invalid recipient', retryable: true };
 
 export const SAMPLE = {
+	crmInfo: async () => ({}),
+	listAll: async () => ({ items: [], refTitles: {} }),
+	createEntity: async () => ({ id: 'b1', version: 1 }),
+	listUpTo: async () => ({ items: [{ id: 'b1', version: 1, data: { title: 'ساختمان نمونه' }, updated_at: '2026-12-01T00:00:00Z' }], refTitles: {}, complete: true }),
+	run: async <T>() => ({ added: 1 }) as T,
 	modules: async () => [],
 	outboxFailures: async () => ({ items: [failure], total: 1, waiting: 0, waiting_since: null }),
 	retryOutbox: async () => ({ id: 'a', status: 'pending' }),

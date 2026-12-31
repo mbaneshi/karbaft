@@ -198,6 +198,8 @@ fn every_screen_document_passes_check_view() {
             "bazdid-live",
             "bazdid-overview",
             "bazdid-sources",
+            "charges-setup",
+            "crm-import",
             "daftar",
             "daftar-query",
             "daftar-table",
