@@ -79,6 +79,13 @@ undecided, without a state, rejected, sent. Then the start-up text, and each is 
 
 ## The 27 that are left (`claude/crm-writes-left`, on `claude/batch-8` `bdd89cdfa`)
 
+**1 January, on `claude/no-closes-chat` cb3f318f3: still 27, counted again.** The set of the "no" added no direct write. Two of them, an offer first opened and the price of an SMS, are done by worker 1
+(`ff8ba3e1c`, in `claude/kernel-can` and `train/11`), so 25 once both are in. Of those 25 nothing can go without somebody: 13 wait for the offers as a record (the founder), 3 for the press with them, 4 for one release, 1 for `hook.set`,
+1 for `tx.run`, 3 for a stored shape (a notice's text, payments).
+
+The commit here, by use against cb3f318f3: `crm-history` 31,945 lines, 0 differ (`14657efb4936`, `9e973b50143d`); `crm-side-tables` 54,177, 0 differ (`878638e8bc01`, `584f0f9334bb`). The planted fault was seen on the
+same code on `batch-8`; not planted again.
+
 Counted in the source, start-up texts apart. It was 37; the draft took 7, the stage history 3.
 
 | How many | What | Where | What it needs |
