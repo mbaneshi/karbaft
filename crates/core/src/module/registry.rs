@@ -382,6 +382,7 @@ impl ModuleRegistry {
                 blocks: Vec::new(),
                 sources: Vec::new(),
                 once: Vec::new(),
+                limits: Arc::default(),
             };
             module.register(&mut builder);
             check_pages(&builder, &mut claimed)?;
