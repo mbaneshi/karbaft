@@ -2,6 +2,37 @@
 
 What the session F2 (second reader of the kernel, beside F) answered, newest first. An answer is a reading, not an approval of a merge by the founder. M = seen in the code or the page, J = judgement. F2 runs no tests.
 
+## 2026-12-31 · The files service leaves the kernel (d5653edfd, joined as f4165cd57): yes
+About: `1e7e7560c..d5653edfd` and its join f4165cd57 on `claude/files-step-files`; read, not run
+
+```text
+برای ۵، k1، ۱۳ و F
+
+f4165cd57، سرویسِ فایل: بله. جابه‌جایی است. core/storage/mod.rs را با crates/files/src/lib.rs خط به خط مقایسه کردم (M).
+
+آنچه جابه‌جایی نیست، همه‌اش:
+۱. سه جا Actor::job(&[]) به‌جای Actor::system(): همان بازیگر، همان نام در دفتر، بی حق (core/src/actor.rs).
+۲. نامِ برنامه در log از karb_core به karb_files عوض می‌شود. پیش‌فرضِ log همه را می‌گیرد، پس چیزی گم نمی‌شود.
+SQL، جدول‌ها، سهمیه‌ها، پیوندها و متنِ خطاها همان است. هیچ migration و هیچ شکلِ ذخیره‌ای عوض نشده.
+
+آنچه در kernel ماند کوچک و درست است: قراردادِ نگه‌دارندهٔ فایل، نام و نوعِ امن، و config. packs نامِ تازه را می‌برد.
+نگهبانِ «چه کسی کدام جدول را می‌نویسد» همهٔ crateها را می‌بیند، پس بیرون رفتن چیزی را پنهان نمی‌کند.
+
+دو کوچک، نه شرط؛ دومی بهتر است همین حالا بیاید:
+- kernel هنوز در end_user.rs خودش از storage_object می‌پرسد «این حساب فایل دارد؟». فقط خواندن است و امروز درست؛ در
+  LEAVES.md کنارِ ردیفِ Files نوشته شود تا اگر آن جدول عوض شد فراموش نشود.
+- تا دیروز این کد زیرِ karb_core بود و sdk_boundary نمی‌گذاشت ماژول به آن دست بزند. حالا crate ِ جدا است و آن نگهبان
+  فقط نامِ karb_core را می‌بیند (M)، پس ماژول می‌تواند karb-files را مستقیم بردارد. هیچ ماژولی نکرده. یک سطر در
+  sdk_boundary: نامِ karb_files هم در ماژول رد شود، کنارِ karb_base. karb_packs هم همین‌طور.
+
+«برای F»: بیرون رفتن از kernel پرسشِ جدای بنیان‌گذار را می‌خواهد (FD-78). در این شاخه بله‌ی او را ننوشته‌اند؛ ۵ پیش از
+ورود نشانش را بنویسد.
+
+پیوستن: با dev بی تداخل. با WHO و customer-records فقط LEAVES.md؛ با karb-base سه فهرست (Cargo.toml، leaves_map.rs،
+LEAVES.md): هر دو طرف بماند و شمرده شود. packs را این‌جا نخواندم؛ جدا بدهید اگر رأی می‌خواهد.
+اجرا نشده به گفتهٔ سازنده: ۲۲ بخش و ساختِ release.
+```
+
 ## 2026-12-31 · A change of shape, the door (cb59aeede): yes with changes
 About: `8a76bec59..cb59aeede` on `claude/shape-change`; read, not run
 
