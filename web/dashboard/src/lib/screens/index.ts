@@ -37,6 +37,8 @@ import shopCategories from './shop-categories.json';
 import shopDelivery from './shop-delivery.json';
 import shopRequests from './shop-requests.json';
 import shopRequest from './shop-request.json';
+import shopCategory from './shop-category.json';
+import shopDeliveryMethod from './shop-delivery-method.json';
 import guide from './guide.json';
 import outbox from './outbox.json';
 import { GUIDE } from '$lib/messages/guide';
@@ -52,7 +54,7 @@ import { CRM } from '../../routes/crm/messages';
 import { guideFor } from '$lib/messages/guides';
 import { ORDERS, SHOP } from '../../routes/shop/messages';
 
-export type ScreenName = 'bazdid-live' | 'bazdid-overview' | 'bazdid-sources' | 'daftar-table' | 'operator-home' | 'shop-categories' | 'shop-delivery' | 'shop-requests' | 'shop-request' | 'guide' | 'outbox' | 'translations' | 'daftar' | 'daftar-query' | 'crm-import' | 'charges-setup';
+export type ScreenName = 'bazdid-live' | 'bazdid-overview' | 'bazdid-sources' | 'daftar-table' | 'operator-home' | 'shop-categories' | 'shop-delivery' | 'shop-requests' | 'shop-request' | 'guide' | 'outbox' | 'translations' | 'daftar' | 'daftar-query' | 'crm-import' | 'charges-setup' | 'shop-category' | 'shop-delivery-method';
 
 export { localTree, TREE_KEY, TREE_SCREENS, useTree } from './switch';
 
@@ -130,6 +132,8 @@ export const SCREENS: Record<ScreenName, ScreenDocument> = {
 	'daftar-query': document(daftarQuery),
 	'crm-import': document(worded(crmImport, { CRM })),
 	'charges-setup': document(worded(chargesSetup, { CHARGES })),
+	'shop-category': document(worded(shopCategory, { SHOP, back: SHOP.back(SHOP.categories) })),
+	'shop-delivery-method': document(worded(shopDeliveryMethod, { SHOP, ORDERS, back: SHOP.back(ORDERS.delivery) })),
 	// In Portuguese the inbox's and the usage page's words stay English here, as this screen
 	// showed them before its document was one for every language: texts wait for the founder.
 	'operator-home': document(
