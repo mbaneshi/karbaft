@@ -1242,6 +1242,22 @@ fn quoted(s: &str) -> Vec<String> {
     s.split('"').skip(1).step_by(2).map(str::to_owned).collect()
 }
 
+/// The fields of `struct {name}`, which stands in the file of its read. A field
+/// under another name in the answer would not be found: none is renamed.
+fn fields_of(code: &str, name: &str) -> Vec<String> {
+    let body = code.split(&format!("struct {name} {{")).nth(1);
+    let body = body.unwrap_or_else(|| panic!("struct {name} is not in the file of its read"));
+    let body = body.split("\n}").next().unwrap();
+    assert!(!body.contains("rename"), "struct {name} renames a field");
+    let named = |l: &str| {
+        let l = l.trim().trim_start_matches("pub ");
+        let field = l.split_once(':')?.0;
+        let word = |c: char| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_';
+        (!field.is_empty() && field.chars().all(word)).then(|| field.to_owned())
+    };
+    body.lines().filter_map(named).collect()
+}
+
 /// The named reads and `asks` lines of every module, as [`NAMED_READS`].
 fn named_reads() -> Vec<String> {
     let mut out = Vec::new();
@@ -1265,8 +1281,13 @@ fn named_reads() -> Vec<String> {
                         .split(".gives(")
                         .nth(1)
                         .and_then(|g| g.split(')').next());
-                    let gives = quoted(gives.unwrap_or_default()).join(" ");
-                    out.push(format!("{name} {}: {gives}", quoted(part)[0]));
+                    let typed = part.split(".of::<").nth(1);
+                    let gives = match typed.and_then(|t| t.split('>').next()) {
+                        Some(of) => fields_of(&code, of),
+                        None => quoted(gives.unwrap_or_default()),
+                    };
+                    let key = &quoted(part)[0];
+                    out.push(format!("{name} {key}: {}", gives.join(" ")));
                 }
             }
         }

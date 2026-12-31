@@ -48,9 +48,9 @@ The numbers below are the starting numbers, counted on `dev` `67052936f`: the fi
 | Notices and inbox | a shared program | 678 | 12 | 20 |
 | Wallet's shop front | a shared program | 256 | 21 | 5 |
 | Packs and samples | a tool beside the server | 5,736 | 32 | 35 |
-| Dashboard shell | a shared program | 5,827 | 62 | 9 |
+| Dashboard shell | a shared program | 5,839 | 62 | 9 |
 | Stays: server | the program that starts, listens and hands out | 8,717 | – | – |
-| Stays: kernel | the eleven parts and what they stand on | 24,394 | – | – |
+| Stays: kernel | the eleven parts and what they stand on | 24,474 | – | – |
 | Stays: look, pure | `karb-look`, a library under the kernel | 258 | – | – |
 | Stays: theme, pure | `karb-theme`, a library beside `karb-look`; it went under the kernel, and is not counted as gone | 2,376 | – | – |
 | Stays: markdown, pure | `karb-markdown`, a library beside `karb-look`; it went out of the server, and is not counted as gone | 1,115 | – | – |
