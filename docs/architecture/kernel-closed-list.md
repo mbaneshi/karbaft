@@ -3,7 +3,7 @@
 The founder said yes to this list, in this order, on 31 December 2026 at 07:18 (Tehran), as 5 reports it.
 From that day a new public name for modules needs a place here or the founder's yes. Mending a fault is always
 open. A number of lines is no limit (the founder's word to F, the same morning). Names are proposals until built.
-Added later with the founder's yes, typed to F the same morning: `published`, `site().version`, `actor.customer()` and `NamedRead.of::<T>()`.
+Added later with the founder's yes, typed to F the same morning: `published`, `site().version`, `actor.customer()`, `NamedRead.of::<T>()` and, later that day, `db.caller(ctx)`.
 
 ## 1. When it is closed
 
@@ -36,6 +36,7 @@ No row is promised until somebody has read its code whole.
 | Side table: `set_rows`, `Find::empty`, and `.unlogged("why")` for a table whose writes need no event | MCP | 1 |
 | `db.agent().published(type)`: has this type a public rule; so a key is refused, as it is made, for a read it could never make | MCP | 1 |
 | `ctx.actor.customer()`: the signed-in customer who acts, by opaque id | Tickets, every module a customer writes to | "who", step 1 |
+| `db.caller(ctx)`: the same `Db`, knowing who asks. For a type with `CUSTOMER`: a signed-in customer reads and writes only their own rows, and a plain `Db` is refused | Tickets, every module with a customer's records | "who", step 3 |
 | `site().version`: the build's version, which MCP says when an agent connects | MCP | 1 |
 | No new name: a POST runs to its end though the caller hangs up; `Answer::Data` with 202 and nothing in it has no body; a module that is off still says `module.disabled` on MCP's addresses | MCP | 1 |
 | `db.sms().send_now(phone, text, code)`, never stored; `code` is optional | Control room, Booking, Sign-in, Members | 2 |

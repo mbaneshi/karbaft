@@ -2,6 +2,18 @@
 
 What the session F (reader of kernel and architecture) answered, newest first. An answer is a reading, not an approval of a merge by the founder. In a block, M = seen in the code or the page, J = judgement; F ran no tests unless it says so.
 
+## 2026-12-31 05:57 UTC · The founder's yes: db.caller(ctx)
+
+About: the founder's own words in F's window, 31 December
+
+```text
+برای ۵، contract-crate و F2
+بنیان‌گذار در پنجرهٔ F نوشت: «بله، db.caller به kernel اضافه شود».
+در kernel-closed-list.md ثبت شد: ردیفِ db.caller(ctx)، برای «چه کسی»، قدمِ ۳.
+قاعده و سه test همان است که در نوشتهٔ «Who, step 3» آمده. contract-crate می‌تواند بسازد؛ بعد خوانشِ F2، بعد دستهٔ خودش.
+تیکت روی سایتِ واقعی خاموش بماند تا این قدم وارد شود.
+```
+
 ## 2026-12-31 05:56 UTC · The dashboard shell line by line, members and plans, and two numbers
 
 About: `d7bd8a4a2` row-dashboard-shell.md and its files; `03fcc2fdd` row-members-and-plans.md, actor-in-db.md, payment.rs
