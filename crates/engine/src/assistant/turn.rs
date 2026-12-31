@@ -24,7 +24,6 @@ use crate::run::{
     CHAT_KIND, Claim, Lease, NewRun, RunId, RunRow, RunStatus, RunStore, StartedChat,
 };
 use crate::runner::{Ending, EngineDeps, Halted, RunKind, Runner};
-use crate::store::chat;
 use anyhow::{Context as _, anyhow};
 use async_trait::async_trait;
 use chrono::{DateTime, Utc};
@@ -547,7 +546,15 @@ impl RunKind for Chat {
         let now = to_db(ctx.clock.now());
         let mut tx = karb_core::db::begin_write_in(&self.pool).await?;
         ensure_held(&mut tx, run).await?;
-        let seq = chat::append(&mut tx, owner, conversation_id, &new, view.as_ref(), &now).await?;
+        let seq = karb_core::chat_history::append(
+            &mut tx,
+            owner,
+            conversation_id,
+            &new,
+            view.as_ref(),
+            &now,
+        )
+        .await?;
         let mut after = json!({"conversation_id": conversation_id,
             "model_calls": model_calls, "tool_calls": tool_calls,
             "changeset_id": changeset_id, "proposal_ids": proposal_ids});
@@ -569,21 +576,17 @@ impl RunKind for Chat {
             },
         )
         .await?;
-        sqlx::query(
-            "INSERT INTO engine_chat_turn
-                 (run_id, key, conversation_id, owner_sub, reply_seq, changeset_id,
-                  proposal_ids, at)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+        crate::store::chat::file_turn(
+            &mut *tx,
+            &run.id.0,
+            run.start_key.as_deref(),
+            conversation_id,
+            owner,
+            seq,
+            changeset_id.as_deref(),
+            serde_json::to_string(&proposal_ids)?,
+            &now,
         )
-        .bind(&run.id.0)
-        .bind(&run.start_key)
-        .bind(conversation_id)
-        .bind(owner)
-        .bind(seq)
-        .bind(&changeset_id)
-        .bind(serde_json::to_string(&proposal_ids)?)
-        .bind(&now)
-        .execute(&mut *tx)
         .await?;
         tx.commit().await?;
         Ok(outcome_value(TurnOutcome {

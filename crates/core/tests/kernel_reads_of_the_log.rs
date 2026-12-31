@@ -59,3 +59,41 @@ async fn what_was_logged_since() {
         assert_eq!(found.unwrap(), want, "{id} {since}");
     }
 }
+
+/// The sweep's one write to the proposals: decided ones of the named records
+/// go, a pending one and another origin's stay.
+#[tokio::test]
+async fn forget_decided_never_takes_a_pending_one() {
+    let dir = tempfile::tempdir().unwrap();
+    let pool = karb_core::db::open(dir.path()).await.unwrap();
+    for (id, origin, key, status) in [
+        ("a", "engine", "r1:1", "approved"),
+        ("b", "engine", "r1:2", "pending"),
+        ("c", "engine", "r2:1", "rejected"),
+        ("d", "other", "r1:3", "approved"),
+    ] {
+        sqlx::query(
+            "INSERT INTO proposal (id, origin, key, command, content_hash, provenance,
+                                   effect_key, proposed_by, status, created_at, expires_at)
+             VALUES (?, ?, ?, 'c', 'h', 'internal', 'e', 'p', ?,
+                     '2026-01-01T00:00:00.000Z', '2026-01-02T00:00:00.000Z')",
+        )
+        .bind(id)
+        .bind(origin)
+        .bind(key)
+        .bind(status)
+        .execute(&pool)
+        .await
+        .unwrap();
+    }
+    let mut conn = pool.acquire().await.unwrap();
+    let gone = karb_core::proposal::Proposals::forget_decided(&mut conn, "engine", &["r1:".into()])
+        .await
+        .unwrap();
+    assert_eq!(gone, 1);
+    let left: Vec<String> = sqlx::query_scalar("SELECT id FROM proposal ORDER BY id")
+        .fetch_all(&pool)
+        .await
+        .unwrap();
+    assert_eq!(left, ["b", "c", "d"]);
+}

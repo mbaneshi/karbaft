@@ -16,7 +16,7 @@ use std::path::{Path, PathBuf};
 const SHARED: &[(&str, &[&str], &str)] = &[
     (
         "agent_message",
-        &["engine", "core:retention"],
+        &["core:chat_history", "core:retention"],
         "retention deletes expired rows",
     ),
     (
@@ -48,11 +48,6 @@ const SHARED: &[(&str, &[&str], &str)] = &[
         "outbox",
         &["core:outbox", "core:retention"],
         "retention deletes sent rows",
-    ),
-    (
-        "proposal",
-        &["core:proposal", "engine"],
-        "the engine's retention pass deletes its own old proposals",
     ),
     (
         "sessions",

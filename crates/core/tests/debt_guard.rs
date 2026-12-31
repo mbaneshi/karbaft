@@ -39,8 +39,8 @@ const MODULE_RAW_QUERIES: usize = 276;
 /// The same calls in `crates/engine`. It is the one exception to "no SQL
 /// outside the kernel", and only in its folder `src/store/`: what stands
 /// there, and what still stands beside it.
-const ENGINE_QUERIES_IN_STORE: usize = 16;
-const ENGINE_QUERIES_BESIDE_STORE: usize = 69;
+const ENGINE_QUERIES_IN_STORE: usize = 48;
+const ENGINE_QUERIES_BESIDE_STORE: usize = 31;
 /// The same calls in `crates/visits`, whose tables are its own (F, rule 4):
 /// all of them in its folder `src/store/`.
 const VISITS_QUERIES_IN_STORE: usize = 29;
@@ -56,10 +56,14 @@ const VISITS_QUERIES_IN_STORE: usize = 29;
 const SQL_TEXTS_IN_THE_FOLDERS: usize = 14;
 /// The lines of those texts that only SQLite understands.
 const SQLITE_ONLY_LINES_IN_THE_FOLDERS: usize = 57;
+/// Lines in `crates/engine/src/store` whose SQL writes: the engine's own
+/// tables, a run's journal and what stands around it (F, 31 December 2026).
+/// Each function says `Why here:`; the engine writes nowhere else.
+const ENGINE_WRITES_IN_STORE: usize = 38;
 /// Lines outside the kernel, tests apart, whose SQL writes (`INSERT`,
 /// `REPLACE`, `UPDATE x`, `DELETE FROM`). Every write is to go through the
 /// kernel, with its event, its stamp and its right: this number goes to 0.
-const SQL_WRITES_OUTSIDE_THE_KERNEL: usize = 170;
+const SQL_WRITES_OUTSIDE_THE_KERNEL: usize = 127;
 /// The same, of the files service (`crates/files`), which left the kernel on
 /// 31 December with its four old tables. A shared program may write its own
 /// old tables with its own SQL, in one folder, counted (F, 31 December): these
@@ -396,10 +400,11 @@ fn writes(line: &str) -> bool {
 
 fn sql_writes_outside_the_kernel() -> usize {
     let mut n = 0;
-    let counted_apart = root().join("crates/files/src/store");
+    let counted_apart =
+        ["crates/files/src/store", "crates/engine/src/store"].map(|d| root().join(d));
     for dir in crates_outside_the_kernel() {
         for file in src_files(&dir) {
-            if file.starts_with(&counted_apart) {
+            if counted_apart.iter().any(|dir| file.starts_with(dir)) {
                 continue;
             }
             n += lines_with(&lex(&read(&file), true), writes);
@@ -1073,6 +1078,34 @@ fn the_files_service_writes_its_own_tables_from_one_folder() {
         writing,
         FILES_WRITES_IN_STORE,
         "a new write goes through the kernel: a record, or a side table",
+    );
+}
+
+#[test]
+fn the_engine_writes_its_own_tables_from_one_folder() {
+    let (mut writing, mut unexplained) = (0, Vec::new());
+    for file in src_files(&root().join("crates/engine")) {
+        let text = read(&file);
+        let inside = file.components().any(|part| part.as_os_str() == "store");
+        assert!(
+            inside || lines_with(&lex(&text, true), writes) == 0,
+            "{}: the engine writes from crates/engine/src/store",
+            file.display()
+        );
+        for item in text.split("\n\n").filter(|_| inside) {
+            let lines = lines_with(&lex(item, true), writes);
+            writing += lines;
+            if lines > 0 && !item.contains("/// Why here: ") {
+                unexplained.push(item.to_owned());
+            }
+        }
+    }
+    assert!(unexplained.is_empty(), "no `Why here:` {unexplained:?}");
+    hold(
+        "lines in crates/engine/src/store whose SQL writes",
+        writing,
+        ENGINE_WRITES_IN_STORE,
+        "a new write goes through the kernel: a command, a record or a side table",
     );
 }
 

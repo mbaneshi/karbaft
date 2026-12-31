@@ -11,6 +11,7 @@ pub mod came_from;
 pub mod capability;
 pub mod changeset;
 pub(crate) mod changeset_op;
+pub mod chat_history;
 pub mod clock;
 pub mod command;
 pub(crate) mod command_error;

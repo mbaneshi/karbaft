@@ -78,13 +78,14 @@ pub async fn enqueue(
     Ok(id)
 }
 
-/// Takes back messages that have not left, so that they never do: a waiting
-/// one is removed and a failed one loses its text, so nobody can send it again.
-/// A sent one stays. A waiting one that may be in a sender's hands right now
-/// (its next turn is within the lease) stays too, or it would leave with no
-/// trace; a retry that waits that briefly looks the same and is taken by a
-/// later call. Returns how many were changed. Which ids are out of date is the
-/// caller's to say.
+/// Takes back messages that wait or failed: a waiting one is removed and a
+/// failed one loses its text, so nobody can send it again. A sent one stays.
+/// A waiting one that may be in a sender's hands right now (its next turn is
+/// within the lease) stays too, or it would leave with no trace; a retry that
+/// waits that briefly looks the same and is taken by a later call. One whose
+/// sender was killed between sending and noting may have gone already.
+/// Returns how many were changed. Which ids are out of date is the caller's
+/// to say. The caller's `tx` holds the write lock already.
 pub async fn withdraw(tx: &mut SqliteConnection, ctx: &Ctx, ids: &[String]) -> anyhow::Result<u64> {
     let ids = serde_json::to_string(ids)?;
     let now = ctx.clock.now();
@@ -160,8 +161,9 @@ async fn pass(job: &SendDue, clock: &dyn Clock) -> anyhow::Result<usize> {
         return Ok(0);
     }
     let mut sent = 0;
+    // Once for the whole pass: a slow channel must not make another's due.
+    let due_at = to_db(clock.now());
     for channel in channels {
-        let due_at = to_db(clock.now());
         let rows: Vec<(String, String, String, i64, String)> = sqlx::query_as(
             "SELECT id, recipient, body, attempts, next_at FROM outbox
              WHERE status = 'pending' AND channel = ? AND next_at <= ?

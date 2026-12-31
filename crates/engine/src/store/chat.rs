@@ -3,9 +3,8 @@
 //! message means is decided by the callers.
 
 use anyhow::Context as _;
-use karb_core::capability::Message;
-use serde_json::Value;
-use sqlx::{SqliteConnection, SqlitePool};
+use sqlx::sqlite::SqliteQueryResult;
+use sqlx::{SqliteConnection, SqliteExecutor, SqlitePool};
 
 /// The messages of conversation `id`, oldest first: owner, message, view.
 pub(crate) async fn messages(
@@ -58,44 +57,6 @@ pub(crate) async fn message(
         .await
 }
 
-/// Appends `messages` to the conversation inside the caller's write
-/// transaction and returns the last one's number. `view`, the reply's checked
-/// tree, goes on that last message's row.
-pub(crate) async fn append(
-    tx: &mut SqliteConnection,
-    owner: &str,
-    conversation_id: &str,
-    messages: &[Message],
-    view: Option<&Value>,
-    now: &str,
-) -> anyhow::Result<i64> {
-    let mut seq: i64 = sqlx::query_scalar(
-        "SELECT COALESCE(MAX(seq), 0) FROM agent_message WHERE conversation_id = ?",
-    )
-    .bind(conversation_id)
-    .fetch_one(&mut *tx)
-    .await?;
-    let end = seq + i64::try_from(messages.len())?;
-    for m in messages {
-        seq += 1;
-        let role = serde_json::to_value(m.role)?;
-        sqlx::query(
-            "INSERT INTO agent_message (conversation_id, owner, seq, role, content, at, view)
-             VALUES (?, ?, ?, ?, ?, ?, ?)",
-        )
-        .bind(conversation_id)
-        .bind(owner)
-        .bind(seq)
-        .bind(role.as_str().unwrap_or_default())
-        .bind(serde_json::to_string(m)?)
-        .bind(now)
-        .bind(view.filter(|_| seq == end).map(Value::to_string))
-        .execute(&mut *tx)
-        .await?;
-    }
-    Ok(seq)
-}
-
 /// A `bot_turn` row.
 #[derive(sqlx::FromRow)]
 pub(crate) struct BotTurn {
@@ -131,6 +92,7 @@ pub(crate) enum Claimed {
 /// Finds or claims the row for `key` in one immediate transaction, so two
 /// deliveries of one message cannot both claim it. `conversation` names the
 /// new row's conversation and is asked only when there is no row.
+/// Why here: a chat client's turn is claimed and closed by key, under no record.
 pub(crate) async fn claim(
     pool: &SqlitePool,
     key: &str,
@@ -166,6 +128,7 @@ pub(crate) async fn claim(
 
 /// Marks the `running` row of `key` done, in the write that stores its
 /// messages; an error when there is none.
+/// Why here: a chat client's turn is claimed and closed by key, under no record.
 pub(crate) async fn finish(
     tx: &mut SqliteConnection,
     key: &str,
@@ -187,6 +150,7 @@ pub(crate) async fn finish(
 }
 
 /// Deletes the `running` row of `key`; never touches a `done` row.
+/// Why here: a chat client's turn is claimed and closed by key, under no record.
 pub(crate) async fn drop_running(pool: &SqlitePool, key: &str) -> sqlx::Result<()> {
     sqlx::query("DELETE FROM bot_turn WHERE key = ? AND state = 'running'")
         .bind(key)
@@ -217,4 +181,46 @@ pub(crate) async fn newest(
     .bind(limit)
     .fetch_all(pool)
     .await?)
+}
+
+/// Why here: the engine's own retention, in the sweep's one transaction.
+pub(crate) async fn delete_turns(
+    db: impl SqliteExecutor<'_>,
+    run_ids: &str,
+) -> sqlx::Result<SqliteQueryResult> {
+    sqlx::query("DELETE FROM engine_chat_turn WHERE run_id IN (SELECT value FROM json_each(?))")
+        .bind(run_ids)
+        .execute(db)
+        .await
+}
+
+/// Why here: one row per filed chat turn, written with its event in one transaction.
+#[allow(clippy::too_many_arguments)]
+pub(crate) async fn file_turn(
+    db: impl SqliteExecutor<'_>,
+    run_id: &str,
+    key: Option<&str>,
+    conversation_id: &str,
+    owner_sub: &str,
+    reply_seq: i64,
+    changeset_id: Option<&str>,
+    proposal_ids: String,
+    at: &str,
+) -> sqlx::Result<SqliteQueryResult> {
+    sqlx::query(
+        "INSERT INTO engine_chat_turn
+                 (run_id, key, conversation_id, owner_sub, reply_seq, changeset_id,
+                  proposal_ids, at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+    )
+    .bind(run_id)
+    .bind(key)
+    .bind(conversation_id)
+    .bind(owner_sub)
+    .bind(reply_seq)
+    .bind(changeset_id)
+    .bind(proposal_ids)
+    .bind(at)
+    .execute(db)
+    .await
 }
