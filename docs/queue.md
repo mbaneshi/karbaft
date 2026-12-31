@@ -20,7 +20,8 @@ Each head stands on the one before it. A merge below waits until the head above 
 ## Behind it
 
 - **Alone:** the page tree (`865c9e560`), then brand (`1f9089898`).
-- **Batch 4**, joined by steward worker 1 on `e6dcb2807`: mcp (`6da2c2ccb`, `a322dda41`), crm and booking's fourth step (`e9b875bdc`, with booking's counts `33100f725`), reads of one record type (`3b9f22a29`, `31bd52a5a`), the outbox pause (`98da4d48f`), the dashboard's shell (`b86bfe2f4`, with G's note), the files service, the tests of 15 (`0190e08ad`) and cell-spec (`db659b63c`).
+- **Batch 4**, joined by steward worker 1 on `e6dcb2807`: mcp (`6da2c2ccb`, `a322dda41`), crm and booking's fourth step (`e9b875bdc`, with booking's counts `33100f725`), reads of one record type (`3b9f22a29`, `31bd52a5a`), the outbox pause (`98da4d48f`), the files service, the tests of 15 (`0190e08ad`) and cell-spec (`db659b63c`).
+- **Batch 4 or 5, one line of commits:** `claude/pages-line`, joined by contract-file on `e6dcb2807`: karb-pages, theme, `pages.look`, the dashboard's shell, onboarding. It is taken from there, not from the single branches.
 - **With the switch of a full run on GitHub:** #1548 (each piece its own file for the release note), and with it the owners' lines in `.github/CODEOWNERS` and a call of `scripts/test-by-use`.
 
 ## For who joins or starts now
