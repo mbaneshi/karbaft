@@ -275,3 +275,32 @@ async fn the_owner_is_asked_with_the_text_that_would_go() {
     let preview = asked().await;
     assert_eq!(preview["before"], preview["after"], "nothing more would go");
 }
+
+/// Two tries that both end unclear: what confirmed the second does not send
+/// a third.
+#[tokio::test]
+async fn a_confirmation_is_for_one_try() {
+    let site = site().await;
+    channel(&site, true).await;
+    let id = post(&site, "a", true).await;
+    let again = json!({"post_id": id, "post_version": 1, "again": true});
+    let asked = async || match site.run("content.post.send", again.clone()).await {
+        Err(CommandError::ConfirmationNeeded { preview, confirm }) => (preview, confirm),
+        other => panic!("not asked: {other:?}"),
+    };
+    let mut before = asked().await;
+    assert!(before.0["before"].is_null());
+    for _ in 0..2 {
+        site.confirm("content.post.send", again.clone())
+            .await
+            .unwrap();
+        let next = claim(&site).await;
+        finish(&site, &next["id"], "unclear").await;
+        std::thread::sleep(std::time::Duration::from_millis(5));
+        let now = asked().await;
+        assert_eq!(now.0["before"]["state"], "unclear");
+        assert!(now.0["before"]["sent_at"].is_string());
+        assert_ne!(now.1, before.1, "the old confirmation still fits");
+        before = now;
+    }
+}

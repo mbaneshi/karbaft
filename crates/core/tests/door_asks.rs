@@ -34,13 +34,16 @@ struct Text {
 
 macro_rules! toy {
     ($type:ident, $name:literal, $effect:expr, $callers:expr, $preview:literal) => {
+        toy!($type, $name, $effect, $callers, $preview, Autonomy::Ask);
+    };
+    ($type:ident, $name:literal, $effect:expr, $callers:expr, $preview:literal, $auto:expr) => {
         struct $type(World);
         #[async_trait]
         impl Command for $type {
             const NAME: &'static str = $name;
             const DESCRIPTION: &'static str = "Test command.";
             const PERMISSION: &'static str = "test:write";
-            const AUTONOMY: Autonomy = Autonomy::Ask;
+            const AUTONOMY: Autonomy = $auto;
             const EFFECT: Option<Effect> = $effect;
             const CALLERS: &'static [Caller] = $callers;
             type Input = Text;
@@ -56,6 +59,8 @@ macro_rules! toy {
         }
     };
 }
+/// The toys count what they send; nothing here holds a second one back.
+const FREE: OnceBy = OnceBy::State("a toy");
 toy!(
     Send,
     "test.send",
@@ -295,16 +300,75 @@ toy!(
     true
 );
 
+toy!(
+    Alone,
+    "test.alone",
+    Some(Effect::Erases),
+    Caller::DEFAULT,
+    true,
+    Autonomy::Auto
+);
+toy!(
+    JobAlone,
+    "test.job_alone",
+    Some(Effect::Erases),
+    Caller::JOBS,
+    true,
+    Autonomy::Auto
+);
+
+/// Why the program does not start with this command.
+fn refused<C: Command + 'static>(cmd: C) -> String {
+    let mut c = Commands::new(Arc::new(RolePolicy));
+    let start = std::panic::AssertUnwindSafe(|| c.register(cmd));
+    let why = std::panic::catch_unwind(start).unwrap_err();
+    why.downcast_ref::<String>().unwrap().clone()
+}
+
+/// An assistant that may run it by itself would pass the door unasked.
+#[test]
+fn an_effect_an_assistant_reaches_alone_does_not_start() {
+    let why = refused(Alone(World::default()));
+    assert!(why.contains("test.alone") && why.contains("agent"), "{why}");
+    let mut c = Commands::new(Arc::new(RolePolicy));
+    c.register(JobAlone(World::default()));
+}
+
 /// The field of a once-lock is a required input, or the program does not start.
 #[test]
 fn a_lock_whose_field_can_be_left_out_does_not_start() {
     let mut c = Commands::new(Arc::new(RolePolicy));
     c.register(Keyed(World::default()));
-    let start = std::panic::AssertUnwindSafe(|| c.register(Loose(World::default())));
-    let why = std::panic::catch_unwind(start).unwrap_err();
-    let why = why.downcast_ref::<String>().unwrap();
+    let why = refused(Loose(World::default()));
     assert!(
         why.contains("test.loose") && why.contains("request_id"),
         "{why}"
     );
+}
+
+/// Nobody approves what the inbox could not show.
+#[tokio::test]
+async fn a_proposal_without_a_preview_is_not_approved_blind() {
+    let (mut c, w) = site();
+    let dir = tempfile::tempdir().unwrap();
+    let pool = karb_core::db::open(dir.path()).await.unwrap();
+    let props = Proposals::new(pool, Arc::new(SystemClock));
+    props.register_commands(&mut c);
+    let c = Arc::new(c);
+    props.bind(&c);
+    let ann = who("ann", ActorKind::Human);
+    let new = NewProposal {
+        origin: "engine",
+        key: "k",
+        command: "test.blind",
+        input: &hello(),
+        summary: "send hello",
+        provenance: Provenance::Untrusted,
+        effect_key: None,
+        ttl: None,
+    };
+    let id = props.propose(&ann, new).await.unwrap();
+    let e = props.decide(&ann, &id, true).await;
+    assert!(matches!(e, Err(CommandError::NoPreview)), "{e:?}");
+    assert_eq!(w.sent(), 0);
 }

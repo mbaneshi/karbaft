@@ -174,6 +174,10 @@ pub trait ErasedCommand: Send + Sync {
     fn effect(&self) -> Option<Effect> {
         None
     }
+    /// A person confirms it before it runs, and nobody runs it unseen.
+    fn asks(&self) -> bool {
+        !matches!(self.effect(), None | Some(Effect::Inside))
+    }
     /// An entity's generated intake command: the visitor's form path, which
     /// the list does not mark as one of the reviewed visitor commands.
     fn generated_intake(&self) -> bool {
@@ -258,8 +262,9 @@ impl Commands {
         self.register_erased(Box::new(cmd));
     }
 
-    /// Panics on a duplicate name, like `register`, and on a once-lock whose
-    /// field a caller could leave out.
+    /// Panics on a duplicate name, like `register`, on a once-lock whose field
+    /// a caller could leave out, and on an effect an assistant could reach
+    /// without a person (`Auto`).
     pub fn register_erased(&mut self, cmd: Box<dyn ErasedCommand>) {
         let name = cmd.name().to_owned();
         assert!(
@@ -273,6 +278,11 @@ impl Commands {
             let there = required.contains(&format!("\"{field}\""));
             assert!(there, "{name}: once-lock `{field}` is not a required input");
         }
+        let alone = cmd.autonomy() == Autonomy::Auto && cmd.callers().contains(&Caller::Agent);
+        assert!(
+            !(cmd.asks() && alone),
+            "{name}: an agent would run it unasked"
+        );
         let previous = self.by_name.insert(name.clone(), cmd);
         assert!(previous.is_none(), "duplicate command: {name}");
     }
@@ -299,8 +309,7 @@ impl Commands {
         confirm: Option<&str>,
     ) -> Result<Value, CommandError> {
         let cmd = self.authorize(ctx, name)?;
-        let asks = !matches!(cmd.effect(), None | Some(Effect::Inside));
-        if asks && ctx.caller() == Caller::Person {
+        if cmd.asks() && ctx.caller() == Caller::Person {
             let preview = cmd.dry_run(ctx, input.clone()).await?;
             let preview = preview.ok_or(CommandError::NoPreview)?;
             let exactly = json!([ctx.actor.sub, name, input, preview]).to_string();

@@ -23,6 +23,7 @@ use karb_core::{
         PaymentProvider, PaymentStart, Report, SmsProvider, Update, Verified,
     },
     changeset::Op,
+    command::CommandError,
     config::Config,
     ctx::Ctx,
     module::Module,
@@ -1125,10 +1126,21 @@ fn caller(w: &World, cmd: &str) -> Ctx {
     w.owner.clone()
 }
 
+/// Runs a command as its caller, who confirms what the door asks.
+async fn confirmed(w: &World, who: &Ctx, cmd: &str, input: Value) -> Result<Value, CommandError> {
+    let commands = &w.state.commands;
+    match commands.run(who, cmd, input.clone()).await {
+        Err(CommandError::ConfirmationNeeded { confirm, .. }) => {
+            commands
+                .run_confirmed(who, cmd, input, Some(&confirm))
+                .await
+        }
+        out => out,
+    }
+}
+
 async fn run_owner(w: &World, cmd: &str, input: Value) -> Value {
-    w.state
-        .commands
-        .run(&caller(w, cmd), cmd, input)
+    confirmed(w, &caller(w, cmd), cmd, input)
         .await
         .unwrap_or_else(|e| panic!("{cmd}: {e:?}"))
 }
@@ -2898,7 +2910,7 @@ async fn run_ok(name: &str) -> Run {
     let input = prepare(&w, name).await;
     w.calls.take();
     let before = snapshot(&w.state.pool).await;
-    let out = w.state.commands.run(&caller(&w, name), name, input).await;
+    let out = confirmed(&w, &caller(&w, name), name, input).await;
     assert!(out.is_ok(), "{name}: the fixture must succeed: {out:?}");
     let after = snapshot(&w.state.pool).await;
     Run {
@@ -2932,7 +2944,7 @@ async fn run_with_cause(name: &str) -> CauseRun {
         .fetch_one(&w.state.pool)
         .await
         .unwrap();
-    let out = w.state.commands.run(&ctx, name, input).await;
+    let out = confirmed(&w, &ctx, name, input).await;
     assert!(out.is_ok(), "{name}: the fixture must succeed: {out:?}");
     let after = snapshot(&w.state.pool).await;
     let causes: Vec<Option<String>> =
@@ -2968,7 +2980,7 @@ async fn assert_atomic(name: &str, target: &str, at: usize) {
     let input = prepare(&w, name).await;
     let before = snapshot(&w.state.pool).await;
     arm(&w.state.pool, target, at).await;
-    let out = w.state.commands.run(&caller(&w, name), name, input).await;
+    let out = confirmed(&w, &caller(&w, name), name, input).await;
     arm(&w.state.pool, target, 0).await;
     assert!(
         out.is_err() || LEFT_FOR_NEXT_PASS.contains(&name),

@@ -44,6 +44,10 @@ pub enum OnceBy {
     Key(String),
     /// The site's own state; nothing to send. A sentence for developers.
     State(String),
+    /// A kind this build does not know: a newer site's.
+    #[serde(untagged)]
+    #[schemars(skip)]
+    Unknown(Value),
 }
 
 /// What an agent may do with a command. A person holding the permission
@@ -118,5 +122,9 @@ mod tests {
         assert_eq!(run_path("lead.update"), "/v1/commands/lead.update");
         let newer: Autonomy = serde_json::from_str(r#""sometimes""#).unwrap();
         assert_eq!(newer, Autonomy::Unknown);
+        let newer: OnceBy = serde_json::from_str(r#"{"moon": "full"}"#).unwrap();
+        assert!(matches!(newer, OnceBy::Unknown(_)));
+        let known: OnceBy = serde_json::from_str(r#"{"key": "request_id"}"#).unwrap();
+        assert_eq!(known, OnceBy::Key("request_id".into()));
     }
 }

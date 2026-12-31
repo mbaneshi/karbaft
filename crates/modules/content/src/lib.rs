@@ -349,15 +349,17 @@ impl Command for SendPost {
 
     async fn dry_run(&self, _ctx: &Ctx, input: SendInput) -> Result<Option<Value>, CommandError> {
         let mut read = self.db.read().await?;
-        if let Some(p) = publications(read.conn(), Some(&input.post_id), Some("bale"))
+        let earlier = publications(read.conn(), Some(&input.post_id), Some("bale"))
             .await?
-            .pop()
-            && !may_send(&p, input.again)
+            .pop();
+        if let Some(p) = &earlier
+            && !may_send(p, input.again)
         {
             return Ok(Some(json!({"before": p, "after": p})));
         }
         let (handle, text) = prepare(read.conn(), &input).await?;
-        Ok(Some(json!({"before": null, "after": {
+        // An earlier try with its time: a confirmation is for this try alone.
+        Ok(Some(json!({"before": earlier, "after": {
             "channel": "bale", "handle": handle, "text": text,
             "note": "پیام کانال را از این‌جا نمی‌توان پس گرفت.",
         }})))

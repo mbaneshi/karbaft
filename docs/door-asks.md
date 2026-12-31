@@ -54,7 +54,9 @@ Every other error comes as before, on either call, for example `validation.faile
 
 ## Who is asked
 
-Only a person. An assistant's call becomes a proposal, as its autonomy says, and approving a proposal in the inbox is itself the confirmation: the inbox shows the same preview. A job is not asked.
+Only a person. An assistant's call becomes a proposal, and approving it in the inbox is itself the confirmation: the inbox shows the same preview. A command that says an effect and has no preview is not approved there either (`command.no_preview`). A command with an effect that an assistant could run by itself (`Auto`) does not start the program. A job is not asked.
+
+**Condition before the first command that moves money is switched on** (F, 31 December): between the look at the card in the inbox and the approval, the preview can change, and the inbox does not notice that yet; the window does. The approval must carry the `confirm` of what was shown, judged in `decide` under the same lock. If it has changed, nothing runs and the new text is shown.
 
 ## What it does not do
 
@@ -64,6 +66,7 @@ Only a person. An assistant's call becomes a proposal, as its autonomy says, and
 
 ## For whoever adds an effect
 
+- Its preview shows an earlier try, with its time, as `before`, so that one confirmation is for one try.
 - Give the command a `dry_run` and, unless it only erases, a `OnceBy` first, with its sample in `once_lock.rs`. It must not contain what changes with the clock, or the person is asked for ever.
 - The command and its page come in one merge: from then on the old page is answered `409`.
 - Code of the server that runs the command for a person outside this door is refused too, until it asks. That is on purpose.

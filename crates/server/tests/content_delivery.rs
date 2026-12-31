@@ -3,6 +3,7 @@
 
 use karb_core::auth::{Actor, ActorKind};
 use karb_core::capability::{Capabilities, FakeMessenger};
+use karb_core::command::CommandError;
 use karb_core::config::Config;
 use karb_core::ctx::Ctx;
 use karb_core::module::Module;
@@ -20,7 +21,15 @@ async fn run(state: &AppState, name: &str, input: Value) -> Value {
         perms: vec!["*:*".into()],
         kind: ActorKind::Human,
     });
-    state.commands.run(&ctx, name, input).await.unwrap()
+    match state.commands.run(&ctx, name, input.clone()).await {
+        // What the door asks, the owner confirms.
+        Err(CommandError::ConfirmationNeeded { confirm, .. }) => {
+            let confirm = Some(confirm.as_str());
+            let ran = state.commands.run_confirmed(&ctx, name, input, confirm);
+            ran.await.unwrap()
+        }
+        out => out.unwrap(),
+    }
 }
 
 #[tokio::test]
