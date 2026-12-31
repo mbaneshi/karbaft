@@ -384,7 +384,7 @@ pub async fn submit(
     };
 
     let mark = action::mark_of_block(&shown, &block_id);
-    match action::run(&state, &act, &client, &fields, lang, &mark, None).await {
+    match action::run(&state, &act, &client, &fields, lang, &mark).await {
         // POST/redirect/GET; a filled honeypot is answered the same way.
         Outcome::Pretend | Outcome::Created { .. } => sent(&state, &page.slug, &block_id, lang),
         Outcome::Fields { errors, values } => {

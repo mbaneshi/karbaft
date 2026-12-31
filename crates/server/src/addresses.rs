@@ -49,9 +49,11 @@ pub fn mount(state: &AppState, mut app: Router<AppState>) -> anyhow::Result<Rout
             continue;
         }
         let reads = address.method == karb_core::address::Method::Get;
-        let asked = match reads {
-            true => MethodFilter::GET,
-            false => MethodFilter::POST,
+        let asked = match address.method {
+            karb_core::address::Method::Get => MethodFilter::GET,
+            karb_core::address::Method::Post => MethodFilter::POST,
+            karb_core::address::Method::Put => MethodFilter::PUT,
+            karb_core::address::Method::Delete => MethodFilter::DELETE,
         };
         let handler = move |State(state): State<AppState>, request: Request| {
             let (module, address) = (module.clone(), address.clone());
@@ -98,11 +100,8 @@ fn said(at: &Declared) -> Result<(), &'static str> {
     if reads && !bare {
         return Err("is a GET, which takes no body");
     }
-    if !reads && at.method != Method::Post {
-        return Err("asks a method which is not built yet");
-    }
-    if at.who == Who::Anyone && !bare {
-        return Err("is for anyone, who sends a body only by a page's form");
+    if at.who == Who::Anyone && !(reads && bare) {
+        return Err("is for anyone, who changes nothing but by a page's form");
     }
     Ok(())
 }

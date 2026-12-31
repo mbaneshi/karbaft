@@ -89,5 +89,14 @@ intake's fields are read, the key is made, the form's own part is filled in,
 the limits are asked, the intake runs. The keys are now hashed by the kernel
 with a secret made at each start, and are dropped by its keeping every minute.
 
-The form's own part (`token`, `page`, `payment_method`, where to go after)
-still stands in the server until an `Address` can say it.
+The order's own part (`token`, `payment_method`, where to go after) is said by
+the shop's page (`Address::fill`, `Address::then`); `page` is the server's and
+is filled for every record that has one. The request and the payment note
+needed no `fill`.
+
+Still in `server/action.rs`: `BUYER`, three shop record names with the field
+each limit is about and whether the send is a new order or request (7 lines).
+No `Address` method can say that yet. It needs one more, for example
+`asks(&self, sent, caller) -> Vec<(&'static str, String)>` with the kernel
+taking them, and `sends` taken before the fields are read, as today: a new
+public name, so the reader's answer first.

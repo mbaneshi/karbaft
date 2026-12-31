@@ -263,18 +263,20 @@ async fn load(
         // A page's view has no caller to count yet, so no limit can be full here.
         Err(Refuse::Full(_)) => return Err(PageError::Failed(anyhow::anyhow!("a full page"))),
     };
-    // A path on this site only: `//host` would leave it.
-    // A browser drops a tab or a line break inside an address before it reads
-    // it, so none is let through either.
-    let to = data["see_other"].as_str().filter(|to| {
-        let odd = to.contains(|c: char| c == '\\' || c.is_control());
-        to.starts_with('/') && !to.starts_with("//") && !odd
-    });
+    let to = data["see_other"].as_str().filter(|to| on_this_site(to));
     let loaded = match to {
         Some(to) => Loaded::SeeOther(to.to_owned()),
         None => Loaded::Data(Value::from(minijinja::value::Serde(&data))),
     };
     Ok((template, loaded))
+}
+
+/// A path on this site only: `//host` would leave it. A browser drops a tab
+/// or a line break inside an address before it reads it, so none is let
+/// through either.
+pub(crate) fn on_this_site(to: &str) -> bool {
+    let odd = to.contains(|c: char| c == '\\' || c.is_control());
+    to.starts_with('/') && !to.starts_with("//") && !odd
 }
 
 /// 303 to `to`.
@@ -387,14 +389,15 @@ async fn submit(
     }
     let path = uri.path();
     let sent = || see(state, format!("{path}?sent=1"));
-    let Some(act) = action::of_module_page(target, path) else {
+    let Some(mut act) = action::of_module_page(target, path) else {
         return forms::closed(state).await;
     };
+    act.own = Some((at.clone(), path.to_owned()));
     let lang = match lane {
         Lane::Base => None,
         Lane::Lang(l, _) => Some(*l),
     };
-    match action::run(state, &act, client, &fields, lang, "", Some(at.limits())).await {
+    match action::run(state, &act, client, &fields, lang, "").await {
         Outcome::Created { next: Some(next) } => see(
             state,
             match lang {
@@ -444,7 +447,7 @@ async fn answer_refusal(
     refusal: Refusal,
     lane: &Lane,
 ) -> Response {
-    if crate::analytics::is_private(at.path) {
+    if at.private || crate::analytics::is_private(at.path) {
         let path = uri.path();
         let id = state.flash.keep(path, refusal, state.clock.now());
         return see(state, format!("{path}?again={id}"));
