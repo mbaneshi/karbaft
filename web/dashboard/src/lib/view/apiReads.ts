@@ -27,6 +27,7 @@ import {
 	valueLoader
 } from '../../routes/daftar/describe';
 import { hostsItem, inboxItem, requestsItem, walletItem } from './operatorItems';
+import { moduleReads } from './moduleReads';
 import { bazdidItem, type Item, type ReadProvider, type RecordsSource } from './reads';
 import { RECORD_READS, recordsOf } from './recordReads';
 
@@ -96,6 +97,7 @@ export function apiReads(context?: { range?: { from: string; to: string } } & Se
 	// Two blocks draw the site requests; one drawing asks for them once.
 	let listed: ReturnType<typeof listSiteRequests> | undefined;
 	const siteRequests: Requests = () => (listed ??= listSiteRequests());
+	const moduleItem = moduleReads();
 	return {
 		item(bind: ViewBind): Promise<Item> {
 			if (Object.hasOwn(HOME_READS, bind.from)) {
@@ -103,7 +105,7 @@ export function apiReads(context?: { range?: { from: string; to: string } } & Se
 					throw refusal(e);
 				});
 			}
-			if (bind.from !== 'bazdid.overview') return Promise.reject(new Error(`no read ${bind.from}`));
+			if (bind.from !== 'bazdid.overview') return moduleItem(bind);
 			const w = bind.where ?? {};
 			return overview({ ...range(w.days, context), compare: w.compare === true }).then(bazdidItem);
 		},
