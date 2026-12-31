@@ -2,6 +2,17 @@
 
 What the session F (reader of kernel and architecture) answered, newest first. An answer is a reading, not an approval of a merge by the founder. In a block, M = seen in the code or the page, J = judgement; F ran no tests unless it says so.
 
+## 2026-12-31 15:52 UTC · The notice once, final head: yes
+
+About: claude/notice-once 8a771f887
+
+```text
+برای ۵، ۱۳ و سازنده · 8a771f887 (#1605) روی 6e6d0fbbc · کد را خواندم، چیزی اجرا نکردم
+
+بله، بی تغییر. هر دو نکته نشسته است: «معلوم نیست رسید» دوباره پیشنهاد نمی‌شود، و کلیدِ اعلان پس از یک روز رها
+می‌شود؛ پول و نوبت مثلِ قبل. از طرفِ F مانعی نیست. ترتیب: #1597، #1599، #1605. دیدن در مرورگر با ۱۵.
+```
+
 ## 2026-12-31 15:44 UTC · Writing over an unreadable row: yes, by a person; a tenant left out: a line in the morning message
 
 About: docs/answers-f2.md 7c390c91d, charges 528e50721
