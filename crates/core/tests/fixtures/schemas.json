@@ -16,6 +16,14 @@
           "کشیده"
         ]
       },
+      "Blend": {
+        "enum": [
+          "blend-1",
+          "blend-2",
+          "blend-3"
+        ],
+        "type": "string"
+      },
       "Block": {
         "properties": {
           "bind": {
@@ -95,6 +103,17 @@
           "شش ستون"
         ]
       },
+      "Connector": {
+        "enum": [
+          "line",
+          "dashed"
+        ],
+        "type": "string",
+        "x-labels": [
+          "خط",
+          "خط‌چین"
+        ]
+      },
       "Direction": {
         "enum": [
           "column",
@@ -148,12 +167,18 @@
       "Hover": {
         "enum": [
           "lift",
-          "glow"
+          "glow",
+          "grow",
+          "underline",
+          "bar"
         ],
         "type": "string",
         "x-labels": [
           "برخاستن",
-          "درخشش"
+          "درخشش",
+          "بزرگ‌شدن",
+          "خط زیر پیوند",
+          "نوار زیر پیوند"
         ]
       },
       "Justify": {
@@ -584,6 +609,15 @@
           "پررنگ"
         ]
       },
+      "Scroll": {
+        "enum": [
+          "drift"
+        ],
+        "type": "string",
+        "x-labels": [
+          "آهسته‌تر از صفحه"
+        ]
+      },
       "Section": {
         "description": "A layout band of blocks. `band` and `spacing` are optional: a section\nwithout them renders exactly as a v1 section.",
         "properties": {
@@ -678,6 +712,32 @@
           "blocks"
         ],
         "type": "object"
+      },
+      "Sequence": {
+        "enum": [
+          "quick",
+          "calm"
+        ],
+        "type": "string",
+        "x-labels": [
+          "تند",
+          "آرام"
+        ]
+      },
+      "Shadow": {
+        "enum": [
+          "none",
+          "soft",
+          "deep",
+          "hard"
+        ],
+        "type": "string",
+        "x-labels": [
+          "بدون سایه",
+          "ملایم",
+          "عمیق",
+          "سخت"
+        ]
       },
       "SizeStep": {
         "enum": [
@@ -801,6 +861,17 @@
               }
             ],
             "description": "A grid: how many equal columns."
+          },
+          "connector": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/Connector"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "A stack or a grid: a line joining its blocks."
           },
           "direction": {
             "anyOf": [
@@ -934,6 +1005,39 @@
             ],
             "description": "A box with a backdrop: the veil that keeps its text readable."
           },
+          "scroll": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/Scroll"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "A page block: it moves a little slower than the page (not with `enter`)."
+          },
+          "sequence": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/Sequence"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "A container: its entering blocks come in one after another."
+          },
+          "shadow": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/Shadow"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "A box: the shadow it casts."
+          },
           "size": {
             "anyOf": [
               {
@@ -1010,6 +1114,17 @@
               }
             ],
             "description": "A section's `band`; a box's ground: a band or a step of the site's palette."
+          },
+          "text_fill": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/Blend"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "A heading: its letters are filled with one of the site's blends (the\nsolid text colour stays under it); only at size `xl` or larger."
           },
           "tracks": {
             "anyOf": [
@@ -3175,7 +3290,9 @@
               "direction",
               "gap",
               "align",
-              "justify"
+              "justify",
+              "sequence",
+              "connector"
             ],
             "type": "stack",
             "variants": [
@@ -3213,7 +3330,9 @@
               "tracks",
               "gap",
               "align",
-              "flow"
+              "flow",
+              "sequence",
+              "connector"
             ],
             "type": "grid",
             "variants": [
@@ -3348,9 +3467,11 @@
               "radius",
               "height",
               "scrim",
+              "shadow",
               "gap",
               "align",
-              "justify"
+              "justify",
+              "sequence"
             ],
             "type": "box",
             "variants": [
@@ -3635,7 +3756,8 @@
             },
             "slots": [],
             "style": [
-              "size"
+              "size",
+              "text_fill"
             ],
             "type": "heading",
             "variants": [
@@ -4184,9 +4306,247 @@
             "version": 1
           }
         ],
+        "x-blocks-kept": [
+          {
+            "description": "A small label of up to 40 characters that may link somewhere (href). Its variant says its shape: a pill, a number circle or a larger sticker. fill is full, half or outline; style may take size and surface.",
+            "fixtures": [
+              {
+                "text": "جدید"
+              }
+            ],
+            "group": "layout",
+            "hint": "یک برچسب یا شمارهٔ کوچک.",
+            "icon": "check-circle",
+            "kind": "block",
+            "label": "نشان",
+            "region": "page",
+            "schema": {
+              "$schema": "https://json-schema.org/draft/2020-12/schema",
+              "additionalProperties": false,
+              "description": "A small label.",
+              "properties": {
+                "fill": {
+                  "default": "full",
+                  "description": "How much of a badge is filled.",
+                  "enum": [
+                    "full",
+                    "half",
+                    "outline"
+                  ],
+                  "type": "string",
+                  "x-label": "پرشدگی",
+                  "x-labels": [
+                    "پر",
+                    "نیمه",
+                    "دورخط"
+                  ]
+                },
+                "href": {
+                  "pattern": "^(#|/|https?://|mailto:|tel:|sms:)",
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "x-label": "پیوند",
+                  "x-widget": "link"
+                },
+                "text": {
+                  "maxLength": 40,
+                  "minLength": 1,
+                  "type": "string",
+                  "x-label": "متن",
+                  "x-translatable": true
+                }
+              },
+              "required": [
+                "text"
+              ],
+              "title": "BadgeProps",
+              "type": "object",
+              "x-order": [
+                "text",
+                "href",
+                "fill"
+              ]
+            },
+            "slots": [],
+            "style": [
+              "size",
+              "surface"
+            ],
+            "type": "badge",
+            "variants": [
+              {
+                "description": "A pill holding a short label.",
+                "hint": "یک برچسب کوچک.",
+                "id": "default",
+                "label": "برچسب"
+              },
+              {
+                "description": "A number in a circle.",
+                "hint": "یک شماره در دایره.",
+                "id": "number",
+                "label": "شماره"
+              },
+              {
+                "description": "A larger mark, such as a word that must stand out.",
+                "hint": "یک نشان بزرگ‌تر.",
+                "id": "sticker",
+                "label": "برجسته"
+              }
+            ],
+            "version": 1
+          }
+        ],
         "x-label": "محتوا",
         "x-sources": [],
         "x-style": {
+          "badge": {
+            "additionalProperties": false,
+            "properties": {
+              "hide_below": {
+                "enum": [
+                  "small",
+                  "tablet",
+                  "desktop",
+                  null
+                ],
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "x-label": "پنهان در صفحه‌های کوچک‌تر از",
+                "x-labels": [
+                  "گوشی کوچک",
+                  "تبلت",
+                  "رایانه",
+                  "پیش‌فرض"
+                ]
+              },
+              "hide_from": {
+                "enum": [
+                  "small",
+                  "tablet",
+                  "desktop",
+                  null
+                ],
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "x-label": "پنهان از این اندازه به بالا",
+                "x-labels": [
+                  "گوشی کوچک",
+                  "تبلت",
+                  "رایانه",
+                  "پیش‌فرض"
+                ]
+              },
+              "size": {
+                "enum": [
+                  "sm",
+                  "md",
+                  "lg",
+                  "xl",
+                  "2xl",
+                  "display",
+                  null
+                ],
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "x-label": "اندازهٔ نوشته",
+                "x-labels": [
+                  "نوشتهٔ کوچک",
+                  "نوشتهٔ معمولی",
+                  "نوشتهٔ درشت",
+                  "عنوان میانی",
+                  "عنوان بزرگ",
+                  "بزرگ‌ترین عنوان",
+                  "پیش‌فرض"
+                ]
+              },
+              "space_after": {
+                "enum": [
+                  "0",
+                  "2xs",
+                  "xs",
+                  "s",
+                  "m",
+                  "l",
+                  "xl",
+                  "2xl",
+                  "3xl",
+                  null
+                ],
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "x-label": "فاصلهٔ پس از بلوک",
+                "x-labels": [
+                  "صفر",
+                  "بسیار بسیار کم",
+                  "بسیار کم",
+                  "کم",
+                  "معمولی",
+                  "زیاد",
+                  "بسیار زیاد",
+                  "بسیار بسیار زیاد",
+                  "بیشترین",
+                  "پیش‌فرض"
+                ]
+              },
+              "surface": {
+                "enum": [
+                  "light",
+                  "muted",
+                  "brand",
+                  "inverse",
+                  "tone-1",
+                  "tone-2",
+                  "tone-3",
+                  "tone-4",
+                  "tone-5",
+                  "tone-6",
+                  "blend-1",
+                  "blend-2",
+                  "blend-3",
+                  null
+                ],
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "x-label": "رنگ زمینه",
+                "x-labels": [
+                  "روشن",
+                  "ملایم",
+                  "رنگ برند",
+                  "معکوس",
+                  "رنگ ۱",
+                  "رنگ ۲",
+                  "رنگ ۳",
+                  "رنگ ۴",
+                  "رنگ ۵",
+                  "رنگ ۶",
+                  "آمیزهٔ ۱",
+                  "آمیزهٔ ۲",
+                  "آمیزهٔ ۳",
+                  "پیش‌فرض"
+                ]
+              }
+            },
+            "type": "object",
+            "x-order": [
+              "space_after",
+              "hide_below",
+              "hide_from",
+              "size",
+              "surface"
+            ]
+          },
           "block": {
             "additionalProperties": false,
             "properties": {
@@ -5707,6 +6067,9 @@
                   "درخشش",
                   "پیش‌فرض"
                 ]
+              },
+              "scroll": {
+                "x-hint": "فقط وقتی دیده می‌شود که پویانمایی سایت روشن باشد و بازدیدکننده حرکت کمتر نخواسته باشد."
               }
             },
             "type": "object",
@@ -6645,9 +7008,14 @@
           }
         },
         "x-style-kept": [
+          "shadow",
+          "sequence",
+          "connector",
+          "text_fill",
           "span",
           "span_rows",
-          "stay"
+          "stay",
+          "scroll"
         ],
         "x-widget": "blocks"
       },

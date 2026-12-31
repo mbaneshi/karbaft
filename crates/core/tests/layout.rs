@@ -12,7 +12,9 @@ use karb_core::sdk::{
 };
 use karb_core::settings::Registry;
 use karb_core::site::change::{ApplyRules, ChangeOp, apply, apply_tree, apply_with};
-use karb_core::site::node::{Style, page_accepts, style_allowed, style_schema};
+use karb_core::site::node::{
+    LEAF_STYLE, SHARED_STYLE, Style, page_accepts, style_allowed, style_schema,
+};
 use karb_core::site::translatable::{apply_page, page_fields, untranslatable_blocks};
 use karb_core::site::{Catalogue, Page, PageDoc, all_blocks, builtin_blocks, install};
 use karb_core::theme::scale::{Columns, Responsive};
@@ -195,7 +197,7 @@ fn text_with(style: &'static [&'static str]) -> Catalogue {
 #[test]
 fn a_layout_style_key_must_be_known() {
     for (keys, why) in [
-        (&["shadow"][..], "shadow"),
+        (&["blur"][..], "blur"),
         (&["width"][..], "width"),
         (&["gap", "gap"][..], "gap"),
     ] {
@@ -207,8 +209,8 @@ fn a_layout_style_key_must_be_known() {
 
 #[test]
 fn a_leaf_may_declare_only_look_keys() {
-    let why = "a leaf declares only look keys, a container none of them";
-    // A container may not take a look key (#670 package 1).
+    let why = "a leaf declares only look keys, a container none that is a leaf's alone";
+    // A key of leaves alone (`size`): a container may not take it.
     let e = install(text_with(&["size"])).unwrap_err().to_string();
     assert!(e.contains("base block text") && e.contains(why), "{e}");
     let e = install(text_with(&["gap", "size"]))
@@ -216,18 +218,29 @@ fn a_leaf_may_declare_only_look_keys() {
         .to_string();
     assert!(e.contains(why), "{e}");
     // A leaf may not take a container's key.
-    for keys in [&["gap"][..], &["surface"][..], &["size", "pad"][..]] {
+    // A key of containers alone (`gap`, `pad`): a leaf may not take it.
+    for keys in [&["gap"][..], &["size", "pad"][..]] {
         let keys: &'static [&'static str] = Box::leak(keys.to_vec().into_boxed_slice());
         let mut c = text_with(keys);
         c.blocks[0].def.layout.accepts = Accepts::Nothing;
         let e = install(c).unwrap_err().to_string();
         assert!(e.contains("base block text") && e.contains(why), "{e}");
     }
+    // A key of both (`surface`): a container and a leaf take it. The keys
+    // pass; what refuses these two is only that `text` is already held.
+    for accepts in [Accepts::PageBlocks, Accepts::Nothing] {
+        let mut c = text_with(&["surface"]);
+        c.blocks[0].def.layout.accepts = accepts;
+        let e = install(c).unwrap_err().to_string();
+        assert!(!e.contains(why) && !e.contains("style key"), "{e}");
+    }
+    assert_eq!(LEAF_STYLE, ["size", "surface", "text_fill"]);
+    assert_eq!(SHARED_STYLE, ["surface"]);
 }
 
 #[test]
 fn a_container_may_not_declare_a_motion_key_as_its_own() {
-    for k in ["enter", "hover"] {
+    for k in ["enter", "hover", "scroll"] {
         let keys: &'static [&'static str] = Box::leak(vec![k].into_boxed_slice());
         let e = install(text_with(keys)).unwrap_err().to_string();
         assert!(
@@ -255,12 +268,34 @@ fn the_primitives_declare_their_layout() {
             .unwrap_or_else(|| panic!("{t} is in the catalogue"))
     };
     for (t, own) in [
-        ("stack", &["direction", "gap", "align", "justify"][..]),
-        ("grid", &["columns", "tracks", "gap", "align", "flow"][..]),
+        (
+            "stack",
+            &[
+                "direction",
+                "gap",
+                "align",
+                "justify",
+                "sequence",
+                "connector",
+            ][..],
+        ),
+        (
+            "grid",
+            &[
+                "columns",
+                "tracks",
+                "gap",
+                "align",
+                "flow",
+                "sequence",
+                "connector",
+            ][..],
+        ),
         (
             "box",
             &[
-                "surface", "pad", "radius", "height", "scrim", "gap", "align", "justify",
+                "surface", "pad", "radius", "height", "scrim", "shadow", "gap", "align", "justify",
+                "sequence",
             ][..],
         ),
     ] {
@@ -270,11 +305,12 @@ fn the_primitives_declare_their_layout() {
         assert_eq!(b.layout.style, own, "{t}");
     }
     for (t, own) in [
-        ("heading", &["size"][..]),
+        ("heading", &["size", "text_fill"][..]),
         ("button", &["size"][..]),
         ("paragraph", &["size"][..]),
         ("icon", &["size"][..]),
         ("divider", &[][..]),
+        ("badge", &["size", "surface"][..]),
     ] {
         let b = def(t);
         assert_eq!(b.group, "layout", "{t}");
@@ -284,7 +320,17 @@ fn the_primitives_declare_their_layout() {
     }
     let d = def("stack").describe();
     assert_eq!(d["accepts"], json!("page"));
-    assert_eq!(d["style"], json!(["direction", "gap", "align", "justify"]));
+    assert_eq!(
+        d["style"],
+        json!([
+            "direction",
+            "gap",
+            "align",
+            "justify",
+            "sequence",
+            "connector"
+        ])
+    );
 }
 
 // --- nesting at any depth in today's stored shape (Task 3) -------------------
@@ -611,7 +657,7 @@ fn style_keys_follow_the_type() {
         ["style.not_allowed"]
     );
     assert_eq!(
-        code(run(style("g1", json!({"shadow": "m"}))).unwrap_err()),
+        code(run(style("g1", json!({"blur": "m"}))).unwrap_err()),
         ["style.unknown"]
     );
 }
@@ -621,18 +667,41 @@ const BLOCK_FORM: &str = r#"{"additionalProperties": false, "properties": {"hide
 
 #[test]
 fn the_section_and_block_style_forms_are_unchanged() {
+    karb_core::site::node::write_look_in_tests();
     karb_module_blocks::install();
     let s = style_schema();
     let lit = |t: &str| serde_json::from_str::<Value>(t).unwrap();
     assert_eq!(s["section"], lit(SECTION_FORM));
     assert_eq!(s["block"], lit(BLOCK_FORM));
     for (t, own) in [
-        ("stack", &["direction", "gap", "align", "justify"][..]),
-        ("grid", &["columns", "tracks", "gap", "align", "flow"][..]),
+        (
+            "stack",
+            &[
+                "direction",
+                "gap",
+                "align",
+                "justify",
+                "sequence",
+                "connector",
+            ][..],
+        ),
+        (
+            "grid",
+            &[
+                "columns",
+                "tracks",
+                "gap",
+                "align",
+                "flow",
+                "sequence",
+                "connector",
+            ][..],
+        ),
         (
             "box",
             &[
-                "surface", "pad", "radius", "height", "scrim", "gap", "align", "justify",
+                "surface", "pad", "radius", "height", "scrim", "shadow", "gap", "align", "justify",
+                "sequence",
             ][..],
         ),
     ] {
@@ -653,8 +722,12 @@ fn the_section_and_block_style_forms_are_unchanged() {
     assert_eq!(cols["x-label"], json!("شمار ستون‌ها"));
     // A text leaf's form is a block's keys and its size (#670 package 1).
     for t in ["heading", "paragraph", "button"] {
-        let order = json!(["space_after", "hide_below", "hide_from", "size"]);
-        assert_eq!(s[t]["x-order"], order, "{t}");
+        let mut order = vec!["space_after", "hide_below", "hide_from", "size"];
+        // Only a heading's letters can be filled with a blend.
+        if t == "heading" {
+            order.push("text_fill");
+        }
+        assert_eq!(s[t]["x-order"], json!(order), "{t}");
         let size = &s[t]["properties"]["size"];
         assert_eq!(
             size["enum"],
@@ -710,6 +783,22 @@ fn tracks_and_columns_do_not_mix() {
     ));
     g["style"] = json!({"tracks": "start_wide"});
     assert_eq!(checks(&page_of(json!([g]))), []);
+}
+
+#[test]
+fn enter_and_scroll_do_not_mix() {
+    let mut t = text("t1");
+    t["style"] = json!({"enter": "rise", "scroll": "drift"});
+    let page = page_of(json!([t.clone()]));
+    assert!(has(
+        &page,
+        "/doc/sections/0/blocks/0/style/scroll",
+        "style.value"
+    ));
+    for one in [json!({"scroll": "drift"}), json!({"enter": "rise"})] {
+        t["style"] = one;
+        assert_eq!(checks(&page_of(json!([t.clone()]))), []);
+    }
 }
 
 #[test]

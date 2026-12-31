@@ -81,9 +81,9 @@ A heading, a paragraph and a button may take size (sm, md, lg, xl, 2xl, display)
 level says what it is, its size how large it is drawn. A section and a box may take a surface \
 from the site's palette (tone-1 to tone-6, blend-1 to blend-3) beside light, muted, brand and \
 inverse; never write a colour or a gradient, the owner sets those in the theme. \
-Any block may also take enter (fade, rise, zoom) and hover (lift, glow), named motion steps the \
-site sizes; add motion only when the owner asks for it, and say that visitors who turned motion \
-off will not see it. \
+Any block may also take enter (fade, rise, zoom) and hover (lift, glow), named motion steps \
+the site sizes; add motion only when the owner asks for it, and say that visitors who turned \
+motion off will not see it. \
 A block that reads data (the latest posts, the shop's products) may carry bind {from, where, limit}: \
 from is the source its catalogue entry names, where filters on the names the source lists, limit is \
 at most the source's maximum; you never see what a binding reads. \
@@ -681,12 +681,13 @@ async fn run_tool(
 }
 
 fn system_prompt(brain: &Brain) -> String {
-    use crate::stored_shapes::PLACE_HELP;
+    use crate::stored_shapes::style_help;
+    let help = style_help();
     let profile = brain_prompt(brain);
     if profile.is_empty() {
-        format!("{INSTRUCTIONS} {PLACE_HELP}\n\nThe business profile is still empty.")
+        format!("{INSTRUCTIONS} {help}\n\nThe business profile is still empty.")
     } else {
-        format!("{INSTRUCTIONS} {PLACE_HELP}\n\nBusiness profile:\n{profile}")
+        format!("{INSTRUCTIONS} {help}\n\nBusiness profile:\n{profile}")
     }
 }
 

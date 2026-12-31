@@ -9,7 +9,7 @@ use karb_core::auth::Actor;
 use karb_core::ctx::Ctx;
 use karb_core::site::change::{ChangeOp, apply};
 use karb_core::site::composition::{has_template, is_instance};
-use karb_core::site::{Page, is_container};
+use karb_core::site::{Block, Page, is_container};
 use karb_core::theme::scale::WidthStep;
 use serde_json::{Value, json};
 
@@ -280,7 +280,7 @@ impl std::fmt::Display for Unmotioned {
 
 /// `karb pages unmotion`, the back-out tool of motion steps (UI primitives
 /// stage 6a, #670, ADR 0046): every block at any depth whose style holds
-/// `enter` or `hover` loses both through one `page.change` of `style` ops
+/// `enter`, `hover`, `scroll`, `sequence` or `connector` loses them through one `page.change` of `style` ops
 /// per page (one revision); every other style key stays. Run it before
 /// going back to an older binary, which reads a style holding a motion key
 /// as no style at all. `dry_run`: report only.
@@ -308,14 +308,26 @@ pub async fn unmotion(state: &AppState, dry_run: bool) -> anyhow::Result<Vec<Unm
         else {
             continue;
         };
-        let cleared: Vec<String> = page
+        // Each block loses the keys it has and no other: a node refuses a
+        // key it does not take, even as null.
+        let cleared: Vec<(String, Value)> = page
             .doc
             .blocks()
-            .filter(|b| {
-                b.style
-                    .is_some_and(|s| s.enter.is_some() || s.hover.is_some())
+            .filter_map(|b| {
+                let st = b.style?;
+                let keys: serde_json::Map<String, Value> = [
+                    ("enter", st.enter.is_some()),
+                    ("hover", st.hover.is_some()),
+                    ("scroll", st.scroll.is_some()),
+                    ("sequence", st.sequence.is_some()),
+                    ("connector", st.connector.is_some()),
+                ]
+                .into_iter()
+                .filter(|(_, set)| *set)
+                .map(|(key, _)| (key.to_owned(), Value::Null))
+                .collect();
+                (!keys.is_empty()).then(|| (b.id.clone(), Value::Object(keys)))
             })
-            .map(|b| b.id.clone())
             .collect();
         if cleared.is_empty() {
             continue;
@@ -323,7 +335,7 @@ pub async fn unmotion(state: &AppState, dry_run: bool) -> anyhow::Result<Vec<Unm
         if !dry_run {
             let ops: Vec<Value> = cleared
                 .iter()
-                .map(|c| json!({"op": "style", "id": c, "style": {"enter": null, "hover": null}}))
+                .map(|(id, style)| json!({"op": "style", "id": id, "style": style}))
                 .collect();
             let input = json!({"page_id": id, "version": version, "ops": ops});
             state
@@ -334,10 +346,15 @@ pub async fn unmotion(state: &AppState, dry_run: bool) -> anyhow::Result<Vec<Unm
         }
         out.push(Unmotioned {
             slug: page.slug,
-            cleared,
+            cleared: cleared.into_iter().map(|(id, _)| id).collect(),
         });
     }
     Ok(out)
+}
+
+/// Whether a stored style value is one of `values`; every value, if none is named.
+fn step_matches(v: &Value, values: &[String]) -> bool {
+    values.is_empty() || values.iter().any(|want| v.as_str() == Some(want))
 }
 
 /// What unstyle did, or would do, to one page.
@@ -358,11 +375,16 @@ impl std::fmt::Display for Unstyled {
 /// the `place` keys, #898): every block at any depth whose style holds one
 /// of the named keys loses exactly those, through one `page.change` of
 /// `style` ops per page (one revision); every other key stays. A name that is
-/// not a style key is refused before anything is read. `dry_run`: report only.
+/// not a style key is refused before anything is read. `only`: nodes of that
+/// type; `values`: only where a named key holds one of these steps. It is the
+/// back-out of a key or a step an older binary does not know. `dry_run`:
+/// report only.
 pub async fn unstyle(
     state: &AppState,
     keys: &[String],
     dry_run: bool,
+    only: Option<&str>,
+    values: &[String],
 ) -> anyhow::Result<Vec<Unstyled>> {
     use karb_core::site::node::STYLE_KEYS;
     anyhow::ensure!(!keys.is_empty(), "name at least one --key");
@@ -386,11 +408,6 @@ pub async fn unstyle(
         ids: state.ids.clone(),
         cause: None,
     };
-    let clear: Value = keys
-        .iter()
-        .map(|k| (k.clone(), Value::Null))
-        .collect::<serde_json::Map<_, _>>()
-        .into();
     let mut out = vec![];
     for (id, data, version) in rows {
         let Some(page) = serde_json::from_str::<Value>(&data)
@@ -400,23 +417,36 @@ pub async fn unstyle(
         else {
             continue;
         };
-        let cleared: Vec<String> = page
-            .doc
-            .blocks()
-            .filter(|b| {
-                b.style
-                    .and_then(|s| serde_json::to_value(s).ok())
-                    .is_some_and(|v| keys.iter().any(|k| v.get(k).is_some()))
+        let tree = page.doc.to_node();
+        // Per node, the named keys it loses.
+        let found: Vec<(String, Vec<&String>)> = tree
+            .walk()
+            .filter(|(_, n)| only.is_none_or(|t| n.type_ == t))
+            .filter_map(|(_, n)| {
+                let style = serde_json::to_value(n.style.unwrap_or_default()).unwrap_or_default();
+                let held: Vec<&String> = keys
+                    .iter()
+                    .filter(|k| {
+                        style
+                            .get(k.as_str())
+                            .is_some_and(|v| step_matches(v, values))
+                    })
+                    .collect();
+                (!held.is_empty()).then(|| (n.id.clone(), held))
             })
-            .map(|b| b.id.clone())
             .collect();
+        let cleared: Vec<String> = found.iter().map(|(id, _)| id.clone()).collect();
         if cleared.is_empty() {
             continue;
         }
         if !dry_run {
-            let ops: Vec<Value> = cleared
+            let ops: Vec<Value> = found
                 .iter()
-                .map(|c| json!({"op": "style", "id": c, "style": clear}))
+                .map(|(c, held)| {
+                    let clear: serde_json::Map<_, _> =
+                        held.iter().map(|k| ((*k).clone(), Value::Null)).collect();
+                    json!({"op": "style", "id": c, "style": clear})
+                })
                 .collect();
             let input = json!({"page_id": id, "version": version, "ops": ops});
             state
@@ -445,16 +475,31 @@ pub async fn unstyle(
 pub async fn pieces_holding(
     state: &AppState,
     keys: &[String],
+    only: Option<&str>,
+    values: &[String],
 ) -> anyhow::Result<Vec<(String, Vec<String>)>> {
-    fn walk(v: &Value, keys: &[String], found: &mut std::collections::BTreeSet<String>) {
+    fn walk(
+        v: &Value,
+        keys: &[String],
+        only: Option<&str>,
+        values: &[String],
+        found: &mut std::collections::BTreeSet<String>,
+    ) {
         match v {
             Value::Object(o) => {
-                if let Some(Value::Object(style)) = o.get("style") {
-                    found.extend(keys.iter().filter(|k| style.contains_key(*k)).cloned());
+                if let Some(Value::Object(style)) = o.get("style")
+                    && only.is_none_or(|t| o.get("type").and_then(Value::as_str) == Some(t))
+                {
+                    let held = |k: &&String| {
+                        style
+                            .get(k.as_str())
+                            .is_some_and(|v| step_matches(v, values))
+                    };
+                    found.extend(keys.iter().filter(held).cloned());
                 }
-                o.values().for_each(|x| walk(x, keys, found));
+                o.values().for_each(|x| walk(x, keys, only, values, found));
             }
-            Value::Array(a) => a.iter().for_each(|x| walk(x, keys, found)),
+            Value::Array(a) => a.iter().for_each(|x| walk(x, keys, only, values, found)),
             _ => {}
         }
     }
@@ -467,7 +512,7 @@ pub async fn pieces_holding(
             continue;
         };
         let mut found = std::collections::BTreeSet::new();
-        walk(&piece["variants"], keys, &mut found);
+        walk(&piece["variants"], keys, only, values, &mut found);
         if !found.is_empty() {
             let name = piece["type"].as_str().unwrap_or("?").to_owned();
             out.push((
@@ -556,6 +601,98 @@ pub async fn unfull(state: &AppState, dry_run: bool) -> anyhow::Result<Vec<Unful
     Ok(out)
 }
 
+/// What unbadge did, or would do, to one page.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Unbadged {
+    pub slug: String,
+    /// The badges replaced, in page order.
+    pub replaced: Vec<String>,
+}
+
+impl std::fmt::Display for Unbadged {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "page {}: unbadged {}", self.slug, self.replaced.len())
+    }
+}
+
+/// The ops that put a `marker` paragraph where each badge among `blocks`
+/// (the children of `parent`) stands, with its id, words, link and every
+/// style key a paragraph takes.
+fn unbadge_ops(parent: &str, blocks: &[Block], ops: &mut Vec<Value>, replaced: &mut Vec<String>) {
+    let mut after: Option<&str> = None;
+    for b in blocks {
+        if b.type_ == "badge" {
+            let mut props = json!({"text": b.props["text"]});
+            if let Some(href) = b.props.get("href").filter(|h| !h.is_null()) {
+                props["href"] = href.clone();
+            }
+            let mut node =
+                json!({"id": b.id, "type": "paragraph", "variant": "marker", "props": props});
+            if let Some(mut style) = b.style {
+                style.surface = None;
+                node["style"] = json!(style);
+            }
+            ops.push(json!({"op": "remove", "id": b.id}));
+            ops.push(json!({"op": "add", "parent": parent, "after": after, "node": node}));
+            replaced.push(b.id.clone());
+        }
+        unbadge_ops(&b.id, &b.children, ops, replaced);
+        after = Some(&b.id);
+    }
+}
+
+/// `karb pages unbadge`, the back-out tool of the badge (#670 package 2, ADR
+/// 0670): every badge becomes a `paragraph` of variant `marker`, through one
+/// `page.change` per page (one revision). Run it before going back to an
+/// older binary, which has no badge. `dry_run`: report only.
+pub async fn unbadge(state: &AppState, dry_run: bool) -> anyhow::Result<Vec<Unbadged>> {
+    let rows: Vec<(String, String, i64)> = sqlx::query_as(
+        "SELECT id, data, version FROM site_page ORDER BY json_extract(data, '$.slug'), id",
+    )
+    .fetch_all(&state.pool)
+    .await?;
+    let mut actor = Actor::job(&[]);
+    actor.perms = vec!["page:write".to_owned()];
+    let ctx = Ctx {
+        lang: None,
+        actor,
+        clock: state.clock.clone(),
+        ids: state.ids.clone(),
+        cause: None,
+    };
+    let mut out = vec![];
+    for (id, data, version) in rows {
+        let Some(page) = serde_json::from_str::<Value>(&data)
+            .ok()
+            .as_ref()
+            .and_then(Page::lenient)
+        else {
+            continue;
+        };
+        let (mut ops, mut replaced) = (vec![], vec![]);
+        let ids = karb_core::site::node::section_ids(&page.doc);
+        for (section, sid) in page.doc.sections.iter().zip(&ids) {
+            unbadge_ops(sid, &section.blocks, &mut ops, &mut replaced);
+        }
+        if replaced.is_empty() {
+            continue;
+        }
+        if !dry_run {
+            let input = json!({"page_id": id, "version": version, "ops": ops});
+            state
+                .commands
+                .run(&ctx, "page.change", input)
+                .await
+                .map_err(|e| anyhow::anyhow!("page {}: {e:?}", page.slug))?;
+        }
+        out.push(Unbadged {
+            slug: page.slug,
+            replaced,
+        });
+    }
+    Ok(out)
+}
+
 /// What unstep did, or would do, to one page, or to the theme.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Unstepped {
@@ -620,6 +757,9 @@ pub async fn unstep(state: &AppState, dry_run: bool) -> anyhow::Result<Vec<Unste
             let mut clear = serde_json::Map::new();
             if st.size.is_some() {
                 clear.insert("size".into(), Value::Null);
+            }
+            if st.text_fill.is_some() {
+                clear.insert("text_fill".into(), Value::Null);
             }
             if st.surface.is_some_and(|s| s.is_palette()) {
                 clear.insert("surface".into(), Value::Null);

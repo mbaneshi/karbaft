@@ -7,7 +7,7 @@
 
 use super::derive::{self, Band, Check, ModeTokens, Refusal};
 use super::scale::{self, Blend, Stop, Tone};
-use super::{Input, Oklch, Rgb};
+use super::{Input, Oklch, Rgb, contrast};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
@@ -242,6 +242,24 @@ fn ends(input: &Input, s: Stops, hue: f64) -> (Rgb, Rgb) {
         o.with_l((o.l + d).clamp(0.0, 1.0)).to_rgb()
     });
     (from, to)
+}
+
+/// What large text needs against its ground (WCAG, 3 to 1).
+const LARGE_TEXT: f64 = 3.0;
+
+/// The two colours letters filled with blend `b` are drawn between, when
+/// they read on `surface` at every point of the blend: each of the lightest
+/// and the darkest colour along it reads at 3 to 1, and both lie on the same
+/// side of the surface (a blend that crosses the surface's own lightness
+/// would pass at its ends and vanish in the middle). `None` for a blend the
+/// site did not set or one that fails; the page then draws solid text.
+pub fn text_fill(input: &Input, b: Blend, surface: Rgb) -> Option<(Rgb, Rgb)> {
+    let stops = *input.palette.blends.get(&b)?;
+    let (from, to) = ends(input, stops, derive::hue(input).h);
+    let (light, dark) = extremes(from, to);
+    let above = |c: Rgb| c.luminance() > surface.luminance();
+    let reads = |c: Rgb| contrast(c, surface) >= LARGE_TEXT;
+    (above(light) == above(dark) && reads(light) && reads(dark)).then_some((from, to))
 }
 
 /// A palette step's scheme: the twelve tokens, the pairs measured, and for

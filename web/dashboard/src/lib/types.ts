@@ -34,6 +34,8 @@ export interface FieldSchema {
 	'x-money'?: boolean;
 	/** On a `blocks` field: the block types the editor may add. */
 	'x-blocks'?: BlockDef[];
+	/** On a `blocks` field: block types a stored page may hold that nothing offers: kept, editable and removable, never added. */
+	'x-blocks-kept'?: BlockDef[];
 	/** On a `blocks` field: the purpose groups of `x-blocks`, in catalogue order. */
 	'x-block-groups'?: { id: string; label: string }[];
 	/** On a `blocks` field: the style keys a section and a page block take, each a choice of steps. */
@@ -60,6 +62,8 @@ export interface BlockVariant {
 }
 
 export interface BlockDef {
+	/** A stored page may hold it and it can be edited, but it is not offered. */
+	kept?: boolean;
 	type: string;
 	label: string;
 	schema: ObjectSchema;

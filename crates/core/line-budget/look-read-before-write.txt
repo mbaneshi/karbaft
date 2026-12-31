@@ -1,0 +1,6 @@
+# The look of line A is read and drawn first, written in the release after:
+# the refusal, the schema filter and the assistant's words for it (core-change, FD-72).
+# Also covers what the joined pieces left over their own claims.
+# 43,391 allowed without this claim on dev 67052936f, 43,532 after.
+# 8 of them: the block types that are only kept are served apart from the offered ones.
+141

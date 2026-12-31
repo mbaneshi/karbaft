@@ -614,6 +614,18 @@
       "before": {"sections": [{"blocks": [{"id": "b1", "type": "box", "props": {}, "children": [{"id": "k1", "type": "button", "props": {"label": "دکمه", "href": "/"}, "style": {"size": "lg", "space_after": "m"}}]}]}]},
       "after": {"sections": [{"blocks": [{"id": "b1", "type": "box", "props": {}, "style": {"surface": "blend-1"}, "children": [{"id": "k1", "type": "button", "props": {"label": "دکمه", "href": "/"}, "style": {"space_after": "m"}}]}]}]},
       "ops": [{"op": "style", "id": "b1", "style": {"surface": "blend-1"}}, {"op": "style", "id": "k1", "style": {"size": null}}]
+    },
+    {
+      "name": "add a badge",
+      "before": {"sections": [{"blocks": [{"id": "h1", "type": "heading", "props": {"text": "تیتر", "level": 2}}]}]},
+      "after": {"sections": [{"blocks": [{"id": "h1", "type": "heading", "props": {"text": "تیتر", "level": 2}}, {"id": "n1", "type": "badge", "variant": "number", "props": {"text": "۱"}}]}]},
+      "ops": [{"op": "add", "parent": "section-1", "after": "h1", "node": {"id": "n1", "type": "badge", "variant": "number", "props": {"text": "۱"}}}]
+    },
+    {
+      "name": "paint a badge and size it",
+      "before": {"sections": [{"blocks": [{"id": "n1", "type": "badge", "props": {"text": "نو"}}]}]},
+      "after": {"sections": [{"blocks": [{"id": "n1", "type": "badge", "props": {"text": "نو"}, "style": {"size": "lg", "surface": "tone-1"}}]}]},
+      "ops": [{"op": "style", "id": "n1", "style": {"size": "lg", "surface": "tone-1"}}]
     }
   ]
 }

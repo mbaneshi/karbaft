@@ -727,12 +727,12 @@ fn motion_keys_are_allowed_on_every_page_block_only() {
         assert!(page_blocks.contains(&t), "{t}");
     }
     for t in &page_blocks {
-        for k in ["enter", "hover"] {
+        for k in ["enter", "hover", "scroll"] {
             assert!(node::style_allowed(t, k), "{t} {k}");
         }
     }
     for t in [SECTION, PAGE, "header", "footer", node::SLOT] {
-        for k in ["enter", "hover"] {
+        for k in ["enter", "hover", "scroll"] {
             assert!(!node::style_allowed(t, k), "{t} {k}");
         }
     }
@@ -757,10 +757,12 @@ fn motion_keys_are_allowed_on_every_page_block_only() {
 
 #[test]
 fn the_motion_form_lists_its_steps() {
+    karb_core::site::node::write_look_in_tests();
+    karb_core::site::node::write_scroll_in_tests();
     karb_module_blocks::install();
     let s = node::style_schema();
     let m = &s["motion"];
-    assert_eq!(m["x-order"], json!(["enter", "hover"]));
+    assert_eq!(m["x-order"], json!(["enter", "hover", "scroll"]));
     assert_eq!(m["additionalProperties"], json!(false));
     assert_eq!(m["type"], json!("object"));
     let enter = &m["properties"]["enter"];
@@ -770,9 +772,25 @@ fn the_motion_form_lists_its_steps() {
         json!(["پیدا شدن", "بالا آمدن", "بزرگ شدن", "پیش‌فرض"])
     );
     let hover = &m["properties"]["hover"];
-    assert_eq!(hover["enum"], json!(["lift", "glow", null]));
-    assert_eq!(hover["x-labels"], json!(["برخاستن", "درخشش", "پیش‌فرض"]));
-    for k in ["enter", "hover"] {
+    assert_eq!(
+        hover["enum"],
+        json!(["lift", "glow", "grow", "underline", "bar", null])
+    );
+    assert_eq!(
+        hover["x-labels"],
+        json!([
+            "برخاستن",
+            "درخشش",
+            "بزرگ‌شدن",
+            "خط زیر پیوند",
+            "نوار زیر پیوند",
+            "پیش‌فرض"
+        ])
+    );
+    let scroll = &m["properties"]["scroll"];
+    assert_eq!(scroll["enum"], json!(["drift", null]));
+    assert_eq!(scroll["x-labels"], json!(["آهسته‌تر از صفحه", "پیش‌فرض"]));
+    for k in ["enter", "hover", "scroll"] {
         let p = &m["properties"][k];
         assert!(p["x-label"].is_string(), "{k}");
         assert!(p["x-hint"].is_string(), "{k}");
@@ -999,10 +1017,16 @@ fn size_is_taken_by_the_kinds_that_declare_it() {
     ] {
         assert!(!node::style_allowed(t, "size"), "{t}");
     }
-    assert_eq!(node::STYLE_KEYS.len(), 23);
-    assert_eq!(node::STYLE_KEYS[19], "size");
-    assert_eq!(&node::STYLE_KEYS[20..], ["span", "span_rows", "stay"]);
-    assert_eq!(node::LEAF_STYLE, ["size"]);
+    for k in ["size", "surface", "space_after", "hover"] {
+        assert!(node::style_allowed("badge", k), "{k}");
+    }
+    assert!(!node::style_allowed("badge", "pad"));
+    assert_eq!(node::STYLE_KEYS.len(), 28);
+    assert_eq!(node::STYLE_KEYS[22], "scroll");
+    assert_eq!(node::STYLE_KEYS[23], "size");
+    assert_eq!(node::STYLE_KEYS[24], "text_fill");
+    assert_eq!(&node::STYLE_KEYS[25..], ["span", "span_rows", "stay"]);
+    assert_eq!(node::LEAF_STYLE, ["size", "surface", "text_fill"]);
     let s: Style = serde_json::from_value(json!({"size": "2xl"})).unwrap();
     assert_eq!(serde_json::to_value(s).unwrap(), json!({"size": "2xl"}));
     for raw in ["2rem", "32px", "huge", "3xl", "1.5"] {
@@ -1070,4 +1094,50 @@ fn a_stored_piece_loses_only_the_style_key_it_cannot_read() {
     let body = &p.variants[0].body;
     assert_eq!(body.style.unwrap().gap, Some(SpaceStep::M));
     assert!(body.children[0].style.is_none());
+}
+
+#[test]
+fn letters_filled_with_a_blend_are_for_large_headings_only() {
+    let page = |style: Value| {
+        json!({"sections": [{"blocks": [
+            {"id": "h", "type": "heading", "props": {"text": "تیتر", "level": 1}, "style": style}]}]})
+    };
+    // At `xl` and larger: accepted. Smaller, or no size: `style.value`.
+    for size in ["xl", "2xl", "display"] {
+        let errs = node::check_style(&page(json!({"size": size, "text_fill": "blend-1"})));
+        assert!(errs.is_empty(), "{size}: {errs:?}");
+    }
+    for style in [
+        json!({"size": "lg", "text_fill": "blend-1"}),
+        json!({"text_fill": "blend-2"}),
+    ] {
+        let errs = node::check_style(&page(style));
+        assert_eq!(
+            errs,
+            vec![(
+                "/doc/sections/0/blocks/0/style/text_fill".to_owned(),
+                "style.value".to_owned()
+            )]
+        );
+    }
+    // Only a heading takes it.
+    for t in [
+        "paragraph",
+        "button",
+        "text",
+        "hero",
+        "box",
+        "stack",
+        "grid",
+    ] {
+        assert!(!node::style_allowed(t, "text_fill"), "{t}");
+    }
+    assert!(node::style_allowed("heading", "text_fill"));
+    // A raw colour or an unknown blend is not a value.
+    for raw in ["#ff0000", "blend-9", "linear-gradient(red,blue)"] {
+        assert!(
+            serde_json::from_value::<Style>(json!({"text_fill": raw})).is_err(),
+            "{raw}"
+        );
+    }
 }

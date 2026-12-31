@@ -42,6 +42,12 @@ const SIZED: Layout = Layout {
     style: &["size"],
 };
 
+/// A heading: `size`, and `text_fill`, its letters filled with a blend.
+const HEADED: Layout = Layout {
+    accepts: Accepts::Nothing,
+    style: &["size", "text_fill"],
+};
+
 fn container(style: &'static [&'static str]) -> Layout {
     Layout {
         accepts: Accepts::PageBlocks,
@@ -78,7 +84,14 @@ pub(crate) fn defs() -> Vec<BlockDef> {
                 "بلوک‌ها پشت سر هم.",
                 "Blocks in a row or a column.",
             ),
-            container(&["direction", "gap", "align", "justify"]),
+            container(&[
+                "direction",
+                "gap",
+                "align",
+                "justify",
+                "sequence",
+                "connector",
+            ]),
         ),
         def(
             "grid",
@@ -92,7 +105,15 @@ pub(crate) fn defs() -> Vec<BlockDef> {
                 "بلوک‌ها در ستون‌ها.",
                 "Blocks in columns.",
             ),
-            container(&["columns", "tracks", "gap", "align", "flow"]),
+            container(&[
+                "columns",
+                "tracks",
+                "gap",
+                "align",
+                "flow",
+                "sequence",
+                "connector",
+            ]),
         ),
         def(
             "rail",
@@ -150,7 +171,8 @@ pub(crate) fn defs() -> Vec<BlockDef> {
                 ),
             ])),
             container(&[
-                "surface", "pad", "radius", "height", "scrim", "gap", "align", "justify",
+                "surface", "pad", "radius", "height", "scrim", "shadow", "gap", "align", "justify",
+                "sequence",
             ]),
         ),
         def(
@@ -200,7 +222,7 @@ pub(crate) fn defs() -> Vec<BlockDef> {
             "One heading line, level 1 to 4 (1 is the page's main heading, use it once when the page has no hero); its text may link somewhere (href).",
             schema_of::<HeadingProps>(),
             one("blocks/heading.html", "یک تیتر.", "A heading."),
-            SIZED,
+            HEADED,
         ),
         def(
             "button",
@@ -316,6 +338,41 @@ pub(crate) fn defs() -> Vec<BlockDef> {
                 ),
             ])),
             SIZED,
+        ),
+        def(
+            "badge",
+            "نشان",
+            "یک برچسب یا شمارهٔ کوچک.",
+            "check-circle",
+            "A small label of up to 40 characters that may link somewhere (href). Its variant says its shape: a pill, a number circle or a larger sticker. fill is full, half or outline; style may take size and surface.",
+            schema_of::<BadgeProps>(),
+            Box::leak(Box::new([
+                variant(
+                    "default",
+                    "برچسب",
+                    "blocks/badge.html",
+                    "یک برچسب کوچک.",
+                    "A pill holding a short label.",
+                ),
+                variant(
+                    "number",
+                    "شماره",
+                    "blocks/badge.html",
+                    "یک شماره در دایره.",
+                    "A number in a circle.",
+                ),
+                variant(
+                    "sticker",
+                    "برجسته",
+                    "blocks/badge.html",
+                    "یک نشان بزرگ‌تر.",
+                    "A larger mark, such as a word that must stand out.",
+                ),
+            ])),
+            Layout {
+                accepts: Accepts::Nothing,
+                style: &["size", "surface"],
+            },
         ),
     ]
 }

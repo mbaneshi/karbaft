@@ -8,15 +8,16 @@
 //! nothing at all is emitted when the site's motion base step is zero.
 
 use karb_core::site::theme::ThemeSettings;
-use karb_core::site::{Band, Section, Style, Surface};
+use karb_core::site::{Band, Block, PageDoc, Section, Style, Surface};
 use karb_core::theme::scale::{
     Align, Columns, Css, Direction, Enter, Flow, HeightStep, Hover, Justify, RadiusStep,
-    Responsive, Scales, Screen, Scrim, SizeStep, SpaceStep, Span, SpanRows, Stay, Tracks,
+    Responsive, Scales, Screen, Scrim, Scroll, Shadow, SizeStep, SpaceStep, Span, SpanRows, Stay,
+    Tracks,
 };
-use karb_core::theme::{css_name, palette};
+use karb_core::theme::{Mode, css_name, palette};
 use std::collections::BTreeSet;
 
-pub use karb_look::StyleUse;
+pub type StyleUse<'a> = karb_look::StyleUse<'a, Room>;
 
 /// One layout key at one screen: `(key, screen, step)`; `screen` is "" for
 /// the base value, else "tablet" or "desktop".
@@ -46,6 +47,7 @@ pub fn layout_steps(st: &Style) -> Vec<LayoutStep> {
         ("radius", one(st.radius.map(RadiusStep::name))),
         ("height", one(st.height.map(HeightStep::name))),
         ("scrim", one(st.scrim.map(Scrim::name))),
+        ("shadow", one(st.shadow.map(Shadow::name))),
     ];
     let steps = keys.into_iter();
     steps
@@ -63,6 +65,7 @@ pub fn block_steps(st: &Style) -> Vec<(&'static str, &'static str)> {
         ("hide_from", st.hide_from.map(Screen::name)),
         ("enter", st.enter.map(Enter::name)),
         ("hover", st.hover.map(Hover::name)),
+        ("scroll", st.scroll.map(Scroll::name)),
         ("size", st.size.map(SizeStep::name)),
     ];
     keys.into_iter()
@@ -208,6 +211,82 @@ pub fn place_steps(p: &Placed) -> Vec<PlaceStep> {
     out
 }
 
+/// The `box-shadow` of a shadow step, from colours the derivation wrote.
+/// `hard` goes to the end of the line: `--shadow-end` turns it right to left,
+/// `--shadow-ink` is the text colour of the ground the box stands on.
+fn shadow_value(step: &str) -> Option<&'static str> {
+    Some(match step {
+        "none" => "none",
+        "soft" => "0 .25rem .75rem -.25rem var(--color-overlay-scrim),var(--shadow-edge,0 0 #0000)",
+        "deep" => "var(--shadow-overlay),var(--shadow-edge,0 0 #0000)",
+        "hard" => "calc(var(--shadow-end) * .375rem) .375rem 0 var(--shadow-ink)",
+        _ => return None,
+    })
+}
+
+/// A box's shadow at one step. A box with its own surface takes a `hard`
+/// shadow's ink from what it stands on: the section, or the painted box it
+/// sits in. Only the selectors' weight orders these rules.
+fn shadow_rules(step: &str, sel: &str) -> Option<Vec<String>> {
+    let value = shadow_value(step)?;
+    let mut out = vec![format!("{sel}{{box-shadow:{value}}}")];
+    if step == "none" {
+        return Some(out);
+    }
+    // Forced colours draw no shadow: an edge that takes no room.
+    out.push(format!(
+        "@media (forced-colors:active){{{sel}{{outline:1px solid CanvasText}}}}"
+    ));
+    // A dark shadow gives almost no depth on a dark page: a faint lighter
+    // edge does, in dark mode only, chosen by the system or the visitor.
+    if step == "soft" || step == "deep" {
+        let edge =
+            "--shadow-edge:0 0 0 1px color-mix(in srgb,var(--color-text-default) 14%,transparent)";
+        out.extend([
+            format!(
+                "@media (prefers-color-scheme:dark){{html:not([data-color-mode='light']) {sel}{{{edge}}}}}"
+            ),
+            format!("html[data-color-mode='dark'] {sel}{{{edge}}}"),
+        ]);
+    }
+    if step == "hard" {
+        out.extend([
+            format!("{sel}{{--shadow-end:1;--shadow-ink:var(--color-text-default)}}"),
+            format!("{sel}:dir(rtl){{--shadow-end:-1}}"),
+            "section{--ink-0:var(--color-text-default)}".to_owned(),
+            "section .l-box[data-band]:not(.l-box[data-band] .l-box){--ink-1:var(--color-text-default)}"
+                .to_owned(),
+            format!("{sel}[data-band]{{--shadow-ink:var(--ink-0)}}"),
+            format!(".l-box[data-band] {sel}[data-band]{{--shadow-ink:var(--ink-1)}}"),
+        ]);
+    }
+    Some(out)
+}
+
+/// The two hover steps that mark the link under the pointer or the keyboard:
+/// the block when it is a link, else the links inside it. They are cues, so
+/// they are drawn with motion off too (the bar then appears at once).
+fn link_cue(sel: &str, step: &str) -> Option<String> {
+    let links = format!(":is({sel}:is(a),{sel} a)");
+    let on = format!("{links}:is(:hover,:focus-visible)");
+    match step {
+        "underline" => Some(format!("{on}{{text-decoration:underline}}")),
+        "bar" => Some(format!(
+            "{links}{{background-image:linear-gradient(var(--bar,var(--color-text-brand)),var(--bar,var(--color-text-brand)));background-repeat:no-repeat;background-position:0 100%;background-size:0 2px;transition:background-size var(--motion-fast) ease-out,transform var(--motion-fast) ease-out,box-shadow var(--motion-fast) ease-out}}\
+             {links}:dir(rtl){{background-position:100% 100%}}\
+             {links}:is(.btn){{--bar:currentColor}}\
+             {on}{{background-size:100% 2px}}"
+        )),
+        _ => None,
+    }
+}
+
+/// The extra use of a block that has both a glow and a shadow.
+pub fn glow_on_shadow<'a>(id: &'a str, st: &Style, nested: bool) -> Option<StyleUse<'a>> {
+    let shadow = st.shadow?.name();
+    (st.hover == Some(Hover::Glow)).then_some(StyleUse::Glow { id, shadow, nested })
+}
+
 /// Whether the site moves at all: its resolved `motion.base` is not zero
 /// (the choice «بدون حرکت», or the site's own value 0).
 pub fn motion_on(scales: &Scales) -> bool {
@@ -233,9 +312,28 @@ fn motion_rule(sel: &str, key: &str, step: &str) -> Option<MotionRule> {
             "@keyframes karb-enter-rise{from{opacity:0;translate:0 calc(4 * var(--motion-distance))}}"
         }
         ("enter", "zoom") => "@keyframes karb-enter-zoom{from{opacity:0;scale:.94}}",
+        // A little slower than the page: the page carries the block upwards, so to lag it
+        // stands four distances ABOVE its place when the crossing starts and four BELOW it
+        // when it ends, on the block axis only (the distance is zero under reduced motion,
+        // and the finished state is the block in its place). Never out of the free space
+        // around it: `--drift-up` and `--drift-down` are the gaps it really stands in
+        // (`drift_uses`), so where there is none it does not move.
+        ("scroll", "drift") => {
+            return Some(MotionRule::Enter(
+                "@keyframes karb-scroll-drift{from{translate:0 max(calc(-4 * var(--motion-distance)),calc(-1 * var(--drift-up,0px)))}to{translate:0 min(calc(4 * var(--motion-distance)),var(--drift-down,0px))}}",
+                format!(
+                    "@media (prefers-reduced-motion:no-preference){{@supports (animation-timeline:view()){{{sel}{{animation:karb-scroll-drift linear both;animation-timeline:view();animation-range:cover 0% cover 100%}}}}}}"
+                ),
+            ));
+        }
         ("hover", "lift") => {
             return Some(MotionRule::Hover(format!(
                 "@media (hover:hover) and (prefers-reduced-motion:no-preference){{{sel}{{transition:transform var(--motion-fast) ease-out}}{sel}:hover{{transform:translateY(calc(-1 * var(--motion-distance)))}}}}"
+            )));
+        }
+        ("hover", "grow") => {
+            return Some(MotionRule::Hover(format!(
+                "@media (hover:hover) and (prefers-reduced-motion:no-preference){{{sel}{{transition:scale var(--motion-fast) ease-out,transform var(--motion-fast) ease-out,box-shadow var(--motion-fast) ease-out}}{sel}:hover{{scale:1.03}}}}"
             )));
         }
         ("hover", "glow") => {
@@ -251,6 +349,141 @@ fn motion_rule(sel: &str, key: &str, step: &str) -> Option<MotionRule> {
             "@media (prefers-reduced-motion:no-preference){{@supports (animation-timeline:view()){{{sel}{{animation:karb-enter-{step} linear both;animation-timeline:view();animation-range:entry 0% entry 100%}}}}}}"
         ),
     ))
+}
+
+/// The still rail: a border on the side the blocks start from, with room
+/// beside it. Whole wherever nothing moves, print included.
+const RAIL: &str =
+    ".l[data-connector]{--connector:solid}.l[data-connector=\"dashed\"]{--connector:dashed}";
+
+fn rail_rule(sel: &str, across: bool) -> String {
+    let (on, off) = if across {
+        ("block-start", "inline-start")
+    } else {
+        ("inline-start", "block-start")
+    };
+    format!(
+        "{sel}{{border-{off}:0;padding-{off}:0;border-{on}:2px var(--connector) var(--color-border-strong);padding-{on}:var(--space-gap-stack)}}"
+    )
+}
+
+/// The drawn rail, for a `line` connector on a sequencing container: a
+/// pseudo-element of the same line grows from start to end over the still
+/// rail, which turns clear only where the drawing runs. In the first section
+/// once on the clock (no scroll timeline needed), elsewhere on the
+/// container's own view timeline, whole once it has fully entered. Screen
+/// only, so print keeps the still rail.
+fn drawn_rail(screen: &str, across: bool, open: bool) -> String {
+    let way = if across { "across" } else { "down" };
+    let sel = format!(
+        ".l[data-connector=\"line\"][{}][{}=\"{way}\"]",
+        sequence_attr(open),
+        layout_attr("rail", screen)
+    );
+    let (on, place) = if across {
+        (
+            "block-start",
+            "inset-inline:0;inset-block:-2px auto;border-inline-start:0",
+        )
+    } else {
+        (
+            "inline-start",
+            "inset-block:0;inset-inline:-2px auto;border-block-start:0",
+        )
+    };
+    let play = if open {
+        format!("animation:karb-rail-{way} calc(var(--motion-base) * 4) ease-out both")
+    } else {
+        format!(
+            "animation:karb-rail-{way} linear both;animation-timeline:--karb-rail;animation-range:entry 0% entry 100%"
+        )
+    };
+    // A line across starts where the reading does.
+    let rtl = if across {
+        format!("[dir=\"rtl\"] {sel}::before{{transform-origin:100% 0}}")
+    } else {
+        String::new()
+    };
+    let rules = format!(
+        "{sel}{{position:relative;view-timeline:--karb-rail block;border-{on}-color:transparent}}{sel}::before{{content:\"\";position:absolute;{place};border-{on}:2px solid var(--color-border-strong);transform-origin:0 0;{play}}}{rtl}"
+    );
+    let rules = if open {
+        rules
+    } else {
+        format!("@supports (animation-timeline:view()){{{rules}}}")
+    };
+    format!("@media screen and (prefers-reduced-motion:no-preference){{{rules}}}")
+}
+
+const RAIL_FRAMES: &str = "@keyframes karb-rail-down{from{transform:scaleY(0)}}@keyframes karb-rail-across{from{transform:scaleX(0)}}";
+
+/// The attribute a sequencing container carries: on the clock in the page's
+/// first section, else by scrolling.
+pub fn sequence_attr(open: bool) -> &'static str {
+    if open {
+        "data-sequence-open"
+    } else {
+        "data-sequence"
+    }
+}
+
+/// A sequence's rules: the blocks directly in the container that carry
+/// `enter` come in one after another, four waits at most. By scrolling, only
+/// the start of each entrance moves and the end stays, so a block in full
+/// view is whole. In the first section, which is on screen when the page
+/// opens, the entrances run once on the clock ([`opening_rule`]) and each
+/// waits one step more than the one before.
+fn sequence_css(step: &str, open: bool) -> Option<String> {
+    let calm = match step {
+        "quick" => false,
+        "calm" => true,
+        _ => return None,
+    };
+    let at = format!(".l[{}=\"{step}\"]>.block", sequence_attr(open));
+    let nth = |n: usize| match n {
+        5 => format!("{at}:nth-child(n+5)"),
+        n => format!("{at}:nth-child({n})"),
+    };
+    if open {
+        let wait = if calm { "base" } else { "fast" };
+        let delays: String = (2..=5)
+            .map(|n| match n {
+                2 => format!("{}{{animation-delay:var(--motion-{wait})}}", nth(n)),
+                n => format!(
+                    "{}{{animation-delay:calc({} * var(--motion-{wait}))}}",
+                    nth(n),
+                    n - 1
+                ),
+            })
+            .collect();
+        return Some(format!(
+            "@media (prefers-reduced-motion:no-preference){{{delays}}}"
+        ));
+    }
+    let share = if calm { 20 } else { 15 };
+    let starts: String = (2..=5)
+        .map(|n| {
+            format!(
+                "{}{{animation-range-start:entry {}%}}",
+                nth(n),
+                share * (n - 1)
+            )
+        })
+        .collect();
+    Some(format!(
+        "@media (prefers-reduced-motion:no-preference){{@supports (animation-timeline:view()){{{starts}}}}}"
+    ))
+}
+
+/// One block's entrance on the clock. Outside `@supports`: a timed animation
+/// needs no scroll timeline. It outweighs the block's scrolled entrance, and
+/// the waits of [`sequence_css`] come after it.
+fn opening_rule(id: &str, step: &str) -> Option<String> {
+    matches!(step, "fade" | "rise" | "zoom").then(|| {
+        format!(
+            "@media (prefers-reduced-motion:no-preference){{.l[data-sequence-open]>.block[id=\"{id}\"]{{animation:karb-enter-{step} var(--motion-base) ease-out both;animation-timeline:auto}}}}"
+        )
+    })
 }
 
 /// The attribute a layout key writes on its container: `data-band` for a
@@ -382,6 +615,30 @@ fn primitive(type_: &str) -> &'static [&'static str] {
             ".l-steps>li:not(:last-child)::before{content:\"\";position:absolute;inset-inline-start:calc(1.125rem - 1px);inset-block:2.25rem 0;inline-size:2px;background:var(--color-border-default)}",
             ".l-steps>li:not(:last-child)::after{content:\"\";position:absolute;inset-inline-start:calc(1.125rem - 1px);inset-block:2.25rem 0;inline-size:2px;background:var(--color-text-brand);transform-origin:top;transform:scaleY(var(--lit))}",
         ],
+        // `background-color` only, never `background`: a blend surface is
+        // drawn as a background image, which these rules must not reset.
+        // A page's primitive rules are written sorted, not in this order: each
+        // rule that overrides another is the more specific one.
+        "badge" => &[
+            ".l-badge{display:flex;align-items:center;justify-content:center;box-sizing:border-box;inline-size:fit-content;block-size:fit-content;min-block-size:2em;padding-block:0;padding-inline:var(--space-gap-stack);border:2px solid transparent;border-radius:var(--radius-pill);background-color:var(--color-surface-inverse);background-origin:border-box;color:var(--color-text-on-inverse);font-weight:700;text-decoration:none}",
+            ".l-badge[data-band]{background-color:var(--color-surface-page);color:var(--color-text-default)}",
+            // One and two digits stand in a circle; from the third on it is a
+            // pill (the template marks it: digits differ in width, so the
+            // width alone cannot tell). No tabular figures: they part Persian
+            // digits like letter-spacing.
+            ".block.l-badge.l-badge-number{min-inline-size:2.5em;min-block-size:2.5em;padding-inline:0}",
+            ".block.l-badge.l-badge-number.l-badge-long{padding-inline:.75em}",
+            ".block.l-badge.l-badge-sticker{min-block-size:3em;padding-inline:var(--space-inset-card);font-family:var(--font-heading);font-size:var(--font-size-lg)}",
+            ".l-badge[data-fill=\"outline\"]{background-color:transparent;color:inherit;border-color:var(--color-border-strong)}",
+            ".l-badge[data-band][data-fill=\"outline\"]{border-color:var(--color-surface-page)}",
+            // A blend is still painted under an outline, so its own text colour stays.
+            ".l-badge[data-band^=\"blend\"][data-fill=\"outline\"]{color:var(--color-text-default)}",
+            ".block.l-badge[data-fill=\"half\"]{display:grid;align-items:stretch;grid-template-columns:minmax(max-content,1fr) minmax(1.5em,1fr);padding-inline:0;overflow:hidden;background-color:transparent;border-color:var(--color-surface-inverse)}",
+            ".l-badge[data-band][data-fill=\"half\"]{border-color:var(--color-surface-page)}",
+            ".l-badge[data-fill=\"half\"]>span{display:flex;align-items:center;justify-content:center;padding-inline:var(--space-gap-stack);background-color:var(--color-surface-inverse);color:var(--color-text-on-inverse)}",
+            ".l-badge[data-band][data-fill=\"half\"]>span{background-color:var(--color-surface-page);color:var(--color-text-default)}",
+            ".l-badge[data-fill=\"half\"]::after{content:\"\"}",
+        ],
         "drawing" => &[
             ".drawing{display:block;inline-size:100%;max-block-size:80svh;stroke-linecap:round;stroke-linejoin:round}\
 .drawing .dr-line{stroke:var(--color-border-strong)}\
@@ -488,6 +745,7 @@ fn layout_rules(scales: &Scales, key: &str, step: &str, sel: &str) -> Option<Vec
         ("pad", s) => format!("padding-block:{0};padding-inline:{0}", space(s)?),
         ("radius", "none") => "border-radius:0".to_owned(),
         ("radius", "control" | "card" | "pill") => format!("border-radius:var(--radius-{step})"),
+        ("shadow", s) => return shadow_rules(s, sel),
         ("height", "half") => "min-block-size:50svh".to_owned(),
         ("height", "tall") => "min-block-size:75svh".to_owned(),
         ("height", "screen") => "min-block-size:100svh".to_owned(),
@@ -503,6 +761,212 @@ fn layout_rules(scales: &Scales, key: &str, step: &str, sel: &str) -> Option<Vec
         _ => return None,
     };
     Some(vec![format!("{sel}{{{body}}}")])
+}
+
+// Pure, to the end of `drift_node`: values and clamps from a page's document,
+// no I/O; it may move to the small pure crate later.
+/// A free space: the smallest of its terms, each a CSS length of the theme
+/// or a step of the site's space scale; no term is no room. A bit each.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Room {
+    terms: u32,
+    /// Two neighbours that both drift share the space between them.
+    halve: bool,
+}
+
+#[derive(Clone, Copy)]
+enum Term {
+    Css(usize),
+    Step(SpaceStep),
+}
+
+const CSS_TERMS: [&str; 5] = [
+    "var(--space-inset-page)",
+    "var(--space-inset-card)",
+    "var(--space-gap-section)",
+    "var(--space-gap-stack)",
+    "var(--space-gap-inline)",
+];
+const PAGE_EDGE: Term = Term::Css(0);
+const CARD_EDGE: Term = Term::Css(1);
+const SECTION_GAP: Term = Term::Css(2);
+const STACK_GAP: Term = Term::Css(3);
+const TILE_GAP: Term = Term::Css(4);
+/// In the order of their bits, after the CSS terms.
+const STEPS: [SpaceStep; 9] = [
+    SpaceStep::Zero,
+    SpaceStep::Xxs,
+    SpaceStep::Xs,
+    SpaceStep::S,
+    SpaceStep::M,
+    SpaceStep::L,
+    SpaceStep::Xl,
+    SpaceStep::Xxl,
+    SpaceStep::Xxxl,
+];
+
+impl Room {
+    fn of(term: Term) -> Room {
+        Room::default().and(term)
+    }
+
+    fn and(mut self, term: Term) -> Room {
+        self.terms |= 1
+            << match term {
+                Term::Css(at) => at,
+                Term::Step(step) => {
+                    CSS_TERMS.len() + STEPS.iter().position(|s| *s == step).unwrap_or(0)
+                }
+            };
+        self
+    }
+
+    fn is_none(&self) -> bool {
+        self.terms == 0
+    }
+
+    fn css(&self, scales: &Scales) -> String {
+        let has = |bit: usize| self.terms & (1 << bit) != 0;
+        let steps = STEPS.iter().enumerate();
+        let mut all: Vec<String> = (0..CSS_TERMS.len())
+            .filter(|&at| has(at))
+            .map(|at| CSS_TERMS[at].to_owned())
+            .chain(
+                steps
+                    .filter(|&(at, _)| has(CSS_TERMS.len() + at))
+                    .map(|(_, step)| match scales.space.get(step.name()) {
+                        Some(v) if *step != SpaceStep::Zero => v.as_str().to_owned(),
+                        _ => "0px".to_owned(),
+                    }),
+            )
+            .collect();
+        if all.is_empty() || all.iter().any(|v| v == "0px") {
+            return "0px".to_owned();
+        }
+        let v = match all.len() {
+            1 => all.remove(0),
+            _ => format!("min({})", all.join(",")),
+        };
+        if self.halve {
+            format!("calc(({v}) / 2)")
+        } else {
+            v
+        }
+    }
+}
+
+fn drifts(b: &Block) -> bool {
+    b.style.is_some_and(|st| st.scroll.is_some())
+}
+
+/// The room of every drifting block of a page. In a section it is the margin
+/// that really lies above and below; in a container the container's gap, and
+/// at its edges what the container itself has around it.
+pub fn drift_uses<'a>(doc: &'a PageDoc, out: &mut Vec<StyleUse<'a>>) {
+    let sections = &doc.sections;
+    let section_gap = |s: &Section| match s.gap {
+        Some(step) => Term::Step(step),
+        None => SECTION_GAP,
+    };
+    let below = |b: &Block, s: &Section| match b.style.and_then(|st| st.space_after) {
+        Some(step) => Term::Step(step),
+        // A row of tiles in a section leaves less under itself (`.l-rail`).
+        None if b.type_ == "rail" => TILE_GAP,
+        None => section_gap(s),
+    };
+    for (n, s) in sections.iter().enumerate() {
+        // Above the first block: a band's own padding, else what the section
+        // before leaves under it; nothing at the head of the page.
+        let head = match n.checked_sub(1).map(|p| &sections[p]) {
+            _ if s.band.is_some() => Room::of(PAGE_EDGE),
+            None => Room::default(),
+            Some(p) if p.band.is_some() => Room::of(SECTION_GAP),
+            Some(p) => p
+                .blocks
+                .last()
+                .map_or_else(Room::default, |b| Room::of(below(b, p))),
+        };
+        for (i, b) in s.blocks.iter().enumerate() {
+            let prev = i.checked_sub(1).map(|p| &s.blocks[p]);
+            let next = s.blocks.get(i + 1);
+            let mut up = prev.map_or(head, |p| Room::of(below(p, s)));
+            // A band takes its last block's margin away: its padding is left.
+            let mut down = Room::of(if next.is_none() && s.band.is_some() {
+                PAGE_EDGE
+            } else {
+                below(b, s)
+            });
+            up.halve = prev.is_some_and(drifts);
+            down.halve = next.is_some_and(drifts);
+            drift_node(b, false, up, down, out);
+        }
+    }
+}
+
+fn drift_node<'a>(b: &'a Block, nested: bool, up: Room, down: Room, out: &mut Vec<StyleUse<'a>>) {
+    if drifts(b) {
+        out.push(StyleUse::Drift {
+            id: &b.id,
+            nested,
+            up,
+            down,
+        });
+    }
+    if b.children.is_empty() {
+        return;
+    }
+    let st = b.style.unwrap_or_default();
+    let gap = st.gap.map_or(STACK_GAP, Term::Step);
+    // A rail and a frame clip what leaves them: no room at all inside.
+    let clips = matches!(b.type_.as_str(), "rail" | "frame" | "stage");
+    // Side by side, a neighbour in the list is not the one above or below, so
+    // every child also keeps within what the container itself has.
+    let sideways = b.type_ == "grid" || st.direction.is_some();
+    // Inside a box there is its padding; a stack and a grid have none.
+    let edge = |outer: &Room| {
+        if b.type_ != "box" {
+            return *outer;
+        }
+        let pads = st.pad.map(|p| p.per_screen()).unwrap_or_default();
+        pads.iter().fold(
+            match st.pad {
+                Some(_) => Room::default(),
+                None => Room::of(CARD_EDGE),
+            },
+            |room, &(_, step)| room.and(Term::Step(step)),
+        )
+    };
+    for (i, c) in b.children.iter().enumerate() {
+        let prev = i.checked_sub(1).map(|p| &b.children[p]);
+        let next = b.children.get(i + 1);
+        let side = |neighbour: Option<&Block>, outer: &Room| {
+            if clips {
+                return Room::default();
+            }
+            let mut room = match neighbour {
+                None => edge(outer),
+                Some(_) if sideways => {
+                    let at_edge = edge(outer);
+                    if at_edge.is_none() {
+                        at_edge
+                    } else {
+                        at_edge.and(gap)
+                    }
+                }
+                Some(_) => Room::of(gap),
+            };
+            // At an edge the space is the container's own, shared as it was.
+            room.halve = neighbour.map_or(room.halve, drifts);
+            room
+        };
+        // A container that drifts has used the space around it: its
+        // children keep within the container.
+        let around = |room: &Room| {
+            if drifts(b) { Room::default() } else { *room }
+        };
+        let (up, down) = (around(&up), around(&down));
+        drift_node(c, true, side(prev, &up), side(next, &down), out);
+    }
 }
 
 /// The rules of a page that holds a full-width section (gap G1, ADR 0670),
@@ -614,6 +1078,11 @@ pub fn node_css(scales: &Scales, uses: &[StyleUse]) -> String {
     let (mut prims, mut nested) = (BTreeSet::new(), BTreeSet::new());
     let (mut base, mut tablet, mut desktop) = (BTreeSet::new(), BTreeSet::new(), BTreeSet::new());
     let (mut frames, mut enters, mut hovers) = (BTreeSet::new(), BTreeSet::new(), BTreeSet::new());
+    let mut glows = BTreeSet::new();
+    let mut rooms = BTreeSet::new();
+    let (mut openings, mut sequences) = (BTreeSet::new(), BTreeSet::new());
+    let mut rails: BTreeSet<(&str, bool)> = BTreeSet::new();
+    let mut drawn: BTreeSet<bool> = BTreeSet::new();
     let mut motion = |sel: &str, key: &str, step: &str| match motion_rule(sel, key, step) {
         Some(MotionRule::Enter(k, r)) => {
             frames.insert(k);
@@ -633,7 +1102,9 @@ pub fn node_css(scales: &Scales, uses: &[StyleUse]) -> String {
             }
             StyleUse::Block { id, key, step } if id_ok(id) => {
                 let sel = format!("section>.block[id=\"{id}\"]");
-                if MOTION_KEYS.contains(&key) {
+                if let Some(cue) = link_cue(&sel, step).filter(|_| key == "hover") {
+                    blocks.insert(cue);
+                } else if MOTION_KEYS.contains(&key) {
                     motion(&sel, key, step);
                 } else {
                     blocks.extend(rule(sel, key, step));
@@ -642,7 +1113,9 @@ pub fn node_css(scales: &Scales, uses: &[StyleUse]) -> String {
             StyleUse::Block { .. } => {}
             StyleUse::Nested { id, key, step } if id_ok(id) => {
                 let sel = format!(".l>.block[id=\"{id}\"]");
-                if MOTION_KEYS.contains(&key) {
+                if let Some(cue) = link_cue(&sel, step).filter(|_| key == "hover") {
+                    nested.insert(cue);
+                } else if MOTION_KEYS.contains(&key) {
                     motion(&sel, key, step);
                 } else {
                     nested.extend(rule(sel, key, step));
@@ -660,6 +1133,38 @@ pub fn node_css(scales: &Scales, uses: &[StyleUse]) -> String {
                 ));
             }
             StyleUse::Place { .. } => {}
+            StyleUse::Glow { id, shadow, nested } => {
+                let parent = if nested { ".l" } else { "section" };
+                if let Some(value) = shadow_value(shadow).filter(|_| id_ok(id) && shadow != "none")
+                {
+                    glows.insert(format!(
+                        "@media (hover:hover){{{parent}>.block[id=\"{id}\"][data-shadow]:hover{{box-shadow:0 0 0 2px var(--color-accent-edge),{value}}}}}"
+                    ));
+                }
+            }
+            StyleUse::Sequence { step, open } => sequences.extend(sequence_css(step, open)),
+            StyleUse::Drift {
+                id,
+                nested,
+                ref up,
+                ref down,
+            } if id_ok(id) => {
+                let parent = if nested { ".l" } else { "section" };
+                rooms.insert(format!(
+                    "{parent}>.block[id=\"{id}\"]{{--drift-up:{};--drift-down:{}}}",
+                    up.css(scales),
+                    down.css(scales)
+                ));
+            }
+            StyleUse::Drift { .. } => {}
+            StyleUse::Opening { id, step } if id_ok(id) => openings.extend(opening_rule(id, step)),
+            StyleUse::Opening { .. } => {}
+            StyleUse::Rail { screen, across } => {
+                rails.insert((screen, across));
+            }
+            StyleUse::DrawnRail { open } => {
+                drawn.insert(open);
+            }
             StyleUse::Primitive {
                 type_: "rail_bleed",
             } => {
@@ -731,6 +1236,29 @@ pub fn node_css(scales: &Scales, uses: &[StyleUse]) -> String {
     out.extend(base);
     out += &media(&scales.screen.tablet, tablet);
     out += &media(&scales.screen.desktop, desktop);
+    // After the layout rules, base first: a later screen turns the rail.
+    if !rails.is_empty() {
+        out += RAIL;
+    }
+    for (screen, at) in [
+        ("", None),
+        ("tablet", Some(&scales.screen.tablet)),
+        ("desktop", Some(&scales.screen.desktop)),
+    ] {
+        let inner: BTreeSet<String> = rails
+            .iter()
+            .filter(|(s, _)| *s == screen)
+            .map(|&(_, across)| {
+                let way = if across { "across" } else { "down" };
+                let sel = format!(".l[{}=\"{way}\"]", layout_attr("rail", screen));
+                rail_rule(&sel, across)
+            })
+            .collect();
+        match at {
+            None => out.extend(inner),
+            Some(at) => out += &media(at, inner),
+        }
+    }
     out.extend(nested);
     // Below the tablet screen a stage is a snapping row (see below).
     // Keep the phone row exactly the screen's width, padded inside, with no negative end
@@ -815,8 +1343,13 @@ pub fn node_css(scales: &Scales, uses: &[StyleUse]) -> String {
     }
     if motion_on(scales) {
         out.extend(frames);
+        out.extend(rooms);
         out.extend(enters);
+        // After the entrances: the same weight, so the later rule wins.
+        out.extend(openings);
+        out.extend(sequences);
         out.extend(hovers);
+        out.extend(glows);
         if uses.contains(&StyleUse::Primitive {
             type_: "stage_stripes",
         }) {
@@ -833,6 +1366,29 @@ pub fn node_css(scales: &Scales, uses: &[StyleUse]) -> String {
                 "@media (min-width:{}){{{STAGE_MOTION}}}",
                 scales.screen.tablet.as_str()
             );
+        }
+        if !drawn.is_empty() {
+            out += RAIL_FRAMES;
+        }
+        // Base first: a later screen turns the line.
+        for (screen, at) in [
+            ("", None),
+            ("tablet", Some(&scales.screen.tablet)),
+            ("desktop", Some(&scales.screen.desktop)),
+        ] {
+            let inner: BTreeSet<String> = rails
+                .iter()
+                .filter(|(s, _)| *s == screen)
+                .flat_map(|&(_, across)| {
+                    drawn
+                        .iter()
+                        .map(move |&open| drawn_rail(screen, across, open))
+                })
+                .collect();
+            match at {
+                None => out.extend(inner),
+                Some(at) => out += &media(at, inner),
+            }
         }
         if uses.contains(&StyleUse::Primitive { type_: "drawing" }) {
             out += &drawing_beats();
@@ -891,7 +1447,7 @@ fn drawing_beats() -> String {
     BEATS.clone()
 }
 
-const MOTION_KEYS: [&str; 2] = karb_core::site::node::MOTION_STYLE;
+const MOTION_KEYS: [&str; 3] = karb_core::site::node::MOTION_STYLE;
 
 /// Where a band would show a stripe of the page's own surface, it does not.
 /// The band the page opens with starts directly under the header, of two
@@ -998,4 +1554,127 @@ pub fn schemes_css(theme: &ThemeSettings, uses: &std::collections::BTreeSet<Surf
         }
     }
     out
+}
+
+/// The rule that fills a heading's letters with one of the site's blends
+/// (`text_fill`), for every heading of the page at any depth: the blend's
+/// two colours drawn through a clipped background, the solid text colour
+/// left under it. Light and dark are decided apart: the rule is written for
+/// a mode only where the blend reads at every point on the surface the
+/// heading stands on in that mode (the page, or the band of its section or of
+/// a box above it); a deep blend can fill in light mode and stay solid in
+/// dark. A heading inside a box painted with a tone or a blend, or over a
+/// picture, stays solid, as does one whose blend the site did not set. Not
+/// drawn where clipped backgrounds are unsupported, in forced colours or in
+/// print. "" for a page with no such heading.
+pub fn text_fill_css(theme: &ThemeSettings, page: &karb_core::site::PageDoc) -> String {
+    use karb_core::theme::derive;
+    let Some(input) = theme.input() else {
+        return String::new();
+    };
+    let Ok(own) = derive(&input) else {
+        return String::new();
+    };
+    // The page colour a band or the page stands on, in light and in dark.
+    let on = |band: Option<Surface>| -> Option<[karb_core::theme::Rgb; 2]> {
+        let at = |mode: Mode| {
+            let tokens = match band {
+                None => own.modes.get(&mode),
+                Some(Surface::Band(b)) => own.bands.get(&(b, mode)),
+                Some(_) => None,
+            }?;
+            tokens.colors.get("color.surface.page").copied()
+        };
+        Some([at(Mode::Light)?, at(Mode::Dark)?])
+    };
+    struct Walk<'t> {
+        input: &'t karb_core::theme::Input,
+        on: &'t dyn Fn(Option<Surface>) -> Option<[karb_core::theme::Rgb; 2]>,
+        rules: String,
+    }
+    impl Walk<'_> {
+        fn blocks(
+            &mut self,
+            blocks: &[karb_core::site::Block],
+            ground: Option<[karb_core::theme::Rgb; 2]>,
+        ) {
+            for b in blocks {
+                if let (Some(g), "heading", Some(blend)) = (
+                    ground,
+                    b.type_.as_str(),
+                    b.style.and_then(|st| st.text_fill),
+                ) && b
+                    .id
+                    .bytes()
+                    .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == b'-')
+                {
+                    self.heading(&b.id, blend, g);
+                }
+                let st = b.style.unwrap_or_default();
+                let below = match st.surface {
+                    Some(surface) => (self.on)(Some(surface)),
+                    None if st.scrim.is_some()
+                        || b.props.get("backdrop").is_some_and(|v| !v.is_null()) =>
+                    {
+                        None
+                    }
+                    None => ground,
+                };
+                self.blocks(&b.children, below);
+            }
+        }
+        fn heading(
+            &mut self,
+            id: &str,
+            blend: karb_core::theme::scale::Blend,
+            g: [karb_core::theme::Rgb; 2],
+        ) {
+            let fill = |surface| palette::text_fill(self.input, blend, surface);
+            let (light, dark) = (fill(g[0]), fill(g[1]));
+            // The blend is painted on the heading's inner `.tf` span, so it
+            // covers the words themselves and not the heading's whole box; its
+            // direction follows the writing direction (`--tf-dir`, set once),
+            // and every line of a wrapped heading carries the whole blend
+            // (`box-decoration-break: clone`), so a short last line is not one colour.
+            let decl = |(from, to): (karb_core::theme::Rgb, karb_core::theme::Rgb)| {
+                format!(
+                    "background-image:linear-gradient(var(--tf-dir),{from},{to});-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;color:transparent"
+                )
+            };
+            match (light, dark) {
+                (Some(l), Some(d)) if l == d => {
+                    self.rules += &format!("[id=\"{id}\"] .tf{{{}}}", decl(l));
+                }
+                (l, d) => {
+                    if let Some(l) = l {
+                        self.rules += &format!(
+                            "html[data-color-mode='light'] [id=\"{id}\"] .tf{{{0}}}@media (prefers-color-scheme:light){{html:not([data-color-mode='dark']) [id=\"{id}\"] .tf{{{0}}}}}",
+                            decl(l)
+                        );
+                    }
+                    if let Some(d) = d {
+                        self.rules += &format!(
+                            "html[data-color-mode='dark'] [id=\"{id}\"] .tf{{{0}}}@media (prefers-color-scheme:dark){{html:not([data-color-mode='light']) [id=\"{id}\"] .tf{{{0}}}}}",
+                            decl(d)
+                        );
+                    }
+                }
+            }
+        }
+    }
+    let mut walk = Walk {
+        input: &input,
+        on: &on,
+        rules: String::new(),
+    };
+    for s in &page.sections {
+        walk.blocks(&s.blocks, on(s.band));
+    }
+    if walk.rules.is_empty() {
+        return walk.rules;
+    }
+    format!(
+        "@media not print{{@media not (forced-colors:active){{@supports ((-webkit-background-clip:text) or (background-clip:text)){{.tf{{--tf-dir:to right;padding-block:.15em;-webkit-box-decoration-break:clone;box-decoration-break:clone}}.tf:dir(rtl){{--tf-dir:to left}}.tf::selection{{background-color:var(--color-accent-default);color:var(--color-accent-on-accent);-webkit-text-fill-color:var(--color-accent-on-accent)}}{}}}}}}}",
+        walk.rules
+    )
 }

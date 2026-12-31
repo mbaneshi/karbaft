@@ -90,7 +90,9 @@
 		return { ...s, properties, 'x-order': (s['x-order'] ?? []).filter((k) => k !== 'surface') };
 	});
 	/** Every type the page sections may hold (chrome blocks fill the site's slots, never a section). */
-	const defs = $derived((field['x-blocks'] ?? []).filter((d) => d.group !== 'chrome'));
+	const defs = $derived(
+		[...(field['x-blocks'] ?? []), ...(field['x-blocks-kept'] ?? []).map((d) => ({ ...d, kept: true }))].filter((d) => d.group !== 'chrome')
+	);
 
 	/**
 	 * The page builder's switch (the `layout` settings group, UI primitives
@@ -135,7 +137,8 @@
 
 	/** The picker's options by purpose group, in catalogue order; ungrouped types last. */
 	const grouped = $derived.by(() => {
-		const offered = defs.filter((d) => builder || !isContainer(d));
+		// A block this release only reads is drawn and edited where it stands, never offered.
+		const offered = defs.filter((d) => (builder || !isContainer(d)) && !d.kept);
 		const groups = (field['x-block-groups'] ?? []).filter((g) => g.id !== 'chrome');
 		const out = groups.map((g) => ({ label: g.label, defs: offered.filter((d) => d.group === g.id) })).filter((g) => g.defs.length);
 		const rest = offered.filter((d) => !groups.some((g) => g.id === d.group));

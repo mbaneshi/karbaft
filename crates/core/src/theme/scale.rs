@@ -141,8 +141,26 @@ steps!(
     Enter { Fade = "fade", Rise = "rise", Zoom = "zoom" }
 );
 steps!(
-    #[schemars(extend("x-labels" = ["برخاستن", "درخشش"]))]
-    Hover { Lift = "lift", Glow = "glow" }
+    #[schemars(extend("x-labels" = ["برخاستن", "درخشش", "بزرگ‌شدن", "خط زیر پیوند",
+        "نوار زیر پیوند"]))]
+    Hover { Lift = "lift", Glow = "glow", Grow = "grow", Underline = "underline", Bar = "bar" }
+);
+// A page block: it moves a little slower than the page while it crosses the screen
+// (instead of `enter`, not with it).
+// Pure (words): may move to the small pure crate later.
+steps!(
+    #[schemars(extend("x-labels" = ["آهسته‌تر از صفحه"]))]
+    Scroll { Drift = "drift" }
+);
+// A box's shadow: `none` also removes the one a look gives it.
+steps!(
+    #[schemars(extend("x-labels" = ["بدون سایه", "ملایم", "عمیق", "سخت"]))]
+    Shadow { None = "none", Soft = "soft", Deep = "deep", Hard = "hard" }
+);
+// A container: its blocks that carry `enter` come in one after another.
+steps!(
+    #[schemars(extend("x-labels" = ["تند", "آرام"]))]
+    Sequence { Quick = "quick", Calm = "calm" }
 );
 // A text node's size (#670 package 1): the type steps, and `2xl` between
 // `xl` and `display`.
@@ -170,6 +188,11 @@ impl Tone {
 impl Blend {
     pub const ALL: [Blend; 3] = [Blend::B1, Blend::B2, Blend::B3];
 }
+// A line joining a container's blocks.
+steps!(
+    #[schemars(extend("x-labels" = ["خط", "خط‌چین"]))]
+    Connector { Line = "line", Dashed = "dashed" }
+);
 
 /// A style value that may change by screen: one step, or the step on phones
 /// (`base`) and from the site's `tablet` and `desktop` screens up.

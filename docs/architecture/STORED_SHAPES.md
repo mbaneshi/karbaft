@@ -41,6 +41,12 @@ Still possible: a row written by hand in SQL, and everything a build made before
 
 The step back is then to the reading release, not to v0.18.35: a site passes through it.
 
+## The look: read, not written
+
+`shadow`, `sequence`, `connector`, `text_fill`, the `hover` steps `grow`, `underline` and `bar`, and the `badge` block. The switch is `WRITES_LOOK` in the same file. It is off, and works as the one above: kept and removable on the same block, never added, changed or copied, with the same code `style.not_yet`. The editor offers no control and no badge; a stored badge is edited in place. The assistant is told to leave them as they are. `lift` and `glow` are written as before. `only_read.rs` tries these; a test of what they do calls `write_look_in_tests`.
+
+To turn writing on, in the release after: `WRITES_LOOK = true`, remove the refusal test and the test switch, and refresh the fixtures and `shapes.txt` as above.
+
 ## v0.18.35 to this branch, run
 
 `scripts/there-and-back` (v0.18.35 against this branch, 11 of its 11 packs, localhost, invented data).

@@ -8,10 +8,12 @@ use super::blocks::{Accepts, Slot, accepts_of, acts_of, builtin_blocks, module_b
 use super::composition::{self, Region};
 use super::page::{Block, PageDoc, Section, Spacing};
 use crate::command::FieldErrors;
+use crate::style_labels::{STYLE_LABELS, offer_default as steps};
 use crate::theme::palette::Surface;
 use crate::theme::scale::{
-    Align, Columns, Direction, Enter, Flow, HeightStep, Hover, Justify, RadiusStep, Responsive,
-    Screen, Scrim, SizeStep, SpaceStep, Span, SpanRows, Stay, Tracks, WidthStep,
+    Align, Blend, Columns, Connector, Direction, Enter, Flow, HeightStep, Hover, Justify,
+    RadiusStep, Responsive, Screen, Scrim, Scroll, Sequence, Shadow, SizeStep, SpaceStep, Span,
+    SpanRows, Stay, Tracks, WidthStep,
 };
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -114,12 +116,24 @@ pub struct Style {
     /// A box with a backdrop: the veil that keeps its text readable.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub scrim: Option<Scrim>,
+    /// A box: the shadow it casts.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub shadow: Option<Shadow>,
     /// A page block: how it comes into view (UI primitives stage 6a).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub enter: Option<Enter>,
     /// A page block: what it does under a pointer.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub hover: Option<Hover>,
+    /// A page block: it moves a little slower than the page (not with `enter`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub scroll: Option<Scroll>,
+    /// A container: its entering blocks come in one after another.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sequence: Option<Sequence>,
+    /// A stack or a grid: a line joining its blocks.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub connector: Option<Connector>,
     /// A heading, a paragraph or a button: how large its text is drawn.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub size: Option<SizeStep>,
@@ -132,61 +146,32 @@ pub struct Style {
     /// Kind `place`. Whether the block stays in view while its parent scrolls, per screen.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub stay: Option<Responsive<Stay>>,
+    /// A heading: its letters are filled with one of the site's blends (the
+    /// solid text colour stays under it); only at size `xl` or larger.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub text_fill: Option<Blend>,
 }
 
-/// The style keys a section takes, in form order.
-pub const SECTION_STYLE: [&str; 6] = [
-    "surface",
-    "space_block",
-    "gap",
-    "width",
-    "hide_below",
-    "hide_from",
-];
-/// The style keys a page block takes, in form order.
-pub const BLOCK_STYLE: [&str; 3] = ["space_after", "hide_below", "hide_from"];
-/// The motion keys every page block takes, in form order (stage 6a); served
-/// as their own kind so the section and block forms stay as they were.
-pub const MOTION_STYLE: [&str; 2] = ["enter", "hover"];
-/// The look keys a leaf block may declare on its entry (#670 package 1).
-pub const LEAF_STYLE: [&str; 1] = ["size"];
 pub use crate::stored_shapes::{
-    PLACE_HELP, PLACE_REFUSED, PLACE_STYLE, WRITES_PLACE_KEYS, refuse_place_writes,
+    LOOK_BLOCKS, PLACE_STYLE, WRITES_PLACE_KEYS, refuse_unwritten, style_help, writes_look,
+};
+#[cfg(feature = "testkit")]
+pub use crate::stored_shapes::{write_look_in_tests, write_scroll_in_tests};
+pub use crate::style_labels::{
+    BLOCK_STYLE, LEAF_STYLE, MOTION_STYLE, SECTION_STYLE, SHARED_STYLE, STYLE_KEYS,
 };
 
 /// The style keys a stored block may hold that the editor keeps and can
 /// remove, but offers no control for.
-pub(crate) fn kept_keys() -> &'static [&'static str] {
-    if WRITES_PLACE_KEYS { &[] } else { &PLACE_STYLE }
+pub(crate) fn kept_keys() -> Vec<&'static str> {
+    crate::stored_shapes::unwritten_keys()
 }
 
-/// Every style key: a section's, then `space_after`, then a container's own,
-/// then the motion keys, then a leaf's look keys.
-pub const STYLE_KEYS: [&str; 23] = [
-    "surface",
-    "space_block",
-    "gap",
-    "width",
-    "hide_below",
-    "hide_from",
-    "space_after",
-    "direction",
-    "columns",
-    "tracks",
-    "align",
-    "justify",
-    "flow",
-    "pad",
-    "radius",
-    "height",
-    "scrim",
-    "enter",
-    "hover",
-    "size",
-    "span",
-    "span_rows",
-    "stay",
-];
+/// The block types a stored page may hold that the editor keeps and can edit
+/// or remove, but does not offer to add.
+pub(crate) fn kept_blocks() -> &'static [&'static str] {
+    if writes_look() { &[] } else { &LOOK_BLOCKS }
+}
 
 impl Style {
     /// The keys set, by name.
@@ -390,20 +375,14 @@ pub fn style_schema() -> Value {
         .into_generator()
         .into_root_schema_for::<Style>();
     let all = serde_json::to_value(all).expect("schema");
-    let steps = |p: &mut Value| {
-        for (key, last) in [("enum", Value::Null), ("x-labels", json!("پیش‌فرض"))] {
-            if let Some(a) = p.get_mut(key).and_then(Value::as_array_mut)
-                && a.last() != Some(&last)
-            {
-                a.push(last);
-            }
-        }
-        if p["type"] == "string" && p["enum"].is_array() {
-            p["type"] = json!(["string", "null"]);
-        }
-        p.as_object_mut().map(|o| o.remove("description"));
-    };
+    let unwritten = crate::stored_shapes::unwritten_keys();
     let kind = |keys: &[&str]| {
+        // A key that is not written has no control in the editor.
+        let keys: Vec<&str> = keys
+            .iter()
+            .copied()
+            .filter(|k| !unwritten.contains(k))
+            .collect();
         let props: Map<String, Value> = keys
             .iter()
             .map(|k| {
@@ -421,6 +400,9 @@ pub fn style_schema() -> Value {
                     p = json!({"anyOf": arms});
                 }
                 steps(&mut p);
+                if *k == "hover" {
+                    crate::stored_shapes::drop_new_hovers(&mut p);
+                }
                 let label = STYLE_LABELS.iter().find(|(n, _)| n == k).map(|(_, l)| *l);
                 p["x-label"] = json!(label);
                 (k.to_string(), p)
@@ -443,7 +425,11 @@ pub fn style_schema() -> Value {
         .filter(|b| !b.layout.style.is_empty())
     {
         let keys: Vec<&str> = BLOCK_STYLE.iter().chain(b.layout.style).copied().collect();
-        out[b.type_] = kind(&keys);
+        let mut form = kind(&keys);
+        if form["properties"]["sequence"].is_object() {
+            form["properties"]["sequence"]["x-hint"] = json!(MOTION_HINT);
+        }
+        out[b.type_] = form;
     }
     out
 }
@@ -451,35 +437,10 @@ pub fn style_schema() -> Value {
 const MOTION_HINT: &str =
     "فقط وقتی دیده می‌شود که پویانمایی سایت روشن باشد و بازدیدکننده حرکت کمتر نخواسته باشد.";
 
-const STYLE_LABELS: [(&str, &str); 23] = [
-    ("surface", "رنگ زمینه"),
-    ("space_block", "فاصلهٔ بالا و پایین"),
-    ("gap", "فاصلهٔ میان بلوک‌ها"),
-    ("width", "پهنای محتوا"),
-    ("space_after", "فاصلهٔ پس از بلوک"),
-    ("hide_below", "پنهان در صفحه‌های کوچک‌تر از"),
-    ("hide_from", "پنهان از این اندازه به بالا"),
-    ("direction", "جهت چیدن"),
-    ("columns", "شمار ستون‌ها"),
-    ("tracks", "پهنای ستون‌ها"),
-    ("align", "تراز"),
-    ("justify", "پخش در راستا"),
-    ("flow", "ترتیب چیدن"),
-    ("pad", "فاصلهٔ درون کادر"),
-    ("radius", "گردی گوشه"),
-    ("height", "کمترین بلندی"),
-    ("scrim", "پردهٔ روی تصویر"),
-    ("enter", "ورود به دید"),
-    ("hover", "زیر نشانگر"),
-    ("size", "اندازهٔ نوشته"),
-    ("span", "چند ستون"),
-    ("span_rows", "چند ردیف"),
-    ("stay", "ماندن در دید"),
-];
-
 /// Style a stored page holds that no screen would show (`hide_from` at or
 /// below `hide_below`: `style.value`) or a key its block does not take
-/// (`style.not_allowed`), with whole-page pointers.
+/// (`style.not_allowed`), or a `text_fill` on a heading smaller than `xl`
+/// (`style.value`), with whole-page pointers.
 pub fn check_style(doc: &Value) -> Vec<(String, String)> {
     let screen = |v: &Value, k: &str| serde_json::from_value::<Screen>(v[k].clone()).ok();
     let nowhere = |v: &Value| matches!((screen(v, "hide_below"), screen(v, "hide_from")), (Some(b), Some(f)) if f <= b);
@@ -497,6 +458,13 @@ pub fn check_style(doc: &Value) -> Vec<(String, String)> {
         }
         if nowhere(style) {
             out.push((format!("/doc{ptr}/style/hide_from"), "style.value".into()));
+        }
+        // Letters filled with a blend are for large text only: a heading at
+        // `xl` or larger (the contrast rule for large text is 3 to 1).
+        if style["text_fill"].is_string()
+            && !matches!(style["size"].as_str(), Some("xl" | "2xl" | "display"))
+        {
+            out.push((format!("/doc{ptr}/style/text_fill"), "style.value".into()));
         }
     }
     out

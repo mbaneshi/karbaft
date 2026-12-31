@@ -24,7 +24,9 @@
         "direction",
         "gap",
         "align",
-        "justify"
+        "justify",
+        "sequence",
+        "connector"
       ],
       "type": "stack",
       "variants": [
@@ -76,7 +78,9 @@
         "tracks",
         "gap",
         "align",
-        "flow"
+        "flow",
+        "sequence",
+        "connector"
       ],
       "type": "grid",
       "variants": [
@@ -251,9 +255,11 @@
         "radius",
         "height",
         "scrim",
+        "shadow",
         "gap",
         "align",
-        "justify"
+        "justify",
+        "sequence"
       ],
       "type": "box",
       "variants": [
@@ -613,7 +619,8 @@
       },
       "slots": [],
       "style": [
-        "size"
+        "size",
+        "text_fill"
       ],
       "type": "heading",
       "variants": [
@@ -1346,6 +1353,127 @@
         "deprecated": false,
         "id": "marker",
         "template": "blocks/paragraph.html"
+      }
+    ],
+    "version": 1
+  },
+  {
+    "definition": {
+      "description": "A small label of up to 40 characters that may link somewhere (href). Its variant says its shape: a pill, a number circle or a larger sticker. fill is full, half or outline; style may take size and surface.",
+      "fixtures": [
+        {
+          "text": "جدید"
+        }
+      ],
+      "group": "layout",
+      "hint": "یک برچسب یا شمارهٔ کوچک.",
+      "icon": "check-circle",
+      "kind": "block",
+      "label": "نشان",
+      "region": "page",
+      "schema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "description": "A small label.",
+        "properties": {
+          "fill": {
+            "default": "full",
+            "description": "How much of a badge is filled.",
+            "enum": [
+              "full",
+              "half",
+              "outline"
+            ],
+            "type": "string",
+            "x-label": "پرشدگی",
+            "x-labels": [
+              "پر",
+              "نیمه",
+              "دورخط"
+            ]
+          },
+          "href": {
+            "pattern": "^(#|/|https?://|mailto:|tel:|sms:)",
+            "type": [
+              "string",
+              "null"
+            ],
+            "x-label": "پیوند",
+            "x-widget": "link"
+          },
+          "text": {
+            "maxLength": 40,
+            "minLength": 1,
+            "type": "string",
+            "x-label": "متن",
+            "x-translatable": true
+          }
+        },
+        "required": [
+          "text"
+        ],
+        "title": "BadgeProps",
+        "type": "object",
+        "x-order": [
+          "text",
+          "href",
+          "fill"
+        ]
+      },
+      "slots": [],
+      "style": [
+        "size",
+        "surface"
+      ],
+      "type": "badge",
+      "variants": [
+        {
+          "description": "A pill holding a short label.",
+          "hint": "یک برچسب کوچک.",
+          "id": "default",
+          "label": "برچسب"
+        },
+        {
+          "description": "A number in a circle.",
+          "hint": "یک شماره در دایره.",
+          "id": "number",
+          "label": "شماره"
+        },
+        {
+          "description": "A larger mark, such as a word that must stand out.",
+          "hint": "یک نشان بزرگ‌تر.",
+          "id": "sticker",
+          "label": "برجسته"
+        }
+      ],
+      "version": 1
+    },
+    "fixture": {
+      "text": "جدید"
+    },
+    "slot": "page",
+    "translatable": {
+      "lists": [],
+      "props": [
+        "text"
+      ]
+    },
+    "type": "badge",
+    "variants": [
+      {
+        "deprecated": false,
+        "id": "default",
+        "template": "blocks/badge.html"
+      },
+      {
+        "deprecated": false,
+        "id": "number",
+        "template": "blocks/badge.html"
+      },
+      {
+        "deprecated": false,
+        "id": "sticker",
+        "template": "blocks/badge.html"
       }
     ],
     "version": 1

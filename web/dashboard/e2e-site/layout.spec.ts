@@ -1,5 +1,6 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type APIRequestContext } from '@playwright/test';
+import { makeStoredPage } from './db.mjs';
 import brands from './brands.json' with { type: 'json' };
 
 /**
@@ -193,3 +194,117 @@ for (const variant of ['default', 'compact'] as const)
 			expect(scroll, `${width}: no sideways scroll`).toBeLessThanOrEqual(inner);
 		}
 	});
+
+/**
+ * The connector (a line joining a stack's or a grid's blocks): a law office's
+ * case file, down a column, and a dentist's answers, above three columns.
+ */
+const step = (id: string, i: number) =>
+	node(`${id}-${i}`, 'box', { enter: 'rise' }, [
+		leaf(`${id}-${i}-h`, 'heading', { text: `گام ${i}`, level: 3 }),
+		text(`${id}-${i}-t`, 'مدارک را می‌گیریم، می‌خوانیم و راه پیش رو را می‌گوییم.')
+	]);
+const joined = [
+	node('case', 'stack', { direction: 'column', gap: 'm', connector: 'line', sequence: 'calm' }, [1, 2, 3, 4, 5].map((i) => step('case', i))),
+	node('answers', 'grid', { columns: { base: '1', tablet: '3' }, gap: 'l', connector: 'line', sequence: 'quick' }, [1, 2, 3].map((i) => step('answers', i)))
+].map((b) => ({ blocks: [b] }));
+
+test.describe('the connector', () => {
+	test.beforeAll(async ({ playwright }) => {
+		for (const id of BRANDS) {
+			const request = await playwright.request.newContext();
+			const site = origin(id);
+			const login = await request.post(`${site}/v1/auth/login`, { data: { username: 'admin', password: 'e2e-password-123' } });
+			expect(login.status()).toBe(204);
+			await makeStoredPage(request, id, site, 'connector', 'خط پیوند', joined);
+			await request.dispose();
+		}
+	});
+
+	for (const mode of ['light', 'dark'] as const)
+		for (const width of [360, 1280])
+			test(`stands whole beside or above its blocks: ${mode}, ${width} px`, async ({ browser }) => {
+				for (const id of BRANDS) {
+					const context = await browser.newContext({ viewport: { width, height: 900 }, colorScheme: mode, reducedMotion: 'reduce' });
+					const page = await context.newPage();
+					await page.goto(`${origin(id)}/connector`);
+					expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
+					const rail = (block: string) =>
+						page.locator(`#${block}`).evaluate((e) => {
+							const s = getComputedStyle(e);
+							const child = e.firstElementChild!.getBoundingClientRect();
+							const box = e.getBoundingClientRect();
+							return {
+								right: s.borderRightWidth,
+								top: s.borderTopWidth,
+								clear: s.borderRightColor === 'rgba(0, 0, 0, 0)' || s.borderTopColor === 'rgba(0, 0, 0, 0)',
+								child: child.width,
+								beside: box.right - child.right,
+								drawn: getComputedStyle(e, '::before').content
+							};
+						});
+					// Right to left: the rail of a column is on the right.
+					const down = await rail('case');
+					expect([down.right, down.top, down.clear, down.drawn], `${id}: the column`).toEqual(['2px', '0px', false, 'none']);
+					expect(down.beside, `${id}: room beside the rail`).toBeGreaterThan(8);
+					expect(down.child, `${id}: blocks keep their width`).toBeGreaterThanOrEqual(250);
+					const across = await rail('answers');
+					expect([across.right, across.top, across.clear], `${id}: the grid`).toEqual(width < 600 ? ['2px', '0px', false] : ['0px', '2px', false]);
+					expect(across.child).toBeGreaterThanOrEqual(250);
+					await context.close();
+				}
+			});
+
+	test('is drawn once on the clock in the first section, and whole when in view below', async ({ browser }) => {
+		for (const width of [360, 1280]) {
+			const context = await browser.newContext({ viewport: { width, height: 900 }, reducedMotion: 'no-preference' });
+			const page = await context.newPage();
+			const started = Date.now();
+			await page.goto(`${origin('karbaft')}/connector`);
+			const scale = (block: string) => page.locator(`#${block}`).evaluate((e) => getComputedStyle(e, '::before').transform);
+			const whole = (transform: string) => transform === 'none' || transform === 'matrix(1, 0, 0, 1, 0, 0)';
+			// The line is there to be drawn: an unmoved transform on nothing would prove nothing.
+			for (const block of ['case', 'answers']) expect(await page.locator(`#${block}`).evaluate((e) => getComputedStyle(e, '::before').content)).toBe('""');
+			await expect.poll(async () => whole(await scale('case')), { timeout: 3500 }).toBe(true);
+			expect(Date.now() - started, 'the opening line, at most three seconds').toBeLessThan(3500);
+			await page.locator('#answers').scrollIntoViewIfNeeded();
+			await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+			await expect.poll(async () => whole(await scale('answers'))).toBe(true);
+			await context.close();
+		}
+	});
+
+	/**
+	 * The worst case of "in view": a short container that has only just fully
+	 * entered, at the bottom of the screen, in the middle of a page and as its
+	 * last one.
+	 */
+	test('is whole as soon as a short container is in full view, the last one too', async ({ browser }) => {
+		const short = (id: string) => node(id, 'stack', { connector: 'line', sequence: 'calm' }, [step(id, 1), step(id, 2)]);
+		const filler = (id: string) => node(id, 'box', { height: 'screen' }, [text(`${id}-t`, 'فاصله')]);
+		const request = await (await browser.newContext()).request;
+		const site = origin('karbaft');
+		const login = await request.post(`${site}/v1/auth/login`, { data: { username: 'admin', password: 'e2e-password-123' } });
+		expect(login.status()).toBe(204);
+		const sections = [filler('f1'), short('middle'), filler('f2'), short('last')].map((b) => ({ blocks: [b] }));
+		await makeStoredPage(request, 'karbaft', site, 'connector-short', 'کوتاه', sections);
+		for (const width of [360, 1280]) {
+			const context = await browser.newContext({ viewport: { width, height: 900 }, reducedMotion: 'no-preference' });
+			const page = await context.newPage();
+			await page.goto(`${site}/connector-short`);
+			const scale = (block: string) => page.locator(`#${block}`).evaluate((e) => getComputedStyle(e, '::before').transform);
+			const whole = (transform: string) => transform === 'none' || transform === 'matrix(1, 0, 0, 1, 0, 0)';
+			// Still to be drawn below the screen, so the checks after mean something.
+			expect(whole(await scale('middle'))).toBe(false);
+			for (const block of ['middle', 'last']) {
+				// One pixel past the end: a position may round to a fraction short of full view.
+				await page.locator(`#${block}`).evaluate((e) => {
+					e.scrollIntoView({ block: 'end', behavior: 'instant' });
+					window.scrollBy({ top: 1, behavior: 'instant' });
+				});
+				await expect.poll(async () => whole(await scale(block)), { message: `${block} at ${width}` }).toBe(true);
+			}
+			await context.close();
+		}
+	});
+});

@@ -99,7 +99,7 @@ export const FIELDS: Record<string, string> = {
 	'node.on': 'This block runs nothing and takes no action settings.',
 	'node.parent': 'This block does not fit here.',
 	'style.value': 'This combination of looks is not right.',
-	'style.not_yet': 'Columns, rows and stay in view are only read in this version: they cannot be added or changed. Removing them is fine.',
+	'style.not_yet': 'This setting or block is only read in this version: it cannot be added or changed. Removing it is fine.',
 	'layout.off': 'The page builder is off; turn it on in the settings.',
 	'wrap.siblings': 'Only blocks next to each other in one place can go into a container together.',
 	'wrap.container': 'Blocks can only go into an empty container.',

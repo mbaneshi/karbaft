@@ -137,7 +137,7 @@ fn fixture_page(motion: bool) -> Value {
             {"title": "یک", "body": "کارت نخست."},
             {"title": "دو", "body": "کارت دوم."},
             {"title": "سه", "body": "کارت سوم."}]}),
-        m(json!({"hover": "lift"})),
+        m(json!({"hover": "lift", "scroll": "drift"})),
     );
     let mut boxed = json!({"id": "m-box", "type": "box", "props": {}, "children": [
         leaf("m-heading", "heading", json!({"text": "تیتری که پیدا می‌شود", "level": 2}),
@@ -216,6 +216,7 @@ async fn the_default_theme_passes_the_reduced_motion_check() {
 
 #[tokio::test]
 async fn every_motion_step_passes_the_reduced_motion_check() {
+    karb_core::site::node::write_scroll_in_tests();
     let t = setup(fixture_page(true)).await;
     let looks: Vec<&str> = karb_core::theme::scale::looks()
         .iter()
@@ -231,12 +232,17 @@ async fn every_motion_step_passes_the_reduced_motion_check() {
             assert!(breaches.is_empty(), "{motion} {look}: {breaches:?}");
             let has = |s: &str| css.contains(s);
             if motion == "none" {
-                assert!(!has("karb-enter") && !has("[id=\"m-box\"]:hover"), "{look}");
+                assert!(
+                    !has("karb-enter") && !has("karb-scroll") && !has("[id=\"m-box\"]:hover"),
+                    "{look}"
+                );
             } else {
                 for want in [
                     "@keyframes karb-enter-fade",
                     "@keyframes karb-enter-rise",
                     "@keyframes karb-enter-zoom",
+                    "@keyframes karb-scroll-drift",
+                    "section>.block[id=\"m-cards\"]{animation:karb-scroll-drift linear both;animation-timeline:view();animation-range:cover 0% cover 100%}",
                     "section>.block[id=\"m-cards\"]:hover{transform:",
                     "section>.block[id=\"m-box\"]:hover{box-shadow:",
                     ".l>.block[id=\"m-text-3\"]{animation:karb-enter-rise",
@@ -262,6 +268,7 @@ fn scripts(html: &str) -> (usize, usize) {
 
 #[tokio::test]
 async fn motion_adds_no_script() {
+    karb_core::site::node::write_scroll_in_tests();
     let moving = setup(fixture_page(true)).await;
     let still = setup(fixture_page(false)).await;
     for motion in ["subtle", "expressive"] {

@@ -20,7 +20,7 @@ use karb_core::{
     ctx::Ctx,
     ids::UuidV7,
     module::Capabilities,
-    site::{SiteModule, all_blocks, node::refuse_place_writes},
+    site::{SiteModule, all_blocks, node::refuse_unwritten},
 };
 use karb_server::app::{AppState, build_app_with};
 use serde_json::{Value, json};
@@ -314,7 +314,7 @@ async fn a_stored_one_is_drawn_kept_and_can_be_removed() {
         run(&t, "page.change", input).await.unwrap();
     }
     let data = stored(&t, &id).await.0;
-    assert!(refuse_place_writes(&data, &[]).is_empty(), "{data}");
+    assert!(refuse_unwritten(&data, &[]).is_empty(), "{data}");
 }
 
 #[tokio::test]
@@ -391,7 +391,7 @@ fn a_pack_cannot_add_one_and_no_shipped_content_holds_one() {
             && let Ok(v) = serde_json::from_str::<Value>(&std::fs::read_to_string(&p).unwrap())
         {
             read += 1;
-            let found = refuse_place_writes(&v, &[]);
+            let found = refuse_unwritten(&v, &[]);
             assert!(found.is_empty(), "{}: {found:?}", p.display());
         }
     }
@@ -450,6 +450,21 @@ async fn the_assistant_tries(engine: bool) {
         .to_string();
     let told = &seen[0].messages[0].content;
     assert!(told.contains("Leave them exactly as they are"), "{told}");
+    // The look: named to be left alone, never taught, never offered.
+    assert!(
+        told.contains("A block may already hold shadow, sequence"),
+        "{told}"
+    );
+    for taught in ["A badge is a small label", "A box may take a shadow"] {
+        assert!(!told.contains(taught), "{told}");
+    }
+    for key in ["shadow", "sequence", "connector", "text_fill"] {
+        assert!(
+            !parameters.contains(&format!("\"{key}\":{{")),
+            "the assistant's tool offers {key}"
+        );
+    }
+    assert!(!parameters.contains("\"underline\""), "{parameters}");
     for (key, ..) in KEYS {
         assert!(
             !parameters.contains(&format!("\"{key}\":{{")),
@@ -472,6 +487,29 @@ async fn the_assistant_tries(engine: bool) {
     assert_eq!(stored(&t, &id).await.1, 1);
 }
 
+/// The editor's forms, as the release ships: no control for a look key, no new
+/// hover step, and the badge kept but not offered. The tests that draw these
+/// turn writing on for their own thread.
+#[tokio::test]
+async fn the_editor_forms_offer_no_look() {
+    let _t = setup().await;
+    let forms = karb_core::site::node::style_schema().to_string();
+    for key in ["shadow", "sequence", "connector", "text_fill"] {
+        assert!(
+            !forms.contains(&format!("\"{key}\":{{")),
+            "a form offers {key}"
+        );
+    }
+    assert!(!forms.contains("\"underline\""), "{forms}");
+    assert!(forms.contains("\"lift\""), "{forms}");
+    let (_, served) = call(&_t, "GET", "/v1/modules", None).await;
+    let served = served.to_string();
+    assert!(
+        served.contains("\"x-blocks-kept\":[{"),
+        "the editor is not told of the kept block"
+    );
+}
+
 #[tokio::test]
 async fn the_assistant_cannot_add_one() {
     the_assistant_tries(false).await;
@@ -480,4 +518,189 @@ async fn the_assistant_cannot_add_one() {
 #[tokio::test]
 async fn the_assistant_cannot_add_one_in_a_durable_run() {
     the_assistant_tries(true).await;
+}
+
+/// The look (shadow, sequence, connector, text fill, the new hover steps and
+/// the badge) is only read in this release too.
+#[tokio::test]
+async fn no_command_adds_the_look_and_a_stored_one_stays() {
+    let t = setup().await;
+    let made = run(&t, "page.create", json!({"data": page("a", Value::Null)}))
+        .await
+        .unwrap();
+    let id = made["id"].as_str().unwrap().to_owned();
+    let child = paragraph("in", Value::Null);
+    let heading = json!({"id": "n", "type": "heading", "props": {"text": "t", "level": 2}});
+    let cases = [
+        ("shadow", "box", json!({"shadow": "soft"})),
+        ("sequence", "stack", json!({"sequence": "calm"})),
+        ("connector", "stack", json!({"connector": "line"})),
+        (
+            "text_fill",
+            "heading",
+            json!({"size": "xl", "text_fill": "blend-1"}),
+        ),
+        ("grow", "paragraph", json!({"hover": "grow"})),
+        ("underline", "paragraph", json!({"hover": "underline"})),
+        ("bar", "paragraph", json!({"hover": "bar"})),
+    ];
+    for (name, type_, style) in cases {
+        let mut node = match type_ {
+            "heading" => heading.clone(),
+            "paragraph" => paragraph("n", Value::Null),
+            t => json!({"id": "n", "type": t, "props": {}, "children": [child.clone()]}),
+        };
+        node["style"] = style;
+        let data = json!({"slug": name.replace('_', "-"), "title": "t", "published": true,
+                          "doc": {"sections": [{"blocks": [node]}]}});
+        refused(name, run(&t, "page.create", json!({"data": data})).await);
+    }
+    let badge = json!({"id": "n", "type": "badge", "props": {"text": "new"}});
+    let input = json!({"page_id": id, "version": 1, "block": badge});
+    refused("a badge", run(&t, "page.add_block", input).await);
+    // The steps that were there before are written as always.
+    let ops = json!([{"op": "style", "id": "x", "style": {"hover": "lift"}}]);
+    let input = json!({"page_id": id, "version": 1, "ops": ops});
+    run(&t, "page.change", input).await.unwrap();
+
+    // As a build that wrote them left the row: drawn, with writing off.
+    let kept = json!([
+        {"id": "g", "type": "grid", "props": {}, "style": {"columns": "3", "connector": "line", "sequence": "calm"},
+         "children": [paragraph("x", json!({"hover": "grow", "enter": "rise"})), badge.clone()]},
+        {"id": "bx", "type": "box", "props": {}, "style": {"shadow": "soft"},
+         "children": [{"id": "h", "type": "heading", "props": {"text": "h", "level": 2},
+                       "style": {"size": "xl", "text_fill": "blend-1"}}]}
+    ]);
+    sqlx::query("UPDATE site_page SET data = json_set(data, '$.doc.sections[0].blocks', json(?)) WHERE id = ?")
+        .bind(kept.to_string())
+        .bind(&id)
+        .execute(&t.state.pool)
+        .await
+        .unwrap();
+    // Motion on, or a sequence draws nothing.
+    let theme = json!({"preset": "orosi", "primary": "#16235A", "accent": "#C8553D",
+        "type_pair": "vazirmatn", "roundness": "soft", "density": "comfortable",
+        "motion": "subtle", "derivation_version": 1});
+    let row = json!({"group": "theme", "value": theme, "version": 0});
+    run(&t, "settings.update", row).await.unwrap();
+    let html = visit(&t, "/a").await;
+    for mark in [
+        "data-connector=",
+        "data-sequence",
+        "data-shadow=",
+        "scale:1.03",
+        "l-badge",
+        "class=\"tf\"",
+    ] {
+        assert!(html.contains(mark), "{mark} is not drawn:\n{html}");
+    }
+    let (data, version) = stored(&t, &id).await;
+    let body = json!({"data": data, "version": version});
+    let (status, b) = call(&t, "PUT", &format!("/v1/entities/page/{id}"), Some(body)).await;
+    assert_eq!(status, StatusCode::OK, "{b}");
+    let version = stored(&t, &id).await.1;
+    let ops = json!([{"op": "style", "id": "x", "style": {"hover": null}},
+                     {"op": "remove", "id": "n"}]);
+    let input = json!({"page_id": id, "version": version, "ops": ops});
+    run(&t, "page.change", input).await.unwrap();
+
+    let commands = t.state.commands.list().to_string();
+    for key in ["shadow", "sequence", "connector", "text_fill"] {
+        assert!(
+            !commands.contains(&format!("\"{key}\":{{")),
+            "a command's input schema offers {key}"
+        );
+    }
+    assert!(
+        !commands.contains("\"underline\""),
+        "a new hover step is offered"
+    );
+}
+
+#[tokio::test]
+async fn no_command_adds_scroll_and_a_stored_one_stays() {
+    let t = setup().await;
+    let data = json!({"slug": "s", "title": "t", "published": true,
+                      "doc": {"sections": [{"blocks": [paragraph("n", json!({"scroll": "drift"}))]}]}});
+    refused(
+        "scroll",
+        run(&t, "page.create", json!({"data": data})).await,
+    );
+    let made = run(&t, "page.create", json!({"data": page("a", Value::Null)}))
+        .await
+        .unwrap();
+    let id = made["id"].as_str().unwrap().to_owned();
+
+    // As a build that wrote it left the row.
+    sqlx::query("UPDATE site_page SET data = json_set(data, '$.doc.sections[0].blocks[0].style', json('{\"scroll\":\"drift\"}')) WHERE id = ?")
+        .bind(&id)
+        .execute(&t.state.pool)
+        .await
+        .unwrap();
+    assert!(visit(&t, "/a").await.contains("karb-scroll-drift"));
+    let (data, version) = stored(&t, &id).await;
+    let body = json!({"data": data, "version": version});
+    let (status, b) = call(&t, "PUT", &format!("/v1/entities/page/{id}"), Some(body)).await;
+    assert_eq!(status, StatusCode::OK, "{b}");
+
+    assert!(
+        !t.state.commands.list().to_string().contains("\"scroll\":{"),
+        "a command's input schema offers scroll"
+    );
+}
+
+/// The first list under `key`, wherever the answer holds it.
+fn served<'a>(v: &'a Value, key: &str) -> Option<&'a Vec<Value>> {
+    match v {
+        Value::Object(o) => match o.get(key).and_then(Value::as_array) {
+            Some(list) => Some(list),
+            None => o.values().find_map(|x| served(x, key)),
+        },
+        Value::Array(a) => a.iter().find_map(|x| served(x, key)),
+        _ => None,
+    }
+}
+
+/// A page of every block in `defs`: each variant with the type's first
+/// example, as the browser tests `looks` and `scales` make it.
+fn page_of(defs: &[Value]) -> Value {
+    let sections: Vec<Value> = defs
+        .iter()
+        .map(|d| {
+            let t = d["type"].as_str().unwrap();
+            let blocks: Vec<Value> = d["variants"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|v| {
+                    let id = format!("{}-{}", t.replace('_', "-"), v["id"].as_str().unwrap());
+                    json!({"id": id, "type": t, "variant": v["id"], "props": d["fixtures"][0]})
+                })
+                .collect();
+            json!({"blocks": blocks})
+        })
+        .collect();
+    json!({"slug": "offered", "title": "t", "published": true, "doc": {"sections": sections}})
+}
+
+/// Whatever the served block list names can be stored. While the look is only
+/// read, the list does not name the badge; the editor learns of it apart, to
+/// keep, edit and remove a stored one.
+#[tokio::test]
+async fn every_offered_block_can_be_stored() {
+    let t = setup().await;
+    let (status, modules) = call(&t, "GET", "/v1/modules", None).await;
+    assert_eq!(status, StatusCode::OK);
+    let defs = served(&modules, "x-blocks").expect("the served block list");
+    let types: Vec<&str> = defs.iter().filter_map(|d| d["type"].as_str()).collect();
+    assert!(types.contains(&"hero"), "{types:?}");
+    assert!(
+        !types.contains(&"badge"),
+        "a block nobody may store is offered"
+    );
+    let made = run(&t, "page.create", json!({"data": page_of(defs)})).await;
+    made.expect("a page of every offered block is stored");
+    let kept = served(&modules, "x-blocks-kept").expect("the kept block list");
+    let kept: Vec<&str> = kept.iter().filter_map(|d| d["type"].as_str()).collect();
+    assert_eq!(kept, ["badge"]);
 }

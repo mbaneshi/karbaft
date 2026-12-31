@@ -1515,6 +1515,7 @@ fn op_variant<'a>(v: &'a Value, tag: &str) -> Option<&'a Value> {
 
 #[tokio::test]
 async fn the_style_schema_the_assistant_sees_lists_every_step() {
+    karb_core::site::node::write_look_in_tests();
     let t = setup(vec![text("سلام!")]).await;
     run_turn(&t.deps, &t.agent, None, "سلام").await.unwrap();
     let seen = t.fake.seen.lock().unwrap().clone();
@@ -1570,6 +1571,12 @@ async fn the_style_schema_the_assistant_sees_lists_every_step() {
             .content
             .contains("A section with width full runs from edge to edge of the screen")
     );
+    // The badge (#670 package 2): one sentence names it.
+    assert!(
+        seen[0].messages[0]
+            .content
+            .contains("A badge is a small label")
+    );
     // Steps on a node (#670 package 1): size, and the palette beside the bands.
     assert_eq!(
         steps("size"),
@@ -1590,12 +1597,17 @@ async fn the_style_schema_the_assistant_sees_lists_every_step() {
     assert!(system.contains("tone-1 to tone-6, blend-1 to blend-3"));
     assert!(system.contains("never write a colour or a gradient"));
     assert_eq!(steps("enter"), ["fade", "rise", "zoom"].map(|s| json!(s)));
-    assert_eq!(steps("hover"), ["lift", "glow"].map(|s| json!(s)));
+    assert_eq!(
+        steps("hover"),
+        ["lift", "glow", "grow", "underline", "bar"].map(|s| json!(s))
+    );
     assert!(
         seen[0].messages[0]
             .content
             .contains("enter (fade, rise, zoom) and hover (lift, glow)")
     );
+    assert!(system.contains("underline or bar marks the link"));
+    assert!(system.contains("A box may take a shadow (soft, deep, hard, none)"));
 }
 
 // Arranging a page (UI primitives stage 5b-2, #670).

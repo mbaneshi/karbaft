@@ -416,7 +416,7 @@ async fn deep_pages_stay_under_fuel() {
 fn no_layout_template_has_a_script() {
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../themes/default/blocks");
     for t in [
-        "stack", "grid", "box", "rail", "heading", "button", "divider",
+        "stack", "grid", "box", "rail", "heading", "button", "divider", "badge",
     ] {
         let src = std::fs::read_to_string(root.join(format!("{t}.html"))).unwrap();
         assert!(!src.contains("<script"), "{t}");
@@ -499,7 +499,7 @@ fn layout_css_uses_logical_properties_only() {
     let scales = ThemeSettings::default().scales();
     let mut uses = vec![];
     let space = karb_core::theme::scale::SPACE_STEPS;
-    let keys: [(&str, &str, &[&str]); 11] = [
+    let keys: [(&str, &str, &[&str]); 12] = [
         ("stack", "direction", &["column", "row"]),
         ("grid", "columns", &["1", "2", "3", "4", "5", "6"]),
         ("grid", "tracks", &["equal", "start_wide", "end_wide"]),
@@ -509,6 +509,7 @@ fn layout_css_uses_logical_properties_only() {
         ("box", "radius", &["none", "control", "card", "pill"]),
         ("box", "height", &["auto", "half", "tall", "screen"]),
         ("box", "scrim", &["soft", "strong"]),
+        ("box", "shadow", &["none", "soft", "lifted", "hard"]),
         ("stack", "gap", &space),
         ("box", "surface", &["light", "muted", "brand", "inverse"]),
     ];

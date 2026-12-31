@@ -150,7 +150,7 @@ const OWNER_FIELDS: Record<string, string> = bilingual<Record<string, string>>({
 	'node.on': 'این بلوک کاری انجام نمی‌دهد و تنظیم عمل ندارد.',
 	'node.parent': 'این بلوک اینجا جا نمی‌گیرد.',
 	'style.value': 'این ترکیب ظاهر درست نیست.',
-	'style.not_yet': '«چند ستون»، «چند ردیف» و «ماندن در دید» در این نسخه فقط خوانده می‌شوند؛ نمی‌شود افزودشان یا عوضشان کرد. برداشتنشان آزاد است.',
+	'style.not_yet': 'این تنظیم یا بلوک در این نسخه فقط خوانده می‌شود؛ نمی‌شود افزودش یا عوضش کرد. برداشتنش آزاد است.',
 	'layout.off': 'صفحه‌ساز خاموش است؛ آن را در تنظیمات روشن کنید.',
 	'wrap.siblings': 'فقط بلوک‌های پشت سر هم در یک جا را می‌توان با هم در کادر گذاشت.',
 	'wrap.container': 'فقط در یک کادر خالی می‌توان گذاشت.',
@@ -175,7 +175,7 @@ const OWNER_FIELDS: Record<string, string> = bilingual<Record<string, string>>({
 	'repeat.field': 'این خانه در داده‌ها نیست.',
 	'repeat.each': 'تکرار باید روی یک فهرست قطعه باشد.'
 }, en.FIELDS, {
-	'style.not_yet': 'Colunas, linhas e ficar à vista só são lidos nesta versão: não podem ser adicionados nem alterados. Podem ser removidos.'
+	'style.not_yet': 'Esta definição ou bloco só é lido nesta versão: não pode ser adicionado nem alterado. Pode ser removido.'
 });
 
 const FIELDS: Record<string, string> = { ...OWNER_FIELDS, ...VISITOR };

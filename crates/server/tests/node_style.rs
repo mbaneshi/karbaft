@@ -295,6 +295,21 @@ fn node_css_uses_logical_properties_only() {
         assert!(!css.contains(bad), "{bad} in {css}");
     }
     assert!(!css.contains('<'), "{css}");
+    // A connector's rail, both ways at every screen.
+    let mut uses = vec![];
+    for screen in ["", "tablet", "desktop"] {
+        for across in [false, true] {
+            uses.push(StyleUse::Rail { screen, across });
+        }
+    }
+    uses.extend([false, true].map(|open| StyleUse::DrawnRail { open }));
+    let css = node_css(&scales, &uses);
+    assert!(css.contains("border-inline-start"), "{css}");
+    for bad in [
+        "left", "right", "-top", "top:", "bottom", "margin:", "{width:", ";width:", "height",
+    ] {
+        assert!(!css.contains(bad), "{bad} in {css}");
+    }
 }
 
 // ---- UI primitives stage 6a: motion steps ----
@@ -1021,4 +1036,296 @@ async fn the_page_opens_with_the_first_section_a_screen_shows() {
     .unwrap();
     let want = format!("@media (min-width:40rem){{{UNDER_HEADER}}}");
     assert!(css.ends_with(&want), "{css}");
+}
+
+// ---- UI primitives, motion 5-1: a sequence ----
+
+/// A section whose stack `s1` sequences three texts that rise.
+fn sequence_section(id: &str, sequence: Option<&str>) -> Value {
+    let children: Vec<Value> = (1..=3)
+        .map(|n| {
+            let mut t = text(&format!("{id}-{n}"));
+            t["style"] = json!({"enter": "rise"});
+            t
+        })
+        .collect();
+    let mut stack = json!({"id": id, "type": "stack", "props": {}, "children": children});
+    if let Some(step) = sequence {
+        stack["style"] = json!({"sequence": step});
+    }
+    json!({"blocks": [stack]})
+}
+
+#[tokio::test]
+async fn the_first_section_opens_on_the_clock_and_the_rest_by_scrolling() {
+    karb_core::site::node::write_look_in_tests();
+    let t = setup(json!({"sections": [
+        sequence_section("s1", Some("calm")),
+        sequence_section("s2", Some("quick")),
+    ]}))
+    .await;
+    let html = t.html().await;
+    assert!(html.contains(r#"data-sequence-open="calm""#), "{html}");
+    assert!(html.contains(r#"data-sequence="quick""#), "{html}");
+    assert_eq!(html.matches(r#" data-sequence-open=""#).count(), 1);
+    let css = page_style(&html).unwrap();
+    let open = r#".l[data-sequence-open="calm"]>.block"#;
+    for want in [
+        // On the clock in every browser: the name is declared outside `@supports`.
+        r#"@media (prefers-reduced-motion:no-preference){.l[data-sequence-open]>.block[id="s1-2"]{animation:karb-enter-rise var(--motion-base) ease-out both;animation-timeline:auto}}"#
+            .to_owned(),
+        format!("{open}:nth-child(2){{animation-delay:var(--motion-base)}}"),
+        format!("{open}:nth-child(n+5){{animation-delay:calc(4 * var(--motion-base))}}"),
+        r#".l[data-sequence="quick"]>.block:nth-child(3){animation-range-start:entry 30%}"#
+            .to_owned(),
+        r#".l[data-sequence="quick"]>.block:nth-child(n+5){animation-range-start:entry 60%}"#
+            .to_owned(),
+    ] {
+        assert!(css.contains(&want), "{want} in {css}");
+    }
+    // The end of a scrolled entrance never moves, and the sequence rules
+    // come after the entrances they change.
+    assert!(!css.contains("animation-range-end"));
+    assert!(css.find(".l[data-sequence").unwrap() > css.find("animation:karb-enter-rise").unwrap());
+}
+
+#[tokio::test]
+async fn a_sequence_without_motion_writes_no_rule_and_a_page_without_one_is_unchanged() {
+    karb_core::site::node::write_look_in_tests();
+    let with = setup(json!({"sections": [sequence_section("s1", Some("calm"))]})).await;
+    let without = setup(json!({"sections": [sequence_section("s1", None)]})).await;
+    let without_html = without.html().await;
+    assert!(!without_html.contains("data-sequence"), "{without_html}");
+    with.set_theme(json!({"motion": "none"})).await;
+    without.set_theme(json!({"motion": "none"})).await;
+    assert_eq!(
+        page_style(&with.html().await),
+        page_style(&without.html().await)
+    );
+}
+
+/// The whole opening of a page's first section, in milliseconds: the last
+/// block's wait (the largest multiple of a motion duration in the rules of
+/// `step`) plus one entrance, at the site's `fast` and `base`.
+fn opening_ms(css: &str, step: &str, fast: u32, base: u32) -> u32 {
+    let at = format!(r#".l[data-sequence-open="{step}"]>.block"#);
+    let fifth = format!("{at}:nth-child(n+5){{animation-delay:calc(");
+    let rule = &css[css.find(&fifth).expect("the fifth wait") + fifth.len()..];
+    let (waits, rest) = rule.split_once(" * var(--motion-").unwrap();
+    let wait = if rest.starts_with("fast") { fast } else { base };
+    waits.parse::<u32>().unwrap() * wait + base
+}
+
+#[tokio::test]
+async fn the_whole_opening_stays_within_three_seconds_at_any_speed_a_site_may_set() {
+    karb_core::site::node::write_look_in_tests();
+    let d = karb_core::theme::scale::data();
+    let motion = d.ranges.iter().find(|f| f.id == "motion").expect("motion");
+    let ms = |id: &str, top: bool| {
+        let step = motion.steps.iter().find(|s| s.id == id).expect(id);
+        (if top { step.max } else { step.min }) as u32
+    };
+    let t = setup(json!({"sections": [sequence_section("s1", Some("quick"))]})).await;
+    let calm = setup(json!({"sections": [sequence_section("s1", Some("calm"))]})).await;
+    for top in [false, true] {
+        let (fast, base) = (ms("fast", top), ms("base", top));
+        for (site, step) in [(&t, "quick"), (&calm, "calm")] {
+            site.set_theme(json!({"scales": {"motion": {"fast": fast, "base": base}}}))
+                .await;
+            let html = site.html().await;
+            // A base of zero is a site without motion: nothing opens.
+            if base == 0 {
+                assert!(!page_style(&html).unwrap_or("").contains("animation"));
+                continue;
+            }
+            assert!(html.contains(&format!("--motion-base:{base}ms")), "{step}");
+            let whole = opening_ms(page_style(&html).unwrap(), step, fast, base);
+            assert!(whole <= 3000, "{step} at {fast}/{base}: {whole} ms");
+        }
+    }
+}
+
+// ---- UI primitives: a connector ----
+
+/// A section holding one container of `kind` with `style` and three texts.
+fn joined(id: &str, kind: &str, style: Value) -> Value {
+    let children: Vec<Value> = (1..=3).map(|n| text(&format!("{id}-{n}"))).collect();
+    json!({"blocks": [{"id": id, "type": kind, "props": {}, "style": style, "children": children}]})
+}
+
+#[tokio::test]
+async fn a_connector_runs_down_or_across_with_the_blocks() {
+    karb_core::site::node::write_look_in_tests();
+    let t = setup(json!({"sections": [
+        joined("g1", "grid", json!({"columns": {"base": "1", "tablet": "3"}, "connector": "line"})),
+        joined("s1", "stack", json!({"direction": "row", "connector": "dashed"})),
+    ]}))
+    .await;
+    let html = t.html().await;
+    for want in [
+        r#"data-connector="line" data-rail="down" data-rail-tablet="across""#,
+        r#"data-connector="dashed" data-rail="across""#,
+    ] {
+        assert!(html.contains(want), "{want} in {html}");
+    }
+    let css = page_style(&html).unwrap();
+    for want in [
+        r#".l[data-rail="down"]{border-block-start:0;padding-block-start:0;border-inline-start:2px var(--connector) var(--color-border-strong);padding-inline-start:var(--space-gap-stack)}"#,
+        r#".l[data-rail="across"]{border-inline-start:0;padding-inline-start:0;border-block-start:2px var(--connector) var(--color-border-strong);padding-block-start:var(--space-gap-stack)}"#,
+        r#".l[data-rail-tablet="across"]{"#,
+        r#".l[data-connector="dashed"]{--connector:dashed}"#,
+    ] {
+        assert!(css.contains(want), "{want} in {css}");
+    }
+    for side in ["left", "right", "border-top", "border-bottom"] {
+        assert!(!css.contains(side), "{side} in {css}");
+    }
+}
+
+#[tokio::test]
+async fn a_page_without_a_connector_gets_no_rail() {
+    let t = setup(json!({"sections": [joined("g1", "grid", json!({"columns": "3"}))]})).await;
+    let html = t.html().await;
+    assert!(
+        !html.contains("data-connector") && !html.contains("data-rail"),
+        "{html}"
+    );
+}
+
+#[tokio::test]
+async fn a_connector_value_outside_the_two_words_is_refused_on_create() {
+    let t = setup(json!({"sections": []})).await;
+    for style in [
+        json!({"connector": "dotted"}),
+        json!({"connector": "2px solid red"}),
+    ] {
+        let doc = json!({"sections": [joined("s1", "stack", style.clone())]});
+        let page = json!({"slug": "b", "title": "t", "published": true, "doc": doc});
+        let made = t
+            .state
+            .commands
+            .run(&t.admin, "page.create", json!({"data": page}))
+            .await;
+        assert!(made.is_err(), "{style}");
+    }
+}
+
+#[tokio::test]
+async fn a_line_with_a_sequence_is_drawn_and_nothing_else_is() {
+    karb_core::site::node::write_look_in_tests();
+    let line = json!({"connector": "line", "sequence": "calm"});
+    let dashed = json!({"connector": "dashed", "sequence": "calm"});
+    let still = json!({"connector": "line"});
+    for (style, drawn) in [(line.clone(), true), (dashed, false), (still, false)] {
+        let t = setup(json!({"sections": [
+            joined("s1", "stack", style.clone()),
+            joined("s2", "stack", style.clone()),
+        ]}))
+        .await;
+        let html = t.html().await;
+        let css = page_style(&html).unwrap();
+        assert_eq!(css.contains("karb-rail-down"), drawn, "{style} {css}");
+        if drawn {
+            // The first section's on the clock, outside `@supports`; the
+            // next by scrolling, inside it. Both for screens with motion only.
+            let gate = "@media screen and (prefers-reduced-motion:no-preference){";
+            assert!(
+                css.contains(&format!(
+                    "{gate}.l[data-connector=\"line\"][data-sequence-open]"
+                )),
+                "{css}"
+            );
+            assert!(css.contains(&format!("{gate}@supports (animation-timeline:view()){{.l[data-connector=\"line\"][data-sequence]")), "{css}");
+            t.set_theme(json!({"motion": "none"})).await;
+            let html = t.html().await;
+            let css = page_style(&html).unwrap();
+            assert!(
+                !css.contains("karb-rail") && !css.contains("transparent"),
+                "{css}"
+            );
+            assert!(css.contains(".l[data-rail=\"down\"]{"), "{css}");
+        }
+    }
+}
+
+#[tokio::test]
+async fn scroll_drift_is_written_only_where_a_block_asks_for_it() {
+    karb_core::site::node::write_scroll_in_tests();
+    // Still wherever it cannot move: inside the reduced-motion and the support gates, both.
+    let mut d = moving_doc(false);
+    d["sections"][1]["blocks"][0]["style"] = json!({"scroll": "drift"});
+    let plain = setup(moving_doc(false)).await.html().await;
+    let plain = page_style(&plain).unwrap().to_owned();
+    let t = setup(d).await;
+    let html = t.html().await;
+    let css = page_style(&html).unwrap();
+    let b3 = r#"section>.block[id="b3"]"#;
+    let drift = format!(
+        "@keyframes karb-scroll-drift{{from{{translate:0 max(calc(-4 * var(--motion-distance)),calc(-1 * var(--drift-up,0px)))}}to{{translate:0 min(calc(4 * var(--motion-distance)),var(--drift-down,0px))}}}}{b3}{{--drift-up:1rem;--drift-down:var(--space-gap-section)}}@media (prefers-reduced-motion:no-preference){{@supports (animation-timeline:view()){{{b3}{{animation:karb-scroll-drift linear both;animation-timeline:view();animation-range:cover 0% cover 100%}}}}}}"
+    );
+    assert!(css.starts_with(&format!("{plain}{drift}")), "{css}");
+    assert!(!plain.contains("karb-scroll-drift"));
+    // Slower than the page, in words: the page carries a block upwards, so at the start of
+    // its crossing the block stands ABOVE its place (a negative translate) and at the end
+    // BELOW it (a positive one); the other way round it would run faster than the page.
+    let (from, to) = css.split_once("to{translate:0 ").unwrap();
+    assert!(from.ends_with("from{translate:0 max(calc(-4 * var(--motion-distance)),calc(-1 * var(--drift-up,0px)))}"), "{css}");
+    assert!(
+        to.starts_with("min(calc(4 * var(--motion-distance)),var(--drift-down,0px))}"),
+        "{css}"
+    );
+}
+
+/// A drifting block moves only in the free space around it: the margin between
+/// sections' blocks, a container's own gap inside one (none at gap `0`, half
+/// where the neighbour drifts too), nothing where the place clips.
+#[tokio::test]
+async fn a_drifting_block_keeps_within_the_space_it_stands_in() {
+    karb_core::site::node::write_scroll_in_tests();
+    karb_core::site::node::write_look_in_tests();
+    let text = |id: &str| json!({"id": id, "type": "text", "props": {"markdown": "متن"}});
+    let drift = |id: &str| {
+        let mut b = text(id);
+        b["style"] = json!({"scroll": "drift"});
+        b
+    };
+    let card = |id: &str| {
+        json!({"id": id, "type": "box", "props": {}, "style": {"surface": "muted"},
+            "children": [text(&format!("{id}-t"))]})
+    };
+    let stack = |id: &str, gap: &str, children: Value| json!({"id": id, "type": "stack", "props": {}, "style": {"gap": gap}, "children": children});
+    let d = json!({"sections": [
+        // Between a card above and a card below.
+        {"blocks": [stack("none", "0", json!([card("c1"), drift("a"), card("c2")]))]},
+        {"blocks": [stack("wide", "l", json!([card("c3"), drift("b"), card("c4")]))]},
+        // Two neighbours that both drift; the last of the page.
+        {"blocks": [text("t1"), drift("d"), drift("e")]},
+    ]});
+    let t = setup(d).await;
+    let html = t.html().await;
+    let css = page_style(&html).unwrap();
+    let room = |sel: &str, id: &str| {
+        let from = format!("{sel}>.block[id=\"{id}\"]{{--drift-up:");
+        let at = css.find(&from).unwrap_or_else(|| panic!("{id}: {css}"));
+        let rest = &css[at + from.len()..];
+        let (up, rest) = rest.split_once(";--drift-down:").unwrap();
+        (up.to_owned(), rest.split_once('}').unwrap().0.to_owned())
+    };
+    assert_eq!(room(".l", "a"), ("0px".into(), "0px".into()));
+    let (up, down) = room(".l", "b");
+    assert!(up == down && up != "0px" && !up.contains("section"), "{up}");
+    assert_eq!(
+        room("section", "d"),
+        (
+            "var(--space-gap-section)".into(),
+            "calc((var(--space-gap-section)) / 2)".into()
+        )
+    );
+    assert_eq!(
+        room("section", "e"),
+        (
+            "calc((var(--space-gap-section)) / 2)".into(),
+            "var(--space-gap-section)".into()
+        )
+    );
 }

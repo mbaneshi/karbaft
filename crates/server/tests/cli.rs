@@ -1213,9 +1213,9 @@ async fn seed_motion(dir: &Path) -> PathBuf {
     };
     let a = json!({"sections": [{"blocks": [
         text("t1", json!({"enter": "rise", "space_after": "m"})),
-        {"id": "s1", "type": "stack", "props": {}, "children": [
+        {"id": "s1", "type": "stack", "props": {}, "style": {"sequence": "calm", "connector": "line", "gap": "m"}, "children": [
             text("t2", json!({"hover": "lift"}))]},
-        text("t3", json!({"space_after": "l"}))
+        text("t3", json!({"space_after": "l", "scroll": "drift"}))
     ]}]});
     let b = json!({"sections": [{"blocks": [text("t1", json!({"space_after": "m"}))]}]});
     for (slug, doc) in [("a", a), ("b", b)] {
@@ -1228,6 +1228,8 @@ async fn seed_motion(dir: &Path) -> PathBuf {
 
 #[tokio::test]
 async fn unmotion_clears_every_motion_key() {
+    karb_core::site::node::write_scroll_in_tests();
+    karb_core::site::node::write_look_in_tests();
     let _one = ONE.lock().await;
     let dir = tempfile::tempdir().unwrap();
     let cfg = seed_motion(dir.path()).await;
@@ -1237,14 +1239,16 @@ async fn unmotion_clears_every_motion_key() {
         .arg(&cfg)
         .assert()
         .success()
-        .stdout("page a: unmotion 2\n");
+        .stdout("page a: unmotion 4\n");
     let rows = pages(&cfg).await;
     assert_eq!((rows[0].2, rows[1].2), (2, 1), "one new version for a");
     assert_eq!(rows[1], before[1], "b untouched");
     let a: serde_json::Value = serde_json::from_str(&rows[0].1).unwrap();
     assert!(!rows[0].1.contains("\"enter\"") && !rows[0].1.contains("\"hover\""));
+    assert!(!rows[0].1.contains("\"scroll\""), "{}", rows[0].1);
     let blocks = &a["doc"]["sections"][0]["blocks"];
     assert_eq!(blocks[0]["style"], serde_json::json!({"space_after": "m"}));
+    assert_eq!(blocks[1]["style"], serde_json::json!({"gap": "m"}));
     assert!(blocks[1]["children"][0].get("style").is_none(), "{a}");
     assert_eq!(blocks[2]["style"], serde_json::json!({"space_after": "l"}));
     // A second run finds nothing.
@@ -1258,6 +1262,8 @@ async fn unmotion_clears_every_motion_key() {
 
 #[tokio::test]
 async fn unmotion_dry_run_writes_nothing() {
+    karb_core::site::node::write_scroll_in_tests();
+    karb_core::site::node::write_look_in_tests();
     let _one = ONE.lock().await;
     let dir = tempfile::tempdir().unwrap();
     let cfg = seed_motion(dir.path()).await;
@@ -1272,7 +1278,7 @@ async fn unmotion_dry_run_writes_nothing() {
         "{}",
         String::from_utf8_lossy(&out.stderr)
     );
-    assert_eq!(String::from_utf8_lossy(&out.stdout), "page a: unmotion 2\n");
+    assert_eq!(String::from_utf8_lossy(&out.stdout), "page a: unmotion 4\n");
     let err = String::from_utf8_lossy(&out.stderr);
     assert!(err.contains("dry run: nothing written"), "{err}");
     assert_eq!(pages(&cfg).await, before);
@@ -1887,6 +1893,8 @@ async fn data_import_loads_a_locked_module() {
 
 #[tokio::test]
 async fn unmotion_names_a_saved_piece_that_holds_a_motion_key() {
+    karb_core::site::node::write_scroll_in_tests();
+    karb_core::site::node::write_look_in_tests();
     use serde_json::json;
     let _one = ONE.lock().await;
     let dir = tempfile::tempdir().unwrap();
@@ -1928,5 +1936,140 @@ async fn unmotion_names_a_saved_piece_that_holds_a_motion_key() {
     let err = String::from_utf8_lossy(&out.stderr);
     assert!(!out.status.success(), "a piece still holds a key: {err}");
     assert!(err.contains("lib_rising_card v1 (enter)"), "{err}");
-    assert_eq!(String::from_utf8_lossy(&out.stdout), "page a: unmotion 2\n");
+    assert_eq!(String::from_utf8_lossy(&out.stdout), "page a: unmotion 4\n");
+}
+
+#[tokio::test]
+async fn unstyle_removes_one_key_or_step_and_keeps_the_rest() {
+    let _one = ONE.lock().await;
+    let dir = tempfile::tempdir().unwrap();
+    let cfg = seed_steps(dir.path()).await;
+    let before = pages(&cfg).await;
+    let run = |args: &[&str]| {
+        let mut cmd = karb();
+        cmd.args(["pages", "unstyle"])
+            .args(args)
+            .arg("--config")
+            .arg(&cfg);
+        cmd.assert()
+    };
+    // A dry run, a type and a step that are not there write nothing.
+    run(&["--key", "size", "--dry-run"])
+        .success()
+        .stdout("page a: cleared 2\n");
+    run(&["--key", "size", "--type", "box"])
+        .success()
+        .stdout("");
+    run(&["--key", "surface", "--value", "tone-5"])
+        .success()
+        .stdout("");
+    run(&["--key", "colour"]).failure();
+    assert_eq!(pages(&cfg).await, before);
+    run(&["--key", "size", "--value", "2xl"])
+        .success()
+        .stdout("page a: cleared 1\n");
+    let rows = pages(&cfg).await;
+    let mut want: serde_json::Value = serde_json::from_str(&before[0].1).unwrap();
+    want["doc"]["sections"][0]["blocks"][0]["style"] = serde_json::json!({"space_after": "l"});
+    let a: serde_json::Value = serde_json::from_str(&rows[0].1).unwrap();
+    assert_eq!(a, want);
+    assert_eq!(rows[1], before[1], "b untouched");
+}
+
+// ---- The badge (#670 package 2) ----
+
+async fn seed_badges(dir: &Path) -> PathBuf {
+    use serde_json::json;
+    let cfg = write_config(dir);
+    let (_app, state) = build_app(Config::load(&cfg).unwrap()).await.unwrap();
+    let mut actor = Actor::system();
+    actor.perms = vec!["page:write".into(), "settings:write".into()];
+    let ctx = Ctx {
+        lang: None,
+        actor,
+        clock: Arc::new(SystemClock),
+        ids: Arc::new(UuidV7),
+        cause: None,
+    };
+    let on = json!({"group": "layout", "value": {"enabled": true}, "version": 0});
+    state
+        .commands
+        .run(&ctx, "settings.update", on)
+        .await
+        .unwrap();
+    let a = json!({"sections": [{"blocks": [
+        {"id": "n", "type": "badge", "variant": "number", "props": {"text": "۱"},
+            "style": {"size": "lg", "surface": "tone-1", "space_after": "l"}},
+        {"id": "b", "type": "box", "props": {}, "children": [
+            {"id": "h", "type": "heading", "props": {"text": "تیتر", "level": 2}},
+            {"id": "s", "type": "badge", "props": {"text": "نو", "href": "/x", "fill": "half"}}]}
+    ]}]});
+    let b = json!({"sections": [{"blocks": [
+        {"id": "t", "type": "text", "props": {"markdown": "یک"}}]}]});
+    for (slug, doc) in [("a", a), ("b", b)] {
+        let page = json!({"slug": slug, "title": "t", "published": true, "doc": doc});
+        state
+            .commands
+            .run(&ctx, "page.create", json!({"data": page}))
+            .await
+            .unwrap();
+    }
+    state.pool.close().await;
+    cfg
+}
+
+#[tokio::test]
+async fn unbadge_turns_badges_into_paragraphs() {
+    karb_core::site::node::write_look_in_tests();
+    use serde_json::json;
+    let _one = ONE.lock().await;
+    let dir = tempfile::tempdir().unwrap();
+    let cfg = seed_badges(dir.path()).await;
+    let before = pages(&cfg).await;
+    karb()
+        .args(["pages", "unbadge", "--config"])
+        .arg(&cfg)
+        .assert()
+        .success()
+        .stdout("page a: unbadged 2\n");
+    let rows = pages(&cfg).await;
+    assert_eq!((rows[0].2, rows[1].2), (2, 1), "one new version for a");
+    assert_eq!(rows[1], before[1], "b untouched");
+    let a: serde_json::Value = serde_json::from_str(&rows[0].1).unwrap();
+    let blocks = &a["doc"]["sections"][0]["blocks"];
+    assert_eq!(
+        blocks[0],
+        json!({"id": "n", "type": "paragraph", "variant": "marker", "props": {"text": "۱"},
+            "style": {"size": "lg", "space_after": "l"}})
+    );
+    assert_eq!(blocks[1]["children"][0]["id"], "h");
+    assert_eq!(
+        blocks[1]["children"][1],
+        json!({"id": "s", "type": "paragraph", "variant": "marker",
+            "props": {"text": "نو", "href": "/x"}})
+    );
+    // A second run finds nothing.
+    karb()
+        .args(["pages", "unbadge", "--config"])
+        .arg(&cfg)
+        .assert()
+        .success()
+        .stdout("");
+}
+
+#[tokio::test]
+async fn unbadge_dry_run_writes_nothing() {
+    karb_core::site::node::write_look_in_tests();
+    let _one = ONE.lock().await;
+    let dir = tempfile::tempdir().unwrap();
+    let cfg = seed_badges(dir.path()).await;
+    let before = pages(&cfg).await;
+    let out = karb()
+        .args(["pages", "unbadge", "--dry-run", "--config"])
+        .arg(&cfg)
+        .output()
+        .unwrap();
+    assert!(out.status.success());
+    assert_eq!(String::from_utf8_lossy(&out.stdout), "page a: unbadged 2\n");
+    assert_eq!(pages(&cfg).await, before);
 }

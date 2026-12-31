@@ -267,9 +267,9 @@ fn the_errors_name_the_op() {
     assert_eq!(
         err(
             &h,
-            json!([{"op": "style", "id": "section-1", "style": {"shadow": "m"}}])
+            json!([{"op": "style", "id": "section-1", "style": {"blur": "m"}}])
         ),
-        one("/ops/0/style/shadow", "style.unknown")
+        one("/ops/0/style/blur", "style.unknown")
     );
     assert_eq!(
         err(
@@ -600,9 +600,13 @@ async fn page_change_schema_lists_the_kinds_and_the_catalogue() {
         .iter()
         .map(|b| b["type"].as_str().unwrap())
         .collect();
+    // A block that is only read in this release is not offered to whoever
+    // changes a page (`server/tests/only_read.rs`).
+    use karb_core::site::node::{LOOK_BLOCKS, writes_look};
     for b in karb_core::site::builtin_blocks() {
+        let read_only = !writes_look() && LOOK_BLOCKS.contains(&b.type_);
         if b.slot == karb_core::site::Slot::Page {
-            assert!(types.contains(&b.type_), "{} missing", b.type_);
+            assert_eq!(types.contains(&b.type_), !read_only, "{}", b.type_);
         }
     }
     assert!(schema["properties"]["ops"]["x-block-groups"].is_array());
@@ -699,6 +703,35 @@ fn a_raw_motion_value_is_refused() {
         ),
         one("/ops/0/style", "style.not_allowed")
     );
+}
+
+#[test]
+fn a_connector_takes_two_words_on_a_stack_or_a_grid_only() {
+    let h = home();
+    for id in ["t1", "section-1"] {
+        assert_eq!(
+            err(
+                &h,
+                json!([{"op": "style", "id": id, "style": {"connector": "line"}}])
+            ),
+            one("/ops/0/style", "style.not_allowed"),
+            "{id}"
+        );
+    }
+    let grid = json!({"id": "w", "type": "grid", "props": {}});
+    let wrap = json!({"op": "wrap", "ids": ["t1", "t2"], "node": grid});
+    for step in ["line", "dashed"] {
+        let style = json!({"op": "style", "id": "w", "style": {"connector": step}});
+        apply_with(&h, &ops(json!([wrap, style])), None, ON).unwrap();
+    }
+    for raw in ["2px solid red", "dotted"] {
+        let style = json!({"op": "style", "id": "w", "style": {"connector": raw}});
+        assert_eq!(
+            codes(apply_with(&h, &ops(json!([wrap, style])), None, ON).unwrap_err()),
+            one("/ops/1/style", "style.value"),
+            "{raw}"
+        );
+    }
 }
 
 // ---- UI primitives, gap G1: a full-width section ----
@@ -1190,7 +1223,7 @@ fn the_page_rules_answer_as_apply_tree_did() {
         json!([{"op": "add", "parent": "section-2", "after": null, "node": text("Bad_Id")}]),
         json!([{"op": "variant", "id": "section-1", "variant": "x"}]),
         json!([{"op": "style", "id": "hero", "style": {"gap": "m"}}]),
-        json!([{"op": "style", "id": "section-1", "style": {"shadow": "m"}}]),
+        json!([{"op": "style", "id": "section-1", "style": {"blur": "m"}}]),
         json!([{"op": "style", "id": "section-1", "style": {"surface": "neon"}}]),
         json!([{"op": "set", "id": "hero", "props": "title"}]),
         json!([{"op": "add", "parent": "section-2", "after": null,
