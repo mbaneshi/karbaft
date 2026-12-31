@@ -98,7 +98,7 @@
 //! `testkit::TestSite::new` builds a throwaway site with the given modules
 //! and an owner in one call.
 
-pub use crate::address::{Address, Answer, Refuse, Request, Who};
+pub use crate::address::{Address, Answer, Method, Refuse, Request, Takes, Who};
 pub use crate::auth::{Actor, ActorKind};
 /// The stored text of a time: fixed width, so text order is time order.
 pub use crate::clock::to_db;

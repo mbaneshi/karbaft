@@ -487,6 +487,79 @@ async fn a_page_is_told_who_asks() {
     assert_eq!(ASKED_BY_HEAD.load(Ordering::SeqCst), 1);
 }
 
+/// Data for a person, and every way of refusing it.
+struct Gives;
+
+struct Mine;
+
+#[async_trait]
+impl Address for Mine {
+    fn path(&self) -> &'static str {
+        "/v1/gives/{as}"
+    }
+    fn who(&self) -> Who {
+        Who::Person(&["gives:see"])
+    }
+    async fn answer(&self, req: karb_core::sdk::Request) -> Result<Answer, Refuse> {
+        let body = json!({"n": 42});
+        match req.param("as") {
+            "made" => Ok(Answer::Data { status: 201, body }),
+            "wrong" => Ok(Answer::Data { status: 404, body }),
+            "gone" => Err(Refuse::NotFound),
+            "full" => Err(Refuse::Full(std::time::Duration::from_millis(2500))),
+            "broken" => Err(Refuse::Failed("inside words".into())),
+            _ => Ok(Answer::Data { status: 200, body }),
+        }
+    }
+}
+
+impl Module for Gives {
+    fn manifest(&self) -> &'static str {
+        "id = \"gives\"\nversion = \"0.1.0\"\nlabel = \"x\"\nkernel = \">=0.1\"\n"
+    }
+    fn register(&self, m: &mut ModuleBuilder) {
+        m.address(Mine);
+    }
+}
+
+#[tokio::test]
+async fn a_persons_data_is_given_and_never_kept() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut all = modules();
+    all.push(Box::new(Gives));
+    let (app, state) = build_app_with(Config::minimal(dir.path()), all, Default::default())
+        .await
+        .unwrap();
+    let t = T {
+        app,
+        state,
+        _dir: dir,
+    };
+    let (status, _, _) = call(&t, Method::GET, "/v1/gives/mine", "").await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+    let admin = signed_in(&t, "admin").await;
+    for (asked, want, holds) in [
+        ("mine", 200, "\"n\":42"),
+        ("made", 201, "\"n\":42"),
+        ("wrong", 500, ""),
+        ("gone", 404, "\"code\":\"not_found\""),
+        ("full", 429, "\"code\":\"rate_limited\""),
+        ("broken", 500, "\"code\":\"internal\""),
+    ] {
+        let uri = format!("/v1/gives/{asked}");
+        let (status, headers, body) = call(&t, Method::GET, &uri, &admin).await;
+        assert_eq!(status.as_u16(), want, "{asked}: {body}");
+        assert!(body.contains(holds), "{asked}: {body}");
+        assert!(!body.contains("inside words"), "{body}");
+        if status.is_success() {
+            assert_eq!(headers[header::CACHE_CONTROL], "no-store", "{asked}");
+        }
+        if asked == "full" {
+            assert_eq!(headers[header::RETRY_AFTER], "3");
+        }
+    }
+}
+
 /// A module whose address is a route the server already has.
 struct Taken;
 
