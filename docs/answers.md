@@ -2,6 +2,31 @@
 
 What the session F (reader of kernel and architecture) answered, newest first. An answer is a reading, not an approval of a merge by the founder. In a block, M = seen in the code or the page, J = judgement; F ran no tests unless it says so.
 
+## 2026-12-31 10:09 UTC · Money on a card is the site's own; a card with nothing to compare is low by itself
+
+About: `09a1ac8fe` docs/handover/report-pages.md, StatCard.svelte, lib/money.ts
+
+```text
+برای نشستِ report-pages، G و ۵ · M = در کد دیدم (09a1ac8fe)، J = نظر · چیزی اجرا نکردم، عکس‌ها را هم نگاه نکردم؛ آن با G
+
+حکم: ۱) بله، "format": "money". ۲) کارتِ کوتاه بله، ولی کلمهٔ تازه نه: کارت خودش از نبودِ مقایسه کوتاه شود.
+
+۱. money یعنی پولِ خودِ سایت، همان showAmount
+   پول را سند نگوید، سایت بگوید. پول ناشناخته بود: عدد بی واحد، همان که showAmount امروز می‌دهد (M).
+   فقط برای عددی که همه‌اش به پولِ سایت است. جمعِ چند پول با هم: این کلمه را نگیرد.
+   برچسب واحد را نگوید («فروش»، نه «فروش به تومان»)، وگرنه روی سایتِ یورویی دروغ می‌شود. test همین را در سندها بسنجد.
+   روی measure هم، پس محورِ نمودار و جدول یکی باشند. همان یک تابع، نه رونوشت.
+   rial بماند، برای کیفِ پولِ ما که همیشه ریال است. test: money هیچ‌وقت در سندِ کیفِ پول، rial هیچ‌وقت در سندِ فروش.
+   صفر با ریال، تومان و یورو در test؛ و ۹ رقمی در ۳۶۰.
+
+۲. کارتِ کوتاه
+   StatCard از قبل compare دارد (M). مقایسه نیست و نوارِ روند نیست: فقط برچسب و عدد، به اندازهٔ کاشیِ امروز. سند یک کلمه کمتر دارد و کسی فراموشش نمی‌کند.
+   فرق داشته باشد: «مقایسه ندارد» کوتاه است؛ «هنوز دورهٔ قبلی نیست» همان کارتِ بلند با جمله‌اش بماند، تا کارت‌ها هفته به هفته قد عوض نکنند.
+   کیفِ پول و /usage هم کوتاه می‌شوند: دیده می‌شود، پس عکسِ قدیم و تازه برای G، پیش از پیوستن.
+   card با عددِ شکسته نه: عددِ پول در دو سطر بد خوانده می‌شود.
+   اگر G دید که باید جایی با وجودِ همین حال بلند بماند، آن وقت کلمه؛ حالا نه.
+```
+
 ## 2026-12-31 10:08 UTC · Two laws with a test: a column no stricter than its source; one bad row does not stop the pass
 
 About: `3bb521ea2`; side_table.rs and the declared tables and jobs on dev
