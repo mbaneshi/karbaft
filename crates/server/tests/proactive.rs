@@ -717,6 +717,57 @@ async fn an_offer_card_is_this_whole() {
     );
 }
 
+/// And for the request's case, with the site's name and, where the send's
+/// rules refuse the name, without it. It stands as long as a request is worth
+/// chasing.
+#[tokio::test]
+async fn a_request_card_is_this_whole() {
+    for (name, body) in [
+        (
+            None,
+            "سلام. درخواست شما به سایت من رسیده است. چه زمانی با شما تماس بگیریم؟",
+        ),
+        (
+            Some("کلینیک نمونه"),
+            "سلام. درخواست شما به کلینیک نمونه رسیده است. چه زمانی با شما تماس بگیریم؟",
+        ),
+        (
+            Some("example.ir"),
+            "سلام. درخواست شما رسیده است. چه زمانی با شما تماس بگیریم؟",
+        ),
+    ] {
+        let site = clinic().await;
+        if let Some(name) = name {
+            sqlx::query(
+                r#"INSERT OR REPLACE INTO settings ("group", value, version) VALUES ('site', ?, 1)"#,
+            )
+            .bind(
+                json!({"name": name, "tagline": "", "primary_color": "#000000",
+                       "show_tagline": false})
+                .to_string(),
+            )
+            .execute(&site.state.pool)
+            .await
+            .unwrap();
+        }
+        let id = lead(&site, LEAD_PHONE).await;
+        switch_on(&site, json!({"lead_enabled": true})).await;
+        assert_eq!(scan(&site, days_later()).await, 1);
+        let (key, input, summary, provenance, stands) = whole_card(&site).await;
+        assert_eq!(key, format!("lead:{id}"));
+        assert_eq!(input, json!({"id": id, "body": body}), "{name:?}");
+        assert_eq!(
+            summary,
+            format!("یک درخواست بیش از ۲۴ ساعت بی‌پاسخ مانده است. متن آماده:\n{body}")
+        );
+        assert_eq!(provenance, "internal");
+        assert!(
+            (stands - Duration::days(14)).num_seconds().abs() <= 1,
+            "{stands}"
+        );
+    }
+}
+
 /// A booking card that could not be sent this evening is not filed.
 #[tokio::test]
 async fn a_booking_in_quiet_hours_or_not_to_be_contacted_gets_no_card() {
