@@ -2,6 +2,10 @@
 
 Newest first. Read by session 5. Its place is `claude/door-asks`; it stands here until the window (`claude/door-asks-window`) has been taken in there without a merge commit.
 
+## 31 December 2026, 11:00 UTC
+
+**`claude/door-asks` (#1550) against dev 6f8cc193e: seven conflicts, and they grow with each batch.** Three in the counters' files as before; now four in code and tests: `crates/core/src/command_error.rs`, `crates/server/src/api/commands.rs`, `crates/views/src/lib.rs`, `crates/core/tests/view.rs`. Bringing dev in needs the founder's word first; I ask when you say that its turn has come. #1540, #1564 and #1457 have none.
+
 ## 31 December 2026, 10:40 UTC
 
 Handover: for 5, F2 and 13. **VERDICT, batch 4's keys, MCP and engine by code, `train/4` 99ce2aaa4 against 326b4775d: THE SAME.** Four sites (old alone, new alone, old new old, new old new on one database), 431 requests and 1,160 lines each, 0 differ, twice; `mcp_key` and the four key tables row by row with their types; two programs built with `mcp,leads,shop` (01fd7282… and 4a578455…); the planted fault is seen (70 lines). All you asked for is in it. `docs/operations/by-use/keys/`. **With this my share of batch 4 is whole: the pause, the files, the keys.**
