@@ -2,7 +2,7 @@
 
 A finding for 5 and F, by session m2, 31 December 2026. Nothing was changed. Invented data: 20,000 bookings, 600 days back to 30 ahead, SQLite 3.55, warm, the median of seven.
 
-**1. How a start is stored: with milliseconds.** `browse.rs:119` writes seconds only into the slot's token (and `:929` into the answer to a visitor). The hold and the receptionist's booking parse it and store `db_time(...)`, the kernel's `to_db`: `2026-12-31T12:00:00.000Z` (`hold.rs:449`, `staff.rs:182`). Only the generic `booking.create` and `booking.update` (the dashboard's form, the API, an import) keep whatever RFC 3339 text they are given.
+**1. How a start is stored: with milliseconds.** `browse.rs:119` writes seconds only into the slot's token (and `:929` into the answer to a visitor). The hold and the receptionist's booking parse it and store `db_time(...)`, the kernel's `to_db`: `2026-12-31T12:00:00.000Z` (`hold.rs:449`, `staff.rs:182`). Only the generic `booking.create` and `booking.update` keep whatever RFC 3339 text they are given; the dashboard's form gives milliseconds too (`datetime.ts:33`), so what is left is the API and an import.
 
 **2. There is no index on the start.** `appointments_booking` has indexes on its id, `updated_at`, the three references, the key against doubles, the tracking code and the cancel token. So every query below reads the whole table:
 
