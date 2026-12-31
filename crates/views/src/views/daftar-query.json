@@ -1,0 +1,32 @@
+{
+  "type": "daftar-query",
+  "label": "پرس‌وجوی دفتر",
+  "hint": "",
+  "description": "The read-only query box of Daftar, for a person who holds the right: one question, its table and the number of the event that records it. A whole piece, its title included: it takes no option.",
+  "group": "patterns",
+  "schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {}
+  },
+  "variants": [
+    {
+      "id": "query",
+      "label": "پرس‌وجوی دفتر",
+      "hint": "",
+      "description": ""
+    }
+  ],
+  "accepts": "nothing",
+  "fixtures": [
+    {
+      "id": "sample",
+      "label": "نمونه",
+      "node": {
+        "id": "sample",
+        "type": "daftar-query",
+        "props": {}
+      }
+    }
+  ]
+}

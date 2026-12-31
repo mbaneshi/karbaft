@@ -147,7 +147,13 @@ describe('Daftar problem messages', () => {
 	});
 });
 
-describe('Daftar table list', () => {
+describe.each([
+	['the page', false],
+	['its document', true]
+])('Daftar table list: %s', (_, tree) => {
+	beforeEach(() => (tree ? localStorage.setItem(TREE_KEY, '1') : localStorage.removeItem(TREE_KEY)));
+	afterEach(() => localStorage.removeItem(TREE_KEY));
+
 	it('lists business data first; system tables sit closed under technical details; search filters both', async () => {
 		signedIn(['note:read']);
 		const { container } = render(ListPage);
@@ -377,7 +383,13 @@ describe('Daftar table screen from its document', () => {
 	});
 });
 
-describe('Daftar query box', () => {
+describe.each([
+	['the page', false],
+	['its document', true]
+])('Daftar query box: %s', (_, tree) => {
+	beforeEach(() => (tree ? localStorage.setItem(TREE_KEY, '1') : localStorage.removeItem(TREE_KEY)));
+	afterEach(() => localStorage.removeItem(TREE_KEY));
+
 	it('is absent without data:query', async () => {
 		signedIn(['note:read', 'data:reveal']);
 		render(QueryPage);

@@ -1,5 +1,5 @@
 import { render, screen } from '@testing-library/svelte';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const params = vi.hoisted(() => ({ id: 'website' }));
 vi.mock('$app/state', () => ({ page: { params } }));
@@ -22,7 +22,13 @@ beforeEach(() => {
 	session.currency = 'IRR';
 });
 
-describe('guide', () => {
+describe.each([
+	['the page', false],
+	['its document', true]
+])('the guide’s index: %s', (_, tree) => {
+	beforeEach(() => (tree ? localStorage.setItem('karb.screens.tree', '1') : localStorage.removeItem('karb.screens.tree')));
+	afterEach(() => localStorage.removeItem('karb.screens.tree'));
+
 	it('the guide lists every lesson with a link to it', async () => {
 		on.rent = true;
 		render(Index);
@@ -53,7 +59,9 @@ describe('guide', () => {
 			unmount();
 		}
 	});
+});
 
+describe('guide', () => {
 	it('the rent lesson opened by address is not found where the currency is not rial', () => {
 		params.id = 'rent';
 		session.currency = 'EUR';

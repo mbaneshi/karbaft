@@ -12,6 +12,21 @@ import { galleryReads, OVERVIEW } from './galleryReads';
 import { bazdidItem, givenReads, type ReadProvider, type RecordsSource } from './reads';
 import ViewTree from './ViewTree.svelte';
 
+// A whole piece asks the server by itself: while the conformance test draws, it
+// gets the gallery's answers; every other test gets the real functions.
+const gallery = vi.hoisted(() => ({ on: false }));
+const sampled = vi.hoisted(() => async (orig: () => Promise<object>, name: string) => {
+	const real = (await orig()) as Record<string, (...a: unknown[]) => unknown>;
+	const { SAMPLE } = (await import('./pieceSamples')) as unknown as { SAMPLE: Record<string, () => unknown> };
+	return { ...real, [name]: (...a: unknown[]) => (gallery.on ? SAMPLE[name]() : real[name](...a)) };
+});
+vi.mock('$lib/api/modules', (orig) => sampled(orig as () => Promise<object>, 'modules'));
+vi.mock('$lib/api/outbox', (orig) => sampled(orig as () => Promise<object>, 'outboxFailures'));
+vi.mock('$lib/api/settings', (orig) => sampled(orig as () => Promise<object>, 'getSettings'));
+vi.mock('$lib/api/entities', (orig) => sampled(orig as () => Promise<object>, 'listEntities'));
+vi.mock('$lib/api/auth', (orig) => sampled(orig as () => Promise<object>, 'me'));
+vi.mock('$lib/api/daftar', (orig) => sampled(orig as () => Promise<object>, 'catalogue'));
+
 // jsdom has no ResizeObserver (Svelte's bind:clientWidth uses it); charts fall back to 640 px.
 globalThis.ResizeObserver ??= class {
 	observe() {}
@@ -50,7 +65,8 @@ afterEach(() => {
 
 describe('ViewTree', () => {
 	it('renders each fixture through its registered component', async () => {
-		expect(VIEW_DEFS.length).toBe(21);
+		gallery.on = true;
+		expect(VIEW_DEFS.length).toBe(26);
 		for (const def of VIEW_DEFS) {
 			const entry = CATALOG.find((e) => e.id === def.type);
 			expect(entry, def.type).toBeTruthy();
@@ -70,7 +86,8 @@ describe('ViewTree', () => {
 				expect(got, `${def.type} ${f.id}`).toBe(want);
 			}
 		}
-		// Every fixture is drawn twice and left to settle, so the time grows with the catalogue.
+		gallery.on = false;
+	// Every fixture is drawn twice and left to settle, so the time grows with the catalogue.
 	}, 30_000);
 
 	it('an unknown type renders nothing and logs', () => {

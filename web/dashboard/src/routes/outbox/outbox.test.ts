@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/svelte';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('$lib/api/outbox', async (orig) => {
 	const real = await orig<typeof import('$lib/api/outbox')>();
@@ -26,7 +26,13 @@ function failure(id: string, retryable = true): api.OutboxFailure {
 
 beforeEach(() => vi.resetAllMocks());
 
-describe('failed messages page', () => {
+describe.each([
+	['the page', false],
+	['its document', true]
+])('failed messages page: %s', (_, tree) => {
+	beforeEach(() => (tree ? localStorage.setItem('karb.screens.tree', '1') : localStorage.removeItem('karb.screens.tree')));
+	afterEach(() => localStorage.removeItem('karb.screens.tree'));
+
 	it('lists failures with Jalali dates and a masked recipient, never a body', async () => {
 		vi.mocked(api.outboxFailures).mockResolvedValue({ items: [failure('a')], total: 1, waiting: 0, waiting_since: null });
 		render(Page);
