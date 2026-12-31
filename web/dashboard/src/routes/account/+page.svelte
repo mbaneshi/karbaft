@@ -1,5 +1,12 @@
 <script lang="ts">
-	import { changePassword, me, requestPhoneCode, revokeSessions, verifyPhone } from '$lib/api/auth';
+	import {
+		changePassword,
+		me,
+		requestCurrentPhoneCode,
+		requestPhoneCode,
+		revokeSessions,
+		verifyPhone
+	} from '$lib/api/auth';
 	import { NETWORK_ERROR, Problem } from '$lib/api';
 	import { botLinks, issueLinkCode, revokeBotLink, type BotLink, type LinkCode } from '$lib/api/bot';
 	import { Button, LanguageSwitch, Ltr, PageHeader, TextField } from '$lib/components';
@@ -7,6 +14,8 @@
 	import { jalali } from '$lib/jalali';
 	import { may } from '$lib/session.svelte';
 	import { ACCOUNT } from '$lib/messages/account';
+	import { proofOf } from '$lib/api/proof';
+	import ProofFields from '$lib/components/ProofFields.svelte';
 	import { problemMessage } from '$lib/messages';
 	import { codeDigits, phoneToSend } from '$lib/phone';
 
@@ -66,6 +75,23 @@
 	let phoneBusy = $state(false);
 	let phoneError = $state('');
 	let phoneNote = $state('');
+	/** A change needs the password, or a code sent to the current phone. */
+	let phonePassword = $state('');
+	let currentCode = $state('');
+
+	async function sendCurrentCode() {
+		phoneError = '';
+		phoneNote = '';
+		phoneBusy = true;
+		try {
+			await requestCurrentPhoneCode();
+			phoneNote = ACCOUNT.phoneCurrentSent;
+		} catch (err) {
+			phoneError = message(err);
+		} finally {
+			phoneBusy = false;
+		}
+	}
 
 	async function loadMe() {
 		try {
@@ -87,9 +113,15 @@
 			phoneError = ACCOUNT.phoneBad;
 			return;
 		}
+		const old = codeDigits(currentCode);
+		if (!phonePassword && !old) {
+			phoneError = phoneHint ? ACCOUNT.phoneProofOld : ACCOUNT.phoneProof;
+			return;
+		}
 		phoneBusy = true;
 		try {
-			await requestPhoneCode(p);
+			await requestPhoneCode(p, phonePassword ? { password: phonePassword } : { current_code: old });
+			phonePassword = currentCode = '';
 			phonePending = p;
 			phoneCode = '';
 			phoneNote = ACCOUNT.phoneSent;
@@ -145,15 +177,23 @@
 		void loadLinks();
 	});
 
+	/** Shown once the server has asked. */
+	let chatAsks = $state(false);
+	let chatPassword = $state('');
+	let chatProofCode = $state('');
+
 	async function issue() {
 		chatBusy = true;
 		chatError = '';
 		chatNote = '';
 		try {
-			code = await issueLinkCode();
+			code = await issueLinkCode(proofOf(chatPassword, chatProofCode));
 			now = Date.now();
+			chatAsks = false;
+			chatPassword = chatProofCode = '';
 		} catch (err) {
-			chatError = message(err);
+			if (err instanceof Problem && err.code === 'auth.proof_required') chatAsks = true;
+			else chatError = message(err);
 		} finally {
 			chatBusy = false;
 		}
@@ -214,6 +254,12 @@
 		{:else}
 			<form onsubmit={sendPhoneCode}>
 				<TextField id="phone-new" type="tel" label={ACCOUNT.phoneNew} bind:value={phoneInput} autocomplete="tel" inputmode="tel" dir="ltr" required />
+				<p class="hint">{phoneHint ? ACCOUNT.phoneProofOld : ACCOUNT.phoneProof}</p>
+				<TextField id="phone-password" type="password" label={ACCOUNT.phonePassword} bind:value={phonePassword} autocomplete="current-password" />
+				{#if phoneHint}
+					<TextField id="phone-current-code" label={ACCOUNT.phoneCurrentCode} bind:value={currentCode} autocomplete="one-time-code" inputmode="numeric" dir="ltr" />
+					<Button onclick={sendCurrentCode} loading={phoneBusy}>{ACCOUNT.phoneCurrentSend}</Button>
+				{/if}
 				{#if phoneError}<p class="error" role="alert">{phoneError}</p>{/if}
 				{#if phoneNote}<p class="ok" role="status">{phoneNote}</p>{/if}
 				<Button type="submit" variant="primary" loading={phoneBusy}>{ACCOUNT.phoneSend}</Button>
@@ -244,6 +290,9 @@
 				<Button onclick={copyCode}>{ACCOUNT.chatCopy}</Button>
 				{#if chatNote}<p class="ok" role="status">{chatNote}</p>{/if}
 			</div>
+		{/if}
+		{#if chatAsks}
+			<ProofFields id="chat-proof" bind:password={chatPassword} bind:code={chatProofCode} />
 		{/if}
 		<div class="actions">
 			<Button variant="primary" onclick={issue} loading={chatBusy}>{ACCOUNT.chatIssue}</Button>

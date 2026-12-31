@@ -12,7 +12,12 @@
 //! - `GET /bot/links`, `DELETE /bot/links/{id}` (session): the caller's own
 //!   links.
 
-use crate::{api::auth::CurrentUser, app::AppState, limiter::RateLimiter, problem::Problem};
+use crate::{
+    api::auth::{CurrentUser, Proof, proven},
+    app::AppState,
+    limiter::{ClientKey, RateLimiter},
+    problem::Problem,
+};
 use axum::{
     Json, Router,
     extract::{FromRequestParts, Path, State},
@@ -110,9 +115,13 @@ fn no_store(body: Value) -> Response {
 /// `{code, expires_at}`; the code is shown once.
 async fn link_code(
     State(state): State<AppState>,
+    ClientKey(client): ClientKey,
     CurrentUser(user): CurrentUser,
+    body: Option<Json<Proof>>,
 ) -> Result<Response, Problem> {
     require_chat(&state, &user)?;
+    let proof = body.map(|Json(p)| p).unwrap_or_default();
+    proven(&state, &client, &user, &proof).await?;
     let issued = bot_link::issue_code(
         &state.pool,
         state.clock.as_ref(),

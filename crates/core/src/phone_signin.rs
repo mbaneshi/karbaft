@@ -100,6 +100,7 @@ pub async fn set_phone(pool: &SqlitePool, username: &str, raw: &str) -> anyhow::
     store_phone(&mut tx, &id, &phone)
         .await?
         .map_err(|_| anyhow!("another user has this phone"))?;
+    crate::user_code::drop_codes(&mut tx, &id).await?;
     let sys = Actor::system();
     event(
         &mut tx,
@@ -185,10 +186,73 @@ pub async fn request_verify(
     raw: &str,
     now: DateTime<Utc>,
 ) -> Result<Requested, CodeError> {
+    request_verify_spending(pool, user_id, raw, None, now).await
+}
+
+/// Judges `code` against the verify code sent to the user's current phone,
+/// without using it up; returns that phone.
+pub async fn check_current(
+    pool: &SqlitePool,
+    user_id: &str,
+    code: &str,
+    now: DateTime<Utc>,
+) -> Result<String, CodeError> {
+    let phone = phone_of(pool, user_id).await?.ok_or(CodeError::NoCode)?;
+    let only = Some(user_id);
+    check(pool, Purpose::Verify, &phone, only, Some(code), now).await?;
+    Ok(phone)
+}
+
+/// [`check_current`] that uses the code up: it proves one act.
+pub async fn spend_current(
+    pool: &SqlitePool,
+    user_id: &str,
+    code: &str,
+    now: DateTime<Utc>,
+) -> Result<(), CodeError> {
+    let phone = check_current(pool, user_id, code, now).await?;
+    let mut tx = crate::db::begin_write_in(pool).await?;
+    let spent = sqlx::query("DELETE FROM user_code WHERE purpose = ? AND phone = ?")
+        .bind(Purpose::Verify.db())
+        .bind(&phone)
+        .execute(&mut *tx)
+        .await?;
+    if spent.rows_affected() != 1 {
+        return Err(CodeError::NoCode);
+    }
+    tx.commit().await?;
+    Ok(())
+}
+
+/// [`request_verify`] that also uses up `spend`, a checked code of the
+/// current phone, in the same write: a refused number leaves it usable.
+pub async fn request_verify_spending(
+    pool: &SqlitePool,
+    user_id: &str,
+    raw: &str,
+    spend: Option<(&str, &str)>,
+    now: DateTime<Utc>,
+) -> Result<Requested, CodeError> {
     let phone = normalize(pool, raw).await?;
     let mut tx = crate::db::begin_write_in(pool).await?;
     if holder(&mut tx, &phone).await?.is_some_and(|h| h != user_id) {
         return Err(CodeError::PhoneTaken);
+    }
+    if let Some((current, code)) = spend {
+        let used = sqlx::query(
+            "DELETE FROM user_code WHERE purpose = 'verify' AND phone = ? AND user_id = ?
+               AND code_hash = ?",
+        )
+        .bind(current)
+        .bind(user_id)
+        .bind(code_hash(DOMAIN, current, &crate::otp::ascii_code(code)))
+        .execute(&mut *tx)
+        .await
+        .map_err(anyhow::Error::from)?
+        .rows_affected();
+        if used == 0 {
+            return Err(CodeError::NoCode);
+        }
     }
     let r = store_code(&mut tx, Purpose::Verify, &phone, user_id, now).await?;
     let after = json!({ "purpose": "verify" });
@@ -328,12 +392,22 @@ pub async fn finish_sign_in(
     Ok(token)
 }
 
-/// Checks the verify code `user_id` asked for and makes the phone theirs.
+/// What goes with a change of phone: the session that stays, and the text
+/// the previous phone gets.
+pub struct Change<'a> {
+    pub keep_token: &'a str,
+    pub notice: &'a str,
+}
+
+/// Checks the verify code `user_id` asked for and makes the phone theirs. A
+/// new number ends their open codes, chat links and other sessions, and
+/// queues the notice to the previous one, all in one write.
 pub async fn confirm_verify(
     pool: &SqlitePool,
     user_id: &str,
     raw: &str,
     code: &str,
+    change: Change<'_>,
     now: DateTime<Utc>,
 ) -> Result<(), CodeError> {
     let phone = normalize(pool, raw).await?;
@@ -357,7 +431,19 @@ pub async fn confirm_verify(
     if used == 0 {
         return Err(CodeError::NoCode);
     }
+    let old: Option<String> = sqlx::query_scalar("SELECT phone FROM users WHERE id = ?")
+        .bind(user_id)
+        .fetch_one(&mut *tx)
+        .await
+        .map_err(anyhow::Error::from)?;
     store_phone(&mut tx, user_id, &phone).await??;
+    if old.as_deref() != Some(phone.as_str()) {
+        crate::auth::sign_out_elsewhere(&mut tx, user_id, change.keep_token).await?;
+        if let Some(old) = old {
+            let ctx = at(user(user_id), now);
+            crate::outbox::enqueue(&mut tx, &ctx, "sms", &old, change.notice).await?;
+        }
+    }
     event(
         &mut tx,
         &user(user_id),
@@ -477,6 +563,16 @@ fn user(user_id: &str) -> Actor {
     }
 }
 
+fn at(actor: Actor, now: DateTime<Utc>) -> Ctx {
+    Ctx {
+        lang: None,
+        actor,
+        clock: std::sync::Arc::new(crate::clock::FixedClock(now)),
+        ids: std::sync::Arc::new(crate::ids::UuidV7),
+        cause: None,
+    }
+}
+
 /// One audit event; `extra` gains `phone_end` (3 digits) and nothing else
 /// of the number.
 async fn event(
@@ -489,13 +585,7 @@ async fn event(
     now: DateTime<Utc>,
 ) -> anyhow::Result<()> {
     extra["phone_end"] = json!(phone_end(phone));
-    let ctx = Ctx {
-        lang: None,
-        actor: by.clone(),
-        clock: std::sync::Arc::new(crate::clock::FixedClock(now)),
-        ids: std::sync::Arc::new(crate::ids::UuidV7),
-        cause: None,
-    };
+    let ctx = at(by.clone(), now);
     eventlog::append(
         tx,
         &ctx,

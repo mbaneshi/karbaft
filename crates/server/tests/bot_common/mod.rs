@@ -157,6 +157,7 @@ pub async fn issue(t: &T, cookie: &str) -> String {
         "/v1/bot/link-codes",
         Call {
             cookie: Some(cookie),
+            body: Some(json!({"password": "pw-123456"})),
             ..Call::default()
         },
     )

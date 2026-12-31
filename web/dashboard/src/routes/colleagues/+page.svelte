@@ -18,6 +18,8 @@
 	import { Badge, Button, Checkbox, Dialog, ErrorPanel, Ltr, PageHeader, Select, Skeleton, TextField, toasts } from '$lib/components';
 	import { problemMessage } from '$lib/messages';
 	import { COLLEAGUES as T } from '$lib/messages/colleagues';
+	import { proofOf } from '$lib/api/proof';
+	import ProofFields from '$lib/components/ProofFields.svelte';
 
 	/** The dashboard's users: add, hand over the one-time link, choose the role, switch off and on. */
 	const roleIds = ['secretary', 'orders', 'writer', OWNER_ROLE];
@@ -35,6 +37,18 @@
 	/** The default is the secretary, never the owner. */
 	let role = $state('secretary');
 	let errors = $state<Record<string, string>>({});
+
+	/** Shown once the server has asked: the open dialog gives management rights. */
+	let asks = $state(false);
+	let password = $state('');
+	let proofCode = $state('');
+
+	function forgetProof() {
+		asks = false;
+		password = proofCode = '';
+	}
+
+	const proofAsked = (e: unknown) => e instanceof Problem && e.code === 'auth.proof_required';
 
 	let linkOpen = $state(false);
 	let link = $state('');
@@ -86,6 +100,7 @@
 		phone = '';
 		role = 'secretary';
 		errors = {};
+		forgetProof();
 		adding = true;
 	}
 
@@ -94,11 +109,16 @@
 		busy = true;
 		errors = {};
 		try {
-			const made = await addColleague({ username, phone, role });
+			const made = await addColleague({ username, phone, role, ...proofOf(password, proofCode) });
+			forgetProof();
 			adding = false;
 			showLink(made.token);
 			await load();
 		} catch (err) {
+			if (proofAsked(err)) {
+				asks = true;
+				return;
+			}
 			const codes = err instanceof Problem ? (err.error_codes ?? {}) : {};
 			const found = Object.entries(codes).map(([k, code]) => [k.slice(1), T.refusals[code] ?? T.refusals.other]);
 			if (found.length) errors = Object.fromEntries(found);
@@ -108,32 +128,61 @@
 		}
 	}
 
-	async function act(run: () => Promise<unknown>, done: string) {
+	/** A button's act the server asked a proof for, waiting in its dialog. */
+	let waiting = $state<{ title: string; run: () => Promise<unknown>; done: string } | null>(null);
+	let waitingOpen = $state(false);
+
+	async function guarded(title: string, run: () => Promise<unknown>, done: string) {
 		busy = true;
 		try {
 			await run();
+			waitingOpen = false;
+			forgetProof();
 			if (done) toasts.show(done, 'success');
 			await load();
-			return true;
 		} catch (e) {
-			toasts.show(say(e), 'danger', 0);
-			return false;
+			if (proofAsked(e)) {
+				waiting = { title, run, done };
+				waitingOpen = true;
+			} else toasts.show(say(e), 'danger', 0);
 		} finally {
 			busy = false;
 		}
 	}
 
-	const giveLink = (p: Colleague) => act(async () => showLink((await newSignInLink(p.id)).token), '');
+	function giveLink(p: Colleague) {
+		forgetProof();
+		void guarded(T.newLink, async () => showLink((await newSignInLink(p.id, proofOf(password, proofCode))).token), '');
+	}
+
+	function giveBack(p: Colleague) {
+		forgetProof();
+		void guarded(T.switchOn, () => switchOn(p.id, proofOf(password, proofCode)), T.switchedOn);
+	}
 
 	function startRole(p: Colleague) {
 		changing = p;
 		nextRole = p.role in T.roles ? p.role : 'secretary';
+		forgetProof();
 		roleOpen = true;
 	}
 
 	async function saveRole() {
 		const p = changing;
-		if (p && (await act(() => setRole(p.id, nextRole), T.saved))) roleOpen = false;
+		if (!p) return;
+		busy = true;
+		try {
+			await setRole(p.id, nextRole, proofOf(password, proofCode));
+			forgetProof();
+			roleOpen = false;
+			toasts.show(T.saved, 'success');
+			await load();
+		} catch (e) {
+			if (proofAsked(e)) asks = true;
+			else toasts.show(say(e), 'danger', 0);
+		} finally {
+			busy = false;
+		}
 	}
 
 	async function startOff(p: Colleague) {
@@ -205,7 +254,7 @@
 							<Button variant="quiet" disabled={busy} onclick={() => giveLink(p)}>{T.newLink}</Button>
 							<Button variant="danger" disabled={busy} onclick={() => startOff(p)}>{T.switchOff}</Button>
 						{:else}
-							<Button disabled={busy} onclick={() => act(() => switchOn(p.id), T.switchedOn)}>{T.switchOn}</Button>
+							<Button disabled={busy} onclick={() => giveBack(p)}>{T.switchOn}</Button>
 						{/if}
 					</div>
 				{/if}
@@ -228,10 +277,19 @@
 		<TextField id="colleague-name" label={T.name} hint={T.nameHint} error={errors.username} bind:value={username} autocomplete="off" required />
 		<TextField id="colleague-phone" type="tel" label={T.phone} hint={T.phoneHint} error={errors.phone} bind:value={phone} dir="ltr" autocomplete="off" required />
 		<Select id="colleague-role" label={T.role} {options} bind:value={role} hint={T.roles[role]?.says} error={errors.role} />
+		{#if asks}<ProofFields id="add-proof" bind:password bind:code={proofCode} />{/if}
 	</form>
 	{#snippet actions()}
 		<Button variant="quiet" onclick={() => (adding = false)}>{T.cancel}</Button>
 		<Button type="submit" form="add-colleague" variant="primary" loading={busy}>{T.create}</Button>
+	{/snippet}
+</Dialog>
+
+<Dialog bind:open={waitingOpen} title={waiting?.title ?? ''}>
+	<ProofFields id="act-proof" bind:password bind:code={proofCode} />
+	{#snippet actions()}
+		<Button variant="quiet" onclick={() => (waitingOpen = false)}>{T.cancel}</Button>
+		<Button variant="primary" loading={busy} onclick={() => waiting && guarded(waiting.title, waiting.run, waiting.done)}>{waiting?.title}</Button>
 	{/snippet}
 </Dialog>
 
@@ -245,6 +303,7 @@
 
 <Dialog bind:open={roleOpen} title={T.changeRole}>
 	<Select id="next-role" label={T.role} {options} bind:value={nextRole} hint={T.roles[nextRole]?.says} />
+	{#if asks}<ProofFields id="role-proof" bind:password bind:code={proofCode} />{/if}
 	{#snippet actions()}
 		<Button variant="quiet" onclick={() => (roleOpen = false)}>{T.cancel}</Button>
 		<Button variant="primary" loading={busy} onclick={saveRole}>{T.save}</Button>

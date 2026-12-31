@@ -149,13 +149,11 @@ async fn me(t: &T, cookie: &str) -> StatusCode {
 
 /// Adds a colleague as the owner and redeems their link: `(id, cookie)`.
 async fn colleague(t: &T, username: &str, phone: &str, role: &str) -> (String, String) {
-    let added = run(
-        t,
-        &t.owner,
-        "users.add",
-        json!({"username": username, "phone": phone, "role": role}),
-    )
-    .await;
+    let mut input = json!({"username": username, "phone": phone, "role": role});
+    if role == "admin" {
+        input["password"] = json!(test_password());
+    }
+    let added = run(t, &t.owner, "users.add", input).await;
     assert_eq!(added.status, StatusCode::OK, "{}", added.body);
     let body = json!({"token": added.body["token"], "password": test_password()});
     let redeemed = send(t, "POST", "/v1/auth/setup", None, body).await;
@@ -294,7 +292,9 @@ async fn switching_off_ends_everything_signed_in_as_them() {
 
     // Switched on again: they sign in anew, and the old key stays dead.
     settle(&t).await;
-    assert_eq!(switch(&t, &t.owner, &id, true).await.status, StatusCode::OK);
+    let on = json!({"id": id, "active": true, "password": test_password()});
+    let on = run(&t, &t.owner, "users.set_active", on).await;
+    assert_eq!(on.status, StatusCode::OK, "{}", on.body);
     assert_eq!(me(&t, &cookie).await, StatusCode::UNAUTHORIZED);
     #[cfg(feature = "mcp")]
     assert_eq!(door(&t, &key).await, StatusCode::UNAUTHORIZED);
@@ -601,4 +601,26 @@ async fn a_refused_change_of_the_alerts_switches_nobody_off() {
     let (answer, ()) = tokio::join!(call, change);
     assert_eq!(answer.status, StatusCode::CONFLICT, "{}", answer.body);
     assert_eq!(done_of(&t, &id).await, [false; 3]);
+}
+
+/// One gate a site: with its places taken, adding a colleague waits like a
+/// sign-in does, and past the wait the manager hears "busy", not a fault.
+#[tokio::test]
+async fn adding_a_colleague_takes_a_place_at_the_sites_one_password_gate() {
+    let t = setup().await;
+    let gate = t.state.passwords.semaphore();
+    let places = gate.available_permits() as u32;
+    let held = gate.acquire_many_owned(places).await.unwrap();
+    let input = json!({"username": "monshi", "phone": PHONE, "role": "writer"});
+    let waited = run(&t, &t.owner, "users.add", input.clone()).await;
+    assert_eq!(
+        waited.status,
+        StatusCode::SERVICE_UNAVAILABLE,
+        "{}",
+        waited.body
+    );
+    assert_eq!(waited.body["code"], "server.busy");
+    drop(held);
+    let added = run(&t, &t.owner, "users.add", input).await;
+    assert_eq!(added.status, StatusCode::OK, "{}", added.body);
 }

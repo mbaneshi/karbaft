@@ -28,6 +28,7 @@ pub fn routes() -> Router<AppState> {
         .route("/auth/code", post(ask_code))
         .route("/auth/code/verify", post(verify_code))
         .route("/auth/phone", post(ask_phone_code))
+        .route("/auth/phone/current", post(ask_current_code))
         .route("/auth/phone/verify", post(verify_phone))
 }
 
@@ -453,38 +454,161 @@ async fn verify_code(
         .into_response())
 }
 
-/// #192: a signed-in user asks for a code to the phone they want to add.
+#[derive(Deserialize)]
+struct NewPhoneBody {
+    phone: String,
+    #[serde(flatten)]
+    proof: Proof,
+}
+
+/// What a signed-in user shows before a door that outlives the session: a
+/// new sign-in phone, a chat that gets codes, management rights.
+#[derive(Default, Deserialize)]
+pub(crate) struct Proof {
+    /// The account's password, or [`Self::current_code`].
+    #[serde(default)]
+    pub(crate) password: Option<String>,
+    /// The code sent to the phone the account has now.
+    #[serde(default)]
+    pub(crate) current_code: Option<String>,
+}
+
+/// The one place that asks: judges the proof and uses up its code.
+pub(crate) async fn proven(
+    state: &AppState,
+    client: &str,
+    user: &Actor,
+    proof: &Proof,
+) -> Result<(), Problem> {
+    let Some((_, code)) = prove(state, client, user, proof).await? else {
+        return Ok(());
+    };
+    phone_signin::spend_current(&state.pool, &user.sub, code, state.clock.now())
+        .await
+        .map_err(|e| code_problem(e, state.config.country))
+}
+
+fn can_text(state: &AppState) -> Result<(), Problem> {
+    if state.phone_codes.sms.configured() {
+        return Ok(());
+    }
+    Err(Problem::new(
+        StatusCode::SERVICE_UNAVAILABLE,
+        "auth.code_unavailable",
+        "this site cannot send text messages",
+    ))
+}
+
+fn proof_required() -> Problem {
+    Problem::new(
+        StatusCode::FORBIDDEN,
+        "auth.proof_required",
+        "give your password or the code sent to your current phone",
+    )
+}
+
+/// #192: a code to the phone the account has now, to prove it is at hand.
+async fn ask_current_code(
+    State(state): State<AppState>,
+    ClientKey(client): ClientKey,
+    CurrentUser(user): CurrentUser,
+) -> Result<Response, Problem> {
+    can_text(&state)?;
+    let current = phone_signin::phone_of(&state.pool, &user.sub)
+        .await
+        .map_err(|e| Problem::internal(&e))?
+        .ok_or_else(proof_required)?;
+    let phone = match admit(&state, &client, &current) {
+        Ok(p) => p,
+        Err(res) => return Ok(res),
+    };
+    send_verify(&state, &user.sub, &phone, None).await
+}
+
+/// Judges the password or the current phone's code. For a code, returns the
+/// phone and the code, to be used up with the request. Passwords are counted
+/// before they are judged.
+async fn prove<'a>(
+    state: &AppState,
+    client: &str,
+    user: &Actor,
+    body: &'a Proof,
+) -> Result<Option<(String, &'a str)>, Problem> {
+    let now = state.clock.now();
+    let pc = &state.phone_codes;
+    if pc.wrong_by_ip.retry_after(client, now).is_some() {
+        return Err(Problem::too_many_attempts());
+    }
+    if let Some(password) = body.password.as_deref().filter(|p| !p.is_empty()) {
+        if !pc.proofs.allow(&user.sub, now) {
+            return Err(Problem::too_many_attempts());
+        }
+        if state
+            .passwords
+            .check_password(&state.pool, &user.sub, password)
+            .await?
+        {
+            return Ok(None);
+        }
+        pc.wrong_by_ip.record(client, now);
+        return Err(auth::AuthError::WrongPassword.into());
+    }
+    let Some(code) = body.current_code.as_deref().filter(|c| !c.is_empty()) else {
+        return Err(proof_required());
+    };
+    let current = phone_signin::check_current(&state.pool, &user.sub, code, now)
+        .await
+        .map_err(|e| {
+            if matches!(e, CodeError::WrongCode { .. } | CodeError::Burnt) {
+                pc.wrong_by_ip.record(client, now);
+            }
+            code_problem(e, state.config.country)
+        })?;
+    Ok(Some((current, code)))
+}
+
+async fn send_verify(
+    state: &AppState,
+    user_id: &str,
+    phone: &str,
+    spend: Option<(&str, &str)>,
+) -> Result<Response, Problem> {
+    let now = state.clock.now();
+    let r = phone_signin::request_verify_spending(&state.pool, user_id, phone, spend, now)
+        .await
+        .map_err(|e| code_problem(e, state.config.country))?;
+    state.phone_codes.count_site(now);
+    phone_codes::deliver(state, r, Purpose::Verify);
+    Ok(code_sent())
+}
+
+/// #192: a signed-in user asks for a code to the phone they want to add,
+/// showing the password or a code from their current phone.
 async fn ask_phone_code(
     State(state): State<AppState>,
     ClientKey(client): ClientKey,
     CurrentUser(user): CurrentUser,
-    body: Result<Json<PhoneBody>, JsonRejection>,
+    body: Result<Json<NewPhoneBody>, JsonRejection>,
 ) -> Result<Response, Problem> {
     let Json(body) = body?;
-    if !state.phone_codes.sms.configured() {
-        return Err(Problem::new(
-            StatusCode::SERVICE_UNAVAILABLE,
-            "auth.code_unavailable",
-            "this site cannot send text messages",
-        ));
+    can_text(&state)?;
+    if local_mobile(&body.phone, state.config.country).is_none() {
+        return Err(invalid_phone(state.config.country));
     }
+    let spend = prove(&state, &client, &user, &body.proof).await?;
     let phone = match admit(&state, &client, &body.phone) {
         Ok(p) => p,
         Err(res) => return Ok(res),
     };
-    let now = state.clock.now();
-    let r = phone_signin::request_verify(&state.pool, &user.sub, &phone, now)
-        .await
-        .map_err(|e| code_problem(e, state.config.country))?;
-    state.phone_codes.count_site(now);
-    phone_codes::deliver(&state, r, Purpose::Verify);
-    Ok(code_sent())
+    let spend = spend.as_ref().map(|(p, c)| (p.as_str(), *c));
+    send_verify(&state, &user.sub, &phone, spend).await
 }
 
 /// #192: the code sent to the new phone makes it the user's.
 async fn verify_phone(
     State(state): State<AppState>,
     ClientKey(client): ClientKey,
+    headers: HeaderMap,
     CurrentUser(user): CurrentUser,
     body: Result<Json<CodeBody>, JsonRejection>,
 ) -> Result<Response, Problem> {
@@ -494,7 +618,15 @@ async fn verify_phone(
     if let Some(wait) = pc.wrong_by_ip.retry_after(&client, now) {
         return Ok(retry_after(wait, Problem::too_many_attempts()));
     }
-    match phone_signin::confirm_verify(&state.pool, &user.sub, &body.phone, &body.code, now).await {
+    let token = token_from(&headers).ok_or_else(Problem::unauthorized)?;
+    let site = state.live.site().name.clone();
+    let notice = crate::wording::t(state.live.base(), "phone_changed").replace("{site}", &site);
+    let change = phone_signin::Change {
+        keep_token: &token,
+        notice: &notice,
+    };
+    let (phone, code) = (&body.phone, &body.code);
+    match phone_signin::confirm_verify(&state.pool, &user.sub, phone, code, change, now).await {
         Ok(()) => Ok(StatusCode::NO_CONTENT.into_response()),
         Err(e) => {
             if matches!(e, CodeError::WrongCode { .. } | CodeError::Burnt) {

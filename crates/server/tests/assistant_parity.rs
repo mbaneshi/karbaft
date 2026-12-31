@@ -247,7 +247,8 @@ async fn bot_message(app: &Router, token: &str) -> (StatusCode, Value) {
 #[tokio::test]
 async fn a_bale_message_the_engine_holds_is_not_run_again_with_the_switch_off() {
     let (app, state, cookie, owner, _dir) = site().await;
-    let (status, body) = post(&app, "/v1/bot/link-codes", Some(&cookie), json!({})).await;
+    let proof = json!({"password": format!("p{}-switch", std::process::id())});
+    let (status, body) = post(&app, "/v1/bot/link-codes", Some(&cookie), proof).await;
     assert_eq!(status, StatusCode::OK, "{body}");
     let redeem = json!({"code": body["code"], "external_ref": "chat-1"});
     let (status, body) = post(&app, "/v1/bot/links/redeem", None, redeem).await;

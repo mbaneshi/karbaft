@@ -1,4 +1,5 @@
 import { request } from './core';
+import type { Proof } from './proof';
 
 export interface LinkCode {
 	code: string;
@@ -13,7 +14,7 @@ export interface BotLink {
 }
 
 /** Issues a single-use link code (shown once). */
-export const issueLinkCode = () => request<LinkCode>('POST', '/v1/bot/link-codes');
+export const issueLinkCode = (proof: Proof = {}) => request<LinkCode>('POST', '/v1/bot/link-codes', proof);
 export const botLinks = () => request<{ links: BotLink[] }>('GET', '/v1/bot/links');
 export const revokeBotLink = (id: number | string) =>
 	request<void>('DELETE', `/v1/bot/links/${encodeURIComponent(String(id))}`);
