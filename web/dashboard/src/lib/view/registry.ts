@@ -34,6 +34,8 @@ export interface ViewRenderer {
 	takes: 'item' | 'records' | 'none';
 	/** Holds other views; with a `bind`, repeats its one child per item. */
 	container?: boolean;
+	/** A container given no place for children when its node has none: an empty one would be drawn. */
+	slotless?: boolean;
 	/** Drawn instead when the node holds actions (`view-action`). */
 	acting?: Component<any>;
 	adapt(node: ViewNode, read: ReadAnswer): Props | null;
@@ -61,7 +63,7 @@ export const VIEWS: Record<string, ViewRenderer> = {
 	'follow-status': { component: FollowStatus, takes: 'item', container: true, adapt: plain },
 	'view-footnote': { component: ViewFootnote, takes: 'none', adapt: plain },
 	// The head of a page and its buttons; a table's rows hold `view-action` too.
-	'view-head': { component: ViewHead, takes: 'records', container: true, adapt: viewHead },
+	'view-head': { component: ViewHead, takes: 'records', container: true, slotless: true, adapt: viewHead },
 	'view-action': { component: ViewAction, takes: 'none', adapt: plain },
 	'record-view': { component: ViewRecord, takes: 'records', adapt: recordView },
 	'daftar-query': { component: DaftarQuery, takes: 'none', adapt: plain },

@@ -38,6 +38,8 @@ describe.each([
 			expect(a.getAttribute('href')).toMatch(new RegExp(`/guide/${l.id}$`));
 		}
 		expect(screen.getByText(GUIDE.description)).toBeInTheDocument();
+		// A head with no action draws no actions row: on a phone an empty one adds a gap.
+		expect(document.querySelector('.page-header .actions')).toBeNull();
 	});
 
 	it('the rent lesson waits for its module', async () => {
