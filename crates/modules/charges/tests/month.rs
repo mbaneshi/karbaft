@@ -592,3 +592,38 @@ async fn the_building_ledger_is_closed_on_a_site_that_is_not_rial() {
         );
     }
 }
+
+/// F's law for timed jobs: one bad row does not stop the others.
+#[tokio::test]
+async fn a_tenant_whose_record_is_refused_leaves_the_others_to_be_blanked() {
+    let st = site().await;
+    let mut ids = vec![];
+    for name in ["مستأجر پ", "مستأجر ت"] {
+        let data = json!({ "name": name });
+        ids.push(st.s.create("charges_tenant", data).await.unwrap());
+    }
+    ids.sort();
+    // The first in the round no longer passes its form.
+    let spoil = "UPDATE charges_charges_tenant SET data = json_set(data, '$.until', 5)
+                 WHERE id = ?";
+    sqlx::query(spoil)
+        .bind(&ids[0])
+        .execute(st.s.pool())
+        .await
+        .unwrap();
+    // The fixture's two have leases with no end, so they are never due.
+    let later = Utc::now() + chrono::Duration::days(2 * 366 + 1);
+    let run = || {
+        st.s.run_at(st.s.owner(), "charges.retention", json!({}), later)
+    };
+    let name = async |id: &str| {
+        let row = st.s.get("charges_tenant", id).await.unwrap();
+        row["data"]["name"].clone()
+    };
+    let before = name(&ids[0]).await;
+    assert_eq!(run().await.unwrap(), json!({"erased": 1, "left_out": 1}));
+    assert_eq!(name(&ids[0]).await, before);
+    assert_ne!(name(&ids[1]).await, "مستأجر ت");
+    // Only the bad one is left: the job says it failed.
+    assert!(run().await.is_err());
+}
