@@ -27,6 +27,8 @@ async fn bookings_on(
 
 /// The bookings the day screen shows for `day` (a local date, `YYYY-MM-DD`):
 /// its statuses, and only those of a provider it has a column for.
+/// Asked once by the brief on the dashboard's home and once by the day's sent
+/// brief; no visitor waits for it.
 pub async fn day_screen_bookings(
     records: &mut Records<'_>,
     day: &str,
@@ -44,6 +46,8 @@ pub async fn day_screen_bookings(
 
 /// The bookings on `day` that still wait for the staff to confirm them
 /// (booked, or pending approval), of a provider that exists.
+/// Asked every ten minutes by the task rules' job, where the owner switched
+/// that rule on.
 pub async fn unconfirmed_bookings(
     records: &mut Records<'_>,
     day: &str,
