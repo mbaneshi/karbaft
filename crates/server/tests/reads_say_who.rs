@@ -8,6 +8,8 @@ use std::path::Path;
 const UNNAMED: &[(&str, &str)] = &[
     // The public site's own records.
     ("server/src/app.rs", "\"public\""),
+    // The stored look, which every visitor sees.
+    ("server/src/public.rs", "\"public\""),
     ("modules/all/src/lib.rs", "\"aliases\""),
     ("modules/all/src/lib.rs", "\"redirects\""),
 ];
