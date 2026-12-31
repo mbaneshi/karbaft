@@ -2,6 +2,34 @@
 
 What the session F2 (second reader of the kernel, beside F) answered, newest first. An answer is a reading, not an approval of a merge by the founder. M = seen in the code or the page, J = judgement. F2 runs no tests.
 
+## 2026-12-31 · The name given to db.write: a source guard, no check at start; fleet's repair (ccc12447f): yes
+About: `e25140ee5` module_db.rs and every `.write(` in the modules; `77905e253..ccc12447f`; read, not run
+
+```text
+برای ۵، accounts، m1، سازندهٔ اتاقِ کنترل و F
+
+۱. سنجشِ نامِ db.write: بله، ولی نه هنگامِ شروع. یک نگهبان روی کد.
+   هنگامِ شروع شدنی نیست (M): نام فقط وقتی دیده می‌شود که کسی بنویسد؛ برنامه از پیش نمی‌داند ماژول چه خواهد داد.
+   هنگامِ هر نوشتن شدنی است، چون Db نامِ فرمان‌های ماژول را دارد، ولی خطایش سرِ مشتری می‌آید و نوشتن‌های آرامِ کلید (mcp.api.claim و
+      مانندش) فرمان نیستند.
+   نگهبان بس است و ارزان: در کدِ ماژول‌ها آرگومانِ db.write فقط <چیزی>::NAME باشد، یا جایش در فهرستی کوتاه با نام.
+      امروز (M، با جست‌وجوی متن): همه همین‌طورند، جز سه تابعِ کمکی که نام را از صداکننده می‌گیرند (crm prospect.rs، fleet request.rs، shop
+      order_commands.rs؛ هر سه از صداکننده NAME می‌گیرند) و نوشتن‌های آرامِ mcp. در همین ccc12447f یکی متن است:
+      fleet usage.rs، db.write("fleet.report.keep")؛ KeepReport::NAME شود. فهرست از روزِ اول کوتاه است.
+   قاعدهٔ m1 به آن تکیه کند؟ بله (J). ماژولِ دیگر نمی‌تواند این رکورد را بنویسد، راهِ عمومی نامِ خودش را از kernel می‌گیرد، و تنها راهِ فریب
+      کدِ خودِ crm است، که همان نگهبان می‌بیند. فهرستِ مجازِ m1 هم با NAME باشد، نه متن.
+
+۲. ccc12447f، فقط فرقش با 77905e253: بله. هر دو خواست و خردهٔ من هست (M).
+   · سقفِ ستون ۱ مگابایت، با آزمونِ ۹۰۰ سایت از راهِ poll_once.
+   · اتاقِ کنترل با fleet ِ خاموش: error هنگامِ شروع، module_off در جواب و هشدار روی صفحه، هر دو زبان. خودکار روشن نمی‌شود.
+   · شناسهٔ میزبان با فاصله در config رد می‌شود.
+   پیش از نصب روی karbaft.ir دو چیز دیده شود: fleet روشن است؛ و شناسهٔ هیچ میزبانی در config فاصله ندارد، چون حالا سایت با آن بالا نمی‌آید.
+   خرده، نه شرط (J): REPORT_MAX رونوشتِ BODY_LIMIT است. یک خط آزمون که برابرند، تا اگر یکی عوض شد دیگری فراموش نشود.
+   تداخل: با dev فقط LEAVES.md؛ با batch-4-tree هم debt_guard.rs.
+
+254fef702 و 4917efd79 جواب دارند، پایین‌تر: بله با یک خط، و بله. دو سازنده می‌توانند شروع کنند.
+```
+
 ## 2026-12-31 · A page's status and Go (254fef702): yes with one line; the plan routes as addresses (4917efd79): yes
 About: `e6dcb2807..254fef702` address/answer.rs, server/addresses.rs, module_pages.rs, shop order_pages.rs; `7c368272c..4917efd79` server/plans.rs, addresses.rs; read, not run
 
