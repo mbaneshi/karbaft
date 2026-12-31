@@ -4,6 +4,58 @@ What the session G answered, newest first. G reads everything outside the kernel
 reading, not the founder's approval of a merge. M = seen in the code, J = judgement, ~ = a guess. G runs nothing: what only a run can
 show is said. Older answers below are shortened to what a maker still needs.
 
+## 2026-12-31 · Page builder and look: the other five pieces (part 2)
+
+About: dev `97fed9c54` · part 1, with the table of the pieces, stands just below. The steps by number are the ones I could find in F's
+answers: 1 addresses that answer data and write, 3 settings, 4 named read, 5 limits, 7 a command on another's transaction. If a number is
+wrong, F's list counts.
+
+**جواب کوتاه:** بزرگ‌ترین گره یک قدم هسته نیست، یک **برش** است. مدل صفحه (D) باید دو نیم شود: ~۵٬۳۰۰ خطِ خودِ درخت به کتابخانه‌ای **زیر**
+هسته می‌رود، و ~۲٬۳۰۰ خطِ ذخیره و فرمان بعداً. با A، B، C و دو فایل رسم، این ~۱۰٬۶۰۰ خط است: ۵۷٪ این ردیف.
+
+| Piece | Lines | What is missing | Kind |
+|---|---|---|---|
+| **D1** the tree: `node`, `blocks`, `composition`, `expand`, `layout`, `page`, `action`, `source`, `translatable`, `change`, `mod` | ~5,330 | a crate under the kernel, after A; ~16 kernel names turned round (below) | crate and a cut |
+| **D2** what is stored: site's `theme`, `chrome`, `settings/{site,layout}` (1,086), `library` (568), `pages_cli` (675) | ~2,330 | the four settings groups: step 3. `library`: D1. `pages_cli`: a way for a tool to run beside the server | step 3, order |
+| **E** versions of a document | 1,120 | nothing: my advice is that it **stays** in the kernel | F's decision |
+| **F1** `style`, `tokens` | 1,284 | only D1 and A as crates: both are pure | order |
+| **F2** the rest of the drawing | 2,714 | D, Languages; values in place of `AppState`; a declared door between shared programs; steps 1 and 3 | a door that is in no step I know |
+| **G** blog | ~703 | step 4 (translations of a post), F2, Languages | step 4, order |
+| **H** a visitor's form | 1,114 | step 5 takes the limiter and the buyer's limits (~220 lines) away; step 1 for the POST; then D and F2 | steps 5 and 1 |
+
+### Why D is one knot, and how it opens
+
+- هفت فایل درخت همدیگر را دوطرفه صدا می‌زنند (`node`، `blocks`، `composition`، `page`، `source`، `action`، `expand`)، پس تکه‌تکه نمی‌روند (M).
+- هسته هم به آن‌ها بسته است: `module.rs` در ۱۱ خط و `sdk.rs` در ۵ خط (M، `architecture.rs`). هر ماژول بلوک و منبعش را با همین نوع‌ها
+  می‌گوید.
+- پس D1 نمی‌تواند **بالای** هسته برود. **زیر** هسته می‌تواند: core آن را صدا می‌زند، نه برعکس (J).
+- نام‌هایی که باید برگردند: `FieldErrors`، `Definition` و همراهانش، `schema_errors`، `is_public_prefix`، `RESERVED`، `slug_ok`،
+  `source_hash`، ثابت‌های `stored_shapes`، `EntityDef`، `Read` و `PageFuture` در `SourceDecl`، و `view::read`.
+- دو تا سخت‌ترند: `SourceDecl` تابعی با `Read` نگه می‌دارد، پس خودش در core بماند؛ و فرمان‌های تهِ `change.rs` به D2 بروند.
+- **نمونهٔ کوچک، پیش از شروع:** فقط `layout.rs`، `expand.rs` و نوع `Node`. اگر این سه بدون نام تازه در sdk جدا شدند، بقیه هم می‌شوند.
+
+**for F, three questions:** (1) D1 زیر هسته: بله؟ `NOW.md` می‌گوید درخت گره‌ها در هسته می‌ماند و جدا گزارش می‌شود؛ این راه هر دو را نگه
+می‌دارد. (2) E در هسته بماند و ردیفش عوض شود؟ (3) درِ میان برنامه‌های مشترک: Booking، Members، Control room و Dashboard همه
+قاب صفحه را از F2 می‌خواهند و من این را در قدم‌هایی که دیدم پیدا نکردم.
+
+### What must stay together
+
+| Together | Why (M) |
+|---|---|
+| ذخیرهٔ صفحه یا ظاهر + نسخهٔ سند + رویداد | یک تراکنش: `entity/mod.rs:1339`، `settings/mod.rs:651`. برای همین E باید کنار `entity` بماند |
+| حذف صفحه + پاک شدن نسخه‌هایش | همان تراکنش: `entity/mod.rs:1317` |
+| حذف یک «قطعه» + بررسی اینکه صفحه‌ای به آن وصل نیست | `library.rs:154` در همان نوشتن `site_page` را می‌خواند. پس `library` و رکورد صفحه یک صاحب داشته باشند |
+
+**Stored shapes that may not change by a byte:** `site_page`، `site_post`، `site_composition`؛ گروه‌های تنظیمات `theme`، `chrome`، `site`،
+`layout`، `header` و `phone`؛ نسخه‌های سند با نوع `page` و `settings:theme`؛ و `derivation_version` که هر سایت روی آن قفل است. اگر بلاگ
+ماژول جدا شد، نوع `post`، جدول `site_post` و حقِ `post:*` همان بمانند.
+
+### Order
+
+A و B هم‌زمان ← C ← نمونهٔ D1 ← D1 ← F1 ← D2 (با قدم ۳) ← H (با ۵ و ۱) ← F2 همراه Languages ← G.
+
+**کجا حدس زده‌ام:** عددهای D1، D2، G و H از برش فایل‌هاست و ~۵٪ جابه‌جا می‌شود. یکی ماندن صفحه‌ها را فقط اجرا نشان می‌دهد.
+
 ## 2026-12-31 · Page builder and look: eight pieces (part 1: what goes today)
 
 About: dev `97fed9c54`, 18,564 lines · for 5, F and the makers. Counted from the `use` lines: a name reached by a method is not seen.
