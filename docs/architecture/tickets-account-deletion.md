@@ -33,3 +33,27 @@ The export needs a way for a module to add to it. Both are the kernel's or the
 server's, so how is F's question.
 
 Not switched on anywhere. The first real use is another question to the founder.
+
+## Names and lines for F's `CUSTOMER` (read on `train/b2`, nothing written)
+
+| Name | Where | Does |
+|---|---|---|
+| `enum Customer { GoesWith { field, gives } }` | `entity`, in the sdk | the one form |
+| `Entity::CUSTOMER: Option<Customer>` (none) | `entity` | the declaration; kept on `EntityDef::customer` |
+| start refuses | `entity`, `registry` | `field` or a `gives` name not in the schema; `gives` empty; `field` among the intake fields; the type is `x-ref`ed by another type or has `HELD_BY` |
+| `Registry::customer_entities()` | `registry` | every module's, switched on or not |
+| `entity::customer::erase_in(tx, ctx, defs, subject)` | new file | each row through `delete_in` |
+| `entity::customer::export_in(tx, defs, subject)` | new file | only `gives`, and the two times |
+| `end_user::erase`, `export`, `sweep` | take `defs` | same transaction; the daily pass removes rows whose account is gone, and leaves a dormant account that still has a row |
+
+`goes_with` for child records is not on `train/b2`, so any reference refuses.
+
+**Lines: about 90** (counted by hand, not written). F guessed 50 to 70; the rest
+is the refusals, the export and the two rules of the daily pass.
+
+One thing to decide: the daily pass deletes a row whose customer id matches no
+account. A wrong id written by the owner's edit would be deleted too. Either the
+field can be set only by the address, or the pass is that strict on purpose.
+
+In the module: the declaration replaces `forget.rs` and both `m.on`, in the same
+change.
