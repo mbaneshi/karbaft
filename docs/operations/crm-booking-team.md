@@ -25,7 +25,7 @@ As of 31 December, 03:31 UTC. Queries are raw `sqlx::query` calls, counted on tr
 | Piece | What it brings | What is missing |
 |---|---|---|
 | **crm sets 1, 3, 4** `bc2f6d1d3` | finding a business, the referral ask and who gets a notice or a reminder without own SQL; no command slower | its server tests' result, m2's look by use, G |
-| **crm set 2** `cd984e01c` | first contact and the draft inbox, 4 queries | the inbox's time at 1,000 and 5,000 drafts; a look by use; G |
+| **crm set 2** `cd984e01c` | first contact and the draft inbox, 4 queries | only `contacted` moved, the rest stays SQL (`da8d43a89`); a look by use; G |
 | **booking set 2** `9ed789b27` | the day view, FASTER: 37 -> 21 ms at 20,000 bookings; 6 queries; with it the small repair of `provider_hours` from the first piece | the repair of the missing field, server tests, G |
 | **the sample** `0b5e9119e` | the form for every complex read, and the guard that holds it | G on the guard, the 22 parts (the founder's yes is there) |
 | **the hourly pass** `a15a71e8a` | reminders and lapsed holds, 4 queries | slower today (49 -> 66 ms at 600 bookings): m2 builds it again as F said, candidates by a Read, each checked again inside the write |
@@ -70,6 +70,20 @@ By reading, on train/b2 `d9f7a3ec9`. **No query of crm or booking names another 
 **For every maker:** a query that leans on an index with a `WHERE` gets an `EXPLAIN` before it moves; write the plan before and after in the commit.
 
 ## Report
+
+**31 December, 03:56 UTC. The second piece `aaa6d9914` waits for one thing: m2's look at who gets a message.** G has read it: yes, with three conditions.
+
+| G's condition | State |
+|---|---|
+| the server tests | m1 on crm-4: 389 passed, the one red was a fallen number, written since. Steward on 0bcfd93d8: 13 files, 167 passed; both modules 454 passed (`slots_yardstick` left out); clippy of the workspace 0 |
+| crm-4 by use, by m2 | open |
+| two times in the join's commit | in f557dbb85 |
+
+`aaa6d9914` is f557dbb85 with b2 `f34ba46ea` (a site that is let go is freed) inside; no conflict, boundary checks green, the tests above not run again on it.
+
+- **block.rs** is modular's version, word for word, with its test. After both branches the numbers are 304, 398, 245 and 64, counted once.
+- **crm-2** da8d43a89: measured. The inbox got ten times slower with `find` (3.6 -> 58 ms at 5,000 drafts) and is today's SQL again; only `contacted` moved, and it is faster. Too late for this piece; it comes with the next.
+- **The sample** affc8faef holds G's three rules now; G looks once more. Then `closed`, the demo link, the day's count, the inbox and the hourly pass may follow.
 
 **31 December, 03:35 UTC. The founder has said yes to the sample's form, after G's reading. The second piece is built: `claude/crm-booking-3` 0bcfd93d8**, on b2 `ecb8cdad3`: crm-4 (with 1 and 3) and appt-2b with its repair.
 
