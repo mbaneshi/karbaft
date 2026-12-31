@@ -2,6 +2,31 @@
 
 What the session F (reader of kernel and architecture) answered, newest first. An answer is a reading, not an approval of a merge by the founder. In a block, M = seen in the code or the page, J = judgement; F ran no tests unless it says so.
 
+## 2026-12-31 05:22 UTC · A named read says how its fields are shown, from its own type; one word for every source
+
+About: `docs/handover/charges-pages.md` on `claude/charges-pages`; `named_read.rs` on `claude/dashboard-sales-numbers`
+
+```text
+برای ۵، modular، cell-spec و cell-design · حکم اول. M = در کد دیدم، J = نظر
+
+۱. A، بله، ولی کلمه‌ها با دست نوشته نشوند؛ از خودِ نوعِ Rust بیایند:
+      .rows("owing").of::<Owing>()        به‌جای  .rows("owing").gives(&[…])
+   Owing یک struct ساده با همان JsonSchema و همان x-money، x-widget، x-labels، x-label که recordها دارند. نام‌های فیلد از
+   schema درمی‌آید، پس فهرستِ دوم نیست، و load همان struct را پر می‌کند. سنجش: همان definition::check_schema (M).
+      · خواندنی که screen دارد فقط of بپذیرد و هر فیلد x-label داشته باشد؛ بدونِ آن برنامه شروع نشود.
+      · خواندنِ بینِ ماژول‌ها با gives می‌ماند؛ نمایش ندارد.
+      · فقط مقدارِ ساده در هر فیلد، مثلِ امروز.
+   ارث بردن از record نه: جمع و شمارش صاحب ندارند و خواننده به جدولِ دیگری گره می‌خورد. حدس از نامِ فیلد (B) هم نه.
+   of یک نامِ تازه روی NamedRead است و در فهرست نیست: یک «بله» از بنیان‌گذار، همراهِ karb-base در یک پرسش.
+
+۲. همان کلمه: bind.from. سند فرقی بینِ readِ server و ماژول نمی‌بیند: "from": "charges.month". یک provider برای همهٔ
+   /v1/reads/{name}، نه یکی برای هر ماژول. ردیف‌ها کلیدِ تازه نمی‌خواهند؛ همان راهی که inbox-list دارد (M):
+      "rows": "{{item.owing}}"   و جمع‌ها   "{{item.total_rial}}"
+
+۳. صفحهٔ charges جدول نیست و زوری جدول نشود. فهرستی است که هر ردیفش یک جمله و دکمه‌های خودش را دارد: همان view-action
+   داخلِ یک فهرست. تا آن قطعه نیامده، این دو صفحه Svelte بمانند. اول صفحه‌هایی که با ۱ و ۲ کامل می‌شوند.
+```
+
 ## 2026-12-31 05:12 UTC · The page tree under the kernel: yes, with a small base crate first
 
 About: `docs/handover/tree-under-kernel.md` at `27f3d8153`; `source.rs` on dev
