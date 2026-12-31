@@ -2,6 +2,21 @@
 
 What the session F2 (second reader of the kernel, beside F) answered, newest first. An answer is a reading, not an approval of a merge by the founder. M = seen in the code or the page, J = judgement. F2 runs no tests.
 
+## 2026-12-31 · before()'s middle step (db291d744): yes; the reminder row by append (3e6e288d6): yes
+About: `e25140ee5..db291d744` entity/mod.rs; `db291d744..3e6e288d6` charges remind.rs; read, not run
+
+```text
+برای ۵، accounts، m1 و F
+
+db291d744: بله. درست همان پله (M): اول validate، بعد یکدست کردنِ متن و شماره و رفت‌وبرگشت از نوع بی سنجشِ قاعده، و خام فقط وقتی خودِ نوع
+   نتواند بخواند. آزمون همان ردیف را دارد: متنِ دراز، ي ِ عربی و فیلدِ نبوده. قلاب‌های crm می‌توانند روی آن بایستند.
+
+3e6e288d6: بله. by_user همان نامِ ورود می‌ماند و فاصله می‌پذیرد، با آزمون (M). ستون‌های دیگر از منبعشان سخت‌تر نیستند: قرارداد و مستأجر شناسهٔ
+   record اند و وقت از ساعتِ برنامه. شکلِ جدول در همهٔ نسخه‌های برچسب‌دار یکی است و با اعلام می‌خواند. این شاخه پیوستن‌های دیگری هم دارد (دفترِ پول، viewها)؛ آن‌ها را اینجا نخواندم.
+
+تداخل: هیچ‌کدام با dev و batch-4-tree.
+```
+
 ## 2026-12-31 · The server's reads say who asks (5c5a07f19): yes, two readers more after the join; a chat's files in the engine (8673c1861): yes
 About: `bc7b0a2de..5c5a07f19` record_hook_calls.rs, brief.rs, proactive.rs, booking.rs, booking_facts.rs, main.rs; `99ce2aaa4..8673c1861` engine/chat.rs, server/api/agent.rs; read, not run
 
