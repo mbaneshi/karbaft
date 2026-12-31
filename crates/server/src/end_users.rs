@@ -46,7 +46,7 @@ use karb_core::{
     end_user::{self, CodeError},
     text::Lang,
 };
-use karb_files::{BlobError, Scope, Storage, StorageError};
+use karb_files::Scope;
 use karb_words::fa;
 use minijinja::context;
 use serde::Deserialize;
@@ -208,19 +208,6 @@ pub async fn erase_account(
     Ok(erased)
 }
 
-/// Deletes a file; one that is already gone is what was wanted.
-pub(crate) async fn delete_if_there(
-    storage: &Storage,
-    ctx: &Ctx,
-    id: &str,
-    scope: Scope<'_>,
-) -> Result<(), StorageError> {
-    match storage.delete(ctx, id, scope).await {
-        Err(StorageError::NotFound | StorageError::Blob(BlobError::NotFound)) => Ok(()),
-        done => done,
-    }
-}
-
 /// Deletes every file of `subject_id`, unfinished uploads included.
 async fn delete_files(
     state: &AppState,
@@ -228,12 +215,6 @@ async fn delete_files(
     by: &Actor,
     cause: Option<&str>,
 ) -> anyhow::Result<()> {
-    let ids: Vec<String> = sqlx::query_scalar(
-        "SELECT id FROM storage_object WHERE subject_id = ? AND state != 'deleted'",
-    )
-    .bind(subject_id)
-    .fetch_all(&state.pool)
-    .await?;
     let ctx = Ctx {
         actor: by.clone(),
         clock: state.clock.clone(),
@@ -242,8 +223,8 @@ async fn delete_files(
         lang: None,
     };
     let storage = &state.files.storage;
-    for id in ids {
-        delete_if_there(storage, &ctx, &id, Scope::Subject(subject_id)).await?;
+    for id in storage.ids_of(subject_id).await? {
+        karb_files::delete_if_there(storage, &ctx, &id, Scope::Subject(subject_id)).await?;
     }
     Ok(())
 }

@@ -1,4 +1,6 @@
 import type { Page } from '@playwright/test';
+import type { WalletStatus } from '../src/lib/types';
+import { walletReads } from './walletMock';
 import { NOW } from './fixtures';
 
 /**
@@ -76,9 +78,9 @@ const REQUESTS = {
 	next: null
 };
 
-const PRICES = { ai_hold_rial: 0, min_charge_rial: 0, ai_markup_percent: 0, ai_models: [], units: [] };
+const PRICES: WalletStatus['prices'] = { ai_hold_rial: 0, min_charge_rial: 0, ai_markup_percent: 0, ai_models: [], units: [] };
 
-const WALLET = {
+const WALLET: WalletStatus = {
 	mode: 'prepaid',
 	balance_rial: 2_000_000,
 	held_rial: 150_000,
@@ -92,9 +94,9 @@ const WALLET = {
 	prices_source: 'default'
 };
 
-const FREE_WALLET = { mode: 'free', balance_rial: 0, held_rial: 0, available_rial: 0, holds: [], totals: [], prices: PRICES, prices_source: 'default' };
+const FREE_WALLET: WalletStatus = { mode: 'free', balance_rial: 0, held_rial: 0, available_rial: 0, holds: [], totals: [], prices: PRICES, prices_source: 'default' };
 
-const ANSWERS: Record<View, { inbox: unknown; fleet: unknown; requests: unknown; wallet: unknown }> = {
+const ANSWERS: Record<View, { inbox: unknown; fleet: unknown; requests: unknown; wallet: WalletStatus }> = {
 	loaded: { inbox: INBOX, fleet: FLEET, requests: REQUESTS, wallet: WALLET },
 	empty: {
 		inbox: { items: [], failed: [] },
@@ -104,8 +106,8 @@ const ANSWERS: Record<View, { inbox: unknown; fleet: unknown; requests: unknown;
 	}
 };
 
-/** The four routes the operator home reads, as request paths. */
-export const READ_PATHS = ['/v1/inbox', '/v1/fleet/status', '/v1/entities/fleet_site_request', '/v1/wallet'];
+/** The routes the operator home reads, as request paths. */
+export const READ_PATHS = ['/v1/inbox', '/v1/fleet/status', '/v1/entities/fleet_site_request', '/v1/reads/kernel.wallet', '/v1/reads/kernel.wallet_features'];
 
 /** Mock the control room and the four routes behind the operator home. */
 export async function mock(page: Page, view: View) {
@@ -114,7 +116,9 @@ export async function mock(page: Page, view: View) {
 	await page.route('**/v1/inbox', (route) => route.fulfill({ json: a.inbox }));
 	await page.route('**/v1/fleet/status', (route) => route.fulfill({ json: a.fleet }));
 	await page.route('**/v1/entities/fleet_site_request**', (route) => route.fulfill({ json: a.requests }));
-	await page.route('**/v1/wallet', (route) => route.fulfill({ json: a.wallet }));
+	const money = walletReads(a.wallet);
+	await page.route('**/v1/reads/kernel.wallet', (route) => route.fulfill({ json: money.wallet }));
+	await page.route('**/v1/reads/kernel.wallet_features', (route) => route.fulfill({ json: money.features }));
 }
 
 /** Every `/v1` path the page asks from now on, without its query. */

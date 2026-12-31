@@ -1971,7 +1971,9 @@ name = "karb-files"
 version = "0.1.0"
 dependencies = [
  "anyhow",
+ "async-trait",
  "chrono",
+ "futures-util",
  "image",
  "karb-core",
  "karb-media",
@@ -2126,6 +2128,7 @@ dependencies = [
  "serde",
  "serde_json",
  "tokio",
+ "tracing",
 ]
 
 [[package]]
@@ -2284,6 +2287,7 @@ version = "0.1.0"
 dependencies = [
  "image",
  "karb-core",
+ "karb-theme",
  "schemars",
  "serde",
  "serde_json",
@@ -2397,6 +2401,7 @@ dependencies = [
  "chrono",
  "hmac",
  "karb-core",
+ "rand",
  "sha2 0.11.3",
  "tempfile",
  "tokio",
@@ -2562,6 +2567,8 @@ dependencies = [
  "chrono-tz",
  "karb-core",
  "karb-theme",
+ "rust-embed",
+ "serde",
  "serde_json",
  "tracing",
  "url",

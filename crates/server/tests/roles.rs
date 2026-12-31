@@ -255,10 +255,7 @@ fn get_routes() -> BTreeSet<String> {
             }
         };
         // Built only with the `mcp` feature.
-        // And these with `studio`.
-        if (file == "api/mcp.rs" && !cfg!(feature = "mcp"))
-            || (file == "api/studio.rs" && !cfg!(feature = "studio"))
-        {
+        if file == "api/mcp.rs" && !cfg!(feature = "mcp") {
             continue;
         }
         let source = std::fs::read_to_string(format!("{dir}/{file}")).unwrap();

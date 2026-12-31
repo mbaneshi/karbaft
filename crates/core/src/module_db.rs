@@ -16,7 +16,7 @@
 
 use crate::asked::Asked;
 use crate::auth::ActorKind;
-use crate::capability::Capabilities;
+use crate::capability::{Capabilities, files::Files};
 use crate::clock::{Clock, is_db_time, to_db};
 use crate::command::{CommandError, ErasedCommand};
 use crate::ctx::Ctx;
@@ -108,6 +108,18 @@ impl Db {
     /// Whether the site has `name`, in the words of a manifest's `requires`.
     pub fn has(&self, name: &str) -> bool {
         self.inner.caps.has(name)
+    }
+
+    /// The site's files, to keep one or read a public picture. Not for an
+    /// address for a key: its handle notes only what needs no event.
+    pub fn files(&self) -> Result<Files, CommandError> {
+        let files = self.inner.caps.files().filter(|_| !self.quiet);
+        files.ok_or_else(|| CommandError::CapabilityMissing("files".into()))
+    }
+
+    /// The same for an address, which is handed only their reading half.
+    pub(crate) fn pictures(&self) -> Option<Files> {
+        self.inner.caps.files()
     }
 
     /// The agent's door, for a command that must know what it would offer.
@@ -432,7 +444,7 @@ impl Tx {
                 inner.module
             )
         })?;
-        Ok(def.hook(&mut self.tx, ctx))
+        Ok(def.hook(&mut self.tx, ctx, &self.command))
     }
 
     /// The module's own records, as this transaction sees them.
@@ -486,6 +498,18 @@ impl Tx {
             .await?;
         self.count(t, added.into());
         Ok(added)
+    }
+
+    /// A new row in a table whose key the database counts; no number back.
+    /// Not an event.
+    pub async fn append(
+        &mut self,
+        t: &SideTable,
+        values: &[(&str, Value)],
+    ) -> Result<(), CommandError> {
+        t.append(&mut self.tx, &self.db.inner.own.1, values).await?;
+        self.count(t, 1);
+        Ok(())
     }
 
     /// Sets columns of a side row; `false` when there is none. Not an event.

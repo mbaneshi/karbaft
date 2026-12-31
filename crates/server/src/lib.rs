@@ -45,8 +45,7 @@ pub mod send_once;
 pub mod sms_alarm;
 pub mod status;
 pub mod storage;
-#[cfg(feature = "studio")]
-pub mod studio_brand;
+mod storage_links;
 pub mod style;
 pub mod supervise;
 pub mod to_the_end;
@@ -57,7 +56,6 @@ pub mod views {
     pub use crate::module_reads::*;
     pub use karb_views::*;
 }
-pub mod whats_new;
 
 /// The packs crate, under the names it had here.
 pub use karb_packs::{home, opening, pack, pack_demo, pack_demo_remove, recipe, sample_text};

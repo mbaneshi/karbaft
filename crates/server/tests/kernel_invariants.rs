@@ -57,6 +57,9 @@ const INFRASTRUCTURE: &[&str] = &[
     "bot_turn",
     "ai_invocation",
     "heartbeat",
+    // What the control room's poller saw (`fleet.report.keep`): declared unlogged.
+    "fleet_host_report",
+    "fleet_site_day",
     "pageview_daily",
     "visit_session",
     "visit_daily",
@@ -165,13 +168,35 @@ const PROVIDER_CALL_ALLOWED: &[(&str, &str)] = &[
 /// intent open (`retry`), as the reconcile loop always did.
 const LEFT_FOR_NEXT_PASS: &[&str] = &["payment.reconcile"];
 
+/// Commands that keep files of the site (`db.files()`), each with its reason.
+/// Bytes lie outside the transaction, so a file is kept in one of its own and
+/// taken back when the command fails, which leaves its row as a mark until the
+/// sweep. After a failure such a command may leave those marks, `deleted`, and
+/// the files' own events; no other file, and of other tables only the wallet's
+/// record of what went up, which is counted (F, 31 December).
+const KEEPS_FILES: &[(&str, &str)] = &[(
+    "studio_composition.export",
+    "draws every page of a carousel and keeps each as a file",
+)];
+
+/// The events of metering an upload. When one can't be written the files
+/// service lets the file stand and says so in the log of the server: it was so
+/// before any command could keep a file. The command then does not fail.
+const METERING: &[&str] = &["job_once.cancelled", "wallet.capture"];
+
 /// Infrastructure runs as commands: they change only infrastructure tables
 /// and write no event (K2), so K1's fault injection has nothing to bite on.
 /// `outbox.send`: one outbox delivery pass (#702), as the `outbox.send` job
 /// runs it; K2 for delivery itself is `k2_outbox_delivery_never_changes_business_state`.
 /// `outbox.delivery`: asks what became of the sent ones, and writes only that.
 /// `inbound.process`: marks an accepted provider event done or failed (F2c).
-const INFRA_RUNS: &[&str] = &["outbox.send", "outbox.delivery", "inbound.process"];
+/// `fleet.report.keep`: keeps what a host's agent answered, in unlogged tables.
+const INFRA_RUNS: &[&str] = &[
+    "outbox.send",
+    "outbox.delivery",
+    "inbound.process",
+    "fleet.report.keep",
+];
 
 // ---------------------------------------------------------------- fakes
 
@@ -536,19 +561,23 @@ async fn world() -> World {
 async fn install_faults(pool: &SqlitePool) {
     sqlx::query(
         "CREATE TABLE k1_fault (target TEXT PRIMARY KEY, fail_at INTEGER NOT NULL,
-                                seen INTEGER NOT NULL)",
+                                seen INTEGER NOT NULL, only TEXT)",
     )
     .execute(pool)
     .await
     .unwrap();
-    sqlx::query("INSERT INTO k1_fault VALUES ('event_log', 0, 0), ('outbox', 0, 0)")
-        .execute(pool)
-        .await
-        .unwrap();
-    for t in ["event_log", "outbox"] {
+    sqlx::query(
+        "INSERT INTO k1_fault (target, fail_at, seen) VALUES ('event_log', 0, 0), ('outbox', 0, 0)",
+    )
+    .execute(pool)
+    .await
+    .unwrap();
+    let one = "AND NEW.event = COALESCE((SELECT only FROM k1_fault WHERE target = 'event_log'),
+                                        NEW.event)";
+    for (t, one) in [("event_log", one), ("outbox", "")] {
         sqlx::query(AssertSqlSafe(format!(
             "CREATE TRIGGER k1_fault_{t} AFTER INSERT ON {t}
-             WHEN (SELECT fail_at FROM k1_fault WHERE target = '{t}') > 0
+             WHEN (SELECT fail_at FROM k1_fault WHERE target = '{t}') > 0 {one}
              BEGIN
                UPDATE k1_fault SET seen = seen + 1 WHERE target = '{t}';
                SELECT RAISE(ABORT, 'k1: injected failure')
@@ -1106,6 +1135,8 @@ fn caller(w: &World, cmd: &str) -> Ctx {
         "payment.reconcile" => Some("payment:system"),
         "subscription.scan" => Some("subscription:system"),
         "wallet.hold.expire" | "wallet.hold.sweep" => Some("wallet:system"),
+        "fleet.demo.record" => Some("fleet_demo:write"),
+        "fleet.report.keep" => Some("fleet_report:write"),
         _ => None,
     };
     if let Some(permission) = job {
@@ -2249,6 +2280,9 @@ async fn prepare(w: &World, name: &str) -> Value {
         "probe.pin" => json!({"note": create(w, "probe_note").await}),
         // The control room's site requests: a new one, then each verb on a
         // row in the state it acts on.
+        "fleet.report.keep" => {
+            json!({"host": "host-1", "at": "2026-12-11T10:00:00Z", "error": "unreachable"})
+        }
         "fleet.site.request" => json!({"site": "k1-new", "pack": "professional",
             "business_name": "کلینیک", "city": "شیراز", "phone": "09125550000",
             "consent": true, "host_id": "host-1"}),
@@ -2286,6 +2320,17 @@ async fn prepare(w: &World, name: &str) -> Value {
         "fleet.site.set_host" => {
             json!({"id": site_request(w, "ready").await, "host": "k1.example.ir"})
         }
+        "fleet.demo.record" => {
+            let input = json!({"data": sample("fleet_demo", 1)});
+            let out = w
+                .state
+                .commands
+                .run(&w.owner, "fleet_demo.create", input)
+                .await
+                .unwrap_or_else(|e| panic!("creating a demo: {e:?}"));
+            json!({"id": out["id"], "version": 1, "check_result": "up", "failed": "",
+                "advice": "", "failures": 0, "checked_at": "2026-12-11T10:00:00.000Z"})
+        }
         "fleet.site.check_certificate" => {
             let mut data = sample("fleet_site_request", 1);
             data["state"] = json!("ready");
@@ -2312,6 +2357,17 @@ async fn prepare(w: &World, name: &str) -> Value {
                 "item": {"id": "k1-title", "at": {"page": 0},
                     "content": {"type": "text", "text": "تیتر"},
                     "props": {"role": "title", "background": "#0f766e"}}}]})
+        }
+        // One page, kept as a file of the site.
+        "studio_composition.export" => {
+            let id = create(w, "studio_composition").await;
+            let ops = json!([{"op": "add_item", "track": "title",
+                "item": {"id": "k1-title", "at": {"page": 0},
+                    "content": {"type": "text", "text": "تیتر"},
+                    "props": {"role": "title", "background": "#0f766e"}}}]);
+            let change = json!({"id": id, "base": 1, "ops": ops});
+            run_owner(w, "studio_composition.change", change).await;
+            json!({ "id": id })
         }
         // H0-9 (K7): a message that failed for good, text still kept.
         "outbox.retry" => {
@@ -2894,6 +2950,8 @@ async fn command_names() -> Vec<String> {
 struct Run {
     business: BTreeSet<String>,
     events: usize,
+    /// The events' names, in order.
+    names: Vec<String>,
     outbox: usize,
     calls: Vec<String>,
 }
@@ -2903,10 +2961,21 @@ async fn run_ok(name: &str) -> Run {
     let input = prepare(&w, name).await;
     w.calls.take();
     let before = snapshot(&w.state.pool).await;
+    let mark = "SELECT COALESCE(MAX(seq), 0) FROM event_log";
+    let mark: i64 = sqlx::query_scalar(mark)
+        .fetch_one(&w.state.pool)
+        .await
+        .unwrap();
     let out = w.state.commands.run(&caller(&w, name), name, input).await;
     assert!(out.is_ok(), "{name}: the fixture must succeed: {out:?}");
     let after = snapshot(&w.state.pool).await;
+    let names = sqlx::query_scalar("SELECT event FROM event_log WHERE seq > ? ORDER BY seq")
+        .bind(mark)
+        .fetch_all(&w.state.pool)
+        .await
+        .unwrap();
     Run {
+        names,
         business: changed_tables(&before, &after)
             .into_iter()
             .filter(|t| is_business(t))
@@ -2967,20 +3036,77 @@ async fn carries_cause(name: &str) -> Option<bool> {
 }
 
 /// Runs `name` with a failure at the `at`-th insert into `target`; the
-/// command must fail and the database must be exactly as before.
-async fn assert_atomic(name: &str, target: &str, at: usize) {
+/// command must fail and the database must be exactly as before. With `only`
+/// that event alone fails and the log takes every other, so that a command of
+/// `KEEPS_FILES` can take back what it kept.
+async fn assert_atomic(name: &str, target: &str, at: usize, only: Option<&str>, metering: bool) {
     let w = world().await;
     let input = prepare(&w, name).await;
     let before = snapshot(&w.state.pool).await;
     arm(&w.state.pool, target, at).await;
+    if let Some(only) = only {
+        let fault = "UPDATE k1_fault SET only = ? WHERE target = 'event_log'";
+        let fault = sqlx::query(fault).bind(only);
+        fault.execute(&w.state.pool).await.unwrap();
+    }
     let out = w.state.commands.run(&caller(&w, name), name, input).await;
     arm(&w.state.pool, target, 0).await;
+    let keeps = KEEPS_FILES.iter().any(|(keeps, _)| *keeps == name);
+    if keeps && metering && out.is_ok() {
+        let done = "SELECT COUNT(*) FROM event_log WHERE command = ?";
+        let done = sqlx::query_scalar::<_, i64>(done).bind(name);
+        let done = done.fetch_one(&w.state.pool).await.unwrap();
+        assert_eq!(done, 1, "{name}: unmetered, and not said to be done");
+        return;
+    }
     assert!(
         out.is_err() || LEFT_FOR_NEXT_PASS.contains(&name),
-        "{name}: a failure at {target} insert #{at} was swallowed: {out:?}"
+        "{name}: a failure at {target} insert #{at} {only:?} was swallowed: {out:?}"
     );
     let after = snapshot(&w.state.pool).await;
-    let changed = changed_tables(&before, &after);
+    let mut changed = changed_tables(&before, &after);
+    if keeps {
+        let old = before.get("storage_object").cloned().unwrap_or_default();
+        let lost = old.iter().any(|row| !after["storage_object"].contains(row));
+        assert!(!lost, "{name}: a file of before is gone");
+        let files = "SELECT id, state FROM storage_object WHERE state <> 'deleted'";
+        let files: Vec<(String, String)> = sqlx::query_as(files)
+            .fetch_all(&w.state.pool)
+            .await
+            .unwrap();
+        // Where the log takes nothing at all, no file can be marked deleted:
+        // the sweep takes an unfinished one, and the error names the rest.
+        let said = format!("{out:?}");
+        let told = |(id, state): &(String, String)| state == "uploading" || said.contains(id);
+        assert!(
+            files.is_empty() || only.is_none() && files.iter().all(told),
+            "K1 broken: {name} with a failure at {target} insert #{at} {only:?} left {files:?}: {said}"
+        );
+        let done = "SELECT COUNT(*) FROM event_log WHERE command = ?";
+        let done: i64 = sqlx::query_scalar(done)
+            .bind(name)
+            .fetch_one(&w.state.pool)
+            .await
+            .unwrap();
+        assert_eq!(done, 0, "{name}: it failed and says that it was done");
+        // What went up is paid for, and the money book is only added to: one
+        // entry for each file that was there, and nothing held open.
+        let count = async |sql: &'static str| -> i64 {
+            let n = sqlx::query_scalar(sql).fetch_one(&w.state.pool).await;
+            n.unwrap()
+        };
+        let up = "SELECT COUNT(*) FROM event_log WHERE event = 'storage.uploaded'";
+        let paid = "SELECT COUNT(*) FROM ledger_entry WHERE kind = 'capture'
+                    AND capability = 'storage'";
+        let open = "SELECT COUNT(*) FROM wallet_hold WHERE state = 'open'";
+        let (up, paid, open) = (count(up).await, count(paid).await, count(open).await);
+        assert!(
+            only.is_none() || (paid, open) == (up, 0),
+            "{name}: {only:?}: {up} went up, {paid} paid for, {open} held open"
+        );
+        let left = ["storage_object", "ledger_entry", "wallet_hold", "job_once"];
+        changed.retain(|t| !left.contains(&t.as_str()) && !AUDIT_TRAIL.contains(&t.as_str()));
+    }
     assert!(
         changed.is_empty(),
         "K1 broken: {name} with a failure at {target} insert #{at} left changes in {changed:?}"
@@ -3059,10 +3185,17 @@ async fn audited(part: usize) {
         // Every event, `changeset.approve` included: an approval applies
         // all its ops or none (audit delta 2026-12-13, item 1).
         for at in 1..=run.events {
-            assert_atomic(&name, "event_log", at).await;
+            let metering = METERING.contains(&run.names[at - 1].as_str());
+            assert_atomic(&name, "event_log", at, None, metering).await;
         }
         for at in 1..=run.outbox {
-            assert_atomic(&name, "outbox", at).await;
+            assert_atomic(&name, "outbox", at, None, false).await;
+        }
+        if KEEPS_FILES.iter().any(|(keeps, _)| *keeps == name) {
+            for only in &run.names {
+                let metering = METERING.contains(&only.as_str());
+                assert_atomic(&name, "event_log", 1, Some(only), metering).await;
+            }
         }
         checked += 1;
     }
@@ -3249,6 +3382,8 @@ const CAUSE_NOT_APPLICABLE: &[&str] = &[
     "outbox.delivery",
     // Marks an accepted provider event done or failed (infrastructure) and writes no event (F2c).
     "inbound.process",
+    // Writes only unlogged tables, what the poller saw; no event.
+    "fleet.report.keep",
     // Moves a bookmark and schedules run-once jobs (both infrastructure),
     // with each job's own event.
     "subscription.scan",

@@ -1,4 +1,5 @@
 use crate::asked::Asked;
+use crate::capability::files::Files;
 use crate::command::{CommandError, Commands};
 use crate::ctx::Ctx;
 use crate::inbox_item::Waits;
@@ -19,7 +20,7 @@ mod key;
 mod page;
 mod takes;
 mod who;
-pub use answer::{Answer, Refuse, text_type};
+pub use answer::{Answer, Refuse, page_status, picture_type, text_type};
 pub use key::KeyHolder;
 pub use takes::{Method, Takes};
 pub use who::Who;
@@ -172,6 +173,7 @@ impl Declared {
             commands,
             writes: (!matches!(self.who, Who::Anyone | Who::Key)).then_some(self.writes_on_get),
             notes: (self.db.clone()).filter(|_| self.who == Who::Key && self.method != Method::Get),
+            pictures: self.db.as_ref().and_then(Db::pictures),
             house: None,
             holder: None,
             version: "",
@@ -208,6 +210,8 @@ pub struct Request {
     writes: Option<&'static [&'static str]>,
     /// What [`Request::write`] writes with.
     notes: Option<Db>,
+    /// For [`Request::picture`], which only reads.
+    pictures: Option<Files>,
     method: Method,
     takes: Takes,
     body: Vec<u8>,
@@ -287,6 +291,27 @@ impl Request {
     /// customer's session, never from what the caller sent.
     pub fn member(&self) -> Option<&str> {
         self.ctx.actor.customer()
+    }
+
+    /// Whether the browser says that it holds the picture of `tag`.
+    pub fn holds(&self, tag: &str) -> bool {
+        let held = self.header("if-none-match").unwrap_or_default();
+        let ours = format!("\"{tag}\"");
+        held.split(',').any(|t| t.trim() == ours)
+    }
+
+    /// The bytes of a picture the site shows to anyone, as
+    /// [`Files::picture`](crate::capability::files::Files::picture).
+    pub async fn picture(&self, id: &str, max: u64) -> Result<Vec<u8>, Refuse> {
+        let Some(files) = &self.pictures else {
+            return Err(Refuse::Failed("no files here".to_owned()));
+        };
+        let said = files.picture(id, max).await;
+        said.map_err(|e| Refuse::Said {
+            status: e.status,
+            code: e.code,
+            text: e.text,
+        })
     }
 
     /// The time of the call.
