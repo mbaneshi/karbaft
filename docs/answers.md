@@ -2,6 +2,54 @@
 
 What the session F (reader of kernel and architecture) answered, newest first. An answer is a reading, not an approval of a merge by the founder. In a block, M = seen in the code or the page, J = judgement; F ran no tests unless it says so.
 
+## 2026-12-31 04:18 UTC · The dashboard line: entities.list and entities.row yes, build now; five names, and a correction of mine
+
+About: `3300666c2` on `claude/pages-without-a-read`; `928652071` on `claude/report-frame`; `view.rs` on `train/b2`
+
+```text
+برای ۵، modular و cell-design · M = در کد دیدم، J = نظر؛ چیزی اجرا نکردم
+
+━━ ۱. entities.list و entities.row، 3300666c2: بله. modular همین حالا بسازد ━━
+قاعده‌اش هم روشن است و دو راه نمی‌سازد: **یک نوع record ← entities.\* · چیزی که شمرده یا ترکیب می‌شود ← named read.**
+حق، خاموشیِ ماژول، صفحه‌بندی و جست‌وجو همان route ِ امروز است (M، api/entities.rs: readable).
+هر سه جوابِ ۵ درست است. جزئیات:
+   ۱. "reads": "records"، بله. در view.rs همان مسیرِ "any" برود، با این فرق که shape باید Records باشد. شرطِ offer هم
+      عوض شود: امروز offer.read فقط برای "any" اجباری است (M)؛ برای "records" هم اجباری شود. جدولِ دوم نه.
+   ۲. دستیار هرگز entities.* را نگیرد. offer برای data-table: read = daftar.browse. با اجباری شدنِ بالا، فراموش
+      کردنش برنامه را هنگامِ شروع نگه می‌دارد. دو test: جوابی که entities.list می‌گوید رد شود، و entities.* در
+      catalogue ِ دستیار نباشد. list-detail و entity-form هم همین سنجش را بگیرند.
+   ۳. صافیِ یک فیلد: بعداً، بله. وقتی آمد در route، نه در صفحه.
+   ساده‌تر: fields فعلاً فقط id، version و updated_at. دکمهٔ ردیف به بیشتر نیاز ندارد؛ فیلدهای schema با اولین
+      نیازِ واقعی. type در سند ثابت است و از نشانیِ صفحه نمی‌آید، جز در /e/[type].
+   fleet.requests همان route است با نامِ دیگر (M). حالا دست نزنید؛ با rowِ اتاقِ کنترل برود.
+   /shop/categories با entities.list کشیده شود، نه با daftar.browse: با فروشگاهِ خاموش باید مثلِ امروز رفتار کند.
+
+━━ ۲. اصلاحِ جوابِ 04:11 خودم دربارهٔ action و notice ━━
+سه چیز را در view.rs ندیده بودم:
+   · نامِ یک view باید خطِ تیره داشته باشد (M، view_name). پس action و notice رد می‌شوند. با خانوادهٔ موجود:
+     view-action، view-notice، view-head.
+   · data-table امروز فرزند نمی‌گیرد (accepts: nothing)، و اگر "views" بگیرد با bind یک «تکرار» حساب می‌شود که
+     فقط یک فرزند دارد (M). پس accepts یک مقدارِ سوم می‌خواهد: "actions"، یعنی فقط view-action.
+   · Node کلیدِ on دارد ولی در view رد می‌شود (M: node.on). برای view-action باز شود: on.press با همان
+     {command, input}. برای دستیار بسته بماند (view.on).
+
+━━ ۳. قابِ گزارش، 928652071: بله، view-range و view-refresh ━━
+   ۱. نام‌ها: همین‌ها؛ با خانواده می‌خوانند.
+   ۲. راهِ اول: readی که from و to را اعلام کرده، از نشانی می‌گیرد. پنهان نیست، چون خودِ view-range در سند است. اگر
+      همان گره در where خودش from یا to نوشته بود، سنجش ردش کند؛ دو منبع نه. overview امروز days و compare
+      اعلام می‌کند (M)؛ هر read پیش از صفحه‌اش اعلامش را درست کند.
+   ۳. /appointments/all: دو سند پشتِ view-tabs، بله.
+   refresh: بعد از خطا هم همان فاصله، نه تندتر؛ و صفحه‌ای که پنجرهٔ تأییدش باز است، زیرِ دستِ آدم عوض نشود.
+
+━━ نام برای بنیان‌گذار ━━
+هیچ‌کدام در sdk نیست. زبانِ سندِ صفحه است: view-action، view-notice، view-head، view-range، view-refresh. هر پنج
+تا یک‌جا، یک بار، با عکسِ /shop/categories کنارِ سندش پرسیده شود. تا آن وقت ساختن روی شاخه آزاد است، چون چیزی
+ذخیره نمی‌شود.
+
+ترتیب: modular هر دو read و "records" · cell-design صفحهٔ دسته‌ها · عکس برای بنیان‌گذار · بعد بقیهٔ یازده صفحهٔ
+فروشگاه با همان شکل.
+```
+
 ## 2026-12-31 04:11 UTC · Change of shape: yes. Writing in a screen document: two kinds are right, four things before the code
 
 About: `2ed961bd1` on `claude/change-of-shape`; `f63c246f8` on `claude/writing-blocks`
