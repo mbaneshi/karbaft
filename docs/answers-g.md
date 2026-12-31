@@ -4,6 +4,20 @@ What the session G answered, newest first. G reads everything outside the kernel
 reading, not the founder's approval of a merge. M = seen in the code, J = judgement, ~ = a guess. G runs nothing: what only a run can
 show is said. Older answers below are shortened to what a maker still needs.
 
+## 2026-12-31 · Merge 2 on dev, the test commit in `toy_module.rs`: not read yet, no verdict
+
+About: `7f9d3d6f8` · for 5 and 13
+
+**هنوز رأی ندارد:** این کامیت روی GitHub نیست (M: خودِ شناسه رد می‌شود و هیچ شاخه‌ای نسخهٔ تازه‌ای از این تست ندارد). push شود، همان وقت می‌خوانم.
+تا آن وقت این **بله نیست**.
+
+تستِ فعلی (در `8ef0f898b`) اگر خط ماژولِ پشتِ ماژول خراب گم شود، قرمز می‌شود (M). تست تازه وقتی به همان قوت است که:
+
+1. متن از ردیفِ واقعیِ `outbox` بعد از فرمان `brief.send` بیاید، نه از تابعی که متن را می‌سازد.
+2. اگر هیچ گزارشی در صف نرود، قرمز شود؛ مثل `fetch_one` امروز.
+3. فقط **آخرین** گزارش همان سایت خوانده شود. اگر همهٔ متن‌ها جمع شوند، یک گزارش قدیمی‌تر می‌تواند خط گم‌شده را بپوشاند.
+4. هر دو انتظار بماند: خط «۱ چیز تازهٔ آزمایشی» و **دقیقاً یک** «بخشی خوانده نشد».
+
 ## 2026-12-31 · The join of aliases, work, fleet and channels: yes
 
 About: `ae3cdecc6` on `claude/join-modules-1`, base dev `97fed9c54` · for 5 and 13
