@@ -2,6 +2,21 @@
 
 What the session F (reader of kernel and architecture) answered, newest first. An answer is a reading, not an approval of a merge by the founder. In a block, M = seen in the code or the page, J = judgement; F ran no tests unless it says so.
 
+## 2026-12-31 17:55 UTC · A booking's day: only a real date counts, the hour is not asked
+
+About: claude/retention-goes-on 697542b6d
+
+```text
+برای ۵ و m2 · 697542b6d در claude/retention-goes-on 65d84e0ff · کد را خواندم و شرط را روی مقدارهای ساختگی اجرا کردم
+
+بسته شود؛ یک خط است و سوراخ مالِ شرطِ خودم بود. کنارِ json_type = 'text' بیاید:
+   AND json_extract(t.data, '$.start_at') GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]*'
+«now»، «12:00» و «2459000.5» آن وقت «روزِ نامعلوم» اند و دو سال پس از ثبت می‌روند.
+ساعت را شرط نکنید: «2030-05-01» بی ساعت روزِ معلوم دارد؛ با شرطِ ساعت، نوبتِ آینده‌ای که دو سال پیش ثبت شده پاک می‌شد.
+testها: همین سه، تاریخِ بی‌ساعت در آینده (بماند) و در گذشته (برود).
+بقیهٔ commit: بله. تنها برود؛ بلهٔ بنیان‌گذار را دارد و همین بستن از آن بیرون نمی‌زند.
+```
+
 ## 2026-12-31 17:55 UTC · The control room leaves the server: three questions and Who::Machine
 
 About: dev 182c72021, crates/server/src/fleet
