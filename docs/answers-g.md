@@ -4,6 +4,61 @@ What the session G answered, newest first. G reads everything outside the kernel
 reading, not the founder's approval of a merge. M = seen in the code, J = judgement, ~ = a guess. G runs nothing: what only a run can
 show is said. Older answers below are shortened to what a maker still needs.
 
+## 2026-12-31 · The columns' new head (`36278a1e0`): not yet, one guard still red. The record view (`9f152ac0b`): nobody sees or restores more; three get a delete button they lack today
+
+About: `claude/shop-delivery` 36278a1e0 (takes the place of my answer on 2826294b7) · `claude/record-view-build` 9f152ac0b · for 5, cell-spec, cell-design, F · nothing here is before batch 4
+
+### 1 · Columns (`36278a1e0`): not yet
+
+**هنوز سرخ است:** `agent_answers`، تستِ `the_assistant_is_never_given_a_record_as_stored` (اجرا کردم). پیامِ کامیت راست می‌گوید که کلِ تست‌های server اجرا نشده.
+
+| خواسته | حالا |
+|---|---|
+| نام و ترتیب از سند، شکل از schema | بله |
+| عنوان فقط از فهرستِ متن‌ها | **بله، درست شد.** متنِ آزاد رد می‌شود؛ کلیدی که متن ندارد صفحه را نمی‌کشد |
+| تلفن و متنِ بلند بسته، مگر با نام | بله |
+| خاموش بودن | **بله، درست شد:** فقط `module.disabled` |
+| یک نسخه با `view-writing` | **بله، یکی شد** |
+| خانهٔ ناشناس رد شود | **نه.** سند قبول می‌شود (`[]`) و ستون بی‌صدا نمی‌آید |
+| دستیار مثلِ امروز | **نه.** `columns` روی `daftar.browse` برایش باز است، و توضیحِ جدول هنوز به او می‌گوید `entities.list` را ببند |
+
+**می‌ماند:**
+
+1. توضیحی که دستیار می‌خواند از `entities.list` نگوید؛ تست عوض نشود.
+2. `columns`، `emptyTitle`، `emptyText`، `emptyIcon` و `offText` برای دستیار بسته بماند، یا با تصمیمِ صریح باز شود (**for F:** `Offer` امروز نامِ خانه‌ها را نمی‌گیرد).
+3. خانهٔ ناشناس خطای روشن بدهد؛ تستِ امروز فقط دو نوعِ فروشگاه را می‌شناسد.
+4. تاریخچه: فهرست فقط شمارش است، پس عوض شدنِ یک برچسب دیده نمی‌شود.
+
+`bf720e264` را هم که خودتان گفتید دارد می‌آید.
+
+### 2 · Record view (`9f152ac0b`): yes to the piece, with one repair before any page uses it
+
+**پرسشِ ۵: آیا کسی چیزی می‌بیند یا برمی‌گرداند که امروز نمی‌تواند؟ نه.** همان `RecordPanel`ِ امروز است، با همان راه‌های server. بازگرداندن فقط به کسی نشان داده می‌شود که حقِ نوشتن دارد، و فقط فرم را پر می‌کند. به دستیار داده نمی‌شود
+(`view.not_offered`؛ اجرا کردم).
+
+**ولی دکمهٔ حذف جاهایی می‌آید که امروز نیست.** با حق‌های مختلف کشیدمش:
+
+| چه کسی، چه رکوردی | امروز | `record-view` | server |
+|---|---|---|---|
+| سفارش، حقِ نوشتن بی‌حقِ حذف | بی‌حذف | **حذف دارد** | رد می‌کند (M) |
+| بخشی که مهلتش تمام شده، در صفحهٔ بخشی دیگر | فقط متن | **ذخیره، حذف، بازگردانی** | رد می‌کند (M) |
+| تنظیماتِ فروشگاه | بی‌حذف (`keep`) | **حذف دارد** | با حقِ نوشتن قبول می‌کند (M) |
+
+ردیفِ سوم تنها جایی است که واقعاً چیزی پاک می‌شود. تعمیر:
+
+1. حذف با `mayDelete(type)`، نه `may(':write')`، مثلِ صفحهٔ عمومی (`e/[type]/[id]`).
+2. فقط‌خواندنی بودن از ماژولِ خودِ رکورد گرفته شود. `recordsOf` همین را حساب کرده (`writes`)، ولی `recordView` آن را دور می‌اندازد.
+3. راهی که سند بگوید «این رکورد از این‌جا حذف نمی‌شود»؛ تا آن روز `shop_settings` با این نما کشیده نشود.
+
+**کوچک‌تر:**
+
+- توضیحش می‌گوید «برای کسی که حقِ تغییر ندارد فقط متن». درست نیست: برای خواننده فرمِ بی‌ذخیره می‌آید، مثلِ امروز؛ متن فقط وقتی است که مهلتِ بخش تمام شده.
+- بی‌`key` فرمِ رکوردِ تازه باز می‌شود؛ پس شناسهٔ جاافتاده باید خطا باشد، نه فرمِ خالی.
+- صفحهٔ عمومی بعد از ذخیره رکوردهایی را که خانهٔ سیستمی دارند دوباره می‌خواند؛ این نه.
+- تستش ردیف‌های جدولِ بالا و بازگردانی را ندارد.
+
+اجراشده: `screens`، `views`، `agent_answers` روی هر دو سر، با سندهای خودم؛ تست‌های داشبوردِ مربوط، ۲۸۷ و ۲۶۷، سبز. هیچ صفحه‌ای هنوز از `record-view` استفاده نمی‌کند و کلیدِ صفحه‌های ستون‌دار خاموش است.
+
 ## 2026-12-31 · The members' words (`0914acdb9`): yes, a move. A document's columns (`2826294b7`): not yet, a guard of the assistant is red
 
 About: `claude/members-words` 0914acdb9 · `claude/shop-delivery` 2826294b7 · for 5, 13, cell-spec, cell-design, F2
