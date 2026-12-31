@@ -158,7 +158,7 @@ async fn visitors_writing_on_a_get_and_leaving_the_site_are_listed() {
             Who::Person(_) | Who::Staff | Who::Anyone | Who::Member(_) | Who::MaybeMember(_) => {
                 None
             }
-            Who::Key => None,
+            Who::Key | Who::Machine => None,
         })
         .collect();
     assert_eq!(visitors, [("/d/{tag}", "crm:demo_open")]);
@@ -167,7 +167,7 @@ async fn visitors_writing_on_a_get_and_leaving_the_site_are_listed() {
         .filter_map(|(_, a)| match a.who {
             Who::Member(right) => Some((a.path, right)),
             Who::Person(_) | Who::Staff | Who::Anyone | Who::Visitor(_) => None,
-            Who::MaybeMember(_) | Who::Key => None,
+            Who::MaybeMember(_) | Who::Key | Who::Machine => None,
         })
         .collect();
     assert_eq!(customers, [] as [(&str, &str); 0]);
@@ -190,12 +190,15 @@ async fn visitors_writing_on_a_get_and_leaving_the_site_are_listed() {
     assert_eq!(failed, Some(Who::Person(&["outbox:retry"])));
     // Anyone's addresses are the pages, which `h0_safety` lists one by one,
     // and these texts of the shared program for the public side.
+    // The fleet module's demo door is no text: it sends a visitor on.
     let anyone = all.iter().filter(|(_, a)| a.who == Who::Anyone);
     let (pages, texts): (Vec<_>, Vec<_>) = anyone.partition(|(_, a)| a.page.is_some());
     assert_eq!(pages.len(), t.state.modules.public_pages().len());
     let texts: Vec<_> = texts.iter().map(|(owner, a)| (*owner, a.path)).collect();
     let ours = ["/robots.txt", "/rss.xml", "/sitemap.xml", "/whats-new"];
-    assert_eq!(texts, ours.map(|path| ("public", path)));
+    let mut expected = ours.map(|path| ("public", path)).to_vec();
+    expected.push(("fleet", "/demo/{trade}"));
+    assert_eq!(texts, expected);
     let writes: Vec<(&str, &[&str])> = all
         .iter()
         .filter(|(_, a)| !a.writes_on_get().is_empty())
@@ -208,7 +211,7 @@ async fn visitors_writing_on_a_get_and_leaving_the_site_are_listed() {
         .filter(|(_, a)| a.leaves_site)
         .map(|(_, a)| a.path)
         .collect();
-    assert_eq!(leaves, ["/plans/{slug}/buy", "/d/{tag}"]);
+    assert_eq!(leaves, ["/plans/{slug}/buy", "/d/{tag}", "/demo/{trade}"]);
 }
 
 #[tokio::test]
@@ -2320,6 +2323,107 @@ async fn a_customers_address_that_writes_on_a_get_stops_the_start() {
     let built = build_app_with(Config::minimal(dir.path()), all, Default::default()).await;
     let said = format!("{:#}", built.err().expect("the start is refused"));
     assert!(said.contains("writes nothing on a GET"), "{said}");
+}
+
+/// A machine's address that does what the header `x-do` says.
+struct Machines(Asks);
+
+#[async_trait]
+impl Address for Machines {
+    fn path(&self) -> &'static str {
+        "/v1/theirs/machine"
+    }
+    fn who(&self) -> Who {
+        Who::Machine
+    }
+    fn method(&self) -> Asks {
+        self.0
+    }
+    fn takes(&self) -> Takes {
+        match self.0 {
+            Asks::Get => Takes::Nothing,
+            _ => Takes::Bytes(16),
+        }
+    }
+    async fn answer(&self, req: karb_core::sdk::Request) -> Result<Answer, Refuse> {
+        match req.header("x-do").unwrap_or("") {
+            "data" => Ok(Answer::Data {
+                status: 200,
+                body: json!({}),
+            }),
+            "fail" => Err(Refuse::Failed("the disk".into())),
+            "said" => Err(Refuse::Said {
+                status: 418,
+                code: "which",
+                text: "why".into(),
+            }),
+            "full" => Err(Refuse::Full(std::time::Duration::from_secs(9))),
+            "run" => {
+                req.run("theirs.see", json!({})).await?;
+                Ok(Answer::Data {
+                    status: 200,
+                    body: json!({}),
+                })
+            }
+            _ => {
+                req.bytes()?;
+                Err(Refuse::NotFound)
+            }
+        }
+    }
+}
+
+struct Machined(Asks);
+
+impl Module for Machined {
+    fn manifest(&self) -> &'static str {
+        "id = \"machined\"\nversion = \"0.1.0\"\nlabel = \"x\"\nkernel = \">=0.1\"\n"
+    }
+    fn register(&self, m: &mut ModuleBuilder) {
+        m.address(Machines(self.0));
+    }
+}
+
+#[tokio::test]
+async fn a_machine_is_told_nothing_but_its_data() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut all = modules();
+    all.push(Box::new(Machined(Asks::Post)));
+    let (app, _) = build_app_with(Config::minimal(dir.path()), all, Default::default())
+        .await
+        .unwrap();
+    let ask = async |what: &str, body: &'static str| {
+        let req = Request::post("/v1/theirs/machine?a=1&a=2")
+            .header("x-do", what)
+            .body(Body::from(body))
+            .unwrap();
+        let res = app.clone().oneshot(req).await.unwrap();
+        let (status, headers) = (res.status(), res.headers().clone());
+        let body = res.into_body().collect().await.unwrap().to_bytes();
+        let names: Vec<String> = headers.keys().map(ToString::to_string).collect();
+        (status, names, body.to_vec())
+    };
+    assert_eq!(ask("data", "").await.0, StatusCode::OK);
+    let refused = ask("", "").await;
+    assert_eq!(refused.0, StatusCode::UNAUTHORIZED);
+    assert!(refused.2.is_empty());
+    for what in ["said", "full", "run"] {
+        assert_eq!(ask(what, "").await, refused, "{what}");
+    }
+    assert_eq!(ask("", "more than sixteen bytes").await, refused);
+    let failed = ask("fail", "").await;
+    assert_eq!(failed.0, StatusCode::SERVICE_UNAVAILABLE);
+    assert!(failed.2.is_empty());
+}
+
+#[tokio::test]
+async fn a_machines_address_that_reads_stops_the_start() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut all = modules();
+    all.push(Box::new(Machined(Asks::Get)));
+    let built = build_app_with(Config::minimal(dir.path()), all, Default::default()).await;
+    let said = format!("{:#}", built.err().expect("the start is refused"));
+    assert!(said.contains("is for a machine"), "{said}");
 }
 
 /// A record holding what a customer wrote.

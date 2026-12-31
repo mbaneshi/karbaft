@@ -22,8 +22,7 @@ pub enum Who {
     /// given the customer's id ([`super::Request::member`]) and nothing else.
     /// A dashboard user's session is not a customer's.
     ///
-    /// A machine's key and a paired device are callers named for later; they
-    /// are not here.
+    /// A paired device is a caller named for later; it is not here.
     Member(&'static str),
     /// A page for a customer that says itself what a visitor gets (F, FD-87).
     /// Signed in: as [`Who::Member`], with the right. Signed out, or a site
@@ -31,6 +30,15 @@ pub enum Who {
     /// module answers its own page. Never kept by anyone, either way, and it
     /// alone may answer a page with 401.
     MaybeMember(&'static str),
+    /// A machine that signs its own request (F). The module checks the
+    /// signature itself, from the headers and the bytes; it runs no command and
+    /// writes its own unlogged tables only, by [`Request::write`]. A `POST`
+    /// under `/v1/` that takes bytes. Every refusal is one empty 401, and a
+    /// [`Refuse::Failed`] an empty 503: the server's doing, not the module's.
+    ///
+    /// [`Request::write`]: super::Request::write
+    /// [`Refuse::Failed`]: super::Refuse::Failed
+    Machine,
 }
 
 impl Who {
@@ -38,7 +46,7 @@ impl Who {
         match self {
             Who::Person(rights) => !rights.is_empty() && !rights.contains(&""),
             Who::Visitor(right) | Who::Member(right) | Who::MaybeMember(right) => !right.is_empty(),
-            Who::Staff | Who::Anyone | Who::Key => true,
+            Who::Staff | Who::Anyone | Who::Key | Who::Machine => true,
         }
     }
 }

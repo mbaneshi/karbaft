@@ -214,18 +214,30 @@ pub async fn build_app(config: Config) -> anyhow::Result<(Router, AppState)> {
 /// has `[control_room]`.
 pub fn modules(config: &Config) -> Vec<Box<dyn Module>> {
     match &config.control_room {
-        Some(_) => modules_of_a_room(&config.data_dir),
+        Some(_) => modules_checked_in_by(config, karb_modules::Outbound::new()),
         None => karb_modules::all(),
     }
+}
+
+/// [`modules`] of a control room whose check-ins are remembered in `outbound`.
+pub fn modules_checked_in_by(
+    config: &Config,
+    outbound: Arc<karb_modules::Outbound>,
+) -> Vec<Box<dyn Module>> {
+    let mut room = room(&config.data_dir);
+    room.outbound = outbound;
+    if let Some(cr) = &config.control_room {
+        room.polled = cr.hosts.iter().map(|h| h.id.clone()).collect();
+        let signer = crate::fleet::FileSigner::new(cr.signing_key_file.clone());
+        room.signer = Arc::new(signer);
+    }
+    karb_modules::all_with(Some(room))
 }
 
 /// The modules with the control room's parts, whatever the config says: what
 /// lists names and shapes asks for all of them.
 pub fn modules_of_a_room(data_dir: &std::path::Path) -> Vec<Box<dyn Module>> {
-    modules_with_probe(
-        data_dir,
-        Arc::new(karb_provider_fleet_http::Probe::default()),
-    )
+    karb_modules::all_with(Some(room(data_dir)))
 }
 
 /// [`modules_of_a_room`] whose check of the demos asks `probe`.
@@ -233,16 +245,27 @@ pub fn modules_with_probe(
     data_dir: &std::path::Path,
     probe: Arc<dyn crate::fleet::DemoProbe>,
 ) -> Vec<Box<dyn Module>> {
+    let mut room = room(data_dir);
+    room.probe = probe;
+    karb_modules::all_with(Some(room))
+}
+
+/// The room's parts with no config behind them: it polls no host and signs
+/// nothing.
+fn room(data_dir: &std::path::Path) -> karb_modules::Room {
     use crate::sample_site::{INTAKE_DISCARDED, LINE_AR, LINE_EN, LINE_FA, LINE_PT};
-    karb_modules::all_with(Some(karb_modules::Room {
+    karb_modules::Room {
         names: Arc::new(karb_provider_fleet_http::Dns),
         data_dir: data_dir.to_owned(),
-        probe,
+        probe: Arc::new(karb_provider_fleet_http::Probe::default()),
         sample: karb_modules::Sample {
             lines: &[LINE_FA, LINE_AR, LINE_EN, LINE_PT],
             intake_discarded: INTAKE_DISCARDED,
         },
-    }))
+        polled: Vec::new(),
+        outbound: karb_modules::Outbound::new(),
+        signer: Arc::new(karb_modules::NoSigner),
+    }
 }
 
 /// The control room's `fleet` module is on only where `[control_room]` is
