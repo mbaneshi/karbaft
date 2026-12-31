@@ -43,8 +43,8 @@ The numbers below are the starting numbers, counted on `dev` `67052936f`: the fi
 | Agent and brief | a consumer of the kernel: the agent loop | 5,131 | 76 | 23 |
 | Page builder and look | a shared program | 10,271 | 66 | 170 |
 | Visitor numbers | a shared program | 2,935 | 3 | 12 |
-| Members and plans | a shared program | 3,390 | 48 | 17 |
-| Sign-in and staff | a shared program | 2,193 | 37 | 49 |
+| Members and plans | a shared program | 3,366 | 53 | 17 |
+| Sign-in and staff | a shared program | 2,193 | 37 | 48 |
 | Files | a shared program; its disk adapter (487 lines) is `karb-provider-disk` beside `s3`, not counted here | 3,277 | 28 | 30 |
 | Languages | a shared program | 1,508 | 17 | 51 |
 | Notices and inbox | a shared program | 678 | 11 | 20 |
@@ -88,7 +88,7 @@ Proposed by F and 5. Each move still needs the founder's own yes.
 - **Agent and brief** `server/api/agent.rs`, `server/api/bot.rs`, `server/api/brief.rs`, `server/brief.rs`, `server/chat_files.rs`, `server/engine.rs`, `server/proactive.rs`, `core/bot_link.rs`, `core/changeset.rs`, `core/changeset_op.rs`, `server/api/changesets.rs`
 - **Page builder and look** `server/api/compositions.rs`, `server/api/theme.rs`, `server/brand.rs`, `server/forms.rs`, `server/action.rs`, `server/header_ui.rs`, `server/phone_ui.rs`, `server/pages_cli.rs`, `server/posts_source.rs`, `server/public.rs`, `server/render.rs`, `server/style.rs`, `server/tokens.rs`, `core/document.rs`, `core/document/`, `core/settings/layout.rs`, `core/settings/site.rs`, `core/site/`
 - **Visitor numbers** `server/carried.rs`, `server/analytics.rs`, `server/api/analytics.rs`, `server/api/bazdid.rs`, `server/bazdid/`
-- **Members and plans** `server/api/end_users.rs`, `server/api/plans.rs`, `server/end_users.rs`, `server/plans.rs`, `core/end_user.rs`, `core/plans.rs`
+- **Members and plans** `server/api/end_users.rs`, `server/end_users.rs`, `server/plans.rs`, `core/end_user.rs`, `core/plans.rs`
 - **Sign-in and staff** `server/api/auth.rs`, `server/api/colleagues.rs`, `server/colleagues.rs`, `server/phone_codes.rs`, `core/otp.rs`, `core/phone_signin.rs`, `core/staff.rs`
 - **Files** `server/api/storage.rs`, `server/storage.rs`, `core/storage/`, `core/storage_config.rs`
 - **Languages** `server/api/translations.rs`, `server/language.rs`, `server/translations_import.rs`, `server/translations_view.rs`, `core/base_lang.rs`, `core/portuguese.rs`, `core/settings/languages.rs`, `core/translation.rs`, `core/wording.rs`

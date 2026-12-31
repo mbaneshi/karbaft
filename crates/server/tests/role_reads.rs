@@ -169,7 +169,8 @@ fn built(request: &str) -> bool {
         && (cfg!(feature = "shop") || !request.starts_with("/entities/shop_"))
 }
 
-/// The paths of the `GET` routes declared in `src/api`.
+/// The paths of the `GET` routes declared in `src/api`, and of the lists of
+/// the plan program, which are addresses.
 fn declared() -> Vec<String> {
     let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/src/api");
     let mut out = Vec::new();
@@ -196,6 +197,9 @@ fn declared() -> Vec<String> {
             }
         }
     }
+    let plans = include_str!("../src/plans.rs").lines();
+    let own = plans.filter_map(|l| l.split_once("=> \"/v1")?.1.split_once('"'));
+    out.extend(own.map(|(path, _)| path.to_owned()));
     out.sort();
     out.dedup();
     out

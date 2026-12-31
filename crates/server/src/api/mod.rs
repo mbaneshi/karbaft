@@ -34,7 +34,6 @@ pub mod outbox;
 pub mod overview;
 #[cfg(feature = "mcp")]
 pub mod partial;
-pub mod plans;
 pub mod settings;
 pub mod site;
 pub mod storage;
@@ -69,7 +68,6 @@ const GROUPS: &[fn() -> Router<AppState>] = &[
     storage::routes,
     #[cfg(feature = "studio")]
     studio::routes,
-    plans::routes,
     end_users::routes,
     bot::routes,
     ai_usage::routes,
