@@ -1105,6 +1105,13 @@ async fn build_parts(
             ))
         };
     }
+    // A translation of a settings group is checked against the store, which
+    // is built once every group is registered.
+    let words = karb_core::translation::Store::default();
+    let handed = words.clone();
+    let translations = move |m: &mut ModuleBuilder, db: &SqlitePool| {
+        crate::translations_view::register(m, db, &handed)
+    };
     // The ones that are their commands alone, sorted by path.
     let built_in: Vec<Box<dyn Module>> = vec![
         Box::new(SiteModule),
@@ -1119,7 +1126,7 @@ async fn build_parts(
         part!("pay", pay),
         part!("plans", crate::plans::register),
         part!("jobs", crate::supervise::register),
-        part!("translations", crate::translations_view::register),
+        part!("translations", translations),
     ];
     let part = |m: &str| built_in.iter().any(|b| b.manifest() == m);
     let mut modules = modules;
@@ -1155,6 +1162,8 @@ async fn build_parts(
         registry.clone(),
         bus.clone(),
     ));
+    // Set once: nothing else holds the cell.
+    let _ = words.set((*settings).clone());
     // The intake starts in the Iranian lane; the site's own configuration says which it is.
     inbound.set_lane(config.lane.into());
     inbound.set_sink(Arc::new(crate::inbound_work::JobSink::new(

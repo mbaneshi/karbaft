@@ -373,6 +373,22 @@ impl SettingsStore {
         }
     }
 
+    /// The default of a registered group, as stored JSON.
+    pub(crate) fn default_of(&self, group: &str) -> Option<Value> {
+        self.registry.entry(group).map(|e| e.default.clone())
+    }
+
+    /// What `value` breaks of a registered group's schema, one line each.
+    pub(crate) fn schema_problems(&self, group: &str, value: &Value) -> Vec<String> {
+        let Some(e) = self.registry.entry(group) else {
+            return Vec::new();
+        };
+        crate::validate::schema_errors(&e.validator, value)
+            .into_iter()
+            .map(|(p, _, m)| format!("{p}: {m}"))
+            .collect()
+    }
+
     /// [`base_lang_in`] on a pooled connection.
     pub async fn base_lang(&self) -> anyhow::Result<Lang> {
         base_lang_in(&mut *self.pool.acquire().await?).await

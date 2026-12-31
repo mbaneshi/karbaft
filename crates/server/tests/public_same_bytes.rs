@@ -273,7 +273,7 @@ async fn run(state: &AppState, command: &str, input: Value) {
 /// Every text of the target in English: its base text with `EN ` before it.
 async fn translate(state: &AppState, target_type: &str, id: &str) {
     let mut conn = state.pool.acquire().await.unwrap();
-    let base = translation::base_fields(&mut conn, target_type, id).await;
+    let base = translation::base_fields(&state.settings, &mut conn, target_type, id).await;
     drop(conn);
     let base = base.unwrap().into_iter();
     let fields: serde_json::Map<String, Value> = base

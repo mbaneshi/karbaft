@@ -42,7 +42,7 @@ async fn read(
         .acquire()
         .await
         .map_err(|e| Problem::internal(&e.into()))?;
-    match view(&mut conn, &target_type, &id, lang).await {
+    match view(&state.settings, &mut conn, &target_type, &id, lang).await {
         Ok(v) => Ok(Json(json!(v))),
         Err(CommandError::EntityNotFound) => Err(Problem::entity_not_found()),
         Err(CommandError::Invalid(_)) => Err(Problem::invalid_field(

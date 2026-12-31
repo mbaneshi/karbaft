@@ -6,8 +6,10 @@ use karb_core::events::Bus;
 use karb_core::module::{Capabilities, ModuleRegistry};
 use karb_core::policy::RolePolicy;
 use karb_core::settings::Registry;
+use karb_core::settings::{SettingsStore, site::SiteSettings};
+use karb_core::site::ChromeSettings;
 use karb_core::site::SiteModule;
-use karb_core::translation::{DeleteTranslation, SetTranslation};
+use karb_core::translation::{DeleteTranslation, SetTranslation, Store};
 use serde_json::{Value, json};
 use std::sync::Arc;
 
@@ -38,11 +40,14 @@ async fn setup(enabled: &str) -> T {
     .await
     .unwrap();
     let mut commands = Commands::new(Arc::new(RolePolicy));
+    let mut registry = Registry::new();
+    registry.register::<SiteSettings>();
+    registry.register::<ChromeSettings>();
     ModuleRegistry::build(
         vec![Box::new(SiteModule)],
         vec![],
         pool.clone(),
-        &mut Registry::new(),
+        &mut registry,
         &mut commands,
         &Capabilities::default(),
         Arc::new(karb_core::clock::SystemClock),
@@ -51,7 +56,13 @@ async fn setup(enabled: &str) -> T {
     )
     .await
     .unwrap();
-    commands.register(SetTranslation::new(pool.clone()));
+    let store = Store::default();
+    let _ = store.set(SettingsStore::new(
+        pool.clone(),
+        Arc::new(registry),
+        Bus::new(),
+    ));
+    commands.register(SetTranslation::new(pool.clone(), store));
     commands.register(DeleteTranslation::new(pool.clone()));
     sqlx::query(
         r#"INSERT INTO settings ("group", value, version, updated_by, updated_at)
