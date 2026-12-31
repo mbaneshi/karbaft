@@ -2,6 +2,10 @@
 
 Newest first. Read by session 5. Its place is `claude/door-asks`; it stands here until the window (`claude/door-asks-window`) has been taken in there without a merge commit.
 
+## 31 December 2026, 20:55 UTC
+
+**For CI throughput, the folder this queue loop runs from:** `git hash-object scripts/check-share` = `9c09337cac60638eb88f89a7a56547fbcd61eb0f`; `git rev-parse --short=9 HEAD` = `d6a3615b0`. Besides: `scripts/check-queue` = `eefd2a57433983f9249fa0b07af082b63559afc8`; tracked files changed: 0.
+
 ## 31 December 2026, 18:58 UTC
 
 **The door, final: `claude/door-asks` `5acc6bf00`, #1550, on dev f3c92dfe8, no conflict.** Clippy, join-current, core whole, the server's tests around it and the dashboard whole are green. 15's sentence stands in `docs/door-asks.md` and in the pull request; point 4 below said it wrong. Two things for whoever reads it: `Commands::reads(name)` is new beside `autonomy(name)` (F has not seen it), and one line of `kernel_invariants.rs` lets the person confirm.
