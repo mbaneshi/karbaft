@@ -66,3 +66,13 @@ for (const lang of ['fa', 'en', 'pt'])
 		await page.waitForLoadState('load');
 		await expect.poll(() => words.asked()).toEqual(ASKS[lang]);
 	});
+
+test('the page’s head asks for its font without waiting for the program', async ({ page, external }) => {
+	void external;
+	await page.route('**/_app/immutable/entry/*.js', (r) => r.abort());
+	const asked: string[] = [];
+	page.on('request', (r) => asked.push(new URL(r.url()).pathname));
+	await page.goto('/admin/shop/orders');
+	await page.waitForLoadState('load');
+	await expect.poll(() => asked).toContain('/admin/fonts/Vazirmatn.woff2');
+});
