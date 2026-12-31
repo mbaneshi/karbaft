@@ -10,7 +10,7 @@
 //! finding in the message is one of this file's fixed sentences, chosen by
 //! the audit's flags: no text from the looked-at site is stored or sent.
 
-use crate::outreach::{SQL_BUSINESS, create_draft, fetch, no_visitors, other};
+use crate::outreach::{create_draft, no_visitors};
 use crate::rows;
 use crate::said_no::business_said_no;
 use crate::{
@@ -20,8 +20,8 @@ use crate::{
 use chrono::{DateTime, Duration, Utc};
 use karb_core::sdk::to_db;
 use karb_core::sdk::{
-    Autonomy, Command, CommandError, Ctx, Db, Entity, FieldErrors, Find, Records, SqliteConnection,
-    Tx, Value, async_trait, json, sqlx,
+    Autonomy, Command, CommandError, Ctx, Db, Entity, FieldErrors, Find, Records, Tx, Value,
+    async_trait, json,
 };
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -617,39 +617,41 @@ async fn stamp_first_draft(
     Ok(())
 }
 
+/// The newest look at the business's site, if there was one.
+pub(crate) async fn newest_look(
+    records: &mut Records<'_>,
+    business: &str,
+) -> Result<Option<Value>, CommandError> {
+    let newest = Find::all()
+        .eq("business", business)
+        .order_by("checked_at")
+        .descending()
+        .limit(1);
+    let row = records.find(SiteAudit::TYPE, &newest).await?.pop();
+    row.map(|mut row| rows::data(&mut row)).transpose()
+}
+
 /// What the newest look says is the heaviest thing missing on the business's
 /// site, if that look still speaks for it; else why it does not.
-async fn latest_finding(
-    conn: &mut SqliteConnection,
-    business: &str,
+fn latest_finding(
+    look: Option<&Value>,
     website: &str,
     now: DateTime<Utc>,
-) -> Result<Result<Option<&'static str>, &'static str>, CommandError> {
-    let look: Option<(String,)> = sqlx::query_as(
-        "SELECT data FROM crm_crm_site_audit WHERE json_extract(data, '$.business') = ?
-         ORDER BY json_extract(data, '$.checked_at') DESC, created_at DESC LIMIT 1",
-    )
-    .bind(business)
-    .fetch_optional(conn)
-    .await
-    .map_err(other)?;
-    let Some((look,)) = look else {
-        return Ok(Err("look_stale"));
-    };
-    let look: Value = serde_json::from_str(&look).map_err(other)?;
+) -> Result<Option<&'static str>, &'static str> {
+    let look = look.ok_or("look_stale")?;
     if !fresh(look["checked_at"].as_str().unwrap_or(""), now) {
-        return Ok(Err("look_stale"));
+        return Err("look_stale");
     }
     let flag = |k: &str| look[k] == json!(true);
-    Ok(Ok(if look["status"] == json!(AuditStatus::NoSite) {
+    Ok(if look["status"] == json!(AuditStatus::NoSite) {
         if !website.is_empty() {
-            return Ok(Err("site_changed"));
+            return Err("site_changed");
         }
         Some("no_site")
     } else {
         let looked_at = look["site"].as_str().unwrap_or("");
         if website.is_empty() || !is_front_page(website) || domain_key(website) != looked_at {
-            return Ok(Err("site_changed"));
+            return Err("site_changed");
         }
         findings(
             flag("mobile"),
@@ -659,63 +661,59 @@ async fn latest_finding(
         )
         .first()
         .map(|(code, _)| *code)
-    }))
+    })
 }
 
 /// The sentence a message may say about the site today, if any.
 pub(crate) async fn current_sentence(
-    conn: &mut SqliteConnection,
+    records: &mut Records<'_>,
     business: &str,
     website: &str,
     now: DateTime<Utc>,
 ) -> Result<Option<&'static str>, CommandError> {
-    let code = latest_finding(conn, business, website.trim(), now).await?;
+    let look = newest_look(records, business).await?;
+    let code = latest_finding(look.as_ref(), website.trim(), now);
     Ok(code.ok().flatten().and_then(sentence))
 }
 
-/// Why a waiting message that carries a finding may no longer be approved,
-/// read again at approval: the business or the look may have changed since.
-/// `None` when the draft is not the client loop's and holds no finding.
-pub(crate) async fn finding_refusal(
-    conn: &mut SqliteConnection,
-    business: &str,
-    reason: &str,
-    body: &str,
-    now: DateTime<Utc>,
-) -> Result<Option<&'static str>, CommandError> {
+/// The findings a message says, or `None` when it is not the client loop's
+/// and says none: then no look is asked.
+pub(crate) fn findings_said(reason: &str, body: &str) -> Option<Vec<&'static str>> {
     let said: Vec<&str> = FINDING_CODES
         .into_iter()
         .filter(|code| sentence(code).is_some_and(|s| body.contains(s)))
         .collect();
-    if reason != PROSPECT_REASON && said.is_empty() {
-        return Ok(None);
-    }
-    let (biz, _) = fetch(conn, SQL_BUSINESS, business)
-        .await?
-        .ok_or(CommandError::EntityNotFound)?;
-    if biz["verification"] == json!(Verification::Rejected) {
-        return Ok(Some("business_rejected"));
-    }
-    let website = biz["website"].as_str().unwrap_or("").trim();
-    let current = match latest_finding(conn, business, website, now).await? {
+    (reason == PROSPECT_REASON || !said.is_empty()).then_some(said)
+}
+
+/// Why a waiting message that says these findings may no longer be approved:
+/// the business or the look may have changed since it was written.
+pub(crate) fn finding_refusal(
+    said: &[&str],
+    business: &Value,
+    look: Option<&Value>,
+    now: DateTime<Utc>,
+) -> Option<&'static str> {
+    let website = business["website"].as_str().unwrap_or("").trim();
+    let current = match latest_finding(look, website, now) {
         Ok(current) => current,
-        Err(code) => return Ok(Some(code)),
+        Err(code) => return Some(code),
     };
     let holds = current.is_some() && said.iter().all(|code| Some(*code) == current);
-    Ok((!holds).then_some("finding_changed"))
+    (!holds).then_some("finding_changed")
 }
 
 /// The address the approval card links to for a draft that carries a
 /// finding: the business's website, only as a web address.
 pub(crate) async fn finding_site(
-    conn: &mut SqliteConnection,
+    records: &mut Records<'_>,
     business: &str,
     reason: &str,
 ) -> Result<Option<String>, CommandError> {
     if reason != PROSPECT_REASON {
         return Ok(None);
     }
-    let Some((biz, _)) = fetch(conn, SQL_BUSINESS, business).await? else {
+    let Some((biz, _)) = rows::record(records, Business::TYPE, business).await? else {
         return Ok(None);
     };
     Ok(web_address(biz["website"].as_str().unwrap_or("")))

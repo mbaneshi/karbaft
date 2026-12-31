@@ -9,12 +9,12 @@
 //! when there is nothing to put in it.
 
 use crate::assess::choose;
-use crate::outreach::{SQL_BUSINESS, SQL_OPPORTUNITY, activity, fetch};
+use crate::outreach::activity;
 use crate::payments::person;
 use crate::prospect::current_sentence;
 use crate::rows;
 use crate::said_no::business_said_no;
-use crate::{Activity, GrowthAsset, NextStep, Opportunity, Verification};
+use crate::{Activity, Business, GrowthAsset, NextStep, Opportunity, Verification};
 use chrono::{DateTime, Utc};
 use karb_core::sdk::to_db;
 use karb_core::sdk::{
@@ -48,21 +48,30 @@ async fn contacted(records: &mut Records<'_>, business: &str) -> Result<bool, Co
     Ok(false)
 }
 
-/// Why this deal gets no box. A "no" comes first.
+/// Why this deal gets no box, before its contacts are looked at. A "no" comes
+/// first.
 async fn closed_to_contact(
     conn: &mut SqliteConnection,
     deal: &Value,
     business: &str,
     biz: &Value,
-    contacted: bool,
 ) -> Result<Option<&'static str>, CommandError> {
-    if business_said_no(&mut *conn, business).await? {
+    if business_said_no(conn, business).await? {
         return Ok(Some("do_not_contact"));
     }
     if biz["verification"] == json!(Verification::Rejected) || deal["stage"] == "lost" {
         return Ok(Some("business_rejected"));
     }
-    if contacted {
+    Ok(None)
+}
+
+/// Asked only where [`closed_to_contact`] says nothing.
+async fn contacted_or_no_step(
+    records: &mut Records<'_>,
+    deal: &Value,
+    business: &str,
+) -> Result<Option<&'static str>, CommandError> {
+    if contacted(records, business).await? {
         return Ok(Some("already_contacted"));
     }
     let step = deal["next_step"].as_str().unwrap_or("none");
@@ -128,14 +137,14 @@ fn fill(template: &str, business: &str, finding: Option<&str>, sample: Option<&s
 
 /// The deal, its business id and the business.
 async fn read(
-    conn: &mut SqliteConnection,
+    records: &mut Records<'_>,
     opportunity: &str,
 ) -> Result<(Value, i64, String, Value), CommandError> {
-    let (deal, version) = fetch(conn, SQL_OPPORTUNITY, opportunity)
+    let (deal, version) = rows::record(records, Opportunity::TYPE, opportunity)
         .await?
         .ok_or(CommandError::EntityNotFound)?;
     let business = deal["business"].as_str().unwrap_or("").to_owned();
-    let (biz, _) = fetch(conn, SQL_BUSINESS, &business)
+    let (biz, _) = rows::record(records, Business::TYPE, &business)
         .await?
         .ok_or(CommandError::EntityNotFound)?;
     Ok((deal, version, business, biz))
@@ -162,9 +171,11 @@ impl Command for Prepare {
     async fn execute(&self, ctx: &Ctx, input: PrepareInput) -> Result<Value, CommandError> {
         person(ctx, Self::NAME)?;
         let mut snapshot = self.db.read().await?;
-        let (deal, _, business, biz) = read(snapshot.conn(), &input.opportunity).await?;
-        let contacted = contacted(&mut snapshot.records(), &business).await?;
-        let closed = closed_to_contact(snapshot.conn(), &deal, &business, &biz, contacted).await?;
+        let (deal, _, business, biz) = read(&mut snapshot.records(), &input.opportunity).await?;
+        let mut closed = closed_to_contact(snapshot.conn(), &deal, &business, &biz).await?;
+        if closed.is_none() {
+            closed = contacted_or_no_step(&mut snapshot.records(), &deal, &business).await?;
+        }
         if let Some(code) = closed {
             return Ok(json!({"refused": code}));
         }
@@ -185,7 +196,7 @@ impl Command for Prepare {
         };
         let website = biz["website"].as_str().unwrap_or("");
         let finding =
-            current_sentence(snapshot.conn(), &business, website, ctx.clock.now()).await?;
+            current_sentence(&mut snapshot.records(), &business, website, ctx.clock.now()).await?;
         let text = fill(
             &template,
             biz["name"].as_str().unwrap_or(""),
@@ -266,9 +277,11 @@ impl Command for Sent {
         }
         let next = to_db(at.with_timezone(&Utc));
         let mut tx = self.db.write(Self::NAME).await?;
-        let (deal, _, business, biz) = read(tx.conn(), &input.opportunity).await?;
-        let contacted = contacted(&mut tx.records(), &business).await?;
-        let closed = closed_to_contact(tx.conn(), &deal, &business, &biz, contacted).await?;
+        let (deal, _, business, biz) = read(&mut tx.records(), &input.opportunity).await?;
+        let mut closed = closed_to_contact(tx.conn(), &deal, &business, &biz).await?;
+        if closed.is_none() {
+            closed = contacted_or_no_step(&mut tx.records(), &deal, &business).await?;
+        }
         if let Some(code) = closed {
             return Ok(json!({"refused": code}));
         }

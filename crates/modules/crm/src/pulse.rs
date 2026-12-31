@@ -436,7 +436,7 @@ pub(crate) async fn draft_one(
             REFERRAL_REASON,
         ),
     };
-    if tag.is_empty() || usable_asset(tx.conn(), tag).await?.is_none() {
+    if tag.is_empty() || usable_asset(&mut tx.records(), tag).await?.is_none() {
         return no(missing);
     }
     // A contact who has since lost the number or id of the channel: no

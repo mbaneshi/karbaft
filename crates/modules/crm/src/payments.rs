@@ -8,7 +8,8 @@
 //! no contact data, and a deal that holds one, voided or not, is not deleted
 //! (`Opportunity::HELD_BY`).
 
-use crate::outreach::{SQL_OPPORTUNITY, fetch, no_visitors};
+use crate::outreach::no_visitors;
+use crate::rows;
 use crate::{CUSTOMER_STAGES, Opportunity};
 use karb_core::sdk::to_db;
 use karb_core::sdk::{
@@ -105,7 +106,7 @@ impl Command for RecordPayment {
         {
             return refused("currency_closed");
         }
-        let found = fetch(tx.conn(), SQL_OPPORTUNITY, &input.opportunity).await?;
+        let found = rows::record(&mut tx.records(), Opportunity::TYPE, &input.opportunity).await?;
         let Some((mut data, version)) = found else {
             return Err(CommandError::EntityNotFound);
         };
