@@ -1,3 +1,4 @@
+// @ts-nocheck -- a Node build helper; the dashboard tsconfig has no Node types.
 import { mkdirSync, writeFileSync } from 'node:fs';
 
 /**

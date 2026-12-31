@@ -1,3 +1,4 @@
+// @ts-nocheck -- runs in Node, and reads the build's own list.
 import { readFileSync } from 'node:fs';
 import { gzipSync } from 'node:zlib';
 import { expect, open, quiet, test } from './fixtures';
