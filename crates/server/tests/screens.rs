@@ -160,6 +160,20 @@ fn without_words(root: &Value) -> (Value, bool) {
 }
 
 /// The keys of `header` and `states`, and `shape`: nothing unknown gets in.
+/// The address gives a read its range, so a document never writes it: one
+/// source, not two.
+fn no_range_in_where(file: &str, node: &Value) {
+    for key in ["from", "to"] {
+        assert!(
+            node["bind"]["where"].get(key).is_none(),
+            "{file}: {key} comes from the address, not from a bind"
+        );
+    }
+    for child in node["children"].as_array().into_iter().flatten() {
+        no_range_in_where(file, child);
+    }
+}
+
 fn trial_keys(file: &str, doc: &Value) {
     let only = |at: &str, v: &Value, known: &[&str]| {
         let object = v
@@ -194,8 +208,11 @@ fn every_screen_document_passes_check_view() {
     assert_eq!(
         found,
         [
+            "bazdid-clicks",
+            "bazdid-devices",
             "bazdid-live",
             "bazdid-overview",
+            "bazdid-pages",
             "bazdid-sources",
             "daftar-table",
             "operator-home"
@@ -214,6 +231,7 @@ fn every_screen_document_passes_check_view() {
         // `shape`, `header` and `states` are read by the dashboard only; until
         // the kernel checks them, at least their keys are closed here.
         trial_keys(&file, doc);
+        no_range_in_where(&file, &doc["root"]);
         keys.retain(|k| !["follow", "header", "shape", "states"].contains(k));
         assert_eq!(keys, ["arguments", "root", "screen"], "{file}: its keys");
         assert_eq!(

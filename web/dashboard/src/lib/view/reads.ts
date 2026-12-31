@@ -38,6 +38,8 @@ export interface ReadState {
 
 /** What list-detail, data-table and entity-form take from a records read. */
 export interface RecordsSource {
+	/** The gallery's sample records: nothing they do reaches a server. */
+	sample?: boolean;
 	entity: EntityDescription;
 	load: ListLoader;
 	pageSize?: number;

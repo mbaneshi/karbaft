@@ -1,0 +1,95 @@
+{
+	"shape": 1,
+	"screen": "bazdid-devices",
+	"arguments": {
+		"classesCaption": {
+			"node": "classes",
+			"prop": "caption",
+			"example": "از ۱ آذر تا ۷ آذر"
+		},
+		"osCaption": {
+			"node": "os",
+			"prop": "caption",
+			"example": "از ۱ آذر تا ۷ آذر"
+		},
+		"browsersCaption": {
+			"node": "browsers",
+			"prop": "caption",
+			"example": "از ۱ آذر تا ۷ آذر"
+		},
+		"screensCaption": {
+			"node": "screens",
+			"prop": "caption",
+			"example": "از ۱ آذر تا ۷ آذر"
+		}
+	},
+	"root": {
+		"id": "",
+		"type": "view",
+		"props": {},
+		"children": [
+			{
+				"id": "devices",
+				"type": "view-grid",
+				"props": {
+					"min": "chart",
+					"gap": "l"
+				},
+				"children": [
+					{
+						"id": "classes",
+						"type": "report-panel",
+						"props": {
+							"title": "text:deviceClasses",
+							"data": "{{item.classes}}",
+							"emptyTitle": "text:emptyTitle",
+							"emptyText": "text:emptyWhy"
+						},
+						"bind": {
+							"from": "bazdid.devices"
+						}
+					},
+					{
+						"id": "os",
+						"type": "report-panel",
+						"props": {
+							"title": "text:os",
+							"data": "{{item.os}}",
+							"emptyTitle": "text:emptyTitle",
+							"emptyText": "text:emptyWhy"
+						},
+						"bind": {
+							"from": "bazdid.devices"
+						}
+					},
+					{
+						"id": "browsers",
+						"type": "report-panel",
+						"props": {
+							"title": "text:browsers",
+							"data": "{{item.browsers}}",
+							"emptyTitle": "text:emptyTitle",
+							"emptyText": "text:emptyWhy"
+						},
+						"bind": {
+							"from": "bazdid.devices"
+						}
+					},
+					{
+						"id": "screens",
+						"type": "report-panel",
+						"props": {
+							"title": "text:screens",
+							"data": "{{item.screens}}",
+							"emptyTitle": "text:emptyTitle",
+							"emptyText": "text:emptyWhy"
+						},
+						"bind": {
+							"from": "bazdid.devices"
+						}
+					}
+				]
+			}
+		]
+	}
+}

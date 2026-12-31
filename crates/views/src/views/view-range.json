@@ -1,0 +1,63 @@
+{
+  "type": "view-range",
+  "label": "بازهٔ تاریخ",
+  "hint": "",
+  "description": "One date range for a screen: a preset or a range of days, kept in the address; with compare, a switch for the previous period.",
+  "group": "layout",
+  "schema": {
+    "type": "object",
+    "x-order": [
+      "label",
+      "compare"
+    ],
+    "required": [
+      "label"
+    ],
+    "additionalProperties": false,
+    "properties": {
+      "label": {
+        "type": "string",
+        "x-label": "نام بازه"
+      },
+      "compare": {
+        "default": false,
+        "type": "boolean",
+        "x-label": "مقایسه با دورهٔ قبل"
+      }
+    }
+  },
+  "variants": [
+    {
+      "id": "range",
+      "label": "بازهٔ تاریخ",
+      "hint": "",
+      "description": ""
+    }
+  ],
+  "accepts": "nothing",
+  "fixtures": [
+    {
+      "id": "compare",
+      "label": "با مقایسه",
+      "node": {
+        "id": "range",
+        "type": "view-range",
+        "props": {
+          "label": "بازه",
+          "compare": true
+        }
+      }
+    },
+    {
+      "id": "plain",
+      "label": "بدون مقایسه",
+      "node": {
+        "id": "plain",
+        "type": "view-range",
+        "props": {
+          "label": "بازه"
+        }
+      }
+    }
+  ]
+}

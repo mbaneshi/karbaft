@@ -152,6 +152,7 @@ fn fits(prop: &str, field: &str) -> Offer {
     Offer {
         facts: [(prop.to_owned(), vec![field.to_owned()])].into(),
         read: None,
+        ..Offer::default()
     }
 }
 
@@ -695,6 +696,7 @@ fn an_offer_names_fact_props_and_declared_fields() {
     let none = Offer {
         facts: [("value".to_owned(), vec![])].into(),
         read: None,
+        ..Offer::default()
     };
     refused("t", "test-bare", none);
     assert!(view::offered("test-closed").is_none());
@@ -974,4 +976,55 @@ fn a_view_that_reads_any_takes_one_answer_reads_and_the_assistant_only_its_offer
         .find(|(d, _)| d.type_ == "any-card");
     assert_eq!(shown.unwrap().0.reads.as_deref(), Some("any.totals"));
     view::remove("any");
+}
+
+#[test]
+fn the_offer_may_hold_the_assistant_to_some_values_of_a_prop() {
+    let decl = json!({
+        "type": "narrow-grid", "label": "g", "hint": "", "description": "g",
+        "group": "layout", "accepts": "nothing",
+        "fixtures": [{"id": "g", "label": "g", "node": {"id": "g", "type": "narrow-grid", "props": {}}}],
+        "variants": [{"id": "g", "label": "g", "hint": "", "description": ""}],
+        "schema": {"type": "object", "additionalProperties": false, "properties": {
+            "min": {"type": "string", "enum": ["card", "figure", "wide"], "x-labels": ["a", "b", "c"]}
+        }}
+    });
+    view::register("narrow", serde_json::from_value(decl).unwrap()).unwrap();
+    let only = |values: Value| -> Offer {
+        serde_json::from_value(json!({"only": {"min": values}})).unwrap()
+    };
+    assert!(view::offer("narrow", "narrow-grid", only(json!(["huge"]))).is_err());
+    view::offer("narrow", "narrow-grid", only(json!(["card", "wide"]))).unwrap();
+
+    let shown = view::offers()
+        .into_iter()
+        .find(|(d, _)| d.type_ == "narrow-grid")
+        .unwrap()
+        .0;
+    assert_eq!(
+        shown.schema["properties"]["min"]["enum"],
+        json!(["card", "wide"])
+    );
+    assert_eq!(
+        shown.schema["properties"]["min"]["x-labels"],
+        json!(["a", "c"])
+    );
+
+    let tree = |min: &str| -> Node {
+        serde_json::from_value(json!({"id": "", "type": "view", "props": {}, "children": [
+            {"id": "g", "type": "narrow-grid", "props": {"min": min}}
+        ]}))
+        .unwrap()
+    };
+    assert_eq!(view::check_view(&tree("figure"), Writer::Person), vec![]);
+    assert_eq!(
+        view::check_view(&tree("figure"), Writer::Assistant),
+        vec![("/view/children/0/props/min".to_owned(), "enum".to_owned())]
+    );
+    assert_eq!(view::check_view(&tree("wide"), Writer::Assistant), vec![]);
+    // Chosen, not met by chance: a tree in which a person took a value the
+    // assistant is not offered stays refused to the assistant as a whole, at
+    // that prop, whatever else it changed. Not for good: the day a person's
+    // document reaches the assistant, the rule becomes "don't make worse what
+    // was there".
 }

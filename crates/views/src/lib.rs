@@ -11,7 +11,7 @@ use std::collections::BTreeMap;
 use std::sync::{Mutex, PoisonError};
 
 /// `(type, Definition)`, leaves before the layout views that hold them.
-pub const DEFINITIONS: [(&str, &str); 18] = [
+pub const DEFINITIONS: [(&str, &str); 19] = [
     ("stat-card", include_str!("views/stat-card.json")),
     ("report-panel", include_str!("views/report-panel.json")),
     ("list-detail", include_str!("views/list-detail.json")),
@@ -30,6 +30,7 @@ pub const DEFINITIONS: [(&str, &str); 18] = [
     ("view-tabs", include_str!("views/view-tabs.json")),
     ("follow-status", include_str!("views/follow-status.json")),
     ("view-footnote", include_str!("views/view-footnote.json")),
+    ("view-range", include_str!("views/view-range.json")),
 ];
 
 /// What the assistant may place in an answer's view (stage 6b-3): each view
@@ -37,7 +38,7 @@ pub const DEFINITIONS: [(&str, &str); 18] = [
 pub const ASSISTANT: &str = include_str!("views_assistant.json");
 
 /// The dashboard reads, as `(owner, read)`: the owner is the name's prefix.
-pub fn reads() -> [(&'static str, ReadDecl); 9] {
+pub fn reads() -> [(&'static str, ReadDecl); 12] {
     [
         (
             "bazdid",
@@ -62,7 +63,43 @@ pub fn reads() -> [(&'static str, ReadDecl); 9] {
                     "trend",
                 ],
                 route: "GET /v1/bazdid/overview",
-                permission: "signed in",
+                permission: "analytics:read",
+            },
+        ),
+        (
+            "bazdid",
+            ReadDecl {
+                name: "bazdid.pages",
+                label: "صفحه‌های پربازدید",
+                shape: Shape::Scalar,
+                filters: &["from", "to"],
+                fields: &["rows", "more"],
+                route: "GET /v1/bazdid/pages",
+                permission: "analytics:read",
+            },
+        ),
+        (
+            "bazdid",
+            ReadDecl {
+                name: "bazdid.clicks",
+                label: "کلیک‌های ثبت‌شده",
+                shape: Shape::Scalar,
+                filters: &["from", "to"],
+                fields: &["rows", "more"],
+                route: "GET /v1/bazdid/clicks",
+                permission: "analytics:read",
+            },
+        ),
+        (
+            "bazdid",
+            ReadDecl {
+                name: "bazdid.devices",
+                label: "دستگاه‌های بازدید",
+                shape: Shape::Scalar,
+                filters: &["from", "to"],
+                fields: &["classes", "os", "browsers", "screens"],
+                route: "GET /v1/bazdid/devices",
+                permission: "analytics:read",
             },
         ),
         (
@@ -86,7 +123,7 @@ pub fn reads() -> [(&'static str, ReadDecl); 9] {
                 filters: &[],
                 fields: &["visitors", "last_seen", "at", "pages"],
                 route: "GET /v1/bazdid/live",
-                permission: "signed in",
+                permission: "analytics:read",
             },
         ),
         (

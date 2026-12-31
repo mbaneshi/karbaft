@@ -2,6 +2,38 @@
   "reads": [
     {
       "fields": [
+        "rows",
+        "more"
+      ],
+      "filters": [
+        "from",
+        "to"
+      ],
+      "label": "کلیک‌های ثبت‌شده",
+      "name": "bazdid.clicks",
+      "permission": "analytics:read",
+      "route": "GET /v1/bazdid/clicks",
+      "shape": "scalar"
+    },
+    {
+      "fields": [
+        "classes",
+        "os",
+        "browsers",
+        "screens"
+      ],
+      "filters": [
+        "from",
+        "to"
+      ],
+      "label": "دستگاه‌های بازدید",
+      "name": "bazdid.devices",
+      "permission": "analytics:read",
+      "route": "GET /v1/bazdid/devices",
+      "shape": "scalar"
+    },
+    {
+      "fields": [
         "visitors",
         "last_seen",
         "at",
@@ -10,7 +42,7 @@
       "filters": [],
       "label": "بازدیدکنندگان هم‌اکنون",
       "name": "bazdid.live",
-      "permission": "signed in",
+      "permission": "analytics:read",
       "route": "GET /v1/bazdid/live",
       "shape": "scalar"
     },
@@ -36,8 +68,23 @@
       ],
       "label": "نمای کلی بازدید",
       "name": "bazdid.overview",
-      "permission": "signed in",
+      "permission": "analytics:read",
       "route": "GET /v1/bazdid/overview",
+      "shape": "scalar"
+    },
+    {
+      "fields": [
+        "rows",
+        "more"
+      ],
+      "filters": [
+        "from",
+        "to"
+      ],
+      "label": "صفحه‌های پربازدید",
+      "name": "bazdid.pages",
+      "permission": "analytics:read",
+      "route": "GET /v1/bazdid/pages",
       "shape": "scalar"
     },
     {
@@ -2862,14 +2909,16 @@
             "enum": [
               "s",
               "m",
-              "l"
+              "l",
+              "xl"
             ],
             "type": "string",
             "x-label": "فاصله",
             "x-labels": [
               "کم",
               "میانه",
-              "زیاد"
+              "زیاد",
+              "خیلی زیاد"
             ]
           },
           "label": {
@@ -2880,13 +2929,17 @@
             "default": "card",
             "enum": [
               "card",
-              "wide"
+              "figure",
+              "wide",
+              "chart"
             ],
             "type": "string",
             "x-label": "کمینهٔ پهنا",
             "x-labels": [
               "کارت",
-              "پهن"
+              "رقم",
+              "پهن",
+              "نمودار"
             ]
           }
         },
@@ -2906,6 +2959,73 @@
           "hint": "",
           "id": "grid",
           "label": "شبکه"
+        }
+      ],
+      "version": 1
+    },
+    {
+      "description": "One date range for a screen: a preset or a range of days, kept in the address; with compare, a switch for the previous period.",
+      "fixtures": [
+        {
+          "id": "compare",
+          "label": "با مقایسه",
+          "node": {
+            "id": "range",
+            "props": {
+              "compare": true,
+              "label": "بازه"
+            },
+            "type": "view-range"
+          }
+        },
+        {
+          "id": "plain",
+          "label": "بدون مقایسه",
+          "node": {
+            "id": "plain",
+            "props": {
+              "label": "بازه"
+            },
+            "type": "view-range"
+          }
+        }
+      ],
+      "group": "layout",
+      "hint": "",
+      "icon": null,
+      "kind": "view",
+      "label": "بازهٔ تاریخ",
+      "region": "dashboard",
+      "schema": {
+        "additionalProperties": false,
+        "properties": {
+          "compare": {
+            "default": false,
+            "type": "boolean",
+            "x-label": "مقایسه با دورهٔ قبل"
+          },
+          "label": {
+            "type": "string",
+            "x-label": "نام بازه"
+          }
+        },
+        "required": [
+          "label"
+        ],
+        "type": "object",
+        "x-order": [
+          "label",
+          "compare"
+        ]
+      },
+      "slots": [],
+      "type": "view-range",
+      "variants": [
+        {
+          "description": "",
+          "hint": "",
+          "id": "range",
+          "label": "بازهٔ تاریخ"
         }
       ],
       "version": 1
