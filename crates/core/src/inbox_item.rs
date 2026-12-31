@@ -41,3 +41,18 @@ pub trait InboxSource: Send + Sync {
     /// How many wait in all. The notice job uses it; it returns a number and nothing else.
     async fn count(&self) -> anyhow::Result<u64>;
 }
+
+/// One read of the inbox.
+#[derive(Debug, serde::Serialize)]
+pub struct InboxView {
+    pub items: Vec<InboxItem>,
+    /// Sources that could not be read this time.
+    pub failed: Vec<&'static str>,
+}
+
+/// The inbox as an address and its read hold it: [`crate::inbox::Inbox`],
+/// which the files under it do not name.
+#[async_trait::async_trait]
+pub trait Waits: Send + Sync {
+    async fn answer(&self, ctx: &crate::ctx::Ctx) -> InboxView;
+}

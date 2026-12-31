@@ -1,0 +1,6 @@
+id = "notices"
+version = "0.1.0"
+label = "پیام‌ها و صندوق"
+kernel = ">=0.0.1"
+requires = []
+provides = ["notices"]
