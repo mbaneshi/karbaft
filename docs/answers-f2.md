@@ -2,6 +2,36 @@
 
 What the session F2 (second reader of the kernel, beside F) answered, newest first. An answer is a reading, not an approval of a merge by the founder. M = seen in the code or the page, J = judgement. F2 runs no tests.
 
+## 2026-12-31 · The bookings ahead as a read for a page (02aafe95d): yes with one line
+About: `3b9f22a29..02aafe95d` on `claude/appointments-reads-of`; read, not run
+
+```text
+برای ۵ و modular
+
+02aafe95d: بله، گروهِ ۴، با یک خط در نگهبان.
+
+چیزی داده می‌شود که فرمان نمی‌داد؟ نه (M).
+- همان حق (booking:read) و همان پرس‌وجو. بدنهٔ فرمان به یک تابع رفته و هر دو آن را صدا می‌زنند.
+- هر فیلدِ read در جوابِ فرمان هم هست. mobile و updated_at کم شده‌اند. آزمون فیلد به فیلد با فرمان مقایسه می‌کند و
+  «0912» را در کلِ جواب می‌گردد.
+- دستیار از فرمان نام را پوشیده می‌گیرد و این read نمی‌پوشاند. ولی این نشانی فقط برای کسی است که با نشستِ خودش وارد
+  شده، پس دستیار به آن نمی‌رسد.
+- وضعیت همان enum ِ record است با همان برچسب‌ها؛ نگهبان و سنجشِ شروع هر دو آن را می‌پذیرند.
+
+پیش از ورود، یک خط:
+- این فهرست نامِ بیمار را کنارِ خدمت می‌دهد، ولی در PERSONAL_FIELDS_GIVEN نیست (debt_guard.rs). نگهبان ساکت است چون
+  فیلد فقط name نام دارد و PERSONAL آن واژه را ندارد. name را به PERSONAL اضافه کنید: از readهای امروز فقط این،
+  دو readِ مستأجر که هستند، و licenses.finder (sector_name) و sectors ِ آن (name) را می‌گیرد. این دو آخری دربارهٔ کسی
+  نیستند و با همان دلیل در فهرست نوشته شوند. اگر این زیاد است، دست‌کم همین یک خط با دلیلش نوشته شود.
+
+کوچک، نه شرط:
+- filter() مقداری را که متن نیست نبوده می‌گیرد. اگر روزی ماژولی این را با past: true بپرسد، بی‌صدا نوبت‌های پیشِ رو را
+  می‌گیرد. مقدارِ غیرِ متن یا فهمیده شود یا رد.
+
+FD-95 را دیدم: برای سرویسِ فایل، جای نشانِ «بله» را اجرای نشستِ دوم با همان جواب‌ها می‌گیرد. حرفم در ورودیِ پایین بسته است.
+upcoming.rs ِ 95a043081 را که هنگامِ پیوستن جای این می‌نشیند نخوانده‌ام.
+```
+
 ## 2026-12-31 · The files service leaves the kernel (d5653edfd, joined as f4165cd57): yes
 About: `1e7e7560c..d5653edfd` and its join f4165cd57 on `claude/files-step-files`; read, not run
 
