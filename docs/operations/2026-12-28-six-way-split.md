@@ -44,12 +44,17 @@
 >
 > *Fewer tests are to be expected again in without-leads and release: 25 left the server for `karb-visits`, 19 came. I count when the results are in.*
 >
-> ## Worker 3's lock (09:50 UTC): which queue did it run? The answer decides what was wrong
+> ## Worker 3's lock (09:50 UTC): the hole was in MY repair, found and closed (11:00 UTC). For `G` when its tests are through
 >
-> The repair of this morning (2250c2c14: an ownerless `e2e.lock` is taken away) was no removal by hand; it is in the queue. **`steward worker 3`, three lines please, before you clear anything next time:** `git -C <queue checkout> rev-parse HEAD` as it was at 09:50; `pgrep -af 'playwright|e2e|pixel-check|mac-check'`; `docker ps`.
+> The repair of this morning (2250c2c14) looked at the lock ONCE, before the start, and spared one younger than two minutes. But the queue itself stops a browser run when its train gets a new head, and begins the next one seconds later: then the lock is fresh, is spared, and is waited for without end. Worker 3 at 09:50:53 was exactly that, half a minute after the new head of batch 4. *So every machine can meet it at each new head; until the switch: `rmdir ~/.local/share/karbaft-ops/e2e.lock` when `docker ps` shows no browser.*
 >
-> - It ran an OLDER queue: then only the switch is missing (the text is below, commit 2250c2c14).
-> - It ran 2250c2c14: then the repair has a hole, most likely a leftover process of the dead run (a `mac-check` that waits on, a browser) that counts as an owner. I build against that now: the lock gets its owner's number and start beside it, a dead owner's lock is taken over with a line in the log, whatever else is left over; and a run that waits for the lock more than five minutes says so on its result branch. It is in `check-share`, not in `mac-check`, so it needs no run on GitHub; `G` reads it.
+> New, in `check-share` alone (no run on GitHub needed):
+> 1. Whoever makes the lock stands beside it: number, start of the process, which lock (`e2e.owner`).
+> 2. The lock is looked at every ten seconds as long as the run lasts, not once. A dead owner's is taken over at once, with a line in the log, whatever the dead run left running; its containers on this work folder are ended.
+> 3. A living owner's is never touched. One without a name goes as before (two minutes, no browser, no such process but our own).
+> 4. A run that waits five minutes says so on its result branch, and `queue-status` shows it.
+>
+> Tried with a run killed in the middle and the next begun at once. The commit comes here when the whole test is green.
 >
 > ## The founder says yes: `CI_HEAVY` for 25 minutes TOMORROW, 1 January. ONE head for all that changes the check
 >
