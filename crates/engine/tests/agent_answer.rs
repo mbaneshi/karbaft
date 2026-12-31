@@ -213,7 +213,7 @@ async fn setup(script: Vec<Result<AiResponse, CapabilityError>>) -> T {
     let mut registry = Registry::new();
     registry.register::<Brain>();
     registry.register::<AiSettings>();
-    registry.register::<karb_core::settings::layout::LayoutSettings>();
+    registry.register::<karb_pages::settings::layout::LayoutSettings>();
     let mut commands = Commands::new(Arc::new(RolePolicy));
     let modules = ModuleRegistry::build(
         vec![Box::new(SiteModule)],

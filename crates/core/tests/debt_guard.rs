@@ -20,8 +20,11 @@
 
 #[path = "support/code_only.rs"]
 mod code_only;
+#[path = "support/shared_programs.rs"]
+mod programs;
 
 use code_only::code_only as lex;
+use programs::shared_programs;
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
@@ -181,6 +184,13 @@ fn module_dirs() -> Vec<PathBuf> {
     dirs
 }
 
+/// The modules and the shared programs: whose source every count below reads.
+fn held_dirs() -> Vec<PathBuf> {
+    let mut dirs = module_dirs();
+    dirs.extend(shared_programs(&root()));
+    dirs
+}
+
 fn module_id(dir: &Path) -> String {
     let toml = std::fs::read_to_string(dir.join("module.toml")).unwrap();
     let line = toml
@@ -255,7 +265,7 @@ const SQLITE_ONLY: [&str; 12] = [
 /// The SQLite-only lines in the modules' `src/sql`, or everywhere else.
 fn module_sqlite_only_queries(in_the_folder: bool) -> usize {
     let mut n = 0;
-    for dir in module_dirs() {
+    for dir in held_dirs() {
         for file in src_files(&dir) {
             if in_the_sql_folder(&file) == in_the_folder {
                 n += lines_with(&lex(&read(&file), true), |l| {
@@ -269,7 +279,7 @@ fn module_sqlite_only_queries(in_the_folder: bool) -> usize {
 
 fn module_sqlite_types() -> usize {
     let mut n = 0;
-    for dir in module_dirs() {
+    for dir in held_dirs() {
         for file in src_files(&dir) {
             let code = lex(&read(&file), false);
             n += occurrences(&code, "SqliteConnection") + occurrences(&code, "SqlitePool");
@@ -321,7 +331,7 @@ fn in_the_sql_folder(file: &Path) -> bool {
 /// The `sqlx::query*` calls in the modules' `src/sql`, or everywhere else.
 fn module_queries(in_the_folder: bool) -> usize {
     let mut n = 0;
-    for dir in module_dirs() {
+    for dir in held_dirs() {
         for file in src_files(&dir) {
             if in_the_sql_folder(&file) == in_the_folder {
                 n += occurrences(&lex(&read(&file), false), "sqlx::query");
@@ -543,7 +553,7 @@ fn sql_texts_in_the_folders() -> usize {
 
 fn module_connections_taken() -> usize {
     let mut n = 0;
-    for dir in module_dirs() {
+    for dir in held_dirs() {
         for file in src_files(&dir) {
             if in_the_sql_folder(&file) {
                 continue;
@@ -605,7 +615,7 @@ fn module_calls_that_take_a_connection() -> usize {
         "fetch_many",
     ];
     let mut modules = Vec::new();
-    for dir in module_dirs() {
+    for dir in held_dirs() {
         modules.extend(src_files(&dir));
     }
     let mut declaring = src_files(&root().join("crates/core"));
@@ -680,7 +690,7 @@ fn sdk_names() -> usize {
 }
 
 fn modules_using_crm() -> usize {
-    module_dirs()
+    held_dirs()
         .iter()
         .filter(|dir| {
             let toml = read(&dir.join("Cargo.toml"));
@@ -768,12 +778,18 @@ fn names_a_module_table(line: &str, ids: &[String]) -> bool {
 fn reads_of_another_module() -> Vec<String> {
     let ids: Vec<String> = module_dirs().iter().map(|d| module_id(d)).collect();
     let mut out = Vec::new();
-    for dir in module_dirs() {
-        let own = module_id(&dir);
+    for dir in held_dirs() {
+        // A library has no id and no table: every module's is another's.
+        let has_id = dir.join("module.toml").is_file();
+        let own = if has_id {
+            module_id(&dir)
+        } else {
+            String::new()
+        };
         for file in src_files(&dir) {
             for line in lex(&read(&file), true).lines() {
                 if let Some(other) = other_modules_table(line, &own, &ids) {
-                    let name = file.strip_prefix(root().join("crates/modules")).unwrap();
+                    let name = file.strip_prefix(root().join("crates")).unwrap();
                     out.push(format!("{} -> {other}", name.display()));
                 }
             }
@@ -917,7 +933,7 @@ fn an_actor_made_or_changed_is_seen() {
 #[test]
 fn no_module_makes_or_changes_an_actor() {
     let mut found = Vec::new();
-    for file in module_dirs().iter().flat_map(|dir| src_files(dir)) {
+    for file in held_dirs().iter().flat_map(|dir| src_files(dir)) {
         for line in lex(&read(&file), true).lines() {
             if makes_or_changes_an_actor(line) {
                 found.push(format!("{}: {}", file.display(), line.trim()));
@@ -1113,7 +1129,7 @@ fn the_sdk_may_only_shrink() {
 /// passes.
 #[test]
 fn no_module_writes_the_stored_time_format_itself() {
-    let written: Vec<String> = module_dirs()
+    let written: Vec<String> = held_dirs()
         .iter()
         .flat_map(|dir| src_files(dir))
         .filter(|file| read(file).contains("%H:%M:%S%.3fZ"))
@@ -1577,7 +1593,10 @@ fn quoted(s: &str) -> Vec<String> {
 /// The named reads and `asks` lines of every module, as [`NAMED_READS`].
 fn named_reads() -> Vec<String> {
     let mut out = Vec::new();
-    for dir in module_dirs() {
+    for dir in held_dirs() {
+        if !dir.join("module.toml").is_file() {
+            continue;
+        }
         let manifest = read(&dir.join("module.toml"));
         for name in manifest
             .split("\nasks = [")
