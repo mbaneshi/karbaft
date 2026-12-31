@@ -469,10 +469,18 @@ impl ModuleRegistry {
             }
         }
 
-        PUBLIC_PREFIXES
-            .write()
-            .expect("prefix lock")
-            .extend(claimed.into_keys().map(str::to_owned));
+        PUBLIC_PREFIXES.write().expect("prefix lock").extend(
+            claimed
+                .into_keys()
+                .filter(|word| {
+                    let mut all = collected.iter().map(|c| &c.builder);
+                    all.any(|b| {
+                        b.mounts.iter().any(|m| m.prefix == *word)
+                            || b.addresses.iter().any(|a| a.takes(word))
+                    })
+                })
+                .map(str::to_owned),
+        );
         resolve_refs(
             &mut collected
                 .iter_mut()
