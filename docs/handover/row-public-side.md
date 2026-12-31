@@ -32,8 +32,8 @@ other module's answers. The program that listens is the one place for it, as for
 `maintenance.rs`, `faults.rs` and `to_the_end.rs`, which stand in "Stays:
 server".
 
-**So, for F:** move the file to the row "Stays: server"; "Public side" is then 0
-and closed. I have not changed the row myself. No name is needed.
+**F: yes** (31 December). The file stands in "Stays: server" and the row is
+closed: 48 lines went, 164 stayed.
 
 What could shrink it later: `discarded` draws one page in the site's frame, as
 the booking notices do. If the server gets one function for that, about twenty
