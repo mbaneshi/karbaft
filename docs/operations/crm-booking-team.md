@@ -71,6 +71,8 @@ By reading, on train/b2 `d9f7a3ec9`. **No query of crm or booking names another 
 
 ## Report
 
+**31 December, 13:10 UTC. Batch 6 has its last base: `claude/crm-booking-8` 55e0583f6 on dev a665a113a (batch 5).** The join changes no Rust file against 030621265, only dev's dashboard pages for the charges and the note, so what was run there counts here: **the whole server with the default features: 1,933 passed, 0 failed.** Without them it is running now; then the light checks on this head, then the word "final".
+
 **31 December, 12:48 UTC. Taken from F (52fddb97f) and G (384d5a9cf), given to m2:** `claude/appt-pass-1` doesn't join yet: forgetting and scheduling go in groups of a hundred again, a group that breaks one by one, so that the log gets one line for a hundred and not a hundred; expiring and reminding stay one by one; a step none of whose rows went makes the job failed. Measured again at 6,000. The date range has G's yes and is free to join.
 
 The ten jobs that owe the law go to the owners of their modules: m2 takes `proactive.scan` and `crm.notice.feed` and names the owner of each other one on its page.
