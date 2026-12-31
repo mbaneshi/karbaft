@@ -12,6 +12,8 @@ import { problemMessage } from '$lib/messages';
  */
 export class ScreenState {
 	off = $state(false);
+	/** A part that the head's buttons stand on has not arrived: the head keeps its title and line only. */
+	held = $state(false);
 	/** A refused part keeps its place and says so there; the screen says nothing. */
 	inPlace = false;
 	/** The row as its form last saved or reread it: the head renames with it. */

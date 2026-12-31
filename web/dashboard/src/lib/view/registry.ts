@@ -30,6 +30,8 @@ export interface ViewRenderer {
 	container?: boolean;
 	/** A container given no place for children when its node has none: an empty one would be drawn. */
 	slotless?: boolean;
+	/** Holds the head's buttons until it says its own part has arrived (`ScreenState.held`). */
+	holds?: boolean;
 	/** Loaded and drawn instead when the node holds actions (`view-action`). */
 	acting?: Later;
 	adapt(node: ViewNode, read: ReadAnswer): Props | null;
@@ -63,6 +65,7 @@ export const VIEWS: Record<string, ViewRenderer> = {
 	'view-action': { component: ViewAction, takes: 'none', adapt: plain },
 	'record-view': { load: () => import('./ViewRecord.svelte'), takes: 'records', adapt: recordView },
 	'shop-orders': { load: () => import('./ShopOrders.svelte'), takes: 'none', adapt: () => ({}) },
+	'shop-products': { load: () => import('./ShopProducts.svelte'), takes: 'none', holds: true, adapt: plain },
 	'modules-list': { load: () => import('./ModulesList.svelte'), takes: 'none', adapt: () => ({}) },
 	'crm-queue': { load: () => import('./CrmQueue.svelte'), takes: 'none', adapt: () => ({}) },
 	'content-week': { load: () => import('./ContentWeek.svelte'), takes: 'none', adapt: () => ({}) },

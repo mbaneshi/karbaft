@@ -3371,6 +3371,42 @@
       "version": 1
     },
     {
+      "description": "The shop's products as cards, with a search and a category filter. A whole piece: it reads by itself and takes no option.",
+      "fixtures": [
+        {
+          "id": "sample",
+          "label": "نمونه",
+          "node": {
+            "id": "sample",
+            "props": {},
+            "type": "shop-products"
+          }
+        }
+      ],
+      "group": "patterns",
+      "hint": "",
+      "icon": null,
+      "kind": "view",
+      "label": "کارت‌های کالا",
+      "region": "dashboard",
+      "schema": {
+        "additionalProperties": false,
+        "properties": {},
+        "type": "object"
+      },
+      "slots": [],
+      "type": "shop-products",
+      "variants": [
+        {
+          "description": "",
+          "hint": "",
+          "id": "products",
+          "label": "کارت‌های کالا"
+        }
+      ],
+      "version": 1
+    },
+    {
       "description": "One headline number with its change against the previous period, in words and an arrow; optional trend strip.",
       "fixtures": [
         {

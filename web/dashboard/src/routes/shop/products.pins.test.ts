@@ -39,10 +39,10 @@ beforeEach(() => {
 });
 
 describe('the products screen, as it is today', () => {
-	it('waits under its title, with no way to add and no search', () => {
+	it('waits under its title, with no way to add and no search', async () => {
 		vi.mocked(entities.listEntities).mockReturnValue(new Promise(() => {}));
 		render(Products);
-		expect(screen.getByRole('heading', { name: SHOP.products })).toBeInTheDocument();
+		expect(await screen.findByRole('heading', { name: SHOP.products })).toBeInTheDocument();
 		expect(screen.queryByRole('button', { name: SHOP.newProduct })).toBeNull();
 		expect(screen.queryByRole('search')).toBeNull();
 	});
