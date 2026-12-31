@@ -8,9 +8,9 @@ use karb_core::{
     settings::site::SiteSettings,
     site::theme::{FaceId, ThemeSettings},
     storage::Scope,
-    theme::{Mode, scale},
 };
 use karb_module_studio::{Brand, Composition, Face, Ground, Plate};
+use karb_theme::{Mode, scale};
 
 /// The largest stored logo read, and the side it is drawn from.
 const LOGO_BYTES: u64 = 8 * 1024 * 1024;

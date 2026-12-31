@@ -267,9 +267,12 @@ async fn load(
         }
     };
     // A path on this site only: `//host` would leave it.
-    let to = data["see_other"]
-        .as_str()
-        .filter(|to| to.starts_with('/') && !to.starts_with("//") && !to.contains('\\'));
+    // A browser drops a tab or a line break inside an address before it reads
+    // it, so none is let through either.
+    let to = data["see_other"].as_str().filter(|to| {
+        let odd = to.contains(|c: char| c == '\\' || c.is_control());
+        to.starts_with('/') && !to.starts_with("//") && !odd
+    });
     let loaded = match to {
         Some(to) => Loaded::SeeOther(to.to_owned()),
         None => Loaded::Data(Value::from(minijinja::value::Serde(&data))),

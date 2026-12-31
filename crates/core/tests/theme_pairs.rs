@@ -6,9 +6,9 @@
 //! (`dark lacks`), and `color.focus.ring` left out of the bands
 //! (`band muted light lacks`).
 
-use karb_core::theme::palette::{self, Surface};
-use karb_core::theme::scale::Tone;
-use karb_core::theme::{Band, Check, Input, Mode, ModeTokens, PAIRS, PRESETS, derive};
+use karb_theme::palette::{self, Surface};
+use karb_theme::scale::Tone;
+use karb_theme::{Band, Check, Input, Mode, ModeTokens, PAIRS, PRESETS, derive};
 use std::collections::BTreeSet;
 
 /// The colours of `PAIRS` that a band (and a palette tone, which has the same
