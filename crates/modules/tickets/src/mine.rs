@@ -2,11 +2,10 @@
 //! kernel ([`Request::member`]), never from what was asked; another customer's
 //! ticket is not there.
 
+use crate::customer::RIGHT;
 use crate::record::Ticket;
 use karb_core::sdk::{Address, Answer, Find, Refuse, Request, Value, Who, async_trait, json};
 
-/// The right a customer holds on their own tickets.
-const RIGHT: &str = "ticket:own";
 /// The most tickets one answer lists, newest change first.
 const LISTED: u32 = 100;
 

@@ -8,6 +8,7 @@ use axum::{
 use http_body_util::BodyExt;
 use karb_core::{
     auth::{Actor, ActorKind, create_user},
+    command::Caller,
     command::CommandError,
     config::Config,
     ctx::Ctx,
@@ -582,7 +583,38 @@ const VISITOR_COMMANDS: &[&str] = &[
     // https demo address; writes at most one fixed-shape `link_opened`
     // activity per ten minutes, with no IP, agent or referrer.
     "crm.demo_link.open",
+    // `tickets.write`, `tickets.reply`: a signed-in customer's own tickets,
+    // through a `Who::Member` address alone; see `CUSTOMER_COMMANDS`.
+    "tickets.write",
+    "tickets.reply",
 ];
+
+/// Commands that take the customer's id as input. A visitor alone may call
+/// one (so no staff member or assistant names a customer), and only the
+/// member's address fills it.
+const CUSTOMER_COMMANDS: &[&str] = &["tickets.write", "tickets.reply"];
+
+#[tokio::test]
+async fn a_command_that_takes_a_customer_is_for_visitors_alone() {
+    let (_app, state, _d) = setup().await;
+    let list = state.commands.list();
+    let mut takes: Vec<&str> = list
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|c| c["input_schema"]["properties"].get("customer").is_some())
+        .map(|c| c["name"].as_str().unwrap())
+        .collect();
+    takes.sort_unstable();
+    let mut reviewed = CUSTOMER_COMMANDS.to_vec();
+    reviewed.retain(|n| cfg!(feature = "tickets") || !n.starts_with("tickets."));
+    reviewed.sort_unstable();
+    assert_eq!(takes, reviewed);
+    for name in takes {
+        let callers = state.commands.callers(name).unwrap();
+        assert_eq!(callers, [Caller::Visitor], "{name}");
+    }
+}
 
 /// F1 for visitors: a visitor holding every permission runs only the
 /// lead-form intake commands and the reviewed `VISITOR_COMMANDS`; every
@@ -614,6 +646,7 @@ async fn f1_visitor_runs_only_the_reviewed_list() {
     let mut reviewed = VISITOR_COMMANDS.to_vec();
     // A build without the appointments module registers none of its commands.
     reviewed.retain(|n| cfg!(feature = "appointments") || !n.starts_with("appointment."));
+    reviewed.retain(|n| cfg!(feature = "tickets") || !n.starts_with("tickets."));
     reviewed.sort_unstable();
     assert_eq!(
         marked, reviewed,

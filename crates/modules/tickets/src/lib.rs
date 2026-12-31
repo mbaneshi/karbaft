@@ -5,6 +5,7 @@
 //! enforces it). Guide: docs/guides/new-karb.md.
 
 mod commands;
+mod customer;
 mod mine;
 mod owner;
 mod record;
@@ -28,5 +29,12 @@ impl Module for Tickets {
         m.wording(owner::WORDS);
         m.address(mine::Mine);
         m.address(mine::One);
+        m.command_with(|db| customer::Write { db });
+        m.command_with(|db| customer::Say { db });
+        for (name, number, window) in [customer::NEW, customer::SAID] {
+            m.limit(name, number, window);
+        }
+        m.address(customer::New);
+        m.address(customer::Answering);
     }
 }

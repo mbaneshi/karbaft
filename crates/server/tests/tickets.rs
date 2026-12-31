@@ -183,3 +183,98 @@ async fn a_customer_reads_their_own_tickets_and_no_other() {
         }
     }
 }
+
+#[tokio::test]
+async fn a_customer_writes_and_answers_on_their_own_alone() {
+    let dir = tempfile::tempdir().unwrap();
+    let config = Config {
+        end_users: Some(Default::default()),
+        ..Config::minimal(dir.path())
+    };
+    let (app, s) = build_app(config).await.unwrap();
+    let staff = person(&app, &s, "t-staff", &["ticket:read", "tickets:answer"]).await;
+    let owner = person(&app, &s, "t-owner", &["*:*"]).await;
+    let (one, first) = customer(&s, "09120000001").await;
+    let (two, second) = customer(&s, "09120000002").await;
+    let mine = "/v1/tickets/mine";
+    let post = async |uri: &str, cookie: Option<&str>, body: Value| {
+        let mut req = Request::post(uri)
+            .header(header::HOST, "localhost")
+            .header(header::ORIGIN, "http://localhost")
+            .header(header::CONTENT_TYPE, "application/json");
+        if let Some(cookie) = cookie {
+            req = req.header(header::COOKIE, cookie);
+        }
+        let res = app
+            .clone()
+            .oneshot(req.body(Body::from(body.to_string())).unwrap())
+            .await
+            .unwrap();
+        let status = res.status();
+        let bytes = axum::body::to_bytes(res.into_body(), usize::MAX);
+        let body: Value = serde_json::from_slice(&bytes.await.unwrap()).unwrap_or(Value::Null);
+        (status, body)
+    };
+    let new = json!({"subject": "سؤال", "body": "متن ساختگی"});
+    for cookie in [None, Some(owner.as_str())] {
+        let (status, _) = post(mine, cookie, new.clone()).await;
+        assert_eq!(status, StatusCode::UNAUTHORIZED);
+    }
+    // A customer cannot say whose it is.
+    let named = json!({"subject": "سؤال", "body": "متن", "customer": two});
+    let (status, _) = post(mine, Some(&first), named).await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+    let (status, made) = post(mine, Some(&first), new.clone()).await;
+    assert_eq!(status, StatusCode::CREATED, "{made}");
+    let id = made["id"].as_str().unwrap().to_owned();
+    let uri = format!("{mine}/{id}");
+    let (_, got) = call(&app, "GET", &uri, Some(&first), None).await;
+    assert_eq!(got["subject"], "سؤال");
+    assert_eq!(got["status"], "open");
+
+    // Nobody else answers on it, and no dashboard person runs the commands.
+    let text = json!({"text": "یک چیز دیگر"});
+    let (status, _) = post(&uri, Some(&second), text.clone()).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    for (name, input) in [
+        (
+            "tickets.write",
+            json!({"customer": one, "subject": "x", "body": "x"}),
+        ),
+        (
+            "tickets.reply",
+            json!({"customer": one, "id": id, "text": "x"}),
+        ),
+    ] {
+        let run = format!("/v1/commands/{name}");
+        for cookie in [&owner, &staff] {
+            let (status, out) = call(&app, "POST", &run, Some(cookie), Some(input.clone())).await;
+            assert_eq!(status, StatusCode::FORBIDDEN, "{name} {out}");
+        }
+    }
+
+    // Twice the same words are one answer.
+    for _ in 0..2 {
+        let (status, out) = post(&uri, Some(&first), text.clone()).await;
+        assert_eq!(status, StatusCode::OK, "{out}");
+        assert_eq!(out["status"], "open");
+    }
+    let (_, got) = call(&app, "GET", &uri, Some(&first), None).await;
+    assert_eq!(got["replies"].as_array().unwrap().len(), 1, "{got}");
+    assert_eq!(got["replies"][0]["by"], "customer");
+
+    // What is refused does not count; the eleventh ticket of a day does not go.
+    for _ in 0..12 {
+        let (status, _) = post(mine, Some(&second), json!({"subject": "", "body": "x"})).await;
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+    }
+    for _ in 0..10 {
+        let (status, out) = post(mine, Some(&second), new.clone()).await;
+        assert_eq!(status, StatusCode::CREATED, "{out}");
+    }
+    let (status, _) = post(mine, Some(&second), new.clone()).await;
+    assert_eq!(status, StatusCode::TOO_MANY_REQUESTS);
+    // Somebody else is not held back.
+    let (status, _) = post(mine, Some(&first), new).await;
+    assert_eq!(status, StatusCode::CREATED);
+}
