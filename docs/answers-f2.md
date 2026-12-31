@@ -2,6 +2,37 @@
 
 What the session F2 (second reader of the kernel, beside F) answered, newest first. An answer is a reading, not an approval of a merge by the founder. M = seen in the code or the page, J = judgement. F2 runs no tests.
 
+## 2026-12-31 · The assistant's row, steps 2 and 3 (ea63f0245): yes, with two lines of text
+About: `7cd20603d` (engine/chat.rs, api/bot.rs), `e8b4c28da` and `ea63f0245` (engine/brief.rs, store/brief.rs, table_writers.rs, boundary_ratchet.json), core/outbox.rs as it stands; read, not run
+
+```text
+برای ۵، سازندهٔ ردیفِ دستیار، ۱۳ و F · M = در کد دیدم، J = نظر
+
+ea63f0245: بله. هر دو قدم جابه‌جاییِ خالص است؛ دو نوشتهٔ کوچک در پایین درست شود، این بار یا بعدی.
+
+قدمِ ۲، نوبتِ ربات (M): همان ترتیب، همان خطاها. موتور اگر روشن باشد یا پیام را از پیش داشته باشد؛ بعد «متوقف»؛ بعد راهِ kernel. تنها فرق: سنجش‌ها حالا
+   درونِ کارِ جداشده‌اند، پس کسی که قطع می‌کند آن‌ها را هم نیمه‌کاره نمی‌گذارد.
+
+قدمِ ۳، خلاصهٔ صبح. پرسش‌ها:
+   ۱. دو بار می‌رود، اگر دو شروع به هم برسند؟ نه (M). «امروز تصمیم گرفته شد؟» یک بار هم درونِ همان نوشتنی پرسیده می‌شود که پیام و event را
+      می‌گذارد، و نوشتن‌ها نوبت دارند. فرستادن هم هر ردیف را پیش از ارسال برای خودش می‌گیرد.
+   ۲. روزی که خاموش است می‌رود؟ برای روزِ خاموش چیزی در صف نمی‌رود (M). ولی اگر پیام در صف باشد و بعد خاموش کنند، همان روز هنوز می‌تواند برود؛ مثلاً
+      وقتی بله ساعتی جواب نداده. drop_stale فقط روزهای قبل را پاک می‌کند. مثلِ دیروز است، این جابه‌جایی نساخته.
+      درمان، کارِ جدا (J): SendOutbox وقتی گزارش خاموش است، پیامِ امروزِ نفرستاده را هم بردارد. یک test: در صف، خاموش، pass، چیزی نرفت.
+   ۳. دو نوشتنش kernel لازم دارد؟ امروز نه (J). هر دو روی outbox است که جدولِ kernel است: یک حذف و یک خالی کردنِ متن، بی event ِ خودشان. فقط پیام‌هایی را
+      می‌گیرند که event ِ خودِ گزارش نام برده، پس به پیامِ کسِ دیگری نمی‌رسند (M).
+      راهِ تمیز بعداً: پیامِ صف «تا کِی ارزش دارد» داشته باشد. آن وقت خودِ صف نمی‌فرستدش و هر دو نوشتن می‌رود. وقتی کاربرِ دوم پیدا شد، مثلِ
+      یادآوریِ نوبت که پس از وقتش بی‌معنی است.                                                                ← برای F
+
+دو نوشته:
+   · table_writers.rs می‌گوید engine/src/brief.rs «queues». صف را outbox::enqueue می‌کند؛ آنچه engine خودش می‌نویسد در store/brief.rs است: حذف و خالی
+     کردن. دلیلی هم که از boundary_ratchet.json رفت («یک کاربر برای kernel بس نیست») همین‌جا بیاید، وگرنه گم می‌شود.
+   · بالای SendOutbox دو خط از توضیحِ drop_stale مانده که دیگر آنجا نیست.
+
+تداخل: با dev هیچ؛ با train/5 و batch-7-2 فقط LEAVES.md.
+پیوستنِ کلیدها (دو جای addresses.rs) هنوز push نشده؛ شاخه‌ای جز mcp-1 و mcp-2 آن را ندارد. رسید، می‌خوانم.
+```
+
 ## 2026-12-31 · Staff still read after a subscription ends (eaf09b274): yes · money written once (11305eb07): yes, closed
 About: `a4277bd2f..eaf09b274` in addresses.rs; `3c82586de..11305eb07` in routes/charges; read, not run
 
