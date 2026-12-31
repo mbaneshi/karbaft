@@ -2,7 +2,8 @@
 	import { page } from '$app/state';
 	import { places, type PlaceRow, type Report } from '$lib/api/bazdid';
 	import { EmptyState, ErrorPanel, Skeleton, Tabs } from '$lib/components';
-	import { IranMap, WorldMap } from '$lib/components/data';
+	import IranMap from '$lib/components/data/IranMap.svelte';
+	import WorldMap from '$lib/components/data/WorldMap.svelte';
 	import { provinceName } from '$lib/components/data/choropleth';
 	import ReportPanel from '$lib/components/patterns/ReportPanel.svelte';
 	import { KIT } from '$lib/messages/kit';
