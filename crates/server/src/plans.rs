@@ -410,11 +410,6 @@ async fn receipt(
     .await
 }
 
-/// Where the gateway callback sends the payer of a purchase.
-pub fn receipt_path(purchase_id: &str, status: &str) -> String {
-    format!("/plans/receipt/{purchase_id}?pay={status}")
-}
-
 /// Saving a plan, and giving a purchase back.
 pub(crate) fn register(m: &mut karb_core::module::ModuleBuilder, pool: &sqlx::SqlitePool) {
     m.command(karb_core::plans::SavePlan::new(pool.clone()));
