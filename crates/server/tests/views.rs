@@ -365,3 +365,41 @@ async fn the_dashboard_copy_of_the_views_is_current() {
         "web/dashboard/e2e/fixtures/views.json is not current: run UPDATE_FIXTURES=1 cargo test -p karb-server --test views"
     );
 }
+
+/// The browser tests draw the shop from `e2e/fixtures/shop.json`: each type's
+/// schema as the site serves it today, not as somebody copied it once.
+#[tokio::test]
+async fn the_dashboard_copy_of_the_shop_schemas_is_current() {
+    let t = setup().await;
+    let served = t.json("/v1/modules").await;
+    let shop = served
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|m| m["id"] == "shop")
+        .expect("the shop module");
+    let path =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../web/dashboard/e2e/fixtures/shop.json");
+    let on_disk: serde_json::Map<String, Value> =
+        serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+    let now: serde_json::Map<String, Value> = on_disk
+        .keys()
+        .map(|kind| {
+            let entity = shop["entities"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|e| e["type"] == *kind)
+                .unwrap_or_else(|| panic!("the shop has no {kind}"));
+            (kind.clone(), entity["schema"].clone())
+        })
+        .collect();
+    if std::env::var_os("UPDATE_FIXTURES").is_some() {
+        std::fs::write(&path, serde_json::to_string_pretty(&now).unwrap() + "\n").unwrap();
+        return;
+    }
+    assert!(
+        on_disk == now,
+        "web/dashboard/e2e/fixtures/shop.json is not current: run UPDATE_FIXTURES=1 cargo test -p karb-server --test views"
+    );
+}

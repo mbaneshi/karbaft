@@ -166,3 +166,4 @@ Shared ones first: proposal and board each free the hardest part of three pages.
 |---|---|
 | `/dev-kit`, `/dev-kit/catalog`, `/dev-kit/catalog/[id]` | They show the pieces themselves, to developers |
 | `/login`, `/setup` | Before sign-in: no read and no right to ask by |
+- A counting column says a bare number where today's page says words (`/shop/categories`: «۱ ویژگی», «بدون ویژگی»). Proposed, not built, for F and G: on a data-table column, `{field, label, count: "text:…", none: "text:…"}`, where `count` holds `{n}` and `none` stands for zero; the words are the page's own, in its three languages. Until then that page's switch stays off.
