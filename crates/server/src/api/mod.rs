@@ -9,9 +9,7 @@
 
 pub mod agent;
 pub mod ai_usage;
-pub mod analytics;
 pub mod auth;
-pub mod bazdid;
 pub mod bot;
 pub mod brief;
 pub mod changesets;

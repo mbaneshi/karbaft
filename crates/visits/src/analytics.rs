@@ -9,10 +9,11 @@
 //! [`count`] also hands each counted view to Bazdid (`crate::bazdid`), which
 //! keeps the richer daily aggregates and the one-day visitor paths.
 
-use crate::bazdid::Bazdid;
+use crate::bazdid::{Bazdid, write::Begins};
+use crate::store;
 use axum::http::{Method, header, request::Parts};
 use chrono::{DateTime, Utc};
-use karb_core::text::Lang;
+use karb_core::sdk::Lang;
 use serde::Deserialize;
 use serde::de::{IntoDeserializer, value::StrDeserializer};
 use sqlx::SqlitePool;
@@ -27,7 +28,7 @@ const MAX_HOST: usize = 100;
 /// Distinct (day, path, referrer) keys held between flushes.
 pub const MAX_KEYS: usize = 5_000;
 
-type Key = (String, String, String);
+pub(crate) type Key = (String, String, String);
 
 /// What one public request tells analytics (and nothing more). Read at
 /// request time and dropped: none of these fields is ever stored as is.
@@ -45,8 +46,9 @@ pub struct Visit {
 }
 
 impl Visit {
-    /// What `parts` says of a request from the address key `client`.
-    pub fn of(parts: &Parts, client: String) -> Visit {
+    /// What `parts` says of a request from the address key `client`; `path` is
+    /// its path with a private address already as its pattern.
+    pub fn of(parts: &Parts, path: String, client: String) -> Visit {
         let h = |name| {
             parts
                 .headers
@@ -56,7 +58,7 @@ impl Visit {
         };
         Visit {
             is_get: parts.method == Method::GET,
-            path: parts.uri.path().to_owned(),
+            path,
             referer: h(header::REFERER),
             user_agent: h(header::USER_AGENT),
             host: h(header::HOST),
@@ -97,20 +99,17 @@ impl Visit {
 
 /// The in-memory buffer plus its drop counter.
 pub struct Analytics {
+    begins: Begins,
     max_keys: usize,
     counts: Mutex<HashMap<Key, u64>>,
     dropped: AtomicU64,
 }
 
-impl Default for Analytics {
-    fn default() -> Self {
-        Analytics::new(MAX_KEYS)
-    }
-}
-
 impl Analytics {
-    pub fn new(max_keys: usize) -> Analytics {
+    /// Holds at most `max_keys` between flushes ([`MAX_KEYS`]).
+    pub fn new(max_keys: usize, begins: Begins) -> Analytics {
         Analytics {
+            begins,
             max_keys,
             counts: Mutex::default(),
             dropped: AtomicU64::new(0),
@@ -159,7 +158,7 @@ impl Analytics {
             return Ok(0);
         }
         let n = batch.len();
-        match write(pool, &batch).await {
+        match store::views::write(self.begins, pool, &batch).await {
             Ok(()) => Ok(n),
             Err(e) => {
                 for (k, v) in batch {
@@ -176,31 +175,15 @@ impl Analytics {
     }
 }
 
-async fn write(pool: &SqlitePool, batch: &HashMap<Key, u64>) -> anyhow::Result<()> {
-    let mut tx = karb_core::db::begin_write_in(pool).await?;
-    for ((day, path, referrer), views) in batch {
-        sqlx::query(
-            "INSERT INTO pageview_daily (day, path, referrer_host, views) VALUES (?, ?, ?, ?) \
-             ON CONFLICT(day, path, referrer_host) DO UPDATE SET views = views + excluded.views",
-        )
-        .bind(day)
-        .bind(path)
-        .bind(referrer)
-        .bind(*views as i64)
-        .execute(&mut *tx)
-        .await?;
-    }
-    tx.commit().await?;
-    Ok(())
-}
-
 /// Strips query and fragment, drops a trailing slash (except the root), and
 /// caps the length. A booking cancel link (`/b/cancel/{token}`) is kept as
 /// `/b/cancel`: its token is a secret. In the same way nothing after
 /// `/orders/`, `/checkout/` or `/cart/` is kept, under a language prefix
 /// too: an order's token is a secret and a cart's item list is not a page.
+/// A module's private address is not known here: who hands a path over has
+/// put its pattern in its place.
 pub fn normalize_path(raw: &str) -> String {
-    let p = &*crate::addresses::counted_as(raw);
+    let p = raw.split(['?', '#']).next().unwrap_or("");
     if p.starts_with("/b/cancel/") {
         return "/b/cancel".to_owned();
     }
@@ -225,7 +208,7 @@ pub fn normalize_path(raw: &str) -> String {
 const MASKED: [&str; 3] = ["orders", "checkout", "cart"];
 
 /// Whether an address (a path, or a route pattern) is under [`MASKED`].
-pub(crate) fn is_private(path: &str) -> bool {
+pub fn is_private(path: &str) -> bool {
     masked(path).is_some()
 }
 
@@ -242,7 +225,7 @@ fn masked(path: &str) -> Option<String> {
 }
 
 /// Whether a path segment is a language's code (`en`).
-pub(crate) fn is_language(code: &str) -> bool {
+pub fn is_language(code: &str) -> bool {
     let code: StrDeserializer<'_, serde::de::value::Error> = code.into_deserializer();
     Lang::deserialize(code).is_ok()
 }
@@ -307,6 +290,7 @@ mod tests {
     }
 
     use super::*;
+    use crate::bazdid::write::never;
 
     fn visit(path: &str, referer: Option<&str>) -> Visit {
         Visit {
@@ -327,7 +311,7 @@ mod tests {
 
     #[test]
     fn query_is_stripped_and_referrer_reduced_to_host() {
-        let a = Analytics::default();
+        let a = Analytics::new(MAX_KEYS, never);
         a.record(
             &visit(
                 "/blog/x?utm=1",
@@ -345,7 +329,7 @@ mod tests {
 
     #[test]
     fn same_site_referrer_is_direct() {
-        let a = Analytics::default();
+        let a = Analytics::new(MAX_KEYS, never);
         a.record(
             &visit("/", Some("https://example.ir/blog")),
             "example.ir",
@@ -353,7 +337,7 @@ mod tests {
         );
         assert_eq!(only(&a).0.2, "");
         // The request's own Host header counts too (behind a proxy).
-        let b = Analytics::default();
+        let b = Analytics::new(MAX_KEYS, never);
         b.record(
             &visit("/", Some("https://example.ir:8443/")),
             "other.ir",
@@ -364,7 +348,7 @@ mod tests {
 
     #[test]
     fn bots_empty_agents_and_non_get_are_skipped() {
-        let a = Analytics::default();
+        let a = Analytics::new(MAX_KEYS, never);
         for ua in [
             Some("Mozilla/5.0 (compatible; Googlebot/2.1)"),
             Some("curl/8.0"),
@@ -422,22 +406,13 @@ mod tests {
         // Only those segments, and only at the start of an address.
         assert_eq!(normalize_path("/blog/orders/x"), "/blog/orders/x");
         assert_eq!(normalize_path("/ordersheet/x"), "/ordersheet/x");
-        let a = Analytics::default();
+        let a = Analytics::new(MAX_KEYS, never);
         a.record(&visit(&format!("/orders/{t}"), None), "example.ir", "d");
         assert_eq!(only(&a).0.1, "/orders");
     }
-
-    #[test]
-    fn a_language_is_what_the_server_takes_for_one() {
-        for code in ["fa", "ar", "en", "pt", "de", "EN", "Fa", "", "en "] {
-            let known = crate::language::parse(code).is_some();
-            assert_eq!(is_language(code), known, "{code:?}");
-        }
-    }
-
     #[test]
     fn the_buffer_is_bounded_and_counts_drops() {
-        let a = Analytics::new(2);
+        let a = Analytics::new(2, never);
         for p in ["/a", "/b", "/c", "/c", "/a"] {
             a.record(&visit(p, None), "example.ir", "d");
         }

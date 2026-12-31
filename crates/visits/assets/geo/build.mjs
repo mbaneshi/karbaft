@@ -1,7 +1,7 @@
 // Builds `ipv4-geo.bin` from a DB-IP "IP to City Lite" CSV (CC BY 4.0,
 // https://db-ip.com). Node built-ins only:
 //
-//   node crates/server/assets/geo/build.mjs dbip-city-lite-YYYY-MM.csv.gz
+//   node crates/visits/assets/geo/build.mjs dbip-city-lite-YYYY-MM.csv.gz
 //
 // Iranian ranges keep province (ISO 3166-2) and city; every other range is
 // reduced to its country at /16 granularity (the majority country of each

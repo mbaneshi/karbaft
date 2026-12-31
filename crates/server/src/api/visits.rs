@@ -1,11 +1,10 @@
-//! Where the server meets the visitor numbers (`crate::analytics`,
-//! `crate::bazdid`): what only the server knows, a request's client address,
+//! Where the server meets the visitor numbers (`karb_visits::analytics`,
+//! `karb_visits::bazdid`): what only the server knows, a request's client address,
 //! its limits and the site's state, is handed to them here, so they name
 //! none of it.
 
-use crate::analytics::Visit;
+use crate::addresses::counted_as;
 use crate::api::auth::Statistics;
-use crate::api::bazdid::Numbers;
 use crate::app::AppState;
 use crate::limiter::ClientKey;
 use crate::problem::Problem;
@@ -17,15 +16,39 @@ use axum::{
     routing::{get, post},
 };
 use karb_core::command::CommandError;
+use karb_core::db::{WriteTx, begin_write_in};
+use karb_visits::analytics::Visit;
+use karb_visits::api::bazdid::Numbers;
+use karb_visits::bazdid::write::{Begun, Write};
+use sqlx::{SqliteConnection, SqlitePool};
 use std::convert::Infallible;
 use std::pin::Pin;
+
+/// A write of the numbers takes its turn in the site's one queue.
+struct Queued(WriteTx);
+
+#[async_trait::async_trait]
+impl Write for Queued {
+    fn conn(&mut self) -> &mut SqliteConnection {
+        &mut self.0
+    }
+    async fn commit(self: Box<Self>) -> Result<(), sqlx::Error> {
+        self.0.commit().await
+    }
+}
+
+/// How the numbers begin a write.
+pub fn begins(pool: &SqlitePool) -> Pin<Box<Begun<'_>>> {
+    Box::pin(async move { Ok(Box::new(Queued(begin_write_in(pool).await?)) as Box<dyn Write>) })
+}
 
 impl FromRequestParts<AppState> for Visit {
     type Rejection = Infallible;
 
     async fn from_request_parts(parts: &mut Parts, state: &AppState) -> Result<Self, Infallible> {
         let ClientKey(client) = ClientKey::from_request_parts(parts, state).await?;
-        Ok(Visit::of(parts, client))
+        let path = counted_as(parts.uri.path()).into_owned();
+        Ok(Visit::of(parts, path, client))
     }
 }
 
@@ -97,5 +120,18 @@ async fn receive(
 ) -> StatusCode {
     let now = state.clock.now();
     let allowed = || state.beacon_limiter.allow(&client, now);
-    state.bazdid.receive(&client, &headers, &body, now, allowed)
+    state
+        .bazdid
+        .receive(&client, &headers, &body, now, counted_as, allowed)
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn a_language_is_what_the_server_takes_for_one() {
+        for code in ["fa", "ar", "en", "pt", "de", "EN", "Fa", "", "en "] {
+            let known = crate::language::parse(code).is_some();
+            assert_eq!(karb_visits::analytics::is_language(code), known, "{code:?}");
+        }
+    }
 }

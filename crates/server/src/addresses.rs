@@ -432,7 +432,7 @@ fn private_pattern(path: &str) -> Option<String> {
             return Some((*pattern).to_owned());
         }
         let (first, rest) = segments.split_first()?;
-        let under = crate::analytics::is_language(first) && fits(pattern, rest);
+        let under = karb_visits::analytics::is_language(first) && fits(pattern, rest);
         under.then(|| format!("/{first}{pattern}"))
     })
 }

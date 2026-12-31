@@ -1,0 +1,909 @@
+##### the word a link carried
+=== GET /?from=search
+200
+<a class="brand" href="/?from=search">
+<a href="/about?from=search">
+<a href="/long?from=search">
+<a href="/about?from=search">
+<a href="/about?x=1&amp;from=search#y">
+<a href="/blog?from=site">
+<a href="//other.example/">
+<a href="https://other.example/z">
+<a href="/media/abc">
+<a href="#here">
+<form class="lead" method="post" action="/f/home/f1?from=search">
+<input type="hidden" name="from" value="search">
+<a class="brand" href="/?from=search">
+<a href="/about?from=search">
+<a href="/long?from=search">
+<a href="/admin/">
+<a href="https://mbaneshi.ir" rel="noopener">
+
+=== GET /about?x=1&from=message
+200
+<a class="brand" href="/?from=message">
+<a href="/about?from=message">
+<a href="/long?from=message">
+<a href="/about?from=message">
+<a href="/about?x=1&amp;from=message#y">
+<a href="/blog?from=site">
+<a href="//other.example/">
+<a href="https://other.example/z">
+<a href="/media/abc">
+<a href="#here">
+<form class="lead" method="post" action="/f/about/f1?from=message">
+<input type="hidden" name="from" value="message">
+<a class="brand" href="/?from=message">
+<a href="/about?from=message">
+<a href="/long?from=message">
+<a href="/admin/">
+<a href="https://mbaneshi.ir" rel="noopener">
+
+=== GET /?from=made-up
+200
+<a class="brand" href="/">
+<a href="/about">
+<a href="/long">
+<a href="/about">
+<a href="/about?x=1#y">
+<a href="/blog?from=site">
+<a href="//other.example/">
+<a href="https://other.example/z">
+<a href="/media/abc">
+<a href="#here">
+<form class="lead" method="post" action="/f/home/f1">
+<a class="brand" href="/">
+<a href="/about">
+<a href="/long">
+<a href="/admin/">
+<a href="https://mbaneshi.ir" rel="noopener">
+
+=== GET /?from=
+200
+<a class="brand" href="/">
+<a href="/about">
+<a href="/long">
+<a href="/about">
+<a href="/about?x=1#y">
+<a href="/blog?from=site">
+<a href="//other.example/">
+<a href="https://other.example/z">
+<a href="/media/abc">
+<a href="#here">
+<form class="lead" method="post" action="/f/home/f1">
+<a class="brand" href="/">
+<a href="/about">
+<a href="/long">
+<a href="/admin/">
+<a href="https://mbaneshi.ir" rel="noopener">
+
+=== GET /about
+200
+<a class="brand" href="/">
+<a href="/about">
+<a href="/long">
+<a href="/about">
+<a href="/about?x=1#y">
+<a href="/blog?from=site">
+<a href="//other.example/">
+<a href="https://other.example/z">
+<a href="/media/abc">
+<a href="#here">
+<form class="lead" method="post" action="/f/about/f1">
+<a class="brand" href="/">
+<a href="/about">
+<a href="/long">
+<a href="/admin/">
+<a href="https://mbaneshi.ir" rel="noopener">
+
+=== GET /missing?from=site
+404
+<a class="brand" href="/?from=site">
+<a href="/about?from=site">
+<a href="/long?from=site">
+<a href="/?from=site">
+<a class="brand" href="/?from=site">
+<a href="/about?from=site">
+<a href="/long?from=site">
+<a href="/admin/">
+<a href="https://mbaneshi.ir" rel="noopener">
+
+##### nobody was here today
+=== GET /v1/bazdid/live
+200
+{"at":"{time}","visitors":0,"pages":[],"last_seen":null}
+=== GET /v1/analytics
+200
+{"days":30,"total":22,"per_day":[{"day":"{today-29}","views":0},{"day":"{today-28}","views":0},{"day":"{today-27}","views":0},{"day":"{today-26}","views":0},{"day":"{today-25}","views":0},{"day":"{today-24}","views":0},{"day":"{today-23}","views":0},{"day":"{today-22}","views":0},{"day":"{today-21}","views":0},{"day":"{today-20}","views":0},{"day":"{today-19}","views":0},{"day":"{today-18}","views":0},{"day":"{today-17}","views":0},{"day":"{today-16}","views":0},{"day":"{today-15}","views":0},{"day":"{today-14}","views":0},{"day":"{today-13}","views":0},{"day":"{today-12}","views":0},{"day":"{today-11}","views":0},{"day":"{today-10}","views":0},{"day":"{today-9}","views":0},{"day":"{today-8}","views":6},{"day":"{today-7}","views":0},{"day":"{today-6}","views":0},{"day":"{today-5}","views":0},{"day":"{today-4}","views":0},{"day":"{today-3}","views":4},{"day":"{today-2}","views":7},{"day":"{today-1}","views":5},{"day":"{today}","views":0}],"top_pages":[{"path":"/","views":14},{"path":"/old","views":8}],"top_referrers":[{"host":"google.com","views":8}],"dropped":0}
+=== GET /v1/analytics?days=7
+200
+{"days":7,"total":16,"per_day":[{"day":"{today-6}","views":0},{"day":"{today-5}","views":0},{"day":"{today-4}","views":0},{"day":"{today-3}","views":4},{"day":"{today-2}","views":7},{"day":"{today-1}","views":5},{"day":"{today}","views":0}],"top_pages":[{"path":"/","views":10},{"path":"/old","views":6}],"top_referrers":[{"host":"google.com","views":6}],"dropped":0}
+=== GET /v1/analytics?days=90
+200
+{"days":90,"total":22,"per_day":[{"day":"{today-89}","views":0},{"day":"{today-88}","views":0},{"day":"{today-87}","views":0},{"day":"{today-86}","views":0},{"day":"{today-85}","views":0},{"day":"{today-84}","views":0},{"day":"{today-83}","views":0},{"day":"{today-82}","views":0},{"day":"{today-81}","views":0},{"day":"{today-80}","views":0},{"day":"{today-79}","views":0},{"day":"{today-78}","views":0},{"day":"{today-77}","views":0},{"day":"{today-76}","views":0},{"day":"{today-75}","views":0},{"day":"{today-74}","views":0},{"day":"{today-73}","views":0},{"day":"{today-72}","views":0},{"day":"{today-71}","views":0},{"day":"{today-70}","views":0},{"day":"{today-69}","views":0},{"day":"{today-68}","views":0},{"day":"{today-67}","views":0},{"day":"{today-66}","views":0},{"day":"{today-65}","views":0},{"day":"{today-64}","views":0},{"day":"{today-63}","views":0},{"day":"{today-62}","views":0},{"day":"{today-61}","views":0},{"day":"{today-60}","views":0},{"day":"{today-59}","views":0},{"day":"{today-58}","views":0},{"day":"{today-57}","views":0},{"day":"{today-56}","views":0},{"day":"{today-55}","views":0},{"day":"{today-54}","views":0},{"day":"{today-53}","views":0},{"day":"{today-52}","views":0},{"day":"{today-51}","views":0},{"day":"{today-50}","views":0},{"day":"{today-49}","views":0},{"day":"{today-48}","views":0},{"day":"{today-47}","views":0},{"day":"{today-46}","views":0},{"day":"{today-45}","views":0},{"day":"{today-44}","views":0},{"day":"{today-43}","views":0},{"day":"{today-42}","views":0},{"day":"{today-41}","views":0},{"day":"{today-40}","views":0},{"day":"{today-39}","views":0},{"day":"{today-38}","views":0},{"day":"{today-37}","views":0},{"day":"{today-36}","views":0},{"day":"{today-35}","views":0},{"day":"{today-34}","views":0},{"day":"{today-33}","views":0},{"day":"{today-32}","views":0},{"day":"{today-31}","views":0},{"day":"{today-30}","views":0},{"day":"{today-29}","views":0},{"day":"{today-28}","views":0},{"day":"{today-27}","views":0},{"day":"{today-26}","views":0},{"day":"{today-25}","views":0},{"day":"{today-24}","views":0},{"day":"{today-23}","views":0},{"day":"{today-22}","views":0},{"day":"{today-21}","views":0},{"day":"{today-20}","views":0},{"day":"{today-19}","views":0},{"day":"{today-18}","views":0},{"day":"{today-17}","views":0},{"day":"{today-16}","views":0},{"day":"{today-15}","views":0},{"day":"{today-14}","views":0},{"day":"{today-13}","views":0},{"day":"{today-12}","views":0},{"day":"{today-11}","views":0},{"day":"{today-10}","views":0},{"day":"{today-9}","views":0},{"day":"{today-8}","views":6},{"day":"{today-7}","views":0},{"day":"{today-6}","views":0},{"day":"{today-5}","views":0},{"day":"{today-4}","views":0},{"day":"{today-3}","views":4},{"day":"{today-2}","views":7},{"day":"{today-1}","views":5},{"day":"{today}","views":0}],"top_pages":[{"path":"/","views":14},{"path":"/old","views":8}],"top_referrers":[{"host":"google.com","views":8}],"dropped":0}
+=== GET /v1/analytics?days=8
+422
+{"code":"validation.failed","detail":"the submitted input is invalid","error_codes":{"/days":"enum"},"errors":{"/days":"days must be 7, 30 or 90"},"status":422,"title":"Unprocessable Entity","type":"/errors/validation.failed"}
+=== GET /v1/analytics?days=x
+400
+Failed to deserialize query string: days: invalid digit found in string
+=== GET /v1/bazdid/overview?from={today}&to={today}
+200
+{"range":{"from":"{today}","to":"{today}"},"totals":{"visitors":0,"views":0,"avg_seconds":0.0,"bounce_rate":0.0},"trend":[{"day":"{today}","visitors":0,"views":0}],"previous":null}
+=== GET /v1/bazdid/overview?from={today-3}&to={today}&compare=true
+200
+{"range":{"from":"{today-3}","to":"{today}"},"totals":{"visitors":10,"views":16,"avg_seconds":17.333333333333332,"bounce_rate":0.3},"trend":[{"day":"{today-3}","visitors":2,"views":4},{"day":"{today-2}","visitors":5,"views":7},{"day":"{today-1}","visitors":3,"views":5},{"day":"{today}","visitors":0,"views":0}],"previous":{"visitors":0,"views":0,"avg_seconds":0.0,"bounce_rate":0.0}}
+=== GET /v1/bazdid/overview?from={today-9}&to={today}&limit=1
+200
+{"range":{"from":"{today-9}","to":"{today}"},"totals":{"visitors":14,"views":22,"avg_seconds":17.333333333333332,"bounce_rate":0.2857142857142857},"trend":[{"day":"{today-9}","visitors":0,"views":0},{"day":"{today-8}","visitors":4,"views":6},{"day":"{today-7}","visitors":0,"views":0},{"day":"{today-6}","visitors":0,"views":0},{"day":"{today-5}","visitors":0,"views":0},{"day":"{today-4}","visitors":0,"views":0},{"day":"{today-3}","visitors":2,"views":4},{"day":"{today-2}","visitors":5,"views":7},{"day":"{today-1}","visitors":3,"views":5},{"day":"{today}","visitors":0,"views":0}],"previous":null}
+=== GET /v1/bazdid/overview?from={today-400}&to={today-390}
+200
+{"range":{"from":"{today-400}","to":"{today-390}"},"totals":{"visitors":0,"views":0,"avg_seconds":0.0,"bounce_rate":0.0},"trend":[{"day":"{today-400}","visitors":0,"views":0},{"day":"{today-399}","visitors":0,"views":0},{"day":"{today-398}","visitors":0,"views":0},{"day":"{today-397}","visitors":0,"views":0},{"day":"{today-396}","visitors":0,"views":0},{"day":"{today-395}","visitors":0,"views":0},{"day":"{today-394}","visitors":0,"views":0},{"day":"{today-393}","visitors":0,"views":0},{"day":"{today-392}","visitors":0,"views":0},{"day":"{today-391}","visitors":0,"views":0},{"day":"{today-390}","visitors":0,"views":0}],"previous":null}
+=== GET /v1/bazdid/pages?from={today}&to={today}
+200
+{"range":{"from":"{today}","to":"{today}"},"rows":[],"more":0}
+=== GET /v1/bazdid/pages?from={today-3}&to={today}&compare=true
+200
+{"range":{"from":"{today-3}","to":"{today}"},"rows":[{"path":"/","views":10,"visitors":10,"avg_seconds":22.5,"entries":3,"exits":3},{"path":"/old","views":6,"visitors":3,"avg_seconds":7.0,"entries":3,"exits":0}],"more":0}
+=== GET /v1/bazdid/pages?from={today-9}&to={today}&limit=1
+200
+{"range":{"from":"{today-9}","to":"{today}"},"rows":[{"path":"/","views":14,"visitors":14,"avg_seconds":22.5,"entries":4,"exits":4}],"more":1}
+=== GET /v1/bazdid/pages?from={today-400}&to={today-390}
+200
+{"range":{"from":"{today-400}","to":"{today-390}"},"rows":[],"more":0}
+=== GET /v1/bazdid/sources?from={today}&to={today}
+200
+{"range":{"from":"{today}","to":"{today}"},"rows":[],"more":0}
+=== GET /v1/bazdid/sources?from={today-3}&to={today}&compare=true
+200
+{"range":{"from":"{today-3}","to":"{today}"},"rows":[{"host":"","kind":"direct","views":10,"visitors":10},{"host":"google.com","kind":"search","views":6,"visitors":3},{"host":"odd.example","kind":"referral","views":3,"visitors":3}],"more":0}
+=== GET /v1/bazdid/sources?from={today-9}&to={today}&limit=1
+200
+{"range":{"from":"{today-9}","to":"{today}"},"rows":[{"host":"","kind":"direct","views":14,"visitors":14}],"more":2}
+=== GET /v1/bazdid/sources?from={today-400}&to={today-390}
+200
+{"range":{"from":"{today-400}","to":"{today-390}"},"rows":[],"more":0}
+=== GET /v1/bazdid/devices?from={today}&to={today}
+200
+{"range":{"from":"{today}","to":"{today}"},"classes":[],"os":[],"browsers":[],"screens":[]}
+=== GET /v1/bazdid/devices?from={today-3}&to={today}&compare=true
+200
+{"range":{"from":"{today-3}","to":"{today}"},"classes":[{"key":"phone","views":10,"visitors":3}],"os":[],"browsers":[],"screens":[]}
+=== GET /v1/bazdid/devices?from={today-9}&to={today}&limit=1
+200
+{"range":{"from":"{today-9}","to":"{today}"},"classes":[{"key":"phone","views":14,"visitors":4}],"os":[],"browsers":[],"screens":[]}
+=== GET /v1/bazdid/devices?from={today-400}&to={today-390}
+200
+{"range":{"from":"{today-400}","to":"{today-390}"},"classes":[],"os":[],"browsers":[],"screens":[]}
+=== GET /v1/bazdid/places?from={today}&to={today}
+200
+{"range":{"from":"{today}","to":"{today}"},"rows":[],"more":0}
+=== GET /v1/bazdid/places?from={today-3}&to={today}&compare=true
+200
+{"range":{"from":"{today-3}","to":"{today}"},"rows":[{"province":"IR-23","city":null,"country":"IR","views":10,"visitors":3},{"province":"IR-23","city":"تهران","country":"IR","views":10,"visitors":3},{"province":"","city":null,"country":"","views":3,"visitors":3}],"more":0}
+=== GET /v1/bazdid/places?from={today-9}&to={today}&limit=1
+200
+{"range":{"from":"{today-9}","to":"{today}"},"rows":[{"province":"IR-23","city":null,"country":"IR","views":14,"visitors":4}],"more":2}
+=== GET /v1/bazdid/places?from={today-400}&to={today-390}
+200
+{"range":{"from":"{today-400}","to":"{today-390}"},"rows":[],"more":0}
+=== GET /v1/bazdid/clicks?from={today}&to={today}
+200
+{"range":{"from":"{today}","to":"{today}"},"rows":[],"more":0}
+=== GET /v1/bazdid/clicks?from={today-3}&to={today}&compare=true
+200
+{"range":{"from":"{today-3}","to":"{today}"},"rows":[{"path":"/","kind":"link","target":"/old","clicks":10}],"more":0}
+=== GET /v1/bazdid/clicks?from={today-9}&to={today}&limit=1
+200
+{"range":{"from":"{today-9}","to":"{today}"},"rows":[],"more":1}
+=== GET /v1/bazdid/clicks?from={today-400}&to={today-390}
+200
+{"range":{"from":"{today-400}","to":"{today-390}"},"rows":[],"more":0}
+=== GET /v1/bazdid/paths?from={today}&to={today}
+200
+{"range":{"from":"{today}","to":"{today}"},"sessions":0,"avg_session_seconds":0.0,"flows":[]}
+=== GET /v1/bazdid/paths?from={today-3}&to={today}&compare=true
+200
+{"range":{"from":"{today-3}","to":"{today}"},"sessions":10,"avg_session_seconds":10.0,"flows":[{"steps":["/","/old"],"sessions":10}]}
+=== GET /v1/bazdid/paths?from={today-9}&to={today}&limit=1
+200
+{"range":{"from":"{today-9}","to":"{today}"},"sessions":14,"avg_session_seconds":10.0,"flows":[{"steps":["/","/old"],"sessions":14}]}
+=== GET /v1/bazdid/paths?from={today-400}&to={today-390}
+200
+{"range":{"from":"{today-400}","to":"{today-390}"},"sessions":0,"avg_session_seconds":0.0,"flows":[]}
+=== GET /v1/bazdid/pages
+400
+Failed to deserialize query string: missing field `from`
+=== GET /v1/bazdid/pages?from={today}&to={today-1}
+422
+{"code":"validation.failed","detail":"the submitted input is invalid","error_codes":{"/to":"range"},"errors":{"/to":"to is before from"},"status":422,"title":"Unprocessable Entity","type":"/errors/validation.failed"}
+=== GET /v1/bazdid/pages?from={today-366}&to={today}
+422
+{"code":"validation.failed","detail":"the submitted input is invalid","error_codes":{"/to":"range"},"errors":{"/to":"the range is longer than 366 days"},"status":422,"title":"Unprocessable Entity","type":"/errors/validation.failed"}
+=== GET /v1/bazdid/pages?from={today}&to={today}&limit=0
+422
+{"code":"validation.failed","detail":"the submitted input is invalid","error_codes":{"/limit":"range"},"errors":{"/limit":"limit must be 1..=200"},"status":422,"title":"Unprocessable Entity","type":"/errors/validation.failed"}
+=== GET /v1/bazdid/pages?from={today}&to={today}&limit=201
+422
+{"code":"validation.failed","detail":"the submitted input is invalid","error_codes":{"/limit":"range"},"errors":{"/limit":"limit must be 1..=200"},"status":422,"title":"Unprocessable Entity","type":"/errors/validation.failed"}
+=== GET /v1/bazdid/pages?from=yesterday&to={today}
+422
+{"code":"validation.failed","detail":"the submitted input is invalid","error_codes":{"/from":"date"},"errors":{"/from":"expected YYYY-MM-DD"},"status":422,"title":"Unprocessable Entity","type":"/errors/validation.failed"}
+=== GET /v1/bazdid/live
+401
+{"code":"auth.unauthenticated","detail":"authentication required","status":401,"title":"Unauthorized","type":"/errors/auth.unauthenticated"}
+=== GET /v1/analytics
+401
+{"code":"auth.unauthenticated","detail":"authentication required","status":401,"title":"Unauthorized","type":"/errors/auth.unauthenticated"}
+##### the visits
+=== GET /
+200
+
+=== GET /about
+200
+
+=== GET /
+200
+
+=== GET /
+200
+
+=== GET /about
+200
+
+=== GET /
+200
+
+=== GET /blog
+200
+
+=== GET /about?from=search
+200
+
+=== GET /about
+200
+
+=== GET /about?qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq
+200
+
+=== GET /
+200
+
+=== GET /
+200
+
+=== GET /
+200
+
+=== GET /missing
+404
+
+=== GET /robots.txt
+200
+
+=== GET /about/
+301
+
+=== GET /
+200
+
+=== HEAD /
+200
+
+beacon {"p":"/","s":12.9,"f":1,"w":390,"c":[["l","/about?x=1"],["b"
+=== POST /a/e
+204
+
+beacon {"p":"/","s":40}
+=== POST /a/e
+204
+
+beacon {"p":"/about/","s":700,"f":true,"w":800}
+=== POST /a/e
+204
+
+beacon {"p":"/blog#a","s":99999999,"f":1,"w":1400}
+=== POST /a/e
+204
+
+beacon {"p":"/orders/S3CRET","s":5,"f":1,"c":[["l","/en/checkout/S3
+=== POST /a/e
+204
+
+beacon {"p":"/en/proposal/S3CRET","s":5,"f":0}
+=== POST /a/e
+204
+
+beacon {"p":"/ppppppppppppppppppppppppppppppppppppppppppppppppppppp
+=== POST /a/e
+204
+
+beacon {"p":"/","s":1,"c":[["b","10"],["b","11"],["b","12"],["b","1
+=== POST /a/e
+204
+
+beacon {"p":"/","s":1,"x":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+=== POST /a/e
+413
+Failed to buffer the request body: length limit exceeded
+beacon {"p":"/","s":9,"f":1,"w":100}
+=== POST /a/e
+204
+
+beacon {"p":"/","s":9,"f":1}
+=== POST /a/e
+204
+
+beacon {"p":"/about","s":3,"f":1,"w":500}
+=== POST /a/e
+204
+
+beacon {"p":"/","s":1}
+=== POST /a/e
+403
+
+beacon {"p":"/","s":1}
+=== POST /a/e
+403
+
+beacon not json
+=== POST /a/e
+400
+
+beacon {"p":"http://x/","s":1}
+=== POST /a/e
+400
+
+beacon {"p":"/","s":-1}
+=== POST /a/e
+400
+
+=== GET /v1/bazdid/live
+200
+{"at":"{time}","visitors":5,"pages":[{"path":"/about","visitors":3},{"path":"/","visitors":1},{"path":"/blog","visitors":1}],"last_seen":"{time}"}
+=== GET /v1/analytics
+200
+{"days":30,"total":34,"per_day":[{"day":"{today-29}","views":0},{"day":"{today-28}","views":0},{"day":"{today-27}","views":0},{"day":"{today-26}","views":0},{"day":"{today-25}","views":0},{"day":"{today-24}","views":0},{"day":"{today-23}","views":0},{"day":"{today-22}","views":0},{"day":"{today-21}","views":0},{"day":"{today-20}","views":0},{"day":"{today-19}","views":0},{"day":"{today-18}","views":0},{"day":"{today-17}","views":0},{"day":"{today-16}","views":0},{"day":"{today-15}","views":0},{"day":"{today-14}","views":0},{"day":"{today-13}","views":0},{"day":"{today-12}","views":0},{"day":"{today-11}","views":0},{"day":"{today-10}","views":0},{"day":"{today-9}","views":0},{"day":"{today-8}","views":6},{"day":"{today-7}","views":0},{"day":"{today-6}","views":0},{"day":"{today-5}","views":0},{"day":"{today-4}","views":0},{"day":"{today-3}","views":4},{"day":"{today-2}","views":7},{"day":"{today-1}","views":5},{"day":"{today}","views":12}],"top_pages":[{"path":"/","views":20},{"path":"/old","views":8},{"path":"/about","views":5},{"path":"/blog","views":1}],"top_referrers":[{"host":"google.com","views":8},{"host":"localhost","views":1},{"host":"news.example","views":1},{"host":"t.me","views":1},{"host":"www.google.com","views":1}],"dropped":0}
+=== GET /v1/analytics?days=7
+200
+{"days":7,"total":28,"per_day":[{"day":"{today-6}","views":0},{"day":"{today-5}","views":0},{"day":"{today-4}","views":0},{"day":"{today-3}","views":4},{"day":"{today-2}","views":7},{"day":"{today-1}","views":5},{"day":"{today}","views":12}],"top_pages":[{"path":"/","views":16},{"path":"/old","views":6},{"path":"/about","views":5},{"path":"/blog","views":1}],"top_referrers":[{"host":"google.com","views":6},{"host":"localhost","views":1},{"host":"news.example","views":1},{"host":"t.me","views":1},{"host":"www.google.com","views":1}],"dropped":0}
+=== GET /v1/analytics?days=90
+200
+{"days":90,"total":34,"per_day":[{"day":"{today-89}","views":0},{"day":"{today-88}","views":0},{"day":"{today-87}","views":0},{"day":"{today-86}","views":0},{"day":"{today-85}","views":0},{"day":"{today-84}","views":0},{"day":"{today-83}","views":0},{"day":"{today-82}","views":0},{"day":"{today-81}","views":0},{"day":"{today-80}","views":0},{"day":"{today-79}","views":0},{"day":"{today-78}","views":0},{"day":"{today-77}","views":0},{"day":"{today-76}","views":0},{"day":"{today-75}","views":0},{"day":"{today-74}","views":0},{"day":"{today-73}","views":0},{"day":"{today-72}","views":0},{"day":"{today-71}","views":0},{"day":"{today-70}","views":0},{"day":"{today-69}","views":0},{"day":"{today-68}","views":0},{"day":"{today-67}","views":0},{"day":"{today-66}","views":0},{"day":"{today-65}","views":0},{"day":"{today-64}","views":0},{"day":"{today-63}","views":0},{"day":"{today-62}","views":0},{"day":"{today-61}","views":0},{"day":"{today-60}","views":0},{"day":"{today-59}","views":0},{"day":"{today-58}","views":0},{"day":"{today-57}","views":0},{"day":"{today-56}","views":0},{"day":"{today-55}","views":0},{"day":"{today-54}","views":0},{"day":"{today-53}","views":0},{"day":"{today-52}","views":0},{"day":"{today-51}","views":0},{"day":"{today-50}","views":0},{"day":"{today-49}","views":0},{"day":"{today-48}","views":0},{"day":"{today-47}","views":0},{"day":"{today-46}","views":0},{"day":"{today-45}","views":0},{"day":"{today-44}","views":0},{"day":"{today-43}","views":0},{"day":"{today-42}","views":0},{"day":"{today-41}","views":0},{"day":"{today-40}","views":0},{"day":"{today-39}","views":0},{"day":"{today-38}","views":0},{"day":"{today-37}","views":0},{"day":"{today-36}","views":0},{"day":"{today-35}","views":0},{"day":"{today-34}","views":0},{"day":"{today-33}","views":0},{"day":"{today-32}","views":0},{"day":"{today-31}","views":0},{"day":"{today-30}","views":0},{"day":"{today-29}","views":0},{"day":"{today-28}","views":0},{"day":"{today-27}","views":0},{"day":"{today-26}","views":0},{"day":"{today-25}","views":0},{"day":"{today-24}","views":0},{"day":"{today-23}","views":0},{"day":"{today-22}","views":0},{"day":"{today-21}","views":0},{"day":"{today-20}","views":0},{"day":"{today-19}","views":0},{"day":"{today-18}","views":0},{"day":"{today-17}","views":0},{"day":"{today-16}","views":0},{"day":"{today-15}","views":0},{"day":"{today-14}","views":0},{"day":"{today-13}","views":0},{"day":"{today-12}","views":0},{"day":"{today-11}","views":0},{"day":"{today-10}","views":0},{"day":"{today-9}","views":0},{"day":"{today-8}","views":6},{"day":"{today-7}","views":0},{"day":"{today-6}","views":0},{"day":"{today-5}","views":0},{"day":"{today-4}","views":0},{"day":"{today-3}","views":4},{"day":"{today-2}","views":7},{"day":"{today-1}","views":5},{"day":"{today}","views":12}],"top_pages":[{"path":"/","views":20},{"path":"/old","views":8},{"path":"/about","views":5},{"path":"/blog","views":1}],"top_referrers":[{"host":"google.com","views":8},{"host":"localhost","views":1},{"host":"news.example","views":1},{"host":"t.me","views":1},{"host":"www.google.com","views":1}],"dropped":0}
+=== GET /v1/analytics?days=8
+422
+{"code":"validation.failed","detail":"the submitted input is invalid","error_codes":{"/days":"enum"},"errors":{"/days":"days must be 7, 30 or 90"},"status":422,"title":"Unprocessable Entity","type":"/errors/validation.failed"}
+=== GET /v1/analytics?days=x
+400
+Failed to deserialize query string: days: invalid digit found in string
+=== GET /v1/bazdid/overview?from={today}&to={today}
+200
+{"range":{"from":"{today}","to":"{today}"},"totals":{"visitors":5,"views":12,"avg_seconds":729.3333333333334,"bounce_rate":0.0},"trend":[{"day":"{today}","visitors":5,"views":12}],"previous":null}
+=== GET /v1/bazdid/overview?from={today-3}&to={today}&compare=true
+200
+{"range":{"from":"{today-3}","to":"{today}"},"totals":{"visitors":15,"views":28,"avg_seconds":302.1333333333333,"bounce_rate":0.3},"trend":[{"day":"{today-3}","visitors":2,"views":4},{"day":"{today-2}","visitors":5,"views":7},{"day":"{today-1}","visitors":3,"views":5},{"day":"{today}","visitors":5,"views":12}],"previous":{"visitors":0,"views":0,"avg_seconds":0.0,"bounce_rate":0.0}}
+=== GET /v1/bazdid/overview?from={today-9}&to={today}&limit=1
+200
+{"range":{"from":"{today-9}","to":"{today}"},"totals":{"visitors":19,"views":34,"avg_seconds":254.66666666666666,"bounce_rate":0.2857142857142857},"trend":[{"day":"{today-9}","visitors":0,"views":0},{"day":"{today-8}","visitors":4,"views":6},{"day":"{today-7}","visitors":0,"views":0},{"day":"{today-6}","visitors":0,"views":0},{"day":"{today-5}","visitors":0,"views":0},{"day":"{today-4}","visitors":0,"views":0},{"day":"{today-3}","visitors":2,"views":4},{"day":"{today-2}","visitors":5,"views":7},{"day":"{today-1}","visitors":3,"views":5},{"day":"{today}","visitors":5,"views":12}],"previous":null}
+=== GET /v1/bazdid/overview?from={today-400}&to={today-390}
+200
+{"range":{"from":"{today-400}","to":"{today-390}"},"totals":{"visitors":0,"views":0,"avg_seconds":0.0,"bounce_rate":0.0},"trend":[{"day":"{today-400}","visitors":0,"views":0},{"day":"{today-399}","visitors":0,"views":0},{"day":"{today-398}","visitors":0,"views":0},{"day":"{today-397}","visitors":0,"views":0},{"day":"{today-396}","visitors":0,"views":0},{"day":"{today-395}","visitors":0,"views":0},{"day":"{today-394}","visitors":0,"views":0},{"day":"{today-393}","visitors":0,"views":0},{"day":"{today-392}","visitors":0,"views":0},{"day":"{today-391}","visitors":0,"views":0},{"day":"{today-390}","visitors":0,"views":0}],"previous":null}
+=== GET /v1/bazdid/pages?from={today}&to={today}
+200
+{"range":{"from":"{today}","to":"{today}"},"rows":[{"path":"/","views":6,"visitors":3,"avg_seconds":31.0,"entries":0,"exits":0},{"path":"/about","views":5,"visitors":4,"avg_seconds":351.5,"entries":0,"exits":0},{"path":"/blog","views":1,"visitors":1,"avg_seconds":3600.0,"entries":0,"exits":0}],"more":0}
+=== GET /v1/bazdid/pages?from={today-3}&to={today}&compare=true
+200
+{"range":{"from":"{today-3}","to":"{today}"},"rows":[{"path":"/","views":16,"visitors":13,"avg_seconds":24.625,"entries":3,"exits":3},{"path":"/old","views":6,"visitors":3,"avg_seconds":7.0,"entries":3,"exits":0},{"path":"/about","views":5,"visitors":4,"avg_seconds":351.5,"entries":0,"exits":0},{"path":"/blog","views":1,"visitors":1,"avg_seconds":3600.0,"entries":0,"exits":0}],"more":0}
+=== GET /v1/bazdid/pages?from={today-9}&to={today}&limit=1
+200
+{"range":{"from":"{today-9}","to":"{today}"},"rows":[{"path":"/","views":20,"visitors":17,"avg_seconds":24.2,"entries":4,"exits":4}],"more":3}
+=== GET /v1/bazdid/pages?from={today-400}&to={today-390}
+200
+{"range":{"from":"{today-400}","to":"{today-390}"},"rows":[],"more":0}
+=== GET /v1/bazdid/sources?from={today}&to={today}
+200
+{"range":{"from":"{today}","to":"{today}"},"rows":[{"host":"","kind":"direct","views":7,"visitors":4},{"host":"localhost","kind":"referral","views":1,"visitors":1},{"host":"news.example","kind":"referral","views":1,"visitors":1},{"host":"t.me","kind":"social","views":1,"visitors":1},{"host":"www.google.com","kind":"search","views":1,"visitors":1}],"more":0}
+=== GET /v1/bazdid/sources?from={today-3}&to={today}&compare=true
+200
+{"range":{"from":"{today-3}","to":"{today}"},"rows":[{"host":"","kind":"direct","views":17,"visitors":14},{"host":"google.com","kind":"search","views":6,"visitors":3},{"host":"odd.example","kind":"referral","views":3,"visitors":3},{"host":"localhost","kind":"referral","views":1,"visitors":1},{"host":"news.example","kind":"referral","views":1,"visitors":1},{"host":"t.me","kind":"social","views":1,"visitors":1},{"host":"www.google.com","kind":"search","views":1,"visitors":1}],"more":0}
+=== GET /v1/bazdid/sources?from={today-9}&to={today}&limit=1
+200
+{"range":{"from":"{today-9}","to":"{today}"},"rows":[{"host":"","kind":"direct","views":21,"visitors":18}],"more":6}
+=== GET /v1/bazdid/sources?from={today-400}&to={today-390}
+200
+{"range":{"from":"{today-400}","to":"{today-390}"},"rows":[],"more":0}
+=== GET /v1/bazdid/devices?from={today}&to={today}
+200
+{"range":{"from":"{today}","to":"{today}"},"classes":[{"key":"desktop","views":7,"visitors":3},{"key":"phone","views":5,"visitors":2}],"os":[{"key":"linux","views":5,"visitors":2},{"key":"ios","views":3,"visitors":1},{"key":"android","views":2,"visitors":1},{"key":"windows","views":2,"visitors":1}],"browsers":[{"key":"firefox","views":5,"visitors":2},{"key":"safari","views":3,"visitors":1},{"key":"edge","views":2,"visitors":1},{"key":"samsung","views":2,"visitors":1}],"screens":[{"key":"0-359","views":1,"visitors":0},{"key":"1280-","views":1,"visitors":1},{"key":"360-479","views":1,"visitors":1},{"key":"480-767","views":1,"visitors":1},{"key":"768-1023","views":1,"visitors":1}]}
+=== GET /v1/bazdid/devices?from={today-3}&to={today}&compare=true
+200
+{"range":{"from":"{today-3}","to":"{today}"},"classes":[{"key":"phone","views":15,"visitors":5},{"key":"desktop","views":7,"visitors":3}],"os":[{"key":"linux","views":5,"visitors":2},{"key":"ios","views":3,"visitors":1},{"key":"android","views":2,"visitors":1},{"key":"windows","views":2,"visitors":1}],"browsers":[{"key":"firefox","views":5,"visitors":2},{"key":"safari","views":3,"visitors":1},{"key":"edge","views":2,"visitors":1},{"key":"samsung","views":2,"visitors":1}],"screens":[{"key":"0-359","views":1,"visitors":0},{"key":"1280-","views":1,"visitors":1},{"key":"360-479","views":1,"visitors":1},{"key":"480-767","views":1,"visitors":1},{"key":"768-1023","views":1,"visitors":1}]}
+=== GET /v1/bazdid/devices?from={today-9}&to={today}&limit=1
+200
+{"range":{"from":"{today-9}","to":"{today}"},"classes":[{"key":"phone","views":19,"visitors":6},{"key":"desktop","views":7,"visitors":3}],"os":[{"key":"linux","views":5,"visitors":2},{"key":"ios","views":3,"visitors":1},{"key":"android","views":2,"visitors":1},{"key":"windows","views":2,"visitors":1}],"browsers":[{"key":"firefox","views":5,"visitors":2},{"key":"safari","views":3,"visitors":1},{"key":"edge","views":2,"visitors":1},{"key":"samsung","views":2,"visitors":1}],"screens":[{"key":"0-359","views":1,"visitors":0},{"key":"1280-","views":1,"visitors":1},{"key":"360-479","views":1,"visitors":1},{"key":"480-767","views":1,"visitors":1},{"key":"768-1023","views":1,"visitors":1}]}
+=== GET /v1/bazdid/devices?from={today-400}&to={today-390}
+200
+{"range":{"from":"{today-400}","to":"{today-390}"},"classes":[],"os":[],"browsers":[],"screens":[]}
+=== GET /v1/bazdid/places?from={today}&to={today}
+200
+{"range":{"from":"{today}","to":"{today}"},"rows":[{"province":"IR-23","city":null,"country":"IR","views":5,"visitors":1},{"province":"IR-23","city":"تهران","country":"IR","views":5,"visitors":1},{"province":"","city":null,"country":"","views":3,"visitors":2},{"province":"IR-07","city":null,"country":"IR","views":2,"visitors":1},{"province":"","city":null,"country":"US","views":2,"visitors":1},{"province":"IR-07","city":"شیراز","country":"IR","views":2,"visitors":1}],"more":0}
+=== GET /v1/bazdid/places?from={today-3}&to={today}&compare=true
+200
+{"range":{"from":"{today-3}","to":"{today}"},"rows":[{"province":"IR-23","city":null,"country":"IR","views":15,"visitors":4},{"province":"IR-23","city":"تهران","country":"IR","views":15,"visitors":4},{"province":"","city":null,"country":"","views":6,"visitors":5},{"province":"IR-07","city":null,"country":"IR","views":2,"visitors":1},{"province":"","city":null,"country":"US","views":2,"visitors":1},{"province":"IR-07","city":"شیراز","country":"IR","views":2,"visitors":1}],"more":0}
+=== GET /v1/bazdid/places?from={today-9}&to={today}&limit=1
+200
+{"range":{"from":"{today-9}","to":"{today}"},"rows":[{"province":"IR-23","city":null,"country":"IR","views":19,"visitors":5}],"more":5}
+=== GET /v1/bazdid/places?from={today-400}&to={today-390}
+200
+{"range":{"from":"{today-400}","to":"{today-390}"},"rows":[],"more":0}
+=== GET /v1/bazdid/clicks?from={today}&to={today}
+200
+{"range":{"from":"{today}","to":"{today}"},"rows":[{"path":"/","kind":"button","target":"10","clicks":1},{"path":"/","kind":"button","target":"11","clicks":1},{"path":"/","kind":"button","target":"12","clicks":1},{"path":"/","kind":"button","target":"13","clicks":1},{"path":"/","kind":"button","target":"14","clicks":1},{"path":"/","kind":"button","target":"15","clicks":1},{"path":"/","kind":"button","target":"16","clicks":1},{"path":"/","kind":"button","target":"17","clicks":1},{"path":"/","kind":"button","target":"18","clicks":1},{"path":"/","kind":"button","target":"19","clicks":1},{"path":"/","kind":"button","target":"20","clicks":1},{"path":"/","kind":"button","target":"21","clicks":1},{"path":"/","kind":"button","target":"22","clicks":1},{"path":"/","kind":"button","target":"23","clicks":1},{"path":"/","kind":"button","target":"24","clicks":1},{"path":"/","kind":"button","target":"25","clicks":1},{"path":"/","kind":"button","target":"26","clicks":1},{"path":"/","kind":"button","target":"27","clicks":1},{"path":"/","kind":"button","target":"28","clicks":1},{"path":"/","kind":"button","target":"29","clicks":1}],"more":6}
+=== GET /v1/bazdid/clicks?from={today-3}&to={today}&compare=true
+200
+{"range":{"from":"{today-3}","to":"{today}"},"rows":[{"path":"/","kind":"link","target":"/old","clicks":10},{"path":"/","kind":"button","target":"10","clicks":1},{"path":"/","kind":"button","target":"11","clicks":1},{"path":"/","kind":"button","target":"12","clicks":1},{"path":"/","kind":"button","target":"13","clicks":1},{"path":"/","kind":"button","target":"14","clicks":1},{"path":"/","kind":"button","target":"15","clicks":1},{"path":"/","kind":"button","target":"16","clicks":1},{"path":"/","kind":"button","target":"17","clicks":1},{"path":"/","kind":"button","target":"18","clicks":1},{"path":"/","kind":"button","target":"19","clicks":1},{"path":"/","kind":"button","target":"20","clicks":1},{"path":"/","kind":"button","target":"21","clicks":1},{"path":"/","kind":"button","target":"22","clicks":1},{"path":"/","kind":"button","target":"23","clicks":1},{"path":"/","kind":"button","target":"24","clicks":1},{"path":"/","kind":"button","target":"25","clicks":1},{"path":"/","kind":"button","target":"26","clicks":1},{"path":"/","kind":"button","target":"27","clicks":1}],"more":8}
+=== GET /v1/bazdid/clicks?from={today-9}&to={today}&limit=1
+200
+{"range":{"from":"{today-9}","to":"{today}"},"rows":[],"more":27}
+=== GET /v1/bazdid/clicks?from={today-400}&to={today-390}
+200
+{"range":{"from":"{today-400}","to":"{today-390}"},"rows":[],"more":0}
+=== GET /v1/bazdid/paths?from={today}&to={today}
+200
+{"range":{"from":"{today}","to":"{today}"},"sessions":0,"avg_session_seconds":0.0,"flows":[]}
+=== GET /v1/bazdid/paths?from={today-3}&to={today}&compare=true
+200
+{"range":{"from":"{today-3}","to":"{today}"},"sessions":10,"avg_session_seconds":10.0,"flows":[{"steps":["/","/old"],"sessions":10}]}
+=== GET /v1/bazdid/paths?from={today-9}&to={today}&limit=1
+200
+{"range":{"from":"{today-9}","to":"{today}"},"sessions":14,"avg_session_seconds":10.0,"flows":[{"steps":["/","/old"],"sessions":14}]}
+=== GET /v1/bazdid/paths?from={today-400}&to={today-390}
+200
+{"range":{"from":"{today-400}","to":"{today-390}"},"sessions":0,"avg_session_seconds":0.0,"flows":[]}
+=== GET /v1/bazdid/pages
+400
+Failed to deserialize query string: missing field `from`
+=== GET /v1/bazdid/pages?from={today}&to={today-1}
+422
+{"code":"validation.failed","detail":"the submitted input is invalid","error_codes":{"/to":"range"},"errors":{"/to":"to is before from"},"status":422,"title":"Unprocessable Entity","type":"/errors/validation.failed"}
+=== GET /v1/bazdid/pages?from={today-366}&to={today}
+422
+{"code":"validation.failed","detail":"the submitted input is invalid","error_codes":{"/to":"range"},"errors":{"/to":"the range is longer than 366 days"},"status":422,"title":"Unprocessable Entity","type":"/errors/validation.failed"}
+=== GET /v1/bazdid/pages?from={today}&to={today}&limit=0
+422
+{"code":"validation.failed","detail":"the submitted input is invalid","error_codes":{"/limit":"range"},"errors":{"/limit":"limit must be 1..=200"},"status":422,"title":"Unprocessable Entity","type":"/errors/validation.failed"}
+=== GET /v1/bazdid/pages?from={today}&to={today}&limit=201
+422
+{"code":"validation.failed","detail":"the submitted input is invalid","error_codes":{"/limit":"range"},"errors":{"/limit":"limit must be 1..=200"},"status":422,"title":"Unprocessable Entity","type":"/errors/validation.failed"}
+=== GET /v1/bazdid/pages?from=yesterday&to={today}
+422
+{"code":"validation.failed","detail":"the submitted input is invalid","error_codes":{"/from":"date"},"errors":{"/from":"expected YYYY-MM-DD"},"status":422,"title":"Unprocessable Entity","type":"/errors/validation.failed"}
+=== GET /v1/bazdid/live
+401
+{"code":"auth.unauthenticated","detail":"authentication required","status":401,"title":"Unauthorized","type":"/errors/auth.unauthenticated"}
+=== GET /v1/analytics
+401
+{"code":"auth.unauthenticated","detail":"authentication required","status":401,"title":"Unauthorized","type":"/errors/auth.unauthenticated"}
+=== table pageview_daily
+{today-8} | / |  | 4
+{today-8} | /old | google.com | 2
+{today-3} | / |  | 2
+{today-3} | /old | google.com | 2
+{today-2} | / |  | 5
+{today-2} | /old | google.com | 2
+{today-1} | / |  | 3
+{today-1} | /old | google.com | 2
+{today} | / |  | 3
+{today} | / | news.example | 1
+{today} | / | t.me | 1
+{today} | / | www.google.com | 1
+{today} | /about |  | 4
+{today} | /about | localhost | 1
+{today} | /blog |  | 1
+
+=== table visit_daily
+{today-8} | 4 | 4 | 1 | 40
+{today-3} | 2 | 2 | 1 | 20
+{today-2} | 5 | 5 | 1 | 50
+{today-1} | 3 | 3 | 1 | 30
+{today} | 5 | 0 | 0 | 0
+
+=== table visit_daily_page
+{today-8} | / | 4 | 4 | 45 | 2 | 1 | 1
+{today-8} | /old | 2 | 1 | 7 | 1 | 1 | 0
+{today-3} | / | 2 | 2 | 45 | 2 | 1 | 1
+{today-3} | /old | 2 | 1 | 7 | 1 | 1 | 0
+{today-2} | / | 5 | 5 | 45 | 2 | 1 | 1
+{today-2} | /old | 2 | 1 | 7 | 1 | 1 | 0
+{today-1} | / | 3 | 3 | 45 | 2 | 1 | 1
+{today-1} | /old | 2 | 1 | 7 | 1 | 1 | 0
+{today} | / | 6 | 3 | 62 | 2 | 0 | 0
+{today} | /about | 5 | 4 | 703 | 2 | 0 | 0
+{today} | /blog | 1 | 1 | 3600 | 1 | 0 | 0
+{today} | /en/proposal | 0 | 0 | 5 | 0 | 0 | 0
+{today} | /orders | 0 | 0 | 5 | 1 | 0 | 0
+{today} | /ppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp | 0 | 0 | 1 | 0 | 0 | 0
+
+=== table visit_daily_source
+{today-8} |  | direct | 4 | 4
+{today-8} | google.com | search | 2 | 1
+{today-8} | odd.example | unheard | 1 | 1
+{today-3} |  | direct | 2 | 2
+{today-3} | google.com | search | 2 | 1
+{today-3} | odd.example | unheard | 1 | 1
+{today-2} |  | direct | 5 | 5
+{today-2} | google.com | search | 2 | 1
+{today-2} | odd.example | unheard | 1 | 1
+{today-1} |  | direct | 3 | 3
+{today-1} | google.com | search | 2 | 1
+{today-1} | odd.example | unheard | 1 | 1
+{today} |  | direct | 7 | 4
+{today} | localhost | referral | 1 | 1
+{today} | news.example | referral | 1 | 1
+{today} | t.me | social | 1 | 1
+{today} | www.google.com | search | 1 | 1
+
+=== table visit_daily_dim
+{today-8} | device | phone | 4 | 1
+{today-3} | device | phone | 2 | 1
+{today-2} | device | phone | 5 | 1
+{today-1} | device | phone | 3 | 1
+{today} | browser | edge | 2 | 1
+{today} | browser | firefox | 5 | 2
+{today} | browser | safari | 3 | 1
+{today} | browser | samsung | 2 | 1
+{today} | device | desktop | 7 | 3
+{today} | device | phone | 5 | 2
+{today} | os | android | 2 | 1
+{today} | os | ios | 3 | 1
+{today} | os | linux | 5 | 2
+{today} | os | windows | 2 | 1
+{today} | screen | 0-359 | 1 | 0
+{today} | screen | 1280- | 1 | 1
+{today} | screen | 360-479 | 1 | 1
+{today} | screen | 480-767 | 1 | 1
+{today} | screen | 768-1023 | 1 | 1
+{today} | time | 0-9 | 3 | 0
+{today} | time | 10-29 | 1 | 0
+{today} | time | 600- | 2 | 0
+
+=== table visit_daily_place
+{today-8} |  |  |  | 1 | 1
+{today-8} | IR | IR-23 | تهران | 4 | 1
+{today-3} |  |  |  | 1 | 1
+{today-3} | IR | IR-23 | تهران | 2 | 1
+{today-2} |  |  |  | 1 | 1
+{today-2} | IR | IR-23 | تهران | 5 | 1
+{today-1} |  |  |  | 1 | 1
+{today-1} | IR | IR-23 | تهران | 3 | 1
+{today} |  |  |  | 3 | 2
+{today} | IR | IR-07 | شیراز | 2 | 1
+{today} | IR | IR-23 | تهران | 5 | 1
+{today} | US |  |  | 2 | 1
+
+=== table visit_daily_click
+{today-8} | / | link | /old | 4
+{today-8} | / | unheard | x | 9
+{today-3} | / | link | /old | 2
+{today-3} | / | unheard | x | 9
+{today-2} | / | link | /old | 5
+{today-2} | / | unheard | x | 9
+{today-1} | / | link | /old | 3
+{today-1} | / | unheard | x | 9
+{today} | / | button | 10 | 1
+{today} | / | button | 11 | 1
+{today} | / | button | 12 | 1
+{today} | / | button | 13 | 1
+{today} | / | button | 14 | 1
+{today} | / | button | 15 | 1
+{today} | / | button | 16 | 1
+{today} | / | button | 17 | 1
+{today} | / | button | 18 | 1
+{today} | / | button | 19 | 1
+{today} | / | button | 20 | 1
+{today} | / | button | 21 | 1
+{today} | / | button | 22 | 1
+{today} | / | button | 23 | 1
+{today} | / | button | 24 | 1
+{today} | / | button | 25 | 1
+{today} | / | button | 26 | 1
+{today} | / | button | 27 | 1
+{today} | / | button | 28 | 1
+{today} | / | button | 29 | 1
+{today} | / | button | تماس با ما | 1
+{today} | / | link | /about | 1
+{today} | / | link | t.me | 1
+{today} | / | tracked | call | 1
+{today} | /orders | link | /b/cancel | 1
+{today} | /orders | link | /en/checkout | 1
+
+=== table visit_daily_flow
+{today-8} | ["/","/old"] | 4
+{today-3} | ["/","/old"] | 2
+{today-2} | ["/","/old"] | 5
+{today-1} | ["/","/old"] | 3
+
+=== table visit_session
+* | * | {today} | {time} | {time} | / | / | ["/","/about","/"] | 3 | 52 | phone | IR | IR-23 | تهران | 0
+* | * | {today} | {time} | {time} | / | /about | ["/","/about"] | 2 | 700 | phone | IR | IR-07 | شیراز | 0
+* | * | {today} | {time} | {time} | / | /blog | ["/","/blog"] | 2 | 3610 | desktop | US |  |  | 0
+* | * | {today} | {time} | {time} | /about | /about | ["/about"] | 2 | 0 | desktop |  |  |  | 0
+* | * | {today} | {time} | {time} | /about | /about | ["/about"] | 1 | 2 | desktop |  |  |  | 0
+
+##### the next start
+=== GET /v1/bazdid/live
+200
+{"at":"{time}","visitors":0,"pages":[],"last_seen":"{time}"}
+=== GET /v1/analytics
+200
+{"days":30,"total":34,"per_day":[{"day":"{today-29}","views":0},{"day":"{today-28}","views":0},{"day":"{today-27}","views":0},{"day":"{today-26}","views":0},{"day":"{today-25}","views":0},{"day":"{today-24}","views":0},{"day":"{today-23}","views":0},{"day":"{today-22}","views":0},{"day":"{today-21}","views":0},{"day":"{today-20}","views":0},{"day":"{today-19}","views":0},{"day":"{today-18}","views":0},{"day":"{today-17}","views":0},{"day":"{today-16}","views":0},{"day":"{today-15}","views":0},{"day":"{today-14}","views":0},{"day":"{today-13}","views":0},{"day":"{today-12}","views":0},{"day":"{today-11}","views":0},{"day":"{today-10}","views":0},{"day":"{today-9}","views":0},{"day":"{today-8}","views":6},{"day":"{today-7}","views":0},{"day":"{today-6}","views":0},{"day":"{today-5}","views":0},{"day":"{today-4}","views":0},{"day":"{today-3}","views":4},{"day":"{today-2}","views":7},{"day":"{today-1}","views":5},{"day":"{today}","views":12}],"top_pages":[{"path":"/","views":20},{"path":"/old","views":8},{"path":"/about","views":5},{"path":"/blog","views":1}],"top_referrers":[{"host":"google.com","views":8},{"host":"localhost","views":1},{"host":"news.example","views":1},{"host":"t.me","views":1},{"host":"www.google.com","views":1}],"dropped":0}
+=== GET /v1/analytics?days=7
+200
+{"days":7,"total":28,"per_day":[{"day":"{today-6}","views":0},{"day":"{today-5}","views":0},{"day":"{today-4}","views":0},{"day":"{today-3}","views":4},{"day":"{today-2}","views":7},{"day":"{today-1}","views":5},{"day":"{today}","views":12}],"top_pages":[{"path":"/","views":16},{"path":"/old","views":6},{"path":"/about","views":5},{"path":"/blog","views":1}],"top_referrers":[{"host":"google.com","views":6},{"host":"localhost","views":1},{"host":"news.example","views":1},{"host":"t.me","views":1},{"host":"www.google.com","views":1}],"dropped":0}
+=== GET /v1/analytics?days=90
+200
+{"days":90,"total":34,"per_day":[{"day":"{today-89}","views":0},{"day":"{today-88}","views":0},{"day":"{today-87}","views":0},{"day":"{today-86}","views":0},{"day":"{today-85}","views":0},{"day":"{today-84}","views":0},{"day":"{today-83}","views":0},{"day":"{today-82}","views":0},{"day":"{today-81}","views":0},{"day":"{today-80}","views":0},{"day":"{today-79}","views":0},{"day":"{today-78}","views":0},{"day":"{today-77}","views":0},{"day":"{today-76}","views":0},{"day":"{today-75}","views":0},{"day":"{today-74}","views":0},{"day":"{today-73}","views":0},{"day":"{today-72}","views":0},{"day":"{today-71}","views":0},{"day":"{today-70}","views":0},{"day":"{today-69}","views":0},{"day":"{today-68}","views":0},{"day":"{today-67}","views":0},{"day":"{today-66}","views":0},{"day":"{today-65}","views":0},{"day":"{today-64}","views":0},{"day":"{today-63}","views":0},{"day":"{today-62}","views":0},{"day":"{today-61}","views":0},{"day":"{today-60}","views":0},{"day":"{today-59}","views":0},{"day":"{today-58}","views":0},{"day":"{today-57}","views":0},{"day":"{today-56}","views":0},{"day":"{today-55}","views":0},{"day":"{today-54}","views":0},{"day":"{today-53}","views":0},{"day":"{today-52}","views":0},{"day":"{today-51}","views":0},{"day":"{today-50}","views":0},{"day":"{today-49}","views":0},{"day":"{today-48}","views":0},{"day":"{today-47}","views":0},{"day":"{today-46}","views":0},{"day":"{today-45}","views":0},{"day":"{today-44}","views":0},{"day":"{today-43}","views":0},{"day":"{today-42}","views":0},{"day":"{today-41}","views":0},{"day":"{today-40}","views":0},{"day":"{today-39}","views":0},{"day":"{today-38}","views":0},{"day":"{today-37}","views":0},{"day":"{today-36}","views":0},{"day":"{today-35}","views":0},{"day":"{today-34}","views":0},{"day":"{today-33}","views":0},{"day":"{today-32}","views":0},{"day":"{today-31}","views":0},{"day":"{today-30}","views":0},{"day":"{today-29}","views":0},{"day":"{today-28}","views":0},{"day":"{today-27}","views":0},{"day":"{today-26}","views":0},{"day":"{today-25}","views":0},{"day":"{today-24}","views":0},{"day":"{today-23}","views":0},{"day":"{today-22}","views":0},{"day":"{today-21}","views":0},{"day":"{today-20}","views":0},{"day":"{today-19}","views":0},{"day":"{today-18}","views":0},{"day":"{today-17}","views":0},{"day":"{today-16}","views":0},{"day":"{today-15}","views":0},{"day":"{today-14}","views":0},{"day":"{today-13}","views":0},{"day":"{today-12}","views":0},{"day":"{today-11}","views":0},{"day":"{today-10}","views":0},{"day":"{today-9}","views":0},{"day":"{today-8}","views":6},{"day":"{today-7}","views":0},{"day":"{today-6}","views":0},{"day":"{today-5}","views":0},{"day":"{today-4}","views":0},{"day":"{today-3}","views":4},{"day":"{today-2}","views":7},{"day":"{today-1}","views":5},{"day":"{today}","views":12}],"top_pages":[{"path":"/","views":20},{"path":"/old","views":8},{"path":"/about","views":5},{"path":"/blog","views":1}],"top_referrers":[{"host":"google.com","views":8},{"host":"localhost","views":1},{"host":"news.example","views":1},{"host":"t.me","views":1},{"host":"www.google.com","views":1}],"dropped":0}
+=== GET /v1/analytics?days=8
+422
+{"code":"validation.failed","detail":"the submitted input is invalid","error_codes":{"/days":"enum"},"errors":{"/days":"days must be 7, 30 or 90"},"status":422,"title":"Unprocessable Entity","type":"/errors/validation.failed"}
+=== GET /v1/analytics?days=x
+400
+Failed to deserialize query string: days: invalid digit found in string
+=== GET /v1/bazdid/overview?from={today}&to={today}
+200
+{"range":{"from":"{today}","to":"{today}"},"totals":{"visitors":5,"views":12,"avg_seconds":729.3333333333334,"bounce_rate":0.2},"trend":[{"day":"{today}","visitors":5,"views":12}],"previous":null}
+=== GET /v1/bazdid/overview?from={today-3}&to={today}&compare=true
+200
+{"range":{"from":"{today-3}","to":"{today}"},"totals":{"visitors":15,"views":28,"avg_seconds":302.1333333333333,"bounce_rate":0.26666666666666666},"trend":[{"day":"{today-3}","visitors":2,"views":4},{"day":"{today-2}","visitors":5,"views":7},{"day":"{today-1}","visitors":3,"views":5},{"day":"{today}","visitors":5,"views":12}],"previous":{"visitors":0,"views":0,"avg_seconds":0.0,"bounce_rate":0.0}}
+=== GET /v1/bazdid/overview?from={today-9}&to={today}&limit=1
+200
+{"range":{"from":"{today-9}","to":"{today}"},"totals":{"visitors":19,"views":34,"avg_seconds":254.66666666666666,"bounce_rate":0.2631578947368421},"trend":[{"day":"{today-9}","visitors":0,"views":0},{"day":"{today-8}","visitors":4,"views":6},{"day":"{today-7}","visitors":0,"views":0},{"day":"{today-6}","visitors":0,"views":0},{"day":"{today-5}","visitors":0,"views":0},{"day":"{today-4}","visitors":0,"views":0},{"day":"{today-3}","visitors":2,"views":4},{"day":"{today-2}","visitors":5,"views":7},{"day":"{today-1}","visitors":3,"views":5},{"day":"{today}","visitors":5,"views":12}],"previous":null}
+=== GET /v1/bazdid/overview?from={today-400}&to={today-390}
+200
+{"range":{"from":"{today-400}","to":"{today-390}"},"totals":{"visitors":0,"views":0,"avg_seconds":0.0,"bounce_rate":0.0},"trend":[{"day":"{today-400}","visitors":0,"views":0},{"day":"{today-399}","visitors":0,"views":0},{"day":"{today-398}","visitors":0,"views":0},{"day":"{today-397}","visitors":0,"views":0},{"day":"{today-396}","visitors":0,"views":0},{"day":"{today-395}","visitors":0,"views":0},{"day":"{today-394}","visitors":0,"views":0},{"day":"{today-393}","visitors":0,"views":0},{"day":"{today-392}","visitors":0,"views":0},{"day":"{today-391}","visitors":0,"views":0},{"day":"{today-390}","visitors":0,"views":0}],"previous":null}
+=== GET /v1/bazdid/pages?from={today}&to={today}
+200
+{"range":{"from":"{today}","to":"{today}"},"rows":[{"path":"/","views":6,"visitors":3,"avg_seconds":31.0,"entries":3,"exits":1},{"path":"/about","views":5,"visitors":4,"avg_seconds":351.5,"entries":2,"exits":3},{"path":"/blog","views":1,"visitors":1,"avg_seconds":3600.0,"entries":0,"exits":1}],"more":0}
+=== GET /v1/bazdid/pages?from={today-3}&to={today}&compare=true
+200
+{"range":{"from":"{today-3}","to":"{today}"},"rows":[{"path":"/","views":16,"visitors":13,"avg_seconds":24.625,"entries":6,"exits":4},{"path":"/old","views":6,"visitors":3,"avg_seconds":7.0,"entries":3,"exits":0},{"path":"/about","views":5,"visitors":4,"avg_seconds":351.5,"entries":2,"exits":3},{"path":"/blog","views":1,"visitors":1,"avg_seconds":3600.0,"entries":0,"exits":1}],"more":0}
+=== GET /v1/bazdid/pages?from={today-9}&to={today}&limit=1
+200
+{"range":{"from":"{today-9}","to":"{today}"},"rows":[{"path":"/","views":20,"visitors":17,"avg_seconds":24.2,"entries":7,"exits":5}],"more":3}
+=== GET /v1/bazdid/pages?from={today-400}&to={today-390}
+200
+{"range":{"from":"{today-400}","to":"{today-390}"},"rows":[],"more":0}
+=== GET /v1/bazdid/sources?from={today}&to={today}
+200
+{"range":{"from":"{today}","to":"{today}"},"rows":[{"host":"","kind":"direct","views":7,"visitors":4},{"host":"localhost","kind":"referral","views":1,"visitors":1},{"host":"news.example","kind":"referral","views":1,"visitors":1},{"host":"t.me","kind":"social","views":1,"visitors":1},{"host":"www.google.com","kind":"search","views":1,"visitors":1}],"more":0}
+=== GET /v1/bazdid/sources?from={today-3}&to={today}&compare=true
+200
+{"range":{"from":"{today-3}","to":"{today}"},"rows":[{"host":"","kind":"direct","views":17,"visitors":14},{"host":"google.com","kind":"search","views":6,"visitors":3},{"host":"odd.example","kind":"referral","views":3,"visitors":3},{"host":"localhost","kind":"referral","views":1,"visitors":1},{"host":"news.example","kind":"referral","views":1,"visitors":1},{"host":"t.me","kind":"social","views":1,"visitors":1},{"host":"www.google.com","kind":"search","views":1,"visitors":1}],"more":0}
+=== GET /v1/bazdid/sources?from={today-9}&to={today}&limit=1
+200
+{"range":{"from":"{today-9}","to":"{today}"},"rows":[{"host":"","kind":"direct","views":21,"visitors":18}],"more":6}
+=== GET /v1/bazdid/sources?from={today-400}&to={today-390}
+200
+{"range":{"from":"{today-400}","to":"{today-390}"},"rows":[],"more":0}
+=== GET /v1/bazdid/devices?from={today}&to={today}
+200
+{"range":{"from":"{today}","to":"{today}"},"classes":[{"key":"desktop","views":7,"visitors":3},{"key":"phone","views":5,"visitors":2}],"os":[{"key":"linux","views":5,"visitors":2},{"key":"ios","views":3,"visitors":1},{"key":"android","views":2,"visitors":1},{"key":"windows","views":2,"visitors":1}],"browsers":[{"key":"firefox","views":5,"visitors":2},{"key":"safari","views":3,"visitors":1},{"key":"edge","views":2,"visitors":1},{"key":"samsung","views":2,"visitors":1}],"screens":[{"key":"0-359","views":1,"visitors":0},{"key":"1280-","views":1,"visitors":1},{"key":"360-479","views":1,"visitors":1},{"key":"480-767","views":1,"visitors":1},{"key":"768-1023","views":1,"visitors":1}]}
+=== GET /v1/bazdid/devices?from={today-3}&to={today}&compare=true
+200
+{"range":{"from":"{today-3}","to":"{today}"},"classes":[{"key":"phone","views":15,"visitors":5},{"key":"desktop","views":7,"visitors":3}],"os":[{"key":"linux","views":5,"visitors":2},{"key":"ios","views":3,"visitors":1},{"key":"android","views":2,"visitors":1},{"key":"windows","views":2,"visitors":1}],"browsers":[{"key":"firefox","views":5,"visitors":2},{"key":"safari","views":3,"visitors":1},{"key":"edge","views":2,"visitors":1},{"key":"samsung","views":2,"visitors":1}],"screens":[{"key":"0-359","views":1,"visitors":0},{"key":"1280-","views":1,"visitors":1},{"key":"360-479","views":1,"visitors":1},{"key":"480-767","views":1,"visitors":1},{"key":"768-1023","views":1,"visitors":1}]}
+=== GET /v1/bazdid/devices?from={today-9}&to={today}&limit=1
+200
+{"range":{"from":"{today-9}","to":"{today}"},"classes":[{"key":"phone","views":19,"visitors":6},{"key":"desktop","views":7,"visitors":3}],"os":[{"key":"linux","views":5,"visitors":2},{"key":"ios","views":3,"visitors":1},{"key":"android","views":2,"visitors":1},{"key":"windows","views":2,"visitors":1}],"browsers":[{"key":"firefox","views":5,"visitors":2},{"key":"safari","views":3,"visitors":1},{"key":"edge","views":2,"visitors":1},{"key":"samsung","views":2,"visitors":1}],"screens":[{"key":"0-359","views":1,"visitors":0},{"key":"1280-","views":1,"visitors":1},{"key":"360-479","views":1,"visitors":1},{"key":"480-767","views":1,"visitors":1},{"key":"768-1023","views":1,"visitors":1}]}
+=== GET /v1/bazdid/devices?from={today-400}&to={today-390}
+200
+{"range":{"from":"{today-400}","to":"{today-390}"},"classes":[],"os":[],"browsers":[],"screens":[]}
+=== GET /v1/bazdid/places?from={today}&to={today}
+200
+{"range":{"from":"{today}","to":"{today}"},"rows":[{"province":"IR-23","city":null,"country":"IR","views":5,"visitors":1},{"province":"IR-23","city":"تهران","country":"IR","views":5,"visitors":1},{"province":"","city":null,"country":"","views":3,"visitors":2},{"province":"IR-07","city":null,"country":"IR","views":2,"visitors":1},{"province":"","city":null,"country":"US","views":2,"visitors":1},{"province":"IR-07","city":"شیراز","country":"IR","views":2,"visitors":1}],"more":0}
+=== GET /v1/bazdid/places?from={today-3}&to={today}&compare=true
+200
+{"range":{"from":"{today-3}","to":"{today}"},"rows":[{"province":"IR-23","city":null,"country":"IR","views":15,"visitors":4},{"province":"IR-23","city":"تهران","country":"IR","views":15,"visitors":4},{"province":"","city":null,"country":"","views":6,"visitors":5},{"province":"IR-07","city":null,"country":"IR","views":2,"visitors":1},{"province":"","city":null,"country":"US","views":2,"visitors":1},{"province":"IR-07","city":"شیراز","country":"IR","views":2,"visitors":1}],"more":0}
+=== GET /v1/bazdid/places?from={today-9}&to={today}&limit=1
+200
+{"range":{"from":"{today-9}","to":"{today}"},"rows":[{"province":"IR-23","city":null,"country":"IR","views":19,"visitors":5}],"more":5}
+=== GET /v1/bazdid/places?from={today-400}&to={today-390}
+200
+{"range":{"from":"{today-400}","to":"{today-390}"},"rows":[],"more":0}
+=== GET /v1/bazdid/clicks?from={today}&to={today}
+200
+{"range":{"from":"{today}","to":"{today}"},"rows":[{"path":"/","kind":"button","target":"10","clicks":1},{"path":"/","kind":"button","target":"11","clicks":1},{"path":"/","kind":"button","target":"12","clicks":1},{"path":"/","kind":"button","target":"13","clicks":1},{"path":"/","kind":"button","target":"14","clicks":1},{"path":"/","kind":"button","target":"15","clicks":1},{"path":"/","kind":"button","target":"16","clicks":1},{"path":"/","kind":"button","target":"17","clicks":1},{"path":"/","kind":"button","target":"18","clicks":1},{"path":"/","kind":"button","target":"19","clicks":1},{"path":"/","kind":"button","target":"20","clicks":1},{"path":"/","kind":"button","target":"21","clicks":1},{"path":"/","kind":"button","target":"22","clicks":1},{"path":"/","kind":"button","target":"23","clicks":1},{"path":"/","kind":"button","target":"24","clicks":1},{"path":"/","kind":"button","target":"25","clicks":1},{"path":"/","kind":"button","target":"26","clicks":1},{"path":"/","kind":"button","target":"27","clicks":1},{"path":"/","kind":"button","target":"28","clicks":1},{"path":"/","kind":"button","target":"29","clicks":1}],"more":6}
+=== GET /v1/bazdid/clicks?from={today-3}&to={today}&compare=true
+200
+{"range":{"from":"{today-3}","to":"{today}"},"rows":[{"path":"/","kind":"link","target":"/old","clicks":10},{"path":"/","kind":"button","target":"10","clicks":1},{"path":"/","kind":"button","target":"11","clicks":1},{"path":"/","kind":"button","target":"12","clicks":1},{"path":"/","kind":"button","target":"13","clicks":1},{"path":"/","kind":"button","target":"14","clicks":1},{"path":"/","kind":"button","target":"15","clicks":1},{"path":"/","kind":"button","target":"16","clicks":1},{"path":"/","kind":"button","target":"17","clicks":1},{"path":"/","kind":"button","target":"18","clicks":1},{"path":"/","kind":"button","target":"19","clicks":1},{"path":"/","kind":"button","target":"20","clicks":1},{"path":"/","kind":"button","target":"21","clicks":1},{"path":"/","kind":"button","target":"22","clicks":1},{"path":"/","kind":"button","target":"23","clicks":1},{"path":"/","kind":"button","target":"24","clicks":1},{"path":"/","kind":"button","target":"25","clicks":1},{"path":"/","kind":"button","target":"26","clicks":1},{"path":"/","kind":"button","target":"27","clicks":1}],"more":8}
+=== GET /v1/bazdid/clicks?from={today-9}&to={today}&limit=1
+200
+{"range":{"from":"{today-9}","to":"{today}"},"rows":[],"more":27}
+=== GET /v1/bazdid/clicks?from={today-400}&to={today-390}
+200
+{"range":{"from":"{today-400}","to":"{today-390}"},"rows":[],"more":0}
+=== GET /v1/bazdid/paths?from={today}&to={today}
+200
+{"range":{"from":"{today}","to":"{today}"},"sessions":5,"avg_session_seconds":872.8,"flows":[{"steps":["/about"],"sessions":2},{"steps":["/","/about","/"],"sessions":1},{"steps":["/","/about"],"sessions":1},{"steps":["/","/blog"],"sessions":1}]}
+=== GET /v1/bazdid/paths?from={today-3}&to={today}&compare=true
+200
+{"range":{"from":"{today-3}","to":"{today}"},"sessions":15,"avg_session_seconds":297.6,"flows":[{"steps":["/","/old"],"sessions":10},{"steps":["/about"],"sessions":2},{"steps":["/","/about","/"],"sessions":1},{"steps":["/","/about"],"sessions":1},{"steps":["/","/blog"],"sessions":1}]}
+=== GET /v1/bazdid/paths?from={today-9}&to={today}&limit=1
+200
+{"range":{"from":"{today-9}","to":"{today}"},"sessions":19,"avg_session_seconds":237.05263157894737,"flows":[{"steps":["/","/old"],"sessions":14}]}
+=== GET /v1/bazdid/paths?from={today-400}&to={today-390}
+200
+{"range":{"from":"{today-400}","to":"{today-390}"},"sessions":0,"avg_session_seconds":0.0,"flows":[]}
+=== GET /v1/bazdid/pages
+400
+Failed to deserialize query string: missing field `from`
+=== GET /v1/bazdid/pages?from={today}&to={today-1}
+422
+{"code":"validation.failed","detail":"the submitted input is invalid","error_codes":{"/to":"range"},"errors":{"/to":"to is before from"},"status":422,"title":"Unprocessable Entity","type":"/errors/validation.failed"}
+=== GET /v1/bazdid/pages?from={today-366}&to={today}
+422
+{"code":"validation.failed","detail":"the submitted input is invalid","error_codes":{"/to":"range"},"errors":{"/to":"the range is longer than 366 days"},"status":422,"title":"Unprocessable Entity","type":"/errors/validation.failed"}
+=== GET /v1/bazdid/pages?from={today}&to={today}&limit=0
+422
+{"code":"validation.failed","detail":"the submitted input is invalid","error_codes":{"/limit":"range"},"errors":{"/limit":"limit must be 1..=200"},"status":422,"title":"Unprocessable Entity","type":"/errors/validation.failed"}
+=== GET /v1/bazdid/pages?from={today}&to={today}&limit=201
+422
+{"code":"validation.failed","detail":"the submitted input is invalid","error_codes":{"/limit":"range"},"errors":{"/limit":"limit must be 1..=200"},"status":422,"title":"Unprocessable Entity","type":"/errors/validation.failed"}
+=== GET /v1/bazdid/pages?from=yesterday&to={today}
+422
+{"code":"validation.failed","detail":"the submitted input is invalid","error_codes":{"/from":"date"},"errors":{"/from":"expected YYYY-MM-DD"},"status":422,"title":"Unprocessable Entity","type":"/errors/validation.failed"}
+=== GET /v1/bazdid/live
+401
+{"code":"auth.unauthenticated","detail":"authentication required","status":401,"title":"Unauthorized","type":"/errors/auth.unauthenticated"}
+=== GET /v1/analytics
+401
+{"code":"auth.unauthenticated","detail":"authentication required","status":401,"title":"Unauthorized","type":"/errors/auth.unauthenticated"}
+=== table pageview_daily
+{today-8} | / |  | 4
+{today-8} | /old | google.com | 2
+{today-3} | / |  | 2
+{today-3} | /old | google.com | 2
+{today-2} | / |  | 5
+{today-2} | /old | google.com | 2
+{today-1} | / |  | 3
+{today-1} | /old | google.com | 2
+{today} | / |  | 3
+{today} | / | news.example | 1
+{today} | / | t.me | 1
+{today} | / | www.google.com | 1
+{today} | /about |  | 4
+{today} | /about | localhost | 1
+{today} | /blog |  | 1
+
+=== table visit_daily
+{today-8} | 4 | 4 | 1 | 40
+{today-3} | 2 | 2 | 1 | 20
+{today-2} | 5 | 5 | 1 | 50
+{today-1} | 3 | 3 | 1 | 30
+{today} | 5 | 5 | 1 | 4364
+
+=== table visit_daily_page
+{today-8} | / | 4 | 4 | 45 | 2 | 1 | 1
+{today-8} | /old | 2 | 1 | 7 | 1 | 1 | 0
+{today-3} | / | 2 | 2 | 45 | 2 | 1 | 1
+{today-3} | /old | 2 | 1 | 7 | 1 | 1 | 0
+{today-2} | / | 5 | 5 | 45 | 2 | 1 | 1
+{today-2} | /old | 2 | 1 | 7 | 1 | 1 | 0
+{today-1} | / | 3 | 3 | 45 | 2 | 1 | 1
+{today-1} | /old | 2 | 1 | 7 | 1 | 1 | 0
+{today} | / | 6 | 3 | 62 | 2 | 3 | 1
+{today} | /about | 5 | 4 | 703 | 2 | 2 | 3
+{today} | /blog | 1 | 1 | 3600 | 1 | 0 | 1
+{today} | /en/proposal | 0 | 0 | 5 | 0 | 0 | 0
+{today} | /orders | 0 | 0 | 5 | 1 | 0 | 0
+{today} | /ppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp | 0 | 0 | 1 | 0 | 0 | 0
+
+=== table visit_daily_source
+{today-8} |  | direct | 4 | 4
+{today-8} | google.com | search | 2 | 1
+{today-8} | odd.example | unheard | 1 | 1
+{today-3} |  | direct | 2 | 2
+{today-3} | google.com | search | 2 | 1
+{today-3} | odd.example | unheard | 1 | 1
+{today-2} |  | direct | 5 | 5
+{today-2} | google.com | search | 2 | 1
+{today-2} | odd.example | unheard | 1 | 1
+{today-1} |  | direct | 3 | 3
+{today-1} | google.com | search | 2 | 1
+{today-1} | odd.example | unheard | 1 | 1
+{today} |  | direct | 7 | 4
+{today} | localhost | referral | 1 | 1
+{today} | news.example | referral | 1 | 1
+{today} | t.me | social | 1 | 1
+{today} | www.google.com | search | 1 | 1
+
+=== table visit_daily_dim
+{today-8} | device | phone | 4 | 1
+{today-3} | device | phone | 2 | 1
+{today-2} | device | phone | 5 | 1
+{today-1} | device | phone | 3 | 1
+{today} | browser | edge | 2 | 1
+{today} | browser | firefox | 5 | 2
+{today} | browser | safari | 3 | 1
+{today} | browser | samsung | 2 | 1
+{today} | device | desktop | 7 | 3
+{today} | device | phone | 5 | 2
+{today} | os | android | 2 | 1
+{today} | os | ios | 3 | 1
+{today} | os | linux | 5 | 2
+{today} | os | windows | 2 | 1
+{today} | screen | 0-359 | 1 | 0
+{today} | screen | 1280- | 1 | 1
+{today} | screen | 360-479 | 1 | 1
+{today} | screen | 480-767 | 1 | 1
+{today} | screen | 768-1023 | 1 | 1
+{today} | time | 0-9 | 3 | 0
+{today} | time | 10-29 | 1 | 0
+{today} | time | 600- | 2 | 0
+
+=== table visit_daily_place
+{today-8} |  |  |  | 1 | 1
+{today-8} | IR | IR-23 | تهران | 4 | 1
+{today-3} |  |  |  | 1 | 1
+{today-3} | IR | IR-23 | تهران | 2 | 1
+{today-2} |  |  |  | 1 | 1
+{today-2} | IR | IR-23 | تهران | 5 | 1
+{today-1} |  |  |  | 1 | 1
+{today-1} | IR | IR-23 | تهران | 3 | 1
+{today} |  |  |  | 3 | 2
+{today} | IR | IR-07 | شیراز | 2 | 1
+{today} | IR | IR-23 | تهران | 5 | 1
+{today} | US |  |  | 2 | 1
+
+=== table visit_daily_click
+{today-8} | / | link | /old | 4
+{today-8} | / | unheard | x | 9
+{today-3} | / | link | /old | 2
+{today-3} | / | unheard | x | 9
+{today-2} | / | link | /old | 5
+{today-2} | / | unheard | x | 9
+{today-1} | / | link | /old | 3
+{today-1} | / | unheard | x | 9
+{today} | / | button | 10 | 1
+{today} | / | button | 11 | 1
+{today} | / | button | 12 | 1
+{today} | / | button | 13 | 1
+{today} | / | button | 14 | 1
+{today} | / | button | 15 | 1
+{today} | / | button | 16 | 1
+{today} | / | button | 17 | 1
+{today} | / | button | 18 | 1
+{today} | / | button | 19 | 1
+{today} | / | button | 20 | 1
+{today} | / | button | 21 | 1
+{today} | / | button | 22 | 1
+{today} | / | button | 23 | 1
+{today} | / | button | 24 | 1
+{today} | / | button | 25 | 1
+{today} | / | button | 26 | 1
+{today} | / | button | 27 | 1
+{today} | / | button | 28 | 1
+{today} | / | button | 29 | 1
+{today} | / | button | تماس با ما | 1
+{today} | / | link | /about | 1
+{today} | / | link | t.me | 1
+{today} | / | tracked | call | 1
+{today} | /orders | link | /b/cancel | 1
+{today} | /orders | link | /en/checkout | 1
+
+=== table visit_daily_flow
+{today-8} | ["/","/old"] | 4
+{today-3} | ["/","/old"] | 2
+{today-2} | ["/","/old"] | 5
+{today-1} | ["/","/old"] | 3
+{today} | ["/","/about","/"] | 1
+{today} | ["/","/about"] | 1
+{today} | ["/","/blog"] | 1
+{today} | ["/about"] | 2
+
+=== table visit_session
+* | * | {today} | {time} | {time} | / | / | ["/","/about","/"] | 3 | 52 | phone | IR | IR-23 | تهران | 1
+* | * | {today} | {time} | {time} | / | /about | ["/","/about"] | 2 | 700 | phone | IR | IR-07 | شیراز | 1
+* | * | {today} | {time} | {time} | / | /blog | ["/","/blog"] | 2 | 3610 | desktop | US |  |  | 1
+* | * | {today} | {time} | {time} | /about | /about | ["/about"] | 2 | 0 | desktop |  |  |  | 1
+* | * | {today} | {time} | {time} | /about | /about | ["/about"] | 1 | 2 | desktop |  |  |  | 1
+

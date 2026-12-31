@@ -119,9 +119,9 @@ pub struct AppState {
     /// The last audit-chain verification, for `/readyz` (H0-12).
     pub audit: Arc<std::sync::RwLock<crate::health::AuditStatus>>,
     /// Privacy-preserving page-view counts, buffered in memory (C6).
-    pub analytics: Arc<crate::analytics::Analytics>,
+    pub analytics: Arc<karb_visits::analytics::Analytics>,
     /// Bazdid: daily salt, open visit paths, live map, aggregate buffer.
-    pub bazdid: Arc<crate::bazdid::Bazdid>,
+    pub bazdid: Arc<karb_visits::bazdid::Bazdid>,
     /// Payments through the gateway: wallet top-up (C4), plan purchases (#92).
     pub payments: Payments,
     /// Plans on the public site: who the end user is, checkout limits (#92).
@@ -946,7 +946,10 @@ pub async fn build_app_with(
         crate::proactive::offer_seen,
     ));
     // A link's `?from=` rides the page's own links and forms.
-    let app = app.layer(axum::middleware::from_fn(crate::carried::keep));
+    let app = app.layer(axum::middleware::from_fn_with_state(
+        karb_core::came_from::word as karb_visits::carried::Knows,
+        karb_visits::carried::keep,
+    ));
     // Passes everything on until the owner or operator closes the forms.
     let app = app.layer(axum::middleware::from_fn_with_state(
         state.clone(),
@@ -1300,9 +1303,10 @@ async fn build_parts(
         settings,
         registry,
         bus,
-        bazdid: Arc::new(crate::bazdid::Bazdid::new(
+        bazdid: Arc::new(karb_visits::bazdid::Bazdid::new(
             config.base_url.host_str().unwrap_or_default(),
             config.tz(),
+            crate::api::visits::begins,
         )),
         maintenance: Maintenance::new(&config.data_dir),
         config: Arc::new(config),
@@ -1334,7 +1338,10 @@ async fn build_parts(
         #[cfg(feature = "mcp")]
         mcp_limits: Arc::new(crate::api::mcp::limiter()),
         audit: Arc::default(),
-        analytics: Arc::default(),
+        analytics: Arc::new(karb_visits::analytics::Analytics::new(
+            karb_visits::analytics::MAX_KEYS,
+            crate::api::visits::begins,
+        )),
         payments,
         plans,
         readiness: Arc::default(),

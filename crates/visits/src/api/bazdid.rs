@@ -25,9 +25,10 @@
 //! agent string, a visitor key or a form value; sessions appear only as
 //! aggregates (paths are counted flows, never one visitor's trail).
 
+use crate::store::reports::Reports;
 use crate::{analytics::Analytics, bazdid::Bazdid};
 use chrono::{DateTime, NaiveDate, Timelike, Utc};
-use karb_core::command::{CommandError, FieldErrors};
+use karb_core::sdk::{CommandError, FieldErrors};
 use serde::{Deserialize, Serialize};
 use sqlx::SqlitePool;
 use std::sync::Arc;
@@ -335,42 +336,15 @@ fn span(q: &RangeQuery) -> Answer<Span> {
     })
 }
 
-pub(crate) fn db(e: sqlx::Error) -> CommandError {
-    CommandError::Other(e.into())
-}
-
 fn ratio(n: i64, d: i64) -> f64 {
     if d > 0 { n as f64 / d as f64 } else { 0.0 }
 }
 
 async fn totals(pool: &SqlitePool, s: &Span) -> Answer<Totals> {
     let (from, to) = s.bounds();
-    let views: i64 = sqlx::query_scalar(
-        "SELECT COALESCE(SUM(views), 0) FROM pageview_daily WHERE day BETWEEN ? AND ?",
-    )
-    .bind(&from)
-    .bind(&to)
-    .fetch_one(pool)
-    .await
-    .map_err(db)?;
-    let (visitors, sessions, bounces): (i64, i64, i64) = sqlx::query_as(
-        "SELECT COALESCE(SUM(visitors), 0), COALESCE(SUM(sessions), 0), \
-         COALESCE(SUM(bounces), 0) FROM visit_daily WHERE day BETWEEN ? AND ?",
-    )
-    .bind(&from)
-    .bind(&to)
-    .fetch_one(pool)
-    .await
-    .map_err(db)?;
-    let (seconds, timed): (i64, i64) = sqlx::query_as(
-        "SELECT COALESCE(SUM(seconds), 0), COALESCE(SUM(timed), 0) \
-         FROM visit_daily_page WHERE day BETWEEN ? AND ?",
-    )
-    .bind(&from)
-    .bind(&to)
-    .fetch_one(pool)
-    .await
-    .map_err(db)?;
+    let views = Reports(pool).views(&from, &to).await?;
+    let (visitors, sessions, bounces) = Reports(pool).visits(&from, &to).await?;
+    let (seconds, timed) = Reports(pool).seconds(&from, &to).await?;
     Ok(Totals {
         visitors,
         views,
@@ -379,34 +353,9 @@ async fn totals(pool: &SqlitePool, s: &Span) -> Answer<Totals> {
     })
 }
 
-/// Rows beyond the limit, from a `COUNT(*)` over the grouped query.
-async fn count(pool: &SqlitePool, grouped: &str, s: &Span) -> Answer<i64> {
-    let (from, to) = s.bounds();
-    sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
-        "SELECT COUNT(*) FROM ({grouped})"
-    )))
-    .bind(from)
-    .bind(to)
-    .fetch_one(pool)
-    .await
-    .map_err(db)
-}
-
-const PAGES: &str = "SELECT path, SUM(views) AS v, SUM(visitors), SUM(seconds), SUM(timed), \
-     SUM(entries), SUM(exits) FROM visit_daily_page WHERE day BETWEEN ? AND ? \
-     GROUP BY path HAVING SUM(views) > 0";
-
-type PageTuple = (String, i64, i64, i64, i64, i64, i64);
-
 fn parse_kind<T: serde::de::DeserializeOwned>(s: &str) -> Option<T> {
     serde_json::from_value(serde_json::Value::String(s.to_owned())).ok()
 }
-
-const SOURCES: &str = "SELECT host, MAX(kind), SUM(views) AS v, SUM(visitors) \
-     FROM visit_daily_source WHERE day BETWEEN ? AND ? GROUP BY host";
-
-const CLICKS: &str = "SELECT path, kind, target, SUM(clicks) AS c FROM visit_daily_click \
-     WHERE day BETWEEN ? AND ? GROUP BY path, kind, target";
 
 impl Numbers {
     /// Makes the last minute's counts visible before reading.
@@ -421,21 +370,8 @@ impl Numbers {
         let s = span(&q)?;
         self.fresh().await;
         let (from, to) = s.bounds();
-        let views: Vec<(String, i64)> = sqlx::query_as(
-            "SELECT day, SUM(views) FROM pageview_daily WHERE day BETWEEN ? AND ? GROUP BY day",
-        )
-        .bind(&from)
-        .bind(&to)
-        .fetch_all(&self.pool)
-        .await
-        .map_err(db)?;
-        let visitors: Vec<(String, i64)> =
-            sqlx::query_as("SELECT day, visitors FROM visit_daily WHERE day BETWEEN ? AND ?")
-                .bind(&from)
-                .bind(&to)
-                .fetch_all(&self.pool)
-                .await
-                .map_err(db)?;
+        let views = Reports(&self.pool).views_by_day(&from, &to).await?;
+        let visitors = Reports(&self.pool).visitors_by_day(&from, &to).await?;
         let find =
             |rows: &[(String, i64)], d: &str| rows.iter().find(|r| r.0 == d).map_or(0, |r| r.1);
         let trend = s
@@ -468,16 +404,8 @@ impl Numbers {
         let s = span(&q)?;
         self.fresh().await;
         let (from, to) = s.bounds();
-        let rows: Vec<PageTuple> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
-            "{PAGES} ORDER BY v DESC, path LIMIT ?"
-        )))
-        .bind(&from)
-        .bind(&to)
-        .bind(s.limit)
-        .fetch_all(&self.pool)
-        .await
-        .map_err(db)?;
-        let total = count(&self.pool, PAGES, &s).await?;
+        let rows = Reports(&self.pool).pages(&from, &to, s.limit).await?;
+        let total = Reports(&self.pool).count_pages(&from, &to).await?;
         Ok(Report {
             range: s.range(),
             more: total - rows.len() as i64,
@@ -501,16 +429,8 @@ impl Numbers {
         let s = span(&q)?;
         self.fresh().await;
         let (from, to) = s.bounds();
-        let rows: Vec<(String, String, i64, i64)> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
-            "{SOURCES} ORDER BY v DESC, host LIMIT ?"
-        )))
-        .bind(&from)
-        .bind(&to)
-        .bind(s.limit)
-        .fetch_all(&self.pool)
-        .await
-        .map_err(db)?;
-        let total = count(&self.pool, SOURCES, &s).await?;
+        let rows = Reports(&self.pool).sources(&from, &to, s.limit).await?;
+        let total = Reports(&self.pool).count_sources(&from, &to).await?;
         Ok(Report {
             range: s.range(),
             more: total - rows.len() as i64,
@@ -530,16 +450,7 @@ impl Numbers {
         let s = span(&q)?;
         self.fresh().await;
         let (from, to) = s.bounds();
-        let rows: Vec<(String, String, i64, i64)> = sqlx::query_as(
-            "SELECT dim, key, SUM(views) AS v, SUM(visitors) FROM visit_daily_dim \
-         WHERE day BETWEEN ? AND ? AND dim IN ('device', 'os', 'browser', 'screen') \
-         GROUP BY dim, key ORDER BY v DESC, key",
-        )
-        .bind(&from)
-        .bind(&to)
-        .fetch_all(&self.pool)
-        .await
-        .map_err(db)?;
+        let rows = Reports(&self.pool).dims(&from, &to).await?;
         let of = |dim: &str| {
             rows.iter()
                 .filter(|r| r.0 == dim)
@@ -563,24 +474,8 @@ impl Numbers {
         let s = span(&q)?;
         self.fresh().await;
         let (from, to) = s.bounds();
-        let totals: Vec<(String, String, i64, i64)> = sqlx::query_as(
-            "SELECT country, province, SUM(views), SUM(visitors) FROM visit_daily_place \
-         WHERE day BETWEEN ? AND ? GROUP BY country, province",
-        )
-        .bind(&from)
-        .bind(&to)
-        .fetch_all(&self.pool)
-        .await
-        .map_err(db)?;
-        let cities: Vec<(String, String, String, i64, i64)> = sqlx::query_as(
-            "SELECT country, province, city, SUM(views), SUM(visitors) FROM visit_daily_place \
-         WHERE day BETWEEN ? AND ? AND city <> '' GROUP BY country, province, city",
-        )
-        .bind(&from)
-        .bind(&to)
-        .fetch_all(&self.pool)
-        .await
-        .map_err(db)?;
+        let totals = Reports(&self.pool).provinces(&from, &to).await?;
+        let cities = Reports(&self.pool).cities(&from, &to).await?;
         let mut rows: Vec<PlaceRow> = totals
             .into_iter()
             .map(|(country, province, views, visitors)| PlaceRow {
@@ -624,16 +519,8 @@ impl Numbers {
         let s = span(&q)?;
         self.fresh().await;
         let (from, to) = s.bounds();
-        let rows: Vec<(String, String, String, i64)> = sqlx::query_as(sqlx::AssertSqlSafe(
-            format!("{CLICKS} ORDER BY c DESC, path, kind, target LIMIT ?"),
-        ))
-        .bind(&from)
-        .bind(&to)
-        .bind(s.limit)
-        .fetch_all(&self.pool)
-        .await
-        .map_err(db)?;
-        let total = count(&self.pool, CLICKS, &s).await?;
+        let rows = Reports(&self.pool).clicks(&from, &to, s.limit).await?;
+        let total = Reports(&self.pool).count_clicks(&from, &to).await?;
         Ok(Report {
             range: s.range(),
             more: total - rows.len() as i64,
@@ -655,25 +542,8 @@ impl Numbers {
         let s = span(&q)?;
         self.fresh().await;
         let (from, to) = s.bounds();
-        let (sessions, seconds): (i64, i64) = sqlx::query_as(
-            "SELECT COALESCE(SUM(sessions), 0), COALESCE(SUM(session_seconds), 0) \
-         FROM visit_daily WHERE day BETWEEN ? AND ?",
-        )
-        .bind(&from)
-        .bind(&to)
-        .fetch_one(&self.pool)
-        .await
-        .map_err(db)?;
-        let flows: Vec<(String, i64)> = sqlx::query_as(
-            "SELECT steps, SUM(sessions) AS n FROM visit_daily_flow WHERE day BETWEEN ? AND ? \
-         GROUP BY steps ORDER BY n DESC, steps LIMIT ?",
-        )
-        .bind(&from)
-        .bind(&to)
-        .bind(s.limit)
-        .fetch_all(&self.pool)
-        .await
-        .map_err(db)?;
+        let (sessions, seconds) = Reports(&self.pool).sessions(&from, &to).await?;
+        let flows = Reports(&self.pool).flows(&from, &to, s.limit).await?;
         Ok(Paths {
             range: s.range(),
             sessions,
@@ -695,15 +565,11 @@ impl Numbers {
             Some(t) => Some(t),
             // after a restart: the newest stored session (views of private
             // visitors have none, so this can be a little older than the truth)
-            None => {
-                sqlx::query_scalar::<_, Option<String>>("SELECT MAX(last_at) FROM visit_session")
-                    .fetch_one(&self.pool)
-                    .await
-                    .ok()
-                    .flatten()
-                    .and_then(|t| DateTime::parse_from_rfc3339(&t).ok())
-                    .map(|t| t.with_timezone(&Utc))
-            }
+            None => Reports(&self.pool)
+                .last_seen()
+                .await
+                .and_then(|t| DateTime::parse_from_rfc3339(&t).ok())
+                .map(|t| t.with_timezone(&Utc)),
         };
         Live {
             last_seen: last_seen.map(|t| {

@@ -1,15 +1,14 @@
 //! The word a link carried (`?from=search`) rides the site's own links and
 //! forms to the form that is sent, with no cookie and nothing stored: the
 //! finished page is rewritten. Whoever leaves the page's links loses it, and
-//! counts as unknown. What the word may be is the kernel's to judge
-//! ([`karb_core::came_from`]); only a word it knows is ever put in a page.
+//! counts as unknown. What the word may be is not judged
+//! here ([`Knows`]); only a word it knows is ever put in a page.
 
 use axum::body::{Body, HttpBody, to_bytes};
-use axum::extract::Request;
+use axum::extract::{Request, State};
 use axum::http::header;
 use axum::middleware::Next;
 use axum::response::Response;
-use karb_core::came_from;
 
 /// The field of a form, and the query key of a link.
 pub const FIELD: &str = "from";
@@ -21,7 +20,10 @@ const NOT_PAGES: [&str; 4] = ["/assets/", "/media/", "/admin", "/v1/"];
 /// one, or one of unknown size, is sent as it is, without the word.
 const PAGE_MAX: usize = 4 * 1024 * 1024;
 
-pub async fn keep(req: Request, next: Next) -> Response {
+/// Judges what a link carried: the word, if it is one the site knows.
+pub type Knows = fn(&str) -> Option<&str>;
+
+pub async fn keep(State(knows): State<Knows>, req: Request, next: Next) -> Response {
     let word = req
         .uri()
         .query()
@@ -29,7 +31,7 @@ pub async fn keep(req: Request, next: Next) -> Response {
             q.split('&')
                 .find_map(|pair| pair.strip_prefix(FIELD)?.strip_prefix('='))
         })
-        .and_then(came_from::word)
+        .and_then(knows)
         .map(str::to_owned);
     let res = next.run(req).await;
     let Some(word) = word else {
@@ -111,12 +113,16 @@ fn with_word(tag: &str, attr: &str, word: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{PAGE_MAX, carry, keep};
+    use super::{Knows, PAGE_MAX, carry, keep};
     use axum::body::{Body, to_bytes};
     use axum::extract::Request;
     use axum::response::{Html, IntoResponse};
     use axum::{Router, middleware, routing::get};
     use tower::ServiceExt;
+
+    fn any(word: &str) -> Option<&str> {
+        Some(word)
+    }
 
     /// Larger than is rewritten, or of a size nobody can say: sent whole and
     /// as it is, never empty.
@@ -134,7 +140,7 @@ mod tests {
                     ([("content-type", "text/html")], body).into_response()
                 }),
             )
-            .layer(middleware::from_fn(keep));
+            .layer(middleware::from_fn_with_state(any as Knows, keep));
         for (at, page) in [("/large", large()), ("/stream", small.to_owned())] {
             let req = Request::get(format!("{at}?from=search"))
                 .body(Body::empty())
