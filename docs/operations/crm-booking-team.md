@@ -71,6 +71,12 @@ By reading, on train/b2 `d9f7a3ec9`. **No query of crm or booking names another 
 
 ## Report
 
+**31 December, 21:41 UTC. For 5: the page drawing is ready for your word: `claude/pages-on-9` 85bc85de3, tree b757f363,** on `train/9` 15e60ee1d.
+
+- Read to the end, on f730d07cf: clippy twice, 583 unit tests, the Rust part of join-current, the without-leads leg 1,352 passed, 0 failed. Since then only train/9's three test files came in.
+- `boundary-rises` 0, ten guards.
+- **Not run here:** the dashboard and the browser. The server with the default modules is running now on this head (about 40 minutes); if you want to win the time, push it before that is through: it is part of the machines' run anyway.
+
 **31 December, 21:32 UTC. The retention sweep: m1's yes to its two last commits** (`claude/retention-goes-on` 0b0183bd9). Eight writers at once on 1,440 old rows: 411 were written in time and deleted all the same before, none now. 250 old uploads being finished: 229 were told "ready" and were gone before, none now. m2 adds one line: a row that turns unreadable in that very moment is left out alone, it doesn't end the night's sweep. **Open: F2's word on the two commits.** The page drawing: the recorded files are green too; the without-leads leg is running.
 
 **31 December, 21:19 UTC. From m1:**
