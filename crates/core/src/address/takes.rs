@@ -5,7 +5,7 @@ use crate::command::{CommandError, FieldErrors};
 use serde::de::DeserializeOwned;
 
 /// How an address is asked.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Method {
     Get,
     Post,

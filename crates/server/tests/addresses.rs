@@ -10,6 +10,7 @@ use axum::{
 };
 use http_body_util::BodyExt;
 use karb_core::sdk::{Address, Answer, ModuleBuilder, PublicPage, Refuse, Who, async_trait};
+use karb_core::sdk::{Method as Asks, Takes};
 use karb_core::{
     auth::{Actor, ActorKind, create_user},
     config::Config,
@@ -557,6 +558,172 @@ async fn a_persons_data_is_given_and_never_kept() {
         if asked == "full" {
             assert_eq!(headers[header::RETRY_AFTER], "3");
         }
+    }
+}
+
+/// What was sent comes back; a POST may write.
+struct Sends;
+
+#[derive(serde::Deserialize)]
+struct Sent {
+    n: u32,
+}
+
+/// `(path, method, takes, who)`: each is one address.
+struct Sending(&'static str, Asks, Takes, Who);
+
+#[async_trait]
+impl Address for Sending {
+    fn path(&self) -> &'static str {
+        self.0
+    }
+    fn who(&self) -> Who {
+        self.3
+    }
+    fn method(&self) -> Asks {
+        self.1
+    }
+    fn takes(&self) -> Takes {
+        self.2
+    }
+    async fn answer(&self, req: karb_core::sdk::Request) -> Result<Answer, Refuse> {
+        let n = match self.2 {
+            Takes::Nothing => 0,
+            _ => req.body::<Sent>()?.n,
+        };
+        // A command that writes: a POST runs it, a GET does not.
+        let input = json!({"module": "sends", "enabled": true});
+        let wrote = req.run("modules.set_enabled", input).await.is_ok();
+        Ok(Answer::Data {
+            status: 200,
+            body: json!({"n": n, "wrote": wrote}),
+        })
+    }
+}
+
+const PERSON: Who = Who::Person(&["sends:do"]);
+
+impl Module for Sends {
+    fn manifest(&self) -> &'static str {
+        "id = \"sends\"\nversion = \"0.1.0\"\nlabel = \"x\"\nkernel = \">=0.1\"\n"
+    }
+    fn register(&self, m: &mut ModuleBuilder) {
+        let json = Takes::Json(64);
+        m.address(Sending("/v1/sends", Asks::Get, Takes::Nothing, PERSON));
+        m.address(Sending("/v1/sends", Asks::Post, json, PERSON));
+        m.address(Sending("/sends/form", Asks::Post, Takes::Form(64), PERSON));
+    }
+}
+
+#[tokio::test]
+async fn a_post_is_read_within_its_size_after_the_right_is_judged() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut all = modules();
+    all.push(Box::new(Sends));
+    let (app, state) = build_app_with(Config::minimal(dir.path()), all, Default::default())
+        .await
+        .unwrap();
+    let t = T {
+        app,
+        state,
+        _dir: dir,
+    };
+    let admin = signed_in(&t, "admin").await;
+    let long = format!("{{\"n\":1,\"x\":\"{}\"}}", "a".repeat(100));
+    let (json, form) = ("application/json", "application/x-www-form-urlencoded");
+    let ask = |uri: &'static str, cookie: &str, kind: &str, origin: &str, body: &str| {
+        let req = Request::post(uri)
+            .header(header::COOKIE, cookie)
+            .header(header::CONTENT_TYPE, kind)
+            .header(header::HOST, "here.example")
+            .header(header::ORIGIN, origin)
+            .body(Body::from(body.to_owned()))
+            .unwrap();
+        send(&t, req)
+    };
+    let here = "http://here.example";
+    let away = "https://evil.example";
+    let (one, five) = ("{\"n\":1}", "{\"n\":5}");
+    for (uri, cookie, kind, origin, body, want, holds) in [
+        ("/v1/sends", "", json, here, long.as_str(), 401, ""),
+        ("/v1/sends", &admin, json, away, one, 403, "cross_origin"),
+        (
+            "/sends/form",
+            &admin,
+            form,
+            away,
+            "n=1",
+            403,
+            "cross_origin",
+        ),
+        ("/v1/sends", &admin, form, here, "n=1", 415, ""),
+        ("/v1/sends", &admin, json, here, long.as_str(), 413, ""),
+        (
+            "/v1/sends",
+            &admin,
+            json,
+            here,
+            "{\"n\":\"x\"}",
+            422,
+            "validation",
+        ),
+        ("/sends/form", &admin, form, here, "n=x", 422, "validation"),
+        (
+            "/v1/sends",
+            &admin,
+            json,
+            here,
+            five,
+            200,
+            "\"n\":5,\"wrote\":true",
+        ),
+        (
+            "/sends/form",
+            &admin,
+            form,
+            here,
+            "n=7",
+            200,
+            "\"n\":7,\"wrote\":true",
+        ),
+    ] {
+        let (status, _, got) = ask(uri, cookie, kind, origin, body).await;
+        assert_eq!(status.as_u16(), want, "{uri} {body}: {got}");
+        assert!(got.contains(holds), "{uri} {body}: {got}");
+    }
+    // The GET beside it, on the same path, writes nothing.
+    let (status, _, got) = call(&t, Method::GET, "/v1/sends", &admin).await;
+    assert_eq!(status, StatusCode::OK, "{got}");
+    assert!(got.contains("\"wrote\":false"), "{got}");
+}
+
+/// A module of one address that cannot be served.
+struct Unserved(Asks, Takes, Who);
+
+impl Module for Unserved {
+    fn manifest(&self) -> &'static str {
+        "id = \"unserved\"\nversion = \"0.1.0\"\nlabel = \"x\"\nkernel = \">=0.1\"\n"
+    }
+    fn register(&self, m: &mut ModuleBuilder) {
+        m.address(Sending("/v1/unserved", self.0, self.1, self.2));
+    }
+}
+
+/// What is not built, or may not be, stops the start.
+#[tokio::test]
+async fn an_address_that_cannot_be_served_is_refused_at_start() {
+    for (method, takes, who, why) in [
+        (Asks::Put, Takes::Json(8), PERSON, "not built yet"),
+        (Asks::Delete, Takes::Nothing, PERSON, "not built yet"),
+        (Asks::Post, Takes::Json(8), Who::Anyone, "for anyone"),
+        (Asks::Get, Takes::Json(8), PERSON, "takes no body"),
+    ] {
+        let dir = tempfile::tempdir().unwrap();
+        let mut all = modules();
+        all.push(Box::new(Unserved(method, takes, who)));
+        let built = build_app_with(Config::minimal(dir.path()), all, Default::default()).await;
+        let refused = built.map(drop).unwrap_err().to_string();
+        assert!(refused.contains(why), "{refused}");
     }
 }
 
