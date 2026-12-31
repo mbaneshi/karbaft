@@ -11,9 +11,11 @@ use axum::{
     response::{IntoResponse, Response},
 };
 use karb_core::site::Post;
+use karb_public::render::Renderer;
 use karb_public::{STATIC_CACHE, theme_file};
 use karb_visits::analytics::Visit;
 use minijinja::{Value, context, value::Serde};
+use serde::Serialize;
 
 pub(super) async fn home(
     State(state): State<AppState>,
@@ -40,7 +42,7 @@ async fn home_inner(state: &AppState, q: PageQuery) -> Response {
         Err(e) => return server_error(&state, "home page lookup", &e),
     }
     let (site, theme) = base_ctx(&state).await;
-    match state.renderer.render("home.html", context! { site, theme }) {
+    match home_html(&state.renderer, site, theme) {
         Ok(html) => ok_html(html),
         Err(e) => server_error(&state, "home.html", &e),
     }
@@ -264,10 +266,7 @@ async fn blog_inner(state: &AppState) -> Response {
     };
     let pl = language::for_base_of(&state, language::Subject::Blog).await;
     let (site, theme) = base_ctx_in(&state, None, None, &pl).await;
-    match state.renderer.render(
-        "blog.html",
-        context! { site, theme, posts => Value::from(Serde(&posts)) },
-    ) {
+    match blog_html(&state.renderer, site, theme, &posts) {
         Ok(html) => ok_html(html),
         Err(e) => server_error(&state, "blog.html", &e),
     }
@@ -297,10 +296,7 @@ pub(super) async fn blog_post_inner(state: &AppState, slug: String) -> Response 
     };
     let pl = language::for_base_of(&state, language::Subject::Post(&slug)).await;
     let (site, theme) = base_ctx_in(&state, None, None, &pl).await;
-    match state.renderer.render(
-        "post.html",
-        context! { site, theme, post => Value::from(Serde(&post)) },
-    ) {
+    match post_html(&state.renderer, site, theme, &post) {
         Ok(html) => ok_html(html),
         Err(e) => server_error(&state, "post.html", &e),
     }
@@ -356,23 +352,44 @@ async fn lang_blog_inner(
     // One post: only that slug is read and translated.
     let posts = language::translated_posts_of(state, lang, slug).await;
     let (site, theme) = base_ctx_in(state, None, None, &pl).await;
-    let (template, ctx) = match slug {
-        None => (
-            "blog.html",
-            context! { site, theme, posts => Value::from(Serde(&posts)) },
-        ),
+    let (template, html) = match slug {
+        None => ("blog.html", blog_html(&state.renderer, site, theme, &posts)),
         Some(s) => match posts.into_iter().find(|p| p.slug == s) {
-            Some(post) => (
-                "post.html",
-                context! { site, theme, post => Value::from(Serde(&post)) },
-            ),
+            Some(post) => ("post.html", post_html(&state.renderer, site, theme, &post)),
             None => return not_found_in(state, &pl.without_head()).await,
         },
     };
-    match state.renderer.render(template, ctx) {
+    match html {
         Ok(html) => ok_html(html),
         Err(e) => server_error(state, template, &e),
     }
+}
+
+/// `home.html`: a site with no home page of its own.
+fn home_html(renderer: &Renderer, site: Value, theme: Value) -> Result<String, minijinja::Error> {
+    renderer.render("home.html", context! { site, theme })
+}
+
+/// `blog.html`: the list of posts, in the order given.
+fn blog_html<P: Serialize>(
+    renderer: &Renderer,
+    site: Value,
+    theme: Value,
+    posts: &[P],
+) -> Result<String, minijinja::Error> {
+    let posts = Value::from(Serde(posts));
+    renderer.render("blog.html", context! { site, theme, posts })
+}
+
+/// `post.html`: one post.
+fn post_html<P: Serialize>(
+    renderer: &Renderer,
+    site: Value,
+    theme: Value,
+    post: &P,
+) -> Result<String, minijinja::Error> {
+    let post = Value::from(Serde(post));
+    renderer.render("post.html", context! { site, theme, post })
 }
 
 /// Theme files are cached by browsers for a day and revalidated by content
