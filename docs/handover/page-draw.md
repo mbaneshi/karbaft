@@ -81,6 +81,10 @@ link 95, the phone bar 126.
 
 The server still reads the privacy notice on its own for a form's consent line (`privacy_published`).
 
+"Languages" doors went 16 to 17 in `0eeb6af0a` because `server/language.rs` now asks `public::stored`, a name of the
+page builder's row, whether a language has a post instead of reading the rows itself, and it stays until `language.rs`
+leaves with the public side (`page-rest.md`, steps 2 and 3).
+
 ## Not built, or waiting for another piece
 
 - **A visitor's form.** The block and what it shows are drawn in `karb-public`. `forms.rs` and `action.rs` stay in the
