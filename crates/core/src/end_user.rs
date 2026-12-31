@@ -423,7 +423,7 @@ pub async fn export(
     .bind(to_db(now))
     .fetch_all(&mut *tx)
     .await?;
-    let records = crate::entity::export_in(&mut tx, defs, subject_id).await?;
+    let records = crate::customer_records::export_in(&mut tx, defs, subject_id).await?;
     // Takes the write lock before the event (eventlog::append's rule).
     sqlx::query("UPDATE end_user SET last_seen_at = last_seen_at WHERE id = ?")
         .bind(subject_id)
@@ -478,7 +478,7 @@ pub async fn erase(
         return Ok(false);
     };
     let records = ctx(by, now, cause);
-    crate::entity::erase_in(&mut tx, &records, defs, subject_id, event_name).await?;
+    crate::customer_records::erase_in(&mut tx, &records, defs, subject_id, event_name).await?;
     sqlx::query("DELETE FROM end_user_code WHERE phone = ?")
         .bind(&phone)
         .execute(&mut *tx)
@@ -502,10 +502,6 @@ pub struct Swept {
     pub accounts: u64,
     pub sessions: u64,
     pub codes: u64,
-    /// Records of an erased account that were still there.
-    pub records: u64,
-    /// Records whose account is missing and never was erased: kept.
-    pub unowned: u64,
 }
 
 /// Retention (H0-4): expired codes and sessions go, and accounts with no
@@ -526,9 +522,8 @@ pub async fn sweep(
             .execute(pool)
             .await?
             .rows_affected(),
-        ..Swept::default()
+        accounts: 0,
     };
-    (out.records, out.unowned) = sweep_records(pool, defs, now).await?;
     let stale: Vec<String> =
         sqlx::query_scalar("SELECT id FROM end_user WHERE last_seen_at < ? AND id NOT IN (SELECT subject_id FROM storage_object WHERE state = 'ready') ORDER BY id")
             .bind(to_db(now - Duration::days(INACTIVE_DAYS)))
@@ -536,7 +531,7 @@ pub async fn sweep(
             .await?;
     for id in stale {
         // An open matter waits for its own retention, then the account goes.
-        if crate::entity::holds(pool, defs, &id).await? {
+        if crate::customer_records::holds(pool, defs, &id).await? {
             continue;
         }
         if erase(
@@ -554,33 +549,6 @@ pub async fn sweep(
         }
     }
     Ok(out)
-}
-
-/// The daily safety net: the records of an account the log says was erased go
-/// (their module was not in the build that day). One whose account is missing
-/// with no such line stays, and is counted so that somebody sees it: a site
-/// restored or moved without its accounts keeps its records.
-async fn sweep_records(
-    pool: &SqlitePool,
-    defs: &[Arc<EntityDef>],
-    now: DateTime<Utc>,
-) -> anyhow::Result<(u64, u64)> {
-    let (mut gone, mut unowned) = (0, 0);
-    let by = ctx(&Actor::system(), now, Some("retention"));
-    for def in defs {
-        for (subject, n, erased) in crate::entity::missing(pool, def).await? {
-            if !erased {
-                unowned += n.unsigned_abs();
-                continue;
-            }
-            let mut tx = crate::db::begin_write_in(pool).await?;
-            let one = std::slice::from_ref(def);
-            crate::entity::erase_in(&mut tx, &by, one, &subject, "end_user.purged").await?;
-            tx.commit().await?;
-            gone += n.unsigned_abs();
-        }
-    }
-    Ok((gone, unowned))
 }
 
 /// The context of what the kernel does to an account and its records.

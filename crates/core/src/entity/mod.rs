@@ -9,7 +9,6 @@ pub mod partial;
 pub use agent_read::MAX_FIND;
 pub use commands::crud_commands;
 pub use customer::Customer;
-pub(crate) use customer::{erase_in, export_in, holds, missing};
 
 use crate::command::{CommandError, FieldErrors};
 use crate::ctx::Ctx;
@@ -730,9 +729,10 @@ impl EntityStore {
         )))
         .execute(&self.pool)
         .await?;
-        // Reference lookups (delete guard, titles) go through an expression index.
-        for r in &def.refs {
-            let f = &r.field;
+        // Reference lookups (delete guard, titles, a customer's records) go
+        // through an expression index.
+        let own = def.customer.map(|Customer::GoesWith { field, .. }| field);
+        for f in def.refs.iter().map(|r| r.field.as_str()).chain(own) {
             sqlx::query(AssertSqlSafe(format!(
                 "CREATE INDEX IF NOT EXISTS {t}_{f}_ref ON {t} (json_extract(data, '$.{f}'))"
             )))
@@ -990,7 +990,7 @@ impl EntityStore {
         data: Value,
     ) -> Result<Value, CommandError> {
         let mut conn = self.pool.acquire().await.map_err(anyhow::Error::from)?;
-        Ok(checked_new(&mut conn, ctx, def, data, false).await?.0)
+        Ok(checked_new(&mut conn, ctx, def, data).await?.0)
     }
 
     /// What `update` would replace and store, without writing.
@@ -1003,7 +1003,7 @@ impl EntityStore {
         expected_version: i64,
     ) -> Result<(Value, Value), CommandError> {
         let mut conn = self.pool.acquire().await.map_err(anyhow::Error::from)?;
-        let (before, after) = checked_update(&mut conn, ctx, def, id, data, false).await?;
+        let (before, after) = checked_update(&mut conn, ctx, def, id, data).await?;
         check_version(&mut conn, def, id, expected_version).await?;
         Ok((before.ok_or(CommandError::EntityNotFound)?, after))
     }
@@ -1145,15 +1145,11 @@ async fn checked_new(
     ctx: &Ctx,
     def: &EntityDef,
     data: Value,
-    own: bool,
 ) -> Result<(Value, Lang, Lang), CommandError> {
     let base = crate::settings::base_lang_in(tx).await?;
     let lang = ctx.lang.unwrap_or(base);
     let phones = phones_in(tx).await?;
-    let mut data = def.validate(data, lang, phones)?;
-    if !own {
-        customer::guard(def, None, &mut data)?;
-    }
+    let data = def.validate(data, lang, phones)?;
     refuse_language_slug(def, &data, None)?;
     let carried = piece_versions(tx, def, &data).await?;
     refuse_place_keys(&def.type_, &data, &carried)?;
@@ -1169,18 +1165,14 @@ async fn checked_update(
     def: &EntityDef,
     id: &str,
     data: Value,
-    own: bool,
 ) -> Result<(Option<Value>, Value), CommandError> {
     let lang = record_lang(tx, id)
         .await?
         .or(ctx.lang)
         .unwrap_or(crate::settings::base_lang_in(tx).await?);
     let phones = phones_in(tx).await?;
-    let mut data = def.validate(data, lang, phones)?;
+    let data = def.validate(data, lang, phones)?;
     let before = fetch_data(tx, def, id).await?;
-    if !own {
-        customer::guard(def, before.as_ref(), &mut data)?;
-    }
     refuse_language_slug(def, &data, before.as_ref())?;
     refuse_place_keys(&def.type_, &data, before.as_slice())?;
     check_refs(tx, def, &data, before.as_ref()).await?;
@@ -1209,19 +1201,7 @@ pub(crate) async fn create_in(
     data: Value,
     command: &str,
 ) -> Result<(String, i64), CommandError> {
-    create_as(tx, ctx, def, data, command, false).await
-}
-
-/// `own`: the record's own module writes, which may set the customer's id.
-pub(crate) async fn create_as(
-    tx: &mut SqliteConnection,
-    ctx: &Ctx,
-    def: &EntityDef,
-    data: Value,
-    command: &str,
-    own: bool,
-) -> Result<(String, i64), CommandError> {
-    let (data, lang, base) = checked_new(tx, ctx, def, data, own).await?;
+    let (data, lang, base) = checked_new(tx, ctx, def, data).await?;
     let text = serde_json::to_string(&data).map_err(|e| anyhow!(e))?;
     let id = ctx.ids.new_id();
     let now = crate::clock::to_db(ctx.clock.now());
@@ -1277,34 +1257,7 @@ pub(crate) async fn update_in(
     ops: Option<&Value>,
     command: &str,
 ) -> Result<i64, CommandError> {
-    update_as(
-        tx,
-        ctx,
-        def,
-        id,
-        data,
-        expected_version,
-        ops,
-        command,
-        false,
-    )
-    .await
-}
-
-/// [`update_in`], saying who writes, as [`create_as`] does.
-#[allow(clippy::too_many_arguments)]
-pub(crate) async fn update_as(
-    tx: &mut SqliteConnection,
-    ctx: &Ctx,
-    def: &EntityDef,
-    id: &str,
-    data: Value,
-    expected_version: i64,
-    ops: Option<&Value>,
-    command: &str,
-    own: bool,
-) -> Result<i64, CommandError> {
-    let (before, data) = checked_update(tx, ctx, def, id, data, own).await?;
+    let (before, data) = checked_update(tx, ctx, def, id, data).await?;
     let text = serde_json::to_string(&data).map_err(|e| anyhow!(e))?;
     let now = crate::clock::to_db(ctx.clock.now());
     let new_version = expected_version + 1;

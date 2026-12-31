@@ -18,7 +18,7 @@ use crate::capability::Capabilities;
 use crate::clock::is_db_time;
 use crate::command::CommandError;
 use crate::ctx::Ctx;
-use crate::entity::{EntityDef, EntityStore, ListOrder, create_as, delete_in, update_as};
+use crate::entity::{EntityDef, EntityStore, ListOrder, create_in, delete_in, update_in};
 use crate::eventlog::{self, NewEvent};
 use crate::records::{Find, Records};
 use crate::side_table::SideTable;
@@ -375,7 +375,7 @@ impl Tx {
         data: Value,
     ) -> Result<(String, i64), CommandError> {
         let def = self.db.def(type_)?;
-        let out = create_as(&mut self.tx, ctx, &def, data, &self.command, true).await?;
+        let out = create_in(&mut self.tx, ctx, &def, data, &self.command).await?;
         self.events += 1;
         self.emitted.push((def, out.0.clone(), "created"));
         Ok(out)
@@ -391,7 +391,7 @@ impl Tx {
         version: i64,
     ) -> Result<i64, CommandError> {
         let def = self.db.def(type_)?;
-        let v = update_as(
+        let v = update_in(
             &mut self.tx,
             ctx,
             &def,
@@ -400,7 +400,6 @@ impl Tx {
             version,
             None,
             &self.command,
-            true,
         )
         .await?;
         self.events += 1;

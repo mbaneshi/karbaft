@@ -184,6 +184,31 @@ async fn an_account_takes_its_records_and_nobody_elses() {
     assert_eq!(deleted, 1);
 }
 
+/// A row left from an older shape of its type still goes, and still exports
+/// what it has. (One that is not JSON cannot be stored: the index refuses it.)
+#[tokio::test]
+async fn a_row_that_no_longer_fits_its_type_still_goes() {
+    let s = site().await;
+    let one = sign_in(&s.pool, "09120000001", Utc::now()).await;
+    write(&s, "a", Some(&one)).await;
+    let older = "UPDATE rec_matter SET data = json_set(json_remove(data, '$.title'), '$.gone', 1)";
+    sqlx::query(older).execute(&s.pool).await.unwrap();
+    let not_json = "UPDATE rec_matter SET data = 'x'";
+    assert!(sqlx::query(not_json).execute(&s.pool).await.is_err());
+    let defs = s.registry.customer_entities();
+    let out = end_user::export(&s.pool, &defs, &one, Utc::now())
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(out["records"]["matter"].as_array().unwrap().len(), 1);
+    assert!(erase(&s, &one).await.unwrap());
+    let left: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM rec_matter")
+        .fetch_one(&s.pool)
+        .await
+        .unwrap();
+    assert_eq!(left, 0);
+}
+
 #[tokio::test]
 async fn a_failure_half_way_keeps_the_account_and_every_record() {
     let s = site().await;
@@ -215,8 +240,11 @@ async fn the_daily_pass_needs_the_log_to_say_the_account_was_erased() {
         .await
         .unwrap();
     let defs = s.registry.customer_entities();
-    let swept = end_user::sweep(&s.pool, &defs, Utc::now()).await.unwrap();
-    assert_eq!((swept.records, swept.unowned), (1, 1));
+    let clock = Arc::new(karb_core::clock::SystemClock);
+    let swept = karb_core::retention::sweep(&s.pool, &defs, clock)
+        .await
+        .unwrap();
+    assert_eq!((swept.customer_records, swept.customer_unowned), (1, 1));
     assert_eq!(titles(&s.pool).await, ["phoned", "unknown"]);
 }
 
