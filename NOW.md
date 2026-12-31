@@ -1,8 +1,8 @@
 # Now
 
-**Updated: 2026-12-31 15:34 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
+**Updated: 2026-12-31 15:49 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
 
-**FIVE DASHBOARD PAGES ARE IN (31 December, 15:12): `dev` = `f806346b5`** (#1580, switches off; before it batch 4, #1579, 14:29). Lines still to leave: 36,289. Rows of 20 still to leave: 14. Kernel 35,447, server 31,984. **v0.18.58 is live on karbaft.ir since 15:30 (the founder's yes, backup first, 0 errors).** Customer sites stay on v0.18.35. The founder said yes at 14:28 to one new case in the guard `enum_labels`: a yes/no field with exactly two labels; it comes with #1585.
+**FIVE DASHBOARD PAGES ARE IN (31 December, 15:12): `dev` = `f806346b5`** (#1580, switches off; before it batch 4, #1579, 14:29). Lines still to leave: 36,289. Rows of 20 still to leave: 14. Kernel 35,447, server 31,984. **v0.18.58 is live on karbaft.ir since 15:30 (the founder's yes, backup first, 0 errors).** Customer sites are not touched (FD-64: at most v0.18.35; by session 1, 31 December: none runs it, they are on 0.14.2 to 0.18.33). The founder said yes at 14:28 to one new case in the guard `enum_labels`: a yes/no field with exactly two labels; it comes with #1585.
 
 **THE PURCHASE GRANT IS IN (31 December, 13:17): `dev` = `bc7b0a2de`** (#1577: a payment is settled only when somebody is there to grant the purchase).
 
