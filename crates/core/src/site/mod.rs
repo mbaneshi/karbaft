@@ -3,13 +3,12 @@
 
 pub mod action;
 pub mod change;
-pub mod chrome;
 pub mod library;
 pub mod page;
 pub mod post;
 mod reads;
 pub mod source;
-pub use karb_tree::{blocks, composition, expand, layout, node, translatable};
+pub use karb_tree::{blocks, composition, expand, layout, node, questions, translatable};
 
 pub use karb_theme::settings as theme;
 
@@ -19,7 +18,6 @@ pub use blocks::{
     is_container, module_block, module_block_catalogue, module_block_groups, props_valid, reads_of,
     remove_module_blocks, style_of, uninstall,
 };
-pub use chrome::ChromeSettings;
 pub use node::{Node, Style};
 pub use page::{Band, Block, Page, PageDoc, Section, Spacing, Surface};
 pub use post::Post;

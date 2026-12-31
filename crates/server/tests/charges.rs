@@ -101,12 +101,16 @@ async fn a_tenant_left_behind_is_said_on_saturdays() {
     let run = async |command: &str, input: Value| {
         let actor = karb_core::auth::Actor::job(&[
             "modules:write",
+            "job:manage",
             "charges_tenant:system",
             "charges_tenant:write",
         ]);
         let ctx = karb_core::ctx::Ctx::system(actor);
         state.commands.run(&ctx, command, input).await.unwrap()
     };
+    // The site's own round would come first by chance, once the module is on.
+    let still = json!({"name": "charges.retention", "on": true});
+    run("job.pause", still).await;
     run("modules.set_enabled", on).await;
     for (id, data) in rows {
         sqlx::query(

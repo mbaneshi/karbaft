@@ -1,5 +1,5 @@
 import { render, screen, waitFor } from '@testing-library/svelte';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('$app/state', async () => await import('$lib/testing/page.svelte'));
 vi.mock('$app/paths', () => ({ base: '' }));
@@ -11,6 +11,10 @@ import * as daftar from '$lib/api/daftar';
 import { TREE_KEY } from '$lib/screens';
 import { page } from '$lib/testing/page.svelte';
 import TablePage from './t/[table]/+page.svelte';
+import { warmViews } from '$lib/view/registry';
+
+// The views are asked for by address; here they are all in hand before anything is looked at.
+beforeAll(async () => void (await warmViews()));
 
 const table = (name: string): daftar.Table => ({
 	name,

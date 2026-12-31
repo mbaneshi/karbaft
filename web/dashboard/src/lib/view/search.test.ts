@@ -16,6 +16,10 @@ import { ENTITIES } from '$lib/messages/entities';
 import { KIT } from '$lib/messages/kit';
 import { apiReads } from './apiReads';
 import ViewTree from './ViewTree.svelte';
+import { warmViews } from './registry';
+
+// The views are asked for by address; here they are all in hand before anything is looked at.
+beforeAll(async () => void (await warmViews()));
 
 const type = { type: 'apples', label: 'سیب', label_plural: 'سیب‌ها', title_field: 'name', schema: { type: 'object', properties: { name: { type: 'string', 'x-label': 'نام' } } } };
 const draw = (where: Record<string, unknown> = {}, props: Record<string, unknown> = { search: true }) => {
