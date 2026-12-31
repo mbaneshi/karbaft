@@ -83,3 +83,22 @@ fn the_scanner_catches_what_it_should() {
         1
     );
 }
+
+/// Who acts is the kernel's to say: a module that built its own actor could
+/// name any customer. Its tests may.
+#[test]
+fn no_module_builds_an_actor() {
+    let modules = Path::new(env!("CARGO_MANIFEST_DIR")).join("../modules");
+    let mut files = Vec::new();
+    rust_files(&modules, &mut files);
+    files.retain(|f| !f.ends_with("tests.rs") && !f.components().any(|c| c.as_os_str() == "tests"));
+    for f in &files {
+        let src = std::fs::read_to_string(f).unwrap();
+        let code = src.split("#[cfg(test)]\nmod ").next().unwrap_or("");
+        let built = code.lines().find(|l| {
+            let l = l.trim_start();
+            l.contains("Actor {") && !l.starts_with("//") && !l.contains("-> ")
+        });
+        assert_eq!(built, None, "{} builds an actor", f.display());
+    }
+}
