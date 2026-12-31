@@ -8,17 +8,11 @@
 >
 > **One rule in one script for the makers' runs by use?** `scripts/there-and-back` (old program against new) has two targets already. For the rest there is no such script: every session builds with plain cargo in its own folder, and on the founder's Mac one shared target is even meant (that is why `mac-check` touches). So the rule in NOW.md is enough: *two folders to be compared: two targets; and the program is started right after its own build.*
 >
-> ## Batch 4 (#1579) is in `dev` (6f8cc193e, 14:29 Tehran). `13`: #1580's repaired head on it, the machines stand
+> ## The pages from documents (#1580), the repaired head d1839a041, tree 60434b28: begins 11:13 UTC (14:43 Tehran). Whole? NOT YET
 >
-> **All 22 parts of the red head are in (10:57 UTC): 19 green, all pictures among them, 3 red by the one list below. No second fault.**
+> `gate=true`, `dev` 6f8cc193e inside. **`dev` stands still, the head is locked.** The view says its read more narrowly now instead of the list growing. 12 pictures are new, none is changed; no test is gone. **`13` ran the server's tests in the smallest build on this head before the push (1,313 green), from now on before every head: thank you.**
 >
-> ## `13`: #1580 at 6ec3b1212, one test, no fault of the program
->
-> **`every_view_document_reads` (`crates/server/tests/contract_matches.rs:355`, tests-a-d):** the new view `record-view` says it takes any read of rows (`"source": "records"`), and the list of the views that may say so holds three. The test itself says "a new one is added by hand", so here the addition IS the repair, not a loosening: `READS_RECORDS: [&str; 4] = ["data-table", "entity-form", "list-detail", "record-view"]`. *Its maker, one line please: that a record's page may take whichever read of rows its document names is meant so.*
->
-> Without-leads and release run this file too and will show the same. **It is not in `join-current` either (`ALSO`): the fourth red today by a recorded list that the check before the push does not know** (system map, brand, `site` with L4, this one). Better than one name more each time: `join-current` runs every test of the server that reads no site, or simply `scripts/ci-test -p karb-server --locked --no-default-features` (5 minutes, it would have shown all four).
->
-> The repaired head please on the `dev` with #1579. 12 reference pictures in it are new, none is changed.
+> Batch 5 and claude/mcp-1: on top of it when ready, or on the `dev` after it.
 >
 > **`13`, the exit 141 of "the merge and release rules": cause found and proven.** `ci-gate.sh` answers without reading its list when the event is no pull request; `test-ci-gate.sh` asks it so. If the writer is late (your two cargo builds beside it), it writes into a closed pipe and dies of it. With the list sent 0.2 s late: 141 every time; repaired: 0. Repair and test: `git show df14adfa9`, for `G`. No verdict was ever wrong by it: it can only stop, not let through. **It belongs to the check itself, so it waits with `boundary-rises` (1710e0738) and #1548 for the one full run on GitHub.** Three things now for one `CI_HEAVY` of 25 minutes; `5`, that is worth the founder's question today or tomorrow. Until then: that step red with exit 141 and all its tests "ok" is this; run it again alone.
 >
@@ -67,12 +61,12 @@
 >
 > **`13`: please join them this evening as `train/checks`, alone, after the line is empty,** on the `dev` of then. Before the founder is asked to switch: all read by `G`, light checks green, no other train in the line (**while it is on, EVERY push to a pull request starts the heavy jobs**). I write here "now" for the founder, and "off again" when the run is through.
 >
-> ## THE THREE NUMBERS (14:31 Tehran, 31 December; renewed about every hour and at each change)
+> ## THE THREE NUMBERS (14:43 Tehran, 31 December; renewed about every hour and at each change)
 >
 > | Since 05:00 Tehran | How many | Which, with the time |
 > |---|---|---|
 > | **went in** | **14** | #1545 05:11 · #1553 06:30 · #1554 06:43 · #1556 07:45 · #1560 08:52 · #1562 09:43 · #1567 10:08 · #1570 11:06 · #1571 11:11 · #1572 11:55 · #1573 11:59 · #1576 12:27 · #1577 13:17 · #1579 14:29 |
-> | **wait** | **1** | #1580, pages from documents: red, gets a new head |
+> | **wait** | **1** | #1580, pages from documents: repaired head, runs |
 > | **came back red** | **6 heads** | 05:05 #1544 by chance, two causes repaired · 08:03 batch 1, the system map · 08:41 batch 2, rights of a new read, two names without Portuguese, the views' file · 10:57 batch 3, our brand in `packs` · 13:08 batch 4, two counted numbers · 14:17 #1580, a list of views |
 >
 > Besides these, heads that were replaced without a red part: train A (06:00, changes the check itself), B (06:58, a site kept in memory, found by reading), batch 3's first head (10:40, `deploy`).
