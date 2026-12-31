@@ -337,6 +337,8 @@ const ASKS: &[(&str, &str, &str)] = &[
     // Each named read asks its own right; one that is not declared is not there.
     ("/reads/{name}", "/reads/crm.sales_numbers", "crm_opportunity:read"),
     ("/reads/{name}", "/reads/crm.sales_activity", "crm_activity:read"),
+    #[cfg(feature = "appointments")]
+    ("/reads/{name}", "/reads/appointments.upcoming", "booking:read"),
     #[cfg(feature = "charges")]
     (
         "/reads/{name}",
