@@ -1,6 +1,6 @@
 # What is left of Booking in the server, and its first piece · `claude/row-booking-facts`
 
-On `claude/row-booking-pages` `d1696ecd8`. For 5, F, F2 and G. Lines as
+On `claude/row-booking-pages` `d1696ecd8`, with dev `182c72021` joined. For 5, F, F2 and G. Lines as
 `LEAVES.md` counts them; the needs are read from the code, not tried.
 
 ## The list: 1,418 lines before this branch, 1,349 after it
@@ -61,3 +61,54 @@ Both end the rule's run with an error.
 `karb-module-appointments`; without booking `no_booking` and `onboarding`;
 clippy in both builds; `boundary-check`. **Not run:** the 22 parts,
 `join-current`.
+
+## Draft for F: what the booking page needs · no code before an answer
+
+Read from the code, nothing tried. Names are proposals. Three pieces, each a
+branch of its own, each compared with the old answers to the byte.
+
+**1. The code page and confirming (about 270 lines): first.** It is a page with
+`runs()` and `begun()`, as they are. One thing is missing:
+- *A count that only a failure raises.* A wrong code counts against the
+  address that sent it; a right one does not. Today `Address` limits count
+  every ask. Proposal: a command's refusal names the limit it counts for,
+  `Address::counts_refused(&self) -> Option<(limit, codes)>`; the server asks
+  the limit before the command and raises it after such a refusal.
+
+**2. The block in a page (about 310): second.**
+- *A block whose module gives its data for this visitor.* Proposal: beside
+  what `ModuleBlock` declares, the words it takes from the page's address
+  (`s p d w`) and one function
+  `view(read, Shown { slug, block, props, chosen, lang, now, new_id }) -> Value`.
+  The server calls it where it reads bound data, with the same time limit, and
+  the template finds the answer in `block.data`. A failed read leaves the
+  block's own closed sentence, not an empty place, as today.
+- `Shown` also says whether the module is filled (the server asks readiness
+  now) and whether an SMS can be sent. Does `db.has("sms")` mean the same as
+  today's `sms.configured()`? I check that before use.
+- Such a page is never kept for the next visitor. I check what decides that
+  today and write a test for it first.
+
+**3. Taking a time (about 370): last, alone.**
+- *A form that comes back in the page of its block.* The address is
+  `/b/{slug}/{block}/hold`, the answer is the site's page with the block open,
+  the errors and what was typed. Proposal: `Refuse::InPage { slug, block,
+  status, errors, typed, chosen }`; the server draws the published page as it
+  does for a form of its own, and piece 2 gets `chosen`.
+- *A one-time code.* Proposal: `req.code_for(phone)` takes one from the three
+  counts at once (address, phone, site) or answers how long to wait; what it
+  gives sends once (`send(code, text)`) and gives the count back when dropped
+  unsent. A failed send stays counted, as today. The kernel keeps the counts,
+  and sign-in shares the one per phone.
+- The command gets the site's own origin from the server, never from the form:
+  through `fill`, which is written over what was sent.
+
+**The shared 300 lines** (routes, language, notices, limits) fall with the
+last piece; the notices stand in the module already.
+
+**Questions, with what I would do:**
+1. Is the count of refusals the address's or the command's? The address's: the
+   command does not know who asks.
+2. Is `view` a new thing or a named read with a visitor's words? A new thing: a
+   named read gives plain values, and the times of a day are lists in lists.
+3. May piece 1 begin while 2 and 3 are still open? It needs neither.
