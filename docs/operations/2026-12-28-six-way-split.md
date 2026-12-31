@@ -20,7 +20,8 @@
 >
 > | Machine | New queue? |
 > |---|---|
-> | mine | see the next commit |
+> | mine | yes, 04:08 UTC |
+> | Mbaneshi karbaft | asked, 04:08 |
 >
 > ## Train B (#1556): ecb8cdad3 is NOT merged. No new part and no repeat on tree ef06521e; all six wait for the new head
 >
