@@ -22,10 +22,6 @@ pub mod entities;
 pub mod fleet;
 pub mod inbound;
 pub mod inbox;
-#[cfg(feature = "mcp")]
-pub mod keyed;
-#[cfg(feature = "mcp")]
-pub mod mcp;
 pub mod modules;
 pub mod onboarding;
 pub mod outbox;
@@ -78,10 +74,6 @@ const GROUPS: &[fn() -> Router<AppState>] = &[
     inbound::routes,
     views::routes,
     colleagues::routes,
-    #[cfg(feature = "mcp")]
-    mcp::routes,
-    #[cfg(feature = "mcp")]
-    keyed::routes,
 ];
 
 /// All `/v1` routes, behind the same-origin guard for mutations.

@@ -111,9 +111,6 @@ pub struct AppState {
     pub login_by_user: Arc<RateLimiter>,
     /// Chat link redeem misses per `external_ref` and per site.
     pub bot_limits: Arc<crate::api::bot::BotLimits>,
-    /// Calls per access key at the MCP door (#459).
-    #[cfg(feature = "mcp")]
-    pub mcp_limits: Arc<RateLimiter>,
     /// The public sample switch as last read ([`crate::sample_site`]).
     pub sample_forms: Arc<std::sync::Mutex<Option<bool>>>,
     /// The last audit-chain verification, for `/readyz` (H0-12).
@@ -136,6 +133,19 @@ pub struct AppState {
     pub end_users: Arc<crate::end_users::EndUsers>,
     /// Dashboard sign-in by phone code: senders and throttles (#192).
     pub phone_codes: Arc<crate::phone_codes::PhoneCodes>,
+}
+
+impl AppState {
+    /// [`AppState::agent_door`], owned, for a module's address.
+    pub fn agent_house(&self) -> karb_core::agent_door::AgentHouse {
+        karb_core::agent_door::AgentHouse {
+            commands: self.commands.clone(),
+            modules: self.modules.clone(),
+            entities: self.entities.clone(),
+            proposals: self.proposals.clone(),
+            pool: self.pool.clone(),
+        }
+    }
 }
 
 /// What `karb pack` and `karb home` need of the open site.
@@ -1257,12 +1267,9 @@ async fn build_parts(
     proposals.limit_each(karb_engine::agent::ASSISTANT_ORIGIN, 20);
     proposals.limit(karb_engine::agent::ASSISTANT_ORIGIN, 60);
     #[cfg(feature = "mcp")]
-    proposals.limit(crate::api::mcp::ORIGIN, karb_core::agent_door::MAX_PENDING);
+    proposals.limit("mcp", karb_core::agent_door::MAX_PENDING);
     #[cfg(feature = "mcp")]
-    proposals.limit(
-        crate::api::keyed::ORIGIN,
-        karb_core::agent_door::MAX_PENDING,
-    );
+    proposals.limit("api", karb_core::agent_door::MAX_PENDING);
     let assistant = crate::engine::assistant(&engine, &pool, &clock, &ids, &agent).await?;
     let files = Arc::new(crate::storage::build(&config, pool.clone())?);
     let phone_codes = Arc::new(crate::phone_codes::PhoneCodes::new(
@@ -1335,8 +1342,6 @@ async fn build_parts(
         login_by_ip: Arc::new(RateLimiter::login_by_ip()),
         login_by_user: Arc::new(RateLimiter::login_by_user()),
         bot_limits: Arc::default(),
-        #[cfg(feature = "mcp")]
-        mcp_limits: Arc::new(crate::api::mcp::limiter()),
         audit: Arc::default(),
         analytics: Arc::new(karb_visits::analytics::Analytics::new(
             karb_visits::analytics::MAX_KEYS,

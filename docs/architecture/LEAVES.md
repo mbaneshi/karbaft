@@ -37,22 +37,22 @@ The numbers below are the starting numbers, counted on `dev` `67052936f`: the fi
 | Content plan | the `content` module | 0 | 0 | 0 |
 | Tasks and colleagues' work | the `work` module | 0 | 0 | 0 |
 | Studio | the `studio` module | 619 | 11 | 0 |
-| Keys and MCP | the `mcp` module | 1,134 | 14 | 3 |
+| Keys and MCP | the `mcp` module | 0 | 0 | 0 |
 | Search engines | the `seo` module | 0 | 0 | 0 |
 | Control room | the `fleet` module | 1,939 | 20 | 8 |
 | Agent and brief | a consumer of the kernel: the agent loop | 5,130 | 72 | 23 |
 | Page builder and look | a shared program | 10,271 | 64 | 170 |
 | Visitor numbers | a shared program | 0 | 0 | 0 |
 | Members and plans | a shared program | 3,390 | 44 | 19 |
-| Sign-in and staff | a shared program | 2,193 | 37 | 49 |
+| Sign-in and staff | a shared program | 2,193 | 37 | 47 |
 | Files | a shared program; its disk adapter (487 lines) is `karb-provider-disk` beside `s3`, not counted here; the kernel's own `end_user.rs` still asks the table `storage_object` whether an account has files | 1,876 | 13 | 29 |
 | Languages | a shared program | 1,508 | 17 | 51 |
 | Notices and inbox | a shared program | 678 | 11 | 20 |
 | Wallet's shop front | a shared program | 257 | 22 | 5 |
 | Packs and samples | `crates/packs`; what stands before visitors is still the server's | 259 | 9 | 12 |
 | Dashboard shell | a shared program | 1,758 | 44 | 5 |
-| Stays: server | the program that starts, listens and hands out | 9,270 | – | – |
-| Stays: kernel | the eleven parts and what they stand on | 25,483 | – | – |
+| Stays: server | the program that starts, listens and hands out | 9,400 | – | – |
+| Stays: kernel | the eleven parts and what they stand on | 25,845 | – | – |
 | Stays: tree, pure | `karb-tree`, the pure part of the page tree, under the kernel beside `karb-theme`; it is not counted as gone | 6,122 | – | – |
 | Stays: look, pure | `karb-look`, a library under the kernel | 258 | – | – |
 | Stays: theme, pure | `karb-theme`, a library beside `karb-look`; it went under the kernel | 2,376 | – | – |
@@ -83,7 +83,7 @@ Proposed by F and 5. Each move still needs the founder's own yes.
 - **Content plan** no file left in the server
 - **Tasks and colleagues' work** no file left in the server
 - **Studio** `server/api/studio.rs`, `server/studio_brand.rs`
-- **Keys and MCP** `server/api/keyed.rs`, `server/api/mcp.rs`
+- **Keys and MCP** no file left in the server
 - **Search engines** no file left in the server
 - **Control room** `server/fleet/`, `server/api/fleet.rs`
 - **Agent and brief** `server/api/agent.rs`, `server/api/bot.rs`, `server/api/brief.rs`, `server/brief.rs`, `server/chat_files.rs`, `server/engine.rs`, `server/proactive.rs`, `core/bot_link.rs`, `core/changeset.rs`, `core/changeset_op.rs`, `server/api/changesets.rs`
