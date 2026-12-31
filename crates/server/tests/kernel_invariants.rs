@@ -705,6 +705,7 @@ fn sample(type_: &str, n: u32) -> Value {
         "shop_request" => json!({"name": format!("مریم {n}"), "phone": "09121234567",
             "message": "سلام", "page": "home", "product": "k1-shop-product"}),
         "work_task" => json!({"title": format!("کار {n}"), "due": "2026-12-23"}),
+        "ticket" => json!({"subject": format!("درخواست {n}"), "body": "متن"}),
         // `k1-shop-delivery`, the settings and the claimed order are made by
         // `order_parents`.
         "shop_order" => json!({"items": "k1-shop-product:1", "delivery": "k1-shop-delivery",
@@ -1024,6 +1025,13 @@ async fn insert_row(w: &World, table: &str, id: &str, data: &str, at: &str) {
     .execute(&w.state.pool)
     .await
     .unwrap();
+}
+
+/// The ticket the four staff commands change.
+async fn ticket(w: &World, state: &str) {
+    let data = json!({"subject": "k1", "body": "متن", "state": state}).to_string();
+    let at = "2026-12-10T00:00:00Z";
+    insert_row(w, "tickets_ticket", "k1-ticket", &data, at).await;
 }
 
 /// The outreach rows the S4 samples point at, on top of `crm_parents`: a
@@ -1996,6 +2004,18 @@ async fn prepare(w: &World, name: &str) -> Value {
             "entity_id": waiting_lead(w).await, "event": "lead.created",
             "at": "2026-12-22T09:00:00Z"}),
         // The task rules: the command a rule runs, on one made-up key.
+        "tickets.answer" | "tickets.ask" => {
+            ticket(w, "open").await;
+            json!({"id": "k1-ticket", "version": 1, "text": "پاسخ"})
+        }
+        "tickets.resolve" => {
+            ticket(w, "open").await;
+            json!({"id": "k1-ticket", "version": 1})
+        }
+        "tickets.reopen" => {
+            ticket(w, "resolved").await;
+            json!({"id": "k1-ticket", "version": 1})
+        }
         "work.ensure" => ensure_task(),
         "work.close" => {
             run_owner(w, "work.ensure", ensure_task()).await;

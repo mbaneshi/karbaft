@@ -69,8 +69,8 @@ async fn call(
 async fn who_sees_and_who_answers() {
     let dir = tempfile::tempdir().unwrap();
     let (app, s) = build_app(Config::minimal(dir.path())).await.unwrap();
-    let rights = ["ticket:read", "ticket:write", "ticket:create"];
-    let writer = person(&app, &s, "t-writer", &rights).await;
+    let writer = person(&app, &s, "t-owner", &["ticket:read", "ticket:write"]).await;
+    let staff = person(&app, &s, "t-staff", &["ticket:read", "tickets:answer"]).await;
     let reader = person(&app, &s, "t-reader", &["ticket:read"]).await;
     let other = person(&app, &s, "t-other", &["page:read"]).await;
 
@@ -80,10 +80,19 @@ async fn who_sees_and_who_answers() {
     assert_eq!(status, StatusCode::OK, "{made}");
     let id = made["id"].as_str().unwrap().to_owned();
     let one = format!("{uri}/{id}");
-    let note = json!({"id": id, "text": "یادداشت"});
-    let command = "/v1/commands/tickets.note";
-    let (status, out) = call(&app, "POST", command, Some(&writer), Some(note.clone())).await;
+    let note = json!({"id": id, "version": 1, "text": "انجام شد"});
+    let command = "/v1/commands/tickets.answer";
+    let (status, out) = call(&app, "POST", command, Some(&staff), Some(note.clone())).await;
     assert_eq!(status, StatusCode::OK, "{out}");
+
+    // Staff answer, and can't rewrite what was asked.
+    let rewrite = json!({"data": {"subject": "منو", "body": "چیز دیگر"}, "version": 2});
+    let (status, _) = call(&app, "PUT", &one, Some(&staff), Some(rewrite.clone())).await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    let update = json!({"id": id, "version": 2, "data": rewrite["data"]});
+    let path = "/v1/commands/ticket.update";
+    let (status, _) = call(&app, "POST", path, Some(&staff), Some(update)).await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
 
     for path in [uri, one.as_str()] {
         let (status, _) = call(&app, "GET", path, Some(&reader), None).await;

@@ -21,6 +21,7 @@ use std::sync::Arc;
 /// reason. A new type must be added here or to `home::RECORD_TYPES`: the
 /// test below fails until someone decides.
 const WITHHELD_TYPES: &[(&str, &str)] = &[
+    ("ticket", "what a person asked and what was answered"),
     (
         "availability_override",
         "a staff member's absences and a free note",

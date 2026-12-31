@@ -217,6 +217,7 @@ async fn the_showcase_pack_fills_every_module_and_its_pages_answer() {
         .filter(|id| {
             ![
                 "site", "fleet", "cad", "studio", "content", "mcp", "work", "charges", "channels",
+                "tickets",
             ]
             .contains(&id.as_str())
         })

@@ -1,6 +1,7 @@
-//! The one record: what was asked, what was answered and the staff's notes.
-//! One row, so one erase and one purge remove everything. It holds personal
-//! data: the event log keeps the state only.
+//! The one record: what was asked and what was answered. One row, so one erase
+//! and one purge remove everything. It holds personal data: the event log
+//! keeps the state only. Staff notes are not in it: they need a record of
+//! their own, with its own right (`docs/architecture/tickets.md`).
 
 use karb_core::sdk::Entity;
 use schemars::JsonSchema;
@@ -8,17 +9,17 @@ use serde::{Deserialize, Serialize};
 
 /// Days a ticket is kept, counted from the day it was opened.
 pub const RETENTION_DAYS: u32 = 730;
-/// The most replies, and the most notes, one ticket holds.
-pub const LINES_MAX: usize = 100;
+/// The most replies one ticket holds.
+pub const REPLIES_MAX: usize = 100;
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
-#[schemars(inline, extend("x-labels" = ["باز", "پاسخ داده شد", "منتظر مشتری", "حل شد"]))]
+#[schemars(inline, extend("x-labels" = ["باز", "پاسخ داده شد", "از مشتری پرسیده شد", "حل شد"]))]
 pub enum State {
     #[default]
     Open,
     Answered,
-    Waiting,
+    Asked,
     Resolved,
 }
 
@@ -42,20 +43,11 @@ pub struct Reply {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
-#[schemars(inline)]
-pub struct Note {
-    #[schemars(extend("x-label" = "زمان", "x-widget" = "text"))]
-    pub at: String,
-    #[schemars(length(min = 1, max = 4000), extend("x-label" = "متن", "x-widget" = "textarea"))]
-    pub text: String,
-}
-
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[schemars(extend(
-    "x-order" = ["subject", "body", "picture", "state", "assignee", "replies", "notes"],
+    "x-order" = ["subject", "body", "picture", "state", "assignee", "replies"],
     "x-icon" = "envelope",
     "x-section" = "audience",
-    "x-description" = "درخواست‌هایی که باید پاسخ بگیرند، با گفتگو و یادداشت همکاران."
+    "x-description" = "درخواست‌هایی که باید پاسخ بگیرند، با گفتگوی هر کدام."
 ))]
 pub struct Ticket {
     #[schemars(length(min = 1, max = 120), extend("x-label" = "موضوع", "x-widget" = "text"))]
@@ -75,11 +67,11 @@ pub struct Ticket {
     #[serde(default)]
     #[schemars(length(max = 100), extend("x-label" = "پاسخ‌ها"))]
     pub replies: Vec<Reply>,
-    /// Staff only. What a customer is shown is built by naming fields, and
-    /// this one is never named.
-    #[serde(default)]
-    #[schemars(length(max = 100), extend("x-label" = "یادداشت همکاران"))]
-    pub notes: Vec<Note>,
+    /// The signed-in customer it belongs to (`end_user.id`), so their tickets
+    /// can be found. Nothing fills it yet.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(length(max = 64), extend("x-label" = "شناسهٔ مشتری", "x-hidden" = true))]
+    pub subject_id: Option<String>,
 }
 
 impl Entity for Ticket {

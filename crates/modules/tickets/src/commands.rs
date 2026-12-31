@@ -1,28 +1,22 @@
-//! The four things staff do to a ticket. Each reads the ticket and writes it
-//! in one transaction; the same input twice changes nothing the second time.
+//! The four things staff do to a ticket. Their right is not `ticket:write`,
+//! which rewrites the whole record, what the customer wrote too.
+//! Each takes the version the person saw, as `ticket.update` does: on a ticket
+//! that has moved since, it is refused and nothing changes.
 
-use crate::record::{By, LINES_MAX, Note, Reply, State, Ticket};
+use crate::record::{By, REPLIES_MAX, Reply, State, Ticket};
 use karb_core::sdk::{
     Autonomy, Command, CommandError, Ctx, Db, FieldErrors, Value, async_trait, json, to_db,
 };
 use schemars::JsonSchema;
 use serde::Deserialize;
 
-const PERMISSION: &str = "ticket:write";
+const PERMISSION: &str = "tickets:answer";
 
 #[derive(Deserialize, JsonSchema)]
 pub struct AnswerIn {
     pub id: String,
-    #[schemars(length(min = 1, max = 4000))]
-    pub text: String,
-    /// True when the answer asks for something: the ticket then waits.
-    #[serde(default)]
-    pub waiting: bool,
-}
-
-#[derive(Deserialize, JsonSchema)]
-pub struct NoteIn {
-    pub id: String,
+    /// The version of the ticket the person saw.
+    pub version: i64,
     #[schemars(length(min = 1, max = 4000))]
     pub text: String,
 }
@@ -30,24 +24,30 @@ pub struct NoteIn {
 #[derive(Deserialize, JsonSchema)]
 pub struct IdIn {
     pub id: String,
+    /// The version of the ticket the person saw.
+    pub version: i64,
 }
 
 fn invalid(code: &str, message: &str) -> CommandError {
     CommandError::Invalid(FieldErrors::root(code, message.to_owned()))
 }
 
-/// Reads ticket `id`, lets `change` edit it, and writes it if it changed.
+/// Reads ticket `id` at version `seen`, lets `change` edit it, and writes it
+/// if it changed.
 async fn edit(
     db: &Db,
     command: &str,
     ctx: &Ctx,
-    id: &str,
+    (id, seen): (&str, i64),
     change: impl FnOnce(&mut Ticket) -> Result<(), CommandError> + Send,
 ) -> Result<Value, CommandError> {
     let mut tx = db.write(command).await?;
     let row = tx.records().get("ticket", id).await?;
     let row = row.ok_or(CommandError::EntityNotFound)?;
     let version = row["version"].as_i64().unwrap_or_default();
+    if version != seen {
+        return Err(CommandError::EntityConflict { current: version });
+    }
     let mut ticket: Ticket = serde_json::from_value(row["data"].clone())
         .map_err(|_| invalid("ticket.unreadable", "این تیکت خوانده نشد."))?;
     let before = ticket.clone();
@@ -63,19 +63,31 @@ async fn edit(
     Ok(json!({"id": id, "version": version, "state": state}))
 }
 
-fn room(used: usize) -> Result<(), CommandError> {
-    if used < LINES_MAX {
+/// Adds the staff's reply and leaves the ticket in `state`.
+fn say(ticket: &mut Ticket, ctx: &Ctx, text: &str, state: State) -> Result<(), CommandError> {
+    let last = ticket.replies.last();
+    let repeat = last.is_some_and(|r| r.by == By::Staff && r.text == text);
+    if repeat && ticket.state == state {
         return Ok(());
     }
-    Err(invalid(
-        "ticket.full",
-        "این تیکت پر شده است؛ تیکت تازه باز کنید.",
-    ))
+    if ticket.replies.len() >= REPLIES_MAX {
+        return Err(invalid(
+            "ticket.full",
+            "این تیکت پر شده است؛ تیکت تازه باز کنید.",
+        ));
+    }
+    ticket.replies.push(Reply {
+        at: to_db(ctx.clock.now()),
+        by: By::Staff,
+        text: text.to_owned(),
+    });
+    ticket.state = state;
+    Ok(())
 }
 
 macro_rules! command {
     ($(#[$doc:meta])* $type:ident, $name:literal, $description:literal, $input:ty,
-     |$ctx:ident, $i:ident, $t:ident| $change:block) => {
+     |$ctx:ident, $i:ident, $t:ident| $change:expr) => {
         $(#[$doc])*
         pub struct $type {
             pub db: Db,
@@ -91,7 +103,7 @@ macro_rules! command {
             type Output = Value;
 
             async fn execute(&self, $ctx: &Ctx, $i: $input) -> Result<Value, CommandError> {
-                edit(&self.db, Self::NAME, $ctx, &$i.id, |$t: &mut Ticket| $change).await
+                edit(&self.db, Self::NAME, $ctx, (&$i.id, $i.version), |$t: &mut Ticket| $change).await
             }
         }
     };
@@ -100,45 +112,17 @@ macro_rules! command {
 command!(
     Answer,
     "tickets.answer",
-    "Answer a ticket; with `waiting`, ask the customer for something.",
+    "Answer a ticket.",
     AnswerIn,
-    |ctx, i, t| {
-        let state = if i.waiting {
-            State::Waiting
-        } else {
-            State::Answered
-        };
-        let said = t.replies.last();
-        if said.is_some_and(|r| r.by == By::Staff && r.text == i.text) && t.state == state {
-            return Ok(());
-        }
-        room(t.replies.len())?;
-        t.replies.push(Reply {
-            at: to_db(ctx.clock.now()),
-            by: By::Staff,
-            text: i.text.clone(),
-        });
-        t.state = state;
-        Ok(())
-    }
+    |ctx, i, t| say(t, ctx, &i.text, State::Answered)
 );
 
 command!(
-    AddNote,
-    "tickets.note",
-    "Write a note on a ticket that the customer is never shown.",
-    NoteIn,
-    |ctx, i, t| {
-        if t.notes.last().is_some_and(|n| n.text == i.text) {
-            return Ok(());
-        }
-        room(t.notes.len())?;
-        t.notes.push(Note {
-            at: to_db(ctx.clock.now()),
-            text: i.text.clone(),
-        });
-        Ok(())
-    }
+    Ask,
+    "tickets.ask",
+    "Ask the customer for something a ticket needs.",
+    AnswerIn,
+    |ctx, i, t| say(t, ctx, &i.text, State::Asked)
 );
 
 command!(

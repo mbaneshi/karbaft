@@ -9,7 +9,7 @@ mod owner;
 mod record;
 
 use karb_core::sdk::{Module, ModuleBuilder, Waits};
-pub use record::{LINES_MAX, RETENTION_DAYS};
+pub use record::{REPLIES_MAX, RETENTION_DAYS};
 
 pub struct Tickets;
 
@@ -20,7 +20,7 @@ impl Module for Tickets {
     fn register(&self, m: &mut ModuleBuilder) {
         m.entity::<record::Ticket>();
         m.command_with(|db| commands::Answer { db });
-        m.command_with(|db| commands::AddNote { db });
+        m.command_with(|db| commands::Ask { db });
         m.command_with(|db| commands::Resolve { db });
         m.command_with(|db| commands::Reopen { db });
         m.waiting(|db| Waits::counts(owner::Open { db }));

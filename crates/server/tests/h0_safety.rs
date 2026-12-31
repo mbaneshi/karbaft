@@ -440,6 +440,7 @@ const PUBLIC_ROWS: &[(&str, Visitors)] = &[
     ("shop_request", Visitors::None),
     ("shop_settings", Visitors::None),
     ("studio_composition", Visitors::None),
+    ("ticket", Visitors::None),
     ("work_task", Visitors::None),
 ];
 

@@ -6,23 +6,25 @@ A ticket is the one place where a person asks a business for something and the b
 
 ## One record
 
-`ticket` (table `tickets_ticket`). One row holds everything, so one erase and one purge remove everything, with no SQL and no cascade.
+`ticket` (table `tickets_ticket`). One row, so one erase and one purge remove it, with no SQL.
 
 | Field | What |
 |---|---|
 | `subject`, `body` | what was asked (1–120, 1–4000 characters) |
 | `picture` | one media id, optional |
-| `state` | `open`, `answered`, `waiting`, `resolved` |
+| `state` | `open`, `answered`, `asked`, `resolved` |
 | `assignee` | a name as typed, as `work_task` has it |
 | `replies` | list of `{at, by: staff or customer, text}`, at most 100 |
-| `notes` | list of `{at, text}`, staff only; what a customer is shown is built by naming fields, and this one is never named |
+| `subject_id` | the signed-in customer (`end_user.id`), optional and hidden; nothing fills it yet. Without it "my tickets" would change the stored shape later, and deleting an account must find them |
+
+Staff notes are not in this slice (below).
 
 ## Its life
 
 ```
 open ──answer──▶ answered            (we replied)
-     ──ask─────▶ waiting             (we need something from them)
-answered, waiting ──customer replies──▶ open
+     ──ask─────▶ asked               (we need something from the customer)
+answered, asked ──customer replies──▶ open
 any ──resolve──▶ resolved ──reopen──▶ open
 ```
 
@@ -32,25 +34,34 @@ any ──resolve──▶ resolved ──reopen──▶ open
 
 | Who | May |
 |---|---|
-| Staff with `ticket:read` | see all tickets, notes included |
-| Staff with `ticket:write` | open, answer, ask, note, resolve, reopen |
+| `ticket:read` | see all tickets |
+| `tickets:answer` (staff) | answer, ask, resolve, reopen |
+| `ticket:write` (the owner only) | open a ticket, change the whole record, delete it: what the customer wrote too |
 | Owner | also erase |
 | Assistant | propose; a person approves |
 | Customer | open, see and answer their own, reopen. **Not buildable today, see below** |
 
-Commands: `tickets.answer` (with `waiting: true` to ask), `tickets.note`, `tickets.resolve`, `tickets.reopen`, and the generated `ticket.create|update|delete|erase`. The log keeps the state only, never text or a name.
+Commands: `tickets.answer|ask|resolve|reopen`, each with the version the person saw (refused with `entity.conflict` when the ticket has moved on), and the generated `ticket.create|update|delete|erase`. The log keeps the state only, never text or a name.
+
+## Inner notes: a record of their own, after the kernel can tie it
+
+A note inside the ticket is hidden only by the habit of not naming it: a new page, an export or an assistant that reads the whole record would let it out. So `ticket_note`, with its own right `ticket_note:read`. It is not built: nothing says "this record goes with that one", so erasing a ticket would leave its notes, with their personal data.
+
+**Proposal, about 30 kernel lines (at most 35):** `Entity::GOES_WITH: Option<&str>`, the name of the record's own `x-ref` field (about 5 lines with its place in the definition); the reference check passes over such a reference (about 3); and `delete`, `erase` and the purge delete those rows in the same transaction, each with its own "deleted" line in the log (one function, about 20). At the start: such a record has no hook, side table, saved versions or own children, so the parent's definition is enough to remove it.
 
 ## What it uses instead of repeating
 
 - **owner's brief:** counts the open tickets (`ModuleBuilder::waiting`). Not the inbox: a ticket has nothing to approve.
-- **crm_contact:** not used yet. A reference to another module's record makes the module depend on it, and the guard allows no such edge without an entry (`architecture`, f22). A ticket therefore names no person today.
+- **crm_contact:** not used yet. A reference to another module's record makes the module depend on it, and the guard allows no such edge without an entry (`architecture`, f22). A ticket therefore has no link to a contact today.
 - **media:** the picture is a media id; no file store of its own.
 - **work_task:** not used. A module creates records of its own kinds only, so a ticket cannot open a task.
 - **channels:** not used. Nothing is sent.
 
 ## Retention
 
-730 days from the day of creation, so a ticket still open goes too. Counting from the last change, or keeping open ones, cannot be said without a line of SQL text (`RETENTION_WHERE`), which is not used.
+730 days **from the last change**, open or not. Today the kernel counts only from the day of creation, so as built a ticket goes 730 days after it was opened.
+
+**Proposal, at most 10 kernel lines:** `Entity::RETENTION_FROM_CHANGE: bool = false` (about 3), its place in the definition (about 3), and the sweep's column, `updated_at` instead of `created_at` (about 3). No SQL in the module; other records as now.
 
 ## What is missing for the customer side (slice 1 stops here)
 
@@ -76,9 +87,10 @@ The ticket starts in their dashboard and must appear on karbaft.ir, through the 
 
 The list and the form come from the record itself; no page was written. So:
 
-- no button for answer, note, resolve or reopen: these run through the API (`POST /v1/commands/tickets.answer`) or a person approves the assistant's proposal;
-- the form edits the record as it is: a reply or a note added there gets no time and no author by itself, and an earlier reply can be changed;
-- no person is linked to a ticket.
+- no button for answer, ask, resolve or reopen: these run through the API (`POST /v1/commands/tickets.answer`) or a person approves the assistant's proposal. The button is a document running a command (#1493); `tickets.resolve` is its first sample;
+- the form edits the record as it is, for the owner only: a reply added there gets no time and no author by itself, and an earlier one can be changed;
+- staff can't open a ticket (that is `ticket:write`) or write an inner note;
+- no contact is linked to a ticket.
 - the screen is the record's own list: no one-sentence purpose with one main button chosen by us, no counts and tabs by whose turn it is ("open" is ours; "answered" and "waiting" are theirs), no "last answer" column, not "the longest waiting for us first", no words of our own when the list is empty, and no reason and way out beside an action that cannot be done.
 
 ## The waiting queue
