@@ -46,6 +46,20 @@ By reading, on train/b2 `d9f7a3ec9`. **No query of crm or booking names another 
 
 ## Report
 
+**31 December, 02:49 UTC. crm-1, crm-3 and appt-2b are on b2 and join without a conflict** (tried here only, module tests running). On that tree: raw queries 322 -> 303, SQLite-only lines 431 -> 396, `.conn()` 402 -> 378, storage types 259 -> 244; nothing rises.
+
+| Set | Head | Read by the steward |
+|---|---|---|
+| crm-1 | 4d66fe931 | `closed` as today again; 928 lines compared, the same |
+| crm-3 | 5ada9efc8 | 2,911 lines compared, the same. **Slower:** the pulse, once in ten minutes under the write lock, 56 -> 82 ms at 1,000 deals, 241 -> 459 ms at 5,000 |
+| appt-2b | 9ed789b27 | the trait is gone; the day view got faster, 37 -> 21 ms at 20,000 bookings; the key against doubles keeps its index |
+
+**Question to 5, no hurry: the pulse's price.** Nobody waits for it, but every other write of the site waits while it holds the lock. The steward's advice: yes up to 1,000 deals; it is a fourth place for the read of chosen fields.
+
+**A find of m2's, for every maker:** a unique index that holds only rows with a value (`WHERE ... IS NOT NULL`) is lost with `eq` and kept with `ge(x)` and `le(x)` together: 34 ms against 0.03 ms at 20,000 bookings. It does not help where the index says `!= ''` (the demo link).
+
+Missing: crm-4, crm-2, appt-5, the server tests, and each one's look at the other's sets.
+
 **31 December, 02:27 UTC. The first piece is in train C and in train/b2; the second piece has begun, on b2 `d9f7a3ec9`.**
 
 | Set | Who | To do |
