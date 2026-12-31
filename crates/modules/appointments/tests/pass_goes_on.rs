@@ -253,6 +253,34 @@ async fn one_odd_hold_keeps_no_other_hold_alive() {
     }
 }
 
+/// None of the reminders went, though a hold lapsed and next week's booking is
+/// sound: that is a failed job, and the other steps are done all the same.
+#[tokio::test]
+async fn a_step_of_which_none_went_is_a_failed_job() {
+    let s = site().await;
+    let odd = spoil(1, "booked", "name", &Value::Null);
+    assert!(put(&s, "booking", "b1", &odd.to_string()).await);
+    assert!(put(&s, "booking", "b2", &booking(2, "held").to_string()).await);
+    let mut later = booking(3, "booked");
+    for field in ["start_at", "end_at", "local_date"] {
+        let day = later[field].as_str().unwrap().replace("12-14", "12-22");
+        later[field] = json!(day);
+    }
+    assert!(put(&s, "booking", "b3", &later.to_string()).await);
+    let out = try_pass(&s, "2026-12-13T15:00:00Z").await.unwrap_err();
+    assert!(
+        out.contains("[Remind]") && out.contains("left out: 1"),
+        "{out}"
+    );
+    let held = s.get("booking", "b2").await.unwrap();
+    assert_eq!(held["data"]["status"], "expired");
+    let jobs: Vec<String> = sqlx::query_scalar("SELECT key FROM appointments_job_at")
+        .fetch_all(s.pool())
+        .await
+        .unwrap();
+    assert_eq!(jobs, ["remind:b3"]);
+}
+
 /// More odd ones than a pass has places, all before the good ones: they take
 /// nobody's place, in this pass or the next.
 #[tokio::test]
