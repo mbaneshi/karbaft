@@ -266,6 +266,8 @@ impl Reads {
             .ok_or_else(|| CommandError::NotFound(name.to_owned()))?;
         let mut read = Read::begin(pool).await?;
         read.hand.0 = self.own(owner);
+        // The server has asked the person's right.
+        read.sees = crate::record_type::Sees::All;
         let answer = r.load.expect("checked at the start")(&mut read, narrow).await?;
         Ok(r.given(&answer).context(r.name)?)
     }

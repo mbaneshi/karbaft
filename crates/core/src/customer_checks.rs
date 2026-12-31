@@ -37,6 +37,9 @@ fn check(def: &EntityDef) -> anyhow::Result<()> {
     // It is a person's data, and is treated as such wherever age says so.
     let aged = def.retention_days.is_some();
     ensure!(aged, "{kind}: a customer's record needs RETENTION_DAYS");
+    // The generated `<type>.read` and `.find` do not know who is asking.
+    let shut = def.agent_fields().is_empty();
+    ensure!(shut, "{kind}: a customer's record has no x-agent field");
     // Nothing may stand in the way of an account's erasure.
     let free = def.referenced_by.is_empty() && def.held_by().is_empty();
     ensure!(free, "{kind}: a customer's record may not be held");
