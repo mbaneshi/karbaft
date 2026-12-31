@@ -97,7 +97,8 @@ impl Address for CancelLink {
 }
 
 pub(crate) fn register(m: &mut ModuleBuilder) {
-    m.limit(LIMIT, 5, Duration::from_secs(10 * 60));
+    // Many phones share one address, and one cancel is a look and a send.
+    m.limit(LIMIT, 20, Duration::from_secs(10 * 60));
     m.address(CancelLink);
     m.templates(&[
         (PAGE.template, include_str!("../templates/cancel.html")),
