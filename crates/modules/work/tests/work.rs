@@ -62,3 +62,13 @@ async fn a_visitor_cannot_run_a_rule_and_the_log_holds_no_title() {
         assert!(!after.unwrap_or_default().contains("مریم"));
     }
 }
+
+#[tokio::test]
+async fn a_second_task_with_the_same_key_is_refused_by_name() {
+    let s = site().await;
+    let task = json!({"data": {"title": "تماس", "due": "2026-12-23", "key": "made:up"}});
+    s.run("work_task.create", task.clone()).await.unwrap();
+    let refused = s.run("work_task.create", task).await.unwrap_err();
+    assert!(format!("{refused:?}").contains("/data/key"), "{refused:?}");
+    assert_eq!(s.list("work_task").await.len(), 1);
+}

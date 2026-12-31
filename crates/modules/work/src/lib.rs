@@ -133,8 +133,11 @@ impl Entity for WorkTask {
     const AUDIT_VALUES: &'static [&'static str] = &["kind", "due", "state", "about", "rule"];
 }
 
+/// The name `<table>_<field>_uq` makes a second use of a key a refusal that
+/// names the field; `work_task_key` is the name it had before.
 const SETUP: &str = "
-    CREATE UNIQUE INDEX IF NOT EXISTS work_task_key
+    DROP INDEX IF EXISTS work_task_key;
+    CREATE UNIQUE INDEX IF NOT EXISTS work_work_task_key_uq
         ON work_work_task (json_extract(data, '$.key'))
         WHERE json_extract(data, '$.key') != '';";
 
