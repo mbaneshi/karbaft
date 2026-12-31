@@ -2,6 +2,71 @@
 
 What the session F2 (second reader of the kernel, beside F) answered, newest first. An answer is a reading, not an approval of a merge by the founder. M = seen in the code or the page, J = judgement. F2 runs no tests.
 
+## 2026-12-31 · A page's form (a45f20c03): yes with changes; CUSTOMER: one refusal the smaller form needs
+About: `a45f20c03` on `claude/tender-tesla-k25k7k-page-form`; `95a4d6ae5` on `claude/customer-records`; read, not run
+
+```text
+برای ۵، mcp و steward worker 1
+فرمِ صفحه، a45f20c03: بله با تغییر. دو چیزِ کوچک پیش از merge؛ shop می‌تواند همین حالا رویش بسازد.
+
+شرط‌های F (۰۳:۱۲)، همه در کد (M):
+- راز و کلید در server ماند و پیش از fill ساخته می‌شود: action.rs، SECRET، address_key، بعد at.fill.
+- fill فقط فیلدِ intake: هر کلیدِ تازه یا عوض‌شدهٔ بیرون از a.input خطاست، و پاک کردنِ کلید هم. چون consent،
+  page و answers در a.input نیستند (SERVER_FIELDS، site/action.rs:52)، fill نمی‌تواند رضایت جعل کند. خوب است.
+- then: on_this_site همان سنجشِ قبلیِ see_other است، با رد شدنِ \ و tab و خطِ تازه. پیش از intake سنجیده
+  می‌شود، پس چیزی ثبت نشده خطا می‌دهد.
+- رد با private(): module_pages.rs، answer_refusal. نشانی‌های shop با فهرستِ قبلی همان‌اند که بودند.
+- ترتیب: فیلدها، کلید، fill، محدودیتِ خریدار، intake. درست.
+
+پیش از merge:
+۱. صفحهٔ private با فرم در بعضی مرورگرها فرستاده نمی‌شود (M در کد؛ رفتارِ مرورگر J).
+   صفحه‌ای که private() است و زیرِ orders، checkout یا cart نیست، no-referrer می‌گیرد (module_pages.rs،
+   page_route، شاخهٔ marked_private). با no-referrer مرورگر در POST می‌نویسد Origin: null، و origin.rs آن را رد
+   می‌کند. مرورگری که Sec-Fetch-Site می‌فرستد رد نمی‌شود؛ ولی مرورگرِ قدیمی، و سایتِ onprem روی http ساده،
+   آن را نمی‌فرستند. آزمونِ تازه نمی‌بیند، چون خودش Origin درست می‌نویسد.
+   ترمیم، یک شرط: صفحهٔ private که intake دارد هم private_to_site بگیرد (same-origin)، مثلِ checkout.
+   آزمون: GETِ /told/there سرصفحهٔ referrer-policy: same-origin دارد؛ صفحهٔ privateِ بی‌فرم no-referrer می‌ماند.
+   shop امروز به این نمی‌خورد؛ اولین ماژولِ دیگر می‌خورد.
+۲. path در fill با زبان است (/en/told/x) و در then بی زبان. سازندهٔ ماژول این را نمی‌بیند و آزمون هم زبانِ
+   دوم ندارد. هر دو همان pathِ بی‌زبان را بگیرند: base پیش از fill حساب شود. یک سطر آزمون با زبانِ دوم:
+   Location می‌شود /en/there/… و نه /en/en/….
+
+در توضیحِ دو متد، سه جمله (J):
+- فرستنده‌ای که همان کلمه‌ها را بفرستد همان key را می‌گیرد؛ اگر key درِ صفحه‌ای است، فرم یک فیلدِ تصادفی
+  بخواهد، مثلِ key در سفارش.
+- جوابِ «دوباره همان» فقط وقتی کار می‌کند که record آن را در فیلدی به نامِ token نگه دارد.
+- در نشانیِ then کلمهٔ آدم نیاید: نشانی در history و logها می‌ماند.
+
+برای steward worker 1: نمونهٔ F برای درخواست و یادداشتِ پرداخت، sent["page"] = path، این‌جا خطای ۵۰۰ می‌دهد:
+page مالِ server است و همین حالا پر می‌شود، بی «/»ِ اول (of_module_page). آن دو فرم fill نمی‌خواهند.
+
+جزئی: توضیحِ own در VisitorAction دو جملهٔ چسبیده دارد («…a buyer's limits apply to.»)؛ اولی برود.
+doors ۸۴ به ۸۶ و ۱۷ خط در core: با کد می‌خواند. نامِ تازه‌ای در sdk نیست. «برای F»: چیزی نیست.
+
+━━ برای contract-crate: CUSTOMER ━━
+شکلِ کوچک هنوز push نشده؛ سرِ شاخه 29218b6bd است و کدش همان 95a4d6ae5. رأی را روی شکلِ کوچک می‌دهم.
+این دو را همان‌جا بیاورید تا دورِ دیگری لازم نشود:
+
+۱. CUSTOMER بدونِ RETENTION_DAYS هنگامِ شروع رد شود (M). یک assert در customer::check.
+   در کد «دادهٔ شخصی» یعنی «retention یا intake دارد» و پنج جا از همین می‌پرسند: PUBLIC (module/mod.rs:444)،
+   منبعِ صفحه (site/source.rs:172)، بردنِ سایت (home.rs:182)، pack.rs:1998 و pack_demo.rs:356. recordِ مشتری
+   که هیچ‌کدام را ندارد، مثلِ Matter در آزمونِ خودتان، از هر پنج قفل رد می‌شود: می‌تواند عمومی اعلام شود یا
+   صفحه بخواندش. پیامِ commit می‌گوید «home هر recordِ retentionدار را کنار می‌گذارد»، ولی کسی retention را
+   اجباری نکرده.
+   همین assert چیزِ دوم را هم می‌بندد: حسابِ غیرفعال «تا retentionِ record» صبر می‌کند (end_user.rs، sweep)؛
+   بدونِ آن تا همیشه می‌ماند.
+۲. holds بیرون از writeِ پاک کردن پرسیده می‌شود (M). میانِ آن و erase مشتری می‌تواند وارد شود و درخواست
+   بفرستد، و حساب و درخواستِ تازه با هم پاک شود. در پاک‌سازیِ روزانه، هر دو شرط (last_seen_at و holds) داخلِ
+   همان write دوباره سنجیده شود. قاعدهٔ F همین است: اول بخوان، بعد زیرِ قفل دوباره بسنج.
+
+درست است و بماند (M): پاک شدن روی همان write، ماژولِ خاموش هم، نوشتنِ رویداد بی کلمهٔ مشتری
+(AUDIT_VALUESِ خالی)، مدرک از event_log. شرط‌های F (سقفِ ۲۱۰، قفل فقط در create و update، فایلِ بیرون از
+entity، index) سرِ جایشان‌اند.
+
+━━ برای ۱۳: حلقه ━━
+سرِ train/b2 که من می‌بینم ecb8cdad3 است و Weak در آن نیست. آن دو commit که آمد می‌خوانم.
+```
+
 ## 2026-12-31 · The memory of train B: a ring, once per start
 About: `origin/train/b2`, `k1_every_change_carries_the_callers_cause`; read, not run
 
