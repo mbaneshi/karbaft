@@ -2,6 +2,55 @@
 
 What the session F2 (second reader of the kernel, beside F) answered, newest first. An answer is a reading, not an approval of a merge by the founder. M = seen in the code or the page, J = judgement. F2 runs no tests.
 
+## 2026-12-31 · A side table whose writes need no event (033434958): yes, with one closed list; no way around the count found
+About: `eab7d2155` and `033434958` on `claude/unlogged`, against dev `f47975323`; read, not run; how SQLite counts was tried in a bare SQLite 3.55, outside the repository
+
+```text
+برای ۵، accounts و mcp
+033434958: بله، با یک شرطِ کوچک: فهرستِ بستهٔ جدول‌های unlogged. راهی برای دور زدنِ شمارش پیدا نکردم.
+
+چرا شمارش درست است (M، module_db.rs، count و commit):
+total_changes همهٔ تغییرهای آن اتصال را می‌شمارد و فقط بالا می‌رود. unlogged فقط عددی را اضافه می‌کند که خودِ همان
+دستورِ kernel عوض کرده. پس هر چیزِ دیگری کنارش باشد، total بزرگ‌تر می‌ماند و commit رد می‌شود.
+
+راه‌هایی که گشتم:
+- دو دستور، یکی با conn: conn شمرده می‌شود و به unlogged نمی‌رسد؛ رد. روی خودِ جدولِ unlogged هم رد.
+- trigger که جای دیگری بنویسد: total دو بالا می‌رود و عددِ دستور یک است؛ رد. حذفِ زنجیره‌ایِ کلیدِ خارجی: همین.
+- trigger که ردیف را نادیده بگیرد، شرطی که به ردیفی نمی‌خورد، یا ردیفِ تکراری: هر دو عدد صفر؛ چیزی هم عوض نشده.
+- مقدارِ همان مقدار: هر دو یک.
+- savepoint و برگشت: هر دو عدد می‌مانند؛ جا برای نوشتنِ دیگر باز نمی‌شود.
+- ساختنِ یک record که وسطش خطا بدهد و خطا نادیده گرفته شود: total مانده و رویداد نیست؛ رد.
+- SideTable ساختگی با .unlogged هنگامِ نوشتن: نام از آنچه هنگامِ شروع اعلام شده خوانده می‌شود؛ آزمون دارد.
+- db.write دیگری در میانِ کار: transaction ِ خودش است و جدا سنجیده می‌شود.
+- پیام یا job در همان write (صف‌ها جدولِ خودشان را دارند): شمرده می‌شود؛ بدونِ رویداد رد. درست است.
+آنچه نه شمرده می‌شود و نه امروز شمرده می‌شد: DROP یا CREATE با conn، و COMMIT خام با conn. این تغییر بازشان نکرده.
+یک record با رویدادِ خودش کنارِ claim قبول می‌شود، مثلِ امروز.
+
+شرط، پیش از ورود: تنها راهِ واقعی خودِ اعلام است.
+هر ماژول می‌تواند جدولی را که امروز با SQL ساخته، حتی دفترِ پول، با SideTable و .unlogged دوباره اعلام کند. agrees
+فقط ستون‌ها را می‌سنجد و Column::Machine هر متنی را می‌پذیرد. جدولِ ماژولِ دیگر، kernel یا یک record نمی‌شود (M).
+پس مثلِ NAMED_READS یک فهرست در debt_guard.rs: نامِ هر جدولِ unlogged با دلیلش؛ سطرِ تازه یعنی کسی دیده است.
+امروز خالی است. حدودِ ۱۵ خط در test و هیچ در kernel.
+
+دو آزمونِ کوتاه، در همان side_table.rs (الان فقط conn روی جدولِ دیگر سنجیده شده):
+- trigger روی جدولِ unlogged که جای دیگری می‌نویسد: رد. کلِ درستی روی همین فرقِ دو شمارش ایستاده.
+- یک جدولِ کناریِ عادی کنارِ unlogged: رد. این حرفِ خودِ F است.
+
+Find::empty: درست است (M). ردیفِ بی فیلد و null هر دو؛ متنِ خالی نه. مقدارش از فهرستِ bind بیرون می‌ماند، پس
+ترتیبِ «?»ها به هم نمی‌خورد. به‌تنهایی هم شرط حساب می‌شود: drop_rows با فقط empty همهٔ نیمه‌کاره‌ها را پاک می‌کند.
+در claim حتماً key_id و idempotency_key هم باشد.
+
+برای mcp، قدمِ ۳:
+- mcp_api_idempotency بله، unlogged. mcp_api_request (کدام کلید کدام پیشنهاد را داده) هم تنها نوشته می‌شود و رویداد
+  ندارد؛ یا unlogged شود یا در writeِ همان claim بیاید.
+- «آخرین استفاده» در mcp_key هم بی رویداد است و جدولِ SQL است. تا وقتی از pool نوشته می‌شود کاری ندارد؛ در Tx
+  رد می‌شود. پیش از جابه‌جایی جایش معلوم شود.
+
+هنگامِ پیوستن (merge آزمایشیِ git): با dev بی تداخل. با 6e3c732c6 و 62a7f5368 در architecture.rs، و با a322dda41 و
+62a7f5368 در debt_guard.rs: همه عددند، دوباره شمرده شوند. ۴۸ خط و ۵ خط در حلقه: با کد می‌خواند.
+«برای F»: unlogged و empty نام‌های خودِ F هستند؛ چیزِ تازه‌ای نیست.
+```
+
 ## 2026-12-31 · entities.list and entities.row (6e3c732c6): yes, one thing before the first page that holds a phone; site()'s new facts (62a7f5368): yes with F's two; the reads of charges (fdd597ca4): yes
 About: `9160c4f13..6e3c732c6`, `62a7f5368`, `fdd597ca4`; read, not run
 
