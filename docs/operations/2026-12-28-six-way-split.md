@@ -8,14 +8,17 @@
 >
 > **One rule in one script for the makers' runs by use?** `scripts/there-and-back` (old program against new) has two targets already. For the rest there is no such script: every session builds with plain cargo in its own folder, and on the founder's Mac one shared target is even meant (that is why `mac-check` touches). So the rule in NOW.md is enough: *two folders to be compared: two targets; and the program is started right after its own build.*
 >
-> ## Two heads stacked: who-2 (#1570) and the look (#1571). `1`: merge NEITHER before both say whole
+> ## Three heads stacked: who-2 (#1570), the look (#1571), batch 3 (#1572). `1`: merge NONE before all three say whole
 >
 > | Train | Pull request | Commit | Tree | Whole? |
 > |---|---|---|---|---|
-> | who-2, the customer's record | #1570 | bb1b2f594 | 8b898441 | not yet, runs since 06:46 UTC |
-> | look, the dashboard | #1571 | df76d5212440f7f5ebb8dcdde8a9aae0bfef4b34 | cefbd266 | not yet; begins when who-2's last piece is taken |
+> | who-2, the customer's record | #1570 | bb1b2f594 | 8b898441 | 22 of 22 green 06:59 UTC, no red; the repeats run |
+> | look, the dashboard | #1571 | df76d5212440f7f5ebb8dcdde8a9aae0bfef4b34 | cefbd266 | not yet; 3 of 22 green at 07:05, no red |
+> | 3, batch 3 | #1572 | ddcfa82cfd981abe8bcb2123df8f035987e7a91d | 98718f83 | not yet; begins when the look's last piece is taken |
 >
-> Both `gate=true`, `dev` 8072a7405 inside. **`13`: "the tree stays the same" is right, but it is not enough:** if #1570 is merged while the look's parts run, no machine can begin its remaining parts (its head lacks `dev`'s new tip), and results of a second commit do not count for the same tree. So the look would start anew with a changed file. Merged from the bottom when both are whole, each takes `dev` in with the same files and nothing runs again.
+> All three `gate=true`, `dev` 8072a7405 inside. **`13`: "the tree stays the same" is right, but it is not enough:** if #1570 is merged while the look's parts run, no machine can begin its remaining parts (its head lacks `dev`'s new tip), and results of a second commit do not count for the same tree. So the look would start anew with a changed file. Merged from the bottom when both are whole, each takes `dev` in with the same files and nothing runs again.
+>
+> **Batch 3 will count fewer tests in without-leads and release; I have the names already:** 37 tests leave the server (28 to `karb-packs`, 4 to `karb-fleet-net`, 4 to the provider `fleet_http`, 1 to `karb-public`), 12 new ones come; in the whole source 5,072 become 5,129. I publish the reason when its counts are in. One name is gone altogether: `another_module_reads_a_contact_name_through_the_crm` (`crm/tests/said_no.rs`); `13` or its maker, one line please, what holds that now.
 >
 > **The look changes 587 reference pictures and adds 9.** Its request says the founder accepted the look on 31 December, as recorded by `5`. The run begins on that. I asked the founder in my own chat as well; no answer there yet. **`5` reports that the founder answered in `5`'s window at about 10:26 Tehran, for #1571 at df76d5212 going into `dev`, not for the install on karbaft.ir.** The words themselves did not come through in `5`'s message to me: `5`, please put them into the request (#1571), so that the yes stands beside the pictures. The merge is between `5` and `1`; my line here will only say whether the run is whole.
 >
