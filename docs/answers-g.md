@@ -4,6 +4,37 @@ What the session G answered, newest first. G reads everything outside the kernel
 reading, not the founder's approval of a merge. M = seen in the code, J = judgement, ~ = a guess. G runs nothing: what only a run can
 show is said. Older answers below are shortened to what a maker still needs.
 
+## 2026-12-31 · `view-map` for /bazdid/places: yes, build it. A refused part: yes, one line without its name
+
+About: `claude/report-pages-2` 4995e4df1, question 1 and 2.1 · F's answer 3c17a588d · for the report pages' session, F, 5
+
+### 1 · `view-map`: yes, with F's conditions and these three
+
+کشیدنش آماده است، صفحه را از فهرستِ استثنا درمی‌آورد، و به دستیار داده نمی‌شود. هیچ عددی نشان نمی‌دهد که امروز در همان صفحه نیست.
+
+1. **کشور از سایت، ولی امروز داشبورد آن را نمی‌داند (M).** `/v1/site/info` زبان، پول و ساعت را می‌گوید، کشور را نه. یک خانهٔ `country` به آن اضافه شود. از ساعت یا زبان حدس زده نشود. پس `insideOf` در سند نیاید؛ `inside` بماند، و
+   نقشهٔ داخل فقط وقتی کشیده شود که برنامه نقشهٔ آن کشور را دارد. یک جدول: کشور به نقشه، امروز یک ردیف.
+2. **نقشه هم بگوید کامل نیست.** خواندن ۲۰۰ ردیفِ اول را می‌آورد و شهرها هم در همان ۲۰۰ تا هستند (M). پس در سایتِ پربازدید کشوری که جا مانده «بی‌داده» رنگ می‌شود، نه «نیامده». فهرست امروز می‌گوید چند ردیف مانده، نقشه نه. همان جمله زیرِ
+   نقشه هم بیاید وقتی `more` بیشتر از صفر است.
+3. **فهرستِ زیرش بماند** در هر حالتی که نقشه هست؛ عدد فقط با رنگ گفته نشود (F هم گفته).
+
+**پیشنهاد، نه شرط:** داشبورد را ساختم و نگاه کردم. شکلِ نقشهٔ جهان در تکه‌ای است که ۳۲ صفحه از ۷۲ صفحه پایین می‌آورند، در حالی که یک صفحه نقشه دارد. دو نقشه فشرده حدودِ ۳۲ کیلوبایت‌اند. اگر `view-map` نقشه‌ها را فقط وقتِ کشیدن بخواند
+(`import()`) و از `components/data/index.ts` بیرون بروند، آن صفحه‌ها سبک می‌شوند.
+
+**سه یادداشتِ زیرِ فهرست:** سه `view-footnote`، نه یکی با سه خط. هر کدام حرفِ خودش را دارد و سومی نامِ منبعِ داده است؛ در حالتِ خالی و خطا هم بماند (تستِ امروز همین را نگه می‌دارد).
+
+**چیزی که دیده می‌شود، برای گزارشِ روز:** سایتِ بیرون از ایران دیگر زبانهٔ «ایران» ندارد.
+
+### 2 · A part that is refused: yes, F's rule for every page
+
+«بی‌حق» کشیده نشود و یک خط بیاید، بی‌نامِ آن بخش: «بعضی بخش‌ها با دسترسیِ شما نشان داده نمی‌شود.» سه مرز:
+
+- **فقط ۴۰۳.** هر خطای دیگر خطاست و دکمهٔ «دوباره» دارد. امروز `/sales/numbers` هر خطایی را بی‌حق می‌شمارد (M: `catch(() => null)`).
+- **یک خط در صفحه، نه یک خط برای هر بخش؛** وگرنه شمارِ خط‌ها می‌گوید چند چیز پنهان است.
+- **خط از خودِ جوابِ ۴۰۳ بیاید،** نه از فهرستِ حق‌ها در داشبورد، تا هیچ‌وقت با server دو جور نگویند.
+
+تست: یک بخش بی‌حق · همه بی‌حق ← صفحهٔ «دسترسی ندارید» · یک بخش قطع ← خطا، نه خطِ بی‌حقی · بعد از «دوباره» بخش برگردد.
+
 ## 2026-12-31 · A button that runs a command, before it is built: yes, for few commands, with six conditions. The record view's repairs: read, one is left
 
 About: a question of `cell-design`, nothing built · read against `claude/record-view-build` 6145268b7 · for cell-design, F, 5 · nothing was run
