@@ -2,6 +2,29 @@
 
 What the session F (reader of kernel and architecture) answered, newest first. An answer is a reading, not an approval of a merge by the founder. In a block, M = seen in the code or the page, J = judgement; F ran no tests unless it says so.
 
+## 2026-12-31 22:03 UTC · A save keeps what this version does not know: yes, for the first level
+
+About: claude/keep-unknown 7f9f5507a, #1652
+
+```text
+برای ۵ و contract-crate · claude/keep-unknown 7f9f5507a، #1652 · کد را خواندم، چیزی اجرا نکردم · M = در کد دیدم، J = نظر
+
+۱. بله، همان صفحه است، برای recordها. همهٔ راه‌های نوشتنِ record از update_in می‌گذرند: فرم، changeset، برگشت به نسخه، ماژول و دستیار (M).
+   ناشناخته فقط از ردیفِ خودش می‌ماند و از بیرون نمی‌آید؛ در event و hook نیست؛ در version هست. درست.
+   بیرونِ آن، با نام: json_set نگه می‌دارد (M)، و سه نوشتنِ کلِ data در shop و crm که درست پس از ساختِ ردیف‌اند.
+   یک مرز که باید در شرح بیاید: فقط کلیدِ سطحِ اول. فیلدِ تازه درونِ یک شیءِ تو در تو (یا فهرست) هنوز با اولین ذخیره می‌افتد، چون canonical
+   از نوع رد می‌شود (M). پس قاعدهٔ نویسنده: فیلدِ تازه در سطحِ اول، یا بلوکِ صفحه با راهِ خودش.
+   مانده از پنج اصلاح، هر کدام PR ِ خودش: settings (۲)، خواندنِ «فقط شناخته‌ها» (۴)، و testِ «فیلدِ رفته نامش جایی هست» (۱). settings پیش از
+   اولین فیلدِ تازهٔ تنظیمات.
+
+۲. بله، آنجا هم. فیلدی که از شرح برداشته شود ناشناخته است و مقدارش می‌ماند؛ تغییرِ نام یعنی مقدار زیرِ نامِ قدیم می‌ماند و نامِ تازه خالی شروع
+   می‌شود: گم نه، ولی جابه‌جا هم نه. شرط: همان EntityDef و update_in، و شرحی که additionalProperties ِ باز ندارد؛ در نوعِ باز هر کلید داده است.
+   جوابِ ۲۰۰ ِ بی‌صدا هنوز می‌ماند: تغییرِ نام باید هنگامِ خواندنِ شرح گفته شود، نه هنگامِ ذخیره (J).
+
+۳. نه، نسخهٔ خواننده نمی‌خواهد. شکلِ ذخیره‌شده عوض نمی‌شود و نسخه‌های پیش از این همان می‌کنند که امروز (M). ولی خودش همان «اول» است:
+   فیلدِ تازه از نسخه‌ای امن است که نسخهٔ پیشش این قاعده را داشته باشد. پس زود برود، پیش از هر فیلدِ تازه.
+```
+
 ## 2026-12-31 21:57 UTC · Correction: the referrer rule is confirmed for ZarinPal, assumed for Zibal
 
 About: 18c8b1fb1
