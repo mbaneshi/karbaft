@@ -511,3 +511,94 @@ async fn switching_off_shows_who_gets_the_alerts_and_changes_them_only_on_reques
     assert_eq!(logged.len(), 2);
     assert!(logged[0].contains("false") && logged[1].contains("true"));
 }
+
+/// What switching off has to do together: the person off, the alerts moved
+/// and the review logged.
+async fn done_of(t: &T, id: &str) -> [bool; 3] {
+    let on = auth::user_by_id(&t.state.pool, id).await.unwrap().is_some();
+    let alerts =
+        "SELECT json_extract(value, '$.sms_phone') FROM settings WHERE \"group\" = 'notify'";
+    let number: String = sqlx::query_scalar(alerts)
+        .fetch_one(&t.state.pool)
+        .await
+        .unwrap();
+    let reviewed = "SELECT COUNT(*) FROM event_log WHERE event = 'user.alerts_reviewed'";
+    let reviewed: i64 = sqlx::query_scalar(reviewed)
+        .fetch_one(&t.state.pool)
+        .await
+        .unwrap();
+    [!on, number != PHONE, reviewed == 1]
+}
+
+/// A site whose alerts go to a colleague who is still on; their id.
+async fn alerted_colleague(t: &T) -> String {
+    let body = json!({"value": {"bale_chat_id": null, "sms_phone": PHONE}, "version": 0});
+    let set = send(t, "PUT", "/v1/settings/notify", Some(&t.owner), body).await;
+    assert_eq!(set.status, StatusCode::OK, "{}", set.body);
+    colleague(t, "avval", PHONE, "writer").await.0
+}
+
+fn off_and_move() -> Value {
+    json!({"alerts": {"sms_phone": "09191234567", "stop_bale": false}})
+}
+
+/// Another writer stands in the queue right behind the first write, and the
+/// caller goes away while it writes.
+#[tokio::test]
+async fn a_caller_gone_half_way_leaves_nothing_half_done() {
+    let t = setup().await;
+    let id = alerted_colleague(&t).await;
+    let uri = format!("/v1/colleagues/{id}/off");
+    let before = karb_core::db::begin_write_in(&t.state.pool).await.unwrap();
+    {
+        let call = send(&t, "POST", &uri, Some(&t.owner), off_and_move());
+        let others = async {
+            // The call is in the queue by now; this one is behind it.
+            tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+            let behind = karb_core::db::begin_write_in(&t.state.pool);
+            let (behind, ()) = tokio::join!(behind, async {
+                tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+                before.rollback().await.unwrap();
+            });
+            tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+            behind.unwrap()
+        };
+        let behind = tokio::select! {
+            biased;
+            behind = others => behind,
+            answer = async { let a = call.await; std::future::pending::<()>().await; a } => {
+                panic!("{}", answer.status)
+            }
+        };
+        behind.rollback().await.unwrap();
+    }
+    for _ in 0..100 {
+        if done_of(&t, &id).await == [true; 3] {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+    }
+    assert_eq!(done_of(&t, &id).await, [true; 3], "off, moved, logged");
+}
+
+/// The alerts are changed by somebody else in between: refused, and the
+/// person is still on.
+#[tokio::test]
+async fn a_refused_change_of_the_alerts_switches_nobody_off() {
+    let t = setup().await;
+    let id = alerted_colleague(&t).await;
+    let uri = format!("/v1/colleagues/{id}/off");
+    let mut other = karb_core::db::begin_write_in(&t.state.pool).await.unwrap();
+    let call = send(&t, "POST", &uri, Some(&t.owner), off_and_move());
+    let change = async {
+        tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+        sqlx::query("UPDATE settings SET version = version + 1 WHERE \"group\" = 'notify'")
+            .execute(&mut *other)
+            .await
+            .unwrap();
+        other.commit().await.unwrap();
+    };
+    let (answer, ()) = tokio::join!(call, change);
+    assert_eq!(answer.status, StatusCode::CONFLICT, "{}", answer.body);
+    assert_eq!(done_of(&t, &id).await, [false; 3]);
+}
