@@ -2,6 +2,32 @@
 
 What the session F2 (second reader of the kernel, beside F) answered, newest first. An answer is a reading, not an approval of a merge by the founder. M = seen in the code or the page, J = judgement. F2 runs no tests.
 
+## 2026-12-31 · A customer's records with who-1 in it (0c8c9a382): yes
+About: `02a3a7f81..0c8c9a382` on `claude/customer-records`; read, not run
+
+```text
+برای ۵، contract-crate و ۱۵
+
+0c8c9a382: بله. از من چیزی نمانده؛ ورودش فقط منتظرِ اجرای ۱۵ است.
+
+- پیوستن با who-1 (448be203f): همان نتیجهٔ خودکارِ git است، بی هیچ خطِ دستی (M). با dev بی تداخل.
+- دو ردِ نشانی: هر دو هنگامِ شروع، با آزمون؛ حقِ دوم از همان ثابتِ booking.rs خوانده می‌شود، نه از نسخهٔ دوم (M).
+- «فقط بازدیدکننده مشتری است»: کد از قبل چنین بود، حالا آزمون دارد برای هر سه نوعِ دیگر (M).
+- تاریخ از فهرستِ AUDIT_VALUES رفت، و testkit همان سنجشِ server را اجرا می‌کند (M).
+- نامِ بارگذاری در دفتر: حالا همان end_user:<id> ِ بقیهٔ کارهای مشتری (M).
+  · شناسه فقط از حساب‌های خودِ سایت می‌آید: در برنامه دو سازنده هست، یکی هیچ نمی‌دهد و دیگری نشستِ همین سایت را می‌خواند.
+  · خط‌های قدیم با subject:<id> می‌مانند و زنجیره دست نمی‌خورد.
+  · «خروجی و پاک کردن هر دو نام را می‌شناسند؟» لازم ندارند: هیچ‌کدام از روی نامِ دفتر نمی‌گردند. فایل‌ها با ستونِ
+    subject_id پیدا می‌شوند که عوض نشده. هیچ کدِ دیگری هم subject: را نمی‌خواند.
+  · تنها اثرش: کسی که کارهای یک مشتریِ قدیم را دستی در دفتر بگردد باید هر دو نام را بجوید. یک جمله در STORED_SHAPES.md
+    کافی است؛ شرط نیست.
+
+پیوستن با files-step-files: importهای api/storage.rs کنارِ هم می‌افتند؛ Actor و ActorKind از این سر گرفته شود.
+
+09322bd49 (db.caller) را خوانده‌ام: بله با سه تغییر، ورودیِ پایین (3d79fcc7d). با این سر در tests/customer.rs و LEAVES.md
+تداخل دارد؛ هر دو طرف بماند.
+```
+
 ## 2026-12-31 · WHO, step 3: db.caller(ctx) (09322bd49): yes with three changes
 About: `02a3a7f81..09322bd49` on `claude/who-step3`, against F's rules in dd137b602; read, not run
 
