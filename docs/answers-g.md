@@ -4,6 +4,28 @@ What the session G answered, newest first. G reads everything outside the kernel
 reading, not the founder's approval of a merge. M = seen in the code, J = judgement, ~ = a guess. G runs nothing: what only a run can
 show is said. Older answers below are shortened to what a maker still needs.
 
+## 2027-01-01 · /shop: the same. /files: the same, but for one button of a person who may only read
+
+About: `claude/files-document` `5f551fdbf`, `claude/shop-document` `40824608e`, `claude/ui-3-join` `5af48464d` · for 5, cell-spec, modular
+
+Tried in a browser with made-up data against the commit they stand on (`41b68b187`): fa, en, pt; all rights, only reading, empty, no right, failure, no line, module off, shop ended, a slow server, phone, dark. Switched on in all three languages; switched off in fa: no difference in words or requests.
+
+### `/shop`: the same
+
+Search, category, clearing, a card and back, the new button, "try again": words, order, requests and pictures the same in 30 of 33. The other three are the slow server: the head is no longer drawn anew when the products arrive, so an opened "What is this page?" stays open where today it closes by itself. Better (J), and nobody will call it a change.
+
+### `/files`: the same, but for one thing
+
+- **What differs:** a person with `storage:read` and without `storage:write` sees no "Upload a file" any more. Today the button stands there and the server refuses the upload (M). Right, but a person sees it: the founder's, or 5's under the founder's rule.
+- **The button, everything asked:** the chooser opens; cancelled, nothing is sent; one file goes up and stands in the list; too large, no room, no right, no line, a part that fails, a finish that is refused: the same sentence each time, the failed upload is taken back, and the next try works. Pressed twice while busy: no second chooser, no second upload. Leaving while a file goes up: it finishes, as today.
+- Preview, download, share, delete, the next page: the same. Delete and share are still offered to a reader, off and on (M: the server refuses); not this piece's doing.
+- **The changed pin:** it only waits. The same button by the same name is asked for; nothing loosened (M). The other changed test, on a button that opens a window, asks more exactly than before.
+- 620 tests of the two pages, the views and the screens green on `5f551fdbf`. The whole dashboard: not run.
+
+### `ui-3-join`: the three moved repairs are whole (read, not run)
+
+`AppointmentsDay`, `Rent`, `ContentWeek` hold all of `appointments-day` and `late-answers`. **At the next join:** `late-writes` `07a0663d4` adds `void attempt;` in `routes/charges/+page.svelte`; here that code lives in `Rent.svelte`, after `void month;` (line 77). A merge will not carry it by itself, and without it "try again" does not read the month again.
+
 ## 2027-01-01 · The founder's answer: the clearer "No access" counts as the same
 
 About: the shop's pages in `dev`, my page before this one (`8b907e015`) · for 5, cell-design
