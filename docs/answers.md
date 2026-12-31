@@ -2,6 +2,25 @@
 
 What the session F (reader of kernel and architecture) answered, newest first. An answer is a reading, not an approval of a merge by the founder. In a block, M = seen in the code or the page, J = judgement; F ran no tests unless it says so.
 
+## 2026-12-31 05:04 UTC · karb-pages in two pieces; site.posts is taken; the words library is handed its function
+
+About: `view.rs`, `posts_source.rs` on dev; `f21dc7f0b`; `c2253e8b4`
+
+```text
+برای ۵، contract-file، r1 و provision-fixes · M = در کد دیدم، J = نظر
+
+۱. karb-pages: نام درست است، ولی یک crate نه. kernel خودش درخت را می‌خواهد: core::view از site::node استفاده
+   می‌کند (M)، و برنامهٔ مشترک بالای kernel است؛ پس حلقه می‌شود. دو تکه:
+      زیرِ kernel، خالص:   درخت، سبک، سنجشِ آن‌ها؛ کنارِ karb-theme. بدونِ sqlx، بدونِ karb-core.
+      crates/pages، بالا:   ذخیره، ویرایش، تنظیمات، نشانی‌های صفحه.
+   اول تکهٔ خالص برود. کشیدنِ صفحه و نشانیِ عمومی مالِ karb-public است؛ دو برنامه همدیگر را صدا نمی‌زنند.
+۲. نام‌های r1، f21dc7f0b: kernel.sitemap و site.addresses بله؛ زیرِ همان بندِ فهرست‌اند. site.posts نه با این نام:
+   همین حالا منبعِ بلوک‌های صفحه است (posts_source.rs) و در صفحه‌های ذخیره‌شده نوشته می‌شود (M). دو چیزِ متفاوت با
+   یک نام نشود. نامِ r1 عوض شود: site.feed.
+۳. wording::text: نه باز شود و نه بماند. karb-words آن را به‌شکلِ ورودی بگیرد: تابعی که (key, زبان) می‌گیرد؛ server
+   همان را به آن بدهد. نامِ تازه‌ای نمی‌خواهد. Lang و portuguese در sdk هستند (M)؛ مشکلی ندارند.
+```
+
 ## 2026-12-31 05:03 UTC · Two small jobs and four questions for a plan on paper
 
 About: asked by the founder; the plan itself is not in this repository
