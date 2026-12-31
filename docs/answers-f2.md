@@ -2,6 +2,59 @@
 
 What the session F2 (second reader of the kernel, beside F) answered, newest first. An answer is a reading, not an approval of a merge by the founder. M = seen in the code or the page, J = judgement. F2 runs no tests.
 
+## 2026-12-31 · The memory of train B: a ring, once per start
+About: `origin/train/b2`, `k1_every_change_carries_the_callers_cause`; read, not run
+
+```text
+برای ۵ و ۱۳
+حلقه است، یک بار در هر بالا آمدنِ سایت؛ نه به‌ازای هر فرمان یا هر درخواست. ترمیم: یک Weak در یک جا.
+
+حلقه (M، همه در کد دیده شد):
+۱. Gate ← بررسیِ فروش: crates/server/src/readiness.rs:102، refuse_sale_when فهرستِ Readiness را برای همیشه در gate.unsellable می‌گذارد (entitlement.rs:282 و 321).
+۲. Readiness ← Db: سه ماژول Db را در خود نگه می‌دارند: shop (lib.rs:72)، appointments (lib.rs:58)، licenses (lib.rs:123).
+۳. Db ← Reads: module_db.rs:38، فیلدِ reads. این را قطارِ B آورد.
+۴. Reads ← Gate: module/registry.rs:497-501، closureِ answers یک Arcِ قوی از gate دارد (held).
+در C بندِ ۱ و ۲ بود، ۳ و ۴ نبود: Db به gate راهی نداشت و حلقه بسته نمی‌شد (M).
+
+چه چیز زنده می‌ماند (M): Gate و pool، Reads با همهٔ EntityDefها و اعتبارسنج‌هایشان، و Dbِ آن سه ماژول با store و caps. AppState، فرمان‌ها و خودِ ModuleRegistry در حلقه نیستند.
+
+چرا با عدد می‌خواند (J): این آزمون برای هر فرمان یک سایتِ تازه می‌سازد و فرمان‌ها را در ۸ بخش می‌کند. یک بخش ۴۵۳ مگابایت بیشتر شد (۵۴۰ منهای ۸۷)؛ ۸ برابرش ۳٬۶۲۴ است و اندازهٔ شما برای کل ۳٬۶۲۰ (۳٬۷۲۸ منهای ۱۰۸). یعنی رشد با شمارِ سایت‌ها.
+
+آنچه دیدم و حلقه نیست (M): RecordHook در هر صدا زدن ساخته می‌شود و فقط قرض می‌گیرد؛ load تابعِ ساده است؛ EntityDef نه Db دارد نه pool؛ a.own در Reads نیست؛ side_table، site_facts و replaceِ Read::hand چیزی سراسری نگه نمی‌دارند. راهِ دومی از Reads به Db یا registry ندیدم.
+
+برای سایتِ زنده (J): سایت یک بار بالا می‌آید و حلقه با پایانِ برنامه می‌رود؛ حافظه‌اش با کار کردن از این راه بالا نمی‌رود. ولی جلوی merge می‌ماند: آزمون‌ها را سنگین می‌کند و pool هنگامِ رها شدنِ سایت بسته نمی‌شود.
+
+کوچک‌ترین ترمیم، فقط crates/core/src/module/registry.rs:497-501:
+    let (switches, held) = (cache.clone(), Arc::downgrade(&gate));
+    let answers = move |id: &str, shown: bool| {
+        // Weak: the gate keeps the modules' Db (a sale's check), and a Db keeps this.
+        let locked = || {
+            held.upgrade()
+                .is_none_or(|g| matches!(g.entitled(&module_feature(id)), Entitled::No { .. }))
+        };
+        on(&switches, id) || shown && !locked()
+    };
+- gate که رفته باشد یعنی قفل: پیش‌فرض بسته می‌ماند.
+- تا سایت زنده است registry خودش gate را قوی نگه می‌دارد (registry.rs:35)، پس رفتار عوض نمی‌شود.
+- Weak را در readiness.rs نگذارید: آن‌جا چیزِ دیگری Readiness را به همان شکل نگه نمی‌دارد که بتوان به آن تکیه کرد، و بررسیِ فروش اگر خاموش شود پول در میان است.
+- نامِ تازه‌ای در sdk نمی‌آید؛ «برای F» چیزی ندارد.
+
+آزمونی که این را می‌گرفت، در crates/server/tests/kernel_invariants.rs (world() همهٔ ماژول‌های واقعی را دارد و caps درونِ Db است، پس شمارِ messenger نشان می‌دهد Db رفته یا نه):
+    /// A site that is let go leaves nothing behind.
+    #[tokio::test]
+    async fn a_dropped_site_is_gone() {
+        let w = world().await;
+        let kept = Arc::downgrade(&w.messenger);
+        drop(w);
+        assert!(kept.upgrade().is_none(), "something still holds the site");
+    }
+- باید پیش از ترمیم سرخ و پس از آن سبز دیده شود؛ من اجرا نکرده‌ام. اگر پس از ترمیم هم سرخ ماند، شاید کارِ پس‌زمینه‌ای هنوز در حالِ پایان است: چند بار با yield کوتاه نگاه کنید، نه این‌که آزمون را بردارید.
+- با ماژولِ ساختگی ننویسید: Readinessِ ماژول‌های ساختگیِ موجود Db را دور می‌اندازد (|_db|) و آزمون بی‌دلیل سبز می‌شود.
+
+شرطِ باز شدنِ merge: همین آزمون، و اندازهٔ دوبارهٔ ۱۳ روی همان k1 با یک رشته، نزدیک به عددِ C. اگر part_0 هنوز به‌روشنی بالاتر از C بود، چیزِ دومی هست که من ندیده‌ام.
+set_rows (c6f469aa3) به این بند نیست؛ جوابِ پیشین (بله) سرِ جایش است.
+```
+
 ## 2026-12-31 · set_rows on a side table
 
 About: `claude/set-rows`, c6f469aa3, against train/b2
