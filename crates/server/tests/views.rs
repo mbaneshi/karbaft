@@ -418,3 +418,17 @@ async fn the_dashboard_copy_of_the_shop_schemas_is_current() {
         "web/dashboard/e2e/fixtures/shop.json is not current: run UPDATE_FIXTURES=1 cargo test -p karb-server --test views"
     );
 }
+
+/// Both are addresses, so a query key sent twice is refused and named. A key
+/// sent once is taken as before.
+#[tokio::test]
+async fn the_views_and_their_reads_refuse_a_query_key_sent_twice() {
+    let t = setup().await;
+    for uri in ["/v1/views?a=1&a=2", "/v1/reads/crm.sales_numbers?a=1&a=2"] {
+        let (status, body) = t.get(uri, true).await;
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{uri}: {body}");
+        let problem: Value = serde_json::from_str(&body).unwrap();
+        assert_eq!(problem["error_codes"]["/a"], "invalid", "{uri}: {body}");
+    }
+    t.json("/v1/views?a=1").await;
+}
