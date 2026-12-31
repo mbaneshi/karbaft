@@ -19,9 +19,9 @@
 //! records only, any other row answers as one that does not exist.
 
 use crate::{
-    agent::{tools::tool_name, turn::OUR_NOTES},
     auth::Actor,
     command::{CommandError, Commands, FieldErrors},
+    command_tools::{OUR_NOTES, tool_name},
     ctx::Ctx,
     entity::{EntityDef, EntityStore, partial},
     module::ModuleRegistry,

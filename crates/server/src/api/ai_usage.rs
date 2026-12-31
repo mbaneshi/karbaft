@@ -9,7 +9,7 @@ use axum::{
 };
 use chrono::{DateTime, NaiveDate, Utc};
 use karb_core::{
-    agent::telemetry::{self, InvStatus, InvocationFilter},
+    capability::telemetry::{self, InvStatus, InvocationFilter},
     clock::to_db,
     policy::Decision,
 };

@@ -29,10 +29,10 @@ use axum::{
 };
 use chrono::Duration;
 use karb_core::{
-    agent::tools::{command_name, parameters},
     agent_door::{Ask, Refused, held_to_published},
     auth::{self, Actor, ActorKind},
     command::CommandError,
+    command_tools::{command_name, parameters},
     ctx::Ctx,
     policy::Decision,
     proposal::{Provenance, Submitted, Why, content_hash},

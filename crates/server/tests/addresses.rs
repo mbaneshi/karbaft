@@ -19,7 +19,7 @@ use karb_core::{
     wallet::{self, PriceList, UnitPrice, WalletCtx},
 };
 use karb_server::app::{AppState, build_app_with};
-use serde_json::{Value, json};
+use serde_json::{Map, Value, json};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use tower::ServiceExt;
 
@@ -322,6 +322,23 @@ impl Address for Turns {
     }
 }
 
+/// A visitor's address that takes one use a minute of each caller.
+struct Once(&'static str);
+
+#[async_trait]
+impl Address for Once {
+    fn path(&self) -> &'static str {
+        self.0
+    }
+    fn who(&self) -> Who {
+        Who::Visitor("probe:see")
+    }
+    async fn answer(&self, req: karb_core::sdk::Request) -> Result<Answer, Refuse> {
+        let _counted = req.limit(&[("once", req.caller())])?;
+        Err(Refuse::NotFound)
+    }
+}
+
 struct Probes;
 
 impl Module for Probes {
@@ -331,6 +348,9 @@ impl Module for Probes {
     fn register(&self, m: &mut ModuleBuilder) {
         m.address(Probe);
         m.address(Turns(AtomicUsize::new(0)));
+        m.address(Once("/v1/once"));
+        m.address(Once("/once"));
+        m.limit("once", 1, std::time::Duration::from_secs(60));
     }
 }
 
@@ -492,15 +512,26 @@ async fn a_page_is_told_who_asks() {
             .unwrap();
         let (status, headers, body) = send(&t, req).await;
         assert_eq!(status, StatusCode::OK, "{body}");
-        assert_private(&headers, agent);
+        // It has a form, so it names itself to this site only.
+        assert_eq!(headers[header::CACHE_CONTROL], "no-store", "{agent}");
+        assert_eq!(headers[header::REFERRER_POLICY], "same-origin", "{agent}");
+        assert_eq!(headers["x-robots-tag"], "noindex", "{agent}");
         let want = format!("asked-by-{by}");
         assert!(body.contains(&want), "{agent}: {body}");
     }
-    // A refused send draws the page again: it too is told who asks.
+    // A refused send draws the page again: it too is told who asks. A private
+    // page draws it where the send is sent back to.
+    let robot = "TelegramBot (like TwitterBot)";
     let req = Request::post("/seen/k3y")
-        .header(header::USER_AGENT, "TelegramBot (like TwitterBot)")
+        .header(header::USER_AGENT, robot)
         .header(header::CONTENT_TYPE, "application/x-www-form-urlencoded")
         .body(Body::from(""))
+        .unwrap();
+    let (status, headers, body) = send(&t, req).await;
+    assert_eq!(status, StatusCode::SEE_OTHER, "{body}");
+    let req = Request::get(headers[header::LOCATION].to_str().unwrap())
+        .header(header::USER_AGENT, robot)
+        .body(Body::empty())
         .unwrap();
     let (status, _, body) = send(&t, req).await;
     assert!(body.contains("asked-by-robot"), "{status}: {body}");
@@ -1059,6 +1090,242 @@ async fn two_methods_on_one_path_are_one_modules_own() {
         let want = format!("module second: the address {path} is taken by another route");
         assert_eq!(refused, want);
     }
+}
+
+#[tokio::test]
+async fn a_used_up_limit_is_a_429_with_the_wait() {
+    let t = probed().await;
+    let get = async |path: &str| call(&t, Method::GET, path, "").await;
+    assert_eq!(get("/v1/once").await.0, StatusCode::NOT_FOUND);
+    // The module's two addresses share the limit; a page and the API say so.
+    for (path, says) in [
+        ("/v1/once", "rate_limited"),
+        ("/once", "intake.rate_limited"),
+    ] {
+        let (status, headers, body) = get(path).await;
+        assert_eq!(status, StatusCode::TOO_MANY_REQUESTS, "{path}");
+        let wait: u64 = headers[header::RETRY_AFTER]
+            .to_str()
+            .unwrap()
+            .parse()
+            .unwrap();
+        assert!((1..=60).contains(&wait), "{wait}");
+        assert!(body.contains(says), "{body}");
+    }
+}
+
+/// A page's form that says what to write into a send and where it leads, by
+/// the address it was posted to.
+struct Told;
+
+/// A private page with no form.
+static SHOWN: PublicPage = PublicPage {
+    path: "/shown",
+    load: |_, _| Box::pin(async { Ok(json!({})) }),
+    template: "told/page.html",
+    intake: None,
+};
+
+struct Shown;
+
+#[async_trait]
+impl Address for Shown {
+    fn path(&self) -> &'static str {
+        SHOWN.path
+    }
+    fn who(&self) -> Who {
+        Who::Anyone
+    }
+    fn private(&self) -> bool {
+        true
+    }
+    fn page(&self) -> Option<&PublicPage> {
+        Some(&SHOWN)
+    }
+    async fn answer(&self, req: karb_core::sdk::Request) -> Result<Answer, Refuse> {
+        SHOWN.answer(req).await
+    }
+}
+
+static TOLD: PublicPage = PublicPage {
+    path: "/told/{how}",
+    load: |_, _| Box::pin(async { Ok(json!({})) }),
+    template: "told/page.html",
+    intake: Some("told_ask"),
+};
+
+#[derive(serde::Serialize, serde::Deserialize, schemars::JsonSchema)]
+struct ToldAsk {
+    name: String,
+    #[serde(default)]
+    message: String,
+    #[serde(default)]
+    status: String,
+}
+
+impl karb_core::sdk::Entity for ToldAsk {
+    const TYPE: &'static str = "told_ask";
+    const LABEL: &'static str = "x";
+    const LABEL_PLURAL: &'static str = "x";
+    const TITLE_FIELD: &'static str = "name";
+    const INTAKE_FIELDS: &'static [&'static str] = &["name", "message"];
+}
+
+#[async_trait]
+impl Address for Told {
+    fn path(&self) -> &'static str {
+        TOLD.path
+    }
+    fn who(&self) -> Who {
+        Who::Anyone
+    }
+    fn private(&self) -> bool {
+        true
+    }
+    fn page(&self) -> Option<&PublicPage> {
+        Some(&TOLD)
+    }
+    fn fill(&self, sent: &mut Map<String, Value>, path: &str, key: &str) {
+        match path {
+            "/told/foreign" => sent.insert("status".to_owned(), json!("done")),
+            _ => sent.insert("message".to_owned(), json!(key)),
+        };
+    }
+    fn then(&self, sent: &Map<String, Value>, path: &str) -> String {
+        match path {
+            "/told/away" => "//evil.example".to_owned(),
+            _ => format!("/there/{}", sent["message"].as_str().unwrap_or("")),
+        }
+    }
+    async fn answer(&self, req: karb_core::sdk::Request) -> Result<Answer, Refuse> {
+        TOLD.answer(req).await
+    }
+}
+
+impl Module for Told {
+    fn manifest(&self) -> &'static str {
+        "id = \"told\"\nversion = \"0.1.0\"\nlabel = \"x\"\nkernel = \">=0.1\"\n"
+    }
+    fn register(&self, m: &mut ModuleBuilder) {
+        m.entity::<ToldAsk>();
+        m.address(Told);
+        m.address(Shown);
+        m.templates(&[("told/page.html", "asked")]);
+    }
+}
+
+/// English on and ready: the home page, the site's name and chrome are said
+/// in it.
+async fn with_english(t: &T) {
+    let admin = signed_in(t, "admin").await;
+    let set = json!({"group": "languages", "version": 0,
+        "value": {"base": "fa", "enabled": ["en"]}});
+    let say = |id: &str, fields: Value| {
+        json!({"target_type": "settings", "target_id": id, "lang": "en",
+            "fields": fields, "published": true})
+    };
+    let home = json!({"data": {"slug": "home", "title": "h", "published": true,
+        "doc": {"sections": [{"blocks": [
+            {"id": "t1", "type": "text", "props": {"markdown": "a"}}]}]}}});
+    let (status, made) = command(t, &admin, "page.create", home).await;
+    assert_eq!(status, StatusCode::OK, "{made}");
+    let home = json!({"target_type": "page", "target_id": made["id"], "lang": "en",
+        "fields": {"title": "Home", "block:t1/markdown": "a"}, "published": true});
+    for (name, input) in [
+        ("settings.update", set),
+        ("translation.set", home),
+        ("translation.set", say("site", json!({"name": "The Shop"}))),
+        ("translation.set", say("chrome", json!({}))),
+    ] {
+        let (status, out) = command(t, &admin, name, input).await;
+        assert_eq!(status, StatusCode::OK, "{name}: {out}");
+    }
+}
+
+/// A form posted from the site's own page.
+fn posted(uri: &str, body: &'static str) -> Request<Body> {
+    Request::builder()
+        .method(Method::POST)
+        .uri(uri)
+        .header(header::CONTENT_TYPE, "application/x-www-form-urlencoded")
+        .header(header::HOST, "here.example")
+        .header(header::ORIGIN, "http://here.example")
+        .body(Body::from(body))
+        .unwrap()
+}
+
+#[tokio::test]
+async fn a_pages_form_fills_only_intake_fields_and_leads_only_within_the_site() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut all = modules();
+    all.push(Box::new(Told));
+    let (app, state) = build_app_with(Config::minimal(dir.path()), all, Default::default())
+        .await
+        .unwrap();
+    let t = T {
+        app,
+        state,
+        _dir: dir,
+    };
+    let good = "name=a";
+    let stored = async || {
+        let sql = "SELECT COUNT(*) FROM told_told_ask";
+        let n: i64 = sqlx::query_scalar(sql)
+            .fetch_one(&t.state.pool)
+            .await
+            .unwrap();
+        n
+    };
+    let (_, headers, _) = call(&t, Method::GET, "/told/there", "").await;
+    assert_eq!(headers[header::REFERRER_POLICY], "same-origin");
+    let (status, headers, body) = call(&t, Method::GET, "/shown", "").await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_private(&headers, "a private page without a form");
+    with_english(&t).await;
+    // `fill` hears the path without its language.
+    for uri in ["/told/foreign", "/told/away", "/en/told/foreign"] {
+        let (status, headers, _) = send(&t, posted(uri, good)).await;
+        assert_eq!(status, StatusCode::INTERNAL_SERVER_ERROR, "{uri}");
+        assert!(!headers.contains_key(header::LOCATION), "{uri}");
+        assert_eq!(stored().await, 0, "{uri}");
+    }
+}
+
+/// One site, few sends: every form has a limit.
+#[tokio::test]
+async fn a_pages_form_is_led_by_what_was_sent() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut all = modules();
+    all.push(Box::new(Told));
+    let (app, state) = build_app_with(Config::minimal(dir.path()), all, Default::default())
+        .await
+        .unwrap();
+    let t = T {
+        app,
+        state,
+        _dir: dir,
+    };
+    let good = "name=a";
+    let mut led = Vec::new();
+    for body in [good, good, "name=b"] {
+        let (status, headers, page) = send(&t, posted("/told/there", body)).await;
+        assert_eq!(status, StatusCode::SEE_OTHER, "{page}");
+        led.push(headers[header::LOCATION].to_str().unwrap().to_owned());
+    }
+    assert_eq!(led[0].len(), "/there/".len() + 48, "{led:?}");
+    assert_eq!(led[0], led[1]);
+    assert_ne!(led[0], led[2]);
+    // Under a second language the server puts it before the address, once.
+    with_english(&t).await;
+    let (status, headers, page) = send(&t, posted("/en/told/there", good)).await;
+    assert_eq!(status, StatusCode::SEE_OTHER, "{page}");
+    let english = headers[header::LOCATION].to_str().unwrap();
+    assert!(english.starts_with("/en/there/"), "{english}");
+    // A page that says it is private sends a refusal back as a redirect.
+    let (status, headers, _) = send(&t, posted("/told/there", "")).await;
+    assert_eq!(status, StatusCode::SEE_OTHER);
+    let back = headers[header::LOCATION].to_str().unwrap().to_owned();
+    assert!(back.starts_with("/told/there?again="), "{back}");
 }
 
 /// A module whose address is a route the server already has.

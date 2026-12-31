@@ -43,7 +43,10 @@ async fn send_message(Path(bot): Path<String>, Json(body): Json<Value>) -> Respo
         }))
         .into_response(),
         "429" => err(StatusCode::TOO_MANY_REQUESTS, "Too Many Requests"),
+        "500" => (StatusCode::INTERNAL_SERVER_ERROR, "error").into_response(),
         "502" => (StatusCode::BAD_GATEWAY, "bad gateway").into_response(),
+        "503" => (StatusCode::SERVICE_UNAVAILABLE, "unavailable").into_response(),
+        "504" => (StatusCode::GATEWAY_TIMEOUT, "gateway timeout").into_response(),
         "rejected" => Json(json!({"ok": false, "error_code": 401, "description": "Unauthorized"}))
             .into_response(),
         _ => err(StatusCode::BAD_REQUEST, "Bad Request: chat not found"),
@@ -154,8 +157,15 @@ async fn status_mapping() {
     assert!(matches!(e, CapabilityError::Quota), "{e:?}");
     assert_no_token(&e);
 
-    let e = bale.send("502", "hi").await.unwrap_err();
-    assert!(matches!(e, CapabilityError::Unavailable(_)), "{e:?}");
+    for down in ["500", "502", "503"] {
+        let e = bale.send(down, "hi").await.unwrap_err();
+        assert!(matches!(e, CapabilityError::Unavailable(_)), "{e:?}");
+        assert_no_token(&e);
+    }
+
+    // A gateway waited in vain for the server behind it: it may have arrived.
+    let e = bale.send("504", "hi").await.unwrap_err();
+    assert!(matches!(e, CapabilityError::Unknown(_)), "{e:?}");
     assert_no_token(&e);
 
     let e = bale.send("404404", "hi").await.unwrap_err();
@@ -215,6 +225,20 @@ async fn a_cut_off_answer_may_have_arrived() {
         let e = bale.send("777", "hi").await.unwrap_err();
         assert!(matches!(e, CapabilityError::Unknown(_)), "{e:?}");
         assert_no_token(&e);
+        let e = bale.updates(0).await.unwrap_err();
+        assert!(matches!(e, CapabilityError::Unavailable(_)), "{e:?}");
+        assert_no_token(&e);
+    }
+}
+
+/// A gateway's error on a read repeats nothing: only "try later".
+#[tokio::test]
+async fn a_gateway_error_on_a_read_is_unavailable() {
+    for bytes in [
+        b"HTTP/1.1 502 Bad Gateway\r\ncontent-length: 0\r\n\r\n".as_slice(),
+        b"HTTP/1.1 504 Gateway Timeout\r\ncontent-length: 0\r\n\r\n".as_slice(),
+    ] {
+        let bale = Bale::new(TOKEN, answers_with(bytes)).unwrap();
         let e = bale.updates(0).await.unwrap_err();
         assert!(matches!(e, CapabilityError::Unavailable(_)), "{e:?}");
         assert_no_token(&e);

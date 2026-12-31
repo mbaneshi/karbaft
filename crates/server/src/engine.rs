@@ -2,14 +2,14 @@
 //! its minute tick when `<data_dir>/engine/` holds a valid config.
 
 use crate::app::AppState;
-use crate::engine_alerts::OwnerAlertSink;
 use crate::supervise::supervise_on;
-use karb_core::agent::AgentDeps;
 use karb_core::auth::Actor;
 use karb_core::capability::{AiProvider, CapabilityError};
 use karb_core::clock::Clock;
 use karb_core::ids::IdGen;
 use karb_core::proposal::Proposals;
+use karb_engine::OwnerAlertSink;
+use karb_engine::agent::AgentDeps;
 use karb_engine::{
     AlertSink, ApprovalStore, Assistant, AssistantDeps, AssistantEngine, BudgetGuard, ConfigHash,
     ConfigStore, Control, Credit, CreditSource, CreditWatch, EngineConfig, EngineDeps, EngineGuard,
