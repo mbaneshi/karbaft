@@ -71,6 +71,16 @@ By reading, on train/b2 `d9f7a3ec9`. **No query of crm or booking names another 
 
 ## Report
 
+**31 December, 04:20 UTC. The second piece is whole: `17a03809f`, also on `try/crm-booking-3`.** It stands on dev f47975323.
+
+| G's condition | |
+|---|---|
+| the server tests | m1 on crm-4: 389 passed, one red was a fallen number, written since. Steward on 0bcfd93d8: 167 server tests, 454 module tests passed |
+| m2's look by use | 5,584 lines on 24 invented sites, 0 differ; 344 messages, 86 of them reminders, the same receivers and texts; page on `claude/crm-booking-3-check` |
+| two times in the commit | f557dbb85 |
+
+m2 did not see the server's own two calls of the reminder (`proactive.rs`, `brief.rs`); the server tests `proactive` and `morning_brief` are green on 0bcfd93d8. **Not run on 17a03809f itself:** the tests above ran before block.rs came from modular and before b2's last two commits came in; the 22 parts have not run.
+
 **31 December, 04:19 UTC. The third piece is joined: `claude/crm-booking-4` b194fd0e0**, on the second (17a03809f): the sample, the demo link, the hourly pass, `contacted`, and seven direct writes. Writes outside the kernel 204 -> 197 lines, raw queries 304 -> 288. All eight boundary checks green; clippy, the three modules and fourteen server test files are running. m2's nine writes come on top when they are ready.
 
 **31 December, 04:17 UTC. Train B is in dev (#1556). The second piece is `17a03809f`: dev inside, not a line different from aaa6d9914.** Still open: m2's look by use.
