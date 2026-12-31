@@ -13,7 +13,7 @@ Write statements in the module's source, by the steward's list below; one-time s
 | | shop | 7 | 0 | 1, the order counter |
 | | **together** | **65** | **0** | **1** |
 
-**On branches, 04:17 UTC: 7 more.** crm 6 (43 -> 37, `claude/crm-writes-1` a7b9cf345: `crm_notice_to` 3, `crm_outreach_followup_opportunity` 1, `crm_stage_seen` 1, `crm_offer_seen` 1), shop 1 (7 -> 6, `claude/shop-writes-1` ff11eb05c). Booking's nine are next at m2.
+**On `claude/crm-booking-4` 45494a72a, 04:42 UTC: 16 of the 66**, not in dev. crm 6 (43 -> 37), booking 9 (15 -> 6: `appointments_hold_code` 8, `appointments_slot_alert` 1), shop 1 (7 -> 6). The guard's own count of lines: 204 -> 188. G has read crm's and booking's: yes.
 
 **For whoever joins `claude/set-rows` c6f469aa3: not alone.** m1 found that it declares `crm_notice_to` before the module's own DDL, so a NEW site gets the table without `CHECK (state IN (...))`. Repaired in e0b485039 on `claude/crm-writes-1`, with a test. Existing sites are not touched by it.
 
@@ -42,6 +42,8 @@ A statement counts as "through the kernel" only when it is in dev; what stands o
 - The declaration stands after the module's own DDL at boot; a new site's `sqlite_master` is the same before and after.
 - A key that is taken: `add_row` answers `false`, SQL gave an error. Each caller keeps today's answer.
 - Tests before and after with the same answers; `SQL_WRITES_OUTSIDE_THE_KERNEL` falls with the piece.
+
+**G's form for the next ones** (31 December, `claude/g-answers`): no new event, and if `commit` asks for one, stop and ask · read the number that comes back; where one row is expected, anything else is an error · where zero rows is normal, say why · say in the commit since when the table's shape is the same · a test that is green on the code before too and looks at the neighbour's row · `kept_for_ever` only with a true reason, otherwise `goes_with`.
 
 ## What waits, and for what
 

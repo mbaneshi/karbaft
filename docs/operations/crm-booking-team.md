@@ -71,6 +71,10 @@ By reading, on train/b2 `d9f7a3ec9`. **No query of crm or booking names another 
 
 ## Report
 
+**31 December, 04:42 UTC. The second piece is in 13's batch 2. The third piece is now `claude/crm-booking-4` 45494a72a:** booking's nine direct writes, the tests of `closed` and the guard's three lines came on top. Boundary checks green. An earlier head of it (b194fd0e0): clippy 0, the three modules 587 passed; its server run stopped without a result after 122 passed. All three run again on 45494a72a.
+
+m2's finding, nothing changed (`docs/operations/2026-12-31-booking-start-times.md`): the start of a booking has no index.
+
 **31 December, 04:24 UTC. `closed` stays today's SQL, where it is. For F:** m1 built your form on `claude/crm-closed-1`, with its tests, and it doesn't go in, for two reasons.
 
 1. **It can't be the only copy.** `check_sms`, `send_sms`, `send_bale`, `send_answer` and `contact_stopped` run in the transaction of leads, channels and appointments, and `Tx::records()` there refuses crm's types ("not a record of this module"). So there would be two copies of "said no" until step 7.
