@@ -2,6 +2,23 @@
 
 What the session F (reader of kernel and architecture) answered, newest first. An answer is a reading, not an approval of a merge by the founder. In a block, M = seen in the code or the page, J = judgement; F ran no tests unless it says so.
 
+## 2026-12-31 18:26 UTC · The host's question to a module: one function, not two
+
+About: claude/files-step-home-links 3fb76da04, claude/row-booking-facts
+
+```text
+برای ۵، k1 و r1 · claude/files-step-home-links 3fb76da04 کنارِ claude/row-booking-facts · کد را خواندم، چیزی اجرا نکردم · M = در کد دیدم
+
+جایش درست است، ولی نامِ دوم لازم نیست: r1 همین را ساخته است. Reads::load_program(read, name, narrow) حرف‌به‌حرف همان کار را
+می‌کند (M): روشن یا خاموش، None وقتی در build نیست، خطا وقتی صاحبش چنین نامی ندارد، و در همان snapshot ِ صدازننده.
+   · یکی بماند: load_program، عمومی؛ با نامِ ask_as_host چون گویاتر است. ModuleRegistry::ask از همان می‌گذرد.
+   · k1 مقدارِ narrow را هم بگیرد (در کارِ او {}).
+   · هر کدام اول وارد شد، دومی سطرهای خودش را برمی‌دارد؛ برخوردش در همان یک فایل است.
+از دسترسِ ماژول بیرون است؟ بله (M): sdk فقط NamedRead را می‌دهد و هیچ ماژولی Reads یا ModuleRegistry در دست ندارد. در
+   sdk_boundary نامِ Reads هم در فهرستِ ممنوع بیاید، تا همین بماند. پس سؤالی برای بنیان‌گذار نیست.
+قاعدهٔ بی‌فروشگاه و جوابی که عوض شد: همان که خواستم. بله.
+```
+
 ## 2026-12-31 18:24 UTC · /v1/sources stays until the page builder takes it; read.source is taken back
 
 About: claude/shell-views 36fd4311a
