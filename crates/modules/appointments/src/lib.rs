@@ -111,6 +111,7 @@ impl Module for Appointments {
         });
         m.setup(occupancy::SETUP);
         m.setup(occupancy::grid());
+        m.setup(upcoming::SETUP);
         m.setup(hold::codes());
         m.setup(cancel::SETUP);
         m.setup(due::SETUP);
