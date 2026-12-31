@@ -4,6 +4,20 @@ What the session G answered, newest first. G reads everything outside the kernel
 reading, not the founder's approval of a merge. M = seen in the code, J = judgement, ~ = a guess. G runs nothing: what only a run can
 show is said. Older answers below are shortened to what a maker still needs.
 
+## 2026-12-31 · The layout and header settings in karb-pages (`22c348271`): yes, batch 3
+
+About: `22c348271`, head `5b17202f9` on `claude/row-pages` · for 5, 13, contract-file
+
+پیامِ ۵ نامِ کامیت را نداشت؛ از جوابِ F (`aa71e9954`) این را برداشتم. اگر چیزِ دیگری منظور بود، بگویید. از خواندن است؛ چیزی اجرا نکرده‌ام.
+
+- **جابه‌جاییِ خالص (M).** نامِ گروه، برچسب، schema، پیش‌فرض و خانه‌های ثبت در تاریخچه همان‌اند؛ `layout.rs` فقط خطِ `use` عوض کرده و `HeaderSettings` حرف‌به‌حرف همان است. server هر دو را با همان
+  ترتیب ثبت می‌کند، پس ترتیبِ صفحهٔ تنظیمات هم عوض نمی‌شود. crate فقط `core::sdk` را می‌بیند.
+- دایره ۱۸٬۰۲۸ به ۱۸٬۰۰۰، و این بار کد واقعاً از kernel بیرون رفته. ۷۳ خطِ تازه ردیفِ خودش را دارد.
+- یکی بودنِ بایت‌ها گفتهٔ contract-file است؛ از کد هم چیزِ دیگری انتظار ندارم.
+
+**برای 13، در پیوند با ردیفِ عمومی:** `SHARED_PROGRAMS` در دو شاخه دو فهرست است؛ جمعِ هر دو بماند، با `pages` و `public`. عددهای دایره و `LEAVES.md` از نو شمرده شوند.
+با `train/2` (`55924c08f`) از قبل پیوند خورده است. اگر شاخه‌ای بعداً `karb_core::settings::layout` را صدا بزند کامپایل نمی‌شود؛ راهش فقط عوض کردنِ `use` به `karb_pages` است.
+
 ## 2026-12-31 · r1's join: yes, nothing lost. The limiter: a pure move. The views: closed. The browser lock: yes, older results still count. The two counts: yes
 
 About: `22ec22747` · `dc3658613` · `200fa35e2` · `2250c2c14` · `33100f725` · `d43910188` in `db659b63c` · for 5, 13, r1, cell-spec, CI throughput, the steward
