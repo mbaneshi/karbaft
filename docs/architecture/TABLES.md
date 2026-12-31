@@ -1,7 +1,7 @@
 # Every table of a site
 
-One line for each table a fresh site has, with all modules built in. `crates/server/tests/tables_listed.rs` reads
-this file: a table with no line is red, and a line with no table is red. The shadow tables of a search index
+One line for each table a fresh site has, with all modules built in. `crates/server/tests/h0_safety.rs` reads
+this file: a table with no line is red, and in the build with all features a line with no table is red. The shadow tables of a search index
 (`_config`, `_data`, `_docsize`, `_idx`) go with the index's line.
 
 - **Personal:** `yes` holds text about a person or a business, money of theirs, or access data; `points` holds ids
@@ -98,7 +98,7 @@ this file: a table with no line is red, and a line with no table is red. The sha
 | `event_log` | kernel | yes | no | never: a hash chain, append only |
 | `faq_faq_item` | faq | no | yes: public rows | its record's deleting |
 | `fleet_demo_check` | fleet | no | no | with its demo, or a changed address |
-| `fleet_fleet_customer_site` | fleet | no | no | its record's deleting |
+| `fleet_fleet_customer_site` | fleet | yes | no | its record's deleting |
 | `fleet_fleet_demo` | fleet | no | no | its record's deleting |
 | `fleet_fleet_site_request` | fleet | yes | no | its record's deleting or erasing; retention 365 days |
 | `fleet_host_report` | fleet | no | no | replaced: one row per host |
@@ -126,7 +126,7 @@ this file: a table with no line is red, and a line with no table is red. The sha
 | `mcp_api_request` | mcp | points | no | open |
 | `mcp_key` | mcp | yes | no | open |
 | `mcp_key_unpublished` | mcp | points | no | open |
-| `notify_link_codes` | kernel | no | no | replaced |
+| `notify_link_codes` | kernel | yes | no | replaced |
 | `outbox` | kernel | yes | no | retention: body and recipient emptied; the row stays |
 | `pack_seed` | kernel | no | no | with the sample's removal |
 | `pageview_daily` | kernel | no | no | never: daily counts, no person |
@@ -155,7 +155,7 @@ this file: a table with no line is red, and a line with no table is red. The sha
 | `shop_shop_payment_claim` | shop | yes | no | its record's deleting |
 | `shop_shop_product` | shop | no | yes: public rows | its record's deleting |
 | `shop_shop_request` | shop | yes | no | its record's deleting |
-| `shop_shop_settings` | shop | no | no | its record's deleting |
+| `shop_shop_settings` | shop | yes | no | its record's deleting |
 | `site_composition` | site | no | yes: public rows | its record's deleting |
 | `site_entitlement` | kernel | no | no | never: the history of what the site is entitled to |
 | `site_modules` | kernel | no | yes: modules.json | never: one row per module |
