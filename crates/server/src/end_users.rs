@@ -46,7 +46,7 @@ use karb_core::{
     end_user::{self, CodeError},
     text::Lang,
 };
-use karb_files::{BlobError, Scope, Storage, StorageError};
+use karb_files::Scope;
 use minijinja::context;
 use serde::Deserialize;
 
@@ -207,19 +207,6 @@ pub async fn erase_account(
     Ok(erased)
 }
 
-/// Deletes a file; one that is already gone is what was wanted.
-pub(crate) async fn delete_if_there(
-    storage: &Storage,
-    ctx: &Ctx,
-    id: &str,
-    scope: Scope<'_>,
-) -> Result<(), StorageError> {
-    match storage.delete(ctx, id, scope).await {
-        Err(StorageError::NotFound | StorageError::Blob(BlobError::NotFound)) => Ok(()),
-        done => done,
-    }
-}
-
 /// Deletes every file of `subject_id`, unfinished uploads included.
 async fn delete_files(
     state: &AppState,
@@ -236,7 +223,7 @@ async fn delete_files(
     };
     let storage = &state.files.storage;
     for id in storage.ids_of(subject_id).await? {
-        delete_if_there(storage, &ctx, &id, Scope::Subject(subject_id)).await?;
+        karb_files::delete_if_there(storage, &ctx, &id, Scope::Subject(subject_id)).await?;
     }
     Ok(())
 }
