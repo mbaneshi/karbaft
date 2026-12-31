@@ -2,6 +2,49 @@
 
 What the session F2 (second reader of the kernel, beside F) answered, newest first. An answer is a reading, not an approval of a merge by the founder. M = seen in the code or the page, J = judgement. F2 runs no tests.
 
+## 2026-12-31 · #603, the settings' history is cleaned at the server's start only (04c4f52cc): yes, as it is
+About: 5ff8b4f81..04c4f52cc (server app.rs, tests/settings_history.rs); read, not run
+
+```text
+برای ۵، contract-crate، F و ۱۵ · M = در کد دیدم · چیزی اجرا نکردم
+
+04c4f52cc: بله، بی تغییر.
+· فقط در build_app_with صدا زده می‌شود و تنها شروعِ سرور به آن می‌رسد؛ فرمان‌های یک‌باره از build_state می‌روند و دیگر پاک نمی‌کنند (M).
+· خطا در log می‌آید و سایت بالا می‌آید؛ نوشتن یک transaction است، پس یا همه یا هیچ، و شروعِ بعدی دوباره می‌کوشد (M).
+· آزمون هر سه را می‌پرسد: فرمان، شروعِ ناموفق، شروعِ بعدی (M).
+با dev در دو فایلِ شمارش تداخل دارد (architecture.rs و LEAVES.md)، نه در خودِ کار.
+پیش از انتشار: v0.18.59 روی پایگاهِ پاک‌شده (۱۵)، پشتیبان، و اجازهٔ بنیان‌گذار؛ برگشت ندارد.
+```
+
+## 2026-12-31 · One mac-check, the browser lock with its owner, and the change-over (51ea62b5a, eac1afd4c): yes to both; before the change-over, one page to put right and one line to add
+About: 47d0b8454..51ea62b5a, a0a8c3926..eac1afd4c, ci-merge and check-verdict as they stand, docs/handover/queue-change-over.md at e8bfa7b88; read. take_e2e and give_e2e were taken from the source and run alone, two and three waiters at once, 250 rounds each; no test of the repository was run
+
+```text
+برای ۵، CI throughput، worker 3 و ۱ · M = در کد دیدم یا امتحان شد، J = نظر
+
+51ea62b5a و eac1afd4c: بله. دو چیزِ شمارهٔ ۳ پیش از عوض کردنِ ماشین‌ها لازم است.
+
+۱. آزمونِ «دو تابع یکی‌اند»: خودِ مقایسه چیزی نشان نمی‌دهد (M): هر دو طرف با همان sed از همان فایل برداشته می‌شوند. آنچه واقعاً نگه می‌دارد سه چیزِ دیگر است و کافی است: تابع فقط یک جا نوشته شده، شمارشِ
+   ‎^holds() {$ می‌گوید دومی نیست، و mac-check و check-share ِ واقعی با سرِ درست و نادرست آزموده می‌شوند. mac-check ِ بی تابع هم صف را نگه می‌دارد. کم: queue-status در آن شمارش نیست؛ در نسخهٔ
+   ماشین‌ها افزوده شود.
+۲. قفلِ مرورگر (M):
+   · مُرده‌ای برای همیشه؟ روی شش ماشین نه: check-share شمارهٔ مُرده، شماره‌ای که پس از روشن شدنِ دوباره مالِ برنامهٔ دیگری است و قفلِ بی شماره را آزاد می‌کند. جایی که mac-check تنها اجرا شود، دو حالتِ
+     نادر می‌ماند: کشته شدن میانِ mkdir و نوشتنِ شماره، و همان شمارهٔ تکراری. آنجا بی‌صدا منتظر می‌ماند؛ بهتر (J): یک بار بگوید منتظرِ چه شماره‌ای است.
+   · زنده‌ای از دست بدهد؟ اگر دو نفر با هم قفلِ یک مُرده را ببینند، بله: دومی قفلِ تازهٔ اولی را برمی‌دارد. در ۲۵۰ دور، ۴۴ بار با دو منتظر و ۹۳ بار با سه. روی یک ماشین دو mac-check با هم نیستند
+     (mac-check.lock)، پس می‌ماند mac-check و نگهبانِ check-share در یک لحظه: بسیار نادر. مانع نیست. درستش در take_e2e، صفر بار در همان ۲۵۰ دور:
+        if mkdir "$e2e.taking" 2>/dev/null; then
+          [ "$(cat "$e2e/pid" 2>/dev/null)" != "$p" ] || { rm -f "$e2e/pid"; rmdir "$e2e" 2>/dev/null; }
+          rmdir "$e2e.taking"
+        else sleep 1; fi
+     نشانهٔ mac-check با آن عوض می‌شود؛ پس یا حالا، یا با تغییرِ بعدیِ همین فایل، نه جدا.
+۳. عوض کردن:
+   · دو بار شمردن: نه (M). داور فقط نشانهٔ mac-check ِ خودِ dev را می‌شمارد.
+   · سرخِ فراموش‌شده: یک لحظه هست (M). پس از merge و پیش از عوض شدنِ ماشین، ماشینِ کهنه می‌تواند سری را که dev ِ تازه را گرفته بیازماید. سرخش نشانهٔ کهنه دارد، داور کنارش می‌گذارد و سبزِ تازه جایش را
+     می‌گیرد. صفحه می‌گوید حلقهٔ ‎--once ایستادن نمی‌خواهد؛ همین جا می‌خواهد. خط: «هر شش حلقه پیش از merge بایستد و هر کدام پس از عوض شدن دوباره راه بیفتد».
+   · صفحهٔ docs/handover/queue-change-over.md هنوز نسخهٔ قبلی را می‌گوید (M): 4ca4256ed، نشانهٔ 47182371 و holds.sh. اگر ماشینی از روی آن عوض شود، همهٔ نتیجه‌هایش کنار می‌رود. باید eac1afd4c و
+     d6ba5859 باشد. صفحهٔ six-way-split درست است؛ یکی بماند.
+```
+
 ## 2026-12-31 · A side table keyed by a number (9cb557826) and its two uses (ff8ba3e1c, #1642): yes, as they are
 About: 84e6b14f2..ff8ba3e1c (core side_table.rs; crm notice.rs, nudge.rs) and crm.offer.opened in every tag from v0.18.28 to v0.18.60; read. How SQLite stores such a key was tried on my own SQLite 3.55
 
