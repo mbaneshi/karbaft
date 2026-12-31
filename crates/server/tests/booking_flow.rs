@@ -1172,6 +1172,75 @@ mod switched_off {
         assert_eq!(get(&t, &code).await, before);
     }
 
+    /// What the brief, the cards, the first steps and `karb pack` ask by name
+    /// is what the module's own functions say, with booking on or off.
+    #[tokio::test]
+    async fn what_the_program_asks_by_name_is_the_modules_own_answer() {
+        use karb_module_appointments as booking;
+        let t = setup(Setup::default()).await;
+        let token = tokens(&day_page(&t).await)[0].clone();
+        hold(&t, &token, MOBILE, &[]).await;
+        let row = "SELECT id, json_extract(data, '$.local_date') FROM appointments_booking";
+        let (id, day): (String, String) =
+            sqlx::query_as(row).fetch_one(&t.state.pool).await.unwrap();
+        sqlx::query(
+            "UPDATE appointments_booking SET data = json_set(data, '$.status', 'pending_approval')",
+        )
+        .execute(&t.state.pool)
+        .await
+        .unwrap();
+        for on in [true, false] {
+            switch(&t, on).await;
+            let state = &t.state;
+            let ask = |name: &'static str, narrow| async move {
+                let got = state.modules.ask(&state.pool, name, narrow).await;
+                got.unwrap().expect("booking is in the build")
+            };
+            let read = t.state.modules.read(booking::ID, &t.state.pool).await;
+            let mut read = read.unwrap();
+
+            let (any, seeded, providers) = booking::hours_as_seeded(&mut read).await.unwrap();
+            assert!(any && providers);
+            assert_eq!(
+                booking::has_any_hours(&mut read.records()).await.unwrap(),
+                any
+            );
+            assert_eq!(
+                ask("appointments.seeded", json!({})).await["hours"],
+                json!({"any": any, "as_seeded": seeded, "providers": providers})
+            );
+
+            let hours = booking::provider_hours(&mut read.records()).await.unwrap();
+            assert!(!hours.is_empty());
+            let hours: Vec<serde_json::Value> = hours
+                .into_iter()
+                .map(|(d, a, b)| json!({"weekday": d, "start": a, "end": b}))
+                .collect();
+            assert_eq!(
+                ask("appointments.written_hours", json!({})).await["ranges"],
+                json!(hours)
+            );
+
+            assert_eq!(
+                ask("appointments.contact", json!({"booking": id})).await["contact"],
+                json!({"mobile": MOBILE, "local_date": day})
+            );
+            assert_eq!(
+                ask("appointments.contact", json!({"booking": "x"})).await["contact"],
+                serde_json::Value::Null
+            );
+
+            let mut records = read.records();
+            let waiting = booking::pending_approvals(&mut records, &day);
+            let (_, data) = waiting.await.unwrap().remove(0);
+            let body = booking::approval_text(&mut read, &data).await.unwrap();
+            assert_eq!(
+                ask("appointments.to_approve", json!({"day": day})).await["bookings"],
+                json!([{"id": id, "start_at": data["start_at"], "mobile": MOBILE, "body": body}])
+            );
+        }
+    }
+
     /// "switched off: a held appointment is still shown": the done page and
     /// the ticket. The cancel link answers closed.
     #[tokio::test]

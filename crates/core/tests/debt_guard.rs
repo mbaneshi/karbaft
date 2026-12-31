@@ -122,7 +122,7 @@ const WAYS_TO_REGISTER: usize = 20;
 /// table, a typed call (`karb_module_*`), or its id written as a string. One
 /// sum, each line once, so a tie that only changes its kind is no progress.
 /// By this definition: v0.18.35 / dev b812767b8 / bundle 08924f46 = 166 / 160 / 151.
-const SERVER_TO_MODULE_LINES: usize = 60;
+const SERVER_TO_MODULE_LINES: usize = 52;
 
 /// The six numbers that say whether a module stands alone (the table is printed
 /// by `the_six_numbers`). Most are read from the source here; the last changes
@@ -1746,6 +1746,7 @@ fn types_on_the_old_creation_hook_may_only_fall() {
 /// number, and every asker may show it to its own readers.
 const NAMED_READS: &str = "
 appointments asks site.block
+appointments.contact contact: mobile local_date
 appointments.day bookings: id provider start_label end_label service service_id status name mobile tracking_code movable reminded reminder_stage reminder_why reminder_reason
 appointments.day day: date_label provider_label
 appointments.day moves: booking status
@@ -1753,13 +1754,16 @@ appointments.day providers: id name
 appointments.hours providers: id name dated_rules
 appointments.hours ranges: provider weekday start end
 appointments.hours week: same extra_openings inactive_with_hours
+appointments.seeded hours: any as_seeded providers
 appointments.slots free: provider_label any_provider nothing_free
 appointments.slots providers: id name title
 appointments.slots services: id name duration_min
 appointments.slots slots: start label
+appointments.to_approve bookings: id start_at mobile body
 appointments.unconfirmed day: bookings
 appointments.upcoming ahead: waiting
 appointments.upcoming bookings: id date day_label start_label service provider name status tracking_code
+appointments.written_hours ranges: weekday start end
 channels asks crm.contact
 charges.expenses expenses: id category title amount_rial spent_on reverses reversed
 charges.expenses sum: total_rial
@@ -1824,12 +1828,14 @@ work asks leads.one
 ///   wrote to be shown to search engines on every page. Its `tags` have the
 ///   name and content of a page's meta tag. No person.
 /// - `licenses.finder`: the name of a sector of trades. No person.
-const PERSONAL_FIELDS_GIVEN: [&str; 13] = [
+const PERSONAL_FIELDS_GIVEN: [&str; 15] = [
+    "appointments.contact contact: mobile local_date",
     "appointments.day bookings: id provider start_label end_label service service_id status name mobile tracking_code movable reminded reminder_stage reminder_why reminder_reason",
     "appointments.day providers: id name",
     "appointments.hours providers: id name dated_rules",
     "appointments.slots providers: id name title",
     "appointments.slots services: id name duration_min",
+    "appointments.to_approve bookings: id start_at mobile body",
     "appointments.upcoming bookings: id date day_label start_label service provider name status tracking_code",
     "charges.leases_ending leases: lease unit_label tenant_name until",
     "charges.month owing: lease unit unit_label tenant_name has_phone owed_rial reminded_at",
