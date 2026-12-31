@@ -71,6 +71,12 @@ By reading, on train/b2 `d9f7a3ec9`. **No query of crm or booking names another 
 
 ## Report
 
+**31 December, 13:35 UTC. m1's word on the hourly pass, `claude/appt-pass-1` a303de5f4: YES** (`claude/by-use-booking-hook`, `docs/handover/booking-pass-by-use.md`). 20 rounds of two passes at once while bookings are cancelled, moved, made and deleted; 90 passes dropped at a random moment; 10 times the database breaks: nobody told twice, nobody forgotten, no message without its stamp. A broken pass now keeps what it has sent; before it always lost everything. Three planted faults, all seen. m2 changes it once more (`row_fault`, groups of a hundred, failure per step), then m1 runs these rounds again.
+
+**`claude/crm-hooks-5` 3e9bec3d1:** the server's tests without the default features whole, and those that name crm with them: the only red is `boundary_ratchet`, numbers that fell. By use 0 differ in five scenarios on this head.
+
+**Batch 8 compiles with every feature;** `claude/batch-8`: writes outside the kernel 168 (dev 185). Its module tests are running.
+
 **31 December, 13:28 UTC. Batch 6 is FINAL: `claude/crm-booking-8` 55e0583f6, on dev a665a113a.** In it: `crm-reads-3` 74f3000ce (its 1 to 2 ms accepted by the founder), booking's record hook `appt-hook-1` 706a77b67, the test for columns `column-sources-1` 988e337f5. The note: v0.18.59.md, two lines.
 
 | Run | On | Result |
