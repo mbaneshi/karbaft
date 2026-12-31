@@ -8,7 +8,7 @@
 	import { CHARGES } from '../../messages';
 	import { listUpTo } from '../../../shop/data';
 	import { day, Earlier, message, money, monthLabel, monthOptions, NotKnown, rials, run, thisMonth } from '../../logic';
-	import { runOnce } from '../../once';
+	import { runOnce, tellEarlier } from '../../once';
 	import MoneyField from '../../MoneyField.svelte';
 
 	interface Line {
@@ -72,17 +72,18 @@
 		void load();
 	});
 
-	async function act(write: () => Promise<unknown>, close: () => void) {
+	async function act(write: () => Promise<unknown>, close: () => void, said = '') {
 		busy = true;
 		error = '';
 		try {
 			await write();
 			close();
+			if (said) toasts.show(said, 'success');
 			await load();
 		} catch (e) {
 			if (e instanceof Earlier) {
 				close();
-				toasts.show(message(e), 'info', 0);
+				tellEarlier();
 			} else error = message(e);
 			if (e instanceof Earlier || e instanceof NotKnown) void load(true);
 		} finally {
@@ -108,7 +109,7 @@
 			error = CHARGES.errors.date;
 			return;
 		}
-		void act(() => runOnce('charges.charge.add', lease, { lease, month, amount_rial: amount, title }), () => (adding = false));
+		void act(() => runOnce('charges.charge.add', lease, { lease, month, amount_rial: amount, title }), () => (adding = false), CHARGES.amountRecorded(money(amount)));
 	}
 </script>
 

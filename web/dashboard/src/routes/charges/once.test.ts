@@ -12,6 +12,7 @@ import * as commands from '$lib/api/commands';
 import * as entities from '$lib/api/entities';
 import { toasts } from '$lib/components';
 import { KIT } from '$lib/messages/kit';
+import { money } from './logic';
 import { CHARGES } from './messages';
 import Month from './+page.svelte';
 import Unit from './unit/[id]/+page.svelte';
@@ -196,6 +197,32 @@ describe('money is written once, whatever the line does', () => {
 		await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
 		await charge.open(); await charge.fill(); await save(charge.name);
 		expect(rows).toHaveLength(2);
+	});
+
+	for (const d of DIALOGS.slice(0, 3)) {
+		it(`${d.what}: "this one was not, enter it again" goes once the next is recorded, which is said`, async () => {
+			render(d.page);
+			line = ['answer lost'];
+			await d.open(); await d.fill(); await save(d.name); await close();
+			await d.open(); await d.fill(); await save(d.name);
+			await waitFor(() => expect(toasts.items.map((t) => t.text)).toEqual([KIT.earlier]));
+			await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+			await d.open(); await d.fill(); await save(d.name);
+			const amount = money(rows.at(-1)!.input.amount_rial as number);
+			await waitFor(() => expect(toasts.items).toHaveLength(1));
+			expect(toasts.items[0]).toMatchObject({ tone: 'success', text: d.name === 'charges.payment.record' ? CHARGES.recorded(amount) : CHARGES.amountRecorded(amount) });
+			expect(rows).toHaveLength(2);
+		});
+	}
+
+	it('a next try that is not recorded leaves the notice standing', async () => {
+		render(Month);
+		line = ['answer lost', undefined as never, 'refused'];
+		await pay(); await save('charges.payment.record');
+		await save('charges.payment.record');
+		await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+		await pay(); await save('charges.payment.record');
+		expect(toasts.items.map((t) => t.text)).toEqual([KIT.earlier]);
 	});
 
 	it('"again" with nothing kept from before (another tab had the id) is told too, never as recorded', async () => {

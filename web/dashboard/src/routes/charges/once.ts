@@ -1,4 +1,6 @@
 import { Problem } from '$lib/api';
+import { toasts } from '$lib/components';
+import { KIT } from '$lib/messages/kit';
 import { Earlier, NotKnown, requestId, run } from './logic';
 
 /** Kept in this browser, so a page or a tab opened anew still has it: the id and nothing else. */
@@ -27,6 +29,18 @@ function drop(key: string) {
 	} catch {
 		// nothing is kept there
 	}
+}
+
+let standing: number | undefined;
+/** «This one was not recorded, enter it again»: stands until closed by hand or until money is recorded. */
+export function tellEarlier() {
+	untell();
+	standing = toasts.show(KIT.earlier, 'info', 0);
+}
+/** After a write that was done it would ask for the same money once more. */
+function untell() {
+	if (standing !== undefined) toasts.dismiss(standing);
+	standing = undefined;
 }
 
 const refused = (e: unknown): e is Problem => e instanceof Problem && e.status >= 400 && e.status < 500 && e.status !== 408;
@@ -62,5 +76,6 @@ export async function runOnce<T extends { again?: boolean } | undefined>(name: s
 	}
 	drop(key);
 	if (got?.again) throw new Earlier();
+	untell();
 	return got;
 }
