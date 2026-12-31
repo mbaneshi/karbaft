@@ -14,18 +14,28 @@ const AHEAD: &str = "SELECT ... FROM appointments_booking b LEFT JOIN ...";
 
 | The same answers, in ms | 2,000 bookings | 20,000 bookings |
 |---|---|---|
-| before | 8 to 10 | 61 to 71 |
+| before | 8 to 11 | 61 to 90 |
 | with `Find`, without SQL (appt-1) | 16 to 20 | 179 to 215 |
-| **now** | 7 to 10 | 62 to 80 |
+| **now** | 8 to 15 | 67 to 86 |
 
-**What holds it, by itself, at every build** (`crates/core/tests/debt_guard.rs`):
+**What holds it, by itself, at every build** (`crates/core/tests/debt_guard.rs`; the reader G tried 29 texts on it, the nine that slipped through are tests now):
 
-- a file without its "Why SQL" line, a text put together at run time, a word that writes, or a table the module has not declared: red
+- a file without its "Why SQL" line: red. The line gives a measured number or names what `Find` can't say, and a reader accepts it
+- a query that takes anything but one whole text of its own file: red
+- a text that is not one single `SELECT`, or that names a table the module has not declared: red
 - its function takes a `Read`, which is thrown away at the end and never saved; a write can't call it
-- two tests: real bookings with today's answers, and a broken row, which is an error where it is asked for and never a wrong line in the list
 
-**The numbers from now on:** SQL that writes outside the kernel, 204 lines, may only fall, to 0. SQL that reads in the allowed folders, 2 queries, is reported. All other raw queries, 322 -> 317, may only fall.
+**What is not quite as before:** a place stored broken (not JSON) made the whole list an error; now only where a booking in question names it. Everything else that is missing or gone reads as empty, as before, and tests hold that.
 
-**The next one that would need it:** the hourly pass of booking. Without SQL it gives the same answers but is slower (49 -> 66 ms with 600 bookings, about 470 -> 720 ms with 6,000), and one of its reads has an OR. It runs inside a write, so its form in the folder has to be settled first; until then it waits (`claude/appt-5b`).
+**The numbers from now on:**
+
+| | Before | Now | From here |
+|---|---|---|---|
+| SQL that writes outside the kernel, lines | not counted | 204 | only down, to 0 |
+| other raw queries of the modules | 322 | 317 | only down |
+| texts in the allowed folders | 0 | 3 | up only with a reason and a reader's yes |
+| lines only SQLite understands, outside and in the folders | 431 + 0 | 423 + 20 | the sum went up by 12: the names now come by a join, in two texts |
+
+**Next, and prepared the same way:** the hourly pass of booking. It reads its candidates here first, then opens the write and checks each one again.
 
 **The question to you:** may the other modules follow this form?

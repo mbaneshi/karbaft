@@ -9,16 +9,12 @@
 //! and does not notice it otherwise. A service, provider or place that is gone
 //! leaves its part empty.
 
-use karb_core::sdk::{CommandError, Read, anyhow, sqlx};
+use karb_core::sdk::{CommandError, Read, Value, anyhow, sqlx};
 
 /// Still ahead at the second `?1`, soonest first.
 const AHEAD: &str = "
-SELECT b.id, b.updated_at,
-       json_extract(b.data, '$.local_date'), json_extract(b.data, '$.start_at'),
-       json_extract(b.data, '$.status'), json_extract(b.data, '$.tracking_code'),
-       json_extract(b.data, '$.name'), json_extract(b.data, '$.mobile'),
-       json_extract(s.data, '$.name'), json_extract(p.data, '$.name'),
-       json_extract(l.data, '$.timezone')
+SELECT b.id, b.data, b.updated_at, json_extract(s.data, '$.name'),
+       json_extract(p.data, '$.name'), json_extract(l.data, '$.timezone')
 FROM appointments_booking b
 LEFT JOIN appointments_service s ON s.id = json_extract(b.data, '$.service')
 LEFT JOIN appointments_provider p ON p.id = json_extract(b.data, '$.provider')
@@ -32,12 +28,8 @@ LIMIT ?3";
 
 /// Over at the second `?1`, newest first.
 const PAST: &str = "
-SELECT b.id, b.updated_at,
-       json_extract(b.data, '$.local_date'), json_extract(b.data, '$.start_at'),
-       json_extract(b.data, '$.status'), json_extract(b.data, '$.tracking_code'),
-       json_extract(b.data, '$.name'), json_extract(b.data, '$.mobile'),
-       json_extract(s.data, '$.name'), json_extract(p.data, '$.name'),
-       json_extract(l.data, '$.timezone')
+SELECT b.id, b.data, b.updated_at, json_extract(s.data, '$.name'),
+       json_extract(p.data, '$.name'), json_extract(l.data, '$.timezone')
 FROM appointments_booking b
 LEFT JOIN appointments_service s ON s.id = json_extract(b.data, '$.service')
 LEFT JOIN appointments_provider p ON p.id = json_extract(b.data, '$.provider')
@@ -55,19 +47,15 @@ SELECT COUNT(*) FROM appointments_booking
 WHERE unixepoch(json_extract(data, '$.end_at')) >= ?1
   AND json_extract(data, '$.status') = 'pending_approval'";
 
-/// One booking of the list, as stored.
+/// One booking of the list.
 pub(crate) struct Listed {
     pub id: String,
+    pub data: Value,
     pub updated_at: String,
-    pub local_date: String,
-    pub start_at: String,
-    pub status: String,
-    pub tracking_code: String,
-    pub name: String,
-    pub mobile: String,
+    /// The names of its service and provider and its place's zone; empty when
+    /// one is gone or has none.
     pub service: String,
     pub provider: String,
-    /// The place's zone; empty when it names none.
     pub zone: String,
 }
 
@@ -81,29 +69,28 @@ pub(crate) async fn listed(
     limit: u32,
 ) -> Result<Vec<Listed>, CommandError> {
     type Text = Option<String>;
-    #[rustfmt::skip]
-    type Row = (String, String, Text, Text, Text, Text, Text, Text, Text, Text, Text);
-    let rows: Vec<Row> = sqlx::query_as(if past { PAST } else { AHEAD })
-        .bind(now)
-        .bind(live)
-        .bind(limit)
+    type Row = (String, String, String, Text, Text, Text);
+    let list = if past {
+        sqlx::query_as(PAST)
+    } else {
+        sqlx::query_as(AHEAD)
+    };
+    let list = list.bind(now).bind(live).bind(limit);
+    let rows: Vec<Row> = list
         .fetch_all(read.conn())
         .await
         .map_err(anyhow::Error::from)?;
-    let listed = |r: Row| Listed {
-        id: r.0,
-        updated_at: r.1,
-        local_date: r.2.unwrap_or_default(),
-        start_at: r.3.unwrap_or_default(),
-        status: r.4.unwrap_or_default(),
-        tracking_code: r.5.unwrap_or_default(),
-        name: r.6.unwrap_or_default(),
-        mobile: r.7.unwrap_or_default(),
-        service: r.8.unwrap_or_default(),
-        provider: r.9.unwrap_or_default(),
-        zone: r.10.unwrap_or_default(),
+    let listed = |(id, data, updated_at, service, provider, zone): Row| {
+        Ok(Listed {
+            id,
+            data: serde_json::from_str(&data).map_err(anyhow::Error::from)?,
+            updated_at,
+            service: service.unwrap_or_default(),
+            provider: provider.unwrap_or_default(),
+            zone: zone.unwrap_or_default(),
+        })
     };
-    Ok(rows.into_iter().map(listed).collect())
+    rows.into_iter().map(listed).collect()
 }
 
 /// How many bookings still ahead at `now` wait for a confirmation.

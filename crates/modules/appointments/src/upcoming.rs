@@ -85,26 +85,29 @@ impl Command for Upcoming {
         let site = zone_in(read.conn()).await?;
 
         let shown = |b: Listed| {
+            let g = |k: &str| b.data[k].as_str().unwrap_or_default().to_owned();
             let zone = b.zone.parse::<Tz>().unwrap_or(site);
+            let date = g("local_date");
+            let mobile = g("mobile");
             UpcomingBooking {
-                id: b.id,
-                day_label: NaiveDate::parse_from_str(&b.local_date, "%Y-%m-%d")
+                day_label: NaiveDate::parse_from_str(&date, "%Y-%m-%d")
                     .map(day_label)
                     .unwrap_or_default(),
-                start_label: DateTime::parse_from_rfc3339(&b.start_at)
+                start_label: DateTime::parse_from_rfc3339(&g("start_at"))
                     .map(|t| persian_digits(&t.with_timezone(&zone).format("%H:%M").to_string()))
                     .unwrap_or_default(),
-                date: b.local_date,
-                service: b.service,
-                provider: b.provider,
+                date,
                 name: if redact {
                     "بیمار".to_owned()
                 } else {
-                    b.name
+                    g("name")
                 },
-                mobile: if redact { mask(&b.mobile) } else { b.mobile },
-                status: b.status,
-                tracking_code: b.tracking_code,
+                mobile: if redact { mask(&mobile) } else { mobile },
+                status: g("status"),
+                tracking_code: g("tracking_code"),
+                id: b.id,
+                service: b.service,
+                provider: b.provider,
                 updated_at: b.updated_at,
             }
         };

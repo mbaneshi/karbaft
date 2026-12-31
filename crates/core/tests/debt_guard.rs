@@ -33,15 +33,18 @@ use std::path::{Path, PathBuf};
 /// shape is known outside its owner.
 /// By this definition: v0.18.35 / dev b812767b8 / bundle 08924f46 = 346 / 389 / 387.
 const MODULE_RAW_QUERIES: usize = 317;
-/// Queries in the modules' `src/sql` folders, and their lines only SQLite
-/// understands: the reads of a module's own tables that stay SQL because
-/// `Find` can't say them or makes them slower (the founder, 31 December 2026).
-/// Printed, not held: what a move to another database would have to translate.
+/// The texts of SQL in the modules' `src/sql` folders: the reads of a module's
+/// own tables that stay SQL because `Find` can't say them or makes them slower
+/// (the founder, 31 December 2026). What a move to another database would have
+/// to translate. It may rise, with its `Raises:` line, when a reader has
+/// accepted the new file's reason.
 /// `MODULE_RAW_QUERIES`, `MODULE_CONNECTIONS_TAKEN` and
 /// `MODULE_SQLITE_ONLY_QUERIES` leave these folders out; before that day there
 /// were none, so their older columns stand. A read that moves into a folder
-/// makes those three fall and these rise: that is no gain by itself.
-const SQL_READS_IN_THE_FOLDERS: (usize, usize) = (2, 26);
+/// makes those fall and this rise: that is no gain by itself.
+const SQL_TEXTS_IN_THE_FOLDERS: usize = 3;
+/// The lines of those texts that only SQLite understands.
+const SQLITE_ONLY_LINES_IN_THE_FOLDERS: usize = 20;
 /// Lines outside the kernel, tests apart, whose SQL writes (`INSERT`,
 /// `REPLACE`, `UPDATE x`, `DELETE FROM`). Every write is to go through the
 /// kernel, with its event, its stamp and its right: this number goes to 0.
@@ -364,19 +367,94 @@ fn declared_tables(dir: &Path) -> BTreeSet<String> {
     out
 }
 
-/// What is wrong with a file of a module's `src/sql`, by the rules in the
-/// founder's line for data.
-fn faults_of_sql_file(text: &str, declared: &BTreeSet<String>) -> Vec<String> {
+/// The `const NAME: &str = "...";` of `code`: each name with its text. A text
+/// that is not one whole literal (`concat!`, `include_str!`) is left out.
+fn texts_of_sql(code: &str) -> Vec<(String, String)> {
+    let one = |rest: &str| {
+        let (name, rest) = rest.split_once(':')?;
+        let rest = rest.trim_start().strip_prefix("&str")?.trim_start();
+        let rest = rest.strip_prefix('=')?.trim_start().strip_prefix('"')?;
+        let (text, after) = rest.split_once('"')?;
+        let whole = after.trim_start().starts_with(';') && !text.contains('\\');
+        whole.then(|| (name.trim().to_owned(), text.to_owned()))
+    };
+    code.split("const ").skip(1).filter_map(one).collect()
+}
+
+/// The names after `FROM` and `JOIN` in `sql`, and after each comma of that
+/// part. A name in quotes, with its schema or behind a comment comes back as
+/// something no module declares.
+fn tables_named(sql: &str) -> Vec<String> {
+    const ENDS: [&str; 9] = [
+        "WHERE",
+        "GROUP",
+        "ORDER",
+        "HAVING",
+        "LIMIT",
+        "WINDOW",
+        "UNION",
+        "EXCEPT",
+        "INTERSECT",
+    ];
+    let word = |c: char| c.is_alphanumeric() || c == '_' || c == '.';
     let mut out = Vec::new();
-    let code = lex(text, true);
-    let has_a_query = code.contains("sqlx::query");
-    if has_a_query && !text.lines().any(|l| l.starts_with("//! Why SQL: ")) {
-        out.push("no line that begins with `//! Why SQL: `".to_owned());
-    }
-    for word in ["format!", "AssertSqlSafe", "push_str", "QueryBuilder"] {
-        if code.contains(word) {
-            out.push(format!("`{word}`: the text of a query is fixed"));
+    // How deep in brackets we are, and at which depths a FROM is open.
+    let (mut depth, mut open, mut awaited) = (0, Vec::new(), false);
+    let mut rest = sql;
+    while let Some(first) = rest.chars().next() {
+        let len = match first {
+            '\'' => rest[1..].find('\'').map_or(rest.len(), |at| at + 2),
+            c if word(c) => rest.find(|c| !word(c)).unwrap_or(rest.len()),
+            c => c.len_utf8(),
+        };
+        let token;
+        (token, rest) = rest.split_at(len);
+        if token.trim().is_empty() {
+            continue;
         }
+        match token {
+            "(" => {
+                depth += 1;
+                if awaited {
+                    open.push(depth);
+                }
+            }
+            ")" => {
+                open.retain(|at| *at < depth);
+                depth -= 1;
+            }
+            "SELECT" if awaited => {
+                open.pop();
+                awaited = false;
+            }
+            name if awaited => {
+                out.push(name.to_owned());
+                awaited = false;
+            }
+            "FROM" => {
+                open.push(depth);
+                awaited = true;
+            }
+            "JOIN" => awaited = true,
+            "," if open.last() == Some(&depth) => awaited = true,
+            end if ENDS.contains(&end) && open.last() == Some(&depth) => {
+                open.pop();
+            }
+            _ => {}
+        }
+    }
+    out
+}
+
+/// What is wrong with a file of a module's `src/sql`, by the rules in the
+/// founder's line for data (the last three are the reader G's).
+fn faults_of_sql_file(source: &str, declared: &BTreeSet<String>) -> Vec<String> {
+    let mut out = Vec::new();
+    let code = lex(source, true);
+    let texts = texts_of_sql(&code);
+    let asks = code.contains("sqlx::") || !texts.is_empty();
+    if asks && !source.lines().any(|l| l.starts_with("//! Why SQL: ")) {
+        out.push("no line that begins with `//! Why SQL: `".to_owned());
     }
     for word in ["SqliteConnection", "SqlitePool", "Tx"] {
         let mut names = code.split(|c: char| !c.is_alphanumeric() && c != '_');
@@ -384,26 +462,51 @@ fn faults_of_sql_file(text: &str, declared: &BTreeSet<String>) -> Vec<String> {
             out.push(format!("`{word}`: a function here takes a `Read`"));
         }
     }
-    for line in code.lines() {
-        let changes = ["CREATE ", "DROP ", "ALTER ", "PRAGMA", "ATTACH "];
-        if writes(line) || changes.iter().any(|key| line.contains(key)) {
-            out.push(format!("it may only read: {}", line.trim()));
+    // 1. A query takes the name of one whole text of this file.
+    for call in code.split("sqlx::").skip(1) {
+        let named = call.starts_with("query").then(|| call.split_once('('));
+        let given = named.flatten().and_then(|(_, rest)| rest.split_once(')'));
+        let given = given.map_or("", |(name, _)| name.trim());
+        if !texts.iter().any(|(name, _)| name == given) {
+            let call: String = call.chars().take(40).collect();
+            out.push(format!(
+                "`sqlx::{call}`: a query takes one whole `const` text of its own file"
+            ));
         }
-        for key in READING {
-            for (at, _) in line.match_indices(key) {
-                let rest = &line[at + key.len()..];
-                let name: String = rest
-                    .chars()
-                    .take_while(|c| c.is_alphanumeric() || *c == '_')
-                    .collect();
-                // `FROM (SELECT ...`: the inner table is looked at by itself.
-                if !rest.starts_with('(') && !declared.contains(&name) {
-                    out.push(format!("{name:?} is not a table this module declares"));
-                }
+    }
+    let known: BTreeSet<String> = declared.iter().map(|t| t.to_uppercase()).collect();
+    for (name, text) in &texts {
+        let words: Vec<&str> = text.split_whitespace().collect();
+        let sql = words.join(" ").to_uppercase();
+        // 2. One SELECT.
+        if !sql.starts_with("SELECT ") || sql.contains(';') {
+            out.push(format!("{name}: it is one SELECT, without `;`"));
+        }
+        // 3. Only the module's own declared tables.
+        for table in tables_named(&sql) {
+            if !known.contains(&table) {
+                out.push(format!(
+                    "{name}: {table} is not a table this module declares"
+                ));
             }
         }
     }
     out
+}
+
+/// The files of the modules' `src/sql`, each with its module's folder.
+fn sql_files() -> Vec<(PathBuf, PathBuf)> {
+    let mut out = Vec::new();
+    for dir in module_dirs() {
+        let files = src_files(&dir).into_iter().filter(|f| in_the_sql_folder(f));
+        out.extend(files.map(|file| (dir.clone(), file)));
+    }
+    out
+}
+
+fn sql_texts_in_the_folders() -> usize {
+    let texts = |file: &Path| texts_of_sql(&lex(&read(file), true)).len();
+    sql_files().iter().map(|(_, file)| texts(file)).sum()
 }
 
 fn module_connections_taken() -> usize {
@@ -829,27 +932,29 @@ fn sql_that_writes_outside_the_kernel_may_only_fall() {
     );
 }
 
-/// Printed, not held, as `calls_that_take_a_connection_are_printed`.
 #[test]
-fn the_reads_that_stay_sql_are_printed() {
-    use std::io::Write;
-    let _ = writeln!(
-        std::io::stderr(),
-        "the modules' src/sql, queries and SQLite-only lines: {:?} \
-         ({SQL_READS_IN_THE_FOLDERS:?} when last written)",
-        (module_queries(true), module_sqlite_only_queries(true))
+fn the_reads_that_stay_sql_are_counted() {
+    let instead = "read with records(); where `Find` can't say it, or says it slower, write the reason, raise the number and give the commit its `Raises:` line";
+    hold(
+        "texts of SQL in the modules' src/sql",
+        sql_texts_in_the_folders(),
+        SQL_TEXTS_IN_THE_FOLDERS,
+        instead,
+    );
+    hold(
+        "SQLite-only lines in the modules' src/sql",
+        module_sqlite_only_queries(true),
+        SQLITE_ONLY_LINES_IN_THE_FOLDERS,
+        instead,
     );
 }
 
 #[test]
 fn a_modules_sql_folder_only_reads_its_own_declared_tables() {
     let mut faults = Vec::new();
-    for dir in module_dirs() {
-        let declared = declared_tables(&dir);
-        for file in src_files(&dir).iter().filter(|f| in_the_sql_folder(f)) {
-            for fault in faults_of_sql_file(&read(file), &declared) {
-                faults.push(format!("{}: {fault}", file.display()));
-            }
+    for (dir, file) in sql_files() {
+        for fault in faults_of_sql_file(&read(&file), &declared_tables(&dir)) {
+            faults.push(format!("{}: {fault}", file.display()));
         }
     }
     assert!(faults.is_empty(), "{}", faults.join("\n"));
@@ -857,24 +962,64 @@ fn a_modules_sql_folder_only_reads_its_own_declared_tables() {
 
 #[test]
 fn a_fault_in_a_sql_folder_is_seen() {
-    let declared = BTreeSet::from(["shop_order".to_owned()]);
-    let faults = |code: &str| faults_of_sql_file(code, &declared).len();
+    let declared = BTreeSet::from(["shop_order".to_owned(), "shop_item".to_owned()]);
     let why = "//! Why SQL: a sum.\n";
-    let good =
-        "const A: &str = \"SELECT 1 FROM shop_order\"; fn a(r: &mut Read) { sqlx::query(A); }";
-    assert_eq!(faults(&format!("{why}{good}")), 0);
-    assert_eq!(faults(good), 1, "no reason");
+    let asked = |text: &str| {
+        format!("{why}const A: &str = \"{text}\"; fn a(r: &mut Read) {{ sqlx::query(A); }}")
+    };
+    let faults = |code: &str| faults_of_sql_file(code, &declared);
+
+    for good in [
+        "SELECT 1 FROM shop_order",
+        "\nselect a, b\nfrom shop_order o, shop_item i\nwhere o.x in (1, 2) order by a, b",
+        "SELECT 1 FROM shop_order o LEFT JOIN shop_item i ON i.id = coalesce(o.a, o.b)",
+        "SELECT n, 'a, FROM x' FROM (SELECT count(*) n FROM shop_order) LIMIT 1, 2",
+    ] {
+        assert_eq!(faults(&asked(good)), [""; 0], "{good}");
+    }
     for bad in [
-        "const A: &str = \"SELECT 1 FROM shop_seen\";",
-        "const A: &str = \"SELECT 1 FROM shop_order o JOIN crm_deal d\";",
-        "const A: &str = \"UPDATE shop_order SET data = ''\";",
-        "const A: &str = \"DELETE FROM shop_order\";",
-        "const A: &str = \"PRAGMA query_only = 0\";",
-        "fn a() { format!(\"SELECT {x}\"); }",
+        // Another table, however it is written.
+        "SELECT 1 FROM shop_seen",
+        "SELECT 1 FROM shop_order o JOIN crm_deal d",
+        "SELECT 1 FROM shop_order o, crm_deal d",
+        "SELECT 1 FROM (shop_order o, crm_deal d)",
+        "SELECT 1 FROM\n  crm_deal",
+        "select 1 from crm_deal",
+        "SELECT 1 FROM shop_order WHERE x IN (SELECT id FROM crm_deal)",
+        "SELECT 1 FROM shop_order UNION SELECT 1 FROM shop_item, crm_deal",
+        "SELECT 1 FROM main.shop_order",
+        "SELECT 1 FROM /* own */ crm_deal",
+        // Anything that is not one read.
+        "INSERT\nINTO shop_order VALUES (1)",
+        "UPDATE\nshop_order SET data = ''",
+        "UPDATE OR REPLACE shop_order SET data = ''",
+        "update shop_order set data = ''",
+        "DELETE FROM shop_order",
+        "COMMIT",
+        "VACUUM",
+        "REINDEX",
+        "PRAGMA query_only = 0",
+        "SELECT 1 FROM shop_order; DELETE FROM shop_order",
+    ] {
+        assert_ne!(faults(&asked(bad)), [""; 0], "{bad}");
+    }
+    let good = asked("SELECT 1 FROM shop_order");
+    assert_eq!(faults(good.strip_prefix(why).unwrap()).len(), 1);
+    for bad in [
+        // A text from elsewhere, or one that is put together.
+        "fn a(r: &mut Read) { sqlx::query(super::other::A); }",
+        "fn a(r: &mut Read, text: &'static str) { sqlx::query(text); }",
+        "fn a(r: &mut Read) { sqlx::query(\"SELECT 1 FROM shop_order\"); }",
+        "fn a(r: &mut Read) { sqlx::query(AssertSqlSafe(format!(\"SELECT {x}\"))); }",
+        "const A: &str = include_str!(\"a.sql\"); fn a() { sqlx::query(A); }",
+        "const A: &str = concat!(\"DEL\", \"ETE FROM shop_order\"); fn a() { sqlx::query(A); }",
+        "use karb_core::sdk::sqlx::query; fn a(text: &'static str) { query(text); }",
+        "fn a() { sqlx::raw_sql(A); }",
+        // A handle that could write.
         "fn a(c: &mut SqliteConnection) {}",
         "fn a(tx: &mut Tx) {}",
     ] {
-        assert!(faults(bad) >= 1, "{bad}");
+        assert_ne!(faults(&format!("{why}{bad}")), [""; 0], "{bad}");
     }
 }
 

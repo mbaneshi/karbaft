@@ -124,3 +124,33 @@ async fn a_broken_row_is_an_error_where_it_is_named_and_nothing_elsewhere() {
     assert!(c.ask(json!({})).await.is_err());
     assert_eq!(c.ids(json!({"past": true})).await, [first]);
 }
+
+/// A service, a doctor and a place that are gone leave their part empty; so do
+/// a place without a zone and a booking's own field that is not a text.
+#[tokio::test]
+async fn what_is_missing_reads_as_empty() {
+    let c = clinic().await;
+    let coming = ("2026-12-17T08:00:00.000Z", "2026-12-17T08:30:00.000Z");
+    c.book(0, coming.0, coming.1, "booked").await;
+    let change = async |sql: &'static str| {
+        sqlx::query(sql).execute(c.site.pool()).await.unwrap();
+        c.ask(json!({})).await.unwrap()["bookings"][0].clone()
+    };
+    let row =
+        change("UPDATE appointments_location SET data = json_remove(data, '$.timezone')").await;
+    assert_eq!(row["start_label"], "۱۱:۳۰");
+    let row = change("DELETE FROM appointments_location").await;
+    assert_eq!(row["start_label"], "۱۱:۳۰");
+    let row = change("DELETE FROM appointments_provider").await;
+    assert_eq!(
+        (&row["provider"], &row["service"]),
+        (&json!(""), &json!("ویزیت"))
+    );
+    let row = change("DELETE FROM appointments_service").await;
+    assert_eq!(row["service"], "");
+    let row = change("UPDATE appointments_booking SET data = json_set(data, '$.name', 7)").await;
+    assert_eq!(
+        (&row["name"], &row["status"]),
+        (&json!(""), &json!("booked"))
+    );
+}
