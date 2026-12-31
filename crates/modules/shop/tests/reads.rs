@@ -68,9 +68,14 @@ async fn accepted(st: &Store, n: u8) -> (String, String) {
             .await
             .unwrap();
     let id = out["id"].as_str().unwrap().to_owned();
-    act(st, "shop_order.set_state", &id, json!({"state": "confirmed"}))
-        .await
-        .unwrap();
+    act(
+        st,
+        "shop_order.set_state",
+        &id,
+        json!({"state": "confirmed"}),
+    )
+    .await
+    .unwrap();
     (id, token)
 }
 
@@ -85,9 +90,13 @@ async fn act(st: &Store, command: &str, id: &str, mut input: Value) -> Result<Va
 async fn claim(st: &Store, token: &str, digits: &str) -> String {
     let visitor = st.s.visitor();
     let data = json!({"page": format!("orders/{token}"), "digits": digits});
-    st.s.run_as(&visitor, "shop_payment_claim.intake", json!({ "data": data }))
-        .await
-        .unwrap()["id"]
+    st.s.run_as(
+        &visitor,
+        "shop_payment_claim.intake",
+        json!({ "data": data }),
+    )
+    .await
+    .unwrap()["id"]
         .as_str()
         .unwrap()
         .to_owned()
@@ -114,17 +123,15 @@ fn is_broken(e: CommandError) {
 async fn the_attribute_check_reads_the_category_by_its_id() {
     let st = store().await;
     let check = |id: &str| json!({"category": id, "attributes": []});
-    let out = st
-        .s
-        .run("shop.product.check", check(&st.category))
-        .await
-        .unwrap();
+    let out =
+        st.s.run("shop.product.check", check(&st.category))
+            .await
+            .unwrap();
     assert_eq!(out["errors"], json!([]));
-    let e = st
-        .s
-        .run("shop.product.check", check("nothing"))
-        .await
-        .unwrap_err();
+    let e =
+        st.s.run("shop.product.check", check("nothing"))
+            .await
+            .unwrap_err();
     assert!(
         matches!(&e, CommandError::NotFound(w) if w == "category nothing"),
         "{e:?}"
