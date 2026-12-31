@@ -29,7 +29,7 @@ Measured in a test, on no server and no customer data: a fresh site, every pack 
 
 Golden pages (`not_found`, `home`, `page`, `every_block`, `showcase-home`): 5 to 168 KiB; one address in them has no stored file.
 
-What this says: our heaviest page is 478 KiB, so 1 MiB is about twice it. What it does not say: how heavy a page with many real photos gets, or how long 1 MiB takes on an Iranian phone line; no video is in our content. The number stays a proposal.
+What this says: our heaviest page is 478 KiB, so 1 MiB is about twice it. A page with many photos was measured too, with invented photographs: the full gallery below. What is not measured: how long 1 MiB takes on an Iranian phone line, and no video is in our content. The number stays a proposal.
 
 ## The heaviest honest page: a full gallery
 **A gallery of 24 photos, the most the block allows, passes 1 MiB.** Invented photographs (2400x1800, smooth colour with grain), stored through `put_small` as media, the path packs use. The rendered page was shown to Chromium at 390x844 with its stored copies served to it, and the requests counted: before any scroll ("at once"), then after scrolling to the end ("whole"). No server. HTML, CSS, script and font add 147 KiB to each picture figure.
