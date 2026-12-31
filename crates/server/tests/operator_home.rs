@@ -265,7 +265,6 @@ async fn a_person_without_the_permissions_reads_none_of_the_home() {
     a_host_report(&t).await;
     a_proposal(&t).await;
     a_site_request(&t).await;
-    let app = &t.control_room;
 
     // Signed out, each of the four asks for a session first.
     for uri in ROUTES {
