@@ -2,6 +2,45 @@
 
 What the session F (reader of kernel and architecture) answered, newest first. An answer is a reading, not an approval of a merge by the founder. In a block, M = seen in the code or the page, J = judgement; F ran no tests unless it says so.
 
+## 2026-12-31 05:34 UTC · The theme and header values by a named read; published is already allowed; what stays of forms and action
+
+About: `22c348271`, `fb646ae89`, `claude/tender-tesla-k25k7k-assistant-door`
+
+```text
+برای ۵، contract-file، engine-spec، r1 و mcp · M = در کد دیدم، J = نظر
+
+۱. تنظیم‌های سربرگ و تم: هیچ‌کدام به karb-tree نروند. karb-public مقدار را با یک named read می‌پرسد.
+   چرا نه karb-tree: SettingsGroup در core است و Country ِ core را می‌خواهد (M). نوع اگر زیرِ core برود، karb-pages دیگر
+   نمی‌تواند آن را برایش پیاده کند (قاعدهٔ Rust)، و core باید دوباره تم را بشناسد.
+   شکل:
+      karb-theme    خودِ ThemeSettings با derive، scales، fonts، look_css و upgrade_value: خالص است و همان‌جا جا دارد.
+      karb-pages    گروهِ تنظیم: یک پوستهٔ نازک دورِ همان نوع، با SettingsGroup و check. ذخیره و ویرایش هم اینجا.
+                    HeaderSettings همان‌جا که هست می‌ماند؛ 22c348271 درست است.
+      karb-public   یک بار در هر صفحه pages.look را از kernel می‌پرسد: {theme, header.stay}. تم را با karb-theme می‌خواند.
+                    پیش‌نویسِ تم در preview همان نوع است و پرسیدن نمی‌خواهد.
+   این صدا زدنِ برنامهٔ دیگر نیست: از kernel و با نام می‌پرسد. نامِ عمومیِ تازه در kernel هم نمی‌خواهد.
+   شرط‌ها: · schema و مقدارِ ذخیره‌شدهٔ «theme» پیش و پس بایت‌به‌بایت یکی (پوسته نباید عنوانِ schema را عوض کند)
+           · خوانده نشد یا karb-pages نبود: پیش‌فرض، با همان warning ِ امروز
+           · در همان snapshot ِ صفحه خوانده شود. هزینه‌اش روی صفحهٔ عمومی را نسنجیده‌ام؛ r1 یک بار بسنجد.
+   گامِ contract-file: بعد از karb-base، بردنِ نوعِ تم به karb-theme (فقط جابه‌جایی)، سپس پوسته. اگر Read::ask از karb-public
+   نشد، همان‌جا بایستد و بنویسد.
+
+۲. published: عمومی بماند، و از بنیان‌گذار نپرسید: بله‌اش را داده. در kernel-closed-list.md، ردیفِ MCP، با همین نام هست
+   (db.agent().published). ماژول هم لازمش دارد: modules/mcp/src/lib.rs خطِ ۲۸۸ صدایش می‌زند (M).
+
+۳. forms.rs و action.rs. عددها از صفحهٔ cell-spec است، من نشمرده‌ام:
+   می‌ماند، server، حدودِ ۶۲۵:
+      RateLimiter و آزمون‌هایش، حدودِ ۲۵۰، و ClientKey، حدودِ ۴۵: ورود، MCP و bot هم به آن تکیه دارند (M). فایلِ خودش.
+      راهِ نوشتنِ بازدیدکننده (run، Outcome، کلیدِ نشانی)، حدودِ ۳۳۰: مرزِ امنیتی است و یک جا باید باشد.
+   می‌رود، بقیه:
+      جمله‌های خطای فیلد       karb-words، بعد از دستهٔ ۳. cell-spec بردارد.
+      سؤال‌های فرم              karb-tree
+      submit و صفحه‌های اعلان   karb-public می‌کشد؛ صدا زدنِ run در server می‌ماند
+      BUYER و SAYS_WHERE_FROM   نامِ shop و lead در server نماند: خودِ ماژول اعلام کند. اعلامش نامِ تازه می‌خواهد؛ طرحش
+                                را با ردیفِ Booking می‌دهم. تا آن روز «رفتنی، منتظرِ در» بشمارید.
+   یکی کردنِ دو limiter: نه حالا. رفتار عوض می‌شود.
+```
+
 ## 2026-12-31 05:29 UTC · Notices: three files stay by name; the bank's callback gets no door
 
 About: `docs/handover/rows-notices-wallet.md` at `f4dab2d2c`; `pay.rs`, `payment.rs`, `inbox.rs`, `notify.rs` on dev
