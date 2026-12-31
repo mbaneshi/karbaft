@@ -40,7 +40,7 @@ The numbers below are the starting numbers, counted on `dev` `67052936f`: the fi
 | Page builder and look | a shared program | 18,564 | 84 | 235 |
 | Visitor numbers | a shared program | 2,935 | 2 | 11 |
 | Members and plans | a shared program | 3,297 | 45 | 16 |
-| Sign-in and staff | a shared program | 2,205 | 39 | 49 |
+| Sign-in and staff | a shared program | 2,193 | 39 | 49 |
 | Files | a shared program | 4,233 | 29 | 26 |
 | Languages | a shared program | 2,369 | 34 | 71 |
 | Notices and inbox | a shared program | 678 | 13 | 21 |
@@ -48,7 +48,7 @@ The numbers below are the starting numbers, counted on `dev` `67052936f`: the fi
 | Packs and samples | a tool beside the server | 5,741 | 35 | 39 |
 | Dashboard shell | a shared program | 5,820 | 63 | 17 |
 | Stays: server | the program that starts, listens and hands out | 8,510 | – | – |
-| Stays: kernel | the eleven parts and what they stand on | 23,007 | – | – |
+| Stays: kernel | the eleven parts and what they stand on | 23,033 | – | – |
 | Stays: look, pure | `karb-look`, a library under the kernel | 258 | – | – |
 
 ## Order of the moves
