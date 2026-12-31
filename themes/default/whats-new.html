@@ -3,6 +3,6 @@
 {% block content %}
 <h1>تازه‌ها</h1>
 <p class="muted">آنچه در هر نسخه‌ی {{ brand.local }} تغییر کرده، از تازه‌ترین نسخه.</p>
-{% for r in releases %}<article class="prose block" id="v{{ r.version }}"><h2>نسخه {{ r.version|fa_digits }}</h2>{{ r.body|markdown }}</article>
+{% for r in data.releases %}<article class="prose block" id="v{{ r.version }}"><h2>نسخه {{ r.version|fa_digits }}</h2>{{ r.body|markdown }}</article>
 {% endfor %}
 {% endblock %}

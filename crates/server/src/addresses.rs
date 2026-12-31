@@ -1,6 +1,7 @@
 //! Mounts the modules' addresses; names no module. Before a handler runs, in
 //! this order: signed in (a person's address), module on, right.
 
+use crate::analytics::Visit;
 use crate::api::auth::CurrentUser;
 use crate::app::AppState;
 use crate::app_mounts::none_match;
@@ -9,7 +10,7 @@ use crate::forms::too_many;
 use crate::limiter::ClientKey;
 use crate::module_pages::{on_this_site, see};
 use crate::problem::Problem;
-use crate::public::{base_ctx, not_found, server_error};
+use crate::public::{base_ctx, counted, not_found, server_error};
 use axum::{
     Json, Router,
     body::Body,
@@ -314,6 +315,11 @@ async fn serve(state: AppState, module: &str, at: &Declared, request: Request) -
             let page = context! { path };
             let ctx = context! { site, theme, data, page, sent => false };
             match state.renderer.render(template, ctx) {
+                // A page anyone may open counts as one of the site's pages.
+                Ok(html) if at.who == Who::Anyone => {
+                    let Ok(visit) = Visit::from_request_parts(&mut parts, &state).await;
+                    counted(&state, &visit, (status, Html(html)).into_response())
+                }
                 Ok(html) => (status, Html(html)).into_response(),
                 Err(e) => server_error(&state, template, &e),
             }

@@ -171,7 +171,7 @@ async fn visitors_writing_on_a_get_and_leaving_the_site_are_listed() {
     let (pages, texts): (Vec<_>, Vec<_>) = anyone.partition(|(_, a)| a.page.is_some());
     assert_eq!(pages.len(), t.state.modules.public_pages().len());
     let texts: Vec<_> = texts.iter().map(|(owner, a)| (*owner, a.path)).collect();
-    let ours = ["/robots.txt", "/rss.xml", "/sitemap.xml"];
+    let ours = ["/robots.txt", "/rss.xml", "/sitemap.xml", "/whats-new"];
     assert_eq!(texts, ours.map(|path| ("public", path)));
     let writes: Vec<(&str, &[&str])> = all
         .iter()
