@@ -44,11 +44,11 @@ proposal.sweep: owes | one write for a batch of proposals
 shop.order_retention: owes | one write for a batch of orders
 subscription.scan: owes | one write for the events of every subscription
 wallet.hold.sweep: owes | each hold by itself, but the first error ends the round
-work.rules: owes | each task by itself, but the first error ends the round
+work.rules: row by row | server/tests/work_rules.rs an_odd_request_or_task_takes_nobody_elses_task
 ";
 
 /// How many jobs owe the law. It may only fall.
-const OWES: usize = 8;
+const OWES: usize = 7;
 
 fn crates() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("..")

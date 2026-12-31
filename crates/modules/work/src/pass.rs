@@ -4,6 +4,11 @@
 //! manifest): one that is off or not in this build answers `None`, and its
 //! rule rests. It writes only what `work.ensure` and `work.close` write, under
 //! their names, so it is safe to run again.
+//!
+//! A request or a task that can't be read or written is left out, counted and
+//! named by its id in the log, and the others go on. When not one row of a
+//! rule could be used, the other rule is done and then the job has failed.
+//! The database's own error stops the round.
 
 use crate::rules::{CloseInput, EnsureInput, RULE_PERMISSION, close, ensure};
 use crate::{About, Kind, State, TaskRules};
@@ -34,6 +39,52 @@ pub(crate) const JOB: JobDecl = JobDecl {
     lane: Lane::Default,
 };
 
+/// How one round goes.
+#[derive(Default)]
+struct Round {
+    /// Tasks made, renamed or closed.
+    changed: u32,
+    /// Of the rule at work: the rows that could be used, and those left out.
+    went: u32,
+    left: u32,
+    /// Those left out by the rules before it, and the rules of which none went.
+    skipped: u32,
+    failed: Vec<&'static str>,
+}
+
+impl Round {
+    /// Notes how one row went. `id`: the request's, or the day of the bookings.
+    fn row(
+        &mut self,
+        rule: &'static str,
+        id: &str,
+        went: Result<u32, CommandError>,
+    ) -> Result<(), CommandError> {
+        match went {
+            Ok(changed) => {
+                self.changed += changed;
+                self.went += 1;
+            }
+            Err(e) => {
+                let Some(reason) = e.row_fault() else {
+                    return Err(e);
+                };
+                tracing::warn!(rule, %id, %reason, "left out of the task rules");
+                self.left += 1;
+            }
+        }
+        Ok(())
+    }
+
+    fn rule_done(&mut self, rule: &'static str) {
+        if self.left > 0 && self.went == 0 {
+            self.failed.push(rule);
+        }
+        self.skipped += self.left;
+        (self.went, self.left) = (0, 0);
+    }
+}
+
 /// `work.rules`.
 pub(crate) struct RunRules {
     pub(crate) db: Db,
@@ -54,9 +105,9 @@ fn text(value: &Value) -> &str {
 }
 
 impl RunRules {
-    async fn close(&self, ctx: &Ctx, key: &str, state: State) -> Result<u32, CommandError> {
+    async fn close(&self, ctx: &Ctx, task: &Value, state: State) -> Result<u32, CommandError> {
         let input = CloseInput {
-            key: key.to_owned(),
+            key: text(&task["data"]["key"]).to_owned(),
             state,
         };
         close(&self.db, ctx, input).await
@@ -68,24 +119,29 @@ impl RunRules {
         &self,
         ctx: &Ctx,
         read: &mut Read,
+        round: &mut Round,
         today: NaiveDate,
-    ) -> Result<u32, CommandError> {
-        let mut changed = 0;
+    ) -> Result<(), CommandError> {
         for task in open(read, NEW_REQUEST).await? {
             let id = text(&task["data"]["about_id"]);
-            let Some(one) = read.ask("leads.one", json!({"id": id})).await? else {
-                break;
+            let one = match read.ask("leads.one", json!({"id": id})).await {
+                Ok(Some(one)) => one,
+                Ok(None) => break,
+                Err(e) => {
+                    round.row(NEW_REQUEST, id, Err(e))?;
+                    continue;
+                }
             };
-            let state = match &one["request"]["is_new"] {
-                Value::Null => State::Dropped,
-                Value::Bool(false) => State::Done,
-                _ => continue,
+            let went = match &one["request"]["is_new"] {
+                Value::Null => self.close(ctx, &task, State::Dropped).await,
+                Value::Bool(false) => self.close(ctx, &task, State::Done).await,
+                _ => Ok(0),
             };
-            changed += self.close(ctx, text(&task["data"]["key"]), state).await?;
+            round.row(NEW_REQUEST, id, went)?;
         }
         let since = to_db(ctx.clock.now() - Duration::days(RECENT_DAYS));
         let Some(fresh) = read.ask("leads.new_since", json!({"since": since})).await? else {
-            return Ok(changed);
+            return Ok(());
         };
         // Only the requests whose task is missing or reads differently. A rule
         // makes a task after its request came, so these are all of theirs; one
@@ -99,6 +155,10 @@ impl RunRules {
             .collect();
         for request in fresh["requests"].as_array().into_iter().flatten() {
             let id = text(&request["id"]);
+            if request["unreadable"] == true {
+                round.row(NEW_REQUEST, id, Err(anyhow!("request.unreadable").into()))?;
+                continue;
+            }
             let key = format!("request:{id}");
             let title = if request["drafted"] == true {
                 DRAFT_WAITS
@@ -109,6 +169,7 @@ impl RunRules {
                 .get(&key)
                 .is_some_and(|t| t["state"] != "open" || t["title"] == title)
             {
+                round.row(NEW_REQUEST, id, Ok(0))?;
                 continue;
             }
             let input = EnsureInput {
@@ -120,9 +181,9 @@ impl RunRules {
                 about: About::Request,
                 about_id: id.to_owned(),
             };
-            changed += ensure(&self.db, ctx, input).await?;
+            round.row(NEW_REQUEST, id, ensure(&self.db, ctx, input).await)?;
         }
-        Ok(changed)
+        Ok(())
     }
 
     /// One task a day for tomorrow's unconfirmed bookings; past days' tasks
@@ -131,15 +192,15 @@ impl RunRules {
         &self,
         ctx: &Ctx,
         read: &mut Read,
+        round: &mut Round,
         today: NaiveDate,
-    ) -> Result<u32, CommandError> {
+    ) -> Result<(), CommandError> {
         let tomorrow = today.succ_opt().unwrap_or(today).to_string();
         let asked = json!({"day": tomorrow});
         let Some(day) = read.ask("appointments.unconfirmed", asked).await? else {
-            return Ok(0);
+            return Ok(());
         };
         let waiting = day["day"]["bookings"].as_i64().unwrap_or(0);
-        let mut changed = 0;
         for task in open(read, CONFIRM_BOOKINGS).await? {
             let day = text(&task["data"]["about_id"]);
             // A day that has come is past confirming.
@@ -149,7 +210,7 @@ impl RunRules {
                 } else {
                     State::Dropped
                 };
-                changed += self.close(ctx, &format!("bookings:{day}"), state).await?;
+                round.row(CONFIRM_BOOKINGS, day, self.close(ctx, &task, state).await)?;
             }
         }
         if waiting > 0 {
@@ -160,11 +221,12 @@ impl RunRules {
                 kind: Kind::Call,
                 due: today.to_string(),
                 about: About::Bookings,
-                about_id: tomorrow,
+                about_id: tomorrow.clone(),
             };
-            changed += ensure(&self.db, ctx, input).await?;
+            let went = ensure(&self.db, ctx, input).await;
+            round.row(CONFIRM_BOOKINGS, &tomorrow, went)?;
         }
-        Ok(changed)
+        Ok(())
     }
 }
 
@@ -185,17 +247,27 @@ impl Command for RunRules {
         let rules: TaskRules = read.settings().await.map_err(|e| {
             CommandError::Other(anyhow!("settings group {}: {e}", TaskRules::GROUP))
         })?;
-        let mut changed = 0;
+        let mut round = Round::default();
         if rules.new_request || rules.confirm_bookings {
             let zone = read.site().await?.zone()?;
             let today = ctx.clock.now().with_timezone(&zone).date_naive();
             if rules.new_request {
-                changed += self.requests(ctx, &mut read, today).await?;
+                self.requests(ctx, &mut read, &mut round, today).await?;
+                round.rule_done(NEW_REQUEST);
             }
             if rules.confirm_bookings {
-                changed += self.bookings(ctx, &mut read, today).await?;
+                self.bookings(ctx, &mut read, &mut round, today).await?;
+                round.rule_done(CONFIRM_BOOKINGS);
             }
         }
-        Ok(json!({ "changed": changed }))
+        if !round.failed.is_empty() {
+            let (rules, all) = (round.failed.join(", "), round.skipped);
+            return Err(anyhow!("not one row of {rules} could be used; left out: {all}").into());
+        }
+        let mut out = json!({ "changed": round.changed });
+        if round.skipped > 0 {
+            out["skipped"] = json!(round.skipped);
+        }
+        Ok(out)
     }
 }

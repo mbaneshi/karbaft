@@ -8,7 +8,7 @@ pub(crate) fn register(m: &mut ModuleBuilder) {
     m.named_read(
         NamedRead::new("leads.new_since")
             .rows("requests")
-            .gives(&["id", "drafted"])
+            .gives(&["id", "drafted", "unreadable"])
             .narrow_by(&["since"])
             .load(|read, asked| Box::pin(new_since(read, asked))),
     );
@@ -32,15 +32,19 @@ fn is_new(row: &Value) -> Result<bool, CommandError> {
 
 /// The new requests that came at `since` (as `to_db` writes it) or later, the
 /// oldest first. `drafted`: a follow-up to it waits for a person's decision.
+/// `unreadable`: nobody can say whether it is new; whoever asks leaves it out
+/// and counts it, and has the others.
 async fn new_since(read: &mut Read, asked: Value) -> Result<Value, CommandError> {
     let since = asked["since"].as_str().unwrap_or_default();
     let found = Find::all().ge("created_at", since);
     let drafted = read.proposed("lead.followup.send").await?;
     let mut requests = Vec::new();
     for row in read.records().find("lead", &found).await? {
-        if is_new(&row)? {
+        let new = is_new(&row);
+        if !matches!(new, Ok(false)) {
             let waits = drafted.iter().any(|id| row["id"] == id.as_str());
-            requests.push(json!({"id": row["id"], "drafted": waits}));
+            let id = &row["id"];
+            requests.push(json!({"id": id, "drafted": waits, "unreadable": new.is_err()}));
         }
     }
     Ok(json!({ "requests": requests }))

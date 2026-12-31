@@ -1723,7 +1723,7 @@ crm.sales_numbers weeks: week won
 journeys asks licenses.catalogue
 journeys asks licenses.finder
 journeys asks licenses.one
-leads.new_since requests: id drafted
+leads.new_since requests: id drafted unreadable
 leads.one request: is_new
 licenses.catalogue catalogue: filled
 licenses.finder licenses: id title issuer sector_name
