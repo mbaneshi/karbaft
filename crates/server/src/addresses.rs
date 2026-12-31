@@ -14,7 +14,7 @@ use axum::{
     routing::get,
 };
 use karb_core::address::{Answer, Declared, Refuse, Who};
-use karb_core::{auth::Actor, command::CommandError, ctx::Ctx, policy::Decision};
+use karb_core::{auth::Actor, command::CommandError, policy::Decision};
 use minijinja::{Value, context};
 use std::panic::{AssertUnwindSafe, catch_unwind};
 
@@ -25,6 +25,13 @@ pub fn mount(state: &AppState, mut app: Router<AppState>) -> anyhow::Result<Rout
         let (module, address) = (module.to_owned(), address.clone());
         let (route, private) = (address.path, address.private);
         let taken = format!("module {module}: the address {route} is taken by another route");
+        let refused = |_| anyhow::anyhow!(taken.clone());
+        if let Some(page) = address.page {
+            let routes = crate::module_pages::routes(&module, &address, page);
+            let merged = catch_unwind(AssertUnwindSafe(move || app.merge(routes)));
+            app = merged.map_err(refused)?;
+            continue;
+        }
         let handler = move |State(state): State<AppState>, mut parts: Parts| {
             let (module, address) = (module.clone(), address.clone());
             async move { serve(state, &module, &address, &mut parts).await }
@@ -34,10 +41,10 @@ pub fn mount(state: &AppState, mut app: Router<AppState>) -> anyhow::Result<Rout
             one = one.layer(from_fn(crate::origin::same_origin));
         }
         if private {
-            one = one.layer(map_response(private_headers));
+            one = one.layer(map_response(crate::module_pages::private));
         }
         let merged = catch_unwind(AssertUnwindSafe(move || app.merge(one)));
-        app = merged.map_err(|_| anyhow::anyhow!(taken))?;
+        app = merged.map_err(refused)?;
     }
     Ok(app)
 }
@@ -45,17 +52,6 @@ pub fn mount(state: &AppState, mut app: Router<AppState>) -> anyhow::Result<Rout
 /// The dashboard's API: same origin asked, refusals as JSON.
 fn is_api(path: &str) -> bool {
     path.starts_with("/v1/")
-}
-
-async fn private_headers(mut res: Response) -> Response {
-    let h = res.headers_mut();
-    h.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
-    h.insert(
-        header::REFERRER_POLICY,
-        HeaderValue::from_static("no-referrer"),
-    );
-    h.insert("x-robots-tag", HeaderValue::from_static("noindex"));
-    res
 }
 
 /// Who is calling, when the address lets them in.
@@ -70,7 +66,7 @@ async fn caller(
             let user = CurrentUser::from_request_parts(parts, state).await;
             Some(user.map_err(IntoResponse::into_response)?.0)
         }
-        Who::Visitor(_) => None,
+        Who::Visitor(_) | Who::Anyone => None,
     };
     let params = RawPathParams::from_request_parts(parts, state).await;
     let params = params.map_err(IntoResponse::into_response)?;
@@ -90,6 +86,8 @@ async fn caller(
             Err(Problem::from(denied).into_response())
         }
         (Who::Visitor(right), _) => Ok((Actor::visitor(vec![right.to_owned()]), params)),
+        // A page is mounted by `module_pages`; anyone runs no command here.
+        (Who::Anyone, _) => Ok((Actor::visitor(Vec::new()), params)),
         (Who::Person(_), None) => Err(Problem::unauthorized().into_response()),
     }
 }
@@ -99,20 +97,17 @@ async fn serve(state: AppState, module: &str, at: &Declared, parts: &mut Parts) 
         Ok(caller) => caller,
         Err(res) => return res,
     };
-    let ctx = Ctx {
-        lang: None,
-        actor,
-        clock: state.clock.clone(),
-        ids: state.ids.clone(),
-        cause: None,
-    };
-    let mut request = at.request(ctx, state.commands.clone());
+    let ctx = crate::module_pages::caller_ctx(&state, actor);
     let agent = parts.headers.get(header::USER_AGENT);
-    request.user_agent = agent.and_then(|v| v.to_str().ok()).unwrap_or("").to_owned();
+    let agent = agent.and_then(|v| v.to_str().ok()).unwrap_or("");
+    let reads = state.read_pool.clone();
+    let mut request = at.request(ctx, state.commands.clone(), reads, agent);
     let params = params.iter().map(|(k, v)| (k.to_owned(), v.to_owned()));
     request.params = params.collect();
     request.head = parts.method == Method::HEAD;
-    request.forms_closed = crate::sample_site::forms_closed(&state).await;
+    // Asked only for an address that writes: it alone would note something.
+    let writes = !at.writes_on_get().is_empty();
+    request.forms_closed = writes && crate::sample_site::forms_closed(&state).await;
     let what = at.path;
     match at.answer(request).await {
         Ok(Answer::Page {
@@ -129,6 +124,7 @@ async fn serve(state: AppState, module: &str, at: &Declared, parts: &mut Parts) 
                 Err(e) => server_error(&state, template, &e),
             }
         }
+        Ok(Answer::Published { .. }) => server_error(&state, what, &"is not a page"),
         Ok(Answer::Leave(url)) => match HeaderValue::from_str(&url) {
             Ok(url) if at.leaves_site => {
                 (StatusCode::FOUND, [(header::LOCATION, url)]).into_response()

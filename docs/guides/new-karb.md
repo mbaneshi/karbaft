@@ -174,7 +174,7 @@ each page, ship its templates and list its addresses for the sitemap:
 ```rust
 use karb_core::sdk::{PageFuture, PageInput, PublicPage, Read, SitemapFuture};
 
-m.public_page(PublicPage {
+m.address(PublicPage {
     path: "/products/{slug}",       // the first segment is your public prefix
     load: product_page,             // read-only; its output is the template's `data`
     template: "shop/product.html",  // `<module id>/...`

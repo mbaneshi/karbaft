@@ -40,7 +40,7 @@ has no such read; a module that asks itself. With the owner absent a misspelt na
   asked while modules are off, so a named read could not have answered it.
 - **What is given is listed** in `crates/core/tests/debt_guard.rs` (`NAMED_READS`), read from the source. A field about a person needs a second
   line there.
-- **Lines:** 265 more in the kernel, 49 of them explanations; F allowed 170. Circle +17 of 20.
+- **Lines:** 267 more in the kernel, 49 of them explanations; F allowed 170. Circle +17 of 20.
 
 **Open: the owner switches `licenses` off by hand.** Today `journeys` stays open then, and a test says so
 (`with_no_price_nothing_changes_for_any_site`). With "off is `None`" it closes. The test is untouched and red. Either that promise falls, or

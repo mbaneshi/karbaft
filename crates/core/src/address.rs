@@ -1,8 +1,11 @@
 use crate::command::{CommandError, Commands};
 use crate::ctx::Ctx;
+use crate::module_db::{Hand, Read};
+use crate::public_page::{PageError, PageInput, PublicPage};
 use async_trait::async_trait;
 use serde_json::Value;
-use std::collections::HashMap;
+use sqlx::SqlitePool;
+use std::collections::BTreeMap;
 use std::sync::Arc;
 
 /// Who may call an address; the kernel checks it before the module's code runs.
@@ -12,6 +15,8 @@ pub enum Who {
     Person(&'static [&'static str]),
     /// Anyone, as a visitor holding this right.
     Visitor(&'static str),
+    /// Anyone, with no right at all: it runs no command, it only reads.
+    Anyone,
 }
 
 impl Who {
@@ -19,6 +24,7 @@ impl Who {
         match self {
             Who::Person(rights) => !rights.is_empty() && !rights.contains(&""),
             Who::Visitor(right) => !right.is_empty(),
+            Who::Anyone => true,
         }
     }
 }
@@ -37,8 +43,14 @@ pub trait Address: Send + Sync + 'static {
     fn writes_on_get(&self) -> &'static [&'static str] {
         &[]
     }
+    /// May send the caller to another site.
     fn leaves_site(&self) -> bool {
         false
+    }
+    /// A page of the public site, for [`Who::Anyone`]: the server draws it in
+    /// the site's frame, under each language too, and takes the form it names.
+    fn page(&self) -> Option<&PublicPage> {
+        None
     }
     async fn answer(&self, req: Request) -> Result<Answer, Refuse>;
 }
@@ -50,8 +62,11 @@ pub struct Declared {
     pub who: Who,
     pub private: bool,
     pub leaves_site: bool,
+    pub page: Option<PublicPage>,
     writes_on_get: &'static [&'static str],
     address: Arc<dyn Address>,
+    /// Its module's record types, for [`Request::read`].
+    pub(crate) own: Hand,
 }
 
 impl Declared {
@@ -61,8 +76,10 @@ impl Declared {
             who: address.who(),
             private: address.private(),
             leaves_site: address.leaves_site(),
+            page: address.page().copied(),
             writes_on_get: address.writes_on_get(),
             address,
+            own: (Vec::new(), None),
         }
     }
 
@@ -74,33 +91,49 @@ impl Declared {
         self.address.answer(req).await
     }
 
-    /// The request for one call; what it may write is this address's own.
-    pub fn request(&self, ctx: Ctx, commands: Arc<Commands>) -> Request {
+    /// The request for one call. What it may write is this address's own;
+    /// `reads` is a pool that cannot write.
+    pub fn request(
+        &self,
+        ctx: Ctx,
+        commands: Arc<Commands>,
+        reads: SqlitePool,
+        user_agent: &str,
+    ) -> Request {
         Request {
-            params: HashMap::new(),
+            params: BTreeMap::new(),
+            query: BTreeMap::new(),
             head: false,
-            user_agent: String::new(),
+            user_agent: user_agent.to_owned(),
             forms_closed: false,
             ctx,
             commands,
-            writes: self.writes_on_get,
+            writes: (self.who != Who::Anyone).then_some(self.writes_on_get),
+            reads,
+            own: self.own.clone(),
         }
     }
 }
 
-/// What a caller asked, with the caller known; commands run as that caller.
+/// What a caller asked, with the caller already known; commands run through it
+/// as that caller, and a GET writes only what its address names.
 /// ```compile_fail
 /// fn around(req: karb_core::address::Request) {
 ///     let _ = (&req.commands, &req.ctx);
 /// }
 /// ```
 pub struct Request {
-    pub params: HashMap<String, String>,
+    pub params: BTreeMap<String, String>,
+    pub query: BTreeMap<String, String>,
+    /// A HEAD: answered like a GET, noted like nothing.
     pub head: bool,
-    pub user_agent: String,
+    user_agent: String,
     ctx: Ctx,
     commands: Arc<Commands>,
-    writes: &'static [&'static str],
+    /// `None` runs no command.
+    writes: Option<&'static [&'static str]>,
+    reads: SqlitePool,
+    own: Hand,
     /// This site's forms note nothing (a public sample).
     pub forms_closed: bool,
 }
@@ -110,15 +143,66 @@ impl Request {
         self.params.get(name).map_or("", String::as_str)
     }
 
+    /// Whether the caller only fetches the link to show a preview.
+    pub fn link_preview(&self) -> bool {
+        Request::is_preview(&self.user_agent)
+    }
+
+    /// The same, of an agent no address was asked by.
+    pub fn is_preview(user_agent: &str) -> bool {
+        let ua = user_agent.to_ascii_lowercase();
+        PREVIEW_AGENTS.split(' ').any(|p| ua.contains(p))
+    }
+
+    /// A snapshot that cannot write, holding the module's own records.
+    pub async fn read(&self) -> Result<Read, CommandError> {
+        let mut read = Read::begin(&self.reads).await?;
+        read.hand.clone_from(&self.own);
+        Ok(read)
+    }
+
     /// Runs a command as the caller. A GET writes nothing: only a command that
     /// reads, or one the address names in `writes_on_get`.
     pub async fn run(&self, name: &str, input: Value) -> Result<Value, CommandError> {
+        let Some(writes) = self.writes else {
+            let reason = format!("{name} is not run: this address is for anyone");
+            return Err(CommandError::Forbidden { reason });
+        };
         let reads = self.commands.authorize(&self.ctx, name)?.reads();
-        if !reads && !self.writes.contains(&name) {
+        if !reads && !writes.contains(&name) {
             let reason = format!("{name} writes, and this address is a GET");
             return Err(CommandError::Forbidden { reason });
         }
         self.commands.run(&self.ctx, name, input).await
+    }
+}
+
+/// A module's public page is an address for anyone.
+#[async_trait]
+impl Address for PublicPage {
+    fn path(&self) -> &'static str {
+        self.path
+    }
+    fn who(&self) -> Who {
+        Who::Anyone
+    }
+    fn page(&self) -> Option<&PublicPage> {
+        Some(self)
+    }
+    async fn answer(&self, req: Request) -> Result<Answer, Refuse> {
+        let mut read = req.read().await?;
+        let input = PageInput {
+            params: req.params,
+            query: req.query,
+        };
+        let data = (self.load)(&mut read, input).await.map_err(|e| match e {
+            PageError::NotFound => Refuse::NotFound,
+            PageError::Failed(e) => Refuse::Failed(e.to_string()),
+        })?;
+        Ok(Answer::Published {
+            template: self.template,
+            data,
+        })
     }
 }
 
@@ -132,12 +216,17 @@ pub enum Answer {
         data: Value,
         path: &'static str,
     },
+    /// The data of a [`Address::page`], drawn with what a visitor's page holds.
+    Published { template: &'static str, data: Value },
+    /// To another site; only from an address that `leaves_site`.
     Leave(String),
 }
 
-/// Why there is no answer; the kernel answers it the same way everywhere.
+/// Why there is no answer; the kernel turns it into the same page or error
+/// everywhere.
 #[derive(Debug)]
 pub enum Refuse {
+    /// The site's "not found" page.
     NotFound,
     /// A command's refusal, answered as the area answers it.
     Command(CommandError),
@@ -154,9 +243,3 @@ impl From<CommandError> for Refuse {
 /// Agents that only fetch a link to preview it; not `curl`, a person's test.
 const PREVIEW_AGENTS: &str =
     "bot whatsapp facebookexternalhit telegrambot bale preview crawler spider slack";
-
-/// Whether the agent only fetches the link to show a preview.
-pub fn link_preview(user_agent: &str) -> bool {
-    let ua = user_agent.to_ascii_lowercase();
-    PREVIEW_AGENTS.split(' ').any(|p| ua.contains(p))
-}

@@ -1184,6 +1184,8 @@ async fn only_a_real_card_number_is_shown() {
             .unwrap();
         for uri in [page.clone(), format!("{page}?placed=1")] {
             let (_, body) = private(&t, &uri).await;
+            // The order's random address may hold four digits by chance.
+            let body = body.replace(page.trim_start_matches("/orders/"), "");
             assert!(!body.contains(number), "{uri}: {body}");
             assert!(!body.contains("shop-card-number\">"), "{uri}: {body}");
             assert!(!body.contains("name=\"digits\""), "{uri}: {body}");
