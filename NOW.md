@@ -1,6 +1,28 @@
 # Now
 
-**Updated: 2026-12-31 07:33 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
+**Updated: 2026-12-31 07:37 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
+
+**WHO OWNS WHAT (31 December, 07:37; the founder: "the fronts that are open: sooner, and finished"). No open front without a name; session 5 follows each one and says every evening what moved. A free session looks here first.**
+
+| Front | Owner | Next step |
+|---|---|---|
+| The line into `dev`, what waits | `13` (`docs/queue.md`); merges: `1` | train B, then the founder's three |
+| Machines, the queue | `CI throughput` | B's last repeat |
+| Row Tasks, then the dashboard's view descriptions (3,270 lines) | `contract-file` | head of `claude/row-work` |
+| Row MCP and keys, its 7 writes | `mcp` | the byte test, then the assistant's door |
+| Public side (robots, rss, sitemap), then Visitor numbers (2,935 lines) | `r1` | guards' line, `site()`, kept text |
+| Files on disk (948 lines), page on Packs (5,741) | `k1` | after the memory repair by use |
+| Shop's forms and its 7 writes | `steward worker 1` | forms on the page's own part |
+| Direct WRITES of modules, 108 left: crm 39, booking 15 | `steward` (m1, m2) | plan, then pieces of five to ten |
+| Direct writes: licenses 11, charges 10, fleet 8; the table of all | `accounts` | after the shape design |
+| Change of stored shape | `accounts` | four corrections, then the founder |
+| Facts of the site, a module's settings, then words (`req.t`) and Languages (809 lines) | `provision-fixes` | one joined branch |
+| Named reads, kernel tables, reads for dashboard pages, channels' writes | `modular` | line budget prints, then shop's reads |
+| Dashboard pages from documents: the five writing pieces | `cell-design` | names |
+| Report frame, line A, the thread | `engine-spec` | `.54` line for B |
+| Tickets, records that go with a customer, the sdk's version | `contract-crate` | tests |
+| Pack for schools (#384) | `cell-spec` | data only |
+| Reading: kernel names `F`, kernel code `F2`, the rest `G`; by use: `15`, `steward worker 2`, `3` | | |
 
 **NEWEST (the founder's own words to session 5, 31 December, 06:44 and 06:48):** (1) The shared program for the public pages (pages, blog, robots, sitemap, rss, url): YES, after train B is in `dev`. (2) `F` writes the page on the border of the data house after B: paper only, no code, no move. (3) Until B is in, nothing else enters `dev`. When B is in, session 5 brings the founder the waiting pieces in order of importance and THE FOUNDER CHOOSES THE FIRST THREE: so D, E and everything behind them don't enter `dev` before that choice; building, reading, joining and testing on branches goes on. (4) The dashboard's weight in bytes no longer decides anything: nobody measures, shrinks or waits for it; the tests in the repo stay as they are.
 
