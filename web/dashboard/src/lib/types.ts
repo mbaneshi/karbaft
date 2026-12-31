@@ -34,6 +34,8 @@ export interface FieldSchema {
 	'x-timezone'?: string;
 	/** A whole number in minor units of the site's currency (the record's own `currency` when it has one). */
 	'x-money'?: boolean;
+	/** A text that is a Jalali month, `YYYY-MM`. */
+	'x-month'?: boolean;
 	/** On a `blocks` field: the block types the editor may add. */
 	'x-blocks'?: BlockDef[];
 	/** On a `blocks` field: the purpose groups of `x-blocks`, in catalogue order. */

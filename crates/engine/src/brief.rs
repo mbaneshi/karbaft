@@ -18,15 +18,16 @@
 //! Each number is the one its link's screen shows. A part that cannot be read
 //! costs its own line, and the message says so.
 //!
-//! It lives here, in the server, because it reads across modules: a module may
-//! read only its own tables (ADR 0022), and the kernel names no industry. The
-//! server is where the modules are put together.
+//! It lives here, beside the kernel and not in a module, because it reads
+//! across modules: a module may read only its own tables (ADR 0022), and the
+//! kernel names no industry.
 //!
 //! The `brief.send` job runs every few minutes. A day is decided once, by one
 //! `brief.queued` or `brief.quiet` event written in the same transaction as
 //! the queued message, so a restart, a second run or a changed hour never
 //! sends it again.
 
+use crate::store;
 use async_trait::async_trait;
 use chrono::{DateTime, Duration, Timelike, Utc};
 use chrono_tz::Tz;
@@ -169,7 +170,9 @@ impl Line {
     /// oldest's age when it has one, the late ones after their word. The words
     /// are the module's own, by key, in Persian: the brief's one language.
     fn of(w: &WaitingCount, now: DateTime<Utc>) -> Line {
-        let word = |key: &str| crate::wording::t(karb_core::text::Lang::Fa, key);
+        let word = |key: &str| {
+            karb_words::wording::t(karb_core::text::Lang::Fa, key, karb_core::wording::text)
+        };
         let mut text = format!("{} {}", fa(w.count), word(w.noun));
         if let Some(oldest) = w.oldest.as_deref() {
             text.push_str(&format!("، قدیمی‌ترین {}", age(Some(oldest), now)));
@@ -267,20 +270,9 @@ impl HeldDuringBrief {
             return Ok(false);
         }
         let now = self.clock.now();
-        let found: Option<i64> = sqlx::query_scalar(
-            "SELECT 1 FROM event_log e
-             JOIN outbox o ON o.id = json_extract(e.after, '$.outbox')
-             WHERE e.entity_type = 'brief' AND e.event = 'brief.queued'
-               AND json_extract(e.after, '$.inbox') = 1
-               AND ((o.status = 'sent' AND o.sent_at > ?)
-                 OR (o.status = 'pending' AND json_extract(e.after, '$.until') > ?))
-             LIMIT 1",
-        )
-        .bind(to_db(now - NOTICED_FOR))
-        .bind(to_db(now))
-        .fetch_optional(&self.pool)
-        .await?;
-        Ok(found.is_some())
+        let found =
+            store::brief::covering(&self.pool, &to_db(now - NOTICED_FOR), &to_db(now)).await?;
+        Ok(found)
     }
 }
 
@@ -303,33 +295,6 @@ impl InboxSource for HeldDuringBrief {
     }
 }
 
-/// Drops the briefs of earlier days that never left: a waiting one is
-/// removed, and a failed one loses its text so it cannot be retried.
-async fn drop_stale(pool: &SqlitePool, today: &str) -> anyhow::Result<()> {
-    // Most passes have nothing that could be stale: take no write lock then.
-    let any: Option<i64> = sqlx::query_scalar(
-        "SELECT 1 FROM outbox WHERE status IN ('pending', 'failed') AND body != '' LIMIT 1",
-    )
-    .fetch_optional(pool)
-    .await?;
-    if any.is_none() {
-        return Ok(());
-    }
-    for sql in [
-        "DELETE FROM outbox WHERE status = 'pending' AND id IN
-           (SELECT json_extract(after, '$.outbox') FROM event_log
-            WHERE entity_type = 'brief' AND event = 'brief.queued'
-              AND json_extract(after, '$.date') < ?)",
-        "UPDATE outbox SET body = '' WHERE status = 'failed' AND body != '' AND id IN
-           (SELECT json_extract(after, '$.outbox') FROM event_log
-            WHERE entity_type = 'brief' AND event = 'brief.queued'
-              AND json_extract(after, '$.date') < ?)",
-    ] {
-        sqlx::query(sql).bind(today).execute(pool).await?;
-    }
-    Ok(())
-}
-
 /// `outbox.send` as this server runs it: the kernel's delivery pass, after
 /// the briefs that are past their day are dropped, so a repaired provider
 /// never flushes old ones.
@@ -350,7 +315,7 @@ impl Command for SendOutbox {
 
     async fn execute(&self, ctx: &Ctx, input: SendDueInput) -> Result<Value, CommandError> {
         let today = ctx.clock.now().with_timezone(&self.tz).date_naive();
-        drop_stale(&self.pool, &today.format("%Y-%m-%d").to_string()).await?;
+        store::brief::drop_stale(&self.pool, &today.format("%Y-%m-%d").to_string()).await?;
         self.deliver.execute(ctx, input).await
     }
 }
@@ -407,15 +372,7 @@ pub fn channel((chat, phone): &(Option<String>, Option<String>)) -> &'static str
 /// The Bale chat an owner linked on the account page, the oldest owner
 /// account first.
 async fn owners_chat(pool: &SqlitePool, now: DateTime<Utc>) -> anyhow::Result<Option<String>> {
-    let owners: Vec<String> = sqlx::query_scalar(
-        "SELECT u.id FROM users u
-         JOIN user_roles ur ON ur.user_id = u.id
-         JOIN roles r ON r.id = ur.role_id
-         WHERE u.kind = 'human' AND r.name = 'admin'
-         ORDER BY u.created_at, u.id",
-    )
-    .fetch_all(pool)
-    .await?;
+    let owners = store::brief::owners(pool).await?;
     for owner in owners {
         let chats = phone_signin::bale_chats(pool, &owner, now).await?;
         if let Some(chat) = chats.into_iter().next() {
@@ -446,27 +403,6 @@ fn age(oldest: Option<&str>, now: DateTime<Utc>) -> String {
 }
 
 impl SendBrief {
-    /// Whether `day`'s brief is decided, or one was already queued on the
-    /// calendar day `today` (the hour was changed after it).
-    async fn decided(
-        conn: &mut sqlx::SqliteConnection,
-        day: &str,
-        today: &str,
-    ) -> Result<bool, anyhow::Error> {
-        let found: Option<i64> = sqlx::query_scalar(
-            "SELECT 1 FROM event_log
-             WHERE entity_type = 'brief'
-               AND (entity_id = ?
-                 OR (event = 'brief.queued' AND json_extract(after, '$.date') = ?))
-             LIMIT 1",
-        )
-        .bind(day)
-        .bind(today)
-        .fetch_optional(conn)
-        .await?;
-        Ok(found.is_some())
-    }
-
     /// What waits now, and whether it includes the inbox's full number. A
     /// module that is off is left out; a part that cannot be read is named as unread.
     async fn lines(&self, now: DateTime<Utc>, today: &str) -> (Vec<Line>, bool) {
@@ -511,11 +447,7 @@ impl SendBrief {
     /// each line's words and the dashboard path they are about, and the
     /// inbox's number. Only what `ctx.actor` may read is told or counted.
     /// Writes nothing and needs no channel.
-    pub(crate) async fn today(
-        &self,
-        ctx: &Ctx,
-        now: DateTime<Utc>,
-    ) -> (Vec<(String, &'static str)>, u64) {
+    pub async fn today(&self, ctx: &Ctx, now: DateTime<Utc>) -> (Vec<(String, &'static str)>, u64) {
         let today = now.with_timezone(&self.tz).date_naive();
         let (lines, _) = self.lines(now, &today.format("%Y-%m-%d").to_string()).await;
 
@@ -601,7 +533,7 @@ impl Command for SendBrief {
         let until = to_db(now + Duration::seconds(i64::from(WINDOW_HOURS * 3600 - into)));
         {
             let mut conn = self.pool.acquire().await.map_err(anyhow::Error::from)?;
-            if Self::decided(&mut conn, &day, &today).await? {
+            if store::brief::decided(&mut conn, &day, &today).await? {
                 return Ok(nothing);
             }
         }
@@ -621,7 +553,7 @@ impl Command for SendBrief {
         let mut tx = karb_core::db::begin_write_in(&self.pool)
             .await
             .map_err(anyhow::Error::from)?;
-        if Self::decided(&mut tx, &day, &today).await? {
+        if store::brief::decided(&mut tx, &day, &today).await? {
             return Ok(nothing);
         }
         // One channel: Bale, and SMS only when Bale is not to be had.
@@ -668,7 +600,7 @@ impl Command for SendBrief {
 
 /// The morning brief, the outbox it rides on, and the notice inbox.
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn register_commands(
+pub fn register_commands(
     commands: &mut karb_core::command::Commands,
     config: &karb_core::config::Config,
     pool: &sqlx::SqlitePool,

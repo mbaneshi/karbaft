@@ -155,7 +155,10 @@ async fn visitors_writing_on_a_get_and_leaving_the_site_are_listed() {
         .iter()
         .filter_map(|(_, a)| match a.who {
             Who::Visitor(right) => Some((a.path, right)),
-            Who::Person(_) | Who::Staff | Who::Anyone | Who::Member(_) | Who::Key => None,
+            Who::Person(_) | Who::Staff | Who::Anyone | Who::Member(_) | Who::MaybeMember(_) => {
+                None
+            }
+            Who::Key => None,
         })
         .collect();
     assert_eq!(visitors, [("/d/{tag}", "crm:demo_open")]);
@@ -163,10 +166,20 @@ async fn visitors_writing_on_a_get_and_leaving_the_site_are_listed() {
         .iter()
         .filter_map(|(_, a)| match a.who {
             Who::Member(right) => Some((a.path, right)),
-            Who::Person(_) | Who::Staff | Who::Anyone | Who::Visitor(_) | Who::Key => None,
+            Who::Person(_) | Who::Staff | Who::Anyone | Who::Visitor(_) => None,
+            Who::MaybeMember(_) | Who::Key => None,
         })
         .collect();
     assert_eq!(customers, [] as [(&str, &str); 0]);
+    let may_be: Vec<(&str, &str)> = all
+        .iter()
+        .filter_map(|(_, a)| match a.who {
+            Who::MaybeMember(right) => Some((a.path, right)),
+            _ => None,
+        })
+        .collect();
+    let plans = ["/plans", "/plans/{slug}/buy", "/plans/receipt/{id}"];
+    assert_eq!(may_be, plans.map(|path| (path, "plans:buy")));
     // Open to any person signed in, with no right asked.
     let staff = all.iter().filter(|(_, a)| a.who == Who::Staff);
     let staff: Vec<_> = staff.map(|(_, a)| a.path).collect();
@@ -195,7 +208,7 @@ async fn visitors_writing_on_a_get_and_leaving_the_site_are_listed() {
         .filter(|(_, a)| a.leaves_site)
         .map(|(_, a)| a.path)
         .collect();
-    assert_eq!(leaves, ["/d/{tag}"]);
+    assert_eq!(leaves, ["/plans/{slug}/buy", "/d/{tag}"]);
 }
 
 #[tokio::test]
@@ -239,7 +252,7 @@ async fn signed_in_then_module_on_then_right_and_every_answer_private() {
 }
 
 #[tokio::test]
-async fn after_the_subscription_ends_the_address_is_gone_and_the_command_still_reads() {
+async fn after_the_subscription_ends_staff_still_read_and_the_public_link_is_gone() {
     let t = site(true).await;
     let admin = signed_in(&t, "admin").await;
     let feature = json!({"feature": "module:crm"});
@@ -247,6 +260,7 @@ async fn after_the_subscription_ends_the_address_is_gone_and_the_command_still_r
     let id = draft(&t, &admin).await;
     let uri = format!("/v1/offers/{id}/preview");
     assert_eq!(call(&t, Method::GET, &uri, &admin).await.0, StatusCode::OK);
+    let link = format!("/d/{}", demo_link(&t).await);
     // The end has passed.
     sqlx::query(
         "UPDATE site_entitlement SET starts_at = '2020-01-01T00:00:00.000Z',
@@ -257,8 +271,10 @@ async fn after_the_subscription_ends_the_address_is_gone_and_the_command_still_r
     .unwrap();
     job(&t, "entitlement:system", "entitlement.expire", json!({})).await;
     let (status, headers, _) = call(&t, Method::GET, &uri, &admin).await;
-    assert_eq!(status, StatusCode::NOT_FOUND);
+    assert_eq!(status, StatusCode::OK);
     assert_private(&headers, "ended");
+    let (status, _, _) = call(&t, Method::GET, &link, "").await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
     let (status, out) = command(&t, &admin, "crm.offer.preview", json!({ "id": id })).await;
     assert_eq!(status, StatusCode::OK, "{out}");
 }
@@ -1967,6 +1983,78 @@ impl Module for Customers {
     fn register(&self, m: &mut ModuleBuilder) {
         m.command(SeeTheirs);
         m.address(Theirs);
+        m.address(MayBeTheirs);
+    }
+}
+
+/// Says who it sees and whether its command ran; or a page of a said status.
+struct MayBeTheirs;
+
+#[async_trait]
+impl Address for MayBeTheirs {
+    fn path(&self) -> &'static str {
+        "/maybe"
+    }
+    fn who(&self) -> Who {
+        Who::MaybeMember("theirs:see")
+    }
+    async fn answer(&self, req: karb_core::sdk::Request) -> Result<Answer, Refuse> {
+        if let Some(status) = req.query.get("said") {
+            let data = json!({"code": "c", "title": "t", "message": "m"});
+            return Ok(Answer::Page {
+                status: status.parse().unwrap_or(0),
+                template: "notice.html",
+                data,
+                path: "/maybe",
+            });
+        }
+        let ran = req.run(SeeTheirs::NAME, json!({})).await.is_ok();
+        let body = json!({"member": req.member(), "ran": ran});
+        Ok(Answer::Data { status: 200, body })
+    }
+}
+
+#[tokio::test]
+async fn a_customer_who_may_be_signed_in_is_named_only_when_they_are() {
+    for sign_in in [true, false] {
+        let dir = tempfile::tempdir().unwrap();
+        let mut all = modules();
+        all.push(Box::new(Customers));
+        let config = Config {
+            end_users: sign_in.then(Default::default),
+            ..Config::minimal(dir.path())
+        };
+        let (app, state) = build_app_with(config, all, Default::default())
+            .await
+            .unwrap();
+        let t = T {
+            app,
+            state,
+            _dir: dir,
+        };
+        let admin = signed_in(&t, "admin").await;
+        let (one, cookie) = customer(&t, "09120000001").await;
+        let nobody = json!({"member": null, "ran": false});
+        let them = json!({"member": one, "ran": true});
+        for (asked_with, want) in [
+            ("", &nobody),
+            ("karb_member=made-up", &nobody),
+            (admin.as_str(), &nobody),
+            // A site without customer sign-in has nobody signed in.
+            (cookie.as_str(), if sign_in { &them } else { &nobody }),
+        ] {
+            let (status, headers, body) = call(&t, Method::GET, "/maybe", asked_with).await;
+            assert_eq!(status, StatusCode::OK, "{sign_in}: {body}");
+            assert_eq!(headers[header::CACHE_CONTROL], "no-store");
+            assert_eq!(&serde_json::from_str::<Value>(&body).unwrap(), want);
+        }
+        // It alone answers a page with 401, and refusals are not kept either.
+        for (said, sent) in [(401, 401), (407, 500), (408, 500)] {
+            let uri = format!("/maybe?said={said}");
+            let (status, headers, _) = call(&t, Method::GET, &uri, "").await;
+            assert_eq!(status.as_u16(), sent);
+            assert_eq!(headers[header::CACHE_CONTROL], "no-store", "{said}");
+        }
     }
 }
 
@@ -3089,6 +3177,135 @@ async fn a_switched_off_address_answers_by_whom_it_is_for() {
         let body: Value = serde_json::from_str(&body).unwrap();
         assert_eq!(status.as_u16(), want, "{who} {cookie:.12}: {body}");
         assert_eq!(body["code"], code, "{who} {cookie:.12}");
+    }
+}
+
+/// Says what query it got and whether its read holds the inbox.
+struct Peek(&'static str, Who, Arc<OnceLock<String>>);
+
+#[async_trait]
+impl Address for Peek {
+    fn path(&self) -> &'static str {
+        self.0
+    }
+    fn who(&self) -> Who {
+        self.1
+    }
+    async fn key(
+        &self,
+        _db: &Db,
+        _now: chrono::DateTime<chrono::Utc>,
+        token: &str,
+    ) -> Result<Option<KeyHolder>, CommandError> {
+        Ok(Some(KeyHolder {
+            person: self.2.get().expect("a person").clone(),
+            id: token.to_owned(),
+            cause: format!("peek:{token}"),
+            types: None,
+            unpublished: false,
+            commands: None,
+            also: Vec::new(),
+            share: false,
+        }))
+    }
+    async fn answer(&self, req: karb_core::sdk::Request) -> Result<Answer, Refuse> {
+        let held = req.read().await?.inbox(&req).await.is_ok();
+        let body = json!({"held": held, "query": req.query});
+        Ok(Answer::Data { status: 200, body })
+    }
+}
+
+struct Peeks(Arc<OnceLock<String>>);
+
+impl Module for Peeks {
+    fn manifest(&self) -> &'static str {
+        "id = \"peek\"\nversion = \"0.1.0\"\nlabel = \"x\"\nkernel = \">=0.1\"\n"
+    }
+    fn register(&self, m: &mut ModuleBuilder) {
+        let person = &self.0;
+        let of = |path, who| Peek(path, who, person.clone());
+        m.address(of("/peek-page", Who::Anyone));
+        m.address(of("/v1/peek/person", Who::Person(&["modules:manage"])));
+        m.address(of("/v1/peek/staff", Who::Staff));
+        m.address(of("/v1/peek/key", Who::Key));
+        m.address(of("/v1/peek/anyone", Who::Anyone));
+        m.address(of("/v1/peek/visitor", Who::Visitor("peek:see")));
+    }
+}
+
+/// The inbox is handed to a signed-in member of staff's call and to no other; a
+/// query key that comes twice is refused by name under `/v1/`, and at a page's
+/// address the last one counts.
+#[tokio::test]
+async fn only_staff_are_handed_the_inbox_and_a_doubled_query_key_is_refused() {
+    let dir = tempfile::tempdir().unwrap();
+    let person = Arc::new(OnceLock::new());
+    let mut all = modules();
+    all.push(Box::new(Peeks(person.clone())));
+    let (app, state) = build_app_with(Config::minimal(dir.path()), all, Default::default())
+        .await
+        .unwrap();
+    let t = T {
+        app,
+        state,
+        _dir: dir,
+    };
+    let admin = signed_in(&t, "admin").await;
+    let id: String = sqlx::query_scalar("SELECT id FROM users WHERE username = 'admin'")
+        .fetch_one(&t.state.pool)
+        .await
+        .unwrap();
+    person.set(id).unwrap();
+    let asked = async |who: &str, query: &str| {
+        let mut req = Request::get(format!("/v1/peek/{who}{query}"));
+        req = match who {
+            "key" => req.header(header::AUTHORIZATION, "Bearer k"),
+            _ => req.header(header::COOKIE, &admin),
+        };
+        let (status, _, body) = send(&t, req.body(Body::empty()).unwrap()).await;
+        (status, serde_json::from_str::<Value>(&body).unwrap())
+    };
+    for (who, held) in [
+        ("person", true),
+        ("staff", true),
+        ("key", false),
+        ("anyone", false),
+        ("visitor", false),
+    ] {
+        let (status, body) = asked(who, "?by=a&is=b").await;
+        assert_eq!(status, StatusCode::OK, "{who}: {body}");
+        assert_eq!(
+            body,
+            json!({"held": held, "query": {"by": "a", "is": "b"}}),
+            "{who}"
+        );
+        let (status, body) = asked(who, "?limit=1&limit=2").await;
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{who}: {body}");
+        assert_eq!(body["code"], "validation.failed", "{who}");
+        assert!(
+            body["errors"].to_string().contains("/limit"),
+            "{who}: {body}"
+        );
+    }
+    let page = Request::get("/peek-page?utm_source=a&utm_source=b");
+    let (status, _, body) = send(&t, page.body(Body::empty()).unwrap()).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let body: Value = serde_json::from_str(&body).unwrap();
+    assert_eq!(body["query"], json!({"utm_source": "b"}));
+}
+
+#[tokio::test]
+async fn a_link_with_a_tag_twice_still_opens() {
+    let t = site(false).await;
+    let demo = format!("/d/{}", demo_link(&t).await);
+    for (uri, expected) in [
+        ("/robots.txt", StatusCode::OK),
+        ("/rss.xml", StatusCode::OK),
+        (demo.as_str(), StatusCode::FOUND),
+    ] {
+        let twice = format!("{uri}?utm_source=a&utm_source=b");
+        let (status, _, body) = call(&t, Method::GET, &twice, "").await;
+        assert_eq!(status, expected, "{uri}: {body}");
     }
 }
 

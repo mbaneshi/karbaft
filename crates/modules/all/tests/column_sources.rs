@@ -80,8 +80,18 @@ crm_notice_to.outbox_id: kernel
 crm_offer_seen.offer: program
 crm_offer_seen.opened_at: kernel
 crm_offer_seen.nudged_at: kernel
+crm_outreach_draft_guard.id: kernel
+crm_outreach_draft_guard.undecided: program
+crm_outreach_followup.id: kernel
+crm_outreach_followup.reason: program
 crm_outreach_followup_opportunity.id: kernel
 crm_outreach_followup_opportunity.opportunity: field crm_outreach_draft.opportunity
+crm_stage_change.opportunity_id: kernel
+crm_stage_change.from_stage: program
+crm_stage_change.to_stage: field crm_opportunity.stage
+crm_stage_change.at: kernel
+crm_stage_change.actor: kernel
+crm_stage_change.actor_kind: kernel
 crm_stage_seen.opportunity_id: kernel
 crm_stage_seen.stage: field crm_opportunity.stage
 leads_follow_up.lead: kernel
@@ -100,8 +110,6 @@ mcp_api_request.command: program
 mcp_key_used.key_id: kernel
 mcp_key_used.at: kernel
 mcp_key_unpublished.key_id: kernel
-mcp_key_used.at: kernel
-mcp_key_used.key_id: kernel
 shop_claim_noted.claim: kernel
 "#;
 

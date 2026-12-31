@@ -345,10 +345,11 @@ async fn the_wallet_reads_answer_an_open_hold_and_refuse_the_rest() {
         );
         if priced {
             assert_eq!(capabilities(&new["units"]), ["sms"]);
-            assert_eq!(
-                capabilities(&features["features"]),
-                ["feature:module:journeys"]
-            );
+            let built: &[&str] = match cfg!(feature = "journeys") {
+                true => &["feature:module:journeys"],
+                false => &[],
+            };
+            assert_eq!(capabilities(&features["features"]), built);
         }
         let ledger = get("/v1/reads/kernel.wallet_ledger").await;
         assert_eq!(ledger["entries"].as_array().unwrap().len(), 2);

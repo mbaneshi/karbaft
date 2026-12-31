@@ -7,13 +7,14 @@
 //! a transition, both gated by `prefers-reduced-motion:no-preference`, and
 //! nothing at all is emitted when the site's motion base step is zero.
 
-use karb_core::site::theme::ThemeSettings;
-use karb_core::site::{Band, Section, Style, Surface};
 use karb_theme::scale::{
     Align, Columns, Css, Direction, Enter, Flow, HeightStep, Hover, Justify, RadiusStep,
     Responsive, Scales, Screen, Scrim, SizeStep, SpaceStep, Span, SpanRows, Stay, Tracks,
 };
+use karb_theme::settings::ThemeSettings;
 use karb_theme::{css_name, palette};
+use karb_tree::node::{MOTION_STYLE, Style};
+use karb_tree::page::{Band, Section, Surface};
 use std::collections::BTreeSet;
 
 pub use karb_look::StyleUse;
@@ -891,7 +892,7 @@ fn drawing_beats() -> String {
     BEATS.clone()
 }
 
-const MOTION_KEYS: [&str; 2] = karb_core::site::node::MOTION_STYLE;
+const MOTION_KEYS: [&str; 2] = MOTION_STYLE;
 
 /// Where a band would show a stripe of the page's own surface, it does not.
 /// The band the page opens with starts directly under the header, of two

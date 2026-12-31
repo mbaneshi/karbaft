@@ -59,8 +59,8 @@ pub fn picture_type(content_type: &str) -> bool {
 }
 
 /// What a page may say of itself: it is there, or why it is not. A short list:
-/// others mean something to a browser (401 asks for a password, 408 to send
-/// again). Too many calls is [`Refuse::FullPage`], which knows how long to
+/// others mean something to a browser (407 asks for a proxy's password, 408
+/// to send again). 401 is for a [`super::Who::MaybeMember`] address alone. Too many calls is [`Refuse::FullPage`], which knows how long to
 /// wait; a redirect is [`Answer::Go`].
 pub fn page_status(status: u16) -> bool {
     matches!(status, 200 | 400 | 403 | 404 | 409 | 410 | 422 | 503)

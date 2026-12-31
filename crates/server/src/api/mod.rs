@@ -24,7 +24,6 @@ pub mod inbound;
 pub mod modules;
 pub mod onboarding;
 pub mod overview;
-pub mod plans;
 pub mod settings;
 pub mod site;
 pub mod storage;
@@ -55,7 +54,6 @@ const GROUPS: &[fn() -> Router<AppState>] = &[
     theme::routes,
     storage::routes,
     storage_small::routes,
-    plans::routes,
     end_users::routes,
     bot::routes,
     ai_usage::routes,

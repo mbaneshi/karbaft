@@ -729,14 +729,14 @@ async fn the_hourly_pass_forgets_many_and_keeps_what_is_wanted() {
         .unwrap();
     assert_eq!(left, [key.as_str()]);
     assert!(pending(&s, &key).await.is_some());
-    // 251 records in three writes, one event each. A fourth would be the
+    // 251 records in eleven writes, one event each. A twelfth would be the
     // backfill, which makes a wanted record again that was dropped here.
     let synced: i64 =
         sqlx::query_scalar("SELECT COUNT(*) FROM event_log WHERE event = 'booking_jobs.synced'")
             .fetch_one(s.pool())
             .await
             .unwrap();
-    assert_eq!(synced, 3);
+    assert_eq!(synced, 11);
 }
 
 /// A booking whose time has passed while it was never reminded (its job lost
