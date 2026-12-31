@@ -186,7 +186,7 @@ fn check(mail: &Mail<'_>, idempotency_key: &str) -> Result<(), SendError> {
 
 /// One address, no name, no list, no line break: a stricter shape than the
 /// standard, on purpose.
-fn plausible_address(a: &str) -> bool {
+pub fn plausible_address(a: &str) -> bool {
     if a.is_empty() || a.chars().count() > MAX_ADDRESS_CHARS {
         return false;
     }

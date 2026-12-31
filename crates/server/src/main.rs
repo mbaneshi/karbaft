@@ -485,6 +485,11 @@ enum UserCommand {
         /// Print a one-time setup token (#201).
         #[arg(long)]
         setup_link: bool,
+        /// Send the setup link to this address instead of printing the
+        /// token. Needs `[resend]` (a foreign-lane site). If it cannot be
+        /// sent, the token is printed.
+        #[arg(long, requires = "setup_link")]
+        email: Option<String>,
         /// The owner's mobile, stored as verified: sign-in by code.
         #[arg(long)]
         phone: Option<String>,
@@ -625,6 +630,7 @@ async fn run(cli: Cli) -> anyhow::Result<()> {
                     username,
                     config,
                     setup_link,
+                    email,
                     phone,
                 },
         } => {
@@ -639,6 +645,9 @@ async fn run(cli: Cli) -> anyhow::Result<()> {
                         anyhow::anyhow!("--phone is not a mobile number this site accepts")
                     })
                 })
+                .transpose()?;
+            let mail = email
+                .map(|to| karb_server::setup_mail::prepare(&config, &to))
                 .transpose()?;
             let pool = db::open(&config.data_dir).await?;
             follow_country(&pool, &config).await?;
@@ -667,7 +676,23 @@ async fn run(cli: Cli) -> anyhow::Result<()> {
                     "created owner {} with a setup link (72 hours)",
                     user.username
                 );
-                println!("{token}");
+                let sent = match &mail {
+                    Some(mail) => match mail.send(&token).await {
+                        Ok(()) => {
+                            eprintln!("the link was sent by e-mail");
+                            true
+                        }
+                        // By kind only: no address and nothing of the link.
+                        Err(e) => {
+                            eprintln!("the link was not sent by e-mail: {e}");
+                            false
+                        }
+                    },
+                    None => false,
+                };
+                if !sent {
+                    println!("{token}");
+                }
             }
             Ok(())
         }

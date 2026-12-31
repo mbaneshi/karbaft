@@ -2652,6 +2652,7 @@ dependencies = [
  "karb-provider-kavenegar",
  "karb-provider-mellipayamak",
  "karb-provider-openai-compat",
+ "karb-provider-resend",
  "karb-provider-s3",
  "karb-provider-smsgate",
  "karb-provider-stripe",

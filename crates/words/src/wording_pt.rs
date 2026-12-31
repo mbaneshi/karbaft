@@ -42,6 +42,11 @@ pub const PT: &[(&str, &str)] = &[
         "phone_changed",
         "O telefone de acesso ao painel de {site} foi alterado.\nSe não reconhece esta alteração, avise o responsável do site.",
     ),
+    ("setup_mail_subject", "O seu site {site} está pronto"),
+    (
+        "setup_mail_text",
+        "O seu site {site} está pronto. Abra esta ligação para definir a palavra-passe (uma vez, no prazo de 72 horas):\n{link}",
+    ),
     (
         "piece_unread",
         "Não foi possível ler um bloco guardado aqui; o seu conteúdo não está na página.",

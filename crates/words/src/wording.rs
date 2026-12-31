@@ -46,6 +46,17 @@ pub fn t(lang: Lang, key: &str, modules: fn(&str, &str) -> Option<&'static str>)
             "تم تغيير رقم الدخول إلى لوحة تحكم {site}.\nإذا لم تكن أنت، فأبلغ مدير الموقع.",
             "The sign-in phone for your {site} dashboard was changed.\nIf this was not you, tell the site's owner.",
         ),
+        // The owner's setup link by e-mail (a foreign-lane site).
+        "setup_mail_subject" => (
+            "سایت {site} آماده است",
+            "موقع {site} جاهز",
+            "Your site {site} is ready",
+        ),
+        "setup_mail_text" => (
+            "سایت {site} ساخته شد. برای گذاشتن رمز ورود این پیوند را باز کنید (یک بار، تا ۷۲ ساعت):\n{link}",
+            "تم إنشاء موقع {site}. افتح هذا الرابط لتعيين كلمة المرور (مرة واحدة، خلال 72 ساعة):\n{link}",
+            "Your site {site} is ready. Open this link to set your password (once, within 72 hours):\n{link}",
+        ),
         "piece_unread" => (
             "یک قطعهٔ ذخیره‌شده در اینجا خوانده نشد؛ محتوای آن در صفحه نیست.",
             "تعذّرت قراءة قطعة محفوظة هنا؛ محتواها غير موجود في الصفحة.",

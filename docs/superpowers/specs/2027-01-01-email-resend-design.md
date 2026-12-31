@@ -1,8 +1,6 @@
 # E-mail through Resend, for a foreign-lane site
 
-> ساختن ایستاده، تا حرفِ بنیان‌گذار
-
-**Status:** proposal, read by F (shape below is F's). Nothing in core or server is written. **Lane:** foreign only (ADR 0029). **Today:** the foreign lane has no e-mail; the owner's setup link goes out by SMS only, so a site cannot be handed over without an SMS provider.
+**Status:** the founder approved F's shape; `[resend]` and `--email` on `user create-owner` are built. **Lane:** foreign only (ADR 0029). **Today:** the foreign lane has no e-mail; the owner's setup link goes out by SMS only, so a site cannot be handed over without an SMS provider.
 
 ## 1. First user, and why it does not go through the outbox
 The setup link is made on the site by `karb user create-owner --setup-link` and must be written nowhere. E-mail keeps that rule: one recipient, one text, sent in the same call that holds the token. So for this first use **the outbox does not learn "e-mail".**
@@ -47,5 +45,6 @@ The port will be provider-agnostic (the SMS pattern: one required `send`, option
 
 ## 8. What exists, and what waits
 - **On `claude/email-resend`:** `crates/providers/resend` only: a library with its own `Resend::send` and `SendError`, no dependency on `karb-core`, plain `reqwest` (no redirects, a bounded answer, an http(s) base), and `tests/stub.rs` against a fake server. A cloud session built it and mended `Cargo.lock`.
-- **Waits for the founder's yes to the names:** the `[resend]` block and the `--email` option on `user create-owner` (kernel change: first to sv, non-author reviewer). `EmailProvider`, `EmailSender`, `with_email` and the outbox channel come later, with their own yes.
+- **Built after the founder's yes:** the `[resend]` block (`key_file`, `from`, and optionally `api_base`, `timeout_secs`) and `user create-owner --setup-link --email <address>`. A sent link is not printed; one that could not be sent is printed, with the kind of the error. The `Idempotency-Key` is a digest of the token. For the release note: an older program does not start on a config that has `[resend]`.
+- **Not yet:** `--email` on relink (`user setup-link` is not in `dev`); `EmailProvider`, `EmailSender`, `with_email` and the outbox channel, which come later with their own yes.
 - **Not now:** Brevo, sign-in codes, booking news.

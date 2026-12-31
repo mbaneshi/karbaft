@@ -75,7 +75,7 @@ const PARTS: [(&str, &[&str]); 1] = [(
 /// (`crates/modules/`) are not listed: a module is where a row goes.
 /// By their paths: the bare name of one is a folder that no code may read
 /// (`scripts/test-ci-legs.sh`).
-const NO_ROW: [&str; 17] = [
+const NO_ROW: [&str; 18] = [
     "crates/agent",
     "crates/contract",
     "crates/countries",
@@ -88,6 +88,7 @@ const NO_ROW: [&str; 17] = [
     "crates/providers/kavenegar",
     "crates/providers/mellipayamak",
     "crates/providers/openai_compat",
+    "crates/providers/resend",
     "crates/providers/s3",
     "crates/providers/smsgate",
     "crates/providers/stripe",
