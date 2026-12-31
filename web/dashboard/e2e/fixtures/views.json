@@ -54,6 +54,53 @@
       "shape": "scalar"
     },
     {
+      "fields": [
+        "demos_presented",
+        "contacts",
+        "replies",
+        "reply_rate",
+        "days",
+        "weeks"
+      ],
+      "filters": [],
+      "label": "فعالیت‌های فروش",
+      "name": "crm.sales_activity",
+      "permission": "crm_activity:read",
+      "route": "GET /v1/reads/{name}",
+      "shape": "scalar"
+    },
+    {
+      "fields": [
+        "since",
+        "qualified",
+        "conversations",
+        "demos_prepared",
+        "proposals",
+        "negotiations",
+        "paying",
+        "unverified",
+        "collected_rial",
+        "goal",
+        "lost",
+        "open",
+        "with_demo",
+        "won",
+        "won_value_rial",
+        "stages",
+        "legacy",
+        "lost_reasons",
+        "conversion",
+        "sources",
+        "weeks"
+      ],
+      "filters": [],
+      "label": "عددهای فروش",
+      "name": "crm.sales_numbers",
+      "permission": "crm_opportunity:read",
+      "route": "GET /v1/reads/{name}",
+      "shape": "scalar"
+    },
+    {
       "fields": [],
       "filters": [
         "table",

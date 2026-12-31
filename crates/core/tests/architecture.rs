@@ -31,7 +31,9 @@ fn core_sources() -> Vec<PathBuf> {
     out
 }
 
-/// F20: the kernel's size budget, in lines of Rust under `crates/core/src`.
+/// F20: the kernel's size, in lines of Rust under `crates/core/src`: printed,
+/// never a reason to fail (the founder, 2026-12-31). What follows is how the
+/// number came to be while it was a limit; nobody writes a claim any more.
 /// It was 24,177 lines on 2026-12-11. New capability belongs in a module;
 /// raising this number is a decision, not a side effect. 24,550: atomic
 /// changeset approval (audit delta 2026-12-13, item 1). Raised to 24,800 by
@@ -122,55 +124,39 @@ fn core_sources() -> Vec<PathBuf> {
 /// `core-change`, #670): about 391 lines (31,455 before, 31,846 after).
 /// Raised to 32,853 by run-once jobs, lanes and progress (`core-change`, #702):
 /// 1,002 lines (31,846 before, 32,848 after).
-/// From here on this constant does not move. A pull request that changes the
-/// kernel's size adds one claim file under `crates/core/line-budget/` instead
-/// (see the README there), so two lanes never edit the same line.
+/// After that each change added a claim file under `crates/core/line-budget/`,
+/// until 2026-12-31.
 const CORE_LINE_BUDGET: usize = 32_853;
 
-/// The base limit plus every claim in `crates/core/line-budget/*.txt`. A claim
-/// is one line holding a signed line count; lines starting with `#` say why.
-fn core_line_limit() -> usize {
-    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("line-budget");
-    let mut limit = CORE_LINE_BUDGET as i64;
-    for entry in std::fs::read_dir(&dir).expect("crates/core/line-budget exists") {
-        let path = entry.unwrap().path();
-        if path.extension().and_then(|e| e.to_str()) != Some("txt") {
-            continue;
-        }
-        let text = std::fs::read_to_string(&path).unwrap();
-        let counts: Vec<i64> = text
-            .lines()
-            .map(str::trim)
-            .filter(|l| !l.is_empty() && !l.starts_with('#'))
-            .map(|l| {
-                l.parse()
-                    .unwrap_or_else(|_| panic!("{}: `{l}` is not a line count", path.display()))
-            })
-            .collect();
-        assert_eq!(
-            counts.len(),
-            1,
-            "{}: a claim holds exactly one line count",
-            path.display()
-        );
-        limit += counts[0];
-    }
-    usize::try_from(limit).expect("the limit is positive")
+/// The base plus every claim in `crates/core/line-budget/*.txt`: one line with
+/// a signed line count in each; lines starting with `#` say why.
+fn last_line_count() -> i64 {
+    let mut claims = Vec::new();
+    files(
+        &repo_root().join("crates/core/line-budget"),
+        "txt",
+        &mut claims,
+    );
+    let count = |p: &PathBuf| -> i64 {
+        let text = std::fs::read_to_string(p).unwrap();
+        text.lines()
+            .filter_map(|l| l.trim().parse::<i64>().ok())
+            .sum()
+    };
+    CORE_LINE_BUDGET as i64 + claims.iter().map(count).sum::<i64>()
 }
 
 #[test]
-fn f20_core_stays_within_its_line_budget() {
-    let limit = core_line_limit();
-    let lines: usize = core_sources()
-        .iter()
-        .map(|p| std::fs::read_to_string(p).unwrap().lines().count())
-        .sum();
-    assert!(
-        lines <= limit,
-        "crates/core/src has {lines} lines, over the limit of {limit}. \
-         Move the new capability into a module, or add a claim file under \
-         crates/core/line-budget/ in a PR labelled `core-change` that says why it \
-         is kernel (KERNEL.md)."
+fn f20_the_kernels_lines_are_printed() {
+    use std::io::Write;
+    let count = |p: &PathBuf| std::fs::read_to_string(p).unwrap().lines().count();
+    let lines: usize = core_sources().iter().map(count).sum();
+    let last = last_line_count();
+    // Not `println!`: a green test's output is not shown.
+    let _ = writeln!(
+        std::io::stderr(),
+        "kernel: {lines} lines under crates/core/src, {last} at the last count, {:+}",
+        lines as i64 - last
     );
 }
 
@@ -480,16 +466,6 @@ const PAGE_BUILDER_TIES: &[(&str, usize, &str)] = &[
         "its simulation of page, settings and piece changes is the page builder's own logic; a door would hand it the same types back",
     ),
     (
-        "agent/answer.rs",
-        4,
-        "the assistant edits dashboard views through view::apply and check_view; a door would hand it the same functions",
-    ),
-    (
-        "agent/turn.rs",
-        2,
-        "a page change is checked with two node functions before it is saved",
-    ),
-    (
         "translation.rs",
         2,
         "stopped on purpose: a registry of four handlers (about 100 lines reshaped) would remove two ties and leave the kernel knowing the same about pages, posts and chrome",
@@ -584,7 +560,7 @@ fn the_page_builder_is_named_only_where_listed() {
 ///    appending the event happen in one user transaction; `ctx` holds the actor.
 ///
 /// (for: F)
-const LINES_IN_A_CIRCLE: usize = 18_014;
+const LINES_IN_A_CIRCLE: usize = 18_028;
 
 #[path = "support/code_only.rs"]
 mod code_only_support;

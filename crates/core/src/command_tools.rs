@@ -5,6 +5,9 @@
 use crate::capability::ToolSpec;
 use serde_json::{Value, json};
 
+/// Notes for the server alone: no model and no key is given them.
+pub const OUR_NOTES: &[&str] = &["x-sample-text"];
+
 pub fn tool_name(command: &str) -> String {
     command.replace('.', "__")
 }

@@ -2471,6 +2471,7 @@ dependencies = [
  "karb-provider-zarinpal",
  "karb-provider-zibal",
  "karb-theme",
+ "karb-words",
  "lopdf",
  "mime_guess",
  "minijinja",
@@ -2501,6 +2502,14 @@ dependencies = [
  "schemars",
  "serde",
  "serde_json",
+]
+
+[[package]]
+name = "karb-words"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "karb-core",
 ]
 
 [[package]]

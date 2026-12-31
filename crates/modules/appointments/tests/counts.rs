@@ -198,3 +198,35 @@ async fn the_hours_are_a_providers_and_still_valid() {
         [row("sun", "09:00", "12:00"), row("mon", "10:00", "13:00")]
     );
 }
+
+/// A stored rule without a field it should have is read with an empty text;
+/// who asks leaves it out. It is not an error of the whole list.
+#[tokio::test]
+async fn an_hours_rule_without_its_start_is_read_with_an_empty_one() {
+    let (s, db) = own_site::site().await;
+    let loc = s.create("location", json!({"name": "مطب"})).await.unwrap();
+    let p = s
+        .create("provider", json!({"name": "الف", "location": loc}))
+        .await
+        .unwrap();
+    let rule = json!({"provider": p, "weekday": "sun", "start": "09:00", "end": "12:00"});
+    s.create("availability_rule", rule).await.unwrap();
+    for (field, left) in [
+        ("start", ["sun", "", "12:00"]),
+        ("end", ["sun", "", ""]),
+        ("weekday", ["", "", ""]),
+    ] {
+        let sql = "UPDATE appointments_availability_rule SET data = json_remove(data, '$.' || ?)";
+        sqlx::query(sql)
+            .bind(field)
+            .execute(s.pool())
+            .await
+            .unwrap();
+        let mut c = db.read().await.unwrap();
+        let [day, start, end] = left.map(str::to_owned);
+        assert_eq!(
+            provider_hours(&mut c.records()).await.unwrap(),
+            [(day, start, end)]
+        );
+    }
+}
