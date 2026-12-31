@@ -1,3 +1,0 @@
-# Versioned documents for pages and the theme, with the review fixes (core-change, #725).
-# 35,855 lines before, 37,229 after.
-1374

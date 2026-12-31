@@ -1,4 +1,0 @@
-# The outbox pauses a channel after a send without an answer, 1 to 30 minutes
-# (core-change, docs/architecture/outbox-pause.md). Kernel: the
-# queue is the only one that knows what it sent. No sdk name, no column.
-43

@@ -1,6 +1,0 @@
-# Call, InboxItem and the InboxSource trait move from inbox.rs to their own file,
-# so a store of waiting work (proposals, changesets, a module's drafts) can be
-# an inbox source without needing the inbox that merges them (an edge of the
-# kernel's circle). `crate::inbox` re-exports them: no path changes. +12 lines
-# (the new file's header and imports, the `mod` and `pub use` lines).
-12

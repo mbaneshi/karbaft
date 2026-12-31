@@ -1,3 +1,0 @@
-# Money in any currency and payments version 2 (foreign adapter contracts, slice F1, core-change, #748).
-# 37,298 lines before, 37,931 after.
-633

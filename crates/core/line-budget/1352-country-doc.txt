@@ -1,3 +1,0 @@
-# One more line of documentation on the `country` config key (#1352).
-# 43,077 lines at most before, 43,078 after.
-1

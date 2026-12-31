@@ -1,5 +1,0 @@
-# Portuguese days and times as words (#1344): shared by the server's pages and
-# the booking module's messages, beside the Jalali words already here; and the
-# refusal of a new page at a language's address.
-# 40,678 lines at most before, 40,724 after.
-46

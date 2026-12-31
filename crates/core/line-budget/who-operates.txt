@@ -1,3 +1,0 @@
-# The actors code outside the kernel may make (actor.rs): the operator's new
-# constructor and the header of the file the three constructors moved to.
-18

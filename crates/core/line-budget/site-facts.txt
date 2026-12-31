@@ -1,5 +1,0 @@
-# `read.site()`, `tx.site()`, `hook.site()`: the facts of the site in one query,
-# for every module that asks for country, currency, zone, language or messages.
-# It is kernel because the rows are the kernel's own. `Site` is one sdk name;
-# `ensure_rial` left the sdk with it.
-92

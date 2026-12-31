@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # For the one who joins branches: is every file that records the code still true
-# on the joined tree? Run after scripts/join-counts, before the push.
+# on the joined tree? Run after the join, before the push.
 #
 #   scripts/join-current          writes the system map anew, then runs every test
 #                                 that compares a recorded file with the code

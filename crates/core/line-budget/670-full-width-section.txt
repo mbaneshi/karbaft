@@ -1,4 +1,0 @@
-# A full-width section: one more step of the width scale with its label, and one
-# sentence for the assistant (UI primitives gap G1, core-change, #670).
-# 38,142 lines before, 38,147 after (measured on dev 5dd06b4e).
-5

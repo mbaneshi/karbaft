@@ -1,4 +1,0 @@
-# One SHA-256 hex helper (core::hash) replaces eight hand-written copies of it
-# in core: tokens, codes, the event chain, proposals, storage, translation.
-# 45,717 lines before, 45,711 after.
--6

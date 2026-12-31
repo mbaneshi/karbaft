@@ -1,3 +1,0 @@
-# Step 6, the answers: Answer::File, always a download, and Answer::Text, of a
-# closed list of types (plain, xml, rss).
-21

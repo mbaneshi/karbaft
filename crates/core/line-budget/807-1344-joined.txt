@@ -1,7 +1,0 @@
-# The brand per site (#1345) and Portuguese (#1344, #1347, #1352) joined: each
-# grew by a few lines more than it claimed, into the room its own base still
-# had, and `proposal/asker.rs` gained its Portuguese line: 15.
-# Two more with v0.18.30: the daily pass on paid modules says why it reads the
-# clock under the lock, which on its own base still fitted.
-# 43,094 lines at most before the last two, 43,096 after.
-17

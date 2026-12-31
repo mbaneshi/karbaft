@@ -1,5 +1,0 @@
-# Colleague limits (core-change, #1351): a record type may keep delete as its own
-# permission or name the module rows that keep a row from deletion, a locked
-# field a module trigger names is a field error, and a chat's uploads are
-# their person's.
-33

@@ -1,2 +1,0 @@
-# A key's address writes quiet notes only (core-change; F, the MCP row).
-35

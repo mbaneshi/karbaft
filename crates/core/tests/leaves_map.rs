@@ -1,23 +1,16 @@
 //! `docs/architecture/LEAVES.md`: what leaves the server and the kernel.
 //!
 //! Every file of `crates/server/src` and `crates/core/src` stands in exactly
-//! one row of that page, and the first two numbers of a row may only fall:
+//! one row of that page: a map of which file belongs to which row, without
+//! numbers. `scripts/count-now` prints the lines, doors and calls of each row:
 //! - lines: lines still at the old place (tests inside the file included);
 //! - doors: distinct names the row uses that a module may not use, that is
-//!   kernel names outside `core::sdk` and names of server files in another row.
-//!
+//!   kernel names outside `core::sdk` and names of server files in another row;
 //! - calls: names of the row that files outside it use, each once per file.
-//!   Written down, not limited: a page is no reason to refuse a call.
-//!
-//! A rise needs its reason in the same commit, one line for each number:
-//! `Raises: leaves:<row>:<lines|doors> old -> new: why` (`scripts/boundary-rises`).
-//! A fall passes; write it down with the first command below. The rows that
-//! stay have no limit: only their lines are counted.
 //!
 //! Doors are found by reading `use` lines and paths outside test code. A name
 //! reached through a method or a macro is not seen: the number is a lower bound.
 //!
-//!   UPDATE_LEAVES=1 scripts/boundary-check             write today's numbers
 //!   LEAVES_ROW=Booking cargo test -p karb-core --test leaves_map -- --nocapture
 
 #[path = "support/code_only.rs"]
@@ -70,20 +63,11 @@ fn text_of(file: &str) -> String {
 
 struct Row {
     name: String,
-    /// `None` for a row that stays: it has no limit.
-    limit: Option<(usize, usize)>,
     places: Vec<String>,
 }
 
 fn stays(name: &str) -> bool {
     name.starts_with("Stays")
-}
-
-fn number(cell: &str) -> usize {
-    let digits: String = cell.chars().filter(char::is_ascii_digit).collect();
-    digits
-        .parse()
-        .unwrap_or_else(|_| panic!("{PAGE}: no number in {cell:?}"))
 }
 
 /// The table's rows with the files listed for each. A row without a list, or
@@ -110,19 +94,15 @@ fn read_page(page: &str) -> Result<Vec<Row>, String> {
         .filter(|l| l.starts_with("| ") && !l.starts_with("| Row "))
     {
         let cells: Vec<&str> = line.split('|').map(str::trim).collect();
-        if cells.len() != 7 {
+        // `| Row | To |`; older pages have three numbers behind them.
+        if cells.len() != 4 && cells.len() != 7 {
             return Err(format!("not a row: {line}"));
         }
         let name = cells[1].to_owned();
         let places = lists
             .remove(&name)
             .ok_or(format!("{name}: no list of files"))?;
-        let limit = (!stays(&name)).then(|| (number(cells[3]), number(cells[4])));
-        rows.push(Row {
-            name,
-            limit,
-            places,
-        });
+        rows.push(Row { name, places });
     }
     match lists.keys().next() {
         Some(name) => Err(format!("{name}: a list of files and no row")),
@@ -398,76 +378,8 @@ fn count(rows: &[Row], owner: &BTreeMap<String, String>, files: &BTreeSet<String
         .collect()
 }
 
-/// `Wallet's shop front` -> `wallets-shop-front`; `scripts/boundary-rises`
-/// makes the same name.
-fn slug(name: &str) -> String {
-    name.to_lowercase().replace('\'', "").replace(' ', "-")
-}
-
-fn rises(rows: &[Row], counts: &[Count]) -> Vec<String> {
-    let mut out = Vec::new();
-    for (row, now) in rows.iter().zip(counts) {
-        let Some((lines, doors)) = row.limit else {
-            continue;
-        };
-        for (what, limit, value) in [
-            ("lines", lines, now.lines),
-            ("doors", doors, now.doors.len()),
-        ] {
-            if value > limit {
-                out.push(format!(
-                    "leaves:{}:{what} {limit} -> {value}",
-                    slug(&row.name)
-                ));
-            }
-        }
-    }
-    out
-}
-
-/// 1727 -> `1,727`.
-fn grouped(n: usize) -> String {
-    let digits = n.to_string();
-    let mut out = String::new();
-    for (i, c) in digits.chars().enumerate() {
-        if i > 0 && (digits.len() - i).is_multiple_of(3) {
-            out.push(',');
-        }
-        out.push(c);
-    }
-    out
-}
-
-fn written(page: &str, counts: &[Count]) -> String {
-    let mut out = String::new();
-    for line in page.lines() {
-        let cells: Vec<&str> = line.split('|').collect();
-        match counts
-            .iter()
-            .find(|c| cells.len() == 7 && cells[1].trim() == c.name)
-        {
-            Some(c) => {
-                let (doors, calls) = if stays(&c.name) {
-                    ("–".to_owned(), "–".to_owned())
-                } else {
-                    (c.doors.len().to_string(), c.calls.len().to_string())
-                };
-                let lines = grouped(c.lines);
-                out += &format!(
-                    "|{}|{}| {lines} | {doors} | {calls} |\n",
-                    cells[1], cells[2]
-                );
-            }
-            None => out += &format!("{line}\n"),
-        }
-    }
-    out
-}
-
-#[test]
-fn every_file_has_one_place_and_no_row_grows() {
-    let path = root().join(PAGE);
-    let page = std::fs::read_to_string(&path).unwrap();
+fn page_and_files() -> (Vec<Row>, BTreeMap<String, String>, BTreeSet<String>) {
+    let page = std::fs::read_to_string(root().join(PAGE)).unwrap();
     let rows = read_page(&page).unwrap_or_else(|e| panic!("{PAGE}: {e}"));
     let files = all_files();
     let (owner, wrong) = owners(&rows, &files);
@@ -476,8 +388,14 @@ fn every_file_has_one_place_and_no_row_grows() {
         "{PAGE} must name every file of the server and the kernel once, under \"Files\":\n{}",
         wrong.join("\n")
     );
-    let counts = count(&rows, &owner, &files);
+    (rows, owner, files)
+}
+
+#[test]
+fn every_file_has_one_place() {
+    let (rows, owner, files) = page_and_files();
     if let Ok(name) = std::env::var("LEAVES_ROW") {
+        let counts = count(&rows, &owner, &files);
         let row = counts.iter().find(|c| c.name == name).expect("no such row");
         for (file, item) in &row.doors {
             println!("door  {file}: {item}");
@@ -486,21 +404,19 @@ fn every_file_has_one_place_and_no_row_grows() {
             println!("call  {from} -> {file}: {item}");
         }
     }
-    if std::env::var_os("UPDATE_LEAVES").is_some() {
-        std::fs::write(&path, written(&page, &counts)).unwrap();
-        return;
+}
+
+#[test]
+fn print_the_counts() {
+    // Not a guard: what `scripts/count-now` reads.
+    let (rows, owner, files) = page_and_files();
+    for c in count(&rows, &owner, &files) {
+        println!("COUNT leaves:{}:lines={}", c.name, c.lines);
+        if !stays(&c.name) {
+            println!("COUNT leaves:{}:doors={}", c.name, c.doors.len());
+            println!("COUNT leaves:{}:calls={}", c.name, c.calls.len());
+        }
     }
-    let rose = rises(&rows, &counts);
-    assert!(
-        rose.is_empty(),
-        "code that is to leave the server or the kernel grew. Put the new part where its row says it goes, \
-         behind a door that core::sdk opens. If it must stand here, run `UPDATE_LEAVES=1 scripts/boundary-check` \
-         and give the reason in the commit message, one line for each number:\n{}",
-        rose.iter()
-            .map(|r| format!("Raises: {r}: why"))
-            .collect::<Vec<_>>()
-            .join("\n")
-    );
 }
 
 // --- the counter itself ----------------------------------------------------
@@ -509,7 +425,7 @@ fn set(names: &[&str]) -> BTreeSet<String> {
     names.iter().map(|n| (*n).to_owned()).collect()
 }
 
-const SMALL: &str = "| Row | To | Lines | Doors | Calls |\n|---|---|---|---|---|\n| A | x | 1,000 | 2 | 0 |\n| Stays: b | y | 5 | – | – |\n\n## Files\n\n- **A** `server/a.rs`, `server/d/`\n- **Stays: b** `core/b.rs`\n";
+const SMALL: &str = "| Row | To |\n|---|---|\n| A | x |\n| Stays: b | y |\n\n## Files\n\n- **A** `server/a.rs`, `server/d/`\n- **Stays: b** `core/b.rs`\n";
 
 #[test]
 fn a_file_in_no_row_in_two_or_gone_is_named() {
@@ -530,27 +446,6 @@ fn a_file_in_no_row_in_two_or_gone_is_named() {
         ["server/a.rs stands twice: A, Stays: b"]
     );
     assert!(read_page(&SMALL.replace("- **A**", "- **C**")).is_err());
-}
-
-#[test]
-fn a_rise_is_named_a_fall_and_a_row_that_stays_are_not() {
-    let rows = read_page(SMALL).unwrap();
-    let door = |n: &str| ("core/b.rs".to_owned(), n.to_owned());
-    let counts = |lines, doors: &[&str]| {
-        [("A", lines, doors), ("Stays: b", 900, &[][..])].map(|(name, lines, doors)| Count {
-            name: name.to_owned(),
-            lines,
-            doors: doors.iter().map(|d| door(d)).collect(),
-            calls: BTreeSet::new(),
-        })
-    };
-    assert!(rises(&rows, &counts(1000, &["p", "q"])).is_empty());
-    assert!(rises(&rows, &counts(10, &[])).is_empty());
-    assert_eq!(
-        rises(&rows, &counts(1001, &["p", "q", "r"])),
-        ["leaves:a:lines 1000 -> 1001", "leaves:a:doors 2 -> 3"]
-    );
-    assert!(written(SMALL, &counts(1001, &["p"])).contains("| A | x | 1,001 | 1 | 0 |"));
 }
 
 #[test]

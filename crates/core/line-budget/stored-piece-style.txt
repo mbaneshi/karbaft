@@ -1,4 +1,0 @@
-# Reading a STORED saved piece is lenient like a stored page: an unreadable style key is
-# dropped alone, with a warning (library::read_stored). Written pieces stay strict. core-change.
-# Measured on branch local/lenient-piece-style against dev 81fddd6db: crates/core/src +42 -2.
-40

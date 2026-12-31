@@ -1,3 +1,0 @@
-# The base constant CORE_LINE_BUDGET already covers everything merged up to
-# #721 (run-once jobs). This file keeps the folder non-empty.
-0

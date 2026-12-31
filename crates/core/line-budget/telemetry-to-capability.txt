@@ -1,5 +1,0 @@
-# The AI call telemetry (ai_invocation rows) moves from agent/ to capability/,
-# where the AI gate that writes it lives, so capability no longer needs agent.
-# `crate::agent::telemetry` stays as a re-export: no path changes. +1 line (the
-# new `mod` line in capability).
-1

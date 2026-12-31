@@ -1,3 +1,0 @@
-# unlogged and Find::empty (core-change): a side table whose writes need no event,
-# and a condition for a column that holds nothing. F, 31 December, the closed list.
-48

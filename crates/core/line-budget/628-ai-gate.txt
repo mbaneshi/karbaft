@@ -1,3 +1,0 @@
-# The AI gate: one door for a model call, with the site's `ai` setting (core-change, #628).
-# 38,503 lines before (dev with package D's 26), 38,772 after.
-269

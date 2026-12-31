@@ -31,135 +31,6 @@ fn core_sources() -> Vec<PathBuf> {
     out
 }
 
-/// F20: the kernel's size, in lines of Rust under `crates/core/src`: printed,
-/// never a reason to fail (the founder, 2026-12-31). What follows is how the
-/// number came to be while it was a limit; nobody writes a claim any more.
-/// It was 24,177 lines on 2026-12-11. New capability belongs in a module;
-/// raising this number is a decision, not a side effect. 24,550: atomic
-/// changeset approval (audit delta 2026-12-13, item 1). Raised to 24,800 by
-/// #211 (clinic booking, `core-change`): +256 lines for the Jalali calendar
-/// moved into core so modules share it (the server's copies were removed),
-/// `Command::VISITOR`, the `booking` page block, the `[appointments]` config,
-/// `notify::owner_via` and the SDK re-exports of the outbox and Jalali
-/// helpers; 24,786 with both.
-/// Raised to 24,900 by #276 (owner setup link, `core-change`): the one-time
-/// setup token in `core::auth` and migration 0023; 24,865 with #211 and #256.
-/// Raised to 25,000 by #318 (`core-change`): `[[sms]] provider = "smsgate"`
-/// (user, daily cap, cooldown) in `core::config`, where every provider's
-/// config is parsed, and its parse test; 24,969 with it.
-/// Raised to 25,650 by #192 (phone-code sign-in for dashboard users,
-/// `core-change`): sign-in is kernel auth. `core::phone_signin` (the verified
-/// `users.phone`, codes, the operator's password check, audit events) and
-/// `core::otp` (the code primitives end users already had, moved out of
-/// `end_user` so both share one tested implementation), `[auth]` in config
-/// and migration 0024, and the data browser hiding `user_code.code_hash`;
-/// 25,649 with them.
-/// Raised to 25,800 by the module-sections change (`core-change`): a module
-/// declares a page section (`ModuleBuilder::block`, `ModuleBlock`), its boot
-/// checks and the process-wide block table that page validation and the
-/// catalogue read. It is kernel because `Page::check` and the block catalogue
-/// live here and are static; 25,820 with it and the engine wallet change (#408).
-/// Raised to 25,870 by ADR 0027 (`core-change`): app mounts. `AppMount`, its
-/// boot check beside the public prefixes, `ModuleRegistry::app_mounts` and
-/// `[apps]` in config; 25,861 with them.
-/// Raised again by the language layer (ADR 0028, `core-change`): the save rule
-/// must know the language, so `Lang`, the `languages` settings group and the
-/// record's language live where saving happens. Core was 26,050 lines with this
-/// and the app-mounts change.
-/// Raised to 26,650 by the translation store (slice 2a, `core-change`): the
-/// `translation` table and commands, `Translation`, and the translatable
-/// fields and merge in `site::translatable`, and the checks that a translation
-/// fits the block it goes into; 26,618 with them. Translations are
-/// kernel because pages and settings are, and deleting a record must delete
-/// its translations in the same transaction.
-/// Raised to 26,700 by the theme looks (`core-change`): `ThemeSettings.look`,
-/// the one new owner choice (eleven ids, Persian names). It is kernel because
-/// theme settings and their schema live here. Core is 26,660 lines with both.
-/// Raised to 26,750 by slice 2b (`core-change`): the table of translatable
-/// block text and list items in `site::translatable`, so that a page with any
-/// built-in block can be published in a second language. Core is 26,7xx with it.
-/// Raised to 26,850 by slice 2c (`core-change`): international numbers on phone
-/// fields when a second language is on (`types::phone`, one flag read in the
-/// entity save, `settings::foreign_phones_in`) and in the redactor, which must
-/// mask them before any AI call. Core is 26,8xx lines with it.
-/// Raised to 26,900 by slice 3 (`core-change`): a post as a translation
-/// target (`translation` load, fields and checks; `site::translatable`).
-/// Raised to 27,000 by two payment and SMS provider config sections
-/// (`core-change`, #505 and #543): `Config` denies unknown keys, so a
-/// provider's `[melli_payamak]` and `[zarinpal]` sections have to be declared
-/// here even though the adapters live in `crates/providers`. Together they add
-/// about 80 lines; core is about 26,975 with both.
-/// Raised to 27,100 by `SmsProvider::send_code` and `[[sms]] template` for
-/// Kavenegar one-time codes (`core-change`): about 80 lines with their tests.
-/// Raised to 27,441 by the Definition vocabulary and record (UI primitives
-/// stage 1, `core-change`, #670): about 340 lines (27,078 before, 27,419 after).
-/// Raised to 27,838 by Node, one envelope for anything visible (UI primitives
-/// stage 2a, `core-change`, #670): about 397 lines (27,436 before, 27,833 after).
-/// Raised to 28,271 by Change, one list of operations on a page (UI primitives
-/// stage 2b, `core-change`, #670): about 433 lines (27,833 before, 28,266 after).
-/// Raised by exactly 34 to 27,134 by three type pairs (`core-change`, #661):
-/// `TypePair::{Markazi, Estedad, LalezarVazirmatn}`, their stacks in
-/// `theme::derive` with a test, and their Persian labels. Kernel because the
-/// pairs are a theme choice and the derivation lives here.
-/// Raised to 28,305 by Change, one list of operations on a page (UI primitives
-/// stage 2b, `core-change`, #670): about 433 lines (27,867 before, 28,300 after).
-/// Raised to 28,741 by jobs, durable background work (`core-change`, #628):
-/// 436 lines (28,300 before, 28,736 after).
-/// Raised to 29,017 by Scale as data, the design values of derivation v1 as
-/// named steps (UI primitives stage 3a, `core-change`, #670): about 276 lines
-/// (28,736 before, 29,012 after).
-/// Raised to 29,641 by Scale opened, a site's own step values and style that
-/// names steps (UI primitives stage 3b, `core-change`, #670): about 624 lines
-/// (29,012 before, 29,636 after).
-/// Raised to 30,131 by Binding, public sources a page block reads (UI primitives
-/// stage 4a, `core-change`, #670): about 490 lines (29,636 before, 30,126 after).
-/// Raised to 30,462 by Action, what a page block runs (UI primitives stage 4b,
-/// `core-change`, #670): about 331 lines (30,126 before, 30,457 after).
-/// Raised to 31,976 by proposals and the inbox (`core-change`, #685): 1,514
-/// lines (30,457 before, 31,971 after); about 650 of them left the engine.
-/// Lowered to 31,460 by the block catalogue leaving the kernel for
-/// `crates/modules/blocks` (UI primitives stage 5a, `core-change`, #670): about
-/// 516 lines fewer (31,971 before, 31,455 after).
-/// Raised to 31,851 by layout on the page (UI primitives stage 5b-1,
-/// `core-change`, #670): about 391 lines (31,455 before, 31,846 after).
-/// Raised to 32,853 by run-once jobs, lanes and progress (`core-change`, #702):
-/// 1,002 lines (31,846 before, 32,848 after).
-/// After that each change added a claim file under `crates/core/line-budget/`,
-/// until 2026-12-31.
-const CORE_LINE_BUDGET: usize = 32_853;
-
-/// The base plus every claim in `crates/core/line-budget/*.txt`: one line with
-/// a signed line count in each; lines starting with `#` say why.
-fn last_line_count() -> i64 {
-    let mut claims = Vec::new();
-    files(
-        &repo_root().join("crates/core/line-budget"),
-        "txt",
-        &mut claims,
-    );
-    let count = |p: &PathBuf| -> i64 {
-        let text = std::fs::read_to_string(p).unwrap();
-        text.lines()
-            .filter_map(|l| l.trim().parse::<i64>().ok())
-            .sum()
-    };
-    CORE_LINE_BUDGET as i64 + claims.iter().map(count).sum::<i64>()
-}
-
-#[test]
-fn f20_the_kernels_lines_are_printed() {
-    use std::io::Write;
-    let count = |p: &PathBuf| std::fs::read_to_string(p).unwrap().lines().count();
-    let lines: usize = core_sources().iter().map(count).sum();
-    let last = last_line_count();
-    // Not `println!`: a green test's output is not shown.
-    let _ = writeln!(
-        std::io::stderr(),
-        "kernel: {lines} lines under crates/core/src, {last} at the last count, {:+}",
-        lines as i64 - last
-    );
-}
-
 /// Words that name an industry. The kernel knows nothing about any one
 /// industry (KERNEL.md), so none may appear in its Rust code.
 const INDUSTRY_TERMS: &[&str] = &[
@@ -501,37 +372,30 @@ fn the_release_image_copies_every_embedded_file() {
 /// asks the registrations. This counts the lines outside that name it (a path
 /// that starts `crate::site`, `karb_theme`, `karb_tree` or `crate::view`,
 /// not a comment).
-/// Each file's number may only fall; a file not listed may have none. When a
-/// tie is turned round, lower its number here (the test says so).
-const PAGE_BUILDER_TIES: &[(&str, usize, &str)] = &[
+/// A closed list of files, each with why it still does; no other file may.
+const PAGE_BUILDER_TIES: &[(&str, &str)] = &[
     (
         "module/mod.rs",
-        5,
         "the builder's block and source types are sdk names; the seven boot calls would only move behind a hook the page builder installs, and the kernel would still run the page builder's checks",
     ),
     (
         "module/registry.rs",
-        6,
         "the same ties as module/mod.rs: the registry's side of them",
     ),
     (
         "sdk.rs",
-        5,
         "re-exports of the block and source types: sdk paths stay as they are",
     ),
     (
         "lib.rs",
-        4,
         "re-exports of karb-tree (definition, stored shapes, translation text, views): kernel paths stay as they are",
     ),
     (
         "changeset.rs",
-        4,
         "its simulation of page, settings and piece changes is the page builder's own logic; a door would hand it the same types back",
     ),
     (
         "translation.rs",
-        2,
         "stopped on purpose: a registry of four handlers (about 100 lines reshaped) would remove two ties and leave the kernel knowing the same about pages, posts and chrome",
     ),
 ];
@@ -575,22 +439,14 @@ fn the_page_builder_is_named_only_where_listed() {
         }
     }
     for (rel, n) in &seen {
-        match PAGE_BUILDER_TIES.iter().find(|(f, _, _)| f == rel) {
-            None => problems.push(format!(
+        if !PAGE_BUILDER_TIES.iter().any(|(f, _)| f == rel) {
+            problems.push(format!(
                 "{rel} names the page builder {n} times and is not listed: register what it \
                  needs through a door the page builder fills, instead of naming it"
-            )),
-            Some((_, max, _)) if n > max => problems.push(format!(
-                "{rel} names the page builder {n} times, {max} listed: it may only fall"
-            )),
-            Some((_, max, _)) if n < max => problems.push(format!(
-                "{rel} names the page builder {n} times, {max} listed: lower its number in \
-                 PAGE_BUILDER_TIES"
-            )),
-            Some(_) => {}
+            ));
         }
     }
-    for (f, _, _) in PAGE_BUILDER_TIES {
+    for (f, _) in PAGE_BUILDER_TIES {
         if !seen.iter().any(|(rel, _)| rel == f) {
             problems.push(format!(
                 "{f} no longer names the page builder: delete its line"
@@ -606,7 +462,7 @@ fn the_page_builder_is_named_only_where_listed() {
 /// the references in code (`crate::x`, `super::` from a top-level file, and
 /// the names `lib.rs` re-exports), leaves out comments and a `#[cfg(test)]`
 /// module at the end of a file, and adds up the lines of every area that lies
-/// in a circle. The number may only fall; when it does, lower it here. An
+/// in a circle. Printed, not held (`scripts/count-now`). An
 /// approximation: no macro is expanded. A string that continues over a line end
 /// with a backslash is one string: the first version read it as two and missed
 /// 16 edges. 37,534 on bundle 4 before the moves of this branch, 30,765 after.
@@ -624,8 +480,6 @@ fn the_page_builder_is_named_only_where_listed() {
 ///    appending the event happen in one user transaction; `ctx` holds the actor.
 ///
 /// (for: F)
-const LINES_IN_A_CIRCLE: usize = 10_366;
-
 #[path = "support/code_only.rs"]
 mod code_only_support;
 #[path = "support/shared_programs.rs"]
@@ -798,19 +652,22 @@ fn lines_in_a_circle() -> (usize, usize) {
 }
 
 #[test]
-fn the_kernel_circle_may_only_shrink() {
-    let (now, total) = lines_in_a_circle();
-    assert!(
-        now <= LINES_IN_A_CIRCLE,
-        "{now} of {total} kernel lines lie in a circle of areas that need each other, \
-         {LINES_IN_A_CIRCLE} listed: a new reference closed a circle. Move the type or \
-         function to the area that owns it instead of reaching back"
+fn the_kernels_lines_are_printed() {
+    use std::io::Write;
+    let (circle, total) = lines_in_a_circle();
+    // Not `println!`: a green test's output is not shown.
+    let _ = writeln!(
+        std::io::stderr(),
+        "kernel: {total} lines under crates/core/src, {circle} of them in a circle"
     );
-    assert!(
-        now >= LINES_IN_A_CIRCLE,
-        "{now} of {total} kernel lines lie in a circle, {LINES_IN_A_CIRCLE} listed: lower \
-         LINES_IN_A_CIRCLE"
-    );
+}
+
+#[test]
+fn print_the_counts() {
+    // Not a guard: what `scripts/count-now` reads.
+    let (circle, total) = lines_in_a_circle();
+    println!("COUNT kernel_lines={total}");
+    println!("COUNT kernel_lines_in_a_circle={circle}");
 }
 
 /// `ModuleRegistry::read` needs a module's record types, so three of the

@@ -1,4 +1,0 @@
-# Recording an outbox attempt is tried again (core-change, #608 follow-up):
-# record/record_once in outbox.rs (90 lines added, 35 removed).
-# Measured with git diff --numstat on top of the queue commits; measure again after rebasing.
-55

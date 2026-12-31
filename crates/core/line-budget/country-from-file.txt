@@ -1,5 +1,0 @@
-# Portugal's phone rule comes from countries/PT/profile.toml: `Country` is the
-# constant karb-countries builds from the file, so the kernel reads a number by
-# its shape and code. It is kernel because every kernel reader of a number
-# follows the country. settings 0, staff -7, types/phone +26.
-19

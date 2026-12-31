@@ -1,3 +1,0 @@
-# A public page's form: what a module writes into a send and where the send
-# leads (address/mod.rs), so the server names no module's record or path.
-17

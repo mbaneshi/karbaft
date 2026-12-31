@@ -1,0 +1,104 @@
+# The closed lists of crates/server/tests/boundary_ratchet.rs: `<leak> <file>`.
+# A file that is not here may not have the leak; a file that lost it leaves the list.
+# L7 is zero and has no line.
+# L1, kept on purpose: this read stays with the packs, from the tables themselves, so a build without
+# the shop still knows which product addresses another build left unpublished. A module function
+# cannot answer it, the module is not linked in that build.
+L1 crates/packs/src/home_links.rs
+L2 crates/modules/appointments/Cargo.toml -> karb-module-crm
+L2 crates/modules/channels/Cargo.toml -> karb-module-crm
+L2 crates/modules/fleet/Cargo.toml -> karb-module-crm
+L2 crates/modules/journeys/Cargo.toml -> karb-module-licenses
+L2 crates/modules/leads/Cargo.toml -> karb-module-crm
+L3 crates/modules/appointments/src/browse.rs
+L3 crates/modules/appointments/src/hold.rs
+L3 crates/modules/appointments/src/hours.rs
+L3 crates/modules/appointments/src/messages.rs
+L3 crates/modules/appointments/src/occupancy.rs
+L3 crates/modules/channels/src/guard.rs
+L3 crates/modules/channels/src/send.rs
+L3 crates/modules/channels/src/views.rs
+L3 crates/modules/charges/src/book.rs
+L3 crates/modules/charges/src/ledger.rs
+L3 crates/modules/charges/src/lib.rs
+L3 crates/modules/charges/src/records.rs
+L3 crates/modules/charges/src/remind.rs
+L3 crates/modules/charges/src/run.rs
+L3 crates/modules/charges/src/setup.rs
+L3 crates/modules/charges/src/views.rs
+L3 crates/modules/content/src/lib.rs
+L3 crates/modules/content/src/plan.rs
+L3 crates/modules/content/src/tests.rs
+L3 crates/modules/crm/src/assess.rs
+L3 crates/modules/crm/src/direct.rs
+L3 crates/modules/crm/src/guard.rs
+L3 crates/modules/crm/src/history.rs
+L3 crates/modules/crm/src/lib.rs
+L3 crates/modules/crm/src/notice.rs
+L3 crates/modules/crm/src/nudge.rs
+L3 crates/modules/crm/src/offer.rs
+L3 crates/modules/crm/src/outreach.rs
+L3 crates/modules/crm/src/payments.rs
+L3 crates/modules/crm/src/pulse.rs
+L3 crates/modules/crm/src/said_no.rs
+L3 crates/modules/fleet/src/demo.rs
+L3 crates/modules/fleet/src/lib.rs
+L3 crates/modules/fleet/src/store.rs
+L3 crates/modules/fleet/src/tests.rs
+L3 crates/modules/fleet/src/usage.rs
+L3 crates/modules/knowledge/src/store.rs
+L3 crates/modules/licenses/src/compare_page.rs
+L3 crates/modules/licenses/src/derive_cmd.rs
+L3 crates/modules/licenses/src/import.rs
+L3 crates/modules/licenses/src/items.rs
+L3 crates/modules/licenses/src/owner.rs
+L3 crates/modules/licenses/src/pages.rs
+L3 crates/modules/licenses/src/sector_pages.rs
+L3 crates/modules/mcp/src/lib.rs
+L3 crates/modules/mcp/src/tests.rs
+L3 crates/modules/shop/src/cart.rs
+L3 crates/modules/shop/src/catalogue.rs
+L3 crates/modules/shop/src/facts.rs
+L3 crates/modules/shop/src/lib.rs
+L3 crates/modules/shop/src/order.rs
+L3 crates/modules/shop/src/order_commands.rs
+L3 crates/modules/shop/src/order_pages.rs
+L3 crates/modules/shop/src/pages.rs
+L3 crates/modules/shop/src/request.rs
+L3 crates/visits/src/analytics.rs
+L3 crates/visits/src/api/bazdid.rs
+L3 crates/visits/src/bazdid/mod.rs
+L3 crates/visits/src/bazdid/write.rs
+L3 crates/visits/src/store/reports.rs
+L3 crates/visits/src/store/views.rs
+L3 crates/visits/src/store/visits.rs
+L4 crates/packs/src/pack.rs
+L4 crates/server/src/api/mod.rs
+L4 crates/server/src/api/studio.rs
+L4 crates/server/src/app.rs
+L4 crates/server/src/booking.rs
+L4 crates/server/src/booking_facts.rs
+L4 crates/server/src/fleet/demos.rs
+L4 crates/server/src/lib.rs
+# L5, kept on purpose: `proactive_case` is the proactive agent's own mark of one card per case (rule,
+# subject, hash of the number, day); its table is created in this file and no module and no command
+# owns it. Bookkeeping by design. This file is not freed from the count: the next write of an agent
+# would appear here.
+L4 crates/server/src/proactive.rs
+L4 crates/server/src/readiness.rs
+L4 crates/server/src/status.rs
+# L5, kept on purpose: the owner's daily brief takes back its own old messages from the outbox (a
+# waiting one is deleted, a failed one loses its text). The outbox is the kernel's table; one user is
+# not enough for a core function. Nothing in crates/core.
+L5 crates/server/src/brief.rs
+# L5, kept on purpose: `proactive_case` is the proactive agent's own mark of one card per case (rule,
+# subject, hash of the number, day); its table is created in this file and no module and no command
+# owns it. Bookkeeping by design. This file is not freed from the count: the next write of an agent
+# would appear here.
+L5 crates/server/src/proactive.rs
+# L6, a read: `verify_in_pages` reads the whole chain in one snapshot and ends with a rollback; it
+# never commits a write.
+L6 crates/core/src/eventlog.rs
+# L6, a read: `Read::begin` is the read snapshot of a module's `db.read()`; it never commits, so it is
+# not a write beside the queue.
+L6 crates/core/src/module_db.rs

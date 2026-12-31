@@ -1,3 +1,0 @@
-# Records and Find: a module reads its own records by key and by simple conditions, without SQL (core-change).
-# 43302 lines before, 43480 after.
-178

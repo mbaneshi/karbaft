@@ -1,5 +1,0 @@
-# `x-money`, step M3c part 2 of the money ADR (core-change): the keyword in the
-# vocabulary with its check (integer fields only), the record's money fields,
-# and the currency beside the amounts in the generated agent reads.
-# Measured on the branch of M2; measure again after rebasing.
-105

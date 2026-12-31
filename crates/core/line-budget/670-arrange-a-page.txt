@@ -1,3 +1,0 @@
-# Arranging a page: the layout switch, wrap and the outline (UI primitives stage 5b-2, core-change, #670).
-# 32,848 lines before, 33,015 after.
-167

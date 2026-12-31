@@ -1,3 +1,0 @@
-# The redactor leaves a record id whole (core-change, #628).
-# 34,782 lines before, 34,851 after.
-69

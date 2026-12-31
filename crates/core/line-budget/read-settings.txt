@@ -1,4 +1,0 @@
-# `read.settings::<G>()`: a module reads its own group, typed, the default while
-# nothing is stored. Kernel, because the table and the rule of whose group it is
-# are the kernel's.
-35

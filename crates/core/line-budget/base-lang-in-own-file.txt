@@ -1,7 +1,0 @@
-# base_lang_in (the site's base language, read from the `languages` settings row on
-# the caller's connection) moves from settings to its own file, base_lang.rs, so a
-# proposal card can name a person in the site's language without needing the
-# settings code, and `text` keeps pure text rules that name no table.
-# `crate::settings::base_lang_in` and the sdk path stay (re-export). +9 lines (the
-# new file's header and import, the `mod` and `pub use` lines).
-9

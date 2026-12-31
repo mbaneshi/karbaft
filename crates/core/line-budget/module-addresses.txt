@@ -1,6 +1,0 @@
-# Addresses a module answers (core-change, piece 1, first merge): a module
-# declares an address with who may call it (ModuleBuilder::address), the
-# kernel holds that one address has one owner and that a GET writes only the
-# commands the address names, and only the kernel gives a request the
-# commands it may write.
-195

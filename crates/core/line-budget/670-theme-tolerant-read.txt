@@ -1,3 +1,0 @@
-# A group may say TOLERANT_READ: a stored key this program does not know is left out on read (named in the log), writing stays strict; the theme says it (core-change, #670).
-# 43,275 lines before, 43,302 after.
-27

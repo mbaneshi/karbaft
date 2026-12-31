@@ -1,5 +1,0 @@
-# What became of a sent text (#607): the outbox keeps which provider took a
-# message and under which id, asks for two days whether it arrived, and tells
-# the record that queued it. Kernel: the outbox and the SMS capability are.
-# 43,096 lines before, 43,456 after.
-360

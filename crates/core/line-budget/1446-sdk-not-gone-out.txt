@@ -1,5 +1,0 @@
-# The sdk opens one name, not_gone_out: what failed, what did not arrive and
-# what still waits, which the outbox page read in four pieces, one of them a
-# query kept in the server. +59 lines: it asks for the right itself, and takes
-# a message's text out of a provider's error before it is kept.
-59

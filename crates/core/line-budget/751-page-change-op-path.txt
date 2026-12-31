@@ -1,4 +1,0 @@
-# `page.change`: a malformed operation is named by its place in the list
-# (core-change, #751).
-# 37,298 lines before, 37,308 after.
-10

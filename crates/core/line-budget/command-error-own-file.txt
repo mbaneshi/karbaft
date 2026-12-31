@@ -1,6 +1,0 @@
-# CommandError and FieldErrors move into their own file, crate::command_error,
-# so db.rs can return them without needing the command pipeline (one edge of
-# the kernel's circle). `crate::command` re-exports both under the old paths:
-# no sdk path moves. 42,990 lines before, 42,998 after (the file's header and
-# the `mod` and `pub use` lines).
-8

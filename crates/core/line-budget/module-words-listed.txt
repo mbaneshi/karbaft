@@ -1,4 +1,0 @@
-# Every registered word table can be listed (core-change): a server test
-# asks each module's key in Persian, English and Portuguese, so a page
-# never quietly shows English where a module forgot its own language.
-5

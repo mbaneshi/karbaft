@@ -1,4 +1,0 @@
-# Event log verify in pages (core-change, #740): the chain is checked a page
-# of rows at a time in one read transaction, so memory no longer grows with
-# the log; after a bad row the count and head are read on their own.
-40

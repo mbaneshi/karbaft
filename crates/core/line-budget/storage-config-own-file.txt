@@ -1,6 +1,0 @@
-# [storage] of the site config (StorageConfig, Backend, S3Config) moves from
-# storage/config.rs to its own top-level file, so config.rs no longer needs the
-# storage code. `crate::storage` re-exports the three types: the paths stay; only
-# the module path `crate::storage::config`, which nobody used, is gone.
-# Net lines: the new `mod` line in lib.rs and the removed `pub mod config` line.
-0

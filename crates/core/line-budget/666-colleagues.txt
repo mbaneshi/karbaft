@@ -1,3 +1,0 @@
-# Colleagues: users are added, given a role, switched off and on, with a one-time sign-in link; switched-off users sign in nowhere (core-change, #666).
-# 40,040 lines before, 40,583 after.
-543

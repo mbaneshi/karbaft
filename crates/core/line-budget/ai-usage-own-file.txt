@@ -1,5 +1,0 @@
-# AiUsage (what one AI completion cost) moves from capability/ai.rs to its own
-# top-level file, so the wallet can price it without needing the capability
-# code. `crate::capability::AiUsage` stays a re-export: no path changes. +7
-# lines (the new file's header and use, the `mod` and `pub use` lines).
-7

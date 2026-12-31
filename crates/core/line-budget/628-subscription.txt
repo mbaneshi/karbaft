@@ -1,3 +1,0 @@
-# Subscription: a command run when an event is committed (core-change, #628, package B).
-# 34,782 lines before, 35,117 after.
-335

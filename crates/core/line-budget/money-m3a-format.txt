@@ -1,5 +1,0 @@
-# One formatter and one parser for money, step M3a of the money ADR
-# (core-change): toman, toman_number, display, Money::major_decimal and
-# parse_major in money.rs replace four copies of toman in modules and server.
-# Measured on the branch of M2; measure again after rebasing.
-137

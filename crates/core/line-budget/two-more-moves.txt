@@ -1,7 +1,0 @@
-# Two more edges of the kernel's circle, each a thing in the wrong file moved to
-# where it is used first: AGENT_MESSAGE_DAYS (90) to bot_link.rs, which ends chat
-# links by it (retention re-exports it, so karb_core::retention::AGENT_MESSAGE_DAYS
-# stays), and period_days (the 30d / 365d periods of a price list) from
-# entitlement.rs to wallet.rs, whose price list it checks. +3 lines (a doc line
-# and a blank line, the moved function's doc).
-3

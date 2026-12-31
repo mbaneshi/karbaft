@@ -1,5 +1,0 @@
-# The write queue of #608 (core-change): db::begin_write, WriteTx and the
-# per-file FIFO turn in db.rs, CommandError::Busy, the entity store's begin
-# going through it, the strict test sites.
-# Measured with git diff --numstat on top of bc356ea8e (193 added, net of removals); measure again after rebasing.
-193

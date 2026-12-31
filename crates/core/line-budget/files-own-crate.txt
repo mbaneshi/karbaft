@@ -1,4 +1,0 @@
-# The files service (quotas, uploads, share links, pictures) leaves the kernel for
-# crates/files (karb-files). The door stays: blob.rs, content.rs. Moved word for
-# word but for its use lines.
--1395

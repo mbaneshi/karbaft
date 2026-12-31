@@ -1,2 +1,0 @@
-# A record's shape stamp: the database drops it on any write of the record's data.
-46

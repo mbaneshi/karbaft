@@ -1,7 +1,0 @@
-# The Lane enum (iran or foreign, ADR 0029) moves from config.rs to its own file,
-# so the inbound capability can name a lane without needing the site
-# configuration and everything it pulls in (capability -> config was the one
-# edge that made the kernel's circle larger on dev than on v0.18.35).
-# `crate::config::Lane` stays (re-export). +8 lines (header, imports, the `mod`
-# and `pub use` lines).
-8

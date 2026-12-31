@@ -1,3 +1,0 @@
-# Reusable pieces on the page (UI primitives stage 5c-1, core-change, #670).
-# 33,015 lines before, 34,782 after.
-1767

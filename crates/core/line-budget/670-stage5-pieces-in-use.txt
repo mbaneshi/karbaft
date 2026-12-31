@@ -1,4 +1,0 @@
-# The rest of UI primitives stage 5 (core-change, #670): using pieces in the editor (5c-2),
-# version 2 of eight blocks built from pieces (5d-1), packs on pieces (5d-2), the proof site (5e).
-# 34,782 lines before, 35,075 after.
-293

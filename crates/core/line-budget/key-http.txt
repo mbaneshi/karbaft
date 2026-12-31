@@ -1,2 +1,0 @@
-# What the HTTP door for keys asks of the kernel (core-change; the MCP move).
-53

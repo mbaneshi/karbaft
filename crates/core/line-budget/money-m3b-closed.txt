@@ -1,5 +1,0 @@
-# Wallet, plans, module purchase and building charges are closed on a site
-# that is not rial, step M3b-1 of the money ADR (core-change): ensure_rial and
-# its four calls in payment.rs, plans.rs, entitlement.rs.
-# Measured on the branch of M2; measure again after rebasing.
-30

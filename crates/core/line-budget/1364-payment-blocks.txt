@@ -1,5 +1,0 @@
-# Config blocks for the two foreign payment providers ([ifthenpay], [stripe], #1364): the
-# types with one shared reader (no error quotes a value), the key-file resolution and the
-# lane check in Config::load, and the conversion from a config lane to the intake's lane
-# (the intake always said Iran before this). Net lines added to crates/core/src.
-222

@@ -22,54 +22,51 @@ A row is done only when lines and doors are both zero: code moved to a new folde
 
 ## How it is held
 
-[`leaves_map.rs`](../../crates/core/tests/leaves_map.rs) counts all three and runs in `scripts/boundary-check`. It is red when a file stands in no row or in two, and when lines or doors rise above the one written here. A rise that must be is written here with `UPDATE_LEAVES=1 scripts/boundary-check`, and its reason in the same commit: `Raises: leaves:<row>:<lines|doors> old -> new: why`. Calls are written down, not limited. A number falls because code left; moving lines about only to make it fall is no progress.
+This page is a map: which file belongs to which row. It holds no numbers. [`leaves_map.rs`](../../crates/core/tests/leaves_map.rs) runs in `scripts/boundary-check` and is red when a file stands in no row or in two. `scripts/count-now` prints the lines, doors and calls of every row for any commit, and the difference between two.
 
 `LEAVES_ROW="Booking" cargo test -p karb-core --test leaves_map -- --nocapture` lists the doors and the calls of a row. A name reached through a method or a macro is not seen, so doors and calls are lower bounds.
 
 ## The rows
 
-The numbers below are the starting numbers, counted on `dev` `67052936f`: the first version in `dev` is the definition. The same table for 10:33 that day: [`2026-12-28-leaves-start.md`](../operations/2026-12-28-leaves-start.md). "Page builder and look" starts at 87 doors; an earlier draft on this branch said 85, because the counter changed since, not the code.
-
-| Row | Where it goes | Lines | Doors | Calls |
-|---|---|---|---|---|
-| Booking | the `appointments` module | 1,672 | 23 | 15 |
-| Shop | the `shop` module | 0 | 0 | 0 |
-| Content plan | the `content` module | 0 | 0 | 0 |
-| Tasks and colleagues' work | the `work` module | 0 | 0 | 0 |
-| Studio | the `studio` module | 393 | 10 | 0 |
-| Keys and MCP | the `mcp` module | 0 | 0 | 0 |
-| Search engines | the `seo` module | 0 | 0 | 0 |
-| Control room | the `fleet` module | 1,939 | 20 | 8 |
-| Agent and brief | a consumer of the kernel: the agent loop | 5,131 | 72 | 23 |
-| Page builder and look | a shared program | 9,547 | 64 | 169 |
-| Visitor numbers | a shared program | 0 | 0 | 0 |
-| Members and plans | a shared program | 3,331 | 44 | 17 |
-| Sign-in and staff | a shared program | 2,229 | 37 | 45 |
-| Files | a shared program; its disk adapter (487 lines) is `karb-provider-disk` beside `s3`, not counted here; the kernel's own `end_user.rs` still asks the table `storage_object` whether an account has files | 1,876 | 13 | 29 |
-| Languages | a shared program | 1,508 | 17 | 51 |
-| Notices and inbox | `crates/notices`; settled as staying (`F`, 31 December, 05:29 and 09:13 UTC): `inbox.rs` and `notify.rs` in the kernel, about 550 lines, not gone; the founder is asked on 31 December | 0 | 0 | 0 |
-| Wallet's shop front | a shared program | 257 | 20 | 5 |
-| Packs and samples | `crates/packs`; closed (`F`, 31 December): its last 212 lines are counted elsewhere, in the row Public side, not gone | 0 | 0 | 0 |
-| Public side | the crate of the public side: the sample site's layer around every public answer, counted under Packs until 31 December | 212 | 9 | 12 |
-| Dashboard shell | a shared program | 1,758 | 44 | 5 |
-| Stays: server | the program that starts, listens and hands out | 9,591 | – | – |
-| Stays: kernel | the eleven parts and what they stand on | 26,494 | – | – |
-| Stays: tree, pure | `karb-tree`, the pure part of the page tree, under the kernel beside `karb-theme`; it is not counted as gone | 6,122 | – | – |
-| Stays: look, pure | `karb-look`, a library under the kernel | 258 | – | – |
-| Stays: theme, pure | `karb-theme`, a library beside `karb-look`; it went under the kernel | 2,968 | – | – |
-| Stays: markdown, pure | `karb-markdown`, a library beside `karb-look`; it went out of the server | 1,115 | – | – |
-| Stays: words, library | `karb-words`, a library under the server only; it went out of the server | 897 | – | – |
-| Stays: media, pure | `karb-media`, pictures made smaller and clean; it went under the kernel, and is not counted as gone | 467 | – | – |
-| Stays: base, pure | `karb-base`, a library under the kernel; it left the kernel's row, not what we carry | 211 | – | – |
-| Stays: files | `karb-files`, the service behind the server's addresses; it went out of the kernel, writes only its four old tables, and is not counted as gone | 1,484 | – | – |
-| Stays: packs | `karb-packs`, a tool of the host that may see `karb-core` (F); it went out of the server | 5,593 | – | – |
-| Stays: pages, the program | `karb-pages`, the shared program of the row "Page builder and look"; what moved there is counted here, not as gone | 253 | – | – |
-| Dashboard views | part of Dashboard shell; `karb-views`, a crate of its own; it still asks the kernel through names no module may use | 3,611 | 0 | 0 |
+| Row | Where it goes |
+|---|---|
+| Booking | the `appointments` module |
+| Shop | the `shop` module |
+| Content plan | the `content` module |
+| Tasks and colleagues' work | the `work` module |
+| Studio | the `studio` module |
+| Keys and MCP | the `mcp` module |
+| Search engines | the `seo` module |
+| Control room | the `fleet` module |
+| Agent and brief | a consumer of the kernel: the agent loop |
+| Page builder and look | a shared program |
+| Visitor numbers | a shared program |
+| Members and plans | a shared program |
+| Sign-in and staff | a shared program |
+| Files | a shared program; its disk adapter (487 lines) is `karb-provider-disk` beside `s3`, not counted here; the kernel's own `end_user.rs` still asks the table `storage_object` whether an account has files |
+| Languages | a shared program |
+| Notices and inbox | `crates/notices`; settled as staying (`F`, 31 December, 05:29 and 09:13 UTC): `inbox.rs` and `notify.rs` in the kernel, about 550 lines, not gone; the founder is asked on 31 December |
+| Wallet's shop front | a shared program |
+| Packs and samples | `crates/packs`; closed (`F`, 31 December): its last 212 lines are counted elsewhere, in the row Public side, not gone |
+| Public side | the crate of the public side: the sample site's layer around every public answer, counted under Packs until 31 December |
+| Dashboard shell | a shared program |
+| Stays: server | the program that starts, listens and hands out |
+| Stays: kernel | the eleven parts and what they stand on |
+| Stays: tree, pure | `karb-tree`, the pure part of the page tree, under the kernel beside `karb-theme`; it is not counted as gone |
+| Stays: look, pure | `karb-look`, a library under the kernel |
+| Stays: theme, pure | `karb-theme`, a library beside `karb-look`; it went under the kernel |
+| Stays: markdown, pure | `karb-markdown`, a library beside `karb-look`; it went out of the server |
+| Stays: words, library | `karb-words`, a library under the server only; it went out of the server |
+| Stays: media, pure | `karb-media`, pictures made smaller and clean; it went under the kernel, and is not counted as gone |
+| Stays: base, pure | `karb-base`, a library under the kernel; it left the kernel's row, not what we carry |
+| Stays: files | `karb-files`, the service behind the server's addresses; it went out of the kernel, writes only its four old tables, and is not counted as gone |
+| Stays: packs | `karb-packs`, a tool of the host that may see `karb-core` (F); it went out of the server |
+| Stays: pages, the program | `karb-pages`, the shared program of the row "Page builder and look"; what moved there is counted here, not as gone |
+| Dashboard views | part of Dashboard shell; `karb-views`, a crate of its own; it still asks the kernel through names no module may use |
 
 ## The fields of `AppState` that one row reads
 
-The server's state has 43 fields, a number that may only fall (L8 of
-`crates/server/tests/boundary_ratchet.rs`). These 14 are read by one row
+The server's state has many fields (`scripts/count-now` counts them). These 14 are read by one row
 alone. A row that leaves takes its own fields in the same commit. A field
 marked with * is also read by the server itself, so it cannot go until that
 read has gone too. Rows not named here have none.

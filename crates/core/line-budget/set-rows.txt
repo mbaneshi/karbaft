@@ -1,3 +1,0 @@
-# set_rows (core-change): sets columns of every side row a Find names, never
-# without a condition. F, 31 December: at most 35.
-12

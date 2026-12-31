@@ -1,4 +1,0 @@
-# The signed-in customer as a caller (kernel step 8; F: yes, at most 40 lines):
-# `Who::Member`, `Request::member`. It is kernel because the kernel alone lets a
-# caller in and names them.
-18

@@ -1,3 +1,0 @@
-# Outbox retention (core-change): finished rows past the retry window are
-# emptied in full, a page of rows per write.
-54

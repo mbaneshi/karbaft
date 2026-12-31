@@ -1,4 +1,0 @@
-# A form may ask the owner's own questions (#450, small slice): the page check
-# refuses a question for an identity number, a bank number, a password or a
-# document, and `answers` is a field only the server sets.
-+100

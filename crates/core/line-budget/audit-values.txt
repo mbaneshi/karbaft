@@ -1,5 +1,0 @@
-# An event of a module logged with its values (core-change): `Tx::audit_values`,
-# which refuses free text. The content plan needs it first.
-# +6 lines: a moment as to_db writes it, judged by to_db itself.
-# +1: a day in one form only, its words fixed in the code.
-62

@@ -1,5 +1,0 @@
-# The theme derivation leaves the kernel for its own crate, crates/theme
-# (package karb-theme), which the kernel depends on. Moved word for word,
-# behaviour unchanged.
-# 44,664 lines before, 42,288 after.
--2376

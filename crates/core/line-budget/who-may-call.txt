@@ -1,6 +1,0 @@
-# Who may call a command (core-change, docs/who-may-call.md): one set of
-# caller kinds a command declares (Command::CALLERS) and one name a command
-# is told about its caller (ctx.caller()), checked by the kernel's gate in
-# one place. Replaces Command::VISITOR and the rule that let a visitor run
-# any Auto command.
-77

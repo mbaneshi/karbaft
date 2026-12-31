@@ -1,5 +1,0 @@
-# Side tables grow (core-change): a key of up to three columns, the kinds Day,
-# Number, Flag, Word, Hash and Machine, a table that stays for ever with a
-# reason, many rows read and dropped by `Find`, and the table a site has
-# compared with the declaration at start. F's limit, 31 December: 270.
-264

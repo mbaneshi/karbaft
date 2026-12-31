@@ -1,3 +1,0 @@
-# The inbound event intake, core part F2a (core-change, #803): the provider contract, the event table and its retention rule.
-# 39438 lines before, 39970 after.
-532

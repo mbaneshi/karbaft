@@ -1,4 +1,0 @@
-# `dashboard_languages` in the site config: which dashboard languages a site offers its people
-# (the server puts the list on the page; the language switch shows exactly those). One field and
-# its check in Config::load. Net lines added to crates/core/src.
-34

@@ -1,5 +1,0 @@
-# One new_token and one token_hash in core (auth's), not three. end_user and
-# storage kept copies with the same bodies: 32 random bytes in URL-safe base64
-# without padding, and the SHA-256 hex of the token. Same output, same callers.
-# 45,711 lines before (after the SHA-256 helper), 45,691 after.
--20

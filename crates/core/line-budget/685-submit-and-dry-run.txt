@@ -1,3 +1,0 @@
-# The dry run, `submit`, and the assistant proposing record changes (stage 2b, core-change, #685).
-# 37,229 lines before, 37,760 after.
-531

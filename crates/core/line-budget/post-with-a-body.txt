@@ -1,4 +1,0 @@
-# An address takes a body: the request holds it, reads it as the address said,
-# and only a GET is held to `writes_on_get` (address/). Kernel, because the size
-# and the right are judged before a module sees anything. The lines it adds.
-25

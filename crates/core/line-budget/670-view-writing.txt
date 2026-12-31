@@ -1,4 +1,0 @@
-# A screen document: a page head, buttons that go somewhere, and who may hold
-# them (core-change, #670). Kernel because the kernel alone checks what a stored
-# view tree may say. The limit is not a target: claimed as the lines landed.
-2

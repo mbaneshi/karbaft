@@ -1,3 +1,0 @@
-# Read::proposed: a module's read says which ids wait for a decision on one of its own
-# commands, ids only. Kernel: control of authority. 45473 lines before, 45505 after.
-32

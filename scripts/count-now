@@ -1,0 +1,76 @@
+#!/usr/bin/env python3
+"""Print the numbers of the source for a commit, or the difference between two.
+
+    scripts/count-now                 the numbers of HEAD
+    scripts/count-now <commit>        of that commit
+    scripts/count-now <old> <new>     what moved between them
+    scripts/count-now --all <old> <new>    every number, moved or not
+
+No test holds these numbers and nobody writes them down: they are counted when
+asked, by THIS checkout's definitions, on the commit's files. It needs git and
+rustc, no cargo. The counts come from the `print_the_counts` of the programs below.
+"""
+import os, re, subprocess, sys, tempfile
+
+PROGRAMS = [
+    ("crates/core/tests/architecture.rs", "crates/core"),
+    ("crates/core/tests/debt_guard.rs", "crates/core"),
+    ("crates/core/tests/leaves_map.rs", "crates/core"),
+    ("crates/server/tests/boundary_ratchet.rs", "crates/server"),
+]
+HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+
+def stop(why):
+    sys.exit(f"count-now: {why}")
+
+
+def count(commit):
+    """name -> number, of the files of `commit`."""
+    with tempfile.TemporaryDirectory() as work:
+        tree = os.path.join(work, "tree")
+        os.mkdir(tree)
+        archive = subprocess.Popen(["git", "-C", HERE, "archive", commit], stdout=subprocess.PIPE)
+        unpack = subprocess.run(["tar", "-x", "-C", tree], stdin=archive.stdout)
+        if archive.wait() != 0 or unpack.returncode != 0:
+            stop(f"cannot read the files of {commit}")
+        numbers = {}
+        for source, crate in PROGRAMS:
+            name = os.path.basename(source)[:-3]
+            binary = os.path.join(work, name)
+            env = dict(os.environ, CARGO_MANIFEST_DIR=os.path.join(tree, crate))
+            built = subprocess.run(["rustc", "--edition", "2024", "--test", os.path.join(HERE, source), "-o", binary],
+                                   env=env, capture_output=True, text=True)
+            if built.returncode != 0:
+                stop(f"{name} does not build:\n{built.stderr[-1500:]}")
+            ran = subprocess.run([binary, "print_the_counts", "--exact", "--nocapture"],
+                                 env=env, capture_output=True, text=True)
+            found = re.findall(r"COUNT (.+?)=(\d+)$", ran.stdout, re.M)
+            if ran.returncode != 0 or not found:
+                stop(f"{name} could not count {commit}:\n{(ran.stdout + ran.stderr)[-1500:]}")
+            numbers.update((key, int(value)) for key, value in found)
+        return numbers
+
+
+def main():
+    args = sys.argv[1:]
+    every = "--all" in args
+    commits = [a for a in args if a != "--all"]
+    if len(commits) > 2 or any(c.startswith("-") for c in commits):
+        print(__doc__)
+        return 2
+    if len(commits) < 2:
+        for key, value in count(commits[0] if commits else "HEAD").items():
+            print(f"{value:>8}  {key}")
+        return 0
+    old, new = count(commits[0]), count(commits[1])
+    for key in list(dict.fromkeys([*old, *new])):
+        a, b = old.get(key), new.get(key)
+        if every or a != b:
+            moved = "" if a is None or b is None else f"{b - a:+d}"
+            print(f"{'-' if a is None else a:>8} -> {'-' if b is None else b:<8} {moved:>6}  {key}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

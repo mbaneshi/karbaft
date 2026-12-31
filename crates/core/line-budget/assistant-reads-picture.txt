@@ -1,6 +1,0 @@
-# The assistant reads a picture the owner gives it (core-change, U1): a
-# picture beside a message, the gate's switch and price for it, the images
-# count and the smaller copy that is sent; a turn in a conversation with a
-# picture files as untrusted, and a refused picture has its own error.
-# 40,664 lines before, 40,826 after.
-162

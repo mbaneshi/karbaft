@@ -1,3 +1,0 @@
-# A named read: what one module lets another read of it, by name (kernel step 4,
-# docs/architecture/named-read.md). 44749 lines before, 45047 after.
-298

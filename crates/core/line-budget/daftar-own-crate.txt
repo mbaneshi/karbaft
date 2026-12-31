@@ -1,5 +1,0 @@
-# Daftar, the data dashboard's engine, leaves the kernel for its own crate,
-# crates/daftar (package karb-daftar). Only the server called it; moved word for
-# word, behaviour and routes unchanged.
-# 45,717 lines before, 42,976 after.
--2741

@@ -1,4 +1,0 @@
-# The assistant proposes a change of some fields; its queue is counted per person,
-# and a card names who asked (core-change, #685).
-# 40664 lines before, 40910 after.
-246

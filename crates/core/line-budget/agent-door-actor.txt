@@ -1,2 +1,0 @@
-# The agent's door files for an agent only (core-change).
-4

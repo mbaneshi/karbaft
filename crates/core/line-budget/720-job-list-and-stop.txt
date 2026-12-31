@@ -1,4 +1,0 @@
-# Run-once jobs: `job.list` limits waiting and finished jobs apart, and
-# `progress` answers `Stop` for a job that is no longer running (core-change, #720).
-# 37,298 lines before, 37,325 after.
-27

@@ -1,5 +1,0 @@
-# A site's currency, step M1 of the money ADR (core-change): the config's
-# `currency` key, the row written once when the site is made (store_currency,
-# currency_in) and the key check in Config::load.
-# Measured on the join of dev, #1376 and #1379 (base/m1-join); measure again after rebasing.
-111

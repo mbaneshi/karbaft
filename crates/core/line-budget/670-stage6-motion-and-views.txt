@@ -1,4 +1,0 @@
-# UI primitives stage 6 so far (core-change, #670): motion as data (6a) and one catalogue
-# format, dashboard views as Definitions (6b-1).
-# 35,075 lines before, 35,855 after.
-780

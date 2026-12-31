@@ -1,3 +1,0 @@
-# The list of failed messages says which ones got no answer and may have arrived
-# (core-change): one field read from the state the outbox already stores.
-5

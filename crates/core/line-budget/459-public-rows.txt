@@ -1,4 +1,0 @@
-# Record types say which rows are public (core-change, #459): the generated
-# reads are the kernel's, so what they may show a visitor is decided there.
-# 40,040 lines before, 40,286 after. A reader who may not edit gets only those rows.
-246

@@ -1,5 +1,0 @@
-# A module's words name their languages (core-change, design C): an entry is
-# key -> [(code, text), ...], so a module can carry Portuguese (or any other
-# language) itself and core::wording::text answers only for a language that
-# is really there. Booking's 71 words moved out of the server with it.
-24

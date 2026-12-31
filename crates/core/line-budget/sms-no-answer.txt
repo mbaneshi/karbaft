@@ -1,6 +1,0 @@
-# "No answer" kept apart from "not sent" (core-change): the SMS error kinds,
-# the sender's failover and the outbox's delivery states are the kernel's,
-# so a message with no answer from its provider gets its own error kind,
-# stops an ordinary message (a code goes on), and is recorded by the outbox
-# as final with its delivery unknown. Tests in the same files.
-61

@@ -1,4 +1,0 @@
-# Steps on a node (core-change, #670 package 1): the site palette and its
-# contrast gate, one more type step, and a style read key by key.
-# 40,040 lines before, 40,664 after.
-624

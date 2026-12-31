@@ -1,3 +1,0 @@
-# /v1/modules says which record types the assistant may propose changes to
-# (core-change). ModuleRegistry::list; 1 line.
-1

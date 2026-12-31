@@ -1,4 +1,0 @@
-# The config's time zone is copied into the database at start, like the
-# country, so that modules read the site's zone instead of naming Tehran
-# (settings/mod.rs: store_zone, zone_in), and the test kit can set it.
-36

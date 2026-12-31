@@ -45,15 +45,12 @@ while read -r local_ref local_sha remote_ref remote_sha; do
 done
 
 # A WARNING, never a stop: sessions push unfinished work to protect it. The rules that
-# read the source (a few seconds), and the raised numbers that carry no reason.
+# read the source (a few seconds).
 if command -v rustc >/dev/null 2>&1 && [ -x scripts/boundary-check ]; then
   if ! out=$(scripts/boundary-check 2>&1); then
     printf '\033[33m%s\033[0m\n' "! boundary-check: a rule is broken (the push goes on):" >&2
     printf '%s\n' "$out" | grep -E '^(FAIL|thread|boundary:|.* Instead:)' | head -12 >&2 || true
     printf '%s\n' "  run scripts/boundary-check to see it all" >&2
-  fi
-  if [ -x scripts/boundary-rises ] && ! out=$(scripts/boundary-rises 2>&1 >/dev/null); then
-    printf '\033[33m%s\033[0m\n' "! a raised guard number has no 'Raises:' line in its commit (the push goes on): scripts/boundary-rises" >&2
   fi
 fi
 

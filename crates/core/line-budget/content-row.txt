@@ -1,3 +1,0 @@
-# Content plan's two doors: Db::has (does the site have a messenger) and
-# ModuleBuilder::sends_once (claim, one call, finish).
-32

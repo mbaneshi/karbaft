@@ -1,3 +1,0 @@
-# The owner's checklist door: OwnerStep and Readiness::owner_steps, and the
-# x-sample-text mark (Shop, the first whole row of LEAVES).
-50

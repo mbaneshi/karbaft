@@ -1,6 +1,0 @@
-# A record hook reads its own type, Entity::updated beside created, a module's
-# read for its public pages (ModuleRegistry::read), and Records::find_as
-# (core-change): the data alone, into the module's type. A public page reads many
-# rows and the driver copies every column of every row, so it takes no column it
-# does not use. +85 net lines against dev.
-85

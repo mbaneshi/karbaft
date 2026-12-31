@@ -1,3 +1,0 @@
-# LIMITS: what a module declares and an address takes (limits.rs), the
-# refusal when full, and its wiring.
-224

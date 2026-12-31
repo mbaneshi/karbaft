@@ -1,3 +1,0 @@
-# The lane setting of ADR 0029, read where the site's brand is chosen, and its
-# test (core-change, #807). 40,678 lines before, 40,698 after.
-20

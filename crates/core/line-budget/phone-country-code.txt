@@ -1,4 +1,0 @@
-# A phone number with another country's code is not read as an Iranian mobile
-# (types/phone.rs), nor hidden from a model as one (capability/redact.rs): 16
-# lines, 13 of them its tests.
-16

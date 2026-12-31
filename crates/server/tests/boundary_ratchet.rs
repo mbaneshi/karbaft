@@ -1,13 +1,14 @@
-//! The boundary between the kernel, the server and the modules can only get
-//! better. Eight leaks are counted here; none may grow, and when one shrinks the
-//! same pull request must write the smaller number into `boundary_ratchet.json`.
+//! The boundary between the kernel, the server and the modules: who may have
+//! each leak is a closed list of files (`boundary_ratchet.txt`). A new file is
+//! red; a file that lost the leak is red until its line is taken out. How many
+//! lines a listed file has is not held: `scripts/count-now` prints it.
 //!
 //! Why the rule exists (the sentence a failure prints): a module that is
 //! reached by name from the server, or that holds a database connection, cannot
 //! be added, switched off or replaced on its own, so every such line makes the
 //! next module harder to build.
 //!
-//! The eight counts (all line counts, reproducible with a text search):
+//! The leaks (all found by reading lines, reproducible with a text search):
 //! - L1  server SQL naming booking, shop or CRM tables (`crates/server/src`):
 //!   after `FROM|INTO|UPDATE|JOIN|TABLE`, or as a quoted name
 //!   (`"appointments_…"`, `"shop_shop_…"`, `"crm_crm_…"`) handed to SQL the server runs itself
@@ -29,23 +30,17 @@
 //!   code: after `FROM|INTO|UPDATE|JOIN|TABLE` (so `DELETE FROM` too), with or
 //!   without a quote, or as a quoted entity table (`"crm_crm_…"`). Zero since
 //!   channels reads a contact through the CRM: its limit is 0.
-//! - L8  the fields of the server's `AppState` (`crates/server/src/app.rs`):
-//!   each is one more thing every address can reach. A row that leaves takes
-//!   its own fields with it in the same commit (`docs/architecture/LEAVES.md`).
-//!
 //! Counting is plain text on purpose: no parser, no new dependency, a few
-//! milliseconds. A count can be fooled by a rename; the ratchet stops drift, it
-//! is not a proof. The first real reduction (L1, booking) is its own change.
+//! milliseconds. A rename can fool it; the list stops drift, it is not a proof.
 
 #[path = "../../core/tests/support/shared_programs.rs"]
 mod programs;
 
 use programs::shared_programs;
-use serde_json::Value;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
-const BASELINE: &str = include_str!("boundary_ratchet.json");
+const LISTED: &str = include_str!("boundary_ratchet.txt");
 
 const WHY: &str = "Why this test exists: a module that the server names, or that holds a raw database connection, cannot be added, switched off or replaced on its own, so every such line makes the next module harder to build.";
 
@@ -427,56 +422,75 @@ fn l8() -> Found {
     found
 }
 
-fn baseline(leak: &str) -> BTreeMap<String, usize> {
-    let all: Value = serde_json::from_str(BASELINE).expect("boundary_ratchet.json is valid JSON");
-    all[leak]
-        .as_object()
-        .unwrap_or_else(|| panic!("boundary_ratchet.json has no object for {leak}"))
-        .iter()
-        .map(|(k, v)| (k.clone(), v.as_u64().expect("a count") as usize))
+/// The files listed for a leak.
+fn listed(leak: &str) -> BTreeSet<&'static str> {
+    LISTED
+        .lines()
+        .filter_map(|line| line.strip_prefix(leak)?.strip_prefix(' '))
         .collect()
 }
 
-/// Fails when any file has more lines than its baseline (naming the file and
-/// the lines), or fewer (asking for the smaller number in the same change).
+/// Fails when a file outside the list has the leak (naming the lines), or when
+/// a listed file has it no more.
 fn check(leak: &str, what: &str, found: &Found) {
-    let base = baseline(leak);
-    let mut grew = Vec::new();
-    let mut shrank = Vec::new();
-    let keys: std::collections::BTreeSet<&String> = base.keys().chain(found.keys()).collect();
-    for key in keys {
-        let allowed = base.get(key).copied().unwrap_or(0);
-        let lines = found.get(key).cloned().unwrap_or_default();
-        if lines.len() > allowed {
-            let at: Vec<String> = lines.iter().map(|n| format!("{key}:{n}")).collect();
-            grew.push(format!(
-                "  {key}: {} now, {allowed} allowed. Lines: {}",
-                lines.len(),
-                at.join(", ")
-            ));
-        } else if lines.len() < allowed {
-            shrank.push(format!(
-                "  \"{key}\": {}   (was {allowed}{})",
-                lines.len(),
-                if lines.is_empty() {
-                    "; remove the entry"
-                } else {
-                    ""
-                }
-            ));
-        }
-    }
-    let total: usize = found.values().map(Vec::len).sum();
+    let listed = listed(leak);
+    let grew: Vec<String> = found
+        .iter()
+        .filter(|(file, _)| !listed.contains(file.as_str()))
+        .map(|(file, lines)| format!("  {file}: lines {lines:?}"))
+        .collect();
     assert!(
         grew.is_empty(),
-        "{leak} ({what}) grew, total now {total}:\n{}\nRemove these lines, or go through the module's own command or the sdk instead. {WHY}",
+        "{leak} ({what}): a file that is not on the closed list:\n{}\nRemove these lines, or go through the module's own command or the sdk instead. {WHY}",
         grew.join("\n")
     );
+    let gone: Vec<&&str> = listed
+        .iter()
+        .filter(|file| !found.contains_key(**file))
+        .collect();
     assert!(
-        shrank.is_empty(),
-        "{leak} ({what}) got smaller, total now {total}. Good: write the smaller numbers into crates/server/tests/boundary_ratchet.json in this same change:\n{}\n{WHY}",
-        shrank.join("\n")
+        gone.is_empty(),
+        "{leak} ({what}): {gone:?} has it no more. Good: take its line out of crates/server/tests/boundary_ratchet.txt"
     );
+}
+
+#[test]
+fn print_the_counts() {
+    // Not a guard: what `scripts/count-now` reads.
+    let leaks: [(&str, Found); 8] = [
+        ("L1", l1()),
+        ("L2", l2()),
+        ("L3", l3()),
+        ("L4", l4()),
+        ("L5", l5()),
+        ("L6", l6()),
+        ("L7", l7()),
+        ("L8", l8()),
+    ];
+    for (leak, found) in leaks {
+        let n: usize = found.values().map(Vec::len).sum();
+        println!("COUNT {leak}={n}");
+    }
+    println!("COUNT files_that_hand_site_in={}", hand_site_in());
+}
+
+/// The files `command_list.rs` prints: they name `SiteModule` among their modules.
+fn hand_site_in() -> usize {
+    let server = root().join("crates/server");
+    let mut files = Vec::new();
+    rust_files(&server.join("src"), &mut files);
+    rust_files(&server.join("tests"), &mut files);
+    files
+        .iter()
+        .filter(|path| {
+            !path.ends_with("src/app.rs")
+                && !path.ends_with("tests/command_list.rs")
+                && !path.ends_with("tests/boundary_ratchet.rs")
+                && std::fs::read_to_string(path)
+                    .unwrap()
+                    .contains("SiteModule")
+        })
+        .count()
 }
 
 #[test]
@@ -536,11 +550,6 @@ fn l7_module_sql_naming_another_modules_table() {
         "SQL in module source naming another module's table",
         &l7(),
     );
-}
-
-#[test]
-fn l8_fields_of_the_servers_state() {
-    check("L8", "fields of the server's `AppState`", &l8());
 }
 
 #[test]

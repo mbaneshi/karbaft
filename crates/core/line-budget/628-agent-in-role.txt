@@ -1,3 +1,0 @@
-# Actor::agent_in_role: the one place that builds a role agent's permissions (core-change, #628, package D).
-# 35,075 lines before, 35,101 after.
-26

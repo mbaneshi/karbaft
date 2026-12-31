@@ -1,5 +1,0 @@
-# The block style keys span, span_rows and stay are only read for one release
-# (STORED_SHAPES.md): the save gate, the schema filter, the cut of the block
-# help and the one switch, in stored_shapes.rs so that no kernel area names the
-# page builder to reach them. With stored-piece-log's 4 lines: 223.
-219

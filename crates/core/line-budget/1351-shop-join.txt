@@ -1,4 +1,0 @@
-# The shop join: a colleague's number read by the site's country, and what a
-# module's rows hold made readable for the demo-remove dry run (core-change, #1351).
-# 43,672 lines before, 43,701 after.
-29

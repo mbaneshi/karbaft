@@ -1,3 +1,0 @@
-# The agent's door holds its caller to the offer and to published rows
-# (core-change).
-26

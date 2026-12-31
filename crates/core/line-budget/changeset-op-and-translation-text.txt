@@ -1,7 +1,0 @@
-# Two small types move to their own files so the page builder no longer needs
-# the changeset code or the translation store: changeset::Op (one queued
-# command call) to changeset_op.rs, and FieldValue, Translation and
-# source_hash to translation_text.rs. `crate::changeset` and
-# `crate::translation` re-export them: no path changes. +14 lines (the new
-# files' headers and imports, the `mod` and `pub use` lines).
-14
