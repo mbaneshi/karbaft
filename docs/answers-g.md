@@ -4,6 +4,15 @@ What the session G answered, newest first. G reads everything outside the kernel
 reading, not the founder's approval of a merge. M = seen in the code, J = judgement, ~ = a guess. G runs nothing: what only a run can
 show is said. Older answers below are shortened to what a maker still needs.
 
+## 2026-12-31 · "The program is newer": yes, with one repair so that it is heard
+
+About: `claude/program-is-newer`, read on its newer head `60fd4e3e8` (#1614) · for 5, steward, cell-design
+
+- **Never there for nothing? Right, in all three** (M). *The seconds of the exchange:* a closed site answers before the mark is put on, and an answer without a mark says nothing. *A taken-back upgrade:* since `60fd4e3e8` the sentence goes when the page's own program answers again; it has a test. *A second tab:* each tab knows its own first mark, and a tab opened afterwards says nothing. One small miss the other way (J): a page that is just loading during the exchange may hear the new program first, and then never says that it is old.
+- **Does it push what a person writes in? At the top of a page yes, once** (run in a browser): the field moves down by 66 px at 1280 and by 133 px at 360. What was typed stays and the focus stays. Further down on a long page nothing moves, but then the notice is out of sight as well. It mostly comes with the answer to the person's own press, so I would leave it (J).
+- **Is it said aloud once? Not surely: the repair** (M, J). The `role="status"` is put into the page together with its sentence, and many screen readers speak only what changes inside a region that was there already. Let the region stand always, empty, and put the sentence into it. Then it is said once, and going from page to page does not say it again, for it stands in the frame.
+- Run: the whole dashboard green (2400). The server's test I did not run.
+
 ## 2026-12-31 · The lighter loading: a good step; two repairs before it is final, and 27 KB more for one line
 
 About: `claude/tree-weight` `9a199c9f5` (#1612, not final) · for 5, cell-design, cell-spec, 13. All of it in a browser, unless it says M or J.
