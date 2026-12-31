@@ -270,7 +270,12 @@ fn block(id: &str, type_: &str, props: Value) -> Value {
 
 #[tokio::test]
 async fn render_names_no_block_type_but_booking() {
-    let public = include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/src/public.rs"));
+    let public = concat!(
+        include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/src/public.rs")),
+        include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/src/public/blog.rs")),
+        include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/src/public/draw.rs")),
+        include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/src/public/frame.rs")),
+    );
     assert!(
         !public.contains("\"posts\""),
         "public.rs names the posts block"

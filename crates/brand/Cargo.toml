@@ -1,0 +1,23 @@
+[package]
+name = "karb-brand"
+description = "Whose name a karb site shows: a brand folder, read and checked."
+edition.workspace = true
+license.workspace = true
+version.workspace = true
+authors.workspace = true
+homepage.workspace = true
+repository.workspace = true
+
+# No kernel name: the site is a data folder and a lane.
+[dependencies]
+anyhow = "1.0.105"
+karb-theme = { path = "../theme" }
+serde = { version = "1.0.229", features = ["derive"] }
+toml = "1.2.3"
+tracing = "0.1.44"
+
+[dev-dependencies]
+tempfile = "3.27.0"
+
+[lints.rust]
+unsafe_code = "forbid"
