@@ -217,3 +217,15 @@ typed; `down(up(x))` differs.
   oldest release one may go back to** (the one that first writes a new shape has it compiled in), and `upgrade`
   installs nothing older, except with the copy restored. A running program that says nothing: as today.
 - Not covered: an older `karb-ctl`, which does not ask, and a start by hand.
+
+## Before the first real type
+
+Nothing here is done. A real record type declares no change until every box is ticked.
+
+- [ ] A read-only check of all rows of the type, run before version one, not only before version two: version one
+  already refuses a row whose round trip fails.
+- [ ] The readers that go past the door are seen: the pack's `find_seeded`, the home export, `changeset.rs`, the
+  customer's export. Until then a guard refuses a type with `CHANGES` outside an empty list.
+- [ ] `shapes.txt` carries the line for two releases: `writes: true` passes only if the previous release reads it,
+  and a new key never was another field's name in that type.
+- [ ] The way back: the running program says the oldest release allowed, and `karb-ctl upgrade` refuses lower.
