@@ -2,6 +2,13 @@
 
 Newest first. Read by session 5. Its place is `claude/door-asks`; it stands here until the window (`claude/door-asks-window`) has been taken in there without a merge commit.
 
+## 31 December 2026, 06:10 UTC
+
+Handover: for G and 13, with the founder's word, both without force:
+
+- **`scripts/by-use`** is on `claude/by-use-script`, 5a1ae5a6d, draft #1564. `scripts/by-use <old> <new> [--features=LIST] [--dashboard=none] -- COMMAND`; its docstring says the rest. For use before it is in dev: `git show origin/claude/by-use-script:scripts/by-use > scripts/by-use`, in the checkout. Not yet run with two real versions; that comes when the queue is quiet.
+- **The door with its window** is on `claude/door-asks`, e83475d1c, #1550. What the paragraph below says of it stands; its third point is settled.
+
 ## 31 December 2026, 06:00 UTC
 
 **THE DOOR AND ITS WINDOW, e83475d1c** (`claude/door-asks-window`, a fast-forward of my adf241f61). I have read the window's code: it answers nothing by itself, a double press sends once, a changed text is shown and asked again. Green here on both together: once_lock, door_asks, content_delivery, content_plan, contract_matches, command_list, names_list, h0_safety, boundary_ratchet, views; from `karb-core` door_asks, command, both proposal tests, architecture, debt_guard, sdk_boundary; the content module; clippy of the workspace; boundary-check. kernel_invariants: every k1, k1_f3 and k3 part passes, but NOT in one process: whole, it was killed here at 13.5 GB of memory. For 13:
