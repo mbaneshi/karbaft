@@ -11,16 +11,15 @@
 //!
 //! Keys hold the booking id only (a UUID), never personal data.
 
-use crate::messages::location_tz;
 use crate::occupancy::db_time;
+use crate::own::place_zone;
 use crate::switches::Effective;
 use chrono::{DateTime, Duration, LocalResult, NaiveDate, NaiveDateTime, TimeZone, Utc};
 use chrono_tz::Tz;
 use karb_core::sdk::{
-    Ctx, Lane, Once, SqliteConnection, Value, anyhow, at, cancel_key, json, sqlx,
+    Column, Find, Lane, Once, RecordHook, SideTable, SqliteConnection, Value, anyhow, json, sqlx,
 };
 
-const MODULE: &str = "appointments";
 /// The permissions the booking jobs run with.
 const PERMS: &[&str] = &["appointment:system"];
 pub(crate) const EXPIRE: &str = "appointment.hold.expire";
@@ -30,6 +29,18 @@ pub(crate) const REMIND: &str = "appointment.remind";
 /// so a rewrite that does not move it leaves its job alone, and one that does
 /// cancels and reschedules.
 pub const SETUP: &str = "CREATE TABLE IF NOT EXISTS appointments_job_at (key TEXT PRIMARY KEY, run_at TEXT NOT NULL, job_id TEXT NOT NULL);";
+
+/// The same table, declared.
+pub(crate) fn jobs() -> SideTable {
+    SideTable::new("appointments_job_at")
+        .key("key", Column::Id)
+        .required("run_at", Column::Moment)
+        .required("job_id", Column::Id)
+        .kept_for_ever(
+            "not for ever: a booking's rows go with it, by its hooks and the hourly pass; \
+             the key is `hold:` or `remind:` and its id, so `goes_with` can't find them",
+        )
+}
 
 /// The statuses that get the day-before reminder (as `run_due` always had).
 pub(crate) const REMINDED: &[&str] = &["booked", "confirmed"];
@@ -66,7 +77,7 @@ fn hold_at(data: &Value) -> Option<DateTime<Utc>> {
 /// (not booked or confirmed, already reminded, no number, reminder off) or when
 /// its own local day has begun: `run_due` never reminded a same-day booking.
 pub(crate) async fn reminder_at(
-    conn: &mut SqliteConnection,
+    hook: &mut RecordHook<'_>,
     data: &Value,
     now: DateTime<Utc>,
 ) -> Option<DateTime<Utc>> {
@@ -85,7 +96,7 @@ pub(crate) async fn reminder_at(
     let day = data["local_date"]
         .as_str()
         .and_then(|d| NaiveDate::parse_from_str(d, "%Y-%m-%d").ok())?;
-    let tz = location_tz(conn, data["location"].as_str().unwrap_or_default()).await;
+    let tz = zone(hook, data["location"].as_str().unwrap_or_default()).await;
     let day_start = local_to_utc(tz, day.and_hms_opt(0, 0, 0)?)?;
     if now >= day_start {
         return None;
@@ -97,26 +108,22 @@ pub(crate) async fn reminder_at(
 /// Brings the booking's two jobs in line with its data. Returns whether it
 /// changed anything.
 pub(crate) async fn sync(
-    conn: &mut SqliteConnection,
-    ctx: &Ctx,
+    hook: &mut RecordHook<'_>,
     id: &str,
     data: &Value,
+    now: DateTime<Utc>,
 ) -> anyhow::Result<bool> {
     let hold = hold_at(data);
-    let a = put(conn, ctx, &format!("hold:{id}"), EXPIRE, id, hold).await?;
-    let remind = reminder_at(conn, data, ctx.clock.now()).await;
-    let b = put(conn, ctx, &format!("remind:{id}"), REMIND, id, remind).await?;
+    let a = put(hook, &format!("hold:{id}"), EXPIRE, id, hold).await?;
+    let remind = reminder_at(hook, data, now).await;
+    let b = put(hook, &format!("remind:{id}"), REMIND, id, remind).await?;
     Ok(a || b)
 }
 
 /// Cancels both jobs of a deleted booking.
-pub(crate) async fn drop_all(
-    conn: &mut SqliteConnection,
-    ctx: &Ctx,
-    id: &str,
-) -> anyhow::Result<()> {
-    put(conn, ctx, &format!("hold:{id}"), EXPIRE, id, None).await?;
-    put(conn, ctx, &format!("remind:{id}"), REMIND, id, None).await?;
+pub(crate) async fn drop_all(hook: &mut RecordHook<'_>, id: &str) -> anyhow::Result<()> {
+    put(hook, &format!("hold:{id}"), EXPIRE, id, None).await?;
+    put(hook, &format!("remind:{id}"), REMIND, id, None).await?;
     Ok(())
 }
 
@@ -149,63 +156,58 @@ pub(crate) async fn forget(conn: &mut SqliteConnection, now: &str) -> anyhow::Re
 /// a recorded job still running holds the key, so the new time is left for
 /// the next write or the hourly pass. Returns whether it changed anything.
 async fn put(
-    conn: &mut SqliteConnection,
-    ctx: &Ctx,
+    hook: &mut RecordHook<'_>,
     key: &str,
     command: &str,
     id: &str,
     want: Option<DateTime<Utc>>,
 ) -> anyhow::Result<bool> {
-    let recorded: Option<(String, String)> =
-        sqlx::query_as("SELECT run_at, job_id FROM appointments_job_at WHERE key = ?")
-            .bind(key)
-            .fetch_optional(&mut *conn)
-            .await?;
+    let recorded = hook.row(&jobs(), key).await?;
     let Some(t) = want else {
         if recorded.is_none() {
             return Ok(false);
         }
-        cancel_key(conn, ctx, MODULE, key).await?;
-        sqlx::query("DELETE FROM appointments_job_at WHERE key = ?")
-            .bind(key)
-            .execute(&mut *conn)
-            .await?;
+        hook.cancel_key(key).await?;
+        let own = Find::all().eq("key", key);
+        let gone = hook.drop_rows(&jobs(), &own).await?;
+        anyhow::ensure!(gone == 1, "{key}: {gone} records of its job were dropped");
         return Ok(true);
     };
     let run_at = db_time(t);
-    let same_time = recorded.as_ref().is_some_and(|(r, _)| *r == run_at);
+    let same_time = recorded.as_ref().is_some_and(|r| r["run_at"] == run_at);
     let mut changed = false;
     if !same_time {
-        changed = cancel_key(conn, ctx, MODULE, key).await?;
+        changed = hook.cancel_key(key).await?;
     }
-    let job = at(
-        conn,
-        ctx,
-        MODULE,
-        Once {
-            key,
-            command,
-            input: &json!({ "booking": id }),
-            perms: PERMS,
-            at: t,
-            lane: Lane::Default,
-            attempts: 5,
-        },
-    )
-    .await?;
-    if recorded.as_ref().is_some_and(|(_, j)| *j == job) {
+    let once = Once {
+        key,
+        command,
+        input: &json!({ "booking": id }),
+        perms: PERMS,
+        at: t,
+        lane: Lane::Default,
+        attempts: 5,
+    };
+    let job = hook.at(once).await?;
+    if recorded.as_ref().is_some_and(|r| r["job_id"] == job) {
         // The recorded job is still live: at this time it is the right one;
         // at another, it is running and the new time waits.
         return Ok(changed);
     }
-    sqlx::query(
-        "INSERT INTO appointments_job_at (key, run_at, job_id) VALUES (?1, ?2, ?3)
-         ON CONFLICT(key) DO UPDATE SET run_at = ?2, job_id = ?3",
-    )
-    .bind(key)
-    .bind(&run_at)
-    .bind(&job)
-    .execute(&mut *conn)
-    .await?;
+    let now = [("run_at", json!(run_at)), ("job_id", json!(job))];
+    let written = match recorded {
+        None => hook.add_row(&jobs(), key, &now).await?,
+        Some(_) => hook.set_row(&jobs(), key, &now).await?,
+    };
+    anyhow::ensure!(written, "{key}: the record of its job was not written");
     Ok(true)
+}
+
+/// The timezone of the booking's place, else the site's.
+async fn zone(hook: &mut RecordHook<'_>, place: &str) -> Tz {
+    if let Some(tz) = place_zone(&mut hook.records(), place).await {
+        return tz;
+    }
+    let site = hook.site().await.ok().and_then(|site| site.zone().ok());
+    site.unwrap_or(chrono_tz::Asia::Tehran)
 }

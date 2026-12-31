@@ -453,6 +453,59 @@ async fn a_booking_without_its_job_gets_one_from_the_hourly_pass() {
 }
 
 #[tokio::test]
+async fn erasing_a_booking_frees_its_cells_and_cancels_its_job() {
+    let s = site().await;
+    let c = clinic(&s).await;
+    let id = book(&s, &c, now()).await;
+    let key = format!("remind:{id}");
+    assert!(pending(&s, &key).await.is_some());
+    s.run_at(s.owner(), "booking.erase", json!({"id": id}), now())
+        .await
+        .unwrap();
+    assert!(s.get("booking", &id).await.is_none());
+    assert_eq!(pending(&s, &key).await, None);
+    assert_eq!(job_records(&s, &key).await, 0);
+    let cells: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM appointments_occupancy")
+        .fetch_one(s.pool())
+        .await
+        .unwrap();
+    assert_eq!(cells, 0);
+}
+
+#[tokio::test]
+async fn the_reminder_is_in_the_zone_of_the_place_else_of_the_site() {
+    let s = site().await;
+    s.set_zone(chrono_tz::Europe::Lisbon).await;
+    let c = clinic(&s).await;
+    let id = book(&s, &c, now()).await;
+    let key = format!("remind:{id}");
+    let row = s.get("booking", &id).await.unwrap();
+    let day = row["data"]["local_date"].as_str().unwrap();
+    let eve = day.parse::<chrono::NaiveDate>().unwrap() - chrono::Duration::days(1);
+    let at_18 = |utc: &str| Some(format!("{eve}T{utc}:00.000Z"));
+    let run_at = async || pending(&s, &key).await.map(|job| job.1);
+    assert_eq!(run_at().await, at_18("14:30"), "the place's, Tehran");
+    for (zone, utc) in [
+        ("", "18:00"),
+        ("Mars/Base", "18:00"),
+        ("Asia/Tokyo", "09:00"),
+    ] {
+        sqlx::query("UPDATE appointments_location SET data = json_set(data, '$.timezone', ?)")
+            .bind(zone)
+            .execute(s.pool())
+            .await
+            .unwrap();
+        // Any write of the booking looks at it again.
+        let row = s.get("booking", &id).await.unwrap();
+        let same = json!({"id": id, "version": row["version"], "data": row["data"]});
+        s.run_at(s.owner(), "booking.update", same, now())
+            .await
+            .unwrap();
+        assert_eq!(run_at().await, at_18(utc), "{zone:?}");
+    }
+}
+
+#[tokio::test]
 async fn deleting_a_booking_cancels_both_its_jobs() {
     let s = site().await;
     let c = clinic(&s).await;

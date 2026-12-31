@@ -267,6 +267,54 @@ async fn moving_a_booking_moves_its_cells() {
     assert_eq!(cells[0].0, "2026-12-20T06:15:00.000Z");
 }
 
+/// Everything the hooks write, and the records themselves.
+async fn whole(s: &Site) -> Vec<String> {
+    let mut out = Vec::new();
+    for sql in [
+        "SELECT calendar_id || cell_start || booking_id || kind FROM appointments_occupancy ORDER BY 1",
+        "SELECT key || run_at || job_id FROM appointments_job_at ORDER BY 1",
+        "SELECT id || status || run_at FROM job_once ORDER BY 1",
+        "SELECT id || version || data FROM appointments_booking ORDER BY 1",
+    ] {
+        let rows = sqlx::query_scalar(sql).fetch_all(s.pool()).await;
+        out.extend::<Vec<String>>(rows.unwrap());
+    }
+    out
+}
+
+#[tokio::test]
+async fn one_taken_cell_of_many_leaves_everything_as_it_was() {
+    let s = site().await;
+    let c = clinic(&s).await;
+    let of = |p, from: &str, to: &str| {
+        let at = |t: &str| format!("2026-12-20T{t}:00Z");
+        let mut held = booking(&c, p, &at(from), &at(to));
+        held["status"] = json!("held");
+        held["hold_expires_at"] = json!(format!("2099-01-01T{to}:00Z"));
+        held
+    };
+    s.create("booking", of(&c.p1, "10:00", "10:30"))
+        .await
+        .unwrap();
+    let mine = s.create("booking", of(&c.p1, "06:00", "06:30"));
+    let mine = mine.await.unwrap();
+    let before = whole(&s).await;
+    assert_eq!(
+        before.len(),
+        12 + 2 + 2 + 2,
+        "cells, records, jobs, bookings"
+    );
+    // Its last cell alone is another's; every cell before it is free.
+    let long = of(&c.p1, "08:00", "10:05");
+    let made = s.create("booking", long.clone()).await.unwrap_err();
+    let move_it = json!({"id": mine, "version": 1, "data": long});
+    let moved = s.run("booking.update", move_it).await.unwrap_err();
+    for refused in [made, moved] {
+        assert!(format!("{refused:?}").contains("slot.taken"), "{refused:?}");
+    }
+    assert_eq!(whole(&s).await, before);
+}
+
 #[tokio::test]
 async fn delete_frees_cells() {
     let s = site().await;
