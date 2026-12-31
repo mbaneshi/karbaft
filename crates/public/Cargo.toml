@@ -9,8 +9,12 @@ authors.workspace = true
 chrono = { version = "0.4.45", default-features = false, features = ["clock"] }
 chrono-tz = "0.10.4"
 karb-core = { path = "../core" }
+karb-markdown = { path = "../markdown" }
 karb-theme = { path = "../theme" }
 tracing = "0.1.44"
+mime_guess = "2.0.5"
+minijinja = { version = "3.1.0", features = ["fuel", "json", "serde"] }
+rust-embed = { version = "8.14.0", features = ["debug-embed", "deterministic-timestamps"] }
 serde_json = "1.0.154"
 url = "2.5.9"
 

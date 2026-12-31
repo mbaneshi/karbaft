@@ -7,6 +7,7 @@ mod head;
 mod hidden;
 mod look;
 mod page_head;
+pub mod render;
 mod robots;
 mod rss;
 mod sitemap;
