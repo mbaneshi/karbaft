@@ -32,6 +32,7 @@ fn the_registration_calls_are_sorted_by_path() {
     // kernel registers what was the kernel's.
     let now = [
         "part!(\"",
+        "::MANIFEST,",
         "inbound_work::Process {",
         " Gate::register_commands(",
         " settings.register_commands(",

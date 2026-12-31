@@ -72,6 +72,7 @@ karb-module-channels = { path = "../modules/channels", optional = true }
 karb-module-crm = { path = "../modules/crm" }
 karb-module-fleet = { path = "../modules/fleet" }
 karb-public = { path = "../public" }
+karb-translations = { path = "../translations" }
 karb-modules = { path = "../modules/all", default-features = false }
 karb-module-shop = { path = "../modules/shop", optional = true }
 karb-module-studio = { path = "../modules/studio", optional = true }

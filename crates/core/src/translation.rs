@@ -148,7 +148,7 @@ fn schema_problems<T: JsonSchema>(v: &Value) -> Vec<String> {
         .collect()
 }
 
-async fn languages_in(conn: &mut SqliteConnection) -> Result<Languages, CommandError> {
+pub(crate) async fn languages_in(conn: &mut SqliteConnection) -> Result<Languages, CommandError> {
     let row: Option<String> =
         sqlx::query_scalar(r#"SELECT value FROM settings WHERE "group" = 'languages'"#)
             .fetch_optional(&mut *conn)

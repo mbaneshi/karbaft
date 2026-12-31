@@ -1,0 +1,15 @@
+[package]
+name = "karb-translations"
+description = "What a translator sees: a record's text beside its translation."
+edition.workspace = true
+license.workspace = true
+version.workspace = true
+authors.workspace = true
+
+[dependencies]
+karb-core = { path = "../core" }
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0.154"
+
+[lints.rust]
+unsafe_code = "forbid"

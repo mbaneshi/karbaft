@@ -1,71 +1,46 @@
-//! What a translator sees for one record in one language: every field of the
-//! base text with its translation, and the translations whose base text is
-//! gone. Read by the dashboard (`GET /v1/translations/...`) and by
-//! `karb translations missing`; writing stays with `translation.set`.
+//! `karb translations missing`, and the two commands that write a translation.
+//! What a translator's screen reads is `karb-translations`.
 
-use karb_core::command::CommandError;
 use karb_core::text::Lang;
 use karb_core::translation;
-use serde::Serialize;
+use karb_translations::{Base, Told};
 use sqlx::SqliteConnection;
 
-#[derive(Debug, Serialize, PartialEq, Eq)]
-pub struct Row {
-    pub path: String,
-    /// The text in the site's base language; `None` for an orphan.
-    pub base: Option<String>,
-    pub text: Option<String>,
-    /// `missing`, `done`, `stale` (translated from text that has since
-    /// changed, still shown) or `orphan` (its base text is gone).
-    pub state: &'static str,
-}
-
-#[derive(Debug, Serialize)]
-pub struct View {
-    pub published: bool,
-    pub fields: Vec<Row>,
-}
-
-pub async fn view(
+/// The paths of one record that are missing or stale, with their base text.
+async fn left(
     conn: &mut SqliteConnection,
     target_type: &str,
     target_id: &str,
     lang: Lang,
-) -> Result<View, CommandError> {
-    let base = translation::base_fields(conn, target_type, target_id).await?;
-    let tr = translation::get(conn, target_type, target_id, lang)
+) -> anyhow::Result<serde_json::Map<String, serde_json::Value>> {
+    let base = translation::base_fields(conn, target_type, target_id)
         .await
-        .map_err(CommandError::Other)?
+        .map_err(|e| anyhow::anyhow!("{e}"))?;
+    let said = translation::get(conn, target_type, target_id, lang)
+        .await?
         .unwrap_or_default();
-    let mut fields = Vec::with_capacity(base.len());
-    for (path, from) in &base {
-        let found = tr.fields.get(path).filter(|f| !f.text.is_empty());
-        let state = match found {
-            None => "missing",
-            Some(f) if f.source_hash != translation::source_hash(from) => "stale",
-            Some(_) => "done",
-        };
-        fields.push(Row {
-            path: path.clone(),
-            base: Some(from.clone()),
-            text: found.map(|f| f.text.clone()),
-            state,
-        });
-    }
-    for (path, f) in &tr.fields {
-        if !base.iter().any(|(p, _)| p == path) {
-            fields.push(Row {
-                path: path.clone(),
-                base: None,
-                text: Some(f.text.clone()),
-                state: "orphan",
-            });
-        }
-    }
-    Ok(View {
-        published: tr.published,
-        fields,
-    })
+    let base: Vec<Base> = base
+        .into_iter()
+        .map(|(path, text)| Base {
+            path,
+            hash: translation::source_hash(&text),
+            text,
+        })
+        .collect();
+    let told: Vec<Told> = said
+        .fields
+        .into_iter()
+        .map(|(path, f)| Told {
+            path,
+            text: f.text,
+            source_hash: f.source_hash,
+        })
+        .collect();
+    let rows = karb_translations::rows(&base, &told).into_iter();
+    Ok(rows
+        .filter(|r| matches!(r.state, "missing" | "stale"))
+        .filter_map(|r| Some((r.path, r.base?.into())))
+        .collect())
 }
 
 /// A ready-to-fill import file (`karb translations import`): one row per
@@ -97,13 +72,7 @@ pub async fn missing(
     }
     let mut out = vec![];
     for (ty, id, name) in targets {
-        let v = view(&mut conn, ty, &id, lang).await?;
-        let fields: serde_json::Map<String, serde_json::Value> = v
-            .fields
-            .iter()
-            .filter(|r| matches!(r.state, "missing" | "stale"))
-            .filter_map(|r| Some((r.path.clone(), r.base.clone()?.into())))
-            .collect();
+        let fields = left(&mut conn, ty, &id, lang).await?;
         if !fields.is_empty() {
             out.push(serde_json::json!({"target": name, "lang": lang, "fields": fields}));
         }

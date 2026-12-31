@@ -37,7 +37,6 @@ pub mod storage;
 #[cfg(feature = "studio")]
 pub mod studio;
 pub mod theme;
-pub mod translations;
 pub mod views;
 pub mod visits;
 pub mod wallet;
@@ -73,7 +72,6 @@ const GROUPS: &[fn() -> Router<AppState>] = &[
     brief::routes,
     onboarding::routes,
     fleet::routes,
-    translations::routes,
     inbox::routes,
     inbound::routes,
     views::routes,

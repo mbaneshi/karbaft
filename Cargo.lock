@@ -2590,6 +2590,7 @@ dependencies = [
  "karb-provider-zibal",
  "karb-public",
  "karb-theme",
+ "karb-translations",
  "karb-views",
  "karb-visits",
  "karb-words",
@@ -2621,6 +2622,15 @@ version = "0.1.0"
 dependencies = [
  "karb-look",
  "schemars",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "karb-translations"
+version = "0.1.0"
+dependencies = [
+ "karb-core",
  "serde",
  "serde_json",
 ]

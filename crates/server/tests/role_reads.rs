@@ -171,6 +171,10 @@ fn built(request: &str) -> bool {
         && (cfg!(feature = "shop") || !request.starts_with("/entities/shop_"))
 }
 
+/// Reads a program of its own answers at its own address, so no file of
+/// `src/api` declares them. Their rows are still run, role by role.
+const BY_ADDRESS: &[&str] = &["/translations/{lang}/{type}/{id}"];
+
 /// The paths of the `GET` routes declared in `src/api`.
 fn declared() -> Vec<String> {
     let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/src/api");
@@ -216,7 +220,10 @@ fn every_read_route_has_a_row() {
         .collect();
     assert!(missing.is_empty(), "add a row for {missing:?}");
     for (path, _) in TABLE.iter().map(|r| (r.0, r.1)) {
-        assert!(declared.iter().any(|d| d == path), "no such route: {path}");
+        assert!(
+            declared.iter().any(|d| d == path) || BY_ADDRESS.contains(&path),
+            "no such route: {path}"
+        );
     }
 }
 

@@ -6,7 +6,7 @@
 
 use std::path::{Path, PathBuf};
 
-pub const SHARED_PROGRAMS: [&str; 4] = ["markdown", "public", "theme", "visits"];
+pub const SHARED_PROGRAMS: [&str; 5] = ["markdown", "public", "theme", "translations", "visits"];
 
 /// Their directories, those that are there.
 pub fn shared_programs(root: &Path) -> Vec<PathBuf> {

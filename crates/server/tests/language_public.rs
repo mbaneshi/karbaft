@@ -1906,3 +1906,22 @@ async fn a_translation_of_a_post_written_in_a_third_language_is_no_blog() {
     assert!(!karb_server::language::has_translated_post(&state, karb_core::text::Lang::En).await);
     assert!(karb_server::language::has_translated_post(&state, karb_core::text::Lang::Ar).await);
 }
+
+#[tokio::test]
+async fn no_other_module_may_ask_for_a_translation() {
+    struct Peek;
+    impl karb_core::module::Module for Peek {
+        fn manifest(&self) -> &'static str {
+            "id = 'peek'\nversion = '0.1.0'\nlabel = 'x'\nkernel = '>=0.1'\nasks = ['kernel.translation']"
+        }
+        fn register(&self, _: &mut karb_core::module::ModuleBuilder) {}
+    }
+    let dir = tempfile::tempdir().unwrap();
+    let config = karb_core::config::Config::minimal(dir.path());
+    let built = karb_server::app::build_app_with(config, vec![Box::new(Peek)], Default::default());
+    let why = format!("{:#}", built.await.err().expect("the start stops"));
+    assert!(
+        why.contains("asks kernel.translation: no such read"),
+        "{why}"
+    );
+}

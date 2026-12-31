@@ -225,7 +225,7 @@ fn the_built_in_parts_are_the_ones_named_here() {
         "part!(\"pay\",pay)",
         "part!(\"plans\",crate::plans::register)",
         "part!(\"jobs\",crate::supervise::register)",
-        "part!(\"translations\",crate::translations_view::register)",
+        "Box::new(Part(karb_translations::MANIFEST,|m:&mutModuleBuilder,db:&SqlitePool|{karb_translations::register(m)",
     ];
     assert_eq!(
         list.trim_end_matches(",]"),

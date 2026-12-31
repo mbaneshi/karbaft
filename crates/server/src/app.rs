@@ -1098,7 +1098,14 @@ async fn build_parts(
         part!("pay", pay),
         part!("plans", crate::plans::register),
         part!("jobs", crate::supervise::register),
-        part!("translations", crate::translations_view::register),
+        Box::new(Part(
+            karb_translations::MANIFEST,
+            |m: &mut ModuleBuilder, db: &SqlitePool| {
+                karb_translations::register(m);
+                crate::translations_view::register(m, db);
+            },
+            pool.clone(),
+        )),
     ];
     let part = |m: &str| built_in.iter().any(|b| b.manifest() == m);
     let mut modules = modules;

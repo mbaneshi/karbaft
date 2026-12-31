@@ -252,10 +252,13 @@ pub(crate) type Answering = dyn Fn(&str, bool) -> bool + Send + Sync;
 #[async_trait::async_trait]
 pub(crate) trait OwnReads: Send + Sync {
     fn has(&self, name: &str) -> bool;
+    /// Whether the module `asker` may say that it asks `name`.
+    fn may_ask(&self, asker: &str, name: &str) -> bool;
     async fn answer(
         &self,
         read: &mut Read,
         name: &str,
+        narrow: Value,
         on: &Answering,
     ) -> Result<Value, CommandError>;
 }
@@ -322,7 +325,7 @@ impl Reads {
         for (asker, name) in asks.keys() {
             let absent = name.split_once('.').is_some_and(|n| !own.contains_key(n.0));
             let known = match name.starts_with("kernel.") {
-                true => kernel.has(name),
+                true => kernel.has(name) && kernel.may_ask(asker, name),
                 false => absent || all.contains_key(name.as_str()),
             };
             ensure!(known, "module {asker} asks {name}: no such read");
@@ -404,7 +407,7 @@ impl Answers for Reads {
         };
         if name.starts_with("kernel.") {
             let on = self.on.as_ref();
-            return self.kernel.answer(read, name, on).await.map(Some);
+            return self.kernel.answer(read, name, narrow, on).await.map(Some);
         }
         let found = self.all.get(name);
         let Some((owner, r)) = found.filter(|(owner, _)| (self.on)(owner, *shown)) else {
