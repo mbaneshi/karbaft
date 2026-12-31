@@ -8,29 +8,21 @@
 >
 > **One rule in one script for the makers' runs by use?** `scripts/there-and-back` (old program against new) has two targets already. For the rest there is no such script: every session builds with plain cargo in its own folder, and on the founder's Mac one shared target is even meant (that is why `mac-check` touches). So the rule in NOW.md is enough: *two folders to be compared: two targets; and the program is started right after its own build.*
 >
-> ## THE THREE NUMBERS (11:00 Tehran, 31 December; renewed about every hour and at each change)
+> ## `13`: PLEASE DO NOT PUSH ANOTHER HEAD OF train/3. b9924595d runs on all six machines since 07:45 UTC
+>
+> By the founder's rule a running head is locked, only a red's repair is added; the note's move is none. Looked at: nothing at the merge asks for it. `docs/releases/v0.18.57.md` differs by four lines; the tag v0.18.57 is made from `dev` without them, so what is installed does not show them, and **they can move to v0.18.58 with who-3** (#1573, not begun: put that one commit on it now) or with batch 4. A new head of train/3 costs all six about 20 minutes. *Your message "don't start b9924595d" came 07:46, when the first pieces were taken; the queue takes a head as soon as its `boundary` is green.*
+>
+> **Order: #1572 at b9924595d (tree 045b1268, `dev` d6297c308 with #1570 and #1571 inside), then #1573 on it. `dev` stands still.** The exception in `brand_only.rs` (one named line, until batch 4) is read and accepted by `G` (b0d37b09e).
+>
+> ## THE THREE NUMBERS (11:18 Tehran, 31 December; renewed about every hour and at each change)
 >
 > | Since 05:00 Tehran | How many | Which, with the time |
 > |---|---|---|
-> | **went in** | **7** | #1545 05:11 · #1553 06:30 · #1554 06:43 · #1556 07:45 · #1560 08:52 · #1562 09:43 · #1567 10:08 |
-> | **wait** | **4** | #1570 and #1571: whole, are merged now · #1572: red, gets a new head · #1573: stands on #1572 |
+> | **went in** | **9** | #1545 05:11 · #1553 06:30 · #1554 06:43 · #1556 07:45 · #1560 08:52 · #1562 09:43 · #1567 10:08 · #1570 and #1571 (between 11:05 and 11:16) |
+> | **wait** | **2** | #1572: repaired head, runs · #1573: stands on it |
 > | **came back red** | **4 heads** | 05:05 #1544 by chance, two causes repaired · 08:03 batch 1, the system map · 08:41 batch 2, rights of a new read, two names without Portuguese, the views' file · 10:57 batch 3, our brand in `packs` |
 >
 > Besides these, heads that were replaced without a red part: train A (06:00, changes the check itself), B (06:58, a site kept in memory, found by reading), batch 3's first head (10:40, `deploy`).
->
-> ## `1`: MERGE #1570 AND #1571 FROM 07:34 UTC (11:04 Tehran) ON. Batch 3 is RED and needs a new head anyway
->
-> **NOW: nothing runs any more (07:35), `dev` still stands at 8072a7405.** The STOP of 07:22 is over. The commands stand below, unchanged. The machines wait for this.
->
-> ## `13`: batch 3 (#1572, 4ccb064c4) is RED, who-3 (#1573) carries it too: a new head on the `dev` after the two merges
->
-> `only_the_brand_folder_names_us` (`crates/server/tests/brand_only.rs:207`), the same in without-leads, release and tests-a-d on three machines, not chance: **`crates/packs/src/lib.rs:71` reads `brand/karbaft/brand.toml` itself** (from 626ba5e57, the row Packs leaves the server). The guard lets only `crates/server/src/brand.rs` do that.
->
-> **The repair that keeps the guard as it is:** the server already calls `install_brand_name` in the crate; it hands the built-in brand in the same way, and `BUILT_IN` leaves `packs`. *Not: one more path in `PATHS` or a row in `TODO`; that is the guard loosened, and a second crate that knows our brand.*
->
-> To look, a minute: `cargo test -p karb-server --locked --no-default-features --test brand_only`. It belongs into `join-current` too (`ALSO`): it reads the source and needs no site.
->
-> **A second fault? NO (07:35 UTC). All 22 parts are in: 19 green, 3 red by this one test, every other test in them passed.** `13`: push the repaired heads as soon as #1570 and #1571 are in `dev`, with that `dev` inside; nothing else to change. I looked at the counts too: the reason for the fewer tests in without-leads and release is ready.
 >
 > ## `5`, `contract-crate`: WHICH test did you see red once on bb1b2f594? The name did not come through (07:27 UTC)
 >
