@@ -1,36 +1,26 @@
-# The wallet's three reads: not buildable as ordered without one kernel sentence
+# The wallet's three reads are kernel screen reads
 
-31 December 2026, code read on `train/4` `be1fb55e7`. **Nothing is moved, nothing was run.** For F and 5. Order: `status`, `ledger`,
-`may_spend` move as named reads with `.screen(..)`, written on `of`.
+31 December 2026, `claude/wallet-reads-4`, on `dev` as `be1fb55e7`. For 5, F2 and contract-crate. F's yes of 10:41: a kernel read may have
+a screen.
 
-## What stops it
+| Read | Right | Gives |
+|---|---|---|
+| `kernel.wallet` | `wallet:read` | value: mode, balance, held, available, where the prices come from, the AI prices; rows: open holds, totals, AI models, prices without features |
+| `kernel.wallet_ledger` | `wallet:read` | rows `entries`, newest first, narrowed by `before` and `limit` (1 to 200); value `page.next` |
+| `kernel.wallet_features` | `entitlement:purchase` | the price of each feature this build sells |
 
-1. The three answer from the kernel's wallet tables. A shared program's `load` gets a `Read` with its own records, and `ask` inside a
-   `load` is an error (`named-read.md`, F's rule). So it cannot ask a kernel read, and `conn()` with SQL on a kernel table is what
-   `reads-of-kernel-tables.md` counts as a tie.
-2. The kernel's own reads (`core/kernel_reads.rs`, the closed list's line) have no screen form: `/v1/reads/{name}` serves module reads only,
-   and asks whether the owner module is on.
-3. A `load` is a plain function. The price list from the config file and the list of features this build sells cannot be handed to it.
-4. A read has no person, so `may_spend` cannot filter inside `status` as it does today.
+A kernel read is for a module or for a screen, never both; a module that asks a screen read stops the start. Another one
+(`kernel.members`): declare it in `KernelReads::screens`, give each part a type with words, answer it in `answer`.
 
-## The sentence for F
+## The two removed routes (`GET /v1/wallet`, `/v1/wallet/ledger`)
 
-**A kernel read may have a screen**, under its row: declared in `core/kernel_reads.rs`, served at `/v1/reads/{name}` after the person's right
-is asked, always on. No new SDK name. It answers 1 to 3, because `KernelReads` is a value and can hold the config's price list and the
-features of this build.
+- **API keys and the control room:** neither could read them. `/v1` takes a session cookie only (bearer tokens are the bot's and MCP's own
+  routes), and neither the agent, the hub nor the fleet module calls them. No release note for keys. Something that signs in with a
+  password and reads them from outside this repository would now get 404: not knowable from the code.
+- **A dashboard tab opened before the upgrade:** its wallet, usage and home money blocks show the general error sentence (try again), not
+  "load the page again". Trying again does not help; loading the page does. Read from the code, not tried in a browser.
 
-## The reads, by name
+## Checked
 
-| Read | Right | Gives | Today |
-|---|---|---|---|
-| `kernel.wallet` | `wallet:read` | value: mode, balance, held, available, where the prices come from; rows: open holds, totals per capability, prices without features | `GET /v1/wallet` |
-| `kernel.wallet_ledger` | `wallet:read` | rows: the entries, newest first, narrowed by `before` and `limit`; value: `next` | `GET /v1/wallet/ledger` |
-| `kernel.wallet_features` | `entitlement:purchase` | rows: the price of each feature this build has | the filter `may_spend` makes inside `GET /v1/wallet` |
-
-- The third asks one right where today two are needed (`wallet:read` and the purchase right). Not checked: whether any role holds one without
-  the other. If one does, the read must ask both, and a screen read names one right today.
-- `daftar.rs` also calls `may_spend`, to open the price table. It is the server's and can keep its own two lines.
-- Not looked at: whether a rows part can carry every price as plain fields.
-- The dashboard changes with it (`lib/api/wallet.ts`, the view read `wallet.status`), in the same branch: the answers' shape differs.
-
-Not the other way: a typed door `read.wallet()` for the shared program is a new name, and the list is closed.
+Server, core and dashboard tests, clippy, the leads-only check. Browser tests of the pages that call these: same screenshot mismatches as
+on the base; the CI image was not used.
