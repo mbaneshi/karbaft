@@ -71,6 +71,15 @@ By reading, on train/b2 `d9f7a3ec9`. **No query of crm or booking names another 
 
 ## Report
 
+**31 December, 05:15 UTC. STOP, a correction: three of m2's comparisons by use are VOID.** `crm-booking-1`, `crm-booking-3` ("5,584 lines, 0 differ") and `crm-booking-4` ("16,094 lines, 0 differ") compared the old program with itself: two worktrees shared one cargo target, cargo took the second build as fresh, and both programs have the same hash. m2 found it and said so at once.
+
+- **The second piece (17a03809f, in batch 2, #1562):** G's second condition, m2's look at who gets a message, is NOT met. **Batch 2 must not be merged with it before the repeat is in.**
+- **The first piece (in dev since #1554):** its look by use is void too and is repeated.
+- **The third piece (cdb43055f):** waits for the same. Everything I wrote of these three numbers above is withdrawn.
+- **What still stands, by hash:** m2's comparison of the hourly pass and those that keep the old SQL inside the test (counts, names, the day view, the coming and past list). m1's own comparisons: being checked for the same fault.
+
+m2 repeats the third piece against dev now, with separate targets and a check that the two programs differ, then the first; the result in about 20 minutes. **Rule from now on: a comparison by use gives the SHA-256 of both programs, and they differ.**
+
 **31 December, 05:11 UTC. The third piece is whole: `cdb43055f`, also on `try/crm-booking-4`.** It stands on the second (17a03809f, in batch 2).
 
 | | |
