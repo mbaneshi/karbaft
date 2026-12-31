@@ -8,7 +8,7 @@ Written 31 December 2026, 23:20 Tehran. `dev` is `3f7c3438d`: v0.18.60 and the l
 
 | | In plain words | Head, tree | Read by | Second session, by use | Missing before the merge |
 |---|---|---|---|---|---|
-| #1630 `train/keys` | one run for four: the keys, and under them batch 8 (#1625), the fast lists (#1618) and the pure moves (#1621) | `c306a5655`, `7b8d8aa7` | F, F2, G, each in its own text | 15: holds, sections 69, 72, 73, 74 | whole run |
+| #1630 `train/keys` | one run for four: the keys, and under them batch 8 (#1625), the fast lists (#1618) and the pure moves (#1621) | `a38efddef`, `7b8d8aa7` | F, F2, G, each in its own text | 15: holds, sections 69, 72, 73, 74 | whole run |
 
 All are locked: only the repair of a red is added (the founder's rule of 31 December, 10:57). At most three heads wait.
 
@@ -31,7 +31,7 @@ Who joins: 13 what changes behaviour, the steward the pure moves, the report pag
 
 ## For who joins or starts now
 
-- Start from the top of the stack, `c306a5655`. The heads `0c8c9a382`, `9a652c89f`, `18e67e47d`, `7ccaedb03`, `0053dc994` and `dc3658613` are dead as commits: each has a raised number without its reason in its history. Their content is in the stack.
+- Start from the top of the stack, `a38efddef`. The heads `0c8c9a382`, `9a652c89f`, `18e67e47d`, `7ccaedb03`, `0053dc994` and `dc3658613` are dead as commits: each has a raised number without its reason in its history. Their content is in the stack.
 - A head that touches a record's schema or labels: also `scripts/ci-test -p karb-server --locked --features karb-server/mcp,karb-server/charges,karb-server/content,karb-server/channels`. With `mcp` alone `api_contract` does not run. A changed description moves `API_VERSION`.
 - `git ls-files | grep -E '\.(orig|rej)$'` prints nothing: a merge's leftover came in once (13's own).
 - A head whose stack below is just being merged waits for the last of those merges.
