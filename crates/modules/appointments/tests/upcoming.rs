@@ -154,3 +154,25 @@ async fn what_is_missing_reads_as_empty() {
         (&json!(""), &json!("booked"))
     );
 }
+
+/// Each reads the bookings by an index. The way SQLite takes is its own
+/// choice: this is where a new version of it would be noticed.
+#[tokio::test]
+async fn the_lists_and_the_count_go_by_an_index() {
+    let site = Site::new(vec![Box::new(Appointments)]).await;
+    let source = include_str!("../src/sql/upcoming.rs");
+    for (name, index) in [
+        ("AHEAD", "appointments_booking_end"),
+        ("PAST", "appointments_booking_start"),
+        ("WAITING", "appointments_booking_end"),
+    ] {
+        let sql = source.split_once(&format!("const {name}: &str = \""));
+        let sql = sql.unwrap().1.split_once("\";").unwrap().0;
+        let plan = sqlx::AssertSqlSafe(format!("EXPLAIN QUERY PLAN {sql}"));
+        let plan = sqlx::query_as::<_, (i64, i64, i64, String)>(plan);
+        let plan = plan.bind(0).bind(false).bind(50);
+        let plan = plan.fetch_all(site.pool()).await.unwrap();
+        let steps: Vec<String> = plan.into_iter().map(|step| step.3).collect();
+        assert!(steps.iter().any(|s| s.contains(index)), "{name}: {steps:?}");
+    }
+}

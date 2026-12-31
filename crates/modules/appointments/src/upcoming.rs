@@ -13,6 +13,17 @@ use karb_core::sdk::{
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
+/// The moments the lists go by, not the texts: a booking may be stored in
+/// another zone's hours. With the status, a search for live ones among those
+/// that are over reads no booking.
+pub(crate) const SETUP: &str = "
+CREATE INDEX IF NOT EXISTS appointments_booking_end
+    ON appointments_booking (unixepoch(json_extract(data, '$.end_at')));
+CREATE INDEX IF NOT EXISTS appointments_booking_start
+    ON appointments_booking (unixepoch(json_extract(data, '$.start_at')),
+                             json_extract(data, '$.status'));
+";
+
 /// Most rows one call returns.
 const MAX_ROWS: u32 = 200;
 
