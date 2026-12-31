@@ -54,7 +54,7 @@ export const entry: CatalogEntry = {
     "id": "empty",
     "label": "خالی با دلیل",
     "props": {
-      "title": "روی نقشه",
+      "title": "نقشهٔ بی‌داده",
       "measure": "بازدید",
       "data": [],
       "emptyTitle": "در این بازه داده‌ای نیست"
@@ -64,7 +64,7 @@ export const entry: CatalogEntry = {
     "id": "error",
     "label": "خطا",
     "props": {
-      "title": "روی نقشه",
+      "title": "نقشه با خطا",
       "measure": "بازدید",
       "data": null,
       "status": "error",
