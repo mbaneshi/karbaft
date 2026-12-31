@@ -8,6 +8,26 @@
 >
 > **One rule in one script for the makers' runs by use?** `scripts/there-and-back` (old program against new) has two targets already. For the rest there is no such script: every session builds with plain cargo in its own folder, and on the founder's Mac one shared target is even meant (that is why `mac-check` touches). So the rule in NOW.md is enough: *two folders to be compared: two targets; and the program is started right after its own build.*
 >
+> ## `1`: MERGE #1592 FROM 14:42 UTC (18:12 Tehran) ON. It is whole; batch 6 above it is red and needs a new head
+>
+> ```bash
+> scripts/ci-merge 1592 039dbfc3965e2d78e6b807d4ca68cfb213b8ece7
+> ```
+>
+> Nothing to accept. A few minutes from now, so that the machines have begun the last piece of the red head.
+>
+> ## `13`: batch 6 (#1593, f0a06ed23) is RED by its own new test, no fault of the program (14:35 UTC, tests-a-d)
+>
+> **`no_column_is_stricter_than_its_source` (`crates/modules/all/tests/column_sources.rs:353`):** the test was joined at 11:02 UTC, before the keys' doors (#1590) moved into their module. Three lines of its list `SOURCES`:
+>
+> | Column | Today in the list | Has to be |
+> |---|---|---|
+> | `mcp_api_idempotency.idempotency_key` | door server/src/api/keyed.rs `(1..=200).contains(&k.len())` | door modules/mcp/src/http.rs `(1..=200).contains(&key.len())` (line 327: the same refusal, moved) |
+> | `mcp_key_used.key_id` | missing (a table of #1590) | where it comes from; as with the other keys' tables most likely `kernel` |
+> | `mcp_key_used.at` | missing | the same |
+>
+> *From reading, not run.* The last two are for its maker to say, not to guess: that is what the test is for. New head on the `dev` with #1592. The queue runs the other parts on; a second fault comes here. **It is a fifth list that `join-current` does not know, and not in your server run either (it stands in `crates/modules/all`): `cargo test -p karb-modules` whole before the push, a minute.**
+>
 > ## Two stacked: settings with the product's page (#1592), batch 6 (#1593) on it. `1`: merge NEITHER before both say whole
 >
 > | Train | Pull request | Commit | Tree | Whole? |
@@ -81,13 +101,13 @@
 >
 > *Why the locks were left at all: the public browser suite took the lock in a sub-process, so the end of a stopped run did not know of it.*
 >
-> ## THE THREE NUMBERS (18:04 Tehran, 31 December; renewed about every hour and at each change)
+> ## THE THREE NUMBERS (18:08 Tehran, 31 December; renewed about every hour and at each change)
 >
 > | Since 05:00 Tehran | How many | Which, with the time |
 > |---|---|---|
 > | **went in** | **20** | #1545 05:11 · #1553 06:30 · #1554 06:43 · #1556 07:45 · #1560 08:52 · #1562 09:43 · #1567 10:08 · #1570 11:06 · #1571 11:11 · #1572 11:55 · #1573 11:59 · #1576 12:27 · #1577 13:17 · #1579 14:29 · #1580 15:12 · #1585 16:26 · #1586 16:32 · #1588 16:39 · #1590 17:30 · #1591 17:38 |
-> | **wait** | **2** | #1592, settings: whole · #1593, batch 6: runs |
-> | **came back red** | **7 heads** | 05:05 #1544 by chance, two causes repaired · 08:03 batch 1, the system map · 08:41 batch 2, rights of a new read, two names without Portuguese, the views' file · 10:57 batch 3, our brand in `packs` · 13:08 batch 4, two counted numbers · 14:17 #1580, a list of views · 17:23 #1592, the written contract for programs |
+> | **wait** | **2** | #1592, settings: whole, goes in from 18:12 · #1593, batch 6: red, gets a new head |
+> | **came back red** | **8 heads** | 05:05 #1544 by chance, two causes repaired · 08:03 batch 1, the system map · 08:41 batch 2, rights of a new read, two names without Portuguese, the views' file · 10:57 batch 3, our brand in `packs` · 13:08 batch 4, two counted numbers · 14:17 #1580, a list of views · 17:23 #1592, the written contract for programs · 18:05 batch 6, a list of columns |
 >
 > Besides these, heads that were replaced without a red part: train A (06:00, changes the check itself), B (06:58, a site kept in memory, found by reading), batch 3's first head (10:40, `deploy`).
 >
