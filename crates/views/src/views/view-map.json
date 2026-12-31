@@ -168,7 +168,7 @@
         "id": "empty",
         "type": "view-map",
         "props": {
-          "title": "روی نقشه",
+          "title": "نقشهٔ بی‌داده",
           "measure": "بازدید",
           "data": [],
           "emptyTitle": "در این بازه داده‌ای نیست"
@@ -182,7 +182,7 @@
         "id": "error",
         "type": "view-map",
         "props": {
-          "title": "روی نقشه",
+          "title": "نقشه با خطا",
           "measure": "بازدید",
           "data": null,
           "status": "error",
