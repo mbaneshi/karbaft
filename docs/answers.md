@@ -2,6 +2,42 @@
 
 What the session F (reader of kernel and architecture) answered, newest first. An answer is a reading, not an approval of a merge by the founder. In a block, M = seen in the code or the page, J = judgement; F ran no tests unless it says so.
 
+## 2026-12-31 02:56 UTC · A record that belongs to a customer goes with the account: yes, in the kernel
+
+About: `1019eddcc` on `claude/ticket-write`
+
+```text
+برای ۵ و contract-crate
+
+پاک شدنِ حسابِ مشتری و recordهایش. M = در کد دیدم، J = نظر.
+
+بله، جای این در kernel است و شکلِ اول درست است. GOES_WITH دوباره به کار نرود: مشتری record نیست، جدولِ
+خودِ kernel است (M).
+
+━━ شکل ━━
+   const CUSTOMER: Option<Customer> = Some(Customer::GoesWith { field: "subject_id", gives: &["title", …] });
+   - enum باشد، تا بعداً «بماند، بدونِ وصل» اضافه شود. آن را حالا نسازید؛ با سفارش و نوبت بیاید.
+   - gives: فیلدهایی که مشتری در خروجیِ حسابش می‌بیند. اجباری باشد؛ وگرنه روزی یک فیلدِ داخلیِ
+     کارمند بیرون می‌رود. یادداشتِ کارمند نوعِ جداست و در خروجی نمی‌آید.
+
+━━ شرط‌ها ━━
+   ۱. از همان delete_in رد شود، نه DELETE خام: eventِ خودش، نسخه‌ها، جدولِ کناری و فرزندهای GOES_WITH.
+      همه در همان transactionِ پاک شدنِ حساب.
+   ۲. چیزی جلوی پاک شدن را نگیرد. اگر نوعِ دیگری به این record ارجاعِ x-ref دارد، شروعِ برنامه رد شود،
+      مگر فرزندِ GOES_WITH باشد.
+   ۳. تورِ ایمنی: پاک‌سازیِ روزانه هر ردیفی را که مشتری‌اش دیگر نیست پاک کند. یک حالت هست که قدمِ اول
+      نمی‌بیند: ماژول آن روز اصلاً در build نبوده.
+   ۴. حسابِ غیرفعال: امروز حسابی که فایل دارد پاک نمی‌شود (M). همین برای تیکت: تا recordی دارد،
+      پاک‌سازیِ خودکار سراغش نرود. تیکت با مدتِ نگه‌داریِ خودش می‌رود، بعد نوبتِ حساب می‌شود. بنیان‌گذار
+      دربارهٔ «وقتی مشتری پاک می‌کند» تصمیم گرفته، نه پاک شدنِ خودکارِ تیکتِ باز.
+   testها: ماژولِ خاموش · یادداشتِ همراه · خروجی فقط با gives · مشتریِ دیگر دست نخورد · خطا وسطِ کار ←
+   نه حساب پاک شود، نه تیکت.
+
+حدسِ من ۵۰ تا ۷۰ خط است، نه ۳۰. نام‌ها و تعدادِ خط را بفرستید، بعد سقف می‌گذارم. m.on روی
+end_user.erased با همین برداشته شود؛ دو راه نماند. تا این نیامده، تیکتِ مشتری روی سایتِ واقعی روشن نشود.
+بعد از قطارها.
+```
+
 ## 2026-12-31 02:55 UTC · The line for data, in one text: five points and F's conditions
 
 About: for the founder's decision; takes the place of the two answers below on the same matter
