@@ -2,6 +2,53 @@
 
 What the session F (reader of kernel and architecture) answered, newest first. An answer is a reading, not an approval of a merge by the founder. In a block, M = seen in the code or the page, J = judgement; F ran no tests unless it says so.
 
+## 2026-12-31 03:19 UTC · The shared program for the public side: the cut, four commits first
+
+About: `server/seo.rs`, `app.rs` on `train/b2`; the founder said yes, after train B
+
+```text
+برای ۵، r1 و k1
+
+برنامهٔ مشترکِ سمتِ عمومی، برش. روی train/b2 خواندم. M = در کد دیدم، J = نظر.
+
+حالا فقط چهار commitِ اول؛ با همان‌ها rowِ Search engines (۳۹۷ خط) تمام می‌شود. کشیدنِ صفحه و بلاگ هنوز نه:
+۱۹ فایلِ server به public.rs وصل‌اند (M) و اول باید تم، markdown و نمونهٔ درختِ صفحه برسند.
+
+crate: crates/public، نام karb-public، بخشِ داخلیِ همیشه روشن. فقط core::sdk.
+
+━━ ترتیب ━━
+   ۰. پیش از هر جابه‌جایی: testِ «همان بایت‌ها» روی کدِ امروز (پایین). بعد از آن دست نخورد.
+   ۱. /robots.txt، و url، day و escape. کوچک‌ترین؛ راه را ثابت می‌کند. language.rs هم url را از همین‌جا
+      بگیرد.
+   ۲. /rss.xml: feed_rows، feed_date، capped، rss_xml.
+   ۳. /sitemap.xml: entries و sitemap_xml.
+   ۴. head: takes_head، with_head و post_dates. فعلاً همان جا که امروز است صدا زده شود، ولی داده را با
+      ask("seo.head", …) بگیرد؛ نوشتنِ head از ماژولِ seo به همین crate بیاید. رفتن به داخلِ قاب، با
+      خودِ کشیدنِ صفحه.
+   بعد از هر قدم همان تکه از server/seo.rs و app.rs پاک شود؛ دو راه نماند.
+
+━━ داده از کجا ━━
+   - صفحه‌ها، نوشته‌ها و ترجمه‌ها: named read از ماژولِ داخلیِ site: site.addresses و site.posts. SQLِ
+     امروز همان‌جا برود، همان ORDER BY.
+   - نشانی‌های پنهان: seo.hidden. seo خاموش ← None ← هیچ‌کدام پنهان نیست، مثلِ امروز.
+
+━━ kernel باید این‌ها را بدهد ━━
+   نشانیِ کاملِ سایت · نمونه بودنِ سایت · زبان‌های آماده · آنچه ماژول‌ها برای sitemap می‌دهند
+   (sitemap_entries) · Answer::Text با نوعِ محتوا، ETag، ۳۰۴ و مدتِ cache.
+   سازنده اول شکل و تعدادِ خط را بنویسد؛ حدسم ۶۰ خط است. اگر یکی‌اش سخت شد، همان قدم صبر کند، نه همه.
+
+━━ «همان بایت‌ها» ━━
+   بدنه، status و headerها، پیش و پس، برای: robots · sitemap · rss با و بدونِ If-None-Match · خانه · یک صفحه
+   · فهرستِ بلاگ · یک نوشته · یک صفحهٔ ماژول · ۴۰۴.
+   هر کدام در: سایتِ فارسی · سایت با زبانِ دوم · سایتِ نمونه · seo روشن، خاموش و بیرون از build · پایهٔ
+   نشانی با زیرپوشه · عنوان با & و <  · نوشتهٔ آینده و noindex.
+   testهای موجود هم بمانند: feed_addresses، rss_feed، seo_head، sample_site، language_public.
+
+━━ دو سؤالِ آخر ━━
+   اول: «در می‌پرسد». دکمه‌های dashboard، تیکت و دستیار روی آن می‌ایستند.
+   پیش از دیگری نرود: تیکتِ مشتری روی سایتِ واقعی، پیش از CUSTOMER.
+```
+
 ## 2026-12-31 03:16 UTC · Two answers of the founder, passed on
 
 About: the data house's border page; the shared program for the public side
