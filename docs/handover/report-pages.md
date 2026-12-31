@@ -90,4 +90,5 @@ Nothing in either is one line in place of a box. Heights, made-up data, before a
 1,571 and 1,306. `docs/handover/pictures/usage-tables-<full|empty>-<width>.png`, before on the left; the red errors there are lists the pictures' made-up server does not
 answer. **The founder saw these on 31 December and said yes**, knowing that at 1280 two looks of table stand under each other. The reference pictures of `/usage` change once more with this.
 
-With this the reports are done: nothing of the nine pages is left here.
+With this the reports are done: nothing of the nine pages is left here. `claude/reports-2` holds the sales numbers and `/usage` together, on `claude/reports-1b` (the pictures)
+with `claude/screens-3b` and dev in it. Still to be made anew in the Playwright image: `sales-numbers-*`, and `/usage`'s once more for its plain table.

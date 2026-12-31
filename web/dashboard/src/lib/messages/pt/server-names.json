@@ -974,6 +974,8 @@
 	"مکان‌های بازدید": "Locais das visitas",
 	"نقشه": "Mapa",
 	"روی نقشه": "No mapa",
+	"نقشهٔ بی‌داده": "Mapa sem dados",
+	"نقشه با خطا": "Mapa com um erro",
 	"نام عدد": "Nome do número",
 	"کشورها": "Países",
 	"استان‌ها": "Províncias",
@@ -1223,5 +1225,6 @@
 	"بدون حذف": "Sem eliminar",
 	"نام خانه": "Nome do campo",
 	"عنوان ستون": "Cabeçalho da coluna",
-	"شکل": "Aspeto"
+	"شکل": "Aspeto",
+	"نشان وضعیت": "Etiqueta de estado"
 }
