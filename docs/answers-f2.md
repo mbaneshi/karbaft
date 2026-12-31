@@ -2,6 +2,43 @@
 
 What the session F2 (second reader of the kernel, beside F) answered, newest first. An answer is a reading, not an approval of a merge by the founder. M = seen in the code or the page, J = judgement. F2 runs no tests.
 
+## 2026-12-31 · The agent's door asks by itself (1c61c036e): yes; what a module could still forget
+About: `dac48d696..1c61c036e` on `claude/tender-tesla-k25k7k-door-checks`; read, not run
+
+```text
+برای ۵، mcp و F
+
+1c61c036e: بله، گروهِ ۴ همراهِ قدمِ ۱.
+
+آن دو فراموشی که گفته بودم دیگر ممکن نیست (M):
+- «پیشنهاد شده؟»: submit خودش offered را با همان نوع‌ها و همان حق می‌پرسد و اگر نبود، پیش از هر کارِ دیگر رد می‌کند.
+- ردیفِ منتشرنشده: با published_only، خودِ submit برای read و find فقط ردیفِ منتشرشده را می‌گذارد و درخواستِ صریحِ بقیه
+  را رد می‌کند.
+- types، also و published_only در Ask پیش‌فرض ندارند؛ صداکننده باید هر سه را بنویسد، وگرنه کامپایل نمی‌شود.
+- دو درِ server هنوز اول خودشان می‌پرسند، پس جواب و ترتیبِ خطاها همان است. آزمونِ تازه خودِ در را بی پرسیدنِ قبلی
+  می‌سنجد، با یک پیش‌نویس که دیده نمی‌شود.
+امروز هیچ ماژولی به submit نمی‌رسد: sdk فقط published را دارد. پس پایینی‌ها سوراخِ امروز نیستند.
+
+یک خط، بهتر است همین حالا (M):
+- submit نمی‌پرسد چه کسی صدا زده. اگر ctx.actor آدم یا job باشد، Proposals::submit فرمانِ نیازمندِ تأیید را همان‌جا اجرا
+  می‌کند، بی هیچ پیشنهادی. دو درِ امروز agent_for می‌سازند، پس درست‌اند. در اولِ submit: هر kind جز Agent رد، با یک
+  آزمون.
+
+پیش از قدمِ ۲، وقتی ماژول صدایش زد، سه چیز هنوز به صداکننده سپرده است:
+۱. مقدارها: types: None، published_only: false و هر نامی در also را خودِ صداکننده می‌نویسد. درِ ماژول این‌ها را نگیرد؛
+   از روی خودِ کلید در kernel پر شوند.
+۲. فهرستِ فرمان‌های داده‌شده به هر کلید (granted در keyed.rs) در Ask نیست. درِ keyed خودش می‌سنجد؛ سومی می‌تواند
+   یادش برود. همان فهرست هم به submit برود.
+۳. state(id): وضعیتِ هر پیشنهادی را به هر کس که شناسه‌اش را بدهد می‌گوید. «این پیشنهاد مالِ همین کلید است؟» را امروز
+   خودِ درِ keyed می‌پرسد. در همان قدم داخلِ در بیاید.
+و published_only برای فرمان‌های also کاری نمی‌کند، چون فقط .read و .find را می‌شناسد. امروز آن‌جا فقط find_slots است.
+
+کوچک، نه شرط: برای هر صدا زدن، offered حالا دو بار ساخته می‌شود و هر بار شِمای همهٔ فرمان‌ها را کپی می‌کند. submit فقط
+«هست یا نه» لازم دارد؛ اگر در اندازه‌گیری دیده شد، یک پرسشِ بی‌شِما.
+
+پیوستن: با dev بی تداخل. با customer-records، who-step3 و karb-tree فقط LEAVES.md؛ با files هم app.rs.
+```
+
 ## 2026-12-31 · A customer's records with who-1 in it (0c8c9a382): yes
 About: `02a3a7f81..0c8c9a382` on `claude/customer-records`; read, not run
 
