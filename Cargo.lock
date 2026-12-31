@@ -2262,6 +2262,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "karb-packs"
+version = "0.1.0"
+dependencies = [
+ "serde_json",
+]
+
+[[package]]
 name = "karb-provider-bale"
 version = "0.1.0"
 dependencies = [
@@ -2440,6 +2447,7 @@ dependencies = [
  "karb-module-shop",
  "karb-module-studio",
  "karb-modules",
+ "karb-packs",
  "karb-provider-bale",
  "karb-provider-ifthenpay",
  "karb-provider-kavenegar",

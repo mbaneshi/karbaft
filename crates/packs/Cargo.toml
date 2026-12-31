@@ -1,0 +1,11 @@
+[package]
+name = "karb-packs"
+edition.workspace = true
+license.workspace = true
+version.workspace = true
+authors.workspace = true
+homepage.workspace = true
+repository.workspace = true
+
+[dependencies]
+serde_json = "1.0.154"

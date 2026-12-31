@@ -33,7 +33,6 @@ pub mod maintenance;
 pub mod markdown;
 pub mod mathml;
 pub mod module_pages;
-pub mod opening;
 pub mod origin;
 pub mod pack;
 pub mod pack_demo;
@@ -51,7 +50,6 @@ pub mod readiness;
 pub mod recipe;
 pub mod render;
 pub mod sample_site;
-pub mod sample_text;
 pub mod send_once;
 pub mod seo;
 pub mod sms_alarm;
@@ -70,3 +68,6 @@ pub mod wording;
 mod wording_pt;
 #[cfg(feature = "work")]
 pub mod work_rules;
+
+/// The packs crate, under the names it had here.
+pub use karb_packs::{opening, sample_text};
