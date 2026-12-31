@@ -67,7 +67,7 @@ content-type: application/json
 200
 headers: content-length content-type
 content-type: application/json
-{"id":1,"jsonrpc":"2.0","result":{"content":[{"text":"{\"items\":[{\"data\":{\"category\":\"<id>\",\"code\":\"TEA\",\"currency\":\"IRR\",\"description\":\"توضیح\",\"in_stock\":true,\"name\":\"tea\",\"price_rial\":1000},\"id\":\"<id>\"}]}","type":"text"}],"isError":false,"structuredContent":{"items":[{"data":{"category":"<id>","code":"TEA","currency":"IRR","description":"توضیح","in_stock":true,"name":"tea","price_rial":1000},"id":"<id>"}]}}}
+{"id":1,"jsonrpc":"2.0","result":{"content":[{"text":"{\"items\":[{\"data\":{\"category\":\"<id 1>\",\"code\":\"TEA\",\"currency\":\"IRR\",\"description\":\"توضیح\",\"in_stock\":true,\"name\":\"tea\",\"price_rial\":1000},\"id\":\"<id 2>\"}]}","type":"text"}],"isError":false,"structuredContent":{"items":[{"data":{"category":"<id 1>","code":"TEA","currency":"IRR","description":"توضیح","in_stock":true,"name":"tea","price_rial":1000},"id":"<id 2>"}]}}}
 
 == asking for more than published
 200
@@ -103,25 +103,31 @@ content-type: application/json
 200
 headers: content-length content-type
 content-type: application/json
-{"id":1,"jsonrpc":"2.0","result":{"content":[{"text":"Nothing was changed. This change needs the owner's approval and now waits in the site's inbox as proposal <id>.","type":"text"}],"isError":false,"structuredContent":{"proposal_id":"<id>","status":"proposed"}}}
+{"id":1,"jsonrpc":"2.0","result":{"content":[{"text":"Nothing was changed. This change needs the owner's approval and now waits in the site's inbox as proposal <id 3>.","type":"text"}],"isError":false,"structuredContent":{"proposal_id":"<id 3>","status":"proposed"}}}
 
 == the same change again
 200
 headers: content-length content-type
 content-type: application/json
-{"id":1,"jsonrpc":"2.0","result":{"content":[{"text":"Nothing was changed. This change needs the owner's approval and now waits in the site's inbox as proposal <id>.","type":"text"}],"isError":false,"structuredContent":{"proposal_id":"<id>","status":"proposed"}}}
+{"id":1,"jsonrpc":"2.0","result":{"content":[{"text":"Nothing was changed. This change needs the owner's approval and now waits in the site's inbox as proposal <id 3>.","type":"text"}],"isError":false,"structuredContent":{"proposal_id":"<id 3>","status":"proposed"}}}
 
 == some fields of a row
 200
 headers: content-length content-type
 content-type: application/json
-{"id":1,"jsonrpc":"2.0","result":{"content":[{"text":"Nothing was changed. This change needs the owner's approval and now waits in the site's inbox as proposal <id>. Kept as they are: attributes, photos, slug.","type":"text"}],"isError":false,"structuredContent":{"kept":["attributes","photos","slug"],"proposal_id":"<id>","status":"proposed"}}}
+{"id":1,"jsonrpc":"2.0","result":{"content":[{"text":"Nothing was changed. This change needs the owner's approval and now waits in the site's inbox as proposal <id 4>. Kept as they are: attributes, photos, slug.","type":"text"}],"isError":false,"structuredContent":{"kept":["attributes","photos","slug"],"proposal_id":"<id 4>","status":"proposed"}}}
 
 == a refused change
 200
 headers: content-length content-type
 content-type: application/json
 {"id":1,"jsonrpc":"2.0","result":{"content":[{"text":"validation.failed: /data/attributes \"attributes\" is a required property; /data/category \"category\" is a required property; /data/code \"code\" is a required property; /data/in_stock \"in_stock\" is a required property; /data/name \"name\" is a required property; /data/photos \"photos\" is a required property; /data/price_rial \"price_rial\" is a required property; /data/published \"published\" is a required property; /data/slug \"slug\" is a required property","type":"text"}],"isError":true}}
+
+== a type the key is not given
+200
+headers: content-length content-type
+content-type: application/json
+{"error":{"code":-32602,"message":"unknown tool: faq_item__create"},"id":1,"jsonrpc":"2.0"}
 
 == a change of a hidden row
 200
@@ -139,5 +145,14 @@ content-type: application/json
 200
 headers: content-length content-type
 content-type: application/json
-{"id":1,"jsonrpc":"2.0","result":{"content":[{"text":"Nothing was changed. This change needs the owner's approval and now waits in the site's inbox as proposal <id>.","type":"text"}],"isError":false,"structuredContent":{"proposal_id":"<id>","status":"proposed"}}}
+{"id":1,"jsonrpc":"2.0","result":{"content":[{"text":"Nothing was changed. This change needs the owner's approval and now waits in the site's inbox as proposal <id 5>.","type":"text"}],"isError":false,"structuredContent":{"proposal_id":"<id 5>","status":"proposed"}}}
 
+== stored: proposals
+mcp | <id 6>:<hash 1> | درخواست «assistant» از بیرون: shop_product.create | untrusted
+mcp | <id 6>:<hash 2> | درخواست «assistant» از بیرون: shop_product.update | untrusted
+mcp | <id 7>:<hash 3> | درخواست «all» از بیرون: shop_product.create | untrusted
+== stored: events with a cause
+shop_product.find | agent | shop_product | shop_product.found | mcp:<id 6>
+ | agent | proposal | proposal.proposed | mcp:<id 6>
+ | agent | proposal | proposal.proposed | mcp:<id 6>
+ | agent | proposal | proposal.proposed | mcp:<id 7>

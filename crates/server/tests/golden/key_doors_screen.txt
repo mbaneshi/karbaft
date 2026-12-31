@@ -68,6 +68,18 @@ headers: content-length content-type
 content-type: application/problem+json
 {"code":"module.disabled","detail":"this module is disabled","status":404,"title":"Not Found","type":"/errors/module.disabled"}
 
+== a key, no session: /v1/mcp/types
+401
+headers: content-length content-type
+content-type: application/problem+json
+{"code":"auth.unauthenticated","detail":"authentication required","status":401,"title":"Unauthorized","type":"/errors/auth.unauthenticated"}
+
+== a key, no session: /v1/api/names
+401
+headers: content-length content-type
+content-type: application/problem+json
+{"code":"auth.unauthenticated","detail":"authentication required","status":401,"title":"Unauthorized","type":"/errors/auth.unauthenticated"}
+
 == a key that could never read
 422
 headers: content-length content-type
