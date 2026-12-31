@@ -96,7 +96,8 @@ pub(crate) async fn run(tx: &mut Tx) -> Result<serde_json::Value, CommandError> 
         .collect();
     let derived = derive(&recipes);
 
-    // Only the difference is written: what is gone goes, what is there stays.
+    // No table is emptied: what is gone goes, and every row that stays is
+    // written again, mostly with the values it has.
     let [check, family, meta] = [tables::check(), tables::family(), tables::license_meta()];
     let labels: BTreeSet<&str> = derived.checks.iter().map(|c| c.label.as_str()).collect();
     drop_gone(tx, &check, "label", &labels).await?;
