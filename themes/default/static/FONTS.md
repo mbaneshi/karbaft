@@ -3,7 +3,7 @@
 Every face a public page can load. All are served from this site
 (`/static/<file>`), never from another host. A page loads only the faces its
 type pair uses (`themes/default/base.html`; pairs in
-`crates/core/src/theme/derive.rs`).
+`crates/theme/src/derive.rs`).
 
 All four are licensed under the SIL Open Font License 1.1, checked from the
 `OFL.txt` in each upstream repository at the commit below. None declares a

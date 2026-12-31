@@ -311,6 +311,15 @@ impl EntityDef {
         opened(&self.type_, self.changes, data)
     }
 
+    /// A stored row in this program's shape, for a type that declares a
+    /// change; `None` for every other, which is read as it is, never copied.
+    fn converted(&self, row: Option<&Value>) -> Result<Option<Value>, CommandError> {
+        match row {
+            Some(row) if !self.changes.is_empty() => self.opened(row.clone()).map(Some),
+            _ => Ok(None),
+        }
+    }
+
     /// No key of a shape this program does not write, and there and back.
     fn may_store(&self, data: &Value) -> Result<(), CommandError> {
         crate::shape_change::storable(self.changes, data).map_err(|(field, why)| {
@@ -798,7 +807,7 @@ impl EntityStore {
             .execute(&self.pool)
             .await?;
         }
-        crate::shape_stamp::ensure(&self.pool, t, &def.type_).await
+        Ok(())
     }
 
     /// `{id: title}` of the rows that `items`' reference fields point at,
@@ -1248,10 +1257,11 @@ async fn checked_update(
     def.may_store(&data)?;
     let before = fetch_data(tx, def, id).await?;
     // A row this program cannot read is not saved over.
-    let was = before.clone().map(|b| def.opened(b)).transpose()?;
-    refuse_language_slug(def, &data, was.as_ref())?;
-    refuse_place_keys(&def.type_, &data, was.as_slice())?;
-    check_refs(tx, def, &data, was.as_ref()).await?;
+    let was = def.converted(before.as_ref())?;
+    let was = was.as_ref().or(before.as_ref());
+    refuse_language_slug(def, &data, was)?;
+    refuse_place_keys(&def.type_, &data, was.map_or(&[], std::slice::from_ref))?;
+    check_refs(tx, def, &data, was).await?;
     Ok((before, data))
 }
 
@@ -1522,15 +1532,10 @@ async fn append(
     // The data write above already holds the write lock, so the chain cannot fork.
     // `before` is logged as it was stored; what changed is told between two
     // values of one shape, or a first save would name what nobody changed.
-    let was = before
-        .clone()
-        .map(|b| def.opened(b))
-        .transpose()
-        .ok()
-        .flatten();
-    let changed = eventlog::safe_payload(&def.audit_values, was, after.clone()).2;
-    let (before, after, raw) = eventlog::safe_payload(&def.audit_values, before, after);
-    let changed = if def.changes.is_empty() { raw } else { changed };
+    let was = def.converted(before.as_ref()).ok().flatten();
+    let told = was.map(|w| eventlog::safe_payload(&def.audit_values, Some(w), after.clone()).2);
+    let (before, after, changed) = eventlog::safe_payload(&def.audit_values, before, after);
+    let changed = told.unwrap_or(changed);
     let event = format!("{}.{verb}", def.type_);
     eventlog::append(
         tx,

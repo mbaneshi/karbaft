@@ -31,9 +31,9 @@ async fn site(pool: &SqlitePool) -> Site {
 async fn same_as_the_single_readers(pool: &SqlitePool) -> Site {
     let s = site(pool).await;
     let c = &mut pool.acquire().await.unwrap();
-    assert_eq!(s.country, country_in(c).await.unwrap());
+    assert_eq!(s.country().unwrap(), country_in(c).await.unwrap());
     assert_eq!(s.currency, currency_in(c).await.unwrap());
-    assert_eq!(s.zone, zone_in(c).await.unwrap());
+    assert_eq!(s.zone().unwrap(), zone_in(c).await.unwrap());
     assert_eq!(s.lang, base_lang_in(c).await.unwrap());
     assert_eq!(s.messages, messages_go_out(c).await.unwrap());
     s
@@ -44,7 +44,13 @@ async fn with_no_row_the_site_is_iran() {
     let (pool, _dir) = fresh().await;
     let s = same_as_the_single_readers(&pool).await;
     assert_eq!(
-        (s.country, s.currency, s.zone, s.lang, s.messages),
+        (
+            s.country().unwrap(),
+            s.currency,
+            s.zone().unwrap(),
+            s.lang,
+            s.messages
+        ),
         (
             Country::Ir,
             Currency::IRR,
@@ -53,7 +59,10 @@ async fn with_no_row_the_site_is_iran() {
             true
         )
     );
-    assert_eq!(s.mobile("9121234567").as_deref(), Some("09121234567"));
+    assert_eq!(
+        s.mobile("9121234567").unwrap().as_deref(),
+        Some("09121234567")
+    );
     assert!(s.ensure_rial().is_ok());
 }
 
@@ -66,10 +75,13 @@ async fn stored_rows_are_read() {
     written(&pool, "languages", r#"{"base":"pt","enabled":[]}"#).await;
     let s = same_as_the_single_readers(&pool).await;
     assert_eq!(
-        (s.zone, s.lang, s.messages),
+        (s.zone().unwrap(), s.lang, s.messages),
         (chrono_tz::Europe::Lisbon, Lang::Pt, false)
     );
-    assert_eq!(s.mobile("912345678").as_deref(), Some("+351912345678"));
+    assert_eq!(
+        s.mobile("912345678").unwrap().as_deref(),
+        Some("+351912345678")
+    );
     assert!(s.ensure_rial().is_err());
 }
 
@@ -83,7 +95,7 @@ async fn damaged_values_are_read_as_before() {
 }
 
 #[tokio::test]
-async fn an_unknown_country_or_a_broken_zone_row_is_an_error() {
+async fn a_broken_fact_fails_only_who_asks_for_it() {
     for (group, value) in [
         ("country", r#"{"code":"DE"}"#),
         ("country", "not json"),
@@ -91,7 +103,11 @@ async fn an_unknown_country_or_a_broken_zone_row_is_an_error() {
     ] {
         let (pool, _dir) = fresh().await;
         written(&pool, group, value).await;
-        let read = Read::begin(&pool).await.unwrap().site().await;
-        assert!(read.is_err(), "{group}: {value}");
+        written(&pool, "languages", r#"{"base":"pt"}"#).await;
+        let s = site(&pool).await;
+        assert_eq!(s.lang, Lang::Pt, "{group}: {value}");
+        assert_eq!(s.country().is_err(), group == "country");
+        assert_eq!(s.mobile("09121234567").is_err(), group == "country");
+        assert_eq!(s.zone().is_err(), group == "timezone");
     }
 }

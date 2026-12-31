@@ -1098,8 +1098,8 @@ pub async fn code_page(
         return res;
     }
     let (page, block) = match booking_block(&state, &slug, &block_id).await {
-        Ok(Some(found)) => found,
-        Ok(None) => return closed(&state).await,
+        Ok(Some(found)) if state.modules.is_enabled(MODULE) => found,
+        Ok(_) => return closed(&state).await,
         Err(res) => return res,
     };
     let Some(row) = booking_row(&state, &booking).await else {

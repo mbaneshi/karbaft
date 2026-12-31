@@ -301,3 +301,27 @@ impl Entity for Mixed {
 fn a_struct_of_two_shapes_stops_the_start() {
     karb_core::entity::EntityDef::of::<Mixed>("rec");
 }
+
+/// The rows of one shape would silently drop out, so it is not asked at all.
+#[tokio::test]
+async fn nothing_is_found_or_ordered_by_a_changing_key() {
+    let (_dir, pool, ctx) = site().await;
+    let db = program::<Second>(&pool).await;
+    create(&db, &ctx, json!({"title": "t", "parts": ["a"]}))
+        .await
+        .unwrap();
+    let mut read = db.read().await.unwrap();
+    let mut records = read.records();
+    for find in [
+        Find::all().eq("parts", "a"),
+        Find::all().eq("body", "a"),
+        Find::all().order_by("parts"),
+    ] {
+        let refused = records.find("notice", &find).await.unwrap_err();
+        assert!(format!("{refused:?}").contains("changing"), "{refused:?}");
+    }
+    let gone = Find::all().eq("body", "a");
+    assert!(records.count("notice", &gone).await.is_err());
+    let title = Find::all().eq("title", "t");
+    assert_eq!(records.count("notice", &title).await.unwrap(), 1);
+}

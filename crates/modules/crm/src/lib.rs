@@ -1376,6 +1376,9 @@ const SETUP: &str = "
     CREATE UNIQUE INDEX IF NOT EXISTS crm_crm_outreach_settings_key_uq
         ON crm_crm_outreach_settings (json_extract(data, '$.key'));";
 
+/// The id in the manifest: what the server reads this module's records by.
+pub const ID: &str = "crm";
+
 pub struct Crm;
 
 impl Module for Crm {
@@ -1411,6 +1414,7 @@ impl Module for Crm {
         m.command_with(|db| payments::VoidPayment { db });
         m.command_with(|db| payments::Payments { db });
         m.command_with(|db| history::StageHistory { db });
+        sales_numbers::register(m);
         m.command_with(|db| LogActivity { db });
         m.command_with(|db| AttachDemo { db });
         m.command_with(|db| MarkWon { db });
@@ -1472,6 +1476,7 @@ pub use outreach::check_limits;
 mod pulse;
 mod referral;
 mod rows;
+mod sales_numbers;
 pub use pulse::{FOLLOWUP_REASON, REFERRAL_REASON};
 
 #[cfg(test)]

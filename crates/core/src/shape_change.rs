@@ -51,7 +51,7 @@ pub fn written(changes: &[Change]) -> u32 {
 }
 
 /// Every key a chain names, of either shape.
-fn keys(changes: &[Change]) -> impl Iterator<Item = &'static str> + '_ {
+pub(crate) fn keys(changes: &[Change]) -> impl Iterator<Item = &'static str> + '_ {
     changes
         .iter()
         .flat_map(|c| c.old.iter().chain(c.new))

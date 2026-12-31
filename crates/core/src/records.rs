@@ -127,6 +127,13 @@ fn column(def: &RecordType<'_>, field: &str) -> anyhow::Result<String> {
     if ["id", "created_at", "updated_at"].contains(&field) {
         return Ok(field.to_owned());
     }
+    // The rows of one shape would drop out of the answer, the count and the
+    // order, and nothing would say so.
+    ensure!(
+        !crate::shape_change::keys(def.changes).any(|k| k == field),
+        "find: {}: {field:?} is changing its shape",
+        def.name
+    );
     let plain = |c: u8| c.is_ascii_lowercase() || c.is_ascii_digit() || c == b'_';
     ensure!(
         field.bytes().all(plain) && def.schema["properties"].get(field).is_some(),
