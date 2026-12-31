@@ -1,0 +1,90 @@
+   Compiling karb-countries v0.1.0 (/root/karb-share/tree/crates/countries)
+   Compiling karb-look v0.1.0 (/root/karb-share/tree/crates/look)
+   Compiling karb-base v0.1.0 (/root/karb-share/tree/crates/base)
+   Compiling karb-media v0.1.0 (/root/karb-share/tree/crates/media)
+   Compiling karb-theme v0.1.0 (/root/karb-share/tree/crates/theme)
+   Compiling karb-fleet-proto v0.1.0 (/root/karb-share/tree/crates/fleet-proto)
+   Compiling karb-server v0.1.0 (/root/karb-share/tree/crates/server)
+   Compiling karb-markdown v0.1.0 (/root/karb-share/tree/crates/markdown)
+   Compiling karb-docs v0.1.0 (/root/karb-share/tree/crates/docs)
+   Compiling karb-agent v0.1.0 (/root/karb-share/tree/crates/agent)
+   Compiling karb-contract v0.1.0 (/root/karb-share/tree/crates/contract)
+   Compiling karb-tree v0.1.0 (/root/karb-share/tree/crates/tree)
+   Compiling karb-core v0.1.0 (/root/karb-share/tree/crates/core)
+   Compiling karb-module-crm v0.1.0 (/root/karb-share/tree/crates/modules/crm)
+   Compiling karb-module-knowledge v0.1.0 (/root/karb-share/tree/crates/modules/knowledge)
+   Compiling karb-module-fleet v0.1.0 (/root/karb-share/tree/crates/modules/fleet)
+   Compiling karb-fleet-net v0.1.0 (/root/karb-share/tree/crates/fleet-net)
+   Compiling karb-files v0.1.0 (/root/karb-share/tree/crates/files)
+   Compiling karb-module-blocks v0.1.0 (/root/karb-share/tree/crates/modules/blocks)
+   Compiling karb-words v0.1.0 (/root/karb-share/tree/crates/words)
+   Compiling karb-module-faq v0.1.0 (/root/karb-share/tree/crates/modules/faq)
+   Compiling karb-packs v0.1.0 (/root/karb-share/tree/crates/packs)
+   Compiling karb-provider-fleet-http v0.1.0 (/root/karb-share/tree/crates/providers/fleet_http)
+   Compiling karb-provider-stripe v0.1.0 (/root/karb-share/tree/crates/providers/stripe)
+   Compiling karb-provider-disk v0.1.0 (/root/karb-share/tree/crates/providers/disk)
+   Compiling karb-engine v0.1.0 (/root/karb-share/tree/crates/engine)
+   Compiling karb-provider-zibal v0.1.0 (/root/karb-share/tree/crates/providers/zibal)
+   Compiling karb-provider-smsgate v0.1.0 (/root/karb-share/tree/crates/providers/smsgate)
+   Compiling karb-provider-kavenegar v0.1.0 (/root/karb-share/tree/crates/providers/kavenegar)
+   Compiling karb-provider-s3 v0.1.0 (/root/karb-share/tree/crates/providers/s3)
+   Compiling karb-public v0.1.0 (/root/karb-share/tree/crates/public)
+   Compiling karb-provider-openai-compat v0.1.0 (/root/karb-share/tree/crates/providers/openai_compat)
+   Compiling karb-views v0.1.0 (/root/karb-share/tree/crates/views)
+   Compiling karb-visits v0.1.0 (/root/karb-share/tree/crates/visits)
+   Compiling karb-provider-zarinpal v0.1.0 (/root/karb-share/tree/crates/providers/zarinpal)
+   Compiling karb-daftar v0.1.0 (/root/karb-share/tree/crates/daftar)
+   Compiling karb-provider-ifthenpay v0.1.0 (/root/karb-share/tree/crates/providers/ifthenpay)
+   Compiling karb-provider-mellipayamak v0.1.0 (/root/karb-share/tree/crates/providers/mellipayamak)
+   Compiling karb-provider-bale v0.1.0 (/root/karb-share/tree/crates/providers/bale)
+   Compiling karb-module-leads v0.1.0 (/root/karb-share/tree/crates/modules/leads)
+   Compiling karb-modules v0.1.0 (/root/karb-share/tree/crates/modules/all)
+    Finished `test` profile [unoptimized] target(s) in 2m 27s
+222 programs in 277 processes, 4 at once
+
+===== contract_matches (exit 101)
+
+running 7 tests
+test a_key_the_types_do_not_carry_is_found_at_any_depth ... ok
+test a_record_of_the_contract_file_reads ... ok
+test a_refused_command_reads_as_a_problem_with_its_code ... ok
+test every_record_schema_reads ... ok
+test every_command_description_reads ... ok
+test every_view_document_reads ... FAILED
+test the_inbox_reads ... ok
+
+failures:
+
+---- every_view_document_reads stdout ----
+
+thread 'every_view_document_reads' (19524) panicked at crates/server/tests/contract_matches.rs:355:5:
+assertion `left == right` failed: the views that take any read of rows
+  left: ["data-table", "entity-form", "list-detail", "record-view"]
+ right: ["data-table", "entity-form", "list-detail"]
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    every_view_document_reads
+
+test result: FAILED. 6 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.82s
+
+
+
+1405 passed, 1 failed, 2 ignored in 187 s; the longest:
+      28 s  cli
+      23 s  assistant_parity
+      23 s  language_public
+      16 s  fleet_jobs
+      16 s  roles
+      16 s  addresses
+      15 s  fleet_demos
+      13 s  node_style
+not passed: contract_matches
+    Finished `test` profile [unoptimized] target(s) in 0.20s
+   Doc-tests karb_server
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
