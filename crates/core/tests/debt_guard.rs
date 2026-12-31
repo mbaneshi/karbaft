@@ -27,12 +27,26 @@ use std::path::{Path, PathBuf};
 
 // --- the numbers ---------------------------------------------------------
 
-/// Raw `sqlx::query*` calls in the modules' source. A module reads and writes
+/// Raw `sqlx::query*` calls in the modules' source, those in a module's
+/// `src/sql` apart (`SQL_READS_IN_THE_FOLDERS`). A module reads and writes
 /// through its own functions; every raw query is one more place the table's
 /// shape is known outside its owner.
 /// By this definition: v0.18.35 / dev b812767b8 / bundle 08924f46 = 346 / 389 / 387.
-const MODULE_RAW_QUERIES: usize = 322;
-/// Places in the modules' source, tests apart, that take the connection
+const MODULE_RAW_QUERIES: usize = 317;
+/// Queries in the modules' `src/sql` folders, and their lines only SQLite
+/// understands: the reads of a module's own tables that stay SQL because
+/// `Find` can't say them or makes them slower (the founder, 31 December 2026).
+/// Printed, not held: what a move to another database would have to translate.
+/// `MODULE_RAW_QUERIES`, `MODULE_CONNECTIONS_TAKEN` and
+/// `MODULE_SQLITE_ONLY_QUERIES` leave these folders out; before that day there
+/// were none, so their older columns stand. A read that moves into a folder
+/// makes those three fall and these rise: that is no gain by itself.
+const SQL_READS_IN_THE_FOLDERS: (usize, usize) = (2, 26);
+/// Lines outside the kernel, tests apart, whose SQL writes (`INSERT`,
+/// `REPLACE`, `UPDATE x`, `DELETE FROM`). Every write is to go through the
+/// kernel, with its event, its stamp and its right: this number goes to 0.
+const SQL_WRITES_OUTSIDE_THE_KERNEL: usize = 204;
+/// Places in the modules' source, tests and `src/sql` apart, that take the connection
 /// (`.conn()`). Each hands the database itself to a module or to a kernel
 /// function that wants it, so none of them could stand on another store.
 const MODULE_CONNECTIONS_TAKEN: usize = 402;
@@ -93,11 +107,11 @@ const CRATES_TIED_TO_A_MODULE: usize = 9;
 /// leave them out.
 const MODULES_NOT_REMOVABLE: usize = 5;
 
-/// Lines in the modules' source that use SQL only SQLite has (`json_extract`,
+/// Lines in the modules' source, `src/sql` apart, that use SQL only SQLite has (`json_extract`,
 /// `strftime`, `INSERT OR`, `PRAGMA`, `rowid`, ...). Each is a line that stops
 /// a module from running on another database (the founder's first principle).
 /// By this definition: v0.18.35 / dev b812767b8 / bundle 08924f46 = 420 / 489 / 495.
-const MODULE_SQLITE_ONLY_QUERIES: usize = 431;
+const MODULE_SQLITE_ONLY_QUERIES: usize = 423;
 /// `SqliteConnection` and `SqlitePool` named in the modules' source (code, not
 /// strings): the storage type leaking into a module instead of `Db`/`Read`/`Tx`.
 /// By this definition: v0.18.35 / dev b812767b8 / bundle 08924f46 = 249 / 302 / 304.
@@ -230,13 +244,16 @@ const SQLITE_ONLY: [&str; 12] = [
     "AUTOINCREMENT",
 ];
 
-fn module_sqlite_only_queries() -> usize {
+/// The SQLite-only lines in the modules' `src/sql`, or everywhere else.
+fn module_sqlite_only_queries(in_the_folder: bool) -> usize {
     let mut n = 0;
     for dir in module_dirs() {
         for file in src_files(&dir) {
-            n += lines_with(&lex(&read(&file), true), |l| {
-                SQLITE_ONLY.iter().any(|k| l.contains(k))
-            });
+            if in_the_sql_folder(&file) == in_the_folder {
+                n += lines_with(&lex(&read(&file), true), |l| {
+                    SQLITE_ONLY.iter().any(|k| l.contains(k))
+                });
+            }
         }
     }
     n
@@ -288,20 +305,114 @@ fn closed_currency_lines() -> usize {
     closed_list_lines("Currency", &["IRR", "AED", "USD", "EUR"])
 }
 
-fn module_raw_queries() -> usize {
+/// Whether `file` stands in its module's `src/sql`.
+fn in_the_sql_folder(file: &Path) -> bool {
+    file.parent().is_some_and(|dir| dir.ends_with("src/sql"))
+}
+
+/// The `sqlx::query*` calls in the modules' `src/sql`, or everywhere else.
+fn module_queries(in_the_folder: bool) -> usize {
     let mut n = 0;
     for dir in module_dirs() {
         for file in src_files(&dir) {
-            n += occurrences(&lex(&read(&file), false), "sqlx::query");
+            if in_the_sql_folder(&file) == in_the_folder {
+                n += occurrences(&lex(&read(&file), false), "sqlx::query");
+            }
         }
     }
     n
+}
+
+/// Whether the SQL on `line` writes. `UPDATE` counts before a table's name
+/// (`FOR UPDATE`, `ON CONFLICT DO UPDATE SET` and `AFTER UPDATE ON` do not).
+fn writes(line: &str) -> bool {
+    let update = line.match_indices("UPDATE ").any(|(at, key)| {
+        let next = line[at + key.len()..].chars().next();
+        next.is_some_and(|c| c.is_ascii_lowercase() || c == '"' || c == '{')
+    });
+    let others = ["INSERT INTO", "INSERT OR", "REPLACE INTO", "DELETE FROM"];
+    update || others.iter().any(|key| line.contains(key))
+}
+
+fn sql_writes_outside_the_kernel() -> usize {
+    let mut n = 0;
+    for dir in crates_outside_the_kernel() {
+        for file in src_files(&dir) {
+            n += lines_with(&lex(&read(&file), true), writes);
+        }
+    }
+    n
+}
+
+/// The tables a module has declared: one for each record type, and its
+/// `SideTable`s. A table made with its own DDL is not among them.
+fn declared_tables(dir: &Path) -> BTreeSet<String> {
+    let id = module_id(dir);
+    let mut out = BTreeSet::new();
+    let quoted = |code: &str, key: &str| -> Vec<String> {
+        let names = code.split(key).skip(1);
+        names
+            .filter_map(|rest| rest.split('"').next().map(str::to_owned))
+            .collect()
+    };
+    for file in src_files(dir) {
+        let code = lex(&read(&file), true);
+        let types = quoted(&code, "const TYPE: &'static str = \"");
+        out.extend(types.iter().map(|name| format!("{id}_{name}")));
+        out.extend(quoted(&code, "SideTable::new(\""));
+    }
+    out
+}
+
+/// What is wrong with a file of a module's `src/sql`, by the rules in the
+/// founder's line for data.
+fn faults_of_sql_file(text: &str, declared: &BTreeSet<String>) -> Vec<String> {
+    let mut out = Vec::new();
+    let code = lex(text, true);
+    let has_a_query = code.contains("sqlx::query");
+    if has_a_query && !text.lines().any(|l| l.starts_with("//! Why SQL: ")) {
+        out.push("no line that begins with `//! Why SQL: `".to_owned());
+    }
+    for word in ["format!", "AssertSqlSafe", "push_str", "QueryBuilder"] {
+        if code.contains(word) {
+            out.push(format!("`{word}`: the text of a query is fixed"));
+        }
+    }
+    for word in ["SqliteConnection", "SqlitePool", "Tx"] {
+        let mut names = code.split(|c: char| !c.is_alphanumeric() && c != '_');
+        if names.any(|name| name == word) {
+            out.push(format!("`{word}`: a function here takes a `Read`"));
+        }
+    }
+    for line in code.lines() {
+        let changes = ["CREATE ", "DROP ", "ALTER ", "PRAGMA", "ATTACH "];
+        if writes(line) || changes.iter().any(|key| line.contains(key)) {
+            out.push(format!("it may only read: {}", line.trim()));
+        }
+        for key in READING {
+            for (at, _) in line.match_indices(key) {
+                let rest = &line[at + key.len()..];
+                let name: String = rest
+                    .chars()
+                    .take_while(|c| c.is_alphanumeric() || *c == '_')
+                    .collect();
+                // `FROM (SELECT ...`: the inner table is looked at by itself.
+                if !rest.starts_with('(') && !declared.contains(&name) {
+                    out.push(format!("{name:?} is not a table this module declares"));
+                }
+            }
+        }
+    }
+    out
 }
 
 fn module_connections_taken() -> usize {
     let mut n = 0;
     for dir in module_dirs() {
         for file in src_files(&dir) {
+            if in_the_sql_folder(&file) {
+                continue;
+            }
             n += occurrences(&lex(&read(&file), false), ".conn()");
         }
     }
@@ -702,10 +813,69 @@ fn hold(what: &str, now: usize, listed: usize, instead: &str) {
 fn raw_queries_in_modules_may_only_fall() {
     hold(
         "raw sqlx::query calls in modules' source",
-        module_raw_queries(),
+        module_queries(false),
         MODULE_RAW_QUERIES,
-        "put the query in the owning module's one function for that table and call it",
+        "read with records(); a read of the module's own tables that `Find` can't say, or says slower, goes into its `src/sql`",
     );
+}
+
+#[test]
+fn sql_that_writes_outside_the_kernel_may_only_fall() {
+    hold(
+        "lines outside the kernel whose SQL writes",
+        sql_writes_outside_the_kernel(),
+        SQL_WRITES_OUTSIDE_THE_KERNEL,
+        "write through the kernel: a record with Tx::create, update or delete, a side table with add_row or set_row",
+    );
+}
+
+/// Printed, not held, as `calls_that_take_a_connection_are_printed`.
+#[test]
+fn the_reads_that_stay_sql_are_printed() {
+    use std::io::Write;
+    let _ = writeln!(
+        std::io::stderr(),
+        "the modules' src/sql, queries and SQLite-only lines: {:?} \
+         ({SQL_READS_IN_THE_FOLDERS:?} when last written)",
+        (module_queries(true), module_sqlite_only_queries(true))
+    );
+}
+
+#[test]
+fn a_modules_sql_folder_only_reads_its_own_declared_tables() {
+    let mut faults = Vec::new();
+    for dir in module_dirs() {
+        let declared = declared_tables(&dir);
+        for file in src_files(&dir).iter().filter(|f| in_the_sql_folder(f)) {
+            for fault in faults_of_sql_file(&read(file), &declared) {
+                faults.push(format!("{}: {fault}", file.display()));
+            }
+        }
+    }
+    assert!(faults.is_empty(), "{}", faults.join("\n"));
+}
+
+#[test]
+fn a_fault_in_a_sql_folder_is_seen() {
+    let declared = BTreeSet::from(["shop_order".to_owned()]);
+    let faults = |code: &str| faults_of_sql_file(code, &declared).len();
+    let why = "//! Why SQL: a sum.\n";
+    let good =
+        "const A: &str = \"SELECT 1 FROM shop_order\"; fn a(r: &mut Read) { sqlx::query(A); }";
+    assert_eq!(faults(&format!("{why}{good}")), 0);
+    assert_eq!(faults(good), 1, "no reason");
+    for bad in [
+        "const A: &str = \"SELECT 1 FROM shop_seen\";",
+        "const A: &str = \"SELECT 1 FROM shop_order o JOIN crm_deal d\";",
+        "const A: &str = \"UPDATE shop_order SET data = ''\";",
+        "const A: &str = \"DELETE FROM shop_order\";",
+        "const A: &str = \"PRAGMA query_only = 0\";",
+        "fn a() { format!(\"SELECT {x}\"); }",
+        "fn a(c: &mut SqliteConnection) {}",
+        "fn a(tx: &mut Tx) {}",
+    ] {
+        assert!(faults(bad) >= 1, "{bad}");
+    }
 }
 
 #[test]
@@ -801,7 +971,7 @@ fn the_server_names_modules_no_more_than_before() {
 fn sqlite_only_sql_in_modules_may_only_fall() {
     hold(
         "lines of SQLite-only SQL in modules' source",
-        module_sqlite_only_queries(),
+        module_sqlite_only_queries(false),
         MODULE_SQLITE_ONLY_QUERIES,
         "use plain SQL a second database would run, or ask the owning kernel function",
     );
@@ -846,7 +1016,7 @@ fn what_v0_18_49_was_lent_is_back_by_v0_18_51() {
     if newest < (0, 18, 51) {
         return;
     }
-    let (queries, types) = (module_sqlite_only_queries(), module_sqlite_types());
+    let (queries, types) = (module_sqlite_only_queries(false), module_sqlite_types());
     assert!(
         queries <= 493 && types <= 302,
         "{newest:?}: {queries} lines of SQLite-only SQL (at most 493) and {types} SQLite types \
@@ -969,7 +1139,7 @@ fn the_six_numbers() {
     );
     show("reads_of_another_module", reads_of_another_module());
     show("crates_tied_to_a_module", crates_tied_to_a_module());
-    println!("SIX raw_queries_in_modules={}", module_raw_queries());
+    println!("SIX raw_queries_in_modules={}", module_queries(false));
     show("modules_not_removable", modules_not_removable());
 }
 
@@ -990,11 +1160,11 @@ fn print_the_counts() {
     // shows today's numbers when a baseline has to be set.
     println!(
         "SQLITE_ONLY={} SQLITE_TYPES={} CLOSED_LANG={} CLOSED_CUR={} MODULE_RAW_QUERIES={} SDK_NAMES={} MODULES_USING_CRM={} LANGUAGE_LINES={} WAYS_TO_REGISTER={} SERVER_TO_MODULE_LINES={}",
-        module_sqlite_only_queries(),
+        module_sqlite_only_queries(false),
         module_sqlite_types(),
         closed_language_lines(),
         closed_currency_lines(),
-        module_raw_queries(),
+        module_queries(false),
         sdk_names(),
         modules_using_crm(),
         language_lines_outside_the_kernel(),
