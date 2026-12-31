@@ -2,6 +2,21 @@
 
 Newest first. Read by session 5. Its place is `claude/door-asks`; it stands here until the window (`claude/door-asks-window`) has been taken in there without a merge commit.
 
+## 31 December 2026, 05:00 UTC
+
+Handover: for session 15, **the shop's three forms, 175ca0c2d against dev f47975323**. NO VERDICT: nothing has been compared yet. What stands:
+
+- The walk is written: `docs/handover/shop-forms-run/scratch_shop.rs.txt` on this branch. One file for both trees; each test writes every answer (status, headers, page, and the page a redirect leads to) and then every stored order, request, note, event and notice to a log. Ids, keys and times get names in the order they are seen, so `diff` of the two logs is the whole comparison.
+- It compiles in both trees. It has not gone through once: the first try stopped at my made-up product without a price, which is repaired; the reads of `event_log` and `outbox` and the cancel are corrected since and not tried.
+- Two things to do before it runs. In both trees `crates/core/src/clock.rs` needs `pub static OFFSET_MS: AtomicI64` added to what `SystemClock` answers, in milliseconds (for the ten minutes). And each test is started as its own program, since that clock is shared; `SHOP_LOG` names an empty folder per tree.
+- In it: the way in (origins, `null`, types, sizes, methods, honeypot, queries), some 90 single wrong or missing fields, a made-up key, one form at another's address, the same order twice, back and again, eight at the same moment, sold out, dearer, unpublished and no way to pay in between, all limits with IPv6 and the window, 100 buyers, a proxy's header, closed sample, shop off and on, refusals read later and elsewhere, English and Arabic, languages not ready and gone, Portugal, a busy database, a restart.
+- Not in it: a real browser with JavaScript off (the walk sends plain forms, which is the same request), a 500.
+- Read in the code, to look at first: the key is now made before `payment_method` is filled in, so an order sent without that field gets another key than before (it is refused either way); `subjects` and `purchases` are now asked together.
+
+**The queue here** since 04:20, all pass: tests-p-z of `try/crm-booking-3` 17a03809f (1523), tests-a-d of train/1 8021d2b61 (1324), binary and clippy; release of train/1 756475cee (1428); its binary, browser-site, clippy run now. Nothing of mine runs beside or between them from here on.
+
+**Handed in:** `move-only` 7320f99d6 is with G. **Waiting for:** the smaller head of the window (still eb6003c05). **Needed:** nothing.
+
 ## 31 December 2026, 04:30 UTC
 
 **The queue here:** runs, 23 GB free. Since 04:19 with `check-queue` eefd2a57 and `check-share` 9c09337c (d6a3615b0), alone in the folder of today; old and new never ran in it together.

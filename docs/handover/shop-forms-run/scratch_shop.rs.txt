@@ -1,0 +1,359 @@
+//! For session 15: copy to crates/server/tests/scratch_shop.rs in BOTH trees. See ../worker-2.md.
+//! The same walk in two trees; the logs are compared. Not for the branch.
+#![cfg(feature = "shop")]
+use axum::{Router, body::Body, extract::ConnectInfo, http::{Request, header}};
+use http_body_util::BodyExt;
+use karb_core::{auth::create_user, capability::Capabilities, config::Config, ctx::Ctx, types::phone::Country};
+use karb_server::app::{AppState, build_app_with};
+use serde_json::{Value, json};
+use std::{collections::HashMap, fmt::Write as _, net::SocketAddr, sync::{Mutex, atomic::{AtomicU32, Ordering}}};
+use tower::ServiceExt;
+
+struct T { app: Router, state: AppState, admin: Ctx, dir: std::path::PathBuf, _keep: Option<tempfile::TempDir>, mask: Mutex<HashMap<String, String>>, log: Mutex<String>, next: AtomicU32, name: &'static str }
+
+fn is_hex(s: &str) -> bool { s.bytes().all(|b| b.is_ascii_hexdigit()) }
+impl T {
+    /// Ids, keys, tokens and times are named in the order they are first seen.
+    fn masked(&self, text: &str) -> String {
+        let mut m = self.mask.lock().unwrap(); let mut out = String::new(); let mut word = String::new();
+        let flush = |word: &mut String, out: &mut String, m: &mut HashMap<String, String>| {
+            let w = std::mem::take(word); if w.is_empty() { return; }
+            let bare: String = w.chars().filter(|c| *c != '-').collect();
+            let kind = if w.len() == 36 && bare.len() == 32 && is_hex(&bare) { "ID" } else if (w.len() == 48 || w.len() == 64 || w.len() == 32) && is_hex(&w) { "KEY" }
+                else if w.len() >= 10 && w.starts_with("20") && w.as_bytes()[4] == b'-' && w.as_bytes()[7] == b'-' { "TIME" } else { out.push_str(&w); return };
+            if kind == "TIME" { out.push_str("<TIME>"); return; }
+            let n = m.len(); out.push_str(m.entry(w).or_insert_with(|| format!("<{kind}{n}>")));
+        };
+        for c in text.chars() { if c.is_ascii_alphanumeric() || c == '-' { word.push(c) } else { flush(&mut word, &mut out, &mut m); out.push(c) } }
+        flush(&mut word, &mut out, &mut m);
+        let re = regex_time(&out); re
+    }
+    fn say(&self, line: &str) { let l = self.masked(line); writeln!(self.log.lock().unwrap(), "{l}").unwrap(); }
+    fn host(&self) -> SocketAddr { let n = self.next.fetch_add(1, Ordering::SeqCst); SocketAddr::from(([10, 1, (n / 250) as u8, (n % 250) as u8 + 1], 4000)) }
+}
+/// `<TIME>` swallows the clock part behind it.
+fn regex_time(s: &str) -> String {
+    let mut out = String::new(); let mut rest = s;
+    while let Some(at) = rest.find("<TIME>") { out.push_str(&rest[..at + 6]); rest = &rest[at + 6..];
+        let n = rest.find(|c: char| !(c.is_ascii_digit() || ":.+Z".contains(c))).unwrap_or(rest.len()); rest = &rest[n..]; }
+    out.push_str(rest); out
+}
+
+struct R { status: u16, to: Option<String>, body: String }
+async fn raw(t: &T, req: Request<Body>) -> (R, Vec<String>) {
+    let res = t.app.clone().oneshot(req).await.unwrap();
+    let status = res.status().as_u16();
+    let mut h: Vec<String> = res.headers().iter().map(|(k, v)| format!("{k}: {}", v.to_str().unwrap_or("?"))).filter(|l| !l.starts_with("content-length")).collect(); h.sort();
+    let to = res.headers().get(header::LOCATION).map(|v| v.to_str().unwrap().to_owned());
+    let body = String::from_utf8_lossy(&res.into_body().collect().await.unwrap().to_bytes()).into_owned();
+    (R { status, to, body }, h)
+}
+fn enc(s: &str) -> String { s.bytes().map(|b| if b.is_ascii_alphanumeric() || b"-_.".contains(&b) { (b as char).to_string() } else { format!("%{b:02X}") }).collect() }
+type F = Vec<(String, String)>;
+fn form(f: &F) -> String { f.iter().map(|(k, v)| format!("{}={}", enc(k), enc(v))).collect::<Vec<_>>().join("&") }
+fn with(f: &F, k: &str, v: &str) -> F { let mut f: F = f.iter().filter(|(x, _)| x != k).cloned().collect(); f.push((k.into(), v.into())); f }
+fn without(f: &F, k: &str) -> F { f.iter().filter(|(x, _)| x != k).cloned().collect() }
+
+/// One request, written down whole; a redirect to a page of this site is followed and written too.
+async fn ask(t: &T, what: &str, method: &str, uri: &str, peer: SocketAddr, heads: &[(&str, &str)], body: String) -> R {
+    let mut b = Request::builder().method(method).uri(uri).header(header::HOST, "shop.example").extension(ConnectInfo(peer));
+    if method == "POST" && !heads.iter().any(|(k, _)| *k == "content-type") { b = b.header(header::CONTENT_TYPE, "application/x-www-form-urlencoded"); }
+    for (k, v) in heads { if *v != "-" { b = b.header(*k, *v); } }
+    let (r, h) = raw(t, b.body(Body::from(body)).unwrap()).await;
+    t.say(&format!("### {what} | {method} {uri} -> {} | {}", r.status, h.join(" | ")));
+    t.say(&r.body);
+    if let (true, Some(to)) = (method == "POST", &r.to) {
+        let (g, h) = raw(t, Request::get(to.as_str()).header(header::HOST, "shop.example").extension(ConnectInfo(peer)).body(Body::empty()).unwrap()).await;
+        t.say(&format!("### {what}, followed | {to} -> {} | {}", g.status, h.join(" | "))); t.say(&g.body);
+        return R { status: r.status * 1000 + g.status, to: r.to, body: g.body };
+    }
+    r
+}
+async fn post(t: &T, what: &str, uri: &str, f: &F) -> R { ask(t, what, "POST", uri, t.host(), &[], form(f)).await }
+async fn get(t: &T, what: &str, uri: &str) -> R { ask(t, what, "GET", uri, t.host(), &[], String::new()).await }
+
+async fn cmd(t: &T, c: &str, v: Value) -> Value { t.state.commands.run(&t.admin, c, v).await.unwrap_or_else(|e| panic!("{c}: {e:?}")) }
+async fn make(t: &T, c: &str, d: Value) -> String { cmd(t, &format!("{c}.create"), json!({ "data": d })).await["id"].as_str().unwrap().to_owned() }
+
+async fn open(name: &'static str, dir: std::path::PathBuf, keep: Option<tempfile::TempDir>, pt: bool, proxy: bool) -> T {
+    let mut c = Config { trust_proxy: proxy, ..Config::minimal(&dir) }; if pt { c.country = Country::Pt; }
+    let (app, state) = build_app_with(c, karb_modules::all(), Capabilities::default()).await.unwrap();
+    let pw = format!("p{:x}{:x}", rand::random::<u64>(), rand::random::<u64>());
+    let n = format!("admin{:x}", rand::random::<u32>());
+    let admin = Ctx::system(create_user(&state.pool, &n, &pw, "admin").await.unwrap());
+    T { app, state, admin, dir, _keep: keep, mask: Mutex::default(), log: Mutex::default(), next: AtomicU32::new(0), name }
+}
+async fn shop(name: &'static str, pt: bool, proxy: bool) -> T {
+    let d = tempfile::tempdir().unwrap(); let t = open(name, d.path().to_owned(), Some(d), pt, proxy).await;
+    cmd(&t, "settings.update", json!({"group": "notify", "version": 0, "value": {"bale_chat_id": "777"}})).await;
+    let cat = make(&t, "shop_category", json!({"name": "لوازم", "slug": "things", "position": 1, "attributes": [], "published": true})).await;
+    for (slug, name, price) in [("case", "قاب سیلیکونی", 2_500_000), ("cable", "کابل", 900_000)] {
+        make(&t, "shop_product", json!({"name": name, "slug": slug, "code": slug, "category": cat, "price_rial": price, "in_stock": true, "photos": [], "description": "", "attributes": [], "published": true})).await;
+    }
+    make(&t, "shop_product", json!({"name": "بی‌قیمت", "slug": "ask", "code": "ask", "category": cat, "price_rial": 0, "in_stock": true, "photos": [], "description": "", "attributes": [], "published": true})).await;
+    make(&t, "shop_delivery_method", json!({"name": "پیک", "price_rial": 600_000, "position": 1, "active": true})).await;
+    make(&t, "shop_settings", json!({"key": "site", "on_delivery": true, "card": true, "card_number": "6037 9975 9999 9993", "card_holder": "نمونه", "after_note": "تماس می‌گیریم."})).await;
+    t
+}
+fn after<'a>(b: &'a str, x: &str) -> &'a str { let at = b.find(x).unwrap_or_else(|| panic!("no {x} in {b:.600}")); let r = &b[at + x.len()..]; &r[..r.find('"').unwrap()] }
+async fn filled(t: &T, prefix: &str, items: &str) -> (String, F) {
+    let (r, _) = raw(t, Request::get(format!("{prefix}/checkout?items={items}")).body(Body::empty()).unwrap()).await;
+    let at = r.to.unwrap_or_else(|| panic!("no form: {} {:.300}", r.status, r.body));
+    let (p, _) = raw(t, Request::get(&at).body(Body::empty()).unwrap()).await;
+    let action = after(&p.body, "class=\"lead shop-checkout\" method=\"post\" action=\"").replace("&#x2f;", "/");
+    let f = [("website", ""), ("items", items), ("key", after(&p.body, "name=\"key\" value=\"")), ("quoted", after(&p.body, "name=\"quoted\" value=\"")), ("name", "خریدار آزمایشی"), ("mobile", "09121234567"), ("province", "فارس"), ("city", "شیراز"), ("address", "خیابان نمونه"), ("postal_code", ""), ("note", ""), ("delivery", after(&p.body, "name=\"delivery\" value=\"")), ("payment_method", "card"), ("agree", "1")];
+    (action, f.iter().map(|(k, v)| ((*k).to_owned(), (*v).to_owned())).collect())
+}
+fn request() -> F { [("website", ""), ("name", "پرسندهٔ آزمایشی"), ("phone", "09121234567"), ("message", "موجود است؟"), ("product", "case")].iter().map(|(k, v)| ((*k).to_owned(), (*v).to_owned())).collect() }
+fn note(d: &str) -> F { vec![("website".into(), String::new()), ("digits".into(), d.into())] }
+
+/// What is stored in every table a visitor's send can reach, in the order made.
+async fn stored(t: &T, what: &str) {
+    for table in ["shop_shop_order", "shop_shop_request", "shop_shop_payment_claim"] {
+        let rows: Vec<String> = sqlx::query_scalar(sqlx::AssertSqlSafe(format!("SELECT data FROM {table} ORDER BY created_at, id"))).fetch_all(&t.state.pool).await.unwrap();
+        t.say(&format!("=== {what}: {table}: {}", rows.len())); for r in rows { t.say(&r); }
+    }
+    for (n, sql) in [("event_log", "SELECT event || ' ' || coalesce(command,'') || ' ' || coalesce(actor,'') || ' ' || coalesce(actor_kind,'') || ' ' || entity_type || ' ' || coalesce(before,'') || ' ' || coalesce(after,'') FROM event_log WHERE event LIKE 'shop%' OR entity_type LIKE 'shop%' ORDER BY seq"), ("outbox", "SELECT channel || ' ' || recipient || ' ' || body || ' ' || status FROM outbox ORDER BY rowid")] {
+        match sqlx::query_scalar::<_, Option<String>>(sql).fetch_all(&t.state.pool).await {
+            Ok(rows) => { t.say(&format!("=== {what}: {n}: {}", rows.len())); for r in rows { t.say(&r.unwrap_or_default()); } }
+            Err(e) => t.say(&format!("=== {what}: {n}: cannot read: {e}")),
+        }
+    }
+}
+fn finish(t: &T) { let d = std::env::var("SHOP_LOG").unwrap(); std::fs::write(format!("{d}/{}.log", t.name), t.log.lock().unwrap().as_str()).unwrap(); }
+async fn placed(t: &T, items: &str) -> String { let (a, f) = filled(t, "", items).await; let (r, _) = raw(t, Request::post(&a).header(header::CONTENT_TYPE, "application/x-www-form-urlencoded").extension(ConnectInfo(t.host())).body(Body::from(form(&f))).unwrap()).await; r.to.unwrap().replace("?placed=1", "") }
+async fn set(t: &T, sql: &str) { assert!(sqlx::query(sqlx::AssertSqlSafe(sql.to_owned())).execute(&t.state.pool).await.unwrap().rows_affected() > 0, "{sql}"); }
+
+#[tokio::test]
+async fn a_way_in() {
+    let t = shop("way_in", false, false).await;
+    let (a, f) = filled(&t, "", "case:2").await; let o = placed(&t, "cable:1").await;
+    let three = [(a.clone(), f.clone()), ("/products/case".to_owned(), request()), (o.clone(), note("4321"))];
+    for (u, f) in &three {
+        get(&t, "the page", u).await;
+        for (w, h) in [("foreign origin", vec![("origin", "https://evil.example")]), ("origin null", vec![("origin", "null")]), ("cross-site", vec![("sec-fetch-site", "cross-site")]), ("same-site", vec![("sec-fetch-site", "same-site")]),
+            ("no type", vec![("content-type", "-")]), ("json", vec![("content-type", "application/json")]), ("multipart", vec![("content-type", "multipart/form-data; boundary=x")])] {
+            ask(&t, w, "POST", u, t.host(), &h, form(f)).await;
+        }
+        post(&t, "honeypot", u, &with(f, "website", "x")).await;
+        post(&t, "too big", u, &with(f, "name", &"a".repeat(17_000))).await;
+        post(&t, "just in size", u, &with(f, "zzz", &"a".repeat(14_000))).await;
+        ask(&t, "empty body", "POST", u, t.host(), &[], String::new()).await;
+        ask(&t, "bad escapes", "POST", u, t.host(), &[], "name=%FF%ZZ&digits=%".into()).await;
+        for m in ["PUT", "DELETE", "PATCH", "OPTIONS", "HEAD"] { ask(&t, m, m, u, t.host(), &[], String::new()).await; }
+        for q in ["?sent=1", "?again=made-up", "?placed=1", "?lang=en"] { get(&t, "query", &format!("{u}{q}")).await; }
+        ask(&t, "post with a query", "POST", &format!("{u}?sent=1&x=y"), t.host(), &[("origin", "http://shop.example")], form(f)).await;
+        ask(&t, "own origin", "POST", u, t.host(), &[("sec-fetch-site", "same-origin")], form(f)).await;
+        ask(&t, "slash at the end", "POST", &format!("{u}/"), t.host(), &[], form(f)).await;
+        for l in ["en", "ar", "pt", "xx"] { post(&t, "a language that is not on", &format!("/{l}{u}"), f).await; }
+    }
+    for u in ["/checkout", "/cart", "/shop", "/products/none", "/orders/abc"] { post(&t, "no form there", u, &f).await; get(&t, "no form there", u).await; }
+    stored(&t, "end").await; finish(&t);
+}
+
+#[tokio::test]
+async fn b_order_fields() {
+    let t = shop("fields", false, false).await;
+    let long = "الف".repeat(2000);
+    let bad: Vec<(&str, &str)> = vec![("mobile", "0912"), ("mobile", ""), ("mobile", "abc"), ("mobile", "02188776655"), ("mobile", "۰۹۱۲۱۲۳۴۵۶۷"), ("mobile", "+98 912 123 4567"), ("name", ""), ("name", "  "), ("name", &long), ("province", ""), ("province", "Fars"), ("city", ""), ("city", &long), ("address", ""), ("address", &long), ("postal_code", "123"), ("postal_code", "1234567890"), ("postal_code", "۱۲۳۴۵۶۷۸۹۰"), ("note", &long), ("agree", ""), ("agree", "0"), ("payment_method", ""), ("payment_method", "gold"), ("payment_method", "on_delivery"), ("delivery", ""), ("delivery", "none"), ("items", ""), ("items", "case:0"), ("items", "case:1000"), ("items", "case:-1"), ("items", "none:1"), ("items", "case:1,none:1"), ("items", "case"), ("items", "case:1,case:2"), ("items", "ask:1"), ("items", "case:3"), ("items", "<script>"), ("quoted", ""), ("quoted", "x=1"), ("key", ""), ("key", "abc"), ("key", "00112233445566778899aabbccddeeff0011223344556677"), ("token", "00112233445566778899aabbccddeeff0011223344556677"), ("page", "/evil"), ("number", "999"), ("state", "delivered"), ("payment_state", "paid"), ("total_rial", "1"), ("agreed_to", "nothing"), ("name", "<b>x</b>\"'"), ("name", " فاصله ")];
+    for (k, v) in &bad {
+        let (a, f) = filled(&t, "", "case:2").await;
+        post(&t, &format!("{k}={:.20}", v), &a, &with(&f, k, v)).await;
+    }
+    for k in ["website", "items", "key", "quoted", "name", "mobile", "province", "city", "address", "postal_code", "note", "delivery", "payment_method", "agree"] {
+        let (a, f) = filled(&t, "", "case:2").await; post(&t, &format!("without {k}"), &a, &without(&f, k)).await;
+    }
+    let (a, mut f) = filled(&t, "", "case:2").await; f.insert(0, ("name".into(), "نخستین".into())); f.push(("mobile".into(), "bad".into()));
+    post(&t, "names twice", &a, &f).await;
+    // The path says one thing, the body another.
+    let (a, f) = filled(&t, "", "case:2").await; let (b, _) = filled(&t, "", "cable:3").await;
+    post(&t, "another form's address", &b, &f).await;
+    let k = "aa".repeat(24);
+    post(&t, "a key somebody made up, path and body", &format!("/checkout/{k}/case:2"), &with(&f, "key", &k)).await;
+    post(&t, "the made-up key again, other buyer", &format!("/checkout/{k}/case:2"), &with(&with(&f, "key", &k), "name", "دیگری")).await;
+    post(&t, "a key that is none, in the path", "/checkout/zz/case:2", &f).await;
+    get(&t, "a key that is none, in the path", "/checkout/zz/case:2").await;
+    post(&t, "a made-up path cart", &a.replace("case:2", "none:9"), &f).await;
+    for (k, v) in [("name", ""), ("name", long.as_str()), ("phone", ""), ("phone", "0912"), ("phone", "02188776655"), ("message", ""), ("message", &long), ("product", ""), ("product", "none"), ("product", "cable"), ("page", "/evil"), ("status", "done"), ("name", "<i>y</i>")] {
+        post(&t, &format!("request {k}={v:.20}"), "/products/case", &with(&request(), k, v)).await;
+    }
+    for k in ["website", "name", "phone", "message", "product"] { post(&t, &format!("request without {k}"), "/products/case", &without(&request(), k)).await; }
+    for u in ["/products/cable", "/products/ask"] { post(&t, "request elsewhere", u, &request()).await; }
+    let o = placed(&t, "cable:1").await;
+    for d in ["", "1", "12345", "abcd", "۴۳۲۱", " 4321 ", "4321", "4321", "4322"] { post(&t, &format!("digits={d}"), &o, &note(d)).await; }
+    post(&t, "digits missing", &o, &without(&note("1"), "digits")).await;
+    post(&t, "digits with a page", &o, &with(&note("9876"), "page", "orders/none")).await;
+    post(&t, "digits, an order named", &o, &with(&note("9875"), "order", "none")).await;
+    for d in ["1111", "2222", "3333", "4444", "5555", "6666"] { post(&t, &format!("many digits={d}"), &o, &note(d)).await; }
+    post(&t, "digits, no such order", &format!("/orders/{}", "ab".repeat(24)), &note("4321")).await;
+    stored(&t, "end").await; finish(&t);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn c_twice_and_changed() {
+    let t = shop("twice", false, false).await;
+    let (a, f) = filled(&t, "", "case:2").await;
+    let first = post(&t, "first", &a, &f).await; let again = post(&t, "the same again", &a, &f).await;
+    t.say(&format!("the same address twice: {}", first.to == again.to));
+    get(&t, "back in the browser", &a).await;
+    post(&t, "back and again", &a, &f).await;
+    post(&t, "back, one word changed", &a, &with(&f, "note", "زنگ بزنید")).await;
+    post(&t, "back, another pay way", &a, &with(&f, "payment_method", "on_delivery")).await;
+    post(&t, "wrong first", &a, &with(&f, "mobile", "0912")).await;
+    let (b, g) = filled(&t, "", "case:1").await;
+    post(&t, "refused", &b, &with(&g, "mobile", "0912")).await; post(&t, "then right", &b, &g).await; post(&t, "then right again", &b, &g).await;
+    for _ in 0..2 { post(&t, "request twice", "/products/case", &request()).await; }
+    stored(&t, "one by one").await;
+    for round in 0..6 {
+        let (a, f) = filled(&t, "", "cable:1").await; let mut all = vec![];
+        for _ in 0..8 { let (app, a, b, h) = (t.app.clone(), a.clone(), form(&f), t.host());
+            all.push(tokio::spawn(async move { let r = app.oneshot(Request::post(a).header(header::CONTENT_TYPE, "application/x-www-form-urlencoded").extension(ConnectInfo(h)).body(Body::from(b)).unwrap()).await.unwrap(); (r.status().as_u16(), r.headers().get(header::LOCATION).map(|v| v.to_str().unwrap().to_owned())) })); }
+        let mut got = vec![]; for x in all { got.push(x.await.unwrap()); }
+        let one = got.iter().all(|g| *g == got[0]);
+        let n: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM shop_shop_order").fetch_one(&t.state.pool).await.unwrap();
+        t.say(&format!("at once, round {round}: status {} all alike {one}, orders {n}", got[0].0));
+    }
+    // Between the look and the send.
+    for (w, sql, back) in [
+        ("sold out", "UPDATE shop_shop_product SET data = json_set(data, '$.in_stock', json('false')) WHERE json_extract(data,'$.slug')='case'", "UPDATE shop_shop_product SET data = json_set(data, '$.in_stock', json('true')) WHERE json_extract(data,'$.slug')='case'"),
+        ("price changed", "UPDATE shop_shop_product SET data = json_set(data, '$.price_rial', 2600000) WHERE json_extract(data,'$.slug')='case'", "UPDATE shop_shop_product SET data = json_set(data, '$.price_rial', 2500000) WHERE json_extract(data,'$.slug')='case'"),
+        ("unpublished", "UPDATE shop_shop_product SET data = json_set(data, '$.published', json('false')) WHERE json_extract(data,'$.slug')='case'", "UPDATE shop_shop_product SET data = json_set(data, '$.published', json('true')) WHERE json_extract(data,'$.slug')='case'"),
+        ("delivery dearer", "UPDATE shop_shop_delivery_method SET data = json_set(data, '$.price_rial', 700000)", "UPDATE shop_shop_delivery_method SET data = json_set(data, '$.price_rial', 600000)"),
+        ("delivery gone", "UPDATE shop_shop_delivery_method SET data = json_set(data, '$.active', json('false'))", "UPDATE shop_shop_delivery_method SET data = json_set(data, '$.active', json('true'))"),
+        ("no card any more", "UPDATE shop_shop_settings SET data = json_set(data, '$.card', json('false'))", "UPDATE shop_shop_settings SET data = json_set(data, '$.card', json('true'))"),
+        ("no way to pay", "UPDATE shop_shop_settings SET data = json_set(data, '$.card', json('false'), '$.on_delivery', json('false'))", "UPDATE shop_shop_settings SET data = json_set(data, '$.card', json('true'), '$.on_delivery', json('true'))"),
+    ] {
+        let (a, f) = filled(&t, "", "case:1,cable:1").await; set(&t, sql).await;
+        let r = post(&t, w, &a, &f).await; post(&t, &format!("{w}, request"), "/products/case", &request()).await;
+        if let Some(q) = r.body.split_once("name=\"quoted\" value=\"") { let q = &q.1[..q.1.find('"').unwrap()]; post(&t, &format!("{w}, sent again with what is shown"), &a, &with(&f, "quoted", q)).await; }
+        set(&t, back).await; post(&t, &format!("{w}, and back"), &a, &f).await;
+    }
+    stored(&t, "end").await; finish(&t);
+}
+
+fn later(ms: i64) { karb_core::clock::OFFSET_MS.fetch_add(ms, Ordering::SeqCst); }
+#[tokio::test]
+async fn d_limits() {
+    let t = shop("limits", false, false).await;
+    let at = |n: u8| SocketAddr::from(([203, 0, 113, n], 40000));
+    let send = async |n: u8, items: &str, change: Option<(&str, &str)>| { let (a, mut f) = filled(&t, "", items).await; if let Some((k, v)) = change { f = with(&f, k, v); } ask(&t, &format!("buyer {n} {items} {change:?}"), "POST", &a, at(n), &[], form(&f)).await.status };
+    let mut got = vec![];
+    for _ in 0..8 { got.push(send(1, "case:1", Some(("mobile", "0912"))).await); }
+    for _ in 0..7 { got.push(send(1, "case:1", None).await); }
+    got.push(send(1, "case:2", None).await); got.push(send(2, "case:1", None).await);
+    t.say(&format!("one cart: {got:?}")); got.clear();
+    for q in 1..=22 { got.push(send(3, &format!("case:{q}"), None).await); }
+    got.push(ask(&t, "request after 20 orders", "POST", "/products/case", at(3), &[], form(&request())).await.status);
+    t.say(&format!("many carts: {got:?}")); got.clear();
+    for _ in 0..7 { got.push(ask(&t, "requests", "POST", "/products/case", at(4), &[], form(&with(&request(), "message", &format!("{}", got.len())))).await.status); }
+    got.push(ask(&t, "request, other product", "POST", "/products/cable", at(4), &[], form(&with(&request(), "product", "cable"))).await.status);
+    t.say(&format!("requests: {got:?}")); got.clear();
+    let (a, f) = filled(&t, "", "case:1").await; let f = without(&f, "agree");
+    for _ in 0..62 { got.push(ask(&t, "refused sends", "POST", &a, at(5), &[], form(&f)).await.status); }
+    got.push(ask(&t, "note after 60", "POST", "/products/case", at(5), &[], form(&request())).await.status);
+    t.say(&format!("sixty: {got:?}")); got.clear();
+    for _ in 0..70 { got.push(ask(&t, "honeypot", "POST", &a, at(6), &[], form(&with(&f, "website", "x"))).await.status); }
+    got.push(send(6, "case:1", None).await); t.say(&format!("honeypots: {got:?}")); got.clear();
+    let (a, f) = filled(&t, "", "cable:1").await;
+    for _ in 0..9 { got.push(ask(&t, "one order sent nine times", "POST", &a, at(7), &[], form(&f)).await.status); }
+    for _ in 0..5 { got.push(send(7, "cable:1", None).await); }
+    t.say(&format!("the same nine times: {got:?}")); got.clear();
+    for n in 0..4 { let o = placed(&t, "cable:2").await; for d in 0..3 { got.push(ask(&t, "notes", "POST", &o, at(8), &[], form(&note(&format!("{n}{d}11")))).await.status); } }
+    t.say(&format!("notes: {got:?}")); got.clear();
+    let o = placed(&t, "cable:2").await; for d in 0..8 { got.push(ask(&t, "notes on one", "POST", &o, at(9), &[], form(&note(&format!("77{d}1")))).await.status); }
+    t.say(&format!("notes on one: {got:?}")); got.clear();
+    // IPv6: one /64 is one buyer; and the window, from both sides.
+    for n in 0..7u16 { let (a, f) = filled(&t, "", "case:3").await; let p: SocketAddr = format!("[2001:db8::{n:x}]:4000").parse().unwrap(); got.push(ask(&t, "ipv6 /64", "POST", &a, p, &[], form(&f)).await.status); }
+    let (a, f) = filled(&t, "", "case:3").await; got.push(ask(&t, "ipv6 other /64", "POST", &a, "[2001:db8:0:1::1]:4000".parse().unwrap(), &[], form(&f)).await.status);
+    t.say(&format!("ipv6: {got:?}")); got.clear();
+    for step in [590_000, 5_000, 6_000] { later(step); got.push(send(1, "case:1", None).await); got.push(send(3, "case:1", None).await); got.push(ask(&t, "after a while", "POST", &a, at(5), &[], form(&with(&f, "mobile", "1"))).await.status); }
+    t.say(&format!("after the window: {got:?}")); got.clear();
+    for m in [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13] { later(60_000); got.push(send(11, "cable:5", None).await); let _ = m; }
+    t.say(&format!("one a minute: {got:?}")); got.clear();
+    for n in 20..120u8 { let (a, f) = filled(&t, "", "case:1").await; got.push(raw(&t, Request::post(&a).header(header::CONTENT_TYPE, "application/x-www-form-urlencoded").extension(ConnectInfo(at(n))).body(Body::from(form(&f))).unwrap()).await.0.status); }
+    t.say(&format!("a hundred buyers: {got:?}"));
+    stored(&t, "end").await; finish(&t);
+}
+
+#[tokio::test]
+async fn e_proxy() {
+    let t = shop("proxy", false, true).await; let p = SocketAddr::from(([127, 0, 0, 1], 1)); let mut got = vec![];
+    for x in ["198.51.100.1", "6.6.6.6, 198.51.100.1", "198.51.100.1", "7.7.7.7,198.51.100.1", "198.51.100.1", "198.51.100.1", "198.51.100.2", "198.51.100.1, 198.51.100.3", "garbage", ""] {
+        let (a, f) = filled(&t, "", "case:1").await; got.push(ask(&t, x, "POST", &a, p, &[("x-forwarded-for", x)], form(&f)).await.status); }
+    t.say(&format!("{got:?}")); stored(&t, "end").await; finish(&t);
+}
+
+#[tokio::test]
+async fn f_switches() {
+    let t = shop("switches", false, false).await;
+    let (a, f) = filled(&t, "", "case:2").await; let o = placed(&t, "cable:1").await; let p = placed(&t, "cable:1").await;
+    let id: String = sqlx::query_scalar("SELECT id FROM shop_shop_order ORDER BY json_extract(data,'$.number') LIMIT 1").fetch_one(&t.state.pool).await.unwrap();
+    cmd(&t, "shop_order.cancel", json!({"id": id, "seen_state": "new", "seen_payment": "unpaid", "reason": "x"})).await;
+    let all = [(a.as_str(), f.clone()), ("/products/case", request()), (o.as_str(), note("4321")), (p.as_str(), note("4321"))];
+    let round = async |w: &str| { for (u, f) in &all { get(&t, w, u).await; post(&t, w, u, f).await; post(&t, &format!("{w}, wrong"), u, &with(&with(&with(f, "mobile", "1"), "phone", "1"), "digits", "1")).await; post(&t, &format!("{w}, honeypot"), u, &with(f, "website", "x")).await; } };
+    cmd(&t, "settings.update", json!({"group": "public_sample", "version": 0, "value": {"forms_closed": true}})).await;
+    round("sample closed").await; stored(&t, "sample closed").await;
+    cmd(&t, "settings.update", json!({"group": "public_sample", "version": 1, "value": {"forms_closed": false}})).await;
+    cmd(&t, "modules.set_enabled", json!({"module": "shop", "enabled": false})).await;
+    round("shop off").await; stored(&t, "shop off").await;
+    cmd(&t, "modules.set_enabled", json!({"module": "shop", "enabled": true})).await;
+    round("shop on again").await;
+    // A refusal's own page, read twice, elsewhere, and later.
+    let (a, f) = filled(&t, "", "case:4").await; let r = post(&t, "refused", &a, &with(&f, "city", "")).await; let to = r.to.unwrap();
+    get(&t, "the refusal once more", &to).await; let q = to.split_once('?').unwrap().1.to_owned(); let (b, _) = filled(&t, "", "case:5").await;
+    get(&t, "the refusal at another page", &format!("{b}?{q}")).await; get(&t, "the refusal at an order", &format!("{o}?{q}")).await; later(29 * 60_000); get(&t, "after 29 minutes", &to).await; later(2 * 60_000); get(&t, "after 31 minutes", &to).await;
+    stored(&t, "end").await; finish(&t);
+}
+
+async fn languages(t: &T, others: &[&str]) {
+    cmd(t, "page.create", json!({"data": {"slug": "home", "title": "خانه", "published": true, "doc": {"sections": [{"blocks": [{"id": "t1", "type": "text", "props": {"markdown": "سلام"}}]}]}}})).await;
+    for (g, v) in [("languages", json!({"base": "fa", "enabled": others})), ("site", json!({"name": "نمونه", "tagline": "", "primary_color": "#16235A", "show_tagline": true})), ("chrome", json!({"menu": [{"label": "خانه", "href": "/"}]}))] { cmd(t, "settings.update", json!({"group": g, "version": 0, "value": v})).await; }
+    let home: String = sqlx::query_scalar("SELECT id FROM site_page WHERE json_extract(data, '$.slug') = 'home'").fetch_one(&t.state.pool).await.unwrap();
+    for lang in others { if *lang == "pt" { continue } for (ty, id, f) in [("settings", "site", json!({"name": "Sample"})), ("settings", "chrome", json!({"menu://label": "Home"})), ("page", home.as_str(), json!({"title": "Home", "block:t1/markdown": "Hello"}))] { cmd(t, "translation.set", json!({"target_type": ty, "target_id": id, "lang": lang, "fields": f, "published": true})).await; } }
+}
+#[tokio::test]
+async fn g_languages() {
+    let t = shop("languages", false, false).await; languages(&t, &["en", "ar", "pt"]).await;
+    let o = placed(&t, "cable:1").await;
+    for l in ["en", "ar"] {
+        let (a, f) = filled(&t, &format!("/{l}"), "case:2").await; get(&t, l, &a).await;
+        post(&t, &format!("{l} wrong"), &a, &with(&with(&f, "mobile", "1"), "city", "")).await; post(&t, l, &a, &f).await; post(&t, &format!("{l} again"), &a, &f).await;
+        post(&t, &format!("{l} form at the base"), &a.replacen(&format!("/{l}"), "", 1), &f).await; post(&t, &format!("{l} changed"), &a, &with(&f, "note", "x")).await; post(&t, &format!("{l} honeypot"), &a, &with(&f, "website", "x")).await;
+        for (u, f, w) in [(format!("/{l}/products/case"), request(), "phone"), (format!("/{l}{o}"), note("4321"), "digits")] { get(&t, l, &u).await; post(&t, &format!("{l} wrong"), &u, &with(&f, w, "1")).await; post(&t, l, &u, &f).await; post(&t, &format!("{l} again"), &u, &f).await; }
+        let mut got = vec![]; for _ in 0..7 { let (a, f) = filled(&t, &format!("/{l}"), "case:1").await; got.push(ask(&t, "limit", "POST", &a, SocketAddr::from(([198, 51, 100, l.len() as u8 + l.as_bytes()[0]], 1)), &[], form(&f)).await.status); } t.say(&format!("{l} limit {got:?}"));
+    }
+    let (a, f) = filled(&t, "", "case:2").await; post(&t, "a language not ready", &format!("/pt{a}"), &f).await; get(&t, "a language not ready", &format!("/pt{a}")).await;
+    for g in ["languages"] { cmd(&t, "settings.update", json!({"group": g, "version": 1, "value": {"base": "fa", "enabled": ["en"]}})).await; }
+    post(&t, "a language that went", &format!("/ar{a}"), &f).await; get(&t, "a language that went", &format!("/ar{a}")).await; post(&t, "the base still", &a, &f).await;
+    stored(&t, "end").await; finish(&t);
+}
+#[tokio::test]
+async fn h_portugal() {
+    let t = shop("portugal", true, false).await;
+    let (r, _) = raw(&t, Request::get("/checkout?items=case:1").body(Body::empty()).unwrap()).await; let a = r.to.unwrap(); let p = get(&t, "form", &a).await;
+    let mut f: F = vec![]; for x in p.body.split("name=\"").skip(1) { let n = &x[..x.find('"').unwrap()]; let tag = &x[..x.find('>').unwrap_or(x.len())]; if let Some(v) = tag.split_once("value=\"") { f = with(&f, n, &v.1[..v.1.find('"').unwrap()]); } }
+    for (k, v) in [("website", ""), ("name", "Ana Teste"), ("mobile", "912345678"), ("city", "Lisboa"), ("province", "Lisboa"), ("address", "Rua de Exemplo 1"), ("postal_code", "1000-001"), ("payment_method", "card"), ("agree", "1")] { f = with(&f, k, v); }
+    post(&t, "pt", &a, &f).await; post(&t, "pt again", &a, &f).await; for (k, v) in [("mobile", "09121234567"), ("postal_code", "1"), ("city", "")] { post(&t, k, &a, &with(&f, k, v)).await; }
+    post(&t, "pt request", "/products/case", &with(&request(), "phone", "912345678")).await; post(&t, "pt request, an Iranian phone", "/products/case", &request()).await;
+    stored(&t, "end").await; finish(&t);
+}
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn i_busy_and_restart() {
+    let t = shop("busy", false, false).await; let (a, f) = filled(&t, "", "case:2").await; let o = placed(&t, "cable:1").await;
+    karb_core::db::tune_write_queue(&t.state.pool, std::time::Duration::from_millis(150), false);
+    let held = karb_core::db::begin_write(&t.state.pool).await.unwrap();
+    let all = [(a.clone(), f.clone()), ("/products/case".to_owned(), request()), (o.clone(), note("4321"))];
+    for (u, f) in &all { post(&t, "busy", u, f).await; }
+    held.commit().await.unwrap(); karb_core::db::tune_write_queue(&t.state.pool, std::time::Duration::from_secs(5), false);
+    for (u, f) in &all { post(&t, "free again", u, f).await; }
+    let p = SocketAddr::from(([203, 0, 113, 200], 1)); let mut got = vec![];
+    for _ in 0..6 { let (a, f) = filled(&t, "", "case:1").await; got.push(ask(&t, "before the restart", "POST", &a, p, &[], form(&f)).await.status); }
+    let (r, _g) = filled(&t, "", "case:7").await; let refused = post(&t, "refused before the restart", &r, &with(&_g, "city", "")).await.to.unwrap();
+    // The program starts anew on the same data.
+    let T { state, dir, _keep, mask, log, .. } = t; state.pool.close().await; drop(state);
+    let u = open("busy", dir, _keep, false, false).await; *u.mask.lock().unwrap() = mask.into_inner().unwrap(); *u.log.lock().unwrap() = log.into_inner().unwrap(); u.next.store(100, Ordering::SeqCst);
+    get(&u, "order page after the restart", &o).await; get(&u, "refusal after the restart", &refused).await; get(&u, "form after the restart", &a).await;
+    post(&u, "the stored order sent again after the restart", &a, &f).await; post(&u, "the refused one, right now", &r, &_g).await; post(&u, "the note again", &o, &note("4321")).await;
+    for _ in 0..6 { let (a, f) = filled(&u, "", "case:1").await; got.push(ask(&u, "after the restart", "POST", &a, p, &[], form(&f)).await.status); }
+    u.say(&format!("limits over the restart: {got:?}")); stored(&u, "end").await; finish(&u);
+}
