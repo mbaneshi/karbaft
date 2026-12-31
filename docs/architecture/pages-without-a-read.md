@@ -105,15 +105,17 @@ All say `of` a type (`claude/read-of`), so a page knows each field's label and f
 | Read | State | Page |
 |---|---|---|
 | `charges.month`, `charges.unit_account`, `charges.expenses`, `charges.leases_ending` | there, `claude/read-of` | `/charges`, `/charges/unit/[id]` |
-| `appointments.upcoming` | there, `claude/appointments-reads-of` | `/appointments/all`, a part of `/appointments` |
-| `appointments.day` | left | `/appointments`, `/appointments/closed` |
-| `appointments.hours` | left | `/appointments/settings` |
-| `appointments.slots` | left | `/appointments` (a new booking, moving one) |
+| `appointments.upcoming` | there | `/appointments/all`, a part of `/appointments` |
+| `appointments.day` | there | `/appointments`, `/appointments/closed` |
+| `appointments.hours` | there | `/appointments/settings` |
+| `appointments.slots` | there, for who may book for a patient (`booking:write`) | `/appointments` (a new booking, moving one) |
 
-The three that are left answer with lists in lists, and a read gives flat rows. A shape for each, for cell-design to accept or change before it is written:
+All eight stand on `claude/appointments-reads-3`, and joined with `train/3` on `claude/reads-on-train-3`.
+
+The last three answer flat, each inner row with the id of the outer one:
 
 - **`appointments.day`**: value `day` (date in words, the site's word for a provider) · rows `providers` (id, name) · rows `bookings` (its provider's id, times, service, name, status, may it be moved, how its reminder stands) ·
-  rows `moves` (a booking's id, a status it may go to). The mobile: the board shows it today, so it would be given, and stand in the list of what is given about a person.
+  rows `moves` (a booking's id, a status it may go to). The mobile: the board shows it today, so it is given, and stands in the list of what is given about a person.
 - **`appointments.hours`**: value `week` (do all share the same hours, how many without) · rows `providers` (id, name, rules with a date) · rows `ranges` (a provider's id, the weekday, from, to).
-- **`appointments.slots`**: value `state` (nothing free, the page of days, earlier, later) · rows `services`, `providers`, `days`, `slots`. A service's own questions are again a list, as rows `questions` with the service's id. It asks
-  who may book past the online rules (`booking:write`), so it is a second read with that right, or the staff's only.
+- **`appointments.slots`**: value `free` (the site's word for a provider, is "whoever is free" offered, nothing free) · rows `services`, `providers`, `slots`. Less than was proposed: the staff's dialog shows no questions and no cards of
+  days, so the read gives none.

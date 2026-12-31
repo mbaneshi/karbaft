@@ -26,3 +26,6 @@
 depend on it.
 
 The test you name first is the right one: each field the same as `GET /v1/wallet` and `/v1/wallet/ledger` before. `crates/server/tests/charges_reads.rs` has the form, with its helper `read_site`.
+
+**Where it stands** (31 December, 07:15 UTC): nobody has begun the kernel's own reads, neither the one file nor how the price list and the build's modules reach it. Until F says those two, `wallet.ledger` and
+`wallet.summary` could be written and `wallet.prices` could not. provision-fixes writes them; modular reads each as it comes.
