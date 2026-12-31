@@ -71,6 +71,15 @@ By reading, on train/b2 `d9f7a3ec9`. **No query of crm or booking names another 
 
 ## Report
 
+**31 December, 21:56 UTC. The commit the "no" waited for is made: `claude/no-closes-chat` cb3f318f3 (m1).**
+
+- The same value said twice is no doubt, for every type: the row is a record as before. Two values that differ: `record.two_values`, with words in three languages that say to open the record's own form. A chat stored as 700.0 closes 700.
+- Tests, red before: a booking's reminder, confirm and cancel. No old test turned beyond the four the founder is asked about.
+- **For F2:** `as_record` and `two_values` in `entity/mod.rs`.
+- Open before the set is final: F2's yes, m2's last look, the server's tests (crm, booking, leads, shop) on this head, the founder's word on the four turned tests.
+
+**#1648:** GitHub's own checks are all green on 85bc85de3; the server with the default modules is still running here.
+
 **31 December, 21:47 UTC. UP: `train/pages-draw`, #1648, 85bc85de3f3a3842fe95ea02d5bcda623b40e1c8, tree b757f3631de58fc9712ab9d968a42119dc1dabbf,** on `train/9` 15e60ee1d, not a draft. **For CI throughput:** `without-leads` and `release` report 6 tests fewer (8 unit tests of the drawing went from karb-server to karb-public, 2 new ones came), `tests-unit` 3 more, the test files 4 more; none is gone, 7 are new; the table stands in the request's text. The moment #1643 is in dev I take dev in.
 
 **For 5, one correction to what goes round about G's comparison:** 1,862 answers with one different (the version and a time), then 2,329 with fifteen different: that one, and fourteen in three kinds of a spoilt translation, which G calls harmless. The request says it so, not "letter for letter".
