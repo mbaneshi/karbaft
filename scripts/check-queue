@@ -71,12 +71,28 @@ checker=$(git hash-object "$here/mac-check")
 say() { echo "$(date -u +%H:%M:%S) $*"; }
 
 # The waiting versions, lowest first: "<commit> <tree> <branch>".
+# ours: would the merge take these 22 parts? A version that changes the check itself needs
+# a full run on GitHub (ci-gate.sh, as in ci-merge), one of documents only needs none. It is
+# not in the line at all, so that it holds up nobody that does not stand on it.
+ours() {
+	local gate
+	gate=$(git diff --name-only "$dev" "$1" | EVENT=pull_request MAC_GATE=true bash "$here/ci-gate.sh") || return 0
+	[ "$gate" != gate=true ] || return 0
+	[ -e "$work/seen/gate-$1" ] || {
+		mkdir -p "$work/seen" && : >"$work/seen/gate-$1"
+		case "$gate" in
+		gate=docs) say "$2 ${1:0:9} is documents only: nothing to test" ;;
+		*) say "$2 ${1:0:9} changes the check itself: only a full run on GitHub counts, no part runs here" ;;
+		esac >&2
+	}
+	return 1
+}
 waiting() {
 	local ref commit below=
 	for ref in $(git for-each-ref --format='%(refname)' refs/remotes/queue/); do
 		commit=$(git rev-parse "$ref")
 		! grep -qxF "$commit" <<<"$skip" || continue
-		if git merge-base --is-ancestor "$dev" "$commit" && [ "$commit" != "$dev" ]; then
+		if git merge-base --is-ancestor "$dev" "$commit" && [ "$commit" != "$dev" ] && ours "$commit" "train/${ref#refs/remotes/queue/}"; then
 			echo "$(git rev-list --count "$dev..$commit") $commit $(git rev-parse "$commit^{tree}") train/${ref#refs/remotes/queue/}"
 		fi
 	done | sort -n | cut -d' ' -f2- | while read -r commit ref; do
