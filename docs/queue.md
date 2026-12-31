@@ -8,8 +8,8 @@ Written 31 December 2026, 21:18 Tehran. `dev` is `182c72021`: v0.18.59, the rent
 
 | | In plain words | Head, tree | Read by | Second session, by use | Missing before the merge |
 |---|---|---|---|---|---|
-| #1616 `train/fix-3` | signing in, alone: one password gate, and a proof for a new sign-in phone; four pictures of the account page | `7394edc07`, `65ea5bba` | F2, F | 15: holds | whole run |
-| #1618 `train/fix-4` | two slow reads made fast; the last of v0.18.60 | `3357340ae`, `5049a710` | F | 15: holds | whole run |
+| #1616 `train/fix-3` | signing in, alone: one password gate, and a proof for a new sign-in phone; four pictures of the account page | `aeebae126`, `a6133892` | F2, F | 15: holds | whole run |
+| #1618 `train/fix-4` | two slow reads made fast; the last of v0.18.60 | `8a0e71357`, `b2912314` | F | 15: holds | whole run |
 
 All are locked: only the repair of a red is added (the founder's rule of 31 December, 10:57). At most three heads wait.
 
@@ -28,7 +28,7 @@ Who joins: 13 what changes behaviour, the steward the pure moves, the report pag
 
 ## For who joins or starts now
 
-- Start from the top of the stack, `3357340ae`. The heads `0c8c9a382`, `9a652c89f`, `18e67e47d`, `7ccaedb03`, `0053dc994` and `dc3658613` are dead as commits: each has a raised number without its reason in its history. Their content is in the stack.
+- Start from the top of the stack, `8a0e71357`. The heads `0c8c9a382`, `9a652c89f`, `18e67e47d`, `7ccaedb03`, `0053dc994` and `dc3658613` are dead as commits: each has a raised number without its reason in its history. Their content is in the stack.
 - A head that touches a record's schema or labels: also `scripts/ci-test -p karb-server --locked --features karb-server/mcp,karb-server/charges,karb-server/content,karb-server/channels`. With `mcp` alone `api_contract` does not run. A changed description moves `API_VERSION`.
 - `git ls-files | grep -E '\.(orig|rej)$'` prints nothing: a merge's leftover came in once (13's own).
 - A head whose stack below is just being merged waits for the last of those merges.
@@ -48,6 +48,7 @@ Who joins: 13 what changes behaviour, the steward the pure moves, the report pag
 3. `scripts/boundary-rises` exit 0, `scripts/boundary-check`, `scripts/test-ci-features`, `scripts/check-release-note vX.Y.Z`.
 4. The gate, in the checkout: `git diff --name-only origin/dev HEAD | MAC_GATE=true EVENT=pull_request bash scripts/ci-gate.sh` says `gate=true`. A file under `.github`, `scripts/ci*` or `scripts/check-*` makes it false.
 5. `cargo clippy --locked --all-targets -- -D warnings` three times: `--workspace`; `--workspace --features mcp,karb-server/charges,karb-server/content,karb-server/channels`; `-p karb-server --no-default-features`.
+   Then the unit tests of `karb-words` and of each crate the head touches (`cargo test --lib -p …`), and the reference pictures of each page that got something new: both let a red through on 31 December.
 6. `pnpm -C web/dashboard build`, then `scripts/join-current` exit 0, the dashboard's `test`, `check`, `tokens:check`, `lint:styles`.
 7. `scripts/ci-test --locked -p karb-server --no-default-features`; for a record's schema or labels also with the four features of 5; the tests of `-p karb-modules` and of every module the head touches (batch 6 was red there).
 8. `docs/tools/light-checks.py` on this branch: every step of `deploy` and `boundary`.
