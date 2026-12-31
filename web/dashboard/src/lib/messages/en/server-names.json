@@ -1108,7 +1108,12 @@
 	"عنوان و دکمه": "Title and button",
 	"کالاها را دسته‌بندی کنید.": "Sort your goods into categories.",
 	"ستون‌ها، به همین ترتیب": "Columns, in this order",
-	"عنوان فهرست خالی": "Title of the empty list",
-	"متن فهرست خالی": "Text of the empty list",
-	"متن وقتی این بخش خاموش است": "Text while this section is off"
+	"عنوان فهرست خالی": "Title of an empty list",
+	"متن فهرست خالی": "Text of an empty list",
+	"متن وقتی این بخش خاموش است": "Text while this section is off",
+	"نشانهٔ فهرست خالی": "Icon of an empty list",
+	"پوشه": "Folder",
+	"نامه": "Letter",
+	"نام خانه": "Field name",
+	"عنوان ستون": "Column heading"
 }

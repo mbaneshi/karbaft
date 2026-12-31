@@ -26,9 +26,10 @@
           "label": "text:ORDERS.delivery",
           "pageSize": 25,
           "tools": false,
-          "columns": ["name", "price_rial", "position", "active"],
+          "columns": [{ "field": "name", "label": "text:ORDERS.colMethod" }, "price_rial", "position", { "field": "active", "label": "text:ORDERS.colActive" }],
           "emptyTitle": "text:ORDERS.methodsEmptyTitle",
           "emptyText": "text:ORDERS.methodsEmptyText",
+          "emptyIcon": "map-pin",
           "offText": "text:SHOP.off"
         },
         "bind": { "from": "entities.list", "where": { "type": "shop_delivery_method" } },

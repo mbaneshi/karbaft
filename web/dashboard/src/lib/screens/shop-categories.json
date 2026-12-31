@@ -26,9 +26,10 @@
           "label": "text:SHOP.categories",
           "pageSize": 25,
           "tools": false,
-          "columns": ["name", "attributes", "published", "updated_at"],
+          "columns": ["name", "attributes", { "field": "published", "label": "text:SHOP.colStatus" }, "updated_at"],
           "emptyTitle": "text:SHOP.categoriesEmptyTitle",
           "emptyText": "text:SHOP.categoriesEmptyText",
+          "emptyIcon": "folder",
           "offText": "text:SHOP.off"
         },
         "bind": { "from": "entities.list", "where": { "type": "shop_category" } },

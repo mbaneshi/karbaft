@@ -78,6 +78,12 @@ describe('a document’s columns', () => {
 		expect(heads()).toEqual(['فروش', 'تلفن', 'نام']);
 	});
 
+	it('heads a column with the words the document gives, and with the field’s own without', async () => {
+		draw({ columns: ['name', { field: 'sold', label: 'وضعیت' }] });
+		await screen.findByText('توپ');
+		expect(heads()).toEqual(['نام', 'وضعیت']);
+	});
+
 	it('without them keeps every field, a phone closed', async () => {
 		draw();
 		await screen.findByText('توپ');
@@ -110,7 +116,7 @@ describe('a document’s columns', () => {
 
 	it('of a module that is off says the document’s words and draws no button that writes it', async () => {
 		vi.mocked(mods.modules).mockResolvedValue([]);
-		vi.mocked(entities.listEntities).mockRejectedValue(new Problem({ status: 404, title: 't', detail: 'd' }));
+		vi.mocked(entities.listEntities).mockRejectedValue(new Problem({ status: 404, code: 'module.disabled', title: 't', detail: 'd' }));
 		draw({ offText: 'این بخش خاموش است' });
 		expect(await screen.findByText('این بخش خاموش است')).toBeTruthy();
 		expect(screen.queryByRole('button', { name: 'تازه' })).toBeNull();

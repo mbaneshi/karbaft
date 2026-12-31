@@ -2,7 +2,7 @@
   "type": "view-action",
   "label": "دکمه",
   "hint": "",
-  "description": "A button that goes to a page of this dashboard: in the head of a page, or on each row of a table, where {{item.id}} is the row's.",
+  "description": "A button that goes to a page of this dashboard: in the head of a page, or on each row of a table, where {{item.id}} is the row's. Its `href` is an address of this dashboard. Held by a data-table, `{{item.id}}` at the end of the address puts it on every row as that row's button; without it, it is the first button of an empty list. An address ending in /new must name the right it needs in `may`.",
   "group": "layout",
   "schema": {
     "type": "object",

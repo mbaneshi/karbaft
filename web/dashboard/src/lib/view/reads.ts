@@ -117,9 +117,3 @@ export function bazdidItem(o: Overview): Item {
 		trend
 	};
 }
-
-/** The route's answer that there is nothing here for this site: its module is off or absent. */
-export class RouteOff extends Error {}
-
-/** In a view tree's context: the record types its reads found switched off, so no button offers to write one. */
-export const OFF_TYPES = Symbol('view.off-types');

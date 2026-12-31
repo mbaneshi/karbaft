@@ -400,7 +400,17 @@ fn the_columns_a_document_names_are_fields_of_its_record_type() {
                 .find(|(t, _)| *t == record)
                 .unwrap_or_else(|| panic!("{file}: add {record} to this test"));
             for column in columns {
-                let column = column.as_str().unwrap();
+                let column = match column.as_str() {
+                    Some(name) => name,
+                    None => {
+                        let label = column["label"].as_str().unwrap_or_default();
+                        assert!(
+                            label.starts_with("text:"),
+                            "{file}: a column's label is a text: key, not {label:?}"
+                        );
+                        column["field"].as_str().unwrap()
+                    }
+                };
                 assert!(
                     column == "updated_at" || fields["properties"].get(column).is_some(),
                     "{file}: {record} has no field {column}"

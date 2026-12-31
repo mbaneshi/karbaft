@@ -218,8 +218,6 @@ const NOT_REACHED: Record<string, Record<string, string>> = {
 /** What a Definition sets and the view tree draws itself, not the component, each with where. */
 const BY_THE_TREE: Record<string, Record<string, string>> = {
 	'data-table': {
-		emptyTitle: 'ViewTable, the acting table, draws the empty words',
-		emptyText: 'ViewTable, under the heading, for someone who may write',
 		offText: 'ViewNode shows it in place of the table when the module is off'
 	}
 };

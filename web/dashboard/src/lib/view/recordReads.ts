@@ -23,12 +23,13 @@ import { enumOptions, orderedFields } from '$lib/schemaFields';
 import { session } from '$lib/session.svelte';
 import type { EntityInfo, EntityRow, FieldSchema } from '$lib/types';
 import { commandRunner } from '../../routes/daftar/describe';
-import { RouteOff, type RecordsSource } from './reads';
+import type { RecordsSource } from './reads';
 
 export const RECORD_READS = ['entities.list', 'entities.row'];
 
 /** A route's refusal in its own words; anything else is the connection. */
-const refusal = (e: unknown) => new Error(e instanceof Problem ? problemMessage(e) : NETWORK_ERROR);
+const refusal = (e: unknown) =>
+	Object.assign(new Error(e instanceof Problem ? problemMessage(e) : NETWORK_ERROR), { off: e instanceof Problem && e.code === 'module.disabled' });
 const refused = <T>(p: Promise<T>): Promise<T> =>
 	p.catch((e: unknown) => {
 		throw refusal(e);
@@ -96,9 +97,7 @@ export async function recordsOf(bind: ViewBind): Promise<RecordsSource> {
 	const info = home?.entities.find((e) => e.type === type);
 	if (!home || !info) {
 		// The route says why: no such type, no right, or the module is off.
-		await listEntities(type, { limit: 1 }).catch((e: unknown) => {
-			throw e instanceof Problem && e.status === 404 ? new RouteOff(problemMessage(e)) : refusal(e);
-		});
+		await refused(listEntities(type, { limit: 1 }));
 		throw new Error(`no record type ${type}`);
 	}
 	const known = info;

@@ -1,7 +1,7 @@
 /**
  * What `/shop/delivery` does, run twice: on the page as it stands and on its
- * document. They differ in the column headings only, which the document takes
- * from the record type's own words.
+ * document. Its headings are the page's, by the
+ * column labels the document names.
  */
 import { fireEvent, render, screen, within } from '@testing-library/svelte';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -66,9 +66,10 @@ afterEach(() => {
 const create = () => screen.queryByRole('button', { name: ORDERS.newMethod });
 
 describe.each([
-	['the page', false, [ORDERS.colMethod, ORDERS.colPrice, ORDERS.colPosition, ORDERS.colActive]],
-	['its document', true, ['نام', 'هزینه', 'ترتیب', 'فعال است']]
-])('the delivery methods page: %s', (_, tree, headings) => {
+	['the page', false],
+	['its document', true]
+])('the delivery methods page: %s', (_, tree) => {
+	const headings = [ORDERS.colMethod, ORDERS.colPrice, ORDERS.colPosition, ORDERS.colActive];
 	beforeEach(() => (tree ? localStorage.setItem('karb.screens.tree', '1') : localStorage.removeItem('karb.screens.tree')));
 	afterEach(() => localStorage.removeItem('karb.screens.tree'));
 
@@ -128,7 +129,7 @@ describe.each([
 	it('says the shop is off when it is', async () => {
 		shop(false);
 		list();
-		vi.mocked(entities.listEntities).mockRejectedValue(new Problem({ status: 404, title: 't', detail: 'd' }));
+		vi.mocked(entities.listEntities).mockRejectedValue(new Problem({ status: 404, code: 'module.disabled', title: 't', detail: 'd' }));
 		render(Delivery);
 		expect(await screen.findByText(SHOP.off)).toBeTruthy();
 		expect(create()).toBeNull();

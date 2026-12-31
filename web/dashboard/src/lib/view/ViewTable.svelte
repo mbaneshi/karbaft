@@ -14,16 +14,12 @@
 	 * address has `{{item.id}}` stands on each row; any other stands under the
 	 * words of the empty list.
 	 */
-	let {
-		actions = [],
-		emptyTitle,
-		emptyText,
-		...table
-	}: ComponentProps<typeof DataTable> & { actions?: Action[]; emptyTitle?: string; emptyText?: string } = $props();
+	let { actions = [], ...table }: ComponentProps<typeof DataTable> & { actions?: Action[] } = $props();
 	const readOnly = useReadOnly();
-	const held = $derived(actions.filter((a) => offered(a, readOnly())));
-	const shown = $derived(held.filter((a) => a.href.includes('{{item.id}}')));
-	const first = $derived(held.filter((a) => !a.href.includes('{{item.id}}')));
+	const offers = $derived(actions.filter((a) => offered(a, readOnly())));
+	/** An action that names no row is the empty list's first button. */
+	const shown = $derived(offers.filter((a) => a.href.includes('{{item.id}}')));
+	const first = $derived(offers.find((a) => !shown.includes(a)));
 
 	/** A screen that is only read opens a row, it does not edit it. */
 	const viewing = (a: Action) => readOnly() && a.icon === 'pencil';
@@ -54,30 +50,21 @@
 	{/each}
 {/snippet}
 
-{#snippet buttons()}
-	{#each first as a (a)}
-		<Button variant="primary" icon={a.icon} onclick={() => go(a)}>{a.label}</Button>
-	{/each}
+{#snippet button()}
+	{#if first}<Button variant="primary" icon={first.icon} onclick={() => go(first)}>{first.label}</Button>{/if}
 {/snippet}
 
 {#snippet none()}
-	<EmptyState title={emptyTitle} text={readOnly() ? undefined : emptyText} icon="table" action={first.length ? buttons : undefined} />
+	<EmptyState title={table.emptyTitle ?? ''} text={readOnly() ? undefined : table.emptyText} icon={table.emptyIcon ?? 'table'} action={first ? button : undefined} />
 {/snippet}
 
 {#if shown.length}
 	<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
 	<div class="table" {onclick}>
-		<DataTable
-			{...table}
-			{load}
-			empty={emptyTitle ? none : undefined}
-			{rowAction}
-			rowActionLabel={ENTITIES.colActions}
-			onrowopen={(row: Row) => go(shown[0], row.key)}
-		/>
+		<DataTable {...table} {load} empty={table.emptyTitle ? none : undefined} {rowAction} rowActionLabel={ENTITIES.colActions} onrowopen={(row: Row) => go(shown[0], row.key)} />
 	</div>
 {:else}
-	<DataTable {...table} empty={emptyTitle ? none : undefined} />
+	<DataTable {...table} empty={table.emptyTitle ? none : undefined} />
 {/if}
 
 <style>

@@ -59,15 +59,21 @@ const never = () => new Promise<never>(() => {});
 export function dataTable(node: ViewNode, a: ReadAnswer): Props | null {
 	const p = node.props ?? {};
 	const held = node.children?.filter((c) => c.type === 'view-action').map((c) => c.props);
-	const own = { label: p.label, pageSize: p.pageSize, selectable: p.selectable, tools: p.tools, actions: held?.length ? held : undefined };
+	const own = { label: p.label, pageSize: p.pageSize, selectable: p.selectable, tools: p.tools, emptyTitle: p.emptyTitle, emptyText: p.emptyText, emptyIcon: p.emptyIcon, actions: held?.length ? held : undefined };
 	if (a.state === 'pending') return defined({ ...own, columns: [], load: never });
 	if (a.state !== 'records') return null;
 	const s = a.source;
 	// The document names the columns and their order; a named one is open, even one a list keeps closed.
-	const named = Array.isArray(p.columns) ? [...new Set(p.columns as string[])].flatMap((k) => s.entity.columns.filter((c) => c.key === k)) : [];
-	const columns = named.length ? [...named, ...s.entity.columns.filter((c) => !named.includes(c))] : s.entity.columns;
+	const wanted = (Array.isArray(p.columns) ? p.columns : []) as (string | { field: string; label?: string })[];
+	const named: typeof s.entity.columns = [];
+	for (const w of wanted) {
+		const { field, label } = typeof w === 'string' ? { field: w, label: undefined } : w;
+		const c = s.entity.columns.find((c) => c.key === field);
+		if (c && !named.some((n) => n.key === field)) named.push(label ? { ...c, label } : c);
+	}
+	const columns = named.length ? [...named, ...s.entity.columns.filter((c) => !named.some((n) => n.key === c.key))] : s.entity.columns;
 	const visible = named.length ? named.map((c) => c.key) : undefined;
-	return defined({ ...own, columns, visible, load: s.load, reveal: s.revealSlot, emptyTitle: p.emptyTitle, emptyText: p.emptyText });
+	return defined({ ...own, columns, visible, load: s.load, reveal: s.revealSlot });
 }
 
 export function listDetail(node: ViewNode, a: ReadAnswer): Props | null {

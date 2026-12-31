@@ -52,4 +52,23 @@ describe('view-head and view-action', () => {
 		await fireEvent.click(await within(container).findByRole('button', { name: 'ویرایش قاب' }));
 		expect(goto).toHaveBeenCalledWith(expect.stringMatching(/\/shop\/categories\/c%201$/));
 	});
+
+	it('says the empty list’s own words and offers its first button', async () => {
+		const source = { entity: { columns: [] }, load: async () => ({ rows: [], next: null }) } as unknown as RecordsSource;
+		const first = { id: 'first', type: 'view-action', props: { label: 'اولین دسته', href: '/shop/categories/new', may: 'shop_category:write' } };
+		const table: ViewNode = { id: 'rows', type: 'data-table', props: { label: 'دسته‌ها', emptyTitle: 'دسته‌ای ندارید' }, bind: { from: 'x.y' }, children: [first] };
+		const { container } = render(ViewTree, { props: { root: { id: '', type: 'view', children: [table] }, reads: givenReads({ records: source }) } });
+		await fireEvent.click(await within(container).findByRole('button', { name: 'اولین دسته' }));
+		expect(within(container).getByText('دسته‌ای ندارید')).toBeTruthy();
+		expect(goto).toHaveBeenCalledWith(expect.stringMatching(/\/shop\/categories\/new$/));
+	});
+
+	it('a read whose module is off says so as a state, not as a failure', async () => {
+		const reads = { ...givenReads({}), records: () => Promise.reject(Object.assign(new Error('این بخش فعال نیست.'), { off: true })) };
+		const table: ViewNode = { id: 'rows', type: 'data-table', props: { label: 'دسته‌ها' }, bind: { from: 'x.y' } };
+		const { container } = render(ViewTree, { props: { root: { id: '', type: 'view', children: [table] }, reads } });
+		await within(container).findByText('این بخش فعال نیست.');
+		expect(within(container).queryByRole('alert')).toBeNull();
+		expect(within(container).queryByRole('button')).toBeNull();
+	});
 });
