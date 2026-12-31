@@ -4,6 +4,7 @@
 //! The declared keys of the first level tell the shape a row is in, never the
 //! two functions: a key of `old` is old, a key of `new` is new, both cannot be
 //! read, neither is left alone. The round trip is checked every time.
+//! `null` is a value like any other: a key that holds it is there.
 
 use serde_json::{Map, Value};
 
@@ -18,7 +19,9 @@ pub struct Change {
     /// `false` in the first release, which reads both and writes old; `true`
     /// in the second, which writes new.
     pub writes: bool,
-    /// Old to new. `None`: this row cannot be converted.
+    /// Old to new. `None`: this row cannot be converted. Both functions look
+    /// at their input alone: no new id, no clock. What they give for a row of
+    /// one shape has a key of the other. A panic counts as `None`.
     pub up: fn(Value) -> Option<Value>,
     /// New to old.
     pub down: fn(Value) -> Option<Value>,
@@ -80,13 +83,18 @@ fn shape(c: &Change, row: &Map<String, Value>) -> Result<Shape, Unfit> {
     }
 }
 
+/// One row's trouble, not the whole list's.
+fn caught(f: fn(Value) -> Option<Value>, row: Value) -> Option<Value> {
+    std::panic::catch_unwind(move || f(row)).ok().flatten()
+}
+
 /// `row`, in shape `from`, as the other shape; the way back must give `row`.
 fn convert(c: &Change, row: &Value, from: Shape) -> Result<Value, Unfit> {
     let (there, back, want) = match from {
         Shape::Old => (c.up, c.down, Shape::New),
         _ => (c.down, c.up, Shape::Old),
     };
-    let out = there(row.clone()).ok_or(Unfit::NotConverted)?;
+    let out = caught(there, row.clone()).ok_or(Unfit::NotConverted)?;
     let (Some(before), Some(after)) = (row.as_object(), out.as_object()) else {
         return Err(Unfit::NotConverted);
     };
@@ -97,11 +105,12 @@ fn convert(c: &Change, row: &Value, from: Shape) -> Result<Value, Unfit> {
         left.retain(|k, _| !of_change(k));
         left
     };
-    let converted = matches!(shape(c, after), Ok(s) if s == want || s == Shape::Neither);
-    if !converted || others(before) != others(after) {
+    // Not `Neither`: a read leaves such a row alone, so the way back would
+    // not be the one checked here.
+    if shape(c, after) != Ok(want) || others(before) != others(after) {
         return Err(Unfit::NotConverted);
     }
-    match back(out.clone()) {
+    match caught(back, out.clone()) {
         Some(again) if again == *row => Ok(out),
         _ => Err(Unfit::NotTheSame),
     }

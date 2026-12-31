@@ -184,3 +184,67 @@ fn a_chain_that_cannot_be_told_apart_stops() {
     declared(&[]).unwrap();
     declared(R1).unwrap();
 }
+
+/// F2's pair: an empty text becomes no key at all, and no key an empty text.
+/// The way back gives the row, but no read would take it.
+#[test]
+fn a_row_of_neither_shape_is_not_a_conversion() {
+    fn up(mut d: Value) -> Option<Value> {
+        let o = d.as_object_mut()?;
+        let body = o.remove("body")?;
+        if body != "" {
+            o.insert("parts".to_owned(), json!([body]));
+        }
+        Some(d)
+    }
+    fn down(mut d: Value) -> Option<Value> {
+        let o = d.as_object_mut()?;
+        let body = o.remove("parts").unwrap_or_else(|| json!([""]));
+        o.insert("body".to_owned(), body[0].clone());
+        Some(d)
+    }
+    let change = [Change {
+        to: 2,
+        old: &["body"],
+        new: &["parts"],
+        writes: true,
+        up,
+        down,
+    }];
+    let row = json!({"kind": "x", "body": ""});
+    assert_eq!(read(&change, row), Err(Unfit::NotConverted));
+}
+
+#[test]
+fn null_is_a_key_that_is_there() {
+    fn same(d: Value) -> Option<Value> {
+        Some(d)
+    }
+    let change = [Change {
+        to: 2,
+        old: &["body"],
+        new: &["parts"],
+        writes: true,
+        up: same,
+        down: same,
+    }];
+    let row = json!({"body": "a", "parts": null});
+    assert_eq!(read(&change, row), Err(Unfit::BothShapes));
+}
+
+#[test]
+fn a_panic_is_that_rows_alone() {
+    fn broken(_: Value) -> Option<Value> {
+        panic!("a test's")
+    }
+    let change = [Change {
+        to: 2,
+        old: &["body"],
+        new: &["parts"],
+        writes: true,
+        up: broken,
+        down: broken,
+    }];
+    let row = json!({"body": "a"});
+    assert_eq!(read(&change, row), Err(Unfit::NotConverted));
+}
