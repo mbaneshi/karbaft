@@ -12,8 +12,8 @@
 
 use crate::messages::{location_tz, queue_reminder, reminder_note};
 use crate::occupancy::db_time;
-use crate::own::parts;
 use crate::schedule::{self, REMINDED};
+use crate::sql::due::{to_remind, wants_a_job};
 use crate::switches::Effective;
 use chrono::{DateTime, Duration, NaiveDate, Timelike, Utc};
 use karb_core::sdk::{
@@ -26,7 +26,9 @@ use serde::{Deserialize, Serialize};
 /// Rows handled per run; the rest wait for the next run.
 const BATCH: u32 = 500;
 /// Bookings the hourly pass checks for a missing job per run, nearest first.
-const BACKFILL: usize = 5_000;
+const BACKFILL: u32 = 5_000;
+/// How many of them one write looks at.
+const AT_ONCE: usize = 100;
 
 /// One row per local day on which the "slots running short" alert went out,
 /// so it goes out once a day, not every five minutes.
@@ -70,78 +72,73 @@ impl Command for RunDue {
     async fn execute(&self, ctx: &Ctx, _input: RunDueInput) -> Result<RunDueOut, CommandError> {
         let now = ctx.clock.now();
         let now_db = db_time(now);
-        let mut tx = self.db.write(Self::NAME).await?;
 
-        // 1. Lapsed holds → expired (the update hook frees the cells).
-        let lapsed = Find::all()
+        // Who has to be looked at is read before the write is opened, so that
+        // nobody else waits for it. By then a booking may have changed: each
+        // is read again inside the write and checked again. What became due in
+        // between is for the next pass.
+        let mut read = self.db.read().await?;
+        let over = Find::all()
             .eq("status", "held")
             .le("hold_expires_at", now_db.as_str())
             .order_by("id")
             .limit(BATCH);
-        let held = tx.records().find("booking", &lapsed).await?;
-        let mut expired = 0;
-        for row in held {
-            let (id, data, version) = versioned(row)?;
-            expire_one(&mut tx, ctx, &id, data, version).await?;
-            expired += 1;
-        }
+        let over = read.records().find("booking", &over).await?;
+        // On a date that is tomorrow somewhere near UTC.
+        let day = |n| (now.date_naive() + Duration::days(n)).to_string();
+        let near = to_remind(&mut read, &now_db, [day(0), day(2)], BATCH).await?;
+        let wanting = wants_a_job(&mut read, &now_db, BACKFILL).await?;
+        drop(read);
 
-        // 2. Reminders. Candidates: not yet reminded, still ahead, and on a
-        // date that is tomorrow somewhere near UTC; each is then checked in
-        // its location's own timezone.
-        let utc_today = now.date_naive();
-        let (lo, hi) = (utc_today, utc_today + Duration::days(2));
-        let near = Find::all()
-            .gt("start_at", now_db.as_str())
-            .ge("local_date", lo.format("%Y-%m-%d").to_string())
-            .le("local_date", hi.format("%Y-%m-%d").to_string())
-            .order_by("id");
-        let due = tx.records().find("booking", &near).await?;
+        let mut tx = self.db.write(Self::NAME).await?;
+        // 1. Lapsed holds → expired (the update hook frees the cells).
+        let mut expired = 0;
+        for id in over.iter().filter_map(|row| row["id"].as_str()) {
+            if let Some((data, version)) = load(&mut tx, id).await?
+                && lapsed(&data, &now_db)
+            {
+                expire_one(&mut tx, ctx, id, data, version).await?;
+                expired += 1;
+            }
+        }
+        // 2. Reminders, each checked in its location's own timezone.
         let mut reminded = 0;
-        for row in due.into_iter().filter(unreminded).take(BATCH as usize) {
-            let (id, data, version) = versioned(row)?;
-            if remind_one(&mut tx, ctx, now, &id, data, version).await? {
+        for id in &near {
+            if let Some((data, version)) = load(&mut tx, id).await?
+                && remind_one(&mut tx, ctx, now, id, data, version).await?
+            {
                 reminded += 1;
             }
         }
-        // 3. Backfill: every booking that still wants a job gets one, at
-        // whatever hour this pass runs (a reminder is sent by its own job at
-        // its own time); then the records of finished keys go.
-        let holds = Find::all()
-            .eq("status", "held")
-            .gt("hold_expires_at", now_db.as_str());
-        let mut live = tx.records().find("booking", &holds).await?;
-        let ahead = Find::all().gt("start_at", now_db.as_str());
-        let ahead = tx.records().find("booking", &ahead).await?;
-        live.extend(ahead.into_iter().filter(unreminded));
-        live.sort_by_cached_key(|r| {
-            let text = |v: &Value| v.as_str().map(str::to_owned);
-            (text(&r["data"]["start_at"]), text(&r["id"]))
-        });
-        live.truncate(BACKFILL);
-        let mut scheduled = false;
-        for row in live {
-            let (id, data) = parts(row)?;
-            scheduled |= schedule::sync(tx.conn(), ctx, &id, &data)
-                .await
-                .map_err(other)?;
-        }
-        let forgot = schedule::forget(tx.conn(), &now_db).await.map_err(other)?;
-        if scheduled || forgot > 0 {
-            tx.audit(
-                ctx,
-                karb_core::sdk::Audit {
-                    entity_type: "booking_jobs",
-                    entity_id: "daily",
-                    event: "booking_jobs.synced",
-                    changed: &["jobs"],
-                },
-            )
-            .await?;
-        }
         // Kept here as well: the alert goes out at most once a local day.
         let slot_alerts = low_slots(&mut tx, ctx, now).await?;
+        let forgot = schedule::forget(tx.conn(), &now_db).await.map_err(other)?;
+        if forgot > 0 {
+            synced(&mut tx, ctx).await?;
+        }
         tx.commit().await?;
+
+        // 3. Backfill: every booking that still wants a job gets one, at
+        // whatever hour this pass runs (a reminder is sent by its own job at
+        // its own time). In small writes: there may be thousands to look at,
+        // and somebody who books meanwhile gets their turn in between.
+        for some in wanting.chunks(AT_ONCE) {
+            let mut tx = self.db.write(Self::NAME).await?;
+            let mut scheduled = false;
+            for id in some {
+                if let Some((data, _)) = load(&mut tx, id).await?
+                    && still_wants_a_job(&data, &now_db)
+                {
+                    scheduled |= schedule::sync(tx.conn(), ctx, id, &data)
+                        .await
+                        .map_err(other)?;
+                }
+            }
+            if scheduled {
+                synced(&mut tx, ctx).await?;
+            }
+            tx.commit().await?;
+        }
         Ok(RunDueOut {
             expired,
             reminded,
@@ -150,18 +147,40 @@ impl Command for RunDue {
     }
 }
 
-/// A found booking's id, data and version.
-fn versioned(row: Value) -> Result<(String, Value, i64), CommandError> {
-    let version = row["version"].as_i64().unwrap_or_default();
-    let (id, data) = parts(row)?;
-    Ok((id, data, version))
+/// Logs that the bookings' own jobs were brought in line.
+async fn synced(tx: &mut Tx, ctx: &Ctx) -> Result<(), CommandError> {
+    let what = karb_core::sdk::Audit {
+        entity_type: "booking_jobs",
+        entity_id: "daily",
+        event: "booking_jobs.synced",
+        changed: &["jobs"],
+    };
+    tx.audit(ctx, what).await
 }
 
-/// Whether a found booking may still want its reminder.
-fn unreminded(row: &Value) -> bool {
-    let b = &row["data"];
-    let status = b["status"].as_str();
-    status.is_some_and(|s| REMINDED.contains(&s)) && b["reminded_at"].is_null()
+/// Whether `at` in a booking's data is after `now`; texts of one form.
+fn after(at: &Value, now: &str) -> bool {
+    at.as_str().is_some_and(|at| at > now)
+}
+
+/// A hold whose time is over at `now`.
+fn lapsed(data: &Value, now: &str) -> bool {
+    let until = data["hold_expires_at"].as_str();
+    data["status"] == "held" && until.is_some_and(|until| until <= now)
+}
+
+/// Whether the booking wants a job at `now`: a hold its end, a booking its
+/// reminder.
+fn still_wants_a_job(data: &Value, now: &str) -> bool {
+    match data["status"].as_str() {
+        Some("held") => after(&data["hold_expires_at"], now),
+        Some(status) => {
+            REMINDED.contains(&status)
+                && data["reminded_at"].is_null()
+                && after(&data["start_at"], now)
+        }
+        None => false,
+    }
 }
 
 /// Sets a lapsed hold to `expired` and drops its code (the update hook frees
@@ -223,9 +242,7 @@ async fn remind_one(
         .as_str()
         .is_some_and(|s| REMINDED.contains(&s))
         || !data["reminded_at"].is_null()
-        || !data["start_at"]
-            .as_str()
-            .is_some_and(|t| t > now_db.as_str())
+        || !after(&data["start_at"], &now_db)
     {
         return Ok(false);
     }
@@ -296,10 +313,7 @@ impl Command for HoldExpire {
         let Some((data, version)) = load(&mut tx, input.booking.trim()).await? else {
             return Ok(HoldExpired { expired: false });
         };
-        let lapsed = data["status"].as_str() == Some("held")
-            && data["hold_expires_at"]
-                .as_str()
-                .is_some_and(|t| t <= now_db.as_str());
+        let lapsed = lapsed(&data, &now_db);
         if lapsed {
             expire_one(&mut tx, ctx, input.booking.trim(), data, version).await?;
         }
