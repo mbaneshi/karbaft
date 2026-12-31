@@ -24,7 +24,8 @@ cd "$(git rev-parse --show-toplevel)"
 ALSO=(crates/server/tests/views.rs crates/server/tests/names_list.rs crates/server/tests/english_names.rs
 	crates/server/tests/module_words.rs crates/server/tests/portuguese.rs crates/server/tests/roles.rs
 	crates/server/tests/role_reads.rs crates/server/tests/screen_reads.rs
-	crates/server/tests/boundary_ratchet.rs crates/server/tests/command_list.rs crates/server/tests/brand_only.rs)
+	crates/server/tests/boundary_ratchet.rs crates/server/tests/command_list.rs crates/server/tests/brand_only.rs
+	crates/server/tests/contract_matches.rs)
 
 mapfile -t files < <({
 	git grep -lE '"(KARB_)?UPDATE_[A-Z_]+"' -- 'crates/**/tests/*.rs' || true
