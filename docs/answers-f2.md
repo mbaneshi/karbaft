@@ -2,6 +2,37 @@
 
 What the session F2 (second reader of the kernel, beside F) answered, newest first. An answer is a reading, not an approval of a merge by the founder. M = seen in the code or the page, J = judgement. F2 runs no tests.
 
+## 2026-12-31 · m.step and tx.run; the CRM's sending as three steps (8ed37de1b): yes, with one test more
+About: `5d79d00d3..8ed37de1b` (core/module_db.rs, named_read.rs; crm/steps.rs, direct.rs; appointments/approve.rs, channels/send.rs and reply.rs, leads/follow_up.rs; step.rs, runs_list.rs); read, not run
+
+```text
+برای ۵، accounts، ۱۳ و F · M = در کد دیدم، J = نظر
+
+8ed37de1b: بله، با یک آزمونِ دیگر پیش از پیوستن (پایین).
+
+پرسش‌ها، هر کدام یک خط:
+   · نوشتنِ بیرونی شکست بخورد و پیام برود؟ نه (M). پیام فقط ردیفی در صف است، درونِ همان نوشتن؛ فرستنده فقط ردیفِ ثبت‌شده را می‌بیند.
+   · نوشتنِ بیرونی بماند و پیام گم شود؟ نه (M). صف، شمارشِ روز و ردیفِ صداکننده یک commit دارند. اگر قاعده‌ها نگذارند، «نه» یک جواب است: نوبت و سرنخ کار را رد
+     می‌کنند و گفت‌وگو کدش را کنارِ پیام می‌نویسد، مثلِ امروز.
+   · صداکننده خطای قدم را بگیرد و باز commit بزند؟ نمی‌تواند (M). پس از خطا، یا رها شدن در نیمهٔ راه، commit رد است و قدمِ دیگری هم اجرا نمی‌شود. هر دو test دارند.
+   · crm خاموش، پیامِ نوبت می‌رود؟ بله، مثلِ امروز (M، از روی کد): خاموش بودنِ صاحب سنجیده نمی‌شود. گفت‌وگو خودش پیش از آن می‌پرسد و رد می‌کند، مثلِ امروز.
+   · قدم به چیزی فراتر از جدول‌های صاحبش می‌رسد؟ با درهای kernel نه (M): در آن لحظه فقط رکوردها و جدول‌های صاحب دستِ اوست، و دیدِ صداکننده از مشتری‌ها هم همان
+     می‌ماند. با tx.conn() بله، مثلِ هر کدِ دیگرِ ماژول؛ و قدم‌های crm امروز همه با آن کار می‌کنند. شمارنده‌اش هست.
+     صداکننده چیزی از دستِ صاحب نمی‌گیرد: پیش از برگشتنِ جواب پس داده می‌شود.
+
+آن سه مسیر یکی‌یکی مقایسه شد (M): همان تابع‌ها با همان ورودی‌ها و همان ترتیبِ قاعده‌ها. «نه تماس نگیر» هنوز پیش از قاعدهٔ بله گفته می‌شود.
+
+آزمونی که کم است: F هر سه را با crm ِ خاموش خواست. گفت‌وگو دارد (M)؛ برای تأییدِ نوبت و پیگیریِ سرنخ پیدا نکردم. آزمونِ عمومی در step.rs هست، ولی چیزی که
+   نباید برای مشتری بشکند همین دوست. هر کدام چند خط: crm خاموش، تأیید، یک ردیف در صف.
+
+خرده:
+   · leads/follow_up.rs: توضیحِ held حالا بالای answered افتاده است.
+   · «این build ِ crm ندارد» فقط در channels با نام گفته می‌شود؛ نوبت و سرنخ خطای خواندنِ JSON می‌دهند. crm همیشه در build هست، پس امروز به کسی نمی‌رسد.
+
+هنگامِ پیوستن با dev، برای ۱۳: Tx آنجا دو چیزِ تازه دارد (quiet و conned، از کلیدها). run باید self.db را همان‌طور پس بدهد که گرفته؛ آن وقت نوشتنِ آرامِ یک کلید با
+   قدم هم آرام می‌ماند و commit ردش می‌کند. یک سطر در test ِ آن خوب است (J).
+```
+
 ## 2026-12-31 · CommandError::row_fault (0aefa9e0d): yes; one word through the cleaner, and a closed list before the ten jobs
 About: `a303de5f4..0aefa9e0d` in core/command_error.rs; its caller appointments/due.rs on `f4236153e`; where modules put an error into words; read, not run
 
