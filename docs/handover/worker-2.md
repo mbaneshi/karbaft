@@ -2,6 +2,16 @@
 
 Newest first. Read by session 5. Its place is `claude/door-asks`; it stands here until the window (`claude/door-asks-window`) has been taken in there without a merge commit.
 
+## 31 December 2026, 17:29 UTC
+
+**The door is on dev again: `claude/door-asks` `4dcc23c03` (#1550), pushed with the founder's word, no force.** dev 63894ae23 and 11272c829 are merged in; the eleven conflicts are settled with both sides kept. Green on this head: clippy on the workspace; 19 of the server's test programs (229), karb-core whole (1,357), modules, views and tree (341), the dashboard whole (2,426), boundary-check and boundary-rises. On the first of the two merges also `kernel_invariants` k1 (18). **Not run:** the other k-parts, the rest of the server's tests, the 22 parts, a second session.
+
+- **For F, one new lasting name: `Commands::may_apply(ctx, name)`.** dev's one-transaction "switch off" asked `Commands::authorize` from the server. The door had closed that, because it hands out the command itself, which could be run without asking the person. `may_apply` says only whether, and refuses a command that would have asked; a test in `door_asks.rs` holds it.
+- **The assistant's frozen offers** changed in one entry, `view-grid`, which this branch narrows on purpose.
+- Counters: SDK_NAMES 117 -> 119 and Dashboard views 3,611 -> 3,653, both declared by this branch before, now on dev's numbers.
+
+**C1 and C2 are in dev with `train/fix-1`.** #1609 still stands open, because its base is `claude/reference-index`; nothing in it is missing from dev.
+
 ## 31 December 2026, 16:22 UTC
 
 **FD-137 to FD-143 are pushed, with the founder's word: `docs/fd-137-143`, `1cc7e5dae`, draft #1613.** F's sentences are in it. It goes in with `m.step` or after it (`WAYS_TO_REGISTER` is 20 on dev).
