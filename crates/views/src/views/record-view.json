@@ -1,0 +1,52 @@
+{
+  "type": "record-view",
+  "label": "نمای رکورد",
+  "hint": "",
+  "description": "One record of the type and key its bind names: the record's form with save and delete, and its version history. What is drawn follows the viewer's rights: without the right to change it the form cannot be saved, and only its text is shown where its module may only be read. Without a key in the bind it creates a new record. keep: a record that must stay, like a site's one settings record, has no delete button. offText: what to say instead when the record type's module is switched off.",
+  "group": "patterns",
+  "schema": {
+    "type": "object",
+    "x-order": [
+      "keep",
+      "offText"
+    ],
+    "required": [],
+    "additionalProperties": false,
+    "properties": {
+      "keep": {
+        "type": "boolean",
+        "x-label": "بدون حذف"
+      },
+      "offText": {
+        "type": "string",
+        "x-label": "متن وقتی این بخش خاموش است"
+      }
+    }
+  },
+  "variants": [
+    {
+      "id": "record",
+      "label": "رکورد",
+      "hint": "",
+      "description": ""
+    }
+  ],
+  "accepts": "nothing",
+  "reads": "records",
+  "fixtures": [
+    {
+      "id": "one-request",
+      "label": "یک درخواست",
+      "node": {
+        "id": "one",
+        "type": "record-view",
+        "bind": {
+          "from": "entities.row",
+          "where": {
+            "type": "shop_request"
+          }
+        }
+      }
+    }
+  ]
+}

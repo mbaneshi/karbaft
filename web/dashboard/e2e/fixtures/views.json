@@ -126,6 +126,38 @@
     },
     {
       "fields": [
+        "id",
+        "version",
+        "updated_at"
+      ],
+      "filters": [
+        "type",
+        "q"
+      ],
+      "label": "رکوردهای یک نوع",
+      "name": "entities.list",
+      "permission": "<type>:read",
+      "route": "GET /v1/entities/{type}",
+      "shape": "records"
+    },
+    {
+      "fields": [
+        "id",
+        "version",
+        "updated_at"
+      ],
+      "filters": [
+        "type",
+        "key"
+      ],
+      "label": "یک رکورد",
+      "name": "entities.row",
+      "permission": "<type>:read",
+      "route": "GET /v1/entities/{type}/{id}",
+      "shape": "records"
+    },
+    {
+      "fields": [
         "entries",
         "count"
       ],
@@ -408,7 +440,8 @@
       "version": 1
     },
     {
-      "description": "Rows of one table with sorting, typed filters, column choice, masked cells and keyset paging.",
+      "accepts": "actions",
+      "description": "Rows of one table with sorting, typed filters, column choice, masked cells and keyset paging. It holds view-action buttons only.",
       "fixtures": [
         {
           "id": "leads",
@@ -487,15 +520,84 @@
       "kind": "view",
       "label": "جدول داده",
       "reads": {
-        "source": "daftar.browse"
+        "source": "records"
       },
       "region": "dashboard",
       "schema": {
         "additionalProperties": false,
         "properties": {
+          "columns": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "additionalProperties": false,
+                  "properties": {
+                    "field": {
+                      "type": "string",
+                      "x-label": "نام خانه"
+                    },
+                    "label": {
+                      "pattern": "^text:[A-Za-z0-9_.]+$",
+                      "type": "string",
+                      "x-label": "عنوان ستون"
+                    }
+                  },
+                  "required": [
+                    "field",
+                    "label"
+                  ],
+                  "type": "object"
+                }
+              ]
+            },
+            "type": "array",
+            "x-description": "For a screen document that binds entities.list with bind.where.type: the record fields to show, in this order; updated_at is the last change. Each is a field of the record type, by name or as {field, label}; a label is a text: key, and without one the field's own label heads the column. Each value is written by its field's schema. A name that is no field is an error. A phone, a long text, a list or a nested value starts closed unless named; other fields not named start closed too, and the column menu, when tools is on, shows them.",
+            "x-label": "ستون‌ها، به همین ترتیب"
+          },
+          "emptyIcon": {
+            "default": "table",
+            "enum": [
+              "table",
+              "folder",
+              "map-pin",
+              "envelope"
+            ],
+            "type": "string",
+            "x-description": "The sign over the empty words.",
+            "x-label": "نشانهٔ فهرست خالی",
+            "x-labels": [
+              "جدول",
+              "پوشه",
+              "نشانی",
+              "نامه"
+            ]
+          },
+          "emptyText": {
+            "type": "string",
+            "x-description": "Sentence under that heading; left out for someone who may not write.",
+            "x-label": "متن فهرست خالی"
+          },
+          "emptyTitle": {
+            "type": "string",
+            "x-description": "Heading shown when there are no rows.",
+            "x-label": "عنوان فهرست خالی"
+          },
+          "filter": {
+            "type": "string",
+            "x-description": "For a screen document that binds entities.list: the name of one record field with a list of choices, or a yes/no with its two words. A choice box over the table, all first; the choice stays in the address. Any other field is an error.",
+            "x-label": "پالایش با یک خانه"
+          },
           "label": {
             "type": "string",
             "x-label": "نام جدول"
+          },
+          "offText": {
+            "type": "string",
+            "x-description": "Shown in place of the table when the record type's module is switched off.",
+            "x-label": "متن وقتی این بخش خاموش است"
           },
           "pageSize": {
             "default": 50,
@@ -503,6 +605,12 @@
             "minimum": 1,
             "type": "integer",
             "x-label": "ردیف در هر صفحه"
+          },
+          "search": {
+            "default": false,
+            "type": "boolean",
+            "x-description": "For a screen document: a search field over the table, sent as the read's q. entities.list searches the record's title only, daftar.browse all visible text. Not together with bind.where.q, and not on a read without q.",
+            "x-label": "خانهٔ جست‌وجو"
           },
           "selectable": {
             "default": false,
@@ -523,7 +631,14 @@
           "label",
           "pageSize",
           "selectable",
-          "tools"
+          "tools",
+          "columns",
+          "emptyTitle",
+          "emptyText",
+          "emptyIcon",
+          "offText",
+          "search",
+          "filter"
         ]
       },
       "slots": [],
@@ -775,7 +890,7 @@
       "kind": "view",
       "label": "فرم موجودیت",
       "reads": {
-        "source": "daftar.row"
+        "source": "records"
       },
       "region": "dashboard",
       "schema": {
@@ -1730,7 +1845,7 @@
       "kind": "view",
       "label": "فهرست و جزئیات",
       "reads": {
-        "source": "daftar.browse"
+        "source": "records"
       },
       "region": "dashboard",
       "schema": {
@@ -1787,6 +1902,65 @@
           "hint": "",
           "id": "with-reveal",
           "label": "با نمایش پوشیده‌ها"
+        }
+      ],
+      "version": 1
+    },
+    {
+      "description": "One record of the type and key its bind names: the record's form with save and delete, and its version history. What is drawn follows the viewer's rights: without the right to change it the form cannot be saved, and only its text is shown where its module may only be read. Without a key in the bind it creates a new record. keep: a record that must stay, like a site's one settings record, has no delete button. offText: what to say instead when the record type's module is switched off.",
+      "fixtures": [
+        {
+          "id": "one-request",
+          "label": "یک درخواست",
+          "node": {
+            "bind": {
+              "from": "entities.row",
+              "where": {
+                "type": "shop_request"
+              }
+            },
+            "id": "one",
+            "props": null,
+            "type": "record-view"
+          }
+        }
+      ],
+      "group": "patterns",
+      "hint": "",
+      "icon": null,
+      "kind": "view",
+      "label": "نمای رکورد",
+      "reads": {
+        "source": "records"
+      },
+      "region": "dashboard",
+      "schema": {
+        "additionalProperties": false,
+        "properties": {
+          "keep": {
+            "type": "boolean",
+            "x-label": "بدون حذف"
+          },
+          "offText": {
+            "type": "string",
+            "x-label": "متن وقتی این بخش خاموش است"
+          }
+        },
+        "required": [],
+        "type": "object",
+        "x-order": [
+          "keep",
+          "offText"
+        ]
+      },
+      "slots": [],
+      "type": "record-view",
+      "variants": [
+        {
+          "description": "",
+          "hint": "",
+          "id": "record",
+          "label": "رکورد"
         }
       ],
       "version": 1
@@ -2742,6 +2916,99 @@
       "version": 1
     },
     {
+      "description": "A button that goes to a page of this dashboard: in the head of a page, or on each row of a table, where {{item.id}} is the row's. Its `href` is an address of this dashboard. Held by a data-table, `{{item.id}}` at the end of the address puts it on every row as that row's button; without it, it is the first button of an empty list. An address ending in /new must name the right it needs in `may`. In a head, look \"link\" draws it as a quiet link instead of a button: the way back to the list a record came from.",
+      "fixtures": [
+        {
+          "id": "new",
+          "label": "دکمهٔ تازه",
+          "node": {
+            "id": "new",
+            "props": {
+              "href": "/shop/categories/new",
+              "icon": "plus",
+              "label": "دستهٔ تازه",
+              "may": "shop_category:write"
+            },
+            "type": "view-action"
+          }
+        }
+      ],
+      "group": "layout",
+      "hint": "",
+      "icon": null,
+      "kind": "view",
+      "label": "دکمه",
+      "region": "dashboard",
+      "schema": {
+        "additionalProperties": false,
+        "properties": {
+          "href": {
+            "pattern": "^(/[a-z0-9_-]+)+(/\\{\\{item\\.id\\}\\})?$",
+            "type": "string",
+            "x-label": "نشانی"
+          },
+          "icon": {
+            "enum": [
+              "plus",
+              "pencil",
+              "chevron-end"
+            ],
+            "type": "string",
+            "x-label": "نشانه",
+            "x-labels": [
+              "افزودن",
+              "ویرایش",
+              "باز کردن"
+            ]
+          },
+          "label": {
+            "type": "string",
+            "x-label": "نوشته"
+          },
+          "look": {
+            "enum": [
+              "button",
+              "link"
+            ],
+            "type": "string",
+            "x-label": "شکل",
+            "x-labels": [
+              "دکمه",
+              "پیوند"
+            ]
+          },
+          "may": {
+            "pattern": "^[a-z_]+:[a-z_]+$",
+            "type": "string",
+            "x-label": "دسترسی لازم"
+          }
+        },
+        "required": [
+          "label",
+          "href"
+        ],
+        "type": "object",
+        "x-order": [
+          "label",
+          "href",
+          "may",
+          "icon",
+          "look"
+        ]
+      },
+      "slots": [],
+      "type": "view-action",
+      "variants": [
+        {
+          "description": "",
+          "hint": "",
+          "id": "action",
+          "label": "دکمه"
+        }
+      ],
+      "version": 1
+    },
+    {
       "description": "A short note under a screen's content, in small muted text.",
       "fixtures": [
         {
@@ -2906,6 +3173,77 @@
           "hint": "",
           "id": "grid",
           "label": "شبکه"
+        }
+      ],
+      "version": 1
+    },
+    {
+      "accepts": "actions",
+      "description": "The page's title, its one line of description and the buttons beside them. The first view of a screen, and its only h1. On a record's page bind it to `entities.row`, as the record below is bound: the record's own title then replaces the title, which stays for a record with no name, a new one, or one that cannot be read. Over a record, without a description, the line under the title is the record type's name.",
+      "fixtures": [
+        {
+          "id": "with-action",
+          "label": "عنوان و دکمه",
+          "node": {
+            "children": [
+              {
+                "id": "new",
+                "props": {
+                  "href": "/shop/categories/new",
+                  "icon": "plus",
+                  "label": "دستهٔ تازه",
+                  "may": "shop_category:write"
+                },
+                "type": "view-action"
+              }
+            ],
+            "id": "with-action",
+            "props": {
+              "description": "کالاها را دسته‌بندی کنید.",
+              "title": "دسته‌های کالا"
+            },
+            "type": "view-head"
+          }
+        }
+      ],
+      "group": "layout",
+      "hint": "",
+      "icon": null,
+      "kind": "view",
+      "label": "سرصفحه",
+      "reads": {
+        "source": "entities.row"
+      },
+      "region": "dashboard",
+      "schema": {
+        "additionalProperties": false,
+        "properties": {
+          "description": {
+            "type": "string",
+            "x-label": "توضیح"
+          },
+          "title": {
+            "type": "string",
+            "x-label": "عنوان"
+          }
+        },
+        "required": [
+          "title"
+        ],
+        "type": "object",
+        "x-order": [
+          "title",
+          "description"
+        ]
+      },
+      "slots": [],
+      "type": "view-head",
+      "variants": [
+        {
+          "description": "",
+          "hint": "",
+          "id": "head",
+          "label": "سرصفحه"
         }
       ],
       "version": 1

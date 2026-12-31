@@ -125,7 +125,7 @@ async fn the_views_route_lists_every_view_as_a_definition() {
     let t = setup().await;
     let body = t.json("/v1/views").await;
     let views = body["views"].as_array().unwrap();
-    assert_eq!(views.len(), 18);
+    assert_eq!(views.len(), 21);
     let types: Vec<&str> = views.iter().map(|v| v["type"].as_str().unwrap()).collect();
     let mut sorted = types.clone();
     sorted.sort();
@@ -154,6 +154,8 @@ async fn the_views_route_lists_every_view_as_a_definition() {
             "crm.sales_numbers",
             "daftar.browse",
             "daftar.row",
+            "entities.list",
+            "entities.row",
             "fleet.requests",
             "fleet.status",
             "inbox.waiting",
@@ -341,7 +343,7 @@ fn boots_at_the_same_moment_register_each_view_once() {
             });
         }
     });
-    assert_eq!(karb_core::view::views_json().len(), 18);
+    assert_eq!(karb_core::view::views_json().len(), 21);
 }
 
 #[tokio::test]
@@ -361,5 +363,43 @@ async fn the_dashboard_copy_of_the_views_is_current() {
     assert!(
         on_disk == text,
         "web/dashboard/e2e/fixtures/views.json is not current: run UPDATE_FIXTURES=1 cargo test -p karb-server --test views"
+    );
+}
+
+/// The browser tests draw the shop from `e2e/fixtures/shop.json`: each type's
+/// schema as the site serves it today, not as somebody copied it once.
+#[tokio::test]
+async fn the_dashboard_copy_of_the_shop_schemas_is_current() {
+    let t = setup().await;
+    let served = t.json("/v1/modules").await;
+    let shop = served
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|m| m["id"] == "shop")
+        .expect("the shop module");
+    let path =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../web/dashboard/e2e/fixtures/shop.json");
+    let on_disk: serde_json::Map<String, Value> =
+        serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+    let now: serde_json::Map<String, Value> = on_disk
+        .keys()
+        .map(|kind| {
+            let entity = shop["entities"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|e| e["type"] == *kind)
+                .unwrap_or_else(|| panic!("the shop has no {kind}"));
+            (kind.clone(), entity["schema"].clone())
+        })
+        .collect();
+    if std::env::var_os("UPDATE_FIXTURES").is_some() {
+        std::fs::write(&path, serde_json::to_string_pretty(&now).unwrap() + "\n").unwrap();
+        return;
+    }
+    assert!(
+        on_disk == now,
+        "web/dashboard/e2e/fixtures/shop.json is not current: run UPDATE_FIXTURES=1 cargo test -p karb-server --test views"
     );
 }
