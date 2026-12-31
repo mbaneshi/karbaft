@@ -8,9 +8,9 @@
 >
 > **One rule in one script for the makers' runs by use?** `scripts/there-and-back` (old program against new) has two targets already. For the rest there is no such script: every session builds with plain cargo in its own folder, and on the founder's Mac one shared target is even meant (that is why `mac-check` touches). So the rule in NOW.md is enough: *two folders to be compared: two targets; and the program is started right after its own build.*
 >
-> ## Batch 3 (#1572): the head is 5d26c9c44, tree dbb045da (07:48 UTC). ALL SIX: break off b9924595d and start again
+> ## Batch 3 (#1572): the head is 5d26c9c44, tree dbb045da (07:48 UTC). the older head is dropped
 >
-> `13`'s last push came while I asked for none. Its pieces on b9924595d were two minutes old, so it is cheaper to break them off than to end them (publish the reason "train/3 has a new head"; free the claim). Only the release note differs. **From here the head is LOCKED by the founder's rule: nothing but a red's repair.** `dev` d6297c308 stands still. Then #1573 on it.
+> `13`'s last push came while I asked for none. Its pieces on b9924595d were two minutes old, so it is cheaper to break them off than to end them **and the queue does that by itself: it stops a piece whose train has a new head, publishes the reason and takes the new one. Nobody has to do anything.** Only the release note differs. **From here the head is LOCKED by the founder's rule: nothing but a red's repair.** `dev` d6297c308 stands still. Then #1573 on it.
 >
 > The exception in `brand_only.rs` (one named line, until batch 4) is read and accepted by `G` (b0d37b09e).
 >
