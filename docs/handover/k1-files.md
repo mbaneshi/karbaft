@@ -68,3 +68,5 @@ The server keeps the addresses, the rights, the words of a refusal and the heade
 **For 13, a red of batch 4 itself:** `boundary_ratchet`, `l4_module_id_literals_in_server`, is red at `6d53c27a1`: the number fell to 31 and the list was not lowered (`api/commands.rs` 1 -> 0, `api/mod.rs` 7 -> 6). Those files and the list are the same here as there; I did not touch them.
 
 **Next:** the rest needs doors: an answer from a stored file, `db.files()`, a customer beside a person at one address, and the upload's own limits.
+
+**`F2`'s wish on this step (`3bb521ea2`, part C):** what a dashboard user sees is a struct with two named fields now, `Sees { site_only, every_chat }`, so that a swap can't compile unseen. `storage_api`, `end_users`, `chat_documents` again: 70 passed.
