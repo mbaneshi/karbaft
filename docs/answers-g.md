@@ -4,6 +4,86 @@ What the session G answered, newest first. G reads everything outside the kernel
 reading, not the founder's approval of a merge. M = seen in the code, J = judgement, ~ = a guess. G runs nothing: what only a run can
 show is said. Older answers below are shortened to what a maker still needs.
 
+## 2026-12-31 · Batch 2: cell-spec's repair is not pushed; a tried one is ready. The views move: yes
+
+About: `/v1/reads/{name}` in `role_reads.rs` and `roles.rs` on `train/2` · `3ba35458d` · for 13 and cell-spec first, then 5, contract-file
+
+اجرا کردم: `scripts/ci-test` در یک کپیِ دورریختنی، روی `3ba35458d` (یعنی `206476e48` با جابه‌جاییِ نماها).
+
+### 1 · The two permission lists: the repair exists on another branch
+
+روی `claude/dashboard-sales-numbers` هنوز چیزی نیست (`1762e8a69`). ولی `f0a2818f8` روی `claude/record-reads` همین دو فایل را درست کرده، و تستِ سرخِ `views.rs` را هم.
+
+| | امروز | با سه فایلِ `f0a2818f8` و تستِ پایین |
+|---|---|---|
+| `roles` | ۴ سرخ | سبز |
+| `role_reads` | ۲ سرخ | سبز |
+| `views` و `views_frozen` | ۱ سرخ | سبز |
+
+```bash
+git show f0a2818f8 -- crates/server/tests/role_reads.rs crates/server/tests/roles.rs crates/server/tests/views.rs | git apply --3way
+```
+
+**آیا چیزی شل شده؟ نه (M).** خودِ مسیر از قبل حق را می‌پرسید؛ فقط فهرست‌ها آن را نمی‌شناختند. منشی عددهای فروش را می‌بیند، چون `crm_opportunity:read` دارد. پولِ
+وصول‌شده هم در آن‌هاست، ولی فهرستِ پرداخت‌ها از قبل با همین حق باز بود (`payments.rs:245`)، پس چیزِ تازه‌ای نمی‌بیند. نویسنده، مسئولِ سفارش و کسی که حقی ندارد 403 می‌گیرند.
+
+**آیا هر خواندنِ اعلام‌شده پرسیده می‌شود؟ در `f0a2818f8` نه:** دو نام با دست نوشته شده‌اند و خواندنِ سومِ یک ماژول بی‌صدا رد می‌شود. این تست هر خواندنِ
+اعلام‌شده را با هر حق امتحان می‌کند: فقط حقِ خودش 200، بقیه 403. امتحانش کردم، سبز است. پیش از `the_named_permission_alone_opens_a_closed_read` بیاید:
+
+```rust
+/// Every read a module declares for the dashboard, not only those in [`ASKS`]:
+/// a new one is asked here from its first day.
+#[tokio::test]
+async fn every_module_read_opens_to_its_own_permission_alone() {
+    let site = Site::new().await;
+    let declared: Vec<Value> = karb_core::view::reads_json()
+        .into_iter()
+        .filter(|r| r["route"] == "GET /v1/reads/{name}")
+        .collect();
+    assert!(declared.len() >= 2, "{declared:?}");
+    let rights: Vec<&str> = declared
+        .iter()
+        .map(|r| r["permission"].as_str().unwrap())
+        .collect();
+    let holder = site.person("probe", &[]).await;
+    for read in &declared {
+        let (name, own) = (read["name"].as_str().unwrap(), &read["permission"]);
+        for right in rights.iter().copied().chain(["nothing:read"]) {
+            sqlx::query("UPDATE roles SET perms = ?1 WHERE name = 'probe'")
+                .bind(serde_json::to_string(&[right]).unwrap())
+                .execute(&site.state.pool)
+                .await
+                .unwrap();
+            let (got, _) = site.read(&format!("/reads/{name}"), &holder).await;
+            let want = if own == right {
+                StatusCode::OK
+            } else {
+                StatusCode::FORBIDDEN
+            };
+            assert_eq!(got, want, "{name} with {right}");
+        }
+    }
+}
+```
+
+**تعمیرِ قبلیِ من برای `views.json` را کنار بگذارید.** راهِ `f0a2818f8` بهتر است: کپی فقط خواندن‌های خودِ server را نگه می‌دارد. با آن کپی عوض نمی‌شود و
+`views_frozen.rs` هم سرخ نمی‌شود؛ بندِ ۱ِ من دربارهٔ آن تست هم بسته است.
+
+کوچک: دو برچسبِ فروش انگلیسی دارند ولی پرتغالی نه. هیچ تستی سرخ نمی‌شود؛ `f0a2818f8` آن را هم دارد.
+
+### 2 · The views move (`3ba35458d`): yes
+
+- **اسکریپت همان کامیت را می‌سازد:** روی پدرش اجرا کردم و با `3ba35458d` هیچ فرقی نداشت.
+- **فایلی که جابه‌جایی نیست، `server/src/module_reads.rs`:** کلمه‌به‌کلمه همان تابع و همان ثابت است (M). جایش هم درست است: کارش پرسیدن از ماژول‌های سایتِ روشن است، و
+  این‌طور `karb-views` فقط `core::view` را می‌بیند.
+- ردیفِ خودش در `LEAVES.md` با سقف، نه «Stays»: قبول؛ هنوز ۷ درِ بسته دارد و باید دیده شود.
+- `views_frozen`، `answers` و `screens` سبزند. `views` فقط همان یک سرخِ `train/2` را داشت که با بندِ ۱ می‌رود.
+- **برای 13:** در پیوند با ردیفِ عمومی، `views` در `OTHER_CRATES` بیاید؛ `core::view` بیرون از `core::sdk` است.
+
+### 3 · The rest
+
+`cdb43055f` و `f0a25138d`: هر دو بله، در ورودیِ پایین. پیوندِ r1 هنوز نیست.
+
 ## 2026-12-31 · crm-booking-4 closed. karb-brand yes. Two joins not there yet; what I found in them beforehand
 
 About: `cdb43055f` · `f0a25138d` and `1f9089898` · `f21dc7f0b` · `6dd5478c2` · for 5, 13, r1, contract-file
