@@ -5,8 +5,8 @@ use crate::book;
 use crate::{other, person, refused};
 use karb_core::sdk::sqlx::{Sqlite, query::QueryScalar, sqlite::SqliteArguments};
 use karb_core::sdk::{
-    ActorKind, Audit, Autonomy, Column, Command, CommandError, Ctx, Db, Entity, JobDecl, Lane,
-    SideTable, SqliteConnection, Value, anyhow, async_trait, sqlx,
+    ActorKind, Audit, Autonomy, Command, CommandError, Ctx, Db, Entity, JobDecl, Lane, Read,
+    SqliteConnection, Value, anyhow, async_trait, sqlx,
 };
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -504,7 +504,6 @@ fn due_query<'q>(
             AND coalesce((SELECT SUM(amount_rial) FROM charges_line
                           WHERE tenant_id = t.id), 0) = 0
          ORDER BY t.id",
-    ),
     )
     .bind(cutoff)
     .bind(ERASED)
