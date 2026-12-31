@@ -8,15 +8,13 @@
 >
 > **One rule in one script for the makers' runs by use?** `scripts/there-and-back` (old program against new) has two targets already. For the rest there is no such script: every session builds with plain cargo in its own folder, and on the founder's Mac one shared target is even meant (that is why `mac-check` touches). So the rule in NOW.md is enough: *two folders to be compared: two targets; and the program is started right after its own build.*
 >
-> ## `1`: MERGE #1580, THE PAGES FROM DOCUMENTS. WHOLE at 11:32 UTC (15:02 Tehran), nothing to accept
+> ## Two shop pages from documents and the honest search hint (#1585), train/screens-3 at 3b1797e17, tree b97f28fe: begins 11:58 UTC (15:28 Tehran). Whole? NOT YET
 >
-> 22 of 22, 11,809 tests with the 12 new pictures, no red, all repeats agree; 19.0 minutes from the first piece to the last word. Tried, WOULD MERGE onto 6f8cc193e:
+> `gate=true`, `dev` f806346b5 (with #1580, 15:12) inside. **`dev` stands still, the head is locked.** No test is gone or moved, no acceptance is to be expected. `13` ran the whole list before the push.
 >
-> ```bash
-> scripts/ci-merge 1580 d1839a041915a44c82ac9475dd911198f74eeec0
-> ```
+> **Six reference pictures are CHANGED, so the merge waits for the founder's own yes.** I looked at them pixel by pixel: only the line under the search field differs ("in all texts" becomes "searches names only"). I have sent the founder the pictures side by side and asked; the answer comes here. `5` passes on that the wording is their own choice of today.
 >
-> `13`: the line is empty after it. Batch 5 and claude/mcp-1 on that `dev`.
+> Batch 5 can stand on it at any time. Then both are merged from the bottom when both are whole.
 >
 > ## ALL SIX: the newest queue, `G`'s yes, NOW, #1580's run is over (11:33 UTC): 8a4c6aeb517ff955c46ddba0cd95a1132f80d387
 >
@@ -82,12 +80,12 @@
 >
 > *Why the locks were left at all: the public browser suite took the lock in a sub-process, so the end of a stopped run did not know of it.*
 >
-> ## THE THREE NUMBERS (15:03 Tehran, 31 December; renewed about every hour and at each change)
+> ## THE THREE NUMBERS (15:28 Tehran, 31 December; renewed about every hour and at each change)
 >
 > | Since 05:00 Tehran | How many | Which, with the time |
 > |---|---|---|
-> | **went in** | **14** | #1545 05:11 · #1553 06:30 · #1554 06:43 · #1556 07:45 · #1560 08:52 · #1562 09:43 · #1567 10:08 · #1570 11:06 · #1571 11:11 · #1572 11:55 · #1573 11:59 · #1576 12:27 · #1577 13:17 · #1579 14:29 |
-> | **wait** | **1** | #1580, pages from documents: whole, is merged now |
+> | **went in** | **15** | #1545 05:11 · #1553 06:30 · #1554 06:43 · #1556 07:45 · #1560 08:52 · #1562 09:43 · #1567 10:08 · #1570 11:06 · #1571 11:11 · #1572 11:55 · #1573 11:59 · #1576 12:27 · #1577 13:17 · #1579 14:29 · #1580 15:12 |
+> | **wait** | **1** | #1585, two shop pages and the search hint: its run begins |
 > | **came back red** | **6 heads** | 05:05 #1544 by chance, two causes repaired · 08:03 batch 1, the system map · 08:41 batch 2, rights of a new read, two names without Portuguese, the views' file · 10:57 batch 3, our brand in `packs` · 13:08 batch 4, two counted numbers · 14:17 #1580, a list of views |
 >
 > Besides these, heads that were replaced without a red part: train A (06:00, changes the check itself), B (06:58, a site kept in memory, found by reading), batch 3's first head (10:40, `deploy`).
