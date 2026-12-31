@@ -28,6 +28,18 @@ WHERE (json_extract(data, '$.status') = 'held'
        AND json_extract(data, '$.start_at') > ?1)
 ORDER BY json_extract(data, '$.start_at'), id LIMIT ?2";
 
+/// The key of each job record whose booking is gone or no longer wants the job
+/// at `?1`: `schedule::keeps` says the same.
+const TO_FORGET: &str = "
+SELECT j.key FROM appointments_job_at j
+LEFT JOIN appointments_booking b ON b.id = substr(j.key, instr(j.key, ':') + 1)
+WHERE NOT coalesce(CASE WHEN j.key LIKE 'hold:%'
+  THEN json_extract(b.data, '$.status') = 'held'
+  ELSE json_extract(b.data, '$.status') IN ('booked', 'confirmed')
+       AND json_extract(b.data, '$.reminded_at') IS NULL
+       AND json_extract(b.data, '$.start_at') > ?1 END, 0)
+ORDER BY j.key LIMIT ?2";
+
 /// At most `limit` bookings that may be due for their reminder at `now`, with
 /// a local date in `days`.
 pub(crate) async fn to_remind(
@@ -54,6 +66,20 @@ pub(crate) async fn wants_a_job(
     limit: u32,
 ) -> Result<Vec<String>, CommandError> {
     Ok(sqlx::query_scalar(WANTS_A_JOB)
+        .bind(now)
+        .bind(limit)
+        .fetch_all(read.conn())
+        .await
+        .map_err(anyhow::Error::from)?)
+}
+
+/// At most `limit` keys of job records that no booking wants at `now`.
+pub(crate) async fn to_forget(
+    read: &mut Read,
+    now: &str,
+    limit: u32,
+) -> Result<Vec<String>, CommandError> {
+    Ok(sqlx::query_scalar(TO_FORGET)
         .bind(now)
         .bind(limit)
         .fetch_all(read.conn())

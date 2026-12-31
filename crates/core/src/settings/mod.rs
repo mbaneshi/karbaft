@@ -3,7 +3,6 @@
 
 pub mod commands;
 pub mod languages;
-pub mod layout;
 pub mod site;
 
 use crate::command::{CommandError, FieldErrors};
@@ -19,6 +18,7 @@ use schemars::JsonSchema;
 use serde::{Serialize, de::DeserializeOwned};
 use serde_json::{Value, json};
 use sqlx::{SqliteConnection, SqlitePool};
+use std::any::TypeId;
 use std::sync::Arc;
 
 pub trait SettingsGroup:
@@ -102,6 +102,8 @@ struct Entry {
     tolerant_read: bool,
     /// A module's group says here whether its module is on.
     on: Option<Box<dyn Fn() -> bool + Send + Sync>>,
+    /// The type whose registration takes this entry's place (`keep_place`).
+    held: Option<TypeId>,
 }
 
 impl Entry {
@@ -129,6 +131,8 @@ fn warn_left_out(group: &str, key: &str) -> bool {
 #[derive(Default)]
 pub struct Registry {
     entries: Vec<Entry>,
+    /// The entry registered last: the one `owned` speaks of.
+    last: usize,
     /// The config's `country`, for the groups that check a phone number.
     pub country: Country,
 }
@@ -138,13 +142,21 @@ impl Registry {
         Registry::default()
     }
 
+    /// Says where a program's group stands in the list: the module that declares `G`
+    /// registers it into this place.
+    pub fn keep_place<G: SettingsGroup>(&mut self) {
+        self.register::<G>();
+        self.entries[self.last].held = Some(TypeId::of::<G>());
+    }
+
     pub fn register<G: SettingsGroup>(&mut self) {
-        let taken = self.entries.iter().any(|e| e.group == G::GROUP);
-        assert!(!taken, "two settings groups named {}", G::GROUP);
+        let at = self.entries.iter().position(|e| e.group == G::GROUP);
+        let free = at.is_none_or(|i| self.entries[i].held == Some(TypeId::of::<G>()));
+        assert!(free, "two settings groups named {}", G::GROUP);
         let schema = serde_json::to_value(schemars::schema_for!(G)).expect("schema serializes");
         let validator = jsonschema::validator_for(&schema).expect("generated schema is valid");
         let default = serde_json::to_value(G::default()).expect("default serializes");
-        self.entries.push(Entry {
+        let entry = Entry {
             group: G::GROUP,
             label: G::LABEL,
             schema,
@@ -159,12 +171,24 @@ impl Registry {
             upgrade: G::upgrade,
             tolerant_read: G::TOLERANT_READ,
             on: None,
-        });
+            held: None,
+        };
+        self.last = at.unwrap_or(self.entries.len());
+        match at {
+            Some(i) => self.entries[i] = entry,
+            None => self.entries.push(entry),
+        }
+    }
+
+    /// A group whose place is kept and that no part has declared since.
+    pub(crate) fn unfilled(&self) -> Option<&'static str> {
+        let held = self.entries.iter().find(|e| e.held.is_some());
+        held.map(|e| e.group)
     }
 
     /// The last group is a module's: closed while `on` says no; its row stays.
     pub(crate) fn owned(&mut self, on: impl Fn() -> bool + Send + Sync + 'static) {
-        if let Some(e) = self.entries.last_mut() {
+        if let Some(e) = self.entries.get_mut(self.last) {
             e.on = Some(Box::new(on));
         }
     }

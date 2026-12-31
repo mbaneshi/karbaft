@@ -16,6 +16,7 @@
 //! A send without an answer may have arrived: it is not repeated by itself, and
 //! its channel pauses. One whose `sent` update didn't land goes out again.
 
+use crate::asked::Asked;
 use crate::capability::{Accepted, Capabilities, CapabilityError, Delivery, Report, SmsProvider};
 use crate::clock::{Clock, to_db};
 use crate::command::{Autonomy, Command, CommandError, FieldErrors};
@@ -793,10 +794,11 @@ pub struct NotGoneOut {
 /// The owner's read of what did not go out, of ALL modules (a message does not
 /// keep which module queued it): it asks for `outbox:retry`. No message text.
 pub async fn not_gone_out(
-    ctx: &Ctx,
+    asker: &impl Asked,
     read: &mut Read,
     limit: i64,
 ) -> Result<NotGoneOut, CommandError> {
+    let ctx = asker.asked();
     if let Decision::Deny { reason } = RolePolicy.check(&ctx.actor, Retry::PERMISSION) {
         return Err(CommandError::Forbidden { reason });
     }

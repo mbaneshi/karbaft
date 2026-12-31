@@ -1,7 +1,7 @@
 //! Access keys for the MCP door (#459). An outside agent (a desktop
 //! assistant, a phone app, another site's agent) reaches a site through
 //! `POST /v1/mcp` with `Authorization: Bearer <key>`. This module owns the
-//! keys; the server owns the protocol.
+//! keys and speaks the protocol ([`door`]).
 //!
 //! A key belongs to the person who made it and acts as that person's agent:
 //! it never holds more than they do, and it is offered only what records
@@ -14,7 +14,6 @@
 //! ADR 0049).
 
 use chrono::{DateTime, Duration, Utc};
-use karb_core::sdk::sqlx::SqlitePool;
 use karb_core::sdk::to_db;
 use karb_core::sdk::{
     ActorKind, Audit, Autonomy, Column, Command, CommandError, Ctx, Db, FieldErrors, Find, JobDecl,
@@ -25,6 +24,11 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 
+mod door;
+mod http;
+mod screen;
+
+pub use http::{API_VERSION, Grantable, ORIGIN as API_ORIGIN, also as api_also, surface};
 #[cfg(test)]
 mod tests;
 
@@ -81,11 +85,22 @@ fn request_table() -> SideTable {
         .key("proposal_id", Column::Id)
         .required("key_id", Column::Id)
         .required("command", Column::Id)
+        .unlogged("The proposal itself has its own event.")
         .kept_for_ever("a key asks after its proposals")
 }
 
-/// Each `Idempotency-Key` a key sent. The server's HTTP door claims and
-/// settles them; the sweep here forgets the old.
+/// When each key was last used. A key without a row was last used when the
+/// column `mcp_key.last_used_at` says.
+fn used_table() -> SideTable {
+    SideTable::new("mcp_key_used")
+        .key("key_id", Column::Id)
+        .required("at", Column::Moment)
+        .unlogged("The last use: once an hour a key; what the key does has its own events.")
+        .kept_for_ever("asked after a key is revoked; a key is never deleted")
+}
+
+/// Each `Idempotency-Key` a key sent. The HTTP door claims and settles them;
+/// the sweep forgets the old.
 fn repeat_table() -> SideTable {
     let sent = Column::Machine {
         max: 200,
@@ -97,6 +112,7 @@ fn repeat_table() -> SideTable {
         .required("request_hash", Column::Hash)
         .optional("proposal_id", Column::Id)
         .required("created_at", Column::Moment)
+        .unlogged("The proposal itself has its own event.")
         .kept_for_ever("the sweep forgets each after a day")
 }
 
@@ -154,11 +170,59 @@ fn stored_types(json: Option<String>) -> Result<Option<Vec<String>>, serde_json:
     json.map(|t| serde_json::from_str(&t)).transpose()
 }
 
-/// The key behind `token`, when it is active. Records the use, at most once
-/// an hour. Unknown, expired or revoked: `None`. The caller loads the person
-/// with their current permissions.
+/// The key behind `token`, when it is active, and when it was last used.
+/// Unknown, expired or revoked: `None`.
+async fn lookup(
+    read: &mut Read,
+    now: DateTime<Utc>,
+    token: &str,
+) -> anyhow::Result<Option<(KeyOwner, Option<String>)>> {
+    if !token.starts_with(KEY_PREFIX) {
+        return Ok(None);
+    }
+    let row: Option<KeyRow> = sqlx::query_as(
+        "SELECT id, user_id, label, last_used_at, types FROM mcp_key \
+         WHERE token_hash = ? AND revoked_at IS NULL AND expires_at > ?",
+    )
+    .bind(token_hash(token))
+    .bind(to_db(now))
+    .fetch_optional(read.conn())
+    .await?;
+    let Some((key_id, user_id, label, old, types)) = row else {
+        return Ok(None);
+    };
+    let Ok(types) = stored_types(types) else {
+        return Ok(None);
+    };
+    let unpublished = read.row(&unpublished_table(), &key_id).await?.is_some();
+    let api = grants(read, &key_id).await?;
+    let used = newer(read, &key_id, old).await?;
+    let owner = KeyOwner {
+        api,
+        key_id,
+        user_id,
+        label,
+        types,
+        unpublished,
+    };
+    Ok(Some((owner, used)))
+}
+
+/// The newer of the key's row of last use and the column that held it before,
+/// which is no longer written.
+async fn newer(
+    read: &mut Read,
+    key_id: &str,
+    old: Option<String>,
+) -> Result<Option<String>, CommandError> {
+    let row = read.row(&used_table(), key_id).await?;
+    let at = row.and_then(|r| r["at"].as_str().map(str::to_owned));
+    Ok(at.max(old))
+}
+
+/// The facts of an active key. Writes nothing: a use is noted as the key
+/// comes in.
 pub async fn resolve(
-    pool: &SqlitePool,
     now: DateTime<Utc>,
     token: &str,
     read: impl Future<Output = Result<Read, CommandError>> + Send,
@@ -166,41 +230,52 @@ pub async fn resolve(
     if !token.starts_with(KEY_PREFIX) {
         return Ok(None);
     }
-    let at = to_db(now);
-    let row: Option<KeyRow> = sqlx::query_as(
-        "SELECT id, user_id, label, last_used_at, types FROM mcp_key \
-         WHERE token_hash = ? AND revoked_at IS NULL AND expires_at > ?",
-    )
-    .bind(token_hash(token))
-    .bind(&at)
-    .fetch_optional(pool)
-    .await?;
-    let Some((key_id, user_id, label, last_used, types)) = row else {
-        return Ok(None);
-    };
-    let Ok(types) = stored_types(types) else {
-        return Ok(None);
-    };
-    let stale = to_db(now - Duration::minutes(TOUCH_AFTER_MINUTES));
-    if last_used.is_none_or(|t| t < stale) {
-        sqlx::query("UPDATE mcp_key SET last_used_at = ? WHERE id = ? AND revoked_at IS NULL")
-            .bind(&at)
-            .bind(&key_id)
-            .execute(pool)
-            .await?;
-    }
-    // Asked for only now: the connection is not held beside the ones above.
     let mut read = read.await?;
-    let unpublished = read.row(&unpublished_table(), &key_id).await?.is_some();
-    let api = grants(&mut read, &key_id).await?;
-    Ok(Some(KeyOwner {
-        api,
-        key_id,
-        user_id,
-        label,
-        types,
-        unpublished,
-    }))
+    Ok(lookup(&mut read, now, token).await?.map(|found| found.0))
+}
+
+/// Which key `token` is, and what its person called it: for a call already
+/// let in.
+async fn named(read: &mut Read, token: &str) -> Result<(String, String), CommandError> {
+    let found = sqlx::query_as("SELECT id, label FROM mcp_key WHERE token_hash = ?")
+        .bind(token_hash(token))
+        .fetch_one(read.conn())
+        .await;
+    found.map_err(other)
+}
+
+/// Notes that a checked key was used, at most once an hour. Of two calls at
+/// the same moment one writes.
+async fn used(db: &Db, now: DateTime<Utc>, key_id: &str) -> Result<(), CommandError> {
+    let at = [("at", json!(to_db(now)))];
+    let mut tx = db.write("mcp.key.use").await?;
+    if !tx.add_row(&used_table(), key_id, &at).await? {
+        let stale = to_db(now - Duration::minutes(TOUCH_AFTER_MINUTES));
+        let old = Find::all().eq("key_id", key_id).lt("at", stale);
+        tx.set_rows(&used_table(), &old, &at).await?;
+    }
+    tx.commit().await
+}
+
+/// What a call with `token` is let in as; its use is noted.
+pub(crate) async fn let_in(
+    db: &Db,
+    now: DateTime<Utc>,
+    token: &str,
+) -> Result<Option<(KeyOwner, Option<String>)>, CommandError> {
+    let mut read = db.read().await?;
+    let found = lookup(&mut read, now, token).await.map_err(other)?;
+    drop(read);
+    let stale = to_db(now - Duration::minutes(TOUCH_AFTER_MINUTES));
+    if let Some((key, last)) = &found
+        && last.as_ref().is_none_or(|t| *t < stale)
+    {
+        // A busy database is no reason to turn a right key away.
+        if let Err(e) = used(db, now, &key.key_id).await {
+            tracing::warn!(error = %e, "a key's last use was not noted");
+        }
+    }
+    Ok(found)
 }
 
 #[derive(Debug, Deserialize, JsonSchema)]
@@ -468,22 +543,26 @@ impl Command for ListKeys {
                 api_of.insert(row.0.clone(), names);
             }
         }
+        let mut last = HashMap::new();
+        for row in &rows {
+            if let Some(at) = newer(&mut read, &row.0, row.4.clone()).await? {
+                last.insert(row.0.clone(), at);
+            }
+        }
         let keys = rows
             .into_iter()
-            .map(
-                |(id, label, created_at, expires_at, last_used_at, types)| KeyInfo {
-                    api: api_of.remove(&id),
-                    unpublished: unpublished.contains(&id),
-                    id,
-                    label,
-                    created_at,
-                    expires_at,
-                    last_used_at,
-                    // Unreadable: the key is refused, so it reaches
-                    // nothing. Listed all the same, to be revoked.
-                    types: stored_types(types).unwrap_or_else(|_| Some(Vec::new())),
-                },
-            )
+            .map(|(id, label, created_at, expires_at, _, types)| KeyInfo {
+                api: api_of.remove(&id),
+                unpublished: unpublished.contains(&id),
+                last_used_at: last.remove(&id),
+                id,
+                label,
+                created_at,
+                expires_at,
+                // Unreadable: the key is refused, so it reaches
+                // nothing. Listed all the same, to be revoked.
+                types: stored_types(types).unwrap_or_else(|_| Some(Vec::new())),
+            })
             .collect();
         Ok(Keys { keys })
     }
@@ -668,6 +747,8 @@ impl Module for Mcp {
         m.setup(grant_table());
         m.setup(request_table());
         m.setup(repeat_table());
+        m.setup(used_table());
+        door::register(m);
         m.command_with(|db| CreateKey { db });
         m.command_with(|db| ListKeys { db });
         m.command_with(|db| RevokeKey { db });

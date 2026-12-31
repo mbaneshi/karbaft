@@ -3,8 +3,8 @@
 
 use crate::occupancy;
 use crate::switches::{BookingSettings, ProviderSwitches, ServiceSwitches};
-use chrono::NaiveDate;
-use karb_core::sdk::{Ctx, Entity, PublicRule, SqliteConnection, Value, anyhow};
+use chrono::{Datelike, NaiveDate};
+use karb_core::sdk::{Ctx, Entity, PublicRule, RecordHook, Value, anyhow};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
@@ -642,50 +642,55 @@ impl Entity for Booking {
 
     /// Claims the booking's cells (the overlap guarantee, `occupancy`) and
     /// schedules its hold and reminder jobs (`schedule`).
-    async fn on_created(
-        tx: &mut SqliteConnection,
+    async fn created(
+        hook: &mut RecordHook<'_>,
         ctx: &Ctx,
         id: &str,
         data: &Value,
     ) -> anyhow::Result<()> {
-        occupancy::sync(tx, id, data, ctx.clock.now()).await?;
-        crate::schedule::sync(tx, ctx, id, data).await?;
+        let now = ctx.clock.now();
+        occupancy::sync(hook, id, data, now).await?;
+        crate::schedule::sync(hook, id, data, now).await?;
         Ok(())
     }
 
     /// Re-claims the cells from the new data (a move, a status change) and
     /// cancels, keeps or moves its jobs to match.
-    async fn on_updated(
-        tx: &mut SqliteConnection,
+    async fn updated(
+        hook: &mut RecordHook<'_>,
         ctx: &Ctx,
         id: &str,
         data: &Value,
     ) -> anyhow::Result<()> {
-        occupancy::sync(tx, id, data, ctx.clock.now()).await?;
-        crate::schedule::sync(tx, ctx, id, data).await?;
+        let now = ctx.clock.now();
+        occupancy::sync(hook, id, data, now).await?;
+        crate::schedule::sync(hook, id, data, now).await?;
         Ok(())
     }
 
     /// Frees the cells and cancels its jobs; a pending hold code goes with the
     /// row (`hold::codes`).
-    async fn on_deleted(tx: &mut SqliteConnection, ctx: &Ctx, id: &str) -> anyhow::Result<()> {
-        occupancy::release(tx, id).await?;
-        crate::schedule::drop_all(tx, ctx, id).await
+    async fn deleted(hook: &mut RecordHook<'_>, _: &Ctx, id: &str) -> anyhow::Result<()> {
+        occupancy::release(hook, id).await?;
+        crate::schedule::drop_all(hook, id).await
     }
 
     fn check(data: &Value) -> Vec<(String, String)> {
         let mut out = vec![];
         if let (Some(a), Some(b)) = (s(data, "start_at"), s(data, "end_at")) {
-            match (
-                chrono::DateTime::parse_from_rfc3339(a),
-                chrono::DateTime::parse_from_rfc3339(b),
-            ) {
-                (Ok(x), Ok(y)) if x >= y => out.push(err("/end_at", "order")),
-                (Ok(x), Ok(y)) if y - x > chrono::Duration::minutes(occupancy::MAX_SPAN_MIN) => {
+            let at = |v: &str| {
+                let t = chrono::DateTime::parse_from_rfc3339(v).ok();
+                t.filter(|t| occupancy::in_reach(t.to_utc()))
+            };
+            match (at(a), at(b)) {
+                (Some(x), Some(y)) if x >= y => out.push(err("/end_at", "order")),
+                (Some(x), Some(y))
+                    if y - x > chrono::Duration::minutes(occupancy::MAX_SPAN_MIN) =>
+                {
                     out.push(err("/end_at", "span"))
                 }
-                (Err(_), _) => out.push(err("/start_at", "datetime")),
-                (_, Err(_)) => out.push(err("/end_at", "datetime")),
+                (None, _) => out.push(err("/start_at", "datetime")),
+                (_, None) => out.push(err("/end_at", "datetime")),
                 _ => {}
             }
         }
@@ -696,7 +701,11 @@ impl Entity for Booking {
             out.push(err("/switches", "buffer"));
         }
         match s(data, "hold_expires_at") {
-            Some(t) if chrono::DateTime::parse_from_rfc3339(t).is_err() => {
+            // Stored in UTC, with a year of four digits.
+            Some(t)
+                if !chrono::DateTime::parse_from_rfc3339(t)
+                    .is_ok_and(|t| (0..=9999).contains(&t.to_utc().year())) =>
+            {
                 out.push(err("/hold_expires_at", "datetime"))
             }
             None if s(data, "status") == Some("held") => {

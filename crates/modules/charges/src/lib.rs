@@ -5,6 +5,7 @@
 //! which only grow: a correction is a new line that reverses an old one, and
 //! a balance is always the sum of the lines.
 
+mod book;
 mod ledger;
 mod reads;
 mod records;
@@ -35,6 +36,7 @@ impl Module for Charges {
         m.entity::<Tenant>();
         m.entity::<Lease>();
         m.setup(ledger::SETUP);
+        m.setup(remind::table());
         m.command_with(|db| run::Preview { db });
         m.command_with(|db| run::Post { db });
         m.command_with(|db| setup::Units { db });

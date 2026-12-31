@@ -529,3 +529,175 @@ async fn references_over_http() {
     assert_eq!(status, StatusCode::CONFLICT, "{body}");
     assert_eq!(body["code"], "entity.referenced", "{body}");
 }
+
+#[derive(Serialize, Deserialize, JsonSchema, Default)]
+#[serde(rename_all = "lowercase")]
+#[schemars(inline)]
+enum Stage {
+    #[default]
+    New,
+    Held,
+    Done,
+}
+
+/// Not inline and documented: the schema holds it by `$ref`, one `const` each.
+#[derive(Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "lowercase")]
+enum Via {
+    /// By phone.
+    Phone,
+    /// At the desk.
+    Desk,
+}
+
+#[derive(Serialize, Deserialize, JsonSchema)]
+struct Ticket {
+    title: String,
+    #[serde(default)]
+    stage: Stage,
+    #[serde(default)]
+    urgent: bool,
+    via: Option<Via>,
+    #[serde(default)]
+    count: u32,
+}
+
+impl Entity for Ticket {
+    const TYPE: &'static str = "ticket";
+    const LABEL: &'static str = "برگه";
+    const LABEL_PLURAL: &'static str = "برگه‌ها";
+    const TITLE_FIELD: &'static str = "title";
+}
+
+struct Tickets;
+
+impl Module for Tickets {
+    fn manifest(&self) -> &'static str {
+        "id = \"desk\"\nversion = \"0.1.0\"\nlabel = \"-\"\nkernel = \">=0.1\"\n"
+    }
+    fn register(&self, m: &mut ModuleBuilder) {
+        m.entity::<Ticket>();
+    }
+}
+
+/// Six tickets, `t0` the oldest: the even ones `held`, `t1` urgent and at
+/// the desk, `t3` by phone.
+async fn tickets() -> (Router, AppState, tempfile::TempDir, String) {
+    let dir = tempfile::tempdir().unwrap();
+    let config = Config::minimal(dir.path());
+    let (app, state) = build_app_with(config, vec![Box::new(Tickets)], Capabilities::default())
+        .await
+        .unwrap();
+    create_user(&state.pool, "admin", "pw-123456", "admin")
+        .await
+        .unwrap();
+    let c = login(&app).await;
+    for i in 0..6 {
+        let data = json!({
+            "title": format!("t{i}"),
+            "stage": if i % 2 == 0 { "held" } else if i == 5 { "done" } else { "new" },
+            "urgent": i == 1,
+            "via": match i { 1 => Some("desk"), 3 => Some("phone"), _ => None },
+        });
+        let body = Some(json!({ "data": data }));
+        let (status, out) = call(&app, "POST", "/v1/entities/ticket", &c, body).await;
+        assert_eq!(status, StatusCode::OK, "{out}");
+    }
+    (app, state, dir, c)
+}
+
+/// The titles of every page of a filtered list, in order.
+async fn walk(app: &Router, cookie: &str, query: &str) -> Vec<String> {
+    let mut seen = Vec::new();
+    let mut after = String::new();
+    loop {
+        let uri = format!("/v1/entities/ticket?{query}{after}");
+        let (status, page) = call(app, "GET", &uri, cookie, None).await;
+        assert_eq!(status, StatusCode::OK, "{uri}: {page}");
+        let items = page["items"].as_array().unwrap();
+        seen.extend(
+            items
+                .iter()
+                .map(|i| i["data"]["title"].as_str().unwrap().to_owned()),
+        );
+        match page["next"].as_str() {
+            Some(next) => after = format!("&after={next}"),
+            None => return seen,
+        }
+    }
+}
+
+#[tokio::test]
+async fn a_list_is_narrowed_by_one_closed_field_across_pages() {
+    let (app, state, _dir, c) = tickets().await;
+    let all = |query| walk(&app, &c, query);
+    assert_eq!(all("by=stage&is=held&limit=2").await, ["t4", "t2", "t0"]);
+    assert_eq!(
+        all("by=stage&is=held&is=done&is=held&limit=1").await,
+        ["t5", "t4", "t2", "t0"]
+    );
+    assert_eq!(
+        all("by=stage&is=new&is=held&sort=updated_at&limit=2").await,
+        ["t0", "t1", "t2", "t3", "t4"]
+    );
+    assert_eq!(all("by=stage&is=held&q=t2").await, ["t2"]);
+    assert_eq!(all("by=urgent&is=true").await, ["t1"]);
+    assert_eq!(
+        all("by=urgent&is=false&limit=2").await,
+        ["t5", "t4", "t3", "t2", "t0"]
+    );
+    assert_eq!(all("by=via&is=phone").await, ["t3"]);
+    assert_eq!(all("by=via&is=phone&is=desk").await, ["t3", "t1"]);
+    // Without `by`, nothing changes: a stray `status=` is still ignored.
+    assert_eq!(all("status=new").await.len(), 6);
+    // A row from before the field is read as the field's default.
+    sqlx::query("UPDATE desk_ticket SET data = json_remove(data, '$.stage')")
+        .execute(&state.pool)
+        .await
+        .unwrap();
+    assert_eq!(all("by=stage&is=new").await.len(), 6);
+    assert!(all("by=stage&is=held").await.is_empty());
+}
+
+#[tokio::test]
+async fn a_filter_outside_the_closed_lists_is_422() {
+    let (app, state, _dir, c) = tickets().await;
+    for (query, pointer, code) in [
+        ("by=nope&is=x", "/nope", "filter.field"),
+        ("by=title&is=t1", "/title", "filter.field"),
+        ("by=count&is=0", "/count", "filter.field"),
+        ("by=stage%27)--&is=new", "/stage')--", "filter.field"),
+        ("is=held", "/by", "filter.field"),
+        ("by=stage&is=lost", "/stage", "filter.value"),
+        ("by=stage&is=held&is=lost", "/stage", "filter.value"),
+        ("by=stage", "/stage", "filter.value"),
+        ("by=urgent&is=1", "/urgent", "filter.value"),
+        ("by=via&is=null", "/via", "filter.value"),
+    ] {
+        let uri = format!("/v1/entities/ticket?{query}");
+        let (status, body) = call(&app, "GET", &uri, &c, None).await;
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{uri}: {body}");
+        assert_eq!(body["error_codes"][pointer], code, "{uri}: {body}");
+    }
+    // Without the right to read, the answer is the same 403, filter or not.
+    sqlx::query("INSERT INTO roles (id, name, perms) VALUES ('r-none', 'norole', '[]')")
+        .execute(&state.pool)
+        .await
+        .unwrap();
+    create_user(&state.pool, "nobody", "pw-123456", "norole")
+        .await
+        .unwrap();
+    let body = Some(json!({"username": "nobody", "password": "pw-123456"}));
+    let res = app
+        .clone()
+        .oneshot(req("POST", "/v1/auth/login", None, body))
+        .await
+        .unwrap();
+    let cookie = res.headers()[header::SET_COOKIE].to_str().unwrap();
+    let cookie = cookie.split(';').next().unwrap().to_owned();
+    for query in ["", "?by=stage&is=held", "?by=nope&is=x"] {
+        let uri = format!("/v1/entities/ticket{query}");
+        let (status, body) = call(&app, "GET", &uri, &cookie, None).await;
+        assert_eq!(status, StatusCode::FORBIDDEN, "{uri}: {body}");
+    }
+}

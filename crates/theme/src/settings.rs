@@ -1,15 +1,14 @@
-//! The site theme: the kernel settings group `theme` (v2, Rangnameh R1).
+//! What an owner chose for the site's look (v2, Rangnameh R1): the value of
+//! the settings group `theme`, whose group is `karb-pages`'s shell around it.
 //!
 //! It stores only the owner's choices; every token is derived from them by
-//! [`karb_theme::derive`] at render time, at the pinned
-//! `derivation_version`. v1 values (`primary`, `accent`, `radius`, `scale`)
-//! are upgraded on read and on write ([`ThemeSettings::upgrade`]); migration
-//! 0015 rewrites stored rows.
+//! [`crate::derive`] at render time, at the pinned `derivation_version`. v1
+//! values (`primary`, `accent`, `radius`, `scale`) are upgraded on read and on
+//! write ([`ThemeSettings::upgrade_value`]); migration 0015 rewrites stored
+//! rows.
 
-use crate::command::FieldErrors;
-use crate::settings::SettingsGroup;
-use karb_theme::palette::Palette;
-use karb_theme::{
+use crate::palette::Palette;
+use crate::{
     self as theme, CURRENT_DERIVATION, Density, DeriveError, Derived, Input, Motion, Rgb,
     Roundness, TypePair, scale,
 };
@@ -155,7 +154,7 @@ pub struct ThemeSettings {
     /// The site's own step values (rung 2), within the platform's ranges.
     #[serde(default, skip_serializing_if = "ScaleValues::is_empty")]
     #[schemars(
-        schema_with = "karb_theme::scale::values_schema",
+        schema_with = "crate::scale::values_schema",
         extend(
             "x-label" = "اندازه‌های خود سایت",
             "x-hint" = "فاصله‌ها، گوشه‌ها، اندازهٔ نوشته‌ها و پهناها به دلخواه شما؛ خالی یعنی اندازهٔ پیش‌فرض."
@@ -166,7 +165,7 @@ pub struct ThemeSettings {
     /// and three blends a section or a box may be painted with.
     #[serde(default, skip_serializing_if = "Palette::is_empty")]
     #[schemars(
-        schema_with = "karb_theme::palette::schema",
+        schema_with = "crate::palette::schema",
         extend(
             "x-hint" = "رنگ‌هایی که یک بخش یا کادر می‌تواند با آن‌ها رنگ شود؛ خالی یعنی رنگ‌هایی که از رنگ برند شما ساخته می‌شود."
         )
@@ -363,7 +362,7 @@ impl ThemeSettings {
     }
 
     /// The derivation's input with placeholder colours: everything but colour.
-    fn choices(&self) -> Input {
+    pub fn choices(&self) -> Input {
         let colors = Some((Rgb(0, 0, 0), Rgb(0, 0, 0)));
         self.input_with(colors).expect("colours given")
     }
@@ -478,79 +477,6 @@ impl ThemeSettings {
     }
 }
 
-impl SettingsGroup for ThemeSettings {
-    const GROUP: &'static str = "theme";
-    /// A theme stored by a later release may hold a key this one lacks (the
-    /// way back reads it, leaves the key out): see docs/architecture/STORED_SHAPES.md.
-    const TOLERANT_READ: bool = true;
-    const LABEL: &'static str = "رنگ و فونت";
-    const AUDIT_VALUES: &'static [&'static str] = &[
-        "preset",
-        "primary",
-        "accent",
-        "type_pair",
-        "roundness",
-        "density",
-        "motion",
-        "heading_face",
-        "body_face",
-        "scales",
-        "palette",
-        "derivation_version",
-    ];
-
-    fn upgrade(value: Value) -> Value {
-        ThemeSettings::upgrade_value(value)
-    }
-
-    /// Refuses a theme the derivation refuses (naming the pair, the ratio
-    /// and the nearest passing colour) or a derivation version this build
-    /// does not have.
-    fn check(&self) -> Result<(), FieldErrors> {
-        let mut errors = FieldErrors::default();
-        if self.derivation_version > CURRENT_DERIVATION {
-            errors.insert(
-                "/derivation_version".to_owned(),
-                "maximum".to_owned(),
-                format!("this build derives versions 1 to {CURRENT_DERIVATION}"),
-            );
-            return Err(errors);
-        }
-        for (at, code) in scale::check_order(&self.choices()) {
-            let why = "each step must be larger than the one before it";
-            errors.insert(at, code, why.to_owned());
-        }
-        if !errors.codes.is_empty() {
-            return Err(errors);
-        }
-        match self.derive() {
-            Ok(_) => {
-                let input = self.input().ok_or_else(|| errors.clone())?;
-                for (at, code, why) in theme::palette::problems(&input) {
-                    errors.insert(at, code, why);
-                }
-                if errors.codes.is_empty() {
-                    Ok(())
-                } else {
-                    Err(errors)
-                }
-            }
-            Err(DeriveError::Refused(r)) => {
-                errors.insert(
-                    format!("/{}", r.field),
-                    "contrast".to_owned(),
-                    r.to_string(),
-                );
-                Err(errors)
-            }
-            Err(e) => {
-                errors.insert(String::new(), "invalid".to_owned(), e.to_string());
-                Err(errors)
-            }
-        }
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -560,7 +486,6 @@ mod tests {
         let d = ThemeSettings::default();
         assert_eq!(d.derivation_version, CURRENT_DERIVATION);
         assert!(d.derive().unwrap().all_pass());
-        assert!(d.check().is_ok());
     }
 
     #[test]
@@ -603,19 +528,6 @@ mod tests {
         // v2 passes through untouched.
         let v2 = serde_json::to_value(ThemeSettings::default()).unwrap();
         assert_eq!(ThemeSettings::upgrade_value(v2.clone()), v2);
-    }
-
-    #[test]
-    fn rejects_a_future_derivation_version() {
-        let t = ThemeSettings {
-            derivation_version: CURRENT_DERIVATION + 1,
-            ..Default::default()
-        };
-        let e = t.check().unwrap_err();
-        assert_eq!(
-            e.codes.get("/derivation_version").map(String::as_str),
-            Some("maximum")
-        );
     }
 
     #[test]

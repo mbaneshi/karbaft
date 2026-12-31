@@ -1,6 +1,7 @@
 //! The money tables and the commands that add to them. Nothing here is ever
 //! changed or removed: the database refuses it.
 
+use crate::book::{self, Back, Entry};
 use crate::{MAX_RIAL, amount, month, month_name, other, past_day, person, refused};
 use karb_core::sdk::to_db;
 use karb_core::sdk::{
@@ -87,13 +88,6 @@ pub(crate) const SETUP: &str = "
     BEGIN SELECT RAISE(ABORT, 'charges_run.append_only'); END;
     CREATE TRIGGER IF NOT EXISTS charges_run_no_delete BEFORE DELETE ON charges_run
     BEGIN SELECT RAISE(ABORT, 'charges_run.append_only'); END;
-    CREATE TABLE IF NOT EXISTS charges_reminder (
-        id INTEGER PRIMARY KEY,
-        tenant_id TEXT NOT NULL,
-        lease_id TEXT NOT NULL,
-        by_user TEXT NOT NULL,
-        at TEXT NOT NULL
-    );
 ";
 
 /// Who a lease is between.
@@ -219,25 +213,15 @@ impl Command for Charge {
             }
             return Ok(json!({ "line": id, "again": true }));
         }
-        let id = sqlx::query(
-            "INSERT INTO charges_line (kind, unit_id, lease_id, tenant_id, month, amount_rial,
-                 title, by_user, at, building_id, request_id)
-             VALUES ('charge', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-        )
-        .bind(&p.unit)
-        .bind(&input.lease)
-        .bind(&p.tenant)
-        .bind(&period)
-        .bind(rial)
-        .bind(&title)
-        .bind(&ctx.actor.username)
-        .bind(now(ctx))
-        .bind(&p.building)
-        .bind(request_id)
-        .execute(tx.conn())
-        .await
-        .map_err(other)?
-        .last_insert_rowid();
+        let entry = Entry::Charge {
+            party: &p,
+            lease: &input.lease,
+            month: &period,
+            rial,
+            title: &title,
+            request_id,
+        };
+        let id = book::write(&mut tx, ctx, entry).await?;
         tx.audit(ctx, on_lease(&input.lease, "charges_lease.charge_added"))
             .await?;
         tx.commit().await?;
@@ -325,27 +309,17 @@ impl Command for Pay {
             }
             return Ok(json!({ "line": id, "again": true }));
         }
-        let id = sqlx::query(
-            "INSERT INTO charges_line (kind, unit_id, lease_id, tenant_id, month, amount_rial,
-                 title, method, paid_on, tracking, request_id, by_user, at, building_id)
-             VALUES ('payment', ?, ?, ?, ?, ?, 'پرداخت', ?, ?, ?, ?, ?, ?, ?)",
-        )
-        .bind(&p.unit)
-        .bind(&input.lease)
-        .bind(&p.tenant)
-        .bind(month_name(period))
-        .bind(-rial)
-        .bind(&input.method)
-        .bind(day.to_string())
-        .bind(&tracking)
-        .bind(request_id)
-        .bind(&ctx.actor.username)
-        .bind(now(ctx))
-        .bind(&p.building)
-        .execute(tx.conn())
-        .await
-        .map_err(other)?
-        .last_insert_rowid();
+        let entry = Entry::Payment {
+            party: &p,
+            lease: &input.lease,
+            month: &month_name(period),
+            rial,
+            method: &input.method,
+            paid_on: &day.to_string(),
+            tracking: &tracking,
+            request_id,
+        };
+        let id = book::write(&mut tx, ctx, entry).await?;
         tx.audit(
             ctx,
             on_lease(&input.lease, "charges_lease.payment_recorded"),
@@ -400,26 +374,16 @@ impl Command for Reverse {
         if reversed > 0 {
             return Err(refused("line", "reversed", "already reversed"));
         }
-        let id = sqlx::query(
-            "INSERT INTO charges_line (kind, unit_id, lease_id, tenant_id, month, amount_rial,
-                 title, reverses, by_user, at, building_id)
-             VALUES ('reversal', ?, ?, ?, ?, ?, ?, ?, ?, ?,
-                     (SELECT building_id FROM charges_line WHERE id = ?))",
-        )
-        .bind(unit)
-        .bind(&lease)
-        .bind(tenant)
-        .bind(period)
-        .bind(-rial)
-        .bind(&reason)
-        .bind(input.line)
-        .bind(&ctx.actor.username)
-        .bind(now(ctx))
-        .bind(input.line)
-        .execute(tx.conn())
-        .await
-        .map_err(other)?
-        .last_insert_rowid();
+        let line = Back::Line {
+            line: input.line,
+            unit: &unit,
+            lease: &lease,
+            tenant: &tenant,
+            month: &period,
+            rial,
+            reason: &reason,
+        };
+        let id = book::take_back(&mut tx, ctx, line).await?;
         tx.audit(ctx, on_lease(&lease, "charges_lease.line_reversed"))
             .await?;
         tx.commit().await?;
@@ -498,23 +462,16 @@ impl Command for AddExpense {
             }
             return Ok(json!({ "expense": id, "again": true }));
         }
-        let id = sqlx::query(
-            "INSERT INTO charges_expense (building_id, month, category, title, amount_rial,
-                 spent_on, by_user, at, request_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
-        )
-        .bind(&input.building)
-        .bind(month_name((y, m)))
-        .bind(&input.category)
-        .bind(&title)
-        .bind(rial)
-        .bind(day.to_string())
-        .bind(&ctx.actor.username)
-        .bind(now(ctx))
-        .bind(request_id)
-        .execute(tx.conn())
-        .await
-        .map_err(other)?
-        .last_insert_rowid();
+        let entry = Entry::Expense {
+            building: &input.building,
+            month: &month_name((y, m)),
+            category: &input.category,
+            title: &title,
+            rial,
+            spent_on: &day.to_string(),
+            request_id,
+        };
+        let id = book::write(&mut tx, ctx, entry).await?;
         tx.audit(
             ctx,
             Audit {
@@ -581,23 +538,16 @@ impl Command for ReverseExpense {
         if !(-MAX_RIAL..=MAX_RIAL).contains(&rial) {
             return Err(anyhow::anyhow!("an expense out of range").into());
         }
-        let id = sqlx::query(
-            "INSERT INTO charges_expense (building_id, month, category, title, amount_rial,
-                 spent_on, reverses, by_user, at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
-        )
-        .bind(&building)
-        .bind(period)
-        .bind(category)
-        .bind(&reason)
-        .bind(-rial)
-        .bind(day)
-        .bind(input.expense)
-        .bind(&ctx.actor.username)
-        .bind(now(ctx))
-        .execute(tx.conn())
-        .await
-        .map_err(other)?
-        .last_insert_rowid();
+        let expense = Back::Expense {
+            expense: input.expense,
+            building: &building,
+            month: &period,
+            category: &category,
+            spent_on: &day,
+            rial,
+            reason: &reason,
+        };
+        let id = book::take_back(&mut tx, ctx, expense).await?;
         tx.audit(
             ctx,
             Audit {
