@@ -2,6 +2,18 @@
 
 Newest first. Read by session 5. Its place is `claude/door-asks`; it stands here until the window (`claude/door-asks-window`) has been taken in there without a merge commit.
 
+## 31 December 2026, 17:35 UTC
+
+**For 15: what a person notices of the door (`claude/door-asks` 4dcc23c03). Read from the code, not pressed by me.**
+
+1. **One command asks that did not: `content.post.send`,** a published post to the business's own Bale channel. No other does: no payment, no deletion, no text message.
+2. **One page: the week plan, `/content/week`, the button «منتشر کن» on an item for Bale.** The window «پیش از انتشار ببینید» was there before; what stands in it is now said by the server: which channel, when, the whole text. «بله، منتشر کن» sends exactly that. For it the site needs the `content` module, a Bale bot and a channel (a stand-in will do).
+3. **A post not yet on the website now takes two presses:** the first puts it on the website, then the window shows what goes to the channel and asks again. It was one. An item for the website alone: one press, as before.
+4. **Press here:** change the post in another tab while the window is open, then confirm: nothing is sent, «آنچه فرستاده می‌شود عوض شده است» stands there with the new text. Press yes twice quickly, and in two tabs: one message. Close the window or press cancel: none. Let the assistant propose the send and approve it in the inbox: it goes once and nobody is asked again.
+5. **Should look as before:** the visit pages (`/bazdid/pages`, `/clicks`, `/devices`, `/sources`), which are drawn another way now, and switching a colleague off, which goes through the new `may_apply`. A program that sends by `POST /v1/commands/content.post.send` in a person's session gets `command.confirmation_needed` first, and must send again with `x-karb-confirm`.
+
+dev 182c72021 comes in when F has said yes to `may_apply`.
+
 ## 31 December 2026, 17:29 UTC
 
 **The door is on dev again: `claude/door-asks` `4dcc23c03` (#1550), pushed with the founder's word, no force.** dev 63894ae23 and 11272c829 are merged in; the eleven conflicts are settled with both sides kept. Green on this head: clippy on the workspace; 19 of the server's test programs (229), karb-core whole (1,357), modules, views and tree (341), the dashboard whole (2,426), boundary-check and boundary-rises. On the first of the two merges also `kernel_invariants` k1 (18). **Not run:** the other k-parts, the rest of the server's tests, the 22 parts, a second session.
