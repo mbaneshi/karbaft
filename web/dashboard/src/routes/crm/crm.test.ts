@@ -27,6 +27,7 @@ import {
 	assetStats,
 	dueFollowUps,
 	foldPhone,
+	isOverdue,
 	funnel,
 	keysOf,
 	readImport,
@@ -141,6 +142,11 @@ describe('pipeline and follow-ups', () => {
 			'Asia/Tehran'
 		);
 		expect(due.map((o) => o.id)).toEqual(['late', 'today']);
+	});
+
+	it('a time that cannot be read is not overdue, and does not throw', () => {
+		expect(isOverdue('متن ساختگی', now, 'Asia/Tehran')).toBe(false);
+		expect(isOverdue('2026-12-08T05:30:00.000Z', now, 'Asia/Tehran')).toBe(true);
 	});
 
 	it('groups by stage in order', () => {

@@ -194,7 +194,7 @@
 								<span class="sub">{titles[o.data.business] ?? ''}</span>
 							{/if}
 							{#if money(o.data.estimated_value_rial)}<span class="sub">{money(o.data.estimated_value_rial)}</span>{/if}
-							{#if at}
+							{#if jalali(at)}
 								<span class="sub">
 									{CRM.followUp}: {jalali(at)}
 									{#if !['won', 'lost'].includes(stage) && isOverdue(at, now, tz)}<Badge tone="warning">{CRM.overdue}</Badge>{/if}
