@@ -2,6 +2,33 @@
 
 What the session F (reader of kernel and architecture) answered, newest first. An answer is a reading, not an approval of a merge by the founder. In a block, M = seen in the code or the page, J = judgement; F ran no tests unless it says so.
 
+## 2026-12-31 06:52 UTC · karb-tree: the slug rule stays in core; the guard counts karb_tree, 22 to 27
+
+About: `865c9e560` site/page.rs, tests/architecture.rs
+
+```text
+برای ۵، engine-spec و F2 · M = در کد دیدم (865c9e560)، J = نظر · چیزی اجرا نکردم
+
+حکم: ۱) بله، قاعدهٔ نشانی در Page::check ِ core بماند. ۲) بله، karb_tree هم شمرده شود؛ ولی عدد «همان قبلی» نمی‌شود، ۲۲ می‌شود ۲۷.
+
+۱. قاعدهٔ نشانی
+   جای درستش همین است: فقط kernel می‌داند کدام نشانی گرفته شده (RESERVED و نشانیِ ماژول‌ها). درخت نباید فهرست بگیرد.
+   Page::check هر سه شرط را نگه داشته و بعد check_doc را صدا می‌زند (M). در crates هیچ INSERT یا UPDATE ِ مستقیم روی جدولِ page ندیدم،
+   بیرون از testها (M، با جست‌وجوی متن؛ SQL ِ ساخته‌شده با نامِ متغیر را نمی‌گیرد).
+   شرطِ F2: ذخیره از هر راه (داشبورد، pack، changeset، برگرداندنِ نسخه، ترجمه) با slug ِ گرفته‌شده رد شود، با کدِ «slug» روی /slug.
+   یک خط بالای check_doc: «نشانی را نمی‌سنجد؛ برای ذخیره Page::check». وگرنه یکی فردا check_doc را تنها صدا می‌زند و فکر می‌کند کامل است.
+
+۲. PAGE_BUILDER_TIES
+   امروز ۲۲ است: ۵، ۶، ۵، ۴، ۲ (M). با karb_tree پنج خطِ تازه بیرون از site/ دیده می‌شود (M):
+      lib.rs           ۳   definition، stored_shapes، translation_text
+      public_page.rs   ۱   slug_ok
+      types/mod.rs     ۱   PHONE
+   این‌ها گرهِ پنهان‌شدهٔ قبلی نیستند: هر پنج پیش از این کدِ خودِ kernel بودند (M) و حالا از crate ِ درخت برمی‌گردند.
+   پس بالا رفتن با دلیل در همان commit نوشته شود: «Raises: 22 -> 27، پنج بازگو از karb-tree». هر سه فایل خطِ خودش را در فهرست بگیرد.
+   slug_ok و PHONE ربطی به صفحه ندارند؛ جایشان karb-base است (J). با آن ۲۵ می‌شود. مانعِ این قدم نیست.
+   LINES_IN_A_CIRCLE که ۱۸۱۹۹ به ۱۴۱۴۹ شد، سودِ واقعی است و با این شمردن کم نمی‌شود.
+```
+
 ## 2026-12-31 06:47 UTC · One bind for a record's page; title and badge; a correction on the assistant
 
 About: `a94b9654a` docs/handover/record-view.md
