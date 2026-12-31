@@ -20,6 +20,10 @@ import { UI } from '$lib/messages/ui';
 import { session } from '$lib/session.svelte';
 import { SHOP } from '../messages';
 import Requests from './+page.svelte';
+import { warmViews } from '$lib/view/registry';
+
+// The views are asked for by address; here they are all in hand before anything is looked at.
+beforeAll(async () => void (await warmViews()));
 
 const TYPE = 'shop_request';
 const info = (type: string) => ({
