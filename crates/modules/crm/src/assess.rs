@@ -11,8 +11,8 @@ use crate::outreach::{SQL_BUSINESS, SQL_OPPORTUNITY, fetch, withdraw_waiting};
 use crate::payments::person;
 use crate::{Business, NextStep, Opportunity, Verification};
 use karb_core::sdk::{
-    Autonomy, Command, CommandError, Ctx, Db, Entity, SqliteConnection, Tx, Value, anyhow,
-    async_trait, json, sqlx,
+    Autonomy, Column, Command, CommandError, Ctx, Db, Entity, RecordHook, SideTable,
+    SqliteConnection, Tx, Value, anyhow, async_trait, json, sqlx,
 };
 use schemars::JsonSchema;
 use serde::Deserialize;
@@ -27,21 +27,27 @@ pub const SETUP: &str = "
     );
 ";
 
+/// The choices, declared so that the deal's hook can read them and that they
+/// go with their deal. [`SETUP`] makes the table first. They are written by
+/// the statements of this file alone: a reason is a person's words, which no
+/// column of a side table may take, so none passes through here.
+pub(crate) fn chosen() -> SideTable {
+    SideTable::new("crm_next_step")
+        .key("opportunity_id", Column::Id)
+        .required("business_id", Column::Id)
+        .required("step", Column::Word(&[]))
+        .required("reason", Column::Word(&[]))
+        .required("rejected_business", Column::Flag)
+        .goes_with(Opportunity::TYPE)
+}
+
 /// Refuses a record whose step or reason is not what a command last wrote.
-pub(crate) async fn hold(
-    conn: &mut SqliteConnection,
-    id: &str,
-    data: &Value,
-) -> anyhow::Result<()> {
-    let chosen: Option<(String, String)> =
-        sqlx::query_as("SELECT step, reason FROM crm_next_step WHERE opportunity_id = ?")
-            .bind(id)
-            .fetch_optional(conn)
-            .await?;
-    let (step, reason) = chosen.unwrap_or_else(|| ("none".to_owned(), String::new()));
+pub(crate) async fn hold(hook: &mut RecordHook<'_>, id: &str, data: &Value) -> anyhow::Result<()> {
+    let row = hook.row(&chosen(), id).await?.unwrap_or_default();
     anyhow::ensure!(
-        data["next_step"].as_str().unwrap_or("none") == step
-            && data["next_step_reason"].as_str().unwrap_or("") == reason,
+        data["next_step"].as_str().unwrap_or("none") == row["step"].as_str().unwrap_or("none")
+            && data["next_step_reason"].as_str().unwrap_or("")
+                == row["reason"].as_str().unwrap_or(""),
         "the next step is chosen only through crm.next_step.set"
     );
     Ok(())
@@ -60,14 +66,6 @@ pub(crate) async fn release(
             .execute(conn)
             .await?;
     }
-    Ok(())
-}
-
-pub(crate) async fn forget(conn: &mut SqliteConnection, id: &str) -> anyhow::Result<()> {
-    sqlx::query("DELETE FROM crm_next_step WHERE opportunity_id = ?")
-        .bind(id)
-        .execute(conn)
-        .await?;
     Ok(())
 }
 
