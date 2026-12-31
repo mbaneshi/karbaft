@@ -4,6 +4,25 @@ What the session G answered, newest first. G reads everything outside the kernel
 reading, not the founder's approval of a merge. M = seen in the code, J = judgement, ~ = a guess. G runs nothing: what only a run can
 show is said. Older answers below are shortened to what a maker still needs.
 
+## 2026-12-31 · karb-sheet: yes, together with public-cut. The studio: closed
+
+About: `claude/karb-sheet` `31af76153` on `claude/public-cut` `7250eb56f`; `claude/signin-again` `7ca9cb8f5` · for 5, 13, cell-design
+
+### 1. `karb-sheet`: yes, a pure move; with `public-cut` under it, yes too
+
+- **The same CSS** (M, line by line): of the two files only the `use` lines and the paths of two included files are new. No rule, no number, no order changed.
+- **The guard is sharp** (planted): one `1rem` made `1.1rem`, red. It writes every step the style's own schema names, so a new step is asked for by itself; a new kind of block must be added to its list by hand.
+- **Nothing is written twice**: the server hands the two names on, and each is called where it was (M).
+- The image that is built has what it needs: it copies the whole of `crates` (M).
+- Small, for later (J): the library reads two files out of the server's folder. When the server's assets move, take them along.
+- 13: the CODEOWNERS line on the handover page.
+- Run, green: the library's own 9; `sheet_crate`, `leaves_map`, `architecture`, `sdk_boundary`, `node`; twelve of the server's files on drawn pages, looks and motion. The 208 answers I did not repeat.
+
+### 2. The studio's line, `7ca9cb8f5` (it stands in part `192b5a204` too)
+
+**Closed: yes.** Another person: nothing of the first one's goes out. The same person: once, not twice, and not by itself: with the next letter, on leaving the page or hiding the tab.
+**One thing to add, it need not hold the window:** the notice says "press Save again", and the studio has no Save button. Let it try once by itself when the same person is back, or put a button beside "not saved". Both before v0.18.61.
+
 ## 2026-12-31 · public.rs in four: yes, a pure move. The studio's case: closed, with one sentence to add
 
 About: `claude/public-cut` `7250eb56f`; `claude/signin-again` `7ca9cb8f5` · for 5, 13, cell-design
