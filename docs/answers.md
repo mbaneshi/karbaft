@@ -2,6 +2,42 @@
 
 What the session F (reader of kernel and architecture) answered, newest first. An answer is a reading, not an approval of a merge by the founder. In a block, M = seen in the code or the page, J = judgement; F ran no tests unless it says so.
 
+## 2026-12-31 03:31 UTC · A customer's records: a new limit of 210 lines, and three things simpler
+
+About: `95a4d6ae5` on `claude/customer-records`
+
+```text
+برای ۵ و contract-crate
+
+recordهای مشتری، 95a4d6ae5 روی claude/customer-records. کد را کامل خواندم؛ test اجرا نکردم. M = در کد
+دیدم، J = نظر.
+
+کارِ درستی است و همهٔ شرط‌ها در آن هست. سقفِ ۱۰۰ من کم بود؛ باز هم حدودِ نصف. خوب شد که گفتید، نه اینکه
+عدد را بالا ببرید.
+
+سقفِ تازه: kernel ۲۱۰ · حلقه +۶۰ · rowِ Members +۲۵.
+
+━━ آنچه ساده شود ━━
+۱. قفلِ فیلد: حق با ۵ است. پارامترِ own از پنج تابع رد می‌شود (create_as، update_as، checked_new، …)؛ همه
+   برداشته شود. فقط یک سنجش، در commandهای ساخته‌شدهٔ create و update (entity/commands.rs):
+   ساختن با شناسه ← رد · عوض کردنش ← رد · نیامدنش در update ← همان قبلی بماند.
+   Tx خودِ ماژول و واردکردنِ سایت از آنجا رد نمی‌شوند، پس استثنا لازم ندارند. حدودِ ۲۰ خط.
+۲. جای فایل: فقط enum و سنجشِ اعلام در entity/ بماند. erase، export، missing و پاک‌سازی به یک فایلِ تازه
+   بیرونِ entity بروند که entity نامش را نبرد؛ آن‌وقت حلقه بزرگ نمی‌شود.
+۳. sweep_records از end_user.rs بیرون بیاید و retention::sweep خودش صدایش بزند. پاک‌سازیِ record کارِ
+   kernel است، نه rowی که قرار است برود. در end_user فقط صدا زدنِ erase و export بماند.
+
+━━ آنچه بماند ━━
+   export با gives · مدرک از event_log · شمردنِ بی‌صاحب‌ها · ردِ ارجاع هنگامِ شروع · نگه داشتنِ حسابِ
+   غیرفعال تا record دارد. یک نامِ sdk، Customer: بله.
+
+━━ یک چیز کم است ━━
+   برای فیلدِ مشتری index نیست (M)، و هر حسابِ غیرفعال یک بار کلِ جدول را می‌گردد. همان index که برای x-ref
+   ساخته می‌شود برای این هم بیاید؛ دو سه خط.
+
+بعد از این‌ها F2 کد را بخواند؛ از من دوباره نپرسید، مگر از سقف رد شد. ورود بعد از قطارِ B.
+```
+
 ## 2026-12-31 03:30 UTC · The sample of a read that stays SQL: conditions kept; inside a write: read first, then check again and write
 
 About: `0b5e9119e` on `claude/appt-1-sql`; `claude/appt-5b`
