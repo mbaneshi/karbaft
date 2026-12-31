@@ -4,6 +4,63 @@ What the session G answered, newest first. G reads everything outside the kernel
 reading, not the founder's approval of a merge. M = seen in the code, J = judgement, ~ = a guess. G runs nothing: what only a run can
 show is said. Older answers below are shortened to what a maker still needs.
 
+## 2026-12-31 · Batch 2: my four are yes. The rule for libraries. Batch 3: the grey look yes with a small repair, widths: my yes gets a repair
+
+About: `21f1b484f` (batch 2) · `c2253e8b4` · `17a03809f` · `5bea9a388` · `df1dda6cd` · for 5 and 13; one line for F
+
+از خواندن و مقایسهٔ فایل‌هاست؛ هیچ تستی اجرا نکرده‌ام.
+
+### 1 · Batch 2
+
+- **E, engine alerts (`e3806ee79`): yes**, همان رأیِ قبلی. کدِ موتور در `21f1b484f` همان است؛ بعد از آن فقط `Cargo.toml` و دو تست عوض شده‌اند (M).
+- **Words (`c2253e8b4`): yes, moves only** (M). هر ۷۳۲ متنِ داخلِ گیومه در چهار فایل، پیش و پس یکی است، پرتغالی هم. فرقِ سه فایل فقط مسیر و `pub` است.
+  دو تستی که متنِ جدول را می‌خوانند، مسیرِ تازه را می‌خوانند. یک کم‌بود: `leaves_map` این کتابخانه را نمی‌بیند (بخش ۲).
+- **crm-booking-3 (`17a03809f`): yes** (M). فقط ادغامِ `dev` است؛ ادغامِ خودکارِ git دقیقاً همین درخت را می‌دهد، پس چیزی با دست اضافه نشده.
+- **For 13:** `5a2542cb4` در تاریخچهٔ این دسته هست و revert شده. نسخهٔ باریک‌ترِ booking-closed اگر روی همان شاخه ساخته شود، ادغامش تکه‌های revertشده را
+  **بی‌صدا برنمی‌گرداند**. از `dev` تازه شروع شود، یا اول revertِ revert.
+
+### 2 · The rule: 5's view, the same for all
+
+ردیف پایین می‌آید، و خط‌ها در ردیفِ کتابخانه دیده می‌شوند. «not counted as gone» گمراه می‌کند: از ردیف رفته، از چیزی که حمل می‌کنیم نه.
+جمله برای `LEAVES.md`، زیرِ تعریفِ خط و در و صدا:
+
+> A file that moves into a library has left its row, but not what we carry: its lines stand in a "Stays: …, library" row that says whether the library is under the kernel or only under the server, and a fall is reported together with that row.
+
+سه کار، در یک کامیت:
+
+1. `leaves_map.rs:31`: `"words"` به `CRATES` اضافه شود، با ردیفِ خودش (۸۱۷ خط، فقط زیرِ server). امروز این خط‌ها در هیچ ردیفی نیستند.
+2. از ردیفِ theme و markdown عبارتِ «and is not counted as gone» برداشته شود. جملهٔ «Page builder … finished only when the kernel no longer calls `karb-theme`» بماند.
+3. گزارشِ عددها جفت باشد: Languages ۲٬۳۶۹ به ۱٬۵۶۰، و ۸۱۷ در `karb-words`.
+
+**For F:** `karb-words` یک درِ بسته دارد: `karb_core::wording::text` (سه جا). `Lang` و `portuguese` در `core::sdk` هستند. چون ردیف‌های «Stays» در نمی‌شمارند، این در
+از شمارش بیرون افتاده. آیا باز شود؟
+
+این‌ها جلوی دستهٔ ۲ را نمی‌گیرند.
+
+### 3 · Batch 3: the grey look (`5bea9a388`): yes with one repair
+
+- **رفتار (M):** حق‌ها عوض نشده؛ منو از همان فهرستِ فیلترشده ساخته می‌شود و ردیفِ هر بخش به اولین صفحه‌ای می‌رود که آدم اجازه‌اش را دارد. عددِ «منتظر» بخشِ بسته هم
+  روی ردیفش می‌آید. با `21f1b484f` و با `df1dda6cd` بی‌تداخل ادغام می‌شود.
+- **خوانایی (حساب از رنگ‌ها):** کمترین نسبتی که دیدم ۴٫۷۲ برای نوشتهٔ کم‌رنگ روی ردیفِ انتخاب‌شده (حداقل ۴٫۵) و ۳٫۱۰ برای خطِ دورِ ورودی‌ها (حداقل ۳).
+- **تعمیر، پیش از عکس‌های مرجع:** رنگِ کِرِم هنوز در سه جا مانده: `web/dashboard/src/app.html:9-10`، `static/manifest.webmanifest:12`، `server/src/admin.rs:205`. README
+  فقط سومی را می‌گوید. نتیجه روی گوشی: نوارِ بالای مرورگر و صفحهٔ باز شدن کِرِم، خودِ داشبورد خاکستری.
+- **گامِ ۷۰۰ پیکسلی (`89c692a23`): قبول.** شرط‌ها همان‌اند؛ فقط پنجره کوتاه می‌شود تا آخرین خانه باز زیرِ نوار برود.
+- **تست:** `layout.test.ts` دیگر تعدادِ همهٔ پیوندها (۱۸ و ۱۵) را نمی‌شمارد. `menu.test.ts` فهرست را جدا نگه می‌دارد، پس کافی است (J).
+- **برای گفتن به بنیان‌گذار:** راهنمای هر صفحه بعد از «فهمیدم» دیگر از همان صفحه باز نمی‌شود؛ درس‌ها زیر «راهنما» می‌مانند.
+- پذیرشِ عکس‌ها را از ۵ و README نقل می‌کنم؛ خودم ندیده‌ام.
+
+### 4 · Batch 3: widths (`df1dda6cd`): yes with a repair; I missed this before
+
+فاصلهٔ «خیلی زیاد» از «زیاد» بزرگ‌تر نیست (M). `l` = `gap-section` و `xl` = دو برابرِ `gap-stack`:
+
+| | `l`، زیاد | `xl`، خیلی زیاد |
+|---|---|---|
+| امروز | 2.5rem | **2rem، کمتر** |
+| با ظاهرِ خاکستری | 1.5rem | **1.5rem، برابر** |
+
+تنها مصرفش `bazdid-devices.json:36` است. **پیشنهاد:** اول ظاهر، بعد پهناها بدونِ `xl`، و آن صفحه `l` بگیرد؛ با ظاهرِ تازه همان اندازه است. پیش از ورود ارزان است؛ بعد
+از آن، نامِ غلط در سندهای ذخیره‌شده می‌ماند. چهار پهنا (`min`) درست‌اند. `Offer.only` هنوز منتظرِ F است.
+
 ## 2026-12-31 · The row Tasks at `6fb669d93`: yes. The withdrawn booking change is out of train/1
 
 About: `6fb669d93` after `ecb2a75e7`; `train/1` (#1560) at `8021d2b61` · for 5, 13 and 1
@@ -52,7 +109,7 @@ About: `5a2542cb4`, `e3806ee79` inside `74ca87ed0`, `df1dda6cd`, `aaa6d9914` · 
 - هر هفت تست با همان انتظارها آمده و نام دو رویداد حالا در تست نوشته شده: قوی‌تر از قبل. در `74ca87ed0` هر سه فایل همان‌اند.
 - در log نامِ جا از `karb_server` به `karb_engine` می‌رود؛ با `RUST_LOG=info` چیزی گم نمی‌شود.
 
-### c · Widths and visits (`df1dda6cd`): yes for the dashboard and the server; the kernel's part is F's
+### c · Widths and visits (`df1dda6cd`): yes for the dashboard and the server; the kernel's part is F's — **now with a repair (`xl`), see above**
 
 - **صفحه‌ای نمی‌بینم که بی‌جا عوض شود (M).** `card` و `wide` و سه فاصلهٔ قبلی دست نخورده‌اند. صفحهٔ دستگاه‌ها همان ۲۶rem و همان دو برابرِ فاصله را دارد، فقط
   حالا نام دارند. عنوان، متنِ خالی، یادداشت و دکمهٔ «دوباره» در هر سه صفحه همان است. «۳۸۴ جفت بدون فرق» را فقط اجرا نشان می‌دهد.
