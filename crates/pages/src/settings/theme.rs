@@ -21,6 +21,7 @@ impl SettingsGroup for ThemeGroup {
     const LABEL: &'static str = "رنگ و فونت";
     const AUDIT_VALUES: &'static [&'static str] = &[
         "preset",
+        "look",
         "primary",
         "accent",
         "type_pair",

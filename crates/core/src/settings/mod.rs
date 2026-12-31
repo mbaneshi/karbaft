@@ -17,7 +17,7 @@ use anyhow::anyhow;
 use schemars::JsonSchema;
 use serde::{Serialize, de::DeserializeOwned};
 use serde_json::{Value, json};
-use sqlx::{SqliteConnection, SqlitePool};
+use sqlx::{AssertSqlSafe, SqliteConnection, SqlitePool};
 use std::any::TypeId;
 use std::sync::Arc;
 
@@ -357,6 +357,21 @@ pub async fn store_currency(
     })
 }
 
+/// Whether the group of a row of `revisions` names `field.key`; `?1` is each
+/// group's list.
+const NAMED: &str = "EXISTS (SELECT 1 FROM json_each(?1) AS g, json_each(g.value) AS name
+     WHERE g.key = revisions.entity_id AND name.value = field.key)";
+
+/// A row of `revisions` that still holds what its group does not name.
+const LEFT: &str = "entity = 'settings' AND CASE
+     WHEN NOT json_valid(value) THEN 1
+     WHEN json_type(value) <> 'object' THEN 1
+     ELSE EXISTS (SELECT 1 FROM json_each(revisions.value) AS field
+         WHERE field.type <> 'null' AND NOT EXISTS (
+             SELECT 1 FROM json_each(?1) AS g, json_each(g.value) AS name
+             WHERE g.key = revisions.entity_id AND name.value = field.key))
+ END";
+
 /// What `revisions` keeps of a saved group (#603): every field by name, its
 /// value only where the group's `AUDIT_VALUES` names it, as in the event log.
 fn for_history(allow: &[&str], value: &Value) -> Value {
@@ -394,6 +409,63 @@ impl SettingsStore {
 
     pub(crate) fn pool(&self) -> &SqlitePool {
         &self.pool
+    }
+
+    /// Brings the rows of `revisions` already there to [`for_history`]'s rule
+    /// (#603), by the lists of this build; a group it does not have keeps no
+    /// value. A step of every start, not a migration: the version before still
+    /// opens the database, and what it writes is brought to the rule by the
+    /// next start. Writes nothing when nothing is left to do, and answers how
+    /// many rows it changed.
+    pub async fn clean_history(&self) -> anyhow::Result<u64> {
+        let kept = |e: &Entry| (e.group.to_owned(), json!(e.audit_values));
+        let kept: serde_json::Map<String, Value> = self.registry.entries.iter().map(kept).collect();
+        let kept = Value::Object(kept).to_string();
+        let mut tx = crate::db::begin_write_in(&self.pool).await?;
+        let left: bool = sqlx::query_scalar(AssertSqlSafe(format!(
+            "SELECT EXISTS(SELECT 1 FROM revisions WHERE {LEFT})"
+        )))
+        .bind(&kept)
+        .fetch_one(&mut *tx)
+        .await?;
+        if !left {
+            return Ok(0);
+        }
+        // The append-only trigger goes and comes back as it was, in this
+        // transaction.
+        let trigger: String = sqlx::query_scalar(
+            "SELECT sql FROM sqlite_master WHERE type = 'trigger' AND name = 'revisions_no_update'",
+        )
+        .fetch_one(&mut *tx)
+        .await?;
+        sqlx::raw_sql("DROP TRIGGER revisions_no_update")
+            .execute(&mut *tx)
+            .await?;
+        let sql = format!(
+            "UPDATE revisions SET value = CASE
+                 WHEN NOT json_valid(value) THEN '{{}}'
+                 WHEN json_type(value) <> 'object' THEN '{{}}'
+                 ELSE (SELECT json_group_object(
+                           field.key,
+                           CASE WHEN {NAMED} THEN json(revisions.value -> field.fullkey) END)
+                       FROM json_each(revisions.value) AS field)
+             END
+             WHERE {LEFT}"
+        );
+        let rows = sqlx::query(AssertSqlSafe(sql))
+            .bind(&kept)
+            .execute(&mut *tx)
+            .await?
+            .rows_affected();
+        sqlx::raw_sql(AssertSqlSafe(trigger))
+            .execute(&mut *tx)
+            .await?;
+        tx.commit().await?;
+        // The old pages in the WAL still hold the values.
+        sqlx::query("PRAGMA wal_checkpoint(TRUNCATE)")
+            .execute(&self.pool)
+            .await?;
+        Ok(rows)
     }
 
     /// The stored value and version, or the default at version 0 if never saved.

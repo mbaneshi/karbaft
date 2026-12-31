@@ -249,6 +249,10 @@ async fn backfill_documents(state: &AppState) -> anyhow::Result<()> {
     if n > 0 {
         tracing::info!(versions = n, "starting document versions written");
     }
+    let n = state.settings.clean_history().await?;
+    if n > 0 {
+        tracing::info!(rows = n, "old values left the settings' history");
+    }
     Ok(())
 }
 
