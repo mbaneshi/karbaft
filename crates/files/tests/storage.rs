@@ -415,6 +415,28 @@ async fn an_odd_file_keeps_no_other_past_its_day() {
     }
 }
 
+/// Of the expired files none could go: the unfinished upload goes, and then the
+/// sweep has failed and says of what.
+#[tokio::test]
+async fn a_sweep_of_which_none_went_has_failed() {
+    let t = setup().await;
+    let ctx = human();
+    let mut req = start("s", 4);
+    req.expires_in_hours = Some(1);
+    let file = upload(&t, &ctx, req, b"temp").await.id;
+    let pending = t.s.start_upload(&ctx, start("s", 100)).await.unwrap();
+    sqlx::query("UPDATE storage_object SET blob_key = '../outside' WHERE id = ?")
+        .bind(&file)
+        .execute(&t.pool)
+        .await
+        .unwrap();
+    let later = Arc::new(FixedClock(Utc::now() + Duration::hours(25)));
+    let failed = t.s.sweep(later).await.unwrap_err().to_string();
+    assert!(failed.contains("not one of 1 expired files"), "{failed}");
+    let gone = t.s.get(&pending.file.id, Scope::All).await;
+    assert!(matches!(gone, Err(StorageError::NotFound)));
+}
+
 #[tokio::test]
 async fn usage_is_metered_through_the_wallet() {
     let prices = PriceList {

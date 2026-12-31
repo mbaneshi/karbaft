@@ -4,8 +4,7 @@
 //! sweep has to take the sound ones, the texts of sent messages and the accounts
 //! nobody used for long.
 //!
-//! [`OWES`] and [`KEEPS_ITSELF`] are what fails today. They may only get
-//! shorter; a new type or rule with the fault is red.
+//! [`KEEPS_ITSELF`] is what stays for good today. It may only get shorter.
 
 use karb_core::clock::FixedClock;
 use karb_core::config::Config;
@@ -13,18 +12,15 @@ use karb_server::app::build_app;
 use sqlx::{AssertSqlSafe, SqlitePool};
 use std::sync::Arc;
 
-/// `(type, data)` of an odd row that stops the whole sweep, every day: what
-/// comes after its type is kept longer than set. `t.data` is read with
-/// `json_extract` in the type's own rule, which is an error for no JSON.
-const OWES: [(&str, &str); 1] = [("channels_thread", "{cut off")];
-
 /// An odd row that is itself never taken, and holds nobody else back.
-const KEEPS_ITSELF: [(&str, &str); 4] = [
+const KEEPS_ITSELF: [(&str, &str); 5] = [
     // A booking goes by its start; one without a start has no such day.
     ("booking", "null"),
     ("booking", "[]"),
     ("booking", "5"),
     ("booking", r#"{"name": "x", "phone": "09120000009"}"#),
+    // Its rule reads the data, so nobody can say that its time has come.
+    ("channels_thread", "{cut off"),
 ];
 
 /// Orders are kept for good by this rule; `shop.order_retention` blanks them.
@@ -69,7 +65,7 @@ async fn one_odd_row_keeps_nobody_elses_data() {
         let set = row("shop_shop_settings", "set", settings, "2020-01-01");
         run(pool, set).await.unwrap();
     }
-    let (mut stops, mut stays, mut tried) = (Vec::new(), Vec::new(), 0);
+    let (mut stays, mut tried) = (Vec::new(), 0);
     for odd in &defs {
         for data in ODD {
             for def in &defs {
@@ -112,11 +108,12 @@ async fn one_odd_row_keeps_nobody_elses_data() {
                 left += count(pool, sound).await;
             }
             let case = (odd.type_.clone(), data);
-            assert_eq!(swept.is_err(), left > 0, "{case:?}: {swept:?}, {left} left");
+            assert!(
+                swept.is_ok() && left == 0,
+                "{case:?}: {swept:?}, {left} left"
+            );
             let itself = format!("SELECT COUNT(*) FROM {} WHERE id = 'odd'", odd.table);
-            if swept.is_err() {
-                stops.push(case);
-            } else if odd.type_ != NOT_BY_AGE && count(pool, itself).await > 0 {
+            if odd.type_ != NOT_BY_AGE && count(pool, itself).await > 0 {
                 stays.push(case);
             }
         }
@@ -127,6 +124,5 @@ async fn one_odd_row_keeps_nobody_elses_data() {
         let list = list.iter().filter(|(t, _)| here(t));
         list.map(|(t, data)| ((*t).to_owned(), *data)).collect()
     };
-    assert_eq!(stops, known(&OWES), "stop the whole sweep");
     assert_eq!(stays, known(&KEEPS_ITSELF), "are never taken");
 }

@@ -35,6 +35,28 @@ pub struct Swept {
     pub chats_finished: u64,
     /// Cut-off chat turns that were failed, which clears their text.
     pub chats_failed: u64,
+    /// Old chat runs whose input is no JSON. They stay: nobody can say whether
+    /// one had a document.
+    pub unreadable: u64,
+}
+
+impl Swept {
+    /// Something was due and nothing of it went.
+    pub fn failed(&self) -> bool {
+        self.unreadable > 0 && self.runs == 0
+    }
+}
+
+/// Counts the old chat runs nobody can read, and names each in the log.
+async fn unreadable(pool: &SqlitePool, cutoff: &str) -> anyhow::Result<u64> {
+    let ids = crate::store::run::unreadable_chats(pool, cutoff).await?;
+    for run_id in &ids {
+        tracing::warn!(
+            run_id,
+            "input is no JSON: left out of the engine's retention sweep"
+        );
+    }
+    Ok(ids.len() as u64)
 }
 
 /// Removes the records of runs that finished more than
@@ -53,8 +75,8 @@ pub async fn sweep_records(pool: &SqlitePool, now: DateTime<Utc>) -> anyhow::Res
                                  AND substr(p.key, 1, length(r.id) + 1) = r.id || ':')
                AND NOT EXISTS (SELECT 1 FROM engine_approval a
                                WHERE a.run_id = r.id AND a.status = 'pending')
-               AND NOT (r.kind = 'chat'
-                        AND (json_extract(r.input, '$.document') IS NOT NULL
+               AND NOT (r.kind = 'chat' AND CASE WHEN NOT json_valid(r.input) THEN 1 ELSE
+                            (json_extract(r.input, '$.document') IS NOT NULL
                              OR json_extract(r.input, '$.after_document') = 1)
                         AND (EXISTS (SELECT 1 FROM agent_message m
                                      WHERE m.conversation_id
@@ -62,7 +84,8 @@ pub async fn sweep_records(pool: &SqlitePool, now: DateTime<Utc>) -> anyhow::Res
                              OR EXISTS (SELECT 1 FROM changeset c
                                         WHERE c.status = 'proposed'
                                           AND c.conversation_id
-                                              = json_extract(r.input, '$.conversation_id'))))
+                                              = json_extract(r.input, '$.conversation_id')))
+                        END)
              LIMIT ?2",
         )
         .bind(&cutoff)
@@ -70,6 +93,8 @@ pub async fn sweep_records(pool: &SqlitePool, now: DateTime<Utc>) -> anyhow::Res
         .fetch_all(&mut *tx)
         .await?;
         if ids.is_empty() {
+            drop(tx);
+            swept.unreadable = unreadable(pool, &cutoff).await?;
             return Ok(swept);
         }
         let set = serde_json::to_string(&ids)?;
