@@ -43,11 +43,6 @@ impl crate::record_hook::RecordHook<'_> {
         Ok(site_in(self.conn).await?)
     }
 
-    /// The site's base language.
-    pub async fn base_lang(&mut self) -> anyhow::Result<crate::text::Lang> {
-        crate::base_lang::base_lang_in(self.conn).await
-    }
-
     /// Queues the owner's message on the channels asked for.
     pub async fn tell_owner(&mut self, text: &str, bale: bool, sms: bool) -> anyhow::Result<bool> {
         crate::notify::owner_via(self.conn, self.ctx, text, bale, sms).await
