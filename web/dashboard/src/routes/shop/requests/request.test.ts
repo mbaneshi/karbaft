@@ -4,7 +4,7 @@
  * stands and on its document.
  */
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import * as auth from '$lib/api/auth';
 import * as entities from '$lib/api/entities';
 import * as mods from '$lib/api/modules';
@@ -17,6 +17,7 @@ import SCHEMAS from '../../../../e2e/fixtures/shop.json';
 import { TREE_KEY } from '$lib/screens';
 import Page from './[id]/+page.svelte';
 import { SHOP } from '../messages';
+import { warmViews } from '$lib/view/registry';
 
 const goto = vi.hoisted(() => vi.fn());
 vi.mock('$app/navigation', async (original) => ({ ...(await original<object>()), goto }));
@@ -60,6 +61,9 @@ beforeEach(() => {
 	] as never);
 	vi.mocked(entities.updateEntity).mockResolvedValue({ id: 'r1', version: 3 } as never);
 });
+
+// The views are asked for by address; here they are all in hand before anything is looked at.
+beforeAll(async () => void (await warmViews()));
 
 describe.each(['today', 'document'])('/shop/requests/[id], %s', (way) => {
 	beforeEach(() => {
@@ -107,6 +111,8 @@ describe.each(['today', 'document'])('/shop/requests/[id], %s', (way) => {
 		session.perms = ['shop_request:read'];
 		show();
 		await title();
+		// The record itself first, its phone as a value or in its field: only then is «no button» said of it.
+		await waitFor(() => expect(screen.queryByText(data.phone) ?? screen.queryByDisplayValue(data.phone)).not.toBeNull());
 		expect(screen.queryByRole('button', { name: PATTERNS.save })).toBeNull();
 		expect(screen.queryByRole('button', { name: PATTERNS.delete })).toBeNull();
 		expect(screen.queryByRole('region', { name: ENTITIES.history })).toBeNull();
