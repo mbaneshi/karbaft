@@ -1,0 +1,16 @@
+part=browser-site
+tree=ec112d8d380df9a668eb34eb9663d9815e9afbb7
+commit=aba74c99a7e45f7bce5765f51f0bffeb789b608a
+dev=7dda0aa75a6aa22f1dadfae30c78e27340c43887
+checker=0741d20b1f144f22798d9a031ad5c15064899d80
+exit=0
+seconds=255
+build_seconds=0
+test_seconds=255
+log=4af7447d3ec8ea5c9feccb9c1e47d741d767b8d9
+passed=153
+failed=0
+ignored=0
+os=Linux
+machine=Linux x86_64 vm
+node=26.15.1
