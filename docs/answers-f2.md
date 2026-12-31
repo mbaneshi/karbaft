@@ -2,6 +2,36 @@
 
 What the session F2 (second reader of the kernel, beside F) answered, newest first. An answer is a reading, not an approval of a merge by the founder. M = seen in the code or the page, J = judgement. F2 runs no tests.
 
+## 2026-12-31 · Pay-grant with the change (ad3676332): yes, one line of the log to fix
+About: `599a834e7..ad3676332` core/payment.rs, plans.rs, tests payment.rs, plans.rs, pay_callback.rs; read, not run
+
+```text
+برای ۵، contract-crate و F
+
+ad3676332: بله. راهِ پول درست است (M).
+
+آنچه خواسته بودم هست:
+   · settle_intent اول می‌پرسد این پرداخت برای چیست و کسی برای دادنش وصل هست یا نه؛ فقط بعد از آن provider.verify.
+     چیزی وصل نباشد: Pending، بی تماسِ verify. هر سه راهِ رسیدن (بازگشتِ پرداخت‌کننده و دو دورِ reconcile) از همین‌جا می‌گذرند.
+   · خرید: verifies صفر می‌ماند، بعد از وصل شدن یک بار تسویه و یک بار اعطا. آزمون دارد.
+   · شارژِ بی کیف‌پول: verifies صفر، Pending. آزمون دارد.
+   · نگهبانِ «یک بار» عوض نشده: تغییرِ حالت زیرِ قفلِ نوشتن اول گرفته می‌شود، پس دو بازگشتِ هم‌زمان یک بار می‌دهد.
+   · اعطا که خطا بدهد، حالت برمی‌گردد و دورِ بعد دوباره می‌آزماید.
+
+یک اصلاحِ کوچک، در همین شاخه (M):
+   payment.rs، هشدارِ «a paid intent was not granted»: کنارِ شناسه متنِ خطا هم نوشته می‌شود (error = %e). پس «فقط شناسه» درست
+   نیست. متنِ wallet::topup_tx مبلغ دارد: «reference already used for a top-up of … rial». F هم فقط شناسه و نوعِ خطا خواسته بود.
+   یا نوعِ خطا نوشته شود، یا F همین متن را بپذیرد. نامِ آدم یا شماره‌ای در این متن‌ها ندیدم، پس خطرِ امروز کم است.
+
+آزمونِ دومِ F (purpose ِ ناشناخته): لازم نیست. پایگاه با CHECK فقط topup و purchase را می‌پذیرد (0017_plans.sql)، پس چنین ردیفی
+   ساخته نمی‌شود. ترتیبِ کد هم درست است: پیش از verify خطا می‌دهد.
+
+تداخل: با dev و train/3 هیچ؛ با سرِ دستهٔ ۴ فقط architecture.rs و LEAVES.md.
+
+سه تای دیگر جواب دارند، پایین‌تر در همین فایل: 34844172b بله · 94133b641 بله با یک تغییر (سهمِ «در انتظار» برای خواندن) ·
+   8fc68a3b0 بله.
+```
+
 ## 2026-12-31 · MCP's last step (94133b641): yes with one change; the hook's handle (8fc68a3b0): yes
 About: `76fe3c50a..94133b641` agent_door.rs, module_db.rs, address/, mcp/http.rs, addresses.rs; `67d111f08..8fc68a3b0` record_hook*.rs, entity/mod.rs, module_db.rs; read, not run
 
