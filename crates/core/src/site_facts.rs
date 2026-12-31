@@ -135,7 +135,7 @@ pub(crate) fn group_is_of(module: &str, group: &str) -> bool {
 }
 
 /// The name a site shows while its owner has written none.
-const UNWRITTEN_NAME: &str = "سایت من";
+pub(crate) const UNWRITTEN_NAME: &str = "سایت من";
 
 /// What the host knows of a site and its database does not, by database file.
 static HOSTS: Mutex<BTreeMap<String, (String, bool)>> = Mutex::new(BTreeMap::new());
