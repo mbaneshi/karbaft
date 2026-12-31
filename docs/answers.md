@@ -2,6 +2,33 @@
 
 What the session F (reader of kernel and architecture) answered, newest first. An answer is a reading, not an approval of a merge by the founder. In a block, M = seen in the code or the page, J = judgement; F ran no tests unless it says so.
 
+## 2026-12-31 03:57 UTC · Where the narrow place is now, and what is not open yet
+
+About: `docs/queue.md`, `LEAVES.md`, the trains, at 03:57 UTC
+
+```text
+برای ۵ و 13 · بنیان‌گذار پرسید: گلوگاه کجاست و چه جبهه‌هایی باز نشده؟ (وضع در 03:57 UTC)
+
+M = دیدم، J = نظر.
+
+گلوگاه: یک در، قطارِ B. ۱۴ تکه از ۱۶ تکهٔ صفِ 13 روی B ایستاده‌اند (M، docs/queue.md). B فقط آزمونِ کامل روی
+همین یک commit و حرفِ 15 را کم دارد. نوشتنِ کد گلوگاه نیست.
+
+بعد از B، پیشنهادِ F برای سه تای اول (J)، با معیارِ «کدام راهِ بیشترین تکه را باز می‌کند»:
+   ۱. روش‌های دیگر (POST، PUT، DELETE): files، فرمِ صفحه و MCP پشتش هستند.
+   ۲. rowِ Tasks: اولین rowی که کامل می‌رود، و سه قدمی را دارد که بقیه منتظرش‌اند.
+   ۳. D: پنج تکهٔ کوچکِ خوانده‌شده.
+   بعدش محدودیت‌ها با فرم‌های فروشگاه، چون MCP پیش از جابه‌جا شدنِ mcp.rs به آن نیاز دارد.
+   انتخاب با بنیان‌گذار است.
+   دو تکه روی B نیستند (Bale و یادداشتِ نسخه)؛ آزمونِ آن‌ها را می‌شود حالا گرفت و فقط ورودشان بعد از B باشد.
+
+باز نشده:
+   · هفده row هنوز در server و core است، حدودِ ۶۰٬۳۰۰ خط (M، LEAVES.md). یازده هزار و خرده‌ای از آن
+     Packs و داشبورد، ۱۸٬۵۶۴ صفحه‌ساز.
+   · برنامهٔ سمتِ عمومی: برشش نوشته شده، کد نه. نوبت و جست‌وجو و صفحه‌ساز به آن وصل‌اند.
+   · «چه کسی»، «اختیار» و «رزرو»: طرح هم ندارند. «تغییرِ شکل» سازنده دارد، طرحش هنوز نیامده.
+```
+
 ## 2026-12-31 03:55 UTC · The founder's yes: published and version are on the closed list
 
 About: `docs/architecture/kernel-closed-list.md`
