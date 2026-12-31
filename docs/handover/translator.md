@@ -1,5 +1,7 @@
 # The translator's program (`karb-translations`)
 
+**Replaced by `claude/translator-program-2`: do not join this branch.**
+
 The read of one record in one language left the server for a program of its own,
 at the same address, `GET /v1/translations/{lang}/{type}/{id}`.
 
