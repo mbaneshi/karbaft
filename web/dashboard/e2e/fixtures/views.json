@@ -3202,7 +3202,7 @@
       "version": 1
     },
     {
-      "description": "One sentence the page says about itself, set apart from the rest. `tone` says how much it matters. With `when`, bind it to a read with one answer and write `{{item.x}}`, where x is a yes/no field of that read: the sentence is shown only when the field is yes, and nothing is shown while the read is out or when it fails. There is no expression and no \"not\". Without `when` it is always shown.",
+      "description": "One sentence the page says about itself, set apart from the rest. `tone` says how much it matters. With `when`, bind it to a read with one answer and write `{{item.x}}`, where x is a yes/no field of that read: the sentence is shown only when the field is yes, and nothing is shown while the read is out or when it fails. There is no expression and no \"not\". Bind it to a read that another part of the page draws as well, so that a failure is said there. Without `when` it is always shown and bound to nothing.",
       "fixtures": [
         {
           "id": "note",

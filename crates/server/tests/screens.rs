@@ -3,11 +3,13 @@
 //! whose `root` is a view tree the kernel accepts, as written and with its
 //! arguments' examples filled in. The files are read from disk at test time:
 //! nothing is embedded. One test boots a site with the shop in it, to know every
-//! record type; the others need no feature.
+//! record type, and one a site, to know what each module read declares; the
+//! others need no feature.
 
 use karb_core::site::node::Node;
 use karb_core::view::{self, Writer, check_view};
 use serde_json::{Map, Value, json};
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::Once;
 
@@ -582,4 +584,80 @@ fn a_notice_is_conditioned_by_a_field_of_its_read_and_nothing_else() {
     let tone = json!({"id": "", "type": "view", "props": {}, "children": [
         {"id": "n", "type": "view-notice", "props": {"tone": "loud", "text": "x"}}]});
     assert!(!check_view(&node_of(&tone), Writer::Person).is_empty());
+}
+
+/// What `check_view` does not ask of a notice. A `when` over a number would
+/// keep the notice from ever showing, and a notice bound without `when` would
+/// vanish when its read fails; both in silence. `parts` is each module read's,
+/// by name, as `GET /v1/views` serves it.
+fn notice_faults(node: &Value, parts: &HashMap<String, Value>) -> Vec<String> {
+    let mut out = vec![];
+    if node["type"] == "view-notice" {
+        let at = node["id"].as_str().unwrap_or_default();
+        match (
+            node["props"]["when"].as_str(),
+            node["bind"]["from"].as_str(),
+        ) {
+            (None, Some(_)) => out.push(format!("{at}: bound to a read and has no when")),
+            (Some(when), from) => {
+                let field = when
+                    .strip_prefix("{{item.")
+                    .and_then(|w| w.strip_suffix("}}"))
+                    .unwrap_or_default();
+                let yes_or_no = from.and_then(|f| parts.get(f)).is_some_and(|read| {
+                    read.as_object().into_iter().flatten().any(|(_, part)| {
+                        let type_ = &part["schema"]["properties"][field]["type"];
+                        part["list"] == false
+                            && (*type_ == json!("boolean") || *type_ == json!(["boolean", "null"]))
+                    })
+                });
+                if !yes_or_no {
+                    out.push(format!("{at}: {when} is not a yes/no field of its read"));
+                }
+            }
+            (None, None) => {}
+        }
+    }
+    for child in node["children"].as_array().into_iter().flatten() {
+        out.extend(notice_faults(child, parts));
+    }
+    out
+}
+
+#[tokio::test]
+async fn every_notice_is_conditioned_by_a_yes_or_no_of_its_read() {
+    let dir = tempfile::tempdir().unwrap();
+    let config = karb_core::config::Config::minimal(dir.path());
+    let (_app, state) = karb_server::app::build_app(config).await.unwrap();
+    let screens = state.modules.screen_reads().screens();
+    let parts: HashMap<String, Value> = screens
+        .into_iter()
+        .map(|r| (r.name.to_owned(), r.parts))
+        .collect();
+    for (stem, lang, doc) in documents() {
+        let faults = notice_faults(&doc["root"], &parts);
+        assert_eq!(faults, Vec::<String>::new(), "{}", name(&stem, &lang));
+    }
+
+    // Planted: what the walk above has to see, though no document uses the view yet.
+    let read = json!({"x.state": {"state": {"list": false, "schema": {"properties": {
+        "closed": {"type": "boolean"}, "shut": {"type": ["boolean", "null"]},
+        "count": {"type": "integer"}}}}}});
+    let read: HashMap<String, Value> = serde_json::from_value(read).unwrap();
+    let said = |when: Option<&str>, from: Option<&str>| {
+        let mut notice = json!({"id": "n", "type": "view-notice", "props": {}});
+        if let Some(when) = when {
+            notice["props"]["when"] = json!(when);
+        }
+        if let Some(from) = from {
+            notice["bind"] = json!({"from": from});
+        }
+        notice_faults(&json!({"children": [notice]}), &read).len()
+    };
+    assert_eq!(said(Some("{{item.closed}}"), Some("x.state")), 0);
+    assert_eq!(said(Some("{{item.shut}}"), Some("x.state")), 0);
+    assert_eq!(said(None, None), 0);
+    assert_eq!(said(Some("{{item.count}}"), Some("x.state")), 1);
+    assert_eq!(said(Some("{{item.closed}}"), Some("bazdid.overview")), 1);
+    assert_eq!(said(None, Some("x.state")), 1);
 }
