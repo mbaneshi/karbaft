@@ -2,6 +2,21 @@
 
 What the session F (reader of kernel and architecture) answered, newest first. An answer is a reading, not an approval of a merge by the founder. In a block, M = seen in the code or the page, J = judgement; F ran no tests unless it says so.
 
+## 2026-12-31 01:20 UTC · The cut of `module.rs`: the raise is accepted; step 1's names
+
+About: `b3ded12ee`, `68dee6ebb`
+
+```text
+برای ۵ و mcp
+
+۱. نصف کردنِ module.rs، b3ded12ee: بله. LINES_IN_A_CIRCLE به ۱۸٬۰۳۷ برود. دو خط فقط هزینهٔ دو فایل
+   شدن است؛ برشِ دیگری لازم نیست. اینکه «فقط جابه‌جایی» است با F2؛ اگر گفت بله، برود.
+۲. قدمِ ۱، 68dee6ebb: نام‌ها بله؛ داخلش را بسازید. یک نکته: req.caller() تا ساخته نشده "" می‌دهد. اگر
+   کسی زودتر به کارش ببرد، همهٔ آدم‌ها یک نفر شمرده می‌شوند. تا آن روز یا نباشد، یا با کلیدِ خالی
+   محدودیت خطا بدهد؛ و همین دومی برای همیشه بماند، با یک test.
+   از شرط‌های دیگر فقط نام‌ها را دیدم؛ بقیه را در خودِ کد می‌خوانم.
+```
+
 ## 2026-12-31 01:20 UTC · The door asks: `OnceBy`, 26 lines, the inbox; tickets: `status`
 
 About: `c4e3b1cc4` on `claude/door-asks`; `claude/ticket`
