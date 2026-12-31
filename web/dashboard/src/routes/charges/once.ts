@@ -1,0 +1,66 @@
+import { Problem } from '$lib/api';
+import { Earlier, NotKnown, requestId, run } from './logic';
+
+/** Kept in this browser, so a page or a tab opened anew still has it: the id and nothing else. */
+const at = (name: string, about: string) => `karb.once:${name}:${about}`;
+/** Where the browser keeps nothing: a payment is never stopped by that. */
+const here = new Map<string, string>();
+
+function read(key: string): string | undefined {
+	try {
+		return localStorage.getItem(key) ?? here.get(key);
+	} catch {
+		return here.get(key);
+	}
+}
+function keep(key: string, id: string) {
+	try {
+		localStorage.setItem(key, id);
+	} catch {
+		here.set(key, id);
+	}
+}
+function drop(key: string) {
+	here.delete(key);
+	try {
+		localStorage.removeItem(key);
+	} catch {
+		// nothing is kept there
+	}
+}
+
+const refused = (e: unknown): e is Problem => e instanceof Problem && e.status >= 400 && e.status < 500 && e.status !== 408;
+
+/**
+ * Writes money once. The id is made at the first try and stays until that try
+ * is settled: "done", or a refusal. "Not known" keeps it, whatever becomes of
+ * the window or the page; from then on a refusal settles nothing, for it is
+ * about this try and not about the one before. `about` is whose money it is (a
+ * lease, a building): another's has an id of its own.
+ *
+ * The server's "again" means that this time nothing was written, so it is always
+ * said (`Earlier`), never taken for "done": the same money can be meant twice.
+ * The id is gone by then, and the next try writes.
+ */
+export async function runOnce<T extends { again?: boolean } | undefined>(name: string, about: string, input: Record<string, unknown>): Promise<T> {
+	const key = at(name, about);
+	const before = read(key);
+	const id = before ?? requestId();
+	// Before it is sent: the page may be gone before the answer is here.
+	if (!before) keep(key, id);
+	let got: T;
+	try {
+		got = await run<T>(name, { ...input, request_id: id });
+	} catch (e) {
+		if (!refused(e)) throw new NotKnown();
+		if (Object.values(e.error_codes ?? {}).includes('reused')) {
+			drop(key);
+			throw new Earlier();
+		}
+		if (!before) drop(key);
+		throw e;
+	}
+	drop(key);
+	if (got?.again) throw new Earlier();
+	return got;
+}

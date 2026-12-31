@@ -1,8 +1,9 @@
 <script lang="ts">
-	import { Button, DatePicker, Dialog, EmptyState, Select, TextField } from '$lib/components';
+	import { Button, DatePicker, Dialog, EmptyState, Select, TextField, toasts } from '$lib/components';
 	import { CHARGES } from './messages';
 	import { siteToday } from '$lib/siteDay';
-	import { day, message, money, requestId, rials, run } from './logic';
+	import { day, Earlier, message, money, NotKnown, rials, run } from './logic';
+	import { runOnce } from './once';
 	import MoneyField from './MoneyField.svelte';
 
 	interface Expense {
@@ -26,7 +27,6 @@
 	let typed = $state('');
 	let spentOn = $state<string | null>(null);
 	let busy = $state(false);
-	let once = '';
 	let back = $state<Expense | null>(null);
 	let reason = $state('');
 	let reversing = $state(false);
@@ -41,13 +41,14 @@
 	];
 	const kind = (value: string) => kinds.find((k) => k.value === value)?.label ?? value;
 
-	async function load() {
+	/** `quiet`: it is only read again, and what stands stays if that fails. */
+	async function load(quiet = false) {
 		try {
 			const got = await run<{ total_rial: number; expenses: Expense[] }>('charges.expense.list', { building });
 			list = got.expenses;
 			total = got.total_rial;
 		} catch (e) {
-			error = message(e);
+			if (!quiet) error = message(e);
 		}
 	}
 	$effect(() => {
@@ -58,7 +59,6 @@
 	function add() {
 		category = 'cleaning';
 		title = typed = error = '';
-		once = requestId();
 		// The site's day; a day the person has picked meanwhile stays.
 		spentOn = null;
 		void siteToday().then((d) => (spentOn ??= d));
@@ -78,11 +78,15 @@
 		busy = true;
 		error = '';
 		try {
-			await run('charges.expense.add', { building, category, title, amount_rial: amount, spent_on: spentOn, request_id: once });
+			await runOnce('charges.expense.add', building, { building, category, title, amount_rial: amount, spent_on: spentOn });
 			open = false;
 			await load();
 		} catch (e) {
-			error = message(e);
+			if (e instanceof Earlier) {
+				open = false;
+				toasts.show(message(e), 'info', 0);
+			} else error = message(e);
+			if (e instanceof Earlier || e instanceof NotKnown) void load(true);
 		} finally {
 			busy = false;
 		}
