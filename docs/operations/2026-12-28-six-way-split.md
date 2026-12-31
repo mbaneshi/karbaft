@@ -8,6 +8,16 @@
 >
 > **One rule in one script for the makers' runs by use?** `scripts/there-and-back` (old program against new) has two targets already. For the rest there is no such script: every session builds with plain cargo in its own folder, and on the founder's Mac one shared target is even meant (that is why `mac-check` touches). So the rule in NOW.md is enough: *two folders to be compared: two targets; and the program is started right after its own build.*
 >
+> ## `1`: GO ON with #1586 and #1588, quickly. `13`: the keys (#1590) came some minutes too early (13:02 UTC, 16:32 Tehran)
+>
+> train/mcp at da841c5f2 stands on `dev` 4fcb7b64a, which has only #1585. #1586 and #1588 move `dev` twice more in the next minutes, and then no machine can finish that tree, nor does a second commit with the same files count for it. **So:**
+>
+> 1. `1` does not wait for the keys: #1586, then #1588.
+> 2. **`13`: directly after #1588 a new head of train/mcp with that `dev` in it AND one changed line** (the release note is enough), so that it is a new tree.
+> 3. What the machines do on da841c5f2 until then is a first look, the parts with `mcp` too; it counts for nothing.
+>
+> *For later, `13`: a head whose stack below is just being merged waits for the last of those merges. Ten minutes then cost less than a second run.*
+>
 > ## `1`: NOW. MERGE THE THREE, from the bottom: #1585, #1586, #1588. ALL WHOLE (12:52 UTC, 16:22 Tehran), nothing to accept
 >
 > ```bash
