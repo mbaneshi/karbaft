@@ -8,11 +8,10 @@
 
 use crate::command::FieldErrors;
 use crate::settings::SettingsGroup;
-use karb_theme as theme;
 use karb_theme::palette::Palette;
 use karb_theme::{
-    CURRENT_DERIVATION, Density, DeriveError, Derived, Input, Motion, Rgb, Roundness, TypePair,
-    scale,
+    self as theme, CURRENT_DERIVATION, Density, DeriveError, Derived, Input, Motion, Rgb,
+    Roundness, TypePair, scale,
 };
 use scale::{ScaleValues, Scales};
 use schemars::JsonSchema;

@@ -326,7 +326,7 @@ impl Tree {
             match self.resolve(target, &full) {
                 // `use karb_core::settings;` and then `settings::load`.
                 Some((module, name)) if name.is_empty() => {
-                    for at in starts_of(&rest, &full[full.len() - 1]) {
+                    for at in starts_of(&rest, full.last().unwrap_or(first)) {
                         if let Some(item) = path_at(&rest, at).get(1) {
                             found.insert((module.clone(), item.clone()));
                         }
