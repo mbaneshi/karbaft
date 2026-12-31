@@ -72,8 +72,8 @@ function untell(key: string) {
 const refused = (e: unknown): e is Problem => e instanceof Problem && e.status >= 400 && e.status < 500 && e.status !== 408;
 
 export interface Rule<T> {
-	/** The server's code for «this id wrote something else». */
-	conflict: string;
+	/** The server's code for «this id wrote something else», or how it says it. */
+	conflict: string | ((e: Problem) => boolean);
 	/**
 	 * Whether the answer is about this try, not an earlier one under the same id.
 	 * `retried`: an earlier try was not settled, so it may be. If this cannot be
@@ -104,7 +104,8 @@ export async function once<T>(name: string, about: string, send: (id: string) =>
 		got = await send(id);
 	} catch (e) {
 		if (!refused(e)) throw new NotKnown();
-		if (e.code === rule.conflict || Object.values(e.error_codes ?? {}).includes(rule.conflict)) {
+		const { conflict } = rule;
+		if (typeof conflict === 'string' ? e.code === conflict || Object.values(e.error_codes ?? {}).includes(conflict) : conflict(e)) {
 			drop(key);
 			throw new Earlier(notice);
 		}

@@ -689,8 +689,8 @@ impl Command for Result_ {
             .await
             .map_err(anyhow::Error::from)?,
         };
-        let rows: Vec<(String, String, String, Option<String>)> = sqlx::query_as(
-            "SELECT COALESCE(json_extract(b.data, '$.name'), ''), t.channel,
+        let rows: Vec<(String, String, String, String, Option<String>)> = sqlx::query_as(
+            "SELECT t.business_id, COALESCE(json_extract(b.data, '$.name'), ''), t.channel,
                     CASE WHEN t.state = 'queued' THEN COALESCE(o.status, 'sent')
                          ELSE t.state END,
                     t.why
@@ -698,7 +698,7 @@ impl Command for Result_ {
              LEFT JOIN crm_crm_business b ON b.id = t.business_id
              LEFT JOIN outbox o ON o.id = t.outbox_id
              WHERE t.notice_id = ?
-             ORDER BY 1",
+             ORDER BY 2",
         )
         .bind(&key)
         .fetch_all(read.conn())
@@ -706,8 +706,8 @@ impl Command for Result_ {
         .map_err(anyhow::Error::from)?;
         let rows: Vec<Value> = rows
             .into_iter()
-            .map(|(name, channel, state, why)| {
-                json!({"name": name, "channel": channel, "state": state, "why": why})
+            .map(|(business, name, channel, state, why)| {
+                json!({"business": business, "name": name, "channel": channel, "state": state, "why": why})
             })
             .collect();
         Ok(json!({ "key": key, "messages": rows }))
