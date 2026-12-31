@@ -2,6 +2,29 @@
 
 What the session F (reader of kernel and architecture) answered, newest first. An answer is a reading, not an approval of a merge by the founder. In a block, M = seen in the code or the page, J = judgement; F ran no tests unless it says so.
 
+## 2026-12-31 09:13 UTC · Notices and inbox: the names are fine; a broken query must not mean everything
+
+About: `470cba183` docs/handover/inbox-door.md, asked.rs, who.rs, addresses.rs
+
+```text
+برای ۵، سازندهٔ inbox-door و F2 · M = در کد دیدم (470cba183)، J = نظر · چیزی اجرا نکردم
+
+حکم: بله، زیرِ FD-87. read.inbox از قبل در فهرستِ بسته بود (M)؛ تنها نامِ تازهٔ واقعی Who::Staff است. هر دو با قاعدهٔ ورود می‌خواند.
+   read.inbox     بیرون از kernel هر برنامه خودش باید حقِ تک‌تکِ منبع‌ها را بسنجد.
+   Who::Staff     صندوق یک حق ندارد، ده‌ها دارد؛ «هر کدام از این حق‌ها» کسی را که فقط یکی دارد و در فهرست نیست پس می‌زند.
+   holds_inbox و core/asked.rs بیرون از sdk اند (M)؛ پرسش ندارند. اینکه ماژول ctx را نمی‌بیند درست است.
+
+سه شرط، هر سه کوچک:
+   ۱. Who::Staff راهِ فرار از نوشتنِ حق نشود. test ِ امروز تنها نشانی‌اش را با نام می‌گوید (M)؛ همان بماند و دومی دلیل بخواهد.
+   ۲. read.inbox هم همین: هر ماژولی با یک نشانی می‌تواند همهٔ صندوقِ آن آدم را بخواند. صداکننده‌ها در همان test با نام: امروز notices، بعد دستیار.
+   ۳. query ِ خراب امروز بی‌صدا خالی می‌شود (M: unwrap_or_default). یعنی «فقط این‌ها» می‌شود «همه». ۴۰۰ یا ۴۲۲ بدهد، برای همهٔ نشانی‌ها.
+
+رسیدنِ query به نشانی‌های /v1: اصلاحِ خطاست. یک نگاه: ماژولی که query می‌خواند و تا امروز همیشه خالی می‌گرفت، حالا رفتارش عوض می‌شود؛ نامشان در PR بیاید.
+۴۲۲ به‌جای ۴۰۰ برای limit: بله، اگر داشبورد به خودِ عدد تکیه ندارد. no-store: بله.
+
+ردیف در نقشه: core/inbox.rs، notify.rs و asked.rs «ماند» شمرده شوند، نه «رفت».
+```
+
 ## 2026-12-31 09:13 UTC · A customer's sign-in stays in the kernel, by the founder's yes; the code never reaches a page
 
 About: `end_user.rs`, `plans.rs`, LEAVES.md on dev; the closed list, parts 5 and 6
