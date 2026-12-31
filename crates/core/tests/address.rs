@@ -9,8 +9,8 @@ use karb_core::db;
 use karb_core::module::{Capabilities, Module, ModuleRegistry};
 use karb_core::policy::RolePolicy;
 use karb_core::sdk::{
-    Address, Answer, ModuleBuilder, PageFuture, PageInput, PublicPage, Read, Refuse, Who,
-    async_trait, json,
+    Address, Answer, Column, ModuleBuilder, PageFuture, PageInput, PublicPage, Read, Refuse,
+    SideTable, Who, async_trait, json,
 };
 use karb_core::settings::Registry;
 use schemars::JsonSchema;
@@ -105,7 +105,7 @@ const PAGE: PublicPage = PublicPage {
 #[tokio::test]
 async fn a_module_page_is_the_owner_of_its_path() {
     fn page(m: &mut ModuleBuilder) {
-        m.public_page(PAGE);
+        m.address(PAGE);
         m.templates(&[("bb/page.html", "")]);
     }
     for order in [["aa", "bb"], ["bb", "aa"]] {
@@ -120,6 +120,52 @@ async fn a_module_page_is_the_owner_of_its_path() {
             refused.contains("/here/{id} is declared twice"),
             "{refused}"
         );
+    }
+}
+
+/// Says it is [`PAGE`] while standing where `.0` and for whom `.1` say.
+struct Poses(&'static str, Who);
+
+#[async_trait]
+impl Address for Poses {
+    fn path(&self) -> &'static str {
+        self.0
+    }
+    fn who(&self) -> Who {
+        self.1
+    }
+    fn page(&self) -> Option<&PublicPage> {
+        Some(&PAGE)
+    }
+    async fn answer(&self, _: Request) -> Result<Answer, Refuse> {
+        Err(Refuse::NotFound)
+    }
+}
+
+/// The server draws a page without asking who calls, so only an address for
+/// anyone is one, and its page is at its own path.
+#[tokio::test]
+async fn a_page_is_for_anyone_and_stands_at_its_address() {
+    fn guarded(m: &mut ModuleBuilder) {
+        m.templates(&[("bb/page.html", "")]);
+        m.address(Poses("/here/{id}", Who::Person(&["aa:see"])));
+    }
+    fn elsewhere(m: &mut ModuleBuilder) {
+        m.templates(&[("bb/page.html", "")]);
+        m.address(Poses("/there", Who::Anyone));
+    }
+    for f in [guarded, elsewhere] {
+        let refused = refusal(vec![Box::new(M("bb", f))]).await;
+        assert!(refused.contains("a page is for anyone"), "{refused}");
+    }
+}
+
+#[tokio::test]
+async fn anyone_runs_no_command() {
+    let anyone = request(&Declared::of(Arc::new(PAGE)));
+    for name in ["aa.write", "aa.other"] {
+        let refused = anyone.run(name, json!({})).await.unwrap_err();
+        assert!(refused.to_string().contains("for anyone"), "{refused}");
     }
 }
 
@@ -246,7 +292,8 @@ fn request(declared: &Declared) -> Request {
         ids: Arc::new(karb_core::ids::UuidV7),
         cause: None,
     };
-    declared.request(ctx, Arc::new(commands))
+    let reads = sqlx::SqlitePool::connect_lazy("sqlite::memory:").unwrap();
+    declared.request(ctx, Arc::new(commands), reads, "", None)
 }
 
 #[tokio::test]
@@ -281,4 +328,65 @@ async fn what_a_get_may_write_is_asked_once() {
         );
     }
     assert!(declared.writes_on_get().is_empty());
+}
+
+#[derive(serde::Serialize, serde::Deserialize, schemars::JsonSchema)]
+struct Note {
+    name: String,
+}
+
+impl karb_core::sdk::Entity for Note {
+    const TYPE: &'static str = "aa_note";
+    const LABEL: &'static str = "x";
+    const LABEL_PLURAL: &'static str = "x";
+    const TITLE_FIELD: &'static str = "name";
+}
+
+fn mark(name: &'static str) -> SideTable {
+    SideTable::new(name)
+        .key("note", Column::Id)
+        .required("at", Column::Moment)
+        .goes_with("aa_note")
+}
+
+/// A request's read holds the records and the side tables of the module that
+/// declared the address, and no other's.
+#[tokio::test]
+async fn an_address_reads_its_own_modules_records() {
+    fn with_note(m: &mut ModuleBuilder) {
+        m.entity::<Note>();
+        m.setup(mark("aa_mark"));
+        with_here(m);
+    }
+    let dir = tempfile::tempdir().unwrap();
+    let pool = db::open(dir.path()).await.unwrap();
+    let registry = ModuleRegistry::build(
+        Vec::new(),
+        vec![Box::new(M("aa", with_note))],
+        pool.clone(),
+        &mut Registry::new(),
+        &mut Commands::new(Arc::new(RolePolicy)),
+        &Capabilities::default(),
+        Arc::new(karb_core::clock::SystemClock),
+        Arc::new(karb_core::ids::UuidV7),
+        karb_core::events::Bus::new(),
+    )
+    .await
+    .unwrap();
+    let ctx = Ctx {
+        lang: None,
+        actor: Actor::visitor(Vec::new()),
+        clock: Arc::new(karb_core::clock::SystemClock),
+        ids: Arc::new(karb_core::ids::UuidV7),
+        cause: None,
+    };
+    let commands = Arc::new(Commands::new(Arc::new(RolePolicy)));
+    let request = registry.addresses()[0]
+        .1
+        .request(ctx, commands, pool, "", None);
+    let mut read = request.read().await.unwrap();
+    assert!(read.records().get("aa_note", "1").await.unwrap().is_none());
+    assert!(read.records().get("bb_note", "1").await.is_err());
+    assert!(read.row(&mark("aa_mark"), "1").await.unwrap().is_none());
+    assert!(read.row(&mark("bb_mark"), "1").await.is_err());
 }

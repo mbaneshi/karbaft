@@ -285,12 +285,11 @@ async fn timeout_is_unavailable() {
 
 #[tokio::test]
 async fn connect_error_is_unavailable() {
-    let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-    let port = l.local_addr().unwrap().port();
-    drop(l);
+    // Nobody listens on port 1. A port taken and given back may be another
+    // test's a moment later.
     let sites = [SiteEntry {
         id: "demo".into(),
-        base_url: format!("http://127.0.0.1:{port}/").parse().unwrap(),
+        base_url: "http://127.0.0.1:1/".parse().unwrap(),
     }];
     let site = HttpSite::new(&sites, Duration::from_millis(500));
     assert_eq!(

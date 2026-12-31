@@ -65,9 +65,20 @@ The list and the form show these as «منتظر ما», «پاسخ دادیم»
 
 **Proposal, at most 10 kernel lines:** `Entity::RETENTION_FROM_CHANGE: bool = false` (about 3), its place in the definition (about 3), and the sweep's column, `updated_at` instead of `created_at` (about 3). No SQL in the module; other records as now.
 
+## A customer's own tickets (reading)
+
+`GET /v1/tickets/mine` and `GET /v1/tickets/mine/{id}`, for a signed-in
+customer (`Who::Member`, `address-member.md`). A customer is told the subject,
+text, status, replies and times; not who on the staff has it. Another
+customer's ticket, or one typed for a caller, is "not there". The list holds
+the 100 changed last. No page and no writing yet, and nothing fills
+`subject_id` but the owner's edit.
+
 ## What is missing for the customer side (slice 1 stops here)
 
-On the code as it is, a module cannot serve a signed-in customer of a site:
+As found on 30 December. Since then 1 is built for reading (`claude/who-subject`,
+see above); 2 and 3 stand. On the code as it was, a module could not serve a
+signed-in customer of a site:
 
 1. An address is for a person of the dashboard or an anonymous visitor (`Who`, `core/src/address.rs`). The signed-in customer is known to the server only (`Subject`, `server/src/end_users.rs`).
 2. An address answers GET only. The one POST a module gets is a public page's intake: anonymous, form-encoded, no file.

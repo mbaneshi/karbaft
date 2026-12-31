@@ -6,6 +6,7 @@ use axum::body::Body;
 use axum::http::{Request, StatusCode, header};
 use karb_core::auth::create_user;
 use karb_core::config::Config;
+use karb_core::end_user;
 use karb_server::app::{AppState, build_app};
 use serde_json::{Value, json};
 use tower::ServiceExt;
@@ -112,5 +113,73 @@ async fn who_sees_and_who_answers() {
     ] {
         let (status, _) = call(&app, "POST", command, who, Some(note.clone())).await;
         assert_eq!(status, expected);
+    }
+}
+
+/// A customer signed in by a code: their id and their cookie.
+async fn customer(s: &AppState, phone: &str) -> (String, String) {
+    let now = s.clock.now();
+    let code = end_user::issue_code(&s.pool, phone, now)
+        .await
+        .unwrap()
+        .code;
+    let ids = s.ids.clone();
+    let inside = end_user::verify_code(&s.pool, phone, &code, now, ids.as_ref())
+        .await
+        .unwrap();
+    (inside.subject_id, format!("karb_member={}", inside.token))
+}
+
+#[tokio::test]
+async fn a_customer_reads_their_own_tickets_and_no_other() {
+    let dir = tempfile::tempdir().unwrap();
+    let config = Config {
+        end_users: Some(Default::default()),
+        ..Config::minimal(dir.path())
+    };
+    let (app, s) = build_app(config).await.unwrap();
+    let owner = person(&app, &s, "t-owner", &["ticket:read", "ticket:write"]).await;
+    let (one, first) = customer(&s, "09120000001").await;
+    let (two, second) = customer(&s, "09120000002").await;
+    let mut ids = Vec::new();
+    for (subject, whose) in [
+        ("منو", Some(&one)),
+        ("ساعت کار", Some(&two)),
+        ("تلفنی", None),
+    ] {
+        let mut data = json!({"subject": subject, "body": "متن ساختگی", "assignee": "همکار"});
+        if let Some(whose) = whose {
+            data["subject_id"] = json!(whose);
+        }
+        let body = Some(json!({ "data": data }));
+        let (status, made) = call(&app, "POST", "/v1/entities/ticket", Some(&owner), body).await;
+        assert_eq!(status, StatusCode::OK, "{made}");
+        ids.push(made["id"].as_str().unwrap().to_owned());
+    }
+    let mine = "/v1/tickets/mine";
+    for cookie in [None, Some(owner.as_str())] {
+        let (status, _) = call(&app, "GET", mine, cookie, None).await;
+        assert_eq!(status, StatusCode::UNAUTHORIZED);
+    }
+    for (cookie, own, other) in [(&first, &ids[0], &ids[1]), (&second, &ids[1], &ids[0])] {
+        let (status, list) = call(&app, "GET", mine, Some(cookie), None).await;
+        assert_eq!(status, StatusCode::OK, "{list}");
+        let told = list["tickets"].as_array().unwrap();
+        assert_eq!(told.len(), 1, "{list}");
+        assert_eq!(told[0]["id"], own.as_str());
+        assert_eq!(told[0]["status"], "open");
+        for kept in ["assignee", "subject_id"] {
+            assert!(told[0].get(kept).is_none(), "{kept}");
+        }
+        let uri = format!("{mine}/{own}");
+        let (status, got) = call(&app, "GET", &uri, Some(cookie), None).await;
+        assert_eq!(status, StatusCode::OK, "{got}");
+        assert_eq!(got["id"], own.as_str());
+        // Somebody else's, the one typed for a caller, and none at all.
+        for not_mine in [other.as_str(), ids[2].as_str(), "none"] {
+            let uri = format!("{mine}/{not_mine}");
+            let (status, _) = call(&app, "GET", &uri, Some(cookie), None).await;
+            assert_eq!(status, StatusCode::NOT_FOUND, "{not_mine}");
+        }
     }
 }

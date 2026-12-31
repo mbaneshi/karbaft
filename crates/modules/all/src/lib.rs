@@ -118,7 +118,8 @@ pub async fn alias_target(
         if !modules.is_enabled("aliases") {
             return None;
         }
-        karb_module_aliases::lookup(pool, path)
+        let read = modules.read("aliases", pool).await;
+        karb_module_aliases::lookup(read, path)
             .await
             .map(|t| match t.kind {
                 Kind::Page => AliasTarget::Page(t.slug),
@@ -153,7 +154,8 @@ pub async fn old_address(
         if !modules.is_enabled("redirects") {
             return None;
         }
-        karb_module_redirects::lookup(pool, path)
+        let read = modules.read("redirects", pool).await;
+        karb_module_redirects::lookup(read, path)
             .await
             .map(|o| match o {
                 Outcome::Moved(to) => OldAddress::Moved(to),
@@ -225,6 +227,7 @@ pub fn seo_on(modules: &ModuleRegistry) -> bool {
 /// build without the `seo` module. `post` is a blog post's published and
 /// modified dates.
 pub async fn seo_inject(
+    modules: &ModuleRegistry,
     pool: &karb_core::sdk::sqlx::SqlitePool,
     origin: &str,
     path: &str,
@@ -234,11 +237,11 @@ pub async fn seo_inject(
     #[cfg(feature = "seo")]
     {
         let req = karb_module_seo::Request { origin, path, post };
-        karb_module_seo::inject(pool, &req, html).await
+        karb_module_seo::inject(modules.read("seo", pool).await, &req, html).await
     }
     #[cfg(not(feature = "seo"))]
     {
-        let _ = (pool, origin, path, post);
+        let _ = (modules, pool, origin, path, post);
         html
     }
 }
@@ -254,7 +257,7 @@ pub async fn seo_noindex(
         if !modules.is_enabled("seo") {
             return Vec::new();
         }
-        karb_module_seo::noindex_keys(pool).await
+        karb_module_seo::noindex_keys(modules.read("seo", pool).await).await
     }
     #[cfg(not(feature = "seo"))]
     {

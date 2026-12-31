@@ -705,7 +705,7 @@ async fn app_mount_on_reserved_prefix_stops_boot() {
 #[tokio::test]
 async fn app_mount_clashing_with_public_page_stops_boot() {
     let page = |m: &mut ModuleBuilder| {
-        m.public_page(PublicPage {
+        m.address(PublicPage {
             path: "/tool",
             load: nothing,
             template: "other/x.html",
@@ -724,7 +724,7 @@ async fn app_mount_clashing_with_public_page_stops_boot() {
     }
     // Nor may one module both mount an address and serve a page on it.
     let e = mount_error(vec![mounting(OTHER, |m| {
-        m.public_page(PublicPage {
+        m.address(PublicPage {
             path: "/tool",
             load: nothing,
             template: "other/x.html",

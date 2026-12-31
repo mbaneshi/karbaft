@@ -15,8 +15,8 @@
 //!
 //! **Other capabilities get the current end user with [`Subject`]** (401
 //! when nobody is signed in) or [`MaybeSubject`]: the value is the opaque
-//! `subject_id` to key rows by. It never comes from the admin cookie, and the
-//! member cookie never opens the dashboard or `/v1`.
+//! `subject_id` to key rows by. It never comes from the admin cookie; the member
+//! cookie opens no dashboard, and under `/v1` only a `Who::Member` address.
 //!
 //! Throttles (in memory, like admin sign-in): codes per phone and per
 //! client address per hour, a site-wide hourly cap from the config, one code

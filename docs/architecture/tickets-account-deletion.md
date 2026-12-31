@@ -17,6 +17,12 @@ not promise that what they wrote goes.
 | B. The tickets stay, the link to the customer is cut | the business keeps its history | the text can still name the person, so this is not erasure |
 | C. As today | nothing changes until retention | the page must say so, plainly |
 
+**A may need no new kernel lines (F2, 31 December).** `end_user.erased` and
+`end_user.purged` are already in the history with the customer's id, and a
+module can follow them with `m.on` and delete that customer's tickets itself.
+It would happen shortly after the account goes, not in the same transaction.
+Not tried yet.
+
 With A, the export should list the customer's tickets too (same declaration).
 
 A ticket staff typed for somebody who phoned has no `subject_id`: no account

@@ -5,6 +5,7 @@
 //! enforces it). Guide: docs/guides/new-karb.md.
 
 mod commands;
+mod mine;
 mod owner;
 mod record;
 
@@ -25,5 +26,7 @@ impl Module for Tickets {
         m.command_with(|db| commands::Reopen { db });
         m.waiting(|db| Waits::counts(owner::Open { db }));
         m.wording(owner::WORDS);
+        m.address(mine::Mine);
+        m.address(mine::One);
     }
 }

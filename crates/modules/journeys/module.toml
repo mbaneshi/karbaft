@@ -4,4 +4,5 @@ label = "سفرها"
 kernel = ">=0.0.1"
 requires = []
 reads = ["licenses"]
+asks = ["licenses.catalogue", "licenses.finder", "licenses.one"]
 provides = ["journeys"]
