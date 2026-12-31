@@ -187,6 +187,29 @@ const FILLED: Record<string, string[]> = {
  * about the views, not about this list.
  */
 const NOT_REACHED: Record<string, Record<string, string>> = {
+	'content-week': {
+		weekOf: 'a function: the piece asks the server by itself; the gallery hands it a sample',
+		siteOf: 'a function: the piece asks the server by itself; the gallery hands it a sample',
+		lookAt: 'a function: the piece asks the server by itself; the gallery hands it a sample',
+		add: 'a function: the piece asks the server by itself; the gallery hands it a sample',
+		shiftTo: 'a function: the piece asks the server by itself; the gallery hands it a sample',
+		remove: 'a function: the piece asks the server by itself; the gallery hands it a sample',
+		send: 'a function: the piece asks the server by itself; the gallery hands it a sample',
+		mayOpen: 'the gallery’s: a preview opens none of the piece’s windows, so nothing is written from one'
+	},
+	'appointments-day': {
+		read: 'a function: the piece asks the server by itself; the gallery hands it a sample',
+		dayOf: 'a function: the piece asks the server by itself; the gallery hands it a sample',
+		ahead: 'a function: the piece asks the server by itself; the gallery hands it a sample',
+		send: 'a function: the piece asks the server by itself; the gallery hands it a sample',
+		mayOpen: 'the gallery’s: a preview opens none of the piece’s windows, so nothing is written from one'
+	},
+	'crm-pipeline': {
+		read: 'a function: the piece asks the server by itself; the gallery hands it a sample',
+		rows: 'a function: the piece asks the server by itself; the gallery hands it a sample',
+		update: 'a function: the piece asks the server by itself; the gallery hands it a sample',
+		mayOpen: 'the gallery’s: a preview opens none of the piece’s windows, so nothing is written from one'
+	},
 	'charges-setup': {
 		list: 'a function: the piece asks the server by itself; the gallery hands it a sample',
 		send: 'a function: the piece asks the server by itself; the gallery hands it a sample'

@@ -8,6 +8,23 @@ Nothing. The five pages at 360 and 1280 wide, light: the same pictures, the same
 
 One repair was needed for that: a `view-head` with no action drew an empty actions row, 12px of gap on a phone. It now gets none. No screen that draws from its document by default has such a head.
 
+The pictures of these five are in.
+
+## Second batch: `claude/whole-pieces-2`
+
+`/crm/import` and `/charges/setup`, each a `view-head` and one piece. Off and on at 360 and 1280, light, with mocked answers: the same pictures and text.
+
+## The boards: `claude/whole-pieces-3`
+
+`/crm`, `/appointments` and `/content/week`, each one piece that keeps its head. `lib/view/pieceHeads.test.ts` names the five pieces that draw their own head, each with what will end it (`look`, `hidden`, `window`).
+
+Off and on at 360 and 1280, light, with mocked answers: the same text and one heading each. Two wide pages differ in a few pixels by at most 4 of 255 (23 on `/appointments`, 5 on `/content/week`). Dark not compared.
+
+In the gallery the buttons that would open a window open none, since the windows send on their own.
+
 ## Still missing
 
-20 reference pictures: `{guide-lessons,outbox-cards,daftar-tables,daftar-query,translation-editor}-{360,1280}-{light,dark}.png` in `web/dashboard/e2e/__screenshots__/catalog.spec.ts/`.
+Reference pictures in `web/dashboard/e2e/__screenshots__/catalog.spec.ts/`, `{360,1280}-{light,dark}` of each:
+
+- `crm-import`, `charges-setup` (8, from the second batch)
+- `crm-pipeline`, `appointments-day`, `content-week` (12)

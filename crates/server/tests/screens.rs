@@ -195,11 +195,14 @@ fn every_screen_document_passes_check_view() {
     assert_eq!(
         found,
         [
+            "appointments-day",
             "bazdid-live",
             "bazdid-overview",
             "bazdid-sources",
             "charges-setup",
+            "content-week",
             "crm-import",
+            "crm-pipeline",
             "daftar",
             "daftar-query",
             "daftar-table",

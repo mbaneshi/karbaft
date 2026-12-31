@@ -24,7 +24,7 @@ const USES_RIAL = /\b(?:rial|toman)\(|\bMONEY\.rial\b/;
 
 /** `folder`: why it uses the rial helpers and is not limited to a currency. */
 const NOT_LIMITED: Record<string, string> = {
-	crm: 'handles both itself: toman only on a rial site, and showAmount in the site\'s own currency on another (routes/crm/+page.svelte checks isForeign)',
+	crm: 'handles both itself: toman only on a rial site, and showAmount in the site\'s own currency on another (routes/crm/money.ts checks isForeign)',
 	sales:
 		'UNDECIDED, FOUND BY THIS TEST, for the founder: the deal list and the numbers screen show stored values as toman (ADR 0003) with no currency check, so on a euro site they would read euro cents as toman; only the row dialog checks. Not closed here: a screen that disappears on a site is the founder\'s to know'
 };

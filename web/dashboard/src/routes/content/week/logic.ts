@@ -21,6 +21,8 @@ export interface Week {
 	handle: string | null;
 }
 
+/** The channel that is the site itself, not a messenger. */
+export const SITE = 'site';
 export const loadWeek = (day: string | null) => runCommand<Week>('content.plan.week', day ? { day } : {});
 export const plan = (post_id: string, channel: string, day: string) => runCommand('content.plan.add', { post_id, channel, day });
 export const move = (id: string, day: string) => runCommand('content.plan.move', { id, day });

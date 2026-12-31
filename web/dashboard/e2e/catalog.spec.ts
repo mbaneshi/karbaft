@@ -12,6 +12,7 @@ import { expect, MODES, open, SIZES, test } from './fixtures';
  */
 const ENTRIES = [
 	'answer-view',
+	'appointments-day',
 	'avatar',
 	'badge',
 	'bar-chart',
@@ -20,8 +21,10 @@ const ENTRIES = [
 	'checkbox',
 	'combobox',
 	'command-bar',
+	'content-week',
 	'conversation',
 	'crm-import',
+	'crm-pipeline',
 	'daftar-query',
 	'daftar-tables',
 	'data-table',
@@ -80,7 +83,7 @@ const ENTRIES = [
 	'view-stack',
 	'view-tabs',
 	'wallet-figures',
-	'world-map'
+	'world-map',
 ];
 
 /** The composable entries: each is drawn from its view Definition through ViewTree too (UI primitives stage 6b-1). */

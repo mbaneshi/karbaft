@@ -15,12 +15,16 @@ import ViewTree from './ViewTree.svelte';
 // A whole piece asks the server by itself: while the conformance test draws, it
 // gets the gallery's answers; every other test gets the real functions.
 const gallery = vi.hoisted(() => ({ on: false }));
-const sampled = vi.hoisted(() => async (orig: () => Promise<object>, name: string) => {
+const sampled = vi.hoisted(() => async (orig: () => Promise<object>, ...names: string[]) => {
 	const real = (await orig()) as Record<string, (...a: unknown[]) => unknown>;
 	const { SAMPLE } = (await import('./pieceSamples')) as unknown as { SAMPLE: Record<string, () => unknown> };
-	return { ...real, [name]: (...a: unknown[]) => (gallery.on ? SAMPLE[name]() : real[name](...a)) };
+	const made = names.map((name) => [name, (...a: unknown[]) => (gallery.on ? (SAMPLE[name] as (...a: unknown[]) => unknown)(...a) : real[name](...a))]);
+	return { ...real, ...Object.fromEntries(made) };
 });
-vi.mock('../../routes/crm/data', (orig) => sampled(orig as () => Promise<object>, 'crmInfo'));
+vi.mock('../../routes/crm/data', (orig) => sampled(orig as () => Promise<object>, 'crmInfo', 'listAll'));
+vi.mock('../../routes/appointments/data', (orig) => sampled(orig as () => Promise<object>, 'apptInfo', 'loadDay', 'loadUpcoming'));
+vi.mock('../../routes/content/week/logic', (orig) => sampled(orig as () => Promise<object>, 'loadWeek'));
+vi.mock('$lib/api/site', (orig) => sampled(orig as () => Promise<object>, 'siteInfo'));
 vi.mock('../../routes/shop/data', (orig) => sampled(orig as () => Promise<object>, 'listUpTo'));
 vi.mock('$lib/api/modules', (orig) => sampled(orig as () => Promise<object>, 'modules'));
 vi.mock('$lib/api/outbox', (orig) => sampled(orig as () => Promise<object>, 'outboxFailures'));
@@ -68,7 +72,7 @@ afterEach(() => {
 describe('ViewTree', () => {
 	it('renders each fixture through its registered component', async () => {
 		gallery.on = true;
-		expect(VIEW_DEFS.length).toBe(28);
+		expect(VIEW_DEFS.length).toBe(31);
 		for (const def of VIEW_DEFS) {
 			const entry = CATALOG.find((e) => e.id === def.type);
 			expect(entry, def.type).toBeTruthy();

@@ -8,8 +8,34 @@ import type { OutboxFailure } from '$lib/api/outbox';
 const failure: OutboxFailure = { id: 'a', channel: 'bale', recipient: '…۷۷۷', created_at: '2026-12-07T10:00:00.000Z', failed_at: '2026-12-07T16:00:00.000Z', attempts: 6, error: 'invalid recipient', retryable: true };
 
 export const SAMPLE = {
+	// A preview opens none of a piece's windows, so nothing is written from one.
+	noWindow: () => false,
+	listAll: async (type: string) => ({
+		items: type === 'crm_opportunity' ? [{ id: 'o1', version: 1, data: { title: 'سایت کلینیک نمونه', stage: 'demo', estimated_value_rial: 120000000 }, updated_at: '2026-12-01T00:00:00Z' }] : [],
+		refTitles: {}
+	}),
+	updateEntity: async () => ({ id: 'o1', version: 2 }),
+	apptInfo: async () => ({}),
+	loadDay: async () => ({
+		date_label: 'شنبه ۲۱ آذر',
+		providers: [{ id: 'p1', name: 'دکتر نمونه', bookings: [{ id: 'k1', start_label: '۰۹:۰۰', end_label: '۰۹:۳۰', service: 'معاینه', service_id: 's1', status: 'confirmed', name: 'مراجع نمونه', mobile: '۰۹۱۲۰۰۰۰۰۰۰', tracking_code: '', allowed: ['attended'], movable: true }] }]
+	}),
+	loadUpcoming: async () => ({ bookings: [], waiting: 0 }),
+	setStatus: async () => ({}),
+	loadWeek: async () => ({
+		today: '2026-12-12',
+		days: [{ day: '2026-12-12', items: [{ id: 'i1', post_id: 'w1', title: 'نوشتهٔ نمونه', channel: 'bale', state: 'planned', day: '2026-12-12', text: 'متن کوتاهِ نمونه.' }] }, { day: '2026-12-13', items: [] }],
+		missed: [],
+		posts: [{ id: 'w1', title: 'نوشتهٔ نمونه', published: false }],
+		channel: true
+	}),
+	siteInfo: async () => ({ bale_bot: false }),
+	look: async () => null,
+	plan: async () => ({}),
+	movePlan: async () => ({}),
+	cancelPlan: async () => ({}),
+	publishNow: async () => {},
 	crmInfo: async () => ({}),
-	listAll: async () => ({ items: [], refTitles: {} }),
 	createEntity: async () => ({ id: 'b1', version: 1 }),
 	listUpTo: async () => ({ items: [{ id: 'b1', version: 1, data: { title: 'ساختمان نمونه' }, updated_at: '2026-12-01T00:00:00Z' }], refTitles: {}, complete: true }),
 	run: async <T>() => ({ added: 1 }) as T,
