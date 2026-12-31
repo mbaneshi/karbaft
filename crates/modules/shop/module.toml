@@ -4,3 +4,21 @@ label = "فروشگاه"
 kernel = ">=0.0.1"
 requires = []
 provides = ["shop"]
+
+# What the ready roles may do of this part's rights.
+[roles]
+secretary = [
+    "shop_request:read",
+    "shop_request:write",
+    "shop_order:read",
+    "shop_order:count",
+    "shop_payment_claim:read",
+    "shop_product:read",
+    "shop_category:read",
+]
+orders = [
+    "shop_order:read",
+    "shop_order:write",
+    "shop_order:count",
+    "shop_payment_claim:read",
+]

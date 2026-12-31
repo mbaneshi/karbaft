@@ -828,7 +828,8 @@ impl Storage {
             if kind == Kind::Media {
                 self.make_variants(&id, &key, &ct).await?;
             }
-            Ok::<(), StorageError>(())
+            // A file that can't be said to be there is taken back as well.
+            self.mark_ready(ctx, &id, size).await
         };
         if let Err(e) = stored.await {
             let _ = self.blob.delete(&key).await;
@@ -836,7 +837,6 @@ impl Storage {
             self.release_hold(ctx, Some(hold.0)).await;
             return Err(e);
         }
-        self.mark_ready(ctx, &id, size).await?;
         self.charge_upload(ctx, &id, Some(hold.0), size).await;
         self.get(&id, Scope::All).await
     }

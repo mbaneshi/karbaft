@@ -155,3 +155,20 @@ fn a_module_with_a_customers_type_takes_no_connection() {
         }
     }
 }
+
+/// What asks any module anything (`Reads::ask_as_host`), and what holds it, is
+/// the host's: a module that got one would be past its own `asks`.
+#[test]
+fn the_hosts_question_to_a_module_is_no_sdk_name() {
+    let sdk = Path::new(env!("CARGO_MANIFEST_DIR")).join("src/sdk.rs");
+    let sdk = std::fs::read_to_string(sdk).unwrap();
+    let code = sdk.lines().map(|l| l.split("//").next().unwrap_or(""));
+    let code: String = code.collect::<Vec<_>>().join("\n");
+    let words: Vec<&str> = code
+        .split(|c: char| !(c.is_alphanumeric() || c == '_'))
+        .collect();
+    assert!(words.contains(&"NamedRead"));
+    for hosts in ["Reads", "ModuleRegistry"] {
+        assert!(!words.contains(&hosts), "core::sdk gives out {hosts}");
+    }
+}

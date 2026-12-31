@@ -54,14 +54,9 @@ impl Scheduler {
     /// logged and counted in `errors`; it never aborts the tick.
     pub async fn tick(&self) -> anyhow::Result<TickReport> {
         let now = to_db(self.clock.now());
-        let woken = sqlx::query(
-            "UPDATE engine_run SET status = 'queued', wake_at = NULL, updated_at = ?1
-             WHERE status = 'waiting' AND wake_at IS NOT NULL AND wake_at <= ?1",
-        )
-        .bind(&now)
-        .execute(&self.runs.pool)
-        .await?
-        .rows_affected() as usize;
+        let woken = crate::store::run::wake_due(&self.runs.pool, &now)
+            .await?
+            .rows_affected() as usize;
 
         let parked = sqlx::query(
             "SELECT id, parked_on FROM engine_run
@@ -85,15 +80,7 @@ impl Scheduler {
                     continue;
                 }
             }
-            let res = sqlx::query(
-                "UPDATE engine_run SET status = 'queued', updated_at = ?1
-                 WHERE id = ?2 AND status = 'parked' AND parked_on = ?3",
-            )
-            .bind(&now)
-            .bind(&id)
-            .bind(&on)
-            .execute(&self.runs.pool)
-            .await?;
+            let res = crate::store::run::queue_decided(&self.runs.pool, &now, &id, &on).await?;
             resumed += res.rows_affected() as usize;
         }
         Ok(TickReport {
