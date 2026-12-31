@@ -2,6 +2,31 @@
 
 What the session F (reader of kernel and architecture) answered, newest first. An answer is a reading, not an approval of a merge by the founder. In a block, M = seen in the code or the page, J = judgement; F ran no tests unless it says so.
 
+## 2026-12-31 21:47 UTC · Send again asks by a named read, not by a static
+
+About: claude/no-withdraws-queued 246dd2f11
+
+```text
+برای ۵، m1 و F2 · claude/no-withdraws-queued 246dd2f11 · کد را خواندم، چیزی اجرا نکردم · M = در کد دیدم، J = نظر
+
+ASK_AGAIN: حرفِ F2 درست است؛ static ِ یک‌نفره نماند. ولی متدِ تازه روی ModuleBuilder راهِ ۲۲ ام است، و readiness هم نه: آن می‌گوید «ماژول چه
+   کم دارد تا باز شود»، این می‌گوید «این پیام به این آدم برود یا نه»؛ دو پرسش در یک در، بعداً هر دو را گنگ می‌کند.
+
+راهِ موجود: named read. هر ماژول که پیام در صف می‌گذارد:
+      NamedRead::new("crm.ask_again").value("answer").gives(&["why"]).narrow_by(&["id"]) … .for_the_program()
+   why یک کد است یا null؛ null یعنی «می‌شود» یا «مالِ من نیست».
+   outbox.retry از همهٔ readهایی که نامشان ‎.ask_again است می‌پرسد، با ask_as_host: ماژول خاموش هم باشد، «نه» نه است. اولین کد رد می‌کند؛
+   خطای خواندن هم رد می‌کند، نه اجازه.
+   بی مسابقه: retry اول BEGIN IMMEDIATE بگیرد (امروز هم می‌گیرد، M) و بعد بپرسد. تا قفل دستِ اوست کسی نمی‌تواند «نه» بنویسد، پس خواندن از
+   snapshot ِ جدا همان جواب را می‌دهد. شرحش کنارش نوشته شود، چون ترتیب مهم است.
+   فهرستِ ماژول‌ها به Retry همان‌طور برسد که به Scan: OnceLock ِ میزبان، نه static ِ هسته.
+بی‌صدا جا نماند: یک test ِ منبع: هر ماژولی که outbox::enqueue صدا می‌زند یا read ِ ‎<id>.ask_again دارد یا در فهرستی با دلیل. امروز سه تا (M): crm
+   دارد؛ appointments و charges دلیل می‌خواهند یا read. (نوبت و اجاره خبرِ کارند، نه تبلیغ؛ دلیلش را صاحبِ ماژول بنویسد، J.)
+OTHER_CLIENTS در crm همان شکلِ static است (M)، میانِ دو ماژول. حالا نه؛ در فهرستِ «بعد» با همین نسخه: read ِ fleet که crm در asks بنویسد.
+
+صفحهٔ ایمیل: برسد، پیش از بنیان‌گذار می‌خوانم.
+```
+
 ## 2026-12-31 21:46 UTC · The founder's yes: the first e-mail is the owner's setup link
 
 About: 013b956de
