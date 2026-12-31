@@ -4,6 +4,28 @@ What the session G answered, newest first. G reads everything outside the kernel
 reading, not the founder's approval of a merge. M = seen in the code, J = judgement, ~ = a guess. G runs nothing: what only a run can
 show is said. Older answers below are shortened to what a maker still needs.
 
+## 2026-12-31 · Booking's hook, the new head; the map's repair
+
+About: `claude/appt-hook-1` `02b6ec598` against `e76ff61ac`; `claude/report-pages-2` `c6ceb3748` · for 5, steward, m1, F2, 13
+
+### 1. `02b6ec598`: yes, and only this head
+
+- **Correction:** I said yes to `e76ff61ac` and "a person booking notices nothing". That was wrong. A booking with an odd room name (empty, with a space, very long) was refused there, and one such booking already stored stopped the evening's reminders for everybody. m1 found it, I did not: I read what is written, and did not ask what the new column refuses that the old one took. `e76ff61ac` must not go in alone.
+- **The repair is right** (M): a room is a text of any length again, as the record's schema allows. The other columns are filled by the kernel's ids, our own words or a parsed moment, so nothing that passed before is refused, but for the end of a hold after the year 9999. Two tests hold it: seven odd rooms, and four bookings that all get their reminder.
+- **The hourly pass, forgetting job records** (M): the keys are read first and each is looked at again inside the write, so a booking changed in between keeps its record. The Rust rule and the SQL text say the same. At most 5,000 a pass, the rest next hour; a record left an hour longer harms nobody.
+- **Slower, by their numbers:** 600 records to forget at once 75 ms in place of 10, in short writes. An ordinary hour shows no difference. It runs in the background once an hour, so nobody waits; name it to the founder together with the cancel (up to 0.5 ms).
+- Later, not from this branch (M): the lapsed holds and the reminders of a pass still stand in one write. So one booking that fails takes the others' reminders with it, which is why this fault reached everybody. Each on its own, with a line in the log, would keep the next such fault small.
+- Also from before (their page): a booking after the year 2262 typed in the generic form makes the program panic. A small check of the date belongs on a list.
+- Run, all green: booking's whole suite (204), core `debt_guard`, `architecture`, `hook_side`, `hook_add_rows`; both rises have their reason. Not run: the server's suites, the scenarios by use, the old site.
+
+### 2. The map that does not arrive, `c6ceb3748`: as I asked
+
+It says so, with "again"; a second press loads the page anew, and nothing does that by itself (M). Three tests. Not run by me.
+
+### 3. The pictures of `/wallet` and `/usage`
+
+Not pushed yet. I look when they are there.
+
 ## 2026-12-31 · The guard on labels: my opinion, for the founder's question
 
 About: `crates/modules/all/tests/enum_labels.rs`, `claude/screens-1` `ee61c0f01` · for 5, 13, cell-spec
