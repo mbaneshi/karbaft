@@ -18,14 +18,16 @@ pub struct Problem {
     status: StatusCode,
     code: &'static str,
     detail: String,
-    /// One number the client needs besides the code (kept to one field so
+    /// One thing the client needs besides the code (kept to one field so
     /// `Problem` stays small).
     number: Option<Number>,
     errors: Option<FieldErrors>,
 }
 
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone)]
 enum Number {
+    /// `preview` and `confirm`: what a person is asked to confirm.
+    Asks(Box<(Value, String)>),
     /// `current_version`: the version a conflicting write found.
     CurrentVersion(i64),
     /// `left`: tries a one-time code still allows (#192).
@@ -251,6 +253,19 @@ impl From<CommandError> for Problem {
                 "command.needs_approval",
                 "this action needs a person's approval",
             ),
+            CommandError::ConfirmationNeeded { preview, confirm } => Problem {
+                number: Some(Number::Asks(Box::new((preview, confirm)))),
+                ..Problem::new(
+                    StatusCode::CONFLICT,
+                    "command.confirmation_needed",
+                    "this action needs the person's confirmation",
+                )
+            },
+            CommandError::NoPreview => Problem::new(
+                StatusCode::CONFLICT,
+                "command.no_preview",
+                "nothing to confirm",
+            ),
             CommandError::Conflict { current } => Problem::conflict(current),
             CommandError::Invalid(errors) => Problem::invalid(errors),
             CommandError::NotFound(name) => Problem::new(
@@ -472,6 +487,10 @@ impl IntoResponse for Problem {
         body.insert("status".into(), json!(self.status.as_u16()));
         body.insert("detail".into(), json!(self.detail));
         match self.number {
+            Some(Number::Asks(asks)) => {
+                body.insert("preview".into(), asks.0);
+                body.insert("confirm".into(), json!(asks.1));
+            }
             Some(Number::CurrentVersion(v)) => {
                 body.insert("current_version".into(), json!(v));
             }

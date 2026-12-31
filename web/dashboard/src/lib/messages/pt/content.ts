@@ -26,8 +26,6 @@ export const WEEK = {
 	failed: 'Não foi possível:',
 	publish: 'Publicar agora',
 	publishTitle: 'Veja antes de sair',
-	goesTo: 'Vai para:',
-	theText: 'Este texto:',
 	siteFirst: 'Esta publicação ainda não está no site: é publicada primeiro lá e depois enviada para o canal.',
 	noTakeBack: 'Uma mensagem enviada para o canal não pode ser retirada a partir daqui.',
 	confirm: 'Sim, publicar',

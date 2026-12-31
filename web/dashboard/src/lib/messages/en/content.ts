@@ -27,8 +27,6 @@ export const WEEK = {
 	failed: 'That did not work:',
 	publish: 'Publish now',
 	publishTitle: 'Look before it goes out',
-	goesTo: 'It goes to:',
-	theText: 'This text:',
 	siteFirst: 'This post is not on the website yet: it is published there first, then sent to the channel.',
 	noTakeBack: 'A channel message cannot be taken back from here.',
 	confirm: 'Yes, publish it',

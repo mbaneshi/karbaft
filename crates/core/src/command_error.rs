@@ -2,6 +2,7 @@
 //! Their own file so the database layer can return them without needing the
 //! command pipeline; `crate::command` re-exports them under their old paths.
 
+use serde_json::Value;
 use std::collections::BTreeMap;
 
 /// Validation failures keyed by JSON pointer (`""` for the root): English
@@ -42,6 +43,12 @@ pub enum CommandError {
     Forbidden { reason: String },
     #[error("needs approval")]
     NeedsApproval,
+    /// Not confirmed, or changed since: what would happen now, and what confirms it.
+    #[error("needs the person's confirmation")]
+    ConfirmationNeeded { preview: Value, confirm: String },
+    /// The command must be confirmed and cannot say what it would do.
+    #[error("cannot be confirmed: no preview")]
+    NoPreview,
     #[error("version conflict (current {current})")]
     Conflict { current: i64 },
     #[error("invalid input: {0:?}")]
@@ -105,6 +112,8 @@ impl CommandError {
         match self {
             CommandError::Forbidden { .. } => "auth.forbidden",
             CommandError::NeedsApproval => "command.needs_approval",
+            CommandError::ConfirmationNeeded { .. } => "command.confirmation_needed",
+            CommandError::NoPreview => "command.no_preview",
             CommandError::Conflict { .. } => "settings.conflict",
             CommandError::Invalid(_) => "validation.failed",
             CommandError::NotFound(_) => "command.not_found",

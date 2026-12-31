@@ -72,13 +72,13 @@ async fn a_press_queues_the_post_once_and_records_it() {
     let id = post(&site, "a", true).await;
     assert!(claim(&site).await.is_null(), "nothing leaves by itself");
 
-    let out = site.run("content.post.send", send(&id)).await.unwrap();
+    let out = site.confirm("content.post.send", send(&id)).await.unwrap();
     assert_eq!(out["already"], json!(false));
     assert!(site.outbox().await.is_empty(), "never through the outbox");
 
     // A second press queues nothing, whatever it carries.
     let again = site
-        .run(
+        .confirm(
             "content.post.send",
             json!({"post_id": id, "post_version": 1, "text": "دیگر", "again": true}),
         )
@@ -115,7 +115,7 @@ async fn the_owners_own_text_is_what_goes_and_what_is_recorded() {
     channel(&site, true).await;
     let id = post(&site, "a", true).await;
     let out = site
-        .run(
+        .confirm(
             "content.post.send",
             json!({"post_id": id, "post_version": 1, "text": "کوتاه"}),
         )
@@ -132,19 +132,21 @@ async fn only_an_unclear_send_needs_again_and_a_refused_one_does_not() {
     let id = post(&site, "a", true).await;
     let resend = json!({"post_id": id, "post_version": 1, "again": true});
     for (ending, plain_press_sends) in [("refused", true), ("unclear", false)] {
-        site.run("content.post.send", resend.clone()).await.unwrap();
+        site.confirm("content.post.send", resend.clone())
+            .await
+            .unwrap();
         let next = claim(&site).await;
         finish(&site, &next["id"], ending).await;
         assert_eq!(status(&site).await, ending);
         assert!(claim(&site).await.is_null(), "nothing is tried by itself");
-        let out = site.run("content.post.send", send(&id)).await.unwrap();
+        let out = site.confirm("content.post.send", send(&id)).await.unwrap();
         assert_eq!(out["already"], json!(!plain_press_sends), "{ending}");
         if plain_press_sends {
             let next = claim(&site).await;
             finish(&site, &next["id"], "unclear").await;
         }
     }
-    let out = site.run("content.post.send", resend).await.unwrap();
+    let out = site.confirm("content.post.send", resend).await.unwrap();
     assert_eq!(out["already"], json!(false));
     assert_eq!(status(&site).await, "queued");
 }
@@ -154,7 +156,7 @@ async fn a_send_nobody_answered_for_ends_unclear() {
     let site = site().await;
     channel(&site, true).await;
     let id = post(&site, "a", true).await;
-    site.run("content.post.send", send(&id)).await.unwrap();
+    site.confirm("content.post.send", send(&id)).await.unwrap();
     assert!(!claim(&site).await.is_null());
     // The process stopped here: the row is as the claim left it, long ago.
     sqlx::query("UPDATE content_publication SET claimed_at = '2020-01-01T00:00:00+00:00'")
@@ -171,14 +173,14 @@ async fn a_changed_post_is_not_sent_and_one_taken_back_does_not_go() {
     channel(&site, true).await;
     let id = post(&site, "a", true).await;
     let err = site
-        .run(
+        .confirm(
             "content.post.send",
             json!({"post_id": id, "post_version": 2}),
         )
         .await
         .unwrap_err();
     assert_eq!(err.code(), "validation.failed");
-    site.run("content.post.send", send(&id)).await.unwrap();
+    site.confirm("content.post.send", send(&id)).await.unwrap();
     sqlx::query("UPDATE site_post SET data = json_set(data, '$.published', json('false'))")
         .execute(site.pool())
         .await
@@ -194,7 +196,7 @@ async fn a_post_that_cannot_go_is_refused_and_nothing_is_queued() {
     let ready = post(&site, "ready", true).await;
     // No channel yet, then one that is switched off.
     for _ in 0..2 {
-        let err = site.run("content.post.send", send(&ready)).await;
+        let err = site.confirm("content.post.send", send(&ready)).await;
         assert_eq!(err.unwrap_err().code(), "validation.failed");
         channel(&site, false).await;
     }
@@ -204,10 +206,10 @@ async fn a_post_that_cannot_go_is_refused_and_nothing_is_queued() {
         json!({"post_id": ready, "post_version": 1, "text": "  "}),
         json!({"post_id": ready, "post_version": 1, "text": "ا".repeat(4097)}),
     ] {
-        let err = site.run("content.post.send", input).await.unwrap_err();
+        let err = site.confirm("content.post.send", input).await.unwrap_err();
         assert_eq!(err.code(), "validation.failed");
     }
-    let err = site.run("content.post.send", send("nope")).await;
+    let err = site.confirm("content.post.send", send("nope")).await;
     assert!(matches!(err, Err(CommandError::EntityNotFound)));
     assert!(claim(&site).await.is_null());
 }
@@ -234,7 +236,7 @@ async fn the_owner_cannot_take_the_part_of_the_job() {
     let site = site().await;
     channel(&site, true).await;
     let id = post(&site, "a", true).await;
-    site.run("content.post.send", send(&id)).await.unwrap();
+    site.confirm("content.post.send", send(&id)).await.unwrap();
     let err = site.run("content.publication.claim", json!({})).await;
     assert!(
         matches!(err, Err(CommandError::Forbidden { .. })),
@@ -252,4 +254,53 @@ async fn the_owner_cannot_take_the_part_of_the_job() {
         "{err:?}"
     );
     assert_eq!(status(&site).await, "sending");
+}
+
+/// The door asks the owner with the text as it would go, and what is already
+/// out asks for nothing new.
+#[tokio::test]
+async fn the_owner_is_asked_with_the_text_that_would_go() {
+    let site = site().await;
+    channel(&site, true).await;
+    let id = post(&site, "a", true).await;
+    let asked = async || match site.run("content.post.send", send(&id)).await {
+        Err(CommandError::ConfirmationNeeded { preview, .. }) => preview,
+        other => panic!("not asked: {other:?}"),
+    };
+    let preview = asked().await;
+    assert_eq!(preview["after"]["text"], "عنوان\n\nمتن نوشته");
+    assert_eq!(preview["after"]["handle"], "@ourshop");
+    assert!(claim(&site).await.is_null());
+    site.confirm("content.post.send", send(&id)).await.unwrap();
+    let preview = asked().await;
+    assert_eq!(preview["before"], preview["after"], "nothing more would go");
+}
+
+/// Two tries that both end unclear: what confirmed the second does not send
+/// a third.
+#[tokio::test]
+async fn a_confirmation_is_for_one_try() {
+    let site = site().await;
+    channel(&site, true).await;
+    let id = post(&site, "a", true).await;
+    let again = json!({"post_id": id, "post_version": 1, "again": true});
+    let asked = async || match site.run("content.post.send", again.clone()).await {
+        Err(CommandError::ConfirmationNeeded { preview, confirm }) => (preview, confirm),
+        other => panic!("not asked: {other:?}"),
+    };
+    let mut before = asked().await;
+    assert!(before.0["before"].is_null());
+    for _ in 0..2 {
+        site.confirm("content.post.send", again.clone())
+            .await
+            .unwrap();
+        let next = claim(&site).await;
+        finish(&site, &next["id"], "unclear").await;
+        std::thread::sleep(std::time::Duration::from_millis(5));
+        let now = asked().await;
+        assert_eq!(now.0["before"]["state"], "unclear");
+        assert!(now.0["before"]["sent_at"].is_string());
+        assert_ne!(now.1, before.1, "the old confirmation still fits");
+        before = now;
+    }
 }

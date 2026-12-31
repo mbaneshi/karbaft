@@ -120,9 +120,14 @@ impl Proposals {
             cause: Some(row.effect_key.clone()),
             ..ctx.clone()
         };
-        let result = commands
-            .run(&as_approver, command, row.proposal.input.clone())
-            .await?;
+        // Approved: past the door, which would ask this person again.
+        let approved = commands.authorize(&as_approver, command)?;
+        let input = row.proposal.input.clone();
+        let seen = approved.dry_run(&as_approver, input.clone());
+        if approved.asks() && seen.await?.is_none() {
+            return Err(CommandError::NoPreview);
+        }
+        let result = approved.run(&as_approver, input).await?;
         self.mark(ctx, &row, "approved", Some(&result)).await
     }
 
