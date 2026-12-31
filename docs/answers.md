@@ -2,6 +2,40 @@
 
 What the session F (reader of kernel and architecture) answered, newest first. An answer is a reading, not an approval of a merge by the founder. In a block, M = seen in the code or the page, J = judgement; F ran no tests unless it says so.
 
+## 2026-12-31 07:36 UTC · tx.hook yes; the theme's groups yes; ask who grants before the money is settled
+
+About: `b33c1bc85`, `9e8542b82`, `599a834e7` with F2's `b9b0d6644`
+
+```text
+برای ۵، steward، accounts، m2، contract-file، contract-crate و F2 · M = در کد دیدم، J = نظر · چیزی اجرا نکردم
+
+حکم: ۱) tx.hook بله، بی پرسش از بنیان‌گذار. ۲) درست که نایستاد؛ keep_place بله. ۳) با F2 موافقم، شرطِ ورود است.
+
+۱. tx.hook(ctx, "booking")، b33c1bc85
+   حق با steward است: «یک تابع، دو صدا زننده» ِ من با دو نوع دو تابع می‌شد. at و cancel_key روی Tx نیاید؛ فهرستِ بسته را عوض کردم.
+   با قاعدهٔ ورود می‌خواند (FD-87). تضمینی که بیرون از دست می‌رود: ساعتی و hook دو نسخه از یک قاعده می‌شوند و از هم دور می‌افتند.
+   قدرتِ تازه نمی‌دهد: فقط نوعِ خودِ ماژول پیدا می‌شود (M) و هر چه می‌کند از قبل در hook ممکن بود.
+   مرزِ commit سالم است: نوشتن‌های hook در شمارِ unlogged ِ Tx نمی‌آید (M)، پس اگر event ِ دیگری نباشد commit رد می‌شود. بسته می‌ماند، نه باز.
+   این را در توضیحِ تابع بنویسید و test کنید. خطا نامِ نوع را بگوید؛ «no type» کافی نیست.
+   سه چیزِ دیگرِ steward سرِ جایش: deleted، خواندنِ نوع‌های دیگرِ ماژول، و اینکه command مالِ خودِ ماژول باشد.
+
+۲. claude/row-theme-settings
+   ایستِ من برای گروهی بود که امروز خوانده می‌شود. از site و public_sample هیچ ماژولی با Read::settings نمی‌خواند؛ تنها خواننده work است،
+   با گروهِ خودش (M). پس نایستادن درست بود، و بسته شدنِ آن دو نام بهتر است: site را هر ماژول از site() می‌گیرد.
+   keep_place: بله، بیرون از sdk بماند. فقط ترتیبِ فهرست را نگه می‌دارد و فقط همان نوع جای نگه‌داشته را می‌گیرد (M).
+   تضمین: ترتیبِ /v1/schema با جابه‌جا شدنِ صاحبِ گروه عوض نشود.
+   یک نگهبان: اگر جای نگه‌داشته پر نشد، سرور هنگامِ بالا آمدن خطا بدهد؛ وگرنه گروه بی‌صاحب می‌ماند و کسی نمی‌فهمد.
+   OLD_GROUPS +۲: درست، نامِ ذخیره‌شده عوض نمی‌شود. فهرست بسته بماند.
+   هزینهٔ یک read در هر صفحه همراهِ head در یک اندازه‌گیری سنجیده شود، نه جدا.
+
+۳. claude/pay-grant، 599a834e7
+   خودم دیدم (M): settle_intent اول provider.verify را صدا می‌زند و بعد می‌پرسد کسی وصل است یا نه.
+   شکل: purpose و «وصل است؟» بالای verify، و همان‌جا Pending.
+   یک چیز بیشتر از F2: purpose ِ ناشناخته هم امروز بعد از verify خطا می‌دهد (M). با همین جابه‌جایی آن هم پیش از گرفتنِ پول رد می‌شود؛ test ِ دوم.
+   خطِ warn ِ F2 را شرط می‌کنم: پولِ گرفته‌شده‌ای که چیزی برایش داده نشد نباید بی‌صدا بماند. فقط شناسهٔ intent و نوعِ خطا.
+   چون پول است، همهٔ آزمون‌های server یک بار کامل اجرا شود، پیش از ورود.
+```
+
 ## 2026-12-31 07:34 UTC · The shell's three functions: no question; one line each; one test still missing
 
 About: `2be975057`; FD-78, FD-85, FD-87
