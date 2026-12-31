@@ -1301,7 +1301,7 @@ fn guarded_fields(def: &EntityDef, command: &str, sent: &Value) -> Vec<(&'static
     });
     let fields = if own { &[] } else { def.program_fields };
     let named = |f: &&'static str| (*f, sent.get(*f).is_some());
-    fields.iter().map(|f| named(&f)).collect()
+    fields.iter().map(named).collect()
 }
 
 /// Refuses a program field sent with another value than the one it has: in
