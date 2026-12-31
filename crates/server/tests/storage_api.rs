@@ -814,6 +814,15 @@ async fn member_uploads_lists_downloads_deletes_own_file() {
     let subject = get(app, &alice, "/u/me").await.json()["subject_id"].clone();
     assert_eq!(r.json()["subject_id"], subject);
     let id = r.json()["id"].as_str().unwrap().to_owned();
+    // The log names the uploader as every other act of theirs is named.
+    let by = "SELECT actor FROM event_log
+              WHERE event = 'storage.uploaded' AND entity_id = ?";
+    let by: Vec<String> = sqlx::query_scalar(by)
+        .bind(&id)
+        .fetch_all(&site.state.pool)
+        .await
+        .unwrap();
+    assert_eq!(by, [format!("end_user:{}", subject.as_str().unwrap())]);
     assert_eq!(ids(app, &auth).await, std::slice::from_ref(&id));
     let d = get(app, &alice, &format!("/v1/storage/files/{id}/download")).await;
     let f = send(

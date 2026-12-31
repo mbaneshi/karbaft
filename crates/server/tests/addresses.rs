@@ -2074,3 +2074,100 @@ async fn a_customers_address_may_not_name_a_visitors_own_right() {
         assert!(said.contains(why), "{said}");
     }
 }
+
+/// A text the signed-in customer's module asks to have kept.
+struct OwnText;
+
+#[async_trait]
+impl Address for OwnText {
+    fn path(&self) -> &'static str {
+        "/v1/own-text"
+    }
+    fn who(&self) -> Who {
+        Who::Member("own:text")
+    }
+    async fn answer(&self, _: karb_core::sdk::Request) -> Result<Answer, Refuse> {
+        Ok(Answer::Text {
+            content_type: "text/plain",
+            body: "a".into(),
+            keep: Some(60),
+        })
+    }
+}
+
+struct OwnTexts;
+
+impl Module for OwnTexts {
+    fn manifest(&self) -> &'static str {
+        "id = \"own\"\nversion = \"0.1.0\"\nlabel = \"x\"\nkernel = \">=0.1\"\n"
+    }
+    fn register(&self, m: &mut ModuleBuilder) {
+        m.address(OwnText);
+    }
+}
+
+#[tokio::test]
+async fn a_customers_text_is_never_one_to_keep() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut all = modules();
+    all.push(Box::new(OwnTexts));
+    let config = Config {
+        end_users: Some(Default::default()),
+        ..Config::minimal(dir.path())
+    };
+    let (app, state) = build_app_with(config, all, Default::default())
+        .await
+        .unwrap();
+    let t = T {
+        app,
+        state,
+        _dir: dir,
+    };
+    let (_, cookie) = customer(&t, "09120000001").await;
+    let ask = Request::get("/v1/own-text")
+        .header(header::COOKIE, cookie.as_str())
+        .header(header::IF_NONE_MATCH, "*");
+    let res = t.app.clone().oneshot(ask.body(Body::empty()).unwrap());
+    let res = res.await.unwrap();
+    assert_eq!(res.status(), StatusCode::INTERNAL_SERVER_ERROR);
+    assert!(!res.headers().contains_key(header::ETAG));
+}
+
+/// A customer's record with no age at which it goes.
+#[derive(serde::Serialize, serde::Deserialize, schemars::JsonSchema)]
+struct Ageless {
+    title: String,
+    subject_id: Option<String>,
+}
+
+impl karb_core::sdk::Entity for Ageless {
+    const TYPE: &'static str = "ageless";
+    const LABEL: &'static str = "x";
+    const LABEL_PLURAL: &'static str = "x";
+    const TITLE_FIELD: &'static str = "title";
+    const CUSTOMER: Option<karb_core::sdk::Customer> = Some(karb_core::sdk::Customer::GoesWith {
+        field: "subject_id",
+        gives: &["title"],
+    });
+}
+
+struct KeepsAgeless;
+
+impl Module for KeepsAgeless {
+    fn manifest(&self) -> &'static str {
+        "id = \"ageless\"\nversion = \"0.1.0\"\nlabel = \"x\"\nkernel = \">=0.1\"\n"
+    }
+    fn register(&self, m: &mut ModuleBuilder) {
+        m.entity::<Ageless>();
+    }
+}
+
+#[tokio::test]
+async fn the_start_checks_what_is_declared_a_customers_record() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut all = modules();
+    all.push(Box::new(KeepsAgeless));
+    let built = build_app_with(Config::minimal(dir.path()), all, Default::default()).await;
+    let said = format!("{:#}", built.err().expect("the start is refused"));
+    assert!(said.contains("needs RETENTION_DAYS"), "{said}");
+}
