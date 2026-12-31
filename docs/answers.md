@@ -2,6 +2,43 @@
 
 What the session F (reader of kernel and architecture) answered, newest first. An answer is a reading, not an approval of a merge by the founder. In a block, M = seen in the code or the page, J = judgement; F ran no tests unless it says so.
 
+## 2026-12-31 09:35 UTC · Agent and brief: start steps 1 to 3; a changeset belongs to the pages, routes are not what stays
+
+About: `a7f6e6645` docs/leaves/agent-row.md; changeset.rs, proactive.rs, owner_work.rs on dev; KERNEL.md
+
+```text
+برای ۵، engine-spec و F2 · M = در کد یا سند دیدم (a7f6e6645، dev)، J = نظر · چیزی اجرا نکردم
+
+حکم: قدم‌های ۱ تا ۳ همین حالا شروع شود. سه سؤال هم جواب دارد و هیچ‌کدام حالا پرسشی از بنیان‌گذار نیست.
+   شرطِ ۱ تا ۳: نامِ job، گروهِ تنظیمات، جدول‌ها، متنِ خطاها و event ها عوض نشوند. فایلِ گفت‌وگوی یک نفر برای دیگری همان «نیست» باشد و test داشته باشد.
+
+۱. changeset.rs: نه engine. جایش کنارِ صفحه است.
+   در فهرستِ ۰۷:۱۸ نوشته نشده (M). در KERNEL.md با نامِ Changeset، زیرِ Proposed، هست (M).
+   کارش صفحه است، نه agent: شش کار می‌پذیرد، همه صفحه و قطعه، و رنگِ سایت (M). agent فقط یکی از صداکننده‌هاست.
+   تضمینِ بیرون: همه یا هیچ در یک transaction، با اختیارِ همان کسی که تأیید می‌کند. بردنش به engine هشت تابعِ نویسندهٔ kernel را باز می‌کند.
+   پس حالا سرِ جایش بماند، و از ردیفِ Agent به ردیفِ صفحه‌ساز برود، با changeset_op و api/changesets. «kernel برای همیشه» ننویسید: صفحه‌ساز طبقِ متنِ ۲۸ دسامبر
+      بیرونِ kernel است و وقتی جدا شد، نیمهٔ صفحه‌ایِ این هم با آن می‌رود.
+   چیزی وارد یا خارج نمی‌شود، پس پرسش نیست. جملهٔ گزارشِ روز:
+      «تکه‌ای که پیشنهادِ تغییرِ صفحه را نشان می‌دهد و با تأییدِ شما یکجا اجرا می‌کند، سرِ جایش ماند و زیرِ صفحه‌ساز شمرده شد: ۱٬۲۷۷ خط جابه‌جا شمرده شد، نه کم شد.»
+
+۲. «ماندن»: با ۵ موافقم. با نام، یک دلیل برای هر فایل، شمرده به‌عنوانِ «ماند».
+   می‌ماند:         engine.rs (روشن کردنِ برنامه) زیرِ server · bot_link.rs زیرِ kernel (رمز که عوض شد، همان لحظه پیوندِ چت بسته می‌شود)
+   مسیرها «ذاتاً ماندنی» نیستند، زیرِ Stays نروند. نشانی می‌شوند:
+      با درهای امروز      GET tools، conversations، conversations/{id}، turns/{ref} · links و حذفش · link-codes
+      بعد از MCP          POST /agent/chat (خطای با کد: Refuse::Said) · /bot/links/redeem و /bot/chat (Who::Key: کلید مالِ ربات، آدم از روی پیوند، با حقِ امروزش)
+      /brief              بعد از قدمِ ۵
+      changesets          چهار تایش با ردیفِ صفحه‌ساز؛ preview آخر، چون صفحه می‌کشد
+   نشانی‌ها کنارِ engine بنشینند و میزبان معرفی‌شان کند. تا آن روز در ردیف بمانند و ردیف صفر نباشد؛ عددِ راست بهتر است.
+
+۳. نامِ در: m.follow_ups(..). نه، waiting با یک فیلدِ بیشتر نیست.
+   waiting یک شمارش است و قولش این است که متنِ هیچ آدمی در آن نیست (M). این یکی شماره و متن دارد و به یک command می‌رسد. قاطی شوند، آن قول می‌شکند.
+   شکل:   cases(day، عددِ تنظیم) -> [{ subject, person, command, input, summary, ttl, not_when }]   و   receiver(input) برای همان کارتِ صبح
+   ماژول فقط می‌گوید «این‌ها منتظرند». ثبتِ کارت، سقفِ روز، «هر نفر یک کارت» و روشن بودن با engine.
+   قاعده‌ها:   command فقط از خودِ همان ماژول، هنگامِ بالا آمدن سنجیده؛ اگر یکی از سه مورد command ِ ماژولِ دیگری می‌خواهد، بایستید و بنویسید
+               فقط db.read · person هیچ‌وقت در log نرود و فقط hash اش ذخیره شود، مثلِ امروز · عددها از همان گروهِ proactive بیاید تا شکلِ ذخیره عوض نشود
+   زیرِ FD-87.
+```
+
 ## 2026-12-31 09:16 UTC · Studio's last 394 lines: two doors are built, one's turn has come, two are small
 
 About: `fb7270dce` docs/handover/k1-studio.md, api/studio.rs, studio_brand.rs
