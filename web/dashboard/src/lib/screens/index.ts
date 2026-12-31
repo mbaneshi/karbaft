@@ -30,14 +30,17 @@ import { FLEET, REQUESTS } from '$lib/messages/fleet';
 import { HOME } from '$lib/messages/home';
 import bazdidLive from './bazdid-live.json';
 import bazdidSources from './bazdid-sources.json';
+import bazdidPages from './bazdid-pages.json';
+import bazdidClicks from './bazdid-clicks.json';
+import bazdidDevices from './bazdid-devices.json';
 import bazdidOverview from './bazdid-overview.json';
 import daftarTable from './daftar-table.json';
 import operatorHome from './operator-home.json';
 
-export type ScreenName = 'bazdid-live' | 'bazdid-overview' | 'bazdid-sources' | 'daftar-table' | 'operator-home';
+export type ScreenName = 'bazdid-clicks' | 'bazdid-devices' | 'bazdid-pages' | 'bazdid-live' | 'bazdid-overview' | 'bazdid-sources' | 'daftar-table' | 'operator-home';
 
 /** The screens that also have a route's own drawing, and so a switch. */
-export type SwitchedScreen = Exclude<ScreenName, 'operator-home' | 'bazdid-live' | 'bazdid-overview' | 'bazdid-sources'>;
+export type SwitchedScreen = Exclude<ScreenName, 'bazdid-clicks' | 'bazdid-devices' | 'bazdid-pages' | 'operator-home' | 'bazdid-live' | 'bazdid-overview' | 'bazdid-sources'>;
 
 /** One hole the route fills: a filter of the node's bind, or one of its props. */
 export interface ScreenArgument {
@@ -98,6 +101,9 @@ export const SCREENS: Record<ScreenName, ScreenDocument> = {
 	'bazdid-overview': document(worded(bazdidOverview, BAZDID)),
 	'bazdid-live': document(worded(bazdidLive, BAZDID)),
 	'bazdid-sources': document(worded(bazdidSources, BAZDID)),
+	'bazdid-pages': document(worded(bazdidPages, BAZDID)),
+	'bazdid-clicks': document(worded(bazdidClicks, BAZDID)),
+	'bazdid-devices': document(worded(bazdidDevices, BAZDID)),
 	'daftar-table': document(daftarTable),
 	// In Portuguese the inbox's and the usage page's words stay English here, as this screen
 	// showed them before its document was one for every language: texts wait for the founder.

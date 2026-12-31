@@ -2,6 +2,32 @@
   "reads": [
     {
       "fields": [
+        "rows",
+        "more"
+      ],
+      "filters": [],
+      "label": "کلیک‌های ثبت‌شده",
+      "name": "bazdid.clicks",
+      "permission": "analytics:read",
+      "route": "GET /v1/bazdid/clicks",
+      "shape": "scalar"
+    },
+    {
+      "fields": [
+        "classes",
+        "os",
+        "browsers",
+        "screens"
+      ],
+      "filters": [],
+      "label": "دستگاه‌های بازدید",
+      "name": "bazdid.devices",
+      "permission": "analytics:read",
+      "route": "GET /v1/bazdid/devices",
+      "shape": "scalar"
+    },
+    {
+      "fields": [
         "visitors",
         "last_seen",
         "at",
@@ -38,6 +64,18 @@
       "name": "bazdid.overview",
       "permission": "analytics:read",
       "route": "GET /v1/bazdid/overview",
+      "shape": "scalar"
+    },
+    {
+      "fields": [
+        "rows",
+        "more"
+      ],
+      "filters": [],
+      "label": "صفحه‌های پربازدید",
+      "name": "bazdid.pages",
+      "permission": "analytics:read",
+      "route": "GET /v1/bazdid/pages",
       "shape": "scalar"
     },
     {

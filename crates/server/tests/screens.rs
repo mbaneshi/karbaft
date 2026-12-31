@@ -194,8 +194,11 @@ fn every_screen_document_passes_check_view() {
     assert_eq!(
         found,
         [
+            "bazdid-clicks",
+            "bazdid-devices",
             "bazdid-live",
             "bazdid-overview",
+            "bazdid-pages",
             "bazdid-sources",
             "daftar-table",
             "operator-home"

@@ -34,7 +34,7 @@ const FILES: Record<string, ScreenDocument> = {
 
 const NAMES = Object.keys(SCREENS) as ScreenName[];
 /** The screens that also have a route's own drawing, and so a switch. */
-const SWITCHED = NAMES.filter((n) => !['operator-home', 'bazdid-overview', 'bazdid-live', 'bazdid-sources'].includes(n)) as SwitchedScreen[];
+const SWITCHED = NAMES.filter((n) => !['operator-home', 'bazdid-overview', 'bazdid-live', 'bazdid-sources', 'bazdid-pages', 'bazdid-clicks', 'bazdid-devices'].includes(n)) as SwitchedScreen[];
 /** The operator home's two files, by language. */
 const HOME_FILES = ['operator-home.json'] as const;
 
@@ -98,7 +98,7 @@ describe('screen documents', () => {
 	});
 
 	it('the switch is off for every screen on merge', () => {
-		expect(NAMES.length).toBe(5);
+		expect(NAMES.length).toBe(8);
 		expect(Object.keys(TREE_SCREENS).sort()).toEqual([...SWITCHED].sort());
 		expect(SWITCHED.length).toBe(1);
 		for (const name of SWITCHED) {
@@ -109,7 +109,7 @@ describe('screen documents', () => {
 
 	it('a screen with one drawing has no switch', () => {
 		// The operator home and the visits overview and live pages have one drawing, their document.
-		for (const name of ['operator-home', 'bazdid-overview', 'bazdid-live', 'bazdid-sources'] as const) {
+		for (const name of ['operator-home', 'bazdid-overview', 'bazdid-live', 'bazdid-sources', 'bazdid-pages', 'bazdid-clicks', 'bazdid-devices'] as const) {
 			expect(Object.hasOwn(TREE_SCREENS, name)).toBe(false);
 			expect(SCREENS[name].screen).toBe(name);
 		}
@@ -369,7 +369,8 @@ describe('a document that follows its read', () => {
 	// The timer stands in the route and the route does not read the document: this ties the two.
 	it('has a route whose text holds a timer, and the other way round (a text search, not a run)', () => {
 		for (const [name, doc] of Object.entries(SCREENS)) {
-			const drawn = Object.values(routes).filter((code) => code.includes(`SCREENS['${name}']`));
+			// A page names its document itself, or hands the name to the visit pages' frame.
+			const drawn = Object.values(routes).filter((code) => code.includes(`SCREENS['${name}']`) || code.includes(`screen="${name}"`));
 			expect(drawn.length, name).toBeGreaterThan(0);
 			expect(drawn.some((code) => code.includes('setInterval(')), name).toBe(doc.follow === true);
 		}
