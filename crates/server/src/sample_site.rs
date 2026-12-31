@@ -129,53 +129,6 @@ async fn say_closed(state: &AppState, path: &str, res: Response) -> Response {
     Response::from_parts(parts, Body::from(page))
 }
 
-/// `html` with `line` directly above the submit button of every form that
-/// posts (the forms [`gate`] refuses; a search form sends with GET). A row of
-/// buttons is kept whole, and a form with no button says it at its end.
-pub fn closed_forms(html: &str, line: &str) -> String {
-    // Same length as `html`, so an offset in one is an offset in the other.
-    let lower = html.to_ascii_lowercase();
-    let line = format!(
-        "<p class=\"note muted sample-closed\" role=\"note\" style=\"grid-column:1/-1;margin:0\">{line}</p>"
-    );
-    let mut out = String::with_capacity(html.len());
-    let (mut done, mut from) = (0, 0);
-    while let Some(start) = lower[from..].find("<form").map(|i| from + i) {
-        let Some(open) = lower[start..].find('>').map(|i| start + i + 1) else {
-            break;
-        };
-        let end = lower[open..]
-            .find("</form")
-            .map_or(html.len(), |i| open + i);
-        from = end;
-        if !lower[start..open].contains("method=\"post\"") {
-            continue;
-        }
-        let at = submit_at(&lower[open..end]).map_or(end, |i| open + i);
-        out += &html[done..at];
-        out += &line;
-        done = at;
-    }
-    out += &html[done..];
-    out
-}
-
-/// Where the line goes in a form's inside: before the first submit button a
-/// visitor sees, or before the row of buttons that holds it.
-fn submit_at(form: &str) -> Option<usize> {
-    let at = form.match_indices('<').map(|(i, _)| i).find(|&i| {
-        let tag = &form[i..i + form[i..].find('>').unwrap_or(form.len() - i)];
-        let button = tag.starts_with("<button") && !tag.contains("type=\"button\"");
-        let input = tag.starts_with("<input") && tag.contains("type=\"submit\"");
-        (button || input) && !tag.contains(" hidden")
-    })?;
-    let row = form[..at].rfind("<div class=\"buttons\">");
-    Some(
-        row.filter(|&r| !form[r..at].contains("</div"))
-            .unwrap_or(at),
-    )
-}
-
 /// The second language `path` is under, if any.
 fn lang_in(path: &str) -> Option<karb_core::text::Lang> {
     language::parse(path.trim_start_matches('/').split('/').next()?)

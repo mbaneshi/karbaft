@@ -36,7 +36,7 @@ The numbers below are the starting numbers, counted on `dev` `67052936f`: the fi
 | Shop | the `shop` module | 0 | 0 | 0 |
 | Content plan | the `content` module | 0 | 0 | 0 |
 | Tasks and colleagues' work | the `work` module | 0 | 0 | 0 |
-| Studio | the `studio` module | 619 | 14 | 0 |
+| Studio | the `studio` module | 394 | 14 | 0 |
 | Keys and MCP | the `mcp` module | 1,453 | 16 | 5 |
 | Search engines | the `seo` module | 0 | 0 | 0 |
 | Control room | the `fleet` module | 1,939 | 20 | 8 |
@@ -49,7 +49,7 @@ The numbers below are the starting numbers, counted on `dev` `67052936f`: the fi
 | Languages | a shared program | 1,561 | 26 | 52 |
 | Notices and inbox | a shared program | 678 | 11 | 20 |
 | Wallet's shop front | a shared program | 256 | 21 | 5 |
-| Packs and samples | `crates/packs`; what stands before visitors is still the server's | 259 | 9 | 12 |
+| Packs and samples | `crates/packs`; what stands before visitors is still the server's | 212 | 9 | 12 |
 | Dashboard shell | a shared program | 2,561 | 60 | 15 |
 | Stays: server | the program that starts, listens and hands out | 9,187 | – | – |
 | Stays: kernel | the eleven parts and what they stand on | 24,925 | – | – |
@@ -59,7 +59,7 @@ The numbers below are the starting numbers, counted on `dev` `67052936f`: the fi
 | Stays: words, library | `karb-words`, a library under the server only; it went out of the server | 823 | – | – |
 | Stays: media, pure | `karb-media`, pictures made smaller and clean; it went under the kernel, and is not counted as gone | 467 | – | – |
 | Stays: base, pure | `karb-base`, a library under the kernel; it left the kernel's row, not what we carry | 198 | – | – |
-| Stays: packs | `karb-packs`, a tool of the host that may see `karb-core` (F); it went out of the server | 5,545 | – | – |
+| Stays: packs | `karb-packs`, a tool of the host that may see `karb-core` (F); it went out of the server | 5,592 | – | – |
 | Dashboard views | part of Dashboard shell; `karb-views`, a crate of its own; it still asks the kernel through names no module may use | 3,286 | 7 | 0 |
 
 ## Order of the moves

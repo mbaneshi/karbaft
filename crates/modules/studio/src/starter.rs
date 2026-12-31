@@ -40,6 +40,21 @@ pub fn trade_of_pack(pack: &str) -> &'static str {
     }
 }
 
+/// `{trade, document}`: the example for the trade of the industry packs a site
+/// was set up with, as a post (1080 by 1350) or a story (1080 by 1920).
+pub fn starter_for(packs: &[String], story: bool) -> serde_json::Value {
+    let trade = packs
+        .iter()
+        .map(|p| trade_of_pack(p))
+        .find(|t| *t != "neutral")
+        .unwrap_or("neutral");
+    let canvas = Canvas {
+        width: 1080,
+        height: if story { 1920 } else { 1350 },
+    };
+    serde_json::json!({"trade": trade, "document": starter_tip(trade, canvas)})
+}
+
 /// The five pages for `trade` (an unknown one gets the neutral example) on
 /// `canvas`.
 pub fn starter_tip(trade: &str, canvas: Canvas) -> Composition {

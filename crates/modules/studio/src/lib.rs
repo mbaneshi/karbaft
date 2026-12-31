@@ -18,8 +18,13 @@
 
 mod brand;
 mod edit;
+#[cfg(feature = "takumi")]
+mod export;
+mod logo;
 mod module;
 pub mod present;
+#[cfg(feature = "takumi")]
+mod queue;
 mod render;
 mod starter;
 #[cfg(feature = "takumi")]
@@ -33,11 +38,16 @@ use std::collections::BTreeMap;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-pub use brand::{Brand, Face, Ground, Plate};
+pub use brand::{Brand, Face, Ground, Plate, SiteLook};
 pub use edit::{EditError, Op};
+#[cfg(feature = "takumi")]
+pub use export::{ExportError, Kept, Shelf, export};
+pub use logo::{LOGO_BYTES, small_logo};
 pub use module::{Change, ChangeInput, StoredComposition, Studio, TYPE, starter_carousel};
+#[cfg(feature = "takumi")]
+pub use queue::{DRAW_TIME, DRAW_WAIT, DrawError, DrawQueue, draw};
 pub use render::{PageRenderer, RENDER_REVISION, RenderError, render_all};
-pub use starter::{TRADES, starter_tip, trade_of_pack};
+pub use starter::{TRADES, starter_for, starter_tip, trade_of_pack};
 #[cfg(feature = "takumi")]
 pub use takumi::TakumiRenderer;
 pub use time::{FrameRate, TICKS_PER_SECOND, Time};
