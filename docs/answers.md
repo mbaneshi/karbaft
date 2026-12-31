@@ -2,6 +2,55 @@
 
 What the session F (reader of kernel and architecture) answered, newest first. An answer is a reading, not an approval of a merge by the founder. In a block, M = seen in the code or the page, J = judgement; F ran no tests unless it says so.
 
+## 2026-12-31 05:56 UTC · The dashboard shell line by line, members and plans, and two numbers
+
+About: `d7bd8a4a2` row-dashboard-shell.md and its files; `03fcc2fdd` row-members-and-plans.md, actor-in-db.md, payment.rs
+
+```text
+برای ۵، contract-file، contract-crate، engine-spec و F2 · M = در کد دیدم، J = نظر
+
+حکم: ۱) contract-file همین حالا شروع کند، بی‌درِ تازه: قدم‌های onboarding به صاحبانشان. ۲) Members: وصل کردنِ plans به پرداخت
+با همان الگوی WalletSink. ۳) به ۲۴۲+ و ۳۱+ ایرادی ندارم.
+
+۱. پوستهٔ داشبورد، خط به خط
+   core/view.rs ۸۱۵           kernel نیست، عادت است. نه SQL دارد نه web (M). به چیزهایی تکیه دارد که خودشان به karb-tree
+                              می‌روند: node، change، action، اعلامِ source. همراهِ درخت برود، در دستهٔ engine-spec.
+                              contract-file دستش نزند. در نقشه «ماند، خالص» است، نه «رفته».
+   module_reads.rs ۲۷         عادت. هر میزبانی دوباره لازمش دارد و هر دو سرش در core است (M). برود کنارِ named_read.rs.
+   api/views.rs ۱۳۶           نشانی‌ها در server می‌مانند. ولی سه سنجشِ screen_read (ماژول روشن، حق، فیلتر) را هر میزبانی از نو
+                              می‌نویسد: یک تابع در kernel شود، بیرون از sdk. سنجشِ items هم همین‌طور، کنارِ source.
+   admin.rs ۲۸۷، daftar.rs ۳۱۲  می‌مانند. همین حالا در LEAVES.md «Stays: server» نوشته شوند. may_spend را daftar خودش از policy بپرسد.
+   api/overview.rs ۳۴۸        می‌ماند: گزارشِ server از خودش است. هشت named read برای یک صدا زننده نمی‌سازیم. فقط دو SQL ِ خامش
+                              برود: جمعِ خرجِ ماه به wallet.rs، آخرین migration به db.rs.
+   whats_new.rs ۱۱۰           می‌رود، با karb-public. درِ برند نمی‌خواهد: میزبان متن‌های آماده را هنگامِ ساختن می‌دهد، یا هیچ.
+   api/onboarding.rs ۵۲۶      بیشترش عادت است: قدمِ دیگران را server می‌شمارد. درش ساخته شده: Readiness::owner_steps، و shop همین حالا
+                              از آن می‌گوید (M). آنچه می‌ماند: گشتن در ماژول‌ها، ترتیب، و confirm با همان ردیفِ ذخیره‌شدهٔ امروز.
+
+   اولین کارِ contract-file، به ترتیب:
+      الف. booking_hours به appointments. hours_as_seeded همان‌جاست (M). روی سایتِ نمونه نشان داده نمی‌شود و ماژول این را نمی‌داند:
+           میزبان قدم را روی سایتِ نمونه حذف کند. وقتی ساعت خالی است «باز» است، نه «بازبینی».
+      ب. module_reads.rs و تابعِ سنجشِ screen_read.
+      ج. دو SQL ِ overview.
+      قدم‌های صفحه (contact، privacy، sample_text، first_post) با karb-pages می‌روند، نه حالا. permit و food_facts هم بمانند تا بسته‌ها
+      بتوانند قدم اعلام کنند.
+   شرط: جوابِ /v1/onboarding پیش و پس بایت‌به‌بایت یکی، با booking روشن، خاموش، نیمه‌پر و سایتِ نمونه.
+   «هر ماژول از صاحبش چه می‌خواهد» درِ تازه نمی‌خواهد: میزبان از registry می‌پرسد و باید بپرسد.
+
+۲. Members و plans
+   تقسیمِ صفحه درست است: «مشتری کیست» می‌ماند، «چه به او فروخته می‌شود» می‌رود.
+   پرداخت: payment.rs امروز plans::grant_tx را با نام صدا می‌زند (M). به‌جایش یک trait کنارِ WalletSink، که میزبان وصل می‌کند.
+      همان transaction؛ شکست = همان Pending ِ امروز؛ اگر برنامه نبود، خرید شروع نشود، و خریدِ بازمانده Pending بماند، نه «داده شد».
+      نامِ sdk نیست. به پول دست می‌زند: تنها، با خوانشِ F2، و اول test روی کدِ امروز.
+   کوکی: Answer::SignedIn و SignedOut در فهرست هست. رسید: Who::Member. فرستادنِ کد: send_now، با ردیفِ Control room.
+   list، count و فهرست‌های داشبورد: named read، نه command.
+   ماژول یا برنامهٔ مشترک؟ برنامهٔ مشترک، روشن روی همه، مثلِ امروز. کلیدِ خاموش و روشن تصمیمِ محصول است، نه این جابه‌جایی.
+   entitlements: امروز هیچ ماژولی نمی‌پرسد (M). چیزی نسازید.
+   ترتیب: کلمه‌های پول و تاریخ به karb-words (همین حالا) · trait ِ پرداخت، تنها · خواندن‌ها · صفحه‌ها.
+   actor-in-db: جوابش در نوشتهٔ قبلی است: یک نام، db.caller(ctx)، نه دو تا. سه حالتش درست است.
+
+۳. ۲۴۲+ و ۳۱+: ایرادی ندارم. خط ملاک نیست و سنجشِ AUDIT_VALUES لازم است، چون جلوی رفتنِ متنِ مشتری به دفتر را می‌گیرد.
+```
+
 ## 2026-12-31 05:51 UTC · Who, step 3: one name, db.caller(ctx); a plain Db refuses a customer's type
 
 About: `df2d2bbea` on `claude/customer-records`: `module_db.rs`, `command.rs`
