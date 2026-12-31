@@ -1,6 +1,7 @@
 //! `RecordHook`'s calls, a module's public read and `site()`; nothing names this file.
 
 use crate::command::CommandError;
+use crate::jobs::Once;
 use crate::module_db::{Read, Tx};
 use crate::records::Find;
 use crate::side_table::SideTable;
@@ -116,6 +117,17 @@ impl crate::record_hook::RecordHook<'_> {
     /// Takes away every side row `find` names; how many.
     pub async fn drop_rows(&mut self, t: &SideTable, find: &Find) -> Result<u64, CommandError> {
         t.drop_rows(self.conn, self.tables, find).await
+    }
+
+    /// [`crate::jobs::at`] for a job of this module, with this write: set
+    /// exactly when the record is saved. Returns the job's id.
+    pub async fn at(&mut self, once: Once<'_>) -> anyhow::Result<String> {
+        crate::jobs::at(self.conn, self.ctx, self.module, once).await
+    }
+
+    /// [`crate::jobs::cancel_key`] for this module's pending job under `key`.
+    pub async fn cancel_key(&mut self, key: &str) -> anyhow::Result<bool> {
+        crate::jobs::cancel_key(self.conn, self.ctx, self.module, key).await
     }
 
     /// The site's facts, as this write sees them.

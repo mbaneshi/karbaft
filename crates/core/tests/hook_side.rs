@@ -4,6 +4,7 @@
 use karb_core::auth::create_user;
 use karb_core::command::{Autonomy, Command, CommandError, Commands};
 use karb_core::ctx::Ctx;
+use karb_core::jobs::{Lane, Once};
 use karb_core::module::{Capabilities, Module, ModuleBuilder, ModuleRegistry};
 use karb_core::module_db::Db;
 use karb_core::sdk::{Column, Entity, Find, RecordHook, SideTable, anyhow};
@@ -11,6 +12,7 @@ use karb_core::{db, policy::RolePolicy, settings::Registry};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
+use sqlx::SqlitePool;
 use std::sync::{Arc, Mutex};
 
 fn marks() -> SideTable {
@@ -24,6 +26,27 @@ fn others() -> SideTable {
     SideTable::new("other_mark")
         .key("id", Column::Id)
         .kept_for_ever("a test's")
+}
+
+fn remind(id: &str) -> Once<'static> {
+    static INPUT: Value = Value::Null;
+    Once {
+        key: format!("note:{id}").leak(),
+        command: "rec.nothing",
+        input: &INPUT,
+        perms: &["rec:write"],
+        at: "2027-01-01T00:00:00Z".parse().unwrap(),
+        lane: Lane::Default,
+        attempts: 1,
+    }
+}
+
+/// The status of every job of `rec`.
+async fn jobs(pool: &SqlitePool) -> Vec<String> {
+    sqlx::query_scalar("SELECT status FROM job_once WHERE module = 'rec'")
+        .fetch_all(pool)
+        .await
+        .unwrap()
 }
 
 /// `text` says what the hooks do.
@@ -47,6 +70,8 @@ impl Entity for Note {
         if data["text"] == "foreign" {
             hook.add_row(&others(), id, &[]).await?;
         }
+        let job = hook.at(remind(id)).await?;
+        assert_eq!(hook.at(remind(id)).await?, job);
         assert!(hook.add_row(&marks(), id, &[("step", json!(1))]).await?);
         assert!(!hook.add_row(&marks(), id, &[("step", json!(9))]).await?);
         if data["text"] == "fails" {
@@ -61,6 +86,10 @@ impl Entity for Note {
         id: &str,
         data: &Value,
     ) -> anyhow::Result<()> {
+        if data["text"] == "drop" {
+            assert!(hook.cancel_key(&format!("note:{id}")).await?);
+            assert!(!hook.cancel_key(&format!("note:{id}")).await?);
+        }
         let was = hook.row(&marks(), id).await?.unwrap();
         assert_eq!(was["step"], 1);
         assert!(hook.set_row(&marks(), id, &[("step", json!(2))]).await?);
@@ -110,7 +139,7 @@ impl Module for Rec {
     }
 }
 
-async fn site() -> (tempfile::TempDir, Db, Ctx) {
+async fn site() -> (tempfile::TempDir, Db, Ctx, SqlitePool) {
     let dir = tempfile::tempdir().unwrap();
     let pool = db::open(dir.path()).await.unwrap();
     let password = format!("pw-{:016x}", rand::random::<u64>());
@@ -121,7 +150,7 @@ async fn site() -> (tempfile::TempDir, Db, Ctx) {
     ModuleRegistry::build(
         vec![],
         vec![Box::new(Rec(out.clone()))],
-        pool,
+        pool.clone(),
         &mut Registry::new(),
         &mut Commands::new(Arc::new(RolePolicy)),
         &Capabilities::default(),
@@ -132,7 +161,7 @@ async fn site() -> (tempfile::TempDir, Db, Ctx) {
     .await
     .unwrap();
     let db = out.lock().unwrap().take().unwrap();
-    (dir, db, Ctx::system(owner))
+    (dir, db, Ctx::system(owner), pool)
 }
 
 async fn create(db: &Db, ctx: &Ctx, text: &str) -> Result<String, CommandError> {
@@ -149,8 +178,8 @@ async fn step(db: &Db, id: &str) -> Option<Value> {
 }
 
 #[tokio::test]
-async fn a_hook_writes_its_modules_side_rows() {
-    let (_dir, db, ctx) = site().await;
+async fn a_hook_writes_its_modules_side_rows_and_jobs() {
+    let (_dir, db, ctx, pool) = site().await;
     let id = create(&db, &ctx, "a").await.unwrap();
     assert_eq!(step(&db, &id).await, Some(json!(1)));
     for (version, text, then) in [(1, "b", Some(json!(3))), (2, "drop", None)] {
@@ -165,20 +194,22 @@ async fn a_hook_writes_its_modules_side_rows() {
         tx.commit().await.unwrap();
         assert_eq!(step(&db, &id).await, then);
     }
+    assert_eq!(jobs(&pool).await, ["cancelled"]);
 }
 
 #[tokio::test]
-async fn a_hook_that_fails_leaves_no_row_and_no_record() {
-    let (_dir, db, ctx) = site().await;
+async fn a_hook_that_fails_leaves_no_row_job_or_record() {
+    let (_dir, db, ctx, pool) = site().await;
     assert!(create(&db, &ctx, "fails").await.is_err());
     let mut read = db.read().await.unwrap();
     assert!(read.rows(&marks(), &Find::all()).await.unwrap().is_empty());
     assert_eq!(read.records().count("note", &Find::all()).await.unwrap(), 0);
+    assert!(jobs(&pool).await.is_empty());
 }
 
 #[tokio::test]
 async fn a_hook_writes_only_what_its_module_declared() {
-    let (_dir, db, ctx) = site().await;
+    let (_dir, db, ctx, _) = site().await;
     let refused = create(&db, &ctx, "foreign").await.unwrap_err();
     assert!(format!("{refused:?}").contains("other_mark"), "{refused:?}");
 }

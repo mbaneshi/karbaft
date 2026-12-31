@@ -286,6 +286,7 @@ impl EntityDef {
             conn,
             ctx,
             own: self.record_type(),
+            module: &self.module,
             tables: &self.tables,
         }
     }

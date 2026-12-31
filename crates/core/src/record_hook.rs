@@ -11,6 +11,8 @@ pub struct RecordHook<'a> {
     pub(crate) ctx: &'a Ctx,
     /// The type whose hook this is: the one it may read.
     pub(crate) own: RecordType<'a>,
+    /// The module of that type: its jobs are the ones it may set and cancel.
+    pub(crate) module: &'a str,
     /// The side tables its module declared: the ones it may write.
     pub(crate) tables: &'a [SideTable],
 }
