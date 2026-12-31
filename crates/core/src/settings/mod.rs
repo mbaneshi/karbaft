@@ -109,21 +109,13 @@ impl Entry {
         self.on.as_ref().is_none_or(|on| on())
     }
 
-    /// A stored value as read here: when the group is tolerant, the top-level
-    /// keys the schema does not know are left out (and named in the log);
-    /// the rest is kept.
+    /// A stored value as read here: a tolerant group's unknown keys left out.
     fn known(&self, mut v: Value) -> Value {
-        let known = self.schema["properties"].as_object();
-        if let (true, Value::Object(o), Some(known)) = (self.tolerant_read, &mut v, known) {
-            o.retain(|k, _| known.contains_key(k) || warn_left_out(self.group, k));
+        if self.tolerant_read {
+            crate::site_facts::leave_out_unknown(self.group, &self.schema, &mut v);
         }
         v
     }
-}
-
-fn warn_left_out(group: &str, key: &str) -> bool {
-    tracing::warn!(group, key, "unknown stored setting left out");
-    false
 }
 
 #[derive(Default)]

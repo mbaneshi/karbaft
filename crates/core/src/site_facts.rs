@@ -118,6 +118,19 @@ pub(crate) fn group_is_of(module: &str, group: &str) -> bool {
     own || OLD_GROUPS.contains(&(module, group))
 }
 
+/// Leaves out, and names in the log, the top-level keys of `v` that `schema`
+/// does not know.
+pub(crate) fn leave_out_unknown(group: &str, schema: &Value, v: &mut Value) {
+    if let (Some(known), Value::Object(o)) = (schema["properties"].as_object(), v) {
+        o.retain(|k, _| known.contains_key(k) || warn_left_out(group, k));
+    }
+}
+
+fn warn_left_out(group: &str, key: &str) -> bool {
+    tracing::warn!(group, key, "unknown stored setting left out");
+    false
+}
+
 /// The four rows in one query, each read as its reader in [`crate::settings`].
 pub(crate) async fn site_in(conn: &mut SqliteConnection) -> anyhow::Result<Site> {
     let rows: Vec<(String, String)> = sqlx::query_as(

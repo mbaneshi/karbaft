@@ -16,15 +16,17 @@ async fn stored<G: SettingsGroup>(conn: &mut sqlx::SqliteConnection) -> anyhow::
         return Ok(G::default());
     };
     let mut value = G::upgrade(serde_json::from_str(&row)?);
-    if let (true, Some(row)) = (G::TOLERANT_READ, value.as_object_mut()) {
+    if G::TOLERANT_READ {
         let schema = serde_json::to_value(schemars::schema_for!(G))?;
-        row.retain(|key, _| schema["properties"].get(key).is_some());
+        crate::site_facts::leave_out_unknown(G::GROUP, &schema, &mut value);
     }
     Ok(serde_json::from_value(value)?)
 }
 
 impl Read {
-    /// The module's own settings group. A broken row fails only this call.
+    /// The module's own settings group; a broken row fails only this call.
+    /// A module answering a named read cannot read its own: it gets an error.
+    /// No key or secret belongs in a group.
     pub async fn settings<G: SettingsGroup>(&mut self) -> Result<G, CommandError> {
         let module = self.hand.1.as_ref().map_or("", |door| door.1.as_str());
         if !crate::site_facts::group_is_of(module, G::GROUP) {
