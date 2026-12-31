@@ -2,7 +2,8 @@
 //! command says, to whom the command says it.
 
 use crate::read_site::Site;
-use serde_json::json;
+use axum::body::Body;
+use serde_json::{Value, json};
 
 #[tokio::test]
 async fn each_read_says_what_its_command_says() {
@@ -104,6 +105,62 @@ async fn each_read_says_what_its_command_says() {
     }
 }
 
+/// The units and leases a page draws from three record lists today: the same
+/// rows, in the same order, of one building only.
+#[tokio::test]
+async fn units_and_leases_are_what_the_page_joins_itself() {
+    let s = Site::new().await;
+    let mut buildings = vec![];
+    for title in ["ساختمان الف", "ساختمان ب"] {
+        buildings.push(s.create("charges_building", json!({"title": title})).await);
+    }
+    let mut units = vec![];
+    for (label, b) in [("1", 0), ("2", 0), ("9", 1)] {
+        let data = json!({"label": label, "building": buildings[b], "active": true});
+        units.push(s.create("charges_unit", data).await);
+    }
+    let person = json!({"name": "مستأجر الف", "phone": "09120000001"});
+    let tenant = s.create("charges_tenant", person).await;
+    let day = |n: i64| (chrono::Utc::now() + chrono::Duration::days(n)).date_naive();
+    let mut leases = vec![];
+    for (unit, from, until, rent) in [
+        (0, -90, json!(day(20).to_string()), 100_000_000),
+        (1, -90, json!(day(300).to_string()), 200_000_000),
+        (1, 301, Value::Null, 300_000_000),
+        (2, -90, Value::Null, 400_000_000),
+    ] {
+        let data = json!({"unit": units[unit], "tenant": tenant, "from": day(from).to_string(),
+            "until": until, "rent_rial": rent});
+        leases.push((s.create("charges_lease", data).await, until));
+    }
+
+    let b = &buildings[0];
+    let got = s.given(&format!("charges.units?building={b}")).await;
+    let mine = [
+        json!({"id": units[1], "label": "2"}),
+        json!({"id": units[0], "label": "1"}),
+    ];
+    assert_eq!(got["units"], json!(mine));
+    let lists = s.send(&s.boss, "GET", "/v1/entities/charges_unit", Body::empty());
+    let (_, listed) = lists.await;
+    let listed = listed["items"].as_array().unwrap().iter();
+    let listed: Vec<&Value> = listed.map(|u| &u["id"]).collect();
+    assert_eq!(listed, [&units[2], &units[1], &units[0]]);
+
+    let got = s.given(&format!("charges.leases?building={b}")).await;
+    let row = |n: usize, unit: &str, rent: i64, soon: bool| {
+        json!({"id": leases[n].0, "unit_label": unit, "tenant_name": "مستأجر الف",
+            "rent_rial": rent, "until": leases[n].1, "ends_soon": soon})
+    };
+    let mine = [
+        row(2, "2", 300_000_000, false),
+        row(1, "2", 200_000_000, false),
+        row(0, "1", 100_000_000, true),
+    ];
+    assert_eq!(got["leases"], json!(mine));
+    assert!(!got.to_string().contains("0912"), "{got}");
+}
+
 #[tokio::test]
 async fn a_read_is_refused_as_its_command_is() {
     let s = Site::new().await;
@@ -112,6 +169,8 @@ async fn a_read_is_refused_as_its_command_is() {
         "charges.unit_account?unit=u",
         "charges.expenses?building=b",
         "charges.leases_ending",
+        "charges.units?building=b",
+        "charges.leases?building=b",
     ];
     // What names nothing is a wrong field, not an empty answer.
     for name in [
@@ -124,6 +183,8 @@ async fn a_read_is_refused_as_its_command_is() {
         "charges.leases_ending?days=x",
         "charges.leases_ending?days=400",
         "charges.leases_ending?zz=1",
+        "charges.units",
+        "charges.leases",
     ] {
         assert_eq!(s.read(&s.boss, name).await.0, 422, "{name}");
     }

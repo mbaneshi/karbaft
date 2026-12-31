@@ -35,8 +35,9 @@ const refused = <T>(p: Promise<T>): Promise<T> =>
 
 function kindOf(f: FieldSchema): PatternColumn['kind'] {
 	const types = [f.type ?? 'string'].flat();
-	// Money and a yes/no are written out as words (`shownOf`).
-	if (f.enum || f['x-ref'] || f['x-money'] || (types.includes('boolean') && f['x-labels'])) return 'text';
+	if (f['x-money']) return 'money-form';
+	// A yes/no is written out as words (`shownOf`).
+	if (f.enum || f['x-ref'] || (types.includes('boolean') && f['x-labels'])) return 'text';
 	if (types.includes('integer')) return 'integer';
 	if (types.includes('number')) return 'real';
 	if (types.includes('boolean')) return 'boolean';
@@ -52,8 +53,11 @@ function foldedOf(f: FieldSchema): boolean {
 }
 
 /** The record's fields in the order of its form, then its last change: the one column the route sorts by. It filters by none. */
+export const fieldColumns = (schema: EntityInfo['schema']): PatternColumn[] =>
+	orderedFields(schema).map(([key, f]) => ({ key, label: f['x-label'] ?? key, kind: kindOf(f), sortable: false, filterable: false, folded: foldedOf(f) }));
+
 function columnsOf(info: EntityInfo): PatternColumn[] {
-	const fields = orderedFields(info.schema).map(([key, f]) => ({ key, label: f['x-label'] ?? key, kind: kindOf(f), sortable: false, filterable: false, folded: foldedOf(f) }));
+	const fields = fieldColumns(info.schema);
 	return [...fields, { key: 'updated_at', label: ENTITIES.colUpdated, kind: 'datetime', sortable: true, filterable: false }];
 }
 
@@ -87,14 +91,14 @@ export function shownOf(f: FieldSchema, value: unknown, titles?: Record<string, 
  * by its title. A field the row lacks shows its default now; in the history
  * (`then`) it stays empty, for nobody had said it that day.
  */
-function cellsOf(info: EntityInfo, data: Record<string, unknown>, titles?: Record<string, string>, then = false): Row['cells'] {
+export function cellsOf(info: Pick<EntityInfo, 'schema'>, data: Record<string, unknown>, titles?: Record<string, string>, then = false): Row['cells'] {
 	const cells: Row['cells'] = {};
 	for (const [key, f] of orderedFields(info.schema)) {
 		const stored = data[key] ?? (then ? null : (f.default ?? null));
 		// A list shows the start of a long text; its history keeps the whole.
 		const long = !then && f['x-widget'] === 'textarea' && typeof stored === 'string' && stored !== '';
 		// History says a list in full: a count would hide that an entry changed.
-		const value = long ? excerpt(stored as string) : then && Array.isArray(stored) ? inFull(f, stored, info.schema) : shownOf(f, stored === '' ? null : stored, titles);
+		const value = f['x-money'] && typeof stored === 'number' ? stored : long ? excerpt(stored as string) : then && Array.isArray(stored) ? inFull(f, stored, info.schema) : shownOf(f, stored === '' ? null : stored, titles);
 		cells[key] = { state: 'value', value };
 	}
 	return cells;

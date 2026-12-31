@@ -50,7 +50,7 @@ export interface ViewDefinition {
 export interface ReadInfo {
 	name: string;
 	label: string;
-	shape: 'scalar' | 'records';
+	shape: 'scalar' | 'records' | 'listed';
 	filters: string[];
 	fields: string[];
 	route: string;

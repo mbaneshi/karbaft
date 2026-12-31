@@ -1,0 +1,17 @@
+{
+  "shape": 1,
+  "screen": "content-week",
+  "arguments": {},
+  "root": {
+    "id": "",
+    "type": "view",
+    "props": {},
+    "children": [
+      {
+        "id": "body",
+        "type": "content-week",
+        "props": {}
+      }
+    ]
+  }
+}

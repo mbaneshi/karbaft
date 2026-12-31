@@ -15,7 +15,7 @@
 	import { KIT } from '$lib/messages/kit';
 	import { PATTERNS } from '$lib/messages/patterns';
 	import { useReadOnly } from '$lib/readOnly';
-	import { go, offered, type Action } from './actions';
+	import { addressOf, go, offered, type Action } from './actions';
 
 	/**
 	 * The data table of a screen document. A `view-action` it holds whose
@@ -46,6 +46,10 @@
 	/** An action that names no row is the empty list's first button. */
 	const shown = $derived(offers.filter((a) => a.href.includes('{{item.id}}')));
 	const first = $derived(offers.find((a) => !shown.includes(a)));
+	/** A quiet one is the row's own name; the others are buttons at its end. */
+	const named = $derived(shown.find((a) => a.look === 'link'));
+	const buttons = $derived(shown.filter((a) => a !== named));
+	const link = $derived(named && ((row: Row) => addressOf(named, row.key)));
 
 	/** A screen that is only read opens a row, it does not edit it. */
 	const viewing = (a: Action) => readOnly() && a.icon === 'pencil';
@@ -71,7 +75,7 @@
 </script>
 
 {#snippet rowAction({ row, name }: { row: Row; name: string })}
-	{#each shown as a (a)}
+	{#each buttons as a (a)}
 		{@const label = viewing(a) ? MODULES.view(name) : a.label.replace('{name}', name)}
 		<Button variant="quiet" icon={viewing(a) ? 'chevron-end' : a.icon} aria-label={label} title={label} onclick={() => go(a, row.key)} />
 	{/each}
@@ -108,7 +112,7 @@
 {#if shown.length}
 	<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
 	<div class="table" {onclick}>
-		<DataTable {...table} {load} {asked} {empty} {rowAction} rowActionLabel={ENTITIES.colActions} onrowopen={(row: Row) => go(shown[0], row.key)} />
+		<DataTable {...table} {load} {asked} {empty} {link} rowAction={buttons.length ? rowAction : undefined} rowActionLabel={ENTITIES.colActions} onrowopen={(row: Row) => go(shown[0], row.key)} />
 	</div>
 {:else}
 	<DataTable {...table} {load} {asked} {empty} />

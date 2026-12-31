@@ -28,6 +28,8 @@ export interface ViewRenderer {
 	takes: 'item' | 'records' | 'none';
 	/** Holds other views; with a `bind`, repeats its one child per item. */
 	container?: boolean;
+	/** A container given no place for children when its node has none: an empty one would be drawn. */
+	slotless?: boolean;
 	/** Loaded and drawn instead when the node holds actions (`view-action`). */
 	acting?: Later;
 	adapt(node: ViewNode, read: ReadAnswer): Props | null;
@@ -57,9 +59,22 @@ export const VIEWS: Record<string, ViewRenderer> = {
 	'follow-status': { component: FollowStatus, takes: 'item', container: true, adapt: plain },
 	'view-footnote': { component: ViewFootnote, takes: 'none', adapt: plain },
 	// The head of a page and its buttons; a table's rows hold `view-action` too.
-	'view-head': { component: ViewHead, takes: 'records', container: true, adapt: viewHead },
+	'view-head': { component: ViewHead, takes: 'records', container: true, slotless: true, adapt: viewHead },
 	'view-action': { component: ViewAction, takes: 'none', adapt: plain },
-	'record-view': { load: () => import('./ViewRecord.svelte'), takes: 'records', adapt: recordView }
+	'record-view': { load: () => import('./ViewRecord.svelte'), takes: 'records', adapt: recordView },
+	'shop-orders': { load: () => import('./ShopOrders.svelte'), takes: 'none', adapt: () => ({}) },
+	'modules-list': { load: () => import('./ModulesList.svelte'), takes: 'none', adapt: () => ({}) },
+	'crm-queue': { load: () => import('./CrmQueue.svelte'), takes: 'none', adapt: () => ({}) },
+	'content-week': { load: () => import('./ContentWeek.svelte'), takes: 'none', adapt: () => ({}) },
+	'appointments-day': { load: () => import('./AppointmentsDay.svelte'), takes: 'none', adapt: () => ({}) },
+	'crm-pipeline': { load: () => import('./CrmPipeline.svelte'), takes: 'none', adapt: () => ({}) },
+	'charges-setup': { load: () => import('./ChargesSetup.svelte'), takes: 'none', adapt: () => ({}) },
+	'crm-import': { load: () => import('./CrmImport.svelte'), takes: 'none', adapt: () => ({}) },
+	'daftar-query': { load: () => import('./DaftarQuery.svelte'), takes: 'none', adapt: () => ({}) },
+	'daftar-tables': { load: () => import('./DaftarTables.svelte'), takes: 'none', adapt: () => ({}) },
+	'translation-editor': { load: () => import('./TranslationEditor.svelte'), takes: 'none', adapt: () => ({}) },
+	'outbox-cards': { load: () => import('./OutboxCards.svelte'), takes: 'none', adapt: () => ({}) },
+	'guide-lessons': { load: () => import('./GuideLessons.svelte'), takes: 'none', adapt: () => ({}) }
 };
 
 /** Every view's code at once: for a test that looks right after drawing. A page asks only for what it names. */

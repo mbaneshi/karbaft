@@ -1,0 +1,70 @@
+/**
+ * What a whole piece's server calls answer in the gallery, and in the test
+ * that holds the gallery's drawing against the view's: one set of answers, so
+ * a preview asks nothing and writes nothing.
+ */
+import type { OutboxFailure } from '$lib/api/outbox';
+
+const failure: OutboxFailure = { id: 'a', channel: 'bale', recipient: '…۷۷۷', created_at: '2026-12-07T10:00:00.000Z', failed_at: '2026-12-07T16:00:00.000Z', attempts: 6, error: 'invalid recipient', retryable: true };
+
+export const SAMPLE = {
+	reload: () => {},
+	checkOutreach: async () => ({ ok: true, version: 1, body: 'سلام، نمونهٔ کار ما را ببینید.' }),
+	reconcileOutreach: async () => undefined,
+	closedBusinesses: async () => [],
+	approveOutreach: async () => ({ state: 'approved' }),
+	markSentOutreach: async () => ({ state: 'sent' }),
+	rejectOutreach: async () => ({ state: 'rejected' }),
+	setOutreachSettings: async () => ({}),
+	refreshWaiting: async () => {},
+	// The module list's own reader, so the older entries' `modules` stays as their pictures know it.
+	listParts: async () => [
+		{ id: 'sample-one', label: 'فروشگاه', enabled: true, entities: [] },
+		{ id: 'sample-two', label: 'وبلاگ', enabled: false, entities: [] }
+	],
+	runCommand: async () => ({}),
+	// A preview opens none of a piece's windows, so nothing is written from one.
+	noWindow: () => false,
+	listAll: async (type: string) => ({
+		items: type === 'crm_outreach_draft' ? [{ id: 'd1', version: 1, data: { state: 'draft', channel: 'manual', asset_tag: 'sample', body: 'سلام، نمونهٔ کار ما را ببینید.', opportunity: 'o1' } }] : type === 'crm_opportunity' ? [{ id: 'o1', version: 1, data: { title: 'سایت کلینیک نمونه', stage: 'demo', estimated_value_rial: 120000000 }, updated_at: '2026-12-01T00:00:00Z' }] : [],
+		refTitles: {}
+	}),
+	updateEntity: async () => ({ id: 'o1', version: 2 }),
+	apptInfo: async () => ({}),
+	loadDay: async () => ({
+		date_label: 'شنبه ۲۱ آذر',
+		providers: [{ id: 'p1', name: 'دکتر نمونه', bookings: [{ id: 'k1', start_label: '۰۹:۰۰', end_label: '۰۹:۳۰', service: 'معاینه', service_id: 's1', status: 'confirmed', name: 'مراجع نمونه', mobile: '۰۹۱۲۰۰۰۰۰۰۰', tracking_code: '', allowed: ['attended'], movable: true }] }]
+	}),
+	loadUpcoming: async () => ({ bookings: [], waiting: 0 }),
+	setStatus: async () => ({}),
+	loadWeek: async () => ({
+		today: '2026-12-12',
+		days: [{ day: '2026-12-12', items: [{ id: 'i1', post_id: 'w1', title: 'نوشتهٔ نمونه', channel: 'bale', state: 'planned', day: '2026-12-12', text: 'متن کوتاهِ نمونه.' }] }, { day: '2026-12-13', items: [] }],
+		missed: [],
+		posts: [{ id: 'w1', title: 'نوشتهٔ نمونه', published: false }],
+		channel: true
+	}),
+	siteInfo: async () => ({ bale_bot: false }),
+	look: async () => null,
+	plan: async () => ({}),
+	movePlan: async () => ({}),
+	cancelPlan: async () => ({}),
+	publishNow: async () => {},
+	crmInfo: async () => ({ crm_outreach_draft: {} }),
+	createEntity: async () => ({ id: 'b1', version: 1 }),
+	listUpTo: async (type: string) =>
+		type === 'shop_order'
+			? { items: [{ id: 's1', version: 1, data: { number: '1001', name: 'مشتری نمونه', state: 'placed', total_rial: 2500000, placed_at: '2026-12-01T08:00:00Z' }, updated_at: '2026-12-01T08:00:00Z' }], refTitles: {}, complete: true, capped: false }
+			: { items: [{ id: 'b1', version: 1, data: { title: 'ساختمان نمونه' }, updated_at: '2026-12-01T00:00:00Z' }], refTitles: {}, complete: true },
+	run: async <T>() => ({ added: 1 }) as T,
+	modules: async () => [],
+	outboxFailures: async () => ({ items: [failure], total: 1, waiting: 0, waiting_since: null }),
+	retryOutbox: async () => ({ id: 'a', status: 'pending' }),
+	getSettings: async () => ({ value: { base: 'fa', enabled: [] as string[] }, version: 1 }),
+	listEntities: async () => ({ items: [], next: null }),
+	translationView: async () => ({ published: false, fields: [] }),
+	setTranslation: async () => ({}),
+	me: async () => ({ sub: 'u', username: 'u', perms: ['data:query', 'crm_outreach:approve'] }),
+	catalogue: async () => ({ tables: [{ name: 'note', class: 'entity', rows: 3, editable: true, columns: [], text: 'یادداشت‌ها' }] }),
+	runQuery: async () => ({ columns: [], rows: [], truncated: false, elapsed_ms: 1, event_seq: 1 })
+};

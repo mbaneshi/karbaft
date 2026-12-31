@@ -54,6 +54,8 @@ export interface RecordsSource {
 	/** The gallery's sample records: nothing they do reaches a server. */
 	sample?: boolean;
 	entity: EntityDescription;
+	/** The column a row is called by where the first one does not name it. */
+	named?: string;
 	load: ListLoader;
 	pageSize?: number;
 	loadRow?: RowLoader;
@@ -71,6 +73,8 @@ export interface RecordsSource {
 	row?: { id: string; version: number; value: Record<string, unknown>; title?: string };
 	/** The records' own module may only be read. */
 	locked?: boolean;
+	/** The list's table breaks its text onto lines, where today's page for it does. */
+	wraps?: boolean;
 }
 
 export interface ReadProvider {

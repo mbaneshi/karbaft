@@ -1758,15 +1758,17 @@ appointments.slots services: id name duration_min
 appointments.slots slots: start label
 appointments.unconfirmed day: bookings
 appointments.upcoming ahead: waiting
-appointments.upcoming bookings: id date day_label start_label service provider name status tracking_code
+appointments.upcoming bookings: id date day_label start_label service provider name status tracking_code updated_at
 channels asks crm.contact
 charges.expenses expenses: id category title amount_rial spent_on reverses reversed
 charges.expenses sum: total_rial
+charges.leases leases: id unit_label tenant_name rent_rial until ends_soon
 charges.leases_ending leases: lease unit_label tenant_name until
 charges.month month: month posted expected_rial received_rial owed_rial
 charges.month owing: lease unit unit_label tenant_name has_phone owed_rial reminded_at
 charges.unit_account account: balance_rial
 charges.unit_account lines: id kind lease month amount_rial title paid_on tracking reverses reversed
+charges.units units: id label
 crm.contact contact: contact_name
 crm.sales_activity activity: demos_presented contacts replies reply_rate
 crm.sales_activity days: day calls messages replies demos
@@ -1823,13 +1825,14 @@ work asks leads.one
 ///   wrote to be shown to search engines on every page. Its `tags` have the
 ///   name and content of a page's meta tag. No person.
 /// - `licenses.finder`: the name of a sector of trades. No person.
-const PERSONAL_FIELDS_GIVEN: [&str; 13] = [
+const PERSONAL_FIELDS_GIVEN: [&str; 14] = [
     "appointments.day bookings: id provider start_label end_label service service_id status name mobile tracking_code movable reminded reminder_stage reminder_why reminder_reason",
     "appointments.day providers: id name",
     "appointments.hours providers: id name dated_rules",
     "appointments.slots providers: id name title",
     "appointments.slots services: id name duration_min",
-    "appointments.upcoming bookings: id date day_label start_label service provider name status tracking_code",
+    "appointments.upcoming bookings: id date day_label start_label service provider name status tracking_code updated_at",
+    "charges.leases leases: id unit_label tenant_name rent_rial until ends_soon",
     "charges.leases_ending leases: lease unit_label tenant_name until",
     "charges.month owing: lease unit unit_label tenant_name has_phone owed_rial reminded_at",
     "crm.contact contact: contact_name",
