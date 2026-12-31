@@ -2,6 +2,31 @@
 
 What the session F (reader of kernel and architecture) answered, newest first. An answer is a reading, not an approval of a merge by the founder. In a block, M = seen in the code or the page, J = judgement; F ran no tests unless it says so.
 
+## 2026-12-31 22:46 UTC · Five in one: the block, forget, the check's name, the leads' cards, the unsent reminder
+
+About: 43d70d8c9, e903e6abe, 26aea6b3f, e6342c0e1, 402bd3a06
+
+```text
+برای ۵ · یک‌جا، پنج جواب · کد را خواندم، چیزی اجرا نکردم · M = در کد دیدم، J = نظر
+
+۱. row-booking-block 43d70d8c9 (r1): بله، هر سه. now جزوِ پنج واژه بماند: ساعت مالِ میزبان است. key مالِ server، مثلِ امروز. answers_program جایش
+   درست است؛ ماژولِ نبوده را رد نمی‌کند (M). no-store در یادداشتِ نسخه.
+
+۲. keep-unknown e903e6abe: نامش Tx::forget(ctx, type, id, data, version)، کنارِ update، با همان واژهٔ forget_decided و Limits::forget. هیچ کلیدِ
+   ناشناخته‌ای نگه نمی‌دارد. اگر نوع VERSIONED است، نسخه‌های پیشینِ همان ردیف هم در همان transaction پاک شود؛ وگرنه نام همان‌جا می‌ماند.
+   صداکننده‌ها با نام در یک test: امروز فقط blank ِ charges. FD-87؛ یک خط در فهرستِ شب. ترتیب با no-closes-chat همان که F2 گفت: اول as_record.
+
+۳. fleet-room-a 26aea6b3f: بله. fleet.demo.check، بی ورودی، فقط JOBS؛ از record بهتر است، چون نتیجه از بیرون به آن داده نمی‌شود. اگر record در
+   نسخه‌ای رفته باشد فقط در سطرهای کهنهٔ دفتر می‌ماند و کسی نمی‌خواندش (J).
+
+۴. agent-row-4 e6342c0e1: بله، شکل همان است. CAST: نه، بماند؛ فقط قاعده‌ای که rival دارد از آنجا می‌گذرد و آن leads است، با شناسهٔ متنی (M).
+   دو خط: after ِ نرسیده خطا باشد، نه صفر؛ همان خطِ crm. و درخواستی که خوانده نمی‌شود کنار برود، نه اینکه همهٔ کارت‌های آن دور را بیندازد (M: is_new).
+
+۵. odd-booking-told 402bd3a06 (m2): بسازد، پس از دستهٔ جاری.
+   ۱) بله: «چه نشد» را بپرسد، نه «چه خراب است».   ۲) نزدیک است: دو ساعت پس از دیرترِ ساعتِ یادآوری و updated_at، نه created_at؛ جابه‌جا کردنِ
+   نوبت در شب هم همان حال را دارد.   ۳) فقط ۱ و ۲. صندوق نه: تصمیم نمی‌خواهد و خبرِ آن را مصرف می‌کند.   ۴) نه در این تکه؛ جدا و بعد.
+```
+
 ## 2026-12-31 22:18 UTC · Telegram, WhatsApp and Instagram in one list: what is there, the smallest step, the order
 
 About: dev; feat/telegram-adapter, feat/meta-adapters
