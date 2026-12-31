@@ -29,9 +29,9 @@ Tried, not only read: `claude/appt-hook-try` `b33c1bc85` (NOT for joining) adds 
 | 4 | yes, 01:32 UTC: `hook.records()` gives all types of the same module, read only | **not yet** |
 | 5 | half: "the same two on `Tx` too; one function, two callers" | **not yet** |
 
-On 5: `at` and `cancel_key` on `Tx` alone still leave two functions, because `Tx` and `RecordHook` are two types with the same names on them. `tx.hook(...)` gives F's one function (11 lines in the try) and then `Tx` needs neither. That is the one open question.
+On 5: `at` and `cancel_key` on `Tx` alone still leave two functions, because `Tx` and `RecordHook` are two types with the same names on them. `tx.hook(...)` gives F's one function (11 lines in the try) and then `Tx` needs neither. Open, beside `add_rows` below.
 
-F's conditions for the change, taken over: a `false` of `add_row` ignored is the planted fault, beside the moved booking that keeps its old reminder; a running job is not cancelled and the new time waits, with a test; the time of a day-long booking is measured (8 hours is above, 24 is to be added).
+F's conditions for the change, taken over: a `false` of `add_row` ignored is the planted fault, beside the moved booking that keeps its old reminder; a running job is not cancelled and the new time waits, with a test; the time of a day-long booking is measured (8 and 24 hours are below).
 
 ## Line by line
 
@@ -73,7 +73,32 @@ Program: `by-use/booking-hook-times.rs.txt`. Release build, a target for each si
 | held by a visitor | 4.0 -> 4.4 | 6.4 -> 7.0 | 27.2 -> 29.4 |
 | cancelled | 2.2 -> 2.4 | 2.3 -> 2.6 | 3.4 -> 3.6 |
 
-So 5 to 13 in 100 slower; for a usual booking 0.3 to 1.3 ms. The runs themselves differ by about as much. Both sides are built on `318db8a5d`: measured again with the real change. The time goes with the number of cells, one statement each, today as well. A call that adds many rows in one statement could make both faster; not tried, and not needed for the move.
+So 5 to 13 in 100 slower; for a usual booking 0.3 to 1.3 ms. The runs themselves differ by about as much. Both sides are built on `318db8a5d`: measured again with the real change. The time goes with the number of cells, one statement each, today as well.
+
+## One statement for all cells: a booking gets faster than today
+
+Tried on `claude/appt-hook-try` `9fc6a6279`: `add_rows(table, rows)` on the side table and the hook. The rows have the same columns and each brings its key; the kernel checks every value as `add_row` does and answers how many were added. Fewer than asked is `slot.taken`, an error, so nothing of it stays. All 195 tests of booking pass and the rows left are the same (95,634 lines, all four forms).
+
+The middle of three medians, in ms, release build, the four in turn on one machine:
+
+| | Today | A call for each cell | One statement, `VALUES (…), (…)` | **One statement, `json_each`** |
+|---|---|---|---|---|
+| 30 min, no room: booked | 4.8 | 5.2 | 5.1 | **4.8** |
+| moved | 5.7 | 6.0 | 5.7 | **5.7** |
+| held | 3.6 | 3.7 | 3.7 | **3.5** |
+| 60 min, 15 around, a room: booked | 8.8 | 8.7 | 7.0 | **6.6** |
+| moved | 9.6 | 10.3 | 7.9 | **8.0** |
+| held | 5.9 | 6.1 | 5.0 | **5.0** |
+| 8 h, 60 around, two rooms: booked | 44.3 | 48.0 | 23.8 | **23.8** |
+| moved | 45.5 | 49.8 | 24.8 | **25.0** |
+| held | 24.5 | 26.8 | 14.6 | **14.3** |
+| 24 h, 240 around, two rooms: written once | 49.6 | 53.6 | 15.6 | **15.3** |
+
+The write lock is held for that long, so everybody else who books waits less too. The `json_each` form is better for one reason: its text is the same for any number of rows, so it is prepared once, while `VALUES` has another text for each length and costs a short booking a little. It stands inside the kernel, in one place; the guard on the modules' SQL stays closed.
+
+About 45 lines in `side_table.rs` and 9 on the hook. `add_row` could become a call of it with one row; not tried.
+
+**The question to F:** may `add_rows` come with this change? Without it a booking gets 5 to 13 in 100 slower.
 
 ## What stays SQL after it
 
@@ -83,4 +108,4 @@ So 5 to 13 in 100 slower; for a usual booking 0.3 to 1.3 ms. The runs themselves
 
 The guards and clippy were not run on the try. Eight requests at once and the by-use scenarios were not run on it: they belong to the real change. `forget` is only planned.
 
-**I wait for** 3 and 4 from accounts, and F's word on 5. Then the change is in `occupancy.rs`, `schedule.rs`, `model.rs` and `due.rs`.
+**I wait for** 3 and 4 from accounts, and F's word on 5 and on `add_rows`. Then the change is in `occupancy.rs`, `schedule.rs`, `model.rs` and `due.rs`.
