@@ -43,10 +43,10 @@ use karb_core::{
     eventlog::{self, NewEvent},
     notify::NotifySettings,
     policy::Decision,
-    settings::{SettingsGroup, site::SiteSettings},
-    site::ChromeSettings,
+    settings::SettingsGroup,
 };
 use karb_engine::agent::Brain;
+use karb_pages::settings::{chrome::ChromeSettings, site::SiteSettings};
 use serde::Serialize;
 use serde_json::Value;
 

@@ -16,6 +16,7 @@
 
 use chrono::{DateTime, Duration, Utc};
 use karb_core::clock::to_db;
+use karb_core::proposal::Proposals;
 use karb_core::retention::AGENT_MESSAGE_DAYS;
 use sqlx::SqlitePool;
 
@@ -73,51 +74,21 @@ pub async fn sweep_records(pool: &SqlitePool, now: DateTime<Utc>) -> anyhow::Res
             return Ok(swept);
         }
         let set = serde_json::to_string(&ids)?;
-        sqlx::query(
-            "INSERT OR IGNORE INTO engine_run_key (workflow, start_key, run_id)
-             SELECT workflow, start_key, id FROM engine_run
-             WHERE id IN (SELECT value FROM json_each(?))
-               AND workflow IS NOT NULL AND start_key IS NOT NULL",
-        )
-        .bind(&set)
-        .execute(&mut *tx)
-        .await?;
-        swept.steps +=
-            sqlx::query("DELETE FROM engine_step WHERE run_id IN (SELECT value FROM json_each(?))")
-                .bind(&set)
-                .execute(&mut *tx)
-                .await?
-                .rows_affected();
+        crate::store::run::keep_keys(&mut *tx, &set).await?;
+        swept.steps += crate::store::journal::delete(&mut *tx, &set)
+            .await?
+            .rows_affected();
         // The key of an engine proposal is `<run id>:<step_no>`. Only decided
         // ones are left here: a pending one kept its run above.
-        swept.approvals += sqlx::query(
-            "DELETE FROM proposal
-             WHERE origin = 'engine' AND status != 'pending'
-               AND substr(key, 1, instr(key, ':') - 1) IN (SELECT value FROM json_each(?))",
-        )
-        .bind(&set)
-        .execute(&mut *tx)
-        .await?
-        .rows_affected();
-        swept.approvals += sqlx::query(
-            "DELETE FROM engine_approval WHERE run_id IN (SELECT value FROM json_each(?))",
-        )
-        .bind(&set)
-        .execute(&mut *tx)
-        .await?
-        .rows_affected();
-        sqlx::query(
-            "DELETE FROM engine_chat_turn WHERE run_id IN (SELECT value FROM json_each(?))",
-        )
-        .bind(&set)
-        .execute(&mut *tx)
-        .await?;
-        swept.runs +=
-            sqlx::query("DELETE FROM engine_run WHERE id IN (SELECT value FROM json_each(?))")
-                .bind(&set)
-                .execute(&mut *tx)
-                .await?
-                .rows_affected();
+        let prefixes: Vec<String> = ids.iter().map(|id| format!("{id}:")).collect();
+        swept.approvals += Proposals::forget_decided(&mut tx, "engine", &prefixes).await?;
+        swept.approvals += crate::store::run::delete_approvals(&mut *tx, &set)
+            .await?
+            .rows_affected();
+        crate::store::chat::delete_turns(&mut *tx, &set).await?;
+        swept.runs += crate::store::run::delete(&mut *tx, &set)
+            .await?
+            .rows_affected();
         tx.commit().await?;
     }
 }

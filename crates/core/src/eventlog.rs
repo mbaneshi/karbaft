@@ -4,7 +4,7 @@ use crate::ctx::Ctx;
 use anyhow::Context;
 use serde::Serialize;
 use serde_json::Value;
-use sqlx::{SqliteConnection, SqlitePool};
+use sqlx::{SqliteConnection, SqliteExecutor, SqlitePool};
 
 pub const GENESIS: &str = "0000000000000000000000000000000000000000000000000000000000000000";
 
@@ -130,6 +130,60 @@ fn hash_of(prev_hash: &str, f: &Fields<'_>) -> String {
     })
     .expect("canonical form serializes");
     crate::hash::sha256_hex(format!("{prev_hash}\n{canonical}").as_bytes())
+}
+
+/// The entity of an event written under `cause`, named `event` when one is
+/// given; `None` when nothing was committed under it.
+pub async fn caused(
+    pool: &SqlitePool,
+    cause: &str,
+    event: Option<&str>,
+) -> sqlx::Result<Option<String>> {
+    sqlx::query_scalar(
+        "SELECT entity_id FROM event_log
+         WHERE cause = ?1 AND (?2 IS NULL OR event = ?2) LIMIT 1",
+    )
+    .bind(cause)
+    .bind(event)
+    .fetch_optional(pool)
+    .await
+}
+
+/// Whether an `event` was committed under a cause that starts with `prefix`.
+/// A range, so the index on `cause` is used.
+pub async fn caused_under(
+    db: impl SqliteExecutor<'_>,
+    prefix: &str,
+    event: &str,
+) -> sqlx::Result<bool> {
+    sqlx::query_scalar(CAUSED_UNDER)
+        .bind(prefix)
+        .bind(format!("{prefix}\u{10FFFF}"))
+        .bind(event)
+        .fetch_one(db)
+        .await
+}
+
+const CAUSED_UNDER: &str = "SELECT EXISTS (SELECT 1 FROM event_log
+                                           WHERE cause >= ?1 AND cause < ?2 AND event = ?3)";
+
+/// Whether an event of `entity` with the id `id` was logged at `since` or
+/// later. Asked inside the write that would log the next one.
+pub async fn logged_since(
+    conn: &mut SqliteConnection,
+    entity: &str,
+    id: &str,
+    since: &str,
+) -> sqlx::Result<bool> {
+    sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM event_log
+                        WHERE entity_type = ?1 AND entity_id = ?2 AND at >= ?3)",
+    )
+    .bind(entity)
+    .bind(id)
+    .bind(since)
+    .fetch_one(conn)
+    .await
 }
 
 /// Appends one event and returns its `seq`.
@@ -347,5 +401,24 @@ mod tests {
         f.actor = None;
         f.before = None;
         assert_ne!(hash_of(GENESIS, &f), hash_of(GENESIS, &fixed()));
+    }
+
+    #[tokio::test]
+    async fn a_range_of_causes_is_found_by_the_index() {
+        let dir = tempfile::tempdir().unwrap();
+        let pool = crate::db::open(dir.path()).await.unwrap();
+        let plan: Vec<(i64, i64, i64, String)> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+            "EXPLAIN QUERY PLAN {CAUSED_UNDER}"
+        )))
+        .bind("a")
+        .bind("b")
+        .bind("made")
+        .fetch_all(&pool)
+        .await
+        .unwrap();
+        assert!(
+            plan.iter().any(|row| row.3.contains("event_log_cause")),
+            "{plan:?}"
+        );
     }
 }

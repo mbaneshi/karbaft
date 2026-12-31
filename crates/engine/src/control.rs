@@ -89,16 +89,13 @@ impl Control {
         let mut tx = karb_core::db::begin_write_in(&self.pool)
             .await
             .map_err(anyhow::Error::from)?;
-        sqlx::query(
-            "INSERT INTO engine_control (key, value, set_by, set_at) VALUES (?, ?, ?, ?)
-             ON CONFLICT(key) DO UPDATE SET
-               value = excluded.value, set_by = excluded.set_by, set_at = excluded.set_at",
+        crate::store::control::set(
+            &mut *tx,
+            key,
+            value,
+            &ctx.actor.sub,
+            to_db(self.clock.now()),
         )
-        .bind(key)
-        .bind(value)
-        .bind(&ctx.actor.sub)
-        .bind(to_db(self.clock.now()))
-        .execute(&mut *tx)
         .await
         .map_err(anyhow::Error::from)?;
         eventlog::append(

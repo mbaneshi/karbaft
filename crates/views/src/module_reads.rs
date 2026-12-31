@@ -1,6 +1,5 @@
 //! The dashboard reads the modules declared, put into the views' registry.
-//! It stays with the server: `karb-views` reaches the kernel by
-//! `karb_core::view` only, and this asks the module registry.
+//! The server calls it once at its start.
 
 use karb_core::module::ModuleRegistry;
 use karb_core::view::{self, ReadDecl, Shape};
@@ -41,4 +40,4 @@ fn shape_of(parts: &serde_json::Value) -> Shape {
     }
 }
 
-pub(crate) const MODULE_READ: &str = "GET /v1/reads/{name}";
+const MODULE_READ: &str = "GET /v1/reads/{name}";
