@@ -43,7 +43,7 @@ No row is promised until somebody has read its code whole.
 | No new name: a POST runs to its end though the caller hangs up; `Answer::Data` with 202 and nothing in it has no body; a module that is off still says `module.disabled` on MCP's addresses | MCP | 1 |
 | `db.sms().send_now(phone, text, code)`, never stored; `code` is optional | Control room, Booking, Sign-in, Members | 2 |
 | `Answer::Page { status, .. }`, `Answer::Go("/path")` | Booking, Members, Files, Wallet | 3 |
-| A page's form runs a named command: `runs()`, and the page is drawn again with what was typed | Booking, Members | 3 |
+| A page's form runs a named command: `runs()` (a visitor with a right, private, no intake; a send only where the page answers 200), and the page is drawn again with what was typed | Booking, Members | 3 |
 | `site()`: `name`, `address`, `sample`, `languages` | eight rows | with the first that needs it |
 | `req.lang()`, `req.t(key)` | five rows | 3 |
 | `req.may(right)`, `Who::Staff` | Notices, Dashboard, Files, Members | with its row |
