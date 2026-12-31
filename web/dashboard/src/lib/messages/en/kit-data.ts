@@ -70,6 +70,8 @@ export const KIT_DATA = {
 	country: 'Country',
 	noValue: 'No data',
 	mapTop: (list: string) => `Highest: ${list}.`,
+	/** A number nobody could count: not zero. */
+	unknown: 'Unknown',
 	unknownPlace: 'Unknown',
 
 	// json and diff

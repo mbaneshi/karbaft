@@ -74,6 +74,8 @@ export const KIT_DATA = bilingual({
 	country: 'کشور',
 	noValue: 'بدون داده',
 	mapTop: (list: string) => `بیشترین: ${list}.`,
+	/** A number nobody could count: not zero. */
+	unknown: 'نامعلوم',
 	unknownPlace: 'نامعلوم',
 
 	// json and diff

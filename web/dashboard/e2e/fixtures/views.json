@@ -1874,7 +1874,7 @@
       "version": 1
     },
     {
-      "description": "Title, range caption and the view the data shape calls for (scalar, series or ranking), with its loading, error and empty states.",
+      "description": "Title, range caption and the view the data shape calls for (scalar, series, ranking, or a table whose rows have an order of their own), with its loading, error and empty states.",
       "fixtures": [
         {
           "id": "scalar",
@@ -2186,6 +2186,57 @@
           }
         },
         {
+          "id": "table",
+          "label": "جدول با ترتیب خودش",
+          "node": {
+            "id": "table",
+            "props": {
+              "data": {
+                "keyLabel": "روز",
+                "measures": [
+                  {
+                    "key": "calls",
+                    "label": "تماس"
+                  },
+                  {
+                    "key": "messages",
+                    "label": "پیام"
+                  }
+                ],
+                "rows": [
+                  {
+                    "key": "2026-12-08",
+                    "label": "۱۷ آذر",
+                    "values": {
+                      "calls": 0,
+                      "messages": 2
+                    }
+                  },
+                  {
+                    "key": "2026-12-07",
+                    "label": "۱۶ آذر",
+                    "values": {
+                      "calls": 3,
+                      "messages": null
+                    }
+                  },
+                  {
+                    "key": "2026-12-06",
+                    "label": "۱۵ آذر",
+                    "values": {
+                      "calls": 1,
+                      "messages": 0
+                    }
+                  }
+                ],
+                "shape": "table"
+              },
+              "title": "روزها"
+            },
+            "type": "report-panel"
+          }
+        },
+        {
           "id": "empty",
           "label": "خالی با دلیل",
           "node": {
@@ -2351,6 +2402,33 @@
                   "rows"
                 ],
                 "type": "object"
+              },
+              {
+                "properties": {
+                  "dimensions": {
+                    "type": "array"
+                  },
+                  "keyLabel": {
+                    "type": "string"
+                  },
+                  "measures": {
+                    "type": "array"
+                  },
+                  "rows": {
+                    "maxItems": 50,
+                    "type": "array"
+                  },
+                  "shape": {
+                    "const": "table"
+                  }
+                },
+                "required": [
+                  "shape",
+                  "keyLabel",
+                  "measures",
+                  "rows"
+                ],
+                "type": "object"
               }
             ],
             "x-fact": true,
@@ -2444,6 +2522,12 @@
           "hint": "",
           "id": "ranking",
           "label": "رتبه‌بندی"
+        },
+        {
+          "description": "",
+          "hint": "",
+          "id": "table",
+          "label": "جدول"
         }
       ],
       "version": 1

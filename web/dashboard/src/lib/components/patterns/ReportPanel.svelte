@@ -6,6 +6,7 @@
 	import DataTable from '../data/DataTable.svelte';
 	import DonutChart from '../data/DonutChart.svelte';
 	import LineChart from '../data/LineChart.svelte';
+	import PlainTable from '../data/PlainTable.svelte';
 	import StatCard from '../data/StatCard.svelte';
 	import { KIT } from '$lib/messages/kit';
 	import { chartRanks, isEmpty, rankingTable, viewsFor, type ReportData } from './ReportPanel.data';
@@ -14,7 +15,7 @@
 	 * A report panel (FD-27 pattern): title, range caption, then the view the
 	 * data's shape calls for (see `viewsFor`): a stat card for a scalar, a
 	 * line chart for a series, a bar or donut chart plus a table for a
-	 * ranking. Loading, error and empty states are part of the pattern, so
+	 * ranking, a plain table for rows with an order of their own. Loading, error and empty states are part of the pattern, so
 	 * every report says the same thing the same way.
 	 */
 	let {
@@ -78,6 +79,8 @@
 		/>
 	{:else if data.shape === 'series'}
 		<LineChart title={data.label ?? title} series={data.series} format={data.format} area={data.series.length === 1} />
+	{:else if data.shape === 'table'}
+		<PlainTable label={title} keyLabel={data.keyLabel} measures={data.measures} dimensions={data.dimensions} rows={data.rows} />
 	{:else}
 		{@const m = data.measures[0]}
 		{@const donut = views.includes('donut-chart')}
