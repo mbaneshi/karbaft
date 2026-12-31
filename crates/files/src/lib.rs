@@ -502,6 +502,34 @@ impl Storage {
         })
     }
 
+    /// Bytes the site holds, over every subject and kind: ready files plus the
+    /// declared size of recent unfinished uploads. One scan of the table.
+    pub async fn bytes_held(&self, now: DateTime<Utc>) -> Result<u64, sqlx::Error> {
+        let since = to_db(now - Duration::hours(UPLOAD_HOURS));
+        let used: i64 = sqlx::query_scalar(store::object::BYTES_HELD)
+            .bind(since)
+            .fetch_one(&self.pool)
+            .await?;
+        Ok(used.max(0) as u64)
+    }
+
+    /// How many files `subject` has, unfinished uploads included.
+    pub async fn count_of(&self, subject: &str) -> Result<u64, sqlx::Error> {
+        let kept: i64 = sqlx::query_scalar(store::object::COUNT_OF)
+            .bind(subject)
+            .fetch_one(&self.pool)
+            .await?;
+        Ok(kept as u64)
+    }
+
+    /// The ids of `subject`'s files, unfinished uploads included.
+    pub async fn ids_of(&self, subject: &str) -> Result<Vec<String>, sqlx::Error> {
+        sqlx::query_scalar(store::object::IDS_OF)
+            .bind(subject)
+            .fetch_all(&self.pool)
+            .await
+    }
+
     /// Drops a row that never got an upload started.
     async fn forget(&self, id: &str) -> Result<(), StorageError> {
         sqlx::query(store::object::FORGET)
