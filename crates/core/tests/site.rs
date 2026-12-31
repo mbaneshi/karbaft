@@ -1,4 +1,3 @@
-use karb_core::agent::Brain;
 use karb_core::auth::create_user;
 use karb_core::command::{CommandError, Commands};
 use karb_core::ctx::Ctx;
@@ -10,6 +9,7 @@ use karb_core::settings::commands::UpdateSettings;
 use karb_core::settings::{Registry, SettingsStore};
 use karb_core::site::theme::ThemeSettings;
 use karb_core::site::{SiteModule, builtin_blocks};
+use karb_engine::agent::Brain;
 use serde_json::{Value, json};
 use std::sync::Arc;
 

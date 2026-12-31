@@ -8,9 +8,9 @@
 //! as `Err`: an error would leave the turn unanswered.
 
 use super::AssistantDeps;
+use crate::agent::{ASSISTANT_ORIGIN, Brain, update_input};
 use crate::journal::{StepKind, StepRecord, StepStatus};
 use anyhow::{Context as _, anyhow};
-use karb_core::agent::{ASSISTANT_ORIGIN, Brain, update_input};
 use karb_core::capability::{ToolCall, ToolSpec};
 use karb_core::changeset::{FieldErrorsAt, Op, SIMULATED_COMMANDS};
 use karb_core::command::{Autonomy, CommandError, FieldErrors};

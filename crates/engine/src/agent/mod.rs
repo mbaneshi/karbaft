@@ -4,7 +4,7 @@
 pub mod answer;
 pub mod brain;
 mod record;
-pub use crate::capability::telemetry;
+pub use karb_core::capability::telemetry;
 pub mod turn;
 
 pub use answer::{Choice, Choices, TurnOptions};

@@ -8,6 +8,8 @@ use super::history::{self, ConversationLocks};
 use super::prompt::{CAPPED_REPLY, STOPPED_REPLY, not_queued_note, system_prompt};
 use super::tools::{self, Drafts};
 use super::{ASSISTANT_ROLE, AssistantDeps, MAX_MODEL_CALLS, assistant_role, replay, views};
+use crate::agent::answer::{self, Answer};
+use crate::agent::{ASSISTANT_ORIGIN, Brain, TurnOptions};
 use crate::alert::AlertSink;
 use crate::approval::ApprovalStore;
 use crate::budget::BudgetGuard;
@@ -25,8 +27,6 @@ use crate::runner::{Ending, EngineDeps, Halted, RunKind, Runner};
 use anyhow::{Context as _, anyhow};
 use async_trait::async_trait;
 use chrono::{DateTime, Utc};
-use karb_core::agent::answer::{self, Answer};
-use karb_core::agent::{ASSISTANT_ORIGIN, Brain, TurnOptions};
 use karb_core::auth::Actor;
 use karb_core::capability::{
     AiGate, AiGateError, AiUsage, Message, Picture, Role, ToolCall, ToolSpec,

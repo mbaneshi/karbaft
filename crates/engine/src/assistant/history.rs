@@ -1,8 +1,8 @@
 //! The owner's chat history: `agent_message`, the kernel's table, read and
 //! appended as the kernel's turn did it, and one lock per conversation.
 
+use crate::agent::conversation_with_views;
 use anyhow::Context as _;
-use karb_core::agent::conversation_with_views;
 use karb_core::capability::Message;
 use serde_json::Value;
 use sqlx::{SqliteConnection, SqlitePool};

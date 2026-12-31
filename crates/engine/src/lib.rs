@@ -1,5 +1,6 @@
 //! Durable, governed AI agent runs (engine phase A).
 
+pub mod agent;
 pub mod alert;
 pub mod approval;
 pub mod assistant;

@@ -5,10 +5,6 @@
 //! view to disappear uses an owner of its own, and every test holds the
 //! file's one lock.
 
-use karb_core::agent::answer::{
-    self, MAX_OPS, MAX_VIEW_BYTES, MAX_VIEW_TRIES, NO_VIEW_REPLY, OPS, VIEW_REPLY,
-};
-use karb_core::agent::{self, Brain, Choice, Choices, TurnOptions};
 use karb_core::auth::{Actor, create_user};
 use karb_core::capability::{
     AiGate, AiRequest, AiResponse, AiSender, AiSettings, CapabilityError, FakeAi, Message, Role,
@@ -32,6 +28,10 @@ use karb_core::site::source::{self, SourceDecl, SourceQuery};
 use karb_core::view::{
     self, Offer, ReadDecl, Shape, ViewAccepts, ViewDecl, ViewFixture, ViewVariant, Writer,
 };
+use karb_engine::agent::answer::{
+    self, MAX_OPS, MAX_VIEW_BYTES, MAX_VIEW_TRIES, NO_VIEW_REPLY, OPS, VIEW_REPLY,
+};
+use karb_engine::agent::{self, Brain, Choice, Choices, TurnOptions};
 use karb_engine::{
     ApprovalStore, Assistant, AssistantDeps, AssistantEngine, BudgetGuard, Budgets, ChatError,
     Control, FakeAlertSink, MAX_MODEL_CALLS, TurnOutcome, schema,

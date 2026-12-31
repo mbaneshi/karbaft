@@ -16,19 +16,19 @@
 use super::answer::{self, Answer, TurnOptions};
 use super::brain::{Brain, brain_prompt};
 use super::record::update_input;
-use crate::capability::{
+use anyhow::{Context, anyhow};
+use karb_core::capability::{
     AiCall, AiGate, AiGateError, AiRequest, CapabilityError, Message, Redactor, ToolCall, ToolSpec,
 };
-use crate::changeset::{Changesets, FieldErrorsAt, Op, SIMULATED_COMMANDS};
-use crate::command::{Autonomy, CommandError, Commands, FieldErrors};
-use crate::command_tools::{OUR_NOTES, command_name, command_tools};
-use crate::ctx::Ctx;
-use crate::entity::{EntityDef, EntityStore, partial};
-use crate::eventlog::{self, NewEvent};
-use crate::proposal::{Proposals, Provenance, Submitted, Why};
-use crate::settings::SettingsStore;
-use crate::wallet::WalletError;
-use anyhow::{Context, anyhow};
+use karb_core::changeset::{Changesets, FieldErrorsAt, Op, SIMULATED_COMMANDS};
+use karb_core::command::{Autonomy, CommandError, Commands, FieldErrors};
+use karb_core::command_tools::{OUR_NOTES, command_name, command_tools};
+use karb_core::ctx::Ctx;
+use karb_core::entity::{EntityDef, EntityStore, partial};
+use karb_core::eventlog::{self, NewEvent};
+use karb_core::proposal::{Proposals, Provenance, Submitted, Why};
+use karb_core::settings::SettingsStore;
+use karb_core::wallet::WalletError;
 use serde_json::{Value, json};
 use sqlx::SqlitePool;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
@@ -52,7 +52,7 @@ pub const ASSISTANT_ORIGIN: &str = "assistant";
 fn not_queued_note(n: usize) -> String {
     format!(
         "\n\n{} تغییر در صف تأیید ثبت نشد؛ دوباره بخواهید.",
-        crate::jalali::persian_digits(&n.to_string())
+        karb_core::jalali::persian_digits(&n.to_string())
     )
 }
 
@@ -608,9 +608,9 @@ async fn read_tool(deps: &AgentDeps, name: &str, args: &Value) -> anyhow::Result
             Ok(match deps.entities.get(def, id).await? {
                 Some(mut row) => {
                     // Every section's id, so page__change can name it.
-                    crate::site::node::fill_section_ids(&mut row["data"]["doc"]);
+                    karb_core::site::node::fill_section_ids(&mut row["data"]["doc"]);
                     // Style keys this version cannot read, so it can say so.
-                    let bad = crate::site::node::style_problems(&row["data"]["doc"]);
+                    let bad = karb_core::site::node::style_problems(&row["data"]["doc"]);
                     if !bad.is_empty() {
                         row["style_problems"] = json!(bad);
                     }
@@ -622,7 +622,7 @@ async fn read_tool(deps: &AgentDeps, name: &str, args: &Value) -> anyhow::Result
         "read__brain" => {
             let (value, _) = deps
                 .settings
-                .get(<Brain as crate::settings::SettingsGroup>::GROUP)
+                .get(<Brain as karb_core::settings::SettingsGroup>::GROUP)
                 .await
                 .map_err(|e| anyhow!("{e}"))?;
             Ok(value.to_string())
@@ -678,7 +678,7 @@ async fn run_tool(
 }
 
 fn system_prompt(brain: &Brain) -> String {
-    use crate::stored_shapes::PLACE_HELP;
+    use karb_core::stored_shapes::PLACE_HELP;
     let profile = brain_prompt(brain);
     if profile.is_empty() {
         format!("{INSTRUCTIONS} {PLACE_HELP}\n\nThe business profile is still empty.")
@@ -834,7 +834,7 @@ async fn claim(
     key: &str,
     conversation_id: Option<&str>,
 ) -> Result<Claim, AgentError> {
-    let mut tx = crate::db::begin_write_in(&deps.pool)
+    let mut tx = karb_core::db::begin_write_in(&deps.pool)
         .await
         .context("claiming the bot turn")?;
     let found: Option<(String, String, Option<i64>, Option<String>)> = sqlx::query_as(
@@ -852,7 +852,7 @@ async fn claim(
         )
         .bind(key)
         .bind(&conversation)
-        .bind(crate::clock::to_db(ctx.clock.now()))
+        .bind(karb_core::clock::to_db(ctx.clock.now()))
         .execute(&mut *tx)
         .await
         .context("claiming the bot turn")?
@@ -1119,8 +1119,8 @@ async fn store(
     after: Value,
     bot: Option<(&str, Option<&str>)>,
 ) -> anyhow::Result<()> {
-    let now = crate::clock::to_db(ctx.clock.now());
-    let mut tx = crate::db::begin_write_in(&deps.pool).await?;
+    let now = karb_core::clock::to_db(ctx.clock.now());
+    let mut tx = karb_core::db::begin_write_in(&deps.pool).await?;
     let last: i64 = sqlx::query_scalar(
         "SELECT COALESCE(MAX(seq), 0) FROM agent_message WHERE conversation_id = ?",
     )

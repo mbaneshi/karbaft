@@ -1,4 +1,3 @@
-use karb_core::agent::{AgentDeps, AgentError, Brain, TurnOptions, run_turn, run_turn_with};
 use karb_core::auth::{Actor, create_user};
 use karb_core::capability::{
     AiGate, AiResponse, AiSender, AiSettings, CapabilityError, FakeAi, Message, Picture,
@@ -7,6 +6,7 @@ use karb_core::capability::{
 use karb_core::changeset::Changesets;
 use karb_core::command::Commands;
 use karb_core::ctx::Ctx;
+use karb_core::db;
 use karb_core::entity::EntityStore;
 use karb_core::events::Bus;
 use karb_core::module::{Capabilities, ModuleRegistry};
@@ -14,7 +14,8 @@ use karb_core::policy::RolePolicy;
 use karb_core::proposal::Proposals;
 use karb_core::settings::{Registry, SettingsStore, commands::UpdateSettings};
 use karb_core::site::SiteModule;
-use karb_core::{agent, db};
+use karb_engine::agent;
+use karb_engine::agent::{AgentDeps, AgentError, Brain, TurnOptions, run_turn, run_turn_with};
 use serde_json::{Value, json};
 use std::sync::Arc;
 
@@ -670,7 +671,7 @@ async fn config_prices_take_precedence_in_the_turn() {
 
 // --- AI invocation telemetry ---
 
-use karb_core::agent::telemetry::{self, ErrorCategory, InvStatus, InvocationFilter};
+use karb_engine::agent::telemetry::{self, ErrorCategory, InvStatus, InvocationFilter};
 
 fn usage_with_calls(
     cost_rial: i64,
@@ -1000,7 +1001,7 @@ async fn a_site_with_ai_off_refuses_the_turn_before_any_call() {
 
 // --- Replay-safe bot turns ---
 
-use karb_core::agent::run_bot_turn;
+use karb_engine::agent::run_bot_turn;
 
 async fn count(t: &T, sql: &'static str) -> i64 {
     sqlx::query_scalar(sql).fetch_one(&t.pool).await.unwrap()

@@ -4,9 +4,9 @@
 
 use super::history;
 use super::turn::{ChatError, TurnOutcome};
+use crate::agent::{ASSISTANT_ORIGIN, RecordProposals};
 use crate::run::RunId;
 use anyhow::Context as _;
-use karb_core::agent::{ASSISTANT_ORIGIN, RecordProposals};
 use sqlx::SqlitePool;
 
 /// The outcome of the turn run `run` filed; `None` when it has filed none.

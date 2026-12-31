@@ -419,16 +419,6 @@ const PAGE_BUILDER_TIES: &[(&str, usize, &str)] = &[
         "its simulation of page, settings and piece changes is the page builder's own logic; a door would hand it the same types back",
     ),
     (
-        "agent/answer.rs",
-        4,
-        "the assistant edits dashboard views through view::apply and check_view; a door would hand it the same functions",
-    ),
-    (
-        "agent/turn.rs",
-        2,
-        "a page change is checked with two node functions before it is saved",
-    ),
-    (
         "translation.rs",
         2,
         "stopped on purpose: a registry of four handlers (about 100 lines reshaped) would remove two ties and leave the kernel knowing the same about pages, posts and chrome",

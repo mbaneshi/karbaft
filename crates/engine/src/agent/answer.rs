@@ -10,12 +10,12 @@
 //! turn. `view__show` is a tool of the turn and not a command: a view
 //! writes nothing and can run nothing.
 
-use crate::capability::{Picture, ToolCall, ToolSpec};
-use crate::command::FieldErrors;
-use crate::site::change::{ChangeOp, one};
-use crate::site::node::Node;
-use crate::site::source;
-use crate::view::{self, ViewAccepts, Writer};
+use karb_core::capability::{Picture, ToolCall, ToolSpec};
+use karb_core::command::FieldErrors;
+use karb_core::site::change::{ChangeOp, one};
+use karb_core::site::node::Node;
+use karb_core::site::source;
+use karb_core::view::{self, ViewAccepts, Writer};
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
 

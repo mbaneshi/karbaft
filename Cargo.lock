@@ -1869,6 +1869,7 @@ dependencies = [
  "image",
  "jsonschema",
  "karb-core",
+ "karb-engine",
  "karb-look",
  "karb-module-blocks",
  "rand",

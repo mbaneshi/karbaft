@@ -5,7 +5,6 @@
 //! fixture written here, so its screens show exactly what the server sends.
 //! Refresh it with `UPDATE_FIXTURES=1 cargo test -p karb-core --test settings_form`.
 
-use karb_core::agent::brain::Brain;
 use karb_core::capability::AiSettings;
 use karb_core::notify::NotifySettings;
 use karb_core::settings::Registry;
@@ -13,6 +12,7 @@ use karb_core::settings::layout::LayoutSettings;
 use karb_core::settings::site::SiteSettings;
 use karb_core::site::ChromeSettings;
 use karb_core::site::theme::{BrandPreset, ThemeSettings};
+use karb_engine::agent::brain::Brain;
 use serde_json::{Map, Value, json};
 use std::path::PathBuf;
 
