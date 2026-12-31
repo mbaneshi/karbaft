@@ -1,0 +1,25 @@
+{
+  "shape": 1,
+  "screen": "sales",
+  "arguments": {},
+  "root": {
+    "id": "",
+    "type": "view",
+    "props": {},
+    "children": [
+      {
+        "id": "head",
+        "type": "view-head",
+        "props": {
+          "title": "text:SALES.title",
+          "description": "text:SALES.intro"
+        }
+      },
+      {
+        "id": "body",
+        "type": "sales-board",
+        "props": {}
+      }
+    ]
+  }
+}

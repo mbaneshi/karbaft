@@ -210,6 +210,26 @@ const NOT_REACHED: Record<string, Record<string, string>> = {
 		erasure: 'a function: the piece asks the server by itself; the gallery hands it a sample',
 		info: 'a function: the piece asks the server by itself; the gallery hands it a sample'
 	},
+	'sales-board': {
+		read: 'a function: the piece asks the server by itself; the gallery hands it a sample',
+		entities: 'a function: the piece asks the server by itself; the gallery hands it a sample',
+		paymentsOf: 'a function: the piece asks the server by itself; the gallery hands it a sample',
+		offersOf: 'a function: the piece asks the server by itself; the gallery hands it a sample',
+		closedOf: 'a function: the piece asks the server by itself; the gallery hands it a sample',
+		mayOpen: 'a function: the piece asks the server by itself; the gallery hands it a sample'
+	},
+	'colleague-list': {
+		who: 'a function: the piece asks the server by itself; the gallery hands it a sample',
+		list: 'a function: the piece asks the server by itself; the gallery hands it a sample',
+		mayOpen: 'a function: the piece asks the server by itself; the gallery hands it a sample'
+	},
+	'booking-switches': {
+		read: 'a function: the piece asks the server by itself; the gallery hands it a sample',
+		readRow: 'a function: the piece asks the server by itself; the gallery hands it a sample',
+		keep: 'a function: the piece asks the server by itself; the gallery hands it a sample',
+		overview: 'a function: the piece asks the server by itself; the gallery hands it a sample',
+		run: 'a function: the piece asks the server by itself; the gallery hands it a sample'
+	},
 	'modules-list': {
 		reload: 'a function: the piece asks the server by itself; the gallery hands it a sample',
 		land: 'a function: the piece asks the server by itself; the gallery hands it a sample',

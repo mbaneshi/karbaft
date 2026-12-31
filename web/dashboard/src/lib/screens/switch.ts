@@ -42,7 +42,10 @@ export const TREE_SCREENS: Record<SwitchedScreen, boolean> = {
 	'mcp-keys': false,
 	languages: false,
 	usage: false,
-	'end-users': false
+	'end-users': false,
+	sales: false,
+	colleagues: false,
+	'appointments-settings': false
 };
 
 /** The browser's own switch: every screen that has a document draws from it. */
@@ -91,7 +94,10 @@ export const STANDS_AT: Record<SwitchedScreen, RegExp> = {
 	'mcp-keys': /\/mcp$/,
 	languages: /\/languages$/,
 	usage: /\/usage$/,
-	'end-users': /\/end-users$/
+	'end-users': /\/end-users$/,
+	sales: /\/sales$/,
+	colleagues: /\/colleagues$/,
+	'appointments-settings': /\/appointments\/settings$/
 };
 
 /** Does the page at this address draw from its document? */

@@ -549,6 +549,42 @@
       "version": 1
     },
     {
+      "description": "The site's booking hours and switches. A whole piece: it reads and writes by itself and takes no option.",
+      "fixtures": [
+        {
+          "id": "sample",
+          "label": "نمونه",
+          "node": {
+            "id": "sample",
+            "props": {},
+            "type": "booking-switches"
+          }
+        }
+      ],
+      "group": "patterns",
+      "hint": "",
+      "icon": null,
+      "kind": "view",
+      "label": "تنظیمات نوبت‌دهی",
+      "region": "dashboard",
+      "schema": {
+        "additionalProperties": false,
+        "properties": {},
+        "type": "object"
+      },
+      "slots": [],
+      "type": "booking-switches",
+      "variants": [
+        {
+          "description": "",
+          "hint": "",
+          "id": "list",
+          "label": "تنظیمات نوبت‌دهی"
+        }
+      ],
+      "version": 1
+    },
+    {
       "description": "A building's units made from one number to another, then tenants and leases from a pasted table. A whole piece: it reads and writes by itself and takes no option.",
       "fixtures": [
         {
@@ -616,6 +652,42 @@
           "hint": "",
           "id": "form",
           "label": "بستنِ روز"
+        }
+      ],
+      "version": 1
+    },
+    {
+      "description": "The dashboard's users: add, role, link, off and on. A whole piece: it reads and writes by itself and takes no option.",
+      "fixtures": [
+        {
+          "id": "sample",
+          "label": "نمونه",
+          "node": {
+            "id": "sample",
+            "props": {},
+            "type": "colleague-list"
+          }
+        }
+      ],
+      "group": "patterns",
+      "hint": "",
+      "icon": null,
+      "kind": "view",
+      "label": "همکاران",
+      "region": "dashboard",
+      "schema": {
+        "additionalProperties": false,
+        "properties": {},
+        "type": "object"
+      },
+      "slots": [],
+      "type": "colleague-list",
+      "variants": [
+        {
+          "description": "",
+          "hint": "",
+          "id": "list",
+          "label": "همکاران"
         }
       ],
       "version": 1
@@ -3402,6 +3474,42 @@
           "hint": "",
           "id": "list",
           "label": "فهرست"
+        }
+      ],
+      "version": 1
+    },
+    {
+      "description": "The sales desk: today's list, stages, filters and every deal. A whole piece: it reads and writes by itself and takes no option.",
+      "fixtures": [
+        {
+          "id": "sample",
+          "label": "نمونه",
+          "node": {
+            "id": "sample",
+            "props": {},
+            "type": "sales-board"
+          }
+        }
+      ],
+      "group": "patterns",
+      "hint": "",
+      "icon": null,
+      "kind": "view",
+      "label": "میز فروش",
+      "region": "dashboard",
+      "schema": {
+        "additionalProperties": false,
+        "properties": {},
+        "type": "object"
+      },
+      "slots": [],
+      "type": "sales-board",
+      "variants": [
+        {
+          "description": "",
+          "hint": "",
+          "id": "list",
+          "label": "میز فروش"
         }
       ],
       "version": 1

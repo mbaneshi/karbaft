@@ -23,7 +23,10 @@ const sampled = vi.hoisted(() => async (orig: () => Promise<object>, ...names: s
 	return { ...real, ...Object.fromEntries(made) };
 });
 vi.mock('../../routes/crm/data', (orig) => sampled(orig as () => Promise<object>, 'crmInfo', 'listAll'));
-vi.mock('../../routes/appointments/data', (orig) => sampled(orig as () => Promise<object>, 'apptInfo', 'loadDay', 'loadUpcoming'));
+vi.mock('$lib/api/colleagues', (orig) => sampled(orig as () => Promise<object>, 'colleagues'));
+vi.mock('../../routes/appointments/data', (orig) => sampled(orig as () => Promise<object>, 'apptInfo', 'loadDay', 'loadUpcoming', 'loadSettings', 'saveSettings'));
+vi.mock('$lib/api/overview', (orig) => sampled(orig as () => Promise<object>, 'siteOverview'));
+vi.mock('$lib/api/commands', (orig) => sampled(orig as () => Promise<object>, 'runCommand'));
 vi.mock('../../routes/content/week/logic', (orig) => sampled(orig as () => Promise<object>, 'loadWeek'));
 vi.mock('$lib/api/site', (orig) => sampled(orig as () => Promise<object>, 'siteInfo'));
 vi.mock('../../routes/shop/data', (orig) => sampled(orig as () => Promise<object>, 'listUpTo'));
@@ -54,8 +57,8 @@ const root = (...children: ViewNode[]): ViewNode => ({ id: '', type: 'view', chi
 
 /**
  * The drawing without Svelte's block markers, with the ids `$props.id()`
- * makes (`c1`, `c2`, …, a count over the whole test) numbered in order of
- * appearance.
+ * makes (`c1`, `c2`, …, a count over the whole test; `bits-c1` from the
+ * component library) numbered in order of appearance.
  */
 function html(el: HTMLElement): string {
 	const seen = new Map<string, number>();
@@ -66,7 +69,7 @@ function html(el: HTMLElement): string {
 	const comments: Node[] = [];
 	while (walker.nextNode()) comments.push(walker.currentNode);
 	for (const c of comments) c.parentNode?.removeChild(c);
-	return copy.innerHTML.replace(/(["\s#])c(\d+)(?=[-"\s])/g, (_, before: string, n: string) => {
+	return copy.innerHTML.replace(/(["\s#]|bits-)c(\d+)(?=[-"\s])/g, (_, before: string, n: string) => {
 		if (!seen.has(n)) seen.set(n, seen.size + 1);
 		return `${before}id${seen.get(n)}`;
 	});
@@ -83,7 +86,7 @@ beforeAll(async () => void (await warmViews()));
 describe('ViewTree', () => {
 	it('renders each fixture through its registered component', async () => {
 		gallery.on = true;
-		expect(VIEW_DEFS.length).toBe(41);
+		expect(VIEW_DEFS.length).toBe(44);
 		for (const def of VIEW_DEFS) {
 			const entry = CATALOG.find((e) => e.id === def.type);
 			expect(entry, def.type).toBeTruthy();

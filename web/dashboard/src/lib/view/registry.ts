@@ -79,7 +79,10 @@ export const VIEWS: Record<string, ViewRenderer> = {
 	'access-key-form': { load: () => import('./AccessKeyForm.svelte'), takes: 'none', adapt: () => ({}) },
 	'language-switches': { load: () => import('./LanguageSwitches.svelte'), takes: 'none', adapt: () => ({}) },
 	'usage-figures': { load: () => import('./UsageFigures.svelte'), takes: 'none', adapt: () => ({}) },
-	'end-users-list': { load: () => import('./EndUsersList.svelte'), takes: 'none', adapt: () => ({}) }
+	'end-users-list': { load: () => import('./EndUsersList.svelte'), takes: 'none', adapt: () => ({}) },
+	'sales-board': { load: () => import('./SalesBoard.svelte'), takes: 'none', adapt: () => ({}) },
+	'colleague-list': { load: () => import('./ColleagueList.svelte'), takes: 'none', adapt: () => ({}) },
+	'booking-switches': { load: () => import('./BookingSwitches.svelte'), takes: 'none', adapt: () => ({}) }
 };
 
 /** Every view's code at once: for a test that looks right after drawing. A page asks only for what it names. */
