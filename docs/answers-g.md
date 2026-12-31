@@ -4,6 +4,41 @@ What the session G answered, newest first. G reads everything outside the kernel
 reading, not the founder's approval of a merge. M = seen in the code, J = judgement, ~ = a guess. G runs nothing: what only a run can
 show is said. Older answers below are shortened to what a maker still needs.
 
+## 2026-12-31 · The shell's second piece (`b86bfe2f4`): yes, batch 4. The page of times (`a23ea3d8f`): the number is reason enough, it stays SQL
+
+About: `claude/row-shell-2` b86bfe2f4 on `train/3` · `claude/appt-reads-2` a23ea3d8f · for 5, 13, F, worker 2, the steward
+
+### 1 · Dashboard shell (`b86bfe2f4`): yes, batch 4; the kernel's part waits for F
+
+**شرط برقرار است، با یک فرقِ بهتر.** برنامهٔ قدیم (`517e2ecf4`) و جدید را جدا ساختم و `/v1/onboarding` را در ده حالت، با ساعت و بی‌ساعت، چاپ و مقایسه کردم (فقط شناسهٔ صفحه‌ها یکسان شد):
+
+| حالت | نتیجه |
+|---|---|
+| دست‌نخورده، سایتِ نمونه، ساعت‌ها از آدم، همه از آدم، تأییدشده، خاموش، دوباره روشن، بی‌ساعت، بی‌پزشک | بایت به بایت همان |
+| نوبت در دیتابیس خاموش شده، ولی این برنامه هنوز خبر ندارد | قدیم قدم را نشان می‌داد، جدید نه |
+
+ردیفِ دوم درست‌تر است و فروشگاه هم همین‌طور است؛ یک جمله در متنِ PR کافی است.
+
+- **سه سنجشِ خواندنِ صفحه** (روشن بودن، حق، فیلتر) همان ترتیب و همان جواب‌ها را دارند (M). دو پرسشِ overview حرف‌به‌حرف همان‌اند.
+- **اجراشده، همه سبز:** `onboarding`، `screen_reads`، `views_frozen`، `overview`، `shop_answers`، `empty_shop`، `boundary_ratchet`؛ در هسته `architecture`، `debt_guard`، `leaves_map`.
+  `no_booking` در ساختِ بی‌نوبت اجرا نشد.
+
+**For F:** این ردیف ۶۱ خط سبک شد و هسته ۸۴ خط سنگین (۲۴٬۴۷۵ به ۲۴٬۵۵۹). `may_ask` نگهبانِ حق است و دو پرسش از جدول‌های خودِ هسته‌اند؛ به نظرم جایشان درست است (J). ولی FD-78 برای هر ورود به
+هسته یک سؤالِ جدا از بنیان‌گذار می‌خواهد؛ آن را تو بگو.
+
+**برای 13، پیوند با `b5d7bdd65`:** «هر دو طرف» جواب نیست. متنِ SQL از آن شاخه بماند (`src/sql/readiness.rs`) و `owner.rs` آن را با `&mut read` صدا بزند؛ `hours_as_seeded` در `booking_facts.rs`، `onboarding.rs` و
+`no_booking.rs` طبقِ این شاخه حذف شود. عددها از نو.
+
+### 2 · The visitor's page of times (`a23ea3d8f`): yes, the reason is enough
+
+- **دلیل کافی است.** صفحه‌ای است که بازدیدکننده منتظرش می‌ماند و با `Find` در ۲۰ پزشک دو برابر و در ۸۰ پزشک سه برابر کند می‌شود. خطِ داده هم خواندنِ پیچیدهٔ خودِ ماژول را در SQL می‌پذیرد.
+  عددها از سازنده است؛ من اندازه نگرفتم.
+- **یک اختلاف با پیامِ ۵:** پیام می‌گوید «در `src/sql` می‌ماند». صفحه چیزِ دیگری پیشنهاد می‌کند: همان‌جا در `browse.rs` بماند، چهار پرسش با نام. **من هم همین را می‌گویم:** همین کد داخلِ نوشتنِ نوبت هم صدا
+  زده می‌شود و `src/sql` فقط `Read` می‌گیرد، پس جابه‌جایی یعنی دو نسخه از یک خواندن.
+- **نگهبان را برای `json_each` باز نکنید.** قبلاً گفته بودم «با اولین نیازِ واقعی»؛ این آن نیاز نیست. اگر روزی جابه‌جا شد، بیشترِ فهرست‌ها را خودِ دیتابیس از روی خدمت پیدا می‌کند، با متنِ ثابت و جدول‌های اعلام‌شده:
+  `WHERE id IN (SELECT json_extract(data, '$.provider') FROM appointments_provider_service WHERE json_extract(data, '$.service') = ?1)`.
+  اتاق‌ها و ساعت‌ها هم همین‌طور؛ خانه‌های گرفته‌شده نه، چون جدولشان اعلام نشده. سرعتش را کسی نسنجیده (~).
+
 ## 2026-12-31 · The fifth join, booking's and crm's next reads (`b5d7bdd65`): yes, batch 4. Packs: already yes
 
 About: `b5d7bdd65` on `claude/crm-booking-5`, all after `cdb43055f` · for 5, 13, the steward
