@@ -30,10 +30,13 @@ pub use karb_core::storage::{
 pub use karb_media as media;
 
 mod caller;
+mod shelf;
 mod store;
 mod upload;
 
 pub use caller::{Caller, KeepError, MemberLimits, Sees, SubjectRefused};
+pub use karb_core::capability::files::FilesRefused;
+pub use shelf::SiteShelf;
 pub use upload::{BodyError, MemberTurn, MemberTurns, UploadTimeouts, read_body};
 
 use chrono::{DateTime, Duration, Utc};
