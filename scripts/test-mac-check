@@ -28,7 +28,7 @@ exit 0
 EOF
 printf '#!/bin/sh\nexit 0\n' >"$t/bin/pnpm"
 # On Linux mac-check itself starts the browser suites, with these two.
-printf '#!/bin/sh\n[ "${PLANT:-}" != browser ]\n' >"$t/bin/docker"
+printf '#!/bin/sh\n[ -z "${HOLD:-}" ] || sleep "$HOLD"\n[ "${PLANT:-}" != browser ]\n' >"$t/bin/docker"
 printf '#!/bin/sh\necho 1.0.0\n' >"$t/bin/node"
 # `pgrep -x cargo` finds this script itself when $BUSY says so: once, or always.
 cat >"$t/bin/pgrep" <<'STUB'
@@ -109,6 +109,20 @@ mkdir -p "$HOME/.local/share/karbaft-ops/mac-check.lock"
 echo $$ >"$HOME/.local/share/karbaft-ops/mac-check.lock/pid"
 check "the lock of a run that lives" fail "another mac-check holds"
 rm -r "$HOME/.local/share/karbaft-ops/mac-check.lock"
+# The browser lock likewise: of a run that died, of one that lives, of one that is stopped.
+e2e=$HOME/.local/share/karbaft-ops/e2e.lock
+free() { if [ -e "$e2e" ]; then echo "FAIL: $1: the browser lock is left behind"; rm -r "$e2e"; bad=1; else echo "ok: $1: the browser lock is given back"; fi; }
+mkdir -p "$e2e" && echo 999999999 >"$e2e/pid"
+check "the browser lock of a run that is gone" 0 "taking over the browser lock of run 999999999"
+free "after it"
+mkdir "$e2e" && echo $$ >"$e2e/pid"
+(sleep 4 && rm -r "$e2e") &
+SECONDS=0
+check "the browser lock of a run that lives is waited for" 0 "MAC CHECK PASS" MAC_CHECK_E2E_WAIT=1
+if [ "$SECONDS" -ge 4 ]; then echo "ok: it waited"; else echo "FAIL: it did not wait for a living owner"; bad=1; fi
+free "after it too"
+check "a run stopped in the public browser suite" fail "" PLANT=stop AT="clippy --all-targets" HOLD=5
+free "a stopped run"
 # A red run and a stopped run publish what they have, by themselves.
 branches() { git -C "$t/origin.git" for-each-ref --format=x "refs/heads/check-results/$tree/$1/" | wc -l | tr -d ' '; }
 check "a red run" fail "published: check-results/$tree/red/" PLANT=fail AT=--doc MAC_CHECK_RESULTS="$t/res-red" MAC_CHECK_PUBLISH=red
