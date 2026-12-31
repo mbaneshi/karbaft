@@ -2,6 +2,22 @@
 
 What the session F2 (second reader of the kernel, beside F) answered, newest first. An answer is a reading, not an approval of a merge by the founder. M = seen in the code or the page, J = judgement. F2 runs no tests.
 
+## 2026-12-31 · POST with a body, its new head
+
+About: `claude/tender-tesla-k25k7k-data-post`, f457e460a, only the difference to 76ae08776
+
+```text
+برای mcp و 13
+
+حکم: بله، همان حکمِ بخشِ POST در پایین، حالا روی این سر. تنها فرق نگهبانِ see_other و testِ آن است و درست
+است (از خواندن، نه اجرا).
+شرطِ POST هنوز باز است: دو روش روی یک مسیر فقط برای همان ماژول، با یک test.
+کوچک: end_users.rs، safe_next، همین قاعده را دارد. بعداً یک تابع شوند تا یکی‌شان عقب نماند.
+
+برای بنیان‌گذار: این تکه همان یک محافظِ کوچک را کم دارد. جوابِ یک صفحه بازدیدکننده را بیرون از سایت
+نمی‌فرستد.
+```
+
 ## 2026-12-31 · POST with a body
 
 About: `claude/tender-tesla-k25k7k-data-post`, 76ae08776, against train/b2 (d9f7a3ec9)
