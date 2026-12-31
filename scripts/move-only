@@ -25,8 +25,9 @@ What must hold:
     Raw SQL and SQLite types are also summed over every crate by debt_guard's measures: the
     sum may not rise, and a fall in the modules counts only if the sum fell as much. A row
     of LEAVES.md falls only where BASE's map counts fewer on HEAD's tree than on BASE's, an item
-    of it (of any kind) went to a module or is gone, and none went to another row or elsewhere;
-    a falling guard counter is enough on its own;
+    of it (of any kind) went to a module or is gone, and none went to another row or elsewhere.
+    A leak of boundary_ratchet.json counts as fallen only if its lines are fewer over the whole
+    program too. A falling guard counter is enough on its own;
  5. the checks of scripts/boundary-check pass on HEAD;
  6. every Rust item of BASE stands in HEAD with the same tokens, and every name in it
     means the same item as before. Left over may only be `use`, `mod`, visibility and
@@ -34,7 +35,9 @@ What must hold:
  7. every wider visibility is printed, and moved code accounts for it; code that changes crate
     uses only listed macros and derives, and libraries of the same version and features; the
     registration marks, the order of same-named macros and the place of `use` lines before the
-    test code stay.
+    test code stay;
+ 8. nothing enters the kernel (crates/core/src): that is a question of its own (FD-78), however
+    faithful the move.
 
 Files that may differ: `.rs` files the crates' targets reach; the constants of
 debt_guard.rs and architecture.rs (lower only, no other byte); boundary_ratchet.json
@@ -1113,9 +1116,18 @@ PLACE_BOUND = re.compile(
     r"|(?<!\S)(?:P )?(?:tracing|log)::|(?<!\S)(?:tracing|log) ::|(?<!\S)# \[ path ")
 
 
+def in_kernel(item):
+    """Compiled into the kernel, or lying in its folder (`#[path]` can part the two)."""
+    return item.module.crate[0] == "crates/core" and item.module.crate[1] == "lib" or item.module.file.startswith("crates/core/src/")
+
+
 def counted_place(item):
-    """Do the guards' walks read this file? They skip tests.rs, tests/ and target/."""
+    """Do the guards' walks read this file? They skip tests.rs, tests/ and target/, and look for SQL,
+    writes and the server's words only in the kernel, the server and the modules: a crate beside
+    those (crates/public, crates/engine) hides what enters it."""
     parts = item.module.file.split("/")
+    if parts[0] != "crates" or parts[1] not in ("core", "server", "modules"):
+        return False
     if "src" not in parts or parts[-1] == "tests.rs" or parts[:3] == ["crates", "modules", "all"]:
         return False
     return not {"tests", "target"} & set(parts[parts.index("src") + 1:-1])
@@ -1566,6 +1578,8 @@ def check_pairs(base, head, pairs, reasons, notes=None):
                     say(f"code under `cfg` changed crate, where a feature is another feature: {a.label()} -> {b.where()}")
                 if a.module.crate[1] != b.module.crate[1] or in_test(a):
                     say(f"a test or a whole target changed crate or kind (CI counts and names them): {a.label()} -> {b.where()}")
+        if in_kernel(b) and not in_kernel(a):
+            say(f"enters the kernel, which is a question of its own (FD-78): {a.label()} -> {b.where()}")
         if not in_test(a) and below_test_line(head, b, head_lines) and not below_test_line(base, a, base_lines):
             say(f"production code moved below a `#[cfg(test)]` line, where the ratchet stops counting: {b.label()}")
         if not in_test(a) and counted_place(a) and not counted_place(b):
@@ -1738,7 +1752,32 @@ def numbers_only_lower(old, new, path, reasons):
     return ok
 
 
-def ratchet(old, new, reasons):
+def over_the_program(rev, leak):
+    """What the leak counts, as lines of every .rs file, wherever it lies: no walk, no file set
+    aside, no stop at a test. None: a leak this script does not know, or one of a manifest (L2)."""
+    ids = []
+    for path in rev.tree:
+        if re.fullmatch(r"crates/modules/[^/]+/module\.toml", path):
+            ids += re.findall(r'(?m)^id\s*=\s*"([^"]+)"', rev.text(path))[:1]
+    any_id = "|".join(map(re.escape, ids)) or r"(?!)"
+    after = r"\b(?:FROM|INTO|UPDATE|JOIN|TABLE) +"
+    known = {
+        "L1": after + r"(?:appointments?|shop|crm)_|\"(?:appointments_|shop_shop_|crm_crm_)",
+        "L3": r"sqlx::",
+        "L4": rf'"(?:{any_id})"',
+        "L5": r"INSERT INTO |DELETE FROM |(?<!\w)UPDATE [a-z_]",
+        "L6": r"pool\.begin\(\)",
+        "L7": after + rf"[\"`']?(?:{any_id})_|\"(?:{any_id})_",
+    }.get(leak)
+    if known is None:
+        return None
+    line = re.compile(known)
+    return sum(1 for path in rev.tree if path.endswith(".rs") for x in rev.text(path).split("\n") if line.search(x))
+
+
+def ratchet(old, new, reasons, notes, base, head):
+    """The leaks that fell, and fell as much over the whole program: a leak that only went where
+    the ratchet does not look is no better than before."""
     down = []
     a, b = json.loads(old), json.loads(new)
     if set(a) != set(b) or a.get("_notes") != b.get("_notes"):
@@ -1752,7 +1791,11 @@ def ratchet(old, new, reasons):
         if after > before:
             reasons.append(f"a guard counter went up: {leak} {before} -> {after}")
         elif after < before:
-            down.append(f"{leak} {before} -> {after}")
+            was, now = over_the_program(base, leak), over_the_program(head, leak)
+            if was is None or was - now < before - after:
+                notes.append(f"not counted: {leak} {before} -> {after}, the lines are still in the program")
+            else:
+                down.append(f"{leak} {before} -> {after}")
         if leak == "L2":
             reasons.extend(f"a guard counter went up: {leak} {k}" for k in sorted(y) if y[k] > x.get(k, 0))
     return down
@@ -2199,7 +2242,7 @@ def judge(base_name, head_name, reasons, notes):
         if base.bytes(RATCHET) is None or head.bytes(RATCHET) is None:
             reasons.append(f"{RATCHET} is missing")
         else:
-            out += ratchet(base.text(RATCHET), head.text(RATCHET), reasons)
+            out += ratchet(base.text(RATCHET), head.text(RATCHET), reasons, notes, base, head)
         if (base.bytes(LEAVES) is None) != (head.bytes(LEAVES) is None):
             reasons.append(f"{LEAVES} appeared or disappeared")
         elif base.bytes(LEAVES) is not None:
