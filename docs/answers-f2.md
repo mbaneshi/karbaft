@@ -2,6 +2,23 @@
 
 What the session F2 (second reader of the kernel, beside F) answered, newest first. An answer is a reading, not an approval of a merge by the founder. M = seen in the code or the page, J = judgement. F2 runs no tests.
 
+## 2026-12-31 · ENGINE_QUERIES_IN_STORE 11 -> 17 (c87c124a2): yes
+About: engine/src/store on `c87c124a2` against server/src and engine/src/store on its base `5a6b64908`; the SQL texts compared by a small program, no test run
+
+```text
+برای ۵، سازندهٔ ردیفِ دستیار، ۱۳ و F · M = در کد دیدم، J = نظر
+
+یک خط: بله؛ هر شش تا پیش از این در server بودند، هیچ‌کدام تازه نیست، و هیچ‌کدام در server نمانده است.
+
+   · متنِ SQL ها را با برنامه‌ای کوچک کنارِ هم گذاشتم (M): یکی از api/agent.rs (فهرستِ گفت‌وگوها) و پنج تا از brief.rs. متن‌ها همان‌اند. هفت متن‌اند در شش صدا، چون پاک کردنِ گزارش‌های
+     کهنه دو متن را با یک صدا اجرا می‌کند.
+   · جایشان همان پوشه است (M، قاعدهٔ F: SQL ِ engine فقط در store/). ولی از پنج تای گزارش هیچ‌کدام جدولِ خودِ engine را نمی‌خواند: دفتر، صندوقِ پیام و کاربران مالِ kernel اند.
+     پس اینجا مهمان‌اند، نه صاحب‌خانه. F جانشین‌ها را نام برده: withdraw، auth::admins و eventlog::of_entity؛ با آن‌ها عدد پایین می‌آید.
+   · با پیوستنِ engine-doors-1 (که بله دارد) خطِ alerts هم می‌رود: ۱۷ می‌شود ۱۶. هر که دوم آمد، عدد را پایین بیاورد.
+   · table_writers.rs حالا درست می‌گوید engine با outbox چه می‌کند و چرا؛ همان که خواسته بودم.
+   ae67c8840 (سرِ برند) در شاخه‌هایی که من می‌گیرم نیست؛ آن پیوستن را ندیده‌ام، فقط همین head را.
+```
+
 ## 2026-12-31 · Retention, one tenant a write (528e50721): yes · fleet's two small things (fb83c9f66): yes
 About: `8103da6b1..528e50721` in charges/records.rs; `fb83c9f66` in fleet/usage.rs; read, not run
 
