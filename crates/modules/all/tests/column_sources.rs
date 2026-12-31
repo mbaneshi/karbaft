@@ -51,7 +51,21 @@ appointments_occupancy.kind: program
 appointments_occupancy.expires_at: program
 appointments_slot_alert.day: program
 appointments_slot_alert.sent_at: kernel
+charges_reminder.tenant_id: kernel
+charges_reminder.lease_id: kernel
+charges_reminder.by_user: door core/src/staff.rs "username.chars().count() > MAX_USERNAME"
+charges_reminder.at: kernel
 content_plan.id: kernel
+fleet_host_report.host_id: door core/src/config.rs "id must be 1 to 100 characters, no spaces" + door server/src/fleet/settings.rs "!valid_host_id(&h.id)"
+fleet_host_report.received_at: program
+fleet_host_report.ok: program
+fleet_host_report.error: program
+fleet_host_report.report_json: door providers/fleet_http/src/lib.rs "push_capped(&mut body, &chunk, BODY_LIMIT)" + door server/src/fleet/checkin.rs "to_bytes(body, MAX_CHECKIN_BODY)"
+fleet_host_report.last_ok_at: program
+fleet_site_day.host_id: door core/src/config.rs "id must be 1 to 100 characters, no spaces" + door server/src/fleet/settings.rs "!valid_host_id(&h.id)"
+fleet_site_day.site: door modules/fleet/src/usage.rs "!fits_key(&site.site)"
+fleet_site_day.day: program
+fleet_site_day.line_json: door modules/fleet/src/usage.rs "line.len() > LINE_MAX"
 content_plan.post_id: kernel
 content_plan.channel: program
 content_plan.day: program
@@ -83,6 +97,8 @@ mcp_api_idempotency.created_at: kernel
 mcp_api_request.proposal_id: kernel
 mcp_api_request.key_id: kernel
 mcp_api_request.command: program
+mcp_key_used.key_id: kernel
+mcp_key_used.at: kernel
 mcp_key_unpublished.key_id: kernel
 mcp_key_used.at: kernel
 mcp_key_used.key_id: kernel

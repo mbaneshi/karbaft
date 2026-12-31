@@ -121,7 +121,7 @@ pub async fn check_demos(state: &AppState, probe: &dyn DemoProbe, now: DateTime<
     }
 }
 
-/// `fleet_demo.update` as the system actor, cause [`CHECK_CAUSE`].
+/// `fleet.demo.record` as the system actor, cause [`CHECK_CAUSE`].
 async fn save(state: &AppState, row: &DemoRow, verdict: Verdict, now: DateTime<Utc>) {
     let last = row.current_check();
     let mut next = row.data.clone();
@@ -160,8 +160,12 @@ async fn save(state: &AppState, row: &DemoRow, verdict: Verdict, now: DateTime<U
         ids: state.ids.clone(),
         cause: Some(CHECK_CAUSE.to_owned()),
     };
-    let input = json!({"id": row.id, "data": next, "version": row.version});
-    if let Err(e) = state.commands.run(&ctx, "fleet_demo.update", input).await {
+    let input = json!({
+        "id": row.id, "version": row.version,
+        "check_result": next.check_result, "failed": next.failed, "advice": next.advice,
+        "failures": next.failures, "checked_at": next.checked_at,
+    });
+    if let Err(e) = state.commands.run(&ctx, "fleet.demo.record", input).await {
         tracing::warn!(demo = %row.id, error = %e.code(), "demo check: result not saved");
     }
 }

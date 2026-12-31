@@ -228,7 +228,11 @@ async fn a_reminder_is_sent_to_who_owes_once_a_week_and_not_at_night() {
     let out = st.s.run_at(&st.s.agent(), send, remind(0), noon()).await;
     assert!(matches!(out, Err(CommandError::NeedsApproval)), "{out:?}");
 
-    st.run(send, remind(0)).await.unwrap();
+    // A sign-in name may hold a space.
+    let mut desk = st.s.owner().clone();
+    desk.username = "دفتر فروش".into();
+    let out = st.s.run_at(&desk, send, remind(0), noon()).await;
+    out.unwrap();
     assert_eq!(code(st.run(send, remind(0)).await), "too_soon");
     let sent = st.text("SELECT body FROM outbox").await;
     assert_eq!(sent.len(), 1);
@@ -237,6 +241,28 @@ async fn a_reminder_is_sent_to_who_owes_once_a_week_and_not_at_night() {
         "{sent:?}"
     );
     assert!(!sent[0].contains("مستأجر"), "{sent:?}");
+    // One row for one message, the sender by sign-in name.
+    let kept = st
+        .text("SELECT by_user || ' ' || lease_id FROM charges_reminder")
+        .await;
+    assert_eq!(kept, [format!("دفتر فروش {}", st.leases[0])]);
+    assert!(
+        st.view()
+            .await
+            .to_string()
+            .contains("\"reminded_at\":\"2027-")
+    );
+
+    // Due again a week later, and counted from that row.
+    let week = noon() + chrono::Duration::days(7) - chrono::Duration::minutes(1);
+    let out = st.s.run_at(st.s.owner(), send, remind(0), week).await;
+    assert_eq!(code(out), "too_soon");
+    let due = noon() + chrono::Duration::days(7) + chrono::Duration::minutes(1);
+    let out = st.s.run_at(st.s.owner(), send, remind(0), due).await;
+    out.unwrap();
+    assert_eq!(st.text("SELECT body FROM outbox").await.len(), 2);
+    let rows = st.text("SELECT at FROM charges_reminder").await;
+    assert_eq!(rows.len(), 2);
 }
 
 #[tokio::test]
@@ -591,4 +617,81 @@ async fn the_building_ledger_is_closed_on_a_site_that_is_not_rial() {
             "{name}: {err:?}"
         );
     }
+}
+
+/// What a new lease leaves: its row and its events, the title the unit's
+/// label whatever was sent.
+#[tokio::test]
+async fn a_new_lease_carries_its_units_label() {
+    let st = site().await;
+    let data = json!({"unit": st.units[2], "tenant": st.tenants[0], "from": "2026-01-01",
+        "rent_rial": 1, "title": "typed"});
+    let id = st.s.create("charges_lease", data).await.unwrap();
+    let (pool, key) = (st.s.pool(), &id);
+    let row = |sql: &'static str| async move {
+        sqlx::query_scalar::<_, String>(sql)
+            .bind(key)
+            .fetch_all(pool)
+            .await
+            .unwrap()
+    };
+    let kept = row("SELECT data FROM charges_charges_lease WHERE id = ?").await;
+    let want = format!(
+        "{{\"deposit_rial\":0,\"from\":\"2026-01-01\",\"pay_day\":0,\"rent_rial\":1,\
+         \"tenant\":\"{}\",\"title\":\"۳\",\"unit\":\"{}\",\"until\":null}}",
+        st.tenants[0], st.units[2]
+    );
+    assert_eq!(kept, [want]);
+    let rest =
+        row("SELECT version || '|' || search_key FROM charges_charges_lease WHERE id = ?").await;
+    // The key folds digits.
+    assert_eq!(rest, ["1|3"]);
+    let log = row(
+        "SELECT event || '|' || coalesce(changed, '') || '|' || coalesce(after, '')
+         FROM event_log WHERE entity_id = ? ORDER BY seq",
+    )
+    .await;
+    let after = format!(
+        "{{\"deposit_rial\":0,\"from\":\"2026-01-01\",\"pay_day\":0,\"rent_rial\":1,\
+         \"tenant\":\"{}\",\"unit\":\"{}\",\"until\":null}}",
+        st.tenants[0], st.units[2]
+    );
+    let changed =
+        "[\"deposit_rial\",\"from\",\"pay_day\",\"rent_rial\",\"tenant\",\"title\",\"unit\"]";
+    assert_eq!(log, [format!("charges_lease.created|{changed}|{after}")]);
+}
+
+/// F's law for timed jobs: one bad row does not stop the others.
+#[tokio::test]
+async fn a_tenant_whose_record_is_refused_leaves_the_others_to_be_blanked() {
+    let st = site().await;
+    let mut ids = vec![];
+    for name in ["مستأجر پ", "مستأجر ت"] {
+        let data = json!({ "name": name });
+        ids.push(st.s.create("charges_tenant", data).await.unwrap());
+    }
+    ids.sort();
+    // The first in the round no longer passes its form.
+    let spoil = "UPDATE charges_charges_tenant SET data = json_set(data, '$.until', 5)
+                 WHERE id = ?";
+    sqlx::query(spoil)
+        .bind(&ids[0])
+        .execute(st.s.pool())
+        .await
+        .unwrap();
+    // The fixture's two have leases with no end, so they are never due.
+    let later = Utc::now() + chrono::Duration::days(2 * 366 + 1);
+    let run = || {
+        st.s.run_at(st.s.owner(), "charges.retention", json!({}), later)
+    };
+    let name = async |id: &str| {
+        let row = st.s.get("charges_tenant", id).await.unwrap();
+        row["data"]["name"].clone()
+    };
+    let before = name(&ids[0]).await;
+    assert_eq!(run().await.unwrap(), json!({"erased": 1, "left_out": 1}));
+    assert_eq!(name(&ids[0]).await, before);
+    assert_ne!(name(&ids[1]).await, "مستأجر ت");
+    // Only the bad one is left: the job says it failed.
+    assert!(run().await.is_err());
 }

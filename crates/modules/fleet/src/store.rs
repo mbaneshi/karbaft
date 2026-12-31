@@ -26,7 +26,8 @@ fn reports() -> SideTable {
         made_by: "the poller: the kind of failure",
     };
     let report = Column::Machine {
-        max: REPORT_MAX,
+        // [`REPORT_MAX`], written out: `column_sources` reads no name of a size.
+        max: 1_048_576,
         made_by: "the host agent",
     };
     SideTable::new("fleet_host_report")

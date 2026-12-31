@@ -1139,7 +1139,9 @@ async fn build_parts(
     let built_in: Vec<Box<dyn Module>> = vec![
         Box::new(SiteModule),
         Box::new(karb_pages::Pages),
-        Box::new(karb_public::Public),
+        Box::new(karb_public::Public {
+            notes: crate::brand::note,
+        }),
         Box::new(events),
         Box::new(karb_notices::Notices),
         part!("colleagues", crate::colleagues::register),
@@ -1191,7 +1193,9 @@ async fn build_parts(
     )));
     Gate::register_commands(&gate, &modules, &mut commands);
     settings.register_commands(&mut commands);
-    let staff = karb_core::staff::Staff::new(pool.clone(), PasswordGate::standard());
+    // One gate a site: signing in and adding a colleague share its places.
+    let passwords = PasswordGate::standard();
+    let staff = karb_core::staff::Staff::new(pool.clone(), passwords.clone());
     karb_core::staff::Staff::register_commands(&Arc::new(staff), &mut commands);
     let entities = EntityStore::new(pool.clone(), bus.clone());
     let changesets = Changesets::new(entities.clone(), modules.entity("page"))
@@ -1363,7 +1367,7 @@ async fn build_parts(
         policy,
         clock,
         ids,
-        passwords: PasswordGate::standard(),
+        passwords,
         modules: Arc::new(modules),
         entities,
         changesets,

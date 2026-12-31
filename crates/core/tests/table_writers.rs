@@ -66,7 +66,7 @@ const SHARED: &[(&str, &[&str], &str)] = &[
     ),
     (
         "user_code",
-        &["core:phone_signin", "core:staff"],
+        &["core:phone_signin", "core:staff", "core:user_code"],
         "switching a colleague off ends their sign-in codes in the same transaction",
     ),
     (
@@ -102,7 +102,7 @@ const HIDDEN: &[(&str, usize, &str)] = &[
     ),
     (
         "core/src/side_table.rs",
-        4,
+        5,
         "a declared side table: the name is checked against the module's own declarations (add, add many, set, drop)",
     ),
     (

@@ -156,6 +156,15 @@ fn next(prev: Option<Line>, day: &str, at: &str, u: &SiteUsage) -> Line {
     }
 }
 
+/// The longest day's line the table takes.
+const LINE_MAX: usize = 4096;
+
+/// Whether the key column takes a host's own name for a site.
+fn fits_key(name: &str) -> bool {
+    let refused = |c: char| c.is_whitespace() || c.is_control();
+    !name.is_empty() && name.len() <= 100 && !name.contains(refused)
+}
+
 /// Counts one host report into the day's lines. A site without `usage` (an
 /// old host) gets none.
 pub(crate) async fn record(
@@ -170,8 +179,15 @@ pub(crate) async fn record(
     let mut new_day = false;
     let table = days_table();
     let mut tx = db.write(crate::store::KeepReport::NAME).await?;
+    let mut skipped = Vec::new();
     for site in &report.sites {
         let Some(u) = &site.usage else { continue };
+        // What the table would refuse is left out alone: the whole report's
+        // count is one write.
+        if !fits_key(&site.site) {
+            skipped.push(site.site.as_str());
+            continue;
+        }
         let latest = Find::all()
             .eq("host_id", host_id)
             .eq("site", site.site.as_str())
@@ -188,7 +204,12 @@ pub(crate) async fn record(
             continue;
         }
         new_day |= prev.as_ref().is_none_or(|p| p.day.day != day);
-        let line = json!(serde_json::to_string(&next(prev, &day, at, u))?);
+        let line = serde_json::to_string(&next(prev, &day, at, u))?;
+        if line.len() > LINE_MAX {
+            skipped.push(site.site.as_str());
+            continue;
+        }
+        let line = json!(line);
         let key = [("site", json!(site.site)), ("day", json!(day))];
         let values = [key[0].clone(), key[1].clone(), ("line_json", line.clone())];
         if !tx.add_row(&table, host_id, &values).await? {
@@ -198,6 +219,9 @@ pub(crate) async fn record(
                 .eq("day", day.as_str());
             tx.set_rows(&table, &this, &[("line_json", line)]).await?;
         }
+    }
+    for site in skipped {
+        tracing::warn!(host = %host_id, ?site, "fleet usage: a site not counted");
     }
     if new_day
         && let Some(oldest) = chrono::NaiveDate::parse_from_str(&day, "%Y-%m-%d")

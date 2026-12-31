@@ -14,7 +14,6 @@ export const FLEET = {
 	disk: 'Free disk space',
 	diskUnknown: 'Unknown',
 	offsiteSent: 'Last off-server upload',
-	moduleOff: 'The Fleet module is off, so no server report is kept. Turn it on in Modules.',
 	noSites: 'This server has not reported any site.',
 	cols: {
 		site: 'Site',

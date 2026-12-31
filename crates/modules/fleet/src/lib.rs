@@ -548,6 +548,7 @@ impl Module for Fleet {
         m.setup(store::report_table());
         m.setup(usage::days_table());
         m.setup(demo::SETUP);
+        m.command_with(|db| demo::Record { db });
         m.command_with(|db| store::KeepReport { db });
         m.command_with(|db| RequestSite { db });
         m.command_with(|db| Accept { db });
