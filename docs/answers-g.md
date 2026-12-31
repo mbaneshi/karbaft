@@ -4,6 +4,37 @@ What the session G answered, newest first. G reads everything outside the kernel
 reading, not the founder's approval of a merge. M = seen in the code, J = judgement, ~ = a guess. G runs nothing: what only a run can
 show is said. Older answers below are shortened to what a maker still needs.
 
+## 2026-12-31 · The five pages are light again; reports-2; the product page
+
+About: `claude/whole-pieces` `91c0b34ff`; `claude/reports-2` `0008ebe49`; `claude/record-product-2` `a66712075` · for 5, cell-spec, the reports session, 15, F2, 13
+
+### 1. `whole-pieces` `91c0b34ff`: yes, repaired
+
+Measured in the browser: all the program a first visit loads, packed, in KB.
+
+| Page | dev | switch off | switch on |
+|---|---|---|---|
+| `/guide` | 314 | 317 | 439 |
+| `/outbox` | 316 | 319 | 441 |
+| `/translations` | 316 | 319 | 441 |
+| `/daftar` | 316 | 319 | 440 |
+| `/daftar/query` | 433 | 437 | 440 |
+
+- With the switch off it is 3 to 4 KB over dev, on every page alike; that is nothing. No page carries another's drawing any more (M), and a test on the build holds it.
+- **On, each costs about 122 KB more on a first visit.** Not now, but before a switch is turned on for everybody: who comes from the home page has it already, who opens the page directly pays it.
+- If the document machine does not arrive, the page draws by hand as today (M): good. Each page has one main heading, tested both ways.
+- Run: the whole dashboard (2323), green.
+
+### 2. `reports-2` `0008ebe49`: yes, with one repair in the notice of the charges
+
+- The sentences are right, the word "recorded" now stands for an expense and a charge too, and the plain table on `/usage` shows all rows at once (M).
+- **Repair (run on the page): the notice goes for the wrong person's money.** The first lease is told "this one was NOT recorded, enter it again if it is needed". Then the second lease pays: recorded, and the notice of the first is gone. Who enters several payments in a row forgets the one that is missing. Take it away only when money of the same lease or building is recorded, by the key `once.ts` has already; and let the sentence name the unit, so that two of them can be told apart.
+- Run: the whole dashboard (2428), green. On the head before it (`04751076b`) server `screens`, `views`, `views_frozen`, `english_names`, `contract_matches`, green; since then only the charges pages changed.
+
+### 3. `record-product-2` `a66712075`: yes
+
+The three recorded files have the two words and nothing else, ten times, as I had it in my own try. With the shop off the categories are no longer asked for, and a test holds it (M). Run: the whole dashboard (2364), green; `mcp_door` not run again.
+
 ## 2026-12-31 · crm's hooks and the shared test: yes
 
 About: `claude/crm-hooks-5` `3e9bec3d1`, in it `111619a6a` · for 5, m1, steward, F, 13
