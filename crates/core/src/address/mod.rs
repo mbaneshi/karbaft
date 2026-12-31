@@ -46,6 +46,17 @@ pub trait Address: Send + Sync + 'static {
     fn page(&self) -> Option<&PublicPage> {
         None
     }
+    /// The command the page's own form runs, in place of an intake; such a
+    /// page is for [`Who::Visitor`]. A send is taken only where the page
+    /// itself answers 200, asked first and as the same visitor. The command
+    /// gets what was sent, with the address's own parameters written over it
+    /// and then [`Address::fill`]. Done, it is a 303 to [`Address::then`];
+    /// left as it is, that leads back here and the page's own template draws
+    /// what the command gave, `sent` true, without asking the page again.
+    /// Refused, the page comes back with the errors and what was typed.
+    fn runs(&self) -> Option<&'static str> {
+        None
+    }
     /// Before the intake of the page's form: writes into what was sent,
     /// intake fields only. `path` is the page's address, without a language
     /// before it; `key` is made from all that was sent, so the same words
@@ -70,6 +81,7 @@ pub struct Declared {
     pub private: bool,
     pub leaves_site: bool,
     pub page: Option<PublicPage>,
+    pub runs: Option<&'static str>,
     writes_on_get: &'static [&'static str],
     address: Arc<dyn Address>,
     /// Its module's record types, for [`Request::read`].
@@ -87,6 +99,7 @@ impl Declared {
             private: address.private(),
             leaves_site: address.leaves_site(),
             page: address.page().copied(),
+            runs: address.runs(),
             writes_on_get: address.writes_on_get(),
             address,
             own: Hand::default(),
@@ -98,6 +111,24 @@ impl Declared {
     pub(crate) fn limited_by(mut self, limits: Arc<Limits>) -> Declared {
         self.limits = limits;
         self
+    }
+
+    /// What a page may be; checked at the start.
+    pub(crate) fn page_stands(&self) -> Result<(), &'static str> {
+        let stands = self.page.is_none_or(|p| {
+            p.path == self.path && (self.who == Who::Anyone || self.runs.is_some())
+        });
+        if !stands {
+            return Err("a page is for anyone and stands at its address");
+        }
+        let bare = self.page.is_some_and(|p| p.intake.is_none());
+        let right = matches!(self.who, Who::Visitor(_));
+        if self.runs.is_some() && !(bare && right && self.private) {
+            return Err(
+                "a page that runs a command has no intake, is private and is for a visitor with a right",
+            );
+        }
+        Ok(())
     }
 
     pub fn limits(&self) -> &Arc<Limits> {
