@@ -291,6 +291,17 @@ impl Tx {
         t.rows(&mut self.tx, &self.db.inner.own.1, find).await
     }
 
+    /// Sets columns of every side row `find` names; how many. Not an event.
+    pub async fn set_rows(
+        &mut self,
+        t: &SideTable,
+        find: &Find,
+        values: &[(&str, Value)],
+    ) -> Result<u64, CommandError> {
+        t.set(&mut self.tx, &self.db.inner.own.1, find, values)
+            .await
+    }
+
     /// Takes away every side row `find` names; how many. Not an event.
     pub async fn drop_rows(&mut self, t: &SideTable, find: &Find) -> Result<u64, CommandError> {
         t.drop_rows(&mut self.tx, &self.db.inner.own.1, find).await
@@ -313,7 +324,8 @@ impl Tx {
         key: &str,
         values: &[(&str, Value)],
     ) -> Result<bool, CommandError> {
-        t.set(&mut self.tx, &self.db.inner.own.1, key, values).await
+        let one = t.keyed(key)?;
+        Ok(self.set_rows(t, &one, values).await? == 1)
     }
 
     /// Logs one event (hash-chained, with this transaction's command and

@@ -80,6 +80,7 @@ impl Module for Shop {
         m.entity::<PaymentClaim>();
         m.setup(SETUP);
         m.setup(order::SETUP);
+        m.setup(order::claim_noted());
         m.command_with(|db| Catalogue { db });
         m.command_with(|db| ProductPage { db });
         m.command_with(|db| CheckProduct { db });

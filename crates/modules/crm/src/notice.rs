@@ -23,12 +23,14 @@
 use crate::direct;
 use crate::outreach::{APPROVE_PERMISSION, other, queued_body};
 use crate::payments::person;
-use crate::said_no::closed;
-use crate::{Channel, load_settings};
+use crate::rows;
+use crate::said_no::{Closed, closed};
+use crate::{Business, CUSTOMER_STAGES, Channel, Contact, Opportunity, load_settings};
 use karb_core::sdk::to_db;
 use karb_core::sdk::{
-    Audit, Autonomy, Command, CommandError, Ctx, Db, FieldErrors, JobDecl, Lane, ModuleBuilder,
-    Read, SqliteConnection, Tx, Value, anyhow, async_trait, json, normalize_ir_mobile, sqlx,
+    Audit, Autonomy, Column, Command, CommandError, Ctx, Db, Entity, FieldErrors, Find, JobDecl,
+    Lane, ModuleBuilder, Read, Records, SideTable, SqliteConnection, Tx, Value, anyhow,
+    async_trait, json, normalize_ir_mobile, sqlx,
 };
 use schemars::JsonSchema;
 use serde::Deserialize;
@@ -60,6 +62,33 @@ pub const SETUP: &str = "
         one INTEGER PRIMARY KEY CHECK (one = 1),
         sms_part_rial INTEGER NOT NULL
     );";
+
+/// Who a notice goes to, and how far it got. [`SETUP`] made the table first,
+/// with its check and its index; this declares it.
+fn to_table() -> SideTable {
+    let word = |max| Column::Machine {
+        max,
+        made_by: "This program names it.",
+    };
+    SideTable::new("crm_notice_to")
+        // The screen's key: `SendNotice` takes any text of at most 64 bytes.
+        .key(
+            "notice_id",
+            Column::Machine {
+                max: 64,
+                made_by: "The dashboard's screen makes one for each notice.",
+            },
+        )
+        .key("business_id", Column::Id)
+        .required("channel", word(16))
+        .required(
+            "state",
+            Column::Word(&["waiting", "queued", "stopped", "left"]),
+        )
+        .optional("why", word(64))
+        .optional("outbox_id", Column::Id)
+        .kept_for_ever("the record of who a notice went to")
+}
 
 /// Where else the build knows a client from. Set once by the module wiring,
 /// by the module that owns that record, so that this one never reads it.
@@ -95,7 +124,9 @@ impl Kind {
 }
 
 pub(crate) fn register(m: &mut ModuleBuilder) {
+    // In this order: `SETUP` makes the table with its check, on a new site too.
     m.setup(SETUP);
+    m.setup(to_table());
     m.command_with(|db| ClientList { db });
     m.command_with(|db| Preview { db });
     m.command_with(|db| SendNotice { db });
@@ -123,49 +154,77 @@ fn text(v: &Value, field: &str) -> String {
     v[field].as_str().unwrap_or_default().trim().to_owned()
 }
 
-async fn clients(conn: &mut SqliteConnection, kind: Kind) -> Result<Vec<Client>, CommandError> {
-    let mut ids: Vec<String> = sqlx::query_scalar(
-        "SELECT CAST(json_extract(data, '$.business') AS TEXT) FROM crm_crm_opportunity
-         WHERE json_extract(data, '$.stage') IN
-             ('payment_received', 'onboarding', 'delivered', 'active', 'won')
-           AND json_extract(data, '$.business') IS NOT NULL",
-    )
-    .fetch_all(&mut *conn)
-    .await
-    .map_err(other)?;
-    if let Some(more) = OTHER_CLIENTS.get() {
-        ids.extend(more(conn).await?);
+/// Three steps, because who said no and the other module's clients are still
+/// asked on the connection, and the rest are records.
+macro_rules! clients {
+    ($($name:ident on $side:ty;)+) => {$(
+        async fn $name(side: &mut $side, kind: Kind) -> Result<Vec<Client>, CommandError> {
+            let mut ids = customers(&mut side.records()).await?;
+            if let Some(more) = OTHER_CLIENTS.get() {
+                ids.extend(more(side.conn()).await?);
+            }
+            ids.sort();
+            ids.dedup();
+            let closed = closed(side.conn()).await?;
+            ways(&mut side.records(), ids, kind, &closed).await
+        }
+    )+};
+}
+clients! {
+    clients on Read;
+    clients_in_write on Tx;
+}
+
+/// The businesses with a paid deal, as often as they have one.
+async fn customers(records: &mut Records<'_>) -> Result<Vec<String>, CommandError> {
+    #[derive(Default, Deserialize)]
+    #[serde(default)]
+    struct Deal {
+        stage: Value,
+        business: Value,
     }
-    ids.sort();
-    ids.dedup();
-    let closed = closed(conn).await?;
+    let every = Find::all().order_by("id");
+    let deals = rows::typed::<Deal>(records, Opportunity::TYPE, &every).await?;
+    let paid = |d: &Deal| {
+        let stage = d.stage.as_str();
+        stage.is_some_and(|s| CUSTOMER_STAGES.contains(&s))
+    };
+    let mut ids = Vec::new();
+    for deal in deals.into_iter().filter(paid) {
+        match deal.business {
+            Value::Null => {}
+            Value::String(id) => ids.push(id),
+            odd => ids.push(odd.to_string()),
+        }
+    }
+    Ok(ids)
+}
+
+/// Each of these businesses that is stored, with the way a message would go.
+async fn ways(
+    records: &mut Records<'_>,
+    ids: Vec<String>,
+    kind: Kind,
+    closed: &Closed,
+) -> Result<Vec<Client>, CommandError> {
     let mut out = Vec::new();
     for id in ids {
-        let row: Option<String> =
-            sqlx::query_scalar("SELECT data FROM crm_crm_business WHERE id = ?")
-                .bind(&id)
-                .fetch_optional(&mut *conn)
-                .await
-                .map_err(other)?;
-        let Some(row) = row else { continue };
-        let business: Value = serde_json::from_str(&row).map_err(other)?;
-        let contacts: Vec<String> = sqlx::query_scalar(
-            "SELECT data FROM crm_crm_contact WHERE json_extract(data, '$.business') = ?
-             ORDER BY created_at, id",
-        )
-        .bind(&id)
-        .fetch_all(&mut *conn)
-        .await
-        .map_err(other)?;
-        let contacts = contacts
-            .iter()
-            .map(|c| serde_json::from_str(c).map_err(other))
-            .collect::<Result<Vec<Value>, _>>()?;
+        let Some((business, _)) = rows::record(records, Business::TYPE, &id).await? else {
+            continue;
+        };
+        // The oldest contact first: the message goes to the first with a way.
+        let of_business = Find::all().eq("business", id.as_str());
+        let contacts = records
+            .find_as::<Value>(Contact::TYPE, &of_business)
+            .await?
+            .into_iter()
+            .collect::<Result<Vec<Value>, _>>()
+            .map_err(other)?;
         out.push(Client {
             way: if closed.businesses.contains(&id) {
                 Err("do_not_contact")
             } else {
-                way(kind, &business, &contacts, &closed)
+                way(kind, &business, &contacts, closed)
             },
             name: text(&business, "name"),
             category: text(&business, "category"),
@@ -183,7 +242,7 @@ fn way(
     kind: Kind,
     business: &Value,
     contacts: &[Value],
-    closed: &crate::said_no::Closed,
+    closed: &Closed,
 ) -> Result<(&'static str, String), &'static str> {
     let offer = kind == Kind::Offer;
     let contacts: Vec<&Value> = contacts
@@ -294,7 +353,7 @@ impl Command for ClientList {
     async fn execute(&self, ctx: &Ctx, input: ClientsInput) -> Result<Value, CommandError> {
         person(ctx, Self::NAME)?;
         let mut read: Read = self.db.read().await?;
-        let list: Vec<Value> = clients(read.conn(), input.kind)
+        let list: Vec<Value> = clients(&mut read, input.kind)
             .await?
             .iter()
             .map(|c| {
@@ -346,7 +405,7 @@ impl Command for Preview {
             None => stored_price(read.conn()).await?,
         };
         let (mut to, mut left, mut parts) = (Vec::new(), Vec::new(), 0usize);
-        for c in clients(read.conn(), input.kind).await? {
+        for c in clients(&mut read, input.kind).await? {
             if !input.businesses.contains(&c.id) {
                 continue;
             }
@@ -457,22 +516,21 @@ impl Command for SendNotice {
         }
         let settings = load_settings(tx.conn()).await?;
         let (mut accepted, mut left) = (0usize, Vec::new());
-        for c in clients(tx.conn(), input.kind).await? {
+        for c in clients_in_write(&mut tx, input.kind).await? {
             if !input.businesses.contains(&c.id) {
                 continue;
             }
             match message(&c, &body, &settings) {
                 Ok((channel, _, _)) if accepted < input.confirmed => {
-                    sqlx::query(
-                        "INSERT INTO crm_notice_to (notice_id, business_id, channel, state)
-                         VALUES (?, ?, ?, 'waiting')",
-                    )
-                    .bind(&input.key)
-                    .bind(&c.id)
-                    .bind(channel)
-                    .execute(tx.conn())
-                    .await
-                    .map_err(other)?;
+                    let to = [
+                        ("business_id", json!(c.id)),
+                        ("channel", json!(channel)),
+                        ("state", json!("waiting")),
+                    ];
+                    if !tx.add_row(&to_table(), &input.key, &to).await? {
+                        let twice = anyhow::anyhow!("a notice names a client twice");
+                        return Err(other(twice));
+                    }
                     accepted += 1;
                 }
                 Ok(_) => left.push(json!({"business": c.id, "name": c.name, "why": "over_count"})),
@@ -532,8 +590,8 @@ impl Command for Feed {
             return Ok(json!({"queued": 0}));
         }
         let settings = load_settings(tx.conn()).await?;
-        let service = clients(tx.conn(), Kind::Service).await?;
-        let offer = clients(tx.conn(), Kind::Offer).await?;
+        let service = clients_in_write(&mut tx, Kind::Service).await?;
+        let offer = clients_in_write(&mut tx, Kind::Offer).await?;
         let (mut queued, mut changed) = (0usize, Vec::new());
         for (notice, business, channel, kind, body) in waiting {
             let list = if kind == "offer" { &offer } else { &service };
@@ -566,18 +624,16 @@ impl Command for Feed {
                 }
                 Err(why) => ("left", Some(why), None),
             };
-            sqlx::query(
-                "UPDATE crm_notice_to SET state = ?, why = ?, outbox_id = ?
-                 WHERE notice_id = ? AND business_id = ? AND state = 'waiting'",
-            )
-            .bind(state)
-            .bind(why)
-            .bind(outbox_id)
-            .bind(&notice)
-            .bind(&business)
-            .execute(tx.conn())
-            .await
-            .map_err(other)?;
+            let this = Find::all()
+                .eq("notice_id", notice.clone())
+                .eq("business_id", business)
+                .eq("state", "waiting");
+            let now = [
+                ("state", json!(state)),
+                ("why", json!(why)),
+                ("outbox_id", json!(outbox_id)),
+            ];
+            tx.set_rows(&to_table(), &this, &now).await?;
             changed.push(notice);
         }
         changed.dedup();
@@ -613,14 +669,11 @@ impl Command for Stop {
     async fn execute(&self, ctx: &Ctx, input: NoticeKey) -> Result<Value, CommandError> {
         person(ctx, Self::NAME)?;
         let mut tx = self.db.write(Self::NAME).await?;
-        let stopped = sqlx::query(
-            "UPDATE crm_notice_to SET state = 'stopped' WHERE notice_id = ? AND state = 'waiting'",
-        )
-        .bind(&input.key)
-        .execute(tx.conn())
-        .await
-        .map_err(other)?
-        .rows_affected();
+        let waiting = Find::all()
+            .eq("notice_id", input.key.clone())
+            .eq("state", "waiting");
+        let now = [("state", json!("stopped"))];
+        let stopped = tx.set_rows(&to_table(), &waiting, &now).await?;
         if stopped > 0 {
             audit(&mut tx, ctx, &input.key, "crm.notice.stopped").await?;
             tx.commit().await?;
