@@ -1,5 +1,7 @@
 # The row Files, first part: the disk and the picture work leave the kernel
 
+**Take `claude/files-step-files-b`, not `claude/files-step-files`:** the same tree as `9d6515b71`. The old branch holds a commit of the row Packs without its `Raises:` line, which would stop a train (`k1-packs.md` on `claude/files-step-packs-b`).
+
 By k1, on `train/1` `756475cee`. Moves only. No stored file, address or table changes. Entering `dev` is the founder's choice (session 5).
 
 | From | To | Lines |
@@ -31,7 +33,7 @@ In pairs: the row 3,282 -> 1,886 lines, 27 -> 12 doors, 26 calls; the kernel 42,
 
 ## On `train/3`
 
-This branch holds `claude/files-step-packs` `0053dc994` (`train/3` `517e2ecf4` with the row Packs) and the files service on top. The first part (the disk and the pictures) is in `train/3` already.
+This branch holds `claude/files-step-packs-b` `784b835a6` (`train/3` `517e2ecf4` with the row Packs) and the files service on top. The first part (the disk and the pictures) is in `train/3` already.
 
 **The guard for SQL that writes outside the kernel** (new in `train/3`) would have gone from 188 to 204. By `F`'s rule and 5's word the service's SQL now stands in one folder, `crates/files/src/store/`, all thirty texts, letter for letter the same: **188 stays, and 16 stand beside it with a guard of their own**, named one by one in `docs/architecture/files-writes.md`. Planted, each found: a seventeenth, another table, one without a reason, SQL beside the folder.
 
