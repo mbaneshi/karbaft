@@ -28,3 +28,21 @@ So about 860 lines are to be **counted elsewhere, by name**, and about 700 can g
 1. For `F`: `Who::Either`, or is a customer's use of these routes to get addresses of its own while no app outside uses them? I have not checked who does.
 2. For `F`: may `karb-files` go on naming the wallet, as the exception by name?
 3. For 5: step 1 alone now, and 2 to 4 after batch 10?
+
+## What stops step 2 (1 January 2027), for `F`
+
+`F` said: when `karb-files` becomes a shared program its kernel names are replaced, and if one has no replacement, write it down and stop. By reading, nothing tried:
+
+| Name | Instead | |
+|---|---|---|
+| `policy` | `ctx.actor.can(..)` | can go now |
+| `clock`, `ctx`, `auth`, `ids` | what `core::sdk` gives of them; the made-up context of a share link goes when its address has a real one | can go; I have not checked each one is there |
+| `end_user::get` | a named read of the account | none exists that says only "still there" |
+| `storage::*`, `capability::files`, `capability::Picture` | nothing: this is the contract the crate fulfils, and it stays in the kernel | **no replacement** |
+| `db::begin_write_in` | `db.write` | **not for five writes.** `Tx::commit` refuses a change without an event, and these log none: a start, a small file's row, the spending of a share link, the sizes of a picture, the sweep. Only a whole side table can be declared unlogged. An event for each is new lines in a log that is never erased, one for every download of a shared link |
+| `eventlog` | `Tx::audit_values` | **not for `storage.uploaded`:** it logs the file's `content_type`, a text the uploader declares, and that is refused as free text. Without it the stored event changes its shape |
+| the pool | `Db` | `Storage` is built before the modules, since they are lent it (`db.files()`); a `Db` exists only after. Solvable, not nice |
+
+**My proposal:** `karb-files` becomes a shared program with its exceptions by name, as the wallet is one: the contract, `begin_write_in` and `eventlog`, each a count that only falls. The others go in the same step. Nothing stored changes, and no table and no event is new.
+
+**One question beside it:** the preview is kept by the browser for five minutes today (`private, max-age=300`). `F` wrote "not at all" for it. The Files screen would then ask for every small picture again at each look. As today, or not at all?
