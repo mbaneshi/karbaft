@@ -15,6 +15,8 @@ pub(crate) mod command_error;
 pub mod command_tools;
 pub mod config;
 pub mod ctx;
+pub mod customer;
+mod customer_checks;
 mod customer_records;
 pub mod db;
 pub mod definition;

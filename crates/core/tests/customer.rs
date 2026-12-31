@@ -32,6 +32,7 @@ enum State {
 
 impl Entity for Matter {
     const AUDIT_VALUES: &'static [&'static str] = &["state"];
+    const RETENTION_DAYS: Option<u32> = Some(3650);
     const TYPE: &'static str = "matter";
     const LABEL: &'static str = "درخواست";
     const LABEL_PLURAL: &'static str = "درخواست‌ها";
@@ -107,6 +108,7 @@ async fn build(
 async fn site() -> Site {
     let out = Arc::new(Mutex::new(None));
     let (registry, commands, pool, dir) = build(Box::new(Rec(out.clone()))).await.unwrap();
+    registry.check_customers().unwrap();
     let db = out.lock().unwrap().take().unwrap();
     Site {
         _dir: dir,
@@ -332,16 +334,31 @@ bad!(GivesUnknown, &["nope"], &[], "who");
 bad!(NoSuchField, &["title"], &[], "nope");
 bad!(FromAForm, &["title"], &["who"], "who");
 
-#[test]
-fn a_declaration_that_does_not_fit_stops_the_start() {
-    use karb_core::entity::EntityDef;
-    for of in [
-        EntityDef::of::<GivesNothing> as fn(&str) -> EntityDef,
-        EntityDef::of::<GivesUnknown>,
-        EntityDef::of::<NoSuchField>,
-        EntityDef::of::<FromAForm>,
+struct One<E>(std::marker::PhantomData<E>);
+
+impl<E: Entity> Module for One<E> {
+    fn manifest(&self) -> &'static str {
+        MANIFEST
+    }
+    fn register(&self, m: &mut ModuleBuilder) {
+        m.entity::<E>();
+    }
+}
+
+async fn refusal<E: Entity>() -> String {
+    let (registry, ..) = build(Box::new(One::<E>(Default::default()))).await.unwrap();
+    registry.check_customers().unwrap_err().to_string()
+}
+
+#[tokio::test]
+async fn a_declaration_that_does_not_fit_stops_the_start() {
+    for (said, why) in [
+        (refusal::<GivesNothing>().await, "gives nothing"),
+        (refusal::<GivesUnknown>().await, "not in the schema"),
+        (refusal::<NoSuchField>().await, "not in the schema"),
+        (refusal::<FromAForm>().await, "a form may not set"),
     ] {
-        assert!(std::panic::catch_unwind(|| of("rec")).is_err());
+        assert!(said.contains(why), "{said}");
     }
 }
 
@@ -372,7 +389,8 @@ impl Module for Held {
 
 #[tokio::test]
 async fn a_record_another_type_points_at_stops_the_start() {
-    let refused = build(Box::new(Held)).await.map(|_| ()).unwrap_err();
+    let (registry, ..) = build(Box::new(Held)).await.unwrap();
+    let refused = registry.check_customers().unwrap_err();
     assert!(refused.to_string().contains("may not be held"), "{refused}");
 }
 
@@ -389,6 +407,7 @@ impl Entity for Loud {
     const LABEL_PLURAL: &'static str = "x";
     const TITLE_FIELD: &'static str = "title";
     const AUDIT_VALUES: &'static [&'static str] = &["title"];
+    const RETENTION_DAYS: Option<u32> = Some(30);
     const CUSTOMER: Option<Customer> = Some(Customer::GoesWith {
         field: "subject_id",
         gives: &["title"],
@@ -406,8 +425,59 @@ impl Module for Louds {
     }
 }
 
+/// The same with no age at which it goes.
+#[derive(Serialize, Deserialize, JsonSchema)]
+struct Kept {
+    title: String,
+    subject_id: Option<String>,
+}
+
+impl Entity for Kept {
+    const TYPE: &'static str = "kept";
+    const LABEL: &'static str = "x";
+    const LABEL_PLURAL: &'static str = "x";
+    const TITLE_FIELD: &'static str = "title";
+    const CUSTOMER: Option<Customer> = Some(Customer::GoesWith {
+        field: "subject_id",
+        gives: &["title"],
+    });
+}
+
+struct Keeps;
+
+impl Module for Keeps {
+    fn manifest(&self) -> &'static str {
+        "id = \"kept\"\nversion = \"0.1.0\"\nlabel = \"x\"\nkernel = \">=0.1\"\n"
+    }
+    fn register(&self, m: &mut ModuleBuilder) {
+        m.entity::<Kept>();
+    }
+}
+
 #[tokio::test]
-#[should_panic(expected = "is free text")]
-async fn a_customers_words_may_not_be_logged() {
-    let _ = build(Box::new(Louds)).await;
+async fn a_customers_words_may_not_be_logged_and_their_record_has_an_age() {
+    for (module, why) in [
+        (Box::new(Louds) as Box<dyn Module>, "may hold free text"),
+        (Box::new(Keeps), "needs RETENTION_DAYS"),
+    ] {
+        let (registry, ..) = build(module).await.unwrap();
+        let said = registry.check_customers().unwrap_err().to_string();
+        assert!(said.contains(why), "{said}");
+    }
+}
+
+/// The pass asks again on the write that erases: whoever came back while it
+/// was at another account is kept.
+#[tokio::test]
+async fn an_account_used_since_the_pass_began_is_kept() {
+    let s = site().await;
+    let long_ago = Utc::now() - Duration::days(400);
+    sign_in(&s.pool, "09120000001", long_ago).await;
+    sign_in(&s.pool, "09120000002", long_ago).await;
+    let comes_back = "CREATE TRIGGER comes_back AFTER DELETE ON end_user BEGIN
+        UPDATE end_user SET last_seen_at = '2999-01-01T00:00:00.000Z'; END";
+    sqlx::query(comes_back).execute(&s.pool).await.unwrap();
+    let defs = s.registry.customer_entities();
+    let swept = end_user::sweep(&s.pool, &defs, Utc::now()).await.unwrap();
+    assert_eq!(swept.accounts, 1);
 }

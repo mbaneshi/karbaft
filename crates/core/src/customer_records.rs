@@ -2,7 +2,8 @@
 //! the account's own transaction, exported with it, and swept daily.
 
 use crate::ctx::Ctx;
-use crate::entity::{Customer, EntityDef, delete_in};
+use crate::customer::Customer;
+use crate::entity::{EntityDef, delete_in};
 use serde_json::{Map, Value, json};
 use sqlx::{AssertSqlSafe, SqliteConnection, SqlitePool};
 use std::sync::Arc;
@@ -26,13 +27,12 @@ async fn rows(tx: &mut SqliteConnection, def: &EntityDef, subject: &str) -> sqlx
 
 /// Whether any record still belongs to `subject`.
 pub(crate) async fn holds(
-    pool: &SqlitePool,
+    conn: &mut SqliteConnection,
     defs: &[Arc<EntityDef>],
     subject: &str,
 ) -> anyhow::Result<bool> {
-    let mut conn = pool.acquire().await?;
     for def in defs {
-        if !rows(&mut conn, def, subject).await?.is_empty() {
+        if !rows(conn, def, subject).await?.is_empty() {
             return Ok(true);
         }
     }

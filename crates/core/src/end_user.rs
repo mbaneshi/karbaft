@@ -466,7 +466,7 @@ pub async fn export(
 /// phone, with one `end_user.<event>` (`erased` on request, `purged` by
 /// retention) naming the subject only. False when there was no account.
 ///
-/// Records of a type with [`crate::entity::Customer`] go in the same
+/// Records of a type with [`crate::customer::Customer`] go in the same
 /// transaction (`defs` names them). Other rows kept under this subject are
 /// their capability's to remove, by these two events.
 pub async fn erase(
@@ -478,6 +478,22 @@ pub async fn erase(
     cause: Option<&str>,
     event_name: &str,
 ) -> anyhow::Result<bool> {
+    erase_unless(pool, defs, subject_id, by, now, cause, event_name, None).await
+}
+
+/// [`erase`]; with `idle`, only while the account is still unused since then
+/// and owns nothing, asked on the write that erases it.
+#[allow(clippy::too_many_arguments)]
+async fn erase_unless(
+    pool: &SqlitePool,
+    defs: &[Arc<EntityDef>],
+    subject_id: &str,
+    by: &Actor,
+    now: DateTime<Utc>,
+    cause: Option<&str>,
+    event_name: &str,
+    idle: Option<DateTime<Utc>>,
+) -> anyhow::Result<bool> {
     let mut tx = crate::db::begin_write_in(pool).await?;
     let phone: Option<String> = sqlx::query_scalar("SELECT phone FROM end_user WHERE id = ?")
         .bind(subject_id)
@@ -486,6 +502,20 @@ pub async fn erase(
     let Some(phone) = phone else {
         return Ok(false);
     };
+    if let Some(since) = idle {
+        let still: Option<i64> = sqlx::query_scalar(
+            "SELECT 1 FROM end_user WHERE id = ? AND last_seen_at < ? AND id NOT IN
+              (SELECT subject_id FROM storage_object WHERE state = 'ready')",
+        )
+        .bind(subject_id)
+        .bind(to_db(since))
+        .fetch_optional(&mut *tx)
+        .await?;
+        // An open matter waits for its own retention, then the account goes.
+        if still.is_none() || crate::customer_records::holds(&mut tx, defs, subject_id).await? {
+            return Ok(false);
+        }
+    }
     let records = ctx(by, now, cause);
     crate::customer_records::erase_in(&mut tx, &records, defs, subject_id, event_name).await?;
     sqlx::query("DELETE FROM end_user_code WHERE phone = ?")
@@ -538,19 +568,18 @@ pub async fn sweep(
             .bind(to_db(now - Duration::days(INACTIVE_DAYS)))
             .fetch_all(pool)
             .await?;
+    let since = now - Duration::days(INACTIVE_DAYS);
     for id in stale {
-        // An open matter waits for its own retention, then the account goes.
-        if crate::customer_records::holds(pool, defs, &id).await? {
-            continue;
-        }
-        if erase(
+        let (by, why) = (Actor::system(), Some("retention"));
+        if erase_unless(
             pool,
             defs,
             &id,
-            &Actor::system(),
+            &by,
             now,
-            Some("retention"),
+            why,
             "end_user.purged",
+            Some(since),
         )
         .await?
         {

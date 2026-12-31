@@ -3,15 +3,14 @@
 
 mod agent_read;
 pub mod commands;
-mod customer;
 pub mod partial;
 
 pub use agent_read::MAX_FIND;
 pub use commands::crud_commands;
-pub use customer::Customer;
 
 use crate::command::{CommandError, FieldErrors};
 use crate::ctx::Ctx;
+use crate::customer::Customer;
 use crate::eventlog::{self, NewEvent};
 use crate::events::{Bus, Event};
 use crate::record_hook::RecordHook;
@@ -341,8 +340,10 @@ impl EntityDef {
                 target_table: String::new(),
             })
             .collect();
-        if let Some(c) = E::CUSTOMER {
-            customer::check(E::TYPE, &schema, c, E::INTAKE_FIELDS, E::AUDIT_VALUES);
+        if let Some(Customer::GoesWith { field, .. }) = E::CUSTOMER {
+            // Named in the index's SQL.
+            let ok = is_identifier(field);
+            assert!(ok, "{}: CUSTOMER field {field:?}", E::TYPE);
         }
         EntityDef {
             module: module.to_owned(),

@@ -3,9 +3,10 @@
 //! (`{"before": .., "after": ..}`); intake and erase offer none. `before`
 //! is the stored row and is shown only to a caller who may read the type.
 
-use super::{Customer, EntityDef, EntityStore};
+use super::{EntityDef, EntityStore};
 use crate::command::{Autonomy, Caller, CommandError, ErasedCommand, FieldErrors};
 use crate::ctx::Ctx;
+use crate::customer::Customer;
 use async_trait::async_trait;
 use serde::Deserialize;
 use serde_json::{Value, json};
