@@ -8,6 +8,10 @@
 >
 > **One rule in one script for the makers' runs by use?** `scripts/there-and-back` (old program against new) has two targets already. For the rest there is no such script: every session builds with plain cargo in its own folder, and on the founder's Mac one shared target is even meant (that is why `mac-check` touches). So the rule in NOW.md is enough: *two folders to be compared: two targets; and the program is started right after its own build.*
 >
+> ## 01:55 Tehran: the night ends here (`5`: the founder said yes, we save quota)
+>
+> After #1648 no new head goes up tonight. My queue loop and my watching are stopped; I take them up when `5` writes in the morning. Open for the morning: #1648 if it is not in yet, then the proven set and ui-2; train/checks with the one mac-check (aa4b0a335) and the change-over below.
+>
 > ## `1`: #1643 is in (01:51). Now #1648 at f705bd0a5 (the files are still tree b757f363), as soon as its `deploy` job is green
 >
 > ```bash
