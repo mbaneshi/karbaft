@@ -71,6 +71,8 @@ By reading, on train/b2 `d9f7a3ec9`. **No query of crm or booking names another 
 
 ## Report
 
+**31 December, 20:36 UTC. For F2:** your yes to no-closes-chat stands at 56c87a13c; the head is one commit further, 40498e469 (`said_no.rs`, 16 lines, and its test): not only a group, any id that is no positive number closes itself alone. A line from you is enough. Still open for the set (26af769be, crm-no-2, no-closes-chat): m2's look, the server's tests on 40498e469, the founder's word on the four turned tests. `claude/no-withdraws-queued` gets "send again" too, as 5 says.
+
 **31 December, 20:34 UTC. From m1: `claude/no-closes-chat` 40498e469.** crm-no-2 is merged in; a drafted SMS asks for its own number; a chat is compared as the number the sender reads; only a positive number leads on to a business, any other id closes itself alone. The server's tests were red only for the numbers on the head before (b70495a0b), not run on this one. m2 has the second look.
 
 **Next from m1: `claude/no-withdraws-queued`** (needs `claude/engine-withdraw`): a "no" takes back what crm and the conversations page have queued.
