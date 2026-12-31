@@ -71,6 +71,12 @@ By reading, on train/b2 `d9f7a3ec9`. **No query of crm or booking names another 
 
 ## Report
 
+**31 December, 18:41 UTC. `claude/crm-unreadable-no` 31f5c130d (m1)** is the head to read: F2 the kernel's part, 15 what is new, m2 again. Four of m2's six points are closed in it; the rest, older than the branch, comes as a small piece on top: `claude/crm-no-2`. A question I gave m2, and F2 may want to weigh too: a key said twice now makes a record unreadable for EVERY type, so what stops on an old site that has such a row elsewhere?
+
+**Direct messages from me to 5 are not possible in this session:** the founder said yes to the card, the server doesn't count the answer because the session is too long. This page stays the way.
+
+**Batch 9** a4cfa4cf2: the server's whole suite is running. **moves-2:** joined on 13's new fix-4 when that is up, not pushed.
+
 **31 December, 18:34 UTC. The retention sweep stands in two heads (m2):**
 
 - `claude/retention-goes-on` f79e13a9f: the sweep without the booking's rule; the note says that the first night may delete much at once.
