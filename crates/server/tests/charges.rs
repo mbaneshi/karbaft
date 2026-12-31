@@ -62,3 +62,54 @@ async fn a_second_lease_on_a_unit_is_refused_on_its_field() {
     assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{got}");
     assert!(got.to_string().contains("/from"), "{got}");
 }
+
+/// The owner hears of tenants the clean-up had to leave: by count alone, on
+/// Saturdays, until a round leaves none.
+#[tokio::test]
+async fn a_tenant_left_behind_is_said_on_saturdays() {
+    let dir = tempfile::tempdir().unwrap();
+    let (_app, state) = build_app(Config::minimal(dir.path())).await.unwrap();
+    let on = json!({"module": "charges", "enabled": true});
+    // Long due: one that goes, one that holds no object, one refused.
+    let rows = [
+        ("a", r#"{"name":"مستأجر نمونه"}"#),
+        ("b", "null"),
+        ("c", r#"{"name":"مستأجر نمونه","until":5}"#),
+    ];
+    let run = async |command: &str, input: Value| {
+        let actor = karb_core::auth::Actor::job(&[
+            "modules:write",
+            "charges_tenant:system",
+            "charges_tenant:write",
+        ]);
+        let ctx = karb_core::ctx::Ctx::system(actor);
+        state.commands.run(&ctx, command, input).await.unwrap()
+    };
+    run("modules.set_enabled", on).await;
+    for (id, data) in rows {
+        sqlx::query(
+            "INSERT INTO charges_charges_tenant
+                 (id, version, data, search_key, created_at, updated_at)
+             VALUES (?1, 1, ?2, '', '2020-01-01T00:00:00.000Z', '2020-01-01T00:00:00.000Z')",
+        )
+        .bind(id)
+        .bind(data)
+        .execute(&state.pool)
+        .await
+        .unwrap();
+    }
+    let counted = state.modules.waiting_counts();
+    let (_, charges) = counted.iter().find(|(m, _)| m == "charges").unwrap();
+    let said = async |day: &str| charges.counts(day).await.unwrap()[0].count;
+    // 2027-01-02 is a Saturday.
+    assert_eq!(said("2027-01-02").await, 0, "no round yet");
+    run("charges.retention", json!({})).await;
+    assert_eq!(said("2027-01-02").await, 2);
+    assert_eq!(said("2027-01-03").await, 0);
+    sqlx::query("DELETE FROM charges_charges_tenant WHERE id <> 'a'")
+        .execute(&state.pool)
+        .await
+        .unwrap();
+    run("charges.retention", json!({})).await;
+    assert_eq!(said("2027-01-02").await, 0);
+}

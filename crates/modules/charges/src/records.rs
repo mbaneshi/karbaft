@@ -4,8 +4,8 @@
 use crate::book;
 use crate::{other, person, refused};
 use karb_core::sdk::{
-    ActorKind, Audit, Autonomy, Command, CommandError, Ctx, Db, Entity, JobDecl, Lane,
-    SqliteConnection, Value, anyhow, async_trait, sqlx,
+    ActorKind, Audit, Autonomy, Column, Command, CommandError, Ctx, Db, Entity, JobDecl, Lane,
+    SideTable, SqliteConnection, Value, anyhow, async_trait, sqlx,
 };
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -344,6 +344,10 @@ async fn blank(
         return Err(CommandError::EntityNotFound);
     };
     let mut data: Value = serde_json::from_str(&data).map_err(anyhow::Error::from)?;
+    // Data that is no object holds no name to put the word in.
+    if !data.is_object() {
+        return Err(anyhow::anyhow!("tenant.unreadable").into());
+    }
     data["name"] = Value::from(ERASED);
     data["phone"] = Value::Null;
     tx.update(ctx, Tenant::TYPE, id, data, version).await?;
@@ -447,6 +451,13 @@ impl Command for Retention {
                 }
             }
         }
+        // Kept for the owner's morning line, before the job may fail.
+        let (table, values) = (left_table(), [("count", Value::from(left))]);
+        let mut tx = self.db.write(Self::NAME).await?;
+        if !tx.add_row(&table, TENANTS, &values).await? {
+            tx.set_row(&table, TENANTS, &values).await?;
+        }
+        tx.commit().await?;
         // Not one went: that is no odd record, the job failed.
         if done == 0 && left > 0 {
             let failed = anyhow::anyhow!("no tenant could be blanked; left out: {left}");
@@ -469,7 +480,8 @@ async fn due(
     sqlx::query_scalar(
         "SELECT t.id FROM charges_charges_tenant t
          LEFT JOIN charges_charges_lease l ON json_extract(l.data, '$.tenant') = t.id
-         WHERE json_extract(t.data, '$.name') <> ?2 AND (?3 IS NULL OR t.id = ?3)
+         WHERE (json_type(t.data) <> 'object' OR json_extract(t.data, '$.name') <> ?2)
+           AND (?3 IS NULL OR t.id = ?3)
          GROUP BY t.id
          HAVING MAX(CASE
                    WHEN l.id IS NULL THEN
@@ -486,6 +498,18 @@ async fn due(
     .fetch_all(tx.conn())
     .await
     .map_err(other)
+}
+
+/// The key of the tenants' row in [`left_table`].
+pub(crate) const TENANTS: &str = "tenants";
+
+/// What the last clean-up had to leave, for the morning line.
+pub(crate) fn left_table() -> SideTable {
+    SideTable::new("charges_left_behind")
+        .key("what", Column::Id)
+        .required("count", Column::Number)
+        .kept_for_ever("one row, the last round's count")
+        .unlogged("a count the daily clean-up writes anew")
 }
 
 pub(crate) fn retention_job() -> JobDecl {

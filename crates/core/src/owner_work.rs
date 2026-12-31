@@ -12,6 +12,7 @@
 
 use crate::inbox_item::InboxSource;
 use async_trait::async_trait;
+use chrono::Datelike;
 use std::sync::Arc;
 
 /// What waits for a person in one module, through one door
@@ -72,6 +73,34 @@ pub struct WaitingCount {
     /// The right a person needs to be told the line, one of
     /// [`WaitingCounts::rights`].
     pub read: &'static str,
+}
+
+impl WaitingCount {
+    /// The line for records that a clean-up of personal data had to leave.
+    /// The owner hears of them on Saturdays, the week's first day, until they
+    /// are mended; on another day the count is zero, which the brief does not
+    /// say. One rule for every such clean-up.
+    pub fn left_behind(
+        day: &str,
+        count: i64,
+        noun: &'static str,
+        href: &'static str,
+        read: &'static str,
+    ) -> WaitingCount {
+        let day = day.parse::<chrono::NaiveDate>();
+        let saturday = day.is_ok_and(|d| d.weekday() == chrono::Weekday::Sat);
+        WaitingCount {
+            count: if saturday { count } else { 0 },
+            late: 0,
+            oldest: None,
+            noun,
+            short: noun,
+            late_word: "",
+            optional: false,
+            href,
+            read,
+        }
+    }
 }
 
 #[async_trait]
