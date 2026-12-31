@@ -1846,6 +1846,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "karb-brand"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "karb-theme",
+ "serde",
+ "tempfile",
+ "toml",
+ "tracing",
+]
+
+[[package]]
 name = "karb-contract"
 version = "0.1.0"
 dependencies = [
@@ -2445,6 +2457,7 @@ dependencies = [
  "http-body-util",
  "image",
  "karb-agent",
+ "karb-brand",
  "karb-contract",
  "karb-core",
  "karb-daftar",

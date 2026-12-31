@@ -21,7 +21,7 @@ const SHIPPED: [&str; 6] = [
 const PATHS: [&str; 3] = [
     // The built-in brand's own reader and its app manifest, which a site with
     // another brand is never sent.
-    "crates/server/src/brand.rs",
+    "crates/brand/src/lib.rs",
     "web/dashboard/static/manifest.webmanifest",
     // How to write a release note: not shown to anyone.
     "docs/releases/README.md",
