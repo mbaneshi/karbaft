@@ -10,7 +10,6 @@
 //! D7: a contact who said stop gets nothing, whatever the window; lifting
 //! it is the CRM contact form's business.
 
-use crate::guard;
 use crate::records::Thread;
 use crate::send::{
     SendOutput, author, chat_started, crm_on, no_contact, too_long, update, write_out,
@@ -110,7 +109,6 @@ impl Command for Reply {
         if outbox_id.is_some() {
             reopen(&mut tx, ctx, &i.thread_id).await?;
         }
-        guard::check_consumed(tx.conn()).await?;
         tx.commit().await?;
         Ok(SendOutput {
             thread_id: Some(i.thread_id),

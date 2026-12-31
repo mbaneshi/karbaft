@@ -15,7 +15,6 @@
     "crates/modules/appointments/src/hours.rs": 1,
     "crates/modules/appointments/src/messages.rs": 1,
     "crates/modules/appointments/src/occupancy.rs": 1,
-    "crates/modules/channels/src/guard.rs": 3,
     "crates/modules/channels/src/send.rs": 1,
     "crates/modules/channels/src/views.rs": 1,
     "crates/modules/charges/src/book.rs": 8,
