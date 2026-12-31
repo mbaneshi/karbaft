@@ -15,7 +15,7 @@
 //! `ModuleBuilder::command_with(|db| MyCommand { db })`.
 
 use crate::auth::ActorKind;
-use crate::capability::Capabilities;
+use crate::capability::{Capabilities, files::Files};
 use crate::clock::{Clock, is_db_time, to_db};
 use crate::command::{CommandError, ErasedCommand};
 use crate::ctx::Ctx;
@@ -101,6 +101,12 @@ impl Db {
     /// Whether the site has `name`, in the words of a manifest's `requires`.
     pub fn has(&self, name: &str) -> bool {
         self.inner.caps.has(name)
+    }
+
+    /// The site's files, to keep one or read a public picture.
+    pub fn files(&self) -> Result<Files, CommandError> {
+        let missing = || CommandError::CapabilityMissing("files".into());
+        self.inner.caps.files().ok_or_else(missing)
     }
 
     /// The agent's door, for a command that must know what it would offer.

@@ -31,7 +31,7 @@ use chrono::{DateTime, Utc};
 use karb_core::config::Config;
 use karb_core::wallet::PriceList;
 use karb_files::{
-    Backend, BlobError, Limits, MemberTurns, Storage, StorageError, content, read_body,
+    Backend, FilesRefused, Limits, MemberTurns, Storage, StorageError, content, read_body,
 };
 pub use karb_files::{BodyError, MemberLimits, MemberTurn, UploadTimeouts};
 use karb_provider_disk::{LocalDisk, signing_secret};
@@ -105,15 +105,8 @@ impl Files {
         incoming: u64,
         now: DateTime<Utc>,
     ) -> Result<(), Problem> {
-        let room = self.storage.has_room(cap, incoming, now).await;
-        if !room.map_err(|e| Problem::internal(&e.into()))? {
-            return Err(Problem::new(
-                StatusCode::INSUFFICIENT_STORAGE,
-                "storage.site_full",
-                "this site has no room for more files; free some space or ask the owner",
-            ));
-        }
-        Ok(())
+        let room = self.storage.ask_room(cap, incoming, now).await;
+        room.map_err(said)
     }
 
     /// Replaces the upload body timeouts (tests use short ones).
@@ -255,46 +248,13 @@ pub fn body_problem(e: BodyError, max: u64) -> Problem {
 
 /// The problem a storage error answers with.
 pub fn problem(e: StorageError) -> Problem {
-    use StorageError as E;
-    match e {
-        E::NotFound | E::Blob(BlobError::NotFound) => {
-            Problem::new(StatusCode::NOT_FOUND, "storage.not_found", "file not found")
-        }
-        E::Forbidden => Problem::forbidden(),
-        E::QuotaExceeded { needed, available } => Problem::new(
-            StatusCode::CONFLICT,
-            "storage.quota_exceeded",
-            format!("the quota is full: needed {needed} bytes, {available} available"),
-        ),
-        E::TooLarge { max } => Problem::new(
-            StatusCode::PAYLOAD_TOO_LARGE,
-            "storage.too_large",
-            format!("the file is larger than {max} bytes"),
-        ),
-        E::Invalid(m) => Problem::new(StatusCode::UNPROCESSABLE_ENTITY, "storage.invalid", m),
-        E::Blob(BlobError::Invalid(m)) => {
-            Problem::new(StatusCode::UNPROCESSABLE_ENTITY, "storage.invalid", m)
-        }
-        E::LinkGone => Problem::new(
-            StatusCode::GONE,
-            "storage.link_gone",
-            "the link has expired or been used up",
-        ),
-        E::InsufficientFunds => Problem::new(
-            StatusCode::PAYMENT_REQUIRED,
-            "wallet.insufficient_funds",
-            "the wallet cannot cover this",
-        ),
-        E::Blob(BlobError::Unavailable(m)) => {
-            tracing::warn!(error = %m, "blob store unavailable");
-            Problem::new(
-                StatusCode::BAD_GATEWAY,
-                "storage.unavailable",
-                "file storage is unavailable; try again shortly",
-            )
-        }
-        E::Blob(BlobError::Other(e)) | E::Other(e) => Problem::internal(&e),
-    }
+    said(e.into())
+}
+
+fn said(e: FilesRefused) -> Problem {
+    let status = StatusCode::from_u16(e.status);
+    let status = status.unwrap_or(StatusCode::INTERNAL_SERVER_ERROR);
+    Problem::new(status, e.code, e.text)
 }
 
 pub fn public_routes() -> Router<AppState> {
