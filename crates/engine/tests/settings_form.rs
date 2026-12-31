@@ -13,13 +13,14 @@ use karb_core::site::ChromeSettings;
 use karb_core::site::theme::{BrandPreset, ThemeSettings};
 use karb_engine::agent::brain::Brain;
 use karb_pages::settings::layout::LayoutSettings;
+use karb_pages::settings::theme::ThemeGroup;
 use serde_json::{Map, Value, json};
 use std::path::PathBuf;
 
 fn registry() -> Registry {
     let mut r = Registry::new();
     r.register::<SiteSettings>();
-    r.register::<ThemeSettings>();
+    r.register::<ThemeGroup>();
     r.register::<ChromeSettings>();
     r.register::<LayoutSettings>();
     r.register::<Brain>();

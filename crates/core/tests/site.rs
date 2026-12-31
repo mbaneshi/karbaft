@@ -9,6 +9,7 @@ use karb_core::settings::commands::UpdateSettings;
 use karb_core::settings::{Registry, SettingsStore};
 use karb_core::site::theme::ThemeSettings;
 use karb_core::site::{SiteModule, builtin_blocks};
+use karb_pages::settings::theme::ThemeGroup;
 use serde_json::{Value, json};
 use std::sync::Arc;
 
@@ -29,7 +30,7 @@ async fn setup() -> T {
         .unwrap();
     let mut commands = Commands::new(Arc::new(RolePolicy));
     let mut settings = Registry::new();
-    settings.register::<ThemeSettings>();
+    settings.register::<ThemeGroup>();
     ModuleRegistry::build(
         vec![Box::new(SiteModule)],
         vec![],
@@ -329,7 +330,7 @@ async fn theme_rejects_bad_color() {
         )
         .await
         .unwrap();
-    let got: ThemeSettings = store.get_typed().await.unwrap();
+    let got = store.get_typed::<ThemeGroup>().await.unwrap().0;
     assert_eq!(got.primary, "#445566");
     assert_eq!(got.roundness, karb_theme::Roundness::Sharp);
 }

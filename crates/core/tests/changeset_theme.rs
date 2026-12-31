@@ -15,6 +15,7 @@ use karb_core::settings::commands::UpdateSettings;
 use karb_core::settings::{Registry, SettingsStore};
 use karb_core::site::SiteModule;
 use karb_core::site::theme::ThemeSettings;
+use karb_pages::settings::theme::ThemeGroup;
 use serde_json::{Value, json};
 use std::sync::Arc;
 
@@ -37,7 +38,7 @@ async fn setup() -> T {
         .unwrap();
     let mut commands = Commands::new(Arc::new(RolePolicy));
     let mut registry = Registry::new();
-    registry.register::<ThemeSettings>();
+    registry.register::<ThemeGroup>();
     let modules = ModuleRegistry::build(
         vec![Box::new(SiteModule)],
         vec![],
@@ -108,7 +109,7 @@ async fn a_theme_draft_is_simulated_previewed_and_applied() {
     assert_eq!(view.settings[0].before["preset"], "orosi");
     assert!(!view.stale);
     // Live is unchanged until approval.
-    let live: ThemeSettings = t.store.get_typed().await.unwrap();
+    let live = t.store.get_typed::<ThemeGroup>().await.unwrap().0;
     assert_eq!(live.preset, karb_core::site::theme::BrandPreset::Orosi);
 
     let out = t
@@ -117,7 +118,7 @@ async fn a_theme_draft_is_simulated_previewed_and_applied() {
         .await
         .unwrap();
     assert_eq!(out["status"], "applied");
-    let live: ThemeSettings = t.store.get_typed().await.unwrap();
+    let live = t.store.get_typed::<ThemeGroup>().await.unwrap().0;
     assert_eq!(live.primary, "#2E7D32");
 }
 
@@ -261,7 +262,7 @@ async fn a_failing_second_op_leaves_nothing_applied() {
         data["doc"]["sections"][0]["blocks"][0]["props"]["title"],
         "سلام"
     );
-    let live: ThemeSettings = t.store.get_typed().await.unwrap();
+    let live = t.store.get_typed::<ThemeGroup>().await.unwrap().0;
     assert_eq!(live.preset, karb_core::site::theme::BrandPreset::Orosi);
     // Still proposed, so a person with both permissions can approve it.
     let status: String = sqlx::query_scalar("SELECT status FROM changeset WHERE id = ?")
@@ -299,7 +300,7 @@ async fn a_failing_second_op_leaves_nothing_applied() {
         .await
         .unwrap();
     assert_eq!(out["status"], "applied");
-    let live: ThemeSettings = t.store.get_typed().await.unwrap();
+    let live = t.store.get_typed::<ThemeGroup>().await.unwrap().0;
     assert_eq!(live.primary, "#2E7D32");
     let caused: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM event_log WHERE cause = ?")
         .bind(format!("changeset:{id}"))

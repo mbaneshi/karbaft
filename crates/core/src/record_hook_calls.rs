@@ -24,10 +24,10 @@ async fn stored<G: SettingsGroup>(conn: &mut sqlx::SqliteConnection) -> anyhow::
 }
 
 impl Read {
-    /// The module's own settings group. A broken row fails only this call.
+    /// A settings group the module declares. A broken row fails only this call.
     pub async fn settings<G: SettingsGroup>(&mut self) -> Result<G, CommandError> {
-        let module = self.hand.1.as_ref().map_or("", |door| door.1.as_str());
-        if !crate::site_facts::group_is_of(module, G::GROUP) {
+        if !self.hand.0.3.contains(&G::GROUP) {
+            let module = self.hand.1.as_ref().map_or("", |door| door.1.as_str());
             let e = anyhow::anyhow!("{} is not a settings group of {module:?}", G::GROUP);
             return Err(e.into());
         }

@@ -1,6 +1,5 @@
 //! The public site: pages, blog, theme static files, form submissions.
 
-use crate::header_ui::HeaderSettings;
 use crate::phone_ui::PhoneSettings;
 use crate::style::StyleUse;
 use crate::{
@@ -232,15 +231,15 @@ pub(crate) fn server_error(state: &AppState, what: &str, e: &dyn std::fmt::Displ
         .into_response()
 }
 
-async fn theme(state: &AppState) -> ThemeSettings {
-    state
-        .settings
-        .get_typed::<ThemeSettings>()
-        .await
-        .unwrap_or_else(|e| {
-            tracing::warn!(error = %e, "theme settings unreadable; using defaults");
-            ThemeSettings::default()
-        })
+/// The stored theme and whether the header stays, asked once a page in one snapshot.
+async fn look(state: &AppState) -> karb_public::Look {
+    match state.modules.read("public", &state.read_pool).await {
+        Ok(mut read) => karb_public::look(&mut read).await,
+        Err(e) => {
+            tracing::warn!(error = ?e, "the look could not be read; using defaults");
+            karb_public::Look::default()
+        }
+    }
 }
 
 /// The template context every page gets: the site, and the theme as its
@@ -274,6 +273,20 @@ pub(crate) async fn base_ctx_drafts(
 pub(crate) async fn base_ctx_in(
     state: &AppState,
     draft: Option<&ThemeSettings>,
+    site_draft: Option<&SiteSettings>,
+    pl: &PageLang,
+) -> (Value, Value) {
+    let mut seen = look(state).await;
+    if let Some(t) = draft {
+        seen.theme = t.clone();
+    }
+    base_ctx_of(state, &seen, site_draft, pl).await
+}
+
+/// [`base_ctx_in`] with the look already in hand.
+async fn base_ctx_of(
+    state: &AppState,
+    seen: &karb_public::Look,
     site_draft: Option<&SiteSettings>,
     pl: &PageLang,
 ) -> (Value, Value) {
@@ -366,15 +379,7 @@ pub(crate) async fn base_ctx_in(
             tracing::warn!(error = %e, "phone settings unreadable; the features stay off");
             PhoneSettings::default()
         });
-    let stay = state
-        .settings
-        .get_typed::<HeaderSettings>()
-        .await
-        .unwrap_or_else(|e| {
-            tracing::warn!(error = %e, "header settings unreadable; the header scrolls away");
-            HeaderSettings::default()
-        })
-        .stay;
+    let stay = seen.stay;
     let (header, footer) = render_chrome(
         state,
         (phone.fold_menu, stay),
@@ -396,11 +401,8 @@ pub(crate) async fn base_ctx_in(
         footer => footer,
         ..site_info
     };
-    let theme = match draft {
-        Some(t) => t.clone(),
-        None => theme(state).await,
-    };
-    let css = crate::tokens::site_css(&theme);
+    let theme = &seen.theme;
+    let css = crate::tokens::site_css(theme);
     // Every scale value is a checked `Css` (no `;`, braces, quotes or `<`),
     // so it is safe inside a `<style>`.
     let scales = theme.scales();
@@ -1297,10 +1299,11 @@ pub(crate) async fn render_page_in(
             })
         })
         .collect();
-    let resolved = match theme {
-        Some(t) => t.clone(),
-        None => self::theme(state).await,
-    };
+    let mut seen = look(state).await;
+    if let Some(t) = theme {
+        seen.theme = t.clone();
+    }
+    let resolved = &seen.theme;
     // Only the style this page uses, sized by the site's own scales; then
     // the scheme of each palette step the page names.
     surfaces.extend(page.doc.blocks().filter_map(|b| b.style?.surface));
@@ -1340,9 +1343,9 @@ pub(crate) async fn render_page_in(
             .map(Surface::Tone),
     );
     let mut page_css = crate::style::node_css(&resolved.scales(), &uses);
-    page_css += &crate::style::schemes_css(&resolved, &surfaces);
+    page_css += &crate::style::schemes_css(resolved, &surfaces);
     page_css += &crate::style::joins_css(&resolved.scales(), &drawn);
-    let (site, theme) = base_ctx_in(state, Some(&resolved), site_draft, pl).await;
+    let (site, theme) = base_ctx_of(state, &seen, site_draft, pl).await;
     let page_css = Value::from_safe_string(page_css);
     match state.renderer.render(
         "page.html",

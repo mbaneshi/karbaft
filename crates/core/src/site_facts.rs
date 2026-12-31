@@ -121,9 +121,13 @@ pub async fn messages_go_out(conn: &mut SqliteConnection) -> anyhow::Result<bool
 }
 
 /// Stored names that are not their module's id: a live site's name never changes.
-const OLD_GROUPS: [(&str, &str); 1] = [("work", "task_rules")];
+const OLD_GROUPS: [(&str, &str); 3] = [
+    ("work", "task_rules"),
+    ("pages", "theme"),
+    ("pages", "header"),
+];
 
-/// Whether `group` is `module`'s to declare and read.
+/// Whether `group` is `module`'s to declare; what it declares, it reads.
 pub(crate) fn group_is_of(module: &str, group: &str) -> bool {
     let rest = group.strip_prefix(module);
     let own = !module.is_empty() && rest.is_some_and(|r| r.is_empty() || r.starts_with('_'));

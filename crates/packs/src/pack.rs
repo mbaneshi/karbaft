@@ -44,6 +44,7 @@ use karb_core::{
     settings::{SettingsGroup, languages::Languages, site::SiteSettings},
     site::{ChromeSettings, Page, Post, theme::ThemeSettings},
 };
+use karb_pages::settings::theme::ThemeGroup;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet};
@@ -431,7 +432,7 @@ fn will_enable(state: &Site, pack: &Pack, fresh: bool, module: &str) -> bool {
 async fn is_fresh(state: &Site) -> anyhow::Result<bool> {
     let (_, version) = state
         .settings
-        .get(ThemeSettings::GROUP)
+        .get(ThemeGroup::GROUP)
         .await
         .map_err(|e| anyhow!("reading theme settings: {e}"))?;
     Ok(version == 0)
@@ -1561,7 +1562,7 @@ pub async fn apply(
         }
     }
 
-    let group = ThemeSettings::GROUP;
+    let group = ThemeGroup::GROUP;
     let (_, version) = state
         .settings
         .get(group)

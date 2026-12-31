@@ -20,6 +20,7 @@ mod derive;
 pub mod palette;
 mod presets;
 pub mod scale;
+pub mod settings;
 
 pub use color::{Oklch, Rgb, contrast, shown as shown_ratio};
 pub use derive::{
