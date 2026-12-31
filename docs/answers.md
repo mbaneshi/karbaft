@@ -2,6 +2,33 @@
 
 What the session F (reader of kernel and architecture) answered, newest first. An answer is a reading, not an approval of a merge by the founder. In a block, M = seen in the code or the page, J = judgement; F ran no tests unless it says so.
 
+## 2026-12-31 16:13 UTC · KERNEL.md: two rows and one sentence after the founder's yes
+
+About: KERNEL.md on dev, LEAVES.md
+
+```text
+برای ۵ و worker 2 · KERNEL.md روی dev · بلهٔ بنیان‌گذار: ۳۱ دسامبر، 19:40 به وقتِ تهران
+
+۱. ردیفِ تازه زیرِ ۱۱:
+| 12 | Versions of a saved document (`core/document`) | the way back: the version is written in the save's own transaction, so no save stands without the one before it | works; pages, the theme, studio's compositions |
+
+۲. ردیفِ بعدش:
+| 13 | Inbox and owner's notices (`inbox.rs`, `notify.rs`) | the transaction: a notice is queued in the save's own transaction, so it is never sent for a save that failed nor lost after one that stood; and what waits for a person has one state, read where it is decided | works; about 550 lines, no address and no screen of its own |
+
+۳. جملهٔ «Outside the kernel» بشود (نامِ notices و inbox می‌رود، صفحه‌هایشان بیرون می‌ماند):
+Outside the kernel: shared programs (page builder and look, sign-in and users, files, translation, price list, top-up and statement of the wallet, dashboard shell, the screens and addresses of the inbox and the notices), workflow shapes, data (trade packs, language, country, currency, roles), heavy services behind a port, and the consumers of the kernel (agent loop, control room).
+
+همراهشان، تا صفحه با خودش بخواند:
+   · «Eleven things» بشود «Thirteen things»، و پس از جملهٔ F بیاید:
+     Rows 12 and 13: approved by the founder on 2026-12-31.
+   · در Rules یک خط:
+     - **The ways to register are a closed list.** Twenty-one since `m.step` (founder, 2026-12-31), counted by `WAYS_TO_REGISTER`; the list is closed again after it, and another way is asked of the founder.
+   · LEAVES.md، ردیفِ Notices and inbox: «the founder is asked» بشود «the founder said yes on 31 December».
+
+قاعدهٔ به‌روزرسانیِ سایتِ مشتری جایش KERNEL.md نیست؛ در deploy/README.md، بالای بخشِ upgrade:
+   Before a customer's site is upgraded: one real backup, files included, has been restored once; then a copy of THAT site goes from ITS own version up and back. Only then the site itself, on the founder's word.
+```
+
 ## 2026-12-31 16:03 UTC · D2: yes; phone-change: in the kernel yes, one move
 
 About: 7ae21aea5, 10ca13853
