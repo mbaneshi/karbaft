@@ -199,19 +199,22 @@ impl RunDue {
             for some in ids.chunks(step.at_once()) {
                 // A group that breaks goes back whole, and again one by one.
                 let whole = self.together(ctx, step, some).await?;
-                if let Ok(did) = whole {
-                    done += did;
-                    went += some.len();
-                    continue;
+                let mut each = Vec::new();
+                if whole.is_ok() || some.len() == 1 {
+                    each.push((some, whole));
+                } else {
+                    for id in some.chunks(1) {
+                        each.push((id, self.together(ctx, step, id).await?));
+                    }
                 }
-                for id in some {
-                    match self.together(ctx, step, std::slice::from_ref(id)).await? {
+                for (ids, went_or_why) in each {
+                    match went_or_why {
                         Ok(did) => {
                             done += did;
-                            went += 1;
+                            went += ids.len();
                         }
                         Err(reason) => {
-                            let booking = booking_of(id);
+                            let booking = booking_of(&ids[0]);
                             tracing::warn!(%booking, ?step, %reason, "left out of the hourly pass");
                             tally.skipped.insert(booking.to_owned());
                             left += 1;
