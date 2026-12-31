@@ -23,7 +23,7 @@
 use crate::direct;
 use crate::outreach::{APPROVE_PERMISSION, other, queued_body};
 use crate::payments::person;
-use crate::said_no::closed;
+use crate::said_no::{UNREADABLE, Unreadable, closed, unreadable};
 use crate::{Channel, load_settings};
 use karb_core::sdk::to_db;
 use karb_core::sdk::{
@@ -32,7 +32,7 @@ use karb_core::sdk::{
     normalize_ir_mobile, sqlx,
 };
 use schemars::JsonSchema;
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use std::future::Future;
 use std::pin::Pin;
 use std::sync::OnceLock;
@@ -151,6 +151,48 @@ struct Client {
 
 fn text(v: &Value, field: &str) -> String {
     v[field].as_str().unwrap_or_default().trim().to_owned()
+}
+
+/// What stops every notice, when something does: the rows nobody can read, how
+/// many messages wait for them and since when. A page says it, the inbox once.
+#[derive(Debug, Serialize)]
+pub(crate) struct Held {
+    why: &'static str,
+    pub waiting: i64,
+    pub since: Option<String>,
+    pub rows: Vec<Unreadable>,
+}
+
+pub(crate) async fn held(conn: &mut SqliteConnection) -> Result<Option<Held>, CommandError> {
+    let rows = unreadable(conn).await?;
+    if rows.is_empty() {
+        return Ok(None);
+    }
+    let (waiting, since) = sqlx::query_as(
+        "SELECT COUNT(*), MIN(n.created_at)
+         FROM crm_notice_to t JOIN crm_notice n ON n.id = t.notice_id
+         WHERE t.state = 'waiting'",
+    )
+    .fetch_one(conn)
+    .await
+    .map_err(other)?;
+    Ok(Some(Held {
+        why: UNREADABLE,
+        waiting,
+        since,
+        rows,
+    }))
+}
+
+/// Refuses while [`held`] says so.
+async fn nobody_held(conn: &mut SqliteConnection) -> Result<(), CommandError> {
+    match held(conn).await? {
+        None => Ok(()),
+        Some(_) => Err(CommandError::Invalid(FieldErrors::root(
+            UNREADABLE,
+            "a record that can't be read may hold a no; delete it first".to_owned(),
+        ))),
+    }
 }
 
 /// On the connection, one copy for the page and for the write that sends, so
@@ -327,6 +369,7 @@ impl Command for ClientList {
     async fn execute(&self, ctx: &Ctx, input: ClientsInput) -> Result<Value, CommandError> {
         person(ctx, Self::NAME)?;
         let mut read: Read = self.db.read().await?;
+        nobody_held(read.conn()).await?;
         let list: Vec<Value> = clients(read.conn(), input.kind)
             .await?
             .iter()
@@ -373,6 +416,7 @@ impl Command for Preview {
         person(ctx, Self::NAME)?;
         let body = checked(&input.body, &input.businesses)?;
         let mut read: Read = self.db.read().await?;
+        nobody_held(read.conn()).await?;
         let settings = load_settings(read.conn()).await?;
         let price = match input.sms_part_rial {
             Some(p) => Some(p),
@@ -448,6 +492,7 @@ impl Command for SendNotice {
             return Err(invalid("sms_part_rial", "قیمت درست نیست"));
         }
         let mut tx = self.db.write(Self::NAME).await?;
+        nobody_held(tx.conn()).await?;
         let before: Option<(String, String)> =
             sqlx::query_as("SELECT kind, body FROM crm_notice WHERE id = ?")
                 .bind(&input.key)
@@ -562,6 +607,15 @@ impl Command for Feed {
         .map_err(other)?;
         if waiting.is_empty() {
             return Ok(json!({"queued": 0}));
+        }
+        // Everybody waits: whose number that row closed, nobody knows.
+        if let Some(held) = held(tx.conn()).await? {
+            tracing::warn!(
+                rows = held.rows.len(),
+                waiting = held.waiting,
+                "notices wait"
+            );
+            return Ok(json!({"queued": 0, "held": held}));
         }
         let settings = load_settings(tx.conn()).await?;
         let service = clients(tx.conn(), Kind::Service).await?;
@@ -690,7 +744,9 @@ impl Command for Result_ {
             .map_err(anyhow::Error::from)?,
         };
         let rows: Vec<(String, String, String, Option<String>)> = sqlx::query_as(
-            "SELECT COALESCE(json_extract(b.data, '$.name'), ''), t.channel,
+            "SELECT CASE WHEN json_valid(b.data)
+                         THEN COALESCE(json_extract(b.data, '$.name'), '') ELSE '' END,
+                    t.channel,
                     CASE WHEN t.state = 'queued' THEN COALESCE(o.status, 'sent')
                          ELSE t.state END,
                     t.why
@@ -710,7 +766,8 @@ impl Command for Result_ {
                 json!({"name": name, "channel": channel, "state": state, "why": why})
             })
             .collect();
-        Ok(json!({ "key": key, "messages": rows }))
+        let held = held(read.conn()).await?;
+        Ok(json!({ "key": key, "messages": rows, "held": held }))
     }
 }
 

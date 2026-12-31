@@ -1,0 +1,260 @@
+//! A stored "no" that can't be read: everybody waits, the owner is told, and
+//! deleting the row lets the rest go. A "no" with an odd value is a "no".
+use karb_core::sdk::testkit::TestSite as Site;
+use karb_core::sdk::{Actor, ActorKind, Ctx, Value, json, sqlx};
+use karb_module_crm::Crm;
+
+async fn site() -> Site {
+    let s = Site::new(vec![Box::new(Crm)]).await;
+    let rules = json!({"optout_line": "لغو ۱۱", "quiet_from_hour": 21, "quiet_to_hour": 8});
+    s.run("crm.outreach.settings_set", rules).await.unwrap();
+    s
+}
+
+/// A client with its own number and one contact without any.
+async fn client(s: &Site, n: u32) -> (String, String) {
+    let business = json!({"name": format!("کسب {n}"), "phone": format!("0912000000{n}")});
+    let business = s.create("crm_business", business).await.unwrap();
+    let deal = json!({"business": business, "title": "x", "stage": "active"});
+    s.create("crm_opportunity", deal).await.unwrap();
+    let contact = json!({"business": business, "name": "ن"});
+    let contact = s.create("crm_contact", contact).await.unwrap();
+    (business, contact)
+}
+
+async fn notice(s: &Site, to: &[&String]) {
+    let input = json!({"key": "k", "body": "خبر", "businesses": to, "confirmed": to.len()});
+    let out = s.run("crm.notice.send", input).await.unwrap();
+    assert_eq!(out["accepted"], to.len());
+}
+
+async fn feed(s: &Site) -> Value {
+    let system = Actor {
+        perms: vec!["crm:system".into()],
+        ..Actor::system()
+    };
+    let noon = "2026-12-20T09:00:00Z".parse().unwrap();
+    let out = s.run_at(&system, "crm.notice.feed", json!({}), noon).await;
+    out.unwrap()
+}
+
+async fn set(s: &Site, table: &str, id: &str, data: &str) -> Result<(), String> {
+    let sql = format!("UPDATE crm_{table} SET data = {data} WHERE id = ?");
+    let done = sqlx::query(sqlx::AssertSqlSafe(sql)).bind(id);
+    done.execute(s.pool())
+        .await
+        .map(|_| ())
+        .map_err(|e| e.to_string())
+}
+
+async fn inbox(s: &Site, perms: &[&str]) -> Vec<Value> {
+    let sources = s.inbox_sources();
+    let source = sources.iter().find(|x| x.name() == "crm_notice_held");
+    let ctx = Ctx::system(Actor {
+        sub: "u".into(),
+        username: "u".into(),
+        perms: perms.iter().map(|p| (*p).to_owned()).collect(),
+        kind: ActorKind::Human,
+    });
+    let items = source.unwrap().waiting(&ctx, 10).await.unwrap();
+    let count = source.unwrap().count().await.unwrap();
+    assert!(items.len() as u64 <= count);
+    items
+        .iter()
+        .map(|i| serde_json::to_value(i).unwrap())
+        .collect()
+}
+
+#[tokio::test]
+async fn everybody_waits_for_a_business_nobody_can_read_and_goes_when_it_is_deleted() {
+    let s = site().await;
+    let ((one, _), (two, _)) = (client(&s, 1).await, client(&s, 2).await);
+    // Not a client: any business may hold the "no" that closes a number.
+    let other = json!({"name": "نامِ گم‌شده", "phone": "09120000002"});
+    let other = s.create("crm_business", other).await.unwrap();
+    notice(&s, &[&one, &two]).await;
+    assert_eq!(
+        inbox(&s, &["crm_outreach:approve"]).await,
+        Vec::<Value>::new()
+    );
+    set(&s, "crm_business", &other, "'{bad'").await.unwrap();
+
+    for _ in 0..3 {
+        let out = feed(&s).await;
+        assert_eq!(
+            (&out["queued"], &out["held"]["waiting"]),
+            (&json!(0), &json!(2))
+        );
+    }
+    assert_eq!(s.outbox().await.len(), 0);
+    // The page: how many, why, since when, and the row by its id and day.
+    let page = s.run("crm.notice.result", json!({})).await.unwrap();
+    let held = &page["held"];
+    assert_eq!(
+        (&held["why"], &held["waiting"]),
+        (&json!("unreadable_no"), &json!(2))
+    );
+    assert!(held["since"].is_string(), "{held}");
+    let row = &held["rows"][0];
+    assert_eq!(
+        (&row["kind"], &row["id"]),
+        (&json!("crm_business"), &json!(other))
+    );
+    assert!(
+        row["created_at"].is_string() && !page.to_string().contains("گم"),
+        "{page}"
+    );
+    // The inbox: once, for who may send.
+    let items = inbox(&s, &["crm_outreach:approve"]).await;
+    assert_eq!(items.len(), 1);
+    assert_eq!(
+        (&items[0]["href"], &items[0]["approve"]),
+        (&json!("/crm/notice"), &Value::Null)
+    );
+    assert!(items[0]["summary"].as_str().unwrap().starts_with("۲ پیام"));
+    assert!(inbox(&s, &["crm_business:read"]).await.is_empty());
+    // Nothing new is confirmed meanwhile, and it says why.
+    for (command, input) in [
+        ("crm.notice.clients", json!({})),
+        (
+            "crm.notice.preview",
+            json!({"body": "x", "businesses": [one]}),
+        ),
+        (
+            "crm.notice.send",
+            json!({"key": "l", "body": "x", "businesses": [one], "confirmed": 1}),
+        ),
+    ] {
+        let no = format!("{:?}", s.run(command, input).await.unwrap_err());
+        assert!(no.contains("unreadable_no"), "{command}: {no}");
+    }
+
+    let input = json!({"id": row["id"], "version": row["version"]});
+    s.run("crm_business.delete", input).await.unwrap();
+    assert_eq!(feed(&s).await["queued"], 2);
+    assert_eq!(s.outbox().await.len(), 2);
+    assert!(inbox(&s, &["crm_outreach:approve"]).await.is_empty());
+    let page = s.run("crm.notice.result", json!({})).await.unwrap();
+    assert_eq!(page["held"], Value::Null);
+}
+
+/// The index on a contact's business refuses such a text; a contact that was
+/// left so without the index is found, and deleted like any other.
+#[tokio::test]
+async fn a_contact_nobody_can_read_holds_everybody_too() {
+    let s = site().await;
+    let ((one, _), (two, contact)) = (client(&s, 1).await, client(&s, 2).await);
+    notice(&s, &[&one, &two]).await;
+    let refused = set(&s, "crm_contact", &contact, "'{bad'").await;
+    assert!(refused.unwrap_err().contains("malformed JSON"));
+    sqlx::query("DROP INDEX crm_crm_contact_business_ref")
+        .execute(s.pool())
+        .await
+        .unwrap();
+    set(&s, "crm_contact", &contact, "'{bad'").await.unwrap();
+    let held = feed(&s).await["held"]["rows"][0].clone();
+    assert_eq!(
+        (&held["kind"], &held["id"]),
+        (&json!("crm_contact"), &json!(contact))
+    );
+    let input = json!({"id": contact, "version": held["version"]});
+    s.run("crm_contact.delete", input).await.unwrap();
+    assert_eq!(feed(&s).await["queued"], 2);
+}
+
+#[tokio::test]
+async fn only_a_missing_null_false_or_zero_no_lets_a_message_through() {
+    for (value, open) in [
+        ("json_remove(data, '$.do_not_contact')", true),
+        ("json_set(data, '$.do_not_contact', NULL)", true),
+        ("json_set(data, '$.do_not_contact', json('false'))", true),
+        ("json_set(data, '$.do_not_contact', 0)", true),
+        ("json_set(data, '$.do_not_contact', 0.0)", true),
+        ("json_set(data, '$.do_not_contact', json('true'))", false),
+        ("json_set(data, '$.do_not_contact', 1)", false),
+        ("json_set(data, '$.do_not_contact', 2)", false),
+        ("json_set(data, '$.do_not_contact', 'true')", false),
+        ("json_set(data, '$.do_not_contact', 'yes')", false),
+        ("json_set(data, '$.do_not_contact', 'false')", false),
+        ("json_set(data, '$.do_not_contact', '0')", false),
+        ("json_set(data, '$.do_not_contact', '')", false),
+        ("json_set(data, '$.do_not_contact', json('[]'))", false),
+        ("json_set(data, '$.do_not_contact', json('{}'))", false),
+    ] {
+        let s = site().await;
+        let asset = json!({"kind": "message", "title": "m", "tag": "a-message",
+                           "status": "approved", "body": "x"});
+        s.create("crm_growth_asset", asset).await.unwrap();
+        // One says it on the business, one on its contact, one nowhere.
+        let on_business = client(&s, 1).await;
+        let on_contact = client(&s, 2).await;
+        let nowhere = client(&s, 3).await;
+        let all = [&on_business.0, &on_contact.0, &nowhere.0];
+        notice(&s, &all).await;
+        set(&s, "crm_business", &on_business.0, value)
+            .await
+            .unwrap();
+        set(&s, "crm_contact", &on_contact.1, value).await.unwrap();
+        assert_eq!(
+            feed(&s).await["queued"],
+            if open { 3 } else { 1 },
+            "{value}"
+        );
+        // The same for a draft to that contact, and for the channels.
+        let deals = s.list("crm_opportunity").await;
+        for (business, contact) in [&on_business, &on_contact, &nowhere] {
+            let may = open || *business == nowhere.0;
+            let deal = deals
+                .iter()
+                .find(|d| d["data"]["business"] == json!(business));
+            let draft = json!({"opportunity": deal.unwrap()["id"], "contact": contact,
+                               "asset_tag": "a-message", "channel": "manual"});
+            let mut out = s.run("crm.outreach.draft", draft).await.unwrap();
+            if out["refused"].is_null() {
+                let noon = "2026-12-20T09:00:00Z".parse().unwrap();
+                let input = json!({"id": out["id"], "version": 1});
+                let done = s.run_at(s.owner(), "crm.outreach.approve", input, noon);
+                out = done.await.unwrap();
+            }
+            let want = if may {
+                Value::Null
+            } else {
+                json!("do_not_contact")
+            };
+            assert_eq!(out["refused"], want, "{business} {value}");
+            let mut conn = s.pool().acquire().await.unwrap();
+            let flags = karb_module_crm::direct::contact_flags(&mut conn, contact).await;
+            let said = flags.unwrap().unwrap().do_not_contact;
+            assert_eq!(said, !open && *contact == on_contact.1, "{value}");
+        }
+    }
+}
+
+/// Consent is the other way round: only a plain yes is one.
+#[tokio::test]
+async fn an_odd_yes_to_offers_is_no_yes() {
+    for (value, yes) in [
+        ("json('true')", true),
+        ("'yes'", false),
+        ("'true'", false),
+        ("'1'", false),
+        ("2", false),
+        ("json('[true]')", false),
+        ("NULL", false),
+    ] {
+        let s = site().await;
+        let (one, contact) = client(&s, 1).await;
+        let sql = format!("json_set(data, '$.phone', '09350000001', '$.offers_ok', {value})");
+        set(&s, "crm_contact", &contact, &sql).await.unwrap();
+        let list = s
+            .run("crm.notice.clients", json!({"kind": "offer"}))
+            .await
+            .unwrap();
+        let client = &list["clients"][0];
+        assert_eq!(client["business"], json!(one));
+        assert_eq!(client["channel"] == "sms", yes, "{value}: {client}");
+        let mut conn = s.pool().acquire().await.unwrap();
+        let flags = karb_module_crm::direct::contact_flags(&mut conn, &contact).await;
+        assert_eq!(flags.unwrap().unwrap().offers_ok, yes, "{value}");
+    }
+}

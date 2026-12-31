@@ -3,8 +3,10 @@
 //! there is one state and nothing is settled twice. A draft's body is
 //! personal data: it goes into the item's summary and nowhere else.
 
+use crate::notice::{Held, held};
 use crate::outreach::{APPROVE_PERMISSION, DRAFT_PERMISSION};
 use crate::sql::drafts_waiting;
+use karb_core::sdk::jalali::persian_digits;
 use karb_core::sdk::{Call, Ctx, Db, InboxItem, InboxSource, Value, anyhow, async_trait, json};
 
 const SOURCE: &str = "crm_outreach_draft";
@@ -65,5 +67,53 @@ impl InboxSource for DraftsWaiting {
     async fn count(&self) -> anyhow::Result<u64> {
         let mut read = self.db.read().await?;
         Ok(u64::try_from(drafts_waiting::count(&mut read).await?)?)
+    }
+}
+
+/// Notices that nobody gets because a stored business or contact can't be
+/// read, a "no" among it perhaps. One item while it is so, however often the
+/// job comes by; the screen it opens names the rows and deletes them.
+pub struct NoticesHeld {
+    pub db: Db,
+}
+
+impl NoticesHeld {
+    async fn now(&self) -> anyhow::Result<Option<Held>> {
+        let held = held(self.db.read().await?.conn()).await?;
+        Ok(held.filter(|h| h.waiting > 0))
+    }
+}
+
+#[async_trait]
+impl InboxSource for NoticesHeld {
+    fn name(&self) -> &'static str {
+        "crm_notice_held"
+    }
+
+    async fn waiting(&self, ctx: &Ctx, limit: u32) -> anyhow::Result<Vec<InboxItem>> {
+        if limit == 0 || !ctx.actor.can(APPROVE_PERMISSION) {
+            return Ok(Vec::new());
+        }
+        let Some(held) = self.now().await? else {
+            return Ok(Vec::new());
+        };
+        Ok(vec![InboxItem {
+            source: self.name(),
+            id: "held".to_owned(),
+            summary: format!(
+                "{} پیام به مشتریان منتظر مانده است: پرونده‌ای خوانده نمی‌شود و شاید در آن نوشته باشد «تماس نگیرید».",
+                persian_digits(&held.waiting.to_string())
+            ),
+            created_at: held.since.clone().unwrap_or_default(),
+            expires_at: None,
+            href: "/crm/notice",
+            approve: None,
+            reject: None,
+            detail: json!({ "held": held }),
+        }])
+    }
+
+    async fn count(&self) -> anyhow::Result<u64> {
+        Ok(u64::from(self.now().await?.is_some()))
     }
 }

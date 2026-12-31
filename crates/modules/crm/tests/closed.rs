@@ -112,7 +112,7 @@ async fn odd_values_are_read_and_nobody_is_left_out() {
     put(&s, false, "b", odd).await;
     put(&s, true, "c0", r#"{"do_not_contact":true}"#).await;
     assert_eq!(businesses(&s).await.unwrap(), ["a", "b"]);
-    // A word is no yes; a list and a text are no record.
+    // A word is a no like any other value; a list and a text are no record.
     let word = r#"{"phone":"09120000004","do_not_contact":"true"}"#;
     put(&s, false, "c", word).await;
     put(&s, false, "d", r#"{"phone":{"x":[1]}}"#).await;
@@ -120,13 +120,13 @@ async fn odd_values_are_read_and_nobody_is_left_out() {
     put(&s, true, "c1", r#""a text""#).await;
     let two = r#"{"business":"d","do_not_contact":1.0,"phone":"۰۹۱۲۰۰۰۰۰۰۲; 09120000003"}"#;
     put(&s, true, "c2", two).await;
-    assert_eq!(businesses(&s).await.unwrap(), ["a", "b", "d"]);
+    assert_eq!(businesses(&s).await.unwrap(), ["a", "b", "c", "d"]);
     let mut conn = s.pool().acquire().await.unwrap();
     for (mobile, closed) in [
         ("09120000001", true),
         ("09120000002", true),
         ("09120000003", true),
-        ("09120000004", false),
+        ("09120000004", true),
         ("09120000005", false),
     ] {
         assert_eq!(number(&mut conn, mobile).await.unwrap(), closed, "{mobile}");

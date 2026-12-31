@@ -1383,10 +1383,13 @@ pub(crate) async fn delete_in(
     expected_version: i64,
     command: &str,
 ) -> Result<(), CommandError> {
-    let before = fetch_data(tx, def, id).await?;
-    if before.is_some() {
+    // Deleting is the way out of a row whose text is no JSON: it goes too, and
+    // its event says nothing of what it held.
+    let stored = stored_text(tx, def, id).await?;
+    if stored.is_some() {
         check_unreferenced(tx, def, id).await?;
     }
+    let before = stored.and_then(|text| serde_json::from_str(&text).ok());
     let affected = sqlx::query(AssertSqlSafe(format!(
         "DELETE FROM {} WHERE id = ? AND version = ?",
         def.table
@@ -1469,19 +1472,27 @@ fn write_error(def: &EntityDef, e: sqlx::Error) -> CommandError {
     CommandError::Other(e.into())
 }
 
-async fn fetch_data(
+async fn stored_text(
     tx: &mut sqlx::SqliteConnection,
     def: &EntityDef,
     id: &str,
-) -> Result<Option<Value>, CommandError> {
-    let text: Option<String> = sqlx::query_scalar(AssertSqlSafe(format!(
+) -> Result<Option<String>, CommandError> {
+    let text = sqlx::query_scalar(AssertSqlSafe(format!(
         "SELECT data FROM {} WHERE id = ?",
         def.table
     )))
     .bind(id)
     .fetch_optional(&mut *tx)
-    .await
-    .map_err(anyhow::Error::from)?;
+    .await;
+    Ok(text.map_err(anyhow::Error::from)?)
+}
+
+async fn fetch_data(
+    tx: &mut sqlx::SqliteConnection,
+    def: &EntityDef,
+    id: &str,
+) -> Result<Option<Value>, CommandError> {
+    let text = stored_text(tx, def, id).await?;
     text.map(|t| serde_json::from_str(&t))
         .transpose()
         .map_err(|e| CommandError::Other(anyhow!("stored entity corrupt: {e}")))

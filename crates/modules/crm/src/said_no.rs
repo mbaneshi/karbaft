@@ -7,10 +7,13 @@
 //! matched.
 
 use crate::outreach::other;
+use crate::{Business, Contact};
 use karb_core::sdk::to_db;
 use karb_core::sdk::{
-    CommandError, Ctx, Db, Read, SqliteConnection, Value, anyhow, async_trait, jalali, json, sqlx,
+    CommandError, Ctx, Db, Entity, Read, SqliteConnection, Value, anyhow, async_trait, jalali,
+    json, sqlx,
 };
+use serde::{Deserialize, Deserializer, Serialize};
 use std::collections::HashSet;
 
 /// The numbers in a phone field, each as its first ten digits after the
@@ -64,6 +67,67 @@ fn key(digits: &str) -> Option<String> {
     (d.len() >= 8).then(|| d[..d.len().min(10)].to_owned())
 }
 
+/// `do_not_contact` in a stored row, in SQL. Only a missing one, `null`,
+/// `false` and `0` say that a person may be written to. Any other value says
+/// no: somebody put it there, and a message that went out can't be taken back.
+macro_rules! no_in_sql {
+    () => {
+        "COALESCE(json_extract(data, '$.do_not_contact'), 0) <> 0"
+    };
+}
+pub(crate) use no_in_sql;
+
+/// The same of a value read into a record's type.
+pub(crate) fn odd_is_no<'de, D: Deserializer<'de>>(d: D) -> Result<bool, D::Error> {
+    Ok(match Value::deserialize(d)? {
+        Value::Null => false,
+        Value::Bool(no) => no,
+        Value::Number(n) => n.as_f64() != Some(0.0),
+        _ => true,
+    })
+}
+
+/// A business or a contact whose stored text is no JSON: what it said, a "no"
+/// among it, can't be known, nor whose number it closed. So nobody is written
+/// to until a person has deleted it.
+#[derive(Debug, Clone, Serialize)]
+pub(crate) struct Unreadable {
+    /// The record's type, to delete it by.
+    pub kind: &'static str,
+    pub id: String,
+    pub version: i64,
+    /// When it was made: the name is lost with the rest.
+    pub created_at: String,
+}
+
+/// Why nothing goes out while there is an [`Unreadable`].
+pub(crate) const UNREADABLE: &str = "unreadable_no";
+
+pub(crate) async fn unreadable(
+    conn: &mut SqliteConnection,
+) -> Result<Vec<Unreadable>, CommandError> {
+    let rows: Vec<(bool, String, i64, String)> = sqlx::query_as(
+        "SELECT 1, id, version, created_at FROM crm_crm_business WHERE NOT json_valid(data)
+         UNION ALL
+         SELECT 0, id, version, created_at FROM crm_crm_contact WHERE NOT json_valid(data)
+         ORDER BY 4, 2",
+    )
+    .fetch_all(conn)
+    .await
+    .map_err(other)?;
+    let row = |(business, id, version, created_at)| Unreadable {
+        kind: if business {
+            Business::TYPE
+        } else {
+            Contact::TYPE
+        },
+        id,
+        version,
+        created_at,
+    };
+    Ok(rows.into_iter().map(row).collect())
+}
+
 /// What is closed to contact.
 pub(crate) struct Closed {
     pub businesses: HashSet<String>,
@@ -78,24 +142,25 @@ impl Closed {
 }
 
 pub(crate) async fn closed(conn: &mut SqliteConnection) -> Result<Closed, CommandError> {
-    let rows: Vec<(Option<String>, Option<i64>, Option<String>)> = sqlx::query_as(
+    let rows: Vec<(Option<String>, bool, Option<String>)> = sqlx::query_as(
         // Compared and cast in SQL, so a row with an odd value in it is still
-        // read: the callers report such a row themselves.
-        "SELECT id, json_extract(data, '$.do_not_contact') = 1,
-                CAST(json_extract(data, '$.phone') AS TEXT)
-         FROM crm_crm_business
-         UNION ALL
-         SELECT CAST(json_extract(data, '$.business') AS TEXT),
-                json_extract(data, '$.do_not_contact') = 1,
-                CAST(json_extract(data, '$.phone') AS TEXT)
-         FROM crm_crm_contact",
+        // read. One that is no JSON fails this: see [`unreadable`].
+        concat!(
+            "SELECT id, ",
+            no_in_sql!(),
+            ", CAST(json_extract(data, '$.phone') AS TEXT) FROM crm_crm_business
+             UNION ALL
+             SELECT CAST(json_extract(data, '$.business') AS TEXT), ",
+            no_in_sql!(),
+            ", CAST(json_extract(data, '$.phone') AS TEXT) FROM crm_crm_contact"
+        ),
     )
     .fetch_all(conn)
     .await
     .map_err(other)?;
     let mut businesses: HashSet<String> = rows
         .iter()
-        .filter(|r| r.1 == Some(1))
+        .filter(|r| r.1)
         .filter_map(|r| r.0.clone())
         .collect();
     let numbers_of = |of: &HashSet<String>| -> HashSet<String> {

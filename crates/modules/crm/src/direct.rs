@@ -13,7 +13,7 @@
 //! together with the drafts, so both ways of sending share one cap.
 
 use crate::outreach::{check_day, other, queued_body, quiet};
-use crate::said_no::{closed, number_keys};
+use crate::said_no::{closed, no_in_sql, number_keys};
 use crate::{Channel, OutreachSettings, load_settings};
 use chrono::{DateTime, Utc};
 use karb_core::sdk::to_db;
@@ -180,7 +180,7 @@ type ContactRow = (
     Option<String>,
     Option<String>,
     Option<String>,
-    Option<i64>,
+    bool,
     Option<i64>,
 );
 
@@ -188,14 +188,14 @@ async fn contact_row(
     conn: &mut SqliteConnection,
     contact_id: &str,
 ) -> Result<Option<ContactRow>, CommandError> {
-    sqlx::query_as(
+    sqlx::query_as(concat!(
         "SELECT CAST(json_extract(data, '$.name') AS TEXT),
-                CAST(json_extract(data, '$.phone') AS TEXT),
-                CAST(json_extract(data, '$.bale_id') AS TEXT),
-                json_extract(data, '$.do_not_contact') = 1,
-                json_extract(data, '$.offers_ok') = 1
-         FROM crm_crm_contact WHERE id = ?",
-    )
+                    CAST(json_extract(data, '$.phone') AS TEXT),
+                    CAST(json_extract(data, '$.bale_id') AS TEXT), ",
+        no_in_sql!(),
+        ", json_extract(data, '$.offers_ok') = 1
+             FROM crm_crm_contact WHERE id = ?"
+    ))
     .bind(contact_id)
     .fetch_optional(conn)
     .await
@@ -211,7 +211,7 @@ pub async fn contact_flags(
     Ok(row.map(|(_, phone, bale_id, no, offers)| ContactFlags {
         phone: phone.filter(|p| !p.trim().is_empty()),
         bale_id: bale_id.filter(|b| !b.trim().is_empty()),
-        do_not_contact: no == Some(1),
+        do_not_contact: no,
         offers_ok: offers == Some(1),
     }))
 }
