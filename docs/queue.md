@@ -11,21 +11,21 @@ Each head stands on the one before it. A merge below waits until the head above 
 | | In plain words | Head, tree | Read by | Second session, by use | Missing before the merge |
 |---|---|---|---|---|---|
 | #1570 `train/who-2` | a customer's own records go and are given out with them | `bb1b2f594`, `8b898441` | F, F2 | 15: holds (`a9b7a04d8`) | the repeats of its run |
-| #1571 `train/look` | the dashboard's new look | `df76d5212`, `cefbd266` | G | the 1,066 browser tests; the assistant's page at 360 with worker 3 | that word, whole run |
-| #1572 `train/3` | batch 3: public side, packs, views, files, words and base in libraries; crm and booking through the kernel | `ddcfa82cf`, `98718f83` | G | crm, booking, shop, channels, content: ran on `517e2ecf4`, again on this head | 15 on the public pages and sign-in, worker 3 on the control room and the assistant, F on the page's own snapshot, F2 on two conditions in `addresses.rs`, whole run |
-| #1573 `train/who-3` | a signed-in customer sees and changes only their own records | `6b834d9fc`, `0b6971e4` | F2; the founder on the name | 15 | that run, whole run |
+| #1571 `train/look` | the dashboard's new look | `df76d5212`, `cefbd266` | G | the 1,066 browser tests; worker 3 on the approve buttons at 360: reachable | whole run |
+| #1572 `train/3` | batch 3: public side, packs, views, files, words and base in libraries; crm and booking through the kernel | `4ccb064c4`, `e9104beb` | G | crm, booking, shop, channels, content: ran on `517e2ecf4`, again on this head | 15 on the public pages and sign-in, worker 3 on the control room and the assistant, whole run |
+| #1573 `train/who-3` | a signed-in customer sees and changes only their own records | `e6dcb2807`, `6cdd730a` | F2; the founder on the name | 15 | that run, whole run |
 
 `scripts/move-only` was asked about the eight moves of batch 3: it answers NOT to all, so each needs its run by use.
 
 ## Behind it
 
 - **Alone:** the page tree (`865c9e560`), then brand (`1f9089898`).
-- **Batch 4**, joined by steward worker 1 on `6b834d9fc`: mcp (`6da2c2ccb`, `a322dda41`), crm and booking's fourth step (`e9b875bdc`, with booking's counts `33100f725`), reads of one record type (`3b9f22a29`, `31bd52a5a`), the outbox pause (`98da4d48f`), the dashboard's shell (`b86bfe2f4`, with G's note), the files service, the tests of 15 (`0190e08ad`) and cell-spec (`db659b63c`).
+- **Batch 4**, joined by steward worker 1 on `e6dcb2807`: mcp (`6da2c2ccb`, `a322dda41`), crm and booking's fourth step (`e9b875bdc`, with booking's counts `33100f725`), reads of one record type (`3b9f22a29`, `31bd52a5a`), the outbox pause (`98da4d48f`), the dashboard's shell (`b86bfe2f4`, with G's note), the files service, the tests of 15 (`0190e08ad`) and cell-spec (`db659b63c`).
 - **With the switch of a full run on GitHub:** #1548 (each piece its own file for the release note), and with it the owners' lines in `.github/CODEOWNERS` and a call of `scripts/test-by-use`.
 
 ## For who joins or starts now
 
-- Start from the top of the stack, `6b834d9fc`. The heads `0c8c9a382`, `9a652c89f`, `18e67e47d`, `7ccaedb03`, `0053dc994` and `dc3658613` are dead as commits: each has a raised number without its reason in its history. Their content is in the stack.
+- Start from the top of the stack, `e6dcb2807`. The heads `0c8c9a382`, `9a652c89f`, `18e67e47d`, `7ccaedb03`, `0053dc994` and `dc3658613` are dead as commits: each has a raised number without its reason in its history. Their content is in the stack.
 - `scripts/boundary-rises` on your own branch before you name a head: exit 0. It cost four heads on 31 December.
 - `scripts/join-current` after a join and before a push.
 - "Take the commits, not the branch" is said of `claude/upbeat-rubin-1wsjvo` only: its program files are not kept.
