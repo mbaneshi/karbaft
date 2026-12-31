@@ -155,7 +155,7 @@ async fn a_changeset_refuses_it() {
 #[tokio::test]
 async fn a_pack_refuses_it() {
     let state = site().await.state;
-    let mut p = pack::by_name("professional").unwrap();
+    let mut p = pack::by_name("professional").unwrap().unwrap();
     p.posts.clear();
     p.plans.clear();
     p.modules = None;

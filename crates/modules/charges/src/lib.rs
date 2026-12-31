@@ -5,6 +5,7 @@
 //! which only grow: a correction is a new line that reverses an old one, and
 //! a balance is always the sum of the lines.
 
+mod book;
 mod ledger;
 mod reads;
 mod records;

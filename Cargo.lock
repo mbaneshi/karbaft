@@ -2332,6 +2332,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "karb-notices"
+version = "0.1.0"
+dependencies = [
+ "karb-core",
+]
+
+[[package]]
 name = "karb-packs"
 version = "0.1.0"
 dependencies = [
@@ -2575,6 +2582,7 @@ dependencies = [
  "karb-module-shop",
  "karb-module-studio",
  "karb-modules",
+ "karb-notices",
  "karb-packs",
  "karb-provider-bale",
  "karb-provider-disk",
