@@ -437,6 +437,117 @@ async fn a_sweep_of_which_none_went_has_failed() {
     assert!(matches!(gone, Err(StorageError::NotFound)));
 }
 
+/// The browser's parts of a started upload, put on the disk.
+async fn parts_of(t: &T, plan: &storage::UploadPlan, body: &[u8]) -> Vec<CompletedPart> {
+    let url = query(&plan.parts[0].url);
+    let (key, upload, n) = t.disk.verify_part(&url, Utc::now()).unwrap();
+    let etag = t.disk.write_part(&key, &upload, n, body).await.unwrap();
+    vec![CompletedPart {
+        part_number: n,
+        etag,
+    }]
+}
+
+/// Whether the file is there, ready and with its bytes, or gone with them.
+async fn whole(t: &T, id: &str) -> bool {
+    let key = BlobKey::object(id).unwrap();
+    let bytes = t.disk.head(&key).await.unwrap().is_some();
+    let ready = matches!(t.s.get(id, Scope::All).await, Ok(f) if f.state == "ready");
+    assert_eq!(
+        bytes, ready,
+        "a file without bytes, or bytes without a file"
+    );
+    ready
+}
+
+/// An old upload is finished in the moment the sweep is at work: it stays, or
+/// the person is told that it is gone. Never "ready" without its bytes.
+#[tokio::test]
+async fn an_upload_finished_while_the_sweep_is_at_work_is_whole_or_gone() {
+    // Finished between the sweep's question and its second file: the trigger
+    // marks it as the finishing does, its bytes are there.
+    let t = setup().await;
+    let ctx = human();
+    let first = t.s.start_upload(&ctx, start("s", 4)).await.unwrap();
+    let second = t.s.start_upload(&ctx, start("s", 4)).await.unwrap();
+    let id = &second.file.id;
+    t.disk
+        .put(
+            &BlobKey::object(id).unwrap(),
+            b"body".to_vec(),
+            "application/pdf",
+        )
+        .await
+        .unwrap();
+    let person = format!(
+        "CREATE TRIGGER person AFTER UPDATE ON storage_object
+         WHEN NEW.id = '{}' AND NEW.state = 'deleted'
+         BEGIN UPDATE storage_object SET state = 'ready', size_bytes = 4, upload_id = NULL
+               WHERE id = '{id}' AND state = 'uploading'; END",
+        first.file.id
+    );
+    let person = sqlx::query(sqlx::AssertSqlSafe(person));
+    person.execute(&t.pool).await.unwrap();
+    let later = Arc::new(FixedClock(Utc::now() + Duration::hours(25)));
+    let swept = t.s.sweep(later).await.unwrap();
+    assert_eq!(swept.abandoned_uploads, 1);
+    assert!(whole(&t, id).await);
+
+    // Both at once, in earnest.
+    let (mut kept, mut gone) = (0, 0);
+    for _ in 0..40 {
+        let t = Arc::new(setup().await);
+        let plan = t.s.start_upload(&ctx, start("s", 4)).await.unwrap();
+        let parts = parts_of(&t, &plan, b"body").await;
+        let id = plan.file.id.clone();
+        let sweep = {
+            let t = t.clone();
+            let later = Arc::new(FixedClock(Utc::now() + Duration::hours(25)));
+            tokio::spawn(async move { t.s.sweep(later).await })
+        };
+        let done = t.s.complete_upload(&ctx, &id, Scope::All, &parts).await;
+        sweep.await.unwrap().ok();
+        let there = whole(&t, &id).await;
+        assert_eq!(done.is_ok(), there, "what the person was told: {done:?}");
+        if there { kept += 1 } else { gone += 1 }
+    }
+    println!("kept {kept}, gone {gone}");
+}
+
+/// The sweep was cut off after it had claimed an upload, and a store that
+/// can't be reached: the next sweep takes it, bytes and all.
+#[tokio::test]
+async fn an_upload_the_sweep_had_begun_with_is_taken_by_the_next() {
+    let t = setup().await;
+    let ctx = human();
+    let plan = t.s.start_upload(&ctx, start("s", 4)).await.unwrap();
+    let cut = "UPDATE storage_object SET state = 'deleted', deleted_at = '2026'";
+    sqlx::query(cut).execute(&t.pool).await.unwrap();
+    let later = Arc::new(FixedClock(Utc::now() + Duration::hours(25)));
+    let swept = t.s.sweep(later.clone()).await.unwrap();
+    assert_eq!(swept.abandoned_uploads, 1);
+    let events = "SELECT count(*) FROM event_log WHERE event = 'storage.abandoned'";
+    let events: i64 = sqlx::query_scalar(events).fetch_one(&t.pool).await.unwrap();
+    assert_eq!(events, 1);
+    assert_eq!(t.s.sweep(later).await.unwrap().abandoned_uploads, 0);
+    assert!(!whole(&t, &plan.file.id).await);
+
+    // It can't be removed today: it is an open upload again, not half gone.
+    let plan = t.s.start_upload(&ctx, start("s", 4)).await.unwrap();
+    let odd = "UPDATE storage_object SET blob_key = '../outside' WHERE id = ?";
+    let odd = sqlx::query(odd).bind(&plan.file.id);
+    odd.execute(&t.pool).await.unwrap();
+    let later = Arc::new(FixedClock(Utc::now() + Duration::hours(25)));
+    assert!(t.s.sweep(later).await.is_err());
+    let state = "SELECT state FROM storage_object WHERE id = ?";
+    let state: String = sqlx::query_scalar(state)
+        .bind(&plan.file.id)
+        .fetch_one(&t.pool)
+        .await
+        .unwrap();
+    assert_eq!(state, "uploading");
+}
+
 #[tokio::test]
 async fn usage_is_metered_through_the_wallet() {
     let prices = PriceList {
