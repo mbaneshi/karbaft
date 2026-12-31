@@ -17,6 +17,7 @@ pub mod render;
 mod robots;
 mod rss;
 mod sitemap;
+mod static_files;
 mod whats_new;
 mod xml;
 
@@ -27,6 +28,7 @@ pub use look::{Look, look};
 pub use page_head::{PageHead, page_head, takes_head};
 pub use post_fields::ready_fields;
 pub use rss::excerpt_of;
+pub use static_files::{STATIC_CACHE, ThemeFile, static_etag, theme_file};
 pub use whats_new::Fills;
 
 use karb_core::sdk::{Module, ModuleBuilder};

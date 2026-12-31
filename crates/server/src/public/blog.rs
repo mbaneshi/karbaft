@@ -11,7 +11,7 @@ use axum::{
     response::{IntoResponse, Response},
 };
 use karb_core::site::Post;
-use karb_public::render::Renderer;
+use karb_public::{STATIC_CACHE, theme_file};
 use karb_visits::analytics::Visit;
 use minijinja::{Value, context, value::Serde};
 
@@ -398,36 +398,6 @@ pub(super) async fn static_file(
         return (StatusCode::NOT_MODIFIED, common).into_response();
     }
     (common, [(header::CONTENT_TYPE, file.mime)], file.bytes).into_response()
-}
-
-/// A theme file, its tag, and whether the asker already holds it.
-struct ThemeFile {
-    bytes: Vec<u8>,
-    mime: String,
-    etag: String,
-    unchanged: bool,
-}
-
-/// The theme file at `path`; `held` is the request's `If-None-Match`.
-fn theme_file(renderer: &Renderer, path: &str, held: Option<&str>) -> Option<ThemeFile> {
-    let (bytes, mime) = renderer.static_file(path)?;
-    let etag = static_etag(&bytes);
-    let unchanged = held.is_some_and(|v| v.split(',').any(|t| t.trim() == etag));
-    Some(ThemeFile {
-        bytes,
-        mime,
-        etag,
-        unchanged,
-    })
-}
-
-const STATIC_CACHE: &str = "public, max-age=86400";
-
-pub(crate) fn static_etag(bytes: &[u8]) -> String {
-    use sha2::{Digest, Sha256};
-    let d = Sha256::digest(bytes);
-    let hex: String = d[..12].iter().map(|b| format!("{b:02x}")).collect();
-    format!("\"{hex}\"")
 }
 
 #[cfg(test)]
