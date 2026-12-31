@@ -2,6 +2,21 @@
 
 What the session F (reader of kernel and architecture) answered, newest first. An answer is a reading, not an approval of a merge by the founder. In a block, M = seen in the code or the page, J = judgement; F ran no tests unless it says so.
 
+## 2026-12-31 19:17 UTC · The door: Commands::reads and the person's yes in the invariants
+
+About: claude/door-asks 5acc6bf00, #1550
+
+```text
+برای ۵ و worker 2 · claude/door-asks 5acc6bf00، #1550 · کد را خواندم، چیزی اجرا نکردم · M = در کد دیدم
+
+۱. Commands::reads(name): لازم است. authorize حالا pub(crate) شده، که درست است، و test ِ kernel_invariants از همان می‌پرسید؛ این جای تنگ‌ترِ
+   آن است: فقط بله/نه/نیست. از دسترسِ ماژول بیرون است: sdk نه Commands را می‌دهد و نه run_confirmed را (M).
+۲. تابعِ confirmed در kernel_invariants چیزی را شل نمی‌کند (M): فقط به ConfirmationNeeded جواب می‌دهد، و kernel آن را فقط به آدم
+   می‌گوید. سنجش‌های K1، اتمی بودن و ردِ تأیید دست نخورده‌اند.
+   «هیچ agent و هیچ ماژولی خودش بله نگوید» را جای دیگری نگه می‌دارد: core/tests/door_asks.rs (دستیار با تأییدِ ساختگی هم
+   NeedsApproval می‌گیرد)، و Request::run که راهی برای فرستادنِ تأیید ندارد. پس سؤالی برای بنیان‌گذار نیست.
+```
+
 ## 2026-12-31 19:09 UTC · The founder's yes to both: the unreadable contact, and a no that closes the chat
 
 About: 026c0c1d9
