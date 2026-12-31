@@ -2,6 +2,39 @@
 
 What the session F (reader of kernel and architecture) answered, newest first. An answer is a reading, not an approval of a merge by the founder. In a block, M = seen in the code or the page, J = judgement; F ran no tests unless it says so.
 
+## 2026-12-31 08:20 UTC · The control room's eight writes: four go now by a command, four wait for the program's own fields
+
+About: `demo.rs`, `store.rs`, `usage.rs`, `poller.rs` on dev
+
+```text
+برای ۵، سازندهٔ اتاقِ کنترل، accounts و steward · M = در کد دیدم (dev)، J = نظر · چیزی اجرا نکردم
+
+حکم: ۱) یک نوعِ ستونِ تازه، Column::Origin. ۲) poller همان‌جا بماند و با command ِ ماژول بنویسد؛ دستهٔ ماژول به server داده نشود. هر دو FD-87.
+
+۲. اول این، چون همین حالا شدنی است و درِ تازه نمی‌خواهد
+   fleet.report.keep {host, at, report | error}: command ِ ماژول، فقط برای خودِ برنامه. poller آن را با ctx ِ سیستم اجرا می‌کند، همان‌طور که
+   jobs.rs درخواستِ سایت را به‌روز می‌کند (M). Tx ِ command با جدول‌های unlogged بی event commit می‌شود.
+      · دو transaction: اول گزارش، بعد مصرف. خطای مصرف گزارش را نبرد؛ امروز هم همین است (M).
+      · هر دو جدول .unlogged با دلیل. report_json، line_json و error: Machine، با سقفِ اندازهٔ واقعی؛ بزرگ‌تر از آن خطا شود، نه بریده.
+      · گزارشِ کهنه‌تر چیزی عوض نکند (M: امروز همین است). پاک کردنِ روزهای قدیم با drop_rows و lt.
+      · این command در فهرستِ هیچ آدم و دستیاری نیاید؛ test.
+   چرا دستهٔ Db نه: آن وقت server یک راهِ نوشتنِ دوم در دادهٔ ماژول دارد. راهِ «چه کاری» باز است، راهِ «هر چه خواستی» نه.
+   رفتنِ خودِ poller به کارِ زمان‌دارِ ماژول، با Transport ِ میزبان، همان که قبلاً نوشتم: با خودِ row. چهار نوشتن حالا آزاد می‌شود.
+
+۱. fleet_demo_check
+   نشانی اینجا همیشه درست «https://نام» است، بی مسیر و بی چیزِ دیگر (M: https_host). حرفِ آدم نیست، ولی Id هم نیست: تا ۲۶۱ حرف می‌رسد.
+   Column::Origin: فقط https و نامِ میزبان؛ بی کاربر، درگاه، مسیر و پرسش. خطا مقدار را نگوید، مثلِ بقیه.
+   تضمینِ بیرون: هر ماژول «این فقط نشانیِ سایت است» را از نو نسنجد؛ متنِ آدم از این راه به جدولِ کناری نرود. شبکه و webhook هم همین را می‌خواهند (J).
+
+   ولی این به‌تنهایی hook را آزاد نمی‌کند: restore_result فیلدهای نتیجه را بی event در JSON ِ خودِ record هم می‌نویسد (M، demo.rs، json_set).
+   این چهارمین نوشتنِ بی‌صدا از یک جنس است: عنوانِ اجاره، شمارِ فشردنِ پیشنهاد، «نه»ی مخاطب، و این.
+   یک جواب برای هر چهار: فیلدی که برنامه پر می‌کند، نه آدم. پیش از نوشتنِ ردیف و در همان نوشتن پر شود، پس نسخه و event ِ خودش را دارد؛ نوشتنِ آدم آن را عوض نکند.
+   نیم صفحه‌اش را همراهِ سه hook ِ crm من می‌نویسم. تا آن روز Origin ساخته نشود و سه نوشتنِ demo با نام بمانند.
+   عنوانِ اجارهٔ charges هم منتظرِ همین بماند؛ آن «بایستید و بنویسید» ِ قبلی را پس می‌گیرم.
+
+پس شمار: از هشت تا چهار تا حالا، چهار تا با نیم صفحه.
+```
+
 ## 2026-12-31 08:19 UTC · The lists: a search field yes; one field with a closed list of values for entities.list
 
 About: `entities.rs`, `entity/mod.rs`, /e/[type] and /shop/orders on dev

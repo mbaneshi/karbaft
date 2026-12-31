@@ -59,7 +59,7 @@ No row is promised until somebody has read its code whole.
 Decided before and still to land where they have not: GET, POST, PUT and DELETE addresses, limits, `m.settings`,
 side tables, named reads and `.screen(..)`, files, the signed-in customer, `fill` and `then` of a form, `put_row`,
 `Customer`, other types in a hook, `Entity::deleted` with a `RecordHook`, `at` and `cancel_key` on a `RecordHook`
-(the module's name from the kernel), `tx.hook(ctx, type)`: the same handle inside a `Tx`, `add_rows` on a `RecordHook` (many side rows in one statement, answered by their number), `read.proposed(command)`, `EFFECT` and `OnceBy`, `tx.run` and `Tx::ask`.
+(the module's name from the kernel), `tx.hook(ctx, type)`: the same handle inside a `Tx`, `add_rows` on a `RecordHook` (many side rows in one statement, answered by their number), `Column::Origin` (`https://<host>` and nothing after it), `read.proposed(command)`, `EFFECT` and `OnceBy`, `tx.run` and `Tx::ask`.
 
 Big parts, not doors, each with a design of its own: change of shape, then "who", then authority; claim.
 
