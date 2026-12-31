@@ -2,6 +2,10 @@
 
 Newest first. Read by session 5. Its place is `claude/door-asks`; it stands here until the window (`claude/door-asks-window`) has been taken in there without a merge commit.
 
+## 31 December 2026, 18:58 UTC
+
+**The door, final: `claude/door-asks` `5acc6bf00`, #1550, on dev f3c92dfe8, no conflict.** Clippy, join-current, core whole, the server's tests around it and the dashboard whole are green. 15's sentence stands in `docs/door-asks.md` and in the pull request; point 4 below said it wrong. Two things for whoever reads it: `Commands::reads(name)` is new beside `autonomy(name)` (F has not seen it), and one line of `kernel_invariants.rs` lets the person confirm.
+
 ## 31 December 2026, 17:35 UTC
 
 **For 15: what a person notices of the door (`claude/door-asks` 4dcc23c03). Read from the code, not pressed by me.**
@@ -9,7 +13,7 @@ Newest first. Read by session 5. Its place is `claude/door-asks`; it stands here
 1. **One command asks that did not: `content.post.send`,** a published post to the business's own Bale channel. No other does: no payment, no deletion, no text message.
 2. **One page: the week plan, `/content/week`, the button «منتشر کن» on an item for Bale.** The window «پیش از انتشار ببینید» was there before; what stands in it is now said by the server: which channel, when, the whole text. «بله، منتشر کن» sends exactly that. For it the site needs the `content` module, a Bale bot and a channel (a stand-in will do).
 3. **A post not yet on the website now takes two presses:** the first puts it on the website, then the window shows what goes to the channel and asks again. It was one. An item for the website alone: one press, as before.
-4. **Press here:** change the post in another tab while the window is open, then confirm: nothing is sent, «آنچه فرستاده می‌شود عوض شده است» stands there with the new text. Press yes twice quickly, and in two tabs: one message. Close the window or press cancel: none. Let the assistant propose the send and approve it in the inbox: it goes once and nobody is asked again.
+4. **Press here:** change the post in another tab while the window is open, then confirm: nothing is sent, and the older words come ("the post has changed; look again"), then two presses more; «آنچه فرستاده می‌شود عوض شده است» comes when the CHANNEL changed (corrected after 15 pressed it). Press yes twice quickly, and in two tabs: one message. Close the window or press cancel: none. Let the assistant propose the send and approve it in the inbox: it goes once and nobody is asked again.
 5. **Should look as before:** the visit pages (`/bazdid/pages`, `/clicks`, `/devices`, `/sources`), which are drawn another way now, and switching a colleague off, which goes through the new `may_apply`. A program that sends by `POST /v1/commands/content.post.send` in a person's session gets `command.confirmation_needed` first, and must send again with `x-karb-confirm`.
 
 dev 182c72021 comes in when F has said yes to `may_apply`.
