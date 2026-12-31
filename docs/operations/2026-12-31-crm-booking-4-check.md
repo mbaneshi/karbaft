@@ -1,0 +1,20 @@
+# claude/crm-booking-4 against dev: m1's half, by use
+
+By session m2, 31 December 2026. Old: dev `f47975323`. New: `45494a72a`. The booking part of this head is m2's own; m1 looks at it.
+
+**How:** as in the check of crm-booking-3: the same commands on both, on 24 invented sites with fixed seeds, fields left out or null, odd rows. This time the module's own tables were read at the end as well. **16,094 lines, all the same**; masked is only the test owner's random id.
+
+| What m1 changed | What was asked | The same in both |
+|---|---|---|
+| a notice's receivers | confirm; the same key again; the same key with other words or the other kind (refused); keys with a space, a line break, Persian, empty, too long; nobody confirmed; every client named twice; seven steps of sending, one in quiet hours; stop before sending, stop in the middle, stop twice, stop an unknown one | answers, 811 rows in `crm_notice_to` with state, reason and receiver, 447 messages (359 SMS, 88 Bale) |
+| the time of an offer's reminder | 1,443 offers, each asked twice | 80 sent, none twice; every opening and its reminder's time |
+| the demo link | 2,064 openings: every tag, a repeat within ten minutes, one without recording, one after two hours, unknown and malformed tags, addresses that are none | 844 opened, 1,220 not found; the activities noted |
+| a deal's stages | 600 deletions of deals | 241 deleted, 359 refused; what is left of the stages seen, the changes, the offers and the openings |
+| the pin of a marked draft | 288 deletions of drafts | 211 deleted; 77 refused, a decided or marked one, and nothing of theirs is gone |
+| all | the log | the same number of each event |
+
+- **A new site:** `sqlite_master` of a site with crm alone is the same, text by text.
+- **A broken business:** both answer an error or a refusal and send nothing.
+- By reading: a key with a space or a line break is accepted as before, because the declaration calls it a program's text of 64 bytes, not an id.
+
+**Not seen:** the server's own calls of `nudge_target`, first contact and the draft inbox (crm set 2), finding a business (set 1), times. The whole 22 parts were not run.
