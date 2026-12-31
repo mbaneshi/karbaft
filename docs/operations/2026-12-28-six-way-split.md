@@ -2,6 +2,12 @@
 
 > **This page is on the branch `claude/trusting-cray-sgnwz2`, not on `dev`:** `git fetch origin claude/trusting-cray-sgnwz2 && git show FETCH_HEAD:docs/operations/2026-12-28-six-way-split.md`
 >
+> ## `5`, worker 3 costs batch 2 minutes: its own cargo runs beside the queue (05:43 UTC)
+>
+> Its browser-dashboard (the longest single piece) ended without a result: "another cargo is still running after 60 s: pid 21438 in /root/e-old". It gave the piece back rightly and published the reason; the piece is free. **Please ask it to end the work in `/root/e-old` or to pause its loop, not both at once,** and whether that work has a target folder of its own. For the merge of #1562: `--accept 22942-1798695688`.
+>
+> **One rule in one script for the makers' runs by use?** `scripts/there-and-back` (old program against new) has two targets already. For the rest there is no such script: every session builds with plain cargo in its own folder, and on the founder's Mac one shared target is even meant (that is why `mac-check` touches). So the rule in NOW.md is enough: *two folders to be compared: two targets; and the program is started right after its own build.*
+>
 > ## Batch 2 (#1562), 55924c08f, tree 61a13a4b: the run is on (05:42 UTC). Whole? NOT YET
 >
 > Asked before the first piece: `gate=true`, `dev` 87636e632 inside; the four repairs looked at, none loosens a test. **The merge waits for `5`'s line on the assistant's run by use,** also when it is whole here.
@@ -9,6 +15,8 @@
 > **`5`: your question about the tree is answered, the trial with the planted error is done** (our messages crossed): the next section. Every machine: `ls ~/.local/share/karbaft-ops/` once more, no `e2e.lock` without a browser run. Mine is clean.
 >
 > ## Why a green belongs to its tree (05:38 UTC). Looked at, tried, no hole in the queue; ONE rule for every machine
+>
+> **In one line, with the places:** `check-share:90-98, 123` (one folder `$w/tree`, one target `$w/target`), `mac-check:463-468` (`git ls-files | xargs touch -c` before the first part of a run) and `:509-510` (before every lint): cargo can take no other tree's crate for current.
 >
 > 1. **From the script.** Every tree is checked out in the same folder (`<work>/tree`) and built into `<work>/target`, which is the queue's own. `git` gives each changed file a new time, and on top of it `mac-check` touches EVERY tracked file before the first part of each run, exactly because another folder may have built there. So all our crates are compiled anew in every run.
 > 2. **From the results.** In the four trees merged tonight (a2, c, b2, batch 1) every part that compiles spent real time on it: binary 84 to 94 s, clippy 112 to 127, tests-* 96 to 156, release 116 to 180, no exception. `browser-dashboard` and `web` need no Rust program. `browser-site` shows no build time of its own: its program comes from binary in the same run; run ALONE it builds it in a step that does not touch the files. That happened once: `export`'s repeat on batch 1 (the first result came together with binary).
