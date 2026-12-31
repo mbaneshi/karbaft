@@ -43,9 +43,9 @@ The numbers below are the starting numbers, counted on `dev` `67052936f`: the fi
 | Agent and brief | a consumer of the kernel: the agent loop | 5,130 | 73 | 23 |
 | Page builder and look | a shared program | 14,880 | 80 | 202 |
 | Visitor numbers | a shared program | 0 | 0 | 0 |
-| Members and plans | a shared program | 3,367 | 43 | 19 |
+| Members and plans | a shared program | 3,354 | 43 | 18 |
 | Sign-in and staff | a shared program | 2,193 | 37 | 49 |
-| Files | a shared program; its disk adapter (487 lines) is `karb-provider-disk` beside `s3`, not counted here; the kernel's own `end_user.rs` still asks the table `storage_object` whether an account has files | 1,860 | 13 | 29 |
+| Files | a shared program; its disk adapter (487 lines) is `karb-provider-disk` beside `s3`, not counted here; the kernel's own `end_user.rs` still asks the table `storage_object` whether an account has files | 1,636 | 11 | 29 |
 | Languages | a shared program | 1,561 | 26 | 52 |
 | Notices and inbox | a shared program | 678 | 11 | 20 |
 | Wallet's shop front | a shared program | 256 | 21 | 5 |
@@ -59,7 +59,7 @@ The numbers below are the starting numbers, counted on `dev` `67052936f`: the fi
 | Stays: words, library | `karb-words`, a library under the server only; it went out of the server | 823 | – | – |
 | Stays: media, pure | `karb-media`, pictures made smaller and clean; it went under the kernel, and is not counted as gone | 467 | – | – |
 | Stays: base, pure | `karb-base`, a library under the kernel; it left the kernel's row, not what we carry | 198 | – | – |
-| Stays: files | `karb-files`, the service behind the server's addresses; it went out of the kernel, writes only its four old tables, and is not counted as gone | 1,526 | – | – |
+| Stays: files | `karb-files`, the service behind the server's addresses; it went out of the kernel, writes only its four old tables, and is not counted as gone | 1,871 | – | – |
 | Stays: packs | `karb-packs`, a tool of the host that may see `karb-core` (F); it went out of the server | 5,516 | – | – |
 | Dashboard views | part of Dashboard shell; `karb-views`, a crate of its own; it still asks the kernel through names no module may use | 3,315 | 7 | 0 |
 
@@ -104,6 +104,6 @@ Proposed by F and 5. Each move still needs the founder's own yes.
 - **Stays: words, library** `words/dates.rs`, `words/lib.rs`, `words/wording.rs`, `words/wording_pt.rs`
 - **Stays: media, pure** `media/lib.rs`
 - **Stays: base, pure** `base/field_errors.rs`, `base/hash.rs`, `base/lib.rs`, `base/text.rs`, `base/validate.rs`
-- **Stays: files** `files/lib.rs`, `files/store/`
+- **Stays: files** `files/lib.rs`, `files/caller.rs`, `files/upload.rs`, `files/store/`
 - **Stays: packs** `packs/`
 - **Dashboard views** `views/`

@@ -50,3 +50,21 @@ F2's two wishes are done: `sdk_boundary` refuses `karb_files` and `karb_packs` i
 The server's three reads of `storage_object` are functions of `karb-files`: `bytes_held`, `count_of`, `ids_of`. Same sentences, same pool. The guard's list of who else asks the four tables holds the kernel's question alone now. The row Files 1,886 -> 1,870 lines, Members and plans 3,297 -> 3,291. 120 tests passed, none failed (`karb-files`; server `storage_api`, `studio_api`, `chat_documents`, `end_users`, `agent_api`, `boundary_ratchet`); clippy on both, all source guards.
 
 **What stops the next step:** the addresses themselves (`server/storage.rs`, `server/api/storage.rs`, 1,298 lines) need doors the kernel does not have: an answer from a stored file, a size limit read from the config, a customer beside a person at one address, and a body that stalls being cut off. `F` has named the first for later. Not started.
+
+## The addresses' piece, step 2 (on batch 4, `claude/batch-4` `6d53c27a1`)
+
+What the addresses decide without the web stands in `karb-files` now. **The row Files 1,860 -> 1,636 lines, 13 -> 11 doors; Members and plans 3,367 -> 3,354.**
+
+| Now in | What |
+|---|---|
+| `karb-files`, `caller.rs` | who sees which file; the subject of a new one; a page of the list; a member's small file, with the number of files and an account erased meanwhile |
+| `karb-files`, `upload.rs` | the site's room, a member's one turn, reading a body that stalls or drags on |
+| `karb-provider-disk`, `key.rs` | the key that signs the disk's addresses |
+
+The server keeps the addresses, the rights, the words of a refusal and the headers. No answer, status or order of the checks is meant to change; no test was changed.
+
+**Checked** (debug): `karb-files`, `disk`, `s3`; server `storage_api`, `studio_api`, `chat_documents`, `end_users`, `agent_api`, `restore_proof`: all passed; clippy on the workspace; the source guards. Not run: the 22 parts, and two programs side by side.
+
+**For 13, a red of batch 4 itself:** `boundary_ratchet`, `l4_module_id_literals_in_server`, is red at `6d53c27a1`: the number fell to 31 and the list was not lowered (`api/commands.rs` 1 -> 0, `api/mod.rs` 7 -> 6). Those files and the list are the same here as there; I did not touch them.
+
+**Next:** the rest needs doors: an answer from a stored file, `db.files()`, a customer beside a person at one address, and the upload's own limits.
