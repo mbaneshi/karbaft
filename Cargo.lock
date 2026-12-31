@@ -1846,6 +1846,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "karb-base"
+version = "0.1.0"
+dependencies = [
+ "jsonschema",
+ "schemars",
+ "serde",
+ "serde_json",
+ "sha2 0.11.3",
+]
+
+[[package]]
 name = "karb-contract"
 version = "0.1.0"
 dependencies = [
@@ -1868,6 +1879,7 @@ dependencies = [
  "icu_calendar",
  "image",
  "jsonschema",
+ "karb-base",
  "karb-core",
  "karb-countries",
  "karb-look",
@@ -2302,6 +2314,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "karb-packs"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "chrono",
+ "karb-core",
+ "karb-words",
+ "schemars",
+ "serde",
+ "serde_json",
+ "sha2 0.11.3",
+ "sqlx",
+ "url",
+]
+
+[[package]]
 name = "karb-provider-bale"
 version = "0.1.0"
 dependencies = [
@@ -2483,6 +2511,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "karb-public"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "chrono-tz",
+ "karb-core",
+ "serde_json",
+ "url",
+]
+
+[[package]]
 name = "karb-server"
 version = "0.1.0"
 dependencies = [
@@ -2515,6 +2554,7 @@ dependencies = [
  "karb-module-shop",
  "karb-module-studio",
  "karb-modules",
+ "karb-packs",
  "karb-provider-bale",
  "karb-provider-disk",
  "karb-provider-fleet-http",
@@ -2527,6 +2567,7 @@ dependencies = [
  "karb-provider-stripe",
  "karb-provider-zarinpal",
  "karb-provider-zibal",
+ "karb-public",
  "karb-theme",
  "karb-views",
  "karb-words",

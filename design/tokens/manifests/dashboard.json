@@ -7,16 +7,16 @@
       "color": {
         "surface": {
           "page": {
-            "$value": "{color.ivory.50}"
+            "$value": "{color.gray.50}"
           },
           "raised": {
             "$value": "{color.neutral.0}"
           },
           "sunken": {
-            "$value": "{color.ivory.100}"
+            "$value": "{color.gray.100}"
           },
           "hover": {
-            "$value": "{color.teal.50}"
+            "$value": "{color.gray.150}"
           },
           "selected": {
             "$value": "{color.teal.100}"
@@ -27,10 +27,10 @@
         },
         "text": {
           "default": {
-            "$value": "{color.ink.900}"
+            "$value": "{color.gray.900}"
           },
           "muted": {
-            "$value": "{color.ink.700}"
+            "$value": "{color.gray.600}"
           },
           "on-inverse": {
             "$value": "{color.neutral.0}"
@@ -44,21 +44,21 @@
         },
         "border": {
           "default": {
-            "$value": "{color.ivory.300}"
+            "$value": "{color.gray.200}"
           },
           "strong": {
-            "$value": "{color.ink.500}"
+            "$value": "{color.gray.500}"
           }
         },
         "accent": {
           "default": {
-            "$value": "{color.saffron.500}"
+            "$value": "{color.teal.700}"
           },
           "on-accent": {
-            "$value": "{color.ink.900}"
+            "$value": "{color.neutral.0}"
           },
           "edge": {
-            "$value": "{color.saffron.700}"
+            "$value": "{color.teal.700}"
           }
         },
         "state": {
@@ -88,22 +88,56 @@
         "card": {
           "$value": "{radius.lg}"
         }
+      },
+      "space": {
+        "inset": {
+          "page": {
+            "$value": "{space.6}"
+          },
+          "card": {
+            "$value": "{space.4}"
+          }
+        },
+        "gap": {
+          "stack": {
+            "$value": "{space.3}"
+          },
+          "section": {
+            "$value": "{space.6}"
+          }
+        }
+      },
+      "font": {
+        "size": {
+          "sm": {
+            "$value": "{font.size-dense.sm}"
+          },
+          "md": {
+            "$value": "{font.size-dense.md}"
+          },
+          "lg": {
+            "$value": "{font.size-dense.lg}"
+          },
+          "xl": {
+            "$value": "{font.size-dense.xl}"
+          }
+        }
       }
     },
     "dark": {
       "color": {
         "surface": {
           "page": {
-            "$value": "{color.ink.950}"
+            "$value": "{color.gray.950}"
           },
           "raised": {
-            "$value": "{color.ink.900}"
+            "$value": "{color.gray.860}"
           },
           "sunken": {
-            "$value": "{color.ink.990}"
+            "$value": "{color.gray.990}"
           },
           "hover": {
-            "$value": "{color.ink.860}"
+            "$value": "{color.gray.830}"
           },
           "selected": {
             "$value": "{color.ink.840}"
@@ -114,38 +148,38 @@
         },
         "text": {
           "default": {
-            "$value": "{color.ivory.50}"
+            "$value": "{color.gray.100}"
           },
           "muted": {
-            "$value": "{color.ink.200}"
+            "$value": "{color.gray.400}"
           },
           "on-inverse": {
-            "$value": "{color.ink.950}"
+            "$value": "{color.gray.950}"
           },
           "brand": {
             "$value": "{color.teal.300}"
           },
           "on-state": {
-            "$value": "{color.ink.950}"
+            "$value": "{color.gray.950}"
           }
         },
         "accent": {
           "default": {
-            "$value": "{color.saffron.500}"
+            "$value": "{color.teal.300}"
           },
           "on-accent": {
-            "$value": "{color.ink.900}"
+            "$value": "{color.gray.950}"
           },
           "edge": {
-            "$value": "{color.saffron.500}"
+            "$value": "{color.teal.300}"
           }
         },
         "border": {
           "default": {
-            "$value": "{color.ink.800}"
+            "$value": "{color.gray.780}"
           },
           "strong": {
-            "$value": "{color.ink.600}"
+            "$value": "{color.gray.700}"
           }
         },
         "state": {
@@ -218,6 +252,40 @@
         },
         "card": {
           "$value": "{radius.lg}"
+        }
+      },
+      "space": {
+        "inset": {
+          "page": {
+            "$value": "{space.6}"
+          },
+          "card": {
+            "$value": "{space.4}"
+          }
+        },
+        "gap": {
+          "stack": {
+            "$value": "{space.3}"
+          },
+          "section": {
+            "$value": "{space.6}"
+          }
+        }
+      },
+      "font": {
+        "size": {
+          "sm": {
+            "$value": "{font.size-dense.sm}"
+          },
+          "md": {
+            "$value": "{font.size-dense.md}"
+          },
+          "lg": {
+            "$value": "{font.size-dense.lg}"
+          },
+          "xl": {
+            "$value": "{font.size-dense.xl}"
+          }
         }
       }
     }

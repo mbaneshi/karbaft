@@ -23,8 +23,9 @@
 use crate::action::{self, Outcome};
 use crate::app::AppState;
 use crate::flash::Refusal;
-use crate::forms::{self, ClientKey};
+use crate::forms;
 use crate::language::{self, PageLang};
+use crate::limiter::ClientKey;
 use crate::public::{
     FormState, base_ctx, base_ctx_in, business_contact, counted, not_found, server_error,
 };
@@ -37,8 +38,7 @@ use axum::{
     routing::get,
 };
 use karb_core::address::{Answer, Declared, Refuse};
-use karb_core::module_db::Read;
-use karb_core::public_page::{PageError, PageInput, PublicPage, SitemapEntry};
+use karb_core::public_page::{PageError, PageInput, PublicPage};
 use karb_core::text::Lang;
 use karb_core::{auth::Actor, ctx::Ctx};
 use minijinja::{Value, context};
@@ -487,20 +487,4 @@ async fn refused(
             .insert(header::RETRY_AFTER, HeaderValue::from_static("600"));
     }
     res
-}
-
-/// The enabled modules' sitemap entries; a failing one is logged and left out.
-pub(crate) async fn sitemap_entries(state: &AppState) -> Vec<SitemapEntry> {
-    let mut out = Vec::new();
-    for f in state.modules.sitemaps() {
-        let entries = match Read::begin(&state.read_pool).await {
-            Ok(mut read) => f(&mut read).await,
-            Err(e) => Err(PageError::Failed(e.into())),
-        };
-        match entries {
-            Ok(entries) => out.extend(entries),
-            Err(e) => tracing::warn!(error = ?e, "a module's sitemap failed; left out"),
-        }
-    }
-    out
 }

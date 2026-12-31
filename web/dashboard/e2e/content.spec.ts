@@ -743,6 +743,9 @@ for (const size of SIZES) {
 
 			// The last field, lying under the bar, is brought above it when the
 			// keyboard reaches it (Tab, or the jump to an error: both are focus()).
+			// The wide form is short: only in a window 700 px high does its last field
+			// still get under the bar.
+			if (size.width === 1280) await page.setViewportSize({ width: size.width, height: 700 });
 			const clear = await save.evaluate((b) => {
 				const bar = b.closest('.actions') as HTMLElement;
 				const controls = [...bar.closest('form')!.querySelectorAll<HTMLElement>('input, textarea, select, button')].filter(

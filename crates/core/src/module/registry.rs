@@ -504,12 +504,19 @@ impl ModuleRegistry {
             };
             on(&switches, id) || shown && !locked()
         };
+        let listed = |c: &Collected| {
+            let shown = c.manifest.reads.clone();
+            (c.manifest.id.clone(), shown, c.builder.sitemaps.clone())
+        };
+        let kernel = crate::kernel_reads::KernelReads {
+            sitemaps: collected.iter().map(listed).collect(),
+        };
         let brought = collected.iter_mut().map(|c| {
             let b = &mut c.builder;
             let own = (take(&mut b.entities), crate::side_table::tables(&b.setup));
             (&c.manifest, take(&mut b.named_reads), own)
         });
-        let reads = crate::named_read::Reads::new(brought, answers)?;
+        let reads = crate::named_read::Reads::new(brought, Box::new(kernel), answers)?;
         let mut infos: Vec<ModuleInfo> = Vec::new();
         let mut owner = crate::owner_work::Declared::default();
         let mut ready: Vec<Box<dyn ErasedCommand>> = Vec::new();
@@ -680,7 +687,7 @@ impl ModuleRegistry {
     }
 
     /// The host's own parts, then the modules.
-    fn parts(&self) -> std::slice::Iter<'_, ModuleInfo> {
+    pub(crate) fn parts(&self) -> std::slice::Iter<'_, ModuleInfo> {
         self.inner.modules.iter()
     }
 

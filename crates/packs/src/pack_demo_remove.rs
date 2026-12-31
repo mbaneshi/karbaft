@@ -17,10 +17,10 @@
 //! only counted by type. Rows of another pack's demo data hold the marker
 //! until the command is run with that pack.
 
-use crate::app::AppState;
 use crate::pack::Pack;
 use crate::pack_demo::{DEMO_ACTOR, DEMO_TYPES, Demo};
 use crate::sample_site::{self, PublicSample};
+use crate::{Host, Site};
 use anyhow::anyhow;
 use karb_core::{auth::Actor, ctx::Ctx, settings::SettingsGroup};
 use serde_json::{Value, json};
@@ -75,7 +75,7 @@ fn says_sample(v: &Value) -> bool {
     }
 }
 
-async fn row_says_sample(state: &AppState, (type_, id): &Row) -> anyhow::Result<bool> {
+async fn row_says_sample(state: &Site, (type_, id): &Row) -> anyhow::Result<bool> {
     let Some(def) = state.modules.entity(type_) else {
         return Ok(false);
     };
@@ -125,16 +125,16 @@ fn other_pack(pack: &Pack, id: &str) -> anyhow::Result<Option<(Pack, Demo)>> {
 const NOT_OURS: &str = "not made by the demo (a person's row)";
 
 /// The pack named by the marker, when it is one built into this binary.
-pub fn marked_pack(state: &AppState) -> Option<Pack> {
-    marker_pack_id(state).and_then(|id| crate::pack::by_name(&id))
+pub fn marked_pack(host: &impl Host) -> Option<Pack> {
+    marker_pack_id(&host.site()).and_then(|id| crate::pack::by_name(&id))
 }
 
-fn marker_pack_id(state: &AppState) -> Option<String> {
-    let text = std::fs::read_to_string(state.config.data_dir.join(sample_site::FILE)).ok()?;
+fn marker_pack_id(state: &Site) -> Option<String> {
+    let text = std::fs::read_to_string(state.data_dir.join(sample_site::FILE)).ok()?;
     text.split_whitespace().nth(1).map(str::to_owned)
 }
 
-fn ctx(state: &AppState, perms: Vec<String>) -> Ctx {
+fn ctx(state: &Site, perms: Vec<String>) -> Ctx {
     let mut actor = Actor::job(&[]);
     actor.perms = perms;
     Ctx {
@@ -147,7 +147,7 @@ fn ctx(state: &AppState, perms: Vec<String>) -> Ctx {
 }
 
 /// The row's version, or `None` when it is gone or its type is not in this build.
-async fn version_of(state: &AppState, (type_, id): &Row) -> anyhow::Result<Option<i64>> {
+async fn version_of(state: &Site, (type_, id): &Row) -> anyhow::Result<Option<i64>> {
     let Some(def) = state.modules.entity(type_) else {
         return Ok(None);
     };
@@ -160,11 +160,7 @@ async fn version_of(state: &AppState, (type_, id): &Row) -> anyhow::Result<Optio
 }
 
 /// Why the row may not be removed; `None` when nobody has touched it.
-async fn touched(
-    state: &AppState,
-    row: &Row,
-    version: i64,
-) -> anyhow::Result<Option<&'static str>> {
+async fn touched(state: &Site, row: &Row, version: i64) -> anyhow::Result<Option<&'static str>> {
     let events: Vec<(String, Option<String>)> = sqlx::query_as(
         "SELECT event, actor FROM event_log WHERE entity_type = ? AND entity_id = ? ORDER BY seq",
     )
@@ -194,7 +190,7 @@ async fn touched(
 }
 
 /// The rows whose reference field holds this row's id.
-async fn referrers(state: &AppState, (type_, id): &Row) -> anyhow::Result<Vec<Row>> {
+async fn referrers(state: &Site, (type_, id): &Row) -> anyhow::Result<Vec<Row>> {
     let mut out = Vec::new();
     let Some(def) = state.modules.entity(type_) else {
         return Ok(out);
@@ -218,7 +214,7 @@ async fn referrers(state: &AppState, (type_, id): &Row) -> anyhow::Result<Vec<Ro
 /// delete would be refused, so a dry run says so too.
 ///
 /// [`Entity::HELD_BY`]: karb_core::entity::Entity::HELD_BY
-async fn holder(state: &AppState, (type_, id): &Row) -> anyhow::Result<Option<&'static str>> {
+async fn holder(state: &Site, (type_, id): &Row) -> anyhow::Result<Option<&'static str>> {
     let Some(def) = state.modules.entity(type_) else {
         return Ok(None);
     };
@@ -239,12 +235,13 @@ async fn holder(state: &AppState, (type_, id): &Row) -> anyhow::Result<Option<&'
 /// Removes what the demo data made (see the module notes). `pack` is the one
 /// applied with `--demo`; without it only the sample people can be told.
 pub async fn run(
-    state: &AppState,
+    host: &impl Host,
     pack: Option<&Pack>,
     opts: Options,
     say: &mut dyn FnMut(String),
 ) -> anyhow::Result<Outcome> {
-    let marked = sample_site::is_sample(&state.config.data_dir);
+    let state = &host.site();
+    let marked = sample_site::is_sample(&state.data_dir);
     let demo = match pack {
         Some(p) => Demo::of(p)?.unwrap_or_default(),
         None => Demo::default(),
@@ -603,7 +600,7 @@ pub async fn run(
 
 /// The marker and the public sample switch, last.
 async fn finish(
-    state: &AppState,
+    state: &Site,
     marked: bool,
     opts: Options,
     out: &mut Outcome,
@@ -656,7 +653,7 @@ async fn finish(
         say("- setting public_sample off: visitors' forms are open again".to_owned());
     }
     if !opts.dry_run {
-        std::fs::remove_file(state.config.data_dir.join(sample_site::FILE))?;
+        std::fs::remove_file(state.data_dir.join(sample_site::FILE))?;
     }
     out.unmarked = true;
     say("- remove marker sample-site".to_owned());

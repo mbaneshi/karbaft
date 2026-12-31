@@ -28,8 +28,8 @@
 //! before the site is opened. Demo rows use the same ledger as seed rows, so
 //! a second apply adds nothing and a row the owner deleted stays deleted.
 
-use crate::app::AppState;
 use crate::pack::{self, Pack, PackChange, PackVars, SeedRow};
+use crate::{Host, Site};
 use anyhow::{Context, anyhow, bail};
 use karb_core::{auth::Actor, ctx::Ctx, site::Post};
 use serde::{Deserialize, Serialize};
@@ -156,7 +156,7 @@ impl Demo {
         }
         let text = std::fs::read_to_string(&file)
             .with_context(|| format!("reading {}", file.display()))?;
-        let text = crate::brand::current().fill(&text, "fa");
+        let text = crate::fill_brand(&text);
         let demo: Demo =
             serde_json::from_str(&text).with_context(|| format!("parsing {}", file.display()))?;
         demo.check_made_up()
@@ -174,7 +174,7 @@ impl Demo {
                 .iter()
                 .find(|(id, _)| *id == pack.id)
                 .map(|(id, text)| {
-                    let text = crate::brand::current().fill(text, "fa");
+                    let text = crate::fill_brand(text);
                     let demo: Demo = serde_json::from_str(&text)
                         .with_context(|| format!("parsing the built-in demo rows of {id}"))?;
                     demo.check_made_up()?;
@@ -312,7 +312,7 @@ pub fn effective(pack: &Pack, demo: &Demo) -> anyhow::Result<Pack> {
 
 /// Whether `module` is on once the pack is applied: as the pack's list says
 /// when it has one, as the site has it otherwise.
-fn on_after(state: &AppState, pack: &Pack, module: &str) -> bool {
+fn on_after(state: &Site, pack: &Pack, module: &str) -> bool {
     match &pack.modules {
         Some(list) => list.iter().any(|m| m == module),
         None => state.modules.is_enabled(module),
@@ -320,7 +320,7 @@ fn on_after(state: &AppState, pack: &Pack, module: &str) -> bool {
 }
 
 /// The system actor holding exactly `perms`.
-fn actor_ctx(state: &AppState, perms: Vec<String>) -> Ctx {
+fn actor_ctx(state: &Site, perms: Vec<String>) -> Ctx {
     let mut actor = Actor::job(&[]);
     actor.perms = perms;
     Ctx {
@@ -342,7 +342,7 @@ fn import_module(command: &str) -> anyhow::Result<&str> {
 
 /// Whether `module` declares a type that holds personal data: one with a
 /// retention rule or intake fields, the rule seed rows are held to.
-fn holds_personal_data(state: &AppState, module: &str) -> bool {
+fn holds_personal_data(state: &Site, module: &str) -> bool {
     let list = state.modules.list();
     let types = list
         .as_array()
@@ -361,7 +361,7 @@ fn holds_personal_data(state: &AppState, module: &str) -> bool {
 /// uses. A module that holds personal data is refused first, whatever its
 /// commands: an import is no way around the seed rule. Checked before any
 /// write.
-pub(crate) fn check_imports(state: &AppState, pack: &Pack) -> anyhow::Result<()> {
+pub(crate) fn check_imports(state: &Site, pack: &Pack) -> anyhow::Result<()> {
     let mut seen: BTreeSet<&str> = pack.seed.iter().map(|r| r.key.as_str()).collect();
     for imp in &pack.imports {
         let module = import_module(&imp.command)?;
@@ -393,7 +393,7 @@ pub(crate) fn check_imports(state: &AppState, pack: &Pack) -> anyhow::Result<()>
 /// Runs each import the ledger does not know yet, holding only
 /// `<module>:manage`, and records it. One `import <key>` change each.
 pub(crate) async fn apply_imports(
-    state: &AppState,
+    state: &Site,
     pack: &Pack,
     dry_run: bool,
     out: &mut Vec<PackChange>,
@@ -429,7 +429,7 @@ pub(crate) async fn apply_imports(
 /// and each `@key` names an earlier sample row or one of the seed rows of
 /// `pack`, which is the [`effective`] one. Checked before any write. Personal
 /// types are allowed here, and only here.
-fn check_demo(state: &AppState, pack: &Pack, demo: &Demo) -> anyhow::Result<()> {
+fn check_demo(state: &Site, pack: &Pack, demo: &Demo) -> anyhow::Result<()> {
     let mut known: BTreeMap<String, String> = pack
         .seed
         .iter()
@@ -464,7 +464,7 @@ fn check_demo(state: &AppState, pack: &Pack, demo: &Demo) -> anyhow::Result<()> 
 /// One `demo <type> <key>` change each. The actor is [`DEMO_ACTOR`]. A row is never matched to an
 /// existing one by its data: a real visitor's row is never taken for a demo.
 async fn apply_demo(
-    state: &AppState,
+    state: &Site,
     pack: &Pack,
     demo: &Demo,
     dry_run: bool,
@@ -559,24 +559,25 @@ async fn apply_demo(
 /// `demo.json` changes nothing. The sample people are not filled from `vars`.
 /// With `demo` the site is marked a sample ([`crate::sample_site`]).
 pub async fn apply(
-    state: &AppState,
+    host: &impl Host,
     pack: &Pack,
     vars: &PackVars,
     demo: Option<&Demo>,
     dry_run: bool,
 ) -> anyhow::Result<Vec<PackChange>> {
+    let state = &host.site();
     let Some(demo) = demo else {
-        return pack::apply(state, pack, vars, dry_run).await;
+        return pack::apply(host, pack, vars, dry_run).await;
     };
     let pack = &effective(pack, demo)?;
     check_demo(state, pack, demo)?;
     if !dry_run {
         // Every check first, so a refused apply leaves no mark; then the mark,
         // before the first row, so a half-done apply still says it is a sample.
-        pack::apply(state, pack, vars, true).await?;
-        crate::sample_site::mark(&state.config.data_dir, &pack.id, state.clock.now())?;
+        pack::apply(host, pack, vars, true).await?;
+        crate::sample_site::mark(&state.data_dir, &pack.id, state.clock.now())?;
     }
-    let mut out = pack::apply(state, pack, vars, dry_run).await?;
+    let mut out = pack::apply(host, pack, vars, dry_run).await?;
     apply_demo(state, pack, demo, dry_run, &mut out).await?;
     Ok(out)
 }

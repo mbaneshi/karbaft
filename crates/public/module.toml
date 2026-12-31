@@ -1,0 +1,6 @@
+id = "public"
+version = "0.1.0"
+label = "سمت عمومی"
+kernel = ">=0.0.1"
+requires = []
+asks = ["kernel.sitemap", "seo.head", "seo.hidden", "site.addresses", "site.feed", "site.post_dates"]
