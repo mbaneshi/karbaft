@@ -1,7 +1,7 @@
 //! What both texts need: a day, and a text inside XML.
 
 /// `YYYY-MM-DD` from a stored timestamp (W3C date, enough for crawlers).
-pub fn day(ts: &str) -> String {
+pub(crate) fn day(ts: &str) -> String {
     ts.chars().take(10).collect()
 }
 

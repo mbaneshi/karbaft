@@ -5,9 +5,7 @@
 //! rows by address, like redirects, and edits the page head on the way out.
 
 pub mod address;
-pub mod head;
 
-use head::{Facts, Meta, Post, Site};
 use karb_core::sdk::{
     CommandError, Ctx, Entity, Find, Module, ModuleBuilder, NamedRead, Read, RecordHook, Records,
     anyhow, json,
@@ -257,27 +255,6 @@ pub struct SeoSite {
     pub seal_link: String,
 }
 
-impl SeoSite {
-    fn site(&self) -> Site {
-        Site {
-            defaults: self.defaults,
-            name: self.name.clone(),
-            logo: self.logo.clone(),
-            phone: self.phone.clone(),
-            address: self.address.clone(),
-            same_as: self
-                .profiles
-                .lines()
-                .map(str::trim)
-                .filter(|l| !l.is_empty())
-                .map(str::to_owned)
-                .collect(),
-            seal_image: self.seal_image.clone(),
-            seal_link: self.seal_link.clone(),
-        }
-    }
-}
-
 impl Entity for SeoSite {
     const TYPE: &'static str = "seo_site";
     const LABEL: &'static str = "سازمان و نماد اعتماد";
@@ -319,73 +296,44 @@ impl Entity for SeoSite {
     }
 }
 
-/// What the server knows about the request that the module cannot read.
-pub struct Request<'a> {
-    pub origin: &'a str,
-    pub path: &'a str,
-    pub post: Option<(String, String)>,
-}
-
-/// `html` with this site's SEO applied for the request; the page itself when
-/// nothing is set, the address is not a public page, or a read fails.
-pub async fn inject(read: Result<Read, CommandError>, req: &Request<'_>, html: String) -> String {
-    let Some(key) = address_key(req.path) else {
-        return html;
+/// `seo.head`: what the owner set for the address `path` and for the whole
+/// site. `address` is `null` for a path that is no plain address of the site.
+async fn head(read: &mut Read, asked: Value) -> Result<Value, CommandError> {
+    let path = asked["path"].as_str().unwrap_or_default();
+    let Some(key) = address_key(path) else {
+        return Ok(json!({"address": null, "page": null, "site": null, "tags": []}));
     };
-    let facts = match read {
-        Ok(mut read) => load(&mut read.records(), req, key).await,
-        Err(e) => Err(e),
-    };
-    match facts {
-        Ok(facts) => head::apply(&html, &facts),
-        Err(e) => {
-            tracing::warn!(error = ?e, "seo rows failed to load");
-            html
-        }
-    }
-}
-
-async fn load(
-    records: &mut Records<'_>,
-    req: &Request<'_>,
-    key: String,
-) -> Result<Facts, CommandError> {
+    let mut records = read.records();
     // An address stands once, so the order of the rows plays no part.
     // The page's own row first. A row is stored as the owner typed it
     // ("/About/" for "/about"), so another spelling is found only among all.
     let exact = Find::all().eq("address", key.clone());
-    let mut metas = rows::<SeoMeta>(records, &exact).await?;
+    let mut metas = rows::<SeoMeta>(&mut records, &exact).await?;
     if metas.is_empty() {
-        metas = rows::<SeoMeta>(records, &Find::all().order_by("id")).await?;
+        metas = rows::<SeoMeta>(&mut records, &Find::all().order_by("id")).await?;
     }
-    let meta = metas.into_iter().find_map(|m| {
-        (address_key(&m.address).as_deref() == Some(key.as_str())).then_some(Meta {
-            title: m.title,
-            description: m.description,
-            image: m.image,
-            noindex: m.noindex,
-            canonical: m.canonical,
-            jsonld: jsonld_parse(&m.jsonld).unwrap_or_default(),
-            kind: match m.kind {
-                Kind::Auto => String::new(),
-                Kind::Service => "service".into(),
-                Kind::None => "none".into(),
+    let is_here = |m: &SeoMeta| address_key(&m.address).as_deref() == Some(key.as_str());
+    let page = metas.into_iter().find(is_here).map(|m| {
+        json!({
+            "title": m.title,
+            "description": m.description,
+            "image": m.image,
+            "noindex": m.noindex,
+            "canonical": m.canonical,
+            // A list of objects as text; what does not read as one is none.
+            "jsonld": json!(jsonld_parse(&m.jsonld).unwrap_or_default()).to_string(),
+            "kind": match m.kind {
+                Kind::Auto => "",
+                Kind::Service => "service",
+                Kind::None => "none",
             },
         })
     });
-    let site = rows::<SeoSite>(records, &Find::all().limit(1)).await?;
-    let tags = rows::<SeoTag>(records, &Find::all()).await?;
-    Ok(Facts {
-        path: key,
-        origin: req.origin.trim_end_matches('/').to_owned(),
-        meta,
-        site: site.first().map(SeoSite::site),
-        tags: tags.into_iter().map(|t| (t.name, t.content)).collect(),
-        post: req.post.clone().map(|(published, modified)| Post {
-            published,
-            modified,
-        }),
-    })
+    let site = rows::<SeoSite>(&mut records, &Find::all().limit(1)).await?;
+    let tags = rows::<SeoTag>(&mut records, &Find::all()).await?;
+    Ok(json!({
+        "address": {"path": key}, "page": page, "site": site.first(), "tags": tags,
+    }))
 }
 
 /// `seo.hidden`: which of `paths` (one a line) the owner marked `noindex`, as
@@ -420,6 +368,36 @@ impl Module for Seo {
         m.entity::<SeoMeta>();
         m.entity::<SeoTag>();
         m.entity::<SeoSite>();
+        m.named_read(
+            NamedRead::new("seo.head")
+                .value("address")
+                .gives(&["path"])
+                .value("page")
+                .gives(&[
+                    "title",
+                    "description",
+                    "image",
+                    "noindex",
+                    "canonical",
+                    "jsonld",
+                    "kind",
+                ])
+                .value("site")
+                .gives(&[
+                    "name",
+                    "defaults",
+                    "logo",
+                    "phone",
+                    "address",
+                    "profiles",
+                    "seal_image",
+                    "seal_link",
+                ])
+                .rows("tags")
+                .gives(&["name", "content"])
+                .narrow_by(&["path"])
+                .load(|read, asked| Box::pin(head(read, asked))),
+        );
         m.named_read(
             NamedRead::new("seo.hidden")
                 .value("marked")

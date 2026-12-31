@@ -41,6 +41,13 @@ pub(super) fn register(m: &mut ModuleBuilder) {
             .narrow_by(&["today", "tomorrow", "limit"])
             .load(|read, asked| Box::pin(posts(read, asked))),
     );
+    m.named_read(
+        NamedRead::new("site.post_dates")
+            .value("post")
+            .gives(&["published", "updated"])
+            .narrow_by(&["slug"])
+            .load(|read, asked| Box::pin(post_dates(read, asked))),
+    );
 }
 
 /// The published pages (`home` first) and posts (newest change first), and
@@ -132,4 +139,24 @@ async fn posts(read: &mut Read, asked: Value) -> Result<Value, CommandError> {
         }
     }
     Ok(json!({ "posts": out }))
+}
+
+/// When the post with this slug was published (made, without a date) and last
+/// changed.
+async fn post_dates(read: &mut Read, asked: Value) -> Result<Value, CommandError> {
+    let found: Result<Option<(String, String, String)>, _> = sqlx::query_as(
+        "SELECT data, created_at, updated_at FROM site_post WHERE json_extract(data, '$.slug') = ?",
+    )
+    .bind(asked["slug"].as_str())
+    .fetch_optional(read.conn())
+    .await;
+    let found = found.map_err(anyhow::Error::from)?;
+    let post = found.map(|(data, created, updated)| {
+        let published = serde_json::from_str::<Value>(&data)
+            .ok()
+            .and_then(|v| v["published_at"].as_str().map(str::to_owned))
+            .unwrap_or(created);
+        json!({"published": published, "updated": updated})
+    });
+    Ok(json!({ "post": post }))
 }

@@ -34,10 +34,10 @@ The numbers below are the starting numbers, counted on `dev` `67052936f`: the fi
 | Tasks and colleagues' work | the `work` module | 244 | 6 | 3 |
 | Studio | the `studio` module | 619 | 17 | 0 |
 | Keys and MCP | the `mcp` module | 1,453 | 16 | 5 |
-| Search engines | the `seo` module | 80 | 1 | 2 |
+| Search engines | the `seo` module | 0 | 0 | 0 |
 | Control room | the `fleet` module | 2,616 | 22 | 8 |
 | Agent and brief | a consumer of the kernel: the agent loop | 7,266 | 106 | 33 |
-| Page builder and look | a shared program | 18,683 | 81 | 231 |
+| Page builder and look | a shared program | 18,710 | 81 | 231 |
 | Visitor numbers | a shared program | 2,935 | 3 | 12 |
 | Members and plans | a shared program | 3,297 | 45 | 16 |
 | Sign-in and staff | a shared program | 2,205 | 39 | 49 |
@@ -47,7 +47,7 @@ The numbers below are the starting numbers, counted on `dev` `67052936f`: the fi
 | Wallet's shop front | a shared program | 256 | 21 | 5 |
 | Packs and samples | a tool beside the server | 5,741 | 35 | 39 |
 | Dashboard shell | a shared program | 5,772 | 63 | 17 |
-| Stays: server | the program that starts, listens and hands out | 8,601 | – | – |
+| Stays: server | the program that starts, listens and hands out | 8,617 | – | – |
 | Stays: kernel | the eleven parts and what they stand on | 23,922 | – | – |
 | Stays: look, pure | `karb-look`, a library under the kernel | 258 | – | – |
 
@@ -71,7 +71,7 @@ Proposed by F and 5. Each move still needs the founder's own yes.
 - **Tasks and colleagues' work** `server/work_rules.rs`
 - **Studio** `server/api/studio.rs`, `server/studio_brand.rs`
 - **Keys and MCP** `server/api/keyed.rs`, `server/api/mcp.rs`, `server/api/partial.rs`
-- **Search engines** `server/seo.rs`
+- **Search engines** no file left in the server
 - **Control room** `server/fleet/`, `server/api/fleet.rs`
 - **Agent and brief** `server/api/agent.rs`, `server/api/bot.rs`, `server/api/brief.rs`, `server/brief.rs`, `server/chat_files.rs`, `server/engine.rs`, `server/engine_alerts.rs`, `server/proactive.rs`, `server/views_assistant.json`, `core/agent/`, `core/bot_link.rs`, `core/changeset.rs`, `core/changeset_op.rs`, `server/api/changesets.rs`
 - **Page builder and look** `server/api/compositions.rs`, `server/api/theme.rs`, `server/brand.rs`, `server/forms.rs`, `server/action.rs`, `server/header_ui.rs`, `server/phone_ui.rs`, `server/markdown.rs`, `server/mathml.rs`, `server/pages_cli.rs`, `server/posts_source.rs`, `server/public.rs`, `server/render.rs`, `server/style.rs`, `server/tokens.rs`, `core/document.rs`, `core/document/`, `core/settings/layout.rs`, `core/settings/site.rs`, `core/site/`, `core/theme/`

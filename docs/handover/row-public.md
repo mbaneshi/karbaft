@@ -27,15 +27,19 @@ Together about 23 lines in core. For F2: is "no `nosniff` for anyone" right? The
 | 0 | `37df12829`: today's answers, six sites. Not touched since |
 | 1 | `/robots.txt` and `url` |
 | 2, 3 | `/rss.xml` and `/sitemap.xml` whole: address, text and data. Nothing of them is left in the server |
-| 4 | the head: `seo.rs`, 80 lines, is all that is left of the row |
+| 4 | the head: what goes in and how is `karb-public`'s, what the owner set comes by `seo.head`, a post's dates by `site.post_dates`. The server only puts it in (`app.rs: owner_head`) until the page is drawn in the crate |
 
-"Search engines" in `LEAVES.md`: 397 -> 80 lines.
+**"Search engines" in `LEAVES.md`: 397 -> 0 lines, 0 doors, 0 calls. The row is done.**
 
 **How the data comes.** `site.addresses` and `site.posts`: the server's queries, word for word, now in `core/site/reads.rs`. `seo.hidden` takes the paths, one a line, and gives back the hidden ones as they were written; the comparison stays in `seo` alone, so the third copy of the path helper is not needed. `kernel.sitemap`: what the modules list.
 
 **For modular:** `core/kernel_reads.rs` is the home of the kernel's own named reads: a closed list `NAMES` and one `match`. The next one is a name and an arm there. A manifest that asks a `kernel.` name which is not in the list stops the start.
 
-**Numbers that rise,** each with its line in the commit: the kernel by the two queries' file and the first own read; the circle 18,050 -> 18,194 and "Page builder and look" by 120 lines, both because the queries now stand beside the pages. They leave with the pages.
+**A field about "a person" is given now,** the first one: `seo.head` hands over the business's own telephone and address. The owner wrote them to be shown to search engines on every page, and they were in every page before. It stands in `PERSONAL_FIELDS_GIVEN` with that reason; F2 and G should look at it.
+
+**`head.rs` moved to the letter** from the module `seo`, with its 13 tests. A site with `seo` switched off now asks once, by name, whether there is anything to put in; before, a flag in memory said so. The body is still not read then.
+
+**Numbers that rise,** each with its line in the commit: the kernel by the two queries' file and the first own read; the circle 18,050 -> 18,221 and "Page builder and look" by 147 lines, both because the three queries' file now stands beside the pages. They leave with the pages.
 
 **One rule to know of:** an address that ends in `.xml` and is not there answers a bare 404, not the site's page, as a sample site's `/rss.xml` always did.
 

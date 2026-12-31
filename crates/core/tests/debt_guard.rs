@@ -1178,16 +1178,25 @@ licenses.finder sectors: slug name count
 licenses.one items: kind seq label description amount
 licenses.one licence: id title sector issuer source_url retrieved_at
 public asks kernel.sitemap
+public asks seo.head
 public asks seo.hidden
 public asks site.addresses
+public asks site.post_dates
 public asks site.posts
+seo.head address: path
+seo.head page: title description image noindex canonical jsonld kind
+seo.head site: name defaults logo phone address profiles seal_image seal_link
+seo.head tags: name content
 seo.hidden hidden: path
 seo.hidden marked: count
 ";
 
-/// The given fields that are about a person. None yet; one that comes is
-/// written here too, with the asker that needs it.
-const PERSONAL_FIELDS_GIVEN: [&str; 0] = [];
+/// The given fields that are about a person; one that comes is written here
+/// too, with the asker that needs it. `seo.head` gives `public` the business's
+/// own telephone and address, which the owner wrote to be shown to search
+/// engines on every page.
+const PERSONAL_FIELDS_GIVEN: [&str; 1] =
+    ["seo.head site: name defaults logo phone address profiles seal_image seal_link"];
 
 const PERSONAL: [&str; 12] = [
     "phone",

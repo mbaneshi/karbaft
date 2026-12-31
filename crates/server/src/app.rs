@@ -8,15 +8,14 @@ use crate::{
     maintenance::Maintenance,
     public::{self},
     render::Renderer,
-    seo,
 };
 use anyhow::Context;
 use axum::{
     Router,
     extract::{Request, State},
-    http::Method,
+    http::{Method, StatusCode, header},
     middleware::Next,
-    response::Response,
+    response::{IntoResponse, Response},
 };
 use karb_core::types::phone::Country;
 use karb_core::{
@@ -1273,22 +1272,40 @@ async fn build_parts(
     Ok((state, engine))
 }
 
-/// The owner's SEO on a public page on its way out.
+/// The owner's SEO on a public page on its way out: what it is and which page
+/// takes it, `karb_public` says.
 async fn owner_head(State(state): State<AppState>, req: Request, next: Next) -> Response {
     let path = req.uri().path().to_owned();
     let is_get = req.method() == Method::GET;
     let res = next.run(req).await;
-    if !seo::takes_head(&path, is_get, &res) || !karb_modules::seo_on(&state.modules) {
+    let kind = res.headers().get(header::CONTENT_TYPE);
+    let kind = kind.and_then(|v| v.to_str().ok());
+    let marked = res.headers().contains_key("x-robots-tag");
+    if !karb_public::takes_head(&path, is_get, res.status().as_u16(), kind, marked) {
         return res;
     }
-    seo::with_head(
-        &state.modules,
-        &state.read_pool,
-        &state.config.base_url,
-        &path,
-        res,
-    )
-    .await
+    let head = async {
+        let mut read = state.modules.read("public", &state.read_pool).await?;
+        karb_public::page_head(&mut read, &path).await
+    };
+    let head = match head.await {
+        Ok(Some(head)) => head,
+        Ok(None) => return res,
+        Err(e) => {
+            tracing::warn!(error = ?e, "the owner's SEO failed to load");
+            return res;
+        }
+    };
+    let (mut parts, body) = res.into_parts();
+    let Ok(bytes) = axum::body::to_bytes(body, 4 * 1024 * 1024).await else {
+        return StatusCode::INTERNAL_SERVER_ERROR.into_response();
+    };
+    parts.headers.remove(header::CONTENT_LENGTH);
+    let body = match std::str::from_utf8(&bytes) {
+        Ok(html) => axum::body::Body::from(head.put_in(html)),
+        Err(_) => axum::body::Body::from(bytes),
+    };
+    Response::from_parts(parts, body)
 }
 
 #[cfg(test)]

@@ -3,7 +3,9 @@
 //! kernel through `karb_core::sdk` alone; it depends on no module.
 
 mod address;
+mod head;
 mod hidden;
+mod page_head;
 mod robots;
 mod rss;
 mod sitemap;
@@ -11,9 +13,8 @@ mod xml;
 
 use address::address_of;
 pub use address::url;
+pub use page_head::{PageHead, page_head, takes_head};
 pub use rss::excerpt_of;
-// The head of a page still stands in the server.
-pub use xml::day;
 
 use karb_core::sdk::{Module, ModuleBuilder};
 
