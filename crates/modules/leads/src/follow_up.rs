@@ -437,7 +437,7 @@ fn held(code: &'static str) -> CommandError {
 const LINK_ENDINGS: [&str; 5] = [".ir", ".com", ".net", ".org", ".io"];
 
 /// The message, trimmed, if it may be sent.
-fn sendable(body: &str) -> Result<&str, CommandError> {
+pub(crate) fn sendable(body: &str) -> Result<&str, CommandError> {
     let body = body.trim();
     if body.is_empty() || body.chars().count() > MAX_BODY {
         return Err(refuse(

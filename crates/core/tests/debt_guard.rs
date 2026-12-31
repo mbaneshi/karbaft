@@ -126,7 +126,7 @@ const WAYS_TO_REGISTER: usize = 20;
 /// table, a typed call (`karb_module_*`), or its id written as a string. One
 /// sum, each line once, so a tie that only changes its kind is no progress.
 /// By this definition: v0.18.35 / dev b812767b8 / bundle 08924f46 = 166 / 160 / 151.
-const SERVER_TO_MODULE_LINES: usize = 53;
+const SERVER_TO_MODULE_LINES: usize = 52;
 
 /// The six numbers that say whether a module stands alone (the table is printed
 /// by `the_six_numbers`). Most are read from the source here; the last changes
@@ -1760,6 +1760,7 @@ journeys asks licenses.finder
 journeys asks licenses.one
 leads.new_since requests: id drafted
 leads.one request: is_new
+leads.unanswered waiting: subject person input summary until
 licenses.catalogue catalogue: filled
 licenses.finder licenses: id title issuer sector_name
 licenses.finder page: q sector filtered total page pages prev_href next_href
@@ -1801,7 +1802,7 @@ work asks leads.one
 ///   wrote to be shown to search engines on every page. Its `tags` have the
 ///   name and content of a page's meta tag. No person.
 /// - `licenses.finder`: the name of a sector of trades. No person.
-const PERSONAL_FIELDS_GIVEN: [&str; 15] = [
+const PERSONAL_FIELDS_GIVEN: [&str; 16] = [
     "appointments.day bookings: id provider start_label end_label service service_id status name mobile tracking_code movable reminded reminder_stage reminder_why reminder_reason",
     "appointments.day providers: id name",
     "appointments.hours providers: id name dated_rules",
@@ -1816,6 +1817,8 @@ const PERSONAL_FIELDS_GIVEN: [&str; 15] = [
     "crm.contact contact: contact_name",
     // The client's mobile, to the same program, kept as a hash.
     "crm.offers_unanswered waiting: subject person input summary until",
+    // The visitor's mobile, to the same program, kept as a hash.
+    "leads.unanswered waiting: subject person input summary until",
     "licenses.finder licenses: id title issuer sector_name",
     "licenses.finder sectors: slug name count",
     "seo.head site: name defaults logo phone address profiles seal_image seal_link",

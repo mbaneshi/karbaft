@@ -1,8 +1,22 @@
 //! What another module may read of the requests, by name (the task rules make
-//! a task for a new one, and it says when a drafted follow-up waits). Ids and
-//! yes/no only: nothing of the person.
+//! a task for a new one, and it says when a drafted follow-up waits). Those
+//! get ids and yes/no only: nothing of the person. The program that files the
+//! follow-up cards also gets the mobile and the message, and no module asks it.
 
-use karb_core::sdk::{CommandError, Find, ModuleBuilder, NamedRead, Read, Value, anyhow, json};
+use crate::follow_up::sendable;
+use chrono::{DateTime, Duration, Utc};
+use karb_core::sdk::jalali::persian_digits;
+use karb_core::sdk::{
+    CommandError, Find, ModuleBuilder, NamedRead, Read, Value, anyhow, json, to_db,
+};
+
+/// A request older than this is history, not something to chase.
+const MAX_AGE_DAYS: i64 = 14;
+/// A card waits this long past the limit, so the day-later follow-up of this
+/// module has run first.
+const MARGIN: Duration = Duration::minutes(15);
+/// What a site is called while its owner has written no name.
+const UNNAMED: &str = "سایت من";
 
 pub(crate) fn register(m: &mut ModuleBuilder) {
     m.named_read(
@@ -18,6 +32,13 @@ pub(crate) fn register(m: &mut ModuleBuilder) {
             .gives(&["is_new"])
             .narrow_by(&["id"])
             .load(|read, asked| Box::pin(one(read, asked))),
+    );
+    m.named_read(
+        NamedRead::new("leads.unanswered")
+            .rows("waiting")
+            .gives(&["subject", "person", "input", "summary", "until"])
+            .narrow_by(&["now", "after"])
+            .load(|read, asked| Box::pin(unanswered(read, asked))),
     );
 }
 
@@ -53,4 +74,49 @@ async fn one(read: &mut Read, asked: Value) -> Result<Value, CommandError> {
         return Ok(json!({ "request": null }));
     };
     Ok(json!({"request": {"is_new": is_new(&row)?}}))
+}
+
+/// The requests still new that have waited `after` hours at `now`, the oldest
+/// first: whom to (`person`, a mobile), the input of `lead.followup.send` as
+/// JSON text, the card's words, and until when a request is worth chasing.
+/// The message names the site, unless the send's own rules refuse the name.
+async fn unanswered(read: &mut Read, asked: Value) -> Result<Value, CommandError> {
+    let now = asked["now"].as_str().unwrap_or_default();
+    let now = DateTime::parse_from_rfc3339(now)
+        .map_err(|_| anyhow::anyhow!("leads.unanswered: `now` is a moment"))?
+        .with_timezone(&Utc);
+    let after = asked["after"].as_i64().unwrap_or_default();
+    let oldest = now - Duration::days(MAX_AGE_DAYS);
+    let youngest = now - Duration::hours(after) - MARGIN;
+    let site = read.site().await?.name;
+    let site = site.as_deref().unwrap_or(UNNAMED);
+    let named = format!("سلام. درخواست شما به {site} رسیده است. چه زمانی با شما تماس بگیریم؟");
+    let body = match sendable(&named) {
+        Ok(_) if !site.trim().is_empty() => named.as_str(),
+        _ => "سلام. درخواست شما رسیده است. چه زمانی با شما تماس بگیریم؟",
+    };
+    let summary = format!(
+        "یک درخواست بیش از {} ساعت بی‌پاسخ مانده است. متن آماده:\n{body}",
+        persian_digits(&after.to_string()),
+    );
+    let until = (now + Duration::days(MAX_AGE_DAYS)).to_rfc3339();
+    let found = Find::all()
+        .ge("created_at", to_db(oldest))
+        .le("created_at", to_db(youngest))
+        .order_by("created_at");
+    let mut waiting = Vec::new();
+    for row in read.records().find("lead", &found).await? {
+        if !is_new(&row)? {
+            continue;
+        }
+        let id = row["id"].as_str().unwrap_or_default();
+        waiting.push(json!({
+            "subject": id,
+            "person": row["data"]["phone"].as_str().unwrap_or_default(),
+            "input": json!({"id": id, "body": body}).to_string(),
+            "summary": summary,
+            "until": until,
+        }));
+    }
+    Ok(json!({ "waiting": waiting }))
 }

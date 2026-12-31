@@ -2207,6 +2207,7 @@ dependencies = [
 name = "karb-module-leads"
 version = "0.1.0"
 dependencies = [
+ "chrono",
  "karb-core",
  "karb-module-crm",
  "schemars",
