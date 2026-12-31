@@ -39,7 +39,7 @@ The numbers below are the starting numbers, counted on `dev` `67052936f`: the fi
 | Search engines | the `seo` module | 397 | 1 | 10 |
 | Control room | the `fleet` module | 2,616 | 21 | 8 |
 | Agent and brief | a consumer of the kernel: the agent loop | 5,146 | 77 | 23 |
-| Page builder and look | a shared program | 14,537 | 84 | 215 |
+| Page builder and look | a shared program | 14,538 | 84 | 215 |
 | Visitor numbers | a shared program | 2,935 | 3 | 12 |
 | Members and plans | a shared program | 3,297 | 42 | 16 |
 | Sign-in and staff | a shared program | 2,193 | 37 | 49 |
@@ -54,7 +54,7 @@ The numbers below are the starting numbers, counted on `dev` `67052936f`: the fi
 | Stays: look, pure | `karb-look`, a library under the kernel | 258 | – | – |
 | Stays: theme, pure | `karb-theme`, a library beside `karb-look`; it went under the kernel, and is not counted as gone | 2,376 | – | – |
 | Stays: markdown, pure | `karb-markdown`, a library beside `karb-look`; it went out of the server, and is not counted as gone | 1,115 | – | – |
-| Stays: brand | `karb-brand`, a library over `karb-theme`; it went out of the server and is under the server only, and is not counted as gone | 491 | – | – |
+| Stays: brand | `karb-brand`, a library over `karb-theme`; it went out of the server and is under the server only, and is not counted as gone | 494 | – | – |
 
 ## Order of the moves
 
