@@ -288,6 +288,7 @@ async fn load(state: &AppState, at: &Declared, input: Asked) -> Result<Loaded, P
         }
         // A page's view has no caller to count yet, so no limit can be full here.
         Err(Refuse::Full(_)) => return fault("a full page".to_owned()),
+        Err(Refuse::Said { code, .. }) => return fault(format!("a page said {code}")),
     };
     Ok(Loaded::Draw {
         status,
