@@ -32,6 +32,13 @@ fn the_assistant_is_offered_what_it_was() {
         .iter()
         .map(|(d, o)| (d.type_.clone(), json!({"reads": d.reads, "offer": &**o})))
         .collect();
+    let offered = Value::Object(offered);
+    // Only for a change of the offers themselves, never for a move.
+    if std::env::var_os("UPDATE_OFFERS").is_some() {
+        let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/views_offers.json");
+        let text = serde_json::to_string_pretty(&offered).unwrap() + "\n";
+        std::fs::write(path, text).unwrap();
+    }
     let frozen: Value = serde_json::from_str(&read("tests/views_offers.json")).unwrap();
-    assert_eq!(Value::Object(offered), frozen);
+    assert_eq!(offered, frozen);
 }
