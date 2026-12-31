@@ -5,10 +5,9 @@
 //! and applies it. A recipe can choose nothing the engine cannot already do.
 //! Box: engine (the control room may write one; a site never reads another's).
 
-use crate::app::AppState;
+use crate::Host;
 use crate::pack::{self, Pack, PackChange, PackVars};
 use anyhow::Context;
-use karb_core::config::Config;
 use karb_core::settings::SettingsGroup;
 use karb_core::settings::languages::Languages;
 use karb_core::site::theme::ThemeSettings;
@@ -176,9 +175,9 @@ impl Recipe {
 
     /// Applies the recipe as `pack apply` applies a pack: only what the
     /// site lacks, nothing written on a dry run.
-    pub async fn apply(&self, state: &AppState, dry_run: bool) -> anyhow::Result<Vec<PackChange>> {
+    pub async fn apply(&self, host: &impl Host, dry_run: bool) -> anyhow::Result<Vec<PackChange>> {
         let (pack, vars) = (self.pack()?, self.vars()?);
-        pack::apply(state, &pack, &vars, dry_run).await
+        pack::apply(host, &pack, &vars, dry_run).await
     }
 }
 
@@ -204,48 +203,6 @@ pub fn themed(pack: &mut Pack, t: &RecipeTheme) -> anyhow::Result<()> {
     }
     pack.theme = serde_json::from_value::<ThemeSettings>(theme)
         .map_err(|e| anyhow::anyhow!("recipe theme: {e}"))?;
-    Ok(())
-}
-
-/// `karb pack apply --recipe <file>`: the recipe is read and resolved
-/// before the site is opened, so a bad file changes nothing.
-pub async fn apply_cli(
-    config: Config,
-    path: &Path,
-    dry_run: bool,
-    demo: bool,
-    public_sample: bool,
-) -> anyhow::Result<()> {
-    let recipe = Recipe::from_file(path)?;
-    let (pack, vars) = (recipe.pack()?, recipe.vars()?);
-    // The named pack's sample data, on the recipe's look and business.
-    let sample = match demo {
-        true => crate::pack_demo::Demo::of(&pack)?,
-        false => None,
-    };
-    if demo && sample.is_none() {
-        println!("pack {} has no demo data", pack.id);
-    }
-    let sample = demo.then(|| sample.unwrap_or_default());
-    if let Some(d) = &recipe.direction {
-        println!("direction {d}");
-    }
-    let caps = crate::app::capabilities(&config)?;
-    let state = crate::app::build_state(config, karb_modules::all(), caps).await?;
-    let changes = crate::pack_demo::apply(&state, &pack, &vars, sample.as_ref(), dry_run).await?;
-    for change in changes {
-        println!("{change}");
-    }
-    // After the recipe: a refused apply switches nothing.
-    if public_sample {
-        println!(
-            "{}",
-            crate::sample_site::apply_switch(&state, dry_run).await?
-        );
-    }
-    if dry_run {
-        eprintln!("dry run: nothing written");
-    }
     Ok(())
 }
 

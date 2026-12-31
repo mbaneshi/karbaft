@@ -1,7 +1,7 @@
 <script lang="ts">
 	import ChartFrame from './ChartFrame.svelte';
 	import { axisLabel, formatValue, type ValueFormat } from './format';
-	import { barPath, linear, niceTicks, seriesColor, thin } from './scale';
+	import { barPath, linear, niceTicks, thin } from './scale';
 	import type { Rank } from './types';
 	import { KIT_DATA } from '$lib/messages/kit-data';
 
@@ -93,7 +93,7 @@
 					{@const len = hx(d.value)}
 					<g class:on={active === i}>
 						<text x={w} y={i * ROW + ROW / 2} dy="0.32em" text-anchor="start" class="label">{name(d)}</text>
-						<path d={barPath(w - labelW - len, i * ROW + (ROW - BAR) / 2, len, BAR, 4, 'left')} style:fill={seriesColor(0)} />
+						<path d={barPath(w - labelW - len, i * ROW + (ROW - BAR) / 2, len, BAR, 4, 'left')} style:fill="var(--color-text-brand)" />
 						<text x={w - labelW - len - 6} y={i * ROW + ROW / 2} dy="0.32em" text-anchor="start" class="value">{fmt(d.value)}</text>
 					</g>
 				{/each}
@@ -108,7 +108,7 @@
 					<path
 						class:on={active === i}
 						d={barPath(vx(i) - bw / 2, vy(d.value), bw, vy(0) - vy(d.value), 4, 'top')}
-						style:fill={seriesColor(0)}
+						style:fill="var(--color-text-brand)"
 					/>
 					{#if labels.has(i)}<text x={vx(i)} y={height - 8} text-anchor="middle">{name(d)}</text>{/if}
 				{/each}

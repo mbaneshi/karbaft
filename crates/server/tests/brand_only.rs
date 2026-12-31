@@ -28,12 +28,18 @@ const PATHS: [&str; 3] = [
 ];
 
 /// Single mentions that stay: the file (or folder) and what the line holds.
-const LINES: [(&str, &str); 3] = [
+const LINES: [(&str, &str); 4] = [
     // An applied migration cannot be edited; this is a comment.
     ("crates/core/migrations/0011_wallet.sql", "-- "),
     // Our server's address and command, in notes only our own sites show.
     ("docs/releases/", "karbaft.ir"),
     ("docs/releases/", "karbaft-ops"),
+    // The built-in brand's own file, read by the packs as `brand.rs` reads it.
+    // Stays until the server hands it in (batch 4), then this row goes.
+    (
+        "crates/packs/src/lib.rs",
+        "include_str!(\"../../../brand/karbaft/brand.toml\")",
+    ),
 ];
 
 /// TO DO, the second step: the control room still carries our name. A partner

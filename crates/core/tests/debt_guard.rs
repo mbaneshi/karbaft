@@ -20,8 +20,11 @@
 
 #[path = "support/code_only.rs"]
 mod code_only;
+#[path = "support/shared_programs.rs"]
+mod programs;
 
 use code_only::code_only as lex;
+use programs::shared_programs;
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
@@ -81,7 +84,7 @@ const ACTOR_LINES_IN_MODULES: usize = 0;
 /// `SourceRead` gone, to 111 by `OwnerStep`, and 110 when `link_preview`
 /// became a method of `Request`, to 112 by `Method` and `Takes`, what an
 /// address that takes data says of itself, to 113 by `NamedRead`.
-const SDK_NAMES: usize = 113;
+const SDK_NAMES: usize = 114;
 /// Module crates that depend on another module's crate for `karb-module-crm`.
 /// By this definition: v0.18.35 / dev b812767b8 / bundle 08924f46 = 2 / 3 / 3.
 const MODULES_USING_CRM: usize = 3;
@@ -181,6 +184,13 @@ fn module_dirs() -> Vec<PathBuf> {
     dirs
 }
 
+/// The modules and the shared programs: whose source every count below reads.
+fn held_dirs() -> Vec<PathBuf> {
+    let mut dirs = module_dirs();
+    dirs.extend(shared_programs(&root()));
+    dirs
+}
+
 fn module_id(dir: &Path) -> String {
     let toml = std::fs::read_to_string(dir.join("module.toml")).unwrap();
     let line = toml
@@ -190,14 +200,14 @@ fn module_id(dir: &Path) -> String {
     line.split('"').nth(1).unwrap().to_owned()
 }
 
-/// Every crate directory outside the kernel: `crates/*` except `core`, and the
+/// Every crate directory outside the kernel: `crates/*` except `core` and `base`, and the
 /// module and provider crates.
 fn crates_outside_the_kernel() -> Vec<PathBuf> {
     let mut out = Vec::new();
     for entry in std::fs::read_dir(root().join("crates")).unwrap() {
         let path = entry.unwrap().path();
         let name = path.file_name().unwrap().to_string_lossy().into_owned();
-        if name == "core" {
+        if name == "core" || name == "base" {
             continue;
         }
         if name == "modules" || name == "providers" {
@@ -230,6 +240,7 @@ fn lines_with(code: &str, test: impl Fn(&str) -> bool) -> usize {
 fn all_source_files() -> Vec<PathBuf> {
     let mut crates = crates_outside_the_kernel();
     crates.push(root().join("crates/core"));
+    crates.push(root().join("crates/base"));
     let mut out = Vec::new();
     for dir in crates {
         out.extend(src_files(&dir));
@@ -255,7 +266,7 @@ const SQLITE_ONLY: [&str; 12] = [
 /// The SQLite-only lines in the modules' `src/sql`, or everywhere else.
 fn module_sqlite_only_queries(in_the_folder: bool) -> usize {
     let mut n = 0;
-    for dir in module_dirs() {
+    for dir in held_dirs() {
         for file in src_files(&dir) {
             if in_the_sql_folder(&file) == in_the_folder {
                 n += lines_with(&lex(&read(&file), true), |l| {
@@ -269,7 +280,7 @@ fn module_sqlite_only_queries(in_the_folder: bool) -> usize {
 
 fn module_sqlite_types() -> usize {
     let mut n = 0;
-    for dir in module_dirs() {
+    for dir in held_dirs() {
         for file in src_files(&dir) {
             let code = lex(&read(&file), false);
             n += occurrences(&code, "SqliteConnection") + occurrences(&code, "SqlitePool");
@@ -321,7 +332,7 @@ fn in_the_sql_folder(file: &Path) -> bool {
 /// The `sqlx::query*` calls in the modules' `src/sql`, or everywhere else.
 fn module_queries(in_the_folder: bool) -> usize {
     let mut n = 0;
-    for dir in module_dirs() {
+    for dir in held_dirs() {
         for file in src_files(&dir) {
             if in_the_sql_folder(&file) == in_the_folder {
                 n += occurrences(&lex(&read(&file), false), "sqlx::query");
@@ -543,7 +554,7 @@ fn sql_texts_in_the_folders() -> usize {
 
 fn module_connections_taken() -> usize {
     let mut n = 0;
-    for dir in module_dirs() {
+    for dir in held_dirs() {
         for file in src_files(&dir) {
             if in_the_sql_folder(&file) {
                 continue;
@@ -605,7 +616,7 @@ fn module_calls_that_take_a_connection() -> usize {
         "fetch_many",
     ];
     let mut modules = Vec::new();
-    for dir in module_dirs() {
+    for dir in held_dirs() {
         modules.extend(src_files(&dir));
     }
     let mut declaring = src_files(&root().join("crates/core"));
@@ -680,7 +691,7 @@ fn sdk_names() -> usize {
 }
 
 fn modules_using_crm() -> usize {
-    module_dirs()
+    held_dirs()
         .iter()
         .filter(|dir| {
             let toml = read(&dir.join("Cargo.toml"));
@@ -735,7 +746,12 @@ fn ways_to_register() -> usize {
 fn server_to_module_lines() -> usize {
     let ids: Vec<String> = module_dirs().iter().map(|d| module_id(d)).collect();
     let mut n = 0;
-    for file in src_files(&root().join("crates/server")) {
+    // The packs left the server on 31 December; their ties are counted on.
+    let packs = src_files(&root().join("crates/packs"));
+    for file in src_files(&root().join("crates/server"))
+        .into_iter()
+        .chain(packs)
+    {
         let source = lex(&read(&file), true);
         n += lines_with(&source, |l| {
             l.contains("karb_module_")
@@ -768,12 +784,16 @@ fn names_a_module_table(line: &str, ids: &[String]) -> bool {
 fn reads_of_another_module() -> Vec<String> {
     let ids: Vec<String> = module_dirs().iter().map(|d| module_id(d)).collect();
     let mut out = Vec::new();
-    for dir in module_dirs() {
-        let own = module_id(&dir);
+    for dir in held_dirs() {
+        // A library has no id and no table: every module's is another's.
+        let own = match dir.join("module.toml").is_file() {
+            true => module_id(&dir),
+            false => String::new(),
+        };
         for file in src_files(&dir) {
             for line in lex(&read(&file), true).lines() {
                 if let Some(other) = other_modules_table(line, &own, &ids) {
-                    let name = file.strip_prefix(root().join("crates/modules")).unwrap();
+                    let name = file.strip_prefix(root().join("crates")).unwrap();
                     out.push(format!("{} -> {other}", name.display()));
                 }
             }
@@ -917,7 +937,7 @@ fn an_actor_made_or_changed_is_seen() {
 #[test]
 fn no_module_makes_or_changes_an_actor() {
     let mut found = Vec::new();
-    for file in module_dirs().iter().flat_map(|dir| src_files(dir)) {
+    for file in held_dirs().iter().flat_map(|dir| src_files(dir)) {
         for line in lex(&read(&file), true).lines() {
             if makes_or_changes_an_actor(line) {
                 found.push(format!("{}: {}", file.display(), line.trim()));
@@ -1113,7 +1133,7 @@ fn the_sdk_may_only_shrink() {
 /// passes.
 #[test]
 fn no_module_writes_the_stored_time_format_itself() {
-    let written: Vec<String> = module_dirs()
+    let written: Vec<String> = held_dirs()
         .iter()
         .flat_map(|dir| src_files(dir))
         .filter(|file| read(file).contains("%H:%M:%S%.3fZ"))
@@ -1445,6 +1465,21 @@ fn writes_both_update_hooks(code: &str) -> bool {
     entity_impls(code).any(|body| body.contains("fn on_updated(") && body.contains("fn updated("))
 }
 
+fn writes_both_deletion_hooks(code: &str) -> bool {
+    entity_impls(code).any(|body| body.contains("fn on_deleted(") && body.contains("fn deleted("))
+}
+
+#[test]
+fn no_record_type_writes_both_deletion_hooks() {
+    let wrong = "impl Entity for X {\n    async fn on_deleted() {}\n    async fn deleted() {}\n}\n";
+    assert!(writes_both_deletion_hooks(wrong), "the test must see this");
+    let both: Vec<PathBuf> = all_sources()
+        .into_iter()
+        .filter(|file| writes_both_deletion_hooks(&read(file)))
+        .collect();
+    assert!(both.is_empty(), "one hook per type: {both:?}");
+}
+
 /// Every Rust source a record type may be written in.
 fn all_sources() -> Vec<PathBuf> {
     let mut dirs = crates_outside_the_kernel();
@@ -1546,14 +1581,31 @@ licenses.finder page: q sector filtered total page pages prev_href next_href
 licenses.finder sectors: slug name count
 licenses.one items: kind seq label description amount
 licenses.one licence: id title sector issuer source_url retrieved_at
+public asks kernel.sitemap
+public asks seo.head
+public asks seo.hidden
+public asks site.addresses
+public asks site.feed
+public asks site.post_dates
+seo.head address: path
+seo.head page: title description image noindex canonical jsonld kind
+seo.head site: name defaults logo phone address profiles seal_image seal_link
+seo.head tags: name content
+seo.hidden hidden: path
+seo.hidden marked: count
 work asks appointments.unconfirmed
 work asks leads.new_since
 work asks leads.one
 ";
 
 /// The given fields that are about a person, with the asker that needs each:
-/// `channels` shows whom a conversation is with.
-const PERSONAL_FIELDS_GIVEN: [&str; 1] = ["crm.contact contact: contact_name"];
+/// `channels` shows whom a conversation is with; `public` gets the business's
+/// own telephone and address, which the owner wrote to be shown to search
+/// engines on every page.
+const PERSONAL_FIELDS_GIVEN: [&str; 2] = [
+    "crm.contact contact: contact_name",
+    "seo.head site: name defaults logo phone address profiles seal_image seal_link",
+];
 
 const PERSONAL: [&str; 12] = [
     "phone",
@@ -1577,7 +1629,10 @@ fn quoted(s: &str) -> Vec<String> {
 /// The named reads and `asks` lines of every module, as [`NAMED_READS`].
 fn named_reads() -> Vec<String> {
     let mut out = Vec::new();
-    for dir in module_dirs() {
+    for dir in held_dirs() {
+        if !dir.join("module.toml").is_file() {
+            continue;
+        }
         let manifest = read(&dir.join("module.toml"));
         for name in manifest
             .split("\nasks = [")
@@ -1634,7 +1689,7 @@ const UNLOGGED_TABLES: &str = "";
 fn every_unlogged_table_is_listed_with_its_reason() {
     let mut found = Vec::new();
     // The method itself is declared there; everywhere else a call is a table.
-    let own = |f: &PathBuf| f.ends_with("core/src/side_table.rs");
+    let own = |f: &PathBuf| f.ends_with("core/src/side_declaration.rs");
     for file in all_source_files().iter().filter(|f| !own(f)) {
         let code = lex(&read(file), true);
         for (at, _) in code.match_indices("unlogged(") {

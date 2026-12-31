@@ -2,7 +2,6 @@
 
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
 use rand::Rng;
-use sha2::{Digest, Sha256};
 
 /// A new secret (a link, a session, a key) and the hash stored in its place.
 pub struct Secret {
@@ -26,17 +25,12 @@ impl Secret {
     }
 }
 
-pub(crate) fn hex(bytes: &[u8]) -> String {
-    bytes.iter().map(|b| format!("{b:02x}")).collect()
-}
-
-pub(crate) fn sha256_hex(bytes: &[u8]) -> String {
-    hex(&Sha256::digest(bytes))
-}
+pub(crate) use karb_base::hash::sha256_hex;
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use karb_base::hash::hex;
 
     #[test]
     fn known_vectors() {

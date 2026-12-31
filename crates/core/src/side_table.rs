@@ -5,170 +5,14 @@
 use crate::command::CommandError;
 use crate::entity::EntityDef;
 use crate::records::{Find, bind};
+use crate::side_declaration::Kept;
+pub use crate::side_declaration::{Column, SideTable};
 use anyhow::{anyhow, ensure};
 use serde_json::{Map, Value};
 use sqlx::sqlite::SqliteRow;
-use sqlx::{AssertSqlSafe, Row, SqliteConnection, SqlitePool};
-
-/// What a column may hold. The kernel checks every value written.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Column {
-    /// A record's id, or a key of its kind: no spaces, at most 100 bytes.
-    Id,
-    /// A moment, RFC 3339.
-    Moment,
-    /// A day, `2026-12-31`.
-    Day,
-    /// A whole number.
-    Number,
-    /// `0` or `1`.
-    Flag,
-    /// One of these words.
-    Word(&'static [&'static str]),
-    /// A digest: no spaces, at most 128 bytes.
-    Hash,
-    /// Text a program made, never a person: `made_by` says which.
-    Machine { max: usize, made_by: &'static str },
-}
-
-impl Column {
-    fn check(self, column: &str, value: &Value) -> anyhow::Result<()> {
-        let token = |max| {
-            let bad = |c: char| c.is_whitespace() || c.is_control();
-            value
-                .as_str()
-                .is_some_and(|v| !v.is_empty() && v.len() <= max && !v.contains(bad))
-        };
-        let text = |good: fn(&str) -> bool| value.as_str().is_some_and(good);
-        let ok = match self {
-            Column::Id => token(100),
-            Column::Moment => text(|v| chrono::DateTime::parse_from_rfc3339(v).is_ok()),
-            Column::Day => text(|v| v.len() == 10 && v.parse::<chrono::NaiveDate>().is_ok()),
-            Column::Number => value.is_i64(),
-            Column::Flag => value.is_boolean(),
-            Column::Word(words) => value.as_str().is_some_and(|v| words.contains(&v)),
-            Column::Hash => token(128),
-            Column::Machine { max, .. } => value.as_str().is_some_and(|v| v.len() <= max),
-        };
-        // The value may be anything: the error names the column alone.
-        ensure!(ok, "side table: {column}: not of its kind");
-        Ok(())
-    }
-
-    fn sql(self) -> &'static str {
-        match self {
-            Column::Number | Column::Flag => "INTEGER",
-            _ => "TEXT",
-        }
-    }
-
-    fn read(self, row: &SqliteRow, at: usize) -> Result<Value, sqlx::Error> {
-        Ok(match self {
-            Column::Number => row.try_get::<Option<i64>, _>(at)?.into(),
-            Column::Flag => row.try_get::<Option<bool>, _>(at)?.into(),
-            _ => row.try_get::<Option<String>, _>(at)?.into(),
-        })
-    }
-}
-
-/// How long a table's rows stay.
-#[derive(Debug, Clone, Copy)]
-enum Kept {
-    /// As long as the record of this type with the same key.
-    With(&'static str),
-    /// For ever, and why.
-    Ever(&'static str),
-}
-
-/// One table: its key, its columns, and how long a row stays.
-///
-/// `shape` numbers the declaration, in the program only: a later one adds
-/// optional columns and keeps every column's meaning.
-#[derive(Debug, Clone)]
-pub struct SideTable {
-    name: &'static str,
-    shape: u32,
-    key: Vec<(&'static str, Column)>,
-    columns: Vec<(&'static str, Column, bool)>,
-    unique: Vec<&'static [&'static str]>,
-    kept: Kept,
-    unlogged: Option<&'static str>,
-}
+use sqlx::{AssertSqlSafe, SqliteConnection, SqlitePool};
 
 impl SideTable {
-    pub fn new(name: &'static str) -> SideTable {
-        SideTable {
-            name,
-            shape: 1,
-            key: Vec::new(),
-            columns: Vec::new(),
-            unique: Vec::new(),
-            kept: Kept::With(""),
-            unlogged: None,
-        }
-    }
-
-    pub fn shape(mut self, shape: u32) -> SideTable {
-        self.shape = shape;
-        self
-    }
-
-    /// A column of the table's key; up to three.
-    pub fn key(mut self, column: &'static str, kind: Column) -> SideTable {
-        self.key.push((column, kind));
-        self
-    }
-
-    pub fn required(mut self, column: &'static str, kind: Column) -> SideTable {
-        self.columns.push((column, kind, true));
-        self
-    }
-
-    pub fn optional(mut self, column: &'static str, kind: Column) -> SideTable {
-        self.columns.push((column, kind, false));
-        self
-    }
-
-    /// No two rows hold the same values in these columns.
-    pub fn unique(mut self, columns: &'static [&'static str]) -> SideTable {
-        self.unique.push(columns);
-        self
-    }
-
-    /// The module's record type whose deletion takes the row with the same
-    /// key along.
-    pub fn goes_with(mut self, record_type: &'static str) -> SideTable {
-        self.kept = Kept::With(record_type);
-        self
-    }
-
-    /// Rows stay; `why` is for whoever reviews the module.
-    pub fn kept_for_ever(mut self, why: &'static str) -> SideTable {
-        self.kept = Kept::Ever(why);
-        self
-    }
-
-    /// A write here needs no event: claims, counters, what a poller saw.
-    /// `why` is for whoever reviews the module. It lets a transaction commit
-    /// without an event only when every row it changed is in such tables.
-    pub fn unlogged(mut self, why: &'static str) -> SideTable {
-        self.unlogged = Some(why);
-        self
-    }
-
-    fn all(&self) -> impl Iterator<Item = (&'static str, Column)> {
-        let columns = self.columns.iter().map(|c| (c.0, c.1));
-        self.key.iter().copied().chain(columns)
-    }
-
-    fn has(&self, column: &str) -> bool {
-        self.all().any(|c| c.0 == column)
-    }
-
-    fn keys(&self) -> Vec<&'static str> {
-        self.key.iter().map(|k| k.0).collect()
-    }
-
     /// Checks the declaration at boot and ties the table to its record.
     pub(crate) fn attach(&self, entities: &mut [EntityDef]) -> anyhow::Result<()> {
         let plain = |s: &str| {
@@ -381,6 +225,24 @@ impl SideTable {
         Ok(rows.map_err(anyhow::Error::from)?)
     }
 
+    /// The values of a new row: the key is of its kind and nothing required
+    /// is missing.
+    fn whole<'v>(
+        &self,
+        key: &str,
+        values: &'v [(&str, Value)],
+    ) -> anyhow::Result<Vec<(&'static str, &'v Value)>> {
+        let (column, kind) = self.key[0];
+        kind.check(column, &Value::from(key))?;
+        let values = self.checked(values)?;
+        let required = self.columns.iter().filter(|c| c.2).map(|c| c.0);
+        for needed in required.chain(self.key.iter().skip(1).map(|k| k.0)) {
+            let given = values.iter().any(|v| v.0 == needed);
+            ensure!(given, "side table {}: {needed} is required", self.name);
+        }
+        Ok(values)
+    }
+
     /// `false`: the key or a uniqueness is taken, and that row stays.
     pub(crate) async fn add(
         &self,
@@ -390,15 +252,8 @@ impl SideTable {
         values: &[(&str, Value)],
     ) -> Result<bool, CommandError> {
         let t = self.declared(own)?;
-        let (column, kind) = t.key[0];
-        kind.check(column, &Value::from(key))?;
-        let values = t.checked(values)?;
-        let required = t.columns.iter().filter(|c| c.2).map(|c| c.0);
-        for needed in required.chain(t.key.iter().skip(1).map(|k| k.0)) {
-            if !values.iter().any(|v| v.0 == needed) {
-                return Err(anyhow!("side table {}: {needed} is required", t.name).into());
-            }
-        }
+        let column = t.key[0].0;
+        let values = t.whole(key, values)?;
         let columns: String = values.iter().map(|v| format!(", {}", v.0)).collect();
         let sql = format!(
             "INSERT INTO {} ({column}{columns}) VALUES (?{}) ON CONFLICT DO NOTHING",
@@ -409,6 +264,50 @@ impl SideTable {
         let query = bind!(query, values.iter().map(|v| v.1));
         let done = query.execute(conn).await.map_err(anyhow::Error::from)?;
         Ok(done.rows_affected() == 1)
+    }
+
+    /// How many of `rows` were added; see [`crate::record_hook::RecordHook`]'s
+    /// `add_rows`. The rows go as one JSON value, so the statement has one
+    /// text for any number of them and is prepared once.
+    pub(crate) async fn add_all(
+        &self,
+        conn: &mut SqliteConnection,
+        own: &[SideTable],
+        rows: &[(&str, Vec<(&str, Value)>)],
+    ) -> Result<u64, CommandError> {
+        let t = self.declared(own)?;
+        let mut columns = vec![t.key[0].0];
+        let mut all = Vec::with_capacity(rows.len());
+        for (at, (key, values)) in rows.iter().enumerate() {
+            let values = t.whole(key, values)?;
+            if at == 0 {
+                columns.extend(values.iter().map(|v| v.0));
+            }
+            if !values
+                .iter()
+                .map(|v| v.0)
+                .eq(columns.iter().skip(1).copied())
+            {
+                return Err(anyhow!("side table {}: rows of unlike columns", t.name).into());
+            }
+            let row = values.iter().map(|v| v.1.clone());
+            all.push(Value::from_iter([Value::from(*key)].into_iter().chain(row)));
+        }
+        if all.is_empty() {
+            return Ok(0);
+        }
+        let given: Vec<_> = (0..columns.len())
+            .map(|n| format!("value ->> {n}"))
+            .collect();
+        let sql = format!(
+            "INSERT INTO {} ({}) SELECT {} FROM json_each(?) WHERE true ON CONFLICT DO NOTHING",
+            t.name,
+            columns.join(", "),
+            given.join(", ")
+        );
+        let query = sqlx::query(AssertSqlSafe(sql)).bind(Value::from(all).to_string());
+        let done = query.execute(conn).await.map_err(anyhow::Error::from)?;
+        Ok(done.rows_affected())
     }
 
     /// Sets columns of the rows `find` names, and says how many there were.
@@ -457,12 +356,20 @@ impl SideTable {
     }
 }
 
-/// A table is declared once: a call finds its declaration by name.
-pub(crate) fn each_once(setup: &[Setup]) -> anyhow::Result<&[Setup]> {
-    let mut names: Vec<&str> = tables(setup).iter().map(|t| t.name).collect();
+/// A table is declared once: a call finds its declaration by name. Each
+/// record type of the module gets the list, for its hooks.
+pub(crate) fn hand_out<'a>(
+    setup: &'a [Setup],
+    types: &mut [EntityDef],
+) -> anyhow::Result<&'a [Setup]> {
+    let all = tables(setup);
+    let mut names: Vec<&str> = all.iter().map(|t| t.name).collect();
     names.sort_unstable();
     let twice = names.windows(2).find(|n| n[0] == n[1]);
     ensure!(twice.is_none(), "side table {:?} is declared twice", twice);
+    for def in types {
+        def.tables = all.clone();
+    }
     Ok(setup)
 }
 

@@ -22,20 +22,15 @@ pub mod fleet;
 pub mod forms;
 pub mod header_ui;
 pub mod health;
-pub mod home;
-mod home_links;
 pub mod hooks;
 pub mod inbound_work;
 pub mod language;
+pub mod limiter;
 pub mod live;
 pub mod maintenance;
 pub mod module_pages;
 mod module_reads;
-pub mod opening;
 pub mod origin;
-pub mod pack;
-pub mod pack_demo;
-pub mod pack_demo_remove;
 pub mod pages_cli;
 pub mod pay;
 pub mod phone_codes;
@@ -46,12 +41,9 @@ pub mod proactive;
 pub mod problem;
 pub mod public;
 pub mod readiness;
-pub mod recipe;
 pub mod render;
 pub mod sample_site;
-pub mod sample_text;
 pub mod send_once;
-pub mod seo;
 pub mod sms_alarm;
 pub mod status;
 pub mod storage;
@@ -67,6 +59,10 @@ pub mod views {
     pub use karb_views::*;
 }
 pub mod whats_new;
+
+/// The packs crate, under the names it had here.
+pub use karb_packs::{home, opening, pack, pack_demo, pack_demo_remove, recipe, sample_text};
+
 /// The library's words, with the modules' own from the kernel.
 pub mod wording {
     pub use karb_words::wording::lang_of;
