@@ -71,6 +71,14 @@ By reading, on train/b2 `d9f7a3ec9`. **No query of crm or booking names another 
 
 ## Report
 
+**31 December, 14:15 UTC. `row_fault` and the hourly pass are ready to be read: `claude/appt-pass-1` f4236153e (m2), two commits.**
+
+- **0aefa9e0d, the kernel, for F2:** `CommandError::row_fault() -> Option<String>` as F wrote it: every kind named in the match, the database's error bare, with a remark and out of a hook is `None`, no quoted value and no long number in the reason. karb-core whole 1,331 passed. The steward's reading: yes, one remark to m2 (a text with a single quotation mark).
+- **f4236153e, the pass, for F and G:** forgetting and scheduling in groups, a broken group one by one; each step counted by itself. **Groups of 25, not of a hundred, for F to say:** with a hundred others wait 32 to 37 ms, with 25 it is 9 to 11 (73 to 81 before the whole change); the log gets 182 events for the jobs in the first 30 hours where it was 50, nearly all in the first pass. The median pass at 6,000 bookings 0.75 -> 1.1 s.
+- By use 0 differ; booking 212, server 88 passed. m1's rounds on this head follow.
+
+`proactive.scan` (`claude/timed-jobs-2`) showed the fault on today's code: one unreadable booking or request took everybody's cards. It is being moved to `row_fault`.
+
 **31 December, 14:11 UTC. Batch 8 goes on without crm's hooks (5). A clean join for worker 1: `claude/batch-6-7-dates` 9d24a2eb7** = batch 6 final + batch 7 final + the date range, with the lines of `column_sources` and the numbers (writes outside the kernel 178). fmt, ten guards, booking and wiring 215 passed; booking by use 10 scenarios, 0 differ, on the same code. The server whole hasn't been run on it.
 
 **Don't take `claude/batch-8`:** it holds `claude/crm-hooks-5`, which waits for m1's answer on the four scenarios and then goes as a head of its own.
