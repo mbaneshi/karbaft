@@ -102,6 +102,7 @@ entitlement.purchase entitlement:purchase never - c82a725f5ad7
 faq_item.create faq_item:write ask - 1f59361b857f
 faq_item.delete faq_item:write ask - a3a8bd9fb7f2
 faq_item.update faq_item:write ask - c446675eab23
+fleet.demo.record fleet_demo:write never - 0170932673de
 fleet.site.accept fleet:accept ask - 7ba50baeb4ef
 fleet.site.check_certificate fleet:lifecycle ask - 7ba50baeb4ef
 fleet.site.request fleet:request ask - 7af3c13beedb

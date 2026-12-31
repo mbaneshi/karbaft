@@ -1106,6 +1106,7 @@ fn caller(w: &World, cmd: &str) -> Ctx {
         "payment.reconcile" => Some("payment:system"),
         "subscription.scan" => Some("subscription:system"),
         "wallet.hold.expire" | "wallet.hold.sweep" => Some("wallet:system"),
+        "fleet.demo.record" => Some("fleet_demo:write"),
         _ => None,
     };
     if let Some(permission) = job {
@@ -2285,6 +2286,17 @@ async fn prepare(w: &World, name: &str) -> Value {
         }
         "fleet.site.set_host" => {
             json!({"id": site_request(w, "ready").await, "host": "k1.example.ir"})
+        }
+        "fleet.demo.record" => {
+            let input = json!({"data": sample("fleet_demo", 1)});
+            let out = w
+                .state
+                .commands
+                .run(&w.owner, "fleet_demo.create", input)
+                .await
+                .unwrap_or_else(|e| panic!("creating a demo: {e:?}"));
+            json!({"id": out["id"], "version": 1, "check_result": "up", "failed": "",
+                "advice": "", "failures": 0, "checked_at": "2026-12-11T10:00:00.000Z"})
         }
         "fleet.site.check_certificate" => {
             let mut data = sample("fleet_site_request", 1);

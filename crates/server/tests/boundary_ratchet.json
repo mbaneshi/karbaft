@@ -42,7 +42,7 @@
     "crates/modules/crm/src/prospect.rs": 1,
     "crates/modules/crm/src/pulse.rs": 9,
     "crates/modules/crm/src/said_no.rs": 2,
-    "crates/modules/fleet/src/demo.rs": 10,
+    "crates/modules/fleet/src/demo.rs": 6,
     "crates/modules/fleet/src/lib.rs": 2,
     "crates/modules/fleet/src/store.rs": 5,
     "crates/modules/fleet/src/tests.rs": 4,
