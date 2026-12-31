@@ -2,6 +2,39 @@
 
 What the session F (reader of kernel and architecture) answered, newest first. An answer is a reading, not an approval of a merge by the founder. In a block, M = seen in the code or the page, J = judgement; F ran no tests unless it says so.
 
+## 2026-12-31 07:41 UTC · A key's address may write its module's own quiet notes: yes, three conditions, no question
+
+About: `76fe3c50a` address/mod.rs, module_db.rs commit, mcp/lib.rs, api/keyed.rs; the closed list
+
+```text
+برای mcp (قدمِ ۳ همین حالا جلو برود)، ۵ و F2 · M = در کد دیدم (76fe3c50a)، J = نظر · چیزی اجرا نکردم
+
+حکم: (الف) بله، req.write(operation)، با سه شرط. (ب) از بنیان‌گذار پرسیده نشود؛ FD-87.
+
+الف. سه شرط
+   ۱. سنجشِ commit سخت‌تر از امروز: همهٔ تغییرها باید در جدول‌های unlogged باشد، حتی اگر event هم نوشته شده باشد.
+      قاعدهٔ امروزِ Tx::commit این را نمی‌گیرد: با یک event، هر تغییری را قبول می‌کند (M). پس یک نشانه روی Tx، نه همان شرط.
+      با این، ساختنِ record، پیام، پول، audit و conn روی جدولِ دیگر همه در commit برمی‌گردد.
+   ۲. فقط روی Who::Key و فقط وقتی GET نیست. بقیهٔ نشانی‌ها مثلِ امروز با command می‌نویسند.
+   ۳. همین قاعده روی Db ِ داخلِ key() هم بیاید. امروز key() یک Db ِ کامل می‌گیرد و «آخرین استفاده» را با db.write می‌نویسد (M).
+      پس «نشانیِ کلیددار چیزی نمی‌نویسد» همین حالا هم درست نیست، و آن راه می‌تواند record هم بسازد. با این شرط درِ باز بسته می‌شود.
+   درست که راهِ نگه داشتنِ آن Db را نرفتید.
+   دو جدول در این سر هنوز .unlogged ندارند (M: request_table و repeat_table). با دلیل: «خودِ پیشنهاد event ِ خود را دارد».
+
+   ترتیب همان بماند: claim در transaction ِ خودش، submit، settle در transaction ِ خودش. سه‌تا یکی نشود؛ submit ِ kernel نوبتِ نوشتنِ خودش را می‌گیرد.
+   testها: req.write با یک record ← رد، ردیفی نماند · با یک record و یک audit ← باز هم رد · با جدولِ ثبت‌شونده ← رد · روی GET و روی
+      Who::Person ← رد · key() که record بسازد ← رد · دو درخواستِ هم‌زمان با یک Idempotency-Key یک پیشنهاد · گذشتن از ۶۰ ثانیه، یکی جا را بگیرد.
+
+ب. چرا پرسش ندارد
+   قولی که به بنیان‌گذار داده شده این است: کلید هیچ‌وقت بیشتر از آدمش ندارد و هر تغییری منتظرِ صاحب می‌ماند. هر دو سالم می‌ماند، چون هیچ
+   رکورد، پول یا پیامی از این راه عوض نمی‌شود. Who::Key، درِ دستیار و .unlogged ِ MCP هر سه از قبل در فهرستِ بسته‌اند.
+   «نشانیِ کلیددار هیچ نمی‌نویسد» حرفِ سازنده و خواننده بود؛ در فهرست و دفترِ تصمیم‌ها پیدایش نکردم (M، با جست‌وجوی متن).
+   تضمینی که بیرون از دست می‌رود: دو بار فرستادنِ یک درخواست دو پیشنهاد نسازد.
+   شکلِ ذخیره عوض نمی‌شود. در فهرستِ بسته نوشتم. F2 همین سنجشِ commit را بخواند.
+
+برای گزارشِ روز: «برنامه‌ای که با کلید وصل است می‌تواند فقط یادداشتِ خودش را بنویسد (این درخواست را قبلاً فرستاده‌ام). هر تغییرِ واقعی مثلِ قبل منتظرِ شماست.»
+```
+
 ## 2026-12-31 07:36 UTC · tx.hook yes; the theme's groups yes; ask who grants before the money is settled
 
 About: `b33c1bc85`, `9e8542b82`, `599a834e7` with F2's `b9b0d6644`

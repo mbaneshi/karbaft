@@ -32,6 +32,7 @@ No row is promised until somebody has read its code whole.
 |---|---|---|
 | `Who::Key` (the module knows the key, the kernel brings the person with today's rights), `req.header(name)`, and the bytes as they came: `Takes::Bytes(limit)`, `req.bytes()` | MCP, Control room, Agent | 1 |
 | The agent's door, on an address and in a command (`db.agent()`): `offered`, `submit`, `state`, `waiting`, with the cap on what waits and its lock inside | MCP, Agent, Tasks | 1 |
+| `req.write(operation)`, on a `Who::Key` address that is no GET: a transaction whose commit passes only when every change in it is in the module's `.unlogged` tables. The `Db` that `key()` is handed writes under the same rule | MCP | 1 |
 | `Refuse::Said { status, code, text }` | MCP, Sign-in, Files, Dashboard | 1 |
 | Side table: `set_rows`, `Find::empty`, and `.unlogged("why")` for a table whose writes need no event | MCP | 1 |
 | `db.agent().published(type)`: has this type a public rule; so a key is refused, as it is made, for a read it could never make | MCP | 1 |
