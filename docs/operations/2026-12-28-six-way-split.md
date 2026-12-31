@@ -8,22 +8,16 @@
 >
 > **One rule in one script for the makers' runs by use?** `scripts/there-and-back` (old program against new) has two targets already. For the rest there is no such script: every session builds with plain cargo in its own folder, and on the founder's Mac one shared target is even meant (that is why `mac-check` touches). So the rule in NOW.md is enough: *two folders to be compared: two targets; and the program is started right after its own build.*
 >
-> ## `1`: MERGE #1576, THE PAGE TREE. WHOLE at 08:53 UTC (12:23 Tehran), nothing to accept
+> ## The purchase grant (#1577), train/pay at 326b4775d, tree 1b15d41e: alone, begins 09:19 UTC (12:49 Tehran). Whole? NOT YET
 >
-> 22 of 22, 11,581 tests, no red, all four repeats agree (browser-dashboard, cad, clippy-mcp, boundary). Tried, WOULD MERGE onto c0b45714b:
+> `gate=true`, `dev` 73309119c (with #1576) inside. **`dev` stands still, the head is locked.** Batch 4 can be pushed on top of it at any time; the machines take it when the last piece of this one is taken. Then neither is merged before both are whole.
 >
-> ```bash
-> scripts/ci-merge 1576 ecfa94df8a5d4462fd33110e5472e4c04f1976cc
-> ```
->
-> 20.2 minutes from the first piece to the last word, 14.4 for the 22 parts, though everything was built anew. **`13`: no further train is in the line, the six machines stand from now.** After the merge: the next head with that `dev` in it.
->
-> ## THE THREE NUMBERS (12:24 Tehran, 31 December; renewed about every hour and at each change)
+> ## THE THREE NUMBERS (12:49 Tehran, 31 December; renewed about every hour and at each change)
 >
 > | Since 05:00 Tehran | How many | Which, with the time |
 > |---|---|---|
-> | **went in** | **11** | #1545 05:11 · #1553 06:30 · #1554 06:43 · #1556 07:45 · #1560 08:52 · #1562 09:43 · #1567 10:08 · #1570 11:06 · #1571 11:11 · #1572 11:55 · #1573 11:59 |
-> | **wait** | **1** | #1576, the page tree: whole, is merged now |
+> | **went in** | **12** | #1545 05:11 · #1553 06:30 · #1554 06:43 · #1556 07:45 · #1560 08:52 · #1562 09:43 · #1567 10:08 · #1570 11:06 · #1571 11:11 · #1572 11:55 · #1573 11:59 · #1576 12:27 |
+> | **wait** | **1** | #1577, the purchase grant: its run begins |
 > | **came back red** | **4 heads** | 05:05 #1544 by chance, two causes repaired · 08:03 batch 1, the system map · 08:41 batch 2, rights of a new read, two names without Portuguese, the views' file · 10:57 batch 3, our brand in `packs` |
 >
 > Besides these, heads that were replaced without a red part: train A (06:00, changes the check itself), B (06:58, a site kept in memory, found by reading), batch 3's first head (10:40, `deploy`).
