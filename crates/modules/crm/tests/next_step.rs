@@ -76,7 +76,7 @@ async fn each_of_the_three_commands_chooses_and_the_copy_is_still_written() {
 async fn the_generic_way_changes_neither_the_step_nor_its_reason() {
     let s = Site::new(vec![Box::new(Crm)]).await;
     let (none, chosen) = (deal(&s, "یک").await, deal(&s, "دو").await);
-    let input = json!({"opportunity": chosen, "step": "look_at_site", "reason": "سایت"});
+    let input = json!({"opportunity": chosen, "step": "not_suitable", "reason": "تعطیل"});
     s.run("crm.next_step.set", input).await.unwrap();
     for (deal, was, tries) in [
         (
@@ -89,10 +89,10 @@ async fn the_generic_way_changes_neither_the_step_nor_its_reason() {
         ),
         (
             &chosen,
-            both("look_at_site", "سایت"),
+            both("not_suitable", "تعطیل"),
             [
                 json!({"next_step": "none"}),
-                json!({"next_step_reason": ""}),
+                json!({"next_step_reason": "دیگر"}),
             ],
         ),
     ] {
