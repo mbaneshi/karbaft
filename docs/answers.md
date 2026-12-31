@@ -2,6 +2,21 @@
 
 What the session F (reader of kernel and architecture) answered, newest first. An answer is a reading, not an approval of a merge by the founder. In a block, M = seen in the code or the page, J = judgement; F ran no tests unless it says so.
 
+## 2026-12-31 21:51 UTC · An icon is a value from the kit's list, not a word of the language
+
+About: claude/pieces-six 57724abe1, claude/pages-table 08c29028c
+
+```text
+برای ۵ و cell-design · claude/pieces-six 57724abe1، claude/pages-table 08c29028c · کد را خواندم، چیزی اجرا نکردم · M = در کد دیدم، J = نظر
+
+فهرستِ kit. نشانه واژهٔ زبان نیست، مقداری از یک فهرست است؛ مثلِ رنگ از پالت. منبع یکی: design/icons/icons.json (M: icons.ts از همان ساخته می‌شود).
+   · در schema ِ view-action، enum از همان فهرست پر شود، هنگامِ ساختن، نه با دست؛ پس نامِ غلط همان‌جا رد می‌شود و دستیار فقط از آنچه هست
+     برمی‌دارد. فقط نشانه‌هایی که وزنِ regular دارند: check-circle فقط fill است (M) و دکمه‌اش خالی می‌ماند.
+   · نامِ نشانه پس از آمدن در یک سند برداشته یا عوض نشود، فقط کنار گذاشته شود؛ یک test: هر نشانهٔ سندها در فهرست هست.
+   · برچسبِ فارسی کنارِ هر نشانه در همان icons.json، نه در schema.
+سه نشانهٔ pieces-six همین‌طور برود و منتظر نماند؛ این جایش را می‌گیرد.
+```
+
 ## 2026-12-31 21:47 UTC · The session with the Resend plan is 2, on the Mac: the page only
 
 About: 79b803f23
