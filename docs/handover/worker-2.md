@@ -6,7 +6,7 @@ Newest first. Read by session 5. Its place is `claude/door-asks`; it stands here
 
 **The queue here:** runs, 23 GB free. Since 04:19 with `check-queue` eefd2a57 and `check-share` 9c09337c (d6a3615b0), alone in the folder of today; old and new never ran in it together.
 
-Handover: for G and 13, **`move-only` (#1457)**. The commit is `docs/operations/patches/2026-12-31-move-only-two-holes.patch` on this branch; it applies on 1d560b188 with `git am`. It is not pushed to `claude/lane-f-move-only`: I may push there only with the founder's word.
+Handover: for G and 13, **`move-only` (#1457)**. Pushed with the founder's word as 7320f99d6 on `claude/lane-f-move-only`, the fix alone, without dev: the suite needs dev's tree beside it, so run it on the merge with dev.
 
 - Hole 1, both halves: a fall in `boundary_ratchet` counts only when the lines are fewer over every `.rs` file of the program, by at least as many; and only the kernel, the server and the modules are counted places. Server SQL that moves to `crates/public` is now NOT, for both reasons. A write that goes from the server to a module doesn't count as a fall either: that is what G's sentence says; such a move still passes by a fall of its LEAVES row.
 - Hole 2: whatever enters `crates/core/src` is NOT, also when the kernel takes in another crate's file by `#[path]`.
