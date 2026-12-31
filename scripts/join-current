@@ -13,13 +13,16 @@
 #
 # The tests are found, not listed: every test file that knows a switch to write its
 # recorded file (UPDATE_… or KARB_UPDATE_…), and the ones named in ALSO.
+# They run as CI runs them (scripts/ci-test, two threads each): with more threads a
+# test that leans on what another one started can look green here and be red there.
 # Exit 0 all true, 1 something differs or did not build. Uses cargo.
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
 
-# Exact lists without such a switch, and the names in every language of the dashboard.
+# Exact lists without such a switch: views, rights and roles, names in every language.
 ALSO=(crates/server/tests/views.rs crates/server/tests/names_list.rs crates/server/tests/english_names.rs
-	crates/server/tests/module_words.rs crates/server/tests/portuguese.rs)
+	crates/server/tests/module_words.rs crates/server/tests/portuguese.rs crates/server/tests/roles.rs
+	crates/server/tests/role_reads.rs crates/server/tests/screen_reads.rs)
 
 mapfile -t files < <({
 	git grep -lE '"(KARB_)?UPDATE_[A-Z_]+"' -- 'crates/**/tests/*.rs' || true
@@ -56,13 +59,13 @@ for pkg in $(printf '%s\n' "${!tests[@]}" | sort); do
 	log=$(mktemp)
 	# shellcheck disable=SC2086 # the names are words, one option each
 	if env -u UPDATE_GOLDEN -u UPDATE_FIXTURES -u UPDATE_API_CONTRACT -u UPDATE_LEAVES -u KARB_UPDATE_MAP \
-		cargo test --locked --no-fail-fast -p "$pkg" ${tests[$pkg]} >"$log" 2>&1; then
+		scripts/ci-test --locked -p "$pkg" ${tests[$pkg]} >"$log" 2>&1; then
 		echo "ok       $pkg:${tests[$pkg]}"
 		rm -f "$log"
 	else
 		bad=1
 		echo "RED      $pkg, the whole output: $log"
-		grep -E '\.\.\. FAILED|^error' "$log" | sort -u | sed 's/^/  /'
+		grep -E '\.\.\. FAILED|^error|^not passed' "$log" | sort -u | sed 's/^/  /'
 	fi
 done
 exit "$bad"
