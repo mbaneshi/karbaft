@@ -4,6 +4,48 @@ What the session G answered, newest first. G reads everything outside the kernel
 reading, not the founder's approval of a merge. M = seen in the code, J = judgement, ~ = a guess. G runs nothing: what only a run can
 show is said. Older answers below are shortened to what a maker still needs.
 
+## 2026-12-31 · The five pages' final weight; two more pieces; all bookings from a document
+
+About: `claude/whole-pieces` `292627b38`; `claude/whole-pieces-2` `6edaf8ac4`; `claude/appointments-all` `b145c688a` · for 5, cell-spec, modular, cell-design, F, 13
+
+### 1. The weight on the final head `292627b38`: yes
+
+In the browser, all the program of a first visit, packed, in KB. dev is `a665a113a`, the base of this head.
+
+| Page | dev | off | on |
+|---|---|---|---|
+| `/guide` | 316 | 318 | 441 |
+| `/outbox` | 318 | 320 | 443 |
+| `/translations` | 318 | 321 | 443 |
+| `/daftar` | 318 | 320 | 442 |
+| `/daftar/query` | 435 | 439 | 442 |
+
+Off: 2 to 4 KB more, as every page has; nothing to repair. On: about 122 to 125 KB more on a first visit straight to the page; to be seen before a switch is turned on for all. Run: the whole dashboard (2389), green.
+
+### 2. `whole-pieces-2` `6edaf8ac4`: yes, with one test to put right
+
+- **One piece for both? No, two is right** (M). Their ways are not the same. The import sends row by row from the browser, asks about possible duplicates, and may end half done with a list of what failed. The setup sends the whole table once, and the server takes all or nothing. One piece for both would be one with two lives.
+- A pure move (compared line by line); off 321 and 323 KB, dev 320 and 322; on 443 and 445.
+- **Repair: `readonly.tree.test.ts` sees nothing for the import** (run). I took the right to write away from the piece: today's page turned red, the document stayed green. The test waits for the title, which comes from the head, and then says "no file field", before the piece has arrived; half a second later the field was there. The page itself is right: tried with the repaired code, a reader gets no field and a writer does. Wait for something the piece itself draws, or for its loading to end.
+  **The same trap for every page whose piece loads late:** a test that says "it is not there" must first see that the piece is.
+- From before (run): a certain duplicate let through is seen by no test of a page. One test on the import would hold it.
+- Small (J): the two pieces stand in `lib/view` and reach back into `routes/crm` and `routes/charges`. As the registry loads them by address anyway, a module's piece could stand in the module's own folder.
+- Run: the whole dashboard (2342), green.
+
+### 3. `appointments-all` `b145c688a`: the document yes; the same repair of the weight before the join
+
+- **Weight, switch off:** `/appointments/all` 318 -> 438 KB. The way is there: `loadTree` and `screens/switch` from `whole-pieces`. The new page `/appointments/past` the same.
+- **Today's drawing is moved, not changed** (M), and its eight tests, written before, run on it.
+- **The document shows the same** (M, and seen in both pictures): eight columns, the name as the link, the right and "off" from the read's own route. The mobile is still not given. The read now says when a booking last changed: that is what I had missed in the read.
+- `Shape::Listed`: **for F**. The assistant can bind no module's list, and a test tries every pair (M).
+- The table's lines (M): only lists of a module's read wrap; the shop's and the daybook's tables stay. Good.
+- For the founder's look, from the pictures: the document has a frame and a grey head, and on a phone the values stand in the middle of the card, not at its edge.
+- Run, green: the whole dashboard (2319), server `screens`, `views`, `views_frozen`, `english_names`, `agent_answers`, `contract_matches`, `appointments_reads`, `role_reads`. With `whole-pieces` it clashes in seven files, `screens/index.ts` and `screens.rs` among them.
+
+### 4. `reports-2` `0008ebe49`
+
+My answer stands below (`1a42208ff`): yes, with one repair. The notice "this one was not recorded" must not go when another lease's money is recorded.
+
 ## 2026-12-31 · The five pages are light again; reports-2; the product page
 
 About: `claude/whole-pieces` `91c0b34ff`; `claude/reports-2` `0008ebe49`; `claude/record-product-2` `a66712075` · for 5, cell-spec, the reports session, 15, F2, 13
