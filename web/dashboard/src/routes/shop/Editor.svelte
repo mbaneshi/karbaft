@@ -1,17 +1,14 @@
 <script lang="ts">
-	import RecordView from '$lib/RecordView.svelte';
+	import RecordPanel from '$lib/RecordPanel.svelte';
 	import { useReadOnly } from '$lib/readOnly';
 	import { goto } from '$app/navigation';
 	import { base } from '$app/paths';
-	import { createEntity, deleteEntity, getEntity, revisions as fetchRevisions, updateEntity } from '$lib/api/entities';
+	import { createEntity, getEntity, updateEntity } from '$lib/api/entities';
 	import { NETWORK_ERROR, Problem } from '$lib/api';
 	import { Badge, Button, EmptyState, ErrorPanel, Link, PageHeader, Skeleton, toasts } from '$lib/components';
-	import { EntityForm, type CommandRunner, type EntityDescription } from '$lib/components/patterns';
 	import { problemMessage } from '$lib/messages';
-	import { may } from '$lib/session.svelte';
 	import { ENTITIES } from '$lib/messages/entities';
-	import Revisions from '$lib/Revisions.svelte';
-	import type { EntityInfo, EntityRow, Revision } from '$lib/types';
+	import type { EntityInfo, EntityRow } from '$lib/types';
 	import { listUpTo, shopInfo } from './data';
 	import { freeName, hiddenBy, slugOf } from './logic';
 	import { SHOP } from './messages';
@@ -55,15 +52,11 @@
 	let info = $state<EntityInfo | null>(null);
 	let off = $state(false);
 	let saved = $state<Record<string, unknown>>({});
-	let draftStart = $state<Record<string, unknown>>({});
 	let version = $state(0);
 	let failure = $state('');
-	let history = $state<Revision[]>([]);
-	let restored = $state(false);
-	let formKey = $state(0);
 	/** The form as it stands, for the line that says whether a buyer sees it. */
 	let draft = $state<Record<string, unknown>>({});
-	let form = $state<ReturnType<typeof EntityForm>>();
+	let panel = $state<ReturnType<typeof RecordPanel>>();
 	/** Null until read, or when this person may not read categories. */
 	let categories = $state<EntityRow[] | null>(null);
 
@@ -76,8 +69,6 @@
 
 	async function load() {
 		failure = '';
-		restored = false;
-		history = [];
 		info = null;
 		try {
 			const found = (await shopInfo())?.[type] ?? null;
@@ -93,11 +84,8 @@
 				const row = await getEntity(type, id);
 				saved = row.data;
 				version = row.version;
-				if (!readOnly()) void loadHistory();
 			}
-			draftStart = saved;
 			draft = saved;
-			formKey++;
 			info = worded(found);
 		} catch (e) {
 			failure = e instanceof Problem ? problemMessage(e) : NETWORK_ERROR;
@@ -155,7 +143,7 @@
 	const REASONS = { unpublished: SHOP.seen.unpublished, inactive: SHOP.seen.inactive, category: SHOP.seen.category };
 
 	/** One tap: saves the form with the record's own switch on. */
-	const show = () => void form?.saveWith(type === 'shop_delivery_method' ? { active: true } : { published: true });
+	const show = () => void panel?.saveWith(type === 'shop_delivery_method' ? { active: true } : { published: true });
 
 	async function publishCategory() {
 		const id = String(draft.category ?? '');
@@ -169,15 +157,6 @@
 		}
 	}
 
-	/** The history panel is a convenience: a failure here must not hide the form. */
-	async function loadHistory() {
-		try {
-			history = (await fetchRevisions(type, id)) ?? [];
-		} catch {
-			history = [];
-		}
-	}
-
 	$effect(() => {
 		if (info) onrow?.(saved);
 	});
@@ -187,21 +166,6 @@
 		void id;
 		void load();
 	});
-
-	const entity = $derived<EntityDescription | null>(
-		info
-			? { label: info.label, labelPlural: info.label_plural, columns: [], schema: info.schema, commands: may(`${type}:write`) ? { create: 'create', update: 'update', ...(keep ? {} : { delete: 'delete' }) } : {} }
-			: null
-	);
-
-	/** The form's commands, through the entity's REST routes (which run the same commands on the server). */
-	const run: CommandRunner = async (name, input) => {
-		const i = input as { id?: string; data?: Record<string, unknown>; version?: number };
-		if (name === 'create') return createEntity(type, i.data ?? {});
-		if (name === 'update') return updateEntity(type, i.id!, i.data ?? {}, i.version!);
-		await deleteEntity(type, i.id!, i.version!);
-		return {};
-	};
 
 	async function onsaved(r: { id: string; version: number; data: Record<string, unknown> }) {
 		if (isNew) {
@@ -214,21 +178,12 @@
 		}
 		version = r.version;
 		saved = r.data;
-		restored = false;
 		toasts.show(ENTITIES.saved, 'success');
-		void loadHistory();
 	}
 
 	async function ondeleted() {
 		toasts.show(ENTITIES.deleted, 'success');
 		await goto(listHref);
-	}
-
-	/** Loads a revision into the form, unsaved; the version check still applies on save. */
-	function restore(data: Record<string, unknown>) {
-		draftStart = structuredClone($state.snapshot(data));
-		restored = true;
-		formKey++;
 	}
 
 	const title = $derived.by(() => {
@@ -247,7 +202,7 @@
 {:else if failure}
 	<PageHeader title={info?.label ?? listLabel} />
 	<ErrorPanel message={failure} onretry={load} />
-{:else if !info || !entity}
+{:else if !info}
 	<Skeleton lines={8} />
 {:else}
 	<PageHeader {title} description={description ?? (isNew ? undefined : info.label)}>
@@ -259,71 +214,44 @@
 		{/snippet}
 	</PageHeader>
 
-	{#if readOnly()}
-		{#if !isNew}<RecordView {info} data={saved} />{/if}
-	{:else}
-	<div class="layout">
-		<section class="card">
-			{#if shownTo}
-				<div class="seen" class:off={hidden.length > 0 || soldOut} role="status">
-					<p>
-						{#if changed}{hidden.length ? SHOP.seen.willNo : SHOP.seen.willYes}{:else}{hidden.length ? SHOP.seen.no[type] : SHOP.seen.yes[type]}{/if}
-						{#each hidden as why (why)}<span>{REASONS[why]}</span>{/each}
-						{#if soldOut}<span>{SHOP.seen.outOfStock}</span>{/if}
-					</p>
-					{#if hidden.includes('unpublished') || hidden.includes('inactive')}
-						<Button onclick={show}>{isNew ? SHOP.seen.saveShow : SHOP.seen.show}</Button>
-					{/if}
-					{#if hidden.includes('category')}<Button onclick={publishCategory}>{SHOP.seen.showCategory}</Button>{/if}
-					{#if soldOut}<Button onclick={() => void form?.saveWith({ in_stock: true })}>{SHOP.seen.stock}</Button>{/if}
-				</div>
-			{/if}
-			{#if restored}<p class="notice" role="status">{ENTITIES.restoredNotice}</p>{/if}
-			{#key formKey}
-				<EntityForm
-					bind:this={form}
-					{entity}
-					{prepare}
-					folded={info?.schema.properties?.slug ? ['slug'] : []}
-					foldedLabel={SHOP.advanced}
-					onchange={(d) => (draft = d)}
-					id={isNew ? undefined : id}
-					{version}
-					value={draftStart}
-					{title}
-					{run}
-					idPrefix=""
-					{onsaved}
-					{ondeleted}
-					oncancel={() => goto(listHref)}
-					onreload={load}
-				/>
-			{/key}
-		</section>
-		{#if !isNew && may(`${type}:write`)}<Revisions revisions={history} onrestore={restore} />{/if}
-	</div>
-	{/if}
+	{#snippet seen()}
+		{#if shownTo}
+			<div class="seen" class:off={hidden.length > 0 || soldOut} role="status">
+				<p>
+					{#if changed}{hidden.length ? SHOP.seen.willNo : SHOP.seen.willYes}{:else}{hidden.length ? SHOP.seen.no[type] : SHOP.seen.yes[type]}{/if}
+					{#each hidden as why (why)}<span>{REASONS[why]}</span>{/each}
+					{#if soldOut}<span>{SHOP.seen.outOfStock}</span>{/if}
+				</p>
+				{#if hidden.includes('unpublished') || hidden.includes('inactive')}
+					<Button onclick={show}>{isNew ? SHOP.seen.saveShow : SHOP.seen.show}</Button>
+				{/if}
+				{#if hidden.includes('category')}<Button onclick={publishCategory}>{SHOP.seen.showCategory}</Button>{/if}
+				{#if soldOut}<Button onclick={() => panel?.saveWith({ in_stock: true })}>{SHOP.seen.stock}</Button>{/if}
+			</div>
+		{/if}
+	{/snippet}
+	<RecordPanel
+		bind:this={panel}
+		{type}
+		{info}
+		id={isNew ? undefined : id}
+		{saved}
+		{version}
+		{title}
+		{keep}
+		{prepare}
+		folded={info.schema.properties?.slug ? ['slug'] : []}
+		foldedLabel={SHOP.advanced}
+		onchange={(d) => (draft = d)}
+		{onsaved}
+		{ondeleted}
+		oncancel={() => goto(listHref)}
+		onreload={load}
+		above={seen}
+	/>
 {/if}
 
 <style>
-	.layout {
-		display: grid;
-		gap: var(--space-gap-section);
-		grid-template-columns: minmax(0, 1fr);
-		align-items: start;
-	}
-	@media (min-width: 64rem) {
-		.layout {
-			grid-template-columns: minmax(0, 1fr) 18rem;
-		}
-	}
-	.card {
-		padding: var(--space-inset-card);
-		background: var(--color-surface-raised);
-		border: 1px solid var(--color-border-default);
-		border-radius: var(--radius-card);
-		min-inline-size: 0;
-	}
 	.seen {
 		display: flex;
 		flex-wrap: wrap;
@@ -340,12 +268,5 @@
 	}
 	.seen p {
 		margin: 0;
-	}
-	.notice {
-		margin: 0 0 var(--space-gap-stack);
-		padding: 0.5rem var(--space-inset-card);
-		border: 1px solid var(--color-state-info);
-		border-radius: var(--radius-card);
-		color: var(--color-text-default);
 	}
 </style>

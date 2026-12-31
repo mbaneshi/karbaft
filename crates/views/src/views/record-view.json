@@ -1,0 +1,40 @@
+{
+  "type": "record-view",
+  "label": "نمای رکورد",
+  "hint": "",
+  "description": "One record of the type and key its bind names: the record's form with save and delete, its version history, and only its text for a person who may not change it. What is drawn follows the viewer's rights. Without a key it creates a new record.",
+  "group": "patterns",
+  "schema": {
+    "type": "object",
+    "x-order": [],
+    "required": [],
+    "additionalProperties": false,
+    "properties": {}
+  },
+  "variants": [
+    {
+      "id": "record",
+      "label": "رکورد",
+      "hint": "",
+      "description": ""
+    }
+  ],
+  "accepts": "nothing",
+  "reads": "records",
+  "fixtures": [
+    {
+      "id": "one-request",
+      "label": "یک درخواست",
+      "node": {
+        "id": "one",
+        "type": "record-view",
+        "bind": {
+          "from": "entities.row",
+          "where": {
+            "type": "shop_request"
+          }
+        }
+      }
+    }
+  ]
+}
