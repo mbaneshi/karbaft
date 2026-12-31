@@ -13,7 +13,7 @@ One batch, one comparison: the same scenarios run on dev (old) and on the whole 
 | `booking-words.rs.txt` | appointments | the words of every message and cancel link, Persian and Portuguese | ready |
 | `booking-hours.rs.txt` | appointments | the working hours read, checked and set | ready |
 | `booking-pages.py` | two whole programs | the public pages, the brief, onboarding, tasks and cards over HTTP; its use stands at its top | ready |
-| booking, the hourly pass and the reads | appointments | reminders over hours; same key, same mobile, eight at once | from m1 |
+| `booking-holds.rs.txt` with `booking-holds.py` | appointments | a visitor's hold: the same key twice, two holds of one mobile, eight at once for a slot, a key, a mobile; cancel links; approving; 16 fields spoiled; `OUT` is a folder; 100 s | ready, by m1. For an old side before batch 4, `approval_text` takes a connection: `self.s.pool().acquire()` in place of `read_as` |
 | shop, channels | shop, channels | orders, claims, stock; what is sent | from steward worker 1 |
 | content | content | the plan: `../2026-12-31-content-plan-compare/` is another form, over HTTP | to be brought here |
 

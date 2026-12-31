@@ -71,6 +71,15 @@ By reading, on train/b2 `d9f7a3ec9`. **No query of crm or booking names another 
 
 ## Report
 
+**31 December, 06:35 UTC. The visitor's hold by use (G's condition 1 for the fourth piece): the same.** Old 55924c08f, new `claude/crm-booking-6` e9b875bdc; m1's program, run by the steward, with a target for each side:
+
+- 9,447 lines, 0 differ: the same key twice, two holds of one mobile, eight at once for one slot, one key and one mobile (40 rounds each), cancel links, approving, 16 fields taken away or spoiled, three walks of 700 steps
+- SHA-256: old c5f5fdfd77f4793ad876a4d6ab579a3ee4cbb2301b2ebea9e083db313b4901ab, new ff424b99b970d7451f0736c89fddde96c4bcdbfb7376acdebb8d2cf8f7a1044c
+- a planted fault (every booking of a mobile lapses, not only the held ones) shows in four of the six parts
+- one line of the program differs between the sides: how the approval's text is asked for, a connection there, a `Read` here
+
+G's condition 2, the test for the six statuses, is in e9b875bdc. So the fourth piece misses only its tests on the joined head (running) and the 22 parts.
+
 **31 December, 06:27 UTC. The second piece is in dev: batch 2 (#1562, c014ad5f6).** The third (cdb43055f) is inside `train/3`.
 
 **The fourth piece stands joined on `train/3` (517e2ecf4): `claude/crm-booking-6` e9b875bdc.** Done: `Records` stays, `messages_go_out` is gone; `booking_facts.rs` and `no_booking.rs` settled, the numbers and `LEAVES.md` counted anew; G's short test for the six statuses. G: yes, batch 4. On b5d7bdd65, before this join: clippy 0, modules 595, server 212 passed. Running now: hold.rs by use, 55924c08f against e9b875bdc; then the tests on e9b875bdc.
