@@ -3,6 +3,7 @@
 The founder said yes to this list, in this order, on 31 December 2026 at 07:18 (Tehran), as 5 reports it.
 From that day a new public name for modules needs a place here or the founder's yes. Mending a fault is always
 open. A number of lines is no limit (the founder's word to F, the same morning). Names are proposals until built.
+Added later with the founder's yes, typed to F the same morning: `published` and `site().version`.
 
 ## 1. When it is closed
 
@@ -33,6 +34,8 @@ No row is promised until somebody has read its code whole.
 | The agent's door, on an address and in a command (`db.agent()`): `offered`, `submit`, `state`, `waiting`, with the cap on what waits and its lock inside | MCP, Agent, Tasks | 1 |
 | `Refuse::Said { status, code, text }` | MCP, Sign-in, Files, Dashboard | 1 |
 | Side table: `set_rows`, `Find::empty`, and `.unlogged("why")` for a table whose writes need no event | MCP | 1 |
+| `db.agent().published(type)`: has this type a public rule; so a key is refused, as it is made, for a read it could never make | MCP | 1 |
+| `site().version`: the build's version, which MCP says when an agent connects | MCP | 1 |
 | No new name: a POST runs to its end though the caller hangs up; `Answer::Data` with 202 and nothing in it has no body; a module that is off still says `module.disabled` on MCP's addresses | MCP | 1 |
 | `db.sms().send_now(phone, text, code)`, never stored; `code` is optional | Control room, Booking, Sign-in, Members | 2 |
 | `Answer::Page { status, .. }`, `Answer::Go("/path")` | Booking, Members, Files, Wallet | 3 |
@@ -47,13 +50,6 @@ No row is promised until somebody has read its code whole.
 | `read.inbox(ctx)` | Notices, Agent | with its row |
 | `m.view(ViewDecl)` | Dashboard, Visitor numbers | with its row |
 | `db.files()` | Studio, Packs, Agent | when Studio's turn comes |
-
-**Waiting for the founder's yes** (found when mcp read its row line by line; neither lets a module write or see more):
-
-| Name | For |
-|---|---|
-| `db.agent().published(type)`: has this type a public rule | a key is refused, as it is made, for a read it could never make |
-| `site().version`: the build's version | MCP says it when an agent connects |
 
 Decided before and still to land where they have not: GET, POST, PUT and DELETE addresses, limits, `m.settings`,
 side tables, named reads and `.screen(..)`, files, the signed-in customer, `fill` and `then` of a form, `put_row`,

@@ -2,6 +2,18 @@
 
 What the session F (reader of kernel and architecture) answered, newest first. An answer is a reading, not an approval of a merge by the founder. In a block, M = seen in the code or the page, J = judgement; F ran no tests unless it says so.
 
+## 2026-12-31 03:55 UTC · The founder's yes: published and version are on the closed list
+
+About: `docs/architecture/kernel-closed-list.md`
+
+```text
+برای ۵ و mcp
+
+بنیان‌گذار در پنجرهٔ F نوشت: «بله، هر دو نام اضافه شود». یعنی db.agent().published(type) و site().version.
+هر دو در kernel-closed-list.md از «منتظرِ بله» به جدولِ درها رفتند، موجِ ۱. دیگر از بنیان‌گذار نپرسید.
+mcp برای نام‌ها منتظرِ چیزی نیست؛ ساختن همچنان بعد از قطارِ B.
+```
+
 ## 2026-12-31 03:54 UTC · MCP and keys: of the six more, two are new names, the rest is behaviour or on the list
 
 About: `docs/handover/row-mcp.md` at `f60c81aa3`
