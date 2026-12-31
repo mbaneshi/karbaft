@@ -146,7 +146,11 @@ async fn serve(state: AppState, module: &str, at: &Declared, parts: &mut Parts) 
         // A person's data is never kept by anyone on the way.
         Ok(Answer::Data { status, body }) => match StatusCode::from_u16(status) {
             Ok(code) if code.is_success() => {
-                let mut res = (code, Json(body)).into_response();
+                // 204 and 205 carry nothing, so no body and no type for one.
+                let mut res = match code {
+                    StatusCode::NO_CONTENT | StatusCode::RESET_CONTENT => code.into_response(),
+                    _ => (code, Json(body)).into_response(),
+                };
                 if matches!(at.who, Who::Person(_)) {
                     let none = HeaderValue::from_static("no-store");
                     res.headers_mut().insert(header::CACHE_CONTROL, none);
