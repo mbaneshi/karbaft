@@ -8,9 +8,9 @@
 //! next module harder to build.
 //!
 //! The eight counts (all line counts, reproducible with a text search):
-//! - L1  server SQL naming booking, shop or CRM tables (`crates/server/src`):
-//!   after `FROM|INTO|UPDATE|JOIN|TABLE`, or as a quoted name
-//!   (`"appointments_…"`, `"shop_shop_…"`, `"crm_crm_…"`) handed to SQL the server runs itself
+//! - L1  server SQL naming a table of a module, of files, packs or the engine
+//!   (`crates/server/src`, `crates/packs/src`): after `FROM|INTO|UPDATE|JOIN|TABLE`,
+//!   or a module's table as a quoted name handed to SQL the server runs itself
 //! - L2  a module crate depending on another module crate (`Cargo.toml`)
 //! - L3  `sqlx::` in module source (`crates/modules/*/src`, its `src/sql` apart, and the
 //!   shared programs beside them, `crates/core/tests/support/shared_programs.rs`)
@@ -154,30 +154,62 @@ fn server_files() -> Vec<PathBuf> {
     files
 }
 
-/// L1: `FROM|INTO|UPDATE|JOIN|TABLE`, spaces, then a booking, shop or CRM table;
-/// or such a table's name as a quoted string (passed into SQL built elsewhere).
+/// Tables whose owner is no module, so no module id begins their name:
+/// `(table, or the prefix of several, the owner's crate)`.
+const OWNED: &[(&str, &str)] = &[
+    ("storage_object", "crates/files"),
+    ("storage_quota", "crates/files"),
+    ("storage_share", "crates/files"),
+    ("storage_variant", "crates/files"),
+    ("pack_seed", "crates/packs"),
+    ("engine_", "crates/engine"),
+];
+
+/// L1: `FROM|INTO|UPDATE|JOIN|TABLE`, spaces, then a table of a module (`<its
+/// id>_…`, ADR 0022) or of [`OWNED`], outside the owner's own crate; or a
+/// module's table as a quoted string (passed into SQL built elsewhere).
+///
+/// Each line in the baseline is a debt with an owner:
+/// - leads: `api/brief.rs` (who gets the morning card) and `proactive.rs` (the
+///   unanswered enquiries). No named read for them: they go with
+///   `m.follow_ups`, in the assistant's row, which asks for the same two.
+/// - licences: `readiness.rs`. Fleet: `api/fleet.rs`. Shop: `home_links.rs`.
+/// - files: `storage.rs`, `api/storage.rs`, `end_users.rs`.
+/// - packs: `api/studio.rs`. The engine: two lines of `proactive.rs`.
 fn l1() -> Found {
     const KEYWORDS: [&str; 5] = ["FROM", "INTO", "UPDATE", "JOIN", "TABLE"];
-    const TABLES: [&str; 4] = ["appointments_", "appointment_", "shop_", "crm_"];
-    const QUOTED: [&str; 3] = ["\"appointments_", "\"shop_shop_", "\"crm_crm_"];
+    let ids = module_ids();
+    let mut modules: Vec<String> = ids.iter().map(|id| format!("{id}_")).collect();
+    modules.push("appointment_".to_owned());
+    let mut quoted: Vec<String> = ids.iter().map(|id| format!("\"{id}_{id}_")).collect();
+    quoted.push("\"appointments_".to_owned());
     let mut found = Found::new();
     for file in server_files() {
+        let path = rel(&file);
+        let others: Vec<&str> = OWNED
+            .iter()
+            .filter(|(_, owner)| !path.starts_with(&format!("{owner}/")))
+            .map(|(table, _)| *table)
+            .collect();
         for (i, line) in lines_of(&file).iter().enumerate() {
-            let mut hit = QUOTED.iter().any(|q| line.contains(q));
+            let mut hit = quoted.iter().any(|q| line.contains(q));
             for kw in KEYWORDS {
                 let needle = format!("{kw} ");
                 let mut from = 0;
                 while let Some(at) = line[from..].find(&needle) {
-                    let after = from + at + kw.len();
-                    let rest = line[after..].trim_start_matches(' ');
-                    if TABLES.iter().any(|t| rest.starts_with(t)) {
+                    let rest = line[from + at + needle.len()..]
+                        .trim_start_matches(' ')
+                        .trim_start_matches(['"', '`', '\'']);
+                    if modules.iter().any(|t| rest.starts_with(t.as_str()))
+                        || others.iter().any(|t| rest.starts_with(t))
+                    {
                         hit = true;
                     }
                     from += at + 1;
                 }
             }
             if hit {
-                add(&mut found, rel(&file), i + 1);
+                add(&mut found, path.clone(), i + 1);
             }
         }
     }
@@ -481,7 +513,7 @@ fn check(leak: &str, what: &str, found: &Found) {
 
 #[test]
 fn l1_server_sql_naming_module_tables() {
-    check("L1", "server SQL naming booking, shop or CRM tables", &l1());
+    check("L1", "server SQL naming another owner's table", &l1());
 }
 
 #[test]

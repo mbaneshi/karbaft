@@ -1,6 +1,14 @@
 {
   "L1": {
-    "crates/packs/src/home_links.rs": 2
+    "crates/packs/src/home_links.rs": 2,
+    "crates/server/src/api/brief.rs": 1,
+    "crates/server/src/api/fleet.rs": 1,
+    "crates/server/src/api/storage.rs": 1,
+    "crates/server/src/api/studio.rs": 1,
+    "crates/server/src/end_users.rs": 1,
+    "crates/server/src/proactive.rs": 3,
+    "crates/server/src/readiness.rs": 1,
+    "crates/server/src/storage.rs": 1
   },
   "L2": {
     "crates/modules/appointments/Cargo.toml -> karb-module-crm": 1,
