@@ -6,9 +6,23 @@
 >
 > One test of 1,531, `system_map_is_current` (`crates/modules/all/tests/system_map.rs:101`, `shop`'s machine): **`docs/architecture/SYSTEM_MAP.md` is stale.** The batch changes what the map describes and does not touch the map. Not chance, not the product.
 >
-> **`13`, on train/1's checkout, about a minute:** `KARB_UPDATE_MAP=1 cargo test -p karb-modules --test system_map`, look at the diff, commit, push. **For batch 2 the same command after joining, before the push.**
+> **`13`: the repair is one line, tried on my machine at 8021d2b61, the test is green after it (04:38). PUSH when you like:**
 >
-> No machine begins a further part on 8021d2b61. Four still run and end (tests-e-o mine, binary with browser-site and clippy, cad, mcp): **please wait with the push until this line says what they brought**, so that a second fault is repaired in the same head. Green so far: without-leads, release, browser-dashboard, tests-a-d.
+> ```bash
+> KARB_UPDATE_MAP=1 cargo test -p karb-modules --locked --test system_map
+> ```
+>
+> The diff must be only this: "Commands (228)" becomes 229, and the row `work.rules` comes in.
+>
+> **No second red in the 9 finished parts** (without-leads, release, browser-dashboard, tests-a-d, tests-e-o, cad, cad-module, clippy-cad, mcp). *Corrected: I had written that no machine begins a further part after a red. The queue does begin them (it leaves out only the red part and the repeats), so binary, tests-unit and the rest are still being looked at; a red there comes here at once. With the new head they stop by themselves.*
+>
+> **For the check of a join (`5`): the tests that guard a generated file.** A generated file out of date has now cost a run. About two minutes on a warm machine, no `UPDATE_…` in it, so it only looks:
+>
+> ```bash
+> cargo test -p karb-modules --locked --test system_map --test enum_labels && cargo test -p karb-core --locked --test settings_form --test leaves_map && cargo test -p karb-module-appointments --locked --test switches && cargo test -p karb-server --locked --test field_messages --test command_list --test names_list --test drawing_sources --test theme_preview --test views && cargo test -p karb-server --locked --lib the_schema_file_is_the_schema_of_the_type
+> ```
+>
+> Red there: maps, schemas and fixtures (`KARB_UPDATE_MAP`, `KARB_WRITE_SCHEMA`, `UPDATE_FIXTURES`) are written anew and the diff is read. **`UPDATE_GOLDEN` (pictures, pages) and `UPDATE_LEAVES` (the boundary's numbers) are NOT of that kind:** a changed one is a question for the founder or `G`, not a file to refresh.
 >
 > ## Grouping the 208 test programs of `crates/server/tests`: about ONE minute per head. Not the first thing to do
 >
