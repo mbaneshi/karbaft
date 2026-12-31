@@ -29,3 +29,17 @@ from the crate. One test added, for the limit.
 
 **Only a note:** the agent will want the inbox from a command's `Db::read`, which
 holds none today.
+
+## After F and F2 read `470cba183` (both yes)
+
+- A query that cannot be read is now refused (422) on every address, not taken
+  as none. With `BTreeMap<String, String>` no input found so far fails to read,
+  so no test sends one.
+- One closed test: `read.inbox` and `not_gone_out` are called by
+  `crates/notices` alone, `Who::Staff` has `/v1/inbox` alone, and the failed
+  messages are asked of `Who::Person(["outbox:retry"])`.
+- `core/inbox.rs`, `notify.rs` and `asked.rs` stand under "Stays: kernel".
+- Addresses under this handler that receive their query for the first time:
+  `public` (robots, rss, sitemap) and `crm` (two). None reads it.
+- Our dashboard asks `/v1/outbox/failures?limit=` with a number. Other callers
+  were not looked for.

@@ -20,7 +20,13 @@ use axum::{
     routing::{MethodFilter, on},
 };
 use karb_core::address::{Answer, Declared, Refuse, Takes, Who, text_type};
-use karb_core::{auth::Actor, command::CommandError, end_user, policy::Decision, storage::content};
+use karb_core::{
+    auth::Actor,
+    command::{CommandError, FieldErrors},
+    end_user,
+    policy::Decision,
+    storage::content,
+};
 use minijinja::{Value, context};
 use std::borrow::Cow;
 use std::collections::BTreeMap;
@@ -286,7 +292,15 @@ async fn serve(state: AppState, module: &str, at: &Declared, request: Request) -
     request.params = params.collect();
     request.head = parts.method == Method::HEAD;
     let query = Query::<BTreeMap<String, String>>::try_from_uri(&parts.uri);
-    request.query = query.map(|q| q.0).unwrap_or_default();
+    // A query that cannot be read is refused: taken as none, "only these"
+    // would be answered with all.
+    request.query = match query {
+        Ok(Query(query)) => query,
+        Err(_) => {
+            let why = FieldErrors::root("invalid", "the query cannot be read".to_owned());
+            return Problem::from(CommandError::Invalid(why)).into_response();
+        }
+    };
     request.holds_inbox(state.inbox.clone());
     // Only now: who may not call has no body read.
     match received(at.takes, &parts, body).await {

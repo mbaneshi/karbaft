@@ -169,6 +169,10 @@ async fn visitors_writing_on_a_get_and_leaving_the_site_are_listed() {
     let staff = all.iter().filter(|(_, a)| a.who == Who::Staff);
     let staff: Vec<_> = staff.map(|(_, a)| a.path).collect();
     assert_eq!(staff, ["/v1/inbox"]);
+    // The failed messages are asked of a person with the right.
+    let failed = all.iter().find(|(_, a)| a.path == "/v1/outbox/failures");
+    let failed = failed.map(|(_, a)| a.who);
+    assert_eq!(failed, Some(Who::Person(&["outbox:retry"])));
     // Anyone's addresses are the pages, which `h0_safety` lists one by one,
     // and these texts of the shared program for the public side.
     let anyone = all.iter().filter(|(_, a)| a.who == Who::Anyone);
@@ -2076,5 +2080,32 @@ async fn a_customers_address_may_not_name_a_visitors_own_right() {
         let built = build_app_with(Config::minimal(dir.path()), all, Default::default()).await;
         let said = format!("{:#}", built.err().expect("the start is refused"));
         assert!(said.contains(why), "{said}");
+    }
+}
+
+/// `read.inbox` hands a module everything that waits for the person, of every
+/// module, and `not_gone_out` asks a right and not for a person: who calls them
+/// is named here, and whoever is added says why. Core is where they are made.
+#[test]
+fn the_inbox_and_the_failed_messages_have_the_callers_named_here() {
+    fn sources(dir: &std::path::Path, out: &mut Vec<std::path::PathBuf>) {
+        for entry in std::fs::read_dir(dir).unwrap() {
+            let path = entry.unwrap().path();
+            let name = path.file_name().unwrap().to_string_lossy().into_owned();
+            if path.is_dir() && !["core", "target", "tests"].contains(&name.as_str()) {
+                sources(&path, out);
+            } else if name.ends_with(".rs") {
+                out.push(path);
+            }
+        }
+    }
+    let crates = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+    let mut files = Vec::new();
+    sources(&crates, &mut files);
+    for call in [".inbox(", "not_gone_out("] {
+        let calls = |f: &&std::path::PathBuf| std::fs::read_to_string(f).unwrap().contains(call);
+        let callers: Vec<_> = files.iter().filter(calls).collect();
+        let named = [crates.join("notices/src/lib.rs")];
+        assert_eq!(callers, named.iter().collect::<Vec<_>>(), "{call}");
     }
 }
