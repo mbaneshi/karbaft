@@ -5,9 +5,12 @@
 //! moves into data. Never refresh their files to make a test pass: a diff is
 //! a bug in the change. (`UPDATE_GOLDEN=1` wrote them once.)
 
+use karb_core::command::FieldErrors;
 use karb_core::entity::EntityDef;
+use karb_core::settings::SettingsGroup;
 use karb_core::site::Page;
 use karb_core::site::theme::{BrandPreset, ThemeSettings};
+use karb_pages::settings::theme::ThemeGroup;
 use karb_theme::{Density, Motion, Roundness, TypePair};
 use serde_json::json;
 use sha2::{Digest, Sha256};
@@ -459,6 +462,11 @@ fn a_theme_from_a_later_binary_reads_without_its_new_keys() {
 
 // ---- Task 8 (3b): the site's own values ----
 
+/// What the settings group says of these choices.
+fn check(t: &ThemeSettings) -> Result<(), FieldErrors> {
+    ThemeGroup(t.clone()).check()
+}
+
 fn with(v: serde_json::Value) -> ThemeSettings {
     let mut t = serde_json::to_value(ThemeSettings::default()).unwrap();
     for (k, x) in v.as_object().unwrap() {
@@ -523,10 +531,7 @@ fn out_of_order_steps_are_refused() {
         )]
     );
     assert!(order_errors(json!({"space": {"m": 1.1}, "screen": {"tablet": 42}})).is_empty());
-    use karb_core::settings::SettingsGroup;
-    let e = with(json!({"scales": {"space": {"m": 2, "l": 1}}}))
-        .check()
-        .unwrap_err();
+    let e = check(&with(json!({"scales": {"space": {"m": 2, "l": 1}}}))).unwrap_err();
     assert_eq!(
         e.codes.get("/scales/space/l").map(String::as_str),
         Some("scale.order")
@@ -539,7 +544,7 @@ async fn out_of_range_and_unknown_steps_are_refused_by_the_schema() {
     let dir = tempfile::tempdir().unwrap();
     let pool = karb_core::db::open(dir.path()).await.unwrap();
     let mut registry = Registry::new();
-    registry.register::<ThemeSettings>();
+    registry.register::<ThemeGroup>();
     let store = SettingsStore::new(
         pool,
         std::sync::Arc::new(registry),
@@ -688,7 +693,6 @@ fn a_step_or_face_left_to_the_platform_is_stored_absent() {
 
 #[test]
 fn the_2xl_step_is_data_and_a_site_may_set_it() {
-    use karb_core::settings::SettingsGroup;
     let plain = ThemeSettings::default();
     let steps = plain.scales().type_.steps;
     assert_eq!(steps.xxl.as_str(), "clamp(1.5rem, 4vw, 2.5rem)");
@@ -697,7 +701,7 @@ fn the_2xl_step_is_data_and_a_site_may_set_it() {
     let r = karb_theme::scale::range("type", "2xl").unwrap();
     assert_eq!((r.min, r.max, r.unit.as_deref()), (1.5, 4.0, Some("rem")));
     let own = with(json!({"scales": {"type": {"2xl": 3}}}));
-    assert!(own.check().is_ok());
+    assert!(check(&own).is_ok());
     assert_eq!(
         own.scales().type_.steps.xxl.as_str(),
         "clamp(1.5rem, 4vw, 3rem)"
@@ -712,8 +716,7 @@ fn the_2xl_step_is_data_and_a_site_may_set_it() {
 
 #[test]
 fn a_sites_2xl_keeps_its_place_between_xl_and_display() {
-    use karb_core::settings::SettingsGroup;
-    let codes = |t: &ThemeSettings| t.check().err().map(|e| e.codes);
+    let codes = |t: &ThemeSettings| check(t).err().map(|e| e.codes);
     let order = |at: &str| {
         Some(std::collections::BTreeMap::from([(
             at.to_owned(),
@@ -747,7 +750,6 @@ fn a_sites_2xl_keeps_its_place_between_xl_and_display() {
 
 #[test]
 fn the_type_ladder_stays_ordered_at_the_ends_of_what_a_site_may_set() {
-    use karb_core::settings::SettingsGroup;
     use karb_theme::scale::range;
     let (xl, xxl, display) = (
         range("type", "xl").unwrap(),
@@ -774,7 +776,7 @@ fn the_type_ladder_stays_ordered_at_the_ends_of_what_a_site_may_set() {
                     }
                 }
                 let t = with(json!({"scales": {"type": own}}));
-                if t.check().is_err() {
+                if check(&t).is_err() {
                     refused += 1;
                     continue;
                 }
@@ -806,13 +808,13 @@ fn the_type_ladder_stays_ordered_at_the_ends_of_what_a_site_may_set() {
     );
     // The smallest and the largest 2xl a site may set, beside steps that allow them.
     let small = with(json!({"scales": {"type": {"2xl": xxl.min}}}));
-    assert!(small.check().is_ok());
+    assert!(check(&small).is_ok());
     assert_eq!(
         small.scales().type_.steps.xxl.as_str(),
         "clamp(1.5rem, 4vw, 1.5rem)"
     );
     let large = with(json!({"scales": {"type": {"2xl": xxl.max, "display": display.max}}}));
-    assert!(large.check().is_ok());
+    assert!(check(&large).is_ok());
     assert_eq!(
         large.scales().type_.steps.xxl.as_str(),
         "clamp(1.5rem, 4vw, 4rem)"
@@ -820,7 +822,7 @@ fn the_type_ladder_stays_ordered_at_the_ends_of_what_a_site_may_set() {
     // A site with a large `xl`: its `2xl` starts there, not at 1.5 rem, so a
     // phone never draws `2xl` under `xl`.
     let big = with(json!({"scales": {"type": {"xl": 2, "2xl": 2.5}}}));
-    assert!(big.check().is_ok());
+    assert!(check(&big).is_ok());
     assert_eq!(
         big.scales().type_.steps.xxl.as_str(),
         "clamp(2rem, 4vw, 2.5rem)"
@@ -833,6 +835,6 @@ fn the_type_ladder_stays_ordered_at_the_ends_of_what_a_site_may_set() {
     // Out of the range it is refused as any step is.
     for out in [xxl.min - 0.1, xxl.max + 0.1] {
         let t = with(json!({"scales": {"type": {"2xl": out}}}));
-        assert!(t.check().is_err(), "{out}");
+        assert!(check(&t).is_err(), "{out}");
     }
 }
