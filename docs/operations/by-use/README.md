@@ -15,6 +15,7 @@ One batch, one comparison: the same scenarios run on dev (old) and on the whole 
 | `booking-hours.rs.txt` | appointments | the working hours read, checked and set | ready |
 | `booking-slots.rs.txt` | appointments | the free times a visitor sees, holds and staff bookings on them, 3 to 80 doctors, fields missing; prints times (run it with `--release` for those) | ready |
 | `booking-pages.py` | two whole programs | the public pages, the brief, onboarding, tasks and cards over HTTP; its use stands at its top | ready |
+| `booking-old-site.py` | three whole programs | a site made by an old program, started and used by the new one, taken back: no row changed by a start, the same cells and jobs, the grid right; its use stands at its top; 30 s | ready |
 | `booking-hours-pass.rs.txt` | appointments | the hourly pass over 72 hours; 120 changes between passes; broken rows; 7,000 bookings; 40 s | ready (m1) |
 | `booking-holds.rs.txt` | appointments | one key twice, two holds of a mobile, lapsed holds, eight at once, cancel links, approving, 16 fields spoiled, three random walks; 3 min. From `claude/crm-booking-5` on, line 100 reads `self.s.read_as("appointments").await` | ready (m1) |
 | `crm-side-tables.rs.txt` | crm | notices sent, fed and stopped, reminders, drafts and deals deleted, a "no" between them; every side table whole; 10 s | ready (m1) |
