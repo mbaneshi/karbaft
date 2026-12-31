@@ -93,7 +93,7 @@ pub struct Category {
     pub position: i64,
     #[schemars(length(max = 30), extend("x-label" = "ویژگی‌ها"))]
     pub attributes: Vec<AttributeDef>,
-    #[schemars(extend("x-label" = "منتشر شود"))]
+    #[schemars(extend("x-label" = "منتشر شود", "x-labels" = ["منتشرشده", "پیش‌نویس"]))]
     pub published: bool,
 }
 
