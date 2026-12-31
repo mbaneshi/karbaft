@@ -46,6 +46,17 @@ fn write<'a>(tx: &'a mut karb_core::sdk::Tx, ctx: &'a Ctx, input: Value) -> Ran<
         if text == "no" {
             return Ok(json!({"refused": "no"}));
         }
+        if text == "hang" {
+            std::future::pending::<()>().await;
+        }
+        if text == "silent" {
+            // The owner's own table, and nobody says so in the log.
+            sqlx::query("INSERT INTO book_line (text) VALUES ('x')")
+                .execute(tx.conn())
+                .await
+                .map_err(|e| CommandError::Other(e.into()))?;
+            return Ok(Value::Null);
+        }
         if text == "again" {
             tx.run(ctx, "book.write", json!({"text": "b"})).await?;
         }
@@ -65,6 +76,7 @@ impl Module for Book {
     }
     fn register(&self, m: &mut ModuleBuilder) {
         m.entity::<Entry>();
+        m.setup("CREATE TABLE IF NOT EXISTS book_line (text TEXT)");
         m.step("book.write", write);
     }
 }
@@ -88,14 +100,26 @@ impl Command for Sell {
         let text = input["text"].as_str().unwrap_or_default();
         let name = input["step"].as_str().unwrap_or("book.write");
         let mut tx = self.db.write(Self::NAME).await?;
-        tx.create(ctx, "till_sale", json!({"text": text})).await?;
+        // `alone` leaves the log to the step.
+        if input["alone"] != true {
+            tx.create(ctx, "till_sale", json!({"text": text})).await?;
+        }
+        if text == "hang" {
+            let run = tx.run(ctx, name, json!({"text": text}));
+            let wait = std::time::Duration::from_millis(20);
+            assert!(tokio::time::timeout(wait, run).await.is_err());
+            tx.commit().await?;
+            return Ok(Value::Null);
+        }
         let out = tx.run(ctx, name, json!({"text": text})).await;
         if input["keep"] != true {
             out.as_ref().map_err(|_| stop())?;
         }
         // The write is this module's again.
-        tx.create(ctx, "till_sale", json!({"text": "after"}))
-            .await?;
+        if input["alone"] != true {
+            tx.create(ctx, "till_sale", json!({"text": "after"}))
+                .await?;
+        }
         if input["late"] == true {
             return Err(stop());
         }
@@ -160,6 +184,10 @@ async fn neither_is_kept_when_either_fails() {
         json!({"text": "bad", "keep": true}),
         // A step runs no step.
         json!({"text": "again", "keep": true}),
+        // Dropped half way, it is as one that failed.
+        json!({"text": "hang"}),
+        // What the owner writes is logged like any other write (K1).
+        json!({"text": "silent", "alone": true}),
     ] {
         assert!(s.run("till.sell", input.clone()).await.is_err(), "{input}");
         assert_eq!(counts(&s).await, (0, 0), "{input}");
@@ -167,16 +195,15 @@ async fn neither_is_kept_when_either_fails() {
 }
 
 #[tokio::test]
-async fn only_a_step_the_manifest_names_and_whose_owner_is_on_runs() {
+async fn a_named_step_runs_with_its_owner_off_and_not_without_it() {
     let s = site().await;
     let other = json!({"text": "a", "step": "book.erase"});
     assert!(s.run("till.sell", other).await.is_err());
     s.set_enabled("book", false).await;
     let out = s.run("till.sell", json!({"text": "a"})).await.unwrap();
-    assert_eq!(out["ran"], Value::Null);
-    assert_eq!(counts(&s).await, (2, 0));
+    assert!(out["ran"]["id"].is_string(), "{out}");
 
-    // An owner that is not in the build answers the same.
+    // Only an owner that is not in the build answers nothing.
     let s = TestSite::new(vec![Box::new(Till(TILL))]).await;
     let out = s.run("till.sell", json!({"text": "a"})).await.unwrap();
     assert_eq!(out["ran"], Value::Null);

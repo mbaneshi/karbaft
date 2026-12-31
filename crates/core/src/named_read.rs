@@ -415,9 +415,10 @@ impl Answers for Reads {
         let said = (asker.to_owned(), name.to_owned());
         let asked = self.runs.contains(&said);
         ensure!(asked, "module {asker} does not say that it runs {name}");
+        // Switched off or unpaid the owner still does its part: the caller's
+        // work is one with it.
         let found = self.steps.get(name);
-        let on = found.filter(|(owner, _)| (self.on)(owner, false));
-        Ok(on.map(|(owner, step)| (*step, owner.clone(), self.own(owner))))
+        Ok(found.map(|(owner, step)| (*step, owner.clone(), self.own(owner))))
     }
 
     fn public(&self, type_: &str) -> Option<bool> {

@@ -665,8 +665,9 @@ impl Tx {
     /// Runs `name` (`<module>.<name>`), a step another module opened, named in
     /// this one's `runs`: its code and its records and tables, in this write,
     /// one commit, the events under this command's name. It asks no right of
-    /// its own and runs no step itself. `None`: nobody to run it, the owner is
-    /// off or not in this build. After an error nothing of the write is kept.
+    /// its own and runs no step itself. The owner runs it switched off or not.
+    /// `None`: the owner is not in this build. After an error, or if the call
+    /// is dropped half way, nothing of the write is kept.
     pub async fn run(
         &mut self,
         ctx: &Ctx,
