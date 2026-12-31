@@ -340,7 +340,10 @@ impl Address for Probe {
     }
     async fn answer(&self, _: karb_core::sdk::Request) -> Result<Answer, Refuse> {
         RAN.fetch_add(1, Ordering::SeqCst);
-        Ok(Answer::Leave("https://elsewhere.example/".to_owned()))
+        Ok(Answer::Leave {
+            to: "https://elsewhere.example/".to_owned(),
+            keep: None,
+        })
     }
 }
 
@@ -1187,7 +1190,7 @@ impl Address for Leads {
 }
 
 /// To another site, after a look and after a send.
-struct Away(&'static str, karb_core::sdk::Method);
+struct Away(&'static str, karb_core::sdk::Method, Who);
 
 #[async_trait]
 impl Address for Away {
@@ -1195,7 +1198,7 @@ impl Address for Away {
         self.0
     }
     fn who(&self) -> Who {
-        Who::Visitor("onward:see")
+        self.2
     }
     fn method(&self) -> karb_core::sdk::Method {
         self.1
@@ -1204,7 +1207,10 @@ impl Address for Away {
         true
     }
     async fn answer(&self, _: karb_core::sdk::Request) -> Result<Answer, Refuse> {
-        Ok(Answer::Leave("https://elsewhere.example/pay".to_owned()))
+        Ok(Answer::Leave {
+            to: "https://elsewhere.example/pay".to_owned(),
+            keep: (self.0 != "/away-once").then_some(300),
+        })
     }
 }
 
@@ -1217,8 +1223,11 @@ impl Module for Onward {
         let visitor = Who::Visitor("onward:see");
         m.address(Leads("/leads/{to}/{status}", visitor));
         m.address(Leads("/staff-leads/{to}/{status}", Who::Person(&["*:*"])));
-        m.address(Away("/away", karb_core::sdk::Method::Get));
-        m.address(Away("/away", karb_core::sdk::Method::Post));
+        let (get, post) = (karb_core::sdk::Method::Get, karb_core::sdk::Method::Post);
+        m.address(Away("/away", get, visitor));
+        m.address(Away("/away", post, visitor));
+        m.address(Away("/away-once", get, visitor));
+        m.address(Away("/away-staff", get, Who::Person(&["*:*"])));
         m.templates(&[("onward/page.html", "drawn at {{ page.path|safe }}")]);
     }
 }
@@ -1399,6 +1408,22 @@ async fn a_send_that_leaves_the_site_is_a_303() {
         let (status, headers, _) = call(&t, method.clone(), "/away", "").await;
         assert_eq!(status.as_u16(), sent, "{method}");
         assert_eq!(headers[header::LOCATION], "https://elsewhere.example/pay");
+        if method == Method::POST {
+            // A payment gateway may ask where a buyer comes from.
+            assert!(!headers.contains_key(header::REFERRER_POLICY));
+            assert!(!headers.contains_key(header::CACHE_CONTROL));
+        }
+    }
+    let staff = signed_in(&t, "admin").await;
+    for (uri, cookie, kept) in [
+        ("/away", "", "public, max-age=300"),
+        ("/away-staff", staff.as_str(), "private, max-age=300"),
+        ("/away-once", "", "no-store"),
+    ] {
+        let (status, headers, _) = call(&t, Method::GET, uri, cookie).await;
+        assert_eq!(status, StatusCode::FOUND, "{uri}");
+        assert_eq!(headers[header::CACHE_CONTROL], kept, "{uri}");
+        assert_eq!(headers[header::REFERRER_POLICY], "no-referrer", "{uri}");
     }
 }
 

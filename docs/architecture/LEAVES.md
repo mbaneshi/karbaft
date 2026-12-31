@@ -44,7 +44,7 @@ The numbers below are the starting numbers, counted on `dev` `67052936f`: the fi
 | Agent and brief | a consumer of the kernel: the agent loop | 2,628 | 36 | 16 |
 | Page builder and look | a shared program | 7,278 | 67 | 111 |
 | Visitor numbers | a shared program | 0 | 0 | 0 |
-| Members and plans | a shared program | 2,584 | 51 | 10 |
+| Members and plans | a shared program | 2,587 | 51 | 10 |
 | Sign-in and staff | closed (the founder's yes, 31 December 2026, 23:48 Tehran, to session 5: the sign-in of staff and customers stays in the kernel; before it `F`, 19:55 UTC): sign-in stays, a door that opens a session is given to no module; its files are counted in Stays: server and Stays: kernel, not gone. Left beside it: `EndTurns` (to be taken out after the big version), the server's short list of ready-role rights (until those two parts have a manifest), and later, for the founder, one kernel function for the order of signing in with a code | 0 | 0 | 0 |
 | Files | a shared program; its disk adapter (487 lines) is `karb-provider-disk` beside `s3`, counted in the row Stays: providers; the kernel's own `end_user.rs` still asks the table `storage_object` whether an account has files. **Stayed, not gone:** in the kernel the contract of the store (`storage/`, `storage_config.rs`, 572 lines; the founder's yes to session 5, 31 December 2026, 23:48 Tehran); in the server (`F`, 31 December, 19:58 UTC) the choice of the store and its sweep, since only the host knows the disk and S3; the disk's own signed addresses `/blob`, since with S3 they are S3's; who is calling, since the host tells a person from a customer; and `POST /small`, since its limit is the site's config and cutting off a slow body is the work of who listens. For the count two pieces of code moved into files of their own, `storage_small.rs` and `storage_links.rs`; no address answers differently | 457 | 5 | 2 |
 | Languages | a shared program | 1,508 | 17 | 54 |
@@ -53,8 +53,8 @@ The numbers below are the starting numbers, counted on `dev` `67052936f`: the fi
 | Packs and samples | `crates/packs`; closed (`F`, 31 December): its last 212 lines are counted elsewhere, in the row Public side, not gone | 0 | 0 | 0 |
 | Public side | the crate of the public side: the sample site's layer around every public answer, counted under Packs until 31 December | 212 | 9 | 12 |
 | Dashboard shell | a shared program | 1,660 | 39 | 4 |
-| Stays: server | the program that starts, listens and hands out | 12,280 | – | – |
-| Stays: kernel | the eleven parts and what they stand on | 31,428 | – | – |
+| Stays: server | the program that starts, listens and hands out | 12,290 | – | – |
+| Stays: kernel | the eleven parts and what they stand on | 31,430 | – | – |
 | Stays: tree, pure | `karb-tree`, the pure part of the page tree, under the kernel beside `karb-theme`; it is not counted as gone | 6,144 | – | – |
 | Stays: look, pure | `karb-look`, a library under the kernel | 258 | – | – |
 | Stays: theme, pure | `karb-theme`, a library beside `karb-look`; it went under the kernel | 2,968 | – | – |

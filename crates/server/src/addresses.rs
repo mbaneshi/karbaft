@@ -557,14 +557,24 @@ async fn serve(state: AppState, module: &str, at: &Declared, request: Request) -
         Ok(Answer::Published { .. }) => server_error(&state, what, &"is not a page"),
         Ok(Answer::Go(to)) if on_this_site(&to) => kept_by_nobody(at, see(&state, to)),
         Ok(Answer::Go(_)) => server_error(&state, what, &"may lead on only within the site"),
-        Ok(Answer::Leave(url)) => match HeaderValue::from_str(&url) {
+        Ok(Answer::Leave { to, keep }) => match HeaderValue::from_str(&to) {
             Ok(url) if at.leaves_site => {
-                // After a send the other site is asked with a GET.
-                let status = match at.method {
-                    karb_core::address::Method::Get => StatusCode::FOUND,
-                    _ => StatusCode::SEE_OTHER,
+                let to = [(header::LOCATION, url)];
+                if at.method != karb_core::address::Method::Get {
+                    // The other site is asked with a GET. It is told from
+                    // where: a payment gateway may refuse one that isn't.
+                    return (StatusCode::SEE_OTHER, to).into_response();
+                }
+                let kept = match keep {
+                    Some(secs) if one_callers_own(at.who) => format!("private, max-age={secs}"),
+                    Some(secs) => format!("public, max-age={secs}"),
+                    None => "no-store".to_owned(),
                 };
-                (status, [(header::LOCATION, url)]).into_response()
+                let headers = [
+                    (header::CACHE_CONTROL, kept),
+                    (header::REFERRER_POLICY, "no-referrer".to_owned()),
+                ];
+                (StatusCode::FOUND, to, headers).into_response()
             }
             _ => server_error(&state, what, &"may not redirect there"),
         },
