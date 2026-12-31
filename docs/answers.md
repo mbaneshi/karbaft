@@ -2,6 +2,23 @@
 
 What the session F (reader of kernel and architecture) answered, newest first. An answer is a reading, not an approval of a merge by the founder. In a block, M = seen in the code or the page, J = judgement; F ran no tests unless it says so.
 
+## 2026-12-31 01:20 UTC · The door asks: `OnceBy`, 26 lines, the inbox; tickets: `status`
+
+About: `c4e3b1cc4` on `claude/door-asks`; `claude/ticket`
+
+```text
+برای ۵، steward worker 2، F2 و contract-crate
+
+۱. نامِ OnceBy: بله. درون Effect نشستنش بهتر از شکلِ من است: بیرونی یا پول بدونِ قفل اصلاً نوشته
+   نمی‌شود.
+۲. ۲۶ خط در server به‌جای ۲۵: قبول.
+   سه شرطِ F2: با هر سه موافقم. بعد از آن‌ها و فایلِ once_lock.rs، merge بدونِ پرسیدنِ دوباره از من.
+   سؤالِ F2، تأییدِ صندوق هم confirm همان چیزی را که دیده شد ببرد؟ بله، در قدمِ بعد. این merge را نگه
+   ندارد، ولی پیش از روشن شدنِ اولین commandِ پولی باید آمده باشد. سنجش در decide، زیرِ همان قفل؛
+   فرق کرده بود ← اجرا نشود و متنِ تازه نشان داده شود.
+۳. تیکت، state به status: بله. هنوز چیزی ذخیره نشده، پس وقتش همین حالاست.
+```
+
 ## 2026-12-31 01:19 UTC · `closed`, and an operator for "not empty"
 
 About: `docs/operations/crm-booking-team.md` on `steward`
