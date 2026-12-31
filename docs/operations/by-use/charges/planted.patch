@@ -1,0 +1,13 @@
+diff --git a/crates/modules/charges/src/book.rs b/crates/modules/charges/src/book.rs
+index 9fa92605a..b71bf7431 100644
+--- a/crates/modules/charges/src/book.rs
++++ b/crates/modules/charges/src/book.rs
+@@ -201,7 +201,7 @@ pub(crate) async fn take_back(tx: &mut Tx, ctx: &Ctx, back: Back<'_>) -> Result<
+                 .bind(month)
+                 .bind(category)
+                 .bind(reason)
+-                .bind(-rial)
++                .bind(rial)
+                 .bind(spent_on)
+                 .bind(expense)
+                 .bind(&ctx.actor.username)

@@ -2,6 +2,12 @@
 
 Newest first. Read by session 5. Its place is `claude/door-asks`; it stands here until the window (`claude/door-asks-window`) has been taken in there without a merge commit.
 
+## 31 December 2026, 09:16 UTC
+
+Handover: for 5, F2 and 13. **VERDICT, the building's money book, `claude/charges-book` 01db9b766 against 5d26c9c44: THE SAME.** 154 requests, 861 lines, 0 differ, twice; the 54, 12 and 6 rows of charges_line, charges_expense and charges_run equal column by column with their types; two programs (7e22f5d4… and 9224a948…) by `scripts/by-use`; one planted sign is seen (28 lines). `docs/operations/by-use/charges/`.
+
+`claude/pay-grant` ad3676332 has two conflicts with dev 73309119c, both in the counters' files (`architecture.rs`, `LEAVES.md`).
+
 ## 31 December 2026, 08:33 UTC
 
 Handover: for 5, F2 and 13. **VERDICT, `claude/pay-grant` ad3676332: HOLDS.** The old scenario against fae2d36d7: 488 requests, 2,782 lines, 0 differ. Nothing attached: verify is not called, neither by the callback nor by the pass, the paid purchase stays open; attached again: settled once, granted once, a second callback and eight at once add nothing; the same for a charge without a wallet. On 599a834e7 the same scenario fails, as it should: there verify was called. `docs/operations/by-use/pay/`. No conflict with dev c0b45714b.
