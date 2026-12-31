@@ -6,12 +6,12 @@ use chrono::{Duration, Utc};
 use karb_core::auth::{Actor, ActorKind};
 use karb_core::clock::{Clock, FixedClock};
 use karb_core::ctx::Ctx;
-use karb_core::storage::local::LocalDisk;
 use karb_core::storage::{
     BlobKey, BlobStore, CompletedPart, Kind, Limits, Scope, StartUpload, Storage, StorageError,
 };
 use karb_core::wallet::{self, PriceList, UnitPrice, WalletCtx};
 use karb_core::{db, storage};
+use karb_provider_disk::LocalDisk;
 use std::collections::HashMap;
 use std::sync::Arc;
 
