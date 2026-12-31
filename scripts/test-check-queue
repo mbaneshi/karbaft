@@ -315,10 +315,11 @@ share "$old" sp2 >/dev/null
 is "a stopped run's files are put back, the ignored builds stay" "$(git -C "$rest" status --porcelain | wc -l | tr -d ' ') $([ -e "$rest/left-behind" ] && echo left || echo gone) $(cat "$rest/ign/built")" "0 gone keep"
 # A browser lock that a killed run left behind is taken away, one that is held is not.
 mkdir -p "$t/pw" "$t/home/.local/share/karbaft-ops" && lock=$t/home/.local/share/karbaft-ops/e2e.lock
-printf '#!/bin/sh\n[ "$1" != ps ] || { [ -z "${MUTE:-}" ] || exit 1; echo "${BOX:-}"; }\n' >"$t/pw/docker" && printf '#!/bin/sh\necho "${RUNS:-}" | grep -Eq -- "$2"\n' >"$t/pw/pgrep" && chmod +x "$t/pw/docker" "$t/pw/pgrep"
+printf '#!/bin/sh\n[ "$1" != ps ] || { [ -z "${MUTE:-}" ] || exit 1; echo "${BOX:-}"; }\n' >"$t/pw/docker" && printf '#!/bin/sh\n! echo "${RUNS:-}" | grep -Eq -- "$2" || echo "$OTHER"\n' >"$t/pw/pgrep" && chmod +x "$t/pw/docker" "$t/pw/pgrep"
 git checkout -q --detach origin/dev && mkdir -p .github/workflows && : >.github/ci-cargo.toml
 printf 'node-version: %s\nimage: mcr.microsoft.com/playwright:v1\n' "$(node -p 'process.versions.node.split(".")[0]')" >.github/workflows/ci.yml
 git add .github && git commit -qm lock && git push -q origin HEAD:refs/heads/try/lock && new=$(git rev-parse HEAD) tree=$(git rev-parse 'HEAD^{tree}')
+sleep 900 & export OTHER=$!
 locked() {
 	mkdir -p "$lock" && touch -d "$2" "$lock"
 	HOME=$t/home PATH=$t/pw:$t/tools:$PATH MAC_CHECK_PUBLISH=a bash "$t/sh/scripts/check-share" "$1" "$new" "$tree" "$t/work-sp2" >"$t/locked" 2>&1 || true
@@ -332,6 +333,37 @@ is "nor while the site suite builds, the picture check works or another mac-chec
 	"$(for run in "bash scripts/e2e-site-docker.sh" "pnpm -C web/dashboard e2e:site:docker" "bash tools/pixel-check/proof.sh" "bash /x/scripts/mac-check"; do RUNS=$run locked browser-dashboard "10 minutes ago"; done | sort | uniq -c | tr -s ' ')" " 4 held"
 is "but another program with a like name does not hold it" "$(RUNS="bash scripts/check-queue --once a" locked browser-dashboard "10 minutes ago")" gone
 is "and other parts leave it alone" "$(locked fmt "10 minutes ago")" held
+rmdir "$lock"
+# With a mac-check that takes the lock as the real one does: the machine that stood on
+# 31 December was stopped by the queue in a browser run, and began the next at once.
+cp "$here/ci-verdict" "$t/sh/scripts/" && cat >"$t/sh/scripts/mac-check" <<'M'
+#!/usr/bin/env bash
+lock=$HOME/.local/share/karbaft-ops/e2e.lock
+echo x >"$MAC_CHECK_RESULTS/run.7-7.start"
+for _ in $(seq 100); do mkdir "$lock" 2>/dev/null && got=1 && break; sleep 0.2; done
+[ -n "${got:-}" ] || { echo "never got the lock"; exit 1; }
+echo "got the lock" && sleep "${HOLD:-0}"
+cp "$lock/../e2e.owner" "$HOME/owner.seen" 2>/dev/null
+[ -n "${LEAVE:-}" ] || rmdir "$lock"
+M
+git -C "$t/sh" add scripts && git -C "$t/sh" -c user.name=t -c user.email=t@t commit -qm "a mac-check"
+owner=$t/home/.local/share/karbaft-ops/e2e.owner
+browser() { HOME=$t/home PATH=$t/pw:$t/tools:$PATH LOCK_SECONDS=1 MAC_CHECK_PUBLISH=${PUB:-a} bash "$t/sh/scripts/check-share" browser-dashboard "$new" "$tree" "$t/work-${1:-sp2}" 2>&1 || true; }
+HOLD=3 browser >"$t/one"
+is "whoever makes the lock stands beside it, and no longer when it is given back" "$(grep -c "got the lock" "$t/one") $(sed -n 1p "$t/home/owner.seen" | grep -c "^[0-9]") $(ls "$lock" "$owner" 2>/dev/null | wc -l | tr -d ' ')" "1 1 0"
+(HOLD=60 browser >"$t/two") & sleep 6
+dead=$(sed -n 1p "$owner") && kill -9 "$dead" && pkill -9 -f "$t/sh/scripts/mac-check" || true
+is "a run that is killed leaves its lock with its name" "$([ -d "$lock" ] && echo lock) $([ -s "$owner" ] && echo name)" "lock name"
+rm -rf "$t/work-sp2/busy"
+BOX=mcr.microsoft.com/playwright:v1 RUNS="node playwright test" browser >"$t/three"
+is "the next one, begun at once, takes it over, whatever the dead run left running" "$(grep -c "the browser lock of process $dead, which is gone, is taken over" "$t/three") $(grep -c "got the lock" "$t/three")" "1 1"
+mkdir "$lock" && { echo "$OTHER"; sed 's/.*) //' "/proc/$OTHER/stat" 2>/dev/null | cut -d' ' -f20; stat -c '%i.%Y' "$lock" 2>/dev/null || stat -f '%i.%m' "$lock"; } >"$owner"
+(sleep 7 && rmdir "$lock") & LOCK_TELL=3 PUB=waiter browser >"$t/four"
+is "a living owner keeps it, and the run goes on when it is given back" "$(grep -c "taken" "$t/four") $(grep -c "got the lock" "$t/four")" "0 1"
+is "a machine that stands says so on its result branch" "$(git ls-remote origin "refs/heads/check-results/$tree/waiter/reason-*" | wc -l | tr -d ' ')" 1
+mkdir "$lock" && touch -d "175 seconds ago" "$lock" && browser >"$t/five"
+is "a lock too young at the start is looked at again while the run waits" "$(grep -c "without an owner is taken away" "$t/five") $(grep -c "got the lock" "$t/five")" "1 1"
+kill "$OTHER"
 git push -q origin ":refs/heads/try/lock"
 git push -q origin ":refs/heads/try/spoil"
 version try/three third
