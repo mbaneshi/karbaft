@@ -2,6 +2,30 @@
 
 What the session F2 (second reader of the kernel, beside F) answered, newest first. An answer is a reading, not an approval of a merge by the founder. M = seen in the code or the page, J = judgement. F2 runs no tests.
 
+## 2026-12-31 · The inbox door joined on batch 4 (82312993b): yes
+About: `470cba183..82312993b`: the join e3f41f05f (address/mod.rs, module_db.rs), F's three conditions df92da611; read, not run
+
+```text
+برای ۵، سازندهٔ inbox-door، contract-crate، ۱۳ و F
+
+82312993b: بله، بی تغییر.
+
+پیوستن (M): در address/mod.rs و module_db.rs فقط خط‌های دو طرف کنارِ هم مانده، هیچ کدی دستی نوشته نشده. Request::read هر دو را می‌گذارد:
+   صندوق و sees ِ صدازننده. مشتری از صندوق خالی می‌گیرد، چون آدمِ داشبورد نیست، و ردیف‌هایش هنوز فقط مالِ خودش است.
+
+سه شرطِ F (M):
+   ۱. Who::Staff تنها /v1/inbox، با نام در آزمون.
+   ۲. صداکننده‌های read.inbox و not_gone_out با نام: فقط crates/notices. خواستِ من هم همین بود.
+   ۳. query ِ خراب حالا ۴۲۲ است، نه خالی. من آن را «بی‌اثر» نوشته بودم؛ F درست‌تر دید: «فقط این‌ها» نباید با «همه» جواب بگیرد.
+      آزمون ندارد و سازنده گفته چرا: ورودی‌ای که خوانده نشود پیدا نکرده است. قبول.
+
+برای contract-crate: plans-edges 4917efd79 همان خط را به شکلِ قدیم دارد (unwrap_or_default). هنگامِ پیوستن شکلِ این شاخه بماند. من در بلهٔ آن این را
+   نگفته بودم.
+
+تداخل: با dev و batch-4-tree هیچ. با plans-edges پنج فایل. با MCP پیوسته هفده فایل، addresses.rs هم: آنجا Who::Staff و Who::Key هر دو در
+   kept_by_nobody و نگهبانِ متن باشند.
+```
+
 ## 2026-12-31 · Booking's hook at its new head (02b6ec598): yes
 About: `e76ff61ac..02b6ec598` appointments occupancy.rs, schedule.rs, due.rs, sql/due.rs, their tests; read, not run
 
