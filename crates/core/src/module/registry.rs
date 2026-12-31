@@ -681,6 +681,10 @@ impl ModuleRegistry {
                 gate,
             }),
         };
+        // A kept place that stays empty is a group nobody owns and nobody closes.
+        if let Some(group) = settings_registry.unfilled() {
+            bail!("settings group {group:?}: its place is kept and no part declares it");
+        }
         for command in ready {
             commands.register_erased(command);
         }

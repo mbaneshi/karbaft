@@ -149,6 +149,13 @@ async fn without_the_program_the_look_is_the_default() {
 }
 
 #[tokio::test]
+async fn a_kept_place_that_nobody_fills_stops_the_start() {
+    let refused = site(vec![Box::new(karb_public::Public)], vec![], true).await;
+    let said = format!("{:#}", refused.err().expect("must fail"));
+    assert!(said.contains("its place is kept"), "{said}");
+}
+
+#[tokio::test]
 async fn the_theme_is_never_closed_and_keeps_its_place() {
     let site = site(both(), vec![], true).await.unwrap();
     let listed: Vec<String> = site.registry.schemas()["groups"]

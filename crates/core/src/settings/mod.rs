@@ -180,6 +180,12 @@ impl Registry {
         }
     }
 
+    /// A group whose place is kept and that no part has declared since.
+    pub(crate) fn unfilled(&self) -> Option<&'static str> {
+        let held = self.entries.iter().find(|e| e.held.is_some());
+        held.map(|e| e.group)
+    }
+
     /// The last group is a module's: closed while `on` says no; its row stays.
     pub(crate) fn owned(&mut self, on: impl Fn() -> bool + Send + Sync + 'static) {
         if let Some(e) = self.entries.get_mut(self.last) {
