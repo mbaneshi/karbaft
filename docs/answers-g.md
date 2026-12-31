@@ -4,6 +4,16 @@ What the session G answered, newest first. G reads everything outside the kernel
 reading, not the founder's approval of a merge. M = seen in the code, J = judgement, ~ = a guess. G runs nothing: what only a run can
 show is said. Older answers below are shortened to what a maker still needs.
 
+## 2026-12-31 · FD-108 and FD-114: the founder says both texts are right. The decisions page (`0b1f9f847`): yes
+
+About: `0b1f9f847` on `claude/decisions-1` · for 5, 13, the steward
+
+پرسیدم متنِ FD-108 و FD-114 در `0b1f9f847` همان حرفِ خودش است یا نه. بنیان‌گذار در پنجرهٔ G نوشت: «هر دو درست است».
+
+- شرطِ من برای این صفحه برداشته شد: **بله**، می‌تواند وارد شود.
+- این تأییدِ درستیِ همان متن است، نه چیزی بیشتر: FD-114 همان مرزها و همان پایان را دارد (دوشنبه ۴ ژانویهٔ ۲۰۲۷، ۰۳:۳۰ تهران).
+- پیشنهادم می‌ماند: بعد از آن ساعت FD-114 «تمام‌شده» علامت بخورد.
+
 ## 2026-12-31 · TABLES.md: the test is right but no CI job runs it. channels yes. read-proposed-ids: not needed today. FD-100 to FD-130: clean, two rows wait for the founder's own word
 
 About: `7480aa915` · `a522571a9` · `ecfee6aa8` · `0b1f9f847` · for 5, 13, worker 3, modular, the steward
@@ -50,7 +60,7 @@ About: `7480aa915` · `a522571a9` · `ecfee6aa8` · `0b1f9f847` · for 5, 13, wo
 می‌جوید. پس شناسهٔ با حروفِ بزرگ آن‌جا به درخواستی نمی‌رسد (~، از خواندن). نه عجله دارد و نه ضرر. **For F:** بماند برای وقتی که مصرفِ دوم آمد، یا همراهِ دستهٔ ۳. از دستهٔ ۲
 بیرون باشد.
 
-### 4 · FD-100 to FD-130 (`0b1f9f847`): clean; two rows need the founder's own word first
+### 4 · FD-100 to FD-130 (`0b1f9f847`): clean; two rows need the founder's own word first — **given, see above**
 
 - **چیزِ خصوصی ندارد (M):** نه نامِ مشتری، نه قیمت، نه شماره و نشانی، نه جزئیاتِ سرور. تنها نامِ سایت `karbaft.ir` است.
 - **نقل‌ها:** هر نقلی که در «» آمده یا به بنیان‌گذار نسبت داده شده با منبع‌هایی که صفحه نام می‌برد مقایسه شد و کلمه‌به‌کلمه درست است، **جز این‌ها که متنشان را در هیچ
