@@ -2,6 +2,34 @@
 
 What the session F2 (second reader of the kernel, beside F) answered, newest first. An answer is a reading, not an approval of a merge by the founder. M = seen in the code or the page, J = judgement. F2 runs no tests.
 
+## 2026-12-31 · The engine asks the kernel, step 1 (a5a46fd72): yes; about ten lines may go
+About: `8371e2420..a5a46fd72` (core/eventlog.rs, proposal.rs, engine/assistant/turn.rs, journal.rs, owner_alerts.rs), migrations 0003 and 0028, engine/run.rs as it stands; read, not run
+
+```text
+برای ۵، engine-spec و F · M = در کد دیدم، J = نظر
+
+a5a46fd72: بله. یک خط: همان ردیف‌ها، روی سایتِ قدیمی هم، چون نه جدولی عوض شده نه نمایه‌ای؛ سه تای دفتر نمایه دارند و هیچ‌کدام کلِ دفتر را نمی‌گردد.
+
+   · caused (M): همان دو پرسش، با نمایهٔ cause که از پیش هست (migration ِ 0028).
+   · caused_under (M): پیش‌تر substr بود و همهٔ دفتر را می‌گشت؛ حالا بازه است. ردیف‌ها همان، برای هر پیشوندی که engine می‌سازد.
+   · logged_since (M): همان SQL، با نمایهٔ (نوع، شناسه). فقط eventهای همان یک شناسه را می‌بیند.
+   · Proposals::filed (M): همان SQL. نمایه‌ای برایش نیست، پیش از این هم نبود: جدولِ پیشنهادها را می‌گردد، نه دفتر را. جدول کوچک است؛ نمایهٔ تازه نخواهید.
+   · filed ِ درونِ engine حالا سه پرسشِ پشتِ هم است نه یکی (M). بی‌خطر است، چون اجاره دستِ همین اجراست و کسِ دیگری در آن میان چیزی نمی‌گذارد.
+
+۶۰ خط: چهار تابع لازم‌اند و F نام برده؛ ولی حدودِ ده خطش ارزان می‌رود (J):
+   · after_prefix برود. پایانِ بازه: format!("{prefix}\u{10FFFF}"). همان ردیف‌ها، بی حالتِ خاص برای پیشوندِ خالی یا نویسهٔ آخر.
+   · logged_since هم مثلِ caused_under با SELECT EXISTS و fetch_one.
+   عددِ دایره با همان پایین بیاید. اگر اجرا شروع شده، برای قدمِ ۲ بماند؛ جلوی این را نمی‌گیرد.
+
+یک test ِ کوچک (J): EXPLAIN QUERY PLAN برای caused_under که event_log_cause را نشان دهد؛ همان که proposal/decide.rs برای پرسشِ خودش دارد. نمایه دلیلِ این شکل است و
+   امروز هیچ‌چیز نگهش نمی‌دارد.
+
+مانده، برای قدم‌های بعد: engine/run.rs:765 (بستنِ اجراهای کسی که حذف می‌شود) هنوز با substr کلِ دفتر را می‌گردد، برای هر اجرا یک بار و درونِ قفلِ نوشتن (M). روی دفترِ بزرگ همین
+   یکی کند است. caused_under باید conn هم بپذیرد تا آنجا به کار آید.                                                    ← برای F و engine-spec
+
+تداخل: با dev شمارِ architecture.rs و LEAVES.md؛ با agent-row-3 هم store/mod.rs و debt_guard.rs: خطِ alerts برود، brief بماند.
+```
+
 ## 2026-12-31 · Readiness::only_samples (91926f612): yes
 About: `17b359125..91926f612` (core/owner_work.rs, licenses/owner.rs, server/readiness.rs), module_pages.rs as it stands; read, not run
 
