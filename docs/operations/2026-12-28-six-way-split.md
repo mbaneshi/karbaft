@@ -8,6 +8,15 @@
 >
 > **One rule in one script for the makers' runs by use?** `scripts/there-and-back` (old program against new) has two targets already. For the rest there is no such script: every session builds with plain cargo in its own folder, and on the founder's Mac one shared target is even meant (that is why `mac-check` touches). So the rule in NOW.md is enough: *two folders to be compared: two targets; and the program is started right after its own build.*
 >
+> ## Two stacked: #1585 and batch 5 (#1586) on it. `1`: merge NEITHER before both say whole
+>
+> | Train | Pull request | Commit | Tree | Whole? |
+> |---|---|---|---|---|
+> | screens-3 | #1585 | 3b1797e17da771f6543dd60fa542084b871a8fb7 | b97f28fe | runs since 11:58 UTC, no red; its merge waits also for the founder's yes on six changed pictures |
+> | 5 | #1586 | 6e65f62d9d0b0d2c86cf4942d3b430df0a3cc233 | 0de21133 | begins when the last piece of the other is taken |
+>
+> Both `gate=true`, `dev` f806346b5 inside; both heads are locked. Batch 5: no picture; the brand's exception for `packs` is gone, as promised; no fewer tests to be expected.
+>
 > ## Two shop pages from documents and the honest search hint (#1585), train/screens-3 at 3b1797e17, tree b97f28fe: begins 11:58 UTC (15:28 Tehran). Whole? NOT YET
 >
 > `gate=true`, `dev` f806346b5 (with #1580, 15:12) inside. **`dev` stands still, the head is locked.** No test is gone or moved, no acceptance is to be expected. `13` ran the whole list before the push.
@@ -80,12 +89,12 @@
 >
 > *Why the locks were left at all: the public browser suite took the lock in a sub-process, so the end of a stopped run did not know of it.*
 >
-> ## THE THREE NUMBERS (15:28 Tehran, 31 December; renewed about every hour and at each change)
+> ## THE THREE NUMBERS (15:35 Tehran, 31 December; renewed about every hour and at each change)
 >
 > | Since 05:00 Tehran | How many | Which, with the time |
 > |---|---|---|
 > | **went in** | **15** | #1545 05:11 · #1553 06:30 · #1554 06:43 · #1556 07:45 · #1560 08:52 · #1562 09:43 · #1567 10:08 · #1570 11:06 · #1571 11:11 · #1572 11:55 · #1573 11:59 · #1576 12:27 · #1577 13:17 · #1579 14:29 · #1580 15:12 |
-> | **wait** | **1** | #1585, two shop pages and the search hint: its run begins |
+> | **wait** | **2** | #1585, two shop pages and the search hint: runs · #1586, batch 5: begins |
 > | **came back red** | **6 heads** | 05:05 #1544 by chance, two causes repaired · 08:03 batch 1, the system map · 08:41 batch 2, rights of a new read, two names without Portuguese, the views' file · 10:57 batch 3, our brand in `packs` · 13:08 batch 4, two counted numbers · 14:17 #1580, a list of views |
 >
 > Besides these, heads that were replaced without a red part: train A (06:00, changes the check itself), B (06:58, a site kept in memory, found by reading), batch 3's first head (10:40, `deploy`).
