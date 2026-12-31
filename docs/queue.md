@@ -12,7 +12,7 @@ Written 31 December 2026, 08:38 Tehran. `dev` is `f47975323`, tree `6ee35c93`. A
 
 Head `38581dc10`, tree `39999184`. In it, in this order: E (`e3806ee79`), the line budget that only prints (`c2d3785b1`), the ten reads (`f66b7bda8`), crm and booking (`17a03809f`), Bale (`66391b438`), a page's form (`14222e693`), limits with the shop's forms (`175ca0c2d`), the sales numbers (`147a9f0f8`), the words library (`c2253e8b4`), the byte tests of the two doors for keys (`1be4f78b6`), booking switched off in its narrower form (`a8ce7b827`).
 
-Missing: whole run; its small check (running); three runs by use: steward worker 1 on the assistant, 15 on the shop's three forms, m1 on the sales numbers.
+Missing: whole run; its small check (running); two runs by use: steward worker 1 on the assistant, m1 on the sales numbers. 15 on the shop's three forms: holds.
 
 Left out: settings and the site's facts (`62a7f5368`): F has not read what is new in it.
 
@@ -20,7 +20,7 @@ Left out: settings and the site's facts (`62a7f5368`): F has not read what is ne
 
 - **Alone:** the grey look (`3bf513e72`).
 - **Batch 3, moves:** `scripts/join-current` (`154de9613`, joined; G), the public row (r1 joins it), Packs (k1), the views (contract-file, on `train/2`), the libraries' row in `LEAVES.md` (`c8ff16d05`), crm and booking's fourth step (`45494a72a`), `claude/unlogged`.
-- **Batch 4, the dashboard and small new behaviour:** the read for pages of one record type (`6e3c732c6`), the report frame (`8ecf38d8a`), the site's facts (`962d2766c`), the body's time limit (`6409344b3`), widths without the step `xl`, ask before sending.
+- **Batch 4, the dashboard and small new behaviour:** the read for pages of one record type (`6e3c732c6`), the report frame (`8ecf38d8a`), the site's facts (`962d2766c`), the body's time limit (`6409344b3`), widths without the step `xl`, ask before sending; five tests of 15 for faults nobody saw (`f9461c04d`, `ffdfaa1ed`).
 - **Always alone:** the signed-in customer with step 1 of the three steps of WHO, money, a stored shape.
 
 A new piece stands on `train/2`; it moves only forward.
