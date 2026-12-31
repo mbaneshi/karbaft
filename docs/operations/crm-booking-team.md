@@ -71,6 +71,13 @@ By reading, on train/b2 `d9f7a3ec9`. **No query of crm or booking names another 
 
 ## Report
 
+**31 December, 21:19 UTC. From m1:**
+
+- **The set of the "no" still waits, for 5:** the server's tests on 40498e469 are red only for the shared number, but the kernel commit "the same value twice is no doubt" isn't made yet. My message had passed m1 by; it has it again now, with the reason, before everything else.
+- **`claude/no-withdraws-queued` 246dd2f11, for F2:** the "no" is written even when the question what is on its way fails, and the job asks again; "send again" asks for the "no". One new place in the kernel: `outbox::ASK_AGAIN`, a function the wiring sets. Tried with the real sender: a message being sent while the "no" comes has left or was taken back, never both. The server's tests, the browser and there-and-back are running.
+
+**`train/9` stands at 3b98dfc97,** the wallet test's repair, seen. The page drawing `claude/pages-on-9` f730d07cf stands on exactly that head: clippy twice and 583 unit tests green so far, two checks are running.
+
 **31 December, 21:13 UTC.**
 
 - **For 13: `claude/batch-10-wallet-test` 3b98dfc97 is green in all three builds** on batch 10: without modules 63 and 8, leads only 64 and 8, the default modules 90 and 8.
