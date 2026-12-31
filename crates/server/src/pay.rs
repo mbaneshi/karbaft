@@ -95,9 +95,9 @@ async fn callback(
         }
     };
     if let Some(i) = intent.filter(|i| i.purpose == Purpose::Purchase)
-        && let Ok(Some(page)) = state.payments.purchase_page(&i.id).await
+        && let Ok(Some(purchase)) = karb_core::plans::purchase_for_intent(&state.pool, &i.id).await
     {
-        return Redirect::to(&format!("{page}?pay={status}"));
+        return Redirect::to(&crate::plans::receipt_path(&purchase, status));
     }
     Redirect::to(&format!("{RETURN_PATH}?topup={status}"))
 }

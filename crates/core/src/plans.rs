@@ -571,11 +571,6 @@ impl PurchaseSink for PlanGrants {
     ) -> anyhow::Result<()> {
         grant_tx(tx, ctx, intent_id, verified).await
     }
-
-    async fn page(&self, pool: &SqlitePool, intent_id: &str) -> anyhow::Result<Option<String>> {
-        let bought = purchase_for_intent(pool, intent_id).await?;
-        Ok(bought.map(|p| format!("/plans/receipt/{p}")))
-    }
 }
 
 /// Grants the purchase paid by intent `intent_id`, inside the transaction
