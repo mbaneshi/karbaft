@@ -1446,3 +1446,127 @@ async fn the_redirect_is_asked_even_when_the_name_is_back_behind_a_cdn() {
     assert_eq!(posts.len(), 2);
     assert_eq!(posts[1]["redirect"], true);
 }
+
+async fn followed(state: &AppState) -> Vec<String> {
+    let rows = karb_module_fleet::active_requests(&state.pool)
+        .await
+        .unwrap();
+    rows.into_iter().map(|r| r.id).collect()
+}
+
+/// Which requests the follower reads, and in what order: oldest change first,
+/// then id, whatever their states.
+#[tokio::test]
+async fn the_followed_requests_and_their_order() {
+    let w = world().await;
+    let good = |state: &str, certificate: Option<&str>| {
+        json!({"site": "s", "pack": "professional", "business_name": "n", "city": "c",
+               "phone": "09120000000", "host_id": "h", "state": state,
+               "certificate": certificate})
+        .to_string()
+    };
+    let at = |day: u32| format!("2026-12-0{day}T00:00:00.000Z");
+    let rows = [
+        ("j", good("connecting", None), at(1)),
+        ("b", good("accepted", None), at(3)),
+        ("a", good("resuming", Some("waiting")), at(3)),
+        ("c", good("provisioning", None), at(2)),
+        ("d", good("suspending", None), at(4)),
+        ("e", good("ready", Some("waiting")), at(2)),
+        ("f", good("ready", Some("ok")), at(1)),
+        ("g", good("requested", Some("waiting")), at(1)),
+        ("h", good("failed", None), at(1)),
+        // Listed by its state, but not a request: left out.
+        ("i", r#"{"state": "accepted"}"#.to_owned(), at(1)),
+    ];
+    for (id, data, at) in &rows {
+        sqlx::query(
+            "INSERT INTO fleet_fleet_site_request
+                 (id, version, data, search_key, created_at, updated_at)
+             VALUES (?1, 1, ?2, '', ?3, ?3)",
+        )
+        .bind(id)
+        .bind(data)
+        .bind(at)
+        .execute(&w.state.pool)
+        .await
+        .unwrap();
+    }
+    assert_eq!(followed(&w.state).await, ["j", "c", "e", "a", "b", "d"]);
+    // A row that is not JSON at all fails the whole read.
+    sqlx::query("UPDATE fleet_fleet_site_request SET data = '{bad' WHERE id = 'h'")
+        .execute(&w.state.pool)
+        .await
+        .unwrap();
+    assert!(
+        karb_module_fleet::active_requests(&w.state.pool)
+            .await
+            .is_err()
+    );
+}
+
+/// Rows as a hand could leave them: which of them still hold a site's name.
+#[tokio::test]
+async fn which_rows_hold_a_name() {
+    let w = world().await;
+    let ask = async |site: &str| {
+        let input = json!({"site": site, "pack": "professional", "business_name": "n",
+                           "city": "c", "phone": "09121234567", "consent": true, "host_id": "h1"});
+        w.state
+            .commands
+            .run(&w.owner, "fleet.site.request", input)
+            .await
+    };
+    let first = ask("demo-one").await.unwrap();
+    let cases = [
+        ("json_set(data, '$.state', 'requested')", true),
+        ("json_set(data, '$.state', 'ready')", true),
+        ("json_set(data, '$.state', 7)", true),
+        ("json_set(data, '$.state', 'failed')", false),
+        (
+            "json_set(data, '$.state', 'failed', '$.holds_name', json('true'))",
+            true,
+        ),
+        (
+            "json_set(data, '$.state', 'failed', '$.holds_name', 1)",
+            true,
+        ),
+        (
+            "json_set(data, '$.state', 'failed', '$.holds_name', 'true')",
+            false,
+        ),
+        ("json_remove(data, '$.state')", false),
+        (
+            "json_set(json_remove(data, '$.state'), '$.holds_name', json('true'))",
+            true,
+        ),
+    ];
+    for (change, holds) in cases {
+        sqlx::query(sqlx::AssertSqlSafe(format!(
+            "UPDATE fleet_fleet_site_request SET data = {change} WHERE id = ?"
+        )))
+        .bind(first["id"].as_str().unwrap())
+        .execute(&w.state.pool)
+        .await
+        .unwrap();
+        let again = ask("demo-one").await;
+        assert_eq!(again.is_err(), holds, "{change}: {again:?}");
+        if let Ok(out) = again {
+            sqlx::query("DELETE FROM fleet_fleet_site_request WHERE id = ?")
+                .bind(out["id"].as_str().unwrap())
+                .execute(&w.state.pool)
+                .await
+                .unwrap();
+        }
+    }
+    // A row that is not JSON at all fails the command, it is not passed over.
+    sqlx::query("UPDATE fleet_fleet_site_request SET data = '{bad'")
+        .execute(&w.state.pool)
+        .await
+        .unwrap();
+    let e = ask("demo-two").await.unwrap_err();
+    assert!(
+        !matches!(e, karb_core::command::CommandError::Invalid(_)),
+        "{e:?}"
+    );
+}

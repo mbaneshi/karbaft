@@ -389,16 +389,28 @@ async fn brief_site(data: &Path, modules: Vec<Box<dyn Module>>) -> AppState {
     state
 }
 
+/// The brief as it was queued. Its text is kept aside the moment it is written:
+/// `outbox.send` runs every 5 s by the real clock and deletes a waiting brief
+/// of an earlier day, which the one of [`EIGHT`] always is.
 async fn the_brief(state: &AppState) -> String {
+    for sql in [
+        "CREATE TABLE kept_text (body TEXT NOT NULL)",
+        "CREATE TRIGGER keep_text AFTER INSERT ON outbox
+         BEGIN INSERT INTO kept_text (body) VALUES (NEW.body); END",
+    ] {
+        sqlx::query(sql).execute(&state.pool).await.unwrap();
+    }
     state
         .commands
         .run(&owner_at(EIGHT), "brief.send", json!({}))
         .await
         .unwrap();
-    sqlx::query_scalar("SELECT body FROM outbox WHERE body LIKE 'گزارش صبح%' ORDER BY rowid DESC")
-        .fetch_one(&state.pool)
-        .await
-        .unwrap()
+    sqlx::query_scalar(
+        "SELECT body FROM kept_text WHERE body LIKE 'گزارش صبح%' ORDER BY rowid DESC",
+    )
+    .fetch_one(&state.pool)
+    .await
+    .unwrap()
 }
 
 #[tokio::test]

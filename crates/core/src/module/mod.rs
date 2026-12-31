@@ -118,6 +118,7 @@ pub struct ModuleBuilder {
     subscriptions: Vec<SubscriptionDecl>,
     blocks: Vec<crate::site::ModuleBlock>,
     sources: Vec<crate::site::source::SourceDecl>,
+    named_reads: Vec<crate::named_read::NamedRead>,
     once: Vec<[&'static str; 2]>,
 }
 
@@ -189,6 +190,11 @@ impl ModuleBuilder {
         R: crate::owner_work::Readiness + 'static,
     {
         self.readiness.push(Box::new(move |db| Arc::new(build(db))));
+    }
+
+    /// What another module may read of this one, by name.
+    pub fn named_read(&mut self, read: crate::named_read::NamedRead) {
+        self.named_reads.push(read);
     }
 
     /// Idempotent DDL for the module's own side tables (e.g. an FTS5 index
