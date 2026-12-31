@@ -1,2 +1,0 @@
-# karb-public: a request knows the full address of the site (req.address).
-3

@@ -8,6 +8,7 @@ mod rss;
 mod sitemap;
 mod xml;
 
+use address::address_of;
 pub use address::url;
 // Called by the server until both are addresses of this crate.
 pub use rss::{FeedItem, RSS_ITEMS, rss_xml};

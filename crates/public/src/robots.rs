@@ -1,6 +1,6 @@
 //! `/robots.txt`: what a search engine may read, and where the sitemap is.
 
-use crate::url;
+use crate::{address_of, url};
 use karb_core::sdk::{Address, Answer, Refuse, Request, Who, async_trait};
 
 pub(crate) struct Robots;
@@ -14,7 +14,8 @@ impl Address for Robots {
         Who::Anyone
     }
     async fn answer(&self, req: Request) -> Result<Answer, Refuse> {
-        let sitemap = url(&req.address, "sitemap.xml");
+        let site = req.read().await?.site().await?;
+        let sitemap = url(&address_of(&site)?, "sitemap.xml");
         Ok(Answer::Text {
             content_type: "text/plain",
             body: format!(

@@ -770,6 +770,7 @@ impl Module for HandsOut {
     fn register(&self, m: &mut ModuleBuilder) {
         m.address(Hands("/v1/hands/{as}", Who::Person(&["*:*"])));
         m.address(Hands("/hands/{as}", Who::Visitor("hands:see")));
+        m.address(Hands("/open-hands/{as}", Who::Anyone));
     }
 }
 
@@ -800,6 +801,7 @@ async fn a_file_is_a_download_and_a_text_is_of_a_known_type() {
         for (uri, cookie, person) in [
             (format!("/v1/hands/{asked}"), admin.as_str(), true),
             (format!("/hands/{asked}"), "", false),
+            (format!("/open-hands/{asked}"), "", false),
         ] {
             let (status, headers, body) = call(&t, Method::GET, &uri, cookie).await;
             assert_eq!(status, StatusCode::OK, "{uri}: {body}");
