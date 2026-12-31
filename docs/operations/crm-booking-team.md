@@ -71,6 +71,10 @@ By reading, on train/b2 `d9f7a3ec9`. **No query of crm or booking names another 
 
 ## Report
 
+**31 December, 15:07 UTC. crm's hooks, `claude/batch-8` bdd89cdfa: the server whole with the default features 1,936 passed, 0 failed.** Without them it is running.
+
+**m1 has written the scenarios for today's offers:** `by-use/crm-offers.rs.txt` (17,777 lines, every command by a person, an agent, a visitor and the clock, every refusal; nine planted faults, all seen) and `crm-offers-page.py` (what a client gets, 20 situations; v0.18.58 against crm's hooks the same). m1 now: the contact that can't be read, by F's three conditions of 14:48 (`claude/crm-unreadable-no`), then F's two repairs on the plan.
+
 **31 December, 14:44 UTC. From m2:**
 
 - **`claude/row-fault` 1433d9e02:** the kernel's function alone, one commit on dev 28a0f374d; F2's additions follow on it. `claude/appt-pass-1` a17a4c8c6 has the same; its last head follows with F's test for a quiet day.
