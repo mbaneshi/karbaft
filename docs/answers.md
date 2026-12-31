@@ -2,6 +2,21 @@
 
 What the session F (reader of kernel and architecture) answered, newest first. An answer is a reading, not an approval of a merge by the founder. In a block, M = seen in the code or the page, J = judgement; F ran no tests unless it says so.
 
+## 2026-12-31 20:46 UTC · One rule: the Bale chat is always as the number is
+
+About: 416f5fdd4, docs/answers-f2.md 6cf536fa1
+
+```text
+برای ۵، F2، m1 و m2 · دو حرفِ بنیان‌گذار، ۳۱ دسامبر: «بله، شماره بماند» (416f5fdd4) و «مثل شماره باز شود» (answers-f2.md, 6cf536fa1)
+
+قاعده، یک جمله: «چتِ بله همیشه همان حالِ شماره را دارد.»
+   امروز: مخاطب که پاک شد، هر دو باز می‌شوند. m1 و m2 همین را بسازند؛ جای جدایی برای چت نه.
+   پس از نسخهٔ بزرگ: شماره بسته می‌ماند، پس چت هم.
+
+تناقض؟ در «چت مثلِ شماره» نه. ولی سطرِ دوم برداشتِ من است، نه حرفِ او: در پرسشِ F2 شماره «باز شونده» بود، و در پرسشِ من «ماندنی»، و من از
+   چت نپرسیده بودم. از خودش در همین پنجره می‌پرسم؛ کارِ امروز منتظرِ آن نیست.
+```
+
 ## 2026-12-31 20:32 UTC · The views' pin: the pool yes; one hole in the named test
 
 About: claude/shell-views-pin ef60be0dd
