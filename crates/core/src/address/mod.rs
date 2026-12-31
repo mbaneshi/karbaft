@@ -15,7 +15,7 @@ mod answer;
 mod page;
 mod takes;
 mod who;
-pub use answer::{Answer, Refuse, text_type};
+pub use answer::{Answer, Refuse, page_status, text_type};
 pub use takes::{Method, Takes};
 pub use who::Who;
 

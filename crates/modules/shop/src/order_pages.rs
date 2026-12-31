@@ -582,12 +582,7 @@ pub(crate) fn register(m: &mut ModuleBuilder) {
         template: "shop/cart.html",
         intake: None,
     });
-    m.address(PublicPage {
-        path: "/checkout",
-        load: checkout_page,
-        template: "shop/checkout.html",
-        intake: None,
-    });
+    m.address(Checkout);
     m.address(OrderForm);
     m.address(PublicPage {
         path: "/orders/{token}",
@@ -770,21 +765,52 @@ fn form_key() -> String {
         .collect()
 }
 
-fn checkout_page(read: &mut Read, input: PageInput) -> PageFuture<'_> {
-    Box::pin(async move {
-        let key = form_key();
-        let items = input.query.get("items").map_or("", String::as_str);
-        let delivery = input.query.get("delivery").map(String::as_str);
-        let wanted = cart::read_items(items);
+static CHECKOUT: PublicPage = PublicPage {
+    path: "/checkout",
+    load: checkout_page,
+    template: "shop/checkout.html",
+    intake: None,
+};
+
+/// Where a cart becomes an order: it leads on to a form with a key of its own.
+struct Checkout;
+
+#[async_trait]
+impl Address for Checkout {
+    fn path(&self) -> &'static str {
+        CHECKOUT.path
+    }
+    fn who(&self) -> Who {
+        Who::Anyone
+    }
+    fn page(&self) -> Option<&PublicPage> {
+        Some(&CHECKOUT)
+    }
+    async fn answer(&self, req: Request) -> Result<Answer, Refuse> {
+        let query = |name: &str| req.query.get(name).map(String::as_str);
+        let wanted = cart::read_items(query("items").unwrap_or(""));
+        let failed = |e: anyhow::Error| Refuse::Failed(e.to_string());
+        let mut read = req.read().await?;
         if wanted.is_empty() || !cart::ordering(read.conn()).await.map_err(failed)? {
-            return form(read, key, items, delivery).await;
+            drop(read);
+            return CHECKOUT.answer(req).await;
         }
         // The form lives at an address that holds its key, so Back returns to
         // the same key and a second send is recognised.
-        let chosen = delivery
+        let chosen = query("delivery")
             .filter(|id| id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-'))
             .map_or_else(String::new, |id| format!("?delivery={id}"));
-        Ok(json!({"see_other": format!("/checkout/{key}/{}{chosen}", items_in_path(&wanted))}))
+        let (key, items) = (form_key(), items_in_path(&wanted));
+        Ok(Answer::Go(format!("/checkout/{key}/{items}{chosen}")))
+    }
+}
+
+/// The checkout of an empty cart, or of a shop that takes no orders.
+fn checkout_page(read: &mut Read, input: PageInput) -> PageFuture<'_> {
+    Box::pin(async move {
+        let items = input.query.get("items").map_or("", String::as_str);
+        let delivery = input.query.get("delivery").map(String::as_str);
+        form(read, form_key(), items, delivery).await
     })
 }
 
