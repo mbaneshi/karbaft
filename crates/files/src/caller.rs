@@ -23,12 +23,17 @@ pub struct Caller {
     own: Option<String>,
     /// `Some` for an end user with a narrowed surface.
     limits: Option<MemberLimits>,
-    /// A dashboard user without `storage:members`: the site's own files
-    /// and their own chat's only, never another subject's.
-    site_only: bool,
-    /// A dashboard user with `data:read`, who may read every chat and so
-    /// every chat's files.
-    every_chat: bool,
+    sees: Sees,
+}
+
+/// What a dashboard user sees beside the site's files and their own chat's.
+/// Named, so that the two can't be given in the wrong order.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct Sees {
+    /// Without `storage:members`: never another subject's files.
+    pub site_only: bool,
+    /// With `data:read`: every chat, and so every chat's files.
+    pub every_chat: bool,
 }
 
 /// Why a new file cannot belong to the subject asked for.
@@ -50,13 +55,12 @@ pub enum KeepError {
 }
 
 impl Caller {
-    pub fn person(ctx: Ctx, site_only: bool, every_chat: bool) -> Caller {
+    pub fn person(ctx: Ctx, sees: Sees) -> Caller {
         Caller {
             ctx,
             own: None,
             limits: None,
-            site_only,
-            every_chat,
+            sees,
         }
     }
 
@@ -65,8 +69,7 @@ impl Caller {
             ctx,
             own: Some(subject),
             limits,
-            site_only: false,
-            every_chat: false,
+            sees: Sees::default(),
         }
     }
 
@@ -81,7 +84,7 @@ impl Caller {
     pub fn scope(&self) -> Scope<'_> {
         match &self.own {
             Some(s) => Scope::Subject(s),
-            None if self.site_only => Scope::Subject(SITE_SUBJECT),
+            None if self.sees.site_only => Scope::Subject(SITE_SUBJECT),
             None => Scope::All,
         }
     }
@@ -93,8 +96,8 @@ impl Caller {
             return own == subject;
         }
         match subject.strip_prefix(CHAT_SUBJECT) {
-            Some(person) => self.every_chat || person == self.ctx.actor.sub,
-            None => !self.site_only || subject == SITE_SUBJECT,
+            Some(person) => self.sees.every_chat || person == self.ctx.actor.sub,
+            None => !self.sees.site_only || subject == SITE_SUBJECT,
         }
     }
 

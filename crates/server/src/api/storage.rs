@@ -50,8 +50,8 @@ use axum::{
 };
 use karb_core::{auth::Actor, ctx::Ctx, policy::Decision};
 use karb_files::{
-    Caller, CompletedPart, FileView, KeepError, Kind, Scope, StartUpload, Storage, StorageError,
-    SubjectRefused, valid_subject,
+    Caller, CompletedPart, FileView, KeepError, Kind, Scope, Sees, StartUpload, Storage,
+    StorageError, SubjectRefused, valid_subject,
 };
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -140,17 +140,12 @@ impl FromRequestParts<AppState> for StorageCaller {
         } else {
             match CurrentUser::from_request_parts(parts, state).await {
                 Ok(CurrentUser(user)) => {
-                    let site_only = !matches!(
-                        state.policy.check(&user, "storage:members"),
-                        Decision::Allow
-                    );
-                    let every_chat =
-                        matches!(state.policy.check(&user, "data:read"), Decision::Allow);
-                    return Ok(StorageCaller(Caller::person(
-                        ctx(user),
-                        site_only,
-                        every_chat,
-                    )));
+                    let holds = |right| state.policy.check(&user, right) == Decision::Allow;
+                    let sees = Sees {
+                        site_only: !holds("storage:members"),
+                        every_chat: holds("data:read"),
+                    };
+                    return Ok(StorageCaller(Caller::person(ctx(user), sees)));
                 }
                 Err(e) => e,
             }
