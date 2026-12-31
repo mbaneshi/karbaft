@@ -10,8 +10,8 @@ use crate::guard;
 use crate::records::{Message, Thread};
 use karb_core::sdk::to_db;
 use karb_core::sdk::{
-    ActorKind, Autonomy, Command, CommandError, Ctx, Db, Entity, FieldErrors, SqliteConnection, Tx,
-    anyhow, async_trait, json, normalize_ir_mobile, sqlx,
+    ActorKind, Autonomy, Command, CommandError, Ctx, Db, Entity, FieldErrors, Find,
+    SqliteConnection, Tx, anyhow, async_trait, json, normalize_ir_mobile, sqlx,
 };
 use karb_module_crm::direct;
 use serde::{Deserialize, Serialize};
@@ -97,7 +97,7 @@ impl Command for Send {
         } else if i.channel == "sms" {
             let phone = flags.phone.as_deref().unwrap_or_default();
             direct::send_sms(tx.conn(), ctx, SOURCE, phone, &i.body).await?
-        } else if !chat_started(tx.conn(), &thread_id).await? {
+        } else if !chat_started(&mut tx, &thread_id).await? {
             Err("needs_started_chat")
         } else {
             direct::send_bale(tx.conn(), ctx, SOURCE, &i.contact_id, &address, &i.body)
@@ -244,20 +244,9 @@ pub(crate) async fn crm_on(conn: &mut SqliteConnection) -> Result<bool, CommandE
 
 /// Whether the person has written into this thread: the Bale rule (spec
 /// §6.5), a bot may only answer a chat that started with it.
-pub(crate) async fn chat_started(
-    conn: &mut SqliteConnection,
-    thread_id: &str,
-) -> Result<bool, CommandError> {
-    let row: Option<(i64,)> = sqlx::query_as(
-        "SELECT 1 FROM channels_channels_message
-         WHERE json_extract(data, '$.thread_id') = ?
-           AND json_extract(data, '$.direction') = 'in' LIMIT 1",
-    )
-    .bind(thread_id)
-    .fetch_optional(conn)
-    .await
-    .map_err(anyhow::Error::from)?;
-    Ok(row.is_some())
+pub(crate) async fn chat_started(tx: &mut Tx, thread_id: &str) -> Result<bool, CommandError> {
+    let inbound = Find::all().eq("thread_id", thread_id).eq("direction", "in");
+    Ok(tx.records().count(Message::TYPE, &inbound).await? > 0)
 }
 
 /// The thread of `(channel, account, normalized address)`, created (sealed)
@@ -270,21 +259,18 @@ pub(crate) async fn open_thread(
     contact_id: Option<&str>,
 ) -> Result<String, CommandError> {
     let address = address_key(channel, address);
-    let found: Option<(String, String, i64)> = sqlx::query_as(
-        "SELECT id, data, version FROM channels_channels_thread
-         WHERE json_extract(data, '$.channel') = ?
-           AND json_extract(data, '$.account') = ?
-           AND json_extract(data, '$.address') = ?
-         ORDER BY created_at LIMIT 1",
-    )
-    .bind(channel)
-    .bind(NO_ACCOUNT)
-    .bind(&address)
-    .fetch_optional(tx.conn())
-    .await
-    .map_err(anyhow::Error::from)?;
-    if let Some((id, data, version)) = found {
-        let mut thread: Thread = serde_json::from_str(&data).map_err(anyhow::Error::from)?;
+    // The oldest; of one moment, the lower id (the one made first).
+    let first = Find::all()
+        .eq("channel", channel)
+        .eq("account", NO_ACCOUNT)
+        .eq("address", address.as_str())
+        .limit(1);
+    let found = tx.records().find(Thread::TYPE, &first).await?;
+    if let Some(mut row) = found.into_iter().next() {
+        let id = row["id"].as_str().unwrap_or_default().to_owned();
+        let version = row["version"].as_i64().unwrap_or_default();
+        let mut thread: Thread =
+            serde_json::from_value(row["data"].take()).map_err(anyhow::Error::from)?;
         if thread.contact_id.is_none()
             && let Some(c) = contact_id
         {

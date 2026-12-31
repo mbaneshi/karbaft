@@ -677,12 +677,12 @@ impl Command for LogActivity {
         let mut tx = self.db.write(Self::NAME).await?;
         let (id, _) = tx.create(ctx, Activity::TYPE, input.data).await?;
         // The stored (validated) activity, read back in the same transaction.
-        let (activity, _) = rows::fetch_ref(&mut tx.records(), Activity::TYPE, &id).await?;
+        let (activity, _) = rows::record_ref(&mut tx.records(), Activity::TYPE, &id).await?;
         let mut opportunity_version = None;
         if let Some(next) = activity["next_follow_up"].as_str() {
             let opp = activity["opportunity"].as_str().unwrap_or_default();
             let (mut data, version) =
-                rows::fetch_ref(&mut tx.records(), Opportunity::TYPE, opp).await?;
+                rows::record_ref(&mut tx.records(), Opportunity::TYPE, opp).await?;
             data["next_follow_up"] = json!(next);
             opportunity_version = Some(
                 tx.update(ctx, Opportunity::TYPE, opp, data, version)
@@ -1170,7 +1170,7 @@ impl Command for AttachDemo {
             )));
         }
         let mut tx = self.db.write(Self::NAME).await?;
-        let found = rows::fetch(&mut tx.records(), Opportunity::TYPE, &input.opportunity).await?;
+        let found = rows::record(&mut tx.records(), Opportunity::TYPE, &input.opportunity).await?;
         let Some((mut data, version)) = found else {
             return Err(CommandError::EntityNotFound);
         };
@@ -1231,7 +1231,7 @@ impl Command for MarkWon {
             return Ok(json!({"refused": "value_negative"}));
         }
         let mut tx = self.db.write(Self::NAME).await?;
-        let found = rows::fetch(&mut tx.records(), Opportunity::TYPE, &input.opportunity).await?;
+        let found = rows::record(&mut tx.records(), Opportunity::TYPE, &input.opportunity).await?;
         let Some((mut data, version)) = found else {
             return Err(CommandError::EntityNotFound);
         };

@@ -17,8 +17,8 @@ use crate::send::{
 };
 use chrono::{DateTime, TimeDelta, Utc};
 use karb_core::sdk::{
-    ActorKind, Autonomy, Command, CommandError, Ctx, Db, Entity, FieldErrors, Tx, anyhow,
-    async_trait, sqlx,
+    ActorKind, Autonomy, Command, CommandError, Ctx, Db, Entity, FieldErrors, Find, Tx, anyhow,
+    async_trait,
 };
 use karb_module_crm::direct;
 use serde::Deserialize;
@@ -80,9 +80,7 @@ impl Command for Reply {
             Some(contact) if direct::contact_stopped(tx.conn(), contact).await? => {
                 Err("do_not_contact")
             }
-            Some(_)
-                if thread.channel == "bale" && !chat_started(tx.conn(), &i.thread_id).await? =>
-            {
+            Some(_) if thread.channel == "bale" && !chat_started(&mut tx, &i.thread_id).await? => {
                 Err("needs_started_chat")
             }
             Some(contact) if answer => direct::send_answer(
@@ -157,17 +155,13 @@ fn check_input(i: &ReplyInput) -> Result<(), CommandError> {
 
 /// The thread and its row version, inside the write transaction.
 pub(crate) async fn load(tx: &mut Tx, id: &str) -> Result<(Thread, i64), CommandError> {
-    let row: Option<(String, i64)> =
-        sqlx::query_as("SELECT data, version FROM channels_channels_thread WHERE id = ?")
-            .bind(id)
-            .fetch_optional(tx.conn())
-            .await
-            .map_err(anyhow::Error::from)?;
-    let Some((data, version)) = row else {
+    let by_id = Find::all().eq("id", id);
+    let rows = tx.records().find(Thread::TYPE, &by_id).await?;
+    let Some(mut row) = rows.into_iter().next() else {
         return Err(CommandError::EntityNotFound);
     };
-    let thread = serde_json::from_str(&data).map_err(anyhow::Error::from)?;
-    Ok((thread, version))
+    let thread = serde_json::from_value(row["data"].take()).map_err(anyhow::Error::from)?;
+    Ok((thread, row["version"].as_i64().unwrap_or_default()))
 }
 
 /// A sent reply puts a closed thread back to `open`; any other state stays.
