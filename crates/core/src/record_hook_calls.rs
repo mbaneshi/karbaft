@@ -1,8 +1,12 @@
 //! `RecordHook`'s calls, a module's public read and `site()`; nothing names this file.
 
 use crate::command::CommandError;
+use crate::jobs::Once;
 use crate::module_db::{Read, Tx};
+use crate::records::Find;
+use crate::side_table::SideTable;
 use crate::site_facts::{Site, site_in};
+use serde_json::Value;
 
 use crate::settings::SettingsGroup;
 
@@ -59,6 +63,8 @@ impl crate::module::ModuleRegistry {
         let reads = self.inner.reads.clone();
         let own = of.map(|_| reads.own(module));
         read.hand = (own.unwrap_or_default(), Some((reads, module.to_owned())));
+        // A public page is anyone's.
+        read.sees = crate::record_type::Sees::Nothing;
         Ok(read)
     }
 }
@@ -66,7 +72,65 @@ impl crate::module::ModuleRegistry {
 impl crate::record_hook::RecordHook<'_> {
     /// The module's own records, as this write sees them.
     pub fn records(&mut self) -> crate::records::Records<'_> {
-        crate::records::Records::new(self.conn, [self.own])
+        let sees = crate::module_db::sees(self.ctx);
+        crate::records::Records::new(self.conn, [self.own], sees)
+    }
+
+    /// The row of one of the module's side tables under `key`.
+    pub async fn row(&mut self, t: &SideTable, key: &str) -> Result<Option<Value>, CommandError> {
+        t.row(self.conn, self.tables, key).await
+    }
+
+    /// The side rows `find` names.
+    pub async fn rows(&mut self, t: &SideTable, find: &Find) -> Result<Vec<Value>, CommandError> {
+        t.rows(self.conn, self.tables, find).await
+    }
+
+    /// Adds a side row; `false` when one of this key is there.
+    pub async fn add_row(
+        &mut self,
+        t: &SideTable,
+        key: &str,
+        values: &[(&str, Value)],
+    ) -> Result<bool, CommandError> {
+        t.add(self.conn, self.tables, key, values).await
+    }
+
+    /// Sets columns of a side row; `false` when there is none.
+    pub async fn set_row(
+        &mut self,
+        t: &SideTable,
+        key: &str,
+        values: &[(&str, Value)],
+    ) -> Result<bool, CommandError> {
+        let one = t.keyed(self.tables, key)?;
+        Ok(self.set_rows(t, &one, values).await? == 1)
+    }
+
+    /// Sets columns of every side row `find` names; how many.
+    pub async fn set_rows(
+        &mut self,
+        t: &SideTable,
+        find: &Find,
+        values: &[(&str, Value)],
+    ) -> Result<u64, CommandError> {
+        t.set(self.conn, self.tables, find, values).await
+    }
+
+    /// Takes away every side row `find` names; how many.
+    pub async fn drop_rows(&mut self, t: &SideTable, find: &Find) -> Result<u64, CommandError> {
+        t.drop_rows(self.conn, self.tables, find).await
+    }
+
+    /// [`crate::jobs::at`] for a job of this module, with this write: set
+    /// exactly when the record is saved. Returns the job's id.
+    pub async fn at(&mut self, once: Once<'_>) -> anyhow::Result<String> {
+        crate::jobs::at(self.conn, self.ctx, self.module, once).await
+    }
+
+    /// [`crate::jobs::cancel_key`] for this module's pending job under `key`.
+    pub async fn cancel_key(&mut self, key: &str) -> anyhow::Result<bool> {
+        crate::jobs::cancel_key(self.conn, self.ctx, self.module, key).await
     }
 
     /// The site's facts, as this write sees them.

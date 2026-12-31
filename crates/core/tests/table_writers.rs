@@ -81,8 +81,8 @@ const SHARED: &[(&str, &[&str], &str)] = &[
     ),
     (
         "visit_session",
-        &["core:retention", "server"],
-        "the visit recorder (server/src/bazdid) writes; retention deletes old rows",
+        &["core:retention", "visits"],
+        "the visit recorder (crates/visits) writes; retention deletes old rows",
     ),
 ];
 

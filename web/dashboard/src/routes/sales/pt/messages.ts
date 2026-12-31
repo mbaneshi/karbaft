@@ -194,7 +194,6 @@ export const SALES = {
 	commercialBasis:
 		'Cada número vem da fase atual de uma oportunidade ou de uma atividade registada. Uma oportunidade perdida conta só em «Perdidas». «Desconhecido» significa que não havia dados para contar.',
 	activityTitle: 'Atividades',
-	numbersLimit: 'Estes números são calculados no navegador a partir de todas as atividades; adequa-se a algumas centenas de oportunidades.',
 	numbersNoActivities: 'Não foi possível ler as atividades; só os números das oportunidades estão certos.',
 	activitiesFailed: 'Não foi possível ler as atividades; a coluna «Última atividade» está vazia.',
 	businessesFailed: 'Não foi possível ler as empresas; a cidade e o telefone estão vazios.'

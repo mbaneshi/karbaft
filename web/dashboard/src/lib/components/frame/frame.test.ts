@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/svelte';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('$lib/api/site', () => ({ version: vi.fn() }));
@@ -8,7 +8,7 @@ import ModeToggle from './ModeToggle.svelte';
 import SideNav from './SideNav.svelte';
 import VersionIndicator from './VersionIndicator.svelte';
 import { colorMode, MODE_KEY } from '../mode.svelte';
-import { NAV_KEY, RAIL_KEY, navSections } from './navSections.svelte';
+import { RAIL_KEY, navSections } from './navSections.svelte';
 import { version } from '$lib/api/site';
 import { GUIDES } from '$lib/messages/guides';
 
@@ -61,18 +61,34 @@ describe('SideNav sections', () => {
 		navSections.reload();
 	});
 
-	it('opens the current section, keeps others closed, and remembers a toggle', async () => {
+	it('is flat: a row a section, and the screens of the current one under its name', () => {
+		const more = [...items, { label: 'صفحه‌ها', href: '/e/page', order: 21, section: 'content' as const }, { label: 'مصرف', href: '/usage', order: 71, section: 'money' as const }];
+		render(SideNav, { items: more, path: '/wallet', base: '/admin', label: 'منو' });
+		// nothing to open or close
+		expect(screen.queryAllByRole('button')).toEqual([]);
+		expect(screen.getAllByRole('link').map((a) => [a.textContent?.trim(), a.getAttribute('href')])).toEqual([
+			['نوشته‌ها و صفحه‌ها', '/admin/e/post'],
+			['کیف پول', '/admin/wallet'],
+			['مصرف', '/admin/usage']
+		]);
+		const money = screen.getByRole('list', { name: 'درآمد و هزینه' });
+		expect(within(money).getByRole('link', { name: 'کیف پول' })).toHaveAttribute('aria-current', 'page');
+	});
+
+	it('a section with one screen is that screen', () => {
 		render(SideNav, { items, path: '/wallet', base: '/admin', label: 'منو' });
-		const money = screen.getByRole('button', { name: 'درآمد و هزینه' });
-		const content = screen.getByRole('button', { name: 'نوشته‌ها و صفحه‌ها' });
-		expect(money).toHaveAttribute('aria-expanded', 'true');
-		expect(content).toHaveAttribute('aria-expanded', 'false');
-		expect(content).toHaveAttribute('aria-controls', expect.stringContaining('content'));
-		expect(screen.queryByRole('link', { name: 'وبلاگ' })).toBeNull();
-		await fireEvent.click(content);
-		expect(content).toHaveAttribute('aria-expanded', 'true');
-		expect(screen.getByRole('link', { name: 'وبلاگ' })).toBeVisible();
-		expect(JSON.parse(localStorage.getItem(NAV_KEY)!)).toEqual({ money: true, content: true });
+		expect(screen.getAllByRole('link').map((a) => a.textContent?.trim())).toEqual(['وبلاگ', 'کیف پول']);
+	});
+
+	it('a section shown as one row says what waits inside it', () => {
+		const load = vi.fn();
+		const shop = [
+			{ label: 'سفارش‌ها', href: '/shop/orders', order: 33, section: 'shop' as const, count: { value: () => 3, load, label: (n: string) => `${n} سفارش تازه` } },
+			{ label: 'کالاها', href: '/shop', order: 34, section: 'shop' as const }
+		];
+		render(SideNav, { items: [...items, ...shop], path: '/wallet', base: '/admin', label: 'منو' });
+		expect(screen.getByRole('link', { name: 'فروشگاه ۳ سفارش تازه' })).toHaveAttribute('href', '/admin/shop/orders');
+		expect(load).toHaveBeenCalled();
 	});
 
 	it('as a rail, shows every entry by its icon and keeps the name accessible (note 66)', () => {
@@ -83,27 +99,20 @@ describe('SideNav sections', () => {
 		expect(screen.getByText('وبلاگ')).toHaveClass('kit-visually-hidden');
 	});
 
-	it('folds advanced entries under «تنظیمات پیشرفته», opened when it holds the page (#366)', async () => {
+	it('lists the rarely used screens last in their section (#366), and marks only the deepest entry', () => {
 		const booking = [
+			{ label: 'منابع', href: '/e/resource_unit', order: 21, section: 'booking' as const, advanced: true },
 			{ label: 'نوبت‌ها', href: '/appointments', order: 22, section: 'booking' as const },
-			{ label: 'منابع', href: '/e/resource_unit', order: 26, section: 'booking' as const, advanced: true },
 			{ label: 'تنظیمات نوبت‌دهی', href: '/appointments/settings', order: 27, section: 'booking' as const, advanced: true }
 		];
-		const { unmount } = render(SideNav, { items: booking, path: '/appointments', base: '/admin', label: 'منو' });
-		const fold = screen.getByRole('button', { name: 'تنظیمات پیشرفته' });
-		expect(fold).toHaveAttribute('aria-expanded', 'false');
-		expect(screen.queryByRole('link', { name: 'منابع' })).toBeNull();
-		await fireEvent.click(fold);
-		expect(screen.getByRole('link', { name: 'منابع' })).toBeVisible();
-		unmount();
-
-		localStorage.clear();
-		navSections.reload();
-		render(SideNav, { items: booking, path: '/appointments/settings', base: '/admin', label: 'منو' });
-		expect(screen.getByRole('button', { name: 'تنظیمات پیشرفته' })).toHaveAttribute('aria-expanded', 'true');
-		// Only the deepest entry is the current page.
+		const { unmount } = render(SideNav, { items: booking, path: '/appointments/settings', base: '/admin', label: 'منو' });
+		expect(screen.getAllByRole('link').map((a) => a.textContent?.trim())).toEqual(['نوبت‌ها', 'منابع', 'تنظیمات نوبت‌دهی']);
 		expect(screen.getByRole('link', { name: 'تنظیمات نوبت‌دهی' })).toHaveAttribute('aria-current', 'page');
 		expect(screen.getByRole('link', { name: 'نوبت‌ها' })).not.toHaveAttribute('aria-current');
+		unmount();
+		// from another section, its row goes to its first everyday screen
+		render(SideNav, { items: [...items, ...booking], path: '/wallet', base: '/admin', label: 'منو' });
+		expect(screen.getByRole('link', { name: 'نوبت‌دهی' })).toHaveAttribute('href', '/admin/appointments');
 	});
 
 	it('remembers the rail choice', () => {
@@ -114,12 +123,6 @@ describe('SideNav sections', () => {
 		navSections.setRail(false);
 		expect(localStorage.getItem(RAIL_KEY)).toBe('0');
 	});
-
-	it('ignores a broken stored value', () => {
-		localStorage.setItem(NAV_KEY, '[1');
-		navSections.reload();
-		expect(navSections.open).toEqual({});
-	});
 });
 
 describe('Breadcrumbs', () => {
@@ -128,6 +131,11 @@ describe('Breadcrumbs', () => {
 		expect(screen.getByRole('navigation', { name: 'مسیر صفحه' })).toBeInTheDocument();
 		expect(screen.getByRole('link', { name: 'سایت' })).toHaveAttribute('href', '/admin/');
 		expect(screen.getByText('کیف پول')).toHaveAttribute('aria-current', 'page');
+	});
+
+	it('one step is the page itself, and is not repeated over its title', () => {
+		render(Breadcrumbs, { items: [{ label: 'سایت', href: '/admin/' }] });
+		expect(screen.queryByRole('navigation')).toBeNull();
 	});
 });
 

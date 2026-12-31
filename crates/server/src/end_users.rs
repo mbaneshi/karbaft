@@ -15,8 +15,8 @@
 //!
 //! **Other capabilities get the current end user with [`Subject`]** (401
 //! when nobody is signed in) or [`MaybeSubject`]: the value is the opaque
-//! `subject_id` to key rows by. It never comes from the admin cookie, and the
-//! member cookie never opens the dashboard or `/v1`.
+//! `subject_id` to key rows by. It never comes from the admin cookie; the member
+//! cookie opens no dashboard, and under `/v1` only a `Who::Member` address.
 //!
 //! Throttles (in memory, like admin sign-in): codes per phone and per
 //! client address per hour, a site-wide hourly cap from the config, one code
@@ -24,7 +24,7 @@
 //! [`end_user::MAX_ATTEMPTS`] tries. Phone numbers never reach the logs.
 
 use crate::app::AppState;
-use crate::forms::{ClientKey, RateLimiter};
+use crate::limiter::{ClientKey, RateLimiter};
 use crate::problem::Problem;
 use crate::public::{base_ctx, server_error};
 use crate::storage::{MemberLimits, SubjectResolver};
@@ -190,8 +190,16 @@ pub async fn erase_account(
         return Ok(false);
     }
     delete_files(state, subject_id, by, cause).await?;
-    let erased =
-        end_user::erase(&state.pool, subject_id, by, now, cause, "end_user.erased").await?;
+    let erased = end_user::erase(
+        &state.pool,
+        &state.modules.customer_entities(),
+        subject_id,
+        by,
+        now,
+        cause,
+        "end_user.erased",
+    )
+    .await?;
     // An upload may have finished since the first pass.
     if let Err(e) = delete_files(state, subject_id, by, cause).await {
         tracing::warn!(error = %e, "files of an erased account remain");
@@ -779,7 +787,8 @@ async fn export(State(state): State<AppState>, MaybeSubject(who): MaybeSubject) 
     let Some(subject) = who else {
         return see_other("/u/sign-in");
     };
-    match end_user::export(&state.pool, &subject, state.clock.now()).await {
+    let records = state.modules.customer_entities();
+    match end_user::export(&state.pool, &records, &subject, state.clock.now()).await {
         Ok(Some(data)) => (
             [
                 (
@@ -816,7 +825,14 @@ async fn erase(
     if f.confirm != "yes" {
         return see_other("/u/account?erase_error=1");
     }
-    match erase_account(&state, &subject, &end_user::actor(&subject), None).await {
+    match erase_account(
+        &state,
+        &subject,
+        &end_user::actor(&subject, Vec::new()),
+        None,
+    )
+    .await
+    {
         Ok(_) => {
             let mut res = render(
                 &state,

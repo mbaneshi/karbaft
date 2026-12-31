@@ -1,6 +1,7 @@
 //! The single list of modules compiled into the binary.
 
 use karb_core::module::{Module, ModuleRegistry};
+use karb_core::sdk::{CommandError, Read};
 
 /// The base block catalogue, installed before any module registers its blocks.
 pub fn install_catalogue() {
@@ -76,10 +77,11 @@ pub async fn mcp_key_user(
     pool: &karb_core::sdk::sqlx::SqlitePool,
     now: chrono::DateTime<chrono::Utc>,
     token: &str,
+    read: impl Future<Output = Result<Read, CommandError>> + Send,
 ) -> karb_core::sdk::anyhow::Result<Option<McpKey>> {
     #[cfg(feature = "mcp")]
     {
-        Ok(karb_module_mcp::resolve(pool, now, token)
+        Ok(karb_module_mcp::resolve(pool, now, token, read)
             .await?
             .map(|k| McpKey {
                 key_id: k.key_id,
@@ -92,6 +94,7 @@ pub async fn mcp_key_user(
     }
     #[cfg(not(feature = "mcp"))]
     {
+        drop(read);
         let _ = (pool, now, token);
         Ok(None)
     }
@@ -205,75 +208,3 @@ pub async fn store_front(
 
 /// Whether this build can accept leads (personal data) from visitors.
 pub const ACCEPTS_LEADS: bool = cfg!(feature = "leads");
-
-/// Whether the owner's SEO applies to pages now: the `seo` module is in this
-/// build and switched on. Asked before a page's body is read, so a site
-/// without it pays nothing.
-pub fn seo_on(modules: &ModuleRegistry) -> bool {
-    #[cfg(feature = "seo")]
-    {
-        modules.is_enabled("seo")
-    }
-    #[cfg(not(feature = "seo"))]
-    {
-        let _ = modules;
-        false
-    }
-}
-
-/// The page's HTML with the owner's SEO applied (NC-15): unchanged in a
-/// build without the `seo` module. `post` is a blog post's published and
-/// modified dates.
-pub async fn seo_inject(
-    modules: &ModuleRegistry,
-    pool: &karb_core::sdk::sqlx::SqlitePool,
-    origin: &str,
-    path: &str,
-    post: Option<(String, String)>,
-    html: String,
-) -> String {
-    #[cfg(feature = "seo")]
-    {
-        let req = karb_module_seo::Request { origin, path, post };
-        karb_module_seo::inject(modules.read("seo", pool).await, &req, html).await
-    }
-    #[cfg(not(feature = "seo"))]
-    {
-        let _ = (modules, pool, origin, path, post);
-        html
-    }
-}
-
-/// Addresses the owner marked `noindex` (they leave the sitemap); empty in a
-/// build without the `seo` module and while it is switched off.
-pub async fn seo_noindex(
-    modules: &ModuleRegistry,
-    pool: &karb_core::sdk::sqlx::SqlitePool,
-) -> Vec<String> {
-    #[cfg(feature = "seo")]
-    {
-        if !modules.is_enabled("seo") {
-            return Vec::new();
-        }
-        karb_module_seo::noindex_keys(modules.read("seo", pool).await).await
-    }
-    #[cfg(not(feature = "seo"))]
-    {
-        let _ = (modules, pool);
-        Vec::new()
-    }
-}
-
-/// Whether the address `path` is one the owner marked `noindex`, among the
-/// `keys` of [`seo_noindex`]; never in a build without the `seo` module.
-pub fn seo_hidden(keys: &[String], path: &str) -> bool {
-    #[cfg(feature = "seo")]
-    {
-        karb_module_seo::is_hidden(keys, path)
-    }
-    #[cfg(not(feature = "seo"))]
-    {
-        let _ = (keys, path);
-        false
-    }
-}

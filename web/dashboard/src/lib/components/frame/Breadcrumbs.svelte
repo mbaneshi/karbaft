@@ -6,7 +6,8 @@
 	let { items }: { items: Crumb[] } = $props();
 </script>
 
-{#if items.length}
+<!-- One step is the page's own title: it says nothing twice. -->
+{#if items.length > 1}
 	<nav class="crumbs" aria-label={KIT.breadcrumbs}>
 		<ol>
 			{#each items as c, i (i)}
@@ -39,7 +40,7 @@
 		color: var(--color-text-muted);
 	}
 	a {
-		color: var(--color-text-brand);
+		color: var(--color-text-muted);
 		text-decoration: none;
 		display: inline-flex;
 		align-items: center;

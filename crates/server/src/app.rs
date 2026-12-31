@@ -2,19 +2,18 @@ use crate::supervise::{TaskBoard, supervise_on};
 use crate::{
     admin, api,
     flash::Flash,
-    forms::RateLimiter,
     health,
+    limiter::RateLimiter,
     live::{Live, spawn_reloader},
     maintenance::Maintenance,
-    public::{self, server_error},
+    public::{self},
     render::Renderer,
-    seo,
 };
 use anyhow::Context;
 use axum::{
     Router,
     extract::{Request, State},
-    http::{HeaderMap, Method, StatusCode, header},
+    http::{Method, StatusCode, header},
     middleware::Next,
     response::{IntoResponse, Response},
 };
@@ -38,7 +37,7 @@ use karb_core::{
     policy::{Policy, RolePolicy},
     proposal::Proposals,
     settings::{Registry, SettingsStore, site::SiteSettings},
-    site::{ChromeSettings, Post, SiteModule, theme::ThemeSettings},
+    site::{ChromeSettings, SiteModule, theme::ThemeSettings},
     wallet,
 };
 use karb_engine::agent::{AgentDeps, Brain};
@@ -120,9 +119,9 @@ pub struct AppState {
     /// The last audit-chain verification, for `/readyz` (H0-12).
     pub audit: Arc<std::sync::RwLock<crate::health::AuditStatus>>,
     /// Privacy-preserving page-view counts, buffered in memory (C6).
-    pub analytics: Arc<crate::analytics::Analytics>,
+    pub analytics: Arc<karb_visits::analytics::Analytics>,
     /// Bazdid: daily salt, open visit paths, live map, aggregate buffer.
-    pub bazdid: Arc<crate::bazdid::Bazdid>,
+    pub bazdid: Arc<karb_visits::bazdid::Bazdid>,
     /// Payments through the gateway: wallet top-up (C4), plan purchases (#92).
     pub payments: Payments,
     /// Plans on the public site: who the end user is, checkout limits (#92).
@@ -178,6 +177,19 @@ impl karb_packs::Host for AppState {
 
     async fn retired(&self, lang: karb_core::text::Lang) -> bool {
         crate::language::retired(self, lang).await
+    }
+}
+
+impl AppState {
+    /// The kernel's door for an agent that acts for a person.
+    pub fn agent_door(&self) -> karb_core::agent_door::AgentDoor<'_> {
+        karb_core::agent_door::AgentDoor {
+            commands: &self.commands,
+            modules: &self.modules,
+            entities: &self.entities,
+            proposals: &self.proposals,
+            pool: &self.pool,
+        }
     }
 }
 
@@ -678,6 +690,8 @@ fn spawn_retention_sweep(
                         end_user_accounts = r.end_users.accounts,
                         end_user_sessions = r.end_users.sessions,
                         end_user_codes = r.end_users.codes,
+                        customer_records = r.customer_records,
+                        customer_records_unowned = r.customer_unowned,
                         chat_link_codes = r.chat_links.codes,
                         chat_links = r.chat_links.links,
                         user_codes = r.user_codes,
@@ -932,7 +946,10 @@ pub async fn build_app_with(
         crate::proactive::offer_seen,
     ));
     // A link's `?from=` rides the page's own links and forms.
-    let app = app.layer(axum::middleware::from_fn(crate::carried::keep));
+    let app = app.layer(axum::middleware::from_fn_with_state(
+        karb_core::came_from::word as karb_visits::carried::Knows,
+        karb_visits::carried::keep,
+    ));
     // Passes everything on until the owner or operator closes the forms.
     let app = app.layer(axum::middleware::from_fn_with_state(
         state.clone(),
@@ -1074,6 +1091,7 @@ async fn build_parts(
     // The ones that are their commands alone, sorted by path.
     let built_in: Vec<Box<dyn Module>> = vec![
         Box::new(SiteModule),
+        Box::new(karb_public::Public),
         Box::new(events),
         part!("colleagues", crate::colleagues::register),
         part!("hooks", crate::hooks::register),
@@ -1187,6 +1205,7 @@ async fn build_parts(
     let subscriptions = karb_core::subscription::Subscriptions::new(pool.clone(), declared)?;
     subscriptions.register_commands(&mut commands);
     modules.check_waiting_rights(&commands)?;
+    modules.check_customers()?;
     crate::views::install_module_reads(&modules)?;
     let commands = Arc::new(commands);
     subscriptions.check(&commands)?;
@@ -1213,9 +1232,11 @@ async fn build_parts(
         &modules.templates(),
     );
     // Read once, at start.
-    if crate::sample_site::is_sample(&config.data_dir) {
+    let sample = crate::sample_site::is_sample(&config.data_dir);
+    if sample {
         renderer.mark_sample();
     }
+    karb_core::hand_over(&pool, config.base_url.as_str(), sample).await?;
     let renderer = Arc::new(renderer);
     let read_pool = crate::module_pages::read_pool(&config.data_dir).await?;
     // The one door for a model call; the engine reaches it through `agent.gate`.
@@ -1236,9 +1257,12 @@ async fn build_parts(
     proposals.limit_each(karb_engine::agent::ASSISTANT_ORIGIN, 20);
     proposals.limit(karb_engine::agent::ASSISTANT_ORIGIN, 60);
     #[cfg(feature = "mcp")]
-    proposals.limit(crate::api::mcp::ORIGIN, crate::api::mcp::MAX_PENDING);
+    proposals.limit(crate::api::mcp::ORIGIN, karb_core::agent_door::MAX_PENDING);
     #[cfg(feature = "mcp")]
-    proposals.limit(crate::api::keyed::ORIGIN, crate::api::mcp::MAX_PENDING);
+    proposals.limit(
+        crate::api::keyed::ORIGIN,
+        karb_core::agent_door::MAX_PENDING,
+    );
     let assistant = crate::engine::assistant(&engine, &pool, &clock, &ids, &agent).await?;
     let files = Arc::new(crate::storage::build(&config, pool.clone())?);
     let phone_codes = Arc::new(crate::phone_codes::PhoneCodes::new(
@@ -1279,9 +1303,10 @@ async fn build_parts(
         settings,
         registry,
         bus,
-        bazdid: Arc::new(crate::bazdid::Bazdid::new(
+        bazdid: Arc::new(karb_visits::bazdid::Bazdid::new(
             config.base_url.host_str().unwrap_or_default(),
             config.tz(),
+            crate::api::visits::begins,
         )),
         maintenance: Maintenance::new(&config.data_dir),
         config: Arc::new(config),
@@ -1313,7 +1338,10 @@ async fn build_parts(
         #[cfg(feature = "mcp")]
         mcp_limits: Arc::new(crate::api::mcp::limiter()),
         audit: Arc::default(),
-        analytics: Arc::default(),
+        analytics: Arc::new(karb_visits::analytics::Analytics::new(
+            karb_visits::analytics::MAX_KEYS,
+            crate::api::visits::begins,
+        )),
         payments,
         plans,
         readiness: Arc::default(),
@@ -1324,95 +1352,40 @@ async fn build_parts(
     Ok((state, engine))
 }
 
-/// What search engines read (`crate::seo`): these handlers take from the
-/// running site what each answer needs.
-pub(crate) async fn robots(State(state): State<AppState>) -> Response {
-    seo::robots(&state.config.base_url)
-}
-
-pub(crate) async fn sitemap(State(state): State<AppState>) -> Response {
-    // A sample site offers nothing to index.
-    let listed = if state.renderer.is_sample() {
-        Ok(Vec::new())
-    } else {
-        let (_, ready) = crate::language::available(&state).await;
-        let ready: Vec<&str> = ready.iter().map(|l| l.as_str()).collect();
-        let listed = crate::module_pages::sitemap_entries(&state).await;
-        let listed = listed.into_iter().map(|e| (e.path, e.lastmod)).collect();
-        seo::entries(&state.pool, &state.config.base_url, &ready, listed).await
-    };
-    match listed {
-        Ok(entries) => {
-            let hidden = karb_modules::seo_noindex(&state.modules, &state.read_pool).await;
-            seo::sitemap_xml(&state.config.base_url, entries, &hidden)
-        }
-        Err(e) => server_error(&state, "sitemap", &e),
-    }
-}
-
-pub(crate) async fn rss(State(state): State<AppState>, headers: HeaderMap) -> Response {
-    // A sample site offers nothing to index: no feed.
-    if state.renderer.is_sample() {
-        return StatusCode::NOT_FOUND.into_response();
-    }
-    let hidden = karb_modules::seo_noindex(&state.modules, &state.read_pool).await;
-    // Room for every hidden post, so the feed still fills up.
-    let rows = seo::feed_rows(
-        &state.read_pool,
-        state.clock.now(),
-        state.config.tz(),
-        public::newest_first!(),
-        hidden.len(),
-    );
-    let rows = match rows.await {
-        Ok(rows) => rows,
-        Err(e) => return server_error(&state, "rss", &e),
-    };
-    let posts: Vec<seo::FeedItem> = rows
-        .into_iter()
-        .filter_map(|d| match serde_json::from_str::<Post>(&d) {
-            Ok(p) => Some(seo::FeedItem {
-                excerpt: crate::posts_source::excerpt_of(&p.body),
-                slug: p.slug,
-                title: p.title,
-                published_at: p.published_at,
-            }),
-            Err(e) => {
-                tracing::warn!(error = %e, "stored post unreadable; skipped");
-                None
-            }
-        })
-        .collect();
-    let (site, _) = match state.settings.get("site").await {
-        Ok(s) => s,
-        Err(e) => return server_error(&state, "rss", &anyhow::Error::from(e)),
-    };
-    let title = site["name"].as_str().unwrap_or_default();
-    let xml = seo::rss_xml(&state.config.base_url, title, &posts, &hidden);
-    let etag = public::static_etag(xml.as_bytes());
-    let fresh = headers
-        .get(header::IF_NONE_MATCH)
-        .and_then(|v| v.to_str().ok())
-        .is_some_and(|v| crate::app_mounts::none_match(v, &etag));
-    seo::rss_response(xml, etag, fresh)
-}
-
-/// The owner's SEO on a public page on its way out.
+/// The owner's SEO on a public page on its way out: what it is and which page
+/// takes it, `karb_public` says.
 async fn owner_head(State(state): State<AppState>, req: Request, next: Next) -> Response {
     let path = req.uri().path().to_owned();
     let is_get = req.method() == Method::GET;
     let res = next.run(req).await;
-    if !seo::takes_head(&path, is_get, &res) || !karb_modules::seo_on(&state.modules) {
+    let kind = res.headers().get(header::CONTENT_TYPE);
+    let kind = kind.and_then(|v| v.to_str().ok());
+    let marked = res.headers().contains_key("x-robots-tag");
+    if !karb_public::takes_head(&path, is_get, res.status().as_u16(), kind, marked) {
         return res;
     }
-    seo::with_head(
-        &state.modules,
-        &state.read_pool,
-        &state.config.base_url,
-        &path,
-        res,
-    )
-    .await
+    let head = async {
+        let mut read = state.modules.read("public", &state.read_pool).await?;
+        karb_public::page_head(&mut read, &path).await
+    };
+    let head = match head.await {
+        Ok(Some(head)) => head,
+        Ok(None) => return res,
+        Err(e) => {
+            tracing::warn!(error = ?e, "the owner's SEO failed to load");
+            return res;
+        }
+    };
+    let (mut parts, body) = res.into_parts();
+    let Ok(bytes) = axum::body::to_bytes(body, 4 * 1024 * 1024).await else {
+        return StatusCode::INTERNAL_SERVER_ERROR.into_response();
+    };
+    parts.headers.remove(header::CONTENT_LENGTH);
+    let body = match std::str::from_utf8(&bytes) {
+        Ok(html) => axum::body::Body::from(head.put_in(html)),
+        Err(_) => axum::body::Body::from(bytes),
+    };
+    Response::from_parts(parts, body)
 }
 
 #[cfg(test)]

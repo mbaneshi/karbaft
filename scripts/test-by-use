@@ -1,0 +1,127 @@
+#!/usr/bin/env python3
+"""scripts/by-use on a made-up repository, with a stand-in for cargo: a few seconds, no real build.
+
+The planted fault is the one it exists for: a cargo that hands out one program for both commits.
+"""
+import os, re, shutil, signal, subprocess, sys, tempfile, time
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+# Stands for karb: names its version, and serves a health page.
+KARB = '''#!/usr/bin/env python3
+import http.server, re, sys
+if sys.argv[1] == "--version": print("karb %s"); sys.exit()
+port = int(re.search(r":(\\d+)\\"", open(sys.argv[3]).read()).group(1))
+class H(http.server.BaseHTTPRequestHandler):
+    def do_GET(self): self.send_response(200); self.end_headers(); self.wfile.write(b"%s")
+    def log_message(self, *a): pass
+http.server.HTTPServer(("127.0.0.1", port), H).serve_forever()
+'''
+# Stands for cargo: writes the program of the checkout it runs in, and notes how it was called.
+CARGO = f'''#!/usr/bin/env python3
+import os, pathlib, subprocess, time
+KARB = {KARB!r}
+target, mode = pathlib.Path(os.environ["CARGO_TARGET_DIR"]), os.environ.get("MODE", "")
+word = pathlib.Path("word").read_text().strip()
+if time.time() - os.stat("word").st_mtime > 60: raise SystemExit("the files were not touched")
+said = subprocess.run(["git", "describe", "--tags"], capture_output=True, text=True).stdout.strip()[1:]
+if mode == "one program": word, said = "same", "1.0.0"
+if mode == "no commit named": said = "1.0.0-dirty"
+if mode == "another commit": said = "1.0.0-1-gdeadbee"
+if mode == "ends at once": KARB = KARB.replace("port =", "sys.exit(3)\\nport =")
+(target / "debug").mkdir(parents=True)
+(target / "debug/karb").write_text(KARB % (said, word)); (target / "debug/karb").chmod(0o755)
+with open(os.environ["CALLS"], "a") as f: f.write(f"{{os.getcwd()}} {{target}}\\n")
+'''
+
+
+def main():
+    failed = 0
+    top = Path(tempfile.mkdtemp(prefix="test-by-use-"))
+    try:
+        repo, tools = top / "repo", top / "tools"
+        (repo / "scripts").mkdir(parents=True)
+        tools.mkdir()
+        shutil.copy(HERE / "by-use", repo / "scripts/by-use")
+        (tools / "cargo").write_text(CARGO)
+        (tools / "cargo").chmod(0o755)
+        env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+        env.update(PATH=f"{tools}:{os.environ['PATH']}", CALLS=str(top / "calls"), KARB_VERSION="9.9.9")
+
+        def git(*a):
+            return subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "commit.gpgsign=false", *a],
+                                  cwd=repo, env=env, check=True, capture_output=True, text=True).stdout.strip()
+
+        git("init", "-q")
+        commits = []
+        for word in ("first", "second", "third"):
+            (repo / "word").write_text(word)
+            os.utime(repo / "word", (1, 1))
+            git("add", "-A")
+            git("commit", "-qm", word)
+            commits.append(git("rev-parse", "HEAD"))
+            if word == "first":
+                git("tag", "v1.0.0")
+
+        def run(*args, mode="", work="work"):
+            r = subprocess.run([sys.executable, repo / "scripts/by-use", *args[:2], f"--work={top / work}", "--dashboard=none", *args[2:]],
+                               env=dict(env, MODE=mode), capture_output=True, text=True, timeout=120)
+            return r.returncode, r.stdout + r.stderr
+
+        def report(name, ok, out=""):
+            nonlocal failed
+            failed += not ok
+            print(("ok   " if ok else "FAIL ") + name + ("" if ok else "\n" + str(out)), flush=True)
+
+        def left():
+            return subprocess.run(["pgrep", "-f", str(top) + "/.*serve"], capture_output=True, text=True).stdout.split()
+
+        ask = ["--", sys.executable, "-c", "import os, urllib.request as u; r = u.build_opener(u.ProxyHandler({})); "
+               "print('SAID', *[r.open(os.environ[s + '_URL']).read().decode() for s in ('OLD', 'NEW')]); "
+               "open(os.environ['RECORD'], 'a').write('mine'); raise SystemExit(7)"]
+        code, out = run(commits[0], commits[1], *ask)
+        report("two programs start, the command sees both, its exit code comes back", code == 7 and "SAID first second" in out, out)
+        report("a tag's own commit is named by its number alone", "| karb 1.0.0\n" in out and re.search(rf"\| karb 1\.0\.0-1-g{commits[1][:7]}", out), out)
+        report("both are stopped at the end", not left(), left())
+        calls = [x.split() for x in (top / "calls").read_text().splitlines()]
+        report("two checkouts and two targets", len(calls) == 2 and len({c[0] for c in calls}) == 2 and len({c[1] for c in calls}) == 2, calls)
+        report("the targets are gone, the programs stay", not list((top / "work").glob("target-*")) and len(list((top / "work").glob("karb-*.sha256"))) == 2)
+        record = next((top / "work").glob("run-*/record.md")).read_text()
+        report("the record has commits and hashes, and the session goes on in it",
+               all(c in record for c in commits[:2]) and len(set(re.findall(r"`([0-9a-f]{64})`", record))) == 2 and record.endswith("mine"), record)
+        run(commits[0], commits[1], "--", "true")
+        report("a program that is there is not built again", len((top / "calls").read_text().splitlines()) == 2)
+        kept = next(p for p in (top / "work").glob(f"karb-{commits[1][:12]}*") if p.suffix != ".sha256")
+        kept.write_text(kept.read_text() + "# touched\n")
+        run(commits[0], commits[1], "--", "true")
+        report("one that was changed is built again", len((top / "calls").read_text().splitlines()) == 3)
+
+        for name, mode, want in (("PLANTED: one program for both commits", "one program", "the same file"),
+                                 ("a program that names no commit", "no commit named", "which is not"),
+                                 ("a program that names another commit", "another commit", "which is not"),
+                                 ("a program that ends at once", "ends at once", "does not answer")):
+            code, out = run(commits[1], commits[2], "--", "echo", "REACHED", mode=mode, work=mode.replace(" ", "-"))
+            report(f"{name} stops it", code == 1 and want in out and "REACHED" not in out and not left(), out)
+        code, out = run(commits[1], commits[1])
+        report("one commit twice stops it before any build", code == 1 and "the same commit" in out, out)
+        report("an unknown option is refused", run(commits[0], commits[1], "--nope")[0] == 2)
+
+        # Without a command it runs until it is told to stop.
+        waiting = subprocess.Popen([sys.executable, repo / "scripts/by-use", commits[0], commits[1], f"--work={top / 'work'}", "--dashboard=none"],
+                                   env=env, stdout=subprocess.PIPE, text=True)
+        for line in waiting.stdout:
+            if "until Ctrl-C" in line:
+                break
+        running = len(left())
+        waiting.send_signal(signal.SIGTERM)
+        waiting.wait(40)
+        time.sleep(0.2)
+        report("a TERM stops both", running == 2 and not left(), (running, left()))
+    finally:
+        shutil.rmtree(top, True)
+    print(f"{failed} failed" if failed else "all behaved")
+    return 1 if failed else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

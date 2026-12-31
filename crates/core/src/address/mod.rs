@@ -13,7 +13,7 @@ mod answer;
 mod page;
 mod takes;
 mod who;
-pub use answer::{Answer, Refuse};
+pub use answer::{Answer, Refuse, text_type};
 pub use takes::{Method, Takes};
 pub use who::Who;
 
@@ -206,6 +206,18 @@ impl Request {
         self.params.get(name).map_or("", String::as_str)
     }
 
+    /// The signed-in customer's id, on a [`Who::Member`] address; `None` on
+    /// every other. An opaque id: no name, no phone. It comes from the
+    /// customer's session, never from what the caller sent.
+    pub fn member(&self) -> Option<&str> {
+        self.ctx.actor.customer()
+    }
+
+    /// The time of the call.
+    pub fn now(&self) -> chrono::DateTime<chrono::Utc> {
+        self.ctx.clock.now()
+    }
+
     /// Whether the caller only fetches the link to show a preview.
     pub fn link_preview(&self) -> bool {
         Request::is_preview(&self.user_agent)
@@ -221,6 +233,7 @@ impl Request {
     pub async fn read(&self) -> Result<Read, CommandError> {
         let mut read = Read::begin(&self.reads).await?;
         read.hand.clone_from(&self.own);
+        read.sees = crate::module_db::sees(&self.ctx);
         Ok(read)
     }
 

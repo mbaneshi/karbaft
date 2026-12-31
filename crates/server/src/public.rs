@@ -4,7 +4,6 @@ use crate::header_ui::HeaderSettings;
 use crate::phone_ui::PhoneSettings;
 use crate::style::StyleUse;
 use crate::{
-    analytics::Visit,
     app::AppState,
     booking::{self, BookingQuery},
     forms,
@@ -24,6 +23,7 @@ use karb_core::site::{
     theme::ThemeSettings,
 };
 use karb_theme::scale::{Screen, SpaceStep, WidthStep};
+use karb_visits::analytics::Visit;
 use minijinja::{Value, context, value::Serde};
 use serde::Deserialize;
 use std::collections::{BTreeMap, BTreeSet};
@@ -35,9 +35,6 @@ pub fn public_router() -> Router<AppState> {
         .route("/blog/{slug}", get(blog_post))
         .route("/{lang}/blog", get(lang_blog).fallback(fallback))
         .route("/static/{*path}", get(static_file))
-        .route("/robots.txt", get(crate::app::robots))
-        .route("/sitemap.xml", get(crate::app::sitemap))
-        .route("/rss.xml", get(crate::app::rss))
         .route("/whats-new", get(crate::whats_new::whats_new))
         .route(
             "/f/{slug}/{block_id}",
@@ -1495,17 +1492,8 @@ async fn has_published_post(state: &AppState) -> bool {
     })
 }
 
-/// The order of `/blog` in SQL, over a row that has `at` (the publish time)
-/// and `slug`: valid ISO dates newest first, then slug; posts without one
-/// last, by slug. The same order as [`sort_newest`]; the feed and the posts
-/// block take it from here.
-macro_rules! newest_first {
-    () => {
-        "CASE WHEN at GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]*' \
-              THEN at END DESC NULLS LAST, slug"
-    };
-}
-pub(crate) use newest_first;
+/// The order of `/blog` in SQL, the same as [`sort_newest`].
+pub(crate) use karb_core::newest_first;
 
 /// Rows one query of [`newest_published_on`] reads.
 const NEWEST_PAGE: i64 = 64;

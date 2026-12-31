@@ -1,0 +1,825 @@
+#!/usr/bin/env -S python3 -I
+"""Planted faults for scripts/move-only.
+
+    scripts/test-move-only [name-part]     all cases, or those whose name holds name-part
+
+A small made-up workspace judged by the real debt_guard.rs and code_only.rs of this
+tree: one honest move that must pass, then that move with one fault each, which
+must be NOT for the stated reason. Needs git, python3 and rustc; no cargo.
+"""
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+
+HERE = os.path.dirname(os.path.realpath(__file__))
+REPO = os.path.dirname(HERE)
+GIT = ["git", "-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "commit.gpgsign=false",
+       "-c", "core.hooksPath=/dev/null"]
+
+
+def read(path):
+    with open(path, encoding="utf-8") as f:
+        return f.read()
+
+
+def manifest(name, extra=""):
+    return f'[package]\nname = "{name}"\nversion = "0.0.0"\nedition = "2024"\n{extra}'
+
+
+BASE = {
+    "Cargo.toml": '[workspace]\nmembers = ["crates/core", "crates/server", "crates/modules/*"]\n',
+    "crates/core/Cargo.toml": manifest("karb-core"),
+    "crates/core/src/lib.rs": "pub mod module;\npub mod sdk;\npub mod steps;\npub mod text;\n",
+    # a submodule and a function of one name, as core::jobs has
+    "crates/core/src/steps.rs": "mod progress;\npub use progress::{Flow, progress};\n",
+    "crates/core/src/steps/progress.rs": "pub enum Flow {\n    Go,\n}\n\npub fn progress() {}\n",
+    "crates/core/src/module.rs": """pub struct ModuleBuilder {
+    names: Vec<String>,
+}
+
+impl ModuleBuilder {
+    pub fn entity(&mut self, name: &str) {
+        self.names.push(name.to_owned());
+    }
+
+    fn hidden(&mut self) {
+        self.names.clear();
+    }
+}
+""",
+    "crates/core/src/sdk.rs": "pub use crate::module::ModuleBuilder;\npub use crate::text::Lang;\npub use crate::steps::{Flow, progress};\n",
+    "crates/core/src/text.rs": """#[derive(Clone, Copy)]
+pub enum Lang {
+    Fa,
+    En,
+}
+
+pub struct Other;
+""",
+    "crates/server/Cargo.toml": manifest("karb-server", '\n[dependencies]\nkarb-core = { path = "../core" }\n'),
+    "crates/server/src/lib.rs": "pub mod limits;\npub mod other;\npub mod pages;\npub mod words;\n",
+    "crates/server/src/limits.rs": "pub const LIMIT: usize = 5;\n",
+    "crates/server/src/other.rs": 'pub const LIMIT: usize = 9;\n\npub fn fallback() -> String {\n    "x".to_owned()\n}\n',
+    "crates/server/src/words.rs": """use crate::limits::LIMIT;
+use karb_core::text::Lang;
+
+/// The word of greeting.
+pub fn greeting(n: usize) -> String {
+    let mut out = String::from("salam");
+    if n > LIMIT {
+        out.push('!');
+    }
+    out.truncate(LIMIT);
+    let _ = Lang::Fa;
+    out
+}
+
+pub fn twice(n: usize) -> usize {
+    n * 2
+}
+
+pub fn shout() -> String {
+    format!("{LIMIT}")
+}
+""",
+    "crates/server/src/pages.rs": """use crate::limits::LIMIT;
+
+pub fn page() -> String {
+    let a = crate::words::greeting(1);
+    let b = a.len() + LIMIT;
+    format!("{a}{b}")
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn page_greets() {
+        assert_eq!(super::page(), "salam10");
+    }
+}
+""",
+    "crates/server/tests/boundary_ratchet.json": '{\n  "L1": {},\n  "_notes": {}\n}\n',
+    "crates/server/tests/names.txt": "command a.create a:write auto\n",
+    "crates/modules/shop/Cargo.toml": manifest("karb-module-shop"),
+    "crates/modules/shop/module.toml": 'id = "shop"\n',
+    "crates/modules/shop/src/lib.rs": "pub fn nothing() {}\n",
+    "web/dashboard/src/lib/messages/moduleTextsInShared.json": '{\n  "about": 1\n}\n',
+    "web/dashboard/src/App.svelte": "<h1>salam</h1>\n",
+    ".github/workflows/ci.yml": "name: ci\n",
+    "scripts/boundary-check": 'checks=(\n  "crates/core/tests/debt_guard.rs crates/core"\n)\n',
+}
+
+
+def edit(path, old, new):
+    def change(tree):
+        text = read(os.path.join(tree, path))
+        assert old in text, f"{path} does not hold {old!r}"
+        write(tree, path, text.replace(old, new, 1))
+    return change
+
+
+def write(tree, path, text):
+    full = os.path.join(tree, path)
+    os.makedirs(os.path.dirname(full), exist_ok=True)
+    with open(full, "wb") as f:
+        f.write(text if isinstance(text, bytes) else text.encode())
+
+
+def put(path, text):
+    return lambda tree: write(tree, path, text)
+
+
+def add(path, text):
+    return lambda tree: write(tree, path, read(os.path.join(tree, path)) + text)
+
+
+def both(*changes):
+    def change(tree):
+        for c in changes:
+            c(tree)
+    return change
+
+
+def lower(name, by=1):
+    path = "crates/core/tests/debt_guard.rs"
+
+    def change(tree):
+        text = read(os.path.join(tree, path))
+        text, n = re.subn(rf"(?m)^(const {name}: usize = )(\d+);", lambda m: f"{m[1]}{int(m[2]) - by};", text)
+        assert n == 1
+        write(tree, path, text)
+    return change
+
+
+# The honest move: `greeting` leaves the server for the kernel, so one line outside
+# the kernel no longer names a language.
+GREETING = BASE["crates/server/src/words.rs"].split("\n", 3)[3].split("\npub fn twice")[0]
+LIMITS = "pub const LIMIT: usize = 5;\n"
+
+
+def the_move(tree):
+    # LIMIT goes with it: the kernel cannot reach into the server.
+    words = read(os.path.join(tree, "crates/server/src/words.rs"))
+    start = words.index("/// The word of greeting.")
+    greeting = words[start:words.index("\npub fn twice")]
+    write(tree, "crates/core/src/limits.rs", LIMITS)
+    write(tree, "crates/core/src/greet.rs", "use crate::limits::LIMIT;\nuse crate::text::Lang;\n\n" + greeting)
+    edit("crates/core/src/lib.rs", "pub mod module;\n", "pub mod greet;\npub mod limits;\npub mod module;\n")(tree)
+    os.remove(os.path.join(tree, "crates/server/src/limits.rs"))
+    edit("crates/server/src/lib.rs", "pub mod limits;\n", "")(tree)
+    words = words.replace(greeting, "").replace("use crate::limits::LIMIT;\nuse karb_core::text::Lang;\n",
+                                                "use karb_core::limits::LIMIT;\n")
+    write(tree, "crates/server/src/words.rs", words)
+    edit("crates/server/src/pages.rs", "use crate::limits::LIMIT;", "use karb_core::limits::LIMIT;")(tree)
+    edit("crates/server/src/pages.rs", "crate::words::greeting(1)", "karb_core::greet::greeting(1)")(tree)
+    lower("LANGUAGE_LINES_OUTSIDE_THE_KERNEL")(tree)
+    tidy(tree)
+
+
+W = "crates/server/src/words.rs"
+P = "crates/server/src/pages.rs"
+G = "crates/core/src/greet.rs"
+
+# name -> (change after the move, a piece of a reason that must be printed)
+FAULTS = {
+    "1 a new sdk name": (add("crates/core/src/sdk.rs", "pub use crate::text::Other;\n"), "a new SDK name: Other"),
+    "1 one sdk name swapped for another": (
+        edit("crates/core/src/sdk.rs", "pub use crate::text::Lang;", "pub use crate::text::Other;"),
+        "a new SDK name: Other"),
+    "1 a hidden method of an sdk type made public": (
+        edit("crates/core/src/module.rs", "    fn hidden", "    pub fn hidden"), "a new SDK name: ModuleBuilder::hidden"),
+    "2 a new way to register": (
+        edit("crates/core/src/module.rs", "    fn hidden", "    pub fn hidden"), "a new way to register: hidden"),
+    "3 names.txt changed": (add("crates/server/tests/names.txt", "command b.create b:write auto\n"), "stored name or shape"),
+    "3 a new migration": (put("crates/core/migrations/9999_x.sql", "select 1;\n"), "stored name or shape"),
+    "3 an event name changed": (edit(G, '"salam"', '"salaam"'), "a string literal is new"),
+    "4 a counter up": (add(W, "\npub fn more() {\n    let _ = karb_core::text::Lang::En;\n    let _ = karb_core::text::Lang::Fa;\n}\n"), "guard counter went up"),
+    "4 a guard's number raised": (lower("LANGUAGE_LINES_OUTSIDE_THE_KERNEL", -5), "number went up"),
+    "4 a guard's definition changed": (
+        edit("crates/core/tests/debt_guard.rs", 'name != "tests.rs"', 'name != "words.rs"'), "changed definition of a guard"),
+    "4 the ratchet up": (put("crates/server/tests/boundary_ratchet.json",
+                             '{\n  "L1": {\n    "crates/server/src/words.rs": 1\n  },\n  "_notes": {}\n}\n'),
+                         "guard counter went up: L1"),
+    "4 the module texts up": (put("web/dashboard/src/lib/messages/moduleTextsInShared.json", '{\n  "about": 2\n}\n'),
+                              "moduleTextsInShared about"),
+    "5 boundary-check red": (lower("LANGUAGE_LINES_OUTSIDE_THE_KERNEL", -1), "boundary-check is red"),
+    "6 statements reordered": (
+        edit(G, "    if n > LIMIT {\n        out.push('!');\n    }\n    out.truncate(LIMIT);\n",
+             "    out.truncate(LIMIT);\n    if n > LIMIT {\n        out.push('!');\n    }\n"), "changed: fn greeting"),
+    "6 a line moved into another function": (
+        both(edit(G, "    out.truncate(LIMIT);\n", ""), edit(W, "    n * 2\n", "    out.truncate(LIMIT);\n    n * 2\n")),
+        "changed: fn greeting"),
+    "6 a cfg put on the moved function": (edit(G, "pub fn greeting", '#[cfg(feature = "x")]\npub fn greeting'),
+                                          "changed: fn greeting"),
+    "6 a cfg on the mod that holds it": (edit("crates/core/src/lib.rs", "pub mod greet;", "#[cfg(unix)]\npub mod greet;"),
+                                         "attributes or those around it differ"),
+    "6 a use now names a same-named item": (
+        edit(P, "use karb_core::limits::LIMIT;", "use crate::other::LIMIT;"), "means another thing"),
+    "6 a path now names a same-named item": (
+        edit(W, 'format!("{LIMIT}")', 'format!("{}", crate::other::LIMIT)'), "changed: fn shout"),
+    "6 a format string captures another item": (
+        edit(W, "use karb_core::limits::LIMIT;", "use crate::other::LIMIT;"), "means another thing"),
+    "6 an attribute added": (edit(W, "pub fn twice", "#[inline]\npub fn twice"), "changed: fn twice"),
+    "6 a doc comment changed": (edit(G, "word of greeting", "word of parting"), "changed: fn greeting"),
+    "6 a comment added": (edit(G, "    out\n", "    // done\n    out\n"), "a comment is new"),
+    "6 a macro call changed": (edit(P, 'format!("{a}{b}")', 'format!("{b}{a}")'), "changed: fn page"),
+    "6 a test's expectation changed": (edit(P, '"salam10"', '"salam11"'), "an existing test changed"),
+    "6 a test deleted": (edit(P, "    #[test]\n    fn page_greets() {\n        assert_eq!(super::page(), \"salam10\");\n    }\n", ""),
+                         "gone: fn page_greets"),
+    "6 a test ignored": (edit(P, "    #[test]\n", "    #[test]\n    #[ignore]\n"), "an existing test changed"),
+    "6 test attribute removed": (edit(P, "    #[test]\n", ""), "changed: fn page_greets"),
+    "6 a test module switched off": (edit(P, "#[cfg(test)]", "#[cfg(any())]"), "attributes or those around it differ"),
+    "6 a module no longer compiled": (edit("crates/server/src/lib.rs", "pub mod other;\n", ""), "gone: fn fallback"),
+    "6 a .rs file nothing compiles": (put("crates/server/src/stray.rs", "pub fn x() {}\n"), "no target of HEAD compiles"),
+    "6 an import that only brings methods": (
+        edit(G, "use crate::text::Lang;\n", "use crate::text::Lang;\nuse std::fmt::Write;\n"),
+        "can change which method is called"),
+    "6 a glob from outside": (edit(G, "use crate::text::Lang;\n", "use crate::text::Lang;\nuse std::prelude::v1::*;\n"),
+                              "outside glob imports"),
+    "6 production code moved into tests.rs": (
+        both(put("crates/server/src/tests.rs", "pub fn twice(n: usize) -> usize {\n    n * 2\n}\n"),
+             add("crates/server/src/lib.rs", "pub mod tests;\n"),
+             edit(W, "pub fn twice(n: usize) -> usize {\n    n * 2\n}\n\n", "")),
+        "a place the guards do not count"),
+    "6 a path respelled where nothing moved": (
+        edit(W, "pub fn shout() -> String {\n    format!", "pub fn shout() -> std::string::String {\n    format!"),
+        "changed: fn shout"),
+    "6 production code moved below a test line": (
+        both(edit(P, "#[cfg(test)]\nmod tests {", "#[cfg(test)]\nconst ONLY: u8 = 0;\n\npub fn twice(n: usize) -> usize {\n    n * 2\n}\n\n#[cfg(test)]\nmod tests {"),
+             edit(W, "pub fn twice(n: usize) -> usize {\n    n * 2\n}\n\n", "")),
+        "below a `#[cfg(test)]` line"),
+    "6 lines joined": (edit(G, "    out.truncate(LIMIT);\n    let _ = Lang::Fa;\n", "    out.truncate(LIMIT); let _ = Lang::Fa;\n"),
+                       "rustfmt's layout"),
+    "6 a local trait brought in by a glob": (
+        both(add("crates/core/src/steps.rs", "pub mod loud {\n    pub trait Loud {\n        fn push(&self) {}\n    }\n}\n"),
+             edit(G, "use crate::text::Lang;\n", "use crate::steps::loud::*;\nuse crate::text::Lang;\n")),
+        "is in scope and was not"),
+    "f a Svelte file": (put("web/dashboard/src/App.svelte", "<h1>dorud</h1>\n"), "not Rust"),
+    "f the CI": (add(".github/workflows/ci.yml", "on: push\n"), "not Rust"),
+    "f a script it relies on": (add("scripts/boundary-check", "exit 0\n"), "not Rust"),
+    "f this gate itself": (add("scripts/move-only", "\n# one more line\n"), "touches this gate itself"),
+    "f a manifest": (add("crates/server/Cargo.toml", "\n[features]\nx = []\n"), "not Rust"),
+    "f a binary file": (put("web/logo.png", b"\x89PNG\0\1\2"), "not Rust"),
+    "f a renamed file": (lambda t: os.rename(os.path.join(t, "web/dashboard/src/App.svelte"),
+                                              os.path.join(t, "web/dashboard/src/Main.svelte")), "not Rust"),
+    "f a file mode": (lambda t: os.chmod(os.path.join(t, W), 0o755), "a file mode changed"),
+    "f a symlink": (lambda t: os.symlink("words.rs", os.path.join(t, "crates/server/src/link.rs")), "a symlink"),
+    "f a judge's support file": (put("crates/core/tests/support/more.rs", "pub fn x() {}\n"), "judge"),
+}
+
+
+# Faults that are already in BASE and only matter because the code moves.
+# name -> (change of BASE, a piece of the reason)
+MOVED = {
+    "6 moved code that asks where it is": (edit(W, "    out\n}", "    let _ = line!();\n    out\n}"), "asks where it is"),
+    "6 moved code that logs": (edit(W, "    out\n}", "    tracing::info!(n);\n    out\n}"), "moved code logs"),
+    "6 moved code under cfg changes crate": (edit(W, "pub fn greeting", '#[cfg(feature = "x")]\npub fn greeting'),
+                                             "code under `cfg` changed crate"),
+    "6 moved code that calls a macro of the repository": (
+        both(edit("crates/server/src/lib.rs", "pub mod limits;", "macro_rules! hush {\n    () => {};\n}\npub mod limits;"),
+             edit(W, "    out\n}", "    hush!();\n    out\n}")), "is or calls a macro"),
+    "6 a constant before a colon now names another": (
+        edit(W, 'format!("{LIMIT}")', 'format!("{:?}", json!({ LIMIT: 1 }))'), "means another thing",
+        edit(W, "use karb_core::limits::LIMIT;", "use crate::other::LIMIT;")),
+}
+
+def with_files(*changes):
+    """A change of BASE that also declares new modules."""
+    def change(tree):
+        for c in changes:
+            c(tree)
+        tidy(tree)
+    return change
+
+
+def declare(crate, *names):
+    return add(f"crates/{crate}/src/lib.rs", "".join(f"pub mod {n};\n" for n in names))
+
+
+TRAITS = ("pub trait One {\n    fn code() -> u8;\n}\n\npub trait Two {\n    fn code() -> u8;\n}\n\nimpl One for u8 {\n    fn code() -> u8 {\n        1\n    }\n}\n\nimpl Two for u8 {\n    fn code() -> u8 {\n        2\n    }\n}\n")
+SAME = "pub trait Code {{\n    fn code({0}) -> u8;\n}}\n\nimpl Code for u8 {{\n    fn code({0}) -> u8 {{\n        {1}\n    }}\n}}\n"
+OWN = ("pub trait {0} {{\n    fn code({1}) -> u8;\n}}\n\nimpl {0} for u8 {{\n    fn code({1}) -> u8 {{\n        {2}\n    }}\n}}\n")
+GO = "pub fn go() -> u8 {\n    5u8.code()\n}\n"
+BOTH = "use crate::first::One;\nuse crate::second::Two;\n\n"
+CODE = "pub fn code() -> u8 {\n    u8::code()\n}\n"
+
+MOVED.update({
+    "x1 a grouped use in a body swaps two names": (
+        with_files(declare("server", "swap_x", "swap_h", "swap_c"),
+                   put("crates/server/src/swap_x.rs", "pub fn one() {}\n\npub fn two() {}\n"),
+                   put("crates/server/src/swap_h.rs", "pub use crate::swap_x::{one as list, two as remove};\n"),
+                   put("crates/server/src/swap_c.rs",
+                       "pub fn both() {\n    use crate::swap_h::{list, remove};\n    list();\n    remove();\n}\n")),
+        "a name means another thing",
+        edit("crates/server/src/swap_h.rs", "one as list, two as remove", "two as list, one as remove")),
+    "x1 a glob use in a body brings another value": (
+        with_files(declare("server", "glob_x", "glob_cfg", "glob_c"),
+                   put("crates/server/src/glob_x.rs", "pub const FIVE: usize = 5;\n\npub const NINE: usize = 9;\n"),
+                   put("crates/server/src/glob_cfg.rs", "pub use crate::glob_x::FIVE as LIMIT;\n"),
+                   put("crates/server/src/glob_c.rs",
+                       "pub fn cap() -> usize {\n    use crate::glob_cfg::*;\n    LIMIT\n}\n")),
+        "a name means another thing",
+        edit("crates/server/src/glob_cfg.rs", "FIVE as LIMIT", "NINE as LIMIT")),
+    "x2 moved code that reads its crate folder": (
+        edit(W, "    out\n}", '    let _ = sqlx::migrate!("./migrations");\n    out\n}'), "may read its crate's folder"),
+    "x2 a derive outside the list changes crate": (
+        edit(W, "pub fn greeting", "#[derive(RustEmbed)]\n#[folder = \"assets/\"]\npub fn greeting"),
+        "derive(RustEmbed)"),
+    "x3 moved code names a library of another version": (
+        both(add("crates/core/Cargo.toml", '\n[dependencies]\nbase64 = "0.23"\n'),
+             add("crates/server/Cargo.toml", 'base64 = "0.22"\n'),
+             edit(W, "    out\n}", '    let _ = base64::encode("");\n    out\n}')),
+        "the library `base64` is not the same"),
+    "x3 moved code names a library with other features": (
+        both(add("crates/core/Cargo.toml", '\n[dependencies]\nbase64 = { version = "0.22", features = ["std"] }\n'),
+             add("crates/server/Cargo.toml", 'base64 = "0.22"\n'),
+             edit(W, "    out\n}", '    let _ = base64::encode("");\n    out\n}')),
+        "the library `base64` is not the same"),
+    "x4 a private function no moved code uses is made public": (
+        add(W, "\nfn quiet() {}\n"), "no moved code accounts for",
+        edit(W, "fn quiet()", "pub fn quiet()")),
+    "x4 a private field no moved code uses is made public": (
+        add(W, "\npub struct Held {\n    secret: usize,\n}\n"), "no moved code accounts for",
+        edit(W, "    secret: usize,", "    pub secret: usize,")),
+    "x5 an outside trait arrives through a glob of an own module": (
+        with_files(declare("core", "prelude"), put("crates/core/src/prelude.rs", "pub use std::fmt::Write;\n")),
+        "reached through a glob",
+        edit(G, "use crate::text::Lang;\n", "use crate::prelude::*;\nuse crate::text::Lang;\n")),
+    "x6 a registration mark changes its place": (
+        add(W, "\npub fn wire() {\n    // registration: start\n    twice(1);\n    // registration: end\n    twice(2);\n}\n"),
+        "registration marks",
+        edit(W, "    // registration: end\n    twice(2);\n", "    twice(2);\n    // registration: end\n")),
+    "x7 a use line below the test line": (
+        lambda tree: None, "stands below the first", add(P, "use crate::other::fallback;\n")),
+    "x8 two macros of one name change their order": (
+        edit("crates/server/src/lib.rs", "pub mod limits;",
+             "macro_rules! hush {\n    () => {\n        1\n    };\n}\nmacro_rules! hush {\n    () => {\n        2\n    };\n}\npub mod limits;"),
+        "order of the macros",
+        edit("crates/server/src/lib.rs", "        1\n    };\n}\nmacro_rules! hush {\n    () => {\n        2\n",
+             "        2\n    };\n}\nmacro_rules! hush {\n    () => {\n        1\n")),
+    "x9 moved code under cfg": (
+        edit(W, "pub fn greeting", '#[cfg(feature = "x")]\npub fn greeting'), "moved code is under `cfg`"),
+    "x9 a moved type with a stored shape": (
+        add(W, "\n#[derive(serde::Serialize)]\npub struct Held {\n    n: usize,\n}\n"),
+        "a stored or wire shape",
+        both(edit(W, "\n#[derive(serde::Serialize)]\npub struct Held {\n    n: usize,\n}\n", ""),
+             add("crates/server/src/other.rs", "\n#[derive(serde::Serialize)]\npub struct Held {\n    n: usize,\n}\n"))),
+    "y1 a use changes its trait where nothing moved": (
+        with_files(declare("server", "tr", "one"), put("crates/server/src/tr.rs", TRAITS),
+                   put("crates/server/src/one.rs", "use crate::tr::One;\n\n" + CODE)),
+        "a `use` is new or different", edit("crates/server/src/one.rs", "tr::One;", "tr::Two;")),
+    "y1 a re-exported glob changes where nothing moved": (
+        with_files(declare("server", "en", "all"),
+                   put("crates/server/src/en.rs", "pub enum Small {\n    A,\n}\n\npub enum Big {\n    A,\n}\n"),
+                   put("crates/server/src/all.rs", "pub use crate::en::Small::*;\n")),
+        "a `use` is new or different", edit("crates/server/src/all.rs", "Small::*", "Big::*")),
+    "y1 a function moves into a file with the other trait": (
+        with_files(declare("server", "tr", "one", "two"), put("crates/server/src/tr.rs", TRAITS),
+                   put("crates/server/src/one.rs", "use crate::tr::One;\n\n" + CODE),
+                   put("crates/server/src/two.rs", "use crate::tr::Two;\n\npub fn other() -> u8 {\n    u8::code()\n}\n")),
+        "a trait that declares a method",
+        both(edit("crates/server/src/one.rs", CODE, ""), add("crates/server/src/two.rs", "\n" + CODE))),
+    "y2 a public function moves from a private module to a public one": (
+        with_files(declare("server", "open"), add("crates/server/src/lib.rs", "mod inner;\n"),
+                   put("crates/server/src/inner.rs", "pub fn far() {}\n"), put("crates/server/src/open.rs", "")),
+        "+wider reach: fn far",
+        both(edit("crates/server/src/inner.rs", "pub fn far() {}\n", ""),
+             add("crates/server/src/open.rs", "pub fn far() {}\n"), lambda t: tidy(t))),
+    "y3 an unmoved method of an unmoved type is made public": (
+        both(edit(W, "    out\n}", "    let _ = String::new();\n    out\n}"),
+             add(W, "\npub struct Proof;\n\nimpl Proof {\n    fn new() -> Self {\n        Proof\n    }\n}\n")),
+        "no moved code accounts for", edit(W, "    fn new()", "    pub fn new()")),
+    "y4 outside imports differ inside one crate": (
+        with_files(declare("server", "from", "to"),
+                   put("crates/server/src/from.rs", "use std::fmt::Debug;\n\npub fn said() -> usize {\n    String::new().len()\n}\n"),
+                   put("crates/server/src/to.rs", "")),
+        "+outside imports differ between the two files",
+        both(put("crates/server/src/from.rs", "use std::fmt::Debug;\n"),
+             put("crates/server/src/to.rs", "pub fn said() -> usize {\n    String::new().len()\n}\n"))),
+    "y4 outside imports differ between crates": (
+        both(edit(W, "use karb_core::text::Lang;\n", "use karb_core::text::Lang;\nuse std::fmt::Write;\n"),
+             edit(W, "    out\n}", '    let _ = write!(out, "");\n    out\n}')),
+        "the two files import different outside traits"),
+    "y6 an explicit use goes and a glob brings another trait": (
+        with_files(declare("server", "ta", "tb", "go"), put("crates/server/src/ta.rs", SAME.format("self", 1)),
+                   put("crates/server/src/tb.rs", SAME.format("self", 2)),
+                   put("crates/server/src/go.rs", "use crate::ta::Code;\nuse crate::tb::*;\n\n" + GO)),
+        "was in scope and is not", edit("crates/server/src/go.rs", "use crate::ta::Code;\n", "")),
+    "y6 one of two traits with a method of one name is no longer imported": (
+        with_files(declare("server", "first", "second", "go"),
+                   put("crates/server/src/first.rs", OWN.format("One", "self", 1)),
+                   put("crates/server/src/second.rs", OWN.format("Two", "&self", 2)),
+                   put("crates/server/src/go.rs", BOTH + GO)),
+        "a `use` is gone", edit("crates/server/src/go.rs", "use crate::first::One;\n", "")),
+    "y6 a function moves to a file that has only the other trait": (
+        with_files(declare("server", "first", "second", "go", "to"),
+                   put("crates/server/src/first.rs", OWN.format("One", "self", 1)),
+                   put("crates/server/src/second.rs", OWN.format("Two", "&self", 2)),
+                   put("crates/server/src/go.rs", BOTH + GO),
+                   put("crates/server/src/to.rs", "use crate::second::Two;\n\npub fn other() -> u8 {\n    5u8.code()\n}\n")),
+        "was in scope and is not",
+        both(edit("crates/server/src/go.rs", GO, ""), add("crates/server/src/to.rs", "\n" + GO), lambda t: tidy(t))),
+})
+
+# Stands in for leaves_map.rs: under UPDATE_LEAVES it writes what it counts into the page.
+# Lines are the lines of a row's files; a door is a line that names `door_`.
+STAND_IN = """#[test]
+fn write_the_counted_numbers() {
+    if std::env::var_os("UPDATE_LEAVES").is_none() {
+        return;
+    }
+    let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let path = root.join("docs/architecture/LEAVES.md");
+    let page = std::fs::read_to_string(&path).unwrap();
+    let files = page.split_once("\\n## Files\\n").unwrap().1;
+    let mut out = String::new();
+    for line in page.lines() {
+        let cells: Vec<&str> = line.split('|').map(str::trim).collect();
+        let name = cells.get(1).copied().unwrap_or("");
+        let list = files.lines().find(|l| l.starts_with(&format!("- **{name}**")));
+        match list {
+            Some(list) if cells.len() == 7 => {
+                let (mut lines, mut doors) = (0, 0);
+                for file in list.split('`').skip(1).step_by(2) {
+                    let (krate, rest) = file.split_once('/').unwrap();
+                    let at = root.join(format!("crates/{krate}/src/{rest}"));
+                    let text = std::fs::read_to_string(at).unwrap_or_default();
+                    lines += text.lines().count();
+                    doors += text.lines().filter(|l| l.contains("door_")).count();
+                }
+                let doors = if name.starts_with("Stays") { "-".to_owned() } else { doors.to_string() };
+                out.push_str(&format!("| {name} | {} | {lines} | {doors} | {} |\\n", cells[2], cells[5]));
+            }
+            _ => {
+                out.push_str(line);
+                out.push('\\n');
+            }
+        }
+    }
+    std::fs::write(path, out).unwrap();
+}
+"""
+
+PAGE = """| Row | Where it goes | Lines | Doors | Calls |
+|---|---|---|---|---|
+| Words | the shop module | 0 | 0 | 1 |
+| Other | the shop module | 0 | 0 | 1 |
+| Stays: server | stays | 0 | - | - |
+
+## Files
+
+- **Words** `server/words.rs`, `server/limits.rs`, `server/spare.rs`
+- **Other** `server/second.rs`
+- **Stays: server** `server/other.rs`, `server/keep.rs`
+"""
+LEAVES = "docs/architecture/LEAVES.md"
+
+
+def tidy(tree):
+    """As rustfmt lays it out: the gate asks that of every changed file."""
+    files = [os.path.join(d, f) for d, _, names in os.walk(os.path.join(tree, "crates")) for f in names
+             if f.endswith(".rs") and not os.path.islink(os.path.join(d, f))]
+    subprocess.run(["rustfmt", "--edition", "2024", *files], check=True, capture_output=True)
+
+
+def git(cwd, *args):
+    r = subprocess.run([*GIT, *args], cwd=cwd, capture_output=True, text=True)
+    if r.returncode:
+        raise SystemExit(f"git {' '.join(args)}: {r.stderr}")
+    return r.stdout.strip()
+
+
+def commit(tree, message):
+    git(tree, "add", "-A")
+    git(tree, "commit", "-q", "--allow-empty", "-m", message)
+    return git(tree, "rev-parse", "HEAD")
+
+
+def guard_counts(tree, work):
+    binary = os.path.join(work, "counts")
+    env = dict(os.environ, CARGO_MANIFEST_DIR=os.path.join(tree, "crates/core"))
+    subprocess.run(["rustc", "--edition", "2024", "--test", os.path.join(tree, "crates/core/tests/debt_guard.rs"),
+                    "-o", binary], check=True, env=env, cwd=work, capture_output=True)
+    out = subprocess.run([binary, "print_the_counts", "--exact", "--nocapture"], check=True, env=env,
+                         capture_output=True, text=True).stdout
+    return dict(re.findall(r"\b([A-Z][A-Z_]+)=(\d+)", out))
+
+
+# debt_guard's constant -> the name it prints
+LISTED = {"MODULE_SQLITE_ONLY_QUERIES": "SQLITE_ONLY", "MODULE_SQLITE_TYPES": "SQLITE_TYPES",
+          "CLOSED_LANGUAGE_LINES": "CLOSED_LANG", "CLOSED_CURRENCY_LINES": "CLOSED_CUR",
+          "LANGUAGE_LINES_OUTSIDE_THE_KERNEL": "LANGUAGE_LINES"}
+
+
+def set_up(work):
+    tree = os.path.join(work, "repo")
+    origin = os.path.join(work, "origin.git")
+    os.makedirs(tree)
+    for path, text in BASE.items():
+        write(tree, path, text)
+    write(tree, "scripts/move-only", read(os.path.join(HERE, "move-only")))
+    write(tree, "crates/core/tests/support/code_only.rs",
+          read(os.path.join(REPO, "crates/core/tests/support/code_only.rs")))
+    guard = read(os.path.join(REPO, "crates/core/tests/debt_guard.rs"))
+    write(tree, "crates/core/tests/debt_guard.rs", guard)
+    counts = guard_counts(tree, work)
+    guard = re.sub(r"(?m)^(const ([A-Z_]+): usize = )\d+;",
+                   lambda m: f"{m[1]}{counts[LISTED.get(m[2], m[2])]};", guard)
+    write(tree, "crates/core/tests/debt_guard.rs", guard)
+    tidy(tree)
+    git(tree, "init", "-q", "-b", "dev")
+    base = commit(tree, "base")
+    git(work, "init", "-q", "--bare", origin)
+    git(tree, "remote", "add", "origin", origin)
+    git(tree, "push", "-q", "origin", "dev")
+    return tree, base
+
+
+def run(tree, base, head, script):
+    r = subprocess.run([sys.executable, "-I", script, base, head], cwd=tree, capture_output=True, text=True)
+    return r.returncode, r.stdout + r.stderr
+
+
+def main():
+    only = sys.argv[1] if len(sys.argv) > 1 else ""
+    failed = 0
+    with tempfile.TemporaryDirectory(prefix="test-move-only-") as work:
+        tree, base = set_up(work)
+        script = os.path.join(work, "move-only")
+        shutil.copy(os.path.join(HERE, "move-only"), script)
+        git(tree, "checkout", "-q", "-b", "move")
+        the_move(tree)
+        moved = commit(tree, "move")
+
+        def report(name, ok, out):
+            nonlocal failed
+            print(("ok   " if ok else "FAIL ") + name)
+            if not ok:
+                failed += 1
+                print(out)
+
+        code, out = run(tree, base, moved, script)
+        report("the honest move passes", code == 0 and out.rstrip().endswith("MOVE ONLY"), out)
+
+        for name, (change, reason) in FAULTS.items():
+            if only not in name:
+                continue
+            git(tree, "checkout", "-q", "-f", "-B", "fault", moved)
+            git(tree, "clean", "-q", "-fd")
+            change(tree)
+            head = commit(tree, name)
+            code, out = run(tree, base, head, script)
+            report(name, code == 1 and "\nNOT (" in out and reason in out, out)
+
+        for name, (change, reason, *after) in MOVED.items():
+            shown = reason.startswith("+")  # printed, and still a pass
+            reason = reason.lstrip("+")
+            if only not in name:
+                continue
+            git(tree, "checkout", "-q", "-f", "-B", "fault", base)
+            git(tree, "clean", "-q", "-fd")
+            change(tree)
+            was = commit(tree, "base: " + name)
+            git(tree, "push", "-q", "-f", "origin", f"{was}:dev")
+            the_move(tree)
+            for extra in after:
+                extra(tree)
+            code, out = run(tree, was, commit(tree, name), script)
+            report(name, code == (0 if shown else 1) and reason in out, out)
+
+        def numbers(t):
+            """debt_guard's constants as this tree counts."""
+            found = guard_counts(t, work)
+            path = "crates/core/tests/debt_guard.rs"
+            write(t, path, re.sub(r"(?m)^(const ([A-Z_]+): usize = )\d+;",
+                                  lambda m: f"{m[1]}{found[LISTED.get(m[2], m[2])]};", read(os.path.join(t, path))))
+
+        # The map of what leaves: a row falls only for code that left it for a module.
+        twice = "pub fn twice(n: usize) -> usize {\n    n * 2\n}\n"
+        constant = "pub const SPARE: usize = 3;\n"
+        tag = "pub struct Tag;\n\nimpl Tag {\n    pub fn tag() -> usize {\n        1\n    }\n}\n"
+        door = "pub fn opens() {\n    let door_one = 1;\n    let _ = door_one;\n}\n"
+        capped = "pub fn capped() -> usize {\n    LIMIT\n}\n"
+        limit_use = "use crate::limits::LIMIT;\n\n"
+        SPARE = "crates/server/src/spare.rs"
+        KEEP = "crates/server/src/keep.rs"
+        OTHER = "crates/server/src/other.rs"
+        SHOP = "crates/modules/shop/src/lib.rs"
+
+        def counted(t):
+            """The page as the map counts this tree."""
+            binary = os.path.join(work, "map")
+            env = dict(os.environ, CARGO_MANIFEST_DIR=os.path.join(t, "crates/core"), UPDATE_LEAVES="1")
+            subprocess.run(["rustc", "--edition", "2024", "--test", os.path.join(t, "crates/core/tests/leaves_map.rs"),
+                            "-o", binary], check=True, env=env, cwd=work, capture_output=True)
+            subprocess.run([binary], check=True, env=env, capture_output=True)
+
+        def cells(t, row):
+            line = next(x for x in read(os.path.join(t, LEAVES)).split("\n") if x.startswith(f"| {row} |"))
+            return [x.strip() for x in line.split("|")]
+
+        def set_cell(t, row, column, value):
+            was = cells(t, row)
+            now = list(was)
+            now[column] = str(value)
+            edit(LEAVES, "| " + " | ".join(was[1:-1]) + " |", "| " + " | ".join(now[1:-1]) + " |")(t)
+
+        def with_map(t):
+            write(t, LEAVES, PAGE)
+            write(t, "crates/core/tests/leaves_map.rs", STAND_IN)
+            write(t, SPARE, limit_use + "\n".join([capped, constant, tag, door]))
+            write(t, KEEP, limit_use + "pub fn kept() -> usize {\n    LIMIT\n}\n")
+            write(t, "crates/server/src/second.rs", "pub fn second() {}\n")
+            write(t, "crates/engine/Cargo.toml", manifest("karb-engine"))
+            write(t, "crates/engine/src/lib.rs", "pub fn run() {}\n")
+            edit("crates/server/src/lib.rs", "pub mod words;\n",
+                 "pub mod keep;\npub mod second;\npub mod spare;\npub mod words;\n")(t)
+            tidy(t)
+            counted(t)
+
+        git(tree, "checkout", "-q", "-f", "-B", "fault", base)
+        git(tree, "clean", "-q", "-fd")
+        with_map(tree)
+        mapped = commit(tree, "base with the map")
+
+        def move(piece, source, target):
+            def change(t):
+                edit(source, piece, "")(t)
+                add(target, "\n" + piece)(t)
+                tidy(t)
+            return change
+
+        def capped_to_keep(t):
+            edit(SPARE, limit_use, "")(t)
+            move(capped, SPARE, KEEP)(t)
+
+        def only_cell(row, column, change):
+            """Move, then write just one number of the page as the map counts it."""
+            def both_steps(t):
+                before = read(os.path.join(t, LEAVES))
+                change(t)
+                counted(t)
+                value = cells(t, row)[column]
+                write(t, LEAVES, before)
+                set_cell(t, row, column, value)
+            return both_steps
+
+        def truthful(change):
+            def both_steps(t):
+                change(t)
+                counted(t)
+            return both_steps
+
+        none = "no guard counter and no LEAVES row"
+        in_stays = "of it now stands in the row Stays: server"
+        to_keep = move(twice, W, KEEP)
+        for name, change, passes, reasons in (
+            ("y8 an honest move from a row to a module counts", truthful(move(twice, W, SHOP)), True,
+             ("down: Words lines", "MOVE ONLY")),
+            ("y8 1 a function into a row that stays", truthful(to_keep), False, (in_stays, none)),
+            ("y8 2 the same with the number of that row left", only_cell("Words", 3, to_keep), False, (in_stays, none)),
+            ("y8 3 the same with one use line fewer", truthful(capped_to_keep), False, (in_stays, none)),
+            ("y8 4 one into a row that stays and one out to a module",
+             truthful(both(to_keep, move(door, SPARE, SHOP))), False, (in_stays, none)),
+            ("y8 5 a const into a file that stays", truthful(move(constant, SPARE, KEEP)), False,
+             ("const SPARE " + in_stays, none)),
+            ("y8 5 an impl into a file that stays", truthful(move(tag, SPARE, KEEP)), False, (in_stays, none)),
+            ("y8 6 a function whose going lowers only the doors", only_cell("Words", 4, move(door, SPARE, KEEP)), False,
+             ("not counted: Words doors 2 -> 0", in_stays, none)),
+            ("y8 7 from one row into another",
+             truthful(move(twice, W, "crates/server/src/second.rs")), False, ("in the row Other", none)),
+            ("y8 8 from the server to the engine", truthful(move(twice, W, "crates/engine/src/lib.rs")), False,
+             ("in no row and no module", none)),
+            ("4 a file relabelled into a row that stays",
+             both(truthful(move(twice, W, SHOP)), edit(LEAVES, "`server/words.rs`, ", ""),
+                  edit(LEAVES, "`server/other.rs`", "`server/words.rs`, `server/other.rs`")),
+             False, ("list of files changed",)),
+            ("4 a list of files grows",
+             both(truthful(move(twice, W, SHOP)), edit(LEAVES, "`server/other.rs`", "`core/sdk.rs`, `server/other.rs`")),
+             False, ("list of files changed",)),
+        ):
+            if only not in name:
+                continue
+            git(tree, "checkout", "-q", "-f", "-B", "fault", mapped)
+            git(tree, "clean", "-q", "-fd")
+            git(tree, "push", "-q", "-f", "origin", f"{mapped}:dev")
+            change(tree)
+            code, out = run(tree, mapped, commit(tree, name), script)
+            report(name, (code == 0) == passes and all(r in out for r in reasons), out)
+
+        name = "4 a row of the map rises"
+        if only in name:
+            git(tree, "checkout", "-q", "-f", "-B", "fault", mapped)
+            git(tree, "clean", "-q", "-fd")
+            git(tree, "push", "-q", "-f", "origin", f"{mapped}:dev")
+            truthful(move(twice, W, SHOP))(tree)
+            set_cell(tree, "Words", 4, 5)
+            code, out = run(tree, mapped, commit(tree, name), script)
+            report(name, code == 1 and "doors went up" in out, out)
+
+        name = "y7 a fall of the map that BASE's tree already had"
+        if only in name:
+            git(tree, "checkout", "-q", "-f", "-B", "fault", mapped)
+            git(tree, "clean", "-q", "-fd")
+            real = int(cells(tree, "Words")[3])
+            set_cell(tree, "Words", 3, real + 4)
+            late = commit(tree, "base: the map is behind the tree")
+            git(tree, "push", "-q", "-f", "origin", f"{late}:dev")
+            move(door, SPARE, W)(tree)
+            set_cell(tree, "Words", 3, real)
+            code, out = run(tree, late, commit(tree, name), script)
+            report(name, code == 1 and "BASE's tree does not count more than that" in out and none in out, out)
+
+        name = "y8 a counter falls inside a module and the map stays"
+        if only in name:
+            git(tree, "checkout", "-q", "-f", "-B", "fault", base)
+            git(tree, "clean", "-q", "-fd")
+            with_map(tree)
+            write(tree, SHOP, "pub mod more;\nuse sqlx::SqlitePool;\n\npub fn load(_: &SqlitePool) {}\n")
+            write(tree, "crates/modules/shop/src/more.rs", "use sqlx::SqlitePool;\n\npub fn keep(_: &SqlitePool) {}\n")
+            numbers(tree)
+            tidy(tree)
+            inside = commit(tree, "base: a module with the map beside")
+            git(tree, "push", "-q", "-f", "origin", f"{inside}:dev")
+            edit(SHOP, "use sqlx::SqlitePool;\n\npub fn load(_: &SqlitePool) {}\n", "")(tree)
+            add("crates/modules/shop/src/more.rs", "\npub fn load(_: &SqlitePool) {}\n")(tree)
+            numbers(tree)
+            tidy(tree)
+            code, out = run(tree, inside, commit(tree, name), script)
+            report(name, code == 0 and "down: SQLITE_TYPES" in out and out.rstrip().endswith("MOVE ONLY"), out)
+        git(tree, "push", "-q", "-f", "origin", f"{base}:dev")
+
+        # Raw SQL and SQLite types: the modules' counters against the whole workspace.
+        git(tree, "checkout", "-q", "-f", "-B", "fault", base)
+        git(tree, "clean", "-q", "-fd")
+        load = ('pub fn load(pool: &SqlitePool) {\n'
+                '    let _ = (pool, sqlx::query("SELECT rowid FROM item"));\n}\n')
+        write(tree, "crates/modules/shop/src/lib.rs", "pub mod more;\nuse sqlx::SqlitePool;\n\n" + load)
+        write(tree, "crates/modules/shop/src/more.rs", "use sqlx::SqlitePool;\n\npub fn keep(_: &SqlitePool) {}\n")
+
+        numbers(tree)
+        tidy(tree)
+        with_sql = commit(tree, "base with SQL")
+        git(tree, "push", "-q", "-f", "origin", f"{with_sql}:dev")
+
+        def load_to_the_server(t):
+            edit("crates/modules/shop/src/lib.rs", "use sqlx::SqlitePool;\n\n" + load, "")(t)
+            add("crates/server/src/other.rs", "\nuse sqlx::SqlitePool;\n\n" + load)(t)
+
+        def load_beside_its_import(t):
+            edit("crates/modules/shop/src/lib.rs", "use sqlx::SqlitePool;\n\n" + load, "")(t)
+            add("crates/modules/shop/src/more.rs", "\n" + load)(t)
+
+        kept = "the lines are still in the workspace"
+        for name, change, passes, reasons in (
+            ("4 raw SQL only changes crate", load_to_the_server, False,
+             (f"not counted: MODULE_RAW_QUERIES 1 -> 0, {kept}", f"not counted: SQLITE_ONLY 1 -> 0, {kept}",
+              f"not counted: SQLITE_TYPES 4 -> 2, {kept}", "no guard counter and no LEAVES row")),
+            ("4 raw SQL rises in the server",
+             both(load_beside_its_import, add("crates/server/src/other.rs",
+                  '\npub fn more() {\n    let _ = sqlx::query("PRAGMA x");\n}\n')), False,
+             ("RAW_QUERIES 1 -> 2", "SQLITE_ONLY_LINES 1 -> 2")),
+            ("4 a SQLite type rises in the server",
+             both(load_beside_its_import, add("crates/server/src/other.rs",
+                  "\npub fn hold(_: &sqlx::SqliteConnection, _: &sqlx::SqliteConnection) {}\n")), False,
+             ("SQLITE_TYPE_NAMES 4 -> 5",)),
+            ("4 a SQLite type that is gone counts", load_beside_its_import, True, ("MOVE ONLY", "SQLITE_TYPES 4 -> 3")),
+        ):
+            if only not in name:
+                continue
+            git(tree, "checkout", "-q", "-f", "-B", "fault", with_sql)
+            git(tree, "clean", "-q", "-fd")
+            change(tree)
+            numbers(tree)
+            tidy(tree)
+            code, out = run(tree, with_sql, commit(tree, name), script)
+            report(name, (code == 0) == passes and all(r in out for r in reasons), out)
+        git(tree, "push", "-q", "-f", "origin", f"{base}:dev")
+
+        # A move that lowers no number.
+        git(tree, "checkout", "-q", "-f", "-B", "fault", base)
+        git(tree, "clean", "-q", "-fd")
+        edit(W, "pub fn twice(n: usize) -> usize {\n    n * 2\n}\n\n", "")(tree)
+        add("crates/server/src/other.rs", "\npub fn twice(n: usize) -> usize {\n    n * 2\n}\n")(tree)
+        code, out = run(tree, base, commit(tree, "no counter"), script)
+        report("4 a true move that lowers nothing", code == 1 and "no guard counter" in out
+               and "1. no guard counter" in out, out)
+        # The other ways in: not dev's tip, not dev's copy, a change that is nothing.
+        code, out = run(tree, moved, moved, script)
+        report("g BASE is not dev's tip", code == 1 and "not origin's dev tip" in out, out)
+        other = os.path.join(work, "move-only-edited")
+        with open(other, "w", encoding="utf-8") as f:
+            f.write(read(script) + "\n# mine\n")
+        code, out = run(tree, base, moved, other)
+        report("g not dev's copy of the script", code == 1 and "not BASE's copy" in out, out)
+        code, out = run(tree, base, base, script)
+        report("g nothing changed", code == 1 and "nothing changed" in out, out)
+    print(f"{failed} failed" if failed else "all cases behaved")
+    return 1 if failed else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

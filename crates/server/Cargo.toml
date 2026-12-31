@@ -59,6 +59,7 @@ karb-markdown = { path = "../markdown" }
 karb-theme = { path = "../theme" }
 karb-core = { path = "../core" }
 karb-words = { path = "../words" }
+karb-visits = { path = "../visits" }
 karb-daftar = { path = "../daftar" }
 karb-docs = { path = "../docs" }
 karb-files = { path = "../files" }
@@ -70,6 +71,7 @@ karb-module-appointments = { path = "../modules/appointments", optional = true }
 karb-module-channels = { path = "../modules/channels", optional = true }
 karb-module-crm = { path = "../modules/crm" }
 karb-module-fleet = { path = "../modules/fleet" }
+karb-public = { path = "../public" }
 karb-modules = { path = "../modules/all", default-features = false }
 karb-module-shop = { path = "../modules/shop", optional = true }
 karb-module-studio = { path = "../modules/studio", optional = true }

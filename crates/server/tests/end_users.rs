@@ -905,7 +905,7 @@ async fn inactive_member_with_files_is_kept() {
     put_file(&t, &a).await;
     let alice = subject(&t, &a).await;
     let later = t.state.clock.now() + chrono::Duration::days(end_user::INACTIVE_DAYS + 1);
-    let swept = end_user::sweep(&t.state.pool, later).await.unwrap();
+    let swept = end_user::sweep(&t.state.pool, &[], later).await.unwrap();
     assert_eq!(swept.accounts, 1);
     let left: Vec<String> = sqlx::query_scalar("SELECT id FROM end_user")
         .fetch_all(&t.state.pool)

@@ -47,7 +47,21 @@ pub struct Actor {
 
 pub type User = Actor;
 
+/// How the log names a customer: [`crate::end_user::actor`] writes it and
+/// [`Actor::customer`] reads it back.
+pub(crate) const CUSTOMER_SUB: &str = "end_user:";
+
 impl Actor {
+    /// The signed-in customer's id, when a customer is acting; `None` for
+    /// everyone else. An opaque id: no name, no phone.
+    ///
+    /// The kernel cannot tell which command is a customer's: a command that
+    /// is one asks this and refuses `None` itself.
+    pub fn customer(&self) -> Option<&str> {
+        let id = self.sub.strip_prefix(CUSTOMER_SUB)?;
+        (self.kind == ActorKind::Visitor && !id.is_empty()).then_some(id)
+    }
+
     /// The kernel acting on its own, with no permissions: only for writes
     /// the kernel makes outside any command (it is never run through policy).
     pub fn system() -> Actor {

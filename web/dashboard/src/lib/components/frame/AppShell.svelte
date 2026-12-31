@@ -134,7 +134,7 @@
 		padding-inline: 0.5rem;
 		font-weight: 700;
 		font-size: var(--font-size-lg);
-		color: var(--color-text-brand);
+		color: var(--color-text-default);
 		text-decoration: none;
 		border-radius: var(--radius-control);
 		overflow: hidden;
@@ -157,7 +157,6 @@
 		align-self: start;
 		max-block-size: calc(100dvh - var(--size-topbar));
 		overflow-y: auto;
-		background: var(--color-surface-raised);
 		border-inline-end: 1px solid var(--color-border-default);
 		min-block-size: calc(100dvh - var(--size-topbar));
 	}
@@ -179,7 +178,7 @@
 		display: flex;
 		flex-direction: column;
 		min-inline-size: 0;
-		padding: 0.5rem var(--space-inset-page) 0;
+		padding: var(--space-gap-stack) var(--space-inset-page) 0;
 	}
 	main {
 		flex: 1;

@@ -12,6 +12,7 @@ pub mod library;
 pub mod node;
 pub mod page;
 pub mod post;
+mod reads;
 pub mod source;
 pub mod theme;
 pub mod translatable;
@@ -41,5 +42,6 @@ impl Module for SiteModule {
         m.entity::<library::Composition>();
         m.store_commands(change::commands);
         m.store_commands(library::commands);
+        reads::register(m);
     }
 }

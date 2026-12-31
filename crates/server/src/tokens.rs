@@ -157,28 +157,29 @@ mod tests {
             .unwrap_or_else(|| panic!("{mode}: {name} missing or not #rrggbb"))
     }
 
-    /// Brand v1.0 (spec 2026-12-09): the approved values sit in the roles
-    /// the spec assigns them.
+    /// Brand v1.0 (spec 2026-12-09), with the dashboard's grounds, text and
+    /// accent as the founder accepted them on 2026-12-31: the approved values
+    /// sit in the roles they are assigned.
     #[test]
     fn brand_v1_primary_roles_have_the_approved_values() {
         for (mode, name, hex) in [
-            ("light", "color.surface.page", "#fff8ed"),
+            ("light", "color.surface.page", "#f6f7f8"),
             ("light", "color.surface.raised", "#ffffff"),
             ("light", "color.surface.inverse", "#006b70"),
-            ("light", "color.text.default", "#11262d"),
+            ("light", "color.text.default", "#14191d"),
             ("light", "color.text.brand", "#006b70"),
             ("light", "color.focus.ring", "#006b70"),
-            ("light", "color.accent.default", "#f2b84b"),
-            ("light", "color.accent.on-accent", "#11262d"),
-            ("light", "color.accent.edge", "#9a6700"),
+            ("light", "color.accent.default", "#006b70"),
+            ("light", "color.accent.on-accent", "#ffffff"),
+            ("light", "color.accent.edge", "#006b70"),
             ("light", "color.state.info", "#2855a6"),
-            ("dark", "color.surface.page", "#0a181d"),
-            ("dark", "color.surface.raised", "#11262d"),
-            ("dark", "color.text.default", "#fff8ed"),
-            ("dark", "color.text.muted", "#9cc2c7"),
+            ("dark", "color.surface.page", "#0e1114"),
+            ("dark", "color.surface.raised", "#161a1e"),
+            ("dark", "color.text.default", "#eef1f3"),
+            ("dark", "color.text.muted", "#a2adb6"),
             ("dark", "color.text.brand", "#38c8be"),
             ("dark", "color.surface.inverse", "#38c8be"),
-            ("dark", "color.accent.default", "#f2b84b"),
+            ("dark", "color.accent.default", "#38c8be"),
         ] {
             let want = Rgb::parse(hex).unwrap();
             assert_eq!(dashboard_colour(mode, name), want, "{mode}: {name}");

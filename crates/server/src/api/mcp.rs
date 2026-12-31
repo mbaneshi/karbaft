@@ -19,9 +19,7 @@
 //!
 //! [`Proposals::submit`]: karb_core::proposal::Proposals::submit
 
-use crate::{
-    api::auth::CurrentUser, api::partial, app::AppState, forms::RateLimiter, problem::Problem,
-};
+use crate::{api::auth::CurrentUser, app::AppState, limiter::RateLimiter, problem::Problem};
 use axum::{
     Json, Router,
     extract::{FromRequestParts, State, rejection::JsonRejection},
@@ -31,9 +29,10 @@ use axum::{
 };
 use chrono::Duration;
 use karb_core::{
+    agent_door::{Ask, Refused, held_to_published},
     auth::{self, Actor, ActorKind},
     command::CommandError,
-    command_tools::{command_name, command_tools},
+    command_tools::{command_name, parameters},
     ctx::Ctx,
     policy::Decision,
     proposal::{Provenance, Submitted, Why, content_hash},
@@ -43,8 +42,6 @@ use std::collections::{BTreeMap, BTreeSet};
 
 /// The origin of every proposal filed through this door.
 pub const ORIGIN: &str = "mcp";
-/// At most this many proposals from this door wait at once.
-pub const MAX_PENDING: u32 = 20;
 /// The module that holds the keys and switches the door on for a site.
 const MODULE: &str = "mcp";
 /// Protocol versions this door speaks, newest first.
@@ -105,14 +102,16 @@ impl FromRequestParts<AppState> for McpCaller {
             .map(str::trim)
             .filter(|t| !t.is_empty())
             .ok_or_else(unauthorized)?;
-        let key = match karb_modules::mcp_key_user(&state.pool, state.clock.now(), token).await {
-            Ok(Some(key)) => key,
-            Ok(None) => return Err(unauthorized()),
-            Err(e) => {
-                tracing::warn!(error = %e, "access key lookup failed");
-                return Err(unauthorized());
-            }
-        };
+        let read = state.modules.read(MODULE, &state.pool);
+        let key =
+            match karb_modules::mcp_key_user(&state.pool, state.clock.now(), token, read).await {
+                Ok(Some(key)) => key,
+                Ok(None) => return Err(unauthorized()),
+                Err(e) => {
+                    tracing::warn!(error = %e, "access key lookup failed");
+                    return Err(unauthorized());
+                }
+            };
         match auth::user_by_id(&state.pool, &key.user_id).await {
             // A key acts for a person, with the permissions they hold now.
             Ok(Some(user)) if user.kind == ActorKind::Human => Ok(McpCaller {
@@ -132,41 +131,6 @@ impl FromRequestParts<AppState> for McpCaller {
     }
 }
 
-/// The commands this door offers `agent`: what records opted in to, of
-/// those only what the agent's person may run, and of those only the record
-/// types the key is limited to (`types`; `None` for no limit). Without
-/// `unpublished`, a type with no public rule has no read at all.
-pub(crate) fn offered(
-    state: &AppState,
-    agent: &Actor,
-    types: Option<&[String]>,
-    unpublished: bool,
-) -> Vec<Value> {
-    let within = |type_: &str| types.is_none_or(|t| t.iter().any(|x| x == type_));
-    let mut names = BTreeSet::new();
-    for def in state.modules.agent_readable() {
-        if within(&def.type_) && (unpublished || def.public.is_some()) {
-            names.insert(format!("{}.read", def.type_));
-            names.insert(format!("{}.find", def.type_));
-        }
-    }
-    for def in state.modules.agent_proposed() {
-        if within(&def.type_) {
-            names.insert(format!("{}.create", def.type_));
-            names.insert(format!("{}.update", def.type_));
-        }
-    }
-    state
-        .commands
-        .list_for(agent)
-        .as_array()
-        .into_iter()
-        .flatten()
-        .filter(|c| c["name"].as_str().is_some_and(|n| names.contains(n)))
-        .cloned()
-        .collect()
-}
-
 /// `GET /v1/mcp/types`, for the keys screen: the record types a key of the
 /// signed-in person could reach, each with its label and whether an agent
 /// may read it and propose changes to it. Session only; a key never sees it.
@@ -181,9 +145,11 @@ async fn types(
         return Err(Problem::forbidden());
     }
     let agent = Actor::agent_for(&user);
-    let names: BTreeSet<String> = offered(&state, &agent, None, true)
-        .iter()
-        .filter_map(|c| c["name"].as_str().map(str::to_owned))
+    let names: BTreeSet<String> = state
+        .agent_door()
+        .offered(&agent, None, true, &[])
+        .into_iter()
+        .map(|o| o.command)
         .collect();
     let has = |type_: &str, verb: &str| names.contains(&format!("{type_}.{verb}"));
     let mut labels = BTreeMap::new();
@@ -273,27 +239,6 @@ async fn handle(
 /// What a key that sees published records only is told when it asks for more.
 pub(crate) const PUBLISHED_ONLY: &str = "this key sees published records only";
 
-/// Holds a record read of such a key to published rows; `false`: it asked for
-/// others. An agent carries its person's right to edit, which would show it
-/// every row. One rule for both doors.
-pub(crate) fn published_only(command: &str, input: &mut Value) -> bool {
-    if !(command.ends_with(".read") || command.ends_with(".find")) {
-        return true;
-    }
-    if input.get("rows").is_some_and(|r| r != "public") {
-        return false;
-    }
-    input["rows"] = json!("public");
-    true
-}
-
-/// Which rows to read is not such a key's to choose.
-pub(crate) fn hide_rows(schema: &mut Value) {
-    if let Some(props) = schema["properties"].as_object_mut() {
-        props.remove("rows");
-    }
-}
-
 fn initialize(params: &Value) -> Value {
     let asked = params["protocolVersion"].as_str().unwrap_or_default();
     let version = VERSIONS
@@ -316,24 +261,15 @@ fn initialize(params: &Value) -> Value {
 
 fn tools(state: &AppState, agent: &Actor, caller: &McpCaller) -> Vec<Value> {
     let types = caller.types.as_deref();
-    let mut list = offered(state, agent, types, caller.unpublished);
-    for c in &mut list {
-        let Some(name) = c["name"].as_str().map(str::to_owned) else {
-            continue;
-        };
-        let schema = c["input_schema"].take();
-        c["input_schema"] = partial::door_schema(state, &name, schema);
-        if !caller.unpublished {
-            hide_rows(&mut c["input_schema"]);
-        }
-    }
-    command_tools(&Value::Array(list))
+    state
+        .agent_door()
+        .offered(agent, types, caller.unpublished, &[])
         .into_iter()
-        .map(|t| {
+        .map(|o| {
             json!({
-                "name": t.name,
-                "description": t.description,
-                "inputSchema": t.parameters,
+                "name": o.tool,
+                "description": o.about,
+                "inputSchema": parameters(&o.takes),
             })
         })
         .collect()
@@ -351,9 +287,11 @@ async fn call(
     let name = params["name"].as_str().ok_or("params.name is required")?;
     let command = command_name(name);
     let types = caller.types.as_deref();
-    if !offered(state, &agent, types, caller.unpublished)
+    let door = state.agent_door();
+    if !door
+        .offered(&agent, types, caller.unpublished, &[])
         .iter()
-        .any(|c| c["name"] == command.as_str())
+        .any(|o| o.command == command)
     {
         return Err(format!("unknown tool: {name}"));
     }
@@ -362,7 +300,7 @@ async fn call(
         Some(v @ Value::Object(_)) => v.clone(),
         Some(_) => return Err("params.arguments must be an object".to_owned()),
     };
-    if !caller.unpublished && !published_only(&command, &mut input) {
+    if !caller.unpublished && !held_to_published(&command, &mut input) {
         return Err(PUBLISHED_ONLY.to_owned());
     }
     let ctx = Ctx {
@@ -382,40 +320,52 @@ async fn call(
         summary: &summary,
         provenance: Provenance::Untrusted,
     };
-    let published = !caller.unpublished;
-    Ok(
-        match partial::file(state, &ctx, &command, &input, published, why).await {
-            Ok(Submitted::Ran(value)) => {
-                let mut result = json!({
-                    "content": [{"type": "text", "text": value.to_string()}],
-                    "isError": false,
-                });
-                if value.is_object() {
-                    result["structuredContent"] = value;
-                }
-                result
+    let ask = Ask {
+        command: &command,
+        input: &input,
+        why,
+        types,
+        also: &[],
+        published_only: !caller.unpublished,
+        share: None,
+    };
+    Ok(match door.submit(&ctx, ask).await {
+        Ok(Submitted::Ran(value)) => {
+            let mut result = json!({
+                "content": [{"type": "text", "text": value.to_string()}],
+                "isError": false,
+            });
+            if value.is_object() {
+                result["structuredContent"] = value;
             }
-            Ok(Submitted::Proposed(id)) => {
-                let mut said = format!(
-                    "Nothing was changed. This change needs the owner's approval and now \
+            result
+        }
+        Ok(Submitted::Proposed(id)) => {
+            let mut said = format!(
+                "Nothing was changed. This change needs the owner's approval and now \
                      waits in the site's inbox as proposal {id}."
-                );
-                let mut content = json!({"status": "proposed", "proposal_id": id});
-                if let Some(kept) = partial::kept(state, &command, &input) {
-                    if !kept.is_empty() {
-                        said = format!("{said} Kept as they are: {}.", kept.join(", "));
-                    }
-                    content["kept"] = kept.into();
+            );
+            let mut content = json!({"status": "proposed", "proposal_id": id});
+            if let Some(kept) = door.kept(&command, &input) {
+                if !kept.is_empty() {
+                    said = format!("{said} Kept as they are: {}.", kept.join(", "));
                 }
-                json!({
-                    "content": [{"type": "text", "text": said}],
-                    "structuredContent": content,
-                    "isError": false,
-                })
+                content["kept"] = kept.into();
             }
-            Err(e) => refused(&e),
-        },
-    )
+            json!({
+                "content": [{"type": "text", "text": said}],
+                "structuredContent": content,
+                "isError": false,
+            })
+        }
+        Err(Refused::Command(e)) => refused(&e),
+        // Both are asked above, so that they answer before anything else.
+        Err(Refused::NotOffered) => return Err(format!("unknown tool: {name}")),
+        Err(Refused::OthersAsked) => return Err(PUBLISHED_ONLY.to_owned()),
+        // Only a filing that names a share meets these.
+        Err(Refused::Uncounted(e)) => refused(&CommandError::Other(e.into())),
+        Err(Refused::ShareFull) => return Err("too many changes wait".to_owned()),
+    })
 }
 
 /// A command's refusal as a tool result the model can act on. An internal

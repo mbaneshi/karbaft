@@ -10,10 +10,12 @@ pub use commands::crud_commands;
 
 use crate::command::{CommandError, FieldErrors};
 use crate::ctx::Ctx;
+use crate::customer::Customer;
 use crate::eventlog::{self, NewEvent};
 use crate::events::{Bus, Event};
 use crate::record_hook::RecordHook;
 use crate::record_type::RecordType;
+use crate::side_declaration::SideTable;
 use crate::text::{Lang, search_key};
 use crate::types::phone::{Country, local_mobile, normalize_phone};
 use crate::validate::{normalize_strings, schema_errors};
@@ -83,6 +85,8 @@ pub trait Entity: Serialize + DeserializeOwned + JsonSchema + Send + Sync + 'sta
     /// Which rows a visitor may see. `None`: none of them. Checked at boot;
     /// not for a record that holds personal data (intake or retention).
     const PUBLIC: Option<PublicRule> = None;
+    /// The record belongs to a signed-in customer ([`Customer`]).
+    const CUSTOMER: Option<Customer> = None;
 
     /// Runs inside the create transaction, after the event-log append; an
     /// `Err` rolls the whole create back (row, event and the hook's writes).
@@ -177,8 +181,7 @@ fn on_updated_of<'a, E: Entity>(
 ) -> BoxFuture<'a, anyhow::Result<()>> {
     Box::pin(async move {
         E::on_updated(tx, ctx, id, data).await?;
-        let own = def.record_type();
-        E::updated(&mut RecordHook { conn: tx, ctx, own }, ctx, id, data).await
+        E::updated(&mut def.hook(tx, ctx), ctx, id, data).await
     })
 }
 
@@ -199,8 +202,7 @@ fn on_created_of<'a, E: Entity>(
 ) -> BoxFuture<'a, anyhow::Result<()>> {
     Box::pin(async move {
         E::on_created(tx, ctx, id, data).await?;
-        let own = def.record_type();
-        E::created(&mut RecordHook { conn: tx, ctx, own }, ctx, id, data).await
+        E::created(&mut def.hook(tx, ctx), ctx, id, data).await
     })
 }
 
@@ -239,6 +241,8 @@ pub struct EntityDef {
     own_currency: bool,
     /// See [`Entity::PUBLIC`].
     pub public: Option<PublicRule>,
+    /// See [`Entity::CUSTOMER`].
+    pub customer: Option<Customer>,
     /// The rule as SQL, `{row}` standing for the row's table or alias. Set
     /// by the registry, which knows the tables `through` leads to.
     pub(crate) public_sql: Option<String>,
@@ -261,6 +265,8 @@ pub struct EntityDef {
     on_deleted: OnDeleted,
     /// `(table, key column)` of the side tables whose rows go with a record.
     pub(crate) side: Vec<(&'static str, &'static str)>,
+    /// The side tables its module declared, for its hooks.
+    pub(crate) tables: Vec<SideTable>,
 }
 
 /// Module and type names end up in DDL/DML as identifiers, so they are
@@ -277,6 +283,17 @@ impl EntityDef {
             name: &self.type_,
             table: &self.table,
             schema: &self.schema,
+            owner: self.customer.map(|Customer::GoesWith { field, .. }| field),
+        }
+    }
+
+    fn hook<'a>(&'a self, conn: &'a mut SqliteConnection, ctx: &'a Ctx) -> RecordHook<'a> {
+        RecordHook {
+            conn,
+            ctx,
+            own: self.record_type(),
+            module: &self.module,
+            tables: &self.tables,
         }
     }
 
@@ -335,6 +352,11 @@ impl EntityDef {
                 target_table: String::new(),
             })
             .collect();
+        if let Some(Customer::GoesWith { field, .. }) = E::CUSTOMER {
+            // Named in the index's SQL.
+            let ok = is_identifier(field);
+            assert!(ok, "{}: CUSTOMER field {field:?}", E::TYPE);
+        }
         EntityDef {
             module: module.to_owned(),
             type_: E::TYPE.to_owned(),
@@ -355,6 +377,7 @@ impl EntityDef {
             money_fields,
             own_currency,
             public: E::PUBLIC,
+            customer: E::CUSTOMER,
             public_sql: None,
             phone_fields,
             refs,
@@ -367,6 +390,7 @@ impl EntityDef {
             on_updated: on_updated_of::<E>,
             on_deleted: on_deleted_of::<E>,
             side: Vec::new(),
+            tables: Vec::new(),
         }
     }
 
@@ -719,9 +743,10 @@ impl EntityStore {
         )))
         .execute(&self.pool)
         .await?;
-        // Reference lookups (delete guard, titles) go through an expression index.
-        for r in &def.refs {
-            let f = &r.field;
+        // Reference lookups (delete guard, titles, a customer's records) go
+        // through an expression index.
+        let own = def.customer.map(|Customer::GoesWith { field, .. }| field);
+        for f in def.refs.iter().map(|r| r.field.as_str()).chain(own) {
             sqlx::query(AssertSqlSafe(format!(
                 "CREATE INDEX IF NOT EXISTS {t}_{f}_ref ON {t} (json_extract(data, '$.{f}'))"
             )))

@@ -12,7 +12,8 @@
 //!   after `FROM|INTO|UPDATE|JOIN|TABLE`, or as a quoted name
 //!   (`"appointments_…"`, `"shop_shop_…"`, `"crm_crm_…"`) handed to SQL the server runs itself
 //! - L2  a module crate depending on another module crate (`Cargo.toml`)
-//! - L3  `sqlx::` in module source (`crates/modules/*/src`, its `src/sql` apart)
+//! - L3  `sqlx::` in module source (`crates/modules/*/src`, its `src/sql` apart, and the
+//!   shared programs beside them, `crates/core/tests/support/shared_programs.rs`)
 //! - L4  a module id as a string literal in server source, outside test code;
 //!   a JSON key or an index that spells an id is not counted
 //! - L5  a write (`INSERT INTO`, `UPDATE x`, `DELETE FROM`) in server source,
@@ -33,6 +34,10 @@
 //! milliseconds. A count can be fooled by a rename; the ratchet stops drift, it
 //! is not a proof. The first real reduction (L1, booking) is its own change.
 
+#[path = "../../core/tests/support/shared_programs.rs"]
+mod programs;
+
+use programs::shared_programs;
 use serde_json::Value;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -41,10 +46,10 @@ const BASELINE: &str = include_str!("boundary_ratchet.json");
 
 const WHY: &str = "Why this test exists: a module that the server names, or that holds a raw database connection, cannot be added, switched off or replaced on its own, so every such line makes the next module harder to build.";
 
-/// Bookkeeping the server writes by design (visit counts, idempotency keys,
-/// the heartbeat); L5 does not count these. Paths are relative to
+/// Bookkeeping the server writes by design (idempotency keys, the
+/// heartbeat); L5 does not count these. Paths are relative to
 /// `crates/server/src`.
-const BOOKKEEPING: &[&str] = &["bazdid/", "analytics.rs", "api/keyed.rs", "health.rs"];
+const BOOKKEEPING: &[&str] = &["api/keyed.rs", "health.rs"];
 
 /// What one leak found: file key -> line numbers.
 type Found = BTreeMap<String, Vec<usize>>;
@@ -100,6 +105,15 @@ fn module_dirs() -> Vec<String> {
         .collect();
     names.sort();
     names
+}
+
+/// The directories whose code is held as a module's: every module, and the
+/// shared programs beside them.
+fn held_dirs() -> Vec<PathBuf> {
+    let modules = root().join("crates/modules");
+    let mut dirs: Vec<PathBuf> = module_dirs().iter().map(|m| modules.join(m)).collect();
+    dirs.extend(shared_programs(&root()));
+    dirs
 }
 
 /// The id each module declares in its `module.toml` (first `id = "..."`).
@@ -171,18 +185,16 @@ fn l1() -> Found {
 fn l2() -> Found {
     let modules = module_dirs();
     let mut found = Found::new();
-    for own in &modules {
-        let manifest = root().join("crates/modules").join(own).join("Cargo.toml");
+    for dir in held_dirs() {
+        let manifest = dir.join("Cargo.toml");
+        let own = dir.file_name().unwrap().to_string_lossy().into_owned();
+        let is_module = dir.starts_with(root().join("crates/modules"));
         for (i, line) in lines_of(&manifest).iter().enumerate() {
             let t = line.trim();
-            for other in modules.iter().filter(|o| *o != own) {
+            for other in modules.iter().filter(|o| !is_module || **o != own) {
                 let name = format!("karb-module-{other}");
                 if t.starts_with(&format!("{name} ")) || t.starts_with(&format!("{name}=")) {
-                    add(
-                        &mut found,
-                        format!("crates/modules/{own}/Cargo.toml -> {name}"),
-                        i + 1,
-                    );
+                    add(&mut found, format!("{} -> {name}", rel(&manifest)), i + 1);
                 }
             }
         }
@@ -193,12 +205,9 @@ fn l2() -> Found {
 /// L3: `sqlx::` in a module's source.
 fn l3() -> Found {
     let mut found = Found::new();
-    for own in module_dirs() {
+    for dir in held_dirs() {
         let mut files = Vec::new();
-        rust_files(
-            &root().join("crates/modules").join(own).join("src"),
-            &mut files,
-        );
+        rust_files(&dir.join("src"), &mut files);
         // A module's `src/sql` holds the reads that may stay SQL; their rules and
         // their number are in `core/tests/debt_guard.rs`.
         files.retain(|file| !file.parent().is_some_and(|dir| dir.ends_with("src/sql")));
@@ -237,15 +246,12 @@ fn l7() -> Found {
     const KEYWORDS: [&str; 5] = ["FROM", "INTO", "UPDATE", "JOIN", "TABLE"];
     let ids = module_ids();
     let mut found = Found::new();
-    for dir in module_dirs() {
-        let own_file = root().join("crates/modules").join(&dir).join("module.toml");
+    for dir in held_dirs() {
+        let own_file = dir.join("module.toml");
         let own = module_ids_in(&own_file);
         let others: Vec<&String> = ids.iter().filter(|id| Some(*id) != own.as_ref()).collect();
         let mut files = Vec::new();
-        rust_files(
-            &root().join("crates/modules").join(&dir).join("src"),
-            &mut files,
-        );
+        rust_files(&dir.join("src"), &mut files);
         for file in files {
             if file.file_name().is_some_and(|n| n == "tests.rs") {
                 continue;

@@ -15,7 +15,12 @@ pub fn install_module_reads(modules: &ModuleRegistry) -> anyhow::Result<()> {
             label: r.label,
             shape: Shape::Scalar,
             filters: r.filters,
-            fields: r.fields.leak(),
+            fields: r
+                .fields
+                .into_iter()
+                .map(|f| &*f.leak())
+                .collect::<Vec<_>>()
+                .leak(),
             route: MODULE_READ,
             permission: r.right,
         };

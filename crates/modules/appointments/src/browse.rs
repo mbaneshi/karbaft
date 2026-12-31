@@ -16,7 +16,7 @@ use chrono::{DateTime, Days, Duration, NaiveDate, NaiveTime, Utc};
 use chrono_tz::Tz;
 use karb_core::sdk::jalali::{day_label, persian_digits};
 use karb_core::sdk::{
-    ActorKind, Autonomy, Command, CommandError, Ctx, Db, FieldErrors, Lang, SqliteConnection,
+    ActorKind, Autonomy, Command, CommandError, Ctx, Db, FieldErrors, Lang, Read, SqliteConnection,
     anyhow, async_trait, base_lang_in, sqlx,
 };
 use schemars::JsonSchema;
@@ -789,11 +789,23 @@ impl Command for FindSlots {
         let staff = input.staff
             && matches!(ctx.actor.kind, ActorKind::Human | ActorKind::System)
             && ctx.actor.can("booking:write");
+        FindSlots::answer(&mut self.db.read().await?, &input, now, staff).await
+    }
+}
+
+impl FindSlots {
+    /// The command's answer, and the booking dialog's (`reads.rs`). `staff`:
+    /// the online switches, notice and horizon do not apply.
+    pub(crate) async fn answer(
+        read: &mut Read,
+        input: &FindSlotsInput,
+        now: DateTime<Utc>,
+        staff: bool,
+    ) -> Result<FindSlotsOutput, CommandError> {
         let day = match input.day.as_deref() {
             Some(d) => Some(date(d).ok_or_else(|| invalid("day must be YYYY-MM-DD"))?),
             None => None,
         };
-        let mut read = self.db.read().await?;
         let conn = read.conn();
 
         let all: Vec<(String, Service)> = load_all(conn, "appointments_service", "", None).await?;

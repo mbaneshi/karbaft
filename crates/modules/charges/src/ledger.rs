@@ -427,7 +427,7 @@ impl Command for Reverse {
     }
 }
 
-const CATEGORIES: [&str; 6] = [
+pub(crate) const CATEGORIES: [&str; 6] = [
     "cleaning",
     "utilities",
     "lift",

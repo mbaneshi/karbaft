@@ -1,0 +1,16 @@
+[package]
+name = "karb-public"
+edition.workspace = true
+license.workspace = true
+version.workspace = true
+authors.workspace = true
+
+[dependencies]
+chrono = { version = "0.4.45", default-features = false, features = ["clock"] }
+chrono-tz = "0.10.4"
+karb-core = { path = "../core" }
+serde_json = "1.0.154"
+url = "2.5.9"
+
+[lints.rust]
+unsafe_code = "forbid"

@@ -29,8 +29,10 @@ describe('screen guides', () => {
 		expect(entries.filter((e) => !e.href.startsWith('/dev-kit') && !guideFor(e.href)).map((e) => e.href)).toEqual([]);
 	});
 
-	it('explains why, an example and three steps, and stays closed once closed', async () => {
+	it('is one line until asked, then explains why, an example and three steps, and is gone once read', async () => {
 		const first = render(ScreenGuide, { path: '/x', text });
+		expect(screen.queryByText(text.why)).toBeNull();
+		await fireEvent.click(screen.getByRole('button', { name: 'این صفحه چیست؟' }));
 		expect(screen.getByText(text.why)).toBeTruthy();
 		expect(screen.getByText(text.example)).toBeTruthy();
 		expect(screen.getAllByRole('listitem')).toHaveLength(3);
@@ -39,12 +41,19 @@ describe('screen guides', () => {
 		first.unmount();
 		render(ScreenGuide, { path: '/x', text });
 		expect(screen.queryByText(text.why)).toBeNull();
-		await fireEvent.click(screen.getByRole('button', { name: 'این صفحه چیست؟' }));
-		expect(screen.getByText(text.why)).toBeTruthy();
+		expect(screen.queryByRole('button')).toBeNull();
+	});
+
+	it('gives the focus back to the page when its button goes', async () => {
+		const main = document.body.appendChild(Object.assign(document.createElement('main'), { id: 'main', tabIndex: -1 }));
+		render(ScreenGuide, { path: '/f', text, folded: false });
+		await fireEvent.click(screen.getByRole('button', { name: 'فهمیدم' }));
+		expect(main).toHaveFocus();
+		main.remove();
 	});
 
 	it('says how the list relates to the others, and does not repeat the line the header shows (#177)', () => {
-		render(ScreenGuide, { path: '/z', text: { ...text, related: 'به کسب‌وکار وصل است' }, shown: text.why });
+		render(ScreenGuide, { path: '/z', folded: false, text: { ...text, related: 'به کسب‌وکار وصل است' }, shown: text.why });
 		expect(screen.getByText('به کسب‌وکار وصل است')).toBeTruthy();
 		expect(screen.queryByText(text.why)).toBeNull();
 		expect(screen.getAllByRole('listitem')).toHaveLength(3);
@@ -62,7 +71,7 @@ describe('screen guides', () => {
 		vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
 			throw new Error('blocked');
 		});
-		render(ScreenGuide, { path: '/y', text });
+		render(ScreenGuide, { path: '/y', text, folded: false });
 		await fireEvent.click(screen.getByRole('button', { name: 'فهمیدم' }));
 		expect(screen.queryByText(text.why)).toBeNull();
 	});

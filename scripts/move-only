@@ -1,0 +1,2251 @@
+#!/usr/bin/env -S python3 -I
+"""Is the change from BASE to HEAD a move and nothing else?
+
+    git fetch origin dev
+    git show origin/dev:scripts/move-only >"$dir/move-only"     # dev's copy, never the change's
+    python3 -I "$dir/move-only" origin/dev <commit>             # run inside the repository
+
+Prints MOVE ONLY (exit 0), or NOT and every reason (exit 1). It is a gate: what it
+cannot read, parse or compare is NOT.
+
+MOVE ONLY is one of two halves. The other is the ordinary full green run of exactly
+that commit, judged by ci-verdict with no `--accept` (today on the branch
+ci/verdict-gate, not yet in dev): this script compiles nothing of HEAD and runs no
+test of it. BASE must be origin's dev tip of now and an ancestor of
+HEAD, so that the judged change is what the merge makes.
+
+What must hold:
+ 1. no new name under core::sdk (the list: every `pub use` and `pub` item, the public
+    methods and fields of what it hands out, the public items of a module it hands out);
+ 2. no new public way on ModuleBuilder (the list);
+ 3. no stored shape or name changed: only the files named below may differ at all, and
+    the string literals of the Rust source are the same ones, as often;
+ 4. no guard counter up and at least one down (debt_guard by its own print_the_counts,
+    boundary_ratchet.json per leak, a row of docs/architecture/LEAVES.md once dev has it).
+    Raw SQL and SQLite types are also summed over every crate by debt_guard's measures: the
+    sum may not rise, and a fall in the modules counts only if the sum fell as much. A row
+    of LEAVES.md falls only where BASE's map counts fewer on HEAD's tree than on BASE's, an item
+    of it (of any kind) went to a module or is gone, and none went to another row or elsewhere;
+    a falling guard counter is enough on its own;
+ 5. the checks of scripts/boundary-check pass on HEAD;
+ 6. every Rust item of BASE stands in HEAD with the same tokens, and every name in it
+    means the same item as before. Left over may only be `use`, `mod`, visibility and
+    the module part of a path. Something must have moved;
+ 7. every wider visibility is printed, and moved code accounts for it; code that changes crate
+    uses only listed macros and derives, and libraries of the same version and features; the
+    registration marks, the order of same-named macros and the place of `use` lines before the
+    test code stay.
+
+Files that may differ: `.rs` files the crates' targets reach; the constants of
+debt_guard.rs and architecture.rs (lower only, no other byte); boundary_ratchet.json
+(counts lower only); LEAVES.md (the table's numbers; its lists of files stay). Every other
+file (Svelte, TypeScript, JSON, SQL, TOML, templates, scripts, CI, documents,
+pictures), a symlink, a submodule or a changed file mode is NOT. So is a change to
+this script or to a judge. A move that needs one of these waits for a second session.
+
+The changed `.rs` files must be as rustfmt lays them out, since the counters count lines.
+
+How code is run safely: HEAD is only read, as blobs (`git cat-file`, no checkout, no
+`git archive`, replace refs off). The guards compiled with rustc are BASE's files; a
+judge of HEAD is compiled only when it equals BASE's byte for byte but for lowered
+digits. rustc and rustfmt run from a folder outside both trees, with BASE's toolchain
+file. No cargo.
+
+Limits, so that a pass is not read as more than it is:
+ - names are resolved from `use`, `mod` and item declarations by this script, not by
+   the compiler. It does not know types: which method a `.call()` reaches is not
+   computed (only the imports and local traits that could change it are compared).
+   What a macro or a derive expands to is not read;
+ - items with `cfg` may not change crate; moved code that logs (`tracing`), that asks
+   where it is (`line!`, `file!`, `module_path!`, `type_name`) or includes files is NOT,
+   although often harmless. `panic`/`unwrap` messages do carry the new place;
+ - a public item that a crate outside this repository uses is not seen;
+ - "no test missing" means: every `#[test]` item is still there, unchanged, reached by
+   the same kind of target. That the tests ran, and how many, is CI's and ci-verdict's;
+ - the string comparison covers Rust only (no other file may change);
+ - boundary_ratchet.json is trusted to be what the tree counts: CI's boundary_ratchet
+   test holds that, and this script cannot run it (it needs cargo).
+ - moved code can bring an outside trait's import into a file where an unmoved function calls
+   a method of the same name; it passes and nothing is printed (accepted inside one crate).
+ - for a row of LEAVES.md, "in a module" is not the same as "where the row says it goes":
+   a person looks at the target.
+It is strict on purpose: an honest move can be refused. Then it is not this gate's.
+
+Scope: NOT is a good reason to stop. MOVE ONLY counts for plain functions, constants, types
+without a stored shape, traits and impl blocks inside one crate, and between crates where the outside traits imported in
+the two files are the same, always with the full green run of that commit; never for the
+repository's own macros, code under `cfg`, stored shapes, or a move that needs a Cargo.toml, SQL,
+template or dashboard file. The script says NOT for those.
+"""
+import collections
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import tomllib
+
+SELF = "scripts/move-only"
+RATCHET = "crates/server/tests/boundary_ratchet.json"
+DEBT = "crates/core/tests/debt_guard.rs"
+ARCH = "crates/core/tests/architecture.rs"
+JUDGES_WITH_NUMBERS = (DEBT, ARCH)
+# Rust files whose change is refused outright: they judge, or they switch a stored shape.
+FIXED = (
+    "crates/server/tests/boundary_ratchet.rs", "crates/server/tests/names_list.rs",
+    "crates/core/tests/leaves_map.rs", "crates/core/tests/sdk_boundary.rs",
+    "crates/core/tests/frozen_migrations.rs", "crates/server/tests/kernel_invariants.rs",
+    "crates/core/tests/table_writers.rs", "crates/core/tests/write_rule.rs",
+    "crates/server/tests/docker_embeds.rs", "crates/core/src/stored_shapes.rs",
+)
+LEAVES = "docs/architecture/LEAVES.md"
+MODULE_TEXTS = "web/dashboard/src/lib/messages/moduleTextsInShared.json"
+
+
+class Refuse(Exception):
+    pass
+
+
+# --- git ---------------------------------------------------------------------
+
+GIT_ENV = dict(os.environ, GIT_NO_REPLACE_OBJECTS="1")
+
+
+def git(*args, data=None):
+    r = subprocess.run(["git", "--no-replace-objects", *args], capture_output=True, input=data, env=GIT_ENV)
+    if r.returncode != 0:
+        raise Refuse(f"git {' '.join(args)} failed: {r.stderr.decode(errors='replace').strip()[:300]}")
+    return r.stdout
+
+
+def tree_of(commit):
+    """path -> (mode, type, sha)."""
+    out = {}
+    for entry in git("ls-tree", "-r", "-z", "--full-tree", commit).split(b"\0"):
+        if not entry:
+            continue
+        meta, path = entry.split(b"\t", 1)
+        mode, kind, sha = meta.decode().split()
+        path = path.decode("utf-8")
+        parts = path.split("/")
+        if path.startswith("/") or ".." in parts or "." in parts or ".git" in [p.lower() for p in parts]:
+            raise Refuse(f"a path in the tree cannot be handled: {path!r}")
+        out[path] = (mode, kind, sha)
+    return out
+
+
+class Rev:
+    def __init__(self, commit):
+        self.commit = commit
+        self.tree = tree_of(commit)
+        self._blobs = {}
+
+    def load(self, shas):
+        want = [s for s in dict.fromkeys(shas) if s not in self._blobs]
+        if not want:
+            return
+        out = git("cat-file", "--batch", data="".join(s + "\n" for s in want).encode())
+        at = 0
+        for sha in want:
+            end = out.index(b"\n", at)
+            head = out[at:end].split()
+            if len(head) != 3 or head[1] != b"blob":
+                raise Refuse(f"cannot read object {sha}")
+            size = int(head[2])
+            self._blobs[sha] = out[end + 1:end + 1 + size]
+            at = end + 2 + size
+
+    def bytes(self, path):
+        entry = self.tree.get(path)
+        if entry is None or entry[1] != "blob":
+            return None
+        self.load([entry[2]])
+        return self._blobs[entry[2]]
+
+    def text(self, path):
+        b = self.bytes(path)
+        if b is None:
+            raise Refuse(f"{path} is not in {self.commit[:9]}")
+        try:
+            return b.decode("utf-8")
+        except UnicodeDecodeError:
+            raise Refuse(f"{path} is not UTF-8 text")
+
+    def write(self, root):
+        """The files as plain files. Symlinks and submodules are left out (a change to one is NOT)."""
+        files = {p: e for p, e in self.tree.items() if e[0] in ("100644", "100755")}
+        self.load([e[2] for e in files.values()])
+        for path, (_, _, sha) in files.items():
+            full = os.path.join(root, path)
+            os.makedirs(os.path.dirname(full), exist_ok=True)
+            with open(full, "wb") as f:
+                f.write(self._blobs[sha])
+
+
+# --- the Rust reader ---------------------------------------------------------
+
+class Tok:
+    __slots__ = ("k", "s", "line")
+
+    def __init__(self, k, s, line):
+        self.k, self.s, self.line = k, s, line
+
+
+class Group:
+    __slots__ = ("open", "kids", "line", "end")
+    k = "group"
+
+    def __init__(self, open_, line):
+        self.open, self.kids, self.line, self.end = open_, [], line, line
+
+    @property
+    def s(self):
+        return self.open
+
+
+CLOSE = {"(": ")", "[": "]", "{": "}"}
+TOKEN = re.compile(r"""
+  (?P<ws>\s+)
+ |(?P<lcom>//[^\n]*)
+ |(?P<bcom>/\*)
+ |(?P<rstr>(?:br|cr|r)(?P<hash>\#*)")
+ |(?P<str>[bc]?"(?:\\.|[^"\\])*")
+ |(?P<chr>b?'(?:\\(?:x[0-9a-fA-F]{2}|u\{[0-9a-fA-F_]+\}|.)|[^'\\\n])')
+ |(?P<life>'[^\W\d]\w*)
+ |(?P<rid>r\#[^\W\d]\w*)
+ |(?P<id>[^\W\d]\w*)
+ |(?P<num>\d\w*(?:\.\d\w*)?(?:(?<=[eE])[+-]\d\w*)?)
+ |(?P<punct>::|\.\.=|\.\.\.|\.\.|->|=>|[-+*/%^!&|=<>@.,;:\#$?~(){}\[\]])
+""", re.X | re.S)
+BLOCK_COMMENT = re.compile(r"/\*|\*/")
+
+
+def lex(src, path):
+    """(tokens without plain comments, the plain and inner-doc comments)."""
+    toks, comments, at, line = [], [], 0, 1
+    while at < len(src):
+        m = TOKEN.match(src, at)
+        if not m:
+            raise Refuse(f"{path}:{line}: cannot read this Rust")
+        kind, text, end = m.lastgroup, m.group(), m.end()
+        if m.group("rstr"):
+            close = '"' + m.group("hash")
+            stop = src.find(close, end)
+            if stop < 0:
+                raise Refuse(f"{path}:{line}: a string does not end")
+            end = stop + len(close)
+            toks.append(Tok("str", src[at:end], line))
+        elif kind == "bcom":
+            depth = 1
+            while depth:
+                n = BLOCK_COMMENT.search(src, end)
+                if not n:
+                    raise Refuse(f"{path}:{line}: a comment does not end")
+                depth += 1 if n.group() == "/*" else -1
+                end = n.end()
+            text = src[at:end]
+            if text.startswith("/**") and not text.startswith(("/***", "/**/")):
+                toks.append(Tok("doc", text, line))
+            else:
+                comments.append(text)
+        elif kind == "lcom":
+            if text.startswith("///") and not text.startswith("////"):
+                toks.append(Tok("doc", text.rstrip(), line))
+            else:
+                comments.append(text.rstrip())
+        elif kind in ("str", "chr", "life", "num", "punct", "id"):
+            toks.append(Tok(kind, text, line))
+        elif kind == "rid":
+            toks.append(Tok("id", text, line))
+        line += src.count("\n", at, end)
+        at = end
+    return toks, comments
+
+
+def tree(toks, path):
+    top = []
+    stack = [(None, top)]
+    for t in toks:
+        if t.k == "punct" and t.s in CLOSE:
+            g = Group(t.s, t.line)
+            stack[-1][1].append(g)
+            stack.append((g, g.kids))
+        elif t.k == "punct" and t.s in (")", "]", "}"):
+            g = stack[-1][0]
+            if g is None or CLOSE[g.open] != t.s:
+                raise Refuse(f"{path}:{t.line}: brackets do not match")
+            g.end = t.line
+            stack.pop()
+        else:
+            stack[-1][1].append(t)
+    if len(stack) != 1:
+        raise Refuse(f"{path}: a bracket is left open")
+    return top
+
+
+def flat(nodes, out):
+    for n in nodes:
+        if n.k == "group":
+            out.append(Tok("punct", n.open, n.line))
+            flat(n.kids, out)
+            out.append(Tok("punct", CLOSE[n.open], n.end))
+        else:
+            out.append(n)
+    return out
+
+
+KEYWORDS = set("""as async await break const continue crate dyn else enum extern false fn for if impl in let
+loop match mod move mut pub ref return self Self static struct super trait true type unsafe use where while
+_ raw""".split())
+
+
+def is_punct(n, s):
+    return n is not None and n.k == "punct" and n.s == s
+
+
+def is_id(n, s=None):
+    return n is not None and n.k == "id" and (s is None or n.s == s)
+
+
+def is_group(n, o):
+    return n is not None and n.k == "group" and n.open == o
+
+
+class Parsed:
+    """One item as written: attributes, visibility, kind, name, its nodes."""
+
+    def __init__(self, kind, name, attrs, vis, nodes, body=None, line=0):
+        self.kind, self.name, self.attrs, self.vis = kind, name, attrs, vis
+        self.nodes, self.body, self.line = nodes, body, line
+
+
+def parse_items(nodes, path):
+    """(items, inner attributes) of a file or of the inside of a block."""
+    items, inner, i, n = [], [], 0, len(nodes)
+
+    def at(j):
+        return nodes[j] if j < n else None
+
+    while i < n:
+        if is_punct(at(i), ";"):
+            i += 1
+            continue
+        if is_punct(at(i), "#") and is_punct(at(i + 1), "!") and is_group(at(i + 2), "["):
+            inner.append([at(i), at(i + 1), at(i + 2)])
+            i += 3
+            continue
+        attrs = []
+        while True:
+            if at(i) is not None and at(i).k == "doc":
+                attrs.append([at(i)])
+                i += 1
+            elif is_punct(at(i), "#") and is_group(at(i + 1), "["):
+                attrs.append([at(i), at(i + 1)])
+                i += 2
+            else:
+                break
+        if i >= n:
+            if any(len(a) > 1 for a in attrs):
+                raise Refuse(f"{path}:{attrs[0][0].line}: an attribute with nothing after it")
+            break
+        line = at(i).line
+        vis = ""
+        if is_id(at(i), "pub"):
+            vis, i = "pub", i + 1
+            if is_group(at(i), "("):
+                vis = "pub(" + " ".join(t.s for t in flat(at(i).kids, [])) + ")"
+                i += 1
+        start = i
+        j = i
+        while (is_id(at(j), "default") or is_id(at(j), "unsafe") or is_id(at(j), "async") or is_id(at(j), "auto")
+               or (is_id(at(j), "const") and (is_id(at(j + 1), "fn") or is_id(at(j + 1), "unsafe")
+                                              or is_id(at(j + 1), "async") or is_id(at(j + 1), "extern")))
+               or (is_id(at(j), "extern") and at(j + 1) is not None and at(j + 1).k == "str")):
+            j += 2 if is_id(at(j), "extern") else 1
+        head = at(j)
+        word = head.s if is_id(head) else None
+
+        def until(test, k):
+            while k < n and not test(nodes[k]):
+                k += 1
+            if k >= n:
+                raise Refuse(f"{path}:{line}: cannot find where this item ends")
+            return k
+
+        def semi(x):
+            return is_punct(x, ";")
+
+        def brace(x):
+            return is_group(x, "{")
+
+        body = None
+        if word == "use":
+            end = until(semi, j)
+            kind, name = "use", ""
+        elif word == "mod":
+            name = at(j + 1).s
+            kind = "mod"
+            end = j + 2
+            if brace(at(end)):
+                body = at(end)
+            elif not semi(at(end)):
+                raise Refuse(f"{path}:{line}: cannot read this mod")
+        elif word in ("fn", "trait", "struct", "enum", "union"):
+            name = at(j + 1).s
+            kind = word
+            end = until(lambda x: semi(x) or brace(x), j + 2)
+            if brace(at(end)):
+                body = at(end)
+        elif word == "impl":
+            end = until(brace, j + 1)
+            kind, name, body = "impl", " ".join(t.s for t in flat(nodes[j:end], [])), at(end)
+        elif word == "macro_rules" and is_punct(at(j + 1), "!"):
+            name, kind = at(j + 2).s, "macro_rules"
+            end = j + 3
+            if not brace(at(end)) and semi(at(end + 1)):
+                end += 1
+        elif word in ("static", "const", "type"):
+            k = j + 1
+            while is_id(at(k), "mut"):
+                k += 1
+            name, kind = at(k).s, word
+            end = until(semi, k)
+        elif word == "extern" and is_id(at(j + 1), "crate"):
+            name, kind = at(j + 2).s, "extern_crate"
+            end = until(semi, j)
+        elif word == "extern" or (is_group(head, "{") and j > start):
+            end = until(brace, j)
+            kind, name = "extern_block", ""
+        else:
+            k = j
+            if is_punct(at(k), "::"):
+                k += 1
+            names = []
+            while is_id(at(k)) and (at(k).s not in KEYWORDS or at(k).s in ("crate", "self", "super")):
+                names.append(at(k).s)
+                k += 1
+                if is_punct(at(k), "::"):
+                    k += 1
+            if not names or not is_punct(at(k), "!") or at(k + 1) is None or at(k + 1).k != "group":
+                raise Refuse(f"{path}:{line}: cannot read this item")
+            end = k + 1
+            kind, name = "macro_call", "::".join(names)
+            if at(end).open != "{":
+                if not semi(at(end + 1)):
+                    raise Refuse(f"{path}:{line}: cannot read this macro call")
+                end += 1
+        items.append(Parsed(kind, name, attrs, vis, nodes[start:end + 1], body, line))
+        i = end + 1
+    return items, inner
+
+
+def attr_text(a):
+    return " ".join(t.s for t in flat(a, []))
+
+
+# --- a revision as a set of items with scopes --------------------------------
+
+class Module:
+    def __init__(self, crate, path, file, ctx, parent=None):
+        self.crate, self.path, self.file, self.ctx, self.parent = crate, path, file, ctx, parent
+        self.items = collections.defaultdict(list)     # name -> [Item]
+        self.children = collections.defaultdict(list)  # name -> [(cfg, vis, Module)]
+        self.by_path = False
+        self.uses = []     # (alias, segs, vis, cfg)
+        self.globs = []    # (segs, vis, cfg)
+
+
+class Item:
+    def __init__(self, parsed, module, ctx, impl_header, toks, vis_marks):
+        self.kind, self.name, self.vis, self.line = parsed.kind, parsed.name, parsed.vis, parsed.line
+        self.parsed, self.module, self.ctx, self.impl_header = parsed, module, ctx, impl_header
+        self.toks, self.vis_marks = toks, vis_marks
+        self.shape, self.refs, self.match, self.vis_at = None, [], None, []
+        self.head_shape, self.head_refs = (), []
+        self.unread = []
+
+    def where(self):
+        return f"{self.module.file}:{self.line}"
+
+    def label(self):
+        return f"{self.kind} {self.name} ({self.where()})"
+
+    def is_test(self):
+        return any(re.search(r"\[ (?:\w+ :: )*test\b", attr_text(a)) for a in self.parsed.attrs)
+
+
+def use_tree(nodes, head, out):
+    """`a::{b, c::d as e, *}` -> (alias, segments) leaves."""
+    segs, i = list(head), 0
+    while i < len(nodes):
+        t = nodes[i]
+        if is_group(t, "{"):
+            part = []
+            for k in t.kids + [Tok("punct", ",", 0)]:
+                if is_punct(k, ","):
+                    if part:
+                        use_tree(part, segs, out)
+                    part = []
+                else:
+                    part.append(k)
+            return
+        if is_punct(t, "*"):
+            out.append(("*", segs))
+            return
+        if is_id(t, "as"):
+            out.append((nodes[i + 1].s, segs[:-1] if segs and segs[-1] == "self" else segs))
+            return
+        if t.k == "id":
+            segs.append(t.s)
+        elif is_punct(t, "::"):
+            if not segs:
+                segs.append("::")
+        else:
+            raise Refuse(f"a use line cannot be read near line {t.line}")
+        i += 1
+    if segs and segs[-1] == "self":
+        segs = segs[:-1]
+    out.append((segs[-1], segs))
+
+
+def split_vis(nodes):
+    """The item's tokens without `pub`, `pub(..)`; where each stood."""
+    toks, marks = [], []
+
+    def walk(ns):
+        i = 0
+        while i < len(ns):
+            t = ns[i]
+            if is_id(t, "pub"):
+                v = "pub"
+                if i + 1 < len(ns) and is_group(ns[i + 1], "("):
+                    inside = " ".join(x.s for x in flat(ns[i + 1].kids, []))
+                    if inside in ("crate", "super", "self") or inside.startswith("in "):
+                        v = f"pub({inside})"
+                        i += 1
+                marks.append((len(toks), v))
+            elif t.k == "group":
+                toks.append(Tok("punct", t.open, t.line))
+                walk(t.kids)
+                toks.append(Tok("punct", CLOSE[t.open], t.end))
+            else:
+                toks.append(t)
+            i += 1
+
+    walk(nodes)
+    # A trailing comma comes and goes with rustfmt when a line is re-wrapped.
+    out, dropped = [], []
+    for i, t in enumerate(toks):
+        nxt = toks[i + 1] if i + 1 < len(toks) else None
+        if (t.k == "punct" and t.s == "," and nxt is not None and nxt.k == "punct" and nxt.s in (")", "]", "}")
+                and not one_tuple(toks, i)):
+            dropped.append(i)
+            continue
+        out.append(t)
+    marks = [(p - sum(1 for d in dropped if d < p), v) for p, v in marks]
+    return out, marks
+
+
+def one_tuple(toks, i):
+    """`(a,)` is not `(a)`: is the comma at `i` the only one of a `(...)`?"""
+    if toks[i + 1].s != ")":
+        return False
+    depth, j, commas = 0, i - 1, 0
+    while j >= 0:
+        s = toks[j].s if toks[j].k == "punct" else ""
+        if s in (")", "]", "}"):
+            depth += 1
+        elif s in ("(", "[", "{"):
+            if depth == 0:
+                return commas == 0
+            depth -= 1
+        elif s == "," and depth == 0:
+            commas += 1
+        j -= 1
+    return True
+
+
+class Revision:
+    def __init__(self, rev):
+        self.rev = rev
+        self.items, self.modules, self.reached = [], {}, set()
+        self.strings = collections.Counter()
+        self.comments = {}
+        self.errors = []
+        self.crates = {}   # lib crate name -> root module
+        self.use_lines = []  # (file, line, name, path) of every `use` outside tests
+        self.externs = {"std", "core", "alloc", "proc_macro", "test"}
+        self.macros = collections.defaultdict(list)  # name -> [Item]
+        self._files = {}
+        self._load()
+
+    def parsed_file(self, path):
+        if path not in self._files:
+            toks, comments = lex(self.rev.text(path), path)
+            items, inner = parse_items(tree(toks, path), path)
+            self._files[path] = (items, inner, comments, toks)
+        return self._files[path]
+
+    def targets(self):
+        """(crate id, root file, lib name or None) of every target of every manifest."""
+        files = self.rev.tree
+        for manifest in sorted(p for p in files if p.endswith("Cargo.toml")):
+            try:
+                toml = tomllib.loads(self.rev.text(manifest))
+            except tomllib.TOMLDecodeError as e:
+                raise Refuse(f"{manifest}: {e}")
+            for key in ("dependencies", "dev-dependencies", "build-dependencies"):
+                self.externs.update(k.replace("-", "_") for k in toml.get(key, {}))
+            if "package" not in toml:
+                continue
+            base = manifest[: -len("Cargo.toml")]
+            name = toml["package"]["name"].replace("-", "_")
+            found, seen = [], set()
+
+            def add(kind, rel, lib=None):
+                full = os.path.normpath(base + rel)
+                if full in files and full not in seen:
+                    seen.add(full)
+                    found.append(((base.rstrip("/"), kind, full), full, lib))
+
+            lib = toml.get("lib", {})
+            add("lib", lib.get("path", "src/lib.rs"), lib.get("name", name).replace("-", "_"))
+            add("bin", "src/main.rs")
+            add("build", "build.rs")
+            for table in ("bin", "test", "example", "bench"):
+                for t in toml.get(table, []):
+                    if "path" in t:
+                        add(table, t["path"])
+            for folder, kind in (("src/bin/", "bin"), ("tests/", "test"), ("examples/", "example"), ("benches/", "bench")):
+                for p in sorted(files):
+                    if p.startswith(base + folder) and p.endswith(".rs"):
+                        inside = p[len(base + folder):].split("/")
+                        if len(inside) == 1 or (len(inside) == 2 and inside[1] == "main.rs"):
+                            add(kind, p[len(base):])
+            yield from found
+
+    def _load(self):
+        self.rev.load([e[2] for p, e in self.rev.tree.items() if p.endswith((".rs", "Cargo.toml")) and e[1] == "blob"])
+        for crate, root, lib in list(self.targets()):
+            module = Module(crate, (), root, ())
+            self.modules[(crate, ())] = module
+            if lib:
+                self.crates[lib] = module
+            self._module(module, root, os.path.dirname(root), None)
+
+    def _module(self, module, file, dir_, body):
+        try:
+            if body is None:
+                self.reached.add(file)
+                items, inner, comments, toks = self.parsed_file(file)
+                if file not in self.comments:
+                    self.comments[file] = comments
+                    self.strings.update(t.s for t in toks if t.k == "str")
+            else:
+                items, inner = parse_items(body.kids, file)
+            module.ctx = module.ctx + tuple(attr_text(a) for a in inner)
+            for p in items:
+                self._item(module, p, file, dir_, body is not None)
+        except Refuse as e:
+            if str(e) not in self.errors:
+                self.errors.append(str(e))
+        except (IndexError, AttributeError) as e:
+            self.errors.append(f"{file}: cannot read this Rust ({type(e).__name__})")
+
+    def _item(self, module, p, file, dir_, inline):
+        cfg = tuple(attr_text(a) for a in p.attrs if a[0].k != "doc")
+        if p.kind == "use":
+            i = next(k for k, t in enumerate(p.nodes) if is_id(t, "use"))
+            leaves = []
+            use_tree(p.nodes[i + 1:-1], [], leaves)
+            if not any("cfg ( test )" in c for c in module.ctx + cfg):
+                self.use_lines.extend((file, p.line, alias, "::".join(segs)) for alias, segs in leaves)
+            for alias, segs in leaves:
+                if alias == "*":
+                    module.globs.append((tuple(segs), p.vis, cfg))
+                else:
+                    module.uses.append((alias, tuple(segs), p.vis, cfg))
+            return
+        if p.kind == "mod":
+            self._mod(module, p, file, dir_, inline, cfg)
+            return
+        if p.kind == "impl":
+            head = p.nodes[: next(k for k, n in enumerate(p.nodes) if n is p.body)]
+            words = flat(head, [])
+            depth, trait = 0, False
+            for k, t in enumerate(words):
+                if t.s == "<":
+                    depth += 1
+                elif t.s == ">":
+                    depth -= 1
+                elif depth == 0 and is_id(t, "for") and not (k + 1 < len(words) and words[k + 1].s == "<"):
+                    trait = True
+                elif depth == 0 and is_id(t, "where"):
+                    break
+            if not trait:
+                members, inner = parse_items(p.body.kids, file)
+                # An inherent impl is compared member by member, so that it may be split.
+                if members and not inner and all(m.kind in ("fn", "const", "type") for m in members):
+                    ctx = module.ctx + tuple(attr_text(a) for a in p.attrs)
+                    for m in members:
+                        self._add(module, m, words, ctx)
+                    return
+        self._add(module, p, None, cfg)
+
+    def _mod(self, module, p, file, dir_, inline, cfg):
+        path_attr = None
+        ctx = list(module.ctx)
+        for a in p.attrs:
+            if a[0].k == "doc":
+                continue
+            text = attr_text(a)
+            m = re.match(r'# \[ path = "(.*)" \]$', text)
+            if m:
+                path_attr = m.group(1)
+            else:
+                ctx.append(text)
+        child = Module(module.crate, module.path + (p.name,), file, tuple(ctx), module)
+        module.children[p.name].append((cfg, p.vis, child))
+        while (module.crate, child.path) in self.modules:
+            child.path = child.path + ("'",)
+        self.modules[(module.crate, child.path)] = child
+        if p.body is not None:
+            sub = os.path.join(dir_, path_attr or p.name)
+            self._module(child, file, sub, p.body)
+            return
+        stem = os.path.basename(file)
+        # A crate root, and a file reached by `#[path]`, hold their submodules beside them.
+        owner = stem in ("mod.rs", "lib.rs", "main.rs") or module.parent is None or module.by_path
+        if path_attr:
+            base = dir_ if inline else os.path.dirname(file)
+            found = [os.path.normpath(os.path.join(base, path_attr))]
+        else:
+            here = dir_ if (owner or inline) else os.path.join(dir_, stem[:-3])
+            found = [os.path.normpath(os.path.join(here, p.name + ".rs")),
+                     os.path.normpath(os.path.join(here, p.name, "mod.rs"))]
+        found = [f for f in found if f in self.rev.tree]
+        if len(found) != 1:
+            self.errors.append(f"{file}:{p.line}: the file of `mod {p.name}` is not found, or found twice")
+            return
+        child.file = found[0]
+        child.by_path = path_attr is not None
+        self._module(child, found[0], os.path.dirname(found[0]), None)
+
+    def _add(self, module, p, impl, ctx):
+        nodes = [t for a in p.attrs for t in a] + p.nodes
+        toks, marks = split_vis(nodes)
+        if p.vis:
+            marks.insert(0, (sum(len(flat(a, [])) for a in p.attrs), p.vis))
+        item = Item(p, module, module.ctx if impl is None else ctx, impl, toks, marks)
+        self.items.append(item)
+        if impl is None and p.kind not in ("impl", "macro_call", "extern_block"):
+            if p.kind == "macro_rules":
+                self.macros[p.name].append(item)
+            else:
+                module.items[p.name].append(item)
+
+    # --- names ---------------------------------------------------------------
+
+    def visible(self, vis, owner, asker):
+        """May `asker` see what `owner` declared with `vis`?"""
+        if vis == "pub":
+            return True
+        if owner.crate != asker.crate:
+            return False
+        if vis == "pub(crate)" or vis.startswith("pub(in"):
+            return True
+        anchor = owner.path[:-1] if vis == "pub(super)" else owner.path
+        return asker.path[: len(anchor)] == anchor
+
+    def lookup(self, module, name, asker, seen):
+        """What `name` is in `module`: a set of (cfg, target)."""
+        key = (module.crate, module.path, name, asker.crate, asker.path)
+        if key in seen:
+            return set()
+        seen = seen | {key}
+        out = set()
+        for item in module.items.get(name, []):
+            if self.visible(item.vis, module, asker):
+                out.add((item.ctx[len(module.ctx):], ("item", item)))
+        for cfg, vis, child in module.children.get(name, []):
+            if self.visible(vis, module, asker):
+                out.add((cfg, ("mod", child)))
+        for alias, segs, vis, cfg in module.uses:
+            if alias == name and self.visible(vis, module, asker):
+                if segs == (name,) and not out:
+                    out.add((cfg, ("ext", segs)))
+                    continue
+                for c2, target in self.path_from(module, segs, seen, skip=name if segs[0] == name else None):
+                    out.add((cfg + c2, target))
+        if not out:
+            for segs, vis, cfg in module.globs:
+                if not self.visible(vis, module, asker):
+                    continue
+                for _, target in self.path_from(module, segs, seen):
+                    if target[0] == "mod":
+                        for c2, t2 in self.lookup(target[1], name, module, seen):
+                            out.add((cfg + c2, t2))
+        return out
+
+    def names_in(self, module, asker, seen):
+        """Every name a glob of `module` could bring to `asker`; "*path" for an outside glob within."""
+        seen.add((module.crate, module.path))
+        names = set(module.items) | set(module.children) | {u[0] for u in module.uses}
+        for segs, vis, _ in module.globs:
+            if not self.visible(vis, module, asker):
+                continue
+            for _, target in self.path_from(module, segs):
+                if target[0] != "mod":
+                    names.add("*" + "::".join(segs))
+                elif (target[1].crate, target[1].path) not in seen:
+                    names |= self.names_in(target[1], asker, seen)
+        return names
+
+    def path_from(self, module, segs, seen=frozenset(), skip=None):
+        """A path written in `module`: a set of (cfg, target)."""
+        segs = tuple(segs)
+        first, rest = segs[0], segs[1:]
+        if first == "::":
+            first, rest = rest[0], rest[1:]
+            if first not in self.crates:
+                return {((), ("ext", (first,) + rest))}
+            start = {((), ("mod", self.crates[first]))}
+        elif first == "crate":
+            start = {((), ("mod", self.modules[(module.crate, ())]))}
+        elif first == "self":
+            start = {((), ("mod", module))}
+        elif first == "super":
+            m = module.parent
+            while rest and rest[0] == "super" and m is not None:
+                m, rest = m.parent, rest[1:]
+            if m is None:
+                return {((), ("free", segs))}
+            start = {((), ("mod", m))}
+        else:
+            start = set() if first == skip else self.lookup(module, first, module, seen)
+            if not start:
+                if first in self.crates:
+                    start = {((), ("mod", self.crates[first]))}
+                elif first in self.externs:
+                    return {((), ("ext", segs))}
+                else:
+                    return {((), ("free", segs))}
+        out = set()
+        for cfg, target in self.walkable(start, rest):
+            out |= {(cfg + c, t) for c, t in self.walk(module, target, rest, seen)}
+        return out
+
+    @staticmethod
+    def walkable(found, rest):
+        """Before `::`, a function or a constant of the same name is not meant."""
+        if not rest:
+            return found
+        types = {(c, t) for c, t in found if t[0] != "item" or t[1].kind not in ("fn", "const", "static")}
+        return types or found
+
+    def walk(self, asker, target, rest, seen):
+        if not rest:
+            return {((), target)}
+        if target[0] == "mod":
+            found = self.lookup(target[1], rest[0], asker, seen)
+            if not found:
+                return {((), ("missing", target[1], rest))}
+            out = set()
+            for cfg, t in self.walkable(found, rest[1:]):
+                out |= {(cfg + c, x) for c, x in self.walk(asker, t, rest[1:], seen)}
+            return out
+        if target[0] == "item":
+            tail = target[2] if len(target) > 2 else ()
+            return {((), ("item", target[1], tail + rest))}
+        if target[0] == "missing":
+            return {((), ("missing", target[1], target[2] + rest))}
+        return {((), (target[0], target[1] + rest))}
+
+
+# --- shapes and references ---------------------------------------------------
+
+FORMAT_NAME = re.compile(r"(?<!\{)\{([^\W\d]\w*)(?=[}:$])")
+ATTR_PATH = re.compile(r'^b?r?#*"((?:::)?[^\W\d]\w*(?:::[^\W\d]\w*)*)(?:::<[^"]*>)?"#*$')
+
+
+def body_use(rev, item, toks, at, refs):
+    """A grouped or glob `use` inside an item: what each leaf, and each name of a glob, means."""
+    leaves = []
+    try:
+        use_tree(tree(toks, item.module.file), [], leaves)
+    except (Refuse, IndexError) as e:
+        item.unread.append(f"a `use` cannot be read: {e}")
+        return
+    for alias, segs in leaves:
+        written = "::".join(segs) + ("::*" if alias == "*" else " as " + alias)
+        found = rev.path_from(item.module, segs)
+        if alias == "*":
+            names = set()
+            for _, target in found:
+                if target[0] == "mod":
+                    for name in rev.names_in(target[1], item.module, set()):
+                        if name.startswith("*"):
+                            names.add((("*",), ("ext", (name,))))
+                        else:
+                            names |= {(("name:" + name,) + cfg, t)
+                                      for cfg, t in rev.lookup(target[1], name, item.module, frozenset())}
+                elif target[0] == "ext" or (target[0] == "item" and target[1].kind == "enum" and len(target) < 3):
+                    names.add((("*",), target))
+                else:
+                    item.unread.append(f"the names of `{written}` cannot be compared")
+            found = names
+        refs.append((at, written, found, False))
+
+
+def read_refs(rev, item):
+    """Fill item.shape (tokens, a path reduced to what is not module qualification)
+    and item.refs: (place in the shape, written path, what it means, macro?)."""
+    toks, module = item.toks, item.module
+    shape, refs, positions = [], [], {}
+    n, i, attr_end = len(toks), 0, -1
+
+    def resolve(segs, macro):
+        if macro and len(segs) == 1 and segs[0] in rev.macros:
+            same = [m for m in rev.macros[segs[0]] if m.module.crate == module.crate] or rev.macros[segs[0]]
+            return {((), ("item", m)) for m in same}
+        return rev.path_from(module, segs)
+
+    while i < n:
+        t = toks[i]
+        positions[i] = len(shape)
+        if t.s == "#" and i + 1 < n and toks[i + 1].s == "[":
+            depth, j = 0, i + 1
+            while j < n:
+                if toks[j].k == "punct":
+                    depth += {"[": 1, "]": -1}.get(toks[j].s, 0)
+                if depth == 0:
+                    break
+                j += 1
+            attr_end = j
+        prev = toks[i - 1] if i else None
+        if t.k == "id" and t.s == "use" and i + 1 < n and toks[i + 1].s != "<":
+            end = next((j for j in range(i + 1, n) if toks[j].k == "punct" and toks[j].s == ";"), n)
+            if any(x.k == "punct" and x.s in ("{", "*") for x in toks[i + 1:end]):
+                body_use(rev, item, toks[i + 1:end], len(shape), refs)
+                for j in range(i, end):
+                    positions[j] = len(shape)
+                    shape.append(toks[j].s)
+                i = end
+                continue
+        leading = (t.k == "punct" and t.s == "::" and i + 1 < n and toks[i + 1].k == "id"
+                   and (prev is None or (prev.k != "id" and prev.s not in (">",))))
+        if (t.k == "id" and not (prev is not None and prev.s == ".")) or leading:
+            if t.k == "id" and prev is not None and prev.s == "::":
+                shape.append(t.s)
+                i += 1
+                continue
+            segs, j = [], i
+            if leading:
+                segs, j = ["::"], i + 1
+            segs.append(toks[j].s)
+            j += 1
+            while j + 1 < n and toks[j].s == "::" and toks[j + 1].k == "id":
+                segs.append(toks[j + 1].s)
+                j += 2
+            macro = j < n and toks[j].k == "punct" and toks[j].s == "!"
+            declared = len(segs) == 1 and prev is not None and prev.k == "id" and prev.s in (
+                "fn", "struct", "enum", "trait", "mod", "type", "static", "union", "const")
+            # `name:` is a field or a binding, unless a constant bears the name: `json!({ KEY: 1 })`.
+            field = len(segs) == 1 and j < n and toks[j].s == ":" and not any(
+                tg[0] == "item" and tg[1].kind in ("const", "static") for _, tg in resolve(segs, False))
+            keyword = len(segs) == 1 and segs[0] in KEYWORDS
+            if declared or field or keyword or segs[0] == "Self":
+                shape.append(" ".join(segs))
+                i = j
+                continue
+            found = resolve(segs, macro)
+            refs.append((len(shape), "::".join(segs), found, macro))
+            # The module part of a path into this repository may differ; nothing else.
+            tails = set()
+            for _, target in found:
+                if target[0] == "item" and segs[0] != "::":
+                    rest = len(target[2]) if len(target) > 2 else 0
+                    tails.add("::".join(segs[max(0, len(segs) - rest - 1):]))
+                elif target[0] == "mod":
+                    tails.add(segs[-1])
+                else:
+                    tails.add("::".join(segs))
+            shape.append("P " + (tails.pop() if len(tails) == 1 else "::".join(segs)))
+            i = j
+            continue
+        if t.k == "str":
+            m = ATTR_PATH.match(t.s) if i <= attr_end else None
+            if m:
+                segs = m.group(1).split("::")
+                if segs[0] == "":
+                    segs = ["::"] + segs[1:]
+                refs.append((len(shape), "::".join(segs), resolve(segs, False), False))
+            for name in FORMAT_NAME.findall(t.s):
+                if name not in KEYWORDS:
+                    refs.append((len(shape), name, resolve([name], False), False))
+        shape.append(t.s)
+        i += 1
+    item.refs = refs
+    item.shape = tuple(shape)
+    item.vis_at = [(positions.get(p, -1), v) for p, v in item.vis_marks]
+
+
+def prepare(rev):
+    """Read every item and, once per `impl`, the header its members stand in."""
+    headers = {}
+    for item in rev.items:
+        read_refs(rev, item)
+        if item.impl_header is None:
+            continue
+        key = (id(item.impl_header), id(item.module))
+        if key not in headers:
+            ghost = Item(Parsed("impl", "", [], "", [], None, item.line), item.module, (), None, item.impl_header, [])
+            read_refs(rev, ghost)
+            headers[key] = (ghost.shape, ghost.refs)
+        item.head_shape, item.head_refs = headers[key]
+
+
+# --- comparing ---------------------------------------------------------------
+
+def key_of(item):
+    return (item.kind, item.name if item.kind != "impl" else "", item.ctx, item.head_shape, item.shape)
+
+
+def match(base, head, reasons):
+    groups = collections.defaultdict(lambda: ([], []))
+    for side, rev in enumerate((base, head)):
+        for item in rev.items:
+            groups[key_of(item)][side].append(item)
+    nearness = (
+        lambda a, b: (a.module.crate, a.module.path, a.module.file) == (b.module.crate, b.module.path, b.module.file),
+        lambda a, b: (a.module.crate, a.module.path) == (b.module.crate, b.module.path),
+        lambda a, b: a.module.file == b.module.file,
+        lambda a, b: a.module.crate == b.module.crate,
+        lambda a, b: True,
+    )
+    pairs, gone, new = [], [], []
+    for olds, news in groups.values():
+        olds, news = list(olds), list(news)
+        for same in nearness:
+            for a in list(olds):
+                for b in news:
+                    if same(a, b):
+                        pairs.append((a, b))
+                        olds.remove(a)
+                        news.remove(b)
+                        break
+        gone += olds
+        new += news
+    for a, b in pairs:
+        a.match, b.match = b, a
+    by_name = collections.defaultdict(list)
+    for b in new:
+        by_name[(b.kind, b.name)].append(b)
+    for a in gone:
+        others = by_name.get((a.kind, a.name))
+        if not others:
+            reasons.append(f"gone: {a.label()} is nowhere in HEAD unchanged" + (" (a test)" if a.is_test() else ""))
+            continue
+        b = others.pop(0)
+        what = ("its attributes or those around it" if a.ctx != b.ctx
+                else "its impl" if a.head_shape != b.head_shape else "its tokens")
+        detail = ""
+        if a.shape != b.shape:
+            at = next((k for k, (p, q) in enumerate(zip(a.shape, b.shape)) if p != q), min(len(a.shape), len(b.shape)))
+            was, is_ = (" ".join(s[max(0, at - 3):at + 5])[:120] for s in (a.shape, b.shape))
+            detail = f" (`{was}` became `{is_}`)"
+        reasons.append(f"changed: {a.label()} -> {b.where()}: {what} differ{detail}")
+        if a.is_test():
+            reasons.append(f"an existing test changed or lost its expectation: {a.label()}")
+    for rest in by_name.values():
+        for b in rest:
+            reasons.append(f"new: {b.label()} was not in BASE")
+    return pairs
+
+
+def itself(item):
+    return item
+
+
+def partner(item):
+    return item.match
+
+
+def canon(found, to_base):
+    """A resolution in words that are the same on both sides."""
+    out = set()
+    for cfg, target in found:
+        if target[0] == "item":
+            old = to_base(target[1])
+            key = id(old) if old is not None else ("unmatched", id(target[1]))
+            out.add((cfg, "item", key, tuple(target[2]) if len(target) > 2 else ()))
+        elif target[0] == "mod":
+            out.add((cfg, "mod", target[1].crate, target[1].path))
+        elif target[0] == "missing":
+            # A name a macro makes, or one this script does not see: the module it is asked of counts.
+            out.add((cfg, "missing", target[1].crate, target[1].path, target[2]))
+        else:
+            out.add((cfg, target[0], tuple(target[1])))
+    return frozenset(out)
+
+
+def describe(found):
+    words = []
+    for _, t in found:
+        if t[0] == "item":
+            words.append(t[1].label() + ("::" + "::".join(t[2]) if len(t) > 2 and t[2] else ""))
+        elif t[0] == "mod":
+            words.append(f"module {t[1].file}")
+        elif t[0] == "missing":
+            words.append("a name this script cannot find")
+        else:
+            words.append("::".join(t[1]))
+    return " or ".join(sorted(set(words))) or "nothing"
+
+
+# Code that behaves by where it stands.
+PLACE_BOUND = re.compile(
+    r"(?<!\S)(?:P )?(?:(?:include|include_str|include_bytes|include_dir|env|option_env|file|line|column|module_path|"
+    r"trace|debug|info|warn|error|event|span|trace_span|debug_span|info_span|warn_span|error_span) !"
+    r"|type_name\b|instrument\b|track_caller\b|Location\b)"
+    r"|(?<!\S)(?:P )?(?:tracing|log)::|(?<!\S)(?:tracing|log) ::|(?<!\S)# \[ path ")
+
+
+def counted_place(item):
+    """Do the guards' walks read this file? They skip tests.rs, tests/ and target/."""
+    parts = item.module.file.split("/")
+    if "src" not in parts or parts[-1] == "tests.rs" or parts[:3] == ["crates", "modules", "all"]:
+        return False
+    return not {"tests", "target"} & set(parts[parts.index("src") + 1:-1])
+
+
+def below_test_line(rev, item, cache):
+    """boundary_ratchet stops reading a file at its first `#[cfg(test)]` line."""
+    file = item.module.file
+    if file not in cache:
+        lines = rev.rev.text(file).split("\n")
+        cache[file] = next((n for n, l in enumerate(lines, 1) if l.strip().startswith("#[cfg(test)]")), None)
+    return cache[file] is not None and item.line > cache[file]
+
+
+def in_test(item):
+    return item.module.crate[1] in ("test", "bench") or any("cfg ( test )" in c for c in item.ctx) or item.is_test()
+
+
+# What moved code may call and carry when it changes crate: none of these reads its crate's folder.
+CRATE_FREE_MACROS = set("""format format_args vec write writeln assert assert_eq assert_ne debug_assert
+debug_assert_eq debug_assert_ne matches panic unreachable todo unimplemented print println eprint eprintln
+concat stringify json serde_json::json anyhow anyhow::anyhow bail anyhow::bail ensure anyhow::ensure""".split())
+CRATE_FREE_ATTRS = set("allow warn deny expect must_use inline derive doc non_exhaustive default error cfg test".split())
+CRATE_FREE_DERIVES = set("""Debug Clone Copy PartialEq Eq PartialOrd Ord Hash Default Serialize Deserialize
+serde::Serialize serde::Deserialize Error thiserror::Error""".split())
+
+
+def path_at(words, k):
+    """The path that ends at `words[k]`."""
+    path = [words[k].s]
+    while k >= 2 and words[k - 1].s == "::" and words[k - 2].k == "id":
+        k -= 2
+        path.insert(0, words[k].s)
+    return "::".join(path)
+
+
+def attributes(words):
+    """(name, [derived names]) of every attribute in a run of tokens."""
+    for i, t in enumerate(words):
+        if t.s != "#":
+            continue
+        j = i + (2 if i + 1 < len(words) and words[i + 1].s == "!" else 1)
+        if j + 1 >= len(words) or words[j].s != "[":
+            continue
+        k = j + 1
+        while k + 2 < len(words) and words[k + 1].s == "::":
+            k += 2
+        name, derived = path_at(words, k), []
+        if name == "derive":
+            m = k + 2
+            while m < len(words) and words[m].s != ")":
+                if words[m].k == "id" and words[m + 1].s != "::":
+                    derived.append(path_at(words, m))
+                m += 1
+        yield name, derived
+
+
+def not_crate_free(item):
+    """What in the item, or around it, is not on the short lists."""
+    out = []
+    words = list(item.toks)
+    for text in item.ctx:
+        words += lex(text, item.module.file)[0]
+    for name, derived in attributes(words):
+        if name not in CRATE_FREE_ATTRS:
+            out.append(f"#[{name}]")
+        out.extend(f"derive({d})" for d in derived if d not in CRATE_FREE_DERIVES)
+    for i, t in enumerate(words):
+        if (t.s == "!" and 0 < i < len(words) - 1 and words[i - 1].k == "id" and words[i - 1].s not in KEYWORDS
+                and words[i + 1].s in ("(", "[", "{")):
+            path = path_at(words, i - 1)
+            if path not in CRATE_FREE_MACROS:
+                out.append(path + "!")
+    return out
+
+
+def library(rev, folder, lib, cache):
+    """What `lib` is for the package in `folder`: package, versions, features. None if it cannot be told."""
+    def toml(path):
+        if path not in cache:
+            cache[path] = tomllib.loads(rev.rev.text(path)) if path in rev.rev.tree else {}
+        return cache[path]
+
+    own = toml(folder + "/Cargo.toml")
+    deps = own.get("dependencies", {})
+    key = next((k for k in deps if k.replace("-", "_") == lib), None)
+    if key is None:
+        return None
+    specs = [deps[key] if isinstance(deps[key], dict) else {"version": deps[key]}]
+    if specs[0].get("workspace"):
+        shared = toml("Cargo.toml").get("workspace", {}).get("dependencies", {}).get(key)
+        if shared is None:
+            return None
+        specs.append(shared if isinstance(shared, dict) else {"version": shared})
+    said = {}
+    for spec in reversed(specs):
+        said.update({k: v for k, v in spec.items() if k not in ("features", "workspace", "optional")})
+    features = sorted({f for spec in specs for f in spec.get("features", [])})
+    package = said.get("package", key)
+    locked = None
+    lock = toml("Cargo.lock").get("package", [])
+    for entry in lock:
+        if entry.get("name") == own.get("package", {}).get("name"):
+            for dep in entry.get("dependencies", []):
+                words = dep.split()
+                if words[0] == package:
+                    versions = [p["version"] for p in lock if p["name"] == package]
+                    locked = words[1] if len(words) > 1 else (versions[0] if len(versions) == 1 else None)
+    if lock and locked is None and "path" not in said:
+        return None
+    return (package, locked, tuple(features), repr(sorted(said.items())))
+
+
+RANK = {"": 0, "pub(self)": 0, "pub(super)": 1, "pub(crate)": 3, "pub": 4}
+
+
+def rank(vis):
+    return RANK.get(vis, 2)
+
+
+def widened(base, head, pairs, moved, reasons, notes):
+    """Every visibility that grew is printed; NOT where no moved code accounts for it."""
+    carried = [b for a, b in pairs if moved[id(a)]]
+    aimed = {id(t[1]) for i in carried for _, _, found, _ in i.refs + i.head_refs for _, t in found if t[0] == "item"}
+    written = {t.s for i in carried for t in i.toks if t.k == "id"}
+    holding = {(i.module.crate, i.module.path[:k]) for i in carried for k in range(len(i.module.path) + 1)}
+    for i in (t[1] for c in carried for _, _, found, _ in c.refs for _, t in found if t[0] == "item"):
+        holding |= {(i.module.crate, i.module.path[:k]) for k in range(len(i.module.path) + 1)}
+
+    def show(what, was, now, accounted):
+        notes.append(f"wider visibility: {what}: {was or 'private'} -> {now}")
+        if not accounted:
+            reasons.append(f"wider visibility that no moved code accounts for: {what}: {was or 'private'} -> {now}")
+
+    for a, b in pairs:
+        if b.impl_header is None:
+            used = moved[id(a)] or id(b) in aimed
+        else:  # a member of an impl: its name alone accounts for nothing
+            used = moved[id(a)] or any(
+                t[0] == "item" and t[1].kind in ("struct", "enum", "union") and moved.get(id(t[1]))
+                for _, _, found, _ in b.head_refs for _, t in found)
+        before, after = dict(a.vis_at), dict(b.vis_at)
+        own = next((p for p, v in b.vis_at if v == b.vis), None) if b.vis else None
+        if rank(b.vis) > rank(a.vis):
+            show(b.label(), a.vis, b.vis, used)
+        for p, v in sorted(after.items()):
+            if p != own and rank(v) > rank(before.get(p, "")):
+                name = b.shape[p] if 0 <= p < len(b.shape) else "?"
+                show(f"`{name}` in {b.label()}", before.get(p, ""), v, moved[id(a)] or name in written)
+
+    def mods(rev):
+        return {(m.crate, child.path): vis for m in rev.modules.values()
+                for kids in m.children.values() for _, vis, child in kids}
+
+    old, new = mods(base), mods(head)
+
+    def reach(table, item):
+        """How far the item can be named: its own visibility and that of every `mod` above it."""
+        path = item.module.path
+        return min([rank(item.vis)] + [rank(table[(item.module.crate, path[:k])]) for k in range(1, len(path) + 1)])
+
+    words = {0: "private", 1: "pub(super)", 2: "pub(in ..)", 3: "pub(crate)", 4: "pub"}
+    for a, b in pairs:
+        if moved[id(a)] and reach(new, b) > reach(old, a):
+            notes.append(f"wider reach: {b.label()}: {words[reach(old, a)]} -> {words[reach(new, b)]}")
+
+    for key, vis in sorted(new.items()):
+        if key in old and rank(vis) > rank(old[key]):
+            show(f"mod {'::'.join(key[1])} of {key[0][2]}", old[key], vis, key in holding)
+
+    def uses(rev):
+        return {(m.crate, m.path, alias): (vis, segs, m) for m in rev.modules.values()
+                for alias, segs, vis, _ in m.uses}
+
+    old = uses(base)
+    for key, (vis, segs, module) in sorted(uses(head).items()):
+        was = old[key][0] if key in old else ""
+        if rank(vis) > rank(was):
+            moves = any(t[0] == "item" and t[1].match is not None and moved.get(id(t[1]))
+                        for _, t in head.path_from(module, segs))
+            show(f"use {'::'.join(segs)} in {module.file}", was, vis, moves or key[2] in written)
+
+
+def new_uses(base, head, pairs, moved, say):
+    """A `use` or `pub use` that BASE's module did not have is for something that moved, or for
+    code that moved into the file and needs it."""
+    def said(rev, module, mapper):
+        out = {}
+        for alias, segs, _, cfg in module.uses:
+            found = rev.path_from(module, segs, skip=alias if segs[0] == alias else None)
+            out[(alias, canon(found, mapper), cfg)] = (alias, segs, found)
+        for segs, vis, cfg in module.globs:
+            found = rev.path_from(module, segs)
+            out[("*" + vis, canon(found, mapper), cfg)] = ("*", segs, found)
+        return out
+
+    arrived = [(a, b) for a, b in pairs if moved[id(a)]]
+    holding = {(b.module.crate, b.module.path[:k]) for _, b in arrived for k in range(len(b.module.path) + 1)}
+    had_modules = set(base.modules)
+    old = {key: said(base, m, itself) for key, m in base.modules.items()}
+    for key, module in head.modules.items():
+        here = [(a, b) for a, b in arrived if b.module.file == module.file]
+        wanted = {path.split("::")[0] for _, b in here for _, path, _, _ in b.refs + b.head_refs}
+        carried = {(k[0], k[1]) for a, _ in here for k in old[(a.module.crate, a.module.path)]}
+        for now, (alias, segs, found) in said(head, module, partner).items():
+            if now in old.get(key, {}):
+                continue
+            named = any(
+                (t[0] == "item" and t[1].match is not None and moved.get(id(t[1])))
+                or (t[0] == "mod" and (t[1].crate, t[1].path) in holding
+                    and (alias != "*" or (t[1].crate, t[1].path) not in had_modules))
+                for _, t in found)
+            if not named and alias not in wanted and (now[0], now[1]) not in carried:
+                say(f"a `use` is new or different, and neither what it names nor code that needs it moved: "
+                    f"{module.file}: {'::'.join(segs)}{'::*' if alias == '*' else ''}")
+
+
+def gone_uses(base, head, pairs, moved, say):
+    """A `use` that BASE's module had and HEAD's has not was for something that moved, or for
+    code that left the file."""
+    def said(rev, module, mapper):
+        out = {}
+        for alias, segs, _, cfg in module.uses:
+            found = rev.path_from(module, segs, skip=alias if segs[0] == alias else None)
+            out[(alias, canon(found, mapper), cfg)] = (alias, segs, found)
+        for segs, vis, cfg in module.globs:
+            found = rev.path_from(module, segs)
+            out[("*" + vis, canon(found, mapper), cfg)] = ("*", segs, found)
+        return out
+
+    left = [a for a, _ in pairs if moved[id(a)]]
+    emptied = {(a.module.crate, a.module.path[:k]) for a in left for k in range(len(a.module.path) + 1)}
+    for key, module in base.modules.items():
+        here = [a for a in left if a.module.file == module.file]
+        wanted = {path.split("::")[0] for a in here for _, path, _, _ in a.refs + a.head_refs}
+        written = {path.split("::")[0] for i in base.items if i.module is module
+                   for _, path, _, _ in i.refs + i.head_refs}
+        # an import whose name nothing writes is there for its methods
+        calls = any(re.search(r"(?<!\S)(?:\.|::) \w+|(?<!\S)(?:P )?(?:write|writeln) !", " ".join(a.shape))
+                    or any("::" in path for _, path, _, _ in a.refs) for a in here)
+        now = said(head, head.modules[key], partner) if key in head.modules else {}
+        for was, (alias, segs, found) in said(base, module, itself).items():
+            if was in now:
+                continue
+            named = any(
+                (t[0] == "item" and moved.get(id(t[1]))) or (t[0] == "mod" and (t[1].crate, t[1].path) in emptied)
+                for _, t in found)
+            if not named and alias not in wanted and not (alias not in written and calls):
+                say(f"a `use` is gone, and neither what it named moved nor code that used it left the file: "
+                    f"{module.file}: {'::'.join(segs)}{'::*' if alias == '*' else ''}")
+
+
+def has_stored_shape(item):
+    """A type that is written to, or read from, a row or a message."""
+    shaped = {"Serialize", "Deserialize", "FromRow", "Encode", "Decode", "Type"}
+    if item.kind == "impl" and shaped & set(item.name.split()):
+        return True
+    return any(name in ("serde", "sqlx") or shaped & {d.split("::")[-1] for d in derived}
+               for name, derived in attributes(item.toks))
+
+
+def check_pairs(base, head, pairs, reasons, notes=None):
+    moved = {}
+    for a, b in pairs:
+        moved[id(a)] = moved[id(b)] = (a.module.crate, a.module.path) != (b.module.crate, b.module.path)
+    said = set()
+    base_lines, head_lines = {}, {}
+
+    def say(text):
+        if text not in said:
+            said.add(text)
+            reasons.append(text)
+
+    def method_imports(rev):
+        """Imports whose name no item of the module writes: they can only be there for their methods."""
+        written = collections.defaultdict(set)
+        for item in rev.items:
+            for _, path, _, _ in item.refs + item.head_refs:
+                written[id(item.module)].add(path.split("::")[0])
+        only = {id(m): [segs for alias, segs, _, _ in m.uses if alias not in written[id(m)] and alias not in m.items]
+                for m in rev.modules.values()}
+        return only, written
+
+    (base_only, _), (head_only, head_written) = method_imports(base), method_imports(head)
+    glob_cache = {}
+
+    def methods(rev):
+        return [(i, set(re.findall(r"\bfn (\w+)", " ".join(i.shape)))) for i in rev.items if i.kind == "trait"]
+
+    head_traits = methods(head)
+    base_traits = methods(base)
+    reach = {}
+
+    def traits_in(rev, module):
+        """The repository's traits in scope of `module`: declared beside, imported or globbed."""
+        key = (id(rev), id(module))
+        if key not in reach:
+            found = {t for items in module.items.values() for t in items if t.kind == "trait"}
+            for _, segs, _, _ in module.uses:
+                found |= {t[1] for _, t in rev.path_from(module, segs) if t[0] == "item" and t[1].kind == "trait"}
+            for segs, _, _ in module.globs:
+                for _, t in rev.path_from(module, segs):
+                    if t[0] == "mod":
+                        names = set(t[1].items) | {u[0] for u in t[1].uses}
+                        for name in names:
+                            found |= {x[1] for _, x in rev.lookup(t[1], name, module, frozenset())
+                                      if x[0] == "item" and x[1].kind == "trait"}
+            reach[key] = found
+        return reach[key]
+
+    base_tomls, head_tomls = {}, {}
+
+    def libraries(a, b):
+        """Outside libraries that code on either side names, or imports for their methods."""
+        found = {t[1][0] for _, _, refs, _ in a.refs + a.head_refs + b.refs + b.head_refs
+                 for _, t in refs if t[0] == "ext"}
+        for rev, module, only in ((base, a.module, base_only), (head, b.module, head_only)):
+            for segs in only[id(module)]:
+                found |= {t[1][0] for _, t in rev.path_from(module, segs) if t[0] == "ext"}
+        return sorted(found - {"std", "core", "alloc", "proc_macro", "test"})
+
+    def through_globs(rev, module, asker, seen):
+        """Outside paths that a glob of an own module brings along."""
+        found = []
+        for segs, vis, _ in module.globs:
+            for _, t in rev.path_from(module, segs):
+                if t[0] == "mod" and (module is asker or rev.visible(vis, module, asker)) and id(t[1]) not in seen:
+                    seen.add(id(t[1]))
+                    for alias, path, use_vis, _ in t[1].uses:
+                        if rev.visible(use_vis, t[1], asker) and (rev is base or alias not in head_written[id(t[1])]):
+                            found += [(t[1], path) for _, x in rev.path_from(t[1], path) if x[0] == "ext"]
+                    found += [(t[1], s) for s, v, _ in t[1].globs if rev.visible(v, t[1], asker)
+                              and not any(x[0] == "mod" for _, x in rev.path_from(t[1], s))]
+                    found += through_globs(rev, t[1], asker, seen)
+        return found
+
+    def brought(rev, module):
+        key = (id(rev), id(module))
+        if key not in glob_cache:
+            glob_cache[key] = through_globs(rev, module, module, set())
+        return glob_cache[key]
+
+    def outside_traits(rev, module):
+        """Imports from outside that can be traits: by their form, a capital and then small letters, or `_`."""
+        found = set()
+        for owner, uses in [(module, [(alias, segs) for alias, segs, _, _ in module.uses])] + [
+                (m, [(s[-1], s)]) for m, s in brought(rev, module)]:
+            for alias, segs in uses:
+                for _, t in rev.path_from(owner, segs):
+                    if t[0] == "ext" and (alias == "_" or (alias[0].isupper() and not alias.isupper())):
+                        found.add((alias, "::".join(t[1])))
+        return found
+
+    cache = {}
+
+    def meaning(rev, module, segs, mapper):
+        key = (id(rev), id(module), segs)
+        if key not in cache:
+            cache[key] = canon(rev.path_from(module, segs), mapper)
+        return cache[key]
+
+    def outside_globs(rev, module, mapper):
+        return {meaning(rev, module, s, mapper) for s, _, _ in module.globs
+                if not any(t[0] == "mod" for _, t in rev.path_from(module, s))}
+
+    def imports(rev, module, mapper):
+        return {(alias, meaning(rev, module, segs, mapper)) for alias, segs, _, _ in module.uses}
+
+    for a, b in pairs:
+        is_moved = moved[id(a)]
+        for text in a.unread + b.unread:
+            say(f"{text} (in {b.label()})")
+        for old_refs, new_refs in ((a.refs, b.refs), (a.head_refs, b.head_refs)):
+            if [r[0] for r in old_refs] != [r[0] for r in new_refs]:
+                say(f"the names in {a.label()} cannot be lined up with those in {b.where()}")
+                continue
+            for (_, was, old, _), (_, is_, new, _) in zip(old_refs, new_refs):
+                if canon(old, itself) != canon(new, partner):
+                    say(f"a name means another thing: `{is_}` in {b.label()} was {describe(old)}, is {describe(new)}")
+                elif any(t[0] == "missing" for _, t in old | new) and (is_moved or was != is_):
+                    say(f"a name cannot be resolved: `{is_}` in {b.label()}")
+                if was != is_:
+                    targets = [t[1] for _, t in new if t[0] == "item"]
+                    if not is_moved and not any(moved.get(id(t)) for t in targets):
+                        say(f"a path is written differently though nothing it joins has moved: `{was}` -> `{is_}` in {b.label()}")
+        # Visibility may change, except that a method or field of the kernel may not become
+        # public: a module reaches those through any value it is handed.
+        before = dict(a.vis_at)
+        for k, (p, v) in enumerate(b.vis_at):
+            own = k == 0 and b.vis and b.impl_header is None
+            if v == "pub" and before.get(p) != v and b.module.crate[0] == "crates/core" and not own:
+                say(f"a method or field of the kernel became public: {b.label()}")
+        text = " ".join(b.shape)
+        # names reached after a dot, and after `::`
+        called = set(re.findall(r"(?<!\S)\. (\w+) (?=\(|::)", text)) | set(re.findall(r"(?<!\S):: (\w+)", text))
+        called |= {path.split("::")[-1] for _, path, _, _ in b.refs if "::" in path}
+        if called:
+            had = [meaning(base, a.module, s, itself) for s in base_only[id(a.module)]]
+            for segs in head_only[id(b.module)]:
+                if meaning(head, b.module, segs, partner) not in had:
+                    say(f"an import that can change which method is called now applies: `{'::'.join(segs)}` over {b.label()}")
+            for t, names in head_traits:
+                if called & names and t in traits_in(head, b.module):
+                    if t.match is None or t.match not in traits_in(base, a.module):
+                        say(f"a trait that declares a method {b.label()} calls is in scope and was not: {t.label()}")
+        if called or re.search(r"(?<!\S)(?:P )?(?:write|writeln) !", text):
+            had = {meaning(base, m, s, itself) for m, s in brought(base, a.module)}
+            had |= {meaning(base, a.module, s, itself) for _, s, _, _ in a.module.uses}
+            for m, s in brought(head, b.module):
+                if meaning(head, m, s, partner) not in had:
+                    say(f"an outside import reached through a glob now applies: `{'::'.join(s)}` over {b.label()}")
+        if is_moved and called and a.kind in ("fn", "impl", "static", "const"):
+            differ = outside_traits(base, a.module) ^ outside_traits(head, b.module)
+            if differ:
+                what = ", ".join(sorted({path for _, path in differ}))
+                if a.module.crate != b.module.crate:
+                    say(f"code that changed crate calls by name, and the two files import different outside traits or types: {b.label()}: {what}")
+                elif notes is not None:
+                    notes.append(f"outside imports differ between the two files of {b.label()}: {what}")
+        for t, names in base_traits:
+            if called & names and t in traits_in(base, a.module):
+                if t.match is None or t.match not in traits_in(head, b.module):
+                    say(f"a trait that declares a method {b.label()} calls was in scope and is not: {t.label()}")
+        if outside_globs(base, a.module, itself) != outside_globs(head, b.module, partner):
+            say(f"the outside glob imports around {b.label()} are not those it had")
+        local_macro = any(macro and any(t[0] == "item" and t[1].kind == "macro_rules" for _, t in found)
+                          for _, _, found, macro in b.refs)
+        if local_macro or b.kind == "macro_rules":
+            if is_moved or imports(base, a.module, itself) != imports(head, b.module, partner):
+                say(f"{b.label()} is or calls a macro of this repository and its place or imports changed: what it expands to is not read")
+        if is_moved:
+            if any("cfg" in c and c != "# [ cfg ( test ) ]" for c in a.ctx + b.ctx) or re.search(
+                    r"\bcfg(?:_attr)?\b(?! \( test \))|feature =", text):
+                say(f"moved code is under `cfg`: {a.label()} -> {b.where()}")
+            if has_stored_shape(b):
+                say(f"moved code has a stored or wire shape: {a.label()} -> {b.where()}")
+            if PLACE_BOUND.search(text):
+                say(f"moved code logs, asks where it is, or includes a file: {a.label()} -> {b.where()}")
+            if a.module.crate != b.module.crate:
+                for what in not_crate_free(b):
+                    say(f"code that changed crate uses {what}, which may read its crate's folder: {b.label()}")
+                for lib in libraries(a, b):
+                    was = library(base, a.module.crate[0], lib, base_tomls)
+                    now = library(head, b.module.crate[0], lib, head_tomls)
+                    if was is None or was != now:
+                        say(f"the library `{lib}` is not the same version and features where the code now stands: {b.label()}")
+                if any("cfg" in c for c in a.ctx + b.ctx) or re.search(r"\bcfg(?:_attr)?\b|feature =", text):
+                    say(f"code under `cfg` changed crate, where a feature is another feature: {a.label()} -> {b.where()}")
+                if a.module.crate[1] != b.module.crate[1] or in_test(a):
+                    say(f"a test or a whole target changed crate or kind (CI counts and names them): {a.label()} -> {b.where()}")
+        if not in_test(a) and below_test_line(head, b, head_lines) and not below_test_line(base, a, base_lines):
+            say(f"production code moved below a `#[cfg(test)]` line, where the ratchet stops counting: {b.label()}")
+        if not in_test(a) and counted_place(a) and not counted_place(b):
+            say(f"production code moved to a place the guards do not count: {a.label()} -> {b.where()}")
+    new_uses(base, head, pairs, moved, say)
+    gone_uses(base, head, pairs, moved, say)
+    widened(base, head, pairs, moved, reasons, [] if notes is None else notes)
+    return sum(1 for a, _ in pairs if moved[id(a)])
+
+
+def macro_order(base, head, reasons):
+    """Of two macros of one name, the one written later hides the other: the definitions, and
+    what calls them, keep their order."""
+    def order(rev, name):
+        return [i for i in rev.items if (i.kind == "macro_rules" and i.name == name) or any(
+            macro and any(t[0] == "item" and t[1].kind == "macro_rules" and t[1].name == name for _, t in found)
+            for _, _, found, macro in i.refs)]
+
+    for name in sorted(set(base.macros) | set(head.macros)):
+        if max(len(base.macros.get(name, [])), len(head.macros.get(name, []))) > 1:
+            if [id(i) for i in order(base, name)] != [id(i.match) for i in order(head, name)]:
+                reasons.append(f"the order of the macros named `{name}`, or of what calls them, changed")
+
+
+def empty_modules(base, head, reasons):
+    """A `mod` whose attributes changed although it holds nothing that was compared."""
+    def table(rev):
+        full = {id(i.module) for i in rev.items}
+        return collections.Counter((name, cfg) for m in rev.modules.values() for name, kids in m.children.items()
+                                   for cfg, _, child in kids if cfg and id(child) not in full)
+    a, b = table(base), table(head)
+    for name, _ in (b - a) + (a - b):
+        reasons.append(f"the attributes of an empty `mod {name}` changed")
+
+
+# --- the lists ---------------------------------------------------------------
+
+def exports(rev, reasons):
+    """name under core::sdk -> the item, module or outside path it stands for."""
+    core = next((m for m in rev.crates.values() if m.crate[0] == "crates/core"), None)
+    sdk = next((c for _, _, c in core.children.get("sdk", [])), None) if core else None
+    if sdk is None:
+        raise Refuse("cannot find core::sdk")
+    out, seen = collections.defaultdict(list), set()
+
+    def members(item, name):
+        for other in rev.items:
+            if other.impl_header is None or other.vis != "pub" or other.module.crate != item.module.crate:
+                continue
+            if any(t.s == item.name for t in other.impl_header):
+                out[f"{name}::{other.name}"].append(other)
+        if item.kind in ("struct", "enum", "trait", "union"):
+            for p, v in item.vis_marks[1 if item.vis else 0:]:
+                if v == "pub" and p < len(item.toks):
+                    out[f"{name}.{item.toks[p].s if item.toks[p].k == 'id' else '#' + str(p)}"].append(item)
+
+    def target(name, found):
+        for _, t in found:
+            if t[0] == "item" and not (len(t) > 2 and t[2]):
+                out[name].append(t[1])
+                members(t[1], name)
+            elif t[0] == "mod":
+                out[name].append(t[1])
+                if (id(t[1]), name) not in seen:
+                    seen.add((id(t[1]), name))
+                    module(t[1], name + "::")
+            elif t[0] in ("ext", "free"):
+                out[name].append("::".join(t[1]))
+            else:
+                reasons.append(f"sdk: cannot resolve what `{name}` exports")
+
+    def module(m, prefix):
+        for n, items in m.items.items():
+            for item in items:
+                if item.vis == "pub":
+                    out[prefix + n].append(item)
+                    members(item, prefix + n)
+        for n, items in rev.macros.items():
+            for item in items:
+                if item.module is m:
+                    out[prefix + n + "!"].append(item)
+        for n, kids in m.children.items():
+            for _, vis, child in kids:
+                if vis == "pub":
+                    target(prefix + n, {((), ("mod", child))})
+        for alias, segs, vis, _ in m.uses:
+            if vis != "pub":
+                continue
+            if segs == (alias,):
+                out[prefix + alias].append(alias)
+            else:
+                target(prefix + alias, rev.path_from(m, segs, skip=alias if segs[0] == alias else None))
+        for segs, vis, _ in m.globs:
+            if vis == "pub":
+                out[prefix + "::".join(segs) + "::*"].append("::".join(segs))
+
+    module(sdk, "")
+    return out
+
+
+def ways(rev):
+    out = {}
+    for item in rev.items:
+        if item.module.crate[0] != "crates/core":
+            continue
+        if item.impl_header is not None:
+            if item.vis == "pub" and any(t.s == "ModuleBuilder" for t in item.impl_header):
+                out[item.name] = item
+        elif item.kind == "impl" and "ModuleBuilder" in item.name.split():
+            out[item.name] = item
+        elif item.kind == "struct" and item.name == "ModuleBuilder":
+            for p, v in item.vis_marks[1 if item.vis else 0:]:
+                if v == "pub":
+                    out["." + item.toks[p].s] = item
+    return out
+
+
+def compare_lists(base, head, reasons, notes):
+    old, new = exports(base, reasons), exports(head, reasons)
+    for name in sorted(set(new) - set(old)):
+        reasons.append(f"a new SDK name: {name}")
+    def stands_for(things, mapper):
+        out = set()
+        for t in things:
+            if isinstance(t, Item):
+                old_item = mapper(t)
+                out.add(("item", id(old_item) if old_item is not None else ("unmatched", id(t))))
+            elif isinstance(t, Module):
+                out.add(("mod", t.crate, t.path))
+            else:
+                out.add(("name", t))
+        return out
+
+    for name in sorted(set(new) & set(old)):
+        if stands_for(old[name], itself) != stands_for(new[name], partner):
+            reasons.append(f"an SDK name stands for another thing: {name}")
+    gone = sorted(set(old) - set(new))
+    if gone:
+        notes.append("SDK names removed: " + ", ".join(gone))
+    a, b = ways(base), ways(head)
+    for name in sorted(set(b) - set(a)):
+        reasons.append(f"a new way to register: {name}")
+    if not a:
+        reasons.append("cannot find the ways to register (ModuleBuilder)")
+    notes.append(f"SDK names {len(old)} -> {len(new)} (this script's list), ways to register {len(a)} -> {len(b)}")
+
+
+# --- files, counters, guards -------------------------------------------------
+
+CONST = re.compile(r"^((?:pub )?const [A-Z][A-Z0-9_]*: usize = )([0-9_]+)(;)$")
+
+
+def numbers_only_lower(old, new, path, reasons):
+    """Is `new` `old` with nothing changed but constants made smaller?"""
+    a, b = old.split("\n"), new.split("\n")
+    if len(a) != len(b):
+        reasons.append(f"a changed definition of a guard: {path} (lines added or removed)")
+        return False
+    ok = True
+    for x, y in zip(a, b):
+        if x == y:
+            continue
+        m, n = CONST.match(x), CONST.match(y)
+        if not (m and n and m.group(1) == n.group(1)):
+            reasons.append(f"a changed definition of a guard: {path}: `{y.strip()[:100]}`")
+            ok = False
+        elif int(n.group(2)) > int(m.group(2)):
+            reasons.append(f"a guard's number went up: {path}: {y.strip()}")
+            ok = False
+    return ok
+
+
+def ratchet(old, new, reasons):
+    down = []
+    a, b = json.loads(old), json.loads(new)
+    if set(a) != set(b) or a.get("_notes") != b.get("_notes"):
+        reasons.append(f"{RATCHET}: the leaks or their notes changed")
+    for leak in sorted(set(a) & set(b) - {"_notes"}):
+        x, y = a[leak], b[leak]
+        if not all(type(v) is int and v > 0 for v in list(x.values()) + list(y.values())):
+            reasons.append(f"{RATCHET}: {leak} holds something that is not a count")
+            continue
+        before, after = sum(x.values()), sum(y.values())
+        if after > before:
+            reasons.append(f"a guard counter went up: {leak} {before} -> {after}")
+        elif after < before:
+            down.append(f"{leak} {before} -> {after}")
+        if leak == "L2":
+            reasons.extend(f"a guard counter went up: {leak} {k}" for k in sorted(y) if y[k] > x.get(k, 0))
+    return down
+
+
+def row_of(places, path):
+    """The row of the map that holds a file of the server or the kernel, or None."""
+    parts = path.split("/")
+    if len(parts) < 4 or parts[0] != "crates" or parts[2] != "src":
+        return None
+    short = parts[1] + "/" + "/".join(parts[3:])
+    return next((r for p, r in places.items() if short == p or (p.endswith("/") and short.startswith(p))), None)
+
+
+def left_the_row(places, head_tree, items):
+    """Rows that have a fall to claim, and why others do not. `items` are BASE's."""
+    left, why = set(), {}
+    for x in items:
+        was = row_of(places, x.module.file)
+        if not was or was.startswith("Stays"):
+            continue
+        y = x.match
+        if y is None:
+            left.add(was)
+            continue
+        file = y.module.file
+        now = row_of(places, file)
+        if now == was:
+            continue
+        parts = file.split("/")
+        if now:
+            why[was] = f"{x.kind} {x.name} of it now stands in the row {now}"
+        elif parts[:2] == ["crates", "modules"] and "/".join(parts[:3] + ["module.toml"]) in head_tree and counted_place(y):
+            left.add(was)
+        else:
+            why[was] = f"{x.kind} {x.name} of it now stands in {file}, in no row and no module"
+    return left, why
+
+
+def leaves(old, new, counted, head_tree, items, reasons, notes):
+    def read(text):
+        rows, places, frame, files, listing = {}, {}, [], [], False
+        for line in text.split("\n"):
+            cells = [c.strip() for c in line.split("|")]
+            listing = listing or line == "## Files"
+            entry = re.match(r"- \*\*(.+?)\*\*(.*)$", line) if listing else None
+            if len(cells) == 7 and line.startswith("| ") and not line.startswith("| Row "):
+                rows[cells[1]] = (cells[2], cells[3], cells[4])
+                frame.append(("row", cells[1]))
+            elif entry:
+                for p in re.findall(r"`([^`]*)`", entry.group(2)):
+                    places[p] = entry.group(1)
+                files.append(line)
+            else:
+                frame.append(("text", line))
+        return rows, places, frame, files
+
+    a, pa, fa, la = read(old)
+    b, pb, fb, lb = read(new)
+    # what BASE's leaves_map counts on each tree: a row falls only where that does
+    real = {side: read(page)[0] for side, page in counted.items()}
+    left, why = left_the_row(pa, head_tree, items)
+
+    def number(side, name, k):
+        cell = real.get(side, {}).get(name, ("", "", ""))[k].replace(",", "")
+        return int(cell) if cell.isdigit() else None
+    down = []
+    if fa != fb or set(a) != set(b) or not a:
+        reasons.append(f"{LEAVES}: more than numbers changed")
+    if la != lb:
+        reasons.append(f"{LEAVES}: a row's list of files changed")
+    for name in set(a) & set(b):
+        if a[name][0] != b[name][0]:
+            reasons.append(f"{LEAVES}: where `{name}` goes changed")
+        for k, what in () if name.startswith("Stays") else ((1, "lines"), (2, "doors")):
+            x, y = a[name][k].replace(",", ""), b[name][k].replace(",", "")
+            if x.isdigit() and y.isdigit():
+                if int(y) > int(x):
+                    reasons.append(f"{LEAVES}: {name} {what} went up {x} -> {y}")
+                elif int(y) < int(x):
+                    fall = f"{name} {what} {x} -> {y}"
+                    was, now = number("base", name, k), number("head", name, k)
+                    if was is None or int(y) >= was:
+                        notes.append(f"not counted: {fall}, BASE's tree does not count more than that")
+                    elif now is None or now >= was:
+                        notes.append(f"not counted: {fall}, HEAD's tree counts no fewer")
+                    elif name in why:
+                        notes.append(f"not counted: {fall}, {why[name]}")
+                    elif name not in left:
+                        notes.append(f"not counted: {fall}, nothing of the row went to a module or is gone")
+                    else:
+                        down.append(fall)
+            elif x != y:
+                reasons.append(f"{LEAVES}: {name} {what} is not a number")
+    return down
+
+
+def check_files(base, head, rbase, rhead, reasons):
+    """Every changed file must be of a kind a move may change. -> the judges with lowered numbers."""
+    judges = {}
+    plain = ("100644", "100755")
+    for path in sorted(set(base.tree) | set(head.tree)):
+        a, b = base.tree.get(path), head.tree.get(path)
+        if a == b:
+            continue
+        if (a is not None and a[0] not in plain) or (b is not None and b[0] not in plain):
+            reasons.append(f"a symlink or submodule was added, removed or changed: {path}")
+            continue
+        if a is not None and b is not None and a[0] != b[0]:
+            reasons.append(f"a file mode changed: {path} {a[0]} -> {b[0]}")
+        if a is None and b[0] != "100644":
+            reasons.append(f"a new executable file: {path}")
+        if path == SELF:
+            reasons.append(f"the change touches this gate itself: {path}")
+        elif path in JUDGES_WITH_NUMBERS:
+            if a is None or b is None:
+                reasons.append(f"a judge was added or removed: {path}")
+            else:
+                judges[path] = numbers_only_lower(base.text(path), head.text(path), path, reasons)
+        elif path in (RATCHET, LEAVES):
+            if a is None or b is None:
+                reasons.append(f"a guard's file was added or removed: {path}")
+        elif path.endswith(".rs"):
+            if a is not None and path not in rbase.reached:
+                reasons.append(f"a changed .rs file that no target of BASE compiles: {path}")
+            if b is not None and path not in rhead.reached:
+                reasons.append(f"a .rs file that no target of HEAD compiles: {path}")
+            if path in FIXED or path.startswith(("crates/core/tests/support/", "scripts/")):
+                reasons.append(f"a judge or the stored-shapes switch changed: {path}")
+            elif path.endswith("build.rs"):
+                reasons.append(f"a build script changed: {path}")
+        else:
+            stored = re.search(r"migrations/|names\.txt|shapes|fixtures|golden|\.sql$", path)
+            what = "a stored name or shape" if stored else "not Rust, so not compared"
+            reasons.append(f"a file outside what a move may change ({what}): {path}")
+    return judges
+
+
+def bare(line):
+    """A line without indentation, visibility and the module part of its paths."""
+    line = re.sub(r"\bpub(\([a-z: ]+\))?\s+", "", line.strip())
+    return re.sub(r"(?:\b(?:crate|self|super|karb_\w+)::)(?:[a-z_0-9]+::)*", "", line)
+
+
+def registration_blocks(rev):
+    """The code between `// registration: start` and `end`, by file, module paths set aside."""
+    out = {}
+    for path in sorted(rev.comments):
+        lines = [x.strip() for x in rev.rev.text(path).split("\n")]
+        marks = [n for n, x in enumerate(lines) if x.startswith("// registration:")]
+        if marks:
+            out[path] = [(lines[n], [bare(x) for x in lines[n + 1:m]]) for n, m in zip(marks[::2], marks[1::2])]
+            out[path].append(len(marks))
+    return out
+
+
+def registration(rbase, rhead, reasons):
+    a, b = registration_blocks(rbase), registration_blocks(rhead)
+    for path in sorted(set(a) | set(b)):
+        if a.get(path) != b.get(path):
+            reasons.append(f"what stands between the registration marks changed: {path}")
+
+
+def uses_below_tests(rbase, rhead, reasons):
+    """boundary_ratchet stops reading at the first `#[cfg(test)]`: no new `use` may stand below it."""
+    def below(rev):
+        out = collections.Counter()
+        for file, line, alias, path in rev.use_lines:
+            lines = rev.rev.text(file).split("\n")
+            first = next((n for n, x in enumerate(lines, 1) if x.strip().startswith("#[cfg(test)]")), None)
+            if first is not None and line > first:
+                out[(file, alias, path)] += 1
+        return out
+    for file, _, path in sorted(below(rhead) - below(rbase)):
+        reasons.append(f"a `use` line stands below the first `#[cfg(test)]` of its file: {file}: {path}")
+
+
+def plain_comments(rbase, rhead, reasons):
+    a = collections.Counter(c.strip() for cs in rbase.comments.values() for c in cs)
+    b = collections.Counter(c.strip() for cs in rhead.comments.values() for c in cs)
+    for text, n in sorted((a - b).items()):
+        reasons.append(f"a comment is gone ({n}x): {text[:100]}")
+    for text, n in sorted((b - a).items()):
+        reasons.append(f"a comment is new ({n}x): {text[:100]}")
+
+
+def plain_strings(rbase, rhead, skip, reasons):
+    """Event names, role names, form targets, permissions checked by hand: all are string literals."""
+    def of(rev):
+        out = collections.Counter(rev.strings)
+        for path in skip:
+            if path in rev.reached:
+                out -= collections.Counter(t.s for t in rev.parsed_file(path)[3] if t.k == "str")
+        return out
+    a, b = of(rbase), of(rhead)
+    for text, n in sorted((a - b).items()):
+        reasons.append(f"a string literal is gone ({n}x): {text[:100]}")
+    for text, n in sorted((b - a).items()):
+        reasons.append(f"a string literal is new ({n}x): {text[:100]}")
+
+
+def left_over(base, head, paths):
+    """The lines the two sides do not share, for the reader: indentation, visibility and
+    the module part of paths set aside."""
+    sides = []
+    for rev in (base, head):
+        rows = []
+        for path in paths:
+            if path in rev.tree and path.endswith(".rs"):
+                rows += [(bare(l), l.strip(), path) for l in rev.text(path).split("\n") if l.strip()]
+        sides.append(rows)
+    out = []
+    for sign, mine, other in (("-", sides[0], sides[1]), ("+", sides[1], sides[0])):
+        have = collections.Counter(k for k, _, _ in other)
+        for key, raw, path in mine:
+            if have[key]:
+                have[key] -= 1
+            else:
+                out.append(f"{sign} {path}: {raw}")
+    return out
+
+
+# debt_guard counts raw SQL and SQLite types in the modules only. The same three measures, by its
+# own functions, over every crate: this is added to a scratch copy of BASE's file.
+WORKSPACE_SQL = {
+    "MODULE_RAW_QUERIES": "RAW_QUERIES",
+    "SQLITE_ONLY": "SQLITE_ONLY_LINES",
+    "SQLITE_TYPES": "SQLITE_TYPE_NAMES",
+}
+PROBE = """
+#[test]
+fn move_only_counts_the_workspace() {
+    let (mut raw, mut only, mut types) = (0, 0, 0);
+    for file in all_source_files() {
+        let source = read(&file);
+        let code = lex(&source, false);
+        raw += occurrences(&code, "sqlx::query");
+        types += occurrences(&code, "SqliteConnection") + occurrences(&code, "SqlitePool");
+        only += lines_with(&lex(&source, true), |l| SQLITE_ONLY.iter().any(|k| l.contains(k)));
+    }
+    println!("\\nRAW_QUERIES={raw} SQLITE_ONLY_LINES={only} SQLITE_TYPE_NAMES={types}");
+}
+"""
+
+
+MAP = "crates/core/tests/leaves_map.rs"
+
+
+def run_guards(base, head, judges_ok, work, counted, reasons, notes):
+    """BASE's source-reading checks over HEAD's files, and debt_guard's counts over both."""
+    block = re.search(r"^checks=\(\n(.*?)^\)", base.text("scripts/boundary-check"), re.S | re.M)
+    checks = re.findall(r'^\s*"(\S+) (\S+)"', block.group(1), re.M) if block else []
+    if not any(f == DEBT for f, _ in checks):
+        raise Refuse("cannot read the list of checks of scripts/boundary-check")
+    root = os.path.join(work, "tree")
+    env = {k: v for k, v in os.environ.items() if not k.startswith(("RUSTC", "RUSTFLAGS", "CARGO", "UPDATE_", "LEAVES_"))}
+    toolchain = base.bytes("rust-toolchain.toml")
+
+    def judges(side, use_head):
+        dir_ = os.path.join(work, side)
+        os.makedirs(dir_, exist_ok=True)
+        if toolchain:
+            with open(os.path.join(dir_, "rust-toolchain.toml"), "wb") as f:
+                f.write(toolchain)
+        for path in base.tree:
+            if re.match(r"crates/[^/]+/tests/(support/.*|[^/]+\.rs)$", path):
+                source = head if use_head and judges_ok.get(path) else base
+                full = os.path.join(dir_, path)
+                os.makedirs(os.path.dirname(full), exist_ok=True)
+                with open(full, "wb") as f:
+                    f.write(source.bytes(path))
+        return dir_
+
+    def run(dir_, file, crate, *args, more={}):
+        binary = os.path.join(dir_, os.path.basename(file)[:-3])
+        env_ = dict(env, CARGO_MANIFEST_DIR=os.path.join(root, crate), **more)
+        if not os.path.exists(binary):
+            r = subprocess.run(["rustc", "--edition", "2024", "--test", os.path.join(dir_, file), "-o", binary],
+                               cwd=dir_, env=env_, capture_output=True, text=True, timeout=600)
+            if r.returncode:
+                raise Refuse(f"cannot compile {file}: {r.stderr.strip()[:400]}")
+        return subprocess.run([binary, *args], cwd=dir_, env=env_, capture_output=True, text=True, timeout=600)
+
+    def counts(dir_):
+        r = run(dir_, DEBT, "crates/core", "print_the_counts", "--exact", "--nocapture", "--test-threads=1")
+        found = {k: int(v) for k, v in re.findall(r"\b([A-Z][A-Z_]+)=(\d+)", r.stdout)}
+        if r.returncode or len(found) < 5:
+            raise Refuse(f"debt_guard did not print its counts: {(r.stdout + r.stderr)[-300:]}")
+        return found
+
+    def workspace_sql(dir_):
+        r = run(dir_, probe, "crates/core", "move_only_counts_the_workspace", "--exact", "--nocapture")
+        found = {k: int(v) for k, v in re.findall(r"\b([A-Z][A-Z_]+)=(\d+)", r.stdout)}
+        if r.returncode or set(found) != set(WORKSPACE_SQL.values()):
+            raise Refuse(f"cannot count SQL over the workspace: {(r.stdout + r.stderr)[-300:]}")
+        return found
+
+    base.write(root)
+    base_judges = judges("base-judges", False)
+    probe = os.path.join(os.path.dirname(DEBT), "move_only_probe.rs")
+    with open(os.path.join(base_judges, probe), "wb") as f:
+        f.write(base.bytes(DEBT) + PROBE.encode())
+    before = counts(base_judges)
+    all_before = workspace_sql(base_judges)
+    if base.bytes(LEAVES) is not None:  # root still holds BASE: have its map count it
+        r = run(base_judges, MAP, "crates/core", "--quiet", more={"UPDATE_LEAVES": "1"}) if MAP in base.tree else None
+        if r is None or r.returncode:
+            reasons.append(f"cannot count BASE for {LEAVES}")
+        else:
+            with open(os.path.join(root, LEAVES), encoding="utf-8") as f:
+                counted["base"] = f.read()
+    shutil.rmtree(root)
+    head.write(root)
+    for path in sorted(head.tree):
+        if path.endswith(".rs") and head.tree[path] != base.tree.get(path) and head.tree[path][0] in ("100644", "100755"):
+            r = subprocess.run(["rustfmt", "--edition", "2024", "--check", os.path.join(root, path)],
+                               cwd=base_judges, env=env, capture_output=True, text=True, timeout=600)
+            if r.returncode:
+                reasons.append(f"not in rustfmt's layout (the counters count lines): {path} (or a module it declares)")
+    after = counts(base_judges)
+    if "base" in counted and head.bytes(LEAVES) is not None:  # HEAD's tree, by BASE's map and page
+        page = os.path.join(root, LEAVES)
+        with open(page, "wb") as f:
+            f.write(base.bytes(LEAVES))
+        r = run(base_judges, MAP, "crates/core", "--quiet", more={"UPDATE_LEAVES": "1"})
+        if r.returncode:
+            reasons.append(f"cannot count HEAD for {LEAVES}")
+        else:
+            with open(page, encoding="utf-8") as f:
+                counted["head"] = f.read()
+        with open(page, "wb") as f:
+            f.write(head.bytes(LEAVES))
+    all_after = workspace_sql(base_judges)
+    notes.append("over the whole workspace: " + " ".join(f"{k}={all_before[k]}->{all_after[k]}" for k in all_before))
+    for name, was in all_before.items():
+        if all_after[name] > was:
+            reasons.append(f"raw SQL or SQLite types rose over the whole workspace: {name} {was} -> {all_after[name]}")
+    down = []
+    if set(before) != set(after):
+        reasons.append("debt_guard printed other counters")
+    for name in sorted(set(before) & set(after)):
+        if after[name] > before[name]:
+            reasons.append(f"a guard counter went up: {name} {before[name]} -> {after[name]}")
+        elif after[name] < before[name]:
+            fall = f"{name} {before[name]} -> {after[name]}"
+            whole = WORKSPACE_SQL.get(name)
+            if whole and all_before[whole] - all_after[whole] < before[name] - after[name]:
+                notes.append(f"not counted: {fall}, the lines are still in the workspace")
+            else:
+                down.append(fall)
+    notes.append("debt_guard counts: " + " ".join(f"{k}={before[k]}->{after.get(k)}" for k in sorted(before)))
+    head_judges = judges("head-judges", True)
+    for file, crate in checks:
+        if file not in base.tree:
+            reasons.append(f"boundary-check: {file} is missing")
+            continue
+        try:
+            r = run(head_judges, file, crate, "--quiet")
+            if r.returncode:
+                text = r.stdout + r.stderr
+                said = " / ".join(text[max(0, text.find("panicked")):].split("\n")[1:4])
+                reasons.append(f"boundary-check is red: {file}: {said[:300]}")
+        except Refuse as e:
+            reasons.append(str(e))
+    notes.append(f"boundary-check: {len(checks)} checks run on HEAD with BASE's definitions")
+    return down
+
+
+# --- the whole ---------------------------------------------------------------
+
+def judge(base_name, head_name, reasons, notes):
+    def part(name, fn, *args):
+        try:
+            return fn(*args)
+        except Refuse as e:
+            reasons.append(f"{name}: {e}")
+        except Exception as e:  # a gate never passes on its own fault
+            reasons.append(f"{name}: this script failed ({type(e).__name__}: {str(e)[:200]})")
+        return None
+
+    base_id = git("rev-parse", "--verify", base_name + "^{commit}").decode().strip()
+    head_id = git("rev-parse", "--verify", head_name + "^{commit}").decode().strip()
+    notes.append(f"BASE {base_id[:9]} HEAD {head_id[:9]}")
+
+    def dev_tip():
+        git("fetch", "-q", "--no-tags", "origin", "dev")
+        tip = git("rev-parse", "FETCH_HEAD").decode().strip()
+        if tip != base_id:
+            reasons.append(f"BASE is not origin's dev tip of now ({tip[:9]})")
+
+    def ancestor():
+        git("merge-base", "--is-ancestor", base_id, head_id)
+
+    part("dev", dev_tip)
+    part("HEAD does not contain BASE (the merge would make a tree nobody judged)", ancestor)
+    base, head = Rev(base_id), Rev(head_id)
+
+    def own_copy():
+        with open(os.path.realpath(__file__), "rb") as f:
+            mine = f.read()
+        if base.bytes(SELF) != mine:
+            reasons.append(f"this is not BASE's copy of {SELF}: run `git show origin/dev:{SELF}`")
+
+    part("itself", own_copy)
+    rbase = part("reading BASE", Revision, base)
+    rhead = part("reading HEAD", Revision, head)
+    judges_ok, down, pairs, counted = {}, [], [], {}
+    changed = sorted(p for p in set(base.tree) | set(head.tree) if base.tree.get(p) != head.tree.get(p))
+    if not changed:
+        reasons.append("nothing changed")
+    if rbase and rhead:
+        for side, rev in (("BASE", rbase), ("HEAD", rhead)):
+            reasons.extend(f"cannot read {side}: {e}" for e in rev.errors)
+        judges_ok = part("files", check_files, base, head, rbase, rhead, reasons) or {}
+        # A judge whose numbers were lowered is compared by its bytes, not as code.
+        skip = {p for p, ok in judges_ok.items() if ok}
+        for rev in (rbase, rhead):
+            rev.items = [i for i in rev.items if i.module.file not in skip]
+        part("names", prepare, rbase)
+        part("names", prepare, rhead)
+        was, now = (sum(1 for i in r.items if i.is_test()) for r in (rbase, rhead))
+        notes.append(f"#[test] items: {was} in BASE, {now} in HEAD")
+        if now < was:
+            reasons.append(f"tests are missing: {was} -> {now}")
+        if all(i.shape is not None for r in (rbase, rhead) for i in r.items):
+            pairs = part("items", match, rbase, rhead, reasons) or []
+            count = part("meaning", check_pairs, rbase, rhead, pairs, reasons, notes)
+            if count == 0:
+                reasons.append("nothing moved: no unchanged item stands in another module than before")
+            elif count:
+                notes.append(f"{count} item(s) moved, {len(pairs)} compared")
+            part("mods", empty_modules, rbase, rhead, reasons)
+            part("macros", macro_order, rbase, rhead, reasons)
+            part("lists", compare_lists, rbase, rhead, reasons, notes)
+        else:
+            reasons.append("the items could not be compared")
+        part("comments", plain_comments, rbase, rhead, reasons)
+        part("registration", registration, rbase, rhead, reasons)
+        part("uses", uses_below_tests, rbase, rhead, reasons)
+        part("strings", plain_strings, rbase, rhead, skip, reasons)
+
+    def counters():
+        out = []
+        if base.bytes(RATCHET) is None or head.bytes(RATCHET) is None:
+            reasons.append(f"{RATCHET} is missing")
+        else:
+            out += ratchet(base.text(RATCHET), head.text(RATCHET), reasons)
+        if (base.bytes(LEAVES) is None) != (head.bytes(LEAVES) is None):
+            reasons.append(f"{LEAVES} appeared or disappeared")
+        elif base.bytes(LEAVES) is not None:
+            out += leaves(base.text(LEAVES), head.text(LEAVES), counted, head.tree, rbase.items if rbase else [], reasons, notes)
+        if base.bytes(MODULE_TEXTS) != head.bytes(MODULE_TEXTS):
+            x, y = json.loads(base.text(MODULE_TEXTS)), json.loads(head.text(MODULE_TEXTS))
+            reasons.extend(f"a guard counter went up: moduleTextsInShared {k}" for k in y if y[k] > x.get(k, 0))
+        return out
+
+    with tempfile.TemporaryDirectory(prefix="move-only-") as work:
+        down += part("guards", run_guards, base, head, judges_ok, work, counted, reasons, notes) or []
+    down += part("counters", counters) or []
+    if down:
+        notes.append("down: " + ", ".join(down))
+    else:
+        reasons.append("no guard counter and no LEAVES row went down")
+
+    def show():
+        lines = left_over(base, head, changed)
+        notes.append("lines not on both sides (indentation, visibility and module paths set aside):")
+        notes.extend("  " + line for line in lines)
+
+    part("left over", show)
+
+
+def main():
+    if len(sys.argv) != 3 or sys.argv[1].startswith("-") or sys.argv[2].startswith("-"):
+        print("NOT\nusage: move-only BASE HEAD")
+        return 1
+    reasons, notes = [], []
+    try:
+        judge(sys.argv[1], sys.argv[2], reasons, notes)
+    except BaseException as e:
+        reasons.append(f"this script could not finish ({type(e).__name__}: {str(e)[:300]})")
+    for n in notes:
+        print(n)
+    print("still CI's: the full green run of exactly HEAD, judged by ci-verdict with no --accept")
+    if reasons:
+        unique = list(dict.fromkeys(reasons))
+        print(f"\nNOT ({len(unique)} reason(s))")
+        for k, r in enumerate(unique, 1):
+            print(f"{k}. {r}")
+        return 1
+    print("\nMOVE ONLY")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

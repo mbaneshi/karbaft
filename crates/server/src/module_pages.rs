@@ -15,7 +15,7 @@
 //!   order) a refusal is a redirect too (`crate::flash`), so Back and reload
 //!   never offer to send again.
 //! - A page at an address that belongs to one visitor
-//!   (`crate::analytics::is_private`, or a path holding `{token}`) is never
+//!   (`karb_visits::analytics::is_private`, or a path holding `{token}`) is never
 //!   stored and never indexed, whatever it answers. An order, checkout or
 //!   cart page sends its address to this site only; any other `{token}` page
 //!   sends no referrer at all.
@@ -23,8 +23,9 @@
 use crate::action::{self, Outcome};
 use crate::app::AppState;
 use crate::flash::Refusal;
-use crate::forms::{self, ClientKey};
+use crate::forms;
 use crate::language::{self, PageLang};
+use crate::limiter::ClientKey;
 use crate::public::{
     FormState, base_ctx, base_ctx_in, business_contact, counted, not_found, server_error,
 };
@@ -37,8 +38,7 @@ use axum::{
     routing::get,
 };
 use karb_core::address::{Answer, Declared, Refuse};
-use karb_core::module_db::Read;
-use karb_core::public_page::{PageError, PageInput, PublicPage, SitemapEntry};
+use karb_core::public_page::{PageError, PageInput, PublicPage};
 use karb_core::text::Lang;
 use karb_core::{auth::Actor, ctx::Ctx};
 use minijinja::{Value, context};
@@ -126,7 +126,7 @@ fn page_route(
               params: RawPathParams,
               headers: HeaderMap,
               Query(query): Query<BTreeMap<String, String>>,
-              visit: crate::analytics::Visit| async move {
+              visit: karb_visits::analytics::Visit| async move {
             let lane = match lane(&state, with_lang, &params, &uri).await {
                 Ok(l) => l,
                 Err(res) => return counted(&state, &visit, res),
@@ -172,7 +172,7 @@ fn page_route(
     // The shop's addresses are asked first: `/orders/{token}` holds a token
     // too. A private page with a form needs a referrer to this site, or a
     // browser that says no origin but that sends `null` and is refused.
-    if crate::analytics::is_private(page.path) || (marked_private && page.intake.is_some()) {
+    if karb_visits::analytics::is_private(page.path) || (marked_private && page.intake.is_some()) {
         route.layer(middleware::map_response(private_to_site))
     } else if marked_private || page.path.contains("{token}") {
         route.layer(middleware::map_response(private))
@@ -448,7 +448,7 @@ async fn answer_refusal(
     refusal: Refusal,
     lane: &Lane,
 ) -> Response {
-    if at.private || crate::analytics::is_private(at.path) {
+    if at.private || karb_visits::analytics::is_private(at.path) {
         let path = uri.path();
         let id = state.flash.keep(path, refusal, state.clock.now());
         return see(state, format!("{path}?again={id}"));
@@ -484,20 +484,4 @@ async fn refused(
             .insert(header::RETRY_AFTER, HeaderValue::from_static("600"));
     }
     res
-}
-
-/// The enabled modules' sitemap entries; a failing one is logged and left out.
-pub(crate) async fn sitemap_entries(state: &AppState) -> Vec<SitemapEntry> {
-    let mut out = Vec::new();
-    for f in state.modules.sitemaps() {
-        let entries = match Read::begin(&state.read_pool).await {
-            Ok(mut read) => f(&mut read).await,
-            Err(e) => Err(PageError::Failed(e.into())),
-        };
-        match entries {
-            Ok(entries) => out.extend(entries),
-            Err(e) => tracing::warn!(error = ?e, "a module's sitemap failed; left out"),
-        }
-    }
-    out
 }

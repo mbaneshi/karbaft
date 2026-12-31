@@ -105,6 +105,7 @@ pub use crate::auth::{Actor, ActorKind};
 pub use crate::clock::to_db;
 pub use crate::command::{Autonomy, Caller, Command, CommandError, FieldErrors};
 pub use crate::ctx::Ctx;
+pub use crate::customer::Customer;
 pub use crate::entity::{Entity, PublicRule};
 pub use crate::hash::Secret;
 pub use crate::inbox_item::{Call, InboxItem, InboxSource};

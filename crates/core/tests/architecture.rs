@@ -186,10 +186,15 @@ const KNOWN_INDUSTRY_TERMS: &[(&str, &str)] = &[];
 #[test]
 fn f21_no_industry_terms_in_core() {
     let root = repo_root().join("crates/core/src");
+    let base = repo_root().join("crates/base/src");
+    // What left the kernel for `karb-base` stays as free of trade names.
+    let mut sources = core_sources();
+    files(&base, "rs", &mut sources);
     let mut found = Vec::new();
-    for path in core_sources() {
+    for path in sources {
         let rel = path
             .strip_prefix(&root)
+            .or_else(|_| path.strip_prefix(&base))
             .unwrap()
             .to_string_lossy()
             .replace('\\', "/");
@@ -262,8 +267,10 @@ fn dependency_keys(manifest: &str, section: &str) -> Vec<String> {
 fn f22_module_dependencies_are_allow_listed() {
     let modules = repo_root().join("crates/modules");
     let mut unexpected = Vec::new();
-    for entry in std::fs::read_dir(&modules).unwrap() {
-        let dir = entry.unwrap().path();
+    let modules = std::fs::read_dir(&modules).unwrap();
+    let modules = modules.map(|entry| entry.unwrap().path());
+    // A shared program depends on no module at all.
+    for dir in modules.chain(shared_programs(&repo_root())) {
         let name = dir.file_name().unwrap().to_string_lossy().to_string();
         let manifest = dir.join("Cargo.toml");
         if name == "all" || !manifest.exists() {
@@ -286,6 +293,50 @@ fn f22_module_dependencies_are_allow_listed() {
         "module-to-module dependencies outside the allow-list (use kernel \
          commands/events, or record the edge in ALLOWED_MODULE_EDGES with a reason):\n{}",
         unexpected.join("\n")
+    );
+}
+
+/// The crates that are neither a module nor a shared program, each with its own
+/// place. A new crate is in one of the two lists, so that the guards which
+/// read the modules read it from its first day.
+const OTHER_CRATES: [&str; 20] = [
+    "crates/agent",
+    "crates/base",
+    "crates/contract",
+    "crates/core",
+    "crates/countries",
+    "crates/daftar",
+    "crates/docs",
+    "crates/engine",
+    "crates/files",
+    "crates/fleet-net",
+    "crates/fleet-proto",
+    "crates/hub",
+    "crates/look",
+    "crates/media",
+    "crates/modules",
+    "crates/packs",
+    "crates/providers",
+    "crates/server",
+    "crates/views",
+    "crates/words",
+];
+
+#[test]
+fn a_new_crate_is_held_from_its_first_day() {
+    let mut unknown = Vec::new();
+    for entry in std::fs::read_dir(repo_root().join("crates")).unwrap() {
+        let name = entry.unwrap().file_name().to_string_lossy().into_owned();
+        if !OTHER_CRATES.contains(&format!("crates/{name}").as_str())
+            && !SHARED_PROGRAMS.contains(&name.as_str())
+        {
+            unknown.push(name);
+        }
+    }
+    assert!(
+        unknown.is_empty(),
+        "crates in no list: {unknown:?}. A shared program or a library that left the server goes \
+         into crates/core/tests/support/shared_programs.rs, so its queries are counted"
     );
 }
 
@@ -331,6 +382,9 @@ fn a_type_that_is_an_address_holds_no_db() {
     assert_eq!(addresses_with_a_db(planted), ["Keeps", "Tuple"]);
     let mut sources = Vec::new();
     files(&repo_root().join("crates/modules"), "rs", &mut sources);
+    for program in shared_programs(&repo_root()) {
+        files(&program, "rs", &mut sources);
+    }
     let mut seen = 0;
     for file in sources {
         let text = std::fs::read_to_string(&file).unwrap();
@@ -560,10 +614,13 @@ fn the_page_builder_is_named_only_where_listed() {
 ///    appending the event happen in one user transaction; `ctx` holds the actor.
 ///
 /// (for: F)
-const LINES_IN_A_CIRCLE: usize = 18_028;
+const LINES_IN_A_CIRCLE: usize = 18_291;
 
 #[path = "support/code_only.rs"]
 mod code_only_support;
+#[path = "support/shared_programs.rs"]
+mod programs;
+use programs::{SHARED_PROGRAMS, shared_programs};
 
 /// The source as code: comments, strings and every `#[cfg(test)]` item gone.
 fn code_only(src: &str) -> String {
