@@ -122,6 +122,17 @@ mkdir "$out"
 export BROWSER=1 CI_TEST_PROGRAMS=4 CI_BROWSER_WORKERS=${CI_BROWSER_WORKERS:-4} MIN_FREE_GB=10 MAC_CHECK_SWEEP=1 TMPDIR=$w/tmp
 export CARGO_TARGET_DIR=$w/target MAC_CHECK_RESULTS=$out MAC_CHECK_PUBLISH=${MAC_CHECK_PUBLISH:-share-$n}
 export CARGO_PROFILE_DEV_DEBUG=0 CARGO_PROFILE_TEST_DEBUG=0 CARGO_PROFILE_DEV_STRIP=symbols CARGO_PROFILE_TEST_STRIP=symbols
+# A browser run that was killed leaves its lock behind, and mac-check waits before it for
+# ever (45 minutes on 31 December). Taken away only when nothing can hold it: no browser
+# run in a process or a container, and not made just now. rmdir: a lock is an empty folder.
+e2e=$HOME/.local/share/karbaft-ops/e2e.lock
+case "$parts" in *browser-*)
+	if [ -d "$e2e" ] && [ -n "$(find "$e2e" -maxdepth 0 -mmin +2)" ] && boxes=$(docker ps --format '{{.Image}}' 2>/dev/null) &&
+		! grep -q playwright <<<"$boxes" && ! pgrep -f '[p]laywright' >/dev/null; then
+		if rmdir "$e2e"; then echo "a browser lock without an owner is taken away: $e2e"; fi
+	fi
+	;;
+esac
 ready=$(date +%s) rc=0
 (cd "$w/tree" && bash "$here/mac-check" --only "$parts") 2>&1 | tee "$out/run.log" || rc=$?
 ended=$(date +%s)
