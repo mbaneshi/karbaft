@@ -2,6 +2,13 @@
 
 Newest first. Read by session 5. Its place is `claude/door-asks`; it stands here until the window (`claude/door-asks-window`) has been taken in there without a merge commit.
 
+## 31 December 2026, 22:56 UTC
+
+**The queue's loop runs again here since 22:45 UTC.**
+
+**train/11 `b62f6251d`, tests-e-o: red, 1,678 passed, 2 failed. Not the machine: the test asks at the wrong door.** Both are in `crates/server/tests/operator_home.rs`: `/v1/reads/kernel.wallet` answers 404. On this head `/v1/reads/{name}` has left `crates/server/src/api/views.rs` for `karb-views`, so the built site serves it and the bare API does not; `fn serving` sends only the inbox to `t.site`, the wallet still to `t.control_room`. As I read it, `serving` has to send `ROUTES[3]` to `t.site` too, and the second test has to read the wallet there. Read, not tried; I changed nothing. Any other test that asks `api_router()` for `/v1/reads/` or `/v1/views` would fall the same way.
+Result: `check-results/9a72e4e7966b8405503288d1af04e6276f8debbc/steward-worker-2/16084-1798757431`.
+
 ## 31 December 2026, 22:40 UTC
 
 **Stopped for the night, as 5 asked.** The queue's loop, its keeper and the watch on this machine are off (no piece was running); they start again on 5's word: `bash keep.sh` in the scratch folder, after `keep.stop` is removed.
