@@ -1152,5 +1152,10 @@
 	"ماه": "Month",
 	"مبلغ": "Amount",
 	"موبایل دارد": "Has a mobile number",
-	"نظافت": "Cleaning"
+	"نظافت": "Cleaning",
+	"نوبت‌های پیش رو یا گذشته": "Bookings ahead or past",
+	"منتظر تأیید": "Waiting for confirmation",
+	"تاریخ": "Date",
+	"ساعت": "Time",
+	"با": "With"
 }

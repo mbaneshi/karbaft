@@ -1193,6 +1193,8 @@ fn types_on_the_old_creation_hook_may_only_fall() {
 /// number, and every asker may show it to its own readers.
 const NAMED_READS: &str = "
 appointments.unconfirmed day: bookings
+appointments.upcoming ahead: waiting
+appointments.upcoming bookings: id date day_label start_label service provider name status tracking_code
 charges.expenses expenses: id category title amount_rial spent_on reverses reversed
 charges.expenses sum: total_rial
 charges.leases_ending leases: lease unit_label tenant_name until
