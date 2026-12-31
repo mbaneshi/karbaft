@@ -31,7 +31,7 @@ appointments.due: row by row | modules/appointments/tests/pass_goes_on.rs one_od
 appointments.low_slots: one work | one alert to the owner
 brief.send: one work | one message; an unreadable part costs its own line
 charges.retention: owes | one write for up to 500 tenants
-crm.notice.feed: owes | one write for a batch of receivers
+crm.notice.feed: row by row | modules/crm/tests/notice_feed.rs an_odd_receiver_takes_nobody_elses_message
 crm.pulse: row by row | modules/crm/tests/pulse.rs a_deleted_business_skips_its_row_and_the_rest_still_run
 entitlement.expire: owes | one write for all alerts and all modules
 inbox.notice: one work | one message with a count
@@ -48,7 +48,7 @@ work.rules: owes | each task by itself, but the first error ends the round
 ";
 
 /// How many jobs owe the law. It may only fall.
-const OWES: usize = 9;
+const OWES: usize = 8;
 
 fn crates() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("..")
