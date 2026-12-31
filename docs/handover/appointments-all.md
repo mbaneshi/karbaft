@@ -10,4 +10,6 @@ Every heading, every row and every value is the same, in Persian, English and Po
 2. On a phone the day is the card's heading, and the values stand in the middle of the card, not at its far side.
 3. The past bookings have an address of their own (`/appointments/past`), so the browser's back button and a sent link keep the side one was on.
 
-**Not for the founder, to be mended first:** in Portuguese at 1280 the table scrolls 86 px sideways and hides half of the last column; today's page breaks its lines. The shared table does not break lines (cell-design).
+**Mended since:** in Portuguese at 1280 the table scrolled 86 px sideways; it breaks its lines now, as today's page does (b5e71e663, measured with the same seven bookings: 0 px).
+
+**For cell-design, small:** a cell of two lines touches the lines of its row; today's page leaves room above and below.
