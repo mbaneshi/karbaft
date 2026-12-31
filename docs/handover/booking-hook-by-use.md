@@ -3,6 +3,23 @@
 31 December 2026, by m1, the second session. New: `claude/appt-hook-1` `e76ff61ac`. Old: its base `92e94a3be`. A folder and a target for each;
 the programs' SHA-256: old `547e2b5a1901`, new `116f47c6d1c6`.
 
+## Second look, on `02b6ec598`
+
+**Verdict: yes, it may go in. The odd room is written as before, and nobody loses their reminder.** Old `92e94a3be` (`2e9d9023beba`), new `81e94bedd1d9`.
+
+- All three forms (empty, with a space, over 100 bytes): made, stored before, confirmed, as in the old code. The evening's pass with such a
+  booking in the middle: 3 of 3 reminded.
+- `booking-grid` whole: 281 checks of the grid, all whole. Only the three lines differ that come from where my triggers sit (below).
+- **Forgetting while bookings come back:** 25 rounds. Thirty cancelled bookings, each with a record nobody wants; two passes and six bookings set back to "booked" at
+  the same moment, and no pass afterwards that could repair. Every booking that wants its record has it, with its job; every other record is gone.
+- That this can go wrong, and is seen: with the second look inside `forget` left out on purpose, all six records are missing in every one of the 25 rounds.
+- Read: `to_forget` and `keeps` say the same. New is a limit for one pass; what is left over goes an hour later. The records go in writes of
+  their own, after the reminders are in.
+
+Not run again: the first look's other planted faults, the server's tests.
+
+## First look, on `e76ff61ac`
+
 **Verdict: the grid is sound, also with many at once. One thing must change before it goes in, one line: a room whose id is not a plain id
 now stops a write that went through before, and with it the reminders of everybody that evening.**
 
