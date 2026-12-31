@@ -9,7 +9,7 @@
 //! - `POST` (only when the page names an intake entity): the same-origin
 //!   check, then the one visitor path (`crate::action`) with every intake
 //!   field of the entity: honeypot, limits (a buyer's own for the store's
-//!   sends, `forms::BuyerLimits`), `<entity>.intake` as an anonymous visitor; success answers 303 to the record's own address
+//!   sends, those its module declares), `<entity>.intake` as an anonymous visitor; success answers 303 to the record's own address
 //!   where it has one (`crate::action`), else to `<address>?sent=1`; field
 //!   errors re-render the page. On a visitor's own page (cart, checkout,
 //!   order) a refusal is a redirect too (`crate::flash`), so Back and reload
@@ -261,11 +261,8 @@ async fn load(
         Err(Refuse::NotFound) => return Err(PageError::NotFound),
         Err(Refuse::Command(e)) => return Err(e.into()),
         Err(Refuse::Failed(e)) => return Err(PageError::Failed(anyhow::anyhow!(e))),
-        Err(Refuse::Full(_)) => {
-            return Err(PageError::Failed(anyhow::anyhow!(
-                "a full door is not built yet"
-            )));
-        }
+        // A page's view has no caller to count yet, so no limit can be full here.
+        Err(Refuse::Full(_)) => return Err(PageError::Failed(anyhow::anyhow!("a full page"))),
     };
     let to = data["see_other"].as_str().filter(|to| on_this_site(to));
     let loaded = match to {
