@@ -25,7 +25,7 @@ fn rust_files(dir: &Path, out: &mut Vec<PathBuf>) {
 
 /// Libraries that were the kernel's or the server's: a module reaches what they
 /// hold through `sdk`, or not at all.
-const NOT_FOR_MODULES: [&str; 3] = ["karb_base", "karb_files", "karb_packs"];
+const NOT_FOR_MODULES: [&str; 4] = ["karb_base", "karb_files", "karb_packs", "karb_tree"];
 
 /// Every `karb_core` path in `src` that does not go through `sdk`, as
 /// `line: text`. Comments are skipped.
