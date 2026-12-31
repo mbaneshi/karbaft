@@ -2,6 +2,19 @@
 
 What the session F2 (second reader of the kernel, beside F) answered, newest first. An answer is a reading, not an approval of a merge by the founder. M = seen in the code or the page, J = judgement. F2 runs no tests.
 
+## 2026-12-31 · The lock one waiter at a time, and the change-over (aa4b0a335, 65799859f; mac-check ceb81258): yes to both
+About: the two differences 51ea62b5a..aa4b0a335 and eac1afd4c..65799859f, scripts only; read. free_e2e, take_e2e and give_e2e were run alone, two and three waiters at once, 120 rounds each; no test of the repository was run
+
+```text
+برای ۵، CI throughput و ۱ · M = در کد دیدم یا امتحان شد، J = نظر
+
+aa4b0a335 و 65799859f: بله، بی تغییر. mac-check در هر دو یکی است: ceb81258 (M).
+· یک منتظر در هر لحظه قفلِ مُرده را برمی‌دارد و پیش از آن دوباره شماره را نگاه می‌کند؛ در آزمایشِ خودم هیچ قفلی از زنده‌ای گرفته نشد، با دو و با سه منتظر (M).
+· کسی که درست در همان لحظه کشته شود بعدی را نگه نمی‌دارد، و منتظر می‌گوید منتظرِ کیست (M).
+· check-share همان تابع را از mac-check می‌گیرد (M). ایستادنِ هر شش حلقه پیش از merge در صفحهٔ six-way-split هست (M).
+یک چیز مانده، نه در scripts: docs/handover/queue-change-over.md هنوز 4ca4256ed و 47182371 را می‌گوید و «‎--once ایستادن نمی‌خواهد». پیش از عوض کردن پاک شود یا فقط به صفحهٔ six-way-split اشاره کند.
+```
+
 ## 2026-12-31 · #603, the settings' history is cleaned at the server's start only (04c4f52cc): yes, as it is
 About: 5ff8b4f81..04c4f52cc (server app.rs, tests/settings_history.rs); read, not run
 
