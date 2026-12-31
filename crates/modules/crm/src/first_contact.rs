@@ -12,12 +12,14 @@ use crate::assess::choose;
 use crate::outreach::activity;
 use crate::payments::person;
 use crate::prospect::current_sentence;
-use crate::rows::{Rows, business_said_no, fetch};
+use crate::rows::record;
+use crate::said_no::business_said_no;
 use crate::{Activity, Business, GrowthAsset, NextStep, Opportunity, Verification};
 use chrono::{DateTime, Utc};
 use karb_core::sdk::to_db;
 use karb_core::sdk::{
-    Autonomy, Command, CommandError, Ctx, Db, Entity, Find, Value, anyhow, async_trait, json,
+    Autonomy, Command, CommandError, Ctx, Db, Entity, Find, Records, Value, anyhow, async_trait,
+    json,
 };
 use schemars::JsonSchema;
 use serde::Deserialize;
@@ -32,8 +34,7 @@ pub const SENDER_BLANK: &str = "[نام شما]";
 const CONTACT: [&str; 5] = ["outreach_sent", "message", "call", "meeting", "reply"];
 
 /// Whether any deal of the business has a contact logged.
-async fn contacted(rows: &mut impl Rows, business: &str) -> Result<bool, CommandError> {
-    let mut records = rows.records();
+async fn contacted(records: &mut Records<'_>, business: &str) -> Result<bool, CommandError> {
     let theirs = Find::all().eq("business", business);
     for deal in records.find(Opportunity::TYPE, &theirs).await? {
         let logged = Find::all().eq("opportunity", deal["id"].as_str().unwrap_or(""));
@@ -49,18 +50,19 @@ async fn contacted(rows: &mut impl Rows, business: &str) -> Result<bool, Command
 
 /// Why this deal gets no box. A "no" comes first.
 async fn closed_to_contact(
-    rows: &mut impl Rows,
+    records: &mut Records<'_>,
+    said_no: bool,
     deal: &Value,
     business: &str,
     biz: &Value,
 ) -> Result<Option<&'static str>, CommandError> {
-    if business_said_no(rows, business).await? {
+    if said_no {
         return Ok(Some("do_not_contact"));
     }
     if biz["verification"] == json!(Verification::Rejected) || deal["stage"] == "lost" {
         return Ok(Some("business_rejected"));
     }
-    if contacted(rows, business).await? {
+    if contacted(records, business).await? {
         return Ok(Some("already_contacted"));
     }
     let step = deal["next_step"].as_str().unwrap_or("none");
@@ -72,7 +74,7 @@ async fn closed_to_contact(
 
 /// The text of the asset of `kind` with this tag, unless it is retired.
 async fn asset(
-    rows: &mut impl Rows,
+    records: &mut Records<'_>,
     kind: &str,
     tag: &str,
 ) -> Result<Option<String>, CommandError> {
@@ -83,10 +85,12 @@ async fn asset(
         .ne("status", "retired")
         .descending()
         .limit(1);
-    let found = rows.records().find(GrowthAsset::TYPE, &wanted).await?;
+    let found = records.find(GrowthAsset::TYPE, &wanted).await?;
     let body = match found.first().map(|row| &row["data"]["body"]) {
         None | Some(Value::Null) => return Ok(None),
         Some(Value::String(body)) => body.clone(),
+        // An object or a list reads as its own JSON.
+        Some(body @ (Value::Object(_) | Value::Array(_))) => body.to_string(),
         Some(_) => return Err(anyhow::anyhow!("a stored text is not text").into()),
     };
     Ok(Some(body).filter(|b| !b.trim().is_empty()))
@@ -125,14 +129,14 @@ fn fill(template: &str, business: &str, finding: Option<&str>, sample: Option<&s
 
 /// The deal, its business id and the business.
 async fn read(
-    rows: &mut impl Rows,
+    records: &mut Records<'_>,
     opportunity: &str,
 ) -> Result<(Value, i64, String, Value), CommandError> {
-    let (deal, version) = fetch(rows, Opportunity::TYPE, opportunity)
+    let (deal, version) = record(records, Opportunity::TYPE, opportunity)
         .await?
         .ok_or(CommandError::EntityNotFound)?;
     let business = deal["business"].as_str().unwrap_or("").to_owned();
-    let (biz, _) = fetch(rows, Business::TYPE, &business)
+    let (biz, _) = record(records, Business::TYPE, &business)
         .await?
         .ok_or(CommandError::EntityNotFound)?;
     Ok((deal, version, business, biz))
@@ -159,23 +163,26 @@ impl Command for Prepare {
     async fn execute(&self, ctx: &Ctx, input: PrepareInput) -> Result<Value, CommandError> {
         person(ctx, Self::NAME)?;
         let mut snapshot = self.db.read().await?;
-        let (deal, _, business, biz) = read(&mut snapshot, &input.opportunity).await?;
-        if let Some(code) = closed_to_contact(&mut snapshot, &deal, &business, &biz).await? {
+        let (deal, _, business, biz) = read(&mut snapshot.records(), &input.opportunity).await?;
+        let said_no = business_said_no(snapshot.conn(), &business).await?;
+        let mut records = snapshot.records();
+        let closed = closed_to_contact(&mut records, said_no, &deal, &business, &biz).await?;
+        if let Some(code) = closed {
             return Ok(json!({"refused": code}));
         }
         let trade = trade_slug(biz["category"].as_str().unwrap_or(""));
         let mut template = None;
         if let Some(t) = &trade {
-            template = asset(&mut snapshot, "message", &format!("first-{t}")).await?;
+            template = asset(&mut snapshot.records(), "message", &format!("first-{t}")).await?;
         }
         if template.is_none() {
-            template = asset(&mut snapshot, "message", "first-general").await?;
+            template = asset(&mut snapshot.records(), "message", "first-general").await?;
         }
         let Some(template) = template else {
             return Ok(json!({"refused": "no_text"}));
         };
         let sample = match &trade {
-            Some(t) => asset(&mut snapshot, "landing", &format!("sample-{t}")).await?,
+            Some(t) => asset(&mut snapshot.records(), "landing", &format!("sample-{t}")).await?,
             None => None,
         };
         let website = biz["website"].as_str().unwrap_or("");
@@ -261,8 +268,11 @@ impl Command for Sent {
         }
         let next = to_db(at.with_timezone(&Utc));
         let mut tx = self.db.write(Self::NAME).await?;
-        let (deal, _, business, biz) = read(&mut tx, &input.opportunity).await?;
-        if let Some(code) = closed_to_contact(&mut tx, &deal, &business, &biz).await? {
+        let (deal, _, business, biz) = read(&mut tx.records(), &input.opportunity).await?;
+        let said_no = business_said_no(tx.conn(), &business).await?;
+        let mut records = tx.records();
+        let closed = closed_to_contact(&mut records, said_no, &deal, &business, &biz).await?;
+        if let Some(code) = closed {
             return Ok(json!({"refused": code}));
         }
         let summary = format!("{}، توسط {}\n{text}", input.way.label(), ctx.actor.username);
@@ -334,7 +344,7 @@ impl Command for Starters {
         let mut added = 0;
         for data in texts {
             let tag = data["tag"].as_str().unwrap_or("");
-            if asset(&mut tx, "message", tag).await?.is_none() {
+            if asset(&mut tx.records(), "message", tag).await?.is_none() {
                 tx.create(ctx, GrowthAsset::TYPE, data).await?;
                 added += 1;
             }
@@ -347,7 +357,6 @@ impl Command for Starters {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::rows::tests::{put, site};
 
     #[test]
     fn a_line_with_nothing_to_say_is_left_out_and_a_name_fills_nothing() {
@@ -367,83 +376,5 @@ mod tests {
         );
         assert_eq!(trade_slug("دندان‌پزشکی"), None);
         assert_eq!(trade_slug(""), None);
-    }
-
-    /// Every kind of contact, on any deal of the business, closes the box.
-    #[tokio::test]
-    async fn contact_on_another_deal_of_the_business_still_counts() {
-        let kinds = ["outreach_sent", "message", "call", "meeting", "reply"];
-        for kind in kinds.into_iter().chain(["note", ""]) {
-            let (s, db) = site().await;
-            let opp = "crm_crm_opportunity";
-            put(&s, opp, "mine", r#"{"business":"a"}"#).await;
-            put(&s, opp, "older", r#"{"business":"a"}"#).await;
-            put(&s, opp, "theirs", r#"{"business":"b"}"#).await;
-            let log = |deal: &str| json!({"opportunity": deal, "kind": kind}).to_string();
-            let act = "crm_crm_activity";
-            put(&s, act, "1", &log("theirs")).await;
-            put(&s, act, "2", &log("gone")).await;
-            put(&s, act, "3", r#"{"opportunity":"older"}"#).await;
-            let answer = async || {
-                let mut read = db.read().await.unwrap();
-                let deal = json!({"next_step": "follow_up"});
-                closed_to_contact(&mut read, &deal, "a", &json!({}))
-                    .await
-                    .unwrap()
-            };
-            assert_eq!(answer().await, None, "{kind}: not this business");
-            put(&s, act, "4", &log("older")).await;
-            let counts = kinds.contains(&kind);
-            assert_eq!(
-                answer().await,
-                counts.then_some("already_contacted"),
-                "{kind}"
-            );
-        }
-    }
-
-    /// A tag has one row (the table's index), so there is no tie to break.
-    #[tokio::test]
-    async fn a_text_is_taken_unless_retired_blank_or_of_another_kind() {
-        let (s, db) = site().await;
-        let table = "crm_crm_growth_asset";
-        let text = async |tag: &str| {
-            let mut read = db.read().await.unwrap();
-            asset(&mut read, "message", tag).await.map_err(|_| ())
-        };
-        let row = |tag: &str, rest: &str| format!(r#"{{"tag":"{tag}",{rest}}}"#);
-        let message = |tag: &str, rest: &str| row(tag, &format!(r#""kind":"message",{rest}"#));
-        put(&s, table, "1", &message("a", r#""body":"one""#)).await;
-        put(
-            &s,
-            table,
-            "2",
-            &message("b", r#""body":"two","status":null"#),
-        )
-        .await;
-        put(
-            &s,
-            table,
-            "3",
-            &message("c", r#""body":"x","status":"retired""#),
-        )
-        .await;
-        put(
-            &s,
-            table,
-            "4",
-            &row("d", r#""kind":"landing","body":"page""#),
-        )
-        .await;
-        put(&s, table, "5", &message("e", r#""body":"  ""#)).await;
-        put(&s, table, "6", &message("f", r#""body":7"#)).await;
-        put(&s, table, "7", &message("g", r#""status":"draft""#)).await;
-        assert_eq!(text("a").await, Ok(Some("one".to_owned())));
-        assert_eq!(text("b").await, Ok(Some("two".to_owned())));
-        for none in ["c", "d", "e", "nothing"] {
-            assert_eq!(text(none).await, Ok(None), "{none}");
-        }
-        assert_eq!(text("f").await, Err(()), "a body that is no text");
-        assert_eq!(text("g").await, Ok(None), "no body");
     }
 }

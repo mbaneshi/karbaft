@@ -180,6 +180,26 @@ impl Declared {
         once(&mut self.readiness, module, said, "what it lacks")
     }
 
+    /// Pages that show another module's rows (`reads`) lack what that lacks.
+    /// Two that say what is missing, itself among them, stop the start.
+    pub(crate) fn share_readiness<'a>(
+        &mut self,
+        modules: impl Iterator<Item = (&'a String, &'a Vec<String>)>,
+    ) -> anyhow::Result<()> {
+        for (reader, reads) in modules.filter(|(_, reads)| !reads.is_empty()) {
+            let says = |(id, _): &&(String, _)| id == reader || reads.contains(id);
+            let said: Vec<_> = self.readiness.iter().filter(says).cloned().collect();
+            anyhow::ensure!(
+                said.len() < 2,
+                "module {reader}: more than one says what its pages lack, of itself and {reads:?}"
+            );
+            if let Some((_, one)) = said.into_iter().find(|(id, _)| id != reader) {
+                self.add_readiness(reader, one)?;
+            }
+        }
+        Ok(())
+    }
+
     pub(crate) fn counts(&self) -> Vec<(String, Arc<dyn WaitingCounts>)> {
         self.counts.clone()
     }

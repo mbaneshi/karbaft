@@ -3,11 +3,14 @@
 //! logged with the caller's cause; the trigger (`order::SETUP`) holds the
 //! allowed moves under them too.
 
-use crate::order::{Order, OrderState, PaymentState, Step, StepBack, moved, moving, timestamp};
+use crate::order::{
+    Order, OrderState, PaymentClaim, PaymentState, ShopSettings, Step, StepBack, moved, moving,
+    timestamp,
+};
 use chrono::{DateTime, NaiveDate};
 use karb_core::sdk::{
-    ActorKind, Audit, Autonomy, Command, CommandError, Ctx, Db, FieldErrors, Tx, async_trait, json,
-    sqlx,
+    ActorKind, Audit, Autonomy, Command, CommandError, Ctx, Db, Entity, FieldErrors, Find, Tx,
+    Value, anyhow, async_trait, json, sqlx,
 };
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -42,16 +45,32 @@ fn day_fits(day: &str, now: &str, placed: &str) -> bool {
         && placed.pred_opt().is_some_and(|earliest| d >= earliest)
 }
 
+/// The settings' `blank_after_days` as the row holds it: a number of days,
+/// or nothing. A yes or no counts as 1 or 0, as the column did; anything
+/// else is an error, and nothing is blanked.
+fn stored_days(value: &Value) -> Result<Option<u32>, CommandError> {
+    match value {
+        Value::Null => Ok(None),
+        Value::Bool(yes) => Ok(Some(u32::from(*yes))),
+        days => serde_json::from_value(days.clone())
+            .map(Some)
+            .map_err(other),
+    }
+}
+
 /// The order and its version, inside the write transaction.
 async fn load(tx: &mut Tx, id: &str) -> Result<(Order, i64), CommandError> {
-    let row: Option<(String, i64)> =
-        sqlx::query_as("SELECT data, version FROM shop_shop_order WHERE id = ?")
-            .bind(id)
-            .fetch_optional(tx.conn())
-            .await
-            .map_err(other)?;
-    let (data, version) = row.ok_or(CommandError::EntityNotFound)?;
-    Ok((serde_json::from_str(&data).map_err(other)?, version))
+    let by_id = Find::all().eq("id", id);
+    let rows = tx.records().find(Order::TYPE, &by_id).await?;
+    let version = rows.first().and_then(|row| row["version"].as_i64());
+    let version = version.ok_or(CommandError::EntityNotFound)?;
+    // Read as text into the type, so a key stored twice is still refused.
+    let read = tx.records().find_as::<Order>(Order::TYPE, &by_id).await?;
+    let order = read
+        .into_iter()
+        .next()
+        .ok_or(CommandError::EntityNotFound)?;
+    Ok((order.map_err(other)?, version))
 }
 
 /// Where an order now stands.
@@ -308,14 +327,11 @@ impl Command for GoBack {
             return Err(refused("reason", "required", "give a reason"));
         }
         // What an unconfirmed payment goes back to: claimed, if the buyer said so.
-        let claimed: bool = sqlx::query_scalar(
-            "SELECT EXISTS (SELECT 1 FROM shop_shop_payment_claim
-             WHERE json_extract(data, '$.order') = ?)",
-        )
-        .bind(&input.id)
-        .fetch_one(self.db.read().await?.conn())
-        .await
-        .map_err(other)?;
+        let of_order = Find::all().eq("order", input.id.as_str());
+        let mut read = self.db.read().await?;
+        let claims = read.records().count(PaymentClaim::TYPE, &of_order).await?;
+        let claimed = claims > 0;
+        drop(read);
         let seen = (input.seen_state, input.seen_payment);
         change(&self.db, ctx, Self::NAME, &input.id, seen, |order| {
             use OrderState::{Confirmed, Delivered, New, Packed, Sent};
@@ -485,14 +501,15 @@ impl Command for Retention {
             return Err(refused("older_than_days", "range", "30 to 3650 days"));
         }
         let mut tx = self.db.write(Self::NAME).await?;
-        let set: Option<u32> = sqlx::query_scalar(
-            "SELECT json_extract(data, '$.blank_after_days') FROM shop_shop_settings
-             WHERE json_extract(data, '$.key') = 'site'",
-        )
-        .fetch_optional(tx.conn())
-        .await
-        .map_err(other)?
-        .flatten();
+        let site = Find::all().eq("key", "site").limit(1);
+        let rows = tx
+            .records()
+            .find_as::<Value>(ShopSettings::TYPE, &site)
+            .await?;
+        let set = match rows.into_iter().next() {
+            Some(data) => stored_days(&data.map_err(other)?["blank_after_days"])?,
+            None => None,
+        };
         let Some(days) = input.older_than_days.or(set) else {
             return Ok(RetentionOutput { blanked: 0 });
         };
@@ -515,17 +532,19 @@ impl Command for Retention {
         .await
         .map_err(other)?;
         for id in &due {
-            let claims: Vec<(String, String, i64)> = sqlx::query_as(
-                "SELECT id, data, version FROM shop_shop_payment_claim
-                 WHERE json_extract(data, '$.order') = ?",
-            )
-            .bind(id)
-            .fetch_all(tx.conn())
-            .await
-            .map_err(other)?;
+            // The older claim first; of one moment, the lower id.
+            let of_order = Find::all().eq("order", id.as_str());
+            let claims = tx.records().find(PaymentClaim::TYPE, &of_order).await?;
             let (mut order, version) = load(&mut tx, id).await?;
-            for (claim_id, data, claim_version) in claims {
-                let mut claim: serde_json::Value = serde_json::from_str(&data).map_err(other)?;
+            for mut row in claims {
+                let claim_id = row["id"].as_str().unwrap_or_default().to_owned();
+                let claim_version = row["version"].as_i64().unwrap_or_default();
+                let mut claim = row["data"].take();
+                // `find` gives null for text that is not JSON: never write over it.
+                if claim.is_null() {
+                    let e = anyhow::anyhow!("shop: a claim's data cannot be read");
+                    return Err(CommandError::Other(e));
+                }
                 claim["digits"] = json!("");
                 claim["title"] = json!(order.title);
                 tx.update(ctx, "shop_payment_claim", &claim_id, claim, claim_version)
@@ -591,16 +610,23 @@ impl Command for NoteClaim {
 
     async fn execute(&self, ctx: &Ctx, input: NoteClaimInput) -> Result<Noted, CommandError> {
         let mut tx = self.db.write(Self::NAME).await?;
-        let order: Option<String> = sqlx::query_scalar(
-            "SELECT json_extract(data, '$.order') FROM shop_shop_payment_claim WHERE id = ?",
-        )
-        .bind(&input.entity_id)
-        .fetch_optional(tx.conn())
-        .await
-        .map_err(other)?
-        .flatten();
-        let Some(order) = order else {
-            return Ok(Noted { noted: false });
+        let by_id = Find::all().eq("id", input.entity_id.as_str());
+        let rows = tx
+            .records()
+            .find_as::<Value>(PaymentClaim::TYPE, &by_id)
+            .await?;
+        let named = match rows.into_iter().next() {
+            Some(data) => data.map_err(other)?["order"].take(),
+            None => Value::Null,
+        };
+        let order = match named {
+            Value::Null => return Ok(Noted { noted: false }),
+            Value::String(order) => order,
+            v @ (Value::Array(_) | Value::Object(_)) => v.to_string(),
+            _ => {
+                let e = anyhow::anyhow!("shop: a claim's order is not text");
+                return Err(CommandError::Other(e));
+            }
         };
         // The job may run twice: one line a claim, told by the claim's id.
         let first = sqlx::query("INSERT OR IGNORE INTO shop_claim_noted (claim) VALUES (?)")

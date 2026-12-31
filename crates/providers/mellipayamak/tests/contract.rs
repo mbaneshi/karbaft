@@ -176,10 +176,9 @@ async fn transient_codes_are_unavailable() {
 
 #[tokio::test]
 async fn connect_error_is_unavailable_and_hides_key() {
-    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-    let addr = listener.local_addr().unwrap();
-    drop(listener);
-    let m = make(format!("http://{addr}/").parse().unwrap());
+    // Nobody listens on port 1. A port taken and given back may be another
+    // test's a moment later.
+    let m = make("http://127.0.0.1:1/".parse().unwrap());
     let e = m.send("09121234567", "hi").await.unwrap_err();
     assert!(matches!(e, CapabilityError::Unavailable(_)), "{e:?}");
     assert_no_key(&e);

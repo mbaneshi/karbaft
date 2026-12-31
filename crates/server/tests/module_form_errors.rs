@@ -79,7 +79,7 @@ impl Module for Probe {
             "probe/form.html",
             "<p>the form</p>{% if errors.text %}<p id=\"text-error\">{{ errors.text }}</p>{% endif %}",
         )]);
-        m.public_page(PublicPage {
+        m.address(PublicPage {
             path: "/probe",
             load: form,
             template: "probe/form.html",

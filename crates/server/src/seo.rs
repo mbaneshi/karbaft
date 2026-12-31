@@ -197,6 +197,7 @@ pub(crate) fn takes_head(path: &str, is_get: bool, res: &Response) -> bool {
 
 /// Adds the owner's SEO to a page [`takes_head`] accepted, on its way out.
 pub(crate) async fn with_head(
+    modules: &karb_core::module::ModuleRegistry,
     read_pool: &SqlitePool,
     base: &Url,
     path: &str,
@@ -212,7 +213,7 @@ pub(crate) async fn with_head(
     };
     let post = post_dates(read_pool, path).await;
     let origin = base.as_str().trim_end_matches('/').to_owned();
-    let html = karb_modules::seo_inject(read_pool, &origin, path, post, html).await;
+    let html = karb_modules::seo_inject(modules, read_pool, &origin, path, post, html).await;
     parts.headers.remove(header::CONTENT_LENGTH);
     Response::from_parts(parts, axum::body::Body::from(html))
 }

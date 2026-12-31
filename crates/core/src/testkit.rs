@@ -40,6 +40,12 @@ pub struct TestSite {
 }
 
 impl TestSite {
+    /// A read as `module`'s own page or command gets one.
+    pub async fn read_as(&self, module: &str) -> crate::module_db::Read {
+        let read = self.registry.read(module, &self.pool).await;
+        read.expect("a read begins")
+    }
+
     /// Panics on any setup failure (a broken module fails its tests loudly).
     pub async fn new(modules: Vec<Box<dyn Module>>) -> TestSite {
         TestSite::try_new(modules).await.expect("test site builds")

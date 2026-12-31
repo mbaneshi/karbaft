@@ -14,8 +14,9 @@ mod derive_cmd;
 pub mod facts;
 mod import;
 mod items;
-pub mod owner;
+mod owner;
 mod pages;
+mod reads;
 pub mod search;
 mod sector_pages;
 pub mod sectors;
@@ -125,5 +126,6 @@ impl Module for Licenses {
         m.command_with(|db| Import { db });
         m.command_with(|db| Derive { db });
         pages::register(m);
+        reads::register(m);
     }
 }
