@@ -44,7 +44,7 @@ Counted on dev `63894ae23` (#1596). Lines of the source, by the guard's own func
 
 **What F answered today:** the record hook's `before`, `command`, `append` (in) · `tx.run` for a module's table inside another's write (accounts builds) · the step's hold stays beside `PROGRAM_FIELDS` · a declared column no stricter than its source (a test, in dev) · one bad row doesn't stop a timed job (a test and five repairs, batch 9 and after it).
 
-**What blocks:** crm's offers wait for `GOES_WITH` and the founder's yes; engine's 43 have no plan on this page.
+**What blocks:** crm's offers wait for `GOES_WITH` and the founder's yes. The engine's 43 have a plan: F's rule for a run's journal (`docs/answers.md`, a21686a8a), a third kind for the engine alone; they are **by name when they stand in one folder**, each with its reason; engine-spec builds it after its three steps. Until then they count as without a name.
 
 ## The number, every evening
 
