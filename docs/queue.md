@@ -12,7 +12,7 @@ Each head stands on the one before it. A merge below waits until the head above 
 
 | | In plain words | Head, tree | Read by | Second session, by use | Missing before the merge |
 |---|---|---|---|---|---|
-| #1572 `train/3` | batch 3: public side, packs, views, files, words and base in libraries; crm and booking through the kernel | `5d26c9c44`, `dbb045da` | G | crm, booking, shop, channels, content: 16 scenarios, only the three known differences | worker 3 on the control room, the assistant and settings, whole run (15 on the public pages: the same) |
+| #1572 `train/3` | batch 3: public side, packs, views, files, words and base in libraries; crm and booking through the kernel | `5d26c9c44`, `dbb045da` | G | crm, booking, shop, channels, content: 16 scenarios, only the three known differences | whole run (public pages, control room, assistant and settings have run by use too) |
 | #1573 `train/who-3` | a signed-in customer sees and changes only their own records | `f666aa2c8`, `e412c79b` | F2; the founder on the name | 15: holds, there and back too | whole run |
 
 `scripts/move-only` was asked about the eight moves of batch 3: it answers NOT to all, so each needs its run by use.
