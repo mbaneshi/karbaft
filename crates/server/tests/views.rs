@@ -147,8 +147,11 @@ async fn the_views_route_lists_every_view_as_a_definition() {
     assert_eq!(
         reads,
         [
+            "bazdid.clicks",
+            "bazdid.devices",
             "bazdid.live",
             "bazdid.overview",
+            "bazdid.pages",
             "bazdid.sources",
             "daftar.browse",
             "daftar.row",
@@ -358,4 +361,60 @@ fn the_dashboard_copy_of_the_views_is_current() {
         on_disk == text,
         "web/dashboard/e2e/fixtures/views.json is not current: run UPDATE_FIXTURES=1 cargo test -p karb-server --test views"
     );
+}
+
+#[test]
+fn the_grid_is_offered_as_it_was_before_the_new_widths() {
+    karb_server::views::install().unwrap();
+    let offers = karb_core::view::offers();
+    let (grid, _) = offers.iter().find(|(d, _)| d.type_ == "view-grid").unwrap();
+    let was = |prop: &str| {
+        let p = &grid.schema["properties"][prop];
+        json!([p["enum"], p["x-labels"]])
+    };
+    assert_eq!(was("min"), json!([["card", "wide"], ["کارت", "پهن"]]));
+    assert_eq!(
+        was("gap"),
+        json!([["s", "m", "l"], ["کم", "میانه", "زیاد"]])
+    );
+}
+
+#[tokio::test]
+async fn a_visit_read_names_only_what_its_route_answers() {
+    let t = setup().await;
+    let mut checked = 0;
+    for (_, r) in karb_server::views::reads()
+        .iter()
+        .filter(|(owner, _)| *owner == "bazdid")
+    {
+        assert_eq!(r.permission, "analytics:read", "{}", r.name);
+        let path = r.route.strip_prefix("GET ").unwrap();
+        // Every visit route but the live one asks for its days.
+        let days = "?from=2026-12-01&to=2026-12-14";
+        let asked = if r.name == "bazdid.live" {
+            path.to_owned()
+        } else {
+            format!("{path}{days}")
+        };
+        let body = t.json(&asked).await;
+        // The overview's item is made by the dashboard from a nested answer, and so
+        // are the sources' totals per kind: both wait for the server to make them.
+        if r.name == "bazdid.overview" {
+            checked += 1;
+            continue;
+        }
+        for f in r.fields {
+            if r.name == "bazdid.sources" && *f == "kinds" {
+                continue;
+            }
+            assert!(body.get(f).is_some(), "{}: {path} answers no {f}", r.name);
+        }
+        assert_eq!(
+            t.get(&asked, false).await.0,
+            StatusCode::UNAUTHORIZED,
+            "{path}"
+        );
+        checked += 1;
+    }
+    assert_eq!(checked, 6);
 }

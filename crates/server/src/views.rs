@@ -37,7 +37,7 @@ pub const DEFINITIONS: [(&str, &str); 18] = [
 pub const ASSISTANT: &str = include_str!("views_assistant.json");
 
 /// The dashboard reads, as `(owner, read)`: the owner is the name's prefix.
-pub fn reads() -> [(&'static str, ReadDecl); 9] {
+pub fn reads() -> [(&'static str, ReadDecl); 12] {
     [
         (
             "bazdid",
@@ -62,7 +62,43 @@ pub fn reads() -> [(&'static str, ReadDecl); 9] {
                     "trend",
                 ],
                 route: "GET /v1/bazdid/overview",
-                permission: "signed in",
+                permission: "analytics:read",
+            },
+        ),
+        (
+            "bazdid",
+            ReadDecl {
+                name: "bazdid.pages",
+                label: "صفحه‌های پربازدید",
+                shape: Shape::Scalar,
+                filters: &[],
+                fields: &["rows", "more"],
+                route: "GET /v1/bazdid/pages",
+                permission: "analytics:read",
+            },
+        ),
+        (
+            "bazdid",
+            ReadDecl {
+                name: "bazdid.clicks",
+                label: "کلیک‌های ثبت‌شده",
+                shape: Shape::Scalar,
+                filters: &[],
+                fields: &["rows", "more"],
+                route: "GET /v1/bazdid/clicks",
+                permission: "analytics:read",
+            },
+        ),
+        (
+            "bazdid",
+            ReadDecl {
+                name: "bazdid.devices",
+                label: "دستگاه‌های بازدید",
+                shape: Shape::Scalar,
+                filters: &[],
+                fields: &["classes", "os", "browsers", "screens"],
+                route: "GET /v1/bazdid/devices",
+                permission: "analytics:read",
             },
         ),
         (
@@ -86,7 +122,7 @@ pub fn reads() -> [(&'static str, ReadDecl); 9] {
                 filters: &[],
                 fields: &["visitors", "last_seen", "at", "pages"],
                 route: "GET /v1/bazdid/live",
-                permission: "signed in",
+                permission: "analytics:read",
             },
         ),
         (

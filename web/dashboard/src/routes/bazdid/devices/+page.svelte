@@ -1,12 +1,12 @@
 <script lang="ts">
 	import { page } from '$app/state';
 	import { devices, type Count, type Devices } from '$lib/api/bazdid';
-	import ReportPanel from '$lib/components/patterns/ReportPanel.svelte';
 	import type { RankingData } from '$lib/components/patterns/ReportPanel.data';
 	import { BAZDID } from '$lib/messages/bazdid';
 	import { browserLabel, deviceLabel, osLabel, screenLabel } from '../labels';
 	import { Loaded } from '../load.svelte';
 	import { query, rangeText, readRange } from '../range';
+	import Screen from '../Screen.svelte';
 
 	const range = $derived(readRange(page.url.searchParams));
 	const r = new Loaded<Devices>();
@@ -26,37 +26,20 @@
 		rows: rows.map((c) => ({ key: c.key, label: label(c.key), values: { views: c.views, visitors: c.visitors } }))
 	});
 
-	const panels = $derived(
-		r.data
-			? [
-					{ title: BAZDID.deviceClasses, data: ranking(r.data.classes, BAZDID.deviceClasses, deviceLabel, 'donut') },
-					{ title: BAZDID.os, data: ranking(r.data.os, BAZDID.os, osLabel) },
-					{ title: BAZDID.browsers, data: ranking(r.data.browsers, BAZDID.browsers, browserLabel) },
-					{ title: BAZDID.screens, data: ranking(r.data.screens, BAZDID.screens, screenLabel) }
-				]
-			: [BAZDID.deviceClasses, BAZDID.os, BAZDID.browsers, BAZDID.screens].map((title) => ({ title, data: null }))
+	const parts = $derived(
+		r.data && {
+			classes: ranking(r.data.classes, BAZDID.deviceClasses, deviceLabel, 'donut'),
+			os: ranking(r.data.os, BAZDID.os, osLabel),
+			browsers: ranking(r.data.browsers, BAZDID.browsers, browserLabel),
+			screens: ranking(r.data.screens, BAZDID.screens, screenLabel)
+		}
 	);
+	const caption = $derived(rangeText(range));
 </script>
 
-<div class="grid">
-	{#each panels as p (p.title)}
-		<ReportPanel
-			title={p.title}
-			caption={rangeText(range)}
-			data={p.data}
-			status={r.status}
-			error={r.error}
-			onretry={r.retry}
-			emptyTitle={BAZDID.emptyTitle}
-			emptyText={BAZDID.emptyWhy}
-		/>
-	{/each}
-</div>
-
-<style>
-	.grid {
-		display: grid;
-		grid-template-columns: repeat(auto-fit, minmax(min(100%, 26rem), 1fr));
-		gap: calc(var(--space-gap-stack) * 2);
-	}
-</style>
+<Screen
+	screen="bazdid-devices"
+	read={r}
+	parts={parts ?? { classes: null, os: null, browsers: null, screens: null }}
+	args={{ classesCaption: caption, osCaption: caption, browsersCaption: caption, screensCaption: caption }}
+/>
