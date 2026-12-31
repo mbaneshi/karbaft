@@ -11,9 +11,9 @@ use axum::{
     http::header,
     response::{Html, IntoResponse, Response},
 };
-use karb_core::settings::site::SiteSettings;
 use karb_core::site::source;
 use karb_core::site::{Page, theme::ThemeSettings};
+use karb_pages::settings::site::SiteSettings;
 pub use karb_public::draw::PREVIEW_BANNER;
 use karb_public::draw::{Filled, RenderCx, Sections, draw_sections, page_css, with_banner};
 use minijinja::{Value, context};
@@ -163,11 +163,18 @@ pub(crate) async fn render_page_in(
         bound.get(id)?[key].as_array().cloned()
     });
     let page = &expanded;
-    // A form's consent line links the privacy notice only once it is published.
-    let privacy_page = privacy_published(state).await;
+    // A section whose blocks all draw nothing is left out whole, its style
+    // too. A preview (of a changeset, or of a draft) keeps it.
+    let keep_empty = preview || theme.is_some();
+    let mut seen = look(state).await;
+    if let Some(t) = theme {
+        seen.theme = t.clone();
+    }
+    let (site, theme_ctx) = base_ctx_of(state, &seen, site_draft, pl).await;
     let block_site = context! {
         lang => pl.lang.as_str(),
-        privacy_page => privacy_page,
+        // A form's consent line links the privacy notice only once it is published.
+        privacy_page => site.get_attr("privacy_page").is_ok_and(|p| p.is_true()),
         home => if pl.prefix.is_empty() { "/" } else { pl.prefix.as_str() },
         // The page is in a second language of the site (it has a prefix).
         second => !pl.prefix.is_empty(),
@@ -180,32 +187,22 @@ pub(crate) async fn render_page_in(
     };
     let cx = RenderCx {
         renderer: &state.renderer,
-        mark: crate::action::questions_mark,
         form: form.into(),
         bookings: &bookings,
         bound: &bound,
         site: &block_site,
     };
-    // A section whose blocks all draw nothing is left out whole, its style
-    // too. A preview (of a changeset, or of a draft) keeps it.
-    let keep_empty = preview || theme.is_some();
     let Sections {
         sections,
         uses,
         surfaces,
         drawn,
     } = draw_sections(page, &cx, keep_empty);
-    let mut seen = look(state).await;
-    if let Some(t) = theme {
-        seen.theme = t.clone();
-    }
-    let resolved = &seen.theme;
-    let page_css = page_css(page, resolved, &uses, surfaces, &drawn);
-    let (site, theme) = base_ctx_of(state, &seen, site_draft, pl).await;
+    let page_css = page_css(page, &seen.theme, &uses, surfaces, &drawn);
     let page_css = Value::from_safe_string(page_css);
     match state.renderer.render(
         "page.html",
-        context! { site, theme, page => context! { slug => &page.slug, title => &page.title }, sections, page_css },
+        context! { site, theme => theme_ctx, page => context! { slug => &page.slug, title => &page.title }, sections, page_css },
     ) {
         Ok(html) if preview => (
             [

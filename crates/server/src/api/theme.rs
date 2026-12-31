@@ -18,9 +18,9 @@ use axum::{
 };
 use karb_core::command::{CommandError, FieldErrors};
 use karb_core::entity::Entity;
-use karb_core::settings::site::SiteSettings;
 use karb_core::site::Page;
 use karb_core::{policy::Decision, settings::SettingsError, site::theme::ThemeSettings};
+use karb_pages::settings::site::SiteSettings;
 use karb_pages::settings::theme::ThemeGroup;
 use karb_theme::{DeriveError, shown_ratio};
 use minijinja::context;

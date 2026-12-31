@@ -121,10 +121,13 @@ pub async fn messages_go_out(conn: &mut SqliteConnection) -> anyhow::Result<bool
 }
 
 /// Stored names that are not their module's id: a live site's name never changes.
-const OLD_GROUPS: [(&str, &str); 3] = [
+const OLD_GROUPS: [(&str, &str); 6] = [
     ("work", "task_rules"),
     ("pages", "theme"),
     ("pages", "header"),
+    ("pages", "site"),
+    ("pages", "chrome"),
+    ("pages", "phone"),
 ];
 
 /// Whether `group` is `module`'s to declare; what it declares, it reads.
@@ -135,7 +138,7 @@ pub(crate) fn group_is_of(module: &str, group: &str) -> bool {
 }
 
 /// The name a site shows while its owner has written none.
-const UNWRITTEN_NAME: &str = "سایت من";
+pub(crate) const UNWRITTEN_NAME: &str = "سایت من";
 
 /// What the host knows of a site and its database does not, by database file.
 static HOSTS: Mutex<BTreeMap<String, (String, bool)>> = Mutex::new(BTreeMap::new());

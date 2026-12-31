@@ -57,27 +57,62 @@ dashboard); `scripts/ci-test` for `karb-core`, `karb-public`, `karb-sheet`, `kar
 passed, 0 failed, 2 ignored. Not run: the default-features test run, the modules' own tests, CI. The served bytes
 were not compared again.
 
-## Stopped here: what F has not decided, or needs a piece that is not built
+## Piece 10 and the frame's read
 
-- **The frame of a page** (`base_ctx_of`, not found, the reads of stored pages) stays in the server. F 13:22: it takes
-  the site's name and menu by a named read `pages.frame`, after piece 10. The `chrome` and `site` settings groups are
-  still the kernel's, and a program cannot name them through `sdk`; the kernel's own users of those types (notices,
-  translation, packs) have no way to read them once they move. So `pages.frame` is not built. The frame's direct queries
-  on `site_page` (menu, privacy notice) go with it.
-- **The phone bar.** The order says its settings group may move to `karb-pages` now. The frame reads that group by type
-  in the server, and no answer says which read hands it over afterwards (`pages.look` widened, or `pages.frame`); it
-  carries the business's telephone. Left with the frame, `bar()` with it.
-- **A visitor's form.** The block and what it shows are drawn in `karb-public`. `forms.rs` and `action.rs` stay: the
-  notice pages need the frame. F (05:03) puts the form's own questions in `karb-tree`; their mark needs `sha2`, which is
-  not on the tree's closed list of libraries (`tree_crate.rs`), a guard change no answer names. So the mark is handed
-  into the drawing. The field error sentences are F's to `karb-words`, given to another session.
+The mark of a visitor's form is `karb_base::hash::sha256_hex` over the same bytes in one piece, held by a test on a
+value recorded from the old code; the questions moved to `karb-tree` with it. Notices take the site's name from the
+kernel's own reader, and a translation of `site` or `chrome` is checked against the registered group, by name. The
+`site`, `chrome` and `phone` groups are `karb-pages`'s now, in the places they had; stored data is as it was
+(`shapes.txt` has no difference). The `site` group's primary colour has no production reader; the stored field stays,
+since taking it out changes the stored shape.
+
+`pages.frame` gives `karb-public` the two groups and the phone bar (number, link and words only while the bar is on).
+`site.menu`, beside `site.addresses`, gives the published pages of the automatic menu (slug and title, oldest first,
+without home and the privacy notice; in a second language the translated ones under their titles), whether the privacy
+notice is published and whether the blog has a post. The owner's own menu comes from `pages.frame`, the shop's link
+from the shop. The kernel session said yes to both (`docs/answers.md` on `claude/f-answers`, 18:47 UTC): the two
+public fields in `PERSONAL_FIELDS_GIVEN`, and `site.menu` as a temporary read that leaves with the pages. The kernel's
+lines in a circle: 10,406 at the join, 10,039 after the groups moved, 10,142 with `site.menu`.
+
+Served bytes, `650163dc7` against this head: six sites seeded from packs with invented names, four with the
+automatic menu and two with their own, four with a second language, four with the phone bar on: 196 answers,
+**0 differ**. Each planted change shows: menu order 128, translated titles 31, the language not passed 31, the privacy
+link 95, the phone bar 126.
+
+The server still reads the privacy notice on its own for a form's consent line (`privacy_published`).
+
+"Languages" doors went 16 to 17 in `0eeb6af0a` because `server/language.rs` now asks `public::stored`, a name of the
+page builder's row, whether a language has a post instead of reading the rows itself, and it stays until `language.rs`
+leaves with the public side (`page-rest.md`, steps 2 and 3).
+
+## Not built, or waiting for another piece
+
+- **A visitor's form.** The block and what it shows are drawn in `karb-public`. `forms.rs` and `action.rs` stay in the
+  server: the notice pages need the frame. The field error sentences are F's to `karb-words`, given to another session.
+- **The rest of the frame** (`base_ctx_of`, not found, the reads of stored pages) stays in the server.
 - **A booking block** is still read and drawn in by the server (F, 13:22: with the Booking row).
 - **Routes, blog, static files** (piece 8): not started.
 
-## Checked on the head
+## Checked on the head of step 2
 
 `cargo fmt --all --check`; `scripts/boundary-check`; `scripts/boundary-rises` over `63894ae23..HEAD` (every rise has
 its line); clippy with `-D warnings` (default, `-p karb-server --no-default-features`, `--workspace --features mcp`); the
 leads build; `scripts/ci-test -p karb-server --locked --no-default-features`: 1,298 passed, 0 failed, 2 ignored (with a
 built dashboard); `scripts/ci-test -p karb-core -p karb-public -p karb-sheet -p karb-pages --locked`: 1,379 passed, 0
 failed, 2 ignored. Not run: the default-features test run, the modules' own tests, CI.
+
+## After piece 10: the consent line and the menu's titles
+
+`c2384e347` (change): a form's consent line reads `site.privacy_page` from the frame's value; `privacy_published` is gone,
+one query fewer on each page. `f79f160b4` (change): `site.menu` takes only the title of each translation; a row that is
+not a JSON object is logged and left out, a translation without a title keeps the base title. One difference from before:
+a translation whose title is readable and another field is not is now listed in the menu (it was left out).
+Rises: the kernel's lines in a circle 10,142 to 10,162, the row's lines 5,674 to 5,678.
+
+Checked at `f79f160b4`: fmt, `scripts/boundary-check`, `scripts/boundary-rises`, clippy with `-D warnings` (default, server
+without default features, `mcp`), the leads build, `scripts/ci-test` for `karb-server` without default features (1,305
+passed, 0 failed, 2 ignored) and for `karb-core`, `karb-public`, `karb-pages` (1,385, 0, 2). Served bytes against
+`b4ab65734`, two separate targets: six sites from packs, each with a form page, 232 answers, 18 with the consent link and
+16 with the line without it, **0 differ**; the consent link turned off on purpose: 18 differ. Binaries, SHA-256:
+`10742839525ae61fa645d1d03c6805e46b86781474ff78d8c0ff2f3b956b2d6a` (before),
+`72cdd510b2b2ef6ac4219a447029da698dcc7a0ab1c68e31a914729efd044536` (after).
