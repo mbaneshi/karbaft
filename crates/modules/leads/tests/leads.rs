@@ -160,6 +160,8 @@ async fn an_agent_reads_a_lead_without_its_name_or_phone() {
         .unwrap();
     assert_eq!(found["items"].as_array().unwrap().len(), 1);
     for answer in [one.to_string(), found.to_string()] {
+        // The random id may hold four digits by chance.
+        let answer = answer.replace(id.as_str(), "");
         assert!(!answer.contains("مریم"), "{answer}");
         assert!(!answer.contains("0912"), "{answer}");
         assert!(!answer.contains("سلام"), "{answer}");

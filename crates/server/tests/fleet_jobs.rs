@@ -454,10 +454,9 @@ async fn accept_posts_provision_once() {
             accent_color: None,
         }
     );
-    assert!(
-        !posts[0].1.to_string().contains("0912"),
-        "the phone never goes to the host"
-    );
+    // The job's random id may hold four digits by chance.
+    let sent = posts[0].1.to_string().replace(job.as_str(), "");
+    assert!(!sent.contains("0912"), "the phone never goes to the host");
     assert_eq!(w.row(&id).await["state"], "provisioning");
 }
 
