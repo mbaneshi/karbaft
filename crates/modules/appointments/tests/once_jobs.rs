@@ -643,6 +643,41 @@ async fn the_hourly_pass_forgets_jobs_whose_booking_is_gone() {
     assert_eq!(job_records(&s, &key).await, 0);
 }
 
+/// Several writes' worth of records, and only those that nobody wants.
+#[tokio::test]
+async fn the_hourly_pass_forgets_many_and_keeps_what_is_wanted() {
+    let s = site().await;
+    let c = clinic(&s).await;
+    let id = book(&s, &c, now()).await;
+    let key = format!("remind:{id}");
+    // `hold:` of a booking that is no hold any more, and 250 of nobody.
+    sqlx::query(
+        "WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 250)
+         INSERT INTO appointments_job_at (key, run_at, job_id)
+         SELECT iif(i % 2, 'hold:', 'remind:') || 'gone-' || i, '2026-12-13T00:00:00.000Z', 'j' FROM n
+         UNION ALL SELECT 'hold:' || ?, '2026-12-13T00:00:00.000Z', 'j'",
+    )
+    .bind(&id)
+    .execute(s.pool())
+    .await
+    .unwrap();
+    run_due(&s, at(13, "10:00")).await;
+    let left: Vec<String> = sqlx::query_scalar("SELECT key FROM appointments_job_at")
+        .fetch_all(s.pool())
+        .await
+        .unwrap();
+    assert_eq!(left, [key.as_str()]);
+    assert!(pending(&s, &key).await.is_some());
+    // 251 records in three writes, one event each. A fourth would be the
+    // backfill, which makes a wanted record again that was dropped here.
+    let synced: i64 =
+        sqlx::query_scalar("SELECT COUNT(*) FROM event_log WHERE event = 'booking_jobs.synced'")
+            .fetch_one(s.pool())
+            .await
+            .unwrap();
+    assert_eq!(synced, 3);
+}
+
 /// A booking whose time has passed while it was never reminded (its job lost
 /// or not yet run) wants no reminder any more: the hourly pass drops the record.
 #[tokio::test]

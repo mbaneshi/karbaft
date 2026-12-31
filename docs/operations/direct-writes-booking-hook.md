@@ -33,7 +33,34 @@ A whole day, four hours around it, two rooms: 51.7 -> 18.0. **Not all is faster:
 
 **Direct writes:** 188 -> 183 in all modules, the five of this hook. Raw queries 258 -> 252.
 
-**Still SQL here:** `schedule::forget` in the hourly pass (one `DELETE`), `is_free`, the taken cells in `browse.rs`, the `CREATE` texts.
+**Still SQL here:** `is_free`, the taken cells in `browse.rs`, the `CREATE` texts.
+
+## The last one: `schedule::forget`, its own commit
+
+The hourly pass dropped the records of jobs nobody wants with one `DELETE`. Now it reads their keys first (`src/sql/due.rs`, `TO_FORGET`), and drops them in writes of 100, each looked at again there. At most 5,000 a pass, the rest in the next. By use, against `e76ff61ac`: `booking`, `booking-holds`, `booking-hours-pass`, `booking-pass`, 148,908 lines, 0 differ. Planted: with the reading too wide, looking again keeps what is wanted; without looking again a wanted record is dropped. That fault mends itself, because the backfill makes the record again a moment later, and at first no test saw it. One does now, by the number of events.
+
+The whole pass, release build, three runs each, ms, before -> after:
+
+| | First pass | The median of 30 hours |
+|---|---|---|
+| 600 bookings | 198 to 205 -> 197 to 213 | 82 to 91 -> 82 to 94 |
+| 6,000 bookings | 1,892 to 2,053 -> 1,908 to 2,079 | 802 to 863 -> 776 to 846 |
+
+So no difference beyond the runs' own. With many records to forget at once it is slower: 20 of them 6 -> 8, 600 of them 6 to 10 -> 75, 5,000 of them 15 -> 590. They go in writes of about 12 ms, so nobody waits longer than before. An ordinary hour has as many as bookings that began in it.
+
+## A site that exists
+
+`by-use/booking-old-site.py` (on `claude/by-use-m2`): a site made and used by an old program, started by this one (`e76ff61ac`), used, and taken back by v0.18.57. Whole programs over HTTP: 7 bookings, a move, a cancel, a deletion, a time asked twice, a hold with a code; reminders on, time kept free around.
+
+| | Made by v0.18.35 | Made by v0.18.57 |
+|---|---|---|
+| every start goes well, no error in a log | yes | yes |
+| the start changes no row and no table: grid, job records, jobs, bookings, codes | yes | yes |
+| the same steps give the answers, cells and jobs the old program gives | yes | yes |
+| each booking has exactly its cells, each live job its record, after each program | yes | yes |
+| back on v0.18.57: no row changed; it cancels and moves the new program's bookings, and refuses their times | yes | yes |
+
+Not asked: a site older than v0.18.35, one whose tables were changed by hand, and the program with `forget` (it changes no table).
 
 What follows is the page as it stood before the code: what was missing, and why.
 

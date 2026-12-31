@@ -6,18 +6,18 @@
 //! and deleting all keep the jobs in step, whatever path wrote the booking.
 //! The hourly `appointment.run_due` calls [`sync`] too, for every booking
 //! that still wants a job, so one without (made before the upgrade, written
-//! around the hooks, or whose job was lost) gets one; and [`forget`] drops
+//! around the hooks, or whose job was lost) gets one; and drops, by [`forget`],
 //! the records of bookings that no longer want one.
 //!
 //! Keys hold the booking id only (a UUID), never personal data.
 
 use crate::occupancy::db_time;
-use crate::own::place_zone;
+use crate::own::{booking, place_zone};
 use crate::switches::Effective;
 use chrono::{DateTime, Duration, LocalResult, NaiveDate, NaiveDateTime, TimeZone, Utc};
 use chrono_tz::Tz;
 use karb_core::sdk::{
-    Column, Find, Lane, Once, RecordHook, SideTable, SqliteConnection, Value, anyhow, json, sqlx,
+    Column, CommandError, Find, Lane, Once, RecordHook, SideTable, Tx, Value, anyhow, json,
 };
 
 /// The permissions the booking jobs run with.
@@ -127,26 +127,30 @@ pub(crate) async fn drop_all(hook: &mut RecordHook<'_>, id: &str) -> anyhow::Res
     Ok(())
 }
 
-/// Drops the record of every key whose booking is gone or no longer wants
-/// that job (its job finished, the row was removed around the hooks, or a
-/// reminder's booking has started at `now`). Returns how many it dropped.
-/// Reads only the module's own tables.
-pub(crate) async fn forget(conn: &mut SqliteConnection, now: &str) -> anyhow::Result<u64> {
-    Ok(sqlx::query(
-        "DELETE FROM appointments_job_at
-         WHERE NOT EXISTS (
-           SELECT 1 FROM appointments_booking b
-           WHERE b.id = substr(appointments_job_at.key, instr(appointments_job_at.key, ':') + 1)
-             AND CASE WHEN appointments_job_at.key LIKE 'hold:%'
-                      THEN json_extract(b.data, '$.status') = 'held'
-                      ELSE json_extract(b.data, '$.status') IN ('booked', 'confirmed')
-                           AND json_extract(b.data, '$.reminded_at') IS NULL
-                           AND json_extract(b.data, '$.start_at') > ?1 END)",
-    )
-    .bind(now)
-    .execute(&mut *conn)
-    .await?
-    .rows_affected())
+/// Drops the record under `key` when its booking is gone or no longer wants
+/// that job at `now` (its job finished, the row was removed around the hooks,
+/// or a reminder's booking has started). Returns whether it did; `false` too
+/// when a hook dropped it since the key was read.
+pub(crate) async fn forget(tx: &mut Tx, key: &str, now: &str) -> Result<bool, CommandError> {
+    let (job, id) = key.split_once(':').unwrap_or(("", key));
+    let booking = booking(&mut tx.records(), id).await?;
+    if booking.is_some_and(|(data, _)| keeps(job, &data, now)) {
+        return Ok(false);
+    }
+    let own = Find::all().eq("key", key);
+    Ok(tx.drop_rows(&jobs(), &own).await? > 0)
+}
+
+/// Whether a booking still wants the `job` (`hold`, else its reminder) it has
+/// a record of: `sql::due::TO_FORGET` says the same.
+fn keeps(job: &str, data: &Value, now: &str) -> bool {
+    let status = data["status"].as_str().unwrap_or_default();
+    if job == "hold" {
+        return status == "held";
+    }
+    REMINDED.contains(&status)
+        && data["reminded_at"].is_null()
+        && data["start_at"].as_str().is_some_and(|start| start > now)
 }
 
 /// One key: none wanted cancels it; a new time cancels the pending job and
