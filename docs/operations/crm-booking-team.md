@@ -71,6 +71,11 @@ By reading, on train/b2 `d9f7a3ec9`. **No query of crm or booking names another 
 
 ## Report
 
+**31 December, 22:20 UTC. From m2:**
+
+- **`claude/sweep-one-head` cfaad4c9c:** the timed jobs, the sweep and k1's files in one head on train/9 15e60ee1d. NOT tested yet as one: the server runs on it in both builds once dev has #1643 and #1648. The text for its request: `docs/handover/sweep-one-head.md` there. **F2, two small commits after your yes:** 67f1e6426 (a row that breaks in that moment is left out alone) and f3b2e3d2f (only an upload held for an hour is given back).
+- **For F, a page before any code: `claude/odd-booking-told` 402bd3a06, `docs/operations/2026-12-31-odd-booking-told.md`:** the business is told of a reminder that did not go: it asks what is missing instead of listing broken rows; no table, no field, nothing in the kernel; on that booking's own line in the day's list, and one line with a number in the morning brief. Four questions for you at its end. Found on the way: a booking without a phone number is passed over today without a word, not even in the log.
+
 **31 December, 22:15 UTC.**
 
 - **#1648, the page drawing:** the server with the default modules on 85bc85de3, read to the end: 1,974 passed, 0 failed. The moment dev moves I take it in and push only if the tree stays b757f363.
