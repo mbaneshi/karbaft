@@ -8,6 +8,7 @@ use karb_theme::settings::ThemeSettings;
 use karb_tree::blocks::{block_def, builtin_blocks, is_container, module_block, props_valid};
 use karb_tree::node::MAX_NODES;
 use karb_tree::page::{Block, Page, Section, Spacing, Surface};
+use karb_tree::questions::questions_mark;
 use minijinja::{Value, context, value::Serde};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -20,11 +21,9 @@ pub struct Filled<'a> {
 }
 
 /// Per-block data, by block id, at any depth: form state, booking views,
-/// bound data, and the site the block templates read; the renderer and the
-/// mark of a form's questions.
+/// bound data, and the site the block templates read, and the renderer.
 pub struct RenderCx<'a> {
     pub renderer: &'a Renderer,
-    pub mark: fn(&serde_json::Value) -> String,
     pub form: Filled<'a>,
     pub bookings: &'a BTreeMap<String, Value>,
     pub bound: &'a BTreeMap<String, serde_json::Value>,
@@ -281,7 +280,7 @@ fn render_block(page: &Page, block: &Block, cx: &RenderCx) -> Option<String> {
         site => (*site).clone(),
         booking => bookings.get(&block.id).cloned().unwrap_or(Value::UNDEFINED),
         sent => form.sent,
-        qv => (cx.mark)(&block.props),
+        qv => questions_mark(&block.props),
         errors => if mine { form.errors } else { &empty },
         values => if mine { form.values } else { &empty },
     };

@@ -180,7 +180,6 @@ pub(crate) async fn render_page_in(
     };
     let cx = RenderCx {
         renderer: &state.renderer,
-        mark: karb_core::site::questions::questions_mark,
         form: form.into(),
         bookings: &bookings,
         bound: &bound,
