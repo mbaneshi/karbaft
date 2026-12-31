@@ -1397,3 +1397,16 @@ async fn another_sites_page_may_not_post() {
         }
     }
 }
+
+/// An agent is refused before its body is read, whatever it holds.
+#[tokio::test]
+async fn an_agent_with_every_right_and_a_bad_body_is_refused() {
+    let (app, state, _d) = setup().await;
+    let agent = agent_cookie(&app, &state).await;
+    for uri in POSTS {
+        let request = post(uri, &agent, Some("application/json"), "{");
+        let got = answered(&app, request).await;
+        assert_eq!(got.0, 403, "{uri}: {}", got.2);
+        assert!(got.2.contains("data.forbidden"), "{uri}: {}", got.2);
+    }
+}
