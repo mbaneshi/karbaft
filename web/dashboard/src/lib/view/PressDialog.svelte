@@ -1,8 +1,9 @@
 <script lang="ts">
-	import { Problem } from '$lib/api';
+	import { isRefusal } from '$lib/api/core';
 	import { runCommand } from '$lib/api/commands';
 	import Button from '$lib/components/Button.svelte';
 	import Dialog from '$lib/components/Dialog.svelte';
+	import { toasts } from '$lib/components/toast.svelte';
 	import { problemMessage } from '$lib/messages';
 	import { KIT } from '$lib/messages/kit';
 	import { PATTERNS } from '$lib/messages/patterns';
@@ -16,8 +17,8 @@
 		name: string;
 		/** `changed`: the list is to be read again. */
 		onclose: (changed: boolean) => void;
-		/** The answer never came: read again before the person presses again. */
-		onunknown: () => void;
+		/** It is not known whether it was done: the list's rows read anew, or null when that failed too. */
+		onunknown: () => Promise<{ key: string; version: number | null }[] | null>;
 	}
 
 	let { press, row, name, onclose, onunknown }: Props = $props();
@@ -28,13 +29,17 @@
 	let busy = $state(false);
 	let failure = $state('');
 	let unknown = $state(false);
+	/** Not known, and the list could not be read either: nothing left but to close. */
+	let lost = $state(false);
+	// svelte-ignore state_referenced_locally
+	let version = row.version;
 
 	async function run() {
 		if (busy) return;
 		busy = true;
 		failure = '';
 		try {
-			const answer = await runCommand<{ refused?: unknown } | null>(press.command, inputOf(press, row));
+			const answer = await runCommand<{ refused?: unknown } | null>(press.command, inputOf(press, { key: row.key, version }));
 			// Some commands answer 200 and say «no» inside: that is not done.
 			if (answer?.refused) failure = typeof answer.refused === 'string' ? answer.refused : KIT.pressRefused;
 			else {
@@ -42,11 +47,19 @@
 				onclose(true);
 			}
 		} catch (e) {
-			if (e instanceof Problem) failure = problemMessage(e);
+			if (isRefusal(e)) failure = problemMessage(e);
 			else {
 				unknown = true;
 				failure = KIT.pressUnknown;
-				onunknown();
+				// «Again» waits for this: busy until the list is read.
+				const rows = await onunknown();
+				const now = rows?.find((r) => r.key === row.key);
+				if (!rows) lost = true;
+				else if (now) version = now.version;
+				else if (open) {
+					toasts.show(KIT.pressDone, 'success');
+					open = false;
+				}
 			}
 		} finally {
 			busy = false;
@@ -58,10 +71,11 @@
 	});
 </script>
 
-<Dialog bind:open title="{words.name()}: «{short}»" description={words.after()}>
+<!-- It stays while busy: closed by Escape, a second press from the row would send a second command. -->
+<Dialog bind:open={() => open, (v) => (open = v || busy)} title="{words.name()}: «{short}»" description={words.after()}>
 	{#if failure}<p role="alert">{failure}</p>{/if}
 	{#snippet actions()}
-		<Button variant="danger" loading={busy} onclick={run}>{unknown ? KIT.pressAgain : words.yes()}</Button>
-		<Button variant="quiet" disabled={busy} onclick={() => (open = false)}>{PATTERNS.cancel}</Button>
+		{#if !lost}<Button variant="danger" loading={busy} onclick={run}>{unknown ? KIT.pressAgain : words.yes()}</Button>{/if}
+		<Button variant="quiet" disabled={busy} onclick={() => (open = false)}>{unknown ? KIT.pressClose : PATTERNS.cancel}</Button>
 	{/snippet}
 </Dialog>

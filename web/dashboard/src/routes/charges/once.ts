@@ -1,4 +1,4 @@
-import { Problem } from '$lib/api';
+import { isRefusal } from '$lib/api/core';
 import { Earlier, NotKnown, requestId, run } from './logic';
 
 /** Kept in this browser, so a page or a tab opened anew still has it: the id and nothing else. */
@@ -29,8 +29,6 @@ function drop(key: string) {
 	}
 }
 
-const refused = (e: unknown): e is Problem => e instanceof Problem && e.status >= 400 && e.status < 500 && e.status !== 408;
-
 /**
  * Writes money once. The id is made at the first try and stays until that try
  * is settled: "done", or a refusal. "Not known" keeps it, whatever becomes of
@@ -52,7 +50,7 @@ export async function runOnce<T extends { again?: boolean } | undefined>(name: s
 	try {
 		got = await run<T>(name, { ...input, request_id: id });
 	} catch (e) {
-		if (!refused(e)) throw new NotKnown();
+		if (!isRefusal(e)) throw new NotKnown();
 		if (Object.values(e.error_codes ?? {}).includes('reused')) {
 			drop(key);
 			throw new Earlier();

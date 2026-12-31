@@ -71,13 +71,28 @@
 	/** A screen that is only read opens a row, it does not edit it. */
 	const viewing = (a: Action) => readOnly() && a.icon === 'pencil';
 	let rows: Row[] = [];
+	/** Who waits for the next reading of the list. */
+	let waiting: ((read: Row[] | null) => void) | null = null;
+	const reread = () =>
+		new Promise<Row[] | null>((resolve) => {
+			waiting = resolve;
+			again++;
+		});
 	const load = $derived.by(() => {
 		const from = chosen ? filter!.load(chosen) : table.load;
 		const asked = q;
 		return async (query: Parameters<typeof from>[0]) => {
-			const page = await (from as ListLoader)(query, asked);
-			rows = page.rows;
-			return page;
+			const told = waiting;
+			waiting = null;
+			try {
+				const page = await (from as ListLoader)(query, asked);
+				rows = page.rows;
+				told?.(page.rows);
+				return page;
+			} catch (e) {
+				told?.(null);
+				throw e;
+			}
 		};
 	});
 
@@ -137,7 +152,7 @@
 
 {#if asking}
 	{#key asking}
-		<PressDialog {...asking} onclose={done} onunknown={() => again++} />
+		<PressDialog {...asking} onclose={done} onunknown={reread} />
 	{/key}
 {/if}
 
