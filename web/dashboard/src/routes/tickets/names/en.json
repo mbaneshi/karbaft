@@ -1,8 +1,6 @@
 {
 	"از": "From",
-	"از مشتری پرسیده شد": "Asked the customer",
 	"با چه کسی": "With whom",
-	"باز": "Open",
 	"تیکت": "Ticket",
 	"تیکت‌ها": "Tickets",
 	"حل شد": "Resolved",
@@ -13,9 +11,11 @@
 	"عکس": "Photo",
 	"متن": "Text",
 	"مشتری": "Customer",
+	"منتظر ما": "Waiting for us",
+	"منتظر مشتری": "Waiting for the customer",
 	"موضوع": "Subject",
 	"همکار": "Staff",
 	"وضعیت": "Status",
-	"پاسخ داده شد": "Answered",
-	"پاسخ‌ها": "Replies"
+	"پاسخ دادیم": "We answered",
+	"پاسخ‌ها": "Answers"
 }

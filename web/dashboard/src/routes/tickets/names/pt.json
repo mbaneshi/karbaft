@@ -1,8 +1,6 @@
 {
 	"از": "De",
-	"از مشتری پرسیده شد": "Perguntado ao cliente",
 	"با چه کسی": "Com quem",
-	"باز": "Aberto",
 	"تیکت": "Pedido de apoio",
 	"تیکت‌ها": "Pedidos de apoio",
 	"حل شد": "Resolvido",
@@ -13,9 +11,11 @@
 	"عکس": "Fotografia",
 	"متن": "Texto",
 	"مشتری": "Cliente",
+	"منتظر ما": "À nossa espera",
+	"منتظر مشتری": "À espera do cliente",
 	"موضوع": "Assunto",
 	"همکار": "Equipa",
 	"وضعیت": "Estado",
-	"پاسخ داده شد": "Respondido",
+	"پاسخ دادیم": "Respondemos",
 	"پاسخ‌ها": "Respostas"
 }

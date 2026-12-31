@@ -49,6 +49,8 @@ A note inside the ticket is hidden only by the habit of not naming it: a new pag
 
 **Proposal, about 30 kernel lines (at most 35):** `Entity::GOES_WITH: Option<&str>`, the name of the record's own `x-ref` field (about 5 lines with its place in the definition); the reference check passes over such a reference (about 3); and `delete`, `erase` and the purge delete those rows in the same transaction, each with its own "deleted" line in the log (one function, about 20). At the start: such a record has no hook, side table, saved versions or own children, so the parent's definition is enough to remove it.
 
+The list and the form show these as «منتظر ما», «پاسخ دادیم», «منتظر مشتری», «حل شد»: whose turn it is. The field is read-only on the form.
+
 ## What it uses instead of repeating
 
 - **owner's brief:** counts the open tickets (`ModuleBuilder::waiting`). Not the inbox: a ticket has nothing to approve.
@@ -92,6 +94,14 @@ The list and the form come from the record itself; no page was written. So:
 - staff can't open a ticket (that is `ticket:write`) or write an inner note;
 - no contact is linked to a ticket.
 - the screen is the record's own list: no one-sentence purpose with one main button chosen by us, no counts and tabs by whose turn it is ("open" is ours; "answered" and "waiting" are theirs), no "last answer" column, not "the longest waiting for us first", no words of our own when the list is empty, and no reason and way out beside an action that cannot be done.
+
+## The pictures, on made-up data
+
+`tickets-pictures/`: the list (`list-wide`, `list-phone`) and one ticket's replies (`replies-wide`, `replies-phone`), as the record's own list and form draw them. What they show that is not good enough:
+
+- a reply is a set of form fields, not a conversation, and its time is the raw stamp (`2026-12-31T00:58:34.994Z`);
+- the list has no tabs or counts, shows the last change and not the last answer, and can't put the ticket that has waited longest first;
+- nothing on either screen answers, asks or resolves.
 
 ## The waiting queue
 

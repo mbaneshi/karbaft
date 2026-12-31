@@ -14,7 +14,7 @@ pub const REPLIES_MAX: usize = 100;
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
-#[schemars(inline, extend("x-labels" = ["باز", "پاسخ داده شد", "از مشتری پرسیده شد", "حل شد"]))]
+#[schemars(inline, extend("x-labels" = ["منتظر ما", "پاسخ دادیم", "منتظر مشتری", "حل شد"]))]
 pub enum State {
     #[default]
     Open,
@@ -58,7 +58,8 @@ pub struct Ticket {
     #[schemars(extend("x-label" = "عکس", "x-widget" = "image"))]
     pub picture: Option<String>,
     #[serde(default)]
-    #[schemars(extend("x-label" = "وضعیت"))]
+    // Read-only on the form: it moves by the commands, and the list shows it.
+    #[schemars(extend("x-label" = "وضعیت", "readOnly" = true))]
     pub state: State,
     /// A name, as typed; empty when nobody in particular answers it.
     #[serde(default)]
