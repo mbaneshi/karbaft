@@ -65,6 +65,7 @@ export const VIEWS: Record<string, ViewRenderer> = {
 	'view-action': { component: ViewAction, takes: 'none', adapt: plain },
 	'record-view': { load: () => import('./ViewRecord.svelte'), takes: 'records', adapt: recordView },
 	'shop-orders': { load: () => import('./ShopOrders.svelte'), takes: 'none', adapt: () => ({}) },
+	'files-grid': { load: () => import('./FilesGrid.svelte'), takes: 'none', holds: true, adapt: () => ({}) },
 	'shop-products': { load: () => import('./ShopProducts.svelte'), takes: 'none', holds: true, adapt: plain },
 	'modules-list': { load: () => import('./ModulesList.svelte'), takes: 'none', adapt: () => ({}) },
 	'crm-queue': { load: () => import('./CrmQueue.svelte'), takes: 'none', adapt: () => ({}) },

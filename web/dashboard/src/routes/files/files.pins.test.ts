@@ -28,7 +28,7 @@ describe('the files page, as it is today', () => {
 		vi.mocked(api.listFiles).mockReturnValue(new Promise(() => {}));
 		render(Page);
 		expect(await screen.findByRole('heading', { name: FILES.title })).toBeInTheDocument();
-		expect(screen.getByRole('button', { name: FILES.upload })).toBeInTheDocument();
+		expect(await screen.findByRole('button', { name: FILES.upload })).toBeInTheDocument();
 		expect(screen.queryByTestId('empty')).toBeNull();
 		expect(screen.queryByTestId('quota')).toBeNull();
 	});

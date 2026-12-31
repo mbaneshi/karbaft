@@ -189,6 +189,9 @@ const FILLED: Record<string, string[]> = {
  * about the views, not about this list.
  */
 const NOT_REACHED: Record<string, Record<string, string>> = {
+	'files-grid': {
+		busy: 'the page head’s: the piece says while a file is going up'
+	},
 	'shop-products': {
 		info: 'a function: the piece asks the server by itself; the gallery hands it a sample',
 		list: 'a function: the piece asks the server by itself; the gallery hands it a sample',

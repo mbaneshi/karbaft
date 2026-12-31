@@ -250,6 +250,7 @@ fn every_screen_document_passes_check_view() {
             "daftar",
             "daftar-query",
             "daftar-table",
+            "files",
             "guide",
             "mcp-keys",
             "modules-list",
@@ -819,4 +820,44 @@ fn a_button_runs_a_command_only_on_a_row_and_never_for_the_assistant() {
             "{wrong}"
         );
     }
+}
+
+#[test]
+fn a_button_that_asks_stands_in_a_head_and_is_answered_by_exactly_one_view() {
+    setup();
+    let button = |props: Value| json!({"id": "up", "type": "view-action", "props": props});
+    let ask = json!({"label": "x", "asks": "upload", "may": "storage:write"});
+    let grid = |id: &str| json!({"id": id, "type": "files-grid", "props": {}});
+    let errors = |button: Value, mut rest: Vec<Value>| {
+        let mut children = vec![
+            json!({"id": "h", "type": "view-head", "props": {"title": "x"}, "children": [button]}),
+        ];
+        children.append(&mut rest);
+        let root = json!({"id": "", "type": "view", "props": {}, "children": children});
+        check_view(&node_of(&root), Writer::Person)
+            .into_iter()
+            .map(|(_, code)| code)
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(errors(button(ask.clone()), vec![grid("a")]), [""; 0]);
+    assert_eq!(errors(button(ask.clone()), vec![]), ["view.unanswered"]);
+    assert_eq!(
+        errors(button(ask.clone()), vec![grid("a"), grid("b")]),
+        ["view.unanswered"]
+    );
+    let mut with = ask.clone();
+    with["href"] = json!("/a");
+    assert_eq!(errors(button(with), vec![grid("a")]), ["invalid"]);
+    let without = json!({"label": "x", "asks": "upload"});
+    assert_eq!(errors(button(without), vec![grid("a")]), ["required"]);
+    let other = json!({"label": "x", "asks": "print", "may": "storage:write"});
+    assert!(!errors(button(other), vec![grid("a")]).is_empty());
+    let on_a_row = json!({"id": "t", "type": "data-table", "props": {"label": "x"},
+        "bind": {"from": "entities.list", "where": {"type": "x"}}, "children": [button(ask)]});
+    let root = json!({"id": "", "type": "view", "props": {}, "children": [on_a_row, grid("a")]});
+    let codes: Vec<String> = check_view(&node_of(&root), Writer::Person)
+        .into_iter()
+        .map(|(_, code)| code)
+        .collect();
+    assert_eq!(codes, ["view.path"]);
 }
