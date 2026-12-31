@@ -11,6 +11,7 @@ use axum::{
     response::{IntoResponse, Response},
 };
 use karb_core::site::Post;
+use karb_public::render::Renderer;
 use karb_visits::analytics::Visit;
 use minijinja::{Value, context, value::Serde};
 
@@ -382,23 +383,42 @@ pub(super) async fn static_file(
     Path(path): Path<String>,
     headers: HeaderMap,
 ) -> Response {
-    let Some((bytes, mime)) = state.renderer.static_file(&path) else {
+    let held = headers
+        .get(header::IF_NONE_MATCH)
+        .and_then(|v| v.to_str().ok());
+    let Some(file) = theme_file(&state.renderer, &path, held) else {
         return StatusCode::NOT_FOUND.into_response();
     };
-    let etag = static_etag(&bytes);
-    let fresh = headers
-        .get(header::IF_NONE_MATCH)
-        .and_then(|v| v.to_str().ok())
-        .is_some_and(|v| v.split(',').any(|t| t.trim() == etag));
     let common = [
         (header::CACHE_CONTROL, STATIC_CACHE.to_owned()),
-        (header::ETAG, etag),
+        (header::ETAG, file.etag),
         (header::X_CONTENT_TYPE_OPTIONS, "nosniff".to_owned()),
     ];
-    if fresh {
+    if file.unchanged {
         return (StatusCode::NOT_MODIFIED, common).into_response();
     }
-    (common, [(header::CONTENT_TYPE, mime)], bytes).into_response()
+    (common, [(header::CONTENT_TYPE, file.mime)], file.bytes).into_response()
+}
+
+/// A theme file, its tag, and whether the asker already holds it.
+struct ThemeFile {
+    bytes: Vec<u8>,
+    mime: String,
+    etag: String,
+    unchanged: bool,
+}
+
+/// The theme file at `path`; `held` is the request's `If-None-Match`.
+fn theme_file(renderer: &Renderer, path: &str, held: Option<&str>) -> Option<ThemeFile> {
+    let (bytes, mime) = renderer.static_file(path)?;
+    let etag = static_etag(&bytes);
+    let unchanged = held.is_some_and(|v| v.split(',').any(|t| t.trim() == etag));
+    Some(ThemeFile {
+        bytes,
+        mime,
+        etag,
+        unchanged,
+    })
 }
 
 const STATIC_CACHE: &str = "public, max-age=86400";
