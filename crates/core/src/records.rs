@@ -5,6 +5,7 @@
 //!
 //! Not here: `OR`, `IN`, a free `LIKE`, a join, a sum, chosen columns, any write.
 
+use crate::by_creation::by_creation;
 use crate::command::CommandError;
 use crate::record_type::{RecordType, Sees};
 use anyhow::{anyhow, ensure};
@@ -215,7 +216,10 @@ impl<'a> Records<'a> {
             "SELECT {what} FROM {} WHERE {} ORDER BY {} {way}, id {way} LIMIT {}",
             def.table,
             find.condition(|f| column(&def, f))?,
-            column(&def, find.order.unwrap_or("created_at"))?,
+            match find.order {
+                Some(field) => column(&def, field)?,
+                None => by_creation(find.conditions.iter().all(|c| c.0 == "created_at")).to_owned(),
+            },
             find.limit.map_or(-1, i64::from),
         ))
     }

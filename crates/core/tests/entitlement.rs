@@ -134,11 +134,16 @@ impl Site {
     }
 
     async fn topup(&self) {
+        self.topup_as("test-topup").await;
+    }
+
+    /// One event at the clock's time; the same `key` again writes none.
+    async fn topup_as(&self, key: &str) {
         let ctx = Ctx {
             clock: self.clock.clone(),
             ..Ctx::system(Actor::system())
         };
-        wallet::topup(&WalletCtx::new(&self.pool, &ctx), FAKE_TOPUP, "test-topup")
+        wallet::topup(&WalletCtx::new(&self.pool, &ctx), FAKE_TOPUP, key)
             .await
             .unwrap();
     }
@@ -401,6 +406,32 @@ async fn a_clock_that_jumps_back_does_not_end_access() {
     let end = "SELECT COUNT(*) FROM site_entitlement WHERE expires_at = \
                '2027-01-21T08:00:00.000Z' AND ended_at IS NULL";
     assert_eq!(site.count(end).await, 1, "the end did not move");
+}
+
+/// The latest event counts, not the last one: with the clock set back the last
+/// was written with an earlier time.
+#[tokio::test]
+async fn an_event_written_with_the_clock_set_back_does_not_extend_a_grant() {
+    let dir = tempfile::tempdir().unwrap();
+    let clock = start();
+    let site = Site::boot(dir.path(), clock.clone(), true).await;
+    site.topup().await;
+    let bought = clock.now();
+    site.buy().await.unwrap();
+    for (day, key) in [(31, "ahead"), (1, "set back")] {
+        clock.set(bought + Duration::days(day));
+        site.topup_as(key).await;
+    }
+    let last = "SELECT COUNT(*) FROM event_log WHERE seq = (SELECT MAX(seq) FROM event_log)
+                AND at < (SELECT MAX(at) FROM event_log)";
+    assert_eq!(site.count(last).await, 1);
+    // The running site, whose gate has seen a part of the log already.
+    site.expire().await;
+    assert!(!site.registry.is_enabled("notes"));
+    site.pool.close().await;
+
+    let site = Site::boot(dir.path(), clock.clone(), true).await;
+    assert!(!site.registry.is_enabled("notes"));
 }
 
 #[tokio::test]
