@@ -48,7 +48,8 @@ export function formatValue(v: number, format: ValueFormat = 'number'): string {
 		case 'rial':
 			return rial(Math.round(v));
 		case 'money':
-			return showAmount(v, session.currency);
+			// Without its currency it could be ten times too much, so it is no number yet.
+			return session.currency ? showAmount(v, session.currency) : KIT_DATA.unknown;
 		case 'compact':
 			return compact.format(v);
 		default:
