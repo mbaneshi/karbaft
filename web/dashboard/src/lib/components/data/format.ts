@@ -75,6 +75,9 @@ export function valueText(v: unknown, kind: ColumnKind): string {
 		case 'integer':
 		case 'real':
 			return typeof v === 'number' ? num.format(v) : faDigits(String(v));
+		case 'money':
+		case 'money-form':
+			return typeof v === 'number' ? showAmount(v, session.currency, kind === 'money' ? 'toman' : 'rial') : String(v);
 		case 'boolean':
 			return v === true || v === 1 ? KIT_DATA.yes : KIT_DATA.no;
 		case 'datetime': {

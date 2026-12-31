@@ -13,8 +13,6 @@ import { faDigits, latinDigits } from '$lib/components/digits';
 import { LATIN } from '$lib/i18n';
 import { dayInWords } from '$lib/jalali';
 import { readOnly, usable } from '$lib/moduleState';
-import { showAmount } from '$lib/money';
-import { session } from '$lib/session.svelte';
 import type { FieldSchema } from '$lib/types';
 import type { Item, RecordsSource } from './reads';
 import { cellsOf, fieldColumns } from './recordReads';
@@ -31,17 +29,15 @@ const refused = <T>(p: Promise<T>): Promise<T> =>
 const off = () => refusalOf(new Problem({ status: 404, code: 'module.disabled', title: '', detail: '' }));
 
 /**
- * How a page writes a field: a day with its weekday; money in the unit people
- * say (toman), where a record's form keeps rials; a time, and a short number
- * that is a name (a unit's), in the digits of this language. A longer number
- * is a code and stays as it is.
+ * How a page writes a field: a day with its weekday; a time in the digits of
+ * this language, and so a text whose field says it is a number (`x-widget`
+ * "number": a unit's). Any other text stays as it is: a code is no number.
  */
-function written(f: FieldSchema, value: unknown, stored: unknown): unknown {
-	if (f['x-money'] && typeof stored === 'number') return showAmount(stored, session.currency);
+function written(f: FieldSchema, value: unknown): unknown {
 	if (typeof value !== 'string') return value;
 	if (f['x-widget'] === 'date') return dayInWords(value) || value;
 	if (/^[۰-۹:]+$/.test(value)) return LATIN ? latinDigits(value) : value;
-	return /^[0-9]{1,4}$/.test(value) ? faDigits(value) : value;
+	return f['x-widget'] === 'number' ? faDigits(value) : value;
 }
 
 /**
@@ -87,12 +83,13 @@ export function moduleReads(chosen: Record<string, string> = {}): { item(bind: V
 			// What is written out as words here is text to the table.
 			const days = fields.filter(([, f]) => f['x-widget'] === 'date').map(([k]) => k);
 			const columns = fieldColumns(schema)
-				.map((c) => ({ ...c, folded: c.folded || c.key === 'id', kind: days.includes(c.key) ? ('text' as const) : c.kind, whole: days.includes(c.key) || undefined }));
+				// Money as pages say it, where a record's list keeps the unit of its form.
+				.map((c) => ({ ...c, folded: c.folded || c.key === 'id', kind: days.includes(c.key) ? ('text' as const) : c.kind === 'money-form' ? ('money' as const) : c.kind, whole: days.includes(c.key) || undefined }));
 			const toRow = (r: Record<string, unknown>, i: number): Row => {
 				const cells = cellsOf({ schema }, r);
 				for (const [k, f] of fields) {
 					const cell = cells[k];
-					if (cell?.state === 'value') cells[k] = { state: 'value', value: written(f, cell.value, r[k]) };
+					if (cell?.state === 'value') cells[k] = { state: 'value', value: written(f, cell.value) };
 				}
 				return { key: String(r.id ?? i), version: null, cells };
 			};

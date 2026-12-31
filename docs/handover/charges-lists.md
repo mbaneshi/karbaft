@@ -6,7 +6,9 @@ Three documents, one for each of today's tabs: `/charges`, `/charges/expenses`, 
 
 **Compared** in the running program, invented names, fa, en, pt, 1280 and 360, dark in fa: 24 views, every amount the same as on today's page. In Portuguese the thousands are parted by a space, as Portuguese does; today's page has a comma.
 
-**Money is in toman.** The table for records writes rials, as a record's form takes them. For a module's read it writes what pages say (`showAmount`), and `stat-card` has the format `money` for the same. Without it every debt here would have read ten times as much. Any page on a module's read that shows money stands on this.
+**Money is in toman, and unknown until the site's currency is known.** The table for records writes rials, as a record's form takes them; for a module's read it writes what pages say. A cell keeps the stored number (column kind `money` or `money-form`) and is written where it is drawn, for the currency may come after the rows: before, the card said 25,500,000 toman and the row beside it 255,000,000 (found by G). While it is not known, and if its answer fails, an amount says "unknown", never a bare number. Tried in a browser on the three pages, the answer late and failing.
+
+The repair is in the shared table and in `showAmount`, so every list has it. **In dev two more lists had it:** every list of records from a document (`recordReads.ts`) and the shop's delivery methods by hand (`methodRow`). They write rials, so only the unit was missing; on a site in euro it would have been cents read as euro.
 
 **All expenses, not the month's.** The chosen building and month reach every read that declares such a filter; the expenses' document says `"month": ""`, so it lists all, as today.
 

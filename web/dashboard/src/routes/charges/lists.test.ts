@@ -8,6 +8,7 @@ vi.mock('$app/navigation', () => ({ goto: vi.fn() }));
 import { goto } from '$app/navigation';
 import { forgetModules } from '$lib/api/modules';
 import { GUIDE_UI } from '$lib/messages/guides';
+import { MONEY } from '$lib/messages/money';
 import { TREE_KEY } from '$lib/screens';
 import { session } from '$lib/session.svelte';
 import Expenses from './expenses/+page.svelte';
@@ -23,21 +24,23 @@ import Month from './+page.svelte';
  * yet: each waits for a command that is taken once only.
  */
 const text = (label: string, more: object = {}) => ({ type: 'string', 'x-label': label, ...more });
+/** A text that is a number: a unit's. */
+const number = (label: string) => text(label, { 'x-widget': 'number' });
 const rial = (label: string) => ({ type: 'integer', 'x-label': label, 'x-money': true });
 const part = (list: boolean, properties: object) => ({ list, schema: { type: 'object', properties } });
 const read = (name: string, filters: string[], fields: string[], parts: object) => ({ name, label: name, shape: 'listed', filters, fields, route: 'GET /v1/reads/{name}', permission: 'charges_ledger:read', parts });
 const READS = [
 	read('charges.month', ['building', 'month'], ['expected_rial', 'received_rial', 'owed_rial', 'owing'], {
 		month: part(false, { expected_rial: rial('باید برسد') }),
-		owing: part(true, { unit_label: text('واحد'), tenant_name: text('مستأجر'), has_phone: { type: 'boolean', 'x-label': 'موبایل دارد' }, owed_rial: rial('مانده'), reminded_at: text('آخرین یادآوری', { 'x-widget': 'datetime' }) })
+		owing: part(true, { unit_label: number('واحد'), tenant_name: text('مستأجر'), has_phone: { type: 'boolean', 'x-label': 'موبایل دارد' }, owed_rial: rial('مانده'), reminded_at: text('آخرین یادآوری', { 'x-widget': 'datetime' }) })
 	}),
-	read('charges.units', ['building'], ['units'], { units: part(true, { id: text('شناسه'), label: text('واحد') }) }),
+	read('charges.units', ['building'], ['units'], { units: part(true, { id: text('شناسه'), label: number('واحد') }) }),
 	read('charges.expenses', ['building', 'month'], ['total_rial', 'expenses'], {
 		sum: part(false, { total_rial: rial('جمع') }),
 		expenses: part(true, { title: text('شرح'), category: text('نوع', { enum: ['lift', 'other'], 'x-labels': ['آسانسور', 'دیگر'] }), spent_on: text('روز', { 'x-widget': 'date' }), amount_rial: rial('مبلغ'), reversed: { type: 'boolean', 'x-label': 'برگشت' } })
 	}),
 	read('charges.leases', ['building'], ['leases'], {
-		leases: part(true, { id: text('شناسه'), unit_label: text('واحد'), tenant_name: text('مستأجر'), rent_rial: rial('اجارهٔ ماهانه'), until: text('پایان', { 'x-widget': 'date' }), ends_soon: { type: 'boolean', 'x-label': 'رو به پایان' } })
+		leases: part(true, { id: text('شناسه'), unit_label: number('واحد'), tenant_name: text('مستأجر'), rent_rial: rial('اجارهٔ ماهانه'), until: text('پایان', { 'x-widget': 'date' }), ends_soon: { type: 'boolean', 'x-label': 'رو به پایان' } })
 	})
 ];
 const ANSWERS: Record<string, unknown> = {
@@ -103,6 +106,23 @@ describe('the rent screens from their documents', () => {
 		expect(rowsOf(CHARGES.whoOwes)).toEqual([['۱۲', 'مستأجر نمونه', money(255_000_000), 'خیر', '—خالی']]);
 		expect(document.body.textContent).not.toContain('ریال');
 		expect(document.body.textContent).toContain('تومان');
+	});
+
+	// G's case: the rows come before the site's currency. The card turned to toman and the row beside it
+	// kept the bare number of rials, ten times as much.
+	it('say an amount is unknown until the currency is known, then in toman, the cards and the rows alike', async () => {
+		session.currency = '';
+		render(Month);
+		await screen.findByText('مستأجر نمونه');
+		const card = within(screen.getByRole('article', { name: CHARGES.owed }));
+		const row = () => rowsOf(CHARGES.whoOwes)[0][2];
+		expect(card.getByText(MONEY.unknown)).toBeTruthy();
+		expect(row()).toBe(MONEY.unknown);
+		expect(document.body.textContent).not.toMatch(/۲۵[۰-۹٬]{4,}/);
+		session.currency = 'IRR';
+		await waitFor(() => expect(row()).toBe(money(255_000_000)));
+		expect(card.getByText(money(255_000_000))).toBeTruthy();
+		expect(screen.queryByText(MONEY.unknown)).toBeNull();
 	});
 
 	it('ask for the first building and this month, each read by the filters it has', async () => {

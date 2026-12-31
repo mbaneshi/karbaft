@@ -60,7 +60,7 @@ struct Owing {
     lease: String,
     #[schemars(extend("x-label" = "شناسهٔ واحد"))]
     unit: String,
-    #[schemars(extend("x-label" = "واحد"))]
+    #[schemars(extend("x-label" = "واحد", "x-widget" = "number"))]
     unit_label: String,
     #[schemars(extend("x-label" = "مستأجر"))]
     tenant_name: String,
@@ -135,7 +135,7 @@ struct Expense {
 struct Ending {
     #[schemars(extend("x-label" = "قرارداد"))]
     lease: String,
-    #[schemars(extend("x-label" = "واحد"))]
+    #[schemars(extend("x-label" = "واحد", "x-widget" = "number"))]
     unit_label: String,
     #[schemars(extend("x-label" = "مستأجر"))]
     tenant_name: String,
@@ -148,7 +148,7 @@ struct Ending {
 struct UnitRow {
     #[schemars(extend("x-label" = "شناسهٔ واحد"))]
     id: String,
-    #[schemars(extend("x-label" = "واحد"))]
+    #[schemars(extend("x-label" = "واحد", "x-widget" = "number"))]
     label: String,
 }
 
@@ -157,7 +157,7 @@ struct UnitRow {
 struct LeaseRow {
     #[schemars(extend("x-label" = "قرارداد"))]
     id: String,
-    #[schemars(extend("x-label" = "واحد"))]
+    #[schemars(extend("x-label" = "واحد", "x-widget" = "number"))]
     unit_label: String,
     #[schemars(extend("x-label" = "مستأجر"))]
     tenant_name: String,

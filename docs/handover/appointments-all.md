@@ -1,6 +1,11 @@
 # `/appointments/all` from its documents: what the founder decides on
 
-Left today's page, right the document, the same bookings (invented): [1280](appointments-all-1280.png), [360](appointments-all-360.png). The switch is off.
+The two pictures to show, left today's page, right the document, the same bookings (invented). On `claude/appointments-all` 57d462fa8:
+
+- `docs/handover/appointments-all-1280.png` (a desktop)
+- `docs/handover/appointments-all-360.png` (a phone)
+
+The switch is off.
 
 Every heading, every row and every value is the same, in Persian, English and Portuguese, on a phone and a desktop, and it now looks as today's page does: no frame, no grey head, on a phone each value at the card's edge.
 

@@ -79,10 +79,12 @@ describe("a module's declared read as a list", () => {
 			list: true,
 			schema: {
 				type: 'object',
-				'x-order': ['id', 'name', 'day', 'at', 'state', 'phone'],
+				'x-order': ['id', 'name', 'unit', 'code', 'day', 'at', 'state', 'phone'],
 				properties: {
 					id: { type: 'string', 'x-label': 'شناسه' },
 					name: { type: 'string', 'x-label': 'نام' },
+					unit: { type: 'string', 'x-widget': 'number', 'x-label': 'واحد' },
+					code: { type: 'string', 'x-label': 'کد' },
 					day: { type: 'string', 'x-widget': 'date', 'x-label': 'روز' },
 					at: { type: 'string', 'x-label': 'ساعت' },
 					state: { type: 'string', enum: ['due', 'paid'], 'x-labels': ['مانده', 'پرداخت‌شده'], 'x-label': 'وضعیت' },
@@ -98,7 +100,7 @@ describe("a module's declared read as a list", () => {
 		forgetModules();
 		on = { id: 'toys', enabled: true, entities: [] };
 		parts = LISTED;
-		answer.body = { month: { sold: 3 }, owing: [{ id: 'r1', name: 'سارا', day: '2027-01-09', at: '۰۹:۰۰', state: 'due', phone: '0912' }] };
+		answer.body = { month: { sold: 3 }, owing: [{ id: 'r1', name: 'سارا', unit: '12', code: '4071', day: '2027-01-09', at: '۰۹:۰۰', state: 'due', phone: '0912' }] };
 		vi.stubGlobal(
 			'fetch',
 			vi.fn(async (url: string) => {
@@ -118,6 +120,8 @@ describe("a module's declared read as a list", () => {
 		expect(entity.columns.map((c) => [c.key, c.label, !!c.folded])).toEqual([
 			['id', 'شناسه', true],
 			['name', 'نام', false],
+			['unit', 'واحد', false],
+			['code', 'کد', false],
 			['day', 'روز', false],
 			['at', 'ساعت', false],
 			['state', 'وضعیت', false],
@@ -134,7 +138,7 @@ describe("a module's declared read as a list", () => {
 		expect(page.next).toBeNull();
 		expect(page.rows.map((r) => r.key)).toEqual(['r1']);
 		const shown = Object.fromEntries(Object.entries(page.rows[0].cells).map(([k, c]) => [k, (c as { value?: unknown }).value]));
-		expect(shown).toMatchObject({ name: 'سارا', day: 'شنبه ۱۹ دی', at: '۰۹:۰۰', state: 'مانده' });
+		expect(shown).toMatchObject({ name: 'سارا', unit: '۱۲', code: '4071', day: 'شنبه ۱۹ دی', at: '۰۹:۰۰', state: 'مانده' });
 	});
 
 	it('is off with its module, and asks nothing of it', async () => {
