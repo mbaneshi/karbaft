@@ -82,6 +82,7 @@ export const CHARGES = bilingual({
 	full: 'همهٔ بدهی',
 	part: 'بخشی از آن',
 	howMuch: 'چه اندازه',
+	amountRecorded: (amount: string) => `${amount} ثبت شد.`,
 	recorded: (amount: string) => `پرداخت ${amount} ثبت شد.`,
 	undo: 'برگرداندن',
 	undone: 'پرداخت برگشت خورد.',
