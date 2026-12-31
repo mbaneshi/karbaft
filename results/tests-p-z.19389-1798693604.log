@@ -1,0 +1,167 @@
+   Compiling karb-countries v0.1.0 (/root/shop-run/tree/crates/countries)
+   Compiling karb-look v0.1.0 (/root/shop-run/tree/crates/look)
+   Compiling karb-fleet-proto v0.1.0 (/root/shop-run/tree/crates/fleet-proto)
+   Compiling karb-docs v0.1.0 (/root/shop-run/tree/crates/docs)
+   Compiling karb-theme v0.1.0 (/root/shop-run/tree/crates/theme)
+   Compiling karb-server v0.1.0 (/root/shop-run/tree/crates/server)
+   Compiling karb-markdown v0.1.0 (/root/shop-run/tree/crates/markdown)
+   Compiling karb-agent v0.1.0 (/root/shop-run/tree/crates/agent)
+   Compiling karb-contract v0.1.0 (/root/shop-run/tree/crates/contract)
+   Compiling karb-core v0.1.0 (/root/shop-run/tree/crates/core)
+   Compiling karb-hub v0.1.0 (/root/shop-run/tree/crates/hub)
+   Compiling karb-module-blocks v0.1.0 (/root/shop-run/tree/crates/modules/blocks)
+   Compiling karb-module-crm v0.1.0 (/root/shop-run/tree/crates/modules/crm)
+   Compiling karb-engine v0.1.0 (/root/shop-run/tree/crates/engine)
+   Compiling karb-module-shop v0.1.0 (/root/shop-run/tree/crates/modules/shop)
+   Compiling karb-module-licenses v0.1.0 (/root/shop-run/tree/crates/modules/licenses)
+   Compiling karb-module-journeys v0.1.0 (/root/shop-run/tree/crates/modules/journeys)
+   Compiling karb-module-studio v0.1.0 (/root/shop-run/tree/crates/modules/studio)
+   Compiling karb-module-work v0.1.0 (/root/shop-run/tree/crates/modules/work)
+   Compiling karb-module-aliases v0.1.0 (/root/shop-run/tree/crates/modules/aliases)
+   Compiling karb-module-knowledge v0.1.0 (/root/shop-run/tree/crates/modules/knowledge)
+   Compiling karb-module-faq v0.1.0 (/root/shop-run/tree/crates/modules/faq)
+   Compiling karb-module-seo v0.1.0 (/root/shop-run/tree/crates/modules/seo)
+   Compiling karb-module-redirects v0.1.0 (/root/shop-run/tree/crates/modules/redirects)
+   Compiling karb-provider-bale v0.1.0 (/root/shop-run/tree/crates/providers/bale)
+   Compiling karb-module-fleet v0.1.0 (/root/shop-run/tree/crates/modules/fleet)
+   Compiling karb-provider-openai-compat v0.1.0 (/root/shop-run/tree/crates/providers/openai_compat)
+   Compiling karb-provider-zarinpal v0.1.0 (/root/shop-run/tree/crates/providers/zarinpal)
+   Compiling karb-provider-ifthenpay v0.1.0 (/root/shop-run/tree/crates/providers/ifthenpay)
+   Compiling karb-provider-stripe v0.1.0 (/root/shop-run/tree/crates/providers/stripe)
+   Compiling karb-provider-zibal v0.1.0 (/root/shop-run/tree/crates/providers/zibal)
+   Compiling karb-provider-mellipayamak v0.1.0 (/root/shop-run/tree/crates/providers/mellipayamak)
+   Compiling karb-provider-smsgate v0.1.0 (/root/shop-run/tree/crates/providers/smsgate)
+   Compiling karb-provider-kavenegar v0.1.0 (/root/shop-run/tree/crates/providers/kavenegar)
+   Compiling karb-daftar v0.1.0 (/root/shop-run/tree/crates/daftar)
+   Compiling karb-provider-s3 v0.1.0 (/root/shop-run/tree/crates/providers/s3)
+   Compiling karb-words v0.1.0 (/root/shop-run/tree/crates/words)
+   Compiling karb-module-appointments v0.1.0 (/root/shop-run/tree/crates/modules/appointments)
+   Compiling karb-module-leads v0.1.0 (/root/shop-run/tree/crates/modules/leads)
+   Compiling karb-module-channels v0.1.0 (/root/shop-run/tree/crates/modules/channels)
+   Compiling karb-modules v0.1.0 (/root/shop-run/tree/crates/modules/all)
+    Finished `test` profile [unoptimized] target(s) in 2m 45s
+179 programs in 203 processes, 4 at once
+
+===== role_reads (exit 101)
+
+running 8 tests
+test a_public_source_holds_only_what_the_site_publishes ... ok
+test an_open_read_needs_a_sign_in_and_lists_only_what_is_permitted ... ok
+test every_read_asks_for_a_permission_or_says_why_not ... FAILED
+test every_read_route_has_a_row ... FAILED
+test no_limited_role_holds_the_permission_for_record_less_tables ... ok
+test the_inbox_shows_a_source_to_its_read_permission_and_no_other ... ok
+test the_named_permission_alone_opens_a_closed_read ... ok
+test each_role_reads_what_the_table_says_and_nothing_more ... ok
+
+failures:
+
+---- every_read_asks_for_a_permission_or_says_why_not stdout ----
+
+thread 'every_read_asks_for_a_permission_or_says_why_not' (29330) panicked at crates/server/tests/role_reads.rs:407:9:
+/reads/{name}: give it a permission in ASKS or a reason in OPEN, not both
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+---- every_read_route_has_a_row stdout ----
+
+thread 'every_read_route_has_a_row' (29331) panicked at crates/server/tests/role_reads.rs:213:5:
+add a row for ["/reads/{name}"]
+
+
+failures:
+    every_read_asks_for_a_permission_or_says_why_not
+    every_read_route_has_a_row
+
+test result: FAILED. 6 passed; 2 failed; 0 ignored; 0 measured; 0 filtered out; finished in 6.26s
+
+
+
+===== views (exit 101)
+
+running 6 tests
+test a_public_source_reads_for_a_signed_in_person ... ok
+test boots_at_the_same_moment_register_each_view_once ... ok
+test the_dashboard_copy_of_the_views_is_current ... FAILED
+test a_dashboard_read_names_a_route_that_exists ... ok
+test the_views_route_carries_no_row_value ... ok
+test the_views_route_lists_every_view_as_a_definition ... ok
+
+failures:
+
+---- the_dashboard_copy_of_the_views_is_current stdout ----
+
+thread 'the_dashboard_copy_of_the_views_is_current' (1272) panicked at crates/server/tests/views.rs:359:5:
+web/dashboard/e2e/fixtures/views.json is not current: run UPDATE_FIXTURES=1 cargo test -p karb-server --test views
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    the_dashboard_copy_of_the_views_is_current
+
+test result: FAILED. 5 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.54s
+
+
+
+===== roles (exit 101)
+
+running 7 tests
+test a_draft_post_is_the_writers_to_see_and_not_the_secretarys ... ok
+test a_role_with_one_permission_reads_that_and_nothing_else ... FAILED
+test a_secretary_reaches_requests_customers_appointments_orders_and_nothing_else ... FAILED
+test a_shop_colleague_reaches_orders_and_nothing_else ... FAILED
+test the_dashboard_knows_the_same_roles ... ok
+test the_owner_still_reaches_what_the_roles_cannot ... ok
+test a_writer_reaches_pages_posts_and_media_and_no_customer_data ... FAILED
+
+failures:
+
+---- a_role_with_one_permission_reads_that_and_nothing_else stdout ----
+
+thread 'a_role_with_one_permission_reads_that_and_nothing_else' (1999) panicked at crates/server/tests/roles.rs:366:13:
+assertion `left == right` failed: /reads/{name}: {"code":"source.not_found","detail":"no such source","status":404,"title":"Not Found","type":"/errors/source.not_found"}
+  left: 404
+ right: 403
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+---- a_secretary_reaches_requests_customers_appointments_orders_and_nothing_else stdout ----
+
+thread 'a_secretary_reaches_requests_customers_appointments_orders_and_nothing_else' (2054) panicked at crates/server/tests/roles.rs:366:13:
+assertion `left == right` failed: /reads/{name}: {"code":"source.not_found","detail":"no such source","status":404,"title":"Not Found","type":"/errors/source.not_found"}
+  left: 404
+ right: 403
+
+---- a_shop_colleague_reaches_orders_and_nothing_else stdout ----
+
+thread 'a_shop_colleague_reaches_orders_and_nothing_else' (2352) panicked at crates/server/tests/roles.rs:366:13:
+assertion `left == right` failed: /reads/{name}: {"code":"source.not_found","detail":"no such source","status":404,"title":"Not Found","type":"/errors/source.not_found"}
+  left: 404
+ right: 403
+
+---- a_writer_reaches_pages_posts_and_media_and_no_customer_data stdout ----
+
+thread 'a_writer_reaches_pages_posts_and_media_and_no_customer_data' (2381) panicked at crates/server/tests/roles.rs:366:13:
+assertion `left == right` failed: /reads/{name}: {"code":"source.not_found","detail":"no such source","status":404,"title":"Not Found","type":"/errors/source.not_found"}
+  left: 404
+ right: 403
+
+
+failures:
+    a_role_with_one_permission_reads_that_and_nothing_else
+    a_secretary_reaches_requests_customers_appointments_orders_and_nothing_else
+    a_shop_colleague_reaches_orders_and_nothing_else
+    a_writer_reaches_pages_posts_and_media_and_no_customer_data
+
+test result: FAILED. 3 passed; 4 failed; 0 ignored; 0 measured; 0 filtered out; finished in 25.19s
+
+
+
+1531 passed, 7 failed, 5 ignored in 239 s; the longest:
+      80 s  slots_yardstick
+      76 s  pack_demo demo_rows_land_once
+      41 s  showcases
+      37 s  theme_palette
+      34 s  pack_targets
+      31 s  sample_site
+      26 s  page_snapshots every_pack_v2_page_renders_stable
+      25 s  roles
+not passed: role_reads, views, roles
