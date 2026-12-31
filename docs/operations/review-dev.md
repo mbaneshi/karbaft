@@ -160,3 +160,20 @@ The two parts run once more alone (`28679-1798481452`): red again, same tests, s
   - `GET /d/<wrong>` with Bale's agent seemed to count a visit in the new program only. Alone, a wrong address counts
     nothing for Bale, Firefox or Telegram, old and new; the seven tables were the 60 s batch saving earlier views.
 - Planted faults on 0885e1765: 17, each alone, each turned a test red (the last six ran after the v0.18.54 check).
+
+## Redirects without SQL, second run (f17d8fe76 against dev 2d8ef41ad, #1519)
+
+**Holds: nothing differed.** Made-up data only, three real programs (debug builds) on copies of one database;
+status, headers (not `Date`, `Set-Cookie`) and body compared. No timing. Builds exit 0, every server and command exit 0.
+
+- By use, dev against new and v0.18.54 against new: 2,177 named addresses (GET and HEAD) and 4,800 random ones,
+  3,276 answers met a rule, 0 different. These follow the kinds in 15's section 33, they are not 15's list; Persian
+  went percent-encoded only.
+- Two rules for one address, saved in the same second (30 pairs): the first answers, 30 of 30.
+- Three broken stored rules: skipped, each with its reason in the log, the same reasons and count in all three.
+- A pack: each of the three programs brought in the same 42 rules.
+- There and back on one database (v0.18.54, new, v0.18.54, new), with rules added by both: 0 different
+  (up to 2,849 named and 5,400 random); integrity ok, 397 rules.
+- A rule that closes a circle still answers 500, as 15 found in both programs.
+- Leads' follow-up, v0.18.54, new, v0.18.54, new on one site: four runs exit 0, no number got a second message.
+- My script's own last count query had a wrong table name; it was run again by hand. The whole workspace was not run.
