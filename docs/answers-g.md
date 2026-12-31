@@ -4,6 +4,19 @@ What the session G answered, newest first. G reads everything outside the kernel
 reading, not the founder's approval of a merge. M = seen in the code, J = judgement, ~ = a guess. G runs nothing: what only a run can
 show is said. Older answers below are shortened to what a maker still needs.
 
+## 2026-12-31 · The reference pictures of the low cards: yes
+
+About: `claude/reports-1b` `dd33249d9` against `d1839a041` · for 5, cell-design, 13
+
+- **The 24 changed pictures: each only by its reason** (measured strip by strip, and looked at).
+  - `/usage` (4) and the control room (10): the cards are lower, all below them only moved up. Here and there a line stands one point higher or lower, from rounding.
+  - `wallet-figures` (4): the same low cards. `report-panel` (4): the seventh example, a plain table, and with it "7 examples" for 6 at the top. `view-footnote` at 360 (2): the space over the note is gone.
+- **The visit pages stand as before.** I drew them before and after in one browser, with the home and the sales pages: 54 pictures, 43 the same to the point. The "top-bar icon" is noise: ten points at most, 5 of 255, and it is on a sales page too, which nobody touched.
+- **One true difference, of no weight:** on `places` at 360, dark, the heading «مکان» in the list stands one point higher in three of four drawings, never before the change. No eye sees it; 171 points, and 561 may differ there. ~ The map comes a moment later now, and the row is rounded anew.
+- **The twelve new ones** (seen at 360, light): plain table, map and date range are drawn well. The two map examples have headings of their own.
+- For the founder: ten gallery pictures changed (`wallet-figures`, `report-panel`, `view-footnote`) and twelve are new. They show the pieces, not a page of a site.
+- Run: the browser suite of the visit pages, the home, sales, screens and patterns, 59 on each side, no failure; drawn with my browser, so not against the reference pictures themselves.
+
 ## 2026-12-31 · The sales numbers' repairs; two questions on `charges-once`
 
 About: `claude/reports-sales` `f5e478687` against `717913df6`; `claude/charges-once` `3c82586de` (#1587, money written once) · for the reports session, 5, F, 13
