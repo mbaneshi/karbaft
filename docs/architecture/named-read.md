@@ -11,7 +11,7 @@ Written by `modular`, who builds it now (F's order, step 4). It joins `mcp`'s sh
 | `narrow_by` | names a reader may narrow by, each to one plain value | the same | both |
 | `load` | a function gets a `Read` with the **owner's** records and what was asked | the same function | `mcp`; the owner's records: `modular` |
 | who may | the reader's manifest says `asks = ["licenses.one"]`; no person's right | a person's right, asked before `load` | F |
-| owner off or not in the build | `None` | not found, as every address | F |
+| owner off or not in the build | `None`; off by hand and named under `reads` too: it still answers, unless locked | not found, as every address | F |
 | nothing found, no rows | the value is `null`; the rows are `[]` | the same | F |
 | a given field `load` left out | an error; an optional one comes as `null`; one too many is cut | the same | F |
 | `ask` inside a `load` | an error: two modules could ask each other for ever | the same | F |
@@ -40,8 +40,20 @@ has no such read; a module that asks itself. With the owner absent a misspelt na
   asked while modules are off, so a named read could not have answered it.
 - **What is given is listed** in `crates/core/tests/debt_guard.rs` (`NAMED_READS`), read from the source. A field about a person needs a second
   line there.
-- **Lines:** 267 more in the kernel, 49 of them explanations; F allowed 170. Circle +17 of 20.
+- **Lines:** 298 more in the kernel; F allowed 170 and accepted 265 before the three repairs. Circle +18 of 20.
 
-**Open: the owner switches `licenses` off by hand.** Today `journeys` stays open then, and a test says so
-(`with_no_price_nothing_changes_for_any_site`). With "off is `None`" it closes. The test is untouched and red. Either that promise falls, or
-`None` means "locked or not here", which is one line and changes nothing for anybody.
+**The owner switches `licenses` off by hand** (F and F2, 31 December): `journeys` stays open, as before, because its manifest says `reads`.
+Once `licenses` is locked it gets no answer. For an asker without `reads`, off is `None` always.
+
+**What a part gives is plain:** a text, a number, yes/no or nothing. An object inside a field would carry out what no list shows.
+
+**Not done, small:** in a build with `journeys` and without `licenses`, `journeys` says nothing is missing, so with a price it could be sold and
+show nothing. No such build exists. Blocks, sources and sitemaps begin a read that cannot ask; they get an error, not an empty answer.
+
+## The next users (a list, nothing begun)
+
+1. `proactive` asks `leads` for the unanswered requests, once it gets its `Db` from the builder (piece 3): lines of the server naming a module fall.
+2. `channels` asks `crm` for a contact's name and its "said stop", with `Tx::ask`: calls that take a connection fall by four. `MODULES_USING_CRM`
+   stays 3, because `channels` also sends through `crm`.
+3. `appointments`, then `leads`, ask `crm` "may this SMS go" (`check_sms`): 3 falls to 2 and 1 only when there is also a way to **send** that
+   does not name `crm`. Reads alone do not do it. Queries on another module's tables in modules are 0 already.

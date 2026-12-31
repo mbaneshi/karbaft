@@ -494,12 +494,16 @@ impl ModuleRegistry {
         // Phase 2: tables and enablement.
         let store = EntityStore::new(pool.clone(), bus);
         let cache: Cache = Arc::new(RwLock::new(HashMap::new()));
-        let switches = cache.clone();
+        let (switches, held) = (cache.clone(), gate.clone());
+        let answers = move |id: &str, shown: bool| {
+            let locked = || matches!(held.entitled(&module_feature(id)), Entitled::No { .. });
+            on(&switches, id) || shown && !locked()
+        };
         let brought = collected.iter_mut().map(|c| {
             let b = &mut c.builder;
             (&c.manifest, take(&mut b.named_reads), take(&mut b.entities))
         });
-        let reads = crate::named_read::Reads::new(brought, move |id| on(&switches, id))?;
+        let reads = crate::named_read::Reads::new(brought, answers)?;
         let mut infos: Vec<ModuleInfo> = Vec::new();
         let mut owner = crate::owner_work::Declared::default();
         let mut ready: Vec<Box<dyn ErasedCommand>> = Vec::new();
@@ -694,11 +698,8 @@ impl ModuleRegistry {
     /// Whether `id` is off because the site is not entitled to it. An
     /// owner's own switch is not this.
     fn locked(&self, id: &str) -> bool {
-        !self.is_enabled(id)
-            && matches!(
-                self.inner.gate.entitled(&module_feature(id)),
-                Entitled::No { .. }
-            )
+        let entitled = self.inner.gate.entitled(&module_feature(id));
+        !self.is_enabled(id) && matches!(entitled, Entitled::No { .. })
     }
 
     /// Whether `id`'s rows are not the owner's to read: it is locked and the

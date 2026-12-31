@@ -22,7 +22,7 @@ use crate::manifest::Manifest;
 use crate::module_db::{Answers, Read};
 use anyhow::{Context, anyhow, bail, ensure};
 use serde_json::{Map, Value};
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::sync::Arc;
 use std::{future::Future, pin::Pin};
 
@@ -72,7 +72,9 @@ impl NamedRead {
     /// The fields of the part before it that another module gets, whatever
     /// else `load` answers.
     pub fn gives(mut self, fields: Fields) -> NamedRead {
-        self.parts.last_mut().expect("gives follows a part").2 = fields;
+        let part = self.parts.last_mut().expect("gives follows a part");
+        assert!(part.2.is_empty(), "{}: {} gives twice", self.name, part.0);
+        part.2 = fields;
         self
     }
 
@@ -92,9 +94,13 @@ impl NamedRead {
         let mut out = Map::new();
         for &(key, rows, gives) in &self.parts {
             let cut = |v: &Value| -> anyhow::Result<Value> {
-                let of = |f: &&str| Some(((*f).to_owned(), v.get(*f)?.clone()));
+                let of =
+                    |f: &&str| Some(((*f).to_owned(), v.get(*f).filter(|v| plain(v))?.clone()));
                 let cut: Map<_, _> = gives.iter().filter_map(of).collect();
-                ensure!(cut.len() == gives.len(), "{key}: a field is missing");
+                ensure!(
+                    cut.len() == gives.len(),
+                    "{key}: a field is missing or not plain"
+                );
                 Ok(cut.into())
             };
             let part = match &answer[key] {
@@ -109,6 +115,8 @@ impl NamedRead {
     }
 }
 
+type Answering = dyn Fn(&str, bool) -> bool + Send + Sync;
+
 /// What one module brings: its manifest, its reads and its records.
 pub(crate) type Brought<'a> = (&'a Manifest, Vec<NamedRead>, Vec<EntityDef>);
 
@@ -116,18 +124,20 @@ pub(crate) type Brought<'a> = (&'a Manifest, Vec<NamedRead>, Vec<EntityDef>);
 pub(crate) struct Reads {
     /// By name, with the owner.
     all: HashMap<&'static str, (String, NamedRead)>,
-    asks: HashSet<(String, String)>,
+    /// `(asker, read)`, and whether the asker's pages show the owner's rows.
+    asks: HashMap<(String, String), bool>,
     own: HashMap<String, Vec<Arc<EntityDef>>>,
-    on: Box<dyn Fn(&str) -> bool + Send + Sync>,
+    on: Box<Answering>,
 }
 
 impl Reads {
-    /// `on`: whether a module is switched on. An error stops the start.
+    /// `on`: whether a module answers, and to one whose pages show its rows.
+    /// An error stops the start.
     pub(crate) fn new<'a>(
         modules: impl Iterator<Item = Brought<'a>>,
-        on: impl Fn(&str) -> bool + Send + Sync + 'static,
+        on: impl Fn(&str, bool) -> bool + Send + Sync + 'static,
     ) -> anyhow::Result<Arc<Reads>> {
-        let (mut all, mut asks, mut own) = (HashMap::new(), HashSet::new(), HashMap::new());
+        let (mut all, mut asks, mut own) = (HashMap::new(), HashMap::new(), HashMap::new());
         for (m, reads, records) in modules {
             for r in reads {
                 let name = r.name;
@@ -144,10 +154,15 @@ impl Reads {
                 let twice = all.insert(name, (m.id.clone(), r)).is_some();
                 ensure!(!twice, "named read {name}: twice");
             }
-            asks.extend(m.asks.iter().map(|a| (m.id.clone(), a.clone())));
+            for name in &m.asks {
+                let owner = name.split('.').next().unwrap_or_default();
+                ensure!(owner != m.id, "module {owner} asks itself {name}");
+                let shown = m.reads.iter().any(|r| r == owner);
+                asks.insert((m.id.clone(), name.clone()), shown);
+            }
             own.insert(m.id.clone(), records.into_iter().map(Arc::new).collect());
         }
-        for (asker, name) in &asks {
+        for (asker, name) in asks.keys() {
             let absent = name.split_once('.').is_some_and(|n| !own.contains_key(n.0));
             let known = absent || all.contains_key(name.as_str());
             ensure!(known, "module {asker} asks {name}: no such read");
@@ -161,6 +176,11 @@ impl Reads {
     }
 }
 
+/// A text, a number, yes/no or nothing: what is in it can be listed.
+fn plain(v: &Value) -> bool {
+    !v.is_object() && !v.is_array()
+}
+
 #[async_trait::async_trait]
 impl Answers for Reads {
     async fn answer(
@@ -170,14 +190,15 @@ impl Answers for Reads {
         name: &str,
         narrow: Value,
     ) -> Result<Option<Value>, CommandError> {
-        if !self.asks.contains(&(asker.to_owned(), name.to_owned())) {
+        let Some(shown) = self.asks.get(&(asker.to_owned(), name.to_owned())) else {
             return Err(anyhow!("module {asker} does not say that it asks {name}").into());
-        }
-        let Some((owner, r)) = self.all.get(name).filter(|(owner, _)| (self.on)(owner)) else {
+        };
+        let found = self.all.get(name);
+        let Some((owner, r)) = found.filter(|(owner, _)| (self.on)(owner, *shown)) else {
             return Ok(None);
         };
-        let plain = |v: &Value| !v.is_null() && !v.is_object() && !v.is_array();
-        let known = |(k, v): (&String, &Value)| r.narrow.contains(&k.as_str()) && plain(v);
+        let known =
+            |(k, v): (&String, &Value)| r.narrow.contains(&k.as_str()) && plain(v) && !v.is_null();
         if !narrow.as_object().is_some_and(|n| n.iter().all(known)) {
             return Err(anyhow!("{name}: narrowed by {:?}, each plain", r.narrow).into());
         }

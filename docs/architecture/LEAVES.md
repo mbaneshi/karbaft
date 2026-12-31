@@ -48,7 +48,7 @@ The numbers below are the starting numbers, counted on `dev` `67052936f`: the fi
 | Packs and samples | a tool beside the server | 5,741 | 35 | 39 |
 | Dashboard shell | a shared program | 5,760 | 63 | 17 |
 | Stays: server | the program that starts, listens and hands out | 8,448 | – | – |
-| Stays: kernel | the eleven parts and what they stand on | 23,274 | – | – |
+| Stays: kernel | the eleven parts and what they stand on | 23,305 | – | – |
 | Stays: look, pure | `karb-look`, a library under the kernel | 258 | – | – |
 
 ## Order of the moves

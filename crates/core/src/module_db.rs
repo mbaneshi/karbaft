@@ -191,7 +191,8 @@ impl Read {
     /// Another module's named read `name`, which this module's manifest says
     /// it `asks`, narrowed by an object of plain values: one key for each part,
     /// with the fields that are given. `None`: nobody to ask, the owner is off
-    /// or not in this build. That is not an empty list.
+    /// or not in this build. That is not an empty list. A call that is dropped
+    /// half way leaves this read the owner's: begin another.
     pub async fn ask(&mut self, name: &str, narrow: Value) -> Result<Option<Value>, CommandError> {
         let door = self.hand.1.clone();
         let (reads, me) = door.ok_or_else(|| anyhow!("{name}: nothing is asked from here"))?;

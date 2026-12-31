@@ -51,6 +51,11 @@ async fn by_name(read: &mut Read, asked: Value) -> Result<Value, CommandError> {
     match name {
         "broken" => return Err(anyhow::anyhow!("it broke").into()),
         "gap" => return Ok(json!({"first": {"name": "x"}, "all": []})),
+        "nested" => {
+            return Ok(
+                json!({"first": {"name": "a", "marked": true, "note": {"phone": "0912"}}, "all": []}),
+            );
+        }
         "no part" => return Ok(json!({"first": null})),
         "asks" => {
             read.ask("people.by_name", json!({})).await?;
@@ -221,9 +226,9 @@ async fn nobody_there_nothing_found_and_no_rows_are_three_answers() {
 }
 
 #[tokio::test]
-async fn a_given_field_or_part_that_did_not_come_is_an_error() {
+async fn a_given_field_that_did_not_come_or_holds_more_is_an_error() {
     let s = Site::both().await;
-    for name in ["gap", "no part"] {
+    for name in ["gap", "no part", "nested"] {
         let e = says(s.ask(json!({"name": name})).await.unwrap_err());
         assert!(e.contains("people.by_name"), "{e}");
     }
@@ -322,5 +327,88 @@ async fn a_wrong_declaration_stops_the_start() {
         let e = site(vec![Box::new(People(read)), Box::new(Desk(ASKS))]).await;
         let e = format!("{:#}", e.err().expect(why));
         assert!(e.contains(why), "{e}");
+    }
+}
+
+#[test]
+#[should_panic(expected = "gives twice")]
+fn a_part_gives_once() {
+    let one = NamedRead::new("people.by_name").value("a").gives(&["b"]);
+    one.gives(&["phone"]);
+}
+
+const SHOWS: &str = "id = 'desk'\nversion = '0.1.0'\nlabel = 'd'\nkernel = '>=0.0.1'\nreads = ['people']\nasks = ['people.by_name']";
+const ITSELF: &str =
+    "id = 'desk'\nversion = '0.1.0'\nlabel = 'd'\nkernel = '>=0.0.1'\nasks = ['desk.day']";
+
+/// Whose pages show the owner's rows is answered when the owner is off by
+/// hand; that it is not when locked is held by the server's `entitlement`.
+#[tokio::test]
+async fn off_by_hand_still_answers_whose_pages_show_its_rows() {
+    let s = site(vec![Box::new(People(good)), Box::new(Desk(SHOWS))]);
+    let s = s.await.unwrap();
+    let ctx = Ctx::system(s.owner.clone());
+    let off = json!({"module": "people", "enabled": false});
+    s.commands
+        .run(&ctx, "modules.set_enabled", off)
+        .await
+        .unwrap();
+    let none = json!({"first": null, "all": []});
+    assert_eq!(s.ask(json!({"name": "a"})).await.unwrap(), Some(none));
+}
+
+#[tokio::test]
+async fn a_module_does_not_ask_itself() {
+    let e = site(vec![Box::new(Desk(ITSELF))]).await.err().unwrap();
+    assert!(format!("{e:#}").contains("asks itself"), "{e:#}");
+}
+
+struct Lacks(&'static str);
+
+#[async_trait::async_trait]
+impl karb_core::sdk::Readiness for Lacks {
+    async fn missing(&self) -> anyhow::Result<karb_core::sdk::Missing> {
+        Ok(karb_core::sdk::Missing::NotOnPanel(self.0))
+    }
+}
+
+struct Saying(&'static str, bool);
+
+impl Module for Saying {
+    fn manifest(&self) -> &'static str {
+        self.0
+    }
+    fn register(&self, m: &mut ModuleBuilder) {
+        if self.1 {
+            m.readiness(|_| Lacks("gap"));
+        }
+    }
+}
+
+const A: &str = "id = 'a'\nversion = '0.1.0'\nlabel = 'a'\nkernel = '>=0.0.1'";
+const B: &str = "id = 'b'\nversion = '0.1.0'\nlabel = 'b'\nkernel = '>=0.0.1'";
+const C: &str = "id = 'c'\nversion = '0.1.0'\nlabel = 'c'\nkernel = '>=0.0.1'\nreads = ['a', 'b']";
+
+/// What pages lack is said by one: the owner of the rows, or the module.
+#[tokio::test]
+async fn a_reader_lacks_what_its_one_source_lacks_and_two_stop_the_start() {
+    let all = |a, b, c| -> Vec<Box<dyn Module>> {
+        vec![
+            Box::new(Saying(A, a)),
+            Box::new(Saying(B, b)),
+            Box::new(Saying(C, c)),
+        ]
+    };
+    for (a, b, c) in [(false, true, false), (false, false, true)] {
+        let s = site(all(a, b, c)).await.unwrap();
+        let said = s.modules.readiness();
+        assert!(said.iter().any(|(id, _)| id == "c"), "{a} {b} {c}");
+    }
+    for (a, b, c) in [(true, true, false), (true, false, true)] {
+        let e = site(all(a, b, c)).await.err().expect("must not start");
+        assert!(
+            format!("{e:#}").contains("module c: more than one says"),
+            "{e:#}"
+        );
     }
 }

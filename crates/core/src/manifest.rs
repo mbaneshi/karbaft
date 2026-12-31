@@ -18,7 +18,9 @@ pub struct Manifest {
     #[serde(default)]
     pub reads: Vec<String>,
     /// The named reads of other modules this one asks (`<module>.<name>`).
-    /// Unlike `reads` it closes nothing: an owner that is off answers none.
+    /// Unlike `reads` it closes nothing. An owner that is off answers none; it
+    /// still answers one that also `reads` it when it was switched off by hand,
+    /// as those pages stay open, and not when it is locked.
     #[serde(default)]
     pub asks: Vec<String>,
 }
