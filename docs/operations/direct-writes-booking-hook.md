@@ -76,7 +76,9 @@ The other columns, asked the same:
 | `job_id` | the kernel | no |
 | `kind` | our two words | no |
 
-Seen beside it, the same before my change: a booking after the year 2262, typed in the generic form, makes the program panic in `occupancy::floor` (`TimestampExceedsLimit`). It is not stored.
+**One more of mine, repaired:** since `9dba630ff` the hourly pass stopped when a stored booking held `null` and had a record of a job. The old `DELETE` took such a record away; so does this again, with a test that was red.
+
+What one odd booking does to the hourly pass is a change of its own: `claude/appt-pass-1`, on top of this branch.
 
 What follows is the page as it stood before the code: what was missing, and why.
 

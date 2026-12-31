@@ -681,6 +681,29 @@ async fn an_odd_room_in_one_booking_leaves_everybody_their_reminder() {
     assert_eq!(to.len(), 4, "{to:?}");
 }
 
+/// A stored booking that is no record wants no job: its records go, and the
+/// pass goes on.
+#[tokio::test]
+async fn the_hourly_pass_forgets_the_jobs_of_what_is_no_booking() {
+    let s = site().await;
+    for (n, data) in ["null", "7", "[]", "{}"].iter().enumerate() {
+        for sql in [
+            "INSERT INTO appointments_booking (id, search_key, version, data, created_by, created_at, updated_at)
+             VALUES ('odd' || ?1, '', 1, ?2, 'x', '2026-12-01T00:00:00.000Z', '2026-12-01T00:00:00.000Z')",
+            "INSERT INTO appointments_job_at SELECT 'hold:odd' || ?1, '2026-12-13T00:00:00.000Z', 'j' WHERE ?2 <> ''",
+        ] {
+            let row = sqlx::query(sql).bind(n as i64).bind(data);
+            row.execute(s.pool()).await.unwrap();
+        }
+    }
+    run_due(&s, at(13, "10:00")).await;
+    let left: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM appointments_job_at")
+        .fetch_one(s.pool())
+        .await
+        .unwrap();
+    assert_eq!(left, 0);
+}
+
 /// Several writes' worth of records, and only those that nobody wants.
 #[tokio::test]
 async fn the_hourly_pass_forgets_many_and_keeps_what_is_wanted() {

@@ -12,7 +12,7 @@
 //! Keys hold the booking id only (a UUID), never personal data.
 
 use crate::occupancy::db_time;
-use crate::own::{booking, place_zone};
+use crate::own::place_zone;
 use crate::switches::Effective;
 use chrono::{DateTime, Duration, LocalResult, NaiveDate, NaiveDateTime, TimeZone, Utc};
 use chrono_tz::Tz;
@@ -133,8 +133,9 @@ pub(crate) async fn drop_all(hook: &mut RecordHook<'_>, id: &str) -> anyhow::Res
 /// when a hook dropped it since the key was read.
 pub(crate) async fn forget(tx: &mut Tx, key: &str, now: &str) -> Result<bool, CommandError> {
     let (job, id) = key.split_once(':').unwrap_or(("", key));
-    let booking = booking(&mut tx.records(), id).await?;
-    if booking.is_some_and(|(data, _)| keeps(job, &data, now)) {
+    // By `get`: a booking that holds `null` wants nothing, it is no error here.
+    let booking = tx.records().get("booking", id).await?;
+    if booking.is_some_and(|b| keeps(job, &b["data"], now)) {
         return Ok(false);
     }
     let own = Find::all().eq("key", key);
