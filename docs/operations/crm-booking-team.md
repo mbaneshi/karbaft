@@ -71,6 +71,8 @@ By reading, on train/b2 `d9f7a3ec9`. **No query of crm or booking names another 
 
 ## Report
 
+**31 December, 06:50 UTC. The fourth piece is whole for batch 4: `claude/crm-booking-6` e9b875bdc, also `try/crm-booking-6`, on `train/3` 517e2ecf4.** G yes, both conditions met. Run on exactly this commit: clippy of the workspace with mcp 0; crm, booking and shop 602 passed (`slots_yardstick` left out); 17 server test files 221 passed; the build without booking 1; the system map 1. By use: the visitor's hold 9,447 lines, 0 differ. **Not yet:** crm's six reads by a second session (m2, running), the 22 parts, dev 8072a7405 (WHO step 1) taken in.
+
 **31 December, 06:45 UTC.** The list of old items (worker 1, `claude/old-items-1` 2222cbb22, #1569) is checked by the steward: all 161 are in it, none twice; 20 to close, 141 still useful; for every one to close the issue it lives on in is open and not on the same list, and every file named exists in dev. It goes to the founder now; nothing is closed before the yes. m2: crm's six reads by use, then booking's hook line by line. dev is 8072a7405 (WHO step 1); the fourth piece's server tests: 133 passed so far, none red.
 
 **31 December, 06:41 UTC. Answer to 5: what of your picture is wrong, and who is free.**
