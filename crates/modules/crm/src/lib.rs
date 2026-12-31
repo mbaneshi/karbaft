@@ -1411,6 +1411,7 @@ impl Module for Crm {
         m.command_with(|db| payments::VoidPayment { db });
         m.command_with(|db| payments::Payments { db });
         m.command_with(|db| history::StageHistory { db });
+        sales_numbers::register(m);
         m.command_with(|db| LogActivity { db });
         m.command_with(|db| AttachDemo { db });
         m.command_with(|db| MarkWon { db });
@@ -1472,6 +1473,7 @@ pub use outreach::check_limits;
 mod pulse;
 mod referral;
 mod rows;
+mod sales_numbers;
 pub use pulse::{FOLLOWUP_REASON, REFERRAL_REASON};
 
 #[cfg(test)]
