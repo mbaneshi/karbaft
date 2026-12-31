@@ -88,6 +88,9 @@ pub trait PurchaseSink: Send + Sync {
         intent_id: &str,
         verified: &Verified,
     ) -> anyhow::Result<()>;
+
+    /// The page of the site the payer of intent `intent_id` comes back to.
+    async fn page(&self, pool: &SqlitePool, intent_id: &str) -> anyhow::Result<Option<String>>;
 }
 
 /// Test double: credits rows of its own table in the caller's transaction,
@@ -323,6 +326,14 @@ impl Payments {
     /// Attaches what grants a purchase; false if one was already attached.
     pub fn set_purchases(&self, sink: Arc<dyn PurchaseSink>) -> bool {
         self.purchases.set(sink).is_ok()
+    }
+
+    /// Where the payer of purchase intent `intent_id` is sent back to.
+    pub async fn purchase_page(&self, intent_id: &str) -> anyhow::Result<Option<String>> {
+        match self.purchases.get() {
+            Some(p) => p.page(&self.pool, intent_id).await,
+            None => Ok(None),
+        }
     }
 
     /// `CapabilityMissing` while nothing would grant a purchase.
