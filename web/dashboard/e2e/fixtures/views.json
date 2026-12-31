@@ -2908,6 +2908,73 @@
       "version": 1
     },
     {
+      "description": "One date range for a screen: a preset or a range of days, kept in the address; with compare, a switch for the previous period.",
+      "fixtures": [
+        {
+          "id": "compare",
+          "label": "با مقایسه",
+          "node": {
+            "id": "range",
+            "props": {
+              "compare": true,
+              "label": "بازه"
+            },
+            "type": "view-range"
+          }
+        },
+        {
+          "id": "plain",
+          "label": "بدون مقایسه",
+          "node": {
+            "id": "plain",
+            "props": {
+              "label": "بازه"
+            },
+            "type": "view-range"
+          }
+        }
+      ],
+      "group": "layout",
+      "hint": "",
+      "icon": null,
+      "kind": "view",
+      "label": "بازهٔ تاریخ",
+      "region": "dashboard",
+      "schema": {
+        "additionalProperties": false,
+        "properties": {
+          "compare": {
+            "default": false,
+            "type": "boolean",
+            "x-label": "مقایسه با دورهٔ قبل"
+          },
+          "label": {
+            "type": "string",
+            "x-label": "نام بازه"
+          }
+        },
+        "required": [
+          "label"
+        ],
+        "type": "object",
+        "x-order": [
+          "label",
+          "compare"
+        ]
+      },
+      "slots": [],
+      "type": "view-range",
+      "variants": [
+        {
+          "description": "",
+          "hint": "",
+          "id": "range",
+          "label": "بازهٔ تاریخ"
+        }
+      ],
+      "version": 1
+    },
+    {
       "accepts": "views",
       "description": "A titled part of a screen: a visible heading, an optional link to the full screen, then the views it holds.",
       "fixtures": [
