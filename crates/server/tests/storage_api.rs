@@ -294,6 +294,7 @@ async fn upload_download_and_share_over_http() {
     let r = send(&app, "GET", link.trim_end_matches('?'), &[], vec![]).await;
     assert_eq!(r.status, StatusCode::FOUND);
     assert_eq!(r.headers["cache-control"], "no-store");
+    assert_eq!(r.headers["referrer-policy"], "no-referrer");
     let target = local(r.headers["location"].to_str().unwrap());
     assert_eq!(
         send(&app, "GET", &target, &[], vec![]).await.body.len(),
@@ -477,6 +478,8 @@ async fn small_files_and_site_media() {
     let id = r.json()["id"].as_str().unwrap().to_owned();
     let r = send(&app, "GET", &format!("/media/{id}?w=600"), &[], vec![]).await;
     assert_eq!(r.status, StatusCode::FOUND);
+    assert_eq!(r.headers["cache-control"], "public, max-age=300");
+    assert_eq!(r.headers["referrer-policy"], "no-referrer");
     let v = send(
         &app,
         "GET",
@@ -552,12 +555,8 @@ async fn private_images_get_a_preview_and_stay_private() {
     )
     .await;
     assert_eq!(r.status, StatusCode::FOUND);
-    assert!(
-        r.headers["cache-control"]
-            .to_str()
-            .unwrap()
-            .starts_with("private")
-    );
+    assert_eq!(r.headers["cache-control"], "private, max-age=300");
+    assert_eq!(r.headers["referrer-policy"], "no-referrer");
     let v = send(
         &app,
         "GET",
@@ -923,6 +922,7 @@ async fn member_is_limited() {
     ] {
         let r = api(app, m, &u, &auth, body).await;
         assert_eq!(r.status, StatusCode::FORBIDDEN, "{m} {u}: {}", r.json());
+        assert_eq!(r.json()["code"], "auth.forbidden", "{m} {u}");
     }
     // The single-file cap of the server-side path still holds.
     let r = put(app, &alice, "filename=big", &vec![0; 10 * MIB + 1]).await;
