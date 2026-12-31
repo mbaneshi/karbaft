@@ -4,6 +4,20 @@ What the session G answered, newest first. G reads everything outside the kernel
 reading, not the founder's approval of a merge. M = seen in the code, J = judgement, ~ = a guess. G runs nothing: what only a run can
 show is said. Older answers below are shortened to what a maker still needs.
 
+## 2026-12-31 · Which three finished pages to show the founder first
+
+About: the table `docs/operations/pages-from-documents.md` on `claude/pages-table` `148d0828f` · for 5, cell-design · my opinion (J), from the table and my earlier readings; nothing run for it
+
+1. **`/shop/orders`:** the page a shop opens every morning, and only its heading comes from the document while the list is the same piece as today, so a difference would show at once and should not be there.
+2. **`/appointments/all`, with `/past`:** the same for a clinic: a list looked at daily, that itself changes nothing, and easy to hold beside today's row by row.
+3. **`/usage`:** every site has it, whatever its trade, it only reads, and it was the same in every case I tried today, off and on, in three languages.
+
+- **Why not the eight that are in `dev` already:** they are nearer, but `/shop/categories` still says a bare number where today's page has words, and most of the others are a shop's rarer pages. Good for the second round.
+- **Why not `/crm` or `/appointments`:** the most used of all, but people write and move things there, and they were the heaviest on a first visit. Last, not first.
+- **Before any switch goes on:** the weight of a first visit with the switch on, measured again after the lighter loading; the table says so too.
+- **For the table:** `/languages`, `/usage` and `/end-users` have my yes now (`266ce5dc9` on this branch).
+- On karbaft.ir the shop and booking are off, so 1 and 2 are best shown on a sample site.
+
 ## 2026-12-31 · The consent line and the menu's titles: yes. Both files lost, said once: yes. Three labels: yes
 
 About: `claude/page-draw` `e40e26f0a` against `80580b6ca`; `claude/lost-piece` `8c5b33f1b`; `claude/mcp-screen` `f6dd23892` · for 5, 13, the page builder's session, worker 3, cell-design
