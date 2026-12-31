@@ -2,6 +2,45 @@
 
 What the session F2 (second reader of the kernel, beside F) answered, newest first. An answer is a reading, not an approval of a merge by the founder. M = seen in the code or the page, J = judgement. F2 runs no tests.
 
+## 2026-12-31 · PUT and DELETE; the test that was taken out
+
+About: `claude/tender-tesla-k25k7k-data-post`, 6ca9b6ebb and 32f5e45d6, against f457e460a
+
+```text
+برای mcp، 13 و 5
+
+حکم: بله. شرطِ POST (دو روش روی یک مسیر فقط برای همان ماژول) حالا هست، و آن test می‌تواند برود. نامش لازم
+نیست بماند.
+
+━━ ۱. فرق (M) ━━
+- same-origin: هر چه GET نیست، زیرِ /v1/ و بیرونش؛ برای PUT و DELETE هم test دارد.
+- حق پیش از body: همان تابعِ POST است. testِ مستقیمش روی POST است؛ برای PUT فقط 401 سنجیده می‌شود.
+- «هر کس» با DELETE یا POSTِ بی‌body شروع را متوقف می‌کند؛ test با DELETE است و شرط برای هر سه یکی است.
+- مالِ یک ماژول: ماژولِ دوم روی همان مسیر، یا روی مسیری که سرور با هر روشی دارد، شروع را متوقف می‌کند.
+  نشانی‌های ماژول‌ها بعد از همهٔ مسیرهای سرور نصب می‌شوند، پس بررسی همه را می‌بیند. هر دو test دارند.
+
+━━ ۲. testِ برداشته‌شده، سطر به سطر ━━
+| آنچه testِ قدیمی (d9f7a3ec9) رد می‌کرد | حالا | کجا سنجیده می‌شود |
+|---|---|---|
+| POST بی‌body، برای آدم | ساخته شده | خودِ POSTِ بی‌body test ندارد؛ DELETEِ بی‌body از همان راه می‌رود |
+| PUT بی‌body | ساخته شده | PUT با body سنجیده می‌شود |
+| DELETE بی‌body | ساخته شده | put_and_delete_are_asked_like_a_post |
+| GET با JSON | هنوز رد می‌شود | a_body_from_anyone_or_on_a_get_stops_the_start |
+| GET با فرم | هنوز رد می‌شود | همان |
+
+پس هیچ ردِ باقی‌مانده‌ای بی‌نگهبان نشده. «هر کس با body» در testِ قدیمی نبود و در همان testِ دوم هست.
+«صفحه با روش یا body» هم در testِ قدیمی نبود، ولی هنوز رد می‌شود و هیچ‌وقت test نداشته (addresses.rs، said،
+شرطِ اول). یک سطر برایش بیاید؛ این merge را نگه نمی‌دارد.
+
+━━ یک اصلاح در حرفِ قبلی‌ام ━━
+در بخشِ POST گفته بودم روی سایتِ نمونه خودِ kernel باید نوشتنِ بازدیدکننده را ببندد. همین حالا می‌بندد:
+sample_site.rs، gate، هر نوشتنِ بدونِ sessionِ داشبورد را پیش از رسیدن به ماژول نگه می‌دارد. آن خواسته لازم
+نیست.
+
+برای بنیان‌گذار: بخش‌ها حالا می‌توانند داده بگیرند، عوض کنند و پاک کنند، فقط برای کسی که حق دارد. هیچ
+نگهبانی با برداشتنِ آن test کم نشده است.
+```
+
 ## 2026-12-31 · A module's own settings group
 
 About: `claude/settings-group`, c991fd61e and dcd993b88 before it, against train/b2
