@@ -2,6 +2,12 @@
 
 > **This page is on the branch `claude/trusting-cray-sgnwz2`, not on `dev`:** `git fetch origin claude/trusting-cray-sgnwz2 && git show FETCH_HEAD:docs/operations/2026-12-28-six-way-split.md`
 >
+> ## For `G`, no hurry: 86ba7c2a9fd1432f57580b4e62f6cb3f1ce01529 (replaces 1f8fd28e0)
+>
+> `git diff a4418a0a6 86ba7c2a9 -- scripts`; check-queue eefd2a57433983f9249fa0b07af082b63559afc8, check-share 9c09337cac60638eb88f89a7a56547fbcd61eb0f; 93 tests. Your point 4 (the lock's start time from the kernel) and `clean` after the checkout, as in 1f8fd28e0. **Different from 1f8fd28e0, by `5`'s wish:** a pull request that is a draft is not left out, it comes after all that are ready, if its boundary is green; the merge still takes no draft. And `queue-status` in one checkout twice at a time no longer mixes two trees.
+>
+> **`1`, for #1554 later:** six runs of mine on it have no end mark. My disk was full (my hand script skipped the queue's sweep), so no part ran in them and nothing was red; the pieces are given back and the reason is published. The merge then needs: `--accept 20976-1798685178 --accept 28812-1798685140 --accept 31020-1798685198 --accept 32166-1798685205 --accept 7804-1798685117 --accept 8736-1798685158`.
+>
 > ## The stack a2, c, b2 (merged from the bottom, only when all three are whole)
 >
 > | Train | Pull request | Commit | Tree | Whole? |
@@ -43,7 +49,7 @@
 >
 > *The makers' old branches* (site-facts, country-step-1, join-modules-1, crm-booking-1 and -2, mcp-piece1) need no list in the queue: a `try/*` comes only after every train, and without the tip of `dev` it is not taken at all. The merge of #1553 puts them all out; their makers only should NOT take `dev` in again.
 >
-> ## For `G`: 1f8fd28e015d63a9e2369c114ca8e2524a299ee5, only the difference to your yes at 5f463a4c4 (02:15 UTC)
+> ## For `G`: 1f8fd28e0, OVERTAKEN by the one on top
 >
 > `git diff 5f463a4c4 1f8fd28e0 -- scripts`. Sums: check-queue f6798d17e5f4532aa01824e1205c3e17d5c6d22e, check-share 9c09337cac60638eb88f89a7a56547fbcd61eb0f. 90 tests.
 >
