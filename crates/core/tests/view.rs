@@ -1016,3 +1016,49 @@ fn a_view_that_reads_records_takes_reads_of_rows_and_the_assistant_only_its_offe
     assert!(!assistant("recs-form", "recs.masked").is_empty());
     view::remove("recs");
 }
+
+#[test]
+fn a_head_is_first_and_holds_only_actions() {
+    let _g = one();
+    setup();
+    let leaf = |t: &str| {
+        let mut d = card_named(t, None);
+        d.fixtures[0].node = node(json!({"id": "c", "type": t, "props": {"label": "الف"}}));
+        d
+    };
+    view::register("test", leaf("view-action")).expect("registers");
+    let mut head = pile();
+    head.type_ = "view-head".into();
+    head.accepts = ViewAccepts::Actions;
+    head.fixtures[0].node = node(json!({"id": "h", "type": "view-head", "props": {"gap": "m"}}));
+    view::register("test", head).expect("registers");
+
+    let action = json!({"id": "a", "type": "view-action", "props": {"label": "تازه"}});
+    let head =
+        |child: Value| json!({"id": "h", "type": "view-head", "props": {}, "children": [child]});
+    let card = card_node("c", json!({"label": "الف"}));
+    assert!(person(vec![head(action.clone()), card.clone()]).is_empty());
+    assert_eq!(
+        person(vec![head(card.clone())]),
+        at("/view/children/0/children/0", "node.parent")
+    );
+    let goes = |href: &str| json!({"id": "a", "type": "view-action", "props": {"label": "x", "href": href}});
+    assert_eq!(
+        person(vec![head(goes("/a/{{item.id}}"))]),
+        at("/view/children/0/children/0/props/href", "view.path")
+    );
+    let stack =
+        json!({"id": "s", "type": "test-pile", "props": {}, "children": [goes("/a/{{item.id}}")]});
+    assert_eq!(
+        person(vec![stack]),
+        at("/view/children/0/children/0/props/href", "view.path")
+    );
+    assert_eq!(
+        person(vec![head(goes("/a/new"))]),
+        at("/view/children/0/children/0/props/may", "required")
+    );
+    assert_eq!(
+        person(vec![card, head(action)]),
+        at("/view/children/1", "node.parent")
+    );
+}

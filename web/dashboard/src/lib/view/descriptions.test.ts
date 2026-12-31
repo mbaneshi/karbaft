@@ -133,7 +133,8 @@ export function differences(
 	source: string,
 	filled: readonly string[],
 	notReached: readonly string[],
-	ownDefault: readonly string[]
+	ownDefault: readonly string[],
+	byTheTree: readonly string[] = []
 ): string[] {
 	const t = taken(source);
 	if (!t) return ['the component takes no properties'];
@@ -144,7 +145,7 @@ export function differences(
 		const known = name in described || filled.includes(name) || notReached.includes(name);
 		if (!known) out.push(`${name}: the component takes it, nothing describes it`);
 	}
-	for (const name of Object.keys(described)) if (!t.names.includes(name)) out.push(`${name}: described, the component does not take it`);
+	for (const name of Object.keys(described)) if (!t.names.includes(name) && !byTheTree.includes(name)) out.push(`${name}: described, the component does not take it`);
 	for (const name of [...filled, ...notReached]) {
 		if (!t.names.includes(name)) out.push(`${name}: listed, the component does not take it`);
 		if (name in described) out.push(`${name}: listed as not described, and described`);
@@ -172,7 +173,10 @@ export function differences(
 const FILLED: Record<string, string[]> = {
 	'list-detail': ['entity', 'load', 'loadRow', 'loadHistory', 'reveal', 'loadValue', 'run', 'link', 'filters', 'actions'],
 	'entity-form': ['entity', 'run', 'id', 'version', 'value', 'title'],
-	'data-table': ['columns', 'load', 'reveal']
+	// `columns` is described too: a document names fields, and the adapter turns them into the component's columns.
+	'data-table': ['load', 'reveal'],
+	'view-head': ['pending', 'record'],
+	'record-view': ['type', 'info', 'row', 'locked']
 };
 
 /**
@@ -207,9 +211,22 @@ const NOT_REACHED: Record<string, Record<string, string>> = {
 		filters: 'the filters a person set, bound by the screen',
 		selected: 'the rows a person ticked, bound by the screen',
 		reload: 'a counter the screen raises to read again after its own change',
+		asked: 'the text of the screen’s own search field, so that a new one starts at page one',
 		empty: 'drawn content for the empty table, given by the screen',
 		rowActionLabel: 'the header of the action column, which only a screen that draws row actions has',
 		onrowopen: 'a function: what the screen does when a row is opened'
+	}
+};
+
+/** What a Definition sets and the view tree draws itself, not the component, each with where. */
+const BY_THE_TREE: Record<string, Record<string, string>> = {
+	'data-table': {
+		offText: 'ViewNode shows it in place of the table when the module is off',
+		search: 'ViewTable draws the search field over the table',
+		filter: 'ViewTable draws the choice box over the table'
+	},
+	'record-view': {
+		offText: 'ViewNode shows it in place of the record when the module is off'
 	}
 };
 
@@ -235,14 +252,15 @@ describe('a view Definition says what its component takes', () => {
 			SOURCES[files[type]],
 			FILLED[type] ?? [],
 			Object.keys(NOT_REACHED[type] ?? {}),
-			Object.keys(OWN_DEFAULT[type] ?? {})
+			Object.keys(OWN_DEFAULT[type] ?? {}),
+			Object.keys(BY_THE_TREE[type] ?? {})
 		);
 		expect(found, `${type} (${files[type]})`).toEqual([]);
 	});
 
 	it('every listed exception names a view that exists and says why', () => {
-		for (const list of [FILLED, NOT_REACHED, OWN_DEFAULT]) for (const type of Object.keys(list)) expect(Object.keys(VIEWS)).toContain(type);
-		for (const list of [NOT_REACHED, OWN_DEFAULT])
+		for (const list of [FILLED, NOT_REACHED, OWN_DEFAULT, BY_THE_TREE]) for (const type of Object.keys(list)) expect(Object.keys(VIEWS)).toContain(type);
+		for (const list of [NOT_REACHED, OWN_DEFAULT, BY_THE_TREE])
 			for (const reasons of Object.values(list)) for (const reason of Object.values(reasons)) expect(reason.length).toBeGreaterThan(10);
 	});
 

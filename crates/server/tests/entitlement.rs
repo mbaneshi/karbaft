@@ -386,15 +386,20 @@ async fn the_site_owner_has_no_way_to_raise_their_own_access() {
     }
 
     // A pack carries no price list.
-    let pack =
-        serde_json::to_value(karb_server::pack::by_name(karb_server::pack::names()[0]).unwrap())
-            .unwrap();
+    let pack = serde_json::to_value(
+        karb_server::pack::by_name(karb_server::pack::names()[0])
+            .unwrap()
+            .unwrap(),
+    )
+    .unwrap();
     for key in ["wallet", "prices", "units"] {
         let mut with = pack.clone();
         with[key] = json!({"units": []});
         assert!(serde_json::from_value::<karb_server::pack::Pack>(with).is_err());
     }
-    let mut seeded = karb_server::pack::by_name(karb_server::pack::names()[0]).unwrap();
+    let mut seeded = karb_server::pack::by_name(karb_server::pack::names()[0])
+        .unwrap()
+        .unwrap();
     seeded.seed = vec![
         serde_json::from_value(
             json!({"type": "wallet_price_list", "key": "value", "data": {"value": "{}"}}),
@@ -424,7 +429,9 @@ async fn the_site_owner_has_no_way_to_raise_their_own_access() {
         let (status, _) = t.call(method, uri, Some(body)).await;
         assert!(status.is_client_error(), "{method} {uri}: {status}");
     }
-    let mut seeded = karb_server::pack::by_name(karb_server::pack::names()[0]).unwrap();
+    let mut seeded = karb_server::pack::by_name(karb_server::pack::names()[0])
+        .unwrap()
+        .unwrap();
     seeded.seed = vec![serde_json::from_value(
         json!({"type": "site_entitlement", "key": "feature", "data": {"feature": "module:shop"}}),
     )

@@ -339,6 +339,13 @@ pub fn install_for(config: &Config) -> anyhow::Result<()> {
     karb_packs::install_brand_name(current().in_texts("fa"))
 }
 
+/// Where no site is open: our own brand, said aloud, so that a pack can be
+/// read. A site that is opened after this must have the same brand.
+pub fn install_own() -> anyhow::Result<()> {
+    install(Brand::built_in())?;
+    karb_packs::install_brand_name(current().in_texts("fa"))
+}
+
 /// Keep this brand. Another one already in use is an error, never ignored:
 /// something named the product before the site's brand was read.
 fn install(brand: Brand) -> anyhow::Result<()> {

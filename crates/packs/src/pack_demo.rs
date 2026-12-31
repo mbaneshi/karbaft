@@ -156,7 +156,7 @@ impl Demo {
         }
         let text = std::fs::read_to_string(&file)
             .with_context(|| format!("reading {}", file.display()))?;
-        let text = crate::fill_brand(&text);
+        let text = crate::fill_brand(&text)?;
         let demo: Demo =
             serde_json::from_str(&text).with_context(|| format!("parsing {}", file.display()))?;
         demo.check_made_up()
@@ -174,7 +174,7 @@ impl Demo {
                 .iter()
                 .find(|(id, _)| *id == pack.id)
                 .map(|(id, text)| {
-                    let text = crate::fill_brand(text);
+                    let text = crate::fill_brand(text)?;
                     let demo: Demo = serde_json::from_str(&text)
                         .with_context(|| format!("parsing the built-in demo rows of {id}"))?;
                     demo.check_made_up()?;
@@ -674,8 +674,9 @@ mod tests {
 
     #[test]
     fn a_built_in_pack_carries_its_demo_rows() {
+        crate::test_brand();
         for (id, _) in BUILT_IN {
-            let pack = pack::by_name(id).unwrap();
+            let pack = pack::by_name(id).unwrap().unwrap();
             assert_eq!(&pack.id, id);
             assert!(pack.dir.is_none());
             let demo = Demo::of(&pack).unwrap().unwrap();

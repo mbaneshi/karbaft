@@ -89,6 +89,7 @@ const folders = [...new Set(Object.keys(import.meta.glob('../routes/*/*.{ts,svel
 );
 
 const PATH_TIES: Record<string, string> = {
+	'./screens/index.ts#shop': 'the categories page\'s document takes its guide\'s line by the page\'s address',
 	'./unlockReturn.ts#wallet': 'a locked feature sends the owner to top up the wallet',
 	'./lessons/payment.ts#wallet': 'a lesson points at the screen it teaches',
 	'./lessons/rent.ts#charges': 'a lesson points at the screen it teaches',

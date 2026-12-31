@@ -13,20 +13,28 @@ use crate::public::{base_ctx, counted, not_found, server_error};
 use axum::{
     Json, Router,
     body::Body,
+    extract::Query,
     extract::{FromRequestParts, RawPathParams, Request, State},
     http::{HeaderValue, Method, StatusCode, header, request::Parts},
     middleware::{from_fn, map_response},
     response::{Html, IntoResponse, Response},
     routing::{MethodFilter, on},
 };
-use karb_core::address::{Answer, Declared, Refuse, Takes, Who, page_status, text_type};
-use karb_core::{auth::Actor, command::CommandError, end_user, policy::Decision, storage::content};
+use karb_core::address::{Answer, Declared, KeyHolder, Refuse, Takes, Who, page_status, text_type};
+use karb_core::{
+    auth::{self, Actor, ActorKind},
+    command::{CommandError, FieldErrors},
+    end_user,
+    policy::Decision,
+    storage::content,
+};
 use karb_visits::analytics::Visit;
 use minijinja::{Value, context};
 use std::borrow::Cow;
+use std::collections::BTreeMap;
 use std::collections::{BTreeSet, HashMap};
 use std::panic::{AssertUnwindSafe, catch_unwind};
-use std::sync::RwLock;
+use std::sync::{Arc, RwLock};
 use std::time::Duration;
 
 /// Adds one route per declared address, whatever the module's state. One
@@ -136,6 +144,9 @@ fn said(at: &Declared) -> Result<(), &'static str> {
     if reads && !bare {
         return Err("is a GET, which takes no body");
     }
+    if at.who == Who::Key && !is_api(at.path) {
+        return Err("takes a key, and a key is used under /v1/ only");
+    }
     if at.who == Who::Anyone && !(reads && bare) {
         return Err("is for anyone, who changes nothing but by a page's form");
     }
@@ -150,7 +161,7 @@ fn said(at: &Declared) -> Result<(), &'static str> {
 /// The body, read no further than the address takes.
 async fn received(takes: Takes, parts: &Parts, body: Body) -> Result<Vec<u8>, Response> {
     let (limit, kind) = match takes {
-        Takes::Nothing => return Ok(Vec::new()),
+        Takes::Nothing | Takes::Bytes(_) => return Ok(Vec::new()),
         Takes::Json(limit) => (limit, "application/json"),
         Takes::Form(limit) => (limit, "application/x-www-form-urlencoded"),
     };
@@ -181,6 +192,44 @@ fn nothing_here() -> Response {
     Problem::new(StatusCode::NOT_FOUND, "not_found", none).into_response()
 }
 
+/// A key that does not work: the answer never says why.
+fn no_key() -> Response {
+    let bearer = [(header::WWW_AUTHENTICATE, HeaderValue::from_static("Bearer"))];
+    (bearer, Problem::unauthorized()).into_response()
+}
+
+/// The person's agent a key stands for, and what the module says of the key.
+async fn keyed(
+    state: &AppState,
+    at: &Declared,
+    parts: &Parts,
+) -> Result<(Actor, KeyHolder), Response> {
+    let said = parts.headers.get(header::AUTHORIZATION);
+    let token = said
+        .and_then(|v| v.to_str().ok())
+        .and_then(|v| v.strip_prefix("Bearer "))
+        .map(str::trim)
+        .filter(|t| !t.is_empty())
+        .ok_or_else(no_key)?;
+    let holder = match at.key(state.clock.now(), token).await {
+        Ok(Some(holder)) => holder,
+        Ok(None) => return Err(no_key()),
+        Err(e) => {
+            tracing::warn!(error = %e, "access key lookup failed");
+            return Err(no_key());
+        }
+    };
+    match auth::user_by_id(&state.pool, &holder.person).await {
+        // A key acts for a person, with the permissions they hold now.
+        Ok(Some(user)) if user.kind == ActorKind::Human => Ok((Actor::agent_for(&user), holder)),
+        Ok(_) => Err(no_key()),
+        Err(e) => {
+            tracing::warn!(error = %e, "access key user lookup failed");
+            Err(no_key())
+        }
+    }
+}
+
 /// Who is calling, when the address lets them in.
 async fn caller(
     state: &AppState,
@@ -190,11 +239,11 @@ async fn caller(
 ) -> Result<(Actor, RawPathParams), Response> {
     let mut member = None;
     let person = match who {
-        Who::Person(_) => {
+        Who::Person(_) | Who::Staff => {
             let user = CurrentUser::from_request_parts(parts, state).await;
             Some(user.map_err(IntoResponse::into_response)?.0)
         }
-        Who::Visitor(_) | Who::Anyone => None,
+        Who::Visitor(_) | Who::Anyone | Who::Key => None,
         // The customer's own session, read before anything else of the call.
         Who::Member(_) => {
             let subject = Subject::from_request_parts(parts, state).await;
@@ -205,9 +254,14 @@ async fn caller(
     let params = RawPathParams::from_request_parts(parts, state).await;
     let params = params.map_err(IntoResponse::into_response)?;
     if !state.modules.is_enabled(module) {
-        return Err(match is_api(parts.uri.path()) {
-            true => nothing_here(),
-            false => not_found(state).await,
+        // By whom the address is for, not by who happens to be signed in: a
+        // public address answers everyone alike.
+        return Err(match who {
+            Who::Person(_) | Who::Staff | Who::Key => Problem::module_disabled().into_response(),
+            Who::Visitor(_) | Who::Anyone | Who::Member(_) => match is_api(parts.uri.path()) {
+                true => nothing_here(),
+                false => not_found(state).await,
+            },
         });
     }
     match (who, person) {
@@ -232,13 +286,25 @@ async fn caller(
         }
         // A page is mounted by `module_pages`; anyone runs no command here.
         (Who::Anyone, _) => Ok((Actor::visitor(Vec::new()), params)),
-        (Who::Person(_), None) => Err(Problem::unauthorized().into_response()),
+        (Who::Staff, Some(user)) => Ok((user, params)),
+        (Who::Person(_) | Who::Staff, None) => Err(Problem::unauthorized().into_response()),
+        // Answered by `keyed`, never here.
+        (Who::Key, _) => Err(no_key()),
     }
 }
 
-/// A person's data is never kept by anyone on the way.
+/// Whether an answer of such an address is one caller's own. A new kind of
+/// caller does not compile until it is said here.
+fn one_callers_own(who: Who) -> bool {
+    match who {
+        Who::Person(_) | Who::Staff | Who::Member(_) | Who::Key => true,
+        Who::Visitor(_) | Who::Anyone => false,
+    }
+}
+
+/// One caller's data is never kept by anyone on the way.
 fn kept_by_nobody(at: &Declared, mut res: Response) -> Response {
-    if matches!(at.who, Who::Person(_) | Who::Member(_)) {
+    if one_callers_own(at.who) {
         let none = HeaderValue::from_static("no-store");
         res.headers_mut().insert(header::CACHE_CONTROL, none);
     }
@@ -317,22 +383,69 @@ async fn draw(
 
 async fn serve(state: AppState, module: &str, at: &Declared, request: Request) -> Response {
     let (mut parts, body) = request.into_parts();
-    let (actor, params) = match caller(&state, module, at.who, &mut parts).await {
-        Ok(caller) => caller,
-        Err(res) => return res,
+    let (actor, params, holder) = if at.who == Who::Key {
+        // An agent's address says the module is off, before any key.
+        if !state.modules.is_enabled(module) {
+            return Problem::module_disabled().into_response();
+        }
+        let (actor, holder) = match keyed(&state, at, &parts).await {
+            Ok(found) => found,
+            Err(res) => return res,
+        };
+        match RawPathParams::from_request_parts(&mut parts, &state).await {
+            Ok(params) => (actor, params, Some(holder)),
+            Err(e) => return e.into_response(),
+        }
+    } else {
+        match caller(&state, module, at.who, &mut parts).await {
+            Ok((actor, params)) => (actor, params, None),
+            Err(res) => return res,
+        }
     };
-    let ctx = crate::module_pages::caller_ctx(&state, actor);
+    let mut ctx = crate::module_pages::caller_ctx(&state, actor);
+    if let Some(holder) = &holder {
+        ctx.cause = Some(holder.cause.clone());
+    }
     let agent = parts.headers.get(header::USER_AGENT);
     let agent = agent.and_then(|v| v.to_str().ok()).unwrap_or("");
     let reads = state.read_pool.clone();
     let mut request = at.request(ctx, state.commands.clone(), reads, agent);
     let params = params.iter().map(|(k, v)| (k.to_owned(), v.to_owned()));
     request.params = params.collect();
+    let house = Arc::new(state.agent_house());
+    request.served(env!("KARB_VERSION"), house, holder);
     request.head = parts.method == Method::HEAD;
+    let query = Query::<BTreeMap<String, String>>::try_from_uri(&parts.uri);
+    // A query that cannot be read is refused: taken as none, "only these"
+    // would be answered with all.
+    request.query = match query {
+        Ok(Query(query)) => query,
+        Err(_) => {
+            let why = FieldErrors::root("invalid", "the query cannot be read".to_owned());
+            return Problem::from(CommandError::Invalid(why)).into_response();
+        }
+    };
+    request.holds_inbox(state.inbox.clone());
+    let headers = parts.headers.iter();
+    // No module is told a session, and only an address for a key the key.
+    let headers = headers.filter(|(k, _)| {
+        let key = *k == header::AUTHORIZATION && at.who == Who::Key;
+        key || ![header::COOKIE, header::AUTHORIZATION].contains(k)
+    });
+    // A value that is no readable text is there, and empty.
+    let headers = headers.map(|(k, v)| (k.to_string(), v.to_str().unwrap_or("").to_owned()));
+    request.with_headers(headers.collect());
     // Only now: who may not call has no body read.
-    match received(at.takes, &parts, body).await {
-        Ok(body) => request.receive(body),
-        Err(res) => return res,
+    match at.takes {
+        // Too large is the module's to answer, after its own checks.
+        Takes::Bytes(limit) => match axum::body::to_bytes(body, limit).await {
+            Ok(bytes) => request.receive(bytes.to_vec()),
+            Err(_) => request.receive_none(),
+        },
+        takes => match received(takes, &parts, body).await {
+            Ok(body) => request.receive(body),
+            Err(res) => return res,
+        },
     }
     // Asked only for an address that writes: it alone would note something.
     let writes = !at.writes_on_get().is_empty() || at.method != karb_core::address::Method::Get;
@@ -340,7 +453,7 @@ async fn serve(state: AppState, module: &str, at: &Declared, request: Request) -
     let Ok(ClientKey(client)) = ClientKey::from_request_parts(&mut parts, &state).await;
     request.called_from(&client);
     let what = at.path;
-    match at.answer(request).await {
+    match answered(at, request).await {
         Ok(Answer::Page {
             status,
             template,
@@ -371,6 +484,7 @@ async fn serve(state: AppState, module: &str, at: &Declared, request: Request) -
                 // 204 and 205 carry nothing, so no body and no type for one.
                 let res = match code {
                     StatusCode::NO_CONTENT | StatusCode::RESET_CONTENT => code.into_response(),
+                    StatusCode::ACCEPTED if body.is_null() => code.into_response(),
                     _ => (code, Json(body)).into_response(),
                 };
                 kept_by_nobody(at, res)
@@ -397,10 +511,8 @@ async fn serve(state: AppState, module: &str, at: &Declared, request: Request) -
             };
             res
         }
-        Ok(Answer::Text { keep: Some(_), .. })
-            if matches!(at.who, Who::Person(_) | Who::Member(_)) =>
-        {
-            server_error(&state, what, &"a person's text is kept by nobody")
+        Ok(Answer::Text { keep: Some(_), .. }) if one_callers_own(at.who) => {
+            server_error(&state, what, &"one caller's text is kept by nobody")
         }
         Ok(Answer::Text {
             content_type,
@@ -445,6 +557,12 @@ async fn serve(state: AppState, module: &str, at: &Declared, request: Request) -
             let full = StatusCode::TOO_MANY_REQUESTS;
             wait_first(wait, draw(&state, at, &mut parts, full, page).await)
         }
+        Err(Refuse::Said { status, code, text }) => match StatusCode::from_u16(status) {
+            Ok(status) if status.is_client_error() || status.is_server_error() => {
+                said_problem(status, code, &text)
+            }
+            _ => Problem::internal(&anyhow::anyhow!("{what}: {code} is no error")).into_response(),
+        },
         // A text that is not there is no page of the site either.
         Err(Refuse::NotFound) if what.ends_with(".xml") => StatusCode::NOT_FOUND.into_response(),
         Err(Refuse::NotFound) if is_api(what) => nothing_here(),
@@ -459,6 +577,32 @@ async fn serve(state: AppState, module: &str, at: &Declared, request: Request) -
             Problem::internal(&anyhow::anyhow!("{what}: {e}")).into_response()
         }
         Err(Refuse::Failed(e)) => server_error(&state, what, &e),
+    }
+}
+
+/// A module's own refusal: a problem of no registered type.
+fn said_problem(status: StatusCode, code: &str, text: &str) -> Response {
+    let body = serde_json::json!({
+        "type": "about:blank",
+        "title": status.canonical_reason().unwrap_or_default(),
+        "status": status.as_u16(),
+        "code": code,
+        "detail": text,
+    });
+    let kind = [(header::CONTENT_TYPE, "application/problem+json")];
+    (status, kind, body.to_string()).into_response()
+}
+
+/// A GET stops with its caller. What may change something runs to its end,
+/// though the caller hangs up half way.
+async fn answered(at: &Declared, request: karb_core::address::Request) -> Result<Answer, Refuse> {
+    if at.method == karb_core::address::Method::Get {
+        return at.answer(request).await;
+    }
+    let at = at.clone();
+    match tokio::spawn(async move { at.answer(request).await }).await {
+        Ok(answer) => answer,
+        Err(e) => std::panic::resume_unwind(e.into_panic()),
     }
 }
 

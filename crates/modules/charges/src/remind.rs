@@ -5,8 +5,8 @@ use crate::ledger::{now, party};
 use crate::{other, refused};
 use karb_core::sdk::to_db;
 use karb_core::sdk::{
-    ActorKind, Audit, Autonomy, Command, CommandError, Ctx, Db, Value, async_trait, json, outbox,
-    sqlx, toman_number, zone_in,
+    ActorKind, Audit, Autonomy, Column, Command, CommandError, Ctx, Db, SideTable, Value,
+    async_trait, json, outbox, sqlx, toman_number, zone_in,
 };
 use schemars::JsonSchema;
 use serde::Deserialize;
@@ -16,6 +16,22 @@ const EVERY_DAYS: i64 = 7;
 
 /// Hours of the site's day a message may go out in.
 const HOURS: std::ops::Range<u32> = 8..21;
+
+/// One row a reminder sent; the week's limit is counted from it.
+pub(crate) fn table() -> SideTable {
+    // Never stricter than what fills it: a sign-in name may hold spaces.
+    let sender = Column::Machine {
+        max: 1000,
+        made_by: "the staff list: the sign-in name of who sent it",
+    };
+    SideTable::new("charges_reminder")
+        .counted("id")
+        .required("tenant_id", Column::Id)
+        .required("lease_id", Column::Id)
+        .required("by_user", sender)
+        .required("at", Column::Moment)
+        .kept_for_ever("the record that a reminder was sent")
+}
 
 #[derive(Debug, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
@@ -100,16 +116,13 @@ impl Command for Remind {
             toman_number(owed)
         );
         outbox::enqueue(tx.conn(), ctx, "sms", &phone, body.trim_end()).await?;
-        sqlx::query(
-            "INSERT INTO charges_reminder (tenant_id, lease_id, by_user, at) VALUES (?, ?, ?, ?)",
-        )
-        .bind(&p.tenant)
-        .bind(&input.lease)
-        .bind(&ctx.actor.username)
-        .bind(now(ctx))
-        .execute(tx.conn())
-        .await
-        .map_err(other)?;
+        let row = [
+            ("tenant_id", json!(p.tenant)),
+            ("lease_id", json!(input.lease)),
+            ("by_user", json!(ctx.actor.username)),
+            ("at", json!(now(ctx))),
+        ];
+        tx.append(&table(), &row).await?;
         tx.audit(
             ctx,
             Audit {

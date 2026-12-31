@@ -267,6 +267,150 @@ async fn moving_a_booking_moves_its_cells() {
     assert_eq!(cells[0].0, "2026-12-20T06:15:00.000Z");
 }
 
+/// A date out of range is refused, at both edges, whatever the status; the
+/// last one within is stored, with all that is kept free around it.
+#[tokio::test]
+async fn a_date_out_of_range_is_refused() {
+    let s = site().await;
+    let c = clinic(&s).await;
+    for (from, to, good) in [
+        ("2262-04-10T23:00:00Z", "2262-04-10T23:30:00Z", true),
+        ("2262-04-11T00:00:00Z", "2262-04-11T00:30:00Z", false),
+        ("1677-09-22T00:30:00Z", "1677-09-22T01:00:00Z", true),
+        ("1677-09-22T00:00:00Z", "1677-09-22T00:30:00Z", false),
+        (
+            "9999-12-31T23:00:00-12:00",
+            "9999-12-31T23:30:00-12:00",
+            false,
+        ),
+    ] {
+        for status in ["booked", "cancelled"] {
+            let mut b = with_buffers(booking(&c, &c.p1, from, to), 240, 240);
+            b["status"] = json!(status);
+            let made = s.create("booking", b).await;
+            assert_eq!(made.is_ok(), good, "{from} {status}: {made:?}");
+            if let Err(e) = made {
+                assert!(field_error(&e, "/start_at"), "{from}: {e:?}");
+            }
+        }
+    }
+    // An end out of range is the end's fault.
+    let late = booking(&c, &c.p1, "2262-04-10T23:30:00Z", "2262-04-11T00:30:00Z");
+    let late = s.create("booking", late).await.unwrap_err();
+    assert!(field_error(&late, "/end_at"), "{late:?}");
+    for (n, until, good) in [
+        (1, "9999-12-31T23:59:59Z", true),
+        (2, "9999-12-31T23:59:59-00:01", false),
+        (3, "0000-01-01T00:00:00Z", true),
+        (4, "0000-01-01T00:00:00+00:01", false),
+    ] {
+        let at = |m: &str| format!("2026-12-20T{:02}:{m}:00Z", 5 + n);
+        let mut held = booking(&c, &c.p1, &at("00"), &at("30"));
+        held["status"] = json!("held");
+        held["hold_expires_at"] = json!(until);
+        let made = s.create("booking", held).await;
+        assert_eq!(made.is_ok(), good, "{until}: {made:?}");
+        if let Err(e) = made {
+            assert!(field_error(&e, "/hold_expires_at"), "{until}: {e:?}");
+        }
+    }
+    // The day view takes a year of four digits.
+    for (day, good) in [
+        ("9999-12-31", true),
+        ("0000-01-01", true),
+        ("+10000-01-01", false),
+        ("-0001-12-31", false),
+    ] {
+        let view = s.run("appointment.day", json!({"date": day})).await;
+        assert_eq!(view.is_ok(), good, "{day}: {view:?}");
+    }
+}
+
+/// The rooms of a booking are free text in the generic form: what it lets in,
+/// the grid takes.
+#[tokio::test]
+async fn what_the_form_lets_in_the_grid_takes() {
+    let s = site().await;
+    let c = clinic(&s).await;
+    let long = "x".repeat(3_000);
+    let odd = [
+        "",
+        " ",
+        "room 1",
+        "اتاق ۱",
+        "a\nb\"\\",
+        "a\0b",
+        long.as_str(),
+    ];
+    for (n, unit) in odd.iter().enumerate() {
+        let at = |m: &str| format!("2026-12-20T{:02}:{m}:00Z", 5 + n);
+        let mut whole = booking(&c, &c.p1, &at("00"), &at("30"));
+        whole["unit_ids"] = json!([unit]);
+        let id = s.create("booking", whole.clone()).await;
+        let id = id.unwrap_or_else(|e| panic!("{unit:?}: {e:?}"));
+        assert_eq!(cells_of(&s, &id).await.len(), 12, "{unit:?}");
+        // The room is taken for the others too.
+        whole["provider"] = json!(c.p2);
+        let twice = s.create("booking", whole).await.unwrap_err();
+        assert!(format!("{twice:?}").contains("slot.taken"), "{twice:?}");
+        s.run("booking.delete", json!({"id": id, "version": 1}))
+            .await
+            .unwrap();
+    }
+    assert_eq!(
+        count(&s, "SELECT COUNT(*) FROM appointments_occupancy").await,
+        0
+    );
+}
+
+/// Everything the hooks write, and the records themselves.
+async fn whole(s: &Site) -> Vec<String> {
+    let mut out = Vec::new();
+    for sql in [
+        "SELECT calendar_id || cell_start || booking_id || kind FROM appointments_occupancy ORDER BY 1",
+        "SELECT key || run_at || job_id FROM appointments_job_at ORDER BY 1",
+        "SELECT id || status || run_at FROM job_once ORDER BY 1",
+        "SELECT id || version || data FROM appointments_booking ORDER BY 1",
+    ] {
+        let rows = sqlx::query_scalar(sql).fetch_all(s.pool()).await;
+        out.extend::<Vec<String>>(rows.unwrap());
+    }
+    out
+}
+
+#[tokio::test]
+async fn one_taken_cell_of_many_leaves_everything_as_it_was() {
+    let s = site().await;
+    let c = clinic(&s).await;
+    let of = |p, from: &str, to: &str| {
+        let at = |t: &str| format!("2026-12-20T{t}:00Z");
+        let mut held = booking(&c, p, &at(from), &at(to));
+        held["status"] = json!("held");
+        held["hold_expires_at"] = json!(format!("2099-01-01T{to}:00Z"));
+        held
+    };
+    s.create("booking", of(&c.p1, "10:00", "10:30"))
+        .await
+        .unwrap();
+    let mine = s.create("booking", of(&c.p1, "06:00", "06:30"));
+    let mine = mine.await.unwrap();
+    let before = whole(&s).await;
+    assert_eq!(
+        before.len(),
+        12 + 2 + 2 + 2,
+        "cells, records, jobs, bookings"
+    );
+    // Its last cell alone is another's; every cell before it is free.
+    let long = of(&c.p1, "08:00", "10:05");
+    let made = s.create("booking", long.clone()).await.unwrap_err();
+    let move_it = json!({"id": mine, "version": 1, "data": long});
+    let moved = s.run("booking.update", move_it).await.unwrap_err();
+    for refused in [made, moved] {
+        assert!(format!("{refused:?}").contains("slot.taken"), "{refused:?}");
+    }
+    assert_eq!(whole(&s).await, before);
+}
+
 #[tokio::test]
 async fn delete_frees_cells() {
     let s = site().await;
