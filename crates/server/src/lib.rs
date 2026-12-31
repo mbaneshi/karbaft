@@ -6,6 +6,7 @@ pub mod api;
 pub mod app;
 pub mod app_mounts;
 pub mod bazdid;
+pub mod body_time;
 pub mod booking;
 pub mod booking_facts;
 pub mod brand;

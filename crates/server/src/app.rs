@@ -135,6 +135,8 @@ pub struct AppState {
     pub tasks: Arc<TaskBoard>,
     /// File storage: blob store, quotas, share links, media (#90).
     pub files: Arc<crate::storage::Files>,
+    /// How long a request's body may take to arrive (tests use short times).
+    pub body_time: Arc<std::sync::RwLock<crate::body_time::BodyTime>>,
     /// End-user SMS sign-in: config, sender and throttles (#91).
     pub end_users: Arc<crate::end_users::EndUsers>,
     /// Dashboard sign-in by phone code: senders and throttles (#192).
@@ -883,10 +885,15 @@ pub async fn build_app_with(
     } else {
         app
     };
-    // Outermost: a closed site answers before anything else reads or writes.
+    // A closed site answers before anything else reads or writes.
     let app = app.layer(axum::middleware::from_fn_with_state(
         state.clone(),
         crate::maintenance::gate,
+    ));
+    // Outermost: every body any of the above reads has a time limit.
+    let app = app.layer(axum::middleware::from_fn_with_state(
+        state.clone(),
+        crate::body_time::limit,
     ));
     Ok((app, state))
 }
@@ -1219,6 +1226,7 @@ async fn build_parts(
     let state = AppState {
         sample_forms: Default::default(),
         files,
+        body_time: Default::default(),
         pool,
         read_pool,
         settings,

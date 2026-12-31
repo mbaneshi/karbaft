@@ -45,6 +45,7 @@ seo = ["karb-modules/seo"]
 mcp = ["karb-modules/mcp"]
 
 [dependencies]
+http-body = "1"
 # A site's logo, made small for a studio template page (#617).
 image = { version = "0.25.10", default-features = false, features = ["png"], optional = true }
 anyhow = "1.0.105"

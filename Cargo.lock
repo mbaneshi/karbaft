@@ -2423,6 +2423,7 @@ dependencies = [
  "clap",
  "futures-util",
  "hmac",
+ "http-body",
  "http-body-util",
  "image",
  "karb-agent",
