@@ -415,7 +415,7 @@ impl Tx {
                 inner.module
             )
         })?;
-        Ok(def.hook(&mut self.tx, ctx))
+        Ok(def.hook(&mut self.tx, ctx, &self.command))
     }
 
     /// The module's own records, as this transaction sees them.
@@ -469,6 +469,18 @@ impl Tx {
             .await?;
         self.count(t, added.into());
         Ok(added)
+    }
+
+    /// A new row in a table whose key the database counts; no number back.
+    /// Not an event.
+    pub async fn append(
+        &mut self,
+        t: &SideTable,
+        values: &[(&str, Value)],
+    ) -> Result<(), CommandError> {
+        t.append(&mut self.tx, &self.db.inner.own.1, values).await?;
+        self.count(t, 1);
+        Ok(())
     }
 
     /// Sets columns of a side row; `false` when there is none. Not an event.

@@ -581,6 +581,58 @@ fn sql_texts_in_the_folders() -> usize {
     sql_files().iter().map(|(_, file)| texts(file)).sum()
 }
 
+/// The argument of every `.write(..)` in `code` that names something.
+fn write_arguments(code: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    for (at, call) in code.match_indices(".write(") {
+        let rest = &code[at + call.len()..];
+        let mut depth = 0;
+        let end = rest.find(|c| {
+            depth += i32::from(c == '(') - i32::from(c == ')');
+            depth < 0
+        });
+        let arg: String = rest[..end.unwrap_or(rest.len())]
+            .split_whitespace()
+            .collect();
+        if !arg.is_empty() {
+            out.push(arg.trim_end_matches(',').to_owned());
+        }
+    }
+    out
+}
+
+/// A record hook lets a command through by the name the write was opened
+/// with, so a module gives `db.write` a command's own `NAME` and no text.
+/// These take it from their callers, who give a `NAME`.
+const WRITES_NAMED_BY_THE_CALLER: [(&str, &str); 3] = [
+    ("crm/src/prospect.rs", "command"),
+    ("fleet/src/request.rs", "command"),
+    ("shop/src/order_commands.rs", "command"),
+];
+
+#[test]
+fn a_module_opens_a_write_under_a_commands_own_name() {
+    let is_name = |a: &str| {
+        let path = |c: char| c.is_ascii_alphanumeric() || c == '_' || c == ':';
+        a.ends_with("::NAME") && a.chars().all(path)
+    };
+    let mut others = Vec::new();
+    for dir in held_dirs() {
+        for file in src_files(&dir) {
+            for arg in write_arguments(&lex(&read(&file), true)) {
+                if !is_name(&arg) {
+                    let file = file.to_string_lossy().replace('\\', "/");
+                    let short = file.rsplit("modules/").next().unwrap().to_owned();
+                    others.push((short, arg));
+                }
+            }
+        }
+    }
+    others.sort();
+    let listed = WRITES_NAMED_BY_THE_CALLER.map(|(f, a)| (f.to_owned(), a.to_owned()));
+    assert_eq!(others, listed, "give db.write a command's NAME");
+}
+
 fn module_connections_taken() -> usize {
     let mut n = 0;
     for dir in held_dirs() {
