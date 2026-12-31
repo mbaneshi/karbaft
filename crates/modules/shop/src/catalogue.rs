@@ -11,10 +11,10 @@
 //! `knowledge.search` does.
 
 use crate::attributes::{AttrValue, fold, validate_attributes};
-use crate::category::AttributeDef;
+use crate::category::{AttributeDef, Category};
 use karb_core::sdk::{
-    Audit, Autonomy, Command, CommandError, Ctx, Db, FieldErrors, SqliteConnection, Tx, Value,
-    anyhow, async_trait, currency_in, json, sqlx,
+    Audit, Autonomy, Command, CommandError, Ctx, Db, Entity, FieldErrors, Find, SqliteConnection,
+    Tx, Value, anyhow, async_trait, currency_in, json, sqlx,
 };
 use schemars::JsonSchema;
 use serde::Deserialize;
@@ -606,19 +606,18 @@ impl Command for CheckProduct {
 
     async fn execute(&self, ctx: &Ctx, input: CheckInput) -> Result<Value, CommandError> {
         let mut tx = self.db.write(Self::NAME).await?;
-        let data: Option<String> =
-            sqlx::query_scalar("SELECT data FROM shop_shop_category WHERE id = ?")
-                .bind(&input.category)
-                .fetch_optional(tx.conn())
-                .await
-                .map_err(anyhow::Error::from)?;
-        let Some(data) = data else {
+        let by_id = Find::all().eq("id", input.category.as_str());
+        let rows = tx
+            .records()
+            .find_as::<Value>(Category::TYPE, &by_id)
+            .await?;
+        let Some(data) = rows.into_iter().next() else {
             return Err(CommandError::NotFound(format!(
                 "category {}",
                 input.category
             )));
         };
-        let set = attribute_set(&parse(&data)?)?;
+        let set = attribute_set(&data.map_err(anyhow::Error::from)?)?;
         let errors: Vec<Value> = validate_attributes(&set, &input.attributes)
             .into_iter()
             .map(

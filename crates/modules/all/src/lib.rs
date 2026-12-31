@@ -116,7 +116,8 @@ pub async fn alias_target(
         if !modules.is_enabled("aliases") {
             return None;
         }
-        karb_module_aliases::lookup(pool, path)
+        let read = modules.read("aliases", pool).await;
+        karb_module_aliases::lookup(read, path)
             .await
             .map(|t| match t.kind {
                 Kind::Page => AliasTarget::Page(t.slug),

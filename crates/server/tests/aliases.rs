@@ -229,3 +229,39 @@ async fn a_switched_off_aliases_module_serves_nothing() {
     assert!(s.is_success(), "{s} {b}");
     assert_eq!(get(&app, "GET", "/old.html").await.0, StatusCode::NOT_FOUND);
 }
+
+/// A row the form would refuse (written by hand, by a restore): what its
+/// address answers.
+#[tokio::test]
+async fn a_broken_stored_alias_answers_as_it_always_did() {
+    let (app, cookie, dir) = site().await;
+    page(&app, &cookie, "target", "صفحهٔ مقصد", true).await;
+    let (s, b) = alias(&app, &cookie, "/old.html", "page", "target").await;
+    assert!(s.is_success(), "{s} {b}");
+    let db = format!("sqlite://{}", dir.path().join("karb.db").display());
+    let pool = sqlx::SqlitePool::connect(&db).await.unwrap();
+    for (expected, rest) in [
+        (200, r#""kind":"weird","target":"target""#),
+        (200, r#""target":"target""#),
+        (200, r#""kind":null,"target":"target""#),
+        (200, r#""kind":{},"target":"target""#),
+        (200, r#""kind":[],"target":"target""#),
+        (404, r#""kind":1,"target":"target""#),
+        (404, r#""kind":1.5,"target":"target""#),
+        (404, r#""kind":true,"target":"target""#),
+        (404, r#""kind":"post","target":"target""#),
+        (404, r#""kind":"page""#),
+        (404, r#""kind":"page","target":null"#),
+        (404, r#""kind":"page","target":7"#),
+        (404, r#""kind":"page","target":{}"#),
+        (404, r#""kind":"page","target":"Bad Slug""#),
+    ] {
+        sqlx::query("UPDATE aliases_alias SET data = ?")
+            .bind(format!(r#"{{"path":"/old.html",{rest}}}"#))
+            .execute(&pool)
+            .await
+            .unwrap();
+        let status = get(&app, "GET", "/old.html").await.0.as_u16();
+        assert_eq!(status, expected, "{rest}");
+    }
+}
