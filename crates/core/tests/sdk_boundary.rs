@@ -23,14 +23,17 @@ fn rust_files(dir: &Path, out: &mut Vec<PathBuf>) {
     }
 }
 
+/// Libraries that were the kernel's or the server's: a module reaches what they
+/// hold through `sdk`, or not at all.
+const NOT_FOR_MODULES: [&str; 3] = ["karb_base", "karb_files", "karb_packs"];
+
 /// Every `karb_core` path in `src` that does not go through `sdk`, as
 /// `line: text`. Comments are skipped.
 fn violations(src: &str) -> Vec<String> {
     let mut out = Vec::new();
     for (n, line) in src.lines().enumerate() {
         let code = line.split("//").next().unwrap_or("");
-        // `karb-base` lies under the kernel: a module reaches it through `sdk` too.
-        if code.contains("karb_base") {
+        if NOT_FOR_MODULES.iter().any(|name| code.contains(name)) {
             out.push(format!("{}: {}", n + 1, line.trim()));
             continue;
         }
@@ -91,7 +94,9 @@ fn the_scanner_catches_what_it_should() {
     assert_eq!(violations("use karb_core::{sdk::Ctx, notify};").len(), 1);
     assert_eq!(violations("use karb_core::sdkx::Ctx;").len(), 1);
     assert_eq!(violations("use karb_core;").len(), 1);
-    assert_eq!(violations("use karb_base::text::Lang;").len(), 1);
+    for name in NOT_FOR_MODULES {
+        assert_eq!(violations(&format!("use {name}::x::Y;")).len(), 1);
+    }
     assert_eq!(
         violations("x(karb_core::sdk::json!({}), karb_core::db::open)").len(),
         1

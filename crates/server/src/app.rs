@@ -138,6 +138,48 @@ pub struct AppState {
     pub phone_codes: Arc<crate::phone_codes::PhoneCodes>,
 }
 
+/// What `karb pack` and `karb home` need of the open site.
+impl karb_packs::Host for AppState {
+    fn site(&self) -> karb_packs::Site {
+        karb_packs::Site {
+            pool: self.pool.clone(),
+            read_pool: self.read_pool.clone(),
+            settings: self.settings.clone(),
+            registry: self.registry.clone(),
+            modules: self.modules.clone(),
+            commands: self.commands.clone(),
+            entities: self.entities.clone(),
+            storage: self.files.storage.clone(),
+            clock: self.clock.clone(),
+            ids: self.ids.clone(),
+            data_dir: self.config.data_dir.clone(),
+            base_url: self.config.base_url.clone(),
+            booking_module: crate::booking::MODULE,
+            control_room: self.config.control_room.is_some(),
+        }
+    }
+
+    fn shaped(&self, group: &str, value: serde_json::Value) -> anyhow::Result<serde_json::Value> {
+        use karb_core::settings::SettingsGroup;
+        fn of<G: SettingsGroup>(value: serde_json::Value) -> anyhow::Result<serde_json::Value> {
+            Ok(serde_json::to_value(serde_json::from_value::<G>(value)?)?)
+        }
+        match group {
+            "brain" => of::<karb_engine::agent::Brain>(value),
+            "phone" => of::<crate::phone_ui::PhoneSettings>(value),
+            _ => anyhow::bail!("no settings group {group} for a pack"),
+        }
+    }
+
+    async fn ready_languages(&self) -> Vec<karb_core::text::Lang> {
+        crate::language::available(self).await.1
+    }
+
+    async fn retired(&self, lang: karb_core::text::Lang) -> bool {
+        crate::language::retired(self, lang).await
+    }
+}
+
 pub async fn build_app(config: Config) -> anyhow::Result<(Router, AppState)> {
     let (caps, gates) = capabilities_and_gates(&config)?;
     let (app, state) = build_app_with(config, karb_modules::all(), caps).await?;

@@ -333,7 +333,7 @@ static CURRENT: OnceLock<Brand> = OnceLock::new();
 pub fn install_for(config: &Config) -> anyhow::Result<()> {
     install(Brand::of_site(config)?)?;
     karb_modules::install_brand_name(current().in_texts("fa"));
-    Ok(())
+    karb_packs::install_brand_name(current().in_texts("fa"))
 }
 
 /// Keep this brand. Another one already in use is an error, never ignored:

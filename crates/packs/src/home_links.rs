@@ -4,7 +4,7 @@
 //! published and its category, when it has one, is too). A page or post under a language prefix is judged
 //! by its translation too.
 
-use crate::app::AppState;
+use crate::{Host, Site};
 use serde_json::Value;
 use sqlx::{AssertSqlSafe, SqliteConnection};
 use std::collections::BTreeSet;
@@ -56,22 +56,18 @@ fn key(address: &str) -> String {
 fn without_language(key: &str) -> Option<String> {
     let rest = key.strip_prefix('/')?;
     let (code, tail) = rest.split_once('/').unwrap_or((rest, ""));
-    crate::language::parse(code)?;
+    crate::language(code)?;
     Some(format!("/{tail}"))
 }
 
 impl Hidden {
-    pub(crate) async fn read(state: &AppState, tx: &mut SqliteConnection) -> anyhow::Result<Self> {
+    pub(crate) async fn read(host: &impl Host, tx: &mut SqliteConnection) -> anyhow::Result<Self> {
+        let state = &host.site();
         let mut out = Hidden {
             served: BTreeSet::new(),
             hidden: BTreeSet::new(),
             untranslated: BTreeSet::new(),
-            origin: state
-                .config
-                .base_url
-                .as_str()
-                .trim_end_matches('/')
-                .to_owned(),
+            origin: state.base_url.as_str().trim_end_matches('/').to_owned(),
         };
         for (type_, prefix) in [("page", "/"), ("post", "/blog/")] {
             let Some(def) = state.modules.entity(type_) else {
@@ -125,7 +121,7 @@ impl Hidden {
                 set.insert(key(&format!("/products/{slug}")));
             }
         }
-        out.translations(state, tx).await?;
+        out.translations(host, state, tx).await?;
         out.follow(state, tx).await?;
         Ok(out)
     }
@@ -136,15 +132,16 @@ impl Hidden {
     /// page instead, and a retired one redirects, so those stay addresses.
     async fn translations(
         &mut self,
-        state: &AppState,
+        host: &impl Host,
+        state: &Site,
         tx: &mut SqliteConnection,
     ) -> anyhow::Result<()> {
-        let (_, ready) = crate::language::available(state).await;
+        let ready = host.ready_languages().await;
         for code in ["ar", "en", "pt"] {
-            let Some(lang) = crate::language::parse(code) else {
+            let Some(lang) = crate::language(code) else {
                 continue;
             };
-            let retired = crate::language::retired(state, lang).await;
+            let retired = host.retired(lang).await;
             for (type_, prefix) in [("page", "/"), ("post", "/blog/")] {
                 let Some(def) = state.modules.entity(type_) else {
                     continue;
@@ -188,7 +185,7 @@ impl Hidden {
 
     /// An alias of a hidden page, and a redirect that leads to a hidden
     /// address, are hidden addresses themselves; repeated until no more are.
-    async fn follow(&mut self, state: &AppState, tx: &mut SqliteConnection) -> anyhow::Result<()> {
+    async fn follow(&mut self, state: &Site, tx: &mut SqliteConnection) -> anyhow::Result<()> {
         let mut links: Vec<(String, String)> = vec![];
         for type_ in ["alias", "redirects_rule"] {
             let Some(def) = state.modules.entity(type_) else {

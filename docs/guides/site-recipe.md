@@ -38,7 +38,7 @@ karb pack apply --config site.toml --recipe recipe.json [--dry-run]
 | `languages` | `base` and `enabled` | the pack's `languages` |
 | `business` | `business_name`, `city`, `phone`, `mobile`, `address`, `map_link`, `instagram`, `hours`, `tagline` | the lines of a `--vars` file, with the same limits and checks |
 
-Only `recipe` and `pack` are required. An unknown key refuses the file. The JSON Schema is `packs/recipe.schema.json`; a test keeps it equal to the type in `crates/server/src/recipe.rs`.
+Only `recipe` and `pack` are required. An unknown key refuses the file. The JSON Schema is `packs/recipe.schema.json`; a test keeps it equal to the type in `crates/packs/src/recipe.rs`.
 
 The theme keys are applied on top of the direction's theme, so a recipe may take a direction's colours and change only its look.
 
