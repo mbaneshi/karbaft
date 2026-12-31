@@ -26,7 +26,7 @@ licenses = ["karb-modules/licenses"]
 # The journeys module: staged roadmaps from catalogue items. In production builds since 2026-12-22 (the founder's decision).
 journeys = ["karb-modules/journeys"]
 # The studio module: carousels drawn in-process to PNG files in the site's own storage (#617). Off in production builds until the founder says so.
-studio = ["karb-modules/studio", "dep:karb-module-studio", "dep:image"]
+studio = ["karb-modules/studio"]
 # A browser drawing editor mounted at `/cad/` (ADR 0027). Off unless a build asks for it.
 cad = ["karb-modules/cad"]
 # Publishing posts to the business's own channels, by hand (#388). Off unless a build asks for it.
@@ -45,8 +45,6 @@ seo = ["karb-modules/seo"]
 mcp = ["karb-modules/mcp"]
 
 [dependencies]
-# A site's logo, made small for a studio template page (#617).
-image = { version = "0.25.10", default-features = false, features = ["png"], optional = true }
 anyhow = "1.0.105"
 arc-swap = "1.9.5"
 axum = "0.8.9"
@@ -78,7 +76,6 @@ karb-module-fleet = { path = "../modules/fleet" }
 karb-public = { path = "../public" }
 karb-modules = { path = "../modules/all", default-features = false }
 karb-module-shop = { path = "../modules/shop", optional = true }
-karb-module-studio = { path = "../modules/studio", optional = true }
 karb-provider-disk = { path = "../providers/disk" }
 karb-provider-bale = { path = "../providers/bale" }
 karb-provider-fleet-http = { path = "../providers/fleet_http" }
@@ -120,6 +117,7 @@ lopdf = "0.42.0"
 ring = "0.17.14"
 assert_cmd = "2.2.2"
 http-body-util = "0.1.3"
+karb-module-studio = { path = "../modules/studio" }
 image = { version = "0.25.10", default-features = false, features = ["jpeg", "png", "webp", "gif"] }
 tokio = { version = "1.54.1", features = ["test-util"] }
 tower = { version = "0.5.3", features = ["util"] }

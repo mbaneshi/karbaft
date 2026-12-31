@@ -4,3 +4,10 @@ label = "سرنخ‌ها"
 kernel = ">=0.0.1"
 requires = []
 provides = ["leads"]
+
+# What the ready roles may do of this part's rights.
+[roles]
+secretary = [
+    "lead:read",
+    "lead:write",
+]

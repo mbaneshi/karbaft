@@ -18,7 +18,6 @@
 //! set up, nothing is marked as sent and the next alert tries again. No prompt, reply, phone number or
 //! key is ever written here.
 
-use crate::store::alerts;
 use crate::{Alert, AlertSink, BudgetScope};
 use chrono::Duration;
 use karb_core::auth::Actor;
@@ -66,7 +65,7 @@ impl OwnerAlertSink {
         };
         let since = to_db(self.clock.now() - Duration::hours(REPEAT_HOURS));
         let mut tx = karb_core::db::begin_write_in(&self.pool).await?;
-        let recent = alerts::recorded_since(&mut tx, ENTITY, key, &since).await?;
+        let recent = eventlog::logged_since(&mut tx, ENTITY, key, &since).await?;
         if dedupe && recent {
             return Ok(true);
         }

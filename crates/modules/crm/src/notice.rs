@@ -62,6 +62,15 @@ pub const SETUP: &str = "
         sms_part_rial INTEGER NOT NULL
     );";
 
+/// What one part of an SMS costs, as last given; one row. [`SETUP`] makes the
+/// table first.
+pub(crate) fn price_table() -> SideTable {
+    SideTable::new("crm_notice_price")
+        .key("one", Column::Number)
+        .required("sms_part_rial", Column::Number)
+        .kept_for_ever("one row, the price; it holds nothing of a person")
+}
+
 /// Who a notice goes to, and how far it got. [`SETUP`] made the table first,
 /// with its check and its index; this declares it.
 fn to_table() -> SideTable {
@@ -126,6 +135,7 @@ pub(crate) fn register(m: &mut ModuleBuilder) {
     // In this order: `SETUP` makes the table with its check, on a new site too.
     m.setup(SETUP);
     m.setup(to_table());
+    m.setup(price_table());
     m.command_with(|db| ClientList { db });
     m.command_with(|db| Preview { db });
     m.command_with(|db| SendNotice { db });
@@ -479,14 +489,10 @@ impl Command for SendNotice {
         .await
         .map_err(other)?;
         if let Some(p) = input.sms_part_rial {
-            sqlx::query(
-                "INSERT INTO crm_notice_price (one, sms_part_rial) VALUES (1, ?)
-                 ON CONFLICT (one) DO UPDATE SET sms_part_rial = excluded.sms_part_rial",
-            )
-            .bind(p)
-            .execute(tx.conn())
-            .await
-            .map_err(other)?;
+            let price = [("sms_part_rial", json!(p))];
+            if !tx.set_row(&price_table(), "1", &price).await? {
+                tx.add_row(&price_table(), "1", &price).await?;
+            }
         }
         let settings = load_settings(tx.conn()).await?;
         let (mut accepted, mut left) = (0usize, Vec::new());

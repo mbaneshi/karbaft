@@ -183,6 +183,6 @@ impl Composition {
             .take(16)
             .map(|b| format!("{b:02x}"))
             .collect();
-        Ok(format!("\"r{RENDER_REVISION}-{hash}\""))
+        Ok(format!("r{RENDER_REVISION}-{hash}"))
     }
 }
