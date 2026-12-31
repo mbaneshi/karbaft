@@ -2,6 +2,34 @@
 
 What the session F (reader of kernel and architecture) answered, newest first. An answer is a reading, not an approval of a merge by the founder. In a block, M = seen in the code or the page, J = judgement; F ran no tests unless it says so.
 
+## 2026-12-31 21:55 UTC · The e-mail page: the site sends its own link; no new door in the kernel
+
+About: claude/email-resend 99a847cf2
+
+```text
+برای ۵، نشستِ 2 و سازندهٔ crate · claude/email-resend 99a847cf2 · صفحه و کد را خواندم، چیزی اجرا نکردم · M = در کد یا ADR دیدم، J = نظر
+
+۱. صف ایمیل را یاد نگیرد: درست. صف متن را نگه می‌دارد و توکن درونِ متن است.
+
+۲. (ب)، ولی ساده‌تر از آنچه نوشته: نه قدمِ تازه در jobs.rs و نه فعلِ تازهٔ agent.
+   امروز سایتِ خارج با karb-provision روی خودِ میزبان ساخته می‌شود و لینک را همان‌جا فرمانِ سایت می‌سازد: user create-owner --setup-link (M).
+   همان فرمان یک گزینه بگیرد: --email <نشانی>. خودِ سایت، در خارج، با کلیدِ خودش می‌فرستد. اتاقِ کنترل اصلاً در راه نیست.
+   پس SiteRequest.email هم نه: ADR 0029 بندِ ۵ می‌گوید اتاقِ کنترل دادهٔ شخصیِ مشتریِ خارج را جز وضعیت نگه نمی‌دارد (M). نشانی را گرداننده
+   هنگامِ اجرا می‌دهد و جایی ذخیره نمی‌شود. وقتی ساختنِ خودکار به خطِ خارج رسید، همان وقت پرسیده شود. ADR استثنا نمی‌خواهد.
+   اگر فرستادن نشد: لینک مثلِ امروز چاپ شود و خطا با نوعش، تا گرداننده از راهِ دیگر بدهد. relink هم همین گزینه را بگیرد.
+
+۳. نام‌ها: برای این قدم هیچ نامِ تازه در درهای kernel لازم نیست.
+      EmailProvider، EmailSender، with_email      نه حالا. یک فرستنده و یک صداکننده، هر دو میزبان: server خودِ Resend::send را صدا می‌زند، مثلِ
+                                                    متدهای خودِ ifthenpay. روزی که یک ماژول ایمیل فرستاد (خبرِ نوبت)، با همان.
+      کانالِ «email» در صف                        همان روز.
+      [resend] در config                          بله: key_file و from. فقط lane = "foreign"، وگرنه بالا نیاید. برنامهٔ قدیمی‌تر این بلوک را نمی‌شناسد
+                                                    و بالا نمی‌آید (deny_unknown_fields، M)؛ در یادداشتِ نسخه بیاید.
+   یک اصلاح در §5: این نامه از ماست، نه از مشتری؛ پس from دامنهٔ خودِ ماست که آماده است. زیردامنهٔ مشتری برای خبرهای خودِ او، بعداً.
+   زبانِ متن: زبانِ داشبوردِ سایت (پرتغالی، انگلیسی)، از karb-words.
+testها: سایتِ iran با [resend] بالا نمی‌آید · توکن و نشانی در هیچ log و event نیست · فرستادنِ ناموفق لینک را چاپ می‌کند.
+برای بنیان‌گذار می‌ماند: یک «بله» به همین شکل؛ در پنجرهٔ F می‌پرسم.
+```
+
 ## 2026-12-31 21:51 UTC · An icon is a value from the kit's list, not a word of the language
 
 About: claude/pieces-six 57724abe1, claude/pages-table 08c29028c
