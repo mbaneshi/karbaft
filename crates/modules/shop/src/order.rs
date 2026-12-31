@@ -519,7 +519,7 @@ impl Entity for Order {
             return Err(refuse(&[("state", "computed")]));
         }
 
-        let rule = address::of(country_in(tx).await?);
+        let rule = address::of(country_in(tx).await?)?;
         let mut missing: Vec<(&str, &str)> = vec![];
         for (field, text, asked) in [
             ("name", &order.name, true),

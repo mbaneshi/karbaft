@@ -155,6 +155,21 @@ def recipe(path):
     def go(s):
         s.run("pack", "apply", "--recipe", path, "--dry-run")
         s.run("pack", "apply", "--recipe", path)
+        s.run("pack", "apply", "--recipe", path, "--demo", "--dry-run")
+        s.run("pack", "apply", "--recipe", path, "--demo", "--public-sample")
+        s.run("pack", "apply", "--recipe", path, "--public-sample")
+    return go
+
+
+def branded(names):
+    """A site with a `brand/` folder of its own; `{brand}` is filled from it."""
+    def go(s):
+        (s.home / "data/brand").mkdir(parents=True)
+        (s.home / "data/brand/brand.toml").write_text(names)
+        s.run("pack", "apply", "--pack", "professional", "--dry-run")
+        s.run("pack", "apply", "--pack", "professional", "--demo")
+        s.run("pack", "apply", "--pack", ROOT / "packs/showcase", "--demo")
+        s.run("home", "export", "--dir", s.home / "tree")
     return go
 
 
@@ -202,6 +217,9 @@ def works():
         "refused: only a demonstration": written({"demo_only": True}),
         "refused: an import that is none": written({"imports": [{"key": "i", "command": "no.import", "input": {}}]}),
         "refused: not a pack": written({"pages": 1}),
+        "brand: a partner's": branded('name = "Partner"\n[names]\nfa = "همکار آزمون"\nar = "شريك"\n'),
+        "brand: one name only": branded('name = "Partner"\n'),
+        "brand: a broken file": branded("name = \n"),
         "details: unknown key": details("no_such=1\n"),
         "details: twice": details("city=a\ncity=b\n"),
         "details: hours that are none": details("open=always\n"),

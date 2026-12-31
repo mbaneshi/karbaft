@@ -28,8 +28,6 @@ pub mod inbound_work;
 pub mod language;
 pub mod live;
 pub mod maintenance;
-pub mod markdown;
-pub mod mathml;
 pub mod module_pages;
 pub mod origin;
 pub mod pages_cli;
@@ -60,8 +58,6 @@ pub mod views;
 pub mod whats_new;
 pub mod wording;
 mod wording_pt;
-#[cfg(feature = "work")]
-pub mod work_rules;
 
 /// The packs crate, under the names it had here.
 pub use karb_packs::{home, opening, pack, pack_demo, pack_demo_remove, recipe, sample_text};
