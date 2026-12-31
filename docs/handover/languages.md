@@ -5,7 +5,7 @@
 
 | Files | Lines | What it does for a person | Proposed | Door missing |
 |---|---|---|---|---|
-| `core/portuguese.rs` | 43 | a visitor reading Portuguese sees days and times as Portugal writes them | into `karb-words`; `server/booking.rs` takes it from there | none seen |
+| `core/portuguese.rs` | 43 | a visitor reading Portuguese sees days and times as Portugal writes them | **Stays: kernel**: the `appointments` module calls it through the sdk, beside `booking.rs` and `karb-words` | none, a line |
 | `core/settings/languages.rs`, `core/base_lang.rs`, `core/wording.rs` | 136 | the owner's choice of languages; a module's own words on its pages | **Stays: kernel**: the module registry, the proposal cards and settings call them | none, a line in `LEAVES.md` |
 | `core/translation.rs` | 335 | a translation is saved or removed, with its event, and flagged when the source changed | **Stays: kernel**: writes the kernel's own tables and knows page, post, site, chrome | none, a line |
 | `server/translations_import.rs` | 156 | the operator loads translations from a file | **Stays: server**: a command line is the host's (`m.tool` is refused) | none, a line |
@@ -14,9 +14,9 @@
 
 **Commits, each green alone**
 
-1. `portuguese.rs` into `karb-words` (43 lines leave the row).
-2. The three **Stays** lines in `LEAVES.md`, after F's yes (627 lines leave the row; no code).
-3. The translator's view as a program (173), after F says how it reads one record's base and translation.
-4. `language.rs` (665): no commit is planned here. It is the public side's.
+1. The four **Stays** lines in `LEAVES.md`, after F's yes (670 lines leave the row; no code).
+2. The translator's view as a program (173), after F says how it reads one record's base and translation.
+3. `language.rs` (665): no commit is planned here. It is the public side's.
 
-**So 670 lines can go now, and 0 is not reachable in this row alone:** 838 wait for a door or for the public pages.
+**So no code can move today, and 0 is not reachable in this row alone:** 670 lines are a question of listing, 838 wait for a door or for the
+public pages.
