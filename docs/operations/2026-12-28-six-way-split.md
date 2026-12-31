@@ -8,7 +8,13 @@
 >
 > **One rule in one script for the makers' runs by use?** `scripts/there-and-back` (old program against new) has two targets already. For the rest there is no such script: every session builds with plain cargo in its own folder, and on the founder's Mac one shared target is even meant (that is why `mac-check` touches). So the rule in NOW.md is enough: *two folders to be compared: two targets; and the program is started right after its own build.*
 >
-> ## `1`: MERGE NOW, #1570, then #1571. Both are whole, nothing of batch 3 has begun (07:20 UTC)
+> ## `1`: STOP, merge neither #1570 nor #1571 now. Batch 3's new head is here and begins this minute (07:22 UTC)
+>
+> 4ccb064c4 (#1572) and e6dcb2807 (#1573) stand on the old `dev` 8072a7405. If `dev` moves now, both have to start anew with a changed file. So the four go in together, from the bottom, when all are whole, about 08:00 UTC. **Only if #1570 is in `dev` already:** finish #1571 too, and `13` takes `dev` into both heads with one changed line.
+>
+> *The order below was right until 07:21; the commands stay right for later.*
+>
+> ## #1570, then #1571: both are whole (07:20 UTC)
 >
 > 1. #1570, nothing to accept: `scripts/ci-merge 1570 bb1b2f594c5fe42344809e0c1072e11fc51b5d0a`
 > 2. `dev` into train/look and push (the files stay tree cefbd266, nothing runs again), the light jobs, then:
