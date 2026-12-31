@@ -494,9 +494,15 @@ impl ModuleRegistry {
         // Phase 2: tables and enablement.
         let store = EntityStore::new(pool.clone(), bus);
         let cache: Cache = Arc::new(RwLock::new(HashMap::new()));
-        let (switches, held) = (cache.clone(), gate.clone());
+        // Weak: the gate keeps modules' `Db` (its check of a sale), a `Db` keeps
+        // this. A gate that is gone is locked.
+        let (switches, held) = (cache.clone(), Arc::downgrade(&gate));
         let answers = move |id: &str, shown: bool| {
-            let locked = || matches!(held.entitled(&module_feature(id)), Entitled::No { .. });
+            let no = |e: Entitled| matches!(e, Entitled::No { .. });
+            let locked = || {
+                held.upgrade()
+                    .is_none_or(|g| no(g.entitled(&module_feature(id))))
+            };
             on(&switches, id) || shown && !locked()
         };
         let brought = collected.iter_mut().map(|c| {
