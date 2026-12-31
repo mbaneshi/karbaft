@@ -334,7 +334,7 @@ jobs:
           scripts/ci-test --workspace --locked --features mcp,karb-server/charges,karb-server/content,karb-server/channels
           --test mcp_door --test bot_api --test api_keyed --test kernel_invariants --test h0_safety
           --test reserved_module_prefixes --test features --test api_contract --test names_list
-          --test charges --test home_export --test staff
+          --test charges --test home_export --test staff --test key_doors_same
           --test content_delivery --test content_job_only
           --test content_plan --test content_publish
           --test channels_proposal --test channels_retention

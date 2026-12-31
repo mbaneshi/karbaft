@@ -1,0 +1,48 @@
+== one of two at once
+202
+headers: content-length content-type
+content-type: application/json
+{"proposal_id":"<id>","status":"waiting","status_url":"/v1/api/proposals/<id>"}
+
+== the other
+202
+headers: content-length content-type
+content-type: application/json
+{"proposal_id":"<id>","status":"waiting","status_url":"/v1/api/proposals/<id>"}
+
+== one key's share is full
+429
+headers: content-length content-type
+content-type: application/problem+json
+{"code":"api.too_many_waiting","detail":"too many changes of this key wait for the owner","status":429,"title":"Too Many Requests","type":"about:blank"}
+
+== one key's share is full
+429
+headers: content-length content-type
+content-type: application/problem+json
+{"code":"api.too_many_waiting","detail":"too many changes of this key wait for the owner","status":429,"title":"Too Many Requests","type":"about:blank"}
+
+== the door is full
+422
+headers: content-length content-type
+content-type: application/problem+json
+{"code":"validation.failed","detail":"the submitted input is invalid","error_codes":{"":"approval.queue_full"},"errors":{"":"too many proposals are waiting for a decision"},"status":422,"title":"Unprocessable Entity","type":"/errors/validation.failed"}
+
+== one that waits already
+202
+headers: content-length content-type
+content-type: application/json
+{"proposal_id":"<id>","status":"waiting","status_url":"/v1/api/proposals/<id>"}
+
+== mcp still has room
+200
+headers: content-length content-type
+content-type: application/json
+{"id":1,"jsonrpc":"2.0","result":{"content":[{"text":"Nothing was changed. This change needs the owner's approval and now waits in the site's inbox as proposal <id>.","type":"text"}],"isError":false,"structuredContent":{"proposal_id":"<id>","status":"proposed"}}}
+
+== mcp is full
+200
+headers: content-length content-type
+content-type: application/json
+{"id":1,"jsonrpc":"2.0","result":{"content":[{"text":"validation.failed:  too many proposals are waiting for a decision","type":"text"}],"isError":true}}
+
