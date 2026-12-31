@@ -1,9 +1,9 @@
 //! Helpers for tests, here and in later tasks. Not part of the module's
 //! surface: [`ChannelsForTests`] is the module plus one command that writes
-//! the two record types through the same sealed path the real commands use.
+//! the two record types as the real commands do; the hooks let it (`guard`).
 
+use crate::Channels;
 use crate::records::{Message, Thread};
-use crate::{Channels, guard};
 use karb_core::sdk::{
     Autonomy, Command, CommandError, Ctx, Db, Entity, Module, ModuleBuilder, anyhow, async_trait,
 };
@@ -54,7 +54,6 @@ impl Command for SealedWrite {
 
     async fn execute(&self, ctx: &Ctx, i: SealedWriteInput) -> Result<Value, CommandError> {
         let mut tx = self.db.write(Self::NAME).await?;
-        guard::sealed(tx.conn(), &i.type_).await?;
         let mut out = json!({});
         let id = i.id.clone().unwrap_or_default();
         let version = i.version.unwrap_or(1);
@@ -74,7 +73,6 @@ impl Command for SealedWrite {
                 )));
             }
         }
-        guard::check_consumed(tx.conn()).await?;
         tx.commit().await?;
         Ok(out)
     }
@@ -158,7 +156,6 @@ impl Command for SeedThread {
             unread: 0,
             assignee: None,
         };
-        guard::sealed(tx.conn(), Thread::TYPE).await?;
         let data = serde_json::to_value(&thread).map_err(anyhow::Error::from)?;
         let (thread_id, _) = tx.create(ctx, Thread::TYPE, data).await?;
         let mut message_id = None;
@@ -175,12 +172,10 @@ impl Command for SeedThread {
                 outbox_id: None,
                 refused: None,
             };
-            guard::sealed(tx.conn(), Message::TYPE).await?;
             let data = serde_json::to_value(&message).map_err(anyhow::Error::from)?;
             let (id, _) = tx.create(ctx, Message::TYPE, data).await?;
             message_id = Some(id);
         }
-        guard::check_consumed(tx.conn()).await?;
         tx.commit().await?;
         Ok(json!({"thread_id": thread_id, "message_id": message_id}))
     }
