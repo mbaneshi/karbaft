@@ -1154,6 +1154,13 @@ fn types_on_the_old_creation_hook_may_only_fall() {
 /// new line is a decision of its owner: the field may be somebody's name or
 /// number, and every asker may show it to its own readers.
 const NAMED_READS: &str = "
+charges.expenses expenses: id category title amount_rial spent_on reverses reversed
+charges.expenses sum: total_rial
+charges.leases_ending leases: lease unit_label tenant_name until
+charges.month month: month posted expected_rial received_rial owed_rial
+charges.month owing: lease unit unit_label tenant_name has_phone owed_rial reminded_at
+charges.unit_account account: balance_rial
+charges.unit_account lines: id kind lease month amount_rial title paid_on tracking reverses reversed
 crm.sales_activity activity: demos_presented contacts replies reply_rate
 crm.sales_activity days: day calls messages replies demos
 crm.sales_activity weeks: week calls messages replies demos
@@ -1175,9 +1182,11 @@ licenses.one items: kind seq label description amount
 licenses.one licence: id title sector issuer source_url retrieved_at
 ";
 
-/// The given fields that are about a person. None yet; one that comes is
-/// written here too, with the asker that needs it.
-const PERSONAL_FIELDS_GIVEN: [&str; 0] = [];
+/// The given fields that are about a person, with who gets each. The month
+/// of a building says who owes, to whoever may read its ledger: the tenant's
+/// name, and whether there is a number to remind, never the number.
+const PERSONAL_FIELDS_GIVEN: [&str; 1] =
+    ["charges.month owing: lease unit unit_label tenant_name has_phone owed_rial reminded_at"];
 
 const PERSONAL: [&str; 12] = [
     "phone",

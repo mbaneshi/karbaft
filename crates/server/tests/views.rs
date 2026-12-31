@@ -142,6 +142,8 @@ async fn the_views_route_lists_every_view_as_a_definition() {
         .as_array()
         .unwrap()
         .iter()
+        // A module's own are listed in core's `debt_guard` (NAMED_READS).
+        .filter(|r| r["route"] != "GET /v1/reads/{name}")
         .map(|r| r["name"].as_str().unwrap())
         .collect();
     assert_eq!(
