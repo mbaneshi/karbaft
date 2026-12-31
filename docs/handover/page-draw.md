@@ -128,3 +128,18 @@ Served bytes against `e40e26f0a` (the same tree as `d2143f22f`), two separate ta
 232 answers, **0 differ**; the bar's own words drawn in capitals on purpose: 32 differ. Binaries, SHA-256:
 `617e7bf2dc8f58be4cf2ac38bab2aefab1215f98c3c1b6686f99923f5c0f1ad1` (before),
 `964cf0572015db722add1b9d76d7638fcc4203478cc974f7a4adea360a6180f1` (after).
+
+## Step 2 of `page-rest.md`, first part: the frame
+
+`0ff0a5f9e` changes nothing a person sees: the same phone bar, drawn from values handed in.
+
+`72cd9530c` (change, nothing different for a person): the server reads what it read before and hands it to one function.
+`c29091c22` (moves only): that function is `karb_public::around`. No kernel name and no door. Still read by the server and
+handed in, since no name is decided for them: the store front, the currency, member sign-in, the closed addresses; the
+`site` and `chrome` groups are read into `karb-pages`'s types there too, which `karb-public` does not depend on. The
+row's lines: 5,575.
+
+Served bytes against `99b2a9f41`, two separate targets: 232 answers, **0 differ**; the cart's yes/no turned round on
+purpose: 225 differ. Binaries, SHA-256:
+`c06dad642e181a3f7ff5a6f9f0b19a0182e5a687be5f7af838e81dd0a47d37eb` (before),
+`ef361476fb1aabe6f193af76c486d2ba3c999e937e0f921a3e43e97e11b1cc3e` (after).
