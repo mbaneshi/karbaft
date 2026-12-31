@@ -144,17 +144,16 @@ async fn who() {
             }
         }
         for t in [
-            "INSERT INTO crm_outreach_draft_guard (id, undecided) SELECT id, substr(id,4,1) <> '0' FROM crm_crm_outreach_draft",
-            "INSERT INTO crm_outreach_followup (id, reason) SELECT id, 'پیگیری خودکار: x' FROM crm_crm_outreach_draft WHERE substr(id,4,1) IN ('5','7')",
+            "UPDATE crm_crm_outreach_draft SET data = json_set(data, '$.reason', 'پیگیری خودکار: x') WHERE substr(id,4,1) IN ('1','2','5','7') AND json_extract(data,'$.opportunity') IS NOT NULL",
             "INSERT OR IGNORE INTO crm_stage_seen SELECT id, 'proposal' FROM crm_crm_opportunity WHERE substr(id,3,1) <> '3'",
             "INSERT INTO crm_stage_change (opportunity_id, from_stage, to_stage, at, actor, actor_kind) SELECT id,'discovered','proposal','2026-12-01T00:00:00.000Z','x','human' FROM crm_crm_opportunity WHERE substr(id,2,1) <> '1'",
-            "INSERT INTO crm_outreach_followup_opportunity (id, opportunity) SELECT id, substr(id,2) FROM crm_crm_outreach_draft WHERE substr(id,4,1) IN ('1','2','5')",
         ] {
             sqlx::query(t)
                 .execute(&mut *w)
                 .await
                 .unwrap_or_else(|e| panic!("{t}: {e}"));
         }
+        sqlx::raw_sql(karb_module_crm::GUARD_SETUP).execute(&mut *w).await.unwrap();
         w.commit().await.unwrap();
         let _ = writeln!(out, "== site {seed}");
         let owner = s.owner().clone();
