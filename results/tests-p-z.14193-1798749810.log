@@ -1,0 +1,159 @@
+   Compiling smallvec v1.16.6
+   Compiling stable_deref_trait v1.2.1
+   Compiling zerofrom v0.1.8
+   Compiling writeable v0.6.4
+   Compiling litemap v0.8.3
+   Compiling yoke v0.8.4
+   Compiling zlib-rs v0.6.10
+   Compiling zerovec v0.11.9
+   Compiling zerotrie v0.2.5
+   Compiling parking_lot_core v0.9.12
+   Compiling parking_lot v0.12.5
+   Compiling tinystr v0.8.5
+   Compiling icu_locale_core v2.4.0
+   Compiling potential_utf v0.1.6
+   Compiling icu_collections v2.4.0
+   Compiling icu_provider v2.4.0
+   Compiling icu_properties v2.4.0
+   Compiling flate2 v1.1.11
+   Compiling icu_normalizer v2.4.0
+   Compiling idna_adapter v1.2.2
+   Compiling bytemuck v1.25.2
+   Compiling idna v1.1.0
+   Compiling referencing v0.66.1
+   Compiling url v2.5.9
+   Compiling png v0.18.1
+   Compiling jsonschema-graph v0.66.1
+   Compiling karb-look v0.1.0 (/root/karb-queue/tree/crates/look)
+   Compiling karb-theme v0.1.0 (/root/karb-queue/tree/crates/theme)
+   Compiling jsonschema v0.66.1
+   Compiling futures-intrusive v0.5.0
+   Compiling sqlx-core v0.9.1
+   Compiling libsqlite3-sys v0.40.0
+   Compiling karb-countries v0.1.0 (/root/karb-queue/tree/crates/countries)
+   Compiling image v0.25.10
+   Compiling sqlx-sqlite v0.9.1
+   Compiling sqlx v0.9.1
+   Compiling karb-media v0.1.0 (/root/karb-queue/tree/crates/media)
+   Compiling icu_locale_fallback_data v2.4.0
+   Compiling icu_locale_fallback v2.4.0
+   Compiling ring v0.17.14
+   Compiling karb-base v0.1.0 (/root/karb-queue/tree/crates/base)
+   Compiling karb-tree v0.1.0 (/root/karb-queue/tree/crates/tree)
+   Compiling hyper v1.13.0
+   Compiling karb-core v0.1.0 (/root/karb-queue/tree/crates/core)
+   Compiling hyper-util v0.1.21
+   Compiling rustls-webpki v0.103.17
+   Compiling rustls v0.23.48
+   Compiling tower-http v0.6.11
+   Compiling lopdf v0.42.0
+   Compiling karb-module-blocks v0.1.0 (/root/karb-queue/tree/crates/modules/blocks)
+   Compiling karb-pages v0.1.0 (/root/karb-queue/tree/crates/pages)
+   Compiling karb-public v0.1.0 (/root/karb-queue/tree/crates/public)
+   Compiling tokio-rustls v0.26.6
+   Compiling hyper-rustls v0.27.10
+   Compiling reqwest v0.12.28
+   Compiling karb-module-crm v0.1.0 (/root/karb-queue/tree/crates/modules/crm)
+   Compiling zip v9.10.1
+   Compiling pdf-extract v0.12.1
+   Compiling calamine v0.40.0
+   Compiling karb-docs v0.1.0 (/root/karb-queue/tree/crates/docs)
+   Compiling karb-files v0.1.0 (/root/karb-queue/tree/crates/files)
+   Compiling karb-words v0.1.0 (/root/karb-queue/tree/crates/words)
+   Compiling font-types v0.12.7
+   Compiling phf_shared v0.14.0
+   Compiling dtoa v1.0.11
+   Compiling axum v0.8.9
+   Compiling dtoa-short v0.3.5
+   Compiling read-fonts v0.45.1
+   Compiling phf v0.14.0
+   Compiling karb-engine v0.1.0 (/root/karb-queue/tree/crates/engine)
+   Compiling alloc-no-stdlib v3.0.0
+   Compiling alloc-stdlib v0.3.0
+   Compiling cssparser v0.38.0
+   Compiling derive_more v2.1.1
+   Compiling icu_segmenter_data v2.4.0
+   Compiling icu_casemap_data v2.4.0
+   Compiling karb-module-appointments v0.1.0 (/root/karb-queue/tree/crates/modules/appointments)
+   Compiling karb-fleet-proto v0.1.0 (/root/karb-queue/tree/crates/fleet-proto)
+   Compiling servo_arc v0.6.0
+   Compiling rustc-hash v2.1.4
+   Compiling precomputed-hash v0.1.1
+   Compiling new_debug_unreachable v1.0.6
+   Compiling selectors v0.43.0
+   Compiling harfrust v0.14.0
+   Compiling skrifa v0.48.0
+   Compiling typed-builder v0.23.2
+   Compiling icu_casemap v2.4.0
+   Compiling icu_segmenter v2.4.0
+   Compiling brotli-decompressor v6.4.2
+   Compiling libz-rs-sys v0.6.10
+   Compiling quick_cache v0.7.0
+   Compiling serde_bytes v0.11.19
+   Compiling data-url v0.3.2
+   Compiling xxhash-rust v0.8.21
+   Compiling thin-vec v0.2.21
+   Compiling imagesize v0.15.0
+   Compiling libwebp-sys v0.14.5
+   Compiling jpeg-encoder v0.7.1
+   Compiling takumi-core v0.40.1
+   Compiling karb-module-licenses v0.1.0 (/root/karb-queue/tree/crates/modules/licenses)
+   Compiling karb-module-shop v0.1.0 (/root/karb-queue/tree/crates/modules/shop)
+   Compiling tracing-subscriber v0.3.24
+   Compiling karb-module-journeys v0.1.0 (/root/karb-queue/tree/crates/modules/journeys)
+   Compiling karb-module-work v0.1.0 (/root/karb-queue/tree/crates/modules/work)
+   Compiling karb-module-fleet v0.1.0 (/root/karb-queue/tree/crates/modules/fleet)
+   Compiling karb-module-leads v0.1.0 (/root/karb-queue/tree/crates/modules/leads)
+   Compiling karb-provider-bale v0.1.0 (/root/karb-queue/tree/crates/providers/bale)
+   Compiling karb-provider-openai-compat v0.1.0 (/root/karb-queue/tree/crates/providers/openai_compat)
+   Compiling karb-module-aliases v0.1.0 (/root/karb-queue/tree/crates/modules/aliases)
+   Compiling karb-module-knowledge v0.1.0 (/root/karb-queue/tree/crates/modules/knowledge)
+   Compiling karb-module-faq v0.1.0 (/root/karb-queue/tree/crates/modules/faq)
+   Compiling karb-module-seo v0.1.0 (/root/karb-queue/tree/crates/modules/seo)
+   Compiling karb-module-redirects v0.1.0 (/root/karb-queue/tree/crates/modules/redirects)
+   Compiling karb-provider-zarinpal v0.1.0 (/root/karb-queue/tree/crates/providers/zarinpal)
+   Compiling karb-provider-ifthenpay v0.1.0 (/root/karb-queue/tree/crates/providers/ifthenpay)
+   Compiling karb-provider-stripe v0.1.0 (/root/karb-queue/tree/crates/providers/stripe)
+   Compiling karb-provider-zibal v0.1.0 (/root/karb-queue/tree/crates/providers/zibal)
+   Compiling karb-provider-disk v0.1.0 (/root/karb-queue/tree/crates/providers/disk)
+   Compiling karb-fleet-net v0.1.0 (/root/karb-queue/tree/crates/fleet-net)
+   Compiling karb-sheet v0.1.0 (/root/karb-queue/tree/crates/sheet)
+   Compiling karb-server v0.1.0 (/root/karb-queue/tree/crates/server)
+   Compiling karb-provider-fleet-http v0.1.0 (/root/karb-queue/tree/crates/providers/fleet_http)
+   Compiling karb-markdown v0.1.0 (/root/karb-queue/tree/crates/markdown)
+   Compiling karb-visits v0.1.0 (/root/karb-queue/tree/crates/visits)
+   Compiling karb-packs v0.1.0 (/root/karb-queue/tree/crates/packs)
+   Compiling karb-provider-s3 v0.1.0 (/root/karb-queue/tree/crates/providers/s3)
+   Compiling karb-provider-mellipayamak v0.1.0 (/root/karb-queue/tree/crates/providers/mellipayamak)
+   Compiling karb-provider-smsgate v0.1.0 (/root/karb-queue/tree/crates/providers/smsgate)
+   Compiling karb-provider-kavenegar v0.1.0 (/root/karb-queue/tree/crates/providers/kavenegar)
+   Compiling karb-notices v0.1.0 (/root/karb-queue/tree/crates/notices)
+   Compiling karb-views v0.1.0 (/root/karb-queue/tree/crates/views)
+   Compiling karb-daftar v0.1.0 (/root/karb-queue/tree/crates/daftar)
+   Compiling karb-brand v0.1.0 (/root/karb-queue/tree/crates/brand)
+   Compiling karb-agent v0.1.0 (/root/karb-queue/tree/crates/agent)
+   Compiling karb-contract v0.1.0 (/root/karb-queue/tree/crates/contract)
+   Compiling libm v0.2.16
+   Compiling icu_calendar_data v2.4.0
+   Compiling ixdtf v0.6.7
+   Compiling karb-hub v0.1.0 (/root/karb-queue/tree/crates/hub)
+   Compiling core_maths v0.1.1
+   Compiling calendrical_calculations v0.2.4
+   Compiling icu_calendar v2.4.0
+   Compiling karb-module-channels v0.1.0 (/root/karb-queue/tree/crates/modules/channels)
+   Compiling takumi-raster v0.10.1
+   Compiling takumi v2.23.2
+   Compiling karb-module-studio v0.1.0 (/root/karb-queue/tree/crates/modules/studio)
+   Compiling karb-modules v0.1.0 (/root/karb-queue/tree/crates/modules/all)
+    Finished `test` profile [unoptimized] target(s) in 4m 00s
+195 programs in 219 processes, 4 at once
+
+1629 passed, 0 failed, 6 ignored in 244 s; the longest:
+      68 s  pack_demo demo_rows_land_once
+      66 s  slots_yardstick
+      39 s  showcases
+      31 s  theme_palette
+      29 s  pack_targets
+      28 s  sample_site
+      26 s  shop_order_path
+      25 s  page_snapshots every_pack_v2_page_renders_stable
