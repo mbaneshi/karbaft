@@ -10,6 +10,12 @@ use sqlx::{AssertSqlSafe, SqlitePool};
 use std::collections::HashSet;
 use std::sync::Arc;
 
+/// The database keeps the text it was made with, spaces too: this one and the
+/// triggers' stay byte for byte those of v0.18.52, so all sites are alike.
+const TABLE: &str = "CREATE TABLE IF NOT EXISTS record_shape (
+            kind TEXT NOT NULL, id TEXT NOT NULL, shape INTEGER NOT NULL,
+            PRIMARY KEY (kind, id))";
+
 /// The stamps' table, and the triggers that keep `kind`'s records in `table`
 /// from holding a stale one. `INSERT OR REPLACE` removes a row without running
 /// a delete trigger, and `UPDATE OR REPLACE` can move a row onto another's id:
@@ -37,12 +43,7 @@ pub(crate) async fn ensure(
         .collect();
     let mut missing = Vec::new();
     if !made.contains("record_shape") {
-        missing.push(
-            "CREATE TABLE IF NOT EXISTS record_shape (
-                kind TEXT NOT NULL, id TEXT NOT NULL, shape INTEGER NOT NULL,
-                PRIMARY KEY (kind, id))"
-                .to_owned(),
-        );
+        missing.push(TABLE.to_owned());
     }
     for def in records {
         let (table, kind) = (&def.table, &def.type_);
@@ -54,7 +55,7 @@ pub(crate) async fn ensure(
             let trigger = format!("{table}_shape_{name}_1");
             if !made.contains(&trigger) {
                 missing.push(format!(
-                    "CREATE TRIGGER IF NOT EXISTS {trigger} AFTER {after} ON {table}
+                    "CREATE TRIGGER IF NOT EXISTS {trigger} AFTER {after} ON {table}\n             \
                      BEGIN DELETE FROM record_shape WHERE kind = '{kind}' AND id IN ({ids}); END"
                 ));
             }
@@ -130,6 +131,28 @@ mod tests {
                 "the table and three triggers per type"
             );
         }
+        let text = async |name: &str| -> String {
+            sqlx::query_scalar("SELECT sql FROM sqlite_master WHERE name = ?")
+                .bind(name.to_owned())
+                .fetch_one(&pool)
+                .await
+                .unwrap()
+        };
+        let gap = " ".repeat(12);
+        assert_eq!(
+            text("record_shape").await,
+            format!(
+                "CREATE TABLE record_shape (\n{gap}kind TEXT NOT NULL, id TEXT NOT NULL, \
+                 shape INTEGER NOT NULL,\n{gap}PRIMARY KEY (kind, id))"
+            )
+        );
+        assert_eq!(
+            text("m_a_shape_insert_1").await,
+            format!(
+                "CREATE TRIGGER m_a_shape_insert_1 AFTER INSERT ON m_a\n{gap} BEGIN DELETE FROM \
+                 record_shape WHERE kind = 'up' AND id IN (NEW.id); END"
+            )
+        );
     }
 
     /// Another program writes at that moment: with something to make, its write

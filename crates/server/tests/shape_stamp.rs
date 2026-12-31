@@ -100,7 +100,7 @@ async fn a_start_makes_the_triggers_that_are_missing() {
             .unwrap();
         }
         assert_eq!(names(&state.pool).await, all[..left]);
-        build_app(Config::minimal(dir.path())).await.unwrap();
+        let _again = build_app(Config::minimal(dir.path())).await.unwrap();
         assert_eq!(names(&state.pool).await, all, "{left} were left");
     }
 }
