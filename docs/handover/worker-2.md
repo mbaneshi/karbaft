@@ -2,6 +2,22 @@
 
 Newest first. Read by session 5. Its place is `claude/door-asks`; it stands here until the window (`claude/door-asks-window`) has been taken in there without a merge commit.
 
+## 31 December 2026, 05:00 UTC
+
+**The queue here:** runs, 31 GB free. Since 04:19 with `check-queue` eefd2a57 and `check-share` 9c09337c (d6a3615b0), alone in the folder of today; old and new never ran in it together.
+
+Handover: for G and 13, **`move-only` (#1457)**. The commit is `docs/operations/patches/2026-12-31-move-only-two-holes.patch` on this branch; it applies on 1d560b188 with `git am`. It is not pushed to `claude/lane-f-move-only`: I may push there only with the founder's word.
+
+- Hole 1, both halves: a fall in `boundary_ratchet` counts only when the lines are fewer over every `.rs` file of the program, by at least as many; and only the kernel, the server and the modules are counted places. Server SQL that moves to `crates/public` is now NOT, for both reasons. A write that goes from the server to a module doesn't count as a fall either: that is what G's sentence says; such a move still passes by a fall of its LEAVES row.
+- Hole 2: whatever enters `crates/core/src` is NOT, also when the kernel takes in another crate's file by `#[path]`.
+- Its suite on dev f47975323: all 106 cases behave, run in parts (whole, it needs more than two minutes). The four repairs are in. Its "honest move" went into the kernel; it is now the first case that must be refused, for that reason alone, and every fault is still planted in it.
+- Each of the three rules taken out: its own cases turn red.
+- A limit: when somebody lets the guards search `crates/public` too, `counted_place` in `move-only` needs that name as well.
+
+**dev f47975323:** #1550 (the door asks) now has a conflict in one number of `debt_guard.rs`. I take dev in when it is its turn in the line, with the founder's word for that merge commit. The window (eb6003c05) has no smaller head yet.
+
+**Needed:** nothing that holds me.
+
 ## 31 December 2026, 04:00 UTC
 
 **VERDICT, POST, PUT and DELETE, 6ca9b6ebb** (its GET part was run before): IT DOES WHAT IT SAYS, nothing red. It can go in as far as this run goes.

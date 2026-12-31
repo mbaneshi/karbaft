@@ -1,0 +1,297 @@
+From 0b7a9efdac465a22651d7a487c29f69247605b61 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Thu, 31 Dec 2026 04:29:07 +0000
+Subject: [PATCH] feat(scripts): move-only refuses what enters the kernel or
+ leaves the guards' sight
+
+Two holes that G found. A fall in boundary_ratchet counts only when the lines
+are fewer over the whole program, and a crate that no guard searches for SQL
+and writes is not a counted place. Whatever enters crates/core/src is NOT, by
+its folder or by a path attribute.
+
+Its own suite runs on today's tree again: module/mod.rs, numbers the guard does
+not print, no named reads, a release note. Its first case is now the faithful
+move into the kernel, refused for that alone; every fault is planted in it.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01T4w3H848QUhLAyZLLoZrk2
+---
+ scripts/move-only      | 57 +++++++++++++++++++++++----
+ scripts/test-move-only | 89 ++++++++++++++++++++++++++++++++++++++----
+ 2 files changed, 131 insertions(+), 15 deletions(-)
+
+diff --git a/scripts/move-only b/scripts/move-only
+index b59341ddf..5b7a5ebe4 100755
+--- a/scripts/move-only
++++ b/scripts/move-only
+@@ -25,8 +25,9 @@ What must hold:
+     Raw SQL and SQLite types are also summed over every crate by debt_guard's measures: the
+     sum may not rise, and a fall in the modules counts only if the sum fell as much. A row
+     of LEAVES.md falls only where BASE's map counts fewer on HEAD's tree than on BASE's, an item
+-    of it (of any kind) went to a module or is gone, and none went to another row or elsewhere;
+-    a falling guard counter is enough on its own;
++    of it (of any kind) went to a module or is gone, and none went to another row or elsewhere.
++    A leak of boundary_ratchet.json counts as fallen only if its lines are fewer over the whole
++    program too. A falling guard counter is enough on its own;
+  5. the checks of scripts/boundary-check pass on HEAD;
+  6. every Rust item of BASE stands in HEAD with the same tokens, and every name in it
+     means the same item as before. Left over may only be `use`, `mod`, visibility and
+@@ -34,7 +35,9 @@ What must hold:
+  7. every wider visibility is printed, and moved code accounts for it; code that changes crate
+     uses only listed macros and derives, and libraries of the same version and features; the
+     registration marks, the order of same-named macros and the place of `use` lines before the
+-    test code stay.
++    test code stay;
++ 8. nothing enters the kernel (crates/core/src): that is a question of its own (FD-78), however
++    faithful the move.
+ 
+ Files that may differ: `.rs` files the crates' targets reach; the constants of
+ debt_guard.rs and architecture.rs (lower only, no other byte); boundary_ratchet.json
+@@ -1113,9 +1116,18 @@ PLACE_BOUND = re.compile(
+     r"|(?<!\S)(?:P )?(?:tracing|log)::|(?<!\S)(?:tracing|log) ::|(?<!\S)# \[ path ")
+ 
+ 
++def in_kernel(item):
++    """Compiled into the kernel, or lying in its folder (`#[path]` can part the two)."""
++    return item.module.crate[0] == "crates/core" and item.module.crate[1] == "lib" or item.module.file.startswith("crates/core/src/")
++
++
+ def counted_place(item):
+-    """Do the guards' walks read this file? They skip tests.rs, tests/ and target/."""
++    """Do the guards' walks read this file? They skip tests.rs, tests/ and target/, and look for SQL,
++    writes and the server's words only in the kernel, the server and the modules: a crate beside
++    those (crates/public, crates/engine) hides what enters it."""
+     parts = item.module.file.split("/")
++    if parts[0] != "crates" or parts[1] not in ("core", "server", "modules"):
++        return False
+     if "src" not in parts or parts[-1] == "tests.rs" or parts[:3] == ["crates", "modules", "all"]:
+         return False
+     return not {"tests", "target"} & set(parts[parts.index("src") + 1:-1])
+@@ -1566,6 +1578,8 @@ def check_pairs(base, head, pairs, reasons, notes=None):
+                     say(f"code under `cfg` changed crate, where a feature is another feature: {a.label()} -> {b.where()}")
+                 if a.module.crate[1] != b.module.crate[1] or in_test(a):
+                     say(f"a test or a whole target changed crate or kind (CI counts and names them): {a.label()} -> {b.where()}")
++        if in_kernel(b) and not in_kernel(a):
++            say(f"enters the kernel, which is a question of its own (FD-78): {a.label()} -> {b.where()}")
+         if not in_test(a) and below_test_line(head, b, head_lines) and not below_test_line(base, a, base_lines):
+             say(f"production code moved below a `#[cfg(test)]` line, where the ratchet stops counting: {b.label()}")
+         if not in_test(a) and counted_place(a) and not counted_place(b):
+@@ -1738,7 +1752,32 @@ def numbers_only_lower(old, new, path, reasons):
+     return ok
+ 
+ 
+-def ratchet(old, new, reasons):
++def over_the_program(rev, leak):
++    """What the leak counts, as lines of every .rs file, wherever it lies: no walk, no file set
++    aside, no stop at a test. None: a leak this script does not know, or one of a manifest (L2)."""
++    ids = []
++    for path in rev.tree:
++        if re.fullmatch(r"crates/modules/[^/]+/module\.toml", path):
++            ids += re.findall(r'(?m)^id\s*=\s*"([^"]+)"', rev.text(path))[:1]
++    any_id = "|".join(map(re.escape, ids)) or r"(?!)"
++    after = r"\b(?:FROM|INTO|UPDATE|JOIN|TABLE) +"
++    known = {
++        "L1": after + r"(?:appointments?|shop|crm)_|\"(?:appointments_|shop_shop_|crm_crm_)",
++        "L3": r"sqlx::",
++        "L4": rf'"(?:{any_id})"',
++        "L5": r"INSERT INTO |DELETE FROM |(?<!\w)UPDATE [a-z_]",
++        "L6": r"pool\.begin\(\)",
++        "L7": after + rf"[\"`']?(?:{any_id})_|\"(?:{any_id})_",
++    }.get(leak)
++    if known is None:
++        return None
++    line = re.compile(known)
++    return sum(1 for path in rev.tree if path.endswith(".rs") for x in rev.text(path).split("\n") if line.search(x))
++
++
++def ratchet(old, new, reasons, notes, base, head):
++    """The leaks that fell, and fell as much over the whole program: a leak that only went where
++    the ratchet does not look is no better than before."""
+     down = []
+     a, b = json.loads(old), json.loads(new)
+     if set(a) != set(b) or a.get("_notes") != b.get("_notes"):
+@@ -1752,7 +1791,11 @@ def ratchet(old, new, reasons):
+         if after > before:
+             reasons.append(f"a guard counter went up: {leak} {before} -> {after}")
+         elif after < before:
+-            down.append(f"{leak} {before} -> {after}")
++            was, now = over_the_program(base, leak), over_the_program(head, leak)
++            if was is None or was - now < before - after:
++                notes.append(f"not counted: {leak} {before} -> {after}, the lines are still in the program")
++            else:
++                down.append(f"{leak} {before} -> {after}")
+         if leak == "L2":
+             reasons.extend(f"a guard counter went up: {leak} {k}" for k in sorted(y) if y[k] > x.get(k, 0))
+     return down
+@@ -2199,7 +2242,7 @@ def judge(base_name, head_name, reasons, notes):
+         if base.bytes(RATCHET) is None or head.bytes(RATCHET) is None:
+             reasons.append(f"{RATCHET} is missing")
+         else:
+-            out += ratchet(base.text(RATCHET), head.text(RATCHET), reasons)
++            out += ratchet(base.text(RATCHET), head.text(RATCHET), reasons, notes, base, head)
+         if (base.bytes(LEAVES) is None) != (head.bytes(LEAVES) is None):
+             reasons.append(f"{LEAVES} appeared or disappeared")
+         elif base.bytes(LEAVES) is not None:
+diff --git a/scripts/test-move-only b/scripts/test-move-only
+index 1de0ccf53..67c23b63b 100755
+--- a/scripts/test-move-only
++++ b/scripts/test-move-only
+@@ -36,7 +36,7 @@ BASE = {
+     # a submodule and a function of one name, as core::jobs has
+     "crates/core/src/steps.rs": "mod progress;\npub use progress::{Flow, progress};\n",
+     "crates/core/src/steps/progress.rs": "pub enum Flow {\n    Go,\n}\n\npub fn progress() {}\n",
+-    "crates/core/src/module.rs": """pub struct ModuleBuilder {
++    "crates/core/src/module/mod.rs": """pub struct ModuleBuilder {
+     names: Vec<String>,
+ }
+ 
+@@ -103,6 +103,7 @@ mod tests {
+ """,
+     "crates/server/tests/boundary_ratchet.json": '{\n  "L1": {},\n  "_notes": {}\n}\n',
+     "crates/server/tests/names.txt": "command a.create a:write auto\n",
++    "docs/releases/v9.0.0.md": "# v9.0.0\n",  # debt_guard reads the newest note
+     "crates/modules/shop/Cargo.toml": manifest("karb-module-shop"),
+     "crates/modules/shop/module.toml": 'id = "shop"\n',
+     "crates/modules/shop/src/lib.rs": "pub fn nothing() {}\n",
+@@ -190,9 +191,9 @@ FAULTS = {
+         edit("crates/core/src/sdk.rs", "pub use crate::text::Lang;", "pub use crate::text::Other;"),
+         "a new SDK name: Other"),
+     "1 a hidden method of an sdk type made public": (
+-        edit("crates/core/src/module.rs", "    fn hidden", "    pub fn hidden"), "a new SDK name: ModuleBuilder::hidden"),
++        edit("crates/core/src/module/mod.rs", "    fn hidden", "    pub fn hidden"), "a new SDK name: ModuleBuilder::hidden"),
+     "2 a new way to register": (
+-        edit("crates/core/src/module.rs", "    fn hidden", "    pub fn hidden"), "a new way to register: hidden"),
++        edit("crates/core/src/module/mod.rs", "    fn hidden", "    pub fn hidden"), "a new way to register: hidden"),
+     "3 names.txt changed": (add("crates/server/tests/names.txt", "command b.create b:write auto\n"), "stored name or shape"),
+     "3 a new migration": (put("crates/core/migrations/9999_x.sql", "select 1;\n"), "stored name or shape"),
+     "3 an event name changed": (edit(G, '"salam"', '"salaam"'), "a string literal is new"),
+@@ -524,10 +525,13 @@ def set_up(work):
+     write(tree, "crates/core/tests/support/code_only.rs",
+           read(os.path.join(REPO, "crates/core/tests/support/code_only.rs")))
+     guard = read(os.path.join(REPO, "crates/core/tests/debt_guard.rs"))
++    # This workspace's modules give each other nothing; a number the guard does not print is 0 here.
++    guard, n = re.subn(r'(const NAMED_READS: &str = ")[^"]*"', r'\1"', guard)
++    assert n == 1
+     write(tree, "crates/core/tests/debt_guard.rs", guard)
+     counts = guard_counts(tree, work)
+     guard = re.sub(r"(?m)^(const ([A-Z_]+): usize = )\d+;",
+-                   lambda m: f"{m[1]}{counts[LISTED.get(m[2], m[2])]};", guard)
++                   lambda m: f"{m[1]}{counts.get(LISTED.get(m[2], m[2]), 0)};", guard)
+     write(tree, "crates/core/tests/debt_guard.rs", guard)
+     tidy(tree)
+     git(tree, "init", "-q", "-b", "dev")
+@@ -561,8 +565,16 @@ def main():
+                 failed += 1
+                 print(out)
+ 
++        def only_the_kernel(out):
++            """NOT, and for nothing but that code enters the kernel."""
++            said = re.findall(r"(?m)^\d+\. (.*)$", out)
++            return bool(said) and all(x.startswith("enters the kernel") for x in said)
++
++        # Every fault below is planted in this move, so what it adds is the fault's own reason.
++        # Moves that pass: "y8 an honest move", "y8 a counter falls", "4 a SQLite type that is gone".
+         code, out = run(tree, base, moved, script)
+-        report("the honest move passes", code == 0 and out.rstrip().endswith("MOVE ONLY"), out)
++        report("8 a faithful move into the kernel is NOT, for that alone", code == 1 and only_the_kernel(out)
++               and "fn greeting" in out and "const LIMIT" in out, out)
+ 
+         for name, (change, reason) in FAULTS.items():
+             if only not in name:
+@@ -575,7 +587,7 @@ def main():
+             report(name, code == 1 and "\nNOT (" in out and reason in out, out)
+ 
+         for name, (change, reason, *after) in MOVED.items():
+-            shown = reason.startswith("+")  # printed, and still a pass
++            shown = reason.startswith("+")  # printed, and no reason of its own
+             reason = reason.lstrip("+")
+             if only not in name:
+                 continue
+@@ -588,14 +600,14 @@ def main():
+             for extra in after:
+                 extra(tree)
+             code, out = run(tree, was, commit(tree, name), script)
+-            report(name, code == (0 if shown else 1) and reason in out, out)
++            report(name, code == 1 and reason in out and only_the_kernel(out) == shown, out)
+ 
+         def numbers(t):
+             """debt_guard's constants as this tree counts."""
+             found = guard_counts(t, work)
+             path = "crates/core/tests/debt_guard.rs"
+             write(t, path, re.sub(r"(?m)^(const ([A-Z_]+): usize = )\d+;",
+-                                  lambda m: f"{m[1]}{found[LISTED.get(m[2], m[2])]};", read(os.path.join(t, path))))
++                                  lambda m: f"{m[1]}{found.get(LISTED.get(m[2], m[2]), 0)};", read(os.path.join(t, path))))
+ 
+         # The map of what leaves: a row falls only for code that left it for a module.
+         twice = "pub fn twice(n: usize) -> usize {\n    n * 2\n}\n"
+@@ -799,6 +811,67 @@ def main():
+             report(name, (code == 0) == passes and all(r in out for r in reasons), out)
+         git(tree, "push", "-q", "-f", "origin", f"{base}:dev")
+ 
++        # What the guards do not see must not look like a fall: writes that leave the server for a
++        # crate no guard searches, and code that enters the kernel by a path.
++        PUBLIC = "crates/public/src/lib.rs"
++        save = 'pub fn save() -> &\'static str {\n    "DELETE FROM item"\n}\n'
++        twin = "pub fn twin(_: &sqlx::Pool) {}\n"
++        KEPT = "crates/server/tests/boundary_ratchet.json"
++
++        def leaks(**n):
++            files = {"L3": SHOP, "L5": OTHER}
++            rows = ",\n".join(f'  "{k}": {{' + (f'"{files[k]}": {n[k]}' if n.get(k) else "") + "}" for k in files)
++            return put(KEPT, "{\n" + rows + ',\n  "_notes": {}\n}\n')
++
++        git(tree, "checkout", "-q", "-f", "-B", "fault", base)
++        git(tree, "clean", "-q", "-fd")
++        write(tree, "Cargo.toml", '[workspace]\nmembers = ["crates/core", "crates/public", "crates/server", "crates/modules/*"]\n')
++        write(tree, "crates/public/Cargo.toml", manifest("karb-public"))
++        write(tree, PUBLIC, "pub fn shown() {}\n")
++        write(tree, SHOP, "pub mod more;\nuse sqlx::Pool;\n\npub fn load(_: &Pool) {}\n")
++        write(tree, "crates/modules/shop/src/more.rs", "use sqlx::Pool;\n\npub fn keep(_: &Pool) {}\n")
++        add(OTHER, "\n" + save)(tree)
++        leaks(L3=1, L5=1)(tree)
++        numbers(tree)
++        tidy(tree)
++        leaky = commit(tree, "base with leaks")
++        gone = "the lines are still in the program"
++        in_kernel = "enters the kernel"
++
++        def load_beside(t):
++            edit(SHOP, "use sqlx::Pool;\n\npub fn load(_: &Pool) {}\n", "")(t)
++            add("crates/modules/shop/src/more.rs", "\npub fn load(_: &Pool) {}\n")(t)
++
++        for name, change, passes, reasons in (
++            ("7 a write leaves the server for a crate no guard searches",
++             both(move(save, OTHER, PUBLIC), leaks(L3=1)), False,
++             ("fn save (crates/server/src/other.rs", "a place the guards do not count", f"not counted: L5 1 -> 0, {gone}", none)),
++            ("7 a write goes to a module", both(move(save, OTHER, SHOP), leaks(L3=1)), False,
++             (f"not counted: L5 1 -> 0, {gone}", none)),
++            ("7 a leak whose lines are gone counts", both(load_beside, leaks(L5=1)), True,
++             ("down: L3 1 -> 0", "MOVE ONLY")),
++            ("8 a function moves into the kernel", both(move(save, OTHER, "crates/core/src/text.rs"), leaks(L3=1)), False,
++             (in_kernel, "fn save (crates/server/src/other.rs")),
++            ("8 the kernel takes in a file of the server by its path",
++             both(lambda t: os.rename(os.path.join(t, "crates/server/src/limits.rs"), os.path.join(t, "crates/server/src/taken.rs")),
++                  edit("crates/server/src/lib.rs", "pub mod limits;\n", ""),
++                  add("crates/core/src/lib.rs", '#[path = "../../server/src/taken.rs"]\npub mod limits;\n'),
++                  edit(P, "use crate::limits::LIMIT;", "use karb_core::limits::LIMIT;"),
++                  edit(W, "use crate::limits::LIMIT;", "use karb_core::limits::LIMIT;")),
++             False, (in_kernel, "const LIMIT (crates/server/src/limits.rs:1) -> crates/server/src/taken.rs")),
++        ):
++            if only not in name:
++                continue
++            git(tree, "checkout", "-q", "-f", "-B", "fault", leaky)
++            git(tree, "clean", "-q", "-fd")
++            git(tree, "push", "-q", "-f", "origin", f"{leaky}:dev")
++            change(tree)
++            numbers(tree)
++            tidy(tree)
++            code, out = run(tree, leaky, commit(tree, name), script)
++            report(name, (code == 0) == passes and all(r in out for r in reasons), out)
++        git(tree, "push", "-q", "-f", "origin", f"{base}:dev")
++
+         # A move that lowers no number.
+         git(tree, "checkout", "-q", "-f", "-B", "fault", base)
+         git(tree, "clean", "-q", "-fd")
+-- 
+2.43.0
+
