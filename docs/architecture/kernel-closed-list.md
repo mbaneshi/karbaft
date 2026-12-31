@@ -56,6 +56,7 @@ No row is promised until somebody has read its code whole.
 | `NamedRead.of::<T>()`: a part's fields and how each is shown, taken from a Rust type | dashboard pages that show sums and counts | with the first page |
 | `m.view(ViewDecl)` | Dashboard, Visitor numbers | with its row |
 | `db.files()`: `keep`, `read` with a cap, `take_back`; the site's own files, the right to files checked by the kernel | Studio, Packs, Agent | now: Studio's turn |
+| `Who::MaybeMember(right)`: anyone may call; a customer who is signed in is known and acts with the right, anyone else is known as nobody and runs no command; its answers are never kept | Members and plans, Booking, Shop | with its row |
 | `m.follow_ups(..)`: a module says its own cases that wait for an answer (subject, person, one of its own commands with its input, words); who files them, and how many a day, is not its business | Agent | with its row |
 | `Answer::Picture { kind, bytes, tag }` (png, jpeg, webp), `req.holds(tag)` and `Answer::Held(tag)`: a tag known before the picture is made | Studio | with its row |
 

@@ -2,6 +2,45 @@
 
 What the session F (reader of kernel and architecture) answered, newest first. An answer is a reading, not an approval of a merge by the founder. In a block, M = seen in the code or the page, J = judgement; F ran no tests unless it says so.
 
+## 2026-12-31 10:07 UTC · The plan pages: Who::MaybeMember, a page's status, an old template's values; a patient's ticket stays open
+
+About: `254fef702`, `4917efd79`, `39fd859ae`; server/plans.rs and themes/default on dev
+
+```text
+برای ۵، contract-crate، r1، modular، G و F2 · M = در کد دیدم (dev، 254fef702، 4917efd79، 39fd859ae)، J = نظر · چیزی اجرا نکردم
+
+حکم: یک Who ِ تازه، نکتهٔ ۱ و ۳ را با هم می‌بندد. ۲ بله، شکلِ r1 همان است. ۴ در server، با فهرستِ سه‌تایی. قدمِ ۳ درست است. contract-crate راه بیفتد.
+
+۱ و ۳.  Who::MaybeMember(right)
+      مشتری وارد شده    req.member() او را می‌گوید، با right اجرا می‌کند
+      وارد نشده          req.member() هیچ است، هیچ command ای اجرا نمی‌شود، و خودِ ماژول صفحه‌اش را می‌دهد
+   همیشه no-store، چه وارد شده باشد چه نه: جواب به آدم بسته است. پس صفحه لازم نیست چیزی بگوید و چیزی هم از یاد نمی‌رود.
+   به /plans، خرید و رسید هر سه همین را بدهید. رسیدِ دیگری و رسیدِ بی ورود یک جواب: همان «رسید پیدا نشد»، 404 (M: امروز یکی است).
+   Member دست نمی‌خورد: قولش این است که کدِ ماژول بی مشتری هرگز اجرا نشود. Anyone هم: مشتری را نمی‌شناسد.
+   سایتی که ورودِ مشتری ندارد: همیشه «وارد نشده»، نه خطا.
+   test: بی ورود، run رد شود · no-store در هر دو حال · کارمندِ واردشده مشتری شمرده نشود. در فهرستِ نشانی‌ها با نام، مثلِ Staff. FD-87.
+
+۲. Answer::Page { status } و Answer::Go: بله. به دو چیز دقت شود:
+   رفتن به درگاه: امروز 303 است، ولی Answer::Leave عددِ 302 می‌دهد (M). برای POST ِ بیرون‌رونده 303 شود. تنها صداکنندهٔ امروز GET است (M: crm)، پس چیزی عوض نمی‌شود.
+   429 امروز Retry-After دارد (M: ۶۰۰) و Page سربرگ ندارد. ماژول سربرگ نسازد: Answer::Page با 429 بی زمان خطا باشد، و زمان از همان Full(wait) بیاید:
+      Refuse::Full(wait) وقتی ماژول صفحه‌ای همراهش بدهد همان را بکشد: Refuse::FullPage { wait, template, data }. متن همان می‌ماند.
+      عدد دیگر همیشه ۶۰۰ نیست، زمانِ واقعی است. این تنها فرق است و درست‌تر است؛ در PR نوشته شود.
+
+۴. مقدارها در بالا
+   نامِ تازه‌ای در sdk نه. server یک فهرستِ بسته دارد: plans.html، receipt.html، notice.html؛ «قالب‌هایی که سایت شاید رونوشتِ خودش را از پیش دارد».
+   برای این سه: site، theme و مقدارها در بالا، درست مثلِ امروز؛ page و sent اضافه نشود. data هم کنارش بیاید تا قالبِ خودمان بعداً برود زیرِ آن.
+   نامِ مقداری که با site، theme یا data یکی شود: خطا هنگامِ test. فهرست بزرگ نشود؛ test عددش را نگه دارد.
+   test ِ شرط: یک رونوشتِ سایت از هر سه، از نسخهٔ منتشرشده، پیش و پس از جابه‌جایی بایت به بایت یکی.
+
+قدمِ ۳ (4917efd79): بله. نشانی‌ها همان می‌مانند، پس کسی که از بیرون صدایشان می‌زند چیزی نمی‌بیند. named read برای وقتی است که ماژولِ دیگری یا یک صفحهٔ سندی بپرسد؛
+   آن روز، روی همان تابع. کدهای ردِ تازه (POST ِ غیرِ JSON و limit ِ خراب): قبول، اگر داشبورد به عددشان تکیه ندارد.
+
+modular، 39fd859ae: هر دو بله، و جدول کارِ خوبی است
+   ۱) در برای GET ِ Person و Staff بپرسد is_enabled یا open_to_read. برای Key، مشتری و عمومی نه. بعد از آن module.disabled فقط وقتی هر دو نه باشند. همراهِ همان commit ِ mcp.
+   ۲) تأیید و بلیتِ بیمار با readable_while_off، پیش از رفتنِ صفحه‌های نوبت. شرطِ {token} به «{token} یا {booking}» برسد، نه «هر پارامتری».
+      همین صفحه‌ها no-store و بی‌نمایه بمانند. test ِ امروز بی هیچ تغییری سبز بماند؛ این شرط است، نه خواهش.
+```
+
 ## 2026-12-31 09:49 UTC · A switched-off module's address: by whom the address is for, not by who is signed in
 
 About: addresses.rs, api/entities.rs, api/mcp.rs and the dashboard's readers on dev
