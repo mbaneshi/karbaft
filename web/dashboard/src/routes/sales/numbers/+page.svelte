@@ -5,6 +5,7 @@
 	import { EmptyState, ErrorPanel, Skeleton } from '$lib/components';
 	import { jalali } from '$lib/jalali';
 	import { problemMessage } from '$lib/messages';
+	import { KIT } from '$lib/messages/kit';
 	import { draws, fill, SCREENS } from '$lib/screens';
 	import type { Item, ReadProvider } from '$lib/view/reads';
 	import ScreenRefused from '$lib/view/ScreenRefused.svelte';
@@ -21,7 +22,8 @@
 	 * makes on the server, one by the right on deals and one by the right on
 	 * activities. A part whose read is refused is left to the view tree, which
 	 * says once that something is hidden. A read that broke feeds many parts, so
-	 * it is said once here, with "again", and they are left out until it answers.
+	 * it is said once here: what is missing, why, and "again". They are left out
+	 * until it answers, and what did answer stays where it is meanwhile.
 	 */
 	const DEALS = 'crm.sales_numbers';
 	const ACTS = 'crm.sales_activity';
@@ -30,6 +32,8 @@
 	let info = $state.raw<Record<string, EntityInfo> | null>();
 	/** The site's modules could not be asked: nothing else was. */
 	let failure = $state.raw<unknown>();
+	/** Asked once more after a failure: what is on the screen stays, the error's place says it reads. */
+	let again = $state(false);
 	let deals = $state.raw<Asked<DealNumbers>>({});
 	let acts = $state.raw<Asked<ActivityNumbers>>({});
 
@@ -54,10 +58,15 @@
 		if (askActs) void ask<ActivityNumbers>(ACTS).then((a) => (acts = a));
 	}
 	void load();
+	function retry() {
+		again = true;
+		void load();
+	}
 
 	const off = $derived(info === null);
 	const errors = $derived(failure !== undefined ? [failure] : [deals, acts].filter(broken).map((a) => a.error));
-	const why = $derived(errors[0] instanceof Problem ? problemMessage(errors[0]) : NETWORK_ERROR);
+	const why = $derived([...new Set(errors.map((e) => (e instanceof Problem ? problemMessage(e) : NETWORK_ERROR)))].join(' '));
+	const missing = $derived(failure !== undefined || errors.length > 1 ? SALES.bothUnread : broken(deals) ? SALES.dealsUnread : SALES.actsUnread);
 	const waiting = $derived(!off && failure === undefined && (waits(deals) || waits(acts)));
 
 	const items = $derived<Record<string, Item | undefined>>({
@@ -110,10 +119,19 @@
 		<ViewTree root={{ ...doc, children: head }} {reads} />
 		{#if off}
 			<EmptyState title={SALES.off} icon="power" />
-		{:else if waiting}
+		{:else if waiting && !again}
 			<Skeleton lines={8} />
 		{:else}
-			<div class="broken"><ErrorPanel message={why} onretry={load} /></div>
+			<div class="broken">
+				{#if waiting}
+					<div role="status" aria-busy="true">
+						<span class="kit-visually-hidden">{KIT.loading}</span>
+						<Skeleton lines={3} />
+					</div>
+				{:else}
+					<ErrorPanel title={missing} message={why} onretry={retry} />
+				{/if}
+			</div>
 			{#if some}<ViewTree root={{ ...doc, children: parts }} {reads} />{/if}
 		{/if}
 	{/if}

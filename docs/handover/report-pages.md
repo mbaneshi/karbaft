@@ -76,10 +76,10 @@ have them listed. Against the picture the founder saw, two words differ, both G'
 
 - Refused: the view tree's rule, said once; both refused is the "no access" page. Its count of the parts that read goes by promises: a provider that answers at once makes
   one refused read look like all of them. For cell-spec: worth a line at `ReadProvider`, or a count that does not depend on it.
-- Broken: one error with "again" under the head, and the read's parts are left out until it answers. Not an error in each part's place: one read feeds up to seventeen parts.
-  For F: is once enough? A broken `crm.sales_activity` was silent before.
+- Broken (F, a893167d1, the rule for all pages): one error per broken read, not per part, above the place of its parts. It says what is missing, then why, then "again";
+  both broken is one error with both names. Asked again, what did answer stays where it is and the error's place says it is reading.
 - Conversations are unknown to a person without the activities, as before: the server counts them whatever the person may read.
-- F's four people, each sound and cut: eight tests in `numbers/page.test.ts`.
+- F's four people, each sound and cut, and both cut: nine tests in `numbers/page.test.ts`.
 - `stat-card` takes `null`, a number nobody could count: "unknown", never zero. `view-action` has the icon `phone` and the look `quiet`.
 - The plain table's scrolling box is a group, not a region: it had its panel's name a second time (axe, at 360).
 

@@ -182,18 +182,33 @@ describe('sales numbers page', () => {
 		expect(rowsOf(SALES.colWon)).toEqual([[jalaliDay('2026-12-19'), '۰'], [jalaliDay('2026-12-12'), '۲']]);
 	});
 
+	it('asked again and not answered yet: the half that answered stays, the error is a "reading"', async () => {
+		answers(new Error('down'), ACTS);
+		render(Page);
+		const alert = await screen.findByRole('alert');
+		const stays = await screen.findByRole('region', { name: SALES.dailyTitle(DAYS) });
+		answers('never', new Error('not asked again'));
+		await fireEvent.click(within(alert).getByRole('button'));
+		expect(screen.queryByRole('alert')).toBeNull();
+		expect(screen.getByRole('status')).toHaveTextContent(KIT.loading);
+		// The very same element, not one drawn anew.
+		expect(part(SALES.dailyTitle(DAYS))).toBe(stays);
+		expect(vi.mocked(reads.screenRead).mock.calls.map(([name]) => name)).toEqual(['crm.sales_numbers', 'crm.sales_activity', 'crm.sales_numbers']);
+	});
+
 	// F's table: who may read what, each read sound or cut. A refusal is said once and
 	// quietly, a break once and aloud; no number of a part that is not there, never a zero.
 	const cut = () => new Error('down');
 	for (const [who, deals, acts, shows] of [
-		['both rights', DEALS, ACTS, { deals: true, acts: true, hidden: false, broken: false }],
-		['both rights, the deals cut', cut(), ACTS, { deals: false, acts: true, hidden: false, broken: true }],
-		['both rights, the activities cut', DEALS, cut(), { deals: true, acts: false, hidden: false, broken: true }],
-		['deals only', DEALS, refused(), { deals: true, acts: false, hidden: true, broken: false }],
-		['deals only, and cut', cut(), refused(), { deals: false, acts: false, hidden: false, broken: true }],
-		['activities only', refused(), ACTS, { deals: false, acts: true, hidden: true, broken: false }],
-		['activities only, and cut', refused(), cut(), { deals: false, acts: false, hidden: false, broken: true }],
-		['neither', refused(), refused(), { deals: false, acts: false, hidden: false, broken: false }]
+		['both rights', DEALS, ACTS, { deals: true, acts: true, hidden: false, broken: null }],
+		['both rights, the deals cut', cut(), ACTS, { deals: false, acts: true, hidden: false, broken: SALES.dealsUnread }],
+		['both rights, the activities cut', DEALS, cut(), { deals: true, acts: false, hidden: false, broken: SALES.actsUnread }],
+		['deals only', DEALS, refused(), { deals: true, acts: false, hidden: true, broken: null }],
+		['deals only, and cut', cut(), refused(), { deals: false, acts: false, hidden: false, broken: SALES.dealsUnread }],
+		['activities only', refused(), ACTS, { deals: false, acts: true, hidden: true, broken: null }],
+		['activities only, and cut', refused(), cut(), { deals: false, acts: false, hidden: false, broken: SALES.actsUnread }],
+		['neither', refused(), refused(), { deals: false, acts: false, hidden: false, broken: null }],
+		['both rights, both cut', cut(), cut(), { deals: false, acts: false, hidden: false, broken: SALES.bothUnread }]
 	] as const) {
 		it(`${who}: what stands and what is said`, async () => {
 			answers(deals, acts);
@@ -202,7 +217,8 @@ describe('sales numbers page', () => {
 			await vi.waitFor(() => {
 				expect(!!screen.queryByRole('region', { name: SALES.commercialTitle })).toBe(shows.deals);
 				expect(!!screen.queryByRole('region', { name: SALES.dailyTitle(DAYS) })).toBe(shows.acts);
-				expect(screen.queryAllByRole('alert')).toHaveLength(shows.broken ? 1 : 0);
+				// It names what is missing, so that half a page is not taken for the whole.
+				expect(screen.queryAllByRole('alert').map((a) => a.querySelector('.title')?.textContent)).toEqual(shows.broken ? [shows.broken] : []);
 				expect(screen.queryAllByText(KIT.partsHidden)).toHaveLength(shows.hidden ? 1 : 0);
 			});
 			expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(SALES.numbersTitle);

@@ -183,6 +183,10 @@ export const SALES = bilingual({
 	cLost: 'از دست رفته',
 	unknown: 'نامعلوم',
 	ofGoal: (goal: number) => `از ${faDigits(goal)}`,
+	/** What is missing, over the reason and «again». */
+	dealsUnread: 'آمار فروش‌ها خوانده نشد',
+	actsUnread: 'آمار فعالیت‌ها خوانده نشد',
+	bothUnread: 'آمار فروش‌ها و فعالیت‌ها خوانده نشد',
 	colDeals: 'فرصت',
 	colEntered: 'رسیده',
 	colMoved: 'گذشته',

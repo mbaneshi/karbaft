@@ -167,6 +167,10 @@ export const SALES = {
 	cLost: 'Perdidas',
 	unknown: 'Desconhecido',
 	ofGoal: (goal: number) => `de ${goal}`,
+	/** What is missing, over the reason and «again». */
+	dealsUnread: 'Não foi possível ler os números das vendas',
+	actsUnread: 'Não foi possível ler os números das atividades',
+	bothUnread: 'Não foi possível ler os números das vendas e das atividades',
 	colDeals: 'Oportunidades',
 	colEntered: 'Chegaram',
 	colMoved: 'Avançaram',
