@@ -70,7 +70,13 @@ function texts(v: unknown, at = ''): [string, string][] {
 	if (typeof v === 'string') return [[at, placesOf(v)]];
 	if (typeof v === 'function') return [[at, 'IS A FUNCTION']];
 	if (v === null || typeof v !== 'object') return [];
-	if (isCounted(v)) return [[at, placesOf((v as { other: string }).other)]];
+	if (isCounted(v)) {
+		const { other, ...forms } = v as Record<string, string>;
+		// A form may leave a place out ("no other device"), never name one that `other` has not.
+		const known = placesOf(other).split(' ');
+		const strange = Object.entries(forms).flatMap(([form, s]) => placesOf(s).split(' ').filter((p) => p && !known.includes(p)).map((p) => `${form}: {${p}}`));
+		return [[at, [placesOf(other), ...strange].join(' ')]];
+	}
 	return Object.entries(v).flatMap(([k, x]) => texts(x, at ? `${at}.${k}` : k));
 }
 
