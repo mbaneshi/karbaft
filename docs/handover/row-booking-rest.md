@@ -194,3 +194,46 @@ visitor; `filled` and `can_text` from the server; the same time limit.
 - *Can the site send an SMS.* `db.has("sms")` and `sms.configured()` both ask
   whether the same list of providers is empty. They can stand for each other; I
   would still let the server say it, as F wishes.
+
+## Piece 2 is out: choosing a time · `claude/row-booking-block`
+
+On `claude/row-booking-code-c` `3bd6b439c`, by F's third way (`docs/answers.md`,
+19:08 UTC). Booking in the server: 1,025 -> 823 lines, `booking_facts.rs` holds
+the shared count alone.
+
+**How:** the catalogue's `booking` block says what it asks
+(`BlockData::asking("appointments.block", words, props)`), the module answers a
+named read for the program alone (`block_view.rs`), the server stands between:
+switched on, filled, only the named words as text of at most 100, two seconds,
+a visitor's sight. No answer, an error or too late: the block's closed sentence,
+the rest of the page whole. The stored type is the same, nothing is registered
+in a new way.
+
+**Compared, old and new, to the byte:** 1,980 answers, none differs: a Persian,
+an English and a Portuguese site, second languages, 22 addresses each (good, bad,
+odd and too long choices), with a code, a fixed service, odd letters in names,
+no hours, switched off, with and without text messages, and the refused forms
+that come back in the page.
+
+**What differs:**
+- a page that holds this block says `no-store` (new, F: yes; for the release
+  note: such a page is made for one visitor and is kept by nobody);
+- the same word twice in an address (`?s=a&s=b`) was a 400, now the last counts;
+- a site's own copy of `blocks/booking.html` reads `block.data` now, not
+  `booking`; none is in this repository;
+- a search that takes over two seconds closes the block; it had no limit.
+
+**For F to read:**
+1. The five words every such read is told: slug, block, lang, now, can_text.
+   `now` was not in your list: the free times need the server's clock.
+2. The server adds `key` to the answer: a fresh one per drawing, so that a form
+   sent twice is one booking. It is the server's, as before.
+3. `Reads::answers_program`: the start fails when a module of the build has no
+   such read or does not take a word (`asks_are_answered`, called at the start).
+
+**For the next piece (taking a time):** `BookingQuery`, `find_slots` for the
+questions of a service, the form that comes back in the page.
+
+**Test changed on purpose:** `render_names_no_block_type_but_booking` allowed one
+name; it allows none now. New: nobody keeps a page with the block (red without the
+header), a failed question closes the block alone.

@@ -4,8 +4,7 @@ use crate::phone_ui::PhoneSettings;
 use crate::style::StyleUse;
 use crate::{
     app::AppState,
-    booking::{self, BookingQuery},
-    forms,
+    booking, forms,
     language::{self, PageLang},
 };
 use axum::{
@@ -15,16 +14,18 @@ use axum::{
     response::{Html, IntoResponse, Response},
     routing::{get, post},
 };
+use karb_core::command::CommandError;
 use karb_core::settings::site::SiteSettings;
 use karb_core::site::source;
 use karb_core::site::{
-    Block, ChromeSettings, Page, Post, Spacing, Surface, block_def, node::Node, props_valid,
-    theme::ThemeSettings,
+    Block, ChromeSettings, Page, Post, Spacing, Surface, all_asks, asks_of, block_def, node::Node,
+    props_valid, theme::ThemeSettings,
 };
 use karb_theme::scale::{Screen, SpaceStep, WidthStep};
 use karb_visits::analytics::Visit;
 use minijinja::{Value, context, value::Serde};
 use serde::Deserialize;
+use serde_json::json;
 use std::collections::{BTreeMap, BTreeSet};
 
 pub fn public_router() -> Router<AppState> {
@@ -193,25 +194,19 @@ pub struct FormState {
     pub block_id: Option<String>,
     pub errors: BTreeMap<String, String>,
     pub values: BTreeMap<String, String>,
-    /// The booking blocks' step choices (`?s=&p=&d=`).
-    pub booking: BookingQuery,
+    /// The words of the page's address; a block is told those it names.
+    pub chosen: BTreeMap<String, String>,
 }
 
 #[derive(Deserialize)]
-struct PageQuery {
-    sent: Option<String>,
-    s: Option<String>,
-    p: Option<String>,
-    d: Option<String>,
-    w: Option<String>,
-}
+#[serde(transparent)]
+struct PageQuery(BTreeMap<String, String>);
 
 impl PageQuery {
     fn form_state(&self) -> FormState {
         FormState {
-            sent: self.sent.as_deref() == Some("1"),
-            booking: BookingQuery::new(self.s.as_deref(), self.p.as_deref(), self.d.as_deref())
-                .with_page(self.w.as_deref()),
+            sent: self.0.get("sent").is_some_and(|v| v == "1"),
+            chosen: self.0.clone(),
             ..Default::default()
         }
     }
@@ -813,11 +808,96 @@ async fn bound_data(
     out
 }
 
-/// Per-block data, by block id, at any depth: form state, booking views,
+/// The longest word of a page's address a block is told.
+const WORD: usize = 100;
+
+/// What every such read is told beside the words and props a block names:
+/// where the block stands, the page's language, the time, and whether the
+/// site can send a text message.
+const TOLD: [&str; 5] = ["slug", "block", "lang", "now", "can_text"];
+
+/// The start fails where a module of this build lacks what a block of the
+/// catalogue asks of it.
+pub fn asks_are_answered(modules: &karb_core::module::ModuleRegistry) -> anyhow::Result<()> {
+    for (type_, ask) in all_asks() {
+        let told = [ask.words, ask.props, &TOLD].concat();
+        let fits = modules.screen_reads().answers_program(ask.read, &told);
+        anyhow::ensure!(
+            fits,
+            "block {type_}: no read {} that takes {told:?}",
+            ask.read
+        );
+    }
+    Ok(())
+}
+
+/// What the page's blocks ask of a module for this visitor, by block id. A
+/// block with no entry says its closed sentence: the module is not here or
+/// switched off, or it did not answer in time.
+async fn asked_data(
+    state: &AppState,
+    page: &Page,
+    chosen: &BTreeMap<String, String>,
+    lang: karb_core::text::Lang,
+) -> BTreeMap<String, serde_json::Value> {
+    let mut out = BTreeMap::new();
+    for b in page.doc.blocks() {
+        let Some(ask) = asks_of(&b.type_) else {
+            continue;
+        };
+        let owner = ask.read.split('.').next().unwrap_or_default();
+        if !state.modules.is_enabled(owner) {
+            continue;
+        }
+        if crate::readiness::missing(state, owner).await.is_some() {
+            out.insert(b.id.clone(), json!({"not_open": true}));
+            continue;
+        }
+        let mut told = json!({
+            "slug": page.slug, "block": b.id, "lang": lang.as_str(),
+            "now": state.clock.now().to_rfc3339(),
+            "can_text": state.end_users.sms.configured(),
+        });
+        let words = ask
+            .words
+            .iter()
+            .map(|w| (w, chosen.get(*w).map(String::as_str)));
+        let props = ask.props.iter().map(|p| (p, b.props[*p].as_str()));
+        for (name, text) in words.chain(props) {
+            let text = text.map(str::trim);
+            if let Some(text) = text.filter(|t| !t.is_empty() && t.len() <= WORD) {
+                told[*name] = json!(text);
+            }
+        }
+        let asked = state.modules.ask(&state.read_pool, ask.read, told);
+        match tokio::time::timeout(SOURCE_READ_LIMIT, asked).await {
+            Ok(Ok(Some(mut answer))) => {
+                // A fresh key per render: a form sent twice is one send.
+                answer["key"] = json!(state.ids.new_id());
+                out.insert(b.id.clone(), answer);
+            }
+            Ok(Ok(None)) => {}
+            // The variant only: a message may quote the visitor's words.
+            Ok(Err(e)) => {
+                let why = match e {
+                    CommandError::Invalid(_) => "invalid".to_owned(),
+                    CommandError::Other(e) => format!("{e:#}"),
+                    _ => "refused".to_owned(),
+                };
+                tracing::warn!(page = %page.slug, block = %b.id, why, "a block's question failed");
+            }
+            Err(_) => {
+                tracing::warn!(page = %page.slug, block = %b.id, "a block's question timed out");
+            }
+        }
+    }
+    out
+}
+
+/// Per-block data, by block id, at any depth: form state,
 /// bound data, and the site the block templates read.
 struct RenderCx<'a> {
     form: &'a FormState,
-    bookings: &'a BTreeMap<String, Value>,
     bound: &'a BTreeMap<String, serde_json::Value>,
     site: &'a Value,
 }
@@ -849,7 +929,7 @@ fn render_node<'a>(
     let html = if karb_core::site::is_container(&b.type_) {
         render_container(state, page, b, cx, uses, count)?
     } else {
-        let html = render_block(state, page, b, cx.form, cx.bookings, cx.bound, cx.site)?;
+        let html = render_block(state, page, b, cx.form, cx.bound, cx.site)?;
         match b.type_.as_str() {
             "divider" => uses.push(StyleUse::Primitive { type_: "divider" }),
             "paragraph" => uses.push(StyleUse::Primitive { type_: "paragraph" }),
@@ -1016,7 +1096,6 @@ fn render_block(
     page: &Page,
     block: &Block,
     form: &FormState,
-    bookings: &BTreeMap<String, Value>,
     bound: &BTreeMap<String, serde_json::Value>,
     site: &Value,
 ) -> Option<String> {
@@ -1072,7 +1151,6 @@ fn render_block(
         page => context! { slug => &page.slug, title => &page.title },
         // The wording function `t()` reads the language from `site`.
         site => site.clone(),
-        booking => bookings.get(&block.id).cloned().unwrap_or(Value::UNDEFINED),
         sent => form.sent,
         qv => crate::action::questions_mark(&block.props),
         errors => if mine { &form.errors } else { &empty },
@@ -1182,21 +1260,11 @@ pub(crate) async fn render_page_in(
     // Pieces become the nodes of their bodies (UI primitives stage 5c).
     let mut expanded = karb_core::site::expand::expanded(page);
     let page = &expanded;
-    // Each booking block reads the free times for the visitor's choices.
-    let mut bookings = BTreeMap::new();
-    for b in page.doc.blocks() {
-        if b.type_ == "booking" {
-            let view = booking::with_lang(
-                pl.lang,
-                !pl.prefix.is_empty(),
-                booking::block_view(state, page, b, &form.booking),
-            )
-            .await;
-            bookings.insert(b.id.clone(), view);
-        }
-    }
     let lang = (!pl.prefix.is_empty()).then_some(pl.lang);
-    let bound = bound_data(state, page, lang).await;
+    let mut bound = bound_data(state, page, lang).await;
+    // What a module answers one visitor is kept by nobody.
+    let for_one = page.doc.blocks().any(|b| asks_of(&b.type_).is_some());
+    bound.extend(asked_data(state, page, &form.chosen, pl.lang).await);
     // Each repeat over a source gets one child per item it read.
     karb_core::site::expand::unroll(&mut expanded, &|id, bind| {
         let key = source::source(&bind.from).map(|(_, d)| d.key)?;
@@ -1220,7 +1288,6 @@ pub(crate) async fn render_page_in(
     };
     let cx = RenderCx {
         form,
-        bookings: &bookings,
         bound: &bound,
         site: &block_site,
     };
@@ -1358,6 +1425,7 @@ pub(crate) async fn render_page_in(
             Html(with_banner(html)),
         )
             .into_response(),
+        Ok(html) if for_one => ([(header::CACHE_CONTROL, "no-store")], Html(html)).into_response(),
         Ok(html) => ok_html(html),
         Err(e) => server_error(state, "page.html", &e),
     }

@@ -1370,6 +1370,49 @@ mod switched_off {
         }
     }
 
+    /// A page with the block is made for one visitor: nobody keeps it, on, off
+    /// or with a refused form; a page without one says nothing of the kind.
+    #[tokio::test]
+    async fn nobody_keeps_a_page_with_the_block() {
+        let t = setup(Setup::default()).await;
+        let kept = async |uri: &str| {
+            let asked = axum::http::Request::get(uri).body(axum::body::Body::empty());
+            let res = tower::ServiceExt::oneshot(t.app.clone(), asked.unwrap()).await;
+            let res = res.unwrap();
+            assert_eq!(res.status(), StatusCode::OK, "{uri}");
+            let said = res.headers().get("cache-control").cloned();
+            said.map(|v| v.to_str().unwrap().to_owned())
+        };
+        let text = serde_json::json!({"id": "t", "type": "text", "props": {"markdown": "x"}});
+        let page = serde_json::json!({"slug": "plain", "title": "x", "published": true,
+                                      "doc": {"sections": [{"blocks": [text]}]}});
+        create(&t.state, "page", page).await;
+        let no_store = Some("no-store".to_owned());
+        for on in [true, false] {
+            switch(&t, on).await;
+            assert_eq!(kept("/book").await, no_store);
+            assert_eq!(kept("/plain").await, None);
+        }
+    }
+
+    /// A read that fails leaves the block's own closed sentence and the rest of
+    /// the page.
+    #[tokio::test]
+    async fn a_failed_question_closes_the_block_alone() {
+        let t = setup(Setup::default()).await;
+        sqlx::query("DROP TABLE appointments_availability_override")
+            .execute(&t.state.pool)
+            .await
+            .unwrap();
+        let (s, _, html) = get(&t, &format!("/book?s={}&p={}", t.svc, t.p1)).await;
+        assert_eq!(s, StatusCode::OK);
+        let main = main_of(&html);
+        assert!(
+            main.contains(r#"id="bk""#) && !main.contains("<form"),
+            "{main}"
+        );
+    }
+
     /// "switched off: a held appointment is still shown": the done page and
     /// the ticket. The cancel link answers closed.
     #[tokio::test]

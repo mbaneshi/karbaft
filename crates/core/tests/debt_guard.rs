@@ -114,7 +114,7 @@ const SDK_NAMES: usize = 117;
 const MODULES_USING_CRM: usize = 3;
 /// Lines outside the kernel that name a language (`Lang::Fa` and so on).
 /// By this definition: v0.18.35 / dev b812767b8 / bundle 08924f46 = 72 / 78 / 78.
-const LANGUAGE_LINES_OUTSIDE_THE_KERNEL: usize = 63;
+const LANGUAGE_LINES_OUTSIDE_THE_KERNEL: usize = 59;
 /// Ways to register something in `ModuleBuilder` (`pub fn` of its `impl`).
 /// By this definition: v0.18.35 / dev b812767b8 / bundle 08924f46 = 16 / 16 / 16.
 const WAYS_TO_REGISTER: usize = 20;
@@ -122,7 +122,7 @@ const WAYS_TO_REGISTER: usize = 20;
 /// table, a typed call (`karb_module_*`), or its id written as a string. One
 /// sum, each line once, so a tie that only changes its kind is no progress.
 /// By this definition: v0.18.35 / dev b812767b8 / bundle 08924f46 = 166 / 160 / 151.
-const SERVER_TO_MODULE_LINES: usize = 48;
+const SERVER_TO_MODULE_LINES: usize = 45;
 
 /// The six numbers that say whether a module stands alone (the table is printed
 /// by `the_six_numbers`). Most are read from the source here; the last changes
@@ -155,7 +155,7 @@ const MODULE_SQLITE_TYPES: usize = 213;
 /// `Lang::X`, or two language codes in one string list. A new language means
 /// touching every one.
 /// By this definition: v0.18.35 / dev b812767b8 / bundle 08924f46 = 40 / 47 / 47.
-const CLOSED_LANGUAGE_LINES: usize = 42;
+const CLOSED_LANGUAGE_LINES: usize = 39;
 /// The same for currencies: a match arm on one `Currency::X`, or two currency
 /// codes in one list.
 /// By this definition: v0.18.35 / dev b812767b8 / bundle 08924f46 = 6 / 17 / 17.
@@ -1746,6 +1746,12 @@ fn types_on_the_old_creation_hook_may_only_fall() {
 /// number, and every asker may show it to its own readers.
 const NAMED_READS: &str = "
 appointments asks site.block
+appointments.block days: date label free
+appointments.block providers: id name title
+appointments.block questions: label required
+appointments.block services: id name
+appointments.block slots: token label
+appointments.block view: s p d fixed no_sms empty_note service price any with day any_provider question zone change_provider change_day earlier later
 appointments.contact contact: mobile local_date
 appointments.day bookings: id provider start_label end_label service service_id status name mobile tracking_code movable reminded reminder_stage reminder_why reminder_reason
 appointments.day day: date_label provider_label
@@ -1828,7 +1834,10 @@ work asks leads.one
 ///   wrote to be shown to search engines on every page. Its `tags` have the
 ///   name and content of a page's meta tag. No person.
 /// - `licenses.finder`: the name of a sector of trades. No person.
-const PERSONAL_FIELDS_GIVEN: [&str; 15] = [
+const PERSONAL_FIELDS_GIVEN: [&str; 18] = [
+    "appointments.block providers: id name title",
+    "appointments.block services: id name",
+    "appointments.block view: s p d fixed no_sms empty_note service price any with day any_provider question zone change_provider change_day earlier later",
     "appointments.contact contact: mobile local_date",
     "appointments.day bookings: id provider start_label end_label service service_id status name mobile tracking_code movable reminded reminder_stage reminder_why reminder_reason",
     "appointments.day providers: id name",

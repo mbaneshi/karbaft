@@ -166,6 +166,7 @@ pub fn products_section() -> ModuleBlock {
                     where_props: &[("category", "category")],
                 }),
                 acts: None,
+                asks: None,
             },
         },
         group_label: "فروشگاه",
