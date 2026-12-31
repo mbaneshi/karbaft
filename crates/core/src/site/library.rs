@@ -100,19 +100,19 @@ impl Entity for Composition {
         id: &str,
         data: &Value,
     ) -> anyhow::Result<()> {
-        anyhow::ensure!(
-            crate::settings::layout_on_in(tx).await?,
-            "layout.off: the page builder is off"
-        );
+        if !crate::settings::layout_on_in(tx).await? {
+            return Err(one("", "layout.off").into());
+        }
         let t = data["type"].as_str().unwrap_or("");
         let v = data["version"].as_u64().unwrap_or(0);
         let others = stored_versions(tx, t, Some(id)).await?;
-        anyhow::ensure!(!others.contains(&v), "composition.taken: {t}@{v} exists");
+        if others.contains(&v) {
+            return Err(one("/data/version", "composition.taken").into());
+        }
         let next = others.iter().max().map_or(1, |m| m + 1);
-        anyhow::ensure!(
-            v == next,
-            "composition.version: the next version of {t} is {next}"
-        );
+        if v != next {
+            return Err(one("/data/version", "composition.next").into());
+        }
         Ok(())
     }
 
@@ -132,10 +132,9 @@ impl Entity for Composition {
         .await?;
         let read = |t: Option<String>| t.and_then(|t| serde_json::from_str::<Value>(&t).ok());
         let same = read(before).is_some_and(|b| Some(b) == read(after));
-        anyhow::ensure!(
-            same,
-            "composition.immutable: a piece version is never edited"
-        );
+        if !same {
+            return Err(one("", "composition.immutable").into());
+        }
         Ok(())
     }
 
@@ -150,12 +149,9 @@ impl Entity for Composition {
         .flatten();
         let p = before.and_then(|b| read_stored(&b).ok());
         let Some(p) = p else { return Ok(()) };
-        anyhow::ensure!(
-            !pinned(tx, &p.type_, p.version).await?,
-            "composition.used: {}@{} is still placed",
-            p.type_,
-            p.version
-        );
+        if pinned(tx, &p.type_, p.version).await? {
+            return Err(one("", "composition.used").into());
+        }
         Ok(())
     }
 }
