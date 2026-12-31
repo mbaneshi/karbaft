@@ -120,7 +120,7 @@ export function methodRow(r: EntityRow): Row {
 		version: r.version,
 		cells: {
 			name: { state: 'value', value: text(r.data.name) || r.id },
-			price: { state: 'value', value: typeof r.data.price_rial === 'number' ? showAmount(r.data.price_rial, session.currency, 'rial') : null },
+			price: { state: 'value', value: typeof r.data.price_rial === 'number' ? r.data.price_rial : null },
 			position: { state: 'value', value: typeof r.data.position === 'number' ? r.data.position : null },
 			status: { state: 'value', value: r.data.active === true ? ORDERS.active : ORDERS.inactive }
 		}

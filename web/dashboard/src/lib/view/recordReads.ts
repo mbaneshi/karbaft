@@ -35,8 +35,9 @@ const refused = <T>(p: Promise<T>): Promise<T> =>
 
 function kindOf(f: FieldSchema): PatternColumn['kind'] {
 	const types = [f.type ?? 'string'].flat();
-	// Money and a yes/no are written out as words (`shownOf`).
-	if (f.enum || f['x-ref'] || f['x-money'] || (types.includes('boolean') && f['x-labels'])) return 'text';
+	if (f['x-money']) return 'money-form';
+	// A yes/no is written out as words (`shownOf`).
+	if (f.enum || f['x-ref'] || (types.includes('boolean') && f['x-labels'])) return 'text';
 	if (types.includes('integer')) return 'integer';
 	if (types.includes('number')) return 'real';
 	if (types.includes('boolean')) return 'boolean';
@@ -97,7 +98,7 @@ export function cellsOf(info: Pick<EntityInfo, 'schema'>, data: Record<string, u
 		// A list shows the start of a long text; its history keeps the whole.
 		const long = !then && f['x-widget'] === 'textarea' && typeof stored === 'string' && stored !== '';
 		// History says a list in full: a count would hide that an entry changed.
-		const value = long ? excerpt(stored as string) : then && Array.isArray(stored) ? inFull(f, stored, info.schema) : shownOf(f, stored === '' ? null : stored, titles);
+		const value = f['x-money'] && typeof stored === 'number' ? stored : long ? excerpt(stored as string) : then && Array.isArray(stored) ? inFull(f, stored, info.schema) : shownOf(f, stored === '' ? null : stored, titles);
 		cells[key] = { state: 'value', value };
 	}
 	return cells;

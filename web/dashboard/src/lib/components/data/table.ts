@@ -85,6 +85,9 @@ export function opsFor(col: TableColumn): FilterOp[] {
 		case 'boolean':
 			return ['eq', ...NULLS];
 		case 'blob':
+		// What is typed would be in one unit and what is stored in another.
+		case 'money':
+		case 'money-form':
 			return NULLS;
 		default:
 			return ['contains', 'eq', 'ne', ...NULLS];

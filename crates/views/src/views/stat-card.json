@@ -48,6 +48,7 @@
           "percent",
           "duration",
           "rial",
+          "money",
           "compact"
         ],
         "x-label": "قالب عدد",
@@ -56,6 +57,7 @@
           "درصد",
           "مدت",
           "ریال",
+          "پول",
           "کوتاه"
         ],
         "default": "number"
