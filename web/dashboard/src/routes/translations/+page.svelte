@@ -4,7 +4,7 @@
 	import { listEntities } from '$lib/api/entities';
 	import { getSettings } from '$lib/api/settings';
 	import { setTranslation, translationView, type TranslationView } from '$lib/api/translations';
-	import { Badge, Button, EmptyState, ErrorPanel, Link, PageHeader, Skeleton, Tabs, Toggle } from '$lib/components';
+	import { Badge, Button, EmptyState, ErrorPanel, Link, PageHeader, Skeleton, Tabs, Toggle, toasts } from '$lib/components';
 	import { problemMessage } from '$lib/messages';
 	import { TRANSLATIONS as T } from '$lib/messages/translations';
 	import { changes, dirOf, editable, pathLabel, progress } from '$lib/translations';
@@ -16,6 +16,10 @@
 	let targets = $state<Target[]>([]);
 	let target = $state<Target | null>(null);
 	let view = $state<TranslationView | null>(null);
+	/** What `view` and the drafts are of. A save goes there, whatever is chosen by then. */
+	let of: { target: Target; lang: string } | null = null;
+	/** Counts the reads: only the latest one's answer is written. */
+	let asked = 0;
 	let drafts = $state<Record<string, string>>({});
 	let publishedDraft = $state(false);
 	let loaded = $state(false);
@@ -62,17 +66,22 @@
 	}
 
 	async function open() {
+		const mine = ++asked;
 		if (!target || !lang) return;
+		const want = { target, lang };
 		error = '';
 		notice = '';
 		view = null;
+		of = null;
 		try {
-			const v = await translationView(lang, target.type, target.id);
+			const v = await translationView(want.lang, want.target.type, want.target.id);
+			if (mine !== asked) return;
+			of = want;
 			view = v;
 			drafts = Object.fromEntries(editable(v.fields).map((r) => [r.path, r.text ?? '']));
 			publishedDraft = v.published;
 		} catch (e) {
-			error = message(e);
+			if (mine === asked) error = message(e);
 		}
 	}
 
@@ -86,22 +95,29 @@
 	});
 
 	async function save() {
-		if (!target || !view) return;
+		if (!of || !view) return;
+		const saved = of;
 		busy = true;
 		error = '';
 		notice = '';
 		try {
 			await setTranslation({
-				target_type: target.type,
-				target_id: target.id,
-				lang,
+				target_type: saved.target.type,
+				target_id: saved.target.id,
+				lang: saved.lang,
 				fields: changes(view.fields, drafts),
 				published: publishedDraft
 			});
-			notice = T.saved;
-			await open();
+			// Somewhere else by now: what is open there stays, and this is said by name.
+			if (of !== saved) toasts.show(`${saved.target.label}: ${T.saved}`, 'success');
+			else {
+				await open();
+				// After the reading, which clears the line; and only if nothing else was chosen meanwhile.
+				if (target === saved.target && lang === saved.lang) notice = T.saved;
+			}
 		} catch (e) {
-			error = message(e);
+			if (of !== saved) toasts.show(`${saved.target.label}: ${message(e)}`, 'danger', 0);
+			else error = message(e);
 		} finally {
 			busy = false;
 		}
