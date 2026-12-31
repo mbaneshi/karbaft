@@ -5,9 +5,9 @@
 	import { runCommand } from '$lib/api/commands';
 	import type { Call } from '$lib/api/inbox';
 	import { Button, Link, Ltr } from '$lib/components';
-	import { faDigits } from '$lib/components/digits';
 	import { problemMessage } from '$lib/messages';
 	import { BRIEF as T } from '$lib/messages/brief';
+	import { phrase } from '$lib/phrase';
 	import { OVERVIEW } from '$lib/messages/overview';
 	import { HELD_CODES, isRefusal, type HeldCode } from './inbox/logic';
 	import { INBOX } from './inbox/messages';
@@ -48,7 +48,7 @@
 	/** The rule that filed the card, in one line. */
 	const why = $derived.by(() => {
 		if (!proposal) return '';
-		if (proposal.kind === 'lead') return T.why.lead(faDigits(proposal.days));
+		if (proposal.kind === 'lead') return phrase(T.why.lead, { days: proposal.days });
 		if (proposal.kind === 'booking') return proposal.days > 0 ? T.why.tomorrow : T.why.today;
 		return T.why.offer;
 	});
@@ -60,7 +60,7 @@
 		const others = data.waiting - 1;
 		return data.lines.flatMap((line) => {
 			if (line.path !== '/inbox') return [line];
-			return others > 0 ? [{ path: line.path, text: T.others(faDigits(others)) }] : [];
+			return others > 0 ? [{ path: line.path, text: phrase(T.others, { n: others }) }] : [];
 		});
 	});
 

@@ -66,7 +66,7 @@ export const COLLEAGUES = bilingual(
 				says: 'صفحه‌ها، نوشته‌ها و عکس‌های سایت را می‌بیند و تغییر می‌دهد. هیچ اطلاعاتی از مشتری‌ها نمی‌بیند.'
 			}
 		} as Record<string, { label: string; says: string }>,
-		offTitle: (name: string) => `${name} خاموش شود؟`,
+		offTitle: '{name} خاموش شود؟',
 		offText:
 			'همان لحظه از داشبورد بیرون می‌رود و پیوندهای ورود، کلیدهای دستیار و گفتگوی بلهٔ وصل‌شده‌اش از کار می‌افتد. پیشنهادهایی که پیش‌تر ثبت کرده در صندوق می‌ماند.',
 		offConfirm: 'خاموش شود',
@@ -74,7 +74,7 @@ export const COLLEAGUES = bilingual(
 		alertsNone: 'هیچ شمارهٔ پیامک یا گفتگوی بله‌ای برای اعلان‌ها ثبت نشده است.',
 		alertsSms: 'پیامک به',
 		alertsBale: 'گفتگوی بلهٔ وصل‌شده',
-		theirs: (name: string) => `این مال ${name} است.`,
+		theirs: 'این مال {name} است.',
 		changeAlerts: 'اعلان‌ها را هم تغییر بده',
 		smsNew: 'شمارهٔ پیامک اعلان‌ها از این پس',
 		smsNewHint: 'خالی بگذارید تا پیامکی فرستاده نشود.',

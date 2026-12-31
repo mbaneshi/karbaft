@@ -60,7 +60,7 @@ export const COLLEAGUES = {
 			says: 'Sees and changes the site’s pages, posts and pictures. Sees nothing about customers.'
 		}
 	} as Record<string, { label: string; says: string }>,
-	offTitle: (name: string) => `Switch off ${name}?`,
+	offTitle: 'Switch off {name}?',
 	offText:
 		'They are signed out at once, and their sign-in links, assistant keys and linked Bale chat stop working. Proposals they filed stay in the inbox.',
 	offConfirm: 'Switch off',
@@ -68,7 +68,7 @@ export const COLLEAGUES = {
 	alertsNone: 'No SMS number or Bale chat is set for alerts.',
 	alertsSms: 'SMS to',
 	alertsBale: 'The linked Bale chat',
-	theirs: (name: string) => `This one is ${name}’s.`,
+	theirs: 'This one is {name}’s.',
 	changeAlerts: 'Change the alerts too',
 	smsNew: 'SMS number for alerts from now on',
 	smsNewHint: 'Leave empty to send no SMS.',

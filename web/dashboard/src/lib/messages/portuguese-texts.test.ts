@@ -71,12 +71,13 @@ describe('Portuguese message files', () => {
 		const { SHELL } = await import('./shell');
 		const { LOGIN } = await import('./login');
 		const { ACCOUNT } = await import('./account');
+		const { phrase } = await import('$lib/phrase');
 		const { LANGUAGES } = await import('./languages');
 		expect(SHELL.signOut).toBe('Terminar sessão');
 		expect(SHELL.sections.booking).toBe('Marcações');
 		expect(LOGIN.title).toBe('Iniciar sessão');
 		expect(LOGIN.wrongCode(1)).toContain('1 vez');
-		expect(ACCOUNT.revoked(2)).toBe('Sessão terminada em 2 outros dispositivos.');
+		expect(phrase(ACCOUNT.revoked, { n: 2 })).toBe('Sessão terminada em 2 outros dispositivos.');
 		expect(LANGUAGES.names.pt).toBe('Português');
 		localStorage.removeItem('karb.dashboard.lang');
 	});

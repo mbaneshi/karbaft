@@ -20,6 +20,7 @@ import * as api from '$lib/api/auth';
 import * as bot from '$lib/api/bot';
 import { Problem } from '$lib/api';
 import { ACCOUNT } from '$lib/messages/account';
+import { phrase } from '$lib/phrase';
 import Page from './+page.svelte';
 
 /** A kit field's label (a required field adds a marker after the text). */
@@ -69,7 +70,7 @@ describe('account page', () => {
 		vi.mocked(api.revokeSessions).mockResolvedValue({ revoked: 2 });
 		render(Page);
 		await fireEvent.click(screen.getByRole('button', { name: ACCOUNT.revoke }));
-		await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent(ACCOUNT.revoked(2)));
+		await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent(phrase(ACCOUNT.revoked, { n: 2 })));
 	});
 
 	it('account shows a link code once and then the link row', async () => {
@@ -140,7 +141,7 @@ describe('account page', () => {
 		await fireEvent.click(screen.getByRole('button', { name: ACCOUNT.phoneVerify }));
 		await waitFor(() => expect(api.verifyPhone).toHaveBeenCalledWith('09121234567', '123456'));
 		expect(await screen.findByText(ACCOUNT.phoneDone)).toBeInTheDocument();
-		expect(await screen.findByText(ACCOUNT.phoneCurrent('•••4567'))).toBeInTheDocument();
+		expect(await screen.findByText(phrase(ACCOUNT.phoneCurrent, { number: '•••4567' }))).toBeInTheDocument();
 	});
 
 	it('changes the number with a code from the current one', async () => {

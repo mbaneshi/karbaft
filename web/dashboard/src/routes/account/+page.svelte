@@ -14,6 +14,7 @@
 	import { jalali } from '$lib/jalali';
 	import { may } from '$lib/session.svelte';
 	import { ACCOUNT } from '$lib/messages/account';
+	import { phrase } from '$lib/phrase';
 	import { problemMessage } from '$lib/messages';
 	import { codeDigits, phoneToSend } from '$lib/phone';
 
@@ -57,7 +58,7 @@
 		devicesError = '';
 		devicesDone = '';
 		try {
-			devicesDone = ACCOUNT.revoked((await revokeSessions()).revoked);
+			devicesDone = phrase(ACCOUNT.revoked, { n: (await revokeSessions()).revoked });
 		} catch (err) {
 			devicesError = message(err);
 		} finally {
@@ -233,7 +234,7 @@
 	<section class="card" aria-labelledby="account-phone">
 		<h2 id="account-phone">{ACCOUNT.phoneTitle}</h2>
 		<p class="hint">{ACCOUNT.phoneHint}</p>
-		<p>{phoneHint ? ACCOUNT.phoneCurrent(phoneHint) : ACCOUNT.phoneNone}</p>
+		<p>{phoneHint ? phrase(ACCOUNT.phoneCurrent, { number: phoneHint }) : ACCOUNT.phoneNone}</p>
 		{#if phonePending}
 			<form onsubmit={confirmPhone}>
 				<TextField id="phone-code" label={ACCOUNT.phoneCode} bind:value={phoneCode} autocomplete="one-time-code" inputmode="numeric" dir="ltr" required />
@@ -276,7 +277,7 @@
 			<div class="code-box" aria-label={ACCOUNT.chatCode}>
 				<Ltr code text={code.code} />
 				<p class="hint">{ACCOUNT.chatCodeHint}</p>
-				<p class="hint">{ACCOUNT.chatExpiresIn(mmss)}</p>
+				<p class="hint">{phrase(ACCOUNT.chatExpiresIn, { time: mmss })}</p>
 				<Button onclick={copyCode}>{ACCOUNT.chatCopy}</Button>
 				{#if chatNote}<p class="ok" role="status">{chatNote}</p>{/if}
 			</div>
@@ -297,7 +298,7 @@
 							<div><dt>{ACCOUNT.chatExpiresAt}</dt><dd>{jalali(l.expires_at)}</dd></div>
 							<div><dt>{ACCOUNT.chatLastUsed}</dt><dd>{l.last_used_at ? jalali(l.last_used_at) : ACCOUNT.chatNever}</dd></div>
 						</dl>
-						<Button variant="danger" aria-label={ACCOUNT.chatUnlinkFor(jalali(l.created_at))} loading={unlinking.has(l.id)} onclick={() => unlink(l.id)}>{ACCOUNT.chatUnlink}</Button>
+						<Button variant="danger" aria-label={phrase(ACCOUNT.chatUnlinkFor, { date: jalali(l.created_at) })} loading={unlinking.has(l.id)} onclick={() => unlink(l.id)}>{ACCOUNT.chatUnlink}</Button>
 					</li>
 				{/each}
 			</ul>

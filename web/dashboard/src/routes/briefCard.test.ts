@@ -8,6 +8,7 @@ import { NETWORK_ERROR, Problem } from '$lib/api';
 import * as api from '$lib/api/brief';
 import * as commands from '$lib/api/commands';
 import { BRIEF as T } from '$lib/messages/brief';
+import { phrase } from '$lib/phrase';
 import { OVERVIEW } from '$lib/messages/overview';
 import { INBOX } from './inbox/messages';
 import BriefCard from './BriefCard.svelte';
@@ -79,7 +80,7 @@ describe('the daily brief card', () => {
 	});
 
 	it.each([
-		['lead', 'sms', 2, T.to.sms, T.why.lead('۲'), INBOX.send],
+		['lead', 'sms', 2, T.to.sms, phrase(T.why.lead, { days: 2 }), INBOX.send],
 		['booking', 'sms', 1, T.to.sms, T.why.tomorrow, T.approveBooking],
 		['booking', 'sms', 0, T.to.sms, T.why.today, T.approveBooking],
 		['offer', 'bale', 0, T.to.bale, T.why.offer, INBOX.send]
@@ -104,7 +105,7 @@ describe('the daily brief card', () => {
 
 	it('counts only the other items when there are more', async () => {
 		const card = await show({ ...busyDay, waiting: 3 });
-		expect(card).toHaveTextContent(T.others('۲'));
+		expect(card).toHaveTextContent(phrase(T.others, { n: 2 }));
 		expect(card).not.toHaveTextContent('۱ مورد در صندوق تأیید');
 	});
 

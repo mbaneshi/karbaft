@@ -60,7 +60,7 @@ export const COLLEAGUES = {
 			says: 'Vê e altera as páginas, as publicações e as imagens do site. Não vê nada sobre clientes.'
 		}
 	} as Record<string, { label: string; says: string }>,
-	offTitle: (name: string) => `Desativar ${name}?`,
+	offTitle: 'Desativar {name}?',
 	offText:
 		'A sessão é terminada de imediato, e as ligações de início de sessão, as chaves do assistente e a conversa Bale associada deixam de funcionar. As propostas que registou continuam na caixa de entrada.',
 	offConfirm: 'Desativar',
@@ -68,7 +68,7 @@ export const COLLEAGUES = {
 	alertsNone: 'Não está definido nenhum número de SMS nem conversa Bale para os alertas.',
 	alertsSms: 'SMS para',
 	alertsBale: 'A conversa Bale associada',
-	theirs: (name: string) => `Este é de ${name}.`,
+	theirs: 'Este é de {name}.',
 	changeAlerts: 'Alterar também os alertas',
 	smsNew: 'Número de SMS para os alertas a partir de agora',
 	smsNewHint: 'Deixe vazio para não enviar SMS.',

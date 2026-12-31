@@ -18,6 +18,7 @@
 	import { Badge, Button, Checkbox, Dialog, ErrorPanel, Ltr, PageHeader, Select, Skeleton, TextField, toasts } from '$lib/components';
 	import { problemMessage } from '$lib/messages';
 	import { COLLEAGUES as T } from '$lib/messages/colleagues';
+	import { phrase } from '$lib/phrase';
 
 	/** The dashboard's users: add, hand over the one-time link, choose the role, switch off and on. */
 	const roleIds = ['secretary', 'orders', 'writer', OWNER_ROLE];
@@ -251,7 +252,7 @@
 	{/snippet}
 </Dialog>
 
-<Dialog bind:open={offOpen} title={T.offTitle(leaving?.username ?? '')} description={T.offText}>
+<Dialog bind:open={offOpen} title={phrase(T.offTitle, { name: leaving?.username ?? '' })} description={T.offText}>
 	{#if alerts && leaving}
 		<section class="alerts" data-testid="alerts">
 			<h3>{T.alertsTitle}</h3>
@@ -260,10 +261,10 @@
 			{:else}
 				<ul>
 					{#if alerts.sms_phone}
-						<li>{T.alertsSms} <Ltr text={alerts.sms_phone} /> {#if alerts.theirs_sms}<strong>{T.theirs(leaving.username)}</strong>{/if}</li>
+						<li>{T.alertsSms} <Ltr text={alerts.sms_phone} /> {#if alerts.theirs_sms}<strong>{phrase(T.theirs, { name: leaving.username })}</strong>{/if}</li>
 					{/if}
 					{#if alerts.bale}
-						<li>{T.alertsBale} {#if alerts.theirs_bale}<strong>{T.theirs(leaving.username)}</strong>{/if}</li>
+						<li>{T.alertsBale} {#if alerts.theirs_bale}<strong>{phrase(T.theirs, { name: leaving.username })}</strong>{/if}</li>
 					{/if}
 				</ul>
 			{/if}

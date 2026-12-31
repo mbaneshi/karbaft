@@ -13,6 +13,7 @@ vi.mock('$lib/api/auth', async (orig) => {
 import * as auth from '$lib/api/auth';
 import * as api from '$lib/api/colleagues';
 import { COLLEAGUES as T } from '$lib/messages/colleagues';
+import { phrase } from '$lib/phrase';
 import Page from './+page.svelte';
 
 const person = (id: string, role: string, active = true) => ({ id, username: id, phone: null, role, active });
@@ -49,7 +50,7 @@ describe('colleagues', () => {
 		await fireEvent.click(await screen.findByRole('button', { name: T.switchOff }));
 		const alerts = await screen.findByTestId('alerts');
 		expect(alerts.textContent).toContain('09121234567');
-		expect(alerts.textContent).toContain(T.theirs('monshi'));
+		expect(alerts.textContent).toContain(phrase(T.theirs, { name: 'monshi' }));
 		await fireEvent.click(screen.getByRole('button', { name: T.offConfirm }));
 		await waitFor(() => expect(api.switchOff).toHaveBeenCalledWith('monshi', null));
 	});

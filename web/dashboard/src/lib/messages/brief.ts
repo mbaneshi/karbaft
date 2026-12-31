@@ -10,14 +10,14 @@ export const BRIEF = bilingual(
 		proposal: 'یک پیشنهاد برای شما',
 		to: { sms: 'پیامک به', bale: 'بله به' },
 		why: {
-			lead: (days: string) => `${days} روز است بی‌پاسخ مانده`,
+			lead: '{days} روز است بی‌پاسخ مانده',
 			tomorrow: 'فرداست و هنوز تأیید نشده',
 			today: 'امروز است و هنوز تأیید نشده',
 			offer: 'پیشنهاد قیمت را باز کرده و جواب نداده'
 		},
 		approveBooking: 'نوبت را تأیید کن',
 		edit: 'دیدن در صندوق',
-		others: (n: string) => `و ${n} مورد دیگر در صندوق تأیید`,
+		others: 'و {n} مورد دیگر در صندوق تأیید',
 		done: { sent: 'در صف ارسال قرار گرفت', set_aside: 'کنار گذاشته شد' }
 	},
 	EN_BRIEF,
