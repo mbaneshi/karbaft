@@ -414,12 +414,10 @@ impl ModuleRegistry {
                     table.attach(&mut builder.entities)?;
                 }
             }
-            if !builder.settings.is_empty() {
-                bail!(
-                    "module {} declares a settings group: module settings are not supported \
-                     until the settings API enforces module enablement",
-                    manifest.id
-                );
+            for s in &builder.settings {
+                let (id, g) = (manifest.id.as_str(), s.group);
+                let ok = crate::site_facts::group_is_of(id, g);
+                ensure!(ok, "{id}: settings group {g} is not named for its module");
             }
             for b in take(&mut builder.blocks) {
                 crate::site::blocks::register_module_block(&manifest.id, b)?;
@@ -594,6 +592,8 @@ impl ModuleRegistry {
             let mut settings = Vec::new();
             for s in builder.settings {
                 (s.register)(settings_registry);
+                let (cache, id) = (cache.clone(), manifest.id.clone());
+                settings_registry.owned(move || on(&cache, &id));
                 settings.push(s.info);
             }
 
