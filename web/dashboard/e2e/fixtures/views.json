@@ -1884,7 +1884,7 @@
       "kind": "view",
       "label": "نمای رکورد",
       "reads": {
-        "source": "records"
+        "source": "entities.row"
       },
       "region": "dashboard",
       "schema": {
