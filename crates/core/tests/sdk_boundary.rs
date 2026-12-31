@@ -47,6 +47,8 @@ fn modules_use_only_the_sdk() {
     let modules = Path::new(env!("CARGO_MANIFEST_DIR")).join("../modules");
     let mut files = Vec::new();
     rust_files(&modules, &mut files);
+    // A shared program sees the kernel as a module does.
+    rust_files(&modules.join("../public"), &mut files);
     // `all` is the binary's module list, not a module: it only names them.
     files.retain(|f| !f.starts_with(modules.join("all")));
     assert!(

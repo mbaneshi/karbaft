@@ -1,4 +1,4 @@
-//! `/robots.txt` and `/sitemap.xml`: how search engines find the public
+//! `/sitemap.xml` and `/rss.xml`: how search engines find the public
 //! site. Only published content is listed; URLs are absolute, from the
 //! configured `base_url`. This file asks for what it needs by value; the
 //! handlers that read it from the running site are in `crate::app`.
@@ -8,17 +8,10 @@ use axum::{
     response::{IntoResponse, Response},
 };
 use chrono::{DateTime, FixedOffset, NaiveDate, NaiveDateTime, NaiveTime, Utc};
+use karb_public::url;
 use sqlx::SqlitePool;
 use std::fmt::Write;
 use url::Url;
-
-pub(crate) fn robots(base: &Url) -> Response {
-    let sitemap = url(base, "sitemap.xml");
-    let body = format!(
-        "User-agent: *\nAllow: /\nDisallow: /admin\nDisallow: /v1/\nDisallow: /f/\n\nSitemap: {sitemap}\n"
-    );
-    ([(header::CONTENT_TYPE, "text/plain; charset=utf-8")], body).into_response()
-}
 
 pub(crate) fn sitemap_xml(
     base: &Url,
@@ -70,7 +63,7 @@ pub(crate) async fn entries(
     .await?;
     for (slug, updated) in pages {
         let path = if slug == "home" { String::new() } else { slug };
-        out.push((url(base, &path), day(&updated)));
+        out.push((url(base.as_str(), &path), day(&updated)));
     }
     let translated: Vec<(String, String, String)> = sqlx::query_as(
         "SELECT t.lang, json_extract(p.data, '$.slug'), p.updated_at
@@ -88,7 +81,7 @@ pub(crate) async fn entries(
             } else {
                 format!("{lang}/{slug}")
             };
-            out.push((url(base, &path), day(&updated)));
+            out.push((url(base.as_str(), &path), day(&updated)));
         }
     }
     let posts: Vec<(String, String)> = sqlx::query_as(
@@ -100,10 +93,10 @@ pub(crate) async fn entries(
     .fetch_all(pool)
     .await?;
     if let Some((_, newest)) = posts.first() {
-        out.push((url(base, "blog"), day(newest)));
+        out.push((url(base.as_str(), "blog"), day(newest)));
     }
     for (slug, updated) in posts {
-        out.push((url(base, &format!("blog/{slug}")), day(&updated)));
+        out.push((url(base.as_str(), &format!("blog/{slug}")), day(&updated)));
     }
     // Posts and the blog index in each ready second language.
     let translated_posts: Vec<(String, String, String)> = sqlx::query_as(
@@ -128,22 +121,19 @@ pub(crate) async fn entries(
             continue;
         }
         if !blogs_seen.contains(&lang) {
-            out.push((url(base, &format!("{lang}/blog")), day(&updated)));
+            out.push((url(base.as_str(), &format!("{lang}/blog")), day(&updated)));
             blogs_seen.push(lang.clone());
         }
-        out.push((url(base, &format!("{lang}/blog/{slug}")), day(&updated)));
+        out.push((
+            url(base.as_str(), &format!("{lang}/blog/{slug}")),
+            day(&updated),
+        ));
     }
     for (path, lastmod) in listed {
         let path = path.trim_start_matches('/');
-        out.push((url(base, path), day(&lastmod)));
+        out.push((url(base.as_str(), path), day(&lastmod)));
     }
     Ok(out)
-}
-
-pub(crate) fn url(base: &Url, path: &str) -> String {
-    let folder = format!("{}/", base.as_str().trim_end_matches('/'));
-    let joined = Url::parse(&folder).and_then(|folder| folder.join(path));
-    joined.map_or_else(|_| format!("{folder}{path}"), String::from)
 }
 
 /// `YYYY-MM-DD` from a stored timestamp (W3C date, enough for crawlers).

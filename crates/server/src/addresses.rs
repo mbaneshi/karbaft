@@ -139,6 +139,7 @@ async fn serve(state: AppState, module: &str, at: &Declared, parts: &mut Parts) 
     let params = params.iter().map(|(k, v)| (k.to_owned(), v.to_owned()));
     request.params = params.collect();
     request.head = parts.method == Method::HEAD;
+    request.address = state.config.base_url.to_string();
     // Asked only for an address that writes: it alone would note something.
     let writes = !at.writes_on_get().is_empty();
     request.forms_closed = writes && crate::sample_site::forms_closed(&state).await;
@@ -191,6 +192,10 @@ async fn serve(state: AppState, module: &str, at: &Declared, parts: &mut Parts) 
             res
         }
         Ok(Answer::Text { content_type, body }) => match text_type(content_type) {
+            // The site's own words to everyone, as they always went out.
+            Some(sent_as) if at.who == Who::Anyone => {
+                ([(header::CONTENT_TYPE, sent_as)], body).into_response()
+            }
             Some(sent_as) => inert(at, sent_as, body),
             None => server_error(&state, what, &"is not a type of text the kernel sends"),
         },

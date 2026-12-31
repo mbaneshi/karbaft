@@ -153,10 +153,13 @@ async fn visitors_writing_on_a_get_and_leaving_the_site_are_listed() {
         })
         .collect();
     assert_eq!(visitors, [("/d/{tag}", "crm:demo_open")]);
-    // Anyone's addresses are the pages, which `h0_safety` lists one by one.
+    // Anyone's addresses are the pages, which `h0_safety` lists one by one,
+    // and these texts of the shared program for the public side.
     let anyone = all.iter().filter(|(_, a)| a.who == Who::Anyone);
-    assert!(anyone.clone().all(|(_, a)| a.page.is_some()));
-    assert_eq!(anyone.count(), t.state.modules.public_pages().len());
+    let (pages, texts): (Vec<_>, Vec<_>) = anyone.partition(|(_, a)| a.page.is_some());
+    assert_eq!(pages.len(), t.state.modules.public_pages().len());
+    let texts: Vec<_> = texts.iter().map(|(owner, a)| (*owner, a.path)).collect();
+    assert_eq!(texts, [("public", "/robots.txt")]);
     let writes: Vec<(&str, &[&str])> = all
         .iter()
         .filter(|(_, a)| !a.writes_on_get().is_empty())

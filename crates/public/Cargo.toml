@@ -1,0 +1,13 @@
+[package]
+name = "karb-public"
+edition.workspace = true
+license.workspace = true
+version.workspace = true
+authors.workspace = true
+
+[dependencies]
+karb-core = { path = "../core" }
+url = "2.5.9"
+
+[lints.rust]
+unsafe_code = "forbid"

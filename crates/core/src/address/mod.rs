@@ -103,6 +103,7 @@ impl Declared {
             head: false,
             user_agent: user_agent.to_owned(),
             forms_closed: false,
+            address: String::new(),
             ctx,
             commands,
             writes: (self.who != Who::Anyone).then_some(self.writes_on_get),
@@ -135,6 +136,8 @@ pub struct Request {
     /// public page: its view writes nothing and its send is closed on its
     /// own path.
     pub forms_closed: bool,
+    /// The site's own full address.
+    pub address: String,
 }
 
 impl Request {

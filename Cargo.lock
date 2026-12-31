@@ -2410,6 +2410,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "karb-public"
+version = "0.1.0"
+dependencies = [
+ "karb-core",
+ "url",
+]
+
+[[package]]
 name = "karb-server"
 version = "0.1.0"
 dependencies = [
@@ -2450,6 +2458,7 @@ dependencies = [
  "karb-provider-stripe",
  "karb-provider-zarinpal",
  "karb-provider-zibal",
+ "karb-public",
  "lopdf",
  "mime_guess",
  "minijinja",

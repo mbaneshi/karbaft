@@ -1015,6 +1015,7 @@ async fn build_parts(
     // The ones that are their commands alone, sorted by path.
     let built_in: Vec<Box<dyn Module>> = vec![
         Box::new(SiteModule),
+        Box::new(karb_public::Public),
         Box::new(events),
         part!("colleagues", crate::colleagues::register),
         part!("hooks", crate::hooks::register),
@@ -1272,10 +1273,6 @@ async fn build_parts(
 
 /// What search engines read (`crate::seo`): these handlers take from the
 /// running site what each answer needs.
-pub(crate) async fn robots(State(state): State<AppState>) -> Response {
-    seo::robots(&state.config.base_url)
-}
-
 pub(crate) async fn sitemap(State(state): State<AppState>) -> Response {
     // A sample site offers nothing to index.
     let listed = if state.renderer.is_sample() {
