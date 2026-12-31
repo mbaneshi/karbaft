@@ -1,7 +1,7 @@
 //! Tasks for a business: what to do, by when, who does it, and the one thing
 //! it is about (a request, a booking). A task is made by hand (the record's own
-//! `work_task.*` commands) or by a rule, which the server runs because a rule
-//! reads another module's records (ADR 0022) and this module may not.
+//! `work_task.*` commands) or by a rule. The rules run in the server for now;
+//! what they need of another module they ask by name, as this one.
 //!
 //! A task's text may name a person, so it is personal data: it is never written
 //! to the event log, and it is kept for [`RETENTION_DAYS`].

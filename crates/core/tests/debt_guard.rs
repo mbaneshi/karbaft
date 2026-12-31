@@ -73,7 +73,7 @@ const WAYS_TO_REGISTER: usize = 19;
 /// table, a typed call (`karb_module_*`), or its id written as a string. One
 /// sum, each line once, so a tie that only changes its kind is no progress.
 /// By this definition: v0.18.35 / dev b812767b8 / bundle 08924f46 = 166 / 160 / 151.
-const SERVER_TO_MODULE_LINES: usize = 104;
+const SERVER_TO_MODULE_LINES: usize = 100;
 
 /// The six numbers that say whether a module stands alone (the table is printed
 /// by `the_six_numbers`). Most are read from the source here; the last changes
@@ -1154,15 +1154,21 @@ fn types_on_the_old_creation_hook_may_only_fall() {
 /// new line is a decision of its owner: the field may be somebody's name or
 /// number, and every asker may show it to its own readers.
 const NAMED_READS: &str = "
+appointments.unconfirmed day: bookings
 journeys asks licenses.catalogue
 journeys asks licenses.finder
 journeys asks licenses.one
+leads.new_since requests: id
+leads.one request: is_new
 licenses.catalogue catalogue: filled
 licenses.finder licenses: id title issuer sector_name
 licenses.finder page: q sector filtered total page pages prev_href next_href
 licenses.finder sectors: slug name count
 licenses.one items: kind seq label description amount
 licenses.one licence: id title sector issuer source_url retrieved_at
+work asks appointments.unconfirmed
+work asks leads.new_since
+work asks leads.one
 ";
 
 /// The given fields that are about a person. None yet; one that comes is

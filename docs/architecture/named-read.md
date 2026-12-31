@@ -50,6 +50,12 @@ Once `licenses` is locked it gets no answer. For an asker without `reads`, off i
 **Not done, small:** in a build with `journeys` and without `licenses`, `journeys` says nothing is missing, so with a price it could be sold and
 show nothing. No such build exists. Blocks, sources and sitemaps begin a read that cannot ask; they get an error, not an empty answer.
 
+## The second user: the task rules
+
+`work` asks `leads.new_since`, `leads.one` and `appointments.unconfirmed`. Its rules still run in the server, which asks **as** `work`
+(`ModuleRegistry::read("work", pool)`), so the lines move with the row unchanged. Given: ids, yes/no and one number; nothing of a person.
+`work` does not `read` the two in its manifest: while one is off, its rule rests, neither making tasks nor closing them.
+
 ## The next users (a list, nothing begun)
 
 1. `proactive` asks `leads` for the unanswered requests, once it gets its `Db` from the builder (piece 3): lines of the server naming a module fall.

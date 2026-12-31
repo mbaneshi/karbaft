@@ -138,6 +138,37 @@ async fn one_task_per_request_and_one_a_day_for_bookings_closed_with_the_thing()
     assert_eq!(states, ["done", "done"]);
 }
 
+/// A rule whose module is switched off does nothing: it makes no task, and it
+/// closes none, as if everything were answered. The other rule goes on.
+#[tokio::test]
+async fn a_rule_rests_while_its_module_is_off() {
+    let dir = tempfile::tempdir().unwrap();
+    let state = site(dir.path()).await;
+    switch_on(&state).await;
+    let provider = json!({"name": "دکتر"});
+    row(&state, "appointments_provider", "p1", provider).await;
+    lead(&state, "l1", "new").await;
+    booking(&state, "b1", "booked").await;
+    run(&state, "work.rules", json!({})).await;
+    let both = tasks(&state).await;
+    assert_eq!(both.len(), 2);
+
+    let switch = |module: &str, on: bool| json!({"module": module, "enabled": on});
+    for module in ["leads", "appointments"] {
+        run(&state, "modules.set_enabled", switch(module, false)).await;
+    }
+    lead(&state, "l1", "contacted").await;
+    lead(&state, "l2", "new").await;
+    booking(&state, "b1", "confirmed").await;
+    assert_eq!(run(&state, "work.rules", json!({})).await["changed"], 0);
+    assert_eq!(tasks(&state).await, both);
+
+    run(&state, "modules.set_enabled", switch("leads", true)).await;
+    assert_eq!(run(&state, "work.rules", json!({})).await["changed"], 2);
+    let states: Vec<String> = tasks(&state).await.into_iter().map(|(_, s)| s).collect();
+    assert_eq!(states, ["done", "open", "open"]);
+}
+
 #[tokio::test]
 async fn the_morning_brief_counts_tasks_and_names_nobody() {
     let dir = tempfile::tempdir().unwrap();

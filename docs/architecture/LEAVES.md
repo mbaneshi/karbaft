@@ -28,10 +28,10 @@ The numbers below are the starting numbers, counted on `dev` `67052936f`: the fi
 
 | Row | Where it goes | Lines | Doors | Calls |
 |---|---|---|---|---|
-| Booking | the `appointments` module | 1,684 | 26 | 15 |
+| Booking | the `appointments` module | 1,669 | 26 | 14 |
 | Shop | the `shop` module | 0 | 0 | 0 |
 | Content plan | the `content` module | 0 | 0 | 0 |
-| Tasks and colleagues' work | the `work` module | 244 | 6 | 3 |
+| Tasks and colleagues' work | the `work` module | 257 | 5 | 3 |
 | Studio | the `studio` module | 619 | 17 | 0 |
 | Keys and MCP | the `mcp` module | 1,453 | 16 | 5 |
 | Search engines | the `seo` module | 397 | 1 | 10 |
@@ -59,7 +59,7 @@ Proposed by F and 5. Each move still needs the founder's own yes.
 2. **Shop.** Done: its two setup steps are said through `Readiness::owner_steps`, and the delivery check reads every record type marked `x-sample-text`.
 3. P1 (as `NOW.md` on the branch `supervisor` names it), then the buyer's limits in `action.rs` and `forms.rs`. They are the shop's, but stand in the row "Page builder and look" because the files do. The shop's file does not wait for them.
 4. **Offers, tasks, search engines.** The calls agree with this order: 2, 3 and 5. Two things to know first:
-   - Tasks uses a closed door into booking (`booking_facts.rs: unconfirmed_bookings`), so booking has to answer that question through a door before tasks can leave.
+   - Tasks asks leads and booking by name since 31 December (`named-read.md`). It still waits for its own settings and for a word on drafts that wait (`proposal`).
    - Offers and search engines use the server's own web parts (`AppState`, `server_error`), which no module may use today.
 5. **Booking**, after P1: 23 doors and 18 calls.
 
