@@ -13,6 +13,19 @@
 
 **What my own scenario did wrong first.** One run said that lines differ: the made-up gateway, while silent, used up a number at a moment left to chance; both programs had asked it equally often. Two runs then said 0, but with a mask that wrote a balance of 1,000,000 and of 2,000,000 alike, so they are not what the verdict rests on. It rests on the run after that was mended.
 
+## The next head, `ad3676332`: nothing is verified until something can grant it
+
+**THE SAME where everything is attached:** against `fae2d36d7` again 488 requests, 2,782 lines, **0 differ** (new program `f4335390e5276eaf9ad31e4e6838794b89ef0b68dba19fb6f38849a13f410601`). **And RIGHT where something is not** (`unattached.py`, 08:28 UTC):
+
+| Left out | At the callbacks (two, or eight at once) and at the minute's pass | Attached again |
+|---|---|---|
+| what a purchase grants | `pending`; the gateway is never asked to verify, only looked at by the pass; the paid purchase stays open, nothing is granted, no new one begins (503) | settled once, granted once; the second callback and eight at once add nothing |
+| the wallet | the same for a charge | credited once |
+
+Not paid and cancelled ones expire at the pass meanwhile; another amount and another order are refused once it is attached. The kind that is still attached goes on as ever. **The rule is seen to fail on the head before:** with `599a834e7` the gateway was asked to verify, by the callback and by the pass, though nothing could be granted.
+
+A site of karb always attaches both. So both programs carry one local change (`detach.py`, never pushed) by which one can be left out: `599a834e7` with it is `beceb6b7…`, `ad3676332` with it `9d20e053…`.
+
 ## What is asked
 
 A wallet's charge and a plan's purchase, each time both; the gateway is a stand-in on the same machine that speaks as Zibal does. No key, no address outside, no money, all data invented.
@@ -39,7 +52,7 @@ A wallet's charge and a plan's purchase, each time both; the gateway is a stand-
 
 ## Not asked
 
-ZarinPal · the real gateway · a program stopped in the middle of a settlement · a site with no gateway · nothing attached: only the server attaches and it always does, so it cannot be asked from outside; the change brings its own case in `crates/core/tests/plans.rs` (refused, a paid one stays open, granted once something is attached) · a purchase paid at the very end of a plan.
+ZarinPal · the real gateway · a program stopped in the middle of a settlement · a site with no gateway · a payment left open for days with nothing attached, until the gateway gives the money back by itself · a purchase paid at the very end of a plan.
 
 ## Again
 
@@ -48,4 +61,4 @@ scripts/by-use <old> <new> --config=docs/operations/by-use/pay/site.toml --featu
     --dashboard=none -- python3 docs/operations/by-use/pay/pay.py
 ```
 
-About three minutes, most of it waiting for the pass that runs each minute.
+For `unattached.py`, first `detach.py <checkout>` and a local commit on each side; then the same call with it in place of `pay.py`. About three minutes each, most of it waiting for the pass that runs each minute.

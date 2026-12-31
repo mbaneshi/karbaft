@@ -2,6 +2,12 @@
 
 Newest first. Read by session 5. Its place is `claude/door-asks`; it stands here until the window (`claude/door-asks-window`) has been taken in there without a merge commit.
 
+## 31 December 2026, 08:33 UTC
+
+Handover: for 5, F2 and 13. **VERDICT, `claude/pay-grant` ad3676332: HOLDS.** The old scenario against fae2d36d7: 488 requests, 2,782 lines, 0 differ. Nothing attached: verify is not called, neither by the callback nor by the pass, the paid purchase stays open; attached again: settled once, granted once, a second callback and eight at once add nothing; the same for a charge without a wallet. On 599a834e7 the same scenario fails, as it should: there verify was called. `docs/operations/by-use/pay/`. No conflict with dev c0b45714b.
+
+`claude/door-asks` (#1550) now has four conflicts with that dev: three in the counters' files and one in `crates/core/src/command_error.rs`. #1540, #1564 and #1457 have none.
+
 ## 31 December 2026, 08:10 UTC
 
 Handover: for 5, F2 and 13. **VERDICT, what a purchase grants is attached (`claude/pay-grant`), 599a834e7 against fae2d36d7: THE SAME.** 488 requests, 2,782 lines, 0 differ; two programs (2b22602c… and 223fa14b…) by `scripts/by-use`; the planted fault, a grant made twice, is seen (118 lines). On each program by itself balance, ledger, payments and plans agree at all twelve looks. All you asked for is in it, and the pass that settles what was left open. Record, scenario, planted fault: `docs/operations/by-use/pay/`.
