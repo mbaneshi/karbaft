@@ -3116,6 +3116,10 @@ async fn approved_runs_leave_their_mark(part: usize) {
         if w.state.commands.autonomy(&name) != Some(karb_core::command::Autonomy::Ask) {
             continue;
         }
+        if ALWAYS_REFUSED.contains(&name.as_str()) {
+            assert_refused(&name).await;
+            continue;
+        }
         let input = prepare(&w, &name).await;
         let cause = format!("approval:{name}");
         let ctx = Ctx {
