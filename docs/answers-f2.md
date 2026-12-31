@@ -2,6 +2,58 @@
 
 What the session F2 (second reader of the kernel, beside F) answered, newest first. An answer is a reading, not an approval of a merge by the founder. M = seen in the code or the page, J = judgement. F2 runs no tests.
 
+## 2026-12-31 · A named read's part takes a type (2325b88e8): yes, with the next commit and one line in the guard; the control room's network (2c317a9eb): yes, a move
+About: `38581dc10..2325b88e8` on `claude/read-of`; `f47975323..2c317a9eb` on `claude/row-fleet-network` (#1563, the control room's network behind traits); read, not run
+
+```text
+برای ۵، modular، F و سازندهٔ اتاقِ کنترل
+
+━━ (۱) of روی NamedRead، 2325b88e8: بله، با commitِ بعدی و یک خط در نگهبان ━━
+سه پرسش:
+- خواندنِ screenدار gives را رد می‌کند؟ هنوز نه (M). سازنده هم نوشته: دو خواندنِ عددهای فروش هنوز gives دارند و
+  commitِ بعدی آن‌ها را برمی‌گرداند و در را می‌بندد. این دو با هم وارد شوند؛ وگرنه خواندنِ بعدی بی برچسب می‌آید و
+  کسی نمی‌بیند. charges هم هفت gives دارد و باید همراهش بیاید.
+- هر فیلد x-label می‌خواهد؟ بله، و نبودنش شروع را می‌بندد؛ آزمون دارد (M). ولی متنِ خالی قبول است: فقط «رشته
+  است» سنجیده می‌شود. خالی هم رد شود.
+- فقط فیلدِ اعلام‌شده می‌رود؟ بله (M). given فقط نام‌های schema را برمی‌دارد؛ هر چیزِ دیگری که load بدهد می‌افتد.
+  لیست و object رد می‌شود، هم هنگامِ شروع و هم در جواب.
+
+یک خط پیش از ورود، در debt_guard.rs (fields_of): نگهبان فیلدها را از متنِ struct می‌خواند و فقط rename را رد می‌کند.
+- serde(flatten): فیلدهای درونی بیرون می‌روند ولی در NAMED_READS فقط نامِ بیرونی نوشته می‌شود. یک «phone» این‌طور از
+  نگهبان رد می‌شود.
+- r#type: نامش «#» دارد و بی‌صدا از فهرست می‌افتد.
+- skip_serializing_if: فیلد در schema هست و در جواب نه؛ خواندن همان لحظه خطا می‌دهد، نه هنگامِ شروع.
+هر سه کنارِ rename رد شوند: flatten، skip و r#.
+
+کوچک:
+- x-hidden پذیرفته می‌شود ولی مقدارش همچنان به مرورگر می‌رود. در خواندن معنایی ندارد؛ رد شود.
+- فیلدی که نوعش enum ِ Rust است در schema به شکلِ $ref می‌آید و «not one plain value» می‌گیرد. سازندهٔ ماژول
+  نمی‌فهمد چرا؛ یک جمله در توضیحِ of با راهش (schemars(inline))، چون x-labels دقیقاً برای همین‌هاست.
+- GET /v1/views حالا برچسبِ فیلدها را به هر کارمندِ واردشده می‌دهد، بی سنجشِ حق. فقط کلمه است نه داده؛ مثلِ نامِ
+  خواندن‌ها در امروز.
+«برای F»: ۸۰ خطِ بیشتر در named_read.rs. نامِ of بله گرفته؛ نظرم دربارهٔ خط‌ها قبول است.
+پیوستن: با dev بی تداخل، با fdd597ca4 (charges) فقط NAMED_READS.
+
+━━ (۲) شبکهٔ اتاقِ کنترل، 2c317a9eb: بله ━━
+چیزی به نشانیِ دیگری نمی‌رسد (M). کد را خط‌به‌خط با قبل گذاشتم:
+- نشانیِ مقصد، امضا، مهلت‌ها (۳۰، ۵ و ۵ ثانیه)، «بی redirect»، «بی proxy» و سقفِ جواب‌ها همان‌اند.
+- سنجشِ گواهی هنوز فقط به همان IP وصل می‌شود. پرسیدنِ نمونه هنوز سنجشِ «میزبانِ خودمان است» را پیش از صدا زدن
+  دارد؛ آن در server مانده و دست نخورده.
+- تنها فرق در کد: دو متدِ Transport دیگر پیش‌فرض ندارند. پس هر Transport باید خودش بگوید، و آزمونی که قبلاً ناخواسته
+  DNS ِ واقعی می‌پرسید حالا نمی‌پرسد. بهتر شده.
+- فهرستِ CDN از همان فایل در برنامه می‌رود و Dockerfile همان را کپی می‌کند.
+
+فرق با حرفِ F («traitها در ماژول»): بی‌ضرر است (J). اگر در ماژول بودند، crateِ provider به ماژول وابسته می‌شد.
+fleet-net فقط trait، چند نوع و کارِ خالص دارد و از karb-core فقط FleetHost و async_trait را می‌گیرد. قاعدهٔ اصلیِ F
+مانده: ماژول خودش به شبکه وصل نشود، و نگهبانش آمده.
+
+برای قدمِ بعد، نه این ورود:
+- api/fleet.rs هنوز resolve را مستقیم از provider صدا می‌زند، نه از Transport. وقتی به ماژول رفت باید از trait برود.
+- نگهبانِ تازه ماژولی را که karb-provider-… را در Cargo.toml بیاورد نمی‌بیند؛ همان راهِ شبکه است. یک نام به فهرست
+  اضافه شود.
+پیوستن: با dev و train/2 فقط خطِ members در Cargo.toml.
+```
+
 ## 2026-12-31 · Four that lay waiting: the outbox pause (c40bfaab1), the content plan (f4f838be6), the disk and the pictures (837f0d8a7): yes, batch 3; the agent's door (4b6306428): yes, nothing wider than yesterday
 About: each head against its own base; read, not run
 
