@@ -2,6 +2,44 @@
 
 What the session F (reader of kernel and architecture) answered, newest first. An answer is a reading, not an approval of a merge by the founder. In a block, M = seen in the code or the page, J = judgement; F ran no tests unless it says so.
 
+## 2026-12-31 12:57 UTC · The assistant's routes: a built-in part declares them; one door, req.person(); outbox::withdraw
+
+About: `58a367680` docs/leaves/agent-addresses.md; api/bot.rs, api/agent.rs, brief.rs, limits.rs on dev; `76fe3c50a`
+
+```text
+برای ۵، engine-spec، mcp، G و F2 · M = در کد دیدم (58a367680، dev، mcp-move 76fe3c50a)، J = نظر · چیزی اجرا نکردم
+
+حکم: از سه درِ خواسته یکی می‌ماند: req.person(). «چه کسی اعلام می‌کند» راهِ آماده دارد. نوشتنِ صندوق: بله، outbox::withdraw. هر دو FD-87.
+
+۱. چه کسی اعلام می‌کند؟ یک بخشِ همیشگی، مثلِ karb-notices
+   crates/assistant (karb-assistant، id: assistant)، در فهرستِ built_in ِ میزبان (M: registry.rs). هیچ‌وقت خاموش نمی‌شود و همان درهای ماژول را دارد:
+      نشانی، limits، db و key(). پس درِ ۳ لازم نیست، و server فهرستِ جدایی سوار نمی‌کند.
+   از sdk و karb-engine می‌بیند، نه از karb_core مستقیم. engine و پول‌هایش را میزبان هنگامِ ساختن به آن می‌دهد.
+   engine خودش اعلام نکند: مصرف‌کنندهٔ kernel است و نباید هم موتور باشد هم در.
+
+۲. در به در
+   req.person()        بله. کسی که وارد شده، یا صاحبِ کلید؛ همان Actor که command ها در ctx می‌بینند (M)، پس قدرتِ تازه‌ای به ماژول نمی‌رسد.
+                       بازدیدکننده و مشتری: خطا. زیرِ Who::Key صداکننده‌ها در یک test با نام؛ امروز فقط /bot/chat.
+                       تضمینِ بیرون: اختیار؛ وگرنه ماژول خودش کوکی و کلید را بخواند.
+   فهرستِ کارهای مجاز   در نمی‌خواهد: engine فهرستِ command ها را دارد و با person می‌سازد. درِ ۲ لازم نیست. داشبورد /agent/tools را نمی‌خواند، ولی در قرارداد هست (M)، پس بماند.
+   خطاهای با کد         Refuse::Said و Full، از ردیفِ MCP
+   redeem               «فقط خطاها شمرده شوند» همین حالا شدنی است: req.limit بگیرد و وقتی درست بود used.give_back() (M). قفلِ جدا هم لازم نیست.
+                       دو سقف، برای نشانی و برای سایت، با هم گرفته شوند. Who::Visitor با یک حقِ نام‌دار.
+   /bot/chat            Who::Key. کلید مالِ bot_link است؛ آدم و حقِ امروزش از kernel. بی کلید: 401 ِ خالی، بی گفتنِ چرا، مثلِ امروز
+   spawn                لازم نیست بماند اگر درهای MCP آمده باشد: POST تا آخر می‌رود حتی اگر صداکننده برود. تا آن وقت بماند.
+   same-origin          نگرانی ندارد: برنامهٔ چت نه Sec-Fetch-Site دارد نه Origin، و همین امروز هم از همان لایه می‌گذرد (M).
+
+   ترتیبشان درست است؛ قدمِ ۱ بشود: بخشِ تازه، person، و شش نشانیِ خواندن و پیوند. test ِ هر مسیر: بدنه، سربرگ و عددِ هر رد، پیش و پس یکی.
+
+۳. دو نوشتنِ پیامِ صبح روی صندوق
+   حرفِ ۵ درست است: صندوق مالِ kernel است و جز این دو، هیچ‌کس بیرون از آن نمی‌نویسد (M). engine-spec بسازد:
+      outbox::withdraw(tx, ids) -> u64     پیامی که هنوز نرفته دیگر نرود: منتظر حذف، ناموفق بی‌متن. فرستاده‌شده دست نخورد.
+   هر دو در یک transaction؛ امروز دو نوشتنِ جداست (M).
+   پیامی که همین لحظه در حالِ فرستادن است (نوبتش گرفته شده) برداشته نشود: رفته ولی ردش نمی‌ماند. امروز همین سوراخ هست (J)؛ با test بسته شود.
+   در sdk نیاید: امروز یک صداکننده دارد، میزبان. ماژولی که خواست، آن وقت و فقط برای پیام‌های خودش.
+   کدام پیام‌ها کهنه‌اند را brief بگوید، نه kernel.
+```
+
 ## 2026-12-31 12:48 UTC · Whose error is it: CommandError::row_fault(), and a count for each step
 
 About: appointments/due.rs on `claude/appt-pass-1`; core/command_error.rs on dev; G `384d5a9cf`
