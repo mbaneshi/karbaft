@@ -84,7 +84,7 @@ describe('one catalogue for the public site and the dashboard (U10)', () => {
 	const defs = served.views as unknown as ViewDefinition[];
 
 	it('every view definition has one catalog entry and a renderer', () => {
-		expect(defs.length).toBe(31);
+		expect(defs.length).toBe(34);
 		for (const v of defs) {
 			const entries = CATALOG.filter((e) => e.definition === v.type);
 			expect(entries.length, v.type).toBe(1);

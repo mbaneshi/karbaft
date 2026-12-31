@@ -63,7 +63,7 @@ The numbers below are the starting numbers, counted on `dev` `67052936f`: the fi
 | Stays: base, pure | `karb-base`, a library under the kernel; it left the kernel's row, not what we carry | 211 | – | – |
 | Stays: files | `karb-files`, the service behind the server's addresses; it went out of the kernel, writes only its four old tables, and is not counted as gone | 1,484 | – | – |
 | Stays: packs | `karb-packs`, a tool of the host that may see `karb-core` (F); it went out of the server | 5,592 | – | – |
-| Dashboard views | part of Dashboard shell; `karb-views`, a crate of its own; it still asks the kernel through names no module may use | 3,947 | 0 | 0 |
+| Dashboard views | part of Dashboard shell; `karb-views`, a crate of its own; it still asks the kernel through names no module may use | 4,046 | 0 | 0 |
 
 ## Order of the moves
 

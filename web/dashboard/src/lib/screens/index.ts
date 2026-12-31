@@ -54,10 +54,14 @@ import { CRM } from '../../routes/crm/messages';
 import crmPipeline from './crm-pipeline.json';
 import appointmentsDay from './appointments-day.json';
 import contentWeek from './content-week.json';
+import crmQueue from './crm-queue.json';
+import modulesList from './modules-list.json';
+import shopOrders from './shop-orders.json';
+import { MODULES } from '$lib/messages/modules';
 import { guideFor } from '$lib/messages/guides';
 import { ORDERS, SHOP } from '../../routes/shop/messages';
 
-export type ScreenName = 'bazdid-live' | 'bazdid-overview' | 'bazdid-sources' | 'daftar-table' | 'operator-home' | 'shop-categories' | 'shop-delivery' | 'shop-requests' | 'shop-request' | 'guide' | 'outbox' | 'translations' | 'daftar' | 'daftar-query' | 'crm-import' | 'charges-setup' | 'shop-category' | 'shop-delivery-method' | 'crm-pipeline' | 'appointments-day' | 'content-week';
+export type ScreenName = 'bazdid-live' | 'bazdid-overview' | 'bazdid-sources' | 'daftar-table' | 'operator-home' | 'shop-categories' | 'shop-delivery' | 'shop-requests' | 'shop-request' | 'guide' | 'outbox' | 'translations' | 'daftar' | 'daftar-query' | 'crm-import' | 'charges-setup' | 'shop-category' | 'shop-delivery-method' | 'crm-pipeline' | 'appointments-day' | 'content-week' | 'crm-queue' | 'modules-list' | 'shop-orders';
 
 export { localTree, TREE_KEY, TREE_SCREENS, useTree } from './switch';
 
@@ -140,6 +144,9 @@ export const SCREENS: Record<ScreenName, ScreenDocument> = {
 	'crm-pipeline': document(crmPipeline),
 	'appointments-day': document(appointmentsDay),
 	'content-week': document(contentWeek),
+	'crm-queue': document(worded(crmQueue, { CRM })),
+	'modules-list': document(worded(modulesList, { MODULES })),
+	'shop-orders': document(worded(shopOrders, { ORDERS, why: guideFor('/shop/orders')?.why })),
 	// In Portuguese the inbox's and the usage page's words stay English here, as this screen
 	// showed them before its document was one for every language: texts wait for the founder.
 	'operator-home': document(

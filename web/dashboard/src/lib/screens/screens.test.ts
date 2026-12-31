@@ -98,9 +98,9 @@ describe('screen documents', () => {
 	});
 
 	it('the switch is off for every screen on merge', () => {
-		expect(NAMES.length).toBe(21);
+		expect(NAMES.length).toBe(24);
 		expect(Object.keys(TREE_SCREENS).sort()).toEqual([...SWITCHED].sort());
-		expect(SWITCHED.length).toBe(17);
+		expect(SWITCHED.length).toBe(20);
 		for (const name of SWITCHED) {
 			expect(TREE_SCREENS[name], name).toBe(false);
 			expect(useTree(name), name).toBe(false);
@@ -191,7 +191,7 @@ describe('screen documents', () => {
 			// a document without words is the same in every language
 			expect(english.SCREENS['daftar-table']).toEqual(FILES['daftar-table.json']);
 			expect(english.SCREENS['operator-home']).toEqual(worded(FILES['operator-home.json'], homeWords('en')));
-			expect(Object.values(english.TREE_SCREENS)).toEqual(Array(17).fill(false));
+			expect(Object.values(english.TREE_SCREENS)).toEqual(Array(20).fill(false));
 		} finally {
 			localStorage.removeItem('karb.dashboard.lang');
 			vi.resetModules();

@@ -573,6 +573,42 @@
       "version": 1
     },
     {
+      "description": "The outreach approval queue: each draft with its check and its buttons, and the outreach settings. A whole piece: it reads and writes by itself and takes no option.",
+      "fixtures": [
+        {
+          "id": "sample",
+          "label": "نمونه",
+          "node": {
+            "id": "sample",
+            "props": {},
+            "type": "crm-queue"
+          }
+        }
+      ],
+      "group": "patterns",
+      "hint": "",
+      "icon": null,
+      "kind": "view",
+      "label": "صف تماس",
+      "region": "dashboard",
+      "schema": {
+        "additionalProperties": false,
+        "properties": {},
+        "type": "object"
+      },
+      "slots": [],
+      "type": "crm-queue",
+      "variants": [
+        {
+          "description": "",
+          "hint": "",
+          "id": "queue",
+          "label": "صف تماس"
+        }
+      ],
+      "version": 1
+    },
+    {
       "description": "The read-only query box of Daftar, for a person who holds the right: one question, its table and the number of the event that records it. A whole piece, its title included: it takes no option.",
       "fixtures": [
         {
@@ -2148,6 +2184,42 @@
       "version": 1
     },
     {
+      "description": "The site's parts as switches, with what a locked one costs. A whole piece: it reads and writes by itself and takes no option.",
+      "fixtures": [
+        {
+          "id": "sample",
+          "label": "نمونه",
+          "node": {
+            "id": "sample",
+            "props": {},
+            "type": "modules-list"
+          }
+        }
+      ],
+      "group": "patterns",
+      "hint": "",
+      "icon": null,
+      "kind": "view",
+      "label": "بخش‌های سایت",
+      "region": "dashboard",
+      "schema": {
+        "additionalProperties": false,
+        "properties": {},
+        "type": "object"
+      },
+      "slots": [],
+      "type": "modules-list",
+      "variants": [
+        {
+          "description": "",
+          "hint": "",
+          "id": "list",
+          "label": "بخش‌های سایت"
+        }
+      ],
+      "version": 1
+    },
+    {
       "description": "The messages that failed or did not arrive, one card each, with sending again while the text is kept. A whole piece: it reads and writes by itself and takes no option.",
       "fixtures": [
         {
@@ -2997,6 +3069,42 @@
           "hint": "",
           "id": "list",
           "label": "فهرست"
+        }
+      ],
+      "version": 1
+    },
+    {
+      "description": "The shop's orders, newest first, with the day's three questions as counted buttons, a search and the table. A whole piece: it reads by itself and takes no option.",
+      "fixtures": [
+        {
+          "id": "sample",
+          "label": "نمونه",
+          "node": {
+            "id": "sample",
+            "props": {},
+            "type": "shop-orders"
+          }
+        }
+      ],
+      "group": "patterns",
+      "hint": "",
+      "icon": null,
+      "kind": "view",
+      "label": "سفارش‌های فروشگاه",
+      "region": "dashboard",
+      "schema": {
+        "additionalProperties": false,
+        "properties": {},
+        "type": "object"
+      },
+      "slots": [],
+      "type": "shop-orders",
+      "variants": [
+        {
+          "description": "",
+          "hint": "",
+          "id": "orders",
+          "label": "سفارش‌های فروشگاه"
         }
       ],
       "version": 1

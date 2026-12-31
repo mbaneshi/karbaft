@@ -187,6 +187,29 @@ const FILLED: Record<string, string[]> = {
  * about the views, not about this list.
  */
 const NOT_REACHED: Record<string, Record<string, string>> = {
+	'shop-orders': {
+		list: 'a function: the piece asks the server by itself; the gallery hands it a sample',
+		waiting: 'a function: the piece asks the server by itself; the gallery hands it a sample',
+		shut: 'the page head’s: the piece says when it was refused'
+	},
+	'modules-list': {
+		reload: 'a function: the piece asks the server by itself; the gallery hands it a sample',
+		land: 'a function: the piece asks the server by itself; the gallery hands it a sample',
+		list: 'a function: the piece asks the server by itself; the gallery hands it a sample',
+		send: 'a function: the piece asks the server by itself; the gallery hands it a sample'
+	},
+	'crm-queue': {
+		info: 'a function: the piece asks the server by itself; the gallery hands it a sample',
+		list: 'a function: the piece asks the server by itself; the gallery hands it a sample',
+		who: 'a function: the piece asks the server by itself; the gallery hands it a sample',
+		check: 'a function: the piece asks the server by itself; the gallery hands it a sample',
+		reconcile: 'a function: the piece asks the server by itself; the gallery hands it a sample',
+		gone: 'a function: the piece asks the server by itself; the gallery hands it a sample',
+		accept: 'a function: the piece asks the server by itself; the gallery hands it a sample',
+		mark: 'a function: the piece asks the server by itself; the gallery hands it a sample',
+		refuse: 'a function: the piece asks the server by itself; the gallery hands it a sample',
+		store: 'a function: the piece asks the server by itself; the gallery hands it a sample'
+	},
 	'content-week': {
 		weekOf: 'a function: the piece asks the server by itself; the gallery hands it a sample',
 		siteOf: 'a function: the piece asks the server by itself; the gallery hands it a sample',
