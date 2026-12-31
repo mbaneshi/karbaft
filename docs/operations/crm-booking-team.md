@@ -71,6 +71,12 @@ By reading, on train/b2 `d9f7a3ec9`. **No query of crm or booking names another 
 
 ## Report
 
+**31 December, 06:35 UTC. A correction: one command DID get slower with the second piece, and it is in dev.** `crm.notice.clients`, the list of who would get a notice: 175 -> 209 ms with 500 paying clients of 5,000 deals, 35 -> 41 ms with 100 of 1,000. m1's earlier times came from the void comparison; "no command got slower" is withdrawn. Only the owner waits for it, when writing a notice. By the founder's rule it doesn't stay: m1 tries two questions in all instead of two for each client, and if that isn't as fast as before, the old SQL comes back in one copy. Filing a business got faster (112 -> 91 ms).
+
+- **m1's four void comparisons are done again**, each side in a folder and target of its own, hashes written: 0 differ (`claude/crm-writes-1` 5aab359f8, `docs/handover/crm-compared-again.md`), with a new scenario for the writes: 52,345 lines, 0 differ, 3 of 3 planted faults seen. The tests said to pass on the old code were run on it again: 268 and 273 passed.
+- **`browse.rs`, the visitor's page of times, stays SQL by name:** by `Find` 1.0 ms for 0.6 at 3 doctors, 3.7 for 1.2 at 80 (m2, `docs/operations/2026-12-31-booking-reads-left.md` on `claude/appt-reads-2` a23ea3d8f). Nothing is left in booking's reads that can go without F, G or the step on hooks.
+- m2 now runs crm's six reads of the fourth piece by use.
+
 **31 December, 06:35 UTC. The visitor's hold by use (G's condition 1 for the fourth piece): the same.** Old 55924c08f, new `claude/crm-booking-6` e9b875bdc; m1's program, run by the steward, with a target for each side:
 
 - 9,447 lines, 0 differ: the same key twice, two holds of one mobile, eight at once for one slot, one key and one mobile (40 rounds each), cancel links, approving, 16 fields taken away or spoiled, three walks of 700 steps
