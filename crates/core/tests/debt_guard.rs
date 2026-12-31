@@ -42,9 +42,9 @@ const MODULE_RAW_QUERIES: usize = 306;
 /// `MODULE_SQLITE_ONLY_QUERIES` leave these folders out; before that day there
 /// were none, so their older columns stand. A read that moves into a folder
 /// makes those fall and this rise: that is no gain by itself.
-const SQL_TEXTS_IN_THE_FOLDERS: usize = 5;
+const SQL_TEXTS_IN_THE_FOLDERS: usize = 7;
 /// The lines of those texts that only SQLite understands.
-const SQLITE_ONLY_LINES_IN_THE_FOLDERS: usize = 30;
+const SQLITE_ONLY_LINES_IN_THE_FOLDERS: usize = 36;
 /// Lines outside the kernel, tests apart, whose SQL writes (`INSERT`,
 /// `REPLACE`, `UPDATE x`, `DELETE FROM`). Every write is to go through the
 /// kernel, with its event, its stamp and its right: this number goes to 0.

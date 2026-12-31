@@ -15,7 +15,7 @@ impl WaitingCounts for Bookings {
 
     async fn counts(&self, day: &str) -> anyhow::Result<Vec<WaitingCount>> {
         let mut read = self.db.read().await?;
-        let count = crate::counts::day_screen_bookings(&mut read.records(), day).await?;
+        let count = crate::sql::counts::day_screen_bookings(&mut read, day).await?;
         Ok(vec![WaitingCount {
             count,
             late: 0,

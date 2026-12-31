@@ -53,13 +53,13 @@ mod with {
 
     /// The task rule's "waiting for confirmation" count. Not the same query as
     /// the brief's count of today's bookings (the appointments module's
-    /// `counts::day_screen_bookings`, other status list): do not join them.
+    /// `sql::counts::day_screen_bookings`, other status list): do not join them.
     pub async fn unconfirmed_bookings(
         (modules, pool): Asked<'_>,
         day: &str,
     ) -> Result<i64, CommandError> {
         let mut read = modules.read(ID, pool).await?;
-        karb_module_appointments::unconfirmed_bookings(&mut read.records(), day).await
+        karb_module_appointments::unconfirmed_bookings(&mut read, day).await
     }
 
     pub async fn booking_contact(
