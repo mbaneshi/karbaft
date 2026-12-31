@@ -357,7 +357,7 @@ fn only_the_bot_routes_read_authorization() {
         .map(|f| f.strip_prefix(&root).unwrap().display().to_string())
         .collect();
     readers.sort();
-    assert_eq!(readers, ["addresses.rs", "api/bot.rs", "api/keyed.rs"]);
+    assert_eq!(readers, ["addresses.rs", "api/bot.rs"]);
     // A module's address may read a header: which of the modules read this one.
     let modules = root.join("../../modules");
     let mut files = Vec::new();
@@ -371,24 +371,15 @@ fn only_the_bot_routes_read_authorization() {
         .map(|f| f.strip_prefix(&modules).unwrap().display().to_string())
         .collect();
     readers.sort();
-    assert_eq!(readers, ["mcp/src/door.rs"]);
+    assert_eq!(readers, ["mcp/src/door.rs", "mcp/src/http.rs"]);
 }
 
 /// Routes that answer the same with or without a session. A bot token must
 /// make no difference on them either.
 const PUBLIC: &[(&str, &str)] = &[
-    // The keyed API (#459), in a build with its feature: like the MCP door
-    // below, an access key is the credential and every failure is one bare
-    // 401; a 404 problem here, where the `mcp` module is off.
-    #[cfg(feature = "mcp")]
-    ("GET", "/v1/api/openapi.json"),
-    #[cfg(feature = "mcp")]
-    ("GET", "/v1/api/proposals/x"),
     // What the sign-in screen may offer, asked before sign-in: whether the
     // site can send a code. Nothing about any account.
     ("GET", "/v1/auth/methods"),
-    #[cfg(feature = "mcp")]
-    ("POST", "/v1/api/commands/x"),
     // Phone-code sign-in (#192): the code is the credential, like a password.
     ("POST", "/v1/auth/code"),
     ("POST", "/v1/auth/code/verify"),
@@ -844,9 +835,10 @@ async fn concurrent_misses_cannot_pass_the_limit() {
     assert_eq!(answered, 20, "{statuses:?}");
 }
 
-/// The MCP door is module `mcp`'s own address, which the site above does not
-/// build. An access key in the `Authorization` header is its credential: a
-/// bot token is none, and is answered like no header at all, one bare 401.
+/// The doors for keys are module `mcp`'s own addresses, which the site above
+/// does not build. An access key in the `Authorization` header is their
+/// credential: a bot token is none, and is answered like no header at all, one
+/// bare 401.
 #[cfg(feature = "mcp")]
 async fn a_bot_token_is_no_key(token: &str) {
     let dir = tempfile::tempdir().unwrap();
@@ -857,15 +849,22 @@ async fn a_bot_token_is_no_key(token: &str) {
     )
     .await
     .unwrap();
-    let ask = async |bearer| {
-        let call = Call {
-            bearer,
-            body: Some(json!({})),
-            ..Call::default()
+    for (method, uri) in [
+        ("POST", "/v1/mcp"),
+        ("GET", "/v1/api/openapi.json"),
+        ("POST", "/v1/api/commands/x"),
+        ("GET", "/v1/api/proposals/x"),
+    ] {
+        let ask = async |bearer| {
+            let call = Call {
+                bearer,
+                body: (method == "POST").then(|| json!({})),
+                ..Call::default()
+            };
+            send_raw(&app, method, uri, call).await
         };
-        send_raw(&app, "POST", "/v1/mcp", call).await
-    };
-    let anon = ask(None).await;
-    assert_eq!(anon.0, StatusCode::UNAUTHORIZED, "{}", anon.1);
-    assert_eq!(ask(Some(token)).await, anon);
+        let anon = ask(None).await;
+        assert_eq!(anon.0, StatusCode::UNAUTHORIZED, "{uri}: {}", anon.1);
+        assert_eq!(ask(Some(token)).await, anon, "{uri}");
+    }
 }

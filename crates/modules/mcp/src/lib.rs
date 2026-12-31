@@ -25,6 +25,9 @@ use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 
 mod door;
+mod http;
+
+pub use http::{API_VERSION, Grantable, ORIGIN as API_ORIGIN, also as api_also, surface};
 #[cfg(test)]
 mod tests;
 
@@ -95,8 +98,8 @@ fn used_table() -> SideTable {
         .kept_for_ever("asked after a key is revoked; a key is never deleted")
 }
 
-/// Each `Idempotency-Key` a key sent. The server's HTTP door claims and
-/// settles them; the sweep here forgets the old.
+/// Each `Idempotency-Key` a key sent. The HTTP door claims and settles them;
+/// the sweep forgets the old.
 fn repeat_table() -> SideTable {
     let sent = Column::Machine {
         max: 200,

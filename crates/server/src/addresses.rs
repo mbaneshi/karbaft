@@ -268,7 +268,8 @@ async fn serve(state: AppState, module: &str, at: &Declared, request: Request) -
         let key = *k == header::AUTHORIZATION && at.who == Who::Key;
         key || ![header::COOKIE, header::AUTHORIZATION].contains(k)
     });
-    let headers = headers.filter_map(|(k, v)| Some((k.to_string(), v.to_str().ok()?.to_owned())));
+    // A value that is no readable text is there, and empty.
+    let headers = headers.map(|(k, v)| (k.to_string(), v.to_str().unwrap_or("").to_owned()));
     request.with_headers(headers.collect());
     // Only now: who may not call has no body read.
     match at.takes {

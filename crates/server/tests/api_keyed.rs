@@ -1018,3 +1018,23 @@ async fn an_idempotency_key_of_a_wrong_length_is_refused_and_claims_nothing() {
     }
     assert_eq!((waiting(&t).await, kept(&t).await), (0, (0, 0)));
 }
+
+#[tokio::test]
+async fn an_idempotency_key_that_is_no_text_is_refused_like_a_wrong_one() {
+    let t = setup().await;
+    let category = category(&t).await;
+    let (_, k) = key(&t, &GRANTS).await;
+    let raw = header::HeaderValue::from_bytes(b"caf\xc3\xa9").unwrap();
+    let req = Request::builder()
+        .method("POST")
+        .uri(CREATE)
+        .header(header::AUTHORIZATION, format!("Bearer {k}"))
+        .header(header::CONTENT_TYPE, "application/json")
+        .header("Idempotency-Key", raw)
+        .body(Body::from(product(&category, "tea").to_string()))
+        .unwrap();
+    let (status, body) = send(&t.app, req).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+    assert_eq!(body["code"], "api.idempotency_key");
+    assert_eq!((waiting(&t).await, kept(&t).await), (0, (0, 0)));
+}

@@ -71,6 +71,11 @@ pub struct McpKey {
     pub api: Vec<String>,
 }
 
+#[cfg(feature = "mcp")]
+pub use karb_module_mcp::{
+    API_VERSION as MCP_API_VERSION, Grantable, api_also as MCP_API_ALSO, surface as mcp_surface,
+};
+
 /// The key behind an MCP access key's text. `None` for an unknown, expired
 /// or revoked key, and always in a build without the `mcp` module.
 pub async fn mcp_key_user(

@@ -450,8 +450,20 @@ impl RequestAgent<'_> {
             ActorKind::Agent => self.ctx.actor.clone(),
             _ => Actor::agent_for(&self.ctx.actor),
         };
-        let door = self.house.door();
-        door.offered(&agent, self.types(), !self.published_only(), &[])
+        let (also, door) = (self.also(), self.house.door());
+        let mut list = door.offered(&agent, self.types(), !self.published_only(), &also);
+        list.retain(|o| self.given(&o.command));
+        list
+    }
+
+    fn also(&self) -> Vec<&str> {
+        let also = self.holder.map(|h| h.also.iter());
+        also.into_iter().flatten().map(String::as_str).collect()
+    }
+
+    fn given(&self, command: &str) -> bool {
+        let only = self.holder.and_then(|h| h.commands.as_ref());
+        only.is_none_or(|c| c.iter().any(|x| x == command))
     }
 
     /// Holds `input` to what the key may see; `false`: it asked for more.
@@ -468,7 +480,7 @@ impl RequestAgent<'_> {
         origin: &str,
         summary: &str,
     ) -> Result<Submitted, Refused> {
-        let Some(holder) = self.holder else {
+        let Some(holder) = self.holder.filter(|_| self.given(command)) else {
             return Err(Refused::NotOffered);
         };
         let mut held = input.clone();
@@ -487,11 +499,37 @@ impl RequestAgent<'_> {
             input: &held,
             why,
             types: self.types(),
-            also: &[],
+            also: &self.also(),
             published_only: self.published_only(),
-            share: None,
+            share: holder.share.then_some(holder.id.as_str()),
         };
         self.house.door().submit(self.ctx, ask).await
+    }
+
+    /// What tells one call from another: the command and its input, hashed.
+    pub fn digest(&self, command: &str, input: &Value) -> String {
+        content_hash(command, input)
+    }
+
+    /// Where a proposal of this key stands (`pending`, `approved`, `rejected`
+    /// or `expired`) and the id of what it made; `None`: it is not this key's.
+    pub async fn state(&self, id: &str) -> anyhow::Result<Option<(&'static str, Option<String>)>> {
+        let Some(holder) = self.holder else {
+            return Ok(None);
+        };
+        let filed = self.house.proposals.key_of(id).await?;
+        let own = format!("{}:", holder.id);
+        if !filed.is_some_and(|k| k.starts_with(&own)) {
+            return Ok(None);
+        }
+        let (status, made) = self.house.door().state(id).await?;
+        let word = match status {
+            ProposalStatus::Pending => "pending",
+            ProposalStatus::Approved => "approved",
+            ProposalStatus::Rejected => "rejected",
+            ProposalStatus::Expired => "expired",
+        };
+        Ok(Some((word, made)))
     }
 
     /// The fields a filed change leaves as they are.

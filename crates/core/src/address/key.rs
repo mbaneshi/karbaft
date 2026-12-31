@@ -15,4 +15,11 @@ pub struct KeyHolder {
     pub types: Option<Vec<String>>,
     /// Whether the key also sees what is not published.
     pub unpublished: bool,
+    /// The only commands the key may call; `None` for no limit.
+    pub commands: Option<Vec<String>>,
+    /// Commands offered beside the record ones: the module's reviewed list, of
+    /// those the key was given.
+    pub also: Vec<String>,
+    /// Whether the key holds a share of the waiting proposals of its own.
+    pub share: bool,
 }

@@ -36,16 +36,17 @@ const METHOD_NOT_FOUND: i64 = -32601;
 const INVALID_PARAMS: i64 = -32602;
 
 /// Calls per key per minute.
-const CALLS: &str = "mcp-calls";
+pub(crate) const CALLS: &str = "mcp-calls";
 /// The largest message read.
 const BODY: usize = 2 * 1024 * 1024;
 
 /// What a key that sees published records only is told when it asks for more.
-const PUBLISHED_ONLY: &str = "this key sees published records only";
+pub(crate) const PUBLISHED_ONLY: &str = "this key sees published records only";
 
 pub(crate) fn register(m: &mut ModuleBuilder) {
     m.limit(CALLS, 120, std::time::Duration::from_secs(60));
     m.address(Call);
+    crate::http::register(m);
 }
 
 /// `POST /v1/mcp`.
@@ -78,6 +79,10 @@ impl Address for Call {
             id: key.key_id,
             types: key.types,
             unpublished: key.unpublished,
+            // What a key for programs was given is nothing at this door.
+            commands: None,
+            also: Vec::new(),
+            share: false,
         }))
     }
     async fn answer(&self, req: Request) -> Result<Answer, Refuse> {
@@ -137,7 +142,7 @@ impl Address for Call {
 }
 
 /// The message, when the body is JSON and says it is.
-fn sent(req: &Request) -> Option<Value> {
+pub(crate) fn sent(req: &Request) -> Option<Value> {
     let said = req.header("content-type")?.split(';').next()?.trim();
     let said = said.to_ascii_lowercase();
     let (kind, sub) = said.split_once('/')?;

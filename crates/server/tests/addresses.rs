@@ -1494,6 +1494,9 @@ impl Address for Keyed {
             cause: format!("keyed:{token}"),
             types,
             unpublished: false,
+            commands: None,
+            also: Vec::new(),
+            share: false,
         }))
     }
     async fn answer(&self, req: karb_core::sdk::Request) -> Result<Answer, Refuse> {
@@ -1668,6 +1671,9 @@ impl Address for Scribe {
             cause: "scribe".to_owned(),
             types: None,
             unpublished: false,
+            commands: None,
+            also: Vec::new(),
+            share: false,
         }))
     }
     async fn answer(&self, req: karb_core::sdk::Request) -> Result<Answer, Refuse> {

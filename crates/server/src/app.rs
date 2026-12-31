@@ -1217,10 +1217,7 @@ async fn build_parts(
     #[cfg(feature = "mcp")]
     proposals.limit("mcp", karb_core::agent_door::MAX_PENDING);
     #[cfg(feature = "mcp")]
-    proposals.limit(
-        crate::api::keyed::ORIGIN,
-        karb_core::agent_door::MAX_PENDING,
-    );
+    proposals.limit("api", karb_core::agent_door::MAX_PENDING);
     let assistant = crate::engine::assistant(&engine, &pool, &clock, &ids, &agent).await?;
     let files = Arc::new(crate::storage::build(&config, pool.clone())?);
     let phone_codes = Arc::new(crate::phone_codes::PhoneCodes::new(
