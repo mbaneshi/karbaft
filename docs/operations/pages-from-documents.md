@@ -11,9 +11,9 @@ Based on the [survey of 28 December](2026-12-28-dashboard-pages-from-documents.m
 | in dev, switch off | 1 | its document is in `dev`; the page's own drawing is what people see |
 | read by G | 0 | G has said yes to the document; not in `dev` yet |
 | document | 6 | its document is on the named branch |
-| pinned | 6 | today's behaviour is held by a test of its own, on the named branch |
+| pinned | 7 | today's behaviour is held by a test of its own, on the named branch |
 | stays by hand | 1 | `/bazdid/paths` |
-| – | 45 | nothing yet |
+| – | 44 | nothing yet |
 
 The states follow in this order: pinned, document, read by G, in dev, switched on.
 
@@ -43,7 +43,7 @@ The four owners are 5's. The pages of group 5, and those 5's words did not name,
 | 2 | `/usage` | notice, *record-view* | e2e/content, e2e/operator-home, usage | – |
 | 3 | `/appointments/all` | *view-head*, *view-tabs* | all | pinned (`appointments-pages`) |
 | 4 | `/appointments/closed` | command-form, notice, row-actions | closed, readonly | – |
-| 4 | `/appointments/settings` | *view-head*, command-form, notice, settings-form | readonly, settings | – |
+| 4 | `/appointments/settings` | *view-head*, command-form, notice, settings-form | readonly, settings, page | pinned (`appointments-day`) |
 | 4 | `/wallet` | command-form, *view-head*, notice | e2e/content, e2e/frame, e2e/money, wallet | – |
 | 5 | `/charges` | *view-action*, dialog-form, filter-bar, *view-head*, notice, *record-view*, row-actions, *view-tabs*, wizard | charges, e2e/rent | – |
 | 5 | `/appointments` | board, dialog-form, filter-bar, *view-head*, notice, row-actions, slot-picker | appointments, readonly, day | pinned (`appointments-day`) |
