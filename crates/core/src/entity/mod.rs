@@ -25,7 +25,7 @@ use crate::validate::{normalize_strings, schema_errors};
 use anyhow::anyhow;
 use schemars::JsonSchema;
 use serde::{Serialize, de::DeserializeOwned};
-use serde_json::{Value, json};
+use serde_json::{Map, Value, json};
 use sqlx::{AssertSqlSafe, SqliteConnection, SqlitePool};
 use std::future::Future;
 use std::pin::Pin;
@@ -60,6 +60,12 @@ pub trait Entity: Serialize + DeserializeOwned + JsonSchema + Send + Sync + 'sta
     /// Off by default; the reviewed list of types that opt in lives in
     /// `crates/server/tests/h0_safety.rs` (`AGENT_PROPOSED_TYPES`).
     const AGENT_PROPOSES: bool = false;
+    /// Fields this type had once and drops from a row at its next save. A
+    /// field is named here one version after it left the type: until then a
+    /// row keeps it, as it keeps any key the type does not have, so that the
+    /// version before finds it after a way back. A name here is never used
+    /// for a field again.
+    const RETIRED: &'static [&'static str] = &[];
     /// How long rows are kept (personal data); `None` = no retention rule.
     const RETENTION_DAYS: Option<u32> = None;
     /// Narrows the retention rule: an SQL condition the sweep ANDs onto
@@ -236,6 +242,8 @@ pub struct EntityDef {
     pub label_plural: String,
     pub title_field: String,
     pub schema: Value,
+    /// See [`Entity::RETIRED`].
+    retired: &'static [&'static str],
     /// See [`Entity::VERSION`].
     pub version: u32,
     /// See [`Entity::VERSIONED`].
@@ -387,6 +395,10 @@ impl EntityDef {
             let ok = is_identifier(field);
             assert!(ok, "{}: CUSTOMER field {field:?}", E::TYPE);
         }
+        for name in E::RETIRED {
+            let used = schema["properties"].get(name).is_some();
+            assert!(!used, "{}: {name:?} is retired and a field", E::TYPE);
+        }
         EntityDef {
             module: module.to_owned(),
             type_: E::TYPE.to_owned(),
@@ -395,6 +407,7 @@ impl EntityDef {
             label_plural: E::LABEL_PLURAL.to_owned(),
             title_field: E::TITLE_FIELD.to_owned(),
             schema,
+            retired: E::RETIRED,
             version: E::VERSION,
             versioned: E::VERSIONED,
             intake_fields: E::INTAKE_FIELDS.iter().map(|f| (*f).to_owned()).collect(),
@@ -516,6 +529,42 @@ impl EntityDef {
             return Err(CommandError::Invalid(errors));
         }
         Ok(data)
+    }
+
+    /// Whether this build's type has no field `key`. Never true of a type
+    /// whose schema takes keys it does not list: there every key is data.
+    fn unknown(&self, key: &str) -> bool {
+        let open = !matches!(
+            self.schema.get("additionalProperties"),
+            None | Some(Value::Bool(false))
+        );
+        let props = self.schema.get("properties").and_then(Value::as_object);
+        !open && props.is_some_and(|p| !p.contains_key(key))
+    }
+
+    /// Takes the keys this type does not have off a stored row and off what
+    /// is about to replace it, and answers those the new row keeps: from the
+    /// stored row only, so nothing unknown comes in, and none that is retired.
+    fn set_aside(&self, stored: Option<&mut Value>, input: &mut Value) -> Map<String, Value> {
+        let mut kept = Map::new();
+        let Some(input) = input.as_object_mut() else {
+            return kept;
+        };
+        input.retain(|key, _| !self.retired.contains(&key.as_str()));
+        let Some(stored) = stored.and_then(Value::as_object_mut) else {
+            return kept;
+        };
+        stored.retain(|key, value| {
+            if !self.unknown(key) {
+                return true;
+            }
+            input.remove(key);
+            if !self.retired.contains(&key.as_str()) {
+                kept.insert(key.clone(), value.take());
+            }
+            false
+        });
+        kept
     }
 
     fn key_of(&self, data: &Value) -> String {
@@ -1080,7 +1129,7 @@ impl EntityStore {
         expected_version: i64,
     ) -> Result<(Value, Value), CommandError> {
         let mut conn = self.pool.acquire().await.map_err(anyhow::Error::from)?;
-        let (before, after) = checked_update(&mut conn, ctx, def, id, data).await?;
+        let (before, after, _) = checked_update(&mut conn, ctx, def, id, data).await?;
         check_version(&mut conn, def, id, expected_version).await?;
         Ok((before.ok_or(CommandError::EntityNotFound)?, after))
     }
@@ -1235,25 +1284,29 @@ async fn checked_new(
 }
 
 /// What an update would store, with the stored data it replaces (`None`:
-/// no such row). The write and its dry run both call this.
+/// no such row), and the keys of that row that are kept but that nothing
+/// reads ([`EntityDef::set_aside`]). The write and its dry run both call
+/// this.
 async fn checked_update(
     tx: &mut SqliteConnection,
     ctx: &Ctx,
     def: &EntityDef,
     id: &str,
     data: Value,
-) -> Result<(Option<Value>, Value), CommandError> {
+) -> Result<(Option<Value>, Value, Map<String, Value>), CommandError> {
     let lang = record_lang(tx, id)
         .await?
         .or(ctx.lang)
         .unwrap_or(crate::settings::base_lang_in(tx).await?);
     let phones = phones_in(tx).await?;
+    let mut before = fetch_data(tx, def, id).await?;
+    let mut data = data;
+    let kept = def.set_aside(before.as_mut(), &mut data);
     let data = def.validate(data, lang, phones)?;
-    let before = fetch_data(tx, def, id).await?;
     refuse_language_slug(def, &data, before.as_ref())?;
     refuse_place_keys(&def.type_, &data, before.as_slice())?;
     check_refs(tx, def, &data, before.as_ref()).await?;
-    Ok((before, data))
+    Ok((before, data, kept))
 }
 
 /// Refuses a version that is not the stored one, as the guarded write does.
@@ -1334,8 +1387,16 @@ pub(crate) async fn update_in(
     ops: Option<&Value>,
     command: &str,
 ) -> Result<i64, CommandError> {
-    let (before, data) = checked_update(tx, ctx, def, id, data).await?;
-    let text = serde_json::to_string(&data).map_err(|e| anyhow!(e))?;
+    let (before, data, kept) = checked_update(tx, ctx, def, id, data).await?;
+    // The row and its version hold the kept keys; the event, the hooks and
+    // the checks above do not see them.
+    let mut whole = data.clone();
+    if let Some(whole) = whole.as_object_mut() {
+        for (key, value) in kept {
+            whole.entry(key).or_insert(value);
+        }
+    }
+    let text = serde_json::to_string(&whole).map_err(|e| anyhow!(e))?;
     let now = crate::clock::to_db(ctx.clock.now());
     let new_version = expected_version + 1;
     let affected = sqlx::query(AssertSqlSafe(format!(
@@ -1368,7 +1429,7 @@ pub(crate) async fn update_in(
         command,
     )
     .await?;
-    record_version(tx, ctx, def, id, new_version, &data, ops).await?;
+    record_version(tx, ctx, def, id, new_version, &whole, ops).await?;
     (def.on_updated)(def, tx, ctx, id, &data).await?;
     Ok(new_version)
 }
