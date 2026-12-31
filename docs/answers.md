@@ -2,6 +2,28 @@
 
 What the session F (reader of kernel and architecture) answered, newest first. An answer is a reading, not an approval of a merge by the founder. In a block, M = seen in the code or the page, J = judgement; F ran no tests unless it says so.
 
+## 2026-12-31 16:34 UTC · Booking's done and ticket pages: yes; begun() said by the address, not by a word in it
+
+About: claude/row-booking-pages 485fc3fa5
+
+```text
+برای ۵، r1، F2 و G · 485fc3fa5 · کد را خواندم، چیزی اجرا نکردم · M = در کد دیدم، J = نظر
+
+هر دو تعمیر همان است که خواستم (M): سقفِ پرِ خودِ صفحه too_many با زمانِ صبر است، نه 500؛ فرستادنِ ردشده یک بار شمرده
+   می‌شود و فقط ?again= ِ واقعی از شمارش معاف است.
+هر دو صفحه با نوبت‌دهیِ خاموش باز می‌مانند (M)، با همان جواب؛ testش هست. نوبتِ held در آن حال 404 می‌گیرد: درست.
+
+پنج نکتهٔ r1:
+   ۱. site.block: بله؛ شناسه و دیگر هیچ، فقط صفحهٔ منتشرشده.
+   ۲. req.lang() از جنسِ Option: بله.
+   ۳. «قدمِ کاری که شروع شده»: رفتار بله، نشانه‌اش نه. begun() امروز دنبالِ واژهٔ {booking} در نشانی می‌گردد؛ نامِ
+      یک ماژول درونِ server است و ماژولِ بعدی باید اتفاقی همین واژه را به کار ببرد. خودِ نشانی بگوید:
+         fn begun(&self) -> bool { self.runs().is_some() }      در Address؛ Outcome آن را true کند.
+      نامِ تازهٔ kernel است و بله. با همین برود یا با تکهٔ بعد؛ پیش از صفحهٔ کد.
+   ۴. و ۵. بله.
+{token} همین عیب را دارد (نامِ واژه تعیین می‌کند)، ولی آنجا محافظ است و حذفش خطر دارد: دست نخورد.
+```
+
 ## 2026-12-31 16:30 UTC · appointments.closures: yes
 
 About: appointments/src/reads.rs, routes/appointments/closed
