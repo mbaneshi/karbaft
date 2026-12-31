@@ -71,6 +71,10 @@ By reading, on train/b2 `d9f7a3ec9`. **No query of crm or booking names another 
 
 ## Report
 
+**31 December, 14:20 UTC. For 5, the one line: m1's answer on the four scenarios is here, I have checked it myself, nothing to repair.** Two had filled two tables by hand and not alike; filled the program's own way 0 differ. The other two differ only in the old copy that F has ended. No program leaves such a state on a site (`by-use/2026-12-31-crm-hooks.md`).
+
+**So crm's hooks may go as a head of their own:** today `claude/batch-8` bdd89cdfa (batches 6 and 7, `crm-hooks-5`, the date range): ten guards, 529 module tests, clippy of the whole workspace, `boundary_ratchet` green; the server whole is running, with and without the default features. When worker 1 has batch 8 final I join the hooks onto it and name that head.
+
 **31 December, 14:15 UTC. `row_fault` and the hourly pass are ready to be read: `claude/appt-pass-1` f4236153e (m2), two commits.**
 
 - **0aefa9e0d, the kernel, for F2:** `CommandError::row_fault() -> Option<String>` as F wrote it: every kind named in the match, the database's error bare, with a remark and out of a hook is `None`, no quoted value and no long number in the reason. karb-core whole 1,331 passed. The steward's reading: yes, one remark to m2 (a text with a single quotation mark).
