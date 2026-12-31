@@ -62,3 +62,33 @@ async fn a_draft_nobody_decided_is_deleted_by_hand_and_a_deal_takes_its_stages_a
         assert_eq!(count(&s, change, deal).await, left);
     }
 }
+
+/// The key comes from the screen: whatever it was allowed to be, it still is.
+#[tokio::test]
+async fn a_notice_takes_any_key_of_64_bytes_and_a_client_once() {
+    let s = site().await;
+    let settings = json!({"optout_line": "لغو ۱۱"});
+    s.run("crm.outreach.settings_set", settings).await.unwrap();
+    let business = json!({"name": "کلینیک", "phone": "09120000001"});
+    let business = s.create("crm_business", business).await.unwrap();
+    // Two paid deals of one client.
+    for title in ["یک", "دو"] {
+        let deal = json!({"business": business, "title": title, "stage": "active"});
+        s.create("crm_opportunity", deal).await.unwrap();
+    }
+    let of = |key: &str| json!({"key": key, "body": "سلام", "businesses": [business, business], "confirmed": 5});
+    let longest = "k".repeat(64);
+    let keys = ["a key", "کلید", longest.as_str()];
+    for key in keys {
+        for _ in 0..2 {
+            let out = s.run("crm.notice.send", of(key)).await.unwrap();
+            assert_eq!(out["accepted"], 1, "{key}: {out}");
+        }
+        let rows = "SELECT COUNT(*) FROM crm_notice_to WHERE notice_id = ?
+                    AND channel = 'sms' AND state = 'waiting' AND why IS NULL";
+        assert_eq!(count(&s, rows, key).await, 1, "{key}");
+    }
+    for key in ["", &"k".repeat(65)] {
+        assert!(s.run("crm.notice.send", of(key)).await.is_err());
+    }
+}

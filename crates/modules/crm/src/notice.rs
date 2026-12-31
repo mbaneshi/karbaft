@@ -71,7 +71,14 @@ fn to_table() -> SideTable {
         made_by: "This program names it.",
     };
     SideTable::new("crm_notice_to")
-        .key("notice_id", Column::Id)
+        // The screen's key: `SendNotice` takes any text of at most 64 bytes.
+        .key(
+            "notice_id",
+            Column::Machine {
+                max: 64,
+                made_by: "The dashboard's screen makes one for each notice.",
+            },
+        )
         .key("business_id", Column::Id)
         .required("channel", word(16))
         .required(
@@ -515,16 +522,15 @@ impl Command for SendNotice {
             }
             match message(&c, &body, &settings) {
                 Ok((channel, _, _)) if accepted < input.confirmed => {
-                    sqlx::query(
-                        "INSERT INTO crm_notice_to (notice_id, business_id, channel, state)
-                         VALUES (?, ?, ?, 'waiting')",
-                    )
-                    .bind(&input.key)
-                    .bind(&c.id)
-                    .bind(channel)
-                    .execute(tx.conn())
-                    .await
-                    .map_err(other)?;
+                    let to = [
+                        ("business_id", json!(c.id)),
+                        ("channel", json!(channel)),
+                        ("state", json!("waiting")),
+                    ];
+                    if !tx.add_row(&to_table(), &input.key, &to).await? {
+                        let twice = anyhow::anyhow!("a notice names a client twice");
+                        return Err(other(twice));
+                    }
                     accepted += 1;
                 }
                 Ok(_) => left.push(json!({"business": c.id, "name": c.name, "why": "over_count"})),
