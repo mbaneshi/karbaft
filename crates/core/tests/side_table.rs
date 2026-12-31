@@ -51,6 +51,13 @@ fn mark() -> SideTable {
         .goes_with("thing")
 }
 
+/// A second table, an ordinary one.
+fn plain() -> SideTable {
+    SideTable::new("rec_plain")
+        .key("id", Column::Id)
+        .kept_for_ever("a test's")
+}
+
 struct Rec(Arc<Mutex<Option<Db>>>, SideTable);
 
 impl Module for Rec {
@@ -60,6 +67,7 @@ impl Module for Rec {
     fn register(&self, m: &mut ModuleBuilder) {
         m.entity::<Thing>();
         m.setup(self.1.clone());
+        m.setup(plain());
         let out = self.0.clone();
         m.command_with(move |db| {
             *out.lock().unwrap() = Some(db.clone());
@@ -603,4 +611,17 @@ async fn a_trigger_that_writes_elsewhere_asks_for_an_event() {
     assert!(tx.add_row(&quiet(), "x", &good).await.unwrap());
     let refused = tx.commit().await.unwrap_err();
     assert!(format!("{refused:?}").contains("logged no event"));
+}
+
+#[tokio::test]
+async fn an_ordinary_table_beside_an_unlogged_one_asks_for_an_event() {
+    let (_dir, _pool, db, _owner) = build(quiet()).await.unwrap();
+    let mut tx = db.write("rec.claim").await.unwrap();
+    let good = [("at", json!(AT))];
+    assert!(tx.add_row(&quiet(), "x", &good).await.unwrap());
+    assert!(tx.add_row(&plain(), "y", &[]).await.unwrap());
+    let refused = tx.commit().await.unwrap_err();
+    assert!(format!("{refused:?}").contains("logged no event"));
+    let mut read = db.read().await.unwrap();
+    assert_eq!(read.row(&quiet(), "x").await.unwrap(), None);
 }
