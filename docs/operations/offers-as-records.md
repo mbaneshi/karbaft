@@ -49,7 +49,7 @@ go on opening. That last half is a question below.
 | | From | State |
 |---|---|---|
 | 1. **A record that goes with its parent.** Today a deal with an offer can be deleted and takes it along. As a reference, the offer would refuse the deletion | kernel; F named it (`GOES_WITH`) | not in the code |
-| 2. Who reads the token. The offer commands ask for a person who may read deals. A record opens a second door, `/v1/entities/crm_offer`, for whoever has `crm_offer:read`, and it answers with the whole record. An agent sees only fields marked `x-agent`: none would be | crm: the permission stands in no colleague's list, and a test says so | possible today. F's word whether that is enough, or the token stays in a side table that goes with the offer |
+| 2. Does the token stay in a side table? | F | asked |
 | 3. A random secret from the program. Today the database makes the token | kernel, small | I found none in the surface modules use |
 | 4. **The press as a command** of the page, not a record that is made and removed. F has decided it; a public page can only run `<type>.intake` | kernel | not there. Can come later: the press then keeps its 3 writes |
 | 5. `row` and `add_row` with a number as key | | not needed for this |
