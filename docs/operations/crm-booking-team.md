@@ -71,6 +71,8 @@ By reading, on train/b2 `d9f7a3ec9`. **No query of crm or booking names another 
 
 ## Report
 
+**31 December, 07:03 UTC. Batch 3 by use, a first look on 517e2ecf4: nothing is wrong.** Fourteen scenarios, about 273,000 lines; eleven the same, three differ in what is known (`docs/operations/by-use/2026-12-31-batch-3-first-look.md`). It takes 13 minutes; I run it again on the last head as soon as `13` pushes it.
+
 **31 December, 07:02 UTC. The last condition of the fourth piece is met: crm's six reads by use, by m2** (55924c08f against `claude/crm-booking-6` e9b875bdc): 63,602 lines, 78 differ, all one case; the notices 16,094 lines, 0 differ; seven planted faults, all seen. Page `docs/operations/2026-12-31-crm-inbox-by-use.md`.
 
 **Known differences of the fourth piece, for the release note's makers:** a customer's reply when two messages on one deal went out at the very same instant is put down to the one with the greater id, before to the one written last; with the program's own ids that is the same message. Drafts are withdrawn deal by deal. The words of an internal error about a broken place. G has read all three: harmless.
