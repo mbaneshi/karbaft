@@ -248,7 +248,11 @@ async fn caller(
     };
     let params = RawPathParams::from_request_parts(parts, state).await;
     let params = params.map_err(IntoResponse::into_response)?;
-    if !state.modules.is_enabled(module) {
+    // After a subscription ends staff still read, as they do the records.
+    let staff_reads = matches!(who, Who::Person(_))
+        && matches!(parts.method, Method::GET | Method::HEAD)
+        && state.modules.open_to_read(module);
+    if !state.modules.is_enabled(module) && !staff_reads {
         // By whom the address is for, not by who happens to be signed in: a
         // public address answers everyone alike.
         return Err(match who {
