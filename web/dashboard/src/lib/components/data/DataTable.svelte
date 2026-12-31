@@ -57,6 +57,7 @@
 		emptyIcon = 'table',
 		tools = true,
 		reload = 0,
+		wraps = false,
 		asked = '',
 		rowAction,
 		rowActionLabel = '',
@@ -89,6 +90,8 @@
 		tools?: boolean;
 		/** Raise it to fetch the current page again, keeping page and sort. */
 		reload?: number;
+		/** Text and headings break onto lines instead of being cut; numbers, dates and money stay whole. */
+		wraps?: boolean;
 		/** What the loader is asked besides: a new one starts again at page one. */
 		asked?: string;
 		onrowopen?: (row: Row) => void;
@@ -453,6 +456,7 @@
 				aria-multiselectable={selectable || undefined}
 				aria-rowcount={-1}
 				class:busy
+				class:wraps
 				onkeydown={onkey}
 				{onfocusin}
 			>
@@ -525,6 +529,7 @@
 										class:sticky={ci === 0}
 										class:first={ci === 0}
 										class:num={c.kind === 'integer' || c.kind === 'real'}
+										class:whole={c.kind !== 'text' || c.whole}
 										data-r={ri + 1}
 										data-c={ci + firstData}
 										data-label={c.label}
@@ -693,6 +698,10 @@
 		overflow: hidden;
 		text-overflow: ellipsis;
 		background: var(--color-surface-raised);
+	}
+	.wraps th,
+	.wraps td:not(.whole) {
+		white-space: normal;
 	}
 	tbody tr:last-child td {
 		border-block-end: 0;

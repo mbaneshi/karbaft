@@ -71,6 +71,8 @@ export interface RecordsSource {
 	row?: { id: string; version: number; value: Record<string, unknown>; title?: string };
 	/** The records' own module may only be read. */
 	locked?: boolean;
+	/** The list's table breaks its text onto lines, where today's page for it does. */
+	wraps?: boolean;
 }
 
 export interface ReadProvider {

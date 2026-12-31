@@ -174,7 +174,8 @@ const FILLED: Record<string, string[]> = {
 	'list-detail': ['entity', 'load', 'loadRow', 'loadHistory', 'reveal', 'loadValue', 'run', 'link', 'filters', 'actions'],
 	'entity-form': ['entity', 'run', 'id', 'version', 'value', 'title'],
 	// `columns` is described too: a document names fields, and the adapter turns them into the component's columns.
-	'data-table': ['load', 'reveal'],
+	// `wraps`: the read says whether the page it stands in for breaks its lines; no document chooses.
+	'data-table': ['load', 'reveal', 'wraps'],
 	'view-head': ['pending', 'record'],
 	'record-view': ['type', 'info', 'row', 'locked']
 };
