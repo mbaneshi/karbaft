@@ -26,5 +26,5 @@ Read, not built or run: `booking.rs` (1,509 lines) and `booking_facts.rs` (175) 
 
 **Module or shared program: module** (as `LEAVES.md` says): it has a switch and a build feature. But the server serves some of it regardless, and a move changes that unless chosen otherwise:
 - *Not built in:* the `/b/...` routes are still mounted and answer "booking is closed" in words the server keeps (`wording.rs`). Unmounted, they become the plain not-found page (?).
-- *Switched off:* the block, hold, confirm and cancel answer closed. The code, done and ticket pages do not ask the switch. A module's page that is off is not-found unless its path holds `{token}`; these do not, so keeping today's behaviour needs a way to say so.
+- *Switched off:* what each booking page answers differs from a plain module address; a move has to settle each one. A module's page that is off is not-found unless its path holds `{token}`; these do not, so keeping today's behaviour needs a way to say so.
 - *Off:* other rows still ask `booking_facts` (reads, not commands).
