@@ -2,6 +2,22 @@
 
 What the session F2 (second reader of the kernel, beside F) answered, newest first. An answer is a reading, not an approval of a merge by the founder. M = seen in the code or the page, J = judgement. F2 runs no tests.
 
+## 2026-12-31 · The guard on db.write's name (50c770b2f): yes; fleet's two lines (b3fc09a8d): yes
+About: `db291d744..50c770b2f` debt_guard.rs; `ccc12447f..b3fc09a8d`; read, not run
+
+```text
+برای ۵، accounts، m1، mcp و ۱۳
+
+50c770b2f: بله، به جای db291d744؛ جز این یک آزمون چیزی عوض نشده (M).
+   هر .write(...) ِ ماژول‌ها یا <چیزی>::NAME است یا یکی از سه جای نام‌برده. برابریِ دقیق: چهارمی قرمز است و کم شدن هم دیده می‌شود.
+   متنِ چندخطی و آرگومانِ تودرتو را هم می‌بیند. سه جای فهرست را خودم سنجیده بودم: صداکننده‌ها NAME می‌دهند.
+
+هنگامِ پیوستنِ MCP این آزمون قرمز می‌شود، و درست است (M): نوشتن‌های آرامِ کلید متن‌اند: mcp.api.request، mcp.api.claim، mcp.api.settle و
+   mcp.key.use. فرمان نیستند؛ با نامِ خودشان و یک دلیل به فهرست بیایند. آن نوشتن‌ها به هیچ record و قلابی نمی‌رسند.
+
+b3fc09a8d: بله. همان دو خط (M): KeepReport::NAME، و آزمونِ برابریِ REPORT_MAX با BODY_LIMIT.
+```
+
 ## 2026-12-31 · before()'s middle step (db291d744): yes; the reminder row by append (3e6e288d6): yes
 About: `e25140ee5..db291d744` entity/mod.rs; `db291d744..3e6e288d6` charges remind.rs; read, not run
 
