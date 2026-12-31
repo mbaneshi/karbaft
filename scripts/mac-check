@@ -54,6 +54,16 @@
 set -uo pipefail
 
 me=$(CDPATH='' cd -- "$(dirname "$0")" >/dev/null && pwd)/$(basename "$0")
+# holds <commit> <other>: the commit's tree is what it and <other> make together. Either it
+# contains <other>, or merging <other> in would change no file (in a stack, dev after the
+# lower head is merged): the same tree, so its results stand. ci-merge is the judge and
+# asks for dev's tip inside the commit. A git older than 2.38 answers by containment alone.
+# It stands here, under the mark of this file; scripts/check-holds.sh gives it to the others.
+holds() {
+	! git merge-base --is-ancestor "$2" "$1" 2>/dev/null || return 0
+	local made
+	made=$(git merge-tree --write-tree "$1" "$2" 2>/dev/null) && [ "$made" = "$(git rev-parse "$1^{tree}")" ]
+}
 cd "$(git rev-parse --show-toplevel)" || exit 2
 shared=$HOME/.cargo-target/svelte-rust-stack
 export CARGO_TARGET_DIR=${CARGO_TARGET_DIR:-$shared}
@@ -191,6 +201,30 @@ below() {
 		kill "$p" 2>/dev/null
 	done
 }
+# The browser suites run one at a time on a machine. As in the lock of a whole run, the
+# owner's number stands in it, and one whose owner is gone is taken over: a run that was
+# killed in a browser suite left it behind, and the next waited for ever (31 December).
+e2e=$HOME/.local/share/karbaft-ops/e2e.lock
+take_e2e() {
+	local p
+	until mkdir "$e2e" 2>/dev/null; do
+		p=$(cat "$e2e/pid" 2>/dev/null) || p=
+		if [ -n "$p" ] && ! kill -0 "$p" 2>/dev/null; then
+			echo "taking over the browser lock of run $p, which is gone"
+			rm -f "$e2e/pid"
+			rmdir "$e2e" 2>/dev/null || true
+		else
+			sleep "${MAC_CHECK_E2E_WAIT:-5}"
+		fi
+	done
+	echo $$ >"$e2e/pid"
+}
+# give_e2e: only our own; $$ is this run's number in the background suite too.
+give_e2e() {
+	[ "$(cat "$e2e/pid" 2>/dev/null)" = $$ ] || return 0
+	rm -f "$e2e/pid"
+	rmdir "$e2e" 2>/dev/null || true
+}
 finish() {
 	local l
 	trap - EXIT INT TERM HUP
@@ -204,6 +238,7 @@ finish() {
 			done; true' sh "$run_id"
 		fi
 	fi
+	give_e2e
 	for l in ${locks[@]+"${locks[@]}"}; do
 		rm -f "$l/pid"
 		rmdir "$l" 2>/dev/null
@@ -360,7 +395,7 @@ if [ "$mode" = --drift ]; then
 fi
 
 if [ "$list" = 0 ]; then
-	git merge-base --is-ancestor "$dev" HEAD || die "the branch does not contain the dev tip"
+	holds HEAD "$dev" || die "the branch does not contain the dev tip"
 	dirty=$(differs)
 	[ -z "$dirty" ] || die "files differ from the commit: $(echo "$dirty" | head -3 | tr '\n' ' ')"
 	if [ "${MAC_CHECK_SWEEP:-0}" = 1 ] && [ "$target" = "$shared" ]; then
@@ -588,8 +623,8 @@ cargo_part all-features cargo test -p karb-server --locked --all-features --test
 # The public browser suite runs beside clippy: it needs no cargo of ours in the
 # container, and builds its own program when there is none.
 site_suite() {
-	local lock=$HOME/.local/share/karbaft-ops/e2e.lock from=$SECONDS rc version
-	until mkdir "$lock" 2>/dev/null; do sleep 5; done
+	local from=$SECONDS rc version
+	take_e2e
 	if [ -n "$copy" ]; then
 		version=$(node -p "require('./web/dashboard/node_modules/@playwright/test/package.json').version")
 		docker run --rm --ipc=host -e CI=1 -e KARB_BIN=/src/karb-linux -v "$copy":/src:ro -v "$PWD/web/dashboard/node_modules":/nm:ro \
@@ -605,7 +640,7 @@ site_suite() {
 		pnpm -C web/dashboard e2e:site:docker >"$logs/browser-site.log" 2>&1
 		rc=$?
 	fi
-	rmdir "$lock"
+	give_e2e
 	echo "browser-site: $([ "$rc" = 0 ] && echo pass || echo "FAIL (exit $rc), see $logs/browser-site.log"), $((SECONDS - from)) s"
 	result browser-site "$rc" "$((SECONDS - from))" "$logs/browser-site.log" Linux
 	return "$rc"
@@ -632,9 +667,7 @@ fi
 if [ "$dashboard" = 1 ] && wanted browser-dashboard; then
 	group "dashboard browser suite"
 	if [ "$list" = 0 ]; then
-		e2e=$HOME/.local/share/karbaft-ops/e2e.lock
-		until mkdir "$e2e" 2>/dev/null; do sleep 5; done
-		locks+=("$e2e")
+		take_e2e
 	fi
 	on=Linux # both ways run it in the Linux browser image
 	if [ -n "$linux" ]; then
