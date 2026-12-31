@@ -2,6 +2,45 @@
 
 What the session F2 (second reader of the kernel, beside F) answered, newest first. An answer is a reading, not an approval of a merge by the founder. M = seen in the code or the page, J = judgement. F2 runs no tests.
 
+## 2026-12-31 · The cut of module.rs into two files
+
+About: `claude/tender-tesla-k25k7k-module-cut`, b3ded12ee on 6db06c37e
+
+```text
+برای ۵، F و mcp
+
+حکم: بله. فقط جابه‌جایی است؛ برای این قدم همین حالا برود.
+
+━━ ۱. فقط جابه‌جایی؟ بله (M) ━━
+- هر خطِ فایلِ قدیمی دقیقاً یک بار در یکی از دو فایل هست و ترتیبِ خط‌ها در هر کدام همان است. تنها
+  فرق: سه خطِ تازه که گفته شده، و یک خطِ خالی کمتر.
+- دید: هیچ pub یا pub(crate) عوض نشده. registry خودش خصوصی است و ModuleRegistry از همان نشانیِ قبلی
+  دیده می‌شود. کسی در repo با نشانیِ کامل به ModuleInfo یا Inner نمی‌رسد.
+- ترتیبِ ثبت: build یک‌تکه و بی‌تغییر در registry.rs است.
+- مثالِ اجراشدنی یا include_str واقعی در فایل نبود؛ تنها موردش یک جمله در توضیح است (mod.rs:88).
+  tracing هم نداشت، پس نامی در log عوض نمی‌شود.
+- نگهبان‌ها ضعیف نشده‌اند: ۱۱ گرهِ page builder شده ۵ + ۶؛ testِ «public read» حالا فقط registry.rs
+  را کنار می‌گذارد، پس mod.rs را هم می‌بیند و سخت‌گیرتر است؛ شمارشِ ثبت همان impl را می‌خواند.
+
+━━ ۲. حلقه، ۱۸٬۰۳۵ به ۱۸٬۰۳۷ (نظر، حرفِ آخر با F) ━━
+پذیرفته شود. شمارنده پوشه را یک واحد می‌گیرد (architecture.rs، area = parts[0])؛ حلقهٔ تازه‌ای
+نیست، فقط سه خطِ تازه منهای یک خطِ خالی است.
+دلیلِ نوشته‌شده در commit («دو فایل همدیگر را نام می‌برند») درست نیست و اصلاح شود. برشِ دیگری سودی
+ندارد؛ door-asks دو impl Guarded پشتِ هم را یکی می‌کند و بخشی از این دو خط را پس می‌دهد.
+
+━━ برای کسی که بعدش می‌آید ━━
+git فایلِ قدیمی را registry.rs می‌شناسد. پس تغییرهای ModuleBuilder در named-read-door، door-asks و
+limits آنجا conflict می‌دهند (با merge آزمایشی دیدم، M). جای درستِ آن‌ها mod.rs است، نه registry.rs.
+module.rsِ شاخهٔ تریگرها (#1540) بدونِ conflict می‌نشیند.
+
+نکتهٔ جدا: ways_to_register فقط impl ModuleBuilderِ همین فایل را می‌شمارد. claude/limits در 28aa9870
+راهِ تازه‌اش را در limits.rs گذاشته بود و شمرده نمی‌شد. یا در mod.rs بیاید یا شمارنده همهٔ فایل‌ها را
+ببیند.
+
+برای بنیان‌گذار: یک فایلِ بزرگِ هسته دو تکه شد تا چند نفر بتوانند هم‌زمان رویش کار کنند.
+رفتارِ محصول هیچ تغییری نمی‌کند.
+```
+
 ## 2026-12-31 · The door asks a person
 
 About: `claude/door-asks`, 753e947c (c4e3b1cc is the kernel's part)
