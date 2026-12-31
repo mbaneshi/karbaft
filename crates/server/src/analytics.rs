@@ -45,8 +45,9 @@ pub struct Visit {
 }
 
 impl Visit {
-    /// What `parts` says of a request from the address key `client`.
-    pub fn of(parts: &Parts, client: String) -> Visit {
+    /// What `parts` says of a request from the address key `client`; `path` is
+    /// its path with a private address already as its pattern.
+    pub fn of(parts: &Parts, path: String, client: String) -> Visit {
         let h = |name| {
             parts
                 .headers
@@ -56,7 +57,7 @@ impl Visit {
         };
         Visit {
             is_get: parts.method == Method::GET,
-            path: parts.uri.path().to_owned(),
+            path,
             referer: h(header::REFERER),
             user_agent: h(header::USER_AGENT),
             host: h(header::HOST),
@@ -199,8 +200,10 @@ async fn write(pool: &SqlitePool, batch: &HashMap<Key, u64>) -> anyhow::Result<(
 /// `/b/cancel`: its token is a secret. In the same way nothing after
 /// `/orders/`, `/checkout/` or `/cart/` is kept, under a language prefix
 /// too: an order's token is a secret and a cart's item list is not a page.
+/// A module's private address is not known here: who hands a path over has
+/// put its pattern in its place.
 pub fn normalize_path(raw: &str) -> String {
-    let p = &*crate::addresses::counted_as(raw);
+    let p = raw.split(['?', '#']).next().unwrap_or("");
     if p.starts_with("/b/cancel/") {
         return "/b/cancel".to_owned();
     }

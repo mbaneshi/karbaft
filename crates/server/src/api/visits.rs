@@ -3,6 +3,7 @@
 //! its limits and the site's state, is handed to them here, so they name
 //! none of it.
 
+use crate::addresses::counted_as;
 use crate::analytics::Visit;
 use crate::api::auth::Statistics;
 use crate::api::bazdid::Numbers;
@@ -25,7 +26,8 @@ impl FromRequestParts<AppState> for Visit {
 
     async fn from_request_parts(parts: &mut Parts, state: &AppState) -> Result<Self, Infallible> {
         let ClientKey(client) = ClientKey::from_request_parts(parts, state).await?;
-        Ok(Visit::of(parts, client))
+        let path = counted_as(parts.uri.path()).into_owned();
+        Ok(Visit::of(parts, path, client))
     }
 }
 
@@ -97,5 +99,7 @@ async fn receive(
 ) -> StatusCode {
     let now = state.clock.now();
     let allowed = || state.beacon_limiter.allow(&client, now);
-    state.bazdid.receive(&client, &headers, &body, now, allowed)
+    state
+        .bazdid
+        .receive(&client, &headers, &body, now, counted_as, allowed)
 }
