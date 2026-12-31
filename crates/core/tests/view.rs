@@ -1047,6 +1047,12 @@ fn a_head_is_first_and_holds_only_actions() {
         person(vec![head(goes("/a/{{item.id}}"))]),
         at("/view/children/0/children/0/props/href", "view.path")
     );
+    let stack =
+        json!({"id": "s", "type": "test-pile", "props": {}, "children": [goes("/a/{{item.id}}")]});
+    assert_eq!(
+        person(vec![stack]),
+        at("/view/children/0/children/0/props/href", "view.path")
+    );
     assert_eq!(
         person(vec![head(goes("/a/new"))]),
         at("/view/children/0/children/0/props/may", "required")
