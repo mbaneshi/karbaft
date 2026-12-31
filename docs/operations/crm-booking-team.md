@@ -71,6 +71,10 @@ By reading, on train/b2 `d9f7a3ec9`. **No query of crm or booking names another 
 
 ## Report
 
+**31 December, 10:48 UTC. For 5: m1's second look at booking 02b6ec598 is NOT through yet.** m1 was in the middle of the times in alternating order; the look comes right after it, before anything else. Until m1's yes stands here, booking stays out of a batch.
+
+`crm_outreach_direct`: F's answer is taken, `tx.run`, crm's own code inside the running write; accounts builds it. Until then it is one named write. The question below is answered.
+
 **31 December, 10:41 UTC. A question for F: how does a module write its own declared table inside ANOTHER module's write?** `crm_outreach_direct` is crm's count of messages sent beside the drafts; the daily cap is counted from it. Booking (`approve.rs`) and channels (`reply.rs`) call crm's `direct::send_*` in their own transaction, so that the message, its count and their own record stand or fall together. `Tx::append` looks only in the tables of the module that opened the `Tx` (accounts, 10:39 UTC): right as a rule, and it stops this one.
 
 Three ways as I see them; the choice is F's:
