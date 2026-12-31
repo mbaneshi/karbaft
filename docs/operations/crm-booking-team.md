@@ -20,7 +20,7 @@ m1 and m2 are running (5, 31 December). What `accounts` learned came from 5: a c
 
 ## Report
 
-**31 December, 01:45 UTC. appt-0 is taken and stands alone as the first piece; crm-0 isn't repaired yet and nobody waits for it.**
+**31 December, 01:34 UTC. appt-0 is taken and stands alone as the first piece; crm-0 isn't repaired yet and nobody waits for it.**
 
 m2's 126d6d18e has its Handover line. The steward repaired the rest on `claude/crm-booking-1` (not pushed yet, tests running): names of the module in the server unchanged, row Booking lines no longer rise, doors 25 -> 26.
 
