@@ -284,3 +284,28 @@ async fn a_failed_user_event_rolls_the_user_back() {
         .unwrap();
     assert_eq!((n, r), (0, 0));
 }
+
+#[tokio::test]
+async fn a_site_checks_at_most_two_passwords_at_a_time() {
+    let free = PasswordGate::standard().semaphore().available_permits();
+    assert!((1..=2).contains(&free), "{free} at once, about 19 MiB each");
+}
+
+/// Half as many at once, so twice the wait of the four there were: a sign-in
+/// that finds the slots taken for longer than two seconds is still answered.
+#[tokio::test]
+async fn a_third_check_waits_its_turn_and_is_answered() {
+    let (_d, pool) = pool().await;
+    create_user(&pool, "admin", "pw-123456", "admin")
+        .await
+        .unwrap();
+    let gate = PasswordGate::standard();
+    let slots = gate.semaphore().available_permits() as u32;
+    let held = gate.semaphore().acquire_many_owned(slots).await.unwrap();
+    let release = async move {
+        tokio::time::sleep(Duration::from_millis(2_500)).await;
+        drop(held);
+    };
+    let (answer, ()) = tokio::join!(gate.login(&pool, "admin", "pw-123456"), release);
+    assert!(answer.is_ok(), "{answer:?}");
+}

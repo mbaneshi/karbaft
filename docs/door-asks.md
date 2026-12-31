@@ -62,6 +62,7 @@ Only a person. An assistant's call becomes a proposal, and approving it in the i
 
 - It stops a page that forgot to ask or showed something old. It does not stop somebody who sends both requests on purpose.
 - Nothing is stored, so a `confirm` can be used again as long as the preview is the same. It is not the guard against a second press: `OnceBy` is.
+- A command may refuse before the question. The send of a post names the post's version: when its text was changed in another tab, the owner reads "the post has changed; look again" and presses twice more. The window's own sentence, "what would be sent has changed", comes when the preview changed and the input did not, such as another channel (tried by session 15, 31 December).
 - Between the second `dry_run` and the run there is a moment. What must not change in it, the command checks itself, inside its write (a version, as `content.post.send` does).
 
 ## For whoever adds an effect
