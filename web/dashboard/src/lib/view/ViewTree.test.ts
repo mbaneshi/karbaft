@@ -27,6 +27,7 @@ vi.mock('$lib/api/settings', (orig) => sampled(orig as () => Promise<object>, 'g
 vi.mock('$lib/api/entities', (orig) => sampled(orig as () => Promise<object>, 'listEntities'));
 vi.mock('$lib/api/auth', (orig) => sampled(orig as () => Promise<object>, 'me'));
 vi.mock('$lib/api/daftar', (orig) => sampled(orig as () => Promise<object>, 'catalogue'));
+vi.mock('$lib/api/mcp', (orig) => sampled(orig as () => Promise<object>, 'mcpTypes'));
 
 // jsdom has no ResizeObserver (Svelte's bind:clientWidth uses it); charts fall back to 640 px.
 globalThis.ResizeObserver ??= class {

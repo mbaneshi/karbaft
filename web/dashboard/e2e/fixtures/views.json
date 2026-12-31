@@ -161,6 +161,42 @@
   ],
   "views": [
     {
+      "description": "The form of a new access key for an outside assistant or a program, and the key just made, shown once. A whole piece: it reads and writes by itself and takes no option.",
+      "fixtures": [
+        {
+          "id": "sample",
+          "label": "نمونه",
+          "node": {
+            "id": "sample",
+            "props": {},
+            "type": "access-key-form"
+          }
+        }
+      ],
+      "group": "patterns",
+      "hint": "",
+      "icon": null,
+      "kind": "view",
+      "label": "کلید تازه",
+      "region": "dashboard",
+      "schema": {
+        "additionalProperties": false,
+        "properties": {},
+        "type": "object"
+      },
+      "slots": [],
+      "type": "access-key-form",
+      "variants": [
+        {
+          "description": "",
+          "hint": "",
+          "id": "form",
+          "label": "کلید تازه"
+        }
+      ],
+      "version": 1
+    },
+    {
       "description": "A ranking (horizontal) or ordered categories (vertical), with a data-table fallback.",
       "fixtures": [
         {
