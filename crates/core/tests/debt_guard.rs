@@ -1407,8 +1407,6 @@ printed! {
     sqlite_types_in_modules_are_printed: "SQLite types in modules" = module_sqlite_types();
     closed_language_lists_are_printed: "closed language lines" = closed_language_lines();
     closed_currency_lists_are_printed: "closed currency lines" = closed_currency_lines();
-    types_on_the_old_update_hook_are_printed: "types on `on_updated`" = types_with("fn on_updated(");
-    types_on_the_old_creation_hook_are_printed: "types on `on_created`" = types_with("fn on_created(");
     writes_of_the_files_store_are_printed: "writing lines in crates/files/src/store" = files_store_writes();
 }
 
@@ -1462,23 +1460,95 @@ fn print_the_counts() {
         ("module_sqlite_types", module_sqlite_types()),
         ("closed_language_lines", closed_language_lines()),
         ("closed_currency_lines", closed_currency_lines()),
-        ("types_on_old_update_hook", types_with("fn on_updated(")),
-        ("types_on_old_creation_hook", types_with("fn on_created(")),
+        (
+            "types_on_old_update_hook",
+            types_that_write("fn on_updated(").len(),
+        ),
+        (
+            "types_on_old_creation_hook",
+            types_that_write("fn on_created(").len(),
+        ),
         ("files_store_writes", files_store_writes()),
     ] {
         println!("COUNT {name}={n}");
     }
 }
 
-fn types_with(hook: &str) -> usize {
-    all_sources()
-        .iter()
-        .map(|file| {
-            entity_impls(&read(file))
-                .filter(|b| b.contains(hook))
-                .count()
-        })
-        .sum()
+/// `<crate>/<Type>` of the record types that write `hook`.
+fn types_that_write(hook: &str) -> Vec<String> {
+    let root = root();
+    let mut names = Vec::new();
+    for file in all_sources() {
+        let rel = file.strip_prefix(root.join("crates")).unwrap();
+        let krate: Vec<_> = rel
+            .components()
+            .map(|c| c.as_os_str().to_string_lossy().into_owned())
+            .take_while(|c| c != "src" && c != "tests")
+            .collect();
+        for body in entity_impls(&read(&file)).filter(|body| body.contains(hook)) {
+            let name: String = body
+                .chars()
+                .take_while(|c| c.is_alphanumeric() || *c == '_')
+                .collect();
+            names.push(format!("{}/{name}", krate.join("/")));
+        }
+    }
+    names.sort();
+    names
+}
+
+/// The old hooks hand a type the connection itself. A new type writes
+/// `created` / `updated`; these lists only lose names.
+const WRITES_ON_CREATED: &[&str] = &[
+    "core/Composition",
+    "modules/channels/Message",
+    "modules/channels/Thread",
+    "modules/charges/Lease",
+    "modules/crm/Contact",
+    "modules/crm/OfferReply",
+    "modules/crm/Opportunity",
+    "modules/crm/OutreachDraft",
+    "modules/crm/OutreachSettings",
+    "modules/fleet/Demo",
+    "modules/knowledge/Source",
+    "modules/shop/Order",
+    "modules/shop/PaymentClaim",
+    "modules/shop/Request",
+];
+const WRITES_ON_UPDATED: &[&str] = &[
+    "core/Composition",
+    "modules/channels/Message",
+    "modules/channels/Thread",
+    "modules/charges/Lease",
+    "modules/charges/Unit",
+    "modules/crm/Business",
+    "modules/crm/Contact",
+    "modules/crm/Opportunity",
+    "modules/crm/OutreachDraft",
+    "modules/crm/OutreachSettings",
+    "modules/fleet/Demo",
+    "modules/fleet/SiteRequest",
+    "modules/knowledge/Source",
+];
+
+#[test]
+fn the_old_creation_hook_has_a_closed_list() {
+    closed(
+        "record types that write on_created",
+        &types_that_write("fn on_created("),
+        WRITES_ON_CREATED,
+        "write `created`: what it is handed cannot reach another module's table",
+    );
+}
+
+#[test]
+fn the_old_update_hook_has_a_closed_list() {
+    closed(
+        "record types that write on_updated",
+        &types_that_write("fn on_updated("),
+        WRITES_ON_UPDATED,
+        "write `updated`: what it is handed cannot reach another module's table",
+    );
 }
 
 #[test]

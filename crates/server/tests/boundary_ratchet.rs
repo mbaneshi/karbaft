@@ -24,8 +24,8 @@
 //!   a read and is skipped. The queue's own file (`crates/core/src/db.rs`) is
 //!   the one place that begins a queued write.
 //!   `begin_with(` and a raw `"BEGIN IMMEDIATE"` are not counted here:
-//!   `crates/core/tests/write_rule.rs` refuses them, with a number of lines per
-//!   allowed file. That rule cannot see a plain `pool.begin()`; this one does.
+//!   `crates/core/tests/write_rule.rs` refuses them, in a closed list of
+//!   files. That rule cannot see a plain `pool.begin()`; this one does.
 //! - L7  SQL in a module's source naming another module's table, outside test
 //!   code: after `FROM|INTO|UPDATE|JOIN|TABLE` (so `DELETE FROM` too), with or
 //!   without a quote, or as a quoted entity table (`"crm_crm_…"`). Zero since
@@ -212,7 +212,10 @@ fn l3() -> Found {
         files.retain(|file| !file.parent().is_some_and(|dir| dir.ends_with("src/sql")));
         for file in files {
             for (i, line) in lines_of(&file).iter().enumerate() {
-                if line.contains("sqlx::") {
+                if ["sqlx::", ".conn()", "SqliteConnection"]
+                    .iter()
+                    .any(|taken| line.contains(taken))
+                {
                     add(&mut found, rel(&file), i + 1);
                 }
             }
@@ -231,7 +234,10 @@ fn l4() -> Found {
             if line.trim().starts_with("#[cfg(test)]") {
                 break;
             }
-            if quoted.iter().any(|q| names_a_module(line, q)) {
+            let code = !line.trim_start().starts_with("//");
+            if quoted.iter().any(|q| names_a_module(line, q))
+                || (code && line.contains("karb_module_"))
+            {
                 add(&mut found, rel(&file), i + 1);
             }
         }
@@ -509,15 +515,19 @@ fn l2_module_depends_on_module() {
 }
 
 #[test]
-fn l3_module_source_names_sqlx() {
-    check("L3", "`sqlx::` in module source", &l3());
+fn l3_module_source_takes_a_connection() {
+    check(
+        "L3",
+        "`sqlx::`, `.conn()` or `SqliteConnection` in module source",
+        &l3(),
+    );
 }
 
 #[test]
 fn l4_module_id_literals_in_server() {
     check(
         "L4",
-        "module ids as string literals in server source",
+        "a module named in server source, by its id or its crate",
         &l4(),
     );
 }

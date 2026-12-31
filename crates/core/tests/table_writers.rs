@@ -115,6 +115,96 @@ const BOOK: (&str, [&str; 3]) = (
     ["charges_line", "charges_expense", "charges_run"],
 );
 
+/// A record's table is written by the kernel's store, which checks the type,
+/// runs the hooks and keeps the version. These write one with SQL of their own:
+/// a closed list of file and table.
+const WRITES_A_RECORD_TABLE: &[(&str, &str)] = &[
+    ("modules/charges/src/records.rs", "charges_charges_lease"),
+    ("modules/crm/src/offer.rs", "crm_crm_offer_reply"),
+    ("modules/crm/src/said_no.rs", "crm_crm_business"),
+    ("modules/fleet/src/demo.rs", "fleet_fleet_demo"),
+    ("modules/shop/src/order.rs", "shop_shop_order"),
+    ("modules/shop/src/order.rs", "shop_shop_payment_claim"),
+];
+
+/// `<module id>_<TYPE>` of every record type a module declares.
+fn record_tables() -> BTreeSet<String> {
+    let mut tables = BTreeSet::new();
+    for entry in std::fs::read_dir(root().join("crates/modules")).unwrap() {
+        let dir = entry.unwrap().path();
+        let toml = std::fs::read_to_string(dir.join("module.toml")).unwrap_or_default();
+        let Some(id) = toml.lines().find_map(|l| {
+            let rest = l.strip_prefix("id")?.trim_start().strip_prefix('=')?;
+            rest.trim().strip_prefix('"')?.split('"').next()
+        }) else {
+            continue;
+        };
+        let mut files = Vec::new();
+        rust_files(&dir.join("src"), &mut files);
+        for file in files {
+            for line in std::fs::read_to_string(file).unwrap().lines() {
+                let line = line.trim_start();
+                if line.starts_with("const TYPE:")
+                    && let Some((_, rest)) = line.split_once("= \"")
+                {
+                    tables.insert(format!("{id}_{}", rest.split('"').next().unwrap()));
+                }
+            }
+        }
+    }
+    tables
+}
+
+#[test]
+fn a_record_table_is_written_by_the_store() {
+    let records = record_tables();
+    // A walk that finds nothing would pass.
+    assert!(records.len() > 20, "{records:?}");
+    let listed: BTreeSet<(&str, &str)> = WRITES_A_RECORD_TABLE.iter().copied().collect();
+    let mut found = BTreeSet::new();
+    for path in source_files() {
+        if unit(&path).is_none() {
+            continue;
+        }
+        let rel = path
+            .canonicalize()
+            .unwrap()
+            .strip_prefix(root().canonicalize().unwrap().join("crates"))
+            .unwrap()
+            .to_string_lossy()
+            .replace('\\', "/");
+        let text = std::fs::read_to_string(&path).unwrap();
+        let lines: Vec<&str> = text.lines().collect();
+        for (i, line) in lines.iter().enumerate() {
+            if line.trim().starts_with("#[cfg(test)]") && opens_test_module(&lines, i) {
+                break;
+            }
+            if line.trim().starts_with("//") {
+                continue;
+            }
+            for t in writes(line) {
+                if let Table::Named(t) = t
+                    && records.contains(&t)
+                {
+                    found.insert((rel.clone(), t));
+                }
+            }
+        }
+    }
+    let found: BTreeSet<(&str, &str)> = found.iter().map(|(f, t)| (&**f, &**t)).collect();
+    let new: Vec<_> = found.difference(&listed).collect();
+    assert!(
+        new.is_empty(),
+        "a record's table is written past the kernel's store: {new:?}. Write the record through \
+         the store (its commands), or the type's checks, hooks and versions are passed by"
+    );
+    let gone: Vec<_> = listed.difference(&found).collect();
+    assert!(
+        gone.is_empty(),
+        "no such write any more: take {gone:?} off WRITES_A_RECORD_TABLE"
+    );
+}
+
 fn root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
 }

@@ -8,20 +8,25 @@ The founder's yes, 31 December 2026, about 20:30, in session 5 (as session 5 rep
 - The rows of LEAVES.md: what is meant to leave the server or kernel may grow, and use more closed doors.
 - Raw queries, `.conn()`, `SqliteConnection`/`SqlitePool` and SQLite-only SQL in modules: each may grow, and with it the price of a second database.
 - SQL texts in a module's `src/sql`: a new one needs no accepted reason from a number; only the folder's rules check it.
-- SQL writes outside the kernel: new writes may go past events, stamps and rights.
+- SQL writes outside the kernel: new writes to a module's own side tables may go past events, stamps and rights. A record's table is held (below).
 - Engine SQL: the files with SQL beside `src/store` are a closed list; more queries in a listed one are not seen. The same in `src/store`.
 - The files service: more writes in its `store` are not seen (each still needs `Why here:`).
 - Languages and currencies spelled out in code: new closed sets are not seen.
-- Server lines that know a module: may grow. Still seen: a new file that names a module's id (L4), a booking, shop or CRM table (L1), or a new crate tie.
-- Old `on_created` / `on_updated` hooks: a new type may use them.
+- Server lines that know a module: may grow inside the listed files. A new file that names a module's id or crate (L4) or a booking, shop or CRM table (L1) is red.
 - Fields of the server's `AppState`: a new one is not seen.
 - Files that hand `site` to the server themselves (110): more may come.
 - The loan of v0.18.49 (queries and types at most 493 and 302): no longer asked.
-- In a file already on a list of `boundary_ratchet.txt`, more lines of the same leak are not seen (L1, L3, L4, L5, L6: module `sqlx`, ids and writes in the server, `pool.begin()` past the write queue).
+- In a file already on a list of `boundary_ratchet.txt`, more lines of the same leak are not seen (L1, L3, L4, L5, L6: module connections, module names and writes in the server, `pool.begin()` past the write queue).
 - A listed file of the page builder's ties may name it more often.
 
 ## Kept as rules, without their number
 Sdk names, ways to register, crates tied to a module, modules no build can leave out, engine files with SQL beside its folder, who asks the files tables, page builder ties, the eight server leaks as lists of files. Zero, as before: actors made in modules, reads of another module's table, system actors made by hand, L7.
+
+## Four rules F2 found behind the numbers (5, 31 December), now closed lists
+- Only the kernel's store writes a record's table: five files write one themselves, by file and table (`table_writers.rs`).
+- A new type does not write `on_created` / `on_updated`: two lists of type names (`debt_guard.rs`).
+- A new module file takes no database connection: L3 sees `.conn()` and `SqliteConnection` as well as `sqlx::`.
+- A new server file does not call a module by name: L4 sees `karb_module_…` as well as the id.
 
 ## Three rules that were counts, now closed lists of places (5, 31 December)
 One line more in a listed place is not seen; a new place is red.
