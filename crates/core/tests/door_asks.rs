@@ -229,6 +229,24 @@ async fn nobody_else_is_asked_and_the_rest_runs_as_before() {
     }
 }
 
+/// A caller that applies the effect itself is told only whether it may, and
+/// never for a command that would have asked.
+#[test]
+fn who_applies_an_effect_itself_does_not_pass_the_question() {
+    let (c, _) = site();
+    let ann = who("ann", ActorKind::Human);
+    c.may_apply(&ann, "test.inside").unwrap();
+    c.may_apply(&ann, "test.unsaid").unwrap();
+    for asks in ["test.send", "test.pay", "test.erase"] {
+        let e = c.may_apply(&ann, asks);
+        assert!(matches!(e, Err(CommandError::NoPreview)), "{asks}: {e:?}");
+    }
+    let mut nobody = who("eve", ActorKind::Human);
+    nobody.actor.perms.clear();
+    let e = c.may_apply(&nobody, "test.inside");
+    assert!(matches!(e, Err(CommandError::Forbidden { .. })), "{e:?}");
+}
+
 /// Approving what the assistant proposed is the confirmation.
 #[tokio::test]
 async fn an_approved_proposal_runs_without_a_second_question() {

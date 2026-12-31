@@ -335,6 +335,17 @@ impl Commands {
         self.gate(ctx, name, false)
     }
 
+    /// Those checks for a caller outside the kernel that applies the effect
+    /// itself on its own transaction. It is handed no command to run, and one
+    /// that asks a person is refused: here nobody would ask them.
+    pub fn may_apply(&self, ctx: &Ctx, name: &str) -> Result<(), CommandError> {
+        let cmd = self.authorize(ctx, name)?;
+        if cmd.asks() && ctx.caller() == Caller::Person {
+            return Err(CommandError::NoPreview);
+        }
+        Ok(())
+    }
+
     /// What the command would do with this input, without writing
     /// ([`Command::dry_run`]). The checks of [`Commands::run`] apply in the
     /// same order, except that an agent may dry-run an `Ask` command: a dry
