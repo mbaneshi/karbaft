@@ -1,6 +1,7 @@
 //! `GET /v1/analytics?days=7|30|90`: views per day, top pages, top referrers.
 
-use super::bazdid::{Answer, Numbers, db, refused};
+use super::bazdid::{Answer, Numbers, refused};
+use crate::store::reports::Reports;
 use chrono::Duration;
 use serde::{Deserialize, Serialize};
 
@@ -56,13 +57,7 @@ impl Numbers {
             .bazdid
             .day_of(now - Duration::days(i64::from(days) - 1));
 
-        let rows: Vec<(String, i64)> = sqlx::query_as(
-            "SELECT day, SUM(views) FROM pageview_daily WHERE day >= ? GROUP BY day",
-        )
-        .bind(&first)
-        .fetch_all(&self.pool)
-        .await
-        .map_err(db)?;
+        let rows = Reports(&self.pool).views_per_day(&first).await?;
         let per_day: Vec<DayViews> = (0..i64::from(days))
             .rev()
             .map(|back| {
@@ -73,25 +68,8 @@ impl Numbers {
             .collect();
         let total = per_day.iter().map(|d| d.views).sum();
 
-        let top_pages: Vec<(String, i64)> = sqlx::query_as(
-            "SELECT path, SUM(views) AS v FROM pageview_daily WHERE day >= ? \
-         GROUP BY path ORDER BY v DESC, path LIMIT ?",
-        )
-        .bind(&first)
-        .bind(TOP)
-        .fetch_all(&self.pool)
-        .await
-        .map_err(db)?;
-        let top_referrers: Vec<(String, i64)> = sqlx::query_as(
-            "SELECT referrer_host, SUM(views) AS v FROM pageview_daily \
-         WHERE day >= ? AND referrer_host <> '' \
-         GROUP BY referrer_host ORDER BY v DESC, referrer_host LIMIT ?",
-        )
-        .bind(&first)
-        .bind(TOP)
-        .fetch_all(&self.pool)
-        .await
-        .map_err(db)?;
+        let top_pages = Reports(&self.pool).top_pages(&first, TOP).await?;
+        let top_referrers = Reports(&self.pool).top_referrers(&first, TOP).await?;
 
         Ok(Report {
             days,

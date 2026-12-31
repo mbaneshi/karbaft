@@ -10,6 +10,7 @@
 //! keeps the richer daily aggregates and the one-day visitor paths.
 
 use crate::bazdid::{Bazdid, write::Begins};
+use crate::store;
 use axum::http::{Method, header, request::Parts};
 use chrono::{DateTime, Utc};
 use karb_core::sdk::Lang;
@@ -27,7 +28,7 @@ const MAX_HOST: usize = 100;
 /// Distinct (day, path, referrer) keys held between flushes.
 pub const MAX_KEYS: usize = 5_000;
 
-type Key = (String, String, String);
+pub(crate) type Key = (String, String, String);
 
 /// What one public request tells analytics (and nothing more). Read at
 /// request time and dropped: none of these fields is ever stored as is.
@@ -157,7 +158,7 @@ impl Analytics {
             return Ok(0);
         }
         let n = batch.len();
-        match write(self.begins, pool, &batch).await {
+        match store::views::write(self.begins, pool, &batch).await {
             Ok(()) => Ok(n),
             Err(e) => {
                 for (k, v) in batch {
@@ -172,24 +173,6 @@ impl Analytics {
             }
         }
     }
-}
-
-async fn write(begins: Begins, pool: &SqlitePool, batch: &HashMap<Key, u64>) -> anyhow::Result<()> {
-    let mut tx = begins(pool).await?;
-    for ((day, path, referrer), views) in batch {
-        sqlx::query(
-            "INSERT INTO pageview_daily (day, path, referrer_host, views) VALUES (?, ?, ?, ?) \
-             ON CONFLICT(day, path, referrer_host) DO UPDATE SET views = views + excluded.views",
-        )
-        .bind(day)
-        .bind(path)
-        .bind(referrer)
-        .bind(*views as i64)
-        .execute(tx.conn())
-        .await?;
-    }
-    tx.commit().await?;
-    Ok(())
 }
 
 /// Strips query and fragment, drops a trailing slash (except the root), and

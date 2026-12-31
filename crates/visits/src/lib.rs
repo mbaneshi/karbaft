@@ -6,3 +6,4 @@ pub mod analytics;
 pub mod api;
 pub mod bazdid;
 pub mod carried;
+mod store;
