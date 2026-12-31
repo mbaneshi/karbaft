@@ -33,9 +33,9 @@ My order for repair: the two with money, then the two retentions, then the rest.
 
 ## The four loops that are no `JobDecl`
 
-They have loops of their own in `server/src`, so the guard doesn't see them. Tried on 31 December, nothing repaired.
+They have loops of their own in `server/src`, so the guard doesn't see them. Tried on 31 December; what was wrong is repaired since (below the table).
 
-| Loop | Goes through rows | One odd row | What a person would notice | Owner, as far as I can see |
+| Loop | Goes through rows | One odd row, before the repair | What a person would notice | Owner, as far as I can see |
 |---|---|---|---|---|
 | **The daily retention sweep** (`core/src/retention.rs`) | yes, every type with a rule, then the kernel's own tables | **one fault.** A conversation (`channels_thread`) whose data is no JSON stops the whole sweep, every day. What comes after it is kept longer than set: conversations, their messages, tasks, the texts of sent messages, accounts nobody used for long, sign-in codes | nothing: one line in the server's log each day | the rule is in `modules/channels`: open. The sweep: the kernel, `accounts` |
 | **Its first part, the engine's old runs** (`engine/src/retention.rs`) | yes, 90 days | **the same fault.** One finished chat run whose input is no JSON, and no old run goes, for anybody. The kernel's part goes on | the same | the engine: open |
@@ -45,11 +45,30 @@ They have loops of their own in `server/src`, so the guard doesn't see them. Tri
 
 How likely: no command writes a row that is no JSON. It takes a damaged file, a hand in the database or an old version. In 7 of the 11 types with a rule such a row can't even be written, because an index reads the data.
 
-**A row that keeps only itself.** A booking without a readable start is never taken, because the rule goes by the start: if it holds a name and a number, they stay for good. That is booking, so mine; a rule "or, without a start, by the day it was made" would do it. It changes what is deleted, so I ask first.
+**A row that keeps only itself.** A booking without a readable start is never taken, because the rule goes by the start: if it holds a name and a number, they stay for good. That is booking, so mine; a rule "or, without a start, by the day it was made" would do it. The founder has said yes (31 December, 16:17 UTC, in F's window); it is on `claude/booking-retention-day`, alone, because it deletes more than before.
 
-How to repair the two, for the owner: ask `json_valid(t.data)` first, inside a `CASE`, because SQLite promises no order for `AND`; an unreadable row goes by the day it was made. One place would hold it for every type to come: the kernel's `candidates_sql` can't, the rule is the module's own text.
+**The repair (`claude/retention-goes-on`).**
 
-Tests: `server/tests/retention_odd_rows.rs` (every type with a rule and five kinds of odd row; its two short lists of what fails today may only get shorter, and a new type with the fault is red), `engine/tests/record_retention.rs` `owes_one_unreadable_run_keeps_every_old_run` (red when repaired, and says what then holds), `engine/tests/workflow.rs` `an_odd_run_holds_no_other_back`, `files/tests/storage.rs` `an_odd_file_keeps_no_other_past_its_day`.
+- The kernel's sweep asks each type its rule as before, with the same statement. Only when SQLite answers with its plain error (number 1, a statement that met what it can't work with) it asks again, of the rows that are JSON alone, and names the others by id in the log. So a sound database never meets the new way. The channels' rule needs nothing.
+- An unreadable row stays: nobody can say that its time has come. It keeps nobody else back. A person deletes it.
+- A row whose module won't let it go (an error in our own words) stays whole, named; the others go. That is `row_fault`. A full disk, a lock or a broken file still ends the sweep.
+- A type of which something was due and nothing went stands in `Report::failed`, and the log warns with its name, each day until somebody repairs the row.
+- The engine's old runs: the same, inside the one statement. An unreadable chat run stays, counted as `unreadable`, because nobody can say whether it had a document.
+- **The first night on a site that had such a row may delete much at once:** all that the stopped sweep had kept too long. Nothing goes that its type's rule didn't name before.
+- For later (F2): `failed` where a person sees it, on the site's status, not only in the log.
+- The storage sweep: of the expired files, or of the unfinished uploads, none went: the rest is done and the sweep has failed. So a store that can't be reached is a warning now.
+
+It deletes people's data, so:
+
+| Looked at | Result |
+|---|---|
+| Two programs, before and after, on the same 109,000 rows (11 types and the engine's runs, ages 0 to 1,600 days, with links between them), three times in turn | the same rows left in every table, the same 53,517 and 5,812 gone, the same 56,219 events in the same order (two sweeps) |
+| The same with one unreadable conversation and one unreadable run | the same rows gone; the two odd ones stay |
+| The time of the first sweep | before 49.8, 50.0, 54.3 s; after 46.9, 54.4, 51.9 s; with the odd rows 55.2 s. The next sweep 2.3 to 2.8 s in each |
+| The engine's part | before 82 to 91 ms, after 93 to 114 ms |
+| Eight planted faults, seven of them deleting too much (unreadable rows too, without the rule, without the age, the whole type, the document not asked) and one that goes on after the database's error | each is red in a test. One wasn't at first: the test was made sharper |
+
+Tests: `core/tests/retention.rs` (four), `engine/tests/record_retention.rs` `an_unreadable_run_keeps_only_itself`, `files/tests/storage.rs` (two), `engine/tests/workflow.rs` `an_odd_run_holds_no_other_back`, and `server/tests/retention_odd_rows.rs`: every type with a rule and five kinds of odd row, so a new type with the fault is red.
 
 Not looked at: the other loops of the server (the audit check, the visit counts, the phone alarm, the link poller, the fleet's poller and demo check).
 

@@ -1243,7 +1243,8 @@ impl Storage {
     /// Deletes files past `expires_at` (bytes, variants, links), aborts
     /// uploads unfinished after [`UPLOAD_HOURS`], and drops the rows of
     /// files and links gone for [`TOMBSTONE_DAYS`]. Failures on one file are
-    /// logged and retried at the next sweep.
+    /// logged and retried at the next sweep; when of the expired files or of
+    /// the unfinished uploads none went, the rest is done and the sweep fails.
     pub async fn sweep(&self, clock: Arc<dyn Clock>) -> Result<SweepReport, StorageError> {
         let now = clock.now();
         let ctx = Ctx {
@@ -1258,6 +1259,7 @@ impl Storage {
             .bind(to_db(now))
             .fetch_all(&self.pool)
             .await?;
+        let due = expired.len();
         for (id, key) in expired {
             match self.remove_ready(&ctx, &id, &key, "storage.expired").await {
                 Ok(()) => report.expired_files += 1,
@@ -1268,6 +1270,7 @@ impl Storage {
             .bind(to_db(now - Duration::hours(UPLOAD_HOURS)))
             .fetch_all(&self.pool)
             .await?;
+        let unfinished = stale.len();
         for (id, key) in stale {
             match self.abort_row(&ctx, &id, &key, "storage.abandoned").await {
                 Ok(()) => report.abandoned_uploads += 1,
@@ -1288,6 +1291,15 @@ impl Storage {
             .rows_affected();
         tx.commit().await?;
         report.tombstones = shares + objects;
+        for (what, due, went) in [
+            ("expired files", due, report.expired_files),
+            ("unfinished uploads", unfinished, report.abandoned_uploads),
+        ] {
+            if due > 0 && went == 0 {
+                let e = anyhow::anyhow!("not one of {due} {what} could be removed");
+                return Err(StorageError::Other(e));
+            }
+        }
         Ok(report)
     }
 }

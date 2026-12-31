@@ -7,6 +7,7 @@
 
 use crate::auth::Actor;
 use crate::clock::{Clock, to_db};
+use crate::command_error::CommandError;
 use crate::ctx::Ctx;
 use crate::entity::{EntityDef, EntityStore};
 use crate::events::Bus;
@@ -36,6 +37,10 @@ pub const AI_INVOCATION_DAYS: i64 = 400;
 pub struct Report {
     /// Entity rows past `RETENTION_DAYS` (event `<type>.purged`, no payload).
     pub purged: u64,
+    /// Rows left out because of what they hold, each named in the log.
+    pub left_out: u64,
+    /// The types of which nothing went, though something was due.
+    pub failed: Vec<String>,
     pub agent_messages: u64,
     /// Bot replay rows past [`AGENT_MESSAGE_DAYS`].
     pub bot_turns: u64,
@@ -69,19 +74,64 @@ pub struct Report {
 
 /// The ids an entity's retention rule selects, oldest first; `?1` is the cutoff.
 pub(crate) fn candidates_sql(def: &EntityDef) -> String {
-    let extra = def
-        .retention_where
-        .as_deref()
-        .map(|w| format!(" AND ({w})"))
-        .unwrap_or_default();
+    let rule = def.retention_where.as_deref();
+    old_rows_sql(def, rule.map(|w| format!(" AND ({w})")))
+}
+
+fn old_rows_sql(def: &EntityDef, and: Option<String>) -> String {
     format!(
-        "SELECT t.id FROM {} t WHERE t.created_at < ?1{extra} ORDER BY t.created_at",
-        def.table
+        "SELECT t.id FROM {} t WHERE t.created_at < ?1{} ORDER BY t.created_at",
+        def.table,
+        and.unwrap_or_default()
     )
+}
+
+async fn ids(pool: &SqlitePool, sql: String, cutoff: &str) -> sqlx::Result<Vec<String>> {
+    sqlx::query_scalar(AssertSqlSafe(sql))
+        .bind(cutoff)
+        .fetch_all(pool)
+        .await
+}
+
+/// SQLite's plain error (1): the statement met something it can't work with,
+/// as data that is no JSON. A full disk, a broken file or a lock has a number
+/// of its own.
+fn is_the_rules(e: &sqlx::Error) -> bool {
+    matches!(e, sqlx::Error::Database(e) if e.code().as_deref() == Some("1"))
+}
+
+/// The ids that are due, and how many rows are left out. One row whose data is
+/// no JSON fails the whole statement when the rule reads the data; only then
+/// is it asked again of the others alone. Such a row stays: nobody can say
+/// that its time has come.
+async fn due(pool: &SqlitePool, def: &EntityDef, cutoff: &str) -> sqlx::Result<(Vec<String>, u64)> {
+    let e = match ids(pool, candidates_sql(def), cutoff).await {
+        Err(e) if is_the_rules(&e) => e,
+        done => return Ok((done?, 0)),
+    };
+    let rule = def.retention_where.as_deref().unwrap_or("1");
+    let readable = format!(" AND CASE WHEN json_valid(t.data) THEN ({rule}) ELSE 0 END");
+    let due = match ids(pool, old_rows_sql(def, Some(readable)), cutoff).await {
+        Err(e) if is_the_rules(&e) => {
+            tracing::warn!(entity = %def.type_, error = %e, "retention: the type's rule fails");
+            return Ok((Vec::new(), 1));
+        }
+        done => done?,
+    };
+    let odd = " AND NOT json_valid(t.data)".to_owned();
+    let odd = ids(pool, old_rows_sql(def, Some(odd)), cutoff).await?;
+    for id in &odd {
+        tracing::warn!(entity = %def.type_, %id, error = %e, "left out of the retention sweep");
+    }
+    Ok((due, odd.len() as u64))
 }
 
 /// Runs one sweep over `defs` (entities without a retention rule are
 /// skipped) and the kernel's own tables, then truncates the WAL.
+///
+/// A row that can't be judged or removed because of what it holds is left out,
+/// counted and named in the log, and the others go on; a type of which nothing
+/// went stands in [`Report::failed`]. The database's own error ends the sweep.
 pub async fn sweep(
     pool: &SqlitePool,
     defs: &[Arc<EntityDef>],
@@ -105,17 +155,27 @@ pub async fn sweep(
             continue;
         };
         let cutoff = to_db(now - Duration::days(i64::from(days)));
-        let ids: Vec<String> = sqlx::query_scalar(AssertSqlSafe(candidates_sql(def)))
-            .bind(&cutoff)
-            .fetch_all(pool)
-            .await?;
+        let (ids, mut left) = due(pool, def, &cutoff).await?;
+        let mut went = 0;
         for id in ids {
-            if store
-                .remove(&ctx, def, &id, "purged", "retention.sweep")
-                .await?
-            {
-                report.purged += 1;
+            let gone = store.remove(&ctx, def, &id, "purged", "retention.sweep");
+            match gone.await.map_err(CommandError::Other) {
+                Ok(gone) => {
+                    went += 1;
+                    report.purged += u64::from(gone);
+                }
+                Err(e) => {
+                    let Some(reason) = e.row_fault() else {
+                        return Err(e.into());
+                    };
+                    tracing::warn!(entity = %def.type_, %id, %reason, "left out of the retention sweep");
+                    left += 1;
+                }
             }
+        }
+        report.left_out += left;
+        if left > 0 && went == 0 {
+            report.failed.push(def.type_.clone());
         }
     }
 
