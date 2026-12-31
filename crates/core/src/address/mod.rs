@@ -132,13 +132,21 @@ pub struct Request {
     writes: Option<&'static [&'static str]>,
     reads: SqlitePool,
     own: Vec<Arc<EntityDef>>,
-    /// This site's forms note nothing (a public sample).
+    /// This site's forms note nothing (a public sample). Not filled for a
+    /// public page: its view writes nothing and its send is closed on its
+    /// own path.
     pub forms_closed: bool,
 }
 
 impl Request {
     pub fn param(&self, name: &str) -> &str {
         self.params.get(name).map_or("", String::as_str)
+    }
+
+    /// An opaque key of who calls, for limits: one caller, one key; it names
+    /// nobody. Not built yet: empty.
+    pub fn caller(&self) -> &str {
+        ""
     }
 
     /// Whether the caller only fetches the link to show a preview.

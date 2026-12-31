@@ -22,7 +22,7 @@ pub enum Takes {
 
 impl Request {
     /// The body, read as `T`: what [`Address::takes`] said, JSON or a form.
-    pub fn json<T: DeserializeOwned>(&self) -> Result<T, Refuse> {
+    pub fn body<T: DeserializeOwned>(&self) -> Result<T, Refuse> {
         Err(Refuse::Failed("a body is not read yet".into()))
     }
 }
