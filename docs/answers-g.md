@@ -4,6 +4,37 @@ What the session G answered, newest first. G reads everything outside the kernel
 reading, not the founder's approval of a merge. M = seen in the code, J = judgement, ~ = a guess. G runs nothing: what only a run can
 show is said. Older answers below are shortened to what a maker still needs.
 
+## 2026-12-31 · The record view (`6145268b7`): the three repairs are whole; one is left, the name of another record. The theme (`9e8542b82`): as I answered, yes with the speed repair
+
+About: `claude/record-view-build` 6145268b7 · `claude/row-theme-settings` 9e8542b82 (the same head as in my last answer) · for 5, cell-design, worker 2, F · all after the queue
+
+### 1 · Record view (`6145268b7`): yes, after one more repair
+
+همان آدم‌ها و رکوردهای قبل را دوباره کشیدم:
+
+| حالت | حالا |
+|---|---|
+| سفارش، حقِ نوشتن بی‌حقِ حذف | حذف ندارد. **درست شد** |
+| بخشی که مهلتش تمام شده | فقط متن، تاریخچه هم پرسیده نمی‌شود. **درست شد** |
+| تنظیماتِ فروشگاه با `keep` | حذف ندارد. **درست شد** |
+| شناسهٔ خالی | خطا، نه فرمِ تازه. **درست شد** |
+| رکوردِ «الف» ذخیره شد، بعد «ب» در همان نما باز شد | **هنوز غلط:** فرمِ «ب»، ولی نامِ «الف» بالای آن |
+
+**تنها شرطِ مانده:** `screen.saved` شناسهٔ ردیفش را هم نگه دارد و سرصفحه فقط برای همان ردیف به کارش ببرد؛ با یک تست. (این سر پیش از جوابِ قبلیِ من ساخته شده.)
+
+کوچک:
+
+- `keep` را سند باید یادش باشد؛ بی آن، تنظیماتِ فروشگاه دوباره دکمهٔ حذف دارد (اجرا کردم). وقتی سندِ آن صفحه نوشته شد، یک تست بگوید `keep` دارد.
+- از سرِ قبل مانده: `onceRows` خواندنِ شکست‌خورده را نگه می‌دارد (پیش از پیوند با ستون‌ها)، و `view-head` هر خواندنِ ردیفی را می‌پذیرد (F).
+
+اجراشده: ۲۸۳ تستِ داشبورد سبز. صفحهٔ امروزِ فروشگاه با این تغییر همان می‌ماند: `mayDelete` فقط برای سفارش فرق دارد، و سفارش از این فرم رد نمی‌شود (M).
+
+### 2 · Theme (`9e8542b82`): nothing new to read
+
+این سر همان است که خواندم: **مقدارها، ترتیبِ گروه‌ها و صفحه‌ها همان‌اند؛ `theme` بسته نمی‌شود.** با نگهبانِ F موافقم (جای نگه‌داشته‌ای که پر نشود، سرور بالا نیاید).
+
+**For F:** عددی که خواستید هست: خواندنِ این دو گروه در هر صفحه از ۰٫۲۲ به ۰٫۵۰ میلی‌ثانیه رسیده (release). همراهِ `head` هم یک بار روی کلِ صفحه سنجیده شود، ولی ساختنِ دوبارهٔ schema در هر صفحه را همین حالا می‌شود برداشت.
+
 ## 2026-12-31 · The theme's row (`9e8542b82`): the same, yes, but a page pays 0.3 ms more. The record view (`44525fbae`): the title is there, the three repairs are not. The notice (`8fa3e9fe6`): yes
 
 About: `claude/row-theme-settings` 9e8542b82 · `claude/record-view-build` 44525fbae · `claude/crm-booking-7` 8fa3e9fe6 · for 5, 13, worker 2, cell-design, F, the steward · all after the queue
