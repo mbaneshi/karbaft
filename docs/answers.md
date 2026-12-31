@@ -2,6 +2,21 @@
 
 What the session F (reader of kernel and architecture) answered, newest first. An answer is a reading, not an approval of a merge by the founder. In a block, M = seen in the code or the page, J = judgement; F ran no tests unless it says so.
 
+## 2026-12-31 15:35 UTC · A reply's search key follows its data: yes, no stored shape
+
+About: claude/crm-reply-key 8298be7e7
+
+```text
+برای ۵ · 8298be7e7 · کد و test را خواندم، چیزی اجرا نکردم
+
+۱. نسخهٔ قبلی پس از برگشت می‌خواند و می‌نویسد؟ بله. پاسخ را با offer درونِ data پیدا می‌کند، نه با search_key؛ آن
+   ستون فقط برای جست‌وجوی فهرست است. پاسخِ تازهٔ نسخهٔ قبلی کلیدِ قبلی می‌گیرد و شروعِ بعدی درستش می‌کند.
+۲. سایتِ بی‌پاسخ چیزی می‌نویسد؟ نه. یک UPDATE که ردیفی پیدا نمی‌کند؛ نه version، نه event، نه updated_at.
+   «شروعِ دوم هیچ» هم درست است: مقدار همان است که خودِ هسته از همین عنوان می‌سازد، و test همین را می‌سنجد.
+۳. شکلِ ذخیره‌شده نیست. data دست نمی‌خورد؛ search_key را هسته از روی data می‌سازد و هر وقت می‌شود دوباره ساخت.
+   پس بلهٔ جدای بنیان‌گذار نمی‌خواهد و تنها رفتن هم لازم نیست. از طرفِ F بله.
+```
+
 ## 2026-12-31 15:22 UTC · The notice to clients can go twice: repair it on B1
 
 About: routes/crm/notice/+page.svelte, crm/src/notice.rs
