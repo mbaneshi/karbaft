@@ -489,7 +489,12 @@ fn ways_to_register() -> usize {
 fn server_to_module_lines() -> usize {
     let ids: Vec<String> = module_dirs().iter().map(|d| module_id(d)).collect();
     let mut n = 0;
-    for file in src_files(&root().join("crates/server")) {
+    // The packs left the server on 31 December; their ties are counted on.
+    let packs = src_files(&root().join("crates/packs"));
+    for file in src_files(&root().join("crates/server"))
+        .into_iter()
+        .chain(packs)
+    {
         let source = lex(&read(&file), true);
         n += lines_with(&source, |l| {
             l.contains("karb_module_")

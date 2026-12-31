@@ -62,8 +62,8 @@
 //! sha256}}`, every file the export owns in the directory (the kept files of
 //! types this build does not have included), except itself.
 
-use crate::app::AppState;
 use crate::home_links::Hidden;
+use crate::{Host, Site};
 use anyhow::Context;
 use serde_json::{Map, Value, json};
 use sha2::{Digest, Sha256};
@@ -195,13 +195,14 @@ fn sha256_hex(bytes: &[u8]) -> String {
 }
 
 /// The whole tree, path to bytes, without [`HEAD`] and [`MANIFEST`]. Paths use `/`.
-pub async fn tree(state: &AppState) -> anyhow::Result<BTreeMap<String, Vec<u8>>> {
-    Ok(snapshot(state).await?.1)
+pub async fn tree(host: &impl Host) -> anyhow::Result<BTreeMap<String, Vec<u8>>> {
+    Ok(snapshot(host).await?.1)
 }
 
 /// `HEAD.json` and the tree, read in one transaction: one state of the
 /// site, even while it serves.
-async fn snapshot(state: &AppState) -> anyhow::Result<(Vec<u8>, BTreeMap<String, Vec<u8>>)> {
+async fn snapshot(host: &impl Host) -> anyhow::Result<(Vec<u8>, BTreeMap<String, Vec<u8>>)> {
+    let state = &host.site();
     let mut tx = state.read_pool.begin().await?;
     let head: Option<(i64, String)> =
         sqlx::query_as("SELECT seq, hash FROM event_log ORDER BY seq DESC LIMIT 1")
@@ -225,7 +226,7 @@ async fn snapshot(state: &AppState) -> anyhow::Result<(Vec<u8>, BTreeMap<String,
         file_bytes(Value::Array(modules))?,
     );
 
-    let exported_rows = records(state, &mut tx, &mut files).await?;
+    let exported_rows = records(host, state, &mut tx, &mut files).await?;
 
     let groups: Vec<(String, String)> =
         sqlx::query_as(r#"SELECT "group", value FROM settings ORDER BY "group""#)
@@ -351,11 +352,12 @@ fn is_public(
 
 /// Adds the definitions and records to `files`; answers which rows went in.
 async fn records(
-    state: &AppState,
+    host: &impl Host,
+    state: &Site,
     tx: &mut SqliteConnection,
     files: &mut BTreeMap<String, Vec<u8>>,
 ) -> anyhow::Result<BTreeSet<(String, String)>> {
-    let hidden = Hidden::read(state, tx).await?;
+    let hidden = Hidden::read(host, tx).await?;
     let mut rows: Vec<Row> = vec![];
     for type_ in RECORD_TYPES {
         let Some(def) = state.modules.entity(type_) else {
@@ -540,8 +542,9 @@ fn prune_empty(dir: &Path) -> anyhow::Result<()> {
 /// Brings `dir` to the site's current definition and says what changed, in
 /// path order. `dry_run`: say it, write nothing. An empty answer means the
 /// directory already matched, and then nothing at all is written.
-pub async fn export(state: &AppState, dir: &Path, dry_run: bool) -> anyhow::Result<Vec<Change>> {
-    let (head, files) = snapshot(state).await?;
+pub async fn export(host: &impl Host, dir: &Path, dry_run: bool) -> anyhow::Result<Vec<Change>> {
+    let state = &host.site();
+    let (head, files) = snapshot(host).await?;
     match std::fs::symlink_metadata(dir) {
         Ok(m) if m.file_type().is_symlink() => {
             anyhow::bail!("the export directory is a symbolic link")

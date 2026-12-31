@@ -34,7 +34,7 @@
 //! `site` settings is given the site name from a non-blank `business_name`
 //! (#336), so a demo's header carries the business's name.
 
-use crate::app::AppState;
+use crate::{Host, Site};
 use anyhow::{Context, anyhow, bail};
 use karb_core::site::acts_of;
 use karb_core::{
@@ -81,7 +81,7 @@ pub struct Pack {
     /// for one. Seeded on a new site only: a pack applied again never
     /// changes the header of a site at work.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub phone: Option<crate::phone_ui::PhoneSettings>,
+    pub phone: Option<crate::phone::PhoneSettings>,
     pub pages: Vec<Page>,
     pub posts: Vec<Post>,
     /// Posts written in one of the site's extra languages, by language
@@ -339,12 +339,12 @@ pub fn names() -> Vec<&'static str> {
 pub fn by_name(name: &str) -> Option<Pack> {
     let (_, text) = PACKS.iter().find(|(n, _)| *n == name)?;
     refuse_unread_style(text).expect("built-in pack styles read");
-    let text = crate::brand::current().fill(text, "fa");
+    let text = crate::fill_brand(text);
     Some(serde_json::from_str(&text).expect("built-in pack parses"))
 }
 
 /// The system actor with a one-off grant of exactly what seeding needs.
-fn seeder(state: &AppState, pack: &Pack) -> Ctx {
+fn seeder(state: &Site, pack: &Pack) -> Ctx {
     let mut actor = Actor::job(&[]);
     actor.perms = [
         "page:write",
@@ -367,7 +367,7 @@ fn seeder(state: &AppState, pack: &Pack) -> Ctx {
     }
 }
 
-async fn slug_exists(state: &AppState, table: &str, slug: &str) -> anyhow::Result<bool> {
+async fn slug_exists(state: &Site, table: &str, slug: &str) -> anyhow::Result<bool> {
     // `table` is one of two literals below, never input.
     let sql = format!("SELECT COUNT(*) FROM {table} WHERE json_extract(data, '$.slug') = ?");
     let n: i64 = sqlx::query_scalar(sqlx::AssertSqlSafe(sql))
@@ -377,12 +377,7 @@ async fn slug_exists(state: &AppState, table: &str, slug: &str) -> anyhow::Resul
     Ok(n > 0)
 }
 
-async fn run(
-    state: &AppState,
-    ctx: &Ctx,
-    name: &str,
-    input: serde_json::Value,
-) -> anyhow::Result<()> {
+async fn run(state: &Site, ctx: &Ctx, name: &str, input: serde_json::Value) -> anyhow::Result<()> {
     state
         .commands
         .run(ctx, name, input)
@@ -395,7 +390,7 @@ async fn run(
 pub const FLEET_MODULE: &str = "fleet";
 
 /// Every module id of this build, in registry order; no built-in part.
-fn module_ids(state: &AppState) -> Vec<String> {
+fn module_ids(state: &Site) -> Vec<String> {
     state
         .modules
         .list()
@@ -410,7 +405,7 @@ fn module_ids(state: &AppState) -> Vec<String> {
 }
 
 /// Whether `module` is sold on this site and not yet unlocked here.
-pub(crate) fn locked(state: &AppState, module: &str) -> bool {
+pub(crate) fn locked(state: &Site, module: &str) -> bool {
     let list = state.modules.list();
     list.as_array().is_some_and(|a| {
         a.iter()
@@ -422,7 +417,7 @@ pub(crate) fn locked(state: &AppState, module: &str) -> bool {
 /// says when it has one. On a seeded site the list only adds: what is on
 /// stays on. Without a list, as the site has it, or will once it is unlocked.
 /// The kernel and the control room's module are never the pack's to switch.
-fn will_enable(state: &AppState, pack: &Pack, fresh: bool, module: &str) -> bool {
+fn will_enable(state: &Site, pack: &Pack, fresh: bool, module: &str) -> bool {
     match &pack.modules {
         Some(list) if !state.modules.is_built_in(module) && module != FLEET_MODULE => {
             list.iter().any(|m| m == module) || (!fresh && state.modules.is_enabled(module))
@@ -434,7 +429,7 @@ fn will_enable(state: &AppState, pack: &Pack, fresh: bool, module: &str) -> bool
 /// A site no pack and no person has given a theme yet: the first apply.
 /// The theme is the mark because every pack carries one and it is saved
 /// once (see the top of this file); it is read before this apply saves it.
-async fn is_fresh(state: &AppState) -> anyhow::Result<bool> {
+async fn is_fresh(state: &Site) -> anyhow::Result<bool> {
     let (_, version) = state
         .settings
         .get(ThemeSettings::GROUP)
@@ -445,7 +440,7 @@ async fn is_fresh(state: &AppState) -> anyhow::Result<bool> {
 
 /// The pack's module list names modules of this build, each once, and
 /// neither the kernel nor the control room. Checked before any write.
-fn check_modules(state: &AppState, pack: &Pack) -> anyhow::Result<()> {
+fn check_modules(state: &Site, pack: &Pack) -> anyhow::Result<()> {
     let Some(list) = &pack.modules else {
         return Ok(());
     };
@@ -473,7 +468,7 @@ fn check_modules(state: &AppState, pack: &Pack) -> anyhow::Result<()> {
 /// either, a module the site has not unlocked stays off, and the change
 /// says so.
 async fn apply_modules(
-    state: &AppState,
+    state: &Site,
     ctx: &Ctx,
     pack: &Pack,
     fresh: bool,
@@ -483,7 +478,7 @@ async fn apply_modules(
     let Some(list) = &pack.modules else {
         return Ok(());
     };
-    let control_room = state.config.control_room.is_some();
+    let control_room = state.control_room;
     for id in module_ids(state) {
         if id == FLEET_MODULE && control_room {
             continue;
@@ -530,14 +525,14 @@ async fn apply_modules(
 /// it would render and silently store nothing (for example the professional
 /// pack in a build without the leads module). Likewise a booking block needs
 /// the appointments module. Checked before any write.
-fn check_form_targets(state: &AppState, pack: &Pack, fresh: bool) -> anyhow::Result<()> {
+fn check_form_targets(state: &Site, pack: &Pack, fresh: bool) -> anyhow::Result<()> {
     let accepts = |target: &str| {
         state
             .modules
             .entity(target)
             .is_some_and(|d| d.is_intake() && will_enable(state, pack, fresh, &d.module))
     };
-    let bookings = will_enable(state, pack, fresh, crate::booking::MODULE);
+    let bookings = will_enable(state, pack, fresh, state.booking_module);
     for page in &pack.pages {
         let doc = serde_json::to_value(page)?;
         let mut stack = vec![&doc];
@@ -730,7 +725,7 @@ fn file_ids(value: &mut Value, root: &Value, schema: &Value) {
 }
 
 /// The schema of one settings group, as the dashboard's form reads it.
-fn settings_schema(state: &AppState, group: &str) -> Option<Value> {
+fn settings_schema(state: &Site, group: &str) -> Option<Value> {
     let all = state.registry.schemas();
     all["groups"]
         .as_array()?
@@ -795,7 +790,7 @@ struct Media<'a> {
 impl Media<'_> {
     async fn resolve(
         &mut self,
-        state: &AppState,
+        state: &Site,
         ctx: &Ctx,
         value: &mut Value,
         schema: Option<&Value>,
@@ -818,7 +813,6 @@ impl Media<'_> {
                 let bytes =
                     std::fs::read(&path).with_context(|| format!("reading {}", path.display()))?;
                 let f = state
-                    .files
                     .storage
                     .put_small(
                         ctx,
@@ -1292,7 +1286,8 @@ fn remove_providers(pack: &mut Pack, gone: &[String], notes: &mut Vec<String>) {
 
 /// A line for each string of the site that still says it is a sample, with
 /// where it is, for the person who delivers the site.
-pub async fn sample_strings(state: &AppState) -> anyhow::Result<Vec<String>> {
+pub async fn sample_strings(host: &impl Host) -> anyhow::Result<Vec<String>> {
+    let state = &host.site();
     fn walk(v: &Value, at: &str, out: &mut Vec<String>) {
         match v {
             // A long text is shown by the lines that hold the mark.
@@ -1352,7 +1347,7 @@ pub async fn sample_strings(state: &AppState) -> anyhow::Result<Vec<String>> {
 /// The rows of the record types marked `x-sample-text`, as `(word, data)`: the
 /// word is the type without its module's prefix. In table order, and within a
 /// table oldest first.
-async fn marked_rows(state: &AppState) -> anyhow::Result<Vec<(String, String)>> {
+async fn marked_rows(state: &Site) -> anyhow::Result<Vec<(String, String)>> {
     let listed = state.modules.list();
     let mut marked: Vec<_> = (listed.as_array().into_iter().flatten())
         .flat_map(|m| m["entities"].as_array().into_iter().flatten())
@@ -1451,7 +1446,7 @@ fn site_settings(pack: &Pack, vars: &PackVars) -> Option<SiteSettings> {
 /// the site has pages or posts (ADR 0028): text saved earlier keeps the rule
 /// of the old base, and seeding the pack's text under the old one would alter
 /// it for good. A site with no content yet takes any base.
-async fn check_base_language(state: &AppState, pack: &Pack) -> anyhow::Result<()> {
+async fn check_base_language(state: &Site, pack: &Pack) -> anyhow::Result<()> {
     let Some(want) = pack.languages.as_ref().map(|l| l.base) else {
         return Ok(());
     };
@@ -1477,7 +1472,7 @@ async fn check_base_language(state: &AppState, pack: &Pack) -> anyhow::Result<()
 
 /// A language of `posts_in` must be one of the site's extra languages, as the
 /// site has them or as this pack sets them. Checked before any write.
-async fn check_post_languages(state: &AppState, pack: &Pack) -> anyhow::Result<()> {
+async fn check_post_languages(state: &Site, pack: &Pack) -> anyhow::Result<()> {
     if pack.posts_in.is_empty() {
         return Ok(());
     }
@@ -1506,11 +1501,12 @@ fn language_of(code: &str) -> anyhow::Result<karb_core::text::Lang> {
 /// what would be added or kept. Returns one change per theme, page and post.
 /// The pack is filled from `vars` first ([`fill`]).
 pub async fn apply(
-    state: &AppState,
+    host: &impl Host,
     pack: &Pack,
     vars: &PackVars,
     dry_run: bool,
 ) -> anyhow::Result<Vec<PackChange>> {
+    let state = &host.site();
     anyhow::ensure!(
         !pack.demo_only,
         "pack `{}` is a demonstration: apply it with --demo",
@@ -1601,7 +1597,7 @@ pub async fn apply(
         ),
         (
             "phone",
-            crate::phone_ui::PhoneSettings::GROUP,
+            crate::phone::PhoneSettings::GROUP,
             pack.phone.as_ref().map(serde_json::to_value),
         ),
     ];
@@ -1847,7 +1843,7 @@ pub async fn apply(
 
 /// Whether this pack has never seeded the site and none of the types it seeds
 /// holds a row.
-async fn is_new_site(state: &AppState, pack: &Pack) -> anyhow::Result<bool> {
+async fn is_new_site(state: &Site, pack: &Pack) -> anyhow::Result<bool> {
     let seeded: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM pack_seed WHERE pack_id = ?")
         .bind(&pack.id)
         .fetch_one(&state.pool)
@@ -1894,7 +1890,7 @@ pub(crate) fn seed_keys_in(v: &Value) -> Vec<&str> {
 
 /// The row a pack's seed key made or found earlier (`pack_seed`).
 pub(crate) async fn ledger_get(
-    state: &AppState,
+    state: &Site,
     pack: &str,
     key: &str,
 ) -> anyhow::Result<Option<String>> {
@@ -1908,7 +1904,7 @@ pub(crate) async fn ledger_get(
 }
 
 pub(crate) async fn ledger_put(
-    state: &AppState,
+    state: &Site,
     pack: &str,
     key: &str,
     type_: &str,
@@ -1926,7 +1922,7 @@ pub(crate) async fn ledger_put(
     Ok(())
 }
 
-pub(crate) async fn row_exists(state: &AppState, table: &str, id: &str) -> anyhow::Result<bool> {
+pub(crate) async fn row_exists(state: &Site, table: &str, id: &str) -> anyhow::Result<bool> {
     // `table` comes from the module registry, never from the pack.
     let sql = format!("SELECT COUNT(*) FROM {table} WHERE id = ?");
     let n: i64 = sqlx::query_scalar(sqlx::AssertSqlSafe(sql))
@@ -1941,7 +1937,7 @@ pub(crate) async fn row_exists(state: &AppState, table: &str, id: &str) -> anyho
 /// The pack's pieces, read and checked as one batch against the library
 /// (`library::install_batch` without writing); the error names each piece.
 async fn check_compositions(
-    state: &AppState,
+    state: &Site,
     ctx: &Ctx,
     pack: &Pack,
 ) -> anyhow::Result<Vec<karb_core::site::composition::PieceDef>> {
@@ -1982,7 +1978,7 @@ fn pieces_error(
     anyhow!("pack pieces refused: {}", lines.join("; "))
 }
 
-fn check_seed(state: &AppState, pack: &Pack, fresh: bool) -> anyhow::Result<()> {
+fn check_seed(state: &Site, pack: &Pack, fresh: bool) -> anyhow::Result<()> {
     let mut seen = BTreeSet::new();
     for row in &pack.seed {
         let def = state.modules.entity(&row.type_).ok_or_else(|| {
@@ -2047,11 +2043,7 @@ pub(crate) fn resolve_keys(
 
 /// The id of a row of `table` whose data equals `want` on every key of
 /// `want` (a `null` equals a missing field).
-async fn find_seeded(
-    state: &AppState,
-    table: &str,
-    want: &Value,
-) -> anyhow::Result<Option<String>> {
+async fn find_seeded(state: &Site, table: &str, want: &Value) -> anyhow::Result<Option<String>> {
     let Some(want) = want.as_object() else {
         return Ok(None);
     };
@@ -2082,7 +2074,7 @@ pub fn from_path(path: &Path) -> anyhow::Result<Pack> {
     let text =
         std::fs::read_to_string(&file).with_context(|| format!("reading {}", file.display()))?;
     refuse_unread_style(&text).with_context(|| format!("checking {}", file.display()))?;
-    let text = crate::brand::current().fill(&text, "fa");
+    let text = crate::fill_brand(&text);
     let mut pack: Pack =
         serde_json::from_str(&text).with_context(|| format!("parsing {}", file.display()))?;
     pack.dir = file.parent().map(Path::to_path_buf);

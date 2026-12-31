@@ -132,6 +132,8 @@ fn module_ids() -> Vec<String> {
 fn server_files() -> Vec<PathBuf> {
     let mut files = Vec::new();
     rust_files(&root().join("crates/server/src"), &mut files);
+    // Left the server on 31 December; held to the same lists.
+    rust_files(&root().join("crates/packs/src"), &mut files);
     files
 }
 
@@ -325,7 +327,10 @@ fn l5() -> Found {
     for file in server_files() {
         let inside = file
             .strip_prefix(&src)
-            .unwrap()
+            .unwrap_or(
+                file.strip_prefix(root().join("crates/packs/src"))
+                    .unwrap_or(&file),
+            )
             .to_string_lossy()
             .replace('\\', "/");
         if BOOKKEEPING
