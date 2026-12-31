@@ -69,11 +69,11 @@
 			{#if view.contact}
 				<Link href={`${base}/e/crm_contact/${view.contact.id}`}>{view.contact.name ?? CHANNELS.unnamedContact}</Link>
 			{:else}
-				{CHANNELS.unknownContact}
+				<bdi dir="ltr">{view.thread.address_masked}</bdi>
 			{/if}
 		</strong>
-		{#if !view.contact}<small>{CHANNELS.contactRemoved}</small>{/if}
-		<small>{CHANNELS.channels[view.thread.channel] ?? view.thread.channel} · <bdi dir="ltr">{view.thread.address_masked}</bdi></small>
+		{#if !view.contact && view.contacts_on}<small>{CHANNELS.contactRemoved}</small>{/if}
+		<small>{CHANNELS.channels[view.thread.channel] ?? view.thread.channel}{#if view.contact}{' · '}<bdi dir="ltr">{view.thread.address_masked}</bdi>{/if}</small>
 	</header>
 	{#if view.messages.length === 0}
 		<p>{CHANNELS.noMessages}</p>

@@ -29,10 +29,9 @@ use axum::{
 };
 use chrono::{DateTime, Utc};
 use karb_core::config::Config;
-use karb_core::storage::{
-    Backend, BlobError, Limits, Storage, StorageError, content, local::LocalDisk,
-};
+use karb_core::storage::{Backend, BlobError, Limits, Storage, StorageError, content};
 use karb_core::wallet::PriceList;
+use karb_provider_disk::LocalDisk;
 use karb_provider_s3::S3Store;
 use rand::Rng;
 use sqlx::SqlitePool;

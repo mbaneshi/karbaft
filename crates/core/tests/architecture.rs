@@ -762,3 +762,36 @@ fn only_the_public_read_opens_the_registry() {
     }
     assert_eq!(found, ["record_hook_calls.rs"]);
 }
+
+/// A module does not open the network: what it asks of it is a trait, and the
+/// host hands over the one that carries it out (a crate in `crates/providers`).
+#[test]
+fn no_module_opens_the_network() {
+    const CRATES: [&str; 3] = ["reqwest", "hyper", "ureq"];
+    const CALLS: [&str; 4] = ["TcpStream", "TcpListener", "UdpSocket", "lookup_host"];
+    let mut found = Vec::new();
+    for entry in std::fs::read_dir(repo_root().join("crates/modules")).unwrap() {
+        let dir = entry.unwrap().path();
+        let Ok(cargo) = std::fs::read_to_string(dir.join("Cargo.toml")) else {
+            continue;
+        };
+        let deps = cargo.split("[dev-dependencies]").next().unwrap();
+        for name in CRATES {
+            if deps.lines().any(|l| l.starts_with(&format!("{name} "))) {
+                found.push(format!("{}: depends on {name}", dir.display()));
+            }
+        }
+        let mut sources = Vec::new();
+        files(&dir.join("src"), "rs", &mut sources);
+        for source in sources {
+            let text = std::fs::read_to_string(&source).unwrap();
+            let code = text.split("#[cfg(test)]").next().unwrap();
+            for call in CALLS {
+                if code.contains(call) {
+                    found.push(format!("{}: {call}", source.display()));
+                }
+            }
+        }
+    }
+    assert!(found.is_empty(), "{}", found.join("\n"));
+}
