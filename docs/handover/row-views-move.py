@@ -226,7 +226,19 @@ def main():
         write(path, text)
     run("cargo", "update", "--workspace", "--offline")
     run("cargo", "fmt", "--all")
-    run("scripts/boundary-check", env={"UPDATE_LEAVES": "1"})
+    # First pass writes the page's numbers; the lines that named a module left
+    # the server with views.rs, so their count in debt_guard.rs may have fallen.
+    first = subprocess.run(["scripts/boundary-check"], capture_output=True, text=True,
+                           env={**os.environ, "UPDATE_LEAVES": "1"})
+    fell = re.search(r"module's table: (\d+), (\d+) listed\. It fell", first.stdout)
+    if fell:
+        guard = "crates/core/tests/debt_guard.rs"
+        old = f"const SERVER_TO_MODULE_LINES: usize = {fell[2]};"
+        write(guard, once(read(guard), old, old.replace(fell[2], fell[1]), guard))
+        if problems:
+            sys.exit("\n".join(f"FAIL {p}" for p in problems))
+        print(f"server lines that name a module: {fell[2]} -> {fell[1]}")
+    run("scripts/boundary-check")
     run("git", "add", "-A", "crates", "docs/architecture/LEAVES.md", "Cargo.toml", "Cargo.lock",
         ".github/CODEOWNERS")
     print("staged. Now run the proofs in docs/handover/row-views.md, then commit.")
