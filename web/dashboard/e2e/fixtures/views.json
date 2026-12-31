@@ -54,6 +54,53 @@
       "shape": "scalar"
     },
     {
+      "fields": [
+        "demos_presented",
+        "contacts",
+        "replies",
+        "reply_rate",
+        "days",
+        "weeks"
+      ],
+      "filters": [],
+      "label": "فعالیت‌های فروش",
+      "name": "crm.sales_activity",
+      "permission": "crm_activity:read",
+      "route": "GET /v1/reads/{name}",
+      "shape": "scalar"
+    },
+    {
+      "fields": [
+        "since",
+        "qualified",
+        "conversations",
+        "demos_prepared",
+        "proposals",
+        "negotiations",
+        "paying",
+        "unverified",
+        "collected_rial",
+        "goal",
+        "lost",
+        "open",
+        "with_demo",
+        "won",
+        "won_value_rial",
+        "stages",
+        "legacy",
+        "lost_reasons",
+        "conversion",
+        "sources",
+        "weeks"
+      ],
+      "filters": [],
+      "label": "عددهای فروش",
+      "name": "crm.sales_numbers",
+      "permission": "crm_opportunity:read",
+      "route": "GET /v1/reads/{name}",
+      "shape": "scalar"
+    },
+    {
       "fields": [],
       "filters": [
         "table",
@@ -394,7 +441,7 @@
     },
     {
       "accepts": "actions",
-      "description": "Rows of one table with sorting, typed filters, column choice, masked cells and keyset paging. `emptyTitle`, `emptyText` and `emptyIcon` are what an empty list shows. It holds view-action buttons only.",
+      "description": "Rows of one table with sorting, typed filters, column choice, masked cells and keyset paging. It holds view-action buttons only.",
       "fixtures": [
         {
           "id": "leads",
@@ -479,6 +526,37 @@
       "schema": {
         "additionalProperties": false,
         "properties": {
+          "columns": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "additionalProperties": false,
+                  "properties": {
+                    "field": {
+                      "type": "string",
+                      "x-label": "نام خانه"
+                    },
+                    "label": {
+                      "pattern": "^text:[A-Za-z0-9_.]+$",
+                      "type": "string",
+                      "x-label": "عنوان ستون"
+                    }
+                  },
+                  "required": [
+                    "field",
+                    "label"
+                  ],
+                  "type": "object"
+                }
+              ]
+            },
+            "type": "array",
+            "x-description": "For a screen document that binds entities.list with bind.where.type: the record fields to show, in this order; updated_at is the last change. Each is a field of the record type, by name or as {field, label}; a label is a text: key, and without one the field's own label heads the column. Each value is written by its field's schema. A name that is no field is an error. A phone, a long text, a list or a nested value starts closed unless named; other fields not named start closed too, and the column menu, when tools is on, shows them.",
+            "x-label": "ستون‌ها، به همین ترتیب"
+          },
           "emptyIcon": {
             "default": "table",
             "enum": [
@@ -488,6 +566,7 @@
               "envelope"
             ],
             "type": "string",
+            "x-description": "The sign over the empty words.",
             "x-label": "نشانهٔ فهرست خالی",
             "x-labels": [
               "جدول",
@@ -498,15 +577,22 @@
           },
           "emptyText": {
             "type": "string",
+            "x-description": "Sentence under that heading; left out for someone who may not write.",
             "x-label": "متن فهرست خالی"
           },
           "emptyTitle": {
             "type": "string",
+            "x-description": "Heading shown when there are no rows.",
             "x-label": "عنوان فهرست خالی"
           },
           "label": {
             "type": "string",
             "x-label": "نام جدول"
+          },
+          "offText": {
+            "type": "string",
+            "x-description": "Shown in place of the table when the record type's module is switched off.",
+            "x-label": "متن وقتی این بخش خاموش است"
           },
           "pageSize": {
             "default": 50,
@@ -535,9 +621,11 @@
           "pageSize",
           "selectable",
           "tools",
+          "columns",
           "emptyTitle",
           "emptyText",
-          "emptyIcon"
+          "emptyIcon",
+          "offText"
         ]
       },
       "slots": [],

@@ -17,6 +17,8 @@ use std::sync::{Arc, Mutex};
 #[derive(Serialize, Deserialize, JsonSchema)]
 struct Thing {
     phone: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    note: Option<String>,
 }
 
 impl Entity for Thing {
@@ -49,6 +51,13 @@ fn mark() -> SideTable {
         .goes_with("thing")
 }
 
+/// A second table, an ordinary one.
+fn plain() -> SideTable {
+    SideTable::new("rec_plain")
+        .key("id", Column::Id)
+        .kept_for_ever("a test's")
+}
+
 struct Rec(Arc<Mutex<Option<Db>>>, SideTable);
 
 impl Module for Rec {
@@ -58,6 +67,7 @@ impl Module for Rec {
     fn register(&self, m: &mut ModuleBuilder) {
         m.entity::<Thing>();
         m.setup(self.1.clone());
+        m.setup(plain());
         let out = self.0.clone();
         m.command_with(move |db| {
             *out.lock().unwrap() = Some(db.clone());
@@ -300,6 +310,21 @@ async fn rows_under_several_key_columns_are_listed_set_and_dropped() {
     let top = tx.rows(&t, &top.limit(1)).await.unwrap();
     assert_eq!(hits(top), [json!(9)]);
 
+    let done = [("state", json!("done"))];
+    let of_a = Find::all().eq("host", "a").eq("up", true);
+    assert_eq!(tx.set_rows(&t, &of_a, &done).await.unwrap(), 0, "none yet");
+    let of_a = Find::all().eq("host", "a");
+    assert_eq!(tx.set_rows(&t, &of_a, &done).await.unwrap(), 2);
+    let found = Find::all().eq("state", "done");
+    assert_eq!(tx.rows(&t, &found).await.unwrap().len(), 2);
+    for refused in [Find::all(), Find::all().eq("host", "a").limit(1)] {
+        assert!(
+            tx.set_rows(&t, &refused, &done).await.is_err(),
+            "{refused:?}"
+        );
+    }
+    let moved = [("host", json!("c"))];
+    assert!(tx.set_rows(&t, &of_a, &moved).await.is_err(), "a key stays");
     let one = Find::all().eq("host", "b");
     for (column, bad) in [
         ("hits", json!(1.5)),
@@ -432,4 +457,180 @@ async fn the_table_a_site_has_must_agree_with_the_declaration() {
             }
         }
     }
+}
+
+fn quiet() -> SideTable {
+    mark().unlogged("a claim: who does the work now")
+}
+
+#[tokio::test]
+async fn an_unlogged_table_commits_without_an_event() {
+    let (_dir, pool, db, _owner) = build(quiet()).await.unwrap();
+    let t = quiet();
+    let mut tx = db.write("rec.claim").await.unwrap();
+    assert!(tx.add_row(&t, "x", &[("at", json!(AT))]).await.unwrap());
+    assert!(!tx.add_row(&t, "x", &[("at", json!(AT))]).await.unwrap());
+    tx.commit().await.unwrap();
+
+    // Taking it back only while nobody finished it: the number says whether.
+    let free = Find::all().eq("thing", "x").empty("by");
+    let mut tx = db.write("rec.claim").await.unwrap();
+    let by = [("by", json!("job:one"))];
+    assert_eq!(tx.set_rows(&t, &free, &by).await.unwrap(), 1);
+    assert_eq!(tx.set_rows(&t, &free, &by).await.unwrap(), 0);
+    assert_eq!(tx.drop_rows(&t, &free).await.unwrap(), 0);
+    tx.commit().await.unwrap();
+
+    let mut tx = db.write("rec.claim").await.unwrap();
+    let mine = Find::all().eq("thing", "x");
+    assert_eq!(tx.drop_rows(&t, &mine).await.unwrap(), 1);
+    tx.commit().await.unwrap();
+    let events: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM event_log WHERE command = ?")
+        .bind("rec.claim")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(events, 0);
+}
+
+#[tokio::test]
+async fn any_other_change_beside_it_still_asks_for_an_event() {
+    let (_dir, pool, db, _owner) = build(quiet()).await.unwrap();
+    sqlx::query("CREATE TABLE rec_loose (n INTEGER)")
+        .execute(&pool)
+        .await
+        .unwrap();
+    let mut tx = db.write("rec.claim").await.unwrap();
+    assert!(
+        tx.add_row(&quiet(), "x", &[("at", json!(AT))])
+            .await
+            .unwrap()
+    );
+    sqlx::query("INSERT INTO rec_loose (n) VALUES (1)")
+        .execute(tx.conn())
+        .await
+        .unwrap();
+    let refused = tx.commit().await.unwrap_err();
+    assert!(format!("{refused:?}").contains("logged no event"));
+    let mut read = db.read().await.unwrap();
+    assert_eq!(read.row(&quiet(), "x").await.unwrap(), None, "all of it");
+}
+
+#[tokio::test]
+async fn what_needs_no_event_is_what_the_module_declared_at_start() {
+    let (_dir, _pool, db, _owner) = build(mark()).await.unwrap();
+    let mut tx = db.write("rec.claim").await.unwrap();
+    assert!(
+        tx.add_row(&quiet(), "x", &[("at", json!(AT))])
+            .await
+            .unwrap()
+    );
+    let refused = tx.commit().await.unwrap_err();
+    assert!(format!("{refused:?}").contains("logged no event"));
+}
+
+#[tokio::test]
+async fn an_unlogged_table_says_why() {
+    let refused = build(mark().unlogged("")).await.err().expect("no start");
+    assert!(format!("{refused:#}").contains("need no event"));
+}
+
+#[tokio::test]
+async fn a_record_without_the_field_or_with_null_is_empty() {
+    let (_dir, _pool, db, owner) = build(mark()).await.unwrap();
+    let mut tx = db.write("rec.fill").await.unwrap();
+    tx.create(&owner, "thing", json!({"phone": "0912"}))
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+    let mut read = db.read().await.unwrap();
+    let mut records = read.records();
+    let none = records
+        .find("thing", &Find::all().empty("phone"))
+        .await
+        .unwrap();
+    assert!(none.is_empty(), "a text is something");
+    let one = records
+        .find("thing", &Find::all().empty("note").eq("phone", "0912"))
+        .await
+        .unwrap();
+    assert_eq!(one.len(), 1);
+}
+
+#[tokio::test]
+async fn a_side_call_is_checked_against_the_starts_declaration() {
+    let (_dir, pool, db, _owner) = build(mark()).await.unwrap();
+    // The same name, other columns and kinds: only the name counts.
+    let other = SideTable::new("rec_mark")
+        .key("thing", Column::Id)
+        .required(
+            "at",
+            Column::Machine {
+                max: 200,
+                made_by: "a test",
+            },
+        )
+        .optional(
+            "by",
+            Column::Machine {
+                max: 200,
+                made_by: "a test",
+            },
+        )
+        .goes_with("thing");
+    let mut tx = db.write("rec.other").await.unwrap();
+    let words = json!("not a moment, not an id");
+    assert!(
+        tx.add_row(&other, "x", &[("at", words.clone())])
+            .await
+            .is_err()
+    );
+    let good = [("at", json!(AT))];
+    assert!(tx.add_row(&other, "x", &good).await.unwrap());
+    assert!(tx.set_row(&other, "x", &[("by", words)]).await.is_err());
+    drop(tx);
+    let rows: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM rec_mark")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(rows, 0);
+}
+
+#[tokio::test]
+async fn a_trigger_that_writes_elsewhere_asks_for_an_event() {
+    let (_dir, pool, db, _owner) = build(quiet()).await.unwrap();
+    for sql in [
+        "CREATE TABLE rec_loose (n INTEGER)",
+        "CREATE TRIGGER rec_mark_loose AFTER INSERT ON rec_mark \
+         BEGIN INSERT INTO rec_loose (n) VALUES (1); END",
+    ] {
+        sqlx::query(sql).execute(&pool).await.unwrap();
+    }
+    let mut tx = db.write("rec.claim").await.unwrap();
+    let good = [("at", json!(AT))];
+    assert!(tx.add_row(&quiet(), "x", &good).await.unwrap());
+    let refused = tx.commit().await.unwrap_err();
+    assert!(format!("{refused:?}").contains("logged no event"));
+}
+
+#[tokio::test]
+async fn an_ordinary_table_beside_an_unlogged_one_asks_for_an_event() {
+    let (_dir, _pool, db, _owner) = build(quiet()).await.unwrap();
+    let mut tx = db.write("rec.claim").await.unwrap();
+    let good = [("at", json!(AT))];
+    assert!(tx.add_row(&quiet(), "x", &good).await.unwrap());
+    assert!(tx.add_row(&plain(), "y", &[]).await.unwrap());
+    let refused = tx.commit().await.unwrap_err();
+    assert!(format!("{refused:?}").contains("logged no event"));
+    let mut read = db.read().await.unwrap();
+    assert_eq!(read.row(&quiet(), "x").await.unwrap(), None);
+}
+
+#[tokio::test]
+async fn a_table_declared_twice_stops_the_boot() {
+    let refused = build(plain()).await.err().expect("no start");
+    assert!(
+        format!("{refused:#}").contains("declared twice"),
+        "{refused:#}"
+    );
 }

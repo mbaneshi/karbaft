@@ -92,6 +92,7 @@ pub trait Module: Send + Sync {
 }
 
 struct SettingsDecl {
+    group: &'static str,
     info: Value,
     register: fn(&mut Registry),
 }
@@ -120,6 +121,7 @@ pub struct ModuleBuilder {
     sources: Vec<crate::site::source::SourceDecl>,
     named_reads: Vec<crate::named_read::NamedRead>,
     once: Vec<[&'static str; 2]>,
+    pub(super) limits: Arc<crate::limits::Limits>,
 }
 
 /// Builds commands once the entity store exists (they need to write entities).
@@ -132,6 +134,7 @@ impl ModuleBuilder {
 
     pub fn settings<G: SettingsGroup>(&mut self) {
         self.settings.push(SettingsDecl {
+            group: G::GROUP,
             info: json!({
                 "group": G::GROUP,
                 "label": G::LABEL,
@@ -207,9 +210,15 @@ impl ModuleBuilder {
         self.setup.push(setup.into());
     }
 
+    /// Declares a limit of this module ([`crate::limits::Limits::declare`]).
+    pub fn limit(&mut self, name: &'static str, number: u32, window: std::time::Duration) {
+        self.limits.declare(name, number, window);
+    }
+
     /// An address the module answers ([`crate::address`]).
     pub fn address<A: Address>(&mut self, address: A) {
-        self.addresses.push(Declared::of(Arc::new(address)));
+        let address = Declared::of(Arc::new(address));
+        self.addresses.push(address.limited_by(self.limits.clone()));
     }
 
     /// A place for a built browser app (ADR 0027); checked at boot.

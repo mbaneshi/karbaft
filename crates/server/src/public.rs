@@ -23,7 +23,7 @@ use karb_core::site::{
     Block, ChromeSettings, Page, Post, Spacing, Surface, block_def, node::Node, props_valid,
     theme::ThemeSettings,
 };
-use karb_core::theme::scale::{Screen, SpaceStep, WidthStep};
+use karb_theme::scale::{Screen, SpaceStep, WidthStep};
 use minijinja::{Value, context, value::Serde};
 use serde::Deserialize;
 use std::collections::{BTreeMap, BTreeSet};
@@ -35,9 +35,6 @@ pub fn public_router() -> Router<AppState> {
         .route("/blog/{slug}", get(blog_post))
         .route("/{lang}/blog", get(lang_blog).fallback(fallback))
         .route("/static/{*path}", get(static_file))
-        .route("/robots.txt", get(crate::app::robots))
-        .route("/sitemap.xml", get(crate::app::sitemap))
-        .route("/rss.xml", get(crate::app::rss))
         .route("/whats-new", get(crate::whats_new::whats_new))
         .route(
             "/f/{slug}/{block_id}",
@@ -407,7 +404,7 @@ pub(crate) async fn base_ctx_in(
     // Every scale value is a checked `Css` (no `;`, braces, quotes or `<`),
     // so it is safe inside a `<style>`.
     let scales = theme.scales();
-    let safe = |c: &karb_core::theme::scale::Css| Value::from_safe_string(c.as_str().to_owned());
+    let safe = |c: &karb_theme::scale::Css| Value::from_safe_string(c.as_str().to_owned());
     let theme = Value::from(std::collections::BTreeMap::from([
         ("css", Value::from_safe_string(css.to_string())),
         ("preset", Value::from(theme.preset.id())),
@@ -1321,11 +1318,11 @@ pub(crate) async fn render_page_in(
             let named = f.props.get("tone").and_then(|t| t.as_str());
             let tone = named
                 .and_then(|n| {
-                    karb_core::theme::scale::Tone::ALL
+                    karb_theme::scale::Tone::ALL
                         .into_iter()
                         .find(|x| x.name() == n)
                 })
-                .or(karb_core::theme::scale::Tone::ALL.get(i).copied());
+                .or(karb_theme::scale::Tone::ALL.get(i).copied());
             surfaces.extend(tone.map(Surface::Tone));
         }
     }
@@ -1336,7 +1333,7 @@ pub(crate) async fn render_page_in(
             .filter(|b| b.type_ == "frame")
             .filter_map(|b| b.props.get("tone")?.as_str())
             .filter_map(|t| {
-                karb_core::theme::scale::Tone::ALL
+                karb_theme::scale::Tone::ALL
                     .into_iter()
                     .find(|x| x.name() == t)
             })
@@ -1495,17 +1492,8 @@ async fn has_published_post(state: &AppState) -> bool {
     })
 }
 
-/// The order of `/blog` in SQL, over a row that has `at` (the publish time)
-/// and `slug`: valid ISO dates newest first, then slug; posts without one
-/// last, by slug. The same order as [`sort_newest`]; the feed and the posts
-/// block take it from here.
-macro_rules! newest_first {
-    () => {
-        "CASE WHEN at GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]*' \
-              THEN at END DESC NULLS LAST, slug"
-    };
-}
-pub(crate) use newest_first;
+/// The order of `/blog` in SQL, the same as [`sort_newest`].
+pub(crate) use karb_core::newest_first;
 
 /// Rows one query of [`newest_published_on`] reads.
 const NEWEST_PAGE: i64 = 64;

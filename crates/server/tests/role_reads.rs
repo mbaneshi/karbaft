@@ -76,6 +76,8 @@ const TABLE: &[Row] = &[
     ("/bazdid/live", "/bazdid/live", No, No, No, No),
     // Customers.
     ("/end-users", "/end-users", Yes, No, No, No),
+    // A module's declared read; this one asks for the deals right.
+    ("/reads/{name}", "/reads/crm.sales_numbers", Yes, No, No, No),
     // The shop's orders, what the order handler is for.
     ("/entities/{type}", "/entities/shop_order", Yes, Yes, No, No),
     ("/entities/{type}", "/entities/shop_payment_claim", Yes, Yes, No, No),
@@ -677,6 +679,33 @@ async fn a_public_source_holds_only_what_the_site_publishes() {
     .await;
     let (status, _) = site.read("/sources/shop.products", &nobody).await;
     assert_eq!(status, StatusCode::NOT_FOUND);
+}
+
+/// The one route `/reads/{name}` serves every read a module declared, so each
+/// is asked, not one example: refused without its right, not refused with it.
+#[tokio::test]
+async fn every_declared_read_asks_for_its_own_right() {
+    let site = Site::new().await;
+    let nobody = site.person("nothing", &[]).await;
+    let holder = site.person("probe", &[]).await;
+    let reads = site.state.modules.screen_reads().screens();
+    assert!(!reads.is_empty(), "no module declares a read");
+    for read in reads {
+        sqlx::query("UPDATE roles SET perms = ?1 WHERE name = 'probe'")
+            .bind(serde_json::to_string(&[read.right]).unwrap())
+            .execute(&site.state.pool)
+            .await
+            .unwrap();
+        let request = format!("/reads/{}", read.name);
+        let (without, _) = site.read(&request, &nobody).await;
+        assert_eq!(without, StatusCode::FORBIDDEN, "{request}");
+        let (with, _) = site.read(&request, &holder).await;
+        assert!(
+            with != StatusCode::FORBIDDEN && !with.is_server_error(),
+            "{request} with {}: {with}",
+            read.right
+        );
+    }
 }
 
 #[tokio::test]

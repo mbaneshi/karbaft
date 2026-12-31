@@ -45,5 +45,6 @@ export const KIT = {
 	// Unread: nobody has read these three yet.
 	screenNewer: 'This page was made with a newer version',
 	screenReload: 'Load again',
+	unknownColumns: (names: string) => `This list asks for a column this kind of record does not have: ${names}`,
 	screenNotShown: (name: string) => `This page could not be shown (${name})`
 };

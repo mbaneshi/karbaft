@@ -200,6 +200,7 @@ fn every_screen_document_passes_check_view() {
             "daftar-table",
             "operator-home",
             "shop-categories",
+            "shop-delivery",
         ],
         "the screen documents under web/dashboard/src/lib/screens"
     );
@@ -368,4 +369,55 @@ fn no_server_source_names_the_documents() {
         &mut found,
     );
     assert!(found.is_empty(), "{found:?} names a screen document");
+}
+
+/// The columns a document names are fields of its record type: a list passes
+/// over a name it does not know, so only this says the document is wrong.
+#[cfg(feature = "shop")]
+#[test]
+fn the_columns_a_document_names_are_fields_of_its_record_type() {
+    let types = [
+        (
+            "shop_category",
+            schemars::schema_for!(karb_module_shop::Category),
+        ),
+        (
+            "shop_delivery_method",
+            schemars::schema_for!(karb_module_shop::DeliveryMethod),
+        ),
+    ]
+    .map(|(name, schema)| (name, serde_json::to_value(schema).unwrap()));
+    let mut checked = 0;
+    for (stem, lang, doc) in documents() {
+        let file = name(&stem, &lang);
+        for node in doc["root"]["children"].as_array().unwrap() {
+            let Some(columns) = node["props"]["columns"].as_array() else {
+                continue;
+            };
+            let record = node["bind"]["where"]["type"].as_str().unwrap();
+            let (_, fields) = types
+                .iter()
+                .find(|(t, _)| *t == record)
+                .unwrap_or_else(|| panic!("{file}: add {record} to this test"));
+            for column in columns {
+                let column = match column.as_str() {
+                    Some(name) => name,
+                    None => {
+                        let label = column["label"].as_str().unwrap_or_default();
+                        assert!(
+                            label.starts_with("text:"),
+                            "{file}: a column's label is a text: key, not {label:?}"
+                        );
+                        column["field"].as_str().unwrap()
+                    }
+                };
+                assert!(
+                    column == "updated_at" || fields["properties"].get(column).is_some(),
+                    "{file}: {record} has no field {column}"
+                );
+                checked += 1;
+            }
+        }
+    }
+    assert_eq!(checked, 8);
 }

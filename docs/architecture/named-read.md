@@ -50,10 +50,26 @@ Once `licenses` is locked it gets no answer. For an asker without `reads`, off i
 **Not done, small:** in a build with `journeys` and without `licenses`, `journeys` says nothing is missing, so with a price it could be sold and
 show nothing. No such build exists. Blocks, sources and sitemaps begin a read that cannot ask; they get an error, not an empty answer.
 
+## The second user: the task rules
+
+`work` asks `leads.new_since`, `leads.one` and `appointments.unconfirmed`, from its job `work.rules`, on one `Read` for the whole pass. Given:
+ids, yes/no and one number; nothing of a person. `drafted` in `leads.new_since` says that a follow-up `leads` itself proposed waits for a
+decision. `work` does not `read` the two in its manifest: while one is off, its rule rests, neither making tasks nor closing them.
+
+## The third user: whom a conversation is with
+
+`channels` asks `crm.contact` for a contact's name, the first field about a person that a named read gives (`PERSONAL_FIELDS_GIVEN`); who may see it is
+unchanged, `channels:read`. `channels` does not `read` the crm in its manifest, so while the crm is off by hand a conversation shows no name.
+Before, it still did. `channels` keeps its dependency on the crm's code, because it also sends through it.
+
+**Decided** (session 5, 31 December, asked by the founder): it stays so. A module that is off gives nothing to others, one rule for all, and `channels` does not
+close because of the crm. Where the name was, the conversation shows the number or handle, masked as before, never an empty place; on again, the name is back.
+`channels.thread` says `contacts_on`, so that a contact nobody answers for is not called a removed one.
+
 ## The next users (a list, nothing begun)
 
-1. `proactive` asks `leads` for the unanswered requests, once it gets its `Db` from the builder (piece 3): lines of the server naming a module fall.
-2. `channels` asks `crm` for a contact's name and its "said stop", with `Tx::ask`: calls that take a connection fall by four. `MODULES_USING_CRM`
-   stays 3, because `channels` also sends through `crm`.
-3. `appointments`, then `leads`, ask `crm` "may this SMS go" (`check_sms`): 3 falls to 2 and 1 only when there is also a way to **send** that
-   does not name `crm`. Reads alone do not do it. Queries on another module's tables in modules are 0 already.
+1. `proactive` asks `leads` for the unanswered requests, once it is a module or gets its `Db` from the builder: only a module can ask.
+2. `appointments`, `leads` and `channels` ask `crm` "may this message go" (`check_sms`, the contact's "said stop"): `MODULES_USING_CRM` falls from 3 only when
+   there is also a way to **send** that does not name `crm`, and an ask inside a write (`Tx::ask`). Reads alone do not do it.
+3. What the server itself asks (`booking_facts.rs`, the contact in `api/brief.rs`, `home_links.rs`, `readiness.rs`) is no named read: the server is no
+   module and has no `asks`. Those leave through the brief's, the inbox's and the readiness doors that modules already have.

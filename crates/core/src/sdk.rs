@@ -49,7 +49,8 @@
 //!   (`create`/`update`/`delete`, own types only), `conn()` for side tables,
 //!   and `audit(ctx, Audit { .. })` (field names only) or `audit_values`
 //!   (ids, days, declared words, numbers; free text is refused). `commit` refuses a
-//!   transaction that changed rows without logging an event (K1).
+//!   transaction that changed rows without logging an event (K1), unless every
+//!   one of them is in a side table declared `.unlogged("why")`.
 //!   `db.read()` is a snapshot that is always rolled back; `db.get`/`db.list`
 //!   read the module's entities.
 //!
@@ -104,6 +105,7 @@ pub use crate::auth::{Actor, ActorKind};
 pub use crate::clock::to_db;
 pub use crate::command::{Autonomy, Caller, Command, CommandError, FieldErrors};
 pub use crate::ctx::Ctx;
+pub use crate::customer::Customer;
 pub use crate::entity::{Entity, PublicRule};
 pub use crate::hash::Secret;
 pub use crate::inbox_item::{Call, InboxItem, InboxSource};
@@ -122,8 +124,8 @@ pub use crate::public_page::{
 };
 pub use crate::record_hook::RecordHook;
 pub use crate::records::{Find, Records};
-pub use crate::settings::base_lang_in;
-pub use crate::settings::{country_in, currency_in, messages_go_out, mobile_in, zone_in};
+pub use crate::settings::{SettingsGroup, base_lang_in};
+pub use crate::settings::{country_in, currency_in, mobile_in, zone_in};
 pub use crate::side_table::{Column, SideTable};
 pub use crate::site::action::BlockAct;
 pub use crate::site::source::{BlockRead, SourceDecl, SourceQuery};

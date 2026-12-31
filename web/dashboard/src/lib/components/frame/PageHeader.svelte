@@ -13,7 +13,7 @@
 		description,
 		actions,
 		pending = false,
-		foldGuide = false,
+		foldGuide = true,
 		noGuide = false,
 		guideText
 	}: {
@@ -22,7 +22,7 @@
 		actions?: Snippet;
 		/** The title is being read: its place is kept. */
 		pending?: boolean;
-		/** The screen is in use: its guide is one line. */
+		/** The guide is one line until it is asked for; false opens it. */
 		foldGuide?: boolean;
 		/** The screen's feature is not on: nothing to explain. */
 		noGuide?: boolean;
@@ -63,7 +63,7 @@
 	h1 {
 		margin: 0;
 		font-size: var(--font-size-xl);
-		color: var(--color-text-brand);
+		line-height: 1.3;
 	}
 	p {
 		margin: 0.25rem 0 0;

@@ -9,7 +9,7 @@
 //! Nothing a sender typed is ever logged: a log line carries the provider and the outcome only.
 
 use crate::app::AppState;
-use crate::forms::{ClientKey, RateLimiter};
+use crate::limiter::{ClientKey, RateLimiter};
 use async_trait::async_trait;
 use axum::{
     Router,

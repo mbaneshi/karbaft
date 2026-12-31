@@ -3,27 +3,35 @@
 
 use crate::api::auth::CurrentUser;
 use crate::app::AppState;
+use crate::app_mounts::none_match;
+use crate::end_users::Subject;
+use crate::forms::too_many;
+use crate::limiter::ClientKey;
 use crate::problem::Problem;
 use crate::public::{base_ctx, not_found, server_error};
 use axum::{
     Json, Router,
-    extract::{FromRequestParts, RawPathParams, State},
+    body::Body,
+    extract::{FromRequestParts, RawPathParams, Request, State},
     http::{HeaderValue, Method, StatusCode, header, request::Parts},
     middleware::{from_fn, map_response},
     response::{Html, IntoResponse, Response},
-    routing::get,
+    routing::{MethodFilter, on},
 };
-use karb_core::address::{Answer, Declared, Refuse, Takes, Who};
-use karb_core::{auth::Actor, command::CommandError, policy::Decision};
+use karb_core::address::{Answer, Declared, Refuse, Takes, Who, text_type};
+use karb_core::{auth::Actor, command::CommandError, end_user, policy::Decision, storage::content};
 use minijinja::{Value, context};
 use std::borrow::Cow;
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashMap};
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::RwLock;
 
 /// Adds one route per declared address, whatever the module's state. One
 /// that takes a route already there is refused.
 pub fn mount(state: &AppState, mut app: Router<AppState>) -> anyhow::Result<Router<AppState>> {
+    // A path is one module's: it alone may answer a second method on it.
+    let mut owners = HashMap::new();
+    rights_apart(&state.modules.addresses())?;
     for (module, address) in state.modules.addresses() {
         let (module, address) = (module.to_owned(), address.clone());
         let (route, private) = (address.path, address.private);
@@ -32,27 +40,41 @@ pub fn mount(state: &AppState, mut app: Router<AppState>) -> anyhow::Result<Rout
         }
         let taken = format!("module {module}: the address {route} is taken by another route");
         let refused = |_| anyhow::anyhow!(taken.clone());
-        let plain =
-            address.takes == Takes::Nothing && address.method == karb_core::address::Method::Get;
-        anyhow::ensure!(
-            plain,
-            "module {module}: {route} takes data, which is not built yet"
-        );
+        said(&address).map_err(|why| anyhow::anyhow!("module {module}: {route} {why}"))?;
+        match owners.insert(route, module.clone()) {
+            Some(owner) if owner != module => anyhow::bail!(taken.clone()),
+            Some(_) => {}
+            None => free(&app, route).map_err(refused)?,
+        }
+        let member = matches!(address.who, Who::Member(_));
         if let Some(page) = address.page {
             let routes = crate::module_pages::routes(&module, &address, page);
             let merged = catch_unwind(AssertUnwindSafe(move || app.merge(routes)));
             app = merged.map_err(refused)?;
             continue;
         }
-        let handler = move |State(state): State<AppState>, mut parts: Parts| {
-            let (module, address) = (module.clone(), address.clone());
-            async move { serve(state, &module, &address, &mut parts).await }
+        let reads = address.method == karb_core::address::Method::Get;
+        let asked = match address.method {
+            karb_core::address::Method::Get => MethodFilter::GET,
+            karb_core::address::Method::Post => MethodFilter::POST,
+            karb_core::address::Method::Put => MethodFilter::PUT,
+            karb_core::address::Method::Delete => MethodFilter::DELETE,
         };
-        let mut one = Router::new().route(route, get(handler));
+        let handler = move |State(state): State<AppState>, request: Request| {
+            let (module, address) = (module.clone(), address.clone());
+            async move { serve(state, &module, &address, request).await }
+        };
+        let mut served = on(asked, handler);
+        // What is not a read is asked for the same origin, by the kernel.
+        if !reads && !is_api(route) {
+            served = served.route_layer(from_fn(crate::origin::same_origin));
+        }
+        let mut one = Router::new().route(route, served);
         if is_api(route) {
             one = one.layer(from_fn(crate::origin::same_origin));
         }
-        if private {
+        // What a customer is told is theirs alone, declared or not.
+        if private || member {
             one = one.layer(map_response(crate::module_pages::private));
         }
         let merged = catch_unwind(AssertUnwindSafe(move || app.merge(one)));
@@ -61,9 +83,99 @@ pub fn mount(state: &AppState, mut app: Router<AppState>) -> anyhow::Result<Rout
     Ok(app)
 }
 
+/// A customer's right opens a door to customers alone: a command that accepts
+/// a visitor is out of everyone else's reach by it.
+fn rights_apart(all: &[(&str, &Declared)]) -> anyhow::Result<()> {
+    for (_, member) in all {
+        let Who::Member(right) = member.who else {
+            continue;
+        };
+        let path = member.path;
+        anyhow::ensure!(
+            !right.ends_with(":intake"),
+            "the address {path} is for customers: its right {right} is an intake right"
+        );
+        anyhow::ensure!(
+            right != crate::booking::VISIT,
+            "the address {path} is for customers: its right {right} is a visitor's"
+        );
+        if let Some((_, open)) = all.iter().find(|(_, a)| a.who == Who::Visitor(right)) {
+            let open = open.path;
+            anyhow::bail!(
+                "the addresses {path} and {open} share the right {right}: \
+                 one is for customers, one for any visitor"
+            );
+        }
+    }
+    Ok(())
+}
+
+/// That no route stands at `path` yet, under any method: the router would let
+/// a second method join one that does.
+fn free(app: &Router<AppState>, path: &str) -> std::thread::Result<()> {
+    let every = MethodFilter::GET
+        .or(MethodFilter::POST)
+        .or(MethodFilter::PUT)
+        .or(MethodFilter::PATCH)
+        .or(MethodFilter::DELETE);
+    let probe = Router::new().route(path, on(every, || async {}));
+    let app = app.clone();
+    catch_unwind(AssertUnwindSafe(move || drop(app.merge(probe))))
+}
+
+/// Whether what an address says of its method and body can be served.
+fn said(at: &Declared) -> Result<(), &'static str> {
+    use karb_core::address::Method;
+    let (reads, bare) = (at.method == Method::Get, at.takes == Takes::Nothing);
+    if at.page.is_some() && !(reads && bare) {
+        return Err("is a page, which says neither method nor body");
+    }
+    if reads && !bare {
+        return Err("is a GET, which takes no body");
+    }
+    if at.who == Who::Anyone && !(reads && bare) {
+        return Err("is for anyone, who changes nothing but by a page's form");
+    }
+    let member = matches!(at.who, Who::Member(_));
+    // A customer writes by POST, never by opening a link.
+    if member && !at.writes_on_get().is_empty() {
+        return Err("is a customer's address, which writes nothing on a GET");
+    }
+    Ok(())
+}
+
+/// The body, read no further than the address takes.
+async fn received(takes: Takes, parts: &Parts, body: Body) -> Result<Vec<u8>, Response> {
+    let (limit, kind) = match takes {
+        Takes::Nothing => return Ok(Vec::new()),
+        Takes::Json(limit) => (limit, "application/json"),
+        Takes::Form(limit) => (limit, "application/x-www-form-urlencoded"),
+    };
+    let said = parts.headers.get(header::CONTENT_TYPE);
+    let said = said.and_then(|v| v.to_str().ok()).unwrap_or("");
+    let said = said.split(';').next().unwrap_or("").trim();
+    if !said.eq_ignore_ascii_case(kind) {
+        let status = StatusCode::UNSUPPORTED_MEDIA_TYPE;
+        let why = format!("this address takes {kind}");
+        return Err(Problem::new(status, "request.media_type", why).into_response());
+    }
+    let read = axum::body::to_bytes(body, limit).await;
+    read.map(|bytes| bytes.to_vec()).map_err(|_| {
+        let status = StatusCode::PAYLOAD_TOO_LARGE;
+        let why = "the body is too large or was cut off";
+        Problem::new(status, "request.body", why).into_response()
+    })
+}
+
 /// The dashboard's API: same origin asked, refusals as JSON.
 fn is_api(path: &str) -> bool {
     path.starts_with("/v1/")
+}
+
+/// The "not found" of an address under `/v1/`.
+fn nothing_here() -> Response {
+    let none = "there is nothing here";
+    Problem::new(StatusCode::NOT_FOUND, "not_found", none).into_response()
 }
 
 /// Who is calling, when the address lets them in.
@@ -73,17 +185,27 @@ async fn caller(
     who: Who,
     parts: &mut Parts,
 ) -> Result<(Actor, RawPathParams), Response> {
+    let mut member = None;
     let person = match who {
         Who::Person(_) => {
             let user = CurrentUser::from_request_parts(parts, state).await;
             Some(user.map_err(IntoResponse::into_response)?.0)
         }
         Who::Visitor(_) | Who::Anyone => None,
+        // The customer's own session, read before anything else of the call.
+        Who::Member(_) => {
+            let subject = Subject::from_request_parts(parts, state).await;
+            member = Some(subject.map_err(IntoResponse::into_response)?.0);
+            None
+        }
     };
     let params = RawPathParams::from_request_parts(parts, state).await;
     let params = params.map_err(IntoResponse::into_response)?;
     if !state.modules.is_enabled(module) {
-        return Err(not_found(state).await);
+        return Err(match is_api(parts.uri.path()) {
+            true => nothing_here(),
+            false => not_found(state).await,
+        });
     }
     match (who, person) {
         (Who::Person(rights), Some(user)) => {
@@ -97,15 +219,58 @@ async fn caller(
             let denied = CommandError::Forbidden { reason: denied };
             Err(Problem::from(denied).into_response())
         }
-        (Who::Visitor(right), _) => Ok((Actor::visitor(vec![right.to_owned()]), params)),
+        (Who::Visitor(right) | Who::Member(right), _) => {
+            let right = vec![right.to_owned()];
+            let actor = match member {
+                Some(id) => end_user::actor(&id, right),
+                None => Actor::visitor(right),
+            };
+            Ok((actor, params))
+        }
         // A page is mounted by `module_pages`; anyone runs no command here.
         (Who::Anyone, _) => Ok((Actor::visitor(Vec::new()), params)),
         (Who::Person(_), None) => Err(Problem::unauthorized().into_response()),
     }
 }
 
-async fn serve(state: AppState, module: &str, at: &Declared, parts: &mut Parts) -> Response {
-    let (actor, params) = match caller(&state, module, at.who, parts).await {
+/// A person's data is never kept by anyone on the way.
+fn kept_by_nobody(at: &Declared, mut res: Response) -> Response {
+    if matches!(at.who, Who::Person(_) | Who::Member(_)) {
+        let none = HeaderValue::from_static("no-store");
+        res.headers_mut().insert(header::CACHE_CONTROL, none);
+    }
+    res
+}
+
+/// Bytes that cannot run as part of the site, whatever is in them.
+fn inert(at: &Declared, content_type: &str, body: impl IntoResponse) -> Response {
+    let headers = [
+        (header::CONTENT_TYPE, content_type),
+        (header::X_CONTENT_TYPE_OPTIONS, "nosniff"),
+        (
+            header::CONTENT_SECURITY_POLICY,
+            "default-src 'none'; sandbox",
+        ),
+    ];
+    kept_by_nobody(at, (headers, body).into_response())
+}
+
+/// A text of the closed list, as `module`'s address sends it.
+fn text(state: &AppState, module: &str, at: &Declared, kind: &str, body: String) -> Response {
+    match text_type(kind) {
+        // The host's own part, never a module: its texts to everyone go out as
+        // they always did.
+        Some(sent_as) if at.who == Who::Anyone && state.modules.is_built_in(module) => {
+            ([(header::CONTENT_TYPE, sent_as)], body).into_response()
+        }
+        Some(sent_as) => inert(at, sent_as, body),
+        None => server_error(state, at.path, &"is not a type of text the kernel sends"),
+    }
+}
+
+async fn serve(state: AppState, module: &str, at: &Declared, request: Request) -> Response {
+    let (mut parts, body) = request.into_parts();
+    let (actor, params) = match caller(&state, module, at.who, &mut parts).await {
         Ok(caller) => caller,
         Err(res) => return res,
     };
@@ -117,9 +282,16 @@ async fn serve(state: AppState, module: &str, at: &Declared, parts: &mut Parts) 
     let params = params.iter().map(|(k, v)| (k.to_owned(), v.to_owned()));
     request.params = params.collect();
     request.head = parts.method == Method::HEAD;
+    // Only now: who may not call has no body read.
+    match received(at.takes, &parts, body).await {
+        Ok(body) => request.receive(body),
+        Err(res) => return res,
+    }
     // Asked only for an address that writes: it alone would note something.
-    let writes = !at.writes_on_get().is_empty();
+    let writes = !at.writes_on_get().is_empty() || at.method != karb_core::address::Method::Get;
     request.forms_closed = writes && crate::sample_site::forms_closed(&state).await;
+    let Ok(ClientKey(client)) = ClientKey::from_request_parts(&mut parts, &state).await;
+    request.called_from(&client);
     let what = at.path;
     match at.answer(request).await {
         Ok(Answer::Page {
@@ -143,33 +315,85 @@ async fn serve(state: AppState, module: &str, at: &Declared, parts: &mut Parts) 
             }
             _ => server_error(&state, what, &"may not redirect there"),
         },
-        // A person's data is never kept by anyone on the way.
         Ok(Answer::Data { status, body }) => match StatusCode::from_u16(status) {
             Ok(code) if code.is_success() => {
                 // 204 and 205 carry nothing, so no body and no type for one.
-                let mut res = match code {
+                let res = match code {
                     StatusCode::NO_CONTENT | StatusCode::RESET_CONTENT => code.into_response(),
                     _ => (code, Json(body)).into_response(),
                 };
-                if matches!(at.who, Who::Person(_)) {
-                    let none = HeaderValue::from_static("no-store");
-                    res.headers_mut().insert(header::CACHE_CONTROL, none);
-                }
-                res
+                kept_by_nobody(at, res)
             }
-            _ => server_error(&state, what, &"an error is a Refuse, not data"),
+            _ => {
+                let why = anyhow::anyhow!("{what}: an error is a Refuse, not data");
+                match is_api(what) {
+                    true => Problem::internal(&why).into_response(),
+                    false => server_error(&state, what, &why),
+                }
+            }
         },
+        Ok(Answer::File {
+            name,
+            content_type,
+            bytes,
+        }) => {
+            let sent_as = content::normalize_type(&content_type);
+            let mut res = inert(at, content::served_type(&sent_as), bytes);
+            let keep = content::content_disposition(false, &name);
+            match HeaderValue::from_str(&keep) {
+                Ok(keep) => res.headers_mut().insert(header::CONTENT_DISPOSITION, keep),
+                Err(e) => return server_error(&state, what, &e),
+            };
+            res
+        }
+        Ok(Answer::Text { keep: Some(_), .. })
+            if matches!(at.who, Who::Person(_) | Who::Member(_)) =>
+        {
+            server_error(&state, what, &"a person's text is kept by nobody")
+        }
+        Ok(Answer::Text {
+            content_type,
+            body,
+            keep: Some(seconds),
+        }) if text_type(content_type).is_some() => {
+            let tag = crate::public::static_etag(body.as_bytes());
+            let held = parts.headers.get(header::IF_NONE_MATCH);
+            let held = held.and_then(|v| v.to_str().ok());
+            let mut res = match held.is_some_and(|v| none_match(v, &tag)) {
+                true => StatusCode::NOT_MODIFIED.into_response(),
+                false => text(&state, module, at, content_type, body),
+            };
+            let kept = [
+                (header::CACHE_CONTROL, format!("public, max-age={seconds}")),
+                (header::ETAG, tag),
+            ];
+            for (name, value) in kept {
+                let value = HeaderValue::from_str(&value).expect("digits and hex");
+                res.headers_mut().insert(name, value);
+            }
+            res
+        }
+        Ok(Answer::Text {
+            content_type, body, ..
+        }) => text(&state, module, at, content_type, body),
         Err(Refuse::Full(wait)) => {
-            let seconds = wait.as_secs() + u64::from(wait.subsec_nanos() > 0);
-            let after = [(header::RETRY_AFTER, seconds.max(1).to_string())];
+            let secs = wait.as_secs() + u64::from(wait.subsec_nanos() > 0);
+            let secs = secs.max(1);
+            if !is_api(what) {
+                return too_many(&state, secs).await;
+            }
+            let after = [(header::RETRY_AFTER, HeaderValue::from(secs))];
             (after, Problem::rate_limited()).into_response()
         }
-        Err(Refuse::NotFound) if is_api(what) => {
-            let none = "there is nothing here";
-            Problem::new(StatusCode::NOT_FOUND, "not_found", none).into_response()
-        }
+        // A text that is not there is no page of the site either.
+        Err(Refuse::NotFound) if what.ends_with(".xml") => StatusCode::NOT_FOUND.into_response(),
+        Err(Refuse::NotFound) if is_api(what) => nothing_here(),
         Err(Refuse::NotFound) => not_found(&state).await,
-        Err(Refuse::Command(e)) if is_api(what) => Problem::from(e).into_response(),
+        Err(Refuse::Command(e)) if is_api(what) || at.takes != Takes::Nothing => {
+            Problem::from(e).into_response()
+        }
+        // What is not there, or not the caller's, is the same page.
+        Err(Refuse::Command(CommandError::EntityNotFound)) => not_found(&state).await,
         Err(Refuse::Command(e)) => server_error(&state, what, &format!("{e:?}")),
         Err(Refuse::Failed(e)) if is_api(what) => {
             Problem::internal(&anyhow::anyhow!("{what}: {e}")).into_response()

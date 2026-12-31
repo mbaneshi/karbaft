@@ -1,0 +1,12 @@
+[package]
+name = "karb-markdown"
+edition.workspace = true
+license.workspace = true
+version.workspace = true
+authors.workspace = true
+
+[dependencies]
+pulldown-cmark = { version = "0.13", default-features = false, features = ["html"] }
+
+[lints.rust]
+unsafe_code = "forbid"

@@ -9,7 +9,11 @@
 	import { useReadOnly } from '$lib/readOnly';
 	import { go, offered, type Action } from './actions';
 
-	/** The data table of a screen document, with the `view-action`s it holds on each row. */
+	/**
+	 * The data table of a screen document. A `view-action` it holds whose
+	 * address has `{{item.id}}` stands on each row; any other stands under the
+	 * words of the empty list.
+	 */
 	let { actions = [], ...table }: ComponentProps<typeof DataTable> & { actions?: Action[] } = $props();
 	const readOnly = useReadOnly();
 	const offers = $derived(actions.filter((a) => offered(a, readOnly())));

@@ -3,8 +3,10 @@
 //! one `ai_invocation` row.
 
 use async_trait::async_trait;
-use karb_core::agent::telemetry::{self, ErrorCategory, InvStatus, Invocation, InvocationFilter};
 use karb_core::auth::{Actor, ActorKind};
+use karb_core::capability::telemetry::{
+    self, ErrorCategory, InvStatus, Invocation, InvocationFilter,
+};
 use karb_core::capability::{
     AiCall, AiGate, AiGateError, AiMode, AiProvider, AiRequest, AiResponse, AiSender, AiSettings,
     AiUsage, CapabilityError, FakeAi, Message, PICTURE_UNIT, Picture, Redactor, ToolCall, ToolSpec,

@@ -1107,13 +1107,17 @@
 	"سرصفحه": "Cabeçalho da página",
 	"عنوان و دکمه": "Título e botão",
 	"کالاها را دسته‌بندی کنید.": "Organize os produtos em categorias.",
+	"ستون‌ها، به همین ترتیب": "Colunas, por esta ordem",
 	"عنوان فهرست خالی": "Título da lista vazia",
 	"متن فهرست خالی": "Texto da lista vazia",
+	"متن وقتی این بخش خاموش است": "Texto quando esta secção está desligada",
 	"نشانهٔ فهرست خالی": "Ícone da lista vazia",
 	"پوشه": "Pasta",
 	"نامه": "Carta",
 	"نمای رکورد": "Vista de registo",
 	"رکورد": "Registo",
 	"یک درخواست": "Um pedido",
-	"بدون حذف": "Sem eliminar"
+	"بدون حذف": "Sem eliminar",
+	"نام خانه": "Nome do campo",
+	"عنوان ستون": "Cabeçalho da coluna"
 }

@@ -8,7 +8,7 @@
 use karb_core::entity::EntityDef;
 use karb_core::site::Page;
 use karb_core::site::theme::{BrandPreset, ThemeSettings};
-use karb_core::theme::{Density, Motion, Roundness, TypePair};
+use karb_theme::{Density, Motion, Roundness, TypePair};
 use serde_json::json;
 use sha2::{Digest, Sha256};
 
@@ -111,8 +111,8 @@ fn the_page_and_theme_schemas_are_unchanged() {
 
 // ---- Task 2: the data and `Scales` ----
 
-use karb_core::theme::scale::{self, Css, LOOK_TOKENS, SPACE_STEPS, Scales};
-use karb_core::theme::{Input, Rgb};
+use karb_theme::scale::{self, Css, LOOK_TOKENS, SPACE_STEPS, Scales};
+use karb_theme::{Input, Rgb};
 use std::collections::BTreeMap;
 
 fn tokens(file: &str) -> serde_json::Value {
@@ -694,7 +694,7 @@ fn the_2xl_step_is_data_and_a_site_may_set_it() {
     assert_eq!(steps.xxl.as_str(), "clamp(1.5rem, 4vw, 2.5rem)");
     // Nothing drawn today reads it: the derived CSS does not name it.
     assert!(!plain.derive().unwrap().css().contains("2xl"));
-    let r = karb_core::theme::scale::range("type", "2xl").unwrap();
+    let r = karb_theme::scale::range("type", "2xl").unwrap();
     assert_eq!((r.min, r.max, r.unit.as_deref()), (1.5, 4.0, Some("rem")));
     let own = with(json!({"scales": {"type": {"2xl": 3}}}));
     assert!(own.check().is_ok());
@@ -748,7 +748,7 @@ fn a_sites_2xl_keeps_its_place_between_xl_and_display() {
 #[test]
 fn the_type_ladder_stays_ordered_at_the_ends_of_what_a_site_may_set() {
     use karb_core::settings::SettingsGroup;
-    use karb_core::theme::scale::range;
+    use karb_theme::scale::range;
     let (xl, xxl, display) = (
         range("type", "xl").unwrap(),
         range("type", "2xl").unwrap(),

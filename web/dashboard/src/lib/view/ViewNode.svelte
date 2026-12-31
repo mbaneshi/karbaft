@@ -16,7 +16,7 @@
 	import type { ViewNode as Node } from '$lib/api/views';
 	import { NETWORK_ERROR } from '$lib/api';
 	import type { ReadAnswer } from './adapters';
-	import type { Item, ReadProvider } from './reads';
+	import { type Item, type ReadProvider } from './reads';
 	import { VIEWS, type ViewRenderer } from './registry';
 	import EmptyState from '$lib/components/EmptyState.svelte';
 	import ErrorPanel from '$lib/components/ErrorPanel.svelte';
@@ -41,8 +41,12 @@
 		if (!r) warn(node.type);
 	});
 
+	/** Raised by «تلاش دوباره» to read again. */
+	let tries = $state(0);
+
 	/** The answer as the provider gives it: at once, or a promise (Y13). */
 	const asked = $derived.by((): ReadAnswer | Promise<ReadAnswer> => {
+		void tries;
 		if (!r) return { state: 'none' };
 		const b = node.bind;
 		if (!b) return item ? { state: 'item', item } : { state: 'none' };
@@ -78,16 +82,17 @@
 </script>
 
 {#if r && answer.state === 'error' && answer.off && !shown}
-	<EmptyState title={answer.message} icon="power" />
+	<EmptyState title={String(node.props?.offText ?? answer.message)} icon="power" />
 {:else if r && answer.state === 'error' && !shown}
-	<ErrorPanel message={answer.message} />
+	<!-- Records only: a container's and an item's reads may be kept by their provider. -->
+	<ErrorPanel message={answer.message} onretry={r.takes === 'records' && !r.container ? () => void tries++ : undefined} />
 {:else if r && answer.state === 'pending' && !shown}
 	<div class="view-pending" aria-busy="true" role="status">
 		<span class="kit-visually-hidden">{KIT.loading}</span>
 		<Skeleton lines={3} />
 	</div>
 {:else if r && shown}
-	{@const C = shown.actions ? (r.acting ?? r.component) : r.component}
+	{@const C = shown.actions || shown.emptyTitle ? (r.acting ?? r.component) : r.component}
 	{#if r.container}
 		<C {...shown}>
 			{#if answer.state === 'items'}

@@ -4,7 +4,7 @@
 use crate::occupancy;
 use crate::switches::{BookingSettings, ProviderSwitches, ServiceSwitches};
 use chrono::NaiveDate;
-use karb_core::sdk::{Ctx, Entity, PublicRule, SqliteConnection, Value, anyhow, sqlx};
+use karb_core::sdk::{Ctx, Entity, PublicRule, SqliteConnection, Value, anyhow};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
@@ -666,13 +666,10 @@ impl Entity for Booking {
         Ok(())
     }
 
-    /// Frees the cells, drops any pending hold code and cancels its jobs.
+    /// Frees the cells and cancels its jobs; a pending hold code goes with the
+    /// row (`hold::codes`).
     async fn on_deleted(tx: &mut SqliteConnection, ctx: &Ctx, id: &str) -> anyhow::Result<()> {
         occupancy::release(tx, id).await?;
-        sqlx::query("DELETE FROM appointments_hold_code WHERE booking_id = ?")
-            .bind(id)
-            .execute(&mut *tx)
-            .await?;
         crate::schedule::drop_all(tx, ctx, id).await
     }
 

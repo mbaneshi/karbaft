@@ -5,7 +5,7 @@
 //! `web/dashboard/scripts/tokens.mjs` (no Node at build or run time; CI fails
 //! when the committed output is stale). Every brand-dependent role is
 //! derived per site from the `theme` settings by
-//! [`karb_core::theme::derive`], in both colour modes plus the four band
+//! [`karb_theme::derive`], in both colour modes plus the four band
 //! schemes, and emitted here as one `<style>` body.
 
 use karb_core::site::theme::ThemeSettings;
@@ -54,7 +54,7 @@ pub fn site_css(theme: &ThemeSettings) -> Arc<str> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use karb_core::theme::{PAIRS, Rgb, contrast};
+    use karb_theme::{PAIRS, Rgb, contrast};
     use serde_json::Value;
 
     #[test]
@@ -157,28 +157,29 @@ mod tests {
             .unwrap_or_else(|| panic!("{mode}: {name} missing or not #rrggbb"))
     }
 
-    /// Brand v1.0 (spec 2026-12-09): the approved values sit in the roles
-    /// the spec assigns them.
+    /// Brand v1.0 (spec 2026-12-09), with the dashboard's grounds, text and
+    /// accent as the founder accepted them on 2026-12-31: the approved values
+    /// sit in the roles they are assigned.
     #[test]
     fn brand_v1_primary_roles_have_the_approved_values() {
         for (mode, name, hex) in [
-            ("light", "color.surface.page", "#fff8ed"),
+            ("light", "color.surface.page", "#f6f7f8"),
             ("light", "color.surface.raised", "#ffffff"),
             ("light", "color.surface.inverse", "#006b70"),
-            ("light", "color.text.default", "#11262d"),
+            ("light", "color.text.default", "#14191d"),
             ("light", "color.text.brand", "#006b70"),
             ("light", "color.focus.ring", "#006b70"),
-            ("light", "color.accent.default", "#f2b84b"),
-            ("light", "color.accent.on-accent", "#11262d"),
-            ("light", "color.accent.edge", "#9a6700"),
+            ("light", "color.accent.default", "#006b70"),
+            ("light", "color.accent.on-accent", "#ffffff"),
+            ("light", "color.accent.edge", "#006b70"),
             ("light", "color.state.info", "#2855a6"),
-            ("dark", "color.surface.page", "#0a181d"),
-            ("dark", "color.surface.raised", "#11262d"),
-            ("dark", "color.text.default", "#fff8ed"),
-            ("dark", "color.text.muted", "#9cc2c7"),
+            ("dark", "color.surface.page", "#0e1114"),
+            ("dark", "color.surface.raised", "#161a1e"),
+            ("dark", "color.text.default", "#eef1f3"),
+            ("dark", "color.text.muted", "#a2adb6"),
             ("dark", "color.text.brand", "#38c8be"),
             ("dark", "color.surface.inverse", "#38c8be"),
-            ("dark", "color.accent.default", "#f2b84b"),
+            ("dark", "color.accent.default", "#38c8be"),
         ] {
             let want = Rgb::parse(hex).unwrap();
             assert_eq!(dashboard_colour(mode, name), want, "{mode}: {name}");
@@ -265,7 +266,7 @@ mod tests {
             .collect();
         semantic_colours.sort();
         let d = ThemeSettings::default().derive().unwrap();
-        let light = &d.modes[&karb_core::theme::Mode::Light];
+        let light = &d.modes[&karb_theme::Mode::Light];
         let mut derived: Vec<String> = light
             .colors
             .keys()

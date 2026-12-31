@@ -23,9 +23,11 @@ pub mod occupancy;
 mod own;
 mod owner;
 pub mod readiness;
+mod reads;
 mod release;
 pub mod rows;
 mod schedule;
+mod sql;
 mod staff;
 pub mod switches;
 pub mod tracking;
@@ -54,6 +56,7 @@ impl Module for Appointments {
     }
     fn register(&self, m: &mut ModuleBuilder) {
         m.wording(booking_words::BOOKING_WORDS);
+        reads::register(m);
         m.waiting(|db| karb_core::sdk::Waits::counts(owner::Bookings { db }));
         m.readiness(|db| owner::Bookings { db });
         m.wording(owner::WORDS);
@@ -105,8 +108,10 @@ impl Module for Appointments {
             lane: Lane::Default,
         });
         m.setup(occupancy::SETUP);
+        m.setup(hold::codes());
         m.setup(cancel::SETUP);
         m.setup(due::SETUP);
+        m.setup(due::alerts());
         m.setup(schedule::SETUP);
         block::register(m);
     }

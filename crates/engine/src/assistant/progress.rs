@@ -4,8 +4,8 @@
 
 use super::{ASSISTANT_ROLE, Assistant};
 use crate::journal::{StepKind, StepRecord, StepStatus};
-use karb_core::agent::tools::command_name;
 use karb_core::clock::to_db;
+use karb_core::command_tools::command_name;
 use serde::Serialize;
 use sqlx::Row as _;
 use std::collections::VecDeque;

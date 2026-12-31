@@ -45,5 +45,6 @@ export const KIT = {
 	// Unread: nobody has read these three yet.
 	screenNewer: 'Esta página foi criada com uma versão mais recente',
 	screenReload: 'Carregar de novo',
+	unknownColumns: (names: string) => `Esta lista pede uma coluna que este tipo de registo não tem: ${names}`,
 	screenNotShown: (name: string) => `Não foi possível mostrar esta página (${name})`
 };

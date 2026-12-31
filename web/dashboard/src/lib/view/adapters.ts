@@ -3,6 +3,7 @@
  * primitives stage 6b-1). Function props are never in a node: they come
  * from the read. `null` draws nothing.
  */
+import { KIT } from '$lib/messages/kit';
 import type { ViewNode } from '$lib/api/views';
 import { READ, type Item, type ReadState, type RecordsSource } from './reads';
 
@@ -63,7 +64,24 @@ export function dataTable(node: ViewNode, a: ReadAnswer): Props | null {
 	if (a.state === 'pending') return defined({ ...own, columns: [], load: never });
 	if (a.state !== 'records') return null;
 	const s = a.source;
-	return defined({ ...own, columns: s.entity.columns, load: s.load, reveal: s.revealSlot });
+	// The document names the columns and their order; a named one is open, even one a list keeps closed.
+	const wanted = (Array.isArray(p.columns) ? p.columns : []) as (string | { field: string; label?: string })[];
+	const named: typeof s.entity.columns = [];
+	const unknown: string[] = [];
+	for (const w of wanted) {
+		const { field, label } = typeof w === 'string' ? { field: w, label: undefined } : w;
+		const c = s.entity.columns.find((c) => c.key === field);
+		if (!c) unknown.push(field);
+		else if (!named.some((n) => n.key === field)) named.push(label ? { ...c, label } : c);
+	}
+	// A wrong name is said, not passed over: the list would look whole without it.
+	if (unknown.length) {
+		const load = () => Promise.reject(new Error(KIT.unknownColumns(unknown.join('، '))));
+		return defined({ ...own, columns: s.entity.columns, load });
+	}
+	const columns = named.length ? [...named, ...s.entity.columns.filter((c) => !named.some((n) => n.key === c.key))] : s.entity.columns;
+	const visible = named.length ? named.map((c) => c.key) : undefined;
+	return defined({ ...own, columns, visible, load: s.load, reveal: s.revealSlot });
 }
 
 export function listDetail(node: ViewNode, a: ReadAnswer): Props | null {
