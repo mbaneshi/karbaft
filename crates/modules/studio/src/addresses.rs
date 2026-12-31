@@ -199,7 +199,15 @@ impl Address for Starter {
     }
     async fn answer(&self, req: Request) -> Result<Answer, Refuse> {
         // The story size (1080 by 1920) instead of the post (1080 by 1350).
-        let story = req.query.get("story").is_some_and(|v| v == "true");
+        let story = match req.query.get("story").map(String::as_str) {
+            None | Some("false") => false,
+            Some("true") => true,
+            Some(_) => {
+                let text = "story is true or false".to_owned();
+                let (status, code) = (400, "studio.starter.story");
+                return Err(Refuse::Said { status, code, text });
+            }
+        };
         let mut read = req.read().await?;
         let packs = read.ask("kernel.packs", json!({})).await?;
         let packs = packs.unwrap_or_default()["ids"].take();

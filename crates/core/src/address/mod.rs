@@ -296,7 +296,8 @@ impl Request {
     /// Whether the browser says that it holds the picture of `tag`.
     pub fn holds(&self, tag: &str) -> bool {
         let held = self.header("if-none-match").unwrap_or_default();
-        held.split(',').any(|t| t.trim().trim_matches('"') == tag)
+        let ours = format!("\"{tag}\"");
+        held.split(',').any(|t| t.trim() == ours)
     }
 
     /// The bytes of a picture the site shows to anyone, as

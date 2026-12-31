@@ -2915,6 +2915,7 @@ async fn a_picture_is_kept_by_its_browser_and_asked_for_again() {
     };
     for (held, status, body) in [
         ("\"other\"", StatusCode::OK, "made up"),
+        ("r1-abc", StatusCode::OK, "made up"),
         ("\"other\", \"r1-abc\"", StatusCode::NOT_MODIFIED, ""),
     ] {
         let (got, headers, sent) = see("/v1/shows/png", held).await;

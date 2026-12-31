@@ -24,13 +24,23 @@ It is asked twice: with the log broken from the n-th event on, as K1 does it for
 
 The names (`Answer::Picture`, `Held`, `Request::holds` and `picture`, `kernel.packs`, `Site::logo`): `F` says yes. `Request::picture` has the reading half of the files alone: the handle of an address is refused `db.files()` now.
 
-## What answers otherwise
+## Two programs side by side: `f375780a8` against this one
 
-- A look that cannot be read gives the default colours, as on the public pages; before, an error.
-- A logo that is no public picture (`media`) is refused with `studio.render.logo`; before, any file was read.
-- The starter's `?story=` takes `true`; anything else is the post. Before, a word that is no yes or no was 400.
-- **Better than before:** an export whose event cannot be written is taken back. Its files stayed, unseen by the log.
+Two sites, the same steps, 240 answers each, on an empty site and on one made from the pack `salon`: every preview fresh and with six forms of `If-None-Match`; with another theme, name and logo; the starter; the export of each kind, by an owner, by a role without the right and by nobody; an export above the site's cap; the module switched off. **Every picture, tag, export and refusal is the same, but for these:**
+
+| What | Before | Now |
+|---|---|---|
+| the problem's `type` in the studio's own refusals | `/errors/studio...` | `about:blank`, as `Refuse::Said` gives it; code, status and text are the same |
+| starter and export, 200 | no `cache-control` | `no-store`, as every address for a person |
+| a page that is no number (`x`, `-1`) | 400 in plain text, before the right is asked | 404, and 403 without the right |
+| `?story=` with another word | 400 in plain text | 400 with a code |
+| a site's name with spaces around it | drawn with them | drawn without, as `site()` gives it |
+| a logo that is no public picture | drawn | refused, `studio.render.logo` (`F`) |
+
+By reading: a look that can't be read gives the default colours, as on the public pages; before, an error. And an export whose event can't be written is taken back; its files stayed, unseen by the log.
+
+The comparison found one fault of mine: a tag without its quotes was taken as held. Mended, with a test.
 
 ## Checked (debug), on this head
 
-CHECKED
+Clippy on both builds, `join-current`, the source guards; `karb-files`, `karb-module-studio`; the whole of `kernel_invariants`; `studio_api` and `studio_queue` (not a line changed), `site_files`, `storage_api`, `addresses`, `roles`, `role_reads`, `bot_api`, `h0_safety`, `names_list`, `command_list`: all passed. **Not run:** the 22 parts.
