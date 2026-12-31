@@ -1,8 +1,11 @@
 <script lang="ts">
 	import { page } from '$app/state';
 	import { sources, type Report, type SourceKind, type SourceRow } from '$lib/api/bazdid';
-	import ReportPanel from '$lib/components/patterns/ReportPanel.svelte';
 	import { BAZDID } from '$lib/messages/bazdid';
+	import { draws, fill, SCREENS } from '$lib/screens';
+	import { READ } from '$lib/view/reads';
+	import ScreenFrame from '$lib/view/ScreenFrame.svelte';
+	import ScreenRefused from '$lib/view/ScreenRefused.svelte';
 	import { moreNote, pathLabel } from '../labels';
 	import { Loaded } from '../load.svelte';
 	import { query, rangeText, readRange } from '../range';
@@ -14,57 +17,45 @@
 		void r.run(() => sources(q));
 	});
 
-	/** Views and visitors per kind of source, summed over the rows returned. */
-	const kinds = $derived.by(() => {
+	const measures = [
+		{ key: 'views', label: BAZDID.views },
+		{ key: 'visitors', label: BAZDID.visitors }
+	];
+
+	/**
+	 * The answer as the parts the screen document names. The totals per kind are
+	 * summed over the rows returned, at most 200: a known fault, kept until it is
+	 * repaired on its own.
+	 */
+	function parts(d: Report<SourceRow> | null) {
+		if (!d) return { kinds: null, rows: null };
 		const m = new Map<SourceKind, { views: number; visitors: number }>();
-		for (const s of r.data?.rows ?? []) {
+		for (const s of d.rows) {
 			const k = m.get(s.kind) ?? { views: 0, visitors: 0 };
 			m.set(s.kind, { views: k.views + s.views, visitors: k.visitors + s.visitors });
 		}
-		return [...m].map(([key, v]) => ({ key, label: BAZDID.sourceKind[key], values: v }));
-	});
-	const common = $derived({
-		caption: rangeText(range),
-		status: r.status,
-		error: r.error,
-		onretry: r.retry,
-		emptyTitle: BAZDID.emptyTitle,
-		emptyText: BAZDID.emptyWhy
-	});
+		return {
+			kinds: { shape: 'ranking', chart: 'donut', keyLabel: BAZDID.kind, measures, rows: [...m].map(([key, v]) => ({ key, label: BAZDID.sourceKind[key], values: v })) },
+			rows: {
+				shape: 'ranking',
+				keyLabel: BAZDID.source,
+				dimensions: [{ key: 'kind', label: BAZDID.kind }],
+				measures,
+				rows: d.rows.map((s) => ({
+					key: `${s.kind}|${s.host}`,
+					label: s.host ? pathLabel(s.host) : BAZDID.direct,
+					values: { views: s.views, visitors: s.visitors },
+					text: { kind: BAZDID.sourceKind[s.kind] }
+				}))
+			},
+			more: d.more
+		};
+	}
+
+	const item = $derived({ ...parts(r.data), [READ]: { status: r.status, error: r.error, retry: r.retry } });
+	const doc = $derived(fill(SCREENS['bazdid-sources'], { kindsCaption: rangeText(range), hostsCaption: rangeText(range), hostsNote: moreNote(r.data?.more) }));
 </script>
 
-<ReportPanel
-	title={BAZDID.sourceKinds}
-	{...common}
-	data={r.data && {
-		shape: 'ranking',
-		chart: 'donut',
-		keyLabel: BAZDID.kind,
-		measures: [
-			{ key: 'views', label: BAZDID.views },
-			{ key: 'visitors', label: BAZDID.visitors }
-		],
-		rows: kinds
-	}}
-/>
-
-<ReportPanel
-	title={BAZDID.sourceHosts}
-	{...common}
-	note={moreNote(r.data?.more)}
-	data={r.data && {
-		shape: 'ranking',
-		keyLabel: BAZDID.source,
-		dimensions: [{ key: 'kind', label: BAZDID.kind }],
-		measures: [
-			{ key: 'views', label: BAZDID.views },
-			{ key: 'visitors', label: BAZDID.visitors }
-		],
-		rows: r.data.rows.map((s) => ({
-			key: `${s.kind}|${s.host}`,
-			label: s.host ? pathLabel(s.host) : BAZDID.direct,
-			values: { views: s.views, visitors: s.visitors },
-			text: { kind: BAZDID.sourceKind[s.kind] }
-		}))
-	}}
-/>
+<ScreenRefused screen="bazdid-sources" ok={draws(SCREENS['bazdid-sources'])}>
+	<ScreenFrame root={doc} status={r.status} {item} error={r.error} onretry={r.retry} />
+</ScreenRefused>
