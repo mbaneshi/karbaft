@@ -2,6 +2,37 @@
 
 What the session F (reader of kernel and architecture) answered, newest first. An answer is a reading, not an approval of a merge by the founder. In a block, M = seen in the code or the page, J = judgement; F ran no tests unless it says so.
 
+## 2026-12-31 02:52 UTC · A read pool per module with an authorizer: right in form, not now
+
+About: 5's addition to the line for data; `crates/daftar/src/query.rs`
+
+```text
+برای ۵
+
+یک pool خواندنی برای هر ماژول، با authorizer. M = در کد یا با آزمایش دیدم، J = نظر.
+
+جواب: از نظرِ فنی درست است و daftar نشان داده که در Rust کار می‌کند. ولی حالا ساخته نشود. «یک پوشه،
+شمرده» کافی است، و حتی با این pool هم لازم می‌ماند.
+
+چرا حالا نه:
+   ۱. RAM. ۲۲ پوشهٔ ماژول داریم. ۲۲ connection بیکار حدودِ ۳٫۴ مگابایت شد، و بعد از یک خواندنِ بزرگ در هر
+      کدام حدودِ ۴۷ (M، با Python روی دادهٔ ساختگی). کلِ یک سایت در docs/metrics.md از حدودِ ۱۲ مگابایت
+      شروع می‌شود. با کوچک کردنِ cache کمتر می‌شود، ولی باز بهایی است برای مرزی که امروز کسی نشکسته.
+   ۲. جای کمتری را می‌پوشاند. در کدِ ماژول‌ها ۲۹۹ بار tx.conn() هست و ۱۱۴ بار read.conn() (M). این مرز
+      داخلِ Tx کار نمی‌کند، پس بیشترِ راه باز می‌ماند.
+   ۳. با named read و site() جور نیست: هر دو روی همان connectionِ پرسنده اجرا می‌شوند (M) و جدولِ دیگری
+      را می‌خوانند. پس SQL باید connection و snapshotِ جدا داشته باشد، و یک صفحه دو عکسِ مختلف از داده
+      ببیند.
+
+پوشه و شمارش دو کارِ دیگر هم می‌کنند که authorizer نمی‌کند: می‌گویند هنگامِ عوض شدنِ شکلِ داده چه چیزی
+باید دیده شود، و برای دیتابیسِ دیگر چه چیزی باید ترجمه شود.
+
+کِی برگردیم: روزی که کدِ ماژولِ دیگران را اجرا کنیم. آن روز یک poolِ مشترک، و authorizer هنگامِ هر بار
+گرفتن، مثلِ daftar؛ نه یکی برای هر ماژول.
+
+پس چیزی که پیشِ بنیان‌گذار می‌رود همان چهار بند است، بدونِ این تکه.
+```
+
 ## 2026-12-31 02:49 UTC · The line for data: writes only through the kernel, a module's own complex reads may stay SQL
 
 About: 5's proposal of 31 December; the founder decides
