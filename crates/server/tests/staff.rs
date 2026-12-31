@@ -511,3 +511,25 @@ async fn switching_off_shows_who_gets_the_alerts_and_changes_them_only_on_reques
     assert_eq!(logged.len(), 2);
     assert!(logged[0].contains("false") && logged[1].contains("true"));
 }
+
+/// One gate a site: with its places taken, adding a colleague waits like a
+/// sign-in does, and past the wait the manager hears "busy", not a fault.
+#[tokio::test]
+async fn adding_a_colleague_takes_a_place_at_the_sites_one_password_gate() {
+    let t = setup().await;
+    let gate = t.state.passwords.semaphore();
+    let places = gate.available_permits() as u32;
+    let held = gate.acquire_many_owned(places).await.unwrap();
+    let input = json!({"username": "monshi", "phone": PHONE, "role": "writer"});
+    let waited = run(&t, &t.owner, "users.add", input.clone()).await;
+    assert_eq!(
+        waited.status,
+        StatusCode::SERVICE_UNAVAILABLE,
+        "{}",
+        waited.body
+    );
+    assert_eq!(waited.body["code"], "server.busy");
+    drop(held);
+    let added = run(&t, &t.owner, "users.add", input).await;
+    assert_eq!(added.status, StatusCode::OK, "{}", added.body);
+}
