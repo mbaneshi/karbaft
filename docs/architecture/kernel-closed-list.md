@@ -95,5 +95,9 @@ pages and addresses leave. `admin.rs` and `daftar.rs` stay with the server, by n
   `users`, `sessions`, `end_user*` stay. `visit_*`, `plan*`, `storage_*`, `translation` go with their shared
   programs, which write those named tables with their own SQL, in one folder, counted. Only shared programs, only
   these old tables. No stored byte changes.
+- **A journal, the third kind.** The engine's own tables (`engine_*`, `bot_turn`) are neither records nor side tables:
+  their rows hold what people typed. One program writes them, with its own SQL in one folder, counted, by name; every
+  table with words says how long they stay; nobody else reads them by SQL; what a person can undo or must see later goes
+  through a command and has its event. No module gets this kind. `agent_message` and `proposal` are the kernel's.
 - **One program and another.** No function is called across. Data by named read, work by command, pure reckoning in
   a library under the kernel; a finished page never: give `Answer::Page`, the frame draws itself.

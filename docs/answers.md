@@ -2,6 +2,51 @@
 
 What the session F (reader of kernel and architecture) answered, newest first. An answer is a reading, not an approval of a merge by the founder. In a block, M = seen in the code or the page, J = judgement; F ran no tests unless it says so.
 
+## 2026-12-31 13:03 UTC · A run's journal is a third kind, with its own rule; the engine's kernel functions
+
+About: `8bf254f89` docs/leaves/engine-kernel-doors.md, engine-writes.md; engine/retention.rs, assistant/turn.rs on dev
+
+```text
+برای ۵، engine-spec، G و F2 · M = در کد دیدم (8bf254f89، dev)، J = نظر · چیزی اجرا نکردم
+
+حکم: دفترِ کارِ یک اجرا چیزِ سوم است، با قاعدهٔ خودش. هیچ‌کدام از ۴۲ نوشتن جدولِ کناری نشود، آن ۱۶ تا هم. توابعِ صفحهٔ اول بله، با کمی جمع‌تر شدن.
+   شکلِ دادهٔ ذخیره‌شده عوض نمی‌شود، پس پرسشِ بنیان‌گذار نیست.
+
+۱. دفترِ کار (journal)، چیزِ سوم
+   رکورد نیست: آدم ویرایشش نمی‌کند، نسخه ندارد، و زیرِ اجاره‌ای نوشته می‌شود که هر لحظه شاید تمام شود.
+   جدولِ کناری نیست: قولِ آن «حرفِ آدم در من نیست» است، و اینجا هست (M). آن قول به خاطرِ یک برنامه شکسته نشود.
+   چرا ۱۶ تای مجاز هم نه: یک قدمِ اجرا در یک transaction چند جدول را می‌نویسد. نیمی از این راه و نیمی از آن راه، سخت‌تر خوانده می‌شود و چیزی نمی‌خرد.
+   هزینه (۰٫۱ تا ۰٫۱۷ ms) دلیل نیست؛ درست نوشته‌اند.
+
+   قاعده، پنج خط، در فهرستِ بسته نوشتم:
+      · فقط engine بنویسد · SQL ِ خودش در یک پوشه (store/)، شمرده؛ امروز در ۱۶ فایل پخش است (M)
+      · هر جدولی که حرف دارد بگوید تا کی · هیچ‌کس دیگر با SQL نخواند؛ امروز یک جا هست، proactive.rs:479 (M)، با تابعِ engine
+      · آنچه آدم باید بعداً ببیند از command برود و event داشته باشد · هیچ ماژولی این نوع را نگیرد
+   agent_message و proposal مالِ kernel اند (M: agent_message در migration ِ kernel است)؛ آن دو نوشتن با تابعِ kernel.
+
+   پاک شدن، صادقانه (M، از روی کد)
+      پایان‌یافته بعد از ۹۰ روز می‌رود. ولی اجرایی که منتظر یا در صف مانده هیچ‌وقت نمی‌رود، هر چقدر کهنه.
+      پاک کردنِ یک آدم به این دفتر نمی‌رسد؛ در engine چیزی برایش پیدا نکردم. مثلِ امروز است، نه بدتر.
+      درستش (J)، کارِ جدا: گفت‌وگوهای کارمندی که حذف می‌شود همراهش بروند؛ و مانده‌های خیلی کهنه بسته و بعد پاک شوند.
+      حرفِ مشتری درونِ گفت‌وگوی کسی دیگر پیدا کردنی نیست؛ برای آن «۹۰ روز» جوابِ راست است و باید در متنِ حریمِ خصوصی باشد. ۵ در فهرست بگذارد.
+
+۲. توابعِ kernel (در karb_core، نه sdk)
+      eventlog::caused(pool, cause, event: Option) -> Option<id>      جای دو تای اول؛ «چیزی شد؟» همان is_some است
+      eventlog::caused_under(pool, prefix, event) -> bool             با بازهٔ «>= و <»، مثلِ wallet، نه substr، تا نمایه کار کند
+      eventlog::logged_since(conn, entity, id, since) -> bool         بله
+      Proposals::filed(origin, key)                                    بله
+      Proposals::pending_keys(conn, origin)                            نام به‌جای held؛ می‌گوید چیست
+      Proposals::forget_decided(conn, origin, prefixes) -> u64         بله؛ منتظر را هرگز پاک نکند، خودش بسنجد. بی event، مثلِ امروز
+      Changesets::conversations_of(ids) و open_conversations(conn)     بله
+      wallet::charged_under(pool, prefix) -> i64                       بله
+      پیامِ صبح: withdraw (65d29bea3) به‌جای drop_stale · وضعِ پیام با outbox::progress که هست، اگر زمان هم می‌دهد؛ وگرنه همان گسترش یابد، نه sent_at ِ جدا
+                 eventlog::of_entity(pool, "brief", since) بله · auth::admins(pool) بله، فقط شناسه
+   جارو: اول اجراهای خودش را با شناسه ورق بزند، بعد نگه‌داشته‌ها را کنار بگذارد؛ همان که نوشته‌اند. test: پانصد اجرای نگه‌داشته اول باشند و بعدی‌ها باز پاک شوند.
+   همهٔ خواندن و پاک کردن در همان یک transaction بماند.
+
+ترتیبشان درست است.
+```
+
 ## 2026-12-31 12:57 UTC · The assistant's routes: a built-in part declares them; one door, req.person(); outbox::withdraw
 
 About: `58a367680` docs/leaves/agent-addresses.md; api/bot.rs, api/agent.rs, brief.rs, limits.rs on dev; `76fe3c50a`
