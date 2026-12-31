@@ -91,15 +91,15 @@ pub(crate) fn questions_mark(props: &Value) -> String {
     if asked.is_empty() {
         return String::new();
     }
-    let mut hash = Sha256::new();
+    let mut bytes = Vec::new();
     for q in &asked {
         for part in std::iter::once(&q.label).chain(&q.options) {
-            hash.update(part.as_bytes());
-            hash.update([0]);
+            bytes.extend_from_slice(part.as_bytes());
+            bytes.push(0);
         }
-        hash.update([1]);
+        bytes.push(1);
     }
-    hash.finalize()[..8]
+    Sha256::digest(&bytes)[..8]
         .iter()
         .map(|b| format!("{b:02x}"))
         .collect()
