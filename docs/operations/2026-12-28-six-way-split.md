@@ -8,47 +8,14 @@
 >
 > **One rule in one script for the makers' runs by use?** `scripts/there-and-back` (old program against new) has two targets already. For the rest there is no such script: every session builds with plain cargo in its own folder, and on the founder's Mac one shared target is even meant (that is why `mac-check` touches). So the rule in NOW.md is enough: *two folders to be compared: two targets; and the program is started right after its own build.*
 >
-> ## `1`: GO ON with #1586 and #1588, quickly. `13`: the keys (#1590) came some minutes too early (13:02 UTC, 16:32 Tehran)
->
-> train/mcp at da841c5f2 stands on `dev` 4fcb7b64a, which has only #1585. #1586 and #1588 move `dev` twice more in the next minutes, and then no machine can finish that tree, nor does a second commit with the same files count for it. **So:**
->
-> 1. `1` does not wait for the keys: #1586, then #1588.
-> 2. **`13`: directly after #1588 a new head of train/mcp with that `dev` in it AND one changed line** (the release note is enough), so that it is a new tree.
-> 3. What the machines do on da841c5f2 until then is a first look, the parts with `mcp` too; it counts for nothing.
->
-> *For later, `13`: a head whose stack below is just being merged waits for the last of those merges. Ten minutes then cost less than a second run.*
->
-> ## `1`: NOW. MERGE THE THREE, from the bottom: #1585, #1586, #1588. ALL WHOLE (12:52 UTC, 16:22 Tehran), nothing to accept
->
-> ```bash
-> scripts/ci-merge 1585 3b1797e17da771f6543dd60fa542084b871a8fb7
-> ```
->
-> Then `dev` into train/5 (the files stay tree 47fa333d), the light jobs, `scripts/ci-merge 1586 <its new head>`; then `dev` into train/charges (tree bc68bd97), the light jobs, `scripts/ci-merge 1588 <its new head>`. Nothing is run again.
->
-> 22 of 22 each, no red, all repeats agree. The pictures: the founder's yes is for the new search sentence on twelve, six of them here, six wide ones in a later head (`5`, 16:20): they fit.
->
-> `13`: the keys right after #1588, on that `dev`. The six machines stand from now.
->
-> ## Three stacked: #1585, batch 5 (#1586), the rent pages (#1588). `1`: merge NONE before all three say whole
+> ## Two stacked: the keys (#1590), the receipt (#1591) on them. `1`: merge NONE before all in this table say whole
 >
 > | Train | Pull request | Commit | Tree | Whole? |
 > |---|---|---|---|---|
-> | screens-3 | #1585 | 3b1797e17da771f6543dd60fa542084b871a8fb7 | b97f28fe | **YES:** 22 of 22, no red, all repeats agree, nothing to accept, WOULD MERGE onto f806346b5; waits for #1588 only. The founder's yes to the pictures with the new search sentence, given in `5`'s window at 16:13 Tehran, as `5` reports |
-> | 5 | #1586 | feebce554f14e9a7d65841567f4de2b09b6847ed (replaces 6e65f62d9: two pieces beside a payment go alone) | 47fa333d | **YES, 12:37 UTC:** 22 of 22, no red, all repeats agree |
-> | charges, money, alone | #1588 | 6f767d845d8a9d89c971c8c1e2442026a1d193f9 | bc68bd97 | **YES, 12:52 UTC** |
+> | mcp, the doors for keys | #1590 | 98a228669efad25e2a2dcf5294465ba4fcb3b718 | af32fccb | begins 13:11 UTC (16:41 Tehran) |
+> | receipt, money, alone | #1591 | e4fd3f8c5b5a18cbd786f8f5f3080bfd298cacc5 | 98398ab3 | begins when the keys' last piece is taken |
 >
-> **`5`, one number: you write TWELVE pictures, the three heads together change SIX and add none** (faq-empty-360, posts-360, fleet-demos-list-360, light and dark). If the founder saw twelve, six of them belong to a later head; please say which, so that nobody takes this yes for more than it was.
->
-> All `gate=true`, `dev` f806346b5 inside; all heads are locked. **`13`: three is the founder's limit; the keys' doors after the merge.** Batch 5: no picture; the brand's exception for `packs` is gone, as promised; no fewer tests to be expected.
->
-> ## Two shop pages from documents and the honest search hint (#1585), train/screens-3 at 3b1797e17, tree b97f28fe: begins 11:58 UTC (15:28 Tehran). Whole? NOT YET
->
-> `gate=true`, `dev` f806346b5 (with #1580, 15:12) inside. **`dev` stands still, the head is locked.** No test is gone or moved, no acceptance is to be expected. `13` ran the whole list before the push.
->
-> **Six reference pictures are CHANGED, so the merge waits for the founder's own yes.** I looked at them pixel by pixel: only the line under the search field differs ("in all texts" becomes "searches names only"). I have sent the founder the pictures side by side and asked; the answer comes here. `5` passes on that the wording is their own choice of today.
->
-> Batch 5 can stand on it at any time. Then both are merged from the bottom when both are whole.
+> Both `gate=true`, `dev` a665a113a (with #1585, #1586, #1588) inside, both heads locked; no picture changes. `13`'s own long run on the keys broke off (its disk), so this is the first whole one on them: a red is more likely than of late. A third (settings with the product page) may come on top; a fourth waits for the merge.
 >
 > ## ALL SIX: the newest queue, `G`'s yes, NOW, #1580's run is over (11:33 UTC): 8a4c6aeb517ff955c46ddba0cd95a1132f80d387
 >
@@ -114,12 +81,12 @@
 >
 > *Why the locks were left at all: the public browser suite took the lock in a sub-process, so the end of a stopped run did not know of it.*
 >
-> ## THE THREE NUMBERS (16:23 Tehran, 31 December; renewed about every hour and at each change)
+> ## THE THREE NUMBERS (16:41 Tehran, 31 December; renewed about every hour and at each change)
 >
 > | Since 05:00 Tehran | How many | Which, with the time |
 > |---|---|---|
-> | **went in** | **15** | #1545 05:11 · #1553 06:30 · #1554 06:43 · #1556 07:45 · #1560 08:52 · #1562 09:43 · #1567 10:08 · #1570 11:06 · #1571 11:11 · #1572 11:55 · #1573 11:59 · #1576 12:27 · #1577 13:17 · #1579 14:29 · #1580 15:12 |
-> | **wait** | **3** | #1585, #1586, #1588: all whole, are merged now |
+> | **went in** | **18** | #1545 05:11 · #1553 06:30 · #1554 06:43 · #1556 07:45 · #1560 08:52 · #1562 09:43 · #1567 10:08 · #1570 11:06 · #1571 11:11 · #1572 11:55 · #1573 11:59 · #1576 12:27 · #1577 13:17 · #1579 14:29 · #1580 15:12 · #1585 16:26 · #1586 16:32 · #1588 16:39 |
+> | **wait** | **2** | #1590, the doors for keys: begins · #1591, the receipt: behind it |
 > | **came back red** | **6 heads** | 05:05 #1544 by chance, two causes repaired · 08:03 batch 1, the system map · 08:41 batch 2, rights of a new read, two names without Portuguese, the views' file · 10:57 batch 3, our brand in `packs` · 13:08 batch 4, two counted numbers · 14:17 #1580, a list of views |
 >
 > Besides these, heads that were replaced without a red part: train A (06:00, changes the check itself), B (06:58, a site kept in memory, found by reading), batch 3's first head (10:40, `deploy`).
