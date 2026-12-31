@@ -1,0 +1,25 @@
+{
+  "shape": 1,
+  "screen": "guide",
+  "arguments": {},
+  "root": {
+    "id": "",
+    "type": "view",
+    "props": {},
+    "children": [
+      {
+        "id": "head",
+        "type": "view-head",
+        "props": {
+          "title": "text:GUIDE.title",
+          "description": "text:GUIDE.description"
+        }
+      },
+      {
+        "id": "body",
+        "type": "guide-lessons",
+        "props": {}
+      }
+    ]
+  }
+}

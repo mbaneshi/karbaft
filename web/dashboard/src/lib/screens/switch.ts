@@ -17,8 +17,21 @@ export const TREE_SCREENS: Record<SwitchedScreen, boolean> = {
 	'shop-delivery': false,
 	'shop-requests': false,
 	'shop-request': false,
+	'guide': false,
+	'outbox': false,
+	translations: false,
+	daftar: false,
+	'daftar-query': false,
+	'crm-import': false,
+	'charges-setup': false,
 	'shop-category': false,
 	'shop-delivery-method': false,
+	'crm-pipeline': false,
+	'appointments-day': false,
+	'content-week': false,
+	'crm-queue': false,
+	'modules-list': false,
+	'shop-orders': false,
 	'shop-product': false
 };
 
@@ -45,7 +58,20 @@ export const STANDS_AT: Record<SwitchedScreen, RegExp> = {
 	'shop-delivery-method': /\/shop\/delivery\/[^/]+$/,
 	'shop-requests': /\/shop\/requests$/,
 	'shop-request': /\/shop\/requests\/[^/]+$/,
-	'shop-product': /\/shop\/products\/[^/]+$/
+	'shop-product': /\/shop\/products\/[^/]+$/,
+	'shop-orders': /\/shop\/orders$/,
+	guide: /\/guide$/,
+	outbox: /\/outbox$/,
+	translations: /\/translations$/,
+	daftar: /\/daftar$/,
+	'daftar-query': /\/daftar\/query$/,
+	'crm-import': /\/crm\/import$/,
+	'crm-pipeline': /\/crm$/,
+	'crm-queue': /\/crm\/queue$/,
+	'charges-setup': /\/charges\/setup$/,
+	'appointments-day': /\/appointments$/,
+	'content-week': /\/content\/week$/,
+	'modules-list': /\/modules$/
 };
 
 /** Does the page at this address draw from its document? */

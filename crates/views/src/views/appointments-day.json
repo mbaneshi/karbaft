@@ -1,0 +1,32 @@
+{
+  "type": "appointments-day",
+  "label": "برد نوبت‌ها",
+  "hint": "",
+  "description": "One day's bookings, a column per provider, with its own head, the day picker, each booking's moves and the new-booking window. A whole piece: it reads and writes by itself and takes no option.",
+  "group": "patterns",
+  "schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {}
+  },
+  "variants": [
+    {
+      "id": "day",
+      "label": "برد نوبت‌ها",
+      "hint": "",
+      "description": ""
+    }
+  ],
+  "accepts": "nothing",
+  "fixtures": [
+    {
+      "id": "sample",
+      "label": "نمونه",
+      "node": {
+        "id": "sample",
+        "type": "appointments-day",
+        "props": {}
+      }
+    }
+  ]
+}

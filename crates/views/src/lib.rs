@@ -11,7 +11,7 @@ use std::collections::BTreeMap;
 use std::sync::{Mutex, PoisonError};
 
 /// `(type, Definition)`, leaves before the layout views that hold them.
-pub const DEFINITIONS: [(&str, &str); 21] = [
+pub const DEFINITIONS: [(&str, &str); 34] = [
     ("stat-card", include_str!("views/stat-card.json")),
     ("report-panel", include_str!("views/report-panel.json")),
     ("list-detail", include_str!("views/list-detail.json")),
@@ -33,6 +33,25 @@ pub const DEFINITIONS: [(&str, &str); 21] = [
     ("view-action", include_str!("views/view-action.json")),
     ("view-head", include_str!("views/view-head.json")),
     ("record-view", include_str!("views/record-view.json")),
+    ("shop-orders", include_str!("views/shop-orders.json")),
+    ("modules-list", include_str!("views/modules-list.json")),
+    ("crm-queue", include_str!("views/crm-queue.json")),
+    ("content-week", include_str!("views/content-week.json")),
+    (
+        "appointments-day",
+        include_str!("views/appointments-day.json"),
+    ),
+    ("crm-pipeline", include_str!("views/crm-pipeline.json")),
+    ("charges-setup", include_str!("views/charges-setup.json")),
+    ("crm-import", include_str!("views/crm-import.json")),
+    ("daftar-query", include_str!("views/daftar-query.json")),
+    ("daftar-tables", include_str!("views/daftar-tables.json")),
+    (
+        "translation-editor",
+        include_str!("views/translation-editor.json"),
+    ),
+    ("outbox-cards", include_str!("views/outbox-cards.json")),
+    ("guide-lessons", include_str!("views/guide-lessons.json")),
 ];
 
 /// What the assistant may place in an answer's view (stage 6b-3): each view

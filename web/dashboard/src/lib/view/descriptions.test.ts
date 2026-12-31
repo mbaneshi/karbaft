@@ -31,6 +31,8 @@ function componentFiles(): Record<string, string> {
 		const from = imports[m[2]];
 		files[m[1]] = from.startsWith('./') ? `/src/lib/view/${from.slice(2)}` : from.replace('$lib', '/src/lib');
 	}
+	// A whole piece is loaded when drawn: `'type': piece(() => import('./X.svelte'))`.
+	for (const m of REGISTRY.matchAll(/'([\w-]+)':\s*piece\(\(\) => import\('\.\/(\w+\.svelte)'\)\)/g)) files[m[1]] = `/src/lib/view/${m[2]}`;
 	return files;
 }
 
@@ -185,6 +187,80 @@ const FILLED: Record<string, string[]> = {
  * about the views, not about this list.
  */
 const NOT_REACHED: Record<string, Record<string, string>> = {
+	'shop-orders': {
+		list: 'a function: the piece asks the server by itself; the gallery hands it a sample',
+		waiting: 'a function: the piece asks the server by itself; the gallery hands it a sample',
+		shut: 'the page head’s: the piece says when it was refused'
+	},
+	'modules-list': {
+		reload: 'a function: the piece asks the server by itself; the gallery hands it a sample',
+		land: 'a function: the piece asks the server by itself; the gallery hands it a sample',
+		list: 'a function: the piece asks the server by itself; the gallery hands it a sample',
+		send: 'a function: the piece asks the server by itself; the gallery hands it a sample'
+	},
+	'crm-queue': {
+		info: 'a function: the piece asks the server by itself; the gallery hands it a sample',
+		list: 'a function: the piece asks the server by itself; the gallery hands it a sample',
+		who: 'a function: the piece asks the server by itself; the gallery hands it a sample',
+		check: 'a function: the piece asks the server by itself; the gallery hands it a sample',
+		reconcile: 'a function: the piece asks the server by itself; the gallery hands it a sample',
+		gone: 'a function: the piece asks the server by itself; the gallery hands it a sample',
+		accept: 'a function: the piece asks the server by itself; the gallery hands it a sample',
+		mark: 'a function: the piece asks the server by itself; the gallery hands it a sample',
+		refuse: 'a function: the piece asks the server by itself; the gallery hands it a sample',
+		store: 'a function: the piece asks the server by itself; the gallery hands it a sample'
+	},
+	'content-week': {
+		weekOf: 'a function: the piece asks the server by itself; the gallery hands it a sample',
+		siteOf: 'a function: the piece asks the server by itself; the gallery hands it a sample',
+		lookAt: 'a function: the piece asks the server by itself; the gallery hands it a sample',
+		add: 'a function: the piece asks the server by itself; the gallery hands it a sample',
+		shiftTo: 'a function: the piece asks the server by itself; the gallery hands it a sample',
+		remove: 'a function: the piece asks the server by itself; the gallery hands it a sample',
+		send: 'a function: the piece asks the server by itself; the gallery hands it a sample',
+		mayOpen: 'the gallery’s: a preview opens none of the piece’s windows, so nothing is written from one'
+	},
+	'appointments-day': {
+		read: 'a function: the piece asks the server by itself; the gallery hands it a sample',
+		dayOf: 'a function: the piece asks the server by itself; the gallery hands it a sample',
+		ahead: 'a function: the piece asks the server by itself; the gallery hands it a sample',
+		send: 'a function: the piece asks the server by itself; the gallery hands it a sample',
+		mayOpen: 'the gallery’s: a preview opens none of the piece’s windows, so nothing is written from one'
+	},
+	'crm-pipeline': {
+		read: 'a function: the piece asks the server by itself; the gallery hands it a sample',
+		rows: 'a function: the piece asks the server by itself; the gallery hands it a sample',
+		update: 'a function: the piece asks the server by itself; the gallery hands it a sample',
+		mayOpen: 'the gallery’s: a preview opens none of the piece’s windows, so nothing is written from one'
+	},
+	'charges-setup': {
+		list: 'a function: the piece asks the server by itself; the gallery hands it a sample',
+		send: 'a function: the piece asks the server by itself; the gallery hands it a sample'
+	},
+	'crm-import': {
+		info: 'a function: the piece asks the server by itself; the gallery hands it a sample',
+		businesses: 'a function: the piece asks the server by itself; the gallery hands it a sample',
+		create: 'a function: the piece asks the server by itself; the gallery hands it a sample'
+	},
+	'daftar-query': {
+		who: 'a function: the piece asks the server by itself; the gallery hands it a sample',
+		ask: 'a function: the piece asks the server by itself; the gallery hands it a sample'
+	},
+	'daftar-tables': {
+		list: 'a function: the piece asks the server by itself; the gallery hands it a sample',
+		who: 'a function: the piece asks the server by itself; the gallery hands it a sample'
+	},
+	'translation-editor': {
+		settings: 'a function: the piece asks the server by itself; the gallery hands it a sample',
+		entities: 'a function: the piece asks the server by itself; the gallery hands it a sample',
+		read: 'a function: the piece asks the server by itself; the gallery hands it a sample',
+		send: 'a function: the piece asks the server by itself; the gallery hands it a sample'
+	},
+	'guide-lessons': { load: 'a function: the piece reads by itself; the gallery hands it a sample' },
+	'outbox-cards': {
+		load: 'a function: the piece reads by itself; the gallery hands it a sample',
+		send: 'a function: the piece writes by itself; the gallery hands it one that writes nothing'
+	},
 	'report-panel': {
 		onretry: 'a function: a Definition holds data, and the view tree retries a failed read itself'
 	},
