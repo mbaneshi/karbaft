@@ -3,7 +3,7 @@ use crate::ctx::Ctx;
 use crate::module_db::{Hand, Read};
 use crate::public_page::PublicPage;
 use async_trait::async_trait;
-use serde_json::Value;
+use serde_json::{Map, Value};
 use sqlx::SqlitePool;
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -45,6 +45,17 @@ pub trait Address: Send + Sync + 'static {
     fn page(&self) -> Option<&PublicPage> {
         None
     }
+    /// Before the intake of the page's form: writes into what was sent,
+    /// intake fields only. `path` is the page's address, without a language
+    /// before it; `key` is made from all that was sent, so the same words
+    /// sent again give the same key. They are answered like the first time
+    /// only when the record keeps the key in a field named `token`.
+    fn fill(&self, _sent: &mut Map<String, Value>, _path: &str, _key: &str) {}
+    /// Where a stored send leads: a path of this site, as `path` is, without
+    /// a language before it. No word a person typed goes into it.
+    fn then(&self, _sent: &Map<String, Value>, path: &str) -> String {
+        format!("{path}?sent=1")
+    }
     async fn answer(&self, req: Request) -> Result<Answer, Refuse>;
 }
 
@@ -78,6 +89,14 @@ impl Declared {
             address,
             own: Hand::default(),
         }
+    }
+
+    pub fn fill(&self, sent: &mut Map<String, Value>, path: &str, key: &str) {
+        self.address.fill(sent, path, key);
+    }
+
+    pub fn then(&self, sent: &Map<String, Value>, path: &str) -> String {
+        self.address.then(sent, path)
     }
 
     pub fn writes_on_get(&self) -> &'static [&'static str] {
