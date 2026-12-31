@@ -80,3 +80,5 @@ No read stands out: a check asks at most seven of these, so about 0.2 ms of 84. 
 One program's own runs differ by two to seven ms.
 
 The server's tests that name crm, on `a1a7cd7ab`: all passed but `boundary_ratchet`, for fallen numbers alone (`outreach.rs` 6 -> 5, `prospect.rs` 1 -> 0).
+
+**Measured once more, in turn** (8 rounds of 101, the first program changing each round), because an order can hide a difference. The medians, and in how many rounds the new one was slower: check 87.4 -> 89.7 ms (7 of 8), approve 92.2 -> 93.0 (6 of 8), approve refused 85.2 -> 86.0 (5 of 8); check refused, first contact and the unchanged `crm.contact.closed`: no difference. So a check and an approval that go through cost 1 to 2 ms more, and the single reads above explain only 0.2 of it.
