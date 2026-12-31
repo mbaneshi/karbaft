@@ -71,6 +71,8 @@ By reading, on train/b2 `d9f7a3ec9`. **No query of crm or booking names another 
 
 ## Report
 
+**31 December, 18:04 UTC. `train/moves-1` is UP: #1621, 23bd36a3d, tree 4d97989e,** on `train/fix-4` 8a0e71357. Not to be merged before the tag v0.18.60. Unit tests of karb-words green on it; guards and clippy on the same tree but for the one Portuguese word. Next I prepare `train/moves-2` (page-draw 650163dc7), on 13's `train/8`; no push before 5 says so.
+
 **31 December, 17:53 UTC. The retention sweep, `claude/retention-goes-on` 65d84e0ff (m2), is ready to be read. It deletes people's data, so slowly:**
 
 - **7b08e2351, for F2:** the same statement as before; only when the database answers with a plain error it asks again of the readable rows, names the others by id and goes on. A full disk, a lock or a broken file end the sweep. An odd row itself stays. A type of which none went: failed. The storage sweep too.
