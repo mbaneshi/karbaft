@@ -1,0 +1,46 @@
+   Compiling karb-theme v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/qwork/tree/crates/theme)
+   Compiling karb-base v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/qwork/tree/crates/base)
+   Compiling karb-media v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/qwork/tree/crates/media)
+   Compiling karb-fleet-proto v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/qwork/tree/crates/fleet-proto)
+   Compiling karb-tree v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/qwork/tree/crates/tree)
+   Compiling karb-core v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/qwork/tree/crates/core)
+   Compiling karb-module-fleet v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/qwork/tree/crates/modules/fleet)
+   Compiling karb-module-blocks v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/qwork/tree/crates/modules/blocks)
+   Compiling karb-module-faq v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/qwork/tree/crates/modules/faq)
+   Compiling karb-module-crm v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/qwork/tree/crates/modules/crm)
+   Compiling karb-module-knowledge v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/qwork/tree/crates/modules/knowledge)
+   Compiling karb-modules v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/qwork/tree/crates/modules/all)
+    Finished `test` profile [unoptimized] target(s) in 41.41s
+     Running unittests src/lib.rs (/tmp/claude-0/s/893356015325/scratchpad/qwork/target/debug/deps/karb_modules-39ed2057ae2fe4da)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/enum_labels.rs (/tmp/claude-0/s/893356015325/scratchpad/qwork/target/debug/deps/enum_labels-8ef3d1c9a54ec8f0)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/features.rs (/tmp/claude-0/s/893356015325/scratchpad/qwork/target/debug/deps/features-3af37201b368c91f)
+
+running 3 tests
+test the_cad_module_is_in_the_build_only_with_its_feature ... ok
+test the_shop_is_in_the_build_only_with_its_feature ... ok
+test the_mcp_door_is_in_the_build_only_with_its_feature ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.40s
+
+     Running tests/system_map.rs (/tmp/claude-0/s/893356015325/scratchpad/qwork/target/debug/deps/system_map-a606da7f1727a894)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests karb_modules
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
