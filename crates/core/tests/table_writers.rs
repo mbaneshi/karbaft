@@ -112,6 +112,15 @@ const HIDDEN: &[(&str, usize, &str)] = &[
     ),
 ];
 
+/// The money book: its tables are written in one file, so many times. A line
+/// there is only added or taken back, never changed but to blank a name. The
+/// number only falls.
+const BOOK: (&str, [&str; 3], usize) = (
+    "modules/charges/src/book.rs",
+    ["charges_line", "charges_expense", "charges_run"],
+    8,
+);
+
 fn root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
 }
@@ -349,4 +358,29 @@ fn a_write_that_hides_its_table_is_listed() {
         }
     }
     assert!(problems.is_empty(), "\n{}", problems.join("\n"));
+}
+
+#[test]
+fn the_money_book_is_written_in_one_file() {
+    let (file, tables, allowed) = BOOK;
+    let mut here = 0;
+    for path in source_files() {
+        let path = path.canonicalize().unwrap();
+        let text = std::fs::read_to_string(&path).unwrap();
+        // The tables' own definitions name them: `BEFORE UPDATE ON`, no write.
+        for line in text.lines().filter(|l| !l.trim().starts_with("//")) {
+            for t in writes(line) {
+                let Table::Named(t) = t else { continue };
+                if !tables.contains(&t.as_str()) {
+                    continue;
+                }
+                assert!(
+                    path.ends_with(file),
+                    "`{t}` is written in {path:?}, not {file}"
+                );
+                here += 1;
+            }
+        }
+    }
+    assert_eq!(here, allowed, "writes of the money book; only falls");
 }

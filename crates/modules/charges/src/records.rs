@@ -1,6 +1,7 @@
 //! The records: building, unit, tenant, lease. A tenant's name and phone are
 //! personal data: never written to the event log or the record of an alert.
 
+use crate::book;
 use crate::{other, person, refused};
 use karb_core::sdk::{
     ActorKind, Audit, Autonomy, Command, CommandError, Ctx, Db, Entity, JobDecl, Lane,
@@ -348,17 +349,7 @@ async fn blank(
     tx.update(ctx, Tenant::TYPE, id, data, version).await?;
     // What a person typed on their money lines may name them; the database
     // allows this blanking and no other change to a line.
-    sqlx::query(
-        "UPDATE charges_line SET tracking = '',
-             title = CASE WHEN kind = 'reversal' OR (kind = 'charge' AND run_id IS NULL)
-                          THEN ?2 ELSE title END
-         WHERE tenant_id = ?1",
-    )
-    .bind(id)
-    .bind(crate::ledger::BLANKED)
-    .execute(tx.conn())
-    .await
-    .map_err(other)?;
+    book::blank_name(tx, id).await?;
     tx.audit(
         ctx,
         Audit {
