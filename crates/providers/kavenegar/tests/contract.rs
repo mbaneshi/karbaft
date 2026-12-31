@@ -289,10 +289,9 @@ async fn send_code_without_a_template_is_a_plain_send() {
 
 #[tokio::test]
 async fn connect_error_is_unavailable_and_hides_key() {
-    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-    let addr = listener.local_addr().unwrap();
-    drop(listener);
-    let k = Kavenegar::new(KEY, format!("http://{addr}/").parse().unwrap(), None, None).unwrap();
+    // Nobody listens on port 1. A port taken and given back may be another
+    // test's a moment later.
+    let k = Kavenegar::new(KEY, "http://127.0.0.1:1/".parse().unwrap(), None, None).unwrap();
     let e = k.send("09121234567", "hi").await.unwrap_err();
     assert!(matches!(e, CapabilityError::Unavailable(_)), "{e:?}");
     assert_no_key(&e);

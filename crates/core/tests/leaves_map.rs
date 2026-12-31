@@ -9,12 +9,6 @@
 //! - calls: names of the row that files outside it use, each once per file.
 //!   Written down, not limited: a page is no reason to refuse a call.
 //!
-//! "Went under the kernel" counts the lines of a row's files that stand in a
-//! library the kernel depends on (`UNDER`). They are no longer lines at the old
-//! place; they stay in their row, so calls of them are still counted and the
-//! row is not finished while the kernel calls them. Such a library is not the
-//! kernel, so naming it is not a door.
-//!
 //! A rise needs its reason in the same commit, one line for each number:
 //! `Raises: leaves:<row>:<lines|doors> old -> new: why` (`scripts/boundary-rises`).
 //! A fall passes; write it down with the first command below. The rows that
@@ -35,13 +29,6 @@ use std::path::{Path, PathBuf};
 
 const PAGE: &str = "docs/architecture/LEAVES.md";
 const CRATES: [&str; 4] = ["server", "core", "look", "theme"];
-/// Libraries under the kernel that hold files of a row that leaves.
-const UNDER: [&str; 1] = ["theme"];
-
-/// Whether `file` went under the kernel.
-fn under(file: &str) -> bool {
-    UNDER.contains(&file.split('/').next().unwrap_or(""))
-}
 
 fn root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
@@ -120,14 +107,14 @@ fn read_page(page: &str) -> Result<Vec<Row>, String> {
         .filter(|l| l.starts_with("| ") && !l.starts_with("| Row "))
     {
         let cells: Vec<&str> = line.split('|').map(str::trim).collect();
-        if cells.len() != 8 {
+        if cells.len() != 7 {
             return Err(format!("not a row: {line}"));
         }
         let name = cells[1].to_owned();
         let places = lists
             .remove(&name)
             .ok_or(format!("{name}: no list of files"))?;
-        let limit = (!stays(&name)).then(|| (number(cells[4]), number(cells[5])));
+        let limit = (!stays(&name)).then(|| (number(cells[3]), number(cells[4])));
         rows.push(Row {
             name,
             limit,
@@ -264,8 +251,7 @@ fn modules(krate: &str, files: &BTreeSet<String>) -> BTreeMap<Names, String> {
                 .strip_prefix('/')?
                 .strip_suffix(".rs")?;
             let mut names: Names = path.split('/').map(str::to_owned).collect();
-            // A crate's root: `karb_theme::Rgb` is a name of `lib.rs`.
-            if names.last().is_some_and(|n| n == "mod") || (krate == "theme" && names == ["lib"]) {
+            if names.last().is_some_and(|n| n == "mod") {
                 names.pop();
             }
             Some((names, f.clone()))
@@ -282,7 +268,7 @@ struct Tree {
 
 impl Tree {
     fn resolve(&self, krate: &str, path: &[String]) -> Option<Door> {
-        (0..=path.len()).rev().find_map(|n| {
+        (1..=path.len()).rev().find_map(|n| {
             let file = self.modules[krate].get(&path[..n])?;
             Some((file.clone(), path.get(n).cloned().unwrap_or_default()))
         })
@@ -301,7 +287,7 @@ impl Tree {
         for tree in &trees {
             expand(tree, &[], &mut paths);
         }
-        for word in ["crate", "super", "karb_core", "karb_server", "karb_theme"] {
+        for word in ["crate", "super", "karb_core", "karb_server"] {
             paths.extend(
                 starts_of(&rest, word)
                     .into_iter()
@@ -320,13 +306,12 @@ impl Tree {
                 ),
                 "karb_core" => ("core", tail.to_vec()),
                 "karb_server" => ("server", tail.to_vec()),
-                "karb_theme" => ("theme", tail.to_vec()),
                 _ => continue,
             };
             match self.resolve(target, &full) {
                 // `use karb_core::settings;` and then `settings::load`.
                 Some((module, name)) if name.is_empty() => {
-                    for at in starts_of(&rest, full.last().unwrap_or(first)) {
+                    for at in starts_of(&rest, &full[full.len() - 1]) {
                         if let Some(item) = path_at(&rest, at).get(1) {
                             found.insert((module.clone(), item.clone()));
                         }
@@ -361,8 +346,6 @@ impl Tree {
 struct Count {
     name: String,
     lines: usize,
-    /// Lines of the row's files in a library under the kernel.
-    went_under: usize,
     doors: BTreeSet<Door>,
     /// The file outside the row, and the name of the row it uses.
     calls: BTreeSet<(String, Door)>,
@@ -387,7 +370,7 @@ fn count(rows: &[Row], owner: &BTreeMap<String, String>, files: &BTreeSet<String
             } else {
                 mine()
                     .flat_map(|f| uses[f].iter().cloned())
-                    .filter(|door| owner[&door.0] != row.name && !under(&door.0))
+                    .filter(|door| owner[&door.0] != row.name)
                     .filter(|door| {
                         !open.contains(door) && !open.contains(&(door.0.clone(), String::new()))
                     })
@@ -404,14 +387,7 @@ fn count(rows: &[Row], owner: &BTreeMap<String, String>, files: &BTreeSet<String
             };
             Count {
                 name: row.name.clone(),
-                lines: mine()
-                    .filter(|f| !under(f))
-                    .map(|f| text_of(f).lines().count())
-                    .sum(),
-                went_under: mine()
-                    .filter(|f| under(f))
-                    .map(|f| text_of(f).lines().count())
-                    .sum(),
+                lines: mine().map(|f| text_of(f).lines().count()).sum(),
                 doors,
                 calls,
             }
@@ -465,7 +441,7 @@ fn written(page: &str, counts: &[Count]) -> String {
         let cells: Vec<&str> = line.split('|').collect();
         match counts
             .iter()
-            .find(|c| cells.len() == 8 && cells[1].trim() == c.name)
+            .find(|c| cells.len() == 7 && cells[1].trim() == c.name)
         {
             Some(c) => {
                 let (doors, calls) = if stays(&c.name) {
@@ -474,12 +450,8 @@ fn written(page: &str, counts: &[Count]) -> String {
                     (c.doors.len().to_string(), c.calls.len().to_string())
                 };
                 let lines = grouped(c.lines);
-                let went_under = match c.went_under {
-                    0 => "–".to_owned(),
-                    n => grouped(n),
-                };
                 out += &format!(
-                    "|{}|{}| {went_under} | {lines} | {doors} | {calls} |\n",
+                    "|{}|{}| {lines} | {doors} | {calls} |\n",
                     cells[1], cells[2]
                 );
             }
@@ -534,7 +506,7 @@ fn set(names: &[&str]) -> BTreeSet<String> {
     names.iter().map(|n| (*n).to_owned()).collect()
 }
 
-const SMALL: &str = "| Row | To | Under | Lines | Doors | Calls |\n|---|---|---|---|---|---|\n| A | x | – | 1,000 | 2 | 0 |\n| Stays: b | y | – | 5 | – | – |\n\n## Files\n\n- **A** `server/a.rs`, `server/d/`\n- **Stays: b** `core/b.rs`\n";
+const SMALL: &str = "| Row | To | Lines | Doors | Calls |\n|---|---|---|---|---|\n| A | x | 1,000 | 2 | 0 |\n| Stays: b | y | 5 | – | – |\n\n## Files\n\n- **A** `server/a.rs`, `server/d/`\n- **Stays: b** `core/b.rs`\n";
 
 #[test]
 fn a_file_in_no_row_in_two_or_gone_is_named() {
@@ -565,7 +537,6 @@ fn a_rise_is_named_a_fall_and_a_row_that_stays_are_not() {
         [("A", lines, doors), ("Stays: b", 900, &[][..])].map(|(name, lines, doors)| Count {
             name: name.to_owned(),
             lines,
-            went_under: 0,
             doors: doors.iter().map(|d| door(d)).collect(),
             calls: BTreeSet::new(),
         })
@@ -576,7 +547,7 @@ fn a_rise_is_named_a_fall_and_a_row_that_stays_are_not() {
         rises(&rows, &counts(1001, &["p", "q", "r"])),
         ["leaves:a:lines 1000 -> 1001", "leaves:a:doors 2 -> 3"]
     );
-    assert!(written(SMALL, &counts(1001, &["p"])).contains("| A | x | – | 1,001 | 1 | 0 |"));
+    assert!(written(SMALL, &counts(1001, &["p"])).contains("| A | x | 1,001 | 1 | 0 |"));
 }
 
 #[test]

@@ -255,16 +255,13 @@ async fn outbox_last_error_never_contains_token() {
     let dir = tempfile::tempdir().unwrap();
     let pool = db::open(dir.path()).await.unwrap();
     let ctx = Ctx::system(Actor::system());
-    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-    let dead = listener.local_addr().unwrap();
-    drop(listener);
     let live = fake_bale().await;
 
     for (base, chat) in [
-        (format!("http://{dead}/").parse().unwrap(), "777"), // connect error
-        (live.clone(), "502"),                               // 5xx
-        (live.clone(), "404404"),                            // chat not found
-        (live, "rejected"),                                  // ok:false 401
+        ("http://127.0.0.1:1/".parse().unwrap(), "777"), // connect error: nobody listens there
+        (live.clone(), "502"),                           // 5xx
+        (live.clone(), "404404"),                        // chat not found
+        (live, "rejected"),                              // ok:false 401
     ] {
         let caps =
             Capabilities::default().with_messenger(Arc::new(Bale::new(TOKEN, base).unwrap()));
