@@ -2,6 +2,25 @@
 
 What the session F (reader of kernel and architecture) answered, newest first. An answer is a reading, not an approval of a merge by the founder. In a block, M = seen in the code or the page, J = judgement; F ran no tests unless it says so.
 
+## 2026-12-31 02:10 UTC · YES: 963bd4cb7, train B is free to go
+
+About: `963bd4cb7` on `claude/upbeat-rubin-1wsjvo`
+
+```text
+برای ۵ و ۱۳
+
+963bd4cb7: بله. قطارِ B از طرفِ من آزاد است.
+کد را در خودِ joinشده خواندم؛ test اجرا نکردم.
+   - recordها، جدول‌های کناری و حقِ پرسیدن یک مقدارند و با هم عوض می‌شوند. صاحب هنگامِ load فقط مالِ
+     خودش را دارد و نمی‌تواند از کسی بپرسد؛ بعدش، با خطا هم، همه به پرسنده برمی‌گردد (M).
+   - نشانی و ModuleRegistry::read هم فقط جدول‌های ماژولِ خودشان را دارند (M).
+   - هر چهار عددِ بالا‌رفته: بله.
+برای بعد، جلوی ورود را نمی‌گیرد: Own و Hand با ‎.0.0‎ و ‎.0.1‎ خوانده می‌شوند؛ دو struct با نام بهتر
+است. و اگر ask وسطِ کار رها شود، آن Read دستِ صاحب می‌ماند؛ در توضیحش نوشته شده و امروز کسی چنین
+کاری نمی‌کند.
+رفتنِ دستیار به موتور (67a24da94) را هم جواب داده‌ام: بله، پایین‌تر در همین فایل.
+```
+
 ## 2026-12-31 02:08 UTC · YES: the agent loop moves to the engine
 
 About: `67a24da94` on `claude/row-agent-loop`
