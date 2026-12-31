@@ -194,3 +194,27 @@ pub(crate) async fn drop_running(pool: &SqlitePool, key: &str) -> sqlx::Result<(
         .await
         .map(drop)
 }
+
+/// `(conversation_id, last message's time, first typed message)`: `owner`'s
+/// newest `limit`, each with every message theirs.
+pub(crate) async fn newest(
+    pool: &SqlitePool,
+    owner: &str,
+    limit: i64,
+) -> anyhow::Result<Vec<(String, String, Option<String>)>> {
+    Ok(sqlx::query_as(
+        "SELECT m.conversation_id, MAX(m.at) AS updated_at,
+                (SELECT u.content FROM agent_message u
+                 WHERE u.conversation_id = m.conversation_id AND u.role = 'user'
+                 ORDER BY u.seq LIMIT 1)
+         FROM agent_message m
+         GROUP BY m.conversation_id
+         HAVING MIN(m.owner) = ?1 AND MAX(m.owner) = ?1
+         ORDER BY updated_at DESC, m.conversation_id DESC
+         LIMIT ?2",
+    )
+    .bind(owner)
+    .bind(limit)
+    .fetch_all(pool)
+    .await?)
+}

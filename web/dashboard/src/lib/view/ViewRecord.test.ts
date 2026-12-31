@@ -1,5 +1,5 @@
 import { fireEvent, render, within } from '@testing-library/svelte';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { beforeAll, afterEach, describe, expect, it, vi } from 'vitest';
 import * as entities from '$lib/api/entities';
 import type { ViewNode } from '$lib/api/views';
 import { ENTITIES } from '$lib/messages/entities';
@@ -7,6 +7,10 @@ import { PATTERNS } from '$lib/messages/patterns';
 import { session } from '$lib/session.svelte';
 import { givenReads, type RecordsSource } from './reads';
 import ViewTree from './ViewTree.svelte';
+import { warmViews } from './registry';
+
+// The views are asked for by address; here they are all in hand before anything is looked at.
+beforeAll(async () => void (await warmViews()));
 
 vi.mock('$app/navigation', () => ({ goto: vi.fn() }));
 vi.mock('$lib/api/entities', async (original) => ({ ...(await original<object>()), updateEntity: vi.fn(), revisions: vi.fn() }));

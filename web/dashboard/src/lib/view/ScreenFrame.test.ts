@@ -1,7 +1,11 @@
 import { render, screen } from '@testing-library/svelte';
-import { expect, it } from 'vitest';
+import { beforeAll, expect, it } from 'vitest';
 import { SCREENS } from '$lib/screens';
 import ScreenFrame from './ScreenFrame.svelte';
+import { warmViews } from './registry';
+
+// The views are asked for by address; here they are all in hand before anything is looked at.
+beforeAll(async () => void (await warmViews()));
 
 // The frame's blocks (tabs, footnote) are the layout's to draw, not the page's.
 const all = SCREENS['bazdid-overview'].root;

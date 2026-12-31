@@ -459,7 +459,15 @@ fn no_walker_knows_the_two_levels_by_hand() {
         );
         assert!(!text.contains(".sections"), "{p} walks .sections by hand");
     }
-    let public = read("../server/src/public.rs");
+    let public = [
+        "../server/src/public.rs",
+        "../server/src/public/blog.rs",
+        "../server/src/public/draw.rs",
+        "../server/src/public/frame.rs",
+        "../public/src/draw.rs",
+    ]
+    .map(read)
+    .concat();
     assert!(
         !public.contains("\"sections\""),
         "public.rs walks \"sections\""

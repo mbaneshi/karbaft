@@ -30,7 +30,7 @@ use std::path::{Path, PathBuf};
 const PAGE: &str = "docs/architecture/LEAVES.md";
 /// The crates whose every file has a row: the server, the kernel, and every
 /// crate that took lines from either since the count began.
-const CRATES: [&str; 20] = [
+const CRATES: [&str; 22] = [
     "server",
     "core",
     "base",
@@ -51,6 +51,8 @@ const CRATES: [&str; 20] = [
     "engine",
     "providers/disk",
     "providers/fleet_http",
+    "brand",
+    "sheet",
 ];
 
 /// A crate older than the count, of which only what came from the server or the
