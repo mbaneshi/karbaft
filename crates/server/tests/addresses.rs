@@ -894,6 +894,63 @@ async fn a_module_that_is_off_refuses_its_data_in_json() {
     assert!(body.contains("\"code\":\"not_found\""), "{body}");
 }
 
+/// A page whose answer leads on to what it is asked to.
+struct Onward;
+
+static ONWARD: PublicPage = PublicPage {
+    path: "/onward",
+    load: |_, asked| Box::pin(async move { Ok(json!({"see_other": asked.query.get("to")})) }),
+    template: "onward/page.html",
+    intake: None,
+};
+
+impl Module for Onward {
+    fn manifest(&self) -> &'static str {
+        "id = \"onward\"\nversion = \"0.1.0\"\nlabel = \"x\"\nkernel = \">=0.1\"\n"
+    }
+    fn register(&self, m: &mut ModuleBuilder) {
+        m.address(ONWARD);
+        m.templates(&[("onward/page.html", "stayed")]);
+    }
+}
+
+#[tokio::test]
+async fn a_page_leads_on_only_within_its_own_site() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut all = modules();
+    all.push(Box::new(Onward));
+    let (app, state) = build_app_with(Config::minimal(dir.path()), all, Default::default())
+        .await
+        .unwrap();
+    let t = T {
+        app,
+        state,
+        _dir: dir,
+    };
+    let (status, headers, _) = call(&t, Method::GET, "/onward?to=%2Fthere", "").await;
+    assert_eq!(status, StatusCode::SEE_OTHER);
+    assert_eq!(headers[header::LOCATION], "/there");
+    for elsewhere in [
+        "%2F%2Fevil.example",
+        "%2F%5Cevil.example",
+        "%5C%5Cevil.example",
+        "https%3A%2F%2Fevil.example",
+        "javascript%3Aalert(1)",
+        "evil.example",
+        "%2F%09%2Fevil.example",
+        "%2F%0A%2Fevil.example",
+    ] {
+        let uri = format!("/onward?to={elsewhere}");
+        let (status, headers, body) = call(&t, Method::GET, &uri, "").await;
+        assert!(!headers.contains_key(header::LOCATION), "{elsewhere}");
+        assert_eq!(
+            (status, body.as_str()),
+            (StatusCode::OK, "stayed"),
+            "{elsewhere}"
+        );
+    }
+}
+
 /// A module whose address is a route the server already has.
 struct Taken;
 
