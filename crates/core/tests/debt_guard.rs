@@ -146,7 +146,7 @@ const MODULES_NOT_REMOVABLE: usize = 5;
 /// `strftime`, `INSERT OR`, `PRAGMA`, `rowid`, ...). Each is a line that stops
 /// a module from running on another database (the founder's first principle).
 /// By this definition: v0.18.35 / dev b812767b8 / bundle 08924f46 = 420 / 489 / 495.
-const MODULE_SQLITE_ONLY_QUERIES: usize = 336;
+const MODULE_SQLITE_ONLY_QUERIES: usize = 331;
 /// `SqliteConnection` and `SqlitePool` named in the modules' source (code, not
 /// strings): the storage type leaking into a module instead of `Db`/`Read`/`Tx`.
 /// By this definition: v0.18.35 / dev b812767b8 / bundle 08924f46 = 249 / 302 / 304.
@@ -1701,7 +1701,7 @@ fn no_record_type_writes_both_update_hooks() {
 
 /// Record types that still write `on_updated`; `updated` replaces it. This
 /// number may only fall.
-const OLD_UPDATE_HOOKS: usize = 13;
+const OLD_UPDATE_HOOKS: usize = 10;
 
 #[test]
 fn types_on_the_old_update_hook_may_only_fall() {
@@ -1722,7 +1722,7 @@ fn types_on_the_old_update_hook_may_only_fall() {
 
 /// Record types that still write `on_created`, which takes the connection.
 /// It is on its way out for `created`: this number may only fall.
-const OLD_CREATION_HOOKS: usize = 14;
+const OLD_CREATION_HOOKS: usize = 11;
 
 #[test]
 fn types_on_the_old_creation_hook_may_only_fall() {
