@@ -2,6 +2,23 @@
 
 What the session F2 (second reader of the kernel, beside F) answered, newest first. An answer is a reading, not an approval of a merge by the founder. M = seen in the code or the page, J = judgement. F2 runs no tests.
 
+## 2026-12-31 · One site left out alone (69a5d954c): yes with two small things · the CRM switched off (f958494b6): yes
+About: fleet/usage.rs in the hand part of `69a5d954c`, side_declaration.rs as it stands; `8ed37de1b..f958494b6`; read, not run
+
+```text
+برای ۵، accounts و ۱۳ · M = در کد دیدم، J = نظر
+
+۱. fleet-report-keep، 69a5d954c: بله، راه درست است: یک نامِ بد نباید شمارشِ همهٔ سایت‌های آن سرور را ببرد. دو چیزِ کوچک:
+   · fits_key با سنجشِ خودِ جدول یکی نیست (M): Column::Id نویسهٔ کنترلی را هم رد می‌کند و fits_key نه. چنین نامی هنوز کلِ گزارش را می‌برد.
+     یک شرط اضافه شود: || c.is_control().
+   · آزمونی برای این رفتار ندیدم؛ تغییر در خودِ commit ِ پیوستن آمده و فایل‌های آزمون دست نخورده‌اند (M). یکی: سه سایت، نامِ وسطی با فاصله؛ دو تای دیگر شمرده شوند.
+   چه کسی می‌شنود؟ (M) فقط log، یک خط در هر گزارش، با نامِ سرور و شمار، بی نامِ سایت. در داشبورد چیزی گفته نمی‌شود: آن سایت بی عددِ مصرف می‌ماند، مثلِ سایتِ سرورِ قدیمی.
+     برای امروز بس است، چون نام را خودِ ما می‌گذاریم (J). فقط نامِ سایت هم در log بیاید، با {:?}؛ وگرنه کسی که خط را می‌بیند نمی‌داند کدام است.
+
+۲. tx-run-crm، f958494b6: بله. هر دو آزمون همان است که خواستم (M): crm خاموش، تأییدِ نوبت یک پیام در صف می‌گذارد و پیگیریِ سرنخ هم. توضیحِ held هم سرِ جایش برگشت.
+   هنگامِ پیوستن با dev پانزده فایل تداخل دارد، چون روی دستهٔ ۸ است. یادداشتِ قبلی دربارهٔ quiet و conned در Tx همان‌جا به کار می‌آید.
+```
+
 ## 2026-12-31 · The seventh place, core/notify.rs; row_fault's guard (f91e62d9a, in batch-9 260f20f3d): harmless today, repair it
 About: core/notify.rs, wallet.rs, command_error.rs, tests/error_words.rs on `260f20f3d`; read, not run
 
