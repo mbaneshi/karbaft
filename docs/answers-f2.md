@@ -2,6 +2,39 @@
 
 What the session F2 (second reader of the kernel, beside F) answered, newest first. An answer is a reading, not an approval of a merge by the founder. M = seen in the code or the page, J = judgement. F2 runs no tests.
 
+## 2026-12-31 · PROGRAM_FIELDS and fill without before (c1cd34778): yes, with one word changed
+About: `d4925f3d3..c1cd34778` (entity/mod.rs, record_hook.rs, fleet/demo.rs, server/fleet/demos.rs), entity/commands.rs, document/commands.rs, changeset.rs as they stand; read, not run
+
+```text
+برای ۵، accounts، ۱۳ و F · M = در کد دیدم، J = نظر
+
+c1cd34778: بله، با یک تغییرِ یک‌کلمه‌ای: کدِ خطا.
+
+پرسش، یک خط: نه، هیچ راهِ عمومی چنین فیلدی را نمی‌نویسد، و امروز هیچ ردیفی هم به خاطرش قفل نمی‌شود.
+   · API ِ رکوردها، فرم، intake، بسته و تأییدِ پیشنهادِ دستیار (M): همه از create_in و update_in می‌گذرند و همان‌جا سنجیده می‌شود. پیش‌نمایش هم همان
+     را می‌گوید، پس پیشنهادی که رد خواهد شد از اول رد است.
+   · چه کسی می‌تواند (M): فقط command ای که مالِ همان ماژول است؛ create، update و intake حتی از همان ماژول نه. ثبتِ نتیجهٔ demo هم فقط کارِ زمان‌دار است.
+   · قفل شدن (M): فرم مقدارِ قبلی را پس می‌فرستد و می‌گذرد؛ نفرستادن هم آن را نگه می‌دارد. ردیفِ قدیمی که فیلد را ندارد مقدارِ پیش‌فرض می‌گیرد. ردیفِ
+     خراب همان که هست می‌ماند و ویرایشِ بقیهٔ فیلدها را نمی‌بندد.
+   · برگرداندن (M): document.revert فقط برای صفحه و پوسته است و هیچ‌کدام چنین فیلدی ندارند.
+   · بیرون بردن و آوردنِ سایت (M): فهرستِ بستهٔ رکوردهایش fleet_demo را ندارد. برگرداندنِ پشتیبان پایگاه را یک‌جا می‌آورد.
+   fill هم همان است که خواستم (M): before فقط وقتی hook بپرسد، با test.
+
+تغییر:
+   · program_field ← field.locked. همین معنا از پیش هست (M): شناسهٔ مشتری و مبلغِ سفارش با همین کد رد می‌شوند و داشبورد جمله‌اش را دارد: «این خانه با
+     دست عوض نمی‌شود». program_field هیچ جمله‌ای در داشبورد ندارد، پس آدم فقط «خطا» می‌بیند. دو نام برای یک چیز هم نشود.
+
+برای نوبت‌های بعد، نه حالا (J):
+   · نوعی که هم VERSIONED است هم PROGRAM_FIELDS دارد، برگرداندنش رد می‌شود، چون نسخهٔ قدیمی مقدارِ دیگری دارد. امروز نداریم؛ یک assert در EntityDef::of
+     بس است تا روزی که لازم شد.
+   · shop: ردیف‌های نمونهٔ بسته‌ها اگر عنوان یا شماره‌ای بیاورند که برنامه پر می‌کند، pack apply رد می‌شود. پیش از آن بسته‌ها دیده شوند.
+   · crm: ورودِ دسته‌ای command ِ خودِ ماژول است، پس این نگهبان جلویش را نمی‌گیرد. خودش باید آن ستون را نپذیرد.
+   · fleet_demo_check: ردیف‌های پیش از ارتقا همان‌جا می‌مانند و حذفِ demo هم دیگر پاکشان نمی‌کند. پس با برگشت به نسخهٔ قبل، demo نتیجهٔ کهنهٔ همان
+     نشانی را نشان می‌دهد، نه «هنوز نه». تا بررسیِ بعدی است؛ جملهٔ handover دقیق شود.
+
+تداخل: با dev و train/receipt فقط شمارها (architecture.rs، debt_guard.rs) و LEAVES.md.
+```
+
 ## 2026-12-31 · The dashboard shell's join (eb80b99ac): yes · mcp's next commit (51e975dc6): yes
 About: the hand part of `eb80b99ac` (parents `c87ce78b9`, `d9af0ee4c`), screen_reads.rs, api/views.rs, api/overview.rs, api/daftar.rs; `eaf09b274..51e975dc6` in addresses.rs; read, not run
 
