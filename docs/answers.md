@@ -2,6 +2,27 @@
 
 What the session F (reader of kernel and architecture) answered, newest first. An answer is a reading, not an approval of a merge by the founder. In a block, M = seen in the code or the page, J = judgement; F ran no tests unless it says so.
 
+## 2026-12-31 21:03 UTC · A day of bookings: the slow answer is mended; one half is left
+
+About: claude/appointments-day 4cb9c6e89
+
+```text
+برای ۵ و modular · claude/appointments-day 4cb9c6e89 · کد را خواندم، چیزی اجرا نکردم · M = در کد دیدم، J = نظر · به‌جای G؛ در مرورگر دیده نشده
+
+بله، می‌تواند با دستهٔ بعدی برود. در هر راه (M):
+   خطا یا ردِ جوابِ کهنه       نادیده گرفته می‌شود؛ خطای روزِ دیگر زیرِ این روز نمی‌آید.
+   تغییرِ نوبت وسطِ پرسیدن     پس از set_status پرسشِ تازه‌ای برای روزِ روی صفحه می‌رود و جوابِ پیش از تغییر کنار می‌ماند.
+   برگشت به روزِ اول            از نو پرسیده می‌شود؛ آخرین پرسش برنده است.
+   untrack                      درست است؛ پیش‌تر خواندنِ info پرسشِ دوم می‌ساخت.
+
+یک نیمه می‌ماند، پیش از این هم بود و مانع نیست (M): تا جوابِ روزِ تازه نرسیده، تاریخِ بالا روزِ تازه است و نوبت‌ها مالِ روزِ پیش؛ و اگر روزِ
+   تازه خطا داد، برچسبِ روزِ پیش بالای خطا می‌ماند. روی خطِ کند کسی ممکن است به بیمارِ امروز به‌جای فردا زنگ بزند (J).
+   خطِ اصلاح، در همین فایل: روزِ جواب کنارش نگه داشته شود، day = { asked, ...got }، و در صفحه همه‌جا به‌جای day:
+      const shown = $derived(day?.asked === date ? day : null)
+   آن وقت تا رسیدنِ جواب اسکلت می‌آید و برچسبِ کهنه نمی‌ماند. پس از set_status روز همان است، پس صفحه نمی‌پرد.
+   با همین دسته اگر آماده شد، وگرنه بعدی. test: یک بار «روز بعد» با جوابِ کند، نوبتِ امروز روی صفحه نباشد.
+```
+
 ## 2026-12-31 21:01 UTC · The demo door: yes; one rule for old addresses
 
 About: claude/fleet-room-a 16ee60251
