@@ -2,6 +2,25 @@
 
 What the session F (reader of kernel and architecture) answered, newest first. An answer is a reading, not an approval of a merge by the founder. In a block, M = seen in the code or the page, J = judgement; F ran no tests unless it says so.
 
+## 2026-12-31 20:49 UTC · When a piece of the dashboard does not arrive: yes, with the sentence as it is
+
+About: claude/lost-piece 8c5b33f1b, #1629
+
+```text
+برای ۵، G و سازنده · claude/lost-piece 8c5b33f1b، #1629 · کد و سه عکس را دیدم، چیزی اجرا نکردم · M = در کد دیدم، J = نظر
+سند: ۵ نوشت که بنیان‌گذار این پرسش را به F سپرده («ask F, I have not fit context»). خودش در پنجرهٔ F چیزی نگفته؛ پس این حکمِ F است بر نقلِ ۵،
+   و در همین پنجره به او گفته می‌شود. تا نه نگفته، برقرار.
+
+۱. بله، با همین جمله. «بخشی از برنامه نرسید و این صفحه باز نشد. صفحه را تازه کنید.»
+   راست است؟ در هر سه حالت بله: فایلِ کهنه پس از به‌روزرسانی، خطِ قطع، سرورِ در حالِ خاموشی؛ در هر سه یک فایل نرسیده. نشانیِ ناآشنا جملهٔ
+      خودش را دارد (۴۰۴، M).
+      یک حالت که دقیق نیست: خطای خودِ برنامه پیش از بالا آمدن هم همین را نشان می‌دهد (unhandledrejection، M). پذیرفتنی است: از صفحهٔ
+      سفید بهتر است و کاری که می‌گوید همان است.
+   دور؟ خودش هرگز تازه نمی‌کند؛ فقط با فشردنِ آدم (M). اگر باز نرسید، همان جمله یا صفحهٔ خودِ مرورگر می‌آید. چیزی نوشته نمی‌شود که گم شود.
+۲. بهتر، ولی شرط نیست (J): اگر روزی دیدیم کسی چند بار فشرده، جملهٔ دوم «اگر باز نشد، چند دقیقهٔ دیگر دوباره باز کنید.» حالا نه.
+این بله به ظاهر و جمله است، نه به merge.
+```
+
 ## 2026-12-31 20:46 UTC · One rule: the Bale chat is always as the number is
 
 About: 416f5fdd4, docs/answers-f2.md 6cf536fa1
