@@ -1,0 +1,16 @@
+part=release
+tree=4249519c48194979977c11db56248db2139fec57
+commit=8021d2b6152a518cf3fe04caf196c0d3477d88be
+dev=f479753233964ba07db90dad8666254205e6f6e5
+checker=0741d20b1f144f22798d9a031ad5c15064899d80
+exit=0
+seconds=336
+build_seconds=148
+test_seconds=188
+log=572ee9d5af816d3a8506cdd5789be03f90119be8
+passed=1428
+failed=0
+ignored=2
+os=Linux
+machine=Linux x86_64 vm
+node=26.15.1
