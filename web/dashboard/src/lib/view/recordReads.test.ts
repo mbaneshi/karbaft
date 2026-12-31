@@ -1,11 +1,13 @@
 import '@testing-library/jest-dom/vitest';
-import { render, screen } from '@testing-library/svelte';
+import { fireEvent, render, screen } from '@testing-library/svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { forgetModules } from '$lib/api/modules';
 import { NETWORK_ERROR } from '$lib/api';
 import { KIT_DATA } from '$lib/messages/kit-data';
 import DataTable from '$lib/components/data/DataTable.svelte';
 import { cellText } from '$lib/components/data/format';
+import { startsWith, type TableQuery } from '$lib/components/data/table';
+import ListDetail from '$lib/components/patterns/ListDetail.svelte';
 import { apiReads } from './apiReads';
 
 /** An invented record type with one field of each kind a list must show. */
@@ -20,7 +22,7 @@ const TOY = {
 	description: '',
 	schema: {
 		type: 'object',
-		'x-order': ['name', 'colour', 'maker', 'price', 'sold', 'made_on', 'parts'],
+		'x-order': ['name', 'colour', 'maker', 'price', 'sold', 'made_on', 'parts', 'phone', 'note'],
 		properties: {
 			name: { type: 'string', 'x-label': 'نام' },
 			colour: { type: 'string', enum: ['red', 'blue'], 'x-labels': ['قرمز', 'آبی'], default: 'red', 'x-label': 'رنگ' },
@@ -29,11 +31,13 @@ const TOY = {
 			sold: { type: 'boolean', 'x-label': 'فروخته' },
 			made_on: { type: 'string', 'x-widget': 'date', 'x-label': 'روز' },
 			parts: { type: 'array', 'x-label': 'تکه‌ها' },
+			phone: { type: 'string', 'x-type': 'phone', 'x-widget': 'text', 'x-label': 'تلفن' },
+			note: { type: 'string', 'x-widget': 'textarea', 'x-label': 'یادداشت' },
 			secret: { type: 'string', 'x-hidden': true }
 		}
 	}
 };
-const ROW = { id: 'a', version: 3, updated_at: '2026-12-30T10:00:00.000Z', data: { name: 'توپ', maker: 'm1', price: 1200, sold: true, made_on: '2026-12-22', parts: ['x'], secret: 's' } };
+const ROW = { id: 'a', version: 3, updated_at: '2026-12-30T10:00:00.000Z', data: { name: 'توپ', maker: 'm1', price: 1200, sold: true, made_on: '2026-12-22', parts: ['x'], phone: '09120000001', note: 'یادداشتِ بلند', secret: 's' } };
 
 let urls: string[];
 let perms: string[];
@@ -74,7 +78,7 @@ describe('a document that names a record type', () => {
 		const src = await read('entities.list', { type: 'toy' });
 		const got = await src.load(page, '');
 		const cols = src.entity.columns;
-		expect(cols.map((c) => c.key)).toEqual(['name', 'colour', 'maker', 'price', 'sold', 'made_on', 'parts', 'updated_at']);
+		expect(cols.map((c) => c.key)).toEqual(['name', 'colour', 'maker', 'price', 'sold', 'made_on', 'parts', 'phone', 'note', 'updated_at']);
 		const said = Object.fromEntries(cols.map((c) => [c.key, cellText(got.rows[0].cells[c.key], c.kind)]));
 		expect(said).toMatchObject({ name: 'توپ', colour: 'قرمز', maker: 'کارگاه', price: '۱٬۲۰۰', sold: KIT_DATA.yes });
 		expect(said.made_on).toBe('۱ دی');
@@ -130,7 +134,34 @@ describe('a document that names a record type', () => {
 		expect(src.row).toEqual({ id: 'a', version: 3, value: ROW.data, title: 'توپ' });
 		const [h] = await src.loadHistory!('a');
 		expect(h).toMatchObject({ version: 3, actor: 'سارا', event: 'updated' });
+		// Its colour was never said: the default shows now, not in what was stored that day.
+		expect(h.cells.colour).toEqual({ state: 'value', value: null });
+		expect((await src.load(page, '')).rows[0].cells.colour).toEqual({ state: 'value', value: 'قرمز' });
 		expect((await read('entities.row', { type: 'toy' })).row).toBeUndefined();
+	});
+
+	it('a phone and long text start closed, and open under «columns»', async () => {
+		const src = await read('entities.list', { type: 'toy' });
+		for (const [component, props] of [
+			[DataTable, { label: 'x', columns: src.entity.columns, load: (q: TableQuery) => src.load(q, '') }],
+			[ListDetail, { entity: src.entity, load: src.load }]
+		] as const) {
+			const { unmount } = render(component as typeof DataTable, props as never);
+			expect(await screen.findByText('توپ')).toBeInTheDocument();
+			for (const closed of ['09120000001', 'یادداشتِ بلند']) expect(screen.queryByText(closed)).toBeNull();
+			for (const name of ['تلفن', 'یادداشت', 'تکه‌ها']) expect(screen.queryByRole('columnheader', { name })).toBeNull();
+			await fireEvent.click(screen.getByRole('button', { name: KIT_DATA.columns }));
+			await fireEvent.click(screen.getByRole('checkbox', { name: 'تلفن' }));
+			expect(await screen.findByText('09120000001')).toBeInTheDocument();
+			unmount();
+		}
+	});
+
+	it('a table whose columns are all closed still starts with one', () => {
+		const c = (key: string, more = {}) => ({ key, label: key, kind: 'text' as const, ...more });
+		expect(startsWith([c('a', { folded: true }), c('b', { folded: true })])).toEqual(['a']);
+		expect(startsWith([c('a', { mask: 'hidden' }), c('b', { folded: true }), c('c')])).toEqual(['c']);
+		expect(startsWith([c('a', { mask: 'hidden' })])).toEqual([]);
 	});
 
 	it('the table offers no filter the route cannot do', async () => {

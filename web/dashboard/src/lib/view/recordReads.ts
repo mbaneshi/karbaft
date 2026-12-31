@@ -2,7 +2,9 @@
  * `entities.list` and `entities.row`: a screen document names a record type,
  * and its rows come from the routes the record pages use, so the right, the
  * module's switch, the search and the pages are those routes'. Values are as
- * stored, nothing is masked; the assistant is never offered these reads.
+ * stored, nothing is masked; the assistant is never offered these reads, and
+ * a page that reads `daftar.browse`, where a phone is masked, stays with it.
+ * `where.q` is the search a list starts with; what the person types replaces it.
  */
 import { NETWORK_ERROR, Problem } from '$lib/api';
 import { me } from '$lib/api/auth';
@@ -40,17 +42,26 @@ function kindOf(f: FieldSchema): PatternColumn['kind'] {
 	return f['x-widget'] === 'date' || f['x-widget'] === 'datetime' ? 'datetime' : 'text';
 }
 
+/** A number to call, and what is too long for a cell: a list does not lay these open for everyone who passes the screen. */
+function foldedOf(f: FieldSchema): boolean {
+	return f['x-type'] === 'phone' || kindOf(f) === 'json' || ['textarea', 'markdown'].includes(f['x-widget'] ?? '');
+}
+
 /** The record's fields in the order of its form, then its last change: the one column the route sorts by. It filters by none. */
 function columnsOf(info: EntityInfo): PatternColumn[] {
-	const fields = orderedFields(info.schema).map(([key, f]) => ({ key, label: f['x-label'] ?? key, kind: kindOf(f), sortable: false, filterable: false }));
+	const fields = orderedFields(info.schema).map(([key, f]) => ({ key, label: f['x-label'] ?? key, kind: kindOf(f), sortable: false, filterable: false, folded: foldedOf(f) }));
 	return [...fields, { key: 'updated_at', label: ENTITIES.colUpdated, kind: 'datetime', sortable: true, filterable: false }];
 }
 
-/** A stored row as the table's cells: a choice by its label, a related record by its title. */
-function cellsOf(info: EntityInfo, data: Record<string, unknown>, titles?: Record<string, string>): Row['cells'] {
+/**
+ * A stored row as the table's cells: a choice by its label, a related record
+ * by its title. A field the row lacks shows its default now; in the history
+ * (`then`) it stays empty, for nobody had said it that day.
+ */
+function cellsOf(info: EntityInfo, data: Record<string, unknown>, titles?: Record<string, string>, then = false): Row['cells'] {
 	const cells: Row['cells'] = {};
 	for (const [key, f] of orderedFields(info.schema)) {
-		const stored = data[key] ?? f.default ?? null;
+		const stored = data[key] ?? (then ? null : (f.default ?? null));
 		let value = stored === '' ? null : stored;
 		if (f.enum && value !== null) value = enumOptions(f, String(value)).find((o) => o.value === String(value))?.label ?? value;
 		if (f['x-ref'] && titles && typeof value === 'string') value = titles[value] ?? UI.refRemoved;
@@ -88,7 +99,7 @@ export async function recordsOf(bind: ViewBind): Promise<RecordsSource> {
 				actor: r.actor_name ?? r.actor,
 				event: r.event as 'created' | 'updated' | 'deleted',
 				event_seq: null,
-				cells: cellsOf(known, r.data)
+				cells: cellsOf(known, r.data, undefined, true)
 			}))
 		);
 	const source: RecordsSource = {

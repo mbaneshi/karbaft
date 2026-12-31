@@ -19,7 +19,8 @@
 		parseFilterValue,
 		type Loader,
 		type TableColumn,
-		type TableQuery
+		type TableQuery,
+		startsWith
 	} from './table';
 
 	/**
@@ -42,7 +43,7 @@
 		columns,
 		load,
 		pageSize = 50,
-		visible = $bindable(columns.filter((c) => c.mask !== 'hidden').map((c) => c.key)),
+		visible = $bindable(startsWith(columns)),
 		sort = $bindable(undefined),
 		desc = $bindable(false),
 		filters = $bindable([]),

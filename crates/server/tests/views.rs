@@ -349,8 +349,11 @@ fn boots_at_the_same_moment_register_each_view_once() {
 #[test]
 fn the_dashboard_copy_of_the_views_is_current() {
     karb_server::views::install().unwrap();
-    let body =
-        json!({"views": karb_core::view::views_json(), "reads": karb_core::view::reads_json()});
+    // The server's own: a module's read is there only once a site was built in
+    // this process, by whichever test came first.
+    let mut reads = karb_core::view::reads_json();
+    reads.retain(|r| r["route"] != "GET /v1/reads/{name}");
+    let body = json!({"views": karb_core::view::views_json(), "reads": reads});
     let text = serde_json::to_string_pretty(&body).unwrap() + "\n";
     let path =
         Path::new(env!("CARGO_MANIFEST_DIR")).join("../../web/dashboard/e2e/fixtures/views.json");

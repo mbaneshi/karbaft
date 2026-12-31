@@ -117,7 +117,8 @@ pub fn reads() -> [(&'static str, ReadDecl); 11] {
         // One record type, its list and one row, for a document that names the
         // type: the right, the module's switch, the search and the pages are
         // the route's. Values as stored, so never offered to the assistant,
-        // which has `daftar.browse`.
+        // which has `daftar.browse`; a page on that one stays with it. `q` is
+        // the search a list starts with: what a person types replaces it.
         (
             "entities",
             ReadDecl {
