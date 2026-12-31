@@ -1,0 +1,656 @@
+=== GET /robots.txt
+200
+content-length: 112
+content-type: text/plain; charset=utf-8
+
+User-agent: *
+Allow: /
+Disallow: /admin
+Disallow: /v1/
+Disallow: /f/
+
+Sitemap: https://shop.example/sitemap.xml
+
+[end]
+
+=== HEAD /robots.txt
+200
+content-length: 112
+content-type: text/plain; charset=utf-8
+
+
+[end]
+
+=== POST /robots.txt
+405
+allow: GET,HEAD
+content-length: 0
+
+
+[end]
+
+=== GET /sitemap.xml
+200
+content-length: 841
+content-type: application/xml; charset=utf-8
+
+<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+<url><loc>https://shop.example/</loc><lastmod>2026-12-02</lastmod></url>
+<url><loc>https://shop.example/about</loc><lastmod>2026-12-03</lastmod></url>
+<url><loc>https://shop.example/blog</loc><lastmod>2026-12-07</lastmod></url>
+<url><loc>https://shop.example/blog/second</loc><lastmod>2026-12-07</lastmod></url>
+<url><loc>https://shop.example/blog/first</loc><lastmod>2026-12-06</lastmod></url>
+<url><loc>https://shop.example/blog/future</loc><lastmod>2026-12-01</lastmod></url>
+<url><loc>https://shop.example/blog/undated</loc><lastmod>2026-12-01</lastmod></url>
+<url><loc>https://shop.example/products</loc><lastmod>2026-12-08</lastmod></url>
+<url><loc>https://shop.example/products/lamp</loc><lastmod>2026-12-08</lastmod></url>
+</urlset>
+
+[end]
+
+=== HEAD /sitemap.xml
+200
+content-length: 841
+content-type: application/xml; charset=utf-8
+
+
+[end]
+
+=== POST /sitemap.xml
+405
+allow: GET,HEAD
+content-length: 0
+
+
+[end]
+
+=== GET /rss.xml
+200
+cache-control: public, max-age=300
+content-length: 885
+content-type: application/rss+xml; charset=utf-8
+etag: "d1090cb65d76b7af040e4ec0"
+
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0"><channel>
+<title>فروشگاه &amp; &lt;دوستان&gt;</title>
+<link>https://shop.example/blog</link>
+<description>فروشگاه &amp; &lt;دوستان&gt;</description>
+<item><title>اول &amp; &lt;دوم&gt;</title><link>https://shop.example/blog/first</link><guid isPermaLink="true">https://shop.example/blog/first</guid><pubDate>Sat, 5 Dec 2026 08:00:00 +0000</pubDate><description>خلاصه &amp; &lt;کوتاه&gt;</description></item>
+<item><title>روزِ تنها</title><link>https://shop.example/blog/second</link><guid isPermaLink="true">https://shop.example/blog/second</guid><pubDate>Fri, 4 Dec 2026 00:00:00 +0000</pubDate></item>
+<item><title>بی‌تاریخ</title><link>https://shop.example/blog/undated</link><guid isPermaLink="true">https://shop.example/blog/undated</guid></item>
+</channel></rss>
+
+[end]
+
+=== HEAD /rss.xml
+200
+cache-control: public, max-age=300
+content-length: 885
+content-type: application/rss+xml; charset=utf-8
+etag: "d1090cb65d76b7af040e4ec0"
+
+
+[end]
+
+=== POST /rss.xml
+405
+allow: GET,HEAD
+content-length: 0
+
+
+[end]
+
+=== GET /rss.xml If-None-Match: "d1090cb65d76b7af040e4ec0"
+304
+cache-control: public, max-age=300
+content-length: 0
+etag: "d1090cb65d76b7af040e4ec0"
+
+
+[end]
+
+=== GET /rss.xml If-None-Match: W/"d1090cb65d76b7af040e4ec0"
+304
+cache-control: public, max-age=300
+content-length: 0
+etag: "d1090cb65d76b7af040e4ec0"
+
+
+[end]
+
+=== GET /rss.xml If-None-Match: *
+304
+cache-control: public, max-age=300
+content-length: 0
+etag: "d1090cb65d76b7af040e4ec0"
+
+
+[end]
+
+=== GET /rss.xml If-None-Match: "another"
+200
+cache-control: public, max-age=300
+content-length: 885
+content-type: application/rss+xml; charset=utf-8
+etag: "d1090cb65d76b7af040e4ec0"
+
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0"><channel>
+<title>فروشگاه &amp; &lt;دوستان&gt;</title>
+<link>https://shop.example/blog</link>
+<description>فروشگاه &amp; &lt;دوستان&gt;</description>
+<item><title>اول &amp; &lt;دوم&gt;</title><link>https://shop.example/blog/first</link><guid isPermaLink="true">https://shop.example/blog/first</guid><pubDate>Sat, 5 Dec 2026 08:00:00 +0000</pubDate><description>خلاصه &amp; &lt;کوتاه&gt;</description></item>
+<item><title>روزِ تنها</title><link>https://shop.example/blog/second</link><guid isPermaLink="true">https://shop.example/blog/second</guid><pubDate>Fri, 4 Dec 2026 00:00:00 +0000</pubDate></item>
+<item><title>بی‌تاریخ</title><link>https://shop.example/blog/undated</link><guid isPermaLink="true">https://shop.example/blog/undated</guid></item>
+</channel></rss>
+
+[end]
+
+=== GET /rss.xml If-None-Match: 
+200
+cache-control: public, max-age=300
+content-length: 885
+content-type: application/rss+xml; charset=utf-8
+etag: "d1090cb65d76b7af040e4ec0"
+
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0"><channel>
+<title>فروشگاه &amp; &lt;دوستان&gt;</title>
+<link>https://shop.example/blog</link>
+<description>فروشگاه &amp; &lt;دوستان&gt;</description>
+<item><title>اول &amp; &lt;دوم&gt;</title><link>https://shop.example/blog/first</link><guid isPermaLink="true">https://shop.example/blog/first</guid><pubDate>Sat, 5 Dec 2026 08:00:00 +0000</pubDate><description>خلاصه &amp; &lt;کوتاه&gt;</description></item>
+<item><title>روزِ تنها</title><link>https://shop.example/blog/second</link><guid isPermaLink="true">https://shop.example/blog/second</guid><pubDate>Fri, 4 Dec 2026 00:00:00 +0000</pubDate></item>
+<item><title>بی‌تاریخ</title><link>https://shop.example/blog/undated</link><guid isPermaLink="true">https://shop.example/blog/undated</guid></item>
+</channel></rss>
+
+[end]
+
+=== GET /
+200
+content-length: 34040
+content-type: text/html; charset=utf-8
+
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<link rel="icon" href="/admin/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/admin/icons/apple-touch-icon.png"><script data-site-mode>try{var m=localStorage.getItem("site.mode");if(m=="light"||m=="dark")document.documentElement.dataset.colorMode=m}catch(e){}</script>
+<title>خانه · فروشگاه &amp; &lt;دوستان&gt;</title>
+<meta name="description" content="شعار &quot;ما&quot;"><link rel="preload" href="/static/vazirmatn.woff2" as="font" type="font/woff2" crossorigin>
+<style/>
+<style/>
+<meta name="google-site-verification" content="abc&amp;123">
+<link rel="canonical" href="https://shop.example/">
+<meta property="og:title" content="خانه · فروشگاه &amp; &lt;دوستان&gt;">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://shop.example/">
+<meta property="og:description" content="شعار &quot;ما&quot;">
+<meta property="og:site_name" content="شرکت &amp; پسران">
+<meta property="og:image" content="https://shop.example/media/logo1?w=1200">
+<meta name="twitter:card" content="summary_large_image">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"Organization","logo":"https://shop.example/media/logo1?w=1200","name":"شرکت \u0026 پسران","sameAs":["https://social.example/a"],"telephone":"02100000000","url":"https://shop.example"}</script>
+
+[seal] <div class="trust-seal"><a href="https://seal.example/?a=1&amp;b=2" rel="noopener"><img src="/media/seal1?w=240" alt="" height="60"></a></div>
+</body>
+</html>
+[whole] 93da124c78149d2c14633e925541da265a9bb3f707222f2a5868915168123f02
+
+=== GET /about
+200
+content-length: 34142
+content-type: text/html; charset=utf-8
+
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<link rel="icon" href="/admin/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/admin/icons/apple-touch-icon.png"><script data-site-mode>try{var m=localStorage.getItem("site.mode");if(m=="light"||m=="dark")document.documentElement.dataset.colorMode=m}catch(e){}</script>
+<title>ما &amp; &lt;شرکت&gt;</title>
+<meta name="description" content="توضیح &quot;کوتاه&quot;"><link rel="preload" href="/static/vazirmatn.woff2" as="font" type="font/woff2" crossorigin>
+<style/>
+<style/>
+<meta name="google-site-verification" content="abc&amp;123">
+<link rel="canonical" href="https://shop.example/about">
+<meta property="og:title" content="ما &amp; &lt;شرکت&gt;">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://shop.example/about">
+<meta property="og:description" content="توضیح &quot;کوتاه&quot;">
+<meta property="og:site_name" content="شرکت &amp; پسران">
+<meta property="og:image" content="https://shop.example/media/logo1?w=1200">
+<meta name="twitter:card" content="summary_large_image">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"Service","description":"توضیح \"کوتاه\"","name":"ما \u0026 \u003cشرکت\u003e","provider":{"@type":"Organization","logo":"https://shop.example/media/logo1?w=1200","name":"شرکت \u0026 پسران","sameAs":["https://social.example/a"],"telephone":"02100000000","url":"https://shop.example"},"url":"https://shop.example/about"}</script>
+
+[seal] <div class="trust-seal"><a href="https://seal.example/?a=1&amp;b=2" rel="noopener"><img src="/media/seal1?w=240" alt="" height="60"></a></div>
+</body>
+</html>
+[whole] 05240cfdb2db14625d783028e336afea97faf91a2aa4223f1bd53f15812e1652
+
+=== GET /about?from=x
+200
+content-length: 34142
+content-type: text/html; charset=utf-8
+
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<link rel="icon" href="/admin/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/admin/icons/apple-touch-icon.png"><script data-site-mode>try{var m=localStorage.getItem("site.mode");if(m=="light"||m=="dark")document.documentElement.dataset.colorMode=m}catch(e){}</script>
+<title>ما &amp; &lt;شرکت&gt;</title>
+<meta name="description" content="توضیح &quot;کوتاه&quot;"><link rel="preload" href="/static/vazirmatn.woff2" as="font" type="font/woff2" crossorigin>
+<style/>
+<style/>
+<meta name="google-site-verification" content="abc&amp;123">
+<link rel="canonical" href="https://shop.example/about">
+<meta property="og:title" content="ما &amp; &lt;شرکت&gt;">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://shop.example/about">
+<meta property="og:description" content="توضیح &quot;کوتاه&quot;">
+<meta property="og:site_name" content="شرکت &amp; پسران">
+<meta property="og:image" content="https://shop.example/media/logo1?w=1200">
+<meta name="twitter:card" content="summary_large_image">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"Service","description":"توضیح \"کوتاه\"","name":"ما \u0026 \u003cشرکت\u003e","provider":{"@type":"Organization","logo":"https://shop.example/media/logo1?w=1200","name":"شرکت \u0026 پسران","sameAs":["https://social.example/a"],"telephone":"02100000000","url":"https://shop.example"},"url":"https://shop.example/about"}</script>
+
+[seal] <div class="trust-seal"><a href="https://seal.example/?a=1&amp;b=2" rel="noopener"><img src="/media/seal1?w=240" alt="" height="60"></a></div>
+</body>
+</html>
+[whole] 05240cfdb2db14625d783028e336afea97faf91a2aa4223f1bd53f15812e1652
+
+=== GET /hidden
+200
+content-length: 33788
+content-type: text/html; charset=utf-8
+
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<link rel="icon" href="/admin/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/admin/icons/apple-touch-icon.png"><script data-site-mode>try{var m=localStorage.getItem("site.mode");if(m=="light"||m=="dark")document.documentElement.dataset.colorMode=m}catch(e){}</script>
+<title>پنهان · فروشگاه &amp; &lt;دوستان&gt;</title>
+<meta name="description" content="شعار &quot;ما&quot;"><link rel="preload" href="/static/vazirmatn.woff2" as="font" type="font/woff2" crossorigin>
+<style/>
+<style/>
+<meta name="google-site-verification" content="abc&amp;123">
+<meta name="robots" content="noindex">
+<link rel="canonical" href="https://shop.example/hidden">
+<meta property="og:title" content="پنهان · فروشگاه &amp; &lt;دوستان&gt;">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://shop.example/hidden">
+<meta property="og:description" content="شعار &quot;ما&quot;">
+<meta property="og:site_name" content="شرکت &amp; پسران">
+<meta property="og:image" content="https://shop.example/media/logo1?w=1200">
+<meta name="twitter:card" content="summary_large_image">
+
+[seal] <div class="trust-seal"><a href="https://seal.example/?a=1&amp;b=2" rel="noopener"><img src="/media/seal1?w=240" alt="" height="60"></a></div>
+</body>
+</html>
+[whole] 9e3e190ea4cba1cb37bb9acf20f4f2b928595f747ca484349e0b14f429110ade
+
+=== GET /draft
+404
+content-length: 33078
+content-type: text/html; charset=utf-8
+
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<link rel="icon" href="/admin/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/admin/icons/apple-touch-icon.png"><script data-site-mode>try{var m=localStorage.getItem("site.mode");if(m=="light"||m=="dark")document.documentElement.dataset.colorMode=m}catch(e){}</script>
+<title>صفحه پیدا نشد · فروشگاه &amp; &lt;دوستان&gt;</title>
+<meta name="description" content="شعار &quot;ما&quot;"><link rel="preload" href="/static/vazirmatn.woff2" as="font" type="font/woff2" crossorigin>
+<style/>
+<style/>
+
+[seal] 
+[whole] 03f790e184af6d5c74966ad6f9aef4967f40cb043614b294a34df5e39b057f1c
+
+=== GET /missing
+404
+content-length: 33078
+content-type: text/html; charset=utf-8
+
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<link rel="icon" href="/admin/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/admin/icons/apple-touch-icon.png"><script data-site-mode>try{var m=localStorage.getItem("site.mode");if(m=="light"||m=="dark")document.documentElement.dataset.colorMode=m}catch(e){}</script>
+<title>صفحه پیدا نشد · فروشگاه &amp; &lt;دوستان&gt;</title>
+<meta name="description" content="شعار &quot;ما&quot;"><link rel="preload" href="/static/vazirmatn.woff2" as="font" type="font/woff2" crossorigin>
+<style/>
+<style/>
+
+[seal] 
+[whole] 03f790e184af6d5c74966ad6f9aef4967f40cb043614b294a34df5e39b057f1c
+
+=== GET /blog
+200
+content-length: 34538
+content-type: text/html; charset=utf-8
+
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<link rel="icon" href="/admin/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/admin/icons/apple-touch-icon.png"><script data-site-mode>try{var m=localStorage.getItem("site.mode");if(m=="light"||m=="dark")document.documentElement.dataset.colorMode=m}catch(e){}</script>
+<title>وبلاگ · فروشگاه &amp; &lt;دوستان&gt;</title>
+<meta name="description" content="شعار &quot;ما&quot;"><link rel="preload" href="/static/vazirmatn.woff2" as="font" type="font/woff2" crossorigin>
+<style/>
+<style/>
+<meta name="google-site-verification" content="abc&amp;123">
+<link rel="canonical" href="https://shop.example/blog">
+<meta property="og:title" content="وبلاگ · فروشگاه &amp; &lt;دوستان&gt;">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://shop.example/blog">
+<meta property="og:description" content="شعار &quot;ما&quot;">
+<meta property="og:site_name" content="شرکت &amp; پسران">
+<meta property="og:image" content="https://shop.example/media/logo1?w=1200">
+<meta name="twitter:card" content="summary_large_image">
+
+[seal] <div class="trust-seal"><a href="https://seal.example/?a=1&amp;b=2" rel="noopener"><img src="/media/seal1?w=240" alt="" height="60"></a></div>
+</body>
+</html>
+[whole] cf00b694fcde1696aec54edfe914f0a0e185103b5164dd3c9da1108e81bc78b5
+
+=== GET /blog/first
+200
+content-length: 34497
+content-type: text/html; charset=utf-8
+
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<link rel="icon" href="/admin/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/admin/icons/apple-touch-icon.png"><script data-site-mode>try{var m=localStorage.getItem("site.mode");if(m=="light"||m=="dark")document.documentElement.dataset.colorMode=m}catch(e){}</script>
+<title>اول &amp; &lt;دوم&gt; · فروشگاه &amp; &lt;دوستان&gt;</title>
+<meta name="description" content="شعار &quot;ما&quot;"><link rel="preload" href="/static/vazirmatn.woff2" as="font" type="font/woff2" crossorigin>
+<style/>
+<style/>
+<meta name="google-site-verification" content="abc&amp;123">
+<link rel="canonical" href="https://shop.example/blog/first">
+<meta property="og:title" content="اول &amp; &lt;دوم&gt; · فروشگاه &amp; &lt;دوستان&gt;">
+<meta property="og:type" content="article">
+<meta property="og:url" content="https://shop.example/blog/first">
+<meta property="og:description" content="شعار &quot;ما&quot;">
+<meta property="og:site_name" content="شرکت &amp; پسران">
+<meta property="og:image" content="https://shop.example/media/logo1?w=1200">
+<meta name="twitter:card" content="summary_large_image">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"Article","dateModified":"2026-12-06","datePublished":"2026-12-05","headline":"اول \u0026 \u003cدوم\u003e · فروشگاه \u0026 \u003cدوستان\u003e","image":"https://shop.example/media/logo1?w=1200","mainEntityOfPage":"https://shop.example/blog/first","publisher":{"@type":"Organization","logo":"https://shop.example/media/logo1?w=1200","name":"شرکت \u0026 پسران","sameAs":["https://social.example/a"],"telephone":"02100000000","url":"https://shop.example"}}</script>
+
+[seal] <div class="trust-seal"><a href="https://seal.example/?a=1&amp;b=2" rel="noopener"><img src="/media/seal1?w=240" alt="" height="60"></a></div>
+</body>
+</html>
+[whole] 165747f047b7545c7cee6bc378a1b02f01a3500e0bfd546d4361cb2d753031e0
+
+=== GET /blog/second
+200
+content-length: 33992
+content-type: text/html; charset=utf-8
+
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<link rel="icon" href="/admin/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/admin/icons/apple-touch-icon.png"><script data-site-mode>try{var m=localStorage.getItem("site.mode");if(m=="light"||m=="dark")document.documentElement.dataset.colorMode=m}catch(e){}</script>
+<title>روزِ تنها · فروشگاه &amp; &lt;دوستان&gt;</title>
+<meta name="description" content="شعار &quot;ما&quot;"><link rel="preload" href="/static/vazirmatn.woff2" as="font" type="font/woff2" crossorigin>
+<style/>
+<style/>
+<meta name="google-site-verification" content="abc&amp;123">
+<link rel="canonical" href="https://shop.example/about">
+<meta property="og:title" content="روزِ تنها · فروشگاه &amp; &lt;دوستان&gt;">
+<meta property="og:type" content="article">
+<meta property="og:url" content="https://shop.example/blog/second">
+<meta property="og:description" content="شعار &quot;ما&quot;">
+<meta property="og:site_name" content="شرکت &amp; پسران">
+<meta property="og:image" content="https://shop.example/media/abc?w=1200">
+<meta name="twitter:card" content="summary_large_image">
+<script type="application/ld+json">{"@type":"Thing","name":"\u003c/script\u003e"}</script>
+
+[seal] <div class="trust-seal"><a href="https://seal.example/?a=1&amp;b=2" rel="noopener"><img src="/media/seal1?w=240" alt="" height="60"></a></div>
+</body>
+</html>
+[whole] 842d739cd06445f729f68313f99748b727170a161c277cd91ac9906333da51c2
+
+=== GET /blog/quiet
+200
+content-length: 34491
+content-type: text/html; charset=utf-8
+
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<link rel="icon" href="/admin/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/admin/icons/apple-touch-icon.png"><script data-site-mode>try{var m=localStorage.getItem("site.mode");if(m=="light"||m=="dark")document.documentElement.dataset.colorMode=m}catch(e){}</script>
+<title>بی‌فهرست · فروشگاه &amp; &lt;دوستان&gt;</title>
+<meta name="description" content="شعار &quot;ما&quot;"><link rel="preload" href="/static/vazirmatn.woff2" as="font" type="font/woff2" crossorigin>
+<style/>
+<style/>
+<meta name="google-site-verification" content="abc&amp;123">
+<meta name="robots" content="noindex">
+<link rel="canonical" href="https://shop.example/blog/quiet">
+<meta property="og:title" content="بی‌فهرست · فروشگاه &amp; &lt;دوستان&gt;">
+<meta property="og:type" content="article">
+<meta property="og:url" content="https://shop.example/blog/quiet">
+<meta property="og:description" content="شعار &quot;ما&quot;">
+<meta property="og:site_name" content="شرکت &amp; پسران">
+<meta property="og:image" content="https://shop.example/media/logo1?w=1200">
+<meta name="twitter:card" content="summary_large_image">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"Article","dateModified":"2026-12-01","datePublished":"2026-12-03","headline":"بی‌فهرست · فروشگاه \u0026 \u003cدوستان\u003e","image":"https://shop.example/media/logo1?w=1200","mainEntityOfPage":"https://shop.example/blog/quiet","publisher":{"@type":"Organization","logo":"https://shop.example/media/logo1?w=1200","name":"شرکت \u0026 پسران","sameAs":["https://social.example/a"],"telephone":"02100000000","url":"https://shop.example"}}</script>
+
+[seal] <div class="trust-seal"><a href="https://seal.example/?a=1&amp;b=2" rel="noopener"><img src="/media/seal1?w=240" alt="" height="60"></a></div>
+</body>
+</html>
+[whole] 90f69000d84af5f7c6608012277104ee3fdd1547a2403ed0f069205db893bfbb
+
+=== GET /blog/future
+200
+content-length: 34425
+content-type: text/html; charset=utf-8
+
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<link rel="icon" href="/admin/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/admin/icons/apple-touch-icon.png"><script data-site-mode>try{var m=localStorage.getItem("site.mode");if(m=="light"||m=="dark")document.documentElement.dataset.colorMode=m}catch(e){}</script>
+<title>آینده · فروشگاه &amp; &lt;دوستان&gt;</title>
+<meta name="description" content="شعار &quot;ما&quot;"><link rel="preload" href="/static/vazirmatn.woff2" as="font" type="font/woff2" crossorigin>
+<style/>
+<style/>
+<meta name="google-site-verification" content="abc&amp;123">
+<link rel="canonical" href="https://shop.example/blog/future">
+<meta property="og:title" content="آینده · فروشگاه &amp; &lt;دوستان&gt;">
+<meta property="og:type" content="article">
+<meta property="og:url" content="https://shop.example/blog/future">
+<meta property="og:description" content="شعار &quot;ما&quot;">
+<meta property="og:site_name" content="شرکت &amp; پسران">
+<meta property="og:image" content="https://shop.example/media/logo1?w=1200">
+<meta name="twitter:card" content="summary_large_image">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"Article","dateModified":"2026-12-01","datePublished":"2126-01-01","headline":"آینده · فروشگاه \u0026 \u003cدوستان\u003e","image":"https://shop.example/media/logo1?w=1200","mainEntityOfPage":"https://shop.example/blog/future","publisher":{"@type":"Organization","logo":"https://shop.example/media/logo1?w=1200","name":"شرکت \u0026 پسران","sameAs":["https://social.example/a"],"telephone":"02100000000","url":"https://shop.example"}}</script>
+
+[seal] <div class="trust-seal"><a href="https://seal.example/?a=1&amp;b=2" rel="noopener"><img src="/media/seal1?w=240" alt="" height="60"></a></div>
+</body>
+</html>
+[whole] 5cae8c0ec5d2514e1464c3783456a7c41940dc8b81a37982fe8ab555d9b0ab0b
+
+=== GET /blog/english
+404
+content-length: 33078
+content-type: text/html; charset=utf-8
+
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<link rel="icon" href="/admin/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/admin/icons/apple-touch-icon.png"><script data-site-mode>try{var m=localStorage.getItem("site.mode");if(m=="light"||m=="dark")document.documentElement.dataset.colorMode=m}catch(e){}</script>
+<title>صفحه پیدا نشد · فروشگاه &amp; &lt;دوستان&gt;</title>
+<meta name="description" content="شعار &quot;ما&quot;"><link rel="preload" href="/static/vazirmatn.woff2" as="font" type="font/woff2" crossorigin>
+<style/>
+<style/>
+
+[seal] 
+[whole] 03f790e184af6d5c74966ad6f9aef4967f40cb043614b294a34df5e39b057f1c
+
+=== GET /blog/none
+404
+content-length: 33078
+content-type: text/html; charset=utf-8
+
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<link rel="icon" href="/admin/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/admin/icons/apple-touch-icon.png"><script data-site-mode>try{var m=localStorage.getItem("site.mode");if(m=="light"||m=="dark")document.documentElement.dataset.colorMode=m}catch(e){}</script>
+<title>صفحه پیدا نشد · فروشگاه &amp; &lt;دوستان&gt;</title>
+<meta name="description" content="شعار &quot;ما&quot;"><link rel="preload" href="/static/vazirmatn.woff2" as="font" type="font/woff2" crossorigin>
+<style/>
+<style/>
+
+[seal] 
+[whole] 03f790e184af6d5c74966ad6f9aef4967f40cb043614b294a34df5e39b057f1c
+
+=== GET /products
+200
+content-length: 42170
+content-type: text/html; charset=utf-8
+
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<link rel="icon" href="/admin/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/admin/icons/apple-touch-icon.png"><script data-site-mode>try{var m=localStorage.getItem("site.mode");if(m=="light"||m=="dark")document.documentElement.dataset.colorMode=m}catch(e){}</script>
+<title>محصولات ما</title>
+<meta name="description" content="شعار &quot;ما&quot;"><link rel="preload" href="/static/vazirmatn.woff2" as="font" type="font/woff2" crossorigin>
+<style/>
+<style/>
+<meta name="google-site-verification" content="abc&amp;123">
+<link rel="canonical" href="https://shop.example/products">
+<meta property="og:title" content="محصولات ما">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://shop.example/products">
+<meta property="og:description" content="شعار &quot;ما&quot;">
+<meta property="og:site_name" content="شرکت &amp; پسران">
+<meta property="og:image" content="https://shop.example/media/logo1?w=1200">
+<meta name="twitter:card" content="summary_large_image">
+
+[seal] <div class="trust-seal"><a href="https://seal.example/?a=1&amp;b=2" rel="noopener"><img src="/media/seal1?w=240" alt="" height="60"></a></div>
+</body>
+</html>
+[whole] d9265405fd96bd24d2ab3f6e1d89929ebb5b495d32201ea97b61515ba0930d75
+
+=== GET /products/lamp
+200
+content-length: 41904
+content-type: text/html; charset=utf-8
+
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<link rel="icon" href="/admin/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/admin/icons/apple-touch-icon.png"><script data-site-mode>try{var m=localStorage.getItem("site.mode");if(m=="light"||m=="dark")document.documentElement.dataset.colorMode=m}catch(e){}</script>
+<title>چراغ &amp; &lt;لامپ&gt; · فروشگاه &amp; &lt;دوستان&gt;</title>
+<meta name="description" content="شعار &quot;ما&quot;"><link rel="preload" href="/static/vazirmatn.woff2" as="font" type="font/woff2" crossorigin>
+<style/>
+<style/>
+<meta name="google-site-verification" content="abc&amp;123">
+<link rel="canonical" href="https://shop.example/products/lamp">
+<meta property="og:title" content="چراغ &amp; &lt;لامپ&gt; · فروشگاه &amp; &lt;دوستان&gt;">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://shop.example/products/lamp">
+<meta property="og:description" content="شعار &quot;ما&quot;">
+<meta property="og:site_name" content="شرکت &amp; پسران">
+<meta property="og:image" content="https://shop.example/media/logo1?w=1200">
+<meta name="twitter:card" content="summary_large_image">
+
+[seal] <div class="trust-seal"><a href="https://seal.example/?a=1&amp;b=2" rel="noopener"><img src="/media/seal1?w=240" alt="" height="60"></a></div>
+</body>
+</html>
+[whole] 08b0839ae832ed141d077bd7e4bfb1627d8101b9134cbadb760bbe987564ca0b
+
+=== GET /products/quiet
+200
+content-length: 41885
+content-type: text/html; charset=utf-8
+
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<link rel="icon" href="/admin/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/admin/icons/apple-touch-icon.png"><script data-site-mode>try{var m=localStorage.getItem("site.mode");if(m=="light"||m=="dark")document.documentElement.dataset.colorMode=m}catch(e){}</script>
+<title>بی‌فهرست · فروشگاه &amp; &lt;دوستان&gt;</title>
+<meta name="description" content="شعار &quot;ما&quot;"><link rel="preload" href="/static/vazirmatn.woff2" as="font" type="font/woff2" crossorigin>
+<style/>
+<style/>
+<meta name="google-site-verification" content="abc&amp;123">
+<meta name="robots" content="noindex">
+<link rel="canonical" href="https://shop.example/products/quiet">
+<meta property="og:title" content="بی‌فهرست · فروشگاه &amp; &lt;دوستان&gt;">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://shop.example/products/quiet">
+<meta property="og:description" content="شعار &quot;ما&quot;">
+<meta property="og:site_name" content="شرکت &amp; پسران">
+<meta property="og:image" content="https://shop.example/media/logo1?w=1200">
+<meta name="twitter:card" content="summary_large_image">
+
+[seal] <div class="trust-seal"><a href="https://seal.example/?a=1&amp;b=2" rel="noopener"><img src="/media/seal1?w=240" alt="" height="60"></a></div>
+</body>
+</html>
+[whole] 5c97d380b13852f95347a76467c3831a3e4dccc168a12ba6f0ef27659c00e9e6
+
+=== HEAD /about
+200
+content-length: 33055
+content-type: text/html; charset=utf-8
+
+
+[seal] 
+[whole] e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+

@@ -16,7 +16,7 @@
 //! number answers as fast as an unknown one.
 
 use crate::app::AppState;
-use crate::forms::RateLimiter;
+use crate::limiter::RateLimiter;
 use chrono::{DateTime, Duration, Utc};
 use karb_core::auth::Actor;
 use karb_core::capability::{MessengerSender, SmsSender};

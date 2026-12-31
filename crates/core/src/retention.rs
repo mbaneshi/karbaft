@@ -49,6 +49,10 @@ pub struct Report {
     pub outbox_recipients: u64,
     /// Bazdid `visit_session` rows past [`VISIT_SESSION_DAYS`].
     pub visit_sessions: u64,
+    /// Records of an erased account that were still there, and records whose
+    /// account is missing and never was erased (kept).
+    pub customer_records: u64,
+    pub customer_unowned: u64,
     /// End-user codes, sessions and inactive accounts (#91).
     pub end_users: crate::end_user::Swept,
     /// Stale chat-link codes and ended links.
@@ -159,7 +163,9 @@ pub async fn sweep(
     .rows_affected();
 
     report.inbound = crate::inbound::sweep(pool, now).await?;
-    report.end_users = crate::end_user::sweep(pool, now).await?;
+    (report.customer_records, report.customer_unowned) =
+        crate::customer_records::sweep(pool, defs, &ctx).await?;
+    report.end_users = crate::end_user::sweep(pool, defs, now).await?;
     report.chat_links = crate::bot_link::sweep(pool, now).await?;
     report.user_codes = crate::phone_signin::sweep(pool, now).await?;
     let mut tx = crate::db::begin_write_in(pool).await?;

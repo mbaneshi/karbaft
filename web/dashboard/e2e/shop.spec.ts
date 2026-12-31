@@ -168,7 +168,7 @@ test('the menu has a shop section in place of the three generic lists; they stay
 	await page.setViewportSize({ width: 1280, height: 860 });
 	await show(page, 'products', 'light');
 	const nav = page.getByRole('navigation', { name: 'منوی اصلی' });
-	await expect(nav.getByRole('button', { name: 'فروشگاه' })).toHaveAttribute('aria-expanded', 'true');
+	await expect(nav.getByRole('list', { name: 'فروشگاه' })).toBeVisible();
 	await expect(nav.getByRole('link', { name: 'کالاها' })).toHaveAttribute('href', '/admin/shop');
 	await expect(nav.getByRole('link', { name: 'کالاها' })).toHaveAttribute('aria-current', 'page');
 	await expect(nav.getByRole('link', { name: 'دسته‌های کالا' })).toHaveAttribute('href', '/admin/shop/categories');
@@ -187,7 +187,7 @@ test('with the shop off there is no shop section, and its address says so', asyn
 	await open(page, '/shop', 'light');
 	await expect(page.getByText('فروشگاه برای این سایت روشن نیست.')).toBeVisible();
 	const nav = page.getByRole('navigation', { name: 'منوی اصلی' });
-	await expect(nav.getByRole('button', { name: 'فروشگاه' })).toHaveCount(0);
+	await expect(nav.getByRole('link', { name: 'فروشگاه' })).toHaveCount(0);
 	await expect(nav.locator('a[href^="/admin/shop"]')).toHaveCount(0);
 });
 

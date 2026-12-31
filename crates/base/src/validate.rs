@@ -4,7 +4,7 @@ use crate::text::{Lang, normalize_on_save_in};
 use serde_json::Value;
 
 /// The JSON-Schema keywords the dashboard has Persian copy for; anything else is `invalid`.
-pub(crate) fn keyword_code(keyword: &str) -> &'static str {
+pub fn keyword_code(keyword: &str) -> &'static str {
     const KNOWN: [&str; 11] = [
         "minLength",
         "maxLength",
@@ -26,7 +26,7 @@ pub(crate) fn keyword_code(keyword: &str) -> &'static str {
 }
 
 /// `normalize_on_save_in` on every string value (object keys are left alone).
-pub(crate) fn normalize_strings(v: Value, lang: Lang) -> Value {
+pub fn normalize_strings(v: Value, lang: Lang) -> Value {
     match v {
         Value::String(s) => Value::String(normalize_on_save_in(lang, &s)),
         Value::Array(a) => {
@@ -43,7 +43,7 @@ pub(crate) fn normalize_strings(v: Value, lang: Lang) -> Value {
 
 /// Schema violations of `data` as `(pointer, code, message)`; a missing
 /// required property points at the property itself, not its parent.
-pub(crate) fn schema_errors(
+pub fn schema_errors(
     validator: &jsonschema::Validator,
     data: &Value,
 ) -> Vec<(String, String, String)> {
