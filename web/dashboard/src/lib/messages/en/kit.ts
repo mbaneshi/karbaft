@@ -45,5 +45,16 @@ export const KIT = {
 	// Unread: nobody has read these three yet.
 	screenNewer: 'This page was made with a newer version',
 	screenReload: 'Load again',
+	unknownColumns: (names: string) => `This list asks for a column this kind of record does not have: ${names}`,
+	/** Some parts of a page were refused (403); no part is named. */
+	searchNames: 'Searches names only.',
+	searchAll: 'Searches all text.',
+	searchAndQ: 'This list has both a fixed search and a search field.',
+	cannotFilter: (field: string) => `The list cannot be filtered by: ${field}`,
+	allChoices: 'All',
+	noneOfChoice: 'Nothing with this choice',
+	partsHidden: 'Some parts are not shown with your access.',
+	noAccess: 'No access',
+	noAccessText: 'This page is only for people who have permission.',
 	screenNotShown: (name: string) => `This page could not be shown (${name})`
 };

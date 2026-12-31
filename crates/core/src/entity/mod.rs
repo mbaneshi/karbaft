@@ -3,10 +3,12 @@
 
 mod agent_read;
 pub mod commands;
+mod only;
 pub mod partial;
 
 pub use agent_read::MAX_FIND;
 pub use commands::crud_commands;
+pub use only::Only;
 
 use crate::command::{CommandError, FieldErrors};
 use crate::ctx::Ctx;
@@ -856,6 +858,20 @@ impl EntityStore {
         limit: u32,
         order: ListOrder,
     ) -> anyhow::Result<Value> {
+        self.list_only(def, q, None, after, limit, order).await
+    }
+
+    /// Like `list_ordered`, narrowed to the rows `only` names (made by the
+    /// same `def`), inside the one query, so paging counts only those.
+    pub async fn list_only(
+        &self,
+        def: &EntityDef,
+        q: Option<&str>,
+        only: Option<&Only>,
+        after: Option<&str>,
+        limit: u32,
+        order: ListOrder,
+    ) -> anyhow::Result<Value> {
         let limit = limit.clamp(1, 200);
         let pattern = q
             .map(search_key)
@@ -884,18 +900,35 @@ impl EntityStore {
                 }
             }
         };
+        // ?5 is the field's default, ?6 onwards the values asked for.
+        let narrowed = only.map_or_else(String::new, |o| {
+            let marks: Vec<String> = (0..o.values.len()).map(|i| format!("?{}", i + 6)).collect();
+            format!(
+                "AND COALESCE(json_extract(data, '$.\"{}\"'), ?5) IN ({})",
+                o.field,
+                marks.join(",")
+            )
+        });
         let sql = format!(
             "SELECT id, version, data, updated_at FROM {} WHERE (?1 IS NULL OR search_key LIKE ?1 ESCAPE '\\')
-             AND {keyset} ORDER BY {sort} LIMIT ?4",
+             {narrowed} AND {keyset} ORDER BY {sort} LIMIT ?4",
             def.table
         );
-        let mut rows: Vec<(String, i64, String, String)> = sqlx::query_as(AssertSqlSafe(sql))
+        let mut query = sqlx::query_as(AssertSqlSafe(sql))
             .bind(pattern)
             .bind(cursor_at)
             .bind(cursor_id)
-            .bind(i64::from(limit) + 1)
-            .fetch_all(&self.pool)
-            .await?;
+            .bind(i64::from(limit) + 1);
+        if let Some(o) = only {
+            for value in std::iter::once(&o.default).chain(&o.values) {
+                // SQLite reads a stored true/false as 1/0.
+                query = match value {
+                    Value::Bool(b) => query.bind(i64::from(*b)),
+                    other => query.bind(other.as_str()),
+                };
+            }
+        }
+        let mut rows: Vec<(String, i64, String, String)> = query.fetch_all(&self.pool).await?;
         let next = if rows.len() > limit as usize {
             rows.truncate(limit as usize);
             rows.last().map(|r| match order {

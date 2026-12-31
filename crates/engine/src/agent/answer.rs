@@ -172,9 +172,16 @@ impl Answer {
         let views: Vec<Value> = offers
             .iter()
             .map(|(d, o)| {
+                let mut props = d.schema.clone();
+                if let Some(all) = props["properties"].as_object_mut() {
+                    all.retain(|k, _| !closed(&d.type_).contains(&k.as_str()));
+                }
+                if let Some(order) = props["x-order"].as_array_mut() {
+                    order.retain(|k| !closed(&d.type_).iter().any(|c| k == c));
+                }
                 let variants: Vec<&str> = d.variants.iter().map(|v| v.id.as_str()).collect();
                 json!({"type": d.type_, "label": d.label, "description": d.description,
-                       "props": d.schema, "variants": variants,
+                       "props": props, "variants": variants,
                        "holds_views": d.accepts == ViewAccepts::Views,
                        "reads": d.reads, "facts": o.facts})
             })
@@ -296,6 +303,13 @@ impl Answer {
         }
         // A filter the caller gave values for is set to one of them.
         for (path, n) in tree.walk() {
+            for key in closed(&n.type_) {
+                if n.props.get(key).is_some() {
+                    let at: String = path.iter().map(|i| format!("/children/{i}")).collect();
+                    let at = format!("/view{at}/props/{key}");
+                    errors.insert(at, "view.field".into(), "view.field".into());
+                }
+            }
             let Some(bind) = &n.bind else { continue };
             let from = bind["from"].as_str().unwrap_or_default();
             let filters = view::read(from).map(|r| r.filters);
@@ -320,11 +334,31 @@ impl Answer {
     }
 }
 
+/// Props a screen document may set and the assistant may not: it is not told
+/// of them and an answer that sets one is refused, until they are opened.
+fn closed(view: &str) -> &'static [&'static str] {
+    match view {
+        "data-table" => &[
+            "columns",
+            "emptyTitle",
+            "emptyText",
+            "emptyIcon",
+            "offText",
+            "search",
+            "filter",
+        ],
+        _ => &[],
+    }
+}
+
 /// A stored tree, if it still passes today's check: an old answer never
 /// draws something that was not checked against the catalogue as it is now.
 pub(super) fn still_valid(raw: &str) -> Option<Value> {
     let tree: Node = serde_json::from_str(raw).ok()?;
-    let passes = view::check_view(&tree, Writer::Assistant).is_empty();
+    let open = tree
+        .walk()
+        .all(|(_, n)| closed(&n.type_).iter().all(|k| n.props.get(k).is_none()));
+    let passes = open && view::check_view(&tree, Writer::Assistant).is_empty();
     passes.then(|| serde_json::to_value(tree).expect("a node serializes"))
 }
 
