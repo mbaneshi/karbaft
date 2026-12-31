@@ -364,7 +364,11 @@ mod tests {
             .collect();
         assert!(missing.is_empty(), "no Portuguese line for {missing:?}");
         for key in keys.keys() {
-            assert_eq!(marks(t(Lang::Pt, key)), marks(t(Lang::En, key)), "{key}");
+            assert_eq!(
+                marks(t(Lang::Pt, key, |_, _| None)),
+                marks(t(Lang::En, key, |_, _| None)),
+                "{key}"
+            );
         }
     }
 

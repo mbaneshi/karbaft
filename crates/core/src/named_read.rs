@@ -21,6 +21,7 @@ use crate::command::CommandError;
 use crate::entity::EntityDef;
 use crate::manifest::Manifest;
 use crate::module_db::{Answers, Own, Read};
+use crate::side_table::SideTable;
 use anyhow::{Context, anyhow, bail, ensure};
 use serde_json::{Map, Value};
 use std::collections::HashMap;
@@ -154,13 +155,26 @@ pub struct ScreenRead {
     pub filters: Fields,
 }
 
-type Answering = dyn Fn(&str, bool) -> bool + Send + Sync;
+pub(crate) type Answering = dyn Fn(&str, bool) -> bool + Send + Sync;
+
+/// The kernel's own reads, `kernel.<name>`: a closed list this file does not
+/// know.
+#[async_trait::async_trait]
+pub(crate) trait OwnReads: Send + Sync {
+    fn has(&self, name: &str) -> bool;
+    async fn answer(
+        &self,
+        read: &mut Read,
+        name: &str,
+        on: &Answering,
+    ) -> Result<Value, CommandError>;
+}
 
 /// What one module brings: its manifest, its reads and what is its own.
 pub(crate) type Brought<'a> = (
     &'a Manifest,
     Vec<NamedRead>,
-    (Vec<EntityDef>, Vec<&'static str>),
+    (Vec<EntityDef>, Vec<SideTable>),
 );
 
 /// Every named read of the build and who asks it.
@@ -171,6 +185,7 @@ pub struct Reads {
     asks: HashMap<(String, String), bool>,
     own: HashMap<String, Own>,
     on: Box<Answering>,
+    kernel: Box<dyn OwnReads>,
 }
 
 impl Reads {
@@ -178,6 +193,7 @@ impl Reads {
     /// An error stops the start.
     pub(crate) fn new<'a>(
         modules: impl Iterator<Item = Brought<'a>>,
+        kernel: Box<dyn OwnReads>,
         on: impl Fn(&str, bool) -> bool + Send + Sync + 'static,
     ) -> anyhow::Result<Arc<Reads>> {
         let (mut all, mut asks, mut own) = (HashMap::new(), HashMap::new(), HashMap::new());
@@ -209,11 +225,20 @@ impl Reads {
         }
         for (asker, name) in asks.keys() {
             let absent = name.split_once('.').is_some_and(|n| !own.contains_key(n.0));
-            let known = absent || all.contains_key(name.as_str());
+            let known = match name.starts_with("kernel.") {
+                true => kernel.has(name),
+                false => absent || all.contains_key(name.as_str()),
+            };
             ensure!(known, "module {asker} asks {name}: no such read");
         }
         let on = Box::new(on);
-        Ok(Arc::new(Reads { all, asks, own, on }))
+        Ok(Arc::new(Reads {
+            all,
+            asks,
+            own,
+            on,
+            kernel,
+        }))
     }
 
     pub(crate) fn own(&self, module: &str) -> Own {
@@ -274,6 +299,10 @@ impl Answers for Reads {
         let Some(shown) = self.asks.get(&(asker.to_owned(), name.to_owned())) else {
             return Err(anyhow!("module {asker} does not say that it asks {name}").into());
         };
+        if name.starts_with("kernel.") {
+            let on = self.on.as_ref();
+            return self.kernel.answer(read, name, on).await.map(Some);
+        }
         let found = self.all.get(name);
         let Some((owner, r)) = found.filter(|(owner, _)| (self.on)(owner, *shown)) else {
             return Ok(None);

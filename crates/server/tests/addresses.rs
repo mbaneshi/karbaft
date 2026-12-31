@@ -165,10 +165,14 @@ async fn visitors_writing_on_a_get_and_leaving_the_site_are_listed() {
         })
         .collect();
     assert_eq!(customers, [] as [(&str, &str); 0]);
-    // Anyone's addresses are the pages, which `h0_safety` lists one by one.
+    // Anyone's addresses are the pages, which `h0_safety` lists one by one,
+    // and these texts of the shared program for the public side.
     let anyone = all.iter().filter(|(_, a)| a.who == Who::Anyone);
-    assert!(anyone.clone().all(|(_, a)| a.page.is_some()));
-    assert_eq!(anyone.count(), t.state.modules.public_pages().len());
+    let (pages, texts): (Vec<_>, Vec<_>) = anyone.partition(|(_, a)| a.page.is_some());
+    assert_eq!(pages.len(), t.state.modules.public_pages().len());
+    let texts: Vec<_> = texts.iter().map(|(owner, a)| (*owner, a.path)).collect();
+    let ours = ["/robots.txt", "/rss.xml", "/sitemap.xml"];
+    assert_eq!(texts, ours.map(|path| ("public", path)));
     let writes: Vec<(&str, &[&str])> = all
         .iter()
         .filter(|(_, a)| !a.writes_on_get().is_empty())
@@ -987,6 +991,149 @@ async fn a_page_leads_on_only_within_its_own_site() {
             "{elsewhere}"
         );
     }
+}
+
+/// Gives a file or a text, by the last part of its path: `.0` is the path,
+/// `.1` who may call.
+struct Hands(&'static str, Who);
+
+#[async_trait]
+impl Address for Hands {
+    fn path(&self) -> &'static str {
+        self.0
+    }
+    fn who(&self) -> Who {
+        self.1
+    }
+    async fn answer(&self, req: karb_core::sdk::Request) -> Result<Answer, Refuse> {
+        let file = |name: &str, content_type: &str| Answer::File {
+            name: name.into(),
+            content_type: content_type.into(),
+            bytes: b"<b>1</b>".to_vec(),
+        };
+        let text = |content_type| Answer::Text {
+            content_type,
+            body: "سلام".into(),
+            keep: (req.param("as") == "kept").then_some(300),
+        };
+        Ok(match req.param("as") {
+            "csv" => file("گزارش.csv", "text/csv"),
+            "page" => file("../a\"\r\nx: y.html", "Text/HTML; charset=utf-8"),
+            "plain" | "kept" => text("text/plain"),
+            "map" => text("application/xml"),
+            "feed" => text("application/rss+xml"),
+            _ => text("text/html"),
+        })
+    }
+}
+
+struct HandsOut;
+
+impl Module for HandsOut {
+    fn manifest(&self) -> &'static str {
+        "id = \"hands\"\nversion = \"0.1.0\"\nlabel = \"x\"\nkernel = \">=0.1\"\n"
+    }
+    fn register(&self, m: &mut ModuleBuilder) {
+        m.address(Hands("/v1/hands/{as}", Who::Person(&["*:*"])));
+        m.address(Hands("/hands/{as}", Who::Visitor("hands:see")));
+        m.address(Hands("/open-hands/{as}", Who::Anyone));
+    }
+}
+
+#[tokio::test]
+async fn a_file_is_a_download_and_a_text_is_of_a_known_type() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut all = modules();
+    all.push(Box::new(HandsOut));
+    let (app, state) = build_app_with(Config::minimal(dir.path()), all, Default::default())
+        .await
+        .unwrap();
+    let t = T {
+        app,
+        state,
+        _dir: dir,
+    };
+    let (status, _, _) = call(&t, Method::GET, "/v1/hands/csv", "").await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+    let admin = signed_in(&t, "admin").await;
+    for (asked, sent_as, holds) in [
+        ("csv", "text/csv", "<b>1</b>"),
+        // Never handed to the browser as a page of the site.
+        ("page", "application/octet-stream", "<b>1</b>"),
+        ("plain", "text/plain; charset=utf-8", "سلام"),
+        ("map", "application/xml; charset=utf-8", "سلام"),
+        ("feed", "application/rss+xml; charset=utf-8", "سلام"),
+    ] {
+        for (uri, cookie, person) in [
+            (format!("/v1/hands/{asked}"), admin.as_str(), true),
+            (format!("/hands/{asked}"), "", false),
+            (format!("/open-hands/{asked}"), "", false),
+        ] {
+            let (status, headers, body) = call(&t, Method::GET, &uri, cookie).await;
+            assert_eq!(status, StatusCode::OK, "{uri}: {body}");
+            assert_eq!(body, holds, "{uri}");
+            assert_eq!(headers[header::CONTENT_TYPE], sent_as, "{uri}");
+            assert_eq!(headers[header::X_CONTENT_TYPE_OPTIONS], "nosniff", "{uri}");
+            assert_eq!(
+                headers[header::CONTENT_SECURITY_POLICY],
+                "default-src 'none'; sandbox",
+                "{uri}"
+            );
+            let kept = headers.get(header::CACHE_CONTROL);
+            assert_eq!(kept.is_some_and(|v| v == "no-store"), person, "{uri}");
+            let named = headers.get(header::CONTENT_DISPOSITION);
+            let named = named.map(|v| v.to_str().unwrap());
+            match asked {
+                "csv" => assert_eq!(
+                    named,
+                    Some(
+                        "attachment; filename=\"_____.csv\"; \
+                         filename*=UTF-8''%DA%AF%D8%B2%D8%A7%D8%B1%D8%B4.csv"
+                    )
+                ),
+                "page" => {
+                    assert!(named.unwrap().starts_with("attachment; "), "{named:?}");
+                    assert!(!named.unwrap().contains(".."), "{named:?}");
+                    assert!(!headers.contains_key("x"), "{uri}");
+                }
+                _ => assert_eq!(named, None, "{uri}"),
+            }
+        }
+    }
+    let (status, _, body) = call(&t, Method::GET, "/hands/other", "").await;
+    assert_eq!(status, StatusCode::INTERNAL_SERVER_ERROR);
+    assert!(!body.contains("سلام"), "{body}");
+
+    // A text a reader may keep: the kernel makes its tag and says "unchanged".
+    let asked = async |uri: &str, held: Option<&str>| {
+        let mut req = Request::get(uri).header(header::COOKIE, admin.as_str());
+        if let Some(held) = held {
+            req = req.header(header::IF_NONE_MATCH, held);
+        }
+        let res = t.app.clone().oneshot(req.body(Body::empty()).unwrap());
+        let res = res.await.unwrap();
+        let (status, headers) = (res.status(), res.headers().clone());
+        let body = res.into_body().collect().await.unwrap().to_bytes();
+        (status, headers, String::from_utf8_lossy(&body).into_owned())
+    };
+    let (status, headers, body) = asked("/open-hands/kept", None).await;
+    assert_eq!((status, body.as_str()), (StatusCode::OK, "سلام"));
+    assert_eq!(headers[header::CACHE_CONTROL], "public, max-age=300");
+    let tag = headers[header::ETAG].to_str().unwrap().to_owned();
+    for (held, want) in [
+        (tag.clone(), StatusCode::NOT_MODIFIED),
+        (format!("\"x\", W/{tag}"), StatusCode::NOT_MODIFIED),
+        ("\"x\"".to_owned(), StatusCode::OK),
+    ] {
+        let (status, headers, body) = asked("/open-hands/kept", Some(&held)).await;
+        assert_eq!(status, want, "{held}");
+        assert_eq!(body.is_empty(), want == StatusCode::NOT_MODIFIED, "{held}");
+        assert_eq!(headers[header::ETAG], tag.as_str(), "{held}");
+    }
+    // Never a person's.
+    let (status, _, body) = asked("/v1/hands/kept", None).await;
+    assert_eq!(status, StatusCode::INTERNAL_SERVER_ERROR);
+    assert!(!body.contains("سلام"), "{body}");
 }
 
 /// PUT and DELETE write, ask for the same origin, and a PUT reads its body.

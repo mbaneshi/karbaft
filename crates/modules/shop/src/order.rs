@@ -28,9 +28,9 @@ use crate::attributes::fold;
 use crate::cart::{self, Problem};
 use karb_core::sdk::to_db;
 use karb_core::sdk::{
-    ActorKind, CommandError, Ctx, Currency, Entity, FieldErrors, Lang, Money, SqliteConnection,
-    Value, anyhow, base_lang_in, country_in, currency_in, display_money, jalali, json, mobile_in,
-    notify, sqlx,
+    ActorKind, Column, CommandError, Ctx, Currency, Entity, FieldErrors, Lang, Money, SideTable,
+    SqliteConnection, Value, anyhow, base_lang_in, country_in, currency_in, display_money, jalali,
+    json, mobile_in, notify, sqlx,
 };
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -759,6 +759,14 @@ pub struct ShopSettings {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[schemars(range(min = 30, max = 3650), extend("x-label" = "پاک کردن مشخصات خریدار پس از (روز)"))]
     pub blank_after_days: Option<u32>,
+}
+
+/// The claims already written into their order's history, one row each. The
+/// table is made by [`SETUP`], as before; this says what it holds.
+pub(crate) fn claim_noted() -> SideTable {
+    SideTable::new("shop_claim_noted")
+        .key("claim", Column::Id)
+        .kept_for_ever("an id only: says a claim's line is in the history")
 }
 
 /// Sixteen digits that are not all zeros and whose check digit holds, as on
