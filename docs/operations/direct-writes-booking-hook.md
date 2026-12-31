@@ -78,7 +78,52 @@ The other columns, asked the same:
 
 **One more of mine, repaired:** since `9dba630ff` the hourly pass stopped when a stored booking held `null` and had a record of a job. The old `DELETE` took such a record away; so does this again, with a test that was red.
 
-What one odd booking does to the hourly pass is a change of its own: `claude/appt-pass-1`, on top of this branch.
+What one odd booking does to the hourly pass is a change of its own, below: `claude/appt-pass-1`, on top of the hook's branch.
+
+## One booking must not stop the hourly pass
+
+**How it was,** in the program before the hooks moved (`92e94a3be`) and after it (`02b6ec598`), the same in both: five bookings to remind, one of them stored oddly by hand, an import or an old version.
+
+| What the one holds | Before: reminders | Before: holds that lapse | Now |
+|---|---|---|---|
+| a room that is empty, spaced or 300 bytes | all go | all lapse | the same |
+| switches that don't parse | the others go; it asks for none | all lapse | the same |
+| a mobile stored as a number | the others go | **the pass stops** | the others go on |
+| a mobile this site doesn't take, or one from abroad after the second language is off again | **the pass stops** | **stops** | the others go on |
+| a start or an end that is no moment, an end before the start | **stops** | **stops** | the others go on |
+| no name, or an empty one | **stops** | **stops** | the others go on |
+| a buffer out of range | **stops** | **stops** | the others go on |
+| a time that is another's | **stops** | all lapse | the others go on |
+| data that is `null`, a number, a list | never looked at | the same | the same |
+| data that is no JSON | the database refuses to store it | | |
+
+"Stops" meant: nobody was reminded, every hour again, as long as the row was there.
+
+**Now.** What is left out: that one booking, whole. Its message, its stamp, its cells, its jobs and its events go back together; the holds, the reminders, the records to forget and the jobs to make go the same way. The log names its id, the step and the reason: fields and codes, or the error's words with every quoted value and every long number cut out. The answer of `appointment.run_due` has a new field `skipped`, a number, only when it isn't zero. A booking just left out gets no new job from the same pass: that job would fail as well.
+
+What still stops the pass, aloud: every error that isn't about what a row holds, the database's above all. Left out are only a refused record, words of our own (`slot.taken`) and a text that doesn't parse; anything unknown stops. My first form left out every error; `kernel_invariants` caught it, by a failing event log that was taken for an odd booking. The low-slots alert goes by the same rule, and has its own five-minute job.
+
+**How,** by F's law of 31 December 10:08:
+
+- Each booking in a write of its own.
+- An odd one takes nobody's place: for those left out the list is read again and as many more are looked at. Tried with 510 odd bookings and 110 odd holds, more than a pass has places for, all before the good ones.
+- All of them odd: the job has failed. So a site whose only due booking is an odd one sees `appointments.due` fail every hour until somebody repairs the row. That is what the law asks.
+
+**What it costs.** Alternating order, three runs of the new and two of the old, release build, ms, before (`b02a928ad`) -> after:
+
+| | 600 bookings | 6,000 bookings |
+|---|---|---|
+| the first pass | 193 to 231 -> 414 to 582 | 2,010 to 2,054 -> 4,797 to 4,997 |
+| the median of 30 hours | 87 -> 165 to 182 | 750 -> 1,412 to 1,680 |
+| **the longest wait of another command** | 24 to 25 -> **1** | 77 to 81 -> **3** |
+
+The pass itself takes twice as long, because it opens a write for every booking, also for the thousands whose job is there already. Nobody waits for the pass, and nobody waits because of it any more. An event `booking_jobs.synced` now stands for each booking that was given or freed of a job, where there was one for a hundred.
+
+A form between the two (writes of 100, taken apart only when one fails) was tried: the pass as fast as before, the longest wait 34 to 37 ms. It stands in `d9b833e22`, if the time should ever matter.
+
+By use against `b02a928ad`: `booking`, `booking-holds`, `booking-pass`, `booking-grid` (m1's): 30,641 lines, 0 differ. `booking-hours-pass` differs, and only where the pass runs at the same time as 120 changes: twice a reminder went out one pass earlier, because a change now gets its turn in the middle of the pass. All in all the same 4,986 messages to the same numbers, the same 915 reminders and 469 lapsed holds.
+
+Tests: `tests/pass_goes_on.rs`, fourteen odd bookings, each among four good ones, as reminders and as holds: everybody else once, also after the next pass, and nothing half of the odd one. A failing event log, outbox, grid and job table each stop the pass and leave nothing.
 
 What follows is the page as it stood before the code: what was missing, and why.
 

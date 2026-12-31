@@ -24,13 +24,14 @@ use karb_core::sdk::{
 };
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeSet;
 
 /// Rows handled per run; the rest wait for the next run.
 const BATCH: u32 = 500;
 /// Bookings the hourly pass checks for a missing job per run, nearest first.
 const BACKFILL: u32 = 5_000;
-/// How many of them one write looks at.
-const AT_ONCE: usize = 100;
+/// How many more are looked at, at least, when some were left out.
+const AT_LEAST: usize = 100;
 
 /// One row per local day on which the "slots running short" alert went out,
 /// so it goes out once a day, not every five minutes.
@@ -60,6 +61,14 @@ pub struct RunDueOut {
     pub reminded: u32,
     /// "Slots running short" owner alerts queued by this run (0 or 1).
     pub slot_alerts: u32,
+    /// Bookings this run could not write and left as they are; the log says
+    /// which and why. Absent when there are none.
+    #[serde(default, skip_serializing_if = "none")]
+    pub skipped: u32,
+}
+
+fn none(n: &u32) -> bool {
+    *n == 0
 }
 
 pub struct RunDue {
@@ -80,92 +89,242 @@ impl Command for RunDue {
     type Output = RunDueOut;
 
     async fn execute(&self, ctx: &Ctx, _input: RunDueInput) -> Result<RunDueOut, CommandError> {
-        let now = ctx.clock.now();
-        let now_db = db_time(now);
-
-        // Who has to be looked at is read before the write is opened, so that
-        // nobody else waits for it. By then a booking may have changed: each
-        // is read again inside the write and checked again. What became due in
-        // between is for the next pass.
-        let mut read = self.db.read().await?;
-        let over = Find::all()
-            .eq("status", "held")
-            .le("hold_expires_at", now_db.as_str())
-            .order_by("id")
-            .limit(BATCH);
-        let over = read.records().find("booking", &over).await?;
-        // On a date that is tomorrow somewhere near UTC.
-        let day = |n| (now.date_naive() + Duration::days(n)).to_string();
-        let near = to_remind(&mut read, &now_db, [day(0), day(2)], BATCH).await?;
-        let wanting = wants_a_job(&mut read, &now_db, BACKFILL).await?;
-        let stale = to_forget(&mut read, &now_db, BACKFILL).await?;
-        drop(read);
-
-        let mut tx = self.db.write(Self::NAME).await?;
+        let mut tally = Tally::default();
         // 1. Lapsed holds → expired (the update hook frees the cells).
-        let mut expired = 0;
-        for id in over.iter().filter_map(|row| row["id"].as_str()) {
-            if let Some((data, version)) = load(&mut tx, id).await?
-                && lapsed(&data, &now_db)
-            {
-                expire_one(&mut tx, ctx, id, data, version).await?;
-                expired += 1;
-            }
-        }
+        let expired = self.each(ctx, Step::Expire, BATCH, &mut tally).await?;
         // 2. Reminders, each checked in its location's own timezone.
-        let mut reminded = 0;
-        for id in &near {
-            if let Some((data, version)) = load(&mut tx, id).await?
-                && remind_one(&mut tx, ctx, now, id, data, version).await?
-            {
-                reminded += 1;
+        let reminded = self.each(ctx, Step::Remind, BATCH, &mut tally).await?;
+        // Kept here as well: the alert goes out at most once a local day. It
+        // has a job of its own, which fails aloud when it can't be made.
+        let mut tx = self.db.write(Self::NAME).await?;
+        let slot_alerts = match low_slots(&mut tx, ctx, ctx.clock.now()).await {
+            Ok(sent) => {
+                tx.commit().await?;
+                sent
             }
-        }
-        // Kept here as well: the alert goes out at most once a local day.
-        let slot_alerts = low_slots(&mut tx, ctx, now).await?;
-        tx.commit().await?;
-
-        // 3. The records of jobs that no booking wants any more. In small
-        // writes, as the backfill below.
-        for some in stale.chunks(AT_ONCE) {
-            let mut tx = self.db.write(Self::NAME).await?;
-            let mut forgot = false;
-            for key in some {
-                forgot |= schedule::forget(&mut tx, key, &now_db).await?;
+            Err(e) if !of_the_row(&e) => return Err(e),
+            Err(e) => {
+                drop(tx);
+                tracing::warn!(reason = %reason(&e), "the low-slots alert was left out of the pass");
+                0
             }
-            if forgot {
-                synced(&mut tx, ctx).await?;
-            }
-            tx.commit().await?;
-        }
-
+        };
+        // 3. The records of jobs that no booking wants any more.
+        self.each(ctx, Step::Forget, BACKFILL, &mut tally).await?;
         // 4. Backfill: every booking that still wants a job gets one, at
         // whatever hour this pass runs (a reminder is sent by its own job at
-        // its own time). In small writes: there may be thousands to look at,
-        // and somebody who books meanwhile gets their turn in between.
-        for some in wanting.chunks(AT_ONCE) {
-            let mut tx = self.db.write(Self::NAME).await?;
-            let mut scheduled = false;
-            for id in some {
-                if let Some((data, _)) = load(&mut tx, id).await?
-                    && still_wants_a_job(&data, &now_db)
-                {
-                    scheduled |= schedule::sync(&mut tx.hook(ctx, "booking")?, id, &data, now)
-                        .await
-                        .map_err(other)?;
-                }
-            }
-            if scheduled {
-                synced(&mut tx, ctx).await?;
-            }
-            tx.commit().await?;
+        // its own time).
+        self.each(ctx, Step::Schedule, BACKFILL, &mut tally).await?;
+
+        let skipped = tally.skipped.len();
+        if skipped > 0 && tally.went == 0 {
+            // Not one of them went: that is no odd booking, the job failed.
+            return Err(other(anyhow::anyhow!(
+                "none of the bookings of this pass could be written; left out: {skipped}"
+            )));
         }
         Ok(RunDueOut {
             expired,
             reminded,
             slot_alerts,
+            skipped: u32::try_from(skipped).unwrap_or(u32::MAX),
         })
     }
+}
+
+/// What the pass does with one booking.
+#[derive(Debug, Clone, Copy)]
+enum Step {
+    Expire,
+    Remind,
+    /// Of a job record's key, not of a booking's id.
+    Forget,
+    Schedule,
+}
+
+/// How a pass went.
+#[derive(Default)]
+struct Tally {
+    /// The bookings that could be looked at and written.
+    went: usize,
+    /// The ids of those left out.
+    skipped: BTreeSet<String>,
+}
+
+impl RunDue {
+    /// Does `step` with every booking that may need it, at most `limit`; how
+    /// many it did something with. Each in a write of its own: there may be
+    /// thousands, and somebody who books meanwhile gets their turn in between.
+    ///
+    /// One that fails is left out, its own writes with it, said in the log and
+    /// put into `tally`; the others go on. It takes nobody's place: for those
+    /// left out as many more are looked at, however many odd ones stand first.
+    /// An error that isn't the booking's ([`of_the_row`]) stops the pass.
+    async fn each(
+        &self,
+        ctx: &Ctx,
+        step: Step,
+        limit: u32,
+        tally: &mut Tally,
+    ) -> Result<u32, CommandError> {
+        let mut seen: BTreeSet<String> = BTreeSet::new();
+        let mut places = limit as usize;
+        let mut done = 0;
+        while places > 0 {
+            let known = u32::try_from(seen.len()).unwrap_or(u32::MAX);
+            let mut ids = self
+                .candidates(ctx, step, limit.saturating_add(known))
+                .await?;
+            // One just left out gets no new job: that would do the same, and fail.
+            ids.retain(|id| !seen.contains(id) && !tally.skipped.contains(booking_of(id)));
+            ids.truncate(places);
+            places = 0;
+            for id in ids {
+                match self.alone(ctx, step, &id).await? {
+                    Ok(did) => {
+                        done += u32::from(did);
+                        tally.went += 1;
+                    }
+                    Err(e) => {
+                        let booking = booking_of(&id);
+                        tracing::warn!(%booking, ?step, reason = %reason(&e), "left out of the hourly pass");
+                        tally.skipped.insert(booking.to_owned());
+                        // A few at a time: the list is read again for them.
+                        places = AT_LEAST;
+                    }
+                }
+                seen.insert(id);
+            }
+        }
+        Ok(done)
+    }
+
+    /// Who may need `step`: read before a write is opened, so that nobody
+    /// waits for it. By then a booking may have changed, so each is read and
+    /// checked again in its write.
+    async fn candidates(
+        &self,
+        ctx: &Ctx,
+        step: Step,
+        limit: u32,
+    ) -> Result<Vec<String>, CommandError> {
+        let now = ctx.clock.now();
+        let now_db = db_time(now);
+        let mut read = self.db.read().await?;
+        match step {
+            Step::Expire => {
+                let over = Find::all()
+                    .eq("status", "held")
+                    .le("hold_expires_at", now_db.as_str())
+                    .order_by("id")
+                    .limit(limit);
+                let over = read.records().find("booking", &over).await?;
+                let id = |row: &Value| row["id"].as_str().map(str::to_owned);
+                Ok(over.iter().filter_map(id).collect())
+            }
+            Step::Remind => {
+                // On a date that is tomorrow somewhere near UTC.
+                let day = |n| (now.date_naive() + Duration::days(n)).to_string();
+                to_remind(&mut read, &now_db, [day(0), day(2)], limit).await
+            }
+            Step::Forget => to_forget(&mut read, &now_db, limit).await,
+            Step::Schedule => wants_a_job(&mut read, &now_db, limit).await,
+        }
+    }
+
+    /// Does `step` with one booking in a write of its own. The inner error is
+    /// the booking's, and nothing of the write is kept then.
+    async fn alone(
+        &self,
+        ctx: &Ctx,
+        step: Step,
+        id: &str,
+    ) -> Result<Result<bool, CommandError>, CommandError> {
+        let mut tx = self.db.write(Self::NAME).await?;
+        let did = match one(&mut tx, ctx, step, id).await {
+            Ok(did) => did,
+            Err(e) if of_the_row(&e) => return Ok(Err(e)),
+            Err(e) => return Err(e),
+        };
+        if did && matches!(step, Step::Forget | Step::Schedule) {
+            synced(&mut tx, ctx).await?;
+        }
+        tx.commit().await?;
+        Ok(Ok(did))
+    }
+}
+
+/// The booking's id, of itself or of a job record's key (`hold:<id>`).
+fn booking_of(id: &str) -> &str {
+    id.rsplit(':').next().unwrap_or(id)
+}
+
+/// Does `step` with one booking, read again and checked again in this write;
+/// whether there was anything to do.
+async fn one(tx: &mut Tx, ctx: &Ctx, step: Step, id: &str) -> Result<bool, CommandError> {
+    let now = ctx.clock.now();
+    let now_db = db_time(now);
+    if let Step::Forget = step {
+        return schedule::forget(tx, id, &now_db).await;
+    }
+    let Some((data, version)) = load(tx, id).await? else {
+        return Ok(false);
+    };
+    match step {
+        Step::Expire if lapsed(&data, &now_db) => {
+            expire_one(tx, ctx, id, data, version).await?;
+            Ok(true)
+        }
+        Step::Remind => remind_one(tx, ctx, now, id, data, version).await,
+        Step::Schedule if still_wants_a_job(&data, &now_db) => {
+            let mut hook = tx.hook(ctx, "booking")?;
+            let synced = schedule::sync(&mut hook, id, &data, now).await;
+            synced.map_err(other)
+        }
+        _ => Ok(false),
+    }
+}
+
+/// Whether the error is about what a row holds: a record that is refused, or
+/// words of our own (`slot.taken`), or a text that doesn't parse. Any other,
+/// the database's above all, says nothing of the row, and must not pass for
+/// one odd booking.
+fn of_the_row(e: &CommandError) -> bool {
+    let e = match e {
+        CommandError::Invalid(_) => return true,
+        CommandError::Other(e) => e,
+        _ => return false,
+    };
+    // A hook's error comes wrapped.
+    if let Some(inner) = e.downcast_ref::<CommandError>() {
+        return of_the_row(inner);
+    }
+    // Words alone: a remark of ours put before the database's error is not.
+    let words = e.chain().count() == 1 && (e.is::<String>() || e.is::<&'static str>());
+    words || e.is::<serde_json::Error>() || e.is::<chrono::ParseError>()
+}
+
+/// Why a booking failed, for the log: fields and codes of a refused record,
+/// else the error's words without what a person may have written. A message
+/// may quote a value: from the first quotation mark to the last all goes, and
+/// so does every word with more than three digits.
+fn reason(e: &CommandError) -> String {
+    let words = match e {
+        CommandError::Invalid(errors) => {
+            let of = |(field, code): (&String, &String)| format!("{field} {code}");
+            return errors.codes.iter().map(of).collect::<Vec<_>>().join(", ");
+        }
+        CommandError::Other(e) => e.to_string(),
+        e => e.code().to_owned(),
+    };
+    let mark = |c| c == '"' || c == '`';
+    let words = match (words.find(mark), words.rfind(mark)) {
+        (Some(first), Some(last)) => format!("{}…{}", &words[..first], &words[last + 1..]),
+        _ => words,
+    };
+    let number = |w: &str| w.chars().filter(|c| c.is_numeric()).count() > 3;
+    let plain = words.split(' ').map(|w| if number(w) { "…" } else { w });
+    plain.collect::<Vec<_>>().join(" ")
 }
 
 /// Logs that the bookings' own jobs were brought in line.
@@ -473,4 +632,49 @@ async fn low_slots(tx: &mut Tx, ctx: &Ctx, now: DateTime<Utc>) -> Result<u32, Co
     )
     .await?;
     Ok(1)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_log_says_why_and_nothing_a_person_wrote() {
+        let words = |s: &str| reason(&other(anyhow::anyhow!(s.to_owned())));
+        assert_eq!(words("slot.taken"), "slot.taken");
+        assert_eq!(
+            words("invalid type: string \"مریم \\\"م\\\" الف\", expected u32 at line 1"),
+            "invalid type: string …, expected u32 at line 1"
+        );
+        assert_eq!(
+            words("invalid type: integer `912`, expected a string"),
+            "invalid type: integer …, expected a string"
+        );
+        assert_eq!(words("to 09121234567 or ۰۹۱۲۱۲۳ now"), "to … or … now");
+        let mut refused = karb_core::sdk::FieldErrors::default();
+        let message = "912 is not of type \"string\"".to_owned();
+        refused.insert("/data/mobile".into(), "type".into(), message);
+        assert_eq!(reason(&CommandError::Invalid(refused)), "/data/mobile type");
+    }
+
+    #[test]
+    fn only_a_rows_own_error_is_left_out() {
+        let taken = || other(anyhow::anyhow!("slot.taken"));
+        let unread = serde_json::from_str::<u8>("x").unwrap_err();
+        let late = "x".parse::<DateTime<Utc>>().unwrap_err();
+        let refused = CommandError::Invalid(Default::default());
+        for e in [taken(), other(taken()), other(unread), other(late), refused] {
+            assert!(of_the_row(&e), "{e:?}");
+        }
+        let disk = || other(std::io::Error::other("disk"));
+        let said = anyhow::Error::from(std::io::Error::other("disk")).context("the event");
+        for e in [
+            disk(),
+            other(disk()),
+            other(said),
+            CommandError::EntityNotFound,
+        ] {
+            assert!(!of_the_row(&e), "{e:?}");
+        }
+    }
 }
