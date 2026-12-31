@@ -76,3 +76,33 @@ test('the page’s head asks for its font without waiting for the program', asyn
 	await page.waitForLoadState('load');
 	await expect.poll(() => asked).toContain('/admin/fonts/Vazirmatn.woff2');
 });
+
+/** The words file of a language, by the build's own list. */
+const wordsFile = (lang) => {
+	const holds = JSON.parse(readFileSync('.svelte-kit/chunks.json', 'utf8')) as Record<string, string[]>;
+	return Object.keys(holds).find((f) => holds[f].some((m) => m.endsWith(`virtual:words-${lang}`)));
+};
+const LOST = { en: ['The words of this page did not load.', 'Load again'], pt: ['As palavras desta página não carregaram.', 'Carregar de novo'] };
+
+for (const lang of ['en', 'pt'])
+	for (const [how, fail] of [
+		['refused', (r) => r.abort()],
+		['never answered', () => {}]
+	] as const)
+		test(`a page whose ${lang} words are ${how} stands, says so and offers to load again`, async ({ page, external }) => {
+			void external;
+			await page.addInitScript((l) => localStorage.setItem('karb.dashboard.lang', l), lang);
+			let lost = true;
+			await page.route(`**/${wordsFile(lang)}`, (r) => (lost ? fail(r) : r.fallback()));
+			await page.goto('/admin/end-users');
+			const line = page.getByRole('alert').filter({ hasText: LOST[lang][0] });
+			await expect(line).toBeVisible({ timeout: 20_000 });
+			await expect(page.locator('h1')).toBeVisible();
+			if (process.env.LOST_PICTURES) await page.waitForTimeout(1500);
+			if (process.env.LOST_PICTURES) await page.screenshot({ path: `${process.env.LOST_PICTURES}/${lang}-${how.split(' ')[0]}.png` });
+			lost = false;
+			await line.getByRole('button', { name: LOST[lang][1] }).click();
+			await expect(page.locator('html')).toHaveAttribute('dir', 'ltr');
+			await expect(page.locator('h1')).toHaveText(/^[\p{Script=Latin}\s-]+$/u);
+			await expect(line).toHaveCount(0);
+		});
