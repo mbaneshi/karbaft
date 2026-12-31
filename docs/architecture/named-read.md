@@ -56,10 +56,16 @@ show nothing. No such build exists. Blocks, sources and sitemaps begin a read th
 (`ModuleRegistry::read("work", pool)`), so the lines move with the row unchanged. Given: ids, yes/no and one number; nothing of a person.
 `work` does not `read` the two in its manifest: while one is off, its rule rests, neither making tasks nor closing them.
 
+## The third user: whom a conversation is with
+
+`channels` asks `crm.contact` for a contact's name, the first field about a person that a named read gives (`PERSONAL_FIELDS_GIVEN`); who may see it is
+unchanged, `channels:read`. `channels` does not `read` the crm in its manifest, so while the crm is off by hand a conversation shows no name.
+Before, it still did. `channels` keeps its dependency on the crm's code, because it also sends through it.
+
 ## The next users (a list, nothing begun)
 
-1. `proactive` asks `leads` for the unanswered requests, once it gets its `Db` from the builder (piece 3): lines of the server naming a module fall.
-2. `channels` asks `crm` for a contact's name and its "said stop", with `Tx::ask`: calls that take a connection fall by four. `MODULES_USING_CRM`
-   stays 3, because `channels` also sends through `crm`.
-3. `appointments`, then `leads`, ask `crm` "may this SMS go" (`check_sms`): 3 falls to 2 and 1 only when there is also a way to **send** that
-   does not name `crm`. Reads alone do not do it. Queries on another module's tables in modules are 0 already.
+1. `proactive` asks `leads` for the unanswered requests, once it is a module or gets its `Db` from the builder: only a module can ask.
+2. `appointments`, `leads` and `channels` ask `crm` "may this message go" (`check_sms`, the contact's "said stop"): `MODULES_USING_CRM` falls from 3 only when
+   there is also a way to **send** that does not name `crm`, and an ask inside a write (`Tx::ask`). Reads alone do not do it.
+3. What the server itself asks (`booking_facts.rs`, the contact in `api/brief.rs`, `home_links.rs`, `readiness.rs`) is no named read: the server is no
+   module and has no `asks`. Those leave through the brief's, the inbox's and the readiness doors that modules already have.

@@ -8,7 +8,8 @@ use crate::records::{Message, Thread};
 use crate::send::update;
 use karb_core::sdk::outbox::{Progress, progress};
 use karb_core::sdk::{
-    Autonomy, Command, CommandError, Ctx, Db, Entity, Find, Value, anyhow, async_trait, sqlx,
+    Autonomy, Command, CommandError, Ctx, Db, Entity, Find, Read, Value, anyhow, async_trait, json,
+    sqlx,
 };
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
@@ -95,11 +96,12 @@ fn stored_text(data: &Value, field: &str) -> Result<Option<String>, CommandError
 }
 
 /// The contact as the CRM answers it: `None` when it is gone, its name
-/// inside. The CRM may be off or not installed: no table, no contact.
-async fn contact(conn: &mut karb_core::sdk::SqliteConnection, id: &str) -> Option<Option<String>> {
-    karb_module_crm::direct::contact_name(conn, id)
-        .await
-        .unwrap_or(None)
+/// inside. No contact either while the CRM is off or not in this build.
+async fn contact(read: &mut Read, id: &str) -> Result<Option<Option<String>>, CommandError> {
+    let found = read.ask("crm.contact", json!({"id": id})).await?;
+    let contact = found.map_or(Value::Null, |mut f| f["contact"].take());
+    let name = contact["contact_name"].as_str().map(str::to_owned);
+    Ok((!contact.is_null()).then_some(name))
 }
 
 // ---- channels.threads ------------------------------------------------
@@ -159,7 +161,7 @@ impl Command for Threads {
                 .and_then(|t| t.contact_id)
                 && !names.contains_key(&c)
             {
-                let n = contact(read.conn(), &c).await.flatten();
+                let n = contact(&mut read, &c).await?.flatten();
                 names.insert(c, n);
             }
         }
@@ -279,7 +281,7 @@ impl Command for ThreadView {
         let contact = match t.contact_id.as_deref() {
             None => None,
             // A contact that is gone is null, not a dangling id.
-            Some(c) => contact(read.conn(), c).await.map(|name| ContactRef {
+            Some(c) => contact(&mut read, c).await?.map(|name| ContactRef {
                 id: c.to_owned(),
                 name,
             }),

@@ -254,3 +254,47 @@ async fn mark_read_clears_the_count_through_the_seal() {
     // A thread with no contact reads with a null contact.
     assert_eq!(thread(&s, t).await["contact"], Value::Null);
 }
+
+/// Whom a conversation is with, as the list and the conversation say it: a
+/// name, one stored as a number, a contact without one, and one that is gone.
+#[tokio::test]
+async fn a_name_no_name_and_a_gone_contact_are_told_apart() {
+    let s = site().await;
+    let c = contact(&s, PHONE).await;
+    let id = send(&s, &c, "sms", "سلام").await["thread_id"].clone();
+    let id = id.as_str().unwrap();
+    let said = async || {
+        let list = s.run("channels.threads", json!({})).await.unwrap();
+        let one = thread(&s, id).await["contact"].clone();
+        (list["items"][0]["contact_name"].clone(), one)
+    };
+    let of = |name: Value| (name.clone(), json!({"id": c, "name": name}));
+    assert_eq!(said().await, of(json!("مخاطب نمونه")));
+    for (sql, name) in [
+        ("json_set(data, '$.name', 12)", json!("12")),
+        ("json_remove(data, '$.name')", Value::Null),
+    ] {
+        let sql = format!("UPDATE crm_crm_contact SET data = {sql}");
+        let sql = sqlx::query(sqlx::AssertSqlSafe(sql));
+        sql.execute(s.pool()).await.unwrap();
+        assert_eq!(said().await, of(name));
+    }
+    let gone = sqlx::query("DELETE FROM crm_crm_contact");
+    gone.execute(s.pool()).await.unwrap();
+    assert_eq!(said().await, (Value::Null, Value::Null));
+}
+
+/// Its owner is off: the conversations stay, without a name.
+#[tokio::test]
+async fn while_the_crm_is_off_a_conversation_has_no_name() {
+    let s = site().await;
+    let c = contact(&s, PHONE).await;
+    let id = send(&s, &c, "sms", "سلام").await["thread_id"].clone();
+    s.set_enabled("crm", false).await;
+    let list = s.run("channels.threads", json!({})).await.unwrap();
+    assert_eq!(list["items"][0]["contact_name"], Value::Null);
+    assert_eq!(list["items"][0]["address_masked"], "+989…67");
+    let one = thread(&s, id.as_str().unwrap()).await;
+    assert_eq!(one["contact"], Value::Null);
+    assert_eq!(one["messages"][0]["body"], "سلام");
+}

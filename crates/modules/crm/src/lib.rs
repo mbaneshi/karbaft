@@ -1383,6 +1383,7 @@ impl Module for Crm {
         include_str!("../module.toml")
     }
     fn register(&self, m: &mut ModuleBuilder) {
+        reads::register(m);
         m.address(addresses::OfferPreview);
         m.address(addresses::DemoOpen);
         m.entity::<Business>();
@@ -1470,6 +1471,7 @@ pub use prospect::{AuditStatus, SiteAudit};
 pub mod outreach;
 pub use outreach::check_limits;
 mod pulse;
+mod reads;
 mod referral;
 mod rows;
 pub use pulse::{FOLLOWUP_REASON, REFERRAL_REASON};
