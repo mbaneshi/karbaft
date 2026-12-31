@@ -1015,8 +1015,18 @@ impl EntityStore {
     ) -> Result<i64, CommandError> {
         let mut tx = self.begin().await?;
         let command = format!("{}.update", def.type_);
-        let version =
-            update_in(&mut tx, ctx, def, id, data, expected_version, ops, &command).await?;
+        let version = update_over(
+            &mut tx,
+            ctx,
+            def,
+            id,
+            data,
+            expected_version,
+            ops,
+            &command,
+            Unreadable::Anew,
+        )
+        .await?;
         tx.commit().await.map_err(anyhow::Error::from)?;
         self.changed(def, id, "updated");
         Ok(version)
@@ -1111,9 +1121,27 @@ impl EntityStore {
         expected_version: i64,
     ) -> Result<(Value, Value), CommandError> {
         let mut conn = self.pool.acquire().await.map_err(anyhow::Error::from)?;
-        let was = checked_update(&mut conn, ctx, def, id, data).await?;
+        let was = checked_update(&mut conn, ctx, def, id, data, Unreadable::Anew).await?;
         check_version(&mut conn, def, id, expected_version).await?;
         Ok((was.before.ok_or(CommandError::EntityNotFound)?, was.data))
+    }
+
+    /// Refuses writing over a row nobody can read when it is some customer's:
+    /// whose, nobody knows, and without an owner it would be found neither for
+    /// them nor when their account goes. Deleting it stays open.
+    pub(crate) async fn owner_known(&self, def: &EntityDef, id: &str) -> Result<(), CommandError> {
+        let mut conn = self.pool.acquire().await.map_err(anyhow::Error::from)?;
+        match stored_text(&mut conn, def, id)
+            .await?
+            .as_deref()
+            .map(as_record)
+        {
+            Some(None) => Err(CommandError::Invalid(FieldErrors::root(
+                "record.owner_unknown",
+                "whose record this is can't be read; it can only be deleted".to_owned(),
+            ))),
+            _ => Ok(()),
+        }
     }
 
     /// What `delete` would remove, without writing.
@@ -1268,6 +1296,15 @@ async fn checked_new(
 
 /// What an update would store, with the stored data it replaces (`None`:
 /// no such row). The write and its dry run both call this.
+/// What an update does with a stored row nobody can read.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Unreadable {
+    /// It fails: a module's own write, whoever runs its command.
+    Fails,
+    /// A person writes it anew: `<type>.update` alone.
+    Anew,
+}
+
 struct Checked {
     /// The stored record; an empty one in place of a row nobody can read.
     before: Option<Value>,
@@ -1284,6 +1321,7 @@ async fn checked_update(
     def: &EntityDef,
     id: &str,
     data: Value,
+    unreadable: Unreadable,
 ) -> Result<Checked, CommandError> {
     let lang = record_lang(tx, id)
         .await?
@@ -1297,7 +1335,8 @@ async fn checked_update(
     // A row that is no JSON, or no object, has nothing to go by. A person may
     // write it anew, whole and judged like a new one; what names it stays.
     // Nobody else: a program would take "I don't know" for "nothing".
-    if !read && ctx.actor.kind != ActorKind::Human {
+    let by_a_person = ctx.actor.kind == ActorKind::Human && unreadable == Unreadable::Anew;
+    if !read && !by_a_person {
         return Err(corrupt("only a person may write over it"));
     }
     let before = record.map(|r| r.unwrap_or_else(|| json!({})));
@@ -1400,13 +1439,41 @@ pub(crate) async fn update_in(
     ops: Option<&Value>,
     command: &str,
 ) -> Result<i64, CommandError> {
+    let fails = Unreadable::Fails;
+    update_over(
+        tx,
+        ctx,
+        def,
+        id,
+        data,
+        expected_version,
+        ops,
+        command,
+        fails,
+    )
+    .await
+}
+
+/// [`update_in`], and what to do with a row nobody can read.
+#[allow(clippy::too_many_arguments)]
+async fn update_over(
+    tx: &mut SqliteConnection,
+    ctx: &Ctx,
+    def: &EntityDef,
+    id: &str,
+    data: Value,
+    expected_version: i64,
+    ops: Option<&Value>,
+    command: &str,
+    unreadable: Unreadable,
+) -> Result<i64, CommandError> {
     let Checked {
         before,
         read,
         data,
         lang,
         phones,
-    } = checked_update(tx, ctx, def, id, data).await?;
+    } = checked_update(tx, ctx, def, id, data, unreadable).await?;
     // For the hook: as it was, shaped as `data` is, so an untouched field is
     // equal. Of a row nobody can read an empty one, never none: that would be
     // a creation, where a rule on what only a program fills lets it be filled.

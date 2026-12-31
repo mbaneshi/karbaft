@@ -358,6 +358,9 @@ async fn a_person_writes_over_a_row_nobody_can_read() {
         let job = Ctx::system(Actor::system());
         let done = tx.update(&job, "note", id, whole(), 1).await;
         assert!(matches!(done, Err(CommandError::Other(_))), "{stored}");
+        // Nor a module's own write when it is a person who runs its command.
+        let done = tx.update(&s.owner, "note", id, whole(), 1).await;
+        assert!(matches!(done, Err(CommandError::Other(_))), "{stored}");
         drop(tx);
         assert_eq!(seen(&s).await.len(), 1, "{stored}: nothing was written");
 

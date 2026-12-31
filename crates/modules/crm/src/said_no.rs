@@ -137,6 +137,11 @@ macro_rules! no_going_by_in_sql {
 }
 
 /// The indexes of [`suspect_in_sql`]: empty on a sound site.
+///
+/// **When the condition changes, the name changes with it** (`..._suspect_2`)
+/// and the old one is dropped here: `IF NOT EXISTS` leaves an old site its old
+/// index, the question no longer goes through it, and every message is slow
+/// again without a word.
 pub(crate) const SUSPECTS: &str = concat!(
     "CREATE INDEX IF NOT EXISTS crm_crm_business_suspect ON crm_crm_business (id) WHERE ",
     suspect_in_sql!(),
@@ -174,24 +179,27 @@ pub(crate) struct Unreadable {
 /// Why nothing goes out while there is an [`Unreadable`].
 pub(crate) const UNREADABLE: &str = "unreadable_no";
 
+/// Which they are, oldest first.
+const WHO_IS: &str = concat!(
+    "SELECT 1, id, version, created_at FROM crm_crm_business WHERE ",
+    suspect_in_sql!(),
+    " AND ",
+    no_going_by_in_sql!(),
+    " UNION ALL
+             SELECT 0, id, version, created_at FROM crm_crm_contact WHERE ",
+    suspect_in_sql!(),
+    " AND ",
+    no_going_by_in_sql!(),
+    " ORDER BY 4, 2"
+);
+
 pub(crate) async fn unreadable(
     conn: &mut SqliteConnection,
 ) -> Result<Vec<Unreadable>, CommandError> {
-    let rows: Vec<(bool, String, i64, String)> = sqlx::query_as(concat!(
-        "SELECT 1, id, version, created_at FROM crm_crm_business WHERE ",
-        suspect_in_sql!(),
-        " AND ",
-        no_going_by_in_sql!(),
-        " UNION ALL
-             SELECT 0, id, version, created_at FROM crm_crm_contact WHERE ",
-        suspect_in_sql!(),
-        " AND ",
-        no_going_by_in_sql!(),
-        " ORDER BY 4, 2"
-    ))
-    .fetch_all(conn)
-    .await
-    .map_err(other)?;
+    let rows: Vec<(bool, String, i64, String)> = sqlx::query_as(WHO_IS)
+        .fetch_all(conn)
+        .await
+        .map_err(other)?;
     let row = |(business, id, version, created_at)| Unreadable {
         kind: if business {
             Business::TYPE
@@ -357,5 +365,35 @@ impl karb_core::sdk::Command for ClosedBusinesses {
         let mut ids: Vec<String> = closed(read.conn()).await?.businesses.into_iter().collect();
         ids.sort();
         Ok(json!({ "businesses": ids }))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use karb_core::sdk::sqlx::Connection;
+
+    /// The very question asked before each message must not read every record.
+    #[tokio::test]
+    async fn the_question_goes_through_the_indexes() {
+        let mut conn = SqliteConnection::connect("sqlite::memory:").await.unwrap();
+        for table in ["crm_crm_business", "crm_crm_contact"] {
+            let sql = format!(
+                "CREATE TABLE {table} (id TEXT PRIMARY KEY, data TEXT, version INTEGER, created_at TEXT)"
+            );
+            let made = sqlx::query(sqlx::AssertSqlSafe(sql));
+            made.execute(&mut conn).await.unwrap();
+        }
+        sqlx::raw_sql(SUSPECTS).execute(&mut conn).await.unwrap();
+        let ask = sqlx::AssertSqlSafe(format!("EXPLAIN QUERY PLAN {WHO_IS}"));
+        let plan: Vec<(i64, i64, i64, String)> =
+            sqlx::query_as(ask).fetch_all(&mut conn).await.unwrap();
+        let reads: Vec<&str> = plan
+            .iter()
+            .map(|p| p.3.as_str())
+            .filter(|p| p.contains("crm_crm_"))
+            .collect();
+        assert_eq!(reads.len(), 2, "{plan:?}");
+        assert!(reads.iter().all(|r| r.contains("_suspect")), "{plan:?}");
     }
 }

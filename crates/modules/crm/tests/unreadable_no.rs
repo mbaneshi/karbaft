@@ -501,25 +501,3 @@ async fn an_odd_yes_to_offers_is_no_yes() {
         assert_eq!(flags.unwrap().unwrap().offers_ok, yes, "{value}");
     }
 }
-
-/// Asking whether there is such a record must not read every record.
-#[tokio::test]
-async fn the_question_is_answered_from_an_index_that_is_empty() {
-    let s = site().await;
-    client(&s, 1).await;
-    for table in ["crm_crm_business", "crm_crm_contact"] {
-        let name = format!("{table}_suspect");
-        let sql: String = sqlx::query_scalar("SELECT sql FROM sqlite_master WHERE name = ?")
-            .bind(&name)
-            .fetch_one(s.pool())
-            .await
-            .unwrap();
-        let suspect = sql.split_once(" WHERE ").unwrap().1;
-        let ask = format!("EXPLAIN QUERY PLAN SELECT id FROM {table} WHERE {suspect} AND id <> ''");
-        let plan: Vec<(i64, i64, i64, String)> = sqlx::query_as(sqlx::AssertSqlSafe(ask))
-            .fetch_all(s.pool())
-            .await
-            .unwrap();
-        assert!(plan.iter().any(|p| p.3.contains(&name)), "{plan:?}");
-    }
-}

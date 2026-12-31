@@ -11,19 +11,19 @@ An object that lacks things is read: what is missing says nothing.
 |---|---|
 | Nothing goes out | Notices wait, and the job says so without failing. A single message, an answer, a draft, an approval, an offer, a first contact, a follow-up: refused with `unreadable_no`, each screen with the words for it. An offer's address is closed meanwhile, as for a business that said no |
 | The owner knows | The inbox says it once, for as long as there is such a record, whether a notice waits or not. The notice page: how many wait and since when, and the record by its kind, day and id. No name is guessed |
-| The way out | **Write it anew:** the record's own form, "do not contact" **on**; the person turns it off. Its deals and contacts stay. **Delete it:** when nothing is linked to it; the question asks first whether this person had said no |
+| The way out | **Write it anew:** the record's own form, "do not contact" **on**; the person turns it off. Its deals and contacts stay. The broken text is gone after it, and stands only in a backup. **Delete it:** when nothing is linked to it; the question asks first whether this person had said no |
 | An odd "no" is a "no" | Only a missing one, `null`, `false` and `0` let a message through. Anything else closes that one business. Consent to offers is the other way round: only `true` |
 
 ## In the kernel
 
 1. **Deleting** a row that is no JSON failed with an internal error. It goes now; its event says nothing of what it held; what names it still guards it.
-2. **Writing over** an unreadable row: a person only, whole, with its version, judged as a new record. A job, an agent and a change of some fields are refused. The event is `updated` with no `before`.
+2. **Writing over** an unreadable row: a person only, whole, with its version, judged as a new record. A job, an agent, a module's own write (whoever runs its command) and a change of some fields are refused. A record that belongs to a signed-in customer is refused with `record.owner_unknown`: whose it is nobody knows; it can only be deleted. The event is `updated` with no `before`.
 3. The hook gets an empty record as `before()`, never none: none is a creation. Tested on a deal: its step can't be chosen that way.
 
 ## What it costs
 
 Nothing one can see: at 5,000 businesses and 5,000 contacts, old and new in turn, 4 rounds, the closed list 80.7 -> 81.5 ms, an approval 91.1 -> 92.8. **Two indexes** hold only the records to look at closer; on a sound site they are empty,
-and a test sees that the question is answered from them. Without them each message cost 4 to 73 ms more, by five ways of asking. The first start builds them; an older program keeps them up without knowing them.
+and a test asks the very question with `EXPLAIN` and sees that it goes through them. When their condition changes, their name changes too (it says so beside them). Without them each message cost 4 to 73 ms more, by five ways of asking. The first start builds them; an older program keeps them up without knowing them.
 
 ## Tests that ask something else now
 

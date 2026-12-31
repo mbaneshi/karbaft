@@ -115,7 +115,10 @@ impl CrudCommand {
             return Ok(());
         };
         let row = match id {
-            Some(id) => self.store.get(&self.def, id).await?,
+            Some(id) => {
+                self.store.owner_known(&self.def, id).await?;
+                self.store.get(&self.def, id).await?
+            }
             None => None,
         };
         keep_owner(field, row, data)
