@@ -288,6 +288,20 @@ for tool in node pnpm rustup cargo cc pgrep; do command -v "$tool" >/dev/null ||
 two() { PATH=$t/tools:$PATH bash "$here/check-share" fmt HEAD x "$t/work-two" >"$t/two.$1" 2>&1 || true; }
 two 1 & two 2 & wait
 is "of two runs at once in one folder one is refused" "$(cat "$t/two.1" "$t/two.2" | grep -c "another run .* works in") $(cat "$t/two.1" "$t/two.2" | grep -c "1 GB free, 30 needed") $([ -e "$t/work-two/busy" ] && echo left || echo free)" "1 1 free"
+# A result of one commit forbids a published run of another one with the same files.
+version try/spoil spoil
+old=$(git rev-parse HEAD) tree=$(git rev-parse 'HEAD^{tree}')
+printf 'part=fmt\ncommit=%s\n' "$old" >r && b=$(git hash-object -w r) && rm r
+x=$(printf '040000 tree %s\tresults\n' "$(printf '100644 blob %s\tfmt.1-1.result\n' "$b" | git mktree)" | git mktree)
+git push -q origin "$(git commit-tree "$x" -m r):refs/heads/check-results/$tree/shop/1-1"
+new=$(git commit-tree "$tree" -p "$old" -m again) && git push -q -f origin "$new:refs/heads/try/spoil"
+printf '#!/bin/sh\necho head; echo "x 1 1 99999999 1 /"\n' >"$t/tools/df"
+git clone -q "$(git remote get-url origin)" "$t/sh" && mkdir "$t/sh/scripts" && cp "$here/check-share" "$here/ci-draw" "$t/sh/scripts/" &&
+	git -C "$t/sh" add scripts && git -C "$t/sh" -c user.name=t -c user.email=t@t commit -qm scripts
+share() { PATH=$t/tools:$PATH MAC_CHECK_PUBLISH=${3-a} bash "$t/sh/scripts/check-share" fmt "$1" "$tree" "$t/work-$2" 2>&1 || true; }
+is "a published run of another commit is refused" "$(share "$new" sp1 | grep -c "this tree has results of ${old:0:9} already")" 1
+is "one of the same commit is not, nor one that publishes nothing" "$({ share "$old" sp2; share "$new" sp3 ""; } | grep -c "has results of") $(git -C "$t/work-sp2/tree" rev-parse HEAD) $(git -C "$t/work-sp3/tree" rev-parse HEAD)" "0 $old $new"
+git push -q origin ":refs/heads/try/spoil"
 version try/three third
 
 # dev moved: a version without dev's tip waits.
