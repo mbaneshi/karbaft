@@ -393,6 +393,78 @@
       "version": 1
     },
     {
+      "description": "The read-only query box of Daftar, for a person who holds the right: one question, its table and the number of the event that records it. A whole piece, its title included: it takes no option.",
+      "fixtures": [
+        {
+          "id": "sample",
+          "label": "نمونه",
+          "node": {
+            "id": "sample",
+            "props": {},
+            "type": "daftar-query"
+          }
+        }
+      ],
+      "group": "patterns",
+      "hint": "",
+      "icon": null,
+      "kind": "view",
+      "label": "پرس‌وجوی دفتر",
+      "region": "dashboard",
+      "schema": {
+        "additionalProperties": false,
+        "properties": {},
+        "type": "object"
+      },
+      "slots": [],
+      "type": "daftar-query",
+      "variants": [
+        {
+          "description": "",
+          "hint": "",
+          "id": "query",
+          "label": "پرس‌وجوی دفتر"
+        }
+      ],
+      "version": 1
+    },
+    {
+      "description": "Daftar's front page: the business tables first, each with its line and row count, the system tables closed under technical details, with a search and the way to the query box. A whole piece, its title included: it takes no option.",
+      "fixtures": [
+        {
+          "id": "sample",
+          "label": "نمونه",
+          "node": {
+            "id": "sample",
+            "props": {},
+            "type": "daftar-tables"
+          }
+        }
+      ],
+      "group": "patterns",
+      "hint": "",
+      "icon": null,
+      "kind": "view",
+      "label": "دفتر",
+      "region": "dashboard",
+      "schema": {
+        "additionalProperties": false,
+        "properties": {},
+        "type": "object"
+      },
+      "slots": [],
+      "type": "daftar-tables",
+      "variants": [
+        {
+          "description": "",
+          "hint": "",
+          "id": "tables",
+          "label": "دفتر"
+        }
+      ],
+      "version": 1
+    },
+    {
       "accepts": "actions",
       "description": "Rows of one table with sorting, typed filters, column choice, masked cells and keyset paging. It holds view-action buttons only.",
       "fixtures": [
@@ -989,6 +1061,42 @@
           "hint": "",
           "id": "follow",
           "label": "وضعیت دنبال کردن"
+        }
+      ],
+      "version": 1
+    },
+    {
+      "description": "Every lesson of the guide that this site can use, each a link to it. A whole piece: it reads what it shows by itself and takes no option.",
+      "fixtures": [
+        {
+          "id": "sample",
+          "label": "نمونه",
+          "node": {
+            "id": "sample",
+            "props": {},
+            "type": "guide-lessons"
+          }
+        }
+      ],
+      "group": "patterns",
+      "hint": "",
+      "icon": null,
+      "kind": "view",
+      "label": "فهرست راهنماها",
+      "region": "dashboard",
+      "schema": {
+        "additionalProperties": false,
+        "properties": {},
+        "type": "object"
+      },
+      "slots": [],
+      "type": "guide-lessons",
+      "variants": [
+        {
+          "description": "",
+          "hint": "",
+          "id": "lessons",
+          "label": "فهرست راهنماها"
         }
       ],
       "version": 1
@@ -1855,6 +1963,42 @@
           "hint": "",
           "id": "with-reveal",
           "label": "با نمایش پوشیده‌ها"
+        }
+      ],
+      "version": 1
+    },
+    {
+      "description": "The messages that failed or did not arrive, one card each, with sending again while the text is kept. A whole piece: it reads and writes by itself and takes no option.",
+      "fixtures": [
+        {
+          "id": "sample",
+          "label": "نمونه",
+          "node": {
+            "id": "sample",
+            "props": {},
+            "type": "outbox-cards"
+          }
+        }
+      ],
+      "group": "patterns",
+      "hint": "",
+      "icon": null,
+      "kind": "view",
+      "label": "پیام‌های نرسیده",
+      "region": "dashboard",
+      "schema": {
+        "additionalProperties": false,
+        "properties": {},
+        "type": "object"
+      },
+      "slots": [],
+      "type": "outbox-cards",
+      "variants": [
+        {
+          "description": "",
+          "hint": "",
+          "id": "cards",
+          "label": "پیام‌های نرسیده"
         }
       ],
       "version": 1
@@ -2864,6 +3008,42 @@
           "hint": "",
           "id": "trend",
           "label": "با خط روند"
+        }
+      ],
+      "version": 1
+    },
+    {
+      "description": "The site's pages, posts and names in a second language: the base text beside its translation, saved by language. A whole piece: it reads and writes by itself and takes no option.",
+      "fixtures": [
+        {
+          "id": "sample",
+          "label": "نمونه",
+          "node": {
+            "id": "sample",
+            "props": {},
+            "type": "translation-editor"
+          }
+        }
+      ],
+      "group": "patterns",
+      "hint": "",
+      "icon": null,
+      "kind": "view",
+      "label": "ترجمه‌ها",
+      "region": "dashboard",
+      "schema": {
+        "additionalProperties": false,
+        "properties": {},
+        "type": "object"
+      },
+      "slots": [],
+      "type": "translation-editor",
+      "variants": [
+        {
+          "description": "",
+          "hint": "",
+          "id": "editor",
+          "label": "ترجمه‌ها"
         }
       ],
       "version": 1
