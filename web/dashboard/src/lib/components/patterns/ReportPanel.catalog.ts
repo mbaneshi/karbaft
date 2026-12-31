@@ -21,7 +21,7 @@ export const entry: CatalogEntry = {
 			"scalar { label, value, previous?, format?, better?, series? } | series { label?, series: Series[], format? } | ranking { keyLabel, measures: { key, label, format? }[], dimensions?, rows: { key, label?, values, text? }[], chart?, top?, more? } | table { keyLabel, measures, dimensions?, rows: values may be null }[]",
 		source: 'bazdid.Overview / Report<T> / Devices / Paths'
 	},
-	phone: 'Stacks: heading and caption wrap; the chart fills the width; the table turns its rows into cards (DataTable container query).',
+	phone: "Stacks: heading and caption wrap; the chart fills the width; a ranking's table turns its rows into cards (DataTable container query), a plain table stays a table.",
 	motion: { none: 'Static.', full: 'Static (the skeleton shimmers while loading, as Skeleton does).' },
 	permissions: [],
 	keyboard: 'Nothing of its own: the chart is one tab stop with arrow exploration; the table is a grid with one tab stop.',

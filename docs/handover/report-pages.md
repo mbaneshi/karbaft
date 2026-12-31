@@ -53,11 +53,25 @@ shape of data, `"shape": "table"` (F c21889336, G 588d1ff6f), on `claude/report-
 - at most 50 rows: more throws where it is built (development and tests), and is never cut for a reader
 - the assistant cannot reach it: it may bind only `trend` of `bazdid.overview` to a panel's data
 
-**The page with it, tried in a picture** (the page's own test data; the trial is not committed): `docs/handover/pictures/sales-numbers-1280-today-and-table.png` and
-`-360-`, today on the left. 2,201 high at 1280 (today 2,605), 3,930 at 360 (today 3,869). To put right in the page itself: room between the tiles and the next
-heading, and the line that explains the figures.
+**The page with it, second try** (made-up data; the trial is not committed; G's three points on 037c02841 are in it: today's order, the line that explains
+the figures, toman): `docs/handover/pictures/sales-numbers-1280-today-and-table.png` and `-360-`, today on the left.
 
-**Before the page is built:** the founder looks at the pictures; `view-head`, the rule for a refused part and a document that asks a module's read come from
+| Height | Today | `view-grid` `figure` (in the pictures) | `card` |
+|---|---|---|---|
+| 1280 | 2,605 | 2,590 | 2,512 |
+| 360 | 3,869 | 4,936 | 4,208 |
+
+`stat-card` is taller than today's tile, so seventeen of them one under the other make the phone's page longer. With `card` two stand side by side, but an amount
+of money spills out of the tile (seen at 1280 with nine digits).
+
+**For F and G, two small words:**
+
+1. `"format": "money"` on `stat-card` and on a measure: the site's own money as people say it (`showAmount` in `lib/money.ts`: toman on a rial site, euro on a
+   euro site). Today there is only `rial`, which would show ten times the figure under a label that says toman.
+2. A low `stat-card`, for a figure with nothing to compare: label and number at the size of today's tile. Or `card` with a number that wraps. I propose the
+   first; `/usage` and the operator's wallet have such figures too.
+
+**Before the page is built:** `view-head`, the rule for a refused part and a document that asks a module's read come from
 `claude/screens-from-documents`.
 
 Afterwards: the two small tables of `/usage`.
