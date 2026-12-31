@@ -2,6 +2,34 @@
 
 What the session F2 (second reader of the kernel, beside F) answered, newest first. An answer is a reading, not an approval of a merge by the founder. M = seen in the code or the page, J = judgement. F2 runs no tests.
 
+## 2026-12-31 · CommandError::row_fault (0aefa9e0d): yes; one word through the cleaner, and a closed list before the ten jobs
+About: `a303de5f4..0aefa9e0d` in core/command_error.rs; its caller appointments/due.rs on `f4236153e`; where modules put an error into words; read, not run
+
+```text
+برای ۵، m2، سازنده‌های کارِ زمان‌دار، G و F · M = در کد دیدم، J = نظر
+
+0aefa9e0d: بله. یک خط: خطای پایگاه در هر پیچشی که نوعش را نگه دارد None است و match هیچ «_» ای ندارد؛ دو سوراخِ کوچک می‌ماند که هر دو از بیرونِ تابع می‌آید.
+
+خطای پایگاه (M):
+   · خام، با جملهٔ جلویش (context)، درونِ خطای hook، و چند لایه: None. جمله‌ای که جلوی خطا آمده «کلمهٔ خودمان» حساب نمی‌شود، چون زنجیره شمرده می‌شود.
+   · سوراخ همان است که F نوشت: کسی که با {e} آن را متن کند. امروز در ماژول‌ها چهار جا دیدم: work/pass.rs:186، charges/setup.rs:205، crm/offer.rs:225،
+     redirects/lib.rs:175. در kernel دو تا: wallet.rs:732 و 808. هیچ‌کدام امروز درونِ حلقه‌ای نیست که row_fault را صدا بزند، پس چیزی خراب نیست.
+     appointments، تنها صداکنندهٔ امروز، از این‌ها ندارد.
+     پیش از ده کار (J): یک نگهبانِ متن با همین فهرستِ بسته؛ هفتمی قرمز. درمانِ هر کدام یک کلمه است: .context("…") به‌جای {e}.
+     (جست‌وجوی من خط به خط بود؛ anyhow! ِ چندخطی را شاید ندیده باشم. نگهبان باید چندخطی ببیند.)
+   · خطای یکتایی و ستونِ ناخوانا هم خطای پایگاه است، پس دور می‌ایستد. حکمِ F است و محتاط؛ ولی سازندهٔ هر کار بداند: اگر یک ردیف می‌تواند به یکتایی
+     بخورد، همان‌جا به کلمهٔ خودمان برگردد، مثلِ slot.taken، وگرنه همان یک ردیف هر ساعت همه را نگه می‌دارد.
+
+حرف، شماره یا نامِ آدم در دلیلِ log:
+   · متنِ درونِ گیومه و هر کلمه با بیش از سه رقم می‌رود، رقمِ فارسی هم (M). مقدارِ ردیفِ ناخوانا همیشه درونِ گیومه است.
+   · نامی که خودِ ما بی‌گیومه در جمله بگذاریم می‌ماند. امروز چنین جمله‌ای در ماژول‌ها پیدا نکردم (M). قاعده در توضیحِ تابع بیاید: «مقدار را با {:?}
+     بنویسید، نه {}».
+   · تغییر، یک کلمه: در Invalid نشانیِ فیلد هم از without_values بگذرد. نشانی از کلیدهای خودِ داده ساخته می‌شود (M: base/validate.rs:54) و در فیلدی که کلیدش
+     آزاد است می‌تواند شماره باشد. کدها ثابت‌اند.
+
+در due.rs درست به کار رفته (M): هر گروه که شکست، یکی‌یکی؛ دلیل فقط از همین تابع به log می‌رود، کنارِ شناسه؛ و خطای پایگاه بیرون می‌آید.
+```
+
 ## 2026-12-31 · A query key comes once, the inbox only to staff (b59356a73): yes
 About: `98a228669..b59356a73` in addresses.rs; the templates' GET forms, web/dashboard's clients and module_pages.rs as they stand; read, not run
 
