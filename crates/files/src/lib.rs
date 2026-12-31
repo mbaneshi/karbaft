@@ -29,7 +29,12 @@ pub use karb_core::storage::{
 };
 pub use karb_media as media;
 
+mod caller;
 mod store;
+mod upload;
+
+pub use caller::{Caller, KeepError, MemberLimits, SubjectRefused};
+pub use upload::{BodyError, MemberTurn, MemberTurns, UploadTimeouts, read_body};
 
 use chrono::{DateTime, Duration, Utc};
 use karb_core::capability::Picture;
@@ -1317,6 +1322,19 @@ impl Storage {
         tx.commit().await?;
         report.tombstones = shares + objects;
         Ok(report)
+    }
+}
+
+/// Deletes a file; one that is already gone is what was wanted.
+pub async fn delete_if_there(
+    storage: &Storage,
+    ctx: &Ctx,
+    id: &str,
+    scope: Scope<'_>,
+) -> Result<(), StorageError> {
+    match storage.delete(ctx, id, scope).await {
+        Err(StorageError::NotFound | StorageError::Blob(BlobError::NotFound)) => Ok(()),
+        done => done,
     }
 }
 
