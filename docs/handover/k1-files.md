@@ -44,3 +44,9 @@ F2's two wishes are done: `sdk_boundary` refuses `karb_files` and `karb_packs` i
 **By FD-95** this row's move is free once a second session ran it and every answer is the same: `steward worker 2`, with `scripts/by-use`.
 
 **Still in this row:** `server/storage.rs` and `server/api/storage.rs`, the addresses. They wait for the doors: an answer that names a stored file, a limit from the config, the customer beside a person, a stalled body cut off.
+
+## The addresses' piece, step 1 (`claude/files-step-addresses`, on `9d6515b71`)
+
+The server's three reads of `storage_object` are functions of `karb-files`: `bytes_held`, `count_of`, `ids_of`. Same sentences, same pool. The guard's list of who else asks the four tables holds the kernel's question alone now. The row Files 1,886 -> 1,870 lines, Members and plans 3,297 -> 3,291. 120 tests passed, none failed (`karb-files`; server `storage_api`, `studio_api`, `chat_documents`, `end_users`, `agent_api`, `boundary_ratchet`); clippy on both, all source guards.
+
+**What stops the next step:** the addresses themselves (`server/storage.rs`, `server/api/storage.rs`, 1,298 lines) need doors the kernel does not have: an answer from a stored file, a size limit read from the config, a customer beside a person at one address, and a body that stalls being cut off. `F` has named the first for later. Not started.

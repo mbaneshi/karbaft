@@ -74,13 +74,7 @@ const FILES_TABLES: [&str; 4] = [
 ];
 /// Who else asks those tables, lines by file; all of them only read. The
 /// kernel's own stays: the sweep of empty accounts must know who has files.
-/// The server's three become functions of `karb-files` with its addresses.
-const ASKS_THE_FILES_TABLES: [(&str, usize); 4] = [
-    ("crates/core/src/end_user.rs", 2),
-    ("crates/server/src/api/storage.rs", 1),
-    ("crates/server/src/end_users.rs", 1),
-    ("crates/server/src/storage.rs", 1),
-];
+const ASKS_THE_FILES_TABLES: [(&str, usize); 1] = [("crates/core/src/end_user.rs", 2)];
 /// Places in the modules' source, tests and `src/sql` apart, that take the connection
 /// (`.conn()`). Each hands the database itself to a module or to a kernel
 /// function that wants it, so none of them could stand on another store.

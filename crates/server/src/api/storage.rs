@@ -454,14 +454,9 @@ async fn store(
 ) -> Result<FileView, Problem> {
     let storage = caller.storage(&state);
     if let Some(l) = caller.limits {
-        let kept: i64 = sqlx::query_scalar(
-            "SELECT COUNT(*) FROM storage_object WHERE subject_id = ? AND state != 'deleted'",
-        )
-        .bind(&subject)
-        .fetch_one(&state.pool)
-        .await
-        .map_err(|e| Problem::internal(&e.into()))?;
-        if kept as u64 >= l.max_files {
+        let kept = storage.count_of(&subject).await;
+        let kept = kept.map_err(|e| Problem::internal(&e.into()))?;
+        if kept >= l.max_files {
             return Err(Problem::new(
                 StatusCode::CONFLICT,
                 "storage.quota_exceeded",
