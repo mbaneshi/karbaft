@@ -55,7 +55,8 @@ No row is promised until somebody has read its code whole.
 | `Who::Staff`: anyone of the staff who is signed in, where each part's right is checked by the kernel further in; its addresses are named in a test | Notices | with its row |
 | `NamedRead.of::<T>()`: a part's fields and how each is shown, taken from a Rust type | dashboard pages that show sums and counts | with the first page |
 | `m.view(ViewDecl)` | Dashboard, Visitor numbers | with its row |
-| `db.files()` | Studio, Packs, Agent | when Studio's turn comes |
+| `db.files()`: `keep`, `read` with a cap, `take_back`; the site's own files, the right to files checked by the kernel | Studio, Packs, Agent | now: Studio's turn |
+| `Answer::Picture { kind, bytes, tag }` (png, jpeg, webp), `req.holds(tag)` and `Answer::Held(tag)`: a tag known before the picture is made | Studio | with its row |
 
 Decided before and still to land where they have not: GET, POST, PUT and DELETE addresses, limits, `m.settings`,
 side tables, named reads and `.screen(..)`, files, the signed-in customer, `fill` and `then` of a form, `put_row`,

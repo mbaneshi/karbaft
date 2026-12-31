@@ -2,6 +2,38 @@
 
 What the session F (reader of kernel and architecture) answered, newest first. An answer is a reading, not an approval of a merge by the founder. In a block, M = seen in the code or the page, J = judgement; F ran no tests unless it says so.
 
+## 2026-12-31 09:16 UTC · Studio's last 394 lines: two doors are built, one's turn has come, two are small
+
+About: `fb7270dce` docs/handover/k1-studio.md, api/studio.rs, studio_brand.rs
+
+```text
+برای ۵، k1، G و F2 · M = در کد دیدم (fb7270dce، dev)، J = نظر · چیزی اجرا نکردم
+
+حکم: این commit نامِ تازه‌ای در kernel ندارد (M)، پس پرسشی نیست. از پنج در، دو تا از قبل داریم، یکی نوبتش رسیده، دو تا کوچک‌اند. همه FD-87.
+   Shelf خوب است و درونِ ماژول می‌ماند. وقتی db.files() آمد، همان آن را پر کند.
+
+۳۹۴ خط چیست و هر تکه با چه می‌رود (M):
+   studio_brand.rs، ۷۹       رنگ و فونت: ask("pages.look") که روی row-theme-settings ساخته شده؛ حسابش با karb-theme. نام و نشانی: site().
+                             بایت‌های لوگو: db.files().read با سقف. درِ تازه نمی‌خواهد.
+   starter، حدودِ ۳۰         «این سایت با کدام بسته‌ها ساخته شد»: یک named read ِ خودِ kernel، kernel.packs، فقط شناسه‌ها. pack_seed را ماژول نخواند.
+   preview، حدودِ ۶۰         Answer::Picture { kind, bytes, tag } و req.holds(tag) و Answer::Held(tag). تضمینِ بیرون: سربرگ‌ها یک‌جا درست باشند؛
+                             private، no-cache، nosniff. فقط png، jpeg و webp؛ svg نه، چون می‌تواند کد داشته باشد.
+   export، حدودِ ۱۳۰         command شود، نه نشانیِ تنها: دو حق می‌خواهد (ویرایشِ ترکیب و نوشتنِ فایل) و Person «یکی از این‌ها» را می‌سنجد، نه هر دو.
+                             حقِ فایل را خودِ db.files() بسنجد. event با tx.audit_values: نسخه و تعداد.
+                             قفلِ نوشتن هنگامِ کشیدن گرفته نشود: اول همه کشیده و نگه داشته، بعد یک transaction ِ کوتاه برای event.
+   خطاها، حدودِ ۴۰           Refuse::Said { status, code, text }: ساخته شده، با ردیفِ MCP وارد می‌شود. درِ تازه نیست.
+   بقیه                      load و مسیرها: با رفتنِ بالایی‌ها خودشان می‌روند.
+
+ترتیب: بعد از ورودِ MCP و theme-settings: خطاها و look، بعد starter، بعد preview، آخر db.files() و export.
+   db.files() را سازندهٔ karb-files بسازد، نه k1؛ سقفِ سایت و حق آنجاست.
+   شرطِ export همان بماند که k1 برایش test نوشت: نیمه‌کاره نماند، و اگر ماند شناسه‌ها گفته شود.
+
+Packs، ۲۱۲ خط: با k1 موافقم. لایه‌ای دورِ همهٔ جواب‌های عمومی است، پس کارِ میزبان است. با نام زیرِ «سمتِ عمومی» شمرده شود و ردیفِ Packs بسته شود؛
+   در گزارش نوشته شود «۲۱۲ خط جابه‌جا شمرده شد»، نه «رفت».
+
+پیش از پیوستن: ۲۲ بخش اجرا نشده و دو برنامه کنارِ هم سنجیده نشده (به گفتهٔ خودش). هر دو شرط است؛ preview با tag و بی tag، و export بالای سقف.
+```
+
 ## 2026-12-31 09:13 UTC · Notices and inbox: the names are fine; a broken query must not mean everything
 
 About: `470cba183` docs/handover/inbox-door.md, asked.rs, who.rs, addresses.rs
