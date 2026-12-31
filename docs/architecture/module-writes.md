@@ -9,7 +9,7 @@ table's shape; none of it is tried.
 | Module | Writes | With a reason | Without | Who | Through the kernel today |
 |---|---|---|---|---|---|
 | crm | 45 | 0 | 45 | steward's m1, m2 | not judged here |
-| licenses | 16 | 0 | 16 | none | open: may imported official text stand in a side table? `licenses_license_meta` (4) has column defaults, which a declared table can't take over |
+| licenses | 16 | 0 | 16 | worker 1 | the finder's 2 (program's own text); official text may stand in a side table (F2, `answers-f2.md`); derive's 3 take a whole table, which a side call refuses |
 | charges | 10 | 0 | 10 | none named | 1, the lease's title (already gone in batch 10); 9 write rows the database numbers |
 | fleet | 8 | 0 | 8 | accounts | 4 go with batch 10; `fleet_demo_check` (3) has a side table's shape |
 | shop | 7 | 0 | 7 | none | `shop_order_move` (2) has a side table's shape; the counter (1) adds and reads in one statement; 4 write records inside record hooks |
