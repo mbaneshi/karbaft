@@ -15,14 +15,14 @@
 	import { REPORTS } from './reports';
 	import Screen from './Screen.svelte';
 
-	/** A report page that is its screen document alone: the document names the read, the address its range. */
+	/** A report page that is its screen document alone: the document names its reads, the address their range. */
 	let { screen }: { screen: ScreenName } = $props();
 
-	const bound = (n: ViewNode): string | undefined => n.bind?.from ?? n.children?.map(bound).find(Boolean);
+	const bound = (n: ViewNode): string[] => [...(n.bind ? [n.bind.from] : []), ...(n.children ?? []).flatMap(bound)];
 	const document_ = $derived(SCREENS[screen]);
-	const report = $derived(REPORTS[bound(document_.root)!]);
+	const names = $derived([...new Set(bound(document_.root))]);
 	const range = $derived(readRange(page.url.searchParams));
-	const r = new Loaded<unknown>();
+	const loaded = $derived(names.map((name) => ({ name, report: REPORTS[name], read: new Loaded<unknown>() })));
 	let hidden = $state(typeof document !== 'undefined' && document.visibilityState === 'hidden');
 
 	$effect(() => {
@@ -32,20 +32,29 @@
 	});
 
 	$effect(() => {
-		const read = report.read;
+		const all = loaded;
 		if (!document_.follow) {
 			const now = range;
-			void r.run(() => read(now));
+			for (const { report, read } of all) void read.run(() => report.read(now));
 			return;
 		}
 		if (hidden) return;
 		const now = range;
 		// The first answer is always asked; after it, not under an open confirmation (also on returning to the tab).
-		const ask = () => (document.querySelector(CONFIRMING) && untrack(() => r.data) !== null) || void r.run(() => read(now), true);
+		const ask = () => {
+			const confirming = document.querySelector(CONFIRMING);
+			for (const { report, read } of all) if (!confirming || untrack(() => read.data) === null) void read.run(() => report.read(now), true);
+		};
 		ask();
 		const t = setInterval(ask, POLL_MS);
 		return () => clearInterval(t);
 	});
+
+	const asked = $derived(Object.fromEntries(loaded.map(({ name, report, read }) => [name, { read, parts: report.parts(read.data) }])));
+	/** The words of all its reads, those the document declares. */
+	const args = $derived(
+		Object.fromEntries(loaded.flatMap(({ report, read }) => Object.entries(report.args(read.data, range, !hidden))).filter(([name]) => Object.hasOwn(document_.arguments, name)))
+	);
 </script>
 
-<Screen {screen} read={r} parts={report.parts(r.data)} args={report.args(r.data, range, !hidden)} />
+<Screen {screen} {asked} {args} />

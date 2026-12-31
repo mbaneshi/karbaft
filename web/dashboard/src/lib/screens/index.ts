@@ -31,16 +31,18 @@ import { HOME } from '$lib/messages/home';
 import bazdidLive from './bazdid-live.json';
 import bazdidSources from './bazdid-sources.json';
 import bazdidPages from './bazdid-pages.json';
+import bazdidPaths from './bazdid-paths.json';
+import bazdidPlaces from './bazdid-places.json';
 import bazdidClicks from './bazdid-clicks.json';
 import bazdidDevices from './bazdid-devices.json';
 import bazdidOverview from './bazdid-overview.json';
 import daftarTable from './daftar-table.json';
 import operatorHome from './operator-home.json';
 
-export type ScreenName = 'bazdid-clicks' | 'bazdid-devices' | 'bazdid-pages' | 'bazdid-live' | 'bazdid-overview' | 'bazdid-sources' | 'daftar-table' | 'operator-home';
+export type ScreenName = 'bazdid-clicks' | 'bazdid-devices' | 'bazdid-pages' | 'bazdid-paths' | 'bazdid-places' | 'bazdid-live' | 'bazdid-overview' | 'bazdid-sources' | 'daftar-table' | 'operator-home';
 
 /** The screens that also have a route's own drawing, and so a switch. */
-export type SwitchedScreen = Exclude<ScreenName, 'bazdid-clicks' | 'bazdid-devices' | 'bazdid-pages' | 'operator-home' | 'bazdid-live' | 'bazdid-overview' | 'bazdid-sources'>;
+export type SwitchedScreen = Exclude<ScreenName, 'bazdid-clicks' | 'bazdid-devices' | 'bazdid-pages' | 'bazdid-paths' | 'bazdid-places' | 'operator-home' | 'bazdid-live' | 'bazdid-overview' | 'bazdid-sources'>;
 
 /** One hole the route fills: a filter of the node's bind, or one of its props. */
 export interface ScreenArgument {
@@ -102,6 +104,8 @@ export const SCREENS: Record<ScreenName, ScreenDocument> = {
 	'bazdid-live': document(worded(bazdidLive, BAZDID)),
 	'bazdid-sources': document(worded(bazdidSources, BAZDID)),
 	'bazdid-pages': document(worded(bazdidPages, BAZDID)),
+	'bazdid-paths': document(worded(bazdidPaths, BAZDID)),
+	'bazdid-places': document(worded(bazdidPlaces, BAZDID)),
 	'bazdid-clicks': document(worded(bazdidClicks, BAZDID)),
 	'bazdid-devices': document(worded(bazdidDevices, BAZDID)),
 	'daftar-table': document(daftarTable),

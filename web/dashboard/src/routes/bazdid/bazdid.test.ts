@@ -7,6 +7,7 @@ vi.mock('$app/state', () => ({ page: nav }));
 vi.mock('$app/paths', () => ({ base: '' }));
 const goto = vi.hoisted(() => vi.fn());
 vi.mock('$app/navigation', () => ({ goto }));
+vi.mock('$lib/api/site', () => ({ siteInfo: vi.fn(async () => ({ country: 'IR' })) }));
 vi.mock('$lib/api/bazdid', async (orig) => {
 	const real = await orig<typeof import('$lib/api/bazdid')>();
 	return {

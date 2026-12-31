@@ -75,7 +75,9 @@
     {
       "fields": [
         "rows",
-        "more"
+        "more",
+        "entries",
+        "exits"
       ],
       "filters": [
         "from",
@@ -85,6 +87,39 @@
       "name": "bazdid.pages",
       "permission": "analytics:read",
       "route": "GET /v1/bazdid/pages",
+      "shape": "scalar"
+    },
+    {
+      "fields": [
+        "sessions",
+        "avg_session_seconds",
+        "flows"
+      ],
+      "filters": [
+        "from",
+        "to"
+      ],
+      "label": "مسیرهای بازدید",
+      "name": "bazdid.paths",
+      "permission": "analytics:read",
+      "route": "GET /v1/bazdid/paths",
+      "shape": "scalar"
+    },
+    {
+      "fields": [
+        "rows",
+        "more",
+        "countries",
+        "provinces"
+      ],
+      "filters": [
+        "from",
+        "to"
+      ],
+      "label": "مکان‌های بازدید",
+      "name": "bazdid.places",
+      "permission": "analytics:read",
+      "route": "GET /v1/bazdid/places",
       "shape": "scalar"
     },
     {
@@ -2959,6 +2994,206 @@
           "hint": "",
           "id": "grid",
           "label": "شبکه"
+        }
+      ],
+      "version": 1
+    },
+    {
+      "description": "Numbers by country on a map of the world and, where the program has a map of the site's own country, by province in a second tab. The country is the site's, never the document's. Stands above a list of the same rows: colour is never the only way to read a number.",
+      "fixtures": [
+        {
+          "id": "world",
+          "label": "جهان و کشورِ سایت",
+          "node": {
+            "id": "world",
+            "props": {
+              "data": [
+                {
+                  "key": "IR",
+                  "value": 4300
+                },
+                {
+                  "key": "US",
+                  "value": 490
+                },
+                {
+                  "key": "DE",
+                  "value": 120
+                }
+              ],
+              "inside": [
+                {
+                  "key": "IR-23",
+                  "value": 3200
+                },
+                {
+                  "key": "IR-10",
+                  "value": 1100
+                }
+              ],
+              "measure": "بازدید",
+              "title": "روی نقشه"
+            },
+            "type": "view-map"
+          }
+        },
+        {
+          "id": "empty",
+          "label": "خالی با دلیل",
+          "node": {
+            "id": "empty",
+            "props": {
+              "data": [],
+              "emptyTitle": "در این بازه داده‌ای نیست",
+              "measure": "بازدید",
+              "title": "روی نقشه"
+            },
+            "type": "view-map"
+          }
+        },
+        {
+          "id": "error",
+          "label": "خطا",
+          "node": {
+            "id": "error",
+            "props": {
+              "data": null,
+              "error": "ارتباط با سرور برقرار نشد.",
+              "measure": "بازدید",
+              "status": "error",
+              "title": "روی نقشه"
+            },
+            "type": "view-map"
+          }
+        }
+      ],
+      "group": "data",
+      "hint": "",
+      "icon": null,
+      "kind": "view",
+      "label": "نقشه",
+      "reads": {
+        "source": "any"
+      },
+      "region": "dashboard",
+      "schema": {
+        "additionalProperties": false,
+        "properties": {
+          "data": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "key": {
+                  "type": "string"
+                },
+                "value": {
+                  "type": "number"
+                }
+              },
+              "required": [
+                "key",
+                "value"
+              ],
+              "type": "object"
+            },
+            "type": [
+              "array",
+              "null"
+            ],
+            "x-fact": true,
+            "x-label": "کشورها"
+          },
+          "emptyText": {
+            "type": "string",
+            "x-label": "متن حالت خالی"
+          },
+          "emptyTitle": {
+            "type": "string",
+            "x-label": "عنوان حالت خالی"
+          },
+          "error": {
+            "default": "",
+            "type": "string",
+            "x-label": "پیام خطا"
+          },
+          "inside": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "key": {
+                  "type": "string"
+                },
+                "value": {
+                  "type": "number"
+                }
+              },
+              "required": [
+                "key",
+                "value"
+              ],
+              "type": "object"
+            },
+            "type": [
+              "array",
+              "null"
+            ],
+            "x-fact": true,
+            "x-label": "استان‌ها"
+          },
+          "measure": {
+            "type": "string",
+            "x-label": "نام عدد"
+          },
+          "note": {
+            "type": "string",
+            "x-label": "یادداشت"
+          },
+          "status": {
+            "default": "ready",
+            "enum": [
+              "loading",
+              "ready",
+              "error"
+            ],
+            "type": "string",
+            "x-label": "وضعیت",
+            "x-labels": [
+              "در حال بارگذاری",
+              "آماده",
+              "خطا"
+            ]
+          },
+          "title": {
+            "type": "string",
+            "x-label": "عنوان"
+          }
+        },
+        "required": [
+          "title",
+          "measure",
+          "data"
+        ],
+        "type": "object",
+        "x-order": [
+          "title",
+          "measure",
+          "data",
+          "inside",
+          "status",
+          "error",
+          "emptyTitle",
+          "emptyText",
+          "note"
+        ]
+      },
+      "slots": [],
+      "type": "view-map",
+      "variants": [
+        {
+          "description": "",
+          "hint": "",
+          "id": "map",
+          "label": "نقشه"
         }
       ],
       "version": 1

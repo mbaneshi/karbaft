@@ -1,5 +1,5 @@
 //! The dashboard's views as Definitions (UI primitives stage 6b-1, ADR
-//! 0047; the operator home's views, #804): eighteen view Definitions as data
+//! 0047; the operator home's views, #804): the view Definitions as data
 //! under `views/`, and the dashboard reads they name, each a name for a
 //! route that already exists with its own permission checks. Installed at
 //! boot, served at `GET /v1/views`.
@@ -11,7 +11,7 @@ use std::collections::BTreeMap;
 use std::sync::{Mutex, PoisonError};
 
 /// `(type, Definition)`, leaves before the layout views that hold them.
-pub const DEFINITIONS: [(&str, &str); 19] = [
+pub const DEFINITIONS: [(&str, &str); 20] = [
     ("stat-card", include_str!("views/stat-card.json")),
     ("report-panel", include_str!("views/report-panel.json")),
     ("list-detail", include_str!("views/list-detail.json")),
@@ -31,6 +31,7 @@ pub const DEFINITIONS: [(&str, &str); 19] = [
     ("follow-status", include_str!("views/follow-status.json")),
     ("view-footnote", include_str!("views/view-footnote.json")),
     ("view-range", include_str!("views/view-range.json")),
+    ("view-map", include_str!("views/view-map.json")),
 ];
 
 /// What the assistant may place in an answer's view (stage 6b-3): each view
@@ -38,7 +39,7 @@ pub const DEFINITIONS: [(&str, &str); 19] = [
 pub const ASSISTANT: &str = include_str!("views_assistant.json");
 
 /// The dashboard reads, as `(owner, read)`: the owner is the name's prefix.
-pub fn reads() -> [(&'static str, ReadDecl); 12] {
+pub fn reads() -> [(&'static str, ReadDecl); 14] {
     [
         (
             "bazdid",
@@ -73,8 +74,20 @@ pub fn reads() -> [(&'static str, ReadDecl); 12] {
                 label: "صفحه‌های پربازدید",
                 shape: Shape::Scalar,
                 filters: &["from", "to"],
-                fields: &["rows", "more"],
+                fields: &["rows", "more", "entries", "exits"],
                 route: "GET /v1/bazdid/pages",
+                permission: "analytics:read",
+            },
+        ),
+        (
+            "bazdid",
+            ReadDecl {
+                name: "bazdid.paths",
+                label: "مسیرهای بازدید",
+                shape: Shape::Scalar,
+                filters: &["from", "to"],
+                fields: &["sessions", "avg_session_seconds", "flows"],
+                route: "GET /v1/bazdid/paths",
                 permission: "analytics:read",
             },
         ),
@@ -99,6 +112,18 @@ pub fn reads() -> [(&'static str, ReadDecl); 12] {
                 filters: &["from", "to"],
                 fields: &["classes", "os", "browsers", "screens"],
                 route: "GET /v1/bazdid/devices",
+                permission: "analytics:read",
+            },
+        ),
+        (
+            "bazdid",
+            ReadDecl {
+                name: "bazdid.places",
+                label: "مکان‌های بازدید",
+                shape: Shape::Scalar,
+                filters: &["from", "to"],
+                fields: &["rows", "more", "countries", "provinces"],
+                route: "GET /v1/bazdid/places",
                 permission: "analytics:read",
             },
         ),

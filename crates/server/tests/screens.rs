@@ -213,6 +213,8 @@ fn every_screen_document_passes_check_view() {
             "bazdid-live",
             "bazdid-overview",
             "bazdid-pages",
+            "bazdid-paths",
+            "bazdid-places",
             "bazdid-sources",
             "daftar-table",
             "operator-home"
