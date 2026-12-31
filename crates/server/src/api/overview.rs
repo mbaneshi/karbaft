@@ -19,7 +19,7 @@ use crate::{
 };
 use axum::{Json, Router, extract::State, routing::get};
 use chrono::{DateTime, Datelike, Duration, NaiveDate, TimeZone, Utc};
-use karb_core::{backup, bot_link, clock, db, policy::Decision};
+use karb_core::{backup, bot_link, clock, db, policy::Decision, wallet};
 use serde::Serialize;
 
 pub fn routes() -> Router<AppState> {
@@ -152,13 +152,9 @@ async fn overview(
         .map_err(|e| internal(e.into()))?;
 
     let (applied, carried) = db::migration_status(pool).await.map_err(internal)?;
-    let last: Option<(i64, String)> = sqlx::query_as(
-        "SELECT version, installed_on FROM _sqlx_migrations \
-         WHERE success = 1 ORDER BY version DESC LIMIT 1",
-    )
-    .fetch_optional(pool)
-    .await
-    .map_err(|e| internal(e.into()))?;
+    let last = db::last_migration(pool)
+        .await
+        .map_err(|e| internal(e.into()))?;
 
     let backup_at = backup::last_recorded(pool).await.map_err(internal)?;
     let overdue = backup_at.is_some_and(|t| now - t > Duration::hours(BACKUP_MAX_AGE_HOURS));
@@ -204,14 +200,9 @@ async fn overview(
     );
 
     let month_start = jalali_month_start(now, state.config.tz());
-    let month_rial: i64 = sqlx::query_scalar(
-        "SELECT COALESCE(SUM(amount_rial), 0) FROM ledger_entry \
-         WHERE kind = 'capture' AND at >= ?",
-    )
-    .bind(clock::to_db(month_start.1))
-    .fetch_one(pool)
-    .await
-    .map_err(|e| internal(e.into()))?;
+    let month_rial = wallet::captured_since(pool, month_start.1)
+        .await
+        .map_err(|e| internal(e.into()))?;
 
     let config = &state.config;
     Ok(Json(Overview {

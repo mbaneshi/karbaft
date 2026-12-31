@@ -30,6 +30,7 @@ use crate::jobs::{self, Lane, Once};
 use crate::policy::{Decision, Policy, RolePolicy};
 use anyhow::anyhow;
 use async_trait::async_trait;
+use chrono::{DateTime, Utc};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
@@ -926,6 +927,17 @@ pub async fn status(pool: &SqlitePool) -> anyhow::Result<WalletStatus> {
             })
             .collect(),
     })
+}
+
+/// Rials captured from the wallet at `since` or later.
+pub async fn captured_since(pool: &SqlitePool, since: DateTime<Utc>) -> sqlx::Result<i64> {
+    sqlx::query_scalar(
+        "SELECT COALESCE(SUM(amount_rial), 0) FROM ledger_entry \
+         WHERE kind = 'capture' AND at >= ?",
+    )
+    .bind(to_db(since))
+    .fetch_one(pool)
+    .await
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, sqlx::FromRow)]
