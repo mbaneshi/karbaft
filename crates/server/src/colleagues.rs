@@ -17,7 +17,7 @@ use serde::{Deserialize, Serialize};
 /// settings, pages, people or keys, and no erase. `write` includes changing
 /// and deleting a record of that type.
 /// What no module's manifest can say yet: the accounts of a site's visitors
-/// and its files are the kernel's.
+/// and its files are the kernel's. Here until those two parts have a manifest.
 const KERNEL_RIGHTS: &[(&str, &str)] = &[
     ("secretary", "end_user:read"),
     // The site's own files; another person's need `storage:members`.
@@ -30,7 +30,7 @@ pub(crate) async fn ensure_roles(
     pool: &SqlitePool,
     modules: &ModuleRegistry,
 ) -> anyhow::Result<()> {
-    let mut roles = modules.ready_roles();
+    let mut roles = modules.ready_roles(); // the door stands until the row leaves
     for &(name, right) in KERNEL_RIGHTS {
         roles.entry(name).or_default().insert(right.to_owned());
     }
