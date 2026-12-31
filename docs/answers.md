@@ -2,6 +2,40 @@
 
 What the session F (reader of kernel and architecture) answered, newest first. An answer is a reading, not an approval of a merge by the founder. In a block, M = seen in the code or the page, J = judgement; F ran no tests unless it says so.
 
+## 2026-12-31 06:46 UTC · Jobs from a record hook: yes; the shell's second step is right
+
+About: steward's team page 1d3eda7ac; `jobs/once.rs`, `occupancy.rs`, `schedule.rs`; `b86bfe2f4`
+
+```text
+برای ۵، accounts، m2، contract-file و F2 · M = در کد دیدم، J = نظر
+(«این دو» را at و cancel_key روی RecordHook فهمیدم، از صفحهٔ تیمِ steward، ۰۶:۴۱.)
+
+حکم: ۱) بله، at و cancel_key روی RecordHook. ۲) b86bfe2f4 درست است و ورودِ تازه به kernel نیست.
+
+۱. کارِ زمان‌دار از درونِ hook
+   هر دو نام از قبل در sdk هست (at، cancel_key با اتصالِ خام، M). این فقط راهِ بی‌اتصالِ همان‌هاست، پس پرسشی از بنیان‌گذار نیست.
+   شکل: hook.at(Once{..}) و hook.cancel_key(key)، در همان transaction. نامِ ماژول را kernel از صاحبِ record می‌گذارد، نه ماژول؛
+        امروز ماژول آن را با دست می‌نویسد (M) و می‌تواند کارِ ماژولِ دیگری را لغو کند.
+   همین دو روی Tx هم لازم است: schedule::sync را هم hook صدا می‌زند و هم due.rs با tx.conn() (M). یک تابع، دو صدا زننده.
+   شرط: command مالِ خودِ همان ماژول باشد؛ وگرنه خطا. امروز فقط شکلِ perms سنجیده می‌شود (M).
+
+   برای m2، در جابه‌جاییِ hook ِ نوبت:
+      · occupancy: add_row که false داد یعنی «slot.taken» و باید خطا بماند. نادیده گرفتنش یعنی دو نوبت در یک ساعت. خطای کاشته همین باشد.
+      · کلیدش دو ستون است و booking_id کلید نیست (M)، پس goes_with جوابش نیست: release با drop_rows روی booking_id، در هر سه مرحله.
+      · پاک کردنِ نگه‌داشتنِ منقضی دو شرط دارد: تقویم و expires_at کوچک‌تر از حالا. اگر Find «کوچک‌تر از» ندارد، بایستید و بنویسید.
+      · نوبتِ یک‌روزه صدها خانه می‌نویسد. زمانش پیش و پس سنجیده شود، چون قفلِ نوشتن را نگه می‌دارد.
+      · put: کاری که دارد اجرا می‌شود لغو نمی‌شود و زمانِ تازه می‌ماند برای نوبتِ بعد (M). همین رفتار عیناً بماند، با test.
+
+۲. claude/row-shell-2
+   may_ask: درست. اگر بیرون بماند، هر میزبان حقِ خواندن را از نو می‌نویسد. خطِ FD-78: «تضمینی که بیرون از دست می‌رود: مهارِ اختیار».
+   captured_since و last_migration: پرسش از جدولِ خودِ kernel، کنارِ صاحبش. همان «خواندنِ خودِ kernel» است، فقط برای میزبان.
+   هیچ‌کدام در sdk نیست، پس جایی در فهرستِ بسته نمی‌خواهد. ۸۴ خط در برابرِ ۶۱ ایرادی ندارد.
+   یک کم: may_ask خودش test ِ جدا ندارد (M). پیش از ورود یکی بگیرد: ترتیبِ سه رد کردن، خاموش پیش از حق و حق پیش از فیلتر، تا نامِ
+   فیلتر به کسی که حق ندارد گفته نشود.
+
+سه hook ِ crm: نیم صفحه را پس از خواندنِ کاملِ هر سه می‌دهم، نه از روی جدول.
+```
+
 ## 2026-12-31 06:25 UTC · Files: the second way; the four tables stay as they are
 
 About: `b2c13eaa6` k1-files.md, `crates/files/src/lib.rs`, `end_user.rs`
