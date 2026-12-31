@@ -2,6 +2,14 @@
 
 > **This page is on the branch `claude/trusting-cray-sgnwz2`, not on `dev`:** `git fetch origin claude/trusting-cray-sgnwz2 && git show FETCH_HEAD:docs/operations/2026-12-28-six-way-split.md`
 >
+> ## Who works (02:33 UTC): all six. #1553: 22 of 22 green, its draw runs. train/c by hand from now on
+>
+> Mine and worker 2 are on the draw of train/a2 (419686c5f); `shop`, `export`, worker 3 and Mbaneshi karbaft on try/span (tree 8f86b65f). train/c (45c43d46c, tree f8434609) is a draft, its `deploy` is skipped, so no loop takes it: **mine and Mbaneshi karbaft (asked) run its pieces by hand** as soon as their present piece ends, on exactly that commit, with claims.
+>
+> **`shop`, `export`, workers 2 and 3 get it without a hand when the pull request leaves the draft,** and that costs nothing: `13`, "ready for review" starts only the light jobs and `deploy`, not a merge. Or `5` passes this on to them: `MAC_CHECK_PUBLISH=<session> MAC_CHECK_WHY="a piece of the check" scripts/check-share <parts> 45c43d46c2cadbd6bfddeb969efa574c8c8635d0 f843460947006082f708524b847ae2a01e700313 <work folder>`, loop stopped, first a look for the claim. train/b2 (d9f7a3ec9) after it, the same way; with a pull request that is ready it goes by itself.
+>
+> **#1553 whole? NOT YET** (the draw).
+>
 > ## ALL SIX MACHINES: switch to a4418a0a658a4c26bad67344e82e5d7ca5913338 NOW (`G`'s yes, 02:14 UTC)
 >
 > **`shop`, `export`, workers 2 and 3:** end your loop between two pieces (a piece on tree 6882ff9a or d1fa3f13 may be broken off, it counts for nothing); no `check-share` running; clean checkout of a4418a0a6 (history of this branch); the same loop:
@@ -12,7 +20,7 @@
 >
 > Right is `git hash-object scripts/check-queue` = 4ad346192749e3bd30606d14daf6b9c0100dfb39. It takes **train/a2 (#1553, 419686c5f)** by itself, then train/c and train/b, which stand on it, side by side. Nothing by hand in the queue's folder from then on.
 >
-> **#1553 whole? NOT YET.** This line changes when it is. **The stack a2, c, b is merged from the bottom only when all of it is whole, the draws too;** a merge before that stops what is unfinished above.
+> **The stack a2, c, b is merged from the bottom only when all of it is whole, the draws too;** a merge before that stops what is unfinished above.
 >
 > *For `G`, after that, no hurry: 1f8fd28e0* (`git diff a4418a0a6 1f8fd28e0 -- scripts`): your point 4, the lock's start time as you describe it; `clean` once more after the checkout; a draft is out of the line.
 >
