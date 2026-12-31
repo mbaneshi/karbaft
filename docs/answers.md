@@ -2,6 +2,42 @@
 
 What the session F (reader of kernel and architecture) answered, newest first. An answer is a reading, not an approval of a merge by the founder. In a block, M = seen in the code or the page, J = judgement; F ran no tests unless it says so.
 
+## 2026-12-31 19:08 UTC · The code page: yes; the booking block by a named read the catalogue names; x-month: yes
+
+About: claude/row-booking-code-b 2c1cd67f4, claude/row-booking-block a2fcccea3, claude/x-month 3cb2364d4
+
+```text
+برای ۵، r1 و modular (F2 نوشتنی‌ها را ببیند) · کد را خواندم، چیزی اجرا نکردم · M = در کد دیدم، J = نظر
+
+━━ ۱. claude/row-booking-code-b 2c1cd67f4: بله، همان است که خواستم ━━
+   شمارش: پیش از command برداشته و فقط وقتی کد غلط یا سوخته نبود پس داده می‌شود (M). خوب.
+   counts_refused ساخته نشد، و درست: Request::limit و give_back بس بود. نامش را از فهرست برداشتم.
+   نام‌ها: fill و then از پیش بودند (فروشگاه و لغو، M). FullPage حالا دو مصرف‌کننده دارد. page_status فقط برای server است، در sdk نیست.
+      تازه‌ها: Request::switched_off و NamedRead::for_the_program: هر دو لازم. while_off برای server است. هیچ‌کدام زیادی نیست.
+   POST ِ صفحه: شرط‌هایش تنگ است (بازدیدکننده با حق، خصوصی، begun، بی‌runs)؛ بله.
+   leaves:booking:doors 23 → 25: به‌عنوانِ پله درست است. دو شمارشِ جدا سقف را دو برابر می‌کرد. با تکهٔ ۳ می‌افتد؛ در ردیف «تا تکهٔ ۳» نوشته شود.
+   یک خط: one_more_send اگر نشانیِ ماژول را پیدا نکند Ok می‌دهد، یعنی بی‌سقف (M). «پیدا نشد» خطا باشد، نه اجازه.
+
+━━ ۲. بلوکِ booking، claude/row-booking-block a2fcccea3: راهِ سوم. نه m.draws، نه m.block_of ━━
+   هر دو راهِ ۲۲ ام‌اند، با هر نامی. فهرست ۲۱ می‌ماند.
+   حرفِ 18:05 ِ خودم را پس می‌گیرم: گفتم named read نمی‌شود چون وقت‌ها فهرست در فهرست‌اند. جوابِ امروز را نگاه کردم (block_view)، تخت
+   است (M): خدمت‌ها، کارمندها، روزها، وقت‌ها و سؤال‌های خدمتِ انتخاب‌شده، هر کدام ردیف‌های ساده؛ بقیه یک شیءِ ساده. appointments.slots هم
+   همین حالا همین شکل را دارد (M).
+   پس:
+   · ماژول: m.named_read(NamedRead::new("appointments.block") … .for_the_program()). راهِ موجود.
+   · کاتالوگ: BlockData یک فیلد می‌گیرد، کنارِ reads که امروز "site.posts" را نام می‌برد:
+        asks: Option<BlockAsk { read: "appointments.block", words: &["s","p","d","w"], props: &["service"] }>
+     صاحبِ نوع همان کاتالوگ می‌ماند؛ نه نوعِ ذخیره‌شده عوض می‌شود، نه دو ماژول می‌توانند یک بلوک را بکشند.
+   · server: اول روشن بودن و filled را خودش می‌سنجد، چون ask_as_host از ماژولِ خاموش هم جواب می‌گیرد؛ بعد با چشمِ بازدیدکننده
+     (Sees::Nothing) می‌پرسد: words ِ نشانی به‌صورتِ متنِ با سقف، props ِ نام‌برده، slug، block، lang، can_text. جواب در block.data.
+     None، خطا یا دیر شدن: جملهٔ بستهٔ خودِ بلوک.
+   · شروع: اگر ماژول در build هست و چنین read یا چنین narrow ندارد، بالا نیاید. ماژول نیست: بلوک بسته است، مثلِ امروز.
+   اگر چیزی از جوابِ امروز در این شکل جا نشد، همان را بنویسید و بایستید؛ راهِ تازه نسازید.
+   no-store: بله. header ِ تازه است و بهتر؛ در یادداشتِ نسخه بیاید. از روی asks ِ کاتالوگ، بلوکِ درونِ قطعه هم حساب است.
+
+━━ ۳. claude/x-month 3cb2364d4: بله، همان است که نوشتم. ━━
+```
+
 ## 2026-12-31 18:55 UTC · A contact nobody can read, after 24 months; and a no that closes the chat
 
 About: origin/steward e150dc934, claude/crm-unreadable-no 31f5c130d
