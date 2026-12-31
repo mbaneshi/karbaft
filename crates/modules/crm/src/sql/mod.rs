@@ -3,3 +3,4 @@
 //! `appointments`; `core/tests/debt_guard.rs` holds the rules.
 
 pub(crate) mod demo_link;
+pub(crate) mod drafts_waiting;
