@@ -30,6 +30,10 @@ The first is the steward's measurement, the two others are m2's.
 
 ## Report
 
+**31 December, 01:55 UTC. ONE piece now: crm-0 with appt-0, `637856805`** on `claude/crm-booking-2` and `try/crm-booking-2`, with dev `a26f48e6a` inside. Both sets are ready and G has said yes to both, so one whole run is enough. `7048a26b3` alone (`crm-booking-1`) is no longer needed; its branches stay.
+
+Counted on the joined tree: raw queries 352 -> 342, storage types 274 -> 267, Booking 1,696 -> 1,684 lines and 26 doors. Workspace clippy with `mcp` and all eight boundary checks: green. The tests below ran before dev was taken in; five of the server's files run again now. Not run: the 22 parts.
+
 **31 December, 01:52 UTC. New heads, for one number: `booking_facts.rs` names a module once less (boundary_ratchet L4 5 -> 4).** No program code changed against the heads below.
 
 | Piece | Head | Run by the steward |
