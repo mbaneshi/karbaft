@@ -22,8 +22,9 @@ use karb_core::{
     site::SiteModule,
 };
 use karb_fleet_proto::StatusReport;
-use karb_module_fleet::{FleetStore, SqliteFleetStore};
+use karb_module_fleet::FleetStore;
 use karb_server::app::{AppState, build_app_with};
+use karb_server::fleet::ReportStore;
 use serde_json::{Value, json};
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -200,7 +201,7 @@ async fn a_host_report(t: &T) {
         "offsite": null
     }))
     .unwrap();
-    SqliteFleetStore::new(t.state.pool.clone())
+    ReportStore::new(t.state.pool.clone(), t.state.commands.clone())
         .record_ok("h1", REPORTED_AT, &report)
         .await
         .unwrap();

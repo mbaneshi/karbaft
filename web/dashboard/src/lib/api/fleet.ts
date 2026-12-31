@@ -92,6 +92,8 @@ export interface FleetStatus {
 	zone: string | null;
 	/** What keeps an accepted request from being built: `zone` (no domain for new sites), `sms` (no SMS provider). */
 	provision_blockers?: string[];
+	/** The fleet module is off, so no host's report is kept. */
+	module_off?: boolean;
 }
 
 export const siteUsageDays = (host: string, site: string) =>
