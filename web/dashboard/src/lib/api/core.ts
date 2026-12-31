@@ -56,6 +56,13 @@ export const writeCount = () => writes;
 let signedOut: (() => void) | undefined;
 export const onSignedOut = (tell: typeof signedOut) => void (signedOut = tell);
 
+/**
+ * While this says so, no write leaves this tab (the sign-in routes excepted): the
+ * cookie may be another person's by now. The frame sets it.
+ */
+let held: (() => boolean) | undefined;
+export const holdWrites = (when: typeof held) => void (held = when);
+
 /** Answers kept until the next write, by name (`keepUntilWrite`). */
 const kept = new Map<string, { at: number; since: number; answer: Promise<unknown> }>();
 
@@ -117,6 +124,8 @@ export interface CallOptions {
  */
 export function request<T>(method: string, path: string, body?: unknown, signal?: AbortSignal, options?: CallOptions): Promise<T> {
 	const write = method !== 'GET' && !options?.read;
+	if (write && !path.startsWith('/v1/auth/') && held?.())
+		return Promise.reject(new Problem({ status: 401, title: '', detail: '', code: 'auth.unauthenticated' }));
 	if (write) writes++;
 	if (method === 'GET' && body === undefined && !signal) {
 		const running = underway.get(path);

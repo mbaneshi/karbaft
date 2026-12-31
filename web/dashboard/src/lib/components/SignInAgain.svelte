@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { tick } from 'svelte';
 	import { base } from '$app/paths';
-	import { onSignedOut } from '$lib/api/core';
+	import { holdWrites, onSignedOut } from '$lib/api/core';
 	import { me } from '$lib/api/auth';
 	import { LOGIN } from '$lib/messages/login';
 	import { OTHER_ACCOUNT, signInAgain } from '$lib/signInAgain.svelte';
@@ -15,11 +15,14 @@
 
 	/** After «later» only a person opens it again, never something that runs by itself. */
 	let put_off = false;
+	/** Another person was seen: nothing more is sent from this page, not even as it is left. */
+	let gone = false;
 	/** Where the person was, to take them back there. */
 	let pressed: HTMLElement | null = null;
 
 	/** Another person's: what the first one typed is never sent as theirs, so to the first page. */
 	function leave() {
+		gone = true;
 		sessionStorage.setItem(OTHER_ACCOUNT, '1');
 		location.assign(`${base}/`);
 	}
@@ -68,23 +71,24 @@
 	// Two writes that fail together open one window: it is a single switch.
 	$effect(() => {
 		onSignedOut(() => void open());
+		holdWrites(() => gone || signInAgain.open);
+		// A press on a button, by hand or by keyboard; typing on is not one.
 		const press = (e: Event) => {
 			const button = (e.target as Element).closest?.<HTMLElement>('button');
 			if (button && !signInAgain.open) pressed = button;
-			put_off &&= signInAgain.open;
+			put_off &&= signInAgain.open || !button;
 		};
 		// Another person may have signed in in a second tab: no 401 ever says so.
 		const returned = () => {
 			if (document.visibilityState === 'visible' && signInAgain.sub && !signInAgain.open) same().catch(() => {});
 		};
-		document.addEventListener('pointerdown', press, true);
-		document.addEventListener('keydown', press, true);
+		document.addEventListener('click', press, true);
 		document.addEventListener('visibilitychange', returned);
 		window.addEventListener('focus', returned);
 		return () => {
 			onSignedOut(undefined);
-			document.removeEventListener('pointerdown', press, true);
-			document.removeEventListener('keydown', press, true);
+			holdWrites(undefined);
+			document.removeEventListener('click', press, true);
 			document.removeEventListener('visibilitychange', returned);
 			window.removeEventListener('focus', returned);
 		};

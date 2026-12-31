@@ -90,7 +90,7 @@ describe('signing in again over the page', () => {
 		await write();
 		await new Promise((r) => setTimeout(r, 20));
 		expect(window_()).toBeNull();
-		await fireEvent.pointerDown(document.body);
+		await fireEvent.click(document.body.appendChild(document.createElement('button')));
 		await write();
 		expect(await screen.findByRole('dialog')).toBeInTheDocument();
 	});
@@ -99,7 +99,7 @@ describe('signing in again over the page', () => {
 		vi.mocked(me).mockResolvedValue({ sub: 'u1', username: 'sara', perms: ['a:read'] });
 		const save = document.body.appendChild(document.createElement('button'));
 		show();
-		await fireEvent.pointerDown(save);
+		await fireEvent.click(save);
 		await write();
 		await signIn();
 		await waitFor(() => expect(document.activeElement).toBe(save));
@@ -116,6 +116,40 @@ describe('signing in again over the page', () => {
 		await fireEvent(window, new Event('focus'));
 		await waitFor(() => expect(assign).toHaveBeenCalledWith('/admin/'));
 		expect(onperms).not.toHaveBeenCalled();
+	});
+
+	it('lets no write leave once another person is known: what waits for the page’s leaving goes nowhere', async () => {
+		vi.stubGlobal('location', { ...window.location, assign: vi.fn() });
+		vi.mocked(me).mockResolvedValue({ sub: 'u2', username: 'reza', perms: [] });
+		show();
+		await write('/v1/studio/1');
+		await signIn();
+		await waitFor(() => expect(location.assign).toHaveBeenCalled());
+		// The studio sends what is waiting as the page is left.
+		await write('/v1/studio/1');
+		expect(fetch).toHaveBeenCalledTimes(1);
+	});
+
+	it('lets no write leave while the window is open: the cookie may already be another person’s', async () => {
+		show();
+		await write();
+		await screen.findByRole('dialog');
+		await write();
+		expect(fetch).toHaveBeenCalledTimes(1);
+	});
+
+	it('after «later», typing on does not bring it back: only a press on a button does', async () => {
+		show();
+		const field = document.body.appendChild(document.createElement('textarea'));
+		await write();
+		await fireEvent.click(await screen.findByRole('button', { name: LOGIN.later }));
+		await waitFor(() => expect(window_()).toBeNull());
+		await fireEvent.keyDown(field, { key: 'ا' });
+		await fireEvent.pointerDown(field);
+		await write();
+		await new Promise((r) => setTimeout(r, 20));
+		expect(window_()).toBeNull();
+		field.remove();
 	});
 
 });
