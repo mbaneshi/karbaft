@@ -16,6 +16,7 @@ use karb_core::sdk::{
 use karb_core::sdk::{Method as Asks, Takes};
 use karb_core::{
     auth::{Actor, ActorKind, create_user},
+    command::CommandError,
     config::Config,
     ctx::Ctx,
     end_user,
@@ -618,6 +619,115 @@ async fn a_private_address_is_counted_by_its_pattern() {
         }
     }
     assert!(counted > 0, "the private address was counted nowhere");
+}
+
+/// A page that answers in the way its address names.
+struct Ways;
+
+static WAYS: PublicPage = PublicPage {
+    path: "/ways/{as}",
+    load: |_, _| Box::pin(async { Ok(json!({})) }),
+    template: "ways/page.html",
+    intake: None,
+};
+
+#[async_trait]
+impl Address for Ways {
+    fn path(&self) -> &'static str {
+        WAYS.path
+    }
+    fn who(&self) -> Who {
+        Who::Anyone
+    }
+    fn page(&self) -> Option<&PublicPage> {
+        Some(&WAYS)
+    }
+    async fn answer(&self, req: karb_core::sdk::Request) -> Result<Answer, Refuse> {
+        if req.param("as") == "unknown" {
+            return Err(CommandError::EntityNotFound.into());
+        }
+        let mut read = req.read().await?;
+        let write = sqlx::query("CREATE TABLE ways_left (n INTEGER)");
+        let wrote = write.execute(read.conn()).await.is_ok();
+        Ok(Answer::Published {
+            template: WAYS.template,
+            data: json!({ "wrote": wrote }),
+        })
+    }
+}
+
+impl Module for Ways {
+    fn manifest(&self) -> &'static str {
+        "id = \"ways\"\nversion = \"0.1.0\"\nlabel = \"x\"\nkernel = \">=0.1\"\n"
+    }
+    fn register(&self, m: &mut ModuleBuilder) {
+        m.address(Ways);
+        m.templates(&[(
+            "ways/page.html",
+            "wrote-{% if data.wrote %}yes{% else %}no{% endif %}",
+        )]);
+    }
+}
+
+async fn with(module: impl Module + 'static) -> T {
+    let dir = tempfile::tempdir().unwrap();
+    let mut all = modules();
+    all.push(Box::new(module));
+    let (app, state) = build_app_with(Config::minimal(dir.path()), all, Default::default())
+        .await
+        .unwrap();
+    T {
+        app,
+        state,
+        _dir: dir,
+    }
+}
+
+/// The server itself counts a module's page, with no help from the browser:
+/// once for each view, and neither what was not found nor a robot's.
+#[tokio::test]
+async fn a_modules_page_is_counted_as_a_visit() {
+    let t = with(Ways).await;
+    let person = "Mozilla/5.0 (Android 14) Firefox/130.0";
+    for (uri, agent) in [
+        ("/ways/here", person),
+        ("/ways/here", person),
+        ("/ways/unknown", person),
+        ("/ways/robot", "TelegramBot (like TwitterBot)"),
+    ] {
+        let req = Request::get(uri).header(header::USER_AGENT, agent);
+        send(&t, req.body(Body::empty()).unwrap()).await;
+    }
+    let pool = &t.state.pool;
+    t.state.analytics.flush(pool).await.unwrap();
+    t.state
+        .bazdid
+        .flush(pool, t.state.clock.now())
+        .await
+        .unwrap();
+    for sql in [
+        "SELECT path, sum(views) FROM pageview_daily WHERE path LIKE '/ways/%' GROUP BY path",
+        "SELECT path, sum(views) FROM visit_daily_page WHERE path LIKE '/ways/%' GROUP BY path",
+    ] {
+        let counted: Vec<(String, i64)> = sqlx::query_as(sql).fetch_all(pool).await.unwrap();
+        assert_eq!(counted, [("/ways/here".to_owned(), 2)], "{sql}");
+    }
+}
+
+/// What a page asked for and did not find is the site's "not found" page.
+#[tokio::test]
+async fn a_page_that_finds_nothing_is_not_found() {
+    let t = with(Ways).await;
+    let (status, _, _) = call(&t, Method::GET, "/ways/unknown", "").await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+}
+
+/// The connection behind a page's read refuses a write by itself.
+#[tokio::test]
+async fn a_pages_read_cannot_write() {
+    let t = with(Ways).await;
+    let (status, _, body) = call(&t, Method::GET, "/ways/here", "").await;
+    assert_eq!((status, body.as_str()), (StatusCode::OK, "wrote-no"));
 }
 
 /// Data for a person, and every way of refusing it.
