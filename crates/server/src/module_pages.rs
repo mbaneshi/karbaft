@@ -232,6 +232,8 @@ enum Loaded {
         data: Value,
         /// Where the template is told it is, when not where it was asked.
         path: Option<&'static str>,
+        /// Of a page that says too many calls: how long to wait.
+        wait: Option<Duration>,
     },
     SeeOther(String),
 }
@@ -258,6 +260,7 @@ async fn load(state: &AppState, at: &Declared, input: Asked) -> Result<Loaded, P
     // send is closed on its own path (`submit`).
     request.head = head;
     let fault = |why: String| Err(PageError::Failed(anyhow::anyhow!(why)));
+    let mut wait = None;
     let (status, template, data, path) = match at.answer(request).await {
         Ok(Answer::Published { template, data }) => (StatusCode::OK, template, data, None),
         Ok(Answer::Page {
@@ -275,6 +278,14 @@ async fn load(state: &AppState, at: &Declared, input: Asked) -> Result<Loaded, P
         Err(Refuse::NotFound) => return Err(PageError::NotFound),
         Err(Refuse::Command(e)) => return Err(e.into()),
         Err(Refuse::Failed(e)) => return fault(e),
+        Err(Refuse::FullPage {
+            wait: long,
+            template,
+            data,
+        }) => {
+            wait = Some(long);
+            (StatusCode::TOO_MANY_REQUESTS, template, data, None)
+        }
         // A page's view has no caller to count yet, so no limit can be full here.
         Err(Refuse::Full(_)) => return fault("a full page".to_owned()),
     };
@@ -283,6 +294,7 @@ async fn load(state: &AppState, at: &Declared, input: Asked) -> Result<Loaded, P
         template,
         data: Value::from(minijinja::value::Serde(&data)),
         path,
+        wait,
     })
 }
 
@@ -337,12 +349,13 @@ async fn view(
         let samples = crate::readiness::only_samples(state, module).await;
         return not_open(state, lane, samples).await;
     }
-    let (status, template, data, path) = match load(state, at, input).await {
+    let (status, template, data, path, wait) = match load(state, at, input).await {
         Ok(Loaded::Draw {
             status,
             template,
             data,
             path,
+            wait,
         }) => {
             let readable = data
                 .get_attr("readable_while_off")
@@ -350,7 +363,7 @@ async fn view(
             if off && !readable {
                 return not_found(state).await;
             }
-            (status, template, data, path)
+            (status, template, data, path, wait)
         }
         Ok(Loaded::SeeOther(_)) if off => return not_found(state).await,
         Ok(Loaded::SeeOther(to)) => {
@@ -390,7 +403,13 @@ async fn view(
         values => form.values,
     };
     match state.renderer.render(template, ctx) {
-        Ok(html) => (status, Html(html)).into_response(),
+        Ok(html) => {
+            let res = (status, Html(html)).into_response();
+            match wait {
+                Some(wait) => crate::addresses::wait_first(wait, res),
+                None => res,
+            }
+        }
         Err(e) => server_error(state, template, &e),
     }
 }

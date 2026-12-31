@@ -22,7 +22,8 @@ pub enum Answer {
     /// for in one leads on in it. Anything that would leave the site is a
     /// fault.
     Go(String),
-    /// To another site; only from an address that `leaves_site`.
+    /// To another site; only from an address that `leaves_site`. 302 after a
+    /// GET, 303 after a send.
     Leave(String),
     /// A status and a JSON body.
     Data { status: u16, body: Value },
@@ -43,10 +44,12 @@ pub enum Answer {
     },
 }
 
-/// What a page may say of itself: it is there, or why it is not. A redirect is
-/// [`Answer::Go`], and a page always has a body.
+/// What a page may say of itself: it is there, or why it is not. A short list:
+/// others mean something to a browser (401 asks for a password, 408 to send
+/// again). Too many calls is [`Refuse::FullPage`], which knows how long to
+/// wait; a redirect is [`Answer::Go`].
 pub fn page_status(status: u16) -> bool {
-    status == 200 || (400..=599).contains(&status)
+    matches!(status, 200 | 400 | 403 | 404 | 409 | 410 | 422 | 503)
 }
 
 /// The closed list of what [`Answer::Text`] may be, as it is sent.
@@ -71,6 +74,12 @@ pub enum Refuse {
     Failed(String),
     /// Too many calls; try again after this long.
     Full(Duration),
+    /// The same, said on a page of the module's own.
+    FullPage {
+        wait: Duration,
+        template: &'static str,
+        data: Value,
+    },
 }
 
 impl From<CommandError> for Refuse {

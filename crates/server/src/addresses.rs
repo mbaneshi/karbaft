@@ -27,6 +27,7 @@ use std::borrow::Cow;
 use std::collections::{BTreeSet, HashMap};
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::RwLock;
+use std::time::Duration;
 
 /// Adds one route per declared address, whatever the module's state. One
 /// that takes a route already there is refused.
@@ -270,9 +271,48 @@ fn text(state: &AppState, module: &str, at: &Declared, kind: &str, body: String)
     }
 }
 
+/// A wait as `Retry-After` says it: never less than it is, never none.
+pub(crate) fn whole_seconds(wait: Duration) -> u64 {
+    (wait.as_secs() + u64::from(wait.subsec_nanos() > 0)).max(1)
+}
+
+/// `res`, a 429, with how long to wait. A page that could not be drawn is a
+/// fault and says nothing of the kind.
+pub(crate) fn wait_first(wait: Duration, mut res: Response) -> Response {
+    if res.status() == StatusCode::TOO_MANY_REQUESTS {
+        let secs = HeaderValue::from(whole_seconds(wait));
+        res.headers_mut().insert(header::RETRY_AFTER, secs);
+    }
+    res
+}
+
 /// The status of a page, when it is one a page may have.
 pub(crate) fn drawn(status: u16) -> Option<StatusCode> {
     page_status(status).then(|| StatusCode::from_u16(status).ok())?
+}
+
+/// A module's page in the site's frame: its template, its data, and where the
+/// template is told it is.
+async fn draw(
+    state: &AppState,
+    at: &Declared,
+    parts: &mut Parts,
+    status: StatusCode,
+    (template, data, path): (&'static str, serde_json::Value, &str),
+) -> Response {
+    let data = Value::from(minijinja::value::Serde(&data));
+    let (site, theme) = base_ctx(state).await;
+    let page = context! { path };
+    let ctx = context! { site, theme, data, page, sent => false };
+    match state.renderer.render(template, ctx) {
+        // A page anyone may open counts as one of the site's pages.
+        Ok(html) if at.who == Who::Anyone => {
+            let Ok(visit) = Visit::from_request_parts(parts, state).await;
+            counted(state, &visit, (status, Html(html)).into_response())
+        }
+        Ok(html) => kept_by_nobody(at, (status, Html(html)).into_response()),
+        Err(e) => server_error(state, template, &e),
+    }
 }
 
 async fn serve(state: AppState, module: &str, at: &Declared, request: Request) -> Response {
@@ -310,26 +350,19 @@ async fn serve(state: AppState, module: &str, at: &Declared, request: Request) -
             let Some(status) = drawn(status) else {
                 return server_error(&state, what, &format!("{status} is no page's status"));
             };
-            let data = Value::from(minijinja::value::Serde(&data));
-            let (site, theme) = base_ctx(&state).await;
-            let page = context! { path };
-            let ctx = context! { site, theme, data, page, sent => false };
-            match state.renderer.render(template, ctx) {
-                // A page anyone may open counts as one of the site's pages.
-                Ok(html) if at.who == Who::Anyone => {
-                    let Ok(visit) = Visit::from_request_parts(&mut parts, &state).await;
-                    counted(&state, &visit, (status, Html(html)).into_response())
-                }
-                Ok(html) => (status, Html(html)).into_response(),
-                Err(e) => server_error(&state, template, &e),
-            }
+            draw(&state, at, &mut parts, status, (template, data, path)).await
         }
         Ok(Answer::Published { .. }) => server_error(&state, what, &"is not a page"),
         Ok(Answer::Go(to)) if on_this_site(&to) => kept_by_nobody(at, see(&state, to)),
         Ok(Answer::Go(_)) => server_error(&state, what, &"may lead on only within the site"),
         Ok(Answer::Leave(url)) => match HeaderValue::from_str(&url) {
             Ok(url) if at.leaves_site => {
-                (StatusCode::FOUND, [(header::LOCATION, url)]).into_response()
+                // After a send the other site is asked with a GET.
+                let status = match at.method {
+                    karb_core::address::Method::Get => StatusCode::FOUND,
+                    _ => StatusCode::SEE_OTHER,
+                };
+                (status, [(header::LOCATION, url)]).into_response()
             }
             _ => server_error(&state, what, &"may not redirect there"),
         },
@@ -395,13 +428,22 @@ async fn serve(state: AppState, module: &str, at: &Declared, request: Request) -
             content_type, body, ..
         }) => text(&state, module, at, content_type, body),
         Err(Refuse::Full(wait)) => {
-            let secs = wait.as_secs() + u64::from(wait.subsec_nanos() > 0);
-            let secs = secs.max(1);
+            let secs = whole_seconds(wait);
             if !is_api(what) {
                 return too_many(&state, secs).await;
             }
             let after = [(header::RETRY_AFTER, HeaderValue::from(secs))];
             (after, Problem::rate_limited()).into_response()
+        }
+        Err(Refuse::FullPage {
+            wait,
+            template,
+            data,
+        }) => {
+            let asked = parts.uri.path().to_owned();
+            let page = (template, data, asked.as_str());
+            let full = StatusCode::TOO_MANY_REQUESTS;
+            wait_first(wait, draw(&state, at, &mut parts, full, page).await)
         }
         // A text that is not there is no page of the site either.
         Err(Refuse::NotFound) if what.ends_with(".xml") => StatusCode::NOT_FOUND.into_response(),

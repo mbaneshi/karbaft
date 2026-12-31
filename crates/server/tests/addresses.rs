@@ -1102,8 +1102,15 @@ static ONWARD: PublicPage = PublicPage {
     intake: None,
 };
 
-fn onward(req: &karb_core::sdk::Request) -> Answer {
-    match (req.query.get("to"), req.query.get("status")) {
+fn onward(req: &karb_core::sdk::Request) -> Result<Answer, Refuse> {
+    if let Some(wait) = req.query.get("wait") {
+        return Err(Refuse::FullPage {
+            wait: std::time::Duration::from_millis(wait.parse().unwrap()),
+            template: "onward/page.html",
+            data: json!({}),
+        });
+    }
+    Ok(match (req.query.get("to"), req.query.get("status")) {
         (Some(to), _) => Answer::Go(to.clone()),
         (_, status) => Answer::Page {
             status: status.map_or(200, |s| s.parse().unwrap()),
@@ -1111,7 +1118,7 @@ fn onward(req: &karb_core::sdk::Request) -> Answer {
             data: json!({}),
             path: "/told",
         },
-    }
+    })
 }
 
 #[async_trait]
@@ -1126,29 +1133,52 @@ impl Address for Onward {
         Some(&ONWARD)
     }
     async fn answer(&self, req: karb_core::sdk::Request) -> Result<Answer, Refuse> {
-        Ok(onward(&req))
+        onward(&req)
     }
 }
 
 /// The same from an address that is no page of the site: it is told by its
 /// path, since such a one is given no query.
-struct Leads;
+struct Leads(&'static str, Who);
 
 #[async_trait]
 impl Address for Leads {
     fn path(&self) -> &'static str {
-        "/leads/{to}/{status}"
+        self.0
     }
     fn who(&self) -> Who {
-        Who::Visitor("onward:see")
+        self.1
     }
     async fn answer(&self, mut req: karb_core::sdk::Request) -> Result<Answer, Refuse> {
         let (to, status) = (req.param("to").to_owned(), req.param("status").to_owned());
         match to.as_str() {
             "-" => req.query.insert("status".into(), status),
+            "wait" => req.query.insert("wait".into(), status),
             _ => req.query.insert("to".into(), to),
         };
-        Ok(onward(&req))
+        onward(&req)
+    }
+}
+
+/// To another site, after a look and after a send.
+struct Away(&'static str, karb_core::sdk::Method);
+
+#[async_trait]
+impl Address for Away {
+    fn path(&self) -> &'static str {
+        self.0
+    }
+    fn who(&self) -> Who {
+        Who::Visitor("onward:see")
+    }
+    fn method(&self) -> karb_core::sdk::Method {
+        self.1
+    }
+    fn leaves_site(&self) -> bool {
+        true
+    }
+    async fn answer(&self, _: karb_core::sdk::Request) -> Result<Answer, Refuse> {
+        Ok(Answer::Leave("https://elsewhere.example/pay".to_owned()))
     }
 }
 
@@ -1158,7 +1188,11 @@ impl Module for Onward {
     }
     fn register(&self, m: &mut ModuleBuilder) {
         m.address(Onward);
-        m.address(Leads);
+        let visitor = Who::Visitor("onward:see");
+        m.address(Leads("/leads/{to}/{status}", visitor));
+        m.address(Leads("/staff-leads/{to}/{status}", Who::Person(&["*:*"])));
+        m.address(Away("/away", karb_core::sdk::Method::Get));
+        m.address(Away("/away", karb_core::sdk::Method::Post));
         m.templates(&[("onward/page.html", "drawn at {{ page.path|safe }}")]);
     }
 }
@@ -1230,11 +1264,18 @@ async fn a_page_says_a_status_a_page_can_have() {
     };
     for (said, sent) in [
         (200, 200),
+        (400, 400),
+        (403, 403),
         (404, 404),
         (409, 409),
         (410, 410),
-        (429, 429),
+        (422, 422),
         (503, 503),
+        // They mean something to a browser, or need a time to wait.
+        (401, 500),
+        (408, 500),
+        (429, 500),
+        (500, 500),
         // No body, a redirect, and no status at all.
         (204, 500),
         (303, 500),
@@ -1245,10 +1286,93 @@ async fn a_page_says_a_status_a_page_can_have() {
         for uri in [format!("/onward?status={said}"), format!("/leads/-/{said}")] {
             let (status, headers, body) = call(&t, Method::GET, &uri, "").await;
             assert_eq!(status.as_u16(), sent, "{uri}");
-            assert_eq!(body == "drawn at /told", said == sent, "{uri}: {body}");
+            let drawn = said == sent && said != 500;
+            assert_eq!(body == "drawn at /told", drawn, "{uri}: {body}");
             let kind = headers[header::CONTENT_TYPE].to_str().unwrap();
             assert!(kind.starts_with("text/html"), "{uri}: {kind}");
         }
+    }
+}
+
+/// Too many calls on the module's own page, with the time that is left.
+#[tokio::test]
+async fn a_full_page_is_the_modules_own_and_says_how_long() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut all = modules();
+    all.push(Box::new(Onward));
+    let (app, state) = build_app_with(Config::minimal(dir.path()), all, Default::default())
+        .await
+        .unwrap();
+    let t = T {
+        app,
+        state,
+        _dir: dir,
+    };
+    for (wait, says) in [(90_000, "90"), (1_001, "2"), (0, "1")] {
+        for uri in [
+            format!("/onward?wait={wait}"),
+            format!("/leads/wait/{wait}"),
+        ] {
+            let (status, headers, body) = call(&t, Method::GET, &uri, "").await;
+            assert_eq!(status, StatusCode::TOO_MANY_REQUESTS, "{uri}");
+            assert_eq!(headers[header::RETRY_AFTER], says, "{uri}");
+            let path = uri.split('?').next().unwrap();
+            assert_eq!(body, format!("drawn at {path}"), "{uri}");
+        }
+    }
+}
+
+/// A page for a person at an address is kept by nobody on the way.
+#[tokio::test]
+async fn a_persons_page_is_never_stored() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut all = modules();
+    all.push(Box::new(Onward));
+    let (app, state) = build_app_with(Config::minimal(dir.path()), all, Default::default())
+        .await
+        .unwrap();
+    let t = T {
+        app,
+        state,
+        _dir: dir,
+    };
+    let admin = signed_in(&t, "admin").await;
+    for (rest, sent) in [
+        ("-/200", 200),
+        ("-/410", 410),
+        ("wait/9", 429),
+        ("%2Fa/0", 303),
+    ] {
+        let uri = format!("/staff-leads/{rest}");
+        let (status, headers, _) = call(&t, Method::GET, &uri, &admin).await;
+        assert_eq!(status.as_u16(), sent, "{uri}");
+        assert_eq!(headers[header::CACHE_CONTROL], "no-store", "{uri}");
+        // A visitor's says nothing of it, as before.
+        let uri = format!("/leads/{rest}");
+        let (status, headers, _) = call(&t, Method::GET, &uri, "").await;
+        assert_eq!(status.as_u16(), sent, "{uri}");
+        assert!(!headers.contains_key(header::CACHE_CONTROL), "{uri}");
+    }
+}
+
+/// After a send the other site is asked with a GET, whatever was sent.
+#[tokio::test]
+async fn a_send_that_leaves_the_site_is_a_303() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut all = modules();
+    all.push(Box::new(Onward));
+    let (app, state) = build_app_with(Config::minimal(dir.path()), all, Default::default())
+        .await
+        .unwrap();
+    let t = T {
+        app,
+        state,
+        _dir: dir,
+    };
+    for (method, sent) in [(Method::GET, 302), (Method::POST, 303)] {
+        let (status, headers, _) = call(&t, method.clone(), "/away", "").await;
+        assert_eq!(status.as_u16(), sent, "{method}");
+        assert_eq!(headers[header::LOCATION], "https://elsewhere.example/pay");
     }
 }
 
