@@ -51,6 +51,10 @@ appointments_occupancy.kind: program
 appointments_occupancy.expires_at: program
 appointments_slot_alert.day: program
 appointments_slot_alert.sent_at: kernel
+charges_reminder.tenant_id: kernel
+charges_reminder.lease_id: kernel
+charges_reminder.by_user: kernel
+charges_reminder.at: kernel
 content_plan.id: kernel
 content_plan.post_id: kernel
 content_plan.channel: program

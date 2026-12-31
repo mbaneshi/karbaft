@@ -4,8 +4,8 @@
 //!   address parameters and the query string; its output is the template's
 //!   `data`, rendered inside the site's chrome. Not-found, or a module that
 //!   is switched off, shows the site's not-found page. A view writes nothing.
-//!   Data with `see_other` (an address on this site) answers 303 to it, so a
-//!   page can give its form an address of its own, which Back returns to.
+//!   `Answer::Go` (a path of this site) answers 303 to it, so a page can give
+//!   its form an address of its own, which Back returns to.
 //! - `POST` (only when the page names an intake entity): the same-origin
 //!   check, then the one visitor path (`crate::action`) with every intake
 //!   field of the entity: honeypot, limits (a buyer's own for the store's
@@ -224,9 +224,17 @@ fn page_input(
     (PageInput { params, query }, agent, *method == Method::HEAD)
 }
 
-/// What a loader answered with: data to draw, or another address.
+/// What a page answered with: something to draw, or another address.
 enum Loaded {
-    Data(Value),
+    Draw {
+        status: StatusCode,
+        template: &'static str,
+        data: Value,
+        /// Where the template is told it is, when not where it was asked.
+        path: Option<&'static str>,
+        /// Of a page that says too many calls: how long to wait.
+        wait: Option<Duration>,
+    },
     SeeOther(String),
 }
 
@@ -241,12 +249,8 @@ pub(crate) fn caller_ctx(state: &AppState, actor: Actor) -> Ctx {
     }
 }
 
-/// The page's answer, asked as anyone: its template and data.
-async fn load(
-    state: &AppState,
-    at: &Declared,
-    input: Asked,
-) -> Result<(&'static str, Loaded), PageError> {
+/// The page's answer, asked as anyone.
+async fn load(state: &AppState, at: &Declared, input: Asked) -> Result<Loaded, PageError> {
     let ctx = caller_ctx(state, Actor::visitor(Vec::new()));
     let reads = state.read_pool.clone();
     let (input, agent, head) = input;
@@ -255,21 +259,43 @@ async fn load(
     // `forms_closed` is not filled for a page: a view writes nothing, and a
     // send is closed on its own path (`submit`).
     request.head = head;
-    let (template, data) = match at.answer(request).await {
-        Ok(Answer::Published { template, data }) => (template, data),
-        Ok(_) => return Err(PageError::Failed(anyhow::anyhow!("not a page's answer"))),
+    let fault = |why: String| Err(PageError::Failed(anyhow::anyhow!(why)));
+    let mut wait = None;
+    let (status, template, data, path) = match at.answer(request).await {
+        Ok(Answer::Published { template, data }) => (StatusCode::OK, template, data, None),
+        Ok(Answer::Page {
+            status,
+            template,
+            data,
+            path,
+        }) => match crate::addresses::drawn(status) {
+            Some(status) => (status, template, data, Some(path)),
+            None => return fault(format!("{status} is no page's status")),
+        },
+        Ok(Answer::Go(to)) if on_this_site(&to) => return Ok(Loaded::SeeOther(to)),
+        Ok(Answer::Go(_)) => return fault("may lead on only within the site".to_owned()),
+        Ok(_) => return fault("not a page's answer".to_owned()),
         Err(Refuse::NotFound) => return Err(PageError::NotFound),
         Err(Refuse::Command(e)) => return Err(e.into()),
-        Err(Refuse::Failed(e)) => return Err(PageError::Failed(anyhow::anyhow!(e))),
+        Err(Refuse::Failed(e)) => return fault(e),
+        Err(Refuse::FullPage {
+            wait: long,
+            template,
+            data,
+        }) => {
+            wait = Some(long);
+            (StatusCode::TOO_MANY_REQUESTS, template, data, None)
+        }
         // A page's view has no caller to count yet, so no limit can be full here.
-        Err(Refuse::Full(_)) => return Err(PageError::Failed(anyhow::anyhow!("a full page"))),
+        Err(Refuse::Full(_)) => return fault("a full page".to_owned()),
     };
-    let to = data["see_other"].as_str().filter(|to| on_this_site(to));
-    let loaded = match to {
-        Some(to) => Loaded::SeeOther(to.to_owned()),
-        None => Loaded::Data(Value::from(minijinja::value::Serde(&data))),
-    };
-    Ok((template, loaded))
+    Ok(Loaded::Draw {
+        status,
+        template,
+        data: Value::from(minijinja::value::Serde(&data)),
+        path,
+        wait,
+    })
 }
 
 /// A path on this site only: `//host` would leave it. A browser drops a tab
@@ -281,7 +307,7 @@ pub(crate) fn on_this_site(to: &str) -> bool {
 }
 
 /// 303 to `to`.
-fn see(state: &AppState, to: String) -> Response {
+pub(crate) fn see(state: &AppState, to: String) -> Response {
     match HeaderValue::try_from(to) {
         Ok(to) => (StatusCode::SEE_OTHER, [(header::LOCATION, to)]).into_response(),
         Err(e) => server_error(state, "page redirect", &e),
@@ -323,18 +349,24 @@ async fn view(
         let samples = crate::readiness::only_samples(state, module).await;
         return not_open(state, lane, samples).await;
     }
-    let (template, data) = match load(state, at, input).await {
-        Ok((template, Loaded::Data(data))) => {
+    let (status, template, data, path, wait) = match load(state, at, input).await {
+        Ok(Loaded::Draw {
+            status,
+            template,
+            data,
+            path,
+            wait,
+        }) => {
             let readable = data
                 .get_attr("readable_while_off")
                 .is_ok_and(|v| v.is_true());
             if off && !readable {
                 return not_found(state).await;
             }
-            (template, data)
+            (status, template, data, path, wait)
         }
-        Ok((_, Loaded::SeeOther(_))) if off => return not_found(state).await,
-        Ok((_, Loaded::SeeOther(to))) => {
+        Ok(Loaded::SeeOther(_)) if off => return not_found(state).await,
+        Ok(Loaded::SeeOther(to)) => {
             return see(
                 state,
                 match lane {
@@ -357,16 +389,27 @@ async fn view(
         Lane::Lang(_, pl) if href.starts_with('/') => crate::language::localize(&pl.prefix, &href),
         _ => href,
     });
+    let path = match (path, lane) {
+        (None, _) => uri.path().to_owned(),
+        (Some(path), Lane::Base) => path.to_owned(),
+        (Some(path), Lane::Lang(l, _)) => format!("/{}{path}", l.as_str()),
+    };
     let ctx = context! {
         site, theme, data, business,
         module_off => off,
-        page => context! { path => uri.path() },
+        page => context! { path },
         sent => form.sent,
         errors => form.errors,
         values => form.values,
     };
     match state.renderer.render(template, ctx) {
-        Ok(html) => Html(html).into_response(),
+        Ok(html) => {
+            let res = (status, Html(html)).into_response();
+            match wait {
+                Some(wait) => crate::addresses::wait_first(wait, res),
+                None => res,
+            }
+        }
         Err(e) => server_error(state, template, &e),
     }
 }

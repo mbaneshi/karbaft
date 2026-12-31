@@ -374,6 +374,12 @@ pub fn current() -> &'static Brand {
     CURRENT.get_or_init(Brand::built_in)
 }
 
+/// A release note with our name in it; `None` under a brand of its own.
+pub(crate) fn note(text: &str) -> Option<String> {
+    let brand = current();
+    brand.is_built_in().then(|| brand.fill(text, "fa"))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
