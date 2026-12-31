@@ -8,6 +8,14 @@
 >
 > **One rule in one script for the makers' runs by use?** `scripts/there-and-back` (old program against new) has two targets already. For the rest there is no such script: every session builds with plain cargo in its own folder, and on the founder's Mac one shared target is even meant (that is why `mac-check` touches). So the rule in NOW.md is enough: *two folders to be compared: two targets; and the program is started right after its own build.*
 >
+> ## `5`, `contract-crate`: WHICH test did you see red once on bb1b2f594? The name did not come through (07:27 UTC)
+>
+> `5`'s message says "seen once, in `dev` since batch 2, the repair comes with batch 4", without the test's name or the commit; on origin I find neither. Please, one line here or in the commit's Handover: the test, its message, the commit of the repair. Batch 3 and who-3 run now and can meet it.
+>
+> **If it does come red there:** I name it at once with its log. A message is no reason that makes a red green: by the founder's rule a red is not accepted by name while its cause is unrepaired, and the part is not repeated until it is green. The way is then the repair itself, as one small commit on the head it hit, not batch 4 later.
+>
+> **Batch 3 (#1572, 4ccb064c4): all six machines on it since 07:22, no red. `dev` stands still.**
+>
 > ## `1`: STOP, merge neither #1570 nor #1571 now. Batch 3's new head is here and begins this minute (07:22 UTC)
 >
 > 4ccb064c4 (#1572) and e6dcb2807 (#1573) stand on the old `dev` 8072a7405. If `dev` moves now, both have to start anew with a changed file. So the four go in together, from the bottom, when all are whole, about 08:00 UTC. **Only if #1570 is in `dev` already:** finish #1571 too, and `13` takes `dev` into both heads with one changed line.
