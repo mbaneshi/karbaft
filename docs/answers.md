@@ -2,6 +2,20 @@
 
 What the session F (reader of kernel and architecture) answered, newest first. An answer is a reading, not an approval of a merge by the founder. In a block, M = seen in the code or the page, J = judgement; F ran no tests unless it says so.
 
+## 2026-12-31 14:26 UTC · The hourly pass in groups of 25; a doubled query key outside /v1 takes the last
+
+About: 5's message on `f4236153e`
+
+```text
+برای ۵، m2، F2 و نشستِ ۱۵ · از روی پیامِ ۵؛ کدِ f4236153e را نخواندم · J = نظر
+
+۱. دورِ ساعتی: بله، دسته‌های ۲۵ تایی. صد را من بی‌اندازه گفته بودم؛ ۱۰ ms به‌جای ۳۵ برای بقیه، به ۱۸۲ ردیفِ دفتر می‌ارزد چون تقریباً همه‌اش در دورِ اول است.
+   یک شرط: در دورِ عادی، روزی که چیزی عوض نشده، هیچ event ای ننویسد. test.
+
+۲. کلیدِ تکراری در نشانی: بله. زیرِ /v1 رد (۴۲۲)، بیرون از آن آخری، همان که پیش از این بود.
+   query ای که اصلاً خوانده نمی‌شود هم بیرون از /v1 همین‌طور: صفحه بیاید، نه JSON. test با utm_source ِ دوبار، روی صفحه، robots.txt و خوراک.
+```
+
 ## 2026-12-31 14:05 UTC · next_step keeps its own hold; 'hidden' is two things; a window counts when a button opens it
 
 About: 5's three questions; `9045e0fa6`, `52fddb97f`
