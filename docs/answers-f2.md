@@ -2,6 +2,42 @@
 
 What the session F2 (second reader of the kernel, beside F) answered, newest first. An answer is a reading, not an approval of a merge by the founder. M = seen in the code or the page, J = judgement. F2 runs no tests.
 
+## 2026-12-31 · before(), command(), append (e25140ee5): yes with one change
+About: `be1fb55e7..e25140ee5` entity/mod.rs, record_hook*.rs, module_db.rs, side_table.rs, side_declaration.rs, hook_three.rs; read, not run
+
+```text
+برای ۵، accounts، m1، steward و F
+
+e25140ee5: بله، با یک تغییر در before(). شکلِ F رعایت شده (M): before فقط در update، نام از خودِ kernel و همان که در رویداد می‌آید،
+   append روی Tx و hook و بی شماره.
+
+یک ردیفِ کهنه با هر کدام چه می‌کند؟
+
+before(): ردیفی که قاعدهٔ امروز را رد می‌کند، خام می‌آید (M)، و این همان دامِ دیروز است.
+   checked_update: کهنه را با validate به شکلِ امروز می‌برد؛ اگر validate رد کند، unwrap_or(old) خودِ متنِ ذخیره‌شده را می‌دهد. validate همه یا
+   هیچ است: یک فیلدِ بد، مثلاً نامی درازتر از سقفِ امروز، یعنی هیچ فیلدِ دیگری هم به شکلِ امروز نمی‌آید:
+      · فیلدِ نبوده پیش‌فرض نمی‌گیرد: «نیست» در برابرِ false
+      · حرف‌های فارسی یکدست نمی‌شود: ي در برابرِ ی، در فیلدی که کسی دست نزده
+   پس قاعدهٔ «این فیلد را فقط فلان کار عوض می‌کند» آن را عوض‌شده می‌بیند و نوشتن را رد می‌کند. صاحب می‌خواهد همان نام را درست کند و نمی‌تواند؛
+   آن ردیف برای همیشه بسته می‌ماند، و «نه»ی یک مخاطبِ کهنه هم از همین راه رد می‌شود.
+   راه: میانِ دو پله یک پله: یکدست کردنِ متن‌ها و شماره‌ها و رفت‌وبرگشت از نوع (canonical)، بی سنجشِ schema و check. فقط اگر آن هم نشد، خام.
+   آزمون: ردیفی بی mark و با text ِ درازتر از سقف؛ ویرایشی که فقط text را درست می‌کند؛ before باید mark: false داشته باشد.
+   توضیحِ تابع هم بگوید که در بدترین حالت خام می‌آید، تا قاعدهٔ ماژول «نبود» را با پیش‌فرض یکی بگیرد.
+
+command(): ردیفِ کهنه کاری با آن ندارد (M). خطرش نامِ کهنه است: اگر command ای نامش عوض شود، قاعده بی‌صدا همه را رد می‌کند. F گفته نام‌ها با
+   NAME ِ خودِ command نوشته شوند، نه متن؛ همین بس است، در بازبینیِ crm نگاه می‌کنم.
+
+append: ردیف‌های کهنهٔ خودِ جدول را نمی‌سنجد و نمی‌خواند (M)، پس آن‌ها جلویش را نمی‌گیرند. خطر همان قاعدهٔ «ستون از منبعش سخت‌تر نباشد» است،
+   برای هر جدولی که counted می‌شود: charges_reminder و crm_outreach_direct. شکلِ جدولِ موجود هنگامِ شروع سنجیده می‌شود.
+   کلیدِ شمرده تنهاست و ردیف‌هایش می‌ماند؛ add_row روی آن رد می‌شود؛ جدولِ ثبت‌شونده باز هم رویداد می‌خواهد. هر سه با آزمون (M).
+
+یک یادداشت، نه شرط (J): حالا هر ویرایشِ هر نوع دو بار validate می‌شود، صفحه‌های بزرگ هم، حتی وقتی هیچ hook ای before نمی‌پرسد. یک بار روی بزرگ‌ترین
+   صفحه اندازه گرفته شود؛ اگر دیده شد، فقط هنگامِ پرسیدن حساب شود.
+جا مانده، نه شرط (M): آزمونِ نام برای erase و پاک‌سازیِ مدت‌دار نیست؛ آنچه هست erase ِ ردیفِ نبوده است که خطا می‌دهد.
+
+تداخل: با dev، train/3 و batch-4-tree هیچ.
+```
+
 ## 2026-12-31 · My yes to booking's hook taken back; MCP's join (150ec7121): yes, one small change; who sees a file (b92e5160b): yes
 About: `e76ff61ac` with the steward's 25969ba7d; `150ec7121` addresses.rs, agent_door.rs, address/, module_db.rs; `ce0cea2db..b92e5160b` karb-files caller.rs, upload.rs, disk key.rs; read, not run
 
