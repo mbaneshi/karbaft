@@ -180,7 +180,7 @@ struct Card {
     skip_held: &'static [&'static str],
 }
 
-const NEVER: &[&str] = &["do_not_contact", "needs_mobile"];
+const NEVER: &[&str] = &["do_not_contact", "needs_mobile", "unreadable_no"];
 
 fn hash(phone: &str) -> String {
     let normal = normalize_ir_mobile(phone).unwrap_or_else(|| phone.to_owned());
@@ -349,7 +349,12 @@ impl Scan {
                 ),
                 ttl,
                 // A card that cannot be sent this evening is no help.
-                skip_held: &["do_not_contact", "needs_mobile", "quiet_hours"],
+                skip_held: &[
+                    "do_not_contact",
+                    "needs_mobile",
+                    "unreadable_no",
+                    "quiet_hours",
+                ],
                 subject: id,
             };
             self.file(ctx, run, card).await?;

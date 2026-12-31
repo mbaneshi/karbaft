@@ -1,5 +1,6 @@
 use karb_core::auth::{Actor, ActorKind};
 use karb_core::clock::{Clock, FixedClock};
+use karb_core::command::CommandError;
 use karb_core::ctx::Ctx;
 use karb_core::ids::UuidV7;
 use karb_core::wallet::{
@@ -254,6 +255,35 @@ async fn balance_never_negative_over_a_random_walk() {
             .first_bad_seq
             .is_none()
     );
+}
+
+/// A hold the database can't write is no bad row: the error keeps its kind, so
+/// whoever goes through holds stops there. The log still has the cause.
+#[tokio::test]
+async fn the_databases_error_at_a_hold_is_no_rows() {
+    let t = setup().await;
+    let ctx = system();
+    let w = WalletCtx::new(&t.pool, &ctx);
+    topup(&w, 1000, "p").await.unwrap();
+    hold(&w, "ai", "old", 400).await.unwrap();
+    sqlx::query(
+        "CREATE TRIGGER full BEFORE UPDATE ON wallet_hold
+         BEGIN SELECT RAISE(ABORT, 'disk full'); END",
+    )
+    .execute(&t.pool)
+    .await
+    .unwrap();
+    let later: Arc<dyn Clock> = Arc::new(FixedClock(
+        chrono::Utc::now() + chrono::Duration::minutes(wallet::HOLD_MINUTES + 1),
+    ));
+    let e = release_expired(&t.pool, later).await.unwrap_err();
+    let words = format!("{e:#}");
+    assert!(
+        words.contains("releasing expired hold 1: ") && words.contains("disk full"),
+        "{words}"
+    );
+    assert_eq!(CommandError::Other(e).row_fault(), None);
+    assert_eq!(balances(&t.pool).await, (1000, 400));
 }
 
 #[tokio::test]

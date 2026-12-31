@@ -44,6 +44,7 @@ export const CHANNELS = {
 	generic: 'Esta mensagem não foi enviada.',
 	refusals: {
 		do_not_contact: 'Este contacto pediu para não receber mensagens.',
+		unreadable_no: 'Há um registo que não se consegue ler e que pode dizer «não contactar»; nenhuma mensagem sai até ser corrigido. Corrija-o em «Mensagem a clientes».',
 		quiet_hours: 'Estamos em horas de silêncio; envie mais tarde.',
 		daily_cap: 'O limite de envios de hoje está esgotado.',
 		cap_daily: 'O limite de envios de hoje está esgotado.',

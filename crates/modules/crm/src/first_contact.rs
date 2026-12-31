@@ -56,8 +56,8 @@ async fn closed_to_contact(
     business: &str,
     biz: &Value,
 ) -> Result<Option<&'static str>, CommandError> {
-    if business_said_no(conn, business).await? {
-        return Ok(Some("do_not_contact"));
+    if let Some(no) = business_said_no(conn, business).await? {
+        return Ok(Some(no));
     }
     if biz["verification"] == json!(Verification::Rejected) || deal["stage"] == "lost" {
         return Ok(Some("business_rejected"));

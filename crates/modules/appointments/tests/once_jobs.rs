@@ -729,14 +729,14 @@ async fn the_hourly_pass_forgets_many_and_keeps_what_is_wanted() {
         .unwrap();
     assert_eq!(left, [key.as_str()]);
     assert!(pending(&s, &key).await.is_some());
-    // 251 records in three writes, one event each. A fourth would be the
+    // 251 records in eleven writes, one event each. A twelfth would be the
     // backfill, which makes a wanted record again that was dropped here.
     let synced: i64 =
         sqlx::query_scalar("SELECT COUNT(*) FROM event_log WHERE event = 'booking_jobs.synced'")
             .fetch_one(s.pool())
             .await
             .unwrap();
-    assert_eq!(synced, 3);
+    assert_eq!(synced, 11);
 }
 
 /// A booking whose time has passed while it was never reminded (its job lost
@@ -814,4 +814,72 @@ async fn a_reminder_hour_in_a_dst_gap_moves_to_the_next_valid_time() {
     );
     assert_eq!(run_jobs(&s, due).await, 1);
     assert_eq!(reminders(&s).await, 1);
+}
+
+/// Writes `more` before what the booking says, as another program may leave it:
+/// a key said twice.
+async fn says_twice(s: &Site, id: &str, more: impl Fn(&Value) -> String) {
+    let data: String = sqlx::query_scalar("SELECT data FROM appointments_booking WHERE id = ?")
+        .bind(id)
+        .fetch_one(s.pool())
+        .await
+        .unwrap();
+    let twice = data.replacen(
+        '{',
+        &format!("{{{},", more(&serde_json::from_str(&data).unwrap())),
+        1,
+    );
+    sqlx::query("UPDATE appointments_booking SET data = ? WHERE id = ?")
+        .bind(twice)
+        .bind(id)
+        .execute(s.pool())
+        .await
+        .unwrap();
+}
+
+/// The same thing said twice is no doubt: such a booking is reminded of,
+/// confirmed and cancelled like any other.
+#[tokio::test]
+async fn a_booking_that_says_the_same_twice_is_a_booking() {
+    let s = site().await;
+    let c = clinic(&s).await;
+    let id = book(&s, &c, now()).await;
+    says_twice(&s, &id, |d| {
+        format!(r#""name":{},"status":{}"#, d["name"], d["status"])
+    })
+    .await;
+    run_jobs(&s, at(15, "18:00")).await;
+    assert_eq!(reminders(&s).await, 1);
+    for to in ["confirmed", "cancelled"] {
+        let input = json!({"booking": id, "status": to});
+        says_twice(&s, &id, |d| format!(r#""name":{}"#, d["name"])).await;
+        s.run_at(s.owner(), "appointment.set_status", input, at(15, "19:00"))
+            .await
+            .unwrap();
+        assert_eq!(status(&s, &id).await, to);
+    }
+}
+
+/// Two names in one booking: nobody knows which. The staff are told what to do,
+/// by a code with words, and the booking's own form puts it right.
+#[tokio::test]
+async fn a_booking_that_says_two_things_asks_for_a_person() {
+    let s = site().await;
+    let c = clinic(&s).await;
+    let id = book(&s, &c, now()).await;
+    says_twice(&s, &id, |_| r#""name":"کس دیگر""#.to_owned()).await;
+    let cancel = json!({"booking": id, "status": "cancelled"});
+    let no = s.run_at(s.owner(), "appointment.set_status", cancel.clone(), now());
+    let no = no.await.unwrap_err();
+    let karb_core::sdk::CommandError::Invalid(no) = no else {
+        panic!("{no:?}")
+    };
+    assert_eq!(no.codes[""], "record.two_values");
+    let row = s.get("booking", &id).await.unwrap();
+    let input = json!({"id": id, "version": row["version"], "data": row["data"]});
+    s.run("booking.update", input).await.unwrap();
+    s.run_at(s.owner(), "appointment.set_status", cancel, now())
+        .await
+        .unwrap();
+    assert_eq!(status(&s, &id).await, "cancelled");
 }

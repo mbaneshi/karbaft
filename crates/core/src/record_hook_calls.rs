@@ -7,8 +7,25 @@ use crate::records::Find;
 use crate::side_table::SideTable;
 use crate::site_facts::{Site, site_in};
 use serde_json::Value;
+use std::any::TypeId;
+use std::collections::HashMap;
+use std::sync::{Arc, LazyLock, Mutex, PoisonError};
 
 use crate::settings::SettingsGroup;
+
+/// The schema of a tolerant group, built once: building it costs more than
+/// reading the group's row, and every public page reads one.
+fn schema_of<G: SettingsGroup>() -> anyhow::Result<Arc<Value>> {
+    static BUILT: LazyLock<Mutex<HashMap<TypeId, Arc<Value>>>> = LazyLock::new(Default::default);
+    // A poisoned lock still holds whole entries: each is put in one call.
+    let mut built = BUILT.lock().unwrap_or_else(PoisonError::into_inner);
+    if let Some(schema) = built.get(&TypeId::of::<G>()) {
+        return Ok(schema.clone());
+    }
+    let schema = Arc::new(serde_json::to_value(schemars::schema_for!(G))?);
+    built.insert(TypeId::of::<G>(), schema.clone());
+    Ok(schema)
+}
 
 /// The stored group as the settings API reads it, or its default.
 async fn stored<G: SettingsGroup>(conn: &mut sqlx::SqliteConnection) -> anyhow::Result<G> {
@@ -21,17 +38,17 @@ async fn stored<G: SettingsGroup>(conn: &mut sqlx::SqliteConnection) -> anyhow::
     };
     let mut value = G::upgrade(serde_json::from_str(&row)?);
     if let (true, Some(row)) = (G::TOLERANT_READ, value.as_object_mut()) {
-        let schema = serde_json::to_value(schemars::schema_for!(G))?;
+        let schema = schema_of::<G>()?;
         row.retain(|key, _| schema["properties"].get(key).is_some());
     }
     Ok(serde_json::from_value(value)?)
 }
 
 impl Read {
-    /// The module's own settings group. A broken row fails only this call.
+    /// A settings group the module declares. A broken row fails only this call.
     pub async fn settings<G: SettingsGroup>(&mut self) -> Result<G, CommandError> {
-        let module = self.hand.1.as_ref().map_or("", |door| door.1.as_str());
-        if !crate::site_facts::group_is_of(module, G::GROUP) {
+        if !self.hand.0.3.contains(&G::GROUP) {
+            let module = self.hand.1.as_ref().map_or("", |door| door.1.as_str());
             let e = anyhow::anyhow!("{} is not a settings group of {module:?}", G::GROUP);
             return Err(e.into());
         }

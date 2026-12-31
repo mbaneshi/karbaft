@@ -383,8 +383,10 @@ pub(crate) async fn draft_one(
     let biz_id = opp["business"].as_str().unwrap_or("");
     // An unreadable business is reported as such, before anything else.
     read::<Business>(&row(tx.conn(), SQL_BUSINESS, biz_id).await?.0)?;
-    if business_said_no(tx.conn(), biz_id).await? {
-        return no("dnc");
+    match business_said_no(tx.conn(), biz_id).await? {
+        None => {}
+        Some(crate::said_no::UNREADABLE) => return no(crate::said_no::UNREADABLE),
+        Some(_) => return no("dnc"),
     }
     if open_draft(tx.conn(), id).await? {
         return no("open_draft");

@@ -128,7 +128,7 @@ pub struct Business {
     #[schemars(extend("x-label" = "نخستین پیش‌نویس", "x-widget" = "datetime", "x-hidden" = true))]
     pub first_draft_at: Option<String>,
     /// Wins over everything: outreach to this business is refused.
-    #[serde(default)]
+    #[serde(default, deserialize_with = "said_no::odd_is_no")]
     #[schemars(extend("x-label" = "تماس نگیرید", "x-hint" = "روشن: هیچ پیام ارسالی برای این کسب‌وکار تأیید نمی‌شود."))]
     pub do_not_contact: bool,
     #[serde(default)]
@@ -221,7 +221,7 @@ pub struct Contact {
     )]
     pub consent_note: String,
     /// Wins over everything: outreach to this person is refused.
-    #[serde(default)]
+    #[serde(default, deserialize_with = "said_no::odd_is_no")]
     #[schemars(extend("x-label" = "تماس نگیرید", "x-hint" = "روشن: هیچ پیام ارسالی برای این شخص تأیید نمی‌شود."))]
     pub do_not_contact: bool,
     /// Agreed to get offers: advertising goes only to such a person.
@@ -1398,6 +1398,7 @@ impl Module for Crm {
         offer::register(m);
         notice::register(m);
         m.setup(said_no::SETUP);
+        m.setup(said_no::SUSPECTS);
         m.command_with(|db| said_no::ClosedBusinesses { db });
         m.command_with(|db| assess::SetNextStep { db });
         m.command_with(|db| first_contact::Prepare { db });
@@ -1429,6 +1430,7 @@ impl Module for Crm {
             m.on(subscription);
         }
         m.waiting(|db| karb_core::sdk::Waits::decisions(inbox::DraftsWaiting { db }));
+        m.waiting(|db| karb_core::sdk::Waits::decisions(inbox::NothingGoesOut { db }));
         // Drafts due follow-ups and flags stale
         // opportunities (the command checks that the owner switched the
         // pulse on).
@@ -1455,7 +1457,7 @@ mod nudge;
 mod offer;
 mod payments;
 pub use nudge::{NUDGE_TEXT, Nudge, nudge_target, unreminded_offers};
-pub use offer::{MAX_VALID_DAYS, OfferReply};
+pub use offer::{MAX_VALID_DAYS, OfferReply, REPLY_SETUP};
 mod prospect;
 mod said_no;
 mod sql;

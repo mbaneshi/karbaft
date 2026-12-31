@@ -3,8 +3,10 @@
 //! there is one state and nothing is settled twice. A draft's body is
 //! personal data: it goes into the item's summary and nowhere else.
 
+use crate::notice::{Held, held};
 use crate::outreach::{APPROVE_PERMISSION, DRAFT_PERMISSION};
 use crate::sql::drafts_waiting;
+use karb_core::sdk::jalali::persian_digits;
 use karb_core::sdk::{Call, Ctx, Db, InboxItem, InboxSource, Value, anyhow, async_trait, json};
 
 const SOURCE: &str = "crm_outreach_draft";
@@ -65,5 +67,59 @@ impl InboxSource for DraftsWaiting {
     async fn count(&self) -> anyhow::Result<u64> {
         let mut read = self.db.read().await?;
         Ok(u64::try_from(drafts_waiting::count(&mut read).await?)?)
+    }
+}
+
+/// No message goes out because a stored business or contact can't be read, a
+/// "no" among it perhaps: notices wait, and a single message, an answer or a
+/// follow-up is refused. One item while it is so, whether a notice waits or
+/// not; the screen it opens names the rows and is the way out.
+pub struct NothingGoesOut {
+    pub db: Db,
+}
+
+impl NothingGoesOut {
+    async fn now(&self) -> anyhow::Result<Option<Held>> {
+        Ok(held(self.db.read().await?.conn()).await?)
+    }
+}
+
+#[async_trait]
+impl InboxSource for NothingGoesOut {
+    fn name(&self) -> &'static str {
+        "crm_unreadable_no"
+    }
+
+    async fn waiting(&self, ctx: &Ctx, limit: u32) -> anyhow::Result<Vec<InboxItem>> {
+        if limit == 0 || !ctx.actor.can(APPROVE_PERMISSION) {
+            return Ok(Vec::new());
+        }
+        let Some(held) = self.now().await? else {
+            return Ok(Vec::new());
+        };
+        let mut summary = "پرونده‌ای خوانده نمی‌شود و شاید در آن نوشته باشد «تماس نگیرید». \
+                           تا درست نشود، به هیچ مشتری‌ای پیام نمی‌رود."
+            .to_owned();
+        if held.waiting > 0 {
+            let waiting = persian_digits(&held.waiting.to_string());
+            summary += &format!(" {waiting} پیام منتظر است.");
+        }
+        // Since when a message waits, else since the oldest of these rows.
+        let since = held.since.as_ref().unwrap_or(&held.rows[0].created_at);
+        Ok(vec![InboxItem {
+            source: self.name(),
+            id: "unreadable".to_owned(),
+            summary,
+            created_at: since.clone(),
+            expires_at: None,
+            href: "/crm/notice",
+            approve: None,
+            reject: None,
+            detail: json!({ "held": held }),
+        }])
+    }
+
+    async fn count(&self) -> anyhow::Result<u64> {
+        Ok(u64::from(self.now().await?.is_some()))
     }
 }
