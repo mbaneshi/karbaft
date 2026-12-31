@@ -9,10 +9,11 @@ import type { ViewNode } from '$lib/api/views';
 import { BarChart, DataTable, DonutChart, LineChart, StatCard } from '$lib/components/data';
 import { EntityForm, ListDetail } from '$lib/components/patterns';
 import ReportPanel from '$lib/components/patterns/ReportPanel.svelte';
-import { dataTable, recordView, viewHead, entityForm, layout, listDetail, plain, report, type Props, type ReadAnswer } from './adapters';
+import { dataTable, recordView, viewHead, entityForm, layout, listDetail, plain, notice, report, type Props, type ReadAnswer } from './adapters';
 import StatusList from './StatusList.svelte';
 import FollowStatus from './FollowStatus.svelte';
 import ViewFootnote from './ViewFootnote.svelte';
+import ViewNotice from './ViewNotice.svelte';
 import ViewGrid from './ViewGrid.svelte';
 import ViewHead from './ViewHead.svelte';
 import ViewAction from './ViewAction.svelte';
@@ -29,6 +30,8 @@ export interface ViewRenderer {
 	takes: 'item' | 'records' | 'none';
 	/** Holds other views; with a `bind`, repeats its one child per item. */
 	container?: boolean;
+	/** Draws nothing while its read is out, fails or is refused: it is no part of the page's content. */
+	quiet?: boolean;
 	/** Drawn instead when the node holds actions (`view-action`). */
 	acting?: Component<any>;
 	adapt(node: ViewNode, read: ReadAnswer): Props | null;
@@ -55,6 +58,7 @@ export const VIEWS: Record<string, ViewRenderer> = {
 	'view-tabs': { component: ViewTabs, takes: 'none', adapt: plain },
 	'follow-status': { component: FollowStatus, takes: 'item', container: true, adapt: plain },
 	'view-footnote': { component: ViewFootnote, takes: 'none', adapt: plain },
+	'view-notice': { component: ViewNotice, takes: 'item', quiet: true, adapt: notice },
 	// The head of a page and its buttons; a table's rows hold `view-action` too.
 	'view-head': { component: ViewHead, takes: 'records', container: true, adapt: viewHead },
 	'view-action': { component: ViewAction, takes: 'none', adapt: plain },

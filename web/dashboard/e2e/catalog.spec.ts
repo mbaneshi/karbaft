@@ -69,6 +69,7 @@ const ENTRIES = [
 	'view-footnote',
 	'view-grid',
 	'view-head',
+	'view-notice',
 	'view-section',
 	'view-stack',
 	'view-tabs',

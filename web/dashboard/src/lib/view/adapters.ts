@@ -45,6 +45,13 @@ export function plain(node: ViewNode, a: ReadAnswer): Props | null {
 	return defined(p);
 }
 
+/** view-notice: with a `when`, only once its read has said yes; never a half-read sentence. */
+export function notice(node: ViewNode, a: ReadAnswer): Props | null {
+	if (a.state === 'pending' || a.state === 'error') return null;
+	const { when, ...p } = resolve(node.props, itemOf(a));
+	return node.props?.when !== undefined && when !== true ? null : p;
+}
+
 /** report-panel: its own loading and error states. */
 export function report(node: ViewNode, a: ReadAnswer): Props | null {
 	const p = defined(resolve(node.props, itemOf(a)));

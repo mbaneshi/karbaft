@@ -66,7 +66,7 @@
 		late = { state: 'pending' };
 		forbidden = false;
 		// A head is not one of the parts: it stays and says its own words.
-		const part = !!node.bind && node.type !== 'view-head';
+		const part = !!node.bind && node.type !== 'view-head' && !r?.quiet;
 		if (part) screen.reading.add(node.id);
 		/** The refusal itself, at the read or at a list's page. */
 		const refuse = (e: unknown) => {
@@ -95,7 +95,7 @@
 				screen.refused.delete(node.id);
 				refuse(e);
 				const off = !!(e as { off?: boolean }).off || isOff(e);
-				if (off) screen.off = true;
+				if (off && !r?.quiet) screen.off = true;
 				late = { state: 'error', message: e instanceof Error && e.message ? e.message : NETWORK_ERROR, off };
 			}
 		);
@@ -117,6 +117,8 @@
 
 {#if (forbidden && node.type !== 'view-head') || emptied}
 	<!-- Said once by the screen; a head keeps its words. -->
+{:else if r?.quiet && !shown}
+	<!-- A notice that is not to be said takes no place. -->
 {:else if r && answer.state === 'error' && answer.off && !shown}
 	<EmptyState title={String(node.props?.offText ?? answer.message)} icon="power" />
 {:else if r && answer.state === 'error' && !shown}

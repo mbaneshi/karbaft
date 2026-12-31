@@ -1,0 +1,84 @@
+{
+  "type": "view-notice",
+  "label": "اعلان",
+  "hint": "",
+  "description": "One sentence the page says about itself, set apart from the rest. `tone` says how much it matters. With `when`, bind it to a read with one answer and write `{{item.x}}`, where x is a yes/no field of that read: the sentence is shown only when the field is yes, and nothing is shown while the read is out or when it fails. There is no expression and no \"not\". Without `when` it is always shown.",
+  "group": "layout",
+  "schema": {
+    "type": "object",
+    "x-order": [
+      "tone",
+      "text",
+      "when"
+    ],
+    "required": [
+      "tone",
+      "text"
+    ],
+    "additionalProperties": false,
+    "properties": {
+      "tone": {
+        "type": "string",
+        "x-label": "لحن",
+        "enum": [
+          "info",
+          "success",
+          "warning",
+          "danger"
+        ],
+        "x-labels": [
+          "خبر",
+          "انجام شد",
+          "هشدار",
+          "خطر"
+        ]
+      },
+      "text": {
+        "type": "string",
+        "x-label": "متن"
+      },
+      "when": {
+        "type": "string",
+        "x-label": "نمایش وقتی",
+        "x-fact": true,
+        "pattern": "^\\{\\{item\\.[a-z][a-z0-9_]*\\}\\}$"
+      }
+    }
+  },
+  "variants": [
+    {
+      "id": "notice",
+      "label": "اعلان",
+      "hint": "",
+      "description": ""
+    }
+  ],
+  "accepts": "nothing",
+  "reads": "any",
+  "fixtures": [
+    {
+      "id": "note",
+      "label": "سفارش‌ها هر ساعت تازه می‌شوند.",
+      "node": {
+        "id": "note",
+        "type": "view-notice",
+        "props": {
+          "tone": "info",
+          "text": "سفارش‌ها هر ساعت تازه می‌شوند."
+        }
+      }
+    },
+    {
+      "id": "warning",
+      "label": "تا روش ارسال نباشد سفارشی ثبت نمی‌شود.",
+      "node": {
+        "id": "warning",
+        "type": "view-notice",
+        "props": {
+          "tone": "warning",
+          "text": "تا روش ارسال نباشد سفارشی ثبت نمی‌شود."
+        }
+      }
+    }
+  ]
+}

@@ -3202,6 +3202,96 @@
       "version": 1
     },
     {
+      "description": "One sentence the page says about itself, set apart from the rest. `tone` says how much it matters. With `when`, bind it to a read with one answer and write `{{item.x}}`, where x is a yes/no field of that read: the sentence is shown only when the field is yes, and nothing is shown while the read is out or when it fails. There is no expression and no \"not\". Without `when` it is always shown.",
+      "fixtures": [
+        {
+          "id": "note",
+          "label": "سفارش‌ها هر ساعت تازه می‌شوند.",
+          "node": {
+            "id": "note",
+            "props": {
+              "text": "سفارش‌ها هر ساعت تازه می‌شوند.",
+              "tone": "info"
+            },
+            "type": "view-notice"
+          }
+        },
+        {
+          "id": "warning",
+          "label": "تا روش ارسال نباشد سفارشی ثبت نمی‌شود.",
+          "node": {
+            "id": "warning",
+            "props": {
+              "text": "تا روش ارسال نباشد سفارشی ثبت نمی‌شود.",
+              "tone": "warning"
+            },
+            "type": "view-notice"
+          }
+        }
+      ],
+      "group": "layout",
+      "hint": "",
+      "icon": null,
+      "kind": "view",
+      "label": "اعلان",
+      "reads": {
+        "source": "any"
+      },
+      "region": "dashboard",
+      "schema": {
+        "additionalProperties": false,
+        "properties": {
+          "text": {
+            "type": "string",
+            "x-label": "متن"
+          },
+          "tone": {
+            "enum": [
+              "info",
+              "success",
+              "warning",
+              "danger"
+            ],
+            "type": "string",
+            "x-label": "لحن",
+            "x-labels": [
+              "خبر",
+              "انجام شد",
+              "هشدار",
+              "خطر"
+            ]
+          },
+          "when": {
+            "pattern": "^\\{\\{item\\.[a-z][a-z0-9_]*\\}\\}$",
+            "type": "string",
+            "x-fact": true,
+            "x-label": "نمایش وقتی"
+          }
+        },
+        "required": [
+          "tone",
+          "text"
+        ],
+        "type": "object",
+        "x-order": [
+          "tone",
+          "text",
+          "when"
+        ]
+      },
+      "slots": [],
+      "type": "view-notice",
+      "variants": [
+        {
+          "description": "",
+          "hint": "",
+          "id": "notice",
+          "label": "اعلان"
+        }
+      ],
+      "version": 1
+    },
+    {
       "accepts": "views",
       "description": "A titled part of a screen: a visible heading, an optional link to the full screen, then the views it holds.",
       "fixtures": [

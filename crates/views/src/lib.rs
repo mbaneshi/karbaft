@@ -1,5 +1,5 @@
 //! The dashboard's views as Definitions (UI primitives stage 6b-1, ADR
-//! 0047; the operator home's views, #804): eighteen view Definitions as data
+//! 0047; the operator home's views, #804): twenty-two view Definitions as data
 //! under `views/`, and the dashboard reads they name, each a name for a
 //! route that already exists with its own permission checks. Installed at
 //! boot, served at `GET /v1/views`.
@@ -11,7 +11,7 @@ use std::collections::BTreeMap;
 use std::sync::{Mutex, PoisonError};
 
 /// `(type, Definition)`, leaves before the layout views that hold them.
-pub const DEFINITIONS: [(&str, &str); 21] = [
+pub const DEFINITIONS: [(&str, &str); 22] = [
     ("stat-card", include_str!("views/stat-card.json")),
     ("report-panel", include_str!("views/report-panel.json")),
     ("list-detail", include_str!("views/list-detail.json")),
@@ -30,6 +30,7 @@ pub const DEFINITIONS: [(&str, &str); 21] = [
     ("view-tabs", include_str!("views/view-tabs.json")),
     ("follow-status", include_str!("views/follow-status.json")),
     ("view-footnote", include_str!("views/view-footnote.json")),
+    ("view-notice", include_str!("views/view-notice.json")),
     ("view-action", include_str!("views/view-action.json")),
     ("view-head", include_str!("views/view-head.json")),
     ("record-view", include_str!("views/record-view.json")),

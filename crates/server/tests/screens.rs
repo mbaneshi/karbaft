@@ -551,3 +551,35 @@ fn a_table_s_filter_is_the_entity_route_s() {
         }
     }
 }
+
+/// A notice's `when` is one field of the read it binds, written as a path:
+/// a literal, a field the read lacks, a list's read and a path with no read
+/// are all refused.
+#[test]
+fn a_notice_is_conditioned_by_a_field_of_its_read_and_nothing_else() {
+    setup();
+    let said = |when: Value, from: Option<&str>| {
+        let mut notice = json!({"id": "n", "type": "view-notice",
+            "props": {"tone": "warning", "text": "بسته است.", "when": when}});
+        if let Some(from) = from {
+            notice["bind"] = json!({"from": from});
+        }
+        let root = json!({"id": "", "type": "view", "props": {}, "children": [notice]});
+        check_view(&node_of(&root), Writer::Person)
+    };
+    let read = Some("bazdid.overview");
+    assert_eq!(said(json!("{{item.views}}"), read), vec![]);
+    for (when, from) in [
+        (json!(true), read),
+        (json!("yes"), read),
+        (json!("{{item.views}} "), read),
+        (json!("{{item.absent}}"), read),
+        (json!("{{item.views}}"), None),
+        (json!("{{item.views}}"), Some("entities.list")),
+    ] {
+        assert!(!said(when.clone(), from).is_empty(), "{when} over {from:?}");
+    }
+    let tone = json!({"id": "", "type": "view", "props": {}, "children": [
+        {"id": "n", "type": "view-notice", "props": {"tone": "loud", "text": "x"}}]});
+    assert!(!check_view(&node_of(&tone), Writer::Person).is_empty());
+}

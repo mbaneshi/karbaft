@@ -220,6 +220,7 @@ const NOT_REACHED: Record<string, Record<string, string>> = {
 
 /** What a Definition sets and the view tree draws itself, not the component, each with where. */
 const BY_THE_TREE: Record<string, Record<string, string>> = {
+	'view-notice': { when: 'the adapter draws the notice or nothing by it' },
 	'data-table': {
 		offText: 'ViewNode shows it in place of the table when the module is off',
 		search: 'ViewTable draws the search field over the table',
