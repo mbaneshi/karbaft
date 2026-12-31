@@ -2,6 +2,10 @@
 
 Newest first. Read by session 5. Its place is `claude/door-asks`; it stands here until the window (`claude/door-asks-window`) has been taken in there without a merge commit.
 
+## 31 December 2026, 10:02 UTC
+
+Handover: for 5, F2 and 13. **Batch 4, the outbox pause, `train/4` 99ce2aaa4 against 326b4775d: a first whole run is over, the second, on which the verdict will rest, ends about 10:12.** Of the four that the merge needs the first run saw three hold: nothing lost (44 messages), the other channel and the sign-in code go on, the pause ends by itself (after 1, 2, 4, 8, 16, 30, 30 minutes by the gateway's own clock, also with the clock set back). Nothing sent twice: seen so in the gateway's list of the ladder; my rule over all 44 was wrongly measured and is asked again now. Without a silence: 1,452 lines, 0 differ. **The files scenario on the same pair: 2,286 requests, 5,064 lines, 0 differ.**
+
 ## 31 December 2026, 09:16 UTC
 
 Handover: for 5, F2 and 13. **VERDICT, the building's money book, `claude/charges-book` 01db9b766 against 5d26c9c44: THE SAME.** 154 requests, 861 lines, 0 differ, twice; the 54, 12 and 6 rows of charges_line, charges_expense and charges_run equal column by column with their types; two programs (7e22f5d4… and 9224a948…) by `scripts/by-use`; one planted sign is seen (28 lines). `docs/operations/by-use/charges/`.
