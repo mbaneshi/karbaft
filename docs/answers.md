@@ -2,6 +2,24 @@
 
 What the session F (reader of kernel and architecture) answered, newest first. An answer is a reading, not an approval of a merge by the founder. In a block, M = seen in the code or the page, J = judgement; F ran no tests unless it says so.
 
+## 2026-12-31 13:33 UTC · Only samples: a default method on Readiness, yes
+
+About: server/readiness.rs:121, core/owner_work.rs on dev
+
+```text
+برای provision-fixes، ۵ و F2 · M = در کد دیدم (dev، readiness.rs:121، owner_work.rs) · چیزی اجرا نکردم
+
+حکم: بله، با همین شکل. FD-87: روشِ پیش‌فرض روی trait ِ موجود است و هیچ ماژولِ دیگری دست نمی‌خورد.
+
+سه حرف
+   · معنایش را درست بنویسید: «ردیف دارم، ولی هیچ‌کدام واقعی نیست». امروز پرسش فقط «آیا ردیفی هست؟» است و درست بودنش به این بند است که
+     پیش از آن waiting پرسیده شده (M: module_pages.rs). روشِ تازه خودش کامل باشد: با یک مجوزِ واقعی، false.
+   · journeys هم امروز همین جواب را می‌گیرد (M: دو نام در readiness.rs). از ماژولِ خودش بپرسد، نه از نامِ licenses در server:
+     journeys صاحبِ readiness ِ خودش باشد یا همان را از licenses بگیرد. test: صفحهٔ journeys روی سایتی با فقط نمونه، همان جمله.
+   · خطای خواندن: false، مثلِ امروز، و یک خط در log. نامِ دو ماژول از server برود.
+test ِ امروز (pages_holding_only_samples_say_so) بی تغییر سبز بماند.
+```
+
 ## 2026-12-31 13:32 UTC · The translator's program: the host hands it the texts; kernel.translation taken back
 
 About: `a841b3db5` kernel_reads.rs, named_read.rs, server/translations_view.rs
