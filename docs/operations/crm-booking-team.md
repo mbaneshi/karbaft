@@ -14,7 +14,7 @@ The full text: `NOW.md` on `supervisor`, top; F's conditions: `docs/answers.md` 
 
 1. Simple reads by `Records`, as before. Another module's table never by SQL. Writes only by the kernel, a goal.
 2. A complex read of the module's OWN tables (join, `OR`, `IN`, a sum, or measured slower with `find`) may stay SQL, in one folder of the module. **Nobody forces a query into `find` any more.**
-3. **The folder: `src/sql/`, as in m2's sample. The founder's yes, 31 December, 03:35 UTC, in the steward's window:** asked «بعد از تأیید G، ماژول‌های دیگر هم شکل نمونه را به کار ببرند؟», answered «بله همین شکل». It holds once G has read the guard and said yes; until then nobody copies it. A file in it carries a measured number, or names exactly what `Find` can't say, and a reader accepts it (5). It is called only with a `Read`; a pass inside a write reads its candidates first and checks each again in the write (F). m2 builds the one sample, appt-1, on `claude/appt-1-sql`; the founder sees its page first.
+3. **The folder: `src/sql/`, as in m2's sample. The founder's yes, 31 December, 03:35 UTC, in the steward's window:** asked «بعد از تأیید G، ماژول‌های دیگر هم شکل نمونه را به کار ببرند؟», answered «بله همین شکل». G has said yes to the guard as well (`claude/g-answers`, 927269e30): **the folder is open.** Build on `claude/appt-1-sql` affc8faef, don't copy the guard. A file in it carries a measured number, or names exactly what `Find` can't say, and a reader accepts it (5). It is called only with a `Read`; a pass inside a write reads its candidates first and checks each again in the write (F). m2 builds the one sample, appt-1, on `claude/appt-1-sql`; the founder sees its page first.
 4. What was moved and isn't slower stays. What got slower goes back, or waits for the folder: `closed`, the demo link, the day's count (29 -> 43 ms, in the first piece), the pulse (56 -> 82 ms).
 5. So every moved query comes with its time before and after. No number, no join.
 
@@ -70,6 +70,18 @@ By reading, on train/b2 `d9f7a3ec9`. **No query of crm or booking names another 
 **For every maker:** a query that leans on an index with a `WHERE` gets an `EXPLAIN` before it moves; write the plan before and after in the commit.
 
 ## Report
+
+**31 December, 03:58 UTC. The folder is open; who puts what into it:**
+
+| Read | Who | Note |
+|---|---|---|
+| the demo link | m1, `claude/crm-sql-1` | called with a `Read` |
+| `closed` | m1 looks first | **Question to F:** it is asked on a `Read` AND inside writes (sending, approving, the notice's feed), where a "no" said a moment before must count. The folder takes only a `Read`. Two copies would be worse than one in the old place. It stays where it is until F answers; m1 lists the callers |
+| the draft inbox | worker 1, on m1's branch | if called with a `Read` |
+| the day's count | m2 | if its callers have a `Read` |
+| the hourly pass | m2 | F's way |
+
+The second piece `aaa6d9914` still waits only for m2's look by use.
 
 **31 December, 03:56 UTC. The second piece `aaa6d9914` waits for one thing: m2's look at who gets a message.** G has read it: yes, with three conditions.
 
