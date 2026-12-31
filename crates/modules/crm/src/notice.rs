@@ -240,7 +240,7 @@ async fn clients(conn: &mut SqliteConnection, kind: Kind) -> Result<Vec<Client>,
     Ok(out)
 }
 
-/// Bale to the first contact who wrote to the bot, else SMS to the first
+/// Bale to the first contact who wrote to the bot and whose chat isn't closed, else SMS to the first
 /// mobile number: a contact's, then the business's own. An offer looks only
 /// at contacts who agreed to offers.
 fn way(
@@ -260,7 +260,7 @@ fn way(
     if let Some(chat) = contacts
         .iter()
         .map(|c| text(c, "bale_id"))
-        .find(|c| !c.is_empty())
+        .find(|c| !c.is_empty() && !closed.chat(c))
     {
         return Ok(("bale", chat));
     }

@@ -196,6 +196,8 @@ async fn a_record_that_says_it_twice_holds_everybody() {
         (r#"{B,"business":"a","do_not_contact":true}"#, true),
         (r#"{B,"phone":"09120000008","phone":"09120000009"}"#, true),
         (r#"{B,"business":"a"}"#, true),
+        // Which chat does it close, and to which would a message go?
+        (r#"{B,"bale_id":"700","bale_id":"800"}"#, true),
         // Said no and yes to offers: that is no plain yes.
         (r#"{B,"offers_ok":false,"offers_ok":true}"#, true),
         // The same words in a value or further in are no second key.

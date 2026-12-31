@@ -5,6 +5,11 @@
 //! number must not close a whole building). Numbers are compared whatever
 //! their spelling. Known limit: a number typed without its area code is not
 //! matched.
+//!
+//! A Bale chat is closed as a number is (the founder, 31 December 2026):
+//! another business where the same chat stands is closed too, in the same one
+//! step. A second chat of the same person is known only where a record says so;
+//! nobody guesses.
 
 use crate::outreach::other;
 use crate::{Business, Contact};
@@ -67,6 +72,23 @@ fn key(digits: &str) -> Option<String> {
     (d.len() >= 8).then(|| d[..d.len().min(10)].to_owned())
 }
 
+/// A Bale chat id as it is compared: Latin digits, and nothing that can't be
+/// seen. `None` when nothing is left.
+fn chat_key(field: &str) -> Option<String> {
+    let digit = |c: char, zero: char| char::from(b'0' + (c as u32 - zero as u32) as u8);
+    let key: String = field
+        .chars()
+        .filter_map(|c| match c {
+            '۰'..='۹' => Some(digit(c, '۰')),
+            '٠'..='٩' => Some(digit(c, '٠')),
+            '\u{200b}'..='\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}' => None,
+            c if c.is_whitespace() => None,
+            c => Some(c),
+        })
+        .collect();
+    (!key.is_empty()).then_some(key)
+}
+
 /// `do_not_contact` in a stored row, in SQL. Only a missing one, `null`,
 /// `false` and `0` say that a person may be written to. Any other value says
 /// no: somebody put it there, and a message that went out can't be taken back.
@@ -113,6 +135,8 @@ macro_rules! suspect_in_sql {
             maybe_twice_in_sql!("phone"),
             " OR ",
             maybe_twice_in_sql!("offers_ok"),
+            " OR ",
+            maybe_twice_in_sql!("bale_id"),
             " ELSE 1 END"
         )
     };
@@ -120,8 +144,8 @@ macro_rules! suspect_in_sql {
 
 /// Of a suspect: whether there is really no going by it. SQL takes the first
 /// of a key said twice and Rust the last, so neither may be believed on any of
-/// the four that decide who is written to: the "no", whose and which number it
-/// closes, and the yes to offers. Whatever the row says besides: a sound site
+/// the five that decide who is written to: the "no", whose, which number and
+/// which chat it closes, and the yes to offers. Whatever the row says besides: a sound site
 /// has none.
 macro_rules! no_going_by_in_sql {
     () => {
@@ -134,6 +158,8 @@ macro_rules! no_going_by_in_sql {
             twice_in_sql!("phone"),
             " OR ",
             twice_in_sql!("offers_ok"),
+            " OR ",
+            twice_in_sql!("bale_id"),
             " ELSE 1 END"
         )
     };
@@ -141,15 +167,17 @@ macro_rules! no_going_by_in_sql {
 
 /// The indexes of [`suspect_in_sql`]: empty on a sound site.
 ///
-/// **When the condition changes, the name changes with it** (`..._suspect_2`)
+/// **When the condition changes, the name changes with it** (`..._suspect_3`)
 /// and the old one is dropped here: `IF NOT EXISTS` leaves an old site its old
 /// index, the question no longer goes through it, and every message is slow
 /// again without a word.
 pub(crate) const SUSPECTS: &str = concat!(
-    "CREATE INDEX IF NOT EXISTS crm_crm_business_suspect ON crm_crm_business (id) WHERE ",
+    "DROP INDEX IF EXISTS crm_crm_business_suspect;
+     DROP INDEX IF EXISTS crm_crm_contact_suspect;
+     CREATE INDEX IF NOT EXISTS crm_crm_business_suspect_2 ON crm_crm_business (id) WHERE ",
     suspect_in_sql!(),
     ";
-     CREATE INDEX IF NOT EXISTS crm_crm_contact_suspect ON crm_crm_contact (id) WHERE ",
+     CREATE INDEX IF NOT EXISTS crm_crm_contact_suspect_2 ON crm_crm_contact (id) WHERE ",
     suspect_in_sql!(),
     ";"
 );
@@ -220,12 +248,20 @@ pub(crate) async fn unreadable(
 pub(crate) struct Closed {
     pub businesses: HashSet<String>,
     numbers: HashSet<String>,
+    chats: HashSet<String>,
 }
 
 impl Closed {
     /// Whether any number in `field` is closed.
     pub fn number(&self, field: &str) -> bool {
         number_keys(field).iter().any(|k| self.numbers.contains(k))
+    }
+
+    /// Whether this Bale chat is closed. Whoever sends to a chat asks it of the
+    /// very chat the message goes to: a conversation may have another than its
+    /// contact's record.
+    pub fn chat(&self, id: &str) -> bool {
+        chat_key(id).is_some_and(|k| self.chats.contains(&k))
     }
 }
 
@@ -242,17 +278,18 @@ pub(crate) async fn known(conn: &mut SqliteConnection) -> Result<Option<Closed>,
     if !unreadable(conn).await?.is_empty() {
         return Ok(None);
     }
-    let rows: Vec<(Option<String>, bool, Option<String>)> = sqlx::query_as(
+    let rows: Vec<ClosedRow> = sqlx::query_as(
         // Compared and cast in SQL, so a row with an odd value in it is still
         // read.
         concat!(
             "SELECT id, ",
             no_in_sql!(),
-            ", CAST(json_extract(data, '$.phone') AS TEXT) FROM crm_crm_business
+            ", CAST(json_extract(data, '$.phone') AS TEXT), NULL FROM crm_crm_business
              UNION ALL
              SELECT CAST(json_extract(data, '$.business') AS TEXT), ",
             no_in_sql!(),
-            ", CAST(json_extract(data, '$.phone') AS TEXT) FROM crm_crm_contact"
+            ", CAST(json_extract(data, '$.phone') AS TEXT),
+               CAST(json_extract(data, '$.bale_id') AS TEXT) FROM crm_crm_contact"
         ),
     )
     .fetch_all(conn)
@@ -263,37 +300,68 @@ pub(crate) async fn known(conn: &mut SqliteConnection) -> Result<Option<Closed>,
         .filter(|r| r.1)
         .filter_map(|r| r.0.clone())
         .collect();
-    let numbers_of = |of: &HashSet<String>| -> HashSet<String> {
-        rows.iter()
-            .filter(|r| r.0.as_ref().is_some_and(|b| of.contains(b)))
-            .filter_map(|r| r.2.as_deref())
-            .flat_map(number_keys)
-            .collect()
-    };
-    let said = numbers_of(&businesses);
-    for (business, _, phone) in &rows {
+    let (said, said_chats) = ways_of(&rows, &businesses);
+    for (business, _, phone, chat) in &rows {
         let phone = phone.as_deref().unwrap_or_default();
-        if number_keys(phone).iter().any(|k| said.contains(k)) {
+        let chat = chat.as_deref().and_then(chat_key);
+        if number_keys(phone).iter().any(|k| said.contains(k))
+            || chat.is_some_and(|k| said_chats.contains(&k))
+        {
             businesses.extend(business.clone());
         }
     }
-    // The twins' own numbers too, without closing anyone further.
-    let numbers = numbers_of(&businesses);
+    // The twins' own numbers and chats too, without closing anyone further.
+    let (numbers, chats) = ways_of(&rows, &businesses);
     Ok(Some(Closed {
         businesses,
         numbers,
+        chats,
     }))
 }
 
+/// Whose record it is, whether it says no, its phone and its chat.
+type ClosedRow = (Option<String>, bool, Option<String>, Option<String>);
+
+/// The numbers and the chats on the records of these businesses.
+fn ways_of(rows: &[ClosedRow], of: &HashSet<String>) -> (HashSet<String>, HashSet<String>) {
+    let theirs = || {
+        rows.iter()
+            .filter(|r| r.0.as_ref().is_some_and(|b| of.contains(b)))
+    };
+    (
+        theirs()
+            .filter_map(|r| r.2.as_deref())
+            .flat_map(number_keys)
+            .collect(),
+        theirs()
+            .filter_map(|r| r.3.as_deref())
+            .filter_map(chat_key)
+            .collect(),
+    )
+}
+
 /// Why the business with this id is closed to contact, if it is: it, or a
-/// number of its, said no, or a "no" somewhere can't be read.
+/// number or chat of its, said no, or a "no" somewhere can't be read.
 pub(crate) async fn business_said_no(
     conn: &mut SqliteConnection,
     business: &str,
 ) -> Result<Option<&'static str>, CommandError> {
+    said_no_to(conn, business, None).await
+}
+
+/// The same, and of the Bale chat the message would go to.
+pub(crate) async fn said_no_to(
+    conn: &mut SqliteConnection,
+    business: &str,
+    chat: Option<&str>,
+) -> Result<Option<&'static str>, CommandError> {
     Ok(match known(conn).await? {
         None => Some(UNREADABLE),
-        Some(closed) if closed.businesses.contains(business) => Some("do_not_contact"),
+        Some(closed)
+            if closed.businesses.contains(business) || chat.is_some_and(|c| closed.chat(c)) =>
+        {
+            Some("do_not_contact")
+        }
         Some(_) => None,
     })
 }

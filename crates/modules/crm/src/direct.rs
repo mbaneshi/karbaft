@@ -13,7 +13,7 @@
 //! together with the drafts, so both ways of sending share one cap.
 
 use crate::outreach::{check_day, other, queued_body, quiet};
-use crate::said_no::{UNREADABLE, closed, known, no_in_sql, number_keys, unreadable};
+use crate::said_no::{Closed, UNREADABLE, closed, known, no_in_sql, number_keys, unreadable};
 use crate::{Channel, OutreachSettings, load_settings};
 use chrono::{DateTime, Utc};
 use karb_core::sdk::to_db;
@@ -220,7 +220,7 @@ pub async fn contact_flags(
 }
 
 /// A Bale message to a contact's chat, under the same rules as an SMS: the
-/// contact or its business closed (`do_not_contact`), the body's length,
+/// contact, its business or this chat closed (`do_not_contact`), the body's length,
 /// quiet hours, the daily cap. No opt-out line: the person can block the
 /// bot. Queued and counted on the caller's write transaction; returns the
 /// outbox id or the refusal code. Whether the chat has started with this
@@ -240,7 +240,8 @@ pub async fn send_bale(
     if contact_flags(conn, contact_id).await?.is_none() {
         return Ok(Err("contact_gone"));
     }
-    if contact_stopped(conn, contact_id).await? {
+    let closed = closed(conn).await?;
+    if stopped(conn, contact_id, &closed).await? || closed.chat(chat_id) {
         return Ok(Err("do_not_contact"));
     }
     if body.chars().count() > MAX_SMS_CHARS {
@@ -255,7 +256,7 @@ pub async fn send_bale(
 /// An answer to a person who wrote in, sent by a person (the channels
 /// module decides that, from its own thread): only the stop rule and the
 /// body's length apply. Still refused `do_not_contact` when the contact, its
-/// business or (for SMS) the number is closed; no opt-out line, no quiet
+/// business, the number or the chat is closed; no opt-out line, no quiet
 /// hours, no daily cap, and still counted under `source`. `channel` is "sms"
 /// (`recipient` a mobile in any spelling) or "bale" (a chat id). Queued on
 /// the caller's write transaction; returns the outbox id or the refusal code.
@@ -274,7 +275,8 @@ pub async fn send_answer(
     if contact_flags(conn, contact_id).await?.is_none() {
         return Ok(Err("contact_gone"));
     }
-    if contact_stopped(conn, contact_id).await? {
+    let closed = closed(conn).await?;
+    if stopped(conn, contact_id, &closed).await? {
         return Ok(Err("do_not_contact"));
     }
     let recipient = match channel {
@@ -282,12 +284,17 @@ pub async fn send_answer(
             let Some(mobile) = mobile_in(conn, recipient).await? else {
                 return Ok(Err("needs_mobile"));
             };
-            if closed(conn).await?.number(&mobile) {
+            if closed.number(&mobile) {
                 return Ok(Err("do_not_contact"));
             }
             mobile
         }
-        "bale" => recipient.to_owned(),
+        "bale" => {
+            if closed.chat(recipient) {
+                return Ok(Err("do_not_contact"));
+            }
+            recipient.to_owned()
+        }
         other_channel => {
             return Err(CommandError::Other(anyhow::anyhow!(
                 "send_answer: unknown channel {other_channel}"
@@ -309,27 +316,30 @@ pub async fn contact_stopped(
     conn: &mut SqliteConnection,
     contact_id: &str,
 ) -> Result<bool, CommandError> {
-    let own_no = contact_flags(conn, contact_id)
-        .await?
-        .is_some_and(|f| f.do_not_contact);
-    Ok(own_no || contact_closed(conn, contact_id).await?)
+    // Its own no is known whatever else can't be read.
+    let flags = contact_flags(conn, contact_id).await?;
+    if flags.is_some_and(|f| f.do_not_contact) {
+        return Ok(true);
+    }
+    let closed = closed(conn).await?;
+    stopped(conn, contact_id, &closed).await
 }
 
-/// Whether the contact's business is closed to contact.
-async fn contact_closed(
+async fn stopped(
     conn: &mut SqliteConnection,
     contact_id: &str,
+    closed: &Closed,
 ) -> Result<bool, CommandError> {
-    let business: Option<(Option<String>,)> = sqlx::query_as(
-        "SELECT CAST(json_extract(data, '$.business') AS TEXT)
-         FROM crm_crm_contact WHERE id = ?",
-    )
+    let row: Option<(bool, Option<String>)> = sqlx::query_as(concat!(
+        "SELECT ",
+        no_in_sql!(),
+        ", CAST(json_extract(data, '$.business') AS TEXT) FROM crm_crm_contact WHERE id = ?"
+    ))
     .bind(contact_id)
-    .fetch_optional(&mut *conn)
+    .fetch_optional(conn)
     .await
     .map_err(other)?;
-    let Some((Some(business),)) = business else {
-        return Ok(false);
-    };
-    Ok(closed(conn).await?.businesses.contains(&business))
+    Ok(row.is_some_and(|(own_no, business)| {
+        own_no || business.is_some_and(|b| closed.businesses.contains(&b))
+    }))
 }

@@ -4,7 +4,7 @@ By m1, 31 December 2026, on `claude/crm-unreadable-no`, on `claude/batch-9`. F's
 
 **The rule:** one bad row holds nobody else up, except a row whose work it is to say no. There "I don't know" is a "no". A message held back can go later; one that went out can't come back.
 
-**Unreadable** is a stored business or contact whose text is no JSON, or JSON that is no object (`null`, a list, a text, a number), or a record that says one of four things twice, whatever it says besides: the "no", whose it is, its number, the yes to offers. SQL takes the first of the two and Rust the last, so neither is believed (G, m2).
+**Unreadable** is a stored business or contact whose text is no JSON, or JSON that is no object (`null`, a list, a text, a number), or a record that says one of five things twice, whatever it says besides: the "no", whose it is, its number, its Bale chat, the yes to offers. SQL takes the first of the two and Rust the last, so neither is believed (G, m2).
 An object that lacks things is read: what is missing says nothing.
 
 | | What happens |
