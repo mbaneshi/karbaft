@@ -104,7 +104,6 @@ pub(crate) fn text_or<'v>(v: &'v Value, default: &'v str) -> Result<&'v str, Com
 
 /// The settings row as saved, or the defaults while none has been: an empty
 /// time zone stays empty. Only for writing the row back.
-#[allow(dead_code)] // the pulse (crm-3) and outreach (crm-5) move onto it
 pub(crate) async fn stored_settings(
     records: &mut Records<'_>,
 ) -> Result<OutreachSettings, CommandError> {
@@ -118,7 +117,6 @@ pub(crate) async fn stored_settings(
 /// The settings in force: [`stored_settings`] with the site's time zone where
 /// the row has none. Read it in the same transaction as the decision it
 /// governs.
-#[allow(dead_code)]
 pub(crate) async fn load_settings(rows: &mut impl Rows) -> Result<OutreachSettings, CommandError> {
     let mut settings = stored_settings(&mut rows.records()).await?;
     if settings.timezone.is_empty() {
