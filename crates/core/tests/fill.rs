@@ -6,7 +6,8 @@ use karb_core::module::{Capabilities, ModuleRegistry};
 use karb_core::policy::RolePolicy;
 use karb_core::sdk::testkit::TestSite;
 use karb_core::sdk::{
-    CommandError, Ctx, Entity, Module, ModuleBuilder, RecordHook, Value, json, sqlx,
+    Autonomy, Command, CommandError, Ctx, Db, Entity, Module, ModuleBuilder, RecordHook, Value,
+    json, sqlx,
 };
 use karb_core::settings::Registry;
 use schemars::JsonSchema;
@@ -28,6 +29,7 @@ impl Entity for Card {
     const LABEL: &'static str = "card";
     const LABEL_PLURAL: &'static str = "cards";
     const TITLE_FIELD: &'static str = "text";
+    const PROGRAM_FIELDS: &'static [&'static str] = &["length"];
 
     async fn fill(hook: &mut RecordHook<'_>, _: &Ctx, data: &mut Value) -> anyhow::Result<()> {
         let text = data["text"].as_str().unwrap_or_default();
@@ -63,6 +65,30 @@ impl Entity for Bare {
     }
 }
 
+/// The module's own way to the program's field.
+struct SetLength {
+    db: Db,
+}
+
+#[async_trait::async_trait]
+impl Command for SetLength {
+    const NAME: &'static str = "card.set_length";
+    const DESCRIPTION: &'static str = "Set a card's length.";
+    const PERMISSION: &'static str = "card:write";
+    const AUTONOMY: Autonomy = Autonomy::Never;
+    type Input = Value;
+    type Output = Value;
+
+    async fn execute(&self, ctx: &Ctx, input: Value) -> Result<Value, CommandError> {
+        let id = input["id"].as_str().unwrap_or_default();
+        let mut tx = self.db.write(Self::NAME).await?;
+        let data = json!({"text": "a", "length": input["length"]});
+        tx.update(ctx, "card", id, data, 1).await?;
+        tx.commit().await?;
+        Ok(Value::Null)
+    }
+}
+
 struct Cards;
 
 impl Module for Cards {
@@ -72,6 +98,7 @@ impl Module for Cards {
     fn register(&self, m: &mut ModuleBuilder) {
         m.entity::<Card>();
         m.entity::<Bare>();
+        m.command_with(|db| SetLength { db });
     }
 }
 
@@ -125,6 +152,39 @@ async fn an_update_nobody_asks_about_does_not_shape_the_old_row() {
     let change = json!({"id": id, "data": {"text": "b"}, "version": 1});
     s.run("card_bare.update", change).await.unwrap();
     assert_eq!(CHECKED.load(SeqCst), 1);
+}
+
+/// What only the program writes: refused from the kernel's own commands,
+/// kept when not sent, set by the module's command.
+#[tokio::test]
+async fn a_program_field_is_the_modules_to_change() {
+    let s = TestSite::new(vec![Box::new(Cards)]).await;
+    let refused = |out: Result<Value, CommandError>| match out {
+        Err(CommandError::Invalid(e)) => {
+            assert_eq!(e.codes.get("/data/length").unwrap(), "program_field");
+        }
+        other => panic!("not refused: {other:?}"),
+    };
+    let data = json!({"data": {"text": "a", "length": 3}});
+    refused(s.run("card.create", data).await);
+    // Its default is no other value.
+    let id = s.create("card", json!({"text": "", "length": 0})).await;
+    let id = id.unwrap();
+    let set = json!({"id": id, "length": 4});
+    s.run("card.set_length", set).await.unwrap();
+    // `fill` adds the text's length to what was there.
+    assert_eq!(s.get("card", &id).await.unwrap()["data"]["length"], 1);
+    let update = |data: Value| json!({"id": id, "data": data, "version": 2});
+    refused(
+        s.run("card.update", update(json!({"text": "b", "length": 3})))
+            .await,
+    );
+    let same = update(json!({"text": "b", "length": 1}));
+    s.run("card.update", same).await.unwrap();
+    let unsent = json!({"id": id, "data": {"text": "c"}, "version": 3});
+    s.run("card.update", unsent).await.unwrap();
+    // Kept, then filled: 2 + 1.
+    assert_eq!(s.get("card", &id).await.unwrap()["data"]["length"], 3);
 }
 
 /// `fill` refuses "no" on the write; a dry run never asks it.

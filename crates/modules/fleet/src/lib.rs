@@ -531,6 +531,7 @@ impl Module for Fleet {
         m.setup(store::SETUP);
         m.setup(usage::SETUP);
         m.setup(demo::SETUP);
+        m.command_with(|db| demo::Record { db });
         m.command_with(|db| RequestSite { db });
         m.command_with(|db| Accept { db });
         m.command_with(|db| Retry { db });

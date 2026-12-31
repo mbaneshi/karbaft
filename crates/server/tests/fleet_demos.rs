@@ -545,7 +545,7 @@ async fn the_door_opens_only_on_a_listed_demo_that_is_up() {
 
     // Listed and never checked, even with the result ticked by hand.
     w.set(&id, "listed", json!(true)).await.unwrap();
-    w.set(&id, "check_result", json!("up")).await.unwrap();
+    refused_as_the_programs(w.set(&id, "check_result", json!("up")).await);
     let (status, headers, body) = w.get("/demo/dental").await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(headers["x-robots-tag"], "noindex");
@@ -570,10 +570,6 @@ async fn the_door_opens_only_on_a_listed_demo_that_is_up() {
     // commands leads nowhere.
     sqlx::query("UPDATE fleet_fleet_demo SET data = json_set(data, '$.address', ?)")
         .bind("https://evil.example.com")
-        .execute(&w.state.pool)
-        .await
-        .unwrap();
-    sqlx::query("UPDATE fleet_demo_check SET address = 'https://evil.example.com'")
         .execute(&w.state.pool)
         .await
         .unwrap();
@@ -828,6 +824,16 @@ async fn a_ready_demo_without_the_intake_header_at_its_next_check_is_not_linked(
 }
 
 /// What a person might save to link a demo that never passed.
+#[track_caller]
+fn refused_as_the_programs<T: std::fmt::Debug>(out: Result<T, CommandError>) {
+    match out {
+        Err(CommandError::Invalid(e)) => {
+            assert!(e.codes.values().all(|c| c == "program_field"), "{e:?}");
+        }
+        other => panic!("not refused: {other:?}"),
+    }
+}
+
 fn forged(address: &str) -> Value {
     let mut data = demo("dental", address, true);
     data["check_result"] = json!("up");
@@ -849,7 +855,9 @@ fn unchecked(row: &Value) -> bool {
 #[tokio::test]
 async fn a_create_cannot_write_the_checks_fields() {
     let w = world().await;
-    let id = w.create(forged(ADDRESS)).await.unwrap();
+    let out = w.create(forged(ADDRESS)).await;
+    refused_as_the_programs(out);
+    let id = w.create(demo("dental", ADDRESS, true)).await.unwrap();
     let row = w.row(&id).await.1;
     assert!(unchecked(&row), "{row}");
     assert_eq!(w.get("/demo/dental").await.0, StatusCode::OK);
@@ -859,8 +867,9 @@ async fn a_create_cannot_write_the_checks_fields() {
 async fn an_update_keeps_the_checks_own_result() {
     let w = world().await;
     let id = w.create(demo("dental", ADDRESS, true)).await.unwrap();
-    // Before any check, nothing to keep.
-    w.set(&id, "check_result", json!("up")).await.unwrap();
+    // Before any check, nothing to change.
+    let out = w.set(&id, "check_result", json!("up")).await;
+    refused_as_the_programs(out);
     assert!(unchecked(&w.row(&id).await.1));
     w.check(&Fake::dead(), Utc::now()).await;
     let checked = w.row(&id).await.1;
@@ -871,7 +880,8 @@ async fn an_update_keeps_the_checks_own_result() {
         ("failed", json!("")),
         ("failures", json!(0)),
     ] {
-        w.set(&id, field, value).await.unwrap();
+        let out = w.set(&id, field, value).await;
+        refused_as_the_programs(out);
         assert_eq!(w.row(&id).await.1, checked, "{field}");
     }
     assert_eq!(w.get("/demo/dental").await.0, StatusCode::OK);
@@ -926,5 +936,8 @@ async fn a_check_and_a_new_address_leave_these_rows() {
             .fetch_all(&w.state.pool)
             .await
             .unwrap();
-    assert_eq!(events.join(" "), "fleet_demo.created fleet_demo.updated fleet_demo.updated");
+    assert_eq!(
+        events.join(" "),
+        "fleet_demo.created fleet_demo.updated fleet_demo.updated"
+    );
 }
