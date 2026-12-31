@@ -12,7 +12,7 @@
 //! - `GET /bot/links`, `DELETE /bot/links/{id}` (session): the caller's own
 //!   links.
 
-use crate::{api::auth::CurrentUser, app::AppState, forms::RateLimiter, problem::Problem};
+use crate::{api::auth::CurrentUser, app::AppState, limiter::RateLimiter, problem::Problem};
 use axum::{
     Json, Router,
     extract::{FromRequestParts, Path, State},

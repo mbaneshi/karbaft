@@ -16,7 +16,7 @@
 //! signed-in site users (with `storage:*`) reach the API.
 
 use crate::app::AppState;
-use crate::forms::RateLimiter;
+use crate::limiter::RateLimiter;
 use crate::problem::Problem;
 use async_trait::async_trait;
 use axum::{

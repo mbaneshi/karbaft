@@ -24,7 +24,7 @@
 //! [`end_user::MAX_ATTEMPTS`] tries. Phone numbers never reach the logs.
 
 use crate::app::AppState;
-use crate::forms::{ClientKey, RateLimiter};
+use crate::limiter::{ClientKey, RateLimiter};
 use crate::problem::Problem;
 use crate::public::{base_ctx, server_error};
 use crate::storage::{MemberLimits, SubjectResolver};

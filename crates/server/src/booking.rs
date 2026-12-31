@@ -21,8 +21,9 @@ use crate::action::{self, field_message};
 use crate::app::AppState;
 use crate::booking_facts::BookingNames;
 use crate::dates;
-use crate::forms::{BODY_LIMIT, ClientKey, RateLimiter};
+use crate::forms::BODY_LIMIT;
 use crate::language;
+use crate::limiter::{ClientKey, RateLimiter};
 use crate::public::{FormState, base_ctx, load_page, server_error};
 use crate::wording::t;
 use axum::{

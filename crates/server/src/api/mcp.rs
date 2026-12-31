@@ -20,7 +20,7 @@
 //! [`Proposals::submit`]: karb_core::proposal::Proposals::submit
 
 use crate::{
-    api::auth::CurrentUser, api::partial, app::AppState, forms::RateLimiter, problem::Problem,
+    api::auth::CurrentUser, api::partial, app::AppState, limiter::RateLimiter, problem::Problem,
 };
 use axum::{
     Json, Router,

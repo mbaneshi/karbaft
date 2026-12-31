@@ -3,7 +3,8 @@
 
 use crate::api::auth::CurrentUser;
 use crate::app::AppState;
-use crate::forms::{ClientKey, too_many};
+use crate::forms::too_many;
+use crate::limiter::ClientKey;
 use crate::problem::Problem;
 use crate::public::{base_ctx, not_found, server_error};
 use axum::{
