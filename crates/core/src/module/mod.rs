@@ -347,6 +347,8 @@ fn resolve_refs(builders: &mut [&mut ModuleBuilder]) -> anyhow::Result<()> {
             }
         }
     }
+    let all = builders.iter().flat_map(|b| b.entities.iter());
+    crate::entity::goes_with::check(&all.collect::<Vec<_>>())?;
     Ok(())
 }
 

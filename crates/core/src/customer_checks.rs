@@ -41,7 +41,7 @@ fn check(def: &EntityDef) -> anyhow::Result<()> {
     let shut = def.agent_fields().is_empty();
     ensure!(shut, "{kind}: a customer's record has no x-agent field");
     // Nothing may stand in the way of an account's erasure.
-    let free = def.referenced_by.is_empty() && def.held_by().is_empty();
+    let free = def.referenced_by.iter().all(|b| def.takes(b)) && def.held_by().is_empty();
     ensure!(free, "{kind}: a customer's record may not be held");
     // What the log holds stays after the account: no words of a customer.
     for f in &def.audit_values {

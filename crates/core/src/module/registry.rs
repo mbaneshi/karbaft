@@ -523,6 +523,9 @@ impl ModuleRegistry {
             (&c.manifest, take(&mut b.named_reads), own)
         });
         let reads = crate::named_read::Reads::new(brought, Box::new(kernel), answers)?;
+        let ids = collected.iter().map(|c| reads.own(&c.manifest.id));
+        let all: Vec<_> = ids.flat_map(|own| own.0.clone()).collect();
+        crate::entity::goes_with::link(&all);
         let mut infos: Vec<ModuleInfo> = Vec::new();
         let mut owner = crate::owner_work::Declared::default();
         let mut ready: Vec<Box<dyn ErasedCommand>> = Vec::new();

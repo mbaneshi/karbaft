@@ -10,6 +10,7 @@ pub use agent_read::MAX_FIND;
 pub use commands::crud_commands;
 pub use only::Only;
 
+pub(crate) mod goes_with;
 use crate::command::{CommandError, FieldErrors};
 use crate::ctx::Ctx;
 use crate::customer::Customer;
@@ -29,7 +30,7 @@ use serde_json::{Value, json};
 use sqlx::{AssertSqlSafe, SqliteConnection, SqlitePool};
 use std::future::Future;
 use std::pin::Pin;
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 
 /// Which rows of a record type a visitor may see ([`Entity::PUBLIC`]).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -90,6 +91,11 @@ pub trait Entity: Serialize + DeserializeOwned + JsonSchema + Send + Sync + 'sta
     const PUBLIC: Option<PublicRule> = None;
     /// The record belongs to a signed-in customer ([`Customer`]).
     const CUSTOMER: Option<Customer> = None;
+    /// Names of this type's own `x-ref` fields. When the record one of them
+    /// names is deleted or erased, this one goes in the same transaction, with
+    /// its own event and its own children. A record that something else
+    /// points to holds a delete of the whole back.
+    const GOES_WITH: &[&str] = &[];
 
     /// Runs inside the create transaction, after the event-log append; an
     /// `Err` rolls the whole create back (row, event and the hook's writes).
@@ -277,6 +283,9 @@ pub struct EntityDef {
     /// filled by the registry. A row they point at cannot be deleted.
     pub referenced_by: Vec<Backref>,
     held_by: &'static [(&'static str, &'static str)],
+    goes_with: &'static [&'static str],
+    /// `(type, field)` of the types that go with a record of this one.
+    goes: OnceLock<Vec<(Arc<EntityDef>, &'static str)>>,
     validator: jsonschema::Validator,
     /// Round-trips through the Rust type: the canonical form that gets
     /// stored, so keys the type does not declare are dropped.
@@ -303,6 +312,17 @@ fn is_identifier(s: &str) -> bool {
 }
 
 impl EntityDef {
+    /// The types that go with a record of this one, and by which field.
+    pub(crate) fn goes(&self) -> &[(Arc<EntityDef>, &'static str)] {
+        self.goes.get().map_or(&[], Vec::as_slice)
+    }
+
+    /// Whether the rows behind `b` go with the record they point at.
+    pub(crate) fn takes(&self, b: &Backref) -> bool {
+        let mut goes = self.goes().iter();
+        goes.any(|(c, f)| c.type_ == b.type_ && *f == b.field)
+    }
+
     pub(crate) fn record_type(&self) -> RecordType<'_> {
         RecordType {
             name: &self.type_,
@@ -412,6 +432,8 @@ impl EntityDef {
             phone_fields,
             refs,
             referenced_by: Vec::new(),
+            goes_with: E::GOES_WITH,
+            goes: OnceLock::new(),
             held_by: E::HELD_BY,
             validator,
             canonical: |v| serde_json::to_value(serde_json::from_value::<E>(v)?),
@@ -601,7 +623,11 @@ async fn check_unreferenced(
     def: &EntityDef,
     id: &str,
 ) -> Result<(), CommandError> {
+    let goes = def.goes();
     for b in &def.referenced_by {
+        if def.takes(b) {
+            continue;
+        }
         let count: i64 = sqlx::query_scalar(AssertSqlSafe(format!(
             "SELECT COUNT(*) FROM {} WHERE json_extract(data, '$.{}') = ?",
             b.table, b.field
@@ -632,6 +658,11 @@ async fn check_unreferenced(
                 field: column.to_owned(),
                 count,
             });
+        }
+    }
+    for (child, field) in goes {
+        for (id, _) in goes_with::rows(tx, child, field, id).await? {
+            Box::pin(check_unreferenced(tx, child, &id)).await?;
         }
     }
     Ok(())
@@ -1005,39 +1036,13 @@ impl EntityStore {
         command: &str,
     ) -> anyhow::Result<bool> {
         let mut tx = crate::db::begin_write_in(&self.pool).await?;
-        let affected = sqlx::query(AssertSqlSafe(format!(
-            "DELETE FROM {} WHERE id = ?",
-            def.table
-        )))
-        .bind(id)
-        .execute(&mut *tx)
-        .await?
-        .rows_affected();
-        if affected == 0 {
+        let Some(gone) = remove_in(&mut tx, ctx, def, id, verb, command).await? else {
             return Ok(false);
-        }
-        forget_record_lang(&mut tx, id).await?;
-        if def.versioned {
-            crate::document::erase_in(&mut tx, &def.type_, id).await?;
-        }
-        let event = format!("{}.{verb}", def.type_);
-        eventlog::append(
-            &mut tx,
-            ctx,
-            Some(command),
-            NewEvent {
-                entity_type: &def.type_,
-                entity_id: id,
-                event: &event,
-                before: None,
-                after: None,
-                changed: None,
-            },
-        )
-        .await?;
-        crate::side_rows::drop_of(&mut tx, &def.side, id).await?;
-        (def.on_deleted)(def, &mut tx, ctx, id).await?;
+        };
         tx.commit().await?;
+        for (def, id) in &gone {
+            self.changed(def, id, verb);
+        }
         self.changed(def, id, verb);
         Ok(true)
     }
@@ -1051,8 +1056,11 @@ impl EntityStore {
     ) -> Result<(), CommandError> {
         let mut tx = self.begin().await?;
         let command = format!("{}.delete", def.type_);
-        delete_in(&mut tx, ctx, def, id, expected_version, &command).await?;
+        let gone = delete_in(&mut tx, ctx, def, id, expected_version, &command).await?;
         tx.commit().await.map_err(anyhow::Error::from)?;
+        for (def, id) in &gone {
+            self.changed(def, id, "deleted");
+        }
         self.changed(def, id, "deleted");
         Ok(())
     }
@@ -1373,6 +1381,59 @@ pub(crate) async fn update_in(
     Ok(new_version)
 }
 
+/// [`EntityStore::remove`] on a transaction, with what went along; `None`:
+/// no such row.
+async fn remove_in(
+    tx: &mut SqliteConnection,
+    ctx: &Ctx,
+    def: &EntityDef,
+    id: &str,
+    verb: &str,
+    command: &str,
+) -> anyhow::Result<Option<goes_with::Gone>> {
+    let affected = sqlx::query(AssertSqlSafe(format!(
+        "DELETE FROM {} WHERE id = ?",
+        def.table
+    )))
+    .bind(id)
+    .execute(&mut *tx)
+    .await?
+    .rows_affected();
+    if affected == 0 {
+        return Ok(None);
+    }
+    forget_record_lang(tx, id).await?;
+    if def.versioned {
+        crate::document::erase_in(tx, &def.type_, id).await?;
+    }
+    let event = format!("{}.{verb}", def.type_);
+    eventlog::append(
+        tx,
+        ctx,
+        Some(command),
+        NewEvent {
+            entity_type: &def.type_,
+            entity_id: id,
+            event: &event,
+            before: None,
+            after: None,
+            changed: None,
+        },
+    )
+    .await?;
+    let mut gone = goes_with::Gone::new();
+    for (child, field) in def.goes() {
+        for (other, _) in goes_with::rows(tx, child, field, id).await? {
+            let went = Box::pin(remove_in(tx, ctx, child, &other, verb, command)).await?;
+            gone.extend(went.into_iter().flatten());
+            gone.push((child.clone(), other));
+        }
+    }
+    crate::side_rows::drop_of(tx, &def.side, id).await?;
+    (def.on_deleted)(def, tx, ctx, id).await?;
+    Ok(Some(gone))
+}
+
 /// The delete on the caller's transaction; refused while referenced;
 /// `on_deleted` runs last.
 pub(crate) async fn delete_in(
@@ -1382,7 +1443,7 @@ pub(crate) async fn delete_in(
     id: &str,
     expected_version: i64,
     command: &str,
-) -> Result<(), CommandError> {
+) -> Result<goes_with::Gone, CommandError> {
     let before = fetch_data(tx, def, id).await?;
     if before.is_some() {
         check_unreferenced(tx, def, id).await?;
@@ -1405,9 +1466,17 @@ pub(crate) async fn delete_in(
         crate::document::erase_in(tx, &def.type_, id).await?;
     }
     append(tx, ctx, def, "deleted", id, before, None, command).await?;
+    let mut gone = goes_with::Gone::new();
+    for (child, field) in def.goes() {
+        for (other, version) in goes_with::rows(tx, child, field, id).await? {
+            let went = delete_in(tx, ctx, child, &other, version, command);
+            gone.extend(Box::pin(went).await?);
+            gone.push((child.clone(), other));
+        }
+    }
     crate::side_rows::drop_of(tx, &def.side, id).await?;
     (def.on_deleted)(def, tx, ctx, id).await?;
-    Ok(())
+    Ok(gone)
 }
 
 /// The document version of a save, for a [`Entity::VERSIONED`] entity:

@@ -643,7 +643,10 @@ impl Tx {
     ) -> Result<(), CommandError> {
         let def = self.db.def(type_)?;
         self.owned(&def, Some(id), Value::Null).await?;
-        delete_in(&mut self.tx, ctx, &def, id, version, &self.command).await?;
+        let gone = delete_in(&mut self.tx, ctx, &def, id, version, &self.command).await?;
+        for (def, id) in gone {
+            self.emitted.push((def, id, "deleted"));
+        }
         self.events += 1;
         self.emitted.push((def, id.to_owned(), "deleted"));
         Ok(())
