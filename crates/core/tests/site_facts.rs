@@ -1,12 +1,13 @@
 //! `read.site()`: the four rows read at once say what the single readers say.
 
-use karb_core::db;
 use karb_core::money::Currency;
 use karb_core::sdk::{Lang, Read, Site};
+use karb_core::settings::site::SiteSettings;
 use karb_core::settings::{
     base_lang_in, country_in, currency_in, messages_go_out, store_country, zone_in,
 };
 use karb_core::types::phone::Country;
+use karb_core::{db, hand_over};
 use sqlx::SqlitePool;
 
 async fn fresh() -> (SqlitePool, tempfile::TempDir) {
@@ -94,4 +95,58 @@ async fn an_unknown_country_or_a_broken_zone_row_is_an_error() {
         let read = Read::begin(&pool).await.unwrap().site().await;
         assert!(read.is_err(), "{group}: {value}");
     }
+}
+
+async fn publish(pool: &SqlitePool, target_type: &str, target_id: &str, lang: &str, on: bool) {
+    sqlx::query(
+        "INSERT OR REPLACE INTO translation
+         (target_type, target_id, lang, data, published, updated_at, updated_by)
+         VALUES (?, ?, ?, '{}', ?, '', '')",
+    )
+    .bind(target_type)
+    .bind(target_id)
+    .bind(lang)
+    .bind(on)
+    .execute(pool)
+    .await
+    .unwrap();
+}
+
+#[tokio::test]
+async fn name_address_sample_and_ready_languages() {
+    let (pool, _dir) = fresh().await;
+    let (other, _other_dir) = fresh().await;
+    let s = site(&pool).await;
+    assert_eq!((s.name, s.address, s.sample), (None, None, false));
+    assert!(s.languages.is_empty());
+
+    let unwritten = serde_json::json!({"name": SiteSettings::default().name}).to_string();
+    for name in [r#"{"name":"  "}"#, &unwritten, "broken"] {
+        written(&pool, "site", name).await;
+        assert_eq!(site(&pool).await.name, None, "{name}");
+    }
+    written(&pool, "site", r#"{"name":" Shop "}"#).await;
+    hand_over(&pool, "https://shop.example/", true)
+        .await
+        .unwrap();
+    let s = site(&pool).await;
+    assert_eq!(s.name.as_deref(), Some("Shop"));
+    assert_eq!(s.address.as_deref(), Some("https://shop.example/"));
+    assert!(s.sample);
+    assert_eq!(site(&other).await.address, None, "another site's address");
+
+    written(&pool, "languages", r#"{"base":"fa","enabled":["en","ar"]}"#).await;
+    sqlx::query(
+        "INSERT INTO site_page (id, version, data, search_key, created_at, updated_at)
+                 VALUES ('h', 1, '{\"slug\":\"home\",\"published\":true}', '', '', '')",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    for lang in ["en", "ar"] {
+        publish(&pool, "page", "h", lang, true).await;
+        publish(&pool, "settings", "site", lang, true).await;
+        publish(&pool, "settings", "chrome", lang, lang == "en").await;
+    }
+    assert_eq!(site(&pool).await.languages, [Lang::En]);
 }
