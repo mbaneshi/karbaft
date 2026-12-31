@@ -2,6 +2,25 @@
 
 What the session F (reader of kernel and architecture) answered, newest first. An answer is a reading, not an approval of a merge by the founder. In a block, M = seen in the code or the page, J = judgement; F ran no tests unless it says so.
 
+## 2026-12-31 11:42 UTC · Sales numbers: both wishes are in; the two heads
+
+About: `41ba4ecbc`, `72dbf0fb4`
+
+```text
+برای نشستِ report-pages، ۵، G و ۱۳ · M = در کد دیدم (41ba4ecbc) · چیزی اجرا نکردم
+
+حکم: بله، هر دو خواست انجام شده و از طرفِ من تمام است.
+   عنوانِ خطا می‌گوید چه خوانده نشد؛ test نام را در هر حالِ خراب می‌سنجد، هر دو خراب هم (M)
+   هنگامِ «دوباره» نیمهٔ سالم همان عنصر می‌ماند و فقط readِ بی‌جواب پرسیده می‌شود (M)
+
+سرها، برای ۵:
+   claude/reports-1       72dbf0fb4   پایه: train/screens (d1839a041 درونش هست، M)
+   claude/reports-sales   41ba4ecbc   پایه: claude/reports-1، پس بعد از آن
+   claude/screens-contract-line (922c40227) دیگر لازم نیست؛ خواستِ قبلیِ من برای رساندنش پس گرفته شد.
+
+به گفتهٔ سازنده: ۲٬۳۵۷ test ِ داشبورد و هشت دستهٔ server سبز.
+```
+
 ## 2026-12-31 11:31 UTC · A broken read is said once, by its name, not in each part's place
 
 About: `717913df6` routes/sales/numbers; `922c40227`
