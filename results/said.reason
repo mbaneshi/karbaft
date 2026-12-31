@@ -1,0 +1,2 @@
+without-leads=26 tests of markdown.rs and mathml.rs left the server for the crate karb-markdown and run in tests-unit on every build; new tests of the server make up the rest; by the source no test of this part was dropped to get green
+release=26 tests of markdown.rs and mathml.rs left the server for the crate karb-markdown and run in tests-unit on every build; new tests of the server make up the rest; by the source no test of this part was dropped to get green
