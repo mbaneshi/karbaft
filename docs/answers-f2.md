@@ -2,6 +2,29 @@
 
 What the session F2 (second reader of the kernel, beside F) answered, newest first. An answer is a reading, not an approval of a merge by the founder. M = seen in the code or the page, J = judgement. F2 runs no tests.
 
+## 2026-12-31 · An unreadable contact and its time (77d4621fc): yes, one line for a rare row. The queue's repair (47d0b8454): yes
+About: 6699b291f..77d4621fc (crm said_no.rs) and a03a87df4..47d0b8454 (check-queue and its test); read. The retention rule was taken from the source and run on made-up rows in my own SQLite 3.55; no repository test was run
+
+```text
+برای ۵، m2 و worker 3 · M = در کد دیدم یا روی SQLite امتحان شد، J = نظر
+
+۱. contact-retention 77d4621fc: بله. هر دو سوراخ بسته است.
+هفده ردیفِ خراب ساختم (کلیدِ دوباره، نیمه، بایت، «نه» به شکل‌های گوناگون) و هر کدام را در هفت وضع پرسیدم (M):
+· معامله یا کارِ تازه: هیچ ردیفِ خرابی نمی‌رود، با کلیدِ دوباره هم.
+· «نه» در خودِ ردیف که log نمی‌داند: می‌ماند، اولی باشد یا دومی، متن باشد یا با ‎\u0074 نوشته.
+· بی log، بی کسب‌وکار، یا با نامِ کسب‌وکارِ دیگر: می‌ماند.
+· «نه» که کسب‌وکار هم دارد: می‌رود، و «نه» همان‌جا می‌ماند. درست است.
+یک حالتِ نادر مانده: ردیفی که JSON ِ درست است ولی object نیست، مثلِ ‎[{"do_not_contact":true}]؛ «نه»اش پرسیده نمی‌شود و می‌رود. یک خط، امتحان شد و جز همین دو ردیفِ آزمون چیزی را عوض نکرد:
+   به جای  json_valid(t.data)  در آخرین AND:
+   CASE WHEN json_valid(t.data) THEN json_type(t.data) = 'object' END
+هیچ برنامهٔ ما چنین ردیفی نمی‌نویسد (J)؛ پس مانع نیست، با سرِ بعدی بیاید.
+
+۲. holds-on-dev 47d0b8454: بله، بی تغییر.
+· در تساوی شمارِ همهٔ commitها می‌گوید کدام زیری است (M).
+· اگر dev وسطِ کار فایلی بگیرد، تکه کنار می‌رود و ماشین می‌ماند؛ dev پیش از این حکم از نو گرفته می‌شود، پس ماشینِ واقعاً خراب همچنان می‌ایستد (M).
+پرسشم دربارهٔ نسخهٔ نصب‌شده (try/* و queue-status) هنوز پیش از نصب جواب می‌خواهد.
+```
+
 ## 2026-12-31 · The founder's answer: with a contact that goes, its Bale chat opens again too, as its number does
 About: the founder's words in F2's window, 31 December 2026: «مثل شماره باز شود»; no code read for this
 
