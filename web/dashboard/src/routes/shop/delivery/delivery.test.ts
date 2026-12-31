@@ -19,6 +19,7 @@ import * as entities from '$lib/api/entities';
 import * as mods from '$lib/api/modules';
 import { session } from '$lib/session.svelte';
 import { ORDERS, SHOP } from '../messages';
+import SCHEMAS from '../../../../e2e/fixtures/shop.json';
 import Delivery from './+page.svelte';
 
 const TYPE = 'shop_delivery_method';
@@ -27,16 +28,8 @@ const info = (type: string) => ({
 	label: 'روش ارسال',
 	label_plural: 'روش‌های ارسال',
 	title_field: 'name',
-	schema: {
-		type: 'object',
-		'x-order': ['name', 'price_rial', 'position', 'active'],
-		properties: {
-			name: { type: 'string', 'x-label': 'نام', 'x-widget': 'text' },
-			price_rial: { type: 'integer', 'x-label': 'هزینه', 'x-money': true },
-			position: { type: 'integer', 'x-label': 'ترتیب' },
-			active: { type: 'boolean', 'x-label': 'فعال است', 'x-labels': ['فعال', 'خاموش'] }
-		}
-	}
+	// The site's own schema, so that a word it loses is seen here.
+	schema: type === TYPE ? SCHEMAS.shop_delivery_method : SCHEMAS.shop_product
 });
 const shop = (on: boolean) =>
 	vi.mocked(mods.modules).mockResolvedValue(on ? ([{ id: 'shop', enabled: true, entities: [info('shop_product'), info(TYPE)] }] as never) : []);
