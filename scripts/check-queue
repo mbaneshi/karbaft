@@ -307,6 +307,14 @@ step() {
 			told_foreign=$own held_up=1
 			continue
 		fi
+		# Its pieces stay on that commit, and none runs without the tip of dev: dev moved
+		# after the first piece. Nothing here can end this tree; it needs other files.
+		if ! git merge-base --is-ancestor "$dev" "$commit" 2>/dev/null; then
+			[ "$own" = "${told_foreign:-}" ] || say "$branch ${own:0:9} was begun on ${commit:0:9}, before dev moved: this tree cannot be finished, change a file and push again"
+			told_foreign=$own
+			# What stands on it is not held up: it has other files and can bring it in.
+			continue
+		fi
 		if ! light; then
 			# deploy is under way or about to be: a few minutes, and the version goes first.
 			if [ "$state" = pending ] || { [ -z "$state" ] && young; }; then return 1; fi

@@ -294,5 +294,26 @@ version try/three third
 git checkout -q --detach origin/dev && echo new >g && git add g && git commit -qm new && git push -q origin HEAD:refs/heads/dev
 is "a version without the tip of dev is left alone" "$(q shop)" "nothing to do"
 is "and its maker is told" "$(status try/three | grep -c "take dev in and push again")" 1
+git push -q origin ":refs/heads/try/three"
+
+# dev moves by the merge of a version below: the one above takes it in with the same
+# files, but its pieces were begun on the older commit, where none runs any more.
+version train/v20 low
+low=$(git rev-parse HEAD)
+echo high >h && git add h && git commit -qm high && git push -q origin HEAD:refs/heads/train/v21
+high=$(git rev-parse HEAD)
+ONLY=none q shop >/dev/null || true
+git push -q origin ":refs/heads/train/v20"
+GATE=success q shop >/dev/null
+is "the version above has begun" "$(tail -1 "$RAN" | cut -d' ' -f3)" "${high:0:9}"
+merged=$(git commit-tree "$low^{tree}" -p "$(git rev-parse origin/dev)" -p "$low" -m merged)
+git push -q origin "$merged:refs/heads/dev"
+taken=$(git commit-tree "$high^{tree}" -p "$high" -p "$merged" -m "take dev in")
+git push -q origin "$taken:refs/heads/train/v21"
+is "a tree begun before dev moved is left alone, with the reason" "$(GATE=success q shop | grep -c "this tree cannot be finished, change a file\|nothing to do")" 2
+is "and queue-status says it" "$(status train/v21 --wait | grep -c "no machine can finish this tree")" 1
+git checkout -q --detach "$taken" && echo note >n && git add n && git commit -qm note && git push -q origin HEAD:refs/heads/train/v22
+GATE=success q shop >/dev/null
+is "what stands on it goes on" "$(tail -1 "$RAN" | cut -d' ' -f3)" "$(git rev-parse HEAD | cut -c1-9)"
 is "the pieces are the real list of parts" "$(sort <<<"$parts")" "$(cd "$here/.." && BROWSER=1 bash "$here/mac-check" --list | sed -n 's/^\([a-z0-9-]*\): .*/\1/p' | sort)"
 exit "$failed"
