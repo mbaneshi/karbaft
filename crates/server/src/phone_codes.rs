@@ -156,6 +156,18 @@ pub fn deliver(state: &AppState, r: Requested, purpose: Purpose) {
     });
 }
 
+/// Tells the phone an account had that it now has another one.
+pub fn tell_old(state: &AppState, phone: String) {
+    let state = state.clone();
+    tokio::spawn(async move {
+        let site = state.live.site().name.clone();
+        let text = crate::wording::t(state.live.base(), "phone_changed").replace("{site}", &site);
+        if let Err(e) = state.phone_codes.sms.send(&phone, &text).await {
+            tracing::warn!(error = kind(&e), "phone change notice failed");
+        }
+    });
+}
+
 fn kind(e: &karb_core::capability::CapabilityError) -> &'static str {
     use karb_core::capability::CapabilityError as E;
     match e {

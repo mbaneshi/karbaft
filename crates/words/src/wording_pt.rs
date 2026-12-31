@@ -39,6 +39,10 @@ pub const PT: &[(&str, &str)] = &[
         "O seu código de acesso ao painel de {site}: {code}\nNão dê este código a ninguém.",
     ),
     (
+        "phone_changed",
+        "O telefone de acesso ao painel de {site} foi alterado.\nSe não foi você, avise o responsável do site.",
+    ),
+    (
         "piece_unread",
         "Não foi possível ler um bloco guardado aqui; o seu conteúdo não está na página.",
     ),

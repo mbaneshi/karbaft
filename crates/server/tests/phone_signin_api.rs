@@ -397,7 +397,7 @@ async fn a_user_adds_a_phone_with_a_code() {
         "/v1/auth/phone",
         "10.0.0.1",
         Some(&cookie),
-        json!({"phone": PHONE}),
+        json!({"phone": PHONE, "password": "editor-pass-1"}),
     )
     .await;
     assert_eq!(r.status, StatusCode::CONFLICT);
@@ -408,7 +408,7 @@ async fn a_user_adds_a_phone_with_a_code() {
         "/v1/auth/phone",
         "10.0.0.1",
         Some(&cookie),
-        json!({"phone": "09351112233"}),
+        json!({"phone": "09351112233", "password": "editor-pass-1"}),
     )
     .await;
     assert_eq!(r.status, StatusCode::OK, "{}", r.body);
@@ -498,4 +498,132 @@ async fn the_sign_in_methods_say_whether_a_code_can_be_sent() {
     .await;
     assert_eq!(r.status, StatusCode::OK);
     assert_eq!(r.body, json!({"code": false}));
+}
+
+/// A colleague signed in by password.
+async fn colleague(t: &T, name: &str) -> String {
+    create_user(&t.state.pool, name, "their-pass-1", "admin")
+        .await
+        .unwrap();
+    let body = json!({"username": name, "password": "their-pass-1"});
+    let r = call(t, "POST", "/v1/auth/login", "10.0.0.1", None, body).await;
+    r.cookie().unwrap()
+}
+
+#[tokio::test]
+async fn a_session_alone_cannot_change_the_phone() {
+    let t = setup().await;
+    let r = ask(&t, "10.0.0.1", PHONE).await;
+    assert_eq!(r.status, StatusCode::OK);
+    let r = verify(&t, "10.0.0.1", PHONE, &last_code(&t), None).await;
+    let cookie = r.cookie().unwrap();
+    let sent = sms_count(&t);
+    let ask_new = async |from: &str, body: Value| {
+        let r = call(&t, "POST", "/v1/auth/phone", from, Some(&cookie), body).await;
+        settle().await;
+        r
+    };
+    let r = ask_new("10.0.0.2", json!({"phone": "09351112233"})).await;
+    assert_eq!(r.status, StatusCode::FORBIDDEN, "{}", r.body);
+    assert_eq!(r.code(), "auth.proof_required");
+    let wrong = json!({"phone": "09351112233", "password": "not-theirs-1"});
+    let r = ask_new("10.0.0.2", wrong).await;
+    assert_eq!(r.code(), "auth.wrong_password");
+    let guess = json!({"phone": "09351112233", "current_code": "000000"});
+    let r = ask_new("10.0.0.2", guess).await;
+    assert_eq!(r.status, StatusCode::BAD_REQUEST, "{}", r.body);
+    assert_eq!(sms_count(&t), sent, "nothing went out");
+}
+
+#[tokio::test]
+async fn the_password_changes_the_phone_and_the_old_one_is_told() {
+    let t = setup().await;
+    let cookie = colleague(&t, "editor").await;
+    phone_signin::set_phone(&t.state.pool, "editor", "09361112233")
+        .await
+        .unwrap();
+    let body = json!({"phone": "09351112233", "password": "their-pass-1"});
+    let r = call(
+        &t,
+        "POST",
+        "/v1/auth/phone",
+        "10.0.0.1",
+        Some(&cookie),
+        body,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.body);
+    settle().await;
+    let body = json!({"phone": "09351112233", "code": last_code(&t)});
+    let r = call(
+        &t,
+        "POST",
+        "/v1/auth/phone/verify",
+        "10.0.0.1",
+        Some(&cookie),
+        body,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::NO_CONTENT, "{}", r.body);
+    settle().await;
+    let (to, text) = t.sms.sent.lock().unwrap().last().unwrap().clone();
+    assert_eq!(to, "09361112233");
+    assert!(text.contains("عوض شد"), "{text}");
+}
+
+#[tokio::test]
+async fn a_code_on_the_old_phone_changes_it_without_a_password() {
+    let t = setup().await;
+    let cookie = colleague(&t, "editor").await;
+    phone_signin::set_phone(&t.state.pool, "editor", "09361112233")
+        .await
+        .unwrap();
+    let post = async |uri: &str, body: Value| {
+        let r = call(&t, "POST", uri, "10.0.0.1", Some(&cookie), body).await;
+        settle().await;
+        r
+    };
+    let r = post("/v1/auth/phone/current", json!({})).await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.body);
+    assert_eq!(t.sms.sent.lock().unwrap().last().unwrap().0, "09361112233");
+    let old = last_code(&t);
+    let body = json!({"phone": "09351112233", "current_code": old});
+    let r = post("/v1/auth/phone", body).await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.body);
+    let new = last_code(&t);
+    // The old phone's code is used up.
+    let body = json!({"phone": "09371112233", "current_code": old});
+    let r = post("/v1/auth/phone", body).await;
+    assert_eq!(r.code(), "auth.code_invalid");
+    let body = json!({"phone": "09351112233", "code": new});
+    let r = post("/v1/auth/phone/verify", body).await;
+    assert_eq!(r.status, StatusCode::NO_CONTENT, "{}", r.body);
+    assert_eq!(t.sms.sent.lock().unwrap().last().unwrap().0, "09361112233");
+}
+
+#[tokio::test]
+async fn nobody_makes_their_own_sign_in_link() {
+    let t = setup().await;
+    let cookie = colleague(&t, "editor").await;
+    let me = call(
+        &t,
+        "GET",
+        "/v1/auth/me",
+        "10.0.0.1",
+        Some(&cookie),
+        Value::Null,
+    )
+    .await;
+    let body = json!({"id": me.body["sub"]});
+    let r = call(
+        &t,
+        "POST",
+        "/v1/commands/users.sign_in_link",
+        "10.0.0.1",
+        Some(&cookie),
+        body,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY, "{}", r.body);
+    assert!(r.body.to_string().contains("\"self\""), "{}", r.body);
 }
