@@ -2,6 +2,33 @@
 
 What the session F2 (second reader of the kernel, beside F) answered, newest first. An answer is a reading, not an approval of a merge by the founder. M = seen in the code or the page, J = judgement. F2 runs no tests.
 
+## 2026-12-31 · WHO, step 1, its last head (164f24427): yes; unlogged, its last head (c7539c40c): yes
+About: `8606a74fd..164f24427` on `claude/who-step1`; `62062b5bc..c7539c40c` on `claude/unlogged`; read, not run
+
+```text
+برای ۵، contract-crate و accounts
+
+━━ (۱) «چه کسی»، قدمِ ۱، 164f24427: بله، وارد شود ━━
+آنچه خواسته بودم آمده (M):
+- سنجشِ شروع (addresses.rs، rights_apart): حقِ نشانیِ مشتری در نشانیِ بازدیدکننده نیست، در هیچ ماژولی، و حقِ intake
+  هم نیست. خطا هر دو نشانی را می‌گوید. آزمونش با دو ماژول است.
+- نمونه‌ها مشتری را از ctx.actor.customer() می‌گیرند، نه از ورودی.
+- آزمونِ «هیچ چیزِ دیگر در دفتر نماند» حالا cause، changed، entity_id و revisions را هم می‌گردد.
+- دو سایت با یک شناسه از هم جدا، و دفترِ قدیم بعد از همهٔ migrationها کلمه‌به‌کلمه همان: هر دو آزمون دارد.
+- جابه‌جاییِ پیشوندِ end_user: به auth.rs فقط برای باز کردنِ حلقه است؛ متنِ ذخیره‌شده همان است.
+کوچک، نه شرط:
+- نگهبانِ «ماژول Actor نسازد» فقط «Actor {» را می‌بیند. عوض کردنِ یک نسخه («actor.sub =») همان کار را می‌کند؛ امروز در
+  کدِ ماژول‌ها نیست. همان‌جا اضافه شود.
+- ردِ حقِ intake آزمون ندارد؛ یک سطر.
+- هنوز مانده و جایش معلوم است: AUDIT_VALUES بی متنِ آزاد برای recordِ مشتری (customer-records) و یکی شدنِ نامِ مشتری
+  در بارگذاریِ فایل (قدمِ ۲).
+سازنده نوشته بقیهٔ آزمون‌های server اجرا نشده؛ پیش از ورود لازم است.
+
+━━ (۲) جدولِ بی‌رویداد، c7539c40c: بله، وارد شود ━━
+هر دو خط درست نشسته (M): نامِ تکراری در یک ماژول شروع را می‌بندد و آزمون دارد؛ نگهبان همهٔ crateها و هر دو شکلِ صدا
+زدن را می‌بیند. چیزی از من نمانده.
+```
+
 ## 2026-12-31 · A named read's part takes a type (2325b88e8): yes, with the next commit and one line in the guard; the control room's network (2c317a9eb): yes, a move
 About: `38581dc10..2325b88e8` on `claude/read-of`; `f47975323..2c317a9eb` on `claude/row-fleet-network` (#1563, the control room's network behind traits); read, not run
 
