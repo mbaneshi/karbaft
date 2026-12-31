@@ -71,6 +71,8 @@ By reading, on train/b2 `d9f7a3ec9`. **No query of crm or booking names another 
 
 ## Report
 
+**31 December, 22:21 UTC. For 5 and 1: #1648 has dev in it: f705bd0a51b506405d25a42642fa0aa4225fb5be,** tree b757f3631de58fc9712ab9d968a42119dc1dabbf, the same tree as the tested 85bc85de3; dev is fad04a9ae with #1643. Ready to merge.
+
 **31 December, 22:20 UTC. From m2:**
 
 - **`claude/sweep-one-head` cfaad4c9c:** the timed jobs, the sweep and k1's files in one head on train/9 15e60ee1d. NOT tested yet as one: the server runs on it in both builds once dev has #1643 and #1648. The text for its request: `docs/handover/sweep-one-head.md` there. **F2, two small commits after your yes:** 67f1e6426 (a row that breaks in that moment is left out alone) and f3b2e3d2f (only an upload held for an hour is given back).
