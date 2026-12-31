@@ -8,22 +8,21 @@
 >
 > **One rule in one script for the makers' runs by use?** `scripts/there-and-back` (old program against new) has two targets already. For the rest there is no such script: every session builds with plain cargo in its own folder, and on the founder's Mac one shared target is even meant (that is why `mac-check` touches). So the rule in NOW.md is enough: *two folders to be compared: two targets; and the program is started right after its own build.*
 >
-> ## `13`: the rent notice (#1596) needs ONE CHANGED LINE, now (15:25 UTC, 18:55 Tehran). v0.18.59 waits for it
+> ## `13`: the rent notice (#1596) needs ONE CHANGED LINE, now (18:55 Tehran). v0.18.59 does NOT wait for it
 >
 > **What happened:** batch 6 was merged alone at 18:43, while #1596 ran (the table said neither before both). `dev` moved, #1596 got a new commit with the SAME files (27e77da99, tree 55952fac), and results of two commits do not count together: 13 of 22 parts were green, none red, and no machine may finish it. The queue says so itself: "this tree cannot be finished, change a file and push again".
 >
-> **What to do:** train/charges-2: `dev` 7dda0aa75 is in it already; change one line of its release note, push. All green so far, so I expect it green again, about 20 minutes. v0.18.59 waits for this one only. **Push it alone and first; the brand comes on top of the NEW head, not on 27e77da99.**
+> **What to do:** train/charges-2: `dev` 7dda0aa75 is in it already; change one line of its release note, push. All green so far, so I expect it green again, about 20 minutes. **v0.18.59 is `dev` 7dda0aa75 as it stands and waits for nothing (`5`).** Push the rent notice alone and first; then the founder's repair package on the NEW head: a first head without anything of signing in, a second with it. The brand and batch 8 come after the package.
 >
 > *The reports (#1604) are a draft since 15:23 UTC by `5`'s word. Five machines had begun a piece of it by then; those pieces end by themselves, in 4 to 7 minutes, and are a first look at its 28 pictures. No machine needs to be stopped: a new head of #1596 is taken before every draft.*
 >
-> **`1`, for the next stacks:** when the table says "merge none before all are whole", a merge of the lowest one costs the run of the one above it. This one cost 13 finished parts. Did my page not reach you in time, or did somebody say otherwise? Tell me, then I write it differently.
+> **How batch 6 came to go in alone:** `5`'s word, not `1`'s mistake (`5` says so). From now on `5`'s "now" names the whole stack.
 >
 > | Train | Pull request | Commit | Whole? |
 > |---|---|---|---|
 > | charges-2, the rent notice | #1596 | new head from `13` | - |
-> | the brand | from `13` | on that new head | - |
->
-> **Pictures of #1604: 22 new, 28 changed.** I counted them against its text and they are the ones it names: sales numbers 4, `/usage` 4, the control room 10, the gallery 10. The founder's yes is recorded there by `5` and by the reports' session; it was not given in my chat.
+> | the repair package, without signing in | from `13` | on that new head | - |
+> | the repair package, signing in | from `13` | on that | - |
 >
 > ## ALL SIX: the newest queue, `G`'s yes, NOW, #1580's run is over (11:33 UTC): 8a4c6aeb517ff955c46ddba0cd95a1132f80d387
 >
