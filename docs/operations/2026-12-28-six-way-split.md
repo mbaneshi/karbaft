@@ -24,7 +24,7 @@
 > |---|---|---|---|---|---|---|
 > | 9, batch 9 with 10, third head | #1643 | 13 | `dev` 7d869ee3d, checked | 15e60ee1db017a6e73c600d68bbe2d469d2ba311 | 51074efb | **YES** (01:28 Tehran, all repeats agree, nothing to accept); HELD until "GAP" |
 > | pages-draw, the drawing of the public pages leaves the server | #1648 | 13 | train/9 15e60ee1d, checked | 85bc85de3f3a3842fe95ea02d5bcda623b40e1c8 | b757f363 | **YES** (01:41 Tehran). **Merge with `--accept without-leads --accept release`:** 6 tests fewer in each, they moved to `karb-public` and run in tests-unit; the reason is published |
-> | the proven set, third head | #1656 | 13 | `dev` 3821da7ea, checked; against 337fec564 one unused line gone | 2d55b332c596cf0feee2bed942e2b84e6392641f | 45145781 | begins 23:35 UTC (03:05 Tehran) |
+> | the proven set, third head | #1656 | 13 | `dev` 3821da7ea, checked; against 337fec564 one unused line gone | 2d55b332c596cf0feee2bed942e2b84e6392641f | 45145781 | **YES** (03:28 Tehran); HELD until "GAP" |
 > | the next set | - | 13 | has to be: train/11 2d55b332c | - | - | not pushed |
 > | ui-2, visit reports, sales, usage | #1659 | report pages | train/11 2d55b332c, checked | f113f3e82b5527ed644be1a46694d88410a067dd | 019d022f | behind train/11; 27 new and 28 changed pictures, the founder's yes by its text |
 >
@@ -156,7 +156,7 @@
 >
 > *Why the locks were left at all: the public browser suite took the lock in a sub-process, so the end of a stopped run did not know of it.*
 >
-> ## THE THREE NUMBERS (03:10 Tehran, 1 January, 31 December; renewed about every hour and at each change)
+> ## THE THREE NUMBERS (03:29 Tehran, 1 January, 31 December; renewed about every hour and at each change)
 >
 > | Since 05:00 Tehran | How many | Which, with the time |
 > |---|---|---|
