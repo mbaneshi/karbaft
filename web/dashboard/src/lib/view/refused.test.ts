@@ -17,6 +17,10 @@ import * as mods from '$lib/api/modules';
 import { KIT } from '$lib/messages/kit';
 import { apiReads } from './apiReads';
 import ViewTree from './ViewTree.svelte';
+import { warmViews } from './registry';
+
+// The views are asked for by address; here they are all in hand before anything is looked at.
+beforeAll(async () => void (await warmViews()));
 
 const type = (name: string) => ({ type: name, label: name, label_plural: name, title_field: 'name', schema: { type: 'object', properties: { name: { type: 'string', 'x-label': 'نام' } } } });
 const table = (id: string): ViewNode => ({ id, type: 'data-table', props: { label: id }, bind: { from: 'entities.list', where: { type: id } } });

@@ -17,6 +17,10 @@ import { ENTITIES } from '$lib/messages/entities';
 import { KIT } from '$lib/messages/kit';
 import { apiReads } from './apiReads';
 import ViewTree from './ViewTree.svelte';
+import { warmViews } from './registry';
+
+// The views are asked for by address; here they are all in hand before anything is looked at.
+beforeAll(async () => void (await warmViews()));
 
 const properties = { name: { type: 'string', 'x-label': 'نام' }, status: { type: 'string', enum: ['new', 'done'], default: 'new', 'x-labels': ['تازه', 'انجام شد'], 'x-label': 'وضعیت' } };
 const type = { type: 'apples', label: 'سیب', label_plural: 'سیب‌ها', title_field: 'name', schema: { type: 'object', properties } };
