@@ -20,6 +20,7 @@ use karb_core::{
 };
 use karb_server::app::{AppState, build_app_with};
 use serde_json::{Map, Value, json};
+use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use tower::ServiceExt;
 
@@ -1366,4 +1367,96 @@ async fn an_address_that_takes_a_route_of_the_server_is_refused_at_start() {
         refused,
         "module taken: the address /healthz is taken by another route"
     );
+}
+
+/// Takes the bytes as they came and says what it was given.
+struct Raw(&'static str, Arc<AtomicUsize>);
+
+#[async_trait]
+impl Address for Raw {
+    fn path(&self) -> &'static str {
+        self.0
+    }
+    fn who(&self) -> Who {
+        Who::Person(&["sends:do"])
+    }
+    fn method(&self) -> Asks {
+        Asks::Post
+    }
+    fn takes(&self) -> Takes {
+        Takes::Bytes(8)
+    }
+    async fn answer(&self, req: karb_core::sdk::Request) -> Result<Answer, Refuse> {
+        let said = req.header("X-Said").unwrap_or_default().to_owned();
+        if said == "slow" {
+            tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+            self.1.fetch_add(1, Ordering::SeqCst);
+        }
+        let Ok(bytes) = req.bytes() else {
+            return Err(Refuse::Said {
+                status: 400,
+                code: "raw.body",
+                text: "too large".into(),
+            });
+        };
+        let (status, body) = match bytes {
+            b"" => (202, Value::Null),
+            _ => (200, json!({"len": bytes.len(), "said": said})),
+        };
+        Ok(Answer::Data { status, body })
+    }
+}
+
+struct Raws(Arc<AtomicUsize>);
+
+impl Module for Raws {
+    fn manifest(&self) -> &'static str {
+        "id = \"raws\"\nversion = \"0.1.0\"\nlabel = \"x\"\nkernel = \">=0.1\"\n"
+    }
+    fn register(&self, m: &mut ModuleBuilder) {
+        m.address(Raw("/v1/raws", self.0.clone()));
+    }
+}
+
+#[tokio::test]
+async fn bytes_come_as_sent_and_a_post_outlives_its_caller() {
+    let dir = tempfile::tempdir().unwrap();
+    let done = Arc::new(AtomicUsize::new(0));
+    let mut all = modules();
+    all.push(Box::new(Raws(done.clone())));
+    let (app, state) = build_app_with(Config::minimal(dir.path()), all, Default::default())
+        .await
+        .unwrap();
+    let t = T {
+        app,
+        state,
+        _dir: dir,
+    };
+    let admin = signed_in(&t, "admin").await;
+    let ask = |said: &str, body: &str| {
+        Request::post("/v1/raws")
+            .header(header::COOKIE, &admin)
+            .header("x-said", said)
+            .body(Body::from(body.to_owned()))
+            .unwrap()
+    };
+    // No content type is asked for, and the header is read by any case.
+    let (status, _, got) = send(&t, ask("hi", "{not")).await;
+    assert_eq!(status.as_u16(), 200, "{got}");
+    assert!(got.contains("\"len\":4") && got.contains("\"said\":\"hi\""));
+    let (status, headers, got) = send(&t, ask("", "")).await;
+    assert_eq!((status.as_u16(), got.as_str()), (202, ""));
+    assert!(!headers.contains_key(header::CONTENT_TYPE), "{headers:?}");
+    let (status, _, got) = send(&t, ask("", "123456789")).await;
+    assert_eq!(status.as_u16(), 400, "{got}");
+    assert!(
+        got.contains("\"raw.body\"") && got.contains("about:blank"),
+        "{got}"
+    );
+    let wait = std::time::Duration::from_millis(50);
+    let gone = tokio::time::timeout(wait, send(&t, ask("slow", "x"))).await;
+    assert!(gone.is_err(), "the caller left before the answer");
+    assert_eq!(done.load(Ordering::SeqCst), 0);
+    tokio::time::sleep(std::time::Duration::from_millis(600)).await;
+    assert_eq!(done.load(Ordering::SeqCst), 1, "the work went on");
 }

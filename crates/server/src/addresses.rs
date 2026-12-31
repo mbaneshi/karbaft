@@ -109,7 +109,7 @@ fn said(at: &Declared) -> Result<(), &'static str> {
 /// The body, read no further than the address takes.
 async fn received(takes: Takes, parts: &Parts, body: Body) -> Result<Vec<u8>, Response> {
     let (limit, kind) = match takes {
-        Takes::Nothing => return Ok(Vec::new()),
+        Takes::Nothing | Takes::Bytes(_) => return Ok(Vec::new()),
         Takes::Json(limit) => (limit, "application/json"),
         Takes::Form(limit) => (limit, "application/x-www-form-urlencoded"),
     };
@@ -195,10 +195,20 @@ async fn serve(state: AppState, module: &str, at: &Declared, request: Request) -
     let params = params.iter().map(|(k, v)| (k.to_owned(), v.to_owned()));
     request.params = params.collect();
     request.head = parts.method == Method::HEAD;
+    let headers = parts.headers.iter();
+    let headers = headers.filter_map(|(k, v)| Some((k.to_string(), v.to_str().ok()?.to_owned())));
+    request.with_headers(headers.collect());
     // Only now: who may not call has no body read.
-    match received(at.takes, &parts, body).await {
-        Ok(body) => request.receive(body),
-        Err(res) => return res,
+    match at.takes {
+        // Too large is the module's to answer, after its own checks.
+        Takes::Bytes(limit) => match axum::body::to_bytes(body, limit).await {
+            Ok(bytes) => request.receive(bytes.to_vec()),
+            Err(_) => request.receive_none(),
+        },
+        takes => match received(takes, &parts, body).await {
+            Ok(body) => request.receive(body),
+            Err(res) => return res,
+        },
     }
     // Asked only for an address that writes: it alone would note something.
     let writes = !at.writes_on_get().is_empty() || at.method != karb_core::address::Method::Get;
@@ -206,7 +216,7 @@ async fn serve(state: AppState, module: &str, at: &Declared, request: Request) -
     let Ok(ClientKey(client)) = ClientKey::from_request_parts(&mut parts, &state).await;
     request.called_from(&client);
     let what = at.path;
-    match at.answer(request).await {
+    match answered(at, request).await {
         Ok(Answer::Page {
             template,
             data,
@@ -234,6 +244,7 @@ async fn serve(state: AppState, module: &str, at: &Declared, request: Request) -
                 // 204 and 205 carry nothing, so no body and no type for one.
                 let mut res = match code {
                     StatusCode::NO_CONTENT | StatusCode::RESET_CONTENT => code.into_response(),
+                    StatusCode::ACCEPTED if body.is_null() => code.into_response(),
                     _ => (code, Json(body)).into_response(),
                 };
                 if matches!(at.who, Who::Person(_)) {
@@ -259,6 +270,12 @@ async fn serve(state: AppState, module: &str, at: &Declared, request: Request) -
             let after = [(header::RETRY_AFTER, HeaderValue::from(secs))];
             (after, Problem::rate_limited()).into_response()
         }
+        Err(Refuse::Said { status, code, text }) => match StatusCode::from_u16(status) {
+            Ok(status) if status.is_client_error() || status.is_server_error() => {
+                said_problem(status, code, &text)
+            }
+            _ => Problem::internal(&anyhow::anyhow!("{what}: {code} is no error")).into_response(),
+        },
         Err(Refuse::NotFound) if is_api(what) => nothing_here(),
         Err(Refuse::NotFound) => not_found(&state).await,
         Err(Refuse::Command(e)) if is_api(what) || at.takes != Takes::Nothing => {
@@ -269,6 +286,32 @@ async fn serve(state: AppState, module: &str, at: &Declared, request: Request) -
             Problem::internal(&anyhow::anyhow!("{what}: {e}")).into_response()
         }
         Err(Refuse::Failed(e)) => server_error(&state, what, &e),
+    }
+}
+
+/// A module's own refusal: a problem of no registered type.
+fn said_problem(status: StatusCode, code: &str, text: &str) -> Response {
+    let body = serde_json::json!({
+        "type": "about:blank",
+        "title": status.canonical_reason().unwrap_or_default(),
+        "status": status.as_u16(),
+        "code": code,
+        "detail": text,
+    });
+    let kind = [(header::CONTENT_TYPE, "application/problem+json")];
+    (status, kind, body.to_string()).into_response()
+}
+
+/// A GET stops with its caller. What may change something runs to its end,
+/// though the caller hangs up half way.
+async fn answered(at: &Declared, request: karb_core::address::Request) -> Result<Answer, Refuse> {
+    if at.method == karb_core::address::Method::Get {
+        return at.answer(request).await;
+    }
+    let at = at.clone();
+    match tokio::spawn(async move { at.answer(request).await }).await {
+        Ok(answer) => answer,
+        Err(e) => std::panic::resume_unwind(e.into_panic()),
     }
 }
 
