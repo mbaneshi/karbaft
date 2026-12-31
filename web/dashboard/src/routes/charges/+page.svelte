@@ -72,6 +72,7 @@
 	$effect(() => {
 		void building;
 		void month;
+		void attempt;
 		// Another building or month: no amount of the one before stands under it meanwhile.
 		view = null;
 		void load();
