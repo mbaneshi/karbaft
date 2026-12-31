@@ -1,0 +1,2 @@
+without-leads=8 unit tests of the drawing of the public pages moved with their code from karb-server to karb-public and run in tests-unit now; 2 new ones came: 6 fewer here, none gone (#1648)
+release=8 unit tests of the drawing of the public pages moved with their code from karb-server to karb-public and run in tests-unit now; 2 new ones came: 6 fewer here, none gone (#1648)
