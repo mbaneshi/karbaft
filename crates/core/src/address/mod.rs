@@ -46,11 +46,13 @@ pub trait Address: Send + Sync + 'static {
         None
     }
     /// Before the intake of the page's form: writes into what was sent,
-    /// intake fields only. `path` is the page's address as posted to; `key`
-    /// is made from all that was sent, so the same send has the same key.
+    /// intake fields only. `path` is the page's address, without a language
+    /// before it; `key` is made from all that was sent, so the same words
+    /// sent again give the same key. They are answered like the first time
+    /// only when the record keeps the key in a field named `token`.
     fn fill(&self, _sent: &mut Map<String, Value>, _path: &str, _key: &str) {}
     /// Where a stored send leads: a path of this site, as `path` is, without
-    /// a language before it.
+    /// a language before it. No word a person typed goes into it.
     fn then(&self, _sent: &Map<String, Value>, path: &str) -> String {
         format!("{path}?sent=1")
     }

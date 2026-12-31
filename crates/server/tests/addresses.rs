@@ -492,7 +492,10 @@ async fn a_page_is_told_who_asks() {
             .unwrap();
         let (status, headers, body) = send(&t, req).await;
         assert_eq!(status, StatusCode::OK, "{body}");
-        assert_private(&headers, agent);
+        // It has a form, so it names itself to this site only.
+        assert_eq!(headers[header::CACHE_CONTROL], "no-store", "{agent}");
+        assert_eq!(headers[header::REFERRER_POLICY], "same-origin", "{agent}");
+        assert_eq!(headers["x-robots-tag"], "noindex", "{agent}");
         let want = format!("asked-by-{by}");
         assert!(body.contains(&want), "{agent}: {body}");
     }
@@ -1073,6 +1076,35 @@ async fn two_methods_on_one_path_are_one_modules_own() {
 /// the address it was posted to.
 struct Told;
 
+/// A private page with no form.
+static SHOWN: PublicPage = PublicPage {
+    path: "/shown",
+    load: |_, _| Box::pin(async { Ok(json!({})) }),
+    template: "told/page.html",
+    intake: None,
+};
+
+struct Shown;
+
+#[async_trait]
+impl Address for Shown {
+    fn path(&self) -> &'static str {
+        SHOWN.path
+    }
+    fn who(&self) -> Who {
+        Who::Anyone
+    }
+    fn private(&self) -> bool {
+        true
+    }
+    fn page(&self) -> Option<&PublicPage> {
+        Some(&SHOWN)
+    }
+    async fn answer(&self, req: karb_core::sdk::Request) -> Result<Answer, Refuse> {
+        SHOWN.answer(req).await
+    }
+}
+
 static TOLD: PublicPage = PublicPage {
     path: "/told/{how}",
     load: |_, _| Box::pin(async { Ok(json!({})) }),
@@ -1135,7 +1167,36 @@ impl Module for Told {
     fn register(&self, m: &mut ModuleBuilder) {
         m.entity::<ToldAsk>();
         m.address(Told);
+        m.address(Shown);
         m.templates(&[("told/page.html", "asked")]);
+    }
+}
+
+/// English on and ready: the home page, the site's name and chrome are said
+/// in it.
+async fn with_english(t: &T) {
+    let admin = signed_in(t, "admin").await;
+    let set = json!({"group": "languages", "version": 0,
+        "value": {"base": "fa", "enabled": ["en"]}});
+    let say = |id: &str, fields: Value| {
+        json!({"target_type": "settings", "target_id": id, "lang": "en",
+            "fields": fields, "published": true})
+    };
+    let home = json!({"data": {"slug": "home", "title": "h", "published": true,
+        "doc": {"sections": [{"blocks": [
+            {"id": "t1", "type": "text", "props": {"markdown": "a"}}]}]}}});
+    let (status, made) = command(t, &admin, "page.create", home).await;
+    assert_eq!(status, StatusCode::OK, "{made}");
+    let home = json!({"target_type": "page", "target_id": made["id"], "lang": "en",
+        "fields": {"title": "Home", "block:t1/markdown": "a"}, "published": true});
+    for (name, input) in [
+        ("settings.update", set),
+        ("translation.set", home),
+        ("translation.set", say("site", json!({"name": "The Shop"}))),
+        ("translation.set", say("chrome", json!({}))),
+    ] {
+        let (status, out) = command(t, &admin, name, input).await;
+        assert_eq!(status, StatusCode::OK, "{name}: {out}");
     }
 }
 
@@ -1173,7 +1234,14 @@ async fn a_pages_form_fills_only_intake_fields_and_leads_only_within_the_site() 
             .unwrap();
         n
     };
-    for uri in ["/told/foreign", "/told/away"] {
+    let (_, headers, _) = call(&t, Method::GET, "/told/there", "").await;
+    assert_eq!(headers[header::REFERRER_POLICY], "same-origin");
+    let (status, headers, body) = call(&t, Method::GET, "/shown", "").await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_private(&headers, "a private page without a form");
+    with_english(&t).await;
+    // `fill` hears the path without its language.
+    for uri in ["/told/foreign", "/told/away", "/en/told/foreign"] {
         let (status, headers, _) = send(&t, posted(uri, good)).await;
         assert_eq!(status, StatusCode::INTERNAL_SERVER_ERROR, "{uri}");
         assert!(!headers.contains_key(header::LOCATION), "{uri}");
@@ -1205,6 +1273,12 @@ async fn a_pages_form_is_led_by_what_was_sent() {
     assert_eq!(led[0].len(), "/there/".len() + 48, "{led:?}");
     assert_eq!(led[0], led[1]);
     assert_ne!(led[0], led[2]);
+    // Under a second language the server puts it before the address, once.
+    with_english(&t).await;
+    let (status, headers, page) = send(&t, posted("/en/told/there", good)).await;
+    assert_eq!(status, StatusCode::SEE_OTHER, "{page}");
+    let english = headers[header::LOCATION].to_str().unwrap();
+    assert!(english.starts_with("/en/there/"), "{english}");
     // A page that says it is private sends a refusal back as a redirect.
     let (status, headers, _) = send(&t, posted("/told/there", "")).await;
     assert_eq!(status, StatusCode::SEE_OTHER);

@@ -170,8 +170,9 @@ fn page_route(
         .layer(DefaultBodyLimit::max(forms::BODY_LIMIT))
         .layer(middleware::from_fn(crate::origin::same_origin));
     // The shop's addresses are asked first: `/orders/{token}` holds a token
-    // too, and its forms need a referrer to this site.
-    if crate::analytics::is_private(page.path) {
+    // too. A private page with a form needs a referrer to this site, or a
+    // browser that says no origin but that sends `null` and is refused.
+    if crate::analytics::is_private(page.path) || (marked_private && page.intake.is_some()) {
         route.layer(middleware::map_response(private_to_site))
     } else if marked_private || page.path.contains("{token}") {
         route.layer(middleware::map_response(private))

@@ -40,8 +40,8 @@ pub(crate) struct VisitorAction {
     pub page: Option<String>,
     /// The form's own questions, in the base language; posted as `q0`…`q3`.
     pub questions: Vec<Question>,
-    /// A module page's own form, which a buyer's limits apply to.
-    /// The module page the form is on, and the path it was posted to.
+    /// A module page's own form: the page, and the path it was posted to. A
+    /// buyer's limits apply to such a form.
     pub own: Option<(Declared, String)>,
 }
 
@@ -325,7 +325,10 @@ pub(crate) async fn run(
     if let Some((at, path)) = &a.own {
         let key = address_key(&data);
         let before = data.clone();
-        at.fill(&mut data, path, &key);
+        // Both of the page's methods get the path without its language.
+        let base = lang.and_then(|l| path.strip_prefix(&format!("/{}", l.as_str())));
+        let base = base.unwrap_or(path);
+        at.fill(&mut data, base, &key);
         let foreign = data
             .iter()
             .any(|(k, v)| before.get(k) != Some(v) && !a.input.contains_key(k));
@@ -333,8 +336,7 @@ pub(crate) async fn run(
             let why = "the page's fill writes what is no intake field";
             return Outcome::Answer(server_error(state, at.path, &why));
         }
-        let base = lang.and_then(|l| path.strip_prefix(&format!("/{}", l.as_str())));
-        let to = at.then(&data, base.unwrap_or(path));
+        let to = at.then(&data, base);
         if !on_this_site(&to) {
             let why = "the page's then leaves the site";
             return Outcome::Answer(server_error(state, at.path, &why));
