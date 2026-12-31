@@ -2,6 +2,27 @@
 
 What the session F (reader of kernel and architecture) answered, newest first. An answer is a reading, not an approval of a merge by the founder. In a block, M = seen in the code or the page, J = judgement; F ran no tests unless it says so.
 
+## 2026-12-31 18:52 UTC · The engine's writes in one folder; what of Agent and brief stays
+
+About: claude/engine-store 6bfba91ad
+
+```text
+برای ۵، engine-spec و F2 · claude/engine-store 6bfba91ad · کد را خواندم، چیزی اجرا نکردم · M = در کد دیدم، J = نظر
+
+۱. جا و نام: هر دو بله، و هر دو بیرون از دسترسِ ماژول‌اند: در core::sdk نیستند، و sdk_boundary جز آن را رد می‌کند (M).
+   · chat_history::append: یک نویسنده برای agent_message، درونِ transaction ِ صدازننده. پیش از این engine جدولِ kernel را خودش می‌نوشت؛ حالا خطِ استثنایش
+     در table_writers رفته، و خطِ proposal هم (M).
+     تا وقتی جدول و پاک‌سازی‌اش در kernel است، همین‌جا درست است؛ روزی که جدول مالِ دستیار شد، با آن می‌رود. «برای همیشه» نیست.
+     یک کلمه در شرحش: صدازننده باید قفلِ نوشتن را از پیش گرفته باشد، چون شماره را از MAX(seq) می‌گیرد.
+   · Proposals::forget_decided: درست است؛ شرطِ «منتظر هرگز پاک نشود» درونِ خودِ SQL است، نه به قولِ صدازننده، و test دارد (M).
+
+۲. از ۲٬۶۲۸ خط چه می‌ماند (M: ۴٬۰۹۲ منهای سه فایلِ changeset که با صفحه‌ساز می‌رود، ۱٬۴۶۴):
+   برای همیشه، ۸۲۱:   server/engine.rs ۳۵۰، روشن کردنِ برنامه · core/bot_link.rs ۴۷۱، مالِ kernel، چون عوض شدنِ رمز همان لحظه پیوندِ
+                       چت را می‌بندد.
+   می‌رود، ۱٬۸۰۷:      proactive ۶۹۰ · api/agent ۴۲۶ · api/bot ۳۹۳ · api/brief ۲۹۸.
+   جملهٔ فهرست: «Agent and brief: engine.rs زیرِ Stays: server و bot_link.rs زیرِ Stays: kernel، هر کدام با دلیلش؛ بقیه کارِ مانده است.»
+```
+
 ## 2026-12-31 18:47 UTC · The page's frame: two public fields yes; the menu by site.menu
 
 About: claude/page-frame (not pushed yet), dev f3c92dfe8
