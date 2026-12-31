@@ -68,7 +68,17 @@ if [ -n "${MAC_CHECK_PUBLISH:-}" ]; then
 		done
 	done
 fi
-if [ -d "$w/tree" ]; then git -C "$w/tree" checkout -q --detach "$commit"; else git worktree add -q --detach "$w/tree" "$commit"; fi
+# A run that was stopped leaves files behind (Playwright empties a folder with a file of
+# git in it), and mac-check then runs nothing here. This folder is ours alone, under the
+# lock: back to the commit, new files away; what git ignores, the builds, stays.
+if [ -d "$w/tree" ]; then
+	[ "$(git -C "$w/tree" rev-parse --show-toplevel)" = "$w/tree" ] || stop "$w/tree is no checkout of its own"
+	git -C "$w/tree" reset -q --hard
+	git -C "$w/tree" clean -fdq
+	git -C "$w/tree" checkout -q --detach "$commit"
+else
+	git worktree add -q --detach "$w/tree" "$commit"
+fi
 # check-verdict counts no result of another Node.
 node=$(sed -n "s/^ *node-version: *['\"]*\([0-9]*\).*/\1/p" "$w/tree/.github/workflows/ci.yml" | sort -u)
 [ "$(node -p 'process.versions.node.split(".")[0]')" = "$node" ] || stop "Node $(node -v), ci.yml says $node"

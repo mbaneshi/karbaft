@@ -304,6 +304,11 @@ git clone -q "$(git remote get-url origin)" "$t/sh" && mkdir "$t/sh/scripts" && 
 share() { PATH=$t/tools:$PATH MAC_CHECK_PUBLISH=${3-a} bash "$t/sh/scripts/check-share" fmt "$1" "$tree" "$t/work-$2" 2>&1 || true; }
 is "a published run of another commit is refused" "$(share "$new" sp1 | grep -c "this tree has results of ${old:0:9} already")" 1
 is "one of the same commit is not, nor one that publishes nothing" "$({ share "$old" sp2; share "$new" sp3 ""; } | grep -c "has results of") $(git -C "$t/work-sp2/tree" rev-parse HEAD) $(git -C "$t/work-sp3/tree" rev-parse HEAD)" "0 $old $new"
+# What a stopped run left behind is gone before the next one; what git ignores stays.
+rest=$t/work-sp2/tree && first=$(git -C "$rest" ls-files | head -1)
+echo changed >"$rest/$first" && echo new >"$rest/left-behind" && mkdir -p "$rest/ign" && echo keep >"$rest/ign/built" && echo ign/ >>"$(git -C "$rest" rev-parse --git-path info/exclude)"
+share "$old" sp2 >/dev/null
+is "a stopped run's files are put back, the ignored builds stay" "$(git -C "$rest" status --porcelain | wc -l | tr -d ' ') $([ -e "$rest/left-behind" ] && echo left || echo gone) $(cat "$rest/ign/built")" "0 gone keep"
 git push -q origin ":refs/heads/try/spoil"
 version try/three third
 
