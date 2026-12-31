@@ -568,6 +568,7 @@ permission fleet_customer_site:read
 permission fleet_customer_site:write
 permission fleet_demo:read
 permission fleet_demo:write
+permission fleet_report:write
 permission fleet_site_request:erase
 permission fleet_site_request:read
 permission fleet_site_request:write
