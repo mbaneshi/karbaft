@@ -539,6 +539,15 @@ impl EntityDef {
         Ok(data)
     }
 
+    /// `stored` as the type reads it, for a row today's rules refuse: texts
+    /// and phones normalized, then through the type, without schema and check.
+    /// As stored only when the type cannot read it.
+    fn shaped(&self, stored: Value, lang: Lang, phones: (Country, bool)) -> Value {
+        let mut data = normalize_strings(stored.clone(), lang);
+        self.normalize_phones(&mut data, &mut FieldErrors::default(), phones);
+        (self.canonical)(data).unwrap_or(stored)
+    }
+
     fn key_of(&self, data: &Value) -> String {
         search_key(
             data.get(&self.title_field)
@@ -1275,10 +1284,11 @@ async fn checked_update(
     refuse_place_keys(&def.type_, &data, before.as_slice())?;
     check_refs(tx, def, &data, before.as_ref()).await?;
     // For the hook: as it was, shaped as `data` is, so an untouched field is
-    // equal. A row today's rules refuse comes as it is stored.
-    let was = before
-        .clone()
-        .map(|old| def.validate(old.clone(), lang, phones).unwrap_or(old));
+    // equal.
+    let was = before.clone().map(|old| {
+        let valid = def.validate(old.clone(), lang, phones);
+        valid.unwrap_or_else(|_| def.shaped(old, lang, phones))
+    });
     Ok((before, data, was))
 }
 

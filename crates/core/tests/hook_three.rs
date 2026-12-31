@@ -45,6 +45,7 @@ fn plain() -> SideTable {
 /// `mark` is newer than the rows a test stores without it.
 #[derive(Serialize, Deserialize, JsonSchema)]
 struct Note {
+    #[schemars(length(max = 10))]
     text: String,
     #[serde(default)]
     mark: bool,
@@ -191,6 +192,32 @@ async fn before_is_the_record_as_it_was_in_an_update_only() {
     assert_eq!(
         before,
         [None, Some(json!({"text": "a", "mark": false})), None]
+    );
+}
+
+/// F2's case: one field today's rules refuse must not freeze the others.
+#[tokio::test]
+async fn before_is_shaped_for_a_row_the_rules_refuse() {
+    let s = site().await;
+    let data = json!({"data": {"text": "a"}});
+    let made = s.commands.run(&s.owner, "note.create", data).await.unwrap();
+    let id = made["id"].as_str().unwrap();
+    // No `mark`, a text longer than today's limit, and an Arabic yeh.
+    sqlx::query("UPDATE rec_note SET data = ? WHERE id = ?")
+        .bind(json!({"text": "علي و دیگران، همه"}).to_string())
+        .bind(id)
+        .execute(&s.pool)
+        .await
+        .unwrap();
+    let change = json!({"id": id, "data": {"text": "b"}, "version": 1});
+    s.commands
+        .run(&s.owner, "note.update", change)
+        .await
+        .unwrap();
+    let was = seen(&s).await.pop().unwrap().1;
+    assert_eq!(
+        was,
+        Some(json!({"text": "علی و دیگران، همه", "mark": false}))
     );
 }
 
