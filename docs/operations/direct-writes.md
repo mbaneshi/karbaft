@@ -13,6 +13,10 @@ Write statements in the module's source, by the steward's list below; one-time s
 | | shop | 7 | 0 | 1, the order counter |
 | | **together** | **65** | **0** | **1** |
 
+**On branches, 04:17 UTC: 7 more.** crm 6 (43 -> 37, `claude/crm-writes-1` a7b9cf345: `crm_notice_to` 3, `crm_outreach_followup_opportunity` 1, `crm_stage_seen` 1, `crm_offer_seen` 1), shop 1 (7 -> 6, `claude/shop-writes-1` ff11eb05c). Booking's nine are next at m2.
+
+**For whoever joins `claude/set-rows` c6f469aa3: not alone.** m1 found that it declares `crm_notice_to` before the module's own DDL, so a NEW site gets the table without `CHECK (state IN (...))`. Repaired in e0b485039 on `claude/crm-writes-1`, with a test. Existing sites are not touched by it.
+
 A statement counts as "through the kernel" only when it is in dev; what stands on a branch is in brackets.
 
 `SETUP` of crm holds 8 more. 5 counts 108 for all modules.
@@ -34,7 +38,8 @@ A statement counts as "through the kernel" only when it is in dev; what stands o
 
 - One commit for each table; the schema unchanged: the module's own DDL stays first and the declaration comes after it, as F2 did for `crm_notice_to`.
 - Before declaring, look at what real rows hold: `Id` takes no spaces and at most 100 bytes, `Hash` 128, `Moment` only RFC 3339. A value that is written today and would be refused tomorrow is a change of behaviour: say it, don't pass over it.
-- `goes_with` removes the row when the record is removed: a test for that.
+- `goes_with` removes the row when the record is removed: a test for that. It does so BEFORE the record's own deletion hook runs: a hook that still reads the row can't have it (`crm_outreach_draft_guard`, `crm_outreach_followup` stay for that reason, m1).
+- The declaration stands after the module's own DDL at boot; a new site's `sqlite_master` is the same before and after.
 - A key that is taken: `add_row` answers `false`, SQL gave an error. Each caller keeps today's answer.
 - Tests before and after with the same answers; `SQL_WRITES_OUTSIDE_THE_KERNEL` falls with the piece.
 
