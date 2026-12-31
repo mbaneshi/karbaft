@@ -7,11 +7,10 @@
  */
 import { existsSync, readFileSync } from 'node:fs';
 
-/** The words files of each language; Portuguese needs the English one too. */
+/** The words file of each language. */
 export function wordsFiles(list) {
 	const of = (lang) => Object.keys(list).filter((f) => list[f].some((m) => m.endsWith(`virtual:words-${lang}`)));
-	const en = of('en');
-	return { en, pt: [...en, ...of('pt')] };
+	return { en: of('en'), pt: of('pt') };
 }
 
 /** The same choice as `readLocale` in `$lib/i18n`: the stored one, else the server's mark, else Persian. */

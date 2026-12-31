@@ -12,7 +12,7 @@ import { expect, open, quiet, test } from './fixtures';
  * something new on purpose, write the list again: `UPDATE_WEIGHT=1`, with
  * `--workers=1`. A limit is for a Persian page unless its row names a language.
  * Loaded on 2026-12-31, in the order below: 247, 269, 288, 308, 243, 283, 282,
- * 255, 342 and 435 KB.
+ * 255, 342 and 390 KB.
  */
 const LIMITS: { name: string; path: string; tree: boolean; kb: number; lang?: 'en' | 'pt' }[] = [
 	{ name: "the shop's list", path: '/shop/categories', tree: false, kb: 260 },
@@ -24,7 +24,7 @@ const LIMITS: { name: string; path: string; tree: boolean; kb: number; lang?: 'e
 	{ name: 'the site settings', path: '/settings/site', tree: false, kb: 295 },
 	{ name: 'a visit report', path: '/bazdid', tree: false, kb: 268 },
 	{ name: 'an ordinary page in English', path: '/end-users', tree: false, kb: 355, lang: 'en' },
-	{ name: 'an ordinary page in Portuguese', path: '/end-users', tree: false, kb: 448, lang: 'pt' }
+	{ name: 'an ordinary page in Portuguese', path: '/end-users', tree: false, kb: 402, lang: 'pt' }
 ];
 
 /** What each page's scripts held when the list was last written. */

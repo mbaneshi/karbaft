@@ -5,11 +5,11 @@ import { expect, open, quiet, test } from './fixtures';
 /**
  * A page loads only its own language's words (`scripts/vite-own-words.mjs`),
  * measured on the built program: a Persian page asks for neither other
- * language, an English page for English, a Portuguese page for both, since a
- * text Portuguese lacks shows its English. Persian itself stands in each
+ * language, an English page for English, a Portuguese page for its one file,
+ * which holds Portuguese and the English it lacks. Persian itself stands in each
  * message file: it is the source, and the last thing a missing word falls to.
  */
-const ASKS = { fa: [], en: ['en'], pt: ['en', 'pt'] };
+const ASKS = { fa: [], en: ['en'], pt: ['pt'] };
 const TITLE = { fa: 'سفارش‌ها', en: 'Orders', pt: 'Encomendas' };
 
 /** The words files among what the page asked for, by the build's own list. */

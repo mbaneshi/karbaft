@@ -8,11 +8,9 @@ import { WORDS_FOR } from './i18n';
 
 type Words = Record<string, any>;
 
-// Both asked for at once: one after the other costs a Portuguese reader a round trip.
-const [en, pt] = await Promise.all([
-	WORDS_FOR.en ? import('virtual:words-en') : null,
-	WORDS_FOR.pt ? import('virtual:words-pt') : null
-]);
+// A Portuguese reader's one file holds both: Portuguese, and the English it lacks.
+const both = WORDS_FOR.pt ? (await import('virtual:words-pt')).default : null;
+const english = !both && WORDS_FOR.en ? (await import('virtual:words-en')).default : null;
 
-export const EN: Words | null = en?.default ?? null;
-export const PT: Words | null = pt?.default ?? null;
+export const EN: Words | null = both ? (both.en as Words) : english;
+export const PT: Words | null = both ? (both.pt as Words) : null;
