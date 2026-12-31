@@ -1,14 +1,27 @@
 <script lang="ts">
-	import { draws, SCREENS, useTree } from '$lib/screens';
+	import { loadTree } from '$lib/screens/loadTree';
+	import { useTree } from '$lib/screens/switch';
 	import Lists from './Lists.svelte';
 	import Rent from './Rent.svelte';
 
 	/** The month: expected, received, who still owes. */
-	const tree = useTree('charges-overview') && draws(SCREENS['charges-overview']);
+	const tree = $derived(useTree('charges-overview'));
 </script>
 
 {#if tree}
-	<Lists screen="charges-overview" />
+	{#await loadTree() then { SCREENS, draws, fill, ViewTree, apiReads }}
+		{#if draws(SCREENS['charges-overview'])}
+			<Lists>
+				{#snippet drawn({ query, chosen, choices })}
+					<ViewTree root={fill(SCREENS['charges-overview'], { query })} reads={apiReads({ chosen })} {choices} />
+				{/snippet}
+			</Lists>
+		{:else}
+			<Rent shows="month" />
+		{/if}
+	{:catch}
+		<Rent shows="month" />
+	{/await}
 {:else}
 	<Rent shows="month" />
 {/if}

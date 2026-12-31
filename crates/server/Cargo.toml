@@ -61,6 +61,7 @@ karb-core = { path = "../core" }
 karb-words = { path = "../words" }
 karb-visits = { path = "../visits" }
 karb-daftar = { path = "../daftar" }
+karb-notices = { path = "../notices" }
 karb-docs = { path = "../docs" }
 karb-files = { path = "../files" }
 karb-packs = { path = "../packs" }

@@ -114,7 +114,7 @@ describe('the bookings from their documents', () => {
 		['past', Past, APPT.past]
 	])('lead from the %s ones to each other, the open one marked', async (_name, Page, current) => {
 		render(Page);
-		const nav = within(screen.getByRole('navigation', { name: APPT.allBookings }));
+		const nav = within(await screen.findByRole('navigation', { name: APPT.allBookings }));
 		expect(nav.getByRole('link', { name: APPT.ahead }).getAttribute('href')).toMatch(/\/appointments\/all$/);
 		expect(nav.getByRole('link', { name: APPT.past }).getAttribute('href')).toMatch(/\/appointments\/past$/);
 		expect(nav.getByRole('link', { current: 'page' }).textContent).toBe(current);

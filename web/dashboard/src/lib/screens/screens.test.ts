@@ -98,9 +98,9 @@ describe('screen documents', () => {
 	});
 
 	it('the switch is off for every screen on merge', () => {
-		expect(NAMES.length).toBe(14);
+		expect(NAMES.length).toBe(21);
 		expect(Object.keys(TREE_SCREENS).sort()).toEqual([...SWITCHED].sort());
-		expect(SWITCHED.length).toBe(10);
+		expect(SWITCHED.length).toBe(17);
 		for (const name of SWITCHED) {
 			expect(TREE_SCREENS[name], name).toBe(false);
 			expect(useTree(name), name).toBe(false);

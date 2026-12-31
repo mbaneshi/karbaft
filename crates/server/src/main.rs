@@ -1473,7 +1473,10 @@ async fn pack_demo_remove(
     let caps = karb_server::app::capabilities(&config)?;
     let modules = karb_modules::all();
     let state = karb_server::app::build_state(config, modules, caps).await?;
-    let pack = pack.or_else(|| karb_server::pack_demo_remove::marked_pack(&state));
+    let pack = match pack {
+        Some(pack) => Some(pack),
+        None => karb_server::pack_demo_remove::marked_pack(&state)?,
+    };
     karb_server::pack_demo_remove::run(&state, pack.as_ref(), opts, &mut |line| println!("{line}"))
         .await?;
     if opts.dry_run {
@@ -1485,6 +1488,8 @@ async fn pack_demo_remove(
 /// `karb pack directions`: the choices, for a person or for a form.
 fn pack_directions(name: &str, json: bool) -> anyhow::Result<()> {
     use karb_server::pack;
+    // No site is named here, so there is no brand of a site to ask.
+    karb_server::brand::install_own()?;
     let pack = pack::load(name)?;
     // Refuses a pack whose directions are not well formed.
     pack::directed(&pack, None)?;

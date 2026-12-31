@@ -134,7 +134,8 @@
                     }
                   ],
                   "emptyTitle": "text:CHARGES.nobodyOwes",
-                  "offText": "text:CHARGES.off"
+                  "offText": "text:CHARGES.off",
+                  "look": "plain"
                 },
                 "bind": {
                   "from": "charges.month"
@@ -162,7 +163,8 @@
                       "label": "text:CHARGES.unitWord"
                     }
                   ],
-                  "offText": "text:CHARGES.off"
+                  "offText": "text:CHARGES.off",
+                  "look": "plain"
                 },
                 "bind": {
                   "from": "charges.units"

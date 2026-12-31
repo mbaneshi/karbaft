@@ -1,0 +1,26 @@
+import { expect, open, quiet, test } from './fixtures';
+
+/**
+ * A page with its own drawing and a switch carries nothing of the other way
+ * while the switch is off: an owner would get something slower and nothing for
+ * it. `hidden-parts` is a class only `ViewTree` draws, so a script that holds
+ * it holds the tree. With the switch on it must be there, or this test sees
+ * nothing.
+ */
+// /daftar/query is not here: a chunk it shares already held the tree before it had a switch.
+for (const tree of [false, true]) {
+	test.describe(`switch ${tree ? 'on' : 'off'}`, () => {
+		test.use({ tree });
+		for (const path of ['guide', 'outbox', 'daftar', 'translations', 'appointments/all', 'appointments/past', 'charges', 'charges/expenses', 'charges/leases'])
+			test(`/${path} ${tree ? 'loads' : 'does not load'} the view tree`, async ({ page, external }) => {
+				void external;
+				const scripts: Promise<string>[] = [];
+				page.on('response', (r) => {
+					if (new URL(r.url()).pathname.endsWith('.js')) scripts.push(r.text());
+				});
+				await open(page, `/${path}`, 'light');
+				await quiet(page);
+				expect((await Promise.all(scripts)).some((s) => s.includes('hidden-parts'))).toBe(tree);
+			});
+	});
+}

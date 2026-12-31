@@ -58,6 +58,7 @@
 		tools = true,
 		reload = 0,
 		wraps = false,
+		look = 'framed',
 		asked = '',
 		rowAction,
 		rowActionLabel = '',
@@ -92,6 +93,8 @@
 		reload?: number;
 		/** Text and headings break onto lines instead of being cut; numbers, dates and money stay whole. */
 		wraps?: boolean;
+		/** `plain`: rows on the page itself, with no frame and no grey head; on a phone each value at the card's edge. */
+		look?: 'framed' | 'plain';
 		/** What the loader is asked besides: a new one starts again at page one. */
 		asked?: string;
 		onrowopen?: (row: Row) => void;
@@ -347,7 +350,7 @@
 	const firstData = $derived(selectable ? 1 : 0);
 </script>
 
-<div class="dt">
+<div class="dt" class:plain={look === 'plain'}>
 	{#if tools}
 	<div class="toolbar">
 		<ul class="chips" aria-label={KIT_DATA.filters}>
@@ -807,6 +810,37 @@
 		font-size: var(--font-size-sm);
 	}
 
+	/* a list of the page's own: no frame, no grey head, the letters of the page */
+	.plain .scroller {
+		border: 0;
+		border-radius: 0;
+		background: transparent;
+	}
+	.plain table {
+		font-size: inherit;
+	}
+	.plain th,
+	.plain td {
+		padding: 0.5rem;
+		background: transparent;
+	}
+	.plain thead th {
+		position: static;
+	}
+	.plain tbody tr:last-child td {
+		border-block-end: 1px solid var(--color-border-default);
+	}
+	.plain .first {
+		position: static;
+		border-inline-end: 0;
+	}
+	.plain tbody .first {
+		font-weight: inherit;
+	}
+	.plain .v :global(.link) {
+		font-weight: 700;
+	}
+
 	/* phones (narrow containers): each row is a card */
 	@container (max-width: 40rem) {
 		.scroller {
@@ -931,6 +965,24 @@
 		}
 		tbody td.sel ~ td.act {
 			inset-inline-end: calc(0.25rem + var(--size-touch));
+		}
+		.plain tbody tr {
+			padding: var(--space-inset-card);
+			margin-block-end: var(--space-gap-stack);
+		}
+		.plain tbody td,
+		.plain tbody td.first,
+		.plain tbody tr:last-child td {
+			display: flex;
+			justify-content: space-between;
+			gap: var(--space-gap-inline);
+			min-block-size: 0;
+			padding: 0.2rem 0;
+			font-size: inherit;
+			border: 0;
+		}
+		.plain tbody td.first[data-label]::before {
+			content: attr(data-label);
 		}
 		tr.selected,
 		tbody tr:hover {

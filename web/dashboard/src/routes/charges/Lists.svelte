@@ -3,9 +3,7 @@
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import { EmptyState, ErrorPanel, Link, PageHeader, Select, Skeleton } from '$lib/components';
-	import { fill, SCREENS, type ScreenName } from '$lib/screens';
-	import { apiReads } from '$lib/view/apiReads';
-	import ViewTree from '$lib/view/ViewTree.svelte';
+	import type { Snippet } from 'svelte';
 	import type { EntityRow } from '$lib/types';
 	import { listUpTo } from '../shop/data';
 	import { GUIDE_LINK } from './guideLink';
@@ -15,9 +13,10 @@
 	/**
 	 * The rent screens from their documents: lists and sums, no button that
 	 * writes. The building and the month are the screen's own choice; they stay
-	 * in the address, and the links between the three carry them.
+	 * in the address, and the links between the three carry them. The route
+	 * draws the document (`drawn`), so what draws it is loaded only there.
 	 */
-	let { screen }: { screen: Extract<ScreenName, `charges-${string}`> } = $props();
+	let { drawn }: { drawn: Snippet<[{ query: string; chosen: Record<string, string>; choices: Snippet }]> } = $props();
 
 	let buildings = $state<EntityRow[] | null>(null);
 	let failure = $state('');
@@ -56,7 +55,7 @@
 
 {#if building}
 	{#key query}
-		<ViewTree root={fill(SCREENS[screen], { query })} reads={apiReads({ chosen: { building, month } })} choices={choosing} />
+		{@render drawn({ query, chosen: { building, month }, choices: choosing })}
 	{/key}
 {:else}
 	<PageHeader title={CHARGES.title} />

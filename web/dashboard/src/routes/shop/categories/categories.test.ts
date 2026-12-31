@@ -14,6 +14,9 @@ import { TREE_KEY } from '$lib/screens';
 import type { ModuleInfo } from '$lib/types';
 import { SHOP } from '../messages';
 import Categories from './+page.svelte';
+// The site's own schema, so that a word it loses is seen here.
+import { ENTITIES } from '$lib/messages/entities';
+import SCHEMAS from '../../../../e2e/fixtures/shop.json';
 
 const goto = vi.hoisted(() => vi.fn());
 vi.mock('$app/navigation', async (original) => ({ ...(await original<object>()), goto }));
@@ -21,7 +24,7 @@ vi.mock('$lib/api/auth', () => ({ me: vi.fn() }));
 vi.mock('$lib/api/modules', () => ({ modules: vi.fn() }));
 vi.mock('$lib/api/entities', async (original) => ({ ...(await original<object>()), listEntities: vi.fn() }));
 
-const type = (name: string) => ({ type: name, label: name, label_plural: name, title_field: 'name', schema: { type: 'object', properties: { name: { type: 'string' }, attributes: { type: 'array' }, published: { type: 'boolean' } } } });
+const type = (name: string) => ({ type: name, label: name, label_plural: name, title_field: 'name', schema: name === 'shop_category' ? SCHEMAS.shop_category : SCHEMAS.shop_product });
 /** Today's page knows the shop by its products' type. */
 const shop = (enabled: boolean) => ({ id: 'shop', enabled, entities: ['shop_category', 'shop_product'].map(type) }) as unknown as ModuleInfo;
 
@@ -70,5 +73,13 @@ expect(await screen.findByText(SHOP.categoriesEmptyTitle)).toBeInTheDocument();
 		expect(screen.getByRole('heading', { level: 1 }).textContent).toBe(SHOP.categories);
 		expect(screen.queryByRole('button', { name: SHOP.newCategory })).toBeNull();
 		expect(screen.queryByRole('grid')).toBeNull();
+	});
+
+	it('writes published or draft as a word', async () => {
+		const row = (id: string, name: string, published: boolean) => ({ id, version: 1, data: { name, attributes: [], published }, updated_at: '2026-12-01T00:00:00Z' });
+		vi.mocked(entities.listEntities).mockResolvedValue({ items: [row('c1', 'پوشاک', true), row('c2', 'کفش', false)], next: null });
+		render(Categories);
+		expect((await screen.findByText('پوشاک')).closest('tr')!.textContent).toContain(ENTITIES.published);
+		expect(screen.getByText('کفش').closest('tr')!.textContent).toContain(ENTITIES.draft);
 	});
 });

@@ -92,7 +92,8 @@
                 }
               ],
               "emptyTitle": "text:CHARGES.noExpenses",
-              "offText": "text:CHARGES.off"
+              "offText": "text:CHARGES.off",
+              "look": "plain"
             },
             "bind": {
               "from": "charges.expenses",

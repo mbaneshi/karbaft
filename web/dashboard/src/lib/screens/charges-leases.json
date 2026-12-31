@@ -83,7 +83,8 @@
               ],
               "emptyTitle": "text:CHARGES.noLeases",
               "emptyIcon": "calendar",
-              "offText": "text:CHARGES.off"
+              "offText": "text:CHARGES.off",
+              "look": "plain"
             },
             "bind": {
               "from": "charges.leases"

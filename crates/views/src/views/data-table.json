@@ -17,7 +17,8 @@
       "emptyIcon",
       "offText",
       "search",
-      "filter"
+      "filter",
+      "look"
     ],
     "required": [
       "label"
@@ -121,6 +122,20 @@
         "type": "string",
         "x-label": "پالایش با یک خانه",
         "x-description": "For a screen document that binds entities.list: the name of one record field with a list of choices, or a yes/no with its two words. A choice box over the table, all first; the choice stays in the address. Any other field is an error."
+      },
+      "look": {
+        "type": "string",
+        "x-label": "شکل",
+        "enum": [
+          "framed",
+          "plain"
+        ],
+        "default": "framed",
+        "x-labels": [
+          "با قاب",
+          "ساده"
+        ],
+        "x-description": "plain: rows on the page itself, with no frame and no grey head; on a phone each value stands at the card's edge."
       }
     }
   },

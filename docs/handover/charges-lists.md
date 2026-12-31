@@ -1,5 +1,7 @@
 # `/charges` from documents: the lists and the sums, no button that writes
 
+With the switches off nothing of the documents is loaded: 295 KB on a first visit, 409 with them on (measured as in `appointments-all.md`; `e2e/switch-off.spec.ts` holds it).
+
 Three documents, one for each of today's tabs: `/charges`, `/charges/expenses`, `/charges/leases`. The switches are off and must stay off: the page is not whole.
 
 **Compared** in the running program, invented names, fa, en, pt, 1280 and 360, dark in fa: 24 views, every amount the same as on today's page. In Portuguese the thousands are parted by a space, as Portuguese does; today's page has a comma.

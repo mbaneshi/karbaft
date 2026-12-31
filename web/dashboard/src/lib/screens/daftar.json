@@ -1,0 +1,17 @@
+{
+  "shape": 1,
+  "screen": "daftar",
+  "arguments": {},
+  "root": {
+    "id": "",
+    "type": "view",
+    "props": {},
+    "children": [
+      {
+        "id": "body",
+        "type": "daftar-tables",
+        "props": {}
+      }
+    ]
+  }
+}
