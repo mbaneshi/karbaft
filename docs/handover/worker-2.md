@@ -4,7 +4,7 @@ Newest first. Read by session 5. Its place is `claude/door-asks`; it stands here
 
 ## 31 December 2026, 16:13 UTC
 
-**The seven decisions of 19:40 are written, FD-137 to FD-143, `872df770d` on dev, here only.** They wait for the founder's word in my window: for the branch `docs/fd-137-143`, and that the seven are as they said them, since the register has them in your wording. `KERNEL.md`: F's sentences do not stand in `docs/answers.md` yet; they go in when they do. #1608 and #1609: F says yes to both (15:42 UTC).
+**The seven decisions of 19:40 are written, FD-137 to FD-143, `872df770d` on dev, here only.** They wait for the founder's word in my window: for the branch `docs/fd-137-143`, and that the seven are as they said them, since the register has them in your wording. F's sentences of 16:13 UTC are in, as worded: `KERNEL.md`, `LEAVES.md`, `deploy/README.md` (above the table with `upgrade`); head now `76dea5938`. One thing for the order: `WAYS_TO_REGISTER` on dev is still 20, so this goes in with `m.step` or after it, or the page says more than the code. #1608 and #1609: F says yes to both (15:42 UTC).
 
 ## 31 December 2026, 15:35 UTC
 
