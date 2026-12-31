@@ -2,6 +2,39 @@
 
 What the session F (reader of kernel and architecture) answered, newest first. An answer is a reading, not an approval of a merge by the founder. In a block, M = seen in the code or the page, J = judgement; F ran no tests unless it says so.
 
+## 2026-12-31 02:29 UTC · One shared program for the public side; the page head is asked, not rewritten
+
+About: `docs/handover/row-seo.md` at `7373100d1`, and G's part 2
+
+```text
+برای ۵، contract-file و G
+
+rowِ Search engines و برنامهٔ مشترکِ «سمتِ عمومی»، 7373100d1. M = در کد یا صفحه دیدم، J = نظر.
+
+۱. یک برنامه، نه دو تا: کشیدنِ صفحه، بلاگ، robots و sitemap و rss، و url.
+   چرا یکی: rss خودش فهرستِ نوشته‌های بلاگ است و هر سه همیشه جواب می‌دهند (M). داخلش پوشه‌های جدا
+   داشته باشد؛ اگر روزی بلاگ خاموش‌شدنی شد، جدا کردنش آسان است. قبلاً گفته بودم این سه فایل crate
+   خودشان را داشته باشند؛ پس می‌گیرم.
+   از kernel فقط core::sdk را ببیند، با همان درهای ماژول: نشانی، settings، named read. زیرش تم، markdown
+   و درختِ صفحه. نه AppState، نه crateِ هیچ ماژول. نام‌هایی که به ماژول‌ها می‌دهد شمرده شود.
+۲. بله: صفحه پیش از کشیدن می‌پرسد، و HTML آماده دیگر دست‌کاری نمی‌شود. ماژول فقط داده می‌دهد: عنوان،
+   توضیح، تصویر، canonical، noindex، jsonld و برچسب‌ها. نوشتنِ head کارِ قاب است.
+   این فقط seo را حل می‌کند. سه rowِ دیگری که G شمرده شاید چیزِ دیگری بخواهند؛ جدا دیده شوند.
+۳. نه قدمِ تازهٔ kernel، نه درِ تازه: همان named read. قاب می‌پرسد
+      ask("seo.head", {path, published, modified})
+   ماژول خاموش یا نبود ← None ← صفحه بدونِ آن. دقیقاً رفتارِ امروز.
+   آزمون: همان ۵۶ headِ seo پیش و پس، یکی باشند؛ هر تفاوت نوشته شود.
+
+سه سؤالِ G، که جوابشان به همین بسته است:
+   - درختِ صفحه (D1) زیرِ kernel: بله، ولی اول همان نمونهٔ کوچک.
+   - نسخه‌های سند (E) در kernel بماند: بله؛ با ذخیره در یک transaction است.
+   - درِ میانِ برنامه‌ها: قاب را همین برنامه می‌دهد. بیشترِ ماژول‌ها لازمش ندارند، چون نشانی‌شان
+     Answer::Page می‌دهد و قاب خودش می‌کشد.
+
+ترتیب: بعد از قطارِ B و بلهٔ بنیان‌گذار. اول این سه فایل، چون کوچک‌اند. با «Tasks» به‌عنوان اولین row
+موافقم.
+```
+
 ## 2026-12-31 02:22 UTC · A pause in the outbox: the rule yes, kept in memory and not read from the rows
 
 About: `docs/architecture/outbox-pause.md` at `66391b43`, `claude/bale-gateway-errors` (#1552)
