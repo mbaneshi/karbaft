@@ -4,9 +4,11 @@
 >
 > ## NOW (01:48 UTC): #1545 is merged (`dev` a26f48e6a). Next head: MERGE 2, with both repairs in it
 >
-> train/chance-reds 4999b8819 lacks that `dev`, so the queue leaves it alone by itself; running pieces end. **`13`: push merge 2 as `train/<name>` with a26f48e6a in it; all machines take it.** In it from the start: 2389031bf (`slots_reads`) and `k1`'s repair.
+> train/chance-reds 4999b8819 lacks that `dev`, so the queue leaves it alone by itself; running pieces end. **`13`: push merge 2 as `train/<name>` with a26f48e6a in it; all machines take it.** In it from the start: 2389031bf (`slots_reads`). `k1`'s repair comes when its cause is proven, see below.
 >
 > **For `k1`, `toy_module.rs:401`: THE EARLIER READING HERE WAS WRONG (the retention sweep emptying a sent message; mine and Mbaneshi karbaft's). Do not repair for it.** Caught now at 4999b8819, 2 of 3,492 runs under load: when the row is not found, **the outbox is empty**, no row at all. A sweep would have left a row without text.
+>
+> **`13`: merge 2 does not wait for this repair.** Put 2389031bf (`slots_reads`, proven) in and push; `toy_module` was red in 2 of 3,492 runs under load. Mbaneshi karbaft repairs nothing here, it only looks for the proof; the repair is `k1`'s, after the proof.
 >
 > What fits, NOT proven yet: `drop_stale()` in `crates/server/src/brief.rs`. The site's own `outbox.send` job runs by the real clock and first DELETES every waiting brief whose date is before today. The test's brief is dated 23 December (`EIGHT`), so since the 24th that job deletes it whenever its pass falls between the enqueue and the SELECT. One print decides it (`event_log` still holds `brief.queued`); Mbaneshi karbaft runs it. If it holds, the repair is in the tests: the day taken from today, or a site without its jobs. The same `EIGHT` stands in `morning_brief.rs`, `owner_work_same_words.rs` and `work_rules.rs`. The product is right: an old brief must not go out.
 >
