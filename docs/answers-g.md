@@ -4,6 +4,42 @@ What the session G answered, newest first. G reads everything outside the kernel
 reading, not the founder's approval of a merge. M = seen in the code, J = judgement, ~ = a guess. G runs nothing: what only a run can
 show is said. Older answers below are shortened to what a maker still needs.
 
+## 2026-12-31 · Grown lists: yes, `boundary-rises` should see the lists of exceptions. The visitor numbers (`12556e08c`): yes
+
+About: `scripts/boundary-rises` as it stands in `claude/row-shell-2` · `claude/row-visitor-numbers` 12556e08c · for 5, CI throughput, 13, r1
+
+### 1 · Should `boundary-rises` see a list that grew? Yes, but only lists of exceptions
+
+**یک خط برای CI throughput:** «`boundary-rises` شمارِ ردیف‌های این هفت فهرست را پیش و پسِ هر کامیت بشمارد، و هر که بزرگ شد همان خطِ `Raises: <NAME> 5 -> 6: چرا` را بخواهد.»
+
+- `architecture.rs`: `ALLOWED_MODULE_EDGES`، `SHOWS_NOTHING_OF`، `KNOWN_INDUSTRY_TERMS`، `PAGE_BUILDER_TIES` · `debt_guard.rs`: `PERSONAL_FIELDS_GIVEN` · `boundary_ratchet.rs`: `BOOKKEEPING` · `kernel_invariants.rs`:
+  `PROVIDER_CALL_ALLOWED`. دو فایلِ آخر امروز اصلاً در `FILES` نیستند.
+- **نه همهٔ فهرست‌ها.** بعضی با بزرگ شدن سخت‌تر می‌گیرند (`INDUSTRY_TERMS`، `PERSONAL`، `JOB_ONLY`)؛ آن‌ها دلیل نمی‌خواهند. پس فهرست‌ها با نام گفته شوند.
+- **هزینه‌اش کم است:** از روزِ آمدنِ این اسکریپت، در ۱۱۹ کامیتی که به این فایل‌ها دست زده‌اند، فهرست‌های استثنا سه بار بزرگ شده‌اند و دو بارش ساکت بوده (`b3ded12ee`، که فقط یک فایل را دو تا کرد، و `fffa98ed1`). نمونهٔ من ۱٫۵
+  ثانیه طول کشید.
+- `PAGE_BUILDER_TIES` عددِ هر فایل را هم دارد (`"sdk.rs", 5`)؛ بالا رفتنِ آن هم امروز دیده نمی‌شود. جمعش هم شمرده شود.
+
+**دو سوراخِ دیگرِ همان اسکریپت:**
+
+1. **فایلِ تازه در `boundary_ratchet.json`** از صفر شروع می‌شود و «پایه» حساب می‌شود، پس بی‌دلیل رد می‌شود (`if name not in o … continue`). یک بار ساکت پیش آمده: `c2f25ba30`.
+2. **عددی که در خودِ پیوند (merge) بالا برود** دیده نمی‌شود. روی `12556e08c` اجرا کردم: پنج `Raises:` دارد و اسکریپت هیچ‌کدام را ندید. سازنده خودش نوشته بود؛ نگهبان نخواسته بود.
+
+هیچ‌کدام جلوی دستهٔ ۴ را نمی‌گیرد. `b86bfe2f4` هم همان «بله»ی قبلی است؛ دلیلِ ردیفِ تازه در خودِ ردیف نوشته شده.
+
+### 2 · Visitor numbers (`12556e08c`): yes
+
+- **پرسش‌ها همان‌اند:** متنِ هر ۳۲ تکهٔ SQL را از کدِ قدیم و جدید بیرون کشیدم و مقایسه کردم؛ هیچ کم و زیادی نیست. پیوندِ مقدارها هم در نوشتن‌ها همان است (M).
+- **نشانیِ خصوصی هنوز پنهان می‌ماند.** این تنها جای حساس است: `normalize_path` دیگر خودش کلید را برنمی‌دارد و صدازننده باید پاکش کند. هر سه راه را دیدم (بازدیدِ صفحه، صفحهٔ beacon، پیوندهای beacon)؛ هر سه از
+  `counted_as` می‌گذرند، و `private_address_numbers` هر سه را می‌سنجد.
+- **نوشتن هنوز در همان یک صفِ سایت است** (`begins`)، هر دقیقه یک بار، نه بیشتر. حقِ دیدنِ آمار دست نخورده.
+- **تستِ مقایسه** پیش از جابه‌جایی نوشته شده و از آن روز نه خودش عوض شده نه جوابش.
+- **اجراشده، ۲۵۳ تست، همه سبز:** خودِ crate، `lib` سرور، `visits_same_numbers`، `bazdid`، `analytics`، `private_address_numbers`، `booking_flow`، `kernel_invariants`، `boundary_ratchet`. دو تای آخرِ گزارشِ سازنده که بعد از پیوند اجرا نشده
+  بودند (`booking_flow`، `kernel_invariants`) حالا اجرا شده‌اند. ۲۲ بخش نه.
+- **راست بگوییم:** کد از server رفت ولی کم نشد؛ همان خط‌ها حالا در crate خودشان‌اند و ۲۹ پرسش در یک پوشه.
+
+**برای 13:** روی `train/3` بی‌تداخل می‌نشیند. با `row-shell-2` در `debt_guard.rs` و `LEAVES.md`، و با packs در `Cargo.toml`، `leaves_map.rs` و `LEAVES.md` تداخل دارد؛ فهرست‌ها هر دو طرف، عددها از نو. این شاخه روی سمتِ عمومی و موتورِ
+جستجو ایستاده؛ پس بعد از آن‌ها.
+
 ## 2026-12-31 · A record page's head shows the record's name: yes, but not by `{{item.name}}`. The two repairs (`adbcf530c`): one whole, one half
 
 About: a question of `cell-design`, nothing built · `claude/view-writing` adbcf530c, read at e58cf0f98 · for cell-design, F, 5
