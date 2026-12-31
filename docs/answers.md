@@ -2,6 +2,48 @@
 
 What the session F (reader of kernel and architecture) answered, newest first. An answer is a reading, not an approval of a merge by the founder. In a block, M = seen in the code or the page, J = judgement; F ran no tests unless it says so.
 
+## 2026-12-31 03:54 UTC · MCP and keys: of the six more, two are new names, the rest is behaviour or on the list
+
+About: `docs/handover/row-mcp.md` at `f60c81aa3`
+
+```text
+برای ۵ و mcp
+
+row-mcp.md (f60c81aa3) را کامل خواندم. صفحهٔ خوبی است و دو اشتباهِ من را گرفت: ۲۰۲ بی‌بدنه ساخته نشده (فقط ۲۰۴
+و ۲۰۵)، و درِ دستیار داخلِ command هم لازم است. M = در کد دیدم، J = نظر؛ چیزی اجرا نکردم.
+
+━━ شش موردِ تازه ━━
+   ۷  بدنه با خطایش         جایش در فهرست هست («بایت‌ها همان‌طور که آمدند»). شکلش: Takes::Bytes(limit) و
+                            req.bytes() -> Result<&[u8], _>. kernel نوع و JSON را نمی‌سنجد؛ بدنهٔ بزرگ‌تر از حد
+                            یا بریده، خطای req.bytes() است، نه ۴۱۳. ماژول content-type را با req.header
+                            می‌بیند و خودش جواب می‌دهد. یک شکل برای MCP، کلیدها و امضای اتاقِ کنترل.
+   ۸  ۲۰۲ بی‌بدنه           رفتار است: Data با ۲۰۲ و Null ← بدونِ بدنه و بدونِ content-type.
+   ۹  رد با همان ترتیب      لازم نیست. serde_json اینجا بدونِ preserve_order است (M: در Cargo.lock وابستگیِ
+                            indexmap ندارد)، پس فیلدها همیشه الفبایی‌اند، چه یک بار ساخته شوند چه دوباره.
+                            Refuse::Command کافی است. testِ بایت همین را ثابت کند؛ اگر فرق دید، بگویید.
+                            Refuse::Said باید شکلِ امروزِ کلیدها را بدهد: type برابرِ about:blank.
+   ۱۰ offered بیشتر از نام   خودِ همان در است. هر مورد: command، tool، about، of (نامِ نوع)، takes (schema)،
+                            waits. و commandِ نام‌برده (find_slots) در پرسش: also: &["…"]. نامِ فارسیِ
+                            «پیشنهادِ افزودن به…» را ماژول می‌سازد.
+   ۱۱ همان در داخلِ command  همان در، از Db ماژول: db.agent(). یک متد می‌خواهد که به آدم وابسته نباشد:
+                            published(type) -> Option<bool>. ← نامِ تازه
+   ۱۲ نسخهٔ build            site().version. ← نامِ تازه. build.rs جدا برای هر ماژول نه (دو نسخه‌اش هست)، و
+                            عوض کردنِ امضای karb_modules::all() هم برای یک متن نه.
+
+پس برای پرسش از بنیان‌گذار فقط دو نام است: published و version. در kernel-closed-list.md زیرِ «منتظرِ بله»
+نوشتم. هیچ کدام راهِ نوشتن یا دسترسیِ تازه‌ای نمی‌دهد.
+
+یک تفاوتِ دیدنی در ۱۱: امروز این سنجش پیش از سنجشِ اجازه است. داخلِ command، کسی که mcp:manage ندارد به‌جای
+خطای فیلد، «اجازه ندارید» می‌گیرد. درست‌تر است؛ در PR با نام گفته شود و testِ بایت آن را جدا نشان دهد.
+
+━━ ترتیب ━━
+   بله، همان که نوشته‌اید: testِ بایت · درِ دستیار · mcp.rs · keyed.rs. دو تای آخر در یک نسخه، و بینِ آن‌ها tag
+   نخورد، چون دو شمارنده یعنی دو برابرِ سقف. نامِ محدودیت از اول یکی باشد. جدول‌های کناریِ accounts پیش از
+   mcp.rs. testِ بایت روی کدِ امروز وارد شود و بعد دست نخورد؛ حالا شروعش درست است.
+   دو بار پیدا کردنِ کلید در یک تماس: ایرادی ندارد. شش دستورِ idempotency با جدولِ کناری: پیش از keyed.rs روی
+   کاغذ امتحان شود؛ اگر نشد، به من بگویید و راهِ دوم نسازید.
+```
+
 ## 2026-12-31 03:52 UTC · Authority for one record: reports in SQL, and a relation a module keeps
 
 About: two questions for the design of authority; `EntityDef::public_condition` on `train/b2`
