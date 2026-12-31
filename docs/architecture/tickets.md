@@ -97,13 +97,30 @@ The list and the form come from the record itself; no page was written. So:
 
 ## The pictures, on made-up data
 
-`tickets-pictures/`: the list (`list-wide`, `list-phone`) and one ticket's replies (`replies-wide`, `replies-phone`), as the record's own list and form draw them. What they show that is not good enough:
+`tickets-pictures/`: the list (`list-wide`, `list-phone`) and one ticket's replies (`replies-wide`, `replies-phone`), as the record's own list and form draw them. A reply's time is now in the site's calendar. A reply is still a set of locked fields, not a conversation.
 
-- a reply is a set of form fields, not a conversation, and its time is the raw stamp (`2026-12-31T00:58:34.994Z`);
-- the list has no tabs or counts, shows the last change and not the last answer, and can't put the ticket that has waited longest first;
-- nothing on either screen answers, asks or resolves.
+## Words a screen still lacks (for `cell-design`)
+
+- **A conversation:** a view part that draws a record's list of `{at, by, text}` as turns. The one conversation part is the assistant's own and is not a view type.
+- **The longest waiting first:** a list ordered by a field of the record, waiting ones first. It sorts by last change only, and a ticket keeps no "waiting since".
+- **Tabs or a filter by state:** the list filters only a field named `status`; this record's is `state`.
+- **Counts of each state above the list:** no read counts a type by a field's value, and the record list has no place for blocks over it.
+
+## What a new module touches outside its folder
+
+| Why | Files |
+|---|---|
+| Wiring (4) | `Cargo.lock`, `modules/all/Cargo.toml`, `modules/all/src/lib.rs`, `server/Cargo.toml` |
+| Names (4) | `routes/tickets/names/en.json`, `pt.json`, `server/tests/names.txt`, `names_list.rs` |
+| Texts (3) | `routes/tickets/texts.ts`, `en/texts.ts`, `pt/texts.ts` |
+| Tests that list every module, record or command (4) | `h0_safety.rs`, `home_export.rs`, `kernel_invariants.rs`, `pack_demo.rs` |
+| Its own test in the server (1) | `server/tests/tickets.rs` |
+
+16 files, plus this page and four pictures. Measured before on v0.18.40: 18.
+
+**Until tickets joins:** CI does not build the `tickets` feature, so run `scripts/ci-test -p karb-server --features tickets`. `names_list` compares the ticket's names only in a build with it; its stored-shapes half fails there until the join writes the new shapes' lines.
 
 ## The waiting queue
 
-`ModuleBuilder::waiting` carries, for tickets, how many are open (our turn), the day the oldest of them was opened, and one tap to the list filtered to them.
+`ModuleBuilder::waiting` carries, for tickets, how many are open (our turn), the day the oldest of them was opened, and one tap to the ticket list, which is not filtered: the list filters only a field named `status`.
 Missing: who waits, since when it has been our turn (not since it was opened), and a tap to the one ticket: it is a count per module, not one line per waiting person.

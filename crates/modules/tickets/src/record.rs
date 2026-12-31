@@ -34,11 +34,11 @@ pub enum By {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[schemars(inline)]
 pub struct Reply {
-    #[schemars(extend("x-label" = "زمان", "x-widget" = "text"))]
+    #[schemars(extend("x-label" = "زمان", "x-widget" = "datetime", "readOnly" = true))]
     pub at: String,
-    #[schemars(extend("x-label" = "از"))]
+    #[schemars(extend("x-label" = "از", "readOnly" = true))]
     pub by: By,
-    #[schemars(length(min = 1, max = 4000), extend("x-label" = "متن", "x-widget" = "textarea"))]
+    #[schemars(length(min = 1, max = 4000), extend("x-label" = "متن", "x-widget" = "textarea", "readOnly" = true))]
     pub text: String,
 }
 

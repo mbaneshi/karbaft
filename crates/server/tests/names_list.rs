@@ -465,12 +465,20 @@ async fn the_names_of_this_build_are_the_listed_ones() {
         }
     }
     let path = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/names.txt");
-    let kept: BTreeSet<String> = std::fs::read_to_string(path)
+    let mut kept: BTreeSet<String> = std::fs::read_to_string(path)
         .unwrap()
         .lines()
         .filter(|l| !l.trim().is_empty() && !l.starts_with('#'))
         .map(str::to_owned)
         .collect();
+    // `tickets` joins this list's feature set when CI builds it. Until then its
+    // lines are compared where the build has it, and every other line in all.
+    if !cfg!(feature = "tickets") {
+        kept.retain(|l| {
+            !l.split([' ', '.', ':'])
+                .any(|w| w == "ticket" || w == "tickets")
+        });
+    }
     let gone: Vec<_> = kept.difference(&now).collect();
     let new: Vec<_> = now.difference(&kept).collect();
     assert!(

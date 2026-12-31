@@ -27,7 +27,7 @@ impl WaitingCounts for Open {
             short: "tickets.owner.open",
             late_word: "",
             optional: false,
-            href: "admin/e/ticket?state=open",
+            href: "admin/e/ticket",
             read: "ticket:read",
         }])
     }
