@@ -18,13 +18,15 @@ use karb_core::address::{Answer, Declared, Refuse, Takes, Who};
 use karb_core::{auth::Actor, command::CommandError, policy::Decision};
 use minijinja::{Value, context};
 use std::borrow::Cow;
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashMap};
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::RwLock;
 
 /// Adds one route per declared address, whatever the module's state. One
 /// that takes a route already there is refused.
 pub fn mount(state: &AppState, mut app: Router<AppState>) -> anyhow::Result<Router<AppState>> {
+    // A path is one module's: it alone may answer a second method on it.
+    let mut owners = HashMap::new();
     for (module, address) in state.modules.addresses() {
         let (module, address) = (module.to_owned(), address.clone());
         let (route, private) = (address.path, address.private);
@@ -34,6 +36,11 @@ pub fn mount(state: &AppState, mut app: Router<AppState>) -> anyhow::Result<Rout
         let taken = format!("module {module}: the address {route} is taken by another route");
         let refused = |_| anyhow::anyhow!(taken.clone());
         said(&address).map_err(|why| anyhow::anyhow!("module {module}: {route} {why}"))?;
+        match owners.insert(route, module.clone()) {
+            Some(owner) if owner != module => anyhow::bail!(taken.clone()),
+            Some(_) => {}
+            None => free(&app, route).map_err(refused)?,
+        }
         if let Some(page) = address.page {
             let routes = crate::module_pages::routes(&module, &address, page);
             let merged = catch_unwind(AssertUnwindSafe(move || app.merge(routes)));
@@ -65,6 +72,19 @@ pub fn mount(state: &AppState, mut app: Router<AppState>) -> anyhow::Result<Rout
         app = merged.map_err(refused)?;
     }
     Ok(app)
+}
+
+/// That no route stands at `path` yet, under any method: the router would let
+/// a second method join one that does.
+fn free(app: &Router<AppState>, path: &str) -> std::thread::Result<()> {
+    let every = MethodFilter::GET
+        .or(MethodFilter::POST)
+        .or(MethodFilter::PUT)
+        .or(MethodFilter::PATCH)
+        .or(MethodFilter::DELETE);
+    let probe = Router::new().route(path, on(every, || async {}));
+    let app = app.clone();
+    catch_unwind(AssertUnwindSafe(move || drop(app.merge(probe))))
 }
 
 /// Whether what an address says of its method and body can be served.
