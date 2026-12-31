@@ -626,7 +626,7 @@ async fn send(
         return server_error(state, at.path, &"the page's then leaves the site");
     }
     let ctx = asker(state, at, lane);
-    let done = state.commands.run(&ctx, command, sent.into()).await;
+    let done = action::run_named(state, &ctx, command, sent).await;
     let refusal = |errors| Refusal {
         errors,
         values: typed,
