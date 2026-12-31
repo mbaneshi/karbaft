@@ -8,9 +8,16 @@
 >
 > **One rule in one script for the makers' runs by use?** `scripts/there-and-back` (old program against new) has two targets already. For the rest there is no such script: every session builds with plain cargo in its own folder, and on the founder's Mac one shared target is even meant (that is why `mac-check` touches). So the rule in NOW.md is enough: *two folders to be compared: two targets; and the program is started right after its own build.*
 >
-> ## The customer's record (#1570), train/who-2 at bb1b2f594, tree 8b898441: the run is on since 06:46 UTC. Whole? NOT YET
+> ## Two heads stacked: who-2 (#1570) and the look (#1571). `1`: merge NEITHER before both say whole
 >
-> `gate=true`, `dev` 8072a7405 (with #1567) inside. **`dev` stands still until this line says whole.** `13`: a head put on top of bb1b2f594 now, with its pull request, is taken in about eight minutes, without a gap.
+> | Train | Pull request | Commit | Tree | Whole? |
+> |---|---|---|---|---|
+> | who-2, the customer's record | #1570 | bb1b2f594 | 8b898441 | not yet, runs since 06:46 UTC |
+> | look, the dashboard | #1571 | df76d5212440f7f5ebb8dcdde8a9aae0bfef4b34 | cefbd266 | not yet; begins when who-2's last piece is taken |
+>
+> Both `gate=true`, `dev` 8072a7405 inside. **`13`: "the tree stays the same" is right, but it is not enough:** if #1570 is merged while the look's parts run, no machine can begin its remaining parts (its head lacks `dev`'s new tip), and results of a second commit do not count for the same tree. So the look would start anew with a changed file. Merged from the bottom when both are whole, each takes `dev` in with the same files and nothing runs again.
+>
+> **The look changes 587 reference pictures and adds 9.** Its request says the founder accepted the look on 31 December, as recorded by `5`. The run begins on that; before the MERGE I have asked the founder in my own chat to say it once more in one word, since the rule is theirs.
 >
 > ## THE SIGN-IN STEP (#1567) IS WHOLE (06:32 UTC): 22 of 22, 11541 tests, no red, all three repeats agree
 >
