@@ -51,7 +51,7 @@
 {/snippet}
 
 {#snippet none()}
-	<EmptyState title={table.emptyTitle ?? ''} text={readOnly() ? undefined : table.emptyText} icon="table" action={first ? button : undefined} />
+	<EmptyState title={table.emptyTitle ?? ''} text={readOnly() ? undefined : table.emptyText} icon={table.emptyIcon ?? 'table'} action={first ? button : undefined} />
 {/snippet}
 
 {#if shown.length}

@@ -394,7 +394,7 @@
     },
     {
       "accepts": "actions",
-      "description": "Rows of one table with sorting, typed filters, column choice, masked cells and keyset paging. `emptyTitle` and `emptyText` are what an empty list says. It holds view-action buttons only.",
+      "description": "Rows of one table with sorting, typed filters, column choice, masked cells and keyset paging. `emptyTitle`, `emptyText` and `emptyIcon` are what an empty list shows. It holds view-action buttons only.",
       "fixtures": [
         {
           "id": "leads",
@@ -479,6 +479,23 @@
       "schema": {
         "additionalProperties": false,
         "properties": {
+          "emptyIcon": {
+            "default": "table",
+            "enum": [
+              "table",
+              "folder",
+              "map-pin",
+              "envelope"
+            ],
+            "type": "string",
+            "x-label": "نشانهٔ فهرست خالی",
+            "x-labels": [
+              "جدول",
+              "پوشه",
+              "نشانی",
+              "نامه"
+            ]
+          },
           "emptyText": {
             "type": "string",
             "x-label": "متن فهرست خالی"
@@ -519,7 +536,8 @@
           "selectable",
           "tools",
           "emptyTitle",
-          "emptyText"
+          "emptyText",
+          "emptyIcon"
         ]
       },
       "slots": [],

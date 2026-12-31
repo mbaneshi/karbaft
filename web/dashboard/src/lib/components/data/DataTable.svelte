@@ -53,6 +53,7 @@
 		empty,
 		emptyTitle,
 		emptyText,
+		emptyIcon = 'table',
 		tools = true,
 		reload = 0,
 		rowAction,
@@ -79,6 +80,7 @@
 		/** The empty list's own words, where no snippet is given. */
 		emptyTitle?: string;
 		emptyText?: string;
+		emptyIcon?: string;
 		/** The filter and column controls; off when the loader cannot filter (e.g. the entity list API). */
 		tools?: boolean;
 		/** Raise it to fetch the current page again, keeping page and sort. */
@@ -426,7 +428,7 @@
 	{:else if status === 'ready' && rows.length === 0 && empty && !filters.length}
 		{@render empty()}
 	{:else if status === 'ready' && rows.length === 0 && emptyTitle && !filters.length}
-		<EmptyState title={emptyTitle} text={emptyText} icon="table" />
+		<EmptyState title={emptyTitle} text={emptyText} icon={emptyIcon} />
 	{:else if status === 'ready' && rows.length === 0}
 		<EmptyState title={KIT_DATA.noRows} text={filters.length ? KIT_DATA.noRowsText : undefined} icon="table" />
 	{:else}

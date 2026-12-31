@@ -1108,5 +1108,8 @@
 	"عنوان و دکمه": "Title and button",
 	"کالاها را دسته‌بندی کنید.": "Sort your goods into categories.",
 	"عنوان فهرست خالی": "Title of an empty list",
-	"متن فهرست خالی": "Text of an empty list"
+	"متن فهرست خالی": "Text of an empty list",
+	"نشانهٔ فهرست خالی": "Icon of an empty list",
+	"پوشه": "Folder",
+	"نامه": "Letter"
 }

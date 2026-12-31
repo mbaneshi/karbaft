@@ -23,6 +23,7 @@
 	import Skeleton from '$lib/components/Skeleton.svelte';
 	import { KIT } from '$lib/messages/kit';
 	import Self from './ViewNode.svelte';
+	import { useScreen } from './screenState.svelte';
 
 	/** One node of a view tree: its renderer, its read's answer, its children (UI primitives stage 6b-1). */
 	interface Props {
@@ -32,6 +33,7 @@
 	}
 
 	let { node, reads, item }: Props = $props();
+	const screen = useScreen();
 
 	const r: ViewRenderer | undefined = $derived(VIEWS[node.type]);
 
@@ -58,7 +60,12 @@
 		late = { state: 'pending' };
 		a.then(
 			(v) => live && (late = v),
-			(e: unknown) => live && (late = { state: 'error', message: e instanceof Error && e.message ? e.message : NETWORK_ERROR, off: !!(e as { off?: boolean })?.off })
+			(e: unknown) => {
+				if (!live) return;
+				const off = !!(e as { off?: boolean })?.off;
+				if (off) screen.off = true;
+				late = { state: 'error', message: e instanceof Error && e.message ? e.message : NETWORK_ERROR, off };
+			}
 		);
 		return () => {
 			live = false;

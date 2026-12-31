@@ -2,7 +2,7 @@
   "type": "data-table",
   "label": "جدول داده",
   "hint": "",
-  "description": "Rows of one table with sorting, typed filters, column choice, masked cells and keyset paging. `emptyTitle` and `emptyText` are what an empty list says. It holds view-action buttons only.",
+  "description": "Rows of one table with sorting, typed filters, column choice, masked cells and keyset paging. `emptyTitle`, `emptyText` and `emptyIcon` are what an empty list shows. It holds view-action buttons only.",
   "group": "data",
   "schema": {
     "type": "object",
@@ -12,7 +12,8 @@
       "selectable",
       "tools",
       "emptyTitle",
-      "emptyText"
+      "emptyText",
+      "emptyIcon"
     ],
     "required": [
       "label"
@@ -47,6 +48,23 @@
       "emptyText": {
         "type": "string",
         "x-label": "متن فهرست خالی"
+      },
+      "emptyIcon": {
+        "type": "string",
+        "x-label": "نشانهٔ فهرست خالی",
+        "enum": [
+          "table",
+          "folder",
+          "map-pin",
+          "envelope"
+        ],
+        "default": "table",
+        "x-labels": [
+          "جدول",
+          "پوشه",
+          "نشانی",
+          "نامه"
+        ]
       }
     }
   },

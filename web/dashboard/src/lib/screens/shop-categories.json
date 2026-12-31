@@ -22,7 +22,7 @@
       {
         "id": "rows",
         "type": "data-table",
-        "props": { "label": "text:SHOP.categories", "pageSize": 25, "tools": false, "emptyTitle": "text:SHOP.categoriesEmptyTitle", "emptyText": "text:SHOP.categoriesEmptyText" },
+        "props": { "label": "text:SHOP.categories", "pageSize": 25, "tools": false, "emptyTitle": "text:SHOP.categoriesEmptyTitle", "emptyText": "text:SHOP.categoriesEmptyText", "emptyIcon": "folder" },
         "bind": { "from": "entities.list", "where": { "type": "shop_category" } },
         "children": [
           {

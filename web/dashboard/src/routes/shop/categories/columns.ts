@@ -34,7 +34,10 @@ export function categoryReads(reads: ReadProvider = apiReads()): ReadProvider {
 	return {
 		...reads,
 		records: async (bind) => {
-			const s: RecordsSource = await reads.records(bind);
+			const s: RecordsSource = await Promise.resolve(reads.records(bind)).catch((e: { off?: boolean }) => {
+				// The shop's own sentence, as its other pages say it.
+				throw e.off ? Object.assign(new Error(SHOP.off), { off: true }) : e;
+			});
 			return {
 				...s,
 				entity: { ...s.entity, columns },
