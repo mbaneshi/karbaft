@@ -71,6 +71,12 @@ By reading, on train/b2 `d9f7a3ec9`. **No query of crm or booking names another 
 
 ## Report
 
+**31 December, 13:13 UTC. Batch 6 is not final yet:** this machine's disk was full while the run without the default features was being built; it begins anew, on 55e0583f6 itself.
+
+**For whoever joins batch 7 (04aa034c4) with batch 6: `column_sources` will be red without four lines** for `charges_reminder`, and `debt_guard.rs` conflicts in three numbers. The join is made: `claude/batch-8`, commit ac23fa5b2 (batch 6 + batch 7; the numbers are written in the commit that follows the check). The lines: `tenant_id`, `lease_id` and `at` kernel, `by_user` door core/src/staff.rs "username.chars().count() > MAX_USERNAME".
+
+**Batch 8 is begun, half-made: `claude/batch-8` d9e5fba8d:** batches 6 and 7, `claude/crm-hooks-5`, `claude/appt-date-range`. Conflicts: imports in crm, the day view's check in `staff.rs` (its answer is a function of its own now). Nothing run yet. The hourly pass follows when m2 has `row_fault` and the groups.
+
 **31 December, 13:10 UTC. Batch 6 has its last base: `claude/crm-booking-8` 55e0583f6 on dev a665a113a (batch 5).** The join changes no Rust file against 030621265, only dev's dashboard pages for the charges and the note, so what was run there counts here: **the whole server with the default features: 1,933 passed, 0 failed.** Without them it is running now; then the light checks on this head, then the word "final".
 
 **31 December, 12:48 UTC. Taken from F (52fddb97f) and G (384d5a9cf), given to m2:** `claude/appt-pass-1` doesn't join yet: forgetting and scheduling go in groups of a hundred again, a group that breaks one by one, so that the log gets one line for a hundred and not a hundred; expiring and reminding stay one by one; a step none of whose rows went makes the job failed. Measured again at 6,000. The date range has G's yes and is free to join.
