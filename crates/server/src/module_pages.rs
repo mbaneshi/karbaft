@@ -23,8 +23,9 @@
 use crate::action::{self, Outcome};
 use crate::app::AppState;
 use crate::flash::Refusal;
-use crate::forms::{self, ClientKey};
+use crate::forms;
 use crate::language::{self, PageLang};
+use crate::limiter::ClientKey;
 use crate::public::{
     FormState, base_ctx, base_ctx_in, business_contact, counted, not_found, server_error,
 };

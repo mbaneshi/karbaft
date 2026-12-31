@@ -25,6 +25,7 @@ pub mod health;
 pub mod hooks;
 pub mod inbound_work;
 pub mod language;
+pub mod limiter;
 pub mod live;
 pub mod maintenance;
 pub mod module_pages;

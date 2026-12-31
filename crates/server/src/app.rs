@@ -2,8 +2,8 @@ use crate::supervise::{TaskBoard, supervise_on};
 use crate::{
     admin, api,
     flash::Flash,
-    forms::RateLimiter,
     health,
+    limiter::RateLimiter,
     live::{Live, spawn_reloader},
     maintenance::Maintenance,
     public::{self},
