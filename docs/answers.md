@@ -2,6 +2,32 @@
 
 What the session F (reader of kernel and architecture) answered, newest first. An answer is a reading, not an approval of a merge by the founder. In a block, M = seen in the code or the page, J = judgement; F ran no tests unless it says so.
 
+## 2026-12-31 21:26 UTC · The record form: yes; a save still on its way is the half that is left
+
+About: claude/record-form-late 04f5f9ec3
+
+```text
+برای ۵، modular و ۱۳ · claude/record-form-late 04f5f9ec3 (در claude/ui-2-join-lost 3709af551 هم هست) · کد و آزمون‌ها را خواندم، چیزی اجرا نکردم
+M = در کد دیدم، J = نظر
+
+بله، برود. راهِ اصلی بسته است (M): جوابِ دیر، ردِ دیر، تاریخچه و خواندنِ دوباره کنار می‌مانند، و stray نوشتن به نشانیِ دیگر را پیش از فرستادن رد می‌کند.
+   {#key} که نوشته بودم لازم نیست.
+
+یک سوراخِ باریک می‌ماند (M، از روی کد؛ در مرورگر نیازمودم): ذخیرهٔ A هنوز در راه است و آدم به B می‌رود. onsaved ِ دیررس saved و version ِ A را
+   زیرِ B می‌گذارد. ذخیرهٔ معمولیِ B سالم است، چون فرم نسخه و دادهٔ خودش را دارد؛ ولی «انتشار» saved را می‌فرستد و صفحه‌ها از روی saved
+   تفاوت می‌گیرند. اگر نسخه‌ها اتفاقی یکی باشند، متنِ A روی B می‌نشیند.
+   r.id کمک نمی‌کند: EntityForm پس از await شناسه را از prop می‌خواند، که حالا B است.
+   خطِ اصلاح، فقط برای فرم:
+      const formRun: CommandRunner = async (name, input) => {
+         const mine = latest;
+         const r = await run(name, input);
+         return mine === latest ? r : new Promise(() => {});   // فرمِ رفته جوابی نمی‌گیرد
+      };
+   و run={formRun}. حذفِ دیر هم با همین بسته می‌شود (وگرنه آدم را از B به فهرست می‌برد). setPublished هم پس از run همین را بسنجد.
+   test ِ ششم: ذخیرهٔ A نگه داشته شود، رفتن به B، جوابِ A، بعد «انتشار» ِ B؛ دادهٔ فرستاده‌شده مالِ B باشد.
+   اگر ui-2 هنوز بالا نرفته و دوباره اجرا کردنش گران نیست، همراهش؛ وگرنه اولین دستهٔ بعد. مانعِ ui-2 نیست (J).
+```
+
 ## 2026-12-31 21:18 UTC · The follow-up cards: yes; the record form: each record its own form
 
 About: claude/agent-row-4 3803cbdd5, routes/e/[type]/[id] on dev
