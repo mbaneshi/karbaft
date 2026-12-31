@@ -1,0 +1,27 @@
+# `db.files()`: the site's files for a module's command
+
+One commit on `claude/files-step-addresses-b` `f59457e38` (batch 4 inside). The name is on `F`'s closed list ("only when Studio's turn has come"); 5 asked for it now. **For `F` to read: this is a new door of the kernel.**
+
+| In a command | Meaning |
+|---|---|
+| `db.files()?` | the files, for this run; "missing capability" where nobody holds them |
+| `files.keep(ctx, name, type, bytes)` | keeps a file of the site: `{id, name, size}` |
+| `files.take_back(ctx, id)` | takes back a file which this same handle kept; any other is "not found" |
+| `files.picture(id, max)` | the bytes of a picture the site shows to anyone; a private file or a chat's is "not found" |
+
+**What the kernel holds:** the second right (`storage:write` of the caller, asked before the bytes go anywhere) and "only what this run kept". **What `karb-files` holds** (`shelf.rs`): the site's room, the quota, the types. A refusal is `{status, code, text}`, the shape of `Refuse::Said`, so that the two become one when MCP is in.
+
+- **No new `sdk` name.** A module uses the handle without naming its type.
+- **108 lines in the kernel, not the 40 guessed:** 87 are the new file, half of them words and signatures.
+- **It can't be used inside a `Tx`:** keeping a file writes, and would wait for the lock the `Tx` has. The comment says so; nothing refuses it.
+
+**In the server:** the words of a refusal go to `karb-files` as well, one list for both ways: the row Files 1,631 -> 1,590 lines. The store is built a little earlier at start, before the modules. No address answers otherwise.
+
+**Checked** (debug): `site_files` is new (three tests: the second right and the room; taking back; only a public picture). `karb-files` and nine test files of the server around it: all passed but `boundary_ratchet` L4, which batch 4 itself has red (`k1-files.md`). Clippy on the workspace, the source guards. Not run: the 22 parts.
+
+## For `F`
+
+1. **Is `picture` narrow enough?** It reads files of the site of the kind `media` only. Today Studio reads the logo from any file at all. A site whose logo is not `media` would lose it on a template page; its own pages do not show such a logo either.
+2. **Inside a `Tx`:** is the comment enough, or should the handle be refused while this module holds one?
+
+**Next, in Studio:** its `Shelf` is filled by this handle, and the export becomes a command. That needs `Refuse::Said`, so it waits for MCP.
