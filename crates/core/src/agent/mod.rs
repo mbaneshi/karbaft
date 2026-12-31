@@ -5,7 +5,6 @@ pub mod answer;
 pub mod brain;
 mod record;
 pub use crate::capability::telemetry;
-pub mod tools;
 pub mod turn;
 
 pub use answer::{Choice, Choices, TurnOptions};

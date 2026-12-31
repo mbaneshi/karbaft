@@ -13,6 +13,7 @@ pub(crate) mod changeset_op;
 pub mod clock;
 pub mod command;
 pub(crate) mod command_error;
+pub mod command_tools;
 pub mod config;
 pub mod ctx;
 pub mod db;

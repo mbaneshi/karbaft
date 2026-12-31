@@ -16,12 +16,12 @@
 use super::answer::{self, Answer, TurnOptions};
 use super::brain::{Brain, brain_prompt};
 use super::record::update_input;
-use super::tools::{command_name, command_tools};
 use crate::capability::{
     AiCall, AiGate, AiGateError, AiRequest, CapabilityError, Message, Redactor, ToolCall, ToolSpec,
 };
 use crate::changeset::{Changesets, FieldErrorsAt, Op, SIMULATED_COMMANDS};
 use crate::command::{Autonomy, CommandError, Commands, FieldErrors};
+use crate::command_tools::{OUR_NOTES, command_name, command_tools};
 use crate::ctx::Ctx;
 use crate::entity::{EntityDef, EntityStore, partial};
 use crate::eventlog::{self, NewEvent};
@@ -461,9 +461,6 @@ const FORM_ONLY: &[&str] = &[
     "x-menu-advanced",
     "x-show-when",
 ];
-
-/// Notes for the server alone: no model and no key is given them.
-pub const OUR_NOTES: &[&str] = &["x-sample-text"];
 
 /// Removes the form-only keywords from a schema, at every depth.
 fn without_form_hints(schema: &mut Value) {

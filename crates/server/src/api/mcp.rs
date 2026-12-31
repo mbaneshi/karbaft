@@ -31,9 +31,9 @@ use axum::{
 };
 use chrono::Duration;
 use karb_core::{
-    agent::tools::{command_name, command_tools},
     auth::{self, Actor, ActorKind},
     command::CommandError,
+    command_tools::{command_name, command_tools},
     ctx::Ctx,
     policy::Decision,
     proposal::{Provenance, Submitted, Why, content_hash},
