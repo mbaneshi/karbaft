@@ -12,6 +12,7 @@ use karb_core::sdk::{
     CommandError, Entity, Find, Read, Records, SqliteConnection, Tx, Value, anyhow, zone_in,
 };
 use serde::Deserialize;
+use serde::de::DeserializeOwned;
 
 /// An open read or write of this module, for a function that needs records
 /// and still something else. Goes with the old forms.
@@ -42,7 +43,7 @@ fn unreadable() -> CommandError {
 }
 
 /// The data of a row as `Records::find` gives it.
-fn data(row: &mut Value) -> Result<Value, CommandError> {
+pub(crate) fn data(row: &mut Value) -> Result<Value, CommandError> {
     match row["data"].take() {
         Value::Null => Err(unreadable()),
         data => Ok(data),
@@ -70,6 +71,35 @@ pub(crate) async fn fetch_ref(
 ) -> Result<(Value, i64), CommandError> {
     let found = fetch(records, type_, id).await?;
     found.ok_or_else(|| CommandError::Other(anyhow::anyhow!("a referenced crm row is missing")))
+}
+
+/// The data of each row as `T`, whose fields all have a default. A row that
+/// is JSON but no record names nothing (`T::default()`), as `json_extract`
+/// has it; one that is not JSON is an error.
+pub(crate) async fn typed<T: DeserializeOwned + Default>(
+    records: &mut Records<'_>,
+    type_: &str,
+    find: &Find,
+) -> Result<Vec<T>, CommandError> {
+    let read = |row: serde_json::Result<T>| match row {
+        Ok(row) => Ok(row),
+        Err(e) if e.is_data() => Ok(T::default()),
+        Err(_) => Err(unreadable()),
+    };
+    let found = records.find_as(type_, find).await?;
+    found.into_iter().map(read).collect()
+}
+
+/// A stored text, `default` where there is none (`COALESCE`). Any other kind
+/// of value is an error: no schema of this module lets one in.
+pub(crate) fn text_or<'v>(v: &'v Value, default: &'v str) -> Result<&'v str, CommandError> {
+    match v {
+        Value::Null => Ok(default),
+        Value::String(s) => Ok(s),
+        _ => Err(CommandError::Other(anyhow::anyhow!(
+            "a stored crm row holds no text where one belongs"
+        ))),
+    }
 }
 
 /// The settings row as saved, or the defaults while none has been: an empty
@@ -135,16 +165,8 @@ pub(crate) async fn closed(records: &mut Records<'_>) -> Result<Closed, CommandE
         let id = as_text(&row["id"]);
         said.push((id, said_no(&b["do_not_contact"]), as_text(&b["phone"])));
     }
-    for line in records
-        .find_as(Contact::TYPE, &Find::all().order_by("id"))
-        .await?
-    {
-        let c = match line {
-            Ok(line) => line,
-            // JSON, but no record: it names nobody.
-            Err(e) if e.is_data() => Line::default(),
-            Err(_) => return Err(unreadable()),
-        };
+    let every = Find::all().order_by("id");
+    for c in typed::<Line>(records, Contact::TYPE, &every).await? {
         said.push((
             as_text(&c.business),
             said_no(&c.do_not_contact),
@@ -155,7 +177,6 @@ pub(crate) async fn closed(records: &mut Records<'_>) -> Result<Closed, CommandE
 }
 
 /// Whether the business with this id is closed to contact.
-#[allow(dead_code)] // filing a prospect (crm-1) and the pulse (crm-3) move onto it
 pub(crate) async fn business_said_no(
     records: &mut Records<'_>,
     business: &str,

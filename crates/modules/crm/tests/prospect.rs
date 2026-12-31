@@ -1291,3 +1291,80 @@ fn the_starter_texts_are_the_packs() {
         .collect();
     assert_eq!(seeded, ours.as_array().unwrap().iter().collect::<Vec<_>>());
 }
+
+#[tokio::test]
+async fn the_same_source_wins_over_one_alike_and_the_oldest_alike_is_named() {
+    let s = site().await;
+    for (n, name) in [(1, "الف"), (2, "ب")] {
+        let mut b = found(n);
+        b["name"] = json!(name);
+        b.as_object_mut().unwrap().remove("collected_at");
+        b.as_object_mut().unwrap().remove("usage_restrictions");
+        // By hand: two records of one number.
+        b["phone"] = json!("071-32300001");
+        s.create("crm_business", b).await.unwrap();
+    }
+    let mut third = found(3);
+    third["phone"] = json!("+98 71 3230 0001");
+    let out = file(&s, prospect(third, audit(false, false, false, true))).await;
+    assert_eq!(out["reason"], "possible_duplicate");
+    assert_eq!(out["like"], "osm:node/1", "the oldest of the two");
+    let mut second = found(2);
+    second["phone"] = json!("+98 71 3230 0001");
+    let out = file(&s, prospect(second, audit(false, false, false, true))).await;
+    assert_eq!(out["outcome"], "updated", "{out}");
+    assert_eq!(count(&s, "crm_crm_business").await, 2);
+}
+
+#[tokio::test]
+async fn every_deal_of_the_business_is_asked_not_only_the_first() {
+    let s = site().await;
+    let mut b = found(1);
+    b["source"] = json!("osm");
+    let biz = s.create("crm_business", b).await.unwrap();
+    let mut deals = Vec::new();
+    for title in ["یک", "دو"] {
+        let deal = json!({"business": biz, "title": title});
+        deals.push(s.create("crm_opportunity", deal).await.unwrap());
+    }
+    let look = || prospect(found(1), audit(true, false, false, true));
+    let log = async |kind: &str| {
+        let data = json!({"opportunity": deals[1], "kind": kind,
+                          "occurred_at": ago(1), "summary": "x"});
+        s.create("crm_activity", data).await.unwrap()
+    };
+    // A note is no contact; a draft on the second deal is a first message.
+    log("note").await;
+    s.create(
+        "crm_outreach_draft",
+        json!({"opportunity": deals[1], "asset_tag": TAG, "body": "x"}),
+    )
+    .await
+    .unwrap();
+    let out = file(&s, look()).await;
+    assert_eq!(out["draft"]["skipped"], "already_drafted");
+    assert_eq!(out["opportunity"], deals[0], "the oldest open deal");
+    log("call").await;
+    assert_eq!(
+        file(&s, look()).await["draft"]["skipped"],
+        "already_contacted"
+    );
+    // The same look was stored once.
+    assert_eq!(s.list("crm_site_audit").await.len(), 1);
+}
+
+#[tokio::test]
+async fn a_business_that_cannot_be_read_stops_the_filing_and_nothing_is_kept() {
+    let s = site().await;
+    file(&s, prospect(found(1), audit(true, false, false, true))).await;
+    sqlx::query("UPDATE crm_crm_business SET data = 'not json'")
+        .execute(s.pool())
+        .await
+        .unwrap();
+    for n in [1, 2] {
+        let input = prospect(found(n), audit(true, false, false, true));
+        assert!(s.run("crm.prospect.file", input).await.is_err(), "{n}");
+    }
+    assert_eq!(count(&s, "crm_crm_business").await, 1);
+    assert_eq!(count(&s, "crm_crm_opportunity").await, 1);
+}
