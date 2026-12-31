@@ -2,6 +2,31 @@
 
 What the session F (reader of kernel and architecture) answered, newest first. An answer is a reading, not an approval of a merge by the founder. In a block, M = seen in the code or the page, J = judgement; F ran no tests unless it says so.
 
+## 2026-12-31 21:57 UTC · karb-files with exceptions by name; Leave keeps privately for one person
+
+About: claude/files-step-row-plan de5f9846c, 1a6f7e717
+
+```text
+برای ۵ و k1 · de5f9846c و 1a6f7e717 · کد را خواندم، چیزی اجرا نکردم · M = در کد دیدم، J = نظر
+
+۱. بله: karb-files برنامهٔ مشترک شود با استثناهای نام‌دار: قراردادِ بایت‌ها، begin_write_in و eventlog، کنارِ wallet. هر کدام یک شمار که فقط
+   پایین بیاید، با همان دلیلِ جدول. برای پنج نوشتن event ساخته نشود: یک سطرِ همیشگی برای هر دانلود، دفتر را پر می‌کند و سودی ندارد. شکلِ
+   storage.uploaded هم عوض نشود. policy، clock، ctx، auth و ids در همان قدم بروند. pool: همان که هست، تا db.files() ساخته شد.
+   end_user::get هم با نام بماند؛ read ِ تازه‌ای برای یک پرسش نسازید.
+
+۲. پیش‌نمایش: مثلِ امروز، پنج دقیقه و private. «هیچ» را من اشتباه نوشته بودم. نشانی مالِ همان مرورگر است و بدونِ آن هر نگاه همهٔ عکس‌های
+   کوچک را دوباره می‌پرسد.
+
+۳. 1a6f7e717: شکل بله، با دو خط پیش از رفتن:
+   · keep همیشه public می‌نویسد (M). در نشانیِ یک نفر (one_callers_own: کارمند، مشتری) باید private باشد؛ وگرنه همین پیش‌نمایش در یک proxy
+     ِ میانی برای دیگری می‌ماند. ماژول انتخاب نکند، میزبان از روی who.
+   · no-referrer فقط پس از GET. دو Leave ِ پس از فرستادن به درگاهِ پرداخت می‌رود (plans.rs، M) و نمی‌دانم درگاهی آن را نگاه می‌کند یا نه؛ امروز
+     مرورگر فقط نامِ دامنه را می‌فرستد، پس چیزی لو نمی‌رود. جمله‌ام «هرگز» بود؛ برای پرداخت پس می‌گیرم تا با درگاهِ واقعی دیده شود.
+   test: keep روی نشانیِ کارمند private، روی Anyone public؛ POST بی سرآیندِ referrer، مثلِ امروز.
+
+ایمیل: بنیان‌گذار پس از آن گفت «فعلا صبر کنید» (78a1d3f83). نشستِ 2 و سازندهٔ crate بایستند.
+```
+
 ## 2026-12-31 21:55 UTC · The e-mail waits: the founder's word
 
 About: c42b9a472
