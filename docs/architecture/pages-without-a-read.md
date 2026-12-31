@@ -22,7 +22,12 @@
 **Three single named reads would not do it.** `data-table`, `list-detail` and `entity-form` each take one read by name (`daftar.browse`, `daftar.row`), and `"any"` takes only a read of one
 value (`view.rs`, `bind_check`). A named read is of that kind, so a table cannot draw it, with or without pages. Something in `view.rs` has to change in either case.
 
-**Three questions:**
+**Built** on `claude/record-reads` after F's yes (04:18 UTC). Two rules for whoever draws a page with it:
+
+- **A page that reads `daftar.browse` today is not changed to `entities.*`.** There a phone is masked and opened one by one; here it is as stored.
+- **A phone and long text start closed** in the table and are opened under "columns". A document that names such a column opens it for everyone who may see the list: do so only where the page of today shows it.
+
+**The three questions, as they were asked** (1 and 2 yes, 3 later):
 
 1. **`"reads": "records"`** for those three blocks, beside `"any"`: any declared read of rows. A few lines in core's `view.rs`. The other way, a second table block that differs only in its read, needs none; I would not.
 2. **Not for the assistant.** `entities.list` gives a phone as stored, `daftar.browse` masks it. With 1 the assistant's offer for `data-table` must name `daftar.browse`, as `stat-card` names its one read under `"any"`.
