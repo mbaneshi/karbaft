@@ -14,9 +14,14 @@ import { expect, open, quiet, test } from './fixtures';
  * Loaded on 2026-12-31, in the order below: 247, 269, 288, 308, 243, 283, 282,
  * 255, 342 and 390 KB.
  */
-const LIMITS: { name: string; path: string; tree: boolean; kb: number; lang?: 'en' | 'pt' }[] = [
+/** Pieces a page without a figure or a record's history has no use for. */
+const CHARTS = ['LineChart.svelte', 'BarChart.svelte', 'DonutChart.svelte', 'StackedBarChart.svelte', 'HistoryDiff.svelte', 'JsonView.svelte'];
+
+const LIMITS: { name: string; path: string; tree: boolean; kb: number; lang?: 'en' | 'pt'; never?: string[] }[] = [
 	{ name: "the shop's list", path: '/shop/categories', tree: false, kb: 260 },
 	{ name: "the shop's list, from its document", path: '/shop/categories', tree: true, kb: 282 },
+	// A switched-on page is to weigh what it weighs today; until then, no more than this.
+	{ name: 'the modules, from their document', path: '/modules', tree: true, kb: 270, never: CHARTS },
 	{ name: 'a daftar table', path: '/daftar/t/note', tree: false, kb: 300 },
 	{ name: 'a daftar table, from its document', path: '/daftar/t/note', tree: true, kb: 322 },
 	{ name: 'an ordinary page', path: '/end-users', tree: false, kb: 255 },
@@ -39,7 +44,7 @@ const named = (m: string) => {
 /** Heavy data that only the page drawing it may load. */
 const ONLY_WHERE_DRAWN = ['worldCountries.ts', 'iranProvinces.ts'];
 
-for (const { name, path, tree, kb, lang } of LIMITS)
+for (const { name, path, tree, kb, lang, never } of LIMITS)
 	test.describe(name, () => {
 		test.use({ tree });
 		test(`a first visit of ${name} stays under its size`, async ({ page, external }, info) => {
@@ -62,7 +67,38 @@ for (const { name, path, tree, kb, lang } of LIMITS)
 			const added = now.filter((m) => !before.has(m));
 			const found = sizes.flatMap((s) => (holds[s.file] ?? []).filter((m) => ONLY_WHERE_DRAWN.some((h) => m.endsWith(h))));
 			expect(found, `${path} loads data it does not draw`).toEqual([]);
+			expect((never ?? []).filter((piece) => now.some((m) => m.endsWith(`/${piece}`))), `${path} loads pieces it does not draw`).toEqual([]);
 			expect(sizes.length, 'no script was seen').toBeGreaterThan(5);
 			expect(total, `${path} loads ${total.toFixed(0)} KB, the limit is ${kb}. New against ${LIST}:\n${added.join('\n') || '(nothing new: what was there grew)'}`).toBeLessThanOrEqual(kb);
 		});
+	});
+
+/**
+ * A switched-on page is to weigh what it weighs today. Until it does, what its
+ * first visit may add to the same page switched off: this number only falls.
+ */
+const LEFT_KB = 35;
+
+for (const path of ['/modules', '/daftar/t/note', '/shop/categories'])
+	test(`switched on, ${path} weighs at most ${LEFT_KB} KB more than switched off`, async ({ page, external }, info) => {
+		test.skip(info.project.name !== 'chromium', 'one size for every project');
+		void external;
+		const cdp = await page.context().newCDPSession(page);
+		await cdp.send('Network.setCacheDisabled', { cacheDisabled: true });
+		let scripts = new Map<string, Promise<number>>();
+		page.on('response', (r) => {
+			const file = new URL(r.url()).pathname;
+			if (file.endsWith('.js')) scripts.set(file, r.body().then((b) => gzipSync(b).length / 1024));
+		});
+		const visit = async () => {
+			scripts = new Map();
+			await open(page, path, 'light');
+			await quiet(page);
+			return (await Promise.all(scripts.values())).reduce((a, b) => a + b, 0);
+		};
+		const off = await visit();
+		await page.addInitScript(() => localStorage.setItem('karb.screens.tree', '1'));
+		const on = await visit();
+		expect(on, 'the switch changed nothing: not measured').toBeGreaterThan(off);
+		expect(on - off, `${path}: ${off.toFixed(0)} KB off, ${on.toFixed(0)} KB on`).toBeLessThanOrEqual(LEFT_KB);
 	});
