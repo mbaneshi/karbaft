@@ -40,7 +40,7 @@ pub const PT: &[(&str, &str)] = &[
     ),
     (
         "phone_changed",
-        "O telefone de acesso ao painel de {site} foi alterado.\nSe não foi você, avise o responsável do site.",
+        "O telefone de acesso ao painel de {site} foi alterado.\nSe não reconhece esta alteração, avise o responsável do site.",
     ),
     (
         "piece_unread",
