@@ -36,18 +36,18 @@ The numbers below are the starting numbers, counted on `dev` `67052936f`: the fi
 | Keys and MCP | the `mcp` module | 1,453 | 16 | 5 |
 | Search engines | the `seo` module | 397 | 1 | 10 |
 | Control room | the `fleet` module | 2,616 | 22 | 8 |
-| Agent and brief | a consumer of the kernel: the agent loop | 5,450 | 79 | 23 |
+| Agent and brief | a consumer of the kernel: the agent loop | 5,149 | 79 | 23 |
 | Page builder and look | a shared program | 18,564 | 84 | 228 |
 | Visitor numbers | a shared program | 2,935 | 2 | 11 |
 | Members and plans | a shared program | 3,297 | 45 | 16 |
 | Sign-in and staff | a shared program | 2,205 | 39 | 49 |
 | Files | a shared program | 4,233 | 29 | 26 |
 | Languages | a shared program | 2,369 | 34 | 71 |
-| Notices and inbox | a shared program | 678 | 13 | 21 |
+| Notices and inbox | a shared program | 678 | 13 | 20 |
 | Wallet's shop front | a shared program | 256 | 21 | 5 |
 | Packs and samples | a tool beside the server | 5,741 | 34 | 39 |
 | Dashboard shell | a shared program | 5,772 | 62 | 8 |
-| Stays: server | the program that starts, listens and hands out | 8,468 | – | – |
+| Stays: server | the program that starts, listens and hands out | 8,467 | – | – |
 | Stays: kernel | the eleven parts and what they stand on | 22,978 | – | – |
 | Stays: look, pure | `karb-look`, a library under the kernel | 258 | – | – |
 
@@ -73,7 +73,7 @@ Proposed by F and 5. Each move still needs the founder's own yes.
 - **Keys and MCP** `server/api/keyed.rs`, `server/api/mcp.rs`, `server/api/partial.rs`
 - **Search engines** `server/seo.rs`
 - **Control room** `server/fleet/`, `server/api/fleet.rs`
-- **Agent and brief** `server/api/agent.rs`, `server/api/bot.rs`, `server/api/brief.rs`, `server/brief.rs`, `server/chat_files.rs`, `server/engine.rs`, `server/engine_alerts.rs`, `server/proactive.rs`, `server/views_assistant.json`, `core/bot_link.rs`, `core/changeset.rs`, `core/changeset_op.rs`, `server/api/changesets.rs`
+- **Agent and brief** `server/api/agent.rs`, `server/api/bot.rs`, `server/api/brief.rs`, `server/brief.rs`, `server/chat_files.rs`, `server/engine.rs`, `server/proactive.rs`, `server/views_assistant.json`, `core/bot_link.rs`, `core/changeset.rs`, `core/changeset_op.rs`, `server/api/changesets.rs`
 - **Page builder and look** `server/api/compositions.rs`, `server/api/theme.rs`, `server/brand.rs`, `server/forms.rs`, `server/action.rs`, `server/header_ui.rs`, `server/phone_ui.rs`, `server/markdown.rs`, `server/mathml.rs`, `server/pages_cli.rs`, `server/posts_source.rs`, `server/public.rs`, `server/render.rs`, `server/style.rs`, `server/tokens.rs`, `core/document.rs`, `core/document/`, `core/settings/layout.rs`, `core/settings/site.rs`, `core/site/`, `core/theme/`
 - **Visitor numbers** `server/carried.rs`, `server/analytics.rs`, `server/api/analytics.rs`, `server/api/bazdid.rs`, `server/bazdid/`
 - **Members and plans** `server/api/end_users.rs`, `server/api/plans.rs`, `server/end_users.rs`, `server/plans.rs`, `core/end_user.rs`, `core/plans.rs`

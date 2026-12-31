@@ -12,6 +12,7 @@ pub mod credit;
 pub mod gateway;
 pub mod identity;
 pub mod journal;
+mod owner_alerts;
 pub mod park;
 pub mod policy;
 pub mod retention;
@@ -45,6 +46,7 @@ pub use journal::{
     Journal, Provenance, StepKind, StepRecord, StepStatus, ToolOutcome, effect_applied,
     effect_cause, effect_key, run_tool,
 };
+pub use owner_alerts::OwnerAlertSink;
 pub use park::{ApprovalLookup, ApprovalStatus, Scheduler, TickReport};
 pub use policy::{GateDecision, check_against_registry, gate};
 pub use retention::{Swept, sweep_records};
