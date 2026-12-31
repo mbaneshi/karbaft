@@ -15,7 +15,8 @@ use crate::model::{
 use chrono::{DateTime, Datelike, Utc};
 use chrono_tz::Tz;
 use karb_core::sdk::{
-    ActorKind, Autonomy, Command, CommandError, Ctx, Db, Entity, async_trait, json, sqlx, zone_in,
+    ActorKind, Autonomy, Command, CommandError, Ctx, Db, Entity, Read, async_trait, json, sqlx,
+    zone_in,
 };
 use schemars::JsonSchema;
 use serde::de::DeserializeOwned;
@@ -186,8 +187,14 @@ impl Command for Get {
                 reason: "visitors may not read the schedule".to_owned(),
             });
         }
-        let mut read = self.db.read().await?;
-        let today = ctx.clock.now().with_timezone(&zone_in(read.conn()).await?);
+        Get::answer(&mut self.db.read().await?, ctx.clock.now()).await
+    }
+}
+
+impl Get {
+    /// The command's answer, and a dashboard page's (`reads.rs`).
+    pub(crate) async fn answer(read: &mut Read, now: DateTime<Utc>) -> Result<Hours, CommandError> {
+        let today = now.with_timezone(&zone_in(read.conn()).await?);
         read_hours(read.conn(), &today.format("%Y-%m-%d").to_string()).await
     }
 }

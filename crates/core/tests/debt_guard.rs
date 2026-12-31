@@ -1192,6 +1192,17 @@ fn types_on_the_old_creation_hook_may_only_fall() {
 /// new line is a decision of its owner: the field may be somebody's name or
 /// number, and every asker may show it to its own readers.
 const NAMED_READS: &str = "
+appointments.day bookings: id provider start_label end_label service service_id status name mobile tracking_code movable reminded reminder_stage reminder_why reminder_reason
+appointments.day day: date_label provider_label
+appointments.day moves: booking status
+appointments.day providers: id name
+appointments.hours providers: id name dated_rules
+appointments.hours ranges: provider weekday start end
+appointments.hours week: same extra_openings inactive_with_hours
+appointments.slots free: provider_label any_provider empty_note
+appointments.slots providers: id name title
+appointments.slots services: id name duration_min
+appointments.slots slots: start label
 appointments.unconfirmed day: bookings
 appointments.upcoming ahead: waiting
 appointments.upcoming bookings: id date day_label start_label service provider name status tracking_code
@@ -1230,12 +1241,20 @@ work asks leads.one
 
 /// The given fields that may be about a person, with who gets each.
 /// - A booking: the patient's name beside the service, to whoever may read the
-///   bookings (`booking:read`); no mobile.
+///   bookings (`booking:read`). Their mobile only on the board of one day, from
+///   which the staff call them.
+/// - Who works there (`providers`), as the site's own pages name them; and the
+///   names of services.
 /// - The month of a building says who owes, and the ending leases whose they
 ///   are, to whoever may read its ledger: the tenant's name, and whether there
 ///   is a number to remind, never the number.
 /// - `licenses.finder`: the name of a sector of trades. No person.
-const PERSONAL_FIELDS_GIVEN: [&str; 5] = [
+const PERSONAL_FIELDS_GIVEN: [&str; 10] = [
+    "appointments.day bookings: id provider start_label end_label service service_id status name mobile tracking_code movable reminded reminder_stage reminder_why reminder_reason",
+    "appointments.day providers: id name",
+    "appointments.hours providers: id name dated_rules",
+    "appointments.slots providers: id name title",
+    "appointments.slots services: id name duration_min",
     "appointments.upcoming bookings: id date day_label start_label service provider name status tracking_code",
     "charges.leases_ending leases: lease unit_label tenant_name until",
     "charges.month owing: lease unit unit_label tenant_name has_phone owed_rial reminded_at",
