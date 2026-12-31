@@ -56,6 +56,10 @@ By reading, on train/b2 `d9f7a3ec9`. **No query of crm or booking names another 
 
 ## Report
 
+**31 December, 03:04 UTC. The look at the other's set found one real fault, in appt-2b.** m1 compared b2 with appt-5b (appt-2b in it) by use: about 4,400 lines, 51 reminders, none twice and none missed, everything the same but this: a place stored without `timezone`, or a service without `name`, makes the whole day view an error; today it answers. m2 repairs `own::texts`, with a test that takes the field away. **For every maker:** a missing field decoded into a text is "" today, not an error; ask it with a row that lacks the field.
+
+appt-2b stays out of the join until that is in. Train A is in dev (#1553).
+
 **31 December, 02:59 UTC. The second piece shrinks to what is not slower.** The question about the pulse's price is answered by the line for data: it waits.
 
 | Set | Head | In the second piece? |
