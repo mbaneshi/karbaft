@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/svelte';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('$app/navigation', () => ({ goto: vi.fn() }));
 vi.mock('$lib/api/modules', () => ({ modules: vi.fn() }));
@@ -10,6 +10,9 @@ vi.mock('$lib/api/entities', async (orig) => {
 
 import * as entities from '$lib/api/entities';
 import * as mods from '$lib/api/modules';
+import { MONEY } from '$lib/messages/money';
+import { showAmount } from '$lib/money';
+import { session } from '$lib/session.svelte';
 import type { ModuleInfo } from '$lib/types';
 import FollowUps from './FollowUps.svelte';
 import Funnel from './Funnel.svelte';
@@ -452,6 +455,47 @@ describe('demo from an opportunity (#415)', () => {
 		expect(url.pathname.endsWith('/fleet/requests')).toBe(true);
 		expect(Object.fromEntries(url.searchParams)).toEqual({ opp: 'o1', business: 'کلینیک الف', city: 'شیراز', pack: 'dental' });
 		expect(screen.getByTestId('tracking-link').textContent).toContain(CRM.linkCaveat);
+	});
+});
+
+describe("a deal's value on the board", () => {
+	/** The board of one deal worth 250,000 minor units, with the site's currency as it is known by then. */
+	async function board(currency: string) {
+		session.currency = currency;
+		vi.mocked(mods.modules).mockResolvedValue([
+			{ id: 'crm', enabled: true, entities: [{ type: 'crm_opportunity', schema: { properties: {} } }] } as unknown as ModuleInfo
+		]);
+		vi.mocked(entities.listEntities).mockImplementation((async (t: string) => ({
+			items: t === 'crm_opportunity' ? [{ id: 'o1', version: 1, data: { title: 'سایت', stage: 'demo', estimated_value_rial: 250_000 } }] : [],
+			next: null,
+			ref_titles: {}
+		})) as never);
+		render(Pipeline);
+		return await screen.findByTestId('opportunity');
+	}
+	afterEach(() => (session.currency = ''));
+
+	it('is toman on a rial site, as ever', async () => {
+		expect((await board('IRR')).textContent).toContain('۲۵٬۰۰۰ تومان');
+	});
+
+	it('is euro on a euro site', async () => {
+		const text = (await board('EUR')).textContent;
+		expect(text).toContain(showAmount(250_000, 'EUR'));
+		expect(text).not.toMatch(/تومان|ریال/);
+	});
+
+	// 2,500.00 euro read «۲۵٬۰۰۰ تومان» until the currency had come, and for good where its answer failed.
+	it.each([
+		['EUR', '€'],
+		['IRR', '۲۵٬۰۰۰ تومان']
+	])('is unknown until the currency has come (%s), never a number and never a guess', async (currency, says) => {
+		const card = await board('');
+		expect(card.textContent).toContain(MONEY.unknown);
+		expect(card.textContent).not.toMatch(/تومان|ریال|[0-9۰-۹]/);
+		session.currency = currency;
+		await waitFor(() => expect(card.textContent).toContain(says));
+		expect(card.textContent).not.toContain(MONEY.unknown);
 	});
 });
 

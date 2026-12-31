@@ -142,14 +142,10 @@
 		lostFor = null;
 	}
 
-	// Stored in rials (ADR 0003); shown in toman.
-	// Opportunity values are minor units of the site's currency: toman on a rial site, as ever.
-	const money = (rial: unknown) =>
-		typeof rial !== 'number'
-			? ''
-			: isForeign(session.currency)
-				? showAmount(rial, session.currency)
-				: CRM.toman(faDigits(Math.trunc(rial / 10).toLocaleString('en-US').replace(/,/g, '٬')));
+	// A deal's value is minor units of the site's currency: toman on a rial site, as ever. The currency
+	// comes apart from the deals and may not come at all: until then the value is unknown, never a guess.
+	const money = (minor: unknown) =>
+		typeof minor !== 'number' ? '' : session.currency ? showAmount(minor, session.currency) : MONEY.unknown;
 
 	const readOnly = useReadOnly();
 </script>
