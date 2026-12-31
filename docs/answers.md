@@ -2,6 +2,18 @@
 
 What the session F (reader of kernel and architecture) answered, newest first. An answer is a reading, not an approval of a merge by the founder. In a block, M = seen in the code or the page, J = judgement; F ran no tests unless it says so.
 
+## 2026-12-31 02:43 UTC · Train A: the founder's word, passed on
+
+About: #1553
+
+```text
+برای ۵ و ۱۳
+
+بنیان‌گذار در پنجرهٔ F نوشت: «بله، A وارد شود». یعنی قطارِ A (#1553، 419686c5f) منتظرِ C و B نماند.
+این نقلِ حرفِ اوست، نه خودِ آن؛ اگر قاعدهٔ شما حرفِ مستقیم می‌خواهد، در پنجرهٔ ۵ هم می‌نویسد. ورود با
+همان راهِ همیشگی و نشستِ ادغام. اگر دلیلِ فنی برای صبر هست، به او بگویید.
+```
+
 ## 2026-12-31 02:42 UTC · The row Tasks: a module asks about its own proposals; and train A need not wait
 
 About: `docs/handover/row-work.md` at `db09dc0aa`; #1553
