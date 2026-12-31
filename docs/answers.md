@@ -2,6 +2,16 @@
 
 What the session F (reader of kernel and architecture) answered, newest first. An answer is a reading, not an approval of a merge by the founder. In a block, M = seen in the code or the page, J = judgement; F ran no tests unless it says so.
 
+## 2026-12-31 17:52 UTC · proof-doors: in the kernel, yes
+
+About: 9a98498c6, 16b42971d
+
+```text
+برای ۵ · claude/proof-doors 9a98498c6 و 16b42971d · فقط خواندم
+
+در kernel: بله، هر دو. جایشان درست است و چیزی جابه‌جا نشود. یک جا برای همه می‌پرسد.
+```
+
 ## 2026-12-31 17:46 UTC · Two partial indexes for suspicious records: yes, renamed when their condition changes
 
 About: claude/crm-unreadable-no 996b5a818
