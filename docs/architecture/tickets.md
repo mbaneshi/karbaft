@@ -84,10 +84,15 @@ real site before that is in.
 
 No page yet. `tickets-pictures/customer/` is a **sketch** over the real
 addresses on a throwaway site with made-up data, marked «طرح» in the corner:
-list, conversation, writing, sent, and the staff's side; phone and desktop,
-light and dark. The photo is a marked empty place: nothing takes one.
+list, conversation, writing, sent, the staff's side and «resolved» with its
+undo; phone and desktop, light and dark. To the customer these are always
+«messages», never tickets. The sentence after sending about when to expect an
+answer is the site owner's, empty by default: only drawn, nothing stores it. The photo is a marked empty place: nothing takes one.
 
 ## What is missing for the customer side
+
+A customer who is not on the site does not learn that there is an answer. SMS
+costs money, so whether to send one is the owner's choice; none is sent.
 
 A customer cannot hand a module a picture, and the module has no page of its
 own on the site. The staff's read of one record carries no creation time.

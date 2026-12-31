@@ -52,8 +52,9 @@ Not switched on anywhere. The first real use is another question to the founder.
 is the refusals, the export and the two rules of the daily pass.
 
 One thing to decide: the daily pass deletes a row whose customer id matches no
-account. A wrong id written by the owner's edit would be deleted too. Either the
-field can be set only by the address, or the pass is that strict on purpose.
+account, so a wrong id written by the owner's edit would be deleted too.
+Session 5's answer, for F to confirm: only the address sets the customer's id,
+nobody types it. Today the owner's edit can still write it.
 
 In the module: the declaration replaces `forget.rs` and both `m.on`, in the same
 change.
