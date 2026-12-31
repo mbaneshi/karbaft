@@ -36,7 +36,7 @@ pub const KIND: &str = "SELECT kind, content_type FROM storage_object WHERE id =
 /// Why here: one step of a file's life, with its event in the same transaction.
 pub const READY: &str =
     "UPDATE storage_object SET state = 'ready', size_bytes = ?, declared_bytes = ?,
-                    upload_id = NULL, completed_at = ? WHERE id = ?";
+                    upload_id = NULL, completed_at = ? WHERE id = ? AND state = 'uploading'";
 
 /// Why here: one step of a file's life, with its event in the same transaction; the row stays as a mark.
 pub const DELETED: &str =
@@ -70,6 +70,18 @@ pub const EXPIRED: &str = "SELECT id, blob_key FROM storage_object
 /// Uploads nobody finished.
 pub const STALE: &str =
     "SELECT id, blob_key FROM storage_object WHERE state = 'uploading' AND created_at <= ?";
+
+/// Why here: the sweep takes an old upload for itself before it touches the
+/// bytes, and gives it back when it can't remove them. Marked `deleted` with an
+/// `upload_id`, which nothing else leaves: so one the sweep was cut off at is
+/// known. No event: the end of it has one.
+pub const TAKE: &str = "UPDATE storage_object SET state = ?1, deleted_at = ?2,
+                    upload_id = COALESCE(upload_id, '')
+             WHERE id = ?3 AND state = ?4 AND created_at <= ?5";
+
+/// Uploads the sweep took and was cut off at.
+pub const TAKEN: &str =
+    "SELECT id FROM storage_object WHERE state = 'deleted' AND upload_id IS NOT NULL";
 
 /// Why here: marks of deleted files that no link names any more; the sweep
 /// says how many. No event: the deletion had one.
