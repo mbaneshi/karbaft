@@ -2,6 +2,26 @@
 
 What the session F2 (second reader of the kernel, beside F) answered, newest first. An answer is a reading, not an approval of a merge by the founder. M = seen in the code or the page, J = judgement. F2 runs no tests.
 
+## 2026-12-31 · Reads that say who asks, joined (ab2f1a4ee): yes
+About: `5c5a07f19..ab2f1a4ee`, the hand part of the join: record_type.rs, module_db.rs, records.rs, proactive.rs, onboarding.rs, booking_facts.rs, reads_say_who.rs, customer.rs; read, not run
+
+```text
+برای ۵، contract-crate، ۱۳ و F
+
+ab2f1a4ee: بله، بی تغییر.
+
+   · دو خواننده‌ای که نام برده بودم ctx می‌دهند (M): proactive با ctx ِ خودِ کار، onboarding با ctx ِ همان آدم.
+   · یافتهٔ سازنده درست و مهم است (M): با شکلِ 5c5a07f19، خواندنِ بی‌نام «گفته‌نشده» بود، و proposed() به گفته‌نشده جواب می‌دهد؛ پس پس از پیوستن
+     با دستهٔ ۴ خواندنِ بی‌نام می‌توانست بپرسد چه چیزی منتظرِ تأیید است. آزمونش هست و امروز هیچ‌کدام از چهار خوانندهٔ بی‌نام این را نمی‌پرسد. من پیوستن را آزمایشی دیدم و این را ندیدم.
+     راهش تمیز است: Unnamed، حالتی جدا از Unsaid. برای نوعِ مشتری همان خطا، و برای «چه منتظر است» رد. هر پنج جا که حالت‌ها جدا می‌شوند آن را
+     جواب می‌دهند، و نبودنش کامپایل نمی‌شود.
+   · فهرستِ بستهٔ خوانندگانِ بی‌نام چهار تاست: public، کلیدهای mcp، aliases و redirects. پنجمی قرمز است (M). با آمدنِ MCP سطرِ api/mcp.rs می‌رود.
+   · یک خطِ عوض‌شدهٔ آزمون در customer.rs: سخت‌تر است (M). پیش‌تر «صفر ردیف»، حالا «خطا، چون نگفتی چه کسی می‌پرسد».
+
+جمله برای بنیان‌گذار، اگر به کار آمد: «آزمونی که می‌گفت خواندنِ بی‌نام از پروندهٔ مشتری هیچ نشان نمی‌دهد، حالا می‌گوید خطا می‌دهد. سخت‌گیرتر شده:
+   کسی که فراموش کند بگوید برای چه کسی می‌خواند، همان‌جا می‌فهمد، نه اینکه فهرستِ خالی ببیند و باور کند.»
+```
+
 ## 2026-12-31 · A page's answers, their new head (5a5d3d899): yes; 401 may join the list: no objection
 About: `304377125..5a5d3d899` address/answer.rs, server/addresses.rs, module_pages.rs, tests; read, not run
 
