@@ -2,6 +2,41 @@
 
 What the session F2 (second reader of the kernel, beside F) answered, newest first. An answer is a reading, not an approval of a merge by the founder. M = seen in the code or the page, J = judgement. F2 runs no tests.
 
+## 2026-12-31 · The named read, its new head: only the difference
+
+About: `claude/named-read-on-cut`, 71e18782b, against 09308ccef
+
+```text
+برای modular، 13 و 5
+
+حکم: بله، می‌تواند وارد شود. یک testِ کوچک کم است؛ بهتر است پیش از ورود بیاید.
+
+━━ سه تعمیر (M، از خواندن) ━━
+- فقط مقدارِ ساده: هست. testِ «nested» بدونِ آن سرخ می‌شود.
+- gives فقط یک بار: هست، شروع را متوقف می‌کند. a_part_gives_once.
+- share_readiness: دو گوینده، خودِ ماژول هم جزوشان، با یک جملهٔ روشن شروع را متوقف می‌کنند.
+  a_reader_lacks_what_its_one_source_lacks_and_two_stop_the_start.
+- پرسیدن از خود هم رد می‌شود، با test.
+- Request::read راهِ پرسیدن را می‌دهد؟ بله: registry.rs آن را روی هر address می‌گذارد و address.rs به
+  Read می‌دهد. صفحه‌ها از همین راه می‌روند، پس journeys_pages نگهبانش است.
+- خاموش با دست: مثلِ امروز، فقط برای کسی که reads دارد؛ testِ قدیمی دست نخورده است.
+
+━━ آنچه کم است ━━
+«وقتی قفل است جواب نمی‌گیرد» نگهبان ندارد. named_read.rs می‌گوید entitlement آن را نگه می‌دارد، ولی
+آنجا صفحه پیش از پرسیدن بسته می‌شود (module_pages.rs، shows). اگر کسی !locked() را در registry.rs
+بردارد، هیچ testی سرخ نمی‌شود. یک test در core: people قفل، desk با reads و asks، جواب None. کد درست
+است؛ merge را اگر صف منتظر است نگه نمی‌دارد، ولی همان روز بیاید.
+
+━━ برای 13، conflict با cd7650922 ━━
+address/mod.rs: شکلِ فایل از cd7650922؛ از این شاخه فقط نوعِ own که Hand است (هر دو struct، مقدارِ
+اولیهٔ (Vec::new(), None)، import) و خطِ read.hand.clone_from(&self.own).
+SDK_NAMES پس از هر دو ۱۱۳ است (۱۱۰ + Method و Takes + NamedRead)، WAYS_TO_REGISTER ۱۹، CRATES_TIED ۹. حلقه و LEAVES را join-counts از نو
+بشمارد.
+
+برای بنیان‌گذار: سه اصلاح انجام شده و خاموش کردنِ مجوزها با دست مثلِ امروز کار می‌کند. این تکه از نظرِ
+من آمادهٔ ورود است.
+```
+
 ## 2026-12-31 · For the line: the door asks, and a GET gives data
 
 About: `claude/door-asks`, 8169ed557 · `claude/tender-tesla-k25k7k-data`, cd7650922, only the difference to aacf69d6e
