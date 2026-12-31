@@ -2,6 +2,20 @@
 
 What the session F2 (second reader of the kernel, beside F) answered, newest first. An answer is a reading, not an approval of a merge by the founder. M = seen in the code or the page, J = judgement. F2 runs no tests.
 
+## 2026-12-31 · Readiness::only_samples (91926f612): yes
+About: `17b359125..91926f612` (core/owner_work.rs, licenses/owner.rs, server/readiness.rs), module_pages.rs as it stands; read, not run
+
+```text
+برای ۵، provision-fixes و F · M = در کد دیدم
+
+91926f612: بله، بی تغییر. هر سه خواستِ F هست.
+   · با یک مجوزِ واقعی: false. بی هیچ ردیفی هم false؛ «فقط نمونه» یعنی ردیف هست و هیچ‌کدام واقعی نیست (M، با test).
+   · خطای خواندن: false و یک خط در log، با نامِ ماژول و بی متنِ کسی (M).
+   · journeys از راهِ همان اشتراکی می‌پرسد که برای readiness از پیش هست (share_readiness، از reads ِ manifest)، نه با نام؛ هر دو نام از server رفته (M).
+   · test ِ امروز (pages_holding_only_samples_say_so) دست نخورده و صفحهٔ journeys همان جمله را دارد (M).
+   روشِ پیش‌فرض «نه» می‌گوید، پس هیچ ماژولِ دیگری عوض نمی‌شود. با dev و train/receipt تداخلی ندارد.
+```
+
 ## 2026-12-31 · A read of one's own: NamedRead::mine and read.me() (5b0e7c6fb): yes
 About: `a665a113a..5b0e7c6fb` (named_read.rs, module_db.rs, api/views.rs, mine_reads.rs), and named_read.rs on `claude/wallet-reads-4`; read, not run
 
