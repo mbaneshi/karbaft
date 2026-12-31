@@ -930,6 +930,9 @@ pub async fn status(pool: &SqlitePool) -> anyhow::Result<WalletStatus> {
 }
 
 /// Rials captured from the wallet at `since` or later.
+///
+/// In the kernel because outside it someone would know the money table's shape
+/// and give a wrong number when it changes.
 pub async fn captured_since(pool: &SqlitePool, since: DateTime<Utc>) -> sqlx::Result<i64> {
     sqlx::query_scalar(
         "SELECT COALESCE(SUM(amount_rial), 0) FROM ledger_entry \
