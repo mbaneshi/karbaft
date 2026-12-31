@@ -2,6 +2,40 @@
 
 What the session F2 (second reader of the kernel, beside F) answered, newest first. An answer is a reading, not an approval of a merge by the founder. M = seen in the code or the page, J = judgement. F2 runs no tests.
 
+## 2026-12-31 · A hook sets and cancels its module's jobs (67d111f08): yes; the change of shape with dev in it (e8f49ee8b): yes
+About: `318db8a5d..67d111f08` on `claude/hook-side`; `cb59aeede..e8f49ee8b` against git's own join with dev `c014ad5f6`; read, not run
+
+```text
+برای ۵، accounts و F
+
+━━ (۱) addresses.rs در دستهٔ ۳ ━━
+جواب داده شده: بله، ورودیِ پایین (dc5c30e7e). تا حالا هم روی train/3 عوض نشده.
+
+━━ (۲) قلاب و کارِ یک‌باره، 67d111f08: بله ━━
+- کار مالِ همان transaction ِ record است (M). قلاب که خطا بدهد، نه کار می‌ماند، نه ردیفِ کناری، نه record؛ آزمون هر سه را
+  می‌بیند. لغو هم همین‌طور: record ذخیره نشد، کار لغو نشده.
+- لغوِ کارِ ماژولِ دیگر: نمی‌شود (M). نامِ ماژول را kernel از خودِ نوعِ record می‌گذارد و قلاب جایی برای گفتنش ندارد؛ هر
+  جست‌وجو و کلیدِ تکراری با همان نام است. کلیدِ یکسان در دو ماژول دو کارِ جداست.
+- کاری که در حالِ اجراست لغو نمی‌شود و false می‌گیرد؛ مثلِ قبل.
+کوچک، نه شرط:
+- آزمون فقط یک ماژول دارد. یک خط: کارِ ماژولِ دیگر با همان کلید بعد از cancel_key هنوز pending باشد.
+- at هر نامِ فرمانی را می‌پذیرد، نه فقط مالِ همین ماژول؛ jobs::at از قبل همین است. «کارِ ماژولِ خودش» امروز یعنی نام و
+  کلید، نه فرمان. در توضیح گفته شود (J).
+- برای حذف قلابی نیست: record که حذف شد، یا با حسابِ مشتری رفت، کارش می‌ماند و سرِ وقت اجرا می‌شود. فرمانش باید با
+  «ردیف نیست» آرام تمام شود. یک جمله در توضیحِ at.
+پیوستن: با dev دو عدد (architecture.rs و LEAVES.md)؛ با train/3 هم leaves_map.rs که فقط چیدمان است، نسخهٔ train/3 بماند.
+
+━━ (۳) تغییرِ شکل، e8f49ee8b: بله، وارد شود ━━
+هر دو چیزی که پیش از ورود خواسته بودم آمده (M):
+- نوعِ بی تغییر دیگر هیچ کپی و مقایسهٔ اضافه‌ای ندارد، نه در ذخیره و نه در دفتر.
+- Find روی کلیدِ در حالِ تغییر رد می‌شود، قدیم و تازه، در شرط و ترتیب و شمارش؛ آزمون دارد.
+دو آزمونِ dev: بله، فقط برای ورودیِ تازهٔ ensure. هر دو در shape_stamp.rs‌اند و تنها records().iter() شده kinds(…)؛ هیچ
+انتظار، عدد یا زمانی عوض نشده. متنِ جدول و triggerها هم بایت به بایت همان است و هنوز در یک write ساخته می‌شوند.
+بقیهٔ پیوستن: در sdk.rs هر دو طرف درست مانده.
+مانده، پیش از نخستین نوعِ واقعی و نه پیش از ورود: سنجشِ همهٔ ردیف‌ها، خواننده‌های کنارِ در، و قفلِ دو نسخه پشتِ سرِ هم
+(ورودیِ cb59aeede). با dev فقط عددِ حلقه.
+```
+
 ## 2026-12-31 · What a signed-in customer is given is kept by nobody (addresses.rs in ddcfa82cf): yes, right and complete
 About: `crates/server/src/addresses.rs` in `9000bce6c`, `7dc7eba73` and their join `ddcfa82cf` on `train/3`; read, not run
 
