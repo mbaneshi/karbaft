@@ -686,7 +686,7 @@ impl ModuleRegistry {
     }
 
     /// The host's own parts, then the modules.
-    fn parts(&self) -> std::slice::Iter<'_, ModuleInfo> {
+    pub(crate) fn parts(&self) -> std::slice::Iter<'_, ModuleInfo> {
         self.inner.modules.iter()
     }
 

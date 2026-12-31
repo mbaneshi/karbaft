@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/svelte';
+import { fireEvent, render, screen } from '@testing-library/svelte';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('$app/navigation', () => ({ goto: vi.fn() }));
@@ -85,12 +85,14 @@ describe('an empty list that may only be read', () => {
 		expect(screen.queryByText(SHOP.emptyText)).toBeNull();
 		expect(screen.queryByRole('region', { name: GUIDE_UI.what })).toBeNull();
 		expect(screen.queryByRole('button', { name: GUIDE_UI.what })).toBeNull();
+		expect(screen.queryByRole('button', { name: GUIDE_UI.what })).toBeNull();
 	});
 
 	it('still explains itself where it may be written', async () => {
 		vi.mocked(entities.listEntities).mockResolvedValue({ items: [], next: null });
 		render(Products);
 		await screen.findByText(SHOP.emptyText);
+		await fireEvent.click(await screen.findByRole('button', { name: GUIDE_UI.what }));
 		expect(screen.getByRole('region', { name: GUIDE_UI.what })).toBeInTheDocument();
 	});
 });

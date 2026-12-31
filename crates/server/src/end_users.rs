@@ -190,8 +190,16 @@ pub async fn erase_account(
         return Ok(false);
     }
     delete_files(state, subject_id, by, cause).await?;
-    let erased =
-        end_user::erase(&state.pool, subject_id, by, now, cause, "end_user.erased").await?;
+    let erased = end_user::erase(
+        &state.pool,
+        &state.modules.customer_entities(),
+        subject_id,
+        by,
+        now,
+        cause,
+        "end_user.erased",
+    )
+    .await?;
     // An upload may have finished since the first pass.
     if let Err(e) = delete_files(state, subject_id, by, cause).await {
         tracing::warn!(error = %e, "files of an erased account remain");
@@ -785,7 +793,8 @@ async fn export(State(state): State<AppState>, MaybeSubject(who): MaybeSubject) 
     let Some(subject) = who else {
         return see_other("/u/sign-in");
     };
-    match end_user::export(&state.pool, &subject, state.clock.now()).await {
+    let records = state.modules.customer_entities();
+    match end_user::export(&state.pool, &records, &subject, state.clock.now()).await {
         Ok(Some(data)) => (
             [
                 (

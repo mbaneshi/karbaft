@@ -2032,3 +2032,45 @@ async fn a_customers_right_given_to_any_visitor_stops_the_start() {
     let said = format!("{:#}", built.err().expect("the start is refused"));
     assert!(said.contains("/v1/theirs and /v1/open share"), "{said}");
 }
+
+/// A customer's address that names a right every visitor is given.
+struct Named(&'static str);
+
+#[async_trait]
+impl Address for Named {
+    fn path(&self) -> &'static str {
+        "/v1/given"
+    }
+    fn who(&self) -> Who {
+        Who::Member(self.0)
+    }
+    async fn answer(&self, _: karb_core::sdk::Request) -> Result<Answer, Refuse> {
+        Err(Refuse::NotFound)
+    }
+}
+
+struct Naming(&'static str);
+
+impl Module for Naming {
+    fn manifest(&self) -> &'static str {
+        "id = \"given\"\nversion = \"0.1.0\"\nlabel = \"x\"\nkernel = \">=0.1\"\n"
+    }
+    fn register(&self, m: &mut ModuleBuilder) {
+        m.address(Named(self.0));
+    }
+}
+
+#[tokio::test]
+async fn a_customers_address_may_not_name_a_visitors_own_right() {
+    for (right, why) in [
+        ("lead:intake", "is an intake right"),
+        ("appointment:visit", "is a visitor's"),
+    ] {
+        let dir = tempfile::tempdir().unwrap();
+        let mut all = modules();
+        all.push(Box::new(Naming(right)));
+        let built = build_app_with(Config::minimal(dir.path()), all, Default::default()).await;
+        let said = format!("{:#}", built.err().expect("the start is refused"));
+        assert!(said.contains(why), "{said}");
+    }
+}

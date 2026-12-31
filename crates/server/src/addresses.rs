@@ -94,6 +94,10 @@ fn rights_apart(all: &[(&str, &Declared)]) -> anyhow::Result<()> {
             !right.ends_with(":intake"),
             "the address {path} is for customers: its right {right} is an intake right"
         );
+        anyhow::ensure!(
+            right != crate::booking::VISIT,
+            "the address {path} is for customers: its right {right} is a visitor's"
+        );
         if let Some((_, open)) = all.iter().find(|(_, a)| a.who == Who::Visitor(right)) {
             let open = open.path;
             anyhow::bail!(

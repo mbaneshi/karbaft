@@ -74,6 +74,7 @@ impl TestSite {
             bus.clone(),
         )
         .await?;
+        registry.check_customers()?;
         // `subscription.scan`, as the server registers it.
         crate::subscription::Subscriptions::new(pool.clone(), registry.subscriptions())?
             .register_commands(&mut commands);
