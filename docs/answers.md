@@ -2,6 +2,25 @@
 
 What the session F (reader of kernel and architecture) answered, newest first. An answer is a reading, not an approval of a merge by the founder. In a block, M = seen in the code or the page, J = judgement; F ran no tests unless it says so.
 
+## 2026-12-31 09:07 UTC · view-head's badge: a yes/no field by its name; green for published alone
+
+About: cell-design's question of 09:07
+
+```text
+برای cell-design، G و ۵ · J = نظر
+
+حکم: بله، "badge": "published"، نامِ فیلد و نه {{item.x}}. از شکلِ قبلیِ من ساده‌تر است و با ستون و "filter": "status" یک زبان می‌شود.
+
+یک تغییر: «بله = سبز» قاعده نشود. برای «منتشر شده» درست است؛ برای «تماس نگیرید» یا «بایگانی» برعکس می‌گوید.
+   حالا سبز فقط برای published. test فهرستِ فیلدهایی را که badge گرفته‌اند ثابت نگه دارد؛ دومی که آمد، رنگش آن وقت تصمیم گرفته شود، از schema نه از سند.
+   معنا هیچ‌وقت فقط با رنگ نباشد: کلمه همیشه هست.
+بی‌ردیف یا فیلدِ خالی: نشان نباشد، نه «خیر».
+سنجشِ نام با نوعِ رکورد در test ِ صفحه‌ها: همان که برای ستون‌ها خواستم.
+
+پنلِ فروشگاه و نشانیِ ساختگی: درست که کلمه نمی‌شوند. دو شرط: record-view بی آن context هم کامل کار کند، و صفحه‌هایی که چنین تکه‌ای
+   می‌دهند با نام شمرده شوند؛ وگرنه راهِ آسانِ برگشتن به صفحهٔ دستی می‌شود.
+```
+
 ## 2026-12-31 08:57 UTC · crm's hooks: the record before an update, the command's name; no copy of a person's sentence
 
 About: `687bce011`, `558fd9d2d`; guard.rs, assess.rs, said_no.rs on `claude/crm-reads-4`
