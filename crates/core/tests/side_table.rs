@@ -625,3 +625,12 @@ async fn an_ordinary_table_beside_an_unlogged_one_asks_for_an_event() {
     let mut read = db.read().await.unwrap();
     assert_eq!(read.row(&quiet(), "x").await.unwrap(), None);
 }
+
+#[tokio::test]
+async fn a_table_declared_twice_stops_the_boot() {
+    let refused = build(plain()).await.err().expect("no start");
+    assert!(
+        format!("{refused:#}").contains("declared twice"),
+        "{refused:#}"
+    );
+}

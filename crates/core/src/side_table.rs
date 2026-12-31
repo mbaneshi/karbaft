@@ -457,6 +457,15 @@ impl SideTable {
     }
 }
 
+/// A table is declared once: a call finds its declaration by name.
+pub(crate) fn each_once(setup: &[Setup]) -> anyhow::Result<&[Setup]> {
+    let mut names: Vec<&str> = tables(setup).iter().map(|t| t.name).collect();
+    names.sort_unstable();
+    let twice = names.windows(2).find(|n| n[0] == n[1]);
+    ensure!(twice.is_none(), "side table {:?} is declared twice", twice);
+    Ok(setup)
+}
+
 /// The side tables `setup` declares.
 pub(crate) fn tables(setup: &[Setup]) -> Vec<SideTable> {
     let table = |s: &Setup| match s {

@@ -1246,12 +1246,16 @@ const UNLOGGED_TABLES: &str = "";
 
 #[test]
 fn every_unlogged_table_is_listed_with_its_reason() {
-    let mut dirs = module_dirs();
-    dirs.push(root().join("crates/server"));
     let mut found = Vec::new();
-    for file in dirs.iter().flat_map(|d| src_files(d)) {
-        let code = read(&file);
-        for (at, _) in code.match_indices(".unlogged(") {
+    // The method itself is declared there; everywhere else a call is a table.
+    let own = |f: &PathBuf| f.ends_with("core/src/side_table.rs");
+    for file in all_source_files().iter().filter(|f| !own(f)) {
+        let code = lex(&read(file), true);
+        for (at, _) in code.match_indices("unlogged(") {
+            // A name that only ends in it is another function.
+            if code[..at].ends_with(|c: char| c.is_alphanumeric() || c == '_') {
+                continue;
+            }
             let table = code[..at].rsplit("SideTable::new(").next().unwrap();
             let table = table.split(')').next().unwrap().trim_matches('"');
             let why = quoted(&code[at..]).first().cloned().unwrap_or_default();
