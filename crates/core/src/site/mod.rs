@@ -2,19 +2,14 @@
 //! A kernel module (compile-time like any other) the public renderer reads.
 
 pub mod action;
-pub mod blocks;
 pub mod change;
 pub mod chrome;
-pub mod composition;
-pub mod expand;
-pub mod layout;
 pub mod library;
-pub mod node;
 pub mod page;
 pub mod post;
 mod reads;
 pub mod source;
-pub mod translatable;
+pub use karb_tree::{blocks, composition, expand, layout, node, translatable};
 
 pub use karb_theme::settings as theme;
 
