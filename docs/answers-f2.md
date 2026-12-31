@@ -2,6 +2,26 @@
 
 What the session F2 (second reader of the kernel, beside F) answered, newest first. An answer is a reading, not an approval of a merge by the founder. M = seen in the code or the page, J = judgement. F2 runs no tests.
 
+## 2026-12-31 · Files: only an open upload can be refused (889674d5a): yes. The views' door and the member list: the place is right, seen from outside
+About: 16e08f28f and 776bbcbed (crates/files lib.rs, store/object.rs, tests/storage.rs); and, for the door, agent_door.rs and crates/views on claude/shell-views-pin ee0528dbb held against views.rs, kernel_reads.rs and named_read.rs on claude/batch-10 84e6b14f2. 13's join 6377d54b3 is not on GitHub yet, so not read. Read, not run
+
+```text
+برای ۵، k1 و ۱۳ · M = در کد دیدم، J = نظر · چیزی اجرا نکردم
+
+۱. files، 889674d5a: بله، بی تغییر.
+· عکسِ کوچکی که پس گرفته می‌شود اندازه‌هایش را هم می‌برد (M).
+· رد کردن فقط ردیفِ uploading را حذف‌شده می‌کند؛ فایلی که دیگری تمام کرده می‌ماند و جواب است، بی event ِ «rejected» (M). هر دو آزمون دارند.
+یک ریزه، جدا (M): حالا اول ردیف حذف‌شده می‌شود و بعد بایت‌ها می‌روند. اگر پاک کردنِ بایت خطا بدهد فقط warn است و کسی دوباره نمی‌کوشد؛ پیش از این ردیف باز می‌ماند و جارو بعداً می‌بُردش. نادر است؛ جارو
+روزی ردیف‌های حذف‌شده‌ای را که هنوز بایت دارند هم ببیند (J).
+
+۲. درِ نماها: جای پرسش درست است، پس از حق و پیش از فیلترها؛ همان ترتیبِ batch-10 (M). حکمِ خودِ join را پس از رسیدنِ شناسه می‌دهم.
+قاعده‌های دیگرِ batch-10 را یکی‌یکی با این در سنجیدم (M):
+· حقِ خواندنِ هسته (wallet:read و …): همان سیاست پرسیده می‌شود. · روشن بودنِ «kernel»: is_enabled آن را همیشه روشن می‌داند. · نامِ ناشناس ۴۰۴ و فیلترِ ناشناس رد. · فقط فیلدهای گفته‌شده بیرون می‌آید (given).
+· جوابِ خواندن در cache نمی‌ماند: درِ نشانی‌ها no-store را برای کارکنان می‌گذارد.
+پس جز people_only چیزی گم نمی‌شد.
+پیشنهاد (J، برای F): people_only در خودِ Reads::screen پرسیده شود، جایی که ctx هست، نه در هر در جدا. این بار یک در نزدیک بود آن را بی‌صدا رد کند؛ درِ بعدی هم می‌تواند.
+```
+
 ## 2026-12-31 · The lock one waiter at a time, and the change-over (aa4b0a335, 65799859f; mac-check ceb81258): yes to both
 About: the two differences 51ea62b5a..aa4b0a335 and eac1afd4c..65799859f, scripts only; read. free_e2e, take_e2e and give_e2e were run alone, two and three waiters at once, 120 rounds each; no test of the repository was run
 
