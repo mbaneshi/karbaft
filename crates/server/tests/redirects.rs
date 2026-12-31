@@ -451,7 +451,7 @@ async fn a_modules_missing_page_asks_the_list_on_and_off() {
 #[tokio::test]
 async fn a_visitors_own_address_never_asks_the_list() {
     let (app, cookie, _dir) = site().await;
-    for from in ["/b/*", "/orders/*", "/proposal/*", "/v1/*"] {
+    for from in ["/b/*", "/orders/*", "/proposal/*", "/v1/*", "/products/*"] {
         assert!(
             rule(&app, &cookie, from, "/blog/new", "moved")
                 .await
@@ -474,5 +474,14 @@ async fn a_visitors_own_address_never_asks_the_list() {
     for uri in own {
         let (status, location, _) = get(&app, "GET", uri).await;
         assert_eq!((status, location), (StatusCode::NOT_FOUND, None), "{uri}");
+    }
+    // A send is never led elsewhere: its body would be lost.
+    if cfg!(feature = "shop") {
+        switch(&app, &cookie, "shop", false).await;
+        let send = Request::post("/products/gone")
+            .header(header::CONTENT_TYPE, "application/x-www-form-urlencoded")
+            .body(Body::from("name=x"));
+        let res = app.clone().oneshot(send.unwrap()).await.unwrap();
+        assert_eq!(res.status(), StatusCode::NOT_FOUND);
     }
 }

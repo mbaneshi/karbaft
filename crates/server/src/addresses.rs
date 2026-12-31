@@ -104,12 +104,14 @@ pub fn mount(state: &AppState, mut app: Router<AppState>) -> anyhow::Result<Rout
 
 /// Whether a "not found" of this address asks the owner's list of old addresses
 /// first, the module on or off: a deleted row and a module that is gone are the
-/// same to a visitor. Only what anyone reads: never the API, nor an address
+/// same to a visitor. Only what anyone reads (a GET, a HEAD with it: a send
+/// answered 301 would lose its body): never the API, nor an address
 /// that is one visitor's own (a token, a cart, a step of something begun).
 pub(crate) fn may_be_old(at: &Declared) -> bool {
     let own = at.private || at.begun || at.path.contains("{token}");
     let own = own || karb_visits::analytics::is_private(at.path);
-    at.who == Who::Anyone && !is_api(at.path) && !own
+    let reads = at.method == karb_core::address::Method::Get;
+    reads && at.who == Who::Anyone && !is_api(at.path) && !own
 }
 
 /// A customer's right opens a door to customers alone: a command that accepts
