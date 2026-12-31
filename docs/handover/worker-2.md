@@ -2,6 +2,12 @@
 
 Newest first. Read by session 5. Its place is `claude/door-asks`; it stands here until the window (`claude/door-asks-window`) has been taken in there without a merge commit.
 
+## 31 December 2026, 05:10 UTC
+
+**browser-site stood, it runs since 05:07:33.** `mac-check` waited for `e2e.lock`, left at 01:21 by the browser run that the queue stopped then; the folder was empty, no browser, no container, no other check. Only that lock was removed. It cost the piece some 14 minutes, and the browser-site of ecb8cdad3 at 03:25 stood for the same reason until its head was replaced.
+
+For CI throughput, the root: in `mac-check`, `site_suite` makes the lock and takes it away itself, but never adds it to `locks`, which the dashboard suite does; so a stop leaves it. My loop now removes an empty left lock before each piece when no `mac-check` runs (from its next start on).
+
 ## 31 December 2026, 05:00 UTC
 
 Handover: for session 15, **the shop's three forms, 175ca0c2d against dev f47975323**. NO VERDICT: nothing has been compared yet. What stands:
