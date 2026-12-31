@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/svelte';
+import { render, waitFor } from '@testing-library/svelte';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('$app/navigation', () => ({ goto: vi.fn() }));
@@ -15,7 +15,8 @@ describe.each([
 	it('has exactly one', async () => {
 		if (tree) localStorage.setItem('karb.screens.tree', '1');
 		render(Page);
-		await screen.findByRole('heading', { level: 1 });
+		// The body first: the head may be drawn before the piece has arrived.
+		await waitFor(() => expect(document.querySelector('input[type=file]')).not.toBeNull());
 		expect(document.querySelectorAll('h1')).toHaveLength(1);
 		expect(document.querySelector('.page-header .actions')).toBeNull();
 	});

@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 vi.mock('$app/navigation', () => ({ goto: vi.fn() }));
 vi.mock('$lib/api/entities', async (orig) => ({ ...(await orig<object>()), listEntities: async () => ({ items: [], next: null }) }));
 
+import { CHARGES } from '../messages';
 import Page from './+page.svelte';
 
 describe.each([
@@ -15,7 +16,8 @@ describe.each([
 	it('has exactly one', async () => {
 		if (tree) localStorage.setItem('karb.screens.tree', '1');
 		render(Page);
-		await screen.findByRole('heading', { level: 1 });
+		// The body first: the head may be drawn before the piece has arrived.
+		await screen.findByText(CHARGES.noBuilding);
 		expect(document.querySelectorAll('h1')).toHaveLength(1);
 		expect(document.querySelector('.page-header .actions')).toBeNull();
 	});
