@@ -80,6 +80,7 @@ pub use karb_base::text;
 pub mod translation;
 pub(crate) use karb_tree::translation_text;
 pub mod types;
+pub(crate) mod user_code;
 pub(crate) use karb_base::validate;
 pub use karb_tree::view;
 pub mod wallet;

@@ -200,9 +200,6 @@ async fn change_password(
         .passwords
         .change_password(&state.pool, &user.sub, &body.current, &body.new, &token)
         .await?;
-    phone_signin::end_codes(&state.pool, &user.sub)
-        .await
-        .map_err(|e| Problem::internal(&e))?;
     Ok(StatusCode::NO_CONTENT.into_response())
 }
 
@@ -214,9 +211,6 @@ async fn revoke_sessions(
 ) -> Result<Json<serde_json::Value>, Problem> {
     let token = token_from(&headers).ok_or_else(Problem::unauthorized)?;
     let revoked = auth::revoke_other_sessions(&state.pool, &user.sub, &token)
-        .await
-        .map_err(|e| Problem::internal(&e))?;
-    phone_signin::end_codes(&state.pool, &user.sub)
         .await
         .map_err(|e| Problem::internal(&e))?;
     Ok(Json(serde_json::json!({ "revoked": revoked })))

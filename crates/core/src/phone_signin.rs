@@ -100,7 +100,7 @@ pub async fn set_phone(pool: &SqlitePool, username: &str, raw: &str) -> anyhow::
     store_phone(&mut tx, &id, &phone)
         .await?
         .map_err(|_| anyhow!("another user has this phone"))?;
-    drop_codes(&mut tx, &id).await?;
+    crate::user_code::drop_codes(&mut tx, &id).await?;
     let sys = Actor::system();
     event(
         &mut tx,
@@ -114,20 +114,6 @@ pub async fn set_phone(pool: &SqlitePool, username: &str, raw: &str) -> anyhow::
     .await?;
     tx.commit().await?;
     Ok(())
-}
-
-/// Ends every live code of `user_id`, for signing in and for verifying.
-async fn drop_codes(tx: &mut SqliteConnection, user_id: &str) -> anyhow::Result<()> {
-    sqlx::query("DELETE FROM user_code WHERE user_id = ?")
-        .bind(user_id)
-        .execute(tx)
-        .await?;
-    Ok(())
-}
-
-/// [`drop_codes`] for a new password or a sign-out elsewhere.
-pub async fn end_codes(pool: &SqlitePool, user_id: &str) -> anyhow::Result<()> {
-    drop_codes(&mut *pool.acquire().await?, user_id).await
 }
 
 /// Sets the phone unless another user has it (inner `Err`).
@@ -432,7 +418,6 @@ pub async fn confirm_verify(
     store_phone(&mut tx, user_id, &phone).await??;
     if old.as_deref() != Some(phone.as_str()) {
         crate::auth::sign_out_elsewhere(&mut tx, user_id, change.keep_token).await?;
-        drop_codes(&mut tx, user_id).await?;
         if let Some(old) = old {
             let ctx = at(user(user_id), now);
             crate::outbox::enqueue(&mut tx, &ctx, "sms", &old, change.notice).await?;

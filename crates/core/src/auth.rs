@@ -387,7 +387,7 @@ pub async fn revoke_other_sessions(
     Ok(ended)
 }
 
-/// Ends every session of `user_id` except `keep_token`, and every chat link.
+/// Ends `user_id`'s sessions except `keep_token`'s, chat links and codes.
 pub(crate) async fn sign_out_elsewhere(
     tx: &mut sqlx::SqliteConnection,
     user_id: &str,
@@ -400,6 +400,7 @@ pub(crate) async fn sign_out_elsewhere(
         .await?
         .rows_affected();
     crate::bot_link::revoke_all_in(tx, user_id).await?;
+    crate::user_code::drop_codes(tx, user_id).await?;
     Ok(ended)
 }
 
