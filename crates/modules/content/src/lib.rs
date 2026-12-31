@@ -14,8 +14,8 @@
 
 use karb_core::sdk::sqlx::{self, SqliteConnection};
 use karb_core::sdk::{
-    Audit, Autonomy, Command, CommandError, Ctx, Db, Entity, FieldErrors, Module, ModuleBuilder,
-    SubscriptionDecl, Value, async_trait, json,
+    Audit, Autonomy, Command, CommandError, Ctx, Db, Effect, Entity, FieldErrors, Module,
+    ModuleBuilder, OnceBy, SubscriptionDecl, Value, async_trait, json,
 };
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -295,6 +295,9 @@ impl Command for SendPost {
     const DESCRIPTION: &'static str = "Send a published post to the business's Bale channel, as text. It cannot be taken back. A post goes to a channel once; after an unclear end, only with `again`.";
     const PERMISSION: &'static str = "content:publish";
     const AUTONOMY: Autonomy = Autonomy::Ask;
+    const EFFECT: Option<Effect> = Some(Effect::Outward(OnceBy::State(
+        "one row a post for the channel; its state is read inside the write",
+    )));
     type Input = SendInput;
     type Output = Value;
 
