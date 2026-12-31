@@ -171,7 +171,7 @@ fn page_route(
                 }
             };
             // A step of a visitor's own business is no visit to a page.
-            match begun(&a) {
+            match a.begun {
                 true => res,
                 false => counted(&state, &visit, res),
             }
@@ -429,13 +429,6 @@ async fn view(
     }
 }
 
-/// Whether a page is a step of something its visitor has begun, a booking: its
-/// address opens it, or its form runs a command. It is no visit to a page of
-/// the site, and no way in that waits for the owner.
-fn begun(at: &Declared) -> bool {
-    at.runs.is_some() || at.path.contains("{booking}")
-}
-
 /// What the page has to draw and whether its module is off, or the answer
 /// where it draws nothing.
 async fn asked(
@@ -449,10 +442,10 @@ async fn asked(
     // only when its loader says so (`readable_while_off`): a buyer's open
     // order. Its forms stay refused (`submit`), so the template hides them.
     let off = !state.modules.shows(module);
-    if off && !at.path.contains("{token}") && !begun(at) {
+    if off && !at.path.contains("{token}") && !at.begun {
         return Err(not_found(state).await);
     }
-    if !begun(at) && crate::readiness::waiting(state, module).await {
+    if !at.begun && crate::readiness::waiting(state, module).await {
         let samples = crate::readiness::only_samples(state, module).await;
         return Err(not_open(state, lane, samples).await);
     }
@@ -471,7 +464,7 @@ async fn asked(
                 false => Ok((drawing, off)),
             }
         }
-        Ok(Loaded::SeeOther(_) | Loaded::Full(_)) if off && !begun(at) => {
+        Ok(Loaded::SeeOther(_) | Loaded::Full(_)) if off && !at.begun => {
             Err(not_found(state).await)
         }
         Ok(Loaded::Full(wait)) => {

@@ -81,6 +81,9 @@ impl Address for Outcome {
     fn private(&self) -> bool {
         true
     }
+    fn begun(&self) -> bool {
+        true
+    }
     async fn answer(&self, req: Request) -> Result<Answer, Refuse> {
         let (slug, block, id) = (
             req.param("slug"),

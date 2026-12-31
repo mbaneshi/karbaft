@@ -75,6 +75,12 @@ pub trait Address: Send + Sync + 'static {
     fn runs(&self) -> Option<&'static str> {
         None
     }
+    /// Whether the page is a step of something its visitor has begun, as one
+    /// whose form runs a command is. It stays open while its module is off,
+    /// does not wait for the owner to fill the module, and is no visit.
+    fn begun(&self) -> bool {
+        self.runs().is_some()
+    }
     /// Before the intake of the page's form: writes into what was sent,
     /// intake fields only. `path` is the page's address, without a language
     /// before it; `key` is made from all that was sent, so the same words
@@ -100,6 +106,7 @@ pub struct Declared {
     pub leaves_site: bool,
     pub page: Option<PublicPage>,
     pub runs: Option<&'static str>,
+    pub begun: bool,
     writes_on_get: &'static [&'static str],
     address: Arc<dyn Address>,
     /// Its module's record types, for [`Request::read`].
@@ -120,6 +127,7 @@ impl Declared {
             leaves_site: address.leaves_site(),
             page: address.page().copied(),
             runs: address.runs(),
+            begun: address.begun(),
             writes_on_get: address.writes_on_get(),
             address,
             own: Hand::default(),
