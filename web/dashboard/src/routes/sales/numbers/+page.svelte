@@ -14,7 +14,7 @@
 	import { CRM } from '../../crm/messages';
 	import { DAYS, WEEKS } from './logic';
 	import type { ActivityNumbers, DealNumbers } from './reads';
-	import { toman } from '../money';
+	import { amount } from '../money';
 
 	/**
 	 * The sales numbers (#377): read-only counts the CRM makes on the server, in
@@ -104,7 +104,7 @@
 		<h2 id="sales-commercial">{SALES.commercialTitle}</h2>
 		<dl class="tiles" data-testid="commercial">
 			<div data-tile="paying"><dt>{SALES.cPaying}</dt><dd>{SALES.tileWonOf(sum.paying, sum.goal)}</dd></div>
-			<div data-tile="collected"><dt>{SALES.collected}</dt><dd>{toman(sum.collected_rial)}</dd></div>
+			<div data-tile="collected"><dt>{SALES.collected}</dt><dd>{amount(sum.collected_rial)}</dd></div>
 			<div data-tile="unverified"><dt>{SALES.paymentUnverified}</dt><dd>{n(sum.unverified)}</dd></div>
 			<div data-tile="qualified"><dt>{SALES.cQualified}</dt><dd>{n(sum.qualified)}</dd></div>
 			<div data-tile="conversations"><dt>{SALES.cConversations}</dt><dd>{known(act ? sum.conversations : null)}</dd></div>
@@ -176,7 +176,7 @@
 	<dl class="tiles" data-testid="tiles">
 		{#if sum}
 			<div data-tile="won"><dt>{SALES.tileWon}</dt><dd>{n(sum.won)}</dd></div>
-			<div data-tile="won-value"><dt>{SALES.tileWonValue}</dt><dd>{toman(sum.won_value_rial)}</dd></div>
+			<div data-tile="won-value"><dt>{SALES.tileWonValue}</dt><dd>{amount(sum.won_value_rial)}</dd></div>
 			<div data-tile="open"><dt>{SALES.tileOpen}</dt><dd>{n(sum.open)}</dd></div>
 			<div data-tile="demo"><dt>{SALES.tileDemo}</dt><dd>{n(sum.with_demo)}</dd></div>
 			<div data-tile="lost"><dt>{SALES.tileLost}</dt><dd>{n(sum.lost)}</dd></div>

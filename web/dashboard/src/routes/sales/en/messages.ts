@@ -84,7 +84,6 @@ export const SALES = {
 	stale: 'No movement',
 	noContact: 'Do not contact',
 	none: '—',
-	toman: (n: string) => `${n} toman`,
 	colOwner: 'Owner and next action',
 	why: 'Why, and what next',
 	foundOn: 'Found',

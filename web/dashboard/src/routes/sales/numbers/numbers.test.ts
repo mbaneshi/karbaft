@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from '@testing-library/svelte';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('$app/navigation', () => ({ goto: vi.fn() }));
@@ -17,6 +17,9 @@ import * as mods from '$lib/api/modules';
 import * as reads from '$lib/api/reads';
 import { Problem } from '$lib/api';
 import { answer, served } from './answer';
+import { MONEY } from '$lib/messages/money';
+import { showAmount } from '$lib/money';
+import { session } from '$lib/session.svelte';
 import { SALES } from '../messages';
 import type { EntityRow, ModuleInfo } from '$lib/types';
 import { DAYS, GOAL_WON, WEEKS, addDays, atStage, bySource, commercial, conversions, daily, lastDays, totals, weekStart, weekly } from './logic';
@@ -224,10 +227,25 @@ describe('conversion and sources', () => {
 });
 
 describe('sales numbers screen', () => {
+	/** As the page's text is compared: every space alike. */
+	const plain = (s: string) => s.replace(/\s+/g, ' ').trim();
 	beforeEach(() => {
+		session.currency = 'IRR';
 		vi.clearAllMocks();
 		vi.useFakeTimers({ toFake: ['Date'] });
 		vi.setSystemTime(NOW);
+	});
+
+	it.each(['EUR', 'IRR'])("writes what was won and collected in the site's currency (%s), and as unknown until it is known", async (currency) => {
+		setup();
+		session.currency = '';
+		render(Numbers);
+		const won = tile(await screen.findByTestId('tiles'), 'won-value');
+		const collected = tile(screen.getByTestId('commercial'), 'collected');
+		for (const t of [won, collected]) expect(t).toHaveTextContent(MONEY.unknown);
+		session.currency = currency;
+		await waitFor(() => expect(won).toHaveTextContent(plain(showAmount(150_000_000, currency))));
+		expect(collected).toHaveTextContent(plain(showAmount(20_000_000, currency)));
 	});
 
 	it('shows the headline numbers, the days and the weeks', async () => {

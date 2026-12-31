@@ -83,7 +83,6 @@ export const SALES = {
 	stale: 'Sem movimento',
 	noContact: 'Não contactar',
 	none: '—',
-	toman: (n: string) => `${n}`,
 	colOwner: 'Responsável e próxima ação',
 	why: 'Porquê e o que fazer a seguir',
 	foundOn: 'Encontrada',
