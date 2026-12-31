@@ -154,7 +154,12 @@ applyLocale();
 				{@render children()}
 			{/if}
 		</AppShell>
-		<SignInAgain />
+		<SignInAgain
+			onperms={(perms) => {
+				session.perms = perms;
+				ctx = { ...ctx, perms };
+			}}
+		/>
 	{/if}
 </BitsConfig>
 

@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { tick } from 'svelte';
+	import { base } from '$app/paths';
 	import { onSignedOut } from '$lib/api/core';
 	import { me } from '$lib/api/auth';
 	import { LOGIN } from '$lib/messages/login';
@@ -6,27 +8,89 @@
 	import Button from './Button.svelte';
 	import Dialog from './Dialog.svelte';
 	import SignInForm from './SignInForm.svelte';
+	import { toasts } from './toast.svelte';
+
+	/** The same person may hold other rights now: put in place without drawing the page again. */
+	let { onperms }: { onperms: (perms: string[]) => void } = $props();
+
+	/** After «later» only a person opens it again, never something that runs by itself. */
+	let put_off = false;
+	/** Where the person was, to take them back there. */
+	let pressed: HTMLElement | null = null;
+
+	/** Another person's: what the first one typed is never sent as theirs, so to the first page. */
+	function leave() {
+		sessionStorage.setItem(OTHER_ACCOUNT, '1');
+		location.assign(`${base}/`);
+	}
+
+	/** True when it is still the person the page was drawn for. */
+	async function same() {
+		const who = await me();
+		if (who.sub !== signInAgain.sub) {
+			leave();
+			return false;
+		}
+		onperms(who.perms);
+		return true;
+	}
+
+	async function open() {
+		if (put_off || signInAgain.open) return;
+		signInAgain.open = true;
+		await tick();
+		setTimeout(() => document.querySelector<HTMLElement>('#again-phone, #again-username')?.focus(), 50);
+	}
+
+	function back(tries = 40) {
+		if (!pressed?.isConnected) return;
+		// The button that saves is off while its save runs.
+		if ((pressed as HTMLButtonElement).disabled && tries > 0) setTimeout(() => back(tries - 1), 50);
+		else pressed.focus();
+	}
+
+	async function signedIn() {
+		if (!(await same())) return;
+		signInAgain.open = false;
+		toasts.show(LOGIN.againDone, 'success');
+		setTimeout(back, 50);
+	}
 
 	// Two writes that fail together open one window: it is a single switch.
 	$effect(() => {
-		onSignedOut(() => (signInAgain.open = true));
-		return () => onSignedOut(undefined);
+		onSignedOut(() => void open());
+		const press = (e: Event) => {
+			const button = (e.target as Element).closest?.<HTMLElement>('button');
+			if (button && !signInAgain.open) pressed = button;
+			put_off &&= signInAgain.open;
+		};
+		// Another person may have signed in in a second tab: no 401 ever says so.
+		const returned = () => {
+			if (document.visibilityState === 'visible' && signInAgain.sub && !signInAgain.open) same().catch(() => {});
+		};
+		document.addEventListener('pointerdown', press, true);
+		document.addEventListener('keydown', press, true);
+		document.addEventListener('visibilitychange', returned);
+		window.addEventListener('focus', returned);
+		return () => {
+			onSignedOut(undefined);
+			document.removeEventListener('pointerdown', press, true);
+			document.removeEventListener('keydown', press, true);
+			document.removeEventListener('visibilitychange', returned);
+			window.removeEventListener('focus', returned);
+		};
 	});
 
-	async function signedIn() {
-		const who = await me();
-		if (who.sub === signInAgain.sub) signInAgain.open = false;
-		else {
-			// Another person's: what the first one typed is never sent as theirs.
-			sessionStorage.setItem(OTHER_ACCOUNT, '1');
-			location.reload();
-		}
+	function later() {
+		put_off = true;
+		signInAgain.open = false;
 	}
 </script>
 
-<Dialog bind:open={signInAgain.open} title={LOGIN.againTitle} description={LOGIN.againText}>
+<!-- Escape and the cross are «later» too. -->
+<Dialog bind:open={() => signInAgain.open, (v) => (v ? (signInAgain.open = v) : later())} title={LOGIN.againTitle} description={LOGIN.againText}>
 	<SignInForm idPrefix="again-" onsignedin={signedIn} />
 	{#snippet actions()}
-		<Button variant="quiet" onclick={() => (signInAgain.open = false)}>{LOGIN.later}</Button>
+		<Button variant="quiet" onclick={later}>{LOGIN.later}</Button>
 	{/snippet}
 </Dialog>
