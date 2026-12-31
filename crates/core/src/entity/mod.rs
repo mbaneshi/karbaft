@@ -282,6 +282,7 @@ impl EntityDef {
             name: &self.type_,
             table: &self.table,
             schema: &self.schema,
+            owner: self.customer.map(|Customer::GoesWith { field, .. }| field),
         }
     }
 

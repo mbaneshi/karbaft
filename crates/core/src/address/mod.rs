@@ -233,6 +233,7 @@ impl Request {
     pub async fn read(&self) -> Result<Read, CommandError> {
         let mut read = Read::begin(&self.reads).await?;
         read.hand.clone_from(&self.own);
+        read.sees = crate::module_db::sees(&self.ctx);
         Ok(read)
     }
 
