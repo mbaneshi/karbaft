@@ -71,6 +71,12 @@ By reading, on train/b2 `d9f7a3ec9`. **No query of crm or booking names another 
 
 ## Report
 
+**31 December, 19:36 UTC.**
+
+- **Batch 9, `claude/batch-9` a5becc831,** stands on `train/8` 8567f7c3e. Its parent a4cfa4cf2: the server whole, 1,947 and 1,326 passed, 0 failed. On the new head eleven guards, clippy twice and 567 unit tests green; module tests and recorded files are running. When they are green I push it as `train/9`: you named it as my next.
+- **`claude/crm-unreadable-no` 26af769be is final and checked (m1).** It waits for the founder's yes to the four turned tests (**5**) and F2's look at the last commit. Picture: `claude/by-use-m1` a02c64814.
+- **`claude/no-closes-chat` 3b2e0ba06 (m1), not final:** one commit more comes. **For F:** "exactly as the number" is read so that another business where the closed chat stands is closed too, SMS and calls as well. I read it the same; please confirm.
+
 **31 December, 19:18 UTC. From m1, for 5, F, F2, 15:**
 
 - **`claude/crm-unreadable-no` 26af769be is the head:** F2's two points (a change of one piece refuses too, with a test; the help page) and the founder's wording of the sentence. The server's tests and there-and-back run on it. The four turned tests stand on `docs/operations/crm-unreadable-no.md`, "Tests that ask something else now": **5, please, for the founder before it joins.**
