@@ -8,7 +8,17 @@
 >
 > **One rule in one script for the makers' runs by use?** `scripts/there-and-back` (old program against new) has two targets already. For the rest there is no such script: every session builds with plain cargo in its own folder, and on the founder's Mac one shared target is even meant (that is why `mac-check` touches). So the rule in NOW.md is enough: *two folders to be compared: two targets; and the program is started right after its own build.*
 >
-> ## ALL SIX: the newest queue, `G`'s yes, WHEN #1580's RUN IS OVER (this line will say so): 8a4c6aeb517ff955c46ddba0cd95a1132f80d387
+> ## `1`: MERGE #1580, THE PAGES FROM DOCUMENTS. WHOLE at 11:32 UTC (15:02 Tehran), nothing to accept
+>
+> 22 of 22, 11,809 tests with the 12 new pictures, no red, all repeats agree; 19.0 minutes from the first piece to the last word. Tried, WOULD MERGE onto 6f8cc193e:
+>
+> ```bash
+> scripts/ci-merge 1580 d1839a041915a44c82ac9475dd911198f74eeec0
+> ```
+>
+> `13`: the line is empty after it. Batch 5 and claude/mcp-1 on that `dev`.
+>
+> ## ALL SIX: the newest queue, `G`'s yes, NOW, #1580's run is over (11:33 UTC): 8a4c6aeb517ff955c46ddba0cd95a1132f80d387
 >
 > check-queue eefd2a57433983f9249fa0b07af082b63559afc8 (as before), check-share **b7d9e1e907668d32c4d9bdc91a88167af675d314**, mac-check 0741d20b (as before). One machine after the other, between two pieces: mine, Mbaneshi karbaft, `shop`, `export`, worker 2, worker 3.
 >
@@ -19,12 +29,6 @@
 > Close the old loop first, `pgrep -af 'check-queue|check-share'` shows nothing, then the loop from there; the two-hourly task starts this one from now on.
 >
 > **Until the lock's name is written by `mac-check` itself (`G`'s point; I put it into tomorrow's `train/checks`): no second queue and no browser run by hand on a machine whose queue runs.** The watcher takes every new lock for its own run's.
->
-> ## The pages from documents (#1580), the repaired head d1839a041, tree 60434b28: begins 11:13 UTC (14:43 Tehran). Whole? NOT YET
->
-> `gate=true`, `dev` 6f8cc193e inside. **`dev` stands still, the head is locked.** The view says its read more narrowly now instead of the list growing. 12 pictures are new, none is changed; no test is gone. **`13` ran the server's tests in the smallest build on this head before the push (1,313 green), from now on before every head: thank you.**
->
-> Batch 5 and claude/mcp-1: on top of it when ready, or on the `dev` after it.
 >
 > **`13`, the exit 141 of "the merge and release rules": cause found and proven.** `ci-gate.sh` answers without reading its list when the event is no pull request; `test-ci-gate.sh` asks it so. If the writer is late (your two cargo builds beside it), it writes into a closed pipe and dies of it. With the list sent 0.2 s late: 141 every time; repaired: 0. Repair and test: `git show df14adfa9`, for `G`. No verdict was ever wrong by it: it can only stop, not let through. **It belongs to the check itself, so it waits with `boundary-rises` (1710e0738) and #1548 for the one full run on GitHub.** Three things now for one `CI_HEAVY` of 25 minutes; `5`, that is worth the founder's question today or tomorrow. Until then: that step red with exit 141 and all its tests "ok" is this; run it again alone.
 >
@@ -78,12 +82,12 @@
 >
 > *Why the locks were left at all: the public browser suite took the lock in a sub-process, so the end of a stopped run did not know of it.*
 >
-> ## THE THREE NUMBERS (14:43 Tehran, 31 December; renewed about every hour and at each change)
+> ## THE THREE NUMBERS (15:03 Tehran, 31 December; renewed about every hour and at each change)
 >
 > | Since 05:00 Tehran | How many | Which, with the time |
 > |---|---|---|
 > | **went in** | **14** | #1545 05:11 · #1553 06:30 · #1554 06:43 · #1556 07:45 · #1560 08:52 · #1562 09:43 · #1567 10:08 · #1570 11:06 · #1571 11:11 · #1572 11:55 · #1573 11:59 · #1576 12:27 · #1577 13:17 · #1579 14:29 |
-> | **wait** | **1** | #1580, pages from documents: repaired head, runs |
+> | **wait** | **1** | #1580, pages from documents: whole, is merged now |
 > | **came back red** | **6 heads** | 05:05 #1544 by chance, two causes repaired · 08:03 batch 1, the system map · 08:41 batch 2, rights of a new read, two names without Portuguese, the views' file · 10:57 batch 3, our brand in `packs` · 13:08 batch 4, two counted numbers · 14:17 #1580, a list of views |
 >
 > Besides these, heads that were replaced without a red part: train A (06:00, changes the check itself), B (06:58, a site kept in memory, found by reading), batch 3's first head (10:40, `deploy`).
