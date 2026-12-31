@@ -32,6 +32,11 @@ use std::path::{Path, PathBuf};
 /// shape is known outside its owner.
 /// By this definition: v0.18.35 / dev b812767b8 / bundle 08924f46 = 346 / 389 / 387.
 const MODULE_RAW_QUERIES: usize = 322;
+/// The same calls in `crates/engine`. It is the one exception to "no SQL
+/// outside the kernel", and only in its folder `src/store/`: what stands
+/// there, and what still stands beside it.
+const ENGINE_QUERIES_IN_STORE: usize = 11;
+const ENGINE_QUERIES_BESIDE_STORE: usize = 72;
 /// Places in the modules' source, tests apart, that take the connection
 /// (`.conn()`). Each hands the database itself to a module or to a kernel
 /// function that wants it, so none of them could stand on another store.
@@ -296,6 +301,22 @@ fn module_raw_queries() -> usize {
         }
     }
     n
+}
+
+/// In `crates/engine`: in its folder `store/`, and beside it.
+fn engine_queries() -> (usize, usize) {
+    let dir = root().join("crates/engine");
+    let store = dir.join("src/store");
+    let (mut inside, mut beside) = (0, 0);
+    for file in src_files(&dir) {
+        let n = occurrences(&lex(&read(&file), false), "sqlx::query");
+        if file.starts_with(&store) {
+            inside += n;
+        } else {
+            beside += n;
+        }
+    }
+    (inside, beside)
 }
 
 fn module_connections_taken() -> usize {
@@ -705,6 +726,23 @@ fn raw_queries_in_modules_may_only_fall() {
         module_raw_queries(),
         MODULE_RAW_QUERIES,
         "put the query in the owning module's one function for that table and call it",
+    );
+}
+
+#[test]
+fn the_engine_s_queries_stand_in_one_folder() {
+    let (inside, beside) = engine_queries();
+    hold(
+        "raw sqlx::query calls of the engine beside src/store",
+        beside,
+        ENGINE_QUERIES_BESIDE_STORE,
+        "put the query in crates/engine/src/store, in the file of its table",
+    );
+    hold(
+        "raw sqlx::query calls in crates/engine/src/store",
+        inside,
+        ENGINE_QUERIES_IN_STORE,
+        "call the function the table has; a query that comes in from beside the folder raises this number and lowers the other",
     );
 }
 
