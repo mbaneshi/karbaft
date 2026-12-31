@@ -12,7 +12,7 @@
 >
 > | Train | Pull request | Who | On what it stands | Commit | Tree | Whole? |
 > |---|---|---|---|---|---|---|
-> | 9, batch 9 with 10, third head | #1643 | 13 | `dev` 7d869ee3d, checked | 15e60ee1db017a6e73c600d68bbe2d469d2ba311 | 51074efb | 19 of 22 green 21:47 UTC (01:17 Tehran), no red; against 3b98dfc97 only three test files: two lists, and the site's own round held still in the charges test (cause from reading, my own trial of it did not run) |
+> | 9, batch 9 with 10, third head | #1643 | 13 | `dev` 7d869ee3d, checked | 15e60ee1db017a6e73c600d68bbe2d469d2ba311 | 51074efb | **YES** (01:28 Tehran, all repeats agree, nothing to accept); HELD until "GAP" |
 > | pages-draw, the drawing of the public pages leaves the server | #1648 | 13 | train/9 15e60ee1d, checked | 85bc85de3f3a3842fe95ea02d5bcda623b40e1c8 | b757f363 | begins when train/9's last piece is taken. **Merge with `--accept without-leads --accept release`:** 6 tests fewer in each, they moved to `karb-public` and run in tests-unit; the reason is published |
 > | ui-2, or the next | - | - | has to be: pages-draw 85bc85de3 | - | - | not pushed |
 >
@@ -27,7 +27,8 @@
 > | Head | Up | Whole | In | Machines stood after it |
 > |---|---|---|---|---|
 > | #1639, plan pages | 00:13 | 00:31 (18 min) | 00:33 (3 min) | 00:31-00:34 (3 min) |
-> | #1643, batch 9 with 10 | 00:33, red 00:40; 00:44, red 00:55; 01:02 | | | 3 min before the third head |
+> | #1643, batch 9 with 10 | 00:33, red 00:40; 00:44, red 00:55; 01:01 | 01:28 (27 min; the last repeat waited 7) | held | 0 |
+> | #1648, the drawing of the public pages | 01:16 | | | |
 >
 > ## For tomorrow: ONE short check before a push (`5`, 01:23)
 >
