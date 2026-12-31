@@ -302,3 +302,65 @@ async fn a_page_change_previews_the_moved_block() {
     assert!(body.contains(BANNER));
     assert_eq!(headers["x-robots-tag"], "noindex");
 }
+
+/// A page that says a key twice is one nobody can read: a change of one piece
+/// would write over the whole of it, so all three refuse and it stays as it
+/// was. A person writes the whole page anew.
+#[tokio::test]
+async fn a_change_of_one_piece_never_writes_over_a_page_nobody_can_read() {
+    let t = setup().await;
+    let stored = || async {
+        sqlx::query_scalar::<_, String>("SELECT data FROM site_page WHERE id = ?")
+            .bind(&t.page_id)
+            .fetch_one(&t.state.pool)
+            .await
+            .unwrap()
+    };
+    let sound = stored().await;
+    let twice = sound.replacen('{', r#"{"title":"other","#, 1);
+    sqlx::query("UPDATE site_page SET data = ? WHERE id = ?")
+        .bind(&twice)
+        .bind(&t.page_id)
+        .execute(&t.state.pool)
+        .await
+        .unwrap();
+    let (id, props) = (&t.page_id, json!({"title": "نو"}));
+    for (command, input) in [
+        (
+            "page.change",
+            json!({"page_id": id, "version": 1,
+                   "ops": [{"op": "set", "id": "hero", "props": props}]}),
+        ),
+        (
+            "page.set_block",
+            json!({"page_id": id, "version": 1, "block_id": "hero", "props": props}),
+        ),
+        (
+            "page.add_block",
+            json!({"page_id": id, "version": 1, "after": null,
+                   "block": {"id": "more", "type": "hero", "props": props}}),
+        ),
+    ] {
+        let uri = format!("/v1/commands/{command}");
+        let (status, _, body) = call(&t.app, "POST", &uri, Some(&t.admin), Some(input)).await;
+        assert_eq!(
+            status,
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "{command} {body}"
+        );
+        assert_eq!(stored().await, twice, "{command}");
+    }
+    let whole: Value = serde_json::from_str(&sound).unwrap();
+    let input = json!({"id": id, "version": 1, "data": whole});
+    let (status, _, body) = call(
+        &t.app,
+        "POST",
+        "/v1/commands/page.update",
+        Some(&t.admin),
+        Some(input),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let now: Value = serde_json::from_str(&stored().await).unwrap();
+    assert_eq!(now["title"], whole["title"]);
+}

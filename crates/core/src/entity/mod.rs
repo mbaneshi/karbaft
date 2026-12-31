@@ -1005,6 +1005,7 @@ impl EntityStore {
         Ok(out)
     }
 
+    /// Fails on a stored row nobody can read.
     pub(crate) async fn update(
         &self,
         ctx: &Ctx,
@@ -1013,6 +1014,22 @@ impl EntityStore {
         data: Value,
         expected_version: i64,
         ops: Option<&Value>,
+    ) -> Result<i64, CommandError> {
+        let fails = Unreadable::Fails;
+        self.update_or(ctx, def, id, data, expected_version, ops, fails)
+            .await
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    async fn update_or(
+        &self,
+        ctx: &Ctx,
+        def: &EntityDef,
+        id: &str,
+        data: Value,
+        expected_version: i64,
+        ops: Option<&Value>,
+        unreadable: Unreadable,
     ) -> Result<i64, CommandError> {
         let mut tx = self.begin().await?;
         let command = format!("{}.update", def.type_);
@@ -1025,7 +1042,7 @@ impl EntityStore {
             expected_version,
             ops,
             &command,
-            Unreadable::Anew,
+            unreadable,
         )
         .await?;
         tx.commit().await.map_err(anyhow::Error::from)?;
@@ -1298,7 +1315,8 @@ async fn checked_new(
 /// What an update does with a stored row nobody can read.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Unreadable {
-    /// It fails: a module's own write, whoever runs its command.
+    /// It fails: a module's own write, whoever runs its command, and a change
+    /// of a page piece by piece.
     Fails,
     /// A person writes it anew: `<type>.update` alone.
     Anew,

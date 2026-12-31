@@ -106,7 +106,7 @@ export const CRM = {
 	noticeHeldConfirm: 'Delete this record? It can’t be undone. If you remember that this person asked not to be contacted, mark it on their business first.',
 	noticeHeldWrite: 'Write it anew',
 	noticeHeldWriting: '“Do not contact” is on, because nobody knows whether they said so. Turn it off only if you are sure they did not.',
-	noticeHeldNumber: 'If you remember the number, write it too; without it, messages to that number are open again.',
+	noticeHeldNumber: 'If you remember the number, write it too; otherwise messages may go to that number again.',
 	noticeMenu: 'Client message',
 	followUpsTitle: 'Today\'s follow-ups',
 	followUpsNone: 'No follow-ups are left for today.',

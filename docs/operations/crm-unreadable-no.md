@@ -20,7 +20,8 @@ Unreadable to the kernel is a text that is no JSON, no object, or an object that
 
 1. **Deleting** a row that is no JSON failed with an internal error. It goes now; its event says nothing of what it held; what names it still guards it.
 2. **Writing over** an unreadable row: a person only, whole, with its version, judged as a new record. A job, an agent, a module's own write (whoever runs its command) and a change of some fields are refused. A record that belongs to a signed-in customer is refused with `record.owner_unknown`: whose it is nobody knows; it can only be deleted. The event is `updated` with no `before`.
-3. The hook gets an empty record as `before()`, never none: none is a creation. Tested on a deal: its step can't be chosen that way.
+3. The hook gets an empty record as `before()`, never none: none is a creation. Tested on a deal: its step can't be chosen that way. So whoever writes a deal anew sends the fields only the program fills (`next_step`, `next_step_reason`) **empty or not at all**: a filled one looks changed and is refused. The step is chosen afterwards, with its own command.
+4. A change of a page piece by piece (`page.change`, `page.set_block`, `page.add_block`) fails on such a page: it would write over the whole for the sake of one piece.
 
 ## What it costs
 

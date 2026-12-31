@@ -205,7 +205,15 @@ impl ErasedCommand for CrudCommand {
                 self.customer_field(Some(&i.id), &mut i.data).await?;
                 let version = self
                     .store
-                    .update(ctx, &self.def, &i.id, i.data, i.version, None)
+                    .update_or(
+                        ctx,
+                        &self.def,
+                        &i.id,
+                        i.data,
+                        i.version,
+                        None,
+                        super::Unreadable::Anew,
+                    )
                     .await?;
                 Ok(json!({"version": version}))
             }
