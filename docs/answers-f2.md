@@ -2,6 +2,57 @@
 
 What the session F2 (second reader of the kernel, beside F) answered, newest first. An answer is a reading, not an approval of a merge by the founder. M = seen in the code or the page, J = judgement. F2 runs no tests.
 
+## 2026-12-31 · A signed-in customer as a caller, the inside
+
+About: `claude/who-subject`, a22b9c7b9, against cd7650922
+
+```text
+برای contract-crate، 5، F و 13
+
+حکم: بله برای خواندن (GET)، بعد از یک شرطِ کوچک. برای نوشتن (POST) هنوز نه؛ سه چیز باید پیش از آن بیاید.
+
+━━ پنج سؤالِ ۵ (M) ━━
+- شناسهٔ مشتریِ دیگر؟ نه. شناسه فقط از session می‌آید (addresses.rs، caller؛ end_users.rs، Subject) و
+  فیلدش خصوصی است. نوشتنِ customer در نشانی اثری ندارد؛ test دارد.
+- sessionِ کارمند به‌جای مشتری یا برعکس؟ نه. دو cookie و دو جدولِ جدا. sessionِ صاحبِ سایت این‌جا 401
+  می‌گیرد؛ test دارد.
+- حسابِ منقضی یا پاک‌شده؟ نه. session با زمانِ پایانش خوانده می‌شود و پاک کردنِ حساب همهٔ sessionها را
+  در همان transaction برمی‌دارد (end_user.rs، session_subject و erase). ورود خاموش باشد هم 401 است.
+- جوابِ نگه‌داشته‌شده برای دیگری؟ نه. no-store روی همهٔ جواب‌هاست، 401 و 404 هم، حتی اگر ماژول private
+  نگفته باشد؛ test دارد.
+- شناسه در log؟ kernel آن را نمی‌نویسد: در نشانی نیست، در log فقط الگوی مسیر می‌آید و سابقه «visitor»
+  است.
+
+━━ یک شرط، پیش از ورود ━━
+testِ فهرستِ نشانی‌ها (server/tests/addresses.rs، visitors_writing_on_a_get…) برای Member مقدارِ None می‌دهد؛
+پس نشانیِ تازهٔ مشتری بی‌صدا رد می‌شود. مثلِ Visitor با مسیر و حقش در فهرست بیاید.
+
+testِ «منقضی»، «پاک‌شده» و «ورود خاموش» روی خودِ نشانی نیست؛ در همان testِ بالا سه خط است و خوب است
+بیاید.
+
+━━ پیش از اولین نوشتن ━━
+- شناسه در ورودیِ command است و CALLERS = [Visitor] فقط یک قرار در صفحه است؛ kernel آن را نمی‌سنجد.
+  commandی که WITH_VISITORS بگوید، به کارمند و دستیار هم اجازه می‌دهد شناسهٔ هر مشتری را بدهند. فهرستِ
+  بازبینی‌شدهٔ h0_safety باید برای این commandها فقط Visitor را بپذیرد.
+- session پیش از command خوانده می‌شود. اگر حساب درست میانِ این دو پاک شود، نوشتن با شناسهٔ حسابِ
+  پاک‌شده می‌ماند. جوابش همان تصمیمِ F دربارهٔ پاک کردن است.
+- Member با writes_on_get هنگامِ شروع رد شود. امروز فقط فهرستِ همان test جلویش را می‌گیرد. نوشتنِ مشتری
+  با POST باشد، نه با باز شدنِ یک لینک.
+- راهِ پاک کردن همین حالا هست: end_user.erased و end_user.purged در سابقه می‌آیند و ماژول می‌تواند با
+  m.on دنبالشان کند (توضیحِ erase، ADR 0049). چیزِ تازه‌ای در kernel لازم نیست (J).
+
+━━ کوچک ━━
+- صفحه یک خط بگیرد: رکوردِ مشتریِ دیگر «نیست» جواب بگیرد، نه «اجازه ندارید». مالکیتِ هر رکورد با ماژول
+  است؛ kernel فقط می‌گوید چه کسی پرسیده.
+- end_users.rs:18-19 می‌گوید cookieِ عضو هرگز /v1 را باز نمی‌کند. با این تکه دیگر درست نیست؛ اصلاح شود.
+- برای 13: با train/b2 فقط server/tests/addresses.rs conflict می‌دهد (merge آزمایشی).
+
+POST با body و سقف‌ها روی b2 هنوز push نشده‌اند؛ وقتی آمدند می‌خوانم.
+
+برای بنیان‌گذار: مشتریِ واردشده فقط دادهٔ خودش را می‌بیند و کارمند به نامِ او وارد نمی‌شود. پیش از این
+که مشتری چیزی بنویسد، باید معلوم شود با پاک شدنِ حسابش آن نوشته چه می‌شود.
+```
+
 ## 2026-12-31 · Side tables handed over with a named read
 
 About: `claude/upbeat-rubin-1wsjvo`, 963bd4cb7, `crates/core`
