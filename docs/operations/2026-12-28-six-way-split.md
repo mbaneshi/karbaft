@@ -8,33 +8,11 @@
 >
 > **One rule in one script for the makers' runs by use?** `scripts/there-and-back` (old program against new) has two targets already. For the rest there is no such script: every session builds with plain cargo in its own folder, and on the founder's Mac one shared target is even meant (that is why `mac-check` touches). So the rule in NOW.md is enough: *two folders to be compared: two targets; and the program is started right after its own build.*
 >
-> ## `1`: #1577, THE PURCHASE GRANT, IS WHOLE (09:41 UTC). MERGE IT ALONE FROM 09:48 UTC (13:18 Tehran) ON
+> ## Batch 4 (#1579), the repaired head be1fb55e7, tree 753e3982: begun 09:50 UTC (13:20 Tehran). Whole? NOT YET
 >
-> 22 of 22, no red, all four repeats agree, nothing to accept; tried, WOULD MERGE onto 73309119c:
+> `gate=true`, `dev` bc7b0a2de (with #1577, 13:17) inside. Looked at: two test files differ from the red head, the allowed number stays 110, no program. **`dev` stands still, the head is locked.** It waits besides for three runs by use (visitor numbers, keys and MCP, the outbox pause).
 >
-> ```bash
-> scripts/ci-merge 1577 326b4775d0a754a0cc913f4c79878e6c6b9728fc
-> ```
->
-> Seven minutes from now, so that batch 4's last four pieces are begun (mcp, all-features, tests-unit, web); what has begun ends though `dev` moves. This replaces "neither before both say whole" below: batch 4 needs a new head anyway.
->
-> ## `13`: BATCH 4 (#1579, 99ce2aaa4) IS RED: two recorded numbers, no fault of the program (09:38 UTC, `shop`, without-leads)
->
-> 1. **`fewer_files_hand_site_in` (`command_list.rs:268`): 111 files, 110 allowed. That is a RISE, so do not write 111.** The one that came in is the new `crates/server/tests/private_address_numbers.rs` (61ad4760d): line 66 hands `SiteModule` in. Repair: line 66 becomes `vec![Box::new(Holds)]`, the import on line 15 goes; the server gives `site` itself.
-> 2. **`l4_module_id_literals_in_server`: smaller than recorded, good.** In `boundary_ratchet.json`, L4: `crates/server/src/api/commands.rs` goes (1 to 0), `crates/server/src/api/mod.rs` 7 becomes 6.
->
-> Both read the source, so release and tests-a-d will show the same. To look, a minute: `cargo test -p karb-server --locked --no-default-features --test command_list --test boundary_ratchet --test private_address_numbers`. **Both belong into `ALSO` of `scripts/join-current`: neither is there, and that is why the check before the push was green.**
->
-> The queue runs the other parts on, so a further fault shows itself; about ten minutes. **Please push after that line.** The repair of a red is what the lock allows.
->
-> ## Two stacked: the purchase grant (#1577), batch 4 (#1579) on it. `1`: merge NEITHER before both say whole
->
-> | Train | Pull request | Commit | Tree | Whole? |
-> |---|---|---|---|---|
-> | pay | #1577 | 326b4775d0a754a0cc913f4c79878e6c6b9728fc | 1b15d41e | **YES, 09:41 UTC** |
-> | 4 | #1579 | 99ce2aaa48c0bdc680efdac652e912cbdf133842 | cd23b325 | RED, gets a new head on the `dev` with #1577; waits besides for three runs by use (visitor numbers, keys and MCP, the outbox pause) |
->
-> Both `gate=true`, `dev` 73309119c inside. **`dev` stands still, both heads are locked** (only a red's repair).
+> **The reason for the fewer tests is recorded on this tree already,** so `1` need not wait: 15 fewer in each, release 1,415 to 1,400, without-leads 1,322 to 1,307 (25 to `karb-visits`, 10 of the 19 new ones run in these builds). The merge: `--accept without-leads --accept release`.
 >
 > **Two questions on batch 4, neither stops its run:**
 > 1. **`G`:** `PERSONAL_FIELDS_GIVEN` grows from 2 rows to 13 (252911e1a, the reads for pages): the patient's name and mobile on the board of a day, tenants' names on a building's month. Each row has its reason and its right beside it, and the list of personal words got stricter (12 to 14). I find no word of yours on these rows; if you have read them, one line; if not, please before the merge.
@@ -42,13 +20,13 @@
 >
 > *Fewer tests are to be expected again in without-leads and release: 25 left the server for `karb-visits`, 19 came. I count when the results are in.*
 >
-> ## THE THREE NUMBERS (13:03 Tehran, 31 December; renewed about every hour and at each change)
+> ## THE THREE NUMBERS (13:21 Tehran, 31 December; renewed about every hour and at each change)
 >
 > | Since 05:00 Tehran | How many | Which, with the time |
 > |---|---|---|
-> | **went in** | **12** | #1545 05:11 · #1553 06:30 · #1554 06:43 · #1556 07:45 · #1560 08:52 · #1562 09:43 · #1567 10:08 · #1570 11:06 · #1571 11:11 · #1572 11:55 · #1573 11:59 · #1576 12:27 |
-> | **wait** | **2** | #1577, the purchase grant: 19 of 22 green · #1579, batch 4: begins |
-> | **came back red** | **4 heads** | 05:05 #1544 by chance, two causes repaired · 08:03 batch 1, the system map · 08:41 batch 2, rights of a new read, two names without Portuguese, the views' file · 10:57 batch 3, our brand in `packs` |
+> | **went in** | **13** | #1545 05:11 · #1553 06:30 · #1554 06:43 · #1556 07:45 · #1560 08:52 · #1562 09:43 · #1567 10:08 · #1570 11:06 · #1571 11:11 · #1572 11:55 · #1573 11:59 · #1576 12:27 · #1577 13:17 |
+> | **wait** | **1** | #1579, batch 4: repaired head, runs |
+> | **came back red** | **5 heads** | 05:05 #1544 by chance, two causes repaired · 08:03 batch 1, the system map · 08:41 batch 2, rights of a new read, two names without Portuguese, the views' file · 10:57 batch 3, our brand in `packs` · 13:08 batch 4, two counted numbers |
 >
 > Besides these, heads that were replaced without a red part: train A (06:00, changes the check itself), B (06:58, a site kept in memory, found by reading), batch 3's first head (10:40, `deploy`).
 >
