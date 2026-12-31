@@ -24,7 +24,7 @@ export const TEXTS: ModuleTexts = bilingual<ModuleTexts>(
 	},
 	about: 'مدیریت کامل مشتریان: کسب‌وکارها، مخاطبان، فرصت‌های فروش و خط فروش.',
 	feature: 'مشتریان',
-	inboxSources: { crm_outreach_draft: 'پیام آمادهٔ ارسال' }
+	inboxSources: { crm_outreach_draft: 'پیام آمادهٔ ارسال', crm_notice_held: 'پیام‌های مانده' }
 },
 EN,
 PT

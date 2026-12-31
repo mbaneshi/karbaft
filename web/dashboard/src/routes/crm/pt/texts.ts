@@ -12,5 +12,5 @@ export const TEXTS: ModuleTexts = {
 	},
 	about: 'Gestão completa de clientes: empresas, contactos, oportunidades de venda e funil.',
 	feature: 'Clientes',
-	inboxSources: { crm_outreach_draft: 'Mensagem pronta a enviar' }
+	inboxSources: { crm_outreach_draft: 'Mensagem pronta a enviar', crm_notice_held: 'Mensagens retidas' }
 };

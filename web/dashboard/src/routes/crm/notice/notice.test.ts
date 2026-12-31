@@ -2,8 +2,11 @@ import { fireEvent, render, screen } from '@testing-library/svelte';
 import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('$lib/api/commands', () => ({ runCommand: vi.fn() }));
+vi.mock('$lib/api/entities', () => ({ deleteEntity: vi.fn() }));
 
+import { Problem } from '$lib/api';
 import { runCommand } from '$lib/api/commands';
+import { deleteEntity } from '$lib/api/entities';
 import { reachable } from '$lib/reachable';
 import { readOnlyContext } from '$lib/readOnly';
 import { CRM } from '../messages';
@@ -69,6 +72,49 @@ describe('a notice screen that may only be read', () => {
 		render(Page, { context: readOnlyContext() });
 		await screen.findByText('کلینیک ب');
 		expect(screen.queryByRole('textbox')).toBeNull();
+		expect(reachable()).toEqual([CRM.noticeRefresh]);
+	});
+});
+
+describe('a record nobody can read', () => {
+	const row = { kind: 'crm_business', id: 'gone-1', version: 3, created_at: '2026-12-01T08:00:00.000Z' };
+	let there = true;
+	const answers = (async (name: string) => {
+		if (name === 'crm.notice.clients') {
+			if (there) throw new Problem({ status: 422, title: '', detail: '', code: 'validation.failed', error_codes: { '': 'unreadable_no' } });
+			return { clients: [{ business: 'b1', name: 'کلینیک الف', category: '', channel: 'sms', why: null }], daily_cap: 20, sms_part_rial: 900 };
+		}
+		return {
+			key: 'k',
+			messages: [{ name: 'کلینیک الف', channel: 'sms', state: 'waiting', why: null }],
+			held: there ? { why: 'unreadable_no', waiting: 1, since: '2026-12-20T09:00:00.000Z', rows: [row] } : null
+		};
+	}) as never;
+
+	it('says how many wait and why, and goes on once a person has deleted it', async () => {
+		there = true;
+		vi.mocked(runCommand).mockImplementation(answers);
+		vi.mocked(deleteEntity).mockImplementation((async () => void (there = false)) as never);
+		render(Page);
+		const box = await screen.findByTestId('notice-held');
+		expect(box).toHaveTextContent(CRM.noticeHeldWhy);
+		expect(box).toHaveTextContent('۱ پیام');
+		expect(box).toHaveTextContent(CRM.noticeHeldKind.crm_business);
+		expect(box).toHaveTextContent('gone-1');
+		expect(screen.queryByRole('textbox')).toBeNull();
+		await fireEvent.click(screen.getByRole('button', { name: CRM.noticeHeldDelete }));
+		expect(deleteEntity).not.toHaveBeenCalled();
+		await fireEvent.click(screen.getAllByRole('button', { name: CRM.noticeHeldDelete }).at(-1)!);
+		await vi.waitFor(() => expect(screen.queryByTestId('notice-held')).toBeNull());
+		expect(deleteEntity).toHaveBeenCalledWith('crm_business', 'gone-1', 3);
+		await screen.findByRole('textbox', { name: CRM.noticeText });
+	});
+
+	it('is told and not deleted on a screen that may only be read', async () => {
+		there = true;
+		vi.mocked(runCommand).mockImplementation(answers);
+		render(Page, { context: readOnlyContext() });
+		await screen.findByTestId('notice-held');
 		expect(reachable()).toEqual([CRM.noticeRefresh]);
 	});
 });

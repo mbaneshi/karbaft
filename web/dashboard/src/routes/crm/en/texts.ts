@@ -12,5 +12,5 @@ export const TEXTS: ModuleTexts = {
 	},
 	about: 'Full customer management: businesses, contacts, sales opportunities and the pipeline.',
 	feature: 'Customers',
-	inboxSources: { crm_outreach_draft: 'Message ready to send' }
+	inboxSources: { crm_outreach_draft: 'Message ready to send', crm_notice_held: 'Messages held back' }
 };
