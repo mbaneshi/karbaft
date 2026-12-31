@@ -108,6 +108,16 @@ pub async fn messages_go_out(conn: &mut SqliteConnection) -> anyhow::Result<bool
     Ok(country_row(conn).await?.is_none_or(|v| v["sms"] == true))
 }
 
+/// Stored names that are not their module's id: a live site's name never changes.
+const OLD_GROUPS: [(&str, &str); 1] = [("work", "task_rules")];
+
+/// Whether `group` is `module`'s to declare and read.
+pub(crate) fn group_is_of(module: &str, group: &str) -> bool {
+    let rest = group.strip_prefix(module);
+    let own = !module.is_empty() && rest.is_some_and(|r| r.is_empty() || r.starts_with('_'));
+    own || OLD_GROUPS.contains(&(module, group))
+}
+
 /// The four rows in one query, each read as its reader in [`crate::settings`].
 pub(crate) async fn site_in(conn: &mut SqliteConnection) -> anyhow::Result<Site> {
     let rows: Vec<(String, String)> = sqlx::query_as(

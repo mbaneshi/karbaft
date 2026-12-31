@@ -3,9 +3,6 @@ use std::mem::take;
 /// `module -> (enabled, reason)`. Never held across an `.await`.
 type Cache = Arc<RwLock<HashMap<String, (bool, Option<String>)>>>;
 
-/// Stored names that are not their module's id: a live site's name never changes.
-const OLD_GROUPS: [(&str, &str); 1] = [("work", "task_rules")];
-
 /// Whether the switch of `id` stands on.
 fn on(cache: &Cache, id: &str) -> bool {
     let switches = cache.read().expect("module cache lock");
@@ -419,8 +416,7 @@ impl ModuleRegistry {
             }
             for s in &builder.settings {
                 let (id, g) = (manifest.id.as_str(), s.group);
-                let own = g == id || g.strip_prefix(id).is_some_and(|r| r.starts_with('_'));
-                let ok = own || OLD_GROUPS.contains(&(id, g));
+                let ok = crate::site_facts::group_is_of(id, g);
                 ensure!(ok, "{id}: settings group {g} is not named for its module");
             }
             for b in take(&mut builder.blocks) {
