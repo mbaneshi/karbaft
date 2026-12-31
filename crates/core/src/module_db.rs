@@ -23,7 +23,8 @@ use crate::customer::Customer;
 use crate::entity::commands::keep_owner;
 use crate::entity::{EntityDef, EntityStore, ListOrder, create_in, delete_in, update_in};
 use crate::eventlog::{self, NewEvent};
-use crate::record_type::Sees;
+use crate::record_hook::RecordHook;
+use crate::record_type::{Commanded, Sees};
 use crate::records::{Find, Records};
 use crate::side_table::SideTable;
 use anyhow::Context;
@@ -31,7 +32,7 @@ use anyhow::anyhow;
 use async_trait::async_trait;
 use serde_json::Value;
 use sqlx::{Sqlite, SqliteConnection, SqlitePool, Transaction};
-use std::sync::{Arc, OnceLock};
+use std::sync::Arc;
 
 struct Inner {
     pool: SqlitePool,
@@ -101,6 +102,11 @@ impl Db {
     /// Whether the site has `name`, in the words of a manifest's `requires`.
     pub fn has(&self, name: &str) -> bool {
         self.inner.caps.has(name)
+    }
+
+    /// The agent's door, for a command that must know what it would offer.
+    pub fn agent(&self) -> ModuleAgent<'_> {
+        ModuleAgent(&*self.inner.reads)
     }
 
     /// The module this handle belongs to.
@@ -210,11 +216,24 @@ pub(crate) trait Answers: Send + Sync {
         name: &str,
         narrow: Value,
     ) -> Result<Option<Value>, CommandError>;
+
+    /// Whether the record type has a public rule; `None`: no such type.
+    fn public(&self, type_: &str) -> Option<bool>;
+}
+
+/// The agent's door from inside a module's command ([`Db::agent`]).
+pub struct ModuleAgent<'a>(&'a dyn Answers);
+
+impl ModuleAgent<'_> {
+    /// Whether this record type has a public rule; `None`: no such type. A key
+    /// that sees published records only never reads a type without one.
+    pub fn published(&self, type_: &str) -> Option<bool> {
+        self.0.public(type_)
+    }
 }
 
 /// A module's own record types, side tables, and (once built) commands with the site's clock.
 pub(crate) type Own = (Vec<Arc<EntityDef>>, Vec<SideTable>, Arc<Commanded>);
-pub(crate) type Commanded = OnceLock<(Arc<dyn Clock>, Vec<String>)>;
 
 /// Whose read it is: what is the module's own, and whom it asks as which module
 /// (`None`: nobody, it is begun from a pool or is itself answering).
@@ -274,7 +293,13 @@ impl Read {
 
     /// Each `input.id` for which a run of `command`, one of this module's own,
     /// waits for a person. Nothing else of an input is answered, ids only.
+    /// Never for a customer or a visitor: a command's name does not say whose
+    /// records its ids are.
     pub async fn proposed(&mut self, command: &str) -> Result<Vec<String>, CommandError> {
+        if matches!(self.sees, Sees::Own(_) | Sees::Nothing) {
+            let reason = format!("{command}: what waits is not for a customer or a visitor");
+            return Err(CommandError::Forbidden { reason });
+        }
         let own = self.hand.0.2.get();
         let own = own.filter(|(_, mine)| mine.iter().any(|c| c == command));
         let Some(now) = own.map(|(clock, _)| to_db(clock.now())) else {
@@ -362,6 +387,23 @@ impl Tx {
     /// an entity write in this transaction, or [`Tx::commit`] refuses.
     pub fn conn(&mut self) -> &mut SqliteConnection {
         &mut self.tx
+    }
+
+    /// [`Tx::hook`], which stands with the hook's calls.
+    pub(crate) fn hooked<'a>(
+        &'a mut self,
+        ctx: &'a Ctx,
+        type_: &str,
+    ) -> Result<RecordHook<'a>, CommandError> {
+        let inner = &self.db.inner;
+        let def = inner.own.0.iter().find(|d| d.type_ == type_);
+        let def = def.ok_or_else(|| {
+            anyhow!(
+                "module {} has no entity type {type_:?} (a hook is of its own)",
+                inner.module
+            )
+        })?;
+        Ok(def.hook(&mut self.tx, ctx))
     }
 
     /// The module's own records, as this transaction sees them.

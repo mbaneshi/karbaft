@@ -409,7 +409,7 @@ impl ModuleRegistry {
             for def in &builder.entities {
                 crate::definition::ensure_schema(&manifest.id, &def.type_, &def.schema)?;
             }
-            for setup in crate::side_table::each_once(&builder.setup)? {
+            for setup in crate::side_table::hand_out(&builder.setup, &mut builder.entities)? {
                 crate::reserved::check_module_ddl(&manifest.id, &setup.sql())
                     .map_err(|e| anyhow::anyhow!(e))?;
                 if let crate::side_table::Setup::Table(table) = setup {

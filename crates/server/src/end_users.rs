@@ -44,9 +44,9 @@ use karb_core::{
     config::EndUsersConfig,
     ctx::Ctx,
     end_user::{self, CodeError},
-    storage::{BlobError, Scope, Storage, StorageError},
     text::Lang,
 };
+use karb_files::{BlobError, Scope, Storage, StorageError};
 use minijinja::context;
 use serde::Deserialize;
 

@@ -1,5 +1,6 @@
 mod actor;
 pub mod address;
+pub mod agent_door;
 pub(crate) mod ai_usage;
 pub mod auth;
 pub mod backup;
@@ -61,6 +62,7 @@ pub mod retention;
 pub mod sdk;
 pub mod settings;
 pub mod shape_stamp;
+mod side_declaration;
 mod side_rows;
 pub mod side_table;
 pub mod site;

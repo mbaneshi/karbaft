@@ -54,53 +54,6 @@
       "shape": "scalar"
     },
     {
-      "fields": [
-        "demos_presented",
-        "contacts",
-        "replies",
-        "reply_rate",
-        "days",
-        "weeks"
-      ],
-      "filters": [],
-      "label": "فعالیت‌های فروش",
-      "name": "crm.sales_activity",
-      "permission": "crm_activity:read",
-      "route": "GET /v1/reads/{name}",
-      "shape": "scalar"
-    },
-    {
-      "fields": [
-        "since",
-        "qualified",
-        "conversations",
-        "demos_prepared",
-        "proposals",
-        "negotiations",
-        "paying",
-        "unverified",
-        "collected_rial",
-        "goal",
-        "lost",
-        "open",
-        "with_demo",
-        "won",
-        "won_value_rial",
-        "stages",
-        "legacy",
-        "lost_reasons",
-        "conversion",
-        "sources",
-        "weeks"
-      ],
-      "filters": [],
-      "label": "عددهای فروش",
-      "name": "crm.sales_numbers",
-      "permission": "crm_opportunity:read",
-      "route": "GET /v1/reads/{name}",
-      "shape": "scalar"
-    },
-    {
       "fields": [],
       "filters": [
         "table",
@@ -122,6 +75,38 @@
       "name": "daftar.row",
       "permission": "signed in; <type>:read on an entity table, data:read on any other",
       "route": "GET /v1/daftar/tables/{table}/rows/{key}",
+      "shape": "records"
+    },
+    {
+      "fields": [
+        "id",
+        "version",
+        "updated_at"
+      ],
+      "filters": [
+        "type",
+        "q"
+      ],
+      "label": "رکوردهای یک نوع",
+      "name": "entities.list",
+      "permission": "<type>:read",
+      "route": "GET /v1/entities/{type}",
+      "shape": "records"
+    },
+    {
+      "fields": [
+        "id",
+        "version",
+        "updated_at"
+      ],
+      "filters": [
+        "type",
+        "key"
+      ],
+      "label": "یک رکورد",
+      "name": "entities.row",
+      "permission": "<type>:read",
+      "route": "GET /v1/entities/{type}/{id}",
       "shape": "records"
     },
     {
@@ -487,7 +472,7 @@
       "kind": "view",
       "label": "جدول داده",
       "reads": {
-        "source": "daftar.browse"
+        "source": "records"
       },
       "region": "dashboard",
       "schema": {
@@ -775,7 +760,7 @@
       "kind": "view",
       "label": "فرم موجودیت",
       "reads": {
-        "source": "daftar.row"
+        "source": "records"
       },
       "region": "dashboard",
       "schema": {
@@ -1730,7 +1715,7 @@
       "kind": "view",
       "label": "فهرست و جزئیات",
       "reads": {
-        "source": "daftar.browse"
+        "source": "records"
       },
       "region": "dashboard",
       "schema": {

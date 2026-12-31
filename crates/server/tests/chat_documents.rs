@@ -16,10 +16,10 @@ use karb_core::{
     ctx::Ctx,
     module::Capabilities,
     site::SiteModule,
-    storage::{Kind, SITE_SUBJECT},
 };
 use karb_docs::Room;
 use karb_docs::sandbox::{AT_ONCE, CHILD_COMMAND, Sandbox};
+use karb_files::{Kind, SITE_SUBJECT};
 use karb_server::app::{AppState, build_app_with};
 use serde_json::{Value, json};
 use std::sync::Arc;

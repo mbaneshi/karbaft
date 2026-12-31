@@ -9,9 +9,7 @@
 
 pub mod agent;
 pub mod ai_usage;
-pub mod analytics;
 pub mod auth;
-pub mod bazdid;
 pub mod bot;
 pub mod brief;
 pub mod changesets;
@@ -32,8 +30,6 @@ pub mod modules;
 pub mod onboarding;
 pub mod outbox;
 pub mod overview;
-#[cfg(feature = "mcp")]
-pub mod partial;
 pub mod plans;
 pub mod settings;
 pub mod site;
