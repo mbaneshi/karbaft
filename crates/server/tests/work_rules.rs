@@ -298,14 +298,20 @@ async fn a_waiting_draft_is_said_in_the_title_while_it_waits() {
     let dir = tempfile::tempdir().unwrap();
     let state = site(dir.path()).await;
     switch_on(&state).await;
-    lead(&state, "l1", "new").await;
+    // A request's id is a UUID, and a draft waits until its end has passed.
+    let id = "01900000-0000-7000-8000-000000000001";
+    lead(&state, id, "new").await;
     sqlx::query(
         "INSERT INTO proposal (id, origin, key, command, input, content_hash, provenance,
              effect_key, proposed_by, created_at, expires_at)
-         VALUES ('p1', 'test', 'k', 'lead.followup.send', '{\"id\":\"l1\"}', 'h', 'internal',
-             'e', 'test', ?1, ?1)",
+         VALUES ('p1', 'test', 'k', 'lead.followup.send', json_object('id', ?2), 'h', 'internal',
+             'e', 'test', ?1, ?3)",
     )
     .bind(to_db(EIGHT.parse::<DateTime<Utc>>().unwrap()))
+    .bind(id)
+    .bind(to_db(
+        "2026-12-26T04:30:00Z".parse::<DateTime<Utc>>().unwrap(),
+    ))
     .execute(&state.pool)
     .await
     .unwrap();
