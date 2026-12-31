@@ -20,6 +20,27 @@ pub enum Answer {
     Leave(String),
     /// A status and a JSON body.
     Data { status: u16, body: Value },
+    /// A file to keep: always a download, never shown as part of the site.
+    File {
+        name: String,
+        content_type: String,
+        bytes: Vec<u8>,
+    },
+    /// Text in UTF-8 of a type [`text_type`] knows; another is a fault.
+    Text {
+        content_type: &'static str,
+        body: String,
+    },
+}
+
+/// The closed list of what [`Answer::Text`] may be, as it is sent.
+pub fn text_type(content_type: &str) -> Option<&'static str> {
+    match content_type {
+        "text/plain" => Some("text/plain; charset=utf-8"),
+        "application/xml" => Some("application/xml; charset=utf-8"),
+        "application/rss+xml" => Some("application/rss+xml; charset=utf-8"),
+        _ => None,
+    }
 }
 
 /// Why there is no answer; the kernel turns it into the same page or error
