@@ -54,7 +54,7 @@
 > 3. A living owner's is never touched. One without a name goes as before (two minutes, no browser, no such process but our own).
 > 4. A run that waits five minutes says so on its result branch, and `queue-status` shows it.
 >
-> Tried with a run killed in the middle and the next begun at once. The commit comes here when the whole test is green.
+> **`G`: 8a4c6aeb517ff955c46ddba0cd95a1132f80d387**, `git diff 2250c2c14 8a4c6aeb5 -- scripts`; check-queue as before (eefd2a57), check-share b7d9e1e907668d32c4d9bdc91a88167af675d314, mac-check unchanged; the whole test is green, 104 checks. Six are new, one of them a run killed in the middle and the next begun at once. After your yes each machine switches between two pieces, as this morning; the lock of the work folder is written as before, so old and new do not disturb each other.
 >
 > ## The founder says yes: `CI_HEAVY` for 25 minutes TOMORROW, 1 January. ONE head for all that changes the check
 >
