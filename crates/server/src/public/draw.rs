@@ -1,6 +1,7 @@
 //! Drawing the nodes of a page, and the whole page around them.
 
 use super::*;
+use crate::render::Renderer;
 use crate::style::StyleUse;
 use crate::{
     app::AppState,
@@ -87,10 +88,32 @@ async fn bound_data(
     out
 }
 
+/// What a form block shows when it is drawn again.
+struct Filled<'a> {
+    sent: bool,
+    block_id: Option<&'a str>,
+    errors: &'a BTreeMap<String, String>,
+    values: &'a BTreeMap<String, String>,
+}
+
+impl<'a> From<&'a FormState> for Filled<'a> {
+    fn from(form: &'a FormState) -> Self {
+        Filled {
+            sent: form.sent,
+            block_id: form.block_id.as_deref(),
+            errors: &form.errors,
+            values: &form.values,
+        }
+    }
+}
+
 /// Per-block data, by block id, at any depth: form state, booking views,
-/// bound data, and the site the block templates read.
+/// bound data, and the site the block templates read; the renderer and the
+/// mark of a form's questions.
 struct RenderCx<'a> {
-    form: &'a FormState,
+    renderer: &'a Renderer,
+    mark: fn(&serde_json::Value) -> String,
+    form: Filled<'a>,
     bookings: &'a BTreeMap<String, Value>,
     bound: &'a BTreeMap<String, serde_json::Value>,
     site: &'a Value,
@@ -105,7 +128,6 @@ struct RenderCx<'a> {
 /// container's layout keys and the primitives' base rules. Stops at
 /// `node::MAX_NODES` rendered blocks (logged; never a 500).
 fn render_node<'a>(
-    state: &AppState,
     page: &Page,
     b: &'a Block,
     cx: &RenderCx,
@@ -121,9 +143,9 @@ fn render_node<'a>(
         return None;
     }
     let html = if karb_core::site::is_container(&b.type_) {
-        render_container(state, page, b, cx, uses, count)?
+        render_container(page, b, cx, uses, count)?
     } else {
-        let html = render_block(state, page, b, cx.form, cx.bookings, cx.bound, cx.site)?;
+        let html = render_block(page, b, cx)?;
         match b.type_.as_str() {
             "divider" => uses.push(StyleUse::Primitive { type_: "divider" }),
             "paragraph" => uses.push(StyleUse::Primitive { type_: "paragraph" }),
@@ -172,7 +194,6 @@ fn render_node<'a>(
 
 /// A container whose children render: its template, and its style uses.
 fn render_container<'a>(
-    state: &AppState,
     page: &Page,
     b: &'a Block,
     cx: &RenderCx,
@@ -186,7 +207,7 @@ fn render_container<'a>(
         .iter()
         .filter(|c| !stage || c.type_ == "frame")
         .take(if stage { 5 } else { usize::MAX })
-        .filter_map(|c| render_node(state, page, c, cx, uses, true, count))
+        .filter_map(|c| render_node(page, c, cx, uses, true, count))
         .map(Value::from_safe_string)
         .collect();
     if children.is_empty() {
@@ -223,7 +244,7 @@ fn render_container<'a>(
         children => children,
         site => cx.site.clone(),
     };
-    let html = match state.renderer.render(variant.template, ctx) {
+    let html = match cx.renderer.render(variant.template, ctx) {
         Ok(html) => html,
         Err(e) => {
             tracing::warn!(page = %page.slug, block = %b.id, error = %e, "block render failed; skipped");
@@ -285,15 +306,14 @@ fn render_container<'a>(
 }
 
 /// Renders one block; any problem skips the block (never a 500).
-fn render_block(
-    state: &AppState,
-    page: &Page,
-    block: &Block,
-    form: &FormState,
-    bookings: &BTreeMap<String, Value>,
-    bound: &BTreeMap<String, serde_json::Value>,
-    site: &Value,
-) -> Option<String> {
+fn render_block(page: &Page, block: &Block, cx: &RenderCx) -> Option<String> {
+    let RenderCx {
+        form,
+        bookings,
+        bound,
+        site,
+        ..
+    } = cx;
     let module = karb_core::site::module_block(&block.type_).map(|m| m.0);
     let def = karb_core::site::builtin_blocks()
         .into_iter()
@@ -309,7 +329,8 @@ fn render_block(
             return signed_in.then(|| {
                 let code = site.get_attr("lang").ok();
                 let code = code.as_ref().and_then(|v| v.as_str()).unwrap_or("");
-                let text = crate::wording::t(crate::wording::lang_of(code), "piece_unread");
+                let host = cx.renderer.host;
+                let text = (host.words)((host.lang_of)(code), "piece_unread");
                 format!("<p class=\"piece-unread\" role=\"status\">{text}</p>")
             });
         }
@@ -336,7 +357,7 @@ fn render_block(
             def.variant(None)?
         }
     };
-    let mine = form.block_id.as_deref() == Some(block.id.as_str());
+    let mine = form.block_id == Some(block.id.as_str());
     let empty = BTreeMap::new();
     let data_value = data
         .map(|v| Value::from(Serde(v)))
@@ -345,12 +366,12 @@ fn render_block(
         block => context! { id => &block.id, type => &block.type_, variant => variant.id, props => Value::from(Serde(&block.props)), data => data_value },
         page => context! { slug => &page.slug, title => &page.title },
         // The wording function `t()` reads the language from `site`.
-        site => site.clone(),
+        site => (*site).clone(),
         booking => bookings.get(&block.id).cloned().unwrap_or(Value::UNDEFINED),
         sent => form.sent,
-        qv => crate::action::questions_mark(&block.props),
-        errors => if mine { &form.errors } else { &empty },
-        values => if mine { &form.values } else { &empty },
+        qv => (cx.mark)(&block.props),
+        errors => if mine { form.errors } else { &empty },
+        values => if mine { form.values } else { &empty },
     };
     // A block that reads also gets its items under the source's key (`posts`
     // for `site.posts`), as its template and theme copies read them.
@@ -368,7 +389,7 @@ fn render_block(
         }
         _ => own,
     };
-    match state.renderer.render(variant.template, ctx) {
+    match cx.renderer.render(variant.template, ctx) {
         // A template that writes nothing draws nothing.
         Ok(html) => Some(html).filter(|h| !h.trim().is_empty()),
         Err(e) => {
@@ -409,6 +430,147 @@ fn with_banner(html: String) -> String {
     let mut out = html;
     out.insert_str(at, &banner);
     out
+}
+
+/// A page's sections as drawn, and what their style needs.
+struct Sections<'a> {
+    sections: Vec<Value>,
+    uses: Vec<StyleUse<'a>>,
+    surfaces: BTreeSet<Surface>,
+    drawn: Vec<karb_core::site::Section>,
+}
+
+/// Every section of the page. `keep_empty`: one whose blocks all draw nothing
+/// stays, its style too.
+fn draw_sections<'a>(page: &'a Page, cx: &RenderCx, keep_empty: bool) -> Sections<'a> {
+    let mut count = 0;
+    let mut uses = vec![];
+    let mut surfaces: BTreeSet<Surface> = BTreeSet::new();
+    // The first picture of the page's sections loads at once; the templates
+    // mark every one lazy.
+    let mut eager_done = false;
+    let mut drawn = vec![];
+    let sections: Vec<Value> = page
+        .doc
+        .sections
+        .iter()
+        .filter_map(|s| {
+            let mark = uses.len();
+            let gap = s.gap.map(SpaceStep::name);
+            let width = s.width.map(WidthStep::name);
+            let (below, from) = (
+                s.hide_below.map(Screen::name),
+                s.hide_from.map(Screen::name),
+            );
+            for (key, step) in [
+                ("gap", gap),
+                ("width", width),
+                ("hide_below", below),
+                ("hide_from", from),
+            ] {
+                uses.extend(step.map(|step| StyleUse::Section { key, step }));
+            }
+            for b in &s.blocks {
+                let st = b.style.unwrap_or_default();
+                for (key, step) in crate::style::block_steps(&st) {
+                    uses.push(StyleUse::Block {
+                        id: &b.id,
+                        key,
+                        step,
+                    });
+                }
+                for (screen, decl) in crate::style::place_steps(&crate::style::placed(None, &st)) {
+                    uses.push(StyleUse::Place {
+                        id: &b.id,
+                        screen,
+                        decl,
+                    });
+                }
+            }
+            let blocks: Vec<Value> = s
+                .blocks
+                .iter()
+                .filter_map(|b| render_node(page, b, cx, &mut uses, false, &mut count))
+                .map(|mut html| {
+                    if !eager_done && let Some(eager) = first_picture_eager(&html) {
+                        html = eager;
+                        eager_done = true;
+                    }
+                    Value::from_safe_string(html)
+                })
+                .collect();
+            if blocks.is_empty() && !keep_empty {
+                uses.truncate(mark);
+                return None;
+            }
+            surfaces.extend(s.band);
+            drawn.push(s.clone());
+            Some(context! {
+                band => s.band.map(Surface::name),
+                spacing => s.spacing.map(Spacing::name),
+                anchor => &s.anchor,
+                gap, width, hide_below => below, hide_from => from,
+                blocks => blocks,
+            })
+        })
+        .collect();
+    Sections {
+        sections,
+        uses,
+        surfaces,
+        drawn,
+    }
+}
+
+/// The page's own CSS. Only the style this page uses, sized by the site's own
+/// scales; then the scheme of each palette step the page names.
+fn page_css(
+    page: &Page,
+    resolved: &ThemeSettings,
+    uses: &[StyleUse],
+    mut surfaces: BTreeSet<Surface>,
+    drawn: &[karb_core::site::Section],
+) -> String {
+    surfaces.extend(page.doc.blocks().filter_map(|b| b.style?.surface));
+    // A stage's stripes: each frame's tone, or the site's tones in order when it names none.
+    for b in page.doc.blocks().filter(|b| {
+        b.type_ == "stage" && b.props.get("ground").and_then(|g| g.as_str()) == Some("stripes")
+    }) {
+        for (i, f) in b
+            .children
+            .iter()
+            .filter(|c| c.type_ == "frame")
+            .take(5)
+            .enumerate()
+        {
+            let named = f.props.get("tone").and_then(|t| t.as_str());
+            let tone = named
+                .and_then(|n| {
+                    karb_theme::scale::Tone::ALL
+                        .into_iter()
+                        .find(|x| x.name() == n)
+                })
+                .or(karb_theme::scale::Tone::ALL.get(i).copied());
+            surfaces.extend(tone.map(Surface::Tone));
+        }
+    }
+    // The tones a stage's frames name for their chip, sentence and ground.
+    surfaces.extend(
+        page.doc
+            .blocks()
+            .filter(|b| b.type_ == "frame")
+            .filter_map(|b| b.props.get("tone")?.as_str())
+            .filter_map(|t| {
+                karb_theme::scale::Tone::ALL
+                    .into_iter()
+                    .find(|x| x.name() == t)
+            })
+            .map(Surface::Tone),
+    );
+    let mut page_css = crate::style::node_css(&resolved.scales(), uses);
+    page_css += &crate::style::schemes_css(resolved, &surfaces);
+    page_css += &crate::style::joins_css(&resolved.scales(), drawn);
+    page_css
 }
 
 /// Renders a whole page. `form` carries the sent/error state of form blocks
@@ -493,131 +655,28 @@ pub(crate) async fn render_page_in(
         signed_in => preview || draft || theme.is_some(),
     };
     let cx = RenderCx {
-        form,
+        renderer: &state.renderer,
+        mark: crate::action::questions_mark,
+        form: form.into(),
         bookings: &bookings,
         bound: &bound,
         site: &block_site,
     };
-    let mut count = 0;
-    let mut uses = vec![];
-    let mut surfaces: BTreeSet<Surface> = BTreeSet::new();
-    // The first picture of the page's sections loads at once; the templates
-    // mark every one lazy.
-    let mut eager_done = false;
     // A section whose blocks all draw nothing is left out whole, its style
     // too. A preview (of a changeset, or of a draft) keeps it.
     let keep_empty = preview || theme.is_some();
-    let mut drawn = vec![];
-    let sections: Vec<Value> = page
-        .doc
-        .sections
-        .iter()
-        .filter_map(|s| {
-            let mark = uses.len();
-            let gap = s.gap.map(SpaceStep::name);
-            let width = s.width.map(WidthStep::name);
-            let (below, from) = (
-                s.hide_below.map(Screen::name),
-                s.hide_from.map(Screen::name),
-            );
-            for (key, step) in [
-                ("gap", gap),
-                ("width", width),
-                ("hide_below", below),
-                ("hide_from", from),
-            ] {
-                uses.extend(step.map(|step| StyleUse::Section { key, step }));
-            }
-            for b in &s.blocks {
-                let st = b.style.unwrap_or_default();
-                for (key, step) in crate::style::block_steps(&st) {
-                    uses.push(StyleUse::Block {
-                        id: &b.id,
-                        key,
-                        step,
-                    });
-                }
-                for (screen, decl) in crate::style::place_steps(&crate::style::placed(None, &st)) {
-                    uses.push(StyleUse::Place {
-                        id: &b.id,
-                        screen,
-                        decl,
-                    });
-                }
-            }
-            let blocks: Vec<Value> = s
-                .blocks
-                .iter()
-                .filter_map(|b| render_node(state, page, b, &cx, &mut uses, false, &mut count))
-                .map(|mut html| {
-                    if !eager_done && let Some(eager) = first_picture_eager(&html) {
-                        html = eager;
-                        eager_done = true;
-                    }
-                    Value::from_safe_string(html)
-                })
-                .collect();
-            if blocks.is_empty() && !keep_empty {
-                uses.truncate(mark);
-                return None;
-            }
-            surfaces.extend(s.band);
-            drawn.push(s.clone());
-            Some(context! {
-                band => s.band.map(Surface::name),
-                spacing => s.spacing.map(Spacing::name),
-                anchor => &s.anchor,
-                gap, width, hide_below => below, hide_from => from,
-                blocks => blocks,
-            })
-        })
-        .collect();
+    let Sections {
+        sections,
+        uses,
+        surfaces,
+        drawn,
+    } = draw_sections(page, &cx, keep_empty);
     let mut seen = look(state).await;
     if let Some(t) = theme {
         seen.theme = t.clone();
     }
     let resolved = &seen.theme;
-    // Only the style this page uses, sized by the site's own scales; then
-    // the scheme of each palette step the page names.
-    surfaces.extend(page.doc.blocks().filter_map(|b| b.style?.surface));
-    // A stage's stripes: each frame's tone, or the site's tones in order when it names none.
-    for b in page.doc.blocks().filter(|b| {
-        b.type_ == "stage" && b.props.get("ground").and_then(|g| g.as_str()) == Some("stripes")
-    }) {
-        for (i, f) in b
-            .children
-            .iter()
-            .filter(|c| c.type_ == "frame")
-            .take(5)
-            .enumerate()
-        {
-            let named = f.props.get("tone").and_then(|t| t.as_str());
-            let tone = named
-                .and_then(|n| {
-                    karb_theme::scale::Tone::ALL
-                        .into_iter()
-                        .find(|x| x.name() == n)
-                })
-                .or(karb_theme::scale::Tone::ALL.get(i).copied());
-            surfaces.extend(tone.map(Surface::Tone));
-        }
-    }
-    // The tones a stage's frames name for their chip, sentence and ground.
-    surfaces.extend(
-        page.doc
-            .blocks()
-            .filter(|b| b.type_ == "frame")
-            .filter_map(|b| b.props.get("tone")?.as_str())
-            .filter_map(|t| {
-                karb_theme::scale::Tone::ALL
-                    .into_iter()
-                    .find(|x| x.name() == t)
-            })
-            .map(Surface::Tone),
-    );
-    let mut page_css = crate::style::node_css(&resolved.scales(), &uses);
-    page_css += &crate::style::schemes_css(resolved, &surfaces);
-    page_css += &crate::style::joins_css(&resolved.scales(), &drawn);
+    let page_css = page_css(page, resolved, &uses, surfaces, &drawn);
     let (site, theme) = base_ctx_of(state, &seen, site_draft, pl).await;
     let page_css = Value::from_safe_string(page_css);
     match state.renderer.render(
