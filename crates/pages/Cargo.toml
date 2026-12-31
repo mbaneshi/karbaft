@@ -1,0 +1,12 @@
+[package]
+name = "karb-pages"
+edition.workspace = true
+license.workspace = true
+version.workspace = true
+authors.workspace = true
+
+# The page builder and the look, a shared program (docs/architecture/LEAVES.md).
+[dependencies]
+
+[lints.rust]
+unsafe_code = "forbid"
