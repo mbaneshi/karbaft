@@ -2,9 +2,9 @@
 
 > **This page is on the branch `claude/trusting-cray-sgnwz2`, not on `dev`:** `git fetch origin claude/trusting-cray-sgnwz2 && git show FETCH_HEAD:docs/operations/2026-12-28-six-way-split.md`
 >
-> ## Batch 1 (#1560), 756475cee: 22 of 22 GREEN (05:12 UTC). Its four repeats now, before anything else
+> ## Batch 1 (#1560), 756475cee: 22 of 22 GREEN (05:12 UTC). Its three repeats (browser-site, mcp, clippy-without-leads) are all taken
 >
-> ## `13`: a SECOND red on batch 2, for the same new head (05:16 UTC)
+> ## `13`: a SECOND red on batch 2, for the same new head (05:12 UTC)
 >
 > **`release` (`export`) and `without-leads` (Mbaneshi karbaft), the same six tests, one cause:** the new address **`GET /v1/reads/{name}`** (`crates/server/src/api/views.rs:24`, from 315437f21 and 147a9f0f8, the sales numbers) is unknown to the tests that guard who may read what. tests-p-z would be red with it as well, by the names of the files.
 >
@@ -17,7 +17,7 @@
 >
 > Green on 38581dc10: browser-dashboard. Before the next push, on the join: `cargo test -p karb-server --locked --no-default-features --test role_reads --test roles` (about a minute).
 >
-> ## Batch 2 at 38581dc10 (tree 39999184) gets a new head: begin nothing new on it (05:14 UTC)
+> ## Batch 2 at 38581dc10 (tree 39999184) gets a new head: begin nothing new on it (05:12 UTC)
 >
 > `the_dashboard_copy_of_the_views_is_current` is red with two threads (found by `G`), green with four, so our machines would not have seen it. What runs may end: a second red would be worth knowing. **Batch 1's four repeats go before everything**, as soon as its last piece (mine, begun 05:07) is green. The queue cannot know this hold: pause the loop between two pieces, and start it for the repeats when 22 are green.
 >
