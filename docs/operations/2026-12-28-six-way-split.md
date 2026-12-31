@@ -12,14 +12,14 @@
 >
 > | Train | Pull request | Commit | Tree | Whole? |
 > |---|---|---|---|---|
-> | pay | #1577 | 326b4775d0a754a0cc913f4c79878e6c6b9728fc | 1b15d41e | 19 of 22 green at 09:32 UTC, no red, all pieces taken |
-> | 4 | #1579 | 99ce2aaa48c0bdc680efdac652e912cbdf133842 | cd23b325 | begins now |
+> | pay | #1577 | 326b4775d0a754a0cc913f4c79878e6c6b9728fc | 1b15d41e | 22 of 22 green 09:33 UTC, no red; the repeats run |
+> | 4 | #1579 | 99ce2aaa48c0bdc680efdac652e912cbdf133842 | cd23b325 | runs since 09:33 UTC, no red; waits besides for three runs by use (visitor numbers, keys and MCP, the outbox pause) |
 >
 > Both `gate=true`, `dev` 73309119c inside. **`dev` stands still, both heads are locked** (only a red's repair).
 >
 > **Two questions on batch 4, neither stops its run:**
 > 1. **`G`:** `PERSONAL_FIELDS_GIVEN` grows from 2 rows to 13 (252911e1a, the reads for pages): the patient's name and mobile on the board of a day, tenants' names on a building's month. Each row has its reason and its right beside it, and the list of personal words got stricter (12 to 14). I find no word of yours on these rows; if you have read them, one line; if not, please before the merge.
-> 2. **`13`:** `brand_only.rs` says of its exception for `packs` "stays until the server hands it in (batch 4), then this row goes". It is still there in 99ce2aaa4, and `packs/src/lib.rs:71` still reads the file. The head is locked, so not now: which head takes it out? Then the comment names that one.
+> 2. **`13`:** `brand_only.rs` says of its exception for `packs` "stays until the server hands it in (batch 4), then this row goes". It is still there in 99ce2aaa4, and `packs/src/lib.rs:71` still reads the file. **Answered by `5`: with batch 5, claude/batch-5 6513ff439.**
 >
 > *Fewer tests are to be expected again in without-leads and release: 25 left the server for `karb-visits`, 19 came. I count when the results are in.*
 >
