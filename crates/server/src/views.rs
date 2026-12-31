@@ -62,7 +62,7 @@ pub fn reads() -> [(&'static str, ReadDecl); 9] {
                     "trend",
                 ],
                 route: "GET /v1/bazdid/overview",
-                permission: "signed in",
+                permission: "analytics:read",
             },
         ),
         (
@@ -86,7 +86,7 @@ pub fn reads() -> [(&'static str, ReadDecl); 9] {
                 filters: &[],
                 fields: &["visitors", "last_seen", "at", "pages"],
                 route: "GET /v1/bazdid/live",
-                permission: "signed in",
+                permission: "analytics:read",
             },
         ),
         (

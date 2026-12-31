@@ -10,7 +10,7 @@
       "filters": [],
       "label": "بازدیدکنندگان هم‌اکنون",
       "name": "bazdid.live",
-      "permission": "signed in",
+      "permission": "analytics:read",
       "route": "GET /v1/bazdid/live",
       "shape": "scalar"
     },
@@ -36,7 +36,7 @@
       ],
       "label": "نمای کلی بازدید",
       "name": "bazdid.overview",
-      "permission": "signed in",
+      "permission": "analytics:read",
       "route": "GET /v1/bazdid/overview",
       "shape": "scalar"
     },

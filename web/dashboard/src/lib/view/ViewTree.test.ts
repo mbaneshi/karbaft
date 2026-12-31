@@ -57,7 +57,10 @@ describe('ViewTree', () => {
 			for (const f of def.fixtures) {
 				const gallery = entry!.fixtures.find((g) => g.id === f.id);
 				expect(gallery, `${def.type} ${f.id}`).toBeTruthy();
-				const a = render(entry!.component, { props: gallery!.props });
+				// A part drawn from a tree is handed no delete (nodelete.test.ts).
+				const g = gallery!.props as { entity?: { commands: object } };
+				const own = g.entity ? { ...g, entity: { ...g.entity, commands: { ...g.entity.commands, delete: undefined } } } : g;
+				const a = render(entry!.component, { props: own });
 				await settle();
 				const want = html(a.container);
 				a.unmount();
