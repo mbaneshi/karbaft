@@ -2,6 +2,31 @@
 
 What the session F2 (second reader of the kernel, beside F) answered, newest first. An answer is a reading, not an approval of a merge by the founder. M = seen in the code or the page, J = judgement. F2 runs no tests.
 
+## 2026-12-31 · A row written while the sweep is at work (0b0183bd9): yes to both commits, joined by hand with k1's. A "no" that is always written (246dd2f11): yes; ASK_AGAIN is needed, its way of registering is for F
+About: 970b48d1f..246dd2f11 (core outbox.rs; crm take_back.rs, said_no.rs; channels send.rs) and 14768780a, 0b0183bd9 (core retention.rs, entity/mod.rs; crates/files); read. The contacts' rule, asked of all and then again of one row, was timed on made-up tables in my own SQLite 3.55 with the site's indexes; no repository test was run
+
+```text
+برای ۵، m1، m2، k1 و F · M = در کد دیدم یا امتحان شد، J = نظر
+
+۱. no-withdraws-queued، 246dd2f11: بله.
+· «نه» حالا می‌ماند، هرچند نشود پرسید چه در راه است؛ feed هر دقیقه دوباره می‌پرسد. نیم‌حرف هم دیگر خطا نیست، در crm و در گفت‌وگوها (M).
+· ASK_AGAIN لازم است؟ بله، برای دو حالت (M): تا وقتی یک «نه» خوانده نمی‌شود، چیزی پس گرفته نمی‌شود و «دوباره بفرست» باز می‌بود؛ و تا یک دقیقه پس از «نه»، پیامی که همان وقت شکست خورده.
+  راهی که همین را بکند امروز در هسته نیست (M).
+· شیوه‌اش (برای F، J): این اولین static ِ هسته است که سیم‌کشی پُرش می‌کند؛ یک جا دارد، ماژولِ دوم بی‌صدا جا می‌ماند (let _ = set). راهِ آشنا یک متد روی ModuleBuilder است، کنارِ waiting و readiness، که
+  چند ماژول بتوانند جواب بدهند و اولین «نه» کافی باشد. مانعِ ورود نیست، اگر F بگوید بعداً.
+
+۲. retention-goes-on، 14768780a و 0b0183bd9: بله.
+· از هر راه؟ بله، هر جا که اول می‌پرسد و بعد حذف می‌کند (M):
+  رکوردها: همان پرسش در همان نوشتن، در هر دو شکلش. آپلودِ باز: اول برای خودش برمی‌دارد، بعد بایت‌ها. حسابِ عضو: از قبل در نوشتن دوباره می‌پرسد. ردیف‌های عضوِ پاک‌شده: صاحبشان دیگر نیست.
+  جدول‌های خودِ هسته و موتور: پرسش و حذف یک جمله‌اند.
+· قطع در میانه: آپلودی که برداشته و نیمه مانده با نشانه‌اش شناخته و دورِ بعد برداشته می‌شود (M).
+· هزینه: پرسشِ دوباره برای هر ردیفی که می‌رود کمتر از ۰٫۰۵ میلی‌ثانیه، با ۱۰۰۰ و ۳۰۰۰ مخاطب و indexهای سایت (M). پس زمانِ جارو همان نوشتن‌هاست. جدولِ زمان در صفحه پیش از این دو commit گرفته شده؛ یک بار
+  دیگر گرفته شود.
+· پیوستن: با files-step-ready-once (889674d5a) در crates/files تداخل دارد و هر دو complete_upload را عوض کرده‌اند (M). با دست: از k1 همهٔ complete، reject و clear_deleted؛ از m2 فقط TAKE، TAKEN، take و
+  حلقهٔ sweep، و فیلترِ upload_id ِ خالی در abort_row. unfinished ِ m2 همان کارِ clear_deleted است؛ یکی بماند. هر دو دسته آزمون روی پیوسته اجرا شود.
+· حذف می‌کند: فقط با انتشاری که بنیان‌گذار بگوید، و شبِ اول شاید یک‌جا زیاد برود.
+```
+
 ## 2026-12-31 · Files: only an open upload can be refused (889674d5a): yes. The views' door and the member list: the place is right, seen from outside
 About: 16e08f28f and 776bbcbed (crates/files lib.rs, store/object.rs, tests/storage.rs); and, for the door, agent_door.rs and crates/views on claude/shell-views-pin ee0528dbb held against views.rs, kernel_reads.rs and named_read.rs on claude/batch-10 84e6b14f2. 13's join 6377d54b3 is not on GitHub yet, so not read. Read, not run
 
