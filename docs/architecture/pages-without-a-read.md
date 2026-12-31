@@ -96,4 +96,24 @@ Three small things it does not give:
 | `/appointments/settings` | the one row of settings, **working hours** | the type and `appointments.hours` |
 | `/appointments` | **a day, the bookings ahead, free slots** | three reads |
 
-Next by modular: the named reads of charges, then of appointments. No `src/reads.rs` for the shop.
+No `src/reads.rs` for the shop.
+
+## The named reads: there and left
+
+All say `of` a type (`claude/read-of`), so a page knows each field's label and format.
+
+| Read | State | Page |
+|---|---|---|
+| `charges.month`, `charges.unit_account`, `charges.expenses`, `charges.leases_ending` | there, `claude/read-of` | `/charges`, `/charges/unit/[id]` |
+| `appointments.upcoming` | there, `claude/appointments-reads-of` | `/appointments/all`, a part of `/appointments` |
+| `appointments.day` | left | `/appointments`, `/appointments/closed` |
+| `appointments.hours` | left | `/appointments/settings` |
+| `appointments.slots` | left | `/appointments` (a new booking, moving one) |
+
+The three that are left answer with lists in lists, and a read gives flat rows. A shape for each, for cell-design to accept or change before it is written:
+
+- **`appointments.day`**: value `day` (date in words, the site's word for a provider) · rows `providers` (id, name) · rows `bookings` (its provider's id, times, service, name, status, may it be moved, how its reminder stands) ·
+  rows `moves` (a booking's id, a status it may go to). The mobile: the board shows it today, so it would be given, and stand in the list of what is given about a person.
+- **`appointments.hours`**: value `week` (do all share the same hours, how many without) · rows `providers` (id, name, rules with a date) · rows `ranges` (a provider's id, the weekday, from, to).
+- **`appointments.slots`**: value `state` (nothing free, the page of days, earlier, later) · rows `services`, `providers`, `days`, `slots`. A service's own questions are again a list, as rows `questions` with the service's id. It asks
+  who may book past the online rules (`booking:write`), so it is a second read with that right, or the staff's only.
