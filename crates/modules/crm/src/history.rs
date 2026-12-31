@@ -10,8 +10,8 @@
 use crate::Opportunity;
 use karb_core::sdk::to_db;
 use karb_core::sdk::{
-    ActorKind, Autonomy, Column, Command, CommandError, Ctx, Db, Entity, Read, SideTable,
-    SqliteConnection, Value, anyhow, async_trait, json, sqlx,
+    ActorKind, Autonomy, Column, Command, CommandError, Ctx, Db, Entity, Read, RecordHook,
+    SideTable, SqliteConnection, Value, anyhow, async_trait, json, sqlx,
 };
 use schemars::JsonSchema;
 use serde::Deserialize;
@@ -50,55 +50,68 @@ fn kind(k: &ActorKind) -> &'static str {
 /// Records the deal's stage if it is not the one last seen. A deal seen for
 /// the first time was just created: its `from` is null.
 pub(crate) async fn record(
-    conn: &mut SqliteConnection,
+    hook: &mut RecordHook<'_>,
     ctx: &Ctx,
     id: &str,
     data: &Value,
 ) -> anyhow::Result<()> {
     let to = data["stage"].as_str().unwrap_or("discovered");
-    let seen: Option<(String,)> =
-        sqlx::query_as("SELECT stage FROM crm_stage_seen WHERE opportunity_id = ?")
-            .bind(id)
-            .fetch_optional(&mut *conn)
-            .await?;
-    let from = seen.map(|(s,)| s);
-    if from.as_deref() == Some(to) {
+    let seen = hook.row(&seen_table(), id).await?;
+    let from = seen.as_ref().map(|row| &row["stage"]);
+    if from.is_some_and(|stage| stage == to) {
         return Ok(());
     }
-    sqlx::query(
-        "INSERT INTO crm_stage_change (opportunity_id, from_stage, to_stage, at, actor, actor_kind)
-         VALUES (?, ?, ?, ?, ?, ?)",
-    )
-    .bind(id)
-    .bind(from)
-    .bind(to)
-    .bind(to_db(ctx.clock.now()))
-    .bind(&ctx.actor.sub)
-    .bind(kind(&ctx.actor.kind))
-    .execute(&mut *conn)
-    .await?;
-    sqlx::query(
-        "INSERT INTO crm_stage_seen (opportunity_id, stage) VALUES (?, ?)
-         ON CONFLICT(opportunity_id) DO UPDATE SET stage = excluded.stage",
-    )
-    .bind(id)
-    .bind(to)
-    .execute(&mut *conn)
-    .await?;
+    let change = [
+        ("opportunity_id", json!(id)),
+        ("from_stage", json!(from)),
+        ("to_stage", json!(to)),
+        ("at", json!(to_db(ctx.clock.now()))),
+        ("actor", json!(ctx.actor.sub)),
+        ("actor_kind", json!(kind(&ctx.actor.kind))),
+    ];
+    hook.append(&change_table(), &change).await?;
+    let now = [("stage", json!(to))];
+    let written = match seen {
+        Some(_) => hook.set_row(&seen_table(), id, &now).await?,
+        None => hook.add_row(&seen_table(), id, &now).await?,
+    };
+    anyhow::ensure!(written, "the stage a deal was last seen in was not written");
     Ok(())
 }
 
-/// The stage a deal was last seen in. [`SETUP`] makes the table first.
+const STAGE: Column = Column::Machine {
+    max: 64,
+    made_by: "One of the program's own stages.",
+};
+
+/// The changes, numbered by the database in the order they came. [`SETUP`]
+/// makes the table first, here and below.
+pub(crate) fn change_table() -> SideTable {
+    SideTable::new("crm_stage_change")
+        .counted("id")
+        .required("opportunity_id", Column::Id)
+        .optional("from_stage", STAGE)
+        .required("to_stage", STAGE)
+        .required("at", Column::Moment)
+        .required(
+            "actor",
+            Column::Machine {
+                max: 200,
+                made_by: "The kernel's id of who acted.",
+            },
+        )
+        .required(
+            "actor_kind",
+            Column::Word(&["human", "agent", "system", "visitor"]),
+        )
+        .kept_for_ever("not for ever: a deal's changes go with it, by its hook ([`forget`])")
+}
+
+/// The stage a deal was last seen in.
 pub(crate) fn seen_table() -> SideTable {
     SideTable::new("crm_stage_seen")
         .key("opportunity_id", Column::Id)
-        .required(
-            "stage",
-            Column::Machine {
-                max: 64,
-                made_by: "One of the program's own stages.",
-            },
-        )
+        .required("stage", STAGE)
         .goes_with(Opportunity::TYPE)
 }
 

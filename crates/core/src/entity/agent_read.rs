@@ -280,7 +280,8 @@ impl ReadCommand {
             // (checked above), and those are plain identifiers.
             sql.push_str(&format!(" AND json_extract(data, '$.\"{field}\"') = ?"));
         }
-        sql.push_str(" ORDER BY created_at DESC, id DESC LIMIT ?");
+        let by = crate::by_creation::by_creation(i.filter.is_empty());
+        sql.push_str(&format!(" ORDER BY {by} DESC, id DESC LIMIT ?"));
         let mut q = sqlx::query_as::<_, (String, String)>(AssertSqlSafe(sql));
         for value in i.filter.values() {
             q = match value {

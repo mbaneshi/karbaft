@@ -10,6 +10,7 @@ use axum::{
     http::{HeaderName, StatusCode, header::CACHE_CONTROL},
     routing::get,
 };
+use karb_core::auth::ActorKind;
 use karb_core::command::FieldErrors;
 use karb_core::policy::Decision;
 use karb_core::site::source::{self, Bind};
@@ -54,6 +55,10 @@ async fn screen_read(
     if let Decision::Deny { .. } = state.policy.check(&actor, decl.permission) {
         return Err(Problem::forbidden());
     }
+    let people_only = state.modules.screen_reads().people_only(&name);
+    if people_only && actor.kind != ActorKind::Human {
+        return Err(Problem::forbidden());
+    }
     if let Some(k) = query.keys().find(|k| !decl.filters.contains(&k.as_str())) {
         return Err(Problem::invalid_field(
             k,
@@ -61,10 +66,12 @@ async fn screen_read(
             "a filter of the read",
         ));
     }
-    let load = state
-        .modules
-        .screen_reads()
-        .load_screen(&state.read_pool, &name, json!(query));
+    let ctx = crate::module_pages::caller_ctx(&state, actor);
+    let load =
+        state
+            .modules
+            .screen_reads()
+            .load_screen_as(&ctx, &state.read_pool, &name, json!(query));
     Ok(([(CACHE_CONTROL, "no-store")], Json(load.await?)))
 }
 

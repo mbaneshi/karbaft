@@ -1,9 +1,13 @@
 import { fireEvent, render, screen } from '@testing-library/svelte';
-import { afterEach, expect, it, vi } from 'vitest';
+import { beforeAll, afterEach, expect, it, vi } from 'vitest';
 import { KIT } from '$lib/messages/kit';
 import { HOME } from '$lib/messages/home';
 import { reloadedFor } from '$lib/view/refused';
 import OperatorHome from './OperatorHome.svelte';
+import { warmViews } from '$lib/view/registry';
+
+// The views are asked for by address; here they are all in hand before anything is looked at.
+beforeAll(async () => void (await warmViews()));
 
 const tree = vi.hoisted(() => ({ fails: true, drawn: 0 }));
 // a tree that passes the short check and fails as it draws, while told to

@@ -273,6 +273,8 @@ command fleet_site_request.create fleet_site_request:write ask
 command fleet_site_request.delete fleet_site_request:write ask
 command fleet_site_request.erase fleet_site_request:erase never
 command fleet_site_request.update fleet_site_request:write ask
+command fleet.demo.record fleet_demo:write never
+command fleet.report.keep fleet_report:write never
 command fleet.site.accept fleet:accept ask
 command fleet.site.check_certificate fleet:lifecycle ask
 command fleet.site.request fleet:request ask
@@ -566,6 +568,7 @@ permission fleet_customer_site:read
 permission fleet_customer_site:write
 permission fleet_demo:read
 permission fleet_demo:write
+permission fleet_report:write
 permission fleet_site_request:erase
 permission fleet_site_request:read
 permission fleet_site_request:write

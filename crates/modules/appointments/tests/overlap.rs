@@ -267,6 +267,65 @@ async fn moving_a_booking_moves_its_cells() {
     assert_eq!(cells[0].0, "2026-12-20T06:15:00.000Z");
 }
 
+/// A date out of range is refused, at both edges, whatever the status; the
+/// last one within is stored, with all that is kept free around it.
+#[tokio::test]
+async fn a_date_out_of_range_is_refused() {
+    let s = site().await;
+    let c = clinic(&s).await;
+    for (from, to, good) in [
+        ("2262-04-10T23:00:00Z", "2262-04-10T23:30:00Z", true),
+        ("2262-04-11T00:00:00Z", "2262-04-11T00:30:00Z", false),
+        ("1677-09-22T00:30:00Z", "1677-09-22T01:00:00Z", true),
+        ("1677-09-22T00:00:00Z", "1677-09-22T00:30:00Z", false),
+        (
+            "9999-12-31T23:00:00-12:00",
+            "9999-12-31T23:30:00-12:00",
+            false,
+        ),
+    ] {
+        for status in ["booked", "cancelled"] {
+            let mut b = with_buffers(booking(&c, &c.p1, from, to), 240, 240);
+            b["status"] = json!(status);
+            let made = s.create("booking", b).await;
+            assert_eq!(made.is_ok(), good, "{from} {status}: {made:?}");
+            if let Err(e) = made {
+                assert!(field_error(&e, "/start_at"), "{from}: {e:?}");
+            }
+        }
+    }
+    // An end out of range is the end's fault.
+    let late = booking(&c, &c.p1, "2262-04-10T23:30:00Z", "2262-04-11T00:30:00Z");
+    let late = s.create("booking", late).await.unwrap_err();
+    assert!(field_error(&late, "/end_at"), "{late:?}");
+    for (n, until, good) in [
+        (1, "9999-12-31T23:59:59Z", true),
+        (2, "9999-12-31T23:59:59-00:01", false),
+        (3, "0000-01-01T00:00:00Z", true),
+        (4, "0000-01-01T00:00:00+00:01", false),
+    ] {
+        let at = |m: &str| format!("2026-12-20T{:02}:{m}:00Z", 5 + n);
+        let mut held = booking(&c, &c.p1, &at("00"), &at("30"));
+        held["status"] = json!("held");
+        held["hold_expires_at"] = json!(until);
+        let made = s.create("booking", held).await;
+        assert_eq!(made.is_ok(), good, "{until}: {made:?}");
+        if let Err(e) = made {
+            assert!(field_error(&e, "/hold_expires_at"), "{until}: {e:?}");
+        }
+    }
+    // The day view takes a year of four digits.
+    for (day, good) in [
+        ("9999-12-31", true),
+        ("0000-01-01", true),
+        ("+10000-01-01", false),
+        ("-0001-12-31", false),
+    ] {
+        let view = s.run("appointment.day", json!({"date": day})).await;
+        assert_eq!(view.is_ok(), good, "{day}: {view:?}");
+    }
+}
+
 /// The rooms of a booking are free text in the generic form: what it lets in,
 /// the grid takes.
 #[tokio::test]

@@ -27,12 +27,20 @@
 //! }
 //! // .rows("owing").of::<Owing>()
 //! ```
+//!
+//! One with `mine` in place of `screen` is a person's own: its load says
+//! `read.me()` and narrows by the id it is given (F, FD-87). The kernel gives
+//! no answer of a load that did not ask, refuses whoever is not a signed-in
+//! person, and lets no module name it under `asks`. That the load does narrow
+//! by the id only a test with two people shows: each such read has one.
 
+use crate::auth::ActorKind;
 use crate::command::CommandError;
+use crate::ctx::Ctx;
 use crate::definition::check_schema;
 use crate::entity::EntityDef;
 use crate::manifest::Manifest;
-use crate::module_db::{Answers, Groups, Own, Read};
+use crate::module_db::{Answers, Groups, Me, Own, Read};
 use crate::record_type::{Commanded, Kin};
 use crate::side_table::SideTable;
 use anyhow::{Context, anyhow, bail, ensure};
@@ -58,6 +66,7 @@ pub struct NamedRead {
     narrow: Fields,
     load: Option<Load>,
     screen: Option<(&'static str, &'static str)>,
+    mine: bool,
 }
 
 struct Part {
@@ -80,6 +89,7 @@ impl NamedRead {
             narrow,
             load,
             screen: None,
+            mine: false,
         }
     }
 
@@ -149,6 +159,13 @@ impl NamedRead {
         self
     }
 
+    /// [`NamedRead::screen`], of the asker's own rows: the load says
+    /// [`Read::me`].
+    pub fn mine(mut self, label: &'static str, right: &'static str) -> NamedRead {
+        self.mine = true;
+        self.screen(label, right)
+    }
+
     /// What the server lists of a read with a screen: the fields of its one
     /// value, and each of its rows by name.
     fn listed(&self, owner: &str) -> anyhow::Result<Option<ScreenRead>> {
@@ -179,6 +196,7 @@ impl NamedRead {
             right,
             fields: self.parts.iter().flat_map(of).collect(),
             filters: self.narrow,
+            mine: self.mine,
             parts: parts.into(),
         }))
     }
@@ -217,6 +235,8 @@ pub struct ScreenRead {
     pub right: &'static str,
     pub fields: Vec<String>,
     pub filters: Fields,
+    /// Of the asker's own rows ([`NamedRead::mine`]).
+    pub mine: bool,
     /// By key: `{list, schema}`, the schema with a record's words.
     pub parts: Value,
 }
@@ -245,17 +265,30 @@ fn words(schema: &Value) -> anyhow::Result<()> {
     Ok(())
 }
 
+/// The owner the kernel's own reads are listed under. It is no module: no
+/// switch turns it off.
+pub(crate) const KERNEL: &str = "kernel";
+
 pub(crate) type Answering = dyn Fn(&str, bool) -> bool + Send + Sync;
 
 /// The kernel's own reads, `kernel.<name>`: a closed list this file does not
 /// know.
 #[async_trait::async_trait]
 pub(crate) trait OwnReads: Send + Sync {
+    /// Whether a module may ask `name`.
     fn has(&self, name: &str) -> bool;
+    /// Those a dashboard shows, declared as a module's are, with no `load`:
+    /// no module asks them.
+    fn screens(&self) -> Vec<NamedRead>;
+    /// The rights of those screens that no command asks for.
+    fn rights(&self) -> &'static [&'static str] {
+        &[]
+    }
     async fn answer(
         &self,
         read: &mut Read,
         name: &str,
+        narrow: Value,
         on: &Answering,
     ) -> Result<Value, CommandError>;
 }
@@ -320,12 +353,23 @@ impl Reads {
             own.insert(m.id.clone(), (records.collect(), tables, commanded, groups));
         }
         for (asker, name) in asks.keys() {
+            let own_only = all.get(name.as_str()).is_some_and(|(_, r)| r.mine);
+            ensure!(
+                !own_only,
+                "module {asker} asks {name}: a person's own read is asked by no module"
+            );
             let absent = name.split_once('.').is_some_and(|n| !own.contains_key(n.0));
             let known = match name.starts_with("kernel.") {
                 true => kernel.has(name),
                 false => absent || all.contains_key(name.as_str()),
             };
             ensure!(known, "module {asker} asks {name}: no such read");
+        }
+        for r in kernel.screens() {
+            ensure!(!kernel.has(r.name), "{}: for a module or a screen", r.name);
+            // `screen` answers the kernel's on a way that asks nobody's name.
+            ensure!(!r.mine, "{}: the kernel has no read of one's own", r.name);
+            ensure!(r.listed(KERNEL)?.is_some(), "{}: no screen", r.name);
         }
         let on = Box::new(on);
         Ok(Arc::new(Reads {
@@ -345,35 +389,93 @@ impl Reads {
 impl Reads {
     pub fn screens(&self) -> Vec<ScreenRead> {
         let all = self.all.values();
-        all.filter_map(|(owner, r)| r.listed(owner).expect("checked at the start"))
+        let kernels = self.kernel.screens();
+        let kernels = kernels.iter().map(|r| r.listed(KERNEL));
+        all.map(|(owner, r)| r.listed(owner))
+            .chain(kernels)
+            .filter_map(|r| r.expect("checked at the start"))
             .collect()
     }
 
-    /// What a screen gets. The caller has asked the person's right.
+    /// Whether only a person may read `name`, never an agent, whatever its
+    /// rights.
+    pub fn people_only(&self, name: &str) -> bool {
+        name == "kernel.members"
+    }
+
+    /// What a screen gets. The caller has asked the person's right. It names
+    /// nobody, so a read of one's own refuses it.
     pub async fn load_screen(
         &self,
         pool: &sqlx::SqlitePool,
         name: &str,
         narrow: Value,
     ) -> Result<Value, CommandError> {
-        let found = self.all.get(name);
-        let (owner, r) = found
-            .filter(|(_, r)| r.screen.is_some())
-            .ok_or_else(|| CommandError::NotFound(name.to_owned()))?;
+        self.screen(None, pool, name, narrow).await
+    }
+
+    /// [`Reads::load_screen`] for the person of `ctx`.
+    pub async fn load_screen_as(
+        &self,
+        ctx: &Ctx,
+        pool: &sqlx::SqlitePool,
+        name: &str,
+        narrow: Value,
+    ) -> Result<Value, CommandError> {
+        self.screen(Some(ctx), pool, name, narrow).await
+    }
+
+    async fn screen(
+        &self,
+        ctx: Option<&Ctx>,
+        pool: &sqlx::SqlitePool,
+        name: &str,
+        narrow: Value,
+    ) -> Result<Value, CommandError> {
+        let none = || CommandError::NotFound(name.to_owned());
         let mut read = Read::begin(pool).await?;
+        if name.starts_with("kernel.") {
+            let all = self.kernel.screens();
+            let r = all.iter().find(|r| r.name == name).ok_or_else(none)?;
+            let on = self.on.as_ref();
+            let answer = self.kernel.answer(&mut read, name, narrow, on).await?;
+            return Ok(r.given(&answer).context(r.name)?);
+        }
+        let found = self.all.get(name);
+        let (owner, r) = found.filter(|(_, r)| r.screen.is_some()).ok_or_else(none)?;
         read.hand.0 = self.own(owner);
         // The server has asked the person's right.
         read.sees = crate::record_type::Sees::All;
+        if r.mine {
+            // A customer is a visitor to the dashboard; an agent, a key and
+            // a job are no person.
+            let person = ctx.filter(|c| c.actor.kind == ActorKind::Human);
+            let person = person.ok_or_else(|| {
+                let reason = format!("{name}: a signed-in person reads their own");
+                CommandError::Forbidden { reason }
+            })?;
+            read.me = Some(Me {
+                id: person.actor.sub.clone(),
+                now: person.clock.now(),
+            });
+        }
         let answer = r.load.expect("checked at the start")(&mut read, narrow).await?;
+        if r.mine && !read.asked_me {
+            let fault = anyhow!("{name}: its load did not say read.me(), so nothing is given");
+            return Err(fault.into());
+        }
         Ok(r.given(&answer).context(r.name)?)
     }
 
     /// Every read with a screen names a right that `exists`, so a misspelt one
     /// does not pass unseen by the owner, who holds them all.
     pub(crate) fn checked<F: Fn(&str) -> bool>(&self, exists: F) -> anyhow::Result<F> {
-        for (name, (_, r)) in &self.all {
+        let kernels = self.kernel.screens();
+        let all = self.all.iter().map(|(name, (_, r))| (*name, r));
+        for (name, r) in all.chain(kernels.iter().map(|r| (r.name, r))) {
             if let Some((_, right)) = r.screen {
-                ensure!(exists(right), "named read {name}: no right {right:?}");
+                let known = self.kernel.rights().contains(&right) || exists(right);
+                ensure!(known, "named read {name}: no right {right:?}");
             }
         }
         Ok(exists)
@@ -404,7 +506,8 @@ impl Answers for Reads {
         };
         if name.starts_with("kernel.") {
             let on = self.on.as_ref();
-            return self.kernel.answer(read, name, on).await.map(Some);
+            let kernel = self.kernel.answer(read, name, narrow, on);
+            return kernel.await.map(Some);
         }
         let found = self.all.get(name);
         let Some((owner, r)) = found.filter(|(owner, _)| (self.on)(owner, *shown)) else {
@@ -452,5 +555,61 @@ impl Reads {
         let found = self.all.get(name);
         let (owner, r) = found.ok_or_else(|| anyhow!("{name}: no such read"))?;
         self.loaded(owner, r, read, narrow).await.map(Some)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A kernel screen with a right nobody has; `true` makes it one's own.
+    struct Typo(bool);
+
+    #[async_trait::async_trait]
+    impl OwnReads for Typo {
+        fn has(&self, _: &str) -> bool {
+            false
+        }
+
+        fn screens(&self) -> Vec<NamedRead> {
+            #[derive(JsonSchema)]
+            #[allow(dead_code)]
+            struct One {
+                #[schemars(extend("x-label" = "n"))]
+                n: i64,
+            }
+            let read = NamedRead::new("kernel.typo").value("one").of::<One>();
+            vec![match self.0 {
+                true => read.mine("p", "persn:read"),
+                false => read.screen("p", "persn:read"),
+            }]
+        }
+
+        async fn answer(
+            &self,
+            _: &mut Read,
+            _: &str,
+            _: Value,
+            _: &Answering,
+        ) -> Result<Value, CommandError> {
+            Ok(Value::Null)
+        }
+    }
+
+    #[test]
+    fn a_kernel_screen_with_a_made_up_right_is_refused() {
+        let reads = Reads::new(std::iter::empty(), Box::new(Typo(false)), |_, _| true);
+        let reads = reads.expect("the reads build");
+        let e = reads.checked(|right| right == "person:read").err();
+        let e = format!("{:#}", e.expect("the start must stop"));
+        assert!(e.contains("kernel.typo") && e.contains("persn:read"), "{e}");
+    }
+
+    /// It would answer everybody the same, and nobody would see it.
+    #[test]
+    fn a_kernel_screen_of_ones_own_is_refused() {
+        let reads = Reads::new(std::iter::empty(), Box::new(Typo(true)), |_, _| true);
+        let e = format!("{:#}", reads.err().expect("the start must stop"));
+        assert!(e.contains("kernel.typo") && e.contains("one's own"), "{e}");
     }
 }

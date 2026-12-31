@@ -805,7 +805,7 @@ async fn a_read_without_its_number_says_so_and_files_nothing() {
 }
 
 #[tokio::test]
-async fn a_request_that_cannot_be_read_is_left_out_alone() {
+async fn a_request_that_cannot_be_read_is_left_out_of_the_read_alone() {
     let site = clinic().await;
     let broken = lead(&site, LEAD_PHONE).await;
     let sound = lead(&site, OTHER_PHONE).await;
@@ -814,9 +814,21 @@ async fn a_request_that_cannot_be_read_is_left_out_alone() {
         .execute(&site.state.pool)
         .await
         .unwrap();
-    switch_on(&site, json!({"lead_enabled": true})).await;
-    assert_eq!(scan(&site, days_later()).await, 1);
-    assert_eq!(whole_card(&site).await.0, format!("lead:{sound}"));
+    let mut read = karb_core::module_db::Read::begin(&site.state.pool)
+        .await
+        .unwrap();
+    let narrow = json!({"now": days_later().to_rfc3339(), "after": 24});
+    let told = site
+        .state
+        .modules
+        .screen_reads()
+        .ask_as_host(&mut read, "leads.unanswered", narrow)
+        .await
+        .unwrap()
+        .unwrap();
+    let rows = told["waiting"].as_array().unwrap();
+    assert_eq!(rows.len(), 1, "{}", rows.len());
+    assert_eq!(rows[0]["subject"], sound.as_str());
 }
 
 /// A booking card that could not be sent this evening is not filed.

@@ -1,17 +1,21 @@
-//! The program's two groups are its own to read, by the name `pages.look`
-//! too, and they are never closed.
+//! The program's groups are its own: two are read by the name `pages.look`,
+//! and none is ever closed.
 
 use karb_core::auth::create_user;
 use karb_core::command::Commands;
 use karb_core::ctx::Ctx;
 use karb_core::module::{Capabilities, ModuleRegistry};
 use karb_core::policy::RolePolicy;
-use karb_core::sdk::{Module, ModuleBuilder, SettingsGroup, sqlx};
+use karb_core::sdk::{Lang, Module, ModuleBuilder, SettingsGroup, sqlx};
 use karb_core::settings::{Registry, SettingsStore};
+use karb_core::site::SiteModule;
 use karb_pages::Pages;
+use karb_pages::settings::chrome::ChromeSettings;
 use karb_pages::settings::header::HeaderSettings;
+use karb_pages::settings::phone::PhoneSettings;
+use karb_pages::settings::site::SiteSettings;
 use karb_pages::settings::theme::ThemeGroup;
-use karb_public::{Look, look};
+use karb_public::{Frame, Look, Phone, frame, look};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
@@ -65,6 +69,28 @@ impl Site {
         .unwrap();
     }
 
+    async fn frame(&self) -> Frame {
+        self.frame_in(None).await
+    }
+
+    async fn frame_in(&self, lang: Option<Lang>) -> Frame {
+        let mut read = self.modules.read("public", &self.pool).await.unwrap();
+        frame(&mut read, lang).await
+    }
+
+    async fn page(&self, id: &str, data: &str) {
+        sqlx::query(
+            "INSERT INTO site_page (id, version, data, search_key, created_at, updated_at)
+             VALUES (?, 1, ?, '', ?, '')",
+        )
+        .bind(id)
+        .bind(data)
+        .bind(id)
+        .execute(&self.pool)
+        .await
+        .unwrap();
+    }
+
     async fn look(&self) -> Look {
         let mut read = self.modules.read("public", &self.pool).await.unwrap();
         look(&mut read).await
@@ -86,6 +112,9 @@ async fn site(
         registry.keep_place::<ThemeGroup>();
         registry.register::<karb_pages::settings::layout::LayoutSettings>();
         registry.keep_place::<HeaderSettings>();
+        registry.keep_place::<SiteSettings>();
+        registry.keep_place::<ChromeSettings>();
+        registry.keep_place::<PhoneSettings>();
     }
     let modules = ModuleRegistry::build(
         built_in,
@@ -112,8 +141,13 @@ async fn site(
     })
 }
 
+/// The part for the public addresses; it says no release note here.
+fn public() -> Box<dyn Module> {
+    Box::new(karb_public::Public { notes: |_| None })
+}
+
 fn both() -> Vec<Box<dyn Module>> {
-    vec![Box::new(Pages), Box::new(karb_public::Public)]
+    vec![Box::new(Pages), public()]
 }
 
 #[tokio::test]
@@ -140,17 +174,82 @@ async fn the_look_is_asked_by_name() {
 }
 
 #[tokio::test]
+async fn the_frame_of_a_page_is_asked_by_name() {
+    let site = site(
+        vec![Box::new(Pages), Box::new(SiteModule), public()],
+        vec![],
+        true,
+    )
+    .await
+    .unwrap();
+    site.row(
+        "site",
+        r##"{"name":"Shop","tagline":"t","show_tagline":true,"primary_color":"#000000"}"##,
+    )
+    .await;
+    site.row("phone", r#"{"fold_menu":true,"bar_phone":"02100000000"}"#)
+        .await;
+    site.page("1", r#"{"slug":"about","title":"About","published":true}"#)
+        .await;
+    site.page("2", r#"{"slug":"draft","title":"Draft","published":false}"#)
+        .await;
+    site.page("3", r#"{"slug":"privacy","published":true}"#)
+        .await;
+
+    site.page("4", r#"{"slug":"home","published":true}"#).await;
+    // A large page: only its slug and title leave the row.
+    let long = "x".repeat(8 << 20);
+    let long = json!({"slug": "long", "title": "Long", "published": true, "doc": long});
+    site.page("6", &long.to_string()).await;
+
+    let got = site.frame().await;
+    assert_eq!(got.site.as_ref().unwrap()["name"], "Shop");
+    let titles: Vec<&str> = got.pages.iter().map(|p| p.1.as_str()).collect();
+    assert_eq!(titles, ["About", "Long"]);
+    assert!(got.privacy && !got.posts);
+    // The bar is off: its number does not leave.
+    let off = Phone {
+        fold_menu: true,
+        ..Default::default()
+    };
+    assert_eq!(got.phone, off);
+
+    site.row("phone", r#"{"action_bar":true,"bar_phone":"02100000000"}"#)
+        .await;
+    assert_eq!(
+        site.frame().await.phone.bar_phone.as_deref(),
+        Some("02100000000")
+    );
+
+    // A second language lists what it has, under its own titles.
+    sqlx::query(
+        "INSERT INTO translation (target_type, target_id, lang, data, published, updated_at, updated_by)
+         VALUES ('page', '1', 'en', ?, 1, '', '')",
+    )
+    .bind(r#"{"title":{"text":"Our story","source_hash":"old"}}"#)
+    .execute(&site.pool)
+    .await
+    .unwrap();
+    let english = site.frame_in(Some(Lang::En)).await;
+    assert_eq!(english.pages, [("about".into(), "Our story".into())]);
+    assert!(english.privacy && !english.posts);
+
+    // A row that cannot be read leaves the others alone.
+    site.row("site", "not json").await;
+    let got = site.frame().await;
+    assert!(got.site.is_none() && got.chrome.is_some());
+}
+
+#[tokio::test]
 async fn without_the_program_the_look_is_the_default() {
-    let site = site(vec![Box::new(karb_public::Public)], vec![], false)
-        .await
-        .unwrap();
+    let site = site(vec![public()], vec![], false).await.unwrap();
     site.row("header", r#"{"stay":true}"#).await;
     assert_eq!(site.look().await, Look::default());
 }
 
 #[tokio::test]
 async fn a_kept_place_that_nobody_fills_stops_the_start() {
-    let refused = site(vec![Box::new(karb_public::Public)], vec![], true).await;
+    let refused = site(vec![public()], vec![], true).await;
     let said = format!("{:#}", refused.err().expect("must fail"));
     assert!(said.contains("its place is kept"), "{said}");
 }
@@ -164,7 +263,10 @@ async fn the_theme_is_never_closed_and_keeps_its_place() {
         .iter()
         .map(|g| g["group"].as_str().unwrap().to_owned())
         .collect();
-    assert_eq!(listed, ["theme", "layout", "header"]);
+    assert_eq!(
+        listed,
+        ["theme", "layout", "header", "site", "chrome", "phone"]
+    );
     let off = json!({"module": "pages", "enabled": false});
     let refused = site.commands.run(&site.admin, "modules.set_enabled", off);
     assert!(refused.await.is_err(), "the program has no switch");
