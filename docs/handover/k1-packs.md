@@ -37,7 +37,7 @@ The 31 queries moved along, none is gone: a second job.
 
 ## Checked
 
-- **By program**, `train/1` `756475cee` against this head, debug: RESULT Each of the 11 packs, six showcases and three sites: dry run, apply, the same again, over an owner's edit, with sample data, taken away twice, exported twice. New: a recipe with `--demo` and with `--public-sample`, a site with a brand of its own, one with half a brand, one with a broken file.
-- **By test**, on `626ba5e57`: 492 passed, none failed (`karb-packs`, the server's unit tests, 28 test files that touch packs). On this head: TESTS
+- **By program**, `train/1` `756475cee` against this head, debug: **66 works, 437 commands, none different.** Each of the 11 packs, six showcases and three sites: dry run, apply, the same again, over an owner's edit, with sample data, taken away twice, exported twice. New: a recipe with `--demo` and with `--public-sample`, a site with a brand of its own, one with half a brand, one with a broken file.
+- **By test**, on `626ba5e57`: 492 passed, none failed (`karb-packs`, the server's unit tests, 28 test files that touch packs). On this head the 17 closest ones run now; the result comes in the next commit.
 - Core `architecture`, `debt_guard`, `leaves_map`: 45 passed.
 - Not run: the 22 parts, a release build, the image build with the new crate, a second session (session 5 asks `provision-fixes`).
