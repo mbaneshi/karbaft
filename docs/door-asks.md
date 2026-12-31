@@ -10,11 +10,21 @@ Some commands reach outside, move money or erase. The page that has the button u
 |---|---|---|---|
 | not said | `null` | nobody has decided yet; works as before | no |
 | `Inside` | `inside` | this site's own records only | no |
-| `Outward` | `outward` | someone outside gets something | yes |
-| `Money` | `money` | money moves | yes |
+| `Outward(OnceBy)` | `outward` | someone outside gets something | yes |
+| `Money(OnceBy)` | `money` | money moves | yes |
 | `Erases` | `erases` | something is gone for good | yes |
 
-`GET /v1/commands` carries it as `effect`. A page drawn from a document may not press a command that has not said its effect.
+`Outward` and `Money` cannot be said without what stops the same thing from happening twice, `OnceBy`:
+
+| Value | On the wire | What holds |
+|---|---|---|
+| `Version(field)` | `{"version": "<field>"}` | the version the person saw, in that input field; checked inside the write, moved on by the run |
+| `Key(field)` | `{"key": "<field>"}` | a key of its own in that input field, stored. The window makes it **when it opens**, not when the button is pressed. The same key with another input is refused |
+| `State(sentence)` | `{"state": "<sentence>"}` | the state the command finds inside its write, such as "already sent". Nothing to send |
+
+The lock is in the command's write, not in the confirmation: two requests at one moment carry the same confirmation. The field of `Version` and `Key` must be a required input, or the program does not start. That a lock really holds only a test can say: `crates/server/tests/once_lock.rs` sends each such command twice in a row and twice at once with one confirmation and expects one effect. A new command without a sample there makes it red.
+
+`GET /v1/commands` carries both as `effect` and `once`. A page drawn from a document may not press a command that has not said its effect.
 
 ## The two calls
 
@@ -44,16 +54,19 @@ Every other error comes as before, on either call, for example `validation.faile
 
 ## Who is asked
 
-Only a person. An assistant's call becomes a proposal, as its autonomy says, and approving a proposal in the inbox is itself the confirmation: the inbox shows the same preview. A job is not asked.
+Only a person. An assistant's call becomes a proposal, and approving it in the inbox is itself the confirmation: the inbox shows the same preview. A command that says an effect and has no preview is not approved there either (`command.no_preview`). A command with an effect that an assistant could run by itself (`Auto`) does not start the program. A job is not asked.
+
+**Condition before the first command that moves money is switched on** (F, 31 December): between the look at the card in the inbox and the approval, the preview can change, and the inbox does not notice that yet; the window does. The approval must carry the `confirm` of what was shown, judged in `decide` under the same lock. If it has changed, nothing runs and the new text is shown.
 
 ## What it does not do
 
 - It stops a page that forgot to ask or showed something old. It does not stop somebody who sends both requests on purpose.
-- Nothing is stored, so a `confirm` can be used again as long as the preview is the same. A command that may be pressed twice needs a preview that changes when it has run (the balance before, "already sent"), or its own guard.
+- Nothing is stored, so a `confirm` can be used again as long as the preview is the same. It is not the guard against a second press: `OnceBy` is.
 - Between the second `dry_run` and the run there is a moment. What must not change in it, the command checks itself, inside its write (a version, as `content.post.send` does).
 
 ## For whoever adds an effect
 
-- Give the command a `dry_run` first. It must not contain what changes with the clock, or the person is asked for ever.
+- Its preview shows an earlier try, with its time, as `before`, so that one confirmation is for one try.
+- Give the command a `dry_run` and, unless it only erases, a `OnceBy` first, with its sample in `once_lock.rs`. It must not contain what changes with the clock, or the person is asked for ever.
 - The command and its page come in one merge: from then on the old page is answered `409`.
 - Code of the server that runs the command for a person outside this door is refused too, until it asks. That is on purpose.

@@ -1,0 +1,105 @@
+From 85323a3cec5e2f18de85b338079bcfa668af0db7 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Thu, 31 Dec 2026 02:24:32 +0000
+Subject: [PATCH] fix(records): the stamps' table is made before a module's
+ setup writes
+
+Dropped by hand while its triggers stayed, it failed every write of a record,
+so a module's setup too, and the program never started again. One look at the
+start more, a write only when the table is missing. A test for that, and one
+that the making takes its turn among the program's own writes.
+
+Found by steward worker 3's run of 4760f72f9.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01T4w3H848QUhLAyZLLoZrk2
+---
+ crates/core/src/module.rs          | 14 +++++++-------
+ crates/core/src/shape_stamp.rs     | 17 +++++++++++++++++
+ crates/server/tests/shape_stamp.rs | 15 +++++++++++++++
+ 3 files changed, 39 insertions(+), 7 deletions(-)
+
+diff --git a/crates/core/src/module.rs b/crates/core/src/module.rs
+index b0ed3203d..f67b03eb8 100644
+--- a/crates/core/src/module.rs
++++ b/crates/core/src/module.rs
+@@ -998,6 +998,8 @@ impl ModuleRegistry {
+         };
+         crate::entitlement::settle_marks(&pool).await?;
+         gate.refresh().await?;
++        // First, for the modules' setup writes records and their triggers name this table.
++        crate::shape_stamp::ensure(&pool, std::iter::empty()).await?;
+         for c in collected {
+             let Collected {
+                 built_in,
+@@ -1109,13 +1111,11 @@ impl ModuleRegistry {
+         crate::shape_stamp::ensure(&pool, records.clone()).await?;
+         // Every table exists now: a retention condition must compile against them.
+         for def in records.filter(|d| d.retention_where.is_some()) {
+-            if def.retention_days.is_none() {
+-                bail!(
+-                    "entity {}.{}: RETENTION_WHERE needs RETENTION_DAYS",
+-                    def.module,
+-                    def.type_
+-                );
+-            }
++            let (module, kind) = (&def.module, &def.type_);
++            ensure!(
++                def.retention_days.is_some(),
++                "entity {module}.{kind}: RETENTION_WHERE needs RETENTION_DAYS"
++            );
+             let sql = format!("EXPLAIN {}", crate::retention::candidates_sql(def));
+             sqlx::query(sqlx::AssertSqlSafe(sql))
+                 .bind("")
+diff --git a/crates/core/src/shape_stamp.rs b/crates/core/src/shape_stamp.rs
+index ad85e8424..8d94f77a6 100644
+--- a/crates/core/src/shape_stamp.rs
++++ b/crates/core/src/shape_stamp.rs
+@@ -183,4 +183,21 @@ mod tests {
+         done.unwrap();
+         assert_eq!(made(&pool).await, 7);
+     }
++
++    /// It stands in the program's own line of writers and takes the lock with
++    /// its turn, not at its first statement: the line's limit is what ends it.
++    #[tokio::test]
++    async fn it_takes_its_turn_among_the_programs_own_writes() {
++        let dir = tempfile::tempdir().unwrap();
++        let pool = crate::db::open(dir.path()).await.unwrap();
++        table(&pool, "m_a").await;
++        let holder = crate::db::begin_write_in(&pool).await.unwrap();
++        crate::db::tune_write_queue(&pool, std::time::Duration::from_millis(100), false);
++        let a = std::time::Instant::now();
++        assert!(ensure(&pool, records()[..1].iter()).await.is_err());
++        assert!(a.elapsed().as_secs() < 3, "not the database's five seconds");
++        drop(holder);
++        ensure(&pool, records()[..1].iter()).await.unwrap();
++        assert_eq!(made(&pool).await, 4);
++    }
+ }
+diff --git a/crates/server/tests/shape_stamp.rs b/crates/server/tests/shape_stamp.rs
+index 972a22783..a33ccedeb 100644
+--- a/crates/server/tests/shape_stamp.rs
++++ b/crates/server/tests/shape_stamp.rs
+@@ -104,3 +104,18 @@ async fn a_start_makes_the_triggers_that_are_missing() {
+         assert_eq!(names(&state.pool).await, all, "{left} were left");
+     }
+ }
++
++/// The table was dropped by hand and the triggers stayed: every write of a
++/// record fails then, a module's own at the start too. A start makes it again.
++#[tokio::test]
++async fn a_start_makes_the_table_again_when_only_the_triggers_are_left() {
++    let dir = tempfile::tempdir().unwrap();
++    let (_, state) = build_app(Config::minimal(dir.path())).await.unwrap();
++    sqlx::query("DROP TABLE record_shape")
++        .execute(&state.pool)
++        .await
++        .unwrap();
++    let _again = build_app(Config::minimal(dir.path())).await.unwrap();
++    let shape = karb_core::shape_stamp::shape_of(&state.pool, "page", "a").await;
++    assert_eq!(shape.unwrap(), 0);
++}
+-- 
+2.43.0
+
