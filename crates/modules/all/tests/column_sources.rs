@@ -56,6 +56,16 @@ charges_reminder.lease_id: kernel
 charges_reminder.by_user: door core/src/staff.rs "username.chars().count() > MAX_USERNAME"
 charges_reminder.at: kernel
 content_plan.id: kernel
+fleet_host_report.host_id: door core/src/config.rs "id must be 1 to 100 characters, no spaces" + door server/src/fleet/settings.rs "!valid_host_id(&h.id)"
+fleet_host_report.received_at: program
+fleet_host_report.ok: program
+fleet_host_report.error: program
+fleet_host_report.report_json: door providers/fleet_http/src/lib.rs "push_capped(&mut body, &chunk, BODY_LIMIT)" + door server/src/fleet/checkin.rs "to_bytes(body, MAX_CHECKIN_BODY)"
+fleet_host_report.last_ok_at: program
+fleet_site_day.host_id: door core/src/config.rs "id must be 1 to 100 characters, no spaces" + door server/src/fleet/settings.rs "!valid_host_id(&h.id)"
+fleet_site_day.site: door modules/fleet/src/usage.rs "!fits_key(&site.site)"
+fleet_site_day.day: program
+fleet_site_day.line_json: door modules/fleet/src/usage.rs "line.len() > LINE_MAX"
 content_plan.post_id: kernel
 content_plan.channel: program
 content_plan.day: program
@@ -70,8 +80,18 @@ crm_notice_to.outbox_id: kernel
 crm_offer_seen.offer: program
 crm_offer_seen.opened_at: kernel
 crm_offer_seen.nudged_at: kernel
+crm_outreach_draft_guard.id: kernel
+crm_outreach_draft_guard.undecided: program
+crm_outreach_followup.id: kernel
+crm_outreach_followup.reason: program
 crm_outreach_followup_opportunity.id: kernel
 crm_outreach_followup_opportunity.opportunity: field crm_outreach_draft.opportunity
+crm_stage_change.opportunity_id: kernel
+crm_stage_change.from_stage: program
+crm_stage_change.to_stage: field crm_opportunity.stage
+crm_stage_change.at: kernel
+crm_stage_change.actor: kernel
+crm_stage_change.actor_kind: kernel
 crm_stage_seen.opportunity_id: kernel
 crm_stage_seen.stage: field crm_opportunity.stage
 leads_follow_up.lead: kernel

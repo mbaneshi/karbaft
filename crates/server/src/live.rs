@@ -7,8 +7,9 @@ use arc_swap::ArcSwap;
 use karb_core::text::Lang;
 use karb_core::{
     events::{Bus, Event},
-    settings::{SettingsStore, site::SiteSettings},
+    settings::SettingsStore,
 };
+use karb_pages::settings::site::SiteSettings;
 use std::sync::Arc;
 use std::sync::Mutex;
 use std::time::Duration;

@@ -11,6 +11,11 @@
 + record shop_order.currency*
 + input shop_order*
 
+# Two commands only the program itself runs, with the autonomy "never": no
+# proposal, change set or job keeps such an input, so nothing here writes one.
++ input fleet.demo.record*
++ input fleet.report.keep*
+
 # Gaps, allowed for one reason: the channels module is in no customer's build of
 # the next release. Its records and commands are written only where the module is
 # built in and used, and the release a site goes back to does not show them.
