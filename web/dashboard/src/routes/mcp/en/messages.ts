@@ -36,6 +36,7 @@ export const MCP = {
 	scope: 'Reaches',
 	all: 'everything offered',
 	revoke: 'Revoke',
+	revokeName: 'Revoke the key',
 	revokeSure: 'Revoke for good?',
 	revokeYes: 'Yes, revoke',
 	cancel: 'Cancel',

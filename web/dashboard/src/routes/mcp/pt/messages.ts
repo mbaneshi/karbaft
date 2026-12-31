@@ -36,6 +36,7 @@ export const MCP = {
 	scope: 'Alcança',
 	all: 'tudo o que é oferecido',
 	revoke: 'Revogar',
+	revokeName: 'Revogar a chave',
 	revokeSure: 'Revogar para sempre?',
 	revokeYes: 'Sim, revogar',
 	cancel: 'Cancelar',

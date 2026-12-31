@@ -12,6 +12,8 @@ export const VIEWS_PATHS = {
 	source: (name: string) => `/v1/sources/${encodeURIComponent(name)}`
 } as const;
 
+import type { Press } from '$lib/view/press';
+
 /** What a view reads: a declared read or, on a layout view, a public source. */
 export interface ViewBind {
 	from: string;
@@ -26,6 +28,8 @@ export interface ViewNode {
 	variant?: string;
 	props?: Record<string, unknown>;
 	bind?: ViewBind;
+	/** What a button of a row runs. */
+	on?: { press: Press };
 	children?: ViewNode[];
 }
 

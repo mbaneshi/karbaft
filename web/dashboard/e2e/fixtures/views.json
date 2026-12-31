@@ -2869,7 +2869,7 @@
       "version": 1
     },
     {
-      "description": "A button that goes to a page of this dashboard: in the head of a page, or on each row of a table, where {{item.id}} is the row's. Its `href` is an address of this dashboard. Held by a data-table, `{{item.id}}` at the end of the address puts it on every row as that row's button; without it, it is the first button of an empty list. An address ending in /new must name the right it needs in `may`. In a head, look \"link\" draws it as a quiet link instead of a button: the way back to the list a record came from.",
+      "description": "A button that goes to a page of this dashboard: in the head of a page, or on each row of a table, where {{item.id}} is the row's. Its `href` is an address of this dashboard. Held by a data-table, `{{item.id}}` at the end of the address puts it on every row as that row's button; without it, it is the first button of an empty list. An address ending in /new must name the right it needs in `may`. In a head, look \"link\" draws it as a quiet link instead of a button: the way back to the list a record came from. Look \"secondary\" draws it as the second, quieter button, with its icon.\n\nWithout `href` a button on a row may run a command: `on.press` names the command and takes the row's id and version; the person is always asked first.",
       "fixtures": [
         {
           "id": "new",
@@ -2921,13 +2921,15 @@
           "look": {
             "enum": [
               "button",
-              "link"
+              "link",
+              "secondary"
             ],
             "type": "string",
             "x-label": "شکل",
             "x-labels": [
               "دکمه",
-              "پیوند"
+              "پیوند",
+              "دکمهٔ دوم"
             ]
           },
           "may": {
@@ -2937,8 +2939,7 @@
           }
         },
         "required": [
-          "label",
-          "href"
+          "label"
         ],
         "type": "object",
         "x-order": [

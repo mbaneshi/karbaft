@@ -1,16 +1,19 @@
 import { goto } from '$app/navigation';
 import { base } from '$app/paths';
 import { may as allows } from '$lib/session.svelte';
+import type { Press } from './press';
 
 /** What a `view-action` node says. */
 export interface Action {
 	label: string;
 	/** An address of this dashboard, never another host; `{{item.id}}` is the row's. */
-	href: string;
+	href?: string;
+	/** Instead of an address: a command this row's button runs, after asking. */
+	press?: Press;
 	may?: string;
 	icon?: string;
 	/** A head's quiet link rather than its button. */
-	look?: 'button' | 'link';
+	look?: 'button' | 'link' | 'secondary';
 }
 
 /**
@@ -19,4 +22,4 @@ export interface Action {
  */
 export const offered = (a: Action, readOnly: boolean) => !a.may || (!readOnly && allows(a.may));
 
-export const go = (a: Action, id = '') => void goto(`${base}${a.href.replace('{{item.id}}', encodeURIComponent(id))}`);
+export const go = (a: Action, id = '') => void goto(`${base}${a.href!.replace('{{item.id}}', encodeURIComponent(id))}`);
