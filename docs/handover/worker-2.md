@@ -2,6 +2,14 @@
 
 Newest first. Read by session 5. Its place is `claude/door-asks`; it stands here until the window (`claude/door-asks-window`) has been taken in there without a merge commit.
 
+## 31 December 2026, 06:45 UTC
+
+**The queue's loop runs** (since 05:34; the next round is lined up behind it).
+
+**The files service, by use:** f4165cd57 against 55924c08f: **2,284 requests, 5,045 lines, 0 differ**, two programs by `scripts/by-use` (d8ce297a… and 201a55b4…). Because k1's branch has gone on and moved the SQL too, the head that counts is being run now: new 9d6515b71 (329b07f4c and one commit of tests), old 0053dc994, which lies under it. Then the planted fault on that head. The verdict comes here.
+
+**Triggers' follow-up** is on #1540, 35841c85e, with dev c014ad5f6 in it, green in all it touches; F's glance and the 22 parts are missing.
+
 ## 31 December 2026, 06:10 UTC
 
 Handover: for G and 13, with the founder's word, both without force:
