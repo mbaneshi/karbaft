@@ -6,14 +6,14 @@ use karb_core::clock::{Clock, FixedClock};
 use karb_core::command::{Autonomy, Command, CommandError, Commands};
 use karb_core::ctx::Ctx;
 use karb_core::module::{Capabilities, Module, ModuleBuilder, ModuleRegistry};
-use karb_core::module_db::Read;
+use karb_core::module_db::{Db, Read};
 use karb_core::proposal::{NewProposal, Proposals, Provenance};
 use karb_core::sdk::NamedRead;
-use karb_core::{db, policy::RolePolicy, settings::Registry};
+use karb_core::{db, end_user, policy::RolePolicy, settings::Registry};
 use schemars::JsonSchema;
 use serde::Deserialize;
 use serde_json::{Value, json};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 #[derive(Deserialize, JsonSchema)]
 struct Nothing {}
@@ -44,14 +44,21 @@ command!(Call, "slip.call");
 command!(Wave, "flag.wave");
 
 /// The owner, whose named read says what of its own waits.
-struct Post;
+#[derive(Clone, Default)]
+struct Kept(Arc<Mutex<Option<Db>>>);
+
+struct Post(Kept);
 
 impl Module for Post {
     fn manifest(&self) -> &'static str {
         "id = 'post'\nversion = '0.1.0'\nlabel = 'p'\nkernel = '>=0.0.1'"
     }
     fn register(&self, m: &mut ModuleBuilder) {
-        m.command(Send);
+        let kept = self.0.0.clone();
+        m.command_with(move |db| {
+            *kept.lock().unwrap() = Some(db);
+            Send
+        });
         m.command(Call);
         m.named_read(
             NamedRead::new("post.waiting")
@@ -68,14 +75,18 @@ impl Module for Post {
     }
 }
 
-struct Desk;
+struct Desk(Kept);
 
 impl Module for Desk {
     fn manifest(&self) -> &'static str {
         "id = 'desk'\nversion = '0.1.0'\nlabel = 'd'\nkernel = '>=0.0.1'\nasks = ['post.waiting']"
     }
     fn register(&self, m: &mut ModuleBuilder) {
-        m.command(Wave);
+        let kept = self.0.0.clone();
+        m.command_with(move |db| {
+            *kept.lock().unwrap() = Some(db);
+            Wave
+        });
     }
 }
 
@@ -87,6 +98,8 @@ struct Site {
     _dir: tempfile::TempDir,
     pool: sqlx::SqlitePool,
     modules: ModuleRegistry,
+    post: Db,
+    desk: Db,
     props: Proposals,
     ctx: Ctx,
 }
@@ -100,9 +113,10 @@ impl Site {
             .unwrap();
         // A day long past: expiry follows the site's clock, not the machine's.
         let clock: Arc<dyn Clock> = Arc::new(FixedClock("2001-03-04T05:06:07Z".parse().unwrap()));
+        let (post, desk) = (Kept::default(), Kept::default());
         let modules = ModuleRegistry::build(
             vec![],
-            vec![Box::new(Post), Box::new(Desk)],
+            vec![Box::new(Post(post.clone())), Box::new(Desk(desk.clone()))],
             pool.clone(),
             &mut Registry::new(),
             &mut Commands::new(Arc::new(RolePolicy)),
@@ -115,7 +129,10 @@ impl Site {
         .unwrap();
         let props = Proposals::new(pool.clone(), clock);
         let ctx = Ctx::system(owner);
+        let taken = |k: Kept| k.0.lock().unwrap().take().unwrap();
         Site {
+            post: taken(post),
+            desk: taken(desk),
             _dir: dir,
             pool,
             modules,
@@ -148,8 +165,14 @@ impl Site {
             .unwrap();
     }
 
+    /// A module's own read, as its commands and jobs begin one; of a module
+    /// that is not there, a public page's.
     async fn read(&self, module: &str) -> Read {
-        self.modules.read(module, &self.pool).await.unwrap()
+        match module {
+            "post" => self.post.read().await.unwrap(),
+            "desk" => self.desk.read().await.unwrap(),
+            other => self.modules.read(other, &self.pool).await.unwrap(),
+        }
     }
 
     async fn proposed(&self, command: &str) -> Vec<String> {
@@ -236,4 +259,22 @@ async fn nothing_but_an_id_leaves_an_input() {
         s.propose(key, "slip.send", input).await;
     }
     assert_eq!(s.proposed("slip.send").await, [id(1)]);
+}
+
+/// One open proposal, asked by three callers.
+#[tokio::test]
+async fn a_customer_and_a_visitor_are_told_nothing_of_what_waits() {
+    let s = Site::new().await;
+    s.propose("a", "slip.send", json!({"id": id(1)})).await;
+    let customer = end_user::actor("one", Vec::new());
+    for actor in [customer, Actor::visitor(Vec::new())] {
+        let db = s.post.caller(&Ctx::system(actor));
+        let mut read = db.read().await.unwrap();
+        assert!(refused(read.proposed("slip.send").await));
+    }
+    let mut read = s.post.caller(&s.ctx).read().await.unwrap();
+    assert_eq!(read.proposed("slip.send").await.unwrap(), [id(1)]);
+    // Nor by a public page.
+    let mut page = s.modules.read("post", &s.pool).await.unwrap();
+    assert!(refused(page.proposed("slip.send").await));
 }

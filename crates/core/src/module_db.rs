@@ -293,7 +293,13 @@ impl Read {
 
     /// Each `input.id` for which a run of `command`, one of this module's own,
     /// waits for a person. Nothing else of an input is answered, ids only.
+    /// Never for a customer or a visitor: a command's name does not say whose
+    /// records its ids are.
     pub async fn proposed(&mut self, command: &str) -> Result<Vec<String>, CommandError> {
+        if matches!(self.sees, Sees::Own(_) | Sees::Nothing) {
+            let reason = format!("{command}: what waits is not for a customer or a visitor");
+            return Err(CommandError::Forbidden { reason });
+        }
         let own = self.hand.0.2.get();
         let own = own.filter(|(_, mine)| mine.iter().any(|c| c == command));
         let Some(now) = own.map(|(clock, _)| to_db(clock.now())) else {
