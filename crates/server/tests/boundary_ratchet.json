@@ -22,7 +22,7 @@
     "crates/modules/charges/src/book.rs": 8,
     "crates/modules/charges/src/ledger.rs": 8,
     "crates/modules/charges/src/lib.rs": 1,
-    "crates/modules/charges/src/records.rs": 7,
+    "crates/modules/charges/src/records.rs": 8,
     "crates/modules/charges/src/remind.rs": 4,
     "crates/modules/charges/src/run.rs": 5,
     "crates/modules/charges/src/setup.rs": 2,
