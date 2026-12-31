@@ -1,18 +1,32 @@
 <script lang="ts">
+	import { loadTree } from '$lib/screens/loadTree';
+	import { useTree } from '$lib/screens/switch';
 	import { page } from '$app/state';
-	import { draws, SCREENS, useTree } from '$lib/screens';
-	import DrawnRecord from '../../DrawnRecord.svelte';
 	import Editor from '../../Editor.svelte';
 	import { ORDERS } from '../../messages';
 
-	const tree = useTree('shop-delivery-method') && draws(SCREENS['shop-delivery-method']);
+	const tree = useTree('shop-delivery-method');
 	const id = $derived(page.params.id ?? '');
 </script>
 
-{#if tree}
-	{#key id}
-		<DrawnRecord screen="shop-delivery-method" type="shop_delivery_method" {id} list="/shop/delivery" />
-	{/key}
-{:else}
+{#snippet hand()}
 	<Editor type="shop_delivery_method" {id} list="/shop/delivery" listLabel={ORDERS.delivery} />
+{/snippet}
+
+{#if tree}
+	{#await loadTree() then { SCREENS, draws }}
+		{#if draws(SCREENS['shop-delivery-method'])}
+			{#await import('../../DrawnRecord.svelte') then { default: DrawnRecord }}
+				{#key id}
+					<DrawnRecord screen="shop-delivery-method" type="shop_delivery_method" {id} list="/shop/delivery" />
+				{/key}
+			{/await}
+		{:else}
+			{@render hand()}
+		{/if}
+	{:catch}
+		{@render hand()}
+	{/await}
+{:else}
+	{@render hand()}
 {/if}

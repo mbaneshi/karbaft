@@ -1,20 +1,30 @@
 <script lang="ts">
+	import { loadTree } from '$lib/screens/loadTree';
+	import { useTree } from '$lib/screens/switch';
 	import { page } from '$app/state';
-	import { draws, fill, SCREENS, useTree } from '$lib/screens';
-	import { apiReads } from '$lib/view/apiReads';
-	import ViewTree from '$lib/view/ViewTree.svelte';
 	import Editor from '../../Editor.svelte';
 	import { SHOP } from '../../messages';
 
-	const doc = SCREENS['shop-request'];
-	const tree = useTree('shop-request') && draws(doc);
+	const tree = useTree('shop-request');
 	const id = $derived(page.params.id ?? '');
 </script>
 
-{#if tree}
-	{#key id}
-		<ViewTree root={fill(doc, { headKey: id, recordKey: id })} reads={apiReads()} />
-	{/key}
-{:else}
+{#snippet hand()}
 	<Editor type="shop_request" {id} list="/shop/requests" listLabel={SHOP.requests} />
+{/snippet}
+
+{#if tree}
+	{#await loadTree() then { SCREENS, draws, fill, ViewTree, apiReads }}
+		{#if draws(SCREENS['shop-request'])}
+			{#key id}
+				<ViewTree root={fill(SCREENS['shop-request'], { headKey: id, recordKey: id })} reads={apiReads()} />
+			{/key}
+		{:else}
+			{@render hand()}
+		{/if}
+	{:catch}
+		{@render hand()}
+	{/await}
+{:else}
+	{@render hand()}
 {/if}

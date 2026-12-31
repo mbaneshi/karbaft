@@ -10,10 +10,10 @@
 	import { allowed } from '$lib/menu';
 	import { problemMessage } from '$lib/messages';
 	import { DAFTAR, TABLES } from '$lib/messages/daftar';
-	import { fill, SCREENS, useTree } from '$lib/screens';
+	import { loadTree } from '$lib/screens/loadTree';
+	import { useTree } from '$lib/screens/switch';
 	import type { EntityInfo } from '$lib/types';
-	import { givenReads, type RecordsSource } from '$lib/view/reads';
-	import ViewTree from '$lib/view/ViewTree.svelte';
+	import type { RecordsSource } from '$lib/view/reads';
 	import { commandRunner, describeRecord, download, historyLoader, linkTo, revealer, rowLoader, tableLoader, valueLoader } from '../../describe';
 
 	/** One table through the list → detail pattern; edits through the entity's commands where `editable`. */
@@ -78,9 +78,6 @@
 	 * header, the table facts, what it loads first and the permissions.
 	 */
 	const tree = useTree('daftar-table');
-	// The loaded table's name, not the address's: on the way to another table the old one
-	// is still drawn for a moment, and a new name would make it read its rows once more.
-	const doc = $derived(fill(SCREENS['daftar-table'], { table: table?.name ?? name, open: openKey }));
 	/** What the markup below passes to ListDetail, as the read's answer: a loader is present or absent by the same permissions. */
 	const source = $derived<RecordsSource | null>(
 		table && entity
@@ -122,6 +119,30 @@
 	{/if}
 {/snippet}
 
+{#snippet hand()}
+	<ListDetail
+		entity={entity!}
+		load={tableLoader(table!.name)}
+		loadRow={rowLoader(table!.name)}
+		loadHistory={historyLoader(table!.name)}
+		reveal={allowed(perms, PERM_REVEAL) ? revealer(table!.name) : undefined}
+		link={linkTo}
+		loadValue={canEdit ? valueLoader(table!.entity_type!) : undefined}
+		run={canEdit ? commandRunner : undefined}
+		bind:q
+		bind:filters
+		bind:visible
+		{openKey}
+		idPrefix="daftar-"
+	>
+		{#snippet actions()}
+			{#if allowed(perms, PERM_EXPORT)}
+				<Button loading={exporting} title={DAFTAR.exportHint} onclick={exportNow}>{DAFTAR.export}</Button>
+			{/if}
+		{/snippet}
+	</ListDetail>
+{/snippet}
+
 {#if failure}
 	<PageHeader title={DAFTAR.title} />
 	<ErrorPanel message={failure} onretry={() => void attempt++} />
@@ -145,29 +166,19 @@
 	</p>
 	{#key table.name}
 		{#if tree && source}
-		<ViewTree root={doc} reads={givenReads({ records: { ...source, actions: exportAction } })} />
-		{:else}
-		<ListDetail
-			{entity}
-			load={tableLoader(table.name)}
-			loadRow={rowLoader(table.name)}
-			loadHistory={historyLoader(table.name)}
-			reveal={allowed(perms, PERM_REVEAL) ? revealer(table.name) : undefined}
-			link={linkTo}
-			loadValue={canEdit ? valueLoader(table.entity_type!) : undefined}
-			run={canEdit ? commandRunner : undefined}
-			bind:q
-			bind:filters
-			bind:visible
-			{openKey}
-			idPrefix="daftar-"
-		>
-			{#snippet actions()}
-				{#if allowed(perms, PERM_EXPORT)}
-					<Button loading={exporting} title={DAFTAR.exportHint} onclick={exportNow}>{DAFTAR.export}</Button>
+			{#await loadTree() then { SCREENS, draws, fill, ViewTree, givenReads }}
+				{#if draws(SCREENS['daftar-table'])}
+					<!-- The loaded table's name, not the address's: on the way to another table the old one
+						is still drawn for a moment, and a new name would make it read its rows once more. -->
+					<ViewTree root={fill(SCREENS['daftar-table'], { table: table?.name ?? name, open: openKey })} reads={givenReads({ records: { ...source!, actions: exportAction } })} />
+				{:else}
+					{@render hand()}
 				{/if}
-			{/snippet}
-		</ListDetail>
+			{:catch}
+				{@render hand()}
+			{/await}
+		{:else}
+			{@render hand()}
 		{/if}
 	{/key}
 {/if}
