@@ -509,7 +509,9 @@ fn check_with(root: &Node, by: Writer, extra: Option<&Loaded>) -> Vec<(String, S
         };
         let lost_head = n.type_ == "view-head" && p.at != "/view/children/0";
         let href = n.props["href"].as_str().filter(|_| n.type_ == ACTION);
-        let no_row = [VIEW_ROOT, "view-head"].contains(&p.parent.as_str());
+        // A row stands only under what holds buttons, the head apart.
+        let no_row = p.parent == "view-head"
+            || !lookup(&p.parent).is_some_and(|x| x.decl.accepts == ViewAccepts::Actions);
         let structural = if !crate::site::change::id_ok(&n.id) {
             Some(("/id", "node.id"))
         } else if !fresh {
