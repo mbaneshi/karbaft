@@ -50,7 +50,7 @@ The numbers below are the starting numbers, counted on `dev` `67052936f`: the fi
 | Notices and inbox | `crates/notices`; settled as staying (`F`, 31 December, 05:29 and 09:13 UTC): `inbox.rs` and `notify.rs` in the kernel, about 550 lines, not gone; the founder is asked on 31 December | 0 | 0 | 0 |
 | Wallet's shop front | a shared program | 181 | 17 | 5 |
 | Packs and samples | `crates/packs`; closed (`F`, 31 December): its last 212 lines are counted elsewhere, in the row Public side, not gone | 0 | 0 | 0 |
-| Public side | the crate of the public side: the sample site's layer around every public answer, counted under Packs until 31 December | 212 | 9 | 12 |
+| Public side | the crate of the public side: the sample site's layer around every public answer, counted under Packs until 31 December | 164 | 9 | 12 |
 | Dashboard shell | a shared program | 1,658 | 40 | 4 |
 | Stays: server | the program that starts, listens and hands out | 9,706 | – | – |
 | Stays: kernel | the eleven parts and what they stand on | 27,282 | – | – |
@@ -64,7 +64,7 @@ The numbers below are the starting numbers, counted on `dev` `67052936f`: the fi
 | Stays: files | `karb-files`, the service behind the server's addresses; it went out of the kernel, writes only its four old tables, and is not counted as gone | 1,484 | – | – |
 | Stays: packs | `karb-packs`, a tool of the host that may see `karb-core` (F); it went out of the server | 5,593 | – | – |
 | Stays: pages, the program | `karb-pages`, the shared program of the row "Page builder and look"; what moved there is counted here, not as gone | 253 | – | – |
-| Stays: public side | `karb-public`, the shared program of the public side; it went out of the server | 1,229 | – | – |
+| Stays: public side | `karb-public`, the shared program of the public side; it went out of the server | 1,399 | – | – |
 | Stays: visits | `karb-visits`, the visitor numbers as a shared program; it went out of the server | 3,143 | – | – |
 | Stays: notices | `karb-notices`, the addresses of what waits and what did not go out; they went out of the server | 76 | – | – |
 | Stays: engine | the part of `karb-engine` that came from the kernel (the chat loop) and the server (the alerts); the rest of the crate was never counted | 1,912 | – | – |

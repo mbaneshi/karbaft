@@ -112,7 +112,7 @@ pub struct AppState {
     /// Chat link redeem misses per `external_ref` and per site.
     pub bot_limits: Arc<crate::api::bot::BotLimits>,
     /// The public sample switch as last read ([`crate::sample_site`]).
-    pub sample_forms: Arc<std::sync::Mutex<Option<bool>>>,
+    pub sample_forms: Arc<karb_public::sample::Switch>,
     /// The last audit-chain verification, for `/readyz` (H0-12).
     pub audit: Arc<std::sync::RwLock<crate::health::AuditStatus>>,
     /// Privacy-preserving page-view counts, buffered in memory (C6).
