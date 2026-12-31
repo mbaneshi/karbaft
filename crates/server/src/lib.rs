@@ -45,6 +45,7 @@ pub mod send_once;
 pub mod sms_alarm;
 pub mod status;
 pub mod storage;
+mod storage_links;
 pub mod style;
 pub mod supervise;
 pub mod to_the_end;
