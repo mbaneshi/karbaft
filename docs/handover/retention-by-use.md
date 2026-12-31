@@ -15,7 +15,7 @@ Six questions on a made-up site with crm, booking and channels, the clock standi
 | A start that only looks like one ("now", "12:00", "2461000", "0") | some stay for good | the same | "now" and day numbers stay for good | goes two years after it was made |
 | Two years to the millisecond, by start and by day of making | stays at the exact moment and after, goes before | the same | the same | the same |
 | Contacts, deals, conversations and messages, live ones beside old ones, an odd row in each table in turn, old and new | none | none | none | none |
-| The sweep dropped at 36 different moments, then run whole | the odd row fails it | the same rows left as after one whole sweep, each gone row with one event, none twice | the same | the same |
+| The sweep dropped 36 times, after 0.5 to 37 ms, then run whole | the odd row fails it | the same rows left as after one whole sweep, each gone row with one event, none twice | the same | the same |
 | The clock set back 400 days, then on by a year | nothing more; what is due then | the same | the same | the same |
 | **A person writes a row while the sweep is at work** | **deleted all the same** | **the same** | **the same** | **the same** |
 
