@@ -3,6 +3,8 @@
 	import { Button, Dialog, TextField, Toggle, toasts } from '$lib/components';
 	import { latinDigits } from '$lib/components/digits';
 	import { problemMessage } from '$lib/messages';
+	import { KIT } from '$lib/messages/kit';
+	import { Earlier, NotKnown } from '$lib/once';
 	import JalaliDate from '$lib/widgets/JalaliDate.svelte';
 	import { book, findSlots, reschedule, type SlotsOut } from './data';
 	import { APPT } from './messages';
@@ -12,8 +14,8 @@
 	 * view of `appointment.find_slots`), then the patient's name and mobile.
 	 * With `moving`, the same picker moves an existing booking instead
 	 * (`appointment.reschedule`): its service is fixed and the patient is
-	 * already known. Each attempt carries a fresh idempotency key, so a
-	 * double click books (or moves) once.
+	 * already known. A try whose answer never came keeps its key, so the same
+	 * sent again books (or moves) once (`data.ts`).
 	 */
 	let {
 		open = $bindable(false),
@@ -45,7 +47,8 @@
 	let label = $state<string | undefined>(undefined);
 	const words = $derived(APPT.words(label));
 
-	const message = (e: unknown) => (e instanceof Problem ? problemMessage(e) : NETWORK_ERROR);
+	const message = (e: unknown) =>
+		e instanceof NotKnown ? KIT.notKnown : e instanceof Earlier ? KIT.earlier : e instanceof Problem ? problemMessage(e) : NETWORK_ERROR;
 
 	async function guard<T>(f: () => Promise<T>): Promise<T | undefined> {
 		failure = '';
@@ -53,6 +56,8 @@
 			return await f();
 		} catch (e) {
 			failure = message(e);
+			// Something may stand in the day now: the list behind is read again.
+			if (e instanceof NotKnown || e instanceof Earlier) ondone();
 		}
 	}
 
@@ -96,9 +101,10 @@
 	async function save(e: SubmitEvent) {
 		e.preventDefault();
 		busy = true;
+		const asked = { day: day!, label: slots.find((x) => x.start === start)?.label ?? '', service, provider: provider === 'any' ? undefined : provider };
 		if (moving) {
 			const target = moving.id;
-			const m = await guard(() => reschedule({ booking: target, start, provider }));
+			const m = await guard(() => reschedule({ booking: target, start, provider }, asked));
 			busy = false;
 			if (!m) return;
 			toasts.show(m.tracking_code ? APPT.moved(m.tracking_code) : APPT.movedPlain, 'success');
@@ -114,7 +120,7 @@
 				name: name.trim(),
 				mobile: latinDigits(mobile).replace(/\s+/g, ''),
 				notify
-			})
+			}, asked)
 		);
 		busy = false;
 		if (!r) return;
