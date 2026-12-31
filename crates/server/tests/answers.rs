@@ -1,5 +1,5 @@
 //! What the assistant may place in an answer's view (UI primitives stage
-//! 6b-3, #670): the offers `crates/server/src/views_assistant.json` installs
+//! 6b-3, #670): the offers `crates/views/src/views_assistant.json` installs
 //! on the real view Definitions, and the proof answer the dashboard's
 //! browser test draws (`web/dashboard/e2e/fixtures/answer.json`), checked
 //! here by the kernel as the assistant's. The answer is read from disk at

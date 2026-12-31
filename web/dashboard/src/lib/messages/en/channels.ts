@@ -19,7 +19,6 @@ export const CHANNELS = {
 	emptyText: 'Use "New conversation" to message one of your contacts.',
 	pick: 'Open a conversation.',
 	unread: (n: number) => `${n} unread`,
-	unknownContact: 'Unknown contact',
 	unnamedContact: 'Unnamed contact',
 	contactRemoved: 'The contact of this conversation was removed from your customers.',
 	received: 'Message received',

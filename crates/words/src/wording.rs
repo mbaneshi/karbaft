@@ -6,13 +6,15 @@ use karb_core::text::Lang;
 
 /// The wording for `key`; an unknown key shows as `??` on the page, so a typo
 /// in a template is seen instead of vanishing.
-pub fn t(lang: Lang, key: &str) -> &'static str {
+///
+/// `modules` gives a module's own word for a key in a language code.
+pub fn t(lang: Lang, key: &str, modules: fn(&str, &str) -> Option<&'static str>) -> &'static str {
     // Portuguese has its own table, then a module's own Portuguese; a word
     // neither has is the English one.
     if lang == Lang::Pt {
         return crate::wording_pt::get(key)
-            .or_else(|| karb_core::wording::text(key, "pt"))
-            .unwrap_or_else(|| t(Lang::En, key));
+            .or_else(|| modules(key, "pt"))
+            .unwrap_or_else(|| t(Lang::En, key, modules));
     }
     let (fa, ar, en) = match key {
         "nav_products" => ("محصولات", "المنتجات", "Products"),
@@ -275,8 +277,8 @@ pub fn t(lang: Lang, key: &str) -> &'static str {
         ),
         // A module's own word, in the page's language or else in English.
         _ => {
-            return karb_core::wording::text(key, lang.as_str())
-                .or_else(|| karb_core::wording::text(key, "en"))
+            return modules(key, lang.as_str())
+                .or_else(|| modules(key, "en"))
                 .unwrap_or("??");
         }
     };
@@ -317,7 +319,7 @@ mod tests {
         assert!(keys.len() >= 28, "{keys:?}");
         for key in keys {
             let key = format!("member_{key}");
-            let texts = [Lang::Fa, Lang::Ar, Lang::En].map(|l| t(l, &key));
+            let texts = [Lang::Fa, Lang::Ar, Lang::En].map(|l| t(l, &key, |_, _| None));
             for text in texts {
                 assert!(!text.trim().is_empty() && text != "??", "{key}");
             }

@@ -11,9 +11,9 @@ use crate::{Activity, Business, Contact, Opportunity, OutreachDraft, direct};
 use chrono::{DateTime, Utc};
 use karb_core::sdk::to_db;
 use karb_core::sdk::{
-    ActorKind, Audit, Autonomy, Command, CommandError, Ctx, Db, Entity, FieldErrors, Find, Read,
-    Records, SqliteConnection, Tx, Value, anyhow, async_trait, json, normalize_ir_mobile, sqlx,
-    zone_in,
+    ActorKind, Audit, Autonomy, Column, Command, CommandError, Ctx, Db, Entity, FieldErrors, Find,
+    Read, Records, SideTable, SqliteConnection, Tx, Value, anyhow, async_trait, json,
+    normalize_ir_mobile, sqlx, zone_in,
 };
 use schemars::JsonSchema;
 use serde::Deserialize;
@@ -28,6 +28,18 @@ pub(crate) const SETUP: &str = "
         opened_at TEXT NOT NULL,
         nudged_at TEXT
     );";
+
+/// When an offer's page was first opened, and when it was reminded.
+/// [`SETUP`] makes the table first.
+pub(crate) fn seen_table() -> SideTable {
+    SideTable::new("crm_offer_seen")
+        .key("offer", Column::Number)
+        .required("opened_at", Column::Moment)
+        .optional("nudged_at", Column::Moment)
+        .kept_for_ever(
+            "until its offer goes: an offer is no record, so its deal's hook removes both",
+        )
+}
 
 /// Whom a reminder would go to.
 pub struct Nudge {
@@ -315,12 +327,14 @@ impl Command for SendNudge {
         {
             return Err(refuse(code));
         }
-        sqlx::query("UPDATE crm_offer_seen SET nudged_at = ? WHERE offer = ?")
-            .bind(to_db(now))
-            .bind(input.id)
-            .execute(tx.conn())
-            .await
-            .map_err(other)?;
+        let this = Find::all().eq("offer", input.id);
+        let sent = [("nudged_at", json!(to_db(now)))];
+        if tx.set_rows(&seen_table(), &this, &sent).await? != 1 {
+            return Err(other(anyhow::anyhow!(
+                "offer {}: no opening to mark",
+                input.id
+            )));
+        }
         activity(
             &mut tx,
             ctx,
