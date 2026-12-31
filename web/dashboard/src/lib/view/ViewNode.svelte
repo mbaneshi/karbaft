@@ -18,6 +18,7 @@
 	import type { ReadAnswer } from './adapters';
 	import type { Item, ReadProvider } from './reads';
 	import { VIEWS, type ViewRenderer } from './registry';
+	import EmptyState from '$lib/components/EmptyState.svelte';
 	import ErrorPanel from '$lib/components/ErrorPanel.svelte';
 	import Skeleton from '$lib/components/Skeleton.svelte';
 	import { KIT } from '$lib/messages/kit';
@@ -57,7 +58,7 @@
 		late = { state: 'pending' };
 		a.then(
 			(v) => live && (late = v),
-			(e: unknown) => live && (late = { state: 'error', message: e instanceof Error && e.message ? e.message : NETWORK_ERROR })
+			(e: unknown) => live && (late = { state: 'error', message: e instanceof Error && e.message ? e.message : NETWORK_ERROR, off: !!(e as { off?: boolean })?.off })
 		);
 		return () => {
 			live = false;
@@ -69,7 +70,9 @@
 	const kids = $derived(node.children ?? []);
 </script>
 
-{#if r && answer.state === 'error' && !shown}
+{#if r && answer.state === 'error' && answer.off && !shown}
+	<EmptyState title={answer.message} icon="power" />
+{:else if r && answer.state === 'error' && !shown}
 	<ErrorPanel message={answer.message} />
 {:else if r && answer.state === 'pending' && !shown}
 	<div class="view-pending" aria-busy="true" role="status">

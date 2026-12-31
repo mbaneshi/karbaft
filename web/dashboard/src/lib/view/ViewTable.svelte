@@ -3,6 +3,7 @@
 	import type { Row } from '$lib/api/daftar';
 	import Button from '$lib/components/Button.svelte';
 	import DataTable from '$lib/components/data/DataTable.svelte';
+	import EmptyState from '$lib/components/EmptyState.svelte';
 	import { ENTITIES } from '$lib/messages/entities';
 	import { MODULES } from '$lib/messages/modules';
 	import { useReadOnly } from '$lib/readOnly';
@@ -11,7 +12,10 @@
 	/** The data table of a screen document, with the `view-action`s it holds on each row. */
 	let { actions = [], ...table }: ComponentProps<typeof DataTable> & { actions?: Action[] } = $props();
 	const readOnly = useReadOnly();
-	const shown = $derived(actions.filter((a) => offered(a, readOnly())));
+	const offers = $derived(actions.filter((a) => offered(a, readOnly())));
+	/** An action that names no row is the empty list's first button. */
+	const shown = $derived(offers.filter((a) => a.href.includes('{{item.id}}')));
+	const first = $derived(offers.find((a) => !shown.includes(a)));
 
 	/** A screen that is only read opens a row, it does not edit it. */
 	const viewing = (a: Action) => readOnly() && a.icon === 'pencil';
@@ -42,13 +46,21 @@
 	{/each}
 {/snippet}
 
+{#snippet button()}
+	{#if first}<Button variant="primary" icon={first.icon} onclick={() => go(first)}>{first.label}</Button>{/if}
+{/snippet}
+
+{#snippet none()}
+	<EmptyState title={table.emptyTitle ?? ''} text={readOnly() ? undefined : table.emptyText} icon="table" action={first ? button : undefined} />
+{/snippet}
+
 {#if shown.length}
 	<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
 	<div class="table" {onclick}>
-		<DataTable {...table} {load} {rowAction} rowActionLabel={ENTITIES.colActions} onrowopen={(row: Row) => go(shown[0], row.key)} />
+		<DataTable {...table} {load} empty={table.emptyTitle ? none : undefined} {rowAction} rowActionLabel={ENTITIES.colActions} onrowopen={(row: Row) => go(shown[0], row.key)} />
 	</div>
 {:else}
-	<DataTable {...table} />
+	<DataTable {...table} empty={table.emptyTitle ? none : undefined} />
 {/if}
 
 <style>

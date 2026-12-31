@@ -2,7 +2,7 @@
   "type": "data-table",
   "label": "جدول داده",
   "hint": "",
-  "description": "Rows of one table with sorting, typed filters, column choice, masked cells and keyset paging.",
+  "description": "Rows of one table with sorting, typed filters, column choice, masked cells and keyset paging. `emptyTitle` and `emptyText` are what an empty list says. It holds view-action buttons only.",
   "group": "data",
   "schema": {
     "type": "object",
@@ -10,7 +10,9 @@
       "label",
       "pageSize",
       "selectable",
-      "tools"
+      "tools",
+      "emptyTitle",
+      "emptyText"
     ],
     "required": [
       "label"
@@ -37,6 +39,14 @@
         "type": "boolean",
         "x-label": "ابزار پالایش و ستون",
         "default": true
+      },
+      "emptyTitle": {
+        "type": "string",
+        "x-label": "عنوان فهرست خالی"
+      },
+      "emptyText": {
+        "type": "string",
+        "x-label": "متن فهرست خالی"
       }
     }
   },

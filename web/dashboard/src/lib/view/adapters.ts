@@ -9,7 +9,7 @@ import { READ, type Item, type ReadState, type RecordsSource } from './reads';
 export type ReadAnswer =
 	| { state: 'none' }
 	| { state: 'pending' }
-	| { state: 'error'; message: string }
+	| { state: 'error'; message: string; off?: boolean }
 	| { state: 'item'; item: Item }
 	| { state: 'records'; source: RecordsSource }
 	| { state: 'items'; items: Item[] };
@@ -59,7 +59,7 @@ const never = () => new Promise<never>(() => {});
 export function dataTable(node: ViewNode, a: ReadAnswer): Props | null {
 	const p = node.props ?? {};
 	const held = node.children?.filter((c) => c.type === 'view-action').map((c) => c.props);
-	const own = { label: p.label, pageSize: p.pageSize, selectable: p.selectable, tools: p.tools, actions: held?.length ? held : undefined };
+	const own = { label: p.label, pageSize: p.pageSize, selectable: p.selectable, tools: p.tools, emptyTitle: p.emptyTitle, emptyText: p.emptyText, actions: held?.length ? held : undefined };
 	if (a.state === 'pending') return defined({ ...own, columns: [], load: never });
 	if (a.state !== 'records') return null;
 	const s = a.source;

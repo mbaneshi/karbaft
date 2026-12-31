@@ -394,7 +394,7 @@
     },
     {
       "accepts": "actions",
-      "description": "Rows of one table with sorting, typed filters, column choice, masked cells and keyset paging.",
+      "description": "Rows of one table with sorting, typed filters, column choice, masked cells and keyset paging. `emptyTitle` and `emptyText` are what an empty list says. It holds view-action buttons only.",
       "fixtures": [
         {
           "id": "leads",
@@ -479,6 +479,14 @@
       "schema": {
         "additionalProperties": false,
         "properties": {
+          "emptyText": {
+            "type": "string",
+            "x-label": "متن فهرست خالی"
+          },
+          "emptyTitle": {
+            "type": "string",
+            "x-label": "عنوان فهرست خالی"
+          },
           "label": {
             "type": "string",
             "x-label": "نام جدول"
@@ -509,7 +517,9 @@
           "label",
           "pageSize",
           "selectable",
-          "tools"
+          "tools",
+          "emptyTitle",
+          "emptyText"
         ]
       },
       "slots": [],
@@ -2728,7 +2738,7 @@
       "version": 1
     },
     {
-      "description": "A button that goes to a page of this dashboard: in the head of a page, or on each row of a table, where {{item.id}} is the row's.",
+      "description": "A button that goes to a page of this dashboard: in the head of a page, or on each row of a table, where {{item.id}} is the row's. Its `href` is an address of this dashboard. Held by a data-table, `{{item.id}}` at the end of the address puts it on every row as that row's button; without it, it is the first button of an empty list. An address ending in /new must name the right it needs in `may`.",
       "fixtures": [
         {
           "id": "new",
