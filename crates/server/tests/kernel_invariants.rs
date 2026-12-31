@@ -1386,9 +1386,14 @@ async fn waiting_booking(w: &World) -> Value {
         .fetch_one(&w.state.pool)
         .await
         .unwrap();
-    let mut conn = w.state.pool.acquire().await.unwrap();
+    let mut read = w
+        .state
+        .modules
+        .read("appointments", &w.state.pool)
+        .await
+        .unwrap();
     let body =
-        karb_module_appointments::approval_text(&mut conn, &serde_json::from_str(&data).unwrap())
+        karb_module_appointments::approval_text(&mut read, &serde_json::from_str(&data).unwrap())
             .await
             .unwrap();
     json!({"booking": id, "body": body})

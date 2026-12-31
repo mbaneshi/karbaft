@@ -11,6 +11,7 @@
 
 use crate::guard::{Seal, sealed};
 use crate::prospect::{finding_refusal, finding_site};
+use crate::rows;
 use crate::said_no::business_said_no;
 use crate::{
     Activity, Business, Channel, Contact, DraftState, Opportunity, OutreachChannel, OutreachDraft,
@@ -20,7 +21,7 @@ use chrono::{DateTime, Duration, NaiveDate, TimeZone, Timelike, Utc};
 use chrono_tz::Tz;
 use karb_core::sdk::to_db;
 use karb_core::sdk::{
-    ActorKind, Autonomy, Command, CommandError, Ctx, Db, Entity, SqliteConnection, Tx, Value,
+    ActorKind, Autonomy, Command, CommandError, Ctx, Db, Entity, Find, SqliteConnection, Tx, Value,
     anyhow, async_trait, country_in, json, outbox, sqlx,
 };
 use schemars::JsonSchema;
@@ -458,24 +459,26 @@ pub(crate) async fn withdraw_waiting(
     ctx: &Ctx,
     business: &str,
 ) -> Result<(), CommandError> {
-    let waiting: Vec<(String,)> = sqlx::query_as(
-        "SELECT d.id FROM crm_crm_outreach_draft d
-         JOIN crm_crm_opportunity o ON o.id = json_extract(d.data, '$.opportunity')
-         WHERE json_extract(o.data, '$.business') = ?
-           AND json_extract(d.data, '$.state') IN ('draft', 'approved')",
-    )
-    .bind(business)
-    .fetch_all(tx.conn())
-    .await
-    .map_err(other)?;
-    for (id,) in waiting {
-        let (data, version) = fetch_ref(tx.conn(), SQL_DRAFT, &id).await?;
+    let of_business = Find::all().eq("business", business);
+    let deals = tx.records().find(Opportunity::TYPE, &of_business).await?;
+    let mut drafts = Vec::new();
+    for deal in &deals {
+        let of_deal = Find::all().eq("opportunity", deal["id"].as_str().unwrap_or_default());
+        drafts.extend(tx.records().find(OutreachDraft::TYPE, &of_deal).await?);
+    }
+    for mut row in drafts {
+        let data = rows::data(&mut row)?;
+        if !matches!(data["state"].as_str(), Some("draft" | "approved")) {
+            continue;
+        }
+        let id = row["id"].as_str().unwrap_or_default();
+        let version = row["version"].as_i64().unwrap_or_default();
         let draft: OutreachDraft = parse(&data)?;
         let reason = crate::pulse::keep_followup_marker(&draft.reason, "مناسب نیست".to_owned());
         set_draft(
             tx,
             ctx,
-            &id,
+            id,
             data,
             version,
             json!({"state": "rejected", "reason": reason, "decided_at": now(ctx)}),
@@ -1027,17 +1030,16 @@ impl Command for LogReply {
             return Err(CommandError::EntityNotFound);
         }
         // The reply is attributed to the last message sent on it.
-        let tag: Option<(String,)> = sqlx::query_as(
-            "SELECT COALESCE(json_extract(data, '$.asset_tag'), '') FROM crm_crm_activity
-             WHERE json_extract(data, '$.opportunity') = ?
-               AND json_extract(data, '$.kind') = 'outreach_sent'
-             ORDER BY json_extract(data, '$.occurred_at') DESC, rowid DESC LIMIT 1",
-        )
-        .bind(&input.opportunity)
-        .fetch_optional(tx.conn())
-        .await
-        .map_err(other)?;
-        let tag = tag.map(|(t,)| t).unwrap_or_default();
+        let last_sent = Find::all()
+            .eq("opportunity", input.opportunity.as_str())
+            .eq("kind", "outreach_sent")
+            .order_by("occurred_at")
+            .descending()
+            .limit(1);
+        let mut tag = String::new();
+        for mut sent in tx.records().find(Activity::TYPE, &last_sent).await? {
+            tag = rows::text_or(&rows::data(&mut sent)?["asset_tag"], "")?.to_owned();
+        }
         let next = to_db(ctx.clock.now() + chrono::Duration::days(1));
         let summary = if input.stop {
             "پاسخ آمد: دیگر تماس نگیرید"
@@ -1279,11 +1281,9 @@ impl Command for SetOutreachSettings {
             return Ok(refused("referral_tag_shape"));
         }
         let mut tx = self.db.write(Self::NAME).await?;
-        let existing: Option<(String, i64)> =
-            sqlx::query_as("SELECT id, version FROM crm_crm_outreach_settings LIMIT 1")
-                .fetch_optional(tx.conn())
-                .await
-                .map_err(other)?;
+        // One row at most: `crm_crm_outreach_settings_key_uq`.
+        let one = Find::all().limit(1);
+        let existing = tx.records().find(OutreachSettings::TYPE, &one).await?.pop();
         // The stored settings (defaults filled in) with the input over them.
         let mut data = serde_json::to_value(stored_settings(tx.conn()).await?).map_err(other)?;
         if let Value::Object(patch) = serde_json::to_value(&input).map_err(other)? {
@@ -1293,8 +1293,10 @@ impl Command for SetOutreachSettings {
         }
         let seal = sealed(tx.conn(), Seal::Settings).await?;
         match existing {
-            Some((id, version)) => {
-                tx.update(ctx, OutreachSettings::TYPE, &id, data, version)
+            Some(row) => {
+                let id = row["id"].as_str().unwrap_or_default();
+                let version = row["version"].as_i64().unwrap_or_default();
+                tx.update(ctx, OutreachSettings::TYPE, id, data, version)
                     .await?;
             }
             None => {

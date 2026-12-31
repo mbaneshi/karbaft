@@ -14,3 +14,5 @@ The row's guarded numbers, `train/3` to here: lines 2,561 to 1,901, doors 62 to 
 `api/daftar.rs` now asks the policy itself whether someone may pay, in place of a function of `api/wallet.rs`.
 
 Left for later: the checks of `GET /v1/sources/{name}` (`items` in `api/views.rs`: the source, its module on, the filters and the limit) as one function beside `core/site/source.rs`. That folder is another session's.
+
+`claude/row-shell-2-join` is this branch with `e9b875bdc` (the fourth piece of crm and booking on `train/3`). There booking's step asks `src/sql/readiness.rs` with a `Read`, the SQL text unchanged, and the four answers above compare the same against `train/3`.

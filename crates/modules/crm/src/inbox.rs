@@ -4,9 +4,8 @@
 //! personal data: it goes into the item's summary and nowhere else.
 
 use crate::outreach::{APPROVE_PERMISSION, DRAFT_PERMISSION};
-use karb_core::sdk::{
-    Call, Ctx, Db, InboxItem, InboxSource, Value, anyhow, async_trait, json, sqlx,
-};
+use crate::sql::drafts_waiting;
+use karb_core::sdk::{Call, Ctx, Db, InboxItem, InboxSource, Value, anyhow, async_trait, json};
 
 const SOURCE: &str = "crm_outreach_draft";
 
@@ -25,14 +24,7 @@ impl InboxSource for DraftsWaiting {
             return Ok(Vec::new());
         }
         let mut read = self.db.read().await?;
-        let rows: Vec<(String, String, i64, String)> = sqlx::query_as(
-            "SELECT id, data, version, created_at FROM crm_crm_outreach_draft
-             WHERE COALESCE(json_extract(data, '$.state'), 'draft') = 'draft'
-             ORDER BY created_at, id LIMIT ?",
-        )
-        .bind(i64::from(limit))
-        .fetch_all(read.conn())
-        .await?;
+        let rows = drafts_waiting::oldest(&mut read, limit).await?;
         // Each call only for a reader who holds its command's permission: the
         // CRM keeps sending apart from writing and rejecting drafts.
         let may_approve = ctx.actor.can(APPROVE_PERMISSION);
@@ -72,12 +64,6 @@ impl InboxSource for DraftsWaiting {
 
     async fn count(&self) -> anyhow::Result<u64> {
         let mut read = self.db.read().await?;
-        let n: i64 = sqlx::query_scalar(
-            "SELECT COUNT(*) FROM crm_crm_outreach_draft
-             WHERE COALESCE(json_extract(data, '$.state'), 'draft') = 'draft'",
-        )
-        .fetch_one(read.conn())
-        .await?;
-        Ok(u64::try_from(n)?)
+        Ok(u64::try_from(drafts_waiting::count(&mut read).await?)?)
     }
 }

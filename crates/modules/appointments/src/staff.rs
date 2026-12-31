@@ -446,7 +446,7 @@ impl Command for SetStatus {
             && messages::waits_for_word(&data, ctx.clock.now());
         if tell {
             let queued = messages::queue_approved(&mut tx, ctx, &data).await?;
-            if crate::due::is_eve(tx.conn(), &data, ctx.clock.now()).await {
+            if crate::due::is_eve(&mut tx, &data, ctx.clock.now()).await {
                 // This message stands for the evening's reminder.
                 data["reminded_at"] = Value::from(db_time(ctx.clock.now()));
                 data["reminder"] = messages::reminder_note(queued, true);

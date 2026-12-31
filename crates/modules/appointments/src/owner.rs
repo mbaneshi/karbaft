@@ -17,7 +17,7 @@ impl WaitingCounts for Bookings {
 
     async fn counts(&self, day: &str) -> anyhow::Result<Vec<WaitingCount>> {
         let mut read = self.db.read().await?;
-        let count = crate::counts::day_screen_bookings(&mut read.records(), day).await?;
+        let count = crate::sql::counts::day_screen_bookings(&mut read, day).await?;
         Ok(vec![WaitingCount {
             count,
             late: 0,
@@ -36,7 +36,7 @@ impl WaitingCounts for Bookings {
 impl Readiness for Bookings {
     async fn missing(&self) -> anyhow::Result<Missing> {
         let mut read = self.db.read().await?;
-        Ok(crate::readiness::first_missing_step(read.conn())
+        Ok(crate::readiness::first_missing_step(&mut read)
             .await?
             .map_or(Missing::Nothing, Missing::Step))
     }
@@ -46,7 +46,7 @@ impl Readiness for Bookings {
     /// is open until some are set. No step where there is neither.
     async fn owner_steps(&self) -> anyhow::Result<Vec<OwnerStep>> {
         let mut read = self.db.read().await?;
-        let (hours, seeded, providers) = crate::readiness::hours_as_seeded(read.conn()).await?;
+        let (hours, seeded, providers) = crate::sql::readiness::hours_as_seeded(&mut read).await?;
         let said = match (hours, seeded) {
             (false, _) if providers => OwnerStep::open,
             (false, _) => return Ok(Vec::new()),
