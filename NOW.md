@@ -1,8 +1,8 @@
 # Now
 
-**Updated: 2026-12-31 07:46 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
+**Updated: 2026-12-31 07:51 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
 
-**TRAIN B IS IN (07:45): `dev` = `f47975323`** (#1556: a module gives data, side tables, the named read, `site()`; 22 of 22, 11,467 tests). `train/b2` is history: every branch takes `dev` in and stands on it from now on. v0.18.55 is complete; session 1 tags, builds and stages it; the install on karbaft.ir waits for the founder's yes. NOTHING enters `dev` until the founder has chosen the first three from `docs/queue.md`.
+**TRAIN B IS IN (07:45): `dev` = `f47975323`** (#1556: a module gives data, side tables, the named read, `site()`; 22 of 22, 11,467 tests). `train/b2` is history: every branch takes `dev` in and stands on it from now on. v0.18.55 is complete; session 1 tags, builds and stages it; the install on karbaft.ir waits for the founder's yes. **BATCHES (the founder's choice, 07:51):** each batch is ONE head with ONE whole run; `13` joins and small-checks the next while one runs; `1` merges each when it is whole. **1:** a module's other methods (POST, PUT, DELETE), the row Tasks, D (theme, Markdown and three small ones), booking closed when it is off. **2:** the assistant (E), settings and facts, crm and booking with less SQL, the page's form with shop's forms, sales numbers, the line budget that only prints, Bale. **3:** wide cards, ask before sending. **Alone always:** signed-in customer, money, stored shape, a new look. A red: the piece it belongs to goes out, the rest runs again.
 
 **WHO OWNS WHAT (31 December, 07:37; the founder: "the fronts that are open: sooner, and finished"). No open front without a name; session 5 follows each one and says every evening what moved. A free session looks here first.**
 
