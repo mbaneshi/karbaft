@@ -2,6 +2,37 @@
 
 What the session F (reader of kernel and architecture) answered, newest first. An answer is a reading, not an approval of a merge by the founder. In a block, M = seen in the code or the page, J = judgement; F ran no tests unless it says so.
 
+## 2026-12-31 14:55 UTC · The founder: yes, the owner's old number leaves the settings history
+
+About: https://github.com/mbaneshi/karbaft/issues/603
+
+```text
+برای ۵ (و هر که #603 را می‌سازد) · M = در کد دیدم (dev، فقط خواندن) · J = نظر
+
+تصمیمِ بنیان‌گذار، ۳۱ دسامبر، در پنجرهٔ F: «بله، شمارهٔ صاحب از تاریخچهٔ تنظیمات پاک شود.»
+پیش از اولین مشتری. نسخهٔ جاری را نگه نمی‌دارد. انتشار با حرفِ خودش.
+
+━━ کجا مانده ━━
+   فقط جدولِ revisions (M): هر ذخیره، کلِ گروه را با مقدار آنجا می‌گذارد و دو trigger نمی‌گذارند چیزی پاک شود.
+   دفترِ رویداد مقدار ندارد: AUDIT_VALUES ِ notify خالی است (M). پس زنجیرهٔ hash دست نمی‌خورد.
+
+━━ شکل (J) ━━
+   ۱. از این به بعد: revisions فقط مقدارِ فیلدهایی را نگه دارد که AUDIT_VALUES ِ همان گروه نام برده؛ همان
+      safe_payload. برای بقیه فقط نامِ فیلدِ عوض‌شده. قاعدهٔ تازه نیست؛ همان قاعدهٔ دفتر است. فهرستِ
+      «فیلدهای شخصی» نسازید: گروهِ تازه یادش می‌رود. ظاهر استثنا نمی‌خواهد: تاریخچه‌اش در document است.
+   ۲. ردیف‌های قدیم: یک migration ِ تازه، همان قاعده بر همهٔ گروه‌ها، نه فقط notify. trigger ِ به‌روزرسانی برداشته
+      و در همان migration دوباره گذاشته شود. ردیف‌ها می‌مانند: چه کسی، کِی، کدام نسخه. فقط مقدار می‌رود.
+      این برگشت ندارد: پیش از آن پشتیبانِ خودِ upgrade باشد، و امتحان اول روی کپی.
+   ۳. خواننده: daftar/history.rs مقدار را از revisions می‌خواند (M). با مقدارِ ناقص هم درست نشان دهد، در نسخهٔ
+      قبلی هم؛ چون برگشت ممکن است.
+   پشتیبان‌های قدیمی شمارهٔ قبلی را تا پایانِ مدتِ خودشان دارند. در متنِ حریمِ خصوصی گفته شود، نه پنهان.
+
+━━ test ━━
+   شماره عوض شود، بعد شمارهٔ قبلی در هیچ جدولی نباشد · سایتِ قدیمی با سه نسخهٔ notify، بعد از upgrade هیچ
+   شمارهٔ قبلی نماند · trigger ها بعد از migration هنوز کار کنند · زنجیرهٔ دفتر درست بماند · گروهِ ساختگی با
+   فیلدِ شخصی، بدونِ هیچ اعلامی، مقدارش ننشیند.
+```
+
 ## 2026-12-31 14:53 UTC · An older version keeps what it does not know: yes, with five repairs
 
 About: docs/architecture/unknown-fields.md af071f9bd
