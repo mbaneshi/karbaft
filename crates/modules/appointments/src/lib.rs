@@ -20,7 +20,7 @@ pub mod hours;
 pub mod messages;
 pub mod model;
 pub mod occupancy;
-pub mod own;
+mod own;
 mod owner;
 pub mod readiness;
 mod release;
