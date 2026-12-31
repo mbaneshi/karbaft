@@ -3469,7 +3469,7 @@
       "kind": "view",
       "label": "نقشه",
       "reads": {
-        "source": "any"
+        "source": "bazdid.places"
       },
       "region": "dashboard",
       "schema": {

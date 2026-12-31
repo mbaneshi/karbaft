@@ -123,7 +123,7 @@
     }
   ],
   "accepts": "nothing",
-  "reads": "any",
+  "reads": "bazdid.places",
   "fixtures": [
     {
       "id": "world",
