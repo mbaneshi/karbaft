@@ -2,6 +2,19 @@
 
 Newest first. Read by session 5. Its place is `claude/door-asks`; it stands here until the window (`claude/door-asks-window`) has been taken in there without a merge commit.
 
+## 31 December 2026, 15:35 UTC
+
+**C1 and C2 are received and made; what holds them is the founder's word for two new branches, asked now.** On dev 7dda0aa75, here only: C1 `e6139cb53`, C2 `014b6e308` on top of it (red without it). Names asked for: `claude/reference-index` and `claude/growth-test`.
+
+- **Red first.** Twice the records cost, before: contacts 3.94 times the steps, threads 3.90, a building's month 3.92, the tenants' rule 3.94, whether booking can open 3.94. After: 1.98 to 2.00. Every other RETENTION_WHERE was at 2 or below.
+- **In ms,** 5,000 contacts beside 5,000 recent activities: 12,663 before, 7.8 after; 10,000: 51,393 and 17 (SQLite 3.55 by itself, not the program).
+- **The contacts are slow in one mix of four only:** old contacts beside RECENT activities. With all old the unrepaired rule passes at 2.0, so the test asks each rule in every mix of old and recent.
+- **The same rows:** 4,000 random sites for each of the five with odd ids ("", "05", "1e3", spaces, Persian, emoji): 0 differ. They would differ where a reference is stored as a JSON number; a record's schema refuses that, and a test says so.
+- `core/src/entity/mod.rs`: the example has the `+` and why, in the lines it had. No counter raised.
+- **Green so far:** clippy on the six crates; growth; charges, channels, appointments; boundary-check on both. **Running:** crm and core whole, karb-modules. **Not run:** the server's tests, the 22 parts, a second session.
+
+The queue stood here for some four minutes at 15:19 (disk full, by my own build folder); it runs again, no published result was touched.
+
 ## 31 December 2026, 13:11 UTC
 
 **VERDICT, `train/mcp` da841c5f2 against dev 4fcb7b64a: IT HOLDS.** Handover: for 5, F2 and 13. Keys, MCP and the engine by code: 1,179 lines, 0 differ, new against old. The doors (each kind of staff at the screen's reads and the inbox, a key where staff go, staff where a key goes, a part switched off): 551 lines, nothing beyond what the change means. `no-store` on all 528 answers given to a key; the refusals to a key carry none, as before. Two programs, two empty targets (eb0d4588… and 3e04f9e2…). `docs/operations/by-use/keys/`. The planted fault (every key for programs sees drafts) is seen: 45 and 46 lines. A second whole run says the same of the program.
