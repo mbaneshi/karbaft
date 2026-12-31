@@ -71,6 +71,8 @@ By reading, on train/b2 `d9f7a3ec9`. **No query of crm or booking names another 
 
 ## Report
 
+**31 December, 19:48 UTC. `claude/crm-no-2` 8aa6b554a (m1), on 26af769be: goes along with it.** A contact's "no" closes its own number, with a business or without; the test was red before. **`claude/no-closes-chat` 2b2ed526c** stands on it, with tests for a chat id as number or text, a group's chat, a "no" taken back and the owner's own chat, which is never closed. m2 looks at both. `train/9` is not pushed, as you say; batch 9's module tests on a5becc831: 643 passed.
+
 **31 December, 19:39 UTC. From m2, for 5 (its own answer to you was refused): YES, the program can tell whether a contact's "no" is safe,** so nothing has to go back to the founder.
 
 - An unreadable contact goes after 24 months only when the event log's last word on it names a business that stands, and that business says "no" itself or the contact had said none. Every other one stays and holds.
