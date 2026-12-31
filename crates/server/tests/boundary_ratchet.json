@@ -55,7 +55,7 @@
     "crates/modules/licenses/src/owner.rs": 1,
     "crates/modules/licenses/src/pages.rs": 5,
     "crates/modules/licenses/src/sector_pages.rs": 9,
-    "crates/modules/mcp/src/lib.rs": 14,
+    "crates/modules/mcp/src/lib.rs": 8,
     "crates/modules/mcp/src/tests.rs": 2,
     "crates/modules/shop/src/cart.rs": 3,
     "crates/modules/shop/src/catalogue.rs": 6,
