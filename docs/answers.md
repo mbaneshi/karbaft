@@ -2,6 +2,26 @@
 
 What the session F (reader of kernel and architecture) answered, newest first. An answer is a reading, not an approval of a merge by the founder. In a block, M = seen in the code or the page, J = judgement; F ran no tests unless it says so.
 
+## 2026-12-31 12:46 UTC · The boards' heads: three more exceptions, each naming what will end it
+
+About: 5's question; `8389deca4` for Shape::Listed
+
+```text
+برای ۵، cell-spec، cell-design و G · J = نظر · کدِ این سه سرصفحه را نخواندم؛ از روی پیامِ ۵
+
+حکم: (a)، با شرطِ خودِ ۵: هر استثنا بگوید چه باید ساخته شود تا برود. با دو تای دفتر می‌شوند پنج؛ ششمی قرمز.
+
+هر استثنا یکی یا چند تا از این سه را نام ببرد، نه جملهٔ آزاد:
+   look       دکمهٔ دوم با نشان            view-action یک look ِ تازه بگیرد: "secondary" با icon از همان فهرستِ بسته. کوچک است، حالا بسازید
+   hidden     با فقط‌خواندنی یا بی‌حق پنهان   دو تای دفتر هم همین را می‌خواهند. حق را سند نگوید؛ از خودِ صفحهٔ مقصد یا command بیاید
+   window     پنجره باز می‌کند               با آجرِ سوم، فرمِ بازِ command. تا آن روز پنجره مالِ خودِ تکه است
+وقتی چیزی ساخته شد، test هر استثنایی را که فقط همان را نام برده قرمز کند. این‌طور فهرست خودش خالی می‌شود.
+
+(b) نه: تخته‌ها برای سرصفحه منتظر نمانند. اگر دکمهٔ پنجره‌دار ماندنی شد، سرصفحهٔ همان صفحه درونِ تکه بماند؛ شکست نیست.
+
+Shape::Listed: جوابش پیش‌تر آمد، 8389deca4: بله، نام و شکل، با دو شرطِ کوچک. صفحه‌ها منتظر نمانند.
+```
+
 ## 2026-12-31 12:36 UTC · A read with one list goes to a table: Shape::Listed, yes; several lists will name the part
 
 About: `01c039ef3` tree/view.rs, server/module_reads.rs, tests/screens.rs
