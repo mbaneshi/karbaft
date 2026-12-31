@@ -1,0 +1,448 @@
+   Compiling proc-macro2 v1.0.107
+   Compiling quote v1.0.47
+   Compiling unicode-ident v1.0.27
+   Compiling libc v0.2.192
+   Compiling cfg-if v1.0.5
+   Compiling serde_core v1.0.230
+   Compiling serde v1.0.230
+   Compiling memchr v2.8.4
+   Compiling syn v3.0.10
+   Compiling once_cell v1.21.4
+   Compiling itoa v1.0.19
+   Compiling typenum v1.20.1
+   Compiling syn v2.0.119
+   Compiling pin-project-lite v0.2.19
+   Compiling autocfg v1.5.1
+   Compiling foldhash v0.2.0
+   Compiling stable_deref_trait v1.2.1
+   Compiling jobserver v0.1.36
+   Compiling find-msvc-tools v0.1.17
+   Compiling shlex v2.0.1
+   Compiling cc v1.13.0
+   Compiling equivalent v1.0.3
+   Compiling log v0.4.35
+   Compiling utf_types v1.0.0
+   Compiling synstructure v0.14.0
+   Compiling utf8_iter v1.1.0
+   Compiling futures-core v0.3.34
+   Compiling allocator-api2 v0.2.22
+   Compiling version_check v0.9.5
+   Compiling scopeguard v1.2.0
+   Compiling bytes v1.12.2
+   Compiling icu_properties_data v2.4.0
+   Compiling num-traits v0.2.19
+   Compiling hybrid-array v0.4.15
+   Compiling percent-encoding v2.3.2
+   Compiling rand_core v0.10.1
+   Compiling getrandom v0.4.3
+   Compiling cpufeatures v0.3.1
+   Compiling zmij v1.0.23
+   Compiling block-buffer v0.12.1
+   Compiling crypto-common v0.2.2
+   Compiling const-oid v0.10.3
+   Compiling writeable v0.6.4
+   Compiling hashbrown v0.17.2
+   Compiling mio v1.2.5
+   Compiling socket2 v0.6.5
+   Compiling icu_normalizer_data v2.4.0
+   Compiling parking_lot_core v0.9.12
+   Compiling lock_api v0.4.14
+   Compiling tracing-core v0.1.36
+   Compiling litemap v0.8.3
+   Compiling futures-sink v0.3.34
+   Compiling bitflags v2.13.2
+   Compiling serde_json v1.0.157
+   Compiling pkg-config v0.3.34
+   Compiling simd-adler32 v0.3.10
+   Compiling futures-io v0.3.34
+   Compiling futures-task v0.3.34
+   Compiling cmov v0.5.4
+   Compiling slab v0.4.12
+   Compiling futures-util v0.3.34
+   Compiling ctutils v0.4.8
+   Compiling errno v0.3.15
+   Compiling crc32fast v1.5.6
+   Compiling signal-hook-registry v1.4.8
+   Compiling form_urlencoded v1.2.3
+   Compiling thiserror v2.0.24
+   Compiling adler2 v2.0.1
+   Compiling siphasher v1.0.4
+   Compiling crossbeam-utils v0.8.23
+   Compiling ref-cast v1.0.27
+   Compiling zlib-rs v0.6.10
+   Compiling regex-syntax v0.8.12
+   Compiling miniz_oxide v0.9.1
+   Compiling serde_derive v1.0.230
+   Compiling zerofrom-derive v0.1.8
+   Compiling yoke-derive v0.8.4
+   Compiling zerovec-derive v0.11.7
+   Compiling displaydoc v0.2.7
+   Compiling tracing-attributes v0.1.32
+   Compiling smallvec v1.16.6
+   Compiling thiserror-impl v2.0.24
+   Compiling zerofrom v0.1.8
+   Compiling yoke v0.8.4
+   Compiling zerovec v0.11.9
+   Compiling zerotrie v0.2.5
+   Compiling tinystr v0.8.5
+   Compiling icu_locale_core v2.4.0
+   Compiling potential_utf v0.1.6
+   Compiling icu_provider v2.4.0
+   Compiling icu_collections v2.4.0
+   Compiling tokio-macros v2.7.2
+   Compiling icu_properties v2.4.0
+   Compiling ref-cast-impl v1.0.27
+   Compiling tracing v0.1.45
+   Compiling digest v0.11.3
+   Compiling aho-corasick v1.1.5
+   Compiling heck v0.5.0
+   Compiling regex-automata v0.4.19
+   Compiling tokio v1.55.0
+   Compiling flate2 v1.1.11
+   Compiling vcpkg v0.2.15
+   Compiling parking_lot v0.12.5
+   Compiling bytemuck_derive v1.12.1
+   Compiling zerocopy v0.8.66
+   Compiling icu_normalizer v2.4.0
+   Compiling ahash v0.8.16
+   Compiling sha2 v0.11.3
+   Compiling idna_adapter v1.2.2
+   Compiling indexmap v2.14.2
+   Compiling hashbrown v0.16.1
+   Compiling bytemuck v1.25.2
+   Compiling serde_derive_internals v0.30.0
+   Compiling winnow v1.0.5
+   Compiling parking v2.2.1
+   Compiling weezl v0.1.12
+   Compiling crc-catalog v2.5.0
+   Compiling crc v3.4.0
+   Compiling event-listener v5.4.2
+   Compiling hashlink v0.11.1
+   Compiling toml_parser v1.1.7+spec-1.1.0
+   Compiling idna v1.1.0
+   Compiling either v1.19.0
+   Compiling futures-channel v0.3.34
+   Compiling borrow-or-share v0.2.4
+   Compiling dyn-clone v1.0.20
+   Compiling toml_writer v1.2.0+spec-1.1.0
+   Compiling jsonschema-value v0.66.1
+   Compiling fluent-uri v0.4.1
+   Compiling url v2.5.9
+   Compiling libsqlite3-sys v0.40.0
+   Compiling miniz_oxide v0.8.9
+   Compiling fdeflate v0.3.7
+   Compiling spin v0.9.9
+   Compiling bit-vec v0.8.0
+   Compiling bytecount v0.6.9
+   Compiling iana-time-zone v0.1.65
+   Compiling base64 v0.22.1
+   Compiling unicode-general-category v1.1.0
+   Compiling micromap v0.3.0
+   Compiling anyhow v1.0.105
+   Compiling referencing v0.66.1
+   Compiling chrono v0.4.46
+   Compiling schemars_derive v1.2.3
+   Compiling tokio-stream v0.1.19
+   Compiling bit-set v0.8.0
+   Compiling flume v0.12.0
+   Compiling png v0.18.1
+   Compiling crossbeam-queue v0.3.14
+   Compiling futures-intrusive v0.5.0
+   Compiling strum_macros v0.28.0
+   Compiling futures-executor v0.3.34
+   Compiling num-integer v0.1.47
+   Compiling color_quant v1.1.0
+   Compiling outref v0.5.2
+   Compiling base64 v0.23.1
+   Compiling vsimd v0.8.0
+   Compiling uuid-simd v0.8.0
+   Compiling sqlx-core v0.9.1
+   Compiling schemars v1.2.3
+   Compiling gif v0.14.2
+   Compiling num-bigint v0.4.8
+   Compiling atoi v2.0.0
+   Compiling fancy-regex v0.21.0
+   Compiling strum v0.28.0
+   Compiling jsonschema-graph v0.66.1
+   Compiling regex v1.13.2
+   Compiling email_address v0.2.10
+   Compiling jsonschema-regex v0.66.1
+   Compiling serde_spanned v1.1.3
+   Compiling toml_datetime v1.1.3+spec-1.1.0
+   Compiling chacha20 v0.10.2
+   Compiling data-encoding v2.11.1
+   Compiling rustix v1.1.7
+   Compiling ryu v1.0.23
+   Compiling karb-look v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/look)
+   Compiling karb-theme v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/theme)
+   Compiling serde_urlencoded v0.7.1
+   Compiling jsonschema v0.66.1
+   Compiling rand v0.10.5
+   Compiling toml v1.2.3+spec-1.1.0
+   Compiling uuid v1.30.0
+   Compiling linux-raw-sys v0.12.1
+   Compiling dotenvy v0.15.7
+   Compiling byteorder-lite v0.1.0
+   Compiling quick-error v2.0.1
+   Compiling base64ct v1.8.3
+   Compiling hex v0.4.3
+   Compiling pxfm v0.1.30
+   Compiling sqlx-sqlite v0.9.1
+   Compiling zune-core v0.5.4
+   Compiling zune-jpeg v0.5.15
+   Compiling sqlx-macros-core v0.9.1
+   Compiling moxcms v0.8.1
+   Compiling phc v0.6.1
+   Compiling image-webp v0.2.5
+   Compiling karb-base v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/base)
+   Compiling karb-countries v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/countries)
+   Compiling phf_shared v0.12.1
+   Compiling chrono-tz v0.10.4
+   Compiling phf v0.12.1
+   Compiling karb-tree v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/tree)
+   Compiling image v0.25.10
+   Compiling password-hash v0.6.1
+   Compiling sqlx-macros v0.9.1
+   Compiling blake2 v0.11.0
+   Compiling async-trait v0.1.92
+   Compiling fastrand v2.5.0
+   Compiling tempfile v3.27.0
+   Compiling argon2 v0.6.0
+   Compiling sqlx v0.9.1
+   Compiling karb-media v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/media)
+   Compiling http v1.6.0
+   Compiling zeroize_derive v1.5.0
+   Compiling ring v0.17.14
+   Compiling karb-core v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/core)
+   Compiling http-body v1.1.0
+   Compiling getrandom v0.2.17
+   Compiling untrusted v0.9.0
+   Compiling zeroize v1.9.2
+   Compiling tower-service v0.3.3
+   Compiling httparse v1.10.1
+   Compiling try-lock v0.2.5
+   Compiling want v0.3.2
+   Compiling rustls-pki-types v1.16.0
+   Compiling sync_wrapper v1.0.3
+   Compiling atomic-waker v1.1.2
+   Compiling tower-layer v0.3.3
+   Compiling httpdate v1.0.3
+   Compiling rustversion v1.0.23
+   Compiling hyper v1.13.0
+   Compiling generic-array v0.14.7
+   Compiling ipnet v2.12.3
+   Compiling rustls v0.23.48
+   Compiling hyper-util v0.1.21
+   Compiling tower v0.5.3
+   Compiling rustls-webpki v0.103.17
+   Compiling http-body-util v0.1.5
+   Compiling subtle v2.6.1
+   Compiling webpki-roots v1.0.12
+   Compiling tower-http v0.6.11
+   Compiling crypto-common v0.1.7
+   Compiling block-padding v0.3.3
+   Compiling encoding_rs v0.8.44
+   Compiling crossbeam-epoch v0.9.21
+   Compiling unicode-bidi v0.3.18
+   Compiling inout v0.1.4
+   Compiling mime v0.3.18
+   Compiling multiversion_no_op v1.0.0
+   Compiling simdutf8 v0.1.5
+   Compiling unicase v2.10.0
+   Compiling core_detect v1.0.0
+   Compiling crossbeam-deque v0.8.8
+   Compiling cipher v0.4.4
+   Compiling tokio-rustls v0.26.6
+   Compiling hyper-rustls v0.27.10
+   Compiling reqwest v0.12.28
+   Compiling block-buffer v0.10.4
+   Compiling phf_shared v0.14.0
+   Compiling rayon-core v1.13.0
+   Compiling phf_generator v0.14.0
+   Compiling digest v0.10.7
+   Compiling constant_time_eq v0.6.2
+   Compiling icu_locale_fallback_data v2.4.0
+   Compiling tinyvec v1.13.3
+   Compiling anstyle v1.0.15
+   Compiling same-file v1.0.6
+   Compiling cpufeatures v0.2.17
+   Compiling walkdir v2.5.1
+   Compiling unicode-normalization v0.1.26
+   Compiling phf_macros v0.14.0
+   Compiling mime_guess v2.0.5
+   Compiling font-types v0.12.7
+   Compiling utf8parse v0.2.2
+   Compiling deranged v0.5.9
+   Compiling powerfmt v0.2.1
+   Compiling jiff-core v0.1.8
+   Compiling icu_casemap_data v2.4.0
+   Compiling num-conv v0.2.2
+   Compiling pom v1.1.0
+   Compiling unicode-properties v0.1.5
+   Compiling bumpalo v3.20.4
+   Compiling dtoa v1.0.11
+   Compiling icu_segmenter_data v2.4.0
+   Compiling time-core v0.1.9
+   Compiling dtoa-short v0.3.5
+   Compiling zopfli v0.8.4
+   Compiling time v0.3.55
+   Compiling stringprep v0.1.5
+   Compiling jiff v0.2.46
+   Compiling phf v0.14.0
+   Compiling anstyle-parse v1.0.1
+   Compiling read-fonts v0.45.1
+   Compiling rayon v1.12.0
+   Compiling sha2 v0.10.9
+   Compiling aes v0.8.4
+   Compiling md-5 v0.10.6
+   Compiling cbc v0.1.2
+   Compiling ecb v0.1.2
+   Compiling karb-fleet-proto v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/fleet-proto)
+   Compiling hmac v0.13.0
+   Compiling cssparser-macros v0.7.1
+   Compiling derive_more-impl v2.1.1
+   Compiling nom v8.0.0
+   Compiling web-time v1.1.0
+   Compiling pulldown-cmark v0.13.6
+   Compiling anstyle-query v1.1.6
+   Compiling rangemap v1.10.0
+   Compiling debug_unsafe v0.1.4
+   Compiling ttf-parser v0.25.1
+   Compiling glob v0.3.4
+   Compiling is_terminal_polyfill v1.70.2
+   Compiling alloc-no-stdlib v3.0.0
+   Compiling typed-path v0.13.0
+   Compiling colorchoice v1.0.6
+   Compiling fnv v1.0.7
+   Compiling cfb v0.17.0
+   Compiling zip v9.10.1
+   Compiling anstream v1.0.1
+   Compiling derive_more v2.1.1
+   Compiling lopdf v0.42.0
+   Compiling alloc-stdlib v0.3.0
+   Compiling libwebp-sys v0.14.5
+   Compiling atoi_simd v0.18.1
+   Compiling cssparser v0.38.0
+   Compiling icu_locale_fallback v2.4.0
+   Compiling type1-encoding-parser v0.1.1
+   Compiling adobe-cmap-parser v0.4.1
+   Compiling rust-embed-utils v8.14.0
+   Compiling codepage v0.1.3
+   Compiling quick-xml v0.42.0
+   Compiling axum-core v0.5.6
+   Compiling typed-builder-macro v0.23.2
+   Compiling euclid v0.20.14
+   Compiling servo_arc v0.6.0
+   Compiling serde_path_to_error v0.1.20
+   Compiling byteorder v1.5.1
+   Compiling rustc-hash v2.1.4
+   Compiling strsim v0.11.1
+   Compiling matchit v0.8.4
+   Compiling postscript v0.14.1
+   Compiling clap_lex v1.1.2
+   Compiling precomputed-hash v0.1.1
+   Compiling new_debug_unreachable v1.0.6
+   Compiling lazy_static v1.5.1
+   Compiling pulldown-cmark-escape v0.11.0
+   Compiling cff-parser v0.2.0
+   Compiling fast-float2 v0.2.4
+   Compiling calamine v0.40.0
+   Compiling pdf-extract v0.12.1
+   Compiling sharded-slab v0.1.7
+   Compiling selectors v0.43.0
+   Compiling clap_builder v4.6.10
+   Compiling typed-builder v0.23.2
+   Compiling axum v0.8.9
+   Compiling rust-embed-impl v8.14.0
+   Compiling icu_segmenter v2.4.0
+   Compiling icu_casemap v2.4.0
+   Compiling brotli-decompressor v6.4.2
+   Compiling harfrust v0.14.0
+   Compiling skrifa v0.48.0
+   Compiling karb-files v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/files)
+   Compiling karb-words v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/words)
+   Compiling matchers v0.2.0
+   Compiling clap_derive v4.6.9
+   Compiling tracing-serde v0.2.0
+   Compiling libz-rs-sys v0.6.10
+   Compiling tracing-log v0.2.0
+   Compiling quick_cache v0.7.0
+   Compiling serde_bytes v0.11.19
+   Compiling thread_local v1.1.10
+   Compiling pastey v0.2.3
+   Compiling nu-ansi-term v0.50.3
+   Compiling xxhash-rust v0.8.21
+   Compiling thin-vec v0.2.21
+   Compiling imagesize v0.15.0
+   Compiling data-url v0.3.2
+   Compiling takumi-core v0.40.1
+   Compiling tracing-subscriber v0.3.24
+   Compiling rust-embed v8.14.0
+   Compiling karb-markdown v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/markdown)
+   Compiling karb-docs v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/docs)
+   Compiling karb-module-fleet v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/modules/fleet)
+   Compiling clap v4.6.10
+   Compiling karb-module-knowledge v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/modules/knowledge)
+   Compiling karb-pages v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/pages)
+   Compiling karb-module-blocks v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/modules/blocks)
+   Compiling karb-fleet-net v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/fleet-net)
+   Compiling karb-module-faq v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/modules/faq)
+   Compiling karb-module-crm v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/modules/crm)
+   Compiling karb-sheet v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/sheet)
+   Compiling minijinja v3.1.0
+   Compiling jpeg-encoder v0.7.1
+   Compiling predicates-core v1.0.10
+   Compiling karb-server v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/server)
+   Compiling karb-provider-fleet-http v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/providers/fleet_http)
+   Compiling karb-packs v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/packs)
+   Compiling karb-public v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/public)
+   Compiling karb-engine v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/engine)
+   Compiling takumi-raster v0.10.1
+   Compiling karb-modules v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/modules/all)
+   Compiling karb-visits v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/visits)
+   Compiling karb-provider-stripe v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/providers/stripe)
+   Compiling karb-provider-disk v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/providers/disk)
+   Compiling karb-provider-s3 v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/providers/s3)
+   Compiling karb-provider-openai-compat v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/providers/openai_compat)
+   Compiling karb-provider-zarinpal v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/providers/zarinpal)
+   Compiling karb-provider-ifthenpay v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/providers/ifthenpay)
+   Compiling karb-provider-mellipayamak v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/providers/mellipayamak)
+   Compiling karb-provider-bale v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/providers/bale)
+   Compiling karb-notices v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/notices)
+   Compiling karb-views v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/views)
+   Compiling karb-provider-zibal v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/providers/zibal)
+   Compiling karb-provider-smsgate v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/providers/smsgate)
+   Compiling karb-provider-kavenegar v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/providers/kavenegar)
+   Compiling karb-daftar v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/daftar)
+   Compiling arc-swap v1.9.5
+   Compiling karb-brand v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/brand)
+   Compiling difflib v0.4.0
+   Compiling karb-agent v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/agent)
+   Compiling assert_cmd v2.2.2
+   Compiling termtree v0.5.1
+   Compiling predicates-tree v1.0.13
+   Compiling predicates v3.1.4
+   Compiling takumi v2.23.2
+   Compiling bstr v1.14.0
+   Compiling wait-timeout v0.2.1
+   Compiling karb-module-studio v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/modules/studio)
+   Compiling karb-contract v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/contract)
+    Finished `test` profile [unoptimized] target(s) in 7m 20s
+227 programs in 285 processes, 4 at once
+
+1355 passed, 0 failed, 2 ignored in 225 s; the longest:
+      28 s  cli
+      27 s  assistant_parity
+      25 s  addresses
+      23 s  language_public
+      19 s  fleet_demos
+      18 s  fleet_jobs
+      16 s  node_style
+      15 s  kernel_invariants k1_f3_every_command_is_completely_and_atomically_audited::part_5
+    Finished `test` profile [unoptimized] target(s) in 0.28s
+   Doc-tests karb_server
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
