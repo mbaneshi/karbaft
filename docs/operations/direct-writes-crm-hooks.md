@@ -2,7 +2,21 @@
 
 For F, accounts and steward. By m1, 31 December 2026. crm as in `claude/crm-reads-4` `993c4e445`, the kernel as in `claude/hook-side` `8fc68a3b0` with `claude/hook-add-rows` `13d826120`. **Read, not tried:** no code was written. No table's shape changes here; two columns would hold a digest where they hold a sentence today, and that is asked below.
 
-**Answer: no hook of crm goes whole today.** A hook without a connection can't keep one line of SQL, so each waits for its last line.
+## What F decided (08:57 UTC, `claude/f-answers`), and where it changes this page
+
+Where the text below says something else, this holds.
+
+- **No digest.** `hook.before()` gives an update the record as it was. "Is the sentence still the same?" needs no copy.
+- **It covers both places, old rows too.** The draft's reason and the deal's step and reason both stand in the record itself, and `before()` comes in today's form of the type: a deal stored without a next step reads as "none" and empty, which is what a form sends back. One thing gets looser, rightly: today a deal whose row in `crm_next_step` disagrees with the deal refuses every edit; then it can be edited.
+- **`crm_next_step` waits one version.** This version compares with `before()` and still writes the copy, or the version before would refuse a deal whose step was chosen since. The order starts with the settings.
+- **`crm_outreach_followup` is no longer written;** the version before fills it again when it starts.
+- **`hook.command()`** by each command's `NAME`, one list beside the rule, and a test through every command. The seal's table stays, unused.
+- **`append`** comes on `Tx` and on the hook. **The contact's "no"** gets `hook.set(type, id, fields)`, which checks only those fields; until then it stays one named write.
+- After a deletion the draft's hook asks two rows: the guard (decided?) and the pin (marked?). So **the pin too is `kept_for_ever`**, not `goes_with`.
+
+**Is there a marked draft without a pin? No, by every way I could find.** The two tables came in one commit (`a02cff029`, 19 December), and every reject since then kept the marker. The start-up text fills missing pins at each start. Run on 260 made-up old drafts (13 reasons, 5 forms of the deal, 4 states), twice: 100 marked, the same 100 the hook would call marked. The only ones without a pin name no deal at all, and the type demands one, so no command can have stored them. Not looked at: a real site.
+
+**The answer as I gave it: no hook of crm goes whole today.** A hook without a connection can't keep one line of SQL, so each waits for its last line.
 
 | Hook | Its last obstacle | Direct writes it holds |
 |---|---|---|
@@ -126,4 +140,4 @@ After 1 to 4, 26 of the 37 are left, and none of them waits for a hook alone.
 
 **Watched by** `crm-side-tables` (every side table whole), `crm-approve` (every refusal), `crm-notices`, and the new `crm-generic` (`claude/by-use-m1`): the same records through the **generic** commands. It brings up all nine refusals of these hooks and sees six planted faults on today's code.
 
-**I wait for** F on A, B and both words. C is named already.
+**I wait for** `before()`, `command()` and `append` from accounts. Then: the settings' hook, then the draft's.
