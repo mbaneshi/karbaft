@@ -25,6 +25,7 @@ set -euo pipefail
 case ${MAC_CHECK_WHY:-} in *drawn*) again=again: && sleep 1.1 ;; *) again= ;; esac
 echo "$MAC_CHECK_PUBLISH $again$1 ${2:0:9}" >>"$RAN"
 if [ -n "${DIES:-}" ]; then
+	[ -z "${DEVMOVES:-}" ] || git push -q origin "$DEVMOVES:refs/heads/dev"
 	[ -d "$4/tree" ] || git worktree add -q --detach "$4/tree" "$2"
 	git -C "$4/tree" checkout -q --detach "$2"
 	mkdir -p "$4/out/run-1" && rm -f "$4/out/run-1/"* && : >"$4/out/run-1/run.88-1.start"
@@ -252,5 +253,22 @@ fixed=$(git rev-parse HEAD)
 said=$(for _ in $(seq 60); do q shop; done)
 is "a lower head with a file more: the upper one is passed over, and the log says it once" "$(grep -c " ${upper:0:9}" "$RAN" || true) $(grep -c "train/v41 ${upper:0:9} is passed over: it lacks train/v40 ${fixed:0:9}" <<<"$said")" "0 1"
 git push -q origin ":refs/heads/train/v40" ":refs/heads/train/v41"
+# An upper head that has one merge more ties on the commits that are no merges: all commits
+# decide, so the lower one goes first. Its message is chosen so that the hash alone would not.
+git fetch -q origin dev && git checkout -q --detach FETCH_HEAD && echo t >tie && git add tie && git commit -qm tie && git push -q origin HEAD:refs/heads/train/v50
+low=$(git rev-parse HEAD)
+echo t >tie2 && git add tie2 && tree=$(git write-tree) && git reset -q --hard
+for i in $(seq 200); do top=$(git commit-tree "$tree" -p "$low" -p origin/dev -m "merge $i"); [[ $top < $low ]] && break; done
+git push -q origin "$top:refs/heads/train/v51"
+: >"$RAN"
+q shop >/dev/null
+is "of two that tie the lower one goes first" "$(tail -1 "$RAN" | cut -d' ' -f3)" "${low:0:9}"
+git push -q origin ":refs/heads/train/v50" ":refs/heads/train/v51"
+# dev takes a file while the piece is on its way: dropped, and the machine goes on.
+git fetch -q origin dev && git checkout -q --detach FETCH_HEAD && echo d >during && git add during && git commit -qm during && git push -q origin HEAD:refs/heads/train/v60
+git checkout -q --detach origin/dev && echo m >moves && git add moves && git commit -qm moves
+said=$(DIES=1 DEVMOVES=$(git rev-parse HEAD) q shop; echo "exit $?")
+is "dev moving under a piece drops it and stops no machine" "$(grep -c "dev has moved on: .* is dropped\|^exit 0$" <<<"$said")" 2
+git push -q origin ":refs/heads/train/v60"
 is "the pieces are the real list of parts" "$(sort <<<"$parts")" "$(cd "$here/.." && BROWSER=1 bash "$here/mac-check" --list | sed -n 's/^\([a-z0-9-]*\): .*/\1/p' | sort)"
 exit "$failed"

@@ -70,9 +70,9 @@ waiting() {
 		commit=$(git rev-parse "$ref")
 		! grep -qxF "$commit" <<<"$skip" || continue
 		if ! git merge-base --is-ancestor "$commit" "$dev" && holds "$commit" "$dev"; then
-			echo "$(git rev-list --no-merges --count "$dev..$commit") $commit $(git rev-parse "$commit^{tree}") train/${ref#refs/remotes/queue/}"
+			echo "$(git rev-list --no-merges --count "$dev..$commit") $(git rev-list --count "$dev..$commit") $commit $(git rev-parse "$commit^{tree}") train/${ref#refs/remotes/queue/}"
 		fi
-	done | sort -n | cut -d' ' -f2- | while read -r commit ref; do
+	done | sort -n -k1,1 -k2,2 | cut -d' ' -f3- | while read -r commit ref; do
 		if [ -n "$below" ] && ! holds "$commit" "$below"; then
 			[ -e "$work/seen/over-$commit-$below" ] || {
 				mkdir -p "$work/seen" && : >"$work/seen/over-$commit-$below"
@@ -205,6 +205,11 @@ run() {
 	# A machine that cannot run must not go on taking pieces.
 	decided "$1" && return 0
 	if [ -n "$held" ] && git push -q origin "$held" 2>/dev/null; then say "$1 is given back"; fi
+	# dev took a file between the row's choice and the run's look: the piece is over, the machine is well.
+	if git fetch -q origin dev && ! holds "$commit" FETCH_HEAD; then
+		say "dev has moved on: $1 on ${commit:0:9} is dropped"
+		return 0
+	fi
 	say "$1 left no result: this machine stops, see above"
 	exit 1
 }
