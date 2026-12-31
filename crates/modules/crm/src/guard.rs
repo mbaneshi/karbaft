@@ -202,7 +202,9 @@ pub(crate) async fn draft_updated(
                 "outreach guard: only the outreach commands decide a draft, and a decided draft is not edited"
             );
         }
-        let before = hook.before().unwrap_or(&Value::Null);
+        let Some(before) = hook.before() else {
+            anyhow::bail!("outreach guard: an update without the draft as it was");
+        };
         let was_marked = marked(before).is_some();
         let same = before["reason"].as_str().unwrap_or("") == data["reason"].as_str().unwrap_or("");
         if (was_marked || marked(data).is_some()) && !same {
