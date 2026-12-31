@@ -249,11 +249,21 @@ async fn backfill_documents(state: &AppState) -> anyhow::Result<()> {
     if n > 0 {
         tracing::info!(versions = n, "starting document versions written");
     }
-    let n = state.settings.clean_history().await?;
-    if n > 0 {
-        tracing::info!(rows = n, "old values left the settings' history");
-    }
     Ok(())
+}
+
+/// Takes the old values out of the settings' history (#603). At the server's
+/// start only: it cannot be undone, and a one-shot command may run before any
+/// backup. A failure does not keep the site down; the next start tries again.
+async fn clean_history(state: &AppState) {
+    match state.settings.clean_history().await {
+        Ok(0) => {}
+        Ok(n) => tracing::info!(rows = n, "old values left the settings' history"),
+        Err(e) => tracing::error!(
+            error = %e,
+            "old values are still in the settings' history; the next start tries again"
+        ),
+    }
 }
 
 /// Providers from the site config: Bale when `[bale]` is present, each
@@ -891,6 +901,7 @@ pub async fn build_app_with(
     };
     let (state, engine) = build_parts(config, modules, caps.clone()).await?;
     backfill_documents(&state).await?;
+    clean_history(&state).await;
     if let (Some(cr), Some(transport)) = (&state.config.control_room, fleet_transport) {
         crate::fleet::spawn_poller(
             &state,
