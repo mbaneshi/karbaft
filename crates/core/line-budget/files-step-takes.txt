@@ -1,0 +1,2 @@
+# Step 6, a file in: Takes::File, Request::file and the type beside the body.
+20
