@@ -629,8 +629,11 @@ fn unbadge_ops(parent: &str, blocks: &[Block], ops: &mut Vec<Value>, replaced: &
             let mut node =
                 json!({"id": b.id, "type": "paragraph", "variant": "marker", "props": props});
             if let Some(mut style) = b.style {
-                style.surface = None;
-                node["style"] = json!(style);
+                (style.surface, style.fill) = (None, None);
+                let style = json!(style);
+                if style != json!({}) {
+                    node["style"] = style;
+                }
             }
             ops.push(json!({"op": "remove", "id": b.id}));
             ops.push(json!({"op": "add", "parent": parent, "after": after, "node": node}));

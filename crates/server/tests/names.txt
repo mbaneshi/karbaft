@@ -45,6 +45,7 @@ block steps
 block team
 block testimonials
 block text
+blockstyle badge fill
 blockstyle badge size
 blockstyle badge surface
 blockstyle box align
@@ -683,6 +684,7 @@ style columns
 style connector
 style direction
 style enter
+style fill
 style flow
 style gap
 style height
