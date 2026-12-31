@@ -239,7 +239,15 @@ pub(super) async fn base_ctx_of(
         on_sale.then(|| format!("{}/products", pl.prefix)),
         pl.lang,
     );
-    let bar = crate::phone_ui::bar(&phone, &pl.prefix, pl.lang);
+    // A second language books under its own address.
+    let book = phone.bar_book_href.as_deref().map(|href| {
+        if pl.prefix.is_empty() {
+            href.to_owned()
+        } else {
+            language::localize(&pl.prefix, href)
+        }
+    });
+    let bar = crate::phone_ui::bar(&phone, book, state.renderer.host, pl.lang);
     let site = context! {
         bar => bar,
         fold => phone.fold_menu,

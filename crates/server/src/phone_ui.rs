@@ -1,27 +1,20 @@
 //! What a visitor on a phone gets on top of the page, drawn from what
 //! `pages.frame` gives of the `phone` settings group.
 
-use karb_core::text::Lang;
-use karb_public::Phone;
+use karb_core::sdk::Lang;
+use karb_public::{Phone, render::Host};
 use minijinja::{Value, context};
 
 /// What the page draws (`site.bar`): nothing unless the bar is on and has
-/// a target. `prefix` is the page's language (`/en`, or empty).
-pub(crate) fn bar(phone: &Phone, prefix: &str, lang: Lang) -> Value {
+/// a target. `book` is the booking address in the page's language.
+pub(crate) fn bar(phone: &Phone, book: Option<String>, words: Host, lang: Lang) -> Value {
     let call = phone.bar_phone.as_deref().map(|p| format!("tel:{p}"));
-    let book = phone.bar_book_href.as_deref().map(|href| {
-        if prefix.is_empty() {
-            href.to_owned()
-        } else {
-            crate::language::localize(prefix, href)
-        }
-    });
     if !phone.action_bar || (call.is_none() && book.is_none()) {
         return Value::UNDEFINED;
     }
     let word = |own: &Option<String>, key: &str| {
         own.clone()
-            .unwrap_or_else(|| crate::wording::t(lang, key).to_owned())
+            .unwrap_or_else(|| (words.words)(lang, key).to_owned())
     };
     context! {
         call => call,
@@ -42,7 +35,8 @@ mod tests {
             bar_book_href: Some("/nobat".into()),
             ..Default::default()
         };
-        let bar = bar(&phone, "/en", Lang::En);
+        let book = crate::language::localize("/en", "/nobat");
+        let bar = bar(&phone, Some(book), crate::render::HOST, Lang::En);
         assert_eq!(bar.get_attr("book").unwrap().as_str(), Some("/en/nobat"));
         assert_eq!(bar.get_attr("book_label").unwrap().as_str(), Some("Book"));
     }
