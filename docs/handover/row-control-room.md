@@ -26,3 +26,11 @@ the check wait out maintenance (`poller.rs:94`, `demos.rs:517`), which I did not
 
 **Module or shared program: module** (the module `fleet` already holds the records and commands). The host keeps: the
 config section, the signing key's file, and the SMS provider.
+
+**Decided** (F, `claude/f-answers`, 2026-12-31 04:00 UTC, part 2; passed on by 5): a module does not open the network,
+and the kernel gets no new door for it, since there is one user. The traits `Transport` and `DemoProbe` and the pure work
+go to the module `fleet`; `HttpTransport`, `HttpProbe`, `resolve` and `https_answers` become a crate in `providers`,
+which the host hands over when it builds the module; without them the site is not a control room and answers "not found",
+as today. A guard says no module has `reqwest` or a raw connection (none has today). Nothing is built now.
+
+**Open, one point:** does a wait of 30 seconds on `Lane::Network` hold up the other jobs? To be measured before code.
