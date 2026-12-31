@@ -52,7 +52,7 @@ async fn edit(
         .map_err(|_| invalid("ticket.unreadable", "این تیکت خوانده نشد."))?;
     let before = ticket.clone();
     change(&mut ticket)?;
-    let state = ticket.state;
+    let status = ticket.status;
     let version = if ticket == before {
         version
     } else {
@@ -60,14 +60,14 @@ async fn edit(
         tx.update(ctx, "ticket", id, data, version).await?
     };
     tx.commit().await?;
-    Ok(json!({"id": id, "version": version, "state": state}))
+    Ok(json!({"id": id, "version": version, "status": status}))
 }
 
 /// Adds the staff's reply and leaves the ticket in `state`.
 fn say(ticket: &mut Ticket, ctx: &Ctx, text: &str, state: State) -> Result<(), CommandError> {
     let last = ticket.replies.last();
     let repeat = last.is_some_and(|r| r.by == By::Staff && r.text == text);
-    if repeat && ticket.state == state {
+    if repeat && ticket.status == state {
         return Ok(());
     }
     if ticket.replies.len() >= REPLIES_MAX {
@@ -81,7 +81,7 @@ fn say(ticket: &mut Ticket, ctx: &Ctx, text: &str, state: State) -> Result<(), C
         by: By::Staff,
         text: text.to_owned(),
     });
-    ticket.state = state;
+    ticket.status = state;
     Ok(())
 }
 
@@ -131,7 +131,7 @@ command!(
     "Mark a ticket resolved.",
     IdIn,
     |_ctx, i, t| {
-        t.state = State::Resolved;
+        t.status = State::Resolved;
         Ok(())
     }
 );
@@ -142,8 +142,8 @@ command!(
     "Open a resolved ticket again.",
     IdIn,
     |_ctx, i, t| {
-        if t.state == State::Resolved {
-            t.state = State::Open;
+        if t.status == State::Resolved {
+            t.status = State::Open;
         }
         Ok(())
     }

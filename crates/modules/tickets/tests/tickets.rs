@@ -29,7 +29,7 @@ async fn data(site: &TestSite, id: &str) -> Value {
 async fn it_is_answered_asked_resolved_and_reopened() {
     let site = site().await;
     let id = open(&site).await;
-    assert_eq!(data(&site, &id).await["state"], "open");
+    assert_eq!(data(&site, &id).await["status"], "open");
     let mut version = 1;
     for (command, text, state) in [
         ("tickets.answer", "انجام شد", "answered"),
@@ -38,7 +38,7 @@ async fn it_is_answered_asked_resolved_and_reopened() {
         ("tickets.reopen", "", "open"),
     ] {
         let first = site.run(command, input(&id, version, text)).await.unwrap();
-        assert_eq!(first["state"], state, "{command}");
+        assert_eq!(first["status"], state, "{command}");
         // The same input again: the ticket has moved on, so it is refused.
         let again = site.run(command, input(&id, version, text)).await;
         assert_eq!(again.unwrap_err().code(), "entity.conflict", "{command}");
@@ -98,7 +98,7 @@ async fn off_it_refuses_and_on_again_nothing_is_lost() {
     assert_eq!(off.unwrap_err().code(), "module.disabled");
     site.set_enabled("tickets", true).await;
     site.run("tickets.answer", input).await.unwrap();
-    assert_eq!(data(&site, &id).await["state"], "answered");
+    assert_eq!(data(&site, &id).await["status"], "answered");
 }
 
 #[tokio::test]

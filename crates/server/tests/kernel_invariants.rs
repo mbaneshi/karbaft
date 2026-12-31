@@ -1028,8 +1028,8 @@ async fn insert_row(w: &World, table: &str, id: &str, data: &str, at: &str) {
 }
 
 /// The ticket the four staff commands change.
-async fn ticket(w: &World, state: &str) {
-    let data = json!({"subject": "k1", "body": "متن", "state": state}).to_string();
+async fn ticket(w: &World, status: &str) {
+    let data = json!({"subject": "k1", "body": "متن", "status": status}).to_string();
     let at = "2026-12-10T00:00:00Z";
     insert_row(w, "tickets_ticket", "k1-ticket", &data, at).await;
 }

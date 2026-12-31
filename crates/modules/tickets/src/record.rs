@@ -1,6 +1,6 @@
 //! The one record: what was asked and what was answered. One row, so one erase
 //! and one purge remove everything. It holds personal data: the event log
-//! keeps the state only. Staff notes are not in it: they need a record of
+//! keeps the status only. Staff notes are not in it: they need a record of
 //! their own, with its own right (`docs/architecture/tickets.md`).
 
 use karb_core::sdk::Entity;
@@ -44,7 +44,7 @@ pub struct Reply {
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[schemars(extend(
-    "x-order" = ["subject", "body", "picture", "state", "assignee", "replies"],
+    "x-order" = ["status", "subject", "body", "picture", "assignee", "replies"],
     "x-icon" = "envelope",
     "x-section" = "audience",
     "x-description" = "درخواست‌هایی که باید پاسخ بگیرند، با گفتگوی هر کدام."
@@ -60,7 +60,7 @@ pub struct Ticket {
     #[serde(default)]
     // Read-only on the form: it moves by the commands, and the list shows it.
     #[schemars(extend("x-label" = "وضعیت", "readOnly" = true))]
-    pub state: State,
+    pub status: State,
     /// A name, as typed; empty when nobody in particular answers it.
     #[serde(default)]
     #[schemars(length(max = 40), extend("x-label" = "با چه کسی", "x-widget" = "text"))]
@@ -81,5 +81,5 @@ impl Entity for Ticket {
     const LABEL_PLURAL: &'static str = "تیکت‌ها";
     const TITLE_FIELD: &'static str = "subject";
     const RETENTION_DAYS: Option<u32> = Some(RETENTION_DAYS);
-    const AUDIT_VALUES: &'static [&'static str] = &["state"];
+    const AUDIT_VALUES: &'static [&'static str] = &["status"];
 }

@@ -12,7 +12,7 @@ A ticket is the one place where a person asks a business for something and the b
 |---|---|
 | `subject`, `body` | what was asked (1–120, 1–4000 characters) |
 | `picture` | one media id, optional |
-| `state` | `open`, `answered`, `asked`, `resolved` |
+| `status` | `open`, `answered`, `asked`, `resolved` |
 | `assignee` | a name as typed, as `work_task` has it |
 | `replies` | list of `{at, by: staff or customer, text}`, at most 100 |
 | `subject_id` | the signed-in customer (`end_user.id`), optional and hidden; nothing fills it yet. Without it "my tickets" would change the stored shape later, and deleting an account must find them |
@@ -41,7 +41,7 @@ any ──resolve──▶ resolved ──reopen──▶ open
 | Assistant | propose; a person approves |
 | Customer | open, see and answer their own, reopen. **Not buildable today, see below** |
 
-Commands: `tickets.answer|ask|resolve|reopen`, each with the version the person saw (refused with `entity.conflict` when the ticket has moved on), and the generated `ticket.create|update|delete|erase`. The log keeps the state only, never text or a name.
+Commands: `tickets.answer|ask|resolve|reopen`, each with the version the person saw (refused with `entity.conflict` when the ticket has moved on), and the generated `ticket.create|update|delete|erase`. The log keeps the status only, never text or a name.
 
 ## Inner notes: a record of their own, after the kernel can tie it
 
@@ -97,13 +97,13 @@ The list and the form come from the record itself; no page was written. So:
 
 ## The pictures, on made-up data
 
-`tickets-pictures/`: the list (`list-wide`, `list-phone`) and one ticket's replies (`replies-wide`, `replies-phone`), as the record's own list and form draw them. A reply's time is now in the site's calendar. A reply is still a set of locked fields, not a conversation.
+`tickets-pictures/`: the list (`list-wide`, `list-phone`), the list the brief links to (`waiting-wide`), one ticket's form with its status first (`form-wide`, `form-phone`) and its replies (`replies-wide`, `replies-phone`), as the record's own list and form draw them. A reply's time is in the site's calendar. A reply is still a set of locked fields, not a conversation. In the list the title stands first and the status second: the columns' order is the list's.
 
 ## Words a screen still lacks (for `cell-design`)
 
 - **A conversation:** a view part that draws a record's list of `{at, by, text}` as turns. The one conversation part is the assistant's own and is not a view type.
 - **The longest waiting first:** a list ordered by a field of the record, waiting ones first. It sorts by last change only, and a ticket keeps no "waiting since".
-- **Tabs or a filter by state:** the list filters only a field named `status`; this record's is `state`.
+- **Tabs by status:** the list filters by a `?status=` link, with no control on the page to choose one.
 - **Counts of each state above the list:** no read counts a type by a field's value, and the record list has no place for blocks over it.
 
 ## What a new module touches outside its folder
@@ -118,9 +118,9 @@ The list and the form come from the record itself; no page was written. So:
 
 16 files, plus this page and four pictures. Measured before on v0.18.40: 18.
 
-**Until tickets joins:** CI does not build the `tickets` feature, so run `scripts/ci-test -p karb-server --features tickets`. `names_list` compares the ticket's names only in a build with it; its stored-shapes half fails there until the join writes the new shapes' lines.
+**Red until tickets joins:** CI does not build the `tickets` feature, so run `scripts/ci-test -p karb-server --features tickets`. `names_list` compares the ticket's names only in a build with it; its stored-shapes half fails there until the join writes the new shapes' lines.
 
 ## The waiting queue
 
-`ModuleBuilder::waiting` carries, for tickets, how many are open (our turn), the day the oldest of them was opened, and one tap to the ticket list, which is not filtered: the list filters only a field named `status`.
+`ModuleBuilder::waiting` carries, for tickets, how many are open (our turn), the day the oldest of them was opened, and one tap to the list filtered to them (`?status=open`).
 Missing: who waits, since when it has been our turn (not since it was opened), and a tap to the one ticket: it is a count per module, not one line per waiting person.
