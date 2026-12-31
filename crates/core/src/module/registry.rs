@@ -623,6 +623,7 @@ impl ModuleRegistry {
                 .insert(manifest.id.clone(), state);
             for a in &mut builder.addresses {
                 a.own = (mine.clone(), Some((reads.clone(), manifest.id.clone())));
+                a.db = Some(db.clone().quiet_only());
             }
             infos.push(ModuleInfo {
                 manifest,

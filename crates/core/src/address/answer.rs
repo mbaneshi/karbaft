@@ -59,6 +59,13 @@ pub enum Refuse {
     Failed(String),
     /// Too many calls; try again after this long.
     Full(Duration),
+    /// The module's own refusal of an API call: a problem with this status,
+    /// code and text.
+    Said {
+        status: u16,
+        code: &'static str,
+        text: String,
+    },
 }
 
 impl From<CommandError> for Refuse {
