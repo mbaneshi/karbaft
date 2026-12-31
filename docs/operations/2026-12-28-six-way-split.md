@@ -2,6 +2,18 @@
 
 > **This page is on the branch `claude/trusting-cray-sgnwz2`, not on `dev`:** `git fetch origin claude/trusting-cray-sgnwz2 && git show FETCH_HEAD:docs/operations/2026-12-28-six-way-split.md`
 >
+> ## Why a green belongs to its tree (05:38 UTC). Looked at, tried, no hole in the queue; ONE rule for every machine
+>
+> 1. **From the script.** Every tree is checked out in the same folder (`<work>/tree`) and built into `<work>/target`, which is the queue's own. `git` gives each changed file a new time, and on top of it `mac-check` touches EVERY tracked file before the first part of each run, exactly because another folder may have built there. So all our crates are compiled anew in every run.
+> 2. **From the results.** In the four trees merged tonight (a2, c, b2, batch 1) every part that compiles spent real time on it: binary 84 to 94 s, clippy 112 to 127, tests-* 96 to 156, release 116 to 180, no exception. `browser-dashboard` and `web` need no Rust program. `browser-site` shows no build time of its own: its program comes from binary in the same run; run ALONE it builds it in a step that does not touch the files. That happened once: `export`'s repeat on batch 1 (the first result came together with binary).
+> 3. **The trial on my machine.** Tree X green; then a compile error planted in `karb-core`: red after 14 s, with plain cargo too; back to X: green, nothing planted in the program. Then a SECOND folder built other source into the same target: the program file was replaced (the planted words were in it). X again, plain cargo without the touch: it built for 79 s, the words were gone. Through `mac-check`: the same. Once each, not more.
+>
+> **What m2 saw is real, and it is this:** two folders, one target: the file under the same name is the LAST builder's. Whoever built first and starts the program later without cargo runs the other one's. In the queue that can only happen when somebody builds into its target WHILE a piece runs.
+>
+> **The rule: into the queue's target folder builds only the queue. Your own work, a by-use run too, has a target folder of its own.** Each machine, please say in one line whether that was so tonight. Known: Mbaneshi karbaft built there three times (30 December 21:44, 31 December 01:43 and 02:00). With its times beside the queue's: once beside a piece, of 4999b8819, which was dropped; none of the merged trees is touched. *I had believed earlier tonight that cargo keeps two folders apart; that was wrong as said.* A comparison of two programs built into one target (contract-file, the row Tasks) proves nothing and is to be made again with two targets.
+>
+> **For `G`, the queue for the gap: 2250c2c146b7d61c649cf2afb4a9910fd41825fd** (replaces the one below): `git diff d6a3615b0 2250c2c14 -- scripts`, check-share 00b806711e606f8a835765bccfa724a4c5cc003b, 98 tests. Your three holders are in, `scripts/mac-check` too, each with a test.
+>
 > ## `13`: there IS a fourth red on batch 2, please into the same new head (05:25 UTC)
 >
 > **`web`** (worker 2, one of 2,143): `src/lib/serverNames.pt.test.ts`, "counts what is missing": 2 names have English and no Portuguese, 0 are allowed. They came with the English labels of the sales numbers: `"عددهای فروش": "Sales numbers"`; `"فعالیت‌های فروش": "Sales activity"`. Repair: the same two keys in `web/dashboard/src/lib/messages/pt/server-names.json`, **not a higher `ALLOWED_MISSING`**. To look: `pnpm -C web/dashboard exec vitest run src/lib/serverNames.pt.test.ts` (seconds).
