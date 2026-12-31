@@ -866,17 +866,7 @@ fn order_page(read: &mut Read, input: PageInput) -> PageFuture<'_> {
         // for goods it may not have.
         let card = (owes && order.state != OrderState::New && real_card(&settings.card_number))
             .then(|| json!({"number": settings.card_number, "holder": settings.card_holder}));
-        // Read from the record itself: empty when the order carries none.
-        let tracking_code: String = sqlx::query_scalar(
-            "SELECT COALESCE(json_extract(data, '$.tracking_code'), '') FROM shop_shop_order
-             WHERE json_extract(data, '$.token_hash') = ?",
-        )
-        .bind(hash(&token))
-        .fetch_one(read.conn())
-        .await
-        .map_err(|e| failed(e.into()))?;
         Ok(json!({
-            "tracking_code": tracking_code,
             "token": token,
             "number": order.number,
             "state": order.state,
