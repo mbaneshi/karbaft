@@ -1,0 +1,112 @@
+//! Asks: check and approve of messages, every refusal in its order, marking sent, making a draft, an offer's page; rows of a wrong kind, gone or not JSON.
+use karb_core::sdk::testkit::TestSite as Site;
+use karb_core::sdk::{Value, json, sqlx};
+use std::collections::HashMap;
+/// Prints every answer and the tables after it, ids and tags numbered.
+/// What each test said, by its name, whole in the file `OUT` names.
+static ALL: std::sync::Mutex<std::collections::BTreeMap<String, String>> = std::sync::Mutex::new(std::collections::BTreeMap::new());
+fn keep(text: &str) {
+    let name = std::thread::current().name().unwrap_or("x").to_owned();
+    let mut all = ALL.lock().unwrap();
+    *all.entry(name).or_default() += text;
+    let whole: String = all.iter().map(|(n, t)| format!("== site {n}\n{t}")).collect();
+    std::fs::write(std::env::var("OUT").expect("OUT names the file"), whole).unwrap();
+}
+struct Out { seen: HashMap<String, usize>, text: String }
+impl Drop for Out { fn drop(&mut self) { keep(&self.text); } }
+impl Out {
+    // An internal error is one line without its words: they may change.
+    fn say(&mut self, what: &str, v: &str) {
+        let v = &match v.find("Err(Other(") { Some(i) => format!("{}Err(Other)", &v[..i]), None => v.replace('\n', " / ") };
+        let mut line = String::new(); let mut word = String::new();
+        for c in v.chars().chain([' ']) {
+            if c.is_ascii_hexdigit() || c == '-' { word.push(c); continue; }
+            if matches!(word.len(), 36 | 32 | 12) { let n = self.seen.len(); let n = *self.seen.entry(word.clone()).or_insert(n); line += &format!("#{n}"); } else { line += &word; }
+            word.clear(); line.push(c);
+        }
+        self.text += &format!("{what}: {line}\n");
+    }
+}
+async fn run(s: &Site, o: &mut Out, cmd: &str, input: Value, now: &str) -> Value {
+    let r = s.run_at(s.owner(), cmd, input, now.parse().unwrap()).await;
+    o.say(cmd, &format!("{r:?}"));
+    r.unwrap_or_default()
+}
+struct Rng(u64);
+impl Rng { fn n(&mut self, m: u64) -> u64 { self.0 ^= self.0 << 13; self.0 ^= self.0 >> 7; self.0 ^= self.0 << 17; self.0 % m } }
+fn pick<'a>(r: &mut Rng, v: &[&'a str]) -> &'a str { v[r.n(v.len() as u64) as usize] }
+async fn put(s: &Site, t: &str, id: String, data: Value, at: &str) {
+    sqlx::query(sqlx::AssertSqlSafe(format!("INSERT INTO crm_crm_{t} (id, data, version, search_key, created_at, updated_at) VALUES (?, ?, 1, '', ?3, ?3)")))
+        .bind(id).bind(data.to_string()).bind(at).execute(s.pool()).await.unwrap();
+}
+async fn dump(s: &Site, o: &mut Out) {
+    for t in ["crm_crm_outreach_draft", "crm_crm_activity", "crm_crm_opportunity", "outbox", "crm_offer"] {
+        let cols = match t { "outbox" => "channel||' '||recipient||' '||body||' '||status", "crm_offer" => "id||' '||state||' '||coalesce(page,'-')||' '||coalesce(valid_until,'-')", _ => "id||' '||version||' '||data" };
+        let rows: Vec<String> = sqlx::query_scalar(sqlx::AssertSqlSafe(format!("SELECT {cols} FROM {t} ORDER BY rowid"))).fetch_all(s.pool()).await.unwrap();
+        for r in rows { o.say(t, &r); }
+    }
+}
+async fn site(o: &mut Out, r: &mut Rng, spoil: Option<(&str, &str)>) {
+    let s = Site::new(vec![Box::new(karb_module_crm::Crm)]).await;
+    let days = ["2026-12-01T00:00:00.000Z", "2026-12-08T00:00:00.000Z", "2026-12-15T00:00:00.000Z", "2026-12-19T00:00:00.000Z"];
+    s.run("crm.outreach.settings_set", json!({"optout_line": "لغو ۱۱", "cold_sms_enabled": r.n(4) > 0, "daily_cap": 4 + r.n(20), "recontact_days": r.n(3) * 4, "link_base": if r.n(4) == 0 { "" } else { "https://a.example.test" }})).await.unwrap();
+    for (i, tag) in ["t-plain", "t-link", "t-draft", "t-post"].iter().enumerate() {
+        put(&s, "growth_asset", format!("a{i}"), json!({"kind": if i == 3 { "post" } else { "message" }, "title": "t", "tag": tag, "status": if i == 2 { "draft" } else { "approved" }, "body": if i == 1 { "سلام {business} {demo_link}" } else { "سلام {business}" }}), days[0]).await;
+    }
+    for i in 0..70 {
+        put(&s, "business", format!("b{i:03}"), json!({"name": format!("n{i}"), "website": pick(r, &["", "https://a.example.test/", "https://b.example.test", "x"]), "phone": format!("0713230{:04}", r.n(4000)), "do_not_contact": r.n(25) == 0, "verification": pick(r, &["unverified", "unverified", "confirmed", "confirmed", "rejected"])}), days[0]).await;
+        put(&s, "contact", format!("c{i:03}"), json!({"business": format!("b{:03}", if r.n(9) == 0 { r.n(70) } else { i }), "name": "x", "phone": match r.n(5) { 0 => json!(""), 1 => json!("0912000"), _ => json!(format!("0912{i:07}")) }, "bale_id": if r.n(3) == 0 { json!("771234") } else { Value::Null }, "do_not_contact": r.n(25) == 0}), days[0]).await;
+        put(&s, "opportunity", format!("o{i:03}"), json!({"business": format!("b{i:03}"), "title": "t", "stage": pick(r, &["discovered", "qualified", "contacted", "proposal"]), "demo_url": pick(r, &["", "https://d.example.test/"]), "demo_tag": if r.n(2) == 0 { json!(format!("{i:012x}")) } else { json!("") }}), days[0]).await;
+        for k in 0..r.n(4) {
+            put(&s, "site_audit", format!("l{i:03}{k}"), json!({"business": format!("b{i:03}"), "checked_at": pick(r, &days), "status": pick(r, &["ok", "ok", "no_site", "error"]), "site": pick(r, &["a.example.test", "b.example.test", ""]), "mobile": r.n(2) == 0, "booking": r.n(2) == 0, "https": r.n(2) == 0, "contact": r.n(2) == 0}), days[k as usize]).await;
+        }
+        for k in 0..1 + r.n(3) {
+            let mut d = json!({"opportunity": format!("o{i:03}"), "asset_tag": pick(r, &["t-plain", "t-plain", "t-plain", "t-link", "t-draft", "t-post", "none"]), "channel": pick(r, &["manual", "manual", "sms", "bale"]), "body": pick(r, &["سلام", "سلام", "سلام", "سلام", "سلام {name}", "LONG"]), "state": pick(r, &["draft", "draft", "draft", "draft", "draft", "draft", "draft", "approved", "sent", "rejected"]), "reason": pick(r, &["", "", "", "prospect", "x"])});
+            if d["body"] == "LONG" { d["body"] = json!("ا".repeat(995)); }
+            if r.n(3) > 0 { d["contact"] = json!(format!("c{i:03}")); }
+            if d["state"] != "draft" { d["decided_at"] = json!(pick(r, &days)); }
+            put(&s, "outreach_draft", format!("d{i:03}{k}"), d, days[0]).await;
+        }
+        sqlx::query("INSERT INTO crm_offer (id, opportunity_id, business_id, state, what_we_do, included, not_included, price_rial, payment_terms, valid_days) VALUES (?1, ?2, ?3, 'draft', 'a', 'b', '', 7, '', 9)").bind(i as i64 + 1).bind(format!("o{i:03}")).bind(format!("b{i:03}")).execute(s.pool()).await.unwrap();
+    }
+    if let Some((t, set)) = spoil {
+        let ix: Vec<String> = sqlx::query_scalar("SELECT name FROM sqlite_master WHERE type='index' AND tbl_name = ? AND sql LIKE '%json_extract%'").bind(format!("crm_crm_{t}")).fetch_all(s.pool()).await.unwrap();
+        for x in ix { sqlx::query(sqlx::AssertSqlSafe(format!("DROP INDEX {x}"))).execute(s.pool()).await.unwrap(); }
+        let q = if set == "gone" { format!("DELETE FROM crm_crm_{t} WHERE rowid % 4 = 0") } else { format!("UPDATE crm_crm_{t} SET data = {set} WHERE rowid % 4 = 0") };
+        sqlx::query(sqlx::AssertSqlSafe(q)).execute(s.pool()).await.unwrap();
+    }
+    for i in 0..70 { for k in 0..3 {
+        let id = format!("d{i:03}{k}"); let at = if i % 9 == 8 { "2026-12-20T20:30:00Z" } else { "2026-12-20T09:00:00Z" };
+        run(&s, o, "crm.outreach.check", json!({"id": id}), at).await;
+        if r.n(3) > 0 { run(&s, o, "crm.outreach.approve", json!({"id": id, "version": 1 + u64::from(r.n(15) == 0)}), at).await; }
+        if r.n(3) == 0 { run(&s, o, "crm.outreach.mark_sent", json!({"id": id}), at).await; }
+        if r.n(6) == 0 { run(&s, o, "crm.outreach.check", json!({"id": id}), at).await; }
+    }
+        run(&s, o, "crm.outreach.draft", json!({"opportunity": format!("o{i:03}"), "asset_tag": pick(r, &["t-plain", "t-link", "t-draft", "none"]), "channel": "manual", "contact": format!("c{i:03}")}), "2026-12-20T09:00:00Z").await;
+        run(&s, o, "crm.offer.preview", json!({"id": i + 1}), "2026-12-20T09:00:00Z").await;
+        run(&s, o, "crm.offer.ready", json!({"id": i + 1}), "2026-12-20T09:00:00Z").await;
+        if r.n(4) == 0 { run(&s, o, "crm.next_step.set", json!({"opportunity": format!("o{i:03}"), "step": pick(r, &["not_suitable", "follow_up"]), "reason": "x"}), "2026-12-20T09:00:00Z").await; }
+    }
+    dump(&s, o).await;
+}
+async fn sound(seed: u64) {
+    let mut o = Out { seen: HashMap::new(), text: String::new() }; let mut r = Rng(seed);
+    for _ in 0..4 { site(&mut o, &mut r, None).await; }
+}
+#[tokio::test]
+async fn sound_1() { sound(88172645463325252).await }
+#[tokio::test]
+async fn sound_2() { sound(4711).await }
+async fn spoiled(kinds: &[&str]) {
+    let mut o = Out { seen: HashMap::new(), text: String::new() }; let mut r = Rng(90210);
+    for t in ["business", "contact", "growth_asset", "site_audit", "opportunity"] { for k in kinds {
+        // A text that is not JSON can't be stored: its table's index reads into it. Without the index the old
+        // code met it or not by the order of the rows; that is no answer to compare.
+        if (t, *k) == ("growth_asset", "'{bad'") { continue } site(&mut o, &mut r, Some((t, k))).await; } }
+}
+#[tokio::test]
+async fn spoiled_gone() { spoiled(&["gone"]).await }
+#[tokio::test]
+async fn spoiled_not_json() { spoiled(&["'{bad'"]).await }
+#[tokio::test]
+async fn spoiled_other_kinds() { spoiled(&["'{}'", "json_set(data,'$.business',7,'$.status',7,'$.body',7,'$.website',7)"]).await }

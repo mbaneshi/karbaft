@@ -71,6 +71,10 @@ By reading, on train/b2 `d9f7a3ec9`. **No query of crm or booking names another 
 
 ## Report
 
+**31 December, 08:39 UTC. The third piece is in dev: batch 3 (#1572, 07717a742).** dev is c0b45714b, with step 3 of WHO on top. 16 of the 66 direct writes are through the kernel. Batch 4 holds the fourth piece with the notice repair (8fa3e9fe6).
+
+**crm-reads-3 74f3000ce (m1), the fifth piece's first part, waits for the founder's word on its times.** Measured again, long and with unchanged code as the yardstick: 0.03 ms more for each read by id, at most seven in a check; the whole check 83.6 -> 84.4 ms, approve 87.3 -> 88.5, first contact 76.9 -> 78.3 at most, while unchanged code moved by 0.3 and one program's own runs differ by 2 to 7. Its new scenario `crm-approve` (27,850 lines, 0 differ, all 19 refusals) is joined. m1 goes on with the settings.
+
 **31 December, 08:22 UTC. `add_rows` is written: `claude/hook-add-rows` 13d826120 (m2), one commit on `claude/hook-side` 8fc68a3b0,** with F's four conditions and two planted faults seen red; karb-core 1,328 passed, 0 failed; clippy and the boundary checks ok; the other crates not run. For F2 to read: the inside (one JSON value, one text for any number of rows), and `table_writers`, whose list of writes that name their table at run time goes 3 -> 4 by this one, checked against the module's declarations like the others. m2 has begun booking's three phases on this head, on `claude/appt-hook-1`.
 
 `booking` was run again on batch 3 with the grid's own refusal: 12,710 lines, 0 differ.
