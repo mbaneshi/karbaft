@@ -415,12 +415,40 @@ impl Answers for Reads {
         if !narrow.as_object().is_some_and(|n| n.iter().all(known)) {
             return Err(anyhow!("{name}: narrowed by {:?}, each plain", r.narrow).into());
         }
-        // The read is the owner's while it loads, and it asks nobody; after
-        // an error too it is the asker's again.
+        self.loaded(owner, r, read, narrow).await.map(Some)
+    }
+}
+
+impl Reads {
+    /// The read is the owner's while it loads, and it asks nobody; after an
+    /// error too it is the asker's again.
+    async fn loaded(
+        &self,
+        owner: &str,
+        r: &NamedRead,
+        read: &mut Read,
+        narrow: Value,
+    ) -> Result<Value, CommandError> {
         let theirs = (self.own(owner), None);
         let mine = std::mem::replace(&mut read.hand, theirs);
         let answer = r.load.expect("checked at the start")(read, narrow).await;
         read.hand = mine;
-        Ok(Some(r.given(&answer?).context(r.name)?))
+        Ok(r.given(&answer?).context(r.name)?)
+    }
+
+    /// For a tool of the host, never a module: the named read `name`, whether
+    /// its owner is switched on or off. `None`: it is not in this build.
+    pub async fn ask_as_host(
+        &self,
+        read: &mut Read,
+        name: &str,
+    ) -> Result<Option<Value>, CommandError> {
+        let owner = name.split('.').next().unwrap_or_default();
+        if !self.own.contains_key(owner) {
+            return Ok(None);
+        }
+        let found = self.all.get(name);
+        let (owner, r) = found.ok_or_else(|| anyhow!("{name}: no such read"))?;
+        self.loaded(owner, r, read, json!({})).await.map(Some)
     }
 }

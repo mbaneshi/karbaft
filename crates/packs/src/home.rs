@@ -30,7 +30,10 @@
 //! The rows of a **switched-off module are kept**: switching it on again
 //! must not lose them, and `modules.json` records that it is off. The record
 //! files of a type this build does not have are left as they are, so an
-//! older binary keeps what a newer one wrote.
+//! older binary keeps what a newer one wrote. In the same way a build without
+//! the shop leaves the SEO, alias and redirect files that name a product: it
+//! cannot say whether the product is published, so it writes no new one,
+//! changes none and removes none.
 //!
 //! Links in menus and ids inside page documents are not checked yet.
 //!
@@ -62,12 +65,13 @@
 //! sha256}}`, every file the export owns in the directory (the kept files of
 //! types this build does not have included), except itself.
 
-use crate::home_links::Hidden;
+use crate::home_links::{Hidden, LINKED};
 use crate::{Host, Site};
 use anyhow::Context;
+use karb_core::module_db::Read;
 use serde_json::{Map, Value, json};
 use sha2::{Digest, Sha256};
-use sqlx::{AssertSqlSafe, SqliteConnection};
+use sqlx::AssertSqlSafe;
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
@@ -196,17 +200,23 @@ fn sha256_hex(bytes: &[u8]) -> String {
 
 /// The whole tree, path to bytes, without [`HEAD`] and [`MANIFEST`]. Paths use `/`.
 pub async fn tree(host: &impl Host) -> anyhow::Result<BTreeMap<String, Vec<u8>>> {
-    Ok(snapshot(host).await?.1)
+    Ok(snapshot(host).await?.files)
+}
+
+struct Snapshot {
+    head: Vec<u8>,
+    files: BTreeMap<String, Vec<u8>>,
+    hidden: Hidden,
 }
 
 /// `HEAD.json` and the tree, read in one transaction: one state of the
 /// site, even while it serves.
-async fn snapshot(host: &impl Host) -> anyhow::Result<(Vec<u8>, BTreeMap<String, Vec<u8>>)> {
+async fn snapshot(host: &impl Host) -> anyhow::Result<Snapshot> {
     let state = &host.site();
-    let mut tx = state.read_pool.begin().await?;
+    let mut read = Read::begin(&state.read_pool).await?;
     let head: Option<(i64, String)> =
         sqlx::query_as("SELECT seq, hash FROM event_log ORDER BY seq DESC LIMIT 1")
-            .fetch_optional(&mut *tx)
+            .fetch_optional(read.conn())
             .await?;
     let (seq, hash) = head.unwrap_or((0, String::new()));
     let head = file_bytes(json!({"seq": seq, "hash": hash}))?;
@@ -226,11 +236,11 @@ async fn snapshot(host: &impl Host) -> anyhow::Result<(Vec<u8>, BTreeMap<String,
         file_bytes(Value::Array(modules))?,
     );
 
-    let exported_rows = records(host, state, &mut tx, &mut files).await?;
+    let (exported_rows, hidden) = records(host, state, &mut read, &mut files).await?;
 
     let groups: Vec<(String, String)> =
         sqlx::query_as(r#"SELECT "group", value FROM settings ORDER BY "group""#)
-            .fetch_all(&mut *tx)
+            .fetch_all(read.conn())
             .await?;
     for (group, value) in groups {
         if !SETTINGS_GROUPS.contains(&group.as_str()) {
@@ -248,7 +258,7 @@ async fn snapshot(host: &impl Host) -> anyhow::Result<(Vec<u8>, BTreeMap<String,
         "SELECT target_type, target_id, lang, data, published FROM translation
          ORDER BY lang, target_type, target_id",
     )
-    .fetch_all(&mut *tx)
+    .fetch_all(read.conn())
     .await?;
     for (target_type, target_id, lang, data, published) in translations {
         let wanted = match target_type.as_str() {
@@ -275,7 +285,11 @@ async fn snapshot(host: &impl Host) -> anyhow::Result<(Vec<u8>, BTreeMap<String,
             }))?,
         );
     }
-    Ok((head, files))
+    Ok(Snapshot {
+        head,
+        files,
+        hidden,
+    })
 }
 
 /// What a record type's schema says about whether a row of it is public.
@@ -350,14 +364,16 @@ fn is_public(
         })
 }
 
-/// Adds the definitions and records to `files`; answers which rows went in.
+/// Adds the definitions and records to `files`; answers which rows are public,
+/// and what is hidden.
 async fn records(
     host: &impl Host,
     state: &Site,
-    tx: &mut SqliteConnection,
+    read: &mut Read,
     files: &mut BTreeMap<String, Vec<u8>>,
-) -> anyhow::Result<BTreeSet<(String, String)>> {
-    let hidden = Hidden::read(host, tx).await?;
+) -> anyhow::Result<(BTreeSet<(String, String)>, Hidden)> {
+    let hidden = Hidden::read(host, read).await?;
+    let tx = read.conn();
     let mut rows: Vec<Row> = vec![];
     for type_ in RECORD_TYPES {
         let Some(def) = state.modules.entity(type_) else {
@@ -414,6 +430,9 @@ async fn records(
         ..
     } in rows
     {
+        if hidden.leaves(type_, &data) {
+            continue;
+        }
         if let Some(fields) = data.as_object_mut() {
             for (_, field) in INTERNAL_FIELDS.iter().filter(|(t, _)| *t == type_) {
                 fields.remove(*field);
@@ -424,7 +443,7 @@ async fn records(
             file_bytes(json!({"id": id, "type": type_, "data": data}))?,
         );
     }
-    Ok(exported)
+    Ok((exported, hidden))
 }
 
 /// Every file under the directories the export owns, and its owned root
@@ -544,7 +563,11 @@ fn prune_empty(dir: &Path) -> anyhow::Result<()> {
 /// directory already matched, and then nothing at all is written.
 pub async fn export(host: &impl Host, dir: &Path, dry_run: bool) -> anyhow::Result<Vec<Change>> {
     let state = &host.site();
-    let (head, files) = snapshot(host).await?;
+    let Snapshot {
+        head,
+        files,
+        hidden,
+    } = snapshot(host).await?;
     match std::fs::symlink_metadata(dir) {
         Ok(m) if m.file_type().is_symlink() => {
             anyhow::bail!("the export directory is a symbolic link")
@@ -580,6 +603,22 @@ pub async fn export(host: &impl Host, dir: &Path, dry_run: bool) -> anyhow::Resu
         };
         type_.is_some_and(|t| !known.contains(t))
     };
+    // So is one that names a product, where no shop can say whether it is
+    // published.
+    let mut kept: BTreeSet<&String> = on_disk.iter().filter(|rel| of_absent_type(rel)).collect();
+    for rel in on_disk.iter().filter(|rel| !files.contains_key(*rel)) {
+        let Some(type_) = LINKED
+            .iter()
+            .find(|t| rel.starts_with(&format!("records/{t}/")))
+        else {
+            continue;
+        };
+        let row = std::fs::read(at(dir, rel))?;
+        let row: Value = serde_json::from_slice(&row).unwrap_or_default();
+        if hidden.leaves(type_, &row["data"]) {
+            kept.insert(rel);
+        }
+    }
 
     let mut changes = vec![];
     for (rel, bytes) in &files {
@@ -590,7 +629,7 @@ pub async fn export(host: &impl Host, dir: &Path, dry_run: bool) -> anyhow::Resu
         }
     }
     for rel in &on_disk {
-        if rel != HEAD && rel != MANIFEST && !files.contains_key(rel) && !of_absent_type(rel) {
+        if rel != HEAD && rel != MANIFEST && !files.contains_key(rel) && !kept.contains(rel) {
             changes.push(Change::Removed(rel.clone()));
         }
     }
@@ -621,7 +660,7 @@ pub async fn export(host: &impl Host, dir: &Path, dry_run: bool) -> anyhow::Resu
         .map(|(rel, bytes)| (rel.clone(), sha256_hex(bytes)))
         .collect();
     sums.insert(HEAD.to_owned(), sha256_hex(&head));
-    for rel in on_disk.iter().filter(|rel| of_absent_type(rel)) {
+    for rel in kept {
         if !files.contains_key(rel) {
             sums.insert(rel.clone(), sha256_hex(&std::fs::read(at(dir, rel))?));
         }

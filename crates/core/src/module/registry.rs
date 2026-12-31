@@ -715,7 +715,7 @@ impl ModuleRegistry {
             .ok_or(CommandError::ModuleUnknown)
     }
 
-    /// The dashboard reads the modules declared.
+    /// The named reads declared, for the dashboard and a tool of the host.
     pub fn screen_reads(&self) -> &crate::named_read::Reads {
         &self.inner.reads
     }

@@ -1,7 +1,5 @@
 {
-  "L1": {
-    "crates/packs/src/home_links.rs": 2
-  },
+  "L1": {},
   "L2": {
     "crates/modules/appointments/Cargo.toml -> karb-module-crm": 1,
     "crates/modules/channels/Cargo.toml -> karb-module-crm": 1,
