@@ -893,3 +893,38 @@ async fn a_new_address_clears_the_result_for_good() {
     assert!(unchecked(&w.row(&id).await.1));
     assert_eq!(w.get("/demo/dental").await.0, StatusCode::OK);
 }
+
+/// What the check and a new address leave: the row, byte for byte, and the
+/// log's event names.
+#[tokio::test]
+async fn a_check_and_a_new_address_leave_these_rows() {
+    let w = world().await;
+    let id = w.create(demo("dental", ADDRESS, true)).await.unwrap();
+    let text = async || {
+        sqlx::query_scalar::<_, String>("SELECT data FROM fleet_fleet_demo WHERE id = ?")
+            .bind(&id)
+            .fetch_one(&w.state.pool)
+            .await
+            .unwrap()
+    };
+    let at = "2026-12-11T10:00:00Z".parse().unwrap();
+    w.check(&Fake::dead(), at).await;
+    let dead = "{\"address\":\"https://dental.demo.example.test\",\"advice\":\"سایت پاسخ نداد؛ روشن بودن سایت و درستی نشانی را بررسی کنید.\",\
+        \"check_result\":\"never\",\"checked_at\":\"2026-12-11T10:00:00.000Z\",\"failed\":\"unreachable\",\"failures\":1,\
+        \"listed\":true,\"still\":\"still-file-1\",\"title\":\"نمونهٔ دندان‌پزشکی\",\"trade\":\"dental\"}";
+    assert_eq!(text().await, dead);
+    w.set(&id, "address", json!(ADDRESS.replace("dental", "two")))
+        .await
+        .unwrap();
+    let moved = "{\"address\":\"https://two.demo.example.test\",\"advice\":\"\",\"check_result\":\"never\",\
+        \"checked_at\":null,\"failed\":\"\",\"failures\":0,\"listed\":true,\"still\":\"still-file-1\",\
+        \"title\":\"نمونهٔ دندان‌پزشکی\",\"trade\":\"dental\"}";
+    assert_eq!(text().await, moved);
+    let events: Vec<String> =
+        sqlx::query_scalar("SELECT event FROM event_log WHERE entity_id = ? ORDER BY seq")
+            .bind(&id)
+            .fetch_all(&w.state.pool)
+            .await
+            .unwrap();
+    assert_eq!(events.join(" "), "fleet_demo.created fleet_demo.updated fleet_demo.updated");
+}
