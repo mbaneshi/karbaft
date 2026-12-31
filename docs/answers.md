@@ -2,6 +2,33 @@
 
 What the session F (reader of kernel and architecture) answered, newest first. An answer is a reading, not an approval of a merge by the founder. In a block, M = seen in the code or the page, J = judgement; F ran no tests unless it says so.
 
+## 2026-12-31 04:03 UTC · Where the base stands: refactoring, interface, data, versions, cells
+
+About: counted on v0.18.36, dev and `train/b2`
+
+```text
+برای ۵ · بنیان‌گذار پرسید: ریفکتور، سیستمِ رابط، داده، نسخه‌ها و سلول‌ها به کجا رسیده‌اند؟
+
+M = سنجیدم (v0.18.36، dev و train/b2، ساعتِ 04:03 UTC) · J = نظر. شمارش: خط‌های Rust بدونِ test، با اسکریپتِ خودم؛
+عددِ دقیقِ guardها فرق دارد.
+
+ریفکتور      سه row از بیست تا کامل رفته؛ Tasks روی شاخه کامل است (M). حدودِ ۶۰٬۳۰۰ خط مانده (M، LEAVES.md).
+kernel       ۴۰٬۳۲۵ ← ۴۱٬۸۱۷ خط در dev، و ۴۲٬۵۴۷ با B (M). بزرگ‌تر شده، چون اول درها ساخته می‌شوند و کدِ قدیم
+             هنوز نرفته. خط ملاک نیست، ولی یعنی هنوز سبک نشده (J).
+server       ۴۰٬۴۴۹ ← ۳۹٬۹۸۴ خط (M). تقریباً همان.
+SQLِ ماژول    ۳۶۳ ← ۳۰۰ پرس‌وجو؛ نوشتن‌ها ۱۱۲ ← ۱۰۸ (M). خواندن جلو رفته، نوشتن نه. قاعدهٔ «نوشتن فقط از راهِ
+             kernel» هنوز بیشترِ کارش مانده.
+رابط         موتورِ سایت (گره، سبک، تکه) کار می‌کند. داشبورد: از ۶۸ صفحه، ۵ سند هست و ۴ تا روشن (M). ظاهرِ
+             خاکستری و سبکِ outline روی شاخه‌اند. سبکِ آزاد، لایه و شیشه در dev نیافتم.
+تغییرِ شکل    stamp هست و هیچ‌کس نمی‌نویسدش (M). طرح خوانده شد، چهار اصلاح.
+نسخه‌ها       همهٔ ماژول‌ها 0.1.0 و kernel = ">=0.0.1" (M): شماره هست، ولی چیزی را تضمین نمی‌کند. نسخهٔ SDK نیست.
+سلول         karb home export هست (M). ساختنِ سایت از آن (#1177) نگه داشته شده؛ فایل و دادهٔ شخصی در آن نیست.
+             «سلول با سلول» طبقِ دستورِ بنیان‌گذار دست نمی‌خورد.
+
+نتیجه (J): درها تقریباً آماده‌اند، اسباب‌کشی تازه شروع شده. جبههٔ عقب‌مانده که کم دیده می‌شود، نوشتنِ ماژول‌ها
+است: ۱۰۸ جا. قدمِ آن (put_row، set_rows، نوعِ دیگر در hook) بعد از Tasks و POST جلو بیفتد.
+```
+
 ## 2026-12-31 04:01 UTC · The founder's yes: the pack for tutoring and schools (#384), data only
 
 About: #384; the maker is for 5 to name
