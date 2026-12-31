@@ -7,8 +7,8 @@ For F, G, cell-spec and 13. By the reports session, 31 December. Nine pages; `do
 | overview, live, sources | from documents before this |
 | pages, clicks, devices | from documents, `claude/report-pages` (#1574): the frame of 8ecf38d8a on batch 3 |
 | **paths** | **from its document, `claude/report-pages-2`.** No longer an exception |
-| places | pinned; F yes, waits for G |
-| `/sales/numbers` | pinned; waits for the founder's look at it |
+| **places** | **from its document, `claude/report-pages-2`** |
+| `/sales/numbers` | pinned; next, with `"shape": "table"` (F c21889336, G 588d1ff6f) |
 
 **Pinned** means `page.test.ts` beside the page: order, waiting, empty, failed, refused, one read answered before the other. Thirteen small
 faults planted in the three pages were all caught.
@@ -26,21 +26,18 @@ visit read names only what its route answers lists them beside the sources' `kin
 Pictures, old beside new: all six pages the host draws, with data, empty and failed, 360 and 1280, light and dark: 72 pairs, 63 the same to the
 pixel, nine with a dozen pixels of drawing noise.
 
-## places: `view-map`, answered by F (`claude/f-answers`, 07:47 UTC); waits for G
+## places: from its document, with `view-map`
 
-One read, a map and a list. The list is a `report-panel`. For the map:
+Built after F's and G's yes (`claude/f-answers` 07:47, `claude/g-answers` 620254d97).
 
-```json
-{ "id": "map", "type": "view-map",
-  "props": { "title": "text:map", "data": "{{item.countries}}", "inside": "{{item.provinces}}",
-             "emptyTitle": "text:emptyTitle", "emptyText": "text:emptyWhy", "insideEmpty": "text:mapInsideNone" },
-  "bind": { "from": "bazdid.places" } }
-```
-
-- `data` and `inside` are rows of `{key, value}`: an ISO country, a province of the site's own country. The country comes from the site, never from the
-  document. A country without a map here: the world alone, no empty tab. The list under it always stays.
-- Waiting and failure are its own, as a report panel's.
-- **For G:** yes or no to the node; and the three notes under the list: three `view-footnote`s, or one with three lines?
+- The country is the site's: `/v1/site/info` says `country`, from the config. `web/dashboard/src/lib/view/insideMaps.ts` is the one list, country to map; one row
+  today. Another country, or one the server does not say: the world alone, no tab. `inside` may hold every country's provinces; the node takes its own.
+- The map says it too when rows were left out. The list under it always stays; three `view-footnote`s, also when empty or failed.
+- The shapes load only where a map is drawn: 2 of 72 pages carry the world's at load, 32 before.
+- `bazdid.places` declares `countries` and `provinces`, made by the dashboard from `rows` and listed so in the server's test.
+- The pinned tests hold with one change of setup, not of what they expect: the site's country is asked now. One expectation is wider: the "rows left out" line may
+  stand more than once. New: a Portuguese site, a site whose country is not known.
+- Old beside new: the map, the overview, paths and live, 50 pictures; no difference a person can see. **Seen by people:** a site outside Iran no longer has the tab "Iran".
 
 ## `/sales/numbers`: the behaviour is answered, the look is not
 
