@@ -2578,6 +2578,8 @@ dependencies = [
  "chrono-tz",
  "karb-core",
  "karb-theme",
+ "rust-embed",
+ "serde",
  "serde_json",
  "tracing",
  "url",
