@@ -52,7 +52,7 @@
                   "label": "text:CLOSED.who"
                 },
                 {
-                  "field": "name",
+                  "field": "calendar",
                   "label": "text:CLOSED.colName"
                 }
               ],

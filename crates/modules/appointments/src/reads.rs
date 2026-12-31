@@ -212,9 +212,10 @@ struct Closure {
     until: String,
     #[schemars(extend("x-label" = "برای"))]
     scope: Scope,
-    /// The calendar's name; empty for everybody.
+    /// The calendar's name; empty for everybody. Not `name`: a table calls a
+    /// row by that, and the question before a removal says the day.
     #[schemars(extend("x-label" = "نام"))]
-    name: String,
+    calendar: String,
     #[schemars(with = "OverrideKind", extend("x-label" = "نوع"))]
     kind: OverrideKind,
     /// Free text: given to the holder of the override's own right only.
@@ -242,7 +243,7 @@ async fn closures(read: &mut Read, now: DateTime<Utc>) -> Result<Value, CommandE
     let rows: Vec<Closure> = ahead
         .into_iter()
         .map(|(id, version, o)| {
-            let (scope, calendar) = match (o.provider, o.unit) {
+            let (scope, id_of) = match (o.provider, o.unit) {
                 (Some(provider), _) => (Scope::Provider, Some(provider)),
                 (None, Some(unit)) => (Scope::Unit, Some(unit)),
                 (None, None) => (Scope::Everybody, None),
@@ -253,7 +254,7 @@ async fn closures(read: &mut Read, now: DateTime<Utc>) -> Result<Value, CommandE
                 from: o.from,
                 until: o.until,
                 scope,
-                name: calendar.map(name_of).unwrap_or_default(),
+                calendar: id_of.map(name_of).unwrap_or_default(),
                 kind: o.kind,
                 note: o.note,
             }
