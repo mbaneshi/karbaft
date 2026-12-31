@@ -1,7 +1,8 @@
 # Old open issues and pull requests (created before 20 December 2026)
 
+**۳۱ دسامبر: هر بیست موردِ «Close» به حکمِ بنیان‌گذار بسته شد (FD-136).**  
 ۱۶۱ موردِ باز: ۱۶۰ issue و یک pull request.  
-پیشنهادِ بستن: ۲۰. «هنوز مفید»: ۱۴۱. هیچ‌چیز بسته، برچسب‌خورده یا کامنت‌خورده نشده؛ این فقط پیشنهاد است.  
+پیشنهادِ بستن: ۲۰. «هنوز مفید»: ۱۴۱. هنگامِ ساختنِ فهرست هیچ‌چیز بسته، برچسب‌خورده یا کامنت‌خورده نشد.  
 بیش از همه نگاهِ شما را می‌خواهد: [#561](https://github.com/mbaneshi/karbaft/pull/561) (PR ادغام‌نشده: ادغام، از نو یا رد) و [#265](https://github.com/mbaneshi/karbaft/issues/265) (تصمیمِ دموها و خانواده‌ها).  
 بعد: [#175](https://github.com/mbaneshi/karbaft/issues/175)، [#319](https://github.com/mbaneshi/karbaft/issues/319)، [#429](https://github.com/mbaneshi/karbaft/issues/429) (کارهای پیش از فروش و راه‌اندازی، با تاریخِ گذشته) و [#545](https://github.com/mbaneshi/karbaft/issues/545)، [#570](https://github.com/mbaneshi/karbaft/issues/570) (مسیرِ مشتری‌های اول، منتظرِ «بله»).  
 سپس: [#178](https://github.com/mbaneshi/karbaft/issues/178)، [#359](https://github.com/mbaneshi/karbaft/issues/359)، [#421](https://github.com/mbaneshi/karbaft/issues/421) (هدفِ بزرگ، انتخابِ صدا و عکس، انتقالِ سایت‌های خودمان).
