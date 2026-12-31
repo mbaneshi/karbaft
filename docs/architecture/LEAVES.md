@@ -40,7 +40,7 @@ The numbers below are the starting numbers, counted on `dev` `67052936f`: the fi
 | Keys and MCP | the `mcp` module | 1,134 | 14 | 3 |
 | Search engines | the `seo` module | 0 | 0 | 0 |
 | Control room | the `fleet` module | 1,939 | 20 | 8 |
-| Agent and brief | a consumer of the kernel: the agent loop | 4,950 | 69 | 23 |
+| Agent and brief | a consumer of the kernel: the agent loop | 4,876 | 69 | 23 |
 | Page builder and look | a shared program | 10,271 | 64 | 170 |
 | Visitor numbers | a shared program | 0 | 0 | 0 |
 | Members and plans | a shared program | 3,390 | 44 | 19 |

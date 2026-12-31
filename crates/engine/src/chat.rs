@@ -5,12 +5,13 @@
 //! (`data:read`). A file of the site's own that is attached to a chat stays
 //! where it is; the chat only points to it.
 
-use crate::agent::{self, AgentError};
+use crate::agent::{self, AgentDeps, AgentError};
 use crate::store;
-use crate::{MAX_DOCUMENT_CHARS, TurnDocument};
+use crate::{Assistant, ChatError, MAX_DOCUMENT_CHARS, TurnDocument};
 use karb_core::{
     auth::Actor,
     capability::{AiGate, Message, Picture, Role},
+    ctx::Ctx,
     policy::{Decision, Policy},
 };
 use karb_docs::{Limits, Note, Refusal, sandbox::Sandbox};
@@ -222,6 +223,71 @@ pub async fn messages(
         })
         .collect();
     Ok(Some(shown))
+}
+
+/// Why a chat client's turn gave no answer: each path keeps its own error.
+#[derive(Debug)]
+pub enum BotError {
+    Engine(ChatError),
+    Kernel(AgentError),
+}
+
+/// What either path answers.
+pub struct BotReply {
+    pub conversation_id: String,
+    pub reply: String,
+    pub changeset_id: Option<String>,
+    pub proposal_ids: Vec<String>,
+}
+
+macro_rules! bot_reply {
+    ($o:expr) => {{
+        let o = $o;
+        BotReply {
+            conversation_id: o.conversation_id,
+            reply: o.reply,
+            changeset_id: o.changeset_id,
+            proposal_ids: o.proposal_ids,
+        }
+    }};
+}
+
+/// One turn from a chat client, on the engine or on the kernel's path.
+/// `ctx` is the linked person's agent. The caller spawns it, so a client that
+/// goes away cannot cancel the turn mid-way; if the turn panics, core's guard
+/// clears its `running` row, and the engine's releases its run's lease.
+pub async fn bot_turn(
+    assistant: Assistant,
+    deps: AgentDeps,
+    ctx: Ctx,
+    user: Actor,
+    conversation_id: Option<String>,
+    text: String,
+    turn_ref: String,
+) -> Result<BotReply, BotError> {
+    let failed = |e: anyhow::Error| BotError::Engine(e.into());
+    // A message the engine already holds stays the engine's after the switch
+    // is turned off: the kernel's path would run and file it again.
+    let engine = assistant.on().await.map_err(failed)?
+        || assistant.has_turn(&user, &turn_ref).await.map_err(failed)?;
+    let id = conversation_id.as_deref();
+    if engine {
+        let out = assistant.bot_chat(&user, id, &text, &turn_ref).await;
+        return Ok(bot_reply!(out.map_err(BotError::Engine)?));
+    }
+    // While the agents are stopped, the kernel's path answers as the engine's
+    // does: a message it already answered gets that answer again (no model
+    // call), one it is still working on is `TurnInProgress`, and a new one is
+    // refused with `agent.paused` before anything is stored.
+    if assistant.paused().await.map_err(failed)? {
+        let done = assistant.kernel_bot_turn(&user, &turn_ref).await;
+        return match done.map_err(BotError::Engine)? {
+            Some(o) => Ok(bot_reply!(o)),
+            None => Err(BotError::Engine(ChatError::Paused)),
+        };
+    }
+    let out = agent::run_bot_turn(&deps, &ctx, id, &text, &turn_ref).await;
+    Ok(bot_reply!(out.map_err(BotError::Kernel)?))
 }
 
 #[cfg(test)]
