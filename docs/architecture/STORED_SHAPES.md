@@ -5,7 +5,7 @@ The founder chose (a) for the block styles `span`, `span_rows` and `stay`: one r
 ## The rule
 
 1. A stored shape (a key, a value of a closed set, a bound, a record type, a config key) is a contract with one owner: the kernel, or the module that declares it.
-2. The measure is the oldest release a site may go back to, not the newest tag. Today the shapes are compared with v0.18.53. It moves when sites move.
+2. The measure is the oldest release a site may go back to, not the newest tag. Today that is v0.18.35. It moves when sites move.
 3. A release writes only what that release reads. "Reads" means reads it, and keeps it when the row is saved again. So a new shape is read one release before anything writes it: nothing writes it by hand, from a pack, through the API or through the assistant.
 4. With (a) in force a migration is not a way out. An older program refuses a database with a migration it does not know, so the only way back is the copy made before the upgrade, and everything done since that copy is lost. A release that must carry one needs the founder's word and a line in the release note, and moves the measure.
 5. The other direction has no migration escape: data already stored is always read, or a migration rewrites it.
@@ -17,13 +17,20 @@ The founder chose (a) for the block styles `span`, `span_rows` and `stay`: one r
 ## `span`, `span_rows`, `stay`: written
 
 v0.18.36 to v0.18.54 read them and write none. The releases after write them: the one switch,
-`WRITES_PLACE_KEYS` in `crates/core/src/stored_shapes.rs`, is on. A site goes back to a release that reads them:
-it draws them and keeps them when a page is saved again, and refuses to add or change one. A proposal or changeset
-still waiting that adds one is refused there and writes nothing.
+`WRITES_PLACE_KEYS` in `crates/core/src/stored_shapes.rs`, is on.
 
-`scripts/there-and-back` writes the three on the new program and holds v0.18.53 to drawing, saving and keeping them.
+**Once a page is saved with one of these keys, v0.18.35 does not fully read it, and there is no way back behind
+v0.18.36 except the copy made before the upgrade (tried against v0.18.53).** The one repair: `karb pages unstyle --key span --key span_rows
+--key stay` removes the keys from pages and names the saved pieces that hold them.
 
-## v0.18.35 to the reading release, run
+A release that reads them (v0.18.36 to v0.18.54) draws them and keeps them when a page is saved again, and refuses
+to add or change one. A proposal or changeset still waiting that adds one is refused there and writes nothing.
+
+`tests/shapes.txt` is still v0.18.35's, with the three listed. `tests/only_read.rs` tries every door in both states
+of the switch. `scripts/there-and-back` runs against v0.18.35 and writes none of the three; with
+`--tag=v0.18.53` it writes them and holds that release to drawing, saving and keeping them.
+
+## v0.18.35 to the reading release, run (recorded then; not run again here)
 
 `scripts/there-and-back` (v0.18.35 against this branch, 11 of its 11 packs, localhost, invented data).
 

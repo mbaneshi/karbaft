@@ -6,6 +6,9 @@ adds what is missing; the owner's edits are kept. Top-level keys: `id`,
 `posts_in`, `plans`, `seed`, `imports`. Images live in `media/` next to `pack.json` (see `crates/server/src/pack.rs`).
 Made-up content lives in a second file, `demo.json`, and needs `--demo` (see "Demo data" below).
 
+A block in a grid may take `span`, `span_rows` and `stay` in its `style`. A full-width or wider block can leave an
+empty cell before it: that is the layout the author chose, not a fault.
+
 ## Modules
 
 `modules` lists the modules the business uses, e.g. `["appointments", "leads"]`

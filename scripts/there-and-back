@@ -2,10 +2,10 @@
 """There and back with approvals waiting: a released karb makes a site, `karb-ctl upgrade` moves it to
 this checkout, the approvals are decided there, and `karb-ctl rollback` takes it back.
 
-    scripts/there-and-back [--pack=NAME ...] [--old=KARB] [--new=KARB] [--work=DIR]
+    scripts/there-and-back [--pack=NAME ...] [--old=KARB] [--new=KARB] [--work=DIR] [--tag=TAG]
 
-The old program is tag v0.18.53, the new one is this checkout, both with the default features and mcp
-(built as scripts/upgrade-all does, unless --old/--new give them). It runs once for every pack v0.18.53
+The old program is tag v0.18.35 (or --tag), the new one is this checkout, both with the default features and mcp
+(built as scripts/upgrade-all does, unless --old/--new give them). It runs once for every pack that tag
 shipped (or those named by --pack), ends with one line per pack and the list of what going back loses, and
 keeps each pack's full log in target/upgrade-all/there-and-back/. The site holds pages, two saved pieces,
 two waiting proposals and two waiting changesets (the recipe of scripts/old-rows), all invented data.
@@ -15,10 +15,11 @@ stops the program on localhost. After the way back it names what was done in bet
 restores the whole set (`karb-ctl restore`), and last starts the old program directly on a copy of the
 upgraded folder. That last step passes only if the old program refuses and writes nothing, or reads
 everything the new program wrote.
-The new program WRITES the block styles span, span_rows and stay, which v0.18.53 only reads
-(docs/architecture/STORED_SHAPES.md). So this run writes them through the editor's save, page.change and a saved
-piece, and the old program started directly on the folder must draw them, save the page again and keep them. The
-last step also says which config lines the old program refuses. Where the pack has a shop, orders are placed before and
+The new program WRITES the block styles span, span_rows and stay (docs/architecture/STORED_SHAPES.md). An old
+program that does not read them (v0.18.35) is given none, so the rest of the run stands as before. With
+--tag=v0.18.53, an old program that reads them, the run writes all three through the editor's save, page.change and
+a saved piece, and the old program started directly on the folder must draw them, save the page again and keep them.
+The last step also says which config lines the old program refuses. Where the pack has a shop, orders are placed before and
 after the update. The site folders are deleted at the end.
 PASS, FAIL, SKIP, INFO per line; exit 0 when nothing FAILED.
 """
@@ -31,7 +32,7 @@ sys.dont_write_bytecode = True
 sys.path.insert(0, str(ROOT / "scripts"))
 import upgrade_owner as owner
 
-TAG, WORK, OLD, NEW = "v0.18.53", ROOT / "target" / "upgrade-all", None, None
+TAG, WORK, OLD, NEW = "v0.18.35", ROOT / "target" / "upgrade-all", None, None
 ONLY, PACK = [], None
 FEATURES = "leads,appointments,shop,licenses,journeys,redirects,seo,aliases,studio,work,mcp"
 for a in sys.argv[1:]:
@@ -39,6 +40,7 @@ for a in sys.argv[1:]:
     if key == "--old" and value: OLD = Path(value).resolve()
     elif key == "--new" and value: NEW = Path(value).resolve()
     elif key == "--work" and value: WORK = Path(value).resolve()
+    elif key == "--tag" and value: TAG = value
     elif key == "--pack" and value: ONLY.append(value)
     elif key == "--one" and value: PACK = value  # one pack's run, started by this script itself
     else: print(__doc__); sys.exit(2)
@@ -73,7 +75,7 @@ if PACK is None:
     summary, lost, failed, started = [], {}, [], {}
     for name in [n for n in names if not ONLY or n in ONLY]:
         with open(logs / f"{name}.log", "w") as out:
-            code = subprocess.run([sys.executable, __file__, f"--one={name}", f"--old={OLD}", f"--new={NEW}", f"--work={WORK}"],
+            code = subprocess.run([sys.executable, __file__, f"--one={name}", f"--old={OLD}", f"--new={NEW}", f"--work={WORK}", f"--tag={TAG}"],
                                   stdout=out, stderr=subprocess.STDOUT, timeout=900).returncode
         lines = (logs / f"{name}.log").read_text().splitlines()
         got = lambda mark: [x[len(mark):] for x in lines if x.startswith(mark)]
@@ -477,7 +479,9 @@ try:
         return holds_in(data / "karb.db")
     def written(what, status, body):
         check(f"new: {what} is accepted", status == 200, (status, body[:250]))
-    for n, (key_, value, _) in enumerate(KEYS):
+    # An old program that does not read the keys is given none.
+    reads = subprocess.run(["git", "grep", "-q", "-F", "span_rows", TAG, "--", "crates/core/src"], cwd=ROOT).returncode == 0
+    for n, (key_, value, _) in enumerate(KEYS if reads else ()):
         block = ("a1", "b1", "c1")[n]
         item = next(i for i in entities("page") if i["id"] == made_page["id"])
         if n == 0:
@@ -489,8 +493,11 @@ try:
             s, _, b = http("POST", "/v1/commands/page.change", js={"page_id": item["id"], "version": item["version"],
                            "ops": [{"op": "style", "id": block, "style": {key_: value}}]}, cookie=cookie)
             written(f"page.change adding {key_}", s, b)
-    command("composition.save", {"piece": piece_of("lib_place", "جای تکه", [text_block("p1", "الف", span="2")]), "base_version": 0})
-    check("new: the page and the saved piece hold the keys", {"site_page", "site_composition"} <= set(holds()), holds())
+    if reads:
+        command("composition.save", {"piece": piece_of("lib_place", "جای تکه", [text_block("p1", "الف", span="2")]), "base_version": 0})
+        check("new: the page and the saved piece hold the keys", {"site_page", "site_composition"} <= set(holds()), holds())
+    else:
+        skip(f"writing span, span_rows and stay ({TAG} does not read them; --tag=v0.18.53 tries them)")
     piece = piece_of("lib_new", "تکه تازه", [text_block("words", "{{props.title}}")])
     command("composition.save", {"piece": piece, "base_version": 0})
     page("held", "صفحهٔ تکهٔ تازه", [{"id": "row1", "type": "lib_new", "version": 1, "props": {"title": "متن تکه"}}])
@@ -683,7 +690,7 @@ try:
         again = next(i for i in entities("page") if i["data"]["slug"] == "shapes")
         check("direct: and keeps all three", again["data"] == item["data"], (again["data"], item["data"]))
         html_ = http("GET", "/shapes", ip="198.51.100.9")[2]
-        check("direct: and still draws them", all(html_.count(mark) >= n > 0 for mark, n in drawn.items()), drawn)
+        check("direct: and still draws them", all(html_.count(mark) >= n and (n > 0 or not reads) for mark, n in drawn.items()), drawn)
         if has_booking:
             data_was, data = data, top / "copy-upgraded"
             why = book()

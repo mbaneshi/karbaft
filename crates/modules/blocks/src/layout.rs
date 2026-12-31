@@ -322,7 +322,7 @@ pub(crate) fn defs() -> Vec<BlockDef> {
 
 #[cfg(test)]
 mod tests {
-    /// While the place keys are only read, the kernel cuts this description
+    /// A release that only reads the place keys has the kernel cut this description
     /// from the sentence that first names `span_rows` to its end: a sentence
     /// added after those would be cut with them, without a word.
     #[test]
