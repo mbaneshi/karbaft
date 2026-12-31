@@ -21,6 +21,26 @@ pub(crate) fn parts(mut row: Value) -> Result<(String, Value), CommandError> {
     }
 }
 
+/// A found row's id, data and version, for a write that follows.
+pub(crate) fn versioned(row: Value) -> Result<(String, Value, i64), CommandError> {
+    let version = row["version"].as_i64().unwrap_or_default();
+    let (id, data) = parts(row)?;
+    Ok((id, data, version))
+}
+
+/// The booking `id`'s data and version, if it exists.
+pub(crate) async fn booking(
+    records: &mut Records<'_>,
+    id: &str,
+) -> Result<Option<(Value, i64)>, CommandError> {
+    let row = records
+        .get("booking", id)
+        .await?
+        .map(versioned)
+        .transpose()?;
+    Ok(row.map(|(_, data, version)| (data, version)))
+}
+
 /// The data of the record `id`, if it exists.
 pub(crate) async fn data_of(
     records: &mut Records<'_>,

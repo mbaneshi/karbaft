@@ -19,7 +19,7 @@ use crate::switches::Effective;
 use chrono::{DateTime, Duration, NaiveDate, Timelike, Utc};
 use karb_core::sdk::{
     Autonomy, Column, Command, CommandError, Ctx, Db, Find, Lang, SideTable, SqliteConnection, Tx,
-    Value, anyhow, async_trait, base_lang_in, sqlx,
+    Value, anyhow, async_trait, base_lang_in,
 };
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -272,14 +272,7 @@ async fn remind_one(
 
 /// The booking `id`'s data and version, if it still exists.
 pub(crate) async fn load(tx: &mut Tx, id: &str) -> Result<Option<(Value, i64)>, CommandError> {
-    let Some(mut row) = tx.records().get("booking", id).await? else {
-        return Ok(None);
-    };
-    let version = row["version"].as_i64().unwrap_or_default();
-    match row["data"].take() {
-        Value::Null => Err(other(anyhow::anyhow!("booking {id}: its data is not JSON"))),
-        data => Ok(Some((data, version))),
-    }
+    crate::own::booking(&mut tx.records(), id).await
 }
 
 #[derive(Debug, Deserialize, JsonSchema)]

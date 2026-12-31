@@ -10,10 +10,8 @@
     "crates/modules/leads/Cargo.toml -> karb-module-crm": 1
   },
   "L3": {
-    "crates/modules/appointments/src/approve.rs": 1,
     "crates/modules/appointments/src/browse.rs": 5,
-    "crates/modules/appointments/src/cancel.rs": 2,
-    "crates/modules/appointments/src/hold.rs": 4,
+    "crates/modules/appointments/src/hold.rs": 2,
     "crates/modules/appointments/src/hours.rs": 3,
     "crates/modules/appointments/src/messages.rs": 2,
     "crates/modules/appointments/src/occupancy.rs": 4,
