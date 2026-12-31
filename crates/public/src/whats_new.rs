@@ -5,13 +5,7 @@
 //! Persian only: the notes are written in Persian, so the page does not take
 //! the language layer's prefixes.
 
-use crate::app::AppState;
-use crate::public::{base_ctx, counted, server_error};
-use axum::{
-    extract::State, http::StatusCode, response::Html, response::IntoResponse, response::Response,
-};
-use karb_visits::analytics::Visit;
-use minijinja::{Value, context, value::Serde};
+use karb_core::sdk::{Address, Answer, Lang, Refuse, Request, Who, async_trait, json};
 use rust_embed::RustEmbed;
 use serde::Serialize;
 
@@ -19,12 +13,16 @@ use serde::Serialize;
 #[folder = "../../docs/releases/"]
 struct Notes;
 
+/// Puts the product's name into a note. The host hands it in; `None` where the
+/// site has a brand of its own: the notes are ours, so it shows none.
+pub type Fills = fn(&str) -> Option<String>;
+
 #[derive(Serialize, Debug, PartialEq)]
-pub struct Release {
+struct Release {
     /// `0.18.8`, without the `v`.
-    pub version: String,
+    version: String,
     /// Markdown without its first `# ` heading (the page draws its own).
-    pub body: String,
+    body: String,
 }
 
 /// `v0.18.8.md` -> `[0, 18, 8]`; anything else is not a release note.
@@ -36,7 +34,8 @@ fn parse_version(file: &str) -> Option<[u64; 3]> {
 }
 
 /// Every embedded note, newest version first.
-pub fn releases() -> Vec<Release> {
+fn releases(fills: Fills) -> Option<Vec<Release>> {
+    fills("")?;
     let mut found: Vec<([u64; 3], Release)> = Notes::iter()
         .filter_map(|name| {
             let key = parse_version(&name)?;
@@ -49,36 +48,39 @@ pub fn releases() -> Vec<Release> {
                 key,
                 Release {
                     version: format!("{}.{}.{}", key[0], key[1], key[2]),
-                    body: crate::brand::current().fill(body.trim(), "fa"),
+                    body: fills(body.trim())?,
                 },
             ))
         })
         .filter(|(_, r)| !r.body.is_empty())
         .collect();
     found.sort_by_key(|a| std::cmp::Reverse(a.0));
-    found.into_iter().map(|(_, r)| r).collect()
+    Some(found.into_iter().map(|(_, r)| r).collect())
 }
 
-pub async fn whats_new(State(state): State<AppState>, visit: Visit) -> Response {
-    // Persian text about our own product: a Portuguese site does not serve it.
-    if state.live.base() == karb_core::text::Lang::Pt {
-        return crate::public::not_found(&state).await;
+pub(crate) struct WhatsNew(pub(crate) Fills);
+
+#[async_trait]
+impl Address for WhatsNew {
+    fn path(&self) -> &'static str {
+        "/whats-new"
     }
-    // The notes are ours: a site with a brand of its own shows none.
-    if !crate::brand::current().is_built_in() {
-        return StatusCode::NOT_FOUND.into_response();
+    fn who(&self) -> Who {
+        Who::Anyone
     }
-    let response = {
-        let (site, theme) = base_ctx(&state).await;
-        match state.renderer.render(
-            "whats-new.html",
-            context! { site, theme, releases => Value::from(Serde(&releases())) },
-        ) {
-            Ok(html) => Html(html).into_response(),
-            Err(e) => server_error(&state, "whats-new.html", &e),
+    async fn answer(&self, req: Request) -> Result<Answer, Refuse> {
+        // Persian text about our own product: a Portuguese site does not serve it.
+        if req.read().await?.site().await?.lang == Lang::Pt {
+            return Err(Refuse::NotFound);
         }
-    };
-    counted(&state, &visit, response)
+        let releases = releases(self.0).ok_or(Refuse::NotFound)?;
+        Ok(Answer::Page {
+            status: 200,
+            template: "whats-new.html",
+            data: json!({ "releases": releases }),
+            path: "/whats-new",
+        })
+    }
 }
 
 #[cfg(test)]
@@ -95,7 +97,8 @@ mod tests {
 
     #[test]
     fn newest_first_and_numeric_not_textual() {
-        let v: Vec<String> = releases().into_iter().map(|r| r.version).collect();
+        let found = releases(|note| Some(note.to_owned())).unwrap();
+        let v: Vec<String> = found.into_iter().map(|r| r.version).collect();
         let mut sorted = v.clone();
         sorted.sort_by_key(|s| {
             std::cmp::Reverse(
