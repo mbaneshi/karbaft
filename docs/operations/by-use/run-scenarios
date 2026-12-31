@@ -79,6 +79,9 @@ def run(side, n, program):
     return r.returncode == 0 and out.exists()
 
 
+for commit in (old, new):
+    if sh("git", "cat-file", "-e", commit + "^{commit}", cwd=HERE).returncode:
+        sys.exit(f"{commit} isn't in this clone: fetch its branch first")
 work.mkdir(parents=True, exist_ok=True)
 with ThreadPoolExecutor(2) as two:
     a, b = two.submit(build, "old", old), two.submit(build, "new", new)

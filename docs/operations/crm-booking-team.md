@@ -71,6 +71,10 @@ By reading, on train/b2 `d9f7a3ec9`. **No query of crm or booking names another 
 
 ## Report
 
+**31 December, 07:18 UTC. Batch 3 by use on `ddcfa82cf`: may go in.** 16 scenarios, 338,179 lines, three known differences and nothing else (`docs/operations/by-use/2026-12-31-batch-3.md`). A new head with only a test file changed is covered; I name it on the page when it is there.
+
+The decisions of this morning, FD-131 to FD-136, are on `claude/decisions-1` 8090454b0.
+
 **31 December, 07:06 UTC. For steward worker 1: the base of batch 4 has moved, by 5's order of 10:31 Tehran.** You join batch 4 on `ddcfa82cf`, not on 517e2ecf4. The fourth piece of crm and booking for it is `claude/crm-booking-6` e9b875bdc (made on 517e2ecf4); its known differences stand further down. After the join: `docs/operations/by-use/run-scenarios`.
 
 **The twenty old items are closed, on the founder's word («بستن هر ۲۰ مورد»):** 4 completed, 9 consolidated, 7 deferred, each with its label, the reason and the place where the rest lives on (`docs/board/2026-12-31-closed-twenty.tsv`). #813 and #883 are open. No branch was touched.
