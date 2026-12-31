@@ -128,6 +128,7 @@ impl Db {
             baseline,
             events: 0,
             unlogged: 0,
+            conned: false,
             emitted: Vec::new(),
         })
     }
@@ -328,6 +329,8 @@ pub struct Tx {
     events: usize,
     /// Rows changed by side calls on tables declared unlogged.
     unlogged: i64,
+    /// The connection was taken: what it did is not all counted.
+    conned: bool,
     emitted: Vec<(Arc<EntityDef>, String, &'static str)>,
 }
 
@@ -336,6 +339,7 @@ impl Tx {
     /// Every change made through it must be covered by an [`Tx::audit`] or
     /// an entity write in this transaction, or [`Tx::commit`] refuses.
     pub fn conn(&mut self) -> &mut SqliteConnection {
+        self.conned = true;
         &mut self.tx
     }
 
@@ -520,14 +524,16 @@ impl Tx {
     /// side table declared unlogged.
     pub async fn commit(mut self) -> Result<(), CommandError> {
         let now = total_changes(&mut self.tx).await?;
-        let logged = now - self.baseline > self.unlogged;
-        if logged && self.db.quiet {
+        let changed = now - self.baseline;
+        // A table made or dropped is no counted change, so a quiet write
+        // takes no connection either.
+        if self.db.quiet && (self.conned || changed != self.unlogged) {
             return Err(CommandError::Other(anyhow!(
                 "{}: an address for a key writes only unlogged tables",
                 self.command
             )));
         }
-        if logged && self.events == 0 {
+        if changed > self.unlogged && self.events == 0 {
             return Err(CommandError::Other(anyhow!(
                 "{}: the transaction changed rows but logged no event; call Tx::audit (K1)",
                 self.command

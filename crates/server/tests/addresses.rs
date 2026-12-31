@@ -1633,6 +1633,10 @@ async fn kept(mut tx: Tx, also: &str) -> Result<bool, CommandError> {
     if also == "table" {
         tx.add_row(&seen(), "x", &[]).await?;
     }
+    if also == "conn" {
+        let made = sqlx::query("CREATE TABLE scribe_extra (n INTEGER)");
+        made.execute(tx.conn()).await.map_err(anyhow::Error::from)?;
+    }
     if also.ends_with("audit") || also == "table" {
         let a = Audit {
             entity_type: "scribe",
@@ -1662,7 +1666,8 @@ impl Address for Scribe {
         _now: chrono::DateTime<chrono::Utc>,
         token: &str,
     ) -> Result<Option<KeyHolder>, CommandError> {
-        if kept(db.write("scribe.key").await?, "record").await? {
+        // A copy of the handle is held to the same.
+        if kept(db.clone().write("scribe.key").await?, "record").await? {
             return Ok(None);
         }
         Ok(Some(KeyHolder {
@@ -1678,7 +1683,7 @@ impl Address for Scribe {
     }
     async fn answer(&self, req: karb_core::sdk::Request) -> Result<Answer, Refuse> {
         let mut wrote = Map::new();
-        for also in ["quiet", "record", "record-audit", "table"] {
+        for also in ["quiet", "record", "record-audit", "audit", "table", "conn"] {
             let done = match req.write("scribe.note").await {
                 Ok(tx) => json!(kept(tx, also).await?),
                 Err(_) => json!("no door"),
@@ -1743,10 +1748,11 @@ async fn a_keys_address_writes_quiet_notes_only_and_no_module_is_told_a_session(
         assert_eq!(status, StatusCode::OK, "{path}: {body}");
         serde_json::from_str::<Value>(&body).unwrap()
     };
-    let none = json!({"quiet": "no door", "record": "no door",
-        "record-audit": "no door", "table": "no door"});
+    let none = json!({"quiet": "no door", "record": "no door", "record-audit": "no door",
+        "audit": "no door", "table": "no door", "conn": "no door"});
     let got = ask(Method::POST, "/v1/scribe/post").await;
-    let only = json!({"quiet": true, "record": false, "record-audit": false, "table": false});
+    let only = json!({"quiet": true, "record": false, "record-audit": false,
+        "audit": false, "table": false, "conn": false});
     let told = |wrote, authorization| {
         json!({"wrote": wrote, "cookie": false,
             "authorization": authorization, "other": true})
@@ -1763,5 +1769,12 @@ async fn a_keys_address_writes_quiet_notes_only_and_no_module_is_told_a_session(
     let rows = "SELECT (SELECT COUNT(*) FROM scribe_note), (SELECT COUNT(*) FROM scribe_seen), \
                 (SELECT COUNT(*) FROM scribe_scribe_thing)";
     let rows: (i64, i64, i64) = sqlx::query_as(rows).fetch_one(&t.state.pool).await.unwrap();
+    // A refused write keeps nothing, its own note with it.
     assert_eq!(rows, (1, 0, 0));
+    let made = "SELECT COUNT(*) FROM sqlite_master WHERE name = 'scribe_extra'";
+    let made: i64 = sqlx::query_scalar(made)
+        .fetch_one(&t.state.pool)
+        .await
+        .unwrap();
+    assert_eq!(made, 0);
 }
