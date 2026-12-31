@@ -1201,7 +1201,7 @@ fn own_text(body: &str) -> String {
 fn member_wording() -> Vec<(String, &'static str, &'static str, &'static str)> {
     use karb_core::text::Lang;
     use karb_server::wording::t;
-    let keys: Vec<String> = include_str!("../src/wording.rs")
+    let keys: Vec<String> = include_str!("../../words/src/wording.rs")
         .lines()
         .filter_map(|l| l.trim_start().strip_prefix("\"member_"))
         .filter_map(|l| l.split_once("\" =>"))

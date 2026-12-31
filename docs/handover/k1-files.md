@@ -27,6 +27,12 @@ In pairs: the row 3,282 -> 1,886 lines, 27 -> 12 doors, 26 calls; the kernel 42,
 
 **Checked** (debug, `1e7e7560c` and this commit): `karb-files` 12, `s3` and `disk` 10, server `storage_api`, `studio_api`, `chat_documents`, `end_users`, `agent_api`, `restore_proof`, `pack_demo`, `boundary_ratchet` 133, core guards; clippy on the whole workspace. Not run: the 22 parts, a release build.
 
-**For the join with Packs:** `crates/packs` names `karb_core::storage::{Storage, Kind, SITE_SUBJECT}`; they are `karb_files::` now.
+**The three pieces lie on each other,** each with `train/2` `55924c08f` inside:
+
+| Place | Branch | Holds |
+|---|---|---|
+| 1 | `claude/files-step-packs` `7ccaedb03` | the row Packs |
+| 2 | `claude/files-step-store` `ae3c03abe` | 1, the disk and the pictures |
+| 3 | `claude/files-step-files` (this) | 2, the files service; `karb-packs` takes `Storage` from `karb-files` |
 
 **Still in this row:** `server/storage.rs` and `server/api/storage.rs`, the addresses. They wait for the doors: an answer that names a stored file, a limit from the config, the customer beside a person, a stalled body cut off.

@@ -1,6 +1,6 @@
 {
   "L1": {
-    "crates/server/src/home_links.rs": 2
+    "crates/packs/src/home_links.rs": 2
   },
   "L2": {
     "crates/modules/appointments/Cargo.toml -> karb-module-crm": 1,
@@ -11,7 +11,6 @@
   },
   "L3": {
     "crates/modules/appointments/src/approve.rs": 1,
-    "crates/modules/appointments/src/block.rs": 1,
     "crates/modules/appointments/src/browse.rs": 5,
     "crates/modules/appointments/src/cancel.rs": 2,
     "crates/modules/appointments/src/confirm.rs": 4,
@@ -24,8 +23,6 @@
     "crates/modules/appointments/src/readiness.rs": 5,
     "crates/modules/appointments/src/release.rs": 1,
     "crates/modules/appointments/src/schedule.rs": 4,
-    "crates/modules/appointments/src/staff.rs": 5,
-    "crates/modules/appointments/src/tracking.rs": 1,
     "crates/modules/appointments/src/upcoming.rs": 5,
     "crates/modules/channels/src/guard.rs": 3,
     "crates/modules/channels/src/send.rs": 2,
@@ -47,14 +44,13 @@
     "crates/modules/crm/src/history.rs": 7,
     "crates/modules/crm/src/inbox.rs": 2,
     "crates/modules/crm/src/lib.rs": 2,
-    "crates/modules/crm/src/notice.rs": 14,
-    "crates/modules/crm/src/nudge.rs": 11,
+    "crates/modules/crm/src/notice.rs": 11,
+    "crates/modules/crm/src/nudge.rs": 8,
     "crates/modules/crm/src/offer.rs": 20,
     "crates/modules/crm/src/outreach.rs": 9,
     "crates/modules/crm/src/payments.rs": 6,
-    "crates/modules/crm/src/prospect.rs": 5,
+    "crates/modules/crm/src/prospect.rs": 1,
     "crates/modules/crm/src/pulse.rs": 9,
-    "crates/modules/crm/src/referral.rs": 1,
     "crates/modules/crm/src/said_no.rs": 2,
     "crates/modules/fleet/src/demo.rs": 10,
     "crates/modules/fleet/src/lib.rs": 2,
@@ -91,8 +87,8 @@
     "crates/server/src/booking.rs": 1,
     "crates/server/src/booking_facts.rs": 4,
     "crates/server/src/fleet/demos.rs": 2,
+    "crates/packs/src/pack.rs": 1,
     "crates/server/src/lib.rs": 1,
-    "crates/server/src/pack.rs": 1,
     "crates/server/src/proactive.rs": 6,
     "crates/server/src/readiness.rs": 1,
     "crates/server/src/status.rs": 1,
@@ -103,7 +99,7 @@
     "crates/server/src/proactive.rs": 2
   },
   "_notes": {
-    "crates/server/src/home_links.rs": "L1, kept on purpose: this read stays in the server, from the tables themselves, so a build without the shop still knows which product addresses another build left unpublished. A module function cannot answer it, the module is not linked in that build.",
+    "crates/packs/src/home_links.rs": "L1, kept on purpose: this read stays with the packs, from the tables themselves, so a build without the shop still knows which product addresses another build left unpublished. A module function cannot answer it, the module is not linked in that build.",
     "crates/core/src/module_db.rs": "L6, a read: `Read::begin` is the read snapshot of a module's `db.read()`; it never commits, so it is not a write beside the queue.",
     "crates/server/src/proactive.rs": "L5, kept on purpose: `proactive_case` is the proactive agent's own mark of one card per case (rule, subject, hash of the number, day); its table is created in this file and no module and no command owns it. Bookkeeping by design. This file is not freed from the count: the next write of an agent would appear here.",
     "crates/server/src/brief.rs": "L5, kept on purpose: the owner's daily brief takes back its own old messages from the outbox (a waiting one is deleted, a failed one loses its text). The outbox is the kernel's table; one user is not enough for a core function. Nothing in crates/core.",

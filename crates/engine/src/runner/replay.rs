@@ -6,8 +6,8 @@ use crate::journal::{StepKind, StepRecord, StepStatus};
 use crate::policy::GateDecision;
 use crate::run::RunStatus;
 use anyhow::Context as _;
-use karb_core::agent::tools::{command_name, tool_name};
 use karb_core::capability::{AiUsage, Message, ToolCall};
+use karb_core::command_tools::{command_name, tool_name};
 use serde_json::{Value, json};
 use std::collections::VecDeque;
 

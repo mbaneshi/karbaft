@@ -385,6 +385,7 @@ impl ModuleRegistry {
                 sources: Vec::new(),
                 named_reads: Vec::new(),
                 once: Vec::new(),
+                limits: Arc::default(),
             };
             module.register(&mut builder);
             check_pages(&builder, &mut claimed)?;
@@ -696,6 +697,11 @@ impl ModuleRegistry {
             .ok_or(CommandError::ModuleUnknown)
     }
 
+    /// The dashboard reads the modules declared.
+    pub fn screen_reads(&self) -> &crate::named_read::Reads {
+        &self.inner.reads
+    }
+
     pub fn is_enabled(&self, id: &str) -> bool {
         on(&self.inner.cache, id)
     }
@@ -858,7 +864,8 @@ impl ModuleRegistry {
             .flat_map(|m| m.entities.iter().map(|d| format!("{}:read", d.type_)))
             .collect();
         let exists = |right: &str| commands.asks(right) || records.iter().any(|r| r == right);
-        self.inner.owner.check_rights(exists)
+        let checked = self.inner.reads.checked(exists)?;
+        self.inner.owner.check_rights(checked)
     }
 
     /// Every module's counts of waiting work, `(module id, counts)`, in module

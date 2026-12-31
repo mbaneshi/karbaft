@@ -462,3 +462,23 @@ async fn a_reader_lacks_what_its_one_source_lacks_and_two_stop_the_start() {
         );
     }
 }
+
+fn with_screen(right: &'static str) -> NamedRead {
+    NamedRead::new("people.by_screen")
+        .value("first")
+        .gives(&["name"])
+        .screen("p", right)
+        .load(|read, asked| Box::pin(by_name(read, asked)))
+}
+
+#[tokio::test]
+async fn a_screen_read_with_a_made_up_right_stops_the_start() {
+    let typo = || with_screen("persn:read");
+    let s = site(vec![Box::new(People(typo))]).await.unwrap();
+    let checked = s.modules.check_waiting_rights(&s.commands);
+    let e = format!("{:#}", checked.expect_err("the start must stop"));
+    assert!(
+        e.contains("people.by_screen") && e.contains("persn:read"),
+        "{e}"
+    );
+}
