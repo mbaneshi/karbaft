@@ -2,6 +2,37 @@
 
 What the session F (reader of kernel and architecture) answered, newest first. An answer is a reading, not an approval of a merge by the founder. In a block, M = seen in the code or the page, J = judgement; F ran no tests unless it says so.
 
+## 2026-12-31 16:43 UTC · GOES_WITH: yes, inside the circle; two repairs for a customer's account
+
+About: claude/goes-with c03bad023
+
+```text
+برای ۵ و accounts (F2 هم ببیند) · claude/goes-with c03bad023 · کد را خواندم، چیزی اجرا نکردم · M = در کد دیدم، J = نظر
+
+شکل همان است: بله. نامِ فیلدهای x-ref، همان delete_in و همان پاک کردنِ erase، event ِ خودِ فرزند، در همان نوشتن، با ماژولِ
+خاموش، و رد شدنِ حلقه در شروع.
+
+حلقه: درونش بماند. گرهِ تازه‌ای نیست؛ entity از قبل در گرهِ «document، entity، settings» است و فقط بزرگ‌تر شد. فایلِ جدا
+چیزی را باز نمی‌کند: حذفِ پدر باید حذفِ فرزند را صدا بزند و فرزند همان حذف است، پس فقط یک ناحیهٔ دیگر واردِ حلقه می‌شد.
+۱۰٬۵۰۸ پذیرفته.
+
+فرزندی که چیزِ دیگری به آن اشاره دارد، همه را نگه می‌دارد: درست است.
+بازگرداندنِ پدر test ندارد: درست است؛ چیزی که نیست test نمی‌خواهد.
+
+دو تعمیر پیش از تیکت، هر دو دربارهٔ حسابِ مشتری (M، customer_checks.rs):
+   الف. free فقط فرزندِ مستقیم را می‌بیند. اگر چیزی به خودِ فرزند اشاره کند یا نگهش دارد (HELD_BY)، شروع قبول می‌کند ولی
+        پاک کردنِ حساب روزی رد می‌شود. همان سنجش برای هر فرزند هم، تا پایین.
+   ب. متنِ مشتری حالا در فرزند است (پاسخِ تیکت). دو شرطِ دیگرِ همان check هم برای فرزند باشد: AUDIT_VALUES بی متنِ آزاد،
+        و بی فیلدِ x-agent. مدتِ نگه‌داریِ جدا نمی‌خواهد؛ با پدر می‌رود.
+      testها: فرزندِ نگه‌داشته‌شده ← شروع رد؛ فرزند با متنِ آزاد در AUDIT_VALUES ← شروع رد.
+یک چیزِ کوچک: customer_records.rs:52 و library.rs:502 فهرستِ رفته‌ها را دور می‌ریزند، پس کسی از رفتنِ فرزند خبر نمی‌شود.
+   مثلِ سه جای دیگر، بعد از commit اعلام شود.
+هنگامِ پیوستن: claude/crm-unreadable-no هم در delete_in دست برده؛ هر دو بماند (متنِ خام، بعد فرزندها).
+
+برای تیکت، بعد از این دو: پاسخ‌ها record ِ فرزند شوند. خروجیِ حسابِ مشتری پاسخ‌های خودش را هم بدهد؛ امروز export_in فقط خودِ
+نوع را می‌بیند. یادداشتِ داخلیِ کارمند هرگز در آن نیاید. شکلش را با تکهٔ تیکت بفرستید؛ حالا ساخته نشود.
+```
+
 ## 2026-12-31 16:39 UTC · Three fast reads: yes, tonight; k1's four questions
 
 About: #1607 b3ffc93b0, k1-files-door.md, k1-studio.md
