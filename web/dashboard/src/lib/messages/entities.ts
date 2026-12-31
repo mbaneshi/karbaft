@@ -26,7 +26,7 @@ export const ENTITIES = bilingual({
 	discard: 'بستن بدون ذخیره',
 	search: 'جست‌وجو',
 	searchIn: (plural: string) => `جست‌وجو در ${plural}`,
-	searchHint: 'در همهٔ متن‌ها. «/» برای جست‌وجو، «N» برای مورد تازه.',
+	searchHint: 'فقط در نام‌ها می‌گردد. «/» برای جست‌وجو، «N» برای مورد تازه.',
 	create: (label: string) => `${linked(label)} تازه`,
 	newTitle: (label: string) => `${linked(label)} تازه`,
 	intro: (plural: string) => `همهٔ ${plural} این سایت.`,

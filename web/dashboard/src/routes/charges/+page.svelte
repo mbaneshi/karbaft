@@ -53,7 +53,8 @@
 		void start();
 	});
 
-	async function load() {
+	/** `quiet`: it is only read again, and what stands stays if that fails. */
+	async function load(quiet = false) {
 		if (!building) return;
 		const mine = ++seq;
 		try {
@@ -65,7 +66,7 @@
 			view = got;
 			ending = soon.leases;
 		} catch (e) {
-			if (mine === seq) failure = message(e);
+			if (mine === seq && !quiet) failure = message(e);
 		}
 	}
 	$effect(() => {
@@ -167,8 +168,8 @@
 			{/if}
 		{/snippet}
 	</Tabs>
-	<PayDialog bind:target={paying} done={load} />
-	<MonthDialog bind:open={posting} {building} {month} done={load} />
+	<PayDialog bind:target={paying} done={() => void load()} reread={() => void load(true)} />
+	<MonthDialog bind:open={posting} {building} {month} done={() => void load()} reread={() => void load(true)} />
 	<Dialog bind:open={reminding} title={CHARGES.remindTitle(faDigits(who?.unit_label ?? ''))} description={CHARGES.remindText(money(who?.owed_rial ?? 0))}>
 		{#if note}<p role="status">{note}</p>{/if}
 		{#snippet actions()}

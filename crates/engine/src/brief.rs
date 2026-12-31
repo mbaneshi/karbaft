@@ -295,8 +295,6 @@ impl InboxSource for HeldDuringBrief {
     }
 }
 
-/// Drops the briefs of earlier days that never left: a waiting one is
-/// removed, and a failed one loses its text so it cannot be retried.
 /// `outbox.send` as this server runs it: the kernel's delivery pass, after
 /// the briefs that are past their day are dropped, so a repaired provider
 /// never flushes old ones.

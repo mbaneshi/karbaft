@@ -2,6 +2,11 @@
 //! documented enum variant turns the schema into `oneOf`, and the list of
 //! choices silently disappears: every labelled field must keep its `enum`.
 //!
+//! One field has none to keep: a yes/no, whose own `type` is `boolean` (or
+//! that with `null`), names its two answers, yes first. The founder said yes to
+//! this on 2026-12-31, 14:28 Tehran (relayed by session 5): without it
+//! `published` and `active` could not be said in their own words.
+//!
 //! It also keeps the sales desk's test fed with the deal's real schema:
 //! `KARB_UPDATE_MAP=1 cargo test -p karb-modules --test enum_labels`.
 #![cfg(all(feature = "leads", feature = "appointments", feature = "shop"))]
@@ -10,17 +15,31 @@ use karb_core::sdk::Value;
 use karb_core::sdk::testkit::TestSite;
 use std::path::Path;
 
+/// Its own `type` says it: one reached through `oneOf`, or with no type, is not
+/// taken for a yes/no.
+fn yes_no(v: &Value) -> bool {
+    let of = |t: &Value| t.as_str().is_some_and(|t| t == "boolean" || t == "null");
+    match v.get("type") {
+        Some(Value::Array(t)) => t.iter().all(of) && t.iter().any(|t| t == "boolean"),
+        Some(t) => t == "boolean",
+        None => false,
+    }
+}
+
 fn check(at: &str, v: &Value, checked: &mut usize) {
     if let Some(labels) = v.get("x-labels").and_then(Value::as_array) {
         // A field that may be left empty also lists `null`.
-        let values = v
-            .get("enum")
-            .and_then(Value::as_array)
-            .map(|e| e.iter().filter(|v| !v.is_null()).count());
+        let values = if yes_no(v) {
+            Some(2)
+        } else {
+            v.get("enum")
+                .and_then(Value::as_array)
+                .map(|e| e.iter().filter(|v| !v.is_null()).count())
+        };
         assert_eq!(
             values,
             Some(labels.len()),
-            "{at}: x-labels without a matching enum: {v}"
+            "{at}: x-labels without a matching enum, or a yes/no without two: {v}"
         );
         *checked += 1;
     }

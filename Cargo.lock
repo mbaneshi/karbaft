@@ -1884,6 +1884,8 @@ dependencies = [
  "karb-look",
  "karb-media",
  "karb-module-blocks",
+ "karb-pages",
+ "karb-public",
  "karb-theme",
  "karb-tree",
  "rand",
@@ -1952,6 +1954,7 @@ dependencies = [
  "karb-docs",
  "karb-files",
  "karb-module-blocks",
+ "karb-pages",
  "karb-theme",
  "karb-words",
  "schemars",
@@ -2234,6 +2237,7 @@ dependencies = [
  "serde",
  "serde_json",
  "tokio",
+ "tracing",
 ]
 
 [[package]]
@@ -2336,6 +2340,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "karb-notices"
+version = "0.1.0"
+dependencies = [
+ "karb-core",
+]
+
+[[package]]
 name = "karb-packs"
 version = "0.1.0"
 dependencies = [
@@ -2343,6 +2354,7 @@ dependencies = [
  "chrono",
  "karb-core",
  "karb-files",
+ "karb-pages",
  "karb-words",
  "schemars",
  "serde",
@@ -2350,6 +2362,18 @@ dependencies = [
  "sha2 0.11.3",
  "sqlx",
  "url",
+]
+
+[[package]]
+name = "karb-pages"
+version = "0.1.0"
+dependencies = [
+ "karb-core",
+ "karb-theme",
+ "schemars",
+ "serde",
+ "serde_json",
+ "tracing",
 ]
 
 [[package]]
@@ -2541,7 +2565,9 @@ dependencies = [
  "chrono",
  "chrono-tz",
  "karb-core",
+ "karb-theme",
  "serde_json",
+ "tracing",
  "url",
 ]
 
@@ -2579,7 +2605,9 @@ dependencies = [
  "karb-module-shop",
  "karb-module-studio",
  "karb-modules",
+ "karb-notices",
  "karb-packs",
+ "karb-pages",
  "karb-provider-bale",
  "karb-provider-disk",
  "karb-provider-fleet-http",
@@ -2627,6 +2655,7 @@ dependencies = [
  "schemars",
  "serde",
  "serde_json",
+ "tracing",
 ]
 
 [[package]]
