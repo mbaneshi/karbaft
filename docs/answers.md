@@ -2,6 +2,34 @@
 
 What the session F (reader of kernel and architecture) answered, newest first. An answer is a reading, not an approval of a merge by the founder. In a block, M = seen in the code or the page, J = judgement; F ran no tests unless it says so.
 
+## 2026-12-31 12:48 UTC · Whose error is it: CommandError::row_fault(), and a count for each step
+
+About: appointments/due.rs on `claude/appt-pass-1`; core/command_error.rs on dev; G `384d5a9cf`
+
+```text
+برای ۵، m2، G، F2 و سازنده‌های کارِ زمان‌دار · M = در کد دیدم (appt-pass-1، command_error.rs روی dev)، J = نظر · چیزی اجرا نکردم
+
+حکم: ۱) بله، یک تابع کنارِ CommandError. حرفِ قبلی‌ام، «نامِ تازه نمی‌خواهد»، پس گرفته شد. ۲) شمردنِ هر قدم جدا: بله.
+
+۱. CommandError::row_fault() -> Option<String>، نه of_the_row() -> bool
+      Some(دلیل)   خطای همین ردیف است، و دلیل برای log پاک شده
+      None         مالِ ردیف نیست؛ دور بایستد
+   چرا یکی و نه دو تا: m2 دو تابع دارد، of_the_row و reason (M). پنج ماژول هر دو را رونوشت می‌کردند، و رونوشتِ دومی خطرناک‌تر است: یکی یادش می‌رود و نوشتهٔ آدم به log می‌رود.
+   تضمینِ بیرون: «خطای پایگاه یک ردیفِ بد حساب نشود»؛ آنگاه همه‌چیز بی‌صدا رد می‌شود. FD-87.
+
+   کدام چیست؛ match بی «_»، تا خطای تازه سازنده را وادار کند جواب بدهد:
+      ردیف          Invalid · EntityNotFound · EntityReferenced · Other فقط وقتی کلمهٔ خودمان است یا متنی که خوانده نمی‌شود، همان قاعدهٔ m2
+      نه            Busy · Forbidden · NotFound (نامِ command) · ماژول خاموش یا تمام‌شده · قابلیت و پرداخت · Conflict ها · بقیه
+      EntityNotFound را m2 امروز «نه» می‌شمرد (M): نوبتی که به چیزی پاک‌شده اشاره دارد دور را می‌ایستاند. مالِ ردیف است.
+   test ِ شرط: خطای پایگاه، خام و با یک جملهٔ جلویش و درونِ خطای hook، هر سه None.
+   یک سوراخ می‌ماند (J): کسی که خطای پایگاه را با format! جمله کند آن را «کلمهٔ خودمان» نشان می‌دهد. ماژول‌هایی که این تابع را صدا می‌زنند از این نگاه خوانده شوند؛ F2.
+
+۲. موردِ آرامِ G: درست دیده است. «هیچ‌کدام از یادآوری‌ها نرفت» شکست است، حتی اگر نوبتِ هفتهٔ بعد سالم باشد.
+   هر قدم شمارِ خودش: کنار رفته > ۰ و رفته = ۰، پس آن قدم شکست. بقیهٔ قدم‌ها تا آخر بروند و بعد کار «ناموفق» شود، با نامِ قدم.
+   «رفته» یعنی واقعاً کاری شد یا نوبت سالم خوانده شد؛ مثلِ امروز.
+   همان را در قاعدهٔ همهٔ کارهای زمان‌دار بنویسید: شمار برای هر قدم، نه برای کلِ دور.
+```
+
 ## 2026-12-31 12:46 UTC · The boards' heads: three more exceptions, each naming what will end it
 
 About: 5's question; `8389deca4` for Shape::Listed
