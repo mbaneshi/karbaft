@@ -21,6 +21,8 @@ pub struct Site {
     pub messages: bool,
     /// The name the owner wrote; `None` until one is written.
     pub name: Option<String>,
+    /// The id of the picture that is the site's logo; `None` without one.
+    pub logo: Option<String>,
     /// The site's full address, the config's `base_url`; `None` where no
     /// server handed it over (a command line, a test).
     pub address: Option<String>,
@@ -201,7 +203,9 @@ pub(crate) async fn site_in(conn: &mut SqliteConnection) -> anyhow::Result<Site>
     let zone = row("timezone").map(|v| serde_json::from_str::<Value>(v));
     let languages = json("languages").unwrap_or_default();
     let ready = |lang: &Lang| rows.iter().any(|(g, v)| g == "ready" && v == lang.as_str());
-    let name = json("site").and_then(|v| Some(v["name"].as_str()?.trim().to_owned()));
+    let written = json("site").unwrap_or_default();
+    let name = written["name"].as_str().map(|n| n.trim().to_owned());
+    let logo = written["logo_file"].as_str().filter(|id| !id.is_empty());
     let host = match row("file") {
         Some(file) => {
             let all = HOSTS.lock().map_err(|_| anyhow!("host facts"))?;
@@ -237,6 +241,7 @@ pub(crate) async fn site_in(conn: &mut SqliteConnection) -> anyhow::Result<Site>
         lang: base.unwrap_or_default(),
         messages: row("country").is_none() || country["sms"] == true,
         name: name.filter(|n| !n.is_empty() && n != UNWRITTEN_NAME),
+        logo: logo.map(str::to_owned),
         sample: host.as_ref().is_some_and(|h| h.1),
         address: host.map(|h| h.0),
         languages: enabled.into_iter().filter(ready).collect(),

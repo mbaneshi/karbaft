@@ -201,7 +201,12 @@ fn declared() -> Vec<String> {
     let own = plans.filter_map(|l| l.split_once("=> \"/v1")?.1.split_once('"'));
     out.extend(own.map(|(path, _)| path.to_owned()));
     let notices = include_str!("../../notices/src/lib.rs").lines();
-    let own = notices.filter_map(|l| l.trim().strip_prefix("\"/v1")?.strip_suffix('"'));
+    // The studio's export is no read, and has its row in no table here.
+    let studio = include_str!("../../modules/studio/src/addresses.rs").lines();
+    let studio = studio.filter(|l| !l.contains("/export\""));
+    let own = notices
+        .chain(studio)
+        .filter_map(|l| l.trim().strip_prefix("\"/v1")?.strip_suffix('"'));
     out.extend(own.map(str::to_owned));
     out.sort();
     out.dedup();

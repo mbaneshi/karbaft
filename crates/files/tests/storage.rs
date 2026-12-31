@@ -787,6 +787,188 @@ async fn bad_subjects_and_cross_subject_access_are_refused() {
     );
 }
 
+/// Every file under the store's objects.
+fn objects(t: &T) -> usize {
+    fn count(dir: &std::path::Path) -> usize {
+        let entries = std::fs::read_dir(dir).into_iter().flatten().flatten();
+        entries
+            .map(|e| match e.path() {
+                p if p.is_dir() => count(&p),
+                _ => 1,
+            })
+            .sum()
+    }
+    count(&t._dir.path().join("blobs/objects"))
+}
+
+/// Starts an upload of one picture and sends its part.
+async fn picture_sent(t: &T, ctx: &Ctx) -> (String, Vec<CompletedPart>) {
+    let mut png = Vec::new();
+    image::DynamicImage::ImageRgb8(image::RgbImage::new(700, 300))
+        .write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png)
+        .unwrap();
+    let mut req = start("user-1", png.len() as u64);
+    req.content_type = "image/png".into();
+    let plan = t.s.start_upload(ctx, req).await.unwrap();
+    let url = query(&plan.parts[0].url);
+    let (k, u, n) = t.disk.verify_part(&url, Utc::now()).unwrap();
+    let etag = t.disk.write_part(&k, &u, n, &png).await.unwrap();
+    let part = CompletedPart {
+        part_number: n,
+        etag,
+    };
+    (plan.file.id, vec![part])
+}
+
+/// Polls `done` by hand until the row's first small size is written.
+async fn until_a_size_is_made<F: Future>(t: &T, id: &str, mut done: std::pin::Pin<&mut F>) {
+    let sizes = "SELECT COUNT(*) FROM storage_variant WHERE object_id = ?";
+    loop {
+        let ready =
+            std::future::poll_fn(|cx| std::task::Poll::Ready(done.as_mut().poll(cx).is_ready()));
+        assert!(!ready.await, "finished before it could be interrupted");
+        tokio::time::sleep(std::time::Duration::from_millis(1)).await;
+        let n: i64 = sqlx::query_scalar(sizes)
+            .bind(id)
+            .fetch_one(&t.pool)
+            .await
+            .unwrap();
+        if n > 0 {
+            break;
+        }
+    }
+}
+
+/// Only an open upload becomes a file: one deleted while it is finished
+/// stays deleted, with none of its bytes and no charge.
+#[tokio::test]
+async fn an_upload_deleted_while_it_is_finished_stays_deleted() {
+    let t = setup().await;
+    let ctx = human();
+    let (id, parts) = picture_sent(&t, &ctx).await;
+    let mut done = Box::pin(t.s.complete_upload(&ctx, &id, Scope::All, &parts));
+    until_a_size_is_made(&t, &id, done.as_mut()).await;
+    t.s.delete(&ctx, &id, Scope::All).await.unwrap();
+
+    assert!(matches!(done.await, Err(StorageError::NotFound)));
+    let state: String = sqlx::query_scalar("SELECT state FROM storage_object")
+        .fetch_one(&t.pool)
+        .await
+        .unwrap();
+    assert_eq!(state, "deleted");
+    assert_eq!(objects(&t), 0);
+    for (what, none) in [
+        ("event_log WHERE event = 'storage.uploaded'", 0),
+        ("storage_variant", 0),
+        ("wallet_hold WHERE state != 'released'", 0),
+    ] {
+        let n: i64 =
+            sqlx::query_scalar(sqlx::AssertSqlSafe(format!("SELECT COUNT(*) FROM {what}")))
+                .fetch_one(&t.pool)
+                .await
+                .unwrap();
+        assert_eq!(n, none, "{what}");
+    }
+}
+
+/// A small picture whose arrival can't be written down leaves none of the
+/// sizes made of it.
+#[tokio::test]
+async fn a_small_picture_that_is_taken_back_leaves_no_size_of_it() {
+    let t = setup().await;
+    sqlx::query(
+        "CREATE TRIGGER no_upload BEFORE INSERT ON event_log
+         WHEN NEW.event = 'storage.uploaded' BEGIN SELECT RAISE(ABORT, 'made up'); END",
+    )
+    .execute(&t.pool)
+    .await
+    .unwrap();
+    let mut png = Vec::new();
+    image::DynamicImage::ImageRgb8(image::RgbImage::new(700, 300))
+        .write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png)
+        .unwrap();
+    let ctx = human();
+    let put =
+        t.s.put_small(&ctx, "s", Kind::Media, "a.png", "image/png", png);
+    assert!(put.await.is_err());
+    assert_eq!(objects(&t), 0);
+    let sizes: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM storage_variant")
+        .fetch_one(&t.pool)
+        .await
+        .unwrap();
+    assert_eq!(sizes, 0);
+}
+
+/// A second finish that is refused, for its size or its picture, leaves the
+/// file the first one finished.
+#[tokio::test]
+async fn a_refused_second_finish_leaves_the_finished_file() {
+    for (kind, declared) in [(Kind::Media, 100), (Kind::File, 10)] {
+        let t = setup().await;
+        let ctx = human();
+        let mut req = start("user-1", declared);
+        (req.kind, req.content_type) = (kind, "image/png".into());
+        let plan = t.s.start_upload(&ctx, req).await.unwrap();
+        let url = query(&plan.parts[0].url);
+        let (k, u, n) = t.disk.verify_part(&url, Utc::now()).unwrap();
+        let etag = t.disk.write_part(&k, &u, n, &[7; 100]).await.unwrap();
+        let part = CompletedPart {
+            part_number: n,
+            etag,
+        };
+        let id = plan.file.id;
+        let parts = [part];
+        let mut done = Box::pin(t.s.complete_upload(&ctx, &id, Scope::All, &parts));
+        while objects(&t) == 0 {
+            let ready = std::future::poll_fn(|cx| {
+                std::task::Poll::Ready(done.as_mut().poll(cx).is_ready())
+            });
+            assert!(!ready.await, "finished before it could be interrupted");
+            tokio::time::sleep(std::time::Duration::from_millis(1)).await;
+        }
+        sqlx::query("UPDATE storage_object SET state = 'ready', size_bytes = 100")
+            .execute(&t.pool)
+            .await
+            .unwrap();
+
+        assert_eq!(done.await.unwrap().state, "ready");
+        assert_eq!(objects(&t), 1);
+        let rejected = "SELECT COUNT(*) FROM event_log WHERE event = 'storage.rejected'";
+        let n: i64 = sqlx::query_scalar(rejected)
+            .fetch_one(&t.pool)
+            .await
+            .unwrap();
+        assert_eq!(n, 0);
+    }
+}
+
+/// Finished by two at once: one file, one event, one charge, and both are
+/// told of it.
+#[tokio::test]
+async fn an_upload_finished_twice_at_once_is_counted_once() {
+    let t = setup().await;
+    let ctx = human();
+    let (id, parts) = picture_sent(&t, &ctx).await;
+    let mut done = Box::pin(t.s.complete_upload(&ctx, &id, Scope::All, &parts));
+    until_a_size_is_made(&t, &id, done.as_mut()).await;
+    // The other one has been here meanwhile.
+    sqlx::query("UPDATE storage_object SET state = 'ready', size_bytes = 5, upload_id = NULL")
+        .execute(&t.pool)
+        .await
+        .unwrap();
+
+    let f = done.await.unwrap();
+    assert_eq!((f.state.as_str(), f.size_bytes), ("ready", Some(5)));
+    assert!(objects(&t) > 1);
+    let counted = "SELECT (SELECT COUNT(*) FROM event_log WHERE event = 'storage.uploaded')
+                        + (SELECT COUNT(*) FROM wallet_hold WHERE state = 'captured')";
+    let n: i64 = sqlx::query_scalar(counted)
+        .fetch_one(&t.pool)
+        .await
+        .unwrap();
+    assert_eq!(n, 0);
+}
+
 /// A process that dies while the bytes are being written leaves a row with
 /// no upload id beside a whole object: aborting it takes both.
 #[tokio::test]
@@ -817,4 +999,29 @@ async fn aborting_an_interrupted_small_upload_removes_its_bytes() {
     drop(put);
     t.s.delete(&ctx, &id, Scope::All).await.unwrap();
     assert!(!path.exists());
+}
+
+/// A file whose arrival can't be written down is taken back: no half-made row
+/// holds the room it asked for until the sweep.
+#[tokio::test]
+async fn a_small_file_that_cannot_be_logged_is_taken_back() {
+    let t = setup().await;
+    sqlx::query(
+        "CREATE TRIGGER no_upload BEFORE INSERT ON event_log
+         WHEN NEW.event = 'storage.uploaded' BEGIN SELECT RAISE(ABORT, 'made up'); END",
+    )
+    .execute(&t.pool)
+    .await
+    .unwrap();
+    let ctx = human();
+    let put =
+        t.s.put_small(&ctx, "s", Kind::File, "a.txt", "text/plain", vec![1; 1000]);
+    assert!(put.await.is_err());
+    let states: Vec<String> = sqlx::query_scalar("SELECT state FROM storage_object")
+        .fetch_all(&t.pool)
+        .await
+        .unwrap();
+    assert_eq!(states, ["deleted"]);
+    let quota = t.s.quota("s", ctx.clock.now()).await.unwrap();
+    assert_eq!((quota.used_bytes, quota.reserved_bytes), (0, 0));
 }

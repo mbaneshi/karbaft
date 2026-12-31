@@ -3308,3 +3308,69 @@ async fn a_link_with_a_tag_twice_still_opens() {
         assert_eq!(status, expected, "{uri}: {body}");
     }
 }
+
+/// A picture with a tag, of the kind its address names.
+struct Shows;
+
+#[async_trait]
+impl Address for Shows {
+    fn path(&self) -> &'static str {
+        "/v1/shows/{as}"
+    }
+    fn who(&self) -> Who {
+        Who::Person(&["shows:see"])
+    }
+    async fn answer(&self, req: karb_core::sdk::Request) -> Result<Answer, Refuse> {
+        let tag = "r1-abc".to_owned();
+        if req.holds(&tag) {
+            return Ok(Answer::Held(tag));
+        }
+        Ok(Answer::Picture {
+            content_type: match req.param("as") {
+                "png" => "image/png",
+                _ => "image/svg+xml",
+            },
+            bytes: b"made up".to_vec(),
+            tag,
+        })
+    }
+}
+
+impl Module for Shows {
+    fn manifest(&self) -> &'static str {
+        "id = \"shows\"\nversion = \"0.1.0\"\nlabel = \"x\"\nkernel = \">=0.1\"\n"
+    }
+    fn register(&self, m: &mut ModuleBuilder) {
+        m.address(Shows);
+    }
+}
+
+/// The browser keeps a picture and asks again each time; nobody on the way
+/// keeps it, and a kind that can run is never sent.
+#[tokio::test]
+async fn a_picture_is_kept_by_its_browser_and_asked_for_again() {
+    let t = with(Shows).await;
+    let cookie = signed_in(&t, "admin").await;
+    let see = async |uri: &str, held: &str| {
+        let req = Request::get(uri)
+            .header(header::COOKIE, &cookie)
+            .header(header::IF_NONE_MATCH, held);
+        send(&t, req.body(Body::empty()).unwrap()).await
+    };
+    for (held, status, body) in [
+        ("\"other\"", StatusCode::OK, "made up"),
+        ("r1-abc", StatusCode::OK, "made up"),
+        ("\"other\", \"r1-abc\"", StatusCode::NOT_MODIFIED, ""),
+    ] {
+        let (got, headers, sent) = see("/v1/shows/png", held).await;
+        assert_eq!((got, sent.as_str()), (status, body), "{held}");
+        assert_eq!(headers[header::ETAG], "\"r1-abc\"");
+        assert_eq!(headers[header::CACHE_CONTROL], "private, no-cache");
+        assert_eq!(headers[header::X_CONTENT_TYPE_OPTIONS], "nosniff");
+    }
+    let (status, _, sent) = see("/v1/shows/svg", "").await;
+    assert_eq!(status, StatusCode::INTERNAL_SERVER_ERROR);
+    assert!(!sent.contains("made up"));
+    let (status, _, _) = call(&t, Method::GET, "/v1/shows/png", "").await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+}
