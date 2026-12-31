@@ -9,8 +9,8 @@ export interface Action {
 	href: string;
 	may?: string;
 	icon?: string;
-	/** A head's quiet link rather than its button. */
-	look?: 'button' | 'link';
+	/** A head's button, a link in its place, or a quiet button: for a way to a neighbouring screen. */
+	look?: 'button' | 'link' | 'quiet';
 }
 
 /**

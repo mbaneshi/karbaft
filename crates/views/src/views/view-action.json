@@ -39,12 +39,14 @@
         "enum": [
           "plus",
           "pencil",
-          "chevron-end"
+          "chevron-end",
+          "phone"
         ],
         "x-labels": [
           "افزودن",
           "ویرایش",
-          "باز کردن"
+          "باز کردن",
+          "تلفن"
         ]
       },
       "look": {
@@ -52,11 +54,13 @@
         "x-label": "شکل",
         "enum": [
           "button",
-          "link"
+          "link",
+          "quiet"
         ],
         "x-labels": [
           "دکمه",
-          "پیوند"
+          "پیوند",
+          "آرام"
         ]
       }
     }

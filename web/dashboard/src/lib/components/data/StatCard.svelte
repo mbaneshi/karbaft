@@ -24,7 +24,8 @@
 		ends
 	}: {
 		label: string;
-		value: number;
+		/** `null`: a number nobody could count, said so and never shown as zero. */
+		value: number | null;
 		previous?: number | null;
 		format?: ValueFormat;
 		better?: 'up' | 'down';
@@ -40,7 +41,7 @@
 	/** It has more to show than its number: then its whole row is tall. */
 	const full = $derived(compare || (!!series && series.length > 1));
 	let stripW = $state(0);
-	const t = $derived(trend(value, previous));
+	const t = $derived(trend(value ?? 0, value === null ? null : previous));
 	const moved = $derived(t.direction === 'up' || t.direction === 'down');
 	const tone = $derived(moved ? (t.direction === better ? 'success' : 'danger') : 'neutral');
 	const pct = $derived(t.ratio === null ? '' : faPercent(t.ratio));
@@ -57,7 +58,7 @@
 
 <article class={["stat", { full }]} aria-label={label}>
 	<p class="label" aria-hidden="true">{label}</p>
-	<p class="value">{formatValue(value, format)}</p>
+	<p class="value">{value === null ? KIT_DATA.unknown : formatValue(value, format)}</p>
 	{#if compare}
 	<p class="trend" data-direction={t.direction}>
 		{#if moved}

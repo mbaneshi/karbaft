@@ -28,7 +28,10 @@
         "x-label": "عنوان"
       },
       "value": {
-        "type": "number",
+        "type": [
+          "number",
+          "null"
+        ],
         "x-fact": true,
         "x-label": "مقدار"
       },
