@@ -16,6 +16,8 @@ export interface RecordRules {
 	/** Fields behind a closed «more» list, where the type has them. */
 	folded?: string[];
 	foldedLabel?: string;
+	/** Where the record's list is, when it is not one step above the record's address. */
+	list?: string;
 	/** Drawn above the form. */
 	above?: Snippet<[RecordAbove]>;
 	/** A new record was saved: true when the route says so and goes on itself. */

@@ -17,6 +17,7 @@ import type { ModuleInfo } from '$lib/types';
 import SCHEMAS from '../../../e2e/fixtures/shop.json';
 import CategoryPage from './categories/[id]/+page.svelte';
 import MethodPage from './delivery/[id]/+page.svelte';
+import ProductPage from './products/[id]/+page.svelte';
 import { ORDERS, SHOP } from './messages';
 
 const goto = vi.hoisted(() => vi.fn());
@@ -52,9 +53,21 @@ globalThis.ResizeObserver ??= class {
 
 const PAGES = [
 	{
+		type: 'shop_product' as const,
+		Page: ProductPage,
+		list: '/shop',
+		record: '/shop/products',
+		listName: SHOP.products,
+		label: 'کالا',
+		data: { name: 'قاب مشکی', slug: 'case', code: 'K-1', category: 'c1', price_rial: 1250000, in_stock: true, photos: [], description: '', attributes: [], published: false },
+		on: 'published',
+		badge: true
+	},
+	{
 		type: 'shop_category' as const,
 		Page: CategoryPage,
 		list: '/shop/categories',
+		record: '/shop/categories',
 		listName: SHOP.categories,
 		label: 'دستهٔ کالا',
 		data: { name: 'قاب گوشی', slug: 'cases', position: 0, attributes: [], published: false },
@@ -65,6 +78,7 @@ const PAGES = [
 		type: 'shop_delivery_method' as const,
 		Page: MethodPage,
 		list: '/shop/delivery',
+		record: '/shop/delivery',
 		listName: ORDERS.delivery,
 		label: 'روش ارسال',
 		data: { name: 'پیک', price_rial: 600000, position: 1, active: false },
@@ -75,7 +89,7 @@ const PAGES = [
 
 describe.each(PAGES.flatMap((p) => (['today', 'document'] as const).map((way) => ({ ...p, way }))))('$list/[id], $way', (p) => {
 	const shop = (enabled: boolean) =>
-		({ id: 'shop', enabled, entities: ['shop_product', p.type].map((type) => ({ type, label: type === p.type ? p.label : 'کالا', label_plural: type, title_field: 'name', schema: SCHEMAS[type as keyof typeof SCHEMAS] })) }) as unknown as ModuleInfo;
+		({ id: 'shop', enabled, entities: [...new Set(['shop_product', 'shop_category', p.type])].map((type) => ({ type, label: type === p.type ? p.label : 'کالا', label_plural: type, title_field: 'name', schema: SCHEMAS[type as keyof typeof SCHEMAS] })) }) as unknown as ModuleInfo;
 	const show = (id = 'r1', context?: Map<unknown, unknown>) => {
 		at.id = id;
 		return render(p.Page, { context });
@@ -90,10 +104,14 @@ describe.each(PAGES.flatMap((p) => (['today', 'document'] as const).map((way) =>
 		if (p.way === 'document') localStorage.setItem(TREE_KEY, '1');
 		session.perms = [];
 		session.currency = 'IRR';
-		at.path = `/admin${p.list}`;
+		at.path = `/admin${p.record}`;
 		vi.mocked(auth.me).mockImplementation(async () => ({ perms: session.perms }) as never);
 		vi.mocked(mods.modules).mockResolvedValue([shop(true)]);
-		vi.mocked(entities.listEntities).mockResolvedValue({ items: [], next: null });
+		// The categories a product may stand in; `n9` is the one made for who chose none.
+		vi.mocked(entities.listEntities).mockImplementation(async (type) => ({
+			items: type === 'shop_category' ? ['c1', 'n9'].map((id) => ({ id, version: 1, data: { name: id, slug: id, published: true } })) : [],
+			next: null
+		}));
 		vi.mocked(entities.getEntity).mockResolvedValue({ id: 'r1', version: 2, data: p.data });
 		vi.mocked(entities.revisions).mockResolvedValue([]);
 		vi.mocked(entities.createEntity).mockResolvedValue({ id: 'n9', version: 1 } as never);
@@ -120,6 +138,22 @@ describe.each(PAGES.flatMap((p) => (['today', 'document'] as const).map((way) =>
 		expect(goto).not.toHaveBeenCalled();
 	});
 
+	it('a product in a hidden category says so, and offers to publish the category', async () => {
+		if (p.type !== 'shop_product') return;
+		vi.mocked(entities.listEntities).mockResolvedValue({ items: [{ id: 'c1', version: 1, data: { name: 'c1', published: false } }] as never, next: null });
+		show();
+		expect(await screen.findByRole('button', { name: SHOP.seen.showCategory })).toBeInTheDocument();
+		expect(screen.getByText(SHOP.seen.category, { exact: false })).toBeInTheDocument();
+	});
+
+	it('a sold-out product a buyer sees is marked back in stock in one tap', async () => {
+		if (p.type !== 'shop_product') return;
+		vi.mocked(entities.getEntity).mockResolvedValue({ id: 'r1', version: 2, data: { ...p.data, published: true, in_stock: false } });
+		show();
+		await fireEvent.click(await screen.findByRole('button', { name: SHOP.seen.stock }));
+		await waitFor(() => expect(entities.updateEntity).toHaveBeenCalledWith(p.type, 'r1', expect.objectContaining({ in_stock: true }), 2));
+	});
+
 	it('deleting goes back to the list', async () => {
 		show();
 		await heading(p.data.name);
@@ -135,7 +169,7 @@ describe.each(PAGES.flatMap((p) => (['today', 'document'] as const).map((way) =>
 		expect(within(container).queryByText(p.label, { selector: 'header p' })).toBeNull();
 		expect(screen.queryByText(ENTITIES.draft)).toBeNull();
 		await fireEvent.click(screen.getByRole('button', { name: PATTERNS.save }));
-		await waitFor(() => expect(goto).toHaveBeenCalledWith(expect.stringMatching(new RegExp(`${p.list}/n9$`))));
+		await waitFor(() => expect(goto).toHaveBeenCalledWith(expect.stringMatching(new RegExp(`${p.record}/n9$`))));
 		if (p.type === 'shop_category') expect(entities.createEntity).toHaveBeenCalledWith(p.type, expect.objectContaining({ slug: 'c-1' }));
 	});
 
