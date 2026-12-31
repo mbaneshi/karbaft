@@ -1323,22 +1323,10 @@ impl Command for OpenDemoLink {
         let cutoff = to_db(now - chrono::Duration::minutes(OPEN_DEBOUNCE_MINUTES));
         let (id, url, recent) = {
             let mut read = self.db.read().await?;
-            // SQL, because a visitor waits: only `!= ''` makes the unique
-            // index on the tag serve, and `Find` cannot say it (`ne` is `IS
-            // NOT`). With 5,000 deals 0.04 ms, against 7 ms by `find`.
-            let found: Option<(String, String)> = sqlx::query_as(
-                "SELECT id, data FROM crm_crm_opportunity
-                 WHERE json_extract(data, '$.demo_tag') = ?
-                   AND json_extract(data, '$.demo_tag') != ''",
-            )
-            .bind(&input.tag)
-            .fetch_optional(read.conn())
-            .await
-            .map_err(anyhow::Error::from)?;
+            let found = sql::demo_link::deal_of(&mut read, &input.tag).await?;
             let Some((id, data)) = found else {
                 return Err(CommandError::EntityNotFound);
             };
-            let data: Value = serde_json::from_str(&data).map_err(anyhow::Error::from)?;
             let url = data["demo_url"].as_str().unwrap_or("");
             if !valid_demo_url(url) {
                 return Err(CommandError::EntityNotFound);
@@ -1398,8 +1386,10 @@ impl Module for Crm {
         m.entity::<prospect::SiteAudit>();
         m.setup(SETUP);
         m.setup(guard::SETUP);
+        m.setup(guard::followup_opportunity_table());
         m.setup(direct::SETUP);
         m.setup(history::SETUP);
+        m.setup(history::seen_table());
         m.setup(assess::SETUP);
         m.setup(payments::SETUP);
         offer::register(m);
@@ -1465,6 +1455,7 @@ pub use nudge::{NUDGE_TEXT, Nudge, nudge_target, unreminded_offers};
 pub use offer::{MAX_VALID_DAYS, OfferReply};
 mod prospect;
 mod said_no;
+mod sql;
 pub use channel::Channel;
 /// The outreach guard's boot SQL (tables, seal reset, monotone backfill);
 /// public so a test can run it again as a reboot would.
