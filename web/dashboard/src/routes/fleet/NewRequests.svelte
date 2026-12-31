@@ -75,7 +75,7 @@
 
 <style>
 	.requests {
-		margin-block-end: var(--space-gap-stack);
+		margin-block-end: var(--space-gap-section);
 	}
 	h2 {
 		display: flex;
@@ -88,25 +88,34 @@
 		list-style: none;
 		margin: 0;
 		padding: 0;
+		border: 1px solid var(--color-border-default);
+		border-radius: var(--radius-card);
+		background: var(--color-surface-raised);
+		overflow: hidden;
 	}
 	li {
 		display: flex;
 		flex-wrap: wrap;
 		align-items: center;
-		gap: var(--space-gap-inline);
-		border-block-end: 1px solid var(--color-border-strong);
+		gap: 0 var(--space-gap-stack);
+		padding: 0.25rem var(--space-inset-card);
+	}
+	li + li {
+		border-block-start: 1px solid var(--color-border-default);
+	}
+	li:hover {
+		background: var(--color-surface-hover);
 	}
 	li a {
 		display: inline-flex;
 		align-items: center;
 		min-block-size: var(--size-touch);
 	}
-	/* A row of its own, so a tap on the number never opens the request. */
+	/* A button of its own at the row's end, so a tap on the number never opens the request. */
 	.call {
-		flex-basis: 100%;
+		margin-inline-start: auto;
 	}
 	.demo {
-		margin-inline-start: auto;
 		font-weight: 600;
 	}
 	.sub {
@@ -115,5 +124,8 @@
 	}
 	p {
 		margin-block: var(--space-gap-inline) 0;
+	}
+	p :global(.link) {
+		text-decoration: none;
 	}
 </style>

@@ -27,6 +27,7 @@ mod reads;
 mod release;
 pub mod rows;
 mod schedule;
+mod sql;
 mod staff;
 pub mod switches;
 pub mod tracking;
@@ -107,8 +108,10 @@ impl Module for Appointments {
             lane: Lane::Default,
         });
         m.setup(occupancy::SETUP);
+        m.setup(hold::codes());
         m.setup(cancel::SETUP);
         m.setup(due::SETUP);
+        m.setup(due::alerts());
         m.setup(schedule::SETUP);
         block::register(m);
     }

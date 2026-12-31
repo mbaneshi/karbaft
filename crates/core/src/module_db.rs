@@ -14,12 +14,16 @@
 //! A command gets its `Db` once, at boot, through
 //! `ModuleBuilder::command_with(|db| MyCommand { db })`.
 
+use crate::auth::ActorKind;
 use crate::capability::Capabilities;
 use crate::clock::{Clock, is_db_time, to_db};
 use crate::command::{CommandError, ErasedCommand};
 use crate::ctx::Ctx;
+use crate::customer::Customer;
+use crate::entity::commands::keep_owner;
 use crate::entity::{EntityDef, EntityStore, ListOrder, create_in, delete_in, update_in};
 use crate::eventlog::{self, NewEvent};
+use crate::record_type::Sees;
 use crate::records::{Find, Records};
 use crate::side_table::SideTable;
 use anyhow::Context;
@@ -38,10 +42,23 @@ struct Inner {
     reads: Arc<dyn Answers>,
 }
 
+/// Whose rows `ctx`'s caller reaches, of a type with `CUSTOMER`.
+pub(crate) fn sees(ctx: &Ctx) -> Sees {
+    match ctx.actor.kind {
+        ActorKind::Human | ActorKind::System => Sees::All,
+        ActorKind::Visitor => match ctx.actor.customer() {
+            Some(id) => Sees::Own(id.to_owned()),
+            None => Sees::Nothing,
+        },
+        ActorKind::Agent => Sees::Unsaid,
+    }
+}
+
 /// One module's handle on the site database. Cheap to clone.
 #[derive(Clone)]
 pub struct Db {
     inner: Arc<Inner>,
+    sees: Sees,
 }
 
 impl Db {
@@ -54,6 +71,7 @@ impl Db {
         reads: Arc<dyn Answers>,
     ) -> Db {
         Db {
+            sees: Sees::default(),
             inner: Arc::new(Inner {
                 pool,
                 store,
@@ -62,6 +80,21 @@ impl Db {
                 caps,
                 reads,
             }),
+        }
+    }
+
+    /// This handle as `ctx`'s caller. Of a type with `CUSTOMER` a customer
+    /// then reaches their own rows, another's being not found; staff and
+    /// jobs all of them; a visitor none. Without it such a type is refused.
+    /// Its `read`, `write`, `get` and every read they make take the caller
+    /// along, a named read of another module too. `conn` does not: a module
+    /// with such a type uses none. A side table's row has no owner: get the
+    /// record through `records` first, then what stands beside it.
+    pub fn caller(&self, ctx: &Ctx) -> Db {
+        let sees = sees(ctx);
+        Db {
+            inner: self.inner.clone(),
+            sees,
         }
     }
 
@@ -97,6 +130,7 @@ impl Db {
         let mut read = Read::begin(&self.inner.pool).await?;
         let door = (self.inner.reads.clone(), self.inner.module.clone());
         read.hand = (self.inner.own.clone(), Some(door));
+        read.sees = self.sees.clone();
         Ok(read)
     }
 
@@ -112,6 +146,7 @@ impl Db {
             command: command.to_owned(),
             baseline,
             events: 0,
+            unlogged: 0,
             emitted: Vec::new(),
         })
     }
@@ -119,7 +154,16 @@ impl Db {
     /// One row of this module's entity `type_`: `{id, version, data, updated_at}`.
     pub async fn get(&self, type_: &str, id: &str) -> Result<Option<Value>, CommandError> {
         let def = self.def(type_)?;
-        Ok(self.inner.store.get(&def, id).await?)
+        let row = self.inner.store.get(&def, id).await?;
+        let Some(Customer::GoesWith { field, .. }) = def.customer else {
+            return Ok(row);
+        };
+        match &self.sees {
+            Sees::All => Ok(row),
+            Sees::Own(own) => Ok(row.filter(|r| r["data"][field] == own.as_str())),
+            Sees::Nothing => Ok(None),
+            Sees::Unsaid => Err(Sees::unsaid(type_).into()),
+        }
     }
 
     /// A page of this module's entity `type_`, newest first, optionally
@@ -132,6 +176,14 @@ impl Db {
         limit: u32,
     ) -> Result<Value, CommandError> {
         let def = self.def(type_)?;
+        // The page does not narrow: a customer asks `read().records()`.
+        if def.customer.is_some() {
+            match self.sees {
+                Sees::All => {}
+                Sees::Unsaid => return Err(Sees::unsaid(type_).into()),
+                _ => return Err(anyhow!("{type_}: a customer asks read().records()").into()),
+            }
+        }
         Ok(self
             .inner
             .store
@@ -161,7 +213,7 @@ pub(crate) trait Answers: Send + Sync {
 }
 
 /// A module's own record types, side tables, and (once built) commands with the site's clock.
-pub(crate) type Own = (Vec<Arc<EntityDef>>, Vec<&'static str>, Arc<Commanded>);
+pub(crate) type Own = (Vec<Arc<EntityDef>>, Vec<SideTable>, Arc<Commanded>);
 pub(crate) type Commanded = OnceLock<(Arc<dyn Clock>, Vec<String>)>;
 
 /// Whose read it is: what is the module's own, and whom it asks as which module
@@ -177,6 +229,7 @@ pub(crate) fn commanded(own: &Own, clock: &Arc<dyn Clock>, built: &[Box<dyn Eras
 /// A read snapshot (see [`Db::read`]).
 pub struct Read {
     tx: Transaction<'static, Sqlite>,
+    pub(crate) sees: Sees,
     pub(crate) hand: Hand,
 }
 
@@ -187,13 +240,15 @@ impl Read {
         let tx = pool.begin().await.map_err(anyhow::Error::from)?;
         Ok(Read {
             tx,
+            sees: Sees::default(),
             hand: Hand::default(),
         })
     }
 
     /// The module's own records; none on a read begun from a pool.
     pub fn records(&mut self) -> Records<'_> {
-        Records::new(&mut self.tx, self.hand.0.0.iter().map(|d| d.record_type()))
+        let own = self.hand.0.0.iter().map(|d| d.record_type());
+        Records::new(&mut self.tx, own, self.sees.clone())
     }
 
     /// The row of one of the module's side tables under `key`.
@@ -296,6 +351,8 @@ pub struct Tx {
     command: String,
     baseline: i64,
     events: usize,
+    /// Rows changed by side calls on tables declared unlogged.
+    unlogged: i64,
     emitted: Vec<(Arc<EntityDef>, String, &'static str)>,
 }
 
@@ -310,7 +367,7 @@ impl Tx {
     /// The module's own records, as this transaction sees them.
     pub fn records(&mut self) -> Records<'_> {
         let own = self.db.inner.own.0.iter().map(|d| d.record_type());
-        Records::new(&mut self.tx, own)
+        Records::new(&mut self.tx, own, self.db.sees.clone())
     }
 
     /// The row of one of the module's side tables under `key`.
@@ -323,9 +380,27 @@ impl Tx {
         t.rows(&mut self.tx, &self.db.inner.own.1, find).await
     }
 
+    /// Sets columns of every side row `find` names; how many. Not an event.
+    pub async fn set_rows(
+        &mut self,
+        t: &SideTable,
+        find: &Find,
+        values: &[(&str, Value)],
+    ) -> Result<u64, CommandError> {
+        let done = t
+            .set(&mut self.tx, &self.db.inner.own.1, find, values)
+            .await?;
+        self.count(t, done);
+        Ok(done)
+    }
+
     /// Takes away every side row `find` names; how many. Not an event.
     pub async fn drop_rows(&mut self, t: &SideTable, find: &Find) -> Result<u64, CommandError> {
-        t.drop_rows(&mut self.tx, &self.db.inner.own.1, find).await
+        let done = t
+            .drop_rows(&mut self.tx, &self.db.inner.own.1, find)
+            .await?;
+        self.count(t, done);
+        Ok(done)
     }
 
     /// Adds a side row; `false` when one of this key is there. Not an event.
@@ -335,7 +410,11 @@ impl Tx {
         key: &str,
         values: &[(&str, Value)],
     ) -> Result<bool, CommandError> {
-        t.add(&mut self.tx, &self.db.inner.own.1, key, values).await
+        let added = t
+            .add(&mut self.tx, &self.db.inner.own.1, key, values)
+            .await?;
+        self.count(t, added.into());
+        Ok(added)
     }
 
     /// Sets columns of a side row; `false` when there is none. Not an event.
@@ -345,7 +424,14 @@ impl Tx {
         key: &str,
         values: &[(&str, Value)],
     ) -> Result<bool, CommandError> {
-        t.set(&mut self.tx, &self.db.inner.own.1, key, values).await
+        let one = t.keyed(&self.db.inner.own.1, key)?;
+        Ok(self.set_rows(t, &one, values).await? == 1)
+    }
+
+    fn count(&mut self, t: &SideTable, rows: u64) {
+        if t.quiet(&self.db.inner.own.1) {
+            self.unlogged += i64::try_from(rows).unwrap_or_default();
+        }
     }
 
     /// Logs one event (hash-chained, with this transaction's command and
@@ -398,6 +484,41 @@ impl Tx {
         Ok(())
     }
 
+    /// For a write to a type with `CUSTOMER`, on this transaction: a
+    /// customer writes their own row only, and the kernel puts their id in.
+    async fn owned(
+        &mut self,
+        def: &EntityDef,
+        id: Option<&str>,
+        mut data: Value,
+    ) -> Result<Value, CommandError> {
+        let Some(Customer::GoesWith { field, .. }) = def.customer else {
+            return Ok(data);
+        };
+        let own = match &self.db.sees {
+            // Staff and jobs make a row for whom they name; they move none.
+            Sees::All => {
+                if let Some(id) = id.filter(|_| !data.is_null()) {
+                    let row = self.records().get(&def.type_, id).await?;
+                    keep_owner(field, row, &mut data)?;
+                }
+                return Ok(data);
+            }
+            Sees::Own(own) => own.clone(),
+            Sees::Nothing => return Err(CommandError::EntityNotFound),
+            Sees::Unsaid => return Err(Sees::unsaid(&def.type_).into()),
+        };
+        if let Some(id) = id
+            && self.records().get(&def.type_, id).await?.is_none()
+        {
+            return Err(CommandError::EntityNotFound);
+        }
+        if let Some(data) = data.as_object_mut() {
+            data.insert(field.to_owned(), own.into());
+        }
+        Ok(data)
+    }
+
     /// Creates a row of this module's entity `type_`, exactly as
     /// `<type>.create` would (validation, references, event, `on_created`).
     pub async fn create(
@@ -407,6 +528,7 @@ impl Tx {
         data: Value,
     ) -> Result<(String, i64), CommandError> {
         let def = self.db.def(type_)?;
+        let data = self.owned(&def, None, data).await?;
         let out = create_in(&mut self.tx, ctx, &def, data, &self.command).await?;
         self.events += 1;
         self.emitted.push((def, out.0.clone(), "created"));
@@ -423,6 +545,7 @@ impl Tx {
         version: i64,
     ) -> Result<i64, CommandError> {
         let def = self.db.def(type_)?;
+        let data = self.owned(&def, Some(id), data).await?;
         let v = update_in(
             &mut self.tx,
             ctx,
@@ -448,6 +571,7 @@ impl Tx {
         version: i64,
     ) -> Result<(), CommandError> {
         let def = self.db.def(type_)?;
+        self.owned(&def, Some(id), Value::Null).await?;
         delete_in(&mut self.tx, ctx, &def, id, version, &self.command).await?;
         self.events += 1;
         self.emitted.push((def, id.to_owned(), "deleted"));
@@ -455,10 +579,11 @@ impl Tx {
     }
 
     /// Commits. Refused (and rolled back) when rows changed but no event
-    /// was logged in this transaction (K1).
+    /// was logged in this transaction (K1), unless every one of them is in a
+    /// side table declared unlogged.
     pub async fn commit(mut self) -> Result<(), CommandError> {
         let now = total_changes(&mut self.tx).await?;
-        if now > self.baseline && self.events == 0 {
+        if now - self.baseline > self.unlogged && self.events == 0 {
             return Err(CommandError::Other(anyhow!(
                 "{}: the transaction changed rows but logged no event; call Tx::audit (K1)",
                 self.command

@@ -26,11 +26,11 @@
 //! row. The row records the codes of what failed
 //! ([`karb_module_fleet::demo_code`]).
 
+use super::{Answer, DemoProbe, ProbeFailed};
 use crate::app::AppState;
 use crate::public::{base_ctx, fallback, not_found, server_error};
-use crate::sample_site::{INTAKE_DISCARDED, INTAKE_HEADER, LINE_AR, LINE_EN, LINE_FA, LINE_PT};
+use crate::sample_site::{INTAKE_DISCARDED, LINE_AR, LINE_EN, LINE_FA, LINE_PT};
 use crate::supervise::supervise_on;
-use async_trait::async_trait;
 use axum::{
     Router,
     extract::{Path, State},
@@ -66,112 +66,6 @@ const STALE_AFTER_SECS: i64 = 3 * CHECK_EVERY_SECS;
 pub const MAX_LINKS: usize = 60;
 /// The time all of a page's links have together.
 const LINKS_TIMEOUT: Duration = Duration::from_secs(20);
-/// The most of a demo's answer that is read.
-pub const PROBE_BODY_LIMIT: usize = 512 * 1024;
-const PROBE_TIMEOUT: Duration = Duration::from_secs(5);
-
-/// What a demo answered.
-#[derive(Debug, Clone, Default)]
-pub struct Answer {
-    pub status: u16,
-    /// Every `X-Robots-Tag` value, joined.
-    pub robots: String,
-    /// At most [`PROBE_BODY_LIMIT`] bytes.
-    pub body: String,
-    /// The answer was longer than what was read.
-    pub truncated: bool,
-    /// The [`INTAKE_HEADER`] value, if any.
-    pub intake: String,
-    /// The `Location` header, if any.
-    pub location: Option<String>,
-}
-
-/// No whole answer.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ProbeFailed {
-    /// Not within the time limit.
-    Slow,
-    /// Refused or broken.
-    Unreachable,
-}
-
-impl From<reqwest::Error> for ProbeFailed {
-    fn from(e: reqwest::Error) -> ProbeFailed {
-        if e.is_timeout() {
-            ProbeFailed::Slow
-        } else {
-            ProbeFailed::Unreachable
-        }
-    }
-}
-
-/// How the check reaches a demo.
-#[async_trait]
-pub trait DemoProbe: Send + Sync {
-    /// One GET of `url`, redirects not followed. The caller has already
-    /// checked that `url` is one of our own hosts.
-    async fn get(&self, url: &str) -> Result<Answer, ProbeFailed>;
-}
-
-pub struct HttpProbe {
-    client: reqwest::Client,
-}
-
-impl HttpProbe {
-    pub fn new() -> anyhow::Result<HttpProbe> {
-        HttpProbe::with_timeout(PROBE_TIMEOUT)
-    }
-
-    /// `limit` covers each whole request, the body included.
-    pub fn with_timeout(limit: Duration) -> anyhow::Result<HttpProbe> {
-        let client = reqwest::Client::builder()
-            .timeout(limit)
-            .redirect(reqwest::redirect::Policy::none())
-            .no_proxy()
-            .build()?;
-        Ok(HttpProbe { client })
-    }
-}
-
-#[async_trait]
-impl DemoProbe for HttpProbe {
-    async fn get(&self, url: &str) -> Result<Answer, ProbeFailed> {
-        let mut res = self.client.get(url).send().await?;
-        let status = res.status().as_u16();
-        let header = |name: &str| {
-            res.headers()
-                .get_all(name)
-                .iter()
-                .filter_map(|v| v.to_str().ok())
-                .collect::<Vec<_>>()
-                .join(",")
-        };
-        let (robots, intake) = (header("x-robots-tag"), header(INTAKE_HEADER));
-        let location = res
-            .headers()
-            .get(header::LOCATION)
-            .and_then(|v| v.to_str().ok())
-            .map(str::to_owned);
-        let mut body = Vec::new();
-        let mut truncated = false;
-        while let Some(chunk) = res.chunk().await? {
-            let room = PROBE_BODY_LIMIT - body.len();
-            body.extend_from_slice(&chunk[..chunk.len().min(room)]);
-            if chunk.len() > room {
-                truncated = true;
-                break;
-            }
-        }
-        Ok(Answer {
-            status,
-            robots,
-            body: String::from_utf8_lossy(&body).into_owned(),
-            truncated,
-            intake,
-            location,
-        })
-    }
-}
 
 /// What one check found wrong; no codes means ready.
 #[derive(Default)]

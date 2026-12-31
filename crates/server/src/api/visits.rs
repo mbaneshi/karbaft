@@ -7,7 +7,7 @@ use crate::analytics::Visit;
 use crate::api::auth::Statistics;
 use crate::api::bazdid::Numbers;
 use crate::app::AppState;
-use crate::forms::ClientKey;
+use crate::limiter::ClientKey;
 use crate::problem::Problem;
 use axum::{
     Json, Router,

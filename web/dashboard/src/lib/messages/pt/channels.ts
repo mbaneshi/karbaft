@@ -19,7 +19,6 @@ export const CHANNELS = {
 	emptyText: 'Use «Nova conversa» para enviar uma mensagem a um dos seus contactos.',
 	pick: 'Abra uma conversa.',
 	unread: (n: number) => `${n} ${n === 1 ? 'não lida' : 'não lidas'}`,
-	unknownContact: 'Contacto desconhecido',
 	unnamedContact: 'Contacto sem nome',
 	contactRemoved: 'O contacto desta conversa foi removido dos seus clientes.',
 	received: 'Mensagem recebida',

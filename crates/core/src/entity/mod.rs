@@ -10,6 +10,7 @@ pub use commands::crud_commands;
 
 use crate::command::{CommandError, FieldErrors};
 use crate::ctx::Ctx;
+use crate::customer::Customer;
 use crate::eventlog::{self, NewEvent};
 use crate::events::{Bus, Event};
 use crate::record_hook::RecordHook;
@@ -88,6 +89,8 @@ pub trait Entity: Serialize + DeserializeOwned + JsonSchema + Send + Sync + 'sta
     /// Which rows a visitor may see. `None`: none of them. Checked at boot;
     /// not for a record that holds personal data (intake or retention).
     const PUBLIC: Option<PublicRule> = None;
+    /// The record belongs to a signed-in customer ([`Customer`]).
+    const CUSTOMER: Option<Customer> = None;
 
     /// Runs inside the create transaction, after the event-log append; an
     /// `Err` rolls the whole create back (row, event and the hook's writes).
@@ -244,6 +247,8 @@ pub struct EntityDef {
     own_currency: bool,
     /// See [`Entity::PUBLIC`].
     pub public: Option<PublicRule>,
+    /// See [`Entity::CUSTOMER`].
+    pub customer: Option<Customer>,
     /// The rule as SQL, `{row}` standing for the row's table or alias. Set
     /// by the registry, which knows the tables `through` leads to.
     pub(crate) public_sql: Option<String>,
@@ -284,6 +289,7 @@ impl EntityDef {
             table: &self.table,
             schema: &self.schema,
             changes: self.changes,
+            owner: self.customer.map(|Customer::GoesWith { field, .. }| field),
         }
     }
 
@@ -397,6 +403,11 @@ impl EntityDef {
                 target_table: String::new(),
             })
             .collect();
+        if let Some(Customer::GoesWith { field, .. }) = E::CUSTOMER {
+            // Named in the index's SQL.
+            let ok = is_identifier(field);
+            assert!(ok, "{}: CUSTOMER field {field:?}", E::TYPE);
+        }
         let def = EntityDef {
             module: module.to_owned(),
             type_: E::TYPE.to_owned(),
@@ -417,6 +428,7 @@ impl EntityDef {
             money_fields,
             own_currency,
             public: E::PUBLIC,
+            customer: E::CUSTOMER,
             public_sql: None,
             phone_fields,
             refs,
@@ -798,9 +810,10 @@ impl EntityStore {
         )))
         .execute(&self.pool)
         .await?;
-        // Reference lookups (delete guard, titles) go through an expression index.
-        for r in &def.refs {
-            let f = &r.field;
+        // Reference lookups (delete guard, titles, a customer's records) go
+        // through an expression index.
+        let own = def.customer.map(|Customer::GoesWith { field, .. }| field);
+        for f in def.refs.iter().map(|r| r.field.as_str()).chain(own) {
             sqlx::query(AssertSqlSafe(format!(
                 "CREATE INDEX IF NOT EXISTS {t}_{f}_ref ON {t} (json_extract(data, '$.{f}'))"
             )))

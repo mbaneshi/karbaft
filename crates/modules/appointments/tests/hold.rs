@@ -419,3 +419,24 @@ async fn event_log_has_no_name_mobile_or_code() {
         }
     }
 }
+
+/// A held booking that is deleted takes its code along; another's stays.
+#[tokio::test]
+async fn a_hold_code_goes_with_its_booking() {
+    let s = site().await;
+    let c = clinic(&s, json!({})).await;
+    let mut held = vec![];
+    for (time, mobile) in [("10:00", MOBILE), ("11:00", "09351234567")] {
+        let t = slot_token(&c.svc, Some(&c.p1), wed(time));
+        let out = hold(&s, input(&t, mobile)).await.unwrap();
+        held.push(out["booking"].as_str().unwrap().to_owned());
+    }
+    let version = s.get("booking", &held[0]).await.unwrap()["version"].clone();
+    let delete = json!({"id": held[0], "version": version});
+    s.run("booking.delete", delete).await.unwrap();
+    let left: Vec<String> = sqlx::query_scalar("SELECT booking_id FROM appointments_hold_code")
+        .fetch_all(s.pool())
+        .await
+        .unwrap();
+    assert_eq!(left, [held[1].clone()]);
+}
