@@ -9,7 +9,7 @@
     }
   },
   "report-panel": { "read": "bazdid.overview", "facts": { "data": ["trend"] } },
-  "data-table": {},
+  "data-table": { "read": "daftar.browse" },
   "view-stack": {},
   "view-grid": {}
 }
