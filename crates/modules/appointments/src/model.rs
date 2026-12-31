@@ -637,7 +637,15 @@ impl Entity for Booking {
     const LABEL_PLURAL: &'static str = "همهٔ نوبت‌ها";
     const TITLE_FIELD: &'static str = "tracking_code";
     const RETENTION_DAYS: Option<u32> = Some(730);
-    const RETENTION_WHERE: Option<&'static str> = Some("json_extract(t.data,'$.start_at') < ?1");
+    /// Two years after its start. One whose day nobody can read goes two years
+    /// after it was made, which the sweep asks before this: else a name and a
+    /// number would stay for good (the founder, 31 December 2026: "yes, it
+    /// goes"). `json_valid` first, or one row that is no JSON fails them all.
+    const RETENTION_WHERE: Option<&'static str> = Some(
+        "CASE WHEN json_valid(t.data) AND json_type(t.data, '$.start_at') = 'text'
+                   AND datetime(json_extract(t.data, '$.start_at')) IS NOT NULL
+              THEN json_extract(t.data, '$.start_at') < ?1 ELSE 1 END",
+    );
     // AUDIT_VALUES stays empty: name and mobile are personal data (K6).
 
     /// Claims the booking's cells (the overlap guarantee, `occupancy`) and
