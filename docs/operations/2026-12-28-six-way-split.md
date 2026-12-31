@@ -2,6 +2,10 @@
 
 > **This page is on the branch `claude/trusting-cray-sgnwz2`, not on `dev`:** `git fetch origin claude/trusting-cray-sgnwz2 && git show FETCH_HEAD:docs/operations/2026-12-28-six-way-split.md`
 >
+> ## Batch 1 (#1560), 756475cee, tree b4373bc0: the repaired head, begun 04:44 UTC. Whole? NOT YET
+>
+> Only `SYSTEM_MAP.md` differs from 8021d2b61 (looked at). All 22 parts and the repeats on this one, nothing beside it.
+>
 > ## Batch 1 (#1560), 8021d2b61: RED in tests-p-z (04:33 UTC). It needs a new head
 >
 > One test of 1,531, `system_map_is_current` (`crates/modules/all/tests/system_map.rs:101`, `shop`'s machine): **`docs/architecture/SYSTEM_MAP.md` is stale.** The batch changes what the map describes and does not touch the map. Not chance, not the product.
