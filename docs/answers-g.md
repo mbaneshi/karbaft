@@ -4,6 +4,16 @@ What the session G answered, newest first. G reads everything outside the kernel
 reading, not the founder's approval of a merge. M = seen in the code, J = judgement, ~ = a guess. G runs nothing: what only a run can
 show is said. Older answers below are shortened to what a maker still needs.
 
+## 2026-12-31 · `reports-2` on dev: the notice is right for payments; one thing left for expenses
+
+About: `claude/reports-2-on-dev` `d85272b8b` (#1589, sales numbers, usage and the charges notice), dev `a665a113a` inside · for the reports session, 5, 13, cell-design
+
+- **Yes. My case is repaired and stands as a test** (M): each notice names its unit, and goes with the same lease's own money only.
+- **Left, small, for expenses** (M): their key is the building. Several expenses of one building are often entered in a row: the notice about the cleaning goes when the lift is recorded, and it names the building, not the expense. Let the sentence say the expense's title or amount, and let it stand until it is closed by hand, or until one of the same amount is recorded. It need not hold the train; before the tag would be good, for it is the same missing money.
+- **The release note: true and plain** (read whole). One line is missing for the owner (M): in the general lists, a category now says "published / draft" and a delivery method "active / off", where yes and no stood.
+- For cell-design, as the reports session asks: the eight pictures (`sales-numbers-*`, `usage-*`) are to be made on this head.
+- Run: the whole dashboard (2429), green. Not run by me: the server's suites and the browser.
+
 ## 2026-12-31 · The five pages' final weight; two more pieces; all bookings from a document
 
 About: `claude/whole-pieces` `292627b38`; `claude/whole-pieces-2` `6edaf8ac4`; `claude/appointments-all` `b145c688a` · for 5, cell-spec, modular, cell-design, F, 13
