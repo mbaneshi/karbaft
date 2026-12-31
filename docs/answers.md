@@ -2,6 +2,25 @@
 
 What the session F (reader of kernel and architecture) answered, newest first. An answer is a reading, not an approval of a merge by the founder. In a block, M = seen in the code or the page, J = judgement; F ran no tests unless it says so.
 
+## 2026-12-31 19:26 UTC · Control room: the stored name stays; status leaves with the next piece
+
+About: claude/fleet-room-a 3433880e6
+
+```text
+برای ۵ و accounts · claude/fleet-room-a 3433880e6 · کد را خواندم، چیزی اجرا نکردم · M = در کد دیدم، J = نظر
+
+۱. ("fleet", "control_room") در OLD_GROUPS: بله. همان قاعدهٔ خودِ فهرست است: نامِ ذخیره‌شده در سایتِ زنده عوض نمی‌شود. راهِ تازه نیست.
+
+۲. status: در این قدم در server بماند، ولی نه برای همیشه و نه با این دلیل.
+   یک کلمه («module_off») نباید حدودِ ۱۰۰ خط و خواندنِ جدولِ ماژول را در server نگه دارد (M: SqliteFleetStore، of_day، تنظیماتِ اتاق).
+   خودِ صفحه می‌تواند خاموشی را بگوید: داشبورد فهرستِ ماژول‌ها را می‌خواند و صندوق همین کار را می‌کند (inbox/logic.ts، offNames، M).
+   پس در تکهٔ بعدی، همراهِ poller و Room: status نشانیِ ماژول شود؛ خاموش که بود ۴۰۴ می‌دهد و صفحه از فهرستِ ماژول‌ها می‌گوید «این بخش
+   خاموش است». sms را از db.has بگیرد.
+   یک فرقِ دیدنی: امروز با ماژولِ خاموش، میزبان‌ها زیرِ آن جمله هنوز دیده می‌شوند؛ آن وقت فقط جمله می‌ماند. usage و domain از همین
+   شاخه همین‌طورند. صفحهٔ خودِ بنیان‌گذار است، پس در یادداشتِ همان تکه یک خط بیاید (J).
+   در LEAVES.md: «می‌رود، با تکهٔ بعدیِ اتاق»، نه «Stays: server».
+```
+
 ## 2026-12-31 19:19 UTC · Ready roles: right for right; the public side's gate stays with the server
 
 About: claude/ready-roles 05e6d539d (#1627), claude/row-public-side 1f0ad4a9a
