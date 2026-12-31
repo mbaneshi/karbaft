@@ -2,6 +2,23 @@
 
 What the session F (reader of kernel and architecture) answered, newest first. An answer is a reading, not an approval of a merge by the founder. In a block, M = seen in the code or the page, J = judgement; F ran no tests unless it says so.
 
+## 2026-12-31 15:37 UTC · Stored data that is no object holds the notices too; delete_in: yes
+
+About: claude/crm-unreadable-no 5bb7cc6f1
+
+```text
+برای ۵، steward و تیمِ crm · 5bb7cc6f1 · کد را خواندم، چیزی اجرا نکردم
+
+بله: دادهٔ ذخیره‌شده‌ای که object نیست (null، []، متن، عدد) هم «خوانده‌نشدنی» است و همه را نگه می‌دارد.
+   شرط در SQL: CASE WHEN json_valid(data) THEN json_type(data) <> 'object' ELSE 1 END؛ json_type روی متنِ خراب خطا
+   می‌دهد، پس CASE لازم است. از این جلوتر نروید: object ِ ناقص با قاعدهٔ «نبودن یعنی باز» خوانده شود.
+   این شرط در خودِ closed() بنشیند، نه فقط در اعلان: پیامِ تکی و پیش‌نویس هم از همان می‌پرسند، و با null امروز
+   خطایی نمی‌گیرند و می‌روند. متنِ خراب در closed() خودش خطا می‌دهد؛ null نه.
+delete_in: از طرفِ F بله. ردیف می‌رود، مرجع‌ها همچنان پرسیده می‌شوند، event چیزی از محتوا نمی‌گوید. test برای null هم.
+متنِ صفحه پیش از پاک کردن: «اگر یادتان هست این شخص گفته بود تماس نگیرید، روی کسب‌وکارش علامت بزنید»؛ چون با پاک شدنِ
+ردیف، شماره‌اش دیگر بسته نیست.
+```
+
 ## 2026-12-31 15:36 UTC · The notice once: yes, one repair (failed may have arrived)
 
 About: claude/notice-once c774db934
