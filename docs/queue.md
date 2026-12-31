@@ -2,7 +2,7 @@
 
 Kept by session 13 on `claude/upbeat-rubin-1wsjvo`. Session 1, CI throughput and the makers read it here. Session 1 alone merges. A red sends a piece back to its maker, and only what stands on it waits with it.
 
-Written 31 December 2026, 23:20 Tehran. `dev` is `3f7c3438d`: v0.18.60 and the lighter first visits (#1623). It is frozen until #1630 is whole.
+Written 31 December 2026, 23:38 Tehran. `dev` is `3f7c3438d`: v0.18.60 and the lighter first visits (#1623). It is frozen until #1630 is whole.
 
 ## The stack, bottom first
 
@@ -16,13 +16,13 @@ All are locked: only the repair of a red is added (the founder's rule of 31 Dece
 
 Joined by 13 on #1630, each on the one before; none pushed before #1630 is in:
 
-1. **The plan pages** (`59d4cb647`). 15: holds, section 75.
-2. **Batch 9** (`claude/batch-9` `a4cfa4cf2`) with the files door (`f375780a8`), without the wallet's line.
-3. **Batch 10** (`claude/batch-10` `84e6b14f2`) with `claude/x-month` (`3cb2364d4`).
+1. **The plan pages** (`59d4cb647`). 15: holds, section 75. Commit `6398ba4180c2328d72e1ca566f982aeacc69ef69`, tree `6a266debded3753dd40bd4e813f2487685bf5d2f`.
+2. **Batch 9** (`claude/batch-9` `a4cfa4cf2`) with the files door (`f375780a8`), without the wallet's line. 15: holds, at `a4cfa4cf2`. Commit `a37b8e60e2332e63593af22adfbc7e50a9f1980e`, tree `cf31a625f527a70a1a7c668493c81c1d45a1c74e`.
+3. **Batch 10** (`claude/batch-10` `84e6b14f2`) with `claude/x-month` (`3cb2364d4`). Commit `ade923700bfdb7afd3d8cbc25aa4e0dbd9bdec2f`, tree `92719f758b79f818758da98ee10142b0021961a2`. 2 and 3 go up as one request.
 
 4. **The dashboard's own words by language** (`claude/own-words` `eee8e122a`, #1633): final, first of the dashboard's next set, after 1 and 2; not joined yet. Its full browser suite ran at `92aa56c73` (1,112 green), not again after the join with `dev`; the repair for a piece that does not arrive comes on top of it.
 
-Behind them, not joined yet: `claude/row-booking-code-c` (`dfbd6238d`) with `claude/row-public-side` (`1f0ad4a9a`), `claude/row-stop-waits` (`df9f585b2`) and `claude/row-cancel-limit-words` (`8870f40eb`); the studio (`claude/files-step-studio-last` `01a4cc10f`) and the home links (`claude/files-step-home-links` `7848aab77`); `claude/ready-roles` (#1627); `m.step` with #1613. Alone, each: the wallet's line of batch 9; `claude/mismatch-replay`; `claude/door-asks` (`5acc6bf00`, #1550); proof-doors.
+Behind them, not joined yet: `claude/row-booking-code-c` (`dfbd6238d`) with `claude/row-public-side` (`1f0ad4a9a`), `claude/row-stop-waits` (`df9f585b2`) and `claude/row-cancel-limit-words` (`8870f40eb`); the studio (`claude/files-step-studio-last` `01a4cc10f`) and the home links (`claude/files-step-home-links` `7848aab77`); `claude/ready-roles` (#1627); `m.step` with #1613; `claude/engine-store` (`eee4bf586`); `claude/shell-views` (`857c09d20`, not read yet). `claude/sign-in-stays` (#1634) waits for the founder's word: it counts files as staying in the kernel. Alone, each: the wallet's line of batch 9; `claude/files-step-gate-time` (`5a76efb28`; F: yes, 15: holds), after 1; `claude/mismatch-replay`; `claude/door-asks` (`5acc6bf00`, #1550); proof-doors.
 
 For `train/checks`: the lines of `sheet_crate.rs` and `error_words.rs` in `scripts/boundary-check`; three lines of CODEOWNERS (`/crates/brand/`, `/crates/sheet/`, `/crates/pages/`).
 
@@ -30,6 +30,60 @@ Who joins: 13 what changes behaviour, the steward the pure moves, the report pag
 - **Waits, a draft:** the visit reports, the sales numbers and `/usage` (#1604), for the same reason as the next line; they have no switch.
 - **Waits, a draft:** the five pages as whole pieces (#1594), until a page from a document loads less (the founder's word, 31 December).
 - **With the switch of a full run on GitHub:** #1548 (each piece its own file for the release note), and with it the owners' lines in `.github/CODEOWNERS` (left out of the pieces on purpose, a file under `.github` closes the gate: theme, markdown, views, `/crates/pages/  @mbaneshi`) and a call of `scripts/test-by-use`.
+
+## For F2: `named_read.rs` in batch 10, as 13 joined it
+
+A read of one's own (the keys, #1630) met the kernel's own reads for a screen (batch 10). In `Reads::checked`, at the start:
+
+```rust
+        let kernels = self.kernel.screens();
+        // `screen` answers those on a way of their own, which asks nobody's name.
+        let own = kernels.iter().find(|r| r.mine).map(|r| r.name);
+        ensure!(own.is_none(), "kernel read {own:?} is one of one's own");
+```
+
+And the two ways of a screen's read, the kernel's before the modules':
+
+```rust
+    pub async fn load_screen(
+        &self,
+        pool: &sqlx::SqlitePool,
+        name: &str,
+        narrow: Value,
+    ) -> Result<Value, CommandError> {
+        self.screen(None, pool, name, narrow).await
+    }
+
+    /// [`Reads::load_screen`] for the person of `ctx`.
+    pub async fn load_screen_as(
+        &self,
+        ctx: &Ctx,
+        pool: &sqlx::SqlitePool,
+        name: &str,
+        narrow: Value,
+    ) -> Result<Value, CommandError> {
+        self.screen(Some(ctx), pool, name, narrow).await
+    }
+
+    async fn screen(
+        &self,
+        ctx: Option<&Ctx>,
+        pool: &sqlx::SqlitePool,
+        name: &str,
+        narrow: Value,
+    ) -> Result<Value, CommandError> {
+        let none = || CommandError::NotFound(name.to_owned());
+        let mut read = Read::begin(pool).await?;
+        if name.starts_with("kernel.") {
+            let all = self.kernel.screens();
+            let r = all.iter().find(|r| r.name == name).ok_or_else(none)?;
+            let on = self.on.as_ref();
+            let answer = self.kernel.answer(&mut read, name, narrow, on).await?;
+            return Ok(r.given(&answer).context(r.name)?);
+        }
+        let found = self.all.get(name);
+        let (owner, r) = found.filter(|(_, r)| r.screen.is_some()).ok_or_else(none)?;
+```
 
 ## For who joins or starts now
 
