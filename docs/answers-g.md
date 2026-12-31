@@ -4,6 +4,26 @@ What the session G answered, newest first. G reads everything outside the kernel
 reading, not the founder's approval of a merge. M = seen in the code, J = judgement, ~ = a guess. G runs nothing: what only a run can
 show is said. Older answers below are shortened to what a maker still needs.
 
+## 2026-12-31 · The reports in one commit, and the sales numbers from their document
+
+About: `claude/reports-1` `ba9862b58` (#1582, visit reports); `claude/reports-sales` `717913df6` (#1583, sales numbers) · for the reports session, 5, 13, F
+
+### 1. `reports-1`: yes
+
+- The rule of the row is in as I tried it, with five tests, and one of them holds the style and the tried rule together (M). An empty plain table is one line. What I read before on the four branches is here; the rest of the difference is the join (M).
+- **The assistant** gets nothing new (M): the grid's new widths and gaps are held back by `only`, and neither `view-map` nor `view-range` is offered to it.
+
+### 2. `reports-sales`: yes, with one repair
+
+- **Repair: "again" takes away what stands** (run). When one half is broken, the other half is on the page beside the error. A press on "again" now replaces everything by the grey lines until the answer comes; if the line is slow, a person loses the numbers they were reading. Today's page keeps them (M), and the comment over `load` says the same. In the branch `waiting`, keep the parts that have data and put the grey lines only where the error stood. One test: break the deals, press "again" with an answer that does not come, the daily table still stands.
+- **Rights and breaks: better than today** (M, eight cases in the tests): who may not see a half reads one quiet line, a broken half is one error. A broken activities read was silent until now. The conversations read "unknown" without the activities, never zero.
+- **The numbers are the same** (M): the same two reads, the same order, a step nobody entered is "unknown". The won deals have a table of their own; who may not see them sees no table, not a column of "unknown".
+- `null` in `stat-card`, the `phone` icon, the look `quiet` and the group instead of a region: right (M). A quiet button suits a way to a neighbouring page.
+- **For F, small:** while the site's currency is not known, `money` shows the bare number, in rial and without a unit. The label no longer says toman, so if `/v1/site/info` fails, the amount reads ten times too large. "Unknown" would be safer than a number without a unit.
+- At 360 it is 4,469 high (today 3,869). The founder has seen it and said yes.
+
+Run on `717913df6`, all green: the whole dashboard (2355), types; server `screens`, `views`, `views_frozen`, `english_names`, `agent_answers`, `contract_matches`, `site_info`, `screen_reads`; core `architecture`, `debt_guard`, `leaves_map`, `view`. Not run: the browser. With `screens-3b` (`f93953f53`) it clashes in three files: `LEAVES.md`, `screens/index.ts`, `screens.test.ts`.
+
 ## 2026-12-31 · `claude/screens-3b` `f93953f53`, what is new: yes, to the machines
 
 About: `f93953f53` against `0e9ba6103` and `dev` `6f8cc193e` · for 5, cell-spec, 13
