@@ -1,7 +1,7 @@
 //! What the shared program for the public side reads of the pages and posts,
 //! by name: it knows neither their tables nor their shape.
 
-use super::Post;
+use super::{Page, Post};
 use crate::command::CommandError;
 use crate::module::ModuleBuilder;
 use crate::module_db::Read;
@@ -47,6 +47,13 @@ pub(super) fn register(m: &mut ModuleBuilder) {
             .gives(&["published", "updated"])
             .narrow_by(&["slug"])
             .load(|read, asked| Box::pin(post_dates(read, asked))),
+    );
+    m.named_read(
+        NamedRead::new("site.block")
+            .value("block")
+            .gives(&["id"])
+            .narrow_by(&["slug", "block", "type"])
+            .load(|read, asked| Box::pin(block(read, asked))),
     );
 }
 
@@ -159,4 +166,23 @@ async fn post_dates(read: &mut Read, asked: Value) -> Result<Value, CommandError
         json!({"published": published, "updated": updated})
     });
     Ok(json!({ "post": post }))
+}
+
+/// Whether the published page `slug` holds the block `block` of that type,
+/// pieces opened (a block inside one has its expanded id).
+async fn block(read: &mut Read, asked: Value) -> Result<Value, CommandError> {
+    let found: Result<Option<String>, _> =
+        sqlx::query_scalar("SELECT data FROM site_page WHERE json_extract(data, '$.slug') = ?")
+            .bind(asked["slug"].as_str())
+            .fetch_optional(read.conn())
+            .await;
+    let Some(data) = found.map_err(anyhow::Error::from)? else {
+        return Ok(json!({ "block": null }));
+    };
+    let data: Value = serde_json::from_str(&data).map_err(anyhow::Error::from)?;
+    let page = Page::lenient(&data).filter(|p| p.published);
+    let page = page.map(|p| super::expand::expanded(&p));
+    let mut blocks = page.iter().flat_map(|p| p.doc.blocks());
+    let held = blocks.any(|b| asked["block"] == *b.id && asked["type"] == *b.type_);
+    Ok(json!({ "block": held.then(|| json!({ "id": asked["block"] })) }))
 }

@@ -26,6 +26,9 @@ pub type HoursRow = (String, String, String);
 /// as a pack wrote it, and whether it has a provider.
 pub type HoursState = (bool, bool, bool);
 
+/// A booking's day and time in words.
+pub type When = (Option<String>, Option<String>);
+
 /// What a booking's pages say about its service, place and provider; a field
 /// is `None` when its row or the field is missing. The server's own copy of
 /// the module's answer, so a build without booking can name it too.
@@ -43,8 +46,8 @@ pub struct BookingNames {
 mod with {
     use super::*;
 
-    /// What the site's modules know booking by.
-    const ID: &str = karb_module_appointments::ID;
+    // `ID` is what the site's modules know booking by.
+    pub use karb_module_appointments::{ID, when};
 
     pub async fn hours_as_seeded((modules, pool): Asked<'_>) -> Result<HoursState, CommandError> {
         let mut read = modules.read(ID, pool).await?;
@@ -115,6 +118,11 @@ pub use with::*;
 #[cfg(not(feature = "appointments"))]
 mod without {
     use super::*;
+    use karb_core::text::Lang;
+
+    pub fn when(_: Lang, _: &Value, _: chrono_tz::Tz) -> When {
+        (None, None)
+    }
 
     pub async fn hours_as_seeded(_: Asked<'_>) -> Result<HoursState, CommandError> {
         Ok((false, false, false))

@@ -197,14 +197,7 @@ async fn visitors_writing_on_a_get_and_leaving_the_site_are_listed() {
         .map(|(_, a)| (a.path, a.writes_on_get()))
         .collect();
     let demo: &[&str] = &["crm.demo_link.open"];
-    // A look says no `cancel`, so the command only reads then.
-    let cancel: &[&str] = &["appointment.cancel_by_link"];
-    let mut listed = vec![("/d/{tag}", demo)];
-    listed.extend(cfg!(feature = "appointments").then_some(("/b/cancel/{token}", cancel)));
-    listed.sort();
-    let mut writes = writes;
-    writes.sort();
-    assert_eq!(writes, listed);
+    assert_eq!(writes, [("/d/{tag}", demo)]);
     let leaves: Vec<&str> = all
         .iter()
         .filter(|(_, a)| a.leaves_site)

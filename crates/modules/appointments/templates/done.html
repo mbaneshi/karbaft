@@ -1,0 +1,5 @@
+{% extends "base.html" %}
+{% block title %}{{ t("bk_your_appt") }} · {{ site.name }}{% endblock %}
+{% block main %}{% set said = {"pending_approval": "pending", "booked": "booked", "confirmed": "confirmed", "attended": "attended", "cancelled": "cancelled"} %}<main class="centered" data-code="booking.{{ data.status }}"><div><p class="thanks" role="status">{{ icon("check-circle", weight="fill") }}{{ t("bk_st_" ~ said[data.status]|default("gone")) }}</p>
+<ul class="price-list">{% if data.service %}<li><span>{{ t("bk_service") }}</span><strong>{{ data.service }}</strong></li>{% endif %}{% if data.day %}<li><span>{{ t("bk_day") }}</span><strong>{{ data.day }}</strong></li>{% endif %}{% if data.time %}<li><span>{{ t("bk_time") }}</span><strong>{{ data.time }}</strong></li>{% endif %}<li><span>{{ t("bk_tracking") }}</span><strong><bdi dir="ltr">{{ data.tracking_code }}</bdi></strong></li></ul>
+<p class="note muted">{{ t("bk_track_note") }}</p><p><a href="{{ data.ticket|safe_url }}">{{ t("bk_ticket_link") }}</a></p><p><a href="{{ data.home|safe_url }}">{{ t("bk_back") }}</a></p></div></main>{% endblock %}

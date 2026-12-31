@@ -37,6 +37,17 @@ pub fn weekday_day(d: NaiveDate) -> String {
     )
 }
 
+/// What a Portuguese page calls the time of a zone; `None` for a zone that is
+/// not Portugal's.
+pub fn zone(tz: &str) -> Option<&'static str> {
+    match tz {
+        "Europe/Lisbon" => Some("hora de Lisboa"),
+        "Atlantic/Azores" => Some("hora dos Açores"),
+        "Atlantic/Madeira" => Some("hora da Madeira"),
+        _ => None,
+    }
+}
+
 /// `14h30` for `14:30`.
 pub fn time(hm: &str) -> String {
     hm.replacen(':', "h", 1)
