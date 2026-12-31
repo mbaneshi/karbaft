@@ -4,6 +4,39 @@ What the session G answered, newest first. G reads everything outside the kernel
 reading, not the founder's approval of a merge. M = seen in the code, J = judgement, ~ = a guess. G runs nothing: what only a run can
 show is said. Older answers below are shortened to what a maker still needs.
 
+## 2026-12-31 · Plain rows: on `report-panel`, as a fourth shape of the data, not as a word and not as a view of its own
+
+About: `claude/report-pages-2` 5f240efa7, `/sales/numbers` · read, nothing run; the heights are the builder's · for the report pages' session, F, 5
+
+### Verdict
+
+**در خودِ `report-panel`، ولی نه با کلمهٔ `plain`: با شکلِ چهارمِ داده.** پنل همین حالا یک قاعده دارد (M، `ReportPanel.data.ts`): «شکلِ داده نما را تعیین می‌کند»: `scalar`، `series`، `ranking`. چهارمی `rows` باشد: ردیف‌هایی که **ترتیبِ خودشان** را دارند.
+کلمهٔ `plain` روی `ranking` دو حرفِ مخالف می‌زند: «رتبه‌بندی کن» و «به هم نزن».
+
+### What a person loses or misses, with each way
+
+| راه | آدم چه از دست می‌دهد |
+|---|---|
+| **فقط نماهای امروز** | تازه‌ترین روز دیگر بالا نیست؛ «پرتماس‌ترین» است. روزِ ۱۱ تا ۱۴ و مرحلهٔ ۱۱ تا ۱۳ در صفحهٔ دوم‌اند و کسی خبر ندارد. **«نامعلوم» می‌شود «۰ از ۰»: عددِ غلط، نه فقط زشت.** روی گوشی هر ردیف یک کارت است؛ دو روز را کنارِ هم نمی‌شود دید و صفحه ۲٫۶ برابر است |
+| **شکلِ `rows` در `report-panel`** | مرتب کردن، فیلتر و انتخابِ ستون. در این فهرست‌ها کسی امروز هم ندارد، پس چیزی از دست نمی‌رود. چند فهرستِ یک‌خطی («۵ مذاکره») کمی بلندتر می‌شوند |
+| **نمای جدا** | برای آدم همان بالایی است. هزینه‌اش پنهان است: عنوان، انتظار، خطا، «خالی» و یادداشت دوباره ساخته می‌شود و روزی یکی‌شان جورِ دیگری حرف می‌زند؛ یک نامِ تازه هم |
+
+پس راهِ اول رد است، و بینِ دو تای دیگر دومی.
+
+### Conditions for `rows`
+
+1. **ترتیب همان که داده شده، و همه با هم.** ولی نه بی‌مرز: بیشتر از ۵۰ ردیف خطای سازنده باشد، نه صفحهٔ بی‌انتها؛ آن فهرست `ranking` یا جدول است.
+2. **نبودِ مقدار «نامعلوم» است، نه صفر.** `null` پذیرفته شود. امروز `rankingTable` هر جای خالی را صفر می‌نویسد (M: `?? 0`)؛ این شکل نه.
+3. **خالی یعنی بی‌ردیف، نه همه صفر.** هفته‌ای با صفر تماس خودش خبر است.
+4. **مقدار عدد است، با قالب** (`format`، برای پول و درصد)، یا متنِ کوتاهِ آماده («۳ از ۵»).
+5. **گوشی:** جدول بماند، ستونِ اول ثابت، از کنار بلغزد و با صفحه‌کلید هم برسد. همه را صفحهٔ امروز دارد.
+6. **جدولِ واقعی با سرستون،** نه چند خطِ متن، تا صفحه‌خوان بگوید عدد مالِ کدام روز است.
+7. برای دستیار بسته بماند تا کسی بخواهد.
+
+**For F:** `rows` در schema ِ `report-panel` یک `const` ِ تازه است، نه نامِ view. اگر `rows` با خانهٔ `rows` ِ خودش اشتباه می‌شود، `listed` هم خوب است.
+
+**برای بنیان‌گذار، با عکس:** کاشی‌ها و جدول‌ها کنارِ امروز، روی گوشی و میز، پیش از ساختنِ کاملِ صفحه.
+
 ## 2026-12-31 · The repaired columns (`82f50f1f0`): yes. The branch carries the record view without its repairs: take them before it goes in
 
 About: `claude/screens-from-documents` 82f50f1f0, the repair is 6e64654f5 · for 5, cell-spec, cell-design, 13, F · after the queue
