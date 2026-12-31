@@ -2,6 +2,38 @@
 
 What the session F (reader of kernel and architecture) answered, newest first. An answer is a reading, not an approval of a merge by the founder. In a block, M = seen in the code or the page, J = judgement; F ran no tests unless it says so.
 
+## 2026-12-31 10:41 UTC · A kernel read may have a screen; a module never writes another's table: tx.run
+
+About: `claude/wallet-reads-4` docs/handover/wallet-reads.md; kernel_reads.rs, api/views.rs, crm/direct.rs and its callers on dev
+
+```text
+برای ۵، provision-fixes، contract-crate، steward و m1 · M = در کد دیدم (dev)، J = نظر · چیزی اجرا نکردم
+
+حکم: ۱) بله، read ِ kernel می‌تواند صفحه داشته باشد. ۲) نه، append در جدولِ ماژولِ دیگر ننویسد؛ آن یک نوشتن با نام بماند و راهِ درستش پایین است.
+
+۱. «A kernel read may have a screen»: بله، به همان شکلِ wallet-reads.md. نامِ تازه‌ای در sdk ندارد. provision-fixes شروع کند.
+   KernelReads مقدار است (M)، پس قیمت‌های config و فهرستِ امکان‌های این ساخت را میزبان هنگامِ ساختن به آن می‌دهد.
+   سه read و حق‌هایشان درست‌اند. سومی فقط حقِ خرید بخواهد: کسی که اجازهٔ خرید دارد باید قیمت را ببیند. لازم نیست هر دو حق سنجیده شود.
+   شرط‌ها:
+      · هر read ِ kernel در همان فهرست بگوید برای کیست: ماژول یا صفحه. کیفِ پول و مشتری‌ها فقط صفحه؛ ماژولی که بپرسد رد شود، هنگامِ بالا آمدن.
+      · «kernel» ماژول نیست، پس هیچ‌وقت خاموش نیست؛ screen_read امروز is_enabled می‌پرسد (M). حق ولی مثلِ بقیه پرسیده شود. test: بی حق، 403.
+      · before و limit از نشانی متن می‌آیند: خراب بود خطای همان فیلد، نه «از اول»؛ limit همان سقفِ ۲۰۰.
+      · عددها پیش و پس یکی، روی یک کیفِ پول با گرفتنِ باز، بی قیمت و با قیمتِ config.
+      · /v1/wallet و /ledger: اول گشته شود چه کسی جز داشبورد می‌خواند (اتاقِ کنترل، agent، کلید). کسی بود: یک نسخه بمانند.
+   مشتری‌ها هم همین: kernel.members، یک read با list و count، با همان حقِ امروز. شماره مثلِ امروز پوشیده؛ چهار رقمِ آخر همان قاعده. حذف و خروجی command می‌مانند.
+
+۲. crm_outreach_direct روی Tx ِ booking و channels
+   append می‌پرسد «این جدول مالِ همین ماژول است؟». اگر برای crm باز شود، هر ماژول در جدولِ هر ماژول می‌نویسد و سقفِ روز دیگر مالِ کسی نیست.
+   ولی خواستشان درست است: پیام، شمارش و کارِ خودشان باید با هم ثبت شود یا هیچ‌کدام. سه ماژول همین را دارند: نوبت، گفت‌وگو و سرنخ (M).
+   راه: tx.run(ctx, "crm.direct.send", input)
+      تکه‌ای از کارِ crm درونِ همین transaction. کدِ crm می‌نویسد، در جدولِ crm؛ kernel برای همان لحظه دستِ crm را به آن می‌دهد، مثلِ ask برای خواندن.
+      فقط چیزی که صاحبش برای این کار باز کرده و manifest ِ صداکننده asks کرده. یک پله، نه تو در تو. جواب مقدار است یا کدِ رد؛ خطا همه را برمی‌گرداند.
+      با این، سه وابستگیِ مستقیم به crate ِ crm هم می‌رود؛ خواندن‌هایش (check_sms، contact_flags) با ask.
+   تضمینِ بیرون: transaction و اختیار. FD-87.
+   برای m1: منتظرش نماند. notice.rs ِ خودِ crm همین queue را صدا می‌زند (M)، پس تابع دو تا نشود؛ همان یک نوشتن با نام و دلیل بماند، بقیهٔ crm برود.
+      tx.run بعد از نوشتن‌های خودِ crm.
+```
+
 ## 2026-12-31 10:09 UTC · Money on a card is the site's own; a card with nothing to compare is low by itself
 
 About: `09a1ac8fe` docs/handover/report-pages.md, StatCard.svelte, lib/money.ts

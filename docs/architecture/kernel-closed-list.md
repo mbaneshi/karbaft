@@ -50,7 +50,8 @@ No row is promised until somebody has read its code whole.
 | `Answer::Text` with a tag and how long it may be kept | Search engines, Page builder, Dashboard | with its row |
 | `req.member()` on a page for everybody; `Answer::SignedIn`, `Answer::SignedOut` | Members, Files, Sign-in | with its row |
 | `req.after(work)`, in memory only | Sign-in, Files, Agent | with its row |
-| Named reads owned by the kernel, in one file, a closed list; `modules.ask(name, ..)` for the host | Dashboard, Sign-in, Agent, Notices | with its row |
+| Named reads owned by the kernel, in one file, a closed list; each says whether a module may ask it or a screen may show it, never both by default; `modules.ask(name, ..)` for the host | Dashboard, Sign-in, Agent, Notices, Wallet, Members | with its row |
+| `tx.run(ctx, name, input)`: a piece of another module's work inside this transaction, which its owner opened for it and this module's manifest asks; the owner's code writes the owner's tables, nobody else does | Booking, Channels, Leads (all ask CRM) | after CRM's own writes |
 | `read.inbox(..)`, by the address's request or a command's ctx | Notices, Agent | with its row |
 | `Who::Staff`: anyone of the staff who is signed in, where each part's right is checked by the kernel further in; its addresses are named in a test | Notices | with its row |
 | `NamedRead.of::<T>()`: a part's fields and how each is shown, taken from a Rust type | dashboard pages that show sums and counts | with the first page |
