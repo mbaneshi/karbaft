@@ -252,8 +252,10 @@
 		<p class="note">{STUDIO.notEditable}</p>
 	{/if}
 	{#if saveError}
-		<p class="note danger" role="alert">{saveError}</p>
-		{#if status === 'unsaved'}<Button onclick={() => void save()}>{STUDIO.saveAgain}</Button>{/if}
+		<div class="failed">
+			<p class="note danger" role="alert">{saveError}</p>
+			{#if status === 'unsaved'}<Button onclick={() => void save()}>{STUDIO.saveAgain}</Button>{/if}
+		</div>
 	{/if}
 
 	<section aria-labelledby="studio-pages">
@@ -331,6 +333,16 @@
 {/if}
 
 <style>
+	.failed {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: var(--space-gap-inline);
+		margin-block-end: var(--space-gap-stack);
+	}
+	.failed p {
+		margin: 0;
+	}
 	section {
 		margin-block-end: var(--space-gap-section);
 	}
