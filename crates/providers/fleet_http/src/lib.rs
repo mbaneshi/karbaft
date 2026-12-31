@@ -160,6 +160,16 @@ impl Transport for HttpTransport {
     }
 }
 
+/// The system's resolver.
+pub struct Dns;
+
+#[async_trait]
+impl karb_fleet_net::Names for Dns {
+    async fn resolve(&self, name: &str) -> Option<Vec<IpAddr>> {
+        resolve(name).await
+    }
+}
+
 /// The addresses a name answers with: empty when it has none, `None` when DNS
 /// did not answer, which says nothing about the name.
 pub async fn resolve(name: &str) -> Option<Vec<IpAddr>> {

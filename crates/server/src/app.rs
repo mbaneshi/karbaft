@@ -205,10 +205,28 @@ impl AppState {
 
 pub async fn build_app(config: Config) -> anyhow::Result<(Router, AppState)> {
     let (caps, gates) = capabilities_and_gates(&config)?;
-    let (app, state) = build_app_with(config, karb_modules::all(), caps).await?;
+    let (app, state) = build_app_with(config.clone(), modules(&config), caps).await?;
     fleet_only_on_control_room(&state).await?;
     spawn_sms_alarm(&state, gates);
     Ok((app, state))
+}
+
+/// The modules of the build, with the control room's parts where the config
+/// has `[control_room]`.
+pub fn modules(config: &Config) -> Vec<Box<dyn Module>> {
+    match &config.control_room {
+        Some(_) => modules_of_a_room(&config.data_dir),
+        None => karb_modules::all(),
+    }
+}
+
+/// The modules with the control room's parts, whatever the config says: what
+/// lists names and shapes asks for all of them.
+pub fn modules_of_a_room(data_dir: &std::path::Path) -> Vec<Box<dyn Module>> {
+    karb_modules::all_with(Some(karb_modules::Room {
+        names: Arc::new(karb_provider_fleet_http::Dns),
+        data_dir: data_dir.to_owned(),
+    }))
 }
 
 /// The control room's `fleet` module is on only where `[control_room]` is

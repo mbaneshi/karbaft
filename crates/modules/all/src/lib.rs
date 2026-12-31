@@ -14,14 +14,21 @@ pub fn install_brand_name(name: &str) {
     karb_module_crm::first_contact::install_brand_name(name)
 }
 
+pub use karb_module_fleet::Room;
+
 pub fn all() -> Vec<Box<dyn Module>> {
+    all_with(None)
+}
+
+/// [`all`], with the control room's parts where this site is one.
+pub fn all_with(room: Option<karb_module_fleet::Room>) -> Vec<Box<dyn Module>> {
     install_catalogue();
     #[allow(unused_mut)]
     let mut modules: Vec<Box<dyn Module>> = vec![Box::new(karb_module_faq::Faq)];
     #[cfg(feature = "leads")]
     modules.push(Box::new(karb_module_leads::Leads));
     modules.push(Box::new(karb_module_crm::Crm));
-    modules.push(Box::new(karb_module_fleet::Fleet));
+    modules.push(Box::new(karb_module_fleet::Fleet::new(room)));
     // A site we run for a business makes it a client for a service notice.
     // Fleet reads its own record; the CRM is only handed the ids.
     let _ = karb_module_crm::notice::OTHER_CLIENTS.set(karb_module_fleet::client_businesses);

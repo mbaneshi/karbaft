@@ -16,7 +16,6 @@ pub use checkin::{
 pub use demos::{
     CHECK_EVERY_SECS, MAX_LINKS, check_demos, routes as demo_routes, spawn_demo_checker,
 };
-pub(crate) use jobs::public_ipv4;
 pub use jobs::{
     BLOCKER_SMS, BLOCKER_ZONE, DNS_NOT_READY, JOB_CAUSE, NO_HOST, REFUSED, Round, follow,
     follow_jobs, provision_blockers,

@@ -16,8 +16,10 @@
 //!
 //! A [`Demo`] is one public demo of a trade (see `demo`).
 
+mod addresses;
 mod demo;
 mod request;
+mod room;
 mod store;
 mod usage;
 
@@ -29,10 +31,11 @@ pub use request::{
     Accept, CheckCertificate, NEVER_RAN_STEPS, RETRYABLE_STEPS, RequestSite, Resume, Retry,
     STOP_AFTER, STOPPED, SetHost, SetHostInput, StopWaiting, Suspend,
 };
+pub use room::Room;
 pub use store::{
     FleetStore, HostRow, KEEP_PERMISSION, REPORT_MAX, RequestRow, SqliteFleetStore, active_requests,
 };
-pub use usage::{KEEP_DAYS, MONTH_DAYS, SiteDay, day_of, month, of_day};
+pub use usage::{KEEP_DAYS, MONTH_DAYS, SiteDay, day_of, of_day};
 
 use karb_core::sdk::{
     CommandError, Entity, Module, ModuleBuilder, SqliteConnection, Value, anyhow, sqlx,
@@ -520,7 +523,17 @@ impl Entity for SiteRequest {
     }
 }
 
-pub struct Fleet;
+#[derive(Default)]
+pub struct Fleet {
+    room: Option<Room>,
+}
+
+impl Fleet {
+    /// With the room's parts on a control room; `None` anywhere else.
+    pub fn new(room: Option<Room>) -> Fleet {
+        Fleet { room }
+    }
+}
 
 impl Module for Fleet {
     fn manifest(&self) -> &'static str {
@@ -542,6 +555,10 @@ impl Module for Fleet {
         m.command_with(|db| SetHost { db });
         m.command_with(|db| CheckCertificate { db });
         m.command_with(|db| Resume { db });
+        if let Some(room) = &self.room {
+            m.address(addresses::Usage);
+            m.address(addresses::Domain(room.clone()));
+        }
     }
 }
 
