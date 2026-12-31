@@ -8,11 +8,25 @@
 >
 > **One rule in one script for the makers' runs by use?** `scripts/there-and-back` (old program against new) has two targets already. For the rest there is no such script: every session builds with plain cargo in its own folder, and on the founder's Mac one shared target is even meant (that is why `mac-check` touches). So the rule in NOW.md is enough: *two folders to be compared: two targets; and the program is started right after its own build.*
 >
-> ## Batch 3 (#1572): the head is 5d26c9c44, tree dbb045da (07:48 UTC). the older head is dropped
+> ## `1`: MERGE #1572, THEN #1573. BOTH ARE WHOLE (08:22 UTC, 11:52 Tehran), the reasons are recorded on both trees
 >
-> `13`'s last push came while I asked for none. Its pieces on b9924595d were two minutes old, so it is cheaper to break them off than to end them **and the queue does that by itself: it stops a piece whose train has a new head, publishes the reason and takes the new one. Nobody has to do anything.** Only the release note differs. **From here the head is LOCKED by the founder's rule: nothing but a red's repair.** `dev` d6297c308 stands still. Then #1573 on it.
+> 22 of 22 each, no red, all drawn repeats agree (batch 3: without-leads, tests-a-d, module-list; who-3: tests-p-z, release, cad-module, fmt). Tried, WOULD MERGE onto d6297c308:
 >
-> The exception in `brand_only.rs` (one named line, until batch 4) is read and accepted by `G` (b0d37b09e).
+> ```bash
+> scripts/ci-merge 1572 5d26c9c448f0f32030c1daacf2f88467966fd7a7 --accept without-leads --accept release
+> ```
+>
+> Then `dev` into train/who-3 (the files stay tree e412c79b, nothing runs again), the light jobs, and:
+>
+> ```bash
+> scripts/ci-merge 1573 <new head of train/who-3>
+> ```
+>
+> #1573 has the same counts as #1572 in both parts, so it needs no acceptance; only if the judge compares with an older merge again: the same two `--accept`, the reason is there.
+>
+> **The count, made by me and not copied: 31 fewer in each** (release 1,437 to 1,406, without-leads 1,344 to 1,313). 37 tests left the server with their code, by name in the source; 12 new, of which the 6 of `public_same_bytes.rs` need `shop` and do not run in these two builds: 37 - 6 = 31. The same as `1`'s.
+>
+> *That this took until now is my doing: my watchers stood on the heads of 07:44 and I did not look again.*
 >
 > ## THE THREE NUMBERS (11:18 Tehran, 31 December; renewed about every hour and at each change)
 >
