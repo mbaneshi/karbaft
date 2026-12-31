@@ -13,7 +13,12 @@ use sqlx::{AssertSqlSafe, SqlitePool};
 use std::sync::Arc;
 
 /// An odd row that is itself never taken, and holds nobody else back.
-const KEEPS_ITSELF: [(&str, &str); 1] = [
+const KEEPS_ITSELF: [(&str, &str); 5] = [
+    // A booking goes by its start; one without a start has no such day.
+    ("booking", "null"),
+    ("booking", "[]"),
+    ("booking", "5"),
+    ("booking", r#"{"name": "x", "phone": "09120000009"}"#),
     // Its rule reads the data, so nobody can say that its time has come.
     ("channels_thread", "{cut off"),
 ];

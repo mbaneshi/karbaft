@@ -45,7 +45,7 @@ They have loops of their own in `server/src`, so the guard doesn't see them. Tri
 
 How likely: no command writes a row that is no JSON. It takes a damaged file, a hand in the database or an old version. In 7 of the 11 types with a rule such a row can't even be written, because an index reads the data.
 
-**A booking whose day nobody can read** was never taken, because its rule goes by the start: a name and a number stayed for good. Now it goes two years after the day it was made. **This deletes more than before.** The founder's word, 31 December, 16:17 UTC, in F's window: "yes, it goes" (`docs/answers.md`, 40fe0c90b); it goes out only with a release the founder has said yes to. A booking with a readable start goes by that start alone, however long ago it was made: on 100,000 made-up sound bookings, in five ways of writing a time, the old and the new rule take the same 23,304, in 49 and 70 ms. Nine kinds without a readable start, each made 731 and 729 days ago, are in `server/tests/appointments_retention.rs`; four planted faults are red there. What still stays: a start that SQLite reads as a time though it is no day, as "now" or "12:00".
+**A row that keeps only itself.** A booking without a readable start is never taken, because the rule goes by the start: if it holds a name and a number, they stay for good. That is booking, so mine; a rule "or, without a start, by the day it was made" would do it. It changes what is deleted: nobody builds it before F and the founder have said so.
 
 **The repair (`claude/retention-goes-on`).**
 
@@ -53,17 +53,17 @@ How likely: no command writes a row that is no JSON. It takes a damaged file, a 
 - An unreadable row stays: nobody can say that its time has come. It keeps nobody else back. A person deletes it.
 - A row whose module won't let it go (an error in our own words) stays whole, named; the others go. That is `row_fault`. A full disk, a lock or a broken file still ends the sweep.
 - A type of which something was due and nothing went stands in `Report::failed`, and the log warns with its name, each day until somebody repairs the row.
-- The engine's old runs: the same, inside the one statement, which stands in `engine/src/store/run.rs` now. A run that is no chat goes whatever its input is. An unreadable chat run stays, counted as `unreadable`, because nobody can say whether it had a document.
+- The engine's old runs: the same, inside the one statement. An unreadable chat run stays, counted as `unreadable`, because nobody can say whether it had a document.
 - The storage sweep: of the expired files, or of the unfinished uploads, none went: the rest is done and the sweep has failed. So a store that can't be reached is a warning now.
 
 It deletes people's data, so:
 
 | Looked at | Result |
 |---|---|
-| Two programs, before and after (before the booking's rule changed), on the same 109,000 rows (11 types and the engine's runs, ages 0 to 1,600 days, with links between them), three times in turn | the same rows left in every table, the same 53,517 and 5,812 gone, the same 56,219 events in the same order (two sweeps) |
+| Two programs, before and after, on the same 109,000 rows (11 types and the engine's runs, ages 0 to 1,600 days, with links between them), three times in turn | the same rows left in every table, the same 53,517 and 5,812 gone, the same 56,219 events in the same order (two sweeps) |
 | The same with one unreadable conversation and one unreadable run | the same rows gone; the two odd ones stay |
 | The time of the first sweep | before 49.8, 50.0, 54.3 s; after 46.9, 54.4, 51.9 s; with the odd rows 55.2 s. The next sweep 2.3 to 2.8 s in each |
-| The engine's part; the statement was put in order after the runs above, so it was compared by itself | on 17,064 runs of every kind the same 1,904; with 100,000 runs before 74 to 92 ms, after 77 to 93 ms |
+| The engine's part | before 82 to 91 ms, after 93 to 114 ms |
 | Eight planted faults, seven of them deleting too much (unreadable rows too, without the rule, without the age, the whole type, the document not asked) and one that goes on after the database's error | each is red in a test. One wasn't at first: the test was made sharper |
 
 Tests: `core/tests/retention.rs` (four), `engine/tests/record_retention.rs` `an_unreadable_run_keeps_only_itself`, `files/tests/storage.rs` (two), `engine/tests/workflow.rs` `an_odd_run_holds_no_other_back`, and `server/tests/retention_odd_rows.rs`: every type with a rule and five kinds of odd row, so a new type with the fault is red.
