@@ -751,7 +751,8 @@ async fn form(
     data["ordering"] = json!(cart::ordering(read.conn()).await.map_err(failed)?);
     data["action"] = json!(format!("/checkout/{key}/{}", items_in_path(&wanted)));
     data["key"] = json!(key);
-    let rule = address::of(country_in(read.conn()).await.map_err(failed)?);
+    let country = country_in(read.conn()).await.map_err(failed)?;
+    let rule = address::of(country).map_err(failed)?;
     data["provinces"] = json!(rule.regions);
     data["postal_bad"] = json!(rule.postal_bad);
     Ok(data)
