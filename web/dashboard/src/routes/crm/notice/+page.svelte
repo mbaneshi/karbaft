@@ -137,6 +137,8 @@
 					return id;
 				},
 				{
+					// Next month's notice may have the same words for the same people.
+					letGoAfter: 24 * 60 * 60 * 1000,
 					// Another text under a known key is an error on the key itself.
 					conflict: (e) => Object.keys(e.error_codes ?? {}).some((field) => field === 'key' || field === '/key'),
 					mine: async (id, retried) => {
@@ -144,7 +146,7 @@
 						const { messages: in_it } = await result(id);
 						const listed = new Set(in_it.map((m) => m.business));
 						if (listed.size === businesses.length && businesses.every((b) => listed.has(b))) return true;
-						// Stopped, left out or failed: that one did not get it, and stays chosen.
+						// Stopped, left out or failed: that one did not get it, and stays chosen. `unknown` may have it.
 						for (const m of in_it) if (!['stopped', 'left', 'failed'].includes(m.state)) chosen[m.business] = false;
 						return false;
 					}

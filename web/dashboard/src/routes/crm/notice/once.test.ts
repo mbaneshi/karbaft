@@ -21,6 +21,7 @@ let notices: { key: string; body: string; to: string[] }[];
 let line: ('answer lost' | 'never arrived')[];
 let saidNo: string[];
 let failed: string[];
+let unknown: string[];
 const NAMES: Record<string, string> = { b1: 'کلینیک الف', b2: 'کلینیک ب', b3: 'کلینیک ب' };
 /** How often each client gets a message with this text. */
 const got = (body: string) => Object.fromEntries(Object.keys(NAMES).map((b) => [b, notices.filter((n) => n.body === body && n.to.includes(b)).length]));
@@ -41,6 +42,8 @@ beforeEach(() => {
 	line = [];
 	saidNo = [];
 	failed = [];
+	unknown = [];
+	vi.useRealTimers();
 	vi.mocked(runCommand).mockReset();
 	vi.mocked(runCommand).mockImplementation((async (name: string, i: Input) => {
 		if (name === 'crm.notice.send') return send(i);
@@ -49,7 +52,7 @@ beforeEach(() => {
 		if (name === 'crm.notice.preview')
 			return { recipients: i.businesses.map((business) => ({ business, name: NAMES[business], channel: 'sms', text: i.body })), left_out: [], sms_parts: 1, cost_rial: 900, daily_cap: 20 };
 		const n = i.key ? notices.find((x) => x.key === i.key) : notices.at(-1);
-		return { key: n?.key ?? null, messages: (n?.to ?? []).map((business) => ({ business, name: NAMES[business], channel: 'sms', state: failed.includes(business) ? 'failed' : 'waiting', why: null })) };
+		return { key: n?.key ?? null, messages: (n?.to ?? []).map((business) => ({ business, name: NAMES[business], channel: 'sms', state: failed.includes(business) ? 'failed' : unknown.includes(business) ? 'unknown' : 'waiting', why: null })) };
 	}) as never);
 });
 
@@ -133,6 +136,36 @@ describe('a notice goes to each client once, whatever the line does', () => {
 		await choose('b1', 'b2'); await write('سلام'); await see(2); await press(2);
 		await choose('b1', 'b2', 'b3'); await see(3); await press(3);
 		expect(chosen()).toEqual(['b1', 'b3']);
+	});
+
+	it('whom it may have reached is not offered it again, and is not said to have failed', async () => {
+		render(Page);
+		line = ['answer lost'];
+		unknown = ['b1'];
+		await choose('b1', 'b2'); await write('سلام'); await see(2); await press(2);
+		await waitFor(() => expect(screen.getByTestId('notice-result')).toHaveTextContent(CRM.noticeState.unknown));
+		await choose('b1', 'b2', 'b3'); await see(3); await press(3);
+		expect(chosen()).toEqual(['b3']);
+	});
+
+	it("next month's notice with the same words to the same people goes, after a lost answer today", async () => {
+		vi.useFakeTimers({ toFake: ['Date'] });
+		vi.setSystemTime(new Date('2026-12-31T10:00:00Z'));
+		render(Page);
+		line = ['answer lost'];
+		await choose('b1'); await write('سلام'); await see(1); await press(1);
+		cleanup();
+		// Within the day it is still the same one.
+		vi.setSystemTime(new Date('2027-01-01T09:00:00Z'));
+		render(Page);
+		line = ['answer lost'];
+		await choose('b1'); await write('سلام'); await see(1); await press(1);
+		expect(got('سلام').b1).toBe(1);
+		cleanup();
+		vi.setSystemTime(new Date('2027-01-31T10:00:00Z'));
+		render(Page);
+		await choose('b1'); await write('سلام'); await see(1); await press(1);
+		expect(got('سلام').b1).toBe(2);
 	});
 
 	it('another text after a lost answer: told, everybody stays chosen, and sent again it goes', async () => {

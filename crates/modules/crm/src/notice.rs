@@ -689,9 +689,12 @@ impl Command for Result_ {
             .await
             .map_err(anyhow::Error::from)?,
         };
+        // `failed` with its delivery unknown may have arrived: not said to have failed.
         let rows: Vec<(String, String, String, String, Option<String>)> = sqlx::query_as(
             "SELECT t.business_id, COALESCE(json_extract(b.data, '$.name'), ''), t.channel,
-                    CASE WHEN t.state = 'queued' THEN COALESCE(o.status, 'sent')
+                    CASE WHEN t.state = 'queued' AND o.status = 'failed'
+                              AND o.delivery = 'unknown' THEN 'unknown'
+                         WHEN t.state = 'queued' THEN COALESCE(o.status, 'sent')
                          ELSE t.state END,
                     t.why
              FROM crm_notice_to t

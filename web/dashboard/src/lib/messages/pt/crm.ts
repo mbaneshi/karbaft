@@ -85,7 +85,7 @@ export const CRM = {
 	noticeSend: (n: string) => `Enviar a ${n} clientes`,
 	noticeConfirm: (n: string) => `Enviar a ${n} clientes?`,
 	noticeProgress: (sent: string, all: string) => `Enviadas: ${sent} de ${all}`,
-	noticeState: { waiting: 'em espera', stopped: 'parada', left: 'deixado de fora', pending: 'em fila', sent: 'entregue ao fornecedor', failed: 'falhou' } as Record<string, string>,
+	noticeState: { waiting: 'em espera', stopped: 'parada', left: 'deixado de fora', pending: 'em fila', sent: 'entregue ao fornecedor', failed: 'falhou', unknown: 'não se sabe se chegou' } as Record<string, string>,
 	noticeResultHint: '«Entregue ao fornecedor» significa que o fornecedor a aceitou, não que o telefone a recebeu. Se o servidor parar entre esse momento e o nosso registo, uma mensagem pode seguir duas vezes.',
 	noticeRefresh: 'Atualizar',
 	noticeKind: 'Tipo de mensagem',

@@ -23,23 +23,28 @@ export function requestId(): string {
 	return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
 }
 
-/** Kept in this browser, so a page or a tab opened anew still has it: the id and nothing else. */
+/** Kept in this browser, so a page or a tab opened anew still has it: the id, and when it was made where it is let go after a while. */
 const at = (name: string, about: string) => `karb.once:${name}:${about}`;
 /** Where the browser keeps nothing: a write is never stopped by that. */
 const here = new Map<string, string>();
 
-function read(key: string): string | undefined {
+function held(key: string): string | undefined {
 	try {
 		return localStorage.getItem(key) ?? here.get(key);
 	} catch {
 		return here.get(key);
 	}
 }
-function keep(key: string, id: string) {
+function read(key: string, letGoAfter?: number): string | undefined {
+	const [id, made] = held(key)?.split('@') ?? [];
+	return letGoAfter !== undefined && Date.now() - Number(made ?? 0) > letGoAfter ? undefined : id;
+}
+function keep(key: string, id: string, letGoAfter?: number) {
+	const text = letGoAfter === undefined ? id : `${id}@${Date.now()}`;
 	try {
-		localStorage.setItem(key, id);
+		localStorage.setItem(key, text);
 	} catch {
-		here.set(key, id);
+		here.set(key, text);
 	}
 }
 function drop(key: string) {
@@ -80,6 +85,11 @@ export interface Rule<T> {
 	 * found out, it throws, and nothing is settled.
 	 */
 	mine: (got: T, retried: boolean) => boolean | Promise<boolean>;
+	/**
+	 * How long an unsettled try is remembered, in milliseconds. Only for what is
+	 * meant again later in the same words, as a notice is; never for money.
+	 */
+	letGoAfter?: number;
 	/** What a notice is about, where different ones follow each other under one `about`. */
 	of?: string;
 }
@@ -95,10 +105,10 @@ export interface Rule<T> {
 export async function once<T>(name: string, about: string, send: (id: string) => Promise<T>, rule: Rule<T>): Promise<T> {
 	const key = at(name, about);
 	const notice = rule.of === undefined ? key : `${key}:${rule.of}`;
-	const before = read(key);
+	const before = read(key, rule.letGoAfter);
 	const id = before ?? requestId();
 	// Before it is sent: the page may be gone before the answer is here.
-	if (!before) keep(key, id);
+	if (!before) keep(key, id, rule.letGoAfter);
 	let got: T;
 	try {
 		got = await send(id);
