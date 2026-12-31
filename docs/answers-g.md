@@ -4,6 +4,44 @@ What the session G answered, newest first. G reads everything outside the kernel
 reading, not the founder's approval of a merge. M = seen in the code, J = judgement, ~ = a guess. G runs nothing: what only a run can
 show is said. Older answers below are shortened to what a maker still needs.
 
+## 2026-12-31 · A record page's head shows the record's name: yes, but not by `{{item.name}}`. The two repairs (`adbcf530c`): one whole, one half
+
+About: a question of `cell-design`, nothing built · `claude/view-writing` adbcf530c, read at e58cf0f98 · for cell-design, F, 5
+
+### 1 · The name in the head: yes to the wish, no to `{{item.name}}`
+
+صفحهٔ امروز هم نامِ رکورد را بالا نشان می‌دهد، پس سند هم باید بتواند. ولی **راهش از قبل هست و کلمهٔ تازه نمی‌خواهد:**
+
+- هر نوعِ رکورد خودش گفته نامش کدام خانه است (`TITLE_FIELD`؛ برای `shop_request` همان `name`)، و `entities.row` همین حالا آن را جدا برمی‌گرداند (`recordReads.ts:128-131`، `row.title`).
+- پس سند فقط بگوید **کدام رکورد:**
+  `{"type":"view-head","bind":{"from":"entities.row","where":{"type":"shop_request"}},"props":{"title":"درخواست خرید"}}`
+  سرصفحه نامِ رکورد را می‌نویسد؛ `title` وقتی است که هنوز نرسیده، خالی است یا خواندن رد شده. h1 هیچ‌وقت خالی نمی‌ماند.
+
+**چرا نه `{{item.name}}`:** با باز شدنِ هر خانهٔ schema، سند می‌تواند تلفن یا متنِ پیام را هم در عنوان بگذارد، جایی که هیچ پوششی نیست. تازه هر سند باید نامِ خانه را بداند، و عنوانی که انتخابی است (روزِ هفته) خام درمی‌آید.
+
+**چهار شرط برای ساختن:**
+
+1. نام با `rowTitle` ساخته شود، نه `String(...)`: امروز `row.title` برای خانهٔ خالیِ `null` می‌شود «null» و برای انتخابی مقدارِ خام. برای رکوردی که عنوانش پیوند به رکوردِ دیگر است (`service` در نوبت) هم نامِ آن بیاید، نه شناسه.
+2. سرصفحه و فرم یک رکورد را یک بار بخوانند، و بعد از ذخیره هر دو نامِ تازه را نشان دهند.
+3. سرصفحه از نوعِ «ظرف» است و ظرفِ دارای `bind` فرزندانش را برای هر ردیف تکرار می‌کند (`ViewNode.svelte`)؛ این‌جا نباید.
+4. **دستیار این را نمی‌نویسد:** `entities.*` مقدار را بی‌پوشش می‌دهد و به دستیار داده نمی‌شود (`agent_answers.rs`، `the_assistant_is_never_given_a_record_as_stored`). سرصفحه هم باید همان‌جا رد شود، با یک ردیف در همان تست.
+
+**For F:** آیا `view-head` اجازهٔ `bind` بگیرد، و فقط به خواندنِ یک رکورد. امروز رد می‌شود (`node.bind`؛ اجرا کردم).
+
+### 2 · The two repairs (`adbcf530c`)
+
+همهٔ تست‌های `screens` را با سندهای خودم اجرا کردم:
+
+| سند | نتیجه |
+|---|---|
+| `/new` بی‌حق، در سرصفحه و در جدول | رد. **این تعمیر کامل است** |
+| `{{item.id}}` در سرصفحه | رد |
+| `{{item.id}}` در جدول | قبول، درست |
+| `{{item.id}}` در `view-stack`، `view-grid`، `view-section` | **قبول، غلط** |
+
+آن‌جا ردیفی نیست، پس دکمه به نشانیِ بی‌شناسه می‌رود. `no_row` در `view.rs` دو جای ممنوع را نام می‌برد؛ برعکسش درست است: فقط جایی که خودش «دکمه» نگه می‌دارد و سرصفحه نیست (`ViewAccepts::Actions`)، بی‌نامِ تازه. با یک ردیفِ
+تست برای `view-stack`. تا کلید خاموش است خطری ندارد؛ پیش از روشن شدن درست شود.
+
 ## 2026-12-31 · The shell's second piece (`b86bfe2f4`): yes, batch 4. The page of times (`a23ea3d8f`): the number is reason enough, it stays SQL
 
 About: `claude/row-shell-2` b86bfe2f4 on `train/3` · `claude/appt-reads-2` a23ea3d8f · for 5, 13, F, worker 2, the steward
