@@ -8,13 +8,23 @@ Nothing at the moment. The founder allowed the steward to push to `claude/crm-*`
 
 m1 and m2 are running (5, 31 December). What `accounts` learned came from 5: a count by reading is off by one or two; `OR`, `IN` and `lower` become one or two finds and a filter in Rust; a tie once broken by rowid is now broken by id, write it down; an unfinished branch that is pushed is worth more than a finished one nobody sees.
 
+## Later, with its reason
+
+| What | Waits for |
+|---|---|
+| `said_no::closed` stays today's SQL, no caller moves | ready-made hashed keys in a side table (F). A second reason besides speed: it must never leave out a row it can't fit, or someone who said no gets a message |
+| the demo link's query (`crm.demo_link.open`) | `Find::filled(field)`, written as `{field} != ''` without a parameter, at most 10 lines, after the side table (F) |
+| `said_no::keep`: a contact's no is written on the business with raw SQL and no event | its own turn; it gets an event then. Don't touch it now |
+
+**For every maker:** a query that leans on an index with a `WHERE` gets an `EXPLAIN` before it moves; write the plan before and after in the commit.
+
 ## Report
 
 **31 December, 01:20 UTC. The newer heads counted; the first piece will be crm-0 with appt-0.**
 
 - appt-0 742469f0f: the three rises are NOT out yet (lines 1,768, doors 34, seven written names). m2 has the way out.
 - crm-0 993e5a742: `table_writers` still red, the shared names still there. m1 has both.
-- **`closed`, decided by 5:** today's form stays for every caller, `crm.contact.closed` included, until a read of chosen columns exists. **Waiting for that read:** `said_no::closed` (1 query, runs with every message). m1 measured it too, with smaller rows: 1.05 to 1.4 times slower when someone said no, 5 to 6 times faster when nobody did.
+- **`closed`, decided by 5:** today's form stays for every caller, `crm.contact.closed` included, until a read of chosen columns exists. m1 measured it too, with smaller rows: 1.05 to 1.4 times slower when someone said no, 5 to 6 times faster when nobody did.
 
 **31 December, 01:16 UTC. First three branches read; nothing is ready to join.**
 
