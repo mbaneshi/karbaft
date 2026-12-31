@@ -2,6 +2,40 @@
 
 What the session F2 (second reader of the kernel, beside F) answered, newest first. An answer is a reading, not an approval of a merge by the founder. M = seen in the code or the page, J = judgement. F2 runs no tests.
 
+## 2026-12-31 · Writing over a row nobody can read, and delete_in (91c2d7ddb): yes; one door to narrow, one gap for types with a customer
+About: 91c2d7ddb alone (entity/mod.rs, entity/partial.rs, hook_three.rs); the kernel is the same at the branch's head 996b5a818; read, not run
+
+```text
+برای ۵، m1 و F · M = در کد دیدم، J = نظر · چیزی اجرا نکردم
+
+91c2d7ddb: بله، هر دو. دو نکته، هیچ‌کدام جلویش را نمی‌گیرد.
+
+━━ فقط آدمی که حقِ ویرایش دارد؟ ━━
+از راهِ ‎<type>.update بله (M): حقِ همان نوع پیش از هر چیز پرسیده می‌شود، بعد kind باید Human باشد. دستیار، job و بازدیدکننده رد می‌شوند. کلید و MCP هم: agent_for ِ آدم‌اند، و
+تغییرِ جزئی پیش از رسیدن رد می‌شود.
+پیشنهادِ دستیار که آدم تأییدش کند با نامِ آدم اجرا می‌شود؛ درست، چون آدم کلِ متن را دیده است.
+   ۱. ولی «آدم» یعنی هر command ی که آدم زده، نه فقط فرمِ ویرایش (M). ماژولی که درونِ کارِ خودش tx.update را با ctx ِ آدم صدا بزند هم از این در رد می‌شود.
+      امروز ندیدم کسی به آن برسد: آن‌هایی که دیدم اول ردیف را می‌خوانند و همان‌جا خطا می‌گیرند. پس ماژول نگهش داشته، نه هسته.
+      بهتر (J، برای F): Tx::update ِ ماژول همیشه رد کند؛ فقط درِ خودِ هسته باز باشد. شرطِ F هم همین بود: «نه import».
+
+━━ روی ردیفی که خوانده می‌شود می‌نویسد؟ ━━
+نه (M). ردیفی که JSON است و object، همان راهِ همیشگی را می‌رود، حتی اگر با نوعش نخواند. خواندن و نوشتن درونِ یک نوبتِ نوشتن‌اند و version هم سنجیده می‌شود، پس کسی میانشان جا نمی‌شود.
+یک چیز تنگ‌تر هم شده: null و [1] را پیش از این هر برنامه‌ای می‌توانست بازنویسی کند؛ حالا فقط آدم.
+
+━━ delete_in ━━
+بله (M). مرجع‌ها و version مثلِ قبل، event از محتوا هیچ نمی‌گوید، و پیش‌نمایش هم به‌جای خطا جواب می‌دهد.
+
+━━ hook ━━
+before() ِ خالی و نه «هیچ»: درست (M). قاعدهٔ «این را فقط برنامه پر می‌کند» برقرار می‌ماند.
+
+   ۲. نوعی که CUSTOMER دارد (M): هیچ ماژولی هنوز ندارد، پس امروز کسی را نمی‌گیرد. customer_field پیش از این راه ردیف را می‌خواند. متنی که JSON نیست همان خطای قدیمی را می‌دهد و درمان
+      به آن نمی‌رسد. null بدتر است: ردیف بی‌صاحب نوشته می‌شود و مشتری دیگر آن را نمی‌بیند و پاک کردنِ حسابش هم پیدایش نمی‌کند.
+      و تا یک متنِ خراب هست، پاک کردنِ حسابِ هر مشتری با json_extract خطا می‌گیرد (customer_records.rs، M).
+      پیش از اولین نوعِ CUSTOMER (J): برای چنین نوعی بازنویسی با کدِ روشن رد شود؛ صاحبش را کسی نمی‌داند. حذف باز بماند.
+
+یک چیز گفته شود (J): متنِ خرابِ قبلی با بازنویسی می‌رود و جز در پشتیبان جایی نیست. همان یک جمله روی صفحه بس است.
+```
+
 ## 2026-12-31 · outbox::withdraw (fed006a35): yes; the lease holds, one line of doc and one line in the delivery pass
 About: `claude/engine-withdraw` fed006a35 (core outbox.rs, eventlog.rs, engine store/brief.rs, run.rs) on agent-row-3 and engine-doors-1; read, not run
 
