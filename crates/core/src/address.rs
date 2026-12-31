@@ -1,5 +1,6 @@
 use crate::command::{CommandError, Commands};
 use crate::ctx::Ctx;
+use crate::limits::{Limits, Refused, Used, opaque};
 use async_trait::async_trait;
 use serde_json::Value;
 use std::collections::HashMap;
@@ -52,6 +53,7 @@ pub struct Declared {
     pub leaves_site: bool,
     writes_on_get: &'static [&'static str],
     address: Arc<dyn Address>,
+    limits: Arc<Limits>,
 }
 
 impl Declared {
@@ -63,7 +65,18 @@ impl Declared {
             leaves_site: address.leaves_site(),
             writes_on_get: address.writes_on_get(),
             address,
+            limits: Arc::default(),
         }
+    }
+
+    /// The limits its module declared.
+    pub(crate) fn limited_by(mut self, limits: Arc<Limits>) -> Declared {
+        self.limits = limits;
+        self
+    }
+
+    pub fn limits(&self) -> &Arc<Limits> {
+        &self.limits
     }
 
     pub fn writes_on_get(&self) -> &'static [&'static str] {
@@ -84,6 +97,8 @@ impl Declared {
             ctx,
             commands,
             writes: self.writes_on_get,
+            limits: self.limits.clone(),
+            caller: String::new(),
         }
     }
 }
@@ -101,11 +116,33 @@ pub struct Request {
     ctx: Ctx,
     commands: Arc<Commands>,
     writes: &'static [&'static str],
+    limits: Arc<Limits>,
+    caller: String,
     /// This site's forms note nothing (a public sample).
     pub forms_closed: bool,
 }
 
 impl Request {
+    /// Who is calling, as a key that names no address.
+    pub fn caller(&self) -> &str {
+        &self.caller
+    }
+
+    /// The server says where the call came from; only a hash of it is kept.
+    pub fn called_from(&mut self, address: &str) {
+        self.caller = opaque(address);
+    }
+
+    /// One use of each `(limit, key)`, all or none. Refused, it is
+    /// [`Refuse::Full`] with the longest of the waits.
+    pub fn limit(&self, asks: &[(&str, &str)]) -> Result<Used, Refuse> {
+        let taken = self.limits.take(asks, self.ctx.clock.now());
+        taken.map_err(|no| match no {
+            Refused::Full(wait) => Refuse::Full(wait),
+            Refused::Unknown(name) => Refuse::Failed(format!("no limit is declared as {name}")),
+        })
+    }
+
     pub fn param(&self, name: &str) -> &str {
         self.params.get(name).map_or("", String::as_str)
     }
@@ -141,6 +178,8 @@ pub enum Refuse {
     NotFound,
     /// A command's refusal, answered as the area answers it.
     Command(CommandError),
+    /// A limit is used up: how long until it has room.
+    Full(std::time::Duration),
     /// Something broke; the text is logged, never shown.
     Failed(String),
 }

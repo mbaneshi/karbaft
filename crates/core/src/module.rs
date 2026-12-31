@@ -118,6 +118,7 @@ pub struct ModuleBuilder {
     blocks: Vec<crate::site::ModuleBlock>,
     sources: Vec<crate::site::source::SourceDecl>,
     once: Vec<[&'static str; 2]>,
+    limits: Arc<crate::limits::Limits>,
 }
 
 /// Builds commands once the entity store exists (they need to write entities).
@@ -205,9 +206,15 @@ impl ModuleBuilder {
         self.pages.push(page);
     }
 
+    /// Declares a limit of this module ([`crate::limits::Limits::declare`]).
+    pub fn limit(&mut self, name: &'static str, number: u32, window: std::time::Duration) {
+        self.limits.declare(name, number, window);
+    }
+
     /// An address the module answers ([`crate::address`]).
     pub fn address<A: Address>(&mut self, address: A) {
-        self.addresses.push(Declared::of(Arc::new(address)));
+        let address = Declared::of(Arc::new(address));
+        self.addresses.push(address.limited_by(self.limits.clone()));
     }
 
     /// A place for a built browser app (ADR 0027); checked at boot.
@@ -882,6 +889,7 @@ impl ModuleRegistry {
                 blocks: Vec::new(),
                 sources: Vec::new(),
                 once: Vec::new(),
+                limits: Arc::default(),
             };
             module.register(&mut builder);
             check_pages(&builder, &mut claimed)?;
