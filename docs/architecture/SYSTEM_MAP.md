@@ -22,7 +22,7 @@
 | `aliases` | نشانی‌های قدیمی با محتوا | 0.1.0 |  | aliases |
 | `work` | کارها | 0.1.0 |  | tasks |
 
-## Commands (229)
+## Commands (230)
 
 | name | permission | autonomy | description |
 |---|---|---|---|
@@ -246,6 +246,7 @@
 | `studio_composition.change` | `studio_composition:write` | ask | Edit a stored composition (a carousel) with a list of ops applied as a whole on the version you last saw. Either every op applies and the result is valid, or nothing changes. |
 | `studio_composition.create` | `studio_composition:write` | ask | Create a studio_composition (کاروسل); returns its id and version. |
 | `studio_composition.delete` | `studio_composition:write` | ask | Delete a studio_composition (کاروسل); optimistic lock by version, needs approval for agents. |
+| `studio_composition.export` | `studio_composition:write` | never | Store every page of a composition (a carousel) as a PNG file of the site. Either every page is stored or none. |
 | `studio_composition.update` | `studio_composition:write` | ask | Update a studio_composition (کاروسل); optimistic lock by version. |
 | `subscription.scan` | `subscription:system` | never | System only: reads the events committed since the last pass and schedules the command of each subscription that names one of them. |
 | `work.close` | `work:system` | never | Close the task a rule kept for one thing |

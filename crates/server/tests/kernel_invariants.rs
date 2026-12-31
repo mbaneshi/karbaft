@@ -2313,6 +2313,17 @@ async fn prepare(w: &World, name: &str) -> Value {
                     "content": {"type": "text", "text": "تیتر"},
                     "props": {"role": "title", "background": "#0f766e"}}}]})
         }
+        // One page, kept as a file of the site.
+        "studio_composition.export" => {
+            let id = create(w, "studio_composition").await;
+            let ops = json!([{"op": "add_item", "track": "title",
+                "item": {"id": "k1-title", "at": {"page": 0},
+                    "content": {"type": "text", "text": "تیتر"},
+                    "props": {"role": "title", "background": "#0f766e"}}}]);
+            let change = json!({"id": id, "base": 1, "ops": ops});
+            run_owner(w, "studio_composition.change", change).await;
+            json!({ "id": id })
+        }
         // H0-9 (K7): a message that failed for good, text still kept.
         "outbox.retry" => {
             sqlx::query(

@@ -19,7 +19,9 @@ use axum::{
     response::{Html, IntoResponse, Response},
     routing::{MethodFilter, on},
 };
-use karb_core::address::{Answer, Declared, KeyHolder, Refuse, Takes, Who, text_type};
+use karb_core::address::{
+    Answer, Declared, KeyHolder, Refuse, Takes, Who, picture_type, text_type,
+};
 use karb_core::{
     auth::{self, Actor, ActorKind},
     command::{CommandError, FieldErrors},
@@ -488,6 +490,18 @@ async fn serve(state: AppState, module: &str, at: &Declared, request: Request) -
         Ok(Answer::Text {
             content_type, body, ..
         }) => text(&state, module, at, content_type, body),
+        Ok(Answer::Picture {
+            content_type,
+            bytes,
+            tag,
+        }) if picture_type(content_type) => {
+            let kind = [(header::CONTENT_TYPE, content_type)];
+            shown_again(&tag, (kind, bytes).into_response())
+        }
+        Ok(Answer::Picture { .. }) => {
+            server_error(&state, what, &"is not a type of picture the kernel sends")
+        }
+        Ok(Answer::Held(tag)) => shown_again(&tag, StatusCode::NOT_MODIFIED.into_response()),
         Err(Refuse::Full(wait)) => {
             let secs = wait.as_secs() + u64::from(wait.subsec_nanos() > 0);
             let secs = secs.max(1);
@@ -518,6 +532,20 @@ async fn serve(state: AppState, module: &str, at: &Declared, request: Request) -
         }
         Err(Refuse::Failed(e)) => server_error(&state, what, &e),
     }
+}
+
+/// A picture for whoever asked, and nobody on the way. `no-cache` makes the
+/// browser ask again with the tag: the address stays when the picture changes.
+fn shown_again(tag: &str, mut res: Response) -> Response {
+    let headers = res.headers_mut();
+    if let Ok(tag) = HeaderValue::from_str(&format!("\"{tag}\"")) {
+        headers.insert(header::ETAG, tag);
+    }
+    let kept = HeaderValue::from_static("private, no-cache");
+    headers.insert(header::CACHE_CONTROL, kept);
+    let nosniff = HeaderValue::from_static("nosniff");
+    headers.insert(header::X_CONTENT_TYPE_OPTIONS, nosniff);
+    res
 }
 
 /// A module's own refusal: a problem of no registered type.

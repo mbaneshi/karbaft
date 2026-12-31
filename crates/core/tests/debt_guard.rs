@@ -116,7 +116,7 @@ const WAYS_TO_REGISTER: usize = 20;
 /// table, a typed call (`karb_module_*`), or its id written as a string. One
 /// sum, each line once, so a tie that only changes its kind is no progress.
 /// By this definition: v0.18.35 / dev b812767b8 / bundle 08924f46 = 166 / 160 / 151.
-const SERVER_TO_MODULE_LINES: usize = 60;
+const SERVER_TO_MODULE_LINES: usize = 54;
 
 /// The six numbers that say whether a module stands alone (the table is printed
 /// by `the_six_numbers`). Most are read from the source here; the last changes
@@ -131,7 +131,7 @@ const READS_OF_ANOTHER_MODULE: usize = 0;
 /// Places where a crate names a module's crate as a dependency, except the one
 /// crate whose job that is (`modules/all`) and test-only dependencies. Each
 /// makes a change in that module build and test the other crate too.
-const CRATES_TIED_TO_A_MODULE: usize = 9;
+const CRATES_TIED_TO_A_MODULE: usize = 8;
 /// Module crates some crate depends on without `optional = true`: no build can
 /// leave them out.
 const MODULES_NOT_REMOVABLE: usize = 5;
@@ -1740,6 +1740,8 @@ seo.head site: name defaults logo phone address profiles seal_image seal_link
 seo.head tags: name content
 seo.hidden hidden: path
 seo.hidden marked: count
+studio asks kernel.packs
+studio asks pages.look
 work asks appointments.unconfirmed
 work asks leads.new_since
 work asks leads.one

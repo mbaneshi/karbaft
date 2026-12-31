@@ -19,7 +19,7 @@ mod key;
 mod page;
 mod takes;
 mod who;
-pub use answer::{Answer, Refuse, text_type};
+pub use answer::{Answer, Refuse, picture_type, text_type};
 pub use key::KeyHolder;
 pub use takes::{Method, Takes};
 pub use who::Who;
@@ -172,6 +172,7 @@ impl Declared {
             commands,
             writes: (!matches!(self.who, Who::Anyone | Who::Key)).then_some(self.writes_on_get),
             notes: (self.db.clone()).filter(|_| self.who == Who::Key && self.method != Method::Get),
+            db: self.db.clone(),
             house: None,
             holder: None,
             version: "",
@@ -208,6 +209,7 @@ pub struct Request {
     writes: Option<&'static [&'static str]>,
     /// What [`Request::write`] writes with.
     notes: Option<Db>,
+    db: Option<Db>,
     method: Method,
     takes: Takes,
     body: Vec<u8>,
@@ -287,6 +289,26 @@ impl Request {
     /// customer's session, never from what the caller sent.
     pub fn member(&self) -> Option<&str> {
         self.ctx.actor.customer()
+    }
+
+    /// Whether the browser says that it holds the picture of `tag`.
+    pub fn holds(&self, tag: &str) -> bool {
+        let held = self.header("if-none-match").unwrap_or_default();
+        held.split(',').any(|t| t.trim().trim_matches('"') == tag)
+    }
+
+    /// The bytes of a picture the site shows to anyone, as
+    /// [`Files::picture`](crate::capability::files::Files::picture).
+    pub async fn picture(&self, id: &str, max: u64) -> Result<Vec<u8>, Refuse> {
+        let Some(db) = &self.db else {
+            return Err(Refuse::Failed("no module's data here".to_owned()));
+        };
+        let said = db.files()?.picture(id, max).await;
+        said.map_err(|e| Refuse::Said {
+            status: e.status,
+            code: e.code,
+            text: e.text,
+        })
     }
 
     /// The time of the call.

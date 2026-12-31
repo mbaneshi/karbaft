@@ -44,8 +44,6 @@ pub mod send_once;
 pub mod sms_alarm;
 pub mod status;
 pub mod storage;
-#[cfg(feature = "studio")]
-pub mod studio_brand;
 pub mod style;
 pub mod supervise;
 pub mod tokens;

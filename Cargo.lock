@@ -2286,12 +2286,14 @@ version = "0.1.0"
 dependencies = [
  "image",
  "karb-core",
+ "karb-theme",
  "schemars",
  "serde",
  "serde_json",
  "sha2 0.11.3",
  "takumi",
  "tokio",
+ "tracing",
 ]
 
 [[package]]

@@ -404,6 +404,7 @@ command shop.product.check shop_product:read ask
 command studio_composition.change studio_composition:write ask
 command studio_composition.create studio_composition:write ask
 command studio_composition.delete studio_composition:write ask
+command studio_composition.export studio_composition:write never
 command studio_composition.update studio_composition:write ask
 command subscription.scan subscription:system never
 command translation.delete translation:write ask

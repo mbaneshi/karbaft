@@ -18,10 +18,12 @@ takumi = ["dep:takumi", "dep:tokio"]
 # A site's logo, made small for a template page: the kinds a site stores.
 image = { version = "0.25.10", default-features = false, features = ["jpeg", "png", "webp", "gif"] }
 karb-core = { path = "../../core" }
+karb-theme = { path = "../../theme" }
 schemars = "1"
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.154"
 sha2 = "0.11.3"
+tracing = "0.1.44"
 takumi = { version = "2.23.2", optional = true, default-features = false, features = ["raster-backend", "woff2", "png", "svg-source"] }
 tokio = { version = "1.54.1", optional = true, features = ["rt", "sync", "time"] }
 
