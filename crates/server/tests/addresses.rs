@@ -10,6 +10,7 @@ use axum::{
 };
 use http_body_util::BodyExt;
 use karb_core::sdk::{Address, Answer, ModuleBuilder, PublicPage, Refuse, Who, async_trait};
+use karb_core::sdk::{Method as Asks, Takes};
 use karb_core::{
     auth::{Actor, ActorKind, create_user},
     config::Config,
@@ -504,6 +505,8 @@ impl Address for Mine {
         let body = json!({"n": 42});
         match req.param("as") {
             "made" => Ok(Answer::Data { status: 201, body }),
+            "empty" => Ok(Answer::Data { status: 204, body }),
+            "reset" => Ok(Answer::Data { status: 205, body }),
             "wrong" => Ok(Answer::Data { status: 404, body }),
             "gone" => Err(Refuse::NotFound),
             "full" => Err(Refuse::Full(std::time::Duration::from_millis(2500))),
@@ -557,6 +560,83 @@ async fn a_persons_data_is_given_and_never_kept() {
         if asked == "full" {
             assert_eq!(headers[header::RETRY_AFTER], "3");
         }
+    }
+}
+
+#[tokio::test]
+async fn a_status_without_a_body_is_answered_alone() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut all = modules();
+    all.push(Box::new(Gives));
+    let (app, state) = build_app_with(Config::minimal(dir.path()), all, Default::default())
+        .await
+        .unwrap();
+    let t = T {
+        app,
+        state,
+        _dir: dir,
+    };
+    let admin = signed_in(&t, "admin").await;
+    for (asked, want) in [("empty", 204), ("reset", 205)] {
+        let uri = format!("/v1/gives/{asked}");
+        let (status, headers, body) = call(&t, Method::GET, &uri, &admin).await;
+        assert_eq!((status.as_u16(), body.as_str()), (want, ""), "{asked}");
+        assert!(!headers.contains_key(header::CONTENT_TYPE), "{headers:?}");
+        let length = headers.get(header::CONTENT_LENGTH);
+        assert!(length.is_none_or(|l| l == "0"), "{headers:?}");
+        assert_eq!(headers[header::CACHE_CONTROL], "no-store", "{asked}");
+    }
+}
+
+/// An address that says it takes data, or is asked otherwise than by GET.
+struct Unbuilt(Asks, Takes);
+
+#[async_trait]
+impl Address for Unbuilt {
+    fn path(&self) -> &'static str {
+        "/v1/unbuilt"
+    }
+    fn who(&self) -> Who {
+        Who::Person(&["unbuilt:do"])
+    }
+    fn method(&self) -> Asks {
+        self.0
+    }
+    fn takes(&self) -> Takes {
+        self.1
+    }
+    async fn answer(&self, _: karb_core::sdk::Request) -> Result<Answer, Refuse> {
+        Err(Refuse::NotFound)
+    }
+}
+
+impl Module for Unbuilt {
+    fn manifest(&self) -> &'static str {
+        "id = \"unbuilt\"\nversion = \"0.1.0\"\nlabel = \"x\"\nkernel = \">=0.1\"\n"
+    }
+    fn register(&self, m: &mut ModuleBuilder) {
+        m.address(Unbuilt(self.0, self.1));
+    }
+}
+
+#[tokio::test]
+async fn an_address_saying_what_is_not_built_stops_the_start() {
+    for (method, takes) in [
+        (Asks::Post, Takes::Nothing),
+        (Asks::Put, Takes::Nothing),
+        (Asks::Delete, Takes::Nothing),
+        (Asks::Get, Takes::Json(8)),
+        (Asks::Get, Takes::Form(8)),
+    ] {
+        let dir = tempfile::tempdir().unwrap();
+        let mut all = modules();
+        all.push(Box::new(Unbuilt(method, takes)));
+        let built = build_app_with(Config::minimal(dir.path()), all, Default::default()).await;
+        let refused = built.map(drop).unwrap_err().to_string();
+        assert!(
+            refused.contains("not built yet"),
+            "{method:?} {takes:?}: {refused}"
+        );
     }
 }
 
