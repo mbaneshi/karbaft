@@ -1,11 +1,17 @@
 //! `Entity::fill`: what the program puts in a record before it is written.
 
+use karb_core::auth::create_user;
+use karb_core::command::Commands;
+use karb_core::module::{Capabilities, ModuleRegistry};
+use karb_core::policy::RolePolicy;
 use karb_core::sdk::testkit::TestSite;
 use karb_core::sdk::{
     CommandError, Ctx, Entity, Module, ModuleBuilder, RecordHook, Value, json, sqlx,
 };
+use karb_core::settings::Registry;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
+use std::sync::Arc;
 
 #[derive(Serialize, Deserialize, JsonSchema)]
 struct Card {
@@ -22,16 +28,14 @@ impl Entity for Card {
     const LABEL_PLURAL: &'static str = "cards";
     const TITLE_FIELD: &'static str = "text";
 
-    async fn fill(
-        _: &mut RecordHook<'_>,
-        _: &Ctx,
-        before: Option<&Value>,
-        data: &mut Value,
-    ) -> anyhow::Result<()> {
+    async fn fill(hook: &mut RecordHook<'_>, _: &Ctx, data: &mut Value) -> anyhow::Result<()> {
         let text = data["text"].as_str().unwrap_or_default();
         anyhow::ensure!(text != "no", "refused");
         // An update counts what it replaces too.
-        let was = before.and_then(|b| b["length"].as_u64()).unwrap_or(0);
+        let was = hook
+            .before()
+            .and_then(|b| b["length"].as_u64())
+            .unwrap_or(0);
         data["length"] = json!(text.chars().count() as u64 + was);
         Ok(())
     }
@@ -86,4 +90,34 @@ async fn filled_fields_are_one_write_and_checked_like_any_other() {
     assert!(matches!(out, Err(CommandError::Invalid(_))), "{out:?}");
     assert_eq!(written(&s).await.len(), 2);
     assert_eq!(s.get("card", &id).await.unwrap()["version"], 2);
+}
+
+/// `fill` refuses "no" on the write; a dry run never asks it.
+#[tokio::test]
+async fn a_dry_run_does_not_fill() {
+    let dir = tempfile::tempdir().unwrap();
+    let pool = karb_core::db::open(dir.path()).await.unwrap();
+    let password = format!("pw-{:016x}", rand::random::<u64>());
+    let owner = create_user(&pool, "owner", &password, "admin")
+        .await
+        .unwrap();
+    let mut commands = Commands::new(Arc::new(RolePolicy));
+    ModuleRegistry::build(
+        vec![],
+        vec![Box::new(Cards)],
+        pool.clone(),
+        &mut Registry::new(),
+        &mut commands,
+        &Capabilities::default(),
+        Arc::new(karb_core::clock::SystemClock),
+        Arc::new(karb_core::ids::UuidV7),
+        Default::default(),
+    )
+    .await
+    .unwrap();
+    let ctx = Ctx::system(owner);
+    let input = json!({"data": {"text": "no"}});
+    let dry = commands.dry_run(&ctx, "card.create", input.clone()).await;
+    assert!(dry.is_ok(), "{dry:?}");
+    assert!(commands.run(&ctx, "card.create", input).await.is_err());
 }

@@ -291,13 +291,8 @@ impl Entity for Lease {
     }
 
     /// The list shows the unit, never a person.
-    async fn fill(
-        hook: &mut RecordHook<'_>,
-        _ctx: &Ctx,
-        before: Option<&Value>,
-        data: &mut Value,
-    ) -> anyhow::Result<()> {
-        if before.is_none() {
+    async fn fill(hook: &mut RecordHook<'_>, _ctx: &Ctx, data: &mut Value) -> anyhow::Result<()> {
+        if hook.before().is_none() {
             let unit = data["unit"].as_str().unwrap_or_default();
             let found = hook.records().get(Unit::TYPE, unit).await?;
             let label = found.as_ref().and_then(|u| u["data"]["label"].as_str());

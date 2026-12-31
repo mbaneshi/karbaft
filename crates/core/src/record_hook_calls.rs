@@ -90,7 +90,7 @@ impl<'a> crate::record_hook::RecordHook<'a> {
     /// itself cannot read comes as it is stored, so a rule takes a missing
     /// field and its default as the same.
     pub fn before(&self) -> Option<&'a Value> {
-        self.before
+        self.before.map(|was| &**was)
     }
 
     /// The command this write's event is logged under; the public way has its

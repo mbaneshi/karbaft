@@ -293,3 +293,30 @@ async fn an_appended_row_of_a_logged_table_asks_for_an_event() {
     tx.append(&log(), &values).await.unwrap();
     assert!(tx.commit().await.is_err());
 }
+
+/// A row the type cannot read comes to the hook as stored; a row that is no
+/// JSON at all fails the update as it did before there was a `before()`.
+#[tokio::test]
+async fn a_broken_old_row_reaches_the_hook_as_stored() {
+    let s = site().await;
+    let data = json!({"data": {"text": "a"}});
+    let made = s.commands.run(&s.owner, "note.create", data).await.unwrap();
+    let id = made["id"].as_str().unwrap();
+    let store = |text: &'static str| {
+        sqlx::query("UPDATE rec_note SET data = ? WHERE id = ?")
+            .bind(text)
+            .bind(id)
+            .execute(&s.pool)
+    };
+    store(r#"{"text":5}"#).await.unwrap();
+    let change = json!({"id": id, "data": {"text": "b"}, "version": 1});
+    s.commands
+        .run(&s.owner, "note.update", change)
+        .await
+        .unwrap();
+    assert_eq!(seen(&s).await.pop().unwrap().1, Some(json!({"text": 5})));
+    store("not json").await.unwrap();
+    let change = json!({"id": id, "data": {"text": "c"}, "version": 2});
+    let out = s.commands.run(&s.owner, "note.update", change).await;
+    assert!(matches!(out, Err(CommandError::Other(_))), "{out:?}");
+}
