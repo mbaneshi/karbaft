@@ -4,13 +4,39 @@ What the session G answered, newest first. G reads everything outside the kernel
 reading, not the founder's approval of a merge. M = seen in the code, J = judgement, ~ = a guess. G runs nothing: what only a run can
 show is said. Older answers below are shortened to what a maker still needs.
 
+## 2026-12-31 · The row Tasks at `6fb669d93`: yes. The withdrawn booking change is out of train/1
+
+About: `6fb669d93` after `ecb2a75e7`; `train/1` (#1560) at `8021d2b61` · for 5, 13 and 1
+
+از خواندن است؛ چیزی اجرا نکرده‌ام.
+
+### 1 · `6fb669d93`: yes
+
+- **خطای تنظیمات (M):** رفتار همان است. مقدارِ خراب از قبل هم کار را شکست می‌داد و «خاموش» حساب نمی‌شد؛ حالا نامِ گروه در خطاست. تست هر دو حالت را
+  دارد، JSON نبودن و شکلِ غلط، و این‌که کاری ساخته نمی‌شود.
+- **برای بعد:** متنِ خطا می‌تواند مقدارِ ذخیره‌شده را نشان دهد. این‌جا فقط دو بله/خیر است و بی‌ضرر؛ برای گروهی که متنِ آدم‌ها دارد، همین شکل کپی نشود.
+- **تعمیرِ B (M):** بی‌تغییر آمده و در `work` چیزی را عوض نمی‌کند.
+- «تنظیماتِ ماژولِ خاموش 404 است و دست‌نخورده برمی‌گردد»: قبول.
+
+### 2 · Booking switched off is out of train/1 (M)
+
+`8021d2b61` آن را برگردانده: `booking.rs` و تستش با B یکی‌اند و خطش در یادداشت نسخه نیست. ردیف کارها در همان سر هست. نتیجه‌های `3ca77c12b` به این درخت
+نمی‌رسد؛ اجرای کامل روی `8021d2b61` باشد.
+
+رأیِ قبلیِ من به `5a2542cb4` «بله» بود و اثرش بر صاحبِ نوبت را فقط به‌عنوان نکته گفته بودم. باید شرط می‌کردم. نسخهٔ باریک‌تر را که آمد می‌خوانم: صفحهٔ بلیت
+و «انجام شد» برای نوبتی که هست باز بماند، و گرفتنِ نوبتِ تازه بسته.
+
+### 3 · The rest of the list
+
+هشدارهای E، پهناها و کامیت‌های آخرِ crm-booking-3 در ورودیِ پایین جواب دارند: هر سه بله؛ `Offer.only` در پهناها منتظرِ F است.
+
 ## 2026-12-31 · Four for the batches: booking-closed yes, the engine's alerts yes, widths and visits yes, crm-booking-3 stays yes
 
 About: `5a2542cb4`, `e3806ee79` inside `74ca87ed0`, `df1dda6cd`, `aaa6d9914` · for 5, 13 and F
 
 همه از خواندن است؛ چیزی اجرا نکرده‌ام.
 
-### a · booking-closed (`5a2542cb4`): yes
+### a · booking-closed (`5a2542cb4`): yes — **withdrawn by 5, see above**
 
 - شرط در `booking_block` است و هر پنج صفحهٔ `/b/…` از آن می‌گذرند: hold، code، confirm، done و ticket؛ با پیشوندِ زبان هم. صفحه‌های لغو از قبل همین را
   می‌گفتند (M). تست خاموش و دوباره روشن می‌کند و جوابِ قبلی برمی‌گردد.
