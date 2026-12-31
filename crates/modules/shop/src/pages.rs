@@ -1,7 +1,7 @@
 //! The store on the public site (ADR 0026): `/products` (the catalogue),
 //! `/products/{slug}` (one product with a "request to buy" form that
 //! creates a `shop_request`) and their sitemap entries. The loaders are
-//! [`load_catalogue`] and [`load_product`], the same reads the
+//! [`load_catalogue`] and [`load_product`](crate::load_product), the same reads the
 //! `shop.catalogue` and `shop.product` commands wrap, on a read-only
 //! snapshot: a page view writes nothing.
 //!
@@ -23,7 +23,7 @@
 //! before: a category and a cursor that name nothing.
 
 use crate::attributes::fold;
-use crate::catalogue::{CatalogueInput, MAX_QUERY_CHARS, Sort, load_catalogue, load_product};
+use crate::catalogue::{CatalogueInput, MAX_QUERY_CHARS, Sort, load_catalogue, product_with_id};
 use karb_core::sdk::{
     Currency, ModuleBuilder, Money, PageError, PageFuture, PageInput, PublicPage, Read,
     SitemapEntry, SitemapFuture, SqliteConnection, Value, anyhow, currency_in, json, parse_major,
@@ -395,19 +395,12 @@ pub fn catalogue_page(read: &mut Read, input: PageInput) -> PageFuture<'_> {
     })
 }
 
-/// [`load_product`] plus the product's `id` (the request form's hidden
+/// [`load_product`](crate::load_product) plus the product's `id` (the request form's hidden
 /// field) and `ld`, its schema.org `Product` for price-comparison crawlers.
 pub fn product_page(read: &mut Read, input: PageInput) -> PageFuture<'_> {
     Box::pin(async move {
         let slug = input.params.get("slug").cloned().unwrap_or_default();
-        let mut data = load_product(read.conn(), &slug).await?;
-        let id: String = sqlx::query_scalar(
-            "SELECT id FROM shop_shop_product WHERE json_extract(data, '$.slug') = ?",
-        )
-        .bind(&slug)
-        .fetch_one(read.conn())
-        .await
-        .map_err(failed)?;
+        let (id, mut data) = product_with_id(read.conn(), &slug).await?;
         data["id"] = json!(id);
         data["ordering"] = json!(
             crate::cart::ordering(read.conn())

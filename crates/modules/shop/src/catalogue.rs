@@ -463,8 +463,17 @@ pub struct ProductInput {
 /// One published product as its page shows it: what `shop.product`
 /// returns. A plain read on `conn`, like [`load_catalogue`].
 pub async fn load_product(conn: &mut SqliteConnection, slug: &str) -> Result<Value, CommandError> {
-    let row: Option<(String, Option<String>, Option<String>)> = sqlx::query_as(
-        "SELECT p.data, c.data, c.id FROM shop_shop_product p
+    Ok(product_with_id(conn, slug).await?.1)
+}
+
+/// [`load_product`] and the product's id, which the answer does not carry.
+pub(crate) async fn product_with_id(
+    conn: &mut SqliteConnection,
+    slug: &str,
+) -> Result<(String, Value), CommandError> {
+    type Found = (String, String, Option<String>, Option<String>);
+    let row: Option<Found> = sqlx::query_as(
+        "SELECT p.id, p.data, c.data, c.id FROM shop_shop_product p
          LEFT JOIN shop_shop_category c ON c.id = json_extract(p.data, '$.category')
          WHERE json_extract(p.data, '$.slug') = ?
            AND json_extract(p.data, '$.published') = 1
@@ -474,7 +483,7 @@ pub async fn load_product(conn: &mut SqliteConnection, slug: &str) -> Result<Val
     .fetch_optional(&mut *conn)
     .await
     .map_err(anyhow::Error::from)?;
-    let Some((product, category, category_id)) = row else {
+    let Some((id, product, category, category_id)) = row else {
         return Err(CommandError::NotFound(format!("product {slug}")));
     };
     let product = parse(&product)?;
@@ -535,7 +544,7 @@ pub async fn load_product(conn: &mut SqliteConnection, slug: &str) -> Result<Val
         })
         .collect();
     let currency = currency_in(&mut *conn).await?;
-    Ok(json!({
+    let page = json!({
         // `price_rial` and the prices in `related` are minor units of this
         // currency (whole rials for IRR).
         "currency": currency.code(),
@@ -549,7 +558,8 @@ pub async fn load_product(conn: &mut SqliteConnection, slug: &str) -> Result<Val
         "category": category.map(|c| json!({"slug": c["slug"], "name": c["name"]})),
         "attributes": attributes,
         "related": related,
-    }))
+    });
+    Ok((id, page))
 }
 
 /// `shop.product`: [`load_product`] as an audited command.
