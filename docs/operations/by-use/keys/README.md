@@ -11,7 +11,7 @@
 
 - **The scenario below:** 1,179 lines on each of the four sites; new alone against old alone **0 differ**. Where the two take turns on one database one line differs, see "last use".
 - **The doors, 551 lines more:** nothing differs beyond the list here.
-- **Planted fault** (`planted-mcp.patch`, every key for programs sees drafts): it is being run; the line is filled in as it ends.
+- **Planted fault** (`planted-mcp.patch`, every key for programs sees drafts): 45 lines of the scenario and 46 of the doors differ, among them `api.published_only` turned into an answer with the draft.
 
 | Asked at the doors | Seen, in both programs unless said |
 |---|---|

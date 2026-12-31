@@ -32,7 +32,7 @@ class Chain(pause.Site):
             except ValueError: pass
         super().say(line)
     def mask(self, text):
-        text = re.sub(r"written (\S+ +)?karb_mcp_[A-Za-z0-9_-]{43,}(x|,\S+)?", lambda m: f"written {m[1] or ''}<the key>{(m[2] or '')[:1]}", str(text)); text = re.sub(r"KARB_MCP_\w+", "<UPPER>", text)
+        text = re.sub(r"written (\S+ +)?karb_mcp_[A-Za-z0-9_-]{43,}(x|,\S+)?", lambda m: f"written {m[1] or ''}<the key>{(m[2] or '')[:1]}", str(text)); text = re.sub(r"KARB_MCP_[A-Z0-9_-]+", "<UPPER>", text)
         text = re.sub(r"karb_mcp_[A-Za-z0-9_-]{20,}", lambda m: self.names.setdefault(m.group(0), f"<KEY{len(self.names)}>"), str(text))
         text = text if self.whole else text.replace(" | cache-control: no-store", "").replace(" ->  |", " |").replace("202 |  |", "202 |")  # who has it is asked by itself
         text = re.sub(r'"token": ?"[A-Za-z0-9_-]{43}"', '"token":"<LINK>"', text); text = re.sub(r"0\.18\.\d+-\d+-g[0-9a-f]+", "<VERSION>", text); text = re.sub(r"retry-after: \d+", "retry-after: <SOON>", text)
