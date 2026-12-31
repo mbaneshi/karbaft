@@ -54,6 +54,7 @@ fn at(s: &str) -> DateTime<Utc> {
 }
 
 struct Rig {
+    app: Router,
     state: AppState,
     /// The control room's own key (its public half verifies commands).
     cr_pub: PublicKey,
@@ -83,7 +84,7 @@ async fn rig_with(polled: Vec<karb_core::config::FleetHost>) -> Rig {
         }),
         ..Config::minimal(dir.path())
     };
-    let (_app, state) = build_app_with(config.clone(), modules(&config), Capabilities::default())
+    let (app, state) = build_app_with(config.clone(), modules(&config), Capabilities::default())
         .await
         .unwrap();
     create_user(&state.pool, "owner", pw(), "admin")
@@ -92,6 +93,7 @@ async fn rig_with(polled: Vec<karb_core::config::FleetHost>) -> Rig {
     let host_key = key();
     register(&state, &[(HOST, &host_key)]).await;
     Rig {
+        app,
         state,
         cr_pub,
         host_key,
@@ -599,5 +601,98 @@ async fn an_outbound_id_that_is_also_a_polled_host_is_refused() {
     let (app, _ob) = checkin_router(&state);
     let (status, _, body) = send(&app, good(&rig.host_key)).await;
     assert_eq!(status, StatusCode::UNAUTHORIZED);
+    assert!(body.is_empty());
+}
+
+/// An answer as a machine sees it: status, every header that does not differ
+/// from one request to the next, and the bytes.
+async fn answer(app: &Router, req: Request<Body>) -> (StatusCode, Vec<String>, Vec<u8>) {
+    let (status, headers, bytes) = send(app, req).await;
+    let mut lines: Vec<String> = headers
+        .iter()
+        .filter(|(name, _)| !["date", "x-request-id"].contains(&name.as_str()))
+        .map(|(name, value)| format!("{name}: {}", value.to_str().unwrap()))
+        .collect();
+    lines.sort();
+    (status, lines, bytes)
+}
+
+fn now_checkin(k: &SigningKey, ts: i64, nonce: &str) -> Request<Body> {
+    let body = serde_json::to_vec(&checkin(HOST, ts)).unwrap();
+    request(k, body, ts, nonce)
+}
+
+/// Pinned before the address leaves the server: on the whole app, with its
+/// layers, a machine with no key, a wrong one, an old one or too many
+/// check-ins gets one and the same answer.
+#[tokio::test]
+async fn on_the_whole_app_every_refused_machine_gets_one_answer() {
+    let rig = rig().await;
+    let (app, k) = (&rig.app, &rig.host_key);
+    let now = || Utc::now().timestamp();
+
+    let nonce = new_nonce();
+    let ts = now();
+    assert_eq!(
+        send(app, now_checkin(k, ts, &nonce)).await.0,
+        StatusCode::OK
+    );
+    let mut refused = vec![("replay", answer(app, now_checkin(k, ts, &nonce)).await)];
+
+    let none = Request::post(CHECKIN_PATH).body(Body::empty()).unwrap();
+    refused.push(("no key at all", answer(app, none).await));
+    let other = key();
+    let req = now_checkin(&other, now(), &new_nonce());
+    refused.push(("an unregistered key", answer(app, req).await));
+    // The registered key's id on another key's signature.
+    let mut forged = now_checkin(&other, now(), &new_nonce());
+    let id = now_checkin(k, now(), &new_nonce());
+    for (name, value) in id.headers() {
+        if name.as_str() == "x-karb-key-id" {
+            forged.headers_mut().insert(name.clone(), value.clone());
+        }
+    }
+    refused.push(("a wrong signature", answer(app, forged).await));
+    let req = now_checkin(k, now() - 3600, &new_nonce());
+    refused.push(("a stale time", answer(app, req).await));
+
+    // Two minutes' budgets and one more: at least one is over, wherever the
+    // minute turns.
+    let mut over = None;
+    for _ in 0..=2 * karb_server::fleet::RATE_PER_MINUTE {
+        let got = answer(app, now_checkin(k, now(), &new_nonce())).await;
+        if got.0 != StatusCode::OK {
+            over = Some(got);
+            break;
+        }
+    }
+    refused.push(("too often", over.expect("never refused")));
+
+    register(&rig.state, &[(HOST, &other)]).await;
+    let req = now_checkin(k, now(), &new_nonce());
+    refused.push(("an old key", answer(app, req).await));
+    register(&rig.state, &[]).await;
+    let req = now_checkin(k, now(), &new_nonce());
+    refused.push(("no host registered", answer(app, req).await));
+
+    let (_, first) = &refused[0];
+    assert_eq!(first.0, StatusCode::UNAUTHORIZED);
+    assert!(first.2.is_empty());
+    for (why, got) in &refused {
+        assert_eq!(got, first, "{why}");
+    }
+}
+
+/// A check-in that cannot be stored is a bare 503.
+#[tokio::test]
+async fn a_checkin_that_cannot_be_stored_is_a_bare_503() {
+    let rig = rig().await;
+    sqlx::query("DROP TABLE fleet_host_report")
+        .execute(&rig.state.pool)
+        .await
+        .unwrap();
+    let req = now_checkin(&rig.host_key, Utc::now().timestamp(), &new_nonce());
+    let (status, _, body) = send(&rig.app, req).await;
+    assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE);
     assert!(body.is_empty());
 }
