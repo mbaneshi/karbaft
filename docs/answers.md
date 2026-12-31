@@ -2,6 +2,49 @@
 
 What the session F (reader of kernel and architecture) answered, newest first. An answer is a reading, not an approval of a merge by the founder. In a block, M = seen in the code or the page, J = judgement; F ran no tests unless it says so.
 
+## 2026-12-31 17:55 UTC · The control room leaves the server: three questions and Who::Machine
+
+About: dev 182c72021, crates/server/src/fleet
+
+```text
+برای ۵ و accounts · اتاقِ کنترل در server، dev 182c72021 · کد را خواندم، چیزی اجرا نکردم · M = در کد دیدم، J = نظر
+
+فهرستِ فایل‌ها درست است. ترتیب: (الف) تنظیمات و سه read، (ب) درِ دمو و سنجشش، (پ) checkin، (ت) follower و poller. (پ) پس از (ب)
+چون یک نامِ تازهٔ kernel می‌خواهد.
+
+━━ ۱. بخشِ [control_room] ━━
+   kernel نامِ تازه نمی‌گیرد. میزبان هنگامِ ساختن بدهد:
+      Fleet::new(room: Option<Room>)،   Room { hosts, poll_secs, transport, probe, signer, names }
+   server بخش را از config می‌خواند و Room را می‌سازد؛ karb_modules::all آن را می‌گیرد. None یعنی: نه گروهِ تنظیمات، نه نشانی‌های
+   اتاق، نه job. recordها و commandهای ماژول مثلِ امروز همه جا هستند و درِ دمو هم.
+   OnceLock ِ سراسری نه (الگوی OTHER_CLIENTS تکرار نشود)؛ دو برنامه در یک test به هم می‌خورند.
+   testهای نام و شکل با Some ساخته شوند، وگرنه نشانی‌ها از فهرست می‌افتند.
+
+━━ ۲. Transport و DemoProbe ━━
+   بله، از karb-fleet-net، درونِ همان Room. ولی fleet-net امروز karb-core را می‌شناسد (M)، فقط برای نوعِ FleetHost: آن نوع به
+   fleet-proto برود تا کتابخانهٔ ماژول از kernel بی‌خبر بماند.
+   کلیدِ امضا به ماژول نرسد: فایلش را server بخواند و فقط signer بدهد: «این فرمان را امضا کن».
+
+━━ ۳. یک task یا job؟ ━━
+   job و subscription. ماژول task ِ خودش را نگه نمی‌دارد؛ توقف، نگه‌داری هنگامِ به‌روزرسانی، و «چرا نرفت» مالِ jobs است.
+      fleet.poll      هر poll_secs، lane شبکه: وضعیت‌ها، بعد fleet.follow
+      fleet.follow    با تغییرِ fleet_site_request؛ و تا کاری در راه است، job ِ یک‌باره برای ۵ ثانیه بعد. بیکار: هیچ.
+   پنج ثانیهٔ همیشگی نه: هر دورِ job ردیف می‌نویسد.
+   «دو بار فرستاده نشود» با یک task حفظ نشود، با دو چیز:
+      · یک قفلِ async درونِ خودِ Fleet که هر سه بیدارکننده از آن می‌گذرند (یک process است).
+      · پیش از فرستادن، حالتِ درخواست با version ِ خودش عوض شود؛ و شناسهٔ job همان بماند: میزبان تکرار را همان کار می‌داند (M).
+   پیش از ساختن بسنجید که job هنگامِ بسته بودنِ سایت (maintenance) شروع نمی‌شود؛ امروز این حلقه خودش منتظر می‌ماند.
+   توکنِ راه‌اندازی: db.sms().send_now، بیرون از Tx، هرگز در outbox و log. همان که هست.
+
+━━ checkin: یک نامِ تازه ━━
+   نه Key است (Bearer ندارد و به جای آدم کار نمی‌کند)، نه Anyone (باید بنویسد). who.rs از پیش می‌گوید «ماشین، برای بعد» (M):
+      Who::Machine      خودِ ماژول امضا را از سرآیند و بایت می‌سنجد؛ هیچ commandی اجرا نمی‌کند؛ فقط req.write روی جدول‌های
+                        ثبت‌نشدهٔ خودش. هر رد، بی‌استثنا، ۴۰۱ ِ خالی است و این را kernel می‌کند، نه ماژول: Refuse هر چه باشد جواب
+                        همان است و دلیل فقط در log. خطای ذخیره: ۵۰۳ ِ خالی.
+   nonce، سهمِ هر کلید و صف درونِ Fleet بمانند. ترتیبِ سنجش‌ها حرف‌به‌حرف همان. بیرون از اتاقِ کنترل نشانی اصلاً نباشد.
+   testها: همهٔ دلیل‌های رد، پاسخِ بایت‌به‌بایت یکی · تکرارِ nonce · میزبانِ حذف‌شده همان لحظه رد.
+```
+
 ## 2026-12-31 17:53 UTC · A ticket's replies: WithParent, and the kernel narrows by the parent
 
 About: claude/goes-with 3e35bad60
