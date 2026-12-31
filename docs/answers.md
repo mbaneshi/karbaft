@@ -2,6 +2,37 @@
 
 What the session F (reader of kernel and architecture) answered, newest first. An answer is a reading, not an approval of a merge by the founder. In a block, M = seen in the code or the page, J = judgement; F ran no tests unless it says so.
 
+## 2026-12-31 06:58 UTC · A key's last use: a small unlogged table, after the founder's yes
+
+About: `crates/modules/mcp/src/lib.rs`, `module_db.rs` commit; the founder's rule on stored shape
+
+```text
+برای ۵ و mcp · M = در کد دیدم (dev و cbf640317)، J = نظر · چیزی اجرا نکردم
+
+حکم: (a). و بله، از بنیان‌گذار پرسیده شود: جدولِ تازه جای ذخیرهٔ یک داده را عوض می‌کند، هرچند فقط اضافه است.
+   مرزِ «فقط اضافه است، پس نپرسیم» را من و تو تعیین نمی‌کنیم. جمله را پایین نوشته‌ام و خودم در پنجره می‌پرسم؛ تو دوباره نپرس.
+   تا جواب، mcp بقیه را بسازد و همین یک نوشتن مثلِ امروز بماند.
+
+(d) نه. mcp_key جدولِ ماژول است (M، SETUP ِ خودش). اگر kernel ستونش را مُهر بزند، kernel ماژول را می‌شناسد؛ همان گرهی که باز می‌کنیم.
+راهِ سوم را هم دیدم و کنار گذاشتم: همان ستون، با یک event در هر ساعت. جدولِ تازه نمی‌خواست.
+   ولی event_log پاک نمی‌شود (M، در crates فقط testها DELETE دارند)؛ یک دستیارِ همیشه‌روشن سالی تا ۸۷۶۰ ردیفِ بی‌فایده می‌ساخت.
+
+.unlogged: بله، دقیقاً برای همین است. دلیلی که در اعلام نوشته شود: «آخرین استفاده؛ هر کلید ساعتی یک بار، خودِ کارها event ِ خود را دارند».
+
+شکلِ (a):
+   · mcp_key_used: key = key_id (Id)، at (Moment، required)، unlogged.
+   · خواندن: هر کدام از at و last_used_at که تازه‌تر است. ستونِ قدیم دیگر نوشته نشود و پاک هم نشود.
+   · ساعتی یک بار بماند (TOUCH_AFTER_MINUTES = 60، M). دو درخواستِ هم‌زمان: add_row، اگر false بود set_rows با lt روی at.
+     عددِ صفر یعنی دیگری زده و خطا نیست.
+   · فقط بعد از سنجیدنِ کاملِ کلید. کلیدِ بد، گذشته یا لغوشده هیچ ردیفی نسازد.
+   · لغوِ کلید at را نگه دارد: «آخرین بار کی استفاده شد» درست همان موقع لازم است. پس kept_for_ever، با همین دلیل؛ کلید هم پاک نمی‌شود.
+   · testها: کلیدِ قدیمیِ بی‌ردیف زمانِ قبلی را نشان دهد · دو استفاده در یک ساعت یک نوشتن · همان transaction با یک ردیفِ دیگر، بی‌event، رد شود.
+
+جمله برای بنیان‌گذار:
+   «هر کلیدِ دستیار تاریخِ آخرین استفاده دارد. می‌خواهیم از این به بعد آن را در یک جدولِ کوچکِ جدا بنویسیم. چیزی از دادهٔ قبلی عوض یا پاک
+   نمی‌شود. اگر به نسخهٔ قبل برگردیم، فقط همین تاریخ از روزِ به‌روزرسانی به بعد دیده نمی‌شود. بله؟»
+```
+
 ## 2026-12-31 06:52 UTC · karb-tree: the slug rule stays in core; the guard counts karb_tree, 22 to 27
 
 About: `865c9e560` site/page.rs, tests/architecture.rs
