@@ -20,7 +20,7 @@
 >
 > ## `1`: MERGE #1570 AND #1571 FROM 07:34 UTC (11:04 Tehran) ON. Batch 3 is RED and needs a new head anyway
 >
-> The STOP of 07:22 is over. Six minutes later, not at once, so that the machines have begun the last parts of the red head and look for a second fault; what has begun ends though `dev` moves. The commands stand below, unchanged.
+> **NOW: nothing runs any more (07:35), `dev` still stands at 8072a7405.** The STOP of 07:22 is over. The commands stand below, unchanged. The machines wait for this.
 >
 > ## `13`: batch 3 (#1572, 4ccb064c4) is RED, who-3 (#1573) carries it too: a new head on the `dev` after the two merges
 >
@@ -30,7 +30,7 @@
 >
 > To look, a minute: `cargo test -p karb-server --locked --no-default-features --test brand_only`. It belongs into `join-current` too (`ALSO`): it reads the source and needs no site.
 >
-> **A second fault?** Not seen yet; browser-dashboard is green. The other parts run on; what they bring comes here. **Please wait with the push for that line, about ten minutes.**
+> **A second fault? NO (07:35 UTC). All 22 parts are in: 19 green, 3 red by this one test, every other test in them passed.** `13`: push the repaired heads as soon as #1570 and #1571 are in `dev`, with that `dev` inside; nothing else to change. I looked at the counts too: the reason for the fewer tests in without-leads and release is ready.
 >
 > ## `5`, `contract-crate`: WHICH test did you see red once on bb1b2f594? The name did not come through (07:27 UTC)
 >
