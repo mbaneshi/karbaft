@@ -9,8 +9,8 @@ use karb_core::db;
 use karb_core::module::{Capabilities, Module, ModuleRegistry};
 use karb_core::policy::RolePolicy;
 use karb_core::sdk::{
-    Entity, ModuleBuilder, PageError, PageFuture, PageInput, PublicPage, Read, SitemapEntry,
-    SitemapFuture, json,
+    Address, Answer, Entity, ModuleBuilder, PageError, PageFuture, PageInput, PublicPage, Read,
+    Refuse, Request, SitemapEntry, SitemapFuture, Who, json,
 };
 use karb_core::settings::Registry;
 use karb_core::site::SiteModule;
@@ -294,4 +294,55 @@ async fn a_module_prefix_is_refused_as_a_page_address_even_when_disabled() {
         .run(&admin, "page.create", page("things-else"))
         .await
         .unwrap();
+}
+
+/// A step of something begun, at the address of its page.
+struct Step(PublicPage);
+
+#[async_trait::async_trait]
+impl Address for Step {
+    fn path(&self) -> &'static str {
+        self.0.path
+    }
+    fn who(&self) -> Who {
+        Who::Anyone
+    }
+    fn page(&self) -> Option<&PublicPage> {
+        Some(&self.0)
+    }
+    fn begun(&self) -> bool {
+        true
+    }
+    async fn answer(&self, _: Request) -> Result<Answer, Refuse> {
+        Err(Refuse::NotFound)
+    }
+}
+
+/// A step takes the word it stands on, or an owner's page of that name would be
+/// made and never be seen; the first word of a longer address stays free.
+#[tokio::test]
+async fn a_step_takes_only_the_word_it_stands_on() {
+    let steps = |m: &mut ModuleBuilder| {
+        for path in ["/step-here", "/step-below/{id}"] {
+            m.address(Step(PublicPage {
+                path,
+                load: hello,
+                template: "pp/thing.html",
+                intake: None,
+            }));
+        }
+        m.templates(&[("pp/thing.html", "")]);
+    };
+    let (_dir, pool, commands, r) = build(vec![module("pp", steps)]).await;
+    r.unwrap();
+    let admin = Ctx::system(create_user(&pool, "o", "pw-123456", "admin").await.unwrap());
+    let make = async |slug: &str| {
+        let page = json!({"slug": slug, "title": "x", "published": true, "doc": {"sections": []}});
+        commands
+            .run(&admin, "page.create", json!({"data": page}))
+            .await
+    };
+    let refused = make("step-here").await.unwrap_err();
+    assert!(matches!(refused, CommandError::Invalid(_)), "{refused:?}");
+    make("step-below").await.unwrap();
 }
