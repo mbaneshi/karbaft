@@ -5,13 +5,11 @@
 use crate::{RequestState, SiteRequest};
 use chrono::{DateTime, Duration};
 use karb_core::sdk::{
-    Autonomy, Command, CommandError, Ctx, Db, Entity, FieldErrors, Tx, Value, anyhow, async_trait,
-    json, sqlx,
+    Autonomy, Command, CommandError, Ctx, Db, Entity, FieldErrors, Find, Tx, Value, anyhow,
+    async_trait, json, to_db,
 };
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
-
-const TABLE: &str = "fleet_fleet_site_request";
 
 fn invalid(pointer: &str, code: &str, message: &str) -> CommandError {
     let mut e = FieldErrors::default();
@@ -21,16 +19,31 @@ fn invalid(pointer: &str, code: &str, message: &str) -> CommandError {
 
 /// `(version, data)` of one request, read inside `tx`.
 async fn load(tx: &mut Tx, id: &str) -> Result<(i64, SiteRequest), CommandError> {
-    let row: Option<(i64, String)> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
-        "SELECT version, data FROM {TABLE} WHERE id = ?"
-    )))
-    .bind(id)
-    .fetch_optional(tx.conn())
-    .await
-    .map_err(anyhow::Error::from)?;
-    let (version, data) = row.ok_or(CommandError::EntityNotFound)?;
-    let data = serde_json::from_str(&data).map_err(anyhow::Error::from)?;
+    let row = tx.records().get(SiteRequest::TYPE, id).await?;
+    let mut row = row.ok_or(CommandError::EntityNotFound)?;
+    let version = row["version"].as_i64().unwrap_or_default();
+    let data = serde_json::from_value(row["data"].take()).map_err(anyhow::Error::from)?;
     Ok((version, data))
+}
+
+/// Whether a request's stored data still holds its names: it has not failed,
+/// or its name is kept for it. One with no state holds nothing.
+fn holds(data: &Value) -> bool {
+    (!data["state"].is_null() && data["state"] != "failed")
+        || data["holds_name"] == true
+        || data["holds_name"] == 1
+}
+
+/// The data of every request but `id` whose `field` is `value`.
+async fn others_with(
+    tx: &mut Tx,
+    id: &str,
+    field: &'static str,
+    value: &str,
+) -> Result<Vec<Value>, CommandError> {
+    let find = Find::all().ne("id", id).eq(field, value);
+    let rows = tx.records().find(SiteRequest::TYPE, &find).await?;
+    Ok(rows.into_iter().map(|mut r| r["data"].take()).collect())
 }
 
 /// A new host job id: 32 lowercase hex digits (`valid_job_id`).
@@ -154,37 +167,34 @@ impl Command for RequestSite {
         // Created first, so the phone is compared in its normalised form;
         // a refusal below rolls the row back with the transaction.
         let (id, _) = tx.create(ctx, SiteRequest::TYPE, data).await?;
+        let row = tx.records().get(SiteRequest::TYPE, &id).await?;
+        let row = row.ok_or(CommandError::EntityNotFound)?;
+        let of = |field: &str| row["data"][field].as_str();
+        let made = row["created_at"].as_str().unwrap_or_default();
+        let made = DateTime::parse_from_rfc3339(made).map_err(anyhow::Error::from)?;
+        let day_before = to_db(made.to_utc() - Duration::days(1));
+        let find = Find::all()
+            .ne("id", id.as_str())
+            .eq("phone", of("phone").unwrap_or_default())
+            .gt("created_at", day_before);
+        let same_phone = tx.records().count(SiteRequest::TYPE, &find).await?;
+        let site = of("site").unwrap_or_default();
+        let same_site = others_with(&mut tx, &id, "site", site)
+            .await?
+            .iter()
+            .any(holds);
         // A failed request no longer counts for its lead only when nothing
         // can send it again, so the lead is never left without a way forward.
-        let retryable = RETRYABLE_STEPS
-            .iter()
-            .map(|s| format!("'{s}'"))
-            .collect::<Vec<_>>()
-            .join(",");
-        let (same_phone, same_site, same_lead): (i64, i64, i64) =
-            sqlx::query_as(sqlx::AssertSqlSafe(format!(
-                "SELECT
-               (SELECT COUNT(*) FROM {TABLE} o
-                 WHERE o.id != n.id
-                   AND json_extract(o.data, '$.phone') = json_extract(n.data, '$.phone')
-                   AND julianday(o.created_at) > julianday(n.created_at) - 1),
-               (SELECT COUNT(*) FROM {TABLE} o
-                 WHERE o.id != n.id
-                   AND json_extract(o.data, '$.site') = json_extract(n.data, '$.site')
-                   AND (json_extract(o.data, '$.state') != 'failed'
-                        OR json_extract(o.data, '$.holds_name') = 1)),
-               (SELECT COUNT(*) FROM {TABLE} o
-                 WHERE o.id != n.id
-                   AND json_extract(o.data, '$.lead_id') = json_extract(n.data, '$.lead_id')
-                   AND (json_extract(o.data, '$.state') != 'failed'
-                        OR json_extract(o.data, '$.holds_name') = 1
-                        OR json_extract(o.data, '$.failed_step') IN ({retryable})))
-             FROM {TABLE} n WHERE n.id = ?"
-            )))
-            .bind(&id)
-            .fetch_one(tx.conn())
-            .await
-            .map_err(anyhow::Error::from)?;
+        let same_lead = match of("lead_id") {
+            Some(lead) => others_with(&mut tx, &id, "lead_id", lead)
+                .await?
+                .iter()
+                .any(|d| {
+                    let step = d["failed_step"].as_str();
+                    holds(d) || step.is_some_and(|s| RETRYABLE_STEPS.contains(&s))
+                }),
+            None => false,
+        };
         // The throttle guards self-serve sign-up. Whoever may accept
         // requests (the operator) could build the site anyway, and uses
         // their own number for every demo (#373).
@@ -196,14 +206,14 @@ impl Command for RequestSite {
             ));
         }
         // Before the site name: a second press is about the lead.
-        if same_lead > 0 {
+        if same_lead {
             return Err(invalid(
                 "/lead_id",
                 "lead_used",
                 "a request was already made from this message",
             ));
         }
-        if same_site > 0 {
+        if same_site {
             return Err(invalid(
                 "/site",
                 "taken",
@@ -266,18 +276,8 @@ async fn start_job(
             ));
         }
         // The name may have been asked for again since it failed.
-        let others: i64 = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
-            "SELECT COUNT(*) FROM {TABLE}
-             WHERE id != ?1 AND json_extract(data, '$.site') = ?2
-               AND (json_extract(data, '$.state') != 'failed'
-                    OR json_extract(data, '$.holds_name') = 1)"
-        )))
-        .bind(id)
-        .bind(&req.site)
-        .fetch_one(tx.conn())
-        .await
-        .map_err(anyhow::Error::from)?;
-        if others > 0 {
+        let others = others_with(&mut tx, id, "site", &req.site).await?;
+        if others.iter().any(holds) {
             return Err(invalid(
                 "/site",
                 "taken",
@@ -611,18 +611,13 @@ impl Command for SetHost {
             _ => {}
         }
         if let Some(h) = &host {
-            let others: i64 = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
-                "SELECT COUNT(*) FROM {TABLE}
-                 WHERE id != ?1 AND (json_extract(data, '$.domain') = ?2
-                                     OR json_extract(data, '$.wanted_domain') = ?2)"
-            )))
-            .bind(&input.id)
-            .bind(h)
-            .fetch_one(tx.conn())
-            .await
-            .map_err(anyhow::Error::from)?;
-            if others > 0 {
-                return Err(invalid("/host", "taken", "another site has this domain"));
+            for field in ["domain", "wanted_domain"] {
+                let find = Find::all()
+                    .ne("id", input.id.as_str())
+                    .eq(field, h.as_str());
+                if tx.records().count(SiteRequest::TYPE, &find).await? > 0 {
+                    return Err(invalid("/host", "taken", "another site has this domain"));
+                }
             }
         }
         let job_id = new_job_id(ctx)?;
