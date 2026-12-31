@@ -53,7 +53,7 @@ The numbers below are the starting numbers, counted on `dev` `67052936f`: the fi
 | Public side | the crate of the public side: the sample site's layer around every public answer, counted under Packs until 31 December | 212 | 9 | 12 |
 | Dashboard shell | a shared program | 1,758 | 42 | 5 |
 | Stays: server | the program that starts, listens and hands out | 9,536 | – | – |
-| Stays: kernel | the eleven parts and what they stand on | 26,634 | – | – |
+| Stays: kernel | the eleven parts and what they stand on | 26,635 | – | – |
 | Stays: tree, pure | `karb-tree`, the pure part of the page tree, under the kernel beside `karb-theme`; it is not counted as gone | 6,122 | – | – |
 | Stays: look, pure | `karb-look`, a library under the kernel | 258 | – | – |
 | Stays: theme, pure | `karb-theme`, a library beside `karb-look`; it went under the kernel | 2,968 | – | – |
@@ -93,6 +93,8 @@ Proposed by F and 5. Each move still needs the founder's own yes.
    - Tasks asks leads and booking by name since 31 December (`named-read.md`). It still waits for its own settings and for a word on drafts that wait (`proposal`).
    - Offers and search engines use the server's own web parts (`AppState`, `server_error`), which no module may use today.
 5. **Booking**, after P1: 23 doors and 18 calls.
+
+Agent and brief: 821 lines stay for good (`server/engine.rs` 350, `core/bot_link.rs` 471); the changeset's 1,464 go with the page builder; 1,807 leave: `proactive.rs` 690, `api/agent.rs` 426, `api/bot.rs` 393, `api/brief.rs` 298.
 
 ## Files
 

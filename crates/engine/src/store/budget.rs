@@ -24,7 +24,7 @@ pub(crate) async fn spend(
     .await
 }
 
-/// Why here: so that one threshold warns once.
+/// Why here: the engine's own mark, no record.
 pub(crate) async fn mark_alert(
     db: impl SqliteExecutor<'_>,
     window: &str,

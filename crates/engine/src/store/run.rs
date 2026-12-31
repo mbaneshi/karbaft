@@ -43,7 +43,7 @@ pub(crate) async fn insert_chat(
 }
 
 /// A queued run that a workflow starts.
-/// Why here: a run's journal, written under a lease that may end at any moment.
+/// Why here: with its own event in the same transaction.
 pub(crate) async fn insert_started(
     db: impl SqliteExecutor<'_>,
     id: &str,
@@ -77,7 +77,7 @@ pub(crate) async fn insert_started(
 }
 
 /// A queued run.
-/// Why here: a run's journal, written under a lease that may end at any moment.
+/// Why here: with its own event in the same transaction.
 pub(crate) async fn insert_queued(
     db: impl SqliteExecutor<'_>,
     id: &str,
@@ -295,7 +295,7 @@ pub(crate) async fn clear_chat_text(
 }
 
 /// Cancels one run of a person who is switched off.
-/// Why here: a run's journal, written under a lease that may end at any moment.
+/// Why here: with its own event in the same transaction.
 pub(crate) async fn cancel_owned(
     db: impl SqliteExecutor<'_>,
     id: &str,
@@ -330,7 +330,7 @@ pub(crate) async fn cancel_owned(
     .await
 }
 
-/// Why here: a run's journal, written under a lease that may end at any moment.
+/// Why here: the engine's own scheduler step; only the program changes the state, without an event.
 pub(crate) async fn wake_due(
     db: impl SqliteExecutor<'_>,
     now: &str,
@@ -344,7 +344,7 @@ pub(crate) async fn wake_due(
     .await
 }
 
-/// Why here: a run's journal, written under a lease that may end at any moment.
+/// Why here: the engine's own scheduler step; only the program changes the state, without an event.
 pub(crate) async fn queue_decided(
     db: impl SqliteExecutor<'_>,
     now: &str,
@@ -362,7 +362,7 @@ pub(crate) async fn queue_decided(
     .await
 }
 
-/// Why here: a run's journal, written under a lease that may end at any moment.
+/// Why here: with the row of the spending in one transaction.
 pub(crate) async fn add_spent(
     db: impl SqliteExecutor<'_>,
     usd_micros: i64,

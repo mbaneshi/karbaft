@@ -6,8 +6,9 @@ use serde_json::Value;
 use sqlx::SqliteConnection;
 
 /// Appends `messages` to the conversation inside the caller's write
-/// transaction and returns the last one's number. `view`, the reply's checked
-/// tree, goes on that last message's row.
+/// transaction, which must hold the write lock already, and returns the last
+/// one's number. `view`, the reply's checked tree, goes on that last
+/// message's row.
 pub async fn append(
     tx: &mut SqliteConnection,
     owner: &str,

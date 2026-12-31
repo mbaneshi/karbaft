@@ -4,7 +4,7 @@ use sqlx::SqliteExecutor;
 use sqlx::sqlite::SqliteQueryResult;
 
 /// What a chat run's steps gave.
-/// Why here: a run's journal, written under a lease that may end at any moment.
+/// Why here: the text of a conversation is cleared with the end of the run, in the same transaction.
 pub(crate) async fn clear_chat_outputs(
     db: impl SqliteExecutor<'_>,
     run_id: &str,
