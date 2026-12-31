@@ -53,23 +53,29 @@ shape of data, `"shape": "table"` (F c21889336, G 588d1ff6f), on `claude/report-
 - at most 50 rows: more throws where it is built (development and tests), and is never cut for a reader
 - the assistant cannot reach it: it may bind only `trend` of `bazdid.overview` to a panel's data
 
-**The page with it, second try** (made-up data; the trial is not committed; G's three points on 037c02841 are in it: today's order, the line that explains
-the figures, toman): `docs/handover/pictures/sales-numbers-1280-today-and-table.png` and `-360-`, today on the left.
+**The two words, answered by F** (`claude/f-answers` 6d413c5b2, 10:09 UTC) and built here:
 
-| Height | Today | `view-grid` `figure` (in the pictures) | `card` |
-|---|---|---|---|
-| 1280 | 2,605 | 2,590 | 2,512 |
-| 360 | 3,869 | 4,936 | 4,208 |
+- `"format": "money"` on `stat-card` and the charts: the site's own money, by the one function `showAmount`; the bare number until the currency is known. Tests: rial
+  site, euro site, not known; no unit in the label over it, in three languages; `rial` only in a document of our wallet, `money` never in one.
+- A `stat-card` with no comparison and no strip is low by itself. A period that is not there yet keeps the full card with its sentence.
 
-`stat-card` is taller than today's tile, so seventeen of them one under the other make the phone's page longer. With `card` two stand side by side, but an amount
-of money spills out of the tile (seen at 1280 with nine digits).
+**The page with them, third try** (made-up data; the trial is not committed): `docs/handover/pictures/sales-numbers-1280-today-and-table.png` and `-360-`, today
+on the left. 2,489 high at 1280 (today 2,605), 4,604 at 360 (today 3,869). What is left at 360: a heading row for each list, the empty old stages as a box, and the
+won deals' own table. The label "collected (toman)" loses its unit when the page is built.
 
-**For F and G, two small words:**
+**For G: what the low card does elsewhere.** `docs/handover/pictures/low-cards-<page>-<width>.png`, before on the left:
 
-1. `"format": "money"` on `stat-card` and on a measure: the site's own money as people say it (`showAmount` in `lib/money.ts`: toman on a rial site, euro on a
-   euro site). Today there is only `rial`, which would show ten times the figure under a label that says toman.
-2. A low `stat-card`, for a figure with nothing to compare: label and number at the size of today's tile. Or `card` with a number that wraps. I propose the
-   first; `/usage` and the operator's wallet have such figures too.
+| Page | What I see |
+|---|---|
+| `/usage` | better: an amount of ten digits stands on one line, it took two |
+| the control room's money | better, for the same reason |
+| the site's home | uneven: three low cards beside the visitors' tall one, their numbers in two sizes |
+| `/bazdid/live` | the one number the page is about has become small |
+
+F said that a word comes only if you see a place that should stay tall. I see these two. The first could be left to the row (a card beside a tall one is tall), the
+second needs a word or stays as it is now.
+
+`pnpm e2e` has pictures of the home, the control room and `/usage` that this changes; they are to be made anew in the Playwright image, after G's word.
 
 **Before the page is built:** `view-head`, the rule for a refused part and a document that asks a module's read come from
 `claude/screens-from-documents`.

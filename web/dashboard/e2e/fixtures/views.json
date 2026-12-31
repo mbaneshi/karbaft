@@ -420,7 +420,8 @@
               "percent",
               "duration",
               "rial",
-              "compact"
+              "compact",
+              "money"
             ],
             "type": "string",
             "x-label": "قالب عدد",
@@ -429,7 +430,8 @@
               "درصد",
               "مدت",
               "ریال",
-              "کوتاه"
+              "کوتاه",
+              "پول سایت"
             ]
           },
           "height": {
@@ -763,7 +765,8 @@
               "percent",
               "duration",
               "rial",
-              "compact"
+              "compact",
+              "money"
             ],
             "type": "string",
             "x-label": "قالب عدد",
@@ -772,7 +775,8 @@
               "درصد",
               "مدت",
               "ریال",
-              "کوتاه"
+              "کوتاه",
+              "پول سایت"
             ]
           },
           "size": {
@@ -1670,7 +1674,8 @@
               "percent",
               "duration",
               "rial",
-              "compact"
+              "compact",
+              "money"
             ],
             "type": "string",
             "x-label": "قالب عدد",
@@ -1679,7 +1684,8 @@
               "درصد",
               "مدت",
               "ریال",
-              "کوتاه"
+              "کوتاه",
+              "پول سایت"
             ]
           },
           "height": {
@@ -2829,7 +2835,8 @@
               "percent",
               "duration",
               "rial",
-              "compact"
+              "compact",
+              "money"
             ],
             "type": "string",
             "x-label": "قالب عدد",
@@ -2838,7 +2845,8 @@
               "درصد",
               "مدت",
               "ریال",
-              "کوتاه"
+              "کوتاه",
+              "پول سایت"
             ]
           },
           "hint": {

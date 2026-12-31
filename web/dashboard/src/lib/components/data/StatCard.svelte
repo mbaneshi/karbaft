@@ -8,7 +8,8 @@
 	/**
 	 * One headline number with its change against the previous period. The
 	 * change reads as words and an arrow, not colour alone; `better` says
-	 * which direction is good (bounce rate: `down`).
+	 * which direction is good (bounce rate: `down`). With nothing to compare and no
+	 * strip it is low by itself; a period that is not there yet keeps the full card.
 	 */
 	let {
 		label,
@@ -35,6 +36,7 @@
 		compare?: boolean;
 	} = $props();
 
+	const low = $derived(!compare && !(series && series.length > 1));
 	let stripW = $state(0);
 	const t = $derived(trend(value, previous));
 	const moved = $derived(t.direction === 'up' || t.direction === 'down');
@@ -51,7 +53,7 @@
 	);
 </script>
 
-<article class="stat" aria-label={label}>
+<article class={["stat", { low }]} aria-label={label}>
 	<p class="label" aria-hidden="true">{label}</p>
 	<p class="value">{formatValue(value, format)}</p>
 	{#if compare}
@@ -94,6 +96,15 @@
 		border-radius: var(--radius-card);
 		color: var(--color-text-default);
 		min-inline-size: 0;
+	}
+	.low {
+		gap: 0;
+		padding-block: 0.6rem;
+	}
+	.low .value {
+		font-size: var(--font-size-lg);
+		font-weight: 600;
+		line-height: inherit;
 	}
 	.label {
 		margin: 0;

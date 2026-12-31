@@ -380,3 +380,28 @@ describe('a document that follows its read', () => {
 		}
 	});
 });
+
+describe('money in a document', () => {
+	const cards = (n: ViewNode): ViewNode[] => [...(n.props?.format ? [n] : []), ...(n.children ?? []).flatMap(cards)];
+	const files = import.meta.glob('./*.json', { import: 'default', eager: true }) as Record<string, ScreenDocument>;
+	/** Words for a unit of money, in the dashboard's three languages. */
+	const UNIT = /تومان|ریال|یورو|toman|rial|euro|€/i;
+
+	it("a label over the site's money names no unit: the site says it", async () => {
+		for (const lang of ['fa', 'en', 'pt']) {
+			vi.resetModules();
+			localStorage.setItem('karb.dashboard.lang', lang);
+			const { SCREENS: worded } = await import('./index');
+			for (const [name, d] of Object.entries(worded)) for (const n of cards(d.root)) if (n.props?.format === 'money') expect(String(n.props.label ?? n.props.title), `${name} (${lang})`).not.toMatch(UNIT);
+		}
+		localStorage.removeItem('karb.dashboard.lang');
+		vi.resetModules();
+	});
+
+	it("rial stands only in our wallet's screens, and the site's money never in them", () => {
+		for (const [file, d] of Object.entries(files)) {
+			const wallet = JSON.stringify(d).includes('"wallet.');
+			for (const n of cards(d.root)) expect(n.props?.format, file).not.toBe(wallet ? 'money' : 'rial');
+		}
+	});
+});
