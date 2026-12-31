@@ -100,3 +100,14 @@ No `Address` method can say that yet. It needs one more, for example
 `asks(&self, sent, caller) -> Vec<(&'static str, String)>` with the kernel
 taking them, and `sends` taken before the fields are read, as today: a new
 public name, so the reader's answer first.
+
+## Before and after
+
+Run on `76ae08776` and on `175ca0c2d` with one temporary test (not committed):
+201 sends over the rows above, their status, headers and page (for a redirect
+with `again=`, the page it leads to), then what was stored. Equal in both, once
+keys, ids and times are masked.
+
+Not run: a busy database (503), a 500, a module that is off, the "closed"
+notice, a second language that is ready.
+
