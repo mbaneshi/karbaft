@@ -1,0 +1,114 @@
+From 28aa98709ecb70aa79b7206f3a053d85131ab2f9 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Thu, 31 Dec 2026 00:44:47 +0000
+Subject: [PATCH] feat(kernel): name the limits a module declares (names alone)
+
+`m.limit(Limit { name, number, window })` when a module registers and
+`req.limit(name, key)?` in an address, answered `Refuse::Full(wait)` once
+`Refuse` has that case. The bodies are not written; no module calls them.
+
+`core::sdk` gains one name, `Limit`, so `the_sdk_may_only_shrink` is red
+(112 exports, 111 listed). The number is not raised here.
+
+Co-Authored-By: Claude Sonnet 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01T4w3H65t1wx2H2vqo8ado5
+---
+ crates/core/line-budget/limits-names.txt |  3 ++
+ crates/core/src/lib.rs                   |  1 +
+ crates/core/src/limits.rs                | 37 ++++++++++++++++++++++++
+ crates/core/src/sdk.rs                   |  1 +
+ docs/architecture/LEAVES.md              |  2 +-
+ 5 files changed, 43 insertions(+), 1 deletion(-)
+ create mode 100644 crates/core/line-budget/limits-names.txt
+ create mode 100644 crates/core/src/limits.rs
+
+diff --git a/crates/core/line-budget/limits-names.txt b/crates/core/line-budget/limits-names.txt
+new file mode 100644
+index 000000000..3f6b89917
+--- /dev/null
++++ b/crates/core/line-budget/limits-names.txt
+@@ -0,0 +1,3 @@
++# LIMITS, the names alone (step 5 of the next kernel steps): limits.rs,
++# its mod line and the sdk export. The inside follows.
++39
+diff --git a/crates/core/src/lib.rs b/crates/core/src/lib.rs
+index dd8edaf24..33e42c680 100644
+--- a/crates/core/src/lib.rs
++++ b/crates/core/src/lib.rs
+@@ -31,6 +31,7 @@ pub mod inbox_item;
+ pub mod jalali;
+ pub mod jobs;
+ pub(crate) mod lane;
++mod limits;
+ mod manifest;
+ pub mod module;
+ pub mod module_db;
+diff --git a/crates/core/src/limits.rs b/crates/core/src/limits.rs
+new file mode 100644
+index 000000000..f98240047
+--- /dev/null
++++ b/crates/core/src/limits.rs
+@@ -0,0 +1,37 @@
++//! Limits on how often something may be done: a module declares them when it
++//! registers and asks at its address; counting, waiting and forgetting are the
++//! kernel's.
++//!
++//! Names only: the bodies are written after the names are read.
++
++use crate::address::{Refuse, Request};
++use crate::module::ModuleBuilder;
++use std::time::Duration;
++
++/// At most `number` uses in any `window` for one key. Counted in memory, so a
++/// restart forgets it: what must last is a column of the module's own table.
++#[derive(Debug, Clone, Copy)]
++pub struct Limit {
++    /// The module's own word for it, which [`Request::limit`] asks by.
++    pub name: &'static str,
++    /// Zero refuses every call.
++    pub number: u32,
++    pub window: Duration,
++}
++
++impl ModuleBuilder {
++    /// Declares a limit of this module. One name twice stops the start.
++    pub fn limit(&mut self, limit: Limit) {
++        todo!("{limit:?}")
++    }
++}
++
++impl Request {
++    /// Counts one use of the limit `name` by `key`. A key already at the
++    /// number is answered `Refuse::Full` with how long to wait, and nothing
++    /// is counted. A name the module did not declare is [`Refuse::Failed`].
++    /// The key is held in memory only and never written down.
++    pub fn limit(&self, name: &str, key: &str) -> Result<(), Refuse> {
++        todo!("{name} {}", key.len())
++    }
++}
+diff --git a/crates/core/src/sdk.rs b/crates/core/src/sdk.rs
+index a7ab745a0..dec0fb52d 100644
+--- a/crates/core/src/sdk.rs
++++ b/crates/core/src/sdk.rs
+@@ -108,6 +108,7 @@ pub use crate::entity::{Entity, PublicRule};
+ pub use crate::hash::Secret;
+ pub use crate::inbox_item::{Call, InboxItem, InboxSource};
+ pub use crate::jobs::{JobDecl, Lane, Once, at, cancel_key, progress};
++pub use crate::limits::Limit;
+ pub use crate::module::{AppMount, Module, ModuleBuilder};
+ pub use crate::module_db::{Audit, Db, Read, Tx};
+ pub use crate::money::{
+diff --git a/docs/architecture/LEAVES.md b/docs/architecture/LEAVES.md
+index fd17a6c64..65492487f 100644
+--- a/docs/architecture/LEAVES.md
++++ b/docs/architecture/LEAVES.md
+@@ -85,5 +85,5 @@ Proposed by F and 5. Each move still needs the founder's own yes.
+ - **Packs and samples** `server/home.rs`, `server/home_links.rs`, `server/opening.rs`, `server/pack.rs`, `server/pack_demo.rs`, `server/pack_demo_remove.rs`, `server/recipe.rs`, `server/sample_site.rs`, `server/sample_text.rs`
+ - **Dashboard shell** `server/admin.rs`, `server/api/daftar.rs`, `server/api/onboarding.rs`, `server/api/overview.rs`, `server/api/views.rs`, `server/views.rs`, `server/views/`, `server/whats_new.rs`, `core/view.rs`
+ - **Stays: server** `server/addresses.rs`, `server/api/ai_usage.rs`, `server/api/commands.rs`, `server/api/entities.rs`, `server/api/inbound.rs`, `server/api/mod.rs`, `server/api/modules.rs`, `server/api/settings.rs`, `server/api/site.rs`, `server/api/visits.rs`, `server/app.rs`, `server/app_mounts.rs`, `server/contract.rs`, `server/flash.rs`, `server/health.rs`, `server/hooks.rs`, `server/inbound_work.rs`, `server/lib.rs`, `server/live.rs`, `server/main.rs`, `server/maintenance.rs`, `server/module_pages.rs`, `server/origin.rs`, `server/problem.rs`, `server/readiness.rs`, `server/send_once.rs`, `server/status.rs`, `server/supervise.rs`
+-- **Stays: kernel** `core/address.rs`, `core/manifest.rs`, `core/actor.rs`, `core/ai_usage.rs`, `core/auth.rs`, `core/backup.rs`, `core/came_from.rs`, `core/capability/`, `core/clock.rs`, `core/command.rs`, `core/command_error.rs`, `core/config.rs`, `core/ctx.rs`, `core/db.rs`, `core/definition.rs`, `core/entitlement.rs`, `core/entity/`, `core/eventlog.rs`, `core/events.rs`, `core/hash.rs`, `core/ids.rs`, `core/inbound.rs`, `core/inbox_item.rs`, `core/jalali.rs`, `core/jobs.rs`, `core/jobs/`, `core/lane.rs`, `core/lib.rs`, `core/module.rs`, `core/module_db.rs`, `core/money.rs`, `core/outbox.rs`, `core/owner_work.rs`, `core/payment.rs`, `core/policy.rs`, `core/proposal.rs`, `core/proposal/`, `core/public_page.rs`, `core/record_hook.rs`, `core/record_hook_calls.rs`, `core/records.rs`, `core/reserved.rs`, `core/retention.rs`, `core/sdk.rs`, `core/settings/commands.rs`, `core/settings/mod.rs`, `core/shape_stamp.rs`, `core/side_rows.rs`, `core/side_table.rs`, `core/stored_shapes.rs`, `core/subscription.rs`, `core/subscription/`, `core/testkit.rs`, `core/text.rs`, `core/types/`, `core/validate.rs`, `core/wallet.rs`, `core/record_type.rs`
++- **Stays: kernel** `core/address.rs`, `core/manifest.rs`, `core/actor.rs`, `core/ai_usage.rs`, `core/auth.rs`, `core/backup.rs`, `core/came_from.rs`, `core/capability/`, `core/clock.rs`, `core/command.rs`, `core/command_error.rs`, `core/config.rs`, `core/ctx.rs`, `core/db.rs`, `core/definition.rs`, `core/entitlement.rs`, `core/entity/`, `core/eventlog.rs`, `core/events.rs`, `core/hash.rs`, `core/ids.rs`, `core/inbound.rs`, `core/inbox_item.rs`, `core/jalali.rs`, `core/jobs.rs`, `core/jobs/`, `core/lane.rs`, `core/lib.rs`, `core/limits.rs`, `core/module.rs`, `core/module_db.rs`, `core/money.rs`, `core/outbox.rs`, `core/owner_work.rs`, `core/payment.rs`, `core/policy.rs`, `core/proposal.rs`, `core/proposal/`, `core/public_page.rs`, `core/record_hook.rs`, `core/record_hook_calls.rs`, `core/records.rs`, `core/reserved.rs`, `core/retention.rs`, `core/sdk.rs`, `core/settings/commands.rs`, `core/settings/mod.rs`, `core/shape_stamp.rs`, `core/side_rows.rs`, `core/side_table.rs`, `core/stored_shapes.rs`, `core/subscription.rs`, `core/subscription/`, `core/testkit.rs`, `core/text.rs`, `core/types/`, `core/validate.rs`, `core/wallet.rs`, `core/record_type.rs`
+ - **Stays: look, pure** `look/color.rs`, `look/lib.rs`, `look/style_use.rs`
+-- 
+2.43.0
+
