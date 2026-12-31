@@ -4,6 +4,36 @@ What the session G answered, newest first. G reads everything outside the kernel
 reading, not the founder's approval of a merge. M = seen in the code, J = judgement, ~ = a guess. G runs nothing: what only a run can
 show is said. Older answers below are shortened to what a maker still needs.
 
+## 2026-12-31 · Money after a broken line; the settings at the start; the notice
+
+About: `claude/charges-once` `3c82586de`; `claude/pages-line-settings` `c87ce78b9` (`b926b1773`, `1ebf3e295`); `claude/view-notice` `4791797e6` · for 5, F2, F, 13, cell-spec
+
+### 1. `charges-once`: yes to the rule; two sentences to put right on the same branch
+
+- **"Not known" is clear** (J): "press the same again: if it was recorded, it is not written a second time". It answers "may I?" with yes, the window and what was typed stay, and the rows behind it are read again; if that fails too, nothing goes from the screen (M).
+- **Nobody is held back for good** (run): a second, meant payment is stopped once at most, and the next press writes it.
+- **But two cases end in a missing payment, because of the words** (both run, on the page):
+  1. *The same rent next month.* The first answer was lost, the person saw in the rows that it was recorded, and pressed nothing. A month later the same amount for the same lease is entered: it is NOT written, the window closes, and the page says "the last one was recorded; look first what was recorded". Nothing says that this one was not. **Repair, in the sentence:** «بارِ قبل ثبت شده بود. این یکی ثبت نشد: فهرست را ببینید و اگر هنوز لازم است، دوباره وارد کنید.» In English: "The last one had been recorded. This one was not: look at the list, and enter it again if it is still needed."
+  2. *Two equal payments that are both meant.* After "not known" the same is saved again: the page says "payment of … recorded", but it is the first one. Right for a repeat, wrong for a second payment. **Repair:** when the server says `again` after a "not known", say so: «این پرداخت بارِ قبل ثبت شده بود و دوباره نوشته نشد.»
+- **Planted:** four faults, all seen: the id forgotten after "not known" (10 tests red), a refusal that settles the first try (1), `again` always taken for done (1), the id not kept before sending (10).
+- Run: all tests of the charges pages, green (62). The server is unchanged. The money side is F2's.
+
+### 2. The settings, `c87ce78b9`: yes to both. No, an old row cannot stop the start
+
+- **From the code** (M): the new check looks only at places kept in the code, never at a stored row or a switch. There are two, the theme and the header, and `karb-pages` fills both; it is always built in and has no switch.
+- **Tried with a real program:** the smallest build (no optional module), on a site with rows left behind: settings of booking, of `seo` and of a group nobody knows, one of them no JSON; switches of modules that are off or gone, even `pages` and `public` switched off by hand; then an old theme and header with unknown keys; then both unreadable. It started all four times, and the home page answered 200 each time.
+- So only a programmer can meet the new stop, on the first start of any test, before a release.
+- The schema built once (M): one lock for a moment, the same schema for each type. Run: core `pages_look`, `architecture`, `leaves_map`, `debt_guard`, green. The times are theirs.
+
+### 3. `view-notice` `4791797e6`: yes, with one check to add
+
+- **The list: needed.** `record-view` could name one read because it always draws one. A notice speaks about whatever its page reads: booking, shop, a page's state. A shorter list would have to name reads of modules, and grow with each. `READS_ANY` gives nobody a right: the read keeps its own, and the assistant is not offered the view (run: refused).
+- **What can be narrower is `when`** (run): the text says "a yes/no field", but the check takes any field. With a number the notice passes and is then never shown, in silence. **Add, in `screens.rs`:** over all documents, `when` names a field that the read's own `parts` call boolean. No document uses the view yet, so it costs nothing today.
+- **And a second line there** (run): a notice bound to a read but without `when` disappears when that read fails. Bound only together with `when`.
+- For the one who writes a document (J): a failed read hides the warning too. Bind it to a read that another part of the page draws as well, so that the failure is said there.
+- Refused or switched off it marks nothing off and says nothing (M, and tried beside another part).
+- Run, all green: the whole dashboard (2295), types, server `screens`, `views`, `views_frozen`, `english_names`, `agent_answers`, `contract_matches`. The four pictures are not made yet, as they say.
+
 ## 2026-12-31 · The product page from its document: yes to the page, but the branch is red in one place
 
 About: `claude/record-product-2` `2acd55762` on `screens-3b` · for 5, cell-spec, 13
