@@ -30,7 +30,7 @@ The numbers below are the starting numbers, counted on `dev` `67052936f`: the fi
 
 | Row | Where it goes | Lines | Doors | Calls |
 |---|---|---|---|---|
-| Booking | the `appointments` module | 1,669 | 24 | 14 |
+| Booking | the `appointments` module | 1,669 | 24 | 15 |
 | Shop | the `shop` module | 0 | 0 | 0 |
 | Content plan | the `content` module | 0 | 0 | 0 |
 | Tasks and colleagues' work | the `work` module | 0 | 0 | 0 |
@@ -41,15 +41,15 @@ The numbers below are the starting numbers, counted on `dev` `67052936f`: the fi
 | Agent and brief | a consumer of the kernel: the agent loop | 5,146 | 77 | 23 |
 | Page builder and look | a shared program | 15,036 | 85 | 226 |
 | Visitor numbers | a shared program | 2,935 | 3 | 12 |
-| Members and plans | a shared program | 3,373 | 47 | 18 |
+| Members and plans | a shared program | 3,373 | 47 | 19 |
 | Sign-in and staff | a shared program | 2,193 | 37 | 49 |
-| Files | a shared program | 4,233 | 29 | 26 |
+| Files | a shared program | 4,228 | 30 | 26 |
 | Languages | a shared program | 1,560 | 29 | 52 |
 | Notices and inbox | a shared program | 678 | 12 | 20 |
 | Wallet's shop front | a shared program | 256 | 21 | 5 |
 | Packs and samples | a tool beside the server | 5,736 | 32 | 35 |
 | Dashboard shell | a shared program | 5,827 | 62 | 9 |
-| Stays: server | the program that starts, listens and hands out | 8,768 | – | – |
+| Stays: server | the program that starts, listens and hands out | 8,772 | – | – |
 | Stays: kernel | the eleven parts and what they stand on | 24,685 | – | – |
 | Stays: look, pure | `karb-look`, a library under the kernel | 258 | – | – |
 | Stays: theme, pure | `karb-theme`, a library beside `karb-look`; it went under the kernel, and is not counted as gone | 2,376 | – | – |
