@@ -15,15 +15,11 @@ import FollowStatus from './FollowStatus.svelte';
 import ViewFootnote from './ViewFootnote.svelte';
 import ViewNotice from './ViewNotice.svelte';
 import ViewGrid from './ViewGrid.svelte';
+import LazyPiece from './LazyPiece.svelte';
 import ViewHead from './ViewHead.svelte';
 import ViewAction from './ViewAction.svelte';
 import ViewTable from './ViewTable.svelte';
 import ViewRecord from './ViewRecord.svelte';
-import DaftarQuery from './DaftarQuery.svelte';
-import DaftarTables from './DaftarTables.svelte';
-import TranslationEditor from './TranslationEditor.svelte';
-import OutboxCards from './OutboxCards.svelte';
-import GuideLessons from './GuideLessons.svelte';
 import ViewSection from './ViewSection.svelte';
 import WalletFigures from './WalletFigures.svelte';
 import ViewStack from './ViewStack.svelte';
@@ -43,6 +39,9 @@ export interface ViewRenderer {
 	acting?: Component<any>;
 	adapt(node: ViewNode, read: ReadAnswer): Props | null;
 }
+
+/** A whole piece: a page's own drawing under one name. */
+const piece = (load: () => Promise<{ default: Component }>): ViewRenderer => ({ component: LazyPiece, takes: 'none', adapt: () => ({ load }) });
 
 export const VIEWS: Record<string, ViewRenderer> = {
 	'stat-card': { component: StatCard, takes: 'item', adapt: plain },
@@ -70,10 +69,9 @@ export const VIEWS: Record<string, ViewRenderer> = {
 	'view-head': { component: ViewHead, takes: 'records', container: true, slotless: true, adapt: viewHead },
 	'view-action': { component: ViewAction, takes: 'none', adapt: plain },
 	'record-view': { component: ViewRecord, takes: 'records', adapt: recordView },
-	'daftar-query': { component: DaftarQuery, takes: 'none', adapt: plain },
-	'daftar-tables': { component: DaftarTables, takes: 'none', adapt: plain },
-	'translation-editor': { component: TranslationEditor, takes: 'none', adapt: plain },
-	'outbox-cards': { component: OutboxCards, takes: 'none', adapt: plain },
-	// A whole piece: a page's own drawing under one name.
-	'guide-lessons': { component: GuideLessons, takes: 'none', adapt: plain }
+	'daftar-query': piece(() => import('./DaftarQuery.svelte')),
+	'daftar-tables': piece(() => import('./DaftarTables.svelte')),
+	'translation-editor': piece(() => import('./TranslationEditor.svelte')),
+	'outbox-cards': piece(() => import('./OutboxCards.svelte')),
+	'guide-lessons': piece(() => import('./GuideLessons.svelte'))
 };
