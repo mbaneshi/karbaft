@@ -2443,7 +2443,6 @@ dependencies = [
  "karb-look",
  "karb-module-appointments",
  "karb-module-channels",
- "karb-module-content",
  "karb-module-crm",
  "karb-module-fleet",
  "karb-module-shop",

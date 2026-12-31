@@ -829,8 +829,8 @@ A production deploy ships a tagged release and nothing else:
   (`deploy/fetch-kept.sh`): a lost layer does not fetch it again, a slow or
   broken line goes on where it stopped, and its sum is checked at every
   build, and every two minutes the build says how much has come. One build
-  waits `ZIG_WAIT` seconds for it (5400: the release has made its tag by
-  then, so it waits a crawling line out) and then ends red, saying what it
+  waits `ZIG_WAIT` seconds for it (5400: a release makes its tag after
+  this build, so it waits a crawling line out) and then ends red, saying what it
   has; the part stays for the next build. `docker build --no-cache` and `docker
   builder prune` empty the cache, the kept archive with it. Test:
   `bash deploy/test-fetch-kept.sh`.

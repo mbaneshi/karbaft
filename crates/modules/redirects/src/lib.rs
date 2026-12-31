@@ -5,8 +5,9 @@
 
 pub mod matching;
 
-use karb_core::sdk::sqlx::SqlitePool;
-use karb_core::sdk::{Ctx, Entity, Module, ModuleBuilder, SqliteConnection, sqlx};
+use karb_core::sdk::{
+    CommandError, Ctx, Entity, Find, Module, ModuleBuilder, Read, RecordHook, Records, anyhow,
+};
 use matching::{Rule, Verdict};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -91,22 +92,22 @@ impl Entity for RedirectRule {
         errors
     }
 
-    async fn on_created(
-        tx: &mut SqliteConnection,
+    async fn created(
+        hook: &mut RecordHook<'_>,
         _ctx: &Ctx,
         _id: &str,
         data: &Value,
-    ) -> karb_core::sdk::anyhow::Result<()> {
-        refuse_loop(tx, data).await
+    ) -> anyhow::Result<()> {
+        refuse_loop(&mut hook.records(), data).await
     }
 
-    async fn on_updated(
-        tx: &mut SqliteConnection,
+    async fn updated(
+        hook: &mut RecordHook<'_>,
         _ctx: &Ctx,
         _id: &str,
         data: &Value,
-    ) -> karb_core::sdk::anyhow::Result<()> {
-        refuse_loop(tx, data).await
+    ) -> anyhow::Result<()> {
+        refuse_loop(&mut hook.records(), data).await
     }
 }
 
@@ -126,11 +127,8 @@ pub fn is_site_address(to: &str) -> bool {
 }
 
 /// The rules after this save lead nowhere in a circle.
-async fn refuse_loop(
-    tx: &mut SqliteConnection,
-    saved: &Value,
-) -> karb_core::sdk::anyhow::Result<()> {
-    let rules = all_rules(&mut *tx).await?;
+async fn refuse_loop(records: &mut Records<'_>, saved: &Value) -> anyhow::Result<()> {
+    let rules = all_rules(records).await?;
     let rule: RedirectRule = serde_json::from_value(saved.clone())?;
     if rule.kind == Kind::Gone {
         return Ok(());
@@ -141,28 +139,24 @@ async fn refuse_loop(
         .strip_suffix('*')
         .map_or_else(|| rule.from.clone(), |prefix| format!("{prefix}probe"));
     if matching::resolve(&rules, &own) == Some(Verdict::Loop) {
-        karb_core::sdk::anyhow::bail!("redirect loop: {} leads back to itself", rule.from);
+        anyhow::bail!("redirect loop: {} leads back to itself", rule.from);
     }
     Ok(())
 }
 
-async fn all_rules(conn: &mut SqliteConnection) -> karb_core::sdk::anyhow::Result<Vec<Rule>> {
-    let rows: Vec<(String,)> = sqlx::query_as("SELECT data FROM redirects_redirects_rule")
-        .fetch_all(conn)
+/// Every rule, the oldest first.
+async fn all_rules(records: &mut Records<'_>) -> anyhow::Result<Vec<Rule>> {
+    let rows = records
+        .find_as::<RedirectRule>(RedirectRule::TYPE, &Find::all())
         .await?;
-    Ok(parse(rows))
-}
-
-fn parse(rows: Vec<(String,)>) -> Vec<Rule> {
-    rows.into_iter()
-        .filter_map(|(d,)| match serde_json::from_str::<RedirectRule>(&d) {
-            Ok(r) => Some(r.rule()),
-            Err(e) => {
-                tracing::warn!(error = %e, "stored redirect rule unreadable; skipped");
-                None
-            }
-        })
-        .collect()
+    let readable = |row: Result<RedirectRule, _>| match row {
+        Ok(r) => Some(r.rule()),
+        Err(e) => {
+            tracing::warn!(error = %e, "stored redirect rule unreadable; skipped");
+            None
+        }
+    };
+    Ok(rows.into_iter().filter_map(readable).collect())
 }
 
 /// What the server does with an address it has no page for.
@@ -175,10 +169,10 @@ pub enum Outcome {
 /// The answer for an old address, or `None` (the site answers 404 as before).
 /// Reads only; a failing read is logged and answers `None`, never an error
 /// page where a 404 was expected.
-pub async fn lookup(pool: &SqlitePool, path: &str) -> Option<Outcome> {
-    let loaded = match pool.acquire().await {
-        Ok(mut conn) => all_rules(&mut conn).await,
-        Err(e) => Err(e.into()),
+pub async fn lookup(read: Result<Read, CommandError>, path: &str) -> Option<Outcome> {
+    let loaded = match read {
+        Ok(mut read) => all_rules(&mut read.records()).await,
+        Err(e) => Err(anyhow::anyhow!("{e:?}")),
     };
     let rules = match loaded {
         Ok(rules) => rules,

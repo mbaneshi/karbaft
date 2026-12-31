@@ -14,6 +14,7 @@
 //! A command gets its `Db` once, at boot, through
 //! `ModuleBuilder::command_with(|db| MyCommand { db })`.
 
+use crate::capability::Capabilities;
 use crate::clock::is_db_time;
 use crate::command::CommandError;
 use crate::ctx::Ctx;
@@ -32,6 +33,7 @@ struct Inner {
     store: EntityStore,
     module: String,
     entities: Vec<Arc<EntityDef>>,
+    caps: Capabilities,
 }
 
 /// One module's handle on the site database. Cheap to clone.
@@ -46,6 +48,7 @@ impl Db {
         store: EntityStore,
         module: String,
         entities: Vec<Arc<EntityDef>>,
+        caps: Capabilities,
     ) -> Db {
         Db {
             inner: Arc::new(Inner {
@@ -53,8 +56,14 @@ impl Db {
                 store,
                 module,
                 entities,
+                caps,
             }),
         }
+    }
+
+    /// Whether the site has `name`, in the words of a manifest's `requires`.
+    pub fn has(&self, name: &str) -> bool {
+        self.inner.caps.has(name)
     }
 
     /// The module this handle belongs to.
@@ -135,7 +144,7 @@ async fn total_changes(conn: &mut SqliteConnection) -> Result<i64, CommandError>
 /// A read snapshot (see [`Db::read`]).
 pub struct Read {
     tx: Transaction<'static, Sqlite>,
-    own: Vec<Arc<EntityDef>>,
+    pub(crate) own: Vec<Arc<EntityDef>>,
 }
 
 impl Read {
@@ -149,7 +158,7 @@ impl Read {
 
     /// The module's own records; none on a read begun from a pool.
     pub fn records(&mut self) -> Records<'_> {
-        Records::new(&mut self.tx, &self.own)
+        Records::new(&mut self.tx, self.own.iter().map(|d| d.record_type()))
     }
 
     /// The row of one of the module's side tables under `key`.
@@ -224,7 +233,8 @@ impl Tx {
 
     /// The module's own records, as this transaction sees them.
     pub fn records(&mut self) -> Records<'_> {
-        Records::new(&mut self.tx, &self.db.inner.entities)
+        let own = self.db.inner.entities.iter().map(|d| d.record_type());
+        Records::new(&mut self.tx, own)
     }
 
     /// The row of one of the module's side tables under `key`.

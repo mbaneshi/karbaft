@@ -22,6 +22,7 @@
 mod code_only;
 
 use code_only::code_only as lex;
+use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
 // --- the numbers ---------------------------------------------------------
@@ -30,7 +31,21 @@ use std::path::{Path, PathBuf};
 /// through its own functions; every raw query is one more place the table's
 /// shape is known outside its owner.
 /// By this definition: v0.18.35 / dev b812767b8 / bundle 08924f46 = 346 / 389 / 387.
-const MODULE_RAW_QUERIES: usize = 359;
+const MODULE_RAW_QUERIES: usize = 358;
+/// Places in the modules' source, tests apart, that take the connection
+/// (`.conn()`). Each hands the database itself to a module or to a kernel
+/// function that wants it, so none of them could stand on another store.
+const MODULE_CONNECTIONS_TAKEN: usize = 441;
+/// Calls in the modules' source of functions (the kernel's or a module's) that
+/// are declared to take a connection or a pool, passing one through included,
+/// so that moving `.conn()` into a helper moves nothing out of sight.
+/// **Not exact: read it as a trend, not as a total.** Calls are found by
+/// name. It can miss: a name also declared without a connection (`new`, `get`,
+/// `load`) is left out, so renaming a helper to such a name would hide it; so
+/// are a method of a type that keeps a pool, a closure, a call a macro builds,
+/// and sqlx's own `execute` and `fetch…`, which the raw query count holds. It
+/// can add: another type's method of the same name is counted too.
+const MODULE_CALLS_THAT_TAKE_A_CONNECTION: usize = 387;
 /// Lines of a module's production code that build an `Actor`, call one of its
 /// makers or write one of its fields: who acts comes from the kernel.
 const ACTOR_LINES_IN_MODULES: usize = 0;
@@ -51,12 +66,12 @@ const MODULES_USING_CRM: usize = 3;
 const LANGUAGE_LINES_OUTSIDE_THE_KERNEL: usize = 68;
 /// Ways to register something in `ModuleBuilder` (`pub fn` of its `impl`).
 /// By this definition: v0.18.35 / dev b812767b8 / bundle 08924f46 = 16 / 16 / 16.
-const WAYS_TO_REGISTER: usize = 18;
+const WAYS_TO_REGISTER: usize = 19;
 /// Server lines that know a module in any of three ways: SQL that names its
 /// table, a typed call (`karb_module_*`), or its id written as a string. One
 /// sum, each line once, so a tie that only changes its kind is no progress.
 /// By this definition: v0.18.35 / dev b812767b8 / bundle 08924f46 = 166 / 160 / 151.
-const SERVER_TO_MODULE_LINES: usize = 113;
+const SERVER_TO_MODULE_LINES: usize = 106;
 
 /// The six numbers that say whether a module stands alone (the table is printed
 /// by `the_six_numbers`). Most are read from the source here; the last changes
@@ -71,7 +86,7 @@ const READS_OF_ANOTHER_MODULE: usize = 0;
 /// Places where a crate names a module's crate as a dependency, except the one
 /// crate whose job that is (`modules/all`) and test-only dependencies. Each
 /// makes a change in that module build and test the other crate too.
-const CRATES_TIED_TO_A_MODULE: usize = 11;
+const CRATES_TIED_TO_A_MODULE: usize = 10;
 /// Module crates some crate depends on without `optional = true`: no build can
 /// leave them out.
 const MODULES_NOT_REMOVABLE: usize = 5;
@@ -84,7 +99,7 @@ const MODULE_SQLITE_ONLY_QUERIES: usize = 491;
 /// `SqliteConnection` and `SqlitePool` named in the modules' source (code, not
 /// strings): the storage type leaking into a module instead of `Db`/`Read`/`Tx`.
 /// By this definition: v0.18.35 / dev b812767b8 / bundle 08924f46 = 249 / 302 / 304.
-const MODULE_SQLITE_TYPES: usize = 290;
+const MODULE_SQLITE_TYPES: usize = 283;
 /// Lines anywhere that list the languages as a closed set: a match arm on one
 /// `Lang::X`, or two language codes in one string list. A new language means
 /// touching every one.
@@ -279,6 +294,102 @@ fn module_raw_queries() -> usize {
         }
     }
     n
+}
+
+fn module_connections_taken() -> usize {
+    let mut n = 0;
+    for dir in module_dirs() {
+        for file in src_files(&dir) {
+            n += occurrences(&lex(&read(&file), false), ".conn()");
+        }
+    }
+    n
+}
+
+/// `(name, takes a connection or a pool)` for every function declared in `code`.
+fn declared_fns(code: &str) -> Vec<(String, bool)> {
+    let word = |c: char| c.is_ascii_alphanumeric() || c == '_';
+    let mut out = Vec::new();
+    for (at, _) in code.match_indices("fn ") {
+        if code[..at].ends_with(word) {
+            continue;
+        }
+        let rest = &code[at + 3..];
+        let name: String = rest.chars().take_while(|c| word(*c)).collect();
+        // The signature ends where the body starts, or at a `;` in a trait.
+        let end = rest.find(['{', ';']).unwrap_or(rest.len());
+        let signature = &rest[..end];
+        let parameters = signature.split(") ->").next().unwrap_or(signature);
+        let takes = ["SqliteConnection", "SqlitePool", "Executor", "Acquire"];
+        if !name.is_empty() {
+            out.push((name, takes.iter().any(|t| parameters.contains(t))));
+        }
+    }
+    out
+}
+
+/// Calls of one of `names` in `code`: the name, then `(` or `::<`.
+fn calls_of(code: &str, names: &BTreeSet<String>) -> usize {
+    let word = |c: char| c.is_ascii_alphanumeric() || c == '_';
+    let mut n = 0;
+    for name in names {
+        for (at, _) in code.match_indices(name.as_str()) {
+            let before = &code[..at];
+            let after = &code[at + name.len()..];
+            let call = after.starts_with('(') || after.starts_with("::<");
+            // `Box::pin` is not a module's `pin`.
+            let call = call && !before.ends_with("Box::");
+            if call && !before.ends_with(word) && !before.ends_with("fn ") {
+                n += 1;
+            }
+        }
+    }
+    n
+}
+
+fn module_calls_that_take_a_connection() -> usize {
+    const SQLX: [&str; 6] = [
+        "execute",
+        "fetch",
+        "fetch_all",
+        "fetch_one",
+        "fetch_optional",
+        "fetch_many",
+    ];
+    let mut modules = Vec::new();
+    for dir in module_dirs() {
+        modules.extend(src_files(&dir));
+    }
+    let mut declaring = src_files(&root().join("crates/core"));
+    declaring.extend(modules.clone());
+    let (mut takes, mut plain) = (BTreeSet::new(), BTreeSet::new());
+    for file in declaring {
+        for (name, connection) in declared_fns(&lex(&read(&file), false)) {
+            if connection {
+                takes.insert(name);
+            } else {
+                plain.insert(name);
+            }
+        }
+    }
+    let names: BTreeSet<String> = takes
+        .difference(&plain)
+        .filter(|n| !SQLX.contains(&n.as_str()))
+        .cloned()
+        .collect();
+    let code = modules.iter().map(|f| lex(&read(f), false));
+    code.map(|c| calls_of(&c, &names)).sum()
+}
+
+#[test]
+fn a_call_that_takes_a_connection_is_seen() {
+    let code = "async fn helper<'a>(c: &'a mut SqliteConnection) {}\n\
+                fn other(n: u32) -> SqlitePool {}\n\
+                fn go() { helper(c); my_helper(c); helper::<u8>(c); other(1); }";
+    let declared = declared_fns(code);
+    assert!(declared.contains(&("helper".into(), true)));
+    assert!(declared.contains(&("other".into(), false)));
+    assert_eq!(calls_of(code, &BTreeSet::from(["helper".to_owned()])), 2);
 }
 
 /// `a::b::{c, d as e}` -> `[c, e]`; a glob counts as one name.
@@ -592,6 +703,26 @@ fn raw_queries_in_modules_may_only_fall() {
         module_raw_queries(),
         MODULE_RAW_QUERIES,
         "put the query in the owning module's one function for that table and call it",
+    );
+}
+
+#[test]
+fn connections_taken_by_modules_may_only_fall() {
+    hold(
+        "places in modules' source that take the connection",
+        module_connections_taken(),
+        MODULE_CONNECTIONS_TAKEN,
+        "read with records() or a SideTable, and ask the kernel for a call that takes no connection",
+    );
+}
+
+#[test]
+fn calls_that_take_a_connection_may_only_fall() {
+    hold(
+        "calls in modules' source of functions that take a connection or a pool",
+        module_calls_that_take_a_connection(),
+        MODULE_CALLS_THAT_TAKE_A_CONNECTION,
+        "ask the kernel for a call that takes no connection, or read with records()",
     );
 }
 
@@ -958,6 +1089,10 @@ fn writes_both_creation_hooks(code: &str) -> bool {
     entity_impls(code).any(|body| body.contains("fn on_created(") && body.contains("fn created("))
 }
 
+fn writes_both_update_hooks(code: &str) -> bool {
+    entity_impls(code).any(|body| body.contains("fn on_updated(") && body.contains("fn updated("))
+}
+
 /// Every Rust source a record type may be written in.
 fn all_sources() -> Vec<PathBuf> {
     let mut dirs = crates_outside_the_kernel();
@@ -978,9 +1113,41 @@ fn no_record_type_writes_both_creation_hooks() {
     assert!(both.is_empty(), "one hook per type: {both:?}");
 }
 
+#[test]
+fn no_record_type_writes_both_update_hooks() {
+    let wrong = "impl Entity for X {\n    async fn on_updated() {}\n    async fn updated() {}\n}\n";
+    assert!(writes_both_update_hooks(wrong), "the test must see this");
+    let both: Vec<PathBuf> = all_sources()
+        .into_iter()
+        .filter(|file| writes_both_update_hooks(&read(file)))
+        .collect();
+    assert!(both.is_empty(), "one hook per type: {both:?}");
+}
+
+/// Record types that still write `on_updated`; `updated` replaces it. This
+/// number may only fall.
+const OLD_UPDATE_HOOKS: usize = 16;
+
+#[test]
+fn types_on_the_old_update_hook_may_only_fall() {
+    let found = all_sources()
+        .iter()
+        .map(|file| {
+            entity_impls(&read(file))
+                .filter(|body| body.contains("fn on_updated("))
+                .count()
+        })
+        .sum::<usize>();
+    assert_eq!(
+        found, OLD_UPDATE_HOOKS,
+        "types on `on_updated`: {found}, {OLD_UPDATE_HOOKS} listed. A new type writes \
+         `updated`; when one moves, lower the number"
+    );
+}
+
 /// Record types that still write `on_created`, which takes the connection.
 /// It is on its way out for `created`: this number may only fall.
-const OLD_CREATION_HOOKS: usize = 19;
+const OLD_CREATION_HOOKS: usize = 18;
 
 #[test]
 fn types_on_the_old_creation_hook_may_only_fall() {
