@@ -5,6 +5,7 @@
 	import { ErrorPanel, Link, PageHeader, Skeleton, Toggle } from '$lib/components';
 	import { problemMessage } from '$lib/messages';
 	import { LANGUAGES as T } from '$lib/messages/languages';
+	import { phrase } from '$lib/phrase';
 
 	/**
 	 * The site's languages: the main one, shown only, and a switch for each
@@ -60,7 +61,7 @@
 			const saved = await putSettings('languages', { base: main, enabled: next }, version);
 			enabled = next;
 			version = saved.version;
-			notice = T.switched(T.names[lang] ?? lang, on);
+			notice = phrase(on ? T.switchedOn : T.switchedOff, { name: T.names[lang] ?? lang });
 		} catch (e) {
 			error = e instanceof Problem && e.status === 409 ? T.conflict : `${T.failed} ${e instanceof Problem ? problemMessage(e) : NETWORK_ERROR}`;
 			await load();

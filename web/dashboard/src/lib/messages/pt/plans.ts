@@ -1,13 +1,5 @@
 import type { PurchaseStatus } from '$lib/api/plans';
 
-const GB = 1_000_000_000;
-const MB = 1_000_000;
-
-function bytes(n: number): string {
-	if (n >= GB && n % GB === 0) return `${(n / GB).toLocaleString('pt-PT')} GB`;
-	if (n >= MB && n % MB === 0) return `${(n / MB).toLocaleString('pt-PT')} MB`;
-	return `${n.toLocaleString('pt-PT')} bytes`;
-}
 
 export const PLANS = {
 	nav: 'Planos e vendas',
@@ -20,7 +12,7 @@ export const PLANS = {
 	emptyText: 'Crie um plano para os utilizadores o poderem comprar na página «Planos» do site.',
 	active: 'À venda',
 	archived: 'Arquivado',
-	perDays: (d: number) => `por ${d.toLocaleString('pt-PT')} ${d === 1 ? 'dia' : 'dias'}`,
+	perDays: { one: 'por {n} dia', other: 'por {n} dias' },
 	publicLink: 'Página de planos no site',
 	form: {
 		newTitle: 'Novo plano',
@@ -43,10 +35,10 @@ export const PLANS = {
 		saved: 'O plano foi guardado.'
 	},
 	quota: {
-		storage_bytes: (n: number) => `Armazenamento: ${bytes(n)}`,
-		max_file_bytes: (n: number) => `Maior ficheiro: ${bytes(n)}`,
-		share_links: (n: number) => `Ligações de partilha em simultâneo: ${n.toLocaleString('pt-PT')}`
-	} as Record<string, (n: number) => string>,
+		storage_bytes: 'Armazenamento: {value}',
+		max_file_bytes: 'Maior ficheiro: {value}',
+		share_links: 'Ligações de partilha em simultâneo: {value}'
+	} as Record<string, string>,
 	purchases: {
 		paidOnly: 'Só pagas',
 		empty: 'Ainda não foi registada nenhuma compra.',

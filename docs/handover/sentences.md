@@ -36,23 +36,20 @@ TypeScript reads the places out of the text: one forgotten by the page, misspelt
 
 ## The order of the rest
 
-252 sentences in 31 files (each in three languages), and 7 in `agent.ts` in shapes of their own, which are done by hand at the end. A file is free when no open branch touches it, its twins or a page that uses its sentences. The free ones are 11, so they are one group. The others follow as each branch lands.
+252 sentences in 31 files, each in three languages, and those of `agent.ts` in shapes of their own, by hand at the end. A file is free when no open branch touches it, its twins or a page that uses its sentences. The free ones were 8, with 29 sentences: one group, done. The others follow as their branches land.
 
-"By itself": the script turns it. "By hand": it chooses between texts, counts, or calls something.
+`node scripts/sentences.mjs` (in `web/dashboard`) lists what it can turn and what it does not dare, and why; `--write` turns. It goes away with the last function. "By hand": the function chooses between texts, counts, or calls something.
 
 | Group | File | By itself | By hand | Waits for |
 |---|---|---|---|---|
-| 1 | `modules.ts` | 12 | 2 | – |
-| 1 | `files.ts` | 6 | 1 | – |
-| 1 | `settings.ts` | 6 | 1 | – |
-| 1 | `channels.ts` | 1 | 3 | – |
-| 1 | `plans.ts` | 0 | 4 | – |
-| 1 | `end-users.ts` | 1 | 2 | – |
-| 1 | `inbox/messages.ts` | 3 | 0 | – |
-| 1 | `docHistory.ts` | 2 | 0 | – |
-| 1 | `languages.ts` | 0 | 1 | – |
-| 1 | `onboarding.ts` | 1 | 0 | – |
-| 1 | `usage.ts` | 1 | 0 | – |
+| 1, done | `channels.ts` | 1 | 3 | – |
+| 1, done | `docHistory.ts` | 2 | 0 | – |
+| 1, done | `end-users.ts` | 1 | 2 | – |
+| 1, done | `files.ts` | 6 | 1 | – |
+| 1, done | `languages.ts` | 0 | 1 | – |
+| 1, done | `onboarding.ts` | 1 | 0 | – |
+| 1, done | `plans.ts` | 0 | 4 | – |
+| 1, done | `settings.ts` | 6 | 1 | – |
 | 2 | `guide.ts` | 2 | 1 | closed-days |
 | 2 | `login.ts` | 1 | 2 | signin-again |
 | 2 | `outbox.ts` | 1 | 2 | closed-days |
@@ -69,8 +66,11 @@ TypeScript reads the places out of the text: one forgotten by the page, misspelt
 | 2 | `fleet.ts` | 3 | 3 | closed-days, ui-1-join-3, ui-2-join |
 | 2 | `home.ts` | 2 | 4 | closed-days, ui-1-join-3, ui-2-join |
 | 2 | `kit-data.ts` | 13 | 0 | closed-days, ui-1-join-3, ui-2-join |
+| 2 | `modules.ts` | 10 | 4 | closed-days, program-is-newer, signin-again |
 | 2 | `patterns.ts` | 7 | 0 | closed-days, ui-1-join-3, ui-2-join |
+| 2 | `usage.ts` | 1 | 0 | closed-days, ui-1-join-3, ui-2-join |
+| 2 | `inbox/messages.ts` | 3 | 0 | closed-days, ui-1-join-3, ui-2-join |
 | 2 | `shop/messages.ts` | 26 | 3 | closed-days, ui-1-join-3, ui-2-join |
 | 2 | `sales/messages.ts` | 11 | 10 | closed-days, sales-currency, ui-1-join-3, ui-2-join |
 | 2 | `kit.ts` | 5 | 0 | closed-days, program-is-newer, signin-again, ui-1-join-3, ui-2-join |
-| | **Together** | **189** | **63** | |
+| | **Together** | **187** | **65** | |

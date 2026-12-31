@@ -2,7 +2,7 @@ import type { StepKey } from '$lib/api/onboarding';
 
 export const ONBOARDING = {
 	title: 'Getting started with your site',
-	progress: (n: string, total: string) => `${n} of ${total} done`,
+	progress: '{n} of {total} done',
 	steps: {
 		name: 'Write the site name and tagline',
 		contact: 'Put contact details on the site (the "Address and contact" section, with a phone or address)',

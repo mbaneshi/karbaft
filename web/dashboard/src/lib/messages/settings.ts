@@ -10,9 +10,8 @@ export const SETTINGS = bilingual({
 	notFound: 'گروه تنظیمات یافت نشد.',
 	conflict: 'این تنظیمات هم‌زمان جای دیگری تغییر کرده است. صفحه را دوباره بارگذاری کنید.',
 	reload: 'بارگذاری دوباره',
-	pickColor: (label: string) => `انتخاب ${label}`,
-	refusal: (label: string, ratio: string, min: string) =>
-		`«${label}» با زمینه‌اش خوانا نیست (نسبت ${ratio}، دست‌کم ${min} لازم است). نزدیک‌ترین رنگ خوانا:`,
+	pickColor: 'انتخاب {label}',
+	refusal: '«{label}» با زمینه‌اش خوانا نیست (نسبت {ratio}، دست‌کم {min} لازم است). نزدیک‌ترین رنگ خوانا:',
 	useSuggestion: 'استفاده از رنگ پیشنهادی',
 	notifyShop: 'خبر سفارش تازه و درخواست‌ها کجا به دست شما برسد؛ شمارهٔ موبایل یا بله را بنویسید.',
 	description: {
@@ -28,14 +27,14 @@ export const SETTINGS = bilingual({
 		dark: 'تیره',
 		mode: 'حالت رنگ',
 		page: 'صفحه',
-		frame: (page: string) => `پیش‌نمایش صفحهٔ «${page}»`,
+		frame: 'پیش‌نمایش صفحهٔ «{page}»',
 		loading: 'در حال ساختن پیش‌نمایش',
 		failed: 'پیش‌نمایش ساخته نشد. تغییرها را می‌توانید ذخیره کنید.',
 		unsaved: 'هنوز ذخیره نشده',
 		show: 'نمایش پیش‌نمایش',
 		hide: 'پنهان کردن پیش‌نمایش',
 		contrastOk: 'همهٔ رنگ‌ها خوانا هستند.',
-		adjusted: (n: string) => `${n} رنگ برای خوانایی کمی تنظیم شد.`
+		adjusted: { other: '{n} رنگ برای خوانایی کمی تنظیم شد.' }
 	},
 	header: {
 		title: 'سربرگ سایت',
@@ -43,15 +42,15 @@ export const SETTINGS = bilingual({
 		colors: 'رنگ‌های سایت',
 		primary: 'رنگ اصلی',
 		accent: 'رنگ تأکید',
-		colorsFrom: (theme: string) => `رنگ‌های سایت از صفحهٔ «${theme}» می‌آیند؛ برای تغییرشان به آنجا بروید.`,
-		toTheme: (theme: string) => `رفتن به «${theme}»`
+		colorsFrom: 'رنگ‌های سایت از صفحهٔ «{theme}» می‌آیند؛ برای تغییرشان به آنجا بروید.',
+		toTheme: 'رفتن به «{theme}»'
 	},
 	image: {
 		upload: 'بارگذاری تصویر',
 		replace: 'تصویر دیگر',
 		remove: 'برداشتن',
 		none: 'ندارد',
-		current: (label: string) => `${label} کنونی`,
+		current: '{label} کنونی',
 		failed: 'تصویر بارگذاری نشد. دوباره امتحان کنید.',
 		saveToApply: 'برای ثبت روی سایت، «ذخیره» را بزنید.'
 	},

@@ -5,6 +5,7 @@
 	import { problemMessage } from '$lib/messages';
 	import { SETTINGS } from '$lib/messages/settings';
 	import type { FieldSchema } from '$lib/types';
+	import { phrase } from '$lib/phrase';
 
 	const T = SETTINGS.image;
 
@@ -56,7 +57,7 @@
 	{#if field['x-hint']}<p class="hint" id="{id}-hint">{field['x-hint']}</p>{/if}
 	<div class="row">
 		<span class="thumb" class:empty={!value}>
-			{#if value}<img src={mediaUrl(value, 160)} alt={T.current(label)} />{:else}<span>{T.none}</span>{/if}
+			{#if value}<img src={mediaUrl(value, 160)} alt={phrase(T.current, { label })} />{:else}<span>{T.none}</span>{/if}
 		</span>
 		<div class="actions">
 			<input bind:this={input} id="{id}-file" aria-labelledby="{id}-l" type="file" accept={ACCEPT} class="kit-visually-hidden" tabindex="-1" onchange={pick} />

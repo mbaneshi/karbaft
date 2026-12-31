@@ -20,6 +20,7 @@ import * as site from '$lib/api/site';
 import type { Row } from '$lib/api/daftar';
 import { END_USERS } from '$lib/messages/end-users';
 import Page from './+page.svelte';
+import { phrase } from '$lib/phrase';
 
 function row(id: string): Row {
 	return {
@@ -53,7 +54,7 @@ describe('end users page', () => {
 	it('lists end users with the phone masked and a total', async () => {
 		vi.mocked(api.endUsers).mockResolvedValue(page([row('a'), row('b')]));
 		render(Page);
-		await waitFor(() => expect(screen.getByTestId('total')).toHaveTextContent(END_USERS.total(2)));
+		await waitFor(() => expect(screen.getByTestId('total')).toHaveTextContent(phrase(END_USERS.total, { n: 2 })));
 		expect(await screen.findByText('a')).toBeInTheDocument();
 		expect(document.body.textContent).not.toMatch(/09\d{9}/);
 		expect(document.body.textContent).toContain('۱۴۰۵');
@@ -78,7 +79,7 @@ describe('end users page', () => {
 		vi.mocked(api.endUsers).mockResolvedValue(page([], 0, { enabled: true, sms: false }));
 		render(Page);
 		await waitFor(() => expect(screen.getByTestId('empty')).toHaveTextContent(END_USERS.noSmsTitle));
-		expect(screen.getByTestId('how')).toHaveTextContent(END_USERS.howToConnect(END_USERS.operatorFallback).slice(0, 20));
+		expect(screen.getByTestId('how')).toHaveTextContent(phrase(END_USERS.howToConnect, { operator: END_USERS.operatorFallback }).slice(0, 20));
 	});
 
 	it('finds by the last four digits, shows them masked and offers no erase', async () => {
@@ -90,7 +91,7 @@ describe('end users page', () => {
 		await fireEvent.input(screen.getByLabelText(END_USERS.search), { target: { value: '۴۵۶۷' } });
 		await fireEvent.click(screen.getByRole('button', { name: END_USERS.find }));
 		await waitFor(() => expect(api.endUsers).toHaveBeenLastCalledWith(expect.objectContaining({ phone: '۴۵۶۷' })));
-		await waitFor(() => expect(screen.getByTestId('last4-note')).toHaveTextContent(END_USERS.last4Note(1)));
+		await waitFor(() => expect(screen.getByTestId('last4-note')).toHaveTextContent(phrase(END_USERS.last4Note, { n: 1 })));
 		expect(document.body.textContent).toContain('۰۹*****۴۵۶۷');
 		expect(screen.queryByRole('button', { name: END_USERS.erase })).not.toBeInTheDocument();
 	});

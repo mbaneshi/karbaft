@@ -17,6 +17,7 @@ import * as api from '$lib/api/storage';
 import { uploadFile } from '$lib/api/storage';
 import { FILES, bytes, typeName } from '$lib/messages/files';
 import Page from './+page.svelte';
+import { phrase } from '$lib/phrase';
 
 function file(id: string, extra: Partial<api.StoredFile> = {}): api.StoredFile {
 	return {
@@ -56,7 +57,7 @@ describe('files page', () => {
 		await waitFor(() => expect(screen.getByText('فاکتور.pdf')).toBeInTheDocument());
 		expect(document.body.textContent).toContain(`سند PDF · ${bytes(1536)}`);
 		expect(document.body.textContent).toContain(FILES.expires);
-		expect(screen.getByTestId('quota')).toHaveTextContent(FILES.quota(bytes(1536), bytes(1024 ** 3)));
+		expect(screen.getByTestId('quota')).toHaveTextContent(phrase(FILES.quota, { used: bytes(1536), max: bytes(1024 ** 3) }));
 		expect(document.body.textContent).toContain('۱۴۰۵');
 	});
 
@@ -81,8 +82,8 @@ describe('files page', () => {
 	it('opens a larger preview with the details on click', async () => {
 		vi.mocked(api.listFiles).mockResolvedValue({ items: [file('img', { filename: 'shot.png', content_type: 'image/png' })], next: null });
 		render(Page);
-		await fireEvent.click(await screen.findByRole('button', { name: FILES.previewOf('shot.png') }));
-		const large = await screen.findByRole('img', { name: FILES.previewOf('shot.png') });
+		await fireEvent.click(await screen.findByRole('button', { name: phrase(FILES.previewOf, { name: 'shot.png' }) }));
+		const large = await screen.findByRole('img', { name: phrase(FILES.previewOf, { name: 'shot.png' }) });
 		expect(large.getAttribute('src')).toBe('/v1/storage/files/img/preview?w=1280');
 		expect(screen.getByText(FILES.siteOwner)).toBeInTheDocument();
 	});
@@ -91,10 +92,10 @@ describe('files page', () => {
 		vi.mocked(api.listFiles).mockResolvedValue({ items: [file('a')], next: null });
 		vi.mocked(api.deleteFile).mockResolvedValue(undefined);
 		render(Page);
-		await fireEvent.click(await screen.findByRole('button', { name: FILES.actions('فاکتور.pdf') }));
+		await fireEvent.click(await screen.findByRole('button', { name: phrase(FILES.actions, { name: 'فاکتور.pdf' }) }));
 		await fireEvent.click(await screen.findByRole('button', { name: FILES.delete }));
 		expect(api.deleteFile).not.toHaveBeenCalled();
-		expect(await screen.findByText(FILES.deleteConfirm('فاکتور.pdf'))).toBeInTheDocument();
+		expect(await screen.findByText(phrase(FILES.deleteConfirm, { name: 'فاکتور.pdf' }))).toBeInTheDocument();
 		const buttons = screen.getAllByRole('button', { name: FILES.delete });
 		await fireEvent.click(buttons[buttons.length - 1]);
 		await waitFor(() => expect(api.deleteFile).toHaveBeenCalledWith('a'));
@@ -122,7 +123,7 @@ describe('files page', () => {
 			}
 		});
 		render(Page);
-		await fireEvent.click(await screen.findByRole('button', { name: FILES.actions('فاکتور.pdf') }));
+		await fireEvent.click(await screen.findByRole('button', { name: phrase(FILES.actions, { name: 'فاکتور.pdf' }) }));
 		await fireEvent.click(await screen.findByRole('button', { name: FILES.share }));
 		await fireEvent.click(await screen.findByRole('button', { name: FILES.shareCreate }));
 		expect(api.createShare).toHaveBeenCalledWith('a', 24, null);

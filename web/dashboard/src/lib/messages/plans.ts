@@ -4,6 +4,7 @@ import { PLANS as PT_PLANS, PLAN_FIELD_ERRORS as PT_PLAN_FIELD_ERRORS } from './
 
 /** Copy for the plans screen (#92): plans end users buy, and their purchases. */
 import type { PurchaseStatus } from '$lib/api/plans';
+import { phrase } from '$lib/phrase';
 
 /** Rials shown as toman, in Persian digits: «۱۵۰٬۰۰۰ تومان». */
 export function toman(rial: number): string {
@@ -25,7 +26,7 @@ export const PLANS = bilingual({
 	emptyText: 'یک طرح بسازید تا کاربران بتوانند آن را در صفحهٔ «طرح‌ها»ی سایت بخرند.',
 	active: 'در فروش',
 	archived: 'بایگانی',
-	perDays: (d: number) => `برای ${d.toLocaleString('fa-IR')} روز`,
+	perDays: { other: 'برای {n} روز' },
 	publicLink: 'صفحهٔ طرح‌ها در سایت',
 	form: {
 		newTitle: 'طرح تازه',
@@ -48,10 +49,10 @@ export const PLANS = bilingual({
 		saved: 'طرح ذخیره شد.'
 	},
 	quota: {
-		storage_bytes: (n: number) => `فضای ذخیره: ${bytes(n)}`,
-		max_file_bytes: (n: number) => `بزرگ‌ترین فایل: ${bytes(n)}`,
-		share_links: (n: number) => `پیوند اشتراک هم‌زمان: ${n.toLocaleString('fa-IR')}`
-	} as Record<string, (n: number) => string>,
+		storage_bytes: 'فضای ذخیره: {value}',
+		max_file_bytes: 'بزرگ‌ترین فایل: {value}',
+		share_links: 'پیوند اشتراک هم‌زمان: {value}'
+	} as Record<string, string>,
 	purchases: {
 		paidOnly: 'فقط پرداخت‌شده‌ها',
 		empty: 'هنوز خریدی ثبت نشده است.',
@@ -90,7 +91,9 @@ function bytes(n: number): string {
 
 /** One Persian line per quota; unknown keys show their name. */
 export function quotaLines(q: Record<string, number>): string[] {
-	return Object.entries(q).map(([k, v]) => PLANS.quota[k]?.(v) ?? `${k}: ${v.toLocaleString(NUM)}`);
+	return Object.entries(q).map(([k, v]) =>
+		PLANS.quota[k] ? phrase(PLANS.quota[k], { value: k.endsWith('_bytes') ? bytes(v) : v }) : `${k}: ${v.toLocaleString(NUM)}`
+	);
 }
 
 /** Field and root codes the plan commands return. */

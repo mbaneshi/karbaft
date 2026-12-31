@@ -8,6 +8,7 @@
 	import { faDigits } from '../digits';
 	import Icon from '../Icon.svelte';
 	import { cheered, isLater, later, setCheered, skip, skipped } from './onboardingStore';
+	import { phrase } from '$lib/phrase';
 
 	/**
 	 * The owner's first-run checklist (FD-27 pattern, #202). The page fetches
@@ -86,7 +87,7 @@
 			<header>
 				<div class="head">
 					<h2 id="{uid}-title" class="title">{T.title}</h2>
-					<p class="progress">{T.progress(faDigits(count), faDigits(total))}</p>
+					<p class="progress">{phrase(T.progress, { n: faDigits(count), total: faDigits(total) })}</p>
 				</div>
 				<Button variant="quiet" onclick={postpone}>{T.later}</Button>
 			</header>

@@ -12,7 +12,8 @@ export const LANGUAGES = {
 		en: 'English pages, left to right, at addresses that start with /en.',
 		pt: 'Portuguese pages, left to right, at addresses that start with /pt.'
 	} as Record<string, string>,
-	switched: (name: string, on: boolean) => `${name} was switched ${on ? 'on' : 'off'}.`,
+	switchedOn: '{name} was switched on.',
+	switchedOff: '{name} was switched off.',
 	offHint: 'Switching a language off closes its pages to visitors; its translations are kept.',
 	toTranslations: 'Write the translations',
 	failed: 'The change was not saved:',

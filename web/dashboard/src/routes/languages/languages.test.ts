@@ -8,6 +8,7 @@ import * as settings from '$lib/api/settings';
 import { LANGUAGES as T } from '$lib/messages/languages';
 import { menu } from './menu';
 import Page from './+page.svelte';
+import { phrase } from '$lib/phrase';
 
 const stored = (enabled: string[], version = 3, base = 'fa') => ({ value: { base, enabled }, version });
 
@@ -34,7 +35,7 @@ describe('languages screen', () => {
 		await fireEvent.click(await screen.findByRole('switch', { name: T.names.ar }));
 		// In the order shown, with the main language kept as it was.
 		expect(settings.putSettings).toHaveBeenCalledWith('languages', { base: 'fa', enabled: ['ar', 'en'] }, 3);
-		await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent(T.switched(T.names.ar, true)));
+		await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent(phrase(T.switchedOn, { name: T.names.ar })));
 		expect(screen.getByRole('switch', { name: T.names.ar })).toHaveAttribute('aria-checked', 'true');
 
 		// The next save carries the new version.

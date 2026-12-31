@@ -18,6 +18,7 @@ const menu = decl as (c: ReturnType<typeof ctx>) => { href: string }[];
 import { refusalLine, tick } from './logic';
 import Page from './+page.svelte';
 import Thread from './Thread.svelte';
+import { phrase } from '$lib/phrase';
 
 const ctx = (types: string[]) => ({ entities: types.map((type) => ({ type }) as EntityInfo), groups: [] as Group[], perms: ['*:*'], controlRoom: false });
 
@@ -95,8 +96,8 @@ describe('channels screen', () => {
 		vi.mocked(api.channelsThreads).mockResolvedValue({ items: [] });
 		vi.mocked(siteOverview).mockResolvedValue({ services: { sms: { configured: false, providers: [] }, bale: { own_bot: true, linked: true } } } as never);
 		render(Page);
-		await waitFor(() => expect(screen.getByText(CHANNELS.smsChip(false))).toBeInTheDocument());
-		expect(screen.getByText(CHANNELS.baleChip(true))).toBeInTheDocument();
+		await waitFor(() => expect(screen.getByText(CHANNELS.smsOff)).toBeInTheDocument());
+		expect(screen.getByText(CHANNELS.baleOn)).toBeInTheDocument();
 	});
 
 	it('refusalLine ignores inherited property names', () => {
@@ -196,7 +197,7 @@ describe('channels screen', () => {
 		const box = (await screen.findByLabelText(CHANNELS.message)) as HTMLTextAreaElement;
 		expect(box.maxLength).toBe(api.MAX_BODY_CHARS);
 		await fireEvent.input(box, { target: { value: 'سلام' } });
-		expect(screen.getByText(CHANNELS.count(4, api.MAX_BODY_CHARS))).toBeInTheDocument();
+		expect(screen.getByText(phrase(CHANNELS.count, { n: 4, max: api.MAX_BODY_CHARS }))).toBeInTheDocument();
 	});
 
 	it('a refused first send still reloads the list', async () => {

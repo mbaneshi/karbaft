@@ -5,6 +5,7 @@
 	import { faDigits } from '$lib/components/digits';
 	import { SETTINGS } from '$lib/messages/settings';
 	import PreviewFrame from './PreviewFrame.svelte';
+	import { phrase } from '$lib/phrase';
 
 	const T = SETTINGS.preview;
 
@@ -79,7 +80,7 @@
 	{#if refusal}
 		<div class="refusal" role="alert">
 			<p>
-				{SETTINGS.refusal(labels[refusal.field] ?? labels.primary, faDigits(refusal.ratio), faDigits(refusal.min))}
+				{phrase(SETTINGS.refusal, { label: labels[refusal.field] ?? labels.primary, ratio: faDigits(refusal.ratio), min: faDigits(refusal.min) })}
 				<span dir="ltr" class="hex">{refusal.suggestion}</span>
 			</p>
 			{#if onsuggest}
@@ -99,7 +100,7 @@
 	</div>
 	{#if derived && !refusal}
 		<p class="note">
-			{derived.verdict.adjusted > 0 ? T.adjusted(faDigits(derived.verdict.adjusted)) : T.contrastOk}
+			{derived.verdict.adjusted > 0 ? phrase(T.adjusted, { n: derived.verdict.adjusted }) : T.contrastOk}
 		</p>
 	{/if}
 </section>

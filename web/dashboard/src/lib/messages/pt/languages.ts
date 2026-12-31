@@ -12,7 +12,8 @@ export const LANGUAGES = {
 		en: 'Páginas em inglês, da esquerda para a direita, em endereços que começam por /en.',
 		pt: 'Páginas em português, da esquerda para a direita, em endereços que começam por /pt.'
 	} as Record<string, string>,
-	switched: (name: string, on: boolean) => `${name} foi ${on ? 'ativado' : 'desativado'}.`,
+	switchedOn: '{name} foi ativado.',
+	switchedOff: '{name} foi desativado.',
 	offHint: 'Desativar um idioma fecha as suas páginas aos visitantes; as traduções são mantidas.',
 	toTranslations: 'Escrever as traduções',
 	failed: 'A alteração não foi guardada:',

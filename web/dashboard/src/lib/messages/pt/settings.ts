@@ -5,9 +5,8 @@ export const SETTINGS = {
 	notFound: 'Grupo de definições não encontrado.',
 	conflict: 'Estas definições foram alteradas noutro local ao mesmo tempo. Recarregue a página.',
 	reload: 'Recarregar',
-	pickColor: (label: string) => `Escolher ${label}`,
-	refusal: (label: string, ratio: string, min: string) =>
-		`«${label}» lê-se mal sobre o fundo (rácio ${ratio}, é preciso pelo menos ${min}). A cor legível mais próxima:`,
+	pickColor: 'Escolher {label}',
+	refusal: '«{label}» lê-se mal sobre o fundo (rácio {ratio}, é preciso pelo menos {min}). A cor legível mais próxima:',
 	useSuggestion: 'Usar a cor sugerida',
 	notifyShop: 'Onde recebe o aviso de uma nova encomenda ou de um novo pedido: um número de telemóvel ou o Bale.',
 	description: {
@@ -23,14 +22,17 @@ export const SETTINGS = {
 		dark: 'Escuro',
 		mode: 'Modo de cor',
 		page: 'Página',
-		frame: (page: string) => `Pré-visualização da página «${page}»`,
+		frame: 'Pré-visualização da página «{page}»',
 		loading: 'A preparar a pré-visualização',
 		failed: 'Não foi possível preparar a pré-visualização. Pode guardar as alterações na mesma.',
 		unsaved: 'Ainda não guardado',
 		show: 'Mostrar pré-visualização',
 		hide: 'Ocultar pré-visualização',
 		contrastOk: 'Todas as cores são legíveis.',
-		adjusted: (n: string) => `${n} ${n === '1' ? 'cor foi ajustada' : 'cores foram ajustadas'} ligeiramente para melhorar a leitura.`
+		adjusted: {
+			one: '{n} cor foi ajustada ligeiramente para melhorar a leitura.',
+			other: '{n} cores foram ajustadas ligeiramente para melhorar a leitura.'
+		}
 	},
 	header: {
 		title: 'Cabeçalho do site',
@@ -38,15 +40,15 @@ export const SETTINGS = {
 		colors: 'Cores do site',
 		primary: 'Cor principal',
 		accent: 'Cor de destaque',
-		colorsFrom: (theme: string) => `As cores do site vêm da página «${theme}»; vá lá para as alterar.`,
-		toTheme: (theme: string) => `Ir para «${theme}»`
+		colorsFrom: 'As cores do site vêm da página «{theme}»; vá lá para as alterar.',
+		toTheme: 'Ir para «{theme}»'
 	},
 	image: {
 		upload: 'Carregar imagem',
 		replace: 'Outra imagem',
 		remove: 'Remover',
 		none: 'Nenhuma',
-		current: (label: string) => `${label} atual`,
+		current: '{label} atual',
 		failed: 'Não foi possível carregar a imagem. Tente novamente.',
 		saveToApply: 'Prima «Guardar» para a aplicar ao site.'
 	},

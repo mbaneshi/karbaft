@@ -12,7 +12,7 @@ const guideList = `${shorts.slice(0, -1).join('، ')} و ${shorts[shorts.length 
 /** Copy for the owner's first-run checklist (#202). */
 export const ONBOARDING = bilingual({
 	title: 'شروع کار با سایت شما',
-	progress: (n: string, total: string) => `${n} از ${total} انجام شد`,
+	progress: '{n} از {total} انجام شد',
 	steps: {
 		name: 'نام و شعار سایت را بنویسید',
 		contact: 'راه‌های تماس را در سایت بگذارید (بخش «نشانی و تماس» با تلفن یا نشانی)',

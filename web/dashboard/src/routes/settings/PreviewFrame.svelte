@@ -2,6 +2,7 @@
 	import Select from '$lib/components/Select.svelte';
 	import { SETTINGS } from '$lib/messages/settings';
 	import { frameDoc } from './preview';
+	import { phrase } from '$lib/phrase';
 
 	const T = SETTINGS.preview;
 
@@ -44,7 +45,7 @@
 </div>
 <iframe
 	class="frame"
-	title={T.frame(title)}
+	title={phrase(T.frame, { page: title })}
 	sandbox="allow-same-origin"
 	srcdoc={frameDoc(html, mode)}
 	data-preview-mode={mode}

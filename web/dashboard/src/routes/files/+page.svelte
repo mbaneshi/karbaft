@@ -28,10 +28,10 @@
 		Skeleton,
 		toasts
 	} from '$lib/components';
-	import { faDigits } from '$lib/components/digits';
 	import { jalali } from '$lib/jalali';
 	import { FILES, PREVIEWABLE, bytes, typeName } from '$lib/messages/files';
 	import { problemMessage } from '$lib/messages';
+	import { phrase } from '$lib/phrase';
 
 	/**
 	 * Files of the site and its users (#90): a grid of thumbnails (images)
@@ -76,7 +76,7 @@
 	const hasPreview = (f: StoredFile) => PREVIEWABLE.includes(f.content_type) && !noThumb[f.id];
 	const iconOf = (f: StoredFile) => (f.content_type.startsWith('image/') ? 'image' : f.content_type.startsWith('text/') || f.content_type === 'application/pdf' ? 'article' : 'file');
 	const ofChat = (f: StoredFile) => f.subject_id.startsWith('chat:');
-	const ownerOf = (f: StoredFile) => (f.subject_id === 'site' ? FILES.siteOwner : ofChat(f) ? FILES.chatOwner : FILES.userOwner(f.subject_id));
+	const ownerOf = (f: StoredFile) => (f.subject_id === 'site' ? FILES.siteOwner : ofChat(f) ? FILES.chatOwner : phrase(FILES.userOwner, { id: f.subject_id }));
 
 	function openView(f: StoredFile) {
 		menuFor = null;
@@ -232,7 +232,7 @@
 
 {#if error}<p class="error" role="alert">{error}</p>{/if}
 {#if progress}
-	<p role="status" data-testid="progress">{FILES.uploading(bytes(progress.sent), bytes(progress.total))}</p>
+	<p role="status" data-testid="progress">{phrase(FILES.uploading, { sent: bytes(progress.sent), total: bytes(progress.total) })}</p>
 {/if}
 
 {#if loadError}
@@ -244,7 +244,7 @@
 		<div class="quota">
 			<span id="quota-label">{FILES.quotaLabel}</span>
 			<meter aria-labelledby="quota-label" min="0" max={q.max_bytes} value={q.used_bytes + q.reserved_bytes}></meter>
-			<span data-testid="quota">{FILES.quota(bytes(q.used_bytes + q.reserved_bytes), bytes(q.max_bytes))}</span>
+			<span data-testid="quota">{phrase(FILES.quota, { used: bytes(q.used_bytes + q.reserved_bytes), max: bytes(q.max_bytes) })}</span>
 		</div>
 	{/if}
 	{#if items.length === 0}
@@ -253,7 +253,7 @@
 		<ul class="files">
 			{#each items as f (f.id)}
 				<li class="tile" aria-labelledby="file-{f.id}" data-file={f.id}>
-					<button type="button" class="thumb" aria-label={FILES.previewOf(f.filename)} onclick={() => openView(f)}>
+					<button type="button" class="thumb" aria-label={phrase(FILES.previewOf, { name: f.filename })} onclick={() => openView(f)}>
 						{#if hasPreview(f)}
 							<img src={previewSrc(f, 320)} alt="" loading="lazy" decoding="async" onerror={() => (noThumb[f.id] = true)} />
 						{:else}
@@ -277,7 +277,7 @@
 							type="button"
 							class="kit-icon-btn more"
 							id="more-{f.id}"
-							aria-label={FILES.actions(f.filename)}
+							aria-label={phrase(FILES.actions, { name: f.filename })}
 							aria-expanded={menuFor === f.id}
 							aria-controls="menu-{f.id}"
 							onclick={() => toggleMenu(f)}><span aria-hidden="true">⋯</span></button
@@ -302,7 +302,7 @@
 	{#if viewing}
 		<div class="view">
 			{#if hasPreview(viewing)}
-				<img class="large" src={previewSrc(viewing, 1280)} alt={FILES.previewOf(viewing.filename)} onerror={() => viewing && (noThumb[viewing.id] = true)} />
+				<img class="large" src={previewSrc(viewing, 1280)} alt={phrase(FILES.previewOf, { name: viewing.filename })} onerror={() => viewing && (noThumb[viewing.id] = true)} />
 			{:else}
 				<p class="no-preview"><Icon name={iconOf(viewing)} size={40} /><span>{FILES.noPreview}</span></p>
 			{/if}
@@ -340,7 +340,7 @@
 				{#each fileShares as s (s.id)}
 					<li>
 						<span>{FILES.expiresAt}: {jalali(s.expires_at)}</span>
-						<span>{FILES.downloads(faDigits(s.downloads), s.max_downloads === null ? null : faDigits(s.max_downloads))}</span>
+						<span>{s.max_downloads === null ? phrase(FILES.downloads, { n: s.downloads }) : phrase(FILES.downloadsOf, { n: s.downloads, max: s.max_downloads })}</span>
 						{#if s.revoked}
 							<Badge>{FILES.revoked}</Badge>
 						{:else}
@@ -361,7 +361,7 @@
 	{/snippet}
 </Dialog>
 
-<Dialog bind:open={deleteOpen} title={FILES.deleteTitle} description={deleting ? FILES.deleteConfirm(deleting.filename) : ''}>
+<Dialog bind:open={deleteOpen} title={FILES.deleteTitle} description={deleting ? phrase(FILES.deleteConfirm, { name: deleting.filename }) : ''}>
 	{#snippet actions()}
 		<Button onclick={() => (deleteOpen = false)}>{FILES.cancel}</Button>
 		<Button variant="danger" loading={busy === deleting?.id} onclick={confirmDelete}>{FILES.delete}</Button>

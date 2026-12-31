@@ -27,6 +27,7 @@
 	import { jalali } from '$lib/jalali';
 	import { problemMessage } from '$lib/messages';
 	import { GB, MB, PLAN_FIELD_ERRORS, PLANS, quotaLines, toman } from '$lib/messages/plans';
+	import { phrase } from '$lib/phrase';
 
 	/** Plans end users buy (#92): the catalogue, and the purchases with hand-recorded refunds. */
 	let tab = $state('plans');
@@ -226,7 +227,7 @@
 								<h2 id="plan-{p.id}">{p.name}</h2>
 								<Badge tone={p.active ? 'success' : 'neutral'}>{p.active ? PLANS.active : PLANS.archived}</Badge>
 							</div>
-							<p class="price"><strong>{toman(p.price_rial)}</strong> {PLANS.perDays(p.duration_days)}</p>
+							<p class="price"><strong>{toman(p.price_rial)}</strong> {phrase(PLANS.perDays, { n: p.duration_days })}</p>
 							<p class="muted"><Ltr code text={`/plans · ${p.slug}`} /></p>
 							{#if p.description}<p>{p.description}</p>{/if}
 							{#if Object.keys(p.quotas).length}

@@ -5,6 +5,7 @@
 	import { jalali } from '$lib/jalali';
 	import { CHANNELS } from '$lib/messages/channels';
 	import { message, outcome, refusalLine, tick } from './logic';
+	import { phrase } from '$lib/phrase';
 
 	/** One conversation: its messages with their real stages, and the box to answer from. */
 	let { threadId, changed = () => {} }: { threadId: string; changed?: () => void } = $props();
@@ -98,7 +99,7 @@
 	<form onsubmit={send}>
 		<label for="channels-body">{CHANNELS.message}</label>
 		<textarea id="channels-body" class="kit-input" rows="2" dir="auto" maxlength={MAX_BODY_CHARS} aria-describedby="channels-body-count" bind:value={body}></textarea>
-		<small id="channels-body-count" aria-live="polite">{CHANNELS.count(body.length, MAX_BODY_CHARS)}</small>
+		<small id="channels-body-count" aria-live="polite">{phrase(CHANNELS.count, { n: body.length, max: MAX_BODY_CHARS })}</small>
 		{#if note}<p role="status">{note}</p>{/if}
 		<Button type="submit" variant="primary" disabled={busy || !body.trim()}>{busy ? CHANNELS.sending : CHANNELS.send}</Button>
 	</form>

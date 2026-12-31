@@ -9,6 +9,7 @@
 	import type { EntityRow } from '$lib/types';
 	import Thread from './Thread.svelte';
 	import { mask, message, outcome, previewLine, tick } from './logic';
+	import { phrase } from '$lib/phrase';
 
 	/** Conversations: the list, one thread open, and the box to start a new one. */
 	let threads = $state<ThreadItem[] | null>(null);
@@ -122,8 +123,8 @@
 
 {#if services}
 	<p class="chips">
-		<Badge tone={services.sms.configured ? 'success' : 'neutral'}>{CHANNELS.smsChip(services.sms.configured)}</Badge>
-		<Badge tone={services.bale.own_bot ? 'success' : 'neutral'}>{CHANNELS.baleChip(services.bale.own_bot)}</Badge>
+		<Badge tone={services.sms.configured ? 'success' : 'neutral'}>{services.sms.configured ? CHANNELS.smsOn : CHANNELS.smsOff}</Badge>
+		<Badge tone={services.bale.own_bot ? 'success' : 'neutral'}>{services.bale.own_bot ? CHANNELS.baleOn : CHANNELS.baleOff}</Badge>
 	</p>
 {/if}
 
@@ -162,7 +163,7 @@
 									<strong>{#if t.contact_name}{t.contact_name}{:else}<bdi dir="ltr">{t.address_masked}</bdi>{/if}</strong>
 									<small>{CHANNELS.channels[t.channel] ?? t.channel} · {jalali(t.last_at ?? undefined)}</small>
 									{#if t.last_preview_masked}<small>{previewLine(t.last_preview_masked)}</small>{/if}
-									{#if t.unread > 0}<Badge tone="info">{CHANNELS.unread(t.unread)}</Badge>{/if}
+									{#if t.unread > 0}<Badge tone="info">{phrase(CHANNELS.unread, { n: t.unread })}</Badge>{/if}
 								</button>
 							</li>
 						{/each}
@@ -201,7 +202,7 @@
 	<Select id="channels-purpose" label={CHANNELS.purpose} bind:value={purpose as string} options={Object.entries(CHANNELS.purposes).map(([value, label]) => ({ value, label }))} />
 	<label for="channels-first">{CHANNELS.message}</label>
 	<textarea id="channels-first" class="kit-input" rows="3" dir="auto" maxlength={MAX_BODY_CHARS} aria-describedby="channels-first-count" bind:value={body}></textarea>
-	<small id="channels-first-count" aria-live="polite">{CHANNELS.count(body.length, MAX_BODY_CHARS)}</small>
+	<small id="channels-first-count" aria-live="polite">{phrase(CHANNELS.count, { n: body.length, max: MAX_BODY_CHARS })}</small>
 	{#if note}<p role="alert">{note}</p>{/if}
 	{#snippet actions()}
 		<Button onclick={() => (starting = false)}>{CHANNELS.cancel}</Button>

@@ -17,7 +17,8 @@ export const LANGUAGES = bilingual({
 		en: 'صفحه‌های انگلیسی، چپ به راست، در نشانی‌هایی که با ‎/en‎ شروع می‌شوند.',
 		pt: 'صفحه‌های پرتغالی، چپ به راست، در نشانی‌هایی که با ‎/pt‎ شروع می‌شوند.'
 	} as Record<string, string>,
-	switched: (name: string, on: boolean) => `${name} ${on ? 'روشن' : 'خاموش'} شد.`,
+	switchedOn: '{name} روشن شد.',
+	switchedOff: '{name} خاموش شد.',
 	offHint: 'با خاموش کردن یک زبان، صفحه‌های آن برای بازدیدکننده بسته می‌شود؛ ترجمه‌هایش می‌ماند.',
 	toTranslations: 'نوشتن ترجمه‌ها',
 	failed: 'تغییر ذخیره نشد:',

@@ -5,9 +5,8 @@ export const SETTINGS = {
 	notFound: 'Settings group not found.',
 	conflict: 'These settings were changed elsewhere at the same time. Reload the page.',
 	reload: 'Reload',
-	pickColor: (label: string) => `Pick ${label}`,
-	refusal: (label: string, ratio: string, min: string) =>
-		`"${label}" is hard to read on its background (ratio ${ratio}, at least ${min} needed). The nearest readable colour:`,
+	pickColor: 'Pick {label}',
+	refusal: '"{label}" is hard to read on its background (ratio {ratio}, at least {min} needed). The nearest readable colour:',
 	useSuggestion: 'Use the suggested colour',
 	notifyShop: 'Where word of a new order or request reaches you: a mobile number or Bale.',
 	description: {
@@ -23,14 +22,17 @@ export const SETTINGS = {
 		dark: 'Dark',
 		mode: 'Colour mode',
 		page: 'Page',
-		frame: (page: string) => `Preview of the "${page}" page`,
+		frame: 'Preview of the "{page}" page',
 		loading: 'Building the preview',
 		failed: 'The preview could not be built. You can still save your changes.',
 		unsaved: 'Not saved yet',
 		show: 'Show preview',
 		hide: 'Hide preview',
 		contrastOk: 'All colours are readable.',
-		adjusted: (n: string) => `${n} colour${n === '1' ? ' was' : 's were'} adjusted slightly for readability.`
+		adjusted: {
+			one: '{n} colour was adjusted slightly for readability.',
+			other: '{n} colours were adjusted slightly for readability.'
+		}
 	},
 	header: {
 		title: 'Site header',
@@ -38,15 +40,15 @@ export const SETTINGS = {
 		colors: 'Site colours',
 		primary: 'Main colour',
 		accent: 'Accent colour',
-		colorsFrom: (theme: string) => `The site colours come from the "${theme}" page; go there to change them.`,
-		toTheme: (theme: string) => `Go to "${theme}"`
+		colorsFrom: 'The site colours come from the "{theme}" page; go there to change them.',
+		toTheme: 'Go to "{theme}"'
 	},
 	image: {
 		upload: 'Upload image',
 		replace: 'Another image',
 		remove: 'Remove',
 		none: 'None',
-		current: (label: string) => `Current ${label}`,
+		current: 'Current {label}',
 		failed: 'The image could not be uploaded. Try again.',
 		saveToApply: 'Press "Save" to apply it to the site.'
 	},

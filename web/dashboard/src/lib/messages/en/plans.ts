@@ -1,13 +1,5 @@
 import type { PurchaseStatus } from '$lib/api/plans';
 
-export const GB = 1_000_000_000;
-export const MB = 1_000_000;
-
-function bytes(n: number): string {
-	if (n >= GB && n % GB === 0) return `${(n / GB).toLocaleString('en-US')} GB`;
-	if (n >= MB && n % MB === 0) return `${(n / MB).toLocaleString('en-US')} MB`;
-	return `${n.toLocaleString('en-US')} bytes`;
-}
 
 export const PLANS = {
 	nav: 'Plans and sales',
@@ -20,7 +12,7 @@ export const PLANS = {
 	emptyText: 'Make a plan so users can buy it from the site\'s "Plans" page.',
 	active: 'On sale',
 	archived: 'Archived',
-	perDays: (d: number) => `for ${d.toLocaleString('en-US')} days`,
+	perDays: { one: 'for {n} days', other: 'for {n} days' },
 	publicLink: 'Plans page on the site',
 	form: {
 		newTitle: 'New plan',
@@ -43,10 +35,10 @@ export const PLANS = {
 		saved: 'The plan was saved.'
 	},
 	quota: {
-		storage_bytes: (n: number) => `Storage: ${bytes(n)}`,
-		max_file_bytes: (n: number) => `Largest file: ${bytes(n)}`,
-		share_links: (n: number) => `Simultaneous share links: ${n.toLocaleString('en-US')}`
-	} as Record<string, (n: number) => string>,
+		storage_bytes: 'Storage: {value}',
+		max_file_bytes: 'Largest file: {value}',
+		share_links: 'Simultaneous share links: {value}'
+	} as Record<string, string>,
 	purchases: {
 		paidOnly: 'Paid only',
 		empty: 'No purchase has been recorded yet.',

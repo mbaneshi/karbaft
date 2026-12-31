@@ -2,6 +2,7 @@
 	import Field from '$lib/components/Field.svelte';
 	import { SETTINGS } from '$lib/messages/settings';
 	import type { FieldSchema } from '$lib/types';
+	import { phrase } from '$lib/phrase';
 
 	/** A colour: a swatch that opens the system picker beside the editable hex code. */
 	let {
@@ -32,7 +33,7 @@
 					type="color"
 					value={swatch}
 					oninput={(e) => (value = e.currentTarget.value.toUpperCase())}
-					aria-label={SETTINGS.pickColor(label)}
+					aria-label={phrase(SETTINGS.pickColor, { label })}
 				/>
 			</span>
 			<input

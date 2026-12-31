@@ -5,6 +5,7 @@
 	import Link from '$lib/components/Link.svelte';
 	import { SETTINGS } from '$lib/messages/settings';
 	import PreviewFrame from './PreviewFrame.svelte';
+	import { phrase } from '$lib/phrase';
 
 	const T = SETTINGS.header;
 
@@ -76,8 +77,8 @@
 					<li><span class="swatch" style:background-color={s.hex}></span>{s.label} <span class="hex" dir="ltr">{s.hex.toUpperCase()}</span></li>
 				{/each}
 			</ul>
-			<p class="note">{T.colorsFrom(themeLabel)}</p>
-			<p><Link href="{base}/settings/theme">{T.toTheme(themeLabel)}</Link></p>
+			<p class="note">{phrase(T.colorsFrom, { theme: themeLabel })}</p>
+			<p><Link href="{base}/settings/theme">{phrase(T.toTheme, { theme: themeLabel })}</Link></p>
 		</div>
 	{/if}
 </section>

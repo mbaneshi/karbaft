@@ -10,6 +10,7 @@
 	import { allowed } from '$lib/menu';
 	import { problemMessage } from '$lib/messages';
 	import { END_USERS } from '$lib/messages/end-users';
+	import { phrase } from '$lib/phrase';
 
 	/** The site's own members (#91): masked phones, whole-number or last-4 search, erase on request. */
 	const columns: TableColumn[] = [
@@ -131,8 +132,8 @@
 	</Field>
 </form>
 
-{#if total !== null && !phone}<p class="total" data-testid="total">{END_USERS.total(total)}</p>{/if}
-{#if last4 && matched > 0}<p class="total" data-testid="last4-note">{END_USERS.last4Note(matched)}</p>{/if}
+{#if total !== null && !phone}<p class="total" data-testid="total">{phrase(END_USERS.total, { n: total })}</p>{/if}
+{#if last4 && matched > 0}<p class="total" data-testid="last4-note">{phrase(END_USERS.last4Note, { n: matched })}</p>{/if}
 
 {#key generation}
 	<DataTable label={END_USERS.table} {columns} {load} tools={false} onrowopen={canErase ? open : undefined}>
@@ -142,11 +143,11 @@
 					<EmptyState title={last4 ? END_USERS.notFoundLast4 : END_USERS.notFound} icon="search" />
 				{:else if signIn && !signIn.enabled}
 					<EmptyState title={END_USERS.offTitle} text={END_USERS.offText} icon="address-book">
-						{#snippet action()}<p class="how" data-testid="how">{END_USERS.howToConnect(operator)}</p>{/snippet}
+						{#snippet action()}<p class="how" data-testid="how">{phrase(END_USERS.howToConnect, { operator })}</p>{/snippet}
 					</EmptyState>
 				{:else if signIn && !signIn.sms}
 					<EmptyState title={END_USERS.noSmsTitle} text={END_USERS.noSmsText} icon="address-book">
-						{#snippet action()}<p class="how" data-testid="how">{END_USERS.howToConnect(operator)}</p>{/snippet}
+						{#snippet action()}<p class="how" data-testid="how">{phrase(END_USERS.howToConnect, { operator })}</p>{/snippet}
 					</EmptyState>
 				{:else}
 					<EmptyState title={END_USERS.empty} text={END_USERS.emptyText} icon="address-book">

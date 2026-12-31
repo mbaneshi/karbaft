@@ -10,6 +10,7 @@
 	import { DOC_HISTORY } from '$lib/messages/docHistory';
 	import Revisions from './Revisions.svelte';
 	import type { Revision } from './types';
+	import { phrase } from '$lib/phrase';
 
 	/**
 	 * The saved versions of one document (a page, or the site theme), newest first:
@@ -143,7 +144,7 @@
 				{@const by = whoActed({ actor: m.author, actor_kind: m.author_kind, actor_name: m.author_name })}
 				<li>
 					<div class="what" id="doc-v-{m.version}">
-						<span class="version">{DOC_HISTORY.version(faDigits(String(m.version)))}</span>
+						<span class="version">{phrase(DOC_HISTORY.version, { n: faDigits(String(m.version)) })}</span>
 						{#if m.version === head}<span class="muted">{DOC_HISTORY.current}</span>{/if}
 						{#if m.pinned}<span class="kept">{DOC_HISTORY.kept}{m.pinned.label ? ` · ${m.pinned.label}` : ''}</span>{/if}
 						<span class="muted"
@@ -167,7 +168,7 @@
 	{/if}
 	{#if viewing}
 		<div class="viewing" role="region" aria-label={DOC_HISTORY.viewRegion} bind:this={region}>
-			<p class="muted">{DOC_HISTORY.viewing(faDigits(String(viewing.version)))}</p>
+			<p class="muted">{phrase(DOC_HISTORY.viewing, { n: faDigits(String(viewing.version)) })}</p>
 			<pre dir="ltr">{viewing.text}</pre>
 			<Button variant="quiet" onclick={() => (viewing = null)}>{DOC_HISTORY.close}</Button>
 		</div>
