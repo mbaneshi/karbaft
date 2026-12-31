@@ -6,7 +6,9 @@
 >
 > train/chance-reds 4999b8819 lacks that `dev`, so the queue leaves it alone by itself; running pieces end. **`13`: push merge 2 as `train/<name>` with a26f48e6a in it; all machines take it.** In it from the start: 2389031bf (`slots_reads`) and `k1`'s repair.
 >
-> **For `k1`, the cause of `toy_module.rs:401`, read in the code by Mbaneshi karbaft (it looks for the proof by repeats now):** `build_app_with` starts the retention sweep and the jobs. The sweep's first tick is at once, beside the test's first lines (`app.rs:596-610`); the outbox job delivers the brief to the FakeMessenger; `retention.rs:135-143` empties the body of a SENT row whatever its age; `the_brief()` then finds no `body LIKE ...`. So: send, sweep, select, in that order. `morning_brief.rs`, `owner_work_same_words.rs` and `work_rules.rs` read the text in the same way.
+> **For `k1`, `toy_module.rs:401`: THE EARLIER READING HERE WAS WRONG (the retention sweep emptying a sent message; mine and Mbaneshi karbaft's). Do not repair for it.** Caught now at 4999b8819, 2 of 3,492 runs under load: when the row is not found, **the outbox is empty**, no row at all. A sweep would have left a row without text.
+>
+> What fits, NOT proven yet: `drop_stale()` in `crates/server/src/brief.rs`. The site's own `outbox.send` job runs by the real clock and first DELETES every waiting brief whose date is before today. The test's brief is dated 23 December (`EIGHT`), so since the 24th that job deletes it whenever its pass falls between the enqueue and the SELECT. One print decides it (`event_log` still holds `brief.queued`); Mbaneshi karbaft runs it. If it holds, the repair is in the tests: the day taken from today, or a site without its jobs. The same `EIGHT` stands in `morning_brief.rs`, `owner_work_same_words.rs` and `work_rules.rs`. The product is right: an old brief must not go out.
 >
 > ### For `G`: the queue to read is 5f463a4c47852670084b41efab92f14f83ed04eb
 >
