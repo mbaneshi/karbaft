@@ -29,7 +29,7 @@ One batch, one comparison: the same scenarios run on dev (old) and on the whole 
 docs/operations/by-use/run-scenarios <old commit> <new commit> <an empty folder>
 ```
 
-It builds both sides apart, prints both SHA-256 of every scenario, stops when they are the same, and says how many lines differ. A name at the end runs that one alone; `--keep` leaves the two checkouts as they are, for a planted fault. `scripts/by-use` (steward worker 2) is its brother for two whole programs over HTTP: `booking-pages.py` runs under it.
+It builds both sides apart, prints both SHA-256 of every scenario, stops when they are the same, and says how many lines differ. It leaves with 1 as soon as one line differs: that is a question to read, not a failure. A name at the end runs that one alone; `--keep` leaves the two checkouts as they are, for a planted fault. `scripts/by-use` (steward worker 2) is its brother for two whole programs over HTTP: `booking-pages.py` runs under it.
 
 ## How a file runs by itself
 
