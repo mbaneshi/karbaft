@@ -2,6 +2,20 @@
 
 > **This page is on the branch `claude/trusting-cray-sgnwz2`, not on `dev`:** `git fetch origin claude/trusting-cray-sgnwz2 && git show FETCH_HEAD:docs/operations/2026-12-28-six-way-split.md`
 >
+> ## ALL SIX MACHINES: switch to a4418a0a658a4c26bad67344e82e5d7ca5913338 NOW (`G`'s yes, 02:14 UTC)
+>
+> **`shop`, `export`, workers 2 and 3:** end your loop between two pieces (a piece on tree 6882ff9a or d1fa3f13 may be broken off, it counts for nothing); no `check-share` running; clean checkout of a4418a0a6 (history of this branch); the same loop:
+>
+> ```bash
+> end=$(($(date +%s) + 5700)); while [ "$(date +%s)" -lt "$end" ]; do scripts/check-queue --once <session> <work folder> || break; sleep 20; done
+> ```
+>
+> Right is `git hash-object scripts/check-queue` = 4ad346192749e3bd30606d14daf6b9c0100dfb39. It takes **train/a2 (#1553, 419686c5f)** by itself, then train/c and train/b, which stand on it, side by side. Nothing by hand in the queue's folder from then on.
+>
+> **#1553 whole? NOT YET.** This line changes when it is. **The stack a2, c, b is merged from the bottom only when all of it is whole, the draws too;** a merge before that stops what is unfinished above.
+>
+> *For `G`, after that, no hurry: 1f8fd28e0* (`git diff a4418a0a6 1f8fd28e0 -- scripts`): your point 4, the lock's start time as you describe it; `clean` once more after the checkout; a draft is out of the line.
+>
 > ## train/a2 (#1553), 419686c5f, tree 6769a9d9: begun by hand (02:12 UTC); whole? NOT YET
 >
 > The loops on 351f25753 pass it over: train/release-notes and train/a stand before it, and that queue knows no drafts. So my machine takes its pieces by hand since now, with claims; Mbaneshi karbaft is asked for the same. **`shop`, `export`, workers 2 and 3 work for nothing meanwhile (tree d1fa3f13).** Either of two ends that:
