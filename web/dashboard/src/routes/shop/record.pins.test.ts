@@ -4,7 +4,7 @@
  * both ways.
  */
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as auth from '$lib/api/auth';
 import * as entities from '$lib/api/entities';
 import * as mods from '$lib/api/modules';
@@ -19,6 +19,10 @@ import CategoryPage from './categories/[id]/+page.svelte';
 import MethodPage from './delivery/[id]/+page.svelte';
 import ProductPage from './products/[id]/+page.svelte';
 import { ORDERS, SHOP } from './messages';
+import { warmViews } from '$lib/view/registry';
+
+// The views are asked for by address; here they are all in hand before anything is looked at.
+beforeAll(async () => void (await warmViews()));
 
 const goto = vi.hoisted(() => vi.fn());
 const at = vi.hoisted(() => ({ id: 'r1', path: '' }));
@@ -199,6 +203,8 @@ describe.each(PAGES.flatMap((p) => (['today', 'document'] as const).map((way) =>
 	it('only read: the values as text, no form', async () => {
 		show('r1', readOnlyContext());
 		await heading(p.data.name);
+		// The record itself first, its name as a value under the heading: only then is «no field» said of it.
+		await waitFor(() => expect(screen.getAllByText(p.data.name).length).toBeGreaterThan(1));
 		expect(screen.queryByRole('textbox')).toBeNull();
 		expect(screen.queryByRole('button', { name: PATTERNS.save })).toBeNull();
 	});

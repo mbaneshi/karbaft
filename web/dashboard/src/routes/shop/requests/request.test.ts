@@ -111,6 +111,8 @@ describe.each(['today', 'document'])('/shop/requests/[id], %s', (way) => {
 		session.perms = ['shop_request:read'];
 		show();
 		await title();
+		// The record itself first, its phone as a value or in its field: only then is «no button» said of it.
+		await waitFor(() => expect(screen.queryByText(data.phone) ?? screen.queryByDisplayValue(data.phone)).not.toBeNull());
 		expect(screen.queryByRole('button', { name: PATTERNS.save })).toBeNull();
 		expect(screen.queryByRole('button', { name: PATTERNS.delete })).toBeNull();
 		expect(screen.queryByRole('region', { name: ENTITIES.history })).toBeNull();
