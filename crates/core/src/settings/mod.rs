@@ -295,20 +295,9 @@ pub async fn currency_in(conn: &mut SqliteConnection) -> anyhow::Result<Currency
     Ok(stored_currency(conn).await?.unwrap_or(Currency::IRR))
 }
 
-/// The operator's own billing (the wallet, plans, module purchases) and the
-/// building ledger count whole rials only (ADR 0609): on a site whose
-/// currency is not rial they are closed, not converted. The currency rule
-/// answers before any provider is asked.
+/// [`crate::site_facts::Site::ensure_rial`], reading the currency itself.
 pub async fn ensure_rial(conn: &mut SqliteConnection) -> Result<(), CommandError> {
-    if currency_in(conn).await? == Currency::IRR {
-        return Ok(());
-    }
-    Err(CommandError::Invalid(FieldErrors::root(
-        "currency_closed",
-        "this is open only on a site that counts in rial: the wallet, plans, \
-         module purchases and building charges are closed on any other currency"
-            .to_owned(),
-    )))
+    crate::site_facts::rial_only(currency_in(conn).await?)
 }
 
 /// [`ensure_rial`] on a pool.

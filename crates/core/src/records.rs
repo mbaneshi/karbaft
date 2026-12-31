@@ -70,12 +70,15 @@ impl Find {
     /// The `WHERE` for `def`; its `?` take the conditions' values in order. A
     /// field the type does not have, or a value that is not a text, a number
     /// or a yes/no, is refused here and never reaches SQL.
-    fn condition(&self, def: &RecordType<'_>) -> anyhow::Result<String> {
+    pub(crate) fn condition(
+        &self,
+        of: impl Fn(&str) -> anyhow::Result<String>,
+    ) -> anyhow::Result<String> {
         let mut sql = "1".to_owned();
         for (field, op, value) in &self.conditions {
             let plain = value.is_string() || value.is_number() || value.is_boolean();
             ensure!(plain, "find: {field}: a text, a number or yes/no");
-            let column = column(def, field)?;
+            let column = of(field)?;
             if *op == PHONE_ENDS {
                 let digits = |s: &str| !s.is_empty() && s.bytes().all(|c| c.is_ascii_digit());
                 ensure!(value.as_str().is_some_and(digits), "find: {field}: digits");
@@ -87,6 +90,35 @@ impl Find {
             }
         }
         Ok(sql)
+    }
+}
+
+impl Find {
+    /// At least one condition, and neither order nor limit: what a write of
+    /// many rows may take.
+    pub(crate) fn narrows(&self) -> bool {
+        !self.conditions.is_empty()
+            && self.order.is_none()
+            && !self.descending
+            && self.limit.is_none()
+    }
+
+    /// `ORDER BY` and `LIMIT` over a table with the key columns `keys`.
+    pub(crate) fn tail(&self, keys: &[&str], has: impl Fn(&str) -> bool) -> anyhow::Result<String> {
+        let way = if self.descending { "DESC" } else { "ASC" };
+        ensure!(
+            self.order.is_none_or(has),
+            "find: no such column to order by"
+        );
+        let by = self.order.iter().chain(keys);
+        let by: Vec<String> = by.map(|k| format!("{k} {way}")).collect();
+        let limit = self.limit.map_or(-1, i64::from);
+        Ok(format!("ORDER BY {} LIMIT {limit}", by.join(", ")))
+    }
+
+    /// The values the `?` of [`Find::condition`] take, in order.
+    pub(crate) fn values(&self) -> impl Iterator<Item = &Value> {
+        self.conditions.iter().map(|c| &c.2)
     }
 }
 
@@ -107,14 +139,15 @@ fn column(def: &RecordType<'_>, field: &str) -> anyhow::Result<String> {
 /// `$query` with `$values` bound in order.
 macro_rules! bind {
     ($query:expr, $values:expr) => {
-        $values.fold($query, |q, v: &Value| match v {
-            Value::Bool(b) => q.bind(*b),
-            Value::Number(n) if n.is_i64() => q.bind(n.as_i64()),
-            Value::Number(n) => q.bind(n.as_f64()),
+        $values.fold($query, |q, v: &serde_json::Value| match v {
+            serde_json::Value::Bool(b) => q.bind(*b),
+            serde_json::Value::Number(n) if n.is_i64() => q.bind(n.as_i64()),
+            serde_json::Value::Number(n) => q.bind(n.as_f64()),
             other => q.bind(other.as_str().map(str::to_owned)),
         })
     };
 }
+pub(crate) use bind;
 
 /// A module's own records on one open read or transaction
 /// ([`crate::module_db::Tx::records`], [`crate::module_db::Read::records`]).
@@ -150,7 +183,7 @@ impl<'a> Records<'a> {
         Ok(format!(
             "SELECT {what} FROM {} WHERE {} ORDER BY {} {way}, id {way} LIMIT {}",
             def.table,
-            find.condition(&def)?,
+            find.condition(|f| column(&def, f))?,
             column(&def, find.order.unwrap_or("created_at"))?,
             find.limit.map_or(-1, i64::from),
         ))
@@ -167,7 +200,7 @@ impl<'a> Records<'a> {
         };
         let sql = self.select("id, version, data, created_at, updated_at", type_, find)?;
         let query = sqlx::query_as::<_, Row>(AssertSqlSafe(sql));
-        let rows = bind!(query, find.conditions.iter().map(|c| &c.2))
+        let rows = bind!(query, find.values())
             .fetch_all(&mut *self.conn)
             .await
             .map_err(anyhow::Error::from)?;
@@ -184,7 +217,7 @@ impl<'a> Records<'a> {
     ) -> Result<Vec<serde_json::Result<T>>, CommandError> {
         let sql = self.select("data", type_, find)?;
         let query = sqlx::query_scalar::<_, String>(AssertSqlSafe(sql));
-        let query = bind!(query, find.conditions.iter().map(|c| &c.2));
+        let query = bind!(query, find.values());
         let rows = query.fetch_all(&mut *self.conn).await;
         let rows = rows.map_err(anyhow::Error::from)?;
         Ok(rows.iter().map(|d| serde_json::from_str(d)).collect())
@@ -196,10 +229,10 @@ impl<'a> Records<'a> {
         let sql = format!(
             "SELECT COUNT(*) FROM {} WHERE {}",
             def.table,
-            find.condition(&def)?
+            find.condition(|f| column(&def, f))?
         );
         let query = sqlx::query_scalar::<_, i64>(AssertSqlSafe(sql));
-        Ok(bind!(query, find.conditions.iter().map(|c| &c.2))
+        Ok(bind!(query, find.values())
             .fetch_one(&mut *self.conn)
             .await
             .map_err(anyhow::Error::from)?)

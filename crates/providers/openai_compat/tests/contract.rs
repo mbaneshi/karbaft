@@ -156,11 +156,10 @@ async fn other_status_is_other_with_status_only() {
 
 #[tokio::test]
 async fn connect_error_is_unavailable() {
-    let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-    let addr = l.local_addr().unwrap();
-    drop(l);
+    // Nobody listens on port 1. A port taken and given back may be another
+    // test's a moment later.
     let p = provider(
-        format!("http://{addr}/v1").parse().unwrap(),
+        "http://127.0.0.1:1/v1".parse().unwrap(),
         Some("t"),
         Duration::from_secs(2),
     );

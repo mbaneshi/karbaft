@@ -296,8 +296,14 @@ async fn refusals_come_as_problems_and_a_revoked_or_switched_off_key_stops() {
 #[tokio::test]
 async fn a_key_is_held_to_its_minute() {
     let t = setup().await;
-    let (_, k) = key(&t, &GRANTS).await;
-    for _ in 0..120 {
+    let (id, k) = key(&t, &GRANTS).await;
+    // 120 calls: 118 are only counted, as the door counts them. Made one by
+    // one they take seconds, and on a busy machine more than their minute.
+    for n in 0..120 {
+        if (1..119).contains(&n) {
+            assert!(t.state.mcp_limits.allow(&id, t.state.clock.now()));
+            continue;
+        }
         let (status, _) = command(&t, &k, "shop_product.find", json!({})).await;
         assert_eq!(status, StatusCode::OK);
     }

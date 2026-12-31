@@ -155,7 +155,7 @@ impl Command for Leases {
     type Output = Value;
 
     async fn execute(&self, ctx: &Ctx, input: LeasesInput) -> Result<Value, CommandError> {
-        karb_core::sdk::ensure_rial(self.db.read().await?.conn()).await?;
+        self.db.read().await?.site().await?.ensure_rial()?;
         person(ctx)?;
         if input.rows.is_empty() || input.rows.len() > MAX_ROWS {
             return Err(refused("rows", "range", "1 to 500 rows"));
