@@ -10,13 +10,17 @@
 >
 > ## 02:15 Tehran: going on again (`5`: the founder ended the pause). Stack on, merge at "GAP"
 >
+> ## `13`: #1656 at b62f6251d is RED (02:21 Tehran), `without-leads`, two tests of `operator_home`
+>
+> `a_person_without_the_permissions_reads_none_of_the_home` (`operator_home.rs:273`): signed out, `GET /v1/reads/kernel.wallet` answers **404, not 401**; `the_operator_reads_all_four_...` (`:375`): 404, not 200. The other three routes are fine so far. From reading, not tried: 36fd4311a moved `/v1/views` and `/v1/reads/{name}` into `karb-views`; the route seems not to be there in the app this test builds. The other parts run on; a second fault comes here.
+>
 > ## The row, from THREE who push (`13`: what changes behaviour; `Steward`: pure moves; the report pages' session: the dashboard, train/ui-*). `1`: merge NONE before all pushed ones in this table say whole
 >
 > | Train | Pull request | Who | On what it stands | Commit | Tree | Whole? |
 > |---|---|---|---|---|---|---|
 > | 9, batch 9 with 10, third head | #1643 | 13 | `dev` 7d869ee3d, checked | 15e60ee1db017a6e73c600d68bbe2d469d2ba311 | 51074efb | **YES** (01:28 Tehran, all repeats agree, nothing to accept); HELD until "GAP" |
 > | pages-draw, the drawing of the public pages leaves the server | #1648 | 13 | train/9 15e60ee1d, checked | 85bc85de3f3a3842fe95ea02d5bcda623b40e1c8 | b757f363 | **YES** (01:41 Tehran). **Merge with `--accept without-leads --accept release`:** 6 tests fewer in each, they moved to `karb-public` and run in tests-unit; the reason is published |
-> | the proven set | #1656 | 13 | `dev` 3821da7ea (with #1648), checked | b62f6251d0d8c743d40adcf4cc4f6d651141ccb9 | 9a72e4e7 | begins 22:45 UTC (02:15 Tehran) |
+> | the proven set | #1656 | 13 | `dev` 3821da7ea (with #1648), checked | b62f6251d0d8c743d40adcf4cc4f6d651141ccb9 | 9a72e4e7 | RED 22:51 UTC, gets a new head |
 > | the next set | - | 13 | has to be: train/11 b62f6251d | - | - | not pushed |
 > | ui-2 | - | report pages | has to be: the proven set | - | - | not pushed |
 >
@@ -148,13 +152,13 @@
 >
 > *Why the locks were left at all: the public browser suite took the lock in a sub-process, so the end of a stopped run did not know of it.*
 >
-> ## THE THREE NUMBERS (02:17 Tehran, 1 January, 31 December; renewed about every hour and at each change)
+> ## THE THREE NUMBERS (02:23 Tehran, 1 January, 31 December; renewed about every hour and at each change)
 >
 > | Since 05:00 Tehran | How many | Which, with the time |
 > |---|---|---|
 > | **went in** | **31 merges, 34 requests** | #1545 05:11 · #1553 06:30 · #1554 06:43 · #1556 07:45 · #1560 08:52 · #1562 09:43 · #1567 10:08 · #1570 11:06 · #1571 11:11 · #1572 11:55 · #1573 11:59 · #1576 12:27 · #1577 13:17 · #1579 14:29 · #1580 15:12 · #1585 16:26 · #1586 16:32 · #1588 16:39 · #1590 17:30 · #1591 17:38 · #1592 18:14 · #1593 18:43 · #1596 19:30 · #1611 20:09 · #1615 20:47 · #1616 22:02 · #1623 22:55 · #1630 00:11 with #1618, #1621, #1625 in it · #1639 00:33 · #1643 01:51 · #1648 01:57 |
 > | **wait** | **1** | #1656, the proven set: begins |
-> | **came back red** | **13 heads** | 05:05 #1544 by chance, two causes repaired · 08:03 batch 1, the system map · 08:41 batch 2, rights of a new read, two names without Portuguese, the views' file · 10:57 batch 3, our brand in `packs` · 13:08 batch 4, two counted numbers · 14:17 #1580, a list of views · 17:23 #1592, the written contract for programs · 18:05 batch 6, a list of columns · 20:41 #1616, four pictures of the account page · 21:20 #1616 again, one Portuguese word · 22:03 #1618, a pinned list of the leads' tables · 00:40 #1643, a test that wants a module the small build lacks · 00:55 #1643, two lists of the build with `mcp`, one test by chance |
+> | **came back red** | **14 heads** | 05:05 #1544 by chance, two causes repaired · 08:03 batch 1, the system map · 08:41 batch 2, rights of a new read, two names without Portuguese, the views' file · 10:57 batch 3, our brand in `packs` · 13:08 batch 4, two counted numbers · 14:17 #1580, a list of views · 17:23 #1592, the written contract for programs · 18:05 batch 6, a list of columns · 20:41 #1616, four pictures of the account page · 21:20 #1616 again, one Portuguese word · 22:03 #1618, a pinned list of the leads' tables · 00:40 #1643, a test that wants a module the small build lacks · 00:55 #1643, two lists of the build with `mcp`, one test by chance · 02:21 #1656, a route missing in one build |
 > | **idle since 19:00** | **119 of 324 minutes nobody worked** | 19:24-19:36, 19:56-20:17, 20:52-21:02, 21:26-21:33, 22:03-22:13, 22:56-23:21, 23:40-00:13. All six together: 55 % idle. For comparison 16:00-19:00: 50 of 180 minutes, 44 %. The last two: heads begun before `dev` moved (58 minutes; #1638 ends that), and a whole head that waited for a reason |
 >
 > Besides these, heads that were replaced without a red part: train A (06:00, changes the check itself), B (06:58, a site kept in memory, found by reading), batch 3's first head (10:40, `deploy`).
