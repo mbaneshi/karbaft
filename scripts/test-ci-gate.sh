@@ -25,4 +25,10 @@ is "a lowered test count: as before" false pull_request true scripts/check-count
 is "documents only: no verdict asked" docs pull_request true $'README.md\ndocs/a.md'
 is "the system map is read by a test" true pull_request true docs/architecture/SYSTEM_MAP.md
 
+# Under load the list can come after the answer is known: that kills no caller (exit 141).
+late=$({ sleep 0.2; echo crates/core/src/lib.rs; } | EVENT=push MAC_GATE=true bash "$here/ci-gate.sh") && rc=0 || rc=$?
+if [ "$rc $late" = "0 gate=false" ]; then echo "ok   a list that comes late"; else
+	echo "FAIL a list that comes late: exit $rc, $late"
+	failed=1
+fi
 exit "$failed"
