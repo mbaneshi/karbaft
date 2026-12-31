@@ -83,7 +83,32 @@ impl crate::module::ModuleRegistry {
     }
 }
 
-impl crate::record_hook::RecordHook<'_> {
+impl<'a> crate::record_hook::RecordHook<'a> {
+    /// The record as it was before this update, in today's shape of the type;
+    /// `None` on a create and on a delete. Without it, "only this work changes
+    /// this field" needs a copy of the field somewhere else.
+    pub fn before(&self) -> Option<&'a Value> {
+        self.before
+    }
+
+    /// The command this write's event is logged under; the public way has its
+    /// own (`<type>.intake`). Without it, "only these commands change this
+    /// record" needs a mark a module writes and may leave behind.
+    pub fn command(&self) -> &'a str {
+        self.command
+    }
+
+    /// A new row in a table whose key the database counts; no number back.
+    /// Without it, such a row is written by the module's own SQL, which no
+    /// declaration checks.
+    pub async fn append(
+        &mut self,
+        t: &SideTable,
+        values: &[(&str, Value)],
+    ) -> Result<(), CommandError> {
+        t.append(self.conn, self.tables, values).await
+    }
+
     /// The records of every type of the module, as this write sees them;
     /// read only.
     pub fn records(&mut self) -> crate::records::Records<'_> {

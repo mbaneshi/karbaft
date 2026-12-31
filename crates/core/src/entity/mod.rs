@@ -178,6 +178,7 @@ type OnDeleted = for<'a> fn(
     &'a mut SqliteConnection,
     &'a Ctx,
     &'a str,
+    &'a str,
 ) -> BoxFuture<'a, anyhow::Result<()>>;
 
 type OnCreated = for<'a> fn(
@@ -185,6 +186,17 @@ type OnCreated = for<'a> fn(
     &'a mut SqliteConnection,
     &'a Ctx,
     &'a str,
+    &'a str,
+    &'a Value,
+) -> BoxFuture<'a, anyhow::Result<()>>;
+
+type OnUpdated = for<'a> fn(
+    &'a EntityDef,
+    &'a mut SqliteConnection,
+    &'a Ctx,
+    &'a str,
+    &'a str,
+    Option<&'a Value>,
     &'a Value,
 ) -> BoxFuture<'a, anyhow::Result<()>>;
 
@@ -192,12 +204,16 @@ fn on_updated_of<'a, E: Entity>(
     def: &'a EntityDef,
     tx: &'a mut SqliteConnection,
     ctx: &'a Ctx,
+    command: &'a str,
     id: &'a str,
+    before: Option<&'a Value>,
     data: &'a Value,
 ) -> BoxFuture<'a, anyhow::Result<()>> {
     Box::pin(async move {
         E::on_updated(tx, ctx, id, data).await?;
-        E::updated(&mut def.hook(tx, ctx), ctx, id, data).await
+        let mut hook = def.hook(tx, ctx, command);
+        hook.before = before;
+        E::updated(&mut hook, ctx, id, data).await
     })
 }
 
@@ -205,11 +221,12 @@ fn on_deleted_of<'a, E: Entity>(
     def: &'a EntityDef,
     tx: &'a mut SqliteConnection,
     ctx: &'a Ctx,
+    command: &'a str,
     id: &'a str,
 ) -> BoxFuture<'a, anyhow::Result<()>> {
     Box::pin(async move {
         E::on_deleted(tx, ctx, id).await?;
-        E::deleted(&mut def.hook(tx, ctx), ctx, id).await
+        E::deleted(&mut def.hook(tx, ctx, command), ctx, id).await
     })
 }
 
@@ -217,12 +234,13 @@ fn on_created_of<'a, E: Entity>(
     def: &'a EntityDef,
     tx: &'a mut SqliteConnection,
     ctx: &'a Ctx,
+    command: &'a str,
     id: &'a str,
     data: &'a Value,
 ) -> BoxFuture<'a, anyhow::Result<()>> {
     Box::pin(async move {
         E::on_created(tx, ctx, id, data).await?;
-        E::created(&mut def.hook(tx, ctx), ctx, id, data).await
+        E::created(&mut def.hook(tx, ctx, command), ctx, id, data).await
     })
 }
 
@@ -281,7 +299,7 @@ pub struct EntityDef {
     canonical: fn(Value) -> Result<Value, serde_json::Error>,
     check: fn(&Value) -> Vec<(String, String)>,
     on_created: OnCreated,
-    on_updated: OnCreated,
+    on_updated: OnUpdated,
     on_deleted: OnDeleted,
     /// `(table, key column)` of the side tables whose rows go with a record.
     pub(crate) side: Vec<(&'static str, &'static str)>,
@@ -314,10 +332,13 @@ impl EntityDef {
         &'a self,
         conn: &'a mut SqliteConnection,
         ctx: &'a Ctx,
+        command: &'a str,
     ) -> RecordHook<'a> {
         RecordHook {
             conn,
             ctx,
+            command,
+            before: None,
             kin: &self.kin,
             commanded: &self.commanded,
             module: &self.module,
@@ -1003,7 +1024,7 @@ impl EntityStore {
         )
         .await?;
         crate::side_rows::drop_of(&mut tx, &def.side, id).await?;
-        (def.on_deleted)(def, &mut tx, ctx, id).await?;
+        (def.on_deleted)(def, &mut tx, ctx, command, id).await?;
         tx.commit().await?;
         self.changed(def, id, verb);
         Ok(true)
@@ -1047,7 +1068,7 @@ impl EntityStore {
         expected_version: i64,
     ) -> Result<(Value, Value), CommandError> {
         let mut conn = self.pool.acquire().await.map_err(anyhow::Error::from)?;
-        let (before, after) = checked_update(&mut conn, ctx, def, id, data).await?;
+        let (before, after, _) = checked_update(&mut conn, ctx, def, id, data).await?;
         check_version(&mut conn, def, id, expected_version).await?;
         Ok((before.ok_or(CommandError::EntityNotFound)?, after))
     }
@@ -1209,7 +1230,7 @@ async fn checked_update(
     def: &EntityDef,
     id: &str,
     data: Value,
-) -> Result<(Option<Value>, Value), CommandError> {
+) -> Result<(Option<Value>, Value, Option<Value>), CommandError> {
     let lang = record_lang(tx, id)
         .await?
         .or(ctx.lang)
@@ -1220,7 +1241,12 @@ async fn checked_update(
     refuse_language_slug(def, &data, before.as_ref())?;
     refuse_place_keys(&def.type_, &data, before.as_slice())?;
     check_refs(tx, def, &data, before.as_ref()).await?;
-    Ok((before, data))
+    // For the hook: as it was, shaped as `data` is, so an untouched field is
+    // equal. A row today's rules refuse comes as it is stored.
+    let was = before
+        .clone()
+        .map(|old| def.validate(old.clone(), lang, phones).unwrap_or(old));
+    Ok((before, data, was))
 }
 
 /// Refuses a version that is not the stored one, as the guarded write does.
@@ -1284,7 +1310,7 @@ pub(crate) async fn create_in(
     )
     .await?;
     record_version(tx, ctx, def, &id, 1, &data, None).await?;
-    (def.on_created)(def, tx, ctx, &id, &data).await?;
+    (def.on_created)(def, tx, ctx, command, &id, &data).await?;
     Ok((id, 1))
 }
 
@@ -1301,7 +1327,7 @@ pub(crate) async fn update_in(
     ops: Option<&Value>,
     command: &str,
 ) -> Result<i64, CommandError> {
-    let (before, data) = checked_update(tx, ctx, def, id, data).await?;
+    let (before, data, was) = checked_update(tx, ctx, def, id, data).await?;
     let text = serde_json::to_string(&data).map_err(|e| anyhow!(e))?;
     let now = crate::clock::to_db(ctx.clock.now());
     let new_version = expected_version + 1;
@@ -1336,7 +1362,7 @@ pub(crate) async fn update_in(
     )
     .await?;
     record_version(tx, ctx, def, id, new_version, &data, ops).await?;
-    (def.on_updated)(def, tx, ctx, id, &data).await?;
+    (def.on_updated)(def, tx, ctx, command, id, was.as_ref(), &data).await?;
     Ok(new_version)
 }
 
@@ -1373,7 +1399,7 @@ pub(crate) async fn delete_in(
     }
     append(tx, ctx, def, "deleted", id, before, None, command).await?;
     crate::side_rows::drop_of(tx, &def.side, id).await?;
-    (def.on_deleted)(def, tx, ctx, id).await?;
+    (def.on_deleted)(def, tx, ctx, command, id).await?;
     Ok(())
 }
 
