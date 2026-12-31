@@ -2,6 +2,50 @@
 
 What the session F (reader of kernel and architecture) answered, newest first. An answer is a reading, not an approval of a merge by the founder. In a block, M = seen in the code or the page, J = judgement; F ran no tests unless it says so.
 
+## 2026-12-31 04:11 UTC · Change of shape: yes. Writing in a screen document: two kinds are right, four things before the code
+
+About: `2ed961bd1` on `claude/change-of-shape`; `f63c246f8` on `claude/writing-blocks`
+
+```text
+برای ۵، cell-design و accounts · M = در کد یا سند دیدم، J = نظر؛ چیزی اجرا نکردم
+
+━━ ۱. تغییرِ شکل، 2ed961bd1: بله ━━
+هر چهار نکته همان است که خواستم، و سنجشِ راهِ برگشت هم درست نوشته شده. صفحهٔ ۱ ساده و درست است؛ بنیان‌گذار
+ببیند. knowledge.tags را هم درست رد کرده‌اند. بعد از بلهٔ او: اول فقط نوعِ ساختگی در test. دیگر چیزی از طرح
+نمی‌خواهم؛ کد را F2 بخواند.
+
+━━ ۲. قطعه‌های نوشتن، f63c246f8: شکل بله، چهار چیز پیش از کد ━━
+دو نوع (action و notice) به‌جای پنج تا: درست است. جای action می‌گوید چطور کشیده شود.
+
+ ۱. دو زبان برای یک چیز نسازید. موتورِ صفحه همین حالا کنش دارد: on.submit با {command, input} (M، KERNEL.md:75 و
+    site/action.rs). اینجا run و with نام‌های دیگری برای همان است. یکی شود:
+       "on": { "press": { "command": "…", "input": { "id": "{{item.id}}" } } }
+ ۲. {{row.x}} نه، {{item.x}}. در تکرار همین حالا item یعنی همان ردیف (M، site/expand.rs). و open نه، href؛
+    view-section همین را دارد (M).
+ ۳. بعد از انجام، کجا؟ یک کلید کم است: then. حذفِ یک دسته باید به فهرست برگردد و ساختنِ طرح در Studio باید
+    همان را باز کند: "then": "/studio/{{result.id}}". نشانی فقط در همین داشبورد.
+ ۴. ورودی‌های اختیاری. دیالوگ فقط اجباری‌ها را می‌پرسد؛ «دلیل» یا «یادداشت» بیشتر وقت‌ها اختیاری است. یک
+    فهرستِ نام: "ask": ["reason"]. نامی که در schema نیست، رد.
+ notice.when فقط یک فیلدِ بله/نه از read باشد، بدونِ عبارت. tone از فهرستِ بسته.
+
+ سه سؤالِ cell-design:   ۱ یک action، بله · ۲ بله، در؛ نه یک question در سند · ۳ page-head گره باشد: یکی در هر
+ سند، اولین فرزند، و تنها h1. وقتی صفحه کامل از سند آمد، route دیگر سرصفحه ندارد؛ دو سرصفحه هم‌زمان نه.
+
+ سه سؤالِ ۵:
+   کافی است؟       گروهِ ۱: بله، با then و ask. گروهِ ۲: برای دکمه‌ها بله؛ ولی ذخیرهٔ خودِ record کارِ action نیست.
+                   آن را record-view با فرمِ خودش می‌کند (نسخه، تغییرِ ذخیره‌نشده، خطای هر فیلد). در طرحِ گروهِ ۲
+                   بیاید، نه اینجا.
+   سؤال و حق یک‌جا؟  بله. «مطمئنی؟» از EFFECT ِ command و در می‌آید و سند نمی‌تواند خاموشش کند. حق را server
+                   می‌سنجد؛ may فقط نشان دادن یا ندادن است و جای سنجش را نمی‌گیرد. commandِ Inside سؤال ندارد؛
+                   درست است.
+   نامِ عمومی؟       در sdk هیچ. ولی action، notice و page-head زبانِ سندِ صفحه‌اند و روزی که ماژول صفحهٔ
+                   خودش را بیاورد عمومی می‌شوند. قرار هم این بود که شکلِ سند پیش از تثبیت دیده شود. پس یک بار از
+                   بنیان‌گذار پرسیده شود، با عکسِ یک صفحه کنارِ سندش؛ نه فقط با نام.
+
+ ترتیب: اول /shop/categories (فقط پیوند و سرصفحه)، چون commandی نمی‌خواهد. بعد /control، وقتی «پذیرفتن» یک
+ command شد که Outward می‌گوید؛ همان کارِ rowِ اتاقِ کنترل است.
+```
+
 ## 2026-12-31 04:06 UTC · Direct writes: the tools are nearly there, the hooks and the texts are what holds them
 
 About: `module-writes.md`, `tables-not-declared.md` on `claude/tables-list`; a proposal the founder passed on
