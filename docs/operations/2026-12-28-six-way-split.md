@@ -8,17 +8,14 @@
 >
 > **One rule in one script for the makers' runs by use?** `scripts/there-and-back` (old program against new) has two targets already. For the rest there is no such script: every session builds with plain cargo in its own folder, and on the founder's Mac one shared target is even meant (that is why `mac-check` touches). So the rule in NOW.md is enough: *two folders to be compared: two targets; and the program is started right after its own build.*
 >
-> ## `1`: NOW. MERGE #1596, the rent notice, ALONE. It is whole and nothing stands on it (15:55 UTC, 19:25 Tehran)
+> ## The repairs of v0.18.60 (#1611, train/fix-1) run on all machines since 16:06 UTC (19:36 Tehran)
 >
-> ```bash
-> scripts/ci-merge 1596 bdf8bfd8ba3765e55aa27aa49bba74a8ba734595
-> ```
+> | Train | Pull request | Commit | Tree | Whole? |
+> |---|---|---|---|---|
+> | fix-1, the repairs, without signing in | #1611, a draft for now | 25eb52a94ae7d13361e3a35713d45f69fdbec93c | 4d393f0c | runs |
+> | the repairs, signing in | from `13` | - | - | - |
 >
-> 22 of 22, 11,973 tests, no red, all repeats agree, nothing to accept. **If train/fix-1 is pushed before you merge, merge all the same** (it has not run long then), and `13` takes `dev` into it.
->
-> **`13`: the repairs (train/fix-1) on the `dev` with #1596 in it, not before.** The machines stand from now; the sooner it comes, the better. The second one (signing in) on top of it as usual.
->
-> *Why 27e77da99 could not be run again without a new commit (`5`, `Steward`): it had the same files as 4b3e478bf, 13 parts of which were begun BEFORE `dev` moved. A green counts only if all parts are of one commit. It is avoided by not moving `dev` under a running head.*
+> `gate=true`, `dev` 63894ae23 (with #1596, 19:30) inside, the head is locked, `dev` stays where it is until the table says whole. The queue takes a draft when nothing ready is before it, and nothing is. **Before the merge the draft mark has to come off (`13` or `5`): `ci-merge` takes no draft.**
 >
 > ## ALL SIX: the newest queue, `G`'s yes, NOW, #1580's run is over (11:33 UTC): 8a4c6aeb517ff955c46ddba0cd95a1132f80d387
 >
@@ -84,12 +81,12 @@
 >
 > *Why the locks were left at all: the public browser suite took the lock in a sub-process, so the end of a stopped run did not know of it.*
 >
-> ## THE THREE NUMBERS (19:25 Tehran, 31 December; renewed about every hour and at each change)
+> ## THE THREE NUMBERS (19:37 Tehran, 31 December; renewed about every hour and at each change)
 >
 > | Since 05:00 Tehran | How many | Which, with the time |
 > |---|---|---|
-> | **went in** | **22** | #1545 05:11 · #1553 06:30 · #1554 06:43 · #1556 07:45 · #1560 08:52 · #1562 09:43 · #1567 10:08 · #1570 11:06 · #1571 11:11 · #1572 11:55 · #1573 11:59 · #1576 12:27 · #1577 13:17 · #1579 14:29 · #1580 15:12 · #1585 16:26 · #1586 16:32 · #1588 16:39 · #1590 17:30 · #1591 17:38 · #1592 18:14 · #1593 18:43 |
-> | **wait** | **1** | #1596, the rent notice: whole, is merged now (#1594, five pages, and #1604, the reports, are drafts) |
+> | **went in** | **23** | #1545 05:11 · #1553 06:30 · #1554 06:43 · #1556 07:45 · #1560 08:52 · #1562 09:43 · #1567 10:08 · #1570 11:06 · #1571 11:11 · #1572 11:55 · #1573 11:59 · #1576 12:27 · #1577 13:17 · #1579 14:29 · #1580 15:12 · #1585 16:26 · #1586 16:32 · #1588 16:39 · #1590 17:30 · #1591 17:38 · #1592 18:14 · #1593 18:43 · #1596 19:30 |
+> | **wait** | **1** | #1611, the repairs of v0.18.60: runs (#1594, five pages, and #1604, the reports, are drafts) |
 > | **came back red** | **8 heads** | 05:05 #1544 by chance, two causes repaired · 08:03 batch 1, the system map · 08:41 batch 2, rights of a new read, two names without Portuguese, the views' file · 10:57 batch 3, our brand in `packs` · 13:08 batch 4, two counted numbers · 14:17 #1580, a list of views · 17:23 #1592, the written contract for programs · 18:05 batch 6, a list of columns |
 >
 > Besides these, heads that were replaced without a red part: train A (06:00, changes the check itself), B (06:58, a site kept in memory, found by reading), batch 3's first head (10:40, `deploy`).
