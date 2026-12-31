@@ -8,13 +8,12 @@ The founder's yes: 31 December 2026, 22:43, in session 5's window. How: F, `docs
 
 - The chats on the records of a business that said no are closed.
 - Another business where one of those chats stands is closed too, as with a shared number: its messages by every way, and calls. One step, no further.
-- **For 5 and F to confirm:** that second point is how I read "exactly as the number" and "in the same one step". If only the chat itself should close and the second business stay open for SMS and calls, it is one condition less (`said_chats` in `known`), and the four senders below already hold.
 - A second chat of the same person is open until a record says it is theirs. Nobody guesses.
 - A chat id kept as a number and one kept as a text are the same chat. A contact without a business closes its own.
-- **A group's chat** that several people share closes for all of them with one "no", as a shared number does.
+- **A group's chat** (a negative id) closes alone: one member's "no" ends the messages to that chat, for all who share it, and closes nobody else's business (F2).
 - **The way back:** a person takes the "no" off the contact and off its business, which keeps it; then the chat is open again everywhere.
 - **The owner's own chat** for notices never closes: those messages don't ask here at all.
-- Compared by what is written: Persian and Arabic digits as Latin ones, spaces and signs nobody sees left out.
+- Compared by what is written: Persian and Arabic digits as Latin ones, spaces and signs nobody sees left out, and then as the number the sender reads: `+700` and `0700` are chat 700.
 - A contact whose record says its chat twice can't be gone by, so it holds everybody, like the four others on [the page of the unreadable no](crm-unreadable-no.md). The two small indexes have a new name for it (`..._suspect_3`), the old ones are dropped at the start.
 
 **Who sends to a person on Bale: four, all through crm**; no sender outside crm writes to a customer's chat by itself. Looked for by every call of `outbox::enqueue` and every `"bale"` in the source. Each asks about the very chat the message goes to:

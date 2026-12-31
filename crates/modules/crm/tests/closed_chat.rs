@@ -97,6 +97,9 @@ async fn a_no_closes_the_chat_under_another_business_too() {
         json!(" ۷۰۰ "),
         json!("\u{200f}٧٠٠"),
         json!("7 00"),
+        // The sender reads a number, so these reach the same chat.
+        json!("+700"),
+        json!("0700"),
     ] {
         let s = site().await;
         let said = client(&s, json!("09120000001"), json!("700")).await;
@@ -260,17 +263,25 @@ async fn a_number_and_a_text_are_one_chat() {
     }
 }
 
-/// A group's chat (its id has a minus) several people share: one "no" closes
-/// it for all, as with a shared number. The same digits without it are another.
+/// A group's chat (its id has a minus): one member's "no" closes that chat for
+/// everybody's messages, and nobody else's business. The same digits without
+/// the minus are another chat.
 #[tokio::test]
-async fn a_shared_group_chat_is_closed_for_all() {
+async fn a_shared_group_chat_is_closed_alone() {
     let s = site().await;
     let said = client(&s, json!("09120000001"), json!("-700")).await;
-    let other = client(&s, json!("09120000002"), json!("-700")).await;
+    let other = client(&s, json!("09120000002"), json!("-0700")).await;
     let person = client(&s, json!("09120000003"), json!("700")).await;
     says_no(&s, &said).await;
     assert_eq!(senders(&s, &other, "-700").await, no());
     assert_eq!(senders(&s, &person, "700").await, [None, None, None]);
+    assert_eq!(closed(&s).await, [said.business]);
+    // The other business hears by every other way.
+    assert_eq!(senders(&s, &other, "701").await[..2], [None, None]);
+    let mut conn = s.pool().acquire().await.unwrap();
+    let now = NOON.parse().unwrap();
+    let sms = direct::check_sms(&mut conn, now, "09120000002", "x").await;
+    assert!(sms.unwrap().is_ok());
 }
 
 /// Taken back by a person, on the contact and on the business that keeps it,

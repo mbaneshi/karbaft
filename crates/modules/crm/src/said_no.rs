@@ -8,7 +8,7 @@
 //!
 //! A Bale chat is closed as a number is (the founder, 31 December 2026):
 //! another business where the same chat stands is closed too, in the same one
-//! step. A second chat of the same person is known only where a record says so;
+//! step. A group's chat closes alone. A second chat of the same person is known only where a record says so;
 //! nobody guesses.
 
 use crate::outreach::other;
@@ -72,8 +72,10 @@ fn key(digits: &str) -> Option<String> {
     (d.len() >= 8).then(|| d[..d.len().min(10)].to_owned())
 }
 
-/// A Bale chat id as it is compared: Latin digits, and nothing that can't be
-/// seen. `None` when nothing is left.
+/// A Bale chat id as it is compared: Latin digits, nothing that can't be seen,
+/// and then the number it is, because the sender reads it as one (`+700` and
+/// `0700` reach chat 700). What is no number stays as written. `None` when
+/// nothing is left.
 fn chat_key(field: &str) -> Option<String> {
     let digit = |c: char, zero: char| char::from(b'0' + (c as u32 - zero as u32) as u8);
     let key: String = field
@@ -86,7 +88,14 @@ fn chat_key(field: &str) -> Option<String> {
             c => Some(c),
         })
         .collect();
+    let key = key.parse::<i64>().map_or(key, |n| n.to_string());
     (!key.is_empty()).then_some(key)
+}
+
+/// A group's chat has a negative id. A "no" of one member closes that chat, and
+/// not the businesses of the others.
+fn one_persons(key: &String) -> bool {
+    !key.starts_with('-')
 }
 
 /// `do_not_contact` in a stored row, in SQL. Only a missing one, `null`,
@@ -331,7 +340,7 @@ pub(crate) async fn known(conn: &mut SqliteConnection) -> Result<Option<Closed>,
     let (said, said_chats) = ways_of(&rows, &businesses);
     for (business, _, phone, chat) in &rows {
         let phone = phone.as_deref().unwrap_or_default();
-        let chat = chat.as_deref().and_then(chat_key);
+        let chat = chat.as_deref().and_then(chat_key).filter(one_persons);
         if number_keys(phone).iter().any(|k| said.contains(k))
             || chat.is_some_and(|k| said_chats.contains(&k))
         {
