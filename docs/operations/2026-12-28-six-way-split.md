@@ -12,7 +12,7 @@
 >
 > | Train | Pull request | Commit | Tree | Whole? |
 > |---|---|---|---|---|
-> | mcp, the doors for keys | #1590 | 98a228669efad25e2a2dcf5294465ba4fcb3b718 | af32fccb | 22 of 22 green 13:25 UTC, no red, on the first go; the repeats run |
+> | mcp, the doors for keys | #1590 | 98a228669efad25e2a2dcf5294465ba4fcb3b718 | af32fccb | **YES:** 22 of 22, no red, on the first go, all repeats agree |
 > | receipt, money, alone | #1591 | e4fd3f8c5b5a18cbd786f8f5f3080bfd298cacc5 | 98398ab3 | runs, no red |
 > | settings, a new crate `pages` | #1592 | 08dc24a7162121d69e915fcdf66e91dec49756b2 | fca9b288 | begins when the receipt's last piece is taken |
 >
