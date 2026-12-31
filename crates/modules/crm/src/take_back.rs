@@ -3,12 +3,14 @@
 //!
 //! Only messages that ask about a "no" before they are queued: the drafts and
 //! notices of this module, and those of a module that names its own
-//! ([`OTHERS`]). A booking's reminder or the owner's own notice is never
+//! ([`OTHERS`]), and every SMS that ends with the opt-out line, which only those
+//! carry that asked. A booking's reminder or the owner's own notice is never
 //! touched. It runs with the write that says no, and each minute with
 //! `crm.notice.feed` for what that write could not take: a message in the
 //! sender's hands just then, that failed afterwards.
 
 use crate::direct::stopped;
+use crate::load_settings;
 use crate::outreach::other;
 use crate::said_no::{UNREADABLE, known, text};
 use karb_core::sdk::{
@@ -94,6 +96,9 @@ async fn closed_of(conn: &mut SqliteConnection, unsent: &[Message]) -> Result<Ou
     }
     let ids: Vec<String> = unsent.iter().map(|m| m.0.clone()).collect();
     let asked = json!(ids).to_string();
+    // An SMS another module sent through `direct::send_sms` keeps no id here. It
+    // ends with the opt-out line, as every SMS does that asked about a "no".
+    let line = load_settings(conn).await?.optout_line;
     // CASE and bytes: a draft that is no JSON, or half a letter in a deal, is no
     // error for everybody else's.
     let own: Vec<(String, Option<Vec<u8>>)> = sqlx::query_as(
@@ -105,9 +110,14 @@ async fn closed_of(conn: &mut SqliteConnection, unsent: &[Message]) -> Result<Ou
          LEFT JOIN crm_crm_opportunity p ON p.id = json_extract(d.data, '$.opportunity')
          UNION ALL
          SELECT outbox_id, CAST(business_id AS BLOB) FROM crm_notice_to
-         WHERE outbox_id IN (SELECT value FROM json_each(?1))",
+         WHERE outbox_id IN (SELECT value FROM json_each(?1))
+         UNION ALL
+         SELECT id, NULL FROM outbox
+         WHERE ?2 != '' AND channel = 'sms' AND id IN (SELECT value FROM json_each(?1))
+           AND substr(rtrim(body, ' ' || char(10)), -length(char(10) || ?2)) = char(10) || ?2",
     )
     .bind(asked)
+    .bind(line.trim())
     .fetch_all(&mut *conn)
     .await
     .map_err(other)?;

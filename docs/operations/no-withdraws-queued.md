@@ -22,13 +22,13 @@ Asked for by session 5 on 31 December 2026, after F2's look at `claude/no-closes
 |---|---|
 | a drafted message, a notice to clients | yes |
 | the conversations page (`channels`) | yes; it shows as "unknown" there, its record is not rewritten |
-| a follow-up to a request (`leads`), an approved card for a request, a booking or an offer (`direct::send_sms`) | **no: they keep no id of the message.** It would need a new column in `crm_outreach_direct`, which is a stored shape, so a question for the founder |
-| booking's confirmations and reminders, shop, charges | no: they don't ask about a "no" today either. Whether they should is a question for the founder |
+| a follow-up to a request (`leads`), a booking approved and told (`approve_and_tell`), a card for an offer (crm's nudge) | yes, since the look of m2 and the steward. They keep no id of their message, but they asked about the "no" when they were queued, and every SMS that asked ends with the **opt-out line**: it is known by that. One queued before the owner changed that line is not found |
+| booking's own confirmations and reminders, shop, charges | no: they don't ask about a "no" today either. Whether they should is a question for the founder. An approval told on the evening before stands for the reminder too; taken back, that patient gets neither |
 | the owner's own notices | never |
 
 ## Tried
 
-- `crm/tests/take_back.rs` (six), `channels/tests/reply.rs` (one). Four faults planted, among them "takes back everybody's": each red.
+- `crm/tests/take_back.rs` (eight), `channels/tests/reply.rs` (one). Four faults planted, among them "takes back everybody's": each red.
 - **One test of `claude/no-closes-chat` says something else now**, in `channels/tests/reply.rs`, `a_reply_to_a_chat_somebody_closed_elsewhere_is_refused`: a reply queued before the "no" was still there after it; now it is taken back.
 - `server/tests/no_takes_back.rs` (three), with the real sender. **A message being sent while the "no" comes** has either left, and the draft says "sent", or was taken back, and it says "rejected": 24 rounds, six times over, 7 to 13 left and 11 to 17 taken back, none both, none twice. With the lease ignored on purpose it is red.
 - `crm/tests/closed_chat.rs`: a deleted contact who had said "no" opens chat and number alike, the business's own "no" stays (the founder's word, as 5 and the steward passed it on).

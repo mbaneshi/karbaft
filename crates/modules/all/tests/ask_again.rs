@@ -4,12 +4,30 @@
 //! a word, so it has the read or stands here with its reason.
 use std::path::Path;
 
-/// Queues messages, and a "no" doesn't stop them. The reason is the owner of the
+/// Sends through the CRM (`direct::send_…`), whose read answers for it, and how
+/// the CRM knows the message again.
+const THROUGH_CRM: [(&str, &str); 3] = [
+    (
+        "appointments",
+        "approve_and_tell: an SMS with the opt-out line",
+    ),
+    (
+        "channels",
+        "names its own messages to the CRM (`take_back::OTHERS`)",
+    ),
+    (
+        "leads",
+        "a request's follow-up: an SMS with the opt-out line",
+    ),
+];
+
+/// Queues messages itself, and a "no" doesn't stop them. The reason is the owner of the
 /// module's to say; these are from reading (session m1, 31 December 2026).
 const NO_NEED: [(&str, &str); 2] = [
     (
         "appointments",
-        "news of a booking the person made: its confirmation, change, reminder",
+        "news of a booking the person made: its confirmation, change, reminder; \
+         `approve_and_tell` is not among them, it sends through the CRM",
     ),
     ("charges", "news of the rent or charge the tenant owes"),
 ];
@@ -45,6 +63,12 @@ fn a_module_that_queues_messages_says_whether_one_may_go_again() {
         if queues && answers == listed {
             wrong.push(format!(
                 "{id}: a read {id}.ask_again, or a reason here, and not both"
+            ));
+        }
+        let through = id != "crm" && source.contains("direct::send_");
+        if through != THROUGH_CRM.iter().any(|(m, _)| *m == id) {
+            wrong.push(format!(
+                "{id}: sends through the CRM: {through}; the list THROUGH_CRM says otherwise"
             ));
         }
         if listed && !queues {

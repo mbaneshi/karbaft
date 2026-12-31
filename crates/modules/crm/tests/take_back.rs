@@ -246,3 +246,55 @@ async fn a_no_is_kept_though_the_question_fails() {
     feed(&s).await;
     assert!(could_go(&s).await.is_empty(), "the next round takes it");
 }
+
+/// An SMS another module sends through this one (a booking approved and told, a
+/// card for an offer, the answer to a request) keeps no id anywhere. It asked
+/// about the "no" when it was queued and ends with the opt-out line, so it is
+/// known by that; a reminder without the line stays.
+#[tokio::test]
+async fn an_sms_that_carries_the_opt_out_line_is_taken_back() {
+    let s = site().await;
+    let said = client(&s, "09120000001", "700").await;
+    let ctx = Ctx::system(Actor::system());
+    let mut tx = s.pool().begin().await.unwrap();
+    // As `direct::send_sms` queues them, at whatever hour this test runs.
+    for (to, text) in [
+        ("09120000001", "نوبت شما تأیید شد.\nلغو ۱۱"),
+        ("09120000001", "یادآوریِ نوبتِ فردا"),
+        ("09120000001", "در متن: لغو ۱۱ و بعد چیزِ دیگر"),
+        ("09120000009", "نوبت شما تأیید شد.\nلغو ۱۱"),
+    ] {
+        outbox::enqueue(&mut tx, &ctx, "sms", to, text)
+            .await
+            .unwrap();
+    }
+    tx.commit().await.unwrap();
+    says_no(&s, "crm_contact", &said.contact).await;
+    let left: Vec<(String, String)> =
+        sqlx::query_as("SELECT recipient, body FROM outbox ORDER BY recipient, body")
+            .fetch_all(s.pool())
+            .await
+            .unwrap();
+    assert_eq!(left.len(), 3, "{left:?}");
+    assert!(
+        !left
+            .iter()
+            .any(|(to, b)| to == "09120000001" && b.ends_with("لغو ۱۱"))
+    );
+}
+
+/// The text above is what `direct::send_sms` queues.
+#[tokio::test]
+async fn every_sms_sent_through_the_crm_ends_with_the_line() {
+    let s = site().await;
+    let mut conn = s.pool().acquire().await.unwrap();
+    let noon = NOON.parse().unwrap();
+    for body in ["سلام", "سلام\nلغو ۱۱", "سلام\nلغو ۱۱ \n"] {
+        let text = karb_module_crm::direct::check_sms(&mut conn, noon, "09120000009", body);
+        let text = text.await.unwrap().unwrap();
+        assert_eq!(
+            text.trim_end().rsplit('\n').next().unwrap().trim(),
+            "لغو ۱۱"
+        );
+    }
+}
