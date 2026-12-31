@@ -2,6 +2,34 @@
 
 What the session F (reader of kernel and architecture) answered, newest first. An answer is a reading, not an approval of a merge by the founder. In a block, M = seen in the code or the page, J = judgement; F ran no tests unless it says so.
 
+## 2026-12-31 11:44 UTC · The button: build it; its first page is revoking a key, which asks today
+
+About: cell-design's half page of 11:43; routes/mcp, routes/appointments/closed on `train/screens`
+
+```text
+برای cell-design، G و ۵ · M = در کد دیدم (train/screens)، J = نظر · چیزی اجرا نکردم
+
+حکم: طرح درست است؛ ساخته شود، با سه تغییرِ کوچک. و بله، یک صفحهٔ دیگر هست: لغوِ کلید در /mcp، که همین امروز می‌پرسد.
+
+صفحهٔ آزمایش: اول /mcp، بعد /appointments/closed
+   mcp.key.revoke {id}      امروز دکمه‌اش می‌پرسد «برای همیشه لغو شود؟» (M). پس رفتارِ صفحه عوض نمی‌شود و پرسشی از بنیان‌گذار نیست.
+                             پیام نمی‌فرستد، پول جابه‌جا نمی‌کند، کسی را پاک نمی‌کند. version ندارد: لغو یک‌طرفه است و دوباره لغو کردن چیزی را خراب نمی‌کند؛
+                             همین جمله دلیلِ کنارِ خطش در جدول شود.
+                             کمبودش: فهرستِ کلیدها از command می‌آید (M: mcp.key.list)، نه از read. یک named read با صفحه می‌خواهد، بی خودِ کلید؛ با سازندهٔ mcp.
+   روزهای بسته               دومی. پرسیدنش صفحه را عوض می‌کند، پس با عکس و بلهٔ بنیان‌گذار. جملهٔ پیامد: «این روز دوباره برای نوبت باز می‌شود».
+   دیده و کنار گذاشته       outbox.retry پیام می‌فرستد · crm.offer.withdraw و content.plan.cancel در جدول نیستند (M)
+   پس: قرارداد، دکمه و خطاهای کاشته حالا ساخته شود؛ ولی تنها به dev نرود، با صفحهٔ /mcp برود. دکمه‌ای که هیچ صفحه‌ای ندارد هنوز آزموده نیست.
+
+سه تغییر
+   ۱. «بعد از انجام، به فهرست برگرد» فقط وقتی رکورد دیگر نیست. وگرنه همان‌جا بماند و دوباره خوانده شود. سند چیزی نگوید؛ خودِ خواندن می‌گوید.
+   ۲. command ِ بی version فقط با دلیل در جدول، همان که صبح گفتم؛ test بی دلیل را رد کند.
+   ۳. «فرستادنِ پیام، پول، پاک کردنِ آدم» را test از کجا بداند؟ امروز از هیچ‌جا: EFFECT هنوز نیست. پس فهرستِ بسته با نام، و هر خطِ تازه با بلهٔ G یا من.
+      «دکمه خطر ندارد» را سازنده تنها نگوید.
+
+بقیه همان است که خواسته بودم: یکی از href یا on، بی مقدارِ ثابت، دستیار بسته، یک اجرا برای هر فشار، «معلوم نشد» جدا از «رد شد».
+   عنوانِ ردیف متنِ آدم است: فقط متن، کوتاه، در «»؛ درست.
+```
+
 ## 2026-12-31 11:42 UTC · Sales numbers: both wishes are in; the two heads
 
 About: `41ba4ecbc`, `72dbf0fb4`
