@@ -36,14 +36,14 @@ const PROVIDER_EVENT: &str = "engine_alert.provider";
 /// The same alert is recorded once per this long.
 const REPEAT_HOURS: i64 = 24;
 
-pub(crate) struct OwnerAlertSink {
+pub struct OwnerAlertSink {
     pool: SqlitePool,
     clock: Arc<dyn Clock>,
     ids: Arc<dyn IdGen>,
 }
 
 impl OwnerAlertSink {
-    pub(crate) fn new(pool: SqlitePool, clock: Arc<dyn Clock>, ids: Arc<dyn IdGen>) -> Self {
+    pub fn new(pool: SqlitePool, clock: Arc<dyn Clock>, ids: Arc<dyn IdGen>) -> Self {
         OwnerAlertSink { pool, clock, ids }
     }
 
