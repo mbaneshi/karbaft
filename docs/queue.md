@@ -8,7 +8,7 @@ Written 31 December 2026, 13:19 Tehran. `dev` is `bc7b0a2de`: v0.18.57 and, sinc
 
 | | In plain words | Head, tree | Read by | Second session, by use | Missing before the merge |
 |---|---|---|---|---|---|
-| #1579 `train/4` | batch 4: files and visitor numbers in libraries; crm and booking, the agent's door, the outbox pause, reads for pages, record hooks | `be1fb55e7`, `753e3982` | F, F2, G | the steward's 17 scenarios, files by worker 2; none for the visitor numbers, the MCP tables, the outbox pause and the hooks | whole run; the runs by use of the visitor numbers, keys and MCP, and a silent gateway, begun by three sessions |
+| #1579 `train/4` | batch 4: files and visitor numbers in libraries; crm and booking, the agent's door, the outbox pause, reads for pages, record hooks | `be1fb55e7`, `753e3982` | F, F2, G | the steward's 17 scenarios, files by worker 2; none for the visitor numbers, the MCP tables, the outbox pause and the hooks | whole run; the runs by use of keys and MCP and of the outbox pause (15 on visitor numbers, files and public side: holds) |
 
 It is locked: only the repair of a red is added (the founder's rule of 31 December, 10:57). At most three heads wait.
 
