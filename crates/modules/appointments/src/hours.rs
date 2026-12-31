@@ -196,9 +196,15 @@ impl Command for Get {
 impl Get {
     /// The command's answer, and a dashboard page's (`reads.rs`).
     pub(crate) async fn answer(read: &mut Read, now: DateTime<Utc>) -> Result<Hours, CommandError> {
-        let today = now.with_timezone(&zone_in(read.conn()).await?);
-        read_hours(&mut read.records(), &today.format("%Y-%m-%d").to_string()).await
+        let today = today(read, now).await?;
+        read_hours(&mut read.records(), &today).await
     }
+}
+
+/// The day it is at the site, as records write a date.
+pub(crate) async fn today(read: &mut Read, now: DateTime<Utc>) -> Result<String, CommandError> {
+    let today = now.with_timezone(&zone_in(read.conn()).await?);
+    Ok(today.format("%Y-%m-%d").to_string())
 }
 
 #[derive(Debug, Deserialize, JsonSchema)]

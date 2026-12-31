@@ -1094,6 +1094,12 @@
 	"واژهٔ زنده": "Palavra em direto",
 	"واژهٔ متوقف": "Palavra em pausa",
 	"وضعیت دنبال کردن": "Estado do seguimento",
+	"فهرست راهنماها": "Lista de guias",
+	"نمونه": "Exemplo",
+	"پیام‌های نرسیده": "Mensagens não entregues",
+	"ترجمه‌ها": "Traduções",
+	"دفتر": "Daftar",
+	"پرس‌وجوی دفتر": "Consulta do Daftar",
 	"پانوشت صفحه": "Nota de rodapé da página",
 	"پرسش نشانی": "Parâmetros do endereço",
 	"یادداشت توقف": "Nota em pausa",
@@ -1201,5 +1207,10 @@
 	"نام خانه": "Nome do campo",
 	"عنوان ستون": "Cabeçalho da coluna",
 	"شکل": "Aspeto",
-	"نشان وضعیت": "Etiqueta de estado"
+	"نشان وضعیت": "Etiqueta de estado",
+	"آخرین تغییر": "Última alteração",
+	"تقویم": "Calendário",
+	"زبانه": "Separador",
+	"با قاب": "Com moldura",
+	"دکمهٔ دوم": "Segundo botão"
 }

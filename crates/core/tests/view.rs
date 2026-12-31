@@ -493,6 +493,35 @@ fn a_bind_names_the_definition_s_read() {
     assert_eq!(person(vec![plain]), at(p, "node.bind"));
 }
 
+/// A read with one item and one list: a card names its fields, a table takes
+/// its rows and names none.
+#[test]
+fn a_listed_read_fits_a_card_and_a_table() {
+    let _one = one();
+    setup();
+    let both = ReadDecl {
+        shape: Shape::Listed,
+        ..totals_named("both.month")
+    };
+    view::register_read("both", both).unwrap();
+    view::register("both", card_named("both-card", Some("any"))).unwrap();
+    view::register("both", card_named("both-table", Some("records"))).unwrap();
+    let on = |type_: &str, from: &str, value: Value| {
+        let props = json!({"label": "الف", "value": value});
+        codes(person(vec![
+            json!({"id": "a", "type": type_, "props": props, "bind": {"from": from}}),
+        ]))
+    };
+    let count = json!("{{item.count}}");
+    assert!(on("both-card", "both.month", count.clone()).is_empty());
+    assert!(on("both-table", "both.month", json!(3)).is_empty());
+    assert_eq!(on("both-table", "both.month", count), ["view.path"]);
+    // A read of one shape stays with the views of that shape.
+    assert_eq!(on("both-card", "test.rows", json!(3)), ["bind.source"]);
+    assert_eq!(on("both-table", "test.totals", json!(3)), ["bind.source"]);
+    assert_eq!((view::remove("both"), view::remove_reads("both")), (2, 1));
+}
+
 #[test]
 fn a_path_names_a_declared_field() {
     let p = "/view/children/0/props";

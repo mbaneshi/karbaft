@@ -393,6 +393,78 @@
       "version": 1
     },
     {
+      "description": "The read-only query box of Daftar, for a person who holds the right: one question, its table and the number of the event that records it. A whole piece, its title included: it takes no option.",
+      "fixtures": [
+        {
+          "id": "sample",
+          "label": "نمونه",
+          "node": {
+            "id": "sample",
+            "props": {},
+            "type": "daftar-query"
+          }
+        }
+      ],
+      "group": "patterns",
+      "hint": "",
+      "icon": null,
+      "kind": "view",
+      "label": "پرس‌وجوی دفتر",
+      "region": "dashboard",
+      "schema": {
+        "additionalProperties": false,
+        "properties": {},
+        "type": "object"
+      },
+      "slots": [],
+      "type": "daftar-query",
+      "variants": [
+        {
+          "description": "",
+          "hint": "",
+          "id": "query",
+          "label": "پرس‌وجوی دفتر"
+        }
+      ],
+      "version": 1
+    },
+    {
+      "description": "Daftar's front page: the business tables first, each with its line and row count, the system tables closed under technical details, with a search and the way to the query box. A whole piece, its title included: it takes no option.",
+      "fixtures": [
+        {
+          "id": "sample",
+          "label": "نمونه",
+          "node": {
+            "id": "sample",
+            "props": {},
+            "type": "daftar-tables"
+          }
+        }
+      ],
+      "group": "patterns",
+      "hint": "",
+      "icon": null,
+      "kind": "view",
+      "label": "دفتر",
+      "region": "dashboard",
+      "schema": {
+        "additionalProperties": false,
+        "properties": {},
+        "type": "object"
+      },
+      "slots": [],
+      "type": "daftar-tables",
+      "variants": [
+        {
+          "description": "",
+          "hint": "",
+          "id": "tables",
+          "label": "دفتر"
+        }
+      ],
+      "version": 1
+    },
+    {
       "accepts": "actions",
       "description": "Rows of one table with sorting, typed filters, column choice, masked cells and keyset paging. It holds view-action buttons only.",
       "fixtures": [
@@ -516,7 +588,8 @@
               "table",
               "folder",
               "map-pin",
-              "envelope"
+              "envelope",
+              "calendar"
             ],
             "type": "string",
             "x-description": "The sign over the empty words.",
@@ -525,7 +598,8 @@
               "جدول",
               "پوشه",
               "نشانی",
-              "نامه"
+              "نامه",
+              "تقویم"
             ]
           },
           "emptyText": {
@@ -546,6 +620,20 @@
           "label": {
             "type": "string",
             "x-label": "نام جدول"
+          },
+          "look": {
+            "default": "framed",
+            "enum": [
+              "framed",
+              "plain"
+            ],
+            "type": "string",
+            "x-description": "plain: rows on the page itself, with no frame and no grey head; on a phone each value stands at the card's edge.",
+            "x-label": "شکل",
+            "x-labels": [
+              "با قاب",
+              "ساده"
+            ]
           },
           "offText": {
             "type": "string",
@@ -591,7 +679,8 @@
           "emptyIcon",
           "offText",
           "search",
-          "filter"
+          "filter",
+          "look"
         ]
       },
       "slots": [],
@@ -989,6 +1078,42 @@
           "hint": "",
           "id": "follow",
           "label": "وضعیت دنبال کردن"
+        }
+      ],
+      "version": 1
+    },
+    {
+      "description": "Every lesson of the guide that this site can use, each a link to it. A whole piece: it reads what it shows by itself and takes no option.",
+      "fixtures": [
+        {
+          "id": "sample",
+          "label": "نمونه",
+          "node": {
+            "id": "sample",
+            "props": {},
+            "type": "guide-lessons"
+          }
+        }
+      ],
+      "group": "patterns",
+      "hint": "",
+      "icon": null,
+      "kind": "view",
+      "label": "فهرست راهنماها",
+      "region": "dashboard",
+      "schema": {
+        "additionalProperties": false,
+        "properties": {},
+        "type": "object"
+      },
+      "slots": [],
+      "type": "guide-lessons",
+      "variants": [
+        {
+          "description": "",
+          "hint": "",
+          "id": "lessons",
+          "label": "فهرست راهنماها"
         }
       ],
       "version": 1
@@ -1855,6 +1980,42 @@
           "hint": "",
           "id": "with-reveal",
           "label": "با نمایش پوشیده‌ها"
+        }
+      ],
+      "version": 1
+    },
+    {
+      "description": "The messages that failed or did not arrive, one card each, with sending again while the text is kept. A whole piece: it reads and writes by itself and takes no option.",
+      "fixtures": [
+        {
+          "id": "sample",
+          "label": "نمونه",
+          "node": {
+            "id": "sample",
+            "props": {},
+            "type": "outbox-cards"
+          }
+        }
+      ],
+      "group": "patterns",
+      "hint": "",
+      "icon": null,
+      "kind": "view",
+      "label": "پیام‌های نرسیده",
+      "region": "dashboard",
+      "schema": {
+        "additionalProperties": false,
+        "properties": {},
+        "type": "object"
+      },
+      "slots": [],
+      "type": "outbox-cards",
+      "variants": [
+        {
+          "description": "",
+          "hint": "",
+          "id": "cards",
+          "label": "پیام‌های نرسیده"
         }
       ],
       "version": 1
@@ -2869,7 +3030,43 @@
       "version": 1
     },
     {
-      "description": "A button that goes to a page of this dashboard: in the head of a page, or on each row of a table, where {{item.id}} is the row's. Its `href` is an address of this dashboard. Held by a data-table, `{{item.id}}` at the end of the address puts it on every row as that row's button; without it, it is the first button of an empty list. An address ending in /new must name the right it needs in `may`. In a head, look \"link\" draws it as a quiet link instead of a button: the way back to the list a record came from. Look \"secondary\" draws it as the second, quieter button, with its icon.\n\nWithout `href` a button on a row may run a command: `on.press` names the command and takes the row's id and version; the person is always asked first.",
+      "description": "The site's pages, posts and names in a second language: the base text beside its translation, saved by language. A whole piece: it reads and writes by itself and takes no option.",
+      "fixtures": [
+        {
+          "id": "sample",
+          "label": "نمونه",
+          "node": {
+            "id": "sample",
+            "props": {},
+            "type": "translation-editor"
+          }
+        }
+      ],
+      "group": "patterns",
+      "hint": "",
+      "icon": null,
+      "kind": "view",
+      "label": "ترجمه‌ها",
+      "region": "dashboard",
+      "schema": {
+        "additionalProperties": false,
+        "properties": {},
+        "type": "object"
+      },
+      "slots": [],
+      "type": "translation-editor",
+      "variants": [
+        {
+          "description": "",
+          "hint": "",
+          "id": "editor",
+          "label": "ترجمه‌ها"
+        }
+      ],
+      "version": 1
+    },
+    {
+      "description": "A button that goes to a page of this dashboard: in the head of a page, or on each row of a table, where {{item.id}} is the row's. Its `href` is an address of this dashboard. Held by a data-table, `{{item.id}}` at the end of the address puts it on every row as that row's button; without it, it is the first button of an empty list. An address ending in /new must name the right it needs in `may`. In a head, look \"link\" draws it as a quiet link instead of a button: the way back to the list a record came from. On a row it makes the row's own name the link, with no button. Look \"secondary\" draws it as the second, quieter button, with its icon.\n\nWithout `href` a button on a row may run a command: `on.press` names the command and takes the row's id and version; the person is always asked first.",
       "fixtures": [
         {
           "id": "new",
@@ -2904,14 +3101,16 @@
             "enum": [
               "plus",
               "pencil",
-              "chevron-end"
+              "chevron-end",
+              "calendar"
             ],
             "type": "string",
             "x-label": "نشانه",
             "x-labels": [
               "افزودن",
               "ویرایش",
-              "باز کردن"
+              "باز کردن",
+              "تقویم"
             ]
           },
           "label": {
@@ -3476,6 +3675,20 @@
             "type": "array",
             "x-label": "صفحه‌ها"
           },
+          "look": {
+            "default": "tabs",
+            "enum": [
+              "tabs",
+              "buttons"
+            ],
+            "type": "string",
+            "x-description": "Drawn as tabs over a line, or as buttons with the open one filled: for two or three sides of one list. Links either way.",
+            "x-label": "شکل",
+            "x-labels": [
+              "زبانه",
+              "دکمه"
+            ]
+          },
           "query": {
             "default": "",
             "type": "string",
@@ -3491,7 +3704,8 @@
           "label",
           "links",
           "current",
-          "query"
+          "query",
+          "look"
         ]
       },
       "slots": [],

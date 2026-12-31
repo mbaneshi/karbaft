@@ -12,7 +12,7 @@ export interface Action {
 	press?: Press;
 	may?: string;
 	icon?: string;
-	/** A head's quiet link rather than its button. */
+	/** A head's quiet link rather than its button; on a row, the row's own name. */
 	look?: 'button' | 'link' | 'secondary';
 }
 
@@ -22,4 +22,6 @@ export interface Action {
  */
 export const offered = (a: Action, readOnly: boolean) => !a.may || (!readOnly && allows(a.may));
 
-export const go = (a: Action, id = '') => void goto(`${base}${a.href!.replace('{{item.id}}', encodeURIComponent(id))}`);
+export const addressOf = (a: Action, id = '') => `${base}${a.href!.replace('{{item.id}}', encodeURIComponent(id))}`;
+
+export const go = (a: Action, id = '') => void goto(addressOf(a, id));

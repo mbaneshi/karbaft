@@ -6,16 +6,14 @@
 //! laid flat, each inner row with the id of the outer one.
 
 use crate::browse::{FindSlots, FindSlotsInput};
-use crate::hours::{Get, load};
+use crate::hours::{Get, load, today};
 use crate::model::{
     AvailabilityOverride, BookingStatus, OverrideKind, Provider, ResourceUnit, Weekday,
 };
 use crate::staff::{Day, DayInput};
 use crate::upcoming::{UpcomingInput, answer};
 use chrono::{DateTime, Utc};
-use karb_core::sdk::{
-    CommandError, FieldErrors, ModuleBuilder, NamedRead, Read, Value, json, zone_in,
-};
+use karb_core::sdk::{CommandError, FieldErrors, ModuleBuilder, NamedRead, Read, Value, json};
 use schemars::JsonSchema;
 use serde::Serialize;
 
@@ -47,6 +45,8 @@ struct Booking {
     status: String,
     #[schemars(extend("x-label" = "کد پیگیری"))]
     tracking_code: String,
+    #[schemars(extend("x-label" = "آخرین تغییر", "x-widget" = "datetime"))]
+    updated_at: String,
 }
 
 /// One day of the schedule.
@@ -210,8 +210,7 @@ struct Closure {
 }
 
 async fn closures(read: &mut Read, now: DateTime<Utc>) -> Result<Value, CommandError> {
-    let zone = zone_in(read.conn()).await?;
-    let today = now.with_timezone(&zone).format("%Y-%m-%d").to_string();
+    let today = today(read, now).await?;
     let records = &mut read.records();
     let mut ahead = load::<AvailabilityOverride>(records).await?;
     ahead.retain(|(_, _, o)| o.until >= today);
@@ -234,7 +233,7 @@ async fn closures(read: &mut Read, now: DateTime<Utc>) -> Result<Value, CommandE
             version,
             from: o.from,
             until: o.until,
-            who: o.provider.or(o.unit).map(&name).unwrap_or_default(),
+            who: o.provider.or(o.unit).map(name).unwrap_or_default(),
             kind: o.kind,
             note: o.note,
         })
@@ -351,6 +350,7 @@ async fn upcoming(read: &mut Read, asked: Value) -> Result<Value, CommandError> 
         name: b.name,
         status: b.status,
         tracking_code: b.tracking_code,
+        updated_at: b.updated_at,
     };
     let bookings: Vec<Booking> = out.bookings.into_iter().map(shown).collect();
     let ahead = Ahead {

@@ -15,7 +15,7 @@
 	import { KIT } from '$lib/messages/kit';
 	import { PATTERNS } from '$lib/messages/patterns';
 	import { useReadOnly } from '$lib/readOnly';
-	import { go, offered, type Action } from './actions';
+	import { addressOf, go, offered, type Action } from './actions';
 	import { PRESS, served, type Press } from './press';
 	import PressDialog from './PressDialog.svelte';
 
@@ -67,6 +67,10 @@
 	/** Which table is drawn must not wait for the served commands: a new table would read its rows again. */
 	const rowed = $derived(shown.length > 0 || actions.some((a) => a.press && !readOnly()));
 	const first = $derived(offers.find((a) => !shown.includes(a)));
+	/** A quiet one is the row's own name; the others are buttons at its end. */
+	const named = $derived(shown.find((a) => a.look === 'link'));
+	const buttons = $derived(shown.filter((a) => a !== named));
+	const link = $derived(named && ((row: Row) => addressOf(named, row.key)));
 
 	/** A screen that is only read opens a row, it does not edit it. */
 	const viewing = (a: Action) => readOnly() && a.icon === 'pencil';
@@ -107,7 +111,7 @@
 </script>
 
 {#snippet rowAction({ row, name }: { row: Row; name: string })}
-	{#each shown as a (a)}
+	{#each buttons as a (a)}
 		{@const label = viewing(a) ? MODULES.view(name) : a.label.replace('{name}', name)}
 		<Button variant="quiet" icon={viewing(a) ? 'chevron-end' : a.icon} aria-label={label} title={label} onclick={() => (a.press ? (asking = { press: a.press, row, name }) : go(a, row.key))} />
 	{/each}
@@ -144,7 +148,7 @@
 {#if rowed}
 	<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
 	<div class="table" {onclick}>
-		<DataTable {...table} {load} {asked} {empty} rowAction={shown.length ? rowAction : undefined} rowActionLabel={ENTITIES.colActions} onrowopen={(row: Row) => opens && go(opens, row.key)} reload={again} />
+		<DataTable {...table} {load} {asked} {empty} {link} rowAction={buttons.length ? rowAction : undefined} rowActionLabel={ENTITIES.colActions} onrowopen={(row: Row) => opens && go(opens, row.key)} reload={again} />
 	</div>
 {:else}
 	<DataTable {...table} {load} {asked} {empty} />

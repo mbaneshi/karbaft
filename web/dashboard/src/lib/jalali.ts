@@ -1,4 +1,4 @@
-import { DATE_TAG } from './i18n';
+import { DATE_TAG, LATIN } from './i18n';
 
 /** Persian users read Jalali dates in Persian digits; English users read Gregorian ones. */
 const TAG = DATE_TAG;
@@ -26,6 +26,20 @@ const dayFmt = new Intl.DateTimeFormat(TAG, {
 	day: 'numeric',
 	timeZone: 'UTC'
 });
+
+const wordsFmt = new Intl.DateTimeFormat(TAG, { ...(LATIN ? { month: 'short', year: 'numeric' } : { weekday: 'long', month: 'long' }), day: 'numeric', timeZone: 'UTC' });
+
+/**
+ * A `YYYY-MM-DD` day in words, «شنبه ۱۹ دی», as the program writes it; a
+ * language with the Gregorian calendar says the year. Empty when malformed.
+ */
+export function dayInWords(day: string): string {
+	const d = new Date(`${day}T12:00:00Z`);
+	if (!/^\d{4}-\d{2}-\d{2}$/.test(day) || Number.isNaN(d.getTime())) return '';
+	if (LATIN) return wordsFmt.format(d);
+	const part = (type: string) => wordsFmt.formatToParts(d).find((p) => p.type === type)?.value ?? '';
+	return `${part('weekday')} ${part('day')} ${part('month')}`;
+}
 
 /** Short Jalali label for a `YYYY-MM-DD` calendar day; empty when malformed. */
 export function jalaliDay(day: string): string {
