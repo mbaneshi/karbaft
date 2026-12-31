@@ -58,6 +58,16 @@ pub const SETUP: &str = "
     );
 ";
 
+/// Replies of an earlier version: their key follows their data too. A second
+/// start finds none.
+pub const REPLY_SETUP: &str = "
+    UPDATE crm_crm_offer_reply SET search_key = json_extract(data, '$.page')
+    WHERE CASE WHEN json_valid(data)
+          THEN json_extract(data, '$.page') = 'پیشنهاد ' || json_extract(data, '$.offer')
+               AND search_key <> json_extract(data, '$.page')
+          ELSE 0 END;
+";
+
 /// What the client reads, as it was when the offer was made ready. It holds
 /// the business's name and no phone, person or address of theirs.
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -150,10 +160,12 @@ impl Entity for OfferReply {
         if counted > 0 {
             return drop_reply(tx, id).await;
         }
-        let kept =
-            json!({"page": format!("پیشنهاد {}", offer.id), "offer": offer.id, "presses": 1});
-        sqlx::query("UPDATE crm_crm_offer_reply SET data = ? WHERE id = ?")
+        // The reply's key is the offer's number, as its data.
+        let page = format!("پیشنهاد {}", offer.id);
+        let kept = json!({"page": page, "offer": offer.id, "presses": 1});
+        sqlx::query("UPDATE crm_crm_offer_reply SET data = ?, search_key = ? WHERE id = ?")
             .bind(kept.to_string())
+            .bind(page)
             .bind(id)
             .execute(&mut *tx)
             .await?;
@@ -1017,6 +1029,7 @@ fn load(read: &mut Read, input: PageInput) -> PageFuture<'_> {
 pub(crate) fn register(m: &mut ModuleBuilder) {
     m.entity::<OfferReply>();
     m.setup(SETUP);
+    m.setup(REPLY_SETUP);
     m.setup(crate::nudge::SETUP);
     m.setup(crate::nudge::seen_table());
     m.command_with(|db| crate::nudge::Opened { db });

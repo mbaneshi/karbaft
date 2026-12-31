@@ -25,16 +25,23 @@ const API: Record<string, unknown> = {
 		outbox: { pending: 0, failed: 2, failed_24h: 1, stuck: false, waiting_since: null },
 		spend: { month_from: '2026-11-22', month_rial: 48000 }
 	},
-	'/v1/wallet': {
-		mode: 'prepaid',
-		balance_rial: 250000,
-		held_rial: 0,
-		available_rial: 250000,
+	'/v1/reads/kernel.wallet': {
+		wallet: {
+			mode: 'prepaid',
+			balance_rial: 250000,
+			held_rial: 0,
+			available_rial: 250000,
+			prices_source: 'default',
+			ai_hold_rial: 0,
+			min_charge_rial: 0,
+			ai_markup_percent: 0
+		},
 		holds: [],
 		totals: [],
-		prices: { ai_hold_rial: 0, min_charge_rial: 0, ai_markup_percent: 0, ai_models: [], units: [] },
-		prices_source: 'default'
+		ai_models: [],
+		units: []
 	},
+	'/v1/reads/kernel.wallet_features': { features: [] },
 	'/v1/bazdid/overview': {
 		range: { from: DAYS[0], to: DAYS[6] },
 		totals: { visitors: 371, views: 890, avg_seconds: 80, bounce_rate: 0.4 },

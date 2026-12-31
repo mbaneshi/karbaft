@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const nav = vi.hoisted(() => ({ url: new URL('http://x/') }));
 vi.mock('$app/state', () => ({ page: nav }));
@@ -11,6 +11,10 @@ import * as api from '$lib/api/bazdid';
 import { BAZDID } from '$lib/messages/bazdid';
 import { settle } from '$lib/testing/drawing';
 import Page from './+page.svelte';
+import { warmViews } from '$lib/view/registry';
+
+// Some tests look right after drawing: every view's code is here first, whichever test runs first.
+beforeAll(async () => void (await warmViews()));
 
 /**
  * What the visit paths page does today, held by what a person sees and by what

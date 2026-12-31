@@ -24,7 +24,6 @@ pub mod inbound;
 pub mod modules;
 pub mod onboarding;
 pub mod overview;
-pub mod plans;
 pub mod settings;
 pub mod site;
 pub mod storage;
@@ -50,7 +49,6 @@ const GROUPS: &[fn() -> Router<AppState>] = &[
     modules::routes,
     entities::routes,
     crate::pay::api_routes,
-    wallet::routes,
     site::routes,
     visits::routes,
     daftar::routes,
@@ -58,7 +56,6 @@ const GROUPS: &[fn() -> Router<AppState>] = &[
     storage::routes,
     #[cfg(feature = "studio")]
     studio::routes,
-    plans::routes,
     end_users::routes,
     bot::routes,
     ai_usage::routes,
