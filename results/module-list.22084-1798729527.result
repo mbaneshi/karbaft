@@ -1,0 +1,16 @@
+part=module-list
+tree=096bae128873c1f682c6195dad1027ad8e3d63a9
+commit=5a6b64908dd0148a381d705fc01e7693ce81eb06
+dev=2f7cd0f05b358d6ef6b130b43238928e0bb77e00
+checker=0741d20b1f144f22798d9a031ad5c15064899d80
+exit=0
+seconds=46
+build_seconds=44
+test_seconds=2
+log=cd407084a5ee23da7563d3e54f7e55193057aaea
+passed=3
+failed=0
+ignored=0
+os=Linux
+machine=Linux x86_64 vm
+node=26.15.1
