@@ -3,6 +3,7 @@
 //! It never depends on the server: what it needs of an open site is [`Site`],
 //! which the program hands over as a [`Host`].
 
+use anyhow::Context;
 use karb_core::clock::Clock;
 use karb_core::command::Commands;
 use karb_core::entity::EntityStore;
@@ -67,23 +68,41 @@ fn language(code: &str) -> Option<Lang> {
 
 static BRAND: OnceLock<String> = OnceLock::new();
 
-/// Our own brand, which a site of the Iran lane shows by default.
-const BUILT_IN: &str = include_str!("../../../brand/karbaft/brand.toml");
-
-/// The name that shipped packs put where they say `{brand}`. The server calls
-/// it once, when it reads the site's brand. Another name already in use is an
-/// error: a pack was filled before the brand was read.
+/// The name that shipped packs put where they say `{brand}`. The host says it
+/// once, before it reads a pack; the same name again is fine, another one is
+/// an error.
 pub fn install_brand_name(name: &str) -> anyhow::Result<()> {
     let held = BRAND.get_or_init(|| name.to_owned());
-    anyhow::ensure!(held == name, "a pack was read before the site's brand");
+    anyhow::ensure!(held == name, "the packs already have another brand's name");
     Ok(())
 }
 
-fn fill_brand(text: &str) -> String {
-    let name = BRAND.get_or_init(|| {
-        let fa = |l: &str| Some(l.strip_prefix("fa = \"")?.strip_suffix('"')?.to_owned());
-        let name = BUILT_IN.lines().find_map(fa);
-        name.expect("the built-in brand has a Persian name")
-    });
-    text.replace("{brand}", name)
+fn fill_brand(text: &str) -> anyhow::Result<String> {
+    named(text, BRAND.get().map(String::as_str))
+}
+
+/// There is no name to fall back on: a pack read too early would put one
+/// brand's name on another brand's site.
+fn named(text: &str, brand: Option<&str>) -> anyhow::Result<String> {
+    let name = brand.context("a pack was read before the site's brand")?;
+    Ok(text.replace("{brand}", name))
+}
+
+/// A made-up brand for this crate's own tests.
+#[cfg(test)]
+pub(crate) fn test_brand() {
+    install_brand_name("نامِ ساختگی").unwrap();
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn a_pack_read_before_the_brand_is_an_error() {
+        let early = super::named("از {brand}", None).unwrap_err();
+        assert_eq!(early.to_string(), "a pack was read before the site's brand");
+        assert_eq!(super::named("از {brand}", Some("الف")).unwrap(), "از الف");
+        super::test_brand();
+        super::test_brand();
+        assert!(super::install_brand_name("نامی دیگر").is_err());
+    }
 }

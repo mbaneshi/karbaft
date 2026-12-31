@@ -110,7 +110,7 @@ fn other_pack(pack: &Pack, id: &str) -> anyhow::Result<Option<(Pack, Demo)>> {
         .filter(|d| plain && d.join("pack.json").is_file());
     let found = match beside {
         Some(dir) => Some(crate::pack::from_path(&dir)?),
-        None => crate::pack::by_name(id),
+        None => crate::pack::by_name(id)?,
     };
     found
         .filter(|p| p.id == id)
@@ -125,8 +125,11 @@ fn other_pack(pack: &Pack, id: &str) -> anyhow::Result<Option<(Pack, Demo)>> {
 const NOT_OURS: &str = "not made by the demo (a person's row)";
 
 /// The pack named by the marker, when it is one built into this binary.
-pub fn marked_pack(host: &impl Host) -> Option<Pack> {
-    marker_pack_id(&host.site()).and_then(|id| crate::pack::by_name(&id))
+pub fn marked_pack(host: &impl Host) -> anyhow::Result<Option<Pack>> {
+    match marker_pack_id(&host.site()) {
+        Some(id) => crate::pack::by_name(&id),
+        None => Ok(None),
+    }
 }
 
 fn marker_pack_id(state: &Site) -> Option<String> {

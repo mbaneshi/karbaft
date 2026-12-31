@@ -22,7 +22,7 @@ async fn pack_with_booking_block_refused_without_appointments_module() {
     )
     .await
     .unwrap();
-    let mut p = pack::by_name("professional").unwrap();
+    let mut p = pack::by_name("professional").unwrap().unwrap();
     p.posts.clear();
     p.plans.clear();
     // This build has no modules at all; the booking block is what is refused.

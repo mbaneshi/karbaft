@@ -571,7 +571,7 @@ use karb_server::pack::{self, Pack, PackVars};
 /// The professional pack with `pieces`, the page builder on and one page
 /// `p` holding `page_blocks`.
 fn pack_with(pieces: Vec<Value>, page_blocks: Vec<Value>) -> Pack {
-    let mut v = serde_json::to_value(pack::by_name("professional").unwrap()).unwrap();
+    let mut v = serde_json::to_value(pack::by_name("professional").unwrap().unwrap()).unwrap();
     v["id"] = json!("t-pieces");
     v["compositions"] = json!(pieces);
     v["layout"] = json!(true);

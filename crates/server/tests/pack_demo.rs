@@ -181,6 +181,7 @@ fn sample_lead(key: &str, phone: &str) -> Value {
 ))]
 #[tokio::test]
 async fn the_showcase_pack_fills_every_module_and_its_pages_answer() {
+    karb_server::brand::install_own().unwrap();
     let p = pack::from_path(&packs_root().join("showcase")).unwrap();
     let (app, state, _d) = demo_site().await;
     let demo = Demo::of(&p).unwrap().unwrap();
@@ -326,6 +327,7 @@ async fn the_showcase_pack_fills_every_module_and_its_pages_answer() {
 ))]
 #[tokio::test]
 async fn an_import_is_not_run_again() {
+    karb_server::brand::install_own().unwrap();
     let p = pack::from_path(&packs_root().join("showcase")).unwrap();
     let (_app, state, _d) = demo_site().await;
     let demo = Demo::of(&p).unwrap().unwrap();
@@ -357,6 +359,7 @@ async fn an_import_is_not_run_again() {
 /// before it had demo data) adds nothing.
 #[tokio::test]
 async fn without_the_demo_flag_no_pack_adds_made_up_content() {
+    karb_server::brand::install_own().unwrap();
     // A demonstration pack is refused without the flag (the next test).
     for (name, dir) in pack_dirs().into_iter().filter(|(n, _)| n != "showcase") {
         assert!(dir.join("demo.json").is_file(), "{name}: no demo.json");
@@ -398,6 +401,7 @@ async fn without_the_demo_flag_no_pack_adds_made_up_content() {
 ))]
 #[tokio::test]
 async fn the_showcase_pack_without_the_demo_flag_is_refused_and_writes_nothing() {
+    karb_server::brand::install_own().unwrap();
     let p = pack::from_path(&packs_root().join("showcase")).unwrap();
     let (_app, state, _d) = demo_site().await;
     // What the site holds before the apply (the start itself stores the site's
@@ -466,6 +470,7 @@ async fn a_key_or_slug_in_both_files_is_refused() {
 /// apply adds nothing.
 #[tokio::test]
 async fn demo_rows_land_once() {
+    karb_server::brand::install_own().unwrap();
     for (name, dir) in pack_dirs() {
         let p = pack::from_path(&dir).unwrap();
         let demo = Demo::of(&p).unwrap().expect("a demo.json");
@@ -546,6 +551,7 @@ async fn demo_rows_land_once() {
 /// channel, so the empty outbox is not for want of a channel.
 #[tokio::test]
 async fn demo_rows_queue_no_notice_to_the_owner() {
+    karb_server::brand::install_own().unwrap();
     for (name, dir) in pack_dirs() {
         let thin = thin_packs::thin(&dir);
         let p = pack::from_path(thin.path()).unwrap();
@@ -627,6 +633,7 @@ fn the_demo_actor_is_a_named_system_actor() {
 /// A demo row the owner deleted is not brought back.
 #[tokio::test]
 async fn a_deleted_demo_row_stays_deleted() {
+    karb_server::brand::install_own().unwrap();
     let dir = packs_root().join("professional");
     let p = pack::from_path(&dir).unwrap();
     let demo = Demo::of(&p).unwrap().unwrap();
@@ -672,6 +679,7 @@ fn values_of<'a>(v: &'a Value, keys: &[&str], out: &mut Vec<&'a Value>) {
 /// website, and every sample person has a name and a phone.
 #[test]
 fn every_demo_row_is_made_up_on_its_face() {
+    karb_server::brand::install_own().unwrap();
     let mut files = 0;
     for entry in std::fs::read_dir(packs_root()).unwrap() {
         let dir = entry.unwrap().path();
@@ -734,6 +742,7 @@ fn every_demo_row_is_made_up_on_its_face() {
 /// booking) is refused when it is read.
 #[test]
 fn a_bad_demo_file_is_refused() {
+    karb_server::brand::install_own().unwrap();
     let unknown = json!({"seed": [], "people": []});
     let real_phone = json!({"seed": [sample_lead("demo-a", "09121234567")]});
     let mut plain_name = json!({"seed": [sample_lead("demo-a", "09700000001")]});

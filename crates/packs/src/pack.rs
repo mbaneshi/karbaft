@@ -334,12 +334,17 @@ pub fn names() -> Vec<&'static str> {
     PACKS.iter().map(|(n, _)| *n).collect()
 }
 
-/// A built-in pack by name; `None` if there is no such pack.
-pub fn by_name(name: &str) -> Option<Pack> {
-    let (_, text) = PACKS.iter().find(|(n, _)| *n == name)?;
+/// A built-in pack by name; `None` if there is no such pack. An error when
+/// the brand's name is not known yet.
+pub fn by_name(name: &str) -> anyhow::Result<Option<Pack>> {
+    let Some((_, text)) = PACKS.iter().find(|(n, _)| *n == name) else {
+        return Ok(None);
+    };
     refuse_unread_style(text).expect("built-in pack styles read");
-    let text = crate::fill_brand(text);
-    Some(serde_json::from_str(&text).expect("built-in pack parses"))
+    let text = crate::fill_brand(text)?;
+    Ok(Some(
+        serde_json::from_str(&text).expect("built-in pack parses"),
+    ))
 }
 
 /// The system actor with a one-off grant of exactly what seeding needs.
@@ -2071,7 +2076,7 @@ pub fn from_path(path: &Path) -> anyhow::Result<Pack> {
     let text =
         std::fs::read_to_string(&file).with_context(|| format!("reading {}", file.display()))?;
     refuse_unread_style(&text).with_context(|| format!("checking {}", file.display()))?;
-    let text = crate::fill_brand(&text);
+    let text = crate::fill_brand(&text)?;
     let mut pack: Pack =
         serde_json::from_str(&text).with_context(|| format!("parsing {}", file.display()))?;
     pack.dir = file.parent().map(Path::to_path_buf);
@@ -2113,7 +2118,7 @@ fn refuse_unread_style(text: &str) -> anyhow::Result<()> {
 /// Loads a pack for the CLI: a built-in name, or else a path to a directory
 /// with a `pack.json` (or the file itself). A miss lists the built-in names.
 pub fn load(name_or_path: &str) -> anyhow::Result<Pack> {
-    if let Some(pack) = by_name(name_or_path) {
+    if let Some(pack) = by_name(name_or_path)? {
         return Ok(pack);
     }
     let path = Path::new(name_or_path);

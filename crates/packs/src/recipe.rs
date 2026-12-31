@@ -211,6 +211,7 @@ mod tests {
     use super::*;
 
     fn recipe(extra: &str) -> anyhow::Result<Recipe> {
+        crate::test_brand();
         Recipe::from_json(&format!(
             r#"{{"recipe": 1, "pack": "professional"{extra}}}"#
         ))

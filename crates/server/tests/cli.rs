@@ -784,8 +784,10 @@ async fn flatten_dry_run_writes_nothing() {
 /// leads module, so this and its test exist only in a build that has it.
 #[cfg(feature = "leads")]
 fn piece_pack(dir: &Path) -> PathBuf {
+    karb_server::brand::install_own().unwrap();
     use serde_json::json;
-    let mut v = serde_json::to_value(karb_server::pack::by_name("professional").unwrap()).unwrap();
+    let mut v =
+        serde_json::to_value(karb_server::pack::by_name("professional").unwrap().unwrap()).unwrap();
     let piece = std::fs::read_to_string(concat!(
         env!("CARGO_MANIFEST_DIR"),
         "/../core/tests/fixtures/pieces/price_row.json"
@@ -1457,8 +1459,10 @@ fn the_dry_run_names_the_same_keys() {
     let line = "page home: /pages/0/doc/sections/0/blocks/0/style: style.value";
     assert!(err.contains(line), "{err}");
     // Every shipped pack reads whole: the built-in ones load.
+    karb_server::brand::install_own().unwrap();
     for name in karb_server::pack::names() {
-        assert!(karb_server::pack::by_name(name).is_some(), "{name}");
+        let read = karb_server::pack::by_name(name).unwrap();
+        assert!(read.is_some(), "{name}");
     }
 }
 

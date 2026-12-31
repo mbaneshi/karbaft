@@ -212,7 +212,8 @@ fn a_bad_vars_file_fails_before_writing() {
 /// city when they are given, and reads as before when they are not.
 #[test]
 fn professional_pack_names_the_business() {
-    let pro = pack::by_name("professional").unwrap();
+    karb_server::brand::install_own().unwrap();
+    let pro = pack::by_name("professional").unwrap().unwrap();
     let vars = PackVars {
         business_name: Some("دفتر فنی تابان".into()),
         city: Some("شیراز".into()),
@@ -250,6 +251,7 @@ fn professional_pack_names_the_business() {
 /// apply, or a blank name, leaves the site name for the owner.
 #[tokio::test]
 async fn a_demo_is_named_after_the_business() {
+    karb_server::brand::install_own().unwrap();
     use karb_core::settings::site::SiteSettings;
     let dir = vars_pack();
     let p = pack::load(dir.path().to_str().unwrap()).unwrap();
@@ -384,6 +386,7 @@ fn contact_vars() -> PackVars {
 }
 
 fn directory_pack(name: &str) -> pack::Pack {
+    karb_server::brand::install_own().unwrap();
     pack::from_path(
         &std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("../../packs")
@@ -724,6 +727,7 @@ fn a_name_for_a_provider_the_pack_does_not_have_is_refused() {
 /// A footer link and a note that exist only where the file gives their value.
 #[test]
 fn a_link_or_a_note_without_its_value_is_not_there() {
+    karb_server::brand::install_own().unwrap();
     let doc = serde_json::json!({"links": [
         {"label": "تماس", "href": "/contact"},
         {"label": "بله", "href": "{{bale?}}"}

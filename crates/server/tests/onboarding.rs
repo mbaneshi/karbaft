@@ -458,7 +458,7 @@ async fn setup_from_pack() -> (Router, AppState, tempfile::TempDir) {
     create_user(&state.pool, "owner", pw(), "admin")
         .await
         .unwrap();
-    let pro = karb_server::pack::by_name("professional").unwrap();
+    let pro = karb_server::pack::by_name("professional").unwrap().unwrap();
     karb_server::pack::apply(&state, &pro, &karb_server::pack::PackVars::default(), false)
         .await
         .unwrap();
@@ -909,7 +909,7 @@ async fn a_sample_site_asks_for_its_sample_text_only_once_it_is_no_longer_one() 
     create_user(&state.pool, "owner", pw(), "admin")
         .await
         .unwrap();
-    let pro = karb_server::pack::by_name("professional").unwrap();
+    let pro = karb_server::pack::by_name("professional").unwrap().unwrap();
     let demo = karb_server::pack_demo::Demo::of(&pro).unwrap().unwrap();
     karb_server::pack_demo::apply(
         &state,

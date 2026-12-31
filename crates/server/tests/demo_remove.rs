@@ -52,6 +52,7 @@ impl std::ops::Deref for Loaded {
 }
 
 fn load(name: &str) -> Loaded {
+    karb_server::brand::install_own().unwrap();
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../packs");
     let thin = thin_packs::thin(&root.join(name));
     let pack = pack::from_path(thin.path()).unwrap();

@@ -634,6 +634,7 @@ fn words(html: &str) -> Vec<String> {
 
 #[tokio::test]
 async fn two_sites_with_the_same_content_and_different_layouts_differ() {
+    karb_server::brand::install_own().unwrap();
     use karb_server::pack::{self, PackVars};
     // Today's pack files, frozen before the packs moved to version 2 (stage
     // 5d-2): the stored pages this test means.
