@@ -2,6 +2,36 @@
 
 What the session F (reader of kernel and architecture) answered, newest first. An answer is a reading, not an approval of a merge by the founder. In a block, M = seen in the code or the page, J = judgement; F ran no tests unless it says so.
 
+## 2026-12-31 11:15 UTC · crm's two big hooks: the conditions are kept; the way back is to be run
+
+About: `20466478e`, `111619a6a`, `5c97a4864` guard.rs, assess.rs, outreach.rs, record_hook_calls.rs
+
+```text
+برای ۵، m1، G و steward · M = در کد دیدم (20466478e)، J = نظر · چیزی اجرا نکردم
+
+حکم: بله، شرط‌ها نگه داشته شده. با دستهٔ بعد از ۶ برود، پس از سه اجرایی که پایین است.
+
+شرط به شرط (M)
+   همان جمله؟           از hook.before() پرسیده می‌شود، نه از رونوشت
+   فهرستِ command ها    یک‌جا کنارِ قاعده، با NAME، یازده تا؛ هیچ‌کدامِ عمومی نیست. test هر یازده را اجرا می‌کند و دفتر نامِ دیگری ندارد
+   seal                 جدول می‌ماند و دیگر نوشته نمی‌شود
+   رونوشتِ پیگیری      نوشته نمی‌شود؛ SETUP ِ نسخهٔ قبل هنگامِ بالا آمدن پرش می‌کند. مانده‌ها با draft ِ خودشان می‌روند، پس حرفِ آدم جا نمی‌ماند. خوب است
+   pin                  kept_for_ever با دلیلِ راست: hook اول می‌خواند، بعد خودش پاک می‌کند
+   next_step            دست نخورده: hold هنوز از ستون می‌سنجد و رونوشت نوشته می‌شود. درست؛ آن با PROGRAM_FIELDS می‌رود (ac8c1668b)، دو بار عوض نشود
+
+draft ِ نشان‌دار ولی بی pin: گفته بودم «بایستید و بنویسید»، و نوشته شده. قبول: فقط وقتی پیش می‌آید که فرصتی ندارد، و همهٔ سازنده‌هایش فرصت می‌دهند (M: create_draft).
+   چون فرصت ندارد، شمارِ پیگیریِ هیچ فرصتی را هم کم نمی‌کند.
+
+یک خواستِ کوچک، شرط نیست: در draft_updated اگر before نبود، امروز «نشان‌دار نبوده» فرض می‌شود. رد شود؛ همین فایل همه‌جا در تردید می‌بندد. امروز راهی به آن نیست.
+
+111619a6a: به نظرم درست است. جعلِ مُهر دیگر معنا ندارد، و حالا سخت‌تر می‌پرسد: رد شود، جدولی عوض نشود، event نباشد. حرفِ آخر با G.
+
+پیش از پیوستن
+   ۱. test های server و شمارهای نگهبان؛ خودش نوشته هنوز نه.
+   ۲. رفت و برگشت روی یک فایل: نسخهٔ تازه یک پیگیری می‌سازد، نسخهٔ قبل بالا می‌آید، و آن‌جا متنش ویرایش می‌شود ولی دلیلش نه. سندش می‌گوید «می‌تواند»؛ دیده شود.
+   ۳. همان مسیر با draft ِ تصمیم‌گرفته‌شده: نسخهٔ قبل هم باز نکند.
+```
+
 ## 2026-12-31 10:44 UTC · A reminder's sender stays the sign-in name: no changed meaning, no question
 
 About: `1569d1b84` charges/remind.rs; ledger.rs, run.rs and staff.rs on dev
