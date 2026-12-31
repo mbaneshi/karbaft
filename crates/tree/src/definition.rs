@@ -86,7 +86,7 @@ pub const WIDGETS: &[&str] = &[
 ];
 
 /// The values `x-type` may name.
-pub const TYPES: &[&str] = &[crate::PHONE];
+pub const TYPES: &[&str] = &[karb_base::PHONE];
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct KeywordError {

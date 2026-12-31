@@ -7,7 +7,7 @@ use serde_json::Value;
 use std::collections::BTreeMap;
 use std::{future::Future, pin::Pin};
 
-pub(crate) use karb_tree::page::slug_ok;
+pub(crate) use karb_base::slug::slug_ok;
 
 /// Slugs the public router owns: no page and no module address may take one.
 pub(crate) const RESERVED: [&str; 10] = [

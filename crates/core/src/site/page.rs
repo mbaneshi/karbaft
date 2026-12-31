@@ -2,7 +2,7 @@
 
 use crate::entity::Entity;
 use crate::module::is_public_prefix;
-use crate::public_page::RESERVED;
+use crate::public_page::{RESERVED, slug_ok};
 pub use karb_tree::page::*;
 use serde_json::Value;
 

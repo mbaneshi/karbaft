@@ -1,5 +1,6 @@
 use super::blocks::{block_errors, builtin_blocks, question_list_errors};
 use super::node;
+use karb_base::slug::slug_ok;
 use karb_theme::scale::{Screen, SpaceStep, WidthStep};
 use schemars::{JsonSchema, Schema, SchemaGenerator};
 use serde::{Deserialize, Serialize};
@@ -266,16 +267,9 @@ impl Page {
     }
 }
 
-/// Slugs are `^[a-z0-9-]{1,60}$`: page and module addresses follow it.
-pub fn slug_ok(slug: &str) -> bool {
-    (1..=60).contains(&slug.len())
-        && slug
-            .bytes()
-            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
-}
-
 /// `Page::check`; `pieces`: also the page after expansion
 /// (`composition::check_page`) when it holds a piece or a source repeat.
+/// Without the address; a stored page is checked by `Page::check`.
 pub fn check_doc(data: &Value, pieces: bool) -> Vec<(String, String)> {
     use super::composition::{check_instance, check_page, is_instance};
     let mut out = vec![];

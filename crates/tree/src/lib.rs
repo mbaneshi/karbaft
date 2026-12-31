@@ -13,6 +13,3 @@ pub mod source;
 pub mod stored_shapes;
 pub mod translatable;
 pub mod translation_text;
-
-/// The `format` of a phone field.
-pub const PHONE: &str = "phone";

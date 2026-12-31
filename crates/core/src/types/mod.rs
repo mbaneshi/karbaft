@@ -7,4 +7,4 @@
 pub mod phone;
 
 /// The `x-type` values the core understands.
-pub use karb_tree::PHONE;
+pub use karb_base::PHONE;

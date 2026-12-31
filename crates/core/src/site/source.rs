@@ -88,6 +88,10 @@ pub(crate) fn check_records(owners: &[&str], defs: &[&EntityDef]) -> anyhow::Res
             continue;
         }
         let (name, record) = (decl.name, decl.record);
+        anyhow::ensure!(
+            READS.read().expect("read lock").contains_key(name),
+            "source {name}: declared with no read"
+        );
         let Some(def) = defs.iter().find(|d| d.type_ == record) else {
             anyhow::bail!("source {name}: record {record} does not exist");
         };

@@ -495,7 +495,8 @@ fn the_release_image_copies_every_embedded_file() {
 /// kernel) is large, and every new look lands in it. Kernel code outside
 /// `site/` and `view.rs` should not know it: the page builder registers what it offers, and the rest
 /// asks the registrations. This counts the lines outside that name it (a path
-/// that starts `crate::site`, `karb_theme` or `crate::view`, not a comment).
+/// that starts `crate::site`, `karb_theme`, `karb_tree` or `crate::view`,
+/// not a comment).
 /// Each file's number may only fall; a file not listed may have none. When a
 /// tie is turned round, lower its number here (the test says so).
 const PAGE_BUILDER_TIES: &[(&str, usize, &str)] = &[
@@ -513,6 +514,11 @@ const PAGE_BUILDER_TIES: &[(&str, usize, &str)] = &[
         "sdk.rs",
         5,
         "re-exports of the block and source types: sdk paths stay as they are",
+    ),
+    (
+        "lib.rs",
+        3,
+        "re-exports of karb-tree (definition, stored shapes, translation text): kernel paths stay as they are",
     ),
     (
         "changeset.rs",
@@ -545,7 +551,7 @@ fn the_page_builder_is_named_only_where_listed() {
             .lines()
             .filter(|l| !l.trim_start().starts_with("//"))
             .map(|l| {
-                ["crate::site", "karb_theme", "crate::view"]
+                ["crate::site", "karb_theme", "karb_tree", "crate::view"]
                     .iter()
                     .map(|p| {
                         l.match_indices(p)
@@ -614,7 +620,7 @@ fn the_page_builder_is_named_only_where_listed() {
 ///    appending the event happen in one user transaction; `ctx` holds the actor.
 ///
 /// (for: F)
-const LINES_IN_A_CIRCLE: usize = 14_149;
+const LINES_IN_A_CIRCLE: usize = 14_153;
 
 #[path = "support/code_only.rs"]
 mod code_only_support;
