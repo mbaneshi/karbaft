@@ -185,6 +185,25 @@ const FILLED: Record<string, string[]> = {
  * about the views, not about this list.
  */
 const NOT_REACHED: Record<string, Record<string, string>> = {
+	'daftar-query': {
+		who: 'a function: the piece asks the server by itself; the gallery hands it a sample',
+		ask: 'a function: the piece asks the server by itself; the gallery hands it a sample'
+	},
+	'daftar-tables': {
+		list: 'a function: the piece asks the server by itself; the gallery hands it a sample',
+		who: 'a function: the piece asks the server by itself; the gallery hands it a sample'
+	},
+	'translation-editor': {
+		settings: 'a function: the piece asks the server by itself; the gallery hands it a sample',
+		entities: 'a function: the piece asks the server by itself; the gallery hands it a sample',
+		read: 'a function: the piece asks the server by itself; the gallery hands it a sample',
+		send: 'a function: the piece asks the server by itself; the gallery hands it a sample'
+	},
+	'guide-lessons': { load: 'a function: the piece reads by itself; the gallery hands it a sample' },
+	'outbox-cards': {
+		load: 'a function: the piece reads by itself; the gallery hands it a sample',
+		send: 'a function: the piece writes by itself; the gallery hands it one that writes nothing'
+	},
 	'report-panel': {
 		onretry: 'a function: a Definition holds data, and the view tree retries a failed read itself'
 	},

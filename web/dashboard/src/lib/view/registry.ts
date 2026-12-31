@@ -19,6 +19,11 @@ import ViewHead from './ViewHead.svelte';
 import ViewAction from './ViewAction.svelte';
 import ViewTable from './ViewTable.svelte';
 import ViewRecord from './ViewRecord.svelte';
+import DaftarQuery from './DaftarQuery.svelte';
+import DaftarTables from './DaftarTables.svelte';
+import TranslationEditor from './TranslationEditor.svelte';
+import OutboxCards from './OutboxCards.svelte';
+import GuideLessons from './GuideLessons.svelte';
 import ViewSection from './ViewSection.svelte';
 import WalletFigures from './WalletFigures.svelte';
 import ViewStack from './ViewStack.svelte';
@@ -32,6 +37,8 @@ export interface ViewRenderer {
 	container?: boolean;
 	/** Draws nothing while its read is out, fails or is refused: it is no part of the page's content. */
 	quiet?: boolean;
+	/** A container given no place for children when its node has none: an empty one would be drawn. */
+	slotless?: boolean;
 	/** Drawn instead when the node holds actions (`view-action`). */
 	acting?: Component<any>;
 	adapt(node: ViewNode, read: ReadAnswer): Props | null;
@@ -60,7 +67,13 @@ export const VIEWS: Record<string, ViewRenderer> = {
 	'view-footnote': { component: ViewFootnote, takes: 'none', adapt: plain },
 	'view-notice': { component: ViewNotice, takes: 'item', quiet: true, adapt: notice },
 	// The head of a page and its buttons; a table's rows hold `view-action` too.
-	'view-head': { component: ViewHead, takes: 'records', container: true, adapt: viewHead },
+	'view-head': { component: ViewHead, takes: 'records', container: true, slotless: true, adapt: viewHead },
 	'view-action': { component: ViewAction, takes: 'none', adapt: plain },
-	'record-view': { component: ViewRecord, takes: 'records', adapt: recordView }
+	'record-view': { component: ViewRecord, takes: 'records', adapt: recordView },
+	'daftar-query': { component: DaftarQuery, takes: 'none', adapt: plain },
+	'daftar-tables': { component: DaftarTables, takes: 'none', adapt: plain },
+	'translation-editor': { component: TranslationEditor, takes: 'none', adapt: plain },
+	'outbox-cards': { component: OutboxCards, takes: 'none', adapt: plain },
+	// A whole piece: a page's own drawing under one name.
+	'guide-lessons': { component: GuideLessons, takes: 'none', adapt: plain }
 };

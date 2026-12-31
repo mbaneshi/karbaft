@@ -131,7 +131,7 @@
 	</div>
 {:else if r && shown}
 	{@const C = shown.actions || shown.emptyTitle || shown.search || shown.filter ? (r.acting ?? r.component) : r.component}
-	{#if r.container}
+	{#if r.container && (kids.length || !r.slotless)}
 		<C {...shown}>
 			{#if answer.state === 'items'}
 				{#each answer.items as it, i (i)}

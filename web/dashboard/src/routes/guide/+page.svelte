@@ -1,54 +1,18 @@
 <script lang="ts">
-	import { base } from '$app/paths';
-	import { modules } from '$lib/api/modules';
 	import { PageHeader } from '$lib/components';
-	import { LESSONS, type Lesson } from '$lib/lessons';
-	import { closedHere } from '$lib/menu';
 	import { GUIDE } from '$lib/messages/guide';
-	import { session } from '$lib/session.svelte';
+	import { draws, fill, SCREENS, useTree } from '$lib/screens';
+	import { apiReads } from '$lib/view/apiReads';
+	import GuideLessons from '$lib/view/GuideLessons.svelte';
+	import ViewTree from '$lib/view/ViewTree.svelte';
 
-	/** Record types of the modules that are on; a module's lesson waits for its own. */
-	let on = $state<string[]>([]);
-	$effect(() => {
-		void modules().then(
-			(list) => (on = list.filter((m) => m.enabled).flatMap((m) => m.entities.map((e) => e.type))),
-			() => (on = [])
-		);
-	});
-	/** As in the menu: never on a currency the module's screen cannot handle, nor while it is unknown. */
-	const opens = (l: Lesson) => !l.needs || (on.includes(l.needs) && !!session.currency && !closedHere(session.currency, l.screen?.href ?? ''));
-	const lessons = $derived(LESSONS.filter(opens));
+	const doc = SCREENS['guide'];
+	const tree = useTree('guide') && draws(doc);
 </script>
 
-<PageHeader title={GUIDE.title} description={GUIDE.description} />
-
-<ul class="lessons">
-	{#each lessons as lesson (lesson.id)}
-		<li>
-			<a href="{base}/guide/{lesson.id}">{lesson.title}</a>
-			<p>{lesson.answer}</p>
-		</li>
-	{/each}
-</ul>
-
-<style>
-	.lessons {
-		list-style: none;
-		margin: 0;
-		padding: 0;
-		display: grid;
-		gap: var(--space-gap-stack);
-	}
-	li {
-		min-inline-size: 0;
-		overflow-wrap: anywhere;
-	}
-	a {
-		color: var(--color-text-brand);
-		font-size: var(--font-size-lg);
-	}
-	p {
-		margin: calc(var(--space-gap-stack) / 2) 0 0;
-		color: var(--color-text-muted);
-	}
-</style>
+{#if tree}
+	<ViewTree root={fill(doc)} reads={apiReads()} />
+{:else}
+	<PageHeader title={GUIDE.title} description={GUIDE.description} />
+	<GuideLessons />
+{/if}

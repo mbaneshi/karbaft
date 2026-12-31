@@ -200,12 +200,17 @@ fn every_screen_document_passes_check_view() {
             "bazdid-live",
             "bazdid-overview",
             "bazdid-sources",
+            "daftar",
+            "daftar-query",
             "daftar-table",
+            "guide",
             "operator-home",
+            "outbox",
             "shop-categories",
             "shop-delivery",
             "shop-request",
             "shop-requests",
+            "translations",
         ],
         "the screen documents under web/dashboard/src/lib/screens"
     );
