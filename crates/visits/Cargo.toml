@@ -1,0 +1,18 @@
+[package]
+name = "karb-visits"
+description = "The visitor numbers: what is counted of a visit, and the reports of it."
+edition.workspace = true
+license.workspace = true
+version.workspace = true
+authors.workspace = true
+
+[dependencies]
+axum = "0.8.9"
+
+[dev-dependencies]
+futures-util = { version = "0.3.34", default-features = false }
+tokio = { version = "1.54.1", features = ["macros", "rt"] }
+tower = { version = "0.5.3", features = ["util"] }
+
+[lints.rust]
+unsafe_code = "forbid"

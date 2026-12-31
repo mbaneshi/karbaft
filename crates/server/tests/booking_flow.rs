@@ -144,8 +144,8 @@ mod flow {
         ] {
             let mut t = setup(Setup::default()).await;
             t.app = t.app.clone().layer(axum::middleware::from_fn_with_state(
-                karb_core::came_from::word as karb_server::carried::Knows,
-                karb_server::carried::keep,
+                karb_core::came_from::word as karb_visits::carried::Knows,
+                karb_visits::carried::keep,
             ));
             let (_, _, html) = get(&t, &format!("/book?from={link}")).await;
             let hidden = format!(r#"<input type="hidden" name="from" value="{link}">"#);

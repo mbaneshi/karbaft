@@ -9,7 +9,7 @@
 use std::net::{IpAddr, Ipv4Addr};
 use std::sync::OnceLock;
 
-static DATA: &[u8] = include_bytes!("../../assets/geo/ipv4-geo.bin");
+static DATA: &[u8] = include_bytes!("../assets/geo/ipv4-geo.bin");
 
 /// Where an address is, as far as the table knows. Empty strings = unknown.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]

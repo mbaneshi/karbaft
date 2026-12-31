@@ -10,7 +10,6 @@ pub mod booking;
 pub mod booking_facts;
 pub mod brand;
 pub mod brief;
-pub mod carried;
 mod chat_files;
 pub mod colleagues;
 pub mod contract;

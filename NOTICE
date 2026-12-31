@@ -1,7 +1,7 @@
 Third-party data and assets bundled with karb
 ================================================
 
-crates/server/assets/geo/ipv4-geo.bin
+crates/visits/assets/geo/ipv4-geo.bin
   IP to City Lite database by DB-IP (https://db-ip.com), December 2026
   release, licensed under the Creative Commons Attribution 4.0
   International License (https://creativecommons.org/licenses/by/4.0/).
@@ -9,7 +9,7 @@ crates/server/assets/geo/ipv4-geo.bin
   at province and city level, other ranges reduced to their country per
   /16 block; province names mapped to ISO 3166-2 codes and larger city
   names translated to Persian. Rebuild with
-  `node crates/server/assets/geo/build.mjs <dbip-city-lite.csv.gz>`.
+  `node crates/visits/assets/geo/build.mjs <dbip-city-lite.csv.gz>`.
 
 
 web/dashboard/src/lib/components/data/iranProvinces.ts

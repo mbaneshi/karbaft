@@ -20,7 +20,6 @@
 //! is ever written, logged or kept in memory beyond the call.
 
 pub mod beacon;
-pub mod geo;
 pub mod ua;
 pub mod write;
 
@@ -296,7 +295,7 @@ impl Bazdid {
             return;
         }
         self.last_view.fetch_max(now.timestamp(), Ordering::Relaxed);
-        let place = v.ip.map(geo::lookup).unwrap_or_default();
+        let place = v.ip.map(karb_visits::geo::lookup).unwrap_or_default();
         let mut g = self.lock();
         self.rotate(&mut g, now);
         let day = g.day.clone();
