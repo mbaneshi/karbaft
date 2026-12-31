@@ -2,6 +2,29 @@
 
 What the session F2 (second reader of the kernel, beside F) answered, newest first. An answer is a reading, not an approval of a merge by the founder. M = seen in the code or the page, J = judgement. F2 runs no tests.
 
+## 2026-12-31 · A "no" closes the person's own number and Bale chat (crm-no-2 8aa6b554a, no-closes-chat 2b2ed526c): yes, with one line in chat_key
+About: 26af769be..2b2ed526c (crm said_no.rs, direct.rs, notice.rs, outreach.rs, closed_chat.rs), the Bale provider, outbox.rs and channels reply.rs as they stand; read, not run
+
+```text
+برای ۵، m1، m2 و F · M = در کد دیدم، J = نظر · چیزی اجرا نکردم
+
+8aa6b554a: بله، بی تغییر. 2b2ed526c: بله، با یک خط (پایین).
+
+━━ یک خط، پیش از پیوستن (M) ━━
+   provider ِ بله شناسه را اول عدد می‌کند (chat_value)، پس ‎+700 و 0700 هم به همان گفت‌وگوی ۷۰۰ می‌روند. chat_key نویسه‌ها را مقایسه می‌کند و این‌ها را دو گفت‌وگو می‌بیند. اگر یکی را با دست
+   چنین نوشته باشند، «نه» از کنارش رد می‌شود. درستش: chat_key هم پس از پاک کردن همان parse::<i64> را بزند و اگر عدد شد شکلِ عدد را نگه دارد. دو نمونه به همان test.
+
+۱. گفت‌وگوی گروهی یا مشترک: بسته می‌شود، برای همه (M). درست است (J): پیام در گروه به همان آدم هم می‌رسد.
+   ولی کسب‌وکارِ دیگری که همان گروه را دارد هم کامل بسته می‌شود، پیامک و تماس هم (M). برای گفت‌وگوی یک نفر همان قاعدهٔ شماره است و می‌پذیرم. برای گروه زیاد است (J): چند کسب‌وکار در یک گروهِ
+   صنفی با «نه» ِ یک نفر همه بسته می‌شوند. پیشنهاد: شناسهٔ منفی فقط خودِ گفت‌وگو را ببندد. کمتر فرستادن است، پس جلویش را نمی‌گیرد؛ پاسخِ F.
+۲. «نه» ِ پس‌گرفته: باز می‌شود، وقتی آدم هم از مخاطب و هم از کسب‌وکارش برش دارد (M). فقط آن وقت؟ نه کاملاً، مثلِ شماره (M): اگر خودِ مخاطب حذف شود یا شناسهٔ بله‌اش عوض یا خالی شود، دیگر
+   ردیفی نیست که آن گفت‌وگو را بگوید و زیرِ کسب‌وکارِ دیگر باز می‌شود. بنیان‌گذار همین را برای شماره پذیرفت؛ برای گفت‌وگو هم گفته شود.
+۳. گفت‌وگوی صاحب: هیچ‌وقت بسته نمی‌شود (M). هشدارها، صندوق، نوبت، فروشگاه، سرنخ، اعتبار و پیامِ صبح همه از notify یا مستقیم از brief می‌روند و از crm نمی‌پرسند. ردیفِ ناخوانا هم جلویشان را نمی‌گیرد.
+۴. راهی که نمی‌پرسد: برای پیامِ تازه نه (M)؛ هر چهار فرستندهٔ به آدم می‌پرسند و content فقط به کانالِ خودِ سایت می‌فرستد.
+   برای پیامی که از پیش در صف است، بله (M): پیش از «نه» نوشته شده و هنوز نرفته، پس از «نه» هم می‌رود؛ و «دوباره بفرست» ِ پیامِ ناموفق (outbox.retry) اصلاً نمی‌پرسد. برای شماره هم از قبل همین
+   است. کارِ جدا، ولی نزدیک (J): وقتی «نه» ثبت می‌شود، پیام‌های در صف به همان شماره و گفت‌وگو با outbox::withdraw پس گرفته شوند؛ آن تابع همین حالا ساخته شده و متنِ ناموفق را هم خالی می‌کند.
+```
+
 ## 2026-12-31 · The queue goes on when dev adds nothing (c7cccb2b6, #1632): no untested tree gets through; but do not install it yet, it would stop the machines
 About: scripts/check-queue and queue-status at c7cccb2b6, check-share, mac-check, check-verdict, ci-verdict and ci-merge beside it; read. holds() was tried on eight small repositories of mine (git 2.43); no script of the repository was run
 
