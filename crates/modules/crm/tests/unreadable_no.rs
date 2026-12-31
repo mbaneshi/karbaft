@@ -187,13 +187,17 @@ async fn a_record_that_says_it_twice_holds_everybody() {
             r#"{B, "do_not_contact" : false, "do_not_contact" : false}"#,
             true,
         ),
-        // A "no", but whose, or which number does it close?
+        // Whose, and which number? Whether it says no itself or not: its
+        // business may have said so.
         (
             r#"{B,"do_not_contact":true,"phone":"09120000008","phone":"09120000009"}"#,
             true,
         ),
         (r#"{B,"business":"a","do_not_contact":true}"#, true),
-        (r#"{B,"phone":"09120000008","phone":"09120000009"}"#, false),
+        (r#"{B,"phone":"09120000008","phone":"09120000009"}"#, true),
+        (r#"{B,"business":"a"}"#, true),
+        // Said no and yes to offers: that is no plain yes.
+        (r#"{B,"offers_ok":false,"offers_ok":true}"#, true),
         // The same words in a value or further in are no second key.
         (
             r#"{B,"do_not_contact":false,"notes":"\"do_not_contact\": true"}"#,
@@ -236,6 +240,50 @@ async fn a_record_that_says_it_twice_holds_everybody() {
             }
         }
     }
+}
+
+/// A business that says "no" and then `false`: a program that wrote it again
+/// would leave the `false` alone, and the hold would end. Only a person may.
+#[tokio::test]
+async fn no_program_ends_the_hold_by_writing_the_record_again() {
+    let s = site().await;
+    let ((one, _), (two, person)) = (client(&s, 1).await, client(&s, 2).await);
+    notice(&s, &[&one, &two]).await;
+    let twice = r#"'{"name":"x","do_not_contact":true,"do_not_contact":false}'"#;
+    set(&s, "crm_business", &one, twice).await.unwrap();
+    // The module's own commands that write a business, run by a person.
+    let deals = s.list("crm_opportunity").await;
+    let deal = deals.iter().find(|d| d["data"]["business"] == json!(one));
+    let deal = deal.unwrap()["id"].clone();
+    for (command, input) in [
+        (
+            "crm.next_step.set",
+            json!({"opportunity": deal, "step": "not_suitable", "reason": "x"}),
+        ),
+        (
+            "crm.outreach.log_reply",
+            json!({"opportunity": deal, "stop": true}),
+        ),
+    ] {
+        assert!(s.run(command, input).await.is_err(), "{command}");
+    }
+    assert_eq!(feed(&s).await["queued"], 0);
+    // A contact's "no", which is written on its business, too.
+    let whole = json!({"business": two, "name": "x", "do_not_contact": true});
+    let input = json!({"id": person, "version": 1, "data": whole});
+    s.run("crm_contact.update", input).await.unwrap();
+    assert_eq!(feed(&s).await["queued"], 0);
+    let stored: String = sqlx::query_scalar("SELECT data FROM crm_crm_business WHERE id = ?")
+        .bind(&one)
+        .fetch_one(s.pool())
+        .await
+        .unwrap();
+    assert_eq!(format!("'{stored}'"), twice);
+    // A person writes it anew, and says what it says.
+    let whole = json!({"name": "x", "phone": "09120000001", "do_not_contact": true});
+    let input = json!({"id": one, "version": 1, "data": whole});
+    s.run("crm_business.update", input).await.unwrap();
+    assert_eq!(feed(&s).await["held"], Value::Null);
 }
 
 /// Every other way out says the same, and the inbox speaks with no notice

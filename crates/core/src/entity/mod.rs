@@ -25,8 +25,9 @@ use crate::types::phone::{Country, local_mobile, normalize_phone};
 use crate::validate::{normalize_strings, schema_errors};
 use anyhow::anyhow;
 use schemars::JsonSchema;
-use serde::{Serialize, de::DeserializeOwned};
-use serde_json::{Value, json};
+use serde::Serialize;
+use serde::de::{DeserializeOwned, Deserializer, MapAccess, Visitor};
+use serde_json::{Map, Value, json};
 use sqlx::{AssertSqlSafe, SqliteConnection, SqlitePool};
 use std::future::Future;
 use std::pin::Pin;
@@ -1294,8 +1295,6 @@ async fn checked_new(
     Ok((data, lang, base))
 }
 
-/// What an update would store, with the stored data it replaces (`None`:
-/// no such row). The write and its dry run both call this.
 /// What an update does with a stored row nobody can read.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Unreadable {
@@ -1305,6 +1304,7 @@ enum Unreadable {
     Anew,
 }
 
+/// What an update would store, with the stored data it replaces.
 struct Checked {
     /// The stored record; an empty one in place of a row nobody can read.
     before: Option<Value>,
@@ -1315,6 +1315,7 @@ struct Checked {
     phones: (Country, bool),
 }
 
+/// Both the write and its dry run call this.
 async fn checked_update(
     tx: &mut SqliteConnection,
     ctx: &Ctx,
@@ -1332,7 +1333,7 @@ async fn checked_update(
     let stored = stored_text(tx, def, id).await?;
     let record = stored.as_deref().map(as_record);
     let read = record != Some(None);
-    // A row that is no JSON, or no object, has nothing to go by. A person may
+    // A row that is no record ([`as_record`]) has nothing to go by. A person may
     // write it anew, whole and judged like a new one; what names it stays.
     // Nobody else: a program would take "I don't know" for "nothing".
     let by_a_person = ctx.actor.kind == ActorKind::Human && unreadable == Unreadable::Anew;
@@ -1352,9 +1353,30 @@ async fn checked_update(
     })
 }
 
-/// The record in a stored text, if it is one.
+/// The record in a stored text, if it is one: an object that says each thing
+/// once. Of a key said twice SQL reads the first and Rust the last, so what
+/// such a row says nobody can tell.
 fn as_record(text: &str) -> Option<Value> {
-    serde_json::from_str(text).ok().filter(Value::is_object)
+    struct Once;
+    impl<'de> Visitor<'de> for Once {
+        type Value = Map<String, Value>;
+        fn expecting(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+            f.write_str("a record")
+        }
+        fn visit_map<A: MapAccess<'de>>(self, mut fields: A) -> Result<Self::Value, A::Error> {
+            let mut record = Map::new();
+            while let Some((name, value)) = fields.next_entry()? {
+                if record.insert(name, value).is_some() {
+                    return Err(serde::de::Error::custom("a key said twice"));
+                }
+            }
+            Ok(record)
+        }
+    }
+    let mut text = serde_json::Deserializer::from_str(text);
+    let record = text.deserialize_map(Once).ok()?;
+    text.end().ok()?;
+    Some(Value::Object(record))
 }
 
 fn corrupt(why: impl std::fmt::Display) -> CommandError {

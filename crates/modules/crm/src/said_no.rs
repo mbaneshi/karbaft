@@ -111,27 +111,30 @@ macro_rules! suspect_in_sql {
             maybe_twice_in_sql!("business"),
             " OR ",
             maybe_twice_in_sql!("phone"),
+            " OR ",
+            maybe_twice_in_sql!("offers_ok"),
             " ELSE 1 END"
         )
     };
 }
 
 /// Of a suspect: whether there is really no going by it. SQL takes the first
-/// of a key said twice and Rust the last, so neither may be believed: not on
-/// the "no" itself, nor, with a "no", on whose or which number it closes. Of
-/// any other the number is asked again when it is written to.
+/// of a key said twice and Rust the last, so neither may be believed on any of
+/// the four that decide who is written to: the "no", whose and which number it
+/// closes, and the yes to offers. Whatever the row says besides: a sound site
+/// has none.
 macro_rules! no_going_by_in_sql {
     () => {
         concat!(
             "CASE WHEN json_valid(data) THEN json_type(data) <> 'object' OR ",
             twice_in_sql!("do_not_contact"),
-            " OR (",
-            no_in_sql!(),
-            " AND (",
+            " OR ",
             twice_in_sql!("business"),
             " OR ",
             twice_in_sql!("phone"),
-            ")) ELSE 1 END"
+            " OR ",
+            twice_in_sql!("offers_ok"),
+            " ELSE 1 END"
         )
     };
 }

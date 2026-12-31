@@ -4,7 +4,7 @@ By m1, 31 December 2026, on `claude/crm-unreadable-no`, on `claude/batch-9`. F's
 
 **The rule:** one bad row holds nobody else up, except a row whose work it is to say no. There "I don't know" is a "no". A message held back can go later; one that went out can't come back.
 
-**Unreadable** is a stored business or contact whose text is no JSON, or JSON that is no object (`null`, a list, a text, a number), or a record that says the "no" twice, or says "no" and twice whose or which number: SQL takes the first of the two and Rust the last, so neither is believed (G).
+**Unreadable** is a stored business or contact whose text is no JSON, or JSON that is no object (`null`, a list, a text, a number), or a record that says one of four things twice, whatever it says besides: the "no", whose it is, its number, the yes to offers. SQL takes the first of the two and Rust the last, so neither is believed (G, m2).
 An object that lacks things is read: what is missing says nothing.
 
 | | What happens |
@@ -15,6 +15,8 @@ An object that lacks things is read: what is missing says nothing.
 | An odd "no" is a "no" | Only a missing one, `null`, `false` and `0` let a message through. Anything else closes that one business. Consent to offers is the other way round: only `true` |
 
 ## In the kernel
+
+Unreadable to the kernel is a text that is no JSON, no object, or an object that says **any** key twice.
 
 1. **Deleting** a row that is no JSON failed with an internal error. It goes now; its event says nothing of what it held; what names it still guards it.
 2. **Writing over** an unreadable row: a person only, whole, with its version, judged as a new record. A job, an agent, a module's own write (whoever runs its command) and a change of some fields are refused. A record that belongs to a signed-in customer is refused with `record.owner_unknown`: whose it is nobody knows; it can only be deleted. The event is `updated` with no `before`.
@@ -45,9 +47,19 @@ Each because of F's rule. None was removed. **The founder is asked before this j
 - The list of businesses in the dashboard answers with an error while one of them is no JSON, as before. The notice page doesn't need it.
 - The inbox's sentence is Persian in every language, as every sentence a module writes; the page and the refusals are in three.
 
+## Open, and older than this (m2's second look, `claude/crm-no-second-look` 6681fb84f)
+
+No command of ours writes such a row. In the order to take them:
+
+1. **A row SQL can read and Rust can't** (half a letter, a number like `1e999`, lists in lists by the hundred): nobody gets a message, but every round of the job ends with an error and the owner isn't told.
+2. A contact that says "no" with no business, or one that is gone, closes nothing, its own number neither.
+3. A key said twice, once with a letter of its name written as `\u0074`: the look for "twice" goes by the letters. (The kernel sees it: no program writes over it.)
+4. A row stored as bytes holds everybody, rightly, and can't be deleted.
+5. A number of three or four digits before the real one in one field is taken for an area code.
+
 ## Tried
 
-- `crm/tests/unreadable_no.rs`, ten tests; `core/tests/entity.rs` and `hook_three.rs`, one each. vitest 2389 passed.
+- `crm/tests/unreadable_no.rs`, eleven tests; `core/tests/entity.rs` and `hook_three.rs`, one each. vitest 2389 passed.
 - **The whole program in a browser** (`crm-unreadable.py` on `claude/by-use-m1`): a business with nothing linked to it is deleted; a client's own record is written anew, "do not contact" left on: the other client gets the message, this one doesn't.
 - There and back with v0.18.58 on one file (`crm-old-site.py`): 283 checks, all ok (`9e149a2cc060`, `1d842af1f990`).
 - By use against `claude/batch-9`: `crm-generic`, `crm-offers`, `crm-reads` 0 differ; `crm-notices` only the new `held` in an answer, and `unreadable_no` where it said "internal error".

@@ -328,7 +328,9 @@ async fn a_broken_old_row_reaches_the_hook_as_stored() {
 /// program fills still sees every filled field as a change.
 #[tokio::test]
 async fn a_person_writes_over_a_row_nobody_can_read() {
-    for stored in ["{bad secret", "null", "[1]", "\"secret\"", "7"] {
+    // The last says a thing twice, once by another spelling of its name.
+    let twice = r#"{"text":"secret","mark":true,"mar\u006b":false}"#;
+    for stored in ["{bad secret", "null", "[1]", "\"secret\"", "7", twice] {
         let s = site().await;
         let data = json!({"data": {"text": "a"}});
         let made = s.commands.run(&s.owner, "note.create", data).await.unwrap();
