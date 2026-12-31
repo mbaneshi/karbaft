@@ -2,6 +2,19 @@
 
 What the session F (reader of kernel and architecture) answered, newest first. An answer is a reading, not an approval of a merge by the founder. In a block, M = seen in the code or the page, J = judgement; F ran no tests unless it says so.
 
+## 2026-12-31 21:57 UTC · A payment must keep its referrer: our own note on the gateway
+
+About: docs/business/2026-12-10-catalog-zibal-readiness.fa.md
+
+```text
+برای ۵ و k1 · افزوده به a8588f6ca
+
+referrer در پرداخت دیگر «نمی‌دانم» نیست: سندِ خودمان، docs/business/2026-12-10-catalog-zibal-readiness.fa.md سطرِ ۴۴، می‌گوید برای درگاهِ زیبال صفحهٔ
+شروع، referrer و callback باید روی یک دامنه باشند. پس no-referrer روی رفتن به درگاه ممکن است پرداخت را رد کند. خطِ دومِ ۳ شرط است، نه سلیقه: POST ِ
+رونده به درگاه بی سرآیندِ referrer بماند.
+و تصحیح: Leave ِ پرداخت یکی است (Buy در plans.rs)، نه دو تا؛ ولی فروشگاه هم روزی همین راه را می‌رود.
+```
+
 ## 2026-12-31 21:57 UTC · karb-files with exceptions by name; Leave keeps privately for one person
 
 About: claude/files-step-row-plan de5f9846c, 1a6f7e717
