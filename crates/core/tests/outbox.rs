@@ -804,3 +804,15 @@ async fn a_pause_holds_one_channel_only() {
     assert_eq!(row(&p.t.pool, &sms).await.0, "sent");
     assert_eq!(p.asked(), 1);
 }
+
+/// The server's clock goes back an hour in a pause: the pause is not an hour
+/// longer. One that has more than the longest pause left is no pause.
+#[tokio::test]
+async fn a_clock_that_goes_back_does_not_stretch_the_pause() {
+    let p = Paused::with(1).await;
+    p.run().await;
+    p.t.clock.advance(Duration::hours(-1));
+    enqueue(&p.t, "777", "تازه").await;
+    p.mood("works");
+    assert_eq!(p.until_asked().await, 5);
+}

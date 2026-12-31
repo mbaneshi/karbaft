@@ -85,7 +85,10 @@ struct Pauses(Mutex<HashMap<&'static str, (usize, DateTime<Utc>)>>);
 impl Pauses {
     fn holds(&self, channel: &str, now: DateTime<Utc>) -> bool {
         let map = self.0.lock().expect("outbox pauses");
-        map.get(channel).is_some_and(|(_, until)| now < *until)
+        // More than the longest pause left: the clock went back, as in `jobs`.
+        let longest = now + Duration::minutes(PAUSE_MINUTES[PAUSE_MINUTES.len() - 1]);
+        map.get(channel)
+            .is_some_and(|(_, until)| now < *until && *until <= longest)
     }
 
     /// Any clear answer ends it, a refusal too; no connection leaves the count.

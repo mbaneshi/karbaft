@@ -8,7 +8,7 @@ F read the first form of this page and said yes to the rule, with changes (`clau
 
 **What ends it.** Any clear answer of the provider: it took a message, or it refused one (a wrong number, a bad token, the quota). `Unavailable` (no connection, a 5xx) says neither: the count stays, and the queue's own back-off goes on.
 
-**Where it is kept.** In memory, per channel, in the sending job (`SendDue`). Not read from the rows: "send again" turns the same row back to `pending`, which would shorten the pause. Not by moving `next_at`: that is also the lease of a row being sent. A restart forgets the pause, which costs one more message.
+**Where it is kept.** In memory, per channel, in the sending job (`SendDue`). Not read from the rows: "send again" turns the same row back to `pending`, which would shorten the pause. Not by moving `next_at`: that is also the lease of a row being sent. A restart forgets the pause, which costs one more message. A pause with more than 30 minutes left is not believed: the server's clock went back (F2).
 
 **Per channel, not per provider.** Bale and SMS are held apart. Two SMS providers share one pause; per provider only when it is needed.
 
