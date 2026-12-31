@@ -35,7 +35,7 @@ The numbers below are the starting numbers, counted on `dev` `67052936f`: the fi
 | Content plan | the `content` module | 0 | 0 | 0 |
 | Tasks and colleagues' work | the `work` module | 0 | 0 | 0 |
 | Studio | the `studio` module | 619 | 14 | 0 |
-| Keys and MCP | the `mcp` module | 1,112 | 14 | 3 |
+| Keys and MCP | the `mcp` module | 1,132 | 14 | 3 |
 | Search engines | the `seo` module | 397 | 1 | 10 |
 | Control room | the `fleet` module | 2,616 | 21 | 8 |
 | Agent and brief | a consumer of the kernel: the agent loop | 5,146 | 77 | 23 |
@@ -50,7 +50,7 @@ The numbers below are the starting numbers, counted on `dev` `67052936f`: the fi
 | Packs and samples | a tool beside the server | 5,736 | 32 | 35 |
 | Dashboard shell | a shared program | 5,827 | 62 | 9 |
 | Stays: server | the program that starts, listens and hands out | 8,725 | – | – |
-| Stays: kernel | the eleven parts and what they stand on | 24,786 | – | – |
+| Stays: kernel | the eleven parts and what they stand on | 24,812 | – | – |
 | Stays: look, pure | `karb-look`, a library under the kernel | 258 | – | – |
 | Stays: theme, pure | `karb-theme`, a library beside `karb-look`; it went under the kernel, and is not counted as gone | 2,376 | – | – |
 | Stays: markdown, pure | `karb-markdown`, a library beside `karb-look`; it went out of the server, and is not counted as gone | 1,115 | – | – |

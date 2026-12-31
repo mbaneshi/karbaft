@@ -71,6 +71,10 @@ pub struct Ask<'a> {
     pub command: &'a str,
     pub input: &'a Value,
     pub why: Why<'a>,
+    /// The record types the caller is limited to; `None` for no limit.
+    pub types: Option<&'a [String]>,
+    /// Commands offered to the caller beside the record ones.
+    pub also: &'a [&'a str],
     /// Judge the call as if every row that is not published were not there.
     pub published_only: bool,
     /// The caller whose own share of the waiting is limited: `why.key` begins
@@ -80,6 +84,10 @@ pub struct Ask<'a> {
 
 /// Why nothing was filed.
 pub enum Refused {
+    /// The door does not offer this caller the command.
+    NotOffered,
+    /// A caller that sees published records only asked a read for others.
+    OthersAsked,
     /// The caller's share of the waiting is full.
     ShareFull,
     /// The share could not be counted.
@@ -163,8 +171,22 @@ impl AgentDoor<'_> {
     }
 
     /// Files a call: the change is completed from the stored record and goes
-    /// through [`Proposals::submit`].
+    /// through [`Proposals::submit`]. Only a command [`AgentDoor::offered`]
+    /// to `ctx.actor` is filed, and with `published_only` a read is held to
+    /// published rows whether or not the caller saw to it.
     pub async fn submit(&self, ctx: &Ctx, ask: Ask<'_>) -> Result<Submitted, Refused> {
+        let unpublished = !ask.published_only;
+        if !self
+            .offered(&ctx.actor, ask.types, unpublished, ask.also)
+            .iter()
+            .any(|o| o.command == ask.command)
+        {
+            return Err(Refused::NotOffered);
+        }
+        let mut held = ask.input.clone();
+        if ask.published_only && !held_to_published(ask.command, &mut held) {
+            return Err(Refused::OthersAsked);
+        }
         let _filing = match ask.share {
             Some(share) => {
                 let held = FILING.lock().await;
@@ -176,7 +198,7 @@ impl AgentDoor<'_> {
             }
             None => None,
         };
-        self.file(ctx, ask).await.map_err(Refused::Command)
+        self.file(ctx, held, ask).await.map_err(Refused::Command)
     }
 
     /// Where a proposal stands, and the id of what it made once accepted.
@@ -227,7 +249,12 @@ impl AgentDoor<'_> {
         Ok(waiting < PER_SHARE)
     }
 
-    async fn file(&self, ctx: &Ctx, ask: Ask<'_>) -> Result<Submitted, CommandError> {
+    async fn file(
+        &self,
+        ctx: &Ctx,
+        mut input: Value,
+        ask: Ask<'_>,
+    ) -> Result<Submitted, CommandError> {
         let Ask {
             command,
             input: sent,
@@ -235,7 +262,6 @@ impl AgentDoor<'_> {
             published_only,
             ..
         } = ask;
-        let mut input = sent.clone();
         let swaps = if published_only {
             self.hide(command, &mut input).await?
         } else {

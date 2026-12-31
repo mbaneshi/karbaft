@@ -67,6 +67,19 @@ pub struct Grantable {
     pub takes: Value,
 }
 
+/// [`COMMANDS`], by name.
+fn also() -> Vec<&'static str> {
+    COMMANDS.iter().map(|c| c.0).collect()
+}
+
+fn not_granted() -> Answer {
+    Answer::problem(
+        StatusCode::FORBIDDEN,
+        "api.not_granted",
+        "این کلید اجازهٔ این کار را ندارد.",
+    )
+}
+
 /// Every command a key could be given on this site, for a caller who is
 /// `agent`: the agent door's offer, [`COMMANDS`] with it. Without
 /// `unpublished`, a record type with no public rule has no read at all.
@@ -77,8 +90,7 @@ pub fn surface(state: &AppState, agent: &Actor, unpublished: bool) -> BTreeMap<S
     } else {
         Vec::new()
     };
-    let also: Vec<&str> = COMMANDS.iter().map(|c| c.0).collect();
-    door.offered(agent, None, unpublished, &also)
+    door.offered(agent, None, unpublished, &also())
         .into_iter()
         .filter_map(|o| {
             let (_, verb) = o.command.split_once('.')?;
@@ -205,11 +217,7 @@ async fn run(
     let known = grant.is_some();
     let waits = grant.is_some_and(|g| g.waits);
     if !known {
-        let answer = Answer::problem(
-            StatusCode::FORBIDDEN,
-            "api.not_granted",
-            "این کلید اجازهٔ این کار را ندارد.",
-        );
+        let answer = not_granted();
         log(&caller, "unknown", answer.status, from);
         return answer.into_response();
     }
@@ -457,6 +465,8 @@ async fn submit(
         command: name,
         input: &input,
         why,
+        types: None,
+        also: &also(),
         published_only: !caller.unpublished,
         share: waits.then_some(caller.key_id.as_str()),
     };
@@ -487,6 +497,11 @@ async fn submit(
         ),
         Err(Refused::Uncounted(e)) => internal(&e.into()),
         Err(Refused::Command(e)) => refused(e).await,
+        // Both are asked in `run`, so that they answer before anything else.
+        Err(Refused::NotOffered) => not_granted(),
+        Err(Refused::OthersAsked) => {
+            Answer::problem(StatusCode::FORBIDDEN, "api.published_only", PUBLISHED_ONLY)
+        }
     }
 }
 

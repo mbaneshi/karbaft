@@ -322,6 +322,8 @@ async fn call(
         command: &command,
         input: &input,
         why,
+        types,
+        also: &[],
         published_only: !caller.unpublished,
         share: None,
     };
@@ -355,6 +357,9 @@ async fn call(
             })
         }
         Err(Refused::Command(e)) => refused(&e),
+        // Both are asked above, so that they answer before anything else.
+        Err(Refused::NotOffered) => return Err(format!("unknown tool: {name}")),
+        Err(Refused::OthersAsked) => return Err(PUBLISHED_ONLY.to_owned()),
         // Only a filing that names a share meets these.
         Err(Refused::Uncounted(e)) => refused(&CommandError::Other(e.into())),
         Err(Refused::ShareFull) => return Err("too many changes wait".to_owned()),
