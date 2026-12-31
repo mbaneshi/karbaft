@@ -1377,8 +1377,9 @@ impl Storage {
             }
         }
         let old = to_db(now - Duration::hours(UPLOAD_HOURS));
-        // Cut off at these last time: they are open uploads again.
+        // A sweep was cut off at these: they are open uploads again.
         let taken: Vec<String> = sqlx::query_scalar(store::object::TAKEN)
+            .bind(to_db(now - Duration::hours(1)))
             .fetch_all(&self.pool)
             .await?;
         for id in taken {

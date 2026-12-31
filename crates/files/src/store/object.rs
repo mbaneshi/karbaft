@@ -85,9 +85,9 @@ pub const TAKE: &str = "UPDATE storage_object SET state = ?1, deleted_at = ?2,
                     upload_id = COALESCE(upload_id, '')
              WHERE id = ?3 AND state = ?4 AND created_at <= ?5";
 
-/// Uploads the sweep took and was cut off at.
-pub const TAKEN: &str =
-    "SELECT id FROM storage_object WHERE state = 'deleted' AND upload_id IS NOT NULL";
+/// Uploads a sweep took and was cut off at: it doesn't hold one for so long.
+pub const TAKEN: &str = "SELECT id FROM storage_object
+             WHERE state = 'deleted' AND upload_id IS NOT NULL AND deleted_at <= ?";
 
 /// Why here: marks of deleted files that no link names any more; the sweep
 /// says how many. No event: the deletion had one.
