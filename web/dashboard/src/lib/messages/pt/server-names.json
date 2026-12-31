@@ -1,9 +1,16 @@
 {
+	"آخرین استفاده": "Última utilização",
 	"برای": "Para",
 	"برداشتن": "Remover",
 	"بستنِ روز": "Fechar um dia",
 	"روزهای بسته و بازِ پیشِ رو": "Dias fechados e abertos a seguir",
+	"ساخته‌شده": "Criada",
+	"منتشرنشده‌ها را می‌بیند": "Vê o que não está publicado",
+	"نوع‌ها": "Tipos",
 	"همه": "Todos",
+	"کارهای مجاز برنامه": "Chamadas que o programa pode fazer",
+	"کلید تازه": "Nova chave",
+	"کلیدهای من": "As minhas chaves",
 	"یک نفر": "Uma pessoa",
 	"یک منبع": "Um recurso",
 	"ارز": "Moeda",
@@ -1161,7 +1168,6 @@
 	"دموی نمایش‌داده": "Demonstração feita",
 	"رسیده به مرحلهٔ اول": "Chegaram à primeira fase",
 	"رفته به مرحلهٔ دوم": "Passaram à segunda",
-	"روز": "Dia",
 	"فرصت": "Oportunidades",
 	"فرصت با دمو": "Oportunidades com demonstração",
 	"فرصت باز": "Oportunidades abertas",
@@ -1257,6 +1263,5 @@
 	"رو به پایان": "A terminar",
 	"قراردادهای ساختمان": "Contratos do prédio",
 	"واحدهای ساختمان": "Frações do prédio",
-	"پول": "Dinheiro",
-	"دکمهٔ دوم": "Segundo botão"
+	"پول": "Dinheiro"
 }

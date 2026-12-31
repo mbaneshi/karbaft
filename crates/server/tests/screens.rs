@@ -250,6 +250,7 @@ fn every_screen_document_passes_check_view() {
             "daftar-query",
             "daftar-table",
             "guide",
+            "mcp-keys",
             "modules-list",
             "operator-home",
             "outbox",
@@ -624,7 +625,9 @@ async fn the_fields_a_document_names_are_fields_of_its_record_type() {
         0
     };
     let of_rent = if cfg!(feature = "charges") { 16 } else { 0 };
-    assert_eq!(checked, 19 + of_bookings + of_rent);
+    // The access keys' table: eight fields of a key.
+    let of_keys = if cfg!(feature = "mcp") { 8 } else { 0 };
+    assert_eq!(checked, 19 + of_bookings + of_rent + of_keys);
     // Which fields carry a badge is a short, known list: a colour is decided per field.
     assert_eq!(
         badges,

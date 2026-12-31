@@ -1,4 +1,5 @@
 {
+	"آخرین استفاده": "Last used",
 	"برای": "For",
 	"برداشتن": "Remove",
 	"بستنِ روز": "Closing a day",
@@ -6,11 +7,17 @@
 	"دستگاه‌های بازدید": "Visit devices",
 	"رقم": "Figure",
 	"روزهای بسته و بازِ پیشِ رو": "Closed and open days ahead",
+	"ساخته‌شده": "Created",
 	"صفحه‌های پربازدید": "Top pages",
+	"منتشرنشده‌ها را می‌بیند": "Sees unpublished records",
 	"نمودار": "Chart",
+	"نوع‌ها": "Types",
 	"همه": "Everyone",
-	"یک منبع": "One resource",
+	"کارهای مجاز برنامه": "Calls the program may make",
+	"کلید تازه": "New key",
+	"کلیدهای من": "My keys",
 	"یک نفر": "One person",
+	"یک منبع": "One resource",
 	"کد رهگیری مرسوله": "Parcel tracking code",
 	"ارز": "Currency",
 	"جمع": "Total",
@@ -1161,7 +1168,6 @@
 	"دموی نمایش‌داده": "Demo shown",
 	"رسیده به مرحلهٔ اول": "Reached the first stage",
 	"رفته به مرحلهٔ دوم": "Went on to the second",
-	"روز": "Day",
 	"فرصت": "Deals",
 	"فرصت با دمو": "Deals with a demo",
 	"فرصت باز": "Open deals",
@@ -1257,6 +1263,5 @@
 	"رو به پایان": "Ending soon",
 	"قراردادهای ساختمان": "Leases of a building",
 	"واحدهای ساختمان": "Units of a building",
-	"پول": "Money",
-	"دکمهٔ دوم": "Second button"
+	"پول": "Money"
 }
