@@ -8,17 +8,14 @@
 >
 > **One rule in one script for the makers' runs by use?** `scripts/there-and-back` (old program against new) has two targets already. For the rest there is no such script: every session builds with plain cargo in its own folder, and on the founder's Mac one shared target is even meant (that is why `mac-check` touches). So the rule in NOW.md is enough: *two folders to be compared: two targets; and the program is started right after its own build.*
 >
-> ## The repairs of v0.18.60 (#1611, train/fix-1) are WHOLE (16:27 UTC, 19:57 Tehran). To the merge: `15`'s look, the draft mark off, `5`'s now
+> ## The repairs of v0.18.60 (#1611, train/fix-1) are WHOLE (16:27 UTC, 19:57 Tehran). To the merge: `15`'s look and `5`'s now
 >
 > | Train | Pull request | Commit | Tree | Whole? |
 > |---|---|---|---|---|
-> | fix-1, the repairs, without signing in | #1611, a draft for now | 25eb52a94ae7d13361e3a35713d45f69fdbec93c | 4d393f0c | **YES:** 22 of 22, 12,013 tests, no red on the first go, all repeats agree |
+> | fix-1, the repairs, without signing in | #1611 | 25eb52a94ae7d13361e3a35713d45f69fdbec93c | 4d393f0c | **YES:** 22 of 22, 12,013 tests, no red on the first go, all repeats agree |
 > | the repairs, signing in | from `13` | - | - | - |
 >
-> `gate=true`, `dev` 63894ae23 (with #1596, 19:30) inside, the head is locked, `dev` stays where it is until the table says whole. The queue takes a draft when nothing ready is before it, and nothing is. **Nothing to accept. Two things are still open, and neither is the machines':**
->
-> 1. It changes the kernel (`staff::set_active_in`), and its text says "by use, a second session: nobody yet; session 15 gets this head". FD-63 wants that, with the commit and what was found, in the request before the merge.
-> 2. The draft mark comes off (`13` or `5`): `ci-merge` takes no draft.
+> `gate=true`, `dev` 63894ae23 (with #1596, 19:30) inside, the head is locked, `dev` stays where it is until the table says whole. The queue takes a draft when nothing ready is before it, and nothing is. **Nothing to accept. One thing is still open, and it is not the machines':** it changes the kernel (`staff::set_active_in`), and its text says "by use, a second session: nobody yet; session 15 gets this head". FD-63 wants that, with the commit and what was found, in the request before the merge.
 >
 > Then `1`:
 >
