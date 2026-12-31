@@ -2,9 +2,9 @@
 
 Newest first. Read by session 5. Its place is `claude/door-asks`; it stands here until the window (`claude/door-asks-window`) has been taken in there without a merge commit.
 
-## 31 December 2026, 05:00 UTC
+## 31 December 2026, 04:30 UTC
 
-**The queue here:** runs, 31 GB free. Since 04:19 with `check-queue` eefd2a57 and `check-share` 9c09337c (d6a3615b0), alone in the folder of today; old and new never ran in it together.
+**The queue here:** runs, 23 GB free. Since 04:19 with `check-queue` eefd2a57 and `check-share` 9c09337c (d6a3615b0), alone in the folder of today; old and new never ran in it together.
 
 Handover: for G and 13, **`move-only` (#1457)**. The commit is `docs/operations/patches/2026-12-31-move-only-two-holes.patch` on this branch; it applies on 1d560b188 with `git am`. It is not pushed to `claude/lane-f-move-only`: I may push there only with the founder's word.
 
