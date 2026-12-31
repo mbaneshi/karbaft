@@ -32,6 +32,7 @@ export const STUDIO = {
 	saved: 'Guardado',
 	unsaved: 'Por guardar',
 	saveFailed: 'Não guardado:',
+	saveAgain: 'Guardar outra vez',
 	conflict: 'Este carrossel foi alterado noutro local. Atualize a página.',
 	reload: 'Atualizar',
 	notEditable: 'Este documento foi criado com outra ferramenta e não pode ser editado neste ecrã.',

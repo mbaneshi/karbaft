@@ -17,6 +17,8 @@
 	let put_off = false;
 	/** Another person was seen: nothing more is sent from this page, not even as it is left. */
 	let gone = false;
+	/** Under way while a tab that was seen again is asking who is here. */
+	let asking: Promise<boolean> | null = null;
 	/** Where the person was, to take them back there. */
 	let pressed: HTMLElement | null = null;
 
@@ -64,14 +66,16 @@
 	async function signedIn() {
 		if (!(await same())) return;
 		signInAgain.open = false;
-		toasts.show(LOGIN.againDone, 'success');
+		// A screen that saves by itself tries once, and says itself how it went.
+		if (signInAgain.self) await signInAgain.self();
+		else toasts.show(LOGIN.againDone, 'success');
 		setTimeout(back, 50);
 	}
 
 	// Two writes that fail together open one window: it is a single switch.
 	$effect(() => {
 		onSignedOut(() => void open());
-		holdWrites(() => gone || signInAgain.open);
+		holdWrites(() => gone || signInAgain.open || asking || false);
 		// A press on a button, by hand or by keyboard; typing on is not one.
 		const press = (e: Event) => {
 			const button = (e.target as Element).closest?.<HTMLElement>('button');
@@ -80,7 +84,14 @@
 		};
 		// Another person may have signed in in a second tab: no 401 ever says so.
 		const returned = () => {
-			if (document.visibilityState === 'visible' && signInAgain.sub && !signInAgain.open) same().catch(() => {});
+			if (document.visibilityState !== 'visible' || !signInAgain.sub || signInAgain.open || asking) return;
+			// Held writes go once this answers; with no answer they go and are answered for themselves.
+			asking = same()
+				.then(
+					(still) => !still,
+					() => false
+				)
+				.finally(() => (asking = null));
 		};
 		document.addEventListener('click', press, true);
 		document.addEventListener('visibilitychange', returned);
@@ -101,7 +112,7 @@
 </script>
 
 <!-- Escape and the cross are «later» too. -->
-<Dialog bind:open={() => signInAgain.open, (v) => (v ? (signInAgain.open = v) : later())} title={LOGIN.againTitle} description={LOGIN.againText}>
+<Dialog bind:open={() => signInAgain.open, (v) => (v ? (signInAgain.open = v) : later())} title={LOGIN.againTitle} description={signInAgain.self ? LOGIN.againSelf : LOGIN.againText}>
 	<SignInForm idPrefix="again-" onsignedin={signedIn} />
 	{#snippet actions()}
 		<Button variant="quiet" onclick={later}>{LOGIN.later}</Button>

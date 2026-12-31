@@ -15,6 +15,7 @@
 	import { change, exportCarousel, type ExportedFile, loadCarousel, siteColors } from '../data';
 	import { type Composition, editable, MAX_PAGES, newPage, opsFor, type Page, pagesOf, stampOf, withIds, withTracks } from '../logic';
 	import { STUDIO } from '../messages';
+	import { signInAgain } from '$lib/signInAgain.svelte';
 
 	/**
 	 * One carousel: its pages side by side as the server draws them, the
@@ -152,6 +153,11 @@
 	function flush() {
 		if (status === 'unsaved') void save();
 	}
+	// Signed in again over this page: what was not saved is sent once more.
+	$effect(() => {
+		signInAgain.self = () => save();
+		return () => void (signInAgain.self = null);
+	});
 	beforeNavigate(() => {
 		leaving = true;
 		flush();
@@ -245,7 +251,10 @@
 	{:else if !canEdit}
 		<p class="note">{STUDIO.notEditable}</p>
 	{/if}
-	{#if saveError}<p class="note danger" role="alert">{saveError}</p>{/if}
+	{#if saveError}
+		<p class="note danger" role="alert">{saveError}</p>
+		{#if status === 'unsaved'}<Button onclick={() => void save()}>{STUDIO.saveAgain}</Button>{/if}
+	{/if}
 
 	<section aria-labelledby="studio-pages">
 		<div class="bar">

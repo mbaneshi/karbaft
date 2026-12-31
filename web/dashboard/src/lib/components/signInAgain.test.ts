@@ -27,6 +27,8 @@ beforeEach(() => {
 	sessionStorage.clear();
 	signInAgain.open = false;
 	signInAgain.sub = 'u1';
+	signInAgain.self = null;
+	toasts.items.length = 0;
 	vi.stubGlobal('fetch', answer(401));
 });
 
@@ -150,6 +152,42 @@ describe('signing in again over the page', () => {
 		await new Promise((r) => setTimeout(r, 20));
 		expect(window_()).toBeNull();
 		field.remove();
+	});
+
+	it('on a page that saves by itself: says so without a button, and has it try once when the same person is back', async () => {
+		vi.mocked(me).mockResolvedValue({ sub: 'u1', username: 'sara', perms: [] });
+		const self = vi.fn();
+		signInAgain.self = self;
+		show();
+		await write();
+		expect(await screen.findByRole('dialog')).toHaveTextContent(LOGIN.againSelf);
+		expect(screen.getByRole('dialog')).not.toHaveTextContent(LOGIN.againText);
+		await signIn();
+		await waitFor(() => expect(self).toHaveBeenCalledTimes(1));
+		expect(toasts.items.map((t) => t.text)).not.toContain(LOGIN.againDone);
+	});
+
+	it('holds a write pressed while it is still asking who came back', async () => {
+		let answer_!: (v: Awaited<ReturnType<typeof me>>) => void;
+		vi.mocked(me).mockReturnValue(new Promise((r) => (answer_ = r)));
+		vi.stubGlobal('fetch', answer(204));
+		show();
+		await fireEvent(window, new Event('focus'));
+		const sent = write();
+		await new Promise((r) => setTimeout(r, 20));
+		expect(fetch).not.toHaveBeenCalled();
+		answer_({ sub: 'u1', username: 'sara', perms: [] });
+		await sent;
+		expect(fetch).toHaveBeenCalledTimes(1);
+	});
+
+	it('and drops it when another person came back', async () => {
+		vi.stubGlobal('location', { ...window.location, assign: vi.fn() });
+		vi.mocked(me).mockResolvedValue({ sub: 'u2', username: 'reza', perms: [] });
+		show();
+		await fireEvent(window, new Event('focus'));
+		await write();
+		expect(fetch).not.toHaveBeenCalled();
 	});
 
 });

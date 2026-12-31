@@ -22,6 +22,7 @@ export const LOGIN = {
 	username: 'Nome de utilizador',
 	password: 'Palavra-passe',
 	againTitle: 'A sessão terminou: entre novamente',
+	againSelf: 'Depois de entrar, é guardado sozinho; o que escreveu continua no lugar.',
 	againDone: 'Entrou. Carregue outra vez no mesmo botão.',
 	againText: 'Depois de entrar, carregue outra vez no mesmo botão; o que escreveu continua no lugar.',
 	againOther: 'Entrou com outra conta; a página foi aberta de novo.',

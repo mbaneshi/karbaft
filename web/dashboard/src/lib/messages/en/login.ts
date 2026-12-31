@@ -22,6 +22,7 @@ export const LOGIN = {
 	username: 'Username',
 	password: 'Password',
 	againTitle: 'Your session ended: sign in again',
+	againSelf: 'Once you have signed in it is saved by itself; what you wrote is still there.',
 	againDone: 'Signed in. Press the same button again.',
 	againText: 'Once you have signed in, press the same button again; what you wrote is still there.',
 	againOther: 'You signed in with another account, so the page was opened anew.',

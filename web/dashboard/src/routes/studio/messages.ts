@@ -39,6 +39,7 @@ export const STUDIO = bilingual(
 		saved: 'ذخیره شد',
 		unsaved: 'ذخیره‌نشده',
 		saveFailed: 'ذخیره نشد:',
+		saveAgain: 'دوباره ذخیره شود',
 		conflict: 'این کاروسل در جای دیگری عوض شده است. صفحه را تازه کنید.',
 		reload: 'تازه کردن',
 		notEditable: 'این سند با ابزار دیگری ساخته شده و در این صفحه ویرایش نمی‌شود.',

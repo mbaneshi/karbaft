@@ -20,6 +20,7 @@ vi.mock('./data', async (orig) => ({
 import { base } from '$app/paths';
 import { Problem } from '$lib/api';
 import { problemMessage } from '$lib/messages';
+import { signInAgain } from '$lib/signInAgain.svelte';
 import * as data from './data';
 import type { Composition } from './logic';
 import { STUDIO } from './messages';
@@ -111,4 +112,17 @@ describe('a carousel’s page', () => {
 		await fireEvent.click(exportButton());
 		expect((await screen.findByTestId('exported')).textContent).toContain('p1.png');
 	});
+	it('a save that failed has a button beside it, and tries once by itself for whoever asks it to', async () => {
+		vi.mocked(data.change).mockRejectedValueOnce(new Problem({ status: 401, title: '', detail: '' })).mockResolvedValue({ id: 'a', version: 4, pages: 2 });
+		render(Carousel);
+		await titled();
+		await type('تازه');
+		await screen.findByRole('button', { name: STUDIO.saveAgain }, { timeout: 3000 });
+		expect(data.change).toHaveBeenCalledTimes(1);
+		signInAgain.self?.();
+		await vi.waitFor(() => expect(screen.getByTestId('save-status').textContent).toContain(STUDIO.saved));
+		expect(data.change).toHaveBeenCalledTimes(2);
+		expect(screen.queryByRole('button', { name: STUDIO.saveAgain })).toBeNull();
+	});
+
 });

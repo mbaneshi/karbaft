@@ -33,6 +33,7 @@ export const STUDIO = {
 	saved: 'Saved',
 	unsaved: 'Not saved',
 	saveFailed: 'Not saved:',
+	saveAgain: 'Save again',
 	conflict: 'This carousel was changed somewhere else. Refresh the page.',
 	reload: 'Refresh',
 	notEditable: 'This document was made with another tool and cannot be edited on this screen.',
