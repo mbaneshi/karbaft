@@ -707,6 +707,15 @@ const REVIEWED_PUBLIC_PAGES: &[(&str, &str, Option<&str>, bool)] = &[
     // random address; noindex, not stored, no referrer. Its button posts the
     // address and nothing else, and records an interest once.
     ("crm", "/proposal/{token}", Some("crm_offer_reply"), true),
+    // The patient's cancel link: one booking, found only by the hash of its
+    // 256-bit token; no name, no mobile; noindex, not stored. No intake: its
+    // form runs `appointment.cancel_by_link`, reviewed among the commands.
+    (
+        "appointments",
+        "/b/cancel/{token}",
+        None,
+        cfg!(feature = "appointments"),
+    ),
     // The shop's catalogue: published categories and products only.
     ("shop", "/products", None, cfg!(feature = "shop")),
     // One published product; the request form runs `shop_request.intake`.

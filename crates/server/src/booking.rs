@@ -104,12 +104,6 @@ pub fn routes() -> Router<AppState> {
         .route("/b/{slug}/{block_id}/code/{booking}", get(code_page))
         .route("/b/{slug}/{block_id}/done/{booking}", get(done_page))
         .route("/b/{slug}/{block_id}/ticket/{booking}", get(ticket_page))
-        .route(
-            "/b/cancel/{token}",
-            get(cancel_page)
-                .post(cancel_post)
-                .layer(DefaultBodyLimit::max(BODY_LIMIT)),
-        )
         .route_layer(middleware::from_fn(base_scope));
     // The same flow under `/{lang}` for a second language (ADR 0028, slice 4).
     let lang = Router::new()
@@ -126,12 +120,6 @@ pub fn routes() -> Router<AppState> {
         .route(
             "/{lang}/b/{slug}/{block_id}/ticket/{booking}",
             get(ticket_page),
-        )
-        .route(
-            "/{lang}/b/cancel/{token}",
-            get(cancel_page)
-                .post(cancel_post)
-                .layer(DefaultBodyLimit::max(BODY_LIMIT)),
         )
         .route_layer(middleware::from_fn(lang_scope));
     base.merge(lang)
@@ -1320,99 +1308,6 @@ pub async fn done_page(
         },
     )
     .await
-}
-
-/// The patient's cancel link (Task 13). GET only shows the booking; the
-/// cancel itself is the page's POST button. The token is a secret: it is
-/// never logged, the page is not cached or indexed and sends no referrer.
-pub async fn cancel_page(
-    State(state): State<AppState>,
-    Path(p): Path<HashMap<String, String>>,
-    ClientKey(client): ClientKey,
-) -> Response {
-    let token = p["token"].clone();
-    if let Some(res) = lang_gate(&state).await {
-        return res;
-    }
-    run_cancel(&state, &token, &client, false).await
-}
-
-pub async fn cancel_post(
-    State(state): State<AppState>,
-    Path(p): Path<HashMap<String, String>>,
-    ClientKey(client): ClientKey,
-) -> Response {
-    let token = p["token"].clone();
-    if let Some(res) = lang_gate(&state).await {
-        return res;
-    }
-    run_cancel(&state, &token, &client, true).await
-}
-
-async fn invalid_link(state: &AppState) -> Response {
-    notice(
-        state,
-        StatusCode::NOT_FOUND,
-        "booking.link_invalid",
-        w("bk_link_t"),
-        w("bk_link_m"),
-    )
-    .await
-}
-
-async fn run_cancel(state: &AppState, token: &str, client: &str, cancel: bool) -> Response {
-    if !state.modules.is_enabled(MODULE) {
-        return closed(state).await;
-    }
-    if !state.intake_limiter.allow(client, state.clock.now()) {
-        return rate_limited(state).await;
-    }
-    let input = json!({ "token": token, "cancel": cancel });
-    let out = match state
-        .commands
-        .run(&visitor(state), "appointment.cancel_by_link", input)
-        .await
-    {
-        Ok(out) => out,
-        Err(CommandError::EntityNotFound | CommandError::Invalid(_)) => {
-            return invalid_link(state).await;
-        }
-        Err(
-            CommandError::Forbidden { .. }
-            | CommandError::NotFound(_)
-            | CommandError::ModuleDisabled
-            | CommandError::ModuleUnknown,
-        ) => return closed(state).await,
-        Err(e) => return server_error(state, "booking cancel", &e),
-    };
-    let s = |k: &str| out[k].as_str().unwrap_or_default().to_owned();
-    let status = s("status");
-    let mut res = page_ctx(
-        state,
-        StatusCode::OK,
-        "booking/cancel.html",
-        context! {
-            status => status.as_str(),
-            status_label => status_label(&status),
-            just_cancelled => cancel && status == "cancelled",
-            cancellable => out["cancellable"].as_bool().unwrap_or(false),
-            phone => out["phone"].as_str(),
-            service => s("service"),
-            day => s("day_label"),
-            time => s("time"),
-            tracking_code => s("tracking_code"),
-            action => href(format!("{}/b/cancel/{}", lp(), url::form_urlencoded::byte_serialize(token.as_bytes()).collect::<String>())),
-        },
-    )
-    .await;
-    let h = res.headers_mut();
-    h.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
-    h.insert(
-        header::REFERRER_POLICY,
-        HeaderValue::from_static("no-referrer"),
-    );
-    h.insert("x-robots-tag", HeaderValue::from_static("noindex"));
-    res
 }
 
 /// The printable ticket: the clinic, the provider, the service, the Jalali

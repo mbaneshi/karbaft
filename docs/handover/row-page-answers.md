@@ -24,15 +24,31 @@ For the join with MCP: `load` in `module_pages.rs` has to answer `Refuse::Said` 
 - Under a partner's brand it answered a bare 404; now it is the site's not-found page, 404 too.
 - An address for anyone that draws a page is counted as a visit now (`addresses.rs`). `/whats-new` is the only one.
 
-## Next: `runs()`, with the cancel link as its first caller
+## `runs()`, and the cancel link out of the server
 
-`/b/cancel/{token}` needs no block on a page, so it can leave `booking.rs` first (about 105 lines). Read, not built. Four questions decide its form; my proposal comes first in each.
+`/b/cancel/{token}` and its form stand in the `appointments` module (`cancel_page.rs`, two templates). Booking in `LEAVES.md`: 1,672 -> 1,567 lines.
 
-1. **What a send that worked answers.** Proposal: 303 to `then()`, as every other form of a module. Today the cancel page answers its POST with 200 and the page itself. The visitor sees the same page; the answer differs, and a reload no longer asks to send again.
-2. **Who may run it.** Proposal: a page with `runs()` says `Who::Visitor(right)`, and the kernel runs that one command as such a visitor. Today a page is for `Who::Anyone`, which runs nothing.
-3. **The limit.** Today the cancel link counts on the same limit as the site's forms. A limit shared by two rows is refused in part 4 of the list, so it gets its own, of the same size: the two no longer eat into each other.
-4. **Booking switched off.** Today its addresses say "booking is closed" (404, with that text). A module's address that is off says the site's not-found page. Proposal: the page's own answer, as an open order has it (`readable_while_off`), so the words stay.
+**Compared old and new, to the byte:** the booking, an invalid link, the result of a cancel, "too many" and the request at which it comes. The test of a switched-off module is unchanged and green.
 
-After it, done and ticket need to know whether a page holds a given booking block. That reads the page tree, and `core/site` is engine-spec's until the tree has moved.
+**The founder's answer** (31 December): a cancel may lead to the result with a 303 instead of answering with it. The cancel burns the token, so the address no longer opens the booking; what the command gave waits in memory for that page, half an hour at most, and a restart forgets it. After that the link says "not valid", as it did on any later visit before.
 
-**Run after the join:** the server's unit tests, `addresses` 41, `booking_flow`, `forms`, `h0_safety`, `module_pages`, `shop_order_path`, `offer`, `offer_preview_golden`, `public_same_bytes`, `visits_same_numbers`, `seo_head`, `site_public_facts`, `page_snapshots`, `sample_site`, `entitlement`, `boundary_ratchet`, `brand_*`, `whats_new`, `portuguese`, `command_list`, `embed_no_times`, `docker_embeds`; the kernel's `address`, `named_read`, `public_pages`, `site_facts`; `boundary-check`, `boundary-rises`, clippy. The no-store test and the robots-tag test were seen red without their line. **Not run:** the 22 parts, `join-current`.
+**For F to read, built as proposed:**
+1. A page with `runs()` is for `Who::Visitor(right)`, private, without an intake; else the start stops.
+2. The link has a limit of its own, `cancel_links`, 5 in ten minutes as before. It no longer shares one count with the site's forms.
+3. Switched off, the page itself says "booking is closed", by `readable_while_off`.
+4. A send is taken only where the page answers 200. The page is asked first, so an address, a limit or a closed module is judged once.
+5. A look runs the same command without `cancel`, so the address names it in `writes_on_get`. A command of its own for the look would be cleaner; it is a new name.
+
+**Other differences, all small:**
+- A build without booking answers the site's not-found page there, not "booking is closed". Both are 404.
+- Every answer of the address is `no-store` and `noindex` now, refusals too. The referrer goes to this site alone (`same-origin`), where it went nowhere: a private page with a form needs it.
+- A cancel form sent from another site is refused.
+- In a language that was switched off, the address leads to the base language, as other pages do.
+- A site with its own copy of `booking/cancel.html` in its theme shows ours: the template has a new name and its values stand under `data`.
+- The booking tests' own router mounts the modules' addresses now, as the program does.
+
+**Next in Booking:** done and ticket. They need to know whether a page holds a given booking block; the page tree stands in `crates/tree` since train/4.
+
+**Run at the end:** 52 test programs, all green: the server's unit tests, `addresses` 43, `booking_flow` 42, `booking_absent`, `booking_language`, `h0_safety`, `module_pages`, `shop_order_path`, `sample_gate`, `sample_site`, `portuguese`, `offer`, `visits_same_numbers`, `public_same_bytes`, `seo_head`, `entitlement`, `forms`, `role_reads`, `kernel_invariants` and more; all of `karb-module-appointments` and `karb-modules` (the system map); the kernel's `address`, `public_pages`, `module`; `boundary-check`, `boundary-rises`, clippy. **Not run:** the 22 parts, `join-current`.
+
+**Run after the join with train/4:** the server's unit tests, `addresses` 41, `booking_flow`, `forms`, `h0_safety`, `module_pages`, `shop_order_path`, `offer`, `offer_preview_golden`, `public_same_bytes`, `visits_same_numbers`, `seo_head`, `site_public_facts`, `page_snapshots`, `sample_site`, `entitlement`, `boundary_ratchet`, `brand_*`, `whats_new`, `portuguese`, `command_list`, `embed_no_times`, `docker_embeds`; the kernel's `address`, `named_read`, `public_pages`, `site_facts`; `boundary-check`, `boundary-rises`, clippy. The no-store test and the robots-tag test were seen red without their line. **Not run:** the 22 parts, `join-current`.

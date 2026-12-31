@@ -1066,10 +1066,24 @@ mod cancel_link {
         // Looking never cancels.
         assert_eq!(booking_rows(&t).await[0]["status"], "booked");
 
-        let (s, _, html) = post(&t, &path, &[]).await;
-        assert_eq!(s, StatusCode::OK);
-        assert!(main_of(&html).contains("نوبت لغو شد"), "{html}");
+        // The send leads to the result (the founder, 31 December 2026), which
+        // a reload shows again without sending anything.
+        let (s, to, _) = post(&t, &path, &[]).await;
+        assert_eq!(s, StatusCode::SEE_OTHER);
+        let to = to.expect("where the result is");
+        assert!(to.starts_with(&format!("{path}?sent=")), "{to}");
         assert_eq!(booking_rows(&t).await[0]["status"], "cancelled");
+        for _ in 0..2 {
+            let (s, _, html) = get(&t, &to).await;
+            assert_eq!(s, StatusCode::OK);
+            let main = main_of(&html);
+            assert!(main.contains("نوبت لغو شد"), "{html}");
+            assert!(main.contains("ویزیت دندان") && !main.contains("<form"));
+        }
+        // Sent twice, it finds the link used.
+        let (s, _, html) = post(&t, &path, &[]).await;
+        assert_eq!(s, StatusCode::NOT_FOUND);
+        assert!(main_of(&html).contains("این پیوند معتبر نیست"), "{html}");
 
         // The link works once.
         let (s, _, html) = get(&t, &path).await;
