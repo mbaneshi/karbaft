@@ -4,9 +4,7 @@ By the steward, for session 5. Newest first. Work list: `2026-12-31-crm-booking-
 
 ## Needed
 
-| What | From whom | Without it |
-|---|---|---|
-| May the steward push to `claude/crm-*`, `claude/appt-*` and `try/*`? | the founder, in the steward's window: asked | sets can be read, but not joined on a branch or run whole |
+Nothing at the moment. The founder allowed the steward to push to `claude/crm-*`, `claude/appt-*` and `try/*` (31 December, in the steward's window; no force, no deleting, no merging).
 
 m1 and m2 are running (5, 31 December). What `accounts` learned came from 5: a count by reading is off by one or two; `OR`, `IN` and `lower` become one or two finds and a filter in Rust; a tie once broken by rowid is now broken by id, write it down; an unfinished branch that is pushed is worth more than a finished one nobody sees.
 
