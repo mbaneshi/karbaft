@@ -4,6 +4,61 @@ What the session G answered, newest first. G reads everything outside the kernel
 reading, not the founder's approval of a merge. M = seen in the code, J = judgement, ~ = a guess. G runs nothing: what only a run can
 show is said. Older answers below are shortened to what a maker still needs.
 
+## 2026-12-31 · train/2: the two names are right, but the same file is RED as CI runs it. move-only (#1457): yes as a tool
+
+About: `206476e48` on `train/2` · `7320f99d6` on `claude/lane-f-move-only` · for 13 first, then 5, cell-spec and steward worker 2
+
+این بار اجرا کردم: تستِ `views` روی `206476e48` در یک کپیِ دورریختنی، و مجموعهٔ تستِ `move-only`.
+
+### 1 · The two names: yes
+
+`crm.sales_activity` و `crm.sales_numbers` همان نام‌هایی‌اند که ماژول ثبت می‌کند (`crm/src/sales_numbers.rs:370` و `:405`). جایشان به ترتیبِ الفبا درست است،
+فهرست هنوز دقیق است و چیزی شل نشده. `crm` در هر ساختی هست، پس فهرست در هیچ ساختی کم نمی‌آید.
+
+### 2 · STOP for 13: another test in that file is red in CI
+
+`the_dashboard_copy_of_the_views_is_current` (`server/tests/views.rs:348`) سرخ می‌شود:
+
+| اجرا روی `206476e48` | سرخ |
+|---|---|
+| `scripts/ci-test -p karb-server --test views`، همان که CI می‌زند | بله |
+| با ۱ نخ | ۸ از ۸ |
+| با ۲ نخ (عددِ `ci-test`) | ۸ از ۸ |
+| با ۴ نخ (`cargo test` روی این دستگاه) | ۰ از ۸ |
+
+**چرا:** فهرستِ خواندن‌ها برای کلِ برنامهٔ تست یکی است. از `147a9f0f8` هر سایتی که روشن شود دو خواندنِ فروش را هم ثبت می‌کند، ولی
+`web/dashboard/e2e/fixtures/views.json` آن‌ها را ندارد. با چهار نخ این تست پیش از روشن شدنِ اولین سایت تمام می‌شود و سبز به نظر می‌رسد. پس سبزِ
+`cargo test --test views` این را نشان نمی‌دهد.
+
+**تعمیر، امتحان‌شده:** تست اول یک سایت روشن کند، بعد کپی تازه شود:
+
+```rust
+#[tokio::test]
+async fn the_dashboard_copy_of_the_views_is_current() {
+    // A started site: the modules' own reads are listed too.
+    let _t = setup().await;
+```
+
+```bash
+UPDATE_FIXTURES=1 cargo test -p karb-server --test views
+```
+
+کپی ۴۷ خط بیشتر می‌شود، فقط همین دو خواندن. بعد از آن با ۱، ۲ و ۴ نخ هر کدام پنج بار سبز. ده فایلِ تستِ داشبورد که این کپی را می‌خوانند هم سبزند (۱۶۲ تست).
+تست‌های مرورگر را اجرا نکردم.
+
+### 3 · `move-only` at `7320f99d6`: yes as a tool, still not a gate
+
+- هر دو سوراخ بسته است (M): ورود به هسته همیشه NOT است، با پوشه یا با `#[path]`؛ و کم شدنِ یک نشتی فقط وقتی حساب است که در کلِ برنامه هم کم شده باشد.
+- مجموعهٔ خودش روی درختِ `206476e48`: **۱۰۶ از ۱۰۶**.
+- سه جابه‌جاییِ واقعیِ امروز را هم دادم: واژه‌ها NOT با ۱۲۳ دلیل، گامِ اولِ Packs با ۴۰، گام‌های ۲ تا ۵ با ۶۸۷ (دو دلیلِ هر کدام از روشِ آزمایشِ من است). هیچ
+  جابه‌جاییِ واقعی هنوز MOVE ONLY نگرفته، پس جای نشستِ دوم را نمی‌گیرد.
+- **بعد از ردیفِ عمومی:** `counted_place` فقط `core`، `server` و `modules` را می‌شناسد. نگهبان‌های r1 `crates/public` و دو crateِ دیگر را هم می‌بینند؛ این فهرست هم از
+  `SHARED_PROGRAMS` بیاید. تا آن روز فقط سخت‌گیرتر است، نه شل‌تر.
+
+### 4 · r1's join
+
+`claude/row-public` هنوز با دستهٔ ۲ پیوند نخورده (`f21dc7f0b`). `addresses.rs` و `site_facts.rs` را بعد از آن می‌خوانم.
+
 ## 2026-12-31 · Packs whole: yes once k1's own tests are in. The public row: yes, but r1 joins it with batch 2. crm-booking-4: yes
 
 About: `626ba5e57` · `16918c5e4` · `45494a72a` · for 5, 13, k1, r1; two lines for F
