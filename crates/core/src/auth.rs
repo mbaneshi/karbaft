@@ -208,9 +208,7 @@ impl PasswordGate {
         }
     }
 
-    /// `min(2, available cores)` slots, so about 38 MiB at most, waiting up
-    /// to 4 s for one: half as many run at a time, so a burst takes twice as
-    /// long and nobody is refused sooner for it.
+    /// `min(2, available cores)` slots (about 38 MiB), waiting up to 4 s for one.
     pub fn standard() -> PasswordGate {
         let cores = std::thread::available_parallelism().map_or(1, |n| n.get());
         PasswordGate::new(cores.min(2), Duration::from_secs(4))
