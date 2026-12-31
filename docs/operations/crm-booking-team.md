@@ -10,12 +10,37 @@ m1 and m2 are running (5, 31 December). What `accounts` learned came from 5: a c
 
 ## Report
 
+**31 December, 01:16 UTC. First three branches read; nothing is ready to join.**
+
+| Set | Who, head | State |
+|---|---|---|
+| crm-0 | m1, 5b6998378 | good; `table_writers` red (the tests' own write), old and new form share names, no trait from now on |
+| appt-0 | m2, 8e3361a33 | the module side is good; three held numbers RISE from the server: lines that name a module 106 -> 113, row Booking lines 1,696 -> 1,762, doors 25 -> 34. Way out: hand in the `Read`, as redirects does; the no-booking test moves to `crates/server/tests` |
+| crm-2 | worker 1, 6eeb713b8 | begun, tests of today's behaviour first, two of them red |
+
+crm-0 and appt-0 join without a conflict. On that trial tree, kept here only: raw queries 358 -> 348, SQLite-only lines 491 -> 467, `.conn()` 441 -> 434, storage types 283 -> 279.
+
+**`closed`, measured** (optimised build, SQLite in a file, median of 21, m1's form against today's; as many contacts as businesses, 600 letters of notes each; other builds ran on the machine for part of it):
+
+| | 400 businesses | 4,000 businesses |
+|---|---|---|
+| nobody said no | 4.4 -> 1.0 ms | 49.7 -> 8.4 ms |
+| one in fifty said no | 4.9 -> 8.0 ms | 52.7 -> 87.5 ms |
+
+It runs with every message. Faster for a site where nobody has said no, about 1.7 times slower for every other. **Question to F and 5:** move its callers with this price, or leave today's form until a read of chosen columns exists? The steward's advice: leave it; the other sets don't need it. Until there is an answer nobody moves a caller.
+
+**Corrections from F** ([answers](https://github.com/mbaneshi/karbaft/blob/claude/f-answers/docs/answers.md)), for m1, m2 and worker 1:
+
+- No trait. A shared function takes `&mut Records<'_>`. The small doors that exist (`rows::Rows`, `own::Own`) go with the last function that needs the connection.
+- The last set of each module deletes the old forms; until then the module is not "finished".
+- `closed` and appt-3 are measured before they change.
+
 **31 December, 01:00 UTC. crm-0 belongs to m1.** The steward's draft is `crm-booking/crm-0-draft.patch`, one commit on dev `97fed9c54`: take it whole, in parts or not at all. Run: the module's own tests (lib and `crm.rs`) on that commit; the six other test files on the version just before it, green; `clippy`, the server's tests and a whole run: not run.
 
 For m1 and m2, found on the way:
 
 1. **Give a new form its own name.** `debt_guard` counts calls of functions that take a connection by NAME, and leaves out a name that also belongs to a function without one. With a second `fetch_ref` and `closed` beside the old ones the count fell from 387 to 363 although only a few calls had moved: a false good number. With `record`, `record_ref`, `settings_now`, `closed_now` it says 382.
-2. **The small trait without `conn()`.** Naming `SqliteConnection` in it raises "storage types" (283 -> 285), which may only fall. The draft gives `records()` and `zone()`; whoever still needs the connection has a `Read` or a `Tx` in hand and calls `.conn()` there.
+2. **The small trait without `conn()`** (since F's answer: no trait at all). Naming `SqliteConnection` in it raises "storage types" (283 -> 285), which may only fall. The draft gives `records()` and `zone()`; whoever still needs the connection has a `Read` or a `Tx` in hand and calls `.conn()` there.
 3. **The demo link's query stays SQL.** Its unique index is partial (`!= ''`); `Find` writes `IS NOT`, so SQLite reads every deal instead: 0.005 ms against 5.6 ms at 10,000 rows (plain SQLite, whole table in memory). A visitor waits there. The same trap for every index with a `WHERE`. For F, later: an operator for "not empty".
 4. **`closed` gets about three times slower** with `find`: 8 -> 22 ms at 400 businesses and contacts, 80 -> 234 ms at 4,000 (build without optimisation; not measured optimised). It runs before every message. Advice: leave the old form until a read of chosen columns exists.
 5. **A broken stored row:** `find` gives `data: null`. Then ask `find_as::<Value>` for the same row: it gives the same error as today, and a stored `null` stays a `null`.
