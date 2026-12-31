@@ -9,6 +9,7 @@ mod look;
 mod page_head;
 mod robots;
 mod rss;
+pub mod sample;
 mod sitemap;
 mod whats_new;
 mod xml;
