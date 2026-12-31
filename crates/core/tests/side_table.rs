@@ -17,6 +17,8 @@ use std::sync::{Arc, Mutex};
 #[derive(Serialize, Deserialize, JsonSchema)]
 struct Thing {
     phone: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    note: Option<String>,
 }
 
 impl Entity for Thing {
@@ -447,4 +449,102 @@ async fn the_table_a_site_has_must_agree_with_the_declaration() {
             }
         }
     }
+}
+
+fn quiet() -> SideTable {
+    mark().unlogged("a claim: who does the work now")
+}
+
+#[tokio::test]
+async fn an_unlogged_table_commits_without_an_event() {
+    let (_dir, pool, db, _owner) = build(quiet()).await.unwrap();
+    let t = quiet();
+    let mut tx = db.write("rec.claim").await.unwrap();
+    assert!(tx.add_row(&t, "x", &[("at", json!(AT))]).await.unwrap());
+    assert!(!tx.add_row(&t, "x", &[("at", json!(AT))]).await.unwrap());
+    tx.commit().await.unwrap();
+
+    // Taking it back only while nobody finished it: the number says whether.
+    let free = Find::all().eq("thing", "x").empty("by");
+    let mut tx = db.write("rec.claim").await.unwrap();
+    let by = [("by", json!("job:one"))];
+    assert_eq!(tx.set_rows(&t, &free, &by).await.unwrap(), 1);
+    assert_eq!(tx.set_rows(&t, &free, &by).await.unwrap(), 0);
+    assert_eq!(tx.drop_rows(&t, &free).await.unwrap(), 0);
+    tx.commit().await.unwrap();
+
+    let mut tx = db.write("rec.claim").await.unwrap();
+    let mine = Find::all().eq("thing", "x");
+    assert_eq!(tx.drop_rows(&t, &mine).await.unwrap(), 1);
+    tx.commit().await.unwrap();
+    let events: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM event_log WHERE command = ?")
+        .bind("rec.claim")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(events, 0);
+}
+
+#[tokio::test]
+async fn any_other_change_beside_it_still_asks_for_an_event() {
+    let (_dir, pool, db, _owner) = build(quiet()).await.unwrap();
+    sqlx::query("CREATE TABLE rec_loose (n INTEGER)")
+        .execute(&pool)
+        .await
+        .unwrap();
+    let mut tx = db.write("rec.claim").await.unwrap();
+    assert!(
+        tx.add_row(&quiet(), "x", &[("at", json!(AT))])
+            .await
+            .unwrap()
+    );
+    sqlx::query("INSERT INTO rec_loose (n) VALUES (1)")
+        .execute(tx.conn())
+        .await
+        .unwrap();
+    let refused = tx.commit().await.unwrap_err();
+    assert!(format!("{refused:?}").contains("logged no event"));
+    let mut read = db.read().await.unwrap();
+    assert_eq!(read.row(&quiet(), "x").await.unwrap(), None, "all of it");
+}
+
+#[tokio::test]
+async fn what_needs_no_event_is_what_the_module_declared_at_start() {
+    let (_dir, _pool, db, _owner) = build(mark()).await.unwrap();
+    let mut tx = db.write("rec.claim").await.unwrap();
+    assert!(
+        tx.add_row(&quiet(), "x", &[("at", json!(AT))])
+            .await
+            .unwrap()
+    );
+    let refused = tx.commit().await.unwrap_err();
+    assert!(format!("{refused:?}").contains("logged no event"));
+}
+
+#[tokio::test]
+async fn an_unlogged_table_says_why() {
+    let refused = build(mark().unlogged("")).await.err().expect("no start");
+    assert!(format!("{refused:#}").contains("need no event"));
+}
+
+#[tokio::test]
+async fn a_record_without_the_field_or_with_null_is_empty() {
+    let (_dir, _pool, db, owner) = build(mark()).await.unwrap();
+    let mut tx = db.write("rec.fill").await.unwrap();
+    tx.create(&owner, "thing", json!({"phone": "0912"}))
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+    let mut read = db.read().await.unwrap();
+    let mut records = read.records();
+    let none = records
+        .find("thing", &Find::all().empty("phone"))
+        .await
+        .unwrap();
+    assert!(none.is_empty(), "a text is something");
+    let one = records
+        .find("thing", &Find::all().empty("note").eq("phone", "0912"))
+        .await
+        .unwrap();
+    assert_eq!(one.len(), 1);
 }

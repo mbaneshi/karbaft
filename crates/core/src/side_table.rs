@@ -92,6 +92,7 @@ pub struct SideTable {
     columns: Vec<(&'static str, Column, bool)>,
     unique: Vec<&'static [&'static str]>,
     kept: Kept,
+    unlogged: Option<&'static str>,
 }
 
 impl SideTable {
@@ -103,6 +104,7 @@ impl SideTable {
             columns: Vec::new(),
             unique: Vec::new(),
             kept: Kept::With(""),
+            unlogged: None,
         }
     }
 
@@ -146,6 +148,18 @@ impl SideTable {
         self
     }
 
+    /// A write here needs no event: claims, counters, what a poller saw.
+    /// `why` is for whoever reviews the module. It lets a transaction commit
+    /// without an event only when every row it changed is in such tables.
+    pub fn unlogged(mut self, why: &'static str) -> SideTable {
+        self.unlogged = Some(why);
+        self
+    }
+
+    pub(crate) fn name(&self) -> &'static str {
+        self.name
+    }
+
     fn all(&self) -> impl Iterator<Item = (&'static str, Column)> {
         let columns = self.columns.iter().map(|c| (c.0, c.1));
         self.key.iter().copied().chain(columns)
@@ -183,6 +197,11 @@ impl SideTable {
         ensure!(
             !entities.iter().any(|d| d.table == self.name),
             "side table {} is the table of a record",
+            self.name
+        );
+        ensure!(
+            self.unlogged != Some(""),
+            "side table {}: says why its writes need no event",
             self.name
         );
         let held = match self.kept {
@@ -439,6 +458,15 @@ pub(crate) fn names(setup: &[Setup]) -> Vec<&'static str> {
     let table = |s: &Setup| match s {
         Setup::Sql(_) => None,
         Setup::Table(table) => Some(table.name),
+    };
+    setup.iter().filter_map(table).collect()
+}
+
+/// Those of them declared [`SideTable::unlogged`].
+pub(crate) fn unlogged(setup: &[Setup]) -> Vec<&'static str> {
+    let table = |s: &Setup| match s {
+        Setup::Table(table) if table.unlogged.is_some() => Some(table.name),
+        _ => None,
     };
     setup.iter().filter_map(table).collect()
 }

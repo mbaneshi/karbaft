@@ -112,6 +112,7 @@ impl Db {
             command: command.to_owned(),
             baseline,
             events: 0,
+            unlogged: 0,
             emitted: Vec::new(),
         })
     }
@@ -161,7 +162,7 @@ pub(crate) trait Answers: Send + Sync {
 }
 
 /// What is a module's own: its record types and the names of its side tables.
-pub(crate) type Own = (Vec<Arc<EntityDef>>, Vec<&'static str>);
+pub(crate) type Own = (Vec<Arc<EntityDef>>, Vec<&'static str>, Vec<&'static str>);
 
 /// Whose read it is: what is the module's own, and whom it asks as which module
 /// (`None`: nobody, it is begun from a pool or is itself answering).
@@ -264,6 +265,8 @@ pub struct Tx {
     command: String,
     baseline: i64,
     events: usize,
+    /// Rows changed by side calls on tables declared unlogged.
+    unlogged: i64,
     emitted: Vec<(Arc<EntityDef>, String, &'static str)>,
 }
 
@@ -298,13 +301,20 @@ impl Tx {
         find: &Find,
         values: &[(&str, Value)],
     ) -> Result<u64, CommandError> {
-        t.set(&mut self.tx, &self.db.inner.own.1, find, values)
-            .await
+        let done = t
+            .set(&mut self.tx, &self.db.inner.own.1, find, values)
+            .await?;
+        self.count(t, done);
+        Ok(done)
     }
 
     /// Takes away every side row `find` names; how many. Not an event.
     pub async fn drop_rows(&mut self, t: &SideTable, find: &Find) -> Result<u64, CommandError> {
-        t.drop_rows(&mut self.tx, &self.db.inner.own.1, find).await
+        let done = t
+            .drop_rows(&mut self.tx, &self.db.inner.own.1, find)
+            .await?;
+        self.count(t, done);
+        Ok(done)
     }
 
     /// Adds a side row; `false` when one of this key is there. Not an event.
@@ -314,7 +324,11 @@ impl Tx {
         key: &str,
         values: &[(&str, Value)],
     ) -> Result<bool, CommandError> {
-        t.add(&mut self.tx, &self.db.inner.own.1, key, values).await
+        let added = t
+            .add(&mut self.tx, &self.db.inner.own.1, key, values)
+            .await?;
+        self.count(t, added.into());
+        Ok(added)
     }
 
     /// Sets columns of a side row; `false` when there is none. Not an event.
@@ -326,6 +340,14 @@ impl Tx {
     ) -> Result<bool, CommandError> {
         let one = t.keyed(key)?;
         Ok(self.set_rows(t, &one, values).await? == 1)
+    }
+
+    /// Whether the table needs no event is what the module declared at start,
+    /// not what the value given here says.
+    fn count(&mut self, t: &SideTable, rows: u64) {
+        if self.db.inner.own.2.contains(&t.name()) {
+            self.unlogged += i64::try_from(rows).unwrap_or_default();
+        }
     }
 
     /// Logs one event (hash-chained, with this transaction's command and
@@ -435,10 +457,11 @@ impl Tx {
     }
 
     /// Commits. Refused (and rolled back) when rows changed but no event
-    /// was logged in this transaction (K1).
+    /// was logged in this transaction (K1), unless every one of them is in a
+    /// side table declared unlogged.
     pub async fn commit(mut self) -> Result<(), CommandError> {
         let now = total_changes(&mut self.tx).await?;
-        if now > self.baseline && self.events == 0 {
+        if now - self.baseline > self.unlogged && self.events == 0 {
             return Err(CommandError::Other(anyhow!(
                 "{}: the transaction changed rows but logged no event; call Tx::audit (K1)",
                 self.command
