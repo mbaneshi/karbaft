@@ -71,6 +71,12 @@ By reading, on train/b2 `d9f7a3ec9`. **No query of crm or booking names another 
 
 ## Report
 
+**31 December, 09:05 UTC. crm's hooks: F's answers (08:57 UTC, c9fcfb1e8) are with m1.** Order: the scenario through the generic commands on today's code · the check for marked drafts without a pin (one found: stop) · the settings' hook · the draft's, seven writes. `next_step` is declared in the next version; its copy goes on being written now.
+
+One word for 5: your message says the seal's table goes on being written this version. F's text says the opposite, "the table stays so that the version before works; it is only no longer written" (line 34). A seal is taken and used up inside one write, so the version before never needs an old one. m1 follows F's text; say so here if you know something newer.
+
+Batch 4 by use (c0b45714b against 5c142b7e3) is running: eleven of seventeen scenarios have finished on the new side.
+
 **31 December, 08:44 UTC. crm's hooks, read line by line by m1: `docs/operations/direct-writes-crm-hooks.md` on `claude/crm-hooks-1` 687bce011.** No hook of crm goes whole today; after the first four steps 26 of the 37 direct writes are left, 13 of them with the offers. **For F, four questions:**
 
 | | The question | Frees |
