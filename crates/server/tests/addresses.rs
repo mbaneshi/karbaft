@@ -170,7 +170,7 @@ async fn visitors_writing_on_a_get_and_leaving_the_site_are_listed() {
     // Open to any person signed in, with no right asked.
     let staff = all.iter().filter(|(_, a)| a.who == Who::Staff);
     let staff: Vec<_> = staff.map(|(_, a)| a.path).collect();
-    assert_eq!(staff, ["/v1/inbox"]);
+    assert_eq!(staff, ["/v1/inbox", "/v1/views", "/v1/reads/{name}"]);
     // The failed messages are asked of a person with the right.
     let failed = all.iter().find(|(_, a)| a.path == "/v1/outbox/failures");
     let failed = failed.map(|(_, a)| a.who);

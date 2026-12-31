@@ -1,73 +1,22 @@
-//! The dashboard's views (UI primitives stage 6b-1, ADR 0047): their
-//! Definitions and reads, and the public sources a view may repeat, read by
-//! a signed-in person. Descriptions only: no row value is served here
-//! except a public source's items, which any visitor of the site sees.
+//! `/v1/sources/{name}`: the public sources a view may repeat (ADR 0047), read
+//! by a signed-in person: a public source's items, which any visitor of the
+//! site sees. The views themselves and the dashboard reads are `karb-views`.
 
 use crate::{api::auth::CurrentUser, app::AppState, problem::Problem};
 use axum::{
     Json, Router,
     extract::{Path, Query, State},
-    http::{HeaderName, StatusCode, header::CACHE_CONTROL},
+    http::StatusCode,
     routing::get,
 };
 use karb_core::command::FieldErrors;
-use karb_core::policy::Decision;
 use karb_core::site::source::{self, Bind};
-use karb_core::view;
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
 
 pub fn routes() -> Router<AppState> {
-    Router::new()
-        .route("/views", get(list))
-        .route("/reads/{name}", get(screen_read))
-        .route("/sources/{name}", get(items))
-}
-
-/// `{views, reads}`: every view Definition and every dashboard read; a
-/// module's also says how each field of its `parts` is shown.
-async fn list(State(state): State<AppState>, CurrentUser(_): CurrentUser) -> Json<Value> {
-    let mut reads = view::reads_json();
-    for screen in state.modules.screen_reads().screens() {
-        for read in reads.iter_mut().filter(|r| r["name"] == screen.name) {
-            read["parts"] = screen.parts.clone();
-        }
-    }
-    Json(json!({"views": view::views_json(), "reads": reads}))
-}
-
-/// A module's dashboard read (`NamedRead::screen`): signed in, the name, the
-/// module on, the person's right, then the load.
-async fn screen_read(
-    State(state): State<AppState>,
-    CurrentUser(actor): CurrentUser,
-    Path(name): Path<String>,
-    Query(query): Query<BTreeMap<String, String>>,
-) -> Result<([(HeaderName, &'static str); 1], Json<Value>), Problem> {
-    let found = view::read(&name).filter(|d| d.route == crate::views::MODULE_READ);
-    let decl = found.ok_or_else(not_found)?;
-    let owner = name.split('.').next().unwrap_or_default();
-    if !state.modules.is_enabled(owner) && !state.modules.open_to_read(owner) {
-        return Err(Problem::module_disabled());
-    }
-    if let Decision::Deny { .. } = state.policy.check(&actor, decl.permission) {
-        return Err(Problem::forbidden());
-    }
-    if let Some(k) = query.keys().find(|k| !decl.filters.contains(&k.as_str())) {
-        return Err(Problem::invalid_field(
-            k,
-            "bind.where",
-            "a filter of the read",
-        ));
-    }
-    let ctx = crate::module_pages::caller_ctx(&state, actor);
-    let load =
-        state
-            .modules
-            .screen_reads()
-            .load_screen_as(&ctx, &state.read_pool, &name, json!(query));
-    Ok(([(CACHE_CONTROL, "no-store")], Json(load.await?)))
+    Router::new().route("/sources/{name}", get(items))
 }
 
 #[derive(Deserialize)]

@@ -562,4 +562,53 @@ impl Request {
         let house = house.ok_or_else(|| Refuse::Failed("no agent's door here".into()))?;
         Ok(RequestAgent { house, ctx, holder })
     }
+
+    pub(crate) fn house(&self) -> Result<&AgentHouse, Refuse> {
+        let (house, _, _) = self.parts();
+        let house = house.and_then(|h| h.downcast_ref::<AgentHouse>());
+        house.ok_or_else(|| Refuse::Failed("no house here".into()))
+    }
+}
+
+/// The modules' dashboard reads (`NamedRead::screen`), as this person has them.
+impl Request {
+    /// Each read's name and how each field of it is shown.
+    pub fn screens(&self) -> Result<Vec<(&'static str, Value)>, Refuse> {
+        let reads = self.house()?.modules.screen_reads().screens();
+        Ok(reads.into_iter().map(|s| (s.name, s.parts)).collect())
+    }
+
+    /// One read, `wheres` narrowing it. Asked in this order: the name, the
+    /// module on or still open to read, the person's right, then that each
+    /// filter is the read's. `None` for a name with no such read.
+    pub async fn screen(
+        &self,
+        name: &str,
+        wheres: &std::collections::BTreeMap<String, String>,
+    ) -> Result<Option<Value>, Refuse> {
+        let house = self.house()?;
+        let (_, ctx, _) = self.parts();
+        let reads = house.modules.screen_reads();
+        let Some(screen) = reads.screens().into_iter().find(|s| s.name == name) else {
+            return Ok(None);
+        };
+        let owner = screen.owner.as_str();
+        if !house.modules.is_enabled(owner) && !house.modules.open_to_read(owner) {
+            return Err(CommandError::ModuleDisabled.into());
+        }
+        if !house.commands.may(&ctx.actor, screen.right) {
+            let reason = format!("{name} needs {}", screen.right);
+            return Err(CommandError::Forbidden { reason }.into());
+        }
+        let declared = |k: &&String| screen.filters.contains(&k.as_str());
+        if let Some(k) = wheres.keys().find(|k| !declared(k)) {
+            let mut errors = crate::command::FieldErrors::default();
+            let why = "a filter of the read".to_owned();
+            errors.insert(k.clone(), "bind.where".to_owned(), why);
+            return Err(CommandError::Invalid(errors).into());
+        }
+        let narrow = serde_json::json!(wheres);
+        let load = reads.load_screen_as(ctx, &house.pool, name, narrow);
+        Ok(Some(load.await?))
+    }
 }

@@ -196,6 +196,11 @@ pub struct Commands {
 }
 
 impl Commands {
+    /// Whether `actor` holds `right`, as a command asking it would be judged.
+    pub(crate) fn may(&self, actor: &Actor, right: &str) -> bool {
+        matches!(self.policy.check(actor, right), Decision::Allow)
+    }
+
     pub fn new(policy: Arc<dyn Policy>) -> Commands {
         Commands {
             policy,

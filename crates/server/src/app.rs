@@ -1112,6 +1112,7 @@ async fn build_parts(
         Box::new(karb_public::Public),
         Box::new(events),
         Box::new(karb_notices::Notices),
+        Box::new(karb_views::Views),
         part!("colleagues", crate::colleagues::register),
         part!("hooks", crate::hooks::register),
         part!("pay", pay),

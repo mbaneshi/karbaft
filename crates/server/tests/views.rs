@@ -306,6 +306,15 @@ fn v1_routes() -> Vec<(String, String)> {
             }
         }
     }
+    // The addresses `karb-views` declares, each a GET.
+    let views = root.join("../../views/src/addresses.rs");
+    let src = std::fs::read_to_string(&views).unwrap();
+    for chunk in src.split("fn path(&self) -> &'static str {").skip(1) {
+        out.push((
+            "GET".to_owned(),
+            chunk.split('"').nth(1).unwrap().to_owned(),
+        ));
+    }
     out
 }
 
