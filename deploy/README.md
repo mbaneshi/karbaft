@@ -1559,7 +1559,8 @@ Register a host:
   must not take the site out of rotation.
 - `karb status --config <file> [--backup-dir <dir>]` reads the site's
   database read-only and prints the full picture: migrations, heartbeat
-  age, audit chain, outbox (pending, oldest due, failed in 24 h), configured
+  age, audit chain, outbox (pending, oldest due, failed in 24 h), failed
+  run-once jobs by command, a stored country that cannot be read, configured
   providers and, with `--backup-dir`, the newest backup's age. It ends with
   an overall level and exits 0 `healthy`, 1 `degraded` or 2 `critical`. An
   outbox, provider or backup problem is `degraded`; a stale heartbeat, a

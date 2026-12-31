@@ -34,7 +34,7 @@ The numbers below are the starting numbers, counted on `dev` `67052936f`: the fi
 | Tasks and colleagues' work | the `work` module | 246 | 6 | 3 |
 | Studio | the `studio` module | 619 | 17 | 0 |
 | Keys and MCP | the `mcp` module | 1,453 | 16 | 5 |
-| Search engines | the `seo` module | 396 | 0 | 10 |
+| Search engines | the `seo` module | 397 | 1 | 10 |
 | Control room | the `fleet` module | 2,616 | 22 | 8 |
 | Agent and brief | a consumer of the kernel: the agent loop | 7,269 | 106 | 33 |
 | Page builder and look | a shared program | 18,564 | 84 | 235 |
@@ -46,8 +46,8 @@ The numbers below are the starting numbers, counted on `dev` `67052936f`: the fi
 | Notices and inbox | a shared program | 678 | 13 | 21 |
 | Wallet's shop front | a shared program | 256 | 21 | 5 |
 | Packs and samples | a tool beside the server | 5,741 | 35 | 39 |
-| Dashboard shell | a shared program | 5,760 | 63 | 17 |
-| Stays: server | the program that starts, listens and hands out | 8,406 | – | – |
+| Dashboard shell | a shared program | 5,772 | 63 | 17 |
+| Stays: server | the program that starts, listens and hands out | 8,468 | – | – |
 | Stays: kernel | the eleven parts and what they stand on | 22,922 | – | – |
 | Stays: look, pure | `karb-look`, a library under the kernel | 258 | – | – |
 
