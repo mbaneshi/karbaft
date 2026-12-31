@@ -92,3 +92,37 @@ async fn a_no_closes_the_business_and_a_broken_row_is_an_error() {
     let input = json!({"kind": "service"});
     assert!(s.run("crm.notice.clients", input).await.is_err());
 }
+
+/// What the dashboard stands on after an answer that never came
+/// (`routes/crm/notice/+page.svelte`): a key it knows adds nobody and says so for
+/// no one, another text is an error on `key`, and the stored list names each
+/// client by its id, for two of them may have one name.
+#[tokio::test]
+async fn a_known_key_adds_nobody_and_the_list_says_who_is_in_it() {
+    let s = Site::new(vec![Box::new(Crm)]).await;
+    let mut ids = vec![];
+    for name in ["twin", "twin", "other"] {
+        let id = business(&s, name, "active").await;
+        contact(&s, &id, json!({"bale_id": format!("7{}", ids.len())})).await;
+        ids.push(id);
+    }
+    let send = async |body: &str, to: &[String]| {
+        let input = json!({"key": "k1", "kind": "service", "body": body, "businesses": to,
+                           "confirmed": to.len()});
+        s.run("crm.notice.send", input).await
+    };
+    assert_eq!(send("hello", &ids[..1]).await.unwrap()["accepted"], 1);
+    assert_eq!(send("hello", &ids).await.unwrap()["accepted"], 1);
+    match send("another", &ids[..1]).await.unwrap_err() {
+        karb_core::sdk::CommandError::Invalid(e) => {
+            assert_eq!(e.codes.keys().collect::<Vec<_>>(), ["key"]);
+        }
+        e => panic!("{e:?}"),
+    }
+    let out = s.run("crm.notice.result", json!({"key": "k1"})).await;
+    let out = out.unwrap();
+    let rows = out["messages"].as_array().unwrap();
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0]["business"], ids[0].as_str());
+    assert_eq!(rows[0]["name"], "twin");
+}
