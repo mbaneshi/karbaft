@@ -359,7 +359,7 @@ echo "got the lock" && sleep "${HOLD:-0}"
 cp "$lock/../e2e.owner" "$HOME/owner.seen" 2>/dev/null
 [ -n "${LEAVE:-}" ] || rmdir "$lock"
 M
-sed -n '/^holds() {$/,/^}$/p' "$here/mac-check" >>"$t/sh/scripts/mac-check"
+sed -n '/^holds() {$/,/^}$/p; /^free_e2e() {$/,/^}$/p' "$here/mac-check" >>"$t/sh/scripts/mac-check"
 git -C "$t/sh" add scripts && git -C "$t/sh" -c user.name=t -c user.email=t@t commit -qm "a mac-check"
 owner=$t/home/.local/share/karbaft-ops/e2e.owner
 browser() { HOME=$t/home PATH=$t/pw:$t/tools:$PATH LOCK_SECONDS=1 MAC_CHECK_PUBLISH=${PUB:-a} bash "$t/sh/scripts/check-share" browser-dashboard "$new" "$tree" "$t/work-${1:-sp2}" 2>&1 || true; }

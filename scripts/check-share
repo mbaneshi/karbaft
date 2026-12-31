@@ -163,9 +163,9 @@ free_lock() {
 	if p=$(cat "$e2e/pid" 2>/dev/null) && [ -n "$p" ]; then
 		! ps -o args= -p "$p" 2>/dev/null | grep -F mac-check >/dev/null || return 0
 		left_boxes
-		[ "$(cat "$e2e/pid" 2>/dev/null)" = "$p" ] || return 0
-		rm -f "$e2e/pid"
-		if rmdir "$e2e"; then echo "$(date -u +%H:%M:%S) the browser lock of mac-check $p, which is gone, is taken over"; fi
+		# One at a time, as in mac-check's own free_e2e.
+		eval "$(sed -n '/^free_e2e() {$/,/^}$/p' "$here/mac-check")"
+		if free_e2e "$p"; then echo "$(date -u +%H:%M:%S) the browser lock of mac-check $p, which is gone, is taken over"; fi
 		return 0
 	fi
 	if [ "$(sed -n 3p "$owner" 2>/dev/null)" = "$id" ]; then
