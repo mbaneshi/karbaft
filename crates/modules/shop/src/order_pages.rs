@@ -902,7 +902,8 @@ fn order_page(read: &mut Read, input: PageInput) -> PageFuture<'_> {
 
 #[cfg(test)]
 mod form_key_tests {
-    use super::{PageInput, Read, checkout_page, form_key, is_token};
+    use super::{PageInput, Read, checkout_page, form_key, is_token, order_page};
+    use karb_core::sdk::json;
     use karb_core::sdk::testkit::TestSite;
 
     #[test]
@@ -925,5 +926,51 @@ mod form_key_tests {
         }
         assert!(keys.iter().all(|k| is_token(k)), "{keys:?}");
         assert_ne!(keys[0], keys[1]);
+    }
+
+    #[tokio::test]
+    async fn the_order_page_shows_the_tracking_code_the_order_holds() {
+        let s = TestSite::new(vec![Box::new(crate::Shop)]).await;
+        let category = json!({"name": "c", "slug": "c", "position": 1, "attributes": [],
+            "published": true});
+        let category = s.create("shop_category", category).await.unwrap();
+        let product = json!({"name": "x", "slug": "x", "code": "x", "category": category,
+            "price_rial": 1_000,
+            "in_stock": true, "photos": [], "description": "", "attributes": [],
+            "published": true});
+        s.create("shop_product", product).await.unwrap();
+        let courier = json!({"name": "c", "price_rial": 0, "position": 1, "active": true});
+        let courier = s.create("shop_delivery_method", courier).await.unwrap();
+        let settings = json!({"key": "site", "on_delivery": true, "card": false,
+            "card_number": "", "card_holder": "", "after_note": ""});
+        s.create("shop_settings", settings).await.unwrap();
+        let token = "ab".repeat(24);
+        let data = json!({"items": "x:1", "delivery": courier, "payment_method": "on_delivery",
+            "name": "n", "mobile": "09121234567", "province": "فارس", "city": "c",
+            "address": "a", "postal_code": "", "note": "", "agree": "1",
+            "token": token, "key": token, "quoted": format!("{courier}=1000")});
+        let visitor = s.visitor();
+        let out = s
+            .run_as(&visitor, "shop_order.intake", json!({ "data": data }))
+            .await
+            .unwrap();
+        let id = out["id"].as_str().unwrap();
+        let shown = async || {
+            let mut read = Read::begin(s.pool()).await.unwrap();
+            let mut input = PageInput::default();
+            input.params.insert("token".into(), token.clone());
+            order_page(&mut read, input).await.unwrap()["tracking_code"].clone()
+        };
+        assert_eq!(shown().await, "");
+        for (state, seen, code) in [
+            ("confirmed", "new", ""),
+            ("packed", "confirmed", ""),
+            ("sent", "packed", "21130-4455"),
+        ] {
+            let input = json!({"id": id, "state": state, "tracking_code": code,
+                "seen_state": seen, "seen_payment": "unpaid"});
+            s.run("shop_order.set_state", input).await.unwrap();
+        }
+        assert_eq!(shown().await, "21130-4455");
     }
 }
