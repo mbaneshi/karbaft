@@ -325,3 +325,7 @@ open over the page. Chromium only.
 Seen beside it: a repeated `alias.create`, `booking.create` and `booking_settings.create` answer with a database error, as `work_task.create` did.
 
 **B5 and D2, later (steward worker 3).** B5 is now be2404e3f (#1598): one password gate a site (there were two, so the limit was still four), and `users.add` says busy. Sign-in and staff grew 3 lines. D2: claude/approved-run-leaves-event 7ae21aea5, a test only. It holds on dev, so its red was planted (`appointment.hours.get` not calling itself a read). Not run for either: the whole check.
+
+**The newer-program notice (steward worker 3, #1614): two questions of 5.**
+- Where the page hears: `x-karb-program` on every `/v1` answer of the calls it already makes (`request()` in the dashboard), errors included. No new request; so a page that sits idle hears nothing until it asks something.
+- While the programs change places (read in the scripts and app.rs, not run): a stopped program answers nothing, and a closed site answers without the mark, so `upgrade-release` shows nothing early. karbaft.ir is upgraded by `karb-ctl upgrade`, which has no closed step: if the new program answers and is then rolled back, the sentence appears for nothing and stays until the button. After a successful upgrade it is true.
