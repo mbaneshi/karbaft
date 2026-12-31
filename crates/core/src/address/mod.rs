@@ -2,33 +2,20 @@ use crate::command::{CommandError, Commands};
 use crate::ctx::Ctx;
 use crate::entity::EntityDef;
 use crate::module_db::Read;
-use crate::public_page::{PageError, PageInput, PublicPage};
+use crate::public_page::PublicPage;
 use async_trait::async_trait;
 use serde_json::Value;
 use sqlx::SqlitePool;
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
-/// Who may call an address; the kernel checks it before the module's code runs.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Who {
-    /// Someone signed in who holds any one of these rights.
-    Person(&'static [&'static str]),
-    /// Anyone, as a visitor holding this right.
-    Visitor(&'static str),
-    /// Anyone, with no right at all: it runs no command, it only reads.
-    Anyone,
-}
-
-impl Who {
-    pub(crate) fn names_a_right(&self) -> bool {
-        match self {
-            Who::Person(rights) => !rights.is_empty() && !rights.contains(&""),
-            Who::Visitor(right) => !right.is_empty(),
-            Who::Anyone => true,
-        }
-    }
-}
+mod answer;
+mod page;
+mod takes;
+mod who;
+pub use answer::{Answer, Refuse};
+pub use takes::{Method, Takes};
+pub use who::Who;
 
 /// One address a module answers: its path, who may call it, and what it does.
 #[async_trait]
@@ -36,6 +23,12 @@ pub trait Address: Send + Sync + 'static {
     /// As the router takes it; under `/v1/` a refusal is JSON.
     fn path(&self) -> &'static str;
     fn who(&self) -> Who;
+    fn method(&self) -> Method {
+        Method::Get
+    }
+    fn takes(&self) -> Takes {
+        Takes::Nothing
+    }
     /// Never stored, indexed or named to another site, refusals too.
     fn private(&self) -> bool {
         false
@@ -61,6 +54,8 @@ pub trait Address: Send + Sync + 'static {
 pub struct Declared {
     pub path: &'static str,
     pub who: Who,
+    pub method: Method,
+    pub takes: Takes,
     pub private: bool,
     pub leaves_site: bool,
     pub page: Option<PublicPage>,
@@ -75,6 +70,8 @@ impl Declared {
         Declared {
             path: address.path(),
             who: address.who(),
+            method: address.method(),
+            takes: address.takes(),
             private: address.private(),
             leaves_site: address.leaves_site(),
             page: address.page().copied(),
@@ -135,7 +132,9 @@ pub struct Request {
     writes: Option<&'static [&'static str]>,
     reads: SqlitePool,
     own: Vec<Arc<EntityDef>>,
-    /// This site's forms note nothing (a public sample).
+    /// This site's forms note nothing (a public sample). Not filled for a
+    /// public page: its view writes nothing and its send is closed on its
+    /// own path.
     pub forms_closed: bool,
 }
 
@@ -175,69 +174,6 @@ impl Request {
             return Err(CommandError::Forbidden { reason });
         }
         self.commands.run(&self.ctx, name, input).await
-    }
-}
-
-/// A module's public page is an address for anyone.
-#[async_trait]
-impl Address for PublicPage {
-    fn path(&self) -> &'static str {
-        self.path
-    }
-    fn who(&self) -> Who {
-        Who::Anyone
-    }
-    fn page(&self) -> Option<&PublicPage> {
-        Some(self)
-    }
-    async fn answer(&self, req: Request) -> Result<Answer, Refuse> {
-        let mut read = req.read().await?;
-        let input = PageInput {
-            params: req.params,
-            query: req.query,
-        };
-        let data = (self.load)(&mut read, input).await.map_err(|e| match e {
-            PageError::NotFound => Refuse::NotFound,
-            PageError::Failed(e) => Refuse::Failed(e.to_string()),
-        })?;
-        Ok(Answer::Published {
-            template: self.template,
-            data,
-        })
-    }
-}
-
-/// What the module gives back; the kernel draws the page and sets the headers.
-#[derive(Debug)]
-pub enum Answer {
-    /// A template of the module in the site's frame; `path` is what the
-    /// template is told the page's address is.
-    Page {
-        template: &'static str,
-        data: Value,
-        path: &'static str,
-    },
-    /// The data of a [`Address::page`], drawn with what a visitor's page holds.
-    Published { template: &'static str, data: Value },
-    /// To another site; only from an address that `leaves_site`.
-    Leave(String),
-}
-
-/// Why there is no answer; the kernel turns it into the same page or error
-/// everywhere.
-#[derive(Debug)]
-pub enum Refuse {
-    /// The site's "not found" page.
-    NotFound,
-    /// A command's refusal, answered as the area answers it.
-    Command(CommandError),
-    /// Something broke; the text is logged, never shown.
-    Failed(String),
-}
-
-impl From<CommandError> for Refuse {
-    fn from(e: CommandError) -> Refuse {
-        Refuse::Command(e)
     }
 }
 

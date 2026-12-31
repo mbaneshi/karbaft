@@ -6,14 +6,14 @@ use crate::app::AppState;
 use crate::problem::Problem;
 use crate::public::{base_ctx, not_found, server_error};
 use axum::{
-    Router,
+    Json, Router,
     extract::{FromRequestParts, RawPathParams, State},
     http::{HeaderValue, Method, StatusCode, header, request::Parts},
     middleware::{from_fn, map_response},
     response::{Html, IntoResponse, Response},
     routing::get,
 };
-use karb_core::address::{Answer, Declared, Refuse, Who};
+use karb_core::address::{Answer, Declared, Refuse, Takes, Who};
 use karb_core::{auth::Actor, command::CommandError, policy::Decision};
 use minijinja::{Value, context};
 use std::borrow::Cow;
@@ -32,6 +32,12 @@ pub fn mount(state: &AppState, mut app: Router<AppState>) -> anyhow::Result<Rout
         }
         let taken = format!("module {module}: the address {route} is taken by another route");
         let refused = |_| anyhow::anyhow!(taken.clone());
+        let plain =
+            address.takes == Takes::Nothing && address.method == karb_core::address::Method::Get;
+        anyhow::ensure!(
+            plain,
+            "module {module}: {route} takes data, which is not built yet"
+        );
         if let Some(page) = address.page {
             let routes = crate::module_pages::routes(&module, &address, page);
             let merged = catch_unwind(AssertUnwindSafe(move || app.merge(routes)));
@@ -137,9 +143,33 @@ async fn serve(state: AppState, module: &str, at: &Declared, parts: &mut Parts) 
             }
             _ => server_error(&state, what, &"may not redirect there"),
         },
+        // A person's data is never kept by anyone on the way.
+        Ok(Answer::Data { status, body }) => match StatusCode::from_u16(status) {
+            Ok(code) if code.is_success() => {
+                let mut res = (code, Json(body)).into_response();
+                if matches!(at.who, Who::Person(_)) {
+                    let none = HeaderValue::from_static("no-store");
+                    res.headers_mut().insert(header::CACHE_CONTROL, none);
+                }
+                res
+            }
+            _ => server_error(&state, what, &"an error is a Refuse, not data"),
+        },
+        Err(Refuse::Full(wait)) => {
+            let seconds = wait.as_secs() + u64::from(wait.subsec_nanos() > 0);
+            let after = [(header::RETRY_AFTER, seconds.max(1).to_string())];
+            (after, Problem::rate_limited()).into_response()
+        }
+        Err(Refuse::NotFound) if is_api(what) => {
+            let none = "there is nothing here";
+            Problem::new(StatusCode::NOT_FOUND, "not_found", none).into_response()
+        }
         Err(Refuse::NotFound) => not_found(&state).await,
         Err(Refuse::Command(e)) if is_api(what) => Problem::from(e).into_response(),
         Err(Refuse::Command(e)) => server_error(&state, what, &format!("{e:?}")),
+        Err(Refuse::Failed(e)) if is_api(what) => {
+            Problem::internal(&anyhow::anyhow!("{what}: {e}")).into_response()
+        }
         Err(Refuse::Failed(e)) => server_error(&state, what, &e),
     }
 }
