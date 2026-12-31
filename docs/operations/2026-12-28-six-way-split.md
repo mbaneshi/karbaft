@@ -12,9 +12,11 @@
 >
 > | Train | Pull request | Commit | Tree | Whole? |
 > |---|---|---|---|---|
-> | screens-3 | #1585 | 3b1797e17da771f6543dd60fa542084b871a8fb7 | b97f28fe | **YES:** 22 of 22, no red, all repeats agree, nothing to accept, WOULD MERGE onto f806346b5; waits for batch 5 and for the founder's yes on six changed pictures (asked, no answer in my chat yet) |
+> | screens-3 | #1585 | 3b1797e17da771f6543dd60fa542084b871a8fb7 | b97f28fe | **YES:** 22 of 22, no red, all repeats agree, nothing to accept, WOULD MERGE onto f806346b5; waits for #1588 only. The founder's yes to the pictures with the new search sentence, given in `5`'s window at 16:13 Tehran, as `5` reports |
 > | 5 | #1586 | feebce554f14e9a7d65841567f4de2b09b6847ed (replaces 6e65f62d9: two pieces beside a payment go alone) | 47fa333d | **YES, 12:37 UTC:** 22 of 22, no red, all repeats agree |
 > | charges, money, alone | #1588 | 6f767d845d8a9d89c971c8c1e2442026a1d193f9 | bc68bd97 | begins 12:31 UTC |
+>
+> **`5`, one number: you write TWELVE pictures, the three heads together change SIX and add none** (faq-empty-360, posts-360, fleet-demos-list-360, light and dark). If the founder saw twelve, six of them belong to a later head; please say which, so that nobody takes this yes for more than it was.
 >
 > All `gate=true`, `dev` f806346b5 inside; all heads are locked. **`13`: three is the founder's limit; the keys' doors after the merge.** Batch 5: no picture; the brand's exception for `packs` is gone, as promised; no fewer tests to be expected.
 >
