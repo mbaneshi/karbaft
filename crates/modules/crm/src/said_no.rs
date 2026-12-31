@@ -139,6 +139,56 @@ macro_rules! no_going_by_in_sql {
     };
 }
 
+/// Of a contact `t` nobody can read: whether its "no" is safe without it. The
+/// row can't say, but the log can: it holds the business and the "no" of each
+/// write, and is never shortened. So its last word has to name a business, and
+/// either that business says "no" itself, where [`keep`] wrote it, or the
+/// contact had said none. Without a line in the log, without a business, or
+/// with a "no" the business doesn't hold (lifted, or the business is gone),
+/// it isn't safe.
+macro_rules! no_is_safe_in_sql {
+    () => {
+        concat!(
+            "EXISTS (SELECT 1 FROM event_log e
+                JOIN crm_crm_business b
+                  ON b.id = CASE WHEN json_valid(e.after)
+                                 THEN json_extract(e.after, '$.business') END
+              WHERE e.seq = (SELECT MAX(l.seq) FROM event_log l
+                             WHERE l.entity_type = 'crm_contact' AND l.entity_id = t.id
+                               AND l.after IS NOT NULL)
+                AND (COALESCE(json_extract(e.after, '$.do_not_contact'), 0) = 0
+                     OR EXISTS (SELECT 1 FROM crm_crm_business
+                                WHERE id = b.id AND CASE WHEN ",
+            no_going_by_in_sql!(),
+            " THEN 0 ELSE ",
+            no_in_sql!(),
+            " END)))"
+        )
+    };
+}
+/// A contact is kept while anything about its business moves: erased when
+/// the contact, every opportunity of its business and every activity on
+/// those opportunities have been unchanged since the cutoff (lost or idle
+/// for 24 months). Row alias `t`, `?1` = the cutoff; the sweep ANDs it
+/// with `t.created_at < ?1`.
+///
+/// A contact nobody can read has no business to ask about. It
+/// goes by its age alone, and only when its "no" is safe without it; else it
+/// stays, and holds every message, until a person has decided.
+pub const CONTACT_RETENTION_WHERE: &str = concat!(
+    "t.updated_at < ?1 AND CASE WHEN ",
+    no_going_by_in_sql!(),
+    " THEN ",
+    no_is_safe_in_sql!(),
+    " ELSE NOT EXISTS (SELECT 1 FROM crm_crm_opportunity o
+      WHERE json_extract(o.data, '$.business') = json_extract(t.data, '$.business')
+        AND o.updated_at >= ?1)
+  AND NOT EXISTS (SELECT 1 FROM crm_crm_activity a
+      JOIN crm_crm_opportunity o ON +o.id = json_extract(a.data, '$.opportunity')
+      WHERE json_extract(o.data, '$.business') = json_extract(t.data, '$.business')
+        AND a.updated_at >= ?1) END"
+);
+
 /// The indexes of [`suspect_in_sql`]: empty on a sound site.
 ///
 /// **When the condition changes, the name changes with it** (`..._suspect_2`)

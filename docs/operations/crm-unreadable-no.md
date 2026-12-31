@@ -64,3 +64,14 @@ No command of ours writes such a row. In the order to take them:
 - **The whole program in a browser** (`crm-unreadable.py` on `claude/by-use-m1`): a business with nothing linked to it is deleted; a client's own record is written anew, "do not contact" left on: the other client gets the message, this one doesn't.
 - There and back with v0.18.58 on one file (`crm-old-site.py`): 283 checks, all ok (`9e149a2cc060`, `1d842af1f990`).
 - By use against `claude/batch-9`: `crm-generic`, `crm-offers`, `crm-reads` 0 differ; `crm-notices` only the new `held` in an answer, and `unreadable_no` where it said "internal error".
+
+## After 24 months (m2, `claude/contact-retention-unreadable`)
+
+A contact goes 24 months after anything about its business moved. One nobody can read has no business to ask about; until now it went by its age, and with it, unasked, the hold. The founder said yes to that on 31 December (22:39 and 22:46 in Tehran, passed on by F and 5), because the "no" is written on the business in the same moment. So the yes covers only contacts of which that is true:
+
+1. **Is it written in the same moment?** By every write of a contact since v0.18.26, creation and change alike. The older versions with a "no" (v0.18.11 to 25) wrote it on the contact alone; the first start of a newer one carried those over, once, where the contact could be read and its business was there. Not covered: a business that was lifted by a person since, or is gone.
+2. **Can the program tell, for a row it can't read?** Yes. The log holds the business and the "no" of each write of a contact, since the "no" exists, and is never shortened.
+
+So an unreadable contact goes at 24 months only when the log's last word names a business that stands, and either that business says "no" itself or the contact had said none. Every other stays, and holds the messages, until a person has decided: no line in the log, no business, a "no" the business doesn't hold, a business that can't be read either. **This deletes less than before, never more.** What goes with it is its own number, as with a sound contact.
+
+Sound contacts: old rule and new on 5,000 and 20,000 made-up ones, with deals, activities and the log: the same 2,179 and 8,572, in 5 and 10 ms, 23 and 42 ms. Eight histories, three kinds of broken row, old and young, in `server/tests/crm_contact_retention.rs`; seven planted faults, each red. It goes out only with a release the founder has said yes to.
