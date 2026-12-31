@@ -101,5 +101,8 @@
     "crates/core/src/eventlog.rs": 1,
     "crates/core/src/module_db.rs": 1
   },
-  "L7": {}
+  "L7": {},
+  "L8": {
+    "crates/server/src/app.rs AppState": 43
+  }
 }

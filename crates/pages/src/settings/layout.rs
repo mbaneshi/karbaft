@@ -2,7 +2,7 @@
 //! stage 5b-2, ADR 0038). It decides what the editor and `page.change` offer
 //! (new containers), never what renders; switching it off hides nothing.
 
-use super::SettingsGroup;
+use karb_core::sdk::SettingsGroup;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 

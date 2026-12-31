@@ -1147,3 +1147,78 @@ async fn every_table_of_a_fresh_site_has_its_line() {
         );
     }
 }
+
+/// Columns named like a key that the query box may read, and why.
+const READABLE: &[(&str, &str, &str)] = &[
+    ("document_version", "hash", "of a document's bytes"),
+    (
+        "engine_approval",
+        "content_hash",
+        "of what is to be approved",
+    ),
+    ("engine_config_version", "hash", "of a configuration"),
+    ("engine_run", "config_hash", "of a run's configuration"),
+    ("engine_step", "input_hash", "of a step's input"),
+    ("event_log", "hash", "the chain's link over the event"),
+    ("event_log", "prev_hash", "the link before it"),
+    (
+        "event_log",
+        "before",
+        "the fields a record declares non-personal",
+    ),
+    (
+        "event_log",
+        "after",
+        "the fields a record declares non-personal",
+    ),
+    ("engine_run", "code_version", "the build that ran"),
+    ("licenses_license", "code", "a licence type's public number"),
+    ("outbox", "provider_code", "the sending service's answer"),
+    (
+        "mcp_api_idempotency",
+        "request_hash",
+        "of a repeated request",
+    ),
+    ("proposal", "content_hash", "of what is proposed"),
+];
+
+/// Every table of this build, so the leg with all features walks them all.
+#[tokio::test]
+async fn columns_named_like_a_key_are_hidden() {
+    let (_, state, _d) = setup().await;
+    let mut open = Vec::new();
+    for table in karb_daftar::catalogue(&state.pool, &[]).await.unwrap() {
+        for spec in &table.columns {
+            let name = spec.column.name.as_str();
+            let key = name
+                .split('_')
+                .any(|w| ["hash", "token", "secret", "password", "code"].contains(&w))
+                || matches!(
+                    (table.name.as_str(), name),
+                    ("outbox", "body") | ("event_log", "before" | "after")
+                );
+            let named = READABLE.iter().any(|r| (r.0, r.1) == (&table.name, name))
+                || karb_daftar::catalogue::not_in_query().any(|c| c == (table.name.as_str(), name));
+            if key && !named && spec.column.mask != karb_daftar::types::Mask::Hidden {
+                open.push(format!("{}.{name}", table.name));
+            }
+        }
+    }
+    assert!(open.is_empty(), "hide each, or name why not: {open:?}");
+}
+
+#[tokio::test]
+async fn views_write_their_joins_with_on() {
+    let (_, state, _d) = setup().await;
+    let views: Vec<(String, String)> =
+        sqlx::query_as("SELECT name, sql FROM sqlite_schema WHERE type = 'view'")
+            .fetch_all(&state.pool)
+            .await
+            .unwrap();
+    for (name, sql) in views {
+        let other = sql
+            .split(|c: char| !c.is_ascii_alphanumeric() && c != '_')
+            .any(|w| w.eq_ignore_ascii_case("using") || w.eq_ignore_ascii_case("natural"));
+        assert!(!other, "{name}: {sql}");
+    }
+}

@@ -37,7 +37,7 @@ use karb_core::{
     policy::{Policy, RolePolicy},
     proposal::Proposals,
     settings::{Registry, SettingsStore, site::SiteSettings},
-    site::{ChromeSettings, SiteModule, theme::ThemeSettings},
+    site::{ChromeSettings, SiteModule},
     wallet,
 };
 use karb_engine::agent::{AgentDeps, Brain};
@@ -986,6 +986,13 @@ pub async fn build_app_with(
         state.clone(),
         crate::maintenance::gate,
     ));
+    // Around all of it: a write is not left half done with its caller.
+    let app = app.layer(axum::middleware::from_fn(crate::to_the_end::run));
+    // Last, so around everything: a panic anywhere in it, a write included, is answered.
+    let app = app.layer(axum::middleware::from_fn_with_state(
+        state.clone(),
+        crate::faults::answer,
+    ));
     Ok((app, state))
 }
 
@@ -1060,12 +1067,12 @@ async fn build_parts(
     let mut registry = Registry::new();
     registry.country = config.country;
     registry.register::<SiteSettings>();
-    registry.register::<ThemeSettings>();
+    registry.keep_place::<karb_pages::settings::theme::ThemeGroup>();
     registry.register::<karb_core::settings::languages::Languages>();
     registry.register::<ChromeSettings>();
     registry.register::<crate::phone_ui::PhoneSettings>();
-    registry.register::<crate::header_ui::HeaderSettings>();
-    registry.register::<karb_core::settings::layout::LayoutSettings>();
+    registry.keep_place::<crate::header_ui::HeaderSettings>();
+    registry.register::<karb_pages::settings::layout::LayoutSettings>();
     registry.register::<Brain>();
     registry.register::<karb_core::capability::AiSettings>();
     registry.register::<NotifySettings>();
@@ -1111,6 +1118,7 @@ async fn build_parts(
     // The ones that are their commands alone, sorted by path.
     let built_in: Vec<Box<dyn Module>> = vec![
         Box::new(SiteModule),
+        Box::new(karb_pages::Pages),
         Box::new(karb_public::Public),
         Box::new(events),
         Box::new(karb_notices::Notices),

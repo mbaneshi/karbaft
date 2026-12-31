@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
+	import { base } from '$app/paths';
 	import { page } from '$app/state';
 	import { getEntity } from '$lib/api/entities';
 	import { toasts } from '$lib/components';
@@ -30,8 +31,8 @@
 	let typed = $state<Record<string, unknown>>();
 	let panel = $state<ReturnType<typeof RecordPanel>>();
 
-	/** A record's page stands one step under its list. */
-	const list = () => void goto(page.url.pathname.replace(/\/[^/]+\/?$/, ''));
+	/** A record's page stands one step under its list, unless the route says otherwise. */
+	const list = () => void goto(rules.list ? `${base}${rules.list}` : page.url.pathname.replace(/\/[^/]+\/?$/, ''));
 
 	async function reload() {
 		if (!row) return;

@@ -9,8 +9,9 @@ pub mod page;
 pub mod post;
 mod reads;
 pub mod source;
-pub mod theme;
 pub use karb_tree::{blocks, composition, expand, layout, node, translatable};
+
+pub use karb_theme::settings as theme;
 
 pub use blocks::{
     Accepts, BlockData, BlockDef, Catalogue, Layout, ModuleBlock, Owner, Slot, Variant, accepts_of,
