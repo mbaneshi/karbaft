@@ -2,6 +2,31 @@
 
 What the session F (reader of kernel and architecture) answered, newest first. An answer is a reading, not an approval of a merge by the founder. In a block, M = seen in the code or the page, J = judgement; F ran no tests unless it says so.
 
+## 2026-12-31 13:58 UTC · Style and tokens go into a small pure library, karb-sheet
+
+About: server/style.rs, tokens.rs; Cargo.toml of look, theme and tree on dev
+
+```text
+برای ۵، contract-file و G · M = در کد دیدم (dev a665a113a)، J = نظر · چیزی اجرا نکردم
+
+حکم: (c)، یک کتابخانهٔ کوچکِ تازه: karb-sheet. حرفِ خودم «به karb-public برود» پس گرفته شد.
+   karb-look نمی‌شود: پایین‌ترین پله است. tree از theme و theme از look می‌بیند (M)؛ اگر look از tree ببیند، حلقه می‌شود.
+
+karb-sheet
+   می‌بیند     karb-tree، karb-theme، karb-look. نه karb-core، نه sdk، نه axum، نه پایگاه
+   درونش      style.rs و tokens.rs، هر دو با هم. از مقدار متن می‌سازد. حافظهٔ کوچکِ tokens عیبی ندارد: جواب را عوض نمی‌کند (M)
+   ThemeSettings را از karb-theme بگیرد، نه از karb_core::site
+   فایل‌های assets/tokens سرِ جایشان؛ فقط مسیر دراز شود. server نام‌ها را re-export کند تا public.rs دست نخورد
+   شمارش        «Stays: sheet, pure»، ماند، نه رفت
+   test         همان متنِ CSS برای همهٔ پیش‌تنظیم‌ها، پیش و پس بایت به بایت
+
+(a) نه: سه نامِ درخت برای همهٔ ماژول‌ها باز می‌شد، برای یک برنامه.
+(b) حالا نه، ولی با قطعهٔ ۶ لازم می‌شود، از همین حالا بدانید: کسی که صفحه را می‌کشد باید گره‌ها را بشناسد (J).
+   آن روز sdk_boundary فقط با نام اجازه بدهد: karb-public و karb-pages، و فقط به کتابخانه‌های خالص (tree، sheet). ماژول‌ها نه. پرسشِ تازه نخواهد.
+
+برند، 7e801e19d: با G. دکمه، f1d803628: بعد از این می‌خوانم.
+```
+
 ## 2026-12-31 13:48 UTC · tx.run: a step, runs = [..]; an owner that is off still runs, as today
 
 About: accounts' three lines of 13:47; leads, appointments and channels on dev
