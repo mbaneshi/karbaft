@@ -36,6 +36,19 @@
 >
 > *Fewer tests are to be expected again in without-leads and release: 25 left the server for `karb-visits`, 19 came. I count when the results are in.*
 >
+> ## The founder says yes: `CI_HEAVY` for 25 minutes TOMORROW, 1 January. ONE head for all that changes the check
+>
+> Typed by the founder in my chat, 14:2x Tehran, 31 December: "I switch it on tomorrow". The founder switches it on and off alone; nobody else touches the variable. So that one switching is enough, everything goes into one head, ready by tomorrow morning:
+>
+> | What | Commit | Read? |
+> |---|---|---|
+> | `boundary-rises` made stricter, with its test | 1710e0738 | `G`: please |
+> | `ci-gate.sh` reads its list to the end | the commit named at the exit 141 | `G`: please |
+> | the release note as a folder (#1548) | f17d59bfd, of last night | its maker or `13`: on today's `dev` |
+> | the push hook (no need of it, but it belongs with them) | 8e675823d | `G`: please |
+>
+> **`13`: please join them this evening as `train/checks`, alone, after the line is empty,** on the `dev` of then. Before the founder is asked to switch: all read by `G`, light checks green, no other train in the line (**while it is on, EVERY push to a pull request starts the heavy jobs**). I write here "now" for the founder, and "off again" when the run is through.
+>
 > ## THE THREE NUMBERS (14:15 Tehran, 31 December; renewed about every hour and at each change)
 >
 > | Since 05:00 Tehran | How many | Which, with the time |
