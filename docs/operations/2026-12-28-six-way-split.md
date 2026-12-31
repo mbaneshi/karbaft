@@ -8,6 +8,18 @@
 >
 > **One rule in one script for the makers' runs by use?** `scripts/there-and-back` (old program against new) has two targets already. For the rest there is no such script: every session builds with plain cargo in its own folder, and on the founder's Mac one shared target is even meant (that is why `mac-check` touches). So the rule in NOW.md is enough: *two folders to be compared: two targets; and the program is started right after its own build.*
 >
+> ## BATCH 2 (#1562) IS WHOLE (06:01 UTC): 22 of 22, 11,516 tests, no red, all three repeats agree. 19.7 minutes from the first piece to the last word
+>
+> `1`, after `5`'s line on the assistant; tried, it says WOULD MERGE onto 87636e632:
+>
+> ```bash
+> scripts/ci-merge 1562 55924c08f6982a10c48f8e03ac563eaf2ba54b15 --accept 22942-1798695688 --accept without-leads --accept release
+> ```
+>
+> The three: worker 3's run that ended before its part began (its own cargo beside it; it published the reason), and the fewer tests against #1556's counts (26 to `karb-markdown`, 5 to `karb-words`, all run in tests-unit; against #1560 the count is the same).
+>
+> **train/who-1 is NOT on origin (06:02), the six machines stand.** While that is so, #1562 can be merged at any moment without loss. As soon as who-1's first piece runs: wait until it is whole (the table below).
+>
 > ## What the six machines did from 05:00 to 09:26 Tehran (counted from the start and end marks of every run)
 >
 > | Six machines, 266 minutes each = 1,596 | Minutes | Share |
