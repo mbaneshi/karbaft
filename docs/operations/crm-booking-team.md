@@ -71,6 +71,19 @@ By reading, on train/b2 `d9f7a3ec9`. **No query of crm or booking names another 
 
 ## Report
 
+**31 December, 16:14 UTC. The four loops that stand in no list are tried (m2, `claude/timed-jobs-2` 6bf1165a4), nothing repaired. Two have the fault, both silent, neither urgent:** no command writes such a row; it takes a damaged file, a hand in the database or an old version.
+
+| Loop | What one odd row does | Owner, for 5 to say |
+|---|---|---|
+| the daily retention sweep | a conversation that is no JSON stops the whole sweep, every day: conversations, tasks, the texts of sent messages, unused accounts and sign-in codes stay longer than set | the rule: channels; the sweep: the kernel |
+| its first part, the engine's old runs | one finished chat run whose input is no JSON: no old run goes | the engine |
+| the storage sweep | no fault for others; when every file fails it still ends as if all were well | `karb-files` |
+| the engine's tick, the health probe | no fault; no rows | |
+
+`channels` is not in the default build. Tests hold both faults as owing: green today, red once repaired, and red for a new type with the fault (`server/tests/retention_odd_rows.rs`). My proposal: the sweep asks each type by itself and goes on (kernel, F2 reads); then a new type can't do it again. **m2 may take that if 5 says so.**
+
+**A question for F, from m2, on booking:** a booking without a readable start is never taken by the retention sweep, so its name and number stay for good. "Or, without a start, by the day it was made"? It changes what is deleted; nobody does it without a yes. **The steward: yes from my side, and it is the founder's to know: it deletes more than today.**
+
 **31 December, 15:33 UTC. From m1 and m2.**
 
 **The "no" that can't be read, half done: `claude/crm-unreadable-no` 5bb7cc6f1** (rule, job, answers and inbox; the page follows). For F2 and F:
