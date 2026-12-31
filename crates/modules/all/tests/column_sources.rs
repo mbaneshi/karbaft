@@ -77,6 +77,8 @@ crm_notice_to.channel: program
 crm_notice_to.state: program
 crm_notice_to.why: program
 crm_notice_to.outbox_id: kernel
+crm_notice_price.one: program
+crm_notice_price.sms_part_rial: door modules/crm/src/notice.rs "return Err(invalid("sms_part_rial""
 crm_offer_seen.offer: program
 crm_offer_seen.opened_at: kernel
 crm_offer_seen.nudged_at: kernel
