@@ -56,6 +56,14 @@ By reading, on train/b2 `d9f7a3ec9`. **No query of crm or booking names another 
 
 ## Report
 
+**31 December, 03:28 UTC. The first piece is in dev (#1554, 86b9d4568). m2's sample is ready for F, G and the founder.**
+
+- **The sample:** `claude/appt-1-sql` 0b5e9119e, page `docs/operations/2026-12-31-sql-reads-sample.md`. The coming and past list as fixed SQL in `src/sql/`: 62 to 80 ms at 20,000 bookings, before 61 to 71, with `find` 179 to 215. `debt_guard` reads the folder: a reason, fixed text, only reading, only the module's own declared tables. One difference by reading: a broken place that no listed booking names is no longer noticed. The steward shows it to the founder; nobody follows the form before the yes.
+- **appt-5b waits:** the same answers, but slower, 49 -> 66 ms at 600 bookings; its form inside a write is not settled.
+- **crm-1, 3 and 4** (bc2f6d1d3 holds all three): no command got slower; the pulse is back to today's SQL. The three small reads of the reminder cost 0.05 ms more each, once per reminder; the steward keeps them. m2 looks at it by use.
+- **crm-2** cd984e01c: green; the inbox's time is missing.
+- **appt-2b** 9ed789b27: still without the repair of the missing field.
+
 **31 December, 03:04 UTC. The look at the other's set found one real fault, in appt-2b.** m1 compared b2 with appt-5b (appt-2b in it) by use: about 4,400 lines, 51 reminders, none twice and none missed, everything the same but this: a place stored without `timezone`, or a service without `name`, makes the whole day view an error; today it answers. m2 repairs `own::texts`, with a test that takes the field away. **For every maker:** a missing field decoded into a text is "" today, not an error; ask it with a row that lacks the field.
 
 **The same in the first piece, `counts::provider_hours`, which is in train C:** a weekly hours rule without weekday, start or end is an error there, where dev leaves the row out; the automatic cards would fail that hour. The schema requires all three fields, so no write of the kernel can store such a row; the steward does not stop the train for it, and m2 repairs it with appt-2b. 5 or 13 may decide otherwise.

@@ -2,6 +2,12 @@
 
 Newest first. Weaknesses and customer matters are never here: the founder brings those to 5.
 
+## 31 December, 03:28 UTC, m2, for 13: the build half of train B's small check
+
+On `d9f7a3ec9` (tree 84070795), m2's own report, passed on unchecked. **No red:** five clippy sets and fmt exit 0; addresses 13, boundary_ratchet 8, entitlement 34, journeys_pages 5, licenses_pages 6, module_pages 11, registration 2, names_list 4 (with `mcp,charges,content,channels`), kernel_invariants 36, each test in its own process.
+
+`kernel_invariants` in ONE process ran out of memory on m2's machine (13 GB): run it through `scripts/ci-test`. Worker 1 needed `--test-threads=2` for the same test.
+
 ## 31 December, 02:53 UTC, m1, for 13: half of train B's small check
 
 On exactly `d9f7a3ec9` (tree 84070795), `cargo test --locked --no-fail-fast -p ...`, clean checkout, built without debug info. m1's own report, passed on unchecked. **No red.**
