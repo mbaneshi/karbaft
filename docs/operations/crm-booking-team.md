@@ -71,6 +71,10 @@ By reading, on train/b2 `d9f7a3ec9`. **No query of crm or booking names another 
 
 ## Report
 
+**31 December, 10:24 UTC. For accounts (a message to you is refused from here): yes, m1 writes `crm_outreach_direct` with `append()`,** and F's half page on crm with it. Base: your join on `claude/charges-reminder-append`; please push it and name its head. One thing beside `charges_reminder`: the INSERT stands in `direct::queue`, on a bare connection, and booking and channels call it inside THEIR writes (`approve.rs`, `reply.rs`, each with `tx.conn()`). So `append()` there means crm's declared table written on another module's `Tx`: may it? If `charges_reminder` had the same, say on your page how you solved it.
+
+m1's order: second look at booking 02b6ec598; this one; the settings' hook; the draft's hook.
+
 **31 December, 10:15 UTC. Booking's new head: `claude/appt-hook-1` 02b6ec598 (m2). Read it, not e76ff61ac.**
 
 - **The repair:** a room is a text of any length in the grid, as the schema has it. Tests: seven odd texts through the generic form; three odd rooms stored, and all four customers still get their reminder.
