@@ -1,6 +1,6 @@
 //! A request's body has a time limit, at one place for every route.
 //!
-//! The time is measured only while the server waits for the sender, and it
+//! Only the time the server waits for the sender is counted, and the allowance
 //! grows with what has arrived, so it fits a small form and a large upload
 //! alike. Past it the answer is 408 and the connection is closed.
 
@@ -48,9 +48,10 @@ impl Default for BodyTime {
 struct Timed {
     inner: Body,
     rule: BodyTime,
-    first: Option<Instant>,
+    /// The time spent waiting for the sender, the server's own left out.
+    waited: Duration,
     received: u64,
-    wait: Option<Pin<Box<Sleep>>>,
+    wait: Option<(Instant, Pin<Box<Sleep>>)>,
     late: Arc<AtomicBool>,
 }
 
@@ -63,19 +64,21 @@ impl HttpBody for Timed {
         cx: &mut Context<'_>,
     ) -> Poll<Option<Result<Frame<Bytes>, axum::Error>>> {
         let this = &mut *self;
-        let first = *this.first.get_or_insert_with(Instant::now);
         if let Poll::Ready(frame) = Pin::new(&mut this.inner).poll_frame(cx) {
-            this.wait = None;
+            if let Some((since, _)) = this.wait.take() {
+                this.waited += since.elapsed();
+            }
             if let Some(Ok(data)) = frame.as_ref().map(|f| f.as_ref().map(Frame::data_ref)) {
                 this.received += data.map_or(0, Bytes::len) as u64;
             }
             return Poll::Ready(frame);
         }
         let rule = this.rule;
-        let wait = this.wait.get_or_insert_with(|| {
+        let (_, wait) = this.wait.get_or_insert_with(|| {
             let earned = this.received as f64 / f64::from(rule.bytes_per_second.max(1));
-            let end = first + rule.start + Duration::from_secs_f64(earned);
-            Box::pin(sleep_until(end.min(Instant::now() + rule.idle)))
+            let left = (rule.start + Duration::from_secs_f64(earned)).saturating_sub(this.waited);
+            let now = Instant::now();
+            (now, Box::pin(sleep_until(now + left.min(rule.idle))))
         });
         if wait.as_mut().poll(cx).is_pending() {
             return Poll::Pending;
@@ -106,7 +109,7 @@ pub async fn limit(State(state): State<AppState>, req: Request, next: Next) -> R
         Body::new(Timed {
             inner,
             rule,
-            first: None,
+            waited: Duration::ZERO,
             received: 0,
             wait: None,
             late: flag,
@@ -122,4 +125,43 @@ pub async fn limit(State(state): State<AppState>, req: Request, next: Next) -> R
     res.headers_mut()
         .insert(header::CONNECTION, HeaderValue::from_static("close"));
     res
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::future::poll_fn;
+
+    /// The next piece, or whether it was too late.
+    async fn next(body: &mut Timed) -> Option<bool> {
+        let frame = poll_fn(|cx| Pin::new(&mut *body).poll_frame(cx)).await;
+        frame.map(|f| f.is_ok())
+    }
+
+    /// A route that writes between two reads for longer than the whole
+    /// allowance does not cut a sender who is there.
+    #[tokio::test(start_paused = true)]
+    async fn the_server_s_own_time_is_not_the_sender_s() {
+        let pieces = futures_util::stream::unfold(0, |n| async move {
+            tokio::time::sleep(Duration::from_secs(1)).await;
+            (n < 3).then(|| (Ok::<_, std::io::Error>(Bytes::from_static(b"x")), n + 1))
+        });
+        let mut body = Timed {
+            inner: Body::from_stream(pieces),
+            rule: BodyTime {
+                idle: Duration::from_secs(5),
+                start: Duration::from_secs(5),
+                bytes_per_second: 1024,
+            },
+            waited: Duration::ZERO,
+            received: 0,
+            wait: None,
+            late: Arc::default(),
+        };
+        for _ in 0..3 {
+            assert_eq!(next(&mut body).await, Some(true));
+            tokio::time::sleep(Duration::from_secs(60)).await;
+        }
+        assert_eq!(next(&mut body).await, None);
+    }
 }
