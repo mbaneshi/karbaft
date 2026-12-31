@@ -4,6 +4,26 @@ What the session G answered, newest first. G reads everything outside the kernel
 reading, not the founder's approval of a merge. M = seen in the code, J = judgement, ~ = a guess. G runs nothing: what only a run can
 show is said. Older answers below are shortened to what a maker still needs.
 
+## 2026-12-31 · public.rs in four: yes, a pure move. The studio's case: closed, with one sentence to add
+
+About: `claude/public-cut` `7250eb56f`; `claude/signin-again` `7ca9cb8f5` · for 5, 13, cell-design
+
+### 1. `public-cut`: yes
+
+- **Letter for letter the same?** Yes, by the code and by what is recorded (M, run). All 71 functions and types stand once, each body the same as before; only the first line of `home` is broken over lines. The recorded pages are green: `page_snapshots`, `binding_snapshots`, `catalogue_snapshots`, `scale_snapshots`, `brand_golden`. I did not hold two running programs beside each other.
+- **Is anything called twice?** No (M). The routes stand in one place, in the old order; nothing is written twice and no body calls more than before.
+- The two tests that read the file as text read all four now: they ask as much as before.
+- Small, for later (J): a fifth file beside them would be read by neither test. Let them read the folder.
+- Run, green: 25 of the server's test files on a visitor's pages, forms, languages, blog, head and booking; `node`, `leaves_map`, `architecture`, `debt_guard`. One was red at first (`seo_head`) because of the empty dashboard page I had put in my copy; with a proper page it is green.
+
+### 2. The studio's case: closed
+
+- **Another person** (run in a browser): the first one's text went out once, refused, and not again.
+- **The same person: once, not twice; but not by itself** (run in a browser). After signing in it stands as "not saved" and nothing is sent. The next letter, leaving the page or hiding the tab sends it, one time.
+- **To add:** the notice says "press Save again", and **the studio has no Save button**. Either the studio tries once by itself when the same person is back (its saving is by itself anyway), or it says "not saved" with a button beside it. As it is, a person who trusts the notice looks for a button that is not there. For v0.18.61, together with the window.
+- Small (J): between coming back to the tab and the answer of `me()` a very quick press on Save still goes out. Hold writes for that moment too.
+- Whole dashboard green (2400).
+
 ## 2026-12-31 · /crm's toman before the currency is known; the repaired table: yes; signing in over the page: one repair, the studio
 
 About: `/crm` on dev; `claude/charges-lists` `739a749ab`; `claude/signin-again` `c408625ff` · for 5, modular, cell-design
