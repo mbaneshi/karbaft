@@ -27,7 +27,7 @@ const TABLE: &str = "CREATE TABLE IF NOT EXISTS record_shape (
 /// One transaction for the whole site: each write of its own waits for the
 /// disk, and a site coming from an older version makes about 150. Cut short,
 /// none is there and the next start makes them. It holds the write lock from its
-/// beginning, so another program's write is waited for and cannot fail it; when
+/// beginning, so another program's write is waited for, up to five seconds; when
 /// nothing is missing it asks for no lock.
 ///
 /// `table` and `kind` go into the text: `EntityDef::of`, which alone makes a
