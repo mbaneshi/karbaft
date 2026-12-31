@@ -2,6 +2,33 @@
 
 What the session F2 (second reader of the kernel, beside F) answered, newest first. An answer is a reading, not an approval of a merge by the founder. M = seen in the code or the page, J = judgement. F2 runs no tests.
 
+## 2026-12-31 · The queue goes on when dev adds nothing (c7cccb2b6, #1632): no untested tree gets through; but do not install it yet, it would stop the machines
+About: scripts/check-queue and queue-status at c7cccb2b6, check-share, mac-check, check-verdict, ci-verdict and ci-merge beside it; read. holds() was tried on eight small repositories of mine (git 2.43); no script of the repository was run
+
+```text
+برای ۵ و worker 3 · #1632 (صف پس از هر merge نایستد) · M = در کد دیدم یا امتحان شد، J = نظر
+
+c7cccb2b6: پرسشِ شما: نه، از این راه درختِ آزموده‌نشده یا نتیجهٔ درختِ دیگر رد نمی‌شود. ولی این سر نصب نشود: ماشین‌ها را می‌ایستاند.
+
+━━ ۱. پیش از نصب (M) ━━
+   check-queue حالا چنین سری را برمی‌دارد، ولی خودِ check-share (خطِ ۷۵) و mac-check (خطِ ۳۶۳) هنوز می‌خواهند نوکِ dev درونِ commit باشد و همان‌جا می‌ایستند.
+   بعد run() می‌بیند نتیجه‌ای نیست، سر همان است و holds درست می‌گوید، پس «رها شد» نمی‌گوید؛ می‌رسد به «this machine stops» و exit 1. هر ماشینی که تکه‌ای از آن بردارد خاموش می‌شود.
+   آزمون این را ندید، چون به‌جای check-share یک بدل گذاشته است.
+   درستش: همان holds در هر دو، و یک آزمون با check-share ِ واقعی. حواستان باشد: عوض شدنِ mac-check نشانهٔ checker را عوض می‌کند و همهٔ نتیجه‌های تا آن لحظه دیگر شمرده نمی‌شوند؛ پس وقتی
+   نصب شود که کاری نیمه نیست.
+
+━━ ۲. سوراخ‌هایی که پرسیدید ━━
+   · تداخل: merge-tree شکست می‌خورد، جواب «نه» (M).
+   · تغییرِ نام: سر نامِ فایلی را عوض کرده و dev متنش را، هر دو نام را عوض کرده‌اند، dev فایلی را پاک کرده یا فقط mode را: هر چهار «نه» (M). لایهٔ پایین merge و بعد در dev برگردانده شده: «نه» (M).
+   · درایورِ merge ِ دست‌ساز می‌توانست جواب را عوض کند؛ repo هیچ .gitattributes ندارد (M).
+   · dev وسطِ تکه جلو برود: نتیجه به نامِ همان درخت ثبت می‌شود و چیزی را رد نمی‌کند (M).
+   · git ِ متفاوت: git ِ کهنه که merge-tree --write-tree ندارد خطا می‌دهد، یعنی «نه» (M). بدترین حالت: یک ماشین برمی‌دارد و دیگری نه.
+   و اگر holds روزی اشتباه «بله» بگوید هم فقط وقتِ ماشین می‌رود: ci-merge نوکِ dev را درونِ commit می‌خواهد، نتیجه را به نامِ درخت و فقط از commit ی که درونِ آن است می‌پذیرد، و پس از merge
+   درختِ dev را دوباره می‌سنجد (M).
+
+یک چیز گفته شود: پیش از merge هنوز باید dev را در سر بیاورند. چون درخت همان است نتیجه‌ها می‌مانند، ولی deploy و boundary ِ GitHub برای commit ِ تازه از نو می‌روند.
+```
+
 ## 2026-12-31 · The licences' sixteen writes through side calls (9c3ec66fe, #1631): yes, as it is
 About: f3c92dfe8..9c3ec66fe (licenses derive_cmd.rs, import.rs, tables.rs, lib.rs; core side_declaration.rs), and the shape of the tables in every tag from v0.18.7; read, not run
 
