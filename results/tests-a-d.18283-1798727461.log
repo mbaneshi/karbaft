@@ -1,0 +1,91 @@
+   Compiling karb-countries v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/qwork/tree/crates/countries)
+   Compiling karb-look v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/qwork/tree/crates/look)
+   Compiling karb-base v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/qwork/tree/crates/base)
+   Compiling karb-media v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/qwork/tree/crates/media)
+   Compiling karb-theme v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/qwork/tree/crates/theme)
+   Compiling karb-fleet-proto v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/qwork/tree/crates/fleet-proto)
+   Compiling karb-server v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/qwork/tree/crates/server)
+   Compiling karb-docs v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/qwork/tree/crates/docs)
+   Compiling karb-markdown v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/qwork/tree/crates/markdown)
+   Compiling karb-agent v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/qwork/tree/crates/agent)
+   Compiling karb-contract v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/qwork/tree/crates/contract)
+   Compiling karb-tree v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/qwork/tree/crates/tree)
+   Compiling karb-core v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/qwork/tree/crates/core)
+   Compiling karb-module-blocks v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/qwork/tree/crates/modules/blocks)
+   Compiling karb-pages v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/qwork/tree/crates/pages)
+   Compiling karb-public v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/qwork/tree/crates/public)
+   Compiling karb-module-crm v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/qwork/tree/crates/modules/crm)
+   Compiling karb-engine v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/qwork/tree/crates/engine)
+   Compiling karb-module-shop v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/qwork/tree/crates/modules/shop)
+   Compiling karb-module-knowledge v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/qwork/tree/crates/modules/knowledge)
+   Compiling karb-module-studio v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/qwork/tree/crates/modules/studio)
+   Compiling karb-module-licenses v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/qwork/tree/crates/modules/licenses)
+   Compiling karb-module-fleet v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/qwork/tree/crates/modules/fleet)
+   Compiling karb-module-journeys v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/qwork/tree/crates/modules/journeys)
+   Compiling karb-files v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/qwork/tree/crates/files)
+   Compiling karb-provider-kavenegar v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/qwork/tree/crates/providers/kavenegar)
+   Compiling karb-module-aliases v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/qwork/tree/crates/modules/aliases)
+   Compiling karb-module-faq v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/qwork/tree/crates/modules/faq)
+   Compiling karb-provider-openai-compat v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/qwork/tree/crates/providers/openai_compat)
+   Compiling karb-module-seo v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/qwork/tree/crates/modules/seo)
+   Compiling karb-module-work v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/qwork/tree/crates/modules/work)
+   Compiling karb-module-redirects v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/qwork/tree/crates/modules/redirects)
+   Compiling karb-provider-smsgate v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/qwork/tree/crates/providers/smsgate)
+   Compiling karb-words v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/qwork/tree/crates/words)
+   Compiling karb-provider-mellipayamak v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/qwork/tree/crates/providers/mellipayamak)
+   Compiling karb-provider-bale v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/qwork/tree/crates/providers/bale)
+   Compiling karb-fleet-net v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/qwork/tree/crates/fleet-net)
+   Compiling karb-provider-s3 v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/qwork/tree/crates/providers/s3)
+   Compiling karb-provider-fleet-http v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/qwork/tree/crates/providers/fleet_http)
+   Compiling karb-packs v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/qwork/tree/crates/packs)
+   Compiling karb-visits v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/qwork/tree/crates/visits)
+   Compiling karb-provider-disk v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/qwork/tree/crates/providers/disk)
+   Compiling karb-notices v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/qwork/tree/crates/notices)
+   Compiling karb-provider-stripe v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/qwork/tree/crates/providers/stripe)
+   Compiling karb-provider-zibal v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/qwork/tree/crates/providers/zibal)
+   Compiling karb-provider-ifthenpay v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/qwork/tree/crates/providers/ifthenpay)
+   Compiling karb-daftar v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/qwork/tree/crates/daftar)
+   Compiling karb-views v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/qwork/tree/crates/views)
+   Compiling karb-provider-zarinpal v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/qwork/tree/crates/providers/zarinpal)
+   Compiling karb-module-appointments v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/qwork/tree/crates/modules/appointments)
+   Compiling karb-module-leads v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/qwork/tree/crates/modules/leads)
+   Compiling karb-modules v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/qwork/tree/crates/modules/all)
+    Finished `test` profile [unoptimized] target(s) in 1m 55s
+128 programs in 146 processes, 4 at once
+
+===== column_sources (exit 101)
+
+running 3 tests
+test a_declaration_is_read_as_it_is_written ... ok
+test a_stricter_column_is_seen ... ok
+test no_column_is_stricter_than_its_source ... FAILED
+
+failures:
+
+---- no_column_is_stricter_than_its_source stdout ----
+
+thread 'no_column_is_stricter_than_its_source' (1842) panicked at crates/modules/all/tests/column_sources.rs:353:5:
+
+mcp_api_idempotency.idempotency_key: Machine(200), from door server/src/api/keyed.rs "(1..=200).contains(&k.len())": server/src/api/keyed.rs doesn't hold "(1..=200).contains(&k.len())" any more: who refuses it now?
+mcp_key_used.at: no line in SOURCES: where do its values come from?
+mcp_key_used.key_id: no line in SOURCES: where do its values come from?
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    no_column_is_stricter_than_its_source
+
+test result: FAILED. 2 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.38s
+
+
+
+1409 passed, 1 failed, 6 ignored in 136 s; the longest:
+      40 s  assistant_parity
+      39 s  cli
+      30 s  booking_flow
+      27 s  demo_packs every_pack_applies_on_the_demo_build_and_twice_adds_nothing
+      24 s  assistant
+      21 s  compositions
+      19 s  addresses
+      19 s  assistant_answers
+not passed: column_sources
