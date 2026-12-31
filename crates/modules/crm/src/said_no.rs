@@ -7,6 +7,7 @@
 //! matched.
 
 use crate::outreach::other;
+use crate::rows;
 use karb_core::sdk::to_db;
 use karb_core::sdk::{
     CommandError, Ctx, Db, Read, SqliteConnection, Value, anyhow, async_trait, jalali, json, sqlx,
@@ -204,7 +205,8 @@ impl karb_core::sdk::Command for ClosedBusinesses {
 
     async fn execute(&self, _ctx: &Ctx, _input: ClosedInput) -> Result<Value, CommandError> {
         let mut read: Read = self.db.read().await?;
-        let mut ids: Vec<String> = closed(read.conn()).await?.businesses.into_iter().collect();
+        let closed = rows::closed(&mut read.records()).await?;
+        let mut ids: Vec<String> = closed.businesses.into_iter().collect();
         ids.sort();
         Ok(json!({ "businesses": ids }))
     }

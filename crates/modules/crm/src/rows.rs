@@ -1,6 +1,6 @@
 //! The module's own records, read through the kernel's `Records` instead of
-//! SQL. A function here takes either side of the database: a [`Read`] for a
-//! preview or a page, the [`Tx`] for the decision that is then written.
+//! SQL. A function here takes `&mut Records`, which a [`Read`] (a preview, a
+//! page) and a [`Tx`] (the decision that is then written) both open.
 //!
 //! The forms that take a bare connection (`outreach::fetch`,
 //! `said_no::closed`, `crate::load_settings`) stay beside these until their
@@ -13,7 +13,8 @@ use karb_core::sdk::{
 };
 use serde::Deserialize;
 
-/// An open read or write of this module.
+/// An open read or write of this module, for a function that needs records
+/// and still something else. Goes with the old forms.
 pub trait Rows: Send {
     fn records(&mut self) -> Records<'_>;
     /// For what is not a record: a side table, the site's own settings.
@@ -50,11 +51,11 @@ fn data(row: &mut Value) -> Result<Value, CommandError> {
 
 /// One row's `(data, version)` by id.
 pub(crate) async fn fetch(
-    rows: &mut impl Rows,
+    records: &mut Records<'_>,
     type_: &str,
     id: &str,
 ) -> Result<Option<(Value, i64)>, CommandError> {
-    let Some(mut row) = rows.records().get(type_, id).await? else {
+    let Some(mut row) = records.get(type_, id).await? else {
         return Ok(None);
     };
     let version = row["version"].as_i64().unwrap_or_default();
@@ -63,11 +64,11 @@ pub(crate) async fn fetch(
 
 /// A row that an `x-ref` guarantees; its absence is an internal error.
 pub(crate) async fn fetch_ref(
-    rows: &mut impl Rows,
+    records: &mut Records<'_>,
     type_: &str,
     id: &str,
 ) -> Result<(Value, i64), CommandError> {
-    let found = fetch(rows, type_, id).await?;
+    let found = fetch(records, type_, id).await?;
     found.ok_or_else(|| CommandError::Other(anyhow::anyhow!("a referenced crm row is missing")))
 }
 
@@ -75,15 +76,11 @@ pub(crate) async fn fetch_ref(
 /// time zone stays empty. Only for writing the row back.
 #[allow(dead_code)] // the pulse (crm-3) and outreach (crm-5) move onto it
 pub(crate) async fn stored_settings(
-    rows: &mut impl Rows,
+    records: &mut Records<'_>,
 ) -> Result<OutreachSettings, CommandError> {
     // One row at most: its `key` has one value and is unique.
     let one = Find::all().limit(1);
-    let found = rows
-        .records()
-        .find_as(OutreachSettings::TYPE, &one)
-        .await?
-        .pop();
+    let found = records.find_as(OutreachSettings::TYPE, &one).await?.pop();
     let settings = found.transpose().map_err(anyhow::Error::from)?;
     Ok(settings.unwrap_or_default())
 }
@@ -93,7 +90,7 @@ pub(crate) async fn stored_settings(
 /// governs.
 #[allow(dead_code)]
 pub(crate) async fn load_settings(rows: &mut impl Rows) -> Result<OutreachSettings, CommandError> {
-    let mut settings = stored_settings(rows).await?;
+    let mut settings = stored_settings(&mut rows.records()).await?;
     if settings.timezone.is_empty() {
         settings.timezone = zone_in(rows.conn()).await?.name().to_owned();
     }
@@ -121,22 +118,27 @@ fn as_text(v: &Value) -> Option<String> {
 }
 
 /// [`crate::said_no::closed`] without SQL. While nobody has said no, no
-/// number is closed either and nothing more is read.
-#[allow(dead_code)]
-pub(crate) async fn closed(rows: &mut impl Rows) -> Result<Closed, CommandError> {
+/// number is closed either and nothing more is read. By `id`, because the
+/// order says nothing here and the table's own key saves the sort.
+pub(crate) async fn closed(records: &mut Records<'_>) -> Result<Closed, CommandError> {
     let no = Find::all().eq("do_not_contact", true);
-    let mut records = rows.records();
     if records.count(Business::TYPE, &no).await? + records.count(Contact::TYPE, &no).await? == 0 {
         return Ok(close(&[]));
     }
     let said_no = |v: &Value| Some(i64::from(*v == true || v.as_f64() == Some(1.0)));
     let mut said: Vec<Said> = Vec::new();
-    for mut row in records.find(Business::TYPE, &Find::all()).await? {
+    for mut row in records
+        .find(Business::TYPE, &Find::all().order_by("id"))
+        .await?
+    {
         let b = data(&mut row)?;
         let id = as_text(&row["id"]);
         said.push((id, said_no(&b["do_not_contact"]), as_text(&b["phone"])));
     }
-    for line in records.find_as(Contact::TYPE, &Find::all()).await? {
+    for line in records
+        .find_as(Contact::TYPE, &Find::all().order_by("id"))
+        .await?
+    {
         let c = match line {
             Ok(line) => line,
             // JSON, but no record: it names nobody.
@@ -153,12 +155,12 @@ pub(crate) async fn closed(rows: &mut impl Rows) -> Result<Closed, CommandError>
 }
 
 /// Whether the business with this id is closed to contact.
-#[allow(dead_code)]
+#[allow(dead_code)] // filing a prospect (crm-1) and the pulse (crm-3) move onto it
 pub(crate) async fn business_said_no(
-    rows: &mut impl Rows,
+    records: &mut Records<'_>,
     business: &str,
 ) -> Result<bool, CommandError> {
-    Ok(closed(rows).await?.businesses.contains(business))
+    Ok(closed(records).await?.businesses.contains(business))
 }
 
 #[cfg(test)]
@@ -260,7 +262,7 @@ pub(crate) mod tests {
         let both = async || {
             let mut read = db.read().await.unwrap();
             let old = sorted(said_no::closed(read.conn()).await.unwrap());
-            let new = sorted(closed(&mut read).await.unwrap());
+            let new = sorted(closed(&mut read.records()).await.unwrap());
             assert_eq!(old, new);
             new
         };
@@ -319,8 +321,8 @@ pub(crate) mod tests {
                 put(&s, table, "x", "not json").await;
                 let mut read = db.read().await.unwrap();
                 assert!(said_no::closed(read.conn()).await.is_err(), "{table} {no}");
-                assert!(closed(&mut read).await.is_err(), "{table} {no}");
-                assert!(business_said_no(&mut read, "a").await.is_err());
+                assert!(closed(&mut read.records()).await.is_err(), "{table} {no}");
+                assert!(business_said_no(&mut read.records(), "a").await.is_err());
             }
         }
     }
@@ -332,8 +334,14 @@ pub(crate) mod tests {
             let mut read = db.read().await.unwrap();
             outreach::fetch(read.conn(), outreach::SQL_BUSINESS, id).await
         };
-        let new =
-            async |id: &str| fetch(&mut db.write("t").await.unwrap(), "crm_business", id).await;
+        let new = async |id: &str| {
+            fetch(
+                &mut db.write("t").await.unwrap().records(),
+                "crm_business",
+                id,
+            )
+            .await
+        };
         put(&s, "crm_crm_business", "a", r#"{"name":"a","score":4}"#).await;
         put(&s, "crm_crm_business", "x", "not json").await;
         let row = new("a").await.unwrap();
@@ -342,7 +350,11 @@ pub(crate) mod tests {
         assert_eq!(new("gone").await.unwrap(), None);
         assert!(old("x").await.is_err() && new("x").await.is_err());
         let mut read = db.read().await.unwrap();
-        assert!(fetch_ref(&mut read, Opportunity::TYPE, "a").await.is_err());
+        assert!(
+            fetch_ref(&mut read.records(), Opportunity::TYPE, "a")
+                .await
+                .is_err()
+        );
 
         // The settings: none yet, then a row without a zone, then a broken one.
         let same = async || {
