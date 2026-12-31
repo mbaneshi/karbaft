@@ -235,7 +235,7 @@ mod tests {
             page_context_line("p1", "a", "x\ny")
         );
         assert_eq!(shown_content(&sent), "change   the\ttitle");
-        let stored = json!({"role": "user", "content": sent}).to_string();
+        let stored = serde_json::to_string(&Message::user(&sent)).unwrap();
         assert_eq!(title(Some(&stored)), "change the title");
         assert_eq!(title(Some("not a message")), "");
     }
