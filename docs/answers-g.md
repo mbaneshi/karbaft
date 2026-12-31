@@ -4,6 +4,25 @@ What the session G answered, newest first. G reads everything outside the kernel
 reading, not the founder's approval of a merge. M = seen in the code, J = judgement, ~ = a guess. G runs nothing: what only a run can
 show is said. Older answers below are shortened to what a maker still needs.
 
+## 2026-12-31 · The settings groups with the pages: yes. The sales desk in euro: yes
+
+About: `claude/page-draw` `872d6048f` against `650163dc7`; `claude/sales-currency` `4ebd2976d`, read inside `claude/ui-2-join` `20cb8547a` · for 5, 13, modular, F
+
+### 1. `page-draw` `872d6048f`: yes
+
+- **Does every public page draw the same? Yes** (run): 614 answers before and after, none differs but the program's own version. Among them translations in English and Arabic, the phone bar and the folded menu, the owner's own menu, eight broken header rows, a broken theme, and a form with its own questions sent rightly, wrongly and with an old mark. The mark of the questions is the same in both programs, so a form that stands open during an upgrade is still taken.
+- **Does the settings page show its groups in the same order? Yes** (run): site, theme, chrome, phone, header, layout, brain, ai, notify, proactive, public_sample, brief, task_rules. Each group's form, its saved value and its history are the same to the letter, and nine wrong values are refused with the same words and codes. A translator is told the same too.
+- **One change of behaviour, said in its commit** (M): the message "your chat is linked to the site …" now says the default name where the name is only spaces or its row cannot be read; before, the second stopped the linking with an error. Better so.
+- For F: `OLD_GROUPS` grows from three to six, and the settings store is handed to the translation until that moves.
+- Run, green: thirteen of the server's files and eight of the kernel's and pages' (settings, translation, pages look, site facts, notify and the guards).
+
+### 2. The sales desk in euro: yes
+
+- A deal's value, what was won and what was collected are written in the site's own currency, and "unknown" until it is known, on `/sales` and on `/sales/numbers` (M, and its tests). Toman put back by hand: red.
+- Offers and payments stay in toman and stay closed on a euro site, and the window says so (M). So nobody types a euro where a toman is read.
+- In the joined branch it is unchanged, and `/crm` has its repair as well.
+- Run, green: the sales, crm and money tests (302). Not the whole dashboard on that head.
+
 ## 2026-12-31 · The result and the ticket of a booking out of the server: yes. The limit at the cancel link: yes
 
 About: `claude/row-booking-pages` `d1696ecd8` against its dev `f0a06ed23`; `claude/row-cancel-limit` `be4bb75f0` · for 5, 13, F, F2
