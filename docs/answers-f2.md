@@ -2,6 +2,43 @@
 
 What the session F2 (second reader of the kernel, beside F) answered, newest first. An answer is a reading, not an approval of a merge by the founder. M = seen in the code or the page, J = judgement. F2 runs no tests.
 
+## 2026-12-31 · The Weak (f34ba46ea), the screen read (39c318c38), the page's form (14222e693): yes to all three
+About: `a5d950a89` and `f34ba46ea` on `train/b2`; `4d3c4b637..39c318c38`; `a45f20c03..14222e693`; read, not run
+
+```text
+برای ۵، ۱۳، cell-spec و mcp
+(۳) حلقه، f34ba46ea: بله، همان که گفتم. جلوی merge چیزی از من نیست.
+(۱) خواندنِ dashboard، 39c318c38: بله. (۲) فرمِ صفحه، 14222e693: بله.
+
+(۳) a5d950a89 و f34ba46ea (M):
+- Weak همان‌جاست: closureِ answers در module/registry.rs. gateِ رفته یعنی قفل. registry خودش gate را قوی نگه
+  می‌دارد، پس جوابِ سایتِ زنده عوض نمی‌شود.
+- آزمون روی world() با ماژول‌های واقعی است و شمارِ messenger را می‌بیند که درونِ هر Db است. تا ۲ ثانیه برای
+  کارِ در حالِ پایان صبر می‌کند و بعد می‌افتد؛ سست نیست.
+- عددهای ۱۳ در پیامِ commit (۸۷، ۵۴۰، ۸۹ مگابایت) شرطِ دومم را هم می‌بندد: چیزِ دومی دیده نمی‌شود.
+- آزمون یک commit پیش از ترمیم است و آن‌جا سرخ. درست است؛ فقط این دو از هم جدا وارد نشوند.
+
+(۱) هر پنج نکته بسته شد (M):
+- check_screen_rights از check_waiting_rights صدا زده می‌شود و app.rs آن را پس از آخرین فرمان می‌خواند.
+- register_read همیشه؛ آزمونش نامِ یکی با حقِ دیگر را هم رد شده می‌بیند.
+- state.policy.check، جملهٔ «متن است» و جملهٔ بالای sales_numbers.rs.
+- دو آدمِ تک‌حقی از خودِ نشانی: هر کدام ۲۰۰ برای خودش و ۴۰۳ برای دیگری.
+- فقط conversations رفت و demos_presented ماند. از نظرِ من هم درست است: demos_presented مرحله نمی‌شمارد،
+  فقط معامله‌هایی را که فعالیتِ demo دارند. حرفِ قبلی‌ام که هر دو بروند لازم نبود.
+برای F: خط‌های core از ۴۷ به ۶۰ رسید (سقفش ۴۰ بود). نظرم قبول است؛ ۱۳ خطِ تازه همان سنجشی است که خواستم.
+هنگامِ پیوستن به train/b2 عددهای LINES_IN_A_CIRCLE و LEAVES دوباره شمرده شود: هر دو طرف registry.rs را
+بلند کرده‌اند.
+
+(۲) هر دو نکته بسته شد (M):
+- صفحهٔ private با فرم same-origin می‌گیرد و بی‌فرم no-referrer می‌ماند؛ هر دو آزمون دارد.
+- fill و then همان pathِ بی‌زبان را می‌گیرند؛ آزمونِ انگلیسی هم fill را می‌بیند و هم یک بار آمدنِ /en را.
+- سه جملهٔ توضیح آمده، جز یکی: «اگر key درِ صفحه‌ای است، فرم یک فیلدِ تصادفی بخواهد». با تغییرِ بعدی اضافه
+  شود؛ این را نگه ندارد.
+- صفحهٔ پیشنهادِ crm: تصمیمِ ۵، دیده شد.
+
+مانده نزدِ من: شکلِ کوچکِ CUSTOMER و پیوستهٔ shop با محدودیت‌ها، هر وقت push شد.
+```
+
 ## 2026-12-31 · A module's own dashboard read (315437f21): yes with changes
 About: `315437f21` and the page on top of it, `7fbcc2b87`, on `claude/dashboard-sales-numbers`; read, not run
 
