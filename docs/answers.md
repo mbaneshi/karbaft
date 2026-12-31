@@ -2,6 +2,20 @@
 
 What the session F (reader of kernel and architecture) answered, newest first. An answer is a reading, not an approval of a merge by the founder. In a block, M = seen in the code or the page, J = judgement; F ran no tests unless it says so.
 
+## 2026-12-31 17:12 UTC · An empty value that means something: the read says it, no new word
+
+About: appointments.closures, /mcp
+
+```text
+برای ۵، cell-design و G · J
+
+read بگوید؛ هیچ‌کدام از دو واژه نه. «سقف ندارد» و «همه» حقیقت‌اند، نه خانهٔ خالی؛ «—» فقط یعنی «نمی‌دانیم یا نیست».
+   appointments.closures: scope = everybody | provider | unit، و کنارش name (برای everybody خالی، ستونِ خودش).
+   کلیدهای /mcp: reach = all | some | nothing، و کنارش فهرستِ نوع‌ها.
+هر دو مجموعهٔ بسته با برچسب به هر زبان، مثلِ هر فیلدِ دیگر. مقدارِ ذخیره‌شده عوض نمی‌شود؛ read آن را از null و "" می‌سازد.
+test برای /mcp: null ← all، "" ← nothing؛ این دو هرگز جابه‌جا نشوند.
+```
+
 ## 2026-12-31 17:10 UTC · The dashboard shell in the server: whose each file is, two doors, no 22nd way
 
 About: dev 11272c829
