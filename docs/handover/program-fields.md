@@ -24,3 +24,6 @@ not touched.
 ## Next
 
 `hook.set::<T>`, then CRM, shop last.
+
+- F (31 December): PROGRAM_FIELDS is the floor; a module that wants it stricter keeps
+  its own hold beside it (crm keeps `assess::hold` for `next_step`).
