@@ -1188,7 +1188,6 @@ async fn build_parts(
         gate.clone(),
     )
     .await?;
-    let _ = daftar.modules.set(modules.clone());
     // A sale is judged by what the module says it lacks, so the refusal is
     // bound once the modules exist; nothing is sold before then.
     crate::readiness::refuse_unfillable(&gate, modules.readiness(), config.control_room.is_some());
@@ -1356,6 +1355,9 @@ async fn build_parts(
     let booking_limits = Arc::new(crate::booking::BookingLimits::new(
         config.appointments.codes_per_hour,
     ));
+    let modules = Arc::new(modules);
+    // Held weakly: the list holds the parts, and Daftar is one of them.
+    let _ = daftar.modules.set(Arc::downgrade(&modules));
     let state = AppState {
         sample_forms: Default::default(),
         files,
@@ -1379,7 +1381,7 @@ async fn build_parts(
         clock,
         ids,
         passwords,
-        modules: Arc::new(modules),
+        modules,
         entities,
         changesets,
         proposals,

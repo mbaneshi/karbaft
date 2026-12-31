@@ -306,6 +306,11 @@ fn v1_routes() -> Vec<(String, String)> {
             }
         }
     }
+    // Daftar's, those a read may name: each a GET.
+    let daftar = include_str!("../../daftar/src/part.rs").lines();
+    let own = daftar.filter_map(|l| l.trim().strip_prefix('"')?.strip_suffix('"'));
+    let own = own.filter(|p| p.starts_with("/v1/daftar/tables"));
+    out.extend(own.map(|p| ("GET".to_owned(), p.to_owned())));
     // The addresses `karb-views` declares, each a GET.
     let views = root.join("../../views/src/addresses.rs");
     let src = std::fs::read_to_string(&views).unwrap();

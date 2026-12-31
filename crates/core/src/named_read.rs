@@ -397,14 +397,8 @@ impl Reads {
             .collect()
     }
 
-    /// Whether only a person may read `name`, never an agent, whatever its
-    /// rights.
-    pub fn people_only(&self, name: &str) -> bool {
-        name == "kernel.members"
-    }
-
     /// What a screen gets. The caller has asked the person's right. It names
-    /// nobody, so a read of one's own refuses it.
+    /// nobody, so a read of one's own refuses it, and one for people only.
     pub async fn load_screen(
         &self,
         pool: &sqlx::SqlitePool,
@@ -433,6 +427,14 @@ impl Reads {
         narrow: Value,
     ) -> Result<Value, CommandError> {
         let none = || CommandError::NotFound(name.to_owned());
+        // A customer is a visitor to the dashboard; an agent, a key and a job
+        // are no person.
+        let person = ctx.filter(|c| c.actor.kind == ActorKind::Human);
+        // The members are never an agent's to read, whatever its rights.
+        if name == "kernel.members" && person.is_none() {
+            let reason = format!("{name} is for people only");
+            return Err(CommandError::Forbidden { reason });
+        }
         let mut read = Read::begin(pool).await?;
         if name.starts_with("kernel.") {
             let all = self.kernel.screens();
@@ -447,9 +449,6 @@ impl Reads {
         // The server has asked the person's right.
         read.sees = crate::record_type::Sees::All;
         if r.mine {
-            // A customer is a visitor to the dashboard; an agent, a key and
-            // a job are no person.
-            let person = ctx.filter(|c| c.actor.kind == ActorKind::Human);
             let person = person.ok_or_else(|| {
                 let reason = format!("{name}: a signed-in person reads their own");
                 CommandError::Forbidden { reason }
