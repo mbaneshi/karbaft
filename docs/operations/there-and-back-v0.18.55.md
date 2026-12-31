@@ -5,7 +5,7 @@ Run 31 December, `scripts/there-and-back`, all 11 packs, invented data, localhos
 
 | Old program | Packs | Checks passed | Failed | Verdict |
 |---|---|---|---|---|
-| v0.18.54 | 11 of 11 pass | 943 | 0 | going back to v0.18.54 reads everything the new program wrote |
+| v0.18.54 | 11 of 11 pass | 943 | 0 | **final head `f34ba46ea`**: going back to v0.18.54 reads everything the new program wrote |
 | v0.18.35 | 11 with 2 fails each | 921 | 22 | same 22 on plain `dev` `a26f48e6a`, page for page: not from the trains |
 
 **The 22 against v0.18.35:** `up` and `direct`, "the same pages: status and words". Status differs on no page.
@@ -24,6 +24,11 @@ target folder. Proof that the old one is old, taken on these two binaries:
 
 The script's tag was set to v0.18.54 (a one-line copy): as committed it reads the old program's source at its own
 tag, v0.18.35, even with `--old`, and then fails one check per pack on the `currency` settings group.
+
+**The final head, `f34ba46ea`** (tree `6ee35c93e57e`): run against v0.18.54 again, the new program built from its own
+checkout into its own empty target folder (`karb 0.18.54-180-gf34ba46ea`), the old program the clean build above.
+11 of 11 packs, 943 checks, 0 failed. v0.18.35 was not repeated for the two commits since `ecb8cdad3` (a test and a
+change in how the module registry is held; no stored data).
 
 **Restoring the copy made before the update** loses the work done after it, in every run, as the script lists it
 (approvals decided, new pages, posts, people, keys, entries, orders and bookings since).
