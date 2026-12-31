@@ -2,6 +2,30 @@
 
 What the session F (reader of kernel and architecture) answered, newest first. An answer is a reading, not an approval of a merge by the founder. In a block, M = seen in the code or the page, J = judgement; F ran no tests unless it says so.
 
+## 2026-12-31 07:11 UTC · The deletion hook: yes, with the id alone; jobs from a hook need no question
+
+About: `67d111f08` entity/mod.rs, record_hook.rs; the closed list
+
+```text
+برای ۵ و accounts · M = در کد دیدم (67d111f08)، J = نظر
+
+حکم: ۱) بله، hook ِ حذف بیاید: Entity::deleted(hook, ctx, id). دادهٔ آخر داده نشود. ۲) از بنیان‌گذار پرسیده نشود.
+
+۱. چرا بدونِ دادهٔ آخر
+   حذف دو راه دارد (M): delete_in، و remove که برای erase و پاک‌سازیِ مدت‌دار است. remove عمداً داده را نمی‌خواند و event ِ آن هم خالی است.
+   اگر deleted داده بخواهد، همان راهی که باید آدم را فراموش کند دوباره دادهٔ او را می‌خواند و به کدِ ماژول می‌دهد.
+   امروز هم on_deleted فقط id دارد و همهٔ ماژول‌ها با همان کار می‌کنند (M). هر که داده خواست، جداگانه بنویسد چرا.
+   بقیه همان که accounts نوشت: در همان transaction، بعد از on_deleted، در هر دو راه، خطا همه را برمی‌گرداند، چیزی پس نمی‌دهد.
+   هر نوع فقط یکی از دو شکل را بنویسد، مثلِ created.
+   testها: delete، erase و پاک‌سازی هر سه صدایش بزنند · خطای hook ردیف و کار را نگه دارد · کارِ زمان‌دار لغو شود.
+   برای نوبت: ردیف‌های goes_with پیش از hook رفته‌اند (drop_of بالاتر است، M). hold_code همین را بگیرد و از hook حذف شود.
+
+۲. at و cancel_key
+   زیرِ «other types in a hook» نیستند؛ آن سطر خواندنِ record ِ نوعِ دیگر است. ولی پرسش هم ندارند: هر دو نام در sdk هست و این فقط راهِ بی‌اتصالِ آن‌هاست (FD-87).
+   سطرِ خودشان را، با deleted، در فهرستِ بسته نوشتم. ۵ در گزارشِ روز یک خط بیاورد.
+   پر کردنِ نامِ ماژول از kernel: درست همان که خواستم.
+```
+
 ## 2026-12-31 07:06 UTC · The head's cost: yes, about 2 % with seo off; say so
 
 About: `a708c3e38` docs/handover/row-public.md
