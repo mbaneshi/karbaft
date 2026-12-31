@@ -44,7 +44,8 @@ async fn run(
     Ok(Json(state.commands.run(&ctx, &name, input).await?))
 }
 
-/// The commands that can give management rights take the proof beside their
+/// The commands that can give management rights, or a way into an account
+/// that has them, take the proof beside their
 /// input; it is taken out here and judged when rights would be given.
 async fn asks_proof(
     state: &AppState,
@@ -53,7 +54,10 @@ async fn asks_proof(
     name: &str,
     input: &mut Value,
 ) -> Result<(), Problem> {
-    if !matches!(name, "users.add" | "users.set_role") {
+    if !matches!(
+        name,
+        "users.add" | "users.set_role" | "users.set_active" | "users.sign_in_link"
+    ) {
         return Ok(());
     }
     let Some(fields) = input.as_object_mut() else {
@@ -71,13 +75,21 @@ async fn asks_proof(
     if !user.can(staff::PERMISSION) {
         return Ok(());
     }
-    let (Some(role), to) = (input["role"].as_str(), input["id"].as_str()) else {
-        return Ok(());
-    };
-    let gives = staff::gives_management(&state.pool, role, to)
-        .await
-        .map_err(|e| Problem::internal(&e))?;
-    if gives {
+    let (role, to) = (input["role"].as_str(), input["id"].as_str());
+    // A change to oneself is refused by the command; off takes rights away.
+    let asks = match (name, role, to) {
+        (_, _, Some(to)) if to == user.sub => return Ok(()),
+        ("users.add" | "users.set_role", Some(role), _) => {
+            staff::gives_management(&state.pool, role, to).await
+        }
+        ("users.set_active", _, Some(to)) if input["active"] == true => {
+            staff::holds_management(&state.pool, to).await
+        }
+        ("users.sign_in_link", _, Some(to)) => staff::holds_management(&state.pool, to).await,
+        _ => return Ok(()),
+    }
+    .map_err(|e| Problem::internal(&e))?;
+    if asks {
         proven(state, client, user, &proof).await?;
     }
     Ok(())

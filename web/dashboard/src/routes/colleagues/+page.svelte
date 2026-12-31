@@ -128,22 +128,37 @@
 		}
 	}
 
-	async function act(run: () => Promise<unknown>, done: string) {
+	/** A button's act the server asked a proof for, waiting in its dialog. */
+	let waiting = $state<{ title: string; run: () => Promise<unknown>; done: string } | null>(null);
+	let waitingOpen = $state(false);
+
+	async function guarded(title: string, run: () => Promise<unknown>, done: string) {
 		busy = true;
 		try {
 			await run();
+			waitingOpen = false;
+			forgetProof();
 			if (done) toasts.show(done, 'success');
 			await load();
-			return true;
 		} catch (e) {
-			toasts.show(say(e), 'danger', 0);
-			return false;
+			if (proofAsked(e)) {
+				waiting = { title, run, done };
+				waitingOpen = true;
+			} else toasts.show(say(e), 'danger', 0);
 		} finally {
 			busy = false;
 		}
 	}
 
-	const giveLink = (p: Colleague) => act(async () => showLink((await newSignInLink(p.id)).token), '');
+	function giveLink(p: Colleague) {
+		forgetProof();
+		void guarded(T.newLink, async () => showLink((await newSignInLink(p.id, proofOf(password, proofCode))).token), '');
+	}
+
+	function giveBack(p: Colleague) {
+		forgetProof();
+		void guarded(T.switchOn, () => switchOn(p.id, proofOf(password, proofCode)), T.switchedOn);
+	}
 
 	function startRole(p: Colleague) {
 		changing = p;
@@ -239,7 +254,7 @@
 							<Button variant="quiet" disabled={busy} onclick={() => giveLink(p)}>{T.newLink}</Button>
 							<Button variant="danger" disabled={busy} onclick={() => startOff(p)}>{T.switchOff}</Button>
 						{:else}
-							<Button disabled={busy} onclick={() => act(() => switchOn(p.id), T.switchedOn)}>{T.switchOn}</Button>
+							<Button disabled={busy} onclick={() => giveBack(p)}>{T.switchOn}</Button>
 						{/if}
 					</div>
 				{/if}
@@ -267,6 +282,14 @@
 	{#snippet actions()}
 		<Button variant="quiet" onclick={() => (adding = false)}>{T.cancel}</Button>
 		<Button type="submit" form="add-colleague" variant="primary" loading={busy}>{T.create}</Button>
+	{/snippet}
+</Dialog>
+
+<Dialog bind:open={waitingOpen} title={waiting?.title ?? ''}>
+	<ProofFields id="act-proof" bind:password bind:code={proofCode} />
+	{#snippet actions()}
+		<Button variant="quiet" onclick={() => (waitingOpen = false)}>{T.cancel}</Button>
+		<Button variant="primary" loading={busy} onclick={() => waiting && guarded(waiting.title, waiting.run, waiting.done)}>{waiting?.title}</Button>
 	{/snippet}
 </Dialog>
 

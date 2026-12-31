@@ -292,7 +292,9 @@ async fn switching_off_ends_everything_signed_in_as_them() {
 
     // Switched on again: they sign in anew, and the old key stays dead.
     settle(&t).await;
-    assert_eq!(switch(&t, &t.owner, &id, true).await.status, StatusCode::OK);
+    let on = json!({"id": id, "active": true, "password": test_password()});
+    let on = run(&t, &t.owner, "users.set_active", on).await;
+    assert_eq!(on.status, StatusCode::OK, "{}", on.body);
     assert_eq!(me(&t, &cookie).await, StatusCode::UNAUTHORIZED);
     #[cfg(feature = "mcp")]
     assert_eq!(door(&t, &key).await, StatusCode::UNAUTHORIZED);

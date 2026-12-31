@@ -992,3 +992,49 @@ async fn an_agent_and_a_key_do_neither() {
     let r = t.app.clone().oneshot(req).await.unwrap();
     assert_eq!(r.status(), StatusCode::UNAUTHORIZED);
 }
+
+#[tokio::test]
+async fn a_link_and_a_return_for_a_manager_ask_for_proof() {
+    let t = setup().await;
+    roles(&t).await;
+    let owner = owner_cookie(&t).await;
+    let mut ids = Vec::new();
+    for (name, phone, role) in [
+        ("chief", "09121110002", "lead"),
+        ("sara", "09121110003", "desk"),
+    ] {
+        let input =
+            json!({"username": name, "phone": phone, "role": role, "password": "owner-pass-1"});
+        let r = command(&t, &owner, "users.add", input).await;
+        assert_eq!(r.status, StatusCode::OK, "{}", r.body);
+        ids.push(r.body["id"].as_str().unwrap().to_owned());
+    }
+    let (chief, sara) = (ids[0].clone(), ids[1].clone());
+    for id in [&chief, &sara] {
+        let r = command(
+            &t,
+            &owner,
+            "users.set_active",
+            json!({"id": id, "active": false}),
+        )
+        .await;
+        assert_eq!(r.status, StatusCode::OK, "off asks nothing: {}", r.body);
+    }
+    let on = |id: &str| json!({"id": id, "active": true});
+    let r = command(&t, &owner, "users.set_active", on(&chief)).await;
+    assert_eq!(r.code(), "auth.proof_required", "{}", r.body);
+    let r = command(&t, &owner, "users.set_active", on(&sara)).await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.body);
+    let mut input = on(&chief);
+    input["password"] = json!("owner-pass-1");
+    let r = command(&t, &owner, "users.set_active", input).await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.body);
+
+    let r = command(&t, &owner, "users.sign_in_link", json!({"id": chief})).await;
+    assert_eq!(r.code(), "auth.proof_required", "{}", r.body);
+    let input = json!({"id": chief, "password": "owner-pass-1"});
+    let r = command(&t, &owner, "users.sign_in_link", input).await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.body);
+    let r = command(&t, &owner, "users.sign_in_link", json!({"id": sara})).await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.body);
+}

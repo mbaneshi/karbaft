@@ -40,8 +40,10 @@ export const addColleague = (input: { username: string; phone: string; role: str
 	runCommand<SignInLink>('users.add', input);
 export const setRole = (id: string, role: string, proof: Proof = {}) =>
 	runCommand('users.set_role', { id, role, ...proof });
-export const switchOn = (id: string) => runCommand('users.set_active', { id, active: true });
-export const newSignInLink = (id: string) => runCommand<SignInLink>('users.sign_in_link', { id });
+export const switchOn = (id: string, proof: Proof = {}) =>
+	runCommand('users.set_active', { id, active: true, ...proof });
+export const newSignInLink = (id: string, proof: Proof = {}) =>
+	runCommand<SignInLink>('users.sign_in_link', { id, ...proof });
 
 export const alertsOf = (id: string) => request<Alerts>('GET', `/v1/colleagues/${encodeURIComponent(id)}/alerts`);
 export const switchOff = (id: string, alerts: AlertChange | null) =>
