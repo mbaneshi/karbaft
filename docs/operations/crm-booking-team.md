@@ -14,7 +14,7 @@ The full text: `NOW.md` on `supervisor`, top; F's conditions: `docs/answers.md` 
 
 1. Simple reads by `Records`, as before. Another module's table never by SQL. Writes only by the kernel, a goal.
 2. A complex read of the module's OWN tables (join, `OR`, `IN`, a sum, or measured slower with `find`) may stay SQL, in one folder of the module. **Nobody forces a query into `find` any more.**
-3. **Nobody makes that folder yet.** A file in it carries a measured number, or names exactly what `Find` can't say, and a reader accepts it (5). It is called only with a `Read`; a pass inside a write reads its candidates first and checks each again in the write (F). m2 builds the one sample, appt-1, on `claude/appt-1-sql`; the founder sees its page first.
+3. **The folder: `src/sql/`, as in m2's sample. The founder's yes, 31 December, 03:35 UTC, in the steward's window:** asked «بعد از تأیید G، ماژول‌های دیگر هم شکل نمونه را به کار ببرند؟», answered «بله همین شکل». It holds once G has read the guard and said yes; until then nobody copies it. A file in it carries a measured number, or names exactly what `Find` can't say, and a reader accepts it (5). It is called only with a `Read`; a pass inside a write reads its candidates first and checks each again in the write (F). m2 builds the one sample, appt-1, on `claude/appt-1-sql`; the founder sees its page first.
 4. What was moved and isn't slower stays. What got slower goes back, or waits for the folder: `closed`, the demo link, the day's count (29 -> 43 ms, in the first piece), the pulse (56 -> 82 ms).
 5. So every moved query comes with its time before and after. No number, no join.
 
@@ -27,7 +27,7 @@ As of 31 December, 03:31 UTC. Queries are raw `sqlx::query` calls, counted on tr
 | **crm sets 1, 3, 4** `bc2f6d1d3` | finding a business, the referral ask and who gets a notice or a reminder without own SQL; no command slower | its server tests' result, m2's look by use, G |
 | **crm set 2** `cd984e01c` | first contact and the draft inbox, 4 queries | the inbox's time at 1,000 and 5,000 drafts; a look by use; G |
 | **booking set 2** `9ed789b27` | the day view, FASTER: 37 -> 21 ms at 20,000 bookings; 6 queries; with it the small repair of `provider_hours` from the first piece | the repair of the missing field, server tests, G |
-| **the sample** `0b5e9119e` | the form for every complex read, and the guard that holds it | the founder's yes, G on the guard, the 22 parts |
+| **the sample** `0b5e9119e` | the form for every complex read, and the guard that holds it | G on the guard, the 22 parts (the founder's yes is there) |
 | **the hourly pass** `a15a71e8a` | reminders and lapsed holds, 4 queries | slower today (49 -> 66 ms at 600 bookings): m2 builds it again as F said, candidates by a Read, each checked again inside the write |
 | **control room, first step** `169d53c43` | ten doors fewer (23 -> 13) | old: made on dev of 28 December, its whole run was stopped; needs today's base and a second session |
 
@@ -70,6 +70,14 @@ By reading, on train/b2 `d9f7a3ec9`. **No query of crm or booking names another 
 **For every maker:** a query that leans on an index with a `WHERE` gets an `EXPLAIN` before it moves; write the plan before and after in the commit.
 
 ## Report
+
+**31 December, 03:35 UTC. The founder has said yes to the sample's form, after G's reading. The second piece is built: `claude/crm-booking-3` 0bcfd93d8**, on b2 `ecb8cdad3`: crm-4 (with 1 and 3) and appt-2b with its repair.
+
+Raw queries 322 -> 304, SQLite-only lines 431 -> 398, `.conn()` 402 -> 388, storage types 259 -> 245, lines that name a language 68 -> 64, server lines that name a module 105 -> 103; nothing rises. (crm-4 alone had raised the last to 107; the steward gave each of the two server files one `use` line.) All eight boundary checks green; clippy of the workspace, both modules' tests and thirteen server test files are running.
+
+Missing: those results, m1's server tests, m2's look at crm-4 by use, G. Not in it: crm-2 (no time yet), appt-1 (the sample, its own piece), appt-5b.
+
+**After G's yes, first into the folder:** `closed` and the demo link (m1), the day's count and the hourly pass (m2).
 
 **31 December, 03:28 UTC. The first piece is in dev (#1554, 86b9d4568). m2's sample is ready for F, G and the founder.**
 
