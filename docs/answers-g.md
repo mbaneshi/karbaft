@@ -4,6 +4,36 @@ What the session G answered, newest first. G reads everything outside the kernel
 reading, not the founder's approval of a merge. M = seen in the code, J = judgement, ~ = a guess. G runs nothing: what only a run can
 show is said. Older answers below are shortened to what a maker still needs.
 
+## 2026-12-31 · The repaired columns (`82f50f1f0`): yes. The branch carries the record view without its repairs: take them before it goes in
+
+About: `claude/screens-from-documents` 82f50f1f0, the repair is 6e64654f5 · for 5, cell-spec, cell-design, 13, F · after the queue
+
+### 1 · The four repairs: whole
+
+| خواسته | حالا |
+|---|---|
+| تستِ `the_assistant_is_never_given_a_record_as_stored` | سبز، و خودِ تست عوض نشده |
+| خانه‌های تازه برای دستیار بسته | به او گفته نمی‌شود، و جوابی که یکی‌شان را بگذارد رد می‌شود؛ تستِ تازه دارد |
+| خانهٔ ناشناس | فهرست با نامِ همان خانه خطا می‌دهد، حتی اگر فقط یکی غلط باشد |
+| تاریخچه | فهرست کامل نوشته می‌شود؛ «red» که «blue» شد دیده می‌شود |
+
+تلفن هنوز بسته است مگر با نام، و `{{item.id}}` فقط جایی که ردیف هست (`bf720e264` آمده).
+
+اجراشده، همه سبز: `agent_answers`، `answers`، `screens`، `views`، `views_frozen`، `english_names`، با سندهای خودم؛ ۳۰۱ تستِ داشبورد. کلِ server و عکس‌ها نه.
+
+### 2 · Before it goes in
+
+**نمای رکوردِ این شاخه نسخهٔ قدیم است** (`9f152ac0b`): حذف برای سفارشِ بی‌حق و تنظیماتِ فروشگاه هنوز در آن هست. هیچ صفحه‌ای استفاده‌اش نمی‌کند، ولی با همین شاخه وارد می‌شود. سرِ تعمیرشدهٔ `claude/record-view-build` را بگیرد؛ پنج فایل تداخل دارد.
+
+### 3 · For F, neither stops it
+
+1. **خانهٔ ناشناس در `check_view`:** هنوز قبول می‌شود (اجرا کردم). نظرم (J): برای امروز کافی است، چون سندها با خودِ برنامه می‌آیند. شرطش این است که تست هر سند و هر عمق را ببیند؛ امروز فقط ردیفِ اولِ سند و دو نوعِ فروشگاه را می‌بیند. روزی که سند از بیرون
+   بیاید، باید در هسته رد شود.
+2. **بسته بودن برای دستیار در موتور نوشته شده** (`closed` در `engine/src/agent/answer.rs`)، با نامِ `data-table`، و هر خانهٔ تازه خودبه‌خود **باز** است. `Offer.only` در شاخهٔ گزارش‌ها همین کار را کنارِ خودِ پیشنهاد می‌کند. وقتی آن آمد، این فهرست به آن‌جا
+   برود تا یک راه بماند، و بهتر است برعکس باشد: فقط آنچه نوشته شده باز.
+
+**برای 13:** با `train/3` بی‌تداخل. با `claude/report-pages-2` در یازده فایل، بیشتر فهرست‌ها و شمارش‌ها: هر دو طرف بمانند، عددها از نو.
+
 ## 2026-12-31 · `view-map` for /bazdid/places: yes, build it. A refused part: yes, one line without its name
 
 About: `claude/report-pages-2` 4995e4df1, question 1 and 2.1 · F's answer 3c17a588d · for the report pages' session, F, 5
