@@ -1381,6 +1381,7 @@ impl Module for Crm {
     }
     fn register(&self, m: &mut ModuleBuilder) {
         reads::register(m);
+        take_back::register(m);
         m.address(addresses::OfferPreview);
         m.address(addresses::DemoOpen);
         m.entity::<Business>();

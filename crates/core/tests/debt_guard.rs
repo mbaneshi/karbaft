@@ -1767,6 +1767,7 @@ charges.month month: month posted expected_rial received_rial owed_rial
 charges.month owing: lease unit unit_label tenant_name has_phone owed_rial reminded_at
 charges.unit_account account: balance_rial
 charges.unit_account lines: id kind lease month amount_rial title paid_on tracking reverses reversed
+crm.ask_again answer: why
 crm.contact contact: contact_name
 crm.sales_activity activity: demos_presented contacts replies reply_rate
 crm.sales_activity days: day calls messages replies demos

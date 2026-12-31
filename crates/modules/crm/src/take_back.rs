@@ -11,7 +11,9 @@
 use crate::direct::stopped;
 use crate::outreach::other;
 use crate::said_no::{UNREADABLE, known, text};
-use karb_core::sdk::{CommandError, Ctx, SqliteConnection, json, outbox, sqlx};
+use karb_core::sdk::{
+    CommandError, Ctx, ModuleBuilder, NamedRead, Read, SqliteConnection, Value, json, outbox, sqlx,
+};
 use std::future::Future;
 use std::pin::Pin;
 use std::sync::OnceLock;
@@ -48,21 +50,33 @@ pub(crate) async fn closed_unsent(
 }
 
 /// For `outbox.retry`: a failed message of ours is not sent again to somebody
-/// closed, nor while a "no" can't be read.
-pub fn ask_again<'a>(conn: &'a mut SqliteConnection, id: &'a str) -> outbox::WhyNot<'a> {
-    Box::pin(async move {
-        let message: Vec<Message> =
-            sqlx::query_as("SELECT id, channel, recipient FROM outbox WHERE id = ?")
-                .bind(id)
-                .fetch_all(&mut *conn)
-                .await
-                .map_err(other)?;
-        Ok(match closed_of(conn, &message).await? {
-            Ours::Closed(ids) if !ids.is_empty() => Some("do_not_contact"),
-            Ours::Unknown => Some(UNREADABLE),
-            Ours::Closed(_) | Ours::None => None,
-        })
-    })
+/// closed, nor while a "no" can't be read. It answers for the modules that send
+/// through this one ([`OTHERS`]) too.
+pub(crate) fn register(m: &mut ModuleBuilder) {
+    m.named_read(
+        NamedRead::new("crm.ask_again")
+            .value("answer")
+            .gives(&["why"])
+            .narrow_by(&["id"])
+            .for_the_program()
+            .load(|read, asked| Box::pin(ask_again(read, asked))),
+    );
+}
+
+async fn ask_again(read: &mut Read, asked: Value) -> Result<Value, CommandError> {
+    let id = asked["id"].as_str().unwrap_or_default();
+    let message: Vec<Message> =
+        sqlx::query_as("SELECT id, channel, recipient FROM outbox WHERE id = ?")
+            .bind(id)
+            .fetch_all(read.conn())
+            .await
+            .map_err(other)?;
+    let why = match closed_of(read.conn(), &message).await? {
+        Ours::Closed(ids) if !ids.is_empty() => Some("do_not_contact"),
+        Ours::Unknown => Some(UNREADABLE),
+        Ours::Closed(_) | Ours::None => None,
+    };
+    Ok(json!({"answer": {"why": why}}))
 }
 
 enum Ours {

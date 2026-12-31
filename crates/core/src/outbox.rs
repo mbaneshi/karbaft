@@ -31,9 +31,6 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use sqlx::{SqliteConnection, SqliteExecutor, SqlitePool};
 use std::collections::{BTreeMap, HashMap};
-use std::future::Future;
-use std::pin::Pin;
-use std::sync::OnceLock;
 use std::sync::{Arc, Mutex};
 
 /// Channels the outbox can deliver, and the capability each one needs.
@@ -849,25 +846,30 @@ pub async fn not_gone_out(
     })
 }
 
-/// Why the message with this id may not be sent again, as a code, asked of the
-/// module that queued it: its person may have said no since. `None`: it may, or
-/// it is not that module's. Set once by the module wiring; without it every
-/// failed message may.
-pub type AskAgain = for<'a> fn(&'a mut SqliteConnection, &'a str) -> WhyNot<'a>;
-/// Its answer.
-pub type WhyNot<'a> =
-    Pin<Box<dyn Future<Output = Result<Option<&'static str>, CommandError>> + Send + 'a>>;
-pub static ASK_AGAIN: OnceLock<AskAgain> = OnceLock::new();
+/// Why the message with this id may not be sent again, as a code; `None`: it may.
+/// The host asks each module's read `<module>.ask_again`: this file knows no
+/// module.
+#[async_trait]
+pub trait AskAgain: Send + Sync {
+    async fn why_not(&self, id: &str) -> Result<Option<String>, CommandError>;
+}
 
 /// `outbox.retry`: puts one failed message back in the queue (K7). Audited;
 /// owner only (`outbox:retry`), never an agent.
 pub struct Retry {
     pool: SqlitePool,
+    ask: Option<Arc<dyn AskAgain>>,
 }
 
 impl Retry {
     pub fn new(pool: SqlitePool) -> Retry {
-        Retry { pool }
+        Retry { pool, ask: None }
+    }
+
+    /// Asks before it sends again; an error refuses too.
+    pub fn asking(self, ask: Arc<dyn AskAgain>) -> Retry {
+        let ask = Some(ask);
+        Retry { ask, ..self }
     }
 }
 
@@ -908,11 +910,17 @@ impl Command for Retry {
                 format!("the message is {status}, not failed"),
             )));
         }
-        if let Some(ask) = ASK_AGAIN.get()
-            && let Some(code) = ask(&mut tx, &input.id).await?
-        {
+        // The order matters: this write holds the lock (BEGIN IMMEDIATE), so
+        // nobody can write a "no" until it is done, and the read, a snapshot of
+        // its own, sees every "no" there is. Asked before the lock, one could
+        // come in between.
+        let why = match &self.ask {
+            Some(ask) => ask.why_not(&input.id).await?,
+            None => None,
+        };
+        if let Some(why) = why {
             return Err(CommandError::Invalid(FieldErrors::root(
-                code,
+                &why,
                 "whoever it is for may not be written to".into(),
             )));
         }

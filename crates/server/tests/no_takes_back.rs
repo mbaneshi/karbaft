@@ -226,3 +226,63 @@ async fn a_failed_message_is_not_sent_again_after_a_no() {
         }
     }
 }
+
+async fn switch(t: &T, enabled: bool) {
+    let input = json!({"module": "crm", "enabled": enabled});
+    run(t, "modules.set_enabled", input).await.unwrap();
+}
+
+/// Nobody's silence is a yes: the CRM switched off, a "no" that can't be read
+/// and a question that fails each refuse; a message that isn't the CRM's goes.
+#[tokio::test]
+async fn send_again_is_refused_when_nobody_can_say_yes() {
+    let t = setup().await;
+    let (contact, _) = waiting(&t, "700").await;
+    waiting(&t, "701").await;
+    let pool = &t.state.pool;
+    let mut tx = pool.begin().await.unwrap();
+    let ctx = Ctx::system(Actor::system());
+    let owners = outbox::enqueue(&mut tx, &ctx, "bale", "702", "x")
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+    let id = async |chat: &str| {
+        let sql = "SELECT id FROM outbox WHERE recipient = ?";
+        text(&t, sql, chat).await.unwrap()
+    };
+    let (closed, open) = (id("700").await, id("701").await);
+    // Out of the "no"'s reach while it is written, so that it is there to ask of.
+    let lease = (chrono::Utc::now() + chrono::Duration::seconds(60)).to_rfc3339();
+    sqlx::query("UPDATE outbox SET next_at = ?")
+        .bind(lease)
+        .execute(pool)
+        .await
+        .unwrap();
+    says(&t, &contact, true).await;
+    let fail = "UPDATE outbox SET status = 'failed'";
+    sqlx::query(fail).execute(pool).await.unwrap();
+    let retry = async |id: &str| {
+        let done = run(&t, "outbox.retry", json!({"id": id})).await;
+        sqlx::query(fail).execute(pool).await.unwrap();
+        done.map(|_| ()).map_err(|e| format!("{e:?}"))
+    };
+    assert!(retry(&open).await.is_ok());
+
+    switch(&t, false).await;
+    assert!(retry(&closed).await.unwrap_err().contains("do_not_contact"));
+    assert!(retry(&open).await.is_ok());
+    switch(&t, true).await;
+
+    let odd = create(&t, "crm_business", json!({"name": "x"})).await;
+    let bad = "UPDATE crm_crm_business SET data = 'null' WHERE id = ?";
+    sqlx::query(bad).bind(odd).execute(pool).await.unwrap();
+    assert!(retry(&open).await.unwrap_err().contains("unreadable_no"));
+    assert!(retry(&owners).await.is_ok(), "not the CRM's");
+
+    // Stands for any fault in the question.
+    let away = "ALTER TABLE crm_notice_to RENAME COLUMN outbox_id TO away";
+    sqlx::query(away).execute(pool).await.unwrap();
+    assert!(retry(&open).await.unwrap_err().contains("outbox_id"));
+    let status = "SELECT status FROM outbox WHERE id = ?";
+    assert_eq!(text(&t, status, &open).await.unwrap(), "failed");
+}
