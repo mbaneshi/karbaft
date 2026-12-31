@@ -8,6 +8,8 @@ A direction, no leave to move anything: every move is asked for on its own ([`KE
 - **Doors**: names the row uses that a module may not use, that is kernel names outside `core::sdk` and names of server files in another row.
 - **Calls**: names of the row that files outside it use, each once per file.
 
+A file that moves into a library has left its row, but not what we carry: its lines stand in a "Stays: …, library" row that says whether the library is under the kernel or only under the server, and a fall is reported together with that row.
+
 A row is done only when lines and doors are both zero: code moved to a new folder that still reaches back through closed doors has moved in name only. Calls say what a move breaks for others: each needs a door of its own first.
 
 "Page builder and look" counts as finished only when the kernel itself no longer calls `karb-theme`; the counter does not see names of a library under the kernel.
@@ -44,16 +46,17 @@ The numbers below are the starting numbers, counted on `dev` `67052936f`: the fi
 | Members and plans | a shared program | 3,297 | 42 | 16 |
 | Sign-in and staff | a shared program | 2,193 | 37 | 49 |
 | Files | a shared program | 4,233 | 29 | 26 |
-| Languages | a shared program | 1,560 | 29 | 52 |
+| Languages | a shared program | 1,560 | 29 | 54 |
 | Notices and inbox | a shared program | 678 | 12 | 20 |
 | Wallet's shop front | a shared program | 256 | 21 | 5 |
 | Packs and samples | a tool beside the server | 5,736 | 32 | 35 |
 | Dashboard shell | a shared program | 5,827 | 62 | 9 |
-| Stays: server | the program that starts, listens and hands out | 8,717 | – | – |
+| Stays: server | the program that starts, listens and hands out | 8,724 | – | – |
 | Stays: kernel | the eleven parts and what they stand on | 24,475 | – | – |
 | Stays: look, pure | `karb-look`, a library under the kernel | 258 | – | – |
-| Stays: theme, pure | `karb-theme`, a library beside `karb-look`; it went under the kernel, and is not counted as gone | 2,376 | – | – |
-| Stays: markdown, pure | `karb-markdown`, a library beside `karb-look`; it went out of the server, and is not counted as gone | 1,115 | – | – |
+| Stays: theme, pure | `karb-theme`, a library beside `karb-look`; it went under the kernel | 2,376 | – | – |
+| Stays: markdown, pure | `karb-markdown`, a library beside `karb-look`; it went out of the server | 1,115 | – | – |
+| Stays: words, library | `karb-words`, a library under the server only; it went out of the server | 823 | – | – |
 
 ## Order of the moves
 
@@ -93,3 +96,4 @@ Proposed by F and 5. Each move still needs the founder's own yes.
 - **Stays: look, pure** `look/color.rs`, `look/lib.rs`, `look/style_use.rs`
 - **Stays: theme, pure** `theme/derive.rs`, `theme/lib.rs`, `theme/palette.rs`, `theme/presets.rs`, `theme/scale.rs`, `theme/v1_snapshot.txt`
 - **Stays: markdown, pure** `markdown/lib.rs`, `markdown/markdown.rs`, `markdown/mathml.rs`
+- **Stays: words, library** `words/dates.rs`, `words/lib.rs`, `words/wording.rs`, `words/wording_pt.rs`
