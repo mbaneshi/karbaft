@@ -50,6 +50,8 @@ import { ORDERS, SHOP } from '../../routes/shop/messages';
 
 export type ScreenName = 'bazdid-live' | 'bazdid-overview' | 'bazdid-sources' | 'daftar-table' | 'operator-home' | 'shop-categories' | 'shop-delivery' | 'shop-requests' | 'shop-request' | 'guide' | 'outbox' | 'translations' | 'daftar' | 'daftar-query';
 
+export { localTree, TREE_KEY, TREE_SCREENS, useTree } from './switch';
+
 /** The screens that also have a route's own drawing, and so a switch. */
 export type SwitchedScreen = Exclude<ScreenName, 'operator-home' | 'bazdid-live' | 'bazdid-overview' | 'bazdid-sources'>;
 
@@ -129,24 +131,6 @@ export const SCREENS: Record<ScreenName, ScreenDocument> = {
 	)
 };
 
-/**
- * Which screens draw from their document for everyone. All off on merge:
- * turning one on is its own one-line change, after the founder has looked.
- */
-export const TREE_SCREENS: Record<SwitchedScreen, boolean> = {
-	'daftar-table': false,
-	'shop-categories': false,
-	'shop-delivery': false,
-	'shop-requests': false,
-	'shop-request': false,
-	'guide': false,
-	'outbox': false,
-	translations: false,
-	daftar: false,
-	'daftar-query': false
-};
-
-export const TREE_KEY = 'karb.screens.tree';
 
 /**
  * The document with every `text:a.b` replaced by that word of the module's
@@ -172,20 +156,6 @@ export function worded<T>(value: T, words: object): T {
  */
 export function draws(doc: ScreenDocument): boolean {
 	return doc.shape === 1 && !JSON.stringify(doc).includes(`"${TEXT}`);
-}
-
-/** The browser's own switch: every screen that has a document draws from it. */
-export function localTree(): boolean {
-	try {
-		return typeof localStorage !== 'undefined' && localStorage.getItem(TREE_KEY) === '1';
-	} catch {
-		// storage refused (private mode): the switch is off
-		return false;
-	}
-}
-
-export function useTree(screen: SwitchedScreen): boolean {
-	return TREE_SCREENS[screen] || localTree();
 }
 
 function find(node: ViewNode, id: string): ViewNode | undefined {

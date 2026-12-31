@@ -1,18 +1,28 @@
 <script lang="ts">
 	import { PageHeader } from '$lib/components';
 	import { TRANSLATIONS as T } from '$lib/messages/translations';
-	import { draws, fill, SCREENS, useTree } from '$lib/screens';
-	import { apiReads } from '$lib/view/apiReads';
+	import { loadTree } from '$lib/screens/loadTree';
+	import { useTree } from '$lib/screens/switch';
 	import TranslationEditor from '$lib/view/TranslationEditor.svelte';
-	import ViewTree from '$lib/view/ViewTree.svelte';
 
-	const doc = SCREENS['translations'];
-	const tree = useTree('translations') && draws(doc);
+	const tree = useTree('translations');
 </script>
 
-{#if tree}
-	<ViewTree root={fill(doc)} reads={apiReads()} />
-{:else}
+{#snippet hand()}
 	<PageHeader title={T.title} description={T.intro} />
 	<TranslationEditor />
+{/snippet}
+
+{#if tree}
+	{#await loadTree() then { SCREENS, draws, fill, ViewTree, apiReads }}
+		{#if draws(SCREENS['translations'])}
+			<ViewTree root={fill(SCREENS['translations'])} reads={apiReads()} />
+		{:else}
+			{@render hand()}
+		{/if}
+	{:catch}
+		{@render hand()}
+	{/await}
+{:else}
+	{@render hand()}
 {/if}
