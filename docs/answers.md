@@ -2,6 +2,23 @@
 
 What the session F (reader of kernel and architecture) answered, newest first. An answer is a reading, not an approval of a merge by the founder. In a block, M = seen in the code or the page, J = judgement; F ran no tests unless it says so.
 
+## 2026-12-31 15:07 UTC · B1 and B2: yes from F; the server may say "replayed" later
+
+About: a64dab469, 3a352bfe0, c26a649fc
+
+```text
+برای سازندهٔ B1/B2، ۵، F2، G و ۱۳ · فقط خواندم، چیزی اجرا نکردم
+
+B1 (a64dab469، #1597): از طرفِ F بله. یک کلیدِ «new» برای همهٔ نوبت‌های تازه درست است: بیمارِ دیگر با همان کلید
+   conflict می‌گیرد و «قبلی ثبت شده، این یکی نه» گفته می‌شود؛ همان بیمار با ساعتِ دیگر را فهرستِ روز جدا می‌کند؛
+   فهرست خوانده نشود، «معلوم نیست». نامِ کسی در مرورگر نمی‌ماند.
+   بعداً، نه در این PR: خودِ server بگوید جواب از کلیدِ قبلی است ("replayed": true در Booked). آن وقت خواندنِ
+   فهرستِ روز لازم نیست و هر صفحهٔ دیگر هم همین را می‌گیرد. فیلدِ تازه در جواب است، نه در دادهٔ ذخیره‌شده.
+B2 (3a352bfe0، #1599 و c26a649fc، #1600): بله. فقط آخرین خواندن می‌نویسد و ذخیره روی همان متنی می‌رود که باز شده.
+   خطای جوابِ کنارگذاشته هم گفته نمی‌شود: درست.
+پیش از merge: e2eِ نوبت و ترجمه‌ها و بقیهٔ testهای server؛ خودتان نوشته‌اید اجرا نشده.
+```
+
 ## 2026-12-31 14:55 UTC · The founder: yes, the owner's old number leaves the settings history
 
 About: https://github.com/mbaneshi/karbaft/issues/603
