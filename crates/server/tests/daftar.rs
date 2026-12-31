@@ -14,7 +14,9 @@ use karb_core::{
     config::Config,
     entity::Entity,
     module::{Capabilities, Module, ModuleBuilder},
+    site::SiteModule,
 };
+use karb_daftar::types::Mask;
 use karb_server::app::{AppState, build_app_with};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -1152,4 +1154,53 @@ async fn the_price_list_needs_the_wallet_read_permission() {
             "{name}"
         );
     }
+}
+
+/// Fingerprints of content, not keys to anything: the query box may read them.
+const READABLE: &[(&str, &str, &str)] = &[
+    ("document_version", "hash", "of a document's bytes"),
+    (
+        "engine_approval",
+        "content_hash",
+        "of what is to be approved",
+    ),
+    ("engine_config_version", "hash", "of a configuration"),
+    ("engine_run", "config_hash", "of a run's configuration"),
+    ("engine_step", "input_hash", "of a step's input"),
+    ("event_log", "hash", "the chain's link over the event"),
+    ("event_log", "prev_hash", "the link before it"),
+    (
+        "mcp_api_idempotency",
+        "request_hash",
+        "of a repeated request",
+    ),
+    ("proposal", "content_hash", "of what is proposed"),
+];
+
+#[tokio::test]
+async fn columns_named_like_a_secret_are_hidden() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut modules: Vec<Box<dyn Module>> = vec![Box::new(SiteModule)];
+    modules.extend(karb_modules::all());
+    let (_, state) = build_app_with(
+        Config::minimal(dir.path()),
+        modules,
+        Capabilities::default(),
+    )
+    .await
+    .unwrap();
+    let mut open = Vec::new();
+    for table in karb_daftar::catalogue(&state.pool, &[]).await.unwrap() {
+        for spec in &table.columns {
+            let name = spec.column.name.as_str();
+            let secret = name
+                .split('_')
+                .any(|w| ["hash", "token", "secret", "password"].contains(&w));
+            let named = READABLE.iter().any(|r| (r.0, r.1) == (&table.name, name));
+            if secret && !named && spec.column.mask != Mask::Hidden {
+                open.push(format!("{}.{name}", table.name));
+            }
+        }
+    }
+    assert!(open.is_empty(), "hide each, or name why not: {open:?}");
 }
