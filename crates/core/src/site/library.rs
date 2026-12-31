@@ -499,8 +499,11 @@ impl Command for Remove {
             return Err(one("/version", "composition.used"));
         }
         let command = "composition.remove";
-        entity::delete_in(&mut tx, ctx, &self.0.def, &id, row_version, command).await?;
+        let gone = entity::delete_in(&mut tx, ctx, &self.0.def, &id, row_version, command).await?;
         tx.commit().await.map_err(anyhow::Error::from)?;
+        for (def, id) in &gone {
+            self.0.store.changed(def, id, "deleted");
+        }
         self.0.store.changed(&self.0.def, &id, "deleted");
         sync(
             &mut *self

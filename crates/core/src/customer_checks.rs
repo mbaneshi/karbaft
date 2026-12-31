@@ -37,18 +37,30 @@ fn check(def: &EntityDef) -> anyhow::Result<()> {
     // It is a person's data, and is treated as such wherever age says so.
     let aged = def.retention_days.is_some();
     ensure!(aged, "{kind}: a customer's record needs RETENTION_DAYS");
+    kept(def, kind)
+}
+
+/// What a customer's record keeps to, and every record that goes with it.
+fn kept(def: &EntityDef, of: &str) -> anyhow::Result<()> {
+    let kind = &def.type_;
+    let at = if kind == of {
+        kind.clone()
+    } else {
+        format!("{kind}, which goes with {of}")
+    };
     // The generated `<type>.read` and `.find` do not know who is asking.
     let shut = def.agent_fields().is_empty();
-    ensure!(shut, "{kind}: a customer's record has no x-agent field");
+    ensure!(shut, "{at}: a customer's record has no x-agent field");
     // Nothing may stand in the way of an account's erasure.
     let free = def.referenced_by.iter().all(|b| def.takes(b)) && def.held_by().is_empty();
-    ensure!(free, "{kind}: a customer's record may not be held");
+    ensure!(free, "{at}: a customer's record may not be held");
     // What the log holds stays after the account: no words of a customer.
     for f in &def.audit_values {
         let fixed = fixed(&def.schema, &def.schema["properties"][f.as_str()]);
-        ensure!(fixed, "{kind}: AUDIT_VALUES {f:?} may hold free text");
+        ensure!(fixed, "{at}: AUDIT_VALUES {f:?} may hold free text");
     }
-    Ok(())
+    let mut goes = def.goes().iter();
+    goes.try_for_each(|(child, _)| kept(child, of))
 }
 
 /// Whether the property can hold no words: a number, yes or no, one of a

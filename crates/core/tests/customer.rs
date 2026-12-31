@@ -806,3 +806,91 @@ async fn a_read_from_the_registry_reaches_no_customers_row() {
     let n = read.records().count("matter", &Find::all()).await.unwrap();
     assert_eq!(n, 0);
 }
+
+/// A reply that goes with the matter; its text is a customer's too.
+#[derive(Serialize, Deserialize, JsonSchema)]
+struct Reply {
+    text: String,
+    #[schemars(extend("x-ref" = "matter"))]
+    matter: String,
+}
+
+impl Entity for Reply {
+    const TYPE: &'static str = "reply";
+    const LABEL: &'static str = "x";
+    const LABEL_PLURAL: &'static str = "x";
+    const TITLE_FIELD: &'static str = "text";
+    const GOES_WITH: &[&str] = &["matter"];
+}
+
+/// The same, with its text in the log.
+#[derive(Serialize, Deserialize, JsonSchema)]
+struct LoudReply {
+    text: String,
+    #[schemars(extend("x-ref" = "matter"))]
+    matter: String,
+}
+
+impl Entity for LoudReply {
+    const TYPE: &'static str = "reply";
+    const LABEL: &'static str = "x";
+    const LABEL_PLURAL: &'static str = "x";
+    const TITLE_FIELD: &'static str = "text";
+    const GOES_WITH: &[&str] = &["matter"];
+    const AUDIT_VALUES: &'static [&'static str] = &["text"];
+}
+
+/// Points at a reply and stays.
+#[derive(Serialize, Deserialize, JsonSchema)]
+struct Quote {
+    #[schemars(extend("x-ref" = "reply"))]
+    reply: String,
+}
+
+impl Entity for Quote {
+    const TYPE: &'static str = "quote";
+    const LABEL: &'static str = "x";
+    const LABEL_PLURAL: &'static str = "x";
+    const TITLE_FIELD: &'static str = "reply";
+}
+
+struct With<E, F>(std::marker::PhantomData<fn() -> (E, F)>);
+
+impl<E: Entity, F: Entity> Module for With<E, F> {
+    fn manifest(&self) -> &'static str {
+        MANIFEST
+    }
+    fn register(&self, m: &mut ModuleBuilder) {
+        m.entity::<Matter>();
+        m.entity::<E>();
+        m.entity::<F>();
+    }
+}
+
+#[derive(Serialize, Deserialize, JsonSchema)]
+struct Apart {
+    title: String,
+}
+
+impl Entity for Apart {
+    const TYPE: &'static str = "apart";
+    const LABEL: &'static str = "x";
+    const LABEL_PLURAL: &'static str = "x";
+    const TITLE_FIELD: &'static str = "title";
+}
+
+async fn checked<E: Entity, F: Entity>() -> Result<(), String> {
+    let module: With<E, F> = With(Default::default());
+    let (registry, ..) = build(Box::new(module)).await.unwrap();
+    registry.check_customers().map_err(|e| e.to_string())
+}
+
+#[tokio::test]
+async fn what_goes_with_a_customers_record_keeps_to_its_rules() {
+    assert_eq!(checked::<Reply, Apart>().await, Ok(()));
+    let held = checked::<Reply, Quote>().await.unwrap_err();
+    assert!(held.contains("may not be held"), "{held}");
+    assert!(held.contains("goes with matter"), "{held}");
+    let loud = checked::<LoudReply, Apart>().await.unwrap_err();
+    assert!(loud.contains("may hold free text"), "{loud}");
+}
