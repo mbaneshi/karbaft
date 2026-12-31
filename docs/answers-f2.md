@@ -2,6 +2,69 @@
 
 What the session F2 (second reader of the kernel, beside F) answered, newest first. An answer is a reading, not an approval of a merge by the founder. M = seen in the code or the page, J = judgement. F2 runs no tests.
 
+## 2026-12-31 · WHO, step 1 (8606a74fd): yes, with one check at the start; karb-base (5604e55d8): yes, a move and nothing else, with one guard
+About: `8606a74fd` on `claude/who-step1`; `5604e55d8` on `claude/karb-base`; both against `train/2` `38581dc10`; read, not run
+
+```text
+برای ۵، contract-crate، F و سازندهٔ karb-tree
+
+━━ (۱) «چه کسی»، قدمِ ۱، 8606a74fd: بله، با یک سنجش هنگامِ شروع ━━
+شناسهٔ یک مشتری جای دیگری گرفته می‌شود؟ نه (M):
+- شناسه فقط از نشستِ خودِ مشتری می‌آید (cookieِ karb_member، از پایگاه، هر بار). آنچه در نشانی یا بدنه فرستاده شود
+  راهی به actor ندارد.
+- کارمند: Who::Person فقط نشستِ داشبورد را می‌خواند و Who::Member فقط نشستِ مشتری را. کسی که هر دو را دارد، روی هر
+  نشانی فقط یکی است. customer() هم kind را می‌سنجد و هم پیشوند را؛ شناسهٔ خالی None است.
+- دستیار، کار و بازدیدکنندهٔ ناشناس: None. نشستِ تمام‌شده و حسابِ پاک‌شده: ۴۰۱، آزمون دارد.
+- kind همان visitor مانده، پس هر جا که بازدیدکننده را رد می‌کرد مشتری را هم رد می‌کند. کدی که متنِ دقیقِ "visitor" را
+  در actor بسنجد و با این عوض شود پیدا نکردم.
+
+در دفتر برای مشتریِ پاک‌شده چه می‌ماند (M): end_user:<شناسه>، زمان، نامِ کار و شناسهٔ ردیف. نام و شماره نه. اگر با همان
+شماره دوباره بیاید شناسهٔ تازه می‌گیرد، پس دو حساب به هم وصل نمی‌شوند. دو سوراخِ کوچک:
+- متنِ آدم فقط وقتی به دفتر می‌رود که ماژول آن فیلد را در AUDIT_VALUES بگذارد. پیش‌فرض بسته است، ولی برای recordِ
+  مشتری قفل نیست. در customer::check (customer-records) بیاید: AUDIT_VALUES چنین نوعی فیلدِ متنِ آزاد نداشته باشد.
+- آزمونِ «هیچ چیزِ دیگر» فقط actor، before و after را می‌گردد. cause، changed، entity_id و جدولِ revisions هم
+  در همان آزمون بیایند.
+درخواستی که پیش از پاک شدنِ حساب شروع شده و بعد از آن تمام شود، هنوز می‌نویسد. دفتر فقط شناسه دارد؛ خودِ ردیف را
+پاسِ روزانهٔ customer-records باید بردارد. پس تیکتِ واقعی پیش از آن باز نشود.
+
+پرسش: «برای مشتری» اعلام شود یا ماژول بپرسد؟
+contract-crate دربارهٔ کدِ امروز درست می‌گوید: kernel نمی‌داند (M). فرمانی که Visitor را می‌پذیرد، ناشناس را هم
+می‌پذیرد، به شرطی که نشانیِ دیگری همان حق را به ناشناس بدهد. ولی kernel می‌تواند، بی نامِ تازه:
+    هنگامِ شروع: حقی که یک نشانیِ Who::Member نام برده، در هیچ نشانیِ Who::Visitor نباشد، در هیچ ماژولی، و
+    حقِ intake هم نباشد. وگرنه شروع بایستد و هر دو نشانی را بگوید.
+چون actorِ بازدیدکننده فقط همان حقِ نشانی‌اش را دارد، با این سنجش هیچ ناشناسی به آن فرمان نمی‌رسد. کارمند و دستیار و
+کار را هم CALLERS = [Visitor] رد می‌کند. فراموش کردنِ customer() دیگر در را باز نمی‌کند. حدودِ ۱۰ خط، جایش کنارِ
+بقیهٔ سنجش‌های addresses.rs؛ آزمونش دو نشانی با یک حق. این شرطِ ورود است.
+نامِ Caller::Member در docs/who-may-call.md از قبل جا دارد («فقط بازدیدکننده‌ای که وارد شده»). تمیزتر است، ولی
+نامِ sdk است: «برای F». نظرم: حالا سنجش، نام وقتی دومین ماژول خواست.
+
+کوچک:
+- نمونهٔ theirs.see شناسهٔ مشتری را از ورودی می‌گیرد. از امروز راهِ درست ctx.actor.customer() است؛ همان نمونه
+  عوض شود، چون بقیه از آن کپی می‌کنند.
+- همان آدم در بارگذاریِ فایل هنوز subject:<شناسه> نوشته می‌شود (api/storage.rs:228)، نه end_user:. خطری ندارد، ولی
+  دفتر اصلاح نمی‌شود؛ هر چه زودتر یکی شود بهتر است. قدمِ ۲ جای آن است.
+- ماژول می‌تواند Actor را با دست بسازد (فیلدهایش باز است). امروز در کدِ ماژول‌ها فقط آزمون‌ها این کار را می‌کنند.
+  یک خط نگهبان: «Actor {» در src ماژول‌ها، بیرون از آزمون، نباشد.
+- هنوز به گفتهٔ سازنده آزمون‌های kernel، نگهبان‌ها و clippy روی این سر اجرا نشده.
+
+━━ (۲) karb-base، 5604e55d8: بله ━━
+- فقط جابه‌جایی: بله (M). text.rs بایت‌به‌بایت همان است. validate.rs جز pub(crate) به pub همان. FieldErrors و دو
+  تابعِ hash هم کلمه‌به‌کلمه. نامِ نوع‌ها و خروجیِ hash عوض نشده، پس هیچ چیزِ ذخیره‌شده‌ای فرق نمی‌کند.
+- مسیرهای قدیم: همه هست (M). text عمومی، validate و hash داخلی، FieldErrors از همان command_error. هیچ صدازننده‌ای
+  در commit عوض نشده.
+- CommandError در kernel مانده (M). sqlx و karb-core در آن نیست (M).
+- برش کوچک است: ۱۹۸ خط و هیچ‌کدام مالِ درخت نیست.
+- با 8606a74fd و dev بی تداخل؛ با 62062b5bc در چهار فایل (train/2 جلوتر است، نه از این تغییر).
+پیش از ورود یا با درخت، سه خط:
+الف. anyhow در Cargo.toml آن هست و هیچ‌جای کدش به کار نرفته (M). برود.
+ب. قاعدهٔ «نه sqlx، نه karb-core» فقط یک توضیح است. karb-look برای همین look_crate.rs دارد؛ همان سنجشِ
+   وابستگی‌ها برای base هم بیاید: فقط همین پنج کتابخانه و هیچ «karb_».
+پ. نگهبانِ مرزِ ماژول فقط «karb_core» را می‌بیند (sdk_boundary.rs). ماژول حالا می‌تواند karb_base را مستقیم بخواهد و از
+   sdk رد نشود. «karb_base» هم همان‌جا رد شود. نگهبانِ نامِ صنف‌ها (f21) هم پوشهٔ base را بگردد.
+
+(accounts و of را وقتی push شد می‌خوانم؛ سرِ claude/shape-change هنوز 580b1ab39 است.)
+```
+
 ## 2026-12-31 · Side calls checked against the start's declaration (62062b5bc): yes, into batch 3; the pure half of a change of shape (580b1ab39): yes with one repair, a loss does pass the round trip today
 About: `033434958..62062b5bc` on `claude/unlogged`; `f47975323..580b1ab39` on `claude/shape-change`, with the design `2ed961bd1`. The first was read, not run. Of the second, the one file `shape_change.rs` was compiled alone outside the repository and called with made-up rows; the repository's own tests were not run
 
