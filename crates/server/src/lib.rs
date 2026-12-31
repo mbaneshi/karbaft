@@ -8,7 +8,6 @@ pub mod booking;
 pub mod booking_facts;
 pub mod brand;
 pub mod brief;
-mod chat_files;
 pub mod colleagues;
 pub mod contract;
 use karb_words::dates;

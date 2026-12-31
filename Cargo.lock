@@ -1949,6 +1949,8 @@ dependencies = [
  "chrono",
  "chrono-tz",
  "karb-core",
+ "karb-docs",
+ "karb-files",
  "karb-module-blocks",
  "karb-theme",
  "schemars",

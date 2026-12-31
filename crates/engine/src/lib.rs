@@ -5,6 +5,7 @@ pub mod alert;
 pub mod approval;
 pub mod assistant;
 pub mod budget;
+pub mod chat;
 pub mod commands;
 pub mod config;
 pub mod control;
