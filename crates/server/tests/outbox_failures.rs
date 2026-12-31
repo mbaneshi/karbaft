@@ -504,3 +504,24 @@ async fn a_bale_message_that_never_left_waits_for_another_try() {
         );
     }
 }
+
+#[tokio::test]
+async fn the_limit_in_the_address_is_read() {
+    let t = setup().await;
+    failed_message(&t, "111").await;
+    failed_message(&t, "222").await;
+    let owner = login(&t.app, "owner").await;
+    for (uri, shown) in [
+        ("/v1/outbox/failures", 2),
+        ("/v1/outbox/failures?limit=1", 1),
+    ] {
+        let (status, text) = call(&t.app, "GET", uri, &owner, None).await;
+        assert_eq!(status, StatusCode::OK, "{text}");
+        let v: Value = serde_json::from_str(&text).unwrap();
+        assert_eq!(v["items"].as_array().unwrap().len(), shown, "{uri}");
+        assert_eq!(v["total"], 2, "{uri}");
+    }
+    let uri = "/v1/outbox/failures?limit=many";
+    let (status, text) = call(&t.app, "GET", uri, &owner, None).await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{text}");
+}

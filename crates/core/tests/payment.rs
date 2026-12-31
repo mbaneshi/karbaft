@@ -691,3 +691,23 @@ async fn a_topup_is_closed_on_a_site_that_is_not_rial() {
     assert!(err.contains("currency_closed"), "{err}");
     assert_eq!(t.wallet.balance().await, 0);
 }
+
+/// A charge paid with no wallet attached: the money is not taken.
+#[tokio::test]
+async fn a_topup_with_no_wallet_is_not_verified_at_the_gateway() {
+    let t = setup().await;
+    let ctx = ctx_at(owner(), t0());
+    let start = t.payments.request(&ctx, 500_000).await.unwrap();
+    t.gateway.pay(&start.track_id);
+    let without = Payments::new(
+        t.pool.clone(),
+        Some(t.gateway.clone() as Arc<dyn PaymentProvider>),
+        "https://site.example/pay/callback".parse().unwrap(),
+    );
+    let settled = without
+        .settle(&system_at(t0()), &start.track_id)
+        .await
+        .unwrap();
+    assert_eq!(settled, Settlement::Pending);
+    assert_eq!(t.gateway.verifies.load(Ordering::SeqCst), 0);
+}

@@ -9,16 +9,17 @@
 //! when there is nothing to put in it.
 
 use crate::assess::choose;
-use crate::outreach::{SQL_BUSINESS, SQL_OPPORTUNITY, activity, fetch, other};
+use crate::outreach::{SQL_BUSINESS, SQL_OPPORTUNITY, activity, fetch};
 use crate::payments::person;
 use crate::prospect::current_sentence;
+use crate::rows;
 use crate::said_no::business_said_no;
 use crate::{Activity, GrowthAsset, NextStep, Opportunity, Verification};
 use chrono::{DateTime, Utc};
 use karb_core::sdk::to_db;
 use karb_core::sdk::{
     Autonomy, Command, CommandError, Ctx, Db, Entity, Find, Records, SqliteConnection, Value,
-    anyhow, async_trait, json, sqlx,
+    anyhow, async_trait, json,
 };
 use schemars::JsonSchema;
 use serde::Deserialize;
@@ -73,22 +74,25 @@ async fn closed_to_contact(
 
 /// The text of the newest asset of `kind` with this tag that is not retired.
 async fn asset(
-    conn: &mut SqliteConnection,
+    records: &mut Records<'_>,
     kind: &'static str,
     tag: &str,
 ) -> Result<Option<String>, CommandError> {
-    let found: Option<(String,)> = sqlx::query_as(
-        "SELECT json_extract(data, '$.body') FROM crm_crm_growth_asset
-         WHERE json_extract(data, '$.tag') = ? AND json_extract(data, '$.kind') = ?
-           AND COALESCE(json_extract(data, '$.status'), '') != 'retired'
-         ORDER BY created_at DESC LIMIT 1",
-    )
-    .bind(tag)
-    .bind(kind)
-    .fetch_optional(conn)
-    .await
-    .map_err(other)?;
-    Ok(found.map(|(body,)| body).filter(|b| !b.trim().is_empty()))
+    let newest = Find::all()
+        .eq("tag", tag)
+        .eq("kind", kind)
+        .ne("status", "retired")
+        .descending()
+        .limit(1);
+    let Some(mut row) = records.find(GrowthAsset::TYPE, &newest).await?.pop() else {
+        return Ok(None);
+    };
+    let data = rows::data(&mut row)?;
+    let body = match &data["body"] {
+        listed @ (Value::Object(_) | Value::Array(_)) => listed.to_string(),
+        body => rows::text_or(body, "")?.to_owned(),
+    };
+    Ok(Some(body).filter(|b| !b.trim().is_empty()))
 }
 
 /// "dental clinic" → "dental-clinic"; `None` for a category no tag can hold.
@@ -167,16 +171,16 @@ impl Command for Prepare {
         let trade = trade_slug(biz["category"].as_str().unwrap_or(""));
         let mut template = None;
         if let Some(t) = &trade {
-            template = asset(snapshot.conn(), "message", &format!("first-{t}")).await?;
+            template = asset(&mut snapshot.records(), "message", &format!("first-{t}")).await?;
         }
         if template.is_none() {
-            template = asset(snapshot.conn(), "message", "first-general").await?;
+            template = asset(&mut snapshot.records(), "message", "first-general").await?;
         }
         let Some(template) = template else {
             return Ok(json!({"refused": "no_text"}));
         };
         let sample = match &trade {
-            Some(t) => asset(snapshot.conn(), "landing", &format!("sample-{t}")).await?,
+            Some(t) => asset(&mut snapshot.records(), "landing", &format!("sample-{t}")).await?,
             None => None,
         };
         let website = biz["website"].as_str().unwrap_or("");
@@ -337,7 +341,7 @@ impl Command for Starters {
         let mut added = 0;
         for data in texts {
             let tag = data["tag"].as_str().unwrap_or("");
-            if asset(tx.conn(), "message", tag).await?.is_none() {
+            if asset(&mut tx.records(), "message", tag).await?.is_none() {
                 tx.create(ctx, GrowthAsset::TYPE, data).await?;
                 added += 1;
             }

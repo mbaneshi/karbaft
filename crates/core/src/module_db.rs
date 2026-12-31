@@ -14,12 +14,19 @@
 //! A command gets its `Db` once, at boot, through
 //! `ModuleBuilder::command_with(|db| MyCommand { db })`.
 
+use crate::asked::Asked;
+use crate::auth::ActorKind;
 use crate::capability::Capabilities;
 use crate::clock::{Clock, is_db_time, to_db};
 use crate::command::{CommandError, ErasedCommand};
 use crate::ctx::Ctx;
+use crate::customer::Customer;
+use crate::entity::commands::keep_owner;
 use crate::entity::{EntityDef, EntityStore, ListOrder, create_in, delete_in, update_in};
 use crate::eventlog::{self, NewEvent};
+use crate::inbox_item::{InboxView, Waits};
+use crate::record_hook::RecordHook;
+use crate::record_type::{Commanded, Sees};
 use crate::records::{Find, Records};
 use crate::side_table::SideTable;
 use anyhow::Context;
@@ -27,7 +34,7 @@ use anyhow::anyhow;
 use async_trait::async_trait;
 use serde_json::Value;
 use sqlx::{Sqlite, SqliteConnection, SqlitePool, Transaction};
-use std::sync::{Arc, OnceLock};
+use std::sync::Arc;
 
 struct Inner {
     pool: SqlitePool,
@@ -38,10 +45,23 @@ struct Inner {
     reads: Arc<dyn Answers>,
 }
 
+/// Whose rows `ctx`'s caller reaches, of a type with `CUSTOMER`.
+pub(crate) fn sees(ctx: &Ctx) -> Sees {
+    match ctx.actor.kind {
+        ActorKind::Human | ActorKind::System => Sees::All,
+        ActorKind::Visitor => match ctx.actor.customer() {
+            Some(id) => Sees::Own(id.to_owned()),
+            None => Sees::Nothing,
+        },
+        ActorKind::Agent => Sees::Unsaid,
+    }
+}
+
 /// One module's handle on the site database. Cheap to clone.
 #[derive(Clone)]
 pub struct Db {
     inner: Arc<Inner>,
+    sees: Sees,
 }
 
 impl Db {
@@ -54,6 +74,7 @@ impl Db {
         reads: Arc<dyn Answers>,
     ) -> Db {
         Db {
+            sees: Sees::default(),
             inner: Arc::new(Inner {
                 pool,
                 store,
@@ -65,9 +86,29 @@ impl Db {
         }
     }
 
+    /// This handle as `ctx`'s caller. Of a type with `CUSTOMER` a customer
+    /// then reaches their own rows, another's being not found; staff and
+    /// jobs all of them; a visitor none. Without it such a type is refused.
+    /// Its `read`, `write`, `get` and every read they make take the caller
+    /// along, a named read of another module too. `conn` does not: a module
+    /// with such a type uses none. A side table's row has no owner: get the
+    /// record through `records` first, then what stands beside it.
+    pub fn caller(&self, ctx: &Ctx) -> Db {
+        let sees = sees(ctx);
+        Db {
+            inner: self.inner.clone(),
+            sees,
+        }
+    }
+
     /// Whether the site has `name`, in the words of a manifest's `requires`.
     pub fn has(&self, name: &str) -> bool {
         self.inner.caps.has(name)
+    }
+
+    /// The agent's door, for a command that must know what it would offer.
+    pub fn agent(&self) -> ModuleAgent<'_> {
+        ModuleAgent(&*self.inner.reads)
     }
 
     /// The module this handle belongs to.
@@ -97,6 +138,7 @@ impl Db {
         let mut read = Read::begin(&self.inner.pool).await?;
         let door = (self.inner.reads.clone(), self.inner.module.clone());
         read.hand = (self.inner.own.clone(), Some(door));
+        read.sees = self.sees.clone();
         Ok(read)
     }
 
@@ -120,7 +162,16 @@ impl Db {
     /// One row of this module's entity `type_`: `{id, version, data, updated_at}`.
     pub async fn get(&self, type_: &str, id: &str) -> Result<Option<Value>, CommandError> {
         let def = self.def(type_)?;
-        Ok(self.inner.store.get(&def, id).await?)
+        let row = self.inner.store.get(&def, id).await?;
+        let Some(Customer::GoesWith { field, .. }) = def.customer else {
+            return Ok(row);
+        };
+        match &self.sees {
+            Sees::All => Ok(row),
+            Sees::Own(own) => Ok(row.filter(|r| r["data"][field] == own.as_str())),
+            Sees::Nothing => Ok(None),
+            Sees::Unsaid => Err(Sees::unsaid(type_).into()),
+        }
     }
 
     /// A page of this module's entity `type_`, newest first, optionally
@@ -133,6 +184,14 @@ impl Db {
         limit: u32,
     ) -> Result<Value, CommandError> {
         let def = self.def(type_)?;
+        // The page does not narrow: a customer asks `read().records()`.
+        if def.customer.is_some() {
+            match self.sees {
+                Sees::All => {}
+                Sees::Unsaid => return Err(Sees::unsaid(type_).into()),
+                _ => return Err(anyhow!("{type_}: a customer asks read().records()").into()),
+            }
+        }
         Ok(self
             .inner
             .store
@@ -159,11 +218,24 @@ pub(crate) trait Answers: Send + Sync {
         name: &str,
         narrow: Value,
     ) -> Result<Option<Value>, CommandError>;
+
+    /// Whether the record type has a public rule; `None`: no such type.
+    fn public(&self, type_: &str) -> Option<bool>;
+}
+
+/// The agent's door from inside a module's command ([`Db::agent`]).
+pub struct ModuleAgent<'a>(&'a dyn Answers);
+
+impl ModuleAgent<'_> {
+    /// Whether this record type has a public rule; `None`: no such type. A key
+    /// that sees published records only never reads a type without one.
+    pub fn published(&self, type_: &str) -> Option<bool> {
+        self.0.public(type_)
+    }
 }
 
 /// A module's own record types, side tables, and (once built) commands with the site's clock.
 pub(crate) type Own = (Vec<Arc<EntityDef>>, Vec<SideTable>, Arc<Commanded>);
-pub(crate) type Commanded = OnceLock<(Arc<dyn Clock>, Vec<String>)>;
 
 /// Whose read it is: what is the module's own, and whom it asks as which module
 /// (`None`: nobody, it is begun from a pool or is itself answering).
@@ -178,7 +250,9 @@ pub(crate) fn commanded(own: &Own, clock: &Arc<dyn Clock>, built: &[Box<dyn Eras
 /// A read snapshot (see [`Db::read`]).
 pub struct Read {
     tx: Transaction<'static, Sqlite>,
+    pub(crate) sees: Sees,
     pub(crate) hand: Hand,
+    pub(crate) inbox: Option<Arc<dyn Waits>>,
 }
 
 impl Read {
@@ -188,13 +262,24 @@ impl Read {
         let tx = pool.begin().await.map_err(anyhow::Error::from)?;
         Ok(Read {
             tx,
+            sees: Sees::default(),
             hand: Hand::default(),
+            inbox: None,
         })
+    }
+
+    /// Everything that waits for who asks (`Inbox::waiting`); only a read an
+    /// address began holds the inbox.
+    pub async fn inbox(&mut self, asker: &impl Asked) -> Result<InboxView, CommandError> {
+        let inbox = self.inbox.clone();
+        let inbox = inbox.ok_or_else(|| anyhow!("this read holds no inbox"))?;
+        Ok(inbox.answer(asker.asked()).await)
     }
 
     /// The module's own records; none on a read begun from a pool.
     pub fn records(&mut self) -> Records<'_> {
-        Records::new(&mut self.tx, self.hand.0.0.iter().map(|d| d.record_type()))
+        let own = self.hand.0.0.iter().map(|d| d.record_type());
+        Records::new(&mut self.tx, own, self.sees.clone())
     }
 
     /// The row of one of the module's side tables under `key`.
@@ -220,7 +305,13 @@ impl Read {
 
     /// Each `input.id` for which a run of `command`, one of this module's own,
     /// waits for a person. Nothing else of an input is answered, ids only.
+    /// Never for a customer or a visitor: a command's name does not say whose
+    /// records its ids are.
     pub async fn proposed(&mut self, command: &str) -> Result<Vec<String>, CommandError> {
+        if matches!(self.sees, Sees::Own(_) | Sees::Nothing) {
+            let reason = format!("{command}: what waits is not for a customer or a visitor");
+            return Err(CommandError::Forbidden { reason });
+        }
         let own = self.hand.0.2.get();
         let own = own.filter(|(_, mine)| mine.iter().any(|c| c == command));
         let Some(now) = own.map(|(clock, _)| to_db(clock.now())) else {
@@ -310,10 +401,27 @@ impl Tx {
         &mut self.tx
     }
 
+    /// [`Tx::hook`], which stands with the hook's calls.
+    pub(crate) fn hooked<'a>(
+        &'a mut self,
+        ctx: &'a Ctx,
+        type_: &str,
+    ) -> Result<RecordHook<'a>, CommandError> {
+        let inner = &self.db.inner;
+        let def = inner.own.0.iter().find(|d| d.type_ == type_);
+        let def = def.ok_or_else(|| {
+            anyhow!(
+                "module {} has no entity type {type_:?} (a hook is of its own)",
+                inner.module
+            )
+        })?;
+        Ok(def.hook(&mut self.tx, ctx))
+    }
+
     /// The module's own records, as this transaction sees them.
     pub fn records(&mut self) -> Records<'_> {
         let own = self.db.inner.own.0.iter().map(|d| d.record_type());
-        Records::new(&mut self.tx, own)
+        Records::new(&mut self.tx, own, self.db.sees.clone())
     }
 
     /// The row of one of the module's side tables under `key`.
@@ -430,6 +538,41 @@ impl Tx {
         Ok(())
     }
 
+    /// For a write to a type with `CUSTOMER`, on this transaction: a
+    /// customer writes their own row only, and the kernel puts their id in.
+    async fn owned(
+        &mut self,
+        def: &EntityDef,
+        id: Option<&str>,
+        mut data: Value,
+    ) -> Result<Value, CommandError> {
+        let Some(Customer::GoesWith { field, .. }) = def.customer else {
+            return Ok(data);
+        };
+        let own = match &self.db.sees {
+            // Staff and jobs make a row for whom they name; they move none.
+            Sees::All => {
+                if let Some(id) = id.filter(|_| !data.is_null()) {
+                    let row = self.records().get(&def.type_, id).await?;
+                    keep_owner(field, row, &mut data)?;
+                }
+                return Ok(data);
+            }
+            Sees::Own(own) => own.clone(),
+            Sees::Nothing => return Err(CommandError::EntityNotFound),
+            Sees::Unsaid => return Err(Sees::unsaid(&def.type_).into()),
+        };
+        if let Some(id) = id
+            && self.records().get(&def.type_, id).await?.is_none()
+        {
+            return Err(CommandError::EntityNotFound);
+        }
+        if let Some(data) = data.as_object_mut() {
+            data.insert(field.to_owned(), own.into());
+        }
+        Ok(data)
+    }
+
     /// Creates a row of this module's entity `type_`, exactly as
     /// `<type>.create` would (validation, references, event, `on_created`).
     pub async fn create(
@@ -439,6 +582,7 @@ impl Tx {
         data: Value,
     ) -> Result<(String, i64), CommandError> {
         let def = self.db.def(type_)?;
+        let data = self.owned(&def, None, data).await?;
         let out = create_in(&mut self.tx, ctx, &def, data, &self.command).await?;
         self.events += 1;
         self.emitted.push((def, out.0.clone(), "created"));
@@ -455,6 +599,7 @@ impl Tx {
         version: i64,
     ) -> Result<i64, CommandError> {
         let def = self.db.def(type_)?;
+        let data = self.owned(&def, Some(id), data).await?;
         let v = update_in(
             &mut self.tx,
             ctx,
@@ -480,6 +625,7 @@ impl Tx {
         version: i64,
     ) -> Result<(), CommandError> {
         let def = self.db.def(type_)?;
+        self.owned(&def, Some(id), Value::Null).await?;
         delete_in(&mut self.tx, ctx, &def, id, version, &self.command).await?;
         self.events += 1;
         self.emitted.push((def, id.to_owned(), "deleted"));

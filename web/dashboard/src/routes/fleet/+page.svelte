@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { WORDS } from './words';
 	import { NETWORK_ERROR, Problem } from '$lib/api';
 	import { fleetStatus, listSiteRequests, type FleetStatus, type HostRow, type SiteStatus } from '$lib/api/fleet';
 	import { createEntity, listEntities } from '$lib/api/entities';
@@ -141,7 +142,7 @@
 
 <PageHeader title={FLEET.title} description={FLEET.intro} />
 
-{#if status?.module_off}<p role="alert" data-testid="module-off">{FLEET.moduleOff}</p>{/if}
+{#if status?.module_off}<p role="alert" data-testid="module-off">{WORDS.moduleOff}</p>{/if}
 
 {#if loadError}
 	<ErrorPanel message={loadError} onretry={load} />

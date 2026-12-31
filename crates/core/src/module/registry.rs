@@ -402,13 +402,14 @@ impl ModuleRegistry {
                 );
             }
             for b in &builder.blocks {
-                let (templates, sources) = (&builder.templates, &builder.sources);
-                crate::site::blocks::check_module_block(&manifest.id, b, templates, sources)?;
+                let templates = &builder.templates;
+                let names: Vec<&str> = builder.sources.iter().map(|s| s.name).collect();
+                crate::site::blocks::check_module_block(&manifest.id, b, templates, &names)?;
             }
             for def in &builder.entities {
                 crate::definition::ensure_schema(&manifest.id, &def.type_, &def.schema)?;
             }
-            for setup in crate::side_table::each_once(&builder.setup)? {
+            for setup in crate::side_table::hand_out(&builder.setup, &mut builder.entities)? {
                 crate::reserved::check_module_ddl(&manifest.id, &setup.sql())
                     .map_err(|e| anyhow::anyhow!(e))?;
                 if let crate::side_table::Setup::Table(table) = setup {

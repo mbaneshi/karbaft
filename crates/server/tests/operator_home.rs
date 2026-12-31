@@ -94,6 +94,16 @@ fn control_room_api(state: &AppState) -> Router {
     karb_server::api::api_router().with_state(state)
 }
 
+/// The inbox is a module's address, which the built site serves and the API
+/// routes alone do not; it asks nothing of `[control_room]`.
+fn serving<'a>(t: &'a T, uri: &str) -> &'a Router {
+    if uri == ROUTES[0] {
+        &t.site
+    } else {
+        &t.control_room
+    }
+}
+
 async fn sign_in(app: &Router, username: &str, password: &str) -> String {
     let body = json!({"username": username, "password": password});
     let req = Request::post("/v1/auth/login")
@@ -259,7 +269,7 @@ async fn a_person_without_the_permissions_reads_none_of_the_home() {
 
     // Signed out, each of the four asks for a session first.
     for uri in ROUTES {
-        let (status, _) = get(app, uri, None).await;
+        let (status, _) = get(serving(&t, uri), uri, None).await;
         assert_eq!(status, StatusCode::UNAUTHORIZED, "{uri}");
     }
 
@@ -274,16 +284,16 @@ async fn a_person_without_the_permissions_reads_none_of_the_home() {
             assert!(!text.contains(held), "{uri}: {text}");
         }
     }
-    let (status, inbox) = get(app, ROUTES[0], editor).await;
+    let (status, inbox) = get(serving(&t, ROUTES[0]), ROUTES[0], editor).await;
     assert_eq!(status, StatusCode::OK, "{inbox}");
     assert_eq!(inbox, json!({"items": [], "failed": []}));
 
     // The same four answer the owner, so the refusals above are about the person.
     for uri in ROUTES {
-        let (status, body) = get(app, uri, Some(&t.owner)).await;
+        let (status, body) = get(serving(&t, uri), uri, Some(&t.owner)).await;
         assert_eq!(status, StatusCode::OK, "{uri}: {body}");
     }
-    let (_, inbox) = get(app, ROUTES[0], Some(&t.owner)).await;
+    let (_, inbox) = get(serving(&t, ROUTES[0]), ROUTES[0], Some(&t.owner)).await;
     assert_eq!(inbox["items"].as_array().map(Vec::len), Some(1), "{inbox}");
 }
 
@@ -314,7 +324,7 @@ async fn the_operator_reads_all_four_with_the_fields_the_screen_uses() {
     assert_eq!(status, StatusCode::OK, "{info}");
     assert_eq!(info["control_room"], true, "{info}");
 
-    let (status, inbox) = get(app, ROUTES[0], owner).await;
+    let (status, inbox) = get(serving(&t, ROUTES[0]), ROUTES[0], owner).await;
     assert_eq!(status, StatusCode::OK, "{inbox}");
     assert!(inbox["failed"].is_array(), "{inbox}");
     let item = &inbox["items"][0];
