@@ -1,30 +1,36 @@
 # Now
 
-**Updated: 2026-12-31 08:08 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
+**Updated: 2026-12-31 08:25 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
 
 **TRAIN B IS IN (07:45): `dev` = `f47975323`** (#1556: a module gives data, side tables, the named read, `site()`; 22 of 22, 11,467 tests). `train/b2` is history: every branch takes `dev` in and stands on it from now on. **v0.18.55 is on karbaft.ir since 08:00:29** (the founder's yes; 73 requests from outside, none unanswered; the way back not used). **BATCHES (the founder's choice, 07:51):** each batch is ONE head with ONE whole run; `13` joins and small-checks the next while one runs; `1` merges each when it is whole. **1:** a module's other methods (POST, PUT, DELETE), the row Tasks, D (theme, Markdown and three small ones). **2:** booking closed when it is off, the assistant (E), settings and facts, crm and booking with less SQL, the page's form with shop's forms, sales numbers, the line budget that only prints, Bale. **3:** wide cards, ask before sending. **Alone always:** signed-in customer, money, stored shape, a new look. A red: the piece it belongs to goes out, the rest runs again.
 
-**WHO OWNS WHAT (31 December, 07:37; the founder: "the fronts that are open: sooner, and finished"). No open front without a name; session 5 follows each one and says every evening what moved. A free session looks here first.**
+**FINISH FIRST (the founder's newest words, to `F`, 31 December, 08:16): "let's finish the work, make one full tag, release, and then only research the rest; faster if possible."** Finished means: all 20 rows, the direct writes, the change of shape, the dashboard's pages. Small releases go on; at the end one large one with a full note. RESTS now, pushed work stays: warp and weft (page and pictures are there), the pack for schools (only its list), tickets. Pure MOVES get batches of their own, apart from new behaviour. Every evening three numbers: rows left, lines left, unnamed writes: 17, 60,329, 93 on `dev` this morning.
 
-| Front | Owner | Next step |
+**WHO OWNS WHAT (31 December, 08:24). No open front without a name; a free session looks here first.**
+
+| Row or front | Owner | State |
 |---|---|---|
-| The line into `dev`, what waits | `13` (`docs/queue.md`); merges: `1` | train B, then the founder's three |
-| Machines, the queue | `CI throughput` | B's last repeat |
-| Row Tasks, then the dashboard's view descriptions (3,270 lines) | `contract-file` | head of `claude/row-work` |
-| Row MCP and keys, its 7 writes | `mcp` | the byte test, then the assistant's door |
-| Public side (robots, rss, sitemap), then Visitor numbers (2,935 lines) | `r1` | guards' line, `site()`, kept text |
-| Files on disk (948 lines), page on Packs (5,741) | `k1` | after the memory repair by use |
-| Shop's forms and its 7 writes | `steward worker 1` | forms on the page's own part |
-| Direct WRITES of modules, 93 left of 118: crm 41, booking 15 | `steward` (m1, m2) | plan, then pieces of five to ten |
-| Direct writes: licenses 6, charges 5, fleet 8, content 3; the table of all | `accounts` | after the shape design |
-| Change of stored shape | `accounts` | after `.unlogged`: on an invented type in tests |
-| Facts of the site, a module's settings, then words (`req.t`) and Languages (809 lines) | `provision-fixes` | one joined branch |
-| Named reads, kernel tables, reads for dashboard pages, channels' writes | `modular` | line budget prints, then shop's reads |
-| Dashboard pages from documents: the five writing pieces | `cell-design` | names |
-| Report frame, then warp and weft (states of the dashboard) | `engine-spec` | four visitor pages |
-| Tickets, records that go with a customer, the sdk's version | `contract-crate` | tests |
-| Pack for schools (#384) | `cell-spec` | data only |
-| Reading: kernel names `F`, kernel code `F2`, the rest `G`; by use: `15`, `steward worker 2`, `3` | | |
+| The line into `dev`; merges | `13`; `1` | batch 1 on the machines (#1560) |
+| Tasks | `contract-file` | in batch 1: 0 lines left |
+| Search engines | `r1` | 0 lines left on its branch, joins batch 2 |
+| Packs and samples 5,741 | `k1` | 258 left on its branch |
+| Visitor numbers 2,935 | `r1` | next |
+| Page builder and look 18,564 (15,094 after batch 1) | `engine-spec` and `cell-spec` | table of pieces first |
+| Dashboard shell 5,772: view descriptions 3,286 | `contract-file` | the move is being written |
+| MCP and keys 1,453 | `mcp` | step 1 of 3 |
+| Files 4,233, then Studio 619 | `k1` | after Packs |
+| Languages 2,369 (1,560 left on a branch), Notices 678, Wallet 256 | `provision-fixes` | after Packs by use |
+| Control room 2,616 | `steward worker 3` | read whole; after the list of tables |
+| Members and plans 3,297 | `contract-crate` | after WHO |
+| Booking 1,669 | `contract-file` | with the public side |
+| Agent and brief 7,266 (5,202 after batch 2) | after MCP | |
+| Sign-in and staff 2,205 (1,190 stay, `F`) | not yet | after WHO |
+| Direct writes: crm, booking, shop | `steward` (m1, m2, worker 1) | 16 of 66 done |
+| Direct writes: the rest; change of shape; hooks | `accounts` | the pure half is pushed |
+| WHO, three steps; records that go with a customer | `contract-crate` | step 1 |
+| Dashboard pages from documents | `cell-design`, `modular` | first page |
+| List of all tables with a test | `steward worker 3` | |
+| Reading: kernel names `F`, kernel code `F2`, the rest `G`; by use `15`, `steward worker 2` | | |
 
 **WRITES (the founder's order, 31 December, 07:38, after POST and Tasks):** "writing only through the kernel" moves forward. Goal: no UNNAMED write: each goes through the kernel or stands in the list of exceptions with its reason (`docs/architecture/module-writes.md`, `accounts`). Sequence: what is ready on branches; the simple side tables of booking and crm; hooks; tables with text after the change of shape. Modules in parallel, the kernel one step at a time. Every evening per module: left, through the kernel, exception; 118 at the start (not 108), 93 left, 8 done on branches, 17 exceptions (31 December, 07:50). `#1457` (the gate for pure moves) is read by `G` and goes in. `public.rs` stays with `r1`; `app.rs` and `main.rs` get smaller with the rows, not by a cut of their own.
 
