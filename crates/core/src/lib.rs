@@ -31,7 +31,7 @@ pub mod inbox_item;
 pub mod jalali;
 pub mod jobs;
 pub(crate) mod lane;
-mod limits;
+pub mod limits;
 mod manifest;
 pub mod module;
 pub mod module_db;

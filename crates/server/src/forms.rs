@@ -363,6 +363,11 @@ pub(crate) async fn rate_limited(state: &AppState, client: &str) -> Option<Respo
     if state.intake_limiter.allow(client, state.clock.now()) {
         return None;
     }
+    Some(too_many(state, 600).await)
+}
+
+/// The 429 notice, to be tried again in `secs`.
+pub(crate) async fn too_many(state: &AppState, secs: u64) -> Response {
     let (title, message) = if state.live.base() == Lang::Pt {
         (
             "Demasiadas tentativas",
@@ -383,8 +388,8 @@ pub(crate) async fn rate_limited(state: &AppState, client: &str) -> Option<Respo
     )
     .await;
     res.headers_mut()
-        .insert(header::RETRY_AFTER, HeaderValue::from_static("600"));
-    Some(res)
+        .insert(header::RETRY_AFTER, HeaderValue::from(secs));
+    res
 }
 
 /// The page again with a form's errors, in the second language `lang`

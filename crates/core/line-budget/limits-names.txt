@@ -1,3 +1,0 @@
-# LIMITS, the names alone (step 5 of the next kernel steps): limits.rs,
-# its mod line and the sdk export. The inside follows.
-39

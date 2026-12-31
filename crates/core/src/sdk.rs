@@ -108,7 +108,6 @@ pub use crate::entity::{Entity, PublicRule};
 pub use crate::hash::Secret;
 pub use crate::inbox_item::{Call, InboxItem, InboxSource};
 pub use crate::jobs::{JobDecl, Lane, Once, at, cancel_key, progress};
-pub use crate::limits::Limit;
 pub use crate::module::{AppMount, Module, ModuleBuilder};
 pub use crate::module_db::{Audit, Db, Read, Tx};
 pub use crate::money::{
