@@ -324,9 +324,10 @@ export function openDraftOpportunities(drafts: { data: Record<string, unknown> }
 	return out;
 }
 
-/** Whether a follow-up day is before today (overdue) rather than today. */
+/** Whether a follow-up day is before today (overdue) rather than today. A time that cannot be read is neither. */
 export function isOverdue(at: string, now: Date, tz: string): boolean {
-	return dayIn(new Date(at), tz) < dayIn(now, tz);
+	const d = new Date(at);
+	return !Number.isNaN(d.getTime()) && dayIn(d, tz) < dayIn(now, tz);
 }
 
 /** Opportunities grouped by stage, in stage order; an unknown stage counts as discovered. */
