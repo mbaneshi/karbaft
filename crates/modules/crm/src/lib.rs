@@ -1453,7 +1453,7 @@ mod nudge;
 mod offer;
 mod payments;
 pub use nudge::{NUDGE_TEXT, Nudge, nudge_target, unreminded_offers};
-pub use offer::{MAX_VALID_DAYS, OfferReply};
+pub use offer::{MAX_VALID_DAYS, OfferReply, REPLY_SETUP};
 mod prospect;
 mod said_no;
 mod sql;
