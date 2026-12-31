@@ -1,0 +1,75 @@
+{
+  "type": "view-action",
+  "label": "دکمه",
+  "hint": "",
+  "description": "A button that goes to a page of this dashboard: in the head of a page, or on each row of a table, where {{item.id}} is the row's.",
+  "group": "layout",
+  "schema": {
+    "type": "object",
+    "x-order": [
+      "label",
+      "href",
+      "may",
+      "icon"
+    ],
+    "required": [
+      "label",
+      "href"
+    ],
+    "additionalProperties": false,
+    "properties": {
+      "label": {
+        "type": "string",
+        "x-label": "نوشته"
+      },
+      "href": {
+        "type": "string",
+        "x-label": "نشانی",
+        "pattern": "^(/[a-z0-9_-]+)+(/\\{\\{item\\.id\\}\\})?$"
+      },
+      "may": {
+        "type": "string",
+        "x-label": "دسترسی لازم",
+        "pattern": "^[a-z_]+:[a-z_]+$"
+      },
+      "icon": {
+        "type": "string",
+        "x-label": "نشانه",
+        "enum": [
+          "plus",
+          "pencil",
+          "chevron-end"
+        ],
+        "x-labels": [
+          "افزودن",
+          "ویرایش",
+          "باز کردن"
+        ]
+      }
+    }
+  },
+  "variants": [
+    {
+      "id": "action",
+      "label": "دکمه",
+      "hint": "",
+      "description": ""
+    }
+  ],
+  "accepts": "nothing",
+  "fixtures": [
+    {
+      "id": "new",
+      "label": "دکمهٔ تازه",
+      "node": {
+        "id": "new",
+        "type": "view-action",
+        "props": {
+          "label": "دستهٔ تازه",
+          "href": "/shop/categories/new",
+          "icon": "plus"
+        }
+      }
+    }
+  ]
+}

@@ -393,6 +393,7 @@
       "version": 1
     },
     {
+      "accepts": "actions",
       "description": "Rows of one table with sorting, typed filters, column choice, masked cells and keyset paging.",
       "fixtures": [
         {
@@ -2727,6 +2728,85 @@
       "version": 1
     },
     {
+      "description": "A button that goes to a page of this dashboard: in the head of a page, or on each row of a table, where {{item.id}} is the row's.",
+      "fixtures": [
+        {
+          "id": "new",
+          "label": "دکمهٔ تازه",
+          "node": {
+            "id": "new",
+            "props": {
+              "href": "/shop/categories/new",
+              "icon": "plus",
+              "label": "دستهٔ تازه"
+            },
+            "type": "view-action"
+          }
+        }
+      ],
+      "group": "layout",
+      "hint": "",
+      "icon": null,
+      "kind": "view",
+      "label": "دکمه",
+      "region": "dashboard",
+      "schema": {
+        "additionalProperties": false,
+        "properties": {
+          "href": {
+            "pattern": "^(/[a-z0-9_-]+)+(/\\{\\{item\\.id\\}\\})?$",
+            "type": "string",
+            "x-label": "نشانی"
+          },
+          "icon": {
+            "enum": [
+              "plus",
+              "pencil",
+              "chevron-end"
+            ],
+            "type": "string",
+            "x-label": "نشانه",
+            "x-labels": [
+              "افزودن",
+              "ویرایش",
+              "باز کردن"
+            ]
+          },
+          "label": {
+            "type": "string",
+            "x-label": "نوشته"
+          },
+          "may": {
+            "pattern": "^[a-z_]+:[a-z_]+$",
+            "type": "string",
+            "x-label": "دسترسی لازم"
+          }
+        },
+        "required": [
+          "label",
+          "href"
+        ],
+        "type": "object",
+        "x-order": [
+          "label",
+          "href",
+          "may",
+          "icon"
+        ]
+      },
+      "slots": [],
+      "type": "view-action",
+      "variants": [
+        {
+          "description": "",
+          "hint": "",
+          "id": "action",
+          "label": "دکمه"
+        }
+      ],
+      "version": 1
+    },
+    {
       "description": "A short note under a screen's content, in small muted text.",
       "fixtures": [
         {
@@ -2891,6 +2971,73 @@
           "hint": "",
           "id": "grid",
           "label": "شبکه"
+        }
+      ],
+      "version": 1
+    },
+    {
+      "accepts": "actions",
+      "description": "The page's title, its one line of description and the buttons beside them. The first view of a screen, and its only h1.",
+      "fixtures": [
+        {
+          "id": "with-action",
+          "label": "عنوان و دکمه",
+          "node": {
+            "children": [
+              {
+                "id": "new",
+                "props": {
+                  "href": "/shop/categories/new",
+                  "icon": "plus",
+                  "label": "دستهٔ تازه"
+                },
+                "type": "view-action"
+              }
+            ],
+            "id": "with-action",
+            "props": {
+              "description": "کالاها را دسته‌بندی کنید.",
+              "title": "دسته‌های کالا"
+            },
+            "type": "view-head"
+          }
+        }
+      ],
+      "group": "layout",
+      "hint": "",
+      "icon": null,
+      "kind": "view",
+      "label": "سرصفحه",
+      "region": "dashboard",
+      "schema": {
+        "additionalProperties": false,
+        "properties": {
+          "description": {
+            "type": "string",
+            "x-label": "توضیح"
+          },
+          "title": {
+            "type": "string",
+            "x-label": "عنوان"
+          }
+        },
+        "required": [
+          "title"
+        ],
+        "type": "object",
+        "x-order": [
+          "title",
+          "description"
+        ]
+      },
+      "slots": [],
+      "type": "view-head",
+      "variants": [
+        {
+          "description": "",
+          "hint": "",
+          "id": "head",
+          "label": "سرصفحه"
         }
       ],
       "version": 1

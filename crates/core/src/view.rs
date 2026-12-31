@@ -16,13 +16,17 @@ use std::sync::{Arc, RwLock};
 
 /// The type of a view tree's root.
 pub const VIEW_ROOT: &str = "view";
+/// A button that goes somewhere: all that a head or a table's rows hold.
+const ACTION: &str = "view-action";
 
-/// What a view holds: nothing (a leaf) or other views (a layout view).
+/// What a view holds: nothing (a leaf), other views (a layout view) or only
+/// [`ACTION`]s (a head, a table's rows).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ViewAccepts {
     Nothing,
     Views,
+    Actions,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -98,7 +102,7 @@ impl ViewDecl {
             fixtures: fixtures.collect(),
             reads: self.reads.as_ref().map(|r| json!({ "source": r })),
             acts: None,
-            accepts: (self.accepts == ViewAccepts::Views).then(|| json!("views")),
+            accepts: (self.accepts != ViewAccepts::Nothing).then(|| json!(self.accepts)),
             style: None,
         }
     }
@@ -501,13 +505,15 @@ fn check_with(root: &Node, by: Writer, extra: Option<&Loaded>) -> Vec<(String, S
         }
         let d = &l.decl;
         let holds = |t: &str| {
-            t == VIEW_ROOT || lookup(t).is_some_and(|x| x.decl.accepts == ViewAccepts::Views)
+            t == VIEW_ROOT || lookup(t).is_some_and(|x| holds_child(x.decl.accepts, &n.type_))
         };
+        // The page's head, and its only h1: the first child of the view.
+        let lost_head = n.type_ == "view-head" && p.at != "/view/children/0";
         let structural = if !crate::site::change::id_ok(&n.id) {
             Some(("/id", "node.id"))
         } else if !fresh {
             Some(("/id", "node.taken"))
-        } else if !holds(&p.parent) {
+        } else if !holds(&p.parent) || lost_head {
             Some(("", "node.parent"))
         } else if n.style.is_some() {
             Some(("/style", "style.not_allowed"))
@@ -741,9 +747,13 @@ fn schema_check(props: &Value, l: &Loaded, paths: &[&str]) -> Vec<(String, Strin
         .collect()
 }
 
+/// Whether a view that accepts `a` holds a view of type `child`.
+fn holds_child(a: ViewAccepts, child: &str) -> bool {
+    a == ViewAccepts::Views || (a == ViewAccepts::Actions && child == ACTION)
+}
+
 fn view_accepts(parent: &str, child: &str) -> bool {
-    let holds =
-        parent == VIEW_ROOT || view(parent).is_some_and(|v| v.accepts == ViewAccepts::Views);
+    let holds = parent == VIEW_ROOT || view(parent).is_some_and(|v| holds_child(v.accepts, child));
     child != VIEW_ROOT && holds
 }
 
@@ -760,7 +770,7 @@ fn view_acts(_: &str) -> bool {
 }
 
 fn view_is_container(t: &str) -> bool {
-    view(t).is_some_and(|v| v.accepts == ViewAccepts::Views)
+    view(t).is_some_and(|v| v.accepts != ViewAccepts::Nothing)
 }
 
 fn view_has_variant(t: &str) -> bool {

@@ -60,7 +60,7 @@
       "description": ""
     }
   ],
-  "accepts": "nothing",
+  "accepts": "actions",
   "reads": "records",
   "fixtures": [
     {

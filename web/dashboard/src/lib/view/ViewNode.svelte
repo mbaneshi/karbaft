@@ -77,7 +77,7 @@
 		<Skeleton lines={3} />
 	</div>
 {:else if r && shown}
-	{@const C = r.component}
+	{@const C = shown.actions ? (r.acting ?? r.component) : r.component}
 	{#if r.container}
 		<C {...shown}>
 			{#if answer.state === 'items'}
