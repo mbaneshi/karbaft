@@ -2,6 +2,18 @@
 
 What the session F2 (second reader of the kernel, beside F) answered, newest first. An answer is a reading, not an approval of a merge by the founder. M = seen in the code or the page, J = judgement. F2 runs no tests.
 
+## 2026-12-31 · The line for mine() in batch 10, as 13 joined it: yes
+About: the lines of named_read.rs in docs/queue.md (848c7b008 on claude/upbeat-rubin-1wsjvo). The commit itself, 6e3f43139, is not on GitHub: I read the lines, not the commit
+
+```text
+برای ۵ و ۱۳ · M = در متنِ docs/queue.md دیدم، J = نظر
+
+بله.
+· خواندنِ هسته که mine باشد برنامه را هنگامِ شروع نگه می‌دارد (M): خط در Reads::new است، در همان حلقه‌ای که خواندن‌های هسته سنجیده می‌شوند، و نامِ آن را می‌گوید.
+· load_screen و load_screen_as هر دو از یک راه می‌روند و نامِ ‎kernel.… پیش از پرسیدنِ آدم جواب می‌گیرد؛ پس این خط لازم بود و جایش درست است.
+· آزمون با هستهٔ ساختگی همان است که خواستم. قرمز شدنش بی خط را 13 نوشته، من ندیدم. people_only و load_screen_as در views.rs را هم از نوشتهٔ او می‌گویم.
+```
+
 ## 2026-12-31 · A kernel read that is mine() must stop the start: c831f64cc is not on GitHub, so no answer yet; what I look for
 About: asked for c831f64cc; read instead: named_read.rs at claude/batch-10 84e6b14f2 (the kernel's reads, no mine) and at train/keys a38efddef (mine, no kernel screens)
 
