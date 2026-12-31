@@ -2,7 +2,7 @@
 
 Kept by session 13 on `claude/upbeat-rubin-1wsjvo`. Session 1, CI throughput and the makers read it here. Session 1 alone merges, and alone takes `dev` into a waiting head. A red sends a piece back to its maker, and only what stands on it waits with it.
 
-Written 31 December 2026, 07:24 Tehran. `dev` is `86b9d4568`: A (#1553) and C (#1554) are in. **Nothing enters `dev` before B; after B the founder picks the first three.**
+Written 31 December 2026, 07:26 Tehran. `dev` is `86b9d4568`: A (#1553) and C (#1554) are in. **Nothing enters `dev` before B; after B the founder picks the first three.**
 
 ## On the machines
 
@@ -22,16 +22,20 @@ B's head changed at 07:13: since the named read every start of a site stayed in 
 | **E**, joined on D | the assistant leaves the kernel and the server; nothing to see | `74ca87ed0` | B; D only because it was joined there, it can be put on B alone | F (the loop) | worker 3 | worker 3's word, G on the alerts, whole run |
 | the other methods | a module's address takes data: POST, PUT, DELETE. Many pieces wait for it | `6ca9b6ebb` | B | F2 | 15 (POST: holds), worker 2 (PUT, DELETE), running | worker 2's word, join, small check, whole run |
 | files | an address gives and takes a file | `519d148b8` | B, the other methods | F2 | not named | second session, join |
-| settings of a module | a module declares and reads its own settings | `eb2f075e9` | B | F2 | not named | second session, join |
-| waiting proposals | a module sees which of its records wait for a decision | `da5a0d3e7` | B | F2 | 15: holds | join |
+| **the row Tasks, whole, as one piece** | the first part that leaves the server completely: the task rules live in the work module. Holds three steps other parts wait for too: a module's own settings, which records wait for a decision, tasks ask leads and booking by name | `ecb2a75e7` (`claude/row-work`) | B only: the three steps are inside it. Tried on `f34ba46ea`: one counted number meets, no code | G the row; F2 the three steps | m1 runs the row by use; 15: the waiting proposals hold | m1's word, join, small check, whole run |
 | a signed-in customer | a customer can call an address, reading only. Goes alone: it touches sign-in | `15ebcf76b` | B | F, F2 | worker 2: green | join, whole run |
 | limits | one counter for too many calls, and the shop's three forms on it | `41149e8c5` | B | F2 | not named | the shop's forms, they land together |
-| tasks ask by name | the task rules ask leads and booking by name | `913d1fe8d` | B | F2 | not named | goes with the row Tasks |
+| crm and booking, third step | less SQL of their own in crm and booking | `f557dbb85` | B | G (`0bcfd93d8`; what came after is not seen yet) | not named | join, small check |
+| ten reads of kernel tables | modules read ten more things through the kernel | `f66b7bda8` | B | G, with conditions | not named | the conditions, with the steward |
+| a module's own dashboard read | a module gives its own page in the dashboard its numbers; the sales numbers are the first | `39c318c38` | B | F2 | not named | second session, join |
+| a page's form | a public page of a module takes its own form | `14222e693` | B, the other methods | F2 | not named | second session, join |
 | widths and visits | the dashboard's cards and visit pages use wide screens. The founder said yes | `df1dda6cd` | B | - | not needed | G, join |
 | the grey look | the dashboard's new look. Goes alone | `5bea9a388` | B | - | not needed | the founder on the pictures, G |
 | ask before sending | a post is sent only after the owner has seen to whom and when | `adf241f61` (#1550) with the window `eb6003c05` | B | F2, the door | not named | a smaller window; meets widths in `debt_guard.rs` |
 | Bale without an answer | a message that may have arrived is not sent twice | `66391b438` | nothing | G | not named | join |
 | a note may be a folder | each piece writes its own file for the release note | `f17d59bfd` (#1548, draft) | nothing | G | not needed | a full run on GitHub, on the founder's switch. With it: the lines of `.github/CODEOWNERS` for `/crates/theme/` and `/crates/markdown/` |
+
+With the next documents: F's closed list of the kernel, `docs/architecture/kernel-closed-list.md` (`bd179ac07` on `claude/f-answers`).
 
 A, C and B are v0.18.55; what comes after writes into `docs/releases/v0.18.56.md`. Dead names: `train/a`, `train/b`, `claude/module-settings`.
 
@@ -39,7 +43,7 @@ The small check of D and E ran on E's head before the memory repair came in: all
 
 ## What a free session can do
 
-- Second session by use, on the piece's own head: files, settings of a module, limits, Bale.
+- Second session by use, on the piece's own head: files, limits, Bale, a module's own dashboard read, a page's form.
 - Nothing on `train/`: the machines belong to B until it is in.
 - Nobody joins or moves a `train/` branch but 13; session 1 takes `dev` in when it merges.
 
