@@ -112,6 +112,19 @@ pub trait Entity: Serialize + DeserializeOwned + JsonSchema + Send + Sync + 'sta
         async { Ok(()) }
     }
 
+    /// Fills fields the program makes, before a create or an update is
+    /// written, so one write, one version and one event hold them; `before`
+    /// is `None` on a create. Changed data is checked again whole. An `Err`
+    /// writes nothing. A dry run does not call it.
+    fn fill(
+        _hook: &mut RecordHook<'_>,
+        _ctx: &Ctx,
+        _before: Option<&Value>,
+        _data: &mut Value,
+    ) -> impl Future<Output = anyhow::Result<()>> + Send {
+        async { Ok(()) }
+    }
+
     /// Runs inside the update transaction, after the event-log append, with
     /// the new canonical data; an `Err` rolls the whole update back.
     /// On its way out for [`Entity::updated`].
@@ -181,6 +194,15 @@ type OnDeleted = for<'a> fn(
     &'a str,
 ) -> BoxFuture<'a, anyhow::Result<()>>;
 
+type Fill = for<'a> fn(
+    &'a EntityDef,
+    &'a mut SqliteConnection,
+    &'a Ctx,
+    &'a str,
+    Option<&'a Value>,
+    &'a mut Value,
+) -> BoxFuture<'a, anyhow::Result<()>>;
+
 type OnCreated = for<'a> fn(
     &'a EntityDef,
     &'a mut SqliteConnection,
@@ -199,6 +221,21 @@ type OnUpdated = for<'a> fn(
     Option<&'a Value>,
     &'a Value,
 ) -> BoxFuture<'a, anyhow::Result<()>>;
+
+fn fill_of<'a, E: Entity>(
+    def: &'a EntityDef,
+    tx: &'a mut SqliteConnection,
+    ctx: &'a Ctx,
+    command: &'a str,
+    before: Option<&'a Value>,
+    data: &'a mut Value,
+) -> BoxFuture<'a, anyhow::Result<()>> {
+    Box::pin(async move {
+        let mut hook = def.hook(tx, ctx, command);
+        hook.before = before;
+        E::fill(&mut hook, ctx, before, data).await
+    })
+}
 
 fn on_updated_of<'a, E: Entity>(
     def: &'a EntityDef,
@@ -298,6 +335,7 @@ pub struct EntityDef {
     /// stored, so keys the type does not declare are dropped.
     canonical: fn(Value) -> Result<Value, serde_json::Error>,
     check: fn(&Value) -> Vec<(String, String)>,
+    fill: Fill,
     on_created: OnCreated,
     on_updated: OnUpdated,
     on_deleted: OnDeleted,
@@ -435,6 +473,7 @@ impl EntityDef {
             validator,
             canonical: |v| serde_json::to_value(serde_json::from_value::<E>(v)?),
             check: E::check,
+            fill: fill_of::<E>,
             on_created: on_created_of::<E>,
             on_updated: on_updated_of::<E>,
             on_deleted: on_deleted_of::<E>,
@@ -1281,7 +1320,12 @@ pub(crate) async fn create_in(
     data: Value,
     command: &str,
 ) -> Result<(String, i64), CommandError> {
-    let (data, lang, base) = checked_new(tx, ctx, def, data).await?;
+    let (mut data, lang, base) = checked_new(tx, ctx, def, data).await?;
+    let mut filled = data.clone();
+    (def.fill)(def, tx, ctx, command, None, &mut filled).await?;
+    if filled != data {
+        data = checked_new(tx, ctx, def, filled).await?.0;
+    }
     let text = serde_json::to_string(&data).map_err(|e| anyhow!(e))?;
     let id = ctx.ids.new_id();
     let now = crate::clock::to_db(ctx.clock.now());
@@ -1337,7 +1381,12 @@ pub(crate) async fn update_in(
     ops: Option<&Value>,
     command: &str,
 ) -> Result<i64, CommandError> {
-    let (before, data, was) = checked_update(tx, ctx, def, id, data).await?;
+    let (mut before, mut data, mut was) = checked_update(tx, ctx, def, id, data).await?;
+    let mut filled = data.clone();
+    (def.fill)(def, tx, ctx, command, was.as_ref(), &mut filled).await?;
+    if filled != data {
+        (before, data, was) = checked_update(tx, ctx, def, id, filled).await?;
+    }
     let text = serde_json::to_string(&data).map_err(|e| anyhow!(e))?;
     let now = crate::clock::to_db(ctx.clock.now());
     let new_version = expected_version + 1;

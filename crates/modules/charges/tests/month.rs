@@ -592,3 +592,45 @@ async fn the_building_ledger_is_closed_on_a_site_that_is_not_rial() {
         );
     }
 }
+
+/// What a new lease leaves: its row and its events, the title the unit's
+/// label whatever was sent.
+#[tokio::test]
+async fn a_new_lease_carries_its_units_label() {
+    let st = site().await;
+    let data = json!({"unit": st.units[2], "tenant": st.tenants[0], "from": "2026-01-01",
+        "rent_rial": 1, "title": "typed"});
+    let id = st.s.create("charges_lease", data).await.unwrap();
+    let (pool, key) = (st.s.pool(), &id);
+    let row = |sql: &'static str| async move {
+        sqlx::query_scalar::<_, String>(sql)
+            .bind(key)
+            .fetch_all(pool)
+            .await
+            .unwrap()
+    };
+    let kept = row("SELECT data FROM charges_charges_lease WHERE id = ?").await;
+    let want = format!(
+        "{{\"deposit_rial\":0,\"from\":\"2026-01-01\",\"pay_day\":0,\"rent_rial\":1,\
+         \"tenant\":\"{}\",\"title\":\"۳\",\"unit\":\"{}\",\"until\":null}}",
+        st.tenants[0], st.units[2]
+    );
+    assert_eq!(kept, [want]);
+    let rest =
+        row("SELECT version || '|' || search_key FROM charges_charges_lease WHERE id = ?").await;
+    // The key folds digits.
+    assert_eq!(rest, ["1|3"]);
+    let log = row(
+        "SELECT event || '|' || coalesce(changed, '') || '|' || coalesce(after, '')
+         FROM event_log WHERE entity_id = ? ORDER BY seq",
+    )
+    .await;
+    let after = format!(
+        "{{\"deposit_rial\":0,\"from\":\"2026-01-01\",\"pay_day\":0,\"rent_rial\":1,\
+         \"tenant\":\"{}\",\"unit\":\"{}\",\"until\":null}}",
+        st.tenants[0], st.units[2]
+    );
+    let changed =
+        "[\"deposit_rial\",\"from\",\"pay_day\",\"rent_rial\",\"tenant\",\"title\",\"unit\"]";
+    assert_eq!(log, [format!("charges_lease.created|{changed}|{after}")]);
+}

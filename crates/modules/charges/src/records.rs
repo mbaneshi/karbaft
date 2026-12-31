@@ -3,7 +3,7 @@
 
 use crate::{other, person, refused};
 use karb_core::sdk::{
-    ActorKind, Audit, Autonomy, Command, CommandError, Ctx, Db, Entity, JobDecl, Lane,
+    ActorKind, Audit, Autonomy, Command, CommandError, Ctx, Db, Entity, JobDecl, Lane, RecordHook,
     SqliteConnection, Value, anyhow, async_trait, sqlx,
 };
 use schemars::JsonSchema;
@@ -290,24 +290,29 @@ impl Entity for Lease {
         out
     }
 
+    /// The list shows the unit, never a person.
+    async fn fill(
+        hook: &mut RecordHook<'_>,
+        _ctx: &Ctx,
+        before: Option<&Value>,
+        data: &mut Value,
+    ) -> anyhow::Result<()> {
+        if before.is_none() {
+            let unit = data["unit"].as_str().unwrap_or_default();
+            let found = hook.records().get(Unit::TYPE, unit).await?;
+            let label = found.as_ref().and_then(|u| u["data"]["label"].as_str());
+            data["title"] = Value::from(label.unwrap_or_default());
+        }
+        Ok(())
+    }
+
     async fn on_created(
         tx: &mut SqliteConnection,
         _ctx: &Ctx,
         id: &str,
         data: &Value,
     ) -> anyhow::Result<()> {
-        one_at_a_time(tx, id, data).await?;
-        // The list shows the unit and the day it began, never a person.
-        sqlx::query(
-            "UPDATE charges_charges_lease SET data = json_set(data, '$.title',
-                 coalesce((SELECT json_extract(u.data, '$.label') FROM charges_charges_unit u
-                           WHERE u.id = json_extract(charges_charges_lease.data, '$.unit')), ''))
-             WHERE id = ?",
-        )
-        .bind(id)
-        .execute(tx)
-        .await?;
-        Ok(())
+        one_at_a_time(tx, id, data).await
     }
 
     async fn on_updated(
