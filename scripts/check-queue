@@ -233,6 +233,9 @@ run() {
 # The light jobs of GitHub on the branch's OWN head ($own): the pieces may run on an
 # older commit of the same tree, a maker's, for which GitHub has no deploy. A version
 # that they refuse gets a new head, and what ran on the old one was for nothing. Read only.
+# boundary has to be green first, half a minute. deploy takes four to eight and is seldom
+# red: while it runs the pieces begin, and a red one stops the next piece. The merge asks
+# for a green deploy all the same (ci-merge).
 passed='' state=''
 light() {
 	local jobs job twin seen
@@ -240,7 +243,7 @@ light() {
 	# A maker's branch has no pull request that is ready, so GitHub runs no deploy on it.
 	[[ $branch != try/* ]] || return 0
 	jobs=$(bash "$here/ci-jobs" "$own" pull_request 2>/dev/null) || jobs=
-	for job in deploy boundary; do
+	for job in boundary deploy; do
 		state=$(sed -n "s/ $job\$//p" <<<"$jobs")
 		# Skipped, as passed on these files before: a commit of the same tree has it.
 		# The same look as in ci-merge, so nothing begins that it would refuse.
@@ -251,6 +254,8 @@ light() {
 				[ -z "$seen" ] || [ "$seen" = skipped ] || { state=$seen && break; }
 			done
 		fi
+		# Not noted as passed: before the next piece it is asked again.
+		if [ "$job" = deploy ] && { [ "$state" = pending ] || [ -z "$state" ]; }; then return 0; fi
 		if [ "$state" != success ]; then
 			job="$branch ${own:0:9} waits: $job on GitHub is ${state:-not there yet}"
 			[ "$job" = "${told:-}" ] || say "$job"
@@ -261,7 +266,7 @@ light() {
 	passed=$own
 }
 # young: GitHub shows no job yet of a version pushed a moment ago; for ten minutes after
-# this machine first saw that head it is waited for as if its deploy ran.
+# this machine first saw that head it is waited for as if its boundary ran.
 young() {
 	mkdir -p "$work/seen"
 	[ -e "$work/seen/$own" ] || : >"$work/seen/$own"
@@ -316,7 +321,7 @@ step() {
 			continue
 		fi
 		if ! light; then
-			# deploy is under way or about to be: a few minutes, and the version goes first.
+			# boundary is under way or about to be: a minute, and the version goes first.
 			if [ "$state" = pending ] || { [ -z "$state" ] && young; }; then return 1; fi
 			held_up=1
 			continue
