@@ -1866,14 +1866,12 @@ dependencies = [
  "chrono-tz",
  "hmac",
  "icu_calendar",
- "image",
  "jsonschema",
  "karb-core",
  "karb-countries",
  "karb-look",
  "karb-media",
  "karb-module-blocks",
- "karb-provider-disk",
  "karb-theme",
  "rand",
  "schemars",
@@ -1950,6 +1948,26 @@ dependencies = [
  "tokio",
  "toml",
  "tracing",
+]
+
+[[package]]
+name = "karb-files"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "chrono",
+ "image",
+ "karb-core",
+ "karb-media",
+ "karb-provider-disk",
+ "serde",
+ "serde_json",
+ "sqlx",
+ "tempfile",
+ "thiserror",
+ "tokio",
+ "tracing",
+ "url",
 ]
 
 [[package]]
@@ -2388,6 +2406,7 @@ dependencies = [
  "chrono",
  "hmac",
  "karb-core",
+ "karb-files",
  "reqwest",
  "sha2 0.11.3",
  "tempfile",
@@ -2476,6 +2495,7 @@ dependencies = [
  "karb-daftar",
  "karb-docs",
  "karb-engine",
+ "karb-files",
  "karb-fleet-proto",
  "karb-look",
  "karb-markdown",

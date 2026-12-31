@@ -21,10 +21,10 @@ use karb_core::{
     capability::{Message, Picture},
     ctx::Ctx,
     policy::Decision,
-    storage::{CHAT_SUBJECT, SITE_SUBJECT, Scope, StorageError},
 };
 use karb_docs::{Limits, Note, Refusal, sandbox::Sandbox};
 use karb_engine::{ChatError, MAX_DOCUMENT_CHARS, TurnDocument, TurnOutcome, TurnProgress};
+use karb_files::{CHAT_SUBJECT, SITE_SUBJECT, Scope, StorageError};
 use serde::Deserialize;
 use serde_json::{Value, json};
 

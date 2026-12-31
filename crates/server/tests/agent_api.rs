@@ -11,8 +11,8 @@ use karb_core::{
     ctx::Ctx,
     module::Capabilities,
     site::SiteModule,
-    storage::{Kind, SITE_SUBJECT},
 };
+use karb_files::{Kind, SITE_SUBJECT};
 use karb_server::app::{AppState, build_app_with};
 use serde_json::{Value, json};
 use std::sync::Arc;

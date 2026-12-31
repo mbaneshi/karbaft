@@ -28,7 +28,9 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
 const PAGE: &str = "docs/architecture/LEAVES.md";
-const CRATES: [&str; 6] = ["server", "core", "look", "markdown", "theme", "media"];
+const CRATES: [&str; 7] = [
+    "server", "core", "look", "markdown", "theme", "media", "files",
+];
 
 fn root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")

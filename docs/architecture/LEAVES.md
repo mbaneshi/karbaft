@@ -43,7 +43,7 @@ The numbers below are the starting numbers, counted on `dev` `67052936f`: the fi
 | Visitor numbers | a shared program | 2,935 | 3 | 12 |
 | Members and plans | a shared program | 3,297 | 45 | 16 |
 | Sign-in and staff | a shared program | 2,193 | 38 | 49 |
-| Files | a shared program; its disk adapter (487 lines) is `karb-provider-disk` beside `s3`, not counted here | 3,282 | 27 | 26 |
+| Files | a shared program; its disk adapter (487 lines) is `karb-provider-disk` beside `s3`, not counted here | 1,886 | 12 | 26 |
 | Languages | a shared program | 2,369 | 33 | 70 |
 | Notices and inbox | a shared program | 678 | 12 | 21 |
 | Wallet's shop front | a shared program | 256 | 21 | 5 |
@@ -55,6 +55,7 @@ The numbers below are the starting numbers, counted on `dev` `67052936f`: the fi
 | Stays: theme, pure | `karb-theme`, a library beside `karb-look`; it went under the kernel, and is not counted as gone | 2,376 | – | – |
 | Stays: markdown, pure | `karb-markdown`, a library beside `karb-look`; it went out of the server, and is not counted as gone | 1,115 | – | – |
 | Stays: media, pure | `karb-media`, pictures made smaller and clean; it went under the kernel, and is not counted as gone | 467 | – | – |
+| Stays: files | `karb-files`, the service behind the server's addresses; it went out of the kernel, writes only its four old tables, and is not counted as gone | 1,403 | – | – |
 
 ## Order of the moves
 
@@ -95,3 +96,4 @@ Proposed by F and 5. Each move still needs the founder's own yes.
 - **Stays: theme, pure** `theme/derive.rs`, `theme/lib.rs`, `theme/palette.rs`, `theme/presets.rs`, `theme/scale.rs`, `theme/v1_snapshot.txt`
 - **Stays: markdown, pure** `markdown/lib.rs`, `markdown/markdown.rs`, `markdown/mathml.rs`
 - **Stays: media, pure** `media/lib.rs`
+- **Stays: files** `files/lib.rs`

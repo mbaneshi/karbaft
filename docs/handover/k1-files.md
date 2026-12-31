@@ -15,4 +15,18 @@ In pairs: the row 4,233 -> 3,282 lines, 29 -> 27 doors, 26 calls; the kernel 43,
 
 **Checked** (debug): the two crates 12, core `storage` 12, `architecture`, `debt_guard`, `leaves_map`, `sdk_boundary` 47; server `storage_api`, `studio_api`, `chat_documents`, `restore_proof`, `stored_time_form` 64; clippy. Not run: the 22 parts, a release build, an upgrade with real files.
 
-**Next in this row,** by the closed list: `Answer::Stored`, uploads with a limit from the config, the customer beside a person on one address, the wallet's hold. Each waits for its door; none is begun.
+# Second part: the service leaves the kernel
+
+Branch `claude/files-step-files`, on the first part with `dev` `87636e632` inside. F2 said yes to the first part (batch 3).
+
+`core/storage/mod.rs` is `crates/files` (`karb-files`), its 12 tests with it. In the kernel stays the door: `blob.rs` (what a store of bytes must do), `content.rs` (safe names and types, which the kernel's own answers use) and the config.
+
+In pairs: the row 3,282 -> 1,886 lines, 27 -> 12 doors, 26 calls; the kernel 42,425 -> 41,030 lines (claimed); 1,403 in `karb-files`, with a row of its own. It writes the four old tables with its own SQL, as `F` ruled for shared programs (03:36 UTC, 4). `core/` had no caller of it.
+
+**Not a pure move:** use lines; three places say `Actor::job(&[])` where they said `Actor::system()`: the same actor, by the way open to code outside the kernel (`debt_guard` asks for it).
+
+**Checked** (debug, `1e7e7560c` and this commit): `karb-files` 12, `s3` and `disk` 10, server `storage_api`, `studio_api`, `chat_documents`, `end_users`, `agent_api`, `restore_proof`, `pack_demo`, `boundary_ratchet` 133, core guards; clippy on the whole workspace. Not run: the 22 parts, a release build.
+
+**For the join with Packs:** `crates/packs` names `karb_core::storage::{Storage, Kind, SITE_SUBJECT}`; they are `karb_files::` now.
+
+**Still in this row:** `server/storage.rs` and `server/api/storage.rs`, the addresses. They wait for the doors: an answer that names a stored file, a limit from the config, the customer beside a person, a stalled body cut off.

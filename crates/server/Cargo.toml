@@ -59,6 +59,7 @@ karb-theme = { path = "../theme" }
 karb-core = { path = "../core" }
 karb-daftar = { path = "../daftar" }
 karb-docs = { path = "../docs" }
+karb-files = { path = "../files" }
 karb-engine = { path = "../engine" }
 karb-fleet-proto = { path = "../fleet-proto" }
 karb-module-appointments = { path = "../modules/appointments", optional = true }

@@ -54,10 +54,10 @@ use karb_core::{
     ctx::Ctx,
     end_user,
     policy::Decision,
-    storage::{
-        CHAT_SUBJECT, CompletedPart, FileView, Kind, SITE_SUBJECT, Scope, StartUpload, Storage,
-        StorageError, valid_subject,
-    },
+};
+use karb_files::{
+    CHAT_SUBJECT, CompletedPart, FileView, Kind, SITE_SUBJECT, Scope, StartUpload, Storage,
+    StorageError, valid_subject,
 };
 use serde::Deserialize;
 use serde_json::{Value, json};
