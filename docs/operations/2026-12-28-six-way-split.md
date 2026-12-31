@@ -10,7 +10,9 @@
 >
 > ## #1580 IS RED (10:47 UTC), so `1`: MERGE BATCH 4, #1579, FROM 10:56 UTC (14:26 Tehran) ON
 >
-> The command stands two sections below, with its three `--accept`. From 10:56, not at once: until then the machines have begun the other pieces of the red head and look for a second fault.
+> The command stands two sections below, with its three `--accept`. **The moment stands: 10:56 UTC, 14:26 Tehran, no further word needed.** (10:54: ten of twelve pieces begun, only tests-unit and web are missing.) What has begun ends though `dev` moves.
+>
+> *`5`: the question about `CI_HEAVY` need not be put tonight, the founder has answered it in my chat: tomorrow. See "The founder says yes" below.*
 >
 > ## `13`: #1580 at 6ec3b1212, one test, no fault of the program
 >
