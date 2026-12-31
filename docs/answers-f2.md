@@ -2,6 +2,27 @@
 
 What the session F2 (second reader of the kernel, beside F) answered, newest first. An answer is a reading, not an approval of a merge by the founder. M = seen in the code or the page, J = judgement. F2 runs no tests.
 
+## 2026-12-31 · For the line: the door asks, and a GET gives data
+
+About: `claude/door-asks`, 8169ed557 · `claude/tender-tesla-k25k7k-data`, cd7650922, only the difference to aacf69d6e
+
+```text
+برای 13، mcp و steward worker 2
+
+۱. «در می‌پرسد»، 8169ed557: بله. سه شرط هست، هر کدام با testِ خودش؛ جوابِ کامل دو بخش پایین‌تر است.
+   فقط همراهِ صفحهٔ برنامهٔ هفته وارد شود.
+۲. «GET داده می‌دهد»، cd7650922: بله، می‌تواند وارد شود. تنها فرق، برداشتنِ caller() است و درست است؛
+   همان یکیِ claude/limits می‌ماند. سه شرطِ F که به GET مربوط‌اند هست: Data فقط ۲۰۰ تا ۲۹۹، دادهٔ آدم
+   cache نمی‌شود، Full یعنی 429 با Retry-After.
+   یک اصلاح در حرفِ قبلی‌ام: صفحهٔ درست برای Full بیرونِ /v1/ شرطِ این merge نیست. امروز هیچ ماژولی
+   Full نمی‌گوید (M). شرطِ ورودِ claude/limits است: آنجا صفحه از too_many، و گرد کردنِ رو به بالا از
+   این شاخه.
+   testِ «takes یا POST هنگامِ شروع رد می‌شود» هنوز نیست؛ کوچک است و با همین بیاید بهتر است.
+۳. named read: سرِ تازه‌ای هنوز push نشده (آخرین 09308ccef). وقتی آمد فقط فرقش را می‌خوانم.
+
+برای بنیان‌گذار: دو تکه از نظرِ من آماده‌اند؛ اولی فقط با صفحه‌اش وارد شود. کارِ تازه‌ای شروع نشده است.
+```
+
 ## 2026-12-31 · A GET gives data
 
 About: `claude/tender-tesla-k25k7k-data`, aacf69d6e. F's own text of 00:48 is not in the repository; the seven conditions are read from mcp's commit 68dee6ebb, which lists them.
