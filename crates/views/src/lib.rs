@@ -11,7 +11,7 @@ use std::collections::BTreeMap;
 use std::sync::{Mutex, PoisonError};
 
 /// `(type, Definition)`, leaves before the layout views that hold them.
-pub const DEFINITIONS: [(&str, &str); 37] = [
+pub const DEFINITIONS: [(&str, &str); 38] = [
     ("stat-card", include_str!("views/stat-card.json")),
     ("report-panel", include_str!("views/report-panel.json")),
     ("list-detail", include_str!("views/list-detail.json")),
@@ -55,6 +55,10 @@ pub const DEFINITIONS: [(&str, &str); 37] = [
     ("outbox-cards", include_str!("views/outbox-cards.json")),
     ("guide-lessons", include_str!("views/guide-lessons.json")),
     ("closing-form", include_str!("views/closing-form.json")),
+    (
+        "access-key-form",
+        include_str!("views/access-key-form.json"),
+    ),
 ];
 
 /// What the assistant may place in an answer's view (stage 6b-3): each view

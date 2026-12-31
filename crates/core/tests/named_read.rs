@@ -653,3 +653,80 @@ fn a_part_is_of_one_type_or_gives() {
     let one = NamedRead::new("people.day").value("a").gives(&["b"]);
     one.of::<There>();
 }
+
+/// Says whose it is, or forgets to ask.
+async fn own_rows(read: &mut Read, _: Value, asks: bool) -> Result<Value, CommandError> {
+    let name = match asks {
+        true => read.me()?.id,
+        false => "everybody".to_owned(),
+    };
+    Ok(json!({"first": {"name": name, "owed_rial": 0, "note": null}}))
+}
+
+fn mine(asks: bool) -> NamedRead {
+    let read = NamedRead::new("people.mine")
+        .value("first")
+        .of::<There>()
+        .mine("p", "person:read");
+    match asks {
+        true => read.load(|read, asked| Box::pin(own_rows(read, asked, true))),
+        false => read.load(|read, asked| Box::pin(own_rows(read, asked, false))),
+    }
+}
+
+fn person(sub: &str) -> Ctx {
+    let mut actor = Actor::system();
+    (actor.sub, actor.kind) = (sub.to_owned(), karb_core::auth::ActorKind::Human);
+    Ctx::system(actor)
+}
+
+async fn own(s: &Site, ctx: &Ctx) -> Result<Value, CommandError> {
+    let reads = s.modules.screen_reads();
+    reads
+        .load_screen_as(ctx, &s.pool, "people.mine", json!({}))
+        .await
+}
+
+#[tokio::test]
+async fn a_load_that_forgets_to_say_whose_gives_nothing() {
+    let s = site(vec![Box::new(People(|| mine(false)))]).await.unwrap();
+    let e = own(&s, &person("one")).await.unwrap_err();
+    assert!(says(e).contains("did not say read.me()"));
+}
+
+#[tokio::test]
+async fn no_module_asks_a_persons_own_read() {
+    let asker =
+        "id = 'desk'\nversion = '0.1.0'\nlabel = 'd'\nkernel = '>=0.0.1'\nasks = ['people.mine']";
+    let all: Vec<Box<dyn Module>> = vec![Box::new(People(|| mine(true))), Box::new(Desk(asker))];
+    let e = site(all).await.err().unwrap();
+    assert!(format!("{e:#}").contains("asked by no module"), "{e:#}");
+}
+
+#[tokio::test]
+async fn only_a_signed_in_person_reads_their_own() {
+    let s = site(vec![Box::new(People(|| mine(true)))]).await.unwrap();
+    let one = person("one");
+    let got = own(&s, &one).await.unwrap();
+    assert_eq!(got["first"]["name"], "one");
+    let got = own(&s, &person("two")).await.unwrap();
+    assert_eq!(got["first"]["name"], "two");
+    let others = [
+        Actor::agent_for(&one.actor),
+        karb_core::end_user::actor("one", Vec::new()),
+        Actor::visitor(Vec::new()),
+        Actor::job(&[]),
+    ];
+    for actor in others {
+        let e = own(&s, &Ctx::system(actor.clone())).await;
+        assert!(
+            matches!(e, Err(CommandError::Forbidden { .. })),
+            "{actor:?}"
+        );
+    }
+    // Nobody named at all, and a read that is nobody's own.
+    let reads = s.modules.screen_reads();
+    let e = reads.load_screen(&s.pool, "people.mine", json!({})).await;
+    assert!(matches!(e, Err(CommandError::Forbidden { .. })));
+    assert!(s.read().await.me().is_err());
+}

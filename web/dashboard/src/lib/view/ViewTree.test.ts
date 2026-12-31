@@ -36,6 +36,7 @@ vi.mock('$lib/api/settings', (orig) => sampled(orig as () => Promise<object>, 'g
 vi.mock('$lib/api/entities', (orig) => sampled(orig as () => Promise<object>, 'listEntities'));
 vi.mock('$lib/api/auth', (orig) => sampled(orig as () => Promise<object>, 'me'));
 vi.mock('$lib/api/daftar', (orig) => sampled(orig as () => Promise<object>, 'catalogue'));
+vi.mock('$lib/api/mcp', (orig) => sampled(orig as () => Promise<object>, 'mcpTypes'));
 
 // jsdom has no ResizeObserver (Svelte's bind:clientWidth uses it); charts fall back to 640 px.
 globalThis.ResizeObserver ??= class {
@@ -79,7 +80,7 @@ beforeAll(async () => void (await warmViews()));
 describe('ViewTree', () => {
 	it('renders each fixture through its registered component', async () => {
 		gallery.on = true;
-		expect(VIEW_DEFS.length).toBe(37);
+		expect(VIEW_DEFS.length).toBe(38);
 		for (const def of VIEW_DEFS) {
 			const entry = CATALOG.find((e) => e.id === def.type);
 			expect(entry, def.type).toBeTruthy();
