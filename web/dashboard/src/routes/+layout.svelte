@@ -24,6 +24,7 @@
 	import { session } from '$lib/session.svelte';
 	import AppShell from '$lib/components/frame/AppShell.svelte';
 	import ErrorPanel from '$lib/components/ErrorPanel.svelte';
+	import ProgramNotice from '$lib/components/ProgramNotice.svelte';
 	import { colorMode } from '$lib/components/mode.svelte';
 	import type { Crumb } from '$lib/components/types';
 	import { buildMenu, closedHere, currentEntry, routeMenus, type MenuContext } from '$lib/menu';
@@ -128,11 +129,13 @@ applyLocale();
 <!-- Bits UI defaults floating content to dir="ltr"; the dashboard follows the chosen language. -->
 <BitsConfig dir={DIR}>
 	{#if onLogin}
+		<ProgramNotice />
 		{@render children()}
 	{:else if loadError}
-		<main class="standalone"><ErrorPanel message={loadError} onretry={() => void attempt++} /></main>
+		<main class="standalone"><ProgramNotice /><ErrorPanel message={loadError} onretry={() => void attempt++} /></main>
 	{:else if ready}
 		<AppShell {menu} {path} {base} {siteName} {username} {crumbs} onsignout={signOut}>
+			<ProgramNotice />
 			{#if lockedHere}
 				<p class="read-only" role="status">
 					{lockedHere.locked?.ended_at ? MODULES.readOnlyEnded : MODULES.readOnlyLocked}
