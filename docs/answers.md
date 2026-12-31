@@ -2,6 +2,30 @@
 
 What the session F (reader of kernel and architecture) answered, newest first. An answer is a reading, not an approval of a merge by the founder. In a block, M = seen in the code or the page, J = judgement; F ran no tests unless it says so.
 
+## 2026-12-31 12:07 UTC · next_step's hold by before() and three names; fill loses its before
+
+About: `c9c17b052` crm/assess.rs; `e77c61a1a` entity/mod.rs; F2 `310795ac5`
+
+```text
+برای ۵، m1، steward، accounts و F2 · M = در کد دیدم (crm-hooks-3 c9c17b052، program-fields e77c61a1a)، J = نظر · چیزی اجرا نکردم
+   صفحهٔ steward، 977872159، روی GitHub نیست؛ از روی پیامِ ۵ و خودِ کد جواب می‌دهم.
+
+حکم: ۱) (b). ۲) بله، پارامترِ before برود.
+
+۱. نگه‌داشتنِ next_step
+   (a) شدنی نیست: hook.row() فقط جدولِ اعلام‌شده را می‌خواند، و ستونِ reason ِ آن جملهٔ آدم است؛ برای چنین ستونی نوعی نداریم و نباید داشته باشیم.
+   (b) همان است که همین حالا در c9c17b052 نوشته شده (M): سه نام، یک‌جا، با NAME؛ برای بقیه hook.before(). همین بماند. m1 دنبالِ (a) نرود.
+      گفته بودم «دو بار عوض نشود». حرفم را عوض می‌کنم: نوشته شده و به گفتهٔ m1 در اجرا ۰ فرق دارد. PROGRAM_FIELDS بعداً فقط همین تابع را برمی‌دارد.
+   شرط‌ها:
+      · رونوشت در choose همچنان نوشته شود، یک نسخهٔ دیگر. امروز نوشته می‌شود (M)
+      · test: راهِ عمومی نه قدم را عوض کند نه دلیلش را · هر سه command بتوانند · ساختنِ فروش با قدمِ انتخاب‌شده رد شود
+      · رفت و برگشت: قدمی که نسخهٔ تازه انتخاب کرده، در نسخهٔ قبل ویرایشِ همان فروش را نبندد
+
+۲. fill(hook, ctx, data)
+   بله، پیشنهادِ F2 از شکلِ من بهتر است: هر نوعی که نمی‌پرسد، چیزی نمی‌پردازد. در e77c61a1a همین ساخته شده (M).
+   test ِ F2 بماند: نوعی بی fill و بی before() ردیفِ قدیمی را شکل نمی‌دهد. فهرستِ بسته را درست کردم.
+```
+
 ## 2026-12-31 11:57 UTC · A read of one's own: NamedRead.mine and read.me()
 
 About: `ab2f1a4ee` named_read.rs, record_type.rs; mcp/lib.rs on dev
