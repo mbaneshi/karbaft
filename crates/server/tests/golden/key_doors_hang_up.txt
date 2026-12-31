@@ -1,6 +1,6 @@
 == asked again
 202
-headers: content-length content-type
+headers: cache-control content-length content-type
 content-type: application/json
 {"proposal_id":"<id 1>","status":"waiting","status_url":"/v1/api/proposals/<id 1>"}
 

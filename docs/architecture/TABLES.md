@@ -126,6 +126,7 @@ this file: a table with no line is red, and in the build with all features a lin
 | `mcp_api_request` | mcp | points | no | open |
 | `mcp_key` | mcp | yes | no | open |
 | `mcp_key_unpublished` | mcp | points | no | open |
+| `mcp_key_used` | mcp | points | no | open |
 | `notify_link_codes` | kernel | yes | no | replaced |
 | `outbox` | kernel | yes | no | retention: body and recipient emptied; the row stays |
 | `pack_seed` | kernel | no | no | with the sample's removal |
