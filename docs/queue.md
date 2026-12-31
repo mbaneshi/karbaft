@@ -2,7 +2,7 @@
 
 Kept by session 13 on `claude/upbeat-rubin-1wsjvo`. Session 1, CI throughput and the makers read it here. Session 1 alone merges. A red sends a piece back to its maker, and only what stands on it waits with it.
 
-Written 31 December 2026, 23:45 Tehran. `dev` is `3f7c3438d`: v0.18.60 and the lighter first visits (#1623). It is frozen until #1630 is whole.
+Written 31 December 2026, 23:54 Tehran. `dev` is `3f7c3438d`: v0.18.60 and the lighter first visits (#1623). It is frozen until #1630 is whole.
 
 ## The stack, bottom first
 
@@ -18,11 +18,14 @@ Joined by 13 on #1630, each on the one before; none pushed before #1630 is in:
 
 1. **The plan pages** (`59d4cb647`). 15: holds, section 75. Commit `6398ba4180c2328d72e1ca566f982aeacc69ef69`, tree `6a266debded3753dd40bd4e813f2487685bf5d2f`.
 2. **Batch 9** (`claude/batch-9` `a4cfa4cf2`) with the files door (`f375780a8`), without the wallet's line. 15: holds, at `a4cfa4cf2`. Commit `a37b8e60e2332e63593af22adfbc7e50a9f1980e`, tree `cf31a625f527a70a1a7c668493c81c1d45a1c74e`.
-3. **Batch 10** (`claude/batch-10` `84e6b14f2`) with `claude/x-month` (`3cb2364d4`). Commit `cf85d347a26983961ba72a5bcf1f6dc20b6bf343`, tree `e4735f2c8b57c1e6612d3ea4a9b225c4ca1c4bab` (three zeros more in `boundary_ratchet.json` than before). 2 and 3 go up as one request.
+3. **Batch 10** (`claude/batch-10` `84e6b14f2`) with `claude/x-month` (`3cb2364d4`) and `claude/sign-in-stays` (`89cee448f`, the map; the founder's yes, 31 December 2026, 23:48, to session 5). 15: holds, at `84e6b14f2`. Commit `6e3f431399f9bb9c112a744a6174fe668bf13a3e`, tree `04fba8a0190d4cbdcb0c0357e9007393a2392b84`. 2 and 3 go up as one request.
 
 4. **The dashboard's own words by language** (`claude/own-words` `eee8e122a`, #1633): final, first of the dashboard's next set, after 1 and 2; not joined yet. Its full browser suite ran at `92aa56c73` (1,112 green), not again after the join with `dev`; the repair for a piece that does not arrive comes on top of it.
 
-Behind them, not joined yet: `claude/row-booking-code-c` (`dfbd6238d`) with `claude/row-public-side` (`1f0ad4a9a`), `claude/row-stop-waits` (`df9f585b2`) and `claude/row-cancel-limit-words` (`8870f40eb`); the studio (`claude/files-step-studio-last` `01a4cc10f`) and the home links (`claude/files-step-home-links` `7848aab77`); `claude/ready-roles` (#1627); `m.step` with #1613; `claude/engine-store` (`eee4bf586`); `claude/shell-views` (`857c09d20`, not read yet). `claude/sign-in-stays` (#1634) waits for the founder's word: it counts files as staying in the kernel. Alone, each: the wallet's line of batch 9; `claude/files-step-gate-time` (`5a76efb28`; F: yes, 15: holds), after 1; `claude/mismatch-replay`; `claude/door-asks` (`5acc6bf00`, #1550); proof-doors.
+5. **The dashboard's next two sets** (`claude/ui-2-join` `08cb37155`, `claude/ui-3-join` `babbbe096`): by the report pages' session, after 3.
+6. **The next set:** r1's booking row (`claude/row-booking-code-c` `dfbd6238d`) with `claude/row-public-side` (`1f0ad4a9a`), `claude/row-cancel-limit-words` (`8870f40eb`) and `claude/row-stop-waits` (`df9f585b2`): joined by 13 on 3, being checked. Then `claude/licenses-writes` (`9fdca6326`, #1631), `claude/ready-roles-on-map` (`8df19d282`), `claude/engine-store` (`eee4bf586`), the home links (`7848aab77`) with the studio (`01a4cc10f`). `claude/shop-writes`, `claude/channels-command` and `claude/shell-views` wait for a reader.
+
+Alone, each: `claude/files-step-gate-time` (`5a76efb28`; F: yes, 15: holds), joined; the wallet's line of batch 9; `claude/mismatch-replay`; `claude/door-asks` (`5acc6bf00`, #1550); proof-doors. `m.step` with #1613.
 
 For `train/checks`: the lines of `sheet_crate.rs` and `error_words.rs` in `scripts/boundary-check`; three lines of CODEOWNERS (`/crates/brand/`, `/crates/sheet/`, `/crates/pages/`).
 
@@ -33,14 +36,14 @@ Who joins: 13 what changes behaviour, the steward the pure moves, the report pag
 
 ## For F2: `named_read.rs` in batch 10, as 13 joined it
 
-A read of one's own (the keys, #1630) met the kernel's own reads for a screen (batch 10). In `Reads::checked`, at the start:
+A read of one's own (the keys, #1630) met the kernel's own reads for a screen (batch 10). In `Reads::new`, where the kernel's screens are checked, with a test of a made-up kernel (`a_kernel_screen_of_ones_own_is_refused`, red without the line):
 
 ```rust
-        let kernels = self.kernel.screens();
-        // `screen` answers those on a way of their own, which asks nobody's name.
-        let own = kernels.iter().find(|r| r.mine).map(|r| r.name);
-        ensure!(own.is_none(), "kernel read {own:?} is one of one's own");
+            // `screen` answers the kernel's on a way that asks nobody's name.
+            ensure!(!r.mine, "{}: the kernel has no read of one's own", r.name);
 ```
+
+`people_only` for `kernel.members` stays, and `api/views.rs` goes by `load_screen_as`.
 
 And the two ways of a screen's read, the kernel's before the modules':
 
