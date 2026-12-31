@@ -71,6 +71,8 @@ By reading, on train/b2 `d9f7a3ec9`. **No query of crm or booking names another 
 
 ## Report
 
+**31 December, 04:19 UTC. The third piece is joined: `claude/crm-booking-4` b194fd0e0**, on the second (17a03809f): the sample, the demo link, the hourly pass, `contacted`, and seven direct writes. Writes outside the kernel 204 -> 197 lines, raw queries 304 -> 288. All eight boundary checks green; clippy, the three modules and fourteen server test files are running. m2's nine writes come on top when they are ready.
+
 **31 December, 04:17 UTC. Train B is in dev (#1556). The second piece is `17a03809f`: dev inside, not a line different from aaa6d9914.** Still open: m2's look by use.
 
 Ready for the third piece, each on its own branch: crm's six writes `claude/crm-writes-1` a7b9cf345; shop's one `claude/shop-writes-1` ff11eb05c; `contacted` on `claude/crm-2` da8d43a89; the sample `claude/appt-1-sql` affc8faef with the demo link `claude/crm-sql-1` c5b3f482e; the hourly pass `claude/appt-5b` 479e1ba6d. The last changes one thing on purpose: the backfill saves in steps of 100, so other commands wait 72 instead of 370 ms at 6,000 bookings; if a later step fails, the earlier ones stay. F and G read it.
