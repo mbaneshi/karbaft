@@ -71,6 +71,10 @@ By reading, on train/b2 `d9f7a3ec9`. **No query of crm or booking names another 
 
 ## Report
 
+**31 December, 14:37 UTC. For F, no hurry: the plan for the offers as a record is on paper,** `claude/crm-offers-plan` 113662566, `docs/operations/offers-as-records.md` (m1). 16 of crm's 27 direct writes hang on it. No code before F has read it and the founder has answered. m1's four questions: (1) a record that goes with its parent (`GOES_WITH`): when, and by whom? Without it m1 would not begin. (2) Does the token stay in a side table? (3) A random secret from the program: a small kernel call. (4) The offer's own six events beside the record's, or carried by its writes?
+
+The steward's reading: the plan is sound, two releases with a way back whole. **5: its three questions for the founder are not for tonight;** they come after F's answer. Until then m1 writes the scenario for today's offers, which is of use whatever is decided.
+
 **31 December, 14:36 UTC. m1's word, twice.**
 
 - **The hourly pass f4236153e: YES.** The earlier rounds the same; new: an odd booking first, last or in the middle of a group of 25, two passes at once, others of the group moved and cancelled: 24 rounds, one left out, everybody else has their job. m2 adds what F and F2 asked (no event on a quiet day; the guard for errors turned into words) and names the last head.
