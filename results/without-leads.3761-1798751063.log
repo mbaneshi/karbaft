@@ -1,0 +1,179 @@
+   Compiling karb-look v0.1.0 (/root/shop-run/tree/crates/look)
+   Compiling karb-countries v0.1.0 (/root/shop-run/tree/crates/countries)
+   Compiling karb-base v0.1.0 (/root/shop-run/tree/crates/base)
+   Compiling karb-media v0.1.0 (/root/shop-run/tree/crates/media)
+   Compiling karb-theme v0.1.0 (/root/shop-run/tree/crates/theme)
+   Compiling karb-fleet-proto v0.1.0 (/root/shop-run/tree/crates/fleet-proto)
+   Compiling karb-docs v0.1.0 (/root/shop-run/tree/crates/docs)
+   Compiling karb-server v0.1.0 (/root/shop-run/tree/crates/server)
+   Compiling karb-markdown v0.1.0 (/root/shop-run/tree/crates/markdown)
+   Compiling karb-agent v0.1.0 (/root/shop-run/tree/crates/agent)
+   Compiling karb-contract v0.1.0 (/root/shop-run/tree/crates/contract)
+   Compiling karb-tree v0.1.0 (/root/shop-run/tree/crates/tree)
+   Compiling karb-brand v0.1.0 (/root/shop-run/tree/crates/brand)
+   Compiling karb-core v0.1.0 (/root/shop-run/tree/crates/core)
+   Compiling karb-sheet v0.1.0 (/root/shop-run/tree/crates/sheet)
+   Compiling karb-words v0.1.0 (/root/shop-run/tree/crates/words)
+   Compiling karb-files v0.1.0 (/root/shop-run/tree/crates/files)
+   Compiling karb-module-faq v0.1.0 (/root/shop-run/tree/crates/modules/faq)
+   Compiling karb-pages v0.1.0 (/root/shop-run/tree/crates/pages)
+   Compiling karb-fleet-net v0.1.0 (/root/shop-run/tree/crates/fleet-net)
+   Compiling karb-module-fleet v0.1.0 (/root/shop-run/tree/crates/modules/fleet)
+   Compiling karb-module-knowledge v0.1.0 (/root/shop-run/tree/crates/modules/knowledge)
+   Compiling karb-module-crm v0.1.0 (/root/shop-run/tree/crates/modules/crm)
+   Compiling karb-module-blocks v0.1.0 (/root/shop-run/tree/crates/modules/blocks)
+   Compiling karb-packs v0.1.0 (/root/shop-run/tree/crates/packs)
+   Compiling karb-engine v0.1.0 (/root/shop-run/tree/crates/engine)
+   Compiling karb-provider-fleet-http v0.1.0 (/root/shop-run/tree/crates/providers/fleet_http)
+   Compiling karb-provider-s3 v0.1.0 (/root/shop-run/tree/crates/providers/s3)
+   Compiling karb-public v0.1.0 (/root/shop-run/tree/crates/public)
+   Compiling karb-daftar v0.1.0 (/root/shop-run/tree/crates/daftar)
+   Compiling karb-provider-openai-compat v0.1.0 (/root/shop-run/tree/crates/providers/openai_compat)
+   Compiling karb-provider-zarinpal v0.1.0 (/root/shop-run/tree/crates/providers/zarinpal)
+   Compiling karb-provider-ifthenpay v0.1.0 (/root/shop-run/tree/crates/providers/ifthenpay)
+   Compiling karb-provider-mellipayamak v0.1.0 (/root/shop-run/tree/crates/providers/mellipayamak)
+   Compiling karb-provider-bale v0.1.0 (/root/shop-run/tree/crates/providers/bale)
+   Compiling karb-provider-stripe v0.1.0 (/root/shop-run/tree/crates/providers/stripe)
+   Compiling karb-notices v0.1.0 (/root/shop-run/tree/crates/notices)
+   Compiling karb-provider-disk v0.1.0 (/root/shop-run/tree/crates/providers/disk)
+   Compiling karb-provider-zibal v0.1.0 (/root/shop-run/tree/crates/providers/zibal)
+   Compiling karb-provider-smsgate v0.1.0 (/root/shop-run/tree/crates/providers/smsgate)
+   Compiling karb-provider-kavenegar v0.1.0 (/root/shop-run/tree/crates/providers/kavenegar)
+   Compiling karb-views v0.1.0 (/root/shop-run/tree/crates/views)
+   Compiling karb-visits v0.1.0 (/root/shop-run/tree/crates/visits)
+   Compiling karb-modules v0.1.0 (/root/shop-run/tree/crates/modules/all)
+    Finished `test` profile [unoptimized] target(s) in 2m 26s
+226 programs in 284 processes, 4 at once
+
+===== assistant_parity (exit 101)
+
+running 63 tests
+test a_bale_message_the_engine_holds_is_not_run_again_with_the_switch_off ... ok
+test a_site_starts_when_the_assistant_cannot_write ... ok
+test a_turn_a_switch_stopped_reads_as_stopped ... ok
+test a_turn_s_steps_are_its_sender_s_alone ... ok
+test a_turn_stopped_half_way_is_reported_as_unfinished_with_its_charge ... ok
+test a_turn_s_steps_are_read_while_it_runs_and_hold_no_text ... ok
+test a_turn_that_failed_or_lost_its_worker_reads_as_failed ... ok
+test agent_answers::a_bale_reply_is_text_only ... ok
+test agent_answers::a_follow_up_changes_the_view_after_the_engine_switch_is_flipped ... ok
+test agent_answers::a_table_s_document_props_are_closed_to_the_assistant ... ok
+test agent_answers::a_turn_with_a_view_writes_nothing_but_the_conversation ... ok
+test agent_answers::a_view_s_values_reach_neither_the_model_nor_the_reply ... ok
+test agent_answers::a_view_shows_a_person_only_what_the_read_s_route_allows ... ok
+test agent_answers::one_message_can_change_a_page_and_show_a_view ... ok
+test agent_answers::the_assistant_is_never_given_a_record_as_stored ... ok
+test agent_answers::the_chat_reply_and_the_conversation_carry_the_view ... ok
+test agent_answers::the_table_choices_are_the_person_s_readable_entity_tables ... ok
+test agent_api::a_chat_shows_in_its_persons_list_only_with_the_right_to_chat ... ok
+test agent_api::a_conversation_title_is_the_typed_words_cut_to_sixty_characters ... ok
+test agent_answers::views_are_offered_only_when_the_caller_asks_and_never_with_a_page_context ... ok
+test agent_api::a_page_context_is_checked ... ok
+test agent_api::a_page_context_reaches_the_model_and_stays_out_of_history ... ok
+test agent_api::a_picture_goes_as_a_smaller_copy_and_history_keeps_its_id ... ok
+test agent_api::a_picture_goes_with_a_turn_that_can_draw_a_view ... ok
+test agent_api::a_picture_is_refused_by_default_and_no_model_is_asked ... ok
+test agent_api::a_picture_of_one_s_own_chat_is_attached ... ok
+test agent_api::chat_ai_down_is_agent_unavailable ... ok
+test agent_api::chat_on_a_local_only_site_without_a_local_model_says_so ... ok
+test agent_api::chat_on_a_site_with_ai_off_is_refused_and_asks_no_model ... ok
+test agent_api::chat_requires_session ... ok
+test agent_api::chat_roundtrip_returns_reply_and_changeset ... ok
+test agent_api::chat_text_length_is_validated ... ok
+test agent_api::chat_without_ai_is_capability_missing ... ok
+test agent_api::chat_without_agent_chat_permission_is_forbidden ... ok
+test agent_api::conversations_are_private_to_their_owner ... ok
+test agent_api::only_a_file_of_the_site_can_be_attached ... ok
+test agent_api::the_conversation_list_is_the_persons_own_newest_twenty ... ok
+test bot_api::bot_token_works_only_on_chat ... ok
+test bot_api::bot_flow_link_chat_and_review ... ok
+test bot_api::chat_needs_agent_chat_on_the_linked_user ... ok
+test bot_api::chat_allowed_when_require_wallet_false ... ok
+test bot_api::concurrent_misses_cannot_pass_the_limit ... ok
+test bot_api::client_ref_shape_and_unknown_conversation ... ok
+test bot_api::configured_site_prefix_is_used ... ok
+test bot_api::invocations_endpoint_requires_wallet_read_and_returns_no_content ... ok
+test bot_api::link_codes_need_agent_chat_and_links_are_per_user ... ok
+test bot_api::only_the_bot_routes_read_authorization ... ok
+test bot_api::no_origin_header_passes_same_origin_guard ... ok
+test bot_api::revoked_link_gets_401_and_no_model_call ... ok
+test bot_api::redeem_misses_are_rate_limited ... ok
+test bot_api::wallet_required_when_no_wallet_row ... ok
+test bot_api::two_sites_isolation ... ok
+test chat_while_agents_are_paused_is_agent_paused ... ok
+test retention_log_has_counts_only ... ok
+test the_switch_moves_chat_to_the_engine_and_back ... ok
+test wallet_api::a_module_that_asks_for_the_wallet_stops_the_start ... ok
+test wallet_api::chat_without_funds_is_402_insufficient_funds ... ok
+test wallet_api::owner_cannot_change_prices_and_sees_them_read_only ... ok
+test wallet_api::topup_is_not_a_public_command ... ok
+test wallet_api::wallet_and_ledger_show_topups_and_holds ... ok
+test wallet_api::wallet_is_forbidden_without_permission ... ok
+test wallet_api::the_wallet_reads_answer_an_open_hold_and_refuse_the_rest ... FAILED
+test wallet_api::wallet_needs_a_session_and_starts_in_free_mode ... ok
+
+failures:
+
+---- wallet_api::the_wallet_reads_answer_an_open_hold_and_refuse_the_rest stdout ----
+
+thread 'wallet_api::the_wallet_reads_answer_an_open_hold_and_refuse_the_rest' (29847) panicked at crates/server/tests/wallet_api.rs:348:13:
+assertion `left == right` failed
+  left: []
+ right: ["feature:module:journeys"]
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    wallet_api::the_wallet_reads_answer_an_open_hold_and_refuse_the_rest
+
+test result: FAILED. 62 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 22.88s
+
+
+
+===== wallet_api (exit 101)
+
+running 8 tests
+test a_module_that_asks_for_the_wallet_stops_the_start ... ok
+test chat_without_funds_is_402_insufficient_funds ... ok
+test owner_cannot_change_prices_and_sees_them_read_only ... ok
+test topup_is_not_a_public_command ... ok
+test wallet_and_ledger_show_topups_and_holds ... ok
+test wallet_is_forbidden_without_permission ... ok
+test the_wallet_reads_answer_an_open_hold_and_refuse_the_rest ... FAILED
+test wallet_needs_a_session_and_starts_in_free_mode ... ok
+
+failures:
+
+---- the_wallet_reads_answer_an_open_hold_and_refuse_the_rest stdout ----
+
+thread 'the_wallet_reads_answer_an_open_hold_and_refuse_the_rest' (30936) panicked at crates/server/tests/wallet_api.rs:348:13:
+assertion `left == right` failed
+  left: []
+ right: ["feature:module:journeys"]
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    the_wallet_reads_answer_an_open_hold_and_refuse_the_rest
+
+test result: FAILED. 7 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.12s
+
+
+
+1356 passed, 2 failed, 2 ignored in 192 s; the longest:
+      23 s  addresses
+      23 s  cli
+      23 s  assistant_parity
+      18 s  language_public
+      14 s  fleet_demos
+      13 s  node_style
+      13 s  roles
+      12 s  phone_signin_api
+not passed: assistant_parity, wallet_api
+    Finished `test` profile [unoptimized] target(s) in 0.55s
+   Doc-tests karb_server
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
