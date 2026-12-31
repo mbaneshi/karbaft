@@ -45,5 +45,11 @@ export const ACCOUNT = bilingual({
 	phoneSent: 'کد تأیید با پیامک به این شماره فرستاده شد.',
 	phoneCode: 'کد تأیید',
 	phoneVerify: 'تأیید شماره',
-	phoneDone: 'شماره تأیید شد. از این پس می‌توانید با کد پیامکی وارد شوید.'
+	phoneDone: 'شماره تأیید شد. از این پس می‌توانید با کد پیامکی وارد شوید.',
+	phonePassword: 'رمز عبور حساب',
+	phoneProof: 'برای ثبت شماره، رمز عبور فعلی را بنویسید.',
+	phoneProofOld: 'برای عوض کردن شماره، رمز عبور فعلی یا کدی را بنویسید که به شمارهٔ فعلی فرستاده می‌شود.',
+	phoneCurrentSend: 'فرستادن کد به شمارهٔ فعلی',
+	phoneCurrentSent: 'کد به شمارهٔ فعلی فرستاده شد.',
+	phoneCurrentCode: 'کد شمارهٔ فعلی'
 }, EN_ACCOUNT, PT_ACCOUNT);

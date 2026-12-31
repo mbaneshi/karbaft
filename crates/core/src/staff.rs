@@ -20,7 +20,7 @@ use crate::ctx::Ctx;
 use crate::eventlog::{self, NewEvent};
 use crate::settings::country_in;
 use crate::types::phone::local_mobile;
-use crate::{auth::ActorKind, auth::PasswordGate, hash::Secret};
+use crate::{auth::ActorKind, auth::AuthError, auth::PasswordGate, hash::Secret};
 use anyhow::{Context, anyhow};
 use async_trait::async_trait;
 use chrono::{DateTime, Duration, Utc};
@@ -353,7 +353,10 @@ impl Command for Add {
             .passwords
             .hash(Secret::generate().text)
             .await
-            .map_err(|e| other(anyhow!(e)))?;
+            .map_err(|e| match e {
+                AuthError::Busy => CommandError::Busy,
+                e => other(anyhow!(e)),
+            })?;
         let now = ctx.clock.now();
         let mut tx = self.0.begin(ctx).await?;
         // The site's country, as at sign-in, and its words for a bad number.

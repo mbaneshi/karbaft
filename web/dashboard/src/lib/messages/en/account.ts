@@ -41,5 +41,11 @@ export const ACCOUNT = {
 	phoneSent: 'A confirmation code was sent to this number by SMS.',
 	phoneCode: 'Confirmation code',
 	phoneVerify: 'Confirm number',
-	phoneDone: 'Number confirmed. From now on you can sign in with an SMS code.'
+	phoneDone: 'Number confirmed. From now on you can sign in with an SMS code.',
+	phonePassword: 'Account password',
+	phoneProof: 'To add a number, type your current password.',
+	phoneProofOld: 'To change the number, type your current password or the code sent to your current number.',
+	phoneCurrentSend: 'Send a code to the current number',
+	phoneCurrentSent: 'A code was sent to your current number.',
+	phoneCurrentCode: 'Code from the current number'
 };
