@@ -933,9 +933,8 @@ async fn channels_sendable(w: &World) {
 
 /// Threads and messages are written only by the module's own commands, which
 /// seal each write (channels `guard.rs`); an unsealed generic write is
-/// refused by the entity hook. The generic commands are still registered, so,
-/// as with `outreach_seal`, their K1 fixtures stand in for the module's
-/// commands: a seal written here (setup only) lets exactly one generic write
+/// refused by the entity hook. The generic commands are still registered, so
+/// their K1 fixtures stand in for the module's commands: a seal written here (setup only) lets exactly one generic write
 /// of `type_` through.
 async fn channels_seal(w: &World, type_: &str) {
     sqlx::query("INSERT INTO channels_seal (kind) VALUES (?)")
@@ -1159,15 +1158,32 @@ async fn outreach_draft(w: &World, channel: &str) -> String {
         .to_owned()
 }
 
-/// The outreach settings row is written only by `crm.outreach.settings_set`,
-/// which seals its write (crm `guard.rs`). The generic settings commands
-/// are still registered, so their K1 fixtures stand in for that command: a
-/// seal written here (setup only) lets exactly one generic write through.
-async fn outreach_seal(w: &World) {
-    sqlx::query("INSERT INTO crm_outreach_seal (kind) VALUES ('settings')")
-        .execute(&w.state.pool)
-        .await
-        .unwrap();
+/// The outreach settings row is written only by `crm.outreach.settings_set`:
+/// its hook asks which command a write belongs to (crm `guard.rs`), so the
+/// generic commands, still registered, can never write it. Each is held to
+/// refuse, to change nothing and to call nobody.
+const ALWAYS_REFUSED: [&str; 3] = [
+    "crm_outreach_settings.create",
+    "crm_outreach_settings.update",
+    "crm_outreach_settings.delete",
+];
+
+/// Runs one of [`ALWAYS_REFUSED`] with an input that is good in itself.
+async fn assert_refused(name: &str) {
+    let w = world().await;
+    let input = prepare(&w, name).await;
+    w.calls.take();
+    let before = snapshot(&w.state.pool).await;
+    let out = w.state.commands.run(&caller(&w, name), name, input).await;
+    let refusal = format!("{:?}", out.expect_err(name));
+    assert!(refusal.contains("outreach guard"), "{name}: {refusal}");
+    let after = snapshot(&w.state.pool).await;
+    let changed = changed_tables(&before, &after);
+    assert!(
+        changed.is_empty(),
+        "{name} was refused and left {changed:?}"
+    );
+    assert!(w.calls.take().is_empty(), "{name} was refused and called");
 }
 
 /// Creates a `type_` row as the owner (setup, before the snapshot).
@@ -1177,7 +1193,11 @@ async fn create(w: &World, type_: &str) -> String {
     charges_parents(w).await;
     order_parents(w, type_).await;
     if type_ == "crm_outreach_settings" {
-        outreach_seal(w).await;
+        run_owner(w, "crm.outreach.settings_set", sample(type_, 1)).await;
+        return sqlx::query_scalar("SELECT id FROM crm_crm_outreach_settings")
+            .fetch_one(&w.state.pool)
+            .await
+            .unwrap();
     }
     if type_.starts_with("channels_") {
         channels_parents(w).await;
@@ -2656,9 +2676,6 @@ async fn prepare(w: &World, name: &str) -> Value {
             charges_parents(w).await;
             order_parents(w, type_).await;
             let input = generic_input(w, type_, verb).await;
-            if type_ == "crm_outreach_settings" {
-                outreach_seal(w).await;
-            }
             if type_.starts_with("channels_") {
                 channels_parents(w).await;
                 if matches!(verb, "create" | "update" | "delete" | "erase") {
@@ -3031,6 +3048,10 @@ async fn the_parts_are_all_the_commands() {
 async fn audited(part: usize) {
     let mut checked = 0;
     for name in commands_of(part).await {
+        if ALWAYS_REFUSED.contains(&name.as_str()) {
+            assert_refused(&name).await;
+            continue;
+        }
         let run = run_ok(&name).await;
         if READS.contains(&name.as_str()) {
             assert!(
@@ -3217,7 +3238,8 @@ async fn carried(part: usize) {
     let (mut checked, mut skipped) = (0, BTreeSet::new());
     let names = commands_of(part).await;
     for name in names.clone() {
-        if KNOWN_CAUSE_GAPS.contains(&name.as_str()) {
+        // One that never writes has no cause to carry; `audited` holds it to that.
+        if KNOWN_CAUSE_GAPS.contains(&name.as_str()) || ALWAYS_REFUSED.contains(&name.as_str()) {
             continue;
         }
         match carries_cause(&name).await {
@@ -3345,6 +3367,10 @@ async fn k3_lead_effects_go_through_the_outbox() {
 async fn without_providers(part: usize) {
     let mut leaks = vec![];
     for name in commands_of(part).await {
+        if ALWAYS_REFUSED.contains(&name.as_str()) {
+            assert_refused(&name).await;
+            continue;
+        }
         let run = run_ok(&name).await;
         let allowed: Vec<String> = PROVIDER_CALL_ALLOWED
             .iter()
