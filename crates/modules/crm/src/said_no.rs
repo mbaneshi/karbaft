@@ -8,7 +8,7 @@
 //!
 //! A Bale chat is closed as a number is (the founder, 31 December 2026):
 //! another business where the same chat stands is closed too, in the same one
-//! step. A group's chat closes alone. A second chat of the same person is known only where a record says so;
+//! step. A chat that isn't one person's for certain closes alone. A second chat of the same person is known only where a record says so;
 //! nobody guesses.
 
 use crate::outreach::other;
@@ -92,10 +92,11 @@ fn chat_key(field: &str) -> Option<String> {
     (!key.is_empty()).then_some(key)
 }
 
-/// A group's chat has a negative id. A "no" of one member closes that chat, and
-/// not the businesses of the others.
-fn one_persons(key: &String) -> bool {
-    !key.starts_with('-')
+/// Whether a chat ([`chat_key`]) is one person's: its id is a positive number.
+/// Only such a chat leads on to a business. Any other (a group's, negative; a
+/// name; what can't be read) closes itself alone, wherever it stands.
+fn one_persons(key: &str) -> bool {
+    key.parse::<i64>().is_ok_and(|id| id > 0)
 }
 
 /// `do_not_contact` in a stored row, in SQL. Only a missing one, `null`,
@@ -340,7 +341,10 @@ pub(crate) async fn known(conn: &mut SqliteConnection) -> Result<Option<Closed>,
     let (said, said_chats) = ways_of(&rows, &businesses);
     for (business, _, phone, chat) in &rows {
         let phone = phone.as_deref().unwrap_or_default();
-        let chat = chat.as_deref().and_then(chat_key).filter(one_persons);
+        let chat = chat
+            .as_deref()
+            .and_then(chat_key)
+            .filter(|k| one_persons(k));
         if number_keys(phone).iter().any(|k| said.contains(k))
             || chat.is_some_and(|k| said_chats.contains(&k))
         {

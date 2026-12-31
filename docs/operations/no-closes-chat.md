@@ -10,7 +10,7 @@ The founder's yes: 31 December 2026, 22:43, in session 5's window. How: F, `docs
 - Another business where one of those chats stands is closed too, as with a shared number: its messages by every way, and calls. One step, no further.
 - A second chat of the same person is open until a record says it is theirs. Nobody guesses.
 - A chat id kept as a number and one kept as a text are the same chat. A contact without a business closes its own.
-- **A group's chat** (a negative id) closes alone: one member's "no" ends the messages to that chat, for all who share it, and closes nobody else's business (F2).
+- **Only an id that is a positive number is one person's chat** and leads on to another business. Every other id (a group's, which is negative; a name; one nobody can read) closes that chat alone, for all who share it, and nobody else's business. The "no" of the contact still closes its own business and number. A ruling of F and F2, not a word of the founder's.
 - **The way back:** a person takes the "no" off the contact and off its business, which keeps it; then the chat is open again everywhere.
 - **The owner's own chat** for notices never closes: those messages don't ask here at all.
 - Compared by what is written: Persian and Arabic digits as Latin ones, spaces and signs nobody sees left out, and then as the number the sender reads: `+700` and `0700` are chat 700.

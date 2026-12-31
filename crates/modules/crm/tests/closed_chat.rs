@@ -263,25 +263,27 @@ async fn a_number_and_a_text_are_one_chat() {
     }
 }
 
-/// A group's chat (its id has a minus): one member's "no" closes that chat for
-/// everybody's messages, and nobody else's business. The same digits without
-/// the minus are another chat.
+/// Only a positive number is one person's chat. A group's (its id has a minus)
+/// or a name closes for everybody's messages, and closes nobody else's business.
+/// The same digits without the minus are another chat.
 #[tokio::test]
-async fn a_shared_group_chat_is_closed_alone() {
-    let s = site().await;
-    let said = client(&s, json!("09120000001"), json!("-700")).await;
-    let other = client(&s, json!("09120000002"), json!("-0700")).await;
-    let person = client(&s, json!("09120000003"), json!("700")).await;
-    says_no(&s, &said).await;
-    assert_eq!(senders(&s, &other, "-700").await, no());
-    assert_eq!(senders(&s, &person, "700").await, [None, None, None]);
-    assert_eq!(closed(&s).await, [said.business]);
-    // The other business hears by every other way.
-    assert_eq!(senders(&s, &other, "701").await[..2], [None, None]);
-    let mut conn = s.pool().acquire().await.unwrap();
-    let now = NOON.parse().unwrap();
-    let sms = direct::check_sms(&mut conn, now, "09120000002", "x").await;
-    assert!(sms.unwrap().is_ok());
+async fn a_chat_that_is_not_one_persons_closes_alone() {
+    for (chat, same) in [("-700", "-0700"), ("@gorooh", " @gorooh "), ("0", "0")] {
+        let s = site().await;
+        let said = client(&s, json!("09120000001"), json!(chat)).await;
+        let other = client(&s, json!("09120000002"), json!(same)).await;
+        let person = client(&s, json!("09120000003"), json!("700")).await;
+        says_no(&s, &said).await;
+        assert_eq!(senders(&s, &other, chat).await, no(), "{chat}");
+        assert_eq!(senders(&s, &person, "700").await, [None, None, None]);
+        assert_eq!(closed(&s).await, [said.business], "{chat}");
+        // The other business hears by every other way.
+        assert_eq!(senders(&s, &other, "701").await[..2], [None, None]);
+        let mut conn = s.pool().acquire().await.unwrap();
+        let now = NOON.parse().unwrap();
+        let sms = direct::check_sms(&mut conn, now, "09120000002", "x").await;
+        assert!(sms.unwrap().is_ok());
+    }
 }
 
 /// Taken back by a person, on the contact and on the business that keeps it,
