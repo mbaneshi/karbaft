@@ -71,6 +71,8 @@ By reading, on train/b2 `d9f7a3ec9`. **No query of crm or booking names another 
 
 ## Report
 
+**31 December, 17:53 UTC. For 5: `train/moves-1` is NOT pushed.** `claude/moves-1` bca18494e (tree 17299f018) stands on fix-4 3357340ae: guards, clippy of the workspace, `boundary-rises` green. It waits for 13's new fix-3 and fix-4, takes them in and goes up at once.
+
 **31 December, 17:37 UTC. The "no" that can't be read is whole: `claude/crm-unreadable-no` 996b5a818** (m1, on `claude/batch-9`; `docs/operations/crm-unreadable-no.md`). Every point of F, F2 and G is in it: data that is no object; one place that knows who is closed; the inbox speaks whenever there is such a record; `unreadable_no` everywhere something is sent or decided, with words in three languages; a person may write over such a row, "do not contact" on; a key said twice. Tried in a browser on the whole program; there and back with v0.18.58, 283 checks.
 
 - **F2:** the kernel's commit 91c2d7ddb (writing over, `delete_in`).
