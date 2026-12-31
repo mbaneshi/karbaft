@@ -2,9 +2,28 @@
 
 Newest first. Read by session 5. Its place is `claude/door-asks`; it stands here until the window (`claude/door-asks-window`) has been taken in there without a merge commit.
 
-## 31 December 2026, 03:20 UTC
+## 31 December 2026, 04:00 UTC
 
-Handover: worker 2 has BEGUN the second run of 6ca9b6ebb (POST, PUT, DELETE), for session 15 to know. It runs between two pieces of the queue, never beside one.
+**VERDICT, POST, PUT and DELETE, 6ca9b6ebb** (its GET part was run before): IT DOES WHAT IT SAYS, nothing red. It can go in as far as this run goes.
+
+How: a scratch module on a real server, 127 requests over the wire, invented data, and 16 starts.
+
+- Order: signed in, right, then the body. Someone without the right is answered in a millisecond while the body has not been sent; too big a body from nobody is a 401, not a 413.
+- Size to the byte: exactly the size passes, one more is 413, with a length and chunked. 6 MB passes where the address says so. GET, POST, PUT and DELETE on one path each keep their own size and their own `private()`. A body cut off half way runs nothing.
+- Kind: no type, a form at a JSON address, text/plain, multipart: 415. A body that doesn't fit: 422.
+- Another site: a foreign origin, `null`, cross-site and same-site are refused for POST, PUT and DELETE, under `/v1/` and outside, for a visitor's address too, and the module's code did not run.
+- POST, PUT and DELETE write; the GET and HEAD beside them on the same path do not, also with a method-override header.
+- Module off: 404, JSON under `/v1/`.
+- The start is refused for: one method twice, two modules on one path, a path of the server's own (under any method), the same path with another parameter name, a GET with a body, anyone with POST or DELETE.
+- Own tests green: address, architecture, debt_guard, sdk_boundary, addresses, h0_safety. Six planted faults, all six caught.
+
+Small, none holds it: a body cut off half way is told 413 ("too large or was cut off"); 400 would be truer. The words of a 422 at a form are the parser's, in English; the first form that visitors use needs its own.
+
+**The queue here**, all pass: on train/b2 ecb8cdad3 without-leads (1353), binary, clippy; that head was replaced and its browser-site was stopped by the queue. On f34ba46ea: tests-a-d (1319), tests-e-o (1552).
+
+**Next:** the queue; the window when its smaller head comes. **Needed:** nothing.
+
+## 31 December 2026, 03:20 UTC
 
 **The queue here** runs with a4418a0a6, and starts again by itself when its 95 minutes are over. Since 02:20, all pass: ten parts of train/a2 and `try/span` from 02:24 to 02:40, tests-p-z of train/c 45c43d46c (1509), and of train/b2 d9f7a3ec9 without-leads (1353), release (1445), fmt, tests-e-o (1551).
 
