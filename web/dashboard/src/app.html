@@ -30,13 +30,16 @@
 				if (lang !== 'fa' && lang !== 'en' && lang !== 'pt') lang = served === 'en' || served === 'pt' ? served : 'fa';
 				html.lang = lang === 'pt' ? 'pt-PT' : lang;
 				html.dir = lang === 'fa' ? 'rtl' : 'ltr';
-				addEventListener('unhandledrejection', function () {
+				function lost() {
 					var words = document.getElementById('karb-lost-panel');
 					if (html.dataset.up || document.getElementById('karb-lost') || !words) return;
 					var box = words.content.cloneNode(true);
 					box.querySelector('.karb-lost').id = 'karb-lost';
 					document.body.appendChild(box);
-				});
+				}
+				addEventListener('unhandledrejection', lost);
+				// A file that never answers rejects nothing; the window goes by itself if it arrives late.
+				setTimeout(lost, 20000);
 			})();
 		</script>
 		%sveltekit.head%
