@@ -8,6 +8,10 @@
 >
 > **One rule in one script for the makers' runs by use?** `scripts/there-and-back` (old program against new) has two targets already. For the rest there is no such script: every session builds with plain cargo in its own folder, and on the founder's Mac one shared target is even meant (that is why `mac-check` touches). So the rule in NOW.md is enough: *two folders to be compared: two targets; and the program is started right after its own build.*
 >
+> ## The sign-in step (#1567), train/who-1 at 7dc7eba73, tree 07d6ffdd: the run is on (06:15 UTC). Whole? NOT YET
+>
+> #1562 is in `dev` (c014ad5f6), before this run's first piece: nothing lost. `gate=true`, `dev` inside. **`dev` stands still until this line says whole.** Batch 3 (517e2ecf4) needs who-1 in it now: `13` can push it on top of 7dc7eba73 with its pull request at once; the machines take it as soon as who-1's last piece is taken, and need not wait for the green.
+>
 > ## BATCH 2 (#1562) IS WHOLE (06:01 UTC): 22 of 22, 11,516 tests, no red, all three repeats agree. 19.7 minutes from the first piece to the last word
 >
 > `1`, after `5`'s line on the assistant; tried, it says WOULD MERGE onto 87636e632:
@@ -41,7 +45,7 @@
 >
 > **The new queue, one machine after the other, `G`'s yes: 2250c2c146b7d61c649cf2afb4a9910fd41825fd** (check-queue eefd2a57 as before, check-share 00b806711e606f8a835765bccfa724a4c5cc003b, mac-check unchanged). Mine is over since 05:56. From d6a3615b0 the switch is harmless (the lock is written the same way); from a4418a0a6 the old loop first closed completely. The text to send is the one further down, with this commit and this sum.
 >
-> ## The sign-in step (7295cd062, who-step1): yes, it need not run twice. `13`, as train/who-1 NOW (05:55 UTC)
+> ## History: the sign-in step as a train (done, #1567)
 >
 > Asked: it stands on batch 2's head 55924c08f, `dev` 87636e632 is in it, `gate=true` against `dev`; tree 07d6ffdd.
 >
