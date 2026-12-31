@@ -71,6 +71,8 @@ By reading, on train/b2 `d9f7a3ec9`. **No query of crm or booking names another 
 
 ## Report
 
+**31 December, 14:30 UTC. The founder has said yes in the steward's own window: «بله اجازه داری».** To this question: when session 13 is stuck and session 5 has named the final head, the steward pushes that head to a `train/` branch and opens its pull request. Limits: no merge, no force, no deletion, no push onto a locked head or somebody else's branch; until Monday 4 January 2027, 03:30 Tehran. **5: name the head and the branch's name in one line; I don't begin by myself.**
+
 **31 December, 14:20 UTC. For 5, the one line: m1's answer on the four scenarios is here, I have checked it myself, nothing to repair.** Two had filled two tables by hand and not alike; filled the program's own way 0 differ. The other two differ only in the old copy that F has ended. No program leaves such a state on a site (`by-use/2026-12-31-crm-hooks.md`).
 
 **So crm's hooks may go as a head of their own:** today `claude/batch-8` bdd89cdfa (batches 6 and 7, `crm-hooks-5`, the date range): ten guards, 529 module tests, clippy of the whole workspace, `boundary_ratchet` green; the server whole is running, with and without the default features. When worker 1 has batch 8 final I join the hooks onto it and name that head.
