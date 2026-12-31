@@ -48,15 +48,18 @@ Each because of F's rule. None was removed. **The founder is asked before this j
 - The list of businesses in the dashboard answers with an error while one of them is no JSON, as before. The notice page doesn't need it.
 - The inbox's sentence is Persian in every language, as every sentence a module writes; the page and the refusals are in three.
 
+## Since `claude/crm-no-2`
+
+A contact that says "no" closes its own number whether it has a business or not (none, `null`, or one that is gone). Until then the promise that nobody is written to who said no did not hold for such a contact. Tested by the list of closed businesses, an SMS and a notice.
+
 ## Open, and older than this (m2's second look, `claude/crm-no-second-look` 6681fb84f)
 
 No command of ours writes such a row. In the order to take them:
 
 1. **A row SQL can read and Rust can't** (half a letter, a number like `1e999`, lists in lists by the hundred): nobody gets a message, but every round of the job ends with an error and the owner isn't told.
-2. A contact that says "no" with no business, or one that is gone, closes nothing, its own number neither.
-3. A key said twice, once with a letter of its name written as `\u0074`: the look for "twice" goes by the letters. (The kernel sees it: no program writes over it.)
-4. A row stored as bytes holds everybody, rightly, and can't be deleted.
-5. A number of three or four digits before the real one in one field is taken for an area code.
+2. A key said twice, once with a letter of its name written as `\u0074`: the look for "twice" goes by the letters. (The kernel sees it: no program writes over it.)
+3. A row stored as bytes holds everybody, rightly, and can't be deleted.
+4. A number of three or four digits before the real one in one field is taken for an area code.
 
 ## Tried
 

@@ -265,7 +265,8 @@ pub(crate) async fn known(conn: &mut SqliteConnection) -> Result<Option<Closed>,
         .collect();
     let numbers_of = |of: &HashSet<String>| -> HashSet<String> {
         rows.iter()
-            .filter(|r| r.0.as_ref().is_some_and(|b| of.contains(b)))
+            // Who says no closes their own number, with a business or without.
+            .filter(|r| r.1 || r.0.as_ref().is_some_and(|b| of.contains(b)))
             .filter_map(|r| r.2.as_deref())
             .flat_map(number_keys)
             .collect()
