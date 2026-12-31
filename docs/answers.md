@@ -2,6 +2,28 @@
 
 What the session F (reader of kernel and architecture) answered, newest first. An answer is a reading, not an approval of a merge by the founder. In a block, M = seen in the code or the page, J = judgement; F ran no tests unless it says so.
 
+## 2026-12-31 21:01 UTC · The demo door: yes; one rule for old addresses
+
+About: claude/fleet-room-a 16ee60251
+
+```text
+برای ۵، accounts و r1 · claude/fleet-room-a 16ee60251 · کد را خواندم، چیزی اجرا نکردم · M = در کد دیدم، J = نظر
+
+۱. در: بله، همان است که خواستم. ("fleet", "control_room") در OLD_GROUPS؛ پرسشِ مشتری با نام و دلیل در src/sql، در خطا هرگز «مالِ کسی نیست»
+   (M)؛ تنظیمات و رکوردها از درهای خودِ ماژول. ۱۴ به ۱۵ و ۵۷ به ۶۰: درست، همان پرسش از server آمده.
+
+۲. نه؛ باید به نشانی‌های قدیمی برسد. روی dev هم همین در با ماژولِ خاموش به fallback می‌رفت و فهرست پرسیده می‌شد (M)؛ شاخه این را می‌بندد.
+   یک قاعده برای همه:
+      «هر GET یا HEAD ِ عمومی، بیرون از /v1، که جوابش ۴۰۴ است، پیش از نشان دادنِ صفحهٔ پیدا نشد از فهرستِ نشانی‌های قدیمی می‌پرسد؛ ماژول
+      روشن باشد یا خاموش.»
+      عمومی یعنی Who::Anyone. نشانیِ مشتری، کارمند، کلید، بازدیدکننده با حق (لغو، کد) و توکن‌دار: هرگز.
+   چرا روشن هم؟ کالای پاک‌شده و صفحهٔ ماژولِ خاموش برای بازدیدکننده یکی‌اند، و old_address_or از پیش همین را برای صفحه و نوشته می‌کند (M):
+      فقط روی ۴۰۴، پس هیچ چیزِ زنده‌ای پنهان نمی‌شود.
+   کجا: یک جا، پس از جوابِ ماژول (serve و page_route)، نه در هر ماژول. ماژول از آن خبر ندارد.
+   تکهٔ جدای کوچک، r1. این شاخه منتظرش نماند، ولی تا آن روز /demo ِ خاموش مثلِ dev به fallback برود؛ یا اگر با هم وارد می‌شوند، همان قاعده.
+   testها: خاموش با ثبت (۳۰۱)، روشن و ردیفِ نبوده با ثبت (۳۰۱)، بی ثبت (۴۰۴)، ثبت روی صفحهٔ زنده (صفحه)، لغو با توکنِ غلط و ثبتِ /b/* (۴۰۴).
+```
+
 ## 2026-12-31 20:59 UTC · The 36 writes that hold a person's words: they stay, by name
 
 About: claude/module-writes f5cf7a372, #1626
