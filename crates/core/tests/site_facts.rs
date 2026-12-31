@@ -1,0 +1,97 @@
+//! `read.site()`: the four rows read at once say what the single readers say.
+
+use karb_core::db;
+use karb_core::money::Currency;
+use karb_core::sdk::{Lang, Read, Site};
+use karb_core::settings::{
+    base_lang_in, country_in, currency_in, messages_go_out, store_country, zone_in,
+};
+use karb_core::types::phone::Country;
+use sqlx::SqlitePool;
+
+async fn fresh() -> (SqlitePool, tempfile::TempDir) {
+    let dir = tempfile::tempdir().unwrap();
+    (db::open(dir.path()).await.unwrap(), dir)
+}
+
+/// A row as given, damaged ones included.
+async fn written(pool: &SqlitePool, group: &str, value: &str) {
+    sqlx::query(r#"INSERT OR REPLACE INTO settings ("group", value, version) VALUES (?, ?, 1)"#)
+        .bind(group)
+        .bind(value)
+        .execute(pool)
+        .await
+        .unwrap();
+}
+
+async fn site(pool: &SqlitePool) -> Site {
+    Read::begin(pool).await.unwrap().site().await.unwrap()
+}
+
+async fn same_as_the_single_readers(pool: &SqlitePool) -> Site {
+    let s = site(pool).await;
+    let c = &mut pool.acquire().await.unwrap();
+    assert_eq!(s.country, country_in(c).await.unwrap());
+    assert_eq!(s.currency, currency_in(c).await.unwrap());
+    assert_eq!(s.zone, zone_in(c).await.unwrap());
+    assert_eq!(s.lang, base_lang_in(c).await.unwrap());
+    assert_eq!(s.messages, messages_go_out(c).await.unwrap());
+    s
+}
+
+#[tokio::test]
+async fn with_no_row_the_site_is_iran() {
+    let (pool, _dir) = fresh().await;
+    let s = same_as_the_single_readers(&pool).await;
+    assert_eq!(
+        (s.country, s.currency, s.zone, s.lang, s.messages),
+        (
+            Country::Ir,
+            Currency::IRR,
+            chrono_tz::Asia::Tehran,
+            Lang::Fa,
+            true
+        )
+    );
+    assert_eq!(s.mobile("9121234567").as_deref(), Some("09121234567"));
+    assert!(s.ensure_rial().is_ok());
+}
+
+#[tokio::test]
+async fn stored_rows_are_read() {
+    let (pool, _dir) = fresh().await;
+    store_country(&pool, Country::Pt, false).await.unwrap();
+    written(&pool, "currency", r#"{"code":"EUR"}"#).await;
+    written(&pool, "timezone", r#"{"name":"Europe/Lisbon"}"#).await;
+    written(&pool, "languages", r#"{"base":"pt","enabled":[]}"#).await;
+    let s = same_as_the_single_readers(&pool).await;
+    assert_eq!(
+        (s.zone, s.lang, s.messages),
+        (chrono_tz::Europe::Lisbon, Lang::Pt, false)
+    );
+    assert_eq!(s.mobile("912345678").as_deref(), Some("+351912345678"));
+    assert!(s.ensure_rial().is_err());
+}
+
+#[tokio::test]
+async fn damaged_values_are_read_as_before() {
+    let (pool, _dir) = fresh().await;
+    written(&pool, "currency", "not json").await;
+    written(&pool, "timezone", r#"{"name":"Nowhere/Else"}"#).await;
+    written(&pool, "languages", r#"{"base":"xx"}"#).await;
+    same_as_the_single_readers(&pool).await;
+}
+
+#[tokio::test]
+async fn an_unknown_country_or_a_broken_zone_row_is_an_error() {
+    for (group, value) in [
+        ("country", r#"{"code":"DE"}"#),
+        ("country", "not json"),
+        ("timezone", "not json"),
+    ] {
+        let (pool, _dir) = fresh().await;
+        written(&pool, group, value).await;
+        let read = Read::begin(&pool).await.unwrap().site().await;
+        assert!(read.is_err(), "{group}: {value}");
+    }
+}

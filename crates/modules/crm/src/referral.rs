@@ -17,8 +17,7 @@ use crate::outreach::{no_visitors, other};
 use crate::pulse::{
     Kind, RowErr, UNREADABLE, draft_one, refused_write, row, row_opt, savepoint, settle,
 };
-use crate::rows;
-use crate::{Opportunity, OutreachSettings};
+use crate::{Opportunity, OutreachSettings, load_settings};
 use chrono::{DateTime, Duration, Utc};
 use karb_core::sdk::to_db;
 use karb_core::sdk::{
@@ -83,7 +82,7 @@ impl Command for ReferralAsk {
         }
         let now = ctx.clock.now();
         let mut tx = self.db.write(Self::NAME).await?;
-        let settings = rows::load_settings(&mut tx).await?;
+        let settings = load_settings(tx.conn()).await?;
         let opp = match row_opt(&mut tx.records(), Opportunity::TYPE, id).await {
             Ok(Some((opp, _))) => opp,
             Ok(None) | Err(RowErr::Skip(_)) => return done(UNREADABLE),

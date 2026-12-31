@@ -12,6 +12,7 @@
 
 use crate::outreach::{SQL_BUSINESS, create_draft, fetch, no_visitors, other};
 use crate::rows;
+use crate::said_no::business_said_no;
 use crate::{
     Activity, Business, Opportunity, OutreachChannel, OutreachDraft, Priority, Source, Stage,
     Verification,
@@ -562,16 +563,14 @@ fn untouched(stage: &str) -> bool {
 
 /// Why this business gets no first message, if anything says so. The order
 /// is fixed: a "no" comes before everything else.
-async fn no_draft(
-    records: &mut Records<'_>,
-    business: &str,
-) -> Result<Option<&'static str>, CommandError> {
-    let (biz, _) = rows::fetch(records, Business::TYPE, business)
+async fn no_draft(tx: &mut Tx, business: &str) -> Result<Option<&'static str>, CommandError> {
+    let (biz, _) = rows::record(&mut tx.records(), Business::TYPE, business)
         .await?
         .ok_or(CommandError::EntityNotFound)?;
-    if rows::business_said_no(records, business).await? {
+    if business_said_no(tx.conn(), business).await? {
         return Ok(Some("do_not_contact"));
     }
+    let mut records = tx.records();
     let of_business = Find::all().eq("business", business);
     let mut ids = Vec::new();
     let mut in_talks = false;
@@ -587,7 +586,7 @@ async fn no_draft(
     if in_talks {
         return Ok(Some("already_in_talks"));
     }
-    if contacted(records, &ids).await? {
+    if contacted(&mut records, &ids).await? {
         return Ok(Some("already_contacted"));
     }
     for deal in &ids {
@@ -607,7 +606,7 @@ async fn stamp_first_draft(
 ) -> Result<(), CommandError> {
     let at = json!(to_db(ctx.clock.now()));
     for (kind, id) in [(Opportunity::TYPE, opportunity), (Business::TYPE, business)] {
-        let (mut data, version) = rows::fetch(&mut tx.records(), kind, id)
+        let (mut data, version) = rows::record(&mut tx.records(), kind, id)
             .await?
             .ok_or(CommandError::EntityNotFound)?;
         if data["first_draft_at"].as_str().unwrap_or("").is_empty() {
@@ -863,7 +862,7 @@ async fn file_one(
         // For a business already filed, what is stored is the truth: a website
         // a person added wins, and one a person cleared does not come back.
         let stored_website = match &found {
-            Known::Same(id) => rows::fetch(&mut tx.records(), Business::TYPE, id)
+            Known::Same(id) => rows::record(&mut tx.records(), Business::TYPE, id)
                 .await?
                 .map(|(data, _)| data["website"].as_str().unwrap_or("").trim().to_owned()),
             _ => None,
@@ -901,7 +900,7 @@ async fn file_one(
                 );
             }
             Known::Same(id) => {
-                let (mut data, version) = rows::fetch(&mut tx.records(), Business::TYPE, &id)
+                let (mut data, version) = rows::record(&mut tx.records(), Business::TYPE, &id)
                     .await?
                     .ok_or(CommandError::EntityNotFound)?;
                 if data["verification"] == json!(Verification::Rejected) {
@@ -961,9 +960,10 @@ async fn file_one(
             Some((id, _)) => {
                 // A person's words stay: the plan fills only what is empty.
                 if let Some(plan) = &input.plan {
-                    let (mut data, version) = rows::fetch(&mut tx.records(), Opportunity::TYPE, id)
-                        .await?
-                        .ok_or(CommandError::EntityNotFound)?;
+                    let (mut data, version) =
+                        rows::record(&mut tx.records(), Opportunity::TYPE, id)
+                            .await?
+                            .ok_or(CommandError::EntityNotFound)?;
                     if plan.fill(&mut data) {
                         tx.update(ctx, Opportunity::TYPE, id, data, version).await?;
                     }
@@ -1025,7 +1025,7 @@ async fn file_one(
         let min = input.min_score.unwrap_or(DEFAULT_MIN_SCORE);
         let finding = reading.codes.first().and_then(|c| sentence(c));
         let skip = |code: &str| json!({ "skipped": code });
-        let draft = if let Some(code) = no_draft(&mut tx.records(), &business).await? {
+        let draft = if let Some(code) = no_draft(&mut tx, &business).await? {
             skip(code)
         } else if reading.score.is_none() {
             skip("not_audited")

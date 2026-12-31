@@ -177,7 +177,7 @@ impl Entity for Lead {
         if ctx.actor.sub == DEMO_ACTOR {
             return Ok(());
         }
-        let lang = hook.base_lang().await?;
+        let lang = hook.site().await?.lang;
         hook.tell_owner(&alert(data, true, lang), true, false)
             .await?;
         hook.tell_owner(&alert(data, false, lang), false, true)

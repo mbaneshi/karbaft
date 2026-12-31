@@ -5,13 +5,15 @@
 
 use crate::offer::may_offer;
 use crate::outreach::{activity, other};
-use crate::rows::{self, Rows};
+use crate::rows;
+use crate::said_no::closed;
 use crate::{Activity, Business, Contact, Opportunity, OutreachDraft, direct};
 use chrono::{DateTime, Utc};
 use karb_core::sdk::to_db;
 use karb_core::sdk::{
-    ActorKind, Audit, Autonomy, Command, CommandError, Ctx, Db, Entity, FieldErrors, Find, Records,
-    SqliteConnection, Value, anyhow, async_trait, json, normalize_ir_mobile, sqlx, zone_in,
+    ActorKind, Audit, Autonomy, Command, CommandError, Ctx, Db, Entity, FieldErrors, Find, Read,
+    Records, SqliteConnection, Tx, Value, anyhow, async_trait, json, normalize_ir_mobile, sqlx,
+    zone_in,
 };
 use schemars::JsonSchema;
 use serde::Deserialize;
@@ -49,18 +51,59 @@ pub async fn unreminded_offers(conn: &mut SqliteConnection) -> sqlx::Result<Vec<
     .await
 }
 
-/// Whether offer `id` still waits for an answer and may be reminded at `now`:
-/// ready and in date, recorded as sent, its page opened after that, no press,
-/// no reply, the deal not moved on, no follow-up draft waiting on it, never
-/// reminded, and a mobile nobody said no on. `Err` holds the code of what is
-/// not so.
-pub async fn nudge_target(
-    rows: &mut impl Rows,
+/// Three steps, because the offers and the do-not-contact rule are still asked
+/// on the connection, and the deal, its drafts and its people are records.
+macro_rules! nudge_target {
+    ($($(#[$doc:meta])* $vis:vis $name:ident on $side:ty;)+) => {$(
+        $(#[$doc])*
+        $vis async fn $name(
+            side: &mut $side,
+            id: i64,
+            now: DateTime<Utc>,
+        ) -> Result<Result<Nudge, &'static str>, CommandError> {
+            let Some(offer) = open_offer(side.conn(), id, now).await? else {
+                return Ok(Err("stale"));
+            };
+            let nudge = match unanswered(&mut side.records(), offer).await? {
+                Ok(nudge) => nudge,
+                Err(code) => return Ok(Err(code)),
+            };
+            if closed(side.conn()).await?.number(&nudge.phone) {
+                return Ok(Err("do_not_contact"));
+            }
+            Ok(Ok(nudge))
+        }
+    )+};
+}
+
+nudge_target! {
+    /// Whether offer `id` still waits for an answer and may be reminded at `now`:
+    /// ready and in date, recorded as sent, its page opened after that, no press,
+    /// no reply, the deal not moved on, no follow-up draft waiting on it, never
+    /// reminded, and a mobile nobody said no on. `Err` holds the code of what is
+    /// not so.
+    pub nudge_target on Read;
+    /// [`nudge_target`] in the write that then sends.
+    target_in_write on Tx;
+}
+
+/// A sent offer that was opened and not answered.
+struct Open {
+    opportunity: String,
+    business: String,
+    valid_until: String,
+    sent_at: String,
+}
+
+/// Offer `id` as the offers' own tables have it: ready, in date, sent, its
+/// page opened, no press, never reminded.
+async fn open_offer(
+    conn: &mut SqliteConnection,
     id: i64,
     now: DateTime<Utc>,
-) -> Result<Result<Nudge, &'static str>, CommandError> {
+) -> Result<Option<Open>, CommandError> {
     let today = now
-        .with_timezone(&zone_in(rows.conn()).await?)
+        .with_timezone(&zone_in(conn).await?)
         .date_naive()
         .to_string();
     type Found = (String, String, String, String, Option<String>);
@@ -72,17 +115,34 @@ pub async fn nudge_target(
     )
     .bind(id)
     .bind(&today)
-    .fetch_optional(rows.conn())
+    .fetch_optional(&mut *conn)
     .await
     .map_err(other)?;
     let Some((opportunity, business, valid_until, sent_at, None)) = found else {
-        return Ok(Err("stale"));
+        return Ok(None);
     };
-    if !may_offer(rows.conn(), &opportunity).await.map_err(other)? {
-        return Ok(Err("stale"));
-    }
-    let mut records = rows.records();
-    let Some((deal, _)) = rows::fetch(&mut records, Opportunity::TYPE, &opportunity).await? else {
+    let may = may_offer(conn, &opportunity).await.map_err(other)?;
+    Ok(may.then_some(Open {
+        opportunity,
+        business,
+        valid_until,
+        sent_at,
+    }))
+}
+
+/// Whom to remind, unless the deal has moved on, somebody answered, a draft
+/// waits on it or there is no mobile.
+async fn unanswered(
+    records: &mut Records<'_>,
+    offer: Open,
+) -> Result<Result<Nudge, &'static str>, CommandError> {
+    let Open {
+        opportunity,
+        business,
+        valid_until,
+        sent_at,
+    } = offer;
+    let Some((deal, _)) = rows::record(records, Opportunity::TYPE, &opportunity).await? else {
         return Ok(Err("stale"));
     };
     // Sending the offer leaves the deal at `proposal`; a deal anywhere else
@@ -103,21 +163,18 @@ pub async fn nudge_target(
     struct Draft {
         state: Value,
     }
-    let drafts = rows::typed::<Draft>(&mut records, OutreachDraft::TYPE, &of_deal).await?;
+    let drafts = rows::typed::<Draft>(records, OutreachDraft::TYPE, &of_deal).await?;
     // A draft without a state is a `draft`.
     let waits = |d: &Draft| d.state.is_null() || d.state == "draft" || d.state == "approved";
     if drafts.iter().any(waits) {
         return Ok(Err("draft_waiting"));
     }
-    let Some((biz, _)) = rows::fetch(&mut records, Business::TYPE, &business).await? else {
+    let Some((biz, _)) = rows::record(records, Business::TYPE, &business).await? else {
         return Ok(Err("stale"));
     };
-    let Some(phone) = mobile_of(&mut records, &business, &biz).await? else {
+    let Some(phone) = mobile_of(records, &business, &biz).await? else {
         return Ok(Err("needs_mobile"));
     };
-    if rows::closed(&mut records).await?.number(&phone) {
-        return Ok(Err("do_not_contact"));
-    }
     Ok(Ok(Nudge {
         phone,
         business: biz["name"].as_str().unwrap_or("").to_owned(),
@@ -250,7 +307,7 @@ impl Command for SendNudge {
         }
         let mut tx = self.db.write(Self::NAME).await?;
         let now = ctx.clock.now();
-        let target = nudge_target(&mut tx, input.id, now)
+        let target = target_in_write(&mut tx, input.id, now)
             .await?
             .map_err(refuse)?;
         if let Err(code) =

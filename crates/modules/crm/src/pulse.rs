@@ -26,7 +26,11 @@
 
 use crate::outreach::{create_draft, no_visitors, other, usable_asset};
 use crate::rows::{self, text_or};
-use crate::{Activity, Business, Channel, Contact, Opportunity, OutreachDraft, OutreachSettings};
+use crate::said_no::business_said_no;
+use crate::{
+    Activity, Business, Channel, Contact, Opportunity, OutreachDraft, OutreachSettings,
+    load_settings,
+};
 use chrono::{DateTime, Duration, Utc};
 use karb_core::sdk::to_db;
 use karb_core::sdk::{
@@ -87,7 +91,7 @@ impl Command for PulseRun {
         no_visitors(ctx, Self::NAME)?;
         let now = ctx.clock.now();
         let mut tx = self.db.write(Self::NAME).await?;
-        let settings = rows::load_settings(&mut tx).await?;
+        let settings = load_settings(tx.conn()).await?;
         if !settings.pulse_enabled {
             // Dropped, not committed: an off pulse writes nothing.
             return Ok(PulseOut::default());
@@ -385,7 +389,7 @@ pub(crate) async fn draft_one(
     let biz_id = opp["business"].as_str().unwrap_or("");
     // An unreadable business is reported as such, before anything else.
     read::<Business>(&row(&mut tx.records(), Business::TYPE, biz_id).await?.0)?;
-    if rows::business_said_no(&mut tx.records(), biz_id).await? {
+    if business_said_no(tx.conn(), biz_id).await? {
         return no("dnc");
     }
     if open_draft(&mut tx.records(), id).await? {
