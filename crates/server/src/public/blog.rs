@@ -11,11 +11,8 @@ use axum::{
     response::{IntoResponse, Response},
 };
 use karb_core::site::Post;
-use karb_public::render::Renderer;
-use karb_public::{STATIC_CACHE, theme_file};
+use karb_public::{STATIC_CACHE, blog_html, home_html, post_html, theme_file};
 use karb_visits::analytics::Visit;
-use minijinja::{Value, context, value::Serde};
-use serde::Serialize;
 
 pub(super) async fn home(
     State(state): State<AppState>,
@@ -363,33 +360,6 @@ async fn lang_blog_inner(
         Ok(html) => ok_html(html),
         Err(e) => server_error(state, template, &e),
     }
-}
-
-/// `home.html`: a site with no home page of its own.
-fn home_html(renderer: &Renderer, site: Value, theme: Value) -> Result<String, minijinja::Error> {
-    renderer.render("home.html", context! { site, theme })
-}
-
-/// `blog.html`: the list of posts, in the order given.
-fn blog_html<P: Serialize>(
-    renderer: &Renderer,
-    site: Value,
-    theme: Value,
-    posts: &[P],
-) -> Result<String, minijinja::Error> {
-    let posts = Value::from(Serde(posts));
-    renderer.render("blog.html", context! { site, theme, posts })
-}
-
-/// `post.html`: one post.
-fn post_html<P: Serialize>(
-    renderer: &Renderer,
-    site: Value,
-    theme: Value,
-    post: &P,
-) -> Result<String, minijinja::Error> {
-    let post = Value::from(Serde(post));
-    renderer.render("post.html", context! { site, theme, post })
 }
 
 /// Theme files are cached by browsers for a day and revalidated by content

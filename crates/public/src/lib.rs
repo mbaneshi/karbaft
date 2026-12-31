@@ -4,6 +4,7 @@
 
 mod address;
 pub mod around;
+mod blog;
 pub mod chrome;
 pub mod draw;
 mod frame;
@@ -23,6 +24,7 @@ mod xml;
 
 use address::address_of;
 pub use address::url;
+pub use blog::{blog_html, home_html, post_html};
 pub use frame::{Frame, Phone, frame};
 pub use look::{Look, look};
 pub use page_head::{PageHead, page_head, takes_head};
