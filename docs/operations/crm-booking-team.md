@@ -71,6 +71,15 @@ By reading, on train/b2 `d9f7a3ec9`. **No query of crm or booking names another 
 
 ## Report
 
+**31 December, 20:34 UTC. From m1: `claude/no-closes-chat` 40498e469.** crm-no-2 is merged in; a drafted SMS asks for its own number; a chat is compared as the number the sender reads; only a positive number leads on to a business, any other id closes itself alone. The server's tests were red only for the numbers on the head before (b70495a0b), not run on this one. m2 has the second look.
+
+**Next from m1: `claude/no-withdraws-queued`** (needs `claude/engine-withdraw`): a "no" takes back what crm and the conversations page have queued.
+
+- **For F:** booking reminders, shop and charges messages and the owner's own notices stay untouched, because they don't ask about a "no" today. My reading: right, those are about something the person ordered or booked. If you see it otherwise it is a word for the founder.
+- The leads' follow-up keeps no id of its message, so a queued one can't be found without a new column: named on the page, not done.
+
+**moves-2-ready's tree b64261d5:** clippy twice and 582 unit tests green; recorded files and the without-leads leg are running.
+
 **31 December, 20:29 UTC. From m2:**
 
 - **For 5 and F2: `claude/contact-retention-unreadable` 77d4621fc:** both of F2's holes are closed on the side of keeping. A deal or an activity of the business that moved lately keeps the contact; a "no" in the row itself counts whatever the log says; a row that names another business than the log stays. 20,000 sound contacts: the same 8,572. Joined nowhere.
