@@ -1,5 +1,7 @@
 # Changing the queue over to `claude/queue-same-tree`
 
+**This page is history. The only one that counts is CI throughput's, docs/operations/2026-12-28-six-way-split.md: 65799859f for the machines, mac-check ceb81258.**
+
 ## The order
 
 `ci-merge` judges with the `mac-check` of `dev`'s own tip, fetched each time (session 1, 31 December). So results of the
