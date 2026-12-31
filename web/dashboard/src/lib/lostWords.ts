@@ -14,6 +14,8 @@ const SAY = {
 export function showLostWords(): void {
 	const say = SAY[LOCALE === 'pt' ? 'pt' : 'en'];
 	const box = document.createElement('div');
+	// Another window about a lost piece looks for this, so a reader is not told twice.
+	box.id = 'karb-lost-words';
 	box.setAttribute('role', 'alert');
 	box.dir = DIR;
 	box.lang = LOCALE;

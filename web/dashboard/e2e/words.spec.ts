@@ -98,6 +98,7 @@ for (const lang of ['en', 'pt'])
 			const line = page.getByRole('alert').filter({ hasText: LOST[lang][0] });
 			await expect(line).toBeVisible({ timeout: 20_000 });
 			await expect(page.locator('h1')).toBeVisible();
+			await expect(page.locator('#karb-lost-words')).toHaveCount(1);
 			if (process.env.LOST_PICTURES) await page.waitForTimeout(1500);
 			if (process.env.LOST_PICTURES) await page.screenshot({ path: `${process.env.LOST_PICTURES}/${lang}-${how.split(' ')[0]}.png` });
 			lost = false;
