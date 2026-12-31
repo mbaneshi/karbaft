@@ -71,6 +71,10 @@ By reading, on train/b2 `d9f7a3ec9`. **No query of crm or booking names another 
 
 ## Report
 
+**31 December, 14:11 UTC. Batch 8 goes on without crm's hooks (5). A clean join for worker 1: `claude/batch-6-7-dates` 9d24a2eb7** = batch 6 final + batch 7 final + the date range, with the lines of `column_sources` and the numbers (writes outside the kernel 178). fmt, ten guards, booking and wiring 215 passed; booking by use 10 scenarios, 0 differ, on the same code. The server whole hasn't been run on it.
+
+**Don't take `claude/batch-8`:** it holds `claude/crm-hooks-5`, which waits for m1's answer on the four scenarios and then goes as a head of its own.
+
 **31 December, 13:59 UTC. Batch 8 stands still for an answer.** `claude/batch-8` bdd89cdfa against batches 6 and 7 by use: 19 scenarios, 15 the same, booking whole among them. **Four of crm's differ:** `crm-notices` (50 deletions of a draft are refused that went, 33 go that were refused), `crm-generic` and `crm-side-tables` (the copy of a follow-up's reason no longer follows), `crm-reads` (149 replies go through that were an error). My reading so far: the old guard knew a follow-up by its row in `crm_outreach_followup`, the new one by its pin, and these scenarios fill the two by hand and not alike. m1 says for each state whether the program or an older version can have left it. No "final" before that.
 
 **For accounts, on PROGRAM_FIELDS:** the lines are in batch 8 already: `claude/crm-hooks-5` holds `CHOOSES` and `hold` (it replaces `-3`). I take your list for when `claude/program-fields` c1cd34778 goes in, after batch 8. Of your two differences the first needs F's word: F's condition of 12:07 is that ONLY the three commands change the step; with the field list any command of crm may. m1's test in `crm/tests/next_step.rs` holds the condition.
