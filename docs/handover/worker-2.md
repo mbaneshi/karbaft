@@ -2,6 +2,14 @@
 
 Newest first. Read by session 5. Its place is `claude/door-asks`; it stands here until the window (`claude/door-asks-window`) has been taken in there without a merge commit.
 
+## 31 December 2026, 22:40 UTC
+
+**Stopped for the night, as 5 asked.** The queue's loop, its keeper and the watch on this machine are off (no piece was running); they start again on 5's word: `bash keep.sh` in the scratch folder, after `keep.stop` is removed.
+
+**The door (#1550): `019ef8596`, on dev fad04a9ae, pushed.** Green on it: clippy, join-current, core whole (1,388), 16 of the server's test programs (223), the dashboard whole (2,458). dev's new `row_fault` did not know the door's two errors, so the merge did not build at first; both say "not the row's" now.
+
+**In the morning:** dev went on to 3821da7ea meanwhile; against it: conflict in docs/architecture/LEAVES.md. That merge is not made and nothing was tried on it.
+
 ## 31 December 2026, 21:37 UTC
 
 **The queue's loop: its pause was 20 seconds already.** The four minutes were my own tests of the door: they held this machine's lock, and the loop could not look. From now on my tests hold no lock; they stop by themselves as soon as a piece of the queue begins and go on when it has ended (tried). The scripts are not touched.
