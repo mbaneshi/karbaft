@@ -71,6 +71,10 @@ By reading, on train/b2 `d9f7a3ec9`. **No query of crm or booking names another 
 
 ## Report
 
+**31 December, 06:27 UTC. The second piece is in dev: batch 2 (#1562, c014ad5f6).** The third (cdb43055f) is inside `train/3`.
+
+**The fourth piece stands joined on `train/3` (517e2ecf4): `claude/crm-booking-6` e9b875bdc.** Done: `Records` stays, `messages_go_out` is gone; `booking_facts.rs` and `no_booking.rs` settled, the numbers and `LEAVES.md` counted anew; G's short test for the six statuses. G: yes, batch 4. On b5d7bdd65, before this join: clippy 0, modules 595, server 212 passed. Running now: hold.rs by use, 55924c08f against e9b875bdc; then the tests on e9b875bdc.
+
 **31 December, 06:18 UTC. Nine scenarios are ready in `docs/operations/by-use/`** (m2 brought six: notices, lists, the hourly pass, the words of messages, working hours, and the public pages of two whole programs). m2 has run its half of the fourth piece (b2466c49f against dev f47975323): the hourly pass and the words of messages 0 differ; the lists and the hours the same but for the words of an internal error about a broken place. The workspace's clippy on the fourth piece: 0; its tests are running.
 
 **31 December, 06:10 UTC. The second piece alone is seen by use as well, by m2:** dev f47975323 against 17a03809f, 16,094 lines, 0 differ, two hashes (old fd9326a7, new 89f145d1), a planted fault seen as 56 lines. My step by reading is no longer needed.
