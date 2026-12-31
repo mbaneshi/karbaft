@@ -2,17 +2,21 @@
 
 Kept by session 13 on `claude/upbeat-rubin-1wsjvo`. Session 1, CI throughput and the makers read it here. Session 1 alone merges, and alone takes `dev` into a waiting head. A red sends a piece back to its maker, and only what stands on it waits with it.
 
-Written 31 December 2026, 07:53 Tehran. `dev` is `f47975323`, tree `6ee35c93`. A, C and B are in; they are v0.18.55. The founder has agreed to batches, one whole run for each.
+Written 31 December 2026, 08:01 Tehran. `dev` is `f47975323`, tree `6ee35c93`. A, C and B are in; they are v0.18.55. The founder has agreed to batches, one whole run for each.
 
 ## On the machines: batch 1
 
 #1560, `train/1`, head `8021d2b61`, tree `4249519c`: the other methods (`6ca9b6ebb`), the row Tasks (`6fb669d93`), D (`69621b8cd`). Booking switched off was in it for ten minutes and is out again: whoever holds an appointment must see their ticket; a narrower one comes. Missing: whole run, the image build (session 1, after v0.18.55 is tagged), G on the last commit of the row Tasks, the result of the small check.
 
-## Next: batch 2, being joined on batch 1 by 13
+## Next: batch 2, joined on batch 1, not on `train/` yet
 
-E, settings and the site's facts (`62a7f5368`), crm and booking's third step (`aaa6d9914`) with the ten reads (`f66b7bda8`), a page's form (`14222e693`) with the shop's forms and the limits (`175ca0c2d`), the sales numbers (`147a9f0f8`), the line budget that only prints (`c2d3785b1`), Bale (`66391b438`). Missing: worker 3's word on E, G on the alerts.
+Head `21f1b484f`, tree `0d79040e`. In it, in this order: E (`e3806ee79`), the line budget that only prints (`c2d3785b1`), the ten reads (`f66b7bda8`), crm and booking (`17a03809f`), Bale (`66391b438`), a page's form (`14222e693`), limits with the shop's forms (`175ca0c2d`), the sales numbers (`147a9f0f8`), the words library (`c2253e8b4`).
 
-Batch 3, what can be seen: widths and visits, ask before sending. Always alone: the signed-in customer, money, a stored shape, the grey look.
+Missing: its small check; worker 3 on E, G on the alerts; a reader for the words library; a second session, old against new, for the shop's three forms and one for the sales numbers.
+
+Left out: settings and the site's facts (`62a7f5368`): F has not read what is new in it.
+
+Batch 3, what can be seen: widths and visits, ask before sending. Booking switched off comes as one new commit. Always alone: the signed-in customer (with step 1 of the three steps of WHO), money, a stored shape, the grey look (`5bea9a388`; the founder has accepted it, G reads).
 
 ## The pieces
 
