@@ -3098,6 +3098,54 @@ in_parts!(
     super::audited
 );
 
+/// D2: a command that needs approval, run so that it takes effect, leaves what
+/// the kernel looks for to know the approval ran (`proposal/decide.rs`,
+/// `RAN_BY`): an event with that run's cause that is not the proposal store's
+/// own. A command that only reads changes nothing and writes no row. A repeat
+/// or a refusal that changes nothing is not held to this.
+async fn approved_runs_leave_their_mark(part: usize) {
+    for name in commands_of(part).await {
+        let w = world().await;
+        let owner = caller(&w, &name);
+        let command = w.state.commands.authorize(&owner, &name);
+        let reads = command.unwrap_or_else(|e| panic!("{name}: {e}")).reads();
+        if reads {
+            let run = run_ok(&name).await;
+            assert!(
+                run.business.is_empty() && run.events == 0 && run.outbox == 0,
+                "{name} says it only reads, and wrote"
+            );
+            continue;
+        }
+        if w.state.commands.autonomy(&name) != Some(karb_core::command::Autonomy::Ask) {
+            continue;
+        }
+        let input = prepare(&w, &name).await;
+        let cause = format!("approval:{name}");
+        let ctx = Ctx {
+            cause: Some(cause.clone()),
+            ..caller(&w, &name)
+        };
+        let out = w.state.commands.run(&ctx, &name, input).await;
+        assert!(out.is_ok(), "{name}: the fixture must succeed: {out:?}");
+        let marks: i64 = sqlx::query_scalar(
+            "SELECT COUNT(*) FROM event_log WHERE cause = ? AND entity_type != 'proposal'",
+        )
+        .bind(&cause)
+        .fetch_one(&w.state.pool)
+        .await
+        .unwrap();
+        assert!(
+            marks > 0,
+            "{name} needs approval and ran, with no event under that run's cause"
+        );
+    }
+}
+in_parts!(
+    every_approved_run_leaves_its_mark,
+    super::approved_runs_leave_their_mark
+);
+
 /// Commands whose events do not carry the caller's cause. The engine cannot
 /// prove such a command ran once, so none of these may be offered to an agent.
 const KNOWN_CAUSE_GAPS: [&str; 0] = [];

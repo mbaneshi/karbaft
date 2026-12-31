@@ -24,7 +24,7 @@
 	"lib/messages/end-users.ts": 0,
 	"lib/messages/entities.ts": 0,
 	"lib/messages/files.ts": 0,
-	"lib/messages/fleet.ts": 271,
+	"lib/messages/fleet.ts": 272,
 	"lib/messages/format.ts": 0,
 	"lib/messages/guide.ts": 0,
 	"lib/messages/guides.ts": 0,
