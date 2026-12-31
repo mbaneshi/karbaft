@@ -21,6 +21,10 @@ import { session } from '$lib/session.svelte';
 import { ORDERS, SHOP } from '../messages';
 import SCHEMAS from '../../../../e2e/fixtures/shop.json';
 import Delivery from './+page.svelte';
+import { warmViews } from '$lib/view/registry';
+
+// The views are asked for by address; here they are all in hand before anything is looked at.
+beforeAll(async () => void (await warmViews()));
 
 const TYPE = 'shop_delivery_method';
 const info = (type: string) => ({

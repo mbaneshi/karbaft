@@ -6,6 +6,8 @@ import { MONEY as PT_MONEY } from './pt/money';
 export const MONEY = bilingual(
 	{
 		rial: 'ریال',
+		/** An amount while the site's currency is not known. */
+		unknown: 'نامعلوم',
 		closed: 'این بخش با ریال حساب می‌کند و برای سایتی که ارز دیگری دارد بسته است. چیزی از دست نرفته است؛ فقط وقتی سایت با ریال حساب کند باز می‌شود.'
 	},
 	EN_MONEY,
