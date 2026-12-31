@@ -2,6 +2,32 @@
 
 What the session F2 (second reader of the kernel, beside F) answered, newest first. An answer is a reading, not an approval of a merge by the founder. M = seen in the code or the page, J = judgement. F2 runs no tests.
 
+## 2026-12-31 · The money book in one file (01db9b766): yes
+About: `5d26c9c44..01db9b766` charges book.rs, ledger.rs, run.rs, records.rs, table_writers.rs; read, not run
+
+```text
+برای ۵، سازندهٔ charges-book، accounts و F
+
+01db9b766: بله، بی تغییر. اجرای نشستِ دوم سرِ جایش بماند، چون پول است.
+
+۱. جابه‌جاییِ خالص است؟ بله (M).
+   متنِ هر هشت دستورِ SQL را با برنامه‌ای کوچک پیش و پس سنجیدم: همان‌ها، نه کم نه زیاد. ترتیبِ bind ِ هر هشت را چشمی دیدم: همان.
+   transaction، سنجش‌ها، audit و commit در خودِ command ها مانده؛ فقط نوشتن رفته است.
+۲. علامتِ مبلغ: همان (M). پرداخت و برگشت منفیِ عددِ داده‌شده‌اند و منفی کردن حالا درونِ book.rs است؛ بدهی و هزینه مثبت می‌ماند.
+   trigger ِ پایگاه هم علامت و برابریِ برگشتِ خط را می‌سنجد و دست نخورده است.
+۳. یک بار برگشتن: همان (M). شمردنِ پیش از نوشتن درونِ همان transaction است و نمایهٔ یکتای reverses هم پشتش؛
+   دو درخواستِ هم‌زمان یکی می‌برد.
+۴. پاک کردنِ نام: همان (M). فقط title و tracking ِ خط‌های همان مستأجر؛ مبلغ و تاریخ دست نمی‌خورد.
+۵. نگهبان: برابریِ دقیق با ۸ (M). نوشتنِ تازه قرمز است؛ کم شدن هم تا عدد پایین نیاید قرمز است. نوشتن در فایلِ دیگر با نامِ آن فایل رد می‌شود.
+   پس بالا رفتن فقط با عوض کردنِ آن عدد شدنی است، که در بازبینی دیده می‌شود.
+
+از پیش بوده، نه شرطِ این (M): برای برگشتِ هزینه (charges_expense) پایگاه فقط «یک بار» را نگه می‌دارد. علامت و برابریِ مبلغ را فقط کد نگه
+   می‌دارد، برخلافِ خط‌ها که trigger ِ charges_line_shape دارند. متنِ F («علامتِ مبلغ را trigger نگه می‌دارد») برای هزینه درست نیست.
+   نظرم (J): در طراحیِ دفترِ حسابداری بیاید، نه حالا.
+
+تداخل: با dev و train/3 هیچ؛ با دستهٔ ۴ فقط شمارهٔ debt_guard.rs. در پیوستنِ آزمایشی با دستهٔ ۴ هم همان هشت نوشتن در همان یک فایل است.
+```
+
 ## 2026-12-31 · entities.list narrowed by one closed field (56da20da7): yes
 About: `f666aa2c8..56da20da7` core/entity/only.rs, entity/mod.rs, server/api/entities.rs, entities_api.rs; read, not run
 
