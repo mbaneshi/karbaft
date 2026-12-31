@@ -634,3 +634,185 @@ async fn no_answer_from_the_provider_is_final_and_stops_the_run() {
         .unwrap();
     assert_eq!(row(&t.pool, &ids[0]).await.0, "failed");
 }
+
+/// A messenger whose next answers are set by the test; it keeps what it was
+/// asked to send.
+#[derive(Default)]
+struct Moody {
+    mood: Mutex<&'static str>,
+    asked: Mutex<Vec<String>>,
+}
+
+#[async_trait::async_trait]
+impl karb_core::capability::MessengerProvider for Moody {
+    fn id(&self) -> &str {
+        "moody"
+    }
+    async fn send(
+        &self,
+        _: &str,
+        text: &str,
+    ) -> Result<String, karb_core::capability::CapabilityError> {
+        use karb_core::capability::CapabilityError as E;
+        self.asked.lock().unwrap().push(text.to_owned());
+        match *self.mood.lock().unwrap() {
+            "" => Err(E::Unknown("timed out".into())),
+            "down" => Err(E::Unavailable("no connection".into())),
+            "refuses" => Err(E::InvalidRecipient),
+            _ => Ok("1".into()),
+        }
+    }
+    async fn updates(
+        &self,
+        _: i64,
+    ) -> Result<Vec<karb_core::capability::Update>, karb_core::capability::CapabilityError> {
+        Ok(vec![])
+    }
+}
+
+/// A site whose `outbox.send` job runs every 5 seconds against `Moody`.
+struct Paused {
+    t: T,
+    moody: Arc<Moody>,
+    job: outbox::SendDue,
+}
+
+impl Paused {
+    async fn with(messages: usize) -> Paused {
+        let t = setup().await;
+        let moody = Arc::new(Moody::default());
+        let caps = Capabilities::default()
+            .with_messenger(moody.clone())
+            .with_sms(Arc::new(karb_core::capability::FakeSms::default()));
+        for n in 0..messages {
+            enqueue(&t, "777", &format!("پیام {n}")).await;
+        }
+        let job = outbox::SendDue::new(t.pool.clone(), caps, 20);
+        Paused { t, moody, job }
+    }
+
+    fn mood(&self, mood: &'static str) {
+        *self.moody.mood.lock().unwrap() = mood;
+    }
+
+    fn asked(&self) -> usize {
+        self.moody.asked.lock().unwrap().len()
+    }
+
+    async fn run(&self) {
+        use karb_core::command::Command;
+        let input = serde_json::from_value(serde_json::json!({})).unwrap();
+        self.job.execute(&self.t.ctx, input).await.unwrap();
+    }
+
+    /// Runs the job every 5 seconds until the provider is asked again; how
+    /// many seconds that took.
+    async fn until_asked(&self) -> i64 {
+        let before = self.asked();
+        for n in 1..=1000 {
+            self.t.clock.advance(Duration::seconds(5));
+            self.run().await;
+            if self.asked() > before {
+                return n * 5;
+            }
+        }
+        panic!("never asked again");
+    }
+}
+
+/// A provider that answers nothing costs one message a pause, not one a run,
+/// and the pause grows; a message it takes ends that.
+#[tokio::test]
+async fn after_no_answer_the_channel_pauses_and_longer_when_it_repeats() {
+    let p = Paused::with(9).await;
+    p.run().await;
+    assert_eq!(p.asked(), 1);
+    let mut minutes = vec![];
+    for _ in 0..7 {
+        minutes.push(p.until_asked().await / 60);
+    }
+    assert_eq!(minutes, [1, 2, 4, 8, 16, 30, 30]);
+
+    // It works again: the last one goes, and what comes after it at once.
+    p.mood("works");
+    assert_eq!(p.until_asked().await, 30 * 60);
+    enqueue(&p.t, "777", "تازه").await;
+    assert_eq!(p.until_asked().await, 5);
+
+    // The next silence starts from one minute.
+    p.mood("");
+    enqueue(&p.t, "777", "الف").await;
+    enqueue(&p.t, "777", "ب").await;
+    assert_eq!(p.until_asked().await, 5);
+    assert_eq!(p.until_asked().await, 60);
+}
+
+/// "Send again" in the middle of a pause: nothing goes out, and the pause is
+/// neither shorter nor forgotten.
+#[tokio::test]
+async fn send_again_by_hand_waits_for_the_pause_too() {
+    use karb_core::command::Command;
+    let p = Paused::with(2).await;
+    p.run().await;
+    p.t.clock.advance(Duration::seconds(30));
+    let id: String = sqlx::query_scalar("SELECT id FROM outbox WHERE status = 'failed'")
+        .fetch_one(&p.t.pool)
+        .await
+        .unwrap();
+    let again = serde_json::from_value(serde_json::json!({ "id": id })).unwrap();
+    outbox::Retry::new(p.t.pool.clone())
+        .execute(&p.t.ctx, again)
+        .await
+        .unwrap();
+    p.run().await;
+    assert_eq!(p.asked(), 1, "it went out in the pause");
+    assert_eq!(p.until_asked().await, 30);
+    // The second silence in a row, though the first row is queued again.
+    assert_eq!(p.until_asked().await, 120);
+}
+
+/// A refusal is an answer: the provider is there, so the count starts anew. No
+/// connection says nothing about that and leaves the count as it is.
+#[tokio::test]
+async fn any_clear_answer_ends_the_pause_and_no_connection_does_not() {
+    for (mood, then) in [("refuses", 60), ("down", 120)] {
+        let p = Paused::with(4).await;
+        p.run().await;
+        p.mood(mood);
+        // Refused: all three in one run. Not connected: one, tried again later.
+        assert_eq!(p.until_asked().await, 60, "{mood}");
+        p.mood("");
+        enqueue(&p.t, "777", "الف").await;
+        enqueue(&p.t, "777", "ب").await;
+        assert_eq!(p.until_asked().await, 5, "{mood}");
+        assert_eq!(p.until_asked().await, then, "{mood}");
+    }
+}
+
+/// Bale's silence does not hold a text message.
+#[tokio::test]
+async fn a_pause_holds_one_channel_only() {
+    let p = Paused::with(2).await;
+    p.run().await;
+    let mut tx = p.t.pool.begin_with("BEGIN IMMEDIATE").await.unwrap();
+    let sms = outbox::enqueue(&mut tx, &p.t.ctx, "sms", "09123456789", "پیامک")
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+    p.t.clock.advance(Duration::seconds(5));
+    p.run().await;
+    assert_eq!(row(&p.t.pool, &sms).await.0, "sent");
+    assert_eq!(p.asked(), 1);
+}
+
+/// The server's clock goes back an hour in a pause: the pause is not an hour
+/// longer. One that has more than the longest pause left is no pause.
+#[tokio::test]
+async fn a_clock_that_goes_back_does_not_stretch_the_pause() {
+    let p = Paused::with(1).await;
+    p.run().await;
+    p.t.clock.advance(Duration::hours(-1));
+    enqueue(&p.t, "777", "تازه").await;
+    p.mood("works");
+    assert_eq!(p.until_asked().await, 5);
+}
