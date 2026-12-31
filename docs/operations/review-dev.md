@@ -323,3 +323,5 @@ open over the page. Chromium only.
 **D2 not started: it needs one decision.** A throwaway run of every command with autonomy `ask`, twice: on the first, successful run all write an event but `appointment.hours.get` (a read). On a repeat, `appointment.book` and `reschedule`, `content.post.send`, `crm.opportunity.mark_won`, `crm.outreach.reject`, `crm.prospect.file` and `fleet.site.accept/resume/retry/set_host/suspend` answer ok and write none (replays and refusals by design). Is "always" about the effective run (a test, with the read named), or also about replays and refusals (changes to those commands)?
 
 Seen beside it: a repeated `alias.create`, `booking.create` and `booking_settings.create` answer with a database error, as `work_task.create` did.
+
+**B5 and D2, later (steward worker 3).** B5 is now be2404e3f (#1598): one password gate a site (there were two, so the limit was still four), and `users.add` says busy. Sign-in and staff grew 3 lines. D2: claude/approved-run-leaves-event 7ae21aea5, a test only. It holds on dev, so its red was planted (`appointment.hours.get` not calling itself a read). Not run for either: the whole check.
