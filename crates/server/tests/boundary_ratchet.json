@@ -10,7 +10,6 @@
     "crates/modules/leads/Cargo.toml -> karb-module-crm": 1
   },
   "L3": {
-    "crates/modules/aliases/src/lib.rs": 3,
     "crates/modules/appointments/src/approve.rs": 1,
     "crates/modules/appointments/src/block.rs": 1,
     "crates/modules/appointments/src/browse.rs": 5,
@@ -31,9 +30,8 @@
     "crates/modules/appointments/src/tracking.rs": 1,
     "crates/modules/appointments/src/upcoming.rs": 5,
     "crates/modules/channels/src/guard.rs": 3,
-    "crates/modules/channels/src/reply.rs": 1,
-    "crates/modules/channels/src/send.rs": 4,
-    "crates/modules/channels/src/views.rs": 4,
+    "crates/modules/channels/src/send.rs": 2,
+    "crates/modules/channels/src/views.rs": 1,
     "crates/modules/charges/src/ledger.rs": 13,
     "crates/modules/charges/src/lib.rs": 1,
     "crates/modules/charges/src/records.rs": 8,
@@ -62,7 +60,6 @@
     "crates/modules/crm/src/said_no.rs": 2,
     "crates/modules/fleet/src/demo.rs": 10,
     "crates/modules/fleet/src/lib.rs": 2,
-    "crates/modules/fleet/src/request.rs": 4,
     "crates/modules/fleet/src/store.rs": 5,
     "crates/modules/fleet/src/tests.rs": 4,
     "crates/modules/fleet/src/usage.rs": 6,
@@ -86,8 +83,7 @@
     "crates/modules/shop/src/order_commands.rs": 8,
     "crates/modules/shop/src/order_pages.rs": 3,
     "crates/modules/shop/src/pages.rs": 4,
-    "crates/modules/shop/src/request.rs": 1,
-    "crates/modules/work/src/rules.rs": 1
+    "crates/modules/shop/src/request.rs": 1
   },
   "L4": {
     "crates/server/src/api/commands.rs": 1,
