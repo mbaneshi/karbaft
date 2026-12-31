@@ -29,6 +29,8 @@ pub use karb_core::storage::{
 };
 pub use karb_media as media;
 
+mod store;
+
 use chrono::{DateTime, Duration, Utc};
 use karb_core::capability::Picture;
 use karb_core::clock::{Clock, to_db};
@@ -266,9 +268,6 @@ type ShareRow = (
     Option<String>,
 );
 
-const OBJECT_COLS: &str = "id, subject_id, kind, blob_key, filename, content_type, size_bytes, \
-                           state, created_at, expires_at";
-
 fn view(r: &ObjectRow) -> FileView {
     FileView {
         id: r.0.clone(),
@@ -327,22 +326,15 @@ impl Storage {
         subject: &str,
         now: DateTime<Utc>,
     ) -> Result<Quota, StorageError> {
-        let max: Option<i64> =
-            sqlx::query_scalar("SELECT max_bytes FROM storage_quota WHERE subject_id = ?")
-                .bind(subject)
-                .fetch_optional(&mut *conn)
-                .await?;
-        let (used, reserved): (i64, i64) = sqlx::query_as(
-            "SELECT
-               COALESCE(SUM(CASE WHEN state = 'ready' THEN size_bytes END), 0),
-               COALESCE(SUM(CASE WHEN state = 'uploading' AND created_at > ?
-                                 THEN declared_bytes END), 0)
-             FROM storage_object WHERE subject_id = ?",
-        )
-        .bind(to_db(now - Duration::hours(UPLOAD_HOURS)))
-        .bind(subject)
-        .fetch_one(&mut *conn)
-        .await?;
+        let max: Option<i64> = sqlx::query_scalar(store::quota::LIMIT)
+            .bind(subject)
+            .fetch_optional(&mut *conn)
+            .await?;
+        let (used, reserved): (i64, i64) = sqlx::query_as(store::object::ROOM_TAKEN)
+            .bind(to_db(now - Duration::hours(UPLOAD_HOURS)))
+            .bind(subject)
+            .fetch_one(&mut *conn)
+            .await?;
         Ok(Quota {
             max_bytes: max.map_or(self.limits.default_quota_bytes, |m| m as u64),
             used_bytes: used as u64,
@@ -376,16 +368,12 @@ impl Storage {
         }
         let now = to_db(ctx.clock.now());
         let mut tx = karb_core::db::begin_write_in(&self.pool).await?;
-        sqlx::query(
-            "INSERT INTO storage_quota (subject_id, max_bytes, updated_at) VALUES (?, ?, ?)
-             ON CONFLICT (subject_id) DO UPDATE SET max_bytes = excluded.max_bytes,
-                                                    updated_at = excluded.updated_at",
-        )
-        .bind(subject)
-        .bind(max_bytes as i64)
-        .bind(&now)
-        .execute(&mut *tx)
-        .await?;
+        sqlx::query(store::quota::SET)
+            .bind(subject)
+            .bind(max_bytes as i64)
+            .bind(&now)
+            .execute(&mut *tx)
+            .await?;
         log(
             &mut tx,
             ctx,
@@ -452,23 +440,19 @@ impl Storage {
                 available: q.available(),
             });
         }
-        sqlx::query(
-            "INSERT INTO storage_object (id, subject_id, kind, blob_key, filename, content_type,
-                                         declared_bytes, state, part_size, created_at, expires_at)
-             VALUES (?, ?, ?, ?, ?, ?, ?, 'uploading', ?, ?, ?)",
-        )
-        .bind(&id)
-        .bind(&req.subject_id)
-        .bind(req.kind.as_str())
-        .bind(key.as_str())
-        .bind(&filename)
-        .bind(&content_type)
-        .bind(req.size_bytes as i64)
-        .bind(part_size as i64)
-        .bind(to_db(now))
-        .bind(&expires_at)
-        .execute(&mut *tx)
-        .await?;
+        sqlx::query(store::object::START)
+            .bind(&id)
+            .bind(&req.subject_id)
+            .bind(req.kind.as_str())
+            .bind(key.as_str())
+            .bind(&filename)
+            .bind(&content_type)
+            .bind(req.size_bytes as i64)
+            .bind(part_size as i64)
+            .bind(to_db(now))
+            .bind(&expires_at)
+            .execute(&mut *tx)
+            .await?;
         tx.commit().await?;
 
         let fail = |e: StorageError| async {
@@ -497,7 +481,7 @@ impl Storage {
                 return fail(e.into()).await;
             }
         };
-        sqlx::query("UPDATE storage_object SET upload_id = ?, hold_id = ? WHERE id = ?")
+        sqlx::query(store::object::UPLOAD_IS)
             .bind(&upload_id)
             .bind(hold.0)
             .bind(&id)
@@ -520,7 +504,7 @@ impl Storage {
 
     /// Drops a row that never got an upload started.
     async fn forget(&self, id: &str) -> Result<(), StorageError> {
-        sqlx::query("DELETE FROM storage_object WHERE id = ? AND upload_id IS NULL")
+        sqlx::query(store::object::FORGET)
             .bind(id)
             .execute(&self.pool)
             .await?;
@@ -528,12 +512,10 @@ impl Storage {
     }
 
     async fn row(&self, id: &str, scope: Scope<'_>) -> Result<ObjectRow, StorageError> {
-        let r: Option<ObjectRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
-            "SELECT {OBJECT_COLS} FROM storage_object WHERE id = ? AND state != 'deleted'"
-        )))
-        .bind(id)
-        .fetch_optional(&self.pool)
-        .await?;
+        let r: Option<ObjectRow> = sqlx::query_as(store::object::BY_ID)
+            .bind(id)
+            .fetch_optional(&self.pool)
+            .await?;
         let r = r.ok_or(StorageError::NotFound)?;
         match scope {
             Scope::Subject(s) if s != r.1 => Err(StorageError::NotFound),
@@ -559,12 +541,11 @@ impl Storage {
         if r.7 == "ready" {
             return Ok(view(&r));
         }
-        let (declared, upload_id, hold_id): (i64, Option<String>, Option<i64>) = sqlx::query_as(
-            "SELECT declared_bytes, upload_id, hold_id FROM storage_object WHERE id = ?",
-        )
-        .bind(id)
-        .fetch_one(&self.pool)
-        .await?;
+        let (declared, upload_id, hold_id): (i64, Option<String>, Option<i64>) =
+            sqlx::query_as(store::object::UPLOAD)
+                .bind(id)
+                .fetch_one(&self.pool)
+                .await?;
         let upload_id =
             upload_id.ok_or_else(|| StorageError::Invalid("upload not started".into()))?;
         blob::check_parts(parts)?;
@@ -610,21 +591,17 @@ impl Storage {
 
     async fn mark_ready(&self, ctx: &Ctx, id: &str, size: u64) -> Result<(), StorageError> {
         let mut tx = karb_core::db::begin_write_in(&self.pool).await?;
-        let (kind, ct): (String, String) =
-            sqlx::query_as("SELECT kind, content_type FROM storage_object WHERE id = ?")
-                .bind(id)
-                .fetch_one(&mut *tx)
-                .await?;
-        sqlx::query(
-            "UPDATE storage_object SET state = 'ready', size_bytes = ?, declared_bytes = ?,
-                    upload_id = NULL, completed_at = ? WHERE id = ?",
-        )
-        .bind(size as i64)
-        .bind(size as i64)
-        .bind(to_db(ctx.clock.now()))
-        .bind(id)
-        .execute(&mut *tx)
-        .await?;
+        let (kind, ct): (String, String) = sqlx::query_as(store::object::KIND)
+            .bind(id)
+            .fetch_one(&mut *tx)
+            .await?;
+        sqlx::query(store::object::READY)
+            .bind(size as i64)
+            .bind(size as i64)
+            .bind(to_db(ctx.clock.now()))
+            .bind(id)
+            .execute(&mut *tx)
+            .await?;
         log(
             &mut tx,
             ctx,
@@ -639,21 +616,16 @@ impl Storage {
 
     async fn mark_deleted(&self, ctx: &Ctx, id: &str, event: &str) -> Result<(), StorageError> {
         let mut tx = karb_core::db::begin_write_in(&self.pool).await?;
-        sqlx::query(
-            "UPDATE storage_object SET state = 'deleted', deleted_at = ?, upload_id = NULL
-             WHERE id = ?",
-        )
-        .bind(to_db(ctx.clock.now()))
-        .bind(id)
-        .execute(&mut *tx)
-        .await?;
-        sqlx::query(
-            "UPDATE storage_share SET revoked_at = COALESCE(revoked_at, ?) WHERE object_id = ?",
-        )
-        .bind(to_db(ctx.clock.now()))
-        .bind(id)
-        .execute(&mut *tx)
-        .await?;
+        sqlx::query(store::object::DELETED)
+            .bind(to_db(ctx.clock.now()))
+            .bind(id)
+            .execute(&mut *tx)
+            .await?;
+        sqlx::query(store::share::CLOSE_ALL)
+            .bind(to_db(ctx.clock.now()))
+            .bind(id)
+            .execute(&mut *tx)
+            .await?;
         log(&mut tx, ctx, event, id, json!({})).await?;
         tx.commit().await?;
         Ok(())
@@ -721,7 +693,7 @@ impl Storage {
         event: &str,
     ) -> Result<(), StorageError> {
         let (upload_id, hold_id): (Option<String>, Option<i64>) =
-            sqlx::query_as("SELECT upload_id, hold_id FROM storage_object WHERE id = ?")
+            sqlx::query_as(store::object::OPEN)
                 .bind(id)
                 .fetch_one(&self.pool)
                 .await?;
@@ -785,21 +757,17 @@ impl Storage {
             });
         }
         // Reserved as an upload while the bytes are written.
-        sqlx::query(
-            "INSERT INTO storage_object (id, subject_id, kind, blob_key, filename, content_type,
-                                         declared_bytes, state, created_at)
-             VALUES (?, ?, ?, ?, ?, ?, ?, 'uploading', ?)",
-        )
-        .bind(&id)
-        .bind(subject)
-        .bind(kind.as_str())
-        .bind(key.as_str())
-        .bind(content::safe_filename(filename))
-        .bind(&ct)
-        .bind(size as i64)
-        .bind(to_db(now))
-        .execute(&mut *tx)
-        .await?;
+        sqlx::query(store::object::PUT)
+            .bind(&id)
+            .bind(subject)
+            .bind(kind.as_str())
+            .bind(key.as_str())
+            .bind(content::safe_filename(filename))
+            .bind(&ct)
+            .bind(size as i64)
+            .bind(to_db(now))
+            .execute(&mut *tx)
+            .await?;
         tx.commit().await?;
         let est = self
             .prices()
@@ -892,20 +860,13 @@ impl Storage {
             Scope::All => None,
             Scope::Subject(s) => Some(s),
         };
-        let rows: Vec<ObjectRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
-            "SELECT {OBJECT_COLS} FROM storage_object
-             WHERE state = 'ready'
-               AND (?1 IS NULL OR subject_id = ?1)
-               AND (?2 IS NULL OR kind = ?2)
-               AND (?3 IS NULL OR id < ?3)
-             ORDER BY id DESC LIMIT ?4"
-        )))
-        .bind(subject)
-        .bind(kind.map(Kind::as_str))
-        .bind(before)
-        .bind(i64::from(limit.clamp(1, 201)))
-        .fetch_all(&self.pool)
-        .await?;
+        let rows: Vec<ObjectRow> = sqlx::query_as(store::object::PAGE)
+            .bind(subject)
+            .bind(kind.map(Kind::as_str))
+            .bind(before)
+            .bind(i64::from(limit.clamp(1, 201)))
+            .fetch_all(&self.pool)
+            .await?;
         Ok(rows.iter().map(view).collect())
     }
 
@@ -959,16 +920,15 @@ impl Storage {
         key: &str,
         event: &str,
     ) -> Result<(), StorageError> {
-        let variants: Vec<String> =
-            sqlx::query_scalar("SELECT blob_key FROM storage_variant WHERE object_id = ?")
-                .bind(id)
-                .fetch_all(&self.pool)
-                .await?;
+        let variants: Vec<String> = sqlx::query_scalar(store::variant::KEYS)
+            .bind(id)
+            .fetch_all(&self.pool)
+            .await?;
         for v in variants {
             self.blob.delete(&BlobKey::parse(&v)?).await?;
         }
         self.blob.delete(&BlobKey::parse(key)?).await?;
-        sqlx::query("DELETE FROM storage_variant WHERE object_id = ?")
+        sqlx::query(store::variant::REMOVE)
             .bind(id)
             .execute(&self.pool)
             .await?;
@@ -1009,19 +969,15 @@ impl Storage {
         let share_id = ctx.ids.new_id();
         let expires_at = to_db(now + Duration::hours(i64::from(expires_in_hours)));
         let mut tx = karb_core::db::begin_write_in(&self.pool).await?;
-        sqlx::query(
-            "INSERT INTO storage_share (id, object_id, token_hash, created_at, expires_at,
-                                        max_downloads)
-             VALUES (?, ?, ?, ?, ?, ?)",
-        )
-        .bind(&share_id)
-        .bind(id)
-        .bind(&secret.hash)
-        .bind(to_db(now))
-        .bind(&expires_at)
-        .bind(max_downloads.map(i64::from))
-        .execute(&mut *tx)
-        .await?;
+        sqlx::query(store::share::CREATE)
+            .bind(&share_id)
+            .bind(id)
+            .bind(&secret.hash)
+            .bind(to_db(now))
+            .bind(&expires_at)
+            .bind(max_downloads.map(i64::from))
+            .execute(&mut *tx)
+            .await?;
         log(
             &mut tx,
             ctx,
@@ -1041,13 +997,10 @@ impl Storage {
 
     pub async fn shares(&self, id: &str, scope: Scope<'_>) -> Result<Vec<ShareView>, StorageError> {
         self.row(id, scope).await?;
-        let rows: Vec<ShareRow> = sqlx::query_as(
-            "SELECT id, object_id, created_at, expires_at, max_downloads, downloads, revoked_at
-                 FROM storage_share WHERE object_id = ? ORDER BY created_at DESC",
-        )
-        .bind(id)
-        .fetch_all(&self.pool)
-        .await?;
+        let rows: Vec<ShareRow> = sqlx::query_as(store::share::OF_FILE)
+            .bind(id)
+            .fetch_all(&self.pool)
+            .await?;
         Ok(rows
             .into_iter()
             .map(|r| ShareView {
@@ -1068,15 +1021,14 @@ impl Storage {
         share_id: &str,
         scope: Scope<'_>,
     ) -> Result<(), StorageError> {
-        let object: Option<String> =
-            sqlx::query_scalar("SELECT object_id FROM storage_share WHERE id = ?")
-                .bind(share_id)
-                .fetch_optional(&self.pool)
-                .await?;
+        let object: Option<String> = sqlx::query_scalar(store::share::FILE)
+            .bind(share_id)
+            .fetch_optional(&self.pool)
+            .await?;
         let object = object.ok_or(StorageError::NotFound)?;
         self.row(&object, scope).await?;
         let mut tx = karb_core::db::begin_write_in(&self.pool).await?;
-        sqlx::query("UPDATE storage_share SET revoked_at = COALESCE(revoked_at, ?) WHERE id = ?")
+        sqlx::query(store::share::CLOSE)
             .bind(to_db(ctx.clock.now()))
             .bind(share_id)
             .execute(&mut *tx)
@@ -1109,25 +1061,18 @@ impl Storage {
         let now = clock.now();
         let hash = Secret::hash_of(token);
         let mut tx = karb_core::db::begin_write_in(&self.pool).await?;
-        let spent: Option<(String, String, i64)> = sqlx::query_as(
-            "UPDATE storage_share SET downloads = downloads + 1
-             WHERE token_hash = ? AND revoked_at IS NULL AND expires_at > ?
-               AND (max_downloads IS NULL OR downloads < max_downloads)
-             RETURNING id, object_id, downloads",
-        )
-        .bind(&hash)
-        .bind(to_db(now))
-        .fetch_optional(&mut *tx)
-        .await?;
+        let spent: Option<(String, String, i64)> = sqlx::query_as(store::share::SPEND)
+            .bind(&hash)
+            .bind(to_db(now))
+            .fetch_optional(&mut *tx)
+            .await?;
         let Some((share_id, object_id, n)) = spent else {
             return Err(StorageError::LinkGone);
         };
-        let r: Option<ObjectRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
-            "SELECT {OBJECT_COLS} FROM storage_object WHERE id = ? AND state = 'ready'"
-        )))
-        .bind(&object_id)
-        .fetch_optional(&mut *tx)
-        .await?;
+        let r: Option<ObjectRow> = sqlx::query_as(store::object::READY_BY_ID)
+            .bind(&object_id)
+            .fetch_optional(&mut *tx)
+            .await?;
         let Some(r) = r else {
             return Err(StorageError::LinkGone);
         };
@@ -1156,12 +1101,10 @@ impl Storage {
             wallet::capture(&w, h, price, UNIT_DOWNLOAD, gb(size), self.blob.id()).await
         };
         if let Err(e) = metered.await {
-            sqlx::query(
-                "UPDATE storage_share SET downloads = downloads - 1 WHERE id = ? AND downloads > 0",
-            )
-            .bind(&share_id)
-            .execute(&self.pool)
-            .await?;
+            sqlx::query(store::share::GIVE_BACK)
+                .bind(&share_id)
+                .execute(&self.pool)
+                .await?;
             return Err(e.into());
         }
         let url = self.presign_download(&r, now)?;
@@ -1190,20 +1133,16 @@ impl Storage {
             let vkey = BlobKey::variant(id, &v.name)?;
             let size = v.bytes.len() as i64;
             self.blob.put(&vkey, v.bytes, v.content_type).await?;
-            sqlx::query(
-                "INSERT OR REPLACE INTO storage_variant
-                   (object_id, name, blob_key, width, height, size_bytes, content_type)
-                 VALUES (?, ?, ?, ?, ?, ?, ?)",
-            )
-            .bind(id)
-            .bind(&v.name)
-            .bind(vkey.as_str())
-            .bind(v.width)
-            .bind(v.height)
-            .bind(size)
-            .bind(v.content_type)
-            .execute(&self.pool)
-            .await?;
+            sqlx::query(store::variant::KEEP)
+                .bind(id)
+                .bind(&v.name)
+                .bind(vkey.as_str())
+                .bind(v.width)
+                .bind(v.height)
+                .bind(size)
+                .bind(v.content_type)
+                .execute(&self.pool)
+                .await?;
         }
         Ok(())
     }
@@ -1225,15 +1164,11 @@ impl Storage {
         id: &str,
         media_only: bool,
     ) -> Result<Vec<(String, u32, String)>, StorageError> {
-        let rows: Vec<(String, i64, String)> = sqlx::query_as(
-            "SELECT v.name, v.width, v.content_type FROM storage_variant v
-             JOIN storage_object o ON o.id = v.object_id
-             WHERE v.object_id = ? AND o.state = 'ready' AND (o.kind = 'media' OR NOT ?)",
-        )
-        .bind(id)
-        .bind(media_only)
-        .fetch_all(&self.pool)
-        .await?;
+        let rows: Vec<(String, i64, String)> = sqlx::query_as(store::variant::OF_PICTURE)
+            .bind(id)
+            .bind(media_only)
+            .fetch_all(&self.pool)
+            .await?;
         Ok(rows.into_iter().map(|(n, w, c)| (n, w as u32, c)).collect())
     }
 
@@ -1319,25 +1254,20 @@ impl Storage {
             cause: Some("retention".to_owned()),
         };
         let mut report = SweepReport::default();
-        let expired: Vec<(String, String)> = sqlx::query_as(
-            "SELECT id, blob_key FROM storage_object
-             WHERE state = 'ready' AND expires_at IS NOT NULL AND expires_at <= ?",
-        )
-        .bind(to_db(now))
-        .fetch_all(&self.pool)
-        .await?;
+        let expired: Vec<(String, String)> = sqlx::query_as(store::object::EXPIRED)
+            .bind(to_db(now))
+            .fetch_all(&self.pool)
+            .await?;
         for (id, key) in expired {
             match self.remove_ready(&ctx, &id, &key, "storage.expired").await {
                 Ok(()) => report.expired_files += 1,
                 Err(e) => tracing::warn!("storage sweep: file {id}: {e}"),
             }
         }
-        let stale: Vec<(String, String)> = sqlx::query_as(
-            "SELECT id, blob_key FROM storage_object WHERE state = 'uploading' AND created_at <= ?",
-        )
-        .bind(to_db(now - Duration::hours(UPLOAD_HOURS)))
-        .fetch_all(&self.pool)
-        .await?;
+        let stale: Vec<(String, String)> = sqlx::query_as(store::object::STALE)
+            .bind(to_db(now - Duration::hours(UPLOAD_HOURS)))
+            .fetch_all(&self.pool)
+            .await?;
         for (id, key) in stale {
             match self.abort_row(&ctx, &id, &key, "storage.abandoned").await {
                 Ok(()) => report.abandoned_uploads += 1,
@@ -1346,22 +1276,16 @@ impl Storage {
         }
         let cutoff = to_db(now - Duration::days(TOMBSTONE_DAYS));
         let mut tx = karb_core::db::begin_write_in(&self.pool).await?;
-        let shares = sqlx::query(
-            "DELETE FROM storage_share WHERE expires_at <= ?1 OR revoked_at <= ?1
-               OR object_id IN (SELECT id FROM storage_object WHERE state = 'deleted' AND deleted_at <= ?1)",
-        )
-        .bind(&cutoff)
-        .execute(&mut *tx)
-        .await?
-        .rows_affected();
-        let objects = sqlx::query(
-            "DELETE FROM storage_object WHERE state = 'deleted' AND deleted_at <= ?
-               AND id NOT IN (SELECT object_id FROM storage_share)",
-        )
-        .bind(&cutoff)
-        .execute(&mut *tx)
-        .await?
-        .rows_affected();
+        let shares = sqlx::query(store::share::SWEEP)
+            .bind(&cutoff)
+            .execute(&mut *tx)
+            .await?
+            .rows_affected();
+        let objects = sqlx::query(store::object::SWEEP)
+            .bind(&cutoff)
+            .execute(&mut *tx)
+            .await?
+            .rows_affected();
         tx.commit().await?;
         report.tombstones = shares + objects;
         Ok(report)
