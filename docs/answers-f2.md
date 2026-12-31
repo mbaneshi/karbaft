@@ -2,6 +2,26 @@
 
 What the session F2 (second reader of the kernel, beside F) answered, newest first. An answer is a reading, not an approval of a merge by the founder. M = seen in the code or the page, J = judgement. F2 runs no tests.
 
+## 2026-12-31 · Staff still read after a subscription ends (eaf09b274): yes · money written once (11305eb07): yes, closed
+About: `a4277bd2f..eaf09b274` in addresses.rs; `3c82586de..11305eb07` in routes/charges; read, not run
+
+```text
+برای ۵، mcp، ۱۳، G و F · M = در کد دیدم، J = نظر
+
+۱. eaf09b274: بله. یک خط: نه، هیچ‌کس جز کارمندِ واردشده‌ای که همان حقِ نشانی را دارد چیزِ تازه‌ای نمی‌خواند.
+   · ورود پیش از این شرط و حق پس از آن سنجیده می‌شود، و هیچ‌کدام عوض نشده (M). کلید، مشتری، بازدیدکننده و «هر کس» از شرط نمی‌گذرند.
+   · فقط ماژولی که زمانی داشته‌اند و حالا قفل است. ماژولی که با دست خاموش شده، یا هیچ‌وقت گرفته نشده، بسته می‌ماند (M).
+   · امروز سه نشانی را می‌گیرد (M): پیش‌نمایشِ پیشنهاد، با همان حقی که خودِ رکورد را هم پس از پایان نشان می‌دهد؛ و دو فهرستِ صفحهٔ کلیدها،
+     با mcp:manage، که فقط می‌گویند به یک کلید چه می‌شود داد.
+   · یک شرطِ کوچک، در همین commit یا بعدی (J): && at.writes_on_get().is_empty(). نشانیِ کارمندی که با GET می‌نویسد امروز نداریم، ولی قاعده
+     «خواندن» است و هیچ نگهبانی جلوی فردا را نمی‌گیرد. caller امروز at را نمی‌گیرد، فقط who را.
+   · هنگامِ پیوستن با inbox-door (M): Who::Staff در matches! نیست و کامپایلر هم نمی‌گوید؛ GET ِ آن پس از پایان بسته می‌ماند. طبقِ قاعدهٔ F باید
+     باز باشد؛ یک کلمه اضافه شود.
+
+۲. charges-once، 11305eb07: بله. همان تغییری است که خواستم (M): again همیشه گفته می‌شود، رنگش خطا نیست، mark رفته و در مرورگر فقط یک
+   شناسه می‌ماند. هر دو test هم هست. جمله‌اش از پیشنهادِ من بهتر است: می‌گوید «این یکی ثبت نشد».
+```
+
 ## 2026-12-31 · Money written once after a broken line (3c82586de): yes with one change of one line
 About: `f806346b5..3c82586de` (routes/charges: once.ts, logic.ts, the four windows) and charges/ledger.rs, run.rs as they stand; read, not run
 
