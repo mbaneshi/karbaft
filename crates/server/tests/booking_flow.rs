@@ -1346,6 +1346,30 @@ mod switched_off {
         }
     }
 
+    /// An owner's page called `b` and the steps of a booking under `/b/…` are
+    /// both reached, booking on or off.
+    #[tokio::test]
+    async fn a_page_called_b_stands_beside_the_steps_of_a_booking() {
+        let t = setup(Setup::default()).await;
+        let token = tokens(&day_page(&t).await)[0].clone();
+        let (_, done, _) = hold(&t, &token, MOBILE, &[]).await;
+        let done = done.expect("the done page");
+        let text =
+            serde_json::json!({"id": "t", "type": "text", "props": {"markdown": "own words"}});
+        let page = serde_json::json!({"slug": "b", "title": "B", "published": true,
+                                      "doc": {"sections": [{"blocks": [text]}]}});
+        create(&t.state, "page", page).await;
+        for on in [true, false] {
+            switch(&t, on).await;
+            let (s, _, html) = get(&t, "/b").await;
+            assert_eq!(s, StatusCode::OK);
+            assert!(main_of(&html).contains("own words"), "{html}");
+            let (s, _, html) = get(&t, &done).await;
+            assert_eq!(s, StatusCode::OK);
+            assert!(!main_of(&html).contains("own words"), "{html}");
+        }
+    }
+
     /// "switched off: a held appointment is still shown": the done page and
     /// the ticket. The cancel link answers closed.
     #[tokio::test]
