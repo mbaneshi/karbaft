@@ -111,7 +111,7 @@ impl crate::module::ModuleRegistry {
         let owner = name.split('.').next().unwrap_or_default();
         let mut read = self.read(owner, pool).await?;
         self.screen_reads()
-            .load_program(&mut read, name, narrow)
+            .ask_as_host(&mut read, name, narrow)
             .await
     }
 }
