@@ -68,5 +68,3 @@ pub mod views;
 pub mod whats_new;
 pub mod wording;
 mod wording_pt;
-#[cfg(feature = "work")]
-pub mod work_rules;

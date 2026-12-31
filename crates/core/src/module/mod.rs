@@ -92,6 +92,7 @@ pub trait Module: Send + Sync {
 }
 
 struct SettingsDecl {
+    group: &'static str,
     info: Value,
     register: fn(&mut Registry),
 }
@@ -132,6 +133,7 @@ impl ModuleBuilder {
 
     pub fn settings<G: SettingsGroup>(&mut self) {
         self.settings.push(SettingsDecl {
+            group: G::GROUP,
             info: json!({
                 "group": G::GROUP,
                 "label": G::LABEL,
