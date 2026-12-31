@@ -41,7 +41,7 @@ The numbers below are the starting numbers, counted on `dev` `67052936f`: the fi
 | Search engines | the `seo` module | 0 | 0 | 0 |
 | Control room | the `fleet` module | 1,939 | 20 | 8 |
 | Agent and brief | a consumer of the kernel: the agent loop | 3,667 | 46 | 21 |
-| Page builder and look | a shared program | 6,296 | 68 | 111 |
+| Page builder and look | a shared program | 6,321 | 68 | 111 |
 | Visitor numbers | a shared program | 0 | 0 | 0 |
 | Members and plans | a shared program | 3,331 | 44 | 17 |
 | Sign-in and staff | a shared program | 2,193 | 37 | 45 |

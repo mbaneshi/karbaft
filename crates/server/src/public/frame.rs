@@ -3,6 +3,7 @@
 
 use super::*;
 use crate::phone_ui::PhoneSettings;
+use crate::render::{Host, Renderer};
 use crate::{
     app::AppState,
     booking::BookingQuery,
@@ -14,7 +15,8 @@ use axum::{
 };
 use karb_core::settings::site::SiteSettings;
 use karb_core::site::{
-    ChromeSettings, Page, block_def, node::Node, props_valid, theme::ThemeSettings,
+    ChromeSettings, Page, block_def, chrome::MenuItem, node::Node, props_valid,
+    theme::ThemeSettings,
 };
 use minijinja::{Value, context, value::Serde};
 use serde::Deserialize;
@@ -220,10 +222,23 @@ pub(super) async fn base_ctx_of(
             PhoneSettings::default()
         });
     let stay = seen.stay;
+    let pairs = |items: &[MenuItem]| -> Vec<(String, String)> {
+        items
+            .iter()
+            .map(|m| (m.label.clone(), m.href.clone()))
+            .collect()
+    };
+    let (header_block, footer_block) = (chrome.header_block(), chrome.footer_block());
+    let (menu, footer_links) = (pairs(&chrome.menu), pairs(&chrome.footer_links));
     let (header, footer) = render_chrome(
-        state,
+        &state.renderer,
         (phone.fold_menu, stay),
-        &chrome,
+        Chrome {
+            header: &header_block,
+            footer: &footer_block,
+            menu: &menu,
+            footer_links: &footer_links,
+        },
         &site_info,
         &nav_pages,
         (has_posts, &blog_href),
@@ -298,23 +313,32 @@ async fn chrome(state: &AppState) -> ChromeSettings {
         })
 }
 
+/// What the header and footer are drawn from: the two slots' blocks and the
+/// owner's own items, label and address.
+struct Chrome<'a> {
+    header: &'a Node,
+    footer: &'a Node,
+    menu: &'a [(String, String)],
+    footer_links: &'a [(String, String)],
+}
+
 /// The menu the header shows: the owner's items, or the automatic one
 /// (published pages, then the store once a product is on sale and the blog
 /// once it has a published post: a link to an empty list only makes a new
 /// site look unfinished).
 fn menu_items(
-    chrome: &ChromeSettings,
+    words: Host,
+    own: &[(String, String)],
     nav_pages: &[Value],
     blog: (bool, &str),
     store: Option<String>,
     lang: karb_core::text::Lang,
 ) -> Vec<Value> {
     let (has_posts, blog_href) = blog;
-    if !chrome.menu.is_empty() {
-        return chrome
-            .menu
+    if !own.is_empty() {
+        return own
             .iter()
-            .map(|m| context! { label => &m.label, href => &m.href })
+            .map(|(label, href)| context! { label => label, href => href })
             .collect();
     }
     nav_pages
@@ -327,19 +351,20 @@ fn menu_items(
                 .unwrap_or_default();
             context! { label => p.get_attr("title").ok(), href => format!("/{slug}") }
         })
-        .chain(store.map(
-            |href| context! { label => crate::wording::t(lang, "nav_products"), href => href },
-        ))
         .chain(
-            has_posts
-                .then(|| context! { label => crate::wording::t(lang, "blog"), href => blog_href }),
+            store.map(
+                |href| context! { label => (words.words)(lang, "nav_products"), href => href },
+            ),
+        )
+        .chain(
+            has_posts.then(|| context! { label => (words.words)(lang, "blog"), href => blog_href }),
         )
         .collect()
 }
 
 /// Renders one chrome slot; `None` (the theme's built-in fallback) when the
 /// block cannot render.
-fn render_slot(state: &AppState, slot: &Node, extra: Value) -> Option<Value> {
+fn render_slot(renderer: &Renderer, slot: &Node, extra: Value) -> Option<Value> {
     let def = block_def(&slot.type_)?;
     if props_valid(&slot.type_, &slot.props) != Some(true) {
         tracing::warn!(slot = slot.type_, "chrome props invalid; built-in fallback");
@@ -352,7 +377,7 @@ fn render_slot(state: &AppState, slot: &Node, extra: Value) -> Option<Value> {
         block => context! { type => slot.type_.as_str(), variant => variant.id, props => Value::from(Serde(&slot.props)) },
         ..extra
     };
-    match state.renderer.render(variant.template, ctx) {
+    match renderer.render(variant.template, ctx) {
         Ok(html) => Some(Value::from_safe_string(html)),
         Err(e) => {
             tracing::warn!(slot = slot.type_, error = %e, "chrome render failed; built-in fallback");
@@ -364,16 +389,16 @@ fn render_slot(state: &AppState, slot: &Node, extra: Value) -> Option<Value> {
 /// The header and footer slots as HTML (`site.header`, `site.footer`).
 #[allow(clippy::too_many_arguments)]
 fn render_chrome(
-    state: &AppState,
+    renderer: &Renderer,
     (fold, stay): (bool, bool),
-    chrome: &ChromeSettings,
+    chrome: Chrome,
     site: &Value,
     nav_pages: &[Value],
     blog: (bool, &str),
     store: Option<String>,
     lang: karb_core::text::Lang,
 ) -> (Option<Value>, Option<Value>) {
-    let menu = menu_items(chrome, nav_pages, blog, store, lang);
+    let menu = menu_items(renderer.host, chrome.menu, nav_pages, blog, store, lang);
     // The footer repeats the menu; the owner's footer links follow, minus
     // any the menu already has.
     let in_menu: Vec<String> = menu
@@ -383,17 +408,17 @@ fn render_chrome(
     let links: Vec<Value> = chrome
         .footer_links
         .iter()
-        .filter(|m| !in_menu.contains(&m.href))
-        .map(|m| context! { label => &m.label, href => &m.href })
+        .filter(|(_, href)| !in_menu.contains(href))
+        .map(|(label, href)| context! { label => label, href => href })
         .collect();
     let header = render_slot(
-        state,
-        &chrome.header_block(),
+        renderer,
+        chrome.header,
         context! { site => site.clone(), menu => menu.clone(), fold => fold, stay => stay },
     );
     let footer = render_slot(
-        state,
-        &chrome.footer_block(),
+        renderer,
+        chrome.footer,
         context! { site => site.clone(), menu => menu, links => links },
     );
     // Done here, on the finished slot, so that no theme has to remember it:
