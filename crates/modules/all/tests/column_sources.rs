@@ -90,6 +90,8 @@ mcp_api_request.command: program
 mcp_key_used.key_id: kernel
 mcp_key_used.at: kernel
 mcp_key_unpublished.key_id: kernel
+mcp_key_used.at: kernel
+mcp_key_used.key_id: kernel
 shop_claim_noted.claim: kernel
 "#;
 
