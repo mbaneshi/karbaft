@@ -31,11 +31,11 @@ use std::path::{Path, PathBuf};
 /// through its own functions; every raw query is one more place the table's
 /// shape is known outside its owner.
 /// By this definition: v0.18.35 / dev b812767b8 / bundle 08924f46 = 346 / 389 / 387.
-const MODULE_RAW_QUERIES: usize = 329;
+const MODULE_RAW_QUERIES: usize = 322;
 /// Places in the modules' source, tests apart, that take the connection
 /// (`.conn()`). Each hands the database itself to a module or to a kernel
 /// function that wants it, so none of them could stand on another store.
-const MODULE_CONNECTIONS_TAKEN: usize = 420;
+const MODULE_CONNECTIONS_TAKEN: usize = 413;
 /// Calls in the modules' source of functions (the kernel's or a module's) that
 /// are declared to take a connection or a pool, passing one through included,
 /// so that moving `.conn()` into a helper moves nothing out of sight.
@@ -96,7 +96,7 @@ const MODULES_NOT_REMOVABLE: usize = 5;
 /// `strftime`, `INSERT OR`, `PRAGMA`, `rowid`, ...). Each is a line that stops
 /// a module from running on another database (the founder's first principle).
 /// By this definition: v0.18.35 / dev b812767b8 / bundle 08924f46 = 420 / 489 / 495.
-const MODULE_SQLITE_ONLY_QUERIES: usize = 438;
+const MODULE_SQLITE_ONLY_QUERIES: usize = 431;
 /// `SqliteConnection` and `SqlitePool` named in the modules' source (code, not
 /// strings): the storage type leaking into a module instead of `Db`/`Read`/`Tx`.
 /// By this definition: v0.18.35 / dev b812767b8 / bundle 08924f46 = 249 / 302 / 304.
