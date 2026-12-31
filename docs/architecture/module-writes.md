@@ -1,5 +1,24 @@
 # The direct writes that are left
 
+## Where this stands (31 December 2026): the table is closed
+
+Outside the engine's own 38 and the files service's 16, there were 127 lines
+of writing SQL. **40 are gone** on branches not all merged yet (licences 16,
+crm 11, fleet 8, channels 3, charges 2). **87 are left:**
+
+| Stay | Lines | Why |
+|---|---|---|
+| By F's decision (`docs/answers.md` on `claude/f-answers`, `d061a6aa5`) | 36 | they hold a person's words, or need the number the database gives; neither a new column kind nor record types before the big version: no customer sees a difference |
+| For good | 30 | the hub's own database 13, the visit counter 10, the server's own tables 3, daftar 1, knowledge's full-text index 2, the pack loader's ledger 1 |
+| Start-up repairs for earlier versions | 8 | while those versions are supported |
+| The rest | 13 | the abilities below would reach them; none is being built |
+
+F's rule for what comes: **a person's words are a record, not a side table and
+not new SQL.** The guard's count
+(`sql_that_writes_outside_the_kernel`) only falls.
+
+## The first count
+
 Counted on `claude/engine-store` `6bfba91ad` by the guard's own rule
 (`sql_that_writes_outside_the_kernel`): 127 lines. The engine's 38 and the files
 service's 16 (k1, `files-writes.md`) are counted apart and are not here.
