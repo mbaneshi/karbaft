@@ -20,10 +20,11 @@ set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
 
 # Exact lists without such a switch: views, rights and roles, names in every language.
+# And the guards that count lines of the server: a number that fell is red too.
 ALSO=(crates/server/tests/views.rs crates/server/tests/names_list.rs crates/server/tests/english_names.rs
 	crates/server/tests/module_words.rs crates/server/tests/portuguese.rs crates/server/tests/roles.rs
 	crates/server/tests/role_reads.rs crates/server/tests/screen_reads.rs
-	crates/server/tests/command_list.rs crates/server/tests/boundary_ratchet.rs)
+	crates/server/tests/boundary_ratchet.rs crates/server/tests/command_list.rs crates/server/tests/brand_only.rs)
 
 mapfile -t files < <({
 	git grep -lE '"(KARB_)?UPDATE_[A-Z_]+"' -- 'crates/**/tests/*.rs' || true

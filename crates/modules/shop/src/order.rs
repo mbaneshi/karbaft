@@ -714,7 +714,7 @@ pub struct DeliveryMethod {
     pub price_rial: i64,
     #[schemars(range(min = 0), extend("x-label" = "ترتیب"))]
     pub position: i64,
-    #[schemars(extend("x-label" = "فعال است", "x-labels" = ["فعال", "خاموش"]))]
+    #[schemars(extend("x-label" = "فعال است"))]
     pub active: bool,
 }
 
