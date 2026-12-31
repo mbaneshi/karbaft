@@ -2,7 +2,7 @@
 
 Kept by session 13 on `claude/upbeat-rubin-1wsjvo`. Session 1, CI throughput and the makers read it here. Session 1 alone merges, and alone takes `dev` into a waiting head. A red sends a piece back to its maker, and only what stands on it waits with it.
 
-Written 31 December 2026, 07:26 Tehran. `dev` is `86b9d4568`: A (#1553) and C (#1554) are in. **Nothing enters `dev` before B; after B the founder picks the first three.**
+Written 31 December 2026, 07:31 Tehran. `dev` is `86b9d4568`: A (#1553) and C (#1554) are in. **Nothing enters `dev` before B; after B the founder picks the first three.**
 
 ## On the machines
 
@@ -29,6 +29,7 @@ B's head changed at 07:13: since the named read every start of a site stayed in 
 | ten reads of kernel tables | modules read ten more things through the kernel | `f66b7bda8` | B | G, with conditions | not named | the conditions, with the steward |
 | a module's own dashboard read | a module gives its own page in the dashboard its numbers; the sales numbers are the first | `39c318c38` | B | F2 | not named | second session, join |
 | a page's form | a public page of a module takes its own form | `14222e693` | B, the other methods | F2 | not named | second session, join |
+| booking switched off | every page of booking answers "closed" when booking is off | `8054df38b` (`claude/booking-closed`) | B | - | not named | G, join; its line goes into v0.18.56 |
 | widths and visits | the dashboard's cards and visit pages use wide screens. The founder said yes | `df1dda6cd` | B | - | not needed | G, join |
 | the grey look | the dashboard's new look. Goes alone | `5bea9a388` | B | - | not needed | the founder on the pictures, G |
 | ask before sending | a post is sent only after the owner has seen to whom and when | `adf241f61` (#1550) with the window `eb6003c05` | B | F2, the door | not named | a smaller window; meets widths in `debt_guard.rs` |
