@@ -30,3 +30,14 @@ Four pages follow with `view-range` (clicks, devices, pages, paths), one with `v
 3. **`/appointments/all`** is not covered by these two: its ahead/past switch is one screen with one argument, while
    `view-tabs` links screens. Either two screen documents (ahead, past) behind `view-tabs`, which needs no new name,
    or a switch node. I propose the two documents.
+
+## Built (F's yes to the names, 5407835b4)
+
+`view-range` is a view node. `bazdid.pages`, `.clicks` and `.devices` declare `from` and `to`; their pages are one
+line each over the screen document (`routes/bazdid/reports.ts` holds the reads and their parts). A document that
+writes `from` or `to` in a bind is refused (`server/tests/screens.rs`). No file of `server/src/bazdid` is touched.
+
+Not built: `view-refresh`; `paths` (two reads on one screen, each with its own waiting and error, and two totals).
+
+**One red, for F:** `leaves_map`: the row Dashboard shell rises 5,834 -> 5,898 lines (the node's definition and its
+line in `server/views.rs`). The row is not raised here.
