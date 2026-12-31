@@ -31,7 +31,7 @@
 				html.lang = lang === 'pt' ? 'pt-PT' : lang;
 				html.dir = lang === 'fa' ? 'rtl' : 'ltr';
 				addEventListener('unhandledrejection', function () {
-					var words = document.getElementById('karb-lost-words');
+					var words = document.getElementById('karb-lost-panel');
 					if (html.dataset.up || document.getElementById('karb-lost') || !words) return;
 					var box = words.content.cloneNode(true);
 					box.querySelector('.karb-lost').id = 'karb-lost';
@@ -43,7 +43,7 @@
 	</head>
 	<body>
 		<div style="display: contents">%sveltekit.body%</div>
-		<template id="karb-lost-words">
+		<template id="karb-lost-panel">
 			<div class="karb-lost" role="alert">
 				<div data-l="fa">
 					<p>بخشی از برنامه نرسید و این صفحه باز نشد. صفحه را تازه کنید.</p>

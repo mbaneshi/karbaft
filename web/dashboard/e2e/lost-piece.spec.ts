@@ -35,6 +35,33 @@ for (const [what, files] of LOSSES) {
 	}
 }
 
+// Both lost at once: the words' file and a page's own. One sentence stands, in the reader's language,
+// and the line about the words is not shown beside it.
+for (const [lang, [sentence, button]] of Object.entries(SAID).filter(([l]) => l !== 'fa')) {
+	test(`the words and a page’s file lost: ${lang}`, async ({ page, external: _ }, info) => {
+		await page.addInitScript((l) => localStorage.setItem('karb.dashboard.lang', l), lang);
+		// The words' file is the big one of its language: found by a sentence only it holds.
+		let words = 0;
+		await page.route(/\/_app\/immutable\/chunks\/[^/]*\.js$/, async (route) => {
+			const answer = await route.fetch();
+			if ((await answer.text()).includes(sentence)) {
+				words++;
+				return route.abort();
+			}
+			return route.fulfill({ response: answer });
+		});
+		await page.route(LOSSES[0][1], (route) => route.abort());
+		await page.goto('/admin/guide');
+		await expect(page.getByText(sentence)).toBeVisible();
+		expect(words).toBeGreaterThan(0);
+		await expect(page.locator('#karb-lost-words')).toHaveCount(1);
+		await expect(page.locator('#karb-lost-words')).toBeHidden();
+		await expect(page.getByRole('alert')).toHaveCount(1);
+		await expect(page.getByRole('button', { name: button })).toBeVisible();
+		if (process.env.LOST_SHOTS) await page.screenshot({ path: `${process.env.LOST_SHOTS}/${lang}-both-${info.project.name}.png` });
+	});
+}
+
 test('an address the dashboard does not have says that, not that a part was lost', async ({ page, external: _ }) => {
 	await page.goto('/admin/no-such-page');
 	await expect(page.getByText('چنین صفحه‌ای در پیشخوان نیست.')).toBeVisible();
