@@ -10,6 +10,7 @@ About: `claude/reports-1b` `475e8b531` in place of `dd33249d9` · for 5, cell-de
 
 - No picture differs between the two heads, so my answer below holds: each of the 24 only by its reason.
 - New are two headings of the map's examples in `view-map.json`, its copy for the dashboard, and their English names. They now say what the pictures already show.
+- Small (M): the two have no Portuguese name yet, while «روی نقشه» has one. No test asks for it and only the gallery shows them; add them at the next occasion.
 - Run, green: server `views`, `views_frozen`, `english_names`; the dashboard's `lib/view`, `lib/components` and `lib/messages` (752).
 
 ## 2026-12-31 · The reference pictures of the low cards: yes
