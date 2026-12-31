@@ -166,7 +166,9 @@
 	</p>
 	{#key table.name}
 		{#if tree && source}
-			{#await loadTree() then { SCREENS, draws, fill, ViewTree, givenReads }}
+			{#await loadTree()}
+				<Skeleton lines={6} />
+			{:then { SCREENS, draws, fill, ViewTree, givenReads }}
 				{#if draws(SCREENS['daftar-table'])}
 					<!-- The loaded table's name, not the address's: on the way to another table the old one
 						is still drawn for a moment, and a new name would make it read its rows once more. -->

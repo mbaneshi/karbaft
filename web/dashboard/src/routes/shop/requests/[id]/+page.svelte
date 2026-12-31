@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Skeleton from '$lib/components/Skeleton.svelte';
 	import { loadTree } from '$lib/screens/loadTree';
 	import { useTree } from '$lib/screens/switch';
 	import { page } from '$app/state';
@@ -14,7 +15,9 @@
 {/snippet}
 
 {#if tree}
-	{#await loadTree() then { SCREENS, draws, fill, ViewTree, apiReads }}
+	{#await loadTree()}
+		<Skeleton lines={6} />
+	{:then { SCREENS, draws, fill, ViewTree, apiReads }}
 		{#if draws(SCREENS['shop-request'])}
 			{#key id}
 				<ViewTree root={fill(SCREENS['shop-request'], { headKey: id, recordKey: id })} reads={apiReads()} />
