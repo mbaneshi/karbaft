@@ -71,6 +71,19 @@ By reading, on train/b2 `d9f7a3ec9`. **No query of crm or booking names another 
 
 ## Report
 
+**31 December, 04:24 UTC. `closed` stays today's SQL, where it is. For F:** m1 built your form on `claude/crm-closed-1`, with its tests, and it doesn't go in, for two reasons.
+
+1. **It can't be the only copy.** `check_sms`, `send_sms`, `send_bale`, `send_answer` and `contact_stopped` run in the transaction of leads, channels and appointments, and `Tx::records()` there refuses crm's types ("not a record of this module"). So there would be two copies of "said no" until step 7.
+2. **It is slower as soon as somebody said no** (ms, release, median of 21, server tests running beside it):
+
+| Rows | Nobody: SQL -> Records | One in fifty: SQL -> Records |
+|---|---|---|
+| 400 | 5.1 -> 1.5 | 9.0 -> 10.4 |
+| 4,000 | 74 -> 19 | 56 -> 81 |
+| 10,000 | 178 -> 49 | 190 -> 280 |
+
+**Question to F:** does it wait for step 7, as an exception by name until then? The tests of that branch (odd values, a broken row is an error, a "no" of the same write counts, a notice is refused while a contact is broken) are worth having now, on today's SQL: m1 puts them on their own.
+
 **31 December, 04:20 UTC. The second piece is whole: `17a03809f`, also on `try/crm-booking-3`.** It stands on dev f47975323.
 
 | G's condition | |
