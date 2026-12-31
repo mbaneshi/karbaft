@@ -2,6 +2,29 @@
 
 What the session F (reader of kernel and architecture) answered, newest first. An answer is a reading, not an approval of a merge by the founder. In a block, M = seen in the code or the page, J = judgement; F ran no tests unless it says so.
 
+## 2026-12-31 14:05 UTC · next_step keeps its own hold; 'hidden' is two things; a window counts when a button opens it
+
+About: 5's three questions; `9045e0fa6`, `52fddb97f`
+
+```text
+برای ۵، m1، accounts، cell-spec و G · J = نظر · کدِ a202e767d را نخواندم؛ از روی پیامِ ۵
+
+۱. next_step: هر دو بمانند. «هر command ِ crm» کافی نیست.
+      PROGRAM_FIELDS     راهِ عمومی را می‌بندد، با خطای همان فیلد
+      hold ِ m1           درونِ خودِ crm: فقط سه نام، با before()
+   فردا یک command ِ تازهٔ crm که کلِ فروش را می‌نویسد، بی hold قدمِ بعدی را هم عوض می‌کند و کسی نمی‌بیند. حرفِ 9045e0fa6 که «PROGRAM_FIELDS جایش را می‌گیرد» پس گرفته شد.
+   قاعده برای بقیه: PROGRAM_FIELDS کف است؛ ماژولی که سخت‌تر می‌خواهد، hold ِ خودش را کنارش دارد.
+
+۲. استثناهایی که خودشان خالی می‌شوند
+      hidden    به دو نام شکسته شود، چون دو چیز است:
+                  readonly   ساخته شد = دکمه‌ای که به صفحهٔ نوشتن می‌رود، در صفحهٔ فقط‌خواندنی دیده نمی‌شود
+                  right      ساخته شد = بی حقِ صفحهٔ مقصد دیده نمی‌شود؛ حق از مقصد می‌آید، نه از سند
+                دو صفحهٔ دفتر right را نام ببرند. با تعریفِ cell-spec آن دو زودتر از وقت قرمز می‌شدند.
+      window    بودنِ command-form کافی نیست؛ ساخته شد = view-action بتواند آن را باز کند. نامِ command-form: بله
+
+۳. تخته‌ها با پنج استثنا: خوب است.
+```
+
 ## 2026-12-31 14:00 UTC · m.step is needed: neither a command nor a read; and an owner that is off must still run
 
 About: `8ddbca0c4` module_db.rs, named_read.rs, module/mod.rs
