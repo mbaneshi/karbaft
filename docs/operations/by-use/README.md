@@ -7,7 +7,12 @@ One batch, one comparison: the same scenarios run on dev (old) and on the whole 
 | `crm-deals.rs.txt` | crm | activities, demo links, a deal won, rows spoiled by hand | ready |
 | `crm-prospects.rs.txt` | crm | filing and importing found businesses, the first message, the referral ask | ready |
 | `booking.rs.txt` | appointments | book, hold as a visitor, the low-slots alert going out, the counts and names the server asks for | ready |
-| crm-notices | crm | notices and reminders: who gets a message | from m2 |
+| `crm-notices.rs.txt` | crm | notices, reminders, demo links, deletions of deals and marked drafts, the rows left; 24 sites, 30 s | ready |
+| `booking-lists.rs.txt` | appointments | the day view, the lists of coming and past bookings, for the owner and an agent; one broken place | ready |
+| `booking-pass.rs.txt` | appointments | the hourly pass over 30 hours; says itself who was reminded twice or missed | ready |
+| `booking-words.rs.txt` | appointments | the words of every message and cancel link, Persian and Portuguese | ready |
+| `booking-hours.rs.txt` | appointments | the working hours read, checked and set | ready |
+| `booking-pages.py` | two whole programs | the public pages, the brief, onboarding, tasks and cards over HTTP; its use stands at its top | ready |
 | booking, the hourly pass and the reads | appointments | reminders over hours; same key, same mobile, eight at once | from m1 |
 | shop, channels | shop, channels | orders, claims, stock; what is sent | from steward worker 1 |
 | content | content | the plan: `../2026-12-31-content-plan-compare/` is another form, over HTTP | to be brought here |
@@ -45,3 +50,7 @@ python3 docs/operations/by-use/compare.py old.txt new.txt 9
 ## Rules for a new file
 
 One line at the top: what it asks. `OUT` names the file it writes, one line for each answer, `== site N` before each site. Its clock is its own, in whole seconds (`run_at`): `compare.py` masks only times with thousandths. A command that isn't there on the old side belongs in a file of its own.
+
+## Known differences, only in the words of an internal error
+
+`booking-lists` and `booking-hours`, dev `f47975323` against `claude/appt-reads-2` `b2466c49f`: a place that is not JSON is an error in both; the old one says `malformed JSON` or `EOF while parsing`, the new one `<id>: its data is not JSON`. A visitor or an owner sees neither.

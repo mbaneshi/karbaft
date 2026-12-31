@@ -1,0 +1,165 @@
+//! Asks: the day view and the lists of coming and past bookings, for the owner and an agent, with 300, 2,000 and 20,000 bookings; starts in three zones' hours, equal starts, names, zones and statuses missing, one broken place.
+
+use chrono::{DateTime, Duration, FixedOffset, Utc};
+use karb_core::sdk::testkit::TestSite;
+use karb_core::sdk::{Value, json, sqlx};
+use karb_module_appointments::Appointments;
+use std::fmt::Write;
+
+struct Dice(u64);
+
+impl Dice {
+    fn n(&mut self, m: u64) -> u64 {
+        self.0 = self
+            .0
+            .wrapping_mul(6364136223846793005)
+            .wrapping_add(1442695040888963407);
+        (self.0 >> 33) % m
+    }
+}
+
+/// The moment as the kernel writes it, or in another zone's hours.
+fn written(t: DateTime<Utc>, how: u64) -> String {
+    let zone = |hours: i32| {
+        t.with_timezone(&FixedOffset::east_opt(hours * 1800).unwrap())
+            .to_rfc3339()
+    };
+    match how {
+        0 => zone(7),
+        1 => zone(-22),
+        _ => t.format("%Y-%m-%dT%H:%M:%S%.3fZ").to_string(),
+    }
+}
+
+#[tokio::test]
+async fn by_use() {
+    let mut out = String::new();
+    let mut tally = std::collections::BTreeMap::<String, usize>::new();
+    let now: DateTime<Utc> = "2026-12-15T12:00:00Z".parse().unwrap();
+    for total in [300u64, 2_000, 20_000] {
+        let _ = writeln!(out, "== site {total}");
+        let s = TestSite::new(vec![Box::new(Appointments)]).await;
+        let mut d = Dice(total);
+        let mut w = s.pool().begin_with("BEGIN IMMEDIATE").await.unwrap();
+        let mut rows: Vec<(&str, String, Value)> = Vec::new();
+        for (i, zone) in ["Asia/Tehran", "Europe/Lisbon", "", "nope"]
+            .iter()
+            .enumerate()
+        {
+            rows.push((
+                "location",
+                format!("l{i}"),
+                json!({"name": "L", "timezone": zone}),
+            ));
+        }
+        rows.push(("location", "l4".into(), json!({"name": "L"})));
+        for i in 0..7 {
+            let name = if i == 3 {
+                json!({"active": true})
+            } else {
+                json!({"name": format!("S{i}"), "active": true})
+            };
+            rows.push(("service", format!("s{i}"), name));
+            let place = format!("l{}", i % 3);
+            rows.push((
+                "provider",
+                format!("p{i}"),
+                json!({"name": format!("P{}", 9 - i), "active": i != 5, "location": place}),
+            ));
+        }
+        let all = [
+            "held",
+            "booked",
+            "confirmed",
+            "attended",
+            "no_show",
+            "pending_approval",
+            "pending_payment",
+            "cancelled",
+            "expired",
+        ];
+        for i in 0..total {
+            let near = d.n(3) == 0;
+            let minutes = if near {
+                d.n(8_000) as i64 - 4_000
+            } else {
+                d.n(60 * 24 * 700) as i64 - 60 * 24 * 680
+            };
+            let start = now + Duration::minutes(minutes / 10 * 10);
+            let how = d.n(12);
+            let mut b = json!({
+                "service": format!("s{}", d.n(8)), "provider": format!("p{}", d.n(8)), "location": format!("l{}", d.n(6)),
+                "start_at": written(start, how), "end_at": written(start + Duration::minutes(30), how),
+                "local_date": start.format("%Y-%m-%d").to_string(), "status": all[d.n(9) as usize],
+                "name": format!("n{i}"), "mobile": format!("0912{i:07}"), "tracking_code": format!("N-{i}"),
+                "reminder": if d.n(4) == 0 { json!({"reason": "approval"}) } else { Value::Null },
+            });
+            if d.n(40) == 0 {
+                let field = ["status", "name", "mobile", "provider", "location"][d.n(5) as usize];
+                b.as_object_mut().unwrap().remove(field);
+            }
+            rows.push(("booking", format!("b{:06}", (i * 7_919) % 1_000_003), b));
+        }
+        for (table, id, data) in rows {
+            let sql = format!(
+                "INSERT INTO appointments_{table} (id, search_key, version, data, created_by, created_at, updated_at) VALUES (?, '', 1, ?, 'x', '2026-01-01T00:00:00Z', '2026-01-02T00:00:00Z')"
+            );
+            sqlx::query(sqlx::AssertSqlSafe(sql))
+                .bind(id)
+                .bind(data.to_string())
+                .execute(&mut *w)
+                .await
+                .unwrap();
+        }
+        w.commit().await.unwrap();
+        for broken in [false, true] {
+            if broken {
+                sqlx::query("UPDATE appointments_location SET data = '{' WHERE id = 'l1'")
+                    .execute(s.pool())
+                    .await
+                    .unwrap();
+                let _ = writeln!(out, "one place is broken");
+            }
+            for actor in [s.owner().clone(), s.agent()] {
+                for day in 10..22 {
+                    for place in [Value::Null, json!("l1"), json!("gone")] {
+                        let input = json!({"date": format!("2026-12-{day}"), "location": place});
+                        let answer = s.run_at(&actor, "appointment.day", input, now).await;
+                        let found = answer.as_ref().map_or(0, |a| {
+                            a["providers"]
+                                .as_array()
+                                .unwrap()
+                                .iter()
+                                .map(|p| p["bookings"].as_array().unwrap().len())
+                                .sum()
+                        });
+                        *tally
+                            .entry(format!(
+                                "day {}",
+                                if answer.is_ok() { "bookings" } else { "errors" }
+                            ))
+                            .or_default() += found.max(usize::from(answer.is_err()));
+                        let _ = writeln!(out, "day {day} {place} {answer:?}");
+                    }
+                }
+                for past in [false, true] {
+                    for live in [false, true] {
+                        for limit in [0, 3, 200] {
+                            let input = json!({"past": past, "live": live, "limit": limit});
+                            let answer = s.run_at(&actor, "appointment.upcoming", input, now).await;
+                            *tally
+                                .entry(format!(
+                                    "list {}",
+                                    if answer.is_ok() { "answers" } else { "errors" }
+                                ))
+                                .or_default() += 1;
+                            let _ = writeln!(out, "list {past} {live} {limit} {answer:?}");
+                        }
+                    }
+                }
+            }
+        }
+    }
+    println!("{tally:?}");
+    std::fs::write(std::env::var("OUT").unwrap(), out).unwrap();
+}

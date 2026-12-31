@@ -1,0 +1,254 @@
+//! Asks: the hourly pass over 30 hours, with 600 and 6,000 bookings: which holds lapse, who is reminded, which jobs and texts there are. Says itself when somebody is reminded twice or missed.
+
+use chrono::{DateTime, Duration, Timelike, Utc};
+use karb_core::auth::Actor;
+use karb_core::sdk::testkit::TestSite as Site;
+use karb_core::sdk::{Value, json, sqlx};
+use karb_module_appointments::{Appointments, switches};
+use std::collections::HashMap;
+use std::fmt::Write;
+use std::time::Instant;
+struct R(u64);
+impl R {
+    fn n(&mut self, m: u64) -> u64 {
+        self.0 = self
+            .0
+            .wrapping_mul(6364136223846793005)
+            .wrapping_add(1442695040888963407);
+        (self.0 >> 33) % m
+    }
+}
+fn sys() -> Actor {
+    Actor {
+        perms: vec!["appointment:system".into()],
+        ..Actor::system()
+    }
+}
+fn db(t: DateTime<Utc>) -> String {
+    t.format("%Y-%m-%dT%H:%M:%S%.3fZ").to_string()
+}
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn pass() {
+    let mut out = String::new();
+    for total in [600u32, 6000] {
+        let s = Site::new(vec![Box::new(Appointments)]).await;
+        sqlx::query(r#"INSERT INTO settings ("group", value, version, updated_by, updated_at) VALUES ('notify', '{"bale_chat_id":"77","sms_phone":"09350000001"}', 1, 'system', '2026-01-01T00:00:00.000Z')"#).execute(s.pool()).await.unwrap();
+        let mut r = R(total as u64);
+        let base: DateTime<Utc> = "2026-12-12T02:30:00Z".parse().unwrap();
+        let mut w = s.pool().begin_with("BEGIN IMMEDIATE").await.unwrap();
+        macro_rules! put { ($t:literal,$id:expr,$d:expr) => { sqlx::query(concat!("INSERT INTO appointments_", $t, " (id,search_key,version,data,created_by,created_at,updated_at) VALUES (?,'',1,?,'system','2026-01-01T00:00:00.000Z','2026-01-02T00:00:00.000Z')")).bind($id).bind($d.to_string()).execute(&mut *w).await.unwrap(); } }
+        let zones = ["Asia/Tehran", "Europe/Lisbon", "Pacific/Auckland", ""];
+        for i in 0..4 {
+            put!(
+                "location",
+                format!("l{i}"),
+                json!({"name":"L","address":"","phone":"","timezone":(zones[i])})
+            );
+        }
+        for i in 0..5 {
+            put!(
+                "service",
+                format!("s{i}"),
+                json!({"name":format!("S{i}"),"duration_min":(30+5*(i%3)),"location":format!("l{i}").replace('4',"0"),"active":(i!=1),"needs_provider":true,"questions":[],"description":"","price_text":""})
+            );
+        }
+        for i in 0..400 {
+            put!(
+                "provider",
+                format!("p{i:03}"),
+                json!({"name":format!("P{i}"),"title":"","location":"l0","active":true})
+            );
+        }
+        put!(
+            "provider_service",
+            "ps",
+            json!({"provider":"p000","service":"s0"})
+        );
+        put!(
+            "availability_rule",
+            "ar",
+            json!({"provider":"p000","weekday":"mon","start":"09:00","end":"10:00"})
+        );
+        put!(
+            "booking_settings",
+            "bs",
+            json!({"key":"site","low_slots_alert":true,"low_slots_threshold":100,"low_slots_days":7,"owner_alert":"both"})
+        );
+        let mut eff = serde_json::to_value(switches::resolve(
+            &Default::default(),
+            &Default::default(),
+            None,
+            30,
+        ))
+        .unwrap();
+        let mut want: HashMap<String, (Value, DateTime<Utc>)> = HashMap::new();
+        let mut order: Vec<u32> = (0..total).collect();
+        for i in (1..total as usize).rev() {
+            order.swap(i, r.n(i as u64 + 1) as usize);
+        }
+        for (k, i) in order.into_iter().enumerate() {
+            let slot = k as i64 / 400;
+            let start = base
+                + Duration::minutes(
+                    if total == 600 {
+                        r.n(4 * 24 * 2) as i64 * 30
+                    } else {
+                        slot * 6 * 60
+                    } - if total == 600 { 720 } else { 0 },
+                );
+            let p = if total == 600 { k % 400 } else { k % 400 };
+            let start = if total == 600 && slot == 1 {
+                start + Duration::days(5)
+            } else {
+                start
+            };
+            let l = r.n(4) as usize;
+            let tz: chrono_tz::Tz = zones[l].parse().unwrap_or(chrono_tz::Asia::Tehran);
+            let st = [
+                "held",
+                "held",
+                "booked",
+                "booked",
+                "booked",
+                "confirmed",
+                "confirmed",
+                "cancelled",
+                "expired",
+                "pending_approval",
+            ][r.n(10) as usize];
+            eff["reminder"] = json!(r.n(8) != 0);
+            eff["reminder_hour"] = json!([9, 18, 20][r.n(3) as usize]);
+            let mobile = if r.n(30) == 0 && st != "held" {
+                String::new()
+            } else {
+                format!("0912{i:07}")
+            };
+            let b = json!({"service":format!("s{}",r.n(5)),"provider":format!("p{p:03}"),"location":format!("l{l}"),"location_mode":"in_person","start_at":db(start),"end_at":db(start+Duration::minutes(30)),
+                "local_date":start.with_timezone(&tz).format("%Y-%m-%d").to_string(),"status":st,"name":"نمونه","mobile":mobile,"tracking_code":format!("N-{i}"),"answers":{},"source":"web","idempotency_key":format!("k{i}"),
+                "hold_expires_at": if st=="held" { json!(db(base + Duration::minutes(r.n(900) as i64 - 300))) } else { json!(null) },"unit_ids":[],
+                "switches": if r.n(40)==0 { json!({"x":1}) } else { eff.clone() },"reminded_at": if r.n(10)==0 { json!("2026-12-11T10:00:00.000Z") } else { json!(null) },"reminder":null});
+            let id = format!("b{i:06}");
+            put!("booking", id.clone(), b);
+            if !mobile.is_empty() {
+                want.insert(mobile, (b, start));
+            }
+        }
+        w.commit().await.unwrap();
+        let _ = writeln!(out, "== site {total}");
+        let mut took = vec![];
+        let mut due: HashMap<String, u32> = HashMap::new();
+        for h in 0..30i64 {
+            let now = base + Duration::hours(h);
+            for (m, (b, start)) in &want {
+                let sw = &b["switches"];
+                let l: usize = b["location"].as_str().unwrap()[1..].parse().unwrap();
+                let tz: chrono_tz::Tz = zones[l].parse().unwrap_or(chrono_tz::Asia::Tehran);
+                let ln = now.with_timezone(&tz);
+                let tomorrow = (ln.date_naive() + Duration::days(1)).to_string();
+                if ["booked", "confirmed"].contains(&b["status"].as_str().unwrap())
+                    && b["reminded_at"].is_null()
+                    && sw["reminder"] == true
+                    && *start > now
+                    && b["local_date"] == tomorrow.as_str()
+                    && ln.hour() as u64 >= sw["reminder_hour"].as_u64().unwrap()
+                {
+                    due.insert(m.clone(), 1);
+                }
+            }
+            for again in 0..2 {
+                if again == 1 && h % 5 != 0 {
+                    continue;
+                }
+                let t = Instant::now();
+                let o = s
+                    .run_at(&sys(), "appointment.run_due", json!({}), now)
+                    .await
+                    .unwrap();
+                took.push(t.elapsed().as_millis());
+                let _ = writeln!(out, "{h}.{again} {o}");
+            }
+            if h % 7 == 3 {
+                for i in 0..40 {
+                    for c in ["appointment.remind", "appointment.hold.expire"] {
+                        let o = s
+                            .run_at(&sys(), c, json!({"booking":format!("b{:06}", i*13)}), now)
+                            .await
+                            .unwrap();
+                        let _ = writeln!(out, "{c} {i} {o}");
+                    }
+                }
+            }
+            let jobs: Vec<(String, String)> =
+                sqlx::query_as("SELECT key, run_at FROM appointments_job_at ORDER BY key")
+                    .fetch_all(s.pool())
+                    .await
+                    .unwrap();
+            let _ = writeln!(out, "jobs {} {:?}", jobs.len(), jobs);
+        }
+        if std::env::var("ZZ_WAIT").is_ok() {
+            let done = std::sync::atomic::AtomicBool::new(false);
+            let when = base + Duration::hours(30);
+            let sysa = sys();
+            let sysb = sys();
+            let pass = async {
+                let t = Instant::now();
+                s.run_at(&sysa, "appointment.run_due", json!({}), when)
+                    .await
+                    .unwrap();
+                done.store(true, std::sync::atomic::Ordering::Relaxed);
+                t.elapsed().as_millis()
+            };
+            let other = async {
+                let (mut m, mut n) = (0u128, 0);
+                while !done.load(std::sync::atomic::Ordering::Relaxed) {
+                    let t = Instant::now();
+                    s.run_at(
+                        &sysb,
+                        "appointment.hold.expire",
+                        json!({"booking":"nobody"}),
+                        when,
+                    )
+                    .await
+                    .unwrap();
+                    m = m.max(t.elapsed().as_millis());
+                    n += 1;
+                    tokio::time::sleep(std::time::Duration::from_millis(1)).await;
+                }
+                (m, n)
+            };
+            let (all, (m, n)) = tokio::join!(pass, other);
+            println!("{total}: another command's longest wait {m} ms ({n} ran) in a pass of {all}");
+            continue;
+        }
+        let mut n: HashMap<String, u32> = HashMap::new();
+        for (ch, to, body) in s.outbox().await {
+            let _ = writeln!(out, "out {ch} {to} {body}");
+            if want.contains_key(&to) {
+                *n.entry(to).or_default() += 1;
+            }
+        }
+        let rows: Vec<(String,String)> = sqlx::query_as("SELECT id, json_set(data,'$.reminder.outbox_id',CASE WHEN json_extract(data,'$.reminder.outbox_id') IS NULL THEN 0 ELSE 1 END) FROM appointments_booking ORDER BY id").fetch_all(s.pool()).await.unwrap();
+        for x in rows {
+            let _ = writeln!(out, "row {x:?}");
+        }
+        let twice = n.values().filter(|c| **c > 1).count();
+        let missed = due.keys().filter(|m| !n.contains_key(*m)).count();
+        let extra = n.keys().filter(|m| !due.contains_key(*m)).count();
+        println!(
+            "{total}: due {} sent {} twice {twice} missed {missed} not due {extra}; pass first {} ms, median {} ms",
+            due.len(),
+            n.len(),
+            took[0],
+            {
+                let mut t = took.clone();
+                t.sort();
+                t[t.len() / 2]
+            }
+        );
+        if total == 600 {
+            assert_eq!((twice, missed, extra), (0, 0, 0));
+        }
+        assert_eq!(twice, 0);
+    }
+    std::fs::write(std::env::var("OUT").unwrap(), out).unwrap();
+}
