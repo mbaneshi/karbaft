@@ -490,11 +490,11 @@ fn on(cache: &Cache, id: &str) -> bool {
     switches.get(id).is_some_and(|(e, _)| *e)
 }
 
-struct ModuleInfo {
-    manifest: Manifest,
+pub(crate) struct ModuleInfo {
+    pub(crate) manifest: Manifest,
     /// Given by the host as a built-in part, not as a module.
     built_in: bool,
-    entities: Vec<Arc<EntityDef>>,
+    pub(crate) entities: Vec<Arc<EntityDef>>,
     settings: Vec<Value>,
     addresses: Vec<Declared>,
     pages: Vec<PublicPage>,
@@ -507,9 +507,9 @@ struct ModuleInfo {
     inbox: Vec<Arc<dyn InboxSource>>,
 }
 
-struct Inner {
+pub(crate) struct Inner {
     pool: SqlitePool,
-    modules: Vec<ModuleInfo>,
+    pub(crate) modules: Vec<ModuleInfo>,
     owner: crate::owner_work::Declared,
     cache: Cache,
     caps: Capabilities,
@@ -518,7 +518,7 @@ struct Inner {
 
 #[derive(Clone)]
 pub struct ModuleRegistry {
-    inner: Arc<Inner>,
+    pub(crate) inner: Arc<Inner>,
 }
 
 /// Rejects a command with `ModuleDisabled` while its module is off.

@@ -13,6 +13,7 @@ use crate::ctx::Ctx;
 use crate::eventlog::{self, NewEvent};
 use crate::events::{Bus, Event};
 use crate::record_hook::RecordHook;
+use crate::record_type::RecordType;
 use crate::text::{Lang, search_key};
 use crate::types::phone::{Country, local_mobile, normalize_phone};
 use crate::validate::{normalize_strings, schema_errors};
@@ -108,8 +109,19 @@ pub trait Entity: Serialize + DeserializeOwned + JsonSchema + Send + Sync + 'sta
 
     /// Runs inside the update transaction, after the event-log append, with
     /// the new canonical data; an `Err` rolls the whole update back.
+    /// On its way out for [`Entity::updated`].
     fn on_updated(
         _tx: &mut SqliteConnection,
+        _ctx: &Ctx,
+        _id: &str,
+        _data: &Value,
+    ) -> impl Future<Output = anyhow::Result<()>> + Send {
+        async { Ok(()) }
+    }
+
+    /// [`Entity::on_updated`] with a [`RecordHook`]; a type writes one.
+    fn updated(
+        _hook: &mut RecordHook<'_>,
         _ctx: &Ctx,
         _id: &str,
         _data: &Value,
@@ -146,6 +158,7 @@ pub trait Entity: Serialize + DeserializeOwned + JsonSchema + Send + Sync + 'sta
 type BoxFuture<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
 
 type OnCreated = for<'a> fn(
+    &'a EntityDef,
     &'a mut SqliteConnection,
     &'a Ctx,
     &'a str,
@@ -156,12 +169,17 @@ type OnDeleted =
     for<'a> fn(&'a mut SqliteConnection, &'a Ctx, &'a str) -> BoxFuture<'a, anyhow::Result<()>>;
 
 fn on_updated_of<'a, E: Entity>(
+    def: &'a EntityDef,
     tx: &'a mut SqliteConnection,
     ctx: &'a Ctx,
     id: &'a str,
     data: &'a Value,
 ) -> BoxFuture<'a, anyhow::Result<()>> {
-    Box::pin(E::on_updated(tx, ctx, id, data))
+    Box::pin(async move {
+        E::on_updated(tx, ctx, id, data).await?;
+        let own = def.record_type();
+        E::updated(&mut RecordHook { conn: tx, ctx, own }, ctx, id, data).await
+    })
 }
 
 fn on_deleted_of<'a, E: Entity>(
@@ -173,6 +191,7 @@ fn on_deleted_of<'a, E: Entity>(
 }
 
 fn on_created_of<'a, E: Entity>(
+    def: &'a EntityDef,
     tx: &'a mut SqliteConnection,
     ctx: &'a Ctx,
     id: &'a str,
@@ -180,7 +199,8 @@ fn on_created_of<'a, E: Entity>(
 ) -> BoxFuture<'a, anyhow::Result<()>> {
     Box::pin(async move {
         E::on_created(tx, ctx, id, data).await?;
-        E::created(&mut RecordHook { conn: tx, ctx }, ctx, id, data).await
+        let own = def.record_type();
+        E::created(&mut RecordHook { conn: tx, ctx, own }, ctx, id, data).await
     })
 }
 
@@ -252,6 +272,14 @@ fn is_identifier(s: &str) -> bool {
 }
 
 impl EntityDef {
+    pub(crate) fn record_type(&self) -> RecordType<'_> {
+        RecordType {
+            name: &self.type_,
+            table: &self.table,
+            schema: &self.schema,
+        }
+    }
+
     /// [`Entity::HELD_BY`]: the module tables whose rows hold one of these.
     pub fn held_by(&self) -> &'static [(&'static str, &'static str)] {
         self.held_by
@@ -1201,7 +1229,7 @@ pub(crate) async fn create_in(
     )
     .await?;
     record_version(tx, ctx, def, &id, 1, &data, None).await?;
-    (def.on_created)(tx, ctx, &id, &data).await?;
+    (def.on_created)(def, tx, ctx, &id, &data).await?;
     Ok((id, 1))
 }
 
@@ -1253,7 +1281,7 @@ pub(crate) async fn update_in(
     )
     .await?;
     record_version(tx, ctx, def, id, new_version, &data, ops).await?;
-    (def.on_updated)(tx, ctx, id, &data).await?;
+    (def.on_updated)(def, tx, ctx, id, &data).await?;
     Ok(new_version)
 }
 
