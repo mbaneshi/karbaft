@@ -12,8 +12,8 @@
 >
 > | Train | Pull request | Who | On what it stands | Commit | Tree | Whole? |
 > |---|---|---|---|---|---|---|
-> | fix-3, signing in, alone | #1616 | 13 | `dev` 182c72021 (with #1615, 20:47), checked | aeebae1264395ac572c5ea90451a254bffe14192 | a6133892 | runs on all six since 18:04 UTC (21:34 Tehran), 6 of 22, no red |
-> | fix-4, fast lists | #1618 | 13 | fix-3, checked | 8a0e71357473c9aee8b7e7a252a907a0287633fb | b2912314 | begins when fix-3's last piece is taken |
+> | fix-3, signing in, alone | #1616 | 13 | `dev` 182c72021 (with #1615, 20:47), checked | aeebae1264395ac572c5ea90451a254bffe14192 | a6133892 | **YES, 18:25 UTC (21:55 Tehran):** 22 of 22, 12,117 tests, all repeats agree, nothing to accept |
+> | fix-4, fast lists | #1618 | 13 | fix-3, checked | 8a0e71357473c9aee8b7e7a252a907a0287633fb | b2912314 | runs, no red |
 > | *the tag v0.18.60: after fix-4, before moves-1* | | | | | | |
 > | moves-1 | #1621 | Steward | fix-4, checked | 23bd36a3d69e6acaa7a3280483e789359693e737 | 4d97989e | behind fix-4; may run, goes in only AFTER the tag |
 > | ui-1, tree weight 30b06ff07 and crm's currency 09d0cb6d8 | - | report pages | has to be: moves-1 | - | - | not pushed |
@@ -114,12 +114,12 @@
 >
 > *Why the locks were left at all: the public browser suite took the lock in a sub-process, so the end of a stopped run did not know of it.*
 >
-> ## THE THREE NUMBERS (21:43 Tehran, 31 December; renewed about every hour and at each change)
+> ## THE THREE NUMBERS (21:57 Tehran, 31 December; renewed about every hour and at each change)
 >
 > | Since 05:00 Tehran | How many | Which, with the time |
 > |---|---|---|
 > | **went in** | **25** | #1545 05:11 · #1553 06:30 · #1554 06:43 · #1556 07:45 · #1560 08:52 · #1562 09:43 · #1567 10:08 · #1570 11:06 · #1571 11:11 · #1572 11:55 · #1573 11:59 · #1576 12:27 · #1577 13:17 · #1579 14:29 · #1580 15:12 · #1585 16:26 · #1586 16:32 · #1588 16:39 · #1590 17:30 · #1591 17:38 · #1592 18:14 · #1593 18:43 · #1596 19:30 · #1611 20:09 · #1615 20:47 |
-> | **wait** | **3** | #1616, signing in: 6 of 22 · #1618, fast lists: behind it · #1621, the first pure moves: behind that (#1594, #1604, #1617 are drafts) |
+> | **wait** | **3** | #1616, signing in: whole · #1618, fast lists: runs · #1621, the first pure moves: behind that (#1594, #1604, #1617 are drafts) |
 > | **came back red** | **10 heads** | 05:05 #1544 by chance, two causes repaired · 08:03 batch 1, the system map · 08:41 batch 2, rights of a new read, two names without Portuguese, the views' file · 10:57 batch 3, our brand in `packs` · 13:08 batch 4, two counted numbers · 14:17 #1580, a list of views · 17:23 #1592, the written contract for programs · 18:05 batch 6, a list of columns · 20:41 #1616, four pictures of the account page · 21:20 #1616 again, one Portuguese word |
 > | **idle since 19:00** | **43 of 163 minutes nobody worked** | 19:24-19:36, 19:56-20:17, 20:52-21:02. All six together: 53 % idle. For comparison 16:00-19:00: 50 of 180 minutes, 44 %. Measured from the published runs, a draft's run counts as work |
 >
