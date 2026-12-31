@@ -12,19 +12,34 @@
 >
 > | Train | Pull request | Who | On what it stands | Commit | Tree | Whole? |
 > |---|---|---|---|---|---|---|
-> | plan-pages | #1639 | 13 | `dev` 15b3d2c2f, checked | 0cdaa270e | 6a266deb | runs on all six since 20:43 UTC (00:13 Tehran), no red |
-> | batch 9 and 10 | - | 13 | has to be: plan-pages 0cdaa270e | - | - | not pushed |
+> | 9, batch 9 with 10 | #1643 | 13 | `dev` 7d869ee3d (with #1639), checked | fbeace660cf129cca88468577fc048d01a728c99 | 14fc9161 | runs since 21:03 UTC (00:33 Tehran), no red |
+> | ui-2, or 13's next set | - | - | has to be: train/9 fbeace660 | - | - | not pushed |
 >
 > **For all three:** whoever is READY goes next, on the newest PUSHED head in this table, not beside it: `git merge-base --is-ancestor <newest head> <yours>` says yes before the push. At most three wait.
 >
 > **Fewer tests:** as soon as a part is in I compare its count with the last merge and publish the reason with it, so that no whole head waits for one. The head's text names the tests that are gone; without that I ask at once.
 >
-> ## `Worker 3`, `F2`, `5`: the queue's repair (#1638, 47d0b8454, and claude/queue-same-tree) is right in the thing. Two points before it goes in (20:58 UTC)
+> ## How long: from "up" to "whole" to "in", and the gap behind it
 >
-> 1. **`scripts/holds.sh` is guarded by nobody.** `ci-gate.sh` says `gate=true` for a change of it (tried), so a later version could alter what "contains dev" means and be judged by its own machines; and the mark `checker=` is the sum of `mac-check` alone, so two machines with different `holds.sh` publish under the same mark. **Put the function into `mac-check` itself and let the others read it from a file named `scripts/check-holds.sh`** (the gate's list has `scripts/check-*`), with a test that both are the same.
-> 2. **The mark 47182371 will not be the one.** `train/checks` brings a second change of `mac-check`: the browser lock names its owner (f91d50218, blob 8f85184f). Two changes of the check are two switches of six machines and two full runs; one is enough. I join both into one `mac-check` and one queue commit, and the page of the change-over then names those.
+> | Head | Up | Whole | In | Machines stood after it |
+> |---|---|---|---|---|
+> | #1639, plan pages | 00:13 | 00:31 (18 min) | 00:33 (3 min) | 00:31-00:34 (3 min) |
+> | #1643, batch 9 with 10 | 00:33 | | | |
 >
-> **Which queue the six run:** mine and Mbaneshi karbaft 8a4c6aeb5 (check-queue eefd2a57, check-share b7d9e1e9), known. Worker 3 d6a3615b0: the same check-queue, an OLDER check-share (9c09337c, without the browser lock's repair). shop, export, worker 2: not known here; `git -C <Q> hash-object scripts/check-share` says it. Yes, mine differs from `dev` in check-share (dev 06f14cd3).
+> ## `F2`: please read the one mac-check, for train/checks (00:42 Tehran). `Worker 3`: these are the numbers of the change-over
+>
+> | What | Commit | For whom |
+> |---|---|---|
+> | for `dev`, in train/checks: df14adfa9, f91d50218, a03a87df4, 47d0b8454 on `dev` 15b3d2c2f, and 51ea62b5a on top | **51ea62b5a74a35868a4d24d896d6107f17b4c623** | `13` joins it |
+> | for the six machines, after the merge of train/checks | **eac1afd4c1a18aeb3a773d162526133011a12601** | each machine, once |
+>
+> - One mac-check in both: **d6ba585916fe305a3442aeef6267ba31066ec8e4** (0741d20b before): it names itself in the browser lock, and it asks `holds`.
+> - `holds` stands inside mac-check, under its mark. `scripts/check-holds.sh` takes it out of the mac-check beside it, so there is one; a mac-check without it stops the queue. The gate says false for a change of that file (test).
+> - check-share of the machines (b5e0d6df): leaves the lock of a living mac-check alone; takes over one whose number is dead or, after a restart, belongs to another program.
+> - Tests: test-mac-check 48, test-check-queue 55 (dev's) and 116 (the machines'), test-ci-gate 14, test-ci-draw 26, test-check-verdict 46, all ok. Not tried: on a real machine, in a real browser run.
+> - The change-over: `git -C <Q> fetch -q origin claude/trusting-cray-sgnwz2 && git -C <Q> checkout -q --detach eac1afd4c`, between two pieces, all six in the same gap; `git -C <Q> hash-object scripts/mac-check` says d6ba5859. **Not before train/checks is in `dev`:** until then the judge counts only 0741d20b.
+>
+> **Which queue the six run now (00:35):** mine, Mbaneshi karbaft, shop, export: 8a4c6aeb5; workers 2 and 3: d6a3615b0.
 >
 > ## `Worker 3`: who reads the numbers that go up and down today (read on `dev` 11272c829, nothing run)
 >
@@ -117,12 +132,12 @@
 >
 > *Why the locks were left at all: the public browser suite took the lock in a sub-process, so the end of a stopped run did not know of it.*
 >
-> ## THE THREE NUMBERS (00:28 Tehran, 1 January, 31 December; renewed about every hour and at each change)
+> ## THE THREE NUMBERS (00:42 Tehran, 1 January, 31 December; renewed about every hour and at each change)
 >
 > | Since 05:00 Tehran | How many | Which, with the time |
 > |---|---|---|
-> | **went in** | **28 merges, 31 requests** | #1545 05:11 · #1553 06:30 · #1554 06:43 · #1556 07:45 · #1560 08:52 · #1562 09:43 · #1567 10:08 · #1570 11:06 · #1571 11:11 · #1572 11:55 · #1573 11:59 · #1576 12:27 · #1577 13:17 · #1579 14:29 · #1580 15:12 · #1585 16:26 · #1586 16:32 · #1588 16:39 · #1590 17:30 · #1591 17:38 · #1592 18:14 · #1593 18:43 · #1596 19:30 · #1611 20:09 · #1615 20:47 · #1616 22:02 · #1623 22:55 · #1630 00:11 with #1618, #1621, #1625 in it |
-> | **wait** | **1** | #1639, the plan pages: runs (#1594, #1604, #1617, #1638 are drafts) |
+> | **went in** | **29 merges, 32 requests** | #1545 05:11 · #1553 06:30 · #1554 06:43 · #1556 07:45 · #1560 08:52 · #1562 09:43 · #1567 10:08 · #1570 11:06 · #1571 11:11 · #1572 11:55 · #1573 11:59 · #1576 12:27 · #1577 13:17 · #1579 14:29 · #1580 15:12 · #1585 16:26 · #1586 16:32 · #1588 16:39 · #1590 17:30 · #1591 17:38 · #1592 18:14 · #1593 18:43 · #1596 19:30 · #1611 20:09 · #1615 20:47 · #1616 22:02 · #1623 22:55 · #1630 00:11 with #1618, #1621, #1625 in it · #1639 00:33 |
+> | **wait** | **1** | #1643, batch 9 with 10: runs (#1594, #1604, #1617, #1638 are drafts) |
 > | **came back red** | **11 heads** | 05:05 #1544 by chance, two causes repaired · 08:03 batch 1, the system map · 08:41 batch 2, rights of a new read, two names without Portuguese, the views' file · 10:57 batch 3, our brand in `packs` · 13:08 batch 4, two counted numbers · 14:17 #1580, a list of views · 17:23 #1592, the written contract for programs · 18:05 batch 6, a list of columns · 20:41 #1616, four pictures of the account page · 21:20 #1616 again, one Portuguese word · 22:03 #1618, a pinned list of the leads' tables |
 > | **idle since 19:00** | **119 of 324 minutes nobody worked** | 19:24-19:36, 19:56-20:17, 20:52-21:02, 21:26-21:33, 22:03-22:13, 22:56-23:21, 23:40-00:13. All six together: 55 % idle. For comparison 16:00-19:00: 50 of 180 minutes, 44 %. The last two: heads begun before `dev` moved (58 minutes; #1638 ends that), and a whole head that waited for a reason |
 >
