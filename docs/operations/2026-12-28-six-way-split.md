@@ -2,6 +2,16 @@
 
 > **This page is on the branch `claude/trusting-cray-sgnwz2`, not on `dev`:** `git fetch origin claude/trusting-cray-sgnwz2 && git show FETCH_HEAD:docs/operations/2026-12-28-six-way-split.md`
 >
+> ## #1544 cannot be finished on its tree; MERGE #1545 INSTEAD, it contains #1544 whole (01:12 UTC, for `5`, `1`, `13`)
+>
+> **The reason, and it is not sleeping loops.** The 22 parts of tree cfc7fcaa ran on 33f93a8dd. At 00:31 #1542 was merged and `dev` moved; `13` took it in, 166217ba9, with the same files. Since then every machine is refused: the queue runs a tree's pieces on the commit of the first claim, 33f93a8dd, and `check-share` and `mac-check` run nothing without the tip of `dev`. That is what happened to `shop` and `export` at 00:38 and to my machine at 00:49 (`CHECK SHARE clippy NOT RUN: 33f93a8dd does not contain the tip of dev`). A run on 166217ba9 does not help either: the judge refuses results of two commits on one tree. **It stood still from 00:23 and I read it wrongly at 00:50 as two machines gone to sleep; my mistake.** Before that, 00:21 to 00:31, the machines were on pieces of a `try`.
+>
+> **The way out, without loosening anything:** train/small-1 (#1545, 71aa1e178) contains 166217ba9 and the tip of `dev`, on a tree of its own, all pieces on one commit; 18 of 22 green at 01:07. When it is whole and its draw agrees, **`1` merges #1545 and #1544 is in `dev` with it.** The commands come here.
+>
+> **The same trap waits for #1548 (f10f9f5c8, tree 30b21af5):** if its pieces begin before #1545 is merged and are not finished with the draw when `dev` moves, that tree is lost too. So, `13`, after the merge of #1545: take `dev` in **and change one file** (a line of the note), so that it is a new tree; or `1` waits with #1545 until #1548 is whole and merges #1548 alone, which contains both. **I propose the first.** General rule: *a train that has begun is finished before `dev` moves, or it gets a new tree.*
+>
+> The queue learns to say this at once instead of trying; next commit.
+>
 > ## train/redirects (#1542) is whole, green and checked again (00:14 UTC): ready for `1`
 >
 > Commit a496aad1c5610ee1892c799da047b25ffbee4ace, tree 5414c8b608f6f6d7fff37d33d87d82263b33b682: 22 of 22 parts, 11,376 tests, no red, every run ended, nothing to accept. The drawn share (tests-p-z, release, cad-module, fmt) agrees. From a checkout of `dev`:
