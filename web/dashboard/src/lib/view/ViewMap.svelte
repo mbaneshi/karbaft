@@ -7,7 +7,9 @@
 	import { siteInfo } from '$lib/api/site';
 	import { BAZDID } from '$lib/messages/bazdid';
 	import { KIT } from '$lib/messages/kit';
-	import { INSIDE } from './insideMaps';
+	import type { Component } from 'svelte';
+	import { NETWORK_ERROR } from '$lib/api';
+	import { INSIDE, reload, world } from './insideMaps';
 
 	/**
 	 * Numbers by country on a map of the world and, where there is a map of the
@@ -53,15 +55,22 @@
 
 	const own = $derived(country ? INSIDE[country] : undefined);
 	const provinces = $derived((inside ?? []).filter((p) => p.key.startsWith(`${country}-`)));
+	/** A map's file did not arrive: asked once more, and after that (a release took it away) the page is loaded anew. */
+	let tries = $state(0);
+	const again = () => (tries ? reload() : void tries++);
 	const waiting = $derived(status === 'loading' || (status === 'ready' && (data === null || country === null)));
 </script>
 
-{#snippet world()}
-	{#await import('$lib/components/data/WorldMap.svelte')}
-		<Skeleton lines={6} />
-	{:then { default: WorldMap }}
-		<WorldMap title={measure} description={BAZDID.mapWorldDesc} data={data ?? []} />
-	{/await}
+{#snippet map(load: () => Promise<{ default: Component<any> }>, description: string, rows: Rank[])}
+	{#key tries}
+		{#await load()}
+			<Skeleton lines={6} />
+		{:then { default: Map }}
+			<Map title={measure} {description} data={rows} />
+		{:catch}
+			<ErrorPanel message={NETWORK_ERROR} onretry={again} />
+		{/await}
+	{/key}
 {/snippet}
 
 <section class="map" aria-labelledby="{uid}-title" aria-busy={waiting}>
@@ -74,7 +83,7 @@
 	{:else if !data?.length}
 		<EmptyState title={emptyTitle} text={emptyText} />
 	{:else if !own}
-		{@render world()}
+		{@render map(world, BAZDID.mapWorldDesc, data ?? [])}
 	{:else}
 		<Tabs
 			label={BAZDID.mapView}
@@ -86,15 +95,11 @@
 		>
 			{#snippet panel(v)}
 				{#if v === 'world'}
-					{@render world()}
+					{@render map(world, BAZDID.mapWorldDesc, data ?? [])}
 				{:else if provinces.length === 0}
 					<EmptyState title={emptyTitle} text={own.none} />
 				{:else}
-					{#await own.load()}
-						<Skeleton lines={6} />
-					{:then { default: Inside }}
-						<Inside title={measure} description={own.description} data={provinces} />
-					{/await}
+					{@render map(own.load, own.description, provinces)}
 				{/if}
 			{/snippet}
 		</Tabs>
