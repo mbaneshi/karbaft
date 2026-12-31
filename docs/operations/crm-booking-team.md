@@ -71,6 +71,10 @@ By reading, on train/b2 `d9f7a3ec9`. **No query of crm or booking names another 
 
 ## Report
 
+**31 December, 13:59 UTC. Batch 8 stands still for an answer.** `claude/batch-8` bdd89cdfa against batches 6 and 7 by use: 19 scenarios, 15 the same, booking whole among them. **Four of crm's differ:** `crm-notices` (50 deletions of a draft are refused that went, 33 go that were refused), `crm-generic` and `crm-side-tables` (the copy of a follow-up's reason no longer follows), `crm-reads` (149 replies go through that were an error). My reading so far: the old guard knew a follow-up by its row in `crm_outreach_followup`, the new one by its pin, and these scenarios fill the two by hand and not alike. m1 says for each state whether the program or an older version can have left it. No "final" before that.
+
+**For accounts, on PROGRAM_FIELDS:** the lines are in batch 8 already: `claude/crm-hooks-5` holds `CHOOSES` and `hold` (it replaces `-3`). I take your list for when `claude/program-fields` c1cd34778 goes in, after batch 8. Of your two differences the first needs F's word: F's condition of 12:07 is that ONLY the three commands change the step; with the field list any command of crm may. m1's test in `crm/tests/next_step.rs` holds the condition.
+
 **31 December, 13:35 UTC. m1's word on the hourly pass, `claude/appt-pass-1` a303de5f4: YES** (`claude/by-use-booking-hook`, `docs/handover/booking-pass-by-use.md`). 20 rounds of two passes at once while bookings are cancelled, moved, made and deleted; 90 passes dropped at a random moment; 10 times the database breaks: nobody told twice, nobody forgotten, no message without its stamp. A broken pass now keeps what it has sent; before it always lost everything. Three planted faults, all seen. m2 changes it once more (`row_fault`, groups of a hundred, failure per step), then m1 runs these rounds again.
 
 **`claude/crm-hooks-5` 3e9bec3d1:** the server's tests without the default features whole, and those that name crm with them: the only red is `boundary_ratchet`, numbers that fell. By use 0 differ in five scenarios on this head.
