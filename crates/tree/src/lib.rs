@@ -10,6 +10,7 @@ pub mod expand;
 pub mod layout;
 pub mod node;
 pub mod page;
+pub mod questions;
 pub mod source;
 pub mod stored_shapes;
 pub mod translatable;

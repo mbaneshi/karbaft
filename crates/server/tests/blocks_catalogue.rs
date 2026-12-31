@@ -97,6 +97,29 @@ async fn set_chrome(app: &Router, cookie: &str, value: Value) -> (StatusCode, St
     .await
 }
 
+/// A form's consent line links the privacy notice only once it is published.
+#[tokio::test]
+async fn the_consent_line_links_a_published_privacy_notice() {
+    let (app, c, _d) = setup().await;
+    let form = json!({"id": "f1", "type": "form", "variant": "compact", "props": {"title": "تماس", "target": "lead"}});
+    let doc = json!({"sections": [{"blocks": [form]}]});
+    let page = json!({"slug": "ask", "title": "درخواست", "published": true, "doc": doc});
+    let (s, body) = create_page(&app, &c, page).await;
+    assert!(s.is_success(), "{body}");
+    let linked = |html: &str| {
+        let (_, rest) = html
+            .split_once("class=\"consent\"")
+            .expect("a consent line");
+        let (line, _) = rest.split_once("</label>").unwrap();
+        line.contains("href=\"/privacy\"")
+    };
+    let (_, before) = call(&app, "GET", "/ask", None, None).await;
+    assert!(!linked(&before), "{before}");
+    publish_privacy(&app, &c).await;
+    let (_, after) = call(&app, "GET", "/ask", None, None).await;
+    assert!(linked(&after), "{after}");
+}
+
 /// One section per block type, one block per variant, with the fixture.
 fn catalogue_page() -> Value {
     let sections: Vec<Value> = all_blocks()
