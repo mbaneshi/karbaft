@@ -1,6 +1,11 @@
 {
   "L1": {
-    "crates/packs/src/home_links.rs": 2
+    "crates/packs/src/home_links.rs": 2,
+    "crates/server/src/api/brief.rs": 1,
+    "crates/server/src/api/fleet.rs": 1,
+    "crates/server/src/api/studio.rs": 1,
+    "crates/server/src/proactive.rs": 3,
+    "crates/server/src/problem.rs": 1
   },
   "L2": {
     "crates/modules/appointments/Cargo.toml -> karb-module-crm": 1,
@@ -29,10 +34,9 @@
     "crates/modules/content/src/lib.rs": 12,
     "crates/modules/content/src/plan.rs": 3,
     "crates/modules/content/src/tests.rs": 3,
-    "crates/modules/crm/src/assess.rs": 7,
+    "crates/modules/crm/src/assess.rs": 6,
     "crates/modules/crm/src/direct.rs": 5,
-    "crates/modules/crm/src/guard.rs": 10,
-    "crates/modules/crm/src/history.rs": 7,
+    "crates/modules/crm/src/history.rs": 4,
     "crates/modules/crm/src/lib.rs": 1,
     "crates/modules/crm/src/notice.rs": 11,
     "crates/modules/crm/src/nudge.rs": 7,
@@ -41,11 +45,11 @@
     "crates/modules/crm/src/payments.rs": 6,
     "crates/modules/crm/src/pulse.rs": 9,
     "crates/modules/crm/src/said_no.rs": 2,
-    "crates/modules/fleet/src/demo.rs": 10,
+    "crates/modules/fleet/src/demo.rs": 6,
     "crates/modules/fleet/src/lib.rs": 2,
-    "crates/modules/fleet/src/store.rs": 5,
+    "crates/modules/fleet/src/store.rs": 3,
     "crates/modules/fleet/src/tests.rs": 4,
-    "crates/modules/fleet/src/usage.rs": 6,
+    "crates/modules/fleet/src/usage.rs": 3,
     "crates/modules/knowledge/src/store.rs": 4,
     "crates/modules/licenses/src/compare_page.rs": 3,
     "crates/modules/licenses/src/derive_cmd.rs": 7,
@@ -83,7 +87,6 @@
     "crates/packs/src/pack.rs": 1,
     "crates/server/src/lib.rs": 1,
     "crates/server/src/proactive.rs": 6,
-    "crates/server/src/readiness.rs": 1,
     "crates/server/src/status.rs": 1
   },
   "L5": {
@@ -101,6 +104,6 @@
   },
   "L7": {},
   "L8": {
-    "crates/server/src/app.rs AppState": 43
+    "crates/server/src/app.rs AppState": 42
   }
 }

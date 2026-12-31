@@ -16,8 +16,9 @@ use karb_core::{
     site::SiteModule,
 };
 use karb_fleet_proto::{SigningKey, StatusReport};
-use karb_module_fleet::{FleetStore, SqliteFleetStore};
+use karb_module_fleet::FleetStore;
 use karb_server::app::{AppState, build_app_with};
+use karb_server::fleet::ReportStore;
 use karb_server::fleet::{HttpTransport, Transport, TransportError, poll_once};
 use ring::rand::SystemRandom;
 use ring::signature::Ed25519KeyPair;
@@ -97,14 +98,22 @@ impl Transport for FakeTransport {
     }
 }
 
-async fn store() -> (SqliteFleetStore, tempfile::TempDir) {
-    let dir = tempfile::tempdir().unwrap();
-    let pool = karb_core::db::open(dir.path()).await.unwrap();
-    sqlx::raw_sql(karb_module_fleet::SETUP)
-        .execute(&pool)
-        .await
-        .unwrap();
-    (SqliteFleetStore::new(pool), dir)
+/// The server's own way of keeping reports, on a site with the module on.
+async fn store() -> (ReportStore, tempfile::TempDir) {
+    let (_app, state, dir) = app_with_admin().await;
+    (keeper(&state).await, dir)
+}
+
+async fn keeper(state: &AppState) -> ReportStore {
+    ReportStore::new(state.pool.clone(), state.commands.clone())
+}
+
+async fn switch_fleet(state: &AppState, enabled: bool) {
+    let program = karb_core::auth::Actor::job(&["modules:write"]);
+    let input = json!({"module": "fleet", "enabled": enabled});
+    let ctx = karb_core::ctx::Ctx::system(program);
+    let run = state.commands.run(&ctx, "modules.set_enabled", input);
+    run.await.unwrap();
 }
 
 fn ok_json(host: &str, sites: &[&str]) -> Answer {
@@ -240,6 +249,13 @@ fn config_control_room_defaults_and_limits() {
     assert_eq!(cr.stale_after_secs, 900);
     assert_eq!(cr.hosts[0].transport, "http");
     assert_eq!(cr.signing_key_file, Path::new("/k/fleet.key"));
+
+    let spaced = load(
+        "[control_room]\nsigning_key_file = \"/k/fleet.key\"\n\
+         [[control_room.hosts]]\nid = \"host a\"\nbase_url = \"http://10.0.0.2:7700/\"\n",
+    )
+    .unwrap_err();
+    assert!(format!("{spaced:#}").contains("no spaces"), "{spaced:#}");
 
     let e =
         load("[control_room]\nsigning_key_file = \"/k/fleet.key\"\npoll_secs = 29\n").unwrap_err();
@@ -477,7 +493,8 @@ async fn fleet_status_requires_login() {
 #[tokio::test]
 async fn fleet_status_is_404_off_the_control_room() {
     let (app, state, _d) = app_with_admin().await;
-    SqliteFleetStore::new(state.pool.clone())
+    keeper(&state)
+        .await
         .record_ok("h1", T1, &report("h1", &["alpha"]))
         .await
         .unwrap();
@@ -495,7 +512,7 @@ async fn fleet_status_is_404_off_the_control_room() {
 #[tokio::test]
 async fn fleet_status_lists_hosts_for_admin() {
     let (_app, state, _d) = app_with_admin().await;
-    let store = SqliteFleetStore::new(state.pool.clone());
+    let store = keeper(&state).await;
     store
         .record_ok("h1", T1, &report("h1", &["alpha", "beta"]))
         .await
@@ -518,7 +535,7 @@ async fn fleet_status_lists_hosts_for_admin() {
 #[tokio::test]
 async fn fleet_status_follows_the_configured_hosts() {
     let (_app, state, _d) = app_with_admin().await;
-    let store = SqliteFleetStore::new(state.pool.clone());
+    let store = keeper(&state).await;
     for h in ["h1", "retired"] {
         store
             .record_ok(h, T1, &report(h, &["alpha"]))
@@ -795,7 +812,7 @@ async fn http_transport_caps_the_body() {
 #[tokio::test]
 async fn usage_is_shown_for_today_and_looked_back_by_the_same_readers() {
     let (_app, state, _d) = app_with_admin().await;
-    let store = SqliteFleetStore::new(state.pool.clone());
+    let store = keeper(&state).await;
     let at = karb_core::clock::to_db(state.clock.now());
     let mut r = report("h1", &["alpha", "old"]);
     r.sites[0].usage = Some(karb_fleet_proto::SiteUsage {
@@ -847,7 +864,7 @@ async fn reports_arriving_together_all_count_their_usage() {
     // and the module's tables, as in production.
     let (_app, state, _dir) = app_with_admin().await;
     let pool = state.pool.clone();
-    let store = Arc::new(SqliteFleetStore::new(pool.clone()));
+    let store = Arc::new(keeper(&state).await);
     for round in 0..ROUNDS {
         let mut tasks = Vec::new();
         for h in 0..HOSTS {
@@ -875,4 +892,58 @@ async fn reports_arriving_together_all_count_their_usage() {
         .await
         .unwrap();
     assert_eq!(lines as usize, HOSTS * ROUNDS * 2, "usage lines were lost");
+}
+
+#[tokio::test]
+async fn keeping_a_report_is_in_nobodys_list_of_commands() {
+    let (_app, state, _d) = app_with_admin().await;
+    let owner = karb_core::auth::Actor {
+        sub: "owner".into(),
+        username: "owner".into(),
+        perms: vec!["*:*".into()],
+        kind: karb_core::auth::ActorKind::Human,
+    };
+    for actor in [karb_core::auth::Actor::agent_for(&owner), owner] {
+        let listed = state.commands.list_for(&actor).to_string();
+        assert!(listed.contains("fleet.site.request"), "{:?}", actor.kind);
+        assert!(!listed.contains("fleet.report.keep"), "{:?}", actor.kind);
+    }
+}
+
+/// A report the check-in would not take, but the poller reads.
+#[tokio::test]
+async fn a_report_of_many_sites_is_kept_from_a_poll() {
+    let (store, _dir) = store().await;
+    let names: Vec<String> = (0..900).map(|n| format!("site-{n}")).collect();
+    let names: Vec<&str> = names.iter().map(String::as_str).collect();
+    let body = serde_json::to_vec(&report("h1", &names)).unwrap();
+    let size = body.len();
+    assert!(size > karb_fleet_proto::MAX_CHECKIN_BODY && size < karb_server::fleet::BODY_LIMIT);
+    let t = FakeTransport::default();
+    t.set("h1", Ok(body));
+    poll_once(&t, &store, &[host("h1")], T1).await;
+    let rows = store.latest().await.unwrap();
+    assert_eq!(rows[0].report.as_ref().unwrap().sites.len(), 900);
+}
+
+#[tokio::test]
+async fn a_control_room_with_the_module_off_says_so() {
+    let (_app, state, _d) = app_with_admin().await;
+    let app = control_room_api(&state, &["h1"]);
+    let owner = login(&app, "owner").await;
+    for on in [false, true] {
+        switch_fleet(&state, on).await;
+        let (status, body) = fleet_status(&app, Some(&owner)).await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(body["module_off"], !on, "{body}");
+    }
+}
+
+/// The column's cap is a copy of the transport's limit.
+#[test]
+fn the_longest_report_kept_is_the_longest_one_read() {
+    assert_eq!(
+        karb_module_fleet::REPORT_MAX,
+        karb_server::fleet::BODY_LIMIT
+    );
 }

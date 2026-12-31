@@ -107,8 +107,6 @@ const TABLE: &[Row] = &[
     // of the site.
     ("/settings/{group}", "/settings/site", No, No, No, No),
     ("/settings/theme/revisions", "/settings/theme/revisions", No, No, No, No),
-    ("/wallet", "/wallet", No, No, No, No),
-    ("/wallet/ledger", "/wallet/ledger", No, No, No, No),
     ("/plans", "/plans", No, No, No, No),
     ("/plans/purchases", "/plans/purchases", No, No, No, No),
     ("/plans/entitlements", "/plans/entitlements?subject=none", No, No, No, No),
@@ -172,7 +170,7 @@ fn built(request: &str) -> bool {
 }
 
 /// The paths of the `GET` routes declared in `src/api`, and of the addresses
-/// of the shared program of notices, which is built in.
+/// of the shared programs of plans and notices, which are built in.
 fn declared() -> Vec<String> {
     let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/src/api");
     let mut out = Vec::new();
@@ -199,6 +197,9 @@ fn declared() -> Vec<String> {
             }
         }
     }
+    let plans = include_str!("../src/plans.rs").lines();
+    let own = plans.filter_map(|l| l.split_once("=> \"/v1")?.1.split_once('"'));
+    out.extend(own.map(|(path, _)| path.to_owned()));
     let notices = include_str!("../../notices/src/lib.rs").lines();
     let own = notices.filter_map(|l| l.trim().strip_prefix("\"/v1")?.strip_suffix('"'));
     out.extend(own.map(str::to_owned));
@@ -379,8 +380,6 @@ const ASKS: &[(&str, &str, &str)] = &[
     ("/bazdid/live", "/bazdid/live", "analytics:read"),
     ("/settings/{group}", "/settings/site", "settings:read"),
     ("/settings/theme/revisions", "/settings/theme/revisions", "settings:read"),
-    ("/wallet", "/wallet", "wallet:read"),
-    ("/wallet/ledger", "/wallet/ledger", "wallet:read"),
     ("/ai/invocations", "/ai/invocations", "wallet:read"),
     ("/plans", "/plans", "plans:read"),
     ("/plans/purchases", "/plans/purchases", "plans:read"),

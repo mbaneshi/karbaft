@@ -237,7 +237,7 @@
       "label": "کیف پول",
       "name": "wallet.status",
       "permission": "wallet:read",
-      "route": "GET /v1/wallet",
+      "route": "GET /v1/reads/kernel.wallet",
       "shape": "scalar"
     }
   ],

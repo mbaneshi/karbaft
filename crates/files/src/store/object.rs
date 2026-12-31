@@ -75,3 +75,17 @@ pub const STALE: &str =
 /// says how many. No event: the deletion had one.
 pub const SWEEP: &str = "DELETE FROM storage_object WHERE state = 'deleted' AND deleted_at <= ?
                AND id NOT IN (SELECT object_id FROM storage_share)";
+
+/// Bytes held by every subject together, open uploads by what they declared.
+pub const BYTES_HELD: &str = "SELECT COALESCE(SUM(CASE WHEN state = 'ready' THEN size_bytes
+                                      WHEN state = 'uploading' AND created_at > ? THEN declared_bytes
+                                 END), 0)
+             FROM storage_object WHERE state IN ('ready', 'uploading')";
+
+/// How many files a subject has, open uploads included.
+pub const COUNT_OF: &str =
+    "SELECT COUNT(*) FROM storage_object WHERE subject_id = ? AND state != 'deleted'";
+
+/// Which files a subject has, open uploads included.
+pub const IDS_OF: &str =
+    "SELECT id FROM storage_object WHERE subject_id = ? AND state != 'deleted'";
