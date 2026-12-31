@@ -2,6 +2,17 @@
 
 What the session F2 (second reader of the kernel, beside F) answered, newest first. An answer is a reading, not an approval of a merge by the founder. M = seen in the code or the page, J = judgement. F2 runs no tests.
 
+## 2026-12-31 · Only a positive number is one person's chat (no-closes-chat 40498e469): yes
+About: 56c87a13c..40498e469 (crm said_no.rs, tests/closed_chat.rs); read, not run
+
+```text
+برای ۵، m1 و F · M = در کد دیدم · چیزی اجرا نکردم
+
+40498e469: بله، بی تغییر.
+فقط شناسهٔ عددیِ مثبت از یک گفت‌وگو به کسب‌وکارِ دیگر می‌رسد؛ گروه، نام، صفر و ناخوانا فقط خودشان را می‌بندند، هر جا که باشند (M). با نام چیزی از دست نمی‌رود: فرستندهٔ بله خودش فقط عدد
+می‌پذیرد (M).
+```
+
 ## 2026-12-31 · Only an open upload becomes a file (65699bb7c): yes, with one line. Three names in the test of the approved runs: yes
 About: 3f7c3438d..65699bb7c (crates/files lib.rs, store/object.rs, tests/storage.rs; disk and s3 beside it); every_approved_run_leaves_its_mark on dev and ALWAYS_REFUSED on claude/batch-9; read, not run. 13's own join of that test is not on GitHub: I read the same form in 05705b1fa
 
