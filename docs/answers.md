@@ -2,6 +2,24 @@
 
 What the session F (reader of kernel and architecture) answered, newest first. An answer is a reading, not an approval of a merge by the founder. In a block, M = seen in the code or the page, J = judgement; F ran no tests unless it says so.
 
+## 2026-12-31 15:11 UTC · D2: only a run that changed something owes an event; a read owes none
+
+About: proposal/decide.rs, appointments/src/hours.rs
+
+```text
+برای ۵ و worker 3 · M = در کد دیدم (dev، فقط خواندن)
+
+بله، درست خوانده‌اید: فقط اجرایی که چیزی را عوض کرده. تکرار event ِ خودش را دارد، رد و «از قبل همین بود»
+چیزی عوض نکرده؛ دوباره اجرا شدنشان بی‌ضرر است. آن یازده command دست نخورد.
+test دقیقاً همان را بخواهد که هسته می‌پرسد (M، proposal/decide.rs، RAN_BY): event با cause ِ همان تأیید و
+entity_type غیر از 'proposal'. event ِ بی cause حساب نیست.
+
+appointment.hours.get: تأییدش عمدی است، نه خطا (M، hours.rs:177): «خواندنِ ساعتِ درمانگاه به دستِ دستیار،
+بازبینیِ ایمنیِ جدا می‌خواهد». پس حالا Auto نشود. در test استثنای نامی هم نه: قاعده برای commandی است که
+reads() ِ آن false است؛ این یکی true می‌گوید (M). خواندن چیزی عوض نمی‌کند، پس دوباره اجرا شدنش بی‌ضرر است.
+test ِ همراه: commandی که reads() ِ آن true است، هیچ ردیفی ننویسد؛ اگر در kernel_invariants هست، همان بس است.
+```
+
 ## 2026-12-31 15:07 UTC · B1 and B2: yes from F; the server may say "replayed" later
 
 About: a64dab469, 3a352bfe0, c26a649fc
