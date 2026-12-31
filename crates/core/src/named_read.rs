@@ -165,7 +165,7 @@ impl Reads {
                 asks.insert((m.id.clone(), name.clone()), shown);
             }
             let records = records.into_iter().map(Arc::new).collect();
-            own.insert(m.id.clone(), (records, tables));
+            own.insert(m.id.clone(), (records, tables, Default::default()));
         }
         for (asker, name) in asks.keys() {
             let absent = name.split_once('.').is_some_and(|n| !own.contains_key(n.0));
