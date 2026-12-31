@@ -36,6 +36,6 @@ const AHEAD: &str = "SELECT ... FROM appointments_booking b LEFT JOIN ...";
 | texts in the allowed folders | 0 | 3 | up only with a reason and a reader's yes |
 | lines only SQLite understands, outside and in the folders | 431 + 0 | 423 + 20 | the sum went up by 12: the names now come by a join, in two texts |
 
-**Next, and prepared the same way:** the hourly pass of booking. It reads its candidates here first, then opens the write and checks each one again.
+**Next, and prepared the same way:** the hourly pass of booking. It reads its candidates here first, then opens the write and checks each one again. With 6,000 bookings another command waits at most 72 ms for it, before 370. The same reminders, none twice (`claude/appt-5b`).
 
 **The question to you:** may the other modules follow this form?
