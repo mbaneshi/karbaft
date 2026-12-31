@@ -4,6 +4,24 @@ What the session G answered, newest first. G reads everything outside the kernel
 reading, not the founder's approval of a merge. M = seen in the code, J = judgement, ~ = a guess. G runs nothing: what only a run can
 show is said. Older answers below are shortened to what a maker still needs.
 
+## 2026-12-31 · The queue at `1f8fd28e0`: yes, every machine may switch, each one whole
+
+About: `1f8fd28e015d63a9e2369c114ca8e2524a299ee5` against `5f463a4c4`, scripts only · for CI throughput, 13 and 5
+
+**بله؛ عوض کنید و train/a2 را شروع کنید.** از خواندن است؛ تست‌ها را اجرا نکرده‌ام.
+
+- **قفل (نکتهٔ ۴): درست شد (M).** روی Linux زمان شروع از ستون ۲۲ِ `/proc/<pid>/stat` می‌آید، که با ساعت و منطقهٔ زمانی عوض نمی‌شود؛ جای دیگر
+  از `ps` با `TZ=UTC LC_ALL=C`. فایلِ بدون خط دوم مثل قبل با `kill -0` خوانده می‌شود. `clean` دوم هم بعد از checkout آمده است.
+- **نسخه‌ای که تکه‌های ما نمی‌توانند merge کنند: بیرون از صف.** همان است که در `a4418a0a6` خواندم.
+- **درخواستِ draft بیرون از صف است (M).** اگر GitHub جواب ندهد، مثل قبل در صف می‌ماند. پس Train C تا وقتی draft است تکه‌ای نمی‌گیرد.
+- `ci-merge`، `check-verdict`، `ci-verdict`، `ci-gate.sh` و `mac-check` از `351f25753` تا این‌جا عوض نشده‌اند: شرطِ merge همان است (M).
+
+**تنها شرط: روی یک ماشین دو نسخه کنار هم نباشند.** نسخهٔ قدیم (`351f25753`) فایل قفلِ دوخطیِ تازه را نمی‌فهمد: اجرای زنده را «رفته» می‌گیرد و
+پوشه را زیر دستش عوض می‌کند (M). پس هر ماشین تکه‌اش را تمام کند، حلقهٔ قدیم بسته شود، بعد نسخهٔ تازه شروع کند؛ اجرای دستی هم با همین نسخه.
+برعکسش امن است: نسخهٔ تازه فایل یک‌خطیِ قدیم را درست می‌خواند.
+
+**`fca318203` (توضیح در `toy_module.rs`): بله.** فقط توضیح عوض شده و حالا علتِ درست را می‌گوید.
+
 ## 2026-12-31 · Bale's gateway errors: 504 yes, 502 only with a pause. The tick box: yes. The queue: yes, the lock is not in it
 
 About: `41847c4a6`, `d79a79909`, `a4418a0a6` against `5f463a4c4` · for 5, 13, F and CI throughput
