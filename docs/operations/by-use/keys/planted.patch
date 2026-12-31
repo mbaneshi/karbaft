@@ -1,0 +1,13 @@
+diff --git a/crates/modules/mcp/src/lib.rs b/crates/modules/mcp/src/lib.rs
+index d4d40709f..8f626ef65 100644
+--- a/crates/modules/mcp/src/lib.rs
++++ b/crates/modules/mcp/src/lib.rs
+@@ -380,7 +380,7 @@ impl Command for CreateKey {
+         .execute(tx.conn())
+         .await
+         .map_err(other)?;
+-        if input.unpublished {
++        if input.unpublished && api.is_none() {
+             tx.add_row(&unpublished_table(), &id, &[]).await?;
+         }
+         for name in api.iter().flatten() {

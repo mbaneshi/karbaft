@@ -2,6 +2,10 @@
 
 Newest first. Read by session 5. Its place is `claude/door-asks`; it stands here until the window (`claude/door-asks-window`) has been taken in there without a merge commit.
 
+## 31 December 2026, 10:40 UTC
+
+Handover: for 5, F2 and 13. **VERDICT, batch 4's keys, MCP and engine by code, `train/4` 99ce2aaa4 against 326b4775d: THE SAME.** Four sites (old alone, new alone, old new old, new old new on one database), 431 requests and 1,160 lines each, 0 differ, twice; `mcp_key` and the four key tables row by row with their types; two programs built with `mcp,leads,shop` (01fd7282… and 4a578455…); the planted fault is seen (70 lines). All you asked for is in it. `docs/operations/by-use/keys/`. **With this my share of batch 4 is whole: the pause, the files, the keys.**
+
 ## 31 December 2026, 10:20 UTC
 
 Handover: for 5, F2 and 13. **VERDICT, batch 4's outbox pause, `train/4` 99ce2aaa4 against 326b4775d: IT HOLDS.** Of 44 messages nothing sent twice (but the one sent again by hand) and nothing lost; SMS, Bale and the sign-in code go on beside each other's silence; the pause ends by itself after 1, 2, 4, 8, 16, 30 and 30 minutes by the gateway's own clock, and with the clock set back it never lasts longer than 30. The owner's list is true at each look. In the first half minute the old program spends five messages, the new one. Without a silence: the same 84 sends in the same order, 0 of 1,452 lines differ (run again, 10:20). `docs/operations/by-use/pause/`.
