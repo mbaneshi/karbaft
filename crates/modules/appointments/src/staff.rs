@@ -139,7 +139,7 @@ async fn place(
 ) -> Result<(String, Finalized), CommandError> {
     let now = ctx.clock.now();
     let now_db = db_time(now);
-    let check = check_slot(tx.conn(), p.service, p.provider, p.start, now, true)
+    let check = check_slot(tx, p.service, p.provider, p.start, now, true)
         .await?
         .ok_or_else(slot_invalid)?;
     let answers = questions_of(&check.cx.service)?.unwrap_or(p.answers);
@@ -150,7 +150,7 @@ async fn place(
         check.cx.service.duration_min,
     );
     let local_date = check.day.format("%Y-%m-%d").to_string();
-    let mut free = free_choices(tx.conn(), &check, p.start, now).await?;
+    let mut free = free_choices(tx, &check, p.start, now).await?;
     if free.is_empty() {
         return Err(slot_taken());
     }

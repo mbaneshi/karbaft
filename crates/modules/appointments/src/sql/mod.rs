@@ -15,4 +15,5 @@
 pub(crate) mod counts;
 pub(crate) mod due;
 pub(crate) mod readiness;
+pub(crate) mod services;
 pub(crate) mod upcoming;

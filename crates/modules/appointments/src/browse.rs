@@ -4,20 +4,20 @@
 //! handing them to the pure engine. It returns no personal data.
 
 use crate::engine::{self, OverrideIn, RuleIn, Span, Want};
-use crate::messages::location_tz;
 use crate::model::{
     AvailabilityOverride, AvailabilityRule, OverrideKind, Provider, ProviderService, Question,
     ResourceUnit, Service, ServiceRequirement,
 };
 use crate::occupancy::db_time;
+use crate::own::{parts, place_zone, stored_settings};
 use crate::switches::{BookingSettings, Effective, PROVIDER_QUESTION, resolve};
 use base64::{Engine as _, engine::general_purpose::URL_SAFE_NO_PAD};
 use chrono::{DateTime, Days, Duration, NaiveDate, NaiveTime, Utc};
 use chrono_tz::Tz;
 use karb_core::sdk::jalali::{day_label, persian_digits};
 use karb_core::sdk::{
-    ActorKind, Autonomy, Command, CommandError, Ctx, Db, FieldErrors, Lang, SqliteConnection,
-    anyhow, async_trait, base_lang_in, sqlx,
+    ActorKind, Autonomy, Command, CommandError, Ctx, Db, Entity, FieldErrors, Find, Lang, Records,
+    SqliteConnection, Tx, Value, anyhow, async_trait, base_lang_in, sqlx, zone_in,
 };
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
@@ -145,54 +145,37 @@ fn other(e: sqlx::Error) -> CommandError {
     CommandError::Other(anyhow::Error::from(e))
 }
 
-/// One entity row, typed; `None` when absent.
-async fn load<T: DeserializeOwned>(
-    conn: &mut SqliteConnection,
-    table: &str,
-    id: &str,
-) -> Result<Option<T>, CommandError> {
-    let row: Option<(String,)> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
-        "SELECT data FROM {table} WHERE id = ?"
-    )))
-    .bind(id)
-    .fetch_optional(&mut *conn)
-    .await
-    .map_err(other)?;
-    row.map(|(d,)| serde_json::from_str(&d).map_err(|e| CommandError::Other(e.into())))
-        .transpose()
-}
-
-/// Every row of a table (oldest first), typed, with ids.
-pub(crate) async fn load_all<T: DeserializeOwned>(
-    conn: &mut SqliteConnection,
-    table: &str,
-    filter: &str,
-    bind: Option<&str>,
+/// Every record of a type that `wanted` picks by its id and data, typed, with
+/// ids, the oldest first. One read, however many are wanted; one that is
+/// wanted and can't be read is an error.
+async fn pick<T: Entity + DeserializeOwned>(
+    records: &mut Records<'_>,
+    wanted: impl Fn(&str, &Value) -> bool,
 ) -> Result<Vec<(String, T)>, CommandError> {
-    let binds: Vec<&str> = bind.into_iter().collect();
-    load_where(conn, table, filter, &binds).await
-}
-
-/// [`load_all`] with any number of values in the filter.
-async fn load_where<T: DeserializeOwned>(
-    conn: &mut SqliteConnection,
-    table: &str,
-    filter: &str,
-    binds: &[&str],
-) -> Result<Vec<(String, T)>, CommandError> {
-    let sql = format!("SELECT id, data FROM {table} {filter} ORDER BY created_at, id");
-    let mut q = sqlx::query_as::<_, (String, String)>(sqlx::AssertSqlSafe(sql));
-    for b in binds {
-        q = q.bind((*b).to_owned());
+    let rows = records.find(T::TYPE, &Find::all()).await?;
+    let mut out = Vec::new();
+    for row in rows {
+        let (id, data) = parts(row)?;
+        if wanted(&id, &data) {
+            out.push((id, serde_json::from_value(data).map_err(unreadable)?));
+        }
     }
-    let rows = q.fetch_all(&mut *conn).await.map_err(other)?;
-    rows.into_iter()
-        .map(|(id, d)| {
-            serde_json::from_str(&d)
-                .map(|v| (id, v))
-                .map_err(|e| CommandError::Other(e.into()))
-        })
-        .collect()
+    Ok(out)
+}
+
+/// The records of a type `find` names, typed; one that can't be read is an
+/// error.
+async fn typed<T: Entity + DeserializeOwned>(
+    records: &mut Records<'_>,
+    find: &Find,
+) -> Result<Vec<T>, CommandError> {
+    let rows = records.find_as::<T>(T::TYPE, find).await?;
+    let rows: Result<_, _> = rows.into_iter().collect();
+    rows.map_err(unreadable)
+}
+
+fn unreadable(e: serde_json::Error) -> CommandError {
+    CommandError::Other(e.into())
 }
 
 /// The placeholders of an `IN` list of `n` values; an empty list matches nothing.
@@ -201,18 +184,6 @@ fn marks(n: usize) -> String {
         "NULL".to_owned()
     } else {
         vec!["?"; n].join(", ")
-    }
-}
-
-pub(crate) async fn settings(conn: &mut SqliteConnection) -> Result<BookingSettings, CommandError> {
-    let row: Option<(String,)> =
-        sqlx::query_as("SELECT data FROM appointments_booking_settings LIMIT 1")
-            .fetch_optional(&mut *conn)
-            .await
-            .map_err(other)?;
-    match row {
-        Some((d,)) => serde_json::from_str(&d).map_err(|e| CommandError::Other(e.into())),
-        None => Ok(BookingSettings::default()),
     }
 }
 
@@ -241,45 +212,34 @@ pub(crate) struct ServiceCtx {
 /// `None` when the service is missing, inactive or switched off online.
 /// With `staff`, the online switches are ignored (staff book services and
 /// providers that are not bookable online).
+/// `here` is the site's own timezone, for a place that names none.
 pub(crate) async fn service_ctx_as(
-    conn: &mut SqliteConnection,
+    records: &mut Records<'_>,
+    here: Tz,
     service_id: &str,
     staff: bool,
 ) -> Result<Option<ServiceCtx>, CommandError> {
-    let Some(service) = load::<Service>(conn, "appointments_service", service_id).await? else {
+    let this = Find::all().eq("id", service_id);
+    let Some(service) = typed::<Service>(records, &this).await?.pop() else {
         return Ok(None);
     };
-    let site = settings(conn).await?;
+    let site = stored_settings(records).await?;
     let online = resolve(&site, &service.switches, None, service.duration_min).online;
     if !service.active || !(online || staff) {
         return Ok(None);
     }
-    let tz = location_tz(conn, &service.location).await;
-    let links: Vec<(String, ProviderService)> = load_all(
-        conn,
-        "appointments_provider_service",
-        "WHERE json_extract(data, '$.service') = ?",
-        Some(service_id),
-    )
-    .await?;
-    let requirements: Vec<(String, u32)> = load_all::<ServiceRequirement>(
-        conn,
-        "appointments_service_requirement",
-        "WHERE json_extract(data, '$.service') = ?",
-        Some(service_id),
-    )
-    .await?
-    .into_iter()
-    .map(|(_, r)| (r.pool, r.quantity))
-    .collect();
-    let ids: Vec<&str> = links.iter().map(|(_, l)| l.provider.as_str()).collect();
-    let filter = format!("WHERE id IN ({})", marks(ids.len()));
-    let found: HashMap<String, Provider> = load_where(conn, "appointments_provider", &filter, &ids)
+    let tz = place_zone(records, &service.location).await.unwrap_or(here);
+    let of_service = Find::all().eq("service", service_id);
+    let links = typed::<ProviderService>(records, &of_service).await?;
+    let requirements = typed::<ServiceRequirement>(records, &of_service)
         .await?
         .into_iter()
+        .map(|r| (r.pool, r.quantity))
         .collect();
+    let linked = |id: &str, _: &Value| links.iter().any(|l| l.provider == id);
+    let found: HashMap<String, Provider> = pick(records, linked).await?.into_iter().collect();
     let mut providers = Vec::new();
-    for (_, link) in links {
+    for link in links {
         let Some(p) = found.get(&link.provider).cloned() else {
             continue;
         };
@@ -349,19 +309,18 @@ pub(crate) struct Calendars {
 impl Calendars {
     /// Hours, absences and units, without what is taken.
     pub(crate) async fn load(
-        conn: &mut SqliteConnection,
+        records: &mut Records<'_>,
         cx: &ServiceCtx,
         providers: &[&str],
     ) -> Result<Self, CommandError> {
-        let pool_ids: Vec<&str> = cx.requirements.iter().map(|(p, _)| p.as_str()).collect();
-        let units: Vec<(String, ResourceUnit)> = if pool_ids.is_empty() {
+        let units: Vec<(String, ResourceUnit)> = if cx.requirements.is_empty() {
             Vec::new()
         } else {
-            let filter = format!(
-                "WHERE json_extract(data, '$.pool') IN ({})",
-                marks(pool_ids.len())
-            );
-            load_where(conn, "appointments_resource_unit", &filter, &pool_ids).await?
+            let needed = |_: &str, unit: &Value| {
+                let pool = unit["pool"].as_str();
+                pool.is_some_and(|p| cx.requirements.iter().any(|(needed, _)| needed == p))
+            };
+            pick(records, needed).await?
         };
         let pools: Vec<(u32, Vec<String>)> = cx
             .requirements
@@ -376,26 +335,9 @@ impl Calendars {
         ids.sort();
         ids.dedup();
 
-        let binds: Vec<&str> = ids.iter().chain(&ids).map(String::as_str).collect();
-        let list = marks(ids.len());
-        let filter = format!(
-            "WHERE json_extract(data, '$.provider') IN ({list}) OR json_extract(data, '$.unit') IN ({list})"
-        );
-        let rules = load_where(conn, "appointments_availability_rule", &filter, &binds)
-            .await?
-            .into_iter()
-            .map(|(_, r)| r)
-            .collect();
-        let overrides = load_all(
-            conn,
-            "appointments_availability_override",
-            "WHERE json_extract(data, '$.location') = ?",
-            Some(&cx.service.location),
-        )
-        .await?
-        .into_iter()
-        .map(|(_, o)| o)
-        .collect();
+        let rules = rules_of(records, &ids).await?;
+        let here = Find::all().eq("location", cx.service.location.as_str());
+        let overrides = typed::<AvailabilityOverride>(records, &here).await?;
         Ok(Self {
             rules,
             overrides,
@@ -657,15 +599,35 @@ impl Units {
     }
 }
 
+/// The hours of these calendars, the oldest first. All rules are read once and
+/// straight into their type: a visitor waits. Only when one of them can't be
+/// read are they looked at again, to tell whose it is.
+async fn rules_of(
+    records: &mut Records<'_>,
+    calendars: &[String],
+) -> Result<Vec<AvailabilityRule>, CommandError> {
+    let asked = |id: Option<&str>| id.is_some_and(|id| calendars.iter().any(|c| c == id));
+    let all = records
+        .find_as::<AvailabilityRule>(AvailabilityRule::TYPE, &Find::all())
+        .await?;
+    if all.iter().all(Result::is_ok) {
+        let ours = |r: &AvailabilityRule| asked(r.provider.as_deref()) || asked(r.unit.as_deref());
+        return Ok(all.into_iter().flatten().filter(ours).collect());
+    }
+    let ours = |_: &str, r: &Value| asked(r["provider"].as_str()) || asked(r["unit"].as_str());
+    let rules = pick(records, ours).await?;
+    Ok(rules.into_iter().map(|(_, rule)| rule).collect())
+}
+
 /// Loads the requirement units' calendars for `day`.
 pub(crate) async fn load_units(
-    conn: &mut SqliteConnection,
+    tx: &mut Tx,
     cx: &ServiceCtx,
     now: DateTime<Utc>,
     day: NaiveDate,
 ) -> Result<Units, CommandError> {
-    let mut read = Calendars::load(conn, cx, &[]).await?;
-    read.read_taken(conn, now, day, day).await?;
+    let mut read = Calendars::load(&mut tx.records(), cx, &[]).await?;
+    read.read_taken(tx.conn(), now, day, day).await?;
     Ok(read.units(cx, day))
 }
 
@@ -738,18 +700,19 @@ pub(crate) struct SlotCheck {
 /// engine allows that day: on the step grid, inside opening hours and, for
 /// visitors (`staff` false), past the notice and within the horizon.
 pub(crate) async fn check_slot(
-    conn: &mut SqliteConnection,
+    tx: &mut Tx,
     service_id: &str,
     provider: Option<&str>,
     start: DateTime<Utc>,
     now: DateTime<Utc>,
     staff: bool,
 ) -> Result<Option<SlotCheck>, CommandError> {
-    let Some(cx) = service_ctx_as(conn, service_id, staff).await? else {
+    let here = zone_in(tx.conn()).await?;
+    let Some(cx) = service_ctx_as(&mut tx.records(), here, service_id, staff).await? else {
         return Ok(None);
     };
     let day = start.with_timezone(&cx.tz).date_naive();
-    let read = Calendars::load(conn, &cx, &cx.asked(provider)).await?;
+    let read = Calendars::load(&mut tx.records(), &cx, &cx.asked(provider)).await?;
     let starts = read.starts_on(&cx, provider, now, day, true);
     let Some((_, ids)) = starts.into_iter().find(|(t, _)| *t == start) else {
         return Ok(None);
@@ -794,10 +757,8 @@ impl Command for FindSlots {
             None => None,
         };
         let mut read = self.db.read().await?;
-        let conn = read.conn();
-
-        let all: Vec<(String, Service)> = load_all(conn, "appointments_service", "", None).await?;
-        let site = settings(conn).await?;
+        let all: Vec<(String, Service)> = pick(&mut read.records(), |_, _| true).await?;
+        let site = stored_settings(&mut read.records()).await?;
         let services: Vec<ServiceCard> = all
             .into_iter()
             .filter_map(|(id, s)| {
@@ -821,7 +782,7 @@ impl Command for FindSlots {
             // Empty: the page asks in its own words.
             provider_question: match site.provider_question() {
                 q if q == PROVIDER_QUESTION
-                    && base_lang_in(conn).await.is_ok_and(|l| l == Lang::Pt) =>
+                    && base_lang_in(read.conn()).await.is_ok_and(|l| l == Lang::Pt) =>
                 {
                     String::new()
                 }
@@ -836,7 +797,8 @@ impl Command for FindSlots {
         let Some(service_id) = input.service.as_deref() else {
             return Ok(out);
         };
-        let Some(cx) = service_ctx_as(conn, service_id, staff).await? else {
+        let here = zone_in(read.conn()).await?;
+        let Some(cx) = service_ctx_as(&mut read.records(), here, service_id, staff).await? else {
             out.empty_note = true;
             return Ok(out);
         };
@@ -878,20 +840,21 @@ impl Command for FindSlots {
         let chosen = day.map(|d| d.clamp(today, end));
         let shown_from = after(first).unwrap_or(end);
         let shown_to = after((first + page_len - 1).min(horizon)).unwrap_or(end);
-        let mut read = Calendars::load(conn, &cx, &cx.asked(which)).await?;
-        read.read_taken(
-            conn,
-            now,
-            chosen.map_or(shown_from, |d| d.min(shown_from)),
-            chosen.map_or(shown_to, |d| d.max(shown_to)),
-        )
-        .await?;
+        let mut calendars = Calendars::load(&mut read.records(), &cx, &cx.asked(which)).await?;
+        calendars
+            .read_taken(
+                read.conn(),
+                now,
+                chosen.map_or(shown_from, |d| d.min(shown_from)),
+                chosen.map_or(shown_to, |d| d.max(shown_to)),
+            )
+            .await?;
         let mut any_free = false;
         for i in first..(first + page_len).min(horizon + 1) {
             let Some(d) = today.checked_add_days(Days::new(i.into())) else {
                 break;
             };
-            let starts = read.starts_on(&cx, which, now, d, false);
+            let starts = calendars.starts_on(&cx, which, now, d, false);
             let free = !starts.is_empty();
             any_free |= free;
             out.days.push(DayCard {
@@ -907,7 +870,13 @@ impl Command for FindSlots {
         // The rest of the horizon is read once, and only when it is needed.
         if !any_free {
             let last = after(horizon.min(MAX_SCAN_DAYS)).unwrap_or(end);
-            read.read_taken(conn, now, today, chosen.map_or(last, |d| d.max(last)))
+            calendars
+                .read_taken(
+                    read.conn(),
+                    now,
+                    today,
+                    chosen.map_or(last, |d| d.max(last)),
+                )
                 .await?;
         }
         while !any_free {
@@ -915,14 +884,14 @@ impl Command for FindSlots {
             let Some(d) = today.checked_add_days(Days::new(i.into())) else {
                 break;
             };
-            any_free = !read.starts_on(&cx, which, now, d, false).is_empty();
+            any_free = !calendars.starts_on(&cx, which, now, d, false).is_empty();
         }
         out.empty_note = !any_free;
         out.page = page;
         out.more_before = page > 0;
         out.more_after = page < last_page && first + page_len <= horizon;
         if let Some(d) = day {
-            out.slots = read
+            out.slots = calendars
                 .starts_on(&cx, which, now, d, false)
                 .into_iter()
                 .map(|(t, _)| SlotCard {

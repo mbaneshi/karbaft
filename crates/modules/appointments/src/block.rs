@@ -4,7 +4,6 @@
 //! price of its own: with no service to show, a visitor sees nothing (heading
 //! included); the preview and the page editor's draft render say why.
 
-use crate::browse::load_all;
 use crate::model::Service;
 use karb_core::sdk::{
     BlockData, BlockDef, BlockRead, Lang, Layout, ModuleBlock, ModuleBuilder, PageError,
@@ -120,12 +119,9 @@ fn services<'a>(read: &'a mut Read, q: &'a SourceQuery) -> PageFuture<'a> {
             // A query carries no language for a base-language page.
             None => base_lang_in(conn).await.map_err(PageError::Failed)?,
         };
-        let all = load_all::<Service>(conn, "appointments_service", "", None)
-            .await
-            .map_err(failed)?;
+        let all = crate::sql::services::services(read).await.map_err(failed)?;
         let items = all
             .into_iter()
-            .map(|(_, s)| s)
             .filter(|s| s.active)
             .take(q.limit as usize)
             .map(|s| card(s, lang))

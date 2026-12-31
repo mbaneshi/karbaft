@@ -151,7 +151,7 @@ pub(crate) struct Choice {
 /// The providers among `check.providers` whose calendars (and the units
 /// the service needs) are free for `start`, in input order.
 pub(crate) async fn free_choices(
-    conn: &mut SqliteConnection,
+    tx: &mut Tx,
     check: &SlotCheck,
     start: DateTime<Utc>,
     now: DateTime<Utc>,
@@ -160,7 +160,7 @@ pub(crate) async fn free_choices(
     let units = if cx.requirements.is_empty() {
         None
     } else {
-        Some(load_units(conn, cx, now, check.day).await?)
+        Some(load_units(tx, cx, now, check.day).await?)
     };
     let mut out = Vec::new();
     for pid in &check.providers {
@@ -189,7 +189,7 @@ pub(crate) async fn free_choices(
         }
         let mut cals = vec![pid.clone()];
         cals.extend(picked.iter().cloned());
-        if !is_free(conn, &cals, &grid, now).await.map_err(other)? {
+        if !is_free(tx.conn(), &cals, &grid, now).await.map_err(other)? {
             continue;
         }
         out.push(Choice {
@@ -349,16 +349,9 @@ impl Command for Hold {
         }
 
         // 1. The token against the current setup and switches.
-        let check = check_slot(
-            tx.conn(),
-            &service_id,
-            provider.as_deref(),
-            start,
-            now,
-            false,
-        )
-        .await?
-        .ok_or_else(slot_invalid)?;
+        let check = check_slot(&mut tx, &service_id, provider.as_deref(), start, now, false)
+            .await?
+            .ok_or_else(slot_invalid)?;
         let answers = clean_answers(&check.cx.service.questions, &input.answers)?;
         let service_eff = resolve(
             &check.cx.site,
@@ -393,7 +386,7 @@ impl Command for Hold {
 
         // 5–6. Who is free now; "any" picks by the assignment switch.
         let local_date = check.day.format("%Y-%m-%d").to_string();
-        let mut free = free_choices(tx.conn(), &check, start, now).await?;
+        let mut free = free_choices(&mut tx, &check, start, now).await?;
         if free.is_empty() {
             return Err(slot_taken());
         }

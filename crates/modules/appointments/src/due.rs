@@ -20,7 +20,7 @@ use crate::switches::Effective;
 use chrono::{DateTime, Duration, NaiveDate, Timelike, Utc};
 use karb_core::sdk::{
     Autonomy, Column, Command, CommandError, Ctx, Db, Find, Lang, SideTable, Tx, Value, anyhow,
-    async_trait, base_lang_in,
+    async_trait, base_lang_in, zone_in,
 };
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -421,12 +421,13 @@ async fn low_slots(tx: &mut Tx, ctx: &Ctx, now: DateTime<Utc>) -> Result<u32, Co
     if tx.row(&alerts(), &key).await?.is_some() {
         return Ok(0);
     }
-    let Some(cx) = service_ctx_as(tx.conn(), &service, false).await? else {
+    let here = zone_in(tx.conn()).await?;
+    let Some(cx) = service_ctx_as(&mut tx.records(), here, &service, false).await? else {
         return Ok(0);
     };
     let days = site.low_slots_days.unwrap_or(LOW_DAYS).clamp(1, 30);
     let mut free: u32 = 0;
-    let mut read = Calendars::load(tx.conn(), &cx, &cx.asked(None)).await?;
+    let mut read = Calendars::load(&mut tx.records(), &cx, &cx.asked(None)).await?;
     let last = today + Duration::days(i64::from(days) - 1);
     read.read_taken(tx.conn(), now, today, last).await?;
     for n in 0..i64::from(days) {
