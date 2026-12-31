@@ -251,3 +251,24 @@ does not cover them there. Pictures: `docs/operations/pictures-phone-proposal/`.
 open over the page. Chromium only.
 
 **Steward worker 3, 07:17 UTC: space is there (45 GB free; old test binaries of the queue's build cache removed) and the queue loop runs.**
+
+## Batch 3 by use: assistant, MCP, keys, control room, settings, views, words (ddcfa82cf against dev 8072a7405, #1572)
+
+**Holds in what was run: no difference in behaviour.** The head 5d26c9c44 differs from ddcfa82cf only in
+`brand_only.rs` and two release notes, so this stands for it too.
+
+- Two programs by `scripts/by-use`, sha256 begins: old ad09ae2469847a15, new 0ff619dafed2b5ca. All features but cad.
+  Made-up data, a stand-in model, recording stand-ins for the fleet hosts; no real address.
+- Commands, schema, views, modules, the assistant's tools: identical. 665 calls with inputs made from every command's
+  schema (290 answered 200 on each), then every read, public page and table row: differences only in random ids and
+  codes, the version, latency, and background jobs seen at different moments.
+- Chat (4 turns, proposals), 7 model requests identical; keys made, listed, revoked (401 after); MCP list, a proposed
+  write and refusals identical.
+- Control room: both send the same signed `GET /v1/status`, three each; fleet answers identical. A site's
+  provisioning was not reached (no zone, no SMS).
+- Settings: each group read, written back and changed, theme history: identical.
+- Dashboard, 153 pages in fa, en, pt, main content: differ in the build number, the visit clock, and one explanatory
+  sentence gone from /sales/numbers (the batch removes it). The side menu and page guides differ as the grey look does.
+- In both programs, so not this batch: /crm throws `Invalid time value` on my made-up records, and `work_task.create`
+  answered 500 to one made-up input.
+
