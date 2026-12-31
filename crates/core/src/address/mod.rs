@@ -1,19 +1,26 @@
+use crate::asked::Asked;
 use crate::command::{CommandError, Commands};
 use crate::ctx::Ctx;
+use crate::inbox_item::Waits;
 use crate::limits::{Limits, Refused, Used, opaque};
-use crate::module_db::{Hand, Read};
+use crate::module_db::{Db, Hand, Read, Tx};
 use crate::public_page::PublicPage;
+use anyhow::anyhow;
 use async_trait::async_trait;
+use chrono::{DateTime, Utc};
 use serde_json::{Map, Value};
 use sqlx::SqlitePool;
+use std::any::Any;
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
 mod answer;
+mod key;
 mod page;
 mod takes;
 mod who;
 pub use answer::{Answer, Refuse, page_status, text_type};
+pub use key::KeyHolder;
 pub use takes::{Method, Takes};
 pub use who::Who;
 
@@ -36,6 +43,16 @@ pub trait Address: Send + Sync + 'static {
     /// The commands that may write although this is a GET.
     fn writes_on_get(&self) -> &'static [&'static str] {
         &[]
+    }
+    /// For [`Who::Key`]: whose key `token` is. `None` for any key that does
+    /// not work, whatever the reason.
+    async fn key(
+        &self,
+        _db: &Db,
+        _now: DateTime<Utc>,
+        _token: &str,
+    ) -> Result<Option<KeyHolder>, CommandError> {
+        Ok(None)
     }
     /// May send the caller to another site.
     fn leaves_site(&self) -> bool {
@@ -74,6 +91,8 @@ pub struct Declared {
     address: Arc<dyn Address>,
     /// Its module's record types, for [`Request::read`].
     pub(crate) own: Hand,
+    /// Its module's data, for [`Declared::key`].
+    pub(crate) db: Option<Db>,
     limits: Arc<Limits>,
 }
 
@@ -90,6 +109,7 @@ impl Declared {
             writes_on_get: address.writes_on_get(),
             address,
             own: Hand::default(),
+            db: None,
             limits: Arc::default(),
         }
     }
@@ -102,6 +122,19 @@ impl Declared {
 
     pub fn limits(&self) -> &Arc<Limits> {
         &self.limits
+    }
+
+    /// Whose key `token` is, as the module says it at `now`.
+    pub async fn key(
+        &self,
+        now: DateTime<Utc>,
+        token: &str,
+    ) -> Result<Option<KeyHolder>, CommandError> {
+        let db = self
+            .db
+            .as_ref()
+            .ok_or_else(|| anyhow!("no module's data here"))?;
+        self.address.key(db, now, token).await
     }
 
     pub fn fill(&self, sent: &mut Map<String, Value>, path: &str, key: &str) {
@@ -132,7 +165,7 @@ impl Declared {
         // Nobody signed in at a `MaybeMember` address runs nothing, as for
         // anyone.
         let nobody = matches!(self.who, Who::MaybeMember(_)) && ctx.actor.customer().is_none();
-        let runs = self.who != Who::Anyone && !nobody;
+        let runs = !matches!(self.who, Who::Anyone | Who::Key) && !nobody;
         Request {
             params: BTreeMap::new(),
             query: BTreeMap::new(),
@@ -142,13 +175,20 @@ impl Declared {
             ctx,
             commands,
             writes: runs.then_some(self.writes_on_get),
+            notes: (self.db.clone()).filter(|_| self.who == Who::Key && self.method != Method::Get),
+            house: None,
+            holder: None,
+            version: "",
             method: self.method,
             takes: self.takes,
             body: Vec::new(),
+            broken: false,
+            headers: Vec::new(),
             reads,
             own: self.own.clone(),
             limits: self.limits.clone(),
             caller: String::new(),
+            inbox: None,
         }
     }
 }
@@ -170,13 +210,23 @@ pub struct Request {
     commands: Arc<Commands>,
     /// `None` runs no command.
     writes: Option<&'static [&'static str]>,
+    /// What [`Request::write`] writes with.
+    notes: Option<Db>,
     method: Method,
     takes: Takes,
     body: Vec<u8>,
+    broken: bool,
+    headers: Vec<(String, String)>,
     reads: SqlitePool,
     own: Hand,
     limits: Arc<Limits>,
     caller: String,
+    inbox: Option<Arc<dyn Waits>>,
+    /// What [`Request::agent`] works with; kept without its type, so that
+    /// addresses do not reach back to the door built on them.
+    house: Option<Arc<dyn Any + Send + Sync>>,
+    holder: Option<KeyHolder>,
+    version: &'static str,
     /// This site's forms note nothing (a public sample). Not filled for a
     /// public page: its view writes nothing and its send is closed on its
     /// own path.
@@ -188,6 +238,11 @@ impl Request {
     /// a module never stores it.
     pub fn caller(&self) -> &str {
         &self.caller
+    }
+
+    /// The server hands over the inbox, for [`Read::inbox`].
+    pub fn holds_inbox(&mut self, inbox: Arc<dyn Waits>) {
+        self.inbox = Some(inbox);
     }
 
     /// The server says where the call came from; only a hash of it is kept.
@@ -204,6 +259,27 @@ impl Request {
             Refused::Unknown(name) => Refuse::Failed(format!("no limit is declared as {name}")),
             Refused::NoKey(name) => Refuse::Failed(format!("the limit {name} got an empty key")),
         })
+    }
+
+    /// The server hands over what the site is, and whose key this is.
+    pub fn served(
+        &mut self,
+        version: &'static str,
+        house: Arc<dyn Any + Send + Sync>,
+        holder: Option<KeyHolder>,
+    ) {
+        (self.version, self.house, self.holder) = (version, Some(house), holder);
+    }
+
+    pub(crate) fn parts(&self) -> Parts<'_> {
+        (self.house.as_deref(), &self.ctx, self.holder.as_ref())
+    }
+
+    /// The host's facts.
+    pub fn site(&self) -> Host {
+        Host {
+            version: self.version,
+        }
     }
 
     pub fn param(&self, name: &str) -> &str {
@@ -237,8 +313,19 @@ impl Request {
     pub async fn read(&self) -> Result<Read, CommandError> {
         let mut read = Read::begin(&self.reads).await?;
         read.hand.clone_from(&self.own);
+        read.inbox.clone_from(&self.inbox);
         read.sees = crate::module_db::sees(&self.ctx);
         Ok(read)
+    }
+
+    /// A write of an address for a key that is not a GET: the module's own
+    /// unlogged tables, and nothing else is kept. Recorded as `operation`.
+    pub async fn write(&self, operation: &str) -> Result<Tx, CommandError> {
+        let Some(db) = &self.notes else {
+            let reason = format!("{operation}: this address writes by commands");
+            return Err(CommandError::Forbidden { reason });
+        };
+        db.write(operation).await
     }
 
     /// Runs a command as the caller. A GET writes nothing: only a command that
@@ -255,6 +342,25 @@ impl Request {
         }
         self.commands.run(&self.ctx, name, input).await
     }
+}
+
+impl Asked for Request {
+    fn asked(&self) -> &Ctx {
+        &self.ctx
+    }
+}
+
+/// The house, who acts, and whose key it is.
+pub(crate) type Parts<'a> = (
+    Option<&'a (dyn Any + Send + Sync)>,
+    &'a Ctx,
+    Option<&'a KeyHolder>,
+);
+
+/// What an address is told of the program that serves it.
+pub struct Host {
+    /// The build's version.
+    pub version: &'static str,
 }
 
 /// Agents that only fetch a link to preview it; not `curl`, a person's test.

@@ -37,7 +37,7 @@ use axum::{
     response::{Html, IntoResponse, Response},
     routing::{get, post},
 };
-use chrono::{DateTime, Datelike, Duration};
+use chrono::{DateTime, Duration};
 use karb_core::{
     auth::Actor,
     capability::{CapabilityError, SmsSender},
@@ -47,6 +47,7 @@ use karb_core::{
     text::Lang,
 };
 use karb_files::{BlobError, Scope, Storage, StorageError};
+use karb_words::fa;
 use minijinja::context;
 use serde::Deserialize;
 
@@ -296,7 +297,7 @@ impl Msg {
 /// Latin digits on the others (as the rest of the public site does).
 fn number(lang: Lang, n: i64) -> String {
     match lang {
-        Lang::Fa => fa_digits(&n.to_string()),
+        Lang::Fa => fa::digits(&n.to_string()),
         Lang::Ar | Lang::En | Lang::Pt => n.to_string(),
     }
 }
@@ -437,19 +438,13 @@ pub(crate) fn query_encode(s: &str) -> String {
         .collect()
 }
 
-fn fa_digits(s: &str) -> String {
-    s.chars()
-        .map(|c| match c.to_digit(10) {
-            Some(d) => char::from_u32('۰' as u32 + d).unwrap_or(c),
-            None => c,
-        })
-        .collect()
-}
-
 /// A stored UTC timestamp as a day in the site's zone: the Persian Jalali
 /// day on a Persian site (`۱۷ آذر ۱۴۰۵`), the plain day on the others
 /// (`2026-12-08`, as the blog and booking pages show it).
 fn day(state: &AppState, lang: Lang, stored: &str) -> String {
+    if lang == Lang::Fa {
+        return fa::jalali_day(stored, state.config.tz());
+    }
     let Ok(at) = DateTime::parse_from_rfc3339(stored) else {
         return String::new();
     };
@@ -457,14 +452,7 @@ fn day(state: &AppState, lang: Lang, stored: &str) -> String {
     if lang == Lang::Pt {
         return crate::dates::full(local.date_naive());
     }
-    if lang != Lang::Fa {
-        return local.format("%Y-%m-%d").to_string();
-    }
-    let (y, m, d) = karb_core::jalali::to_jalali(local.year(), local.month(), local.day());
-    fa_digits(&format!(
-        "{d} {} {y}",
-        karb_core::jalali::MONTHS[(m - 1) as usize]
-    ))
+    local.format("%Y-%m-%d").to_string()
 }
 
 // ------------------------------------------------------------- handlers
@@ -884,11 +872,6 @@ async fn me(State(state): State<AppState>, who: Result<Subject, Problem>) -> Res
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn fa_digits_map() {
-        assert_eq!(fa_digits("12 x"), "۱۲ x");
-    }
 
     #[test]
     fn next_stays_on_the_site() {

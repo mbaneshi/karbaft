@@ -12,7 +12,6 @@
 
 use crate::live::Live;
 use async_trait::async_trait;
-use chrono::{DateTime, Datelike};
 use karb_core::sdk::{Address, Answer, Refuse, Who};
 use karb_core::{
     address::{Method, Takes},
@@ -24,6 +23,7 @@ use karb_core::{
     payment::Payments,
     plans::{self, Plan, Purchase, PurchaseStatus, Quotas, quota},
 };
+use karb_words::fa::{self, jalali_day};
 use serde_json::{Value, json};
 use std::sync::{Arc, OnceLock};
 
@@ -43,73 +43,19 @@ pub struct Host {
 
 // ------------------------------------------------------------- formatting
 
-const FA_DIGITS: [char; 10] = ['۰', '۱', '۲', '۳', '۴', '۵', '۶', '۷', '۸', '۹'];
-
-/// Latin digits to Persian ones; everything else unchanged.
-pub fn fa_digits(s: &str) -> String {
-    s.chars()
-        .map(|c| match c.to_digit(10) {
-            Some(d) if c.is_ascii_digit() => FA_DIGITS[d as usize],
-            _ => c,
-        })
-        .collect()
-}
-
-/// `1500000` → `۱٬۵۰۰٬۰۰۰`.
-pub fn fa_number(n: i64) -> String {
-    let digits = n.unsigned_abs().to_string();
-    let mut out = String::new();
-    for (i, c) in digits.chars().enumerate() {
-        if i > 0 && (digits.len() - i).is_multiple_of(3) {
-            out.push('٬');
-        }
-        out.push(c);
-    }
-    let sign = if n < 0 { "-" } else { "" };
-    fa_digits(&format!("{sign}{out}"))
-}
-
 /// Rials shown as toman: `1500000` → `۱۵۰٬۰۰۰ تومان`.
 pub fn toman(rial: i64) -> String {
     karb_core::money::toman(rial)
-}
-
-/// A stored UTC time as a Jalali day in the site's zone: `۱۶ آذر ۱۴۰۵`.
-pub fn jalali_day(at: &str, tz: chrono_tz::Tz) -> String {
-    let Ok(t) = DateTime::parse_from_rfc3339(at) else {
-        return String::new();
-    };
-    let local = t.with_timezone(&tz);
-    let (y, m, d) = karb_core::jalali::to_jalali(local.year(), local.month(), local.day());
-    fa_digits(&format!(
-        "{d} {} {y}",
-        karb_core::jalali::MONTHS[(m - 1) as usize]
-    ))
-}
-
-fn bytes_label(n: i64) -> String {
-    const UNITS: [(i64, &str); 4] = [
-        (1_000_000_000_000, "ترابایت"),
-        (1_000_000_000, "گیگابایت"),
-        (1_000_000, "مگابایت"),
-        (1_000, "کیلوبایت"),
-    ];
-    for (size, unit) in UNITS {
-        if n >= size && n % size == 0 {
-            return format!("{} {unit}", fa_number(n / size));
-        }
-    }
-    format!("{} بایت", fa_number(n))
 }
 
 /// One line per quota, in Persian; unknown keys show their name.
 pub fn quota_lines(q: &Quotas) -> Vec<String> {
     q.0.iter()
         .map(|(k, v)| match k.as_str() {
-            quota::STORAGE_BYTES => format!("فضای ذخیره: {}", bytes_label(*v)),
-            quota::MAX_FILE_BYTES => format!("بزرگ‌ترین فایل: {}", bytes_label(*v)),
-            quota::SHARE_LINKS => format!("پیوند اشتراک هم‌زمان: {}", fa_number(*v)),
-            other => format!("{other}: {}", fa_number(*v)),
+            quota::STORAGE_BYTES => format!("فضای ذخیره: {}", fa::bytes(*v)),
+            quota::MAX_FILE_BYTES => format!("بزرگ‌ترین فایل: {}", fa::bytes(*v)),
+            quota::SHARE_LINKS => format!("پیوند اشتراک هم‌زمان: {}", fa::number(*v)),
+            other => format!("{other}: {}", fa::number(*v)),
         })
         .collect()
 }
@@ -120,7 +66,7 @@ fn plan_ctx(p: &Plan) -> Value {
         "name": p.name,
         "description": p.description,
         "price": toman(p.price_rial),
-        "duration": format!("{} روز", fa_number(p.duration_days)),
+        "duration": format!("{} روز", fa::number(p.duration_days)),
         "quotas": quota_lines(&p.quotas),
     })
 }
@@ -143,6 +89,15 @@ fn status_label(s: PurchaseStatus) -> &'static str {
     }
 }
 
+/// Whether the callback's `pay=<said>` is still true of a purchase.
+fn fits(said: &str, status: PurchaseStatus) -> bool {
+    use PurchaseStatus::{Expired, Failed, Paid, Pending};
+    matches!(
+        (said, status),
+        ("ok", Paid) | ("pending", Pending) | ("failed", Failed | Expired) | ("mismatch", Failed)
+    )
+}
+
 /// What the gateway callback's `pay=<status>` tells the payer.
 fn pay_message(s: &str) -> Option<&'static str> {
     Some(match s {
@@ -158,14 +113,14 @@ fn receipt_ctx(p: &Purchase, tz: chrono_tz::Tz) -> Value {
     let day = |t: &Option<String>| t.as_deref().map(|t| jalali_day(t, tz));
     json!({
         "id": p.id,
-        "receipt_no": p.receipt_no.map(fa_number),
+        "receipt_no": p.receipt_no.map(fa::number),
         "plan_name": p.plan_name,
         "amount": toman(p.amount_rial),
         "status": p.status,
         "status_label": status_label(p.status),
         "at": jalali_day(&p.at, tz),
         "paid_at": day(&p.paid_at),
-        "ref_number": p.ref_number.as_deref().map(fa_digits),
+        "ref_number": p.ref_number.as_deref().map(fa::digits),
         "starts_at": day(&p.starts_at),
         "expires_at": day(&p.expires_at),
         "refund": p.refund_rial.map(toman),
@@ -348,12 +303,15 @@ impl Address for Receipt {
                 "این رسید وجود ندارد یا برای حساب شما نیست.",
             ));
         };
+        // The address is old news: each sentence is said only of a purchase
+        // it still fits.
         let pay = req.query.get("pay").map(String::as_str);
+        let said = pay.filter(|s| fits(s, p.status));
         let (terms, refund) = host.policy_links().await;
         let data = json!({
             "receipt": receipt_ctx(&p, host.tz),
-            "message": pay.and_then(pay_message),
-            "ok": pay == Some("ok"),
+            "message": said.and_then(pay_message),
+            "ok": said == Some("ok"),
             "terms": terms,
             "refund": refund,
         });
@@ -503,11 +461,11 @@ mod tests {
 
     #[test]
     fn numbers_and_money() {
-        assert_eq!(fa_number(1_500_000), "۱٬۵۰۰٬۰۰۰");
-        assert_eq!(fa_number(12), "۱۲");
+        assert_eq!(fa::number(1_500_000), "۱٬۵۰۰٬۰۰۰");
+        assert_eq!(fa::number(12), "۱۲");
         assert_eq!(toman(1_500_000), "۱۵۰٬۰۰۰ تومان");
-        assert_eq!(bytes_label(10_000_000_000), "۱۰ گیگابایت");
-        assert_eq!(bytes_label(1_500), "۱٬۵۰۰ بایت");
+        assert_eq!(fa::bytes(10_000_000_000), "۱۰ گیگابایت");
+        assert_eq!(fa::bytes(1_500), "۱٬۵۰۰ بایت");
     }
 
     #[test]

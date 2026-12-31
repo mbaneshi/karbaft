@@ -80,6 +80,13 @@ pub enum Refuse {
         template: &'static str,
         data: Value,
     },
+    /// The module's own refusal of an API call: a problem with this status,
+    /// code and text.
+    Said {
+        status: u16,
+        code: &'static str,
+        text: String,
+    },
 }
 
 impl From<CommandError> for Refuse {

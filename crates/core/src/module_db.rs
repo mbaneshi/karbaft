@@ -14,6 +14,7 @@
 //! A command gets its `Db` once, at boot, through
 //! `ModuleBuilder::command_with(|db| MyCommand { db })`.
 
+use crate::asked::Asked;
 use crate::auth::ActorKind;
 use crate::capability::Capabilities;
 use crate::clock::{Clock, is_db_time, to_db};
@@ -23,6 +24,7 @@ use crate::customer::Customer;
 use crate::entity::commands::keep_owner;
 use crate::entity::{EntityDef, EntityStore, ListOrder, create_in, delete_in, update_in};
 use crate::eventlog::{self, NewEvent};
+use crate::inbox_item::{InboxView, Waits};
 use crate::record_hook::RecordHook;
 use crate::record_type::{Commanded, Sees};
 use crate::records::{Find, Records};
@@ -59,6 +61,8 @@ pub(crate) fn sees(ctx: &Ctx) -> Sees {
 #[derive(Clone)]
 pub struct Db {
     inner: Arc<Inner>,
+    /// Every change of a write must be in the module's unlogged tables.
+    quiet: bool,
     sees: Sees,
 }
 
@@ -72,6 +76,7 @@ impl Db {
         reads: Arc<dyn Answers>,
     ) -> Db {
         Db {
+            quiet: false,
             sees: Sees::default(),
             inner: Arc::new(Inner {
                 pool,
@@ -95,6 +100,7 @@ impl Db {
         let sees = sees(ctx);
         Db {
             inner: self.inner.clone(),
+            quiet: self.quiet,
             sees,
         }
     }
@@ -140,6 +146,13 @@ impl Db {
         Ok(read)
     }
 
+    /// This handle as an address for a key holds it: it writes the module's
+    /// unlogged tables and nothing else, whatever event it logs.
+    pub(crate) fn quiet_only(mut self) -> Db {
+        self.quiet = true;
+        self
+    }
+
     /// A write transaction for the command `command` (recorded on every
     /// event it logs). Holds the database write lock until commit or drop
     /// (drop = rollback), so keep it short and never await a provider in it.
@@ -153,6 +166,7 @@ impl Db {
             baseline,
             events: 0,
             unlogged: 0,
+            conned: false,
             emitted: Vec::new(),
         })
     }
@@ -250,6 +264,7 @@ pub struct Read {
     tx: Transaction<'static, Sqlite>,
     pub(crate) sees: Sees,
     pub(crate) hand: Hand,
+    pub(crate) inbox: Option<Arc<dyn Waits>>,
 }
 
 impl Read {
@@ -261,7 +276,16 @@ impl Read {
             tx,
             sees: Sees::default(),
             hand: Hand::default(),
+            inbox: None,
         })
+    }
+
+    /// Everything that waits for who asks (`Inbox::waiting`); only a read an
+    /// address began holds the inbox.
+    pub async fn inbox(&mut self, asker: &impl Asked) -> Result<InboxView, CommandError> {
+        let inbox = self.inbox.clone();
+        let inbox = inbox.ok_or_else(|| anyhow!("this read holds no inbox"))?;
+        Ok(inbox.answer(asker.asked()).await)
     }
 
     /// The module's own records; none on a read begun from a pool.
@@ -378,6 +402,8 @@ pub struct Tx {
     events: usize,
     /// Rows changed by side calls on tables declared unlogged.
     unlogged: i64,
+    /// The connection was taken: what it did is not all counted.
+    conned: bool,
     emitted: Vec<(Arc<EntityDef>, String, &'static str)>,
 }
 
@@ -386,6 +412,7 @@ impl Tx {
     /// Every change made through it must be covered by an [`Tx::audit`] or
     /// an entity write in this transaction, or [`Tx::commit`] refuses.
     pub fn conn(&mut self) -> &mut SqliteConnection {
+        self.conned = true;
         &mut self.tx
     }
 
@@ -625,7 +652,16 @@ impl Tx {
     /// side table declared unlogged.
     pub async fn commit(mut self) -> Result<(), CommandError> {
         let now = total_changes(&mut self.tx).await?;
-        if now - self.baseline > self.unlogged && self.events == 0 {
+        let changed = now - self.baseline;
+        // A table made or dropped is no counted change, so a quiet write
+        // takes no connection either.
+        if self.db.quiet && (self.conned || changed != self.unlogged) {
+            return Err(CommandError::Other(anyhow!(
+                "{}: an address for a key writes only unlogged tables",
+                self.command
+            )));
+        }
+        if changed > self.unlogged && self.events == 0 {
             return Err(CommandError::Other(anyhow!(
                 "{}: the transaction changed rows but logged no event; call Tx::audit (K1)",
                 self.command

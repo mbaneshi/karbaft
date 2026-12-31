@@ -2,7 +2,7 @@
   "type": "data-table",
   "label": "جدول داده",
   "hint": "",
-  "description": "Rows of one table with sorting, typed filters, column choice, masked cells and keyset paging.",
+  "description": "Rows of one table with sorting, typed filters, column choice, masked cells and keyset paging. It holds view-action buttons only.",
   "group": "data",
   "schema": {
     "type": "object",
@@ -10,7 +10,14 @@
       "label",
       "pageSize",
       "selectable",
-      "tools"
+      "tools",
+      "columns",
+      "emptyTitle",
+      "emptyText",
+      "emptyIcon",
+      "offText",
+      "search",
+      "filter"
     ],
     "required": [
       "label"
@@ -37,6 +44,81 @@
         "type": "boolean",
         "x-label": "ابزار پالایش و ستون",
         "default": true
+      },
+      "columns": {
+        "type": "array",
+        "x-label": "ستون‌ها، به همین ترتیب",
+        "x-description": "For a screen document that binds entities.list with bind.where.type: the record fields to show, in this order; updated_at is the last change. Each is a field of the record type, by name or as {field, label}; a label is a text: key, and without one the field's own label heads the column. Each value is written by its field's schema. A name that is no field is an error. A phone, a long text, a list or a nested value starts closed unless named; other fields not named start closed too, and the column menu, when tools is on, shows them.",
+        "items": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "object",
+              "required": [
+                "field",
+                "label"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "field": {
+                  "type": "string",
+                  "x-label": "نام خانه"
+                },
+                "label": {
+                  "type": "string",
+                  "pattern": "^text:[A-Za-z0-9_.]+$",
+                  "x-label": "عنوان ستون"
+                }
+              }
+            }
+          ]
+        }
+      },
+      "emptyTitle": {
+        "type": "string",
+        "x-label": "عنوان فهرست خالی",
+        "x-description": "Heading shown when there are no rows."
+      },
+      "emptyText": {
+        "type": "string",
+        "x-label": "متن فهرست خالی",
+        "x-description": "Sentence under that heading; left out for someone who may not write."
+      },
+      "emptyIcon": {
+        "type": "string",
+        "x-label": "نشانهٔ فهرست خالی",
+        "enum": [
+          "table",
+          "folder",
+          "map-pin",
+          "envelope"
+        ],
+        "default": "table",
+        "x-labels": [
+          "جدول",
+          "پوشه",
+          "نشانی",
+          "نامه"
+        ],
+        "x-description": "The sign over the empty words."
+      },
+      "offText": {
+        "type": "string",
+        "x-label": "متن وقتی این بخش خاموش است",
+        "x-description": "Shown in place of the table when the record type's module is switched off."
+      },
+      "search": {
+        "type": "boolean",
+        "x-label": "خانهٔ جست‌وجو",
+        "default": false,
+        "x-description": "For a screen document: a search field over the table, sent as the read's q. entities.list searches the record's title only, daftar.browse all visible text. Not together with bind.where.q, and not on a read without q."
+      },
+      "filter": {
+        "type": "string",
+        "x-label": "پالایش با یک خانه",
+        "x-description": "For a screen document that binds entities.list: the name of one record field with a list of choices, or a yes/no with its two words. A choice box over the table, all first; the choice stays in the address. Any other field is an error."
       }
     }
   },
@@ -60,7 +142,7 @@
       "description": ""
     }
   ],
-  "accepts": "nothing",
+  "accepts": "actions",
   "reads": "records",
   "fixtures": [
     {

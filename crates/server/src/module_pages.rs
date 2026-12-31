@@ -287,7 +287,10 @@ async fn load(state: &AppState, at: &Declared, input: Asked) -> Result<Loaded, P
             (StatusCode::TOO_MANY_REQUESTS, template, data, None)
         }
         // A page's view has no caller to count yet, so no limit can be full here.
-        Err(Refuse::Full(_)) => return fault("a full page".to_owned()),
+        Err(Refuse::Full(_)) => return Err(PageError::Failed(anyhow::anyhow!("a full page"))),
+        Err(Refuse::Said { code, .. }) => {
+            return Err(PageError::Failed(anyhow::anyhow!("a page said {code}")));
+        }
     };
     Ok(Loaded::Draw {
         status,

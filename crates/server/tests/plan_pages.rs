@@ -35,7 +35,7 @@ GET /plans true: 200 no-store سایت من|pro,حرفه‌ای,برای تیم�
 POST /plans/pro/buy false: 401 no-store سایت من|plans.sign_in|ابتدا وارد شوید|برای خرید طرح ابتدا وارد حساب خود شوید.|False|False
 POST /plans/none/buy true: 404 no-store سایت من|plans.not_found|این طرح در دسترس نیست|این طرح دیگر فروخته نمی‌شود یا وجود ندارد.|False|False
 POST /plans/pro/buy true: 503 no-store سایت من|payment.unavailable|درگاه پرداخت در دسترس نیست|اکنون امکان پرداخت نیست؛ مبلغی کسر نشده است. کمی بعد دوباره امتحان کنید.|False|False
-GET /plans/receipt/buy1?pay=ok true: 200 no-store سایت من|buy1|۷|حرفه‌ای|۱۵۰٬۰۰۰ تومان|refunded|بازپرداخت‌شده|۱۶ آذر ۱۴۰۵|۱۶ آذر ۱۴۰۵|۱۲۰۰۷|None|None|۵۰٬۰۰۰ تومان|۱۶ آذر ۱۴۰۵|فضای ذخیره: ۱۰ گیگابایت|پرداخت تأیید شد و خرید شما ثبت و فعال شد.|True|&#x2f;terms|None|False|False
+GET /plans/receipt/buy1?pay=ok true: 200 no-store سایت من|buy1|۷|حرفه‌ای|۱۵۰٬۰۰۰ تومان|refunded|بازپرداخت‌شده|۱۶ آذر ۱۴۰۵|۱۶ آذر ۱۴۰۵|۱۲۰۰۷|None|None|۵۰٬۰۰۰ تومان|۱۶ آذر ۱۴۰۵|فضای ذخیره: ۱۰ گیگابایت|None|False|&#x2f;terms|None|False|False
 GET /plans/receipt/buy1 false: 404 no-store سایت من|plans.receipt_not_found|رسید پیدا نشد|این رسید وجود ندارد یا برای حساب شما نیست.|False|False
 GET /plans/receipt/none true: 404 no-store سایت من|plans.receipt_not_found|رسید پیدا نشد|این رسید وجود ندارد یا برای حساب شما نیست.|False|False
 full: 429 no-store سایت من|plans.rate_limited|تلاش‌ها زیاد بود|تلاش‌ها زیاد بود؛ چند دقیقه بعد دوباره امتحان کنید.|False|False
