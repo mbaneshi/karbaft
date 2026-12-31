@@ -14,9 +14,24 @@ The full text: `NOW.md` on `supervisor`, top; F's conditions: `docs/answers.md` 
 
 1. Simple reads by `Records`, as before. Another module's table never by SQL. Writes only by the kernel, a goal.
 2. A complex read of the module's OWN tables (join, `OR`, `IN`, a sum, or measured slower with `find`) may stay SQL, in one folder of the module. **Nobody forces a query into `find` any more.**
-3. **Nobody makes that folder yet.** m2 builds the one sample, appt-1, on `claude/appt-1-sql`; the founder sees its page first.
+3. **Nobody makes that folder yet.** A file in it carries a measured number, or names exactly what `Find` can't say, and a reader accepts it (5). It is called only with a `Read`; a pass inside a write reads its candidates first and checks each again in the write (F). m2 builds the one sample, appt-1, on `claude/appt-1-sql`; the founder sees its page first.
 4. What was moved and isn't slower stays. What got slower goes back, or waits for the folder: `closed`, the demo link, the day's count (29 -> 43 ms, in the first piece), the pulse (56 -> 82 ms).
 5. So every moved query comes with its time before and after. No number, no join.
+
+## One line per piece, for the founder's choice after train B
+
+As of 31 December, 03:31 UTC. Queries are raw `sqlx::query` calls, counted on train/b2 (322) by the makers; the joined tree is counted again.
+
+| Piece | What it brings | What is missing |
+|---|---|---|
+| **crm sets 1, 3, 4** `bc2f6d1d3` | finding a business, the referral ask and who gets a notice or a reminder without own SQL; no command slower | its server tests' result, m2's look by use, G |
+| **crm set 2** `cd984e01c` | first contact and the draft inbox, 4 queries | the inbox's time at 1,000 and 5,000 drafts; a look by use; G |
+| **booking set 2** `9ed789b27` | the day view, FASTER: 37 -> 21 ms at 20,000 bookings; 6 queries; with it the small repair of `provider_hours` from the first piece | the repair of the missing field, server tests, G |
+| **the sample** `0b5e9119e` | the form for every complex read, and the guard that holds it | the founder's yes, G on the guard, the 22 parts |
+| **the hourly pass** `a15a71e8a` | reminders and lapsed holds, 4 queries | slower today (49 -> 66 ms at 600 bookings): m2 builds it again as F said, candidates by a Read, each checked again inside the write |
+| **control room, first step** `169d53c43` | ten doors fewer (23 -> 13) | old: made on dev of 28 December, its whole run was stopped; needs today's base and a second session |
+
+The steward joins the first three into one piece when they are whole.
 
 ## Later, with its reason
 
