@@ -976,6 +976,8 @@ pub async fn build_app_with(
         state.clone(),
         crate::maintenance::gate,
     ));
+    // Around all of it: a write is not left half done with its caller.
+    let app = app.layer(axum::middleware::from_fn(crate::to_the_end::run));
     Ok((app, state))
 }
 
