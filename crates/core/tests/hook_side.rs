@@ -35,6 +35,27 @@ fn seen() -> SideTable {
         .unlogged("what a test saw")
 }
 
+/// A column of every kind.
+fn cells() -> SideTable {
+    SideTable::new("rec_cell")
+        .key("id", Column::Id)
+        .optional("id_", Column::Id)
+        .optional("moment", Column::Moment)
+        .optional("day", Column::Day)
+        .optional("number", Column::Number)
+        .optional("flag", Column::Flag)
+        .optional("word", Column::Word(&["a", "b"]))
+        .optional("hash", Column::Hash)
+        .optional(
+            "machine",
+            Column::Machine {
+                max: 100,
+                made_by: "a test",
+            },
+        )
+        .kept_for_ever("a test's")
+}
+
 /// A second type of the module.
 #[derive(Serialize, Deserialize, JsonSchema)]
 struct Place {
@@ -106,6 +127,14 @@ impl Entity for Note {
         id: &str,
         data: &Value,
     ) -> anyhow::Result<()> {
+        if data["text"] == "cells" {
+            let row = |key| (key, vec![("step", json!(1))]);
+            let key = format!("cell:{id}");
+            let asked = [row(key.as_str()), row("taken")];
+            if hook.add_rows(&marks(), &asked).await? < 2 {
+                anyhow::bail!("short");
+            }
+        }
         if data["text"] == "foreign" {
             hook.add_row(&others(), id, &[]).await?;
         }
@@ -172,6 +201,7 @@ impl Module for Rec {
         m.entity::<Place>();
         m.setup(marks());
         m.setup(seen());
+        m.setup(cells());
         let out = self.0.clone();
         m.command_with(move |db| {
             *out.lock().unwrap() = Some(db.clone());
@@ -370,4 +400,101 @@ async fn a_transaction_gets_the_hooks_handle() {
     assert!(tx.add_row(&seen(), &id, &[]).await.unwrap());
     tx.commit().await.unwrap();
     assert_eq!(jobs(&pool).await, ["pending"]);
+}
+
+async fn stored(pool: &SqlitePool, key: &str) -> Vec<String> {
+    let columns = [
+        "id_", "moment", "day", "number", "flag", "word", "hash", "machine",
+    ];
+    let mut out = Vec::new();
+    for c in columns {
+        let sql = format!("SELECT typeof({c}) || ':' || hex({c}) FROM rec_cell WHERE id = ?");
+        let cell = sqlx::query_scalar(sqlx::AssertSqlSafe(sql))
+            .bind(key)
+            .fetch_one(pool)
+            .await
+            .unwrap();
+        out.push(cell);
+    }
+    out
+}
+
+#[tokio::test]
+async fn add_rows_stores_the_bytes_add_row_stores() {
+    let (_dir, db, ctx, pool, ..) = site().await;
+    let text = |machine: &str| vec![("machine", json!(machine))];
+    let columns = [
+        "id_", "moment", "day", "number", "flag", "word", "hash", "machine",
+    ];
+    let rows: Vec<Vec<(&str, Value)>> = vec![
+        vec![
+            ("id_", json!("x\u{200c}ی")),
+            ("moment", json!("2026-12-31T10:00:00.000Z")),
+            ("day", json!("2026-12-31")),
+            ("number", json!(i64::MAX)),
+            ("flag", json!(true)),
+            ("word", json!("b")),
+            ("hash", json!("\"\\'")),
+            ("machine", json!("سلام \"a\" \\ \n\t 🙂")),
+        ],
+        vec![("number", json!(i64::MIN)), ("flag", json!(false))],
+        vec![("number", json!(0))],
+        columns.iter().map(|c| (*c, Value::Null)).collect(),
+        text("[1,{\"a\":null}]"),
+        text("null"),
+        text(""),
+        text("a\0b"),
+    ];
+    let mut tx = db.write("rec.fill").await.unwrap();
+    tx.create(&ctx, "place", json!({"name": "a"}))
+        .await
+        .unwrap();
+    let mut hook = tx.hook(&ctx, "note").unwrap();
+    for (n, values) in rows.iter().enumerate() {
+        // Each row its own columns: a call takes rows of the same ones.
+        let (one, many) = (format!("one{n}"), format!("many{n}"));
+        assert!(hook.add_row(&cells(), &one, values).await.unwrap());
+        let asked = [(many.as_str(), values.clone())];
+        assert_eq!(hook.add_rows(&cells(), &asked).await.unwrap(), 1);
+    }
+    // Several rows in one call, and two of them equal: one short.
+    let three = [
+        ("m0", rows[2].clone()),
+        ("m1", rows[2].clone()),
+        ("m0", rows[2].clone()),
+    ];
+    assert_eq!(hook.add_rows(&cells(), &three).await.unwrap(), 2);
+    let other = [("m2", rows[2].clone()), ("m3", rows[4].clone())];
+    assert!(hook.add_rows(&cells(), &other).await.is_err());
+    tx.commit().await.unwrap();
+    for n in 0..rows.len() {
+        let one = stored(&pool, &format!("one{n}")).await;
+        assert_eq!(one, stored(&pool, &format!("many{n}")).await, "row {n}");
+    }
+}
+
+#[tokio::test]
+async fn no_rows_are_nought_and_no_statement() {
+    let (_dir, db, ctx, pool, ..) = site().await;
+    sqlx::query("DROP TABLE rec_cell")
+        .execute(&pool)
+        .await
+        .unwrap();
+    let mut tx = db.write("rec.fill").await.unwrap();
+    let mut hook = tx.hook(&ctx, "note").unwrap();
+    assert_eq!(hook.add_rows(&cells(), &[]).await.unwrap(), 0);
+}
+
+/// The hook compares the number: a short call takes the record back.
+#[tokio::test]
+async fn a_short_call_fails_the_hook_that_asks() {
+    let (_dir, db, ctx, pool, ..) = site().await;
+    create(&db, &ctx, "cells").await.unwrap();
+    assert!(create(&db, &ctx, "cells").await.is_err());
+    let marked: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM rec_mark")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    // The first record's three, nothing of the second.
+    assert_eq!(marked, 3);
 }

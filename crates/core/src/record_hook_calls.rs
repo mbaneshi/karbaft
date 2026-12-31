@@ -112,6 +112,22 @@ impl crate::record_hook::RecordHook<'_> {
         t.add(self.conn, self.tables, key, values).await
     }
 
+    /// Fewer than asked means some rows WERE written and some not: fail.
+    ///
+    /// Adds side rows of the same columns in one statement and says how many.
+    /// One whose key or unique columns are taken is left out, which is unlike
+    /// [`RecordHook::add_row`]'s `false`, where nothing was written. No rows:
+    /// nought.
+    ///
+    /// [`RecordHook::add_row`]: crate::record_hook::RecordHook::add_row
+    pub async fn add_rows(
+        &mut self,
+        t: &SideTable,
+        rows: &[(&str, Vec<(&str, Value)>)],
+    ) -> Result<u64, CommandError> {
+        t.add_all(self.conn, self.tables, rows).await
+    }
+
     /// Sets columns of a side row; `false` when there is none.
     pub async fn set_row(
         &mut self,
