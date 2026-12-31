@@ -191,6 +191,14 @@ describe('bazdid overview, what the document declares', () => {
 });
 
 describe('bazdid reports', () => {
+	it('a document that does not follow is asked once, not again and again', async () => {
+		vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+		vi.mocked(api.clicks).mockResolvedValue(report([], 0));
+		render(Clicks);
+		await vi.advanceTimersByTimeAsync(60_000);
+		expect(api.clicks).toHaveBeenCalledTimes(1);
+	});
+
 	it('pages: every page with views, visitors, time, entries and exits', async () => {
 		vi.mocked(api.pages).mockResolvedValue(
 			report([
@@ -446,6 +454,24 @@ describe('bazdid live', () => {
 		expect(api.live).toHaveBeenCalledTimes(1);
 		await vi.advanceTimersByTimeAsync(1);
 		expect(api.live).toHaveBeenCalledTimes(2);
+	});
+
+	it('does not ask under an open confirmation on returning to the tab either', async () => {
+		vi.mocked(api.live).mockReset();
+		vi.mocked(api.live).mockResolvedValue(LIVE);
+		render(Live);
+		await screen.findByRole('article', { name: BAZDID.liveTitle });
+		const dialog = document.body.appendChild(document.createElement('div'));
+		dialog.setAttribute('role', 'alertdialog');
+		const see = (state: string) => {
+			Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => state });
+			document.dispatchEvent(new Event('visibilitychange'));
+		};
+		await act(() => see('hidden'));
+		await act(() => see('visible'));
+		expect(api.live).toHaveBeenCalledTimes(1);
+		dialog.remove();
+		Reflect.deleteProperty(document, 'visibilityState');
 	});
 
 	it('does not change under an open confirmation', async () => {

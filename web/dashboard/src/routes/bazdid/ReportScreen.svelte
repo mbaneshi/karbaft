@@ -7,6 +7,7 @@
 
 <script lang="ts">
 	import { page } from '$app/state';
+	import { untrack } from 'svelte';
 	import type { ViewNode } from '$lib/api/views';
 	import { SCREENS, type ScreenName } from '$lib/screens';
 	import { Loaded } from './load.svelte';
@@ -38,9 +39,11 @@
 			return;
 		}
 		if (hidden) return;
-		const ask = () => void r.run(() => read(range), true);
+		const now = range;
+		// The first answer is always asked; after it, not under an open confirmation (also on returning to the tab).
+		const ask = () => (document.querySelector(CONFIRMING) && untrack(() => r.data) !== null) || void r.run(() => read(now), true);
 		ask();
-		const t = setInterval(() => document.querySelector(CONFIRMING) || ask(), POLL_MS);
+		const t = setInterval(ask, POLL_MS);
 		return () => clearInterval(t);
 	});
 </script>
