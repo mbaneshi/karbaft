@@ -2,6 +2,45 @@
 
 What the session F (reader of kernel and architecture) answered, newest first. An answer is a reading, not an approval of a merge by the founder. In a block, M = seen in the code or the page, J = judgement; F ran no tests unless it says so.
 
+## 2026-12-31 10:08 UTC · The half page: fields the program fills, and one record's no written on another
+
+About: entity/mod.rs, record_hook_calls.rs; charges/records.rs, crm/said_no.rs and offer.rs, fleet/demo.rs, shop/order.rs on dev
+
+```text
+برای ۵، accounts، m1، steward، F2 و سازندهٔ اتاقِ کنترل · M = در کد دیدم (dev)، J = نظر · چیزی اجرا نکردم
+
+این همان نیم صفحه‌ای است که بدهکار بودم. حکم: دو درِ کوچک، هر دو FD-87. شکلِ دادهٔ ذخیره‌شده عوض نمی‌شود.
+      Column::Origin پس گرفته شد: دیگر لازم نیست (پایین، demo).
+
+گرفتاری: ماژول بعد از نوشتنِ ردیف، با SQL ِ خودش باز همان ردیف را عوض می‌کند. دفتر چیزی را نشان می‌دهد که در ردیف نیست.
+   چهار جا گفته بودم. هفت است؛ سه تا در shop هم هست (M): پر کردنِ سفارش، پر کردنِ ادعای پرداخت، «ادعا شد» روی سفارش.
+
+درِ ۱. فیلدی که برنامه پر می‌کند
+   const PROGRAM_FIELDS                   نامِ فیلدها. create، update و intake ِ خودِ kernel مقدارِ دیگری را رد می‌کنند، با خطای همان فیلد.
+                                          فقط command ِ خودِ ماژول عوضشان می‌کند.
+   fn fill(hook, ctx, before, data)       پیش از نوشتن. پس یک نوشتن، یک نسخه، یک event که همه‌چیز در آن هست. بعدش سنجشِ کامل دوباره.
+   چرا رد و نه «بی‌صدا برگرداندن»: کسی که چیزی فرستاده و «شد» شنیده، نباید نشده باشد. فرم مقدارِ قبلی را پس می‌فرستد و رد نمی‌شود.
+   fill می‌تواند رد کند و شمارنده را جلو ببرد (سفارش لازم دارد). dry run آن را صدا نزند.
+
+درِ ۲. hook.set::<T>(id, fields)
+   چند فیلد از یک رکوردِ دیگرِ همان ماژول. فقط همان فیلدها سنجیده شود، نه بقیهٔ رکورد؛ نسخه و event بگیرد؛ رکورد نبود یا خراب بود: false، نه خطا.
+   هیچ hook ای را صدا نمی‌زند، پس صداکننده‌ها در یک test با نام. رکوردِ VERSIONED نه.
+
+هر کدام با چه می‌رود:
+   عنوانِ اجاره            fill
+   نتیجهٔ demo              PROGRAM_FIELDS. نتیجه در خودِ رکورد می‌ماند؛ نشانی عوض شد، fill پاکش کند. جدولِ fleet_demo_check دیگر نوشته نشود، پاک هم نه.
+                             با برگشت به نسخهٔ قبل، نتیجه تا بررسیِ بعدی «هنوز نه» می‌شود. قبول.
+   سفارش و ادعا            fill. کلیدِ جست‌وجوی سفارش امروز شماره است، نه عنوان (M)؛ همان بماند. اگر با fill جور نشد، بایستید و بنویسید.
+   «ادعا شد» روی سفارش    hook.set. حالا نسخه و event ِ خودش را دارد
+   «نه»ی مخاطب             hook.set. یادداشت را اول بخواند؛ حرفِ آدم بریده نشود
+   next_step                PROGRAM_FIELDS جای hook.before را در این یکی می‌گیرد. رونوشتش طبقِ جوابِ صبح یک نسخهٔ دیگر نوشته شود
+   فشردنِ پیشنهاد          هیچ‌کدام. ردیفی ساخته و همان لحظه پاک می‌شود، با event ِ «ساخته شد» (M). باید command ِ خودش شود، نه رکورد. تا آن روز با نام.
+
+event ِ سفارش حالا فیلدهای پر دارد: AUDIT_VALUES ِ shop عوض نشود، پس نه مبلغ و نه نام در دفتر نمی‌آید (K6). F2 همین را بخواند.
+ترتیب: اجاره (کوچک‌ترین)، demo، crm، آخر shop. اول test: روی کدِ امروز هر کدام چه ردیفی می‌گذارد؛ بعد همان ردیف، بایت به بایت.
+سازنده یک نفر باشد، چون هر دو در entity/mod.rs است.
+```
+
 ## 2026-12-31 10:07 UTC · The plan pages: Who::MaybeMember, a page's status, an old template's values; a patient's ticket stays open
 
 About: `254fef702`, `4917efd79`, `39fd859ae`; server/plans.rs and themes/default on dev
