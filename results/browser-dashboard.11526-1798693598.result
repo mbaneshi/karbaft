@@ -1,0 +1,16 @@
+part=browser-dashboard
+tree=39999184983bb4f602947bd3ed0a177d797c34f2
+commit=38581dc10a91421f2493f80342b500dd99ffaeb4
+dev=f479753233964ba07db90dad8666254205e6f6e5
+checker=0741d20b1f144f22798d9a031ad5c15064899d80
+exit=0
+seconds=338
+build_seconds=0
+test_seconds=338
+log=a5957bfefa0869651eb43c4a7b16a1b2572e8615
+passed=1065
+failed=0
+ignored=0
+os=Linux
+machine=Linux x86_64 vm
+node=26.15.1
