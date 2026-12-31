@@ -178,3 +178,14 @@ describe('the bookings from their documents', () => {
 		expect(asked).toEqual([]);
 	});
 });
+
+describe('the bookings’ table breaks its text onto lines, as today’s page does', () => {
+	it('keeps a day, a time of change and nothing else of the text whole', async () => {
+		localStorage.setItem(TREE_KEY, '1');
+		const { container } = render(Ahead);
+		await screen.findByText('سارا');
+		expect(container.querySelector('table')).toHaveClass('wraps');
+		const whole = [...container.querySelectorAll('tbody tr:first-child td.whole')].map((c) => c.getAttribute('data-label'));
+		expect(whole).toEqual([APPT.col.day, APPT.col.updated]);
+	});
+});

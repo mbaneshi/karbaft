@@ -93,7 +93,7 @@ export function dataTable(node: ViewNode, a: ReadAnswer): Props | null {
 		const load = () => Promise.reject(new Error(KIT.cannotFilter(String(p.filter))));
 		return defined({ ...own, columns, visible, load });
 	}
-	return defined({ ...own, columns, visible, named: s.named, load: s.load, reveal: s.revealSlot, search, filter });
+	return defined({ ...own, columns, visible, named: s.named, load: s.load, reveal: s.revealSlot, search, filter, wraps: s.wraps });
 }
 
 export function listDetail(node: ViewNode, a: ReadAnswer): Props | null {

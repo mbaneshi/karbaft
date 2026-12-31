@@ -69,7 +69,7 @@ export function moduleReads(): { item(bind: ViewBind): Promise<Item>; records(bi
 			// What is written out as words here is text to the table.
 			const days = fields.filter(([, f]) => f['x-widget'] === 'date').map(([k]) => k);
 			const columns = fieldColumns(schema)
-				.map((c) => ({ ...c, folded: c.folded || c.key === 'id', kind: days.includes(c.key) ? ('text' as const) : c.kind }));
+				.map((c) => ({ ...c, folded: c.folded || c.key === 'id', kind: days.includes(c.key) ? ('text' as const) : c.kind, whole: days.includes(c.key) || undefined }));
 			const toRow = (r: Record<string, unknown>, i: number): Row => {
 				const cells = cellsOf({ schema }, r);
 				for (const [k, f] of fields) {
@@ -80,6 +80,8 @@ export function moduleReads(): { item(bind: ViewBind): Promise<Item>; records(bi
 			};
 			return {
 				locked: !!home && readOnly(home),
+				// These lists stand where hand-built tables stood, and those break their lines.
+				wraps: true,
 				named: schema.properties?.name ? 'name' : undefined,
 				entity: { label: read.label, labelPlural: read.label, columns, titleColumn: schema.properties?.name ? 'name' : columns[0]?.key, schema, commands: {} },
 				// The read answers whole: how many is its own `limit`, and there is no next page.
