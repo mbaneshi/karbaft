@@ -11,6 +11,7 @@ vi.mock('$lib/api/site', async (orig) => {
 	return { ...real, siteInfo: vi.fn() };
 });
 
+vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} });
 vi.mock('$lib/api/aiUsage', () => ({ aiInvocations: vi.fn() }));
 
 import * as api from '$lib/api/wallet';
@@ -75,6 +76,26 @@ describe('usage page', () => {
 		expect(screen.queryByText(USAGE.freeMode)).not.toBeInTheDocument();
 		// One page only: no pager.
 		expect(screen.queryByRole('navigation', { name: new RegExp(USAGE.ledgerTitle) })).not.toBeInTheDocument();
+	});
+
+	it('used per capability: every row at once, the money as the wallet writes it; nothing used is one line', async () => {
+		vi.mocked(api.walletLedger).mockResolvedValue({ items: [], next: null });
+		const many = Array.from({ length: 12 }, (_, i) => ({ capability: `c${i}`, spent_rial: 3000, quantity: 1000, uses: i }));
+		vi.mocked(api.wallet).mockResolvedValue({ ...prepaid, totals: many });
+		const first = render(Page);
+		const part = await screen.findByRole('region', { name: USAGE.totalsTitle });
+		const rows = within(part).getAllByRole('row').slice(1);
+		expect(rows).toHaveLength(12);
+		expect([...rows[1].querySelectorAll('th, td')].map((c) => c.textContent?.trim())).toEqual(['c1', rial(3000), '۱', '۱٬۰۰۰']);
+		first.unmount();
+		vi.mocked(api.wallet).mockResolvedValue({ ...prepaid, totals: [], holds: [] });
+		render(Page);
+		for (const title of [USAGE.totalsTitle, USAGE.holdsTitle]) {
+			const none = await screen.findByRole('region', { name: title });
+			expect(within(none).getByText(USAGE.empty).tagName).toBe('P');
+			expect(within(none).queryByRole('table')).toBeNull();
+			expect(none.querySelector('.empty')).toBeNull();
+		}
 	});
 
 	it('shows the prices read-only, with no way to edit them', async () => {

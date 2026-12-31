@@ -8,7 +8,7 @@ For F, G, cell-spec and 13. By the reports session, 31 December. Nine pages; `do
 | pages, clicks, devices | from documents, `claude/report-pages` (#1574): the frame of 8ecf38d8a on batch 3 |
 | **paths** | **from its document, `claude/report-pages-2`.** No longer an exception |
 | **places** | **from its document, `claude/report-pages-2`** |
-| `/sales/numbers` | pinned; its table is built (`claude/report-table`); waits for the founder's look at the pictures |
+| `/sales/numbers` | from its document, `claude/reports-sales` on `claude/reports-1`; the founder saw the pictures and said yes |
 
 **Pinned** means `page.test.ts` beside the page: order, waiting, empty, failed, refused, one read answered before the other. Thirteen small
 faults planted in the three pages were all caught.
@@ -71,7 +71,23 @@ customers" says "1 of 10" once when the page is built (G). The label "collected 
 picture by picture at 1280 and 360. **The founder saw these and the pictures of `/sales/numbers` on 31 December and said yes to all three.** The reference pictures of the control room
 and `/usage` may be made anew; that needs the Playwright image (`pnpm e2e:update`), which this session's machine does not have.
 
-**Before the page is built:** `view-head`, the rule for a refused part and a document that asks a module's read come from
-`claude/screens-from-documents`.
+**The page as built** (`claude/reports-sales`): `lib/screens/sales-numbers.json`, the first document that names a module's own reads, so `screens.rs` starts a site once to
+have them listed. Against the picture the founder saw, two words differ, both G's: "collected" without its unit, and "of 10" under the 1.
 
-Afterwards: the two small tables of `/usage`.
+- Refused: the view tree's rule, said once; both refused is the "no access" page. Its count of the parts that read goes by promises: a provider that answers at once makes
+  one refused read look like all of them. For cell-spec: worth a line at `ReadProvider`, or a count that does not depend on it.
+- Broken (F, a893167d1, the rule for all pages): one error per broken read, not per part, above the place of its parts. It says what is missing, then why, then "again";
+  both broken is one error with both names. Asked again, what did answer stays where it is and the error's place says it is reading.
+- Conversations are unknown to a person without the activities, as before: the server counts them whatever the person may read.
+- F's four people, each sound and cut, and both cut: nine tests in `numbers/page.test.ts`.
+- `stat-card` takes `null`, a number nobody could count: "unknown", never zero. `view-action` has the icon `phone` and the look `quiet`.
+- The plain table's scrolling box is a group, not a region: it had its panel's name a second time (axe, at 360).
+
+## `/usage`: one of its two small tables (`claude/reports-usage`)
+
+"Used per capability" is a plain table. The open holds are not: the server answers up to a hundred of them, over the plain table's fifty, so they keep the table with pages.
+Nothing in either is one line in place of a box. Heights, made-up data, before and after: with rows 1,101 and 1,094 at 1280, 1,798 and 1,566 at 360; empty 1,229 and 963,
+1,571 and 1,306. `docs/handover/pictures/usage-tables-<full|empty>-<width>.png`, before on the left; the red errors there are lists the pictures' made-up server does not
+answer. **The founder saw these on 31 December and said yes**, knowing that at 1280 two looks of table stand under each other. The reference pictures of `/usage` change once more with this.
+
+With this the reports are done: nothing of the nine pages is left here.

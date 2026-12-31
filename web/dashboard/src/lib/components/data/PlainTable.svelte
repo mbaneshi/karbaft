@@ -32,7 +32,7 @@
 
 <!-- A region that scrolls must be reachable by keyboard. -->
 <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-<div class={["box", { scrolls }]} bind:this={box} bind:clientWidth={width} role={scrolls ? 'region' : undefined} aria-label={scrolls ? label : undefined} tabindex={scrolls ? 0 : undefined}>
+<div class={["box", { scrolls }]} bind:this={box} bind:clientWidth={width} role={scrolls ? 'group' : undefined} aria-label={scrolls ? label : undefined} tabindex={scrolls ? 0 : undefined}>
 	<table aria-label={label}>
 		<thead>
 			<tr>

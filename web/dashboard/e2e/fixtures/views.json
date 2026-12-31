@@ -3002,7 +3002,10 @@
             "x-label": "روند روزانه"
           },
           "value": {
-            "type": "number",
+            "type": [
+              "number",
+              "null"
+            ],
             "x-fact": true,
             "x-label": "مقدار"
           }
@@ -3078,14 +3081,16 @@
             "enum": [
               "plus",
               "pencil",
-              "chevron-end"
+              "chevron-end",
+              "phone"
             ],
             "type": "string",
             "x-label": "نشانه",
             "x-labels": [
               "افزودن",
               "ویرایش",
-              "باز کردن"
+              "باز کردن",
+              "تلفن"
             ]
           },
           "label": {
@@ -3095,13 +3100,15 @@
           "look": {
             "enum": [
               "button",
-              "link"
+              "link",
+              "quiet"
             ],
             "type": "string",
             "x-label": "شکل",
             "x-labels": [
               "دکمه",
-              "پیوند"
+              "پیوند",
+              "آرام"
             ]
           },
           "may": {
