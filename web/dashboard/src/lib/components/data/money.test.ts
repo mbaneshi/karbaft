@@ -1,3 +1,4 @@
+import { KIT_DATA } from '$lib/messages/kit-data';
 import { render } from '@testing-library/svelte';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { ViewNode } from '$lib/api/views';
@@ -16,7 +17,7 @@ const plain = (s: string) => s.replace(/[\u200e\u200f\u061c\u00a0]/g, ' ').trim(
 afterEach(() => (session.currency = ''));
 
 describe("a number in the site's own money", () => {
-	it('toman on a rial site, euro on a euro site, the bare number until the currency is known', () => {
+	it('toman on a rial site, euro on a euro site, unknown until the currency is, never a bare number', () => {
 		session.currency = 'IRR';
 		expect(formatValue(250_000_000, 'money')).toBe('۲۵٬۰۰۰٬۰۰۰ تومان');
 		expect(formatValue(0, 'money')).toBe('۰ تومان');
@@ -25,7 +26,7 @@ describe("a number in the site's own money", () => {
 		expect(formatValue(12_50, 'money')).toContain('€');
 		expect(formatValue(0, 'money')).toContain('€');
 		session.currency = '';
-		expect(formatValue(1250, 'money')).toBe('۱٬۲۵۰');
+		expect(formatValue(1250, 'money')).toBe(KIT_DATA.unknown);
 	});
 
 	it('rial is rial whatever the site counts in', () => {
