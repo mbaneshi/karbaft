@@ -109,3 +109,5 @@ Neither is the page builder's; F's reading, for the founder's list.
 
 - **A row whose work is to say no.** One odd row does not stop the others, except where the row may forbid the act itself (a contact's "do not contact"): there "cannot be read" means no, and everything it could reach waits. The owner is told once, with the row's id and date, and can remove it.
 - **`const GOES_WITH: &[&str]`** on a record type: reference fields whose target takes this record along when it is deleted, erased or swept, each by `delete_in` with its own event, in the same transaction, a switched-off module's too. A circle stops the start. At most 80 lines.
+- **A stored text nobody can read** (no JSON, or no object) may be deleted, and written over by a person's FULL update with its version: checked as a new record is, the event is `updated` with an empty `before`, and `hook.before()` gives `{}`, never "nothing", so nothing takes it for a creation. No partial change, no agent, no job.
+- **A clean-up of personal data that leaves a row out** tells the owner so in the morning message, by number and link, until it is put right. It never writes unchecked.

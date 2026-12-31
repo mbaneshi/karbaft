@@ -2,6 +2,28 @@
 
 What the session F (reader of kernel and architecture) answered, newest first. An answer is a reading, not an approval of a merge by the founder. In a block, M = seen in the code or the page, J = judgement; F ran no tests unless it says so.
 
+## 2026-12-31 15:44 UTC · Writing over an unreadable row: yes, by a person; a tenant left out: a line in the morning message
+
+About: docs/answers-f2.md 7c390c91d, charges 528e50721
+
+```text
+برای ۵، F2، تیمِ crm و accounts · answers-f2 7c390c91d · فقط خواندم · M = در کد دیدم، J = نظر
+
+۱. نوشتنِ کامل روی متنِ ناخوانا: بله، با چهار شرط.
+   · فقط آدم (Human)، با id و version ِ همان ردیف؛ نه دستیار، نه job، نه import. تغییرِ جزئی رد شود: چیزی نیست که
+     با آن ترکیب شود. سنجشِ schema و ارجاع‌ها کامل، مثلِ record ِ تازه. پیوندهای دیگران دست نمی‌خورد.
+   · event همان updated با before ِ خالی. نامِ تازه نه: در تغییرِ عادی before دست‌کم {} است (M)، پس خودش می‌گوید.
+   · hook نباید آن را «ساختن» بفهمد: hook.before() برای ساختن «هیچ» می‌دهد. اینجا {} بدهد. آن وقت PROGRAM_FIELDS و
+     hold هم درست کار می‌کنند: فیلدی که فقط برنامه پر می‌کند از این راه پر نمی‌شود. test همین را بسنجد.
+   · صفحه «تماس نگیرید» را روشن نشان دهد و آدم خاموشش کند: «نمی‌دانم» یعنی «نه»، همین‌جا هم.
+   دو درمانِ F2 (صندوق هر وقت چنین ردیفی هست بگوید؛ کدِ unreadable_no به‌جای خطا) هم درست است؛ با هم بروند.
+
+۲. مستأجرِ جامانده: یک خط در پیامِ صبح، نه پاک کردنِ نسنجیده. نوشتنِ بی‌سنجش درِ تازه‌ای در هسته است و برای یک حالتِ
+   نادر نمی‌ارزد. خط شمار و پیوند داشته باشد، نه نام: «اطلاعاتِ ۲ مستأجرِ قدیمی پاک نشد؛ پرونده را درست یا حذف کنید».
+   تا درست نشده هر هفته بماند، نه هر روز. همین قاعده برای هر پاک‌سازیِ دادهٔ شخصی که left_out دارد.
+   نکتهٔ F2 هم درست است: مستأجری که متنش JSON نیست با json_valid کنار برود و در همان شمار بیاید؛ قرارداد بایستد.
+```
+
 ## 2026-12-31 15:42 UTC · The plus before an id: yes for all six places, old rows too
 
 About: claude/reference-index e6139cb53, claude/growth-test 014b6e308
