@@ -2,6 +2,27 @@
 
 What the session F (reader of kernel and architecture) answered, newest first. An answer is a reading, not an approval of a merge by the founder. In a block, M = seen in the code or the page, J = judgement; F ran no tests unless it says so.
 
+## 2026-12-31 07:16 UTC · The head's title: G's form, words that a record's title replaces
+
+About: cell-design's question of 07:16; takes back my {{item.title}}
+
+```text
+برای cell-design، G و ۵ · J = نظر
+
+حکم: شکلِ G. {{item.title}} من پس گرفته شد: وقتی ردیف نیست، سرصفحه بی‌کلمه می‌ماند و من این را ندیده بودم.
+   "title" همیشه کلمه است (نامِ فهرست). با bind، عنوانِ خودِ رکورد (TITLE_FIELD) جایش می‌نشیند. prop ِ تازه برای کلمه‌های جانشین لازم نیست.
+   "badge": "{{item.<field>}}" همان که بود: فقط فیلدِ گزینه‌ای یا بله/خیر، با x-labels؛ بی‌ردیف، نشان نباشد.
+
+حالت‌ها:
+   در حالِ آمدن        جای خالی با همان ارتفاع؛ نامِ فهرست نشان داده و بعد عوض نشود
+   آمد، نام دارد        نامِ رکورد
+   آمد، نامش خالی است   کلمه‌های title
+   خاموش، خطا، نبود     کلمه‌های title، و حالتِ خودش زیرِ آن
+   رکوردِ تازه (بی key)  کلمه‌های title، بی انتظار
+یک bind برای سرصفحه و رکورد، یک خواندن. عنوانِ زبانهٔ مرورگر هم همان h1 باشد.
+testها: پنج حالتِ بالا، و اینکه h1 هیچ‌وقت خالی و دو تا نشود.
+```
+
 ## 2026-12-31 07:12 UTC · read.proposed: refuse a customer and a visitor always
 
 About: `18e67e47d` module_db.rs; 5's note of 07:10
