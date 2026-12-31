@@ -2,4 +2,4 @@
 # No number is held by a test any more (31 December 2026), so none can rise and
 # no commit needs a `Raises:` line. scripts/count-now prints the numbers.
 # This stays only because .github/workflows/ci.yml calls it; it goes with that step.
-echo "boundary-rises: no held number; see scripts/count-now"
+echo "boundary-rises: nothing to check since 31 December 2026; scripts/count-now prints the numbers"

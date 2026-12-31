@@ -87,38 +87,32 @@ const SHARED: &[(&str, &[&str], &str)] = &[
 ];
 
 /// Writes whose table is filled in at run time (`INSERT INTO {}`): the test
-/// cannot see which table they hit, so they are counted per file. A new one
-/// fails until it is named here with a reason; the count may only fall.
-const HIDDEN: &[(&str, usize, &str)] = &[
+/// cannot see which table they hit, so the files that may do it are a closed
+/// list, each with why. A new file fails until it is named here.
+const HIDDEN: &[(&str, &str)] = &[
     (
         "core/src/entity/mod.rs",
-        5,
         "the entity store: every entity type has its own table, named by the type",
     ),
     (
         "core/src/side_rows.rs",
-        1,
         "a record's side rows go with it: only tables a module declared at boot",
     ),
     (
         "core/src/side_table.rs",
-        4,
         "a declared side table: the name is checked against the module's own declarations (add, add many, set, drop)",
     ),
     (
         "daftar/src/put.rs",
-        1,
         "the operator's emergency edit: command line, owner only, backup first",
     ),
 ];
 
-/// The money book: its tables are written in one file, so many times. A line
-/// there is only added or taken back, never changed but to blank a name. The
-/// number only falls.
-const BOOK: (&str, [&str; 3], usize) = (
+/// The money book: its tables are written in this file and nowhere else. A line
+/// there is only added or taken back, never changed but to blank a name.
+const BOOK: (&str, [&str; 3]) = (
     "modules/charges/src/book.rs",
     ["charges_line", "charges_expense", "charges_run"],
-    8,
 );
 
 fn root() -> PathBuf {
@@ -338,22 +332,17 @@ fn a_write_that_hides_its_table_is_listed() {
     let (_, hidden) = found();
     let mut problems = Vec::new();
     for (file, n) in &hidden {
-        let listed = HIDDEN
-            .iter()
-            .find(|(f, _, _)| f == file)
-            .map_or(0, |(_, n, _)| *n);
-        if *n > listed {
+        if !HIDDEN.iter().any(|(f, _)| f == file) {
             problems.push(format!(
-                "{file}: {n} writes name their table at run time, {listed} listed: this write \
-                 hides its table. Name the table in the SQL, or list it in HIDDEN with a reason"
+                "{file}: {n} writes name their table at run time and the file is not listed: the \
+                 write hides its table. Name the table in the SQL, or list the file in HIDDEN with a reason"
             ));
         }
     }
-    for (file, listed, _) in HIDDEN {
-        let n = hidden.get(*file).copied().unwrap_or(0);
-        if n < *listed {
+    for (file, _) in HIDDEN {
+        if !hidden.contains_key(*file) {
             problems.push(format!(
-                "{file}: {n} hidden writes, {listed} listed: lower HIDDEN"
+                "{file}: no hidden write: delete its line from HIDDEN"
             ));
         }
     }
@@ -362,8 +351,8 @@ fn a_write_that_hides_its_table_is_listed() {
 
 #[test]
 fn the_money_book_is_written_in_one_file() {
-    let (file, tables, allowed) = BOOK;
-    let mut here = 0;
+    let (file, tables) = BOOK;
+    let mut seen = false;
     for path in source_files() {
         let path = path.canonicalize().unwrap();
         let text = std::fs::read_to_string(&path).unwrap();
@@ -378,9 +367,12 @@ fn the_money_book_is_written_in_one_file() {
                     path.ends_with(file),
                     "`{t}` is written in {path:?}, not {file}"
                 );
-                here += 1;
+                seen = true;
             }
         }
     }
-    assert_eq!(here, allowed, "writes of the money book; only falls");
+    assert!(
+        seen,
+        "no write of the money book found in {file}: is BOOK still right?"
+    );
 }

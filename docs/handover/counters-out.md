@@ -23,15 +23,15 @@ The founder's yes, 31 December 2026, about 20:30, in session 5 (as session 5 rep
 ## Kept as rules, without their number
 Sdk names, ways to register, crates tied to a module, modules no build can leave out, engine files with SQL beside its folder, who asks the files tables, page builder ties, the eight server leaks as lists of files. Zero, as before: actors made in modules, reads of another module's table, system actors made by hand, L7.
 
-## Small numbers that stay, for 5 to decide
-These read as rules written with a number, and nothing else holds what they hold:
-- `write_rule.rs`: a file allowed to begin a transaction itself may do so on exactly so many lines (a second one is a second writer beside the queue).
-- `table_writers.rs` `BOOK`: the money book's tables are written in one file on 8 lines; a ninth is a new way to change money.
-- `table_writers.rs` `HIDDEN`: writes whose table is chosen at run time, counted per listed file: no test can see which table they hit.
+## Three rules that were counts, now closed lists of places (5, 31 December)
+One line more in a listed place is not seen; a new place is red.
+- `write_rule.rs`: only listed files begin a transaction themselves. A second direct begin in one of them is a second writer beside the queue that nothing sees.
+- `table_writers.rs` `BOOK`: the money book is written only in `charges/src/book.rs`; a new way to change money inside that file is not seen.
+- `table_writers.rs` `HIDDEN`: only listed files write a table chosen at run time; no test sees which table.
 
 ## Left to do, by others' word
 - `crates/core/CLAUDE.md`, `crates/modules/CLAUDE.md`, `crates/server/CLAUDE.md` still speak of counted numbers and `Raises:`. Not edited: instruction files.
 - `scripts/move-only` and its test read the old constants and `boundary_ratchet.json`: they no longer work. Neither runs in CI or the check.
-- `scripts/boundary-rises` is a stub until its step leaves `ci.yml`.
+- `scripts/boundary-rises` is a stub until its step leaves `ci.yml`. It stands in this head (`CI throughput`: yours can be set on it).
 - `scripts/boundary-check` still says `boundary_ratchet.rs` needs the server to run. It no longer does; adding it there is a change to the gate's own file, left for another day.
 - Older pages under `docs/` name the old numbers; they are history.

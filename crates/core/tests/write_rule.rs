@@ -10,23 +10,18 @@
 
 use std::path::{Path, PathBuf};
 
-/// Where a direct begin is allowed, how many lines of it, and why. `None` is
-/// the queue's own file; every other file is held to its number of lines, so a
-/// second one in the same file is refused too.
-const ALLOWED: &[(&str, Option<usize>, &str)] = &[
+/// The files that may begin a transaction directly, and why: a closed list.
+const ALLOWED: &[(&str, &str)] = &[
     (
         "crates/core/src/db.rs",
-        None,
         "the queue itself: begin_write and begin_write_in",
     ),
     (
         "crates/engine/src/schema.rs",
-        Some(1),
         "migrations at boot, one statement list on one connection, before any writer exists",
     ),
     (
         "crates/modules/fleet/src/usage.rs",
-        Some(1),
         "takes the write lock at the start (BEGIN IMMEDIATE); the sdk has no queued write on a pool; \
          a few hosts report about once a minute",
     ),
@@ -72,30 +67,31 @@ fn no_write_begins_outside_the_queue() {
             .unwrap()
             .to_string_lossy()
             .replace('\\', "/");
-        let allowed = ALLOWED.iter().find(|(p, _, _)| *p == rel);
-        if allowed.is_some_and(|(_, max, _)| max.is_none()) {
+        if ALLOWED.iter().any(|(p, _)| *p == rel) {
             continue;
         }
         let text = std::fs::read_to_string(&file).unwrap();
-        let mut here = Vec::new();
         for (n, line) in text.lines().enumerate() {
             let code = line.trim_start();
             if code.starts_with("//") {
                 continue;
             }
             if code.contains("begin_with(") || code.contains("\"BEGIN IMMEDIATE\"") {
-                here.push(format!("{rel}:{}: {}", n + 1, code));
+                found.push(format!("{rel}:{}: {}", n + 1, code));
             }
         }
-        let room = allowed.and_then(|(_, max, _)| *max).unwrap_or(0);
-        if here.len() > room {
-            found.extend(here);
-        }
+    }
+    for (listed, _) in ALLOWED {
+        let text = std::fs::read_to_string(root.join(listed)).unwrap_or_default();
+        assert!(
+            text.contains("begin_with(") || text.contains("BEGIN IMMEDIATE"),
+            "{listed} begins no transaction itself any more: delete its line from ALLOWED"
+        );
     }
     assert!(
         found.is_empty(),
         "a write begins outside the write queue (use karb_core::db::begin_write_in, or \
-         begin_write for CommandError); allowed only (and no more lines than listed): {ALLOWED:?}\n{}",
+         begin_write for CommandError); only these files may: {ALLOWED:?}\n{}",
         found.join("\n")
     );
 }
