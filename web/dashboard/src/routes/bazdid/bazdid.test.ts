@@ -437,4 +437,27 @@ describe('bazdid live', () => {
 		expect(ago('2026-12-05T10:00:00Z', now)).toBe('۳ روز پیش');
 		expect(ago(null, now)).toBe('');
 	});
+
+	it('waits the same interval after a failure, never less', async () => {
+		vi.mocked(api.live).mockReset();
+		vi.mocked(api.live).mockRejectedValue(new Error('offline'));
+		render(Live);
+		await vi.advanceTimersByTimeAsync(14_999);
+		expect(api.live).toHaveBeenCalledTimes(1);
+		await vi.advanceTimersByTimeAsync(1);
+		expect(api.live).toHaveBeenCalledTimes(2);
+	});
+
+	it('does not change under an open confirmation', async () => {
+		vi.mocked(api.live).mockReset();
+		vi.mocked(api.live).mockResolvedValue(LIVE);
+		render(Live);
+		const dialog = document.body.appendChild(document.createElement('div'));
+		dialog.setAttribute('role', 'alertdialog');
+		await vi.advanceTimersByTimeAsync(45_000);
+		expect(api.live).toHaveBeenCalledTimes(1);
+		dialog.remove();
+		await vi.advanceTimersByTimeAsync(15_000);
+		expect(api.live).toHaveBeenCalledTimes(2);
+	});
 });

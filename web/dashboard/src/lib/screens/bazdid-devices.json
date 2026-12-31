@@ -33,7 +33,7 @@
 				"type": "view-grid",
 				"props": {
 					"min": "chart",
-					"gap": "xl"
+					"gap": "l"
 				},
 				"children": [
 					{

@@ -1,11 +1,13 @@
 /**
- * The visit reports a screen document can read by name over the address's
- * range (`from`, `to`): the call, the parts its panels name, and the words
+ * The visit reports a screen document can read by name (the ranged ones over
+ * the address's `from` and `to`): the call, the parts its panels name, and the words
  * filled in from the range and the answer. A page over one of these reads has
  * no code of its own.
  */
-import { clicks, devices, pages, type ClickRow, type Count, type Devices, type PageRow, type Report as Rows } from '$lib/api/bazdid';
+import { clicks, devices, live, pages, type ClickRow, type Count, type Devices, type Live, type PageRow, type Report as Rows } from '$lib/api/bazdid';
 import type { RankingData } from '$lib/components/patterns/ReportPanel.data';
+import { faDigits } from '$lib/components/digits';
+import { jalali } from '$lib/jalali';
 import { BAZDID } from '$lib/messages/bazdid';
 import { browserLabel, deviceLabel, moreNote, osLabel, pathLabel, screenLabel } from './labels';
 import { query, rangeText, type BazdidRange } from './range';
@@ -13,10 +15,29 @@ import { query, rangeText, type BazdidRange } from './range';
 export interface Report<T = any> {
 	read(range: BazdidRange): Promise<T>;
 	parts(data: T | null): object;
-	args(data: T | null, range: BazdidRange): Record<string, unknown>;
+	/** `following`: a document with `follow` is being asked again (the tab is visible). */
+	args(data: T | null, range: BazdidRange, following: boolean): Record<string, unknown>;
 }
 
 const report = <T>(r: Report<T>) => r;
+
+/** «۱۲ دقیقه پیش» from two ISO times; empty when either is missing. */
+export function ago(then: string | null | undefined, now: string): string {
+	if (!then) return '';
+	const ms = Date.parse(now) - Date.parse(then);
+	if (Number.isNaN(ms)) return '';
+	const min = Math.floor(Math.max(0, ms) / 60_000);
+	if (min < 1) return BAZDID.ago.now;
+	if (min < 60) return BAZDID.ago.minutes(faDigits(min));
+	const h = Math.floor(min / 60);
+	if (h < 24) return BAZDID.ago.hours(faDigits(h));
+	return BAZDID.ago.days(faDigits(Math.floor(h / 24)));
+}
+
+const lastVisit = (d: Live) => {
+	const last = ago(d.last_seen, d.at);
+	return last ? BAZDID.lastVisit(last) : BAZDID.noVisitYet;
+};
 
 const ranking = (rows: Count[], keyLabel: string, label: (k: string) => string, chart: 'bar' | 'donut' = 'bar'): RankingData => ({
 	shape: 'ranking',
@@ -30,6 +51,30 @@ const ranking = (rows: Count[], keyLabel: string, label: (k: string) => string, 
 });
 
 export const REPORTS: Record<string, Report> = {
+	'bazdid.live': report<Live>({
+		read: () => live(),
+		parts: (d) => ({
+			visitors: d?.visitors,
+			last_seen: d?.last_seen,
+			at: d?.at,
+			updated: d ? BAZDID.liveAt(jalali(d.at)) : undefined,
+			last_text: d ? lastVisit(d) : undefined,
+			empty_text: d ? `${lastVisit(d)} ${BAZDID.liveWhy}` : BAZDID.liveWhy,
+			pages: d && {
+				shape: 'ranking',
+				chart: 'none',
+				keyLabel: BAZDID.page,
+				measures: [{ key: 'visitors', label: BAZDID.visitors }],
+				rows: d.pages.map((p) => ({ key: p.path, label: pathLabel(p.path), values: { visitors: p.visitors } }))
+			}
+		}),
+		args: (d, _, following) => ({
+			following,
+			updated: d ? BAZDID.liveAt(jalali(d.at)) : undefined,
+			last: d ? lastVisit(d) : undefined,
+			emptyText: d ? `${lastVisit(d)} ${BAZDID.liveWhy}` : BAZDID.liveWhy
+		})
+	}),
 	'bazdid.pages': report<Rows<PageRow>>({
 		read: (r) => pages(query(r, { limit: 200 })),
 		parts: (d) => ({

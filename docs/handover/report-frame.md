@@ -37,7 +37,12 @@ Four pages follow with `view-range` (clicks, devices, pages, paths), one with `v
 line each over the screen document (`routes/bazdid/reports.ts` holds the reads and their parts). A document that
 writes `from` or `to` in a bind is refused (`server/tests/screens.rs`). No file of `server/src/bazdid` is touched.
 
-Not built: `view-refresh`; `paths` (two reads on one screen, each with its own waiting and error, and two totals).
+`bazdid.live` follows the same way: no `view-refresh` name; the shared host (`ReportScreen.svelte`) reads the
+document's `follow`, asks every 15 s (the same after an error) and not while a confirmation is open. The test that
+tied a follow document to a timer in its route now ties it to the host (`screens.test.ts`). The devices document's
+`xl` gap is `l`.
 
-**One red, for F:** `leaves_map`: the row Dashboard shell rises 5,834 -> 5,898 lines (the node's definition and its
-line in `server/views.rs`). The row is not raised here.
+Left by hand: `paths`. Two documents one under the other would lose its order (entry pages, flows, exit pages), as
+the two reads interleave; and `bazdid.paths` is not yet a named read.
+
+Raised, accepted by 5: Dashboard shell 5,834 -> 5,898.

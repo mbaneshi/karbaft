@@ -366,13 +366,17 @@ describe('screen names', () => {
 describe('a document that follows its read', () => {
 	const routes = import.meta.glob('../../routes/**/*.svelte', { query: '?raw', import: 'default', eager: true }) as Record<string, string>;
 
-	// The timer stands in the route and the route does not read the document: this ties the two.
-	it('has a route whose text holds a timer, and the other way round (a text search, not a run)', () => {
+	// The timer stands in the shared report host, which reads the document; a route with its own drawing holds none.
+	it('is asked again by the host that reads `follow`, and no other route holds a timer for it (a text search, not a run)', () => {
+		const host = routes['../../routes/bazdid/ReportScreen.svelte'];
+		expect(host).toContain('.follow');
+		expect(host).toContain('setInterval(');
 		for (const [name, doc] of Object.entries(SCREENS)) {
-			// A page names its document itself, or hands the name to the visit pages' frame.
+			// A page names its document itself, or hands the name to the host.
 			const drawn = Object.values(routes).filter((code) => code.includes(`SCREENS['${name}']`) || code.includes(`screen="${name}"`));
 			expect(drawn.length, name).toBeGreaterThan(0);
-			expect(drawn.some((code) => code.includes('setInterval(')), name).toBe(doc.follow === true);
+			expect(drawn.some((code) => code.includes('setInterval(')), name).toBe(false);
+			if (doc.follow) expect(drawn.some((code) => code.includes('<ReportScreen ')), name).toBe(true);
 		}
 	});
 });
