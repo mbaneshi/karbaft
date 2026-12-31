@@ -9,6 +9,10 @@ use sqlx::SqliteConnection;
 pub struct RecordHook<'a> {
     pub(crate) conn: &'a mut SqliteConnection,
     pub(crate) ctx: &'a Ctx,
+    /// The command the write's event is logged under.
+    pub(crate) command: &'a str,
+    /// The record as it was, in an update.
+    pub(crate) before: Option<&'a serde_json::Value>,
     /// The record types of its module: the ones it may read.
     pub(crate) kin: &'a [Kin],
     /// Its module's commands: the ones its jobs may run.
