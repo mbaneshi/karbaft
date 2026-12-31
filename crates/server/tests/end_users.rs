@@ -336,7 +336,7 @@ async fn an_end_user_session_never_opens_the_dashboard_or_the_admin_api() {
         for uri in [
             "/v1/auth/me",
             "/v1/end-users",
-            "/v1/wallet",
+            "/v1/reads/kernel.wallet",
             "/v1/site/info",
         ] {
             let r = call(&t, "GET", uri, "198.51.100.1", Some(&cookie), &[]).await;

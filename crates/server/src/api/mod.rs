@@ -56,7 +56,6 @@ const GROUPS: &[fn() -> Router<AppState>] = &[
     modules::routes,
     entities::routes,
     crate::pay::api_routes,
-    wallet::routes,
     outbox::routes,
     site::routes,
     visits::routes,
