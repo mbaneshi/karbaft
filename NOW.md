@@ -1,6 +1,6 @@
 # Now
 
-**Updated: 2026-12-31 08:02 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
+**Updated: 2026-12-31 08:04 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
 
 **TRAIN B IS IN (07:45): `dev` = `f47975323`** (#1556: a module gives data, side tables, the named read, `site()`; 22 of 22, 11,467 tests). `train/b2` is history: every branch takes `dev` in and stands on it from now on. **v0.18.55 is on karbaft.ir since 08:00:29** (the founder's yes; 73 requests from outside, none unanswered; the way back not used). **BATCHES (the founder's choice, 07:51):** each batch is ONE head with ONE whole run; `13` joins and small-checks the next while one runs; `1` merges each when it is whole. **1:** a module's other methods (POST, PUT, DELETE), the row Tasks, D (theme, Markdown and three small ones). **2:** booking closed when it is off, the assistant (E), settings and facts, crm and booking with less SQL, the page's form with shop's forms, sales numbers, the line budget that only prints, Bale. **3:** wide cards, ask before sending. **Alone always:** signed-in customer, money, stored shape, a new look. A red: the piece it belongs to goes out, the rest runs again.
 
@@ -17,7 +17,7 @@
 | Shop's forms and its 7 writes | `steward worker 1` | forms on the page's own part |
 | Direct WRITES of modules, 93 left of 118: crm 41, booking 15 | `steward` (m1, m2) | plan, then pieces of five to ten |
 | Direct writes: licenses 6, charges 5, fleet 8, content 3; the table of all | `accounts` | after the shape design |
-| Change of stored shape | `accounts` | four corrections, then the founder |
+| Change of stored shape | `accounts` | after `.unlogged`: on an invented type in tests |
 | Facts of the site, a module's settings, then words (`req.t`) and Languages (809 lines) | `provision-fixes` | one joined branch |
 | Named reads, kernel tables, reads for dashboard pages, channels' writes | `modular` | line budget prints, then shop's reads |
 | Dashboard pages from documents: the five writing pieces | `cell-design` | names |
@@ -33,7 +33,7 @@
 C (#1554) is in since 06:44: `dev` = `86b9d4568`. Only B (#1556, `train/b2`, final head `f34ba46ea`) is left.
 
 **THE KERNEL'S CLOSED LIST (the founder's own yes, 31 December, 07:18):** the doors on `F`'s list are built, in `F`'s corrected order, after train B: FIRST the row MCP and keys (maker: `mcp`), Booking goes with the public side. THE LIST: `docs/architecture/kernel-closed-list.md` on `claude/f-answers` (bd179ac07); it goes to `dev` with the next documents. After this list a new public name in the sdk needs the founder's yes. No row is promised any more unless somebody has read its code whole and written the page (`docs/handover/row-*.md`).
-**Beside it: change of stored shape** (part 10 of `KERNEL.md`), maker `accounts`: the DESIGN first (`docs/architecture/change-of-shape.md`), the founder sees it before a line is built. **On paper:** what an order must keep for the tax, from the official document (`provision-fixes`).
+**Beside it: change of stored shape** (part 10 of `KERNEL.md`), maker `accounts`: the design (`docs/architecture/change-of-shape.md`, 2ed961bd1) has the founder's yes (08:04): it is built on an INVENTED record type inside the tests only; no real type, no site, nothing stored changes; the first real one is a question of its own. **On paper:** what an order must keep for the tax, from the official document (`provision-fixes`).
 **Reads that stay SQL:** the form of m2's sample (`claude/appt-1-sql`) has the founder's yes; other modules follow it after `G` has accepted the repaired guard; a new file there carries a measured number or names exactly what `Find` can't say, and a reader accepts it. Inside a write: read the candidates first with a `Read`, then check each again in the write.
 **One new piece beside the refactoring (the founder's own yes, 07:32):** #384, the pack for private lessons and schools, DATA ONLY in `packs/tutoring`, maker `cell-spec`; no kernel, server or module; draft PR; the founder sees pictures and the list of what data can't do.
 **WHO: the founder's yes to three steps (31 December, 07:55)**, design by `F` (`claude/f-answers`, 04:23 UTC), maker `contract-crate`: 1. a signed-in customer stands in the event log by their id (today: "a visitor", and the log is only ever added to); then the records that go with a customer; 3. a customer reaches only their own rows, held by the kernel; then tickets. No stored shape changes. Until these are in, no customer of a real site writes anything. The border of the data house (`F`, 04:26 UTC) is paper; its first part, the list of all tables with a test, is built by `steward worker 3`. `AppState` is NOT cut apart as a piece of its own: it empties as the rows leave.
