@@ -1,5 +1,7 @@
 # The row Packs and samples goes into `crates/packs`
 
+**Take `claude/files-step-packs-b`, not `claude/files-step-packs`.** The same tree. In the old branch commit `7ccaedb03` raises a counted number without its `Raises:` line, and `scripts/boundary-rises` would stop a train that holds it. I had run that check with two arguments; it takes one, `BASE..HEAD`, so my earlier "ok" said nothing.
+
 The founder's yes to all five steps: 31 December. The plan: `packs-the-cut.md` on `claude/files-step-closing-list`. `F` (03:36 UTC): a command line tool belongs to the host and may see `karb-core`.
 
 **All five steps are done on this branch, on `train/3` `517e2ecf4`.** The disk and the pictures (`837f0d8a7`) are in `train/3` already. `G` (`64f37758b`): yes. A second session by use, `provision-fixes` (`7323252b2` on `claude/packs-by-use`): 47 scenarios, no difference.
@@ -32,7 +34,7 @@ The sample sentences are taken from `karb-words`, no second copy. `karb-packs` d
 
 - **By program,** `55924c08f` against `7ccaedb03`: 69 works, 449 commands. The same but for two made-up packs with a malformed `brain` and a malformed `phone`: the words above.
 - **By test,** `7ccaedb03`: `karb-packs` and the 17 closest test files, 268 passed, none failed.
-- **On `train/3`:** both run again now; the result comes in the next commit. Clippy and the source guards are green.
+- **On `train/3`:** against `517e2ecf4`: 69 works, 449 commands, the same but for those two; 268 passed, none failed. Clippy and the source guards are green.
 - Two tests build or read those groups and changed one line each, not what they ask: `pack_targets`, `s1_exit`.
 - Core `architecture`, `debt_guard`, `leaves_map`: 45 passed.
 - Not run: the 22 parts, a release build, the image build with the new crate, a second session (session 5 asks `provision-fixes`).
