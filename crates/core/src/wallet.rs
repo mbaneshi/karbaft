@@ -44,7 +44,7 @@ pub const EXPIRE_COMMAND: &str = "wallet.hold.expire";
 /// The permission that job holds.
 const EXPIRE_PERMS: &[&str] = &["wallet:system"];
 /// Run-once jobs of the wallet are the kernel's own.
-const JOB_MODULE: &str = "kernel";
+pub(crate) const JOB_MODULE: &str = "kernel";
 
 /// The run-once job key of hold `id`. By row id: a hold's `ref` is free text.
 fn job_key(id: i64) -> String {

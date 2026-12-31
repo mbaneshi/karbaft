@@ -9,6 +9,7 @@ use karb_core::ctx::Ctx;
 use karb_core::db;
 use karb_core::entitlement::{self, Gate};
 use karb_core::ids::UuidV7;
+use karb_core::jobs::Jobs;
 use karb_core::module::{
     Capabilities, Entitled, Entitlements, Module, ModuleBuilder, ModuleRegistry, module_features,
 };
@@ -61,7 +62,7 @@ fn prices(unit: &str) -> PriceList {
 /// One server process over a data directory.
 struct Site {
     pool: SqlitePool,
-    commands: Commands,
+    commands: Arc<Commands>,
     registry: ModuleRegistry,
     gate: Arc<Gate>,
     clock: Arc<TestClock>,
@@ -100,7 +101,7 @@ impl Site {
         };
         Site {
             pool,
-            commands,
+            commands: Arc::new(commands),
             registry,
             gate,
             clock,
@@ -131,6 +132,14 @@ impl Site {
         self.run(&job, "entitlement.expire", json!({}))
             .await
             .unwrap()
+    }
+
+    /// Runs the jobs that are due, as the server's worker does.
+    async fn run_due(&self) -> usize {
+        let ids = Arc::new(UuidV7);
+        let commands = self.commands.clone();
+        let jobs = Jobs::new(self.pool.clone(), self.clock.clone(), ids, commands, vec![]);
+        jobs.unwrap().run_due().await.unwrap()
     }
 
     async fn topup(&self) {
@@ -491,6 +500,78 @@ async fn a_clock_that_jumps_back_does_not_extend_a_grant() {
     site.pool.close().await;
     let site = Site::boot(other.path(), clock, true).await;
     assert!(!site.registry.is_enabled("notes"));
+}
+
+/// Every period, sold, given or older than this rule, has a job at its end,
+/// and an end that has come is known to the next start.
+#[tokio::test]
+async fn a_period_is_closed_when_it_ends() {
+    let pending = "SELECT COUNT(*) FROM job_once WHERE status = 'pending'";
+    for how in ["sold", "given", "older"] {
+        let dir = tempfile::tempdir().unwrap();
+        let clock = start();
+        let mut site = Site::boot(dir.path(), clock.clone(), true).await;
+        site.topup().await;
+        let begun = clock.now();
+        if how == "given" {
+            let input = json!({"feature": FEATURE, "until": to_db(begun + Duration::days(30))});
+            let system = Actor {
+                perms: vec![entitlement::GRANT_PERMISSION.into()],
+                ..Actor::system()
+            };
+            site.run(&system, "entitlement.grant", input).await.unwrap();
+        } else {
+            site.buy().await.unwrap();
+        }
+        if how == "older" {
+            let none = "DELETE FROM job_once";
+            sqlx::query(none).execute(&site.pool).await.unwrap();
+            site.pool.close().await;
+            site = Site::boot(dir.path(), clock.clone(), true).await;
+        }
+        assert_eq!(site.count(pending).await, 1, "{how}");
+        clock.set(begun + Duration::days(30) - Duration::seconds(1));
+        assert_eq!(site.run_due().await, 0, "{how}");
+        assert!(site.registry.is_enabled("notes"), "{how}");
+        clock.set(begun + Duration::days(30));
+        assert_eq!(site.run_due().await, 1, "{how}");
+        assert!(!site.registry.is_enabled("notes"), "{how}");
+        site.pool.close().await;
+
+        clock.set(begun + Duration::days(1));
+        let site = Site::boot(dir.path(), clock, true).await;
+        assert!(!site.registry.is_enabled("notes"), "{how}");
+        assert_eq!(site.count(pending).await, 0, "{how}");
+    }
+}
+
+/// With the clock behind, each look at the log puts the gate's time back at
+/// its latest event: it does not run on from there.
+#[tokio::test]
+async fn each_look_at_the_log_gives_its_latest_time_again() {
+    let dir = tempfile::tempdir().unwrap();
+    let clock = start();
+    let site = Site::boot(dir.path(), clock.clone(), true).await;
+    let seen = clock.now();
+    site.topup().await;
+    clock.set(seen - Duration::days(40));
+    let input = json!({"feature": FEATURE});
+    let system = Actor {
+        perms: vec![entitlement::GRANT_PERMISSION.into()],
+        ..Actor::system()
+    };
+    for _ in 0..2 {
+        tokio::time::sleep(std::time::Duration::from_millis(1200)).await;
+        let given = site.run(&system, "entitlement.grant", input.clone());
+        given.await.unwrap();
+    }
+    let last = "SELECT MAX(starts_at) FROM site_entitlement";
+    let last: String = sqlx::query_scalar(last)
+        .fetch_one(&site.pool)
+        .await
+        .unwrap();
+    assert!(last >= to_db(seen));
+    assert!(last < to_db(seen + Duration::seconds(1)), "{last}");
 }
 
 /// A finer feature has no switch: a command's policy asks the port.

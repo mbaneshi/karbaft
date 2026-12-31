@@ -10,7 +10,7 @@
 //! the period; one period per feature. Every other feature is free. A feature is entitled while one of its rows has started, has not
 //! ended and is not revoked. A row seen past its end is closed (`ended_at`)
 //! and never counts again, whatever the clock says later. A clock set back
-//! does not move the gate's time back ([`Floor`]). No entitlement ending
+//! does not move the gate's time back ([`TimeSeen`]). No entitlement ending
 //! deletes any data.
 
 use crate::auth::{Actor, ActorKind};
@@ -19,9 +19,11 @@ use crate::command::{Autonomy, Command, CommandError, Commands, FieldErrors};
 use crate::ctx::Ctx;
 use crate::eventlog::{self, NewEvent};
 use crate::ids::IdGen;
+use crate::jobs::{self, Lane, Once};
 use crate::module::{Entitled, Entitlements, ModuleRegistry, module_feature};
 use crate::notify;
-use crate::wallet::{self, PriceList, WalletError};
+use crate::time_seen::TimeSeen;
+use crate::wallet::{self, JOB_MODULE, PriceList, WalletError};
 use async_trait::async_trait;
 use chrono::{DateTime, Duration, Utc};
 use schemars::JsonSchema;
@@ -31,13 +33,12 @@ use sqlx::{SqliteConnection, SqlitePool};
 use std::collections::{BTreeMap, BTreeSet};
 use std::future::Future;
 use std::pin::Pin;
-use std::sync::{Arc, Mutex, OnceLock, RwLock};
-use std::time::Instant;
+use std::sync::{Arc, OnceLock, RwLock};
 
 /// The owner is told this long before an entitlement ends, and from then on
 /// may pay for the next period.
 pub const ALERT_DAYS: i64 = 3;
-/// The command the daily job runs.
+/// The command the daily job runs, and the job at the end of each period.
 pub const EXPIRE_COMMAND: &str = "entitlement.expire";
 /// The permission that job holds.
 pub const SYSTEM_PERMISSION: &str = "entitlement:system";
@@ -248,26 +249,6 @@ impl Snapshot {
     }
 }
 
-/// The latest time the gate has seen. A clock set back reads as that time
-/// plus what has passed since it was seen, so access neither ends early nor
-/// runs longer.
-#[derive(Default)]
-struct Floor(Option<(DateTime<Utc>, Instant)>);
-
-impl Floor {
-    fn read(&mut self, wall: DateTime<Utc>, tick: Instant) -> DateTime<Utc> {
-        match self.0 {
-            Some((at, since)) if wall < at => {
-                at + Duration::from_std(tick - since).unwrap_or_default()
-            }
-            _ => {
-                self.0 = Some((wall, tick));
-                wall
-            }
-        }
-    }
-}
-
 /// The gate: the price list and the site's rows, read into memory.
 /// Why a feature has nothing to sell yet, as the sentence its buyer reads;
 /// `None` when it can be sold. The host answers: the kernel does not know
@@ -287,7 +268,7 @@ pub struct Gate {
     /// `[wallet.prices]` of the site config, which wins over the stored list.
     prices: Option<PriceList>,
     snapshot: RwLock<Snapshot>,
-    floor: Mutex<Floor>,
+    seen: TimeSeen,
 }
 
 impl Gate {
@@ -304,7 +285,7 @@ impl Gate {
             clock,
             prices,
             snapshot: RwLock::default(),
-            floor: Mutex::default(),
+            seen: TimeSeen::default(),
         }
     }
 
@@ -324,25 +305,11 @@ impl Gate {
 
     /// The time every entitlement is judged at.
     fn now(&self) -> DateTime<Utc> {
-        let wall = self.clock.now();
-        let mut floor = self.floor.lock().expect("gate floor");
-        floor.read(wall, Instant::now())
+        self.seen.now(self.clock.now())
     }
 
-    /// Raises the floor to the latest time the database tells of, which
-    /// outlives a restart.
-    async fn observe(&self) -> anyhow::Result<()> {
-        let last = crate::time_seen::latest(&self.pool).await?;
-        if let Some(last) = last {
-            let last = DateTime::parse_from_rfc3339(&last)?.with_timezone(&Utc);
-            let mut floor = self.floor.lock().expect("gate floor");
-            floor.read(last, Instant::now());
-        }
-        Ok(())
-    }
-
-    /// Closes the rows past their end, on the server's start. The daily
-    /// command does the same on its own transaction.
+    /// Closes the rows past their end, on the server's start, and gives every
+    /// other that ends its job. The command closes too, at each end and daily.
     pub async fn close_ended(&self, ids: Arc<dyn IdGen>) -> anyhow::Result<()> {
         let ctx = Ctx {
             lang: None,
@@ -351,12 +318,22 @@ impl Gate {
             ids,
             cause: None,
         };
-        self.observe().await?;
+        self.seen.look(&self.pool).await?;
         let now = to_db(self.now());
         let mut tx = crate::db::begin_write_in(&self.pool).await?;
         close(&mut tx, &ctx, None, &now)
             .await
             .map_err(anyhow::Error::from)?;
+        let open: Vec<(i64, String)> = sqlx::query_as(
+            "SELECT id, expires_at FROM site_entitlement
+             WHERE ended_at IS NULL AND revoked_at IS NULL AND expires_at IS NOT NULL",
+        )
+        .fetch_all(&mut *tx)
+        .await?;
+        for (id, end) in open {
+            let end = DateTime::parse_from_rfc3339(&end)?.with_timezone(&Utc);
+            close_at(&mut tx, &ctx, id, end).await?;
+        }
         tx.commit().await?;
         Ok(())
     }
@@ -444,7 +421,7 @@ impl Entitlements for Gate {
     }
 
     async fn refresh(&self) -> anyhow::Result<()> {
-        self.observe().await?;
+        self.seen.look(&self.pool).await?;
         let offers = self.offers().await?;
         let held = held(&mut *self.pool.acquire().await?).await?;
         let ever: Vec<String> =
@@ -555,6 +532,25 @@ struct NewRow<'a> {
 }
 
 /// Writes one row and its event (the note never enters the log).
+/// Schedules the closing of row `id` at its end, once.
+async fn close_at(
+    tx: &mut SqliteConnection,
+    ctx: &Ctx,
+    id: i64,
+    end: DateTime<Utc>,
+) -> anyhow::Result<String> {
+    let once = Once {
+        key: &format!("entitlement:{id}"),
+        command: EXPIRE_COMMAND,
+        input: &json!({}),
+        perms: &[SYSTEM_PERMISSION],
+        at: end,
+        lane: Lane::Default,
+        attempts: 5,
+    };
+    jobs::at(tx, ctx, JOB_MODULE, once).await
+}
+
 async fn insert(
     tx: &mut SqliteConnection,
     ctx: &Ctx,
@@ -575,6 +571,9 @@ async fn insert(
     .fetch_one(&mut *tx)
     .await
     .map_err(db)?;
+    if let Some(end) = r.expires {
+        close_at(tx, ctx, id, end).await?;
+    }
     let after = json!({"feature": r.feature, "source": r.source, "expires_at": expires});
     event(tx, ctx, Some(command), id, "entitlement.added", after).await
 }
@@ -635,7 +634,7 @@ impl Command for Purchase {
         if let Some(cap) = module.and_then(|m| self.0.registry.missing_capability(m)) {
             return Err(CommandError::CapabilityMissing(cap.to_owned()));
         }
-        self.0.gate.observe().await?;
+        self.0.gate.seen.look(&self.0.gate.pool).await?;
         let offers = self.0.gate.offers().await?;
         let Some((offer, days)) = offers.get(feature).and_then(|o| Some((o, o.days()?))) else {
             return Err(invalid("/feature", "not_sold", "این امکان فروشی نیست."));
@@ -735,7 +734,7 @@ impl Command for Grant {
         }
         let feature = input.feature.as_str();
         let module = module_of(&self.0.gate, feature)?;
-        self.0.gate.observe().await?;
+        self.0.gate.seen.look(&self.0.gate.pool).await?;
         let now = self.0.gate.now();
         let until = match input.until.as_deref() {
             None => None,
@@ -794,7 +793,7 @@ impl Command for Expire {
     type Output = Value;
 
     async fn execute(&self, ctx: &Ctx, _input: ExpireInput) -> Result<Value, CommandError> {
-        self.0.gate.observe().await?;
+        self.0.gate.seen.look(&self.0.gate.pool).await?;
         let offers = self.0.gate.offers().await?;
         let mut tx = crate::db::begin_write_in(&self.0.gate.pool)
             .await
@@ -868,25 +867,5 @@ impl Command for Expire {
         }
         self.0.gate.refresh().await?;
         Ok(json!({"alerted": alerted, "off": off}))
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_clock_set_back_reads_as_the_time_seen_plus_what_passed_since() {
-        let wall: DateTime<Utc> = "2026-12-22T08:00:00Z".parse().expect("a time");
-        let tick = Instant::now();
-        let hour = std::time::Duration::from_secs(3600);
-        let mut floor = Floor::default();
-        assert_eq!(floor.read(wall, tick), wall);
-        let back = wall - Duration::days(40);
-        assert_eq!(floor.read(back, tick), wall, "it does not go back");
-        let later = floor.read(back + Duration::hours(1), tick + hour);
-        assert_eq!(later, wall + Duration::hours(1), "and it keeps going");
-        let ahead = wall + Duration::days(1);
-        assert_eq!(floor.read(ahead, tick + hour), ahead);
     }
 }
