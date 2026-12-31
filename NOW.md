@@ -1,6 +1,6 @@
 # Now
 
-**Updated: 2026-12-31 07:37 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
+**Updated: 2026-12-31 07:39 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
 
 **WHO OWNS WHAT (31 December, 07:37; the founder: "the fronts that are open: sooner, and finished"). No open front without a name; session 5 follows each one and says every evening what moved. A free session looks here first.**
 
@@ -23,6 +23,8 @@
 | Tickets, records that go with a customer, the sdk's version | `contract-crate` | tests |
 | Pack for schools (#384) | `cell-spec` | data only |
 | Reading: kernel names `F`, kernel code `F2`, the rest `G`; by use: `15`, `steward worker 2`, `3` | | |
+
+**WRITES (the founder's order, 31 December, 07:38, after POST and Tasks):** "writing only through the kernel" moves forward. Goal: no UNNAMED write: each goes through the kernel or stands in the list of exceptions with its reason (`docs/architecture/module-writes.md`, `accounts`). Sequence: what is ready on branches; the simple side tables of booking and crm; hooks; tables with text after the change of shape. Modules in parallel, the kernel one step at a time. Every evening per module: left, through the kernel, exception; 108 now. `#1457` (the gate for pure moves) is read by `G` and goes in. `app.rs` and `main.rs` are cut after B; `public.rs` stays with `r1`.
 
 **NEWEST (the founder's own words to session 5, 31 December, 06:44 and 06:48):** (1) The shared program for the public pages (pages, blog, robots, sitemap, rss, url): YES, after train B is in `dev`. (2) `F` writes the page on the border of the data house after B: paper only, no code, no move. (3) Until B is in, nothing else enters `dev`. When B is in, session 5 brings the founder the waiting pieces in order of importance and THE FOUNDER CHOOSES THE FIRST THREE: so D, E and everything behind them don't enter `dev` before that choice; building, reading, joining and testing on branches goes on. (4) The dashboard's weight in bytes no longer decides anything: nobody measures, shrinks or waits for it; the tests in the repo stay as they are.
 
