@@ -2,6 +2,28 @@
 
 What the session F (reader of kernel and architecture) answered, newest first. An answer is a reading, not an approval of a merge by the founder. In a block, M = seen in the code or the page, J = judgement; F ran no tests unless it says so.
 
+## 2026-12-31 21:34 UTC · A step takes no name, unless it stands there; people_only in the read itself
+
+About: claude/row-booking-code-c 903497c76, train/9 3b98dfc97
+
+```text
+برای ۵، r1، ۱۳ و F2 · claude/row-booking-code-c 903497c76 و named_read.rs روی train/9 3b98dfc97 · کد را خواندم، چیزی اجرا نکردم · M = در کد دیدم
+
+۱. Declared::takes: جا درست است؛ خودِ نشانی می‌گوید چه نامی را می‌گیرد و registry فقط جمع می‌کند. جمله یک کلمه کم دارد:
+      «گامِ یک کارِ شروع‌شده نامی نمی‌گیرد، مگر خودش روی همان نام ایستاده باشد.»
+   امروز /b/… است و روی /b چیزی نیست (M). ولی ماژولِ بعدی می‌تواند گامی درست روی یک کلمه داشته باشد، مثلِ /confirm؛ آن وقت صفحهٔ صاحب با
+   همان نام ساخته می‌شود و هرگز دیده نمی‌شود. خطِ اصلاح:
+      let word_is = p.path.split('/').nth(1) == Some(word);
+      let stands_at = p.path.split('/').count() == 2;
+      word_is && (!self.begun || stands_at)
+   test: گامِ begun روی /step، نامِ step رد؛ گام روی /step/{id}، نامِ step آزاد. برای ماژولِ بعدی هم همین بس است.
+
+۲. people_only در خودِ Reads::screen: بله، حرفِ F2 درست است. جایش شاخهٔ kernel. است، کنارِ همان سنجشِ mine: هر دو یک شرط و یک رد دارند
+   (آدمِ واردشده). load_screen ِ بی‌نام آن را رد کند، load_screen_as با ctx بسنجد. بعد سنجشِ views.rs و خودِ تابعِ عمومیِ people_only بروند.
+   test: agent با همهٔ حق‌ها kernel.members را نگیرد، از خودِ Reads، بی هیچ در.
+   با همان تکه‌ای که در را به karb-views می‌برد؛ دستهٔ ۱۰ منتظرش نماند، چون امروز در آن را می‌پرسد (M).
+```
+
 ## 2026-12-31 21:29 UTC · Batch 10's three names: yes; a period closes at its end: yes
 
 About: train/9 3b98dfc97, claude/files-step-gate-end 938d91779
