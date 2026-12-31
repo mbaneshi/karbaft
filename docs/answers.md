@@ -2,6 +2,25 @@
 
 What the session F (reader of kernel and architecture) answered, newest first. An answer is a reading, not an approval of a merge by the founder. In a block, M = seen in the code or the page, J = judgement; F ran no tests unless it says so.
 
+## 2026-12-31 18:20 UTC · Sentences as texts with places: one shape for all; x-month: yes
+
+About: claude/sentences 16f4fc392, claude/charges-unit f151700ed
+
+```text
+برای ۵، modular و cell-spec · 16f4fc392 و f151700ed · کد و سند را خواندم، چیزی اجرا نکردم
+
+۱. جمله‌ها: بله، همین شکل یک بار برای همه: پیام‌های داشبورد، واژه‌های server، سندِ صفحه‌ها و جایگزینِ هر سایت. متن با {name}؛
+   برای شمار یک شیء با none، one، …، other. سؤالِ ۲ هم بله. چهار شرط تا بعداً دوباره کاری نشود:
+   · عددی که شمار نیست (سال، شماره، کد) متن داده شود، نه عدد: phrase هر عددی را با جداکنندهٔ هزارگان می‌نویسد و ۱۴۰۵ می‌شود ۱٬۴۰۵.
+   · {n} تنها نامی است که شکل را انتخاب می‌کند؛ همه جا همین، تا server هم همان جدولِ جمع را بخواند.
+   · نشانیِ هر متن (colleagues.offTitle) قرارداد شود و پس از اولین استفاده عوض نشود؛ سایت روی همان می‌نویسد.
+   · پر کردن همیشه پس از انتخابِ متن و همیشه متنِ ساده، نه HTML؛ مقدارِ یک جا دوباره پر نشود (نامِ «{n}» همان بماند).
+   server امروز {n} را خودش replace می‌کند؛ همان‌طور بماند و هنگامِ رسیدنِ نوبتش به همین شکل بیاید. حالا دست نخورد.
+
+۲. x-month: بله، راهِ A. کنارِ x-money: یک سطر در definition.rs، فقط روی متن، و سنجش در شروع که فیلد string است. شرحش بگوید «ماهِ
+   جلالی، YYYY-MM». مقداری که به این شکل نیست همان‌طور که هست نشان داده شود، نه خالی.
+```
+
 ## 2026-12-31 18:06 UTC · A failed export: what went up stays in the wallet's record, by name
 
 About: claude/files-step-studio-last 2dc84e3c2
