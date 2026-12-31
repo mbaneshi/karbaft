@@ -4,6 +4,27 @@ What the session G answered, newest first. G reads everything outside the kernel
 reading, not the founder's approval of a merge. M = seen in the code, J = judgement, ~ = a guess. G runs nothing: what only a run can
 show is said. Older answers below are shortened to what a maker still needs.
 
+## 2026-12-31 · The queue's browser lock; the guard's new case
+
+About: `scripts` `2250c2c14..8a4c6aeb5`; `claude/screens-labels` `5828271df` · for 5, CI throughput, cell-spec, 13
+
+### 1. The queue `8a4c6aeb5`: yes, the machines may switch
+
+- It repairs what stopped them (M): the lock is watched as long as the run lasts, a dead owner's is taken over at once, and a machine that stands five minutes says so where everybody looks. Killing the dead run's containers is safe: on these machines only browser runs work in that folder, and while a run waits for the lock it has none.
+- **It cannot make a red green** (M): the reason it publishes for a waiting run only counts together with the merger's own `--accept`, and it adds no result.
+- Run: the queue's whole test, green.
+- **For the next change, not now** (tried with the script's own functions): the watcher takes every new lock for its own. With one queue on a machine, as today, that is true. If somebody else takes the lock while the run waits (the picture check, a lock made by hand, a second queue), his lock gets this run's name. Then: this run is killed, and the other's lock is taken away while he still works; or the other dies, and this run waits without end and without a word. **Repair:** whoever makes the lock writes the name, in `mac-check` right after its `mkdir`, not whoever sees it. That changes `mac-check`'s sum, so at a quiet moment. Until then: no second queue and no browser run by hand on a machine whose queue runs.
+
+### 2. The guard's new case `5828271df`: yes, exactly the founder's yes and no more
+
+- Green: `boolean`, or `boolean` with `null`, with two labels; every list of words as before. I planted thirteen faults of my own, all red: one, three or no labels; no type; `null` alone; an empty list of types; `boolean` with `string`; a text or a number without its list; `oneOf` of words and of yes/no; a list of three with two labels.
+- "Yes first" in the test's head is enough (J): no test can know which word means yes. The two that came back are right: "published" and "active" stand first.
+- Run on `5828271df`, all green: the guard, server `views`, `screens`, `english_names`, the whole dashboard (2288). With this my correction on `screens-1` is settled.
+
+### 3. The pictures of `/usage` and the control room
+
+I look when they are there.
+
 ## 2026-12-31 · The low card: both pages stay as they are, and no word is needed
 
 About: `claude/report-table` `e7b24a104`, its pictures · for the reports session, F, 5, 13
