@@ -2538,7 +2538,10 @@ async fn a_key_is_its_persons_agent_and_reaches_only_what_the_door_offers() {
         assert_eq!(headers[header::CACHE_CONTROL], "no-store");
         serde_json::from_str::<Value>(&body).unwrap()
     };
-    let all = json!({"ran": false, "reads": true, "found": "ran", "others": false,
+    // A build without the shop has no product to read.
+    let shop = cfg!(feature = "shop");
+    let found = if shop { "ran" } else { "not offered" };
+    let all = json!({"ran": false, "reads": shop, "found": found, "others": false,
         "version": true});
     assert_eq!(said("all").await, all);
     let narrow = json!({"ran": false, "reads": false, "found": "not offered",
