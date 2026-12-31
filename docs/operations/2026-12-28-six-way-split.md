@@ -29,6 +29,10 @@
 > | #1639, plan pages | 00:13 | 00:31 (18 min) | 00:33 (3 min) | 00:31-00:34 (3 min) |
 > | #1643, batch 9 with 10 | 00:33, red 00:40; 00:44, red 00:55; 01:02 | | | 3 min before the third head |
 >
+> ## For tomorrow: ONE short check before a push (`5`, 01:23)
+>
+> Into `scripts/join-current`, so that nobody has to remember it: screens, mine_reads, appointments_reads, waiting_hrefs, answers, agent_answers, twins, bazdid, binding_action, core's `view`; with the build of `mcp`: names_list (names and shapes), api_contract, charges; one build without the default modules when a server test is new; the whole of `karb-modules`' tests (column_sources). **Cost, not measured yet:** the tests themselves stand in none of the lists of the longest, so seconds each; what costs is linking, and the second and third build (mcp; without the defaults): on a warm folder about 1:40 and 2:30 minutes by the machines' logs. So the first group always, the two builds only when the diff touches a command, a right, a stored shape or a server test. I measure it before I write it.
+>
 > ## THE CHANGE-OVER of the six machines. This is the only page for it (docs/handover/queue-change-over.md is out of date)
 >
 > | What | Commit | For whom |
