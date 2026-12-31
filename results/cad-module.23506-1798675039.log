@@ -1,0 +1,15 @@
+   Compiling karb-core v0.1.0 (/root/shop-run/tree/crates/core)
+   Compiling karb-module-cad v0.1.0 (/root/shop-run/tree/crates/modules/cad)
+    Finished `test` profile [unoptimized] target(s) in 36.20s
+     Running unittests src/lib.rs (/root/shop-run/target/debug/deps/karb_module_cad-aa968d06d43ad078)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests karb_module_cad
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
