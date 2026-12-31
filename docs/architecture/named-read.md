@@ -52,9 +52,9 @@ show nothing. No such build exists. Blocks, sources and sitemaps begin a read th
 
 ## The second user: the task rules
 
-`work` asks `leads.new_since`, `leads.one` and `appointments.unconfirmed`. Its rules still run in the server, which asks **as** `work`
-(`ModuleRegistry::read("work", pool)`), so the lines move with the row unchanged. Given: ids, yes/no and one number; nothing of a person.
-`work` does not `read` the two in its manifest: while one is off, its rule rests, neither making tasks nor closing them.
+`work` asks `leads.new_since`, `leads.one` and `appointments.unconfirmed`, from its job `work.rules`, on one `Read` for the whole pass. Given:
+ids, yes/no and one number; nothing of a person. `drafted` in `leads.new_since` says that a follow-up `leads` itself proposed waits for a
+decision. `work` does not `read` the two in its manifest: while one is off, its rule rests, neither making tasks nor closing them.
 
 ## The next users (a list, nothing begun)
 

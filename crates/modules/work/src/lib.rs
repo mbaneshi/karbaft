@@ -1,12 +1,13 @@
 //! Tasks for a business: what to do, by when, who does it, and the one thing
 //! it is about (a request, a booking). A task is made by hand (the record's own
-//! `work_task.*` commands) or by a rule. The rules run in the server for now;
-//! what they need of another module they ask by name, as this one.
+//! `work_task.*` commands) or by a rule (`pass.rs`, the job `work.rules`); what
+//! a rule needs of another module it asks by name.
 //!
 //! A task's text may name a person, so it is personal data: it is never written
 //! to the event log, and it is kept for [`RETENTION_DAYS`].
 
 mod owner;
+mod pass;
 mod rules;
 
 use karb_core::sdk::{Entity, Module, ModuleBuilder, SettingsGroup};
@@ -150,6 +151,8 @@ impl Module for Work {
         m.entity::<WorkTask>();
         m.command_with(|db| Ensure { db });
         m.command_with(|db| Close { db });
+        m.command_with(|db| pass::RunRules { db });
+        m.job(pass::JOB);
         m.setup(SETUP);
     }
 }

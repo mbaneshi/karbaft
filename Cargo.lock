@@ -2223,6 +2223,7 @@ dependencies = [
 name = "karb-module-work"
 version = "0.1.0"
 dependencies = [
+ "chrono",
  "karb-core",
  "schemars",
  "serde",

@@ -476,10 +476,6 @@ fn kernel_jobs(caps: &Capabilities) -> Vec<(String, JobDecl)> {
             },
         ),
     ];
-    // The task rules (`crate::work_rules`): each off until switched on. A build
-    // without the tasks has neither the rules nor their settings.
-    #[cfg(feature = "work")]
-    jobs.push((KERNEL.to_owned(), crate::work_rules::JOB));
     if caps.has("messenger") || caps.has("sms") {
         jobs.push((KERNEL.to_owned(), OUTBOX_JOB));
     }
@@ -1120,9 +1116,6 @@ async fn build_parts(
         &proposals,
     )
     .await?;
-    #[cfg(feature = "work")]
-    let task_commands =
-        crate::work_rules::register_commands(&mut commands, &config, &pool, &settings, &modules);
     // registration: end
     let mut declared = modules.subscriptions();
     declared.extend(crate::colleagues::subscriptions());
@@ -1131,8 +1124,6 @@ async fn build_parts(
     modules.check_waiting_rights(&commands)?;
     let commands = Arc::new(commands);
     subscriptions.check(&commands)?;
-    #[cfg(feature = "work")]
-    let _ = task_commands.set(Arc::downgrade(&commands));
     // A broken job declaration stops the boot with its message. This only
     // checks: `build_app_with` writes the rows.
     let jobs = Arc::new(karb_core::jobs::Jobs::new(

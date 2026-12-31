@@ -68,6 +68,3 @@ pub mod views;
 pub mod whats_new;
 pub mod wording;
 mod wording_pt;
-#[cfg(feature = "work")]
-#[path = "../../modules/work/src/pass.rs"]
-pub mod work_rules;

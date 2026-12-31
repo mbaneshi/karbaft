@@ -1,4 +1,4 @@
-//! The task rules (`karb_server::work_rules`): off until switched on, one task
+//! The task rules (the `work` module's job `work.rules`): off until switched on, one task
 //! per thing, closed with the thing, one booking task a day, and a line of
 //! counts in the morning brief.
 
@@ -13,6 +13,7 @@ use karb_core::ctx::Ctx;
 use karb_core::module::Module;
 use karb_core::site::SiteModule;
 use karb_server::app::{AppState, build_state};
+use karb_server::status;
 use serde_json::{Value, json};
 use std::sync::Arc;
 
@@ -243,14 +244,15 @@ async fn changed(state: &AppState, at: &str) -> Value {
     run_at(state, at, "work.rules", json!({})).await["changed"].clone()
 }
 
+/// With the tasks off the job is refused and ends "skipped": no failure to
+/// the job list, and nothing for `karb status` to report.
 #[tokio::test]
-async fn with_work_off_the_job_makes_nothing_and_ends_well() {
+async fn with_work_off_the_job_is_skipped_and_is_no_failure() {
     let dir = tempfile::tempdir().unwrap();
     let state = site(dir.path()).await;
     switch_on(&state).await;
     lead(&state, "l1", "new").await;
     enable(&state, "work", false).await;
-    assert_eq!(changed(&state, EIGHT).await, 0);
     state.jobs.sync().await.unwrap();
     state.jobs.run_due().await.unwrap();
     let ended: (String, i64) =
@@ -258,8 +260,12 @@ async fn with_work_off_the_job_makes_nothing_and_ends_well() {
             .fetch_one(&state.pool)
             .await
             .unwrap();
-    assert_eq!(ended, ("ok".to_owned(), 0));
+    assert_eq!(ended, ("skipped".to_owned(), 0));
     assert!(tasks(&state).await.is_empty());
+    let report = status::collect(&state.pool, &state.config, None, Utc::now()).await;
+    let jobs = report.items.iter().find(|i| i.name == "jobs").unwrap();
+    assert_eq!(jobs.level, status::Level::Healthy, "{}", jobs.detail);
+    assert!(!report.to_string().contains("work.rules"), "{report}");
 }
 
 /// Skipped means untouched: not made, and not closed either.
@@ -334,6 +340,32 @@ async fn a_waiting_draft_is_said_in_the_title_while_it_waits() {
         .unwrap();
     assert_eq!(changed(&state, EIGHT).await, 1);
     assert_eq!(states(&state).await, ["dropped"]);
+}
+
+/// A drafted follow-up whose time to be approved has passed waits for nobody:
+/// the task does not say that a draft is in the inbox.
+#[tokio::test]
+async fn an_expired_draft_is_not_said_to_wait() {
+    let dir = tempfile::tempdir().unwrap();
+    let state = site(dir.path()).await;
+    switch_on(&state).await;
+    let id = "01900000-0000-7000-8000-000000000001";
+    lead(&state, id, "new").await;
+    sqlx::query(
+        "INSERT INTO proposal (id, origin, key, command, input, content_hash, provenance,
+             effect_key, proposed_by, created_at, expires_at)
+         VALUES ('p1', 'test', 'k', 'lead.followup.send', json_object('id', ?1), 'h', 'internal',
+             'e', 'test', ?2, ?2)",
+    )
+    .bind(id)
+    .bind(to_db(
+        "2000-01-01T00:00:00Z".parse::<DateTime<Utc>>().unwrap(),
+    ))
+    .execute(&state.pool)
+    .await
+    .unwrap();
+    assert_eq!(changed(&state, EIGHT).await, 1);
+    assert_eq!(tasks(&state).await[0].0, "تماس با درخواست تازه");
 }
 
 /// Seven days back and no further; a day that has come is dropped.
