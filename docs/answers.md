@@ -2,6 +2,44 @@
 
 What the session F (reader of kernel and architecture) answered, newest first. An answer is a reading, not an approval of a merge by the founder. In a block, M = seen in the code or the page, J = judgement; F ran no tests unless it says so.
 
+## 2026-12-31 03:20 UTC · A module's own dashboard read: the named read with .screen(), not two methods on the address
+
+About: `docs/handover/module-reads-names.md` on `claude/dashboard-sales-numbers`
+
+```text
+برای ۵ و cell-spec
+
+خواندنِ dashboard از ماژول، module-reads-names.md. M = در کد یا صفحه دیدم، J = نظر.
+
+هدف: بله؛ ماژولِ تازه نباید خطی در server بخواهد. ولی نه دو متد روی Address؛ همان named read که با قطارِ B
+می‌آید. دلیل: «عددِ فروش» را فردا دستیار یا ماژولِ دیگری هم می‌خواهد. با راهِ شما باید دو بار اعلام شود.
+در صفحهٔ named-read.md هم قرار همین بود: درِ صفحه روی همان اعلام بنشیند.
+
+   m.named_read(
+       NamedRead::new("crm.sales_numbers")
+           .value("numbers").gives(&["won", "open", …])
+           .rows("by_month").gives(&["month", "count"])
+           .screen("عددهای فروش", "crm_opportunity:read")      ← تنها چیزِ تازه
+           .load(…)
+   );
+
+   - یک نشانیِ عمومی در server، یک بار برای همیشه:  GET /v1/reads/{name}
+     ترتیب: واردشده ← ماژول روشن ← حق ← load. جواب cache نشود.
+   - فیلدهای سند: فیلدهای تنها value، و نامِ هر rows. خواندنی که screen دارد حداکثر یک value داشته باشد؛
+     وگرنه شروع رد شود.
+   - فیلتر: همان narrow_by، از query.
+   - خواندنِ بدونِ screen از این نشانی ۴۰۴ است. نامش هم لو نرود.
+   - ثبت در فهرستِ خواندن‌ها هنگامِ شروع، از روی همین؛ testِ screens.rs هم از همان بخواند.
+   حقِ آدم اینجا پرسیده می‌شود، نه در load.
+
+جوابِ سؤالِ ۵: اینکه هیچ‌کدام از نُه تای امروز بیرون نمی‌رود، از شکل نیست؛ نشانی‌شان هنوز در server است.
+اشکالی ندارد. هر کدام با rowِ خودش می‌رود.
+
+سقف: ۴۰ خط در core، ۲۵ در server. نامِ تازه در sdk ندارد. بعد از قطارِ B. اولین مصرف‌کننده همان صفحهٔ
+فروش؛ جمع زدن در crm، طبقِ خطِ داده SQLِ خودِ ماژول.
+modular هم این را ببیند، چون named read کارِ اوست.
+```
+
 ## 2026-12-31 03:19 UTC · The shared program for the public side: the cut, four commits first
 
 About: `server/seo.rs`, `app.rs` on `train/b2`; the founder said yes, after train B
