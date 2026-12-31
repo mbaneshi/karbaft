@@ -262,6 +262,7 @@ fn every_screen_document_passes_check_view() {
             "shop-delivery-method",
             "shop-orders",
             "shop-product",
+            "shop-products",
             "shop-request",
             "shop-requests",
             "translations",

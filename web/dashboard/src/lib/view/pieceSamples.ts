@@ -52,6 +52,7 @@ export const SAMPLE = {
 	publishNow: async () => {},
 	crmInfo: async () => ({ crm_outreach_draft: {} }),
 	createEntity: async () => ({ id: 'b1', version: 1 }),
+	shopInfo: async () => ({}),
 	listUpTo: async (type: string) =>
 		type === 'shop_order'
 			? { items: [{ id: 's1', version: 1, data: { number: '1001', name: 'مشتری نمونه', state: 'placed', total_rial: 2500000, placed_at: '2026-12-01T08:00:00Z' }, updated_at: '2026-12-01T08:00:00Z' }], refTitles: {}, complete: true, capped: false }

@@ -189,6 +189,12 @@ const FILLED: Record<string, string[]> = {
  * about the views, not about this list.
  */
 const NOT_REACHED: Record<string, Record<string, string>> = {
+	'shop-products': {
+		info: 'a function: the piece asks the server by itself; the gallery hands it a sample',
+		list: 'a function: the piece asks the server by itself; the gallery hands it a sample',
+		shut: 'the page head’s: the piece says when the shop is off or unread',
+		held: 'the page head’s: the piece says while its cards have not arrived'
+	},
 	'shop-orders': {
 		list: 'a function: the piece asks the server by itself; the gallery hands it a sample',
 		waiting: 'a function: the piece asks the server by itself; the gallery hands it a sample',
