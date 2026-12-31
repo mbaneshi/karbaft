@@ -143,13 +143,6 @@ impl Request {
         self.params.get(name).map_or("", String::as_str)
     }
 
-    /// An opaque key of who calls, for limits: one caller, one key; it names
-    /// nobody. Not built yet: empty. An empty key is nobody's: it is never
-    /// counted as a person, and a limit refuses it.
-    pub fn caller(&self) -> &str {
-        ""
-    }
-
     /// Whether the caller only fetches the link to show a preview.
     pub fn link_preview(&self) -> bool {
         Request::is_preview(&self.user_agent)
