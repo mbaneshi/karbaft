@@ -1,0 +1,143 @@
+# crm's hooks without a connection: what each needs
+
+For F, accounts and steward. By m1, 31 December 2026. crm as in `claude/crm-reads-4` `993c4e445`, the kernel as in `claude/hook-side` `8fc68a3b0` with `claude/hook-add-rows` `13d826120`. **Read, not tried:** no code was written. No table's shape changes here; two columns would hold a digest where they hold a sentence today, and that is asked below.
+
+## What F decided (08:57 UTC, `claude/f-answers`), and where it changes this page
+
+Where the text below says something else, this holds.
+
+- **No digest.** `hook.before()` gives an update the record as it was. "Is the sentence still the same?" needs no copy.
+- **It covers both places, old rows too.** The draft's reason and the deal's step and reason both stand in the record itself, and `before()` comes in today's form of the type: a deal stored without a next step reads as "none" and empty, which is what a form sends back. One thing gets looser, rightly: today a deal whose row in `crm_next_step` disagrees with the deal refuses every edit; then it can be edited.
+- **`crm_next_step` waits one version.** This version compares with `before()` and still writes the copy, or the version before would refuse a deal whose step was chosen since. The order starts with the settings.
+- **`crm_outreach_followup` is no longer written;** the version before fills it again when it starts.
+- **`hook.command()`** by each command's `NAME`, one list beside the rule, and a test through every command. The seal's table stays, unused.
+- **`append`** comes on `Tx` and on the hook. **The contact's "no"** gets `hook.set(type, id, fields)`, which checks only those fields; until then it stays one named write.
+- After a deletion the draft's hook asks two rows: the guard (decided?) and the pin (marked?). So **the pin too is `kept_for_ever`**, not `goes_with`.
+
+**Is there a marked draft without a pin? No, by every way I could find.** The two tables came in one commit (`a02cff029`, 19 December), and every reject since then kept the marker. The start-up text fills missing pins at each start. Run on 260 made-up old drafts (13 reasons, 5 forms of the deal, 4 states), twice: 100 marked, the same 100 the hook would call marked. The only ones without a pin name no deal at all, and the type demands one, so no command can have stored them. Not looked at: a real site.
+
+**The answer as I gave it: no hook of crm goes whole today.** A hook without a connection can't keep one line of SQL, so each waits for its last line.
+
+| Hook | Its last obstacle | Direct writes it holds |
+|---|---|---|
+| outreach settings | A | 0 of its own; it takes the seal |
+| **outreach draft: first of the big ones** | A, and word 1 | 7, two of them (the seal) shared with the settings |
+| contact | B | 1 |
+| deal | the offers, C, and word 2 | 6 |
+| business | the offers, and word 2 | 3 |
+| an offer's press | the offers, and B's half page | 4 |
+| activity | has no hook | 0 |
+
+## What is asked
+
+**From the kernel (F)**
+
+| | One sentence | Frees |
+|---|---|---|
+| **A** | `hook.command()`: the name of the command this write belongs to. `create_in`, `update_in`, `delete_in` and `remove` have it in hand already, for the log | the seal: 2 writes, a table, and the settings' hook whole |
+| **B** | F's half page on silent writes: a hook writes **another** record of its module, with an event | the contact's "no" |
+| **C** | `append(table, values)`, which F has named already for `charges_reminder`, also on the hook | the stage changes |
+
+**A word on two columns (F; the founder, if it counts as a stored shape)**
+
+1. `crm_outreach_followup.reason` holds the SHA-256 of the sentence, not the sentence.
+2. `crm_next_step.reason` the same.
+
+Both are copies: the sentence itself stands on the draft and on the deal. The hooks only ask whether it is still the same, and a digest answers that. A side table takes no person's words, so while the sentences are there neither table can be declared, and a hook without a connection can't even read them. As `Hash` both can. The columns, their type and their names stay.
+
+- crm has no digest function today; booking has its own (`confirm.rs`, with the crate `sha2`).
+- **Old rows need no conversion:** the comparison takes the digest or the sentence itself; the next write of the row leaves the digest.
+- The start-up text that fills `crm_outreach_followup` writes the sentence again at every start (`DO UPDATE`). It must become `DO NOTHING`.
+- **Going back to the version before:** for the drafts nothing happens, its start-up text puts the sentences back. For the deals it goes one way: that version compares the column with the sentence and would refuse to edit a deal whose step was chosen since.
+
+## The draft, line by line
+
+Three hooks: created, updated, deleted. They keep a decided message from being forged, edited or removed through the generic commands.
+
+| Today | With the hook's calls | |
+|---|---|---|
+| `INSERT` and `DELETE` on `crm_outreach_seal`, `COUNT` after | no table: the write is let through when `hook.command()` is one of the commands that decide | **A** |
+| read `crm_outreach_draft_guard` | `row(guard, id)` | there |
+| `INSERT … ON CONFLICT DO UPDATE` on it | `row`, then `add_row` or `set_row`; anything but `true` is an error | there |
+| read the stored `reason` and compare | `row(followup, id)`: its presence says the draft is marked, its digest whether the reason is the same | word 1 |
+| `INSERT … ON CONFLICT DO UPDATE` on `crm_outreach_followup` | `add_row` or `set_row` with the digest | word 1 |
+| read the pinned deal; `INSERT … DO NOTHING` | `row(pin, id)`; `add_row`, where `false` is right: a pin never moves | there |
+| deleted: two reads, two refusals, two `DELETE` | the same with `row` and `drop_rows` | there, see below |
+
+**The seal.** The table has no key, so it can't be declared, and giving it one is a change of shape. It says only: this write comes from one of ours. All of crm's own writes of a draft are sealed, in three places. The commands: `crm.outreach.draft`, `approve`, `reject`, `mark_sent`, `erase`, `reconcile`; `crm.pulse.run`, `crm.referral.ask`, `crm.next_step.set`, `crm.prospect.file`, `crm.import`. Settings: `crm.outreach.settings_set`.
+
+- What gets weaker: a seal opens one write, a name opens every write of that command. So the names stand in one list, beside the rule, and a test goes through every command that writes a draft.
+- `SealGuard::done` goes with it: nothing is left behind that could stay unused.
+
+**What the refusal reads when a draft is deleted.** Rows that go with their record are gone before `deleted` runs; the refusal would then find nothing and could not tell a decided draft from an open one. So these two tables are **not** declared with `goes_with`. They are `kept_for_ever`, "until its draft goes: the hook must read it first to refuse", and the hook drops them itself. `crm_offer_seen` stands declared like that today. The kernel need not change; the reason only says the opposite of the call's name, as m2 found for booking. (The other way, side rows dropped after the hook, would be nicer to read and touches every module.) The pin is not read there and keeps its `goes_with`.
+
+**Planted faults:** the two tables with `goes_with`: a decided draft can be deleted. A command missing from the list: approving fails. The generic update in the list: a decided draft can be edited.
+
+## The deal, line by line
+
+| Today | With the hook's calls | |
+|---|---|---|
+| **created, updated** | | |
+| `hold`: read step and reason, compare with the record | `row(next_step, id)`: the step as it is, the reason by its digest; no row means none was chosen | word 2 |
+| read `crm_stage_seen` | `row(seen, id)` | there |
+| `INSERT` on `crm_stage_change`, whose number the database counts | `append(changes, …)`; nobody reads the number, only the order | **C** |
+| `INSERT … ON CONFLICT DO UPDATE` on `crm_stage_seen` | `add_row` or `set_row` | there |
+| **deleted** | | |
+| `DELETE` on `crm_next_step` | `goes_with` the deal: no line in the hook | word 2 |
+| `DELETE` on `crm_stage_change` by deal | `drop_rows`, by a column that is not the key | C's declaration |
+| `DELETE` on `crm_offer_seen` and `crm_offer` by deal | none: the offers hold a person's words and are no record | **the change of shape** |
+
+`crm_stage_change` can't be written by `add_row`: that takes a text as key, and here the database gives a number.
+
+## The business
+
+| Today | With the hook's calls | |
+|---|---|---|
+| updated: `UPDATE crm_next_step SET rejected_business = 0 WHERE business_id = ?` | `set_rows(next_step, eq business_id, …)`; none is normal: most businesses have no such deal | word 2 |
+| deleted: `DELETE` on `crm_offer_seen` and `crm_offer` by business | none | **the change of shape** |
+
+Once the offers are a record that goes with its deal, both deletions leave the hooks of the deal and the business.
+
+## The contact: a "no" is written on the business
+
+`said_no::keep` sets `do_not_contact` and adds a line to the notes on **another** record, with SQL: the version goes up, no event is written, and nobody's name is put on it. F's answer for the other silent writes, "a field the program fills, in the same write", does not fit: it is not the same record. For the half page, what an ordinary `update` from the hook would change:
+
+1. **A "no" must never fail.** The SQL touches two fields and asks nothing else. `update` checks the whole business; one stored before a rule was tightened would refuse, and the contact's "no" would be rolled back with it. This decides the form. Either only the changed fields are checked, or what refuses is written on the business another way.
+2. The business's own hook runs inside the contact's. Today it only releases a claim; it does not call the contact, so there is no circle.
+3. An event `crm_business.updated` appears, its subscribers wake, and the business is marked as changed by whoever saved the contact. All three are right, and new.
+4. No business, or one that has said no already: nothing is written, as now.
+
+## An offer's press
+
+Three silent writes on its own type and one on the offer: count the press on the first row, turn this row into the kept one, or remove it. A record's hook that removes the record it was called for has no form yet. It belongs to F's half page and to the offers; I would not touch it before.
+
+## All 37, where they go
+
+| Statements | What | Needs |
+|---|---|---|
+| 3 | `crm_next_step`: choose, claim, forget. On a `Tx`, or by `goes_with`: no hook moves | word 2 alone |
+| 7 | the seal 2, the guard 2, the follow-up 2, the pin 1 | A, word 1 |
+| 1 | the contact's "no" | B |
+| 4 | release (business), stage seen 1, stage change 2 | their hooks go whole only after the offers; the changes also need C |
+| 13 | the offers 11, and the openings that go with them 2 | the change of shape |
+| 3 | the press's own rows | F's half page |
+| 2 | first opening of an offer, a notice's price | a number as key in `add_row` |
+| 1 | the count of messages sent beside the drafts (`crm_outreach_direct`) | C, and step 7: it runs in other modules' writes |
+| 1 | the notice: a person's words | the change of shape |
+| 2 | payments: money, and a reference a person typed | the change of shape |
+
+None is asked as an exception for good.
+
+## The order I would take
+
+1. **`crm_next_step` declared**, with word 2: three writes, no hook and nothing from the kernel. The hooks still read it on their connection.
+2. **The settings' hook**, with A: the smallest whole hook; it shows A on a real case. The seal's own two writes fall with step 3.
+3. **The draft's hook**, with A and word 1: seven writes and the seal's table out of use. The first big hook to go whole.
+4. **The contact**, with B.
+5. The offers become a record; then the business and the deal, with C; the press last.
+
+After 1 to 4, 26 of the 37 are left, and none of them waits for a hook alone.
+
+**Watched by** `crm-side-tables` (every side table whole), `crm-approve` (every refusal), `crm-notices`, and the new `crm-generic` (`claude/by-use-m1`): the same records through the **generic** commands. It brings up all nine refusals of these hooks and sees six planted faults on today's code.
+
+**I wait for** `before()`, `command()` and `append` from accounts. Then: the settings' hook, then the draft's.
