@@ -1794,14 +1794,19 @@ licenses.finder sectors: slug name count
 licenses.one items: kind seq label description amount
 licenses.one licence: id title sector issuer source_url retrieved_at
 mcp.keys keys: id label created_at expires_at last_used_at types unpublished api
+pages.frame chrome: json
+pages.frame phone: fold_menu action_bar bar_phone bar_book_href bar_call_label bar_book_label
+pages.frame site: name tagline show_tagline logo_file favicon_file primary_color
 pages.look header: stay
 pages.look theme: json
 public asks kernel.sitemap
+public asks pages.frame
 public asks pages.look
 public asks seo.head
 public asks seo.hidden
 public asks site.addresses
 public asks site.feed
+public asks site.menu
 public asks site.post_dates
 seo.head address: path
 seo.head page: title description image noindex canonical jsonld kind
@@ -1832,7 +1837,7 @@ work asks leads.one
 /// - `licenses.finder`: the name of a sector of trades. No person.
 /// - `kernel.wallet_ledger`: the free note of a money entry, to whoever may
 ///   read the wallet. `kernel.members` gives no name and no number.
-const PERSONAL_FIELDS_GIVEN: [&str; 14] = [
+const PERSONAL_FIELDS_GIVEN: [&str; 16] = [
     "appointments.day bookings: id provider start_label end_label service service_id status name mobile tracking_code movable reminded reminder_stage reminder_why reminder_reason",
     "appointments.day providers: id name",
     "appointments.hours providers: id name dated_rules",
@@ -1845,6 +1850,10 @@ const PERSONAL_FIELDS_GIVEN: [&str; 14] = [
     "kernel.wallet_ledger entries: id at kind amount_rial capability provider unit quantity reference hold_id actor note ref",
     "licenses.finder licenses: id title issuer sector_name",
     "licenses.finder sectors: slug name count",
+    // public: on every page (the number only while the bar is on).
+    "pages.frame phone: fold_menu action_bar bar_phone bar_book_href bar_call_label bar_book_label",
+    // public: on every page.
+    "pages.frame site: name tagline show_tagline logo_file favicon_file primary_color",
     "seo.head site: name defaults logo phone address profiles seal_image seal_link",
     "seo.head tags: name content",
 ];

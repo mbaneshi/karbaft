@@ -2,12 +2,12 @@
 
 use karb_core::money::Currency;
 use karb_core::sdk::{Lang, Read, Site};
-use karb_core::settings::site::SiteSettings;
 use karb_core::settings::{
     base_lang_in, country_in, currency_in, messages_go_out, store_country, zone_in,
 };
 use karb_core::types::phone::Country;
 use karb_core::{db, hand_over};
+use karb_pages::settings::site::SiteSettings;
 use sqlx::SqlitePool;
 
 async fn fresh() -> (SqlitePool, tempfile::TempDir) {
@@ -197,4 +197,17 @@ async fn what_cannot_be_read_of_the_languages_leaves_none() {
         .unwrap();
     let s = site(&pool).await;
     assert_eq!((s.currency, s.languages), (Currency::EUR, vec![]));
+}
+
+/// The kernel reads one field of the pages program's `site` group, the name:
+/// the two agree on it and on nothing else.
+#[tokio::test]
+async fn the_name_of_the_site_group_as_the_program_stores_it_is_read() {
+    let (pool, _dir) = fresh().await;
+    let stored = SiteSettings {
+        name: "Shop".into(),
+        ..SiteSettings::default()
+    };
+    written(&pool, "site", &serde_json::to_string(&stored).unwrap()).await;
+    assert_eq!(site(&pool).await.name.as_deref(), Some("Shop"));
 }

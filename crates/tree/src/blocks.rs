@@ -198,7 +198,7 @@ pub struct ModuleBlock {
 }
 
 /// Who declared a block. `Base`: the base catalogue ([`install`]); `Kernel`:
-/// the chrome blocks the kernel's `ChromeSettings` reads; `Module(id)`:
+/// the chrome blocks the `chrome` settings group reads; `Module(id)`:
 /// `ModuleBuilder::block`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Owner {
@@ -664,7 +664,7 @@ macro_rules! variants {
     };
 }
 
-/// The chrome blocks the kernel keeps: `ChromeSettings` reads them.
+/// The chrome blocks the kernel keeps: the pages program's `chrome` group reads them.
 fn chrome_blocks() -> [BlockDef; 2] {
     [
         BlockDef {

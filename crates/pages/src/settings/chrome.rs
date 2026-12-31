@@ -1,18 +1,17 @@
 //! The site's chrome: the header and footer slots and the menu, as one
-//! kernel settings group (`chrome`). Each slot holds a chrome block
-//! (`header`, `footer` in [`super::blocks`]): the group stores its variant
+//! settings group (`chrome`). Each slot holds a chrome block
+//! (`header`, `footer` in `karb_tree::blocks`): the group stores its variant
 //! and props as flat fields so the generic settings form edits them, and
 //! [`ChromeSettings::header_block`] / [`ChromeSettings::footer_block`] read
-//! them as nodes (`super::node`) for the renderer.
+//! them as nodes (`karb_tree::node`) for the renderer.
 //!
 //! The menu is ordered `{label, href}` items; an empty menu means the
 //! automatic one (published pages, then the blog), which is what every
 //! site had before this group existed.
 
-use super::blocks::{ENAMAD_CODE, ENAMAD_ID, FooterProps, HeaderProps, block_def};
-use super::node::Node;
-use crate::command::FieldErrors;
-use crate::settings::SettingsGroup;
+use karb_core::sdk::{FieldErrors, SettingsGroup};
+use karb_tree::blocks::{ENAMAD_CODE, ENAMAD_ID, FooterProps, HeaderProps, block_def};
+use karb_tree::node::Node;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::json;

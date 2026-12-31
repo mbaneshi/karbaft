@@ -36,12 +36,13 @@ use karb_core::{
     payment::Payments,
     policy::{Policy, RolePolicy},
     proposal::Proposals,
-    settings::{Registry, SettingsStore, site::SiteSettings},
-    site::{ChromeSettings, SiteModule},
+    settings::{Registry, SettingsStore},
+    site::SiteModule,
     wallet,
 };
 use karb_engine::agent::{AgentDeps, Brain};
 use karb_engine::register_engine_commands;
+use karb_pages::settings::{chrome::ChromeSettings, phone::PhoneSettings, site::SiteSettings};
 use karb_provider_bale::Bale;
 use karb_provider_ifthenpay::Ifthenpay;
 use karb_provider_kavenegar::Kavenegar;
@@ -174,7 +175,7 @@ impl karb_packs::Host for AppState {
         }
         match group {
             "brain" => of::<karb_engine::agent::Brain>(value),
-            "phone" => of::<crate::phone_ui::PhoneSettings>(value),
+            "phone" => of::<PhoneSettings>(value),
             _ => anyhow::bail!("no settings group {group} for a pack"),
         }
     }
@@ -1081,11 +1082,11 @@ async fn build_parts(
     report_currency(karb_core::settings::store_currency(&pool, config.currency).await?);
     let mut registry = Registry::new();
     registry.country = config.country;
-    registry.register::<SiteSettings>();
+    registry.keep_place::<SiteSettings>();
     registry.keep_place::<karb_pages::settings::theme::ThemeGroup>();
     registry.register::<karb_core::settings::languages::Languages>();
-    registry.register::<ChromeSettings>();
-    registry.register::<crate::phone_ui::PhoneSettings>();
+    registry.keep_place::<ChromeSettings>();
+    registry.keep_place::<PhoneSettings>();
     registry.keep_place::<crate::header_ui::HeaderSettings>();
     registry.register::<karb_pages::settings::layout::LayoutSettings>();
     registry.register::<Brain>();
@@ -1142,6 +1143,13 @@ async fn build_parts(
             ))
         };
     }
+    // A translation of a settings group is checked against the store, which
+    // is built once every group is registered.
+    let words = karb_core::translation::Store::default();
+    let handed = words.clone();
+    let translations = move |m: &mut ModuleBuilder, db: &SqlitePool| {
+        crate::translations_view::register(m, db, &handed)
+    };
     // The ones that are their commands alone, sorted by path.
     let built_in: Vec<Box<dyn Module>> = vec![
         Box::new(SiteModule),
@@ -1156,7 +1164,7 @@ async fn build_parts(
         part!("pay", pay),
         part!("plans", plan_part),
         part!("jobs", crate::supervise::register),
-        part!("translations", crate::translations_view::register),
+        part!("translations", translations),
     ];
     let part = |m: &str| built_in.iter().any(|b| b.manifest() == m);
     let mut modules = modules;
@@ -1192,6 +1200,8 @@ async fn build_parts(
         registry.clone(),
         bus.clone(),
     ));
+    // Set once: nothing else holds the cell.
+    let _ = words.set((*settings).clone());
     // The intake starts in the Iranian lane; the site's own configuration says which it is.
     inbound.set_lane(config.lane.into());
     inbound.set_sink(Arc::new(crate::inbound_work::JobSink::new(
