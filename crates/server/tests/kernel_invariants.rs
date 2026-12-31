@@ -3242,6 +3242,23 @@ async fn carried(part: usize) {
 }
 in_parts!(k1_every_change_carries_the_callers_cause, super::carried);
 
+/// A site that is let go leaves nothing behind. Its messenger stands in every
+/// module's `Db`, so it is gone only when they are.
+#[tokio::test]
+async fn a_dropped_site_is_gone() {
+    let w = world().await;
+    let kept = std::sync::Arc::downgrade(&w.messenger);
+    drop(w);
+    // A job of the site may still be ending.
+    for _ in 0..100 {
+        if kept.upgrade().is_none() {
+            return;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+    }
+    panic!("something still holds the site");
+}
+
 /// A listed name that no command has any more is stale too: no part meets it.
 #[tokio::test]
 async fn the_commands_without_a_cause_to_check_exist() {

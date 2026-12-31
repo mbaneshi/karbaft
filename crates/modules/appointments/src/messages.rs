@@ -8,8 +8,8 @@ use chrono::{DateTime, NaiveDate, Utc};
 use chrono_tz::Tz;
 use karb_core::sdk::jalali::{day_label, persian_digits};
 use karb_core::sdk::{
-    CommandError, Ctx, Lang, SqliteConnection, Tx, Value, anyhow, base_lang_in, json,
-    messages_go_out, notify, outbox, portuguese, sqlx, zone_in,
+    CommandError, Ctx, Lang, SqliteConnection, Tx, Value, anyhow, base_lang_in, json, notify,
+    outbox, portuguese, sqlx, zone_in,
 };
 
 /// «نوبت شما ثبت شد: …» and, with a cancel URL, the link on its own line.
@@ -224,7 +224,7 @@ async fn to_patient(
     f: &Facts,
     body: &str,
 ) -> Result<Option<String>, CommandError> {
-    if f.mobile.is_empty() || !messages_go_out(tx.conn()).await? {
+    if f.mobile.is_empty() || !tx.site().await?.messages {
         return Ok(None);
     }
     outbox::enqueue(tx.conn(), ctx, "sms", &f.mobile, body)

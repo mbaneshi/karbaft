@@ -21,9 +21,17 @@ struct Matter {
     title: String,
     inner: Option<String>,
     subject_id: Option<String>,
+    /// A choice, which the log may hold.
+    state: Option<State>,
+}
+
+#[derive(Serialize, Deserialize, JsonSchema)]
+enum State {
+    Open,
 }
 
 impl Entity for Matter {
+    const AUDIT_VALUES: &'static [&'static str] = &["state"];
     const TYPE: &'static str = "matter";
     const LABEL: &'static str = "درخواست";
     const LABEL_PLURAL: &'static str = "درخواست‌ها";
@@ -366,4 +374,40 @@ impl Module for Held {
 async fn a_record_another_type_points_at_stops_the_start() {
     let refused = build(Box::new(Held)).await.map(|_| ()).unwrap_err();
     assert!(refused.to_string().contains("may not be held"), "{refused}");
+}
+
+/// A customer's record whose own words would stay in the log.
+#[derive(Serialize, Deserialize, JsonSchema)]
+struct Loud {
+    title: String,
+    subject_id: Option<String>,
+}
+
+impl Entity for Loud {
+    const TYPE: &'static str = "loud";
+    const LABEL: &'static str = "x";
+    const LABEL_PLURAL: &'static str = "x";
+    const TITLE_FIELD: &'static str = "title";
+    const AUDIT_VALUES: &'static [&'static str] = &["title"];
+    const CUSTOMER: Option<Customer> = Some(Customer::GoesWith {
+        field: "subject_id",
+        gives: &["title"],
+    });
+}
+
+struct Louds;
+
+impl Module for Louds {
+    fn manifest(&self) -> &'static str {
+        "id = \"loud\"\nversion = \"0.1.0\"\nlabel = \"x\"\nkernel = \">=0.1\"\n"
+    }
+    fn register(&self, m: &mut ModuleBuilder) {
+        m.entity::<Loud>();
+    }
+}
+
+#[tokio::test]
+#[should_panic(expected = "is free text")]
+async fn a_customers_words_may_not_be_logged() {
+    let _ = build(Box::new(Louds)).await;
 }

@@ -1,9 +1,10 @@
 use crate::command::{CommandError, Commands};
 use crate::ctx::Ctx;
+use crate::limits::{Limits, Refused, Used, opaque};
 use crate::module_db::{Hand, Read};
 use crate::public_page::PublicPage;
 use async_trait::async_trait;
-use serde_json::Value;
+use serde_json::{Map, Value};
 use sqlx::SqlitePool;
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -45,6 +46,17 @@ pub trait Address: Send + Sync + 'static {
     fn page(&self) -> Option<&PublicPage> {
         None
     }
+    /// Before the intake of the page's form: writes into what was sent,
+    /// intake fields only. `path` is the page's address, without a language
+    /// before it; `key` is made from all that was sent, so the same words
+    /// sent again give the same key. They are answered like the first time
+    /// only when the record keeps the key in a field named `token`.
+    fn fill(&self, _sent: &mut Map<String, Value>, _path: &str, _key: &str) {}
+    /// Where a stored send leads: a path of this site, as `path` is, without
+    /// a language before it. No word a person typed goes into it.
+    fn then(&self, _sent: &Map<String, Value>, path: &str) -> String {
+        format!("{path}?sent=1")
+    }
     async fn answer(&self, req: Request) -> Result<Answer, Refuse>;
 }
 
@@ -62,6 +74,7 @@ pub struct Declared {
     address: Arc<dyn Address>,
     /// Its module's record types, for [`Request::read`].
     pub(crate) own: Hand,
+    limits: Arc<Limits>,
 }
 
 impl Declared {
@@ -77,7 +90,26 @@ impl Declared {
             writes_on_get: address.writes_on_get(),
             address,
             own: Hand::default(),
+            limits: Arc::default(),
         }
+    }
+
+    /// The limits its module declared.
+    pub(crate) fn limited_by(mut self, limits: Arc<Limits>) -> Declared {
+        self.limits = limits;
+        self
+    }
+
+    pub fn limits(&self) -> &Arc<Limits> {
+        &self.limits
+    }
+
+    pub fn fill(&self, sent: &mut Map<String, Value>, path: &str, key: &str) {
+        self.address.fill(sent, path, key);
+    }
+
+    pub fn then(&self, sent: &Map<String, Value>, path: &str) -> String {
+        self.address.then(sent, path)
     }
 
     pub fn writes_on_get(&self) -> &'static [&'static str] {
@@ -106,8 +138,13 @@ impl Declared {
             ctx,
             commands,
             writes: (self.who != Who::Anyone).then_some(self.writes_on_get),
+            method: self.method,
+            takes: self.takes,
+            body: Vec::new(),
             reads,
             own: self.own.clone(),
+            limits: self.limits.clone(),
+            caller: String::new(),
         }
     }
 }
@@ -129,8 +166,13 @@ pub struct Request {
     commands: Arc<Commands>,
     /// `None` runs no command.
     writes: Option<&'static [&'static str]>,
+    method: Method,
+    takes: Takes,
+    body: Vec<u8>,
     reads: SqlitePool,
     own: Hand,
+    limits: Arc<Limits>,
+    caller: String,
     /// This site's forms note nothing (a public sample). Not filled for a
     /// public page: its view writes nothing and its send is closed on its
     /// own path.
@@ -138,8 +180,37 @@ pub struct Request {
 }
 
 impl Request {
+    /// Who is calling, as a key that names no address. It changes at every start:
+    /// a module never stores it.
+    pub fn caller(&self) -> &str {
+        &self.caller
+    }
+
+    /// The server says where the call came from; only a hash of it is kept.
+    pub fn called_from(&mut self, address: &str) {
+        self.caller = opaque(address);
+    }
+
+    /// One use of each `(limit, key)`, all or none. Refused, it is
+    /// [`Refuse::Full`] with the longest of the waits.
+    pub fn limit(&self, asks: &[(&str, &str)]) -> Result<Used, Refuse> {
+        let taken = self.limits.take(asks, self.ctx.clock.now());
+        taken.map_err(|no| match no {
+            Refused::Full(wait) => Refuse::Full(wait),
+            Refused::Unknown(name) => Refuse::Failed(format!("no limit is declared as {name}")),
+            Refused::NoKey(name) => Refuse::Failed(format!("the limit {name} got an empty key")),
+        })
+    }
+
     pub fn param(&self, name: &str) -> &str {
         self.params.get(name).map_or("", String::as_str)
+    }
+
+    /// The signed-in customer's id, on a [`Who::Member`] address; `None` on
+    /// every other. An opaque id: no name, no phone. It comes from the
+    /// customer's session, never from what the caller sent.
+    pub fn member(&self) -> Option<&str> {
+        self.ctx.actor.customer()
     }
 
     /// Whether the caller only fetches the link to show a preview.
@@ -168,7 +239,7 @@ impl Request {
             return Err(CommandError::Forbidden { reason });
         };
         let reads = self.commands.authorize(&self.ctx, name)?.reads();
-        if !reads && !writes.contains(&name) {
+        if !reads && self.method == Method::Get && !writes.contains(&name) {
             let reason = format!("{name} writes, and this address is a GET");
             return Err(CommandError::Forbidden { reason });
         }

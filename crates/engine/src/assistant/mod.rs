@@ -14,8 +14,8 @@ mod tools;
 mod turn;
 mod views;
 
+use crate::agent::RecordProposals;
 use crate::config::AgentDef;
-use karb_core::agent::RecordProposals;
 use karb_core::changeset::{Changesets, SIMULATED_COMMANDS};
 use karb_core::command::Commands;
 use karb_core::entity::{EntityDef, EntityStore};

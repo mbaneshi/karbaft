@@ -342,7 +342,7 @@ impl EntityDef {
             })
             .collect();
         if let Some(c) = E::CUSTOMER {
-            customer::check(E::TYPE, &schema, c, E::INTAKE_FIELDS);
+            customer::check(E::TYPE, &schema, c, E::INTAKE_FIELDS, E::AUDIT_VALUES);
         }
         EntityDef {
             module: module.to_owned(),
@@ -739,7 +739,7 @@ impl EntityStore {
             .execute(&self.pool)
             .await?;
         }
-        crate::shape_stamp::ensure(&self.pool, t, &def.type_).await
+        Ok(())
     }
 
     /// `{id: title}` of the rows that `items`' reference fields point at,

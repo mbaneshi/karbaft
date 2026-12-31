@@ -89,13 +89,14 @@ pub fn normalize_in(raw: &str, country: Country) -> Result<String, CodeError> {
     local_mobile(raw, country).ok_or(CodeError::InvalidPhone)
 }
 
-/// The actor an end user acts as in the event log: a visitor with no
-/// permissions, named by subject only (never the phone).
-pub fn actor(subject_id: &str) -> Actor {
+/// The actor a signed-in customer acts as: a visitor, so whatever refuses one
+/// refuses them too, named in the event log by subject only (never the phone)
+/// and holding `perms`, the right of the address they stand on.
+pub fn actor(subject_id: &str, perms: Vec<String>) -> Actor {
     Actor {
-        sub: format!("end_user:{subject_id}"),
+        sub: format!("{}{subject_id}", crate::auth::CUSTOMER_SUB),
         username: String::new(),
-        perms: Vec::new(),
+        perms,
         kind: ActorKind::Visitor,
     }
 }
@@ -241,7 +242,15 @@ pub async fn verify_code(
             .execute(&mut *tx)
             .await?;
             // K1: the account and its event commit together; K6: no phone.
-            event(&mut tx, &actor(&id), now, None, &id, "end_user.created").await?;
+            event(
+                &mut tx,
+                &actor(&id, Vec::new()),
+                now,
+                None,
+                &id,
+                "end_user.created",
+            )
+            .await?;
             (id, true)
         }
     };
@@ -431,7 +440,7 @@ pub async fn export(
         .await?;
     event(
         &mut tx,
-        &actor(subject_id),
+        &actor(subject_id, Vec::new()),
         now,
         None,
         subject_id,
