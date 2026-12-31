@@ -71,6 +71,10 @@ By reading, on train/b2 `d9f7a3ec9`. **No query of crm or booking names another 
 
 ## Report
 
+**31 December, 11:01 UTC. m1's word on booking 02b6ec598: YES, it may go in.** 281 checks of the grid with many at once, all whole; the odd room in all three forms as before, 3 of 3 reminded in the evening's pass; six bookings coming back at the moment their records are forgotten, 25 rounds: every wanted record stayed. With the second look in `forget` left out on purpose all six are lost in every round, so the race is real and the check holds it (`claude/by-use-booking-hook`, section "Second look"). F2, G and m1 have now all said yes. Not run by m1: the server's tests; m2 ran them in part, never the 22 parts.
+
+The steward now joins one head for batch 6: batch 5's tree, `crm-reads-3`, booking's hook, and the test for columns with its eight lines.
+
 **31 December, 10:57 UTC. The founder has said yes to `claude/crm-reads-3` 74f3000ce** (in the steward's session: «بله پذیرفته شود», to the question whether the 1 to 2 ms on a check and an approval of a customer's message are accepted). Its reads stay with the kernel. The steward joins it onto batch 5's tree and hands over one head; checks are running.
 
 **31 December, 10:56 UTC. crm's times in alternating order (m1), and crm's two big hooks are written.**
