@@ -71,6 +71,8 @@ By reading, on train/b2 `d9f7a3ec9`. **No query of crm or booking names another 
 
 ## Report
 
+**31 December, 04:08 UTC. A new front, first in order after what waits for you: the direct writes.** The page: `docs/operations/direct-writes.md`: 66 statements in crm, booking and shop, 18 can go today, with names. Every evening by 20:00 Tehran the number stands there.
+
 **31 December, 03:58 UTC. The folder is open; who puts what into it:**
 
 | Read | Who | Note |
