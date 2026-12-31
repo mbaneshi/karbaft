@@ -41,7 +41,7 @@ The numbers below are the starting numbers, counted on `dev` `67052936f`: the fi
 | Search engines | the `seo` module | 0 | 0 | 0 |
 | Control room | the `fleet` module | 1,939 | 20 | 8 |
 | Agent and brief | a consumer of the kernel: the agent loop | 5,130 | 72 | 23 |
-| Page builder and look | a shared program | 10,271 | 64 | 170 |
+| Page builder and look | a shared program | 10,278 | 64 | 171 |
 | Visitor numbers | a shared program | 0 | 0 | 0 |
 | Members and plans | a shared program | 3,390 | 44 | 17 |
 | Sign-in and staff | a shared program | 2,193 | 37 | 49 |
@@ -51,7 +51,7 @@ The numbers below are the starting numbers, counted on `dev` `67052936f`: the fi
 | Wallet's shop front | a shared program | 257 | 20 | 5 |
 | Packs and samples | `crates/packs`; what stands before visitors is still the server's | 259 | 9 | 12 |
 | Dashboard shell | a shared program | 1,758 | 44 | 5 |
-| Stays: server | the program that starts, listens and hands out | 9,252 | – | – |
+| Stays: server | the program that starts, listens and hands out | 9,257 | – | – |
 | Stays: kernel | the eleven parts and what they stand on | 25,387 | – | – |
 | Stays: tree, pure | `karb-tree`, the pure part of the page tree, under the kernel beside `karb-theme`; it is not counted as gone | 6,106 | – | – |
 | Stays: look, pure | `karb-look`, a library under the kernel | 258 | – | – |
@@ -61,7 +61,7 @@ The numbers below are the starting numbers, counted on `dev` `67052936f`: the fi
 | Stays: media, pure | `karb-media`, pictures made smaller and clean; it went under the kernel, and is not counted as gone | 467 | – | – |
 | Stays: base, pure | `karb-base`, a library under the kernel; it left the kernel's row, not what we carry | 211 | – | – |
 | Stays: files | `karb-files`, the service behind the server's addresses; it went out of the kernel, writes only its four old tables, and is not counted as gone | 1,484 | – | – |
-| Stays: packs | `karb-packs`, a tool of the host that may see `karb-core` (F); it went out of the server | 5,516 | – | – |
+| Stays: packs | `karb-packs`, a tool of the host that may see `karb-core` (F); it went out of the server | 5,545 | – | – |
 | Dashboard views | part of Dashboard shell; `karb-views`, a crate of its own; it still asks the kernel through names no module may use | 3,315 | 0 | 0 |
 
 ## Order of the moves
