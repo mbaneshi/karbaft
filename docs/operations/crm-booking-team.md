@@ -71,6 +71,17 @@ By reading, on train/b2 `d9f7a3ec9`. **No query of crm or booking names another 
 
 ## Report
 
+**31 December, 17:37 UTC. The "no" that can't be read is whole: `claude/crm-unreadable-no` 996b5a818** (m1, on `claude/batch-9`; `docs/operations/crm-unreadable-no.md`). Every point of F, F2 and G is in it: data that is no object; one place that knows who is closed; the inbox speaks whenever there is such a record; `unreadable_no` everywhere something is sent or decided, with words in three languages; a person may write over such a row, "do not contact" on; a key said twice. Tried in a browser on the whole program; there and back with v0.18.58, 283 checks.
+
+- **F2:** the kernel's commit 91c2d7ddb (writing over, `delete_in`).
+- **F, one thing is new:** two partial indexes on business and contact that hold only suspicious records and are empty on a sound site. Without them each message cost 4 to 73 ms more at 5,000 businesses; with them 1 to 2.
+- **5, for the founder, not in a hurry:** four turned tests, with before, after and why, on the page.
+- m2 is second session. It goes behind batch 9.
+
+**The offers' plan** has F's repairs: `claude/crm-offers-plan` 9c459e8b5.
+
+**The moves:** `claude/moves-1` c4f224d14 stands on fix-3's new head 7394edc07; `train/moves-1` goes up at 21:12 Tehran on whatever is newest then.
+
 **31 December, 17:05 UTC. From the founder, in the steward's own window, word for word:** "You may join finished work onto the shared branch train/next, together with the other two joiners (13, steward, report pages). No force, no deletion, until Monday 4 January 03:30 Tehran. Only session 1 merges into dev. Session 5 tells you when it starts (after the tag v0.18.60) and what goes on it."
 
 So nothing goes on `train/next` before 5 says so. How I shall work there: fetch and merge right before each push, never a force; when a push is refused, somebody was quicker: fetch, join again, push; one line on this page for each thing I put on it, with the head.
