@@ -207,7 +207,7 @@ async fn events(pool: &SqlitePool) -> Vec<(String, String, String, Option<String
 async fn export_and_erasure_are_audited_without_the_phone() {
     let (_d, pool) = pool().await;
     let s = sign_in(&pool, PHONE, t0()).await;
-    let data = end_user::export(&pool, &s.subject_id, t0())
+    let data = end_user::export(&pool, &[], &s.subject_id, t0())
         .await
         .unwrap()
         .unwrap();
@@ -221,14 +221,30 @@ async fn export_and_erasure_are_audited_without_the_phone() {
         .unwrap();
     let me = end_user::actor(&s.subject_id, Vec::new());
     assert!(
-        end_user::erase(&pool, &s.subject_id, &me, t0(), None, "end_user.erased")
-            .await
-            .unwrap()
+        end_user::erase(
+            &pool,
+            &[],
+            &s.subject_id,
+            &me,
+            t0(),
+            None,
+            "end_user.erased"
+        )
+        .await
+        .unwrap()
     );
     assert!(
-        !end_user::erase(&pool, &s.subject_id, &me, t0(), None, "end_user.erased")
-            .await
-            .unwrap()
+        !end_user::erase(
+            &pool,
+            &[],
+            &s.subject_id,
+            &me,
+            t0(),
+            None,
+            "end_user.erased"
+        )
+        .await
+        .unwrap()
     );
     for table in ["end_user", "end_user_session", "end_user_code"] {
         let n: i64 =
