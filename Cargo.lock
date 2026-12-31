@@ -1887,6 +1887,7 @@ dependencies = [
  "karb-module-blocks",
  "karb-provider-disk",
  "karb-theme",
+ "karb-tree",
  "rand",
  "schemars",
  "serde",
@@ -2600,6 +2601,20 @@ dependencies = [
  "schemars",
  "serde",
  "serde_json",
+]
+
+[[package]]
+name = "karb-tree"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "jsonschema",
+ "karb-base",
+ "karb-theme",
+ "schemars",
+ "serde",
+ "serde_json",
+ "tracing",
 ]
 
 [[package]]

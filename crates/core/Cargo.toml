@@ -9,6 +9,7 @@ repository.workspace = true
 
 [dependencies]
 karb-base = { path = "../base" }
+karb-tree = { path = "../tree" }
 async-trait = "0.1.92"
 anyhow = "1.0.105"
 argon2 = "0.6.0"

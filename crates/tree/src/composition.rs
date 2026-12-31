@@ -155,7 +155,7 @@ pub fn remove(type_: &str, version: u32) -> bool {
 }
 
 /// Takes out every piece of the base catalogue (its twins).
-pub(crate) fn remove_base() {
+pub fn remove_base() {
     let mut t = PIECES.write().expect("piece lock");
     t.retain(|(o, _)| *o != PieceOwner::Base);
 }
@@ -661,7 +661,7 @@ pub fn check_body(p: &PieceDef) -> Vec<(String, String)> {
     }
     if let Ok(v) = jsonschema::validator_for(&p.schema) {
         for (i, f) in p.fixtures.iter().enumerate() {
-            let errors = crate::validate::schema_errors(&v, f).into_iter();
+            let errors = karb_base::validate::schema_errors(&v, f).into_iter();
             out.extend(errors.map(|(q, c, _)| (format!("/fixtures/{i}{q}"), c)));
         }
     }
@@ -762,7 +762,7 @@ pub fn check_instance(b: &Value) -> Vec<(String, String)> {
     }
     let mut props = vec![];
     if let Ok(v) = jsonschema::validator_for(&p.schema) {
-        let errors = crate::validate::schema_errors(&v, &b["props"]).into_iter();
+        let errors = karb_base::validate::schema_errors(&v, &b["props"]).into_iter();
         props.extend(errors.map(|(q, c, _)| (q, c)));
     }
     super::blocks::missing_alt(&b["props"], "", &mut props);

@@ -214,7 +214,7 @@ pub fn expand(instance: &Node) -> Option<Vec<Node>> {
 }
 
 /// A node as a stored block, unchecked (the expansion was checked as a page).
-pub(crate) fn plain_block(n: &Node) -> Block {
+pub fn plain_block(n: &Node) -> Block {
     Block {
         id: n.id.clone(),
         type_: n.type_.clone(),
@@ -258,7 +258,7 @@ pub fn expanded(page: &Page) -> Page {
 
 /// A piece's variant expanded with `props` to check it: ids `n<k>`, each
 /// node's pointer under the body at `k` of the list; pieces inside stay.
-pub(crate) fn for_check(
+pub fn for_check(
     p: &super::composition::PieceDef,
     body: &Node,
     props: &Value,

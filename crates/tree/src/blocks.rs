@@ -356,7 +356,7 @@ fn check_base_block(b: &ModuleBlock, groups: &[(&str, &str)]) -> anyhow::Result<
     let v = jsonschema::validator_for(&b.def.schema)
         .map_err(|e| anyhow::anyhow!("base block {t}: the schema does not compile: {e}"))?;
     crate::definition::ensure_schema("base", t, &b.def.schema)?;
-    let errors = crate::validate::schema_errors(&v, &b.fixture);
+    let errors = karb_base::validate::schema_errors(&v, &b.fixture);
     anyhow::ensure!(
         errors.is_empty(),
         "base block {t}: the fixture is not valid against the schema: {errors:?}"
@@ -452,11 +452,11 @@ pub fn remove_module_blocks(module: &str) -> usize {
 
 /// The boot checks on one declared block; the error names module and block.
 /// A block that reads names a source its own module declares (`sources`).
-pub(crate) fn check_module_block(
+pub fn check_module_block(
     module: &str,
     b: &ModuleBlock,
     templates: &[(&str, &str)],
-    sources: &[super::source::SourceDecl],
+    sources: &[&str],
 ) -> anyhow::Result<()> {
     let t = b.def.type_;
     let ident = t
@@ -497,12 +497,12 @@ pub(crate) fn check_module_block(
     crate::definition::ensure_schema(module, t, &b.def.schema)?;
     if let Some(r) = b.def.data.reads {
         anyhow::ensure!(
-            sources.iter().any(|s| s.name == r.source),
+            sources.contains(&r.source),
             "module {module}: block {t} reads {}, which module {module} does not declare",
             r.source
         );
     }
-    let errors = crate::validate::schema_errors(&v, &b.fixture);
+    let errors = karb_base::validate::schema_errors(&v, &b.fixture);
     anyhow::ensure!(
         errors.is_empty(),
         "module {module}: block {t}: the fixture is not valid against the schema: {errors:?}"
@@ -512,7 +512,7 @@ pub(crate) fn check_module_block(
 
 /// Adds a checked block. The same declaration again is a no-op (a process
 /// may boot several sites); the same type declared differently is refused.
-pub(crate) fn register_module_block(module: &str, b: ModuleBlock) -> anyhow::Result<()> {
+pub fn register_module_block(module: &str, b: ModuleBlock) -> anyhow::Result<()> {
     let signature = describe_entry(&b.def, &b.fixture).to_string() + b.group_label;
     let mut table = table_mut();
     if let Some(old) = table.entries.iter().find(|e| e.def.type_ == b.def.type_) {
@@ -618,40 +618,40 @@ pub fn catalogue_groups() -> Vec<(&'static str, &'static str)> {
 }
 
 /// Links a visitor can follow: in-page, site-relative, web, e-mail, phone, SMS.
-pub(crate) const HREF: &str = "^(#|/|https?://|mailto:|tel:|sms:)";
+pub const HREF: &str = "^(#|/|https?://|mailto:|tel:|sms:)";
 /// The eNamad trust seal's id (digits) and code, as eNamad issues them.
-pub(crate) const ENAMAD_ID: &str = "^[0-9]{1,12}$";
-pub(crate) const ENAMAD_CODE: &str = "^[A-Za-z0-9]{16,64}$";
+pub const ENAMAD_ID: &str = "^[0-9]{1,12}$";
+pub const ENAMAD_CODE: &str = "^[A-Za-z0-9]{16,64}$";
 
 #[derive(Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
-pub(crate) struct HeaderProps {
+pub struct HeaderProps {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[schemars(length(max = 40), extend("x-label" = "متن دکمهٔ سربرگ"))]
-    pub(crate) cta_label: Option<String>,
+    pub cta_label: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     #[schemars(regex(pattern = HREF), extend("x-label" = "پیوند دکمهٔ سربرگ", "x-widget" = "link"))]
-    pub(crate) cta_href: Option<String>,
+    pub cta_href: Option<String>,
 }
 
 #[derive(Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
-pub(crate) struct FooterProps {
+pub struct FooterProps {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[schemars(length(max = 300), extend("x-label" = "متن پانویس"))]
-    pub(crate) note: Option<String>,
+    pub note: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     #[schemars(
         regex(pattern = ENAMAD_ID),
         extend("x-label" = "شناسهٔ نماد اعتماد (اینماد)")
     )]
-    pub(crate) enamad_id: Option<String>,
+    pub enamad_id: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     #[schemars(regex(pattern = ENAMAD_CODE), extend("x-label" = "کد نماد اعتماد"))]
-    pub(crate) enamad_code: Option<String>,
+    pub enamad_code: Option<String>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     #[schemars(extend("x-label" = "پنهان کردن نام طراح و توسعه‌دهنده"))]
-    pub(crate) credit_hidden: bool,
+    pub credit_hidden: bool,
 }
 
 fn schema_of<T: JsonSchema>() -> Value {
@@ -735,7 +735,7 @@ pub fn block_def(type_: &str) -> Option<&'static BlockDef> {
 pub fn block_errors(type_: &str, props: &Value) -> Option<Vec<(String, String)>> {
     let t = table();
     let e = t.entries.iter().find(|e| e.def.type_ == type_)?;
-    let mut out: Vec<(String, String)> = crate::validate::schema_errors(&e.validator, props)
+    let mut out: Vec<(String, String)> = karb_base::validate::schema_errors(&e.validator, props)
         .into_iter()
         .map(|(ptr, code, _)| (ptr, code))
         .collect();
@@ -746,7 +746,7 @@ pub fn block_errors(type_: &str, props: &Value) -> Option<Vec<(String, String)>>
 
 /// What is asked of a form's questions when a page is saved, and not when it
 /// is shown: a page saved before these limits existed still renders.
-pub(crate) fn question_list_errors(props: &Value) -> Vec<(String, String)> {
+pub fn question_list_errors(props: &Value) -> Vec<(String, String)> {
     let mut out = Vec::new();
     for (i, q) in props["questions"]
         .as_array()
@@ -842,7 +842,7 @@ fn check_questions(props: &Value, out: &mut Vec<(String, String)>) {
 }
 
 /// `*_src` set and non-empty → `*_alt` must be non-blank (WCAG 1.1.1).
-pub(crate) fn missing_alt(v: &Value, at: &str, out: &mut Vec<(String, String)>) {
+pub fn missing_alt(v: &Value, at: &str, out: &mut Vec<(String, String)>) {
     match v {
         Value::Object(o) => {
             for (k, val) in o {

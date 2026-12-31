@@ -200,14 +200,14 @@ fn module_id(dir: &Path) -> String {
     line.split('"').nth(1).unwrap().to_owned()
 }
 
-/// Every crate directory outside the kernel: `crates/*` except `core` and `base`, and the
+/// Every crate directory outside the kernel: `crates/*` except `core`, `base` and `tree`, and the
 /// module and provider crates.
 fn crates_outside_the_kernel() -> Vec<PathBuf> {
     let mut out = Vec::new();
     for entry in std::fs::read_dir(root().join("crates")).unwrap() {
         let path = entry.unwrap().path();
         let name = path.file_name().unwrap().to_string_lossy().into_owned();
-        if name == "core" || name == "base" {
+        if name == "core" || name == "base" || name == "tree" {
             continue;
         }
         if name == "modules" || name == "providers" {
@@ -241,6 +241,7 @@ fn all_source_files() -> Vec<PathBuf> {
     let mut crates = crates_outside_the_kernel();
     crates.push(root().join("crates/core"));
     crates.push(root().join("crates/base"));
+    crates.push(root().join("crates/tree"));
     let mut out = Vec::new();
     for dir in crates {
         out.extend(src_files(&dir));
