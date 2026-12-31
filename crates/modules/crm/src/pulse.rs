@@ -106,9 +106,9 @@ impl Command for PulseRun {
         stale(&mut tx, ctx, &settings, now, &mut out).await?;
         // A tick that kept no write is dropped, not committed: there is
         // nothing to keep. Committing it would trip the kernel's
-        // no-unlogged-change check (K1) when a rolled-back row had inserted
-        // a seal but its create was refused, since `total_changes()` still
-        // counts that insert and no event was counted.
+        // no-unlogged-change check (K1) when a rolled-back row had written
+        // something before it was refused, since `total_changes()` still
+        // counts that and no event was counted.
         if out.drafted + out.stale_marked + out.stale_cleared > 0 {
             tx.commit().await?;
             tracing::info!(
@@ -436,7 +436,7 @@ pub(crate) async fn draft_one(
             REFERRAL_REASON,
         ),
     };
-    if tag.is_empty() || usable_asset(tx.conn(), tag).await?.is_none() {
+    if tag.is_empty() || usable_asset(&mut tx.records(), tag).await?.is_none() {
         return no(missing);
     }
     // A contact who has since lost the number or id of the channel: no

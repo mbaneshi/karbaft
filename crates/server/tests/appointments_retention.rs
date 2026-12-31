@@ -149,4 +149,25 @@ async fn booking_retention_purges_after_730_days_from_start() {
             .await
             .unwrap();
     assert_eq!(cells, 0);
+    // Its reminder never ran here (no job runner): cancelled with it. The
+    // sweep then takes the cancelled job away as well; the log keeps it.
+    let live = "SELECT COUNT(*) FROM job_once WHERE status = 'pending'";
+    let live: i64 = sqlx::query_scalar(live)
+        .fetch_one(&state.pool)
+        .await
+        .unwrap();
+    let cancelled = "SELECT COUNT(*) FROM event_log WHERE event = 'job_once.cancelled'
+                     AND json_extract(after, '$.key') = 'remind:' || ?";
+    let cancelled: i64 = sqlx::query_scalar(cancelled)
+        .bind(&id)
+        .fetch_one(&state.pool)
+        .await
+        .unwrap();
+    assert_eq!((live, cancelled), (0, 1));
+    let records = "SELECT COUNT(*) FROM appointments_job_at";
+    let records: i64 = sqlx::query_scalar(records)
+        .fetch_one(&state.pool)
+        .await
+        .unwrap();
+    assert_eq!(records, 0);
 }

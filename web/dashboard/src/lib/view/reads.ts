@@ -36,8 +36,21 @@ export interface ReadState {
 	retry?: () => unknown;
 }
 
+export interface Narrowing {
+	field: string;
+	label: string;
+	/** The field's own choices, in its own words. */
+	options: { value: string; label: string }[];
+	/** The list's load for one choice. */
+	load: (value: string) => ListLoader;
+}
+
 /** What list-detail, data-table and entity-form take from a records read. */
 export interface RecordsSource {
+	/** Its load takes what a person types: in the titles only, or in all text. */
+	searches?: 'names' | 'all';
+	/** The list narrowed by one closed field; `undefined` for a field that is not closed. */
+	narrow?: (field: string) => Narrowing | undefined;
 	entity: EntityDescription;
 	load: ListLoader;
 	pageSize?: number;
@@ -54,6 +67,8 @@ export interface RecordsSource {
 	actions?: Snippet<[ListState]>;
 	/** The row an entity form edits; absent: the form creates. */
 	row?: { id: string; version: number; value: Record<string, unknown>; title?: string };
+	/** The records' own module may only be read. */
+	locked?: boolean;
 }
 
 export interface ReadProvider {
@@ -115,5 +130,29 @@ export function bazdidItem(o: Overview): Item {
 		days: o.trend.map((d) => d.day),
 		ends,
 		trend
+	};
+}
+
+/**
+ * A record page's head and its form name one `entities.row`: it is read once.
+ * An answer that has come is forgotten, so the next asking reads again.
+ */
+export function onceRows(reads: ReadProvider): ReadProvider {
+	const asked = new Map<string, ReturnType<ReadProvider['records']>>();
+	return {
+		...reads,
+		records: (bind) => {
+			if (bind.from !== 'entities.row') return reads.records(bind);
+			const key = JSON.stringify(bind);
+			const waiting = asked.get(key);
+			if (waiting) return waiting;
+			const answer = reads.records(bind);
+			if (answer instanceof Promise) {
+				const forget = () => void asked.delete(key);
+				asked.set(key, answer);
+				answer.then(forget, forget);
+			}
+			return answer;
+		}
 	};
 }

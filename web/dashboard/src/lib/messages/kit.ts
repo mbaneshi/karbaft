@@ -51,5 +51,16 @@ export const KIT = bilingual({
 	/** A screen document this dashboard cannot draw (`ScreenRefused`). */
 	screenNewer: 'این صفحه با نسخهٔ تازه‌تری ساخته شده',
 	screenReload: 'بارگذاریِ دوباره',
+	unknownColumns: (names: string) => `این فهرست ستونی خواسته که این نوع ندارد: ${names}`,
+	/** Some parts of a page were refused (403); no part is named. */
+	searchNames: 'فقط در نام‌ها می‌گردد.',
+	searchAll: 'در همهٔ متن‌ها می‌گردد.',
+	searchAndQ: 'این فهرست هم جست‌وجوی ثابت دارد و هم خانهٔ جست‌وجو.',
+	cannotFilter: (field: string) => `با این خانه نمی‌شود فهرست را جدا کرد: ${field}`,
+	allChoices: 'همه',
+	noneOfChoice: 'چیزی با این انتخاب نیست',
+	partsHidden: 'بعضی بخش‌ها با دسترسیِ شما نشان داده نمی‌شود.',
+	noAccess: 'دسترسی ندارید',
+	noAccessText: 'این صفحه فقط برای کسی است که اجازه‌اش را دارد.',
 	screenNotShown: (name: string) => `این صفحه نشان داده نشد (${name})`
 } as const, EN_KIT, PT_KIT);

@@ -14,6 +14,7 @@
 //! A command gets its `Db` once, at boot, through
 //! `ModuleBuilder::command_with(|db| MyCommand { db })`.
 
+use crate::asked::Asked;
 use crate::auth::ActorKind;
 use crate::capability::Capabilities;
 use crate::clock::{Clock, is_db_time, to_db};
@@ -23,6 +24,7 @@ use crate::customer::Customer;
 use crate::entity::commands::keep_owner;
 use crate::entity::{EntityDef, EntityStore, ListOrder, create_in, delete_in, update_in};
 use crate::eventlog::{self, NewEvent};
+use crate::inbox_item::{InboxView, Waits};
 use crate::record_hook::RecordHook;
 use crate::record_type::{Commanded, Sees};
 use crate::records::{Find, Records};
@@ -250,6 +252,7 @@ pub struct Read {
     tx: Transaction<'static, Sqlite>,
     pub(crate) sees: Sees,
     pub(crate) hand: Hand,
+    pub(crate) inbox: Option<Arc<dyn Waits>>,
 }
 
 impl Read {
@@ -261,7 +264,16 @@ impl Read {
             tx,
             sees: Sees::default(),
             hand: Hand::default(),
+            inbox: None,
         })
+    }
+
+    /// Everything that waits for who asks (`Inbox::waiting`); only a read an
+    /// address began holds the inbox.
+    pub async fn inbox(&mut self, asker: &impl Asked) -> Result<InboxView, CommandError> {
+        let inbox = self.inbox.clone();
+        let inbox = inbox.ok_or_else(|| anyhow!("this read holds no inbox"))?;
+        Ok(inbox.answer(asker.asked()).await)
     }
 
     /// The module's own records; none on a read begun from a pool.

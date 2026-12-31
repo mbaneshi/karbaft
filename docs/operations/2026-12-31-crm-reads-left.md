@@ -48,3 +48,35 @@ Order: of two messages sent at the same instant the one with the later id counts
 | `crm_notice`, `crm_notice_to`, `crm_notice_price` | `notice.rs` 5 | the first holds a person's words; the second is declared, but one of its two reads joins the first; the third has a number as key |
 
 **The order I would take:** `rules` and `evaluate` on a `Tx` or `Read` (then `usable_asset`, `latest_finding` and most of `fetch` fall together); `stored_settings`; `history.rs` into `src/sql`; then the public calls of `direct.rs` with their callers.
+
+## Gone since, on `claude/crm-reads-3` (from `claude/crm-booking-7` `8fa3e9fe6`)
+
+Two raw reads: a usable text (`usable_asset`) and the newest look (`latest_finding`). `outreach.rs` one row by id (`fetch`) has its last caller in `offer.rs`, `deal`, which takes a connection for `may_offer`. What refuses a message is decided by `judge` over the facts alone, without a database; the limits are counted after it.
+
+`crm.notice.clients` went the other way (`claude/crm-notice-fast`): by `Records` it was slower, so its three queries are SQL on the connection again.
+
+For later, from m2: a deal stored as a number or a list makes `crm.outreach.log_reply` panic, before and after (`opp["next_follow_up"] = ...` on what is no object). The same holds for a business stored as a list in `crm.next_step.set`. No command stores such a row.
+
+**What crm-reads-3 costs.** Its commit says two to four in a hundred; measured longer, that was mostly the machine. Each read alone, 5,000 deals, median of 401, the same with 1 and with 200 texts:
+
+| Read | SQL | `Find` |
+|---|---|---|
+| a contact, a deal, a business, a draft by id | 0.044 ms each | 0.075 |
+| the usable text by its tag | 0.043 | 0.077 |
+| the newest look | 0.069 | 0.082 |
+
+No read stands out: a check asks at most seven of these, so about 0.2 ms of 84. The whole commands, two programs in turn, four runs of 101 each, means:
+
+| Command | `8fa3e9fe6` | crm-reads-3 |
+|---|---|---|
+| `crm.contact.closed`, whose code did not change | 78.1 ms | 78.4 |
+| check | 83.6 | 84.4 |
+| check, refused | 77.9 | 78.1 |
+| approve | 87.3 | 88.5 |
+| approve, refused | 80.8 | 81.3 |
+| first contact, refused early | 76.9 | 77.3 |
+| first contact, no step chosen | 76.9 | 78.3 |
+
+One program's own runs differ by two to seven ms.
+
+The server's tests that name crm, on `a1a7cd7ab`: all passed but `boundary_ratchet`, for fallen numbers alone (`outreach.rs` 6 -> 5, `prospect.rs` 1 -> 0).
