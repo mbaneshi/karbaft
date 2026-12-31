@@ -1,5 +1,5 @@
 import { render, within } from '@testing-library/svelte';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { CATALOG } from '$lib/components/catalog';
 import { axisLabel } from '$lib/components/data/format';
 import { BAZDID } from '$lib/messages/bazdid';
@@ -11,6 +11,7 @@ import { apiReads } from './apiReads';
 import { galleryReads, OVERVIEW } from './galleryReads';
 import { bazdidItem, givenReads, type ReadProvider, type RecordsSource } from './reads';
 import ViewTree from './ViewTree.svelte';
+import { warmViews } from './registry';
 
 // A whole piece asks the server by itself: while the conformance test draws, it
 // gets the gallery's answers; every other test gets the real functions.
@@ -62,6 +63,9 @@ afterEach(() => {
 	vi.restoreAllMocks();
 	document.body.innerHTML = '';
 });
+
+// The views are asked for by address; here they are all in hand before anything is looked at.
+beforeAll(async () => void (await warmViews()));
 
 describe('ViewTree', () => {
 	it('renders each fixture through its registered component', async () => {

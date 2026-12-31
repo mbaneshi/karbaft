@@ -31,8 +31,9 @@ function componentFiles(): Record<string, string> {
 		const from = imports[m[2]];
 		files[m[1]] = from.startsWith('./') ? `/src/lib/view/${from.slice(2)}` : from.replace('$lib', '/src/lib');
 	}
-	// A whole piece is loaded when drawn: `'type': piece(() => import('./X.svelte'))`.
-	for (const m of REGISTRY.matchAll(/'([\w-]+)':\s*piece\(\(\) => import\('\.\/(\w+\.svelte)'\)\)/g)) files[m[1]] = `/src/lib/view/${m[2]}`;
+	// A view loaded when a document names it: `'type': { load: () => import('./X.svelte'), …`.
+	for (const m of REGISTRY.matchAll(/'([\w-]+)':\s*\{\s*load:\s*\(\) => import\('([^']+\.svelte)'\)/g))
+		files[m[1]] = m[2].startsWith('./') ? `/src/lib/view/${m[2].slice(2)}` : m[2].replace('$lib', '/src/lib');
 	return files;
 }
 

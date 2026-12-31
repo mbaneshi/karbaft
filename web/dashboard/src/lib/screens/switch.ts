@@ -43,3 +43,28 @@ export function localTree(): boolean {
 export function useTree(screen: SwitchedScreen): boolean {
 	return TREE_SCREENS[screen] || localTree();
 }
+
+/** Where each of those screens stands, so that its drawer can be asked for as the program starts. */
+export const STANDS_AT: Record<SwitchedScreen, RegExp> = {
+	'daftar-table': /\/daftar\/t\/[^/]+$/,
+	'shop-categories': /\/shop\/categories$/,
+	'shop-category': /\/shop\/categories\/[^/]+$/,
+	'shop-delivery': /\/shop\/delivery$/,
+	'shop-delivery-method': /\/shop\/delivery\/[^/]+$/,
+	'shop-requests': /\/shop\/requests$/,
+	'shop-request': /\/shop\/requests\/[^/]+$/,
+	'shop-product': /\/shop\/products\/[^/]+$/,
+	guide: /\/guide$/,
+	outbox: /\/outbox$/,
+	translations: /\/translations$/,
+	daftar: /\/daftar$/,
+	'daftar-query': /\/daftar\/query$/,
+	'appointments-all': /\/appointments\/all$/,
+	'appointments-past': /\/appointments\/past$/,
+	'appointments-closed': /\/appointments\/closed$/
+};
+
+/** Does the page at this address draw from its document? */
+export function treeAt(path: string): boolean {
+	return (Object.keys(STANDS_AT) as SwitchedScreen[]).some((name) => STANDS_AT[name].test(path) && useTree(name));
+}

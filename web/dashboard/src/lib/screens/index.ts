@@ -144,7 +144,6 @@ export const SCREENS: Record<ScreenName, ScreenDocument> = {
 	)
 };
 
-
 /**
  * The document with every `text:a.b` replaced by that word of the module's
  * words, so one document serves every language. A key with no word stays as

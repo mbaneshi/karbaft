@@ -233,13 +233,14 @@ pub struct Contact {
 /// the contact, every opportunity of its business and every activity on
 /// those opportunities have been unchanged since the cutoff (lost or idle
 /// for 24 months). Row alias `t`, `?1` = the cutoff; the sweep ANDs it
-/// with `t.created_at < ?1`.
+/// with `t.created_at < ?1`. The `+` lets SQLite find the activities by their
+/// opportunity: see `Entity::RETENTION_WHERE`.
 pub const CONTACT_RETENTION_WHERE: &str = "t.updated_at < ?1
   AND NOT EXISTS (SELECT 1 FROM crm_crm_opportunity o
       WHERE json_extract(o.data, '$.business') = json_extract(t.data, '$.business')
         AND o.updated_at >= ?1)
   AND NOT EXISTS (SELECT 1 FROM crm_crm_activity a
-      JOIN crm_crm_opportunity o ON o.id = json_extract(a.data, '$.opportunity')
+      JOIN crm_crm_opportunity o ON +o.id = json_extract(a.data, '$.opportunity')
       WHERE json_extract(o.data, '$.business') = json_extract(t.data, '$.business')
         AND a.updated_at >= ?1)";
 

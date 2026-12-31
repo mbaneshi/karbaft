@@ -5,6 +5,8 @@
 	import { Badge, Button, Checkbox, Dialog, EmptyState, ErrorPanel, Field, NumberField, PageHeader, Select, Skeleton } from '$lib/components';
 	import { faDigits } from '$lib/components/digits';
 	import { problemMessage } from '$lib/messages';
+	import { KIT } from '$lib/messages/kit';
+	import { Earlier, NotKnown, once } from '$lib/once';
 	import { CRM } from '../messages';
 
 	/**
@@ -30,6 +32,7 @@
 		daily_cap: number;
 	}
 	interface Sent {
+		business: string;
 		name: string;
 		channel: string;
 		state: string;
@@ -54,7 +57,8 @@
 	/** Names this notice: confirming it twice adds nobody. */
 	let key = $state('');
 
-	const message = (e: unknown) => (e instanceof Problem ? problemMessage(e) : NETWORK_ERROR);
+	const message = (e: unknown) =>
+		e instanceof NotKnown ? KIT.notKnown : e instanceof Earlier ? KIT.earlier : e instanceof Problem ? problemMessage(e) : NETWORK_ERROR;
 	const trades = $derived([...new Set((clients ?? []).map((c) => c.category).filter(Boolean))]);
 	const shown = $derived((clients ?? []).filter((c) => !trade || c.category === trade));
 	const picked = $derived((clients ?? []).filter((c) => c.channel && chosen[c.business]).map((c) => c.business));
@@ -109,26 +113,59 @@
 		}
 	}
 
+	const result = (which?: string) => runCommand<{ key: string | null; messages: Sent[] }>('crm.notice.result', which ? { key: which } : {});
+
+	/**
+	 * Goes to each client once (`$lib/once`): the key stays until a definite answer.
+	 * The server says "fine" to a key it knows whoever is asked for now, so after a
+	 * try whose answer never came its stored list says who is in it. If that is not
+	 * who was asked for, whoever gets this text already is no longer chosen: sent again, it
+	 * goes to the rest and to nobody twice.
+	 */
 	async function send() {
 		confirming = false;
 		if (!preview || stale) return;
 		failure = '';
 		busy = true;
 		try {
-			const next = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
 			const businesses = preview.recipients.map((r) => r.business);
-			await runCommand('crm.notice.send', { key: next, ...input(), businesses, confirmed: businesses.length });
+			const sent = await once(
+				'crm.notice.send',
+				'new',
+				async (id) => {
+					await runCommand('crm.notice.send', { key: id, ...input(), businesses, confirmed: businesses.length });
+					return id;
+				},
+				{
+					// Next month's notice may have the same words for the same people.
+					letGoAfter: 24 * 60 * 60 * 1000,
+					// Another text under a known key is an error on the key itself.
+					conflict: (e) => Object.keys(e.error_codes ?? {}).some((field) => field === 'key' || field === '/key'),
+					mine: async (id, retried) => {
+						if (!retried) return true;
+						const { messages: in_it } = await result(id);
+						const listed = new Set(in_it.map((m) => m.business));
+						if (listed.size === businesses.length && businesses.every((b) => listed.has(b))) return true;
+						// Stopped, left out or failed: that one did not get it, and stays chosen. `unknown` may have it.
+						for (const m of in_it) if (!['stopped', 'left', 'failed'].includes(m.state)) chosen[m.business] = false;
+						return false;
+					}
+				}
+			);
 			preview = null;
-			await refresh(next);
+			await refresh(sent);
 		} catch (e) {
 			failure = message(e);
+			if (e instanceof Earlier) preview = null;
+			// It may stand by now: the latest notice is read again, and what is shown stays if that fails.
+			if (e instanceof Earlier || e instanceof NotKnown) refresh().catch(() => undefined);
 		} finally {
 			busy = false;
 		}
 	}
 
 	async function refresh(which?: string) {
-		const res = await runCommand<{ key: string | null; messages: Sent[] }>('crm.notice.result', which ? { key: which } : {});
+		const res = await result(which);
 		key = res.key ?? '';
 		messages = res.messages;
 	}
