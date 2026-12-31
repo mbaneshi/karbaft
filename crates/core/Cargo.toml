@@ -46,6 +46,8 @@ contract = []
 testkit = ["dep:tempfile"]
 
 [dev-dependencies]
+karb-pages = { path = "../pages" }
+karb-public = { path = "../public" }
 karb-core = { path = ".", features = ["contract", "testkit"] }
 karb-module-blocks = { path = "../modules/blocks" }
 tempfile = "3.27.0"

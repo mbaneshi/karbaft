@@ -1880,7 +1880,7 @@ impl Command for TheirRecord {
 static THEIR_PAGE: PublicPage = PublicPage {
     path: "/theirs/page",
     load: |_, _| Box::pin(async { Ok(json!({})) }),
-    template: "pages/page.html",
+    template: "lobby/page.html",
     intake: None,
 };
 
@@ -1902,14 +1902,14 @@ impl Address for TheirPage {
     }
 }
 
-struct Pages;
+struct Lobby;
 
-impl Module for Pages {
+impl Module for Lobby {
     fn manifest(&self) -> &'static str {
-        "id = \"pages\"\nversion = \"0.1.0\"\nlabel = \"x\"\nkernel = \">=0.1\"\n"
+        "id = \"lobby\"\nversion = \"0.1.0\"\nlabel = \"x\"\nkernel = \">=0.1\"\n"
     }
     fn register(&self, m: &mut ModuleBuilder) {
-        m.templates(&[("pages/page.html", "")]);
+        m.templates(&[("lobby/page.html", "")]);
         m.address(TheirPage);
     }
 }
@@ -1931,7 +1931,7 @@ async fn a_page_for_a_signed_in_customer_stops_the_start() {
     let dir = tempfile::tempdir().unwrap();
     let mut all = modules();
     all.push(Box::new(Customers));
-    all.push(Box::new(Pages));
+    all.push(Box::new(Lobby));
     let built = build_app_with(Config::minimal(dir.path()), all, Default::default()).await;
     let said = format!("{:#}", built.err().expect("the start is refused"));
     assert!(said.contains("a page is for anyone"), "{said}");
