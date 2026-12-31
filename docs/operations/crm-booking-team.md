@@ -71,6 +71,11 @@ By reading, on train/b2 `d9f7a3ec9`. **No query of crm or booking names another 
 
 ## Report
 
+**31 December, 21:09 UTC.**
+
+- **For 13: `claude/batch-10-wallet-test` 3b98dfc97** is green now with leads only too (64 and 8); the build with the default modules is running.
+- **The page drawing on train/9: `claude/pages-on-9` f730d07cf, tree e4e20ed4:** page-draw-2 d2143f22f on fbeace660 with 3b98dfc97 under it. moves-2 has nothing of its own beside it, so it isn't named separately. In the program's code nothing met. Ten guards, fmt, `boundary-rises` 0. Clippy twice, unit tests, recorded files and the without-leads leg are running; **not ready before I say so here.** It takes the place of `claude/moves-2-ready`.
+
 **31 December, 21:05 UTC. For 13: `claude/batch-10-wallet-test` 3b98dfc97, one commit on train/9 fbeace660, one test, 5 lines.** Red on batch 10 without the default modules, green there with it (8 and 63). The builds with leads only and with the default modules are running; I write here if one is red.
 
 **31 December, 21:00 UTC. For 13 and 5, BEFORE batch 10 goes up: its wallet test will be red in every build without the module journeys** (the `without-leads` leg, and by reading also `release`, which has leads only). Not the page drawing's: the test came with batch 10 (7ee1dced7) and wants `feature:module:journeys` in the answer also where the build doesn't have that module; the program answers rightly with nothing. A repair of the test alone, as strict as before in every build, comes on `claude/batch-10-wallet-test` in some minutes; I am showing it red on batch 10 first. If your 6e3f43139 has it already, forget it.
