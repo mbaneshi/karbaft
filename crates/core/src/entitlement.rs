@@ -531,7 +531,6 @@ struct NewRow<'a> {
     note: Option<&'a str>,
 }
 
-/// Writes one row and its event (the note never enters the log).
 /// Schedules the closing of row `id` at its end, once.
 async fn close_at(
     tx: &mut SqliteConnection,
@@ -551,6 +550,7 @@ async fn close_at(
     jobs::at(tx, ctx, JOB_MODULE, once).await
 }
 
+/// Writes one row and its event (the note never enters the log).
 async fn insert(
     tx: &mut SqliteConnection,
     ctx: &Ctx,
