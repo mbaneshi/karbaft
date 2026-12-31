@@ -19,6 +19,9 @@ Two more, not seen by an owner:
 `leads.new_since` gives `drafted`. LEAVES: 244 lines, 6 doors, 3 calls at the start; 0, 0, 0 now. The server's file was moved first, unchanged
 (`65e957a96`), so history follows it.
 
+The job reads `task_rules` typed (`read.settings`). A stored value that is not JSON or has the wrong shape fails the run (`internal`,
+counted as a failure), as before, and is not read as "off". A run by hand now also names the group; before, neither did.
+
 `work.ensure` and `work.close` stay: a signed-in person who holds `work:system` (the owner's `*:*`) can run them through the commands API;
 an agent is refused.
 
@@ -39,4 +42,4 @@ data (a UUID id, an end far off). The test of `work` off is rewritten for `skipp
 
 ## Run
 
-`cargo test -p karb-server --test work_rules`: 10 passed.
+`cargo test -p karb-server --test work_rules`: 11 passed.

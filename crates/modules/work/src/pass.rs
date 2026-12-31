@@ -8,10 +8,11 @@
 use crate::rules::{CloseInput, EnsureInput, RULE_PERMISSION, close, ensure};
 use crate::{About, Kind, State, TaskRules};
 use chrono::{Duration, NaiveDate};
+use karb_core::sdk::anyhow::anyhow;
 use karb_core::sdk::jalali::persian_digits;
 use karb_core::sdk::{
-    Autonomy, Command, CommandError, Ctx, Db, Find, JobDecl, Lane, Read, Value, async_trait, json,
-    to_db,
+    Autonomy, Command, CommandError, Ctx, Db, Find, JobDecl, Lane, Read, SettingsGroup, Value,
+    async_trait, json, to_db,
 };
 use schemars::JsonSchema;
 use serde::Deserialize;
@@ -180,7 +181,10 @@ impl Command for RunRules {
     async fn execute(&self, ctx: &Ctx, _: RunRulesInput) -> Result<Value, CommandError> {
         // One snapshot for the whole pass; each task is written on its own.
         let mut read = self.db.read().await?;
-        let rules: TaskRules = read.settings().await?;
+        // A stored value that does not read fails the run: it is not "off".
+        let rules: TaskRules = read.settings().await.map_err(|e| {
+            CommandError::Other(anyhow!("settings group {}: {e}", TaskRules::GROUP))
+        })?;
         let mut changed = 0;
         if rules.new_request || rules.confirm_bookings {
             let zone = read.site().await?.zone()?;

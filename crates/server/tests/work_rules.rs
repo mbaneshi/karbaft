@@ -368,6 +368,43 @@ async fn an_expired_draft_is_not_said_to_wait() {
     assert_eq!(tasks(&state).await[0].0, "تماس با درخواست تازه");
 }
 
+/// A stored value that is not JSON, or of the wrong shape, is not "off": the
+/// job fails, makes nothing, and a run by hand says which group.
+#[tokio::test]
+async fn a_stored_rule_that_does_not_read_fails_the_job() {
+    for stored in ["{", r#"{"new_request": "yes"}"#] {
+        let dir = tempfile::tempdir().unwrap();
+        let state = site(dir.path()).await;
+        switch_on(&state).await;
+        lead(&state, "l1", "new").await;
+        sqlx::query(r#"UPDATE settings SET value = ?1 WHERE "group" = 'task_rules'"#)
+            .bind(stored)
+            .execute(&state.pool)
+            .await
+            .unwrap();
+        state.jobs.sync().await.unwrap();
+        state.jobs.run_due().await.unwrap();
+        let ended: (String, i64) = sqlx::query_as(
+            "SELECT last_outcome, failures FROM job_state WHERE name = 'work.rules'",
+        )
+        .fetch_one(&state.pool)
+        .await
+        .unwrap();
+        assert_eq!(ended, ("internal".to_owned(), 1), "{stored}");
+        assert!(tasks(&state).await.is_empty(), "{stored}");
+        let ctx = Ctx {
+            lang: None,
+            actor: Actor::job(&["work:system"]),
+            clock: state.clock.clone(),
+            ids: state.ids.clone(),
+            cause: None,
+        };
+        let refused = state.commands.run(&ctx, "work.rules", json!({})).await;
+        let refused = refused.unwrap_err().to_string();
+        assert!(refused.contains("task_rules"), "{refused}");
+    }
+}
+
 /// Seven days back and no further; a day that has come is dropped.
 #[tokio::test]
 async fn old_requests_make_nothing_and_a_past_day_is_dropped() {
