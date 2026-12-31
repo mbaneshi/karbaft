@@ -24,6 +24,10 @@
 	import { session } from '$lib/session.svelte';
 	import AppShell from '$lib/components/frame/AppShell.svelte';
 	import ErrorPanel from '$lib/components/ErrorPanel.svelte';
+	import SignInAgain from '$lib/components/SignInAgain.svelte';
+	import { toasts } from '$lib/components/toast.svelte';
+	import { LOGIN } from '$lib/messages/login';
+	import { OTHER_ACCOUNT, signInAgain } from '$lib/signInAgain.svelte';
 	import { colorMode } from '$lib/components/mode.svelte';
 	import type { Crumb } from '$lib/components/types';
 	import { buildMenu, closedHere, currentEntry, routeMenus, type MenuContext } from '$lib/menu';
@@ -86,6 +90,11 @@
 				ctx = { groups, entities, perms: user.perms, modules: enabled.map((m) => m.id), locked };
 				username = user.username;
 				session.perms = user.perms;
+				signInAgain.sub = user.sub;
+				if (sessionStorage.getItem(OTHER_ACCOUNT)) {
+					sessionStorage.removeItem(OTHER_ACCOUNT);
+					toasts.show(LOGIN.againOther, 'info', 0);
+				}
 				ready = true;
 				loadBrandName();
 				siteInfo().then(
@@ -145,6 +154,7 @@ applyLocale();
 				{@render children()}
 			{/if}
 		</AppShell>
+		<SignInAgain />
 	{/if}
 </BitsConfig>
 

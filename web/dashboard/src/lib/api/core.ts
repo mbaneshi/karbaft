@@ -52,6 +52,10 @@ export class Problem extends Error {
 let writes = 0;
 export const writeCount = () => writes;
 
+/** Who is told when a write is answered «sign in first». The frame sets it. */
+let signedOut: (() => void) | undefined;
+export const onSignedOut = (tell: typeof signedOut) => void (signedOut = tell);
+
 /** Answers kept until the next write, by name (`keepUntilWrite`). */
 const kept = new Map<string, { at: number; since: number; answer: Promise<unknown> }>();
 
@@ -127,8 +131,14 @@ export function request<T>(method: string, path: string, body?: unknown, signal?
 	}
 	const call = send<T>(method, path, body, signal);
 	if (!write) return call;
-	const after = () => void writes++;
-	call.then(after, after);
+	call.then(
+		() => void writes++,
+		(e: unknown) => {
+			writes++;
+			// The sign-in routes answer for themselves; a read's 401 stays with its screen.
+			if (e instanceof Problem && e.status === 401 && !path.startsWith('/v1/auth/')) signedOut?.();
+		}
+	);
 	return call;
 }
 

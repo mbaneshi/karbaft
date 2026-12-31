@@ -25,7 +25,7 @@ type Input = Record<string, unknown> & { request_id: string };
 const WRITES = ['charges.payment.record', 'charges.expense.add', 'charges.charge.add', 'charges.month.post'];
 let rows: { name: string; input: Input }[];
 /** What becomes of the next writes: the row lands and the answer is lost, neither, or a refusal before anything is looked up. */
-let line: ('answer lost' | 'never arrived' | 'gateway' | 'refused')[];
+let line: ('answer lost' | 'never arrived' | 'gateway' | 'refused' | 'signed out')[];
 let readsFail = false;
 const refusal = (field: string, code: string) => new Problem({ status: 422, title: 't', detail: 'd', error_codes: { [`/${field}`]: code } });
 const sent = (name: string) => vi.mocked(commands.runCommand).mock.calls.filter(([n]) => n === name).map(([, i]) => (i as Input).request_id);
@@ -35,6 +35,7 @@ function write(name: string, input: Input) {
 	const next = line.shift();
 	if (next === 'never arrived') throw new TypeError('Failed to fetch');
 	if (next === 'refused') throw refusal('paid_on', 'date');
+	if (next === 'signed out') throw new Problem({ status: 401, title: 't', detail: 'd' });
 	const held = rows.find((r) => r.input.request_id === input.request_id);
 	if (held && held.input.amount_rial !== input.amount_rial) throw refusal('request_id', 'reused');
 	// A month is posted once whatever its id: a new id is refused, and never two rows.
@@ -146,6 +147,15 @@ describe('money is written once, whatever the line does', () => {
 			expect(new Set(sent(d.name)).size).toBe(2);
 		});
 	}
+
+	it('the session ended: signed in again and saved, the same try: one row', async () => {
+		render(Month);
+		line = ['signed out'];
+		await pay(); await save('charges.payment.record');
+		await save('charges.payment.record');
+		expect(rows).toHaveLength(1);
+		expect(new Set(sent('charges.payment.record')).size).toBe(1);
+	});
 
 	it('the page is loaded anew in between: still one row', async () => {
 		render(Month);

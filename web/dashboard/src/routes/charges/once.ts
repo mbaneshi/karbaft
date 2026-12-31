@@ -57,7 +57,8 @@ export async function runOnce<T extends { again?: boolean } | undefined>(name: s
 			drop(key);
 			throw new Earlier();
 		}
-		if (!before) drop(key);
+		// Signed out: nothing was written, and the next press, after signing in again, is the same try.
+		if (!before && e.status !== 401) drop(key);
 		throw e;
 	}
 	drop(key);

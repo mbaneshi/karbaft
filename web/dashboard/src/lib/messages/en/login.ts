@@ -21,6 +21,10 @@ export const LOGIN = {
 		`That password is not right. You can try ${left} more time${left === 1 ? '' : 's'}.`,
 	username: 'Username',
 	password: 'Password',
+	againTitle: 'Sign in again',
+	againText: 'Your session has ended. What you wrote stays here. After signing in, press Save again.',
+	againOther: 'You signed in with another account, so the page was opened anew.',
+	later: 'Later',
 	submit: 'Sign in',
 	forgot: 'Forgot your password? Ask the site owner for a new sign-in link.'
 };

@@ -21,6 +21,10 @@ export const LOGIN = {
 		`Essa palavra-passe não está certa. Ainda pode tentar ${left} ${left === 1 ? 'vez' : 'vezes'}.`,
 	username: 'Nome de utilizador',
 	password: 'Palavra-passe',
+	againTitle: 'Entre novamente',
+	againText: 'A sua sessão terminou. O que escreveu fica aqui. Depois de entrar, carregue outra vez em Guardar.',
+	againOther: 'Entrou com outra conta; a página foi aberta de novo.',
+	later: 'Mais tarde',
 	submit: 'Iniciar sessão',
 	forgot: 'Esqueceu-se da palavra-passe? Peça ao proprietário do site uma nova ligação de acesso.'
 };
