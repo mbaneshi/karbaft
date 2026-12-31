@@ -6,7 +6,7 @@ Newest first. Read by session 5. Its place is `claude/door-asks`; it stands here
 
 **The queue's loop here goes on by itself** until Monday 4 January, 00:00 UTC: a small keeper on this machine puts the next turn behind the running one. The schedule is not touched. Only a restart of the container ends it.
 
-**The door (#1550): dev 7d869ee3d, with the keys and the plan pages, is being brought in,** one conflict, in the counted table; the checks run, then it is pushed.
+**The door (#1550): dev 7d869ee3d, with the keys and the plan pages, is in and pushed: `789188274`, no conflict.** Green on it: clippy, join-current, core whole (1,374), 16 of the server's test programs (221), the dashboard whole (2,450). It is ready for the 22 parts and its turn.
 
 ## 31 December 2026, 20:55 UTC
 
