@@ -10,8 +10,8 @@
 
 use karb_core::sdk::to_db;
 use karb_core::sdk::{
-    Autonomy, Command, CommandError, Ctx, Db, Entity, FieldErrors, JobDecl, Lane, Module,
-    ModuleBuilder, SqliteConnection, Value, anyhow, async_trait, json, sqlx, zone_in,
+    Autonomy, Command, CommandError, Ctx, Db, Entity, FieldErrors, Find, JobDecl, Lane, Module,
+    ModuleBuilder, Records, SqliteConnection, Value, anyhow, async_trait, json, sqlx, zone_in,
 };
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -677,17 +677,12 @@ impl Command for LogActivity {
         let mut tx = self.db.write(Self::NAME).await?;
         let (id, _) = tx.create(ctx, Activity::TYPE, input.data).await?;
         // The stored (validated) activity, read back in the same transaction.
-        let (data,): (String,) = sqlx::query_as("SELECT data FROM crm_crm_activity WHERE id = ?")
-            .bind(&id)
-            .fetch_one(tx.conn())
-            .await
-            .map_err(anyhow::Error::from)?;
-        let activity: Value = serde_json::from_str(&data).map_err(anyhow::Error::from)?;
+        let (activity, _) = rows::fetch_ref(&mut tx.records(), Activity::TYPE, &id).await?;
         let mut opportunity_version = None;
         if let Some(next) = activity["next_follow_up"].as_str() {
             let opp = activity["opportunity"].as_str().unwrap_or_default();
             let (mut data, version) =
-                outreach::fetch_ref(tx.conn(), outreach::SQL_OPPORTUNITY, opp).await?;
+                rows::fetch_ref(&mut tx.records(), Opportunity::TYPE, opp).await?;
             data["next_follow_up"] = json!(next);
             opportunity_version = Some(
                 tx.update(ctx, Opportunity::TYPE, opp, data, version)
@@ -1175,8 +1170,7 @@ impl Command for AttachDemo {
             )));
         }
         let mut tx = self.db.write(Self::NAME).await?;
-        let found =
-            outreach::fetch(tx.conn(), outreach::SQL_OPPORTUNITY, &input.opportunity).await?;
+        let found = rows::fetch(&mut tx.records(), Opportunity::TYPE, &input.opportunity).await?;
         let Some((mut data, version)) = found else {
             return Err(CommandError::EntityNotFound);
         };
@@ -1237,8 +1231,7 @@ impl Command for MarkWon {
             return Ok(json!({"refused": "value_negative"}));
         }
         let mut tx = self.db.write(Self::NAME).await?;
-        let found =
-            outreach::fetch(tx.conn(), outreach::SQL_OPPORTUNITY, &input.opportunity).await?;
+        let found = rows::fetch(&mut tx.records(), Opportunity::TYPE, &input.opportunity).await?;
         let Some((mut data, version)) = found else {
             return Err(CommandError::EntityNotFound);
         };
@@ -1283,22 +1276,15 @@ const OPEN_DEBOUNCE_MINUTES: i64 = 10;
 
 /// `link_opened` rows of one opportunity newer than `cutoff`.
 async fn recent_opens(
-    conn: &mut karb_core::sdk::sqlx::SqliteConnection,
+    records: &mut Records<'_>,
     opportunity: &str,
     cutoff: &str,
 ) -> Result<i64, CommandError> {
-    let (n,): (i64,) = sqlx::query_as(
-        "SELECT COUNT(*) FROM crm_crm_activity
-         WHERE json_extract(data, '$.opportunity') = ?
-           AND json_extract(data, '$.kind') = 'link_opened'
-           AND json_extract(data, '$.occurred_at') > ?",
-    )
-    .bind(opportunity)
-    .bind(cutoff)
-    .fetch_one(conn)
-    .await
-    .map_err(anyhow::Error::from)?;
-    Ok(n)
+    let find = Find::all()
+        .eq("opportunity", opportunity)
+        .eq("kind", "link_opened")
+        .gt("occurred_at", cutoff);
+    records.count(Activity::TYPE, &find).await
 }
 
 /// The public `/d/<tag>` link: returns the stored demo address and, with
@@ -1337,6 +1323,9 @@ impl Command for OpenDemoLink {
         let cutoff = to_db(now - chrono::Duration::minutes(OPEN_DEBOUNCE_MINUTES));
         let (id, url, recent) = {
             let mut read = self.db.read().await?;
+            // SQL, because a visitor waits: only `!= ''` makes the unique
+            // index on the tag serve, and `Find` cannot say it (`ne` is `IS
+            // NOT`). With 5,000 deals 0.04 ms, against 7 ms by `find`.
             let found: Option<(String, String)> = sqlx::query_as(
                 "SELECT id, data FROM crm_crm_opportunity
                  WHERE json_extract(data, '$.demo_tag') = ?
@@ -1354,13 +1343,13 @@ impl Command for OpenDemoLink {
             if !valid_demo_url(url) {
                 return Err(CommandError::EntityNotFound);
             }
-            let recent = recent_opens(read.conn(), &id, &cutoff).await?;
+            let recent = recent_opens(&mut read.records(), &id, &cutoff).await?;
             (id, url.to_owned(), recent)
         };
         if input.record && recent == 0 {
             let mut tx = self.db.write(Self::NAME).await?;
             // Re-check under the write lock: two opens may race.
-            if recent_opens(tx.conn(), &id, &cutoff).await? == 0 {
+            if recent_opens(&mut tx.records(), &id, &cutoff).await? == 0 {
                 tx.create(
                     ctx,
                     Activity::TYPE,
@@ -1482,6 +1471,7 @@ pub mod outreach;
 pub use outreach::check_limits;
 mod pulse;
 mod referral;
+mod rows;
 pub use pulse::{FOLLOWUP_REASON, REFERRAL_REASON};
 
 #[cfg(test)]
