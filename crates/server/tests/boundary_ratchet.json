@@ -38,7 +38,7 @@
     "crates/modules/charges/src/setup.rs": 2,
     "crates/modules/charges/src/views.rs": 8,
     "crates/modules/content/src/lib.rs": 12,
-    "crates/modules/content/src/plan.rs": 6,
+    "crates/modules/content/src/plan.rs": 3,
     "crates/modules/content/src/tests.rs": 3,
     "crates/modules/crm/src/assess.rs": 7,
     "crates/modules/crm/src/direct.rs": 5,
