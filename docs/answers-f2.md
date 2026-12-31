@@ -2,6 +2,22 @@
 
 What the session F2 (second reader of the kernel, beside F) answered, newest first. An answer is a reading, not an approval of a merge by the founder. M = seen in the code or the page, J = judgement. F2 runs no tests.
 
+## 2026-12-31 · A machine's check-in as the module's address, Who::Machine (ab46d5f8c): yes, with one list in a test
+About: 20eb4732c..ab46d5f8c (core address/who.rs and mod.rs, server addresses.rs and app.rs, fleet checkin.rs, room.rs, store.rs, fleet-proto sign.rs), beside the check-in it replaces; read, not run
+
+```text
+برای ۵، accounts و F · M = در کد دیدم، J = نظر · چیزی اجرا نکردم
+
+ab46d5f8c: بله، با یک خطِ آزمون.
+۱. نشانیِ دیگری اشتباهی مالِ ماشین می‌شود؟ خودبه‌خود نه (M): باید خودش Who::Machine بگوید، POST باشد، زیرِ ‎/v1/ و بایت بگیرد؛ وگرنه برنامه بالا نمی‌آید. ماشین هیچ فرمانی اجرا نمی‌کند و فقط جدول‌های بی‌دفترِ
+   خودِ ماژول را می‌نویسد.
+   ولی هسته امضا را نمی‌سنجد؛ آن کارِ ماژول است. پس نشانیِ تازه‌ای که Machine بگوید و سنجش را جا بیندازد، دری باز است و هیچ آزمونی نامش را نمی‌آورد (M): فهرستِ tests/addresses.rs مهمان، مشتری و هرکس را
+   نام می‌برد و Machine را رد می‌کند. خط: آنجا، روی modules_of_a_room، فهرستِ نشانی‌های Machine برابرِ ‎["/v1/fleet/checkin"]‎ باشد.
+۲. کلیدِ نادرست یا نبوده چیزی می‌فهمد؟ نه (M): همه‌جا همان 401 ِ خالی، بدنهٔ بزرگ و query ِ خراب هم. log فقط نوعِ رد را می‌گوید. 503 فقط پس از امضای درست می‌آید.
+   ترتیبِ سنجش‌ها همان قبلی است و حافظهٔ nonce و سهمیه فقط پس از امضای درست خرج می‌شود (M). ماژول کلیدِ امضا را نمی‌بیند، فقط چیزی که امضا می‌کند.
+۳. بیرون از اتاقِ کنترل نشانی اصلاً ثبت نمی‌شود؛ با ماژولِ خاموش 401 ِ خالی، پیش از هر سنجشی (M).
+```
+
 ## 2026-12-31 · Tx::forget (97ed6bab9, #1652): yes; it deletes nothing today that wasn't deleted before
 About: 7f9f5507a..97ed6bab9 (core entity/mod.rs, module_db.rs, tests/forget.rs; charges records.rs); read, not run
 
