@@ -108,6 +108,12 @@ fn is_api(path: &str) -> bool {
     path.starts_with("/v1/")
 }
 
+/// The "not found" of an address under `/v1/`.
+fn nothing_here() -> Response {
+    let none = "there is nothing here";
+    Problem::new(StatusCode::NOT_FOUND, "not_found", none).into_response()
+}
+
 /// Who is calling, when the address lets them in.
 async fn caller(
     state: &AppState,
@@ -125,7 +131,10 @@ async fn caller(
     let params = RawPathParams::from_request_parts(parts, state).await;
     let params = params.map_err(IntoResponse::into_response)?;
     if !state.modules.is_enabled(module) {
-        return Err(not_found(state).await);
+        return Err(match is_api(parts.uri.path()) {
+            true => nothing_here(),
+            false => not_found(state).await,
+        });
     }
     match (who, person) {
         (Who::Person(rights), Some(user)) => {
@@ -194,24 +203,31 @@ async fn serve(state: AppState, module: &str, at: &Declared, request: Request) -
         // A person's data is never kept by anyone on the way.
         Ok(Answer::Data { status, body }) => match StatusCode::from_u16(status) {
             Ok(code) if code.is_success() => {
-                let mut res = (code, Json(body)).into_response();
+                // 204 and 205 carry nothing, so no body and no type for one.
+                let mut res = match code {
+                    StatusCode::NO_CONTENT | StatusCode::RESET_CONTENT => code.into_response(),
+                    _ => (code, Json(body)).into_response(),
+                };
                 if matches!(at.who, Who::Person(_)) {
                     let none = HeaderValue::from_static("no-store");
                     res.headers_mut().insert(header::CACHE_CONTROL, none);
                 }
                 res
             }
-            _ => server_error(&state, what, &"an error is a Refuse, not data"),
+            _ => {
+                let why = anyhow::anyhow!("{what}: an error is a Refuse, not data");
+                match is_api(what) {
+                    true => Problem::internal(&why).into_response(),
+                    false => server_error(&state, what, &why),
+                }
+            }
         },
         Err(Refuse::Full(wait)) => {
             let seconds = wait.as_secs() + u64::from(wait.subsec_nanos() > 0);
             let after = [(header::RETRY_AFTER, seconds.max(1).to_string())];
             (after, Problem::rate_limited()).into_response()
         }
-        Err(Refuse::NotFound) if is_api(what) => {
-            let none = "there is nothing here";
-            Problem::new(StatusCode::NOT_FOUND, "not_found", none).into_response()
-        }
+        Err(Refuse::NotFound) if is_api(what) => nothing_here(),
         Err(Refuse::NotFound) => not_found(&state).await,
         Err(Refuse::Command(e)) if is_api(what) || at.takes != Takes::Nothing => {
             Problem::from(e).into_response()
