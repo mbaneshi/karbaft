@@ -98,7 +98,7 @@ const about = (name: string) => `${name}: ${KIT.earlier}`;
 const DIALOGS = [
 	{ what: 'a payment', name: 'charges.payment.record', names: CHARGES.unit('۱'), page: Month, reread: 'charges.month.view', open: () => pay(), fill: async () => {} },
 	{
-		what: 'an expense', name: 'charges.expense.add', names: 'ساختمان نمونه', page: Month, reread: 'charges.expense.list',
+		what: 'an expense', name: 'charges.expense.add', names: `نمونه · ${money(1000)}`, page: Month, reread: 'charges.expense.list',
 		open: async () => {
 			await fireEvent.click(await screen.findByRole('tab', { name: CHARGES.expensesTab }));
 			await fireEvent.click(await screen.findByRole('button', { name: CHARGES.addExpense }));
@@ -106,7 +106,7 @@ const DIALOGS = [
 		fill: async () => { await type(CHARGES.expenseTitle, 'نمونه'); await type(CHARGES.amount, '100'); }
 	},
 	{
-		what: 'a charge on a unit', name: 'charges.charge.add', names: CHARGES.unit('۱'), page: Unit, reread: 'charges.unit.account',
+		what: 'a charge on a unit', name: 'charges.charge.add', names: `${CHARGES.unit('۱')} · نمونه · ${money(1000)}`, page: Unit, reread: 'charges.unit.account',
 		open: async () => fireEvent.click(await screen.findByRole('button', { name: CHARGES.addCharge })),
 		fill: async () => { await type(CHARGES.chargeTitle, 'نمونه'); await type(CHARGES.amount, '100'); }
 	},
@@ -236,6 +236,30 @@ describe('money is written once, whatever the line does', () => {
 		await waitFor(() => expect(standing()).toEqual([]));
 		expect(rows.map((r) => r.input.lease)).toEqual(['l1', 'l2', 'l2', 'l1']);
 	});
+
+	for (const d of DIALOGS.slice(1, 3)) {
+		it(`${d.what}, several in a row: the notice says which, and another amount leaves it`, async () => {
+			render(d.page);
+			const label = d.name === 'charges.expense.add' ? CHARGES.expenseTitle : CHARGES.chargeTitle;
+			const enter = async (title: string, amount: string) => {
+				await d.open(); await d.fill(); await type(label, title); await type(CHARGES.amount, amount); await save(d.name);
+			};
+			const standing = () => toasts.items.filter((t) => t.tone === 'info').map((t) => t.text);
+			line = ['answer lost'];
+			await enter('نظافت', '100'); await close();
+			await enter('نظافت', '100');
+			const told = `${d.name === 'charges.expense.add' ? '' : `${CHARGES.unit('۱')} · `}نظافت · ${money(1000)}: ${KIT.earlier}`;
+			await waitFor(() => expect(standing()).toEqual([told]));
+			await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+			await enter('آسانسور', '300');
+			await waitFor(() => expect(rows).toHaveLength(2));
+			await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+			expect(standing()).toEqual([told]);
+			await enter('نظافت', '100');
+			await waitFor(() => expect(standing()).toEqual([]));
+			expect(rows).toHaveLength(3);
+		});
+	}
 
 	it('a next try that is not recorded leaves the notice standing', async () => {
 		render(Month);

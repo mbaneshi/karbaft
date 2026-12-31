@@ -72,7 +72,7 @@
 		void load();
 	});
 
-	async function act(write: () => Promise<unknown>, close: () => void, said = '') {
+	async function act(write: () => Promise<unknown>, close: () => void, said = '', what = '') {
 		busy = true;
 		error = '';
 		try {
@@ -83,7 +83,7 @@
 		} catch (e) {
 			if (e instanceof Earlier) {
 				close();
-				tellEarlier(e, CHARGES.unit(faDigits(label)));
+				tellEarlier(e, `${CHARGES.unit(faDigits(label))} · ${what}`);
 			} else error = message(e);
 			if (e instanceof Earlier || e instanceof NotKnown) void load(true);
 		} finally {
@@ -109,7 +109,7 @@
 			error = CHARGES.errors.date;
 			return;
 		}
-		void act(() => runOnce('charges.charge.add', lease, { lease, month, amount_rial: amount, title }), () => (adding = false), CHARGES.amountRecorded(money(amount)));
+		void act(() => runOnce('charges.charge.add', lease, { lease, month, amount_rial: amount, title }, true), () => (adding = false), CHARGES.amountRecorded(money(amount)), `${title} · ${money(amount)}`);
 	}
 </script>
 

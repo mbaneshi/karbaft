@@ -57,7 +57,7 @@ export function requestId(): string {
 export class NotKnown extends Error {}
 /** An earlier try under this id had been written, and this one was not. */
 export class Earlier extends Error {
-	/** `key`: whose money it is, as `once.ts` keeps its id. */
+	/** `key`: which money it is, for its notice (`once.ts`). */
 	constructor(readonly key: string) {
 		super();
 	}

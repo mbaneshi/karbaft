@@ -31,12 +31,12 @@ function drop(key: string) {
 	}
 }
 
-/** The notices that stand, by whose money they are about. */
+/** The notices that stand, by the money they are about. */
 const standing = new Map<string, number>();
 /**
- * «This one was not recorded, enter it again», with the unit or building it is
- * about. It stands until closed by hand or until money of the same key is
- * recorded: somebody else's says nothing of this one.
+ * «This one was not recorded, enter it again», with a name for what it is about.
+ * It stands until closed by hand or until that money is recorded: other money
+ * says nothing of this one.
  */
 export function tellEarlier(e: Earlier, name: string) {
 	untell(e.key);
@@ -61,9 +61,13 @@ const refused = (e: unknown): e is Problem => e instanceof Problem && e.status >
  * The server's "again" means that this time nothing was written, so it is always
  * said (`Earlier`), never taken for "done": the same money can be meant twice.
  * The id is gone by then, and the next try writes.
+ *
+ * `many`: different ones follow each other under one `about` (a building's
+ * expenses), so a notice is about the amount too.
  */
-export async function runOnce<T extends { again?: boolean } | undefined>(name: string, about: string, input: Record<string, unknown>): Promise<T> {
+export async function runOnce<T extends { again?: boolean } | undefined>(name: string, about: string, input: Record<string, unknown>, many = false): Promise<T> {
 	const key = at(name, about);
+	const money = many ? `${key}:${String(input.amount_rial)}` : key;
 	const before = read(key);
 	const id = before ?? requestId();
 	// Before it is sent: the page may be gone before the answer is here.
@@ -75,13 +79,13 @@ export async function runOnce<T extends { again?: boolean } | undefined>(name: s
 		if (!refused(e)) throw new NotKnown();
 		if (Object.values(e.error_codes ?? {}).includes('reused')) {
 			drop(key);
-			throw new Earlier(key);
+			throw new Earlier(money);
 		}
 		if (!before) drop(key);
 		throw e;
 	}
 	drop(key);
-	if (got?.again) throw new Earlier(key);
-	untell(key);
+	if (got?.again) throw new Earlier(money);
+	untell(money);
 	return got;
 }

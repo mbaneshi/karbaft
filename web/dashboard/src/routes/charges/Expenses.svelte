@@ -16,8 +16,7 @@
 		reversed: boolean;
 	}
 
-	/** `name`: the building's, for what is said about its money. */
-	let { building, name }: { building: string; name: string } = $props();
+	let { building }: { building: string } = $props();
 
 	let list = $state<Expense[]>([]);
 	let total = $state(0);
@@ -79,14 +78,14 @@
 		busy = true;
 		error = '';
 		try {
-			await runOnce('charges.expense.add', building, { building, category, title, amount_rial: amount, spent_on: spentOn });
+			await runOnce('charges.expense.add', building, { building, category, title, amount_rial: amount, spent_on: spentOn }, true);
 			open = false;
 			toasts.show(CHARGES.amountRecorded(money(amount)), 'success');
 			await load();
 		} catch (e) {
 			if (e instanceof Earlier) {
 				open = false;
-				tellEarlier(e, name);
+				tellEarlier(e, `${title} · ${money(amount)}`);
 			} else error = message(e);
 			if (e instanceof Earlier || e instanceof NotKnown) void load(true);
 		} finally {
