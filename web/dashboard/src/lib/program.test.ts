@@ -38,12 +38,21 @@ describe('the program is newer than the open page', () => {
 		expect(screen.getAllByText(PROGRAM.changed)).toHaveLength(1);
 	});
 
-	it('says the same after going back, and keeps saying it', async () => {
+	it('says the same when the program went back to an older one', async () => {
 		render(ProgramNotice);
 		await heard('b2');
 		await heard('a1');
-		await heard('b2');
 		expect(screen.getAllByText(PROGRAM.changed)).toHaveLength(1);
+	});
+
+	it('takes the sentence away when the program the page knows answers again', async () => {
+		render(ProgramNotice);
+		await heard('a1');
+		await heard('b2');
+		await heard(undefined);
+		expect(screen.getAllByText(PROGRAM.changed)).toHaveLength(1);
+		await heard('a1');
+		expect(screen.queryByRole('status')).toBeNull();
 	});
 
 	it('loads the page again only when the button is pressed', async () => {
