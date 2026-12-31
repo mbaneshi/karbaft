@@ -1,0 +1,16 @@
+part=cad-module
+tree=14fc9161f30ffbdbd64687be77dd437bbcd85ca1
+commit=fbeace660cf129cca88468577fc048d01a728c99
+dev=7d869ee3db4f7d257cda3ac2aaa80a5e56ec8c9d
+checker=0741d20b1f144f22798d9a031ad5c15064899d80
+exit=0
+seconds=22
+build_seconds=22
+test_seconds=0
+log=0272cab965abb816c2e46abdd896f148bf4a0065
+passed=0
+failed=0
+ignored=0
+os=Linux
+machine=Linux x86_64 vm
+node=26.15.1
