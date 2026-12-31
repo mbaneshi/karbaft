@@ -37,14 +37,18 @@
 	};
 	const options = $derived(week ? choices(week, channel).map((p) => ({ value: p.id, label: p.title })) : []);
 
+	/** Only the latest question may write: a slow answer for the one before must not stand in its place. */
+	let latest = 0;
 	async function load(of: string | null) {
+		const mine = ++latest;
 		failure = '';
 		try {
 			const [read, site] = await Promise.all([loadWeek(of), siteInfo()]);
+			if (mine !== latest) return;
 			bot = site.bale_bot;
 			week = read;
 		} catch (e) {
-			failure = message(e);
+			if (mine === latest) failure = message(e);
 		}
 	}
 
