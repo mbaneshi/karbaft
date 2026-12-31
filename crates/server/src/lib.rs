@@ -1,16 +1,13 @@
 pub mod action;
 pub mod addresses;
 pub mod admin;
-pub mod analytics;
 pub mod api;
 pub mod app;
 pub mod app_mounts;
-pub mod bazdid;
 pub mod booking;
 pub mod booking_facts;
 pub mod brand;
 pub mod brief;
-pub mod carried;
 mod chat_files;
 pub mod colleagues;
 pub mod contract;

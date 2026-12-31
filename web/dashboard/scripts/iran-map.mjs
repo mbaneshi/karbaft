@@ -7,7 +7,7 @@
  * natural-earth-vector repository. Iran's 31 provinces are projected
  * (equirectangular, scaled by cos 32.5°), simplified (Douglas–Peucker) and
  * written as SVG path data keyed by the ISO 3166-2 codes Bazdid uses (the
- * same table as `crates/server/assets/geo/build.mjs`).
+ * same table as `crates/visits/assets/geo/build.mjs`).
  *
  *   node scripts/iran-map.mjs <ne_10m_admin_1_states_provinces.geojson>
  */

@@ -387,9 +387,9 @@ pub(crate) async fn run(
         actor: Actor::visitor(perms),
         clock: state.clock.clone(),
         ids: state.ids.clone(),
-        cause: SAYS_WHERE_FROM
-            .contains(&a.target.as_str())
-            .then(|| karb_core::came_from::cause(first(fields, crate::carried::FIELD).as_deref())),
+        cause: SAYS_WHERE_FROM.contains(&a.target.as_str()).then(|| {
+            karb_core::came_from::cause(first(fields, karb_visits::carried::FIELD).as_deref())
+        }),
     };
     let input = json!({ "data": Value::Object(data) });
     let command = format!("{}.intake", a.target);

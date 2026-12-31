@@ -29,8 +29,8 @@ use karb_core::{
     notify, outbox,
     site::SiteModule,
 };
-use karb_server::analytics::Visit;
 use karb_server::app::{AppState, build_state};
+use karb_visits::analytics::Visit;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use sqlx::{AssertSqlSafe, SqlitePool};
@@ -3552,7 +3552,7 @@ async fn k2_heartbeat_and_analytics_never_change_business_state() {
 
     let now = w.state.clock.now();
     w.state.bazdid.view(
-        &karb_server::bazdid::View {
+        &karb_visits::bazdid::View {
             path: "/",
             source: None,
             user_agent: Some("Mozilla/5.0 (X11; Linux x86_64) Firefox/130.0"),

@@ -35,12 +35,15 @@ use std::path::{Path, PathBuf};
 /// through its own functions; every raw query is one more place the table's
 /// shape is known outside its owner.
 /// By this definition: v0.18.35 / dev b812767b8 / bundle 08924f46 = 346 / 389 / 387.
-const MODULE_RAW_QUERIES: usize = 256;
+const MODULE_RAW_QUERIES: usize = 285;
 /// The same calls in `crates/engine`. It is the one exception to "no SQL
 /// outside the kernel", and only in its folder `src/store/`: what stands
 /// there, and what still stands beside it.
 const ENGINE_QUERIES_IN_STORE: usize = 11;
 const ENGINE_QUERIES_BESIDE_STORE: usize = 72;
+/// The same calls in `crates/visits`, whose tables are its own (F, rule 4):
+/// all of them in its folder `src/store/`.
+const VISITS_QUERIES_IN_STORE: usize = 29;
 /// The texts of SQL in the modules' `src/sql` folders: the reads of a module's
 /// own tables that stay SQL because `Find` can't say them or makes them slower
 /// (the founder, 31 December 2026). What a move to another database would have
@@ -81,7 +84,7 @@ const ASKS_THE_FILES_TABLES: [(&str, usize); 4] = [
 /// Places in the modules' source, tests and `src/sql` apart, that take the connection
 /// (`.conn()`). Each hands the database itself to a module or to a kernel
 /// function that wants it, so none of them could stand on another store.
-const MODULE_CONNECTIONS_TAKEN: usize = 335;
+const MODULE_CONNECTIONS_TAKEN: usize = 339;
 /// Calls in the modules' source of functions (the kernel's or a module's) that
 /// are declared to take a connection or a pool, passing one through included,
 /// so that moving `.conn()` into a helper moves nothing out of sight.
@@ -147,7 +150,7 @@ const MODULE_SQLITE_ONLY_QUERIES: usize = 347;
 /// `SqliteConnection` and `SqlitePool` named in the modules' source (code, not
 /// strings): the storage type leaking into a module instead of `Db`/`Read`/`Tx`.
 /// By this definition: v0.18.35 / dev b812767b8 / bundle 08924f46 = 249 / 302 / 304.
-const MODULE_SQLITE_TYPES: usize = 221;
+const MODULE_SQLITE_TYPES: usize = 239;
 /// Lines anywhere that list the languages as a closed set: a match arm on one
 /// `Lang::X`, or two language codes in one string list. A new language means
 /// touching every one.
@@ -363,9 +366,9 @@ fn module_queries(in_the_folder: bool) -> usize {
     n
 }
 
-/// In `crates/engine`: in its folder `store/`, and beside it.
-fn engine_queries() -> (usize, usize) {
-    let dir = root().join("crates/engine");
+/// In the crate `name`: in its folder `store/`, and beside it.
+fn queries_of(name: &str) -> (usize, usize) {
+    let dir = root().join("crates").join(name);
     let store = dir.join("src/store");
     let (mut inside, mut beside) = (0, 0);
     for file in src_files(&dir) {
@@ -1001,7 +1004,7 @@ fn raw_queries_in_modules_may_only_fall() {
 
 #[test]
 fn the_engine_s_queries_stand_in_one_folder() {
-    let (inside, beside) = engine_queries();
+    let (inside, beside) = queries_of("engine");
     hold(
         "raw sqlx::query calls of the engine beside src/store",
         beside,
@@ -1013,6 +1016,21 @@ fn the_engine_s_queries_stand_in_one_folder() {
         inside,
         ENGINE_QUERIES_IN_STORE,
         "call the function the table has; a query that comes in from beside the folder raises this number and lowers the other",
+    );
+}
+
+#[test]
+fn the_visitor_numbers_queries_stand_in_one_folder() {
+    let (inside, beside) = queries_of("visits");
+    assert_eq!(
+        beside, 0,
+        "a query of crates/visits stands beside src/store"
+    );
+    hold(
+        "raw sqlx::query calls in crates/visits/src/store",
+        inside,
+        VISITS_QUERIES_IN_STORE,
+        "call the function the table has",
     );
 }
 
