@@ -1622,3 +1622,31 @@ fn every_named_read_is_listed_with_its_fields_and_askers() {
         "a field about a person leaves its module"
     );
 }
+
+/// Every side table whose writes need no event, as `table: why`. A new line
+/// means somebody has seen it: a write there leaves no trace in the log, so
+/// no record's table and no money's table may stand here.
+const UNLOGGED_TABLES: &str = "";
+
+#[test]
+fn every_unlogged_table_is_listed_with_its_reason() {
+    let mut found = Vec::new();
+    // The method itself is declared there; everywhere else a call is a table.
+    let own = |f: &PathBuf| f.ends_with("core/src/side_table.rs");
+    for file in all_source_files().iter().filter(|f| !own(f)) {
+        let code = lex(&read(file), true);
+        for (at, _) in code.match_indices("unlogged(") {
+            // A name that only ends in it is another function.
+            if code[..at].ends_with(|c: char| c.is_alphanumeric() || c == '_') {
+                continue;
+            }
+            let table = code[..at].rsplit("SideTable::new(").next().unwrap();
+            let table = table.split(')').next().unwrap().trim_matches('"');
+            let why = quoted(&code[at..]).first().cloned().unwrap_or_default();
+            found.push(format!("{table}: {why}"));
+        }
+    }
+    found.sort();
+    let listed: Vec<&str> = UNLOGGED_TABLES.lines().filter(|l| !l.is_empty()).collect();
+    assert_eq!(found, listed, "write the table in UNLOGGED_TABLES");
+}
