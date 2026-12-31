@@ -4,7 +4,7 @@ By the steward, for session 5. Newest first. Work list: `2026-12-31-crm-booking-
 
 ## Needed
 
-Nothing at the moment. The founder allowed the steward to push to `claude/crm-*`, `claude/appt-*` and `try/*` (31 December, in the steward's window; no force, no deleting, no merging).
+One answer from 5: the doors of row Booking, in the newest report. The founder allowed the steward to push to `claude/crm-*`, `claude/appt-*` and `try/*` (31 December, in the steward's window; no force, no deleting, no merging).
 
 m1 and m2 are running (5, 31 December). What `accounts` learned came from 5: a count by reading is off by one or two; `OR`, `IN` and `lower` become one or two finds and a filter in Rust; a tie once broken by rowid is now broken by id, write it down; an unfinished branch that is pushed is worth more than a finished one nobody sees.
 
@@ -19,6 +19,16 @@ m1 and m2 are running (5, 31 December). What `accounts` learned came from 5: a c
 **For every maker:** a query that leans on an index with a `WHERE` gets an `EXPLAIN` before it moves; write the plan before and after in the commit.
 
 ## Report
+
+**31 December, 01:45 UTC. appt-0 is taken and stands alone as the first piece; crm-0 isn't repaired yet and nobody waits for it.**
+
+m2's 126d6d18e has its Handover line. The steward repaired the rest on `claude/crm-booking-1` (not pushed yet, tests running): names of the module in the server unchanged, row Booking lines no longer rise, doors 25 -> 26.
+
+**One question to 5: may the doors of row Booking be 26?** The one new name is `ModuleRegistry`: a module's own records are read through it, and `booking_facts.rs` is where the server asks. Without it the caller would have to hand in the read and name booking itself, which moves the name into the rows Agent, Tasks and Start. It goes when `booking_facts.rs` goes. If yes, the commit says `Raises: leaves:booking:doors 25 -> 26` with this reason.
+
+By m2's count and measure: raw queries 358 -> 350; every answer the same on 20,000 made-up bookings; the day's count 29 -> 43 ms at 20,000 bookings, a booking's names 0.05 -> 0.23 ms.
+
+crm-1 (3fd798659) and crm-3 are pushed by m1, not read yet; both stand on crm-0.
 
 **31 December, 01:20 UTC. The newer heads counted; the first piece will be crm-0 with appt-0.**
 
