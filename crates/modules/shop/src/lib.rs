@@ -17,6 +17,7 @@ mod facts;
 mod order;
 mod order_commands;
 mod order_pages;
+mod owner;
 mod pages;
 mod product;
 mod request;
@@ -28,9 +29,7 @@ pub use catalogue::{
     ProductInput, ProductPage, Sort, load_catalogue, load_product,
 };
 pub use category::{AttrKind, AttributeDef, Category, Choice};
-pub use facts::{
-    delivery_and_payment, first_missing_step, has_own_product, new_requests, sample_rows,
-};
+pub use facts::{delivery_and_payment, first_missing_step, has_own_product, new_requests};
 pub use order::{
     DeliveryMethod, Order, OrderLine, OrderState, PaymentClaim, PaymentMethod, PaymentState,
     ShopSettings,
@@ -69,6 +68,9 @@ impl Module for Shop {
         include_str!("../module.toml")
     }
     fn register(&self, m: &mut ModuleBuilder) {
+        m.waiting(|db| karb_core::sdk::Waits::counts(owner::Shop { db }));
+        m.readiness(|db| owner::Shop { db });
+        m.wording(owner::WORDS);
         m.entity::<Category>();
         m.entity::<Product>();
         m.entity::<Request>();

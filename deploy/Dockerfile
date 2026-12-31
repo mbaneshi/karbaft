@@ -16,7 +16,9 @@ COPY web/dashboard/package.json web/dashboard/pnpm-lock.yaml ./
 RUN --mount=type=cache,id=karb-pnpm-store,target=/pnpm-store \
     pnpm install --frozen-lockfile --store-dir /pnpm-store --package-import-method copy
 COPY web/dashboard/ ./
-RUN pnpm build
+# The commit names the build (svelte.config.js); .git is not in the context.
+ARG KARB_BUILD=
+RUN KARB_BUILD="$KARB_BUILD" pnpm build
 
 # The compiler runs natively on the build host and cross-compiles to the
 # target: on an Apple-silicon Mac this avoids emulating amd64, which dominated
@@ -30,16 +32,24 @@ ARG ZIG_VERSION=0.17.0
 RUN apt-get update \
  && apt-get install -y --no-install-recommends rsync xz-utils \
  && apt-get clean
-RUN set -eu; \
+# The archive (53 MB) is kept in a BuildKit cache, so a lost layer does not
+# mean a new download, and a slow or broken line goes on where it stopped;
+# its sum is checked every time (deploy/fetch-kept.sh). ZIG_WAIT: the seconds one
+# build waits for the download before it ends red; the part fetched is kept.
+# 90 minutes: at 20 KB/s the file took 45 (v0.18.53), and a release that gives
+# up early has to be started again by hand. A line that stands still is tried
+# again after 30 s whatever this number is.
+COPY deploy/fetch-kept.sh /usr/local/bin/fetch-kept
+ARG ZIG_WAIT=5400
+RUN --mount=type=cache,id=karb-zig,target=/kept,sharing=locked set -eu; \
     case "$(uname -m)" in \
       aarch64) sha=9e8d11661d4ae3bd57702a3832781e23ad151dde5798e16a5ccd503f65234ff8 ;; \
       x86_64) sha=1cbe9df9f27e6b78d14ccbca43b6703a404ef79ef1c463de901d7f088d4e2026 ;; \
       *) echo "unsupported build host $(uname -m)" >&2; exit 1 ;; \
     esac; \
-    curl -fsSLo /tmp/zig.tar.xz "https://ziglang.org/download/$ZIG_VERSION/zig-$(uname -m)-linux-$ZIG_VERSION.tar.xz"; \
-    echo "$sha  /tmp/zig.tar.xz" | sha256sum -c -; \
-    mkdir /opt/zig && tar -xJf /tmp/zig.tar.xz -C /opt/zig --strip-components=1; \
-    rm /tmp/zig.tar.xz; ln -s /opt/zig/zig /usr/local/bin/zig; zig version
+    zig=$(fetch-kept "https://ziglang.org/download/$ZIG_VERSION/zig-$(uname -m)-linux-$ZIG_VERSION.tar.xz" "$sha" /kept "$ZIG_WAIT"); \
+    mkdir /opt/zig && tar -xJf "$zig" -C /opt/zig --strip-components=1; \
+    ln -s /opt/zig/zig /usr/local/bin/zig; zig version
 WORKDIR /src
 COPY rust-toolchain.toml ./
 RUN case "$TARGETARCH" in \

@@ -1,0 +1,12 @@
+[package]
+name = "karb-look"
+edition.workspace = true
+license.workspace = true
+version.workspace = true
+authors.workspace = true
+
+# Pure functions of values. `crates/core/tests/look_crate.rs` holds this list.
+[dependencies]
+
+[lints.rust]
+unsafe_code = "forbid"

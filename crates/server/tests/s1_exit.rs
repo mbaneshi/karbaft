@@ -12,10 +12,11 @@ use axum::{
 };
 use http_body_util::BodyExt;
 use karb_core::{
-    auth::create_user,
+    auth::{Actor, create_user},
     capability::{Capabilities, FakeMessenger, Update},
     clock::SystemClock,
     config::Config,
+    ctx::Ctx,
     eventlog,
     module::Module,
     notify::{self, NotifySettings},
@@ -315,15 +316,17 @@ async fn north_star_slice() {
         ..Default::default()
     });
     // The background poller may get there first; either way the chat is linked.
+    let ctx = Ctx {
+        lang: None,
+        actor: Actor::system(),
+        clock: t.state.clock.clone(),
+        ids: t.state.ids.clone(),
+        cause: None,
+    };
     let mut offset = 0;
-    notify::poll_links(
-        &t.state.settings,
-        &t.caps,
-        Arc::new(SystemClock),
-        &mut offset,
-    )
-    .await
-    .unwrap();
+    notify::poll_links(&t.state.settings, &t.caps, &ctx, &mut offset)
+        .await
+        .unwrap();
     let linked = t
         .state
         .settings

@@ -114,7 +114,7 @@ impl T {
         let req = Request::post(path)
             .header(header::CONTENT_TYPE, "application/x-www-form-urlencoded")
             .header("sec-fetch-site", "same-origin")
-            .body(Body::from("website="))
+            .body(Body::from("website=&from=search"))
             .unwrap();
         let (status, _, _) = send(&self.app, req).await;
         // What the server's ten-second job does, then the jobs it scheduled.
@@ -455,6 +455,16 @@ async fn one_row_per_offer_counts_presses_and_never_holds_the_address() {
     assert_eq!(row["offer"], id);
     assert_eq!(row["presses"], 3);
     assert!(!rows[0].0.contains("proposal"), "{}", rows[0].0);
+    let causes: Vec<Option<String>> =
+        sqlx::query_scalar("SELECT cause FROM event_log WHERE event = 'crm_offer_reply.created'")
+            .fetch_all(&t.state.pool)
+            .await
+            .unwrap();
+    // Sent through a marked link, and saying nothing of it: only the listed say.
+    assert!(
+        !causes.is_empty() && causes.iter().all(Option::is_none),
+        "{causes:?}"
+    );
 }
 
 #[tokio::test]
@@ -577,4 +587,62 @@ async fn a_person_records_that_they_sent_the_link_and_a_second_time_is_asked() {
         t.run("crm.offer.sent", input(true)).await["refused"],
         "not_open"
     );
+}
+
+/// A demo link that was already sent to somebody: the address and the stored
+/// tag are what they were, whatever code serves them.
+#[tokio::test]
+async fn a_demo_link_given_out_before_still_opens() {
+    let t = T::new().await;
+    let (_, deal, id) = t.draft().await;
+    sqlx::query("UPDATE crm_crm_opportunity SET data = json_set(data, '$.demo_tag', '0a1b2c3d4e5f') WHERE id = ?")
+        .bind(&deal)
+        .execute(&t.state.pool)
+        .await
+        .unwrap();
+    let opened = async || {
+        sqlx::query_scalar::<_, i64>(
+            "SELECT count(*) FROM crm_crm_activity WHERE json_extract(data, '$.kind') = 'link_opened'",
+        )
+        .fetch_one(&t.state.pool)
+        .await
+        .unwrap()
+    };
+    let private = |h: &HeaderMap| {
+        assert_eq!(h[header::CACHE_CONTROL], "no-store");
+        assert_eq!(h[header::REFERRER_POLICY], "no-referrer");
+        assert_eq!(h["x-robots-tag"], "noindex");
+    };
+
+    // a messenger fetching it for its preview card is sent on and not noted
+    let req = Request::get("/d/0a1b2c3d4e5f")
+        .header(header::USER_AGENT, "TelegramBot (like TwitterBot)")
+        .body(Body::empty())
+        .unwrap();
+    let (status, headers, _) = send(&t.app, req).await;
+    assert_eq!(status, StatusCode::FOUND);
+    assert_eq!(headers[header::LOCATION], "https://sample.example/preview");
+    private(&headers);
+    assert_eq!(opened().await, 0);
+
+    // a person is sent on and noted
+    let (status, headers, _) = t.get("/d/0a1b2c3d4e5f?next=https://else.example").await;
+    assert_eq!(status, StatusCode::FOUND);
+    assert_eq!(headers[header::LOCATION], "https://sample.example/preview");
+    assert_eq!(opened().await, 1);
+
+    for junk in ["/d/0a1b2c3d4e5F", "/d/0a1b", "/d/ffffffffffff"] {
+        let (status, headers, _) = t.get(junk).await;
+        assert_eq!(status, StatusCode::NOT_FOUND, "{junk}");
+        private(&headers);
+    }
+
+    // the preview of a draft keeps the same headers
+    let req = Request::get(format!("/v1/offers/{id}/preview"))
+        .header(header::COOKIE, &t.admin)
+        .body(Body::empty())
+        .unwrap();
+    let (status, headers, _) = send(&t.app, req).await;
+    assert_eq!(status, StatusCode::OK);
+    private(&headers);
 }

@@ -96,6 +96,16 @@ const HIDDEN: &[(&str, usize, &str)] = &[
         "the entity store: every entity type has its own table, named by the type",
     ),
     (
+        "core/src/side_rows.rs",
+        1,
+        "a record's side rows go with it: only tables a module declared at boot",
+    ),
+    (
+        "core/src/side_table.rs",
+        2,
+        "a declared side table: the name is checked against the module's own declarations",
+    ),
+    (
         "daftar/src/put.rs",
         1,
         "the operator's emergency edit: command line, owner only, backup first",
@@ -279,6 +289,17 @@ fn a_table_has_one_writer_unless_it_is_listed() {
         }
     }
     assert!(problems.is_empty(), "\n{}", problems.join("\n"));
+}
+
+#[test]
+fn tables_written_by_two_modules() {
+    // Not a guard (the one above is): the number `scripts/module-numbers` shows.
+    let (found, _) = found();
+    let two = found.iter().filter(|(_, units)| {
+        let modules = units.iter().filter(|u| u.starts_with("modules/"));
+        modules.count() > 1
+    });
+    println!("SIX tables_written_by_two_modules={}", two.count());
 }
 
 #[test]

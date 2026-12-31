@@ -732,3 +732,59 @@ async fn an_update_sends_only_what_changes() {
     assert_eq!(body["result"]["isError"], true, "{body}");
     assert!(body.to_string().contains("/data/slug"), "{body}");
 }
+
+/// A key already given out is still accepted: a fixed text in, its stored form
+/// written out, the door's ordinary answer. All made up.
+#[tokio::test]
+async fn a_key_stored_today_is_accepted() {
+    let dir = tempfile::tempdir().unwrap();
+    let (app, state) = build_app(Config::minimal(dir.path())).await.unwrap();
+    let owner = create_user(&state.pool, "admin", "pw-123456", "admin")
+        .await
+        .unwrap();
+    sqlx::query(
+        "INSERT INTO mcp_key (id, user_id, label, token_hash, created_at, expires_at) VALUES
+         ('k1', ?, 'old', 'b954c6b66a09fdd0c7fa5a18a22c6ebbe3196b3e6fb02cebdc2ef62b1c688d6e',
+          '2026-01-01T00:00:00.000Z', '2999-01-01T00:00:00.000Z')",
+    )
+    .bind(&owner.sub)
+    .execute(&state.pool)
+    .await
+    .unwrap();
+
+    let list = Request::post("/v1/mcp")
+        .header(header::AUTHORIZATION, "Bearer karb_mcp_made-up-key")
+        .header(header::CONTENT_TYPE, "application/json")
+        .body(Body::from(
+            json!({"jsonrpc": "2.0", "id": 1, "method": "tools/list"}).to_string(),
+        ))
+        .unwrap();
+    let answer = app.oneshot(list).await.unwrap();
+    assert_eq!(answer.status(), StatusCode::OK);
+}
+
+/// The mark a record type carries for the delivery check is the server's own:
+/// neither door says it, over HTTP or to an agent.
+#[tokio::test]
+async fn no_note_of_ours_leaves_by_the_api_or_by_mcp() {
+    let t = setup().await;
+    let grants = json!(["shop_product.create", "shop_product.update"]);
+    let made = json!({"label": "accounting", "api": grants});
+    let (status, body) = call(&t, "POST", "/v1/commands/mcp.key.create", Some(made)).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let bearer = format!("Bearer {}", body["key"].as_str().unwrap());
+    let req = Request::get("/v1/api/openapi.json")
+        .header(header::AUTHORIZATION, bearer)
+        .body(Body::empty())
+        .unwrap();
+    let (status, doc) = send(&t.app, req).await;
+    assert_eq!(status, StatusCode::OK, "{doc}");
+    let (_, key) = new_key(&t).await;
+    let list = json!({"jsonrpc": "2.0", "id": 1, "method": "tools/list"});
+    let (status, tools) = mcp(&t, &key, list).await;
+    assert_eq!(status, StatusCode::OK, "{tools}");
+    for said in [doc.to_string(), tools.to_string()] {
+        assert!(said.contains("shop_product"), "{said}");
+        assert!(!said.contains("x-sample-text"), "{said}");
+    }
+}

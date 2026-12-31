@@ -22,6 +22,7 @@
 mod code_only;
 
 use code_only::code_only as lex;
+use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
 // --- the numbers ---------------------------------------------------------
@@ -30,44 +31,89 @@ use std::path::{Path, PathBuf};
 /// through its own functions; every raw query is one more place the table's
 /// shape is known outside its owner.
 /// By this definition: v0.18.35 / dev b812767b8 / bundle 08924f46 = 346 / 389 / 387.
-const MODULE_RAW_QUERIES: usize = 387;
+const MODULE_RAW_QUERIES: usize = 358;
+/// Places in the modules' source, tests apart, that take the connection
+/// (`.conn()`). Each hands the database itself to a module or to a kernel
+/// function that wants it, so none of them could stand on another store.
+const MODULE_CONNECTIONS_TAKEN: usize = 441;
+/// Calls in the modules' source of functions (the kernel's or a module's) that
+/// are declared to take a connection or a pool, passing one through included,
+/// so that moving `.conn()` into a helper moves nothing out of sight.
+/// **Not exact: read it as a trend, not as a total.** Calls are found by
+/// name. It can miss: a name also declared without a connection (`new`, `get`,
+/// `load`) is left out, so renaming a helper to such a name would hide it; so
+/// are a method of a type that keeps a pool, a closure, a call a macro builds,
+/// and sqlx's own `execute` and `fetch…`, which the raw query count holds. It
+/// can add: another type's method of the same name is counted too.
+const MODULE_CALLS_THAT_TAKE_A_CONNECTION: usize = 387;
+/// Lines of a module's production code that build an `Actor`, call one of its
+/// makers or write one of its fields: who acts comes from the kernel.
+const ACTOR_LINES_IN_MODULES: usize = 0;
 /// Names `core::sdk` exports (every name in a `pub use`, and each `pub mod`).
 /// Each is a promise to every module.
 /// By this definition: v0.18.35 / dev b812767b8 / bundle 08924f46 = 85 / 93 / 93.
-const SDK_NAMES: usize = 93;
+/// Raised to 106 by `SideTable` and `Column`, a side table declared instead
+/// of written, and `RecordHook`, a record hook without the connection (F's
+/// reading, the founder's yes, 28 December), to 110 by `Address`, `Answer`,
+/// `Refuse`, `Request`, `Who` and `link_preview`, with `Flow` and
+/// `SourceRead` gone, and to 111 by `OwnerStep`.
+const SDK_NAMES: usize = 111;
 /// Module crates that depend on another module's crate for `karb-module-crm`.
 /// By this definition: v0.18.35 / dev b812767b8 / bundle 08924f46 = 2 / 3 / 3.
 const MODULES_USING_CRM: usize = 3;
 /// Lines outside the kernel that name a language (`Lang::Fa` and so on).
 /// By this definition: v0.18.35 / dev b812767b8 / bundle 08924f46 = 72 / 78 / 78.
-const LANGUAGE_LINES_OUTSIDE_THE_KERNEL: usize = 78;
+const LANGUAGE_LINES_OUTSIDE_THE_KERNEL: usize = 68;
 /// Ways to register something in `ModuleBuilder` (`pub fn` of its `impl`).
 /// By this definition: v0.18.35 / dev b812767b8 / bundle 08924f46 = 16 / 16 / 16.
-const WAYS_TO_REGISTER: usize = 16;
+const WAYS_TO_REGISTER: usize = 19;
 /// Server lines that know a module in any of three ways: SQL that names its
 /// table, a typed call (`karb_module_*`), or its id written as a string. One
 /// sum, each line once, so a tie that only changes its kind is no progress.
 /// By this definition: v0.18.35 / dev b812767b8 / bundle 08924f46 = 166 / 160 / 151.
-const SERVER_TO_MODULE_LINES: usize = 151;
+const SERVER_TO_MODULE_LINES: usize = 106;
+
+/// The six numbers that say whether a module stands alone (the table is printed
+/// by `the_six_numbers`). Most are read from the source here; the last changes
+/// of a module and the trial with a new module are `scripts/module-numbers`.
+///
+/// Lines in a module's source whose SQL reads (`FROM`, `JOIN`) a table of
+/// another module. A table belongs to the module whose id starts its name.
+/// A lower bound: while modules make raw calls (`MODULE_RAW_QUERIES`), a table
+/// name put together at run time is not seen here. Writes are not counted
+/// here: `table_writers.rs` is the one definition of who writes a table.
+const READS_OF_ANOTHER_MODULE: usize = 0;
+/// Places where a crate names a module's crate as a dependency, except the one
+/// crate whose job that is (`modules/all`) and test-only dependencies. Each
+/// makes a change in that module build and test the other crate too.
+const CRATES_TIED_TO_A_MODULE: usize = 10;
+/// Module crates some crate depends on without `optional = true`: no build can
+/// leave them out.
+const MODULES_NOT_REMOVABLE: usize = 5;
 
 /// Lines in the modules' source that use SQL only SQLite has (`json_extract`,
 /// `strftime`, `INSERT OR`, `PRAGMA`, `rowid`, ...). Each is a line that stops
 /// a module from running on another database (the founder's first principle).
 /// By this definition: v0.18.35 / dev b812767b8 / bundle 08924f46 = 420 / 489 / 495.
-const MODULE_SQLITE_ONLY_QUERIES: usize = 495;
+const MODULE_SQLITE_ONLY_QUERIES: usize = 491;
 /// `SqliteConnection` and `SqlitePool` named in the modules' source (code, not
 /// strings): the storage type leaking into a module instead of `Db`/`Read`/`Tx`.
 /// By this definition: v0.18.35 / dev b812767b8 / bundle 08924f46 = 249 / 302 / 304.
-const MODULE_SQLITE_TYPES: usize = 304;
+const MODULE_SQLITE_TYPES: usize = 283;
 /// Lines anywhere that list the languages as a closed set: a match arm on one
 /// `Lang::X`, or two language codes in one string list. A new language means
 /// touching every one.
 /// By this definition: v0.18.35 / dev b812767b8 / bundle 08924f46 = 40 / 47 / 47.
-const CLOSED_LANGUAGE_LINES: usize = 47;
+const CLOSED_LANGUAGE_LINES: usize = 42;
 /// The same for currencies: a match arm on one `Currency::X`, or two currency
 /// codes in one list.
 /// By this definition: v0.18.35 / dev b812767b8 / bundle 08924f46 = 6 / 17 / 17.
 const CLOSED_CURRENCY_LINES: usize = 17;
+
+/// Lines outside the kernel that make a system actor other than through
+/// `Actor::job`. A system actor is what a command for the site's jobs
+/// accepts, so the kernel's constructors are the one way to make one.
+const SYSTEM_ACTORS_MADE_OUTSIDE_THE_KERNEL: usize = 0;
 
 // --- reading the tree ------------------------------------------------------
 
@@ -250,6 +296,102 @@ fn module_raw_queries() -> usize {
     n
 }
 
+fn module_connections_taken() -> usize {
+    let mut n = 0;
+    for dir in module_dirs() {
+        for file in src_files(&dir) {
+            n += occurrences(&lex(&read(&file), false), ".conn()");
+        }
+    }
+    n
+}
+
+/// `(name, takes a connection or a pool)` for every function declared in `code`.
+fn declared_fns(code: &str) -> Vec<(String, bool)> {
+    let word = |c: char| c.is_ascii_alphanumeric() || c == '_';
+    let mut out = Vec::new();
+    for (at, _) in code.match_indices("fn ") {
+        if code[..at].ends_with(word) {
+            continue;
+        }
+        let rest = &code[at + 3..];
+        let name: String = rest.chars().take_while(|c| word(*c)).collect();
+        // The signature ends where the body starts, or at a `;` in a trait.
+        let end = rest.find(['{', ';']).unwrap_or(rest.len());
+        let signature = &rest[..end];
+        let parameters = signature.split(") ->").next().unwrap_or(signature);
+        let takes = ["SqliteConnection", "SqlitePool", "Executor", "Acquire"];
+        if !name.is_empty() {
+            out.push((name, takes.iter().any(|t| parameters.contains(t))));
+        }
+    }
+    out
+}
+
+/// Calls of one of `names` in `code`: the name, then `(` or `::<`.
+fn calls_of(code: &str, names: &BTreeSet<String>) -> usize {
+    let word = |c: char| c.is_ascii_alphanumeric() || c == '_';
+    let mut n = 0;
+    for name in names {
+        for (at, _) in code.match_indices(name.as_str()) {
+            let before = &code[..at];
+            let after = &code[at + name.len()..];
+            let call = after.starts_with('(') || after.starts_with("::<");
+            // `Box::pin` is not a module's `pin`.
+            let call = call && !before.ends_with("Box::");
+            if call && !before.ends_with(word) && !before.ends_with("fn ") {
+                n += 1;
+            }
+        }
+    }
+    n
+}
+
+fn module_calls_that_take_a_connection() -> usize {
+    const SQLX: [&str; 6] = [
+        "execute",
+        "fetch",
+        "fetch_all",
+        "fetch_one",
+        "fetch_optional",
+        "fetch_many",
+    ];
+    let mut modules = Vec::new();
+    for dir in module_dirs() {
+        modules.extend(src_files(&dir));
+    }
+    let mut declaring = src_files(&root().join("crates/core"));
+    declaring.extend(modules.clone());
+    let (mut takes, mut plain) = (BTreeSet::new(), BTreeSet::new());
+    for file in declaring {
+        for (name, connection) in declared_fns(&lex(&read(&file), false)) {
+            if connection {
+                takes.insert(name);
+            } else {
+                plain.insert(name);
+            }
+        }
+    }
+    let names: BTreeSet<String> = takes
+        .difference(&plain)
+        .filter(|n| !SQLX.contains(&n.as_str()))
+        .cloned()
+        .collect();
+    let code = modules.iter().map(|f| lex(&read(f), false));
+    code.map(|c| calls_of(&c, &names)).sum()
+}
+
+#[test]
+fn a_call_that_takes_a_connection_is_seen() {
+    let code = "async fn helper<'a>(c: &'a mut SqliteConnection) {}\n\
+                fn other(n: u32) -> SqlitePool {}\n\
+                fn go() { helper(c); my_helper(c); helper::<u8>(c); other(1); }";
+    let declared = declared_fns(code);
+    assert!(declared.contains(&("helper".into(), true)));
+    assert!(declared.contains(&("other".into(), false)));
+    assert_eq!(calls_of(code, &BTreeSet::from(["helper".to_owned()])), 2);
+}
+
 /// `a::b::{c, d as e}` -> `[c, e]`; a glob counts as one name.
 fn use_names(tree: &str) -> usize {
     let tree = tree.trim();
@@ -374,7 +516,174 @@ fn names_a_module_table(line: &str, ids: &[String]) -> bool {
     false
 }
 
+/// Each line in a module's source that reads another module's table.
+fn reads_of_another_module() -> Vec<String> {
+    let ids: Vec<String> = module_dirs().iter().map(|d| module_id(d)).collect();
+    let mut out = Vec::new();
+    for dir in module_dirs() {
+        let own = module_id(&dir);
+        for file in src_files(&dir) {
+            for line in lex(&read(&file), true).lines() {
+                if let Some(other) = other_modules_table(line, &own, &ids) {
+                    let name = file.strip_prefix(root().join("crates/modules")).unwrap();
+                    out.push(format!("{} -> {other}", name.display()));
+                }
+            }
+        }
+    }
+    out
+}
+
+fn other_modules_table(line: &str, own: &str, ids: &[String]) -> Option<String> {
+    for key in READING {
+        for (at, _) in line.match_indices(key) {
+            // `DELETE FROM x` is a write, not a read.
+            if key == "FROM " && line[..at].ends_with("DELETE ") {
+                continue;
+            }
+            let name = line[at + key.len()..].trim_start_matches(['"', '`', '[']);
+            if let Some(id) = ids.iter().find(|id| name.starts_with(&format!("{id}_")))
+                && id != own
+            {
+                return Some(id.clone());
+            }
+        }
+    }
+    None
+}
+
+const READING: [&str; 2] = ["FROM ", "JOIN "];
+
+/// Every `karb-module-*` line under `[dependencies]` of every crate, as
+/// `(crate, module, optional)`.
+fn module_dependencies() -> Vec<(String, String, bool)> {
+    let mut out = Vec::new();
+    let mut dirs = crates_outside_the_kernel();
+    dirs.push(root().join("crates/core"));
+    for dir in dirs {
+        let Ok(toml) = std::fs::read_to_string(dir.join("Cargo.toml")) else {
+            continue;
+        };
+        let mut inside = false;
+        for line in toml.lines().map(str::trim) {
+            if line.starts_with('[') {
+                inside = line == "[dependencies]";
+            } else if inside && let Some(rest) = line.strip_prefix("karb-module-") {
+                let module = rest.split([' ', '=', '.']).next().unwrap().to_owned();
+                let name = dir.file_name().unwrap().to_string_lossy().into_owned();
+                out.push((name, module, line.contains("optional = true")));
+            }
+        }
+    }
+    out.sort();
+    out
+}
+
+fn crates_tied_to_a_module() -> Vec<String> {
+    let deps = module_dependencies().into_iter();
+    deps.filter(|(by, _, _)| by != "all")
+        .map(|(by, module, _)| format!("{by} -> {module}"))
+        .collect()
+}
+
+/// A module that a crate needs always. A module another module needs can still
+/// be left out together with it, so those lines count only when that module
+/// itself cannot be left out.
+fn modules_not_removable() -> Vec<String> {
+    let deps = module_dependencies();
+    let mut fixed: Vec<String> = Vec::new();
+    loop {
+        let before = fixed.len();
+        for (by, module, optional) in &deps {
+            let always = ["all", "server", "core"].contains(&by.as_str()) || fixed.contains(by);
+            if always && !optional && !fixed.contains(module) {
+                fixed.push(module.clone());
+            }
+        }
+        if fixed.len() == before {
+            fixed.sort();
+            return fixed;
+        }
+    }
+}
+
 // --- the guards --------------------------------------------------------------
+
+/// Whether a line of production code builds an actor (a literal or a maker),
+/// replaces a context's actor or writes one of an actor's fields.
+fn makes_or_changes_an_actor(line: &str) -> bool {
+    let word = |c: char| c.is_alphanumeric() || c == '_';
+    // Whether what follows `at` assigns: `=`, not `==` or `=>`.
+    let assigned = |at: usize| {
+        let rest = line[at..].trim_start();
+        rest.starts_with('=') && !rest.starts_with("==") && !rest.starts_with("=>")
+    };
+    let literal = ["Actor", "User"].iter().any(|name| {
+        line.match_indices(name).any(|(at, _)| {
+            let before = line[..at].trim_end();
+            !line[..at].ends_with(word)
+                && !before.ends_with("->")
+                && line[at + name.len()..].trim_start().starts_with('{')
+        })
+    });
+    let maker = line.match_indices("Actor::").any(|(at, m)| {
+        !line[..at].ends_with(word) && line[at + m.len()..].starts_with(char::is_lowercase)
+    });
+    let write = [".actor", ".sub", ".username", ".perms", "actor.kind"]
+        .iter()
+        .any(|field| {
+            line.match_indices(field)
+                .any(|(at, m)| assigned(at + m.len()))
+        });
+    let grown = ["push", "extend", "retain", "clear", "remove", "insert"]
+        .iter()
+        .any(|how| line.contains(&format!(".perms.{how}")));
+    literal || maker || write || grown
+}
+
+#[test]
+fn an_actor_made_or_changed_is_seen() {
+    for line in [
+        "let a = Actor {",
+        "run(&sdk::Actor { sub, ..a })",
+        "let a = Actor::job(&[\"x:write\"]);",
+        "actor.perms = vec![p];",
+        "actor.perms.push(p);",
+        "ctx.actor.sub = id;",
+        "ctx.actor = other;",
+    ] {
+        assert!(makes_or_changes_an_actor(line), "{line}");
+    }
+    for line in [
+        "if ctx.actor.kind == ActorKind::Human {",
+        "if ctx.actor.sub == DEMO_ACTOR {",
+        "fn who(ctx: &Ctx) -> Actor {",
+        "let a = ctx.actor.clone();",
+        "let kind = ActorKind::Agent;",
+        "Command::AddUser {",
+    ] {
+        assert!(!makes_or_changes_an_actor(line), "{line}");
+    }
+}
+
+#[test]
+fn no_module_makes_or_changes_an_actor() {
+    let mut found = Vec::new();
+    for file in module_dirs().iter().flat_map(|dir| src_files(dir)) {
+        for line in lex(&read(&file), true).lines() {
+            if makes_or_changes_an_actor(line) {
+                found.push(format!("{}: {}", file.display(), line.trim()));
+            }
+        }
+    }
+    let what = format!("lines in modules that make or change an actor {found:?}");
+    hold(
+        &what,
+        found.len(),
+        ACTOR_LINES_IN_MODULES,
+        "use the actor in `ctx`; a module's tests may make their own",
+    );
+}
 
 fn hold(what: &str, now: usize, listed: usize, instead: &str) {
     assert!(
@@ -398,12 +707,48 @@ fn raw_queries_in_modules_may_only_fall() {
 }
 
 #[test]
+fn connections_taken_by_modules_may_only_fall() {
+    hold(
+        "places in modules' source that take the connection",
+        module_connections_taken(),
+        MODULE_CONNECTIONS_TAKEN,
+        "read with records() or a SideTable, and ask the kernel for a call that takes no connection",
+    );
+}
+
+#[test]
+fn calls_that_take_a_connection_may_only_fall() {
+    hold(
+        "calls in modules' source of functions that take a connection or a pool",
+        module_calls_that_take_a_connection(),
+        MODULE_CALLS_THAT_TAKE_A_CONNECTION,
+        "ask the kernel for a call that takes no connection, or read with records()",
+    );
+}
+
+#[test]
 fn the_sdk_may_only_shrink() {
     hold(
         "names core::sdk exports",
         sdk_names(),
         SDK_NAMES,
         "keep the type in the module that needs it; the sdk is a promise to every module (FD-69)",
+    );
+}
+
+/// Catches this one format string only: the same format spelled otherwise
+/// passes.
+#[test]
+fn no_module_writes_the_stored_time_format_itself() {
+    let written: Vec<String> = module_dirs()
+        .iter()
+        .flat_map(|dir| src_files(dir))
+        .filter(|file| read(file).contains("%H:%M:%S%.3fZ"))
+        .map(|file| file.display().to_string())
+        .collect();
+    assert!(
+        written.is_empty(),
+        "use karb_core::sdk::to_db for a stored time: {written:?}"
     );
 }
 
@@ -425,6 +770,27 @@ fn languages_named_outside_the_kernel_may_only_fall() {
         LANGUAGE_LINES_OUTSIDE_THE_KERNEL,
         "ask the kernel for the site's language or the words for it; do not match on Lang here",
     );
+}
+
+/// The address form was lent one way to register, to be paid back by the merge
+/// in which the public pages take the form. Until then no other module takes it.
+#[test]
+fn only_offers_uses_addresses_until_the_loan_is_paid() {
+    // Paid when the pages' own way is gone, whatever the number says.
+    let builder = lex(&read(&root().join("crates/core/src/module.rs")), false);
+    if !builder.contains("pub fn public_page(") {
+        return;
+    }
+    let users: Vec<String> = module_dirs()
+        .iter()
+        .filter(|dir| {
+            src_files(dir)
+                .iter()
+                .any(|f| lex(&read(f), false).contains(".address("))
+        })
+        .map(|dir| dir.file_name().unwrap().to_string_lossy().into_owned())
+        .collect();
+    assert_eq!(users, ["crm"], "addresses before the loan is paid");
 }
 
 #[test]
@@ -467,6 +833,43 @@ fn sqlite_types_in_modules_may_only_fall() {
     );
 }
 
+/// The highest version that has a release note in this tree.
+fn newest_release_note() -> (u32, u32, u32) {
+    let notes = root().join("docs/releases");
+    std::fs::read_dir(&notes)
+        .expect("docs/releases")
+        .filter_map(|entry| {
+            let name = entry.expect("a release note").file_name();
+            let version = name.to_str()?.strip_prefix('v')?.strip_suffix(".md")?;
+            let parts: Vec<u32> = version
+                .split('.')
+                .map(|part| part.parse().ok())
+                .collect::<Option<_>>()?;
+            <[u32; 3]>::try_from(parts).ok().map(|[a, b, c]| (a, b, c))
+        })
+        .max()
+        .expect("a release note named vX.Y.Z.md")
+}
+
+/// v0.18.49 was allowed four queries and two types more, once, by the founder
+/// (2026-12-28), to be given back by v0.18.51. No version is cut without its
+/// note, so the note of v0.18.51 or of any later version turns this red until
+/// they are back.
+#[test]
+fn what_v0_18_49_was_lent_is_back_by_v0_18_51() {
+    let newest = newest_release_note();
+    assert!(newest >= (0, 18, 49), "read {newest:?} as the newest note");
+    if newest < (0, 18, 51) {
+        return;
+    }
+    let (queries, types) = (module_sqlite_only_queries(), module_sqlite_types());
+    assert!(
+        queries <= 493 && types <= 302,
+        "{newest:?}: {queries} lines of SQLite-only SQL (at most 493) and {types} SQLite types \
+         (at most 302) in the modules; v0.18.49's loan is due"
+    );
+}
+
 #[test]
 fn closed_language_lists_may_only_fall() {
     hold(
@@ -485,6 +888,116 @@ fn closed_currency_lists_may_only_fall() {
         CLOSED_CURRENCY_LINES,
         "ask the kernel for the site's currency (the `site` setting), do not spell the set out",
     );
+}
+
+fn system_actors_made_outside_the_kernel() -> usize {
+    let mut n = 0;
+    for dir in crates_outside_the_kernel() {
+        for file in src_files(&dir) {
+            n += lines_with(&lex(&read(&file), false), makes_a_system_actor);
+        }
+    }
+    n
+}
+
+/// Whether a line makes a system actor by hand: the kind given before a comma
+/// or at the end of the line, or written into an actor.
+fn makes_a_system_actor(l: &str) -> bool {
+    // At the end of a line, with or without `;`; a comparison makes nothing.
+    let end = l.trim_end().trim_end_matches(';');
+    let last = end.ends_with("ActorKind::System") && !l.contains("==") && !l.contains("!=");
+    let given = l.contains("ActorKind::System,") || last;
+    l.contains("Actor::system()")
+        || (l.contains("kind") && given)
+        || l.contains(".kind = ActorKind::System")
+        || l.contains(".kind = auth::ActorKind::System")
+}
+
+#[test]
+fn a_system_actor_made_by_hand_is_seen() {
+    for line in [
+        "let a = Actor::system();",
+        "kind: ActorKind::System,",
+        "kind: auth::ActorKind::System",
+        "let kind = ActorKind::System;",
+        "let kind = auth::ActorKind::System;",
+    ] {
+        assert!(makes_a_system_actor(line), "{line}");
+    }
+    for line in [
+        "(ActorKind::System, Op::Topup) => Ok(()),",
+        "let job = ctx.actor.kind == ActorKind::System;",
+    ] {
+        assert!(!makes_a_system_actor(line), "{line}");
+    }
+}
+
+#[test]
+fn system_actors_made_outside_the_kernel_may_only_fall() {
+    hold(
+        "lines outside the kernel that make a system actor by hand",
+        system_actors_made_outside_the_kernel(),
+        SYSTEM_ACTORS_MADE_OUTSIDE_THE_KERNEL,
+        "make it with Actor::job(perms); do not build or change a system actor by hand",
+    );
+}
+
+#[test]
+fn reads_of_another_modules_table_may_only_fall() {
+    hold(
+        "lines in a module that read another module's table",
+        reads_of_another_module().len(),
+        READS_OF_ANOTHER_MODULE,
+        "ask the owning module through a function it offers",
+    );
+}
+
+#[test]
+fn crates_tied_to_a_module_may_only_fall() {
+    hold(
+        "crates that depend on a module's crate",
+        crates_tied_to_a_module().len(),
+        CRATES_TIED_TO_A_MODULE,
+        "let the module register what the other crate needs with `ModuleBuilder`",
+    );
+}
+
+#[test]
+fn modules_that_cannot_be_left_out_may_only_fall() {
+    hold(
+        "modules no build can leave out",
+        modules_not_removable().len(),
+        MODULES_NOT_REMOVABLE,
+        "make the dependency `optional` behind a feature of the module's name",
+    );
+}
+
+#[test]
+fn the_six_numbers() {
+    // Not a guard: what `scripts/module-numbers` prints, with the lines behind it.
+    let show = |name: &str, lines: Vec<String>| {
+        println!("SIX {name}={}", lines.len());
+        lines.iter().for_each(|l| println!("  {l}"));
+    };
+    println!(
+        "SIX server_lines_naming_a_module={}",
+        server_to_module_lines()
+    );
+    show("reads_of_another_module", reads_of_another_module());
+    show("crates_tied_to_a_module", crates_tied_to_a_module());
+    println!("SIX raw_queries_in_modules={}", module_raw_queries());
+    show("modules_not_removable", modules_not_removable());
+}
+
+#[test]
+fn a_read_of_another_modules_table_is_seen_and_its_own_is_not() {
+    let ids = ["crm".to_owned(), "shop".to_owned()];
+    let see = |line: &str| other_modules_table(line, "shop", &ids);
+    assert_eq!(see("SELECT 1 FROM crm_offer"), Some("crm".into()));
+    assert_eq!(see("JOIN \"crm_offer\" o"), Some("crm".into()));
+    assert_eq!(see("SELECT 1 FROM shop_order"), None);
+    assert_eq!(see("DELETE FROM crm_offer"), None);
+    assert_eq!(see("SELECT 1 FROM settings"), None);
 }
 
 #[test]
@@ -562,5 +1075,93 @@ crate::last::x();
         code.matches('\n').count(),
         src.matches('\n').count(),
         "lines kept"
+    );
+}
+
+/// The bodies of the `impl Entity for` blocks in a source text.
+fn entity_impls(code: &str) -> impl Iterator<Item = &str> {
+    code.split("Entity for ")
+        .skip(1)
+        .map(|body| body.split("\n}\n").next().unwrap_or(body))
+}
+
+fn writes_both_creation_hooks(code: &str) -> bool {
+    entity_impls(code).any(|body| body.contains("fn on_created(") && body.contains("fn created("))
+}
+
+fn writes_both_update_hooks(code: &str) -> bool {
+    entity_impls(code).any(|body| body.contains("fn on_updated(") && body.contains("fn updated("))
+}
+
+/// Every Rust source a record type may be written in.
+fn all_sources() -> Vec<PathBuf> {
+    let mut dirs = crates_outside_the_kernel();
+    dirs.push(root().join("crates/core"));
+    dirs.iter().flat_map(|dir| src_files(dir)).collect()
+}
+
+/// A type has `on_created` or `created`, never both: a running program has no
+/// mark of which default a type replaced, so the source is read instead.
+#[test]
+fn no_record_type_writes_both_creation_hooks() {
+    let wrong = "impl Entity for X {\n    async fn on_created() {}\n    async fn created() {}\n}\n";
+    assert!(writes_both_creation_hooks(wrong), "the test must see this");
+    let both: Vec<PathBuf> = all_sources()
+        .into_iter()
+        .filter(|file| writes_both_creation_hooks(&read(file)))
+        .collect();
+    assert!(both.is_empty(), "one hook per type: {both:?}");
+}
+
+#[test]
+fn no_record_type_writes_both_update_hooks() {
+    let wrong = "impl Entity for X {\n    async fn on_updated() {}\n    async fn updated() {}\n}\n";
+    assert!(writes_both_update_hooks(wrong), "the test must see this");
+    let both: Vec<PathBuf> = all_sources()
+        .into_iter()
+        .filter(|file| writes_both_update_hooks(&read(file)))
+        .collect();
+    assert!(both.is_empty(), "one hook per type: {both:?}");
+}
+
+/// Record types that still write `on_updated`; `updated` replaces it. This
+/// number may only fall.
+const OLD_UPDATE_HOOKS: usize = 16;
+
+#[test]
+fn types_on_the_old_update_hook_may_only_fall() {
+    let found = all_sources()
+        .iter()
+        .map(|file| {
+            entity_impls(&read(file))
+                .filter(|body| body.contains("fn on_updated("))
+                .count()
+        })
+        .sum::<usize>();
+    assert_eq!(
+        found, OLD_UPDATE_HOOKS,
+        "types on `on_updated`: {found}, {OLD_UPDATE_HOOKS} listed. A new type writes \
+         `updated`; when one moves, lower the number"
+    );
+}
+
+/// Record types that still write `on_created`, which takes the connection.
+/// It is on its way out for `created`: this number may only fall.
+const OLD_CREATION_HOOKS: usize = 18;
+
+#[test]
+fn types_on_the_old_creation_hook_may_only_fall() {
+    let found = all_sources()
+        .iter()
+        .map(|file| {
+            entity_impls(&read(file))
+                .filter(|body| body.contains("fn on_created("))
+                .count()
+        })
+        .sum::<usize>();
+    assert_eq!(
+        found, OLD_CREATION_HOOKS,
+        "types on `on_created`: {found}, {OLD_CREATION_HOOKS} listed. A new type writes \
+         `created`; when one moves, lower the number"
     );
 }

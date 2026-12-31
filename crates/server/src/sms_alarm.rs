@@ -2,7 +2,7 @@
 //! sending without a sound: battery optimisation, a lost network. Failover
 //! hides it from customers, so nobody would notice.
 //!
-//! Every [`EVERY`] the server looks at each smsgate provider's in-memory
+//! Every 30 s the server looks at each smsgate provider's in-memory
 //! health. When it starts failing, an audited `sms_gateway.failing` event
 //! is written and the owner is told once (`notify::owner`; its SMS copy goes
 //! out through the next provider); when a send succeeds again,
@@ -10,8 +10,6 @@
 //! is the record: `karb status` reads it, and it survives a restart (the
 //! provider's own counters do not).
 
-use crate::app::AppState;
-use crate::supervise::supervise_on;
 use chrono::{DateTime, Utc};
 use karb_core::auth::Actor;
 use karb_core::clock;
@@ -22,9 +20,7 @@ use karb_provider_smsgate::SmsGate;
 use serde_json::json;
 use sqlx::SqlitePool;
 use std::sync::Arc;
-use std::time::Duration;
 
-pub const EVERY: Duration = Duration::from_secs(30);
 const ENTITY: &str = "sms_gateway";
 const FAILING: &str = "sms_gateway.failing";
 const RECOVERED: &str = "sms_gateway.recovered";
@@ -55,8 +51,13 @@ pub async fn recorded_failing(pool: &SqlitePool, provider: &str) -> sqlx::Result
 /// Records a change of state and tells the owner; does nothing when the
 /// state is as recorded. A gateway with no send since a restart is never
 /// "recovered": only a success after the recorded failure is.
-pub async fn observe(state: &AppState, provider: &str, o: Observation) -> anyhow::Result<()> {
-    let recorded = recorded_failing(&state.pool, provider)
+pub async fn observe(
+    pool: &SqlitePool,
+    ctx: &Ctx,
+    provider: &str,
+    o: Observation,
+) -> anyhow::Result<()> {
+    let recorded = recorded_failing(pool, provider)
         .await?
         .and_then(|s| DateTime::parse_from_rfc3339(&s).ok())
         .map(|t| t.with_timezone(&Utc));
@@ -78,12 +79,11 @@ pub async fn observe(state: &AppState, provider: &str, o: Observation) -> anyhow
     };
     let ctx = Ctx {
         lang: None,
-        actor: Actor::system(),
-        clock: state.clock.clone(),
-        ids: state.ids.clone(),
+        actor: Actor::job(&[]),
         cause: Some("sms:gateway-health".to_owned()),
+        ..ctx.clone()
     };
-    let mut tx = karb_core::db::begin_write_in(&state.pool).await?;
+    let mut tx = karb_core::db::begin_write_in(pool).await?;
     eventlog::append(
         &mut tx,
         &ctx,
@@ -106,30 +106,15 @@ pub async fn observe(state: &AppState, provider: &str, o: Observation) -> anyhow
     Ok(())
 }
 
-/// Watches each smsgate provider (supervised). Nothing runs without one.
-pub fn spawn(state: &AppState, gates: Vec<Arc<SmsGate>>) {
-    if gates.is_empty() {
-        return;
-    }
-    let state = state.clone();
-    supervise_on(&state.tasks.clone(), "sms-alarm", move || {
-        let (state, gates) = (state.clone(), gates.clone());
-        async move {
-            let mut tick = tokio::time::interval(EVERY);
-            tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
-            loop {
-                tick.tick().await;
-                state.maintenance.open().await;
-                for g in &gates {
-                    let o = Observation {
-                        failing_since: g.failing_since().map(DateTime::<Utc>::from),
-                        last_ok: g.last_ok().map(DateTime::<Utc>::from),
-                    };
-                    if let Err(e) = observe(&state, "smsgate", o).await {
-                        tracing::warn!(error = %e, "sms alarm check failed; will retry");
-                    }
-                }
-            }
+/// One look at each smsgate provider.
+pub async fn look(pool: &SqlitePool, ctx: &Ctx, gates: &[Arc<SmsGate>]) {
+    for g in gates {
+        let o = Observation {
+            failing_since: g.failing_since().map(DateTime::<Utc>::from),
+            last_ok: g.last_ok().map(DateTime::<Utc>::from),
+        };
+        if let Err(e) = observe(pool, ctx, "smsgate", o).await {
+            tracing::warn!(error = %e, "sms alarm check failed; will retry");
         }
-    });
+    }
 }

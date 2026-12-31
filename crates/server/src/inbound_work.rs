@@ -19,6 +19,7 @@ use karb_core::ctx::Ctx;
 use karb_core::ids::IdGen;
 use karb_core::inbound::{self, Status};
 use karb_core::jobs::{Lane, Once, at as schedule};
+use karb_core::module::{Module, ModuleBuilder};
 use schemars::JsonSchema;
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -74,7 +75,7 @@ impl EventSink for JobSink {
     ) -> anyhow::Result<()> {
         let ctx = Ctx {
             lang: None,
-            actor: Actor::system(),
+            actor: Actor::job(&[]),
             clock: self.clock.clone(),
             ids: self.ids.clone(),
             cause: Some("inbound.hook".to_owned()),
@@ -101,15 +102,10 @@ impl EventSink for JobSink {
 }
 
 /// `inbound.process`: reads event `id` and runs its handlers.
+#[derive(Clone)]
 pub struct Process {
-    pool: SqlitePool,
-    hooks: Arc<Hooks>,
-}
-
-impl Process {
-    pub fn new(pool: SqlitePool, hooks: Arc<Hooks>) -> Process {
-        Process { pool, hooks }
-    }
+    pub(crate) pool: SqlitePool,
+    pub(crate) hooks: Arc<Hooks>,
 }
 
 #[derive(Debug, Deserialize, JsonSchema)]
@@ -188,13 +184,14 @@ impl Command for Process {
     type Output = Value;
 
     async fn execute(&self, ctx: &Ctx, input: ProcessInput) -> Result<Value, CommandError> {
+        let other = |e: sqlx::Error| CommandError::Other(e.into());
         let row: Option<(String, String, String, String)> = sqlx::query_as(
             "SELECT provider, status, body, account FROM inbound_event WHERE id = ?",
         )
         .bind(&input.id)
         .fetch_optional(&self.pool)
         .await
-        .map_err(|e| CommandError::Other(e.into()))?;
+        .map_err(other)?;
         let Some((provider, status, body, account)) = row else {
             return Ok(json!({ "processed": 0, "why": "gone" }));
         };
@@ -205,14 +202,9 @@ impl Command for Process {
         }
         let row_id = input.id.as_str();
         let set = |s| async move {
-            let mut conn = self
-                .pool
-                .acquire()
-                .await
-                .map_err(|e| CommandError::Other(e.into()))?;
-            inbound::set_status(&mut conn, row_id, s)
-                .await
-                .map_err(|e| CommandError::Other(e.into()))
+            let mut conn = self.pool.acquire().await.map_err(other)?;
+            let done = inbound::set_status(&mut conn, row_id, s).await;
+            done.map_err(other)
         };
         match self.work(ctx, row_id, &provider, &account, &body).await {
             Outcome::Done(n) => {
@@ -233,5 +225,15 @@ impl Command for Process {
                 Err(CommandError::Other(e))
             }
         }
+    }
+}
+
+/// A built-in part of the server: every site takes provider events.
+impl Module for Process {
+    fn manifest(&self) -> &'static str {
+        "id = 'inbound'\nversion = '0.1.0'\nlabel = 'ورودی'\nkernel = '>=0.0.1'"
+    }
+    fn register(&self, m: &mut ModuleBuilder) {
+        m.command(self.clone());
     }
 }

@@ -11,6 +11,7 @@ use karb_core::capability::{CapabilityError, MessengerProvider};
 use karb_provider_bale::Bale;
 use serde_json::{Value, json};
 use std::collections::HashMap;
+use std::time::Duration;
 
 const TOKEN: &str = "123456:SECRET-token-do-not-leak";
 
@@ -173,25 +174,68 @@ async fn status_mapping() {
     assert!(matches!(e, CapabilityError::Auth), "{e:?}");
 }
 
-#[tokio::test]
-async fn connect_error_is_unavailable_and_hides_token() {
-    // A server that hangs up on every connection without answering. The port
-    // stays ours for the whole test: binding and then dropping a listener let
-    // a mock server from a parallel test take the freed port and answer
-    // `send` with `Ok`, which made this test flaky in CI.
+/// A server that reads each request and answers with `bytes`, then hangs up.
+fn answers_with(bytes: &'static [u8]) -> url::Url {
+    use std::io::{Read, Write};
     let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     let addr = listener.local_addr().unwrap();
     std::thread::spawn(move || {
-        for stream in listener.incoming() {
-            drop(stream);
+        for mut stream in listener.incoming().flatten() {
+            let _ = stream.read(&mut [0; 4096]);
+            let _ = stream.write_all(bytes);
         }
     });
-    let bale = Bale::new(TOKEN, format!("http://{addr}/").parse().unwrap()).unwrap();
+    format!("http://{addr}/").parse().unwrap()
+}
+
+/// Nobody listens there: certainly not sent, so it is worth another try. The
+/// port is held without listening on it, so no server of a parallel test can
+/// take it meanwhile.
+#[tokio::test]
+async fn no_connection_is_unavailable_and_hides_token() {
+    let held = tokio::net::TcpSocket::new_v4().unwrap();
+    held.bind("127.0.0.1:0".parse().unwrap()).unwrap();
+    let base = format!("http://{}/", held.local_addr().unwrap());
+    let bale = Bale::new(TOKEN, base.parse().unwrap()).unwrap();
     let e = bale.send("777", "hi").await.unwrap_err();
     assert!(matches!(e, CapabilityError::Unavailable(_)), "{e:?}");
     assert_no_token(&e);
     let e = bale.updates(0).await.unwrap_err();
     assert!(matches!(e, CapabilityError::Unavailable(_)), "{e:?}");
+    assert_no_token(&e);
+}
+
+/// The request went out and no whole answer came back: the message may be in
+/// the chat already. A read has nothing to repeat, so it stays `Unavailable`.
+#[tokio::test]
+async fn a_cut_off_answer_may_have_arrived() {
+    let half = b"HTTP/1.1 200 OK\r\ncontent-type: application/json\r\ncontent-length: 500\r\n\r\n{\"ok\":tr";
+    for bytes in [b"".as_slice(), half.as_slice()] {
+        let bale = Bale::new(TOKEN, answers_with(bytes)).unwrap();
+        let e = bale.send("777", "hi").await.unwrap_err();
+        assert!(matches!(e, CapabilityError::Unknown(_)), "{e:?}");
+        assert_no_token(&e);
+        let e = bale.updates(0).await.unwrap_err();
+        assert!(matches!(e, CapabilityError::Unavailable(_)), "{e:?}");
+        assert_no_token(&e);
+    }
+}
+
+/// Takes the message and answers later than the client waits.
+#[tokio::test]
+async fn a_late_answer_may_have_arrived() {
+    async fn slow() -> Response {
+        tokio::time::sleep(Duration::from_secs(5)).await;
+        StatusCode::OK.into_response()
+    }
+    let app = Router::new().route("/{bot}/sendMessage", post(slow));
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let base = format!("http://{}/", listener.local_addr().unwrap());
+    tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+    let bale =
+        Bale::with_timeout(TOKEN, base.parse().unwrap(), Duration::from_millis(200)).unwrap();
+    let e = bale.send("777", "hi").await.unwrap_err();
+    assert!(matches!(e, CapabilityError::Unknown(_)), "{e:?}");
     assert_no_token(&e);
 }
 

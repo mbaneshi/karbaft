@@ -1869,6 +1869,7 @@ dependencies = [
  "image",
  "jsonschema",
  "karb-core",
+ "karb-look",
  "karb-module-blocks",
  "rand",
  "schemars",
@@ -1978,6 +1979,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "karb-look"
+version = "0.1.0"
+
+[[package]]
 name = "karb-module-aliases"
 version = "0.1.0"
 dependencies = [
@@ -2005,6 +2010,7 @@ dependencies = [
  "serde_json",
  "sha2 0.11.3",
  "tokio",
+ "tracing",
 ]
 
 [[package]]
@@ -2054,6 +2060,7 @@ dependencies = [
 name = "karb-module-content"
 version = "0.1.0"
 dependencies = [
+ "chrono",
  "karb-core",
  "schemars",
  "serde",
@@ -2148,14 +2155,11 @@ dependencies = [
 name = "karb-module-mcp"
 version = "0.1.0"
 dependencies = [
- "base64 0.23.1",
  "chrono",
  "karb-core",
- "rand",
  "schemars",
  "serde",
  "serde_json",
- "sha2 0.11.3",
  "tokio",
 ]
 
@@ -2191,7 +2195,9 @@ dependencies = [
 name = "karb-module-shop"
 version = "0.1.0"
 dependencies = [
+ "chrono",
  "karb-core",
+ "rand",
  "schemars",
  "serde",
  "serde_json",
@@ -2426,9 +2432,9 @@ dependencies = [
  "karb-docs",
  "karb-engine",
  "karb-fleet-proto",
+ "karb-look",
  "karb-module-appointments",
  "karb-module-channels",
- "karb-module-content",
  "karb-module-crm",
  "karb-module-fleet",
  "karb-module-shop",

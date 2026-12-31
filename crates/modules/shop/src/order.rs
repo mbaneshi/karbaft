@@ -26,9 +26,11 @@
 use crate::address;
 use crate::attributes::fold;
 use crate::cart::{self, Problem};
+use karb_core::sdk::to_db;
 use karb_core::sdk::{
     ActorKind, CommandError, Ctx, Currency, Entity, FieldErrors, Lang, Money, SqliteConnection,
-    Value, anyhow, country_in, currency_in, display_money, jalali, json, mobile_in, notify, sqlx,
+    Value, anyhow, base_lang_in, country_in, currency_in, display_money, jalali, json, mobile_in,
+    notify, sqlx,
 };
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -400,7 +402,7 @@ fn no_agents(ctx: &Ctx) -> anyhow::Result<()> {
 
 /// Now, as the store writes its timestamps.
 pub(crate) fn timestamp(ctx: &Ctx) -> String {
-    ctx.clock.now().format("%Y-%m-%dT%H:%M:%S%.3fZ").to_string()
+    to_db(ctx.clock.now())
 }
 
 /// Lets the order's state and payment change until [`moved`], in the same
@@ -653,7 +655,17 @@ impl Entity for Order {
             jalali::persian_digits(&order.number.to_string())
         );
         let now = timestamp(ctx);
-        order.agreed_to = crate::order_pages::consent_text(ctx.lang).to_owned();
+        // No language on the request means the site's own, not Persian.
+        let lang = match ctx.lang {
+            Some(lang) => lang,
+            None => base_lang_in(&mut *tx).await?,
+        };
+        let agreed_to = crate::order_pages::consent_text(Some(lang));
+        // A record of consent with nothing in it is worse than no order.
+        if agreed_to.is_empty() {
+            return Err(anyhow::anyhow!("shop.order.agree has no text"));
+        }
+        order.agreed_to = agreed_to.to_owned();
         order.agreed_at = Some(now.clone());
         order.placed_at = Some(now);
         order.items = String::new();

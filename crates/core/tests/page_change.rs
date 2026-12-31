@@ -426,6 +426,7 @@ async fn setup() -> T {
     let mut settings = Registry::new();
     ModuleRegistry::build(
         vec![Box::new(SiteModule)],
+        vec![],
         pool.clone(),
         &mut settings,
         &mut commands,

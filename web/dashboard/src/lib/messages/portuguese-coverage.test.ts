@@ -23,7 +23,7 @@ const EXEMPT = new Set(['lib/messages/fleet.ts']);
  * The baseline below still stops it from growing; an entry here must still be missing, or it is stale (a test).
  */
 const KNOWN_GAPS: Record<string, string> = {
-	'lib/messages/charges.ts':
+	'routes/charges/messages.ts':
 		'charges is a rial-only screen set (routes/charges/menu.ts: currencies = [\'IRR\']), so a site that shows euro never lists it; translate when a Portuguese site needs it (28 Dec: no translation now)'
 };
 

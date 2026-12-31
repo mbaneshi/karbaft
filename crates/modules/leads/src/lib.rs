@@ -5,9 +5,7 @@
 //! A lead is personal data: kept for `RETENTION_DAYS`, readable only with
 //! `lead:read`, and never logged.
 
-use karb_core::sdk::{
-    Ctx, Entity, Lang, Module, ModuleBuilder, SqliteConnection, Value, anyhow, base_lang_in, notify,
-};
+use karb_core::sdk::{Ctx, Entity, Lang, Module, ModuleBuilder, RecordHook, Value, anyhow};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
@@ -75,17 +73,6 @@ pub struct Answer {
 /// `crates/modules/shop/src/request.rs`; change all three together.
 const DEMO_ACTOR: &str = "system:pack-demo";
 
-/// The Bale message for the owner.
-pub fn owner_text(data: &Value) -> String {
-    alert(data, true, Lang::Fa)
-}
-
-/// The same alert by SMS: the answers are only counted, so long ones cannot
-/// make it run over several messages or push the visitor's own words away.
-pub fn owner_sms(data: &Value) -> String {
-    alert(data, false, Lang::Fa)
-}
-
 /// The alert's own words. A module cannot read the server's tables, and the
 /// shared one holds no Portuguese.
 struct Words {
@@ -131,6 +118,9 @@ fn words(lang: Lang) -> Words {
     }
 }
 
+/// The owner's alert. Without `full` (the SMS) the answers are only counted, so
+/// long ones cannot make it run over several messages or push the visitor's own
+/// words away.
 fn alert(data: &Value, full: bool, lang: Lang) -> String {
     let w = words(lang);
     let s = |k: &str| data[k].as_str().unwrap_or("").to_owned();
@@ -177,8 +167,8 @@ impl Entity for Lead {
     const RETENTION_DAYS: Option<u32> = Some(730);
     // AUDIT_VALUES stays empty: every lead field is personal data (K6).
 
-    async fn on_created(
-        tx: &mut SqliteConnection,
+    async fn created(
+        hook: &mut RecordHook<'_>,
         ctx: &Ctx,
         _id: &str,
         data: &Value,
@@ -187,19 +177,17 @@ impl Entity for Lead {
         if ctx.actor.sub == DEMO_ACTOR {
             return Ok(());
         }
-        let lang = base_lang_in(tx).await?;
-        notify::owner_via(tx, ctx, &alert(data, true, lang), true, false).await?;
-        notify::owner_via(tx, ctx, &alert(data, false, lang), false, true).await?;
+        let lang = hook.base_lang().await?;
+        hook.tell_owner(&alert(data, true, lang), true, false)
+            .await?;
+        hook.tell_owner(&alert(data, false, lang), false, true)
+            .await?;
         Ok(())
-    }
-
-    /// The lead's follow-up row goes with it (erase, delete, retention).
-    async fn on_deleted(tx: &mut SqliteConnection, _ctx: &Ctx, id: &str) -> anyhow::Result<()> {
-        follow_up::forget(tx, id).await
     }
 }
 
 pub mod follow_up;
+mod owner;
 
 pub struct Leads;
 
@@ -208,8 +196,10 @@ impl Module for Leads {
         include_str!("../module.toml")
     }
     fn register(&self, m: &mut ModuleBuilder) {
+        m.waiting(|db| karb_core::sdk::Waits::counts(owner::Requests { db }));
+        m.wording(owner::WORDS);
         m.entity::<Lead>();
-        m.setup(follow_up::SETUP);
+        m.setup(follow_up::table());
         m.command_with(|db| follow_up::Due { db });
         m.command_with(|db| follow_up::Check { db });
         m.command_with(|db| follow_up::Claim { db });
@@ -222,6 +212,15 @@ impl Module for Leads {
 mod tests {
     use super::*;
     use karb_core::sdk::json;
+
+    /// The Bale message and the SMS as the lead hook words them in Persian.
+    fn owner_text(data: &Value) -> String {
+        alert(data, true, Lang::Fa)
+    }
+
+    fn owner_sms(data: &Value) -> String {
+        alert(data, false, Lang::Fa)
+    }
 
     #[test]
     fn owner_text_layout() {

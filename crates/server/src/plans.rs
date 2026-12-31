@@ -211,9 +211,14 @@ async fn notice(
     .await
 }
 
+/// The words of the plan pages are Persian so far: a Portuguese site does not
+/// serve them. One place, for the list, the purchase and the receipt.
+fn persian_words_only(state: &AppState) -> bool {
+    state.live.base() == karb_core::text::Lang::Pt
+}
+
 async fn list(State(state): State<AppState>, headers: HeaderMap) -> Response {
-    // Its words are Persian so far: a Portuguese site does not serve it.
-    if state.live.base() == karb_core::text::Lang::Pt {
+    if persian_words_only(&state) {
         return crate::public::not_found(&state).await;
     }
     let items = match plans::list_plans(&state.pool, false).await {
@@ -256,7 +261,7 @@ async fn buy(
     ClientKey(client): ClientKey,
     headers: HeaderMap,
 ) -> Response {
-    if state.live.base() == karb_core::text::Lang::Pt {
+    if persian_words_only(&state) {
         return crate::public::not_found(&state).await;
     }
     let Some(subject) = state.plans.subject(&headers).await else {
@@ -375,7 +380,7 @@ async fn receipt(
     Query(q): Query<ReceiptQuery>,
     headers: HeaderMap,
 ) -> Response {
-    if state.live.base() == karb_core::text::Lang::Pt {
+    if persian_words_only(&state) {
         return crate::public::not_found(&state).await;
     }
     let subject = state.plans.subject(&headers).await;
@@ -408,6 +413,12 @@ async fn receipt(
 /// Where the gateway callback sends the payer of a purchase.
 pub fn receipt_path(purchase_id: &str, status: &str) -> String {
     format!("/plans/receipt/{purchase_id}?pay={status}")
+}
+
+/// Saving a plan, and giving a purchase back.
+pub(crate) fn register(m: &mut karb_core::module::ModuleBuilder, pool: &sqlx::SqlitePool) {
+    m.command(karb_core::plans::SavePlan::new(pool.clone()));
+    m.command(karb_core::plans::RefundPurchase::new(pool.clone()));
 }
 
 #[cfg(test)]

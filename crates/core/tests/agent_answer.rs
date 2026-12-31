@@ -85,6 +85,7 @@ fn variant(id: &str) -> ViewVariant {
 fn fits(prop: &str, field: &str) -> Offer {
     Offer {
         facts: [(prop.to_owned(), vec![field.to_owned()])].into(),
+        read: None,
     }
 }
 
@@ -216,6 +217,7 @@ async fn setup(script: Vec<Result<AiResponse, CapabilityError>>) -> T {
     let mut commands = Commands::new(Arc::new(RolePolicy));
     let modules = ModuleRegistry::build(
         vec![Box::new(SiteModule)],
+        vec![],
         pool.clone(),
         &mut registry,
         &mut commands,

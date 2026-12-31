@@ -148,6 +148,13 @@ where
     })
 }
 
+/// Looking at scheduled jobs and stopping one.
+pub(crate) fn register(m: &mut karb_core::module::ModuleBuilder, pool: &sqlx::SqlitePool) {
+    m.command(karb_core::jobs::Pause::new(pool.clone()));
+    m.command(karb_core::jobs::List::new(pool.clone()));
+    m.command(karb_core::jobs::Stop::new(pool.clone()));
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

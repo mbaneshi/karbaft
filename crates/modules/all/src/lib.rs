@@ -151,7 +151,8 @@ pub async fn old_address(
         if !modules.is_enabled("redirects") {
             return None;
         }
-        karb_module_redirects::lookup(pool, path)
+        let read = modules.read("redirects", pool).await;
+        karb_module_redirects::lookup(read, path)
             .await
             .map(|o| match o {
                 Outcome::Moved(to) => OldAddress::Moved(to),
@@ -261,15 +262,16 @@ pub async fn seo_noindex(
     }
 }
 
-/// The matching key of an address as the seo module keys its rows (`/` is
-/// home); `None` for something that is not an address.
-pub fn address_key(path: &str) -> Option<String> {
+/// Whether the address `path` is one the owner marked `noindex`, among the
+/// `keys` of [`seo_noindex`]; never in a build without the `seo` module.
+pub fn seo_hidden(keys: &[String], path: &str) -> bool {
     #[cfg(feature = "seo")]
     {
-        karb_module_seo::address_key(path)
+        karb_module_seo::is_hidden(keys, path)
     }
     #[cfg(not(feature = "seo"))]
     {
-        Some(path.to_owned())
+        let _ = (keys, path);
+        false
     }
 }

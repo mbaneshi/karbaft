@@ -29,7 +29,12 @@ const DEFAULT_PAGE: u32 = 24;
 pub const MAX_RELATED: u32 = 4;
 
 /// Logs the read and ends the transaction.
-async fn logged(mut tx: Tx, ctx: &Ctx, what: &str, given: &[&str]) -> Result<(), CommandError> {
+async fn logged(
+    mut tx: Tx,
+    ctx: &Ctx,
+    what: &str,
+    given: &[&'static str],
+) -> Result<(), CommandError> {
     tx.audit(
         ctx,
         Audit {

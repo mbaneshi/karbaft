@@ -38,25 +38,14 @@ pub struct BookingNames {
 mod with {
     use super::*;
 
-    pub async fn first_missing_step(pool: &SqlitePool) -> sqlx::Result<Option<&'static str>> {
-        let mut conn = pool.acquire().await?;
-        karb_module_appointments::first_missing_step(&mut conn).await
-    }
-
     pub async fn hours_as_seeded(pool: &SqlitePool) -> sqlx::Result<HoursState> {
         let mut conn = pool.acquire().await?;
         karb_module_appointments::hours_as_seeded(&mut conn).await
     }
 
-    /// The owner brief's day-screen count. Not the same query as
-    /// [`unconfirmed_bookings`] (other status list): do not join them.
-    pub async fn day_screen_bookings(pool: &SqlitePool, day: &str) -> sqlx::Result<i64> {
-        let mut conn = pool.acquire().await?;
-        karb_module_appointments::day_screen_bookings(&mut conn, day).await
-    }
-
     /// The task rule's "waiting for confirmation" count. Not the same query as
-    /// [`day_screen_bookings`] (other status list): do not join them.
+    /// the brief's count of today's bookings (the appointments module's
+    /// `counts::day_screen_bookings`, other status list): do not join them.
     pub async fn unconfirmed_bookings(pool: &SqlitePool, day: &str) -> sqlx::Result<i64> {
         let mut conn = pool.acquire().await?;
         karb_module_appointments::unconfirmed_bookings(&mut conn, day).await
@@ -119,11 +108,6 @@ mod with {
             provider_title,
         })
     }
-
-    pub async fn sample_rows(pool: &SqlitePool) -> sqlx::Result<Vec<(&'static str, String)>> {
-        let mut conn = pool.acquire().await?;
-        karb_module_appointments::sample_rows(&mut conn).await
-    }
 }
 
 #[cfg(feature = "appointments")]
@@ -134,16 +118,8 @@ pub use with::*;
 mod without {
     use super::*;
 
-    pub async fn first_missing_step(_: &SqlitePool) -> sqlx::Result<Option<&'static str>> {
-        Ok(None)
-    }
-
     pub async fn hours_as_seeded(_: &SqlitePool) -> sqlx::Result<HoursState> {
         Ok((false, false, false))
-    }
-
-    pub async fn day_screen_bookings(_: &SqlitePool, _: &str) -> sqlx::Result<i64> {
-        Ok(0)
     }
 
     pub async fn unconfirmed_bookings(_: &SqlitePool, _: &str) -> sqlx::Result<i64> {
@@ -181,10 +157,6 @@ mod without {
     ) -> sqlx::Result<BookingNames> {
         Ok(BookingNames::default())
     }
-
-    pub async fn sample_rows(_: &SqlitePool) -> sqlx::Result<Vec<(&'static str, String)>> {
-        Ok(Vec::new())
-    }
 }
 
 #[cfg(not(feature = "appointments"))]
@@ -199,9 +171,7 @@ mod tests {
     #[tokio::test]
     async fn a_build_without_booking_answers_nothing_to_every_question() {
         let pool = SqlitePool::connect("sqlite::memory:").await.unwrap();
-        assert_eq!(first_missing_step(&pool).await.unwrap(), None);
         assert_eq!(hours_as_seeded(&pool).await.unwrap(), (false, false, false));
-        assert_eq!(day_screen_bookings(&pool, "2026-12-27").await.unwrap(), 0);
         assert_eq!(unconfirmed_bookings(&pool, "2026-12-27").await.unwrap(), 0);
         assert_eq!(booking_contact(&pool, Some("x")).await.unwrap(), None);
         assert_eq!(booking_data(&pool, "x").await.unwrap(), None);
@@ -217,6 +187,5 @@ mod tests {
             booking_names(&pool, "x", None, "y").await.unwrap(),
             BookingNames::default()
         );
-        assert!(sample_rows(&pool).await.unwrap().is_empty());
     }
 }

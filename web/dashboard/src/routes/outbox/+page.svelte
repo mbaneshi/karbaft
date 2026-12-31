@@ -84,8 +84,8 @@
 		{#each items as f (f.id)}
 			<li class="card" aria-labelledby="ob-{f.id}">
 				<div class="head" id="ob-{f.id}">
-					<Badge tone={f.undelivered ? 'warning' : 'danger'}>{OUTBOX.channels[f.channel] ?? f.channel}</Badge>
-					{#if f.undelivered}<span>{OUTBOX.notArrived}</span>{/if}
+					<Badge tone={f.undelivered || f.unknown ? 'warning' : 'danger'}>{OUTBOX.channels[f.channel] ?? f.channel}</Badge>
+					{#if f.undelivered}<span>{OUTBOX.notArrived}</span>{:else if f.unknown}<span>{OUTBOX.notKnown}</span>{/if}
 					<span>{OUTBOX.recipient}: <Ltr text={f.recipient} /></span>
 				</div>
 				<dl>
@@ -102,6 +102,7 @@
 				{#if f.undelivered}
 					<p class="muted">{OUTBOX.noResend}</p>
 				{:else if f.retryable}
+					{#if f.unknown}<p class="muted">{OUTBOX.askFirst}</p>{/if}
 					<Button loading={busy === f.id} disabled={busy !== null && busy !== f.id} onclick={() => retry(f.id)}>{OUTBOX.retry}</Button>
 				{:else}
 					<p class="muted">{OUTBOX.expired}</p>

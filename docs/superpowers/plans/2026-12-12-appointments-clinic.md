@@ -640,7 +640,7 @@ Dependencies: `karb-core`, `schemars`, `serde`, `chrono`, `chrono-tz`, `rand`, `
   - its dry-run lines.
 - Test: `crates/server/tests/pack_targets.rs`.
 - Modify `docs/guides/` with the pack format section (one paragraph and an example).
-- Out of repo (founder ops dir, not committed): `~/.local/share/karbaft-ops/clinics/{yousefi,taban,implantrescue}/pack/pack.json`.
+- Out of repo (founder ops dir, not committed): `~/.local/share/karbaft-ops/clinics/{sample-customer-3,sample-customer-4,sample-customer-5}/pack/pack.json`.
 
 **Interfaces:**
 - `pub struct SeedRow { #[serde(rename = "type")] pub type_: String, pub key: String, pub data: serde_json::Value }`.

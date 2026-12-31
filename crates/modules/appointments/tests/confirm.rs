@@ -332,11 +332,7 @@ async fn replay_of_a_lapsed_hold_reports_expired() {
 }
 
 fn system() -> Actor {
-    Actor {
-        kind: karb_core::sdk::ActorKind::System,
-        perms: vec!["appointment:system".into()],
-        ..Actor::system()
-    }
+    Actor::job(&["appointment:system"])
 }
 
 async fn release(s: &Site, actor: &Actor, booking: &str) -> Result<Value, CommandError> {
@@ -374,6 +370,51 @@ async fn release_hold_expires_a_held_booking_and_frees_its_cells() {
     assert_eq!(out["released"], false);
 }
 
+/// A booking whose data is unreadable is there: every command that opens one
+/// says so, and none answers as if the id were unknown or nothing were to do.
+#[tokio::test]
+async fn a_booking_with_unreadable_data_is_an_error_and_not_a_missing_one() {
+    let s = site().await;
+    let c = clinic(&s, json!({})).await;
+    let (id, code) = held(&s, &c).await;
+    let moved = json!({"booking": id, "start": wed("11:00").to_rfc3339(), "idempotency_key": "m"});
+    let one = json!({ "booking": id });
+    let commands = [
+        (
+            visitor(),
+            "appointment.confirm",
+            json!({"booking": id, "code": code}),
+        ),
+        (system(), "appointment.release_hold", one.clone()),
+        (s.owner().clone(), "appointment.reschedule", moved),
+        (
+            s.owner().clone(),
+            "appointment.set_status",
+            json!({"booking": id, "status": "cancelled"}),
+        ),
+        (system(), "appointment.hold.expire", one.clone()),
+        (system(), "appointment.remind", one),
+    ];
+    let store = async |data: &str| {
+        sqlx::query("UPDATE appointments_booking SET data = ? WHERE id = ?")
+            .bind(data)
+            .bind(&id)
+            .execute(s.pool())
+            .await
+    };
+    // The table's indexes refuse text that is no JSON; JSON `null` gets in.
+    assert!(store("broken").await.is_err());
+    store("null").await.unwrap();
+    let mut wrong = vec![];
+    for (actor, command, input) in commands {
+        match s.run_at(&actor, command, input, now()).await {
+            Err(CommandError::Other(_)) => {}
+            answer => wrong.push(format!("{command}: {answer:?}")),
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
 #[tokio::test]
 async fn release_hold_leaves_a_booked_booking_alone() {
     let s = site().await;
@@ -400,4 +441,32 @@ async fn release_hold_is_not_for_visitors_or_agents() {
     let agent = s.agent();
     assert!(release(&s, &agent, &id).await.is_err());
     assert_eq!(booking(&s, &id).await["status"], "held");
+}
+
+/// What happens today, a finding and not a wish: a hold that is never
+/// confirmed, with no job or pass run, blocks the slot until its time and
+/// not after. Another visitor then takes it, while the first record still
+/// says `held`.
+#[tokio::test]
+async fn a_hold_left_unconfirmed_frees_the_slot_without_any_job() {
+    let s = site().await;
+    let c = clinic(&s, json!({})).await;
+    let (first, _) = held(&s, &c).await;
+    let t = slot_token(&c.svc, Some(&c.p1), wed("10:00"));
+    let other = input(&t, "09351234567");
+
+    let before = now() + chrono::Duration::minutes(9);
+    let e = s
+        .run_at(&visitor(), "appointment.hold", other.clone(), before)
+        .await
+        .unwrap_err();
+    assert_eq!(root_code(e), "slot.taken");
+
+    let after = now() + chrono::Duration::minutes(11);
+    let second = s
+        .run_at(&visitor(), "appointment.hold", other, after)
+        .await
+        .unwrap();
+    assert_eq!(second["status"], "held");
+    assert_eq!(booking(&s, &first).await["status"], "held");
 }

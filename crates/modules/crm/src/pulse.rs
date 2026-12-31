@@ -25,13 +25,14 @@
 //! database error still fails, and rolls back, the whole tick.
 
 use crate::outreach::{
-    SQL_BUSINESS, SQL_CONTACT, SQL_OPPORTUNITY, TS, create_draft, no_visitors, other, usable_asset,
+    SQL_BUSINESS, SQL_CONTACT, SQL_OPPORTUNITY, create_draft, no_visitors, other, usable_asset,
 };
 use crate::said_no::business_said_no;
 use crate::{
     Business, Channel, Contact, Opportunity, OutreachDraft, OutreachSettings, load_settings,
 };
 use chrono::{DateTime, Duration, Utc};
+use karb_core::sdk::to_db;
 use karb_core::sdk::{
     Autonomy, Command, CommandError, Ctx, Db, Entity, SqliteConnection, Tx, async_trait,
     country_in, json, sqlx,
@@ -205,7 +206,7 @@ async fn follow_up_row(
     draft_one(tx, ctx, settings, id, Kind::FollowUp).await?;
     let (mut opp, version) = row(tx.conn(), SQL_OPPORTUNITY, id).await?;
     let days = i64::from(settings.recontact_days.max(1));
-    opp["next_follow_up"] = json!((now + Duration::days(days)).format(TS).to_string());
+    opp["next_follow_up"] = json!(to_db(now + Duration::days(days)));
     tx.update(ctx, Opportunity::TYPE, id, opp, version)
         .await
         .map_err(refused_write)?;
@@ -342,6 +343,21 @@ pub(crate) enum Kind {
     Referral,
 }
 
+/// How many of the deal's drafts, in any state, have a reason starting with `tag`.
+async fn drafts_tagged(tx: &mut Tx, opportunity: &str, tag: &str) -> Result<i64, RowErr> {
+    let (n,): (i64,) = sqlx::query_as(
+        "SELECT COUNT(*) FROM crm_crm_outreach_draft
+         WHERE json_extract(data, '$.opportunity') = ?
+           AND instr(json_extract(data, '$.reason'), ?) = 1",
+    )
+    .bind(opportunity)
+    .bind(tag)
+    .fetch_one(tx.conn())
+    .await
+    .map_err(other)?;
+    Ok(n)
+}
+
 /// One due opportunity: a follow-up or referral draft, or the reason there
 /// is none. Both inherit the channel and contact of the latest decided
 /// outreach; only a follow-up is held to `max_followups`.
@@ -358,16 +374,7 @@ pub(crate) async fn draft_one(
     // itself (any state; reject keeps the marker first) cannot be deleted,
     // moved or retagged by a generic write, so it is the record.
     if kind == Kind::Referral {
-        let (asked,): (i64,) = sqlx::query_as(
-            "SELECT COUNT(*) FROM crm_crm_outreach_draft
-             WHERE json_extract(data, '$.opportunity') = ?
-               AND instr(json_extract(data, '$.reason'), ?) = 1",
-        )
-        .bind(id)
-        .bind(REFERRAL_REASON)
-        .fetch_one(tx.conn())
-        .await
-        .map_err(other)?;
+        let asked = drafts_tagged(tx, id, REFERRAL_REASON).await?;
         if asked > 0 {
             return no("already_asked");
         }
@@ -402,16 +409,7 @@ pub(crate) async fn draft_one(
     // cap is on nagging, not on sends. Referral asks are not counted, and a
     // referral ask is not held to it.
     if kind == Kind::FollowUp {
-        let (sent,): (i64,) = sqlx::query_as(
-            "SELECT COUNT(*) FROM crm_crm_outreach_draft
-             WHERE json_extract(data, '$.opportunity') = ?
-               AND instr(json_extract(data, '$.reason'), ?) = 1",
-        )
-        .bind(id)
-        .bind(FOLLOWUP_REASON)
-        .fetch_one(tx.conn())
-        .await
-        .map_err(other)?;
+        let sent = drafts_tagged(tx, id, FOLLOWUP_REASON).await?;
         if sent >= i64::from(settings.max_followups) {
             return no("max_followups");
         }

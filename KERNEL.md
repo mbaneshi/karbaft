@@ -1,6 +1,6 @@
 # Kernel ledger
 
-The kernel is the small, stable core that every site, plugin and business package builds on. It knows nothing about any one industry.
+The kernel is the small, stable core that every site, plugin and business package builds on. It knows nothing about any one industry, language or country. It is the first of the three foundations in the definition of Karbaft (kernel, interface engine, AI; see [`VISION.md`](VISION.md)).
 
 It is not designed upfront. It is extracted from real use.
 
@@ -19,7 +19,7 @@ Eleven things, each with the one line the entry rule asks for: which guarantee i
 | 3 | Command (one typed door for people, agent and API) | control of authority: nothing checks before it acts | works |
 | 4 | Authority (permissions, deny by default, autonomy levels) | control of authority | half: waits for "who" |
 | 5 | Event ledger (append-only, hash-chained) | the audit that is written in the same transaction | works |
-| 6 | Outbound queue | a message that is committed in the same transaction as its cause | works; publishing to a channel still goes out directly (`content_deliver.rs:40`) |
+| 6 | Outbound queue | a message that is committed in the same transaction as its cause | works; publishing to a channel still goes out directly (`send_once.rs:95`) |
 | 7 | Time (clock, jobs, windows) | control of authority later: a job runs with the permissions its module declared, not those of whoever created it | works |
 | 8 | Port (provider adapters, failover, metering) | control of what leaves the site, and of its cost | works |
 | 9 | Catalogue of abilities | control of authority: no list of what can act | works |

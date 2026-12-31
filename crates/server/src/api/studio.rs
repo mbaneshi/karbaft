@@ -339,7 +339,7 @@ async fn store(
         let one = async {
             // Held to the end of this block: the store decodes the PNG.
             let (png, _turn) = draw(composition.clone(), page, brand.clone()).await?;
-            let now = karb_core::clock::Clock::now(state.clock.as_ref());
+            let now = ctx.clock.now();
             state
                 .files
                 .check_site_cap(cap, png.len() as u64, now)

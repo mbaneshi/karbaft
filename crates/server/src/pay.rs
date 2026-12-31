@@ -14,7 +14,9 @@ use karb_core::command::Command;
 use karb_core::{
     auth::Actor,
     ctx::Ctx,
-    payment::{Purpose, Settlement, TopupRequest},
+    module::ModuleBuilder,
+    payment::{Payments, Purpose, Reconcile, Settlement, TopupRequest},
+    wallet,
 };
 use serde_json::Value;
 use std::collections::HashMap;
@@ -55,7 +57,7 @@ async fn topup(
 fn system_ctx(state: &AppState, cause: &str) -> Ctx {
     Ctx {
         lang: None,
-        actor: Actor::system(),
+        actor: Actor::job(&[]),
         clock: state.clock.clone(),
         ids: state.ids.clone(),
         cause: Some(cause.to_owned()),
@@ -141,4 +143,26 @@ impl karb_core::payment::WalletSink for CoreWallet {
             .await
             .map_err(anyhow::Error::from)
     }
+}
+
+/// The site's payments; a verified one credits the wallet primitive (C1).
+pub(crate) fn payments(
+    config: &karb_core::config::Config,
+    pool: &sqlx::SqlitePool,
+    caps: &karb_core::module::Capabilities,
+) -> anyhow::Result<Payments> {
+    let back = config.base_url.join("pay/callback")?;
+    let payments = Payments::new(pool.clone(), caps.payments(), back);
+    payments.set_wallet(std::sync::Arc::new(CoreWallet));
+    Ok(payments)
+}
+
+/// Topping up. The kernel's own jobs' commands too (#702): always registered,
+/// declared as jobs only for the providers this site has (`kernel_jobs`).
+pub(crate) fn register(m: &mut ModuleBuilder, pool: &sqlx::SqlitePool, payments: &Payments) {
+    m.command(TopupRequest::new(payments.clone()));
+    let stale = chrono::Duration::minutes(STALE_AFTER_MINUTES);
+    m.command(Reconcile::new(payments.clone(), stale));
+    m.command(wallet::ExpireHold::new(pool.clone()));
+    m.command(wallet::SweepHolds::new(pool.clone()));
 }

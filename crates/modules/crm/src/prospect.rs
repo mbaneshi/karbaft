@@ -10,10 +10,11 @@
 //! finding in the message is one of this file's fixed sentences, chosen by
 //! the audit's flags: no text from the looked-at site is stored or sent.
 
-use crate::outreach::{SQL_BUSINESS, SQL_OPPORTUNITY, TS, create_draft, fetch, no_visitors, other};
+use crate::outreach::{SQL_BUSINESS, SQL_OPPORTUNITY, create_draft, fetch, no_visitors, other};
 use crate::said_no::business_said_no;
 use crate::{Business, Opportunity, OutreachChannel, Priority, Source, Stage, Verification};
 use chrono::{DateTime, Duration, Utc};
+use karb_core::sdk::to_db;
 use karb_core::sdk::{
     Autonomy, Command, CommandError, Ctx, Db, Entity, FieldErrors, SqliteConnection, Tx, Value,
     async_trait, json, sqlx,
@@ -576,7 +577,7 @@ async fn stamp_first_draft(
     business: &str,
     opportunity: &str,
 ) -> Result<(), CommandError> {
-    let at = json!(ctx.clock.now().format(TS).to_string());
+    let at = json!(to_db(ctx.clock.now()));
     for (sql, kind, id) in [
         (SQL_OPPORTUNITY, Opportunity::TYPE, opportunity),
         (SQL_BUSINESS, Business::TYPE, business),
@@ -830,7 +831,7 @@ async fn file_one(
         }
         let verified_at = checked_time(b.verified_at.as_deref());
         let (phone, mobile_dropped) = business_phone(&b.phone);
-        let now = ctx.clock.now().format(TS).to_string();
+        let now = to_db(ctx.clock.now());
         let mut tx = db.write(command).await?;
 
         let found = known(tx.conn(), b).await?;
@@ -988,9 +989,7 @@ async fn file_one(
             .bind(&business)
             .bind(match audit {
                 Some(_) => checked_at.clone(),
-                None => (ctx.clock.now() - Duration::days(MAX_LOOK_AGE_DAYS))
-                    .format(TS)
-                    .to_string(),
+                None => to_db(ctx.clock.now() - Duration::days(MAX_LOOK_AGE_DAYS)),
             })
             .fetch_one(tx.conn())
             .await

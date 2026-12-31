@@ -154,7 +154,7 @@ impl RunRules {
     }
 
     /// How many of `day`'s bookings still wait for a confirmation. Not the same
-    /// query as the owner brief's `bookings` (other status list): do not join them.
+    /// query as the brief's count of today's bookings (other status list): do not join them.
     async fn unconfirmed(&self, day: &str) -> Result<i64, CommandError> {
         crate::booking_facts::unconfirmed_bookings(&self.pool, day)
             .await
@@ -223,4 +223,24 @@ impl Command for RunRules {
         }
         Ok(json!({ "changed": changed }))
     }
+}
+
+/// The owner's task rules. The returned cell is filled with the finished
+/// registry.
+pub(crate) fn register_commands(
+    commands: &mut Commands,
+    config: &karb_core::config::Config,
+    pool: &SqlitePool,
+    settings: &std::sync::Arc<SettingsStore>,
+    modules: &ModuleRegistry,
+) -> std::sync::Arc<std::sync::OnceLock<std::sync::Weak<Commands>>> {
+    let task_commands = std::sync::Arc::new(std::sync::OnceLock::new());
+    commands.register(RunRules {
+        pool: pool.clone(),
+        settings: settings.clone(),
+        modules: modules.clone(),
+        commands: task_commands.clone(),
+        tz: config.tz(),
+    });
+    task_commands
 }

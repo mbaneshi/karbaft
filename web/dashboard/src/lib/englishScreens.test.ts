@@ -25,6 +25,17 @@ describe('an English dashboard', () => {
 		expect(parts.isoFromParts(2027, 2, 31)).toBe('2027-02-28');
 	});
 
+	it('says in its own language that the server could not be reached', async () => {
+		await english();
+		expect((await import('./api/core')).NETWORK_ERROR).toBe('The server could not be reached.');
+		localStorage.setItem('karb.dashboard.lang', 'pt');
+		vi.resetModules();
+		expect((await import('./api/core')).NETWORK_ERROR).toBe('Não foi possível contactar o servidor.');
+		localStorage.setItem('karb.dashboard.lang', 'fa');
+		vi.resetModules();
+		expect((await import('./api/core')).NETWORK_ERROR).toBe('اتصال به سرور برقرار نشد.');
+	});
+
 	it('says money in Latin digits', async () => {
 		await english();
 		const { formatValue } = await import('./components/data/format');

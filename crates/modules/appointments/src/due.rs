@@ -250,15 +250,15 @@ async fn remind_one(
 }
 
 /// The booking `id`'s data and version, if it still exists.
-async fn load(tx: &mut Tx, id: &str) -> Result<Option<(Value, i64)>, CommandError> {
-    let row: Option<(String, i64)> =
-        sqlx::query_as("SELECT data, version FROM appointments_booking WHERE id = ?")
-            .bind(id)
-            .fetch_optional(tx.conn())
-            .await
-            .map_err(other)?;
-    row.map(|(text, v)| Ok((serde_json::from_str(&text).map_err(other)?, v)))
-        .transpose()
+pub(crate) async fn load(tx: &mut Tx, id: &str) -> Result<Option<(Value, i64)>, CommandError> {
+    let Some(mut row) = tx.records().get("booking", id).await? else {
+        return Ok(None);
+    };
+    let version = row["version"].as_i64().unwrap_or_default();
+    match row["data"].take() {
+        Value::Null => Err(other(anyhow::anyhow!("booking {id}: its data is not JSON"))),
+        data => Ok(Some((data, version))),
+    }
 }
 
 #[derive(Debug, Deserialize, JsonSchema)]
@@ -373,7 +373,7 @@ impl Command for LowSlots {
 /// Nothing is counted (and nothing sent) unless the site switched it on and an
 /// owner channel is chosen.
 async fn low_slots(tx: &mut Tx, ctx: &Ctx, now: DateTime<Utc>) -> Result<u32, CommandError> {
-    use crate::browse::{service_ctx_as, settings, starts_on};
+    use crate::browse::{Calendars, service_ctx_as, settings};
     use crate::model::Service;
     use crate::switches::{OwnerAlert, resolve};
     let site = settings(tx.conn()).await?;
@@ -427,13 +427,14 @@ async fn low_slots(tx: &mut Tx, ctx: &Ctx, now: DateTime<Utc>) -> Result<u32, Co
     };
     let days = site.low_slots_days.unwrap_or(LOW_DAYS).clamp(1, 30);
     let mut free: u32 = 0;
+    let mut read = Calendars::load(tx.conn(), &cx, &cx.asked(None)).await?;
+    let last = today + Duration::days(i64::from(days) - 1);
+    read.read_taken(tx.conn(), now, today, last).await?;
     for n in 0..i64::from(days) {
         let day = today + Duration::days(n);
         // Each provider on its own: "any provider" may be switched off.
         for (provider, _, _) in &cx.providers {
-            free += starts_on(tx.conn(), &cx, Some(provider), now, day)
-                .await?
-                .len() as u32;
+            free += read.starts_on(&cx, Some(provider), now, day, false).len() as u32;
         }
     }
     if free >= site.low_slots_threshold.unwrap_or(LOW_THRESHOLD) {

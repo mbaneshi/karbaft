@@ -2,9 +2,9 @@
 //! translated, and how a translation is laid over the base text.
 
 use karb_core::site::translatable::{
-    Merged, apply_chrome, apply_page, chrome_fields, merge, page_fields, site_fields,
+    apply_chrome, apply_page, chrome_fields, page_fields, site_fields,
 };
-use karb_core::translation::{FieldValue, Translation, source_hash};
+use karb_core::translation::{FieldValue, Merged, Translation, merge, source_hash};
 use serde_json::json;
 use std::collections::BTreeMap;
 
@@ -93,7 +93,7 @@ fn apply_page_replaces_only_translated_strings() {
     ]);
     let m = merge(&base, &t);
     let mut out = p.clone();
-    apply_page(&mut out, &m);
+    apply_page(&mut out, &m.values);
     assert_eq!(out["title"], "Home");
     let hero = &out["doc"]["sections"][0]["blocks"][0];
     assert_eq!(hero["props"]["title"], "Heading");
@@ -132,7 +132,7 @@ fn menu_labels_are_keyed_by_href() {
     let mut reordered =
         json!({"menu": [{"label": "درباره", "href": "/about"}, {"label": "خانه", "href": "/"}]});
     let m = merge(&chrome_fields(&reordered), &t);
-    apply_chrome(&mut reordered, &m);
+    apply_chrome(&mut reordered, &m.values);
     assert_eq!(reordered["menu"][0]["label"], "About");
     assert_eq!(reordered["menu"][0]["href"], "/about");
     assert_eq!(reordered["menu"][1]["label"], "Home");
@@ -174,13 +174,13 @@ fn reordering_list_items_keeps_each_translation_with_its_text() {
     ]);
     let mut after = cards_page(json!([{"title": "دو"}, {"title": "یک"}, {"title": "سه"}]));
     let m = merge(&page_fields(&after), &t);
-    apply_page(&mut after, &m);
+    apply_page(&mut after, &m.values);
     assert_eq!(first_titles(&after), ["Two", "One", "سه"]);
     assert_eq!(m.missing, [item_path("title", "سه")]);
     // the page before the reorder reads the same two translations
     let mut b = before;
     let mb = merge(&page_fields(&b), &t);
-    apply_page(&mut b, &mb);
+    apply_page(&mut b, &mb.values);
     assert_eq!(first_titles(&b), ["One", "Two"]);
 }
 
@@ -199,7 +199,7 @@ fn identical_item_texts_share_one_path() {
     let t = tr(&[(&item_path("title", "همان"), "Same", "همان")]);
     assert_eq!(page_fields(&p).len(), 1);
     let mut q = p.clone();
-    apply_page(&mut q, &merge(&page_fields(&p), &t));
+    apply_page(&mut q, &merge(&page_fields(&p), &t).values);
     assert_eq!(first_titles(&q), ["Same", "Same"]);
 }
 
@@ -209,7 +209,7 @@ fn an_edited_base_text_shows_as_missing_not_as_the_old_translation() {
     let t = tr(&[(&item_path("title", "قدیم"), "Old", "قدیم")]);
     let mut p = cards_page(json!([{"title": "جدید"}]));
     let m = merge(&page_fields(&p), &t);
-    apply_page(&mut p, &m);
+    apply_page(&mut p, &m.values);
     assert_eq!(first_titles(&p), ["جدید"]);
     assert_eq!(m.missing, [item_path("title", "جدید")]);
 }

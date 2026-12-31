@@ -32,7 +32,7 @@ use axum::{
 use chrono::Duration;
 use karb_core::{
     agent::tools::{command_name, command_tools},
-    auth::{self, Actor, ActorKind, User},
+    auth::{self, Actor, ActorKind},
     command::CommandError,
     ctx::Ctx,
     policy::Decision,
@@ -71,7 +71,7 @@ pub fn limiter() -> RateLimiter {
 /// key existed, expired or was revoked.
 #[derive(Clone)]
 pub struct McpCaller {
-    pub(crate) user: User,
+    pub(crate) user: Actor,
     pub(crate) key_id: String,
     pub(crate) label: String,
     /// The record types the key is limited to; `None` for no limit.

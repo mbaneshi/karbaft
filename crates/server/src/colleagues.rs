@@ -143,3 +143,8 @@ impl Command for EndTurns {
         Ok(Ended { turns: 0 })
     }
 }
+
+/// The command that ends a turn.
+pub(crate) fn register(m: &mut karb_core::module::ModuleBuilder, _: &SqlitePool) {
+    m.command(EndTurns);
+}

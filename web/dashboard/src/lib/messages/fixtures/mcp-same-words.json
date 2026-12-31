@@ -1,0 +1,21 @@
+{
+	"guides": {
+		"fa": {},
+		"en": {},
+		"pt": {}
+	},
+	"about": {},
+	"feature": {
+		"fa": "درِ عامل‌های بیرونی (MCP)",
+		"en": "Door for outside agents (MCP)",
+		"pt": "Porta para agentes externos (MCP)"
+	},
+	"names": {
+		"en": {
+			"درِ عامل‌های بیرونی (MCP)": "Door for outside agents (MCP)"
+		},
+		"pt": {
+			"درِ عامل‌های بیرونی (MCP)": "Porta para agentes externos (MCP)"
+		}
+	}
+}

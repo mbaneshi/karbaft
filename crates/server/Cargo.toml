@@ -34,7 +34,7 @@ studio = ["karb-modules/studio", "dep:karb-module-studio", "dep:image"]
 # A browser drawing editor mounted at `/cad/` (ADR 0027). Off unless a build asks for it.
 cad = ["karb-modules/cad"]
 # Publishing posts to the business's own channels, by hand (#388). Off unless a build asks for it.
-content = ["karb-modules/content", "dep:karb-module-content"]
+content = ["karb-modules/content"]
 # Rent and the shared charge of a building (#993). Not default.
 charges = ["karb-modules/charges"]
 # Conversations with customers over SMS and Bale. Not default.
@@ -57,6 +57,7 @@ axum = "0.8.9"
 chrono = { version = "0.4.45", default-features = false, features = ["clock"] }
 chrono-tz = "0.10.4"
 clap = { version = "4.6.10", features = ["derive"] }
+karb-look = { path = "../look" }
 karb-core = { path = "../core" }
 karb-daftar = { path = "../daftar" }
 karb-docs = { path = "../docs" }
@@ -67,7 +68,6 @@ karb-module-channels = { path = "../modules/channels", optional = true }
 karb-module-crm = { path = "../modules/crm" }
 karb-module-fleet = { path = "../modules/fleet" }
 karb-modules = { path = "../modules/all", default-features = false }
-karb-module-content = { path = "../modules/content", optional = true }
 karb-module-shop = { path = "../modules/shop", optional = true }
 karb-module-studio = { path = "../modules/studio", optional = true }
 karb-provider-bale = { path = "../providers/bale" }
@@ -89,7 +89,8 @@ reqwest = { version = "0.12.28", default-features = false, features = ["rustls-t
 pulldown-cmark = { version = "0.13", default-features = false, features = ["html"] }
 minijinja = { version = "3.1.0", features = ["fuel", "json", "serde"] }
 schemars = "1"
-rust-embed = { version = "8.14.0", features = ["debug-embed"] }
+# No file times in the program: the same commit must build the same bytes.
+rust-embed = { version = "8.14.0", features = ["debug-embed", "deterministic-timestamps"] }
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.154"
 sha2 = "0.11.3"

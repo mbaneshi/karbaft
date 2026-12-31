@@ -2,15 +2,16 @@
 //! commands); the registry turns that into tables, guarded commands and
 //! settings groups, and tracks per-site enablement.
 
+use crate::address::{Address, Declared};
 use crate::auth::{Actor, ActorKind};
 use crate::clock::Clock;
-use crate::command::{Autonomy, Command, CommandError, Commands, ErasedCommand};
+use crate::command::{Autonomy, Caller, Command, CommandError, Commands, ErasedCommand};
 use crate::ctx::Ctx;
 use crate::entity::{Entity, EntityDef, EntityStore, crud_commands};
 use crate::eventlog::{self, NewEvent};
 use crate::events::Bus;
 use crate::ids::IdGen;
-use crate::inbox::{InboxItem, InboxSource};
+use crate::inbox_item::{InboxItem, InboxSource};
 use crate::jobs::JobDecl;
 use crate::module_db::Db;
 use crate::public_page::{PublicPage, RESERVED, Sitemap, slug_ok};
@@ -44,6 +45,7 @@ const RESERVED_TABLES: &[&str] = &[
     "revisions",
     "audit",
     "event_log",
+    "record_shape",
     "site_modules",
     "site_entitlement",
     "changeset",
@@ -56,29 +58,8 @@ const RESERVED_TABLES: &[&str] = &[
 ];
 
 pub use crate::capability::Capabilities;
-
-#[derive(Debug, Clone, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct Manifest {
-    pub id: String,
-    pub version: String,
-    pub label: String,
-    pub kernel: String,
-    #[serde(default)]
-    pub requires: Vec<String>,
-    #[serde(default)]
-    pub provides: Vec<String>,
-    /// The modules whose rows this one's public pages show. While one of
-    /// them is locked, they are not shown ([`ModuleRegistry::shows`]).
-    #[serde(default)]
-    pub reads: Vec<String>,
-}
-
-fn is_identifier(s: &str) -> bool {
-    let mut chars = s.chars();
-    matches!(chars.next(), Some('a'..='z'))
-        && chars.all(|c| matches!(c, 'a'..='z' | '0'..='9' | '_'))
-}
+use crate::manifest::is_identifier;
+pub use crate::manifest::{AppMount, Manifest};
 
 /// `<id>_` for every module in `modules`: the table namespaces they own
 /// (ADR 0022), which no kernel migration may create a table under.
@@ -91,10 +72,6 @@ pub fn table_prefixes(modules: &[Box<dyn Module>]) -> anyhow::Result<Vec<String>
         })
         .collect()
 }
-
-/// The module built into the kernel (`crate::site`), whose entity tables a
-/// kernel migration creates.
-const BUILTIN_MODULE: &str = "site";
 
 /// Every table the kernel's migrations create; no entity may map onto one.
 fn kernel_tables() -> HashSet<String> {
@@ -118,24 +95,20 @@ struct SettingsDecl {
 }
 
 type DbCommand = Box<dyn FnOnce(Db) -> Box<dyn ErasedCommand> + Send>;
-type DbSource = Box<dyn FnOnce(Db) -> Arc<dyn InboxSource> + Send>;
-
-/// A built browser app served under `/<prefix>/` from the directory the site
-/// config names in `[apps] <module id>` (ADR 0027).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct AppMount {
-    pub prefix: &'static str,
-}
+type DbWaits = Box<dyn FnOnce(Db) -> crate::owner_work::Waits + Send>;
+type DbReadiness = Box<dyn FnOnce(Db) -> Arc<dyn crate::owner_work::Readiness> + Send>;
 
 pub struct ModuleBuilder {
     module: String,
+    addresses: Vec<Declared>,
     entities: Vec<EntityDef>,
     settings: Vec<SettingsDecl>,
     commands: Vec<Box<dyn ErasedCommand>>,
     store_commands: Vec<StoreCommands>,
-    setup: Vec<&'static str>,
+    setup: Vec<crate::side_table::Setup>,
     db_commands: Vec<DbCommand>,
-    inbox: Vec<DbSource>,
+    waiting: Vec<DbWaits>,
+    readiness: Vec<DbReadiness>,
     pages: Vec<PublicPage>,
     templates: Vec<(&'static str, &'static str)>,
     sitemaps: Vec<Sitemap>,
@@ -144,6 +117,7 @@ pub struct ModuleBuilder {
     subscriptions: Vec<SubscriptionDecl>,
     blocks: Vec<crate::site::ModuleBlock>,
     sources: Vec<crate::site::source::SourceDecl>,
+    once: Vec<[&'static str; 2]>,
 }
 
 /// Builds commands once the entity store exists (they need to write entities).
@@ -163,6 +137,13 @@ impl ModuleBuilder {
             }),
             register: |r| r.register::<G>(),
         });
+    }
+
+    /// at most once: between a module's claim and its finish the server calls the provider one time
+    /// and never repeats it. A send cut short or without a clear answer is told as unclear.
+    /// Both are its own job-only commands; what they say is in `server/send_once.rs`.
+    pub fn sends_once(&mut self, claim: &'static str, finish: &'static str) {
+        self.once.push([claim, finish]);
     }
 
     /// Commands that read and write this module's entities through the store.
@@ -186,31 +167,47 @@ impl ModuleBuilder {
         }));
     }
 
-    /// A source of waiting work for the inbox, built once at boot with the
-    /// module's [`Db`]: `m.inbox_with(|db| Drafts { db })`. It reads nothing
-    /// while the module is off.
-    pub fn inbox_with<S, F>(&mut self, build: F)
+    /// What waits for a person here, through one door: the decisions the
+    /// inbox lists and the counts the owner's brief reads
+    /// ([`crate::owner_work::Waits`]), built once at boot with the module's
+    /// [`Db`]: `m.waiting(|db| Waits::counts(Tasks { db }))`. Decisions read
+    /// nothing while the module is off; counts are said once per module.
+    pub fn waiting<F>(&mut self, build: F)
     where
-        S: InboxSource + 'static,
-        F: FnOnce(Db) -> S + Send + 'static,
+        F: FnOnce(Db) -> crate::owner_work::Waits + Send + 'static,
     {
-        self.inbox.push(Box::new(move |db| {
-            Arc::new(build(db)) as Arc<dyn InboxSource>
-        }));
+        self.waiting.push(Box::new(build));
+    }
+
+    /// What the module still lacks before its public pages open, built once at
+    /// boot with the module's [`Db`]: `m.readiness(|db| Shop { db })`. Asked
+    /// while the module is off too, since a sale comes first; said once.
+    pub fn readiness<F, R>(&mut self, build: F)
+    where
+        F: FnOnce(Db) -> R + Send + 'static,
+        R: crate::owner_work::Readiness + 'static,
+    {
+        self.readiness.push(Box::new(move |db| Arc::new(build(db))));
     }
 
     /// Idempotent DDL for the module's own side tables (e.g. an FTS5 index
-    /// and the triggers that keep it in step with an entity table), run at
+    /// and the triggers that keep it in step with an entity table), or a
+    /// [`SideTable`](crate::side_table::SideTable) declared, run at
     /// every boot after the module's entity tables exist. Every object must
     /// be named `<module>_...` and created `IF NOT EXISTS`; see
     /// [`crate::reserved::check_module_ddl`]. A violation stops the boot.
-    pub fn setup(&mut self, sql: &'static str) {
-        self.setup.push(sql);
+    pub fn setup(&mut self, setup: impl Into<crate::side_table::Setup>) {
+        self.setup.push(setup.into());
     }
 
     /// A page on the public site (ADR 0026); checked at boot.
     pub fn public_page(&mut self, page: PublicPage) {
         self.pages.push(page);
+    }
+
+    /// An address the module answers ([`crate::address`]).
+    pub fn address<A: Address>(&mut self, address: A) {
+        self.addresses.push(Declared::of(Arc::new(address)));
     }
 
     /// A place for a built browser app (ADR 0027); checked at boot.
@@ -487,22 +484,33 @@ fn public_sql(
 /// `module -> (enabled, reason)`. Never held across an `.await`.
 type Cache = Arc<RwLock<HashMap<String, (bool, Option<String>)>>>;
 
-struct ModuleInfo {
-    manifest: Manifest,
-    entities: Vec<Arc<EntityDef>>,
+/// Whether the switch of `id` stands on.
+fn on(cache: &Cache, id: &str) -> bool {
+    let switches = cache.read().expect("module cache lock");
+    switches.get(id).is_some_and(|(e, _)| *e)
+}
+
+pub(crate) struct ModuleInfo {
+    pub(crate) manifest: Manifest,
+    /// Given by the host as a built-in part, not as a module.
+    built_in: bool,
+    pub(crate) entities: Vec<Arc<EntityDef>>,
     settings: Vec<Value>,
+    addresses: Vec<Declared>,
     pages: Vec<PublicPage>,
     templates: Vec<(&'static str, &'static str)>,
     sitemaps: Vec<Sitemap>,
     mounts: Vec<AppMount>,
     jobs: Vec<JobDecl>,
     subscriptions: Vec<SubscriptionDecl>,
+    once: Vec<[&'static str; 2]>,
     inbox: Vec<Arc<dyn InboxSource>>,
 }
 
-struct Inner {
+pub(crate) struct Inner {
     pool: SqlitePool,
-    modules: Vec<ModuleInfo>,
+    pub(crate) modules: Vec<ModuleInfo>,
+    owner: crate::owner_work::Declared,
     cache: Cache,
     caps: Capabilities,
     gate: Arc<dyn Entitlements>,
@@ -510,7 +518,7 @@ struct Inner {
 
 #[derive(Clone)]
 pub struct ModuleRegistry {
-    inner: Arc<Inner>,
+    pub(crate) inner: Arc<Inner>,
 }
 
 /// Rejects a command with `ModuleDisabled` while its module is off.
@@ -542,7 +550,7 @@ impl Guarded {
     fn reads_after_end(&self, ctx: &Ctx) -> bool {
         let feature = module_feature(&self.module);
         self.inner.reads()
-            && !self.inner.visitor()
+            && !self.inner.callers().contains(&Caller::Visitor)
             && ctx.actor.kind == ActorKind::Human
             // An owner's own switch leaves no reason.
             && self
@@ -581,8 +589,11 @@ impl ErasedCommand for Guarded {
     fn autonomy(&self) -> Autonomy {
         self.inner.autonomy()
     }
-    fn visitor(&self) -> bool {
-        self.inner.visitor()
+    fn callers(&self) -> &'static [Caller] {
+        self.inner.callers()
+    }
+    fn generated_intake(&self) -> bool {
+        self.inner.generated_intake()
     }
     fn reads(&self) -> bool {
         self.inner.reads()
@@ -591,11 +602,7 @@ impl ErasedCommand for Guarded {
         self.inner.input_schema()
     }
     fn available(&self) -> bool {
-        self.cache
-            .read()
-            .expect("module cache lock")
-            .get(&self.module)
-            .is_some_and(|(e, _)| *e)
+        on(&self.cache, &self.module)
     }
     async fn run(&self, ctx: &Ctx, input: Value) -> Result<Value, CommandError> {
         if !self.available() && !self.loads_locked(ctx) && !self.reads_after_end(ctx) {
@@ -620,11 +627,7 @@ struct EnabledOnly {
 
 impl EnabledOnly {
     fn on(&self) -> bool {
-        self.cache
-            .read()
-            .expect("module cache lock")
-            .get(&self.module)
-            .is_some_and(|(e, _)| *e)
+        on(&self.cache, &self.module)
     }
 }
 
@@ -678,61 +681,36 @@ pub(crate) fn module_feature(id: &str) -> String {
     format!("module:{id}")
 }
 
-/// The feature keys of `modules`, the kernel's own excepted: what a gate
-/// over them can be asked, and so what may be sold.
+/// The feature keys of `modules`: what a gate over them can be asked, and so
+/// what may be sold. A built-in part is not among them.
 pub fn module_features(modules: &[Box<dyn Module>]) -> anyhow::Result<BTreeSet<String>> {
     let mut keys = BTreeSet::new();
     for m in modules {
         let manifest: Manifest = toml::from_str(m.manifest())?;
-        if manifest.id != "site" {
-            keys.insert(module_feature(&manifest.id));
-        }
+        keys.insert(module_feature(&manifest.id));
     }
     Ok(keys)
 }
 
-/// Decides one module's switch and writes it, with its event, when it
-/// changed: at boot, and whenever an entitlement changes. `turn_on` also
-/// undoes an owner's disable (they have just bought the module).
-async fn settle(
+/// `(enabled, reason)` as stored; `None`: never decided.
+async fn switch_row(
+    tx: &mut sqlx::SqliteConnection,
+    id: &str,
+) -> anyhow::Result<Option<(i64, Option<String>)>> {
+    let sql = "SELECT enabled, reason FROM site_modules WHERE module = ?";
+    let row = sqlx::query_as(sql).bind(id).fetch_optional(tx).await?;
+    Ok(row)
+}
+
+/// Writes one module's switch over what stood there, with its event.
+async fn write_switch(
     tx: &mut sqlx::SqliteConnection,
     ctx: &Ctx,
     command: Option<&str>,
-    manifest: &Manifest,
-    caps: &Capabilities,
-    entitled: &Entitled,
-    turn_on: bool,
-) -> anyhow::Result<(bool, Option<String>)> {
-    let id = &manifest.id;
-    let row: Option<(i64, Option<String>)> =
-        sqlx::query_as("SELECT enabled, reason FROM site_modules WHERE module = ?")
-            .bind(id)
-            .fetch_optional(&mut *tx)
-            .await?;
-    let automatic = |r: &str| r.starts_with("capability.missing:") || r.starts_with("entitlement.");
-    let missing = manifest.requires.iter().find(|r| !caps.has(r));
-    let state = match (row.clone(), missing) {
-        // an owner's disable is kept as is, so it outlives a capability blip
-        (Some((0, None)), Some(_)) => (false, None),
-        // otherwise a missing capability wins, whatever the row says
-        (_, Some(cap)) => (false, Some(format!("capability.missing:{cap}"))),
-        (None, None) => (true, None),
-        // capability or entitlement back: undo only an automatic disable
-        (Some((0, Some(reason))), None) if automatic(&reason) => (true, None),
-        (Some((0, _)), None) if turn_on => (true, None),
-        (Some((e, reason)), None) => (e != 0, reason),
-    };
-    let state = match entitled {
-        Entitled::No { expired, .. } if state.0 => {
-            let why = if *expired { "expired" } else { "missing" };
-            let feature = module_feature(id);
-            (false, Some(format!("entitlement.{why}:{feature}")))
-        }
-        _ => state,
-    };
-    if row.as_ref() == Some(&(i64::from(state.0), state.1.clone())) {
-        return Ok(state);
-    }
+    id: &str,
+    row: Option<(i64, Option<String>)>,
+    state: &(bool, Option<String>),
+) -> anyhow::Result<()> {
     sqlx::query(
         "INSERT INTO site_modules (module, enabled, reason, updated_at) VALUES (?1, ?2, ?3, ?4)
          ON CONFLICT(module) DO UPDATE SET enabled = ?2, reason = ?3, updated_at = ?4",
@@ -757,14 +735,60 @@ async fn settle(
         },
     )
     .await?;
+    Ok(())
+}
+
+/// Decides one module's switch and writes it, with its event, when it
+/// changed: at boot, and whenever an entitlement changes. `turn_on` also
+/// undoes an owner's disable (they have just bought the module).
+async fn settle(
+    tx: &mut sqlx::SqliteConnection,
+    ctx: &Ctx,
+    command: Option<&str>,
+    manifest: &Manifest,
+    caps: &Capabilities,
+    entitled: &Entitled,
+    turn_on: bool,
+) -> anyhow::Result<(bool, Option<String>)> {
+    let id = &manifest.id;
+    let row = switch_row(tx, id).await?;
+    let automatic = |r: &str| r.starts_with("capability.missing:") || r.starts_with("entitlement.");
+    let missing = manifest.requires.iter().find(|r| !caps.has(r));
+    let state = match (row.clone(), missing) {
+        // an owner's disable is kept as is, so it outlives a capability blip
+        (Some((0, None)), Some(_)) => (false, None),
+        // otherwise a missing capability wins, whatever the row says
+        (_, Some(cap)) => (false, Some(format!("capability.missing:{cap}"))),
+        (None, None) => (true, None),
+        // capability or entitlement back: undo only an automatic disable
+        (Some((0, Some(reason))), None) if automatic(&reason) => (true, None),
+        (Some((0, _)), None) if turn_on => (true, None),
+        (Some((e, reason)), None) => (e != 0, reason),
+    };
+    let state = match entitled {
+        Entitled::No { expired, .. } if state.0 => {
+            let why = if *expired { "expired" } else { "missing" };
+            let feature = module_feature(id);
+            (false, Some(format!("entitlement.{why}:{feature}")))
+        }
+        _ => state,
+    };
+    if row.as_ref() == Some(&(i64::from(state.0), state.1.clone())) {
+        return Ok(state);
+    }
+    write_switch(tx, ctx, command, id, row, &state).await?;
     Ok(state)
 }
 
 impl ModuleRegistry {
+    /// `built_in` are the host's own parts: no key, no entitlement and no
+    /// missing capability switches one off, and it has no stored row. Only
+    /// the host says so, by the list it puts a part in; a manifest cannot.
     /// `clock` and `id_gen` stamp the event-log rows that boot reconciliation
     /// writes (as the system actor).
     #[allow(clippy::too_many_arguments)]
     pub async fn build(
+        built_in: Vec<Box<dyn Module>>,
         modules: Vec<Box<dyn Module>>,
         pool: SqlitePool,
         settings_registry: &mut Registry,
@@ -775,6 +799,7 @@ impl ModuleRegistry {
         bus: Bus,
     ) -> anyhow::Result<ModuleRegistry> {
         Self::build_gated(
+            built_in,
             modules,
             pool,
             settings_registry,
@@ -791,6 +816,7 @@ impl ModuleRegistry {
     /// [`ModuleRegistry::build`] behind an entitlement gate.
     #[allow(clippy::too_many_arguments)]
     pub async fn build_gated(
+        built_in: Vec<Box<dyn Module>>,
         modules: Vec<Box<dyn Module>>,
         pool: SqlitePool,
         settings_registry: &mut Registry,
@@ -803,13 +829,17 @@ impl ModuleRegistry {
     ) -> anyhow::Result<ModuleRegistry> {
         // Phase 1: parse and validate everything before touching the db.
         struct Collected {
+            built_in: bool,
             manifest: Manifest,
             builder: ModuleBuilder,
         }
         let mut collected: Vec<Collected> = Vec::new();
         let mut ids = HashSet::new();
         let mut claimed = HashMap::new();
-        for (index, module) in modules.iter().enumerate() {
+        let mut routes = HashSet::new();
+        let parts = built_in.iter().map(|m| (true, m));
+        let parts = parts.chain(modules.iter().map(|m| (false, m)));
+        for (index, (built_in, module)) in parts.enumerate() {
             let raw = module.manifest();
             let manifest: Manifest = toml::from_str(raw).with_context(|| {
                 let id_line = raw
@@ -840,8 +870,10 @@ impl ModuleRegistry {
                 store_commands: Vec::new(),
                 setup: Vec::new(),
                 db_commands: Vec::new(),
-                inbox: Vec::new(),
+                waiting: Vec::new(),
+                readiness: Vec::new(),
                 pages: Vec::new(),
+                addresses: Vec::new(),
                 templates: Vec::new(),
                 sitemaps: Vec::new(),
                 mounts: Vec::new(),
@@ -849,9 +881,17 @@ impl ModuleRegistry {
                 subscriptions: Vec::new(),
                 blocks: Vec::new(),
                 sources: Vec::new(),
+                once: Vec::new(),
             };
             module.register(&mut builder);
             check_pages(&builder, &mut claimed)?;
+            let pages = builder.pages.iter().map(|p| p.path);
+            for path in pages.chain(builder.addresses.iter().map(|a| a.path)) {
+                ensure!(routes.insert(path), "{path} is declared twice");
+            }
+            for a in &builder.addresses {
+                ensure!(a.who.names_a_right(), "{} names no right", a.path);
+            }
             for b in &builder.blocks {
                 let (templates, sources) = (&builder.templates, &builder.sources);
                 crate::site::blocks::check_module_block(&manifest.id, b, templates, sources)?;
@@ -859,9 +899,12 @@ impl ModuleRegistry {
             for def in &builder.entities {
                 crate::definition::ensure_schema(&manifest.id, &def.type_, &def.schema)?;
             }
-            for sql in &builder.setup {
-                crate::reserved::check_module_ddl(&manifest.id, sql)
+            for setup in &builder.setup {
+                crate::reserved::check_module_ddl(&manifest.id, &setup.sql())
                     .map_err(|e| anyhow::anyhow!(e))?;
+                if let crate::side_table::Setup::Table(table) = setup {
+                    table.attach(&mut builder.entities)?;
+                }
             }
             if !builder.settings.is_empty() {
                 bail!(
@@ -879,7 +922,11 @@ impl ModuleRegistry {
             for d in builder.entities.iter().filter(|d| d.is_intake()) {
                 crate::site::action::register_intake(&d.type_, &d.label, &d.intake_fields);
             }
-            collected.push(Collected { manifest, builder });
+            collected.push(Collected {
+                built_in,
+                manifest,
+                builder,
+            });
         }
         // Every source of this build reads a record that holds no personal data.
         let owners: Vec<&str> = collected.iter().map(|c| c.manifest.id.as_str()).collect();
@@ -896,11 +943,10 @@ impl ModuleRegistry {
         let kernel = kernel_tables();
         for c in &collected {
             for def in &c.builder.entities {
-                // The kernel's own built-in module (`site`) has its entity
-                // tables pre-created by a migration (for their unique
-                // indexes); any other module mapping onto a kernel table
-                // would silently share it.
-                let on_kernel = kernel.contains(&def.table) && def.module != BUILTIN_MODULE;
+                // A built-in part (`site`) may have its entity tables
+                // pre-created by a migration (for their unique indexes); a
+                // module mapping onto a kernel table would silently share it.
+                let on_kernel = kernel.contains(&def.table) && !c.built_in;
                 if RESERVED_TABLES.contains(&def.table.as_str()) || on_kernel {
                     bail!(
                         "entity {}.{} maps to reserved table name {}",
@@ -941,33 +987,44 @@ impl ModuleRegistry {
         let store = EntityStore::new(pool.clone(), bus);
         let cache: Cache = Arc::new(RwLock::new(HashMap::new()));
         let mut infos = Vec::new();
-        let mut guarded: Vec<Guarded> = Vec::new();
+        let mut owner = crate::owner_work::Declared::default();
+        let mut ready: Vec<Box<dyn ErasedCommand>> = Vec::new();
         let boot = Ctx {
             lang: None,
             actor: Actor::system(),
-            clock,
+            clock: clock.clone(),
             ids: id_gen,
             cause: None,
         };
         crate::entitlement::settle_marks(&pool).await?;
         gate.refresh().await?;
         for c in collected {
-            let Collected { manifest, builder } = c;
+            let Collected {
+                built_in,
+                manifest,
+                builder,
+            } = c;
+            // Nothing stands before a built-in part's command or inbox.
+            let guarded = |inner: Box<dyn ErasedCommand>| -> Box<dyn ErasedCommand> {
+                if built_in {
+                    return inner;
+                }
+                Box::new(Guarded {
+                    module: manifest.id.clone(),
+                    cache: cache.clone(),
+                    gate: gate.clone(),
+                    inner,
+                })
+            };
             let entities: Vec<Arc<EntityDef>> =
                 builder.entities.into_iter().map(Arc::new).collect();
             for def in &entities {
                 store.ensure_table(def).await?;
-                for cmd in crud_commands(def.clone(), store.clone()) {
-                    guarded.push(Guarded {
-                        module: manifest.id.clone(),
-                        cache: cache.clone(),
-                        gate: gate.clone(),
-                        inner: cmd,
-                    });
-                }
+                let crud = crud_commands(def.clone(), store.clone());
+                ready.extend(crud.into_iter().map(guarded));
             }
-            for sql in &builder.setup {
-                sqlx::raw_sql(sqlx::AssertSqlSafe(*sql))
+            for setup in &builder.setup {
+                sqlx::raw_sql(sqlx::AssertSqlSafe(setup.sql().into_owned()))
                     .execute(&pool)
                     .await
                     .with_context(|| format!("module {} setup DDL", manifest.id))?;
@@ -977,43 +1034,38 @@ impl ModuleRegistry {
                 store.clone(),
                 manifest.id.clone(),
                 entities.clone(),
+                caps.clone(),
             );
-            let inbox: Vec<Arc<dyn InboxSource>> = builder
-                .inbox
-                .into_iter()
-                .map(|build| {
-                    Arc::new(EnabledOnly {
+            let mut inbox: Vec<Arc<dyn InboxSource>> = Vec::new();
+            for build in builder.waiting {
+                let (decisions, said) = build(db.clone()).into_parts();
+                match decisions {
+                    Some(inner) if built_in => inbox.push(inner),
+                    Some(inner) => inbox.push(Arc::new(EnabledOnly {
                         module: manifest.id.clone(),
                         cache: cache.clone(),
-                        inner: build(db.clone()),
-                    }) as Arc<dyn InboxSource>
-                })
-                .collect();
-            for build in builder.db_commands {
-                guarded.push(Guarded {
-                    module: manifest.id.clone(),
-                    cache: cache.clone(),
-                    gate: gate.clone(),
-                    inner: build(db.clone()),
-                });
-            }
-            for f in &builder.store_commands {
-                for cmd in f(&store, &entities) {
-                    guarded.push(Guarded {
-                        module: manifest.id.clone(),
-                        cache: cache.clone(),
-                        gate: gate.clone(),
-                        inner: cmd,
-                    });
+                        inner,
+                    })),
+                    None => {}
+                }
+                if let Some(said) = said {
+                    owner.add_counts(&manifest.id, said)?;
                 }
             }
-            for cmd in builder.commands {
-                guarded.push(Guarded {
-                    module: manifest.id.clone(),
-                    cache: cache.clone(),
-                    gate: gate.clone(),
-                    inner: cmd,
-                });
+            for build in builder.readiness {
+                owner.add_readiness(&manifest.id, build(db.clone()))?;
+            }
+            let own = ready.len();
+            let with_db = builder.db_commands.into_iter();
+            ready.extend(with_db.map(|build| guarded(build(db.clone()))));
+            for f in &builder.store_commands {
+                ready.extend(f(&store, &entities).into_iter().map(guarded));
+            }
+            ready.extend(builder.commands.into_iter().map(guarded));
+            for name in builder.once.iter().flatten() {
+                let mut mine = ready[own..].iter().filter(|c| c.name() == *name);
+                let locked = mine.any(|c| c.callers() == Caller::JOBS);
+                ensure!(locked, "{}: {name}: not a job's command", manifest.id);
             }
             let mut settings = Vec::new();
             for s in builder.settings {
@@ -1021,25 +1073,34 @@ impl ModuleRegistry {
                 settings.push(s.info);
             }
 
-            // IMMEDIATE: read, decide and write (with its event) under one lock.
-            let mut tx = crate::db::begin_write_in(&pool).await?;
-            let entitled = gate.entitled(&module_feature(&manifest.id));
-            let state = settle(&mut tx, &boot, None, &manifest, caps, &entitled, false).await?;
-            tx.commit().await?;
+            let state = if built_in {
+                // No row is read or written, not even one an older release left.
+                (true, None)
+            } else {
+                // IMMEDIATE: read, decide and write (with its event) under one lock.
+                let mut tx = crate::db::begin_write_in(&pool).await?;
+                let entitled = gate.entitled(&module_feature(&manifest.id));
+                let state = settle(&mut tx, &boot, None, &manifest, caps, &entitled, false).await?;
+                tx.commit().await?;
+                state
+            };
             cache
                 .write()
                 .expect("module cache lock")
                 .insert(manifest.id.clone(), state);
             infos.push(ModuleInfo {
                 manifest,
+                built_in,
                 entities,
                 settings,
+                addresses: builder.addresses,
                 pages: builder.pages,
                 templates: builder.templates,
                 sitemaps: builder.sitemaps,
                 mounts: builder.mounts,
                 jobs: builder.jobs,
                 subscriptions: builder.subscriptions,
+                once: builder.once,
                 inbox,
             });
         }
@@ -1073,27 +1134,43 @@ impl ModuleRegistry {
             inner: Arc::new(Inner {
                 pool,
                 modules: infos,
+                owner,
                 cache,
                 caps: caps.clone(),
                 gate,
             }),
         };
-        for g in guarded {
-            commands.register_erased(Box::new(g));
+        for command in ready {
+            commands.register_erased(command);
         }
         commands.register(SetEnabled {
             registry: registry.clone(),
         });
+
         Ok(registry)
     }
 
+    /// The host's own parts, then the modules.
+    fn parts(&self) -> std::slice::Iter<'_, ModuleInfo> {
+        self.inner.modules.iter()
+    }
+
+    /// Whether `id` is a built-in part: always on, and never for a person, a
+    /// pack or a price to switch.
+    pub fn is_built_in(&self, id: &str) -> bool {
+        let mut m = self.parts();
+        m.any(|m| m.built_in && m.manifest.id == id)
+    }
+
+    /// The module `id`, which has a switch.
+    fn switched(&self, id: &str) -> Result<&ModuleInfo, CommandError> {
+        let mut m = self.parts();
+        m.find(|m| !m.built_in && m.manifest.id == id)
+            .ok_or(CommandError::ModuleUnknown)
+    }
+
     pub fn is_enabled(&self, id: &str) -> bool {
-        self.inner
-            .cache
-            .read()
-            .expect("module cache lock")
-            .get(id)
-            .is_some_and(|(e, _)| *e)
+        on(&self.inner.cache, id)
     }
 
     /// Whether `id` is off because the site is not entitled to it. An
@@ -1122,22 +1199,16 @@ impl ModuleRegistry {
 
     /// The name prefixes of those modules' tables (ADR 0022).
     pub fn withheld_tables(&self) -> Vec<String> {
-        let ids = self.inner.modules.iter().map(|m| &m.manifest.id);
+        let ids = self.parts().map(|m| &m.manifest.id);
         let ids = ids.filter(|id| self.withholds_rows(id));
         ids.map(|id| format!("{id}_")).collect()
     }
 
     /// The label of the first locked module whose rows `id`'s pages show.
     pub(crate) fn locked_read(&self, id: &str) -> Option<&str> {
-        let reads = &self
-            .inner
-            .modules
-            .iter()
-            .find(|m| m.manifest.id == id)?
-            .manifest
-            .reads;
+        let reads = &self.parts().find(|m| m.manifest.id == id)?.manifest.reads;
         let read = reads.iter().find(|r| self.locked(r))?;
-        let module = self.inner.modules.iter().find(|m| m.manifest.id == *read);
+        let module = self.parts().find(|m| m.manifest.id == *read);
         Some(module.map_or(read.as_str(), |m| m.manifest.label.as_str()))
     }
 
@@ -1154,9 +1225,7 @@ impl ModuleRegistry {
     }
 
     pub fn entity(&self, type_: &str) -> Option<Arc<EntityDef>> {
-        self.inner
-            .modules
-            .iter()
+        self.parts()
             .flat_map(|m| m.entities.iter())
             .find(|d| d.type_ == type_)
             .cloned()
@@ -1165,9 +1234,7 @@ impl ModuleRegistry {
     /// Every record type with a field an agent may read (`x-agent`), and so
     /// with the generated `<type>.read` and `<type>.find`.
     pub fn agent_readable(&self) -> Vec<Arc<EntityDef>> {
-        self.inner
-            .modules
-            .iter()
+        self.parts()
             .flat_map(|m| m.entities.iter())
             .filter(|d| !d.agent_fields().is_empty())
             .cloned()
@@ -1177,9 +1244,7 @@ impl ModuleRegistry {
     /// Every record type the assistant may propose changes to
     /// (`Entity::AGENT_PROPOSES`).
     pub fn agent_proposed(&self) -> Vec<Arc<EntityDef>> {
-        self.inner
-            .modules
-            .iter()
+        self.parts()
             .flat_map(|m| m.entities.iter())
             .filter(|d| d.agent_proposes)
             .cloned()
@@ -1189,9 +1254,7 @@ impl ModuleRegistry {
     /// Every entity with a retention rule, enabled or not: a disabled
     /// module's personal data still ages out (H0-4).
     pub fn retained_entities(&self) -> Vec<Arc<EntityDef>> {
-        self.inner
-            .modules
-            .iter()
+        self.parts()
             .flat_map(|m| m.entities.iter())
             .filter(|d| d.retention_days.is_some())
             .cloned()
@@ -1202,9 +1265,7 @@ impl ModuleRegistry {
     /// permissions an anonymous visitor gets.
     pub fn intake_perms(&self) -> Vec<String> {
         let cache = self.inner.cache.read().expect("module cache lock");
-        self.inner
-            .modules
-            .iter()
+        self.parts()
             .filter(|m| cache.get(&m.manifest.id).is_some_and(|(e, _)| *e))
             .flat_map(|m| m.entities.iter())
             .filter(|d| d.is_intake())
@@ -1215,15 +1276,22 @@ impl ModuleRegistry {
     /// Every module's public pages as `(module, page)`, enabled or not: the
     /// server mounts them all and answers not-found while one is off.
     pub fn public_pages(&self) -> Vec<(String, PublicPage)> {
-        let m = self.inner.modules.iter();
+        let m = self.parts();
         m.flat_map(|m| m.pages.iter().map(|p| (m.manifest.id.clone(), *p)))
+            .collect()
+    }
+
+    /// Every module's addresses as `(module, address)`, enabled or not.
+    pub fn addresses(&self) -> Vec<(&str, &Declared)> {
+        let m = self.inner.modules.iter();
+        m.flat_map(|m| m.addresses.iter().map(|a| (m.manifest.id.as_str(), a)))
             .collect()
     }
 
     /// Every module's app mounts as `(module, mount)`, enabled or not, like
     /// [`Self::public_pages`].
     pub fn app_mounts(&self) -> Vec<(String, AppMount)> {
-        let m = self.inner.modules.iter();
+        let m = self.parts();
         m.flat_map(|m| m.mounts.iter().map(|a| (m.manifest.id.clone(), *a)))
             .collect()
     }
@@ -1231,15 +1299,20 @@ impl ModuleRegistry {
     /// Every module's jobs as `(module, job)`, enabled or not, like
     /// [`Self::public_pages`].
     pub fn jobs(&self) -> Vec<(String, JobDecl)> {
-        let m = self.inner.modules.iter();
+        let m = self.parts();
         m.flat_map(|m| m.jobs.iter().map(|j| (m.manifest.id.clone(), *j)))
             .collect()
+    }
+
+    /// Every module's `[claim, finish]` pairs ([`ModuleBuilder::sends_once`]).
+    pub fn sends_once(&self) -> Vec<[&'static str; 2]> {
+        self.parts().flat_map(|m| m.once.iter().copied()).collect()
     }
 
     /// Every module's subscriptions as `(module, subscription)`, like
     /// [`Self::jobs`].
     pub fn subscriptions(&self) -> Vec<(String, SubscriptionDecl)> {
-        let m = self.inner.modules.iter();
+        let m = self.parts();
         m.flat_map(|m| m.subscriptions.iter().map(|s| (m.manifest.id.clone(), *s)))
             .collect()
     }
@@ -1247,42 +1320,60 @@ impl ModuleRegistry {
     /// Every module's inbox sources. Each returns nothing while its module
     /// is off, checked at every read: the inbox is built once at boot.
     pub fn inbox_sources(&self) -> Vec<Arc<dyn InboxSource>> {
-        let m = self.inner.modules.iter();
+        let m = self.parts();
         m.flat_map(|m| m.inbox.iter().cloned()).collect()
+    }
+
+    /// Refuses a waiting count whose right does not exist. A host calls this
+    /// at start, after its last command is registered. A right exists when a
+    /// command asks for it, or when it reads a kind of record some module
+    /// declares.
+    pub fn check_waiting_rights(&self, commands: &Commands) -> anyhow::Result<()> {
+        let modules = self.parts();
+        let records: Vec<String> = modules
+            .flat_map(|m| m.entities.iter().map(|d| format!("{}:read", d.type_)))
+            .collect();
+        let exists = |right: &str| commands.asks(right) || records.iter().any(|r| r == right);
+        self.inner.owner.check_rights(exists)
+    }
+
+    /// Every module's counts of waiting work, `(module id, counts)`, in module
+    /// order, switched on or off: the caller asks only the ones it needs.
+    pub fn waiting_counts(&self) -> Vec<(String, Arc<dyn crate::owner_work::WaitingCounts>)> {
+        self.inner.owner.counts()
+    }
+
+    /// Every module that can say what it lacks, as [`Self::waiting_counts`].
+    pub fn readiness(&self) -> Vec<(String, Arc<dyn crate::owner_work::Readiness>)> {
+        self.inner.owner.readiness()
     }
 
     /// Every module's templates, `(name, source)`.
     pub fn templates(&self) -> Vec<(&'static str, &'static str)> {
-        let m = self.inner.modules.iter();
+        let m = self.parts();
         m.flat_map(|m| m.templates.iter().copied()).collect()
     }
 
     /// The sitemap functions of the modules the public may see.
     pub fn sitemaps(&self) -> Vec<Sitemap> {
-        let on = self
-            .inner
-            .modules
-            .iter()
-            .filter(|m| self.shows(&m.manifest.id));
+        let on = self.parts().filter(|m| self.shows(&m.manifest.id));
         on.flat_map(|m| m.sitemaps.iter().copied()).collect()
     }
 
     /// `[{id, version, label, enabled, reason, entities, settings}]`, and
-    /// `waits_for` on an enabled module whose pages show a locked one.
+    /// `waits_for` on an enabled module whose pages show a locked one. A
+    /// built-in part is here only for its records, so one without is not.
     pub fn list(&self) -> Value {
         // Read before the cache is locked: `locked_read` locks it itself.
         let waits: Vec<Option<&str>> = self
-            .inner
-            .modules
-            .iter()
+            .parts()
             .map(|m| self.locked_read(&m.manifest.id))
             .collect();
         let cache = self.inner.cache.read().expect("module cache lock");
         Value::Array(
-            self.inner
-                .modules
-                .iter()
+            self.parts()
                 .zip(waits)
+                .filter(|(m, _)| !m.built_in || !m.entities.is_empty())
                 .map(|(m, waits)| {
                     let (enabled, reason) =
                         cache.get(&m.manifest.id).cloned().unwrap_or((false, None));
@@ -1305,7 +1396,9 @@ impl ModuleRegistry {
                         entry["waits_for"] = json!(label);
                     }
                     let feature = module_feature(&m.manifest.id);
-                    if let Entitled::No { unit, .. } = self.inner.gate.entitled(&feature) {
+                    if let Entitled::No { unit, .. } = self.inner.gate.entitled(&feature)
+                        && !m.built_in
+                    {
                         let mut locked = json!({
                             "feature": feature,
                             "unit": unit,
@@ -1338,12 +1431,7 @@ impl ModuleRegistry {
         module: &str,
         enabled: bool,
     ) -> Result<Value, CommandError> {
-        let info = self
-            .inner
-            .modules
-            .iter()
-            .find(|m| m.manifest.id == module)
-            .ok_or(CommandError::ModuleUnknown)?;
+        let info = self.switched(module)?;
         if enabled
             && let Some(cap) = info
                 .manifest
@@ -1360,66 +1448,33 @@ impl ModuleRegistry {
                 return Err(CommandError::EntitlementMissing(feature));
             }
         }
-        let now = crate::clock::to_db(ctx.clock.now());
         let mut tx = crate::db::begin_write_in(&self.inner.pool)
             .await
             .map_err(anyhow::Error::from)?;
-        let before: Option<(i64, Option<String>)> =
-            sqlx::query_as("SELECT enabled, reason FROM site_modules WHERE module = ?")
-                .bind(module)
-                .fetch_optional(&mut *tx)
-                .await
-                .map_err(anyhow::Error::from)?;
-        sqlx::query(
-            "INSERT INTO site_modules (module, enabled, reason, updated_at) VALUES (?1, ?2, NULL, ?3)
-             ON CONFLICT(module) DO UPDATE SET enabled = ?2, reason = NULL, updated_at = ?3",
-        )
-        .bind(module)
-        .bind(i64::from(enabled))
-        .bind(&now)
-        .execute(&mut *tx)
-        .await
-        .map_err(anyhow::Error::from)?;
-        eventlog::append(
-            &mut tx,
-            ctx,
-            Some("modules.set_enabled"),
-            NewEvent {
-                entity_type: "module",
-                entity_id: module,
-                event: if enabled { "enabled" } else { "disabled" },
-                before: before.map(|(e, r)| json!({"enabled": e != 0, "reason": r})),
-                after: Some(json!({"enabled": enabled, "reason": null})),
-                changed: None,
-            },
-        )
-        .await?;
+        let row = switch_row(&mut tx, module).await?;
+        let state = (enabled, None);
+        let command = Some("modules.set_enabled");
+        write_switch(&mut tx, ctx, command, module, row, &state).await?;
         tx.commit().await.map_err(anyhow::Error::from)?;
-        self.inner
-            .cache
-            .write()
-            .expect("module cache lock")
-            .insert(module.to_owned(), (enabled, None));
+        self.remember(module, state);
         Ok(json!({"module": module, "enabled": enabled}))
     }
 
+    /// The modules that have a switch.
     pub(crate) fn ids(&self) -> impl Iterator<Item = &str> {
-        self.inner.modules.iter().map(|m| m.manifest.id.as_str())
+        let m = self.parts().filter(|m| !m.built_in);
+        m.map(|m| m.manifest.id.as_str())
     }
 
     pub(crate) fn label(&self, module: &str) -> Option<&str> {
-        let mut m = self.inner.modules.iter();
+        let mut m = self.parts();
         m.find(|m| m.manifest.id == module)
             .map(|m| m.manifest.label.as_str())
     }
 
     /// The capability `module` needs and this site lacks.
     pub(crate) fn missing_capability(&self, module: &str) -> Option<&str> {
-        let m = self
-            .inner
-            .modules
-            .iter()
-            .find(|m| m.manifest.id == module)?;
+        let m = self.parts().find(|m| m.manifest.id == module)?;
         let mut needs = m.manifest.requires.iter();
         needs.find(|r| !self.inner.caps.has(r)).map(String::as_str)
     }
@@ -1435,8 +1490,7 @@ impl ModuleRegistry {
         entitled: &Entitled,
         turn_on: bool,
     ) -> Result<(bool, Option<String>), CommandError> {
-        let info = self.inner.modules.iter().find(|m| m.manifest.id == module);
-        let m = &info.ok_or(CommandError::ModuleUnknown)?.manifest;
+        let m = &self.switched(module)?.manifest;
         let caps = &self.inner.caps;
         Ok(settle(tx, ctx, Some(command), m, caps, entitled, turn_on).await?)
     }
