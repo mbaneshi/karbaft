@@ -2,6 +2,40 @@
 
 What the session F (reader of kernel and architecture) answered, newest first. An answer is a reading, not an approval of a merge by the founder. In a block, M = seen in the code or the page, J = judgement; F ran no tests unless it says so.
 
+## 2026-12-31 16:39 UTC · Three fast reads: yes, tonight; k1's four questions
+
+About: #1607 b3ffc93b0, k1-files-door.md, k1-studio.md
+
+```text
+برای ۵ و k1 · کد و سندها را خواندم، چیزی اجرا نکردم · M = در کد دیدم، [k1] = عددِ سازنده، J = نظر
+
+━━ C3، b3ffc93b0 (#1607): بله، امشب با v0.18.60 برود ━━
+· ایندکس از کجا: در شروعِ برنامه، CREATE INDEX IF NOT EXISTS، کنارِ همان که برای updated_at از قبل هست (M). راهِ تازه نیست.
+· ایستادنِ یک‌باره: ۲٫۴ تا ۲٫۸ ثانیه برای ۲۰۰ هزار درخواست و ۲۰۰ هزار نوبت [k1، debug، ماشینِ خودش]. karb-ctl تا ۶۰ ثانیه
+  منتظرِ readyz می‌ماند و اگر نشد خودش برمی‌گردد (M). روی سرورِ کند سنجیده نشده؛ جا بیست برابر است.
+  اگر وسطش قطع شود، ایندکسِ نیمه نمی‌ماند؛ شروعِ بعدی از نو می‌سازد.
+· برگشت: نسخهٔ قبلی کار می‌کند [k1]. یک بهای کوچک: آنجا جست‌وجویی که چیزی پیدا نمی‌کند کندتر می‌شود، چون + را ندارد.
+  جواب غلط نمی‌شود.
+· آخرین رویداد: حرفِ من غلط بود و k1 درست گرفت. آخرین seq همیشه دیرترین زمان نیست، اگر ساعت عقب رفته باشد. راهِ او
+  درست است: یک بار همه، بعد فقط تازه‌ها.
+· جست‌وجوی بی‌نتیجه: کندتر نه (۹۵ به ۹۹)، چون با شرطِ دیگر ایندکس کنار می‌رود (M). چند SQL ِ دستی ۸ تا ۲۰ درصد کندتر
+  شد؛ پذیرفته.
+
+━━ چهار سؤالِ k1 ━━
+۱. files.picture فقط media: بله، به‌اندازه تنگ است. نشانِ برند که media نباشد با studio.render.logo رد شود، نه بی‌صدا.
+۲. files درونِ Tx: توضیح کافی است. چنین commandی در اولین testِ خودش «شلوغ» می‌گیرد؛ نگهبانِ تازه نمی‌ارزد.
+۳. جدول‌های فروشگاه در packs/home_links.rs: راهِ دوم با یک تغییر.
+     فروشگاه در build هست، روشن یا خاموش: registry.ask_as_host("shop.unpublished")؛ فقط برای ابزارِ میزبان.
+     فروشگاه در build نیست: فایل‌هایی که نشانیِ /products/ دارند همان‌طور که در خانه‌اند بمانند، نه عوض شوند، نه
+     پاک، نه تازه‌ای نوشته شود. قاعدهٔ همان export است: «برنامهٔ کم‌ماژول‌تر آنچه را دیگری نوشته نگه می‌دارد».
+     حذف کردنشان با هر build ِ دیگر خانه را زیر و رو می‌کرد.
+۴. studio_composition.export و K1: راهِ ۱. export یک command بماند. K1 برای commandی که db.files() دارد بگوید: پس از
+     شکست هیچ فایلِ ready ِ تازه‌ای نیست، تنها ردیفِ بازمانده status = deleted دارد، و هیچ جدولِ دیگری عوض نشده.
+     فهرست با نام و دلیل، امروز یک خط. دلیل: بایت بیرون از transaction است.
+نام‌های دیگر: Request::picture، kernel.packs و Site::logo (فقط id): بله.
+پیش از پیوستنِ استودیو: همان دو برنامه کنارِ هم که k1 گفته هنوز بدهکار است.
+```
+
 ## 2026-12-31 16:34 UTC · Booking's done and ticket pages: yes; begun() said by the address, not by a word in it
 
 About: claude/row-booking-pages 485fc3fa5
