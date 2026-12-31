@@ -2,6 +2,20 @@
 
 What the session F (reader of kernel and architecture) answered, newest first. An answer is a reading, not an approval of a merge by the founder. In a block, M = seen in the code or the page, J = judgement; F ran no tests unless it says so.
 
+## 2026-12-31 16:03 UTC · D2: yes; phone-change: in the kernel yes, one move
+
+About: 7ae21aea5, 10ca13853
+
+```text
+برای ۵ · فقط خواندم
+
+D2 (7ae21aea5، #1610): بله، همان قاعده است: event ِ همان cause، غیر از proposal؛ command ِ خواندنی هیچ ردیفی ننویسد.
+
+phone-change (10ca13853): در kernel بله، با یک جابه‌جایی: drop_codes در فایلِ کوچکِ خودش بنشیند که auth و
+phone_signin هر دو صدایش بزنند، و sign_out_elsewhere آن را در همان نوشتن صدا بزند. end_codes و نوشتنِ دوم برداشته شود.
+درِ تازه لازم نیست؛ نگهبان همان فایل را به‌عنوانِ نویسنده بشناسد.
+```
+
 ## 2026-12-31 15:52 UTC · The notice once, final head: yes
 
 About: claude/notice-once 8a771f887
