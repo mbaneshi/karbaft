@@ -1,0 +1,575 @@
+From f3eae683c30a82caa3063f7aa984d1b8e2029028 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Thu, 31 Dec 2026 01:00:15 +0000
+Subject: [PATCH] refactor(crm): the activity log and the demo link's recent
+ opens read records; the new form of the shared reads
+
+Two raw queries, three SQLite-only lines and five uses of the connection fewer. The demo link's own query stays SQL: its index serves only a query with != ''.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01T4w3H7q1s7cAPTmwRn9V2s
+---
+ crates/modules/crm/src/lib.rs        |  44 ++----
+ crates/modules/crm/src/rows.rs       | 128 ++++++++++++++++
+ crates/modules/crm/src/rows/tests.rs | 212 +++++++++++++++++++++++++++
+ crates/modules/crm/src/said_no.rs    |  65 ++++----
+ 4 files changed, 395 insertions(+), 54 deletions(-)
+ create mode 100644 crates/modules/crm/src/rows.rs
+ create mode 100644 crates/modules/crm/src/rows/tests.rs
+
+diff --git a/crates/modules/crm/src/lib.rs b/crates/modules/crm/src/lib.rs
+index 05ecb8463..213876f06 100644
+--- a/crates/modules/crm/src/lib.rs
++++ b/crates/modules/crm/src/lib.rs
+@@ -10,7 +10,7 @@
+ 
+ use karb_core::sdk::to_db;
+ use karb_core::sdk::{
+-    Autonomy, Command, CommandError, Ctx, Db, Entity, FieldErrors, JobDecl, Lane, Module,
++    Autonomy, Command, CommandError, Ctx, Db, Entity, FieldErrors, Find, JobDecl, Lane, Module,
+     ModuleBuilder, SqliteConnection, Value, anyhow, async_trait, json, sqlx, zone_in,
+ };
+ use schemars::JsonSchema;
+@@ -677,17 +677,11 @@ impl Command for LogActivity {
+         let mut tx = self.db.write(Self::NAME).await?;
+         let (id, _) = tx.create(ctx, Activity::TYPE, input.data).await?;
+         // The stored (validated) activity, read back in the same transaction.
+-        let (data,): (String,) = sqlx::query_as("SELECT data FROM crm_crm_activity WHERE id = ?")
+-            .bind(&id)
+-            .fetch_one(tx.conn())
+-            .await
+-            .map_err(anyhow::Error::from)?;
+-        let activity: Value = serde_json::from_str(&data).map_err(anyhow::Error::from)?;
++        let (activity, _) = rows::record_ref(&mut tx, Activity::TYPE, &id).await?;
+         let mut opportunity_version = None;
+         if let Some(next) = activity["next_follow_up"].as_str() {
+             let opp = activity["opportunity"].as_str().unwrap_or_default();
+-            let (mut data, version) =
+-                outreach::fetch_ref(tx.conn(), outreach::SQL_OPPORTUNITY, opp).await?;
++            let (mut data, version) = rows::record_ref(&mut tx, Opportunity::TYPE, opp).await?;
+             data["next_follow_up"] = json!(next);
+             opportunity_version = Some(
+                 tx.update(ctx, Opportunity::TYPE, opp, data, version)
+@@ -1175,8 +1169,7 @@ impl Command for AttachDemo {
+             )));
+         }
+         let mut tx = self.db.write(Self::NAME).await?;
+-        let found =
+-            outreach::fetch(tx.conn(), outreach::SQL_OPPORTUNITY, &input.opportunity).await?;
++        let found = rows::record(&mut tx, Opportunity::TYPE, &input.opportunity).await?;
+         let Some((mut data, version)) = found else {
+             return Err(CommandError::EntityNotFound);
+         };
+@@ -1237,8 +1230,7 @@ impl Command for MarkWon {
+             return Ok(json!({"refused": "value_negative"}));
+         }
+         let mut tx = self.db.write(Self::NAME).await?;
+-        let found =
+-            outreach::fetch(tx.conn(), outreach::SQL_OPPORTUNITY, &input.opportunity).await?;
++        let found = rows::record(&mut tx, Opportunity::TYPE, &input.opportunity).await?;
+         let Some((mut data, version)) = found else {
+             return Err(CommandError::EntityNotFound);
+         };
+@@ -1283,22 +1275,15 @@ const OPEN_DEBOUNCE_MINUTES: i64 = 10;
+ 
+ /// `link_opened` rows of one opportunity newer than `cutoff`.
+ async fn recent_opens(
+-    conn: &mut karb_core::sdk::sqlx::SqliteConnection,
++    db: &mut impl rows::Rows,
+     opportunity: &str,
+     cutoff: &str,
+ ) -> Result<i64, CommandError> {
+-    let (n,): (i64,) = sqlx::query_as(
+-        "SELECT COUNT(*) FROM crm_crm_activity
+-         WHERE json_extract(data, '$.opportunity') = ?
+-           AND json_extract(data, '$.kind') = 'link_opened'
+-           AND json_extract(data, '$.occurred_at') > ?",
+-    )
+-    .bind(opportunity)
+-    .bind(cutoff)
+-    .fetch_one(conn)
+-    .await
+-    .map_err(anyhow::Error::from)?;
+-    Ok(n)
++    let opens = Find::all()
++        .eq("opportunity", opportunity)
++        .eq("kind", "link_opened")
++        .gt("occurred_at", cutoff);
++    db.records().count(Activity::TYPE, &opens).await
+ }
+ 
+ /// The public `/d/<tag>` link: returns the stored demo address and, with
+@@ -1337,6 +1322,8 @@ impl Command for OpenDemoLink {
+         let cutoff = to_db(now - chrono::Duration::minutes(OPEN_DEBOUNCE_MINUTES));
+         let (id, url, recent) = {
+             let mut read = self.db.read().await?;
++            // Stays SQL: the unique index serves only a query that says
++            // `!= ''`, which `Find` cannot, and a visitor waits here.
+             let found: Option<(String, String)> = sqlx::query_as(
+                 "SELECT id, data FROM crm_crm_opportunity
+                  WHERE json_extract(data, '$.demo_tag') = ?
+@@ -1354,13 +1341,13 @@ impl Command for OpenDemoLink {
+             if !valid_demo_url(url) {
+                 return Err(CommandError::EntityNotFound);
+             }
+-            let recent = recent_opens(read.conn(), &id, &cutoff).await?;
++            let recent = recent_opens(&mut read, &id, &cutoff).await?;
+             (id, url.to_owned(), recent)
+         };
+         if input.record && recent == 0 {
+             let mut tx = self.db.write(Self::NAME).await?;
+             // Re-check under the write lock: two opens may race.
+-            if recent_opens(tx.conn(), &id, &cutoff).await? == 0 {
++            if recent_opens(&mut tx, &id, &cutoff).await? == 0 {
+                 tx.create(
+                     ctx,
+                     Activity::TYPE,
+@@ -1471,6 +1458,7 @@ mod payments;
+ pub use nudge::{NUDGE_TEXT, Nudge, nudge_target, unreminded_offers};
+ pub use offer::{MAX_VALID_DAYS, OfferReply};
+ mod prospect;
++mod rows;
+ mod said_no;
+ pub use channel::Channel;
+ /// The outreach guard's boot SQL (tables, seal reset, monotone backfill);
+diff --git a/crates/modules/crm/src/rows.rs b/crates/modules/crm/src/rows.rs
+new file mode 100644
+index 000000000..f2b84c9a7
+--- /dev/null
++++ b/crates/modules/crm/src/rows.rs
+@@ -0,0 +1,128 @@
++//! CRM's own records read without SQL. [`Rows`] is what a read snapshot and a
++//! write transaction both give, so one function serves both. The functions
++//! here are the new form of the ones that take a connection (`outreach::fetch`,
++//! `said_no::closed`, `load_settings`): the old form stands beside this one
++//! until its last caller has moved, then it goes.
++
++// Each file moves in a change of its own; until then some have no caller.
++#![allow(dead_code)]
++
++use crate::outreach::other;
++use crate::said_no::{Closed, Row};
++use crate::{Business, Contact, OutreachSettings};
++use karb_core::sdk::{CommandError, Entity, Find, Read, Records, Tx, Value, anyhow, zone_in};
++
++/// A [`Read`] or a [`Tx`].
++pub(crate) trait Rows: Send {
++    fn records(&mut self) -> Records<'_>;
++    /// The site's own time zone, by name.
++    fn zone(&mut self) -> impl Future<Output = Result<String, CommandError>> + Send;
++}
++
++macro_rules! rows {
++    ($($type:ty),+) => {$(
++        impl Rows for $type {
++            fn records(&mut self) -> Records<'_> {
++                <$type>::records(self)
++            }
++            async fn zone(&mut self) -> Result<String, CommandError> {
++                Ok(zone_in(self.conn()).await?.name().to_owned())
++            }
++        }
++    )+};
++}
++rows!(Read, Tx);
++
++/// One record's `(data, version)` by id. Stored data that is not JSON is an
++/// error, as in `outreach::fetch`.
++pub(crate) async fn record(
++    db: &mut impl Rows,
++    type_: &str,
++    id: &str,
++) -> Result<Option<(Value, i64)>, CommandError> {
++    let Some(mut row) = db.records().get(type_, id).await? else {
++        return Ok(None);
++    };
++    let data = row["data"].take();
++    if data.is_null() {
++        readable(db, type_, &Find::all().eq("id", id)).await?;
++    }
++    let version = row["version"].as_i64();
++    let version = version.ok_or_else(|| other(anyhow::anyhow!("a row without a version")))?;
++    Ok(Some((data, version)))
++}
++
++/// A record that an `x-ref` guarantees; its absence is an internal error.
++pub(crate) async fn record_ref(
++    db: &mut impl Rows,
++    type_: &str,
++    id: &str,
++) -> Result<(Value, i64), CommandError> {
++    record(db, type_, id)
++        .await?
++        .ok_or_else(|| other(anyhow::anyhow!("a referenced crm row is missing")))
++}
++
++/// `Records::find` gives data that is not JSON as `null`; this says so.
++async fn readable(db: &mut impl Rows, type_: &str, find: &Find) -> Result<(), CommandError> {
++    for row in db.records().find_as::<Value>(type_, find).await? {
++        row.map_err(other)?;
++    }
++    Ok(())
++}
++
++/// The settings in force, as [`crate::load_settings`].
++pub(crate) async fn settings_now(db: &mut impl Rows) -> Result<OutreachSettings, CommandError> {
++    let mut settings = saved_settings(db).await?;
++    if settings.timezone.is_empty() {
++        settings.timezone = db.zone().await?;
++    }
++    Ok(settings)
++}
++
++/// The settings row as saved, as [`crate::stored_settings`].
++pub(crate) async fn saved_settings(db: &mut impl Rows) -> Result<OutreachSettings, CommandError> {
++    let one = Find::all().limit(1);
++    let rows = db.records().find_as(OutreachSettings::TYPE, &one).await?;
++    match rows.into_iter().next() {
++        Some(row) => row.map_err(other),
++        None => Ok(OutreachSettings::default()),
++    }
++}
++
++/// What is closed to contact, as `said_no::closed`. It reads every business
++/// and every contact whole: heavier than the old form, see the page.
++pub(crate) async fn closed_now(db: &mut impl Rows) -> Result<Closed, CommandError> {
++    let mut rows: Vec<Row> = Vec::new();
++    for type_ in [Business::TYPE, Contact::TYPE] {
++        let found = db.records().find(type_, &Find::all()).await?;
++        if found.iter().any(|r| r["data"].is_null()) {
++            readable(db, type_, &Find::all()).await?;
++        }
++        rows.extend(found.iter().map(|r| {
++            let data = &r["data"];
++            let business = if type_ == Business::TYPE {
++                &r["id"]
++            } else {
++                &data["business"]
++            };
++            let no = &data["do_not_contact"];
++            let no = *no == true || no.as_f64() == Some(1.0);
++            (text(business), Some(i64::from(no)), text(&data["phone"]))
++        }));
++    }
++    Ok(Closed::of(&rows))
++}
++
++/// A field as text, whatever was stored in it.
++fn text(field: &Value) -> Option<String> {
++    match field {
++        Value::Null => None,
++        Value::String(s) => Some(s.clone()),
++        Value::Bool(b) => Some(i64::from(*b).to_string()),
++        other => Some(other.to_string()),
++    }
++}
++
++#[cfg(test)]
++mod tests;
+diff --git a/crates/modules/crm/src/rows/tests.rs b/crates/modules/crm/src/rows/tests.rs
+new file mode 100644
+index 000000000..3c8852f84
+--- /dev/null
++++ b/crates/modules/crm/src/rows/tests.rs
+@@ -0,0 +1,212 @@
++use super::*;
++use crate::outreach::{SQL_BUSINESS, fetch as old_fetch};
++use crate::{Crm, load_settings, said_no};
++use karb_core::sdk::testkit::TestSite;
++use karb_core::sdk::{Ctx, Db, Module, ModuleBuilder, async_trait, json, sqlx};
++use std::sync::{Arc, OnceLock};
++
++/// The CRM, and its own `Db` for the test.
++struct WithDb(Arc<OnceLock<Db>>);
++
++struct Nothing;
++#[async_trait]
++impl karb_core::sdk::Command for Nothing {
++    const NAME: &'static str = "crm.nothing";
++    const DESCRIPTION: &'static str = "Does nothing.";
++    const PERMISSION: &'static str = "crm_business:read";
++    const AUTONOMY: karb_core::sdk::Autonomy = karb_core::sdk::Autonomy::Never;
++    type Input = said_no::ClosedInput;
++    type Output = Value;
++    async fn execute(&self, _: &Ctx, _: said_no::ClosedInput) -> Result<Value, CommandError> {
++        Ok(Value::Null)
++    }
++}
++
++impl Module for WithDb {
++    fn manifest(&self) -> &'static str {
++        Crm.manifest()
++    }
++    fn register(&self, m: &mut ModuleBuilder) {
++        Crm.register(m);
++        let out = self.0.clone();
++        m.command_with(move |db| {
++            assert!(out.set(db).is_ok());
++            Nothing
++        });
++    }
++}
++
++async fn site() -> (TestSite, Db) {
++    let db = Arc::new(OnceLock::new());
++    let site = TestSite::new(vec![Box::new(WithDb(db.clone()))]).await;
++    let db = db.get().unwrap().clone();
++    (site, db)
++}
++
++async fn put(site: &TestSite, table: &str, id: &str, data: &str) {
++    let at = "2026-01-01T00:00:00.000Z";
++    let sql = format!(
++        "INSERT INTO {table} (id, version, data, search_key, created_at, updated_at) VALUES (?, 3, ?, '', ?, ?)"
++    );
++    sqlx::query(sqlx::AssertSqlSafe(sql))
++        .bind(id)
++        .bind(data)
++        .bind(at)
++        .bind(at)
++        .execute(site.pool())
++        .await
++        .unwrap();
++}
++
++const BUSINESS: &str = "crm_crm_business";
++const CONTACT: &str = "crm_crm_contact";
++
++/// The words of an answer or of its error.
++fn said<T: std::fmt::Debug>(r: Result<T, CommandError>) -> String {
++    format!("{r:?}")
++}
++
++#[tokio::test]
++async fn one_record_reads_the_same_in_both_forms_a_broken_one_included() {
++    let (site, db) = site().await;
++    put(
++        &site,
++        BUSINESS,
++        "whole",
++        r#"{"name":"a","phone":"02112345678"}"#,
++    )
++    .await;
++    put(&site, BUSINESS, "null", "null").await;
++    put(&site, BUSINESS, "broken", r#"{"name":"#).await;
++    for id in ["whole", "null", "broken", "absent"] {
++        let mut read = db.read().await.unwrap();
++        let old = said(old_fetch(read.conn(), SQL_BUSINESS, id).await);
++        assert_eq!(
++            said(record(&mut read, Business::TYPE, id).await),
++            old,
++            "{id}"
++        );
++        assert_eq!(old.starts_with("Err"), id == "broken", "{id}: {old}");
++        drop(read);
++        let mut tx = db.write("crm.nothing").await.unwrap();
++        assert_eq!(said(record(&mut tx, Business::TYPE, id).await), old, "{id}");
++    }
++    let mut read = db.read().await.unwrap();
++    assert!(
++        record_ref(&mut read, Business::TYPE, "absent")
++            .await
++            .is_err()
++    );
++}
++
++#[tokio::test]
++async fn the_settings_read_the_same_in_both_forms() {
++    let (site, db) = site().await;
++    let same = async || {
++        let mut read = db.read().await.unwrap();
++        let old = said(load_settings(read.conn()).await);
++        assert_eq!(said(settings_now(&mut read).await), old);
++        old
++    };
++    assert!(same().await.contains("Asia/Tehran"));
++    let mut own = serde_json::to_value(OutreachSettings::default()).unwrap();
++    own["daily_cap"] = json!(7);
++    put(&site, "crm_crm_outreach_settings", "s", &own.to_string()).await;
++    assert!(same().await.contains("daily_cap: 7"));
++    sqlx::query("UPDATE crm_crm_outreach_settings SET data = '{\"daily_cap\":\"x\"}'")
++        .execute(site.pool())
++        .await
++        .unwrap();
++    assert!(same().await.starts_with("Err"));
++}
++
++async fn both_closed(db: &Db) -> [Result<(Vec<String>, Vec<String>), String>; 2] {
++    let sorted = |c: Closed| {
++        let (businesses, numbers) = c.into_parts();
++        let mut parts = (Vec::from_iter(businesses), Vec::from_iter(numbers));
++        parts.0.sort();
++        parts.1.sort();
++        parts
++    };
++    let mut read = db.read().await.unwrap();
++    let old = said_no::closed(read.conn()).await;
++    let new = closed_now(&mut read).await;
++    [old, new].map(|c| c.map(sorted).map_err(|_| "error".to_owned()))
++}
++
++#[tokio::test]
++async fn who_is_closed_reads_the_same_in_both_forms_odd_values_included() {
++    let (site, db) = site().await;
++    // Every value of "no" with every value of "phone", on both types.
++    let no = [
++        "true", "false", "1", "0", "1.0", "\"1\"", "\"true\"", "null", "[1]",
++    ];
++    let phone = [
++        "\"021 1234 5678\"",
++        "\"+98 912 345 6789; 02187654321\"",
++        "9123456789",
++        "\"\"",
++        "null",
++        "true",
++        "[\"02155556666\"]",
++    ];
++    let mut n = 0;
++    for no in no {
++        for phone in phone {
++            n += 1;
++            let data = format!(r#"{{"do_not_contact":{no},"phone":{phone}}}"#);
++            put(&site, BUSINESS, &format!("b{n}"), &data).await;
++            let of = if n % 5 == 0 {
++                "7".to_owned()
++            } else {
++                format!("\"b{}\"", n / 2 + 1)
++            };
++            let data = format!(r#"{{"business":{of},"do_not_contact":{no},"phone":"0219{n:07}"}}"#);
++            put(&site, CONTACT, &format!("c{n}"), &data).await;
++        }
++    }
++    put(&site, BUSINESS, "bare", "{}").await;
++    put(&site, CONTACT, "bare", "{}").await;
++    let [old, new] = both_closed(&db).await;
++    assert_eq!(new, old);
++    let (businesses, numbers) = old.unwrap();
++    assert!(
++        businesses.len() > 20 && businesses.len() < n,
++        "{businesses:?}"
++    );
++    assert!(numbers.len() > 20, "{numbers:?}");
++
++    // Only here: the index on a contact's business refuses broken JSON.
++    put(&site, BUSINESS, "broken", r#"{"phone":"#).await;
++    assert_eq!(
++        both_closed(&db).await,
++        [Err("error".into()), Err("error".into())]
++    );
++}
++
++/// By hand: `cargo test -p karb-module-crm --lib rows -- --ignored --nocapture`.
++#[tokio::test]
++#[ignore = "a measurement, not a check"]
++async fn how_long_who_is_closed_takes() {
++    let (site, db) = site().await;
++    let notes = "x".repeat(600);
++    for n in 0..4000 {
++        let data = json!({"name": "n", "notes": notes, "phone": format!("0212{n:07}"),
++                          "do_not_contact": n % 50 == 0, "business": format!("b{n}")});
++        put(&site, BUSINESS, &format!("b{n}"), &data.to_string()).await;
++        put(&site, CONTACT, &format!("c{n}"), &data.to_string()).await;
++        if n == 399 || n == 3999 {
++            let mut read = db.read().await.unwrap();
++            let (mut old, mut new) = (0.0, 0.0);
++            for _ in 0..5 {
++                let t = std::time::Instant::now();
++                said_no::closed(read.conn()).await.unwrap();
++                old += t.elapsed().as_secs_f64() * 200.0;
++                let t = std::time::Instant::now();
++                closed_now(&mut read).await.unwrap();
++                new += t.elapsed().as_secs_f64() * 200.0;
++            }
++            println!("{} businesses: old {old:.1} ms, new {new:.1} ms", n + 1);
++        }
++    }
++}
+diff --git a/crates/modules/crm/src/said_no.rs b/crates/modules/crm/src/said_no.rs
+index d44c47b12..b86e5c8f3 100644
+--- a/crates/modules/crm/src/said_no.rs
++++ b/crates/modules/crm/src/said_no.rs
+@@ -75,10 +75,47 @@ impl Closed {
+     pub fn number(&self, field: &str) -> bool {
+         number_keys(field).iter().any(|k| self.numbers.contains(k))
+     }
++
++    #[cfg(test)]
++    pub fn into_parts(self) -> (HashSet<String>, HashSet<String>) {
++        (self.businesses, self.numbers)
++    }
++
++    /// From every business and every contact.
++    pub fn of(rows: &[Row]) -> Closed {
++        let mut businesses: HashSet<String> = rows
++            .iter()
++            .filter(|r| r.1 == Some(1))
++            .filter_map(|r| r.0.clone())
++            .collect();
++        let numbers_of = |of: &HashSet<String>| -> HashSet<String> {
++            rows.iter()
++                .filter(|r| r.0.as_ref().is_some_and(|b| of.contains(b)))
++                .filter_map(|r| r.2.as_deref())
++                .flat_map(number_keys)
++                .collect()
++        };
++        let said = numbers_of(&businesses);
++        for (business, _, phone) in rows {
++            let phone = phone.as_deref().unwrap_or_default();
++            if number_keys(phone).iter().any(|k| said.contains(k)) {
++                businesses.extend(business.clone());
++            }
++        }
++        // The twins' own numbers too, without closing anyone further.
++        let numbers = numbers_of(&businesses);
++        Closed {
++            businesses,
++            numbers,
++        }
++    }
+ }
+ 
++/// A business's id, whether it said no (1), and its phone field.
++pub(crate) type Row = (Option<String>, Option<i64>, Option<String>);
++
+ pub(crate) async fn closed(conn: &mut SqliteConnection) -> Result<Closed, CommandError> {
+-    let rows: Vec<(Option<String>, Option<i64>, Option<String>)> = sqlx::query_as(
++    let rows: Vec<Row> = sqlx::query_as(
+         // Compared and cast in SQL, so a row with an odd value in it is still
+         // read: the callers report such a row themselves.
+         "SELECT id, json_extract(data, '$.do_not_contact') = 1,
+@@ -93,31 +130,7 @@ pub(crate) async fn closed(conn: &mut SqliteConnection) -> Result<Closed, Comman
+     .fetch_all(conn)
+     .await
+     .map_err(other)?;
+-    let mut businesses: HashSet<String> = rows
+-        .iter()
+-        .filter(|r| r.1 == Some(1))
+-        .filter_map(|r| r.0.clone())
+-        .collect();
+-    let numbers_of = |of: &HashSet<String>| -> HashSet<String> {
+-        rows.iter()
+-            .filter(|r| r.0.as_ref().is_some_and(|b| of.contains(b)))
+-            .filter_map(|r| r.2.as_deref())
+-            .flat_map(number_keys)
+-            .collect()
+-    };
+-    let said = numbers_of(&businesses);
+-    for (business, _, phone) in &rows {
+-        let phone = phone.as_deref().unwrap_or_default();
+-        if number_keys(phone).iter().any(|k| said.contains(k)) {
+-            businesses.extend(business.clone());
+-        }
+-    }
+-    // The twins' own numbers too, without closing anyone further.
+-    let numbers = numbers_of(&businesses);
+-    Ok(Closed {
+-        businesses,
+-        numbers,
+-    })
++    Ok(Closed::of(&rows))
+ }
+ 
+ /// Whether the business with this id is closed to contact.
+-- 
+2.43.0
+
