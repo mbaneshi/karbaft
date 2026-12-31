@@ -1,0 +1,73 @@
+@font-face{font-family:V;src:url(Vazirmatn.woff2) format("woff2");font-weight:100 900}
+:root{--page:#fbfbfd;--card:#fff;--text:#1b1d28;--muted:#565a6e;--edge:#dfe1ea;--glow:#fff;
+  --rail:max(20px,calc((100% - 1100px)/2 - 28px))}
+html[data-brand=a]{--brand:#3d4bd8;--on:#fff;--style:solid}
+html[data-brand=b]{--brand:#b4502b;--on:#fff;--style:dashed}
+html[data-brand=c]{--brand:#0f7a5f;--on:#fff;--style:solid}
+@media (prefers-color-scheme:dark){
+  :root{--page:#12131a;--card:#1c1e28;--text:#eceef6;--muted:#aab0c4;--edge:#2e3140}
+  html[data-brand=a]{--brand:#98a2ff;--on:#12131a}
+  html[data-brand=b]{--brand:#f0a080;--on:#12131a}
+  html[data-brand=c]{--brand:#5fd0ae;--on:#12131a}}
+*{box-sizing:border-box;margin:0}
+body{background:var(--page);color:var(--text);font-family:V,sans-serif;line-height:1.9}
+section{position:relative;padding:96px 0;isolation:isolate}
+.in{max-width:1100px;margin:0 auto;padding:0 24px}
+h1{font-size:clamp(2rem,6vw,3.4rem);line-height:1.4}h2{font-size:1.7rem;margin-bottom:32px}
+p{color:var(--muted)}
+.card{background:var(--card);border:1px solid var(--edge);border-radius:16px;padding:24px}
+.cards{display:grid;grid-template-columns:repeat(3,1fr);gap:40px}
+.cards .card{min-height:220px}
+.steps{display:grid;grid-template-columns:1fr 1fr;gap:32px 112px}
+.steps .card:nth-child(even){margin-top:56px}
+.btn{display:inline-block;background:var(--brand);color:var(--on);padding:14px 36px;border-radius:999px;font-weight:700;text-decoration:none}
+
+/* The thread. Each section draws its own pieces; x is a place across the page,
+   measured from the left, and a section begins at the x where the one before ended. */
+.t{position:absolute;inset:0;z-index:-1;pointer-events:none}
+.t i{position:absolute;display:block;border:0 var(--style) var(--brand)}
+.v{width:2px;border-left-width:2px!important;view-timeline:--t block}
+.t .band{left:0;right:0;top:260px;height:80px}
+/* a turn inside the top band of a section: down at one side, across, down at the other */
+.h{height:40px}
+.to-left{border-bottom-width:2px!important;border-right-width:2px!important;border-radius:0 0 28px 0;top:0;height:40px}
+.to-right{border-bottom-width:2px!important;border-left-width:2px!important;border-radius:0 0 0 28px;top:0;height:40px}
+.down-left{border-top-width:2px!important;border-left-width:2px!important;border-radius:28px 0 0 0;top:38px;height:40px;width:32px}
+.down-right{border-top-width:2px!important;border-right-width:2px!important;border-radius:0 28px 0 0;top:38px;height:40px;width:32px}
+.dot{position:absolute;width:12px;height:12px;border-radius:50%;background:var(--brand)}
+
+/* 1 hero: starts at the right side */
+.hero{padding-top:128px}
+/* 5 the button draws the last piece itself, from the rail to itself */
+.end{position:relative;margin-top:40px}
+.end .btn{position:relative;margin-right:calc(var(--gap))}
+.end::before{content:"";position:absolute;pointer-events:none;top:-40px;bottom:50%;right:0;width:var(--gap);
+  border:0 var(--style) var(--brand);border-right-width:2px;border-bottom-width:2px;border-radius:0 0 28px 0;margin-right:-2px}
+.last .up{margin-right:-2px}
+.last{--gap:64px}
+
+/* The bright point: travels down a straight piece as it crosses the screen. No script. */
+@supports (animation-timeline:view()){
+  @media (prefers-reduced-motion:no-preference){
+    .v::after{content:"";position:absolute;left:-6px;width:10px;height:10px;border-radius:50%;background:var(--brand);
+      box-shadow:0 0 0 4px color-mix(in srgb,var(--brand) 30%,transparent),0 0 16px 6px color-mix(in srgb,var(--brand) 55%,transparent);
+      animation:go linear both;animation-timeline:--t}
+    @keyframes go{0%,29%{top:0;opacity:0}30%{opacity:1}70%{opacity:1}71%,100%{top:calc(100% - 10px);opacity:0}}}}
+@media print{.v::after{display:none}}
+
+/* Phone: always at the right side, never over text. */
+@media (max-width:760px){
+  :root{--rail:16px}
+  section{padding:56px 0}.hero{padding-top:72px}
+  .in{padding:0 40px 0 20px}
+  .cards,.steps{grid-template-columns:1fr;gap:20px}.steps .card:nth-child(even){margin-top:0}
+  .t .to-left,.t .to-right,.t .down-left,.t .down-right,.t .band{display:none}
+  .t .after{display:none}
+  .t>.v{left:calc(100% - var(--rail))!important;top:0!important;bottom:0!important;height:auto!important}
+  .hero .t .v{top:96px!important}
+  .hero .dot{left:calc(100% - var(--rail) - 5px)!important;top:90px!important}
+  .last .t .v{display:none}
+  .last{--gap:24px}.end::before{top:-40px}
+  .last .in{padding-right:var(--rail)}
+  .last h2,.last p{margin-right:24px}
+}
