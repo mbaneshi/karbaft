@@ -71,6 +71,12 @@ By reading, on train/b2 `d9f7a3ec9`. **No query of crm or booking names another 
 
 ## Report
 
+**31 December, 10:36 UTC. F's first law is a test: `claude/column-sources-1` 988e337f5** (`docs/operations/column-sources.md`; eight lines for whoever joins booking's hook). 13 tables, 39 columns, none stricter than its source; today's fault planted and seen.
+
+**Booking 02b6ec598: F2 and G have said yes (5's word); m1's second look is the last one.** m2 has the second law: each booking of the hourly pass in a write of its own, and a list of all timed jobs.
+
+**For 5, how many job records are forgotten at once:** in an ordinary hour, as many as bookings that began in it without having been reminded: a sent reminder, a cancel, a move and a deletion take their record along at once. So a handful at most for one clinic. Hundreds only after the server had been down for days, or bookings were removed around the hooks; then 75 ms for 600, in writes of about 12 ms, once. Read from the code, not counted on a real site.
+
 **31 December, 10:26 UTC. For G and 5, a correction: booking's cancel is NOT slower, nor is the half-hour booking.** In m2's first times the old program had always run first. Again in alternating order, six runs each, medians in ms, old -> new:
 
 | | Old | New |
