@@ -1,12 +1,12 @@
 # Now
 
-**Updated: 2026-12-31 12:01 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
+**Updated: 2026-12-31 12:28 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
 
-**THE QUEUE IS EMPTY (31 December, 12:00): `dev` = `c0b45714b`** (#1572 batch 3, the moves; #1573 own rows only: all three steps of WHO are in). Rows of 20 still to leave: 16. Lines still to leave: 46,071 (53,651 this morning). Kernel 41,740, server 35,142. SQL places outside `src/sql/`: 519.
+**THE PAGE TREE IS IN (31 December, 12:27): `dev` = `73309119c`** (#1576: the pages' tree, its operations and the dashboard's view descriptions are a crate of their own, `karb-tree`; 22 of 22, 11,581 tests). Kernel 35,797, server 35,142. Lines still to leave: 40,594. Rows of 20 still to leave: 16.
 
 **THE FOUNDER'S RULES FOR THE QUEUE stay in force (own words to session 5, 31 December, 10:57):** (1) The head of a batch that is on the machines is LOCKED: only the repair of a red is added to it. (2) At most three batches wait. (3) A maker whose work is in the queue brings THAT home first: the run by use, the repair of a red, a reader's answer. (4) Everybody else builds on the own branch and takes `dev` in every hour. (5) A batch that stays red is split: pure moves by themselves, changes of behaviour by themselves.
 
-**NEXT, in this order, not more than three:** the page tree alone (`train/tree`, from `claude/karb-tree-on-who3` `9be405aa3`; read, yes; kernel 41,740 -> 35,797) · batch 4 (steward worker 1, `claude/batch-4`, on the page tree) · the purchase grant alone (`claude/pay-grant`, money). Then: MCP and keys, the page builder's settings with the shell (`claude/pages-line`), the dashboard's first pages. **Whoever builds on: take `dev` `c0b45714b` in now.** v0.18.57 (who-1, who-2, the grey look) is staged and waits for the founder's yes.
+**NEXT, in this order, not more than three wait:** batch 4 (`train/4`, from `claude/batch-4-tree` `5c142b7e3`; its list is closed) · the purchase grant alone (`claude/pay-grant`, money). Then: MCP and keys, the page builder's settings with the shell (`claude/pages-line`), the dashboard's first pages with their switches off (`claude/screens-from-documents`). **Whoever builds on: take `dev` `73309119c` in now, better `train/4` when it is pushed:** `crates/core/src/view.rs` no longer exists. v0.18.57 (who-1, who-2, the grey look) is staged and waits for the founder's yes; v0.18.58 is cut after that answer.
 
 **WHO STEP 1 IS IN (31 December, 10:08): `dev` = `8072a7405`** (#1567: a signed-in customer stands in the log by their own id). On the machines: WHO step 2, `train/who-2` `bb1b2f594` (#1570). Behind it: the grey look (#1571; the founder's own yes to its changed reference pictures, 31 December, 10:26), batch 3 (`train/3`), WHO step 3, the page tree, batch 4. **EVERY SESSION, once per checkout: `scripts/setup-hooks` (the push hook then warns by itself).** **EVERY MAKER, before every push: `scripts/boundary-rises` on the own branch, exit 0:** a raised number without its `Raises:` line has cost three heads today.
 
