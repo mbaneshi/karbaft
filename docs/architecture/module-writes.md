@@ -1,7 +1,43 @@
 # The modules' writes: the common forms, and what stays outside
 
-For: session 5. On `train/b2` `d9f7a3ec9`: 108 write statements under `crates/modules` (G counts the same). Sorted by a
-script over the SQL text and spot-checked; not run.
+For: session 5. Counted on `train/b2` `f34ba46ea` and `dev` `86b9d4568` by a script over the SQL text of
+`crates/modules`, tests left out; not run. **118 write statements, not the 108 written here before:** the script cut
+two files short and missed `mcp` (7) and `content_publication` (3).
+
+## The count (31 December, about 04:20 UTC)
+
+**Left** = writes past the kernel that still have to move. **Done** = moved, on a branch; **none of it is in `dev` yet.**
+**Exception** = stays, by name, with its reason below.
+
+| Module | Who | At the start | Done | Exception | Left |
+| --- | --- | ---: | ---: | ---: | ---: |
+| appointments | steward's team | 15 | 0 | 0 | 15 |
+| channels | modular | 2 | 0 | 0 | 2 |
+| charges | accounts | 10 | 0 | 5 | 5 |
+| content | accounts | 6 | 3 | 0 | 3 |
+| crm | steward's team | 43 | 2 | 0 | 41 |
+| fleet | accounts | 8 | 0 | 0 | 8 |
+| knowledge | not named | 3 | 0 | 1 | 2 |
+| licenses | accounts | 16 | 0 | 10 | 6 |
+| mcp | mcp | 7 | 3 | 0 | 4 |
+| shop | steward's team | 8 | 0 | 1 | 7 |
+| **all** | | **118** | **8** | **17** | **93** |
+
+Done sits on `claude/content-plan-side` (content 3), `claude/set-rows` (crm 2) and `claude/mcp-side-tables` (mcp 3).
+
+## Exceptions by name (the list a guard will hold)
+
+| What | Writes | Why it stays |
+| --- | ---: | --- |
+| `knowledge_chunk_fts` | 1 | a search index: a virtual table, rebuilt from the chunks |
+| `charges_line` | 5 | the money ledger: its own rules of adding, reversing and blanking |
+| `shop_order_counter` | 1 | the order number: it must count without a gap or a repeat |
+| `licenses/src/import.rs` | 10 | the import of licences: a whole public list replaced at once |
+
+I add none. `knowledge_chunk` (2) waits for hooks on `Tx` and is in Left; so are the 6 writes that rebuild families and
+checks in `licenses/src/derive_cmd.rs`, and the silent writes into a record's JSON.
+
+## The forms (of the 108 counted first; the 10 missed ones are not sorted)
 
 | Form | How often | Kernel |
 | --- | --- | --- |
@@ -28,10 +64,9 @@ upserts write free text. Closed until a user comes.
 | `knowledge_chunk`, 2 (add, remove) | stay: record hooks only (a connection, no `Tx`), free text, a number as key |
 | `knowledge_chunk_fts`, 1 | stays: a search index, a virtual table |
 
-## Outside by name (F, 31 December, 03:10 UTC)
+## Also named by F (31 December, 03:10 UTC)
 
-- `crm_offer`, `crm_payment`, `content_publication`: become records, after shape changes exist.
-- `charges_line` (the money ledger), the licences import, `shop_order_counter` (order numbers).
+- `crm_offer`, `crm_payment`, `content_publication`: become records, after shape changes exist (counted in Left).
 - Silent writes into a record's JSON: the lease title (`charges/records.rs`), the count of presses (`crm/offer.rs`), a
   contact's "no" (`crm/said_no.rs`). They want their own half page.
 - The one-time statements in `SETUP`.
