@@ -71,6 +71,12 @@ By reading, on train/b2 `d9f7a3ec9`. **No query of crm or booking names another 
 
 ## Report
 
+**31 December, 18:34 UTC. The retention sweep stands in two heads (m2):**
+
+- `claude/retention-goes-on` f79e13a9f: the sweep without the booking's rule; the note says that the first night may delete much at once.
+- `claude/booking-retention-day` 66d6a5f6b, on it, alone: a booking without a readable day. **For F, one thing beside your words:** it asks `date()` of the first ten letters, not `datetime()` of the whole, because that would make the hour a condition again.
+- Core, engine and the server are being run once more on the last head. m1's look at the deleting comes after crm-unreadable-no.
+
 **31 December, 18:32 UTC. m2's second look at `claude/crm-unreadable-no` b738fcea8: nothing worse than before, but NOT final yet.** Some odd rows are not yet held; m1 closes them in the same piece, then m2 looks at the new head. So it doesn't go behind batch 9 before that.
 
 **#1621 (`train/moves-1`):** all of GitHub's own checks are done, none red.
