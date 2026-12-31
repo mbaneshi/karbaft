@@ -20,13 +20,8 @@ all=$(bash "$here/check-queue" --pieces | tr ',' '\n' | sort)
 tests() {
 	grep -aoE "^test .* \.\.\. FAILED|^not passed: .*|✘ .*|^error(\[[A-Z0-9]+\])?: .*" <<<"$1" | sed 's/^test //; s/ \.\.\. FAILED$//' | sort -u | sed '20q' || true
 }
-# holds <commit>: as in check-queue: the commit contains the tip of dev, or merging
-# that tip in would change no file.
-holds() {
-	! git merge-base --is-ancestor "$dev" "$1" 2>/dev/null || return 0
-	local made
-	made=$(git merge-tree --write-tree "$1" "$dev" 2>/dev/null) && [ "$made" = "$(git rev-parse "$1^{tree}")" ]
-}
+# shellcheck source=holds.sh
+. "$here/holds.sh"
 while true; do
 	# Two of these can run in one checkout: no FETCH_HEAD, and refs of the tree's own.
 	# A network that fails is not an answer: with --wait it is asked again.
@@ -46,7 +41,7 @@ while true; do
 		continue
 	fi
 	moved=
-	holds "$head" || moved="the tip of dev (${dev:0:9}) is not in it"
+	holds "$head" "$dev" || moved="the tip of dev (${dev:0:9}) is not in it"
 	green='' red='' busy=''
 	while read -r ref; do
 		case "$ref" in
@@ -87,7 +82,7 @@ while true; do
 	fi
 	first=$(git for-each-ref --sort=committerdate --count=1 --format='%(refname)' refs/remotes/$own/claim/)
 	[ -z "$first" ] || first=$(git cat-file blob "$first:results/claim" | sed -n 's/^commit=//p')
-	if [ -z "$left" ] && [ -z "$moved" ] && [ -n "$first" ] && ! holds "$first"; then
+	if [ -z "$left" ] && [ -z "$moved" ] && [ -n "$first" ] && ! holds "$first" "$dev"; then
 		echo "it was begun on ${first:0:9}, before dev moved: a drawn share that is not through by now never will be; then change a file and push again"
 	fi
 	[ -n "$left" ] || { echo "ALL GREEN: $(wc -l <<<"$all") parts; GitHub's deploy and boundary are asked at the merge${moved:+; $moved: take dev in and run it again before you hand over}"; exit; }
@@ -96,7 +91,7 @@ while true; do
 		echo "it has the files of ${first:0:9}, which was taken first and is not in it: no machine takes it; merge that commit in, never amend it"
 		exit 3
 	fi
-	if [ -z "$moved" ] && [ -n "$first" ] && ! holds "$first"; then
+	if [ -z "$moved" ] && [ -n "$first" ] && ! holds "$first" "$dev"; then
 		echo "it was begun on ${first:0:9}, before dev moved: no machine can finish this tree; change a file and push again"
 		exit 3
 	fi

@@ -8,7 +8,7 @@ trap 'rm -rf "$t"' EXIT
 unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE CLAIM_SECONDS
 export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_SYSTEM=/dev/null
 export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@example.invalid GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@example.invalid
-mkdir "$t/s" "$t/bin" && cp "$here/check-queue" "$here/ci-draw" "$t/s/"
+mkdir "$t/s" "$t/bin" && cp "$here/check-queue" "$here/holds.sh" "$here/ci-draw" "$t/s/"
 printf '#!/bin/sh\nexit ${NO_DOCKER:-0}\n' >"$t/bin/docker" && chmod +x "$t/bin/docker"
 # The free disk: $FREE GB, and 20 more when the file $BIG is gone.
 printf '#!/bin/sh\nn=${FREE:-100}; [ -z "${BIG:-}" ] || [ -e "$BIG" ] || n=$((n + 20))\necho head; echo "x 1 1 $((n * 1048576)) 1 /"\n' >"$t/bin/df" && chmod +x "$t/bin/df"
@@ -303,7 +303,7 @@ x=$(printf '040000 tree %s\tresults\n' "$(printf '100644 blob %s\tfmt.1-1.result
 git push -q origin "$(git commit-tree "$x" -m r):refs/heads/check-results/$tree/shop/1-1"
 new=$(git commit-tree "$tree" -p "$old" -m again) && git push -q -f origin "$new:refs/heads/try/spoil"
 printf '#!/bin/sh\necho head; echo "x 1 1 99999999 1 /"\n' >"$t/tools/df"
-git clone -q "$(git remote get-url origin)" "$t/sh" && mkdir "$t/sh/scripts" && cp "$here/check-share" "$here/ci-draw" "$t/sh/scripts/" &&
+git clone -q "$(git remote get-url origin)" "$t/sh" && mkdir "$t/sh/scripts" && cp "$here/check-share" "$here/holds.sh" "$here/ci-draw" "$t/sh/scripts/" &&
 	git -C "$t/sh" add scripts && git -C "$t/sh" -c user.name=t -c user.email=t@t commit -qm scripts
 share() { PATH=$t/tools:$PATH MAC_CHECK_PUBLISH=${3-a} bash "$t/sh/scripts/check-share" fmt "$1" "$tree" "$t/work-$2" 2>&1 || true; }
 is "a published run of another commit is refused" "$(share "$new" sp1 | grep -c "this tree has results of ${old:0:9} already")" 1
@@ -313,6 +313,18 @@ rest=$t/work-sp2/tree && first=$(git -C "$rest" ls-files | head -1)
 echo changed >"$rest/$first" && echo new >"$rest/left-behind" && mkdir -p "$rest/ign" && echo keep >"$rest/ign/built" && echo ign/ >>"$(git -C "$rest" rev-parse --git-path info/exclude)"
 share "$old" sp2 >/dev/null
 is "a stopped run's files are put back, the ignored builds stay" "$(git -C "$rest" status --porcelain | wc -l | tr -d ' ') $([ -e "$rest/left-behind" ] && echo left || echo gone) $(cat "$rest/ign/built")" "0 gone keep"
+# The real check-share asks the same as the queue: a head that merging dev in would not
+# change is run, one that lacks a file of dev is not.
+git fetch -q origin dev && git checkout -q --detach FETCH_HEAD && echo l >lo && git add lo && git commit -qm lower
+lo=$(git rev-parse HEAD)
+echo h >hi && git add hi && git commit -qm higher && git push -q -f origin HEAD:refs/heads/try/stack
+hi=$(git rev-parse HEAD) hitree=$(git rev-parse 'HEAD^{tree}')
+git push -q origin "$(git commit-tree "$lo^{tree}" -p origin/dev -p "$lo" -m merged):refs/heads/dev"
+ran() { PATH=$t/tools:$PATH bash "$t/sh/scripts/check-share" fmt try/stack "$hitree" "$t/work-sp4" 2>&1 || true; }
+is "the real check-share takes a head dev adds nothing to" "$(ran | grep -c "does not contain the tip of dev") $(git -C "$t/work-sp4/tree" rev-parse HEAD 2>/dev/null)" "0 $hi"
+git fetch -q origin dev && git checkout -q --detach FETCH_HEAD && echo z >zz && git add zz && git commit -qm zz && git push -q origin HEAD:refs/heads/dev
+is "and refuses one that lacks a file of dev" "$(ran | grep -c "does not contain the tip of dev")" 1
+git push -q origin ":refs/heads/try/stack"
 # A browser lock that a killed run left behind is taken away, one that is held is not.
 mkdir -p "$t/pw" "$t/home/.local/share/karbaft-ops" && lock=$t/home/.local/share/karbaft-ops/e2e.lock
 printf '#!/bin/sh\n[ "$1" != ps ] || { [ -z "${MUTE:-}" ] || exit 1; echo "${BOX:-}"; }\n' >"$t/pw/docker" && printf '#!/bin/sh\n! echo "${RUNS:-}" | grep -Eq -- "$2" || echo "$OTHER"\n' >"$t/pw/pgrep" && chmod +x "$t/pw/docker" "$t/pw/pgrep"
@@ -408,6 +420,24 @@ git checkout -q --detach origin/dev && echo theirs >c && git add c && git commit
 is "a version in conflict with dev is left alone" "$(q shop)" "nothing to do"
 is "and nothing of it ran" "$(grep -c "${clash:0:9}" "$RAN" || true)" 0
 git push -q origin ":refs/heads/train/v23"
+
+# In the row each holds the one below: a lower head that changed no file keeps the upper
+# one in it, one with a file more does not, and the log says which head is lacking.
+version train/v40 under
+under=$(git rev-parse HEAD)
+echo upper >u && git add u && git commit -qm upper && echo more >u && git commit -qam more && git push -q origin HEAD:refs/heads/train/v41
+upper=$(git rev-parse HEAD)
+git push -q origin "$(git commit-tree "$under^{tree}" -p "$under" -p origin/dev -m "took dev in"):refs/heads/train/v40"
+: >"$RAN"
+for _ in $(seq $((2 * total + 4))); do GATE=success q shop >/dev/null; ! grep -q " ${upper:0:9}" "$RAN" || break; done
+is "a lower head that changed no file keeps the upper one in the row" "$(grep -q " ${upper:0:9}" "$RAN" && echo yes)" yes
+git checkout -q --detach origin/train/v40 && echo fix >w && git add w && git commit -qm fix && git push -q origin HEAD:refs/heads/train/v40
+fixed=$(git rev-parse HEAD)
+: >"$RAN"
+said=$(for _ in $(seq $((2 * total + 4))); do GATE=success q shop; done)
+is "a lower head with a file more: the upper one is passed over" "$(grep -c " ${upper:0:9}" "$RAN" || true)" 0
+is "and the log says which head it lacks, once" "$(grep -c "train/v41 ${upper:0:9} is passed over: it lacks train/v40 ${fixed:0:9}" <<<"$said")" 1
+git push -q origin ":refs/heads/train/v40" ":refs/heads/train/v41"
 
 # A version our parts cannot merge is not in the line, and holds up no other.
 git fetch -q origin dev && git checkout -q --detach FETCH_HEAD

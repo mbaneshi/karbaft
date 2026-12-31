@@ -30,6 +30,8 @@ parts=$(share "$n")
 stop() { echo "CHECK SHARE $n NOT RUN: $*"; exit 1; }
 here=$(CDPATH='' cd -- "$(dirname "$0")" >/dev/null && pwd)
 began=$(date +%s)
+# shellcheck source=holds.sh
+. "$here/holds.sh"
 
 for tool in git node pnpm rustup cargo cc pgrep awk; do command -v "$tool" >/dev/null || stop "$tool is missing"; done
 mkdir -p "$w/.cargo" "$w/tmp" "$w/out"
@@ -72,7 +74,7 @@ git fetch -q origin "$ref"
 commit=$(git rev-parse 'FETCH_HEAD^{commit}')
 [ "$(git rev-parse "$commit^{tree}")" = "$want" ] || stop "$ref is tree $(git rev-parse "$commit^{tree}"), not $want"
 if ! git merge-base --is-ancestor origin/dev "$commit" && [ "$(git rev-parse --is-shallow-repository)" = true ]; then git fetch -q --unshallow origin; fi
-git merge-base --is-ancestor origin/dev "$commit" || stop "$ref does not contain the tip of dev"
+holds "$commit" origin/dev || stop "$ref does not contain the tip of dev, and merging it in would change files"
 # check-verdict adds up no results of two commits: one result of another commit spoils a
 # tree for good, a repeated part by hand too. Only what is published can.
 if [ -n "${MAC_CHECK_PUBLISH:-}" ]; then

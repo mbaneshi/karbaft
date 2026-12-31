@@ -70,6 +70,8 @@ if [ "$(git rev-parse --is-shallow-repository)" = true ]; then git fetch -q --un
 began=$work/began
 checker=$(git hash-object "$here/mac-check")
 say() { echo "$(date -u +%H:%M:%S) $*"; }
+# shellcheck source=holds.sh
+. "$here/holds.sh"
 
 # The waiting versions, lowest first: "<commit> <tree> <branch>".
 # ours: would the merge take these 22 parts? A version that changes the check itself needs
@@ -88,34 +90,33 @@ ours() {
 	}
 	return 1
 }
-# holds <commit> <dev>: the commit's tree is what dev and it make together. Either it
-# contains dev's tip, or merging that tip in would change no file (in a stack, after the
-# lower one is merged): the same tree, so its results stand and ci-merge judges as ever.
-holds() {
-	! git merge-base --is-ancestor "$2" "$1" 2>/dev/null || return 0
-	local made
-	made=$(git merge-tree --write-tree "$1" "$2" 2>/dev/null) && [ "$made" = "$(git rev-parse "$1^{tree}")" ]
-}
 # begun <commit>: it holds dev and is not in dev already.
 begun() { ! git merge-base --is-ancestor "$1" "$dev" && holds "$1" "$dev"; }
 waiting() {
-	local ref commit below draft all=''
+	local ref commit tree below under draft all=''
 	for ref in $(git for-each-ref --format='%(refname)' refs/remotes/queue/); do
 		commit=$(git rev-parse "$ref") ref=train/${ref#refs/remotes/queue/}
 		! grep -qxF "$commit" <<<"$skip" || continue
 		if begun "$commit" && ours "$commit" "$ref"; then
 			draft=0
 			! grep -qxF "$ref" <<<"$drafts" || draft=1
-			all+="$draft $(git rev-list --count "$dev..$commit") $commit $(git rev-parse "$commit^{tree}") $ref"$'\n'
+			all+="$draft $(git rev-list --no-merges --count "$dev..$commit") $commit $(git rev-parse "$commit^{tree}") $ref"$'\n'
 		fi
 	done
-	# Each stands on the one before it. A draft holds up no version that is ready.
-	below=
-	while read -r _ _ commit ref; do
+	# Each stands on the one before it: it holds that head, as it holds dev. A draft holds
+	# up no version that is ready.
+	below='' under=''
+	while read -r draft _ commit tree ref; do
 		[ -n "$commit" ] || continue
-		[ -z "$below" ] || git merge-base --is-ancestor "$below" "$commit" || continue
-		below=$commit
-		echo "$commit $ref"
+		if [ -n "$below" ] && ! holds "$commit" "$below"; then
+			[ "$draft" != 0 ] || [ -e "$work/seen/over-$commit-$below" ] || {
+				mkdir -p "$work/seen" && : >"$work/seen/over-$commit-$below"
+				say "$ref ${commit:0:9} is passed over: it lacks $under ${below:0:9}" >&2
+			}
+			continue
+		fi
+		below=$commit under=$ref
+		echo "$commit $tree $ref"
 	done < <(sort -n -k1,1 -k2,2 <<<"$all")
 	for ref in $(git for-each-ref --sort=committerdate --format='%(refname)' refs/remotes/try/); do
 		commit=$(git rev-parse "$ref")
