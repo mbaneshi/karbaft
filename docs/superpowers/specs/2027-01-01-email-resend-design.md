@@ -1,5 +1,7 @@
 # E-mail through Resend, for a foreign-lane site
 
+> ساختن ایستاده، تا حرفِ بنیان‌گذار
+
 **Status:** proposal, read by F (shape below is F's). Nothing in core or server is written. **Lane:** foreign only (ADR 0029). **Today:** the foreign lane has no e-mail; the owner's setup link goes out by SMS only, so a site cannot be handed over without an SMS provider.
 
 ## 1. First user, and why it does not go through the outbox
