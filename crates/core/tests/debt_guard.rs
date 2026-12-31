@@ -117,6 +117,9 @@ const MODULES_USING_CRM: usize = 3;
 const LANGUAGE_LINES_OUTSIDE_THE_KERNEL: usize = 64;
 /// Ways to register something in `ModuleBuilder` (`pub fn` of its `impl`).
 /// By this definition: v0.18.35 / dev b812767b8 / bundle 08924f46 = 16 / 16 / 16.
+/// The 21st is `step`: the founder's yes, 31 December 2026, 19:40, in session
+/// 5; the list is closed again at 21. A 22nd stays red until the founder has
+/// said yes to it. Back to 20 when the page builder is out (F).
 const WAYS_TO_REGISTER: usize = 21;
 /// Server lines that know a module in any of three ways: SQL that names its
 /// table, a typed call (`karb_module_*`), or its id written as a string. One

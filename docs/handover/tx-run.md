@@ -19,3 +19,9 @@ alone, on `train/settings`.
   `direct::check_sms` on a read, and channels reads the length limit. A named
   read takes that over.
 - The other writes across modules that wait for this.
+
+## The 21st way to register
+
+`m.step`: the founder's yes, 31 December 2026, 19:40, in session 5 (as session 5
+passed it on); the list is closed again at 21. F: back to 20 when the page builder
+is out. It joins after batches 8 and 9.
