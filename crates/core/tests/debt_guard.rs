@@ -1199,7 +1199,7 @@ appointments.day providers: id name
 appointments.hours providers: id name dated_rules
 appointments.hours ranges: provider weekday start end
 appointments.hours week: same extra_openings inactive_with_hours
-appointments.slots free: provider_label any_provider empty_note
+appointments.slots free: provider_label any_provider nothing_free
 appointments.slots providers: id name title
 appointments.slots services: id name duration_min
 appointments.slots slots: start label

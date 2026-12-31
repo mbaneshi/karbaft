@@ -149,7 +149,7 @@ struct Free {
     #[schemars(extend("x-label" = "هر کسی که آزاد باشد"))]
     any_provider: bool,
     #[schemars(extend("x-label" = "جایی خالی نیست"))]
-    empty_note: bool,
+    nothing_free: bool,
 }
 
 /// A service that can be booked.
@@ -386,7 +386,7 @@ async fn slots(read: &mut Read, asked: Value) -> Result<Value, CommandError> {
     let free = Free {
         provider_label: out.provider_label,
         any_provider: out.any_provider,
-        empty_note: out.empty_note,
+        nothing_free: out.empty_note,
     };
     let services = out.services.into_iter().map(|s| SlotService {
         id: s.id,

@@ -273,7 +273,11 @@ async fn free_times_are_the_staffs_view_of_the_command() {
         let said = s.run("appointment.find_slots", input).await;
         let got = s.given(&format!("appointments.slots{query}")).await;
         for (field, value) in got["free"].as_object().unwrap() {
-            assert_eq!(value, &said[field], "{query} {field}");
+            let theirs = match field.as_str() {
+                "nothing_free" => "empty_note",
+                same => same,
+            };
+            assert_eq!(value, &said[theirs], "{query} {field}");
         }
         for part in ["services", "providers", "slots"] {
             let (flat, whole) = (
