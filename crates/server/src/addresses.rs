@@ -263,6 +263,11 @@ async fn serve(state: AppState, module: &str, at: &Declared, request: Request) -
     request.served(env!("KARB_VERSION"), house, holder);
     request.head = parts.method == Method::HEAD;
     let headers = parts.headers.iter();
+    // No module is told a session, and only an address for a key the key.
+    let headers = headers.filter(|(k, _)| {
+        let key = *k == header::AUTHORIZATION && at.who == Who::Key;
+        key || ![header::COOKIE, header::AUTHORIZATION].contains(k)
+    });
     let headers = headers.filter_map(|(k, v)| Some((k.to_string(), v.to_str().ok()?.to_owned())));
     request.with_headers(headers.collect());
     // Only now: who may not call has no body read.

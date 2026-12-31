@@ -1,7 +1,7 @@
 use crate::command::{CommandError, Commands};
 use crate::ctx::Ctx;
 use crate::limits::{Limits, Refused, Used, opaque};
-use crate::module_db::{Db, Hand, Read};
+use crate::module_db::{Db, Hand, Read, Tx};
 use crate::public_page::PublicPage;
 use anyhow::anyhow;
 use async_trait::async_trait;
@@ -169,6 +169,7 @@ impl Declared {
             ctx,
             commands,
             writes: (!matches!(self.who, Who::Anyone | Who::Key)).then_some(self.writes_on_get),
+            notes: (self.db.clone()).filter(|_| self.who == Who::Key && self.method != Method::Get),
             house: None,
             holder: None,
             version: "",
@@ -202,6 +203,8 @@ pub struct Request {
     commands: Arc<Commands>,
     /// `None` runs no command.
     writes: Option<&'static [&'static str]>,
+    /// What [`Request::write`] writes with.
+    notes: Option<Db>,
     method: Method,
     takes: Takes,
     body: Vec<u8>,
@@ -286,6 +289,21 @@ impl Request {
         let mut read = Read::begin(&self.reads).await?;
         read.hand.clone_from(&self.own);
         Ok(read)
+    }
+
+    /// A write of an address for a key that is not a GET: the module's own
+    /// unlogged tables, and nothing else is kept. Recorded as `operation`.
+    pub async fn write(&self, operation: &str) -> Result<Tx, CommandError> {
+        let Some(db) = &self.notes else {
+            let reason = format!("{operation}: this address writes by commands");
+            return Err(CommandError::Forbidden { reason });
+        };
+        db.write(operation).await
+    }
+
+    /// The time, as the site's clock tells it.
+    pub fn now(&self) -> DateTime<Utc> {
+        self.ctx.clock.now()
     }
 
     /// Runs a command as the caller. A GET writes nothing: only a command that

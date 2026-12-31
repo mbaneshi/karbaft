@@ -11,6 +11,7 @@ use axum::{
 use http_body_util::BodyExt;
 use karb_core::sdk::{Address, Answer, ModuleBuilder, PublicPage, Refuse, Who, async_trait};
 use karb_core::sdk::{AgentRefused, CommandError, Db, KeyHolder, Submitted};
+use karb_core::sdk::{Audit, Column, SideTable, Tx};
 use karb_core::sdk::{Method as Asks, Takes};
 use karb_core::{
     auth::{Actor, ActorKind, create_user},
@@ -1585,4 +1586,176 @@ async fn a_key_is_its_persons_agent_and_reaches_only_what_the_door_offers() {
     let (status, _, body) = ask("").await;
     assert_eq!(status, StatusCode::NOT_FOUND, "{body}");
     assert!(body.contains("module.disabled"), "{body}");
+}
+
+/// An address that tries what it may write, and says what it was told.
+struct Scribe(&'static str, Who, Asks, Arc<OnceLock<String>>);
+
+#[derive(serde::Serialize, serde::Deserialize, schemars::JsonSchema)]
+struct Thing {
+    name: String,
+}
+
+impl karb_core::sdk::Entity for Thing {
+    const TYPE: &'static str = "scribe_thing";
+    const LABEL: &'static str = "x";
+    const LABEL_PLURAL: &'static str = "x";
+    const TITLE_FIELD: &'static str = "name";
+}
+
+fn note() -> SideTable {
+    SideTable::new("scribe_note")
+        .key("k", Column::Id)
+        .unlogged("a note")
+        .kept_for_ever("test")
+}
+
+fn seen() -> SideTable {
+    SideTable::new("scribe_seen")
+        .key("k", Column::Id)
+        .kept_for_ever("test")
+}
+
+fn system() -> Ctx {
+    Ctx::system(Actor::system())
+}
+
+/// One write of a note and of what `also` names; whether it was kept.
+async fn kept(mut tx: Tx, also: &str) -> Result<bool, CommandError> {
+    tx.add_row(&note(), also, &[]).await?;
+    if also.starts_with("record") {
+        tx.create(&system(), "scribe_thing", json!({"name": "x"}))
+            .await?;
+    }
+    if also == "table" {
+        tx.add_row(&seen(), "x", &[]).await?;
+    }
+    if also.ends_with("audit") || also == "table" {
+        let a = Audit {
+            entity_type: "scribe",
+            entity_id: "x",
+            event: "scribe.done",
+            changed: &["name"],
+        };
+        tx.audit(&system(), a).await?;
+    }
+    Ok(tx.commit().await.is_ok())
+}
+
+#[async_trait]
+impl Address for Scribe {
+    fn path(&self) -> &'static str {
+        self.0
+    }
+    fn who(&self) -> Who {
+        self.1
+    }
+    fn method(&self) -> Asks {
+        self.2
+    }
+    async fn key(
+        &self,
+        db: &Db,
+        _now: chrono::DateTime<chrono::Utc>,
+        token: &str,
+    ) -> Result<Option<KeyHolder>, CommandError> {
+        if kept(db.write("scribe.key").await?, "record").await? {
+            return Ok(None);
+        }
+        Ok(Some(KeyHolder {
+            person: self.3.get().expect("a person").clone(),
+            id: token.to_owned(),
+            cause: "scribe".to_owned(),
+            types: None,
+            unpublished: false,
+        }))
+    }
+    async fn answer(&self, req: karb_core::sdk::Request) -> Result<Answer, Refuse> {
+        let mut wrote = Map::new();
+        for also in ["quiet", "record", "record-audit", "table"] {
+            let done = match req.write("scribe.note").await {
+                Ok(tx) => json!(kept(tx, also).await?),
+                Err(_) => json!("no door"),
+            };
+            wrote.insert(also.to_owned(), done);
+        }
+        let told = |name| req.header(name).is_some();
+        Ok(Answer::Data {
+            status: 200,
+            body: json!({"wrote": wrote, "cookie": told("cookie"),
+                "authorization": told("authorization"), "other": told("x-other")}),
+        })
+    }
+}
+
+struct Scribes(Arc<OnceLock<String>>);
+
+impl Module for Scribes {
+    fn manifest(&self) -> &'static str {
+        "id = \"scribe\"\nversion = \"0.1.0\"\nlabel = \"x\"\nkernel = \">=0.1\"\n"
+    }
+    fn register(&self, m: &mut ModuleBuilder) {
+        m.entity::<Thing>();
+        m.setup(note());
+        m.setup(seen());
+        let person = || self.0.clone();
+        m.address(Scribe("/v1/scribe/post", Who::Key, Asks::Post, person()));
+        m.address(Scribe("/v1/scribe/get", Who::Key, Asks::Get, person()));
+        let signed = Who::Person(&["mcp:manage"]);
+        m.address(Scribe("/v1/scribe/person", signed, Asks::Post, person()));
+    }
+}
+
+#[tokio::test]
+async fn a_keys_address_writes_quiet_notes_only_and_no_module_is_told_a_session() {
+    let dir = tempfile::tempdir().unwrap();
+    let person = Arc::new(OnceLock::new());
+    let mut all = modules();
+    all.push(Box::new(Scribes(person.clone())));
+    let (app, state) = build_app_with(Config::minimal(dir.path()), all, Default::default())
+        .await
+        .unwrap();
+    let t = T {
+        app,
+        state,
+        _dir: dir,
+    };
+    let admin = signed_in(&t, "admin").await;
+    let id: String = sqlx::query_scalar("SELECT id FROM users WHERE username = 'admin'")
+        .fetch_one(&t.state.pool)
+        .await
+        .unwrap();
+    person.set(id).unwrap();
+    let ask = async |method: Method, path: &str| {
+        let req = Request::builder()
+            .method(method)
+            .uri(path)
+            .header(header::AUTHORIZATION, "Bearer one")
+            .header(header::COOKIE, &admin)
+            .header("x-other", "1");
+        let (status, _, body) = send(&t, req.body(Body::empty()).unwrap()).await;
+        assert_eq!(status, StatusCode::OK, "{path}: {body}");
+        serde_json::from_str::<Value>(&body).unwrap()
+    };
+    let none = json!({"quiet": "no door", "record": "no door",
+        "record-audit": "no door", "table": "no door"});
+    let got = ask(Method::POST, "/v1/scribe/post").await;
+    let only = json!({"quiet": true, "record": false, "record-audit": false, "table": false});
+    let told = |wrote, authorization| {
+        json!({"wrote": wrote, "cookie": false,
+            "authorization": authorization, "other": true})
+    };
+    assert_eq!(got, told(only, true));
+    assert_eq!(
+        ask(Method::GET, "/v1/scribe/get").await,
+        told(none.clone(), true)
+    );
+    assert_eq!(
+        ask(Method::POST, "/v1/scribe/person").await,
+        told(none, false)
+    );
+    let rows = "SELECT (SELECT COUNT(*) FROM scribe_note), (SELECT COUNT(*) FROM scribe_seen), \
+                (SELECT COUNT(*) FROM scribe_scribe_thing)";
+    let rows: (i64, i64, i64) = sqlx::query_as(rows).fetch_one(&t.state.pool).await.unwrap();
+    assert_eq!(rows, (1, 0, 0));
 }

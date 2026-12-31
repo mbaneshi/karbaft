@@ -42,6 +42,8 @@ struct Inner {
 #[derive(Clone)]
 pub struct Db {
     inner: Arc<Inner>,
+    /// Every change of a write must be in the module's unlogged tables.
+    quiet: bool,
 }
 
 impl Db {
@@ -54,6 +56,7 @@ impl Db {
         reads: Arc<dyn Answers>,
     ) -> Db {
         Db {
+            quiet: false,
             inner: Arc::new(Inner {
                 pool,
                 store,
@@ -103,6 +106,13 @@ impl Db {
         let door = (self.inner.reads.clone(), self.inner.module.clone());
         read.hand = (self.inner.own.clone(), Some(door));
         Ok(read)
+    }
+
+    /// This handle as an address for a key holds it: it writes the module's
+    /// unlogged tables and nothing else, whatever event it logs.
+    pub(crate) fn quiet_only(mut self) -> Db {
+        self.quiet = true;
+        self
     }
 
     /// A write transaction for the command `command` (recorded on every
@@ -510,7 +520,14 @@ impl Tx {
     /// side table declared unlogged.
     pub async fn commit(mut self) -> Result<(), CommandError> {
         let now = total_changes(&mut self.tx).await?;
-        if now - self.baseline > self.unlogged && self.events == 0 {
+        let logged = now - self.baseline > self.unlogged;
+        if logged && self.db.quiet {
+            return Err(CommandError::Other(anyhow!(
+                "{}: an address for a key writes only unlogged tables",
+                self.command
+            )));
+        }
+        if logged && self.events == 0 {
             return Err(CommandError::Other(anyhow!(
                 "{}: the transaction changed rows but logged no event; call Tx::audit (K1)",
                 self.command

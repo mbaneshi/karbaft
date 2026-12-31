@@ -1629,6 +1629,8 @@ fn every_named_read_is_listed_with_its_fields_and_askers() {
 /// means somebody has seen it: a write there leaves no trace in the log, so
 /// no record's table and no money's table may stand here.
 const UNLOGGED_TABLES: &str = "
+mcp_api_idempotency: The proposal itself has its own event.
+mcp_api_request: The proposal itself has its own event.
 mcp_key_used: The last use: once an hour a key; what the key does has its own events.
 ";
 

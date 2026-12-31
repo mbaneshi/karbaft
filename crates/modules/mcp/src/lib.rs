@@ -81,6 +81,7 @@ fn request_table() -> SideTable {
         .key("proposal_id", Column::Id)
         .required("key_id", Column::Id)
         .required("command", Column::Id)
+        .unlogged("The proposal itself has its own event.")
         .kept_for_ever("a key asks after its proposals")
 }
 
@@ -107,6 +108,7 @@ fn repeat_table() -> SideTable {
         .required("request_hash", Column::Hash)
         .optional("proposal_id", Column::Id)
         .required("created_at", Column::Moment)
+        .unlogged("The proposal itself has its own event.")
         .kept_for_ever("the sweep forgets each after a day")
 }
 
@@ -264,7 +266,10 @@ pub(crate) async fn let_in(
     if let Some((key, last)) = &found
         && last.as_ref().is_none_or(|t| *t < stale)
     {
-        used(db, now, &key.key_id).await?;
+        // A busy database is no reason to turn a right key away.
+        if let Err(e) = used(db, now, &key.key_id).await {
+            tracing::warn!(error = %e, "a key's last use was not noted");
+        }
     }
     Ok(found)
 }

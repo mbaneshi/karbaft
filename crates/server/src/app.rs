@@ -137,8 +137,7 @@ pub struct AppState {
 }
 
 impl AppState {
-    /// The kernel's door for an agent that acts for a person.
-    /// The same, owned, for a module's address.
+    /// [`AppState::agent_door`], owned, for a module's address.
     pub fn agent_house(&self) -> karb_core::agent_door::AgentHouse {
         karb_core::agent_door::AgentHouse {
             commands: self.commands.clone(),
@@ -149,6 +148,7 @@ impl AppState {
         }
     }
 
+    /// The kernel's door for an agent that acts for a person.
     pub fn agent_door(&self) -> karb_core::agent_door::AgentDoor<'_> {
         karb_core::agent_door::AgentDoor {
             commands: &self.commands,
