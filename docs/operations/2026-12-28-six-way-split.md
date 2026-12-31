@@ -20,6 +20,22 @@
 >
 > Order: mine (now), Mbaneshi karbaft, `shop`, `export`, worker 2, worker 3; each begins when the one before stands here or has said so to `5`. On each: the piece ends, the old loop is closed completely, `pgrep -af 'check-queue|check-share'` shows nothing, only then the loop from the new clean checkout. **Never both in one work folder.**
 >
+> **For `5` to send, one after the other: `shop`, then `export`, then `steward worker 2` (session name `steward-worker-2`), then `steward worker 3` (`steward-worker-3`). The same text for each, with its own NAME and WORK FOLDER (the one its loop uses now):**
+>
+> > Let the running piece end, then close your queue loop completely. `pgrep -af 'check-queue|check-share'` must show nothing. Then:
+> >
+> > ```bash
+> > git fetch origin claude/trusting-cray-sgnwz2 && git worktree add --detach ../queue-new d6a3615b0458cccaa8a099c558789e8befb759c6 && cd ../queue-new && git hash-object scripts/check-queue scripts/check-share
+> > ```
+> >
+> > It must print eefd2a57433983f9249fa0b07af082b63559afc8 and 9c09337cac60638eb88f89a7a56547fbcd61eb0f. Then the loop, in the background, with the same Node, PATH and dockerd as before:
+> >
+> > ```bash
+> > end=$(($(date +%s) + 5700)); while [ "$(date +%s)" -lt "$end" ]; do scripts/check-queue --once NAME WORK_FOLDER || break; sleep 20; done
+> > ```
+> >
+> > Never the old and the new one in one work folder. Your two-hourly task starts this one from now on. Answer with one line: runs, and how many GB are free.
+>
 > | Machine | New queue? |
 > |---|---|
 > | mine | yes, 04:06 UTC |
