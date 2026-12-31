@@ -125,3 +125,53 @@ async fn a_deleted_draft_takes_the_pin_of_its_deal_along() {
     assert_eq!(count(&s, pin, &drafts[0]).await, 0);
     assert_eq!(count(&s, pin, &drafts[1]).await, 1);
 }
+
+/// One reminder for the offer it names: the time is written on its row alone,
+/// and a second one is refused.
+#[tokio::test]
+async fn a_reminder_is_noted_on_its_own_offer_and_goes_out_once() {
+    let s = site().await;
+    let settings = json!({"optout_line": "لغو ۱۱"});
+    s.run("crm.outreach.settings_set", settings).await.unwrap();
+    for (offer, phone) in [(1, "09120000001"), (2, "09120000002")] {
+        let business = json!({"name": "کلینیک", "phone": phone});
+        let business = s.create("crm_business", business).await.unwrap();
+        let deal = json!({"business": business, "title": "x", "stage": "proposal"});
+        let deal = s.create("crm_opportunity", deal).await.unwrap();
+        sqlx::query(
+            "INSERT INTO crm_offer (id, opportunity_id, business_id, state, token, what_we_do,
+                 included, not_included, price_rial, payment_terms, valid_days, valid_until, sent_at)
+             VALUES (?1, ?2, ?3, 'ready', ?1, '', '', '', 1, '', 30, '2026-12-30',
+                 '2026-12-10T00:00:00.000Z')",
+        )
+        .bind(offer)
+        .bind(&deal)
+        .bind(&business)
+        .execute(s.pool())
+        .await
+        .unwrap();
+        sqlx::query("INSERT INTO crm_offer_seen (offer, opened_at) VALUES (?, ?)")
+            .bind(offer)
+            .bind("2026-12-11T00:00:00.000Z")
+            .execute(s.pool())
+            .await
+            .unwrap();
+    }
+    // Half past twelve in Tehran.
+    let now = "2026-12-20T09:00:00Z".parse().unwrap();
+    let nudge = || {
+        let input = json!({"id": 1, "body": karb_module_crm::NUDGE_TEXT});
+        s.run_at(s.owner(), "crm.offer.nudge", input, now)
+    };
+    assert_eq!(nudge().await.unwrap()["queued"], true);
+    assert!(nudge().await.is_err(), "a second reminder");
+    let rows: Vec<(i64, String, Option<String>)> =
+        sqlx::query_as("SELECT offer, opened_at, nudged_at FROM crm_offer_seen ORDER BY offer")
+            .fetch_all(s.pool())
+            .await
+            .unwrap();
+    let opened = "2026-12-11T00:00:00.000Z".to_owned();
+    let at = Some("2026-12-20T09:00:00.000Z".to_owned());
+    assert_eq!(rows, [(1, opened.clone(), at), (2, opened, None)]);
+    assert_eq!(s.outbox().await.len(), 1);
+}
