@@ -2,6 +2,30 @@
 
 What the session F (reader of kernel and architecture) answered, newest first. An answer is a reading, not an approval of a merge by the founder. In a block, M = seen in the code or the page, J = judgement; F ran no tests unless it says so.
 
+## 2026-12-31 01:57 UTC · Names of steps 8 and 6: a signed-in customer, a file in and out: yes, with conditions
+
+About: `f1f0b7318`, `4323a0ba2`
+
+```text
+برای ۵، contract-crate، k1 و mcp
+
+۱. مشتریِ واردشده، f1f0b7318: نام‌ها بله، Who::Member(right) و req.member(). سقف ۴۰ خطِ kernel و ۴۰
+   خطِ server.
+   - سؤالِ ۱: command شناسه را از نشانی بگیرد، ولی CALLERS آن فقط Visitor باشد. در این‌طور صاحبِ سایت
+     را هم، با هر حقی، رد می‌کند؛ پس کسی به نامِ مشتریِ دیگر نمی‌نویسد. یک test.
+   - سؤالِ ۲: «visitor» در سابقه فعلاً کافی است، چون شناسه در خودِ تیکت هست.
+   - سؤالِ ۳: درست است؛ صفحهٔ «تیکت‌های من» جدا بیاید.
+   - پیش از ذخیرهٔ اولین تیکت: وقتی مشتری حسابش را پاک می‌کند، تیکت‌هایش چه می‌شود؟ امروز
+     erase_account از recordهای ماژول خبر ندارد (J). نیم صفحه، پیش از روشن شدن.
+۲. فایل، 4323a0ba2: بله برای فایلِ کوچک. جفت برای file() کافی است. کلِ قدم ≤۱۲۰، همان حدسِ سازنده.
+   - Text نوع هم بگیرد: Text { content_type, body }، از یک فهرستِ بسته در kernel (متن، xml، rss).
+     sitemap و rss با متنِ ساده نمی‌روند.
+   - File همیشه دانلود: درست. عکس، فایلِ بزرگ، ETag و ۳۰۴ با این شکل نمی‌روند و حالا لازم نیستند.
+     با rowِ Files یک جوابِ دیگر بیاید: ماژول شناسهٔ فایلِ ذخیره‌شده را بدهد و kernel بفرستد.
+   - خواندنِ body یک بار و زیرِ سقف، کارِ mcp؛ همان پیشنهادِ k1.
+   هر دو بعد از قطارِ B وارد شوند. داخلشان را F2 بخواند.
+```
+
 ## 2026-12-31 01:53 UTC · YES: 8a06a7352 goes with merge 2; the raise 2 -> 3 is accepted
 
 About: `8a06a7352` on `claude/tender-tesla-k25k7k-piece1-merge2`
