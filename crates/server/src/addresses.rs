@@ -13,8 +13,8 @@ use axum::{
     response::{Html, IntoResponse, Response},
     routing::get,
 };
-use karb_core::address::{Answer, Declared, Refuse, Takes, Who};
-use karb_core::{auth::Actor, command::CommandError, policy::Decision};
+use karb_core::address::{Answer, Declared, Refuse, Takes, Who, text_type};
+use karb_core::{auth::Actor, command::CommandError, policy::Decision, storage::content};
 use minijinja::{Value, context};
 use std::borrow::Cow;
 use std::collections::BTreeSet;
@@ -104,6 +104,28 @@ async fn caller(
     }
 }
 
+/// A person's data is never kept by anyone on the way.
+fn kept_by_nobody(at: &Declared, mut res: Response) -> Response {
+    if matches!(at.who, Who::Person(_)) {
+        let none = HeaderValue::from_static("no-store");
+        res.headers_mut().insert(header::CACHE_CONTROL, none);
+    }
+    res
+}
+
+/// Bytes that cannot run as part of the site, whatever is in them.
+fn inert(at: &Declared, content_type: &str, body: impl IntoResponse) -> Response {
+    let headers = [
+        (header::CONTENT_TYPE, content_type),
+        (header::X_CONTENT_TYPE_OPTIONS, "nosniff"),
+        (
+            header::CONTENT_SECURITY_POLICY,
+            "default-src 'none'; sandbox",
+        ),
+    ];
+    kept_by_nobody(at, (headers, body).into_response())
+}
+
 async fn serve(state: AppState, module: &str, at: &Declared, parts: &mut Parts) -> Response {
     let (actor, params) = match caller(&state, module, at.who, parts).await {
         Ok(caller) => caller,
@@ -143,21 +165,34 @@ async fn serve(state: AppState, module: &str, at: &Declared, parts: &mut Parts) 
             }
             _ => server_error(&state, what, &"may not redirect there"),
         },
-        // A person's data is never kept by anyone on the way.
         Ok(Answer::Data { status, body }) => match StatusCode::from_u16(status) {
             Ok(code) if code.is_success() => {
                 // 204 and 205 carry nothing, so no body and no type for one.
-                let mut res = match code {
+                let res = match code {
                     StatusCode::NO_CONTENT | StatusCode::RESET_CONTENT => code.into_response(),
                     _ => (code, Json(body)).into_response(),
                 };
-                if matches!(at.who, Who::Person(_)) {
-                    let none = HeaderValue::from_static("no-store");
-                    res.headers_mut().insert(header::CACHE_CONTROL, none);
-                }
-                res
+                kept_by_nobody(at, res)
             }
             _ => server_error(&state, what, &"an error is a Refuse, not data"),
+        },
+        Ok(Answer::File {
+            name,
+            content_type,
+            bytes,
+        }) => {
+            let sent_as = content::normalize_type(&content_type);
+            let mut res = inert(at, content::served_type(&sent_as), bytes);
+            let keep = content::content_disposition(false, &name);
+            match HeaderValue::from_str(&keep) {
+                Ok(keep) => res.headers_mut().insert(header::CONTENT_DISPOSITION, keep),
+                Err(e) => return server_error(&state, what, &e),
+            };
+            res
+        }
+        Ok(Answer::Text { content_type, body }) => match text_type(content_type) {
+            Some(sent_as) => inert(at, sent_as, body),
+            None => server_error(&state, what, &"is not a type of text the kernel sends"),
         },
         Err(Refuse::Full(wait)) => {
             let seconds = wait.as_secs() + u64::from(wait.subsec_nanos() > 0);
