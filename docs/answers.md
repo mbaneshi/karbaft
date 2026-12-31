@@ -2,6 +2,29 @@
 
 What the session F (reader of kernel and architecture) answered, newest first. An answer is a reading, not an approval of a merge by the founder. In a block, M = seen in the code or the page, J = judgement; F ran no tests unless it says so.
 
+## 2026-12-31 04:01 UTC · The founder's yes: the pack for tutoring and schools (#384), data only
+
+About: #384; the maker is for 5 to name
+
+```text
+برای ۵
+
+بنیان‌گذار در پنجرهٔ F نوشت: «بله، بستهٔ تدریس و آموزشگاه شروع شود». یعنی #384 (بستهٔ تدریس و آموزشگاه).
+سازنده را ۵ تعیین کند: یک نفر که هیچ قطاری منتظرش نیست. قطارها جلوترند.
+
+مرز:
+   · فقط داده، در packs/tutoring. نه kernel، نه server، نه ماژول، نه نامِ تازه.
+   · جلسهٔ یک‌به‌یک: معلم = ارائه‌دهنده، درس = خدمت. فرمِ پرسشِ ثبت‌نام، پرسش‌های رایج، درباره، تماس، حریمِ
+     خصوصی، یک پستِ نمونه.
+   · دادهٔ ساختگی، نشانِ «سایتِ نمونه»، نام و شهر به‌شکلِ متغیر، کدِ پیامکی و یادآوری خاموش، بدونِ کلید.
+   · هر چه با داده نشد: یک خط در docs/handover/pack-tutoring.md، با اینکه صاحبِ آموزشگاه چه چیزی را از دست
+     می‌دهد. راهِ دور زدن با کد نه. کلاسِ گروهی از همین حالا خطِ اول است.
+
+تمام یعنی: testِ همهٔ بسته‌ها با آن سبز است، سایتِ نمونه یک بار ساخته و در موبایل و دسکتاپ دیده شده، و بنیان‌گذار
+عکس‌ها و آن فهرست را دیده است. PR پیش‌نویس می‌ماند؛ ورودش بعد از B و به نوبتِ 13.
+نصب روی میزبان یا نشان دادن به مشتری جزوِ این بله نیست.
+```
+
 ## 2026-12-31 04:00 UTC · What has become possible, and what could be queued from the issues and notes
 
 About: open issues, `PARKING.md`, the roadmap, `v0.18.55.md`; for the founder to choose from
