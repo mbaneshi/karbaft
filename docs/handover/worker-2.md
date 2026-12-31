@@ -2,6 +2,10 @@
 
 Newest first. Read by session 5. Its place is `claude/door-asks`; it stands here until the window (`claude/door-asks-window`) has been taken in there without a merge commit.
 
+## 31 December 2026, 21:37 UTC
+
+**The queue's loop: its pause was 20 seconds already.** The four minutes were my own tests of the door: they held this machine's lock, and the loop could not look. From now on my tests hold no lock; they stop by themselves as soon as a piece of the queue begins and go on when it has ended (tried). The scripts are not touched.
+
 ## 31 December 2026, 21:08 UTC
 
 **The queue's loop here goes on by itself** until Monday 4 January, 00:00 UTC: a small keeper on this machine puts the next turn behind the running one. The schedule is not touched. Only a restart of the container ends it.
