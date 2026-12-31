@@ -7,6 +7,7 @@
     "crates/server/src/api/studio.rs": 1,
     "crates/server/src/end_users.rs": 1,
     "crates/server/src/proactive.rs": 3,
+    "crates/server/src/problem.rs": 1,
     "crates/server/src/storage.rs": 1
   },
   "L2": {
