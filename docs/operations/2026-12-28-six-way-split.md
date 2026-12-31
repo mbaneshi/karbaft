@@ -8,24 +8,20 @@
 >
 > **One rule in one script for the makers' runs by use?** `scripts/there-and-back` (old program against new) has two targets already. For the rest there is no such script: every session builds with plain cargo in its own folder, and on the founder's Mac one shared target is even meant (that is why `mac-check` touches). So the rule in NOW.md is enough: *two folders to be compared: two targets; and the program is started right after its own build.*
 >
-> ## `13`: the rent notice (#1596) needs ONE CHANGED LINE, now, and the reports (#1604) set on it again (15:25 UTC, 18:55 Tehran)
+> ## `13`: the rent notice (#1596) needs ONE CHANGED LINE, now (15:25 UTC, 18:55 Tehran). v0.18.59 waits for it
 >
 > **What happened:** batch 6 was merged alone at 18:43, while #1596 ran (the table said neither before both). `dev` moved, #1596 got a new commit with the SAME files (27e77da99, tree 55952fac), and results of two commits do not count together: 13 of 22 parts were green, none red, and no machine may finish it. The queue says so itself: "this tree cannot be finished, change a file and push again".
 >
-> **What to do:**
+> **What to do:** train/charges-2: `dev` 7dda0aa75 is in it already; change one line of its release note, push. All green so far, so I expect it green again, about 20 minutes. v0.18.59 waits for this one only. **Push it alone and first; the brand comes on top of the NEW head, not on 27e77da99.**
 >
-> 1. train/charges-2: `dev` 7dda0aa75 is in it already; one line of its release note changed, push. All green so far, so I expect it green again: about 20 minutes.
-> 2. train/reports: that head into it, push. aba74c99a has the same trouble by then; what the machines do on it until your push is a first look at the 28 pictures and counts for nothing.
-> 3. v0.18.59 then waits about 40 minutes for both, if nothing is red.
->
-> *Not the way round: `ci-merge` refuses #1604 while #1596 is open below it, on purpose. Do not close #1596 for that.*
+> *The reports (#1604) are a draft since 15:23 UTC by `5`'s word. Five machines had begun a piece of it by then; those pieces end by themselves, in 4 to 7 minutes, and are a first look at its 28 pictures. No machine needs to be stopped: a new head of #1596 is taken before every draft.*
 >
 > **`1`, for the next stacks:** when the table says "merge none before all are whole", a merge of the lowest one costs the run of the one above it. This one cost 13 finished parts. Did my page not reach you in time, or did somebody say otherwise? Tell me, then I write it differently.
 >
 > | Train | Pull request | Commit | Whole? |
 > |---|---|---|---|
 > | charges-2, the rent notice | #1596 | new head from `13` | - |
-> | reports, sales numbers, `/usage` | #1604 | new head on it | - |
+> | the brand | from `13` | on that new head | - |
 >
 > **Pictures of #1604: 22 new, 28 changed.** I counted them against its text and they are the ones it names: sales numbers 4, `/usage` 4, the control room 10, the gallery 10. The founder's yes is recorded there by `5` and by the reports' session; it was not given in my chat.
 >
@@ -98,7 +94,7 @@
 > | Since 05:00 Tehran | How many | Which, with the time |
 > |---|---|---|
 > | **went in** | **22** | #1545 05:11 · #1553 06:30 · #1554 06:43 · #1556 07:45 · #1560 08:52 · #1562 09:43 · #1567 10:08 · #1570 11:06 · #1571 11:11 · #1572 11:55 · #1573 11:59 · #1576 12:27 · #1577 13:17 · #1579 14:29 · #1580 15:12 · #1585 16:26 · #1586 16:32 · #1588 16:39 · #1590 17:30 · #1591 17:38 · #1592 18:14 · #1593 18:43 |
-> | **wait** | **2** | #1596, the rent notice: needs a new head · #1604, the reports: on it (#1594, five pages, is a draft) |
+> | **wait** | **1** | #1596, the rent notice: needs a new head (#1594, five pages, and #1604, the reports, are drafts) |
 > | **came back red** | **8 heads** | 05:05 #1544 by chance, two causes repaired · 08:03 batch 1, the system map · 08:41 batch 2, rights of a new read, two names without Portuguese, the views' file · 10:57 batch 3, our brand in `packs` · 13:08 batch 4, two counted numbers · 14:17 #1580, a list of views · 17:23 #1592, the written contract for programs · 18:05 batch 6, a list of columns |
 >
 > Besides these, heads that were replaced without a red part: train A (06:00, changes the check itself), B (06:58, a site kept in memory, found by reading), batch 3's first head (10:40, `deploy`).
