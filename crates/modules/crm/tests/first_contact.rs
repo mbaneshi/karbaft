@@ -131,3 +131,164 @@ async fn a_draft_without_a_state_waits_and_the_limit_counts_only_the_waiting() {
     assert_eq!(items[1].summary, "");
     assert_eq!(source.count().await.unwrap(), 4);
 }
+
+/// Activities are looked at only where nothing refused before: one that can't
+/// be read does not turn a refusal into an error, and does so where it is asked.
+#[tokio::test]
+async fn an_unreadable_activity_does_not_matter_where_the_deal_is_refused_anyway() {
+    let no = |code: &str| Some(json!({"refused": code}));
+    for (set, want) in [
+        (
+            "UPDATE crm_crm_business SET data = json_set(data, '$.do_not_contact', json('true'))",
+            no("do_not_contact"),
+        ),
+        (
+            "UPDATE crm_crm_business SET data = json_set(data, '$.verification', 'rejected')",
+            no("business_rejected"),
+        ),
+        (
+            "UPDATE crm_crm_opportunity SET data = json_set(data, '$.stage', 'lost')",
+            no("business_rejected"),
+        ),
+        (
+            "UPDATE crm_crm_opportunity SET data = json_remove(data, '$.next_step')",
+            None,
+        ),
+    ] {
+        let s = deal().await;
+        sqlx::query(set).execute(s.pool()).await.unwrap();
+        break_rows(&s, "crm_crm_activity", "mine").await;
+        assert_eq!(prepare(&s).await, want, "{set}");
+        let sent = json!({"opportunity": "mine", "way": "phone", "text": "x", "follow_up": "2099-01-01T00:00:00Z"});
+        let sent = s.run("crm.first_contact.sent", sent).await.ok();
+        assert_eq!(sent, want, "{set}");
+    }
+}
+
+/// A row that is not JSON, in a table without the indexes that refuse it.
+async fn break_rows(s: &Site, table: &'static str, id: &str) {
+    let indexes: Vec<String> = sqlx::query_scalar(
+        "SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = ?
+         AND sql LIKE '%json_extract%'",
+    )
+    .bind(table)
+    .fetch_all(s.pool())
+    .await
+    .unwrap();
+    for name in indexes {
+        sqlx::query(sqlx::AssertSqlSafe(format!("DROP INDEX {name}")))
+            .execute(s.pool())
+            .await
+            .unwrap();
+    }
+    put(s, table, id, "{broken").await;
+}
+
+/// A message is refused by the first rule that speaks, though a row a later
+/// rule would ask is gone or can't be read; where the rule is reached, it is
+/// an error.
+#[tokio::test]
+async fn a_row_a_later_rule_asks_does_not_matter_once_a_message_is_refused() {
+    let gone = |table: &'static str| ("gone", table);
+    let broken = |table: &'static str| ("broken", table);
+    let (business, asset, look) = (
+        "crm_crm_business",
+        "crm_crm_growth_asset",
+        "crm_crm_site_audit",
+    );
+    // The reason of the client loop's messages: they ask the look.
+    let loop_reason = r#","reason":"prospect""#;
+    for (contact, draft, spoiled, want) in [
+        (
+            r#""do_not_contact":true"#,
+            "",
+            gone(business),
+            Ok("do_not_contact"),
+        ),
+        (
+            r#""do_not_contact":true"#,
+            "",
+            broken(asset),
+            Ok("do_not_contact"),
+        ),
+        (r#""phone":"""#, "", gone(business), Err(())),
+        (
+            r#""business":"b""#,
+            loop_reason,
+            broken(look),
+            Ok("contact_mismatch"),
+        ),
+        (
+            r#""business":"b""#,
+            "",
+            broken(asset),
+            Ok("contact_mismatch"),
+        ),
+        (r#""phone":"""#, "", broken(asset), Err(())),
+        (
+            r#""phone":"""#,
+            r#","decided_at":"2026-12-01T00:00:00.000Z""#,
+            gone("crm_crm_opportunity"),
+            Ok("wrong_state"),
+        ),
+        (
+            r#""phone":"""#,
+            r#","body":"{name}""#,
+            gone(asset),
+            Ok("asset_missing"),
+        ),
+    ] {
+        let s = deal().await;
+        put(
+            &s,
+            asset,
+            "t",
+            &message("a-tag", r#""status":"approved","body":"x""#),
+        )
+        .await;
+        let own = if contact.contains("business") {
+            ""
+        } else {
+            r#""business":"a","#
+        };
+        put(
+            &s,
+            "crm_crm_contact",
+            "c",
+            &format!(r#"{{{own}"name":"n",{contact}}}"#),
+        )
+        .await;
+        let body = if draft.contains("body") {
+            ""
+        } else {
+            r#","body":"x""#
+        };
+        let row = format!(
+            r#"{{"opportunity":"mine","contact":"c","asset_tag":"a-tag","channel":"manual","state":"draft"{body}{draft}}}"#
+        );
+        put(&s, "crm_crm_outreach_draft", "d", &row).await;
+        let (how, table) = spoiled;
+        sqlx::query(sqlx::AssertSqlSafe(format!("DELETE FROM {table}")))
+            .execute(s.pool())
+            .await
+            .unwrap();
+        if how == "broken" {
+            break_rows(&s, table, "z").await;
+        }
+        let case = format!("{contact} {draft} {spoiled:?}");
+        let check = s.run("crm.outreach.check", json!({"id": "d"})).await;
+        let code = check.map(|o| o["code"].clone()).map_err(drop);
+        // The check also names the deal's site, so it asks the deal in any case.
+        let asked = if want == Ok("wrong_state") {
+            Err(())
+        } else {
+            want
+        };
+        assert_eq!(code, asked.map(|c| json!(c)), "check: {case}");
+        let approve = s
+            .run("crm.outreach.approve", json!({"id": "d", "version": 3}))
+            .await;
+        let code = approve.map(|o| o["refused"].clone()).map_err(drop);
+        assert_eq!(code, want.map(|c| json!(c)), "approve: {case}");
+    }
+}

@@ -15,7 +15,7 @@ use crate::messages::{queue_reminder, reminder_note};
 use crate::occupancy::db_time;
 use crate::own::zone_of_place;
 use crate::schedule::{self, REMINDED};
-use crate::sql::due::{to_remind, wants_a_job};
+use crate::sql::due::{to_forget, to_remind, wants_a_job};
 use crate::switches::Effective;
 use chrono::{DateTime, Duration, NaiveDate, Timelike, Utc};
 use karb_core::sdk::{
@@ -98,6 +98,7 @@ impl Command for RunDue {
         let day = |n| (now.date_naive() + Duration::days(n)).to_string();
         let near = to_remind(&mut read, &now_db, [day(0), day(2)], BATCH).await?;
         let wanting = wants_a_job(&mut read, &now_db, BACKFILL).await?;
+        let stale = to_forget(&mut read, &now_db, BACKFILL).await?;
         drop(read);
 
         let mut tx = self.db.write(Self::NAME).await?;
@@ -122,13 +123,23 @@ impl Command for RunDue {
         }
         // Kept here as well: the alert goes out at most once a local day.
         let slot_alerts = low_slots(&mut tx, ctx, now).await?;
-        let forgot = schedule::forget(tx.conn(), &now_db).await.map_err(other)?;
-        if forgot > 0 {
-            synced(&mut tx, ctx).await?;
-        }
         tx.commit().await?;
 
-        // 3. Backfill: every booking that still wants a job gets one, at
+        // 3. The records of jobs that no booking wants any more. In small
+        // writes, as the backfill below.
+        for some in stale.chunks(AT_ONCE) {
+            let mut tx = self.db.write(Self::NAME).await?;
+            let mut forgot = false;
+            for key in some {
+                forgot |= schedule::forget(&mut tx, key, &now_db).await?;
+            }
+            if forgot {
+                synced(&mut tx, ctx).await?;
+            }
+            tx.commit().await?;
+        }
+
+        // 4. Backfill: every booking that still wants a job gets one, at
         // whatever hour this pass runs (a reminder is sent by its own job at
         // its own time). In small writes: there may be thousands to look at,
         // and somebody who books meanwhile gets their turn in between.
@@ -139,7 +150,7 @@ impl Command for RunDue {
                 if let Some((data, _)) = load(&mut tx, id).await?
                     && still_wants_a_job(&data, &now_db)
                 {
-                    scheduled |= schedule::sync(tx.conn(), ctx, id, &data)
+                    scheduled |= schedule::sync(&mut tx.hook(ctx, "booking")?, id, &data, now)
                         .await
                         .map_err(other)?;
                 }
