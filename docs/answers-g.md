@@ -4,6 +4,39 @@ What the session G answered, newest first. G reads everything outside the kernel
 reading, not the founder's approval of a merge. M = seen in the code, J = judgement, ~ = a guess. G runs nothing: what only a run can
 show is said. Older answers below are shortened to what a maker still needs.
 
+## 2026-12-31 · The button: both cases mended. All bookings: yes. The rent lists: not yet, a debt can read ten times. Signing in over the page: one hole
+
+About: `claude/press-mcp` `7ae484fbb`; `claude/appointments-all` `57d462fa8`; `claude/charges-lists` `3324c05bd`; the sign-in window, before it is built · for 5, cell-design, modular, F
+
+### 1. The button: yes
+
+- **A server error** (500, 502, 504, 408), run: now "not known", and the list is read again. 409 and 422 stay a refusal.
+- **Closing while it runs**, run: Escape, the cross and a press outside leave the window standing; one command only. After the answer Escape closes it.
+- Whole dashboard green (2401). Its server suite I did not run on this head.
+
+### 2. `appointments-all` `57d462fa8`: yes
+
+Mended: nothing of the document is loaded with the switch off (M, the way of `whole-pieces`; the weight not measured again), and the look has one name, `secondary`. Whole dashboard green (2422). What is left is the founder's look at the two pictures.
+
+### 3. `charges-lists` `3324c05bd`: one repair before it joins
+
+- **Repair: a debt can stand there ten times as much** (run). The table writes the amount once, when the rows come. If the site's currency is not known yet, it writes the bare number of rials, and when the currency comes only the cards turn to toman: the card says 25,500,000 toman, the row beside it 255,000,000 without a unit. If the currency's answer fails, it stays so. Write it where it is drawn, as the card does, or wait for the currency; my case as a test.
+- The rest, good (M): today's page is moved, not changed; no button that writes; the right is the ledger's; the tenant's number is not given; the switches stay off.
+- The number of a unit written in the language's digits: any text of one to four digits is written so in every module's list, a code too (J: say it in the field, not by its length).
+- Green: whole dashboard (2433); server `charges` with its module on, `screens`, `english_names`, `role_reads`, and without it `views`, `agent_answers`, `contract_matches`.
+
+### 4. Signing in again over the page: yes, with one hole to close
+
+- **The hole: another person without any 401.** Somebody signs in in a second tab of the same browser. The first tab gets no 401; its open form is saved as the second person's. It is so today too (M: the page asks who it is once, at the start). When a tab comes back into view, and before the window's "press save again", ask `me()` and compare `sub`, not the name; another person: load anew.
+- **Loading anew:** go to the first page, not the same address, which may be one the second may not see. This also answers "read-only for the second".
+- **The same person, other rights:** put the new `perms` in place without drawing the page again; drawing it again would empty the form.
+- **One window, whatever the number of 401s;** after "later" only a press of a person opens it again, not a read or a timer. A read's 401 must not replace the page by an error while a form stands on it.
+- **Not all go through the one client** (M): the CSV export and the files' upload have their own `fetch`. No form is lost there; they only say it differently.
+- **All ways in:** code by phone, password, and both for an operator; a new password by a link stays on its own page.
+- **Dialog under it:** both have the same height today, so the later one lies above. Escape must close only the upper one: to be tried in a browser. The button's window must not take the 401 for "refused, over": it stays.
+- **Focus and screen reader:** a title that says why; focus on the first field; afterwards back to the save button, which is switched off while saving, so wait until it is on. "Signed in, press save again" said aloud (`role="status"`).
+- **Phone:** the window scrolls by itself above the keyboard, and the phone's code is offered (`one-time-code`).
+
 ## 2026-12-31 · Queue, modules and orders as pieces: yes, off. The 122 KB: measured, start with the waiting
 
 About: `claude/whole-pieces-4` `ef919c727`, `claude/whole-pieces-3` `d1a898240`; cell-spec's proposal on the weight · for 5, cell-spec, cell-design, F
