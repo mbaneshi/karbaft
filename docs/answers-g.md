@@ -4,6 +4,33 @@ What the session G answered, newest first. G reads everything outside the kernel
 reading, not the founder's approval of a merge. M = seen in the code, J = judgement, ~ = a guess. G runs nothing: what only a run can
 show is said. Older answers below are shortened to what a maker still needs.
 
+## 2026-12-31 · The frame asked by name: letter for letter. Three more pages from a document: yes
+
+About: `claude/page-draw` `80580b6ca` against `872d6048f`; `claude/pieces-three` `102b61b30` · for 5, 13, the page builder's session, cell-design, F
+
+### 1. `pages.frame` and `site.menu`: yes, letter for letter
+
+**1,862 answers, old and new, status, headers and text: one differs, `/v1/overview`, by its version and a time** (run). The earlier 614 are in it. The new ones, in Persian, English, and languages the site does not have:
+
+- **The menu:** automatic and by hand, forty-five long names with signs in them, twelve links by hand.
+- **A page:** without a translation, with a draft of one, with a translation that has no title, unpublished, with a title that is no text; home unpublished; the privacy notice there, unpublished, absent.
+- **The blog's link:** no post, only an English one, only a Persian one, translated, all unpublished.
+- **The shop's link**, in both languages. **The phone bar** on and off, its row broken. An English-first site with Persian second. A 404 in each.
+- I looked at the menus themselves too: they do change from case to case, so the comparison is not of empty pages.
+- **Reading** (M): the number of the phone bar leaves the read only while the bar is on. A second language now asks for the translations of all its pages at once, where it read each page whole, one by one: lighter.
+- To know (M): the site's name now comes from its row at each page, where it came from the program's memory: a saved name shows at once.
+- `language_public` 53 green. Not the 22 parts. The new name in the kernel is F's.
+
+### 2. `/languages`, `/usage`, `/end-users`: yes, no line to change
+
+Each page's body was moved whole into one piece, and the page draws that same piece with the switch off and on; only the heading comes from the document (M). In a browser, off and on, in fa, en and pt, eleven cases each: **33 of 33 the same**, words, rows, order, links, state of each switch, every request with its body, the console (run). The switched-on page did come from its document: I saw it load it.
+
+- **Without the right:** the same refusal in the same words. Somebody who may only read sees no erase button, off and on.
+- **`/end-users`:** the same requests and no more; the number stays masked. The page's own address, the browser's store and its history hold no number, and the console neither (run).
+- **`/languages`:** the same is saved, version and order too. A double press by hand sends one save, for the switch is off while it saves. Two presses in the very same instant, which only a program can do, send two with the same version, as today (run); the server is there to refuse the second by its version (I did not run that).
+- The catalogue's samples ask nothing and write nothing (M).
+- Whole dashboard green (2891). I compared no pictures.
+
 ## 2026-12-31 · Three questions at once: yes. A lost piece of the program: yes, two repairs where the two meet
 
 About: `claude/own-words` `92aa56c73` (new since `76ce86e0a`) and `claude/lost-piece` `2c6b48745` (#1629, a lost piece says so) · for 5, cell-spec, worker 3, 13
