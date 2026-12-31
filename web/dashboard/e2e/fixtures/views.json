@@ -49,7 +49,7 @@
       "filters": [],
       "label": "مبدأهای بازدید",
       "name": "bazdid.sources",
-      "permission": "signed in",
+      "permission": "analytics:read",
       "route": "GET /v1/bazdid/sources",
       "shape": "scalar"
     },

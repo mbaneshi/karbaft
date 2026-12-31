@@ -74,7 +74,7 @@ pub fn reads() -> [(&'static str, ReadDecl); 9] {
                 filters: &[],
                 fields: &["rows", "more", "kinds"],
                 route: "GET /v1/bazdid/sources",
-                permission: "signed in",
+                permission: "analytics:read",
             },
         ),
         (
