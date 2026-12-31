@@ -283,7 +283,13 @@ async fn what_the_row_says_and_a_business_that_moves_keep_it() {
             false,
             false,
         ),
-        ("a list with the word", r#"["do_not_contact"]"#, true, true),
+        (
+            "a record in a list",
+            r#"[{"do_not_contact":true}]"#,
+            false,
+            true,
+        ),
+        ("a list without the word", "[1]", true, true),
         (
             "cut off after the word",
             r#"{"do_not_contact":tr"#,

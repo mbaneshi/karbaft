@@ -158,7 +158,7 @@ macro_rules! said_in_t_sql {
 /// of that business moved lately, as for a sound contact. And either the
 /// business says "no" itself, where [`keep`] wrote it, or nobody had said one:
 /// not the log, and not the row, which a hand may have written: a
-/// text that is no JSON but has the word in it, or a letter written as a
+/// text that is no record but has the word in it, or a letter written as a
 /// number, counts as a "no". Everything else stays until a person has decided.
 macro_rules! may_go_unread_in_sql {
     () => {
@@ -187,7 +187,7 @@ macro_rules! may_go_unread_in_sql {
                       AND NOT EXISTS (SELECT 1 FROM ",
             said_in_t_sql!("do_not_contact"),
             " WHERE COALESCE(v, 0) <> 0)
-                      AND (json_valid(t.data)
+                      AND (CASE WHEN json_valid(t.data) THEN json_type(t.data) = 'object' END
                            OR instr(CAST(t.data AS TEXT), 'do_not_contact')
                               + instr(CAST(t.data AS TEXT), '\\u') = 0))))"
         )
