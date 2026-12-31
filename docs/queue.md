@@ -2,29 +2,24 @@
 
 Kept by session 13 on `claude/upbeat-rubin-1wsjvo`. Session 1, CI throughput and the makers read it here. Session 1 alone merges. A red sends a piece back to its maker, and only what stands on it waits with it.
 
-Written 1 January 2027, 00:17 Tehran. `dev` is `15b3d2c2f`: v0.18.60, the lighter first visits (#1623) and #1630: the keys, batch 8, the fast lists and the pure moves.
+Written 1 January 2027, 01:03 Tehran. `dev` is `7d869ee3d`: v0.18.60, the lighter first visits, the keys, batch 8, the fast lists, the pure moves and the plan pages.
 
 ## The stack, bottom first
 
 | | In plain words | Head, tree | Read by | Second session, by use | Missing before the merge |
 |---|---|---|---|---|---|
-| #1639 `train/plan-pages` | the plan pages, alone | `0cdaa270e`, `6a266deb` | F2, F | 15: holds, sections 63 and 75 | whole run |
+| #1643 `train/9` | batches 9 and 10 with the files door, the month and the map of sign-in, in one run | `15e60ee1d`, `51074efb` | F, F2; F also to three new names | 15: holds, sections 78, 79, 80 | whole run |
 
 All are locked: only the repair of a red is added (the founder's rule of 31 December, 10:57). At most three heads wait.
 
 ## Behind it, each a head on the one before
 
-Joined by 13 on #1639, each on the one before; not pushed:
+1. **The dashboard's next set**, `train/ui-2`, by the report pages' session, on #1643.
+2. **The proven set**, joined by 13, on #1643 now and on `train/ui-2` when that is up; being checked. `claude/engine-store` (`eee4bf586`), `claude/licenses-writes` (`9fdca6326`, #1631), `claude/ready-roles-on-map` (`8df19d282`), the studio with the files' map (`claude/files-step-row-map` `e1e1887cd`), the home links (`7848aab77`), `claude/kernel-can` (`ff8ba3e1c`, #1642), `claude/shell-views-pin` (`ee0528dbb`). By use: provision-fixes (#1640, `claude/licenses-by-use`), 15 (sections 82 and 83). Commit `c1af85ec9817a503809fb2367396a47710b9d0ff`, tree `2177aa457da11e99b2ee48905ed5ffcbdd8cfe87`.
+3. **The set after it:** `claude/channels-command` (`05705b1fa`, #1635) with `claude/shop-writes` (`6f0b0369f`), joined; r1's booking row with `claude/row-public-side`, `claude/row-cancel-limit-words` and `claude/row-stop-waits`, waiting for r1's new heads; `claude/shell-daftar` (`bdf1e4ad4`), `claude/fleet-room-a` (`078b9045d`), `claude/files-step-ready-once` (`889674d5a`).
+4. The dashboard's third set, `claude/ui-3-join`.
 
-2. **Batch 9** (`claude/batch-9` `a4cfa4cf2`) with the files door (`f375780a8`), without the wallet's line. 15: holds, at `a4cfa4cf2`. Commit `5279e760d902781427816345009747a0565482e4`, tree `eb65cb7a32eb4f2ad7e4cab30569be68ff712a6b`.
-3. **Batch 10** (`claude/batch-10` `84e6b14f2`) with `claude/x-month` (`3cb2364d4`) and `claude/sign-in-stays` (`89cee448f`, the map; the founder's yes, 31 December 2026, 23:48, to session 5). 15: holds, at `84e6b14f2`. Commit `16921f793c09f9ebf979bdd9bdf6444469bb35f1`, tree `14fc9161f30ffbdbd64687be77dd437bbcd85ca1`. 2 and 3 go up as one request, when the founder has said yes to one changed expectation in `kernel_invariants.rs` (three commands that refuse on purpose).
-
-4. **The dashboard's own words by language** (`claude/own-words` `eee8e122a`, #1633): final, first of the dashboard's next set, after 1 and 2; not joined yet. Its full browser suite ran at `92aa56c73` (1,112 green), not again after the join with `dev`; the repair for a piece that does not arrive comes on top of it.
-
-5. **The dashboard's next two sets** (`claude/ui-2-join` `08cb37155`, `claude/ui-3-join` `babbbe096`): by the report pages' session, after 3.
-6. **The next set:** r1's booking row (`claude/row-booking-code-c` `dfbd6238d`) with `claude/row-public-side` (`1f0ad4a9a`), `claude/row-cancel-limit-words` (`8870f40eb`) and `claude/row-stop-waits` (`df9f585b2`): joined by 13 on 3, being checked. Then `claude/licenses-writes` (`9fdca6326`, #1631), `claude/ready-roles-on-map` (`8df19d282`), `claude/engine-store` (`eee4bf586`), the home links (`7848aab77`) with the studio (`01a4cc10f`). Then `claude/channels-command` (`05705b1fa`, #1635) with `claude/shop-writes` (`6f0b0369f`, comments only), the files' map (`claude/files-step-row-map` `e1e1887cd`), and last `claude/shell-views-pin` (`ee0528dbb`), so that it can be left out. The set of the "no" (`26af769be`) goes alone and waits for the founder.
-
-Alone, each: `claude/files-step-gate-time` (`5a76efb28`; F: yes, 15: holds), joined; the wallet's line of batch 9; `claude/mismatch-replay`; `claude/door-asks` (`5acc6bf00`, #1550); proof-doors. `m.step` with #1613.
+Alone, each: `claude/files-step-gate-time` (`5a76efb28`; F: yes, 15: holds, section 77); the wallet's line of batch 9; `claude/mismatch-replay`; `claude/door-asks` (`5acc6bf00`, #1550); proof-doors; the set of the "no" (`26af769be`), which waits for the founder. `m.step` with #1613.
 
 For `train/checks`: the lines of `sheet_crate.rs` and `error_words.rs` in `scripts/boundary-check`; three lines of CODEOWNERS (`/crates/brand/`, `/crates/sheet/`, `/crates/pages/`).
 
@@ -33,63 +28,22 @@ Who joins: 13 what changes behaviour, the steward the pure moves, the report pag
 - **Waits, a draft:** the five pages as whole pieces (#1594), until a page from a document loads less (the founder's word, 31 December).
 - **With the switch of a full run on GitHub:** #1548 (each piece its own file for the release note), and with it the owners' lines in `.github/CODEOWNERS` (left out of the pieces on purpose, a file under `.github` closes the gate: theme, markdown, views, `/crates/pages/  @mbaneshi`) and a call of `scripts/test-by-use`.
 
-## For F2: `named_read.rs` in batch 10, as 13 joined it
+## For F2: a screen's read, in the proven set
 
-A read of one's own (the keys, #1630) met the kernel's own reads for a screen (batch 10). In `Reads::new`, where the kernel's screens are checked, with a test of a made-up kernel (`a_kernel_screen_of_ones_own_is_refused`, red without the line):
-
-```rust
-            // `screen` answers the kernel's on a way that asks nobody's name.
-            ensure!(!r.mine, "{}: the kernel has no read of one's own", r.name);
-```
-
-`people_only` for `kernel.members` stays, and `api/views.rs` goes by `load_screen_as`.
-
-And the two ways of a screen's read, the kernel's before the modules':
+`claude/shell-views-pin` moved the read of a screen into the kernel and was made before batch 10. By hand, in `Request::screen` (`agent_door.rs`), right after the person's right is asked:
 
 ```rust
-    pub async fn load_screen(
-        &self,
-        pool: &sqlx::SqlitePool,
-        name: &str,
-        narrow: Value,
-    ) -> Result<Value, CommandError> {
-        self.screen(None, pool, name, narrow).await
-    }
-
-    /// [`Reads::load_screen`] for the person of `ctx`.
-    pub async fn load_screen_as(
-        &self,
-        ctx: &Ctx,
-        pool: &sqlx::SqlitePool,
-        name: &str,
-        narrow: Value,
-    ) -> Result<Value, CommandError> {
-        self.screen(Some(ctx), pool, name, narrow).await
-    }
-
-    async fn screen(
-        &self,
-        ctx: Option<&Ctx>,
-        pool: &sqlx::SqlitePool,
-        name: &str,
-        narrow: Value,
-    ) -> Result<Value, CommandError> {
-        let none = || CommandError::NotFound(name.to_owned());
-        let mut read = Read::begin(pool).await?;
-        if name.starts_with("kernel.") {
-            let all = self.kernel.screens();
-            let r = all.iter().find(|r| r.name == name).ok_or_else(none)?;
-            let on = self.on.as_ref();
-            let answer = self.kernel.answer(&mut read, name, narrow, on).await?;
-            return Ok(r.given(&answer).context(r.name)?);
+        if reads.people_only(name) && ctx.actor.kind != ActorKind::Human {
+            let reason = format!("{name} is for people only");
+            return Err(CommandError::Forbidden { reason }.into());
         }
-        let found = self.all.get(name);
-        let (owner, r) = found.filter(|(_, r)| r.screen.is_some()).ok_or_else(none)?;
 ```
+
+`end_users.rs` asks it with an agent.
 
 ## For who joins or starts now
 
-- Start from the top of the stack, `0cdaa270e`. The heads `0c8c9a382`, `9a652c89f`, `18e67e47d`, `7ccaedb03`, `0053dc994` and `dc3658613` are dead as commits: each has a raised number without its reason in its history. Their content is in the stack.
+- Start from the top of the stack, `15e60ee1d`. The heads `0c8c9a382`, `9a652c89f`, `18e67e47d`, `7ccaedb03`, `0053dc994` and `dc3658613` are dead as commits: each has a raised number without its reason in its history. Their content is in the stack.
 - A head that touches a record's schema or labels: also `scripts/ci-test -p karb-server --locked --features karb-server/mcp,karb-server/charges,karb-server/content,karb-server/channels`. With `mcp` alone `api_contract` does not run. A changed description moves `API_VERSION`.
 - `git ls-files | grep -E '\.(orig|rej)$'` prints nothing: a merge's leftover came in once (13's own).
 - A head whose stack below is just being merged waits for the last of those merges.
@@ -109,7 +63,7 @@ And the two ways of a screen's read, the kernel's before the modules':
 3. `scripts/boundary-rises` exit 0, `scripts/boundary-check`, `scripts/test-ci-features`, `scripts/check-release-note vX.Y.Z`.
 4. The gate, in the checkout: `git diff --name-only origin/dev HEAD | MAC_GATE=true EVENT=pull_request bash scripts/ci-gate.sh` says `gate=true`. A file under `.github`, `scripts/ci*` or `scripts/check-*` makes it false.
 5. `cargo clippy --locked --all-targets -- -D warnings` three times: `--workspace`; `--workspace --features mcp,karb-server/charges,karb-server/content,karb-server/channels`; `-p karb-server --no-default-features`.
-   Then the unit tests of `karb-words` and of each crate the head touches (`cargo test --lib -p …`), and the reference pictures of each page that got something new: both let a red through on 31 December.
+   Then the unit tests of `karb-words` and of each crate the head touches (`cargo test --lib -p …`), and the reference pictures of each page that got something new: both let a red through on 31 December. A head that brings a command or a right: `cargo test -p karb-server --features mcp,charges,content,channels --test names_list --test charges --test api_contract`. One that adds a server test: that test with `--no-default-features` too. One that touches forms or module pages: `binding_action`. All three let a red through on 1 January.
 6. `pnpm -C web/dashboard build`, then `scripts/join-current` exit 0, the dashboard's `test`, `check`, `tokens:check`, `lint:styles`.
 7. `scripts/ci-test --locked -p karb-server --no-default-features`; for a record's schema or labels also with the four features of 5; the tests of `-p karb-modules` and of every module the head touches (batch 6 was red there).
 8. `docs/tools/light-checks.py` on this branch: every step of `deploy` and `boundary`.
