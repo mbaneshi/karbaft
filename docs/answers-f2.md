@@ -2,6 +2,26 @@
 
 What the session F2 (second reader of the kernel, beside F) answered, newest first. An answer is a reading, not an approval of a merge by the founder. M = seen in the code or the page, J = judgement. F2 runs no tests.
 
+## 2026-12-31 · The licences' tables: official text may stand in a side table; a column default forbids nothing
+About: claude/module-writes fb674eb90 (licenses import.rs, derive_cmd.rs, lib.rs; core side_table.rs, side_declaration.rs); read, not run
+
+```text
+برای ۵، worker 1 و F · M = در کد دیدم، J = نظر · چیزی اجرا نکردم
+
+۱. متنِ رسمی: بله (J). قولِ جدولِ کناری «حرفِ آدم و دادهٔ شخصی در من نیست» است، نه «نثر در من نیست». فهرستِ مجوزها از فایلِ منتشرشده می‌آید، کسی در سایت ویرایشش نمی‌کند و واردکردنِ
+   دوباره همه را برمی‌گرداند؛ پس تاریخچه و پاک کردن برای آدمی لازم ندارد.
+   یک کلمه در هسته، برای F: ستونِ Machine امروز می‌گوید «متنی که برنامه ساخته» (M) و این برایش راست نیست. توضیحش بگوید «یا از منبعی منتشرشده آمده؛ made_by می‌گوید کدام». نوعِ تازه لازم نیست.
+   مرز: فایلی که حرفِ مشتری در آن است با وارد شدن «رسمی» نمی‌شود؛ آن record است.
+
+۲. مقدارِ پیش‌فرضِ ستون: مانع نیست و declaration هم نباید یاد بگیرد (M).
+   agrees نام، نوع، خالی‌پذیری و کلید را می‌سنجد، نه پیش‌فرض را؛ پس جدولِ سایت‌های امروز پذیرفته می‌شود. تنها نوشتنی که به پیش‌فرض تکیه دارد INSERT ِ derive است؛ آنجا سه false را خودش بگوید،
+   که whole هم همین را می‌خواهد.
+   یک حالت (M): سایتی که با نسخهٔ تازه ساخته شود و به قبلی برگردد؛ جدولش پیش‌فرض ندارد و derive ِ قدیمی خطا می‌گیرد. ارزان‌ترین راه (J): خطِ CREATE ِ همین جدول پیش از declaration بماند.
+
+۳. ولی همهٔ ۱۶ تا امروز رد نمی‌شوند (M): سه نوشتنِ derive کلِ جدول را می‌گیرند (دو DELETE و family_id = NULL) و set و drop بی شرط را هسته رد می‌کند، به‌درستی. با شرطِ ساختگی دورش نزنید:
+   derive فرقش را حساب کند (آنچه نیست برود، آنچه هست بماند)، یا همین سه بمانند با دلیلِ راستِ خودشان: «حاصلِ حساب است، از نو ساخته می‌شود».
+```
+
 ## 2026-12-31 · The engine's writes in one folder (6bfba91ad): yes; one reason stands over seven writes it isn't true of
 About: fed006a35..6bfba91ad (engine/src/store, core chat_history.rs, proposal.rs, outbox.rs), and a trial merge with claude/retention-goes-on 65d84e0ff; read, not run. The SQL texts before and after were compared with a small script
 
