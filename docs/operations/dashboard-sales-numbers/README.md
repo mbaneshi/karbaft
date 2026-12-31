@@ -14,13 +14,19 @@
 - `sales_numbers_cases.json`: made-up data with the browser's answers; `sales_numbers.rs` and `routes/sales/numbers/answerCases.test.ts` both read it.
 - `server/tests/screen_reads.rs`: 200, 401, 403, 404, 422.
 
-## Not yet
+## The page reads the two
 
-- The page still counts in the browser. Next: it reads the two, with a test that a person with one right sees that part and no error for the other.
-- Lost reasons with equal counts are ordered by code point here, by the Persian alphabet in the browser: the page keeps its own ordering.
-- It enters `dev` only after train B and when the founder has chosen it.
+`routes/sales/numbers` no longer counts in the browser. With one right it shows that part and no error.
+
+- Same pictures: the four of the numbers page (360/1280, light/dark), old page against new, 0 differences.
+- `numbers.test.ts`: the mocked server is the two reads now; assertions unchanged except one case removed, "history cannot be read": history is inside the deals read and cannot fail alone. Two cases added, one right each.
+- Changed behaviour: without the activities the daily table is not shown (before: rows of zeros) and the activity cells of the weekly table say unknown.
+- Open: `crm.sales_activity` answers `conversations` and `demos_presented`, which also count deal stages; the page does not show them without the deals right, the address still answers them.
+- `logic.ts` stays for the side-by-side cases; its counting can go after F2 has read.
+
+It enters `dev` only after train B and when the founder has chosen it.
 
 ## Run
 
-- `cargo test -p karb-server --test screen_reads`: passed before this commit.
-- `cargo test -p karb-module-crm`, `cargo test -p karb-core -p karb-server` (all, with the guards): **not finished** on this commit.
+- `cargo test -p karb-server --test screen_reads`, `npx vitest run src/routes/sales` (81), `npm run check` (0 errors), `e2e/sales.spec.ts` (35, pictures not compared except the four above): passed.
+- All Rust tests of core, CRM and server: **running**, not finished on this commit. All dashboard tests: **not run**.
