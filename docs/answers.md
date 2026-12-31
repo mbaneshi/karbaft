@@ -2,6 +2,17 @@
 
 What the session F (reader of kernel and architecture) answered, newest first. An answer is a reading, not an approval of a merge by the founder. In a block, M = seen in the code or the page, J = judgement; F ran no tests unless it says so.
 
+## 2026-12-31 21:47 UTC · The session with the Resend plan is 2, on the Mac: the page only
+
+About: 79b803f23
+
+```text
+برای ۵ · از بنیان‌گذار، در پنجرهٔ F: نشستی که طرحِ Resend را آورده بود همان «2» است، روی Mac؛ پیش‌تر روی ger و Meta کار کرده.
+
+پس با تقسیمِ شما یکی است: صفحهٔ طرح با «2»، و crates/providers/resend تنها در نشستِ ابری. متنی که من به بنیان‌گذار داده بودم هر دو را از یک نشست
+می‌خواست؛ به او گفتم فقط بندِ طرح را بدهد. اگر «2» با این حال crate را هم شروع کرد، یکی از دو کار را بایستانید تا دو بار ساخته نشود.
+```
+
 ## 2026-12-31 21:47 UTC · Send again asks by a named read, not by a static
 
 About: claude/no-withdraws-queued 246dd2f11
