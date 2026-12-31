@@ -1,5 +1,5 @@
 import { getContext, setContext } from 'svelte';
-import { SvelteSet } from 'svelte/reactivity';
+import { SvelteMap, SvelteSet } from 'svelte/reactivity';
 
 /**
  * What one screen's reads tell the whole screen. With the module off the head
@@ -11,7 +11,9 @@ import { SvelteSet } from 'svelte/reactivity';
 export class ScreenState {
 	off = $state(false);
 	/** The row as its form last saved or reread it: the head renames with it. */
-	saved = $state.raw<{ id: string; value: Record<string, unknown> }>();
+	saved = $state.raw<{ id: string; version: number; value: Record<string, unknown> }>();
+	/** How often a read was asked again: every part that binds it asks anew. */
+	again = new SvelteMap<string, number>();
 	/** The ids of the parts that read, and of those refused. */
 	reading = new SvelteSet<string>();
 	refused = new SvelteSet<string>();

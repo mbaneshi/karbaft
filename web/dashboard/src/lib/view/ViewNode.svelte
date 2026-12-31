@@ -42,11 +42,11 @@
 	});
 
 	/** Raised by «تلاش دوباره» to read again. */
-	let tries = $state(0);
+	const asks = $derived(JSON.stringify(node.bind));
 
 	/** The answer as the provider gives it: at once, or a promise (Y13). */
 	const asked = $derived.by((): ReadAnswer | Promise<ReadAnswer> => {
-		void tries;
+		screen.again.get(asks);
 		if (!r) return { state: 'none' };
 		const b = node.bind;
 		if (!b) return item ? { state: 'item', item } : { state: 'none' };
@@ -119,7 +119,7 @@
 	<EmptyState title={String(node.props?.offText ?? answer.message)} icon="power" />
 {:else if r && answer.state === 'error' && !shown}
 	<!-- Records only: a container's and an item's reads may be kept by their provider. -->
-	<ErrorPanel message={answer.message} onretry={r.takes === 'records' && !r.container ? () => void tries++ : undefined} />
+	<ErrorPanel message={answer.message} onretry={r.takes === 'records' && !r.container ? () => void screen.again.set(asks, (screen.again.get(asks) ?? 0) + 1) : undefined} />
 {:else if r && answer.state === 'pending' && !shown}
 	<div class="view-pending" aria-busy="true" role="status">
 		<span class="kit-visually-hidden">{KIT.loading}</span>
