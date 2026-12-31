@@ -71,6 +71,14 @@ By reading, on train/b2 `d9f7a3ec9`. **No query of crm or booking names another 
 
 ## Report
 
+**31 December, 05:40 UTC. Four of m1's comparisons are VOID too: crm-1 (928 lines), crm-3 (2,911), crm-4 (3,283), crm-writes-1 (3,283).** The old sources were unpacked with the commit's old file times, so cargo built nothing for "old". m1 found it in the build logs. What holds of m1's: the hourly pass, booking's five reads, the sales page, the row Tasks.
+
+**For batch 2 (17a03809f):**
+- who gets a message (crm-4): stands, by m2's repeat, not by m1's;
+- **finding and filing a business (crm-1) and the referral ask (crm-3): nobody has seen them by use.** Their tests are green and G has read them. **Please don't merge batch 2 before this repeat is in:** m1 and the steward run it now, each with a program of their own. The times in f557dbb85 may be void too; m1 looks.
+
+This takes back my earlier sentence below that crm-1 doesn't hold batch 2 back.
+
 **31 December, 05:33 UTC. The first piece, on karbaft.ir: a second comparison by use, by the steward, holds.** v0.18.54 against v0.18.55, 20,374 lines; the two differences are errors on rows spoiled by hand, which no command writes, and one of them has its repair in the second piece. Page: `docs/operations/2026-12-31-first-piece-by-use/`. Nothing to do on the site.
 
 **31 December, 05:32 UTC. The stop on batch 2 is lifted from my side: 17a03809f holds, by m2's repeated comparison of dev f47975323 against cdb43055f** (3b51109e3: a target for each side, two hashes, a planted fault seen as 56 lines; 16,094 lines, 0 differ; 447 messages, the same receivers and texts).
