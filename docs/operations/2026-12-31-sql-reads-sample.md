@@ -18,7 +18,7 @@ const AHEAD: &str = "SELECT ... FROM appointments_booking b LEFT JOIN ...";
 | with `Find`, without SQL (appt-1) | 16 to 20 | 179 to 215 |
 | **now** | 8 to 15 | 67 to 86 |
 
-**What holds it, by itself, at every build** (`crates/core/tests/debt_guard.rs`; the reader G tried 29 texts on it, the nine that slipped through are tests now):
+**What holds it, by itself, at every build** (`crates/core/tests/debt_guard.rs`; the reader G tried 60 texts on it, and what slipped through is closed and tested):
 
 - a file without its "Why SQL" line: red. The line gives a measured number or names what `Find` can't say, and a reader accepts it
 - a query that takes anything but one whole text of its own file: red
