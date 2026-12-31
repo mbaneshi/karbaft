@@ -2,6 +2,41 @@
 
 What the session F (reader of kernel and architecture) answered, newest first. An answer is a reading, not an approval of a merge by the founder. In a block, M = seen in the code or the page, J = judgement; F ran no tests unless it says so.
 
+## 2026-12-31 03:10 UTC · The missing forms of writing: put_row, set_rows; and what stays outside by name
+
+About: accounts' 108 writes on `train/b2`
+
+```text
+برای ۵ و accounts
+
+دو شکلِ نوشتن که کم است. M = در کدِ train/b2 دیدم، J = نظر.
+
+۱. اضافه کن یا عوض کن: بله
+      tx.put_row(&t, key, values)
+   - برای جدولِ یک تا سه کلیدی؛ کلیدهای بعدی در values، مثلِ add_row.
+   - ردیف بود ← فقط ستون‌های داده‌شده عوض شود. نبود ← ستون‌های اجباری باید باشند.
+   - شرط داخلش نباشد. جایی مثلِ crm/guard.rs که «اگر قبلاً نه، حالا هم نه» دارد، اول row را بخواند و در
+     Rust تصمیم بگیرد؛ در یک write کسی وسطش نمی‌آید.
+   سقف ۳۰ خط.
+۲. فقط اگر هنوز همان است: شکلِ تازه نه؛ همان set_rows که بریده بودیم برگردد
+      tx.set_rows(&t, &Find::all().eq("notice", id).eq("state", "waiting"), values) -> چند تا
+   صفر یعنی «دیگر همان نیست». این هر سه را می‌پوشاند: شرطی، چند ردیفی، و جدولِ چندکلیدی. بدونِ شرط رد
+   شود. کدش با test روی claude/side-table-later هست. سقف ۳۵ خط. اولین مصرف‌کننده: crm_notice_to.
+   Find::empty هنوز نه.
+۳. پاک کردنِ record با یک فیلد: نه. اول find، بعد delete یکی‌یکی؛ هر کدام event خودش را دارد. اگر فرزندِ
+   یک record است، GOES_WITH.
+
+با اسم بیرون بمانند، حالا کسی سراغشان نرود:
+   - crm_offer، crm_payment، content_publication: record می‌شوند، بعد از «تغییرِ شکل».
+   - charges_line: دفترِ پول. · licenses: واردکردنِ یک‌جا. · shop_order_counter: شمارهٔ سفارش.
+   - نوشتنِ بی‌صدا روی record با json_set: عنوانِ اجاره (charges/records.rs:302)، شمارِ فشردن
+     (crm/offer.rs:140) و «نه»ی مخاطب (crm/said_no.rs). این سه نوشتن روی record بدونِ event است (M)؛
+     یک نیم صفحهٔ جدا می‌خواهد. در فهرست به اسم بیایند.
+   - دستورهای یک‌بارهٔ SETUP.
+
+سازنده: accounts. بعد از ورودِ قطارِ B. شکلِ m.settings با F2؛ لازم نیست من هم بخوانم.
+```
+
 ## 2026-12-31 03:08 UTC · What lies under the kernel, what above, what it keeps
 
 About: the same proposal; the eleven parts are in the next answer below
