@@ -7,15 +7,10 @@
 //!
 //! **Guarantees.** A key acts as its maker's agent and never holds more. It
 //! calls only the commands chosen when it was made, and of those only the
-//! reviewed ones ([`surface`]). A call goes through [`Proposals::submit`], the
-//! kernel's door for a non-human: a read runs, a change waits for the owner.
-//!
-//! [`Proposals::submit`]: karb_core::proposal::Proposals::submit
+//! reviewed ones ([`surface`]). A call goes through the kernel's agent door
+//! ([`karb_core::agent_door`]): a read runs, a change waits for the owner.
 
-use super::{
-    mcp::{McpCaller, PUBLISHED_ONLY, hide_rows, offered, published_only},
-    partial,
-};
+use super::mcp::{McpCaller, PUBLISHED_ONLY};
 use crate::{api::auth::CurrentUser, app::AppState, problem::Problem};
 use axum::{
     Json, Router,
@@ -26,8 +21,9 @@ use axum::{
 };
 use chrono::{DateTime, Duration, SecondsFormat::Millis, Utc};
 use karb_core::{
+    agent_door::{Ask, Offered, Refused, held_to_published},
     auth::Actor,
-    command::{CommandError, FieldErrors},
+    command::CommandError,
     ctx::Ctx,
     policy::Decision,
     proposal::{ProposalStatus, Provenance, Submitted, Why, content_hash},
@@ -51,11 +47,6 @@ const MODULE: &str = "mcp";
 const CLAIM_SECS: i64 = 60;
 /// How long an `Idempotency-Key` is remembered, in hours (the module's).
 const REPLAY_HOURS: i64 = 24;
-/// How many changes of one key may wait at once: half of the door's room, so
-/// that one key never fills it.
-pub const PER_KEY_PENDING: i64 = super::mcp::MAX_PENDING as i64 / 2;
-/// Held from counting a key's waiting changes to filing the next one.
-static FILING: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
 pub fn routes() -> Router<AppState> {
     Router::new()
@@ -72,94 +63,63 @@ pub struct Grantable {
     pub waits: bool,
     /// A read only a key that also sees unpublished records can make.
     pub unpublished_only: bool,
+    /// The input the call takes.
+    pub takes: Value,
+}
+
+/// [`COMMANDS`], by name.
+fn also() -> Vec<&'static str> {
+    COMMANDS.iter().map(|c| c.0).collect()
+}
+
+fn not_granted() -> Answer {
+    Answer::problem(
+        StatusCode::FORBIDDEN,
+        "api.not_granted",
+        "این کلید اجازهٔ این کار را ندارد.",
+    )
 }
 
 /// Every command a key could be given on this site, for a caller who is
-/// `agent`: the MCP door's offer and [`COMMANDS`]. Without `unpublished`, a
-/// record type with no public rule has no read at all.
+/// `agent`: the agent door's offer, [`COMMANDS`] with it. Without
+/// `unpublished`, a record type with no public rule has no read at all.
 pub fn surface(state: &AppState, agent: &Actor, unpublished: bool) -> BTreeMap<String, Grantable> {
-    let mut labels = BTreeMap::new();
-    for def in state.modules.agent_readable() {
-        labels.insert(
-            format!("{}.read", def.type_),
-            format!("دیدن یک مورد از «{}»", def.label_plural),
-        );
-        labels.insert(
-            format!("{}.find", def.type_),
-            format!("جست‌وجو در «{}»", def.label_plural),
-        );
-    }
-    for def in state.modules.agent_proposed() {
-        labels.insert(
-            format!("{}.create", def.type_),
-            format!("پیشنهاد افزودن به «{}»", def.label_plural),
-        );
-        labels.insert(
-            format!("{}.update", def.type_),
-            format!("پیشنهاد تغییر در «{}»", def.label_plural),
-        );
-    }
-    let offered = offered(state, agent, None, unpublished);
-    let published: Vec<Value> = if unpublished {
-        super::mcp::offered(state, agent, None, false)
+    let door = state.agent_door();
+    let published: Vec<Offered> = if unpublished {
+        door.offered(agent, None, false, &[])
     } else {
         Vec::new()
     };
-    let mine = state.commands.list_for(agent);
-    let extra = mine
-        .as_array()
+    door.offered(agent, None, unpublished, &also())
         .into_iter()
-        .flatten()
-        .filter_map(|c| {
-            let name = c["name"].as_str()?;
-            let (_, label) = COMMANDS.iter().find(|(n, _)| *n == name)?;
-            labels.insert(name.to_owned(), (*label).to_owned());
-            Some(c.clone())
-        })
-        .collect::<Vec<_>>();
-    offered
-        .iter()
-        .chain(&extra)
-        .filter_map(|c| {
-            let name = c["name"].as_str()?;
+        .filter_map(|o| {
+            let (_, verb) = o.command.split_once('.')?;
+            let label = match &o.of {
+                Some(of) => match verb {
+                    "read" => format!("دیدن یک مورد از «{of}»"),
+                    "find" => format!("جست‌وجو در «{of}»"),
+                    "create" => format!("پیشنهاد افزودن به «{of}»"),
+                    _ => format!("پیشنهاد تغییر در «{of}»"),
+                },
+                None => {
+                    let (_, label) = COMMANDS.iter().find(|(n, _)| *n == o.command)?;
+                    (*label).to_owned()
+                }
+            };
+            let unpublished_only = unpublished
+                && matches!(verb, "read" | "find")
+                && !published.iter().any(|p| p.command == o.command);
             Some((
-                name.to_owned(),
+                o.command,
                 Grantable {
-                    label: labels.get(name)?.clone(),
-                    waits: c["autonomy"] != "auto",
-                    unpublished_only: unpublished
-                        && (name.ends_with(".read") || name.ends_with(".find"))
-                        && !published.iter().any(|p| p["name"] == name),
+                    label,
+                    waits: o.waits,
+                    unpublished_only,
+                    takes: o.takes,
                 },
             ))
         })
         .collect()
-}
-
-/// Refuses, as the key is made, a program key that could never make a read it
-/// names: a type with no public rule is read only with the box ticked. The
-/// call itself is refused too ([`granted`]).
-pub fn check_new_key(state: &AppState, input: &Value) -> Result<(), CommandError> {
-    if input["unpublished"] == true {
-        return Ok(());
-    }
-    let names = input["api"].as_array().into_iter().flatten();
-    let unreadable = names.filter_map(Value::as_str).any(|name| {
-        name.split_once('.')
-            .filter(|(_, verb)| matches!(*verb, "read" | "find"))
-            .and_then(|(type_, _)| state.modules.entity(type_))
-            .is_some_and(|def| def.public.is_none())
-    });
-    if !unreadable {
-        return Ok(());
-    }
-    let mut errors = FieldErrors::default();
-    errors.insert(
-        "/api".to_owned(),
-        "mcp.api_unpublished".to_owned(),
-        "a read of a record type with no published state needs unpublished".to_owned(),
-    );
-    Err(CommandError::Invalid(errors))
 }
 
 /// The commands `caller` may call now.
@@ -257,11 +217,7 @@ async fn run(
     let known = grant.is_some();
     let waits = grant.is_some_and(|g| g.waits);
     if !known {
-        let answer = Answer::problem(
-            StatusCode::FORBIDDEN,
-            "api.not_granted",
-            "این کلید اجازهٔ این کار را ندارد.",
-        );
+        let answer = not_granted();
         log(&caller, "unknown", answer.status, from);
         return answer.into_response();
     }
@@ -277,7 +233,7 @@ async fn run(
             return answer.into_response();
         }
     };
-    if !caller.unpublished && !published_only(&name, &mut input) {
+    if !caller.unpublished && !held_to_published(&name, &mut input) {
         let answer = Answer::problem(StatusCode::FORBIDDEN, "api.published_only", PUBLISHED_ONLY);
         log(&caller, &name, answer.status, from);
         return answer.into_response();
@@ -293,7 +249,7 @@ async fn run(
             submit(&state, &caller, &name, input.clone(), false).await
         };
         if answer.status == StatusCode::ACCEPTED
-            && let Some(kept) = partial::kept(&state, &name, &input)
+            && let Some(kept) = state.agent_door().kept(&name, &input)
         {
             answer.body["kept"] = kept.into();
         }
@@ -472,24 +428,6 @@ async fn settle(
     Ok(())
 }
 
-/// Whether this key may file another change. The same change, still waiting,
-/// is not another one.
-async fn has_room(state: &AppState, key_id: &str, proposal_key: &str) -> Result<bool, sqlx::Error> {
-    let prefix = format!("{key_id}:");
-    let waiting: i64 = sqlx::query_scalar(
-        "SELECT COUNT(*) FROM proposal WHERE origin = ? AND status = 'pending' \
-         AND expires_at > ? AND substr(key, 1, ?) = ? AND key <> ?",
-    )
-    .bind(ORIGIN)
-    .bind(state.clock.now().to_rfc3339_opts(Millis, true))
-    .bind(i64::try_from(prefix.len()).unwrap_or(i64::MAX))
-    .bind(&prefix)
-    .bind(proposal_key)
-    .fetch_one(&state.pool)
-    .await?;
-    Ok(waiting < PER_KEY_PENDING)
-}
-
 fn internal(e: &anyhow::Error) -> Answer {
     tracing::error!(error = %e, "an api call failed");
     Answer::problem(
@@ -523,24 +461,16 @@ async fn submit(
         summary: &summary,
         provenance: Provenance::Untrusted,
     };
-    let _filing = if waits {
-        let held = FILING.lock().await;
-        match has_room(state, &caller.key_id, &key).await {
-            Ok(true) => Some(held),
-            Ok(false) => {
-                return Answer::problem(
-                    StatusCode::TOO_MANY_REQUESTS,
-                    "api.too_many_waiting",
-                    "too many changes of this key wait for the owner",
-                );
-            }
-            Err(e) => return internal(&e.into()),
-        }
-    } else {
-        None
+    let ask = Ask {
+        command: name,
+        input: &input,
+        why,
+        types: None,
+        also: &also(),
+        published_only: !caller.unpublished,
+        share: waits.then_some(caller.key_id.as_str()),
     };
-    let published = !caller.unpublished;
-    match partial::file(state, &ctx, name, &input, published, why).await {
+    match state.agent_door().submit(&ctx, ask).await {
         Ok(Submitted::Ran(value)) => Answer {
             status: StatusCode::OK,
             body: value,
@@ -560,7 +490,18 @@ async fn submit(
             }
             waits_for_owner(&id)
         }
-        Err(e) => refused(e).await,
+        Err(Refused::ShareFull) => Answer::problem(
+            StatusCode::TOO_MANY_REQUESTS,
+            "api.too_many_waiting",
+            "too many changes of this key wait for the owner",
+        ),
+        Err(Refused::Uncounted(e)) => internal(&e.into()),
+        Err(Refused::Command(e)) => refused(e).await,
+        // Both are asked in `run`, so that they answer before anything else.
+        Err(Refused::NotOffered) => not_granted(),
+        Err(Refused::OthersAsked) => {
+            Answer::problem(StatusCode::FORBIDDEN, "api.published_only", PUBLISHED_ONLY)
+        }
     }
 }
 
@@ -611,8 +552,8 @@ async fn state_of(state: &AppState, caller: &McpCaller, id: &str) -> Answer {
         }
         Err(e) => return internal(&e.into()),
     };
-    let status = match state.proposals.status(id).await {
-        Ok(status) => status,
+    let (status, made) = match state.agent_door().state(id).await {
+        Ok(found) => found,
         Err(e) => return internal(&e),
     };
     let word = match status {
@@ -625,15 +566,8 @@ async fn state_of(state: &AppState, caller: &McpCaller, id: &str) -> Answer {
     body.insert("proposal_id".to_owned(), id.into());
     body.insert("command".to_owned(), command.into());
     body.insert("status".to_owned(), word.into());
-    if matches!(status, ProposalStatus::Approved) {
-        match state.proposals.result(id).await {
-            Ok(result) => {
-                if let Some(made) = result.as_ref().and_then(|r| r["id"].as_str()) {
-                    body.insert("result_id".to_owned(), made.into());
-                }
-            }
-            Err(e) => return internal(&e),
-        }
+    if let Some(made) = made {
+        body.insert("result_id".to_owned(), made.into());
     }
     Answer {
         status: StatusCode::OK,
@@ -692,7 +626,7 @@ fn lift(mut schema: Value, prefix: &str, components: &mut Map<String, Value>) ->
 }
 
 /// The description of what `granted` may call, from the command registry.
-fn describe(state: &AppState, granted: &BTreeMap<String, Grantable>, unpublished: bool) -> Value {
+fn describe(granted: &BTreeMap<String, Grantable>) -> Value {
     let mut paths = Map::new();
     let mut components = Map::new();
     components.insert(
@@ -713,14 +647,7 @@ fn describe(state: &AppState, granted: &BTreeMap<String, Grantable>, unpublished
     });
     let object = json!({"content": {"application/json": {"schema": {"type": "object"}}}});
     for (name, g) in granted {
-        let input = state
-            .commands
-            .input_schema(name)
-            .unwrap_or_else(|| json!({}));
-        let mut input = partial::door_schema(state, name, input);
-        if !unpublished {
-            hide_rows(&mut input);
-        }
+        let input = g.takes.clone();
         let done = if g.waits {
             json!({"202": {"description": "Waits for the owner", "content": object["content"]}})
         } else {
@@ -775,7 +702,7 @@ async fn openapi(State(state): State<AppState>, caller: McpCaller) -> Response {
         log(&caller, "limited", wait.status(), from);
         return wait;
     }
-    let body = describe(&state, &granted(&state, &caller), caller.unpublished);
+    let body = describe(&granted(&state, &caller));
     log(&caller, "openapi", StatusCode::OK, from);
     Json(body).into_response()
 }

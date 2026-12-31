@@ -25,7 +25,7 @@ mod programs;
 
 use code_only::code_only as lex;
 use programs::shared_programs;
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
 // --- the numbers ---------------------------------------------------------
@@ -35,12 +35,15 @@ use std::path::{Path, PathBuf};
 /// through its own functions; every raw query is one more place the table's
 /// shape is known outside its owner.
 /// By this definition: v0.18.35 / dev b812767b8 / bundle 08924f46 = 346 / 389 / 387.
-const MODULE_RAW_QUERIES: usize = 273;
+const MODULE_RAW_QUERIES: usize = 285;
 /// The same calls in `crates/engine`. It is the one exception to "no SQL
 /// outside the kernel", and only in its folder `src/store/`: what stands
 /// there, and what still stands beside it.
 const ENGINE_QUERIES_IN_STORE: usize = 11;
 const ENGINE_QUERIES_BESIDE_STORE: usize = 72;
+/// The same calls in `crates/visits`, whose tables are its own (F, rule 4):
+/// all of them in its folder `src/store/`.
+const VISITS_QUERIES_IN_STORE: usize = 29;
 /// The texts of SQL in the modules' `src/sql` folders: the reads of a module's
 /// own tables that stay SQL because `Find` can't say them or makes them slower
 /// (the founder, 31 December 2026). What a move to another database would have
@@ -50,17 +53,38 @@ const ENGINE_QUERIES_BESIDE_STORE: usize = 72;
 /// `MODULE_SQLITE_ONLY_QUERIES` leave these folders out; before that day there
 /// were none, so their older columns stand. A read that moves into a folder
 /// makes those fall and this rise: that is no gain by itself.
-const SQL_TEXTS_IN_THE_FOLDERS: usize = 6;
+const SQL_TEXTS_IN_THE_FOLDERS: usize = 13;
 /// The lines of those texts that only SQLite understands.
-const SQLITE_ONLY_LINES_IN_THE_FOLDERS: usize = 32;
+const SQLITE_ONLY_LINES_IN_THE_FOLDERS: usize = 53;
 /// Lines outside the kernel, tests apart, whose SQL writes (`INSERT`,
 /// `REPLACE`, `UPDATE x`, `DELETE FROM`). Every write is to go through the
 /// kernel, with its event, its stamp and its right: this number goes to 0.
-const SQL_WRITES_OUTSIDE_THE_KERNEL: usize = 188;
+const SQL_WRITES_OUTSIDE_THE_KERNEL: usize = 185;
+/// The same, of the files service (`crates/files`), which left the kernel on
+/// 31 December with its four old tables. A shared program may write its own
+/// old tables with its own SQL, in one folder, counted (F, 31 December): these
+/// stand in `src/store/` only, and are left out of the number above because
+/// they were never in it. `docs/architecture/files-writes.md` names each.
+const FILES_WRITES_IN_STORE: usize = 16;
+const FILES_TABLES: [&str; 4] = [
+    "storage_object",
+    "storage_quota",
+    "storage_share",
+    "storage_variant",
+];
+/// Who else asks those tables, lines by file; all of them only read. The
+/// kernel's own stays: the sweep of empty accounts must know who has files.
+/// The server's three become functions of `karb-files` with its addresses.
+const ASKS_THE_FILES_TABLES: [(&str, usize); 4] = [
+    ("crates/core/src/end_user.rs", 2),
+    ("crates/server/src/api/storage.rs", 1),
+    ("crates/server/src/end_users.rs", 1),
+    ("crates/server/src/storage.rs", 1),
+];
 /// Places in the modules' source, tests and `src/sql` apart, that take the connection
 /// (`.conn()`). Each hands the database itself to a module or to a kernel
 /// function that wants it, so none of them could stand on another store.
-const MODULE_CONNECTIONS_TAKEN: usize = 361;
+const MODULE_CONNECTIONS_TAKEN: usize = 339;
 /// Calls in the modules' source of functions (the kernel's or a module's) that
 /// are declared to take a connection or a pool, passing one through included,
 /// so that moving `.conn()` into a helper moves nothing out of sight.
@@ -70,7 +94,7 @@ const MODULE_CONNECTIONS_TAKEN: usize = 361;
 /// are a method of a type that keeps a pool, a closure, a call a macro builds,
 /// and sqlx's own `execute` and `fetch…`, which the raw query count holds. It
 /// can add: another type's method of the same name is counted too.
-const MODULE_CALLS_THAT_TAKE_A_CONNECTION: usize = 346;
+const MODULE_CALLS_THAT_TAKE_A_CONNECTION: usize = 325;
 /// Lines of a module's production code that build an `Actor`, call one of its
 /// makers or write one of its fields: who acts comes from the kernel.
 const ACTOR_LINES_IN_MODULES: usize = 0;
@@ -98,7 +122,7 @@ const WAYS_TO_REGISTER: usize = 20;
 /// table, a typed call (`karb_module_*`), or its id written as a string. One
 /// sum, each line once, so a tie that only changes its kind is no progress.
 /// By this definition: v0.18.35 / dev b812767b8 / bundle 08924f46 = 166 / 160 / 151.
-const SERVER_TO_MODULE_LINES: usize = 87;
+const SERVER_TO_MODULE_LINES: usize = 85;
 
 /// The six numbers that say whether a module stands alone (the table is printed
 /// by `the_six_numbers`). Most are read from the source here; the last changes
@@ -122,11 +146,11 @@ const MODULES_NOT_REMOVABLE: usize = 5;
 /// `strftime`, `INSERT OR`, `PRAGMA`, `rowid`, ...). Each is a line that stops
 /// a module from running on another database (the founder's first principle).
 /// By this definition: v0.18.35 / dev b812767b8 / bundle 08924f46 = 420 / 489 / 495.
-const MODULE_SQLITE_ONLY_QUERIES: usize = 372;
+const MODULE_SQLITE_ONLY_QUERIES: usize = 347;
 /// `SqliteConnection` and `SqlitePool` named in the modules' source (code, not
 /// strings): the storage type leaking into a module instead of `Db`/`Read`/`Tx`.
 /// By this definition: v0.18.35 / dev b812767b8 / bundle 08924f46 = 249 / 302 / 304.
-const MODULE_SQLITE_TYPES: usize = 242;
+const MODULE_SQLITE_TYPES: usize = 239;
 /// Lines anywhere that list the languages as a closed set: a match arm on one
 /// `Lang::X`, or two language codes in one string list. A new language means
 /// touching every one.
@@ -200,14 +224,14 @@ fn module_id(dir: &Path) -> String {
     line.split('"').nth(1).unwrap().to_owned()
 }
 
-/// Every crate directory outside the kernel: `crates/*` except `core` and `base`, and the
+/// Every crate directory outside the kernel: `crates/*` except `core`, `base` and `tree`, and the
 /// module and provider crates.
 fn crates_outside_the_kernel() -> Vec<PathBuf> {
     let mut out = Vec::new();
     for entry in std::fs::read_dir(root().join("crates")).unwrap() {
         let path = entry.unwrap().path();
         let name = path.file_name().unwrap().to_string_lossy().into_owned();
-        if name == "core" || name == "base" {
+        if name == "core" || name == "base" || name == "tree" {
             continue;
         }
         if name == "modules" || name == "providers" {
@@ -241,6 +265,7 @@ fn all_source_files() -> Vec<PathBuf> {
     let mut crates = crates_outside_the_kernel();
     crates.push(root().join("crates/core"));
     crates.push(root().join("crates/base"));
+    crates.push(root().join("crates/tree"));
     let mut out = Vec::new();
     for dir in crates {
         out.extend(src_files(&dir));
@@ -342,9 +367,9 @@ fn module_queries(in_the_folder: bool) -> usize {
     n
 }
 
-/// In `crates/engine`: in its folder `store/`, and beside it.
-fn engine_queries() -> (usize, usize) {
-    let dir = root().join("crates/engine");
+/// In the crate `name`: in its folder `store/`, and beside it.
+fn queries_of(name: &str) -> (usize, usize) {
+    let dir = root().join("crates").join(name);
     let store = dir.join("src/store");
     let (mut inside, mut beside) = (0, 0);
     for file in src_files(&dir) {
@@ -371,8 +396,12 @@ fn writes(line: &str) -> bool {
 
 fn sql_writes_outside_the_kernel() -> usize {
     let mut n = 0;
+    let counted_apart = root().join("crates/files/src/store");
     for dir in crates_outside_the_kernel() {
         for file in src_files(&dir) {
+            if file.starts_with(&counted_apart) {
+                continue;
+            }
             n += lines_with(&lex(&read(&file), true), writes);
         }
     }
@@ -976,7 +1005,7 @@ fn raw_queries_in_modules_may_only_fall() {
 
 #[test]
 fn the_engine_s_queries_stand_in_one_folder() {
-    let (inside, beside) = engine_queries();
+    let (inside, beside) = queries_of("engine");
     hold(
         "raw sqlx::query calls of the engine beside src/store",
         beside,
@@ -992,6 +1021,21 @@ fn the_engine_s_queries_stand_in_one_folder() {
 }
 
 #[test]
+fn the_visitor_numbers_queries_stand_in_one_folder() {
+    let (inside, beside) = queries_of("visits");
+    assert_eq!(
+        beside, 0,
+        "a query of crates/visits stands beside src/store"
+    );
+    hold(
+        "raw sqlx::query calls in crates/visits/src/store",
+        inside,
+        VISITS_QUERIES_IN_STORE,
+        "call the function the table has",
+    );
+}
+
+#[test]
 fn sql_that_writes_outside_the_kernel_may_only_fall() {
     hold(
         "lines outside the kernel whose SQL writes",
@@ -999,6 +1043,74 @@ fn sql_that_writes_outside_the_kernel_may_only_fall() {
         SQL_WRITES_OUTSIDE_THE_KERNEL,
         "write through the kernel: a record with Tx::create, update or delete, a side table with add_row or set_row",
     );
+}
+
+#[test]
+fn the_files_service_writes_its_own_tables_from_one_folder() {
+    let (mut writing, mut unexplained) = (0, Vec::new());
+    for file in src_files(&root().join("crates/files")) {
+        let text = read(&file);
+        let inside = file.components().any(|part| part.as_os_str() == "store");
+        assert!(
+            inside || written_or_read(&lex(&text, true)).is_empty(),
+            "{}: its SQL stands in crates/files/src/store",
+            file.display()
+        );
+        for item in text.split("\n\n").filter(|_| inside) {
+            let lines = lines_with(&lex(item, true), writes);
+            writing += lines;
+            if lines > 0 && !item.contains("/// Why here: ") {
+                unexplained.push(item.to_owned());
+            }
+            for name in written_or_read(&lex(item, true)) {
+                assert!(FILES_TABLES.contains(&name), "not its own table: {name}");
+            }
+        }
+    }
+    assert!(unexplained.is_empty(), "no `Why here:` {unexplained:?}");
+    hold(
+        "lines in crates/files/src/store whose SQL writes",
+        writing,
+        FILES_WRITES_IN_STORE,
+        "a new write goes through the kernel: a record, or a side table",
+    );
+}
+
+#[test]
+fn who_else_asks_the_files_tables_is_listed() {
+    let mut found = BTreeMap::new();
+    let kernel = root().join("crates/core");
+    let service = root().join("crates/files");
+    let others = crates_outside_the_kernel();
+    for dir in others.iter().chain([&kernel]).filter(|d| **d != service) {
+        for file in src_files(dir) {
+            let code = lex(&read(&file), true);
+            let asks = |l: &str| written_or_read(l).iter().any(|n| FILES_TABLES.contains(n));
+            let n = lines_with(&code, asks);
+            if n > 0 {
+                let writing = lines_with(&code, |l| asks(l) && writes(l));
+                assert_eq!(writing, 0, "{} writes a files table", file.display());
+                let name = file.strip_prefix(root()).unwrap_or(&file);
+                found.insert(name.to_string_lossy().into_owned(), n);
+            }
+        }
+    }
+    let listed = ASKS_THE_FILES_TABLES.map(|(file, n)| (file.to_owned(), n));
+    assert_eq!(found, BTreeMap::from(listed), "ask karb-files instead");
+}
+
+/// The names after FROM, INTO, UPDATE and JOIN; `SET` after a conflict is none.
+fn written_or_read(code: &str) -> Vec<&str> {
+    let mut out = Vec::new();
+    for key in ["FROM ", "INTO ", "UPDATE ", "JOIN "] {
+        for (at, _) in code.match_indices(key) {
+            let rest = &code[at + key.len()..];
+            let end = rest.find(|c: char| !(c.is_ascii_lowercase() || c == '_'));
+            out.push(&rest[..end.unwrap_or(rest.len())]);
+        }
+    }
+    out.retain(|name| !name.is_empty());
+    out
 }
 
 #[test]
@@ -1465,6 +1577,39 @@ fn writes_both_update_hooks(code: &str) -> bool {
     entity_impls(code).any(|body| body.contains("fn on_updated(") && body.contains("fn updated("))
 }
 
+fn writes_both_deletion_hooks(code: &str) -> bool {
+    entity_impls(code).any(|body| body.contains("fn on_deleted(") && body.contains("fn deleted("))
+}
+
+#[test]
+fn no_record_type_writes_both_deletion_hooks() {
+    let wrong = "impl Entity for X {\n    async fn on_deleted() {}\n    async fn deleted() {}\n}\n";
+    assert!(writes_both_deletion_hooks(wrong), "the test must see this");
+    let both: Vec<PathBuf> = all_sources()
+        .into_iter()
+        .filter(|file| writes_both_deletion_hooks(&read(file)))
+        .collect();
+    assert!(both.is_empty(), "one hook per type: {both:?}");
+}
+
+fn declares_a_customer(code: &str) -> bool {
+    entity_impls(code).any(|body| body.contains("const CUSTOMER"))
+}
+
+/// No record type of a module or of the server declares `CUSTOMER` yet: the
+/// first one is a step of its own, which changes this test.
+#[test]
+fn no_real_record_type_declares_a_customer() {
+    let one = "impl Entity for X {\n    const CUSTOMER: Option<Customer> = None;\n}\n";
+    assert!(declares_a_customer(one), "the test must see this");
+    let found: Vec<PathBuf> = crates_outside_the_kernel()
+        .iter()
+        .flat_map(|dir| src_files(dir))
+        .filter(|file| declares_a_customer(&read(file)))
+        .collect();
+    assert!(found.is_empty(), "the first CUSTOMER type: {found:?}");
+}
+
 /// Every Rust source a record type may be written in.
 fn all_sources() -> Vec<PathBuf> {
     let mut dirs = crates_outside_the_kernel();
@@ -1542,8 +1687,28 @@ fn types_on_the_old_creation_hook_may_only_fall() {
 /// new line is a decision of its owner: the field may be somebody's name or
 /// number, and every asker may show it to its own readers.
 const NAMED_READS: &str = "
+appointments.day bookings: id provider start_label end_label service service_id status name mobile tracking_code movable reminded reminder_stage reminder_why reminder_reason
+appointments.day day: date_label provider_label
+appointments.day moves: booking status
+appointments.day providers: id name
+appointments.hours providers: id name dated_rules
+appointments.hours ranges: provider weekday start end
+appointments.hours week: same extra_openings inactive_with_hours
+appointments.slots free: provider_label any_provider nothing_free
+appointments.slots providers: id name title
+appointments.slots services: id name duration_min
+appointments.slots slots: start label
 appointments.unconfirmed day: bookings
+appointments.upcoming ahead: waiting
+appointments.upcoming bookings: id date day_label start_label service provider name status tracking_code
 channels asks crm.contact
+charges.expenses expenses: id category title amount_rial spent_on reverses reversed
+charges.expenses sum: total_rial
+charges.leases_ending leases: lease unit_label tenant_name until
+charges.month month: month posted expected_rial received_rial owed_rial
+charges.month owing: lease unit unit_label tenant_name has_phone owed_rial reminded_at
+charges.unit_account account: balance_rial
+charges.unit_account lines: id kind lease month amount_rial title paid_on tracking reverses reversed
 crm.contact contact: contact_name
 crm.sales_activity activity: demos_presented contacts replies reply_rate
 crm.sales_activity days: day calls messages replies demos
@@ -1583,16 +1748,39 @@ work asks leads.new_since
 work asks leads.one
 ";
 
-/// The given fields that are about a person, with the asker that needs each:
-/// `channels` shows whom a conversation is with; `public` gets the business's
-/// own telephone and address, which the owner wrote to be shown to search
-/// engines on every page.
-const PERSONAL_FIELDS_GIVEN: [&str; 2] = [
+/// The given fields that may be about a person, with who gets each.
+/// - A booking: the patient's name beside the service, to whoever may read the
+///   bookings (`booking:read`). Their mobile only on the board of one day, from
+///   which the staff call them.
+/// - Who works there (`providers`), as the site's own pages name them; and the
+///   names of services.
+/// - The month of a building says who owes, and the ending leases whose they
+///   are, to whoever may read its ledger: the tenant's name, and whether there
+///   is a number to remind, never the number.
+/// - `crm.contact`: whom a conversation is with, asked by `channels`.
+/// - `seo.head`: the business's own telephone and address, which the owner
+///   wrote to be shown to search engines on every page. Its `tags` have the
+///   name and content of a page's meta tag. No person.
+/// - `licenses.finder`: the name of a sector of trades. No person.
+const PERSONAL_FIELDS_GIVEN: [&str; 13] = [
+    "appointments.day bookings: id provider start_label end_label service service_id status name mobile tracking_code movable reminded reminder_stage reminder_why reminder_reason",
+    "appointments.day providers: id name",
+    "appointments.hours providers: id name dated_rules",
+    "appointments.slots providers: id name title",
+    "appointments.slots services: id name duration_min",
+    "appointments.upcoming bookings: id date day_label start_label service provider name status tracking_code",
+    "charges.leases_ending leases: lease unit_label tenant_name until",
+    "charges.month owing: lease unit unit_label tenant_name has_phone owed_rial reminded_at",
     "crm.contact contact: contact_name",
+    "licenses.finder licenses: id title issuer sector_name",
+    "licenses.finder sectors: slug name count",
     "seo.head site: name defaults logo phone address profiles seal_image seal_link",
+    "seo.head tags: name content",
 ];
 
-const PERSONAL: [&str; 12] = [
+const PERSONAL: [&str; 14] = [
+    "name",
+    "tenant",
     "phone",
     "mobile",
     "email",
@@ -1609,6 +1797,53 @@ const PERSONAL: [&str; 12] = [
 
 fn quoted(s: &str) -> Vec<String> {
     s.split('"').skip(1).step_by(2).map(str::to_owned).collect()
+}
+
+/// The fields of `struct {name}`, which stands in the file of its read. Each is
+/// given under its own name and always: a field that is renamed, laid flat (its
+/// own fields would leave unseen), skipped or named `r#..` is refused.
+fn fields_of(code: &str, name: &str) -> Vec<String> {
+    let start = format!("struct {name} {{");
+    let (before, body) = code
+        .split_once(&start)
+        .unwrap_or_else(|| panic!("struct {name} is not in the file of its read"));
+    let body = body.split("\n}").next().unwrap();
+    let above = before.rsplit("\n\n").next().unwrap();
+    for word in ["rename", "flatten", "skip", "r#"] {
+        let found = above.contains(word) || body.contains(word);
+        assert!(
+            !found,
+            "struct {name}: `{word}` hides a field from NAMED_READS"
+        );
+    }
+    let named = |l: &str| {
+        let l = l.trim().trim_start_matches("pub ");
+        let field = l.split_once(':')?.0;
+        let word = |c: char| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_';
+        (!field.is_empty() && field.chars().all(word)).then(|| field.to_owned())
+    };
+    body.lines().filter_map(named).collect()
+}
+
+#[test]
+fn a_shown_struct_hides_no_field_from_the_list() {
+    let of = |above: &str, field: &str| {
+        let code = format!("fn a() {{}}\n\n{above}\nstruct There {{\n{field}\n    b: u8,\n}}\n");
+        std::panic::catch_unwind(move || fields_of(&code, "There")).ok()
+    };
+    let derive = "#[derive(Serialize)]";
+    let two = Some(vec!["a".to_owned(), "b".to_owned()]);
+    assert_eq!(of(derive, "    pub a: String,"), two);
+    for field in [
+        "    #[serde(rename = \"phone\")]\n    a: String,",
+        "    #[serde(flatten)]\n    a: Person,",
+        "    #[serde(skip_serializing_if = \"Option::is_none\")]\n    a: Option<u8>,",
+        "    r#type: String,",
+    ] {
+        assert_eq!(of(derive, field), None, "{field}");
+    }
+    let all = "#[derive(Serialize)]\n#[serde(rename_all = \"camelCase\")]";
+    assert_eq!(of(all, "    a: String,"), None);
 }
 
 /// The named reads and `asks` lines of every module, as [`NAMED_READS`].
@@ -1637,8 +1872,13 @@ fn named_reads() -> Vec<String> {
                         .split(".gives(")
                         .nth(1)
                         .and_then(|g| g.split(')').next());
-                    let gives = quoted(gives.unwrap_or_default()).join(" ");
-                    out.push(format!("{name} {}: {gives}", quoted(part)[0]));
+                    let typed = part.split(".of::<").nth(1);
+                    let gives = match typed.and_then(|t| t.split('>').next()) {
+                        Some(of) => fields_of(&code, of),
+                        None => quoted(gives.unwrap_or_default()),
+                    };
+                    let key = &quoted(part)[0];
+                    out.push(format!("{name} {key}: {}", gives.join(" ")));
                 }
             }
         }
@@ -1674,7 +1914,7 @@ const UNLOGGED_TABLES: &str = "";
 fn every_unlogged_table_is_listed_with_its_reason() {
     let mut found = Vec::new();
     // The method itself is declared there; everywhere else a call is a table.
-    let own = |f: &PathBuf| f.ends_with("core/src/side_table.rs");
+    let own = |f: &PathBuf| f.ends_with("core/src/side_declaration.rs");
     for file in all_source_files().iter().filter(|f| !own(f)) {
         let code = lex(&read(file), true);
         for (at, _) in code.match_indices("unlogged(") {

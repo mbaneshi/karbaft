@@ -5,12 +5,11 @@
 //! off, the clinic's phone. A cancel frees the cells and burns the token.
 
 use crate::confirm::sha256_hex;
-use crate::messages::{facts, queue_cancelled};
+use crate::messages::{Here, facts, here, queue_cancelled};
+use crate::own::{data_of, versioned};
 use crate::switches::Effective;
 use chrono::{DateTime, Duration, Utc};
-use karb_core::sdk::{
-    Autonomy, Command, CommandError, Ctx, Db, SqliteConnection, Value, anyhow, async_trait, sqlx,
-};
+use karb_core::sdk::{Autonomy, Command, CommandError, Ctx, Db, Find, Records, Value, async_trait};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
@@ -51,10 +50,6 @@ pub struct CancelByLink {
     pub(crate) db: Db,
 }
 
-fn other(e: impl Into<anyhow::Error>) -> CommandError {
-    CommandError::Other(e.into())
-}
-
 /// A token is 64 lowercase hex characters; anything else is not looked up.
 fn well_formed(token: &str) -> bool {
     token.len() == 64
@@ -63,23 +58,26 @@ fn well_formed(token: &str) -> bool {
             .all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
 }
 
+/// The booking a link names. `ge` and `le`, not `eq`: the index on the token
+/// holds only rows with one, and SQLite does not use it for `IS`.
 async fn find(
-    conn: &mut SqliteConnection,
+    records: &mut Records<'_>,
     token: &str,
 ) -> Result<(String, Value, i64), CommandError> {
     if !well_formed(token) {
         return Err(CommandError::EntityNotFound);
     }
-    let row: Option<(String, String, i64)> = sqlx::query_as(
-        "SELECT id, data, version FROM appointments_booking
-         WHERE json_extract(data,'$.cancel_token_hash') = ?",
+    let hash = sha256_hex(token);
+    let named = Find::all()
+        .ge("cancel_token_hash", hash.as_str())
+        .le("cancel_token_hash", hash.as_str());
+    let found = records.find("booking", &named).await?;
+    versioned(
+        found
+            .into_iter()
+            .next()
+            .ok_or(CommandError::EntityNotFound)?,
     )
-    .bind(sha256_hex(token))
-    .fetch_optional(&mut *conn)
-    .await
-    .map_err(other)?;
-    let (id, text, version) = row.ok_or(CommandError::EntityNotFound)?;
-    Ok((id, serde_json::from_str(&text).map_err(other)?, version))
 }
 
 fn cancellable(b: &Value, now: DateTime<Utc>) -> bool {
@@ -97,38 +95,32 @@ fn cancellable(b: &Value, now: DateTime<Utc>) -> bool {
         && start.is_some_and(|s| now < s - Duration::hours(eff.cancel_window_hours.into()))
 }
 
-async fn phone(conn: &mut SqliteConnection, location: &str) -> Option<String> {
-    let p: Option<Option<String>> = sqlx::query_scalar(
-        "SELECT json_extract(data,'$.phone') FROM appointments_location WHERE id = ?",
-    )
-    .bind(location)
-    .fetch_optional(&mut *conn)
-    .await
-    .ok()
-    .flatten();
-    p.flatten().filter(|p| !p.trim().is_empty())
+/// The clinic's phone, for a booking that can't be cancelled here any more.
+async fn phone(records: &mut Records<'_>, b: &Value, now: DateTime<Utc>) -> Option<String> {
+    if cancellable(b, now) {
+        return None;
+    }
+    let place = b["location"].as_str().unwrap_or_default();
+    let place = data_of(records, "location", place).await.ok().flatten()?;
+    let phone = place["phone"].as_str()?;
+    (!phone.trim().is_empty()).then(|| phone.to_owned())
 }
 
 async fn out(
-    conn: &mut SqliteConnection,
+    records: &mut Records<'_>,
+    here: &Here,
     b: &Value,
     now: DateTime<Utc>,
 ) -> Result<CancelOut, CommandError> {
-    let f = facts(conn, b).await?;
-    let can = cancellable(b, now);
-    let phone = if can {
-        None
-    } else {
-        phone(conn, b["location"].as_str().unwrap_or_default()).await
-    };
+    let f = facts(records, here, b).await?;
     Ok(CancelOut {
         service: f.service,
         day_label: f.day,
         time: f.time,
         tracking_code: f.code,
         status: b["status"].as_str().unwrap_or_default().to_owned(),
-        cancellable: can,
-        phone,
+        cancellable: cancellable(b, now),
+        phone: phone(records, b, now).await,
     })
 }
 
@@ -147,20 +139,23 @@ impl Command for CancelByLink {
         let token = input.token.trim();
         if !input.cancel {
             let mut read = self.db.read().await?;
-            let (_, b, _) = find(read.conn(), token).await?;
-            return out(read.conn(), &b, now).await;
+            let (_, b, _) = find(&mut read.records(), token).await?;
+            let here = here(read.conn()).await;
+            return out(&mut read.records(), &here, &b, now).await;
         }
         let mut tx = self.db.write(Self::NAME).await?;
-        let (id, mut b, version) = find(tx.conn(), token).await?;
+        let (id, mut b, version) = find(&mut tx.records(), token).await?;
         if !cancellable(&b, now) {
-            return out(tx.conn(), &b, now).await;
+            let here = here(tx.conn()).await;
+            return out(&mut tx.records(), &here, &b, now).await;
         }
         // The update hook frees the cells; the cleared hash burns the link.
         b["status"] = Value::from("cancelled");
         b["cancel_token_hash"] = Value::Null;
         tx.update(ctx, "booking", &id, b.clone(), version).await?;
         queue_cancelled(&mut tx, ctx, &b, true).await?;
-        let shown = out(tx.conn(), &b, now).await?;
+        let here = here(tx.conn()).await;
+        let shown = out(&mut tx.records(), &here, &b, now).await?;
         tx.commit().await?;
         Ok(shown)
     }

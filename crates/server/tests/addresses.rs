@@ -620,6 +620,115 @@ async fn a_private_address_is_counted_by_its_pattern() {
     assert!(counted > 0, "the private address was counted nowhere");
 }
 
+/// A page that answers in the way its address names.
+struct Ways;
+
+static WAYS: PublicPage = PublicPage {
+    path: "/ways/{as}",
+    load: |_, _| Box::pin(async { Ok(json!({})) }),
+    template: "ways/page.html",
+    intake: None,
+};
+
+#[async_trait]
+impl Address for Ways {
+    fn path(&self) -> &'static str {
+        WAYS.path
+    }
+    fn who(&self) -> Who {
+        Who::Anyone
+    }
+    fn page(&self) -> Option<&PublicPage> {
+        Some(&WAYS)
+    }
+    async fn answer(&self, req: karb_core::sdk::Request) -> Result<Answer, Refuse> {
+        if req.param("as") == "unknown" {
+            return Err(CommandError::EntityNotFound.into());
+        }
+        let mut read = req.read().await?;
+        let write = sqlx::query("CREATE TABLE ways_left (n INTEGER)");
+        let wrote = write.execute(read.conn()).await.is_ok();
+        Ok(Answer::Published {
+            template: WAYS.template,
+            data: json!({ "wrote": wrote }),
+        })
+    }
+}
+
+impl Module for Ways {
+    fn manifest(&self) -> &'static str {
+        "id = \"ways\"\nversion = \"0.1.0\"\nlabel = \"x\"\nkernel = \">=0.1\"\n"
+    }
+    fn register(&self, m: &mut ModuleBuilder) {
+        m.address(Ways);
+        m.templates(&[(
+            "ways/page.html",
+            "wrote-{% if data.wrote %}yes{% else %}no{% endif %}",
+        )]);
+    }
+}
+
+async fn with(module: impl Module + 'static) -> T {
+    let dir = tempfile::tempdir().unwrap();
+    let mut all = modules();
+    all.push(Box::new(module));
+    let (app, state) = build_app_with(Config::minimal(dir.path()), all, Default::default())
+        .await
+        .unwrap();
+    T {
+        app,
+        state,
+        _dir: dir,
+    }
+}
+
+/// The server itself counts a module's page, with no help from the browser:
+/// once for each view, and neither what was not found nor a robot's.
+#[tokio::test]
+async fn a_modules_page_is_counted_as_a_visit() {
+    let t = with(Ways).await;
+    let person = "Mozilla/5.0 (Android 14) Firefox/130.0";
+    for (uri, agent) in [
+        ("/ways/here", person),
+        ("/ways/here", person),
+        ("/ways/unknown", person),
+        ("/ways/robot", "TelegramBot (like TwitterBot)"),
+    ] {
+        let req = Request::get(uri).header(header::USER_AGENT, agent);
+        send(&t, req.body(Body::empty()).unwrap()).await;
+    }
+    let pool = &t.state.pool;
+    t.state.analytics.flush(pool).await.unwrap();
+    t.state
+        .bazdid
+        .flush(pool, t.state.clock.now())
+        .await
+        .unwrap();
+    for sql in [
+        "SELECT path, sum(views) FROM pageview_daily WHERE path LIKE '/ways/%' GROUP BY path",
+        "SELECT path, sum(views) FROM visit_daily_page WHERE path LIKE '/ways/%' GROUP BY path",
+    ] {
+        let counted: Vec<(String, i64)> = sqlx::query_as(sql).fetch_all(pool).await.unwrap();
+        assert_eq!(counted, [("/ways/here".to_owned(), 2)], "{sql}");
+    }
+}
+
+/// What a page asked for and did not find is the site's "not found" page.
+#[tokio::test]
+async fn a_page_that_finds_nothing_is_not_found() {
+    let t = with(Ways).await;
+    let (status, _, _) = call(&t, Method::GET, "/ways/unknown", "").await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+}
+
+/// The connection behind a page's read refuses a write by itself.
+#[tokio::test]
+async fn a_pages_read_cannot_write() {
+    let t = with(Ways).await;
+    let (status, _, body) = call(&t, Method::GET, "/ways/here", "").await;
+    assert_eq!((status, body.as_str()), (StatusCode::OK, "wrote-no"));
+}
+
 /// Data for a person, and every way of refusing it.
 struct Gives;
 
@@ -834,6 +943,51 @@ async fn a_post_is_read_within_its_size_after_the_right_is_judged() {
     assert!(got.contains("\"wrote\":false"), "{got}");
 }
 
+/// Says whether the site's forms are closed.
+struct Closed(Asks);
+
+#[async_trait]
+impl Address for Closed {
+    fn path(&self) -> &'static str {
+        "/v1/closed"
+    }
+    fn who(&self) -> Who {
+        Who::Person(&["closed:see"])
+    }
+    fn method(&self) -> Asks {
+        self.0
+    }
+    async fn answer(&self, req: karb_core::sdk::Request) -> Result<Answer, Refuse> {
+        let body = json!({ "closed": req.forms_closed });
+        Ok(Answer::Data { status: 200, body })
+    }
+}
+
+struct Closing;
+
+impl Module for Closing {
+    fn manifest(&self) -> &'static str {
+        "id = \"closed\"\nversion = \"0.1.0\"\nlabel = \"x\"\nkernel = \">=0.1\"\n"
+    }
+    fn register(&self, m: &mut ModuleBuilder) {
+        m.address(Closed(Asks::Post));
+    }
+}
+
+/// An address asked by POST is told when the site is a public sample.
+#[tokio::test]
+async fn a_post_is_told_that_the_forms_are_closed() {
+    let t = with(Closing).await;
+    let admin = signed_in(&t, "admin").await;
+    let (_, _, body) = post(&t, "/v1/closed", &admin, json!({})).await;
+    assert_eq!(body, r#"{"closed":false}"#);
+    karb_server::sample_site::close_forms(&t.state)
+        .await
+        .unwrap();
+    let (_, _, body) = post(&t, "/v1/closed", &admin, json!({})).await;
+    assert_eq!(body, r#"{"closed":true}"#);
+}
+
 #[tokio::test]
 async fn a_status_without_a_body_is_answered_alone() {
     let dir = tempfile::tempdir().unwrap();
@@ -904,6 +1058,8 @@ async fn a_body_from_anyone_or_on_a_get_stops_the_start() {
     let person = Who::Person(&["unbuilt:do"]);
     for (method, takes, who, why) in [
         (Asks::Post, Takes::Json(8), Who::Anyone, "for anyone"),
+        (Asks::Post, Takes::Nothing, Who::Anyone, "for anyone"),
+        (Asks::Put, Takes::Json(8), Who::Anyone, "for anyone"),
         (Asks::Delete, Takes::Nothing, Who::Anyone, "for anyone"),
         (Asks::Get, Takes::Json(8), person, "takes no body"),
         (Asks::Get, Takes::Form(8), person, "takes no body"),
@@ -2176,4 +2332,101 @@ async fn a_customers_address_may_not_name_a_visitors_own_right() {
         let said = format!("{:#}", built.err().expect("the start is refused"));
         assert!(said.contains(why), "{said}");
     }
+}
+
+/// A text the signed-in customer's module asks to have kept.
+struct OwnText;
+
+#[async_trait]
+impl Address for OwnText {
+    fn path(&self) -> &'static str {
+        "/v1/own-text"
+    }
+    fn who(&self) -> Who {
+        Who::Member("own:text")
+    }
+    async fn answer(&self, _: karb_core::sdk::Request) -> Result<Answer, Refuse> {
+        Ok(Answer::Text {
+            content_type: "text/plain",
+            body: "a".into(),
+            keep: Some(60),
+        })
+    }
+}
+
+struct OwnTexts;
+
+impl Module for OwnTexts {
+    fn manifest(&self) -> &'static str {
+        "id = \"own\"\nversion = \"0.1.0\"\nlabel = \"x\"\nkernel = \">=0.1\"\n"
+    }
+    fn register(&self, m: &mut ModuleBuilder) {
+        m.address(OwnText);
+    }
+}
+
+#[tokio::test]
+async fn a_customers_text_is_never_one_to_keep() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut all = modules();
+    all.push(Box::new(OwnTexts));
+    let config = Config {
+        end_users: Some(Default::default()),
+        ..Config::minimal(dir.path())
+    };
+    let (app, state) = build_app_with(config, all, Default::default())
+        .await
+        .unwrap();
+    let t = T {
+        app,
+        state,
+        _dir: dir,
+    };
+    let (_, cookie) = customer(&t, "09120000001").await;
+    let ask = Request::get("/v1/own-text")
+        .header(header::COOKIE, cookie.as_str())
+        .header(header::IF_NONE_MATCH, "*");
+    let res = t.app.clone().oneshot(ask.body(Body::empty()).unwrap());
+    let res = res.await.unwrap();
+    assert_eq!(res.status(), StatusCode::INTERNAL_SERVER_ERROR);
+    assert!(!res.headers().contains_key(header::ETAG));
+}
+
+/// A customer's record with no age at which it goes.
+#[derive(serde::Serialize, serde::Deserialize, schemars::JsonSchema)]
+struct Ageless {
+    title: String,
+    subject_id: Option<String>,
+}
+
+impl karb_core::sdk::Entity for Ageless {
+    const TYPE: &'static str = "ageless";
+    const LABEL: &'static str = "x";
+    const LABEL_PLURAL: &'static str = "x";
+    const TITLE_FIELD: &'static str = "title";
+    const CUSTOMER: Option<karb_core::sdk::Customer> = Some(karb_core::sdk::Customer::GoesWith {
+        field: "subject_id",
+        gives: &["title"],
+    });
+}
+
+struct KeepsAgeless;
+
+impl Module for KeepsAgeless {
+    fn manifest(&self) -> &'static str {
+        "id = \"ageless\"\nversion = \"0.1.0\"\nlabel = \"x\"\nkernel = \">=0.1\"\n"
+    }
+    fn register(&self, m: &mut ModuleBuilder) {
+        m.entity::<Ageless>();
+    }
+}
+
+#[tokio::test]
+async fn the_start_checks_what_is_declared_a_customers_record() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut all = modules();
+    all.push(Box::new(KeepsAgeless));
+    let built = build_app_with(Config::minimal(dir.path()), all, Default::default()).await;
+    let said = format!("{:#}", built.err().expect("the start is refused"));
+    assert!(said.contains("needs RETENTION_DAYS"), "{said}");
 }

@@ -15,7 +15,7 @@
 	import HistoryDiff from '../data/HistoryDiff.svelte';
 	import RevealCell from '../data/RevealCell.svelte';
 	import { cellText } from '../data/format';
-	import type { TableColumn, TableQuery } from '../data/table';
+	import { startsWith, type TableColumn, type TableQuery } from '../data/table';
 	import EntityForm from './EntityForm.svelte';
 	import type {
 		CommandRunner,
@@ -55,7 +55,7 @@
 		searchable = true,
 		q = $bindable(''),
 		filters = $bindable([]),
-		visible = $bindable(untrack(() => entity.columns.filter((c) => c.mask !== 'hidden').map((c) => c.key))),
+		visible = $bindable(untrack(() => startsWith(entity.columns))),
 		openKey,
 		idPrefix = 'ld-',
 		actions

@@ -1,7 +1,6 @@
 //! Mounts the modules' addresses; names no module. Before a handler runs, in
 //! this order: signed in (a person's address), module on, right.
 
-use crate::analytics::Visit;
 use crate::api::auth::CurrentUser;
 use crate::app::AppState;
 use crate::app_mounts::none_match;
@@ -22,6 +21,7 @@ use axum::{
 };
 use karb_core::address::{Answer, Declared, Refuse, Takes, Who, page_status, text_type};
 use karb_core::{auth::Actor, command::CommandError, end_user, policy::Decision, storage::content};
+use karb_visits::analytics::Visit;
 use minijinja::{Value, context};
 use std::borrow::Cow;
 use std::collections::{BTreeSet, HashMap};
@@ -450,7 +450,7 @@ fn private_pattern(path: &str) -> Option<String> {
             return Some((*pattern).to_owned());
         }
         let (first, rest) = segments.split_first()?;
-        let under = crate::analytics::is_language(first) && fits(pattern, rest);
+        let under = karb_visits::analytics::is_language(first) && fits(pattern, rest);
         under.then(|| format!("/{first}{pattern}"))
     })
 }
@@ -475,5 +475,29 @@ mod tests {
         assert_eq!(counted_as("/en/held/k3y/of/2"), format!("/en{held}"));
         assert_eq!(counted_as("/kept/a/b"), "/kept/{*rest}");
         assert_eq!(counted_as("/held/k3y"), "/held/k3y");
+    }
+
+    struct Theirs;
+
+    #[async_trait::async_trait]
+    impl karb_core::sdk::Address for Theirs {
+        fn path(&self) -> &'static str {
+            "/v1/theirs"
+        }
+        fn who(&self) -> Who {
+            Who::Member("theirs:see")
+        }
+        async fn answer(&self, _: karb_core::sdk::Request) -> Result<Answer, Refuse> {
+            Err(Refuse::NotFound)
+        }
+    }
+
+    /// Asked of the answer itself: the layer over a customer's address would
+    /// say it too.
+    #[test]
+    fn bytes_for_a_customer_are_kept_by_nobody() {
+        let at = Declared::of(std::sync::Arc::new(Theirs));
+        let res = inert(&at, "text/csv", Vec::new());
+        assert_eq!(res.headers()[header::CACHE_CONTROL], "no-store");
     }
 }
