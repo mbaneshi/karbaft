@@ -224,8 +224,7 @@ def main():
         write(f"{SERVER}/module_reads.rs", MODULE_READS_HEAD + BLOCK.rstrip("\n") + "\n")
     for path, text in edits.items():
         write(path, text)
-    subprocess.run(["cargo", "metadata", "--offline", "--format-version", "1"],
-                   check=True, stdout=subprocess.DEVNULL)
+    run("cargo", "update", "--workspace", "--offline")
     run("cargo", "fmt", "--all")
     run("scripts/boundary-check", env={"UPDATE_LEAVES": "1"})
     run("git", "add", "-A", "crates", "docs/architecture/LEAVES.md", "Cargo.toml", "Cargo.lock",
