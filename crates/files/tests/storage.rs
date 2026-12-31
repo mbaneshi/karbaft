@@ -4,7 +4,7 @@
 
 use chrono::{Duration, Utc};
 use karb_core::auth::{Actor, ActorKind};
-use karb_core::clock::{Clock, FixedClock};
+use karb_core::clock::{Clock, FixedClock, to_db};
 use karb_core::ctx::Ctx;
 use karb_core::db;
 use karb_core::wallet::{self, PriceList, UnitPrice, WalletCtx};
@@ -546,6 +546,26 @@ async fn an_upload_the_sweep_had_begun_with_is_taken_by_the_next() {
         .await
         .unwrap();
     assert_eq!(state, "uploading");
+}
+
+/// Another sweep is at work on it just now: that one's is not given back, or a
+/// person could finish it while its bytes go.
+#[tokio::test]
+async fn an_upload_another_sweep_holds_is_left_to_it() {
+    let t = setup().await;
+    let plan = t.s.start_upload(&human(), start("s", 4)).await.unwrap();
+    let now = Utc::now() + Duration::hours(25);
+    let held = "UPDATE storage_object SET state = 'deleted', deleted_at = ?";
+    for (minutes, taken) in [(1, 0), (61, 1)] {
+        sqlx::query(held)
+            .bind(to_db(now - Duration::minutes(minutes)))
+            .execute(&t.pool)
+            .await
+            .unwrap();
+        let swept = t.s.sweep(Arc::new(FixedClock(now))).await.unwrap();
+        assert_eq!(swept.abandoned_uploads, taken, "held for {minutes} minutes");
+    }
+    assert!(!whole(&t, &plan.file.id).await);
 }
 
 #[tokio::test]
