@@ -315,7 +315,7 @@ share "$old" sp2 >/dev/null
 is "a stopped run's files are put back, the ignored builds stay" "$(git -C "$rest" status --porcelain | wc -l | tr -d ' ') $([ -e "$rest/left-behind" ] && echo left || echo gone) $(cat "$rest/ign/built")" "0 gone keep"
 # A browser lock that a killed run left behind is taken away, one that is held is not.
 mkdir -p "$t/pw" "$t/home/.local/share/karbaft-ops" && lock=$t/home/.local/share/karbaft-ops/e2e.lock
-printf '#!/bin/sh\n[ "$1" != ps ] || { [ -z "${MUTE:-}" ] || exit 1; echo "${BOX:-}"; }\n' >"$t/pw/docker" && printf '#!/bin/sh\nexit ${PW:-1}\n' >"$t/pw/pgrep" && chmod +x "$t/pw/docker" "$t/pw/pgrep"
+printf '#!/bin/sh\n[ "$1" != ps ] || { [ -z "${MUTE:-}" ] || exit 1; echo "${BOX:-}"; }\n' >"$t/pw/docker" && printf '#!/bin/sh\necho "${RUNS:-}" | grep -Eq -- "$2"\n' >"$t/pw/pgrep" && chmod +x "$t/pw/docker" "$t/pw/pgrep"
 git checkout -q --detach origin/dev && mkdir -p .github/workflows && : >.github/ci-cargo.toml
 printf 'node-version: %s\nimage: mcr.microsoft.com/playwright:v1\n' "$(node -p 'process.versions.node.split(".")[0]')" >.github/workflows/ci.yml
 git add .github && git commit -qm lock && git push -q origin HEAD:refs/heads/try/lock && new=$(git rev-parse HEAD) tree=$(git rev-parse 'HEAD^{tree}')
@@ -327,7 +327,10 @@ locked() {
 }
 is "a browser lock without an owner is taken away before a browser part" "$(locked binary,browser-site,clippy "10 minutes ago") $(locked browser-dashboard "10 minutes ago")" "gone gone"
 is "not with a browser container, a browser process, a docker that does not answer, or just made" \
-	"$(BOX=mcr.microsoft.com/playwright:v1 locked browser-dashboard "10 minutes ago") $(PW=0 locked browser-dashboard "10 minutes ago") $(MUTE=1 locked browser-dashboard "10 minutes ago") $(locked browser-dashboard now)" "held held held held"
+	"$(BOX=mcr.microsoft.com/playwright:v1 locked browser-dashboard "10 minutes ago") $(RUNS="node playwright test" locked browser-dashboard "10 minutes ago") $(MUTE=1 locked browser-dashboard "10 minutes ago") $(locked browser-dashboard now)" "held held held held"
+is "nor while the site suite builds, the picture check works or another mac-check ends" \
+	"$(for run in "bash scripts/e2e-site-docker.sh" "pnpm -C web/dashboard e2e:site:docker" "bash tools/pixel-check/proof.sh" "bash /x/scripts/mac-check"; do RUNS=$run locked browser-dashboard "10 minutes ago"; done | sort | uniq -c | tr -s ' ')" " 4 held"
+is "but another program with a like name does not hold it" "$(RUNS="bash scripts/check-queue --once a" locked browser-dashboard "10 minutes ago")" gone
 is "and other parts leave it alone" "$(locked fmt "10 minutes ago")" held
 git push -q origin ":refs/heads/try/lock"
 git push -q origin ":refs/heads/try/spoil"

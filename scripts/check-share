@@ -126,9 +126,12 @@ export CARGO_PROFILE_DEV_DEBUG=0 CARGO_PROFILE_TEST_DEBUG=0 CARGO_PROFILE_DEV_ST
 # ever (45 minutes on 31 December). Taken away only when nothing can hold it: no browser
 # run in a process or a container, and not made just now. rmdir: a lock is an empty folder.
 e2e=$HOME/.local/share/karbaft-ops/e2e.lock
+# Who may hold it with no browser running yet or any more: the site suite's script while it
+# builds, the picture check, another mac-check until its result is written.
+holders='[p]laywright|[e]2e-site-docker|[e]2e:site:docker|[p]ixel-check/proof|[s]cripts/mac-check'
 case "$parts" in *browser-*)
 	if [ -d "$e2e" ] && [ -n "$(find "$e2e" -maxdepth 0 -mmin +2)" ] && boxes=$(docker ps --format '{{.Image}}' 2>/dev/null) &&
-		! grep -q playwright <<<"$boxes" && ! pgrep -f '[p]laywright' >/dev/null; then
+		! grep -q playwright <<<"$boxes" && ! pgrep -f "$holders" >/dev/null; then
 		if rmdir "$e2e"; then echo "a browser lock without an owner is taken away: $e2e"; fi
 	fi
 	;;
