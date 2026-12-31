@@ -5,7 +5,7 @@
 //! `web/dashboard/scripts/tokens.mjs` (no Node at build or run time; CI fails
 //! when the committed output is stale). Every brand-dependent role is
 //! derived per site from the `theme` settings by
-//! [`karb_core::theme::derive`], in both colour modes plus the four band
+//! [`karb_theme::derive`], in both colour modes plus the four band
 //! schemes, and emitted here as one `<style>` body.
 
 use karb_core::site::theme::ThemeSettings;
@@ -54,7 +54,7 @@ pub fn site_css(theme: &ThemeSettings) -> Arc<str> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use karb_core::theme::{PAIRS, Rgb, contrast};
+    use karb_theme::{PAIRS, Rgb, contrast};
     use serde_json::Value;
 
     #[test]
@@ -265,7 +265,7 @@ mod tests {
             .collect();
         semantic_colours.sort();
         let d = ThemeSettings::default().derive().unwrap();
-        let light = &d.modes[&karb_core::theme::Mode::Light];
+        let light = &d.modes[&karb_theme::Mode::Light];
         let mut derived: Vec<String> = light
             .colors
             .keys()

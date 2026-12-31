@@ -1,0 +1,218 @@
+//! A named read: what one module lets another read of it, by name. The owner
+//! declares it with `ModuleBuilder::named_read`; the reader says the name
+//! under `asks` in its manifest and asks with `Read::ask`.
+//! Neither names the other's crate, tables or fields.
+//!
+//! ```ignore
+//! m.named_read(
+//!     NamedRead::new("licenses.one")
+//!         .value("licence").gives(&["id", "title", "issuer"])
+//!         .rows("items").gives(&["kind", "seq", "label"])
+//!         .narrow_by(&["id"])
+//!         .load(|read, asked| Box::pin(one(read, asked))),
+//! );
+//! ```
+//!
+//! No person's right is asked: the owner chose what leaves, the reader said
+//! in its manifest that it takes it. What it then shows, it answers for.
+
+use crate::command::CommandError;
+use crate::entity::EntityDef;
+use crate::manifest::Manifest;
+use crate::module_db::{Answers, Own, Read};
+use anyhow::{Context, anyhow, bail, ensure};
+use serde_json::{Map, Value};
+use std::collections::HashMap;
+use std::sync::Arc;
+use std::{future::Future, pin::Pin};
+
+type Answer<'a> = Pin<Box<dyn Future<Output = Result<Value, CommandError>> + Send + 'a>>;
+
+/// Makes the answer: one object, a key for each part, with every given field
+/// (`null` when there is none). A value that was not found is `null`, rows
+/// that were not are `[]`. It gets a [`Read`] with the owner's records and
+/// what the reader narrowed by, writes nothing, and cannot ask in turn.
+type Load = for<'a> fn(&'a mut Read, Value) -> Answer<'a>;
+
+type Fields = &'static [&'static str];
+
+pub struct NamedRead {
+    name: &'static str,
+    /// The key of each part, whether it is rows, and the fields given.
+    parts: Vec<(&'static str, bool, Fields)>,
+    narrow: Fields,
+    load: Option<Load>,
+}
+
+impl NamedRead {
+    /// `name`: `<module>.<name>`. It is kept for good; a changed meaning is a
+    /// new name.
+    pub fn new(name: &'static str) -> NamedRead {
+        let (parts, narrow, load) = (Vec::new(), &[], None);
+        NamedRead {
+            name,
+            parts,
+            narrow,
+            load,
+        }
+    }
+
+    /// A part that is one object.
+    pub fn value(mut self, key: &'static str) -> NamedRead {
+        self.parts.push((key, false, &[]));
+        self
+    }
+
+    /// A part that is rows.
+    pub fn rows(mut self, key: &'static str) -> NamedRead {
+        self.parts.push((key, true, &[]));
+        self
+    }
+
+    /// The fields of the part before it that another module gets, whatever
+    /// else `load` answers.
+    pub fn gives(mut self, fields: Fields) -> NamedRead {
+        let part = self.parts.last_mut().expect("gives follows a part");
+        assert!(part.2.is_empty(), "{}: {} gives twice", self.name, part.0);
+        part.2 = fields;
+        self
+    }
+
+    /// What a reader may narrow by, each to one text, number or yes/no.
+    pub fn narrow_by(mut self, names: Fields) -> NamedRead {
+        self.narrow = names;
+        self
+    }
+
+    pub fn load(mut self, load: Load) -> NamedRead {
+        self.load = Some(load);
+        self
+    }
+
+    /// What is given of `answer`. A given field that is not there is an error.
+    fn given(&self, answer: &Value) -> anyhow::Result<Value> {
+        let mut out = Map::new();
+        for &(key, rows, gives) in &self.parts {
+            let cut = |v: &Value| -> anyhow::Result<Value> {
+                let of =
+                    |f: &&str| Some(((*f).to_owned(), v.get(*f).filter(|v| plain(v))?.clone()));
+                let cut: Map<_, _> = gives.iter().filter_map(of).collect();
+                ensure!(
+                    cut.len() == gives.len(),
+                    "{key}: a field is missing or not plain"
+                );
+                Ok(cut.into())
+            };
+            let part = match &answer[key] {
+                Value::Array(all) if rows => all.iter().map(cut).collect::<Result<_, _>>()?,
+                Value::Null if !rows && answer.get(key).is_some() => Value::Null,
+                one if !rows => cut(one)?,
+                _ => bail!("{key}: not rows"),
+            };
+            out.insert(key.to_owned(), part);
+        }
+        Ok(out.into())
+    }
+}
+
+type Answering = dyn Fn(&str, bool) -> bool + Send + Sync;
+
+/// What one module brings: its manifest, its reads and what is its own.
+pub(crate) type Brought<'a> = (
+    &'a Manifest,
+    Vec<NamedRead>,
+    (Vec<EntityDef>, Vec<&'static str>),
+);
+
+/// Every named read of the build and who asks it.
+pub(crate) struct Reads {
+    /// By name, with the owner.
+    all: HashMap<&'static str, (String, NamedRead)>,
+    /// `(asker, read)`, and whether the asker's pages show the owner's rows.
+    asks: HashMap<(String, String), bool>,
+    own: HashMap<String, Own>,
+    on: Box<Answering>,
+}
+
+impl Reads {
+    /// `on`: whether a module answers, and to one whose pages show its rows.
+    /// An error stops the start.
+    pub(crate) fn new<'a>(
+        modules: impl Iterator<Item = Brought<'a>>,
+        on: impl Fn(&str, bool) -> bool + Send + Sync + 'static,
+    ) -> anyhow::Result<Arc<Reads>> {
+        let (mut all, mut asks, mut own) = (HashMap::new(), HashMap::new(), HashMap::new());
+        for (m, reads, (records, tables)) in modules {
+            for r in reads {
+                let name = r.name;
+                let gives = !r.parts.is_empty() && r.parts.iter().all(|p| !p.2.is_empty());
+                ensure!(
+                    name.split('.').next() == Some(&m.id),
+                    "named read {name}: not of {}",
+                    m.id
+                );
+                ensure!(
+                    gives && r.load.is_some(),
+                    "named read {name}: gives or loads nothing"
+                );
+                let twice = all.insert(name, (m.id.clone(), r)).is_some();
+                ensure!(!twice, "named read {name}: twice");
+            }
+            for name in &m.asks {
+                let owner = name.split('.').next().unwrap_or_default();
+                ensure!(owner != m.id, "module {owner} asks itself {name}");
+                let shown = m.reads.iter().any(|r| r == owner);
+                asks.insert((m.id.clone(), name.clone()), shown);
+            }
+            let records = records.into_iter().map(Arc::new).collect();
+            own.insert(m.id.clone(), (records, tables, Default::default()));
+        }
+        for (asker, name) in asks.keys() {
+            let absent = name.split_once('.').is_some_and(|n| !own.contains_key(n.0));
+            let known = absent || all.contains_key(name.as_str());
+            ensure!(known, "module {asker} asks {name}: no such read");
+        }
+        let on = Box::new(on);
+        Ok(Arc::new(Reads { all, asks, own, on }))
+    }
+
+    pub(crate) fn own(&self, module: &str) -> Own {
+        self.own.get(module).cloned().unwrap_or_default()
+    }
+}
+
+/// A text, a number, yes/no or nothing: what is in it can be listed.
+fn plain(v: &Value) -> bool {
+    !v.is_object() && !v.is_array()
+}
+
+#[async_trait::async_trait]
+impl Answers for Reads {
+    async fn answer(
+        &self,
+        read: &mut Read,
+        asker: &str,
+        name: &str,
+        narrow: Value,
+    ) -> Result<Option<Value>, CommandError> {
+        let Some(shown) = self.asks.get(&(asker.to_owned(), name.to_owned())) else {
+            return Err(anyhow!("module {asker} does not say that it asks {name}").into());
+        };
+        let found = self.all.get(name);
+        let Some((owner, r)) = found.filter(|(owner, _)| (self.on)(owner, *shown)) else {
+            return Ok(None);
+        };
+        let known =
+            |(k, v): (&String, &Value)| r.narrow.contains(&k.as_str()) && plain(v) && !v.is_null();
+        if !narrow.as_object().is_some_and(|n| n.iter().all(known)) {
+            return Err(anyhow!("{name}: narrowed by {:?}, each plain", r.narrow).into());
+        }
+        // The read is the owner's while it loads, and it asks nobody; after
+        // an error too it is the asker's again.
+        let theirs = (self.own(owner), None);
+        let mine = std::mem::replace(&mut read.hand, theirs);
+        let answer = r.load.expect("checked at the start")(read, narrow).await;
+        read.hand = mine;
+        Ok(Some(r.given(&answer?).context(r.name)?))
+    }
+}

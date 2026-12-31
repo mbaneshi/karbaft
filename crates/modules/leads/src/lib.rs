@@ -177,7 +177,7 @@ impl Entity for Lead {
         if ctx.actor.sub == DEMO_ACTOR {
             return Ok(());
         }
-        let lang = hook.base_lang().await?;
+        let lang = hook.site().await?.lang;
         hook.tell_owner(&alert(data, true, lang), true, false)
             .await?;
         hook.tell_owner(&alert(data, false, lang), false, true)
@@ -188,6 +188,7 @@ impl Entity for Lead {
 
 pub mod follow_up;
 mod owner;
+mod reads;
 
 pub struct Leads;
 
@@ -200,6 +201,7 @@ impl Module for Leads {
         m.wording(owner::WORDS);
         m.entity::<Lead>();
         m.setup(follow_up::table());
+        reads::register(m);
         m.command_with(|db| follow_up::Due { db });
         m.command_with(|db| follow_up::Check { db });
         m.command_with(|db| follow_up::Claim { db });

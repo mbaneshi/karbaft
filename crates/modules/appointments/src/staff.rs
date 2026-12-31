@@ -21,7 +21,7 @@ use chrono_tz::Tz;
 use karb_core::sdk::jalali::{day_label, latin_digits, persian_digits};
 use karb_core::sdk::{
     ActorKind, Autonomy, Command, CommandError, Ctx, Db, PHONE, SqliteConnection, Tx, Value,
-    async_trait, json, mobile_in, outbox, sqlx, zone_in,
+    async_trait, json, outbox, sqlx, zone_in,
 };
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -232,8 +232,13 @@ impl Command for Book {
     type Output = Booked;
 
     async fn execute(&self, ctx: &Ctx, input: BookInput) -> Result<Booked, CommandError> {
-        let mobile = mobile_in(self.db.read().await?.conn(), &latin_digits(&input.mobile))
+        let mobile = self
+            .db
+            .read()
             .await?
+            .site()
+            .await?
+            .mobile(&latin_digits(&input.mobile))?
             .ok_or_else(|| field("/mobile", PHONE, "not a mobile number this site accepts"))?;
         let name = input.name.trim();
         if name.is_empty() || name.chars().count() > 80 {

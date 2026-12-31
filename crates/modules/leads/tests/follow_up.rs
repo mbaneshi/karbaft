@@ -536,3 +536,22 @@ async fn the_follow_up_row_goes_with_its_lead() {
     assert_eq!(follow_up_rows(&s, &deleted).await, 0);
     assert_eq!(follow_up_rows(&s, &kept).await, 1);
 }
+
+/// Whether another request of this number was answered cannot be told from a
+/// lead that is not readable: the follow-up stops there, it does not guess.
+#[tokio::test]
+async fn an_unreadable_lead_of_the_same_number_stops_the_follow_up() {
+    let s = site().await;
+    let unreadable = lead(&s, true).await;
+    let id = lead(&s, true).await;
+    karb_core::sdk::sqlx::query(
+        "UPDATE leads_lead SET data = json_set(data, '$.status', 'no-such-state') WHERE id = ?",
+    )
+    .bind(&unreadable)
+    .execute(s.pool())
+    .await
+    .unwrap();
+    let out = s.run("lead.followup.due", event(&id)).await;
+    assert!(out.is_err(), "{out:?}");
+    assert!(jobs(&s).await.is_empty());
+}

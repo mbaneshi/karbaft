@@ -20,8 +20,10 @@ pub mod hours;
 pub mod messages;
 pub mod model;
 pub mod occupancy;
+mod own;
 mod owner;
 pub mod readiness;
+mod reads;
 mod release;
 pub mod rows;
 mod schedule;
@@ -42,6 +44,9 @@ pub use readiness::{first_missing_step, hours_as_seeded};
 pub use rows::{BookingNames, booking_names};
 use std::time::Duration;
 
+/// The id in the manifest: what the server reads this module's records by.
+pub const ID: &str = "appointments";
+
 pub struct Appointments;
 
 impl Module for Appointments {
@@ -50,6 +55,7 @@ impl Module for Appointments {
     }
     fn register(&self, m: &mut ModuleBuilder) {
         m.wording(booking_words::BOOKING_WORDS);
+        reads::register(m);
         m.waiting(|db| karb_core::sdk::Waits::counts(owner::Bookings { db }));
         m.readiness(|db| owner::Bookings { db });
         m.wording(owner::WORDS);

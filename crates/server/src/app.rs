@@ -476,10 +476,6 @@ fn kernel_jobs(caps: &Capabilities) -> Vec<(String, JobDecl)> {
             },
         ),
     ];
-    // The task rules (`crate::work_rules`): each off until switched on. A build
-    // without the tasks has neither the rules nor their settings.
-    #[cfg(feature = "work")]
-    jobs.push((KERNEL.to_owned(), crate::work_rules::JOB));
     if caps.has("messenger") || caps.has("sms") {
         jobs.push((KERNEL.to_owned(), OUTBOX_JOB));
     }
@@ -856,7 +852,6 @@ pub async fn build_app_with(
         .merge(crate::storage::public_routes())
         .merge(crate::plans::public_routes())
         .merge(crate::end_users::routes())
-        .merge(crate::module_pages::routes(&state))
         .merge(crate::app_mounts::routes(&state))
         .merge(public::public_router());
     let app = crate::addresses::mount(&state, app)?
@@ -975,8 +970,6 @@ async fn build_parts(
     registry.register::<crate::proactive::ProactiveSettings>();
     registry.register::<crate::sample_site::PublicSample>();
     registry.register::<crate::brief::BriefSettings>();
-    #[cfg(feature = "work")]
-    registry.register::<crate::work_rules::TaskRules>();
     if config.control_room.is_some() {
         registry.register::<crate::fleet::ControlRoomSettings>();
     }
@@ -1123,9 +1116,6 @@ async fn build_parts(
         &proposals,
     )
     .await?;
-    #[cfg(feature = "work")]
-    let task_commands =
-        crate::work_rules::register_commands(&mut commands, &config, &pool, &settings, &modules);
     // registration: end
     let mut declared = modules.subscriptions();
     declared.extend(crate::colleagues::subscriptions());
@@ -1134,8 +1124,6 @@ async fn build_parts(
     modules.check_waiting_rights(&commands)?;
     let commands = Arc::new(commands);
     subscriptions.check(&commands)?;
-    #[cfg(feature = "work")]
-    let _ = task_commands.set(Arc::downgrade(&commands));
     // A broken job declaration stops the boot with its message. This only
     // checks: `build_app_with` writes the rows.
     let jobs = Arc::new(karb_core::jobs::Jobs::new(
@@ -1352,7 +1340,14 @@ async fn owner_head(State(state): State<AppState>, req: Request, next: Next) -> 
     if !seo::takes_head(&path, is_get, &res) || !karb_modules::seo_on(&state.modules) {
         return res;
     }
-    seo::with_head(&state.read_pool, &state.config.base_url, &path, res).await
+    seo::with_head(
+        &state.modules,
+        &state.read_pool,
+        &state.config.base_url,
+        &path,
+        res,
+    )
+    .await
 }
 
 #[cfg(test)]

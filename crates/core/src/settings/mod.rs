@@ -12,9 +12,9 @@ use crate::eventlog::{self, NewEvent};
 use crate::events::{Bus, Event};
 use crate::money::Currency;
 use crate::text::Lang;
-use crate::types::phone::{Country, local_mobile};
+use crate::types::phone::Country;
 use crate::validate::{keyword_code, normalize_strings};
-use anyhow::{Context, anyhow};
+use anyhow::anyhow;
 use schemars::JsonSchema;
 use serde::{Serialize, de::DeserializeOwned};
 use serde_json::{Value, json};
@@ -100,9 +100,15 @@ struct Entry {
     typed_check: fn(&Value, Country) -> Result<(), FieldErrors>,
     upgrade: fn(Value) -> Value,
     tolerant_read: bool,
+    /// A module's group says here whether its module is on.
+    on: Option<Box<dyn Fn() -> bool + Send + Sync>>,
 }
 
 impl Entry {
+    fn shown(&self) -> bool {
+        self.on.as_ref().is_none_or(|on| on())
+    }
+
     /// A stored value as read here: when the group is tolerant, the top-level
     /// keys the schema does not know are left out (and named in the log);
     /// the rest is kept.
@@ -133,6 +139,8 @@ impl Registry {
     }
 
     pub fn register<G: SettingsGroup>(&mut self) {
+        let taken = self.entries.iter().any(|e| e.group == G::GROUP);
+        assert!(!taken, "two settings groups named {}", G::GROUP);
         let schema = serde_json::to_value(schemars::schema_for!(G)).expect("schema serializes");
         let validator = jsonschema::validator_for(&schema).expect("generated schema is valid");
         let default = serde_json::to_value(G::default()).expect("default serializes");
@@ -150,7 +158,15 @@ impl Registry {
             },
             upgrade: G::upgrade,
             tolerant_read: G::TOLERANT_READ,
+            on: None,
         });
+    }
+
+    /// The last group is a module's: closed while `on` says no; its row stays.
+    pub(crate) fn owned(&mut self, on: impl Fn() -> bool + Send + Sync + 'static) {
+        if let Some(e) = self.entries.last_mut() {
+            e.on = Some(Box::new(on));
+        }
     }
 
     /// `{ "groups": [ { "group", "label", "schema" } ] }` in registration order.
@@ -158,18 +174,19 @@ impl Registry {
         let groups: Vec<Value> = self
             .entries
             .iter()
-            .filter(|e| e.listed)
+            .filter(|e| e.listed && e.shown())
             .map(|e| json!({ "group": e.group, "label": e.label, "schema": e.schema }))
             .collect();
         json!({ "groups": groups })
     }
 
     fn entry(&self, group: &str) -> Option<&Entry> {
-        self.entries.iter().find(|e| e.group == group)
+        self.entries.iter().find(|e| e.group == group && e.shown())
     }
 }
 
 pub use crate::base_lang::base_lang_in;
+pub use crate::site_facts::{country_in, currency_in, messages_go_out, mobile_in, zone_in};
 
 /// Whether the page builder is on (the `layout` group, UI primitives stage
 /// 5b-2): false without a row or when it cannot be read.
@@ -217,21 +234,6 @@ pub async fn store_country(pool: &SqlitePool, country: Country, sms: bool) -> an
     Ok(())
 }
 
-async fn country_row(conn: &mut SqliteConnection) -> anyhow::Result<Option<Value>> {
-    let row: Option<String> =
-        sqlx::query_scalar(r#"SELECT value FROM settings WHERE "group" = 'country'"#)
-            .fetch_optional(&mut *conn)
-            .await?;
-    Ok(row.map(|v| serde_json::from_str(&v).unwrap_or_default()))
-}
-
-pub async fn country_in(conn: &mut SqliteConnection) -> anyhow::Result<Country> {
-    Ok(match country_row(conn).await? {
-        Some(v) => serde_json::from_value(v["code"].clone()).context("unknown stored country")?,
-        None => Country::Ir,
-    })
-}
-
 /// The config's `timezone`, copied into the database at start like the
 /// country. No row means Tehran, the config's own default.
 pub async fn store_zone(pool: &SqlitePool, zone: chrono_tz::Tz) -> anyhow::Result<()> {
@@ -251,18 +253,6 @@ pub async fn store_zone(pool: &SqlitePool, zone: chrono_tz::Tz) -> anyhow::Resul
     Ok(())
 }
 
-/// The site's time zone: what a record that names none of its own is read in.
-pub async fn zone_in(conn: &mut SqliteConnection) -> anyhow::Result<chrono_tz::Tz> {
-    let row: Option<String> = sqlx::query_scalar(
-        r#"SELECT json_extract(value, '$.name') FROM settings WHERE "group" = 'timezone'"#,
-    )
-    .fetch_optional(&mut *conn)
-    .await?;
-    Ok(row
-        .and_then(|z| z.parse().ok())
-        .unwrap_or(chrono_tz::Asia::Tehran))
-}
-
 /// What [`store_currency`] did, for the caller to log.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CurrencyNote {
@@ -280,35 +270,9 @@ pub enum CurrencyNote {
     },
 }
 
-async fn stored_currency(conn: &mut SqliteConnection) -> anyhow::Result<Option<Currency>> {
-    let row: Option<String> =
-        sqlx::query_scalar(r#"SELECT value FROM settings WHERE "group" = 'currency'"#)
-            .fetch_optional(&mut *conn)
-            .await?;
-    Ok(row
-        .and_then(|v| serde_json::from_str::<Value>(&v).ok())
-        .and_then(|v| v["code"].as_str()?.parse().ok()))
-}
-
-/// The site's currency: the stored one, rial while there is no row.
-pub async fn currency_in(conn: &mut SqliteConnection) -> anyhow::Result<Currency> {
-    Ok(stored_currency(conn).await?.unwrap_or(Currency::IRR))
-}
-
-/// The operator's own billing (the wallet, plans, module purchases) and the
-/// building ledger count whole rials only (ADR 0609): on a site whose
-/// currency is not rial they are closed, not converted. The currency rule
-/// answers before any provider is asked.
+/// [`crate::site_facts::Site::ensure_rial`], reading the currency itself.
 pub async fn ensure_rial(conn: &mut SqliteConnection) -> Result<(), CommandError> {
-    if currency_in(conn).await? == Currency::IRR {
-        return Ok(());
-    }
-    Err(CommandError::Invalid(FieldErrors::root(
-        "currency_closed",
-        "this is open only on a site that counts in rial: the wallet, plans, \
-         module purchases and building charges are closed on any other currency"
-            .to_owned(),
-    )))
+    crate::site_facts::rial_only(currency_in(conn).await?)
 }
 
 /// [`ensure_rial`] on a pool.
@@ -341,7 +305,7 @@ pub async fn store_currency(
     wanted: Option<Currency>,
 ) -> anyhow::Result<CurrencyNote> {
     let mut conn = pool.acquire().await?;
-    let stored = match stored_currency(&mut conn).await? {
+    let stored = match crate::site_facts::stored_currency(&mut conn).await? {
         Some(stored) => stored,
         None if database_is_new(&mut conn).await? => {
             let value = wanted.unwrap_or(Currency::IRR);
@@ -367,18 +331,6 @@ pub async fn store_currency(
         },
         _ => CurrencyNote::Unchanged,
     })
-}
-
-/// [`local_mobile`] under the site's country.
-pub async fn mobile_in(conn: &mut SqliteConnection, s: &str) -> anyhow::Result<Option<String>> {
-    Ok(local_mobile(s, country_in(conn).await?))
-}
-
-/// Whether a confirmation or reminder is worth queueing. An Iranian site
-/// queues with or without a provider, as it always has; elsewhere a site
-/// without one queues nothing.
-pub async fn messages_go_out(conn: &mut SqliteConnection) -> anyhow::Result<bool> {
-    Ok(country_row(conn).await?.is_none_or(|v| v["sms"] == true))
 }
 
 #[derive(Clone)]

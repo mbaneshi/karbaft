@@ -17,6 +17,12 @@ pub struct Manifest {
     /// them is locked, they are not shown (`ModuleRegistry::shows`).
     #[serde(default)]
     pub reads: Vec<String>,
+    /// The named reads of other modules this one asks (`<module>.<name>`).
+    /// Unlike `reads` it closes nothing. An owner that is off answers none; it
+    /// still answers one that also `reads` it when it was switched off by hand,
+    /// as those pages stay open, and not when it is locked.
+    #[serde(default)]
+    pub asks: Vec<String>,
 }
 
 pub(crate) fn is_identifier(s: &str) -> bool {
