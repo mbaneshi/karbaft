@@ -645,3 +645,15 @@ async fn an_ask_takes_the_askers_caller_along() {
     let mut unnamed = desk.read().await.unwrap();
     assert!(unnamed.ask("rec.mine", json!({})).await.is_err());
 }
+
+/// The name alone does not make a customer: the actor is a visitor too.
+#[test]
+fn only_a_visitor_is_a_customer() {
+    use karb_core::auth::ActorKind;
+    let mut actor = end_user::actor("one", Vec::new());
+    assert_eq!(actor.customer(), Some("one"));
+    for kind in [ActorKind::Human, ActorKind::System, ActorKind::Agent] {
+        actor.kind = kind;
+        assert_eq!(actor.customer(), None);
+    }
+}

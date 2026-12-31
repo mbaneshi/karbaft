@@ -55,7 +55,7 @@ use std::collections::HashMap;
 pub const MODULE: &str = "appointments";
 
 /// The permission the visitor actor carries.
-const VISIT: &str = "appointment:visit";
+pub(crate) const VISIT: &str = "appointment:visit";
 
 /// The longest name accepted (the form's `maxlength`).
 const MAX_NAME: usize = 80;
