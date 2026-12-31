@@ -388,18 +388,18 @@ impl SideTable {
         Ok(done.rows_affected() == 1)
     }
 
-    /// Sets columns of the row under `key`; `false` when there is none.
+    /// Sets columns of the rows `find` names, and says how many there were.
     pub(crate) async fn set(
         &self,
         conn: &mut SqliteConnection,
         own: &[&str],
-        key: &str,
+        find: &Find,
         values: &[(&str, Value)],
-    ) -> Result<bool, CommandError> {
+    ) -> Result<u64, CommandError> {
         self.own(own)?;
-        let find = self.keyed(key)?;
         let values = self.checked(values)?;
-        if values.iter().any(|v| self.keys().contains(&v.0)) {
+        let moves_key = values.iter().any(|v| self.keys().contains(&v.0));
+        if !find.narrows() || moves_key {
             return Err(anyhow!("side table {}: not a set", self.name).into());
         }
         let set: Vec<String> = values.iter().map(|v| format!("{} = ?", v.0)).collect();
@@ -407,13 +407,13 @@ impl SideTable {
             "UPDATE {} SET {} WHERE {}",
             self.name,
             set.join(", "),
-            self.condition(&find)?
+            self.condition(find)?
         );
         let query = sqlx::query(AssertSqlSafe(sql));
         let query = bind!(query, values.iter().map(|v| v.1));
         let query = bind!(query, find.values());
         let done = query.execute(conn).await.map_err(anyhow::Error::from)?;
-        Ok(done.rows_affected() == 1)
+        Ok(done.rows_affected())
     }
 
     /// Takes away the rows `find` names, and says how many.

@@ -1,0 +1,64 @@
+//! The CRM's declared side tables: a new site gets them exactly as the
+//! module's own DDL makes them, and a row goes with its record.
+
+use karb_core::sdk::testkit::TestSite as Site;
+use karb_core::sdk::{json, sqlx};
+use karb_module_crm::Crm;
+
+async fn site() -> Site {
+    Site::new(vec![Box::new(Crm)]).await
+}
+
+async fn count(s: &Site, sql: &'static str, id: &str) -> i64 {
+    sqlx::query_scalar(sql)
+        .bind(id)
+        .fetch_one(s.pool())
+        .await
+        .unwrap()
+}
+
+/// The declaration alone would make the table without its check.
+#[tokio::test]
+async fn a_new_site_keeps_the_check_of_the_notices_receivers() {
+    let s = site().await;
+    let put = |state: &'static str| {
+        sqlx::query(
+            "INSERT INTO crm_notice_to (notice_id, business_id, channel, state)
+             VALUES ('n', ?1, 'sms', ?1)",
+        )
+        .bind(state)
+        .execute(s.pool())
+    };
+    for state in ["waiting", "queued", "stopped", "left"] {
+        put(state).await.unwrap();
+    }
+    assert!(put("sent").await.is_err());
+}
+
+#[tokio::test]
+async fn a_draft_nobody_decided_is_deleted_by_hand_and_a_deal_takes_its_stages_along() {
+    let s = site().await;
+    let business = json!({"name": "کلینیک"});
+    let business = s.create("crm_business", business).await.unwrap();
+    let mut deals = Vec::new();
+    for title in ["یک", "دو"] {
+        let deal = json!({"business": business, "title": title});
+        deals.push(s.create("crm_opportunity", deal).await.unwrap());
+    }
+    let draft = json!({"opportunity": deals[0], "asset_tag": "a-message", "body": "x"});
+    let draft = s.create("crm_outreach_draft", draft).await.unwrap();
+    let guard = "SELECT COUNT(*) FROM crm_outreach_draft_guard WHERE id = ?";
+    assert_eq!(count(&s, guard, &draft).await, 1);
+    let input = json!({"id": draft, "version": 1});
+    s.run("crm_outreach_draft.delete", input).await.unwrap();
+    assert_eq!(count(&s, guard, &draft).await, 0);
+
+    let seen = "SELECT COUNT(*) FROM crm_stage_seen WHERE opportunity_id = ?";
+    let change = "SELECT COUNT(*) FROM crm_stage_change WHERE opportunity_id = ?";
+    let input = json!({"id": deals[0], "version": 1});
+    s.run("crm_opportunity.delete", input).await.unwrap();
+    for (deal, left) in [(&deals[0], 0), (&deals[1], 1)] {
+        assert_eq!(count(&s, seen, deal).await, left);
+        assert_eq!(count(&s, change, deal).await, left);
+    }
+}
