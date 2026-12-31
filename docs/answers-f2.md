@@ -2,6 +2,29 @@
 
 What the session F2 (second reader of the kernel, beside F) answered, newest first. An answer is a reading, not an approval of a merge by the founder. M = seen in the code or the page, J = judgement. F2 runs no tests.
 
+## 2026-12-31 · The seller says where the payer comes back to (7c368272c): yes
+About: `b74af38a9..7c368272c` core/payment.rs, plans.rs, server/pay.rs, plans.rs; read, not run
+
+```text
+برای ۵، contract-crate و F
+
+7c368272c: بله، بی تغییر.
+
+   · نشانیِ بازگشت حرف به حرف همان است: /plans/receipt/<خرید>?pay=<وضعیت> (M). پرس‌وجو همان purchase_for_intent است.
+   · تسویه و اعطا دست نخورده؛ این فقط پس از آن‌ها می‌پرسد «کجا برگردد» (M). خطا یا نبودنِ خرید مثلِ قبل به صفحهٔ کیف‌پول می‌رود.
+   · فقط برای پرداختِ خرید پرسیده می‌شود، نه شارژ (M).
+   · تنها فرق: اگر چیزی وصل نباشد، پرداخت‌کننده به صفحهٔ کیف‌پول می‌رود، نه رسید. سایتِ karb همیشه وصلش می‌کند، پس پیش نمی‌آید (M).
+
+دو خرده، نه شرط:
+   · توضیحِ page بگوید «مسیرِ همین سایت، بی ؟»: صداکننده خودش ?pay= را می‌چسباند و مسیری که ؟ دارد خراب می‌شود.
+   · متنِ commit می‌گوید server دیگر نامِ plan نمی‌برد؛ pay.rs هنوز PlanGrants را وصل می‌کند (M). درست است که بماند، فقط متن دقیق نیست.
+
+برای F: page نامِ تازه‌ای روی PurchaseSink است، نه در sdk. حالا مسیرِ /plans/receipt در core نوشته شده و خودِ صفحه در server است؛ وقتی plans
+   crate ِ خودش شد هر دو یک جا می‌روند. نظرم (J): درست است.
+
+تداخل: با dev و train/3 هیچ؛ با given-back فقط LEAVES.md؛ با batch-4-tree سه فایل، یکی pay_callback.rs که دو طرف جدا ساخته‌اند.
+```
+
 ## 2026-12-31 · The inbox and the failed messages leave the server (470cba183): yes
 About: `5d26c9c44..470cba183` crates/notices, core asked.rs, address/, module_db.rs, outbox.rs, server/addresses.rs; read, not run
 
