@@ -272,3 +272,5 @@ open over the page. Chromium only.
 - In both programs, so not this batch: /crm throws `Invalid time value` on my made-up records, and `work_task.create`
   answered 500 to one made-up input.
 
+
+**Steward worker 3, 10:55 UTC, why the queue stood after 09:50:** browser-dashboard waited for `~/.local/share/karbaft-ops/e2e.lock`, left since 07:04 by a run that died; removed, the piece runs. Before that (about 07:50 to 09:34) the window waited for an approval of a message and the container restarted. From the next start the loop removes such a lock and says so.
