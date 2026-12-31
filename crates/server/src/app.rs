@@ -1352,7 +1352,14 @@ async fn owner_head(State(state): State<AppState>, req: Request, next: Next) -> 
     if !seo::takes_head(&path, is_get, &res) || !karb_modules::seo_on(&state.modules) {
         return res;
     }
-    seo::with_head(&state.read_pool, &state.config.base_url, &path, res).await
+    seo::with_head(
+        &state.modules,
+        &state.read_pool,
+        &state.config.base_url,
+        &path,
+        res,
+    )
+    .await
 }
 
 #[cfg(test)]
