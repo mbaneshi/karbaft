@@ -9,8 +9,8 @@ use karb_core::db;
 use karb_core::module::{Capabilities, Module, ModuleRegistry};
 use karb_core::policy::RolePolicy;
 use karb_core::sdk::{
-    Address, Answer, ModuleBuilder, PageFuture, PageInput, PublicPage, Read, Refuse, Who,
-    async_trait, json,
+    Address, Answer, Column, ModuleBuilder, PageFuture, PageInput, PublicPage, Read, Refuse,
+    SideTable, Who, async_trait, json,
 };
 use karb_core::settings::Registry;
 use schemars::JsonSchema;
@@ -342,12 +342,20 @@ impl karb_core::sdk::Entity for Note {
     const TITLE_FIELD: &'static str = "name";
 }
 
-/// A request's read holds the records of the module that declared the
-/// address, and no other's.
+fn mark(name: &'static str) -> SideTable {
+    SideTable::new(name)
+        .key("note", Column::Id)
+        .required("at", Column::Moment)
+        .goes_with("aa_note")
+}
+
+/// A request's read holds the records and the side tables of the module that
+/// declared the address, and no other's.
 #[tokio::test]
 async fn an_address_reads_its_own_modules_records() {
     fn with_note(m: &mut ModuleBuilder) {
         m.entity::<Note>();
+        m.setup(mark("aa_mark"));
         with_here(m);
     }
     let dir = tempfile::tempdir().unwrap();
@@ -379,4 +387,6 @@ async fn an_address_reads_its_own_modules_records() {
     let mut read = request.read().await.unwrap();
     assert!(read.records().get("aa_note", "1").await.unwrap().is_none());
     assert!(read.records().get("bb_note", "1").await.is_err());
+    assert!(read.row(&mark("aa_mark"), "1").await.unwrap().is_none());
+    assert!(read.row(&mark("bb_mark"), "1").await.is_err());
 }

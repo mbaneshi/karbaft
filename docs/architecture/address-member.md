@@ -14,6 +14,8 @@ cookie code moves.
 | What the call may run | what the one right named allows; the actor is a visitor |
 | The answer | private on every `Member` address, refusals too: `no-store`, no referrer, no index |
 | Public pages | stay `Who::Anyone`: the start refuses a `Member` address with a page |
+| Another customer's record | answers "not there", never "not allowed" |
+| A `Member` address with `writes_on_get` | the start refuses it: a customer writes by POST |
 | Later, not built | a machine's key, a paired device, a page for a member |
 
 ## For a module
@@ -26,10 +28,12 @@ whatever their rights, so nobody writes in a customer's name
 The history says "visitor", not which customer (F: enough for now; the id
 stands in the record).
 
-## Before a first record is kept for a customer
+## Before the first write (F2)
 
-Deleting an account does not reach a module's records (`erase_account`). What
-happens to them is decided by F and the founder first; it is personal data.
+- `h0_safety`'s reviewed list accepts only `Visitor` as the caller of a command
+  that takes the customer's id.
+- An account erased between reading the session and the command leaves a record
+  under an erased id: it goes with the decision on deletion.
 
 ## Lines
 

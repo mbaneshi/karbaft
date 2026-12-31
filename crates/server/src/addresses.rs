@@ -17,7 +17,10 @@ use axum::{
 use karb_core::address::{Answer, Declared, Refuse, Takes, Who};
 use karb_core::{auth::Actor, command::CommandError, policy::Decision};
 use minijinja::{Value, context};
+use std::borrow::Cow;
+use std::collections::BTreeSet;
 use std::panic::{AssertUnwindSafe, catch_unwind};
+use std::sync::RwLock;
 
 /// Adds one route per declared address, whatever the module's state. One
 /// that takes a route already there is refused.
@@ -25,6 +28,9 @@ pub fn mount(state: &AppState, mut app: Router<AppState>) -> anyhow::Result<Rout
     for (module, address) in state.modules.addresses() {
         let (module, address) = (module.to_owned(), address.clone());
         let (route, private) = (address.path, address.private);
+        if private {
+            private_address(route);
+        }
         let taken = format!("module {module}: the address {route} is taken by another route");
         let refused = |_| anyhow::anyhow!(taken.clone());
         let plain =
@@ -37,6 +43,11 @@ pub fn mount(state: &AppState, mut app: Router<AppState>) -> anyhow::Result<Rout
         anyhow::ensure!(
             !(member && address.page.is_some()),
             "module {module}: {route}: a page for a signed-in customer is not built yet"
+        );
+        // A customer writes by POST, never by opening a link.
+        anyhow::ensure!(
+            !(member && !address.writes_on_get().is_empty()),
+            "module {module}: {route}: a customer's address writes nothing on a GET"
         );
         if let Some(page) = address.page {
             let routes = crate::module_pages::routes(&module, &address, page);
@@ -156,7 +167,11 @@ async fn serve(state: AppState, module: &str, at: &Declared, parts: &mut Parts) 
         // A person's data is never kept by anyone on the way.
         Ok(Answer::Data { status, body }) => match StatusCode::from_u16(status) {
             Ok(code) if code.is_success() => {
-                let mut res = (code, Json(body)).into_response();
+                // 204 and 205 carry nothing, so no body and no type for one.
+                let mut res = match code {
+                    StatusCode::NO_CONTENT | StatusCode::RESET_CONTENT => code.into_response(),
+                    _ => (code, Json(body)).into_response(),
+                };
                 if matches!(at.who, Who::Person(_)) {
                     let none = HeaderValue::from_static("no-store");
                     res.headers_mut().insert(header::CACHE_CONTROL, none);
@@ -181,5 +196,63 @@ async fn serve(state: AppState, module: &str, at: &Declared, parts: &mut Parts) 
             Problem::internal(&anyhow::anyhow!("{what}: {e}")).into_response()
         }
         Err(Refuse::Failed(e)) => server_error(&state, what, &e),
+    }
+}
+
+/// The route patterns of the addresses that say `private()`. Such an address
+/// is counted by its pattern, never by what was asked.
+static PRIVATE: RwLock<BTreeSet<&'static str>> = RwLock::new(BTreeSet::new());
+
+fn private_address(pattern: &'static str) {
+    PRIVATE.write().expect("private lock").insert(pattern);
+}
+
+/// The private pattern `path` falls under, with its language prefix.
+fn private_pattern(path: &str) -> Option<String> {
+    let segments: Vec<&str> = path.split('/').filter(|s| !s.is_empty()).collect();
+    let fits = |pattern: &str, path: &[&str]| {
+        let mut left = path.iter();
+        for part in pattern.split('/').filter(|s| !s.is_empty()) {
+            if part.starts_with("{*") {
+                return left.next().is_some();
+            }
+            let held = left.next();
+            if !held.is_some_and(|s| part.contains('{') || part == *s) {
+                return false;
+            }
+        }
+        left.next().is_none()
+    };
+    let patterns = PRIVATE.read().expect("private lock");
+    patterns.iter().find_map(|pattern| {
+        if fits(pattern, &segments) {
+            return Some((*pattern).to_owned());
+        }
+        let (first, rest) = segments.split_first()?;
+        let under = crate::analytics::is_language(first) && fits(pattern, rest);
+        under.then(|| format!("/{first}{pattern}"))
+    })
+}
+
+/// The address as the visit numbers may keep it: without query and fragment,
+/// and a private one as its pattern.
+pub(crate) fn counted_as(raw: &str) -> Cow<'_, str> {
+    let p = raw.split(['?', '#']).next().unwrap_or("");
+    private_pattern(p).map_or(Cow::Borrowed(p), Cow::Owned)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_private_address_is_counted_by_its_pattern() {
+        private_address("/held/{key}/of/{n}");
+        private_address("/kept/{*rest}");
+        let held = "/held/{key}/of/{n}";
+        assert_eq!(counted_as("/held/k3y/of/2/?sent=1"), held);
+        assert_eq!(counted_as("/en/held/k3y/of/2"), format!("/en{held}"));
+        assert_eq!(counted_as("/kept/a/b"), "/kept/{*rest}");
+        assert_eq!(counted_as("/held/k3y"), "/held/k3y");
     }
 }

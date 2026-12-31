@@ -10,11 +10,16 @@ use axum::{
 };
 use http_body_util::BodyExt;
 use karb_core::{auth::create_user, config::Config};
-use karb_server::app::build_app;
+use karb_server::app::{AppState, build_app};
 use serde_json::{Value, json};
 use tower::ServiceExt;
 
 async fn site() -> (Router, String, tempfile::TempDir) {
+    let (app, _, cookie, dir) = site_and_state().await;
+    (app, cookie, dir)
+}
+
+async fn site_and_state() -> (Router, AppState, String, tempfile::TempDir) {
     let dir = tempfile::tempdir().unwrap();
     let (app, state) = build_app(Config::minimal(dir.path())).await.unwrap();
     // Built at run time so no secret-looking literal sits in the source.
@@ -43,7 +48,7 @@ async fn site() -> (Router, String, tempfile::TempDir) {
         .next()
         .unwrap()
         .to_owned();
-    (app, cookie, dir)
+    (app, state, cookie, dir)
 }
 
 async fn post(app: &Router, cookie: &str, uri: &str, body: Value) -> (StatusCode, String) {
@@ -461,4 +466,36 @@ async fn a_switched_off_seo_module_leaves_pages_and_sitemap_alone() {
     assert!(!html.contains("content=\"noindex\""), "{html}");
     let (_, _, map) = get(&app, "GET", "/sitemap.xml").await;
     assert!(map.contains("/secret"), "{map}");
+}
+
+/// A row is found whatever spelling it was saved in: the save keeps what the
+/// owner typed. A slug is lowercase Latin, so the other spellings are asked of
+/// the function the server calls, not by opening a URL.
+#[tokio::test]
+async fn a_row_is_found_in_whatever_spelling_it_was_saved() {
+    let (app, state, cookie, _dir) = site_and_state().await;
+    const BARE: &str = "<html><head><title>x</title></head><body></body></html>";
+    let head = async |path: &str| {
+        let origin = "https://example.test";
+        let html = BARE.to_owned();
+        karb_modules::seo_inject(&state.modules, &state.pool, origin, path, None, html).await
+    };
+    let before = head("/plain").await;
+    for (i, (stored, asked)) in [
+        ("/About/", "/about"),
+        ("/team", "/Team/"),
+        ("/%D9%85%D9%82%D8%A7%D9%84%D9%87", "/مقاله"),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let data = json!({"address": stored, "title": format!("t{i}")});
+        let (status, body) = entity(&app, &cookie, "seo_meta", data).await;
+        assert!(status.is_success(), "{stored}: {status} {body}");
+        let html = head(asked).await;
+        let title = format!("<title>t{i}</title>");
+        assert!(html.contains(&title), "{stored} then {asked}: {html}");
+    }
+    let after = head("/plain").await;
+    assert_eq!(before, after, "an address without a row keeps its head");
 }

@@ -9,7 +9,9 @@
 //! is `degraded`, never `critical` by itself: the site still serves.
 
 use chrono::{DateTime, Utc};
-use karb_core::{backup, clock, config::Config, db, eventlog, notify::NotifySettings};
+use karb_core::{
+    backup, clock, config::Config, db, eventlog, notify::NotifySettings, retention, settings,
+};
 use sqlx::SqlitePool;
 use std::fmt;
 use std::path::Path;
@@ -165,6 +167,8 @@ pub async fn collect(
 
     let has_messenger = config.bale.is_some();
     outbox(&mut r, pool, now, has_messenger).await;
+    run_once_jobs(&mut r, pool, now).await;
+    stored_country(&mut r, pool).await;
 
     let ai: Vec<&str> = config.ai.iter().map(|a| a.id.as_str()).collect();
     r.push(
@@ -308,6 +312,57 @@ async fn outbox(r: &mut Report, pool: &SqlitePool, now: DateTime<Utc>, has_messe
         Level::Healthy
     };
     r.push("outbox", level, detail);
+}
+
+/// The run-once jobs that used up their attempts, while retention keeps
+/// them. Like the outbox, only a recent one makes the site degraded. Command
+/// names and counts only: a job's key and input hold a record's id.
+async fn run_once_jobs(r: &mut Report, pool: &SqlitePool, now: DateTime<Utc>) {
+    let rows: sqlx::Result<Vec<(String, i64, i64)>> = sqlx::query_as(
+        "SELECT command, COUNT(*), SUM(finished_at > ?) FROM job_once
+         WHERE status = 'failed' GROUP BY command ORDER BY command",
+    )
+    .bind(clock::to_db(now - chrono::Duration::hours(24)))
+    .fetch_all(pool)
+    .await;
+    let rows = match rows {
+        Ok(rows) => rows,
+        Err(e) => {
+            r.push("jobs", Level::Degraded, format!("unreadable: {e}"));
+            return;
+        }
+    };
+    let failed: i64 = rows.iter().map(|(_, n, _)| n).sum();
+    let recent: i64 = rows.iter().map(|(_, _, n)| n).sum();
+    let mut detail = format!(
+        "{recent} failed in 24 h, {failed} failed in {} days",
+        retention::JOB_ONCE_DAYS
+    );
+    if failed > 0 {
+        let names: Vec<String> = rows.iter().map(|(c, n, _)| format!("{c} {n}")).collect();
+        detail.push_str(&format!(" ({})", names.join(", ")));
+    }
+    let level = if recent > 0 {
+        Level::Degraded
+    } else {
+        Level::Healthy
+    };
+    r.push("jobs", level, detail);
+}
+
+/// A line only when the stored country cannot be read. Never its value.
+async fn stored_country(r: &mut Report, pool: &SqlitePool) {
+    let read = match pool.acquire().await {
+        Ok(mut conn) => settings::country_in(&mut conn).await.is_ok(),
+        Err(_) => false,
+    };
+    if !read {
+        r.push(
+            "country",
+            Level::Degraded,
+            "the stored country cannot be read",
+        );
+    }
 }
 
 /// Whether an owner alert has somewhere to go (#321). On 2026-12-14 a form

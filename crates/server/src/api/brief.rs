@@ -293,5 +293,5 @@ async fn booking_contact(
     state: &AppState,
     id: Option<&str>,
 ) -> anyhow::Result<Option<crate::booking_facts::BookingContact>> {
-    Ok(crate::booking_facts::booking_contact(&state.pool, id).await?)
+    Ok(crate::booking_facts::booking_contact((&state.modules, &state.pool), id).await?)
 }

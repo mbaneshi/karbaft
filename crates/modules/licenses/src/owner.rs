@@ -4,7 +4,7 @@
 use karb_core::sdk::{Db, Missing, Read, Readiness, anyhow, async_trait, sqlx};
 
 /// A demo's made-up licences have ids starting `nemooneh-`; they do not count.
-pub async fn loaded(read: &mut Read) -> anyhow::Result<bool> {
+async fn loaded(read: &mut Read) -> anyhow::Result<bool> {
     Ok(sqlx::query_scalar(
         "SELECT EXISTS(SELECT 1 FROM licenses_license WHERE id NOT LIKE 'nemooneh-%')",
     )

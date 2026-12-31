@@ -319,14 +319,11 @@ impl Scan {
             return Ok(());
         };
         let rows = crate::booking_facts::pending_approvals(
-            &self.pool,
+            (&self.modules, &self.pool),
             &tomorrow.format("%Y-%m-%d").to_string(),
         )
         .await?;
         for (id, data) in rows {
-            let Ok(data) = serde_json::from_str::<Value>(&data) else {
-                continue;
-            };
             let Some(start) = data["start_at"]
                 .as_str()
                 .and_then(|t| DateTime::parse_from_rfc3339(t).ok())
@@ -430,7 +427,7 @@ impl Scan {
         if !cfg!(feature = "appointments") || !self.modules.is_enabled("appointments") {
             return Ok(week);
         }
-        let rows = crate::booking_facts::provider_hours(&self.pool).await?;
+        let rows = crate::booking_facts::provider_hours((&self.modules, &self.pool)).await?;
         let minutes = |t: &str| {
             let (h, m) = t.split_once(':')?;
             Some(h.parse::<u32>().ok()? * 60 + m.parse::<u32>().ok()?)

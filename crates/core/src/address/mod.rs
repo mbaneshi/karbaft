@@ -1,7 +1,6 @@
 use crate::command::{CommandError, Commands};
 use crate::ctx::Ctx;
-use crate::entity::EntityDef;
-use crate::module_db::Read;
+use crate::module_db::{Hand, Read};
 use crate::public_page::PublicPage;
 use async_trait::async_trait;
 use serde_json::Value;
@@ -62,7 +61,7 @@ pub struct Declared {
     writes_on_get: &'static [&'static str],
     address: Arc<dyn Address>,
     /// Its module's record types, for [`Request::read`].
-    pub(crate) own: Vec<Arc<EntityDef>>,
+    pub(crate) own: Hand,
 }
 
 impl Declared {
@@ -77,7 +76,7 @@ impl Declared {
             page: address.page().copied(),
             writes_on_get: address.writes_on_get(),
             address,
-            own: Vec::new(),
+            own: Hand::default(),
         }
     }
 
@@ -134,7 +133,7 @@ pub struct Request {
     /// `None` runs no command.
     writes: Option<&'static [&'static str]>,
     reads: SqlitePool,
-    own: Vec<Arc<EntityDef>>,
+    own: Hand,
     /// This site's forms note nothing (a public sample). Not filled for a
     /// public page: its view writes nothing and its send is closed on its
     /// own path.
@@ -167,7 +166,7 @@ impl Request {
     /// A snapshot that cannot write, holding the module's own records.
     pub async fn read(&self) -> Result<Read, CommandError> {
         let mut read = Read::begin(&self.reads).await?;
-        read.own.clone_from(&self.own);
+        read.hand.clone_from(&self.own);
         Ok(read)
     }
 

@@ -196,7 +196,7 @@ impl Command for Preview {
     type Output = Value;
 
     async fn execute(&self, _ctx: &Ctx, input: MonthInput) -> Result<Value, CommandError> {
-        karb_core::sdk::ensure_rial(self.db.read().await?.conn()).await?;
+        self.db.read().await?.site().await?.ensure_rial()?;
         let mut read = self.db.read().await?;
         let month = compute(read.conn(), &input).await?;
         Ok(serde_json::to_value(month).map_err(anyhow::Error::from)?)
@@ -218,7 +218,7 @@ impl Command for Post {
     type Output = Value;
 
     async fn execute(&self, ctx: &Ctx, input: PostInput) -> Result<Value, CommandError> {
-        karb_core::sdk::ensure_rial(self.db.read().await?.conn()).await?;
+        self.db.read().await?.site().await?.ensure_rial()?;
         person(ctx)?;
         let request_id = input.request_id.trim().to_owned();
         if !(8..=64).contains(&request_id.len()) {

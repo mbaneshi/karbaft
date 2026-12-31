@@ -38,7 +38,7 @@ impl Command for Remind {
     type Output = Value;
 
     async fn execute(&self, ctx: &Ctx, input: RemindInput) -> Result<Value, CommandError> {
-        karb_core::sdk::ensure_rial(self.db.read().await?.conn()).await?;
+        self.db.read().await?.site().await?.ensure_rial()?;
         use chrono::Timelike;
         if ctx.actor.kind == ActorKind::Visitor {
             return Err(CommandError::Forbidden {

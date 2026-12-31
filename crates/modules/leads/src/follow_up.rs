@@ -223,7 +223,8 @@ impl Command for Due {
         .await
         .map_err(other)?;
         let now = ctx.clock.now().to_rfc3339();
-        tx.add_row(&table(), id, &[("asked_at", &now)]).await?;
+        tx.add_row(&table(), id, &[("asked_at", now.into())])
+            .await?;
         tx.audit(
             ctx,
             Audit {
@@ -275,7 +276,8 @@ impl Command for Claim {
             return Ok(json!({ "claimed": row["sent_at"].is_null() }));
         }
         let now = ctx.clock.now().to_rfc3339();
-        tx.add_row(&table(), id, &[("asked_at", &now)]).await?;
+        tx.add_row(&table(), id, &[("asked_at", now.into())])
+            .await?;
         tx.audit(
             ctx,
             Audit {
@@ -369,7 +371,7 @@ impl Command for Send {
             return Err(held(code));
         }
         let now = ctx.clock.now().to_rfc3339();
-        tx.set_row(&table(), &input.id, &[("sent_at", &now)])
+        tx.set_row(&table(), &input.id, &[("sent_at", now.into())])
             .await?;
         lead.status = LeadStatus::Contacted;
         let data = serde_json::to_value(&lead).map_err(other)?;
