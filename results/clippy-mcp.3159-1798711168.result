@@ -1,0 +1,16 @@
+part=clippy-mcp
+tree=753e3982dd0998306d65a7e0724c17719527493e
+commit=be1fb55e7c730adcb8aec1b7f5c038778ff989f1
+dev=bc7b0a2de10c91d1e942b8a62cc1a1c21241807d
+checker=0741d20b1f144f22798d9a031ad5c15064899d80
+exit=0
+seconds=80
+build_seconds=78
+test_seconds=2
+log=d488c6980abc4f8ac156e181534eac5cd584eeb5
+passed=0
+failed=0
+ignored=0
+os=Linux
+machine=Linux x86_64 vm
+node=26.15.1
