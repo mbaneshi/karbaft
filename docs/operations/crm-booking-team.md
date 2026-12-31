@@ -71,6 +71,16 @@ By reading, on train/b2 `d9f7a3ec9`. **No query of crm or booking names another 
 
 ## Report
 
+**31 December, 10:41 UTC. A question for F: how does a module write its own declared table inside ANOTHER module's write?** `crm_outreach_direct` is crm's count of messages sent beside the drafts; the daily cap is counted from it. Booking (`approve.rs`) and channels (`reply.rs`) call crm's `direct::send_*` in their own transaction, so that the message, its count and their own record stand or fall together. `Tx::append` looks only in the tables of the module that opened the `Tx` (accounts, 10:39 UTC): right as a rule, and it stops this one.
+
+Three ways as I see them; the choice is F's:
+
+1. **The owner hands out a door on the same transaction:** crm gets its own `Tx` view of the running write (as `Tx::hook(ctx, type)` does for its own types) and appends there. The rule stays "only the owner's code writes the owner's table".
+2. **Count from the outbox instead:** each message is a row there already; if the kernel can be asked how many `source` X sent since a moment, the table is not needed. Fewest writes; needs the source on the outbox row.
+3. **It stays one named write** with its reason, until step 7.
+
+My leaning: 2 if the outbox can carry the source, else 1. Until F answers, the write stays as it is, and m1 takes crm's stage history (`crm_stage_change`, `crm_stage_seen`), which stands in crm's own hook.
+
 **31 December, 10:36 UTC. F's first law is a test: `claude/column-sources-1` 988e337f5** (`docs/operations/column-sources.md`; eight lines for whoever joins booking's hook). 13 tables, 39 columns, none stricter than its source; today's fault planted and seen.
 
 **Booking 02b6ec598: F2 and G have said yes (5's word); m1's second look is the last one.** m2 has the second law: each booking of the hourly pass in a write of its own, and a list of all timed jobs.
