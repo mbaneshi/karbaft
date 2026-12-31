@@ -71,6 +71,8 @@ By reading, on train/b2 `d9f7a3ec9`. **No query of crm or booking names another 
 
 ## Report
 
+**31 December, 06:18 UTC. Nine scenarios are ready in `docs/operations/by-use/`** (m2 brought six: notices, lists, the hourly pass, the words of messages, working hours, and the public pages of two whole programs). m2 has run its half of the fourth piece (b2466c49f against dev f47975323): the hourly pass and the words of messages 0 differ; the lists and the hours the same but for the words of an internal error about a broken place. The workspace's clippy on the fourth piece: 0; its tests are running.
+
 **31 December, 06:10 UTC. The second piece alone is seen by use as well, by m2:** dev f47975323 against 17a03809f, 16,094 lines, 0 differ, two hashes (old fd9326a7, new 89f145d1), a planted fault seen as 56 lines. My step by reading is no longer needed.
 
 **The fourth piece is joined: `claude/crm-booking-5` b5d7bdd65**, on the third (cdb43055f): the day's counts, booking's hours, messages, readiness and five more (`claude/appt-reads-2` b2466c49f), crm's six reads (`claude/crm-reads-2` 47ee9b095). No conflict. Raw queries 277 -> 262, storage types 245 -> 224; seven texts more in `src/sql`, each with its reason. Eight boundary checks green; clippy, the modules and the server tests are running. Ten reads are left in booking, 49 in crm, most of them waiting for the change of shape.
