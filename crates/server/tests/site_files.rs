@@ -1,7 +1,10 @@
 //! `db.files()`: what a module's command may do with the site's files, and
 //! what it may not.
 
-use karb_core::sdk::{Autonomy, Command, CommandError, Db, ModuleBuilder, async_trait};
+use karb_core::sdk::{
+    Address, Answer, Autonomy, Command, CommandError, Db, KeyHolder, ModuleBuilder, Refuse,
+    Request, Who, async_trait,
+};
 use karb_core::{auth::Actor, config::Config, ctx::Ctx, module::Module};
 use karb_files::{Kind, SITE_SUBJECT};
 use karb_server::app::{AppState, build_state};
@@ -51,6 +54,32 @@ impl Command for Handle {
     }
 }
 
+/// An address for a key: what its handle says of the files, in place of a key.
+struct Keyed;
+
+#[async_trait]
+impl Address for Keyed {
+    fn path(&self) -> &'static str {
+        "/v1/shelf/keyed"
+    }
+    fn who(&self) -> Who {
+        Who::Key
+    }
+    async fn key(
+        &self,
+        db: &Db,
+        _now: chrono::DateTime<chrono::Utc>,
+        _token: &str,
+    ) -> Result<Option<KeyHolder>, CommandError> {
+        // Known to the site, and not handed to this handle.
+        assert!(db.has("files"));
+        db.files().map(|_| None)
+    }
+    async fn answer(&self, _: Request) -> Result<Answer, Refuse> {
+        Err(Refuse::NotFound)
+    }
+}
+
 struct Shelf;
 
 impl Module for Shelf {
@@ -59,6 +88,7 @@ impl Module for Shelf {
     }
     fn register(&self, m: &mut ModuleBuilder) {
         m.command_with(Handle);
+        m.address(Keyed);
     }
 }
 
@@ -141,4 +171,15 @@ async fn only_a_public_picture_can_be_read() {
     for id in [&private, &chat] {
         assert_eq!(see(id, 1 << 20).await, json!([404, "storage.not_found"]));
     }
+}
+
+/// Its writes need no event, so it may not keep a file, which has one.
+#[tokio::test]
+async fn an_address_for_a_key_is_handed_no_files() {
+    let (state, _dir) = site(0).await;
+    let all = state.modules.addresses();
+    let (_, keyed) = all.iter().find(|(_, a)| a.who == Who::Key).unwrap();
+    let refused = keyed.key(state.clock.now(), "made up").await.err();
+    let missing = matches!(&refused, Some(CommandError::CapabilityMissing(c)) if c == "files");
+    assert!(missing, "{refused:?}");
 }
