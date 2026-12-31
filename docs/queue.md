@@ -18,7 +18,7 @@ All are locked: only the repair of a red is added (the founder's rule of 31 Dece
 
 1. **Five dashboard pages as whole pieces** (`claude/whole-pieces` `292627b38`), with `claude/view-notice` when it is final.
 2. Batch 6 (`claude/crm-booking-8`), batch 7, the visit reports with their pictures; brand, built by contract-file on `08dc24a71`.
-- **With the switch of a full run on GitHub:** #1548 (each piece its own file for the release note), and with it the owners' lines in `.github/CODEOWNERS` and a call of `scripts/test-by-use`.
+- **With the switch of a full run on GitHub:** #1548 (each piece its own file for the release note), and with it the owners' lines in `.github/CODEOWNERS` (left out of the pieces on purpose, a file under `.github` closes the gate: theme, markdown, views, `/crates/pages/  @mbaneshi`) and a call of `scripts/test-by-use`.
 
 ## For who joins or starts now
 
