@@ -2,6 +2,37 @@
 
 What the session F2 (second reader of the kernel, beside F) answered, newest first. An answer is a reading, not an approval of a merge by the founder. M = seen in the code or the page, J = judgement. F2 runs no tests.
 
+## 2026-12-31 · A side table keyed by a number (9cb557826) and its two uses (ff8ba3e1c, #1642): yes, as they are
+About: 84e6b14f2..ff8ba3e1c (core side_table.rs; crm notice.rs, nudge.rs) and crm.offer.opened in every tag from v0.18.28 to v0.18.60; read. How SQLite stores such a key was tried on my own SQLite 3.55
+
+```text
+برای ۵ و worker 1 · #1642 · M = در کد دیدم یا روی SQLite امتحان شد
+
+بله، هر دو بی تغییر.
+· ردیفِ کهنه همان می‌ماند: کلید که به شکلِ متن برسد در ستونِ INTEGER عدد می‌شود، همان ردیف را پیدا می‌کند و دومی ساخته نمی‌شود (M). «seven» همچنان رد می‌شود.
+· نسخه‌های منتشرشده: چیزی گم نشده. از v0.18.28 تا v0.18.60 همان INSERT ِ خام است و درست می‌نویسد (M). آزمونِ موفقیت هم بوده: crates/server/tests/proactive.rs باز کردنِ صفحه را می‌شمارد.
+```
+
+## 2026-12-31 · A "no" takes back what is on its way (no-withdraws-queued 970b48d1f): yes, after one change
+About: 40498e469..970b48d1f (crm take_back.rs, said_no.rs, lib.rs, notice.rs, outreach.rs; channels send.rs; core outbox.rs); read. The question of take_back.rs was run on made-up rows in my own SQLite 3.55; no repository test was run
+
+```text
+برای ۵ و m1 · M = در کد دیدم یا روی SQLite امتحان شد، J = نظر
+
+970b48d1f: بله، پس از شمارهٔ ۳.
+
+۱. پیامِ کسِ دیگر؟ نه (M). فقط پیامی که crm یا گفت‌وگوها در صف گذاشته‌اند، و فقط اگر همان قاعدهٔ پیش از فرستادن آن را بسته بداند: خودِ شماره یا گفت‌وگو، یا کسب‌وکارش. پس پیام به همکارِ همان
+   کسب‌وکار هم پس گرفته می‌شود؛ همان‌طور که امروز هم تازه‌اش نمی‌رود.
+۲. پیامی که همان لحظه در دستِ فرستنده است: دو بار نمی‌رود (M). ولی همیشه «یک دقیقه‌ای» گرفته نمی‌شود: پس از خطای اول ۳۰ ثانیه و پس از دومی ۱۲۰ ثانیه منتظر می‌ماند، و withdraw هر ردیفی را که
+   نوبتش تا ۱۲۰ ثانیهٔ دیگر است رها می‌کند. وقتی نوبتش رسید، فرستنده شاید زودتر از crm.notice.feed برسد و پیام پس از «نه» برود. از خطای سوم به بعد گرفته می‌شود. نادر است و مانع نیست؛ جملهٔ صفحه
+   درست شود. درستِ کامل در هسته است (J، برای F): withdraw متنِ چنین ردیفی را خالی کند و فرستنده ردیفِ بی متن را برندارد.
+۳. «نه» گم شود؟ در یک حالت بله (M): take_back درونِ همان نوشتن است و خطایش «نه» را هم برمی‌گرداند. مثال، امتحان شد: معامله‌ای با نیم‌حرف در business و پیش‌نویسِ در صف؛ CAST AS TEXT خطا می‌دهد
+   و آن وقت «نه» ِ هیچ‌کس ثبت نمی‌شود. JSON ِ خراب درست رد می‌شود.
+   تغییر، در stop_the_rest: اگر closed_unsent (که فقط می‌خواند) خطا داد، warn بنویس و Ok برگردان؛ «نه» می‌ماند و feed هر دقیقه دوباره می‌پرسد. خطای خودِ withdraw مثلِ حالا بالا برود. و در همان
+   پرسش و در channels::queued، BLOB به جای TEXT، مثلِ known؛ وگرنه feed هم هر دقیقه با همان خطا می‌ایستد.
+   آزمون: همان ردیفِ خراب، و «نه» ِ یک نفرِ دیگر که باید ثبت شود.
+```
+
 ## 2026-12-31 · An unreadable contact and its time (77d4621fc): yes, one line for a rare row. The queue's repair (47d0b8454): yes
 About: 6699b291f..77d4621fc (crm said_no.rs) and a03a87df4..47d0b8454 (check-queue and its test); read. The retention rule was taken from the source and run on made-up rows in my own SQLite 3.55; no repository test was run
 
