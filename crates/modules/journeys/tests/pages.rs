@@ -1,7 +1,7 @@
 //! The public page loaders, on a read snapshot as the server runs them.
 
 use karb_core::sdk::testkit::TestSite as Site;
-use karb_core::sdk::{PageError, PageInput, Read, Value, json};
+use karb_core::sdk::{PageError, PageInput, Value, json};
 use karb_module_journeys::{Journeys, assessment_page, roadmap_page};
 use karb_module_licenses::Licenses;
 
@@ -42,12 +42,12 @@ fn q(pairs: &[(&str, &str)]) -> PageInput {
 }
 
 async fn roadmap(s: &Site, pairs: &[(&str, &str)]) -> Result<Value, PageError> {
-    let mut read = Read::begin(s.pool()).await.unwrap();
+    let mut read = s.read_as("journeys").await;
     roadmap_page(&mut read, q(pairs)).await
 }
 
 async fn assessment(s: &Site, pairs: &[(&str, &str)]) -> Result<Value, PageError> {
-    let mut read = Read::begin(s.pool()).await.unwrap();
+    let mut read = s.read_as("journeys").await;
     assessment_page(&mut read, q(pairs)).await
 }
 

@@ -6,11 +6,11 @@
 //! Not here: `OR`, `IN`, a free `LIKE`, a join, a sum, chosen columns, any write.
 
 use crate::command::CommandError;
-use crate::entity::EntityDef;
+use crate::record_type::RecordType;
 use anyhow::{anyhow, ensure};
+use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 use sqlx::{AssertSqlSafe, SqliteConnection};
-use std::sync::Arc;
 
 /// The one condition that is not an operator of the database.
 const PHONE_ENDS: &str = "phone ends";
@@ -70,12 +70,15 @@ impl Find {
     /// The `WHERE` for `def`; its `?` take the conditions' values in order. A
     /// field the type does not have, or a value that is not a text, a number
     /// or a yes/no, is refused here and never reaches SQL.
-    fn condition(&self, def: &EntityDef) -> anyhow::Result<String> {
+    pub(crate) fn condition(
+        &self,
+        of: impl Fn(&str) -> anyhow::Result<String>,
+    ) -> anyhow::Result<String> {
         let mut sql = "1".to_owned();
         for (field, op, value) in &self.conditions {
             let plain = value.is_string() || value.is_number() || value.is_boolean();
             ensure!(plain, "find: {field}: a text, a number or yes/no");
-            let column = column(def, field)?;
+            let column = of(field)?;
             if *op == PHONE_ENDS {
                 let digits = |s: &str| !s.is_empty() && s.bytes().all(|c| c.is_ascii_digit());
                 ensure!(value.as_str().is_some_and(digits), "find: {field}: digits");
@@ -90,8 +93,37 @@ impl Find {
     }
 }
 
+impl Find {
+    /// At least one condition, and neither order nor limit: what a write of
+    /// many rows may take.
+    pub(crate) fn narrows(&self) -> bool {
+        !self.conditions.is_empty()
+            && self.order.is_none()
+            && !self.descending
+            && self.limit.is_none()
+    }
+
+    /// `ORDER BY` and `LIMIT` over a table with the key columns `keys`.
+    pub(crate) fn tail(&self, keys: &[&str], has: impl Fn(&str) -> bool) -> anyhow::Result<String> {
+        let way = if self.descending { "DESC" } else { "ASC" };
+        ensure!(
+            self.order.is_none_or(has),
+            "find: no such column to order by"
+        );
+        let by = self.order.iter().chain(keys);
+        let by: Vec<String> = by.map(|k| format!("{k} {way}")).collect();
+        let limit = self.limit.map_or(-1, i64::from);
+        Ok(format!("ORDER BY {} LIMIT {limit}", by.join(", ")))
+    }
+
+    /// The values the `?` of [`Find::condition`] take, in order.
+    pub(crate) fn values(&self) -> impl Iterator<Item = &Value> {
+        self.conditions.iter().map(|c| &c.2)
+    }
+}
+
 /// The SQL that reads `field` of `def`.
-fn column(def: &EntityDef, field: &str) -> anyhow::Result<String> {
+fn column(def: &RecordType<'_>, field: &str) -> anyhow::Result<String> {
     if ["id", "created_at", "updated_at"].contains(&field) {
         return Ok(field.to_owned());
     }
@@ -99,7 +131,7 @@ fn column(def: &EntityDef, field: &str) -> anyhow::Result<String> {
     ensure!(
         field.bytes().all(plain) && def.schema["properties"].get(field).is_some(),
         "find: {} has no field {field:?}",
-        def.type_
+        def.name
     );
     Ok(format!("json_extract(data, '$.{field}')"))
 }
@@ -107,14 +139,15 @@ fn column(def: &EntityDef, field: &str) -> anyhow::Result<String> {
 /// `$query` with `$values` bound in order.
 macro_rules! bind {
     ($query:expr, $values:expr) => {
-        $values.fold($query, |q, v: &Value| match v {
-            Value::Bool(b) => q.bind(*b),
-            Value::Number(n) if n.is_i64() => q.bind(n.as_i64()),
-            Value::Number(n) => q.bind(n.as_f64()),
+        $values.fold($query, |q, v: &serde_json::Value| match v {
+            serde_json::Value::Bool(b) => q.bind(*b),
+            serde_json::Value::Number(n) if n.is_i64() => q.bind(n.as_i64()),
+            serde_json::Value::Number(n) => q.bind(n.as_f64()),
             other => q.bind(other.as_str().map(str::to_owned)),
         })
     };
 }
+pub(crate) use bind;
 
 /// A module's own records on one open read or transaction
 /// ([`crate::module_db::Tx::records`], [`crate::module_db::Read::records`]).
@@ -122,16 +155,20 @@ macro_rules! bind {
 /// created_at, updated_at}`; one whose data is not JSON has `data: null`.
 pub struct Records<'a> {
     conn: &'a mut SqliteConnection,
-    own: &'a [Arc<EntityDef>],
+    own: Vec<RecordType<'a>>,
 }
 
 impl<'a> Records<'a> {
-    pub(crate) fn new(conn: &'a mut SqliteConnection, own: &'a [Arc<EntityDef>]) -> Records<'a> {
+    pub(crate) fn new(
+        conn: &'a mut SqliteConnection,
+        own: impl IntoIterator<Item = RecordType<'a>>,
+    ) -> Records<'a> {
+        let own = own.into_iter().collect();
         Records { conn, own }
     }
 
-    fn def(&self, type_: &str) -> Result<&'a EntityDef, CommandError> {
-        let found = self.own.iter().find(|d| d.type_ == type_);
+    fn def(&self, type_: &str) -> Result<RecordType<'a>, CommandError> {
+        let found = self.own.iter().find(|d| d.name == type_).copied();
         Ok(found.ok_or_else(|| anyhow!("{type_:?} is not a record of this module"))?)
     }
 
@@ -140,29 +177,50 @@ impl<'a> Records<'a> {
         Ok(rows.into_iter().next())
     }
 
-    pub async fn find(&mut self, type_: &str, find: &Find) -> Result<Vec<Value>, CommandError> {
+    fn select(&self, what: &str, type_: &str, find: &Find) -> Result<String, CommandError> {
         let def = self.def(type_)?;
         let way = if find.descending { "DESC" } else { "ASC" };
-        let sql = format!(
-            "SELECT id, version, data, created_at, updated_at FROM {} WHERE {} \
-             ORDER BY {} {way}, id {way} LIMIT {}",
+        Ok(format!(
+            "SELECT {what} FROM {} WHERE {} ORDER BY {} {way}, id {way} LIMIT {}",
             def.table,
-            find.condition(def)?,
-            column(def, find.order.unwrap_or("created_at"))?,
+            find.condition(|f| column(&def, f))?,
+            column(&def, find.order.unwrap_or("created_at"))?,
             find.limit.map_or(-1, i64::from),
-        );
+        ))
+    }
+
+    /// Whole rows: id, version, data and times. For a write, or when you must
+    /// know which row it is.
+    pub async fn find(&mut self, type_: &str, find: &Find) -> Result<Vec<Value>, CommandError> {
         type Row = (String, i64, String, String, String);
-        let query = sqlx::query_as::<_, Row>(AssertSqlSafe(sql));
-        let rows = bind!(query, find.conditions.iter().map(|c| &c.2))
-            .fetch_all(&mut *self.conn)
-            .await
-            .map_err(anyhow::Error::from)?;
         let row = |(id, version, data, created_at, updated_at): Row| {
             let data: Value = serde_json::from_str(&data).unwrap_or(Value::Null);
             json!({"id": id, "version": version, "data": data,
                    "created_at": created_at, "updated_at": updated_at})
         };
+        let sql = self.select("id, version, data, created_at, updated_at", type_, find)?;
+        let query = sqlx::query_as::<_, Row>(AssertSqlSafe(sql));
+        let rows = bind!(query, find.values())
+            .fetch_all(&mut *self.conn)
+            .await
+            .map_err(anyhow::Error::from)?;
         Ok(rows.into_iter().map(row).collect())
+    }
+
+    /// Only the data, read straight into your own type: for anything a visitor
+    /// waits for. The driver copies every column of every row (sqlx-sqlite
+    /// 0.9.1, `row.rs:31-45`). A row that does not fit says why.
+    pub async fn find_as<T: DeserializeOwned>(
+        &mut self,
+        type_: &str,
+        find: &Find,
+    ) -> Result<Vec<serde_json::Result<T>>, CommandError> {
+        let sql = self.select("data", type_, find)?;
+        let query = sqlx::query_scalar::<_, String>(AssertSqlSafe(sql));
+        let query = bind!(query, find.values());
+        let rows = query.fetch_all(&mut *self.conn).await;
+        let rows = rows.map_err(anyhow::Error::from)?;
+        Ok(rows.iter().map(|d| serde_json::from_str(d)).collect())
     }
 
     /// How many rows the conditions match; order and limit play no part.
@@ -171,10 +229,10 @@ impl<'a> Records<'a> {
         let sql = format!(
             "SELECT COUNT(*) FROM {} WHERE {}",
             def.table,
-            find.condition(def)?
+            find.condition(|f| column(&def, f))?
         );
         let query = sqlx::query_scalar::<_, i64>(AssertSqlSafe(sql));
-        Ok(bind!(query, find.conditions.iter().map(|c| &c.2))
+        Ok(bind!(query, find.values())
             .fetch_one(&mut *self.conn)
             .await
             .map_err(anyhow::Error::from)?)

@@ -75,6 +75,7 @@ pub struct AttributeDef {
     "x-icon" = "folder",
     "x-description" = "دسته‌های کالا و ویژگی‌هایی که کالاهای هر دسته با آن‌ها توصیف می‌شوند."
 ))]
+#[schemars(extend("x-sample-text" = true))]
 pub struct Category {
     #[schemars(length(min = 1, max = 80), extend("x-label" = "نام دسته", "x-widget" = "text"))]
     pub name: String,

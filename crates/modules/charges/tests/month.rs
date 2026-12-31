@@ -510,7 +510,8 @@ async fn a_tenant_who_never_had_a_lease_is_due_two_years_after_the_record() {
         st.s.create("charges_tenant", json!({"name": "مستأجر پ"}))
             .await
             .unwrap();
-    let later: DateTime<Utc> = "2030-06-01T08:30:00Z".parse().unwrap();
+    // The record's age counts from the real clock, which wrote it.
+    let later = Utc::now() + chrono::Duration::days(2 * 366 + 1);
     st.s.run_at(st.s.owner(), "charges.retention", json!({}), later)
         .await
         .unwrap();

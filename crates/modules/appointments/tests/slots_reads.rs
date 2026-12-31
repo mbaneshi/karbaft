@@ -5,20 +5,40 @@ use chrono::{DateTime, Utc};
 use karb_core::sdk::testkit::TestSite as Site;
 use karb_core::sdk::{Actor, Value, json};
 use karb_module_appointments::Appointments;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::Mutex;
+use tracing::field::{Field, Visit};
 use tracing::{Event, Metadata, Subscriber, span};
 
-static STATEMENTS: AtomicUsize = AtomicUsize::new(0);
+static STATEMENTS: Mutex<Vec<String>> = Mutex::new(Vec::new());
 
-/// Counts what the database layer logs, one event a statement.
-struct Count;
+/// Keeps what the database layer logs, one event a statement.
+struct Statements;
 
-impl Subscriber for Count {
+/// The text of one: its summary, or the whole when it is longer.
+struct Text(String);
+
+impl Visit for Text {
+    fn record_debug(&mut self, field: &Field, value: &dyn std::fmt::Debug) {
+        let text = format!("{value:?}").replace("\\n", " ");
+        let text = text.trim_matches(['"', '\\', ' ']);
+        if ["summary", "db.statement"].contains(&field.name()) && text.len() > self.0.len() {
+            self.0 = text.to_owned();
+        }
+    }
+}
+
+impl Subscriber for Statements {
     fn enabled(&self, m: &Metadata<'_>) -> bool {
         m.target() == "sqlx::query"
     }
-    fn event(&self, _: &Event<'_>) {
-        STATEMENTS.fetch_add(1, Ordering::SeqCst);
+    fn event(&self, e: &Event<'_>) {
+        let mut text = Text(String::new());
+        e.record(&mut text);
+        // The pool opens another connection when the last one is not back yet,
+        // which happens on a busy machine: not a question of the view.
+        if !text.0.starts_with("PRAGMA journal_mode") {
+            STATEMENTS.lock().unwrap().push(text.0);
+        }
     }
     fn new_span(&self, _: &span::Attributes<'_>) -> span::Id {
         span::Id::from_u64(1)
@@ -79,21 +99,22 @@ async fn clinic(doctors: u32, horizon: u32, open: bool) -> (Site, String, String
 }
 
 /// Statements of one `appointment.find_slots`.
-async fn view(s: &Site, input: &Value) -> usize {
+async fn view(s: &Site, input: &Value) -> Vec<String> {
     let visitor = Actor::visitor(vec!["appointment:visit".to_owned()]);
-    let before = STATEMENTS.load(Ordering::SeqCst);
+    let before = STATEMENTS.lock().unwrap().len();
     s.run_at(&visitor, "appointment.find_slots", input.clone(), now())
         .await
         .unwrap();
-    STATEMENTS.load(Ordering::SeqCst) - before
+    STATEMENTS.lock().unwrap()[before..].to_vec()
 }
 
 #[tokio::test]
 async fn the_reads_do_not_grow_with_doctors_or_days() {
-    tracing::subscriber::set_global_default(Count).unwrap();
+    tracing::subscriber::set_global_default(Statements).unwrap();
     // Open: days and the hours of one. Closed: the whole horizon is looked at.
     for open in [true, false] {
         let mut seen = Vec::new();
+        let mut usual = Vec::new();
         for (doctors, horizon) in [(1, 14), (5, 14), (20, 14), (5, 90), (20, 90)] {
             let (s, svc, first) = clinic(doctors, horizon, open).await;
             for who in ["any", first.as_str()] {
@@ -103,7 +124,13 @@ async fn the_reads_do_not_grow_with_doctors_or_days() {
                 }
                 let input = json!({"service": svc, "provider": who, "day": "2026-12-16"});
                 view(&s, &input).await;
-                seen.push((doctors, horizon, view(&s, &input).await));
+                let asked = view(&s, &input).await;
+                seen.push((doctors, horizon, asked.len()));
+                if usual.is_empty() {
+                    usual = asked;
+                } else if usual.len() != asked.len() {
+                    println!("usual: {usual:#?}\n{doctors} doctors, {horizon} days: {asked:#?}");
+                }
             }
         }
         println!("open {open}: {seen:?}");

@@ -20,6 +20,7 @@ pub mod hours;
 pub mod messages;
 pub mod model;
 pub mod occupancy;
+mod own;
 mod owner;
 pub mod readiness;
 mod release;
@@ -39,8 +40,11 @@ pub use counts::{
 use karb_core::sdk::{JobDecl, Lane, Module, ModuleBuilder};
 use model::*;
 pub use readiness::{first_missing_step, hours_as_seeded};
-pub use rows::{BookingNames, booking_names, sample_rows};
+pub use rows::{BookingNames, booking_names};
 use std::time::Duration;
+
+/// The id in the manifest: what the server reads this module's records by.
+pub const ID: &str = "appointments";
 
 pub struct Appointments;
 

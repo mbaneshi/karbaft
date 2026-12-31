@@ -62,7 +62,7 @@
 //! fields and never returns more than the limit.
 //!
 //! # Public pages (ADR 0026)
-//! `ModuleBuilder::public_page(PublicPage { .. })` mounts a page whose loader
+//! `ModuleBuilder::address(PublicPage { .. })` mounts a page whose loader
 //! reads through a read-only [`Read`]; `templates` ships its templates
 //! (`<module>/<name>.html`), `sitemap` lists its addresses. Checked at boot.
 //!
@@ -98,7 +98,7 @@
 //! `testkit::TestSite::new` builds a throwaway site with the given modules
 //! and an owner in one call.
 
-pub use crate::address::{Address, Answer, Refuse, Request, Who, link_preview};
+pub use crate::address::{Address, Answer, Method, Refuse, Request, Takes, Who};
 pub use crate::auth::{Actor, ActorKind};
 /// The stored text of a time: fixed width, so text order is time order.
 pub use crate::clock::to_db;
@@ -113,7 +113,8 @@ pub use crate::module_db::{Audit, Db, Read, Tx};
 pub use crate::money::{
     Currency, Money, display as display_money, parse_major, toman, toman_number,
 };
-pub use crate::owner_work::{Missing, Readiness, WaitingCount, WaitingCounts, Waits};
+pub use crate::named_read::NamedRead;
+pub use crate::owner_work::{Missing, OwnerStep, Readiness, WaitingCount, WaitingCounts, Waits};
 pub use crate::portuguese;
 pub use crate::proposal::{Provenance, Submitted, Why};
 pub use crate::public_page::{
@@ -122,13 +123,12 @@ pub use crate::public_page::{
 pub use crate::record_hook::RecordHook;
 pub use crate::records::{Find, Records};
 pub use crate::settings::base_lang_in;
-pub use crate::settings::{
-    country_in, currency_in, ensure_rial, messages_go_out, mobile_in, zone_in,
-};
+pub use crate::settings::{country_in, currency_in, messages_go_out, mobile_in, zone_in};
 pub use crate::side_table::{Column, SideTable};
 pub use crate::site::action::BlockAct;
 pub use crate::site::source::{BlockRead, SourceDecl, SourceQuery};
 pub use crate::site::{Accepts, BlockData, BlockDef, Layout, ModuleBlock, Slot, Variant};
+pub use crate::site_facts::Site;
 pub use crate::subscription::SubscriptionDecl;
 pub use crate::text::Lang;
 pub use crate::types::PHONE;

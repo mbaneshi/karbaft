@@ -1,7 +1,7 @@
 //! Licences as a source for the roadmap builder.
 
 use karb_core::sdk::testkit::TestSite as Site;
-use karb_core::sdk::{Read, Value, json};
+use karb_core::sdk::{Value, json};
 use karb_module_journeys::{Facts, Journeys, LICENSES, build, from_license};
 use karb_module_licenses::Licenses;
 
@@ -24,7 +24,7 @@ async fn a_licence_becomes_items_in_kind_and_seq_order() {
         "items": [item("document", 2, "ب"), item("cost", 1, "هزینه"), item("document", 1, "الف")],
     }]});
     s.run("licenses.import", batch).await.unwrap();
-    let mut read = Read::begin(s.pool()).await.unwrap();
+    let mut read = s.read_as("journeys").await;
     let (head, items) = from_license(&mut read, "7").await.unwrap().unwrap();
     assert_eq!(head.title, "پروانه نمونه");
     let keys: Vec<&str> = items.iter().map(|i| i.key.as_str()).collect();
@@ -37,6 +37,6 @@ async fn a_licence_becomes_items_in_kind_and_seq_order() {
 #[tokio::test]
 async fn a_missing_licence_is_none() {
     let s = site().await;
-    let mut read = Read::begin(s.pool()).await.unwrap();
+    let mut read = s.read_as("journeys").await;
     assert!(from_license(&mut read, "nope").await.unwrap().is_none());
 }

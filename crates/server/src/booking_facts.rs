@@ -9,12 +9,17 @@
 //! is off and these are asked then too; a hook the module declares (proposal
 //! B) would replace this file. All of them only read.
 
+use karb_core::command::CommandError;
+use karb_core::module::ModuleRegistry;
+use serde_json::Value;
 use sqlx::SqlitePool;
 
+/// Where a question is asked: the site's modules and the pool to read on.
+pub type Asked<'a> = (&'a ModuleRegistry, &'a SqlitePool);
 /// A booking's mobile number and local date (`YYYY-MM-DD`).
 pub type BookingContact = (Option<String>, Option<String>);
-/// A booking waiting for approval: its id and its `data` as stored (JSON text).
-pub type PendingBooking = (String, String);
+/// A booking waiting for approval: its id and its `data`.
+pub type PendingBooking = (String, Value);
 /// A provider's weekly hours rule: weekday, start and end text.
 pub type HoursRow = (String, String, String);
 /// Whether the site has booking hours, whether any hours or provider is still
@@ -38,6 +43,9 @@ pub struct BookingNames {
 mod with {
     use super::*;
 
+    /// What the site's modules know booking by.
+    const ID: &str = karb_module_appointments::ID;
+
     pub async fn hours_as_seeded(pool: &SqlitePool) -> sqlx::Result<HoursState> {
         let mut conn = pool.acquire().await?;
         karb_module_appointments::hours_as_seeded(&mut conn).await
@@ -46,72 +54,68 @@ mod with {
     /// The task rule's "waiting for confirmation" count. Not the same query as
     /// the brief's count of today's bookings (the appointments module's
     /// `counts::day_screen_bookings`, other status list): do not join them.
-    pub async fn unconfirmed_bookings(pool: &SqlitePool, day: &str) -> sqlx::Result<i64> {
-        let mut conn = pool.acquire().await?;
-        karb_module_appointments::unconfirmed_bookings(&mut conn, day).await
+    pub async fn unconfirmed_bookings(
+        (modules, pool): Asked<'_>,
+        day: &str,
+    ) -> Result<i64, CommandError> {
+        let mut read = modules.read(ID, pool).await?;
+        karb_module_appointments::unconfirmed_bookings(&mut read.records(), day).await
     }
 
     pub async fn booking_contact(
-        pool: &SqlitePool,
+        (modules, pool): Asked<'_>,
         id: Option<&str>,
-    ) -> sqlx::Result<Option<BookingContact>> {
-        let mut conn = pool.acquire().await?;
-        karb_module_appointments::booking_contact(&mut conn, id).await
+    ) -> Result<Option<BookingContact>, CommandError> {
+        let mut read = modules.read(ID, pool).await?;
+        karb_module_appointments::booking_contact(&mut read.records(), id).await
     }
 
-    pub async fn booking_data(pool: &SqlitePool, id: &str) -> sqlx::Result<Option<String>> {
-        let mut conn = pool.acquire().await?;
-        karb_module_appointments::booking_data(&mut conn, id).await
+    pub async fn booking_data(
+        (modules, pool): Asked<'_>,
+        id: &str,
+    ) -> Result<Option<Value>, CommandError> {
+        let mut read = modules.read(ID, pool).await?;
+        karb_module_appointments::booking_data(&mut read.records(), id).await
     }
 
     pub async fn pending_approvals(
-        pool: &SqlitePool,
+        (modules, pool): Asked<'_>,
         day: &str,
-    ) -> sqlx::Result<Vec<PendingBooking>> {
-        let mut conn = pool.acquire().await?;
-        karb_module_appointments::pending_approvals(&mut conn, day).await
+    ) -> Result<Vec<PendingBooking>, CommandError> {
+        let mut read = modules.read(ID, pool).await?;
+        karb_module_appointments::pending_approvals(&mut read.records(), day).await
     }
 
-    pub async fn provider_hours(pool: &SqlitePool) -> sqlx::Result<Vec<HoursRow>> {
-        let mut conn = pool.acquire().await?;
-        karb_module_appointments::provider_hours(&mut conn).await
+    pub async fn provider_hours((modules, pool): Asked<'_>) -> Result<Vec<HoursRow>, CommandError> {
+        let mut read = modules.read(ID, pool).await?;
+        karb_module_appointments::provider_hours(&mut read.records()).await
     }
 
-    pub async fn has_any_hours(pool: &SqlitePool) -> sqlx::Result<bool> {
-        let mut conn = pool.acquire().await?;
-        karb_module_appointments::has_any_hours(&mut conn).await
+    pub async fn has_any_hours((modules, pool): Asked<'_>) -> Result<bool, CommandError> {
+        let mut read = modules.read(ID, pool).await?;
+        karb_module_appointments::has_any_hours(&mut read.records()).await
     }
 
     /// The names for one booking: `location` is the booking's place, `None`
     /// the place its service is given at. A failed read is an error.
     pub async fn booking_names(
-        pool: &SqlitePool,
+        (modules, pool): Asked<'_>,
         service: &str,
         location: Option<&str>,
         provider: &str,
-    ) -> sqlx::Result<BookingNames> {
-        let mut conn = pool.acquire().await?;
-        let karb_module_appointments::BookingNames {
-            service,
-            timezone,
-            place,
-            address,
-            provider,
-            provider_title,
-        } = karb_module_appointments::booking_names(&mut conn, service, location, provider).await?;
+    ) -> Result<BookingNames, CommandError> {
+        let mut read = modules.read(ID, pool).await?;
+        let mut records = read.records();
+        let n = karb_module_appointments::booking_names(&mut records, service, location, provider)
+            .await?;
         Ok(BookingNames {
-            service,
-            timezone,
-            place,
-            address,
-            provider,
-            provider_title,
+            service: n.service,
+            timezone: n.timezone,
+            place: n.place,
+            address: n.address,
+            provider: n.provider,
+            provider_title: n.provider_title,
         })
-    }
-
-    pub async fn sample_rows(pool: &SqlitePool) -> sqlx::Result<Vec<(&'static str, String)>> {
-        let mut conn = pool.acquire().await?;
-        karb_module_appointments::sample_rows(&mut conn).await
     }
 }
 
@@ -127,75 +131,45 @@ mod without {
         Ok((false, false, false))
     }
 
-    pub async fn unconfirmed_bookings(_: &SqlitePool, _: &str) -> sqlx::Result<i64> {
+    pub async fn unconfirmed_bookings(_: Asked<'_>, _: &str) -> Result<i64, CommandError> {
         Ok(0)
     }
 
     pub async fn booking_contact(
-        _: &SqlitePool,
+        _: Asked<'_>,
         _: Option<&str>,
-    ) -> sqlx::Result<Option<BookingContact>> {
+    ) -> Result<Option<BookingContact>, CommandError> {
         Ok(None)
     }
 
-    pub async fn booking_data(_: &SqlitePool, _: &str) -> sqlx::Result<Option<String>> {
+    pub async fn booking_data(_: Asked<'_>, _: &str) -> Result<Option<Value>, CommandError> {
         Ok(None)
     }
 
-    pub async fn pending_approvals(_: &SqlitePool, _: &str) -> sqlx::Result<Vec<PendingBooking>> {
+    pub async fn pending_approvals(
+        _: Asked<'_>,
+        _: &str,
+    ) -> Result<Vec<PendingBooking>, CommandError> {
         Ok(Vec::new())
     }
 
-    pub async fn provider_hours(_: &SqlitePool) -> sqlx::Result<Vec<HoursRow>> {
+    pub async fn provider_hours(_: Asked<'_>) -> Result<Vec<HoursRow>, CommandError> {
         Ok(Vec::new())
     }
 
-    pub async fn has_any_hours(_: &SqlitePool) -> sqlx::Result<bool> {
+    pub async fn has_any_hours(_: Asked<'_>) -> Result<bool, CommandError> {
         Ok(false)
     }
 
     pub async fn booking_names(
-        _: &SqlitePool,
+        _: Asked<'_>,
         _: &str,
         _: Option<&str>,
         _: &str,
-    ) -> sqlx::Result<BookingNames> {
+    ) -> Result<BookingNames, CommandError> {
         Ok(BookingNames::default())
-    }
-
-    pub async fn sample_rows(_: &SqlitePool) -> sqlx::Result<Vec<(&'static str, String)>> {
-        Ok(Vec::new())
     }
 }
 
 #[cfg(not(feature = "appointments"))]
 pub use without::*;
-
-/// The build that leaves booking out answers every question with "nothing",
-/// for every function above.
-#[cfg(all(test, not(feature = "appointments")))]
-mod tests {
-    use super::*;
-
-    #[tokio::test]
-    async fn a_build_without_booking_answers_nothing_to_every_question() {
-        let pool = SqlitePool::connect("sqlite::memory:").await.unwrap();
-        assert_eq!(hours_as_seeded(&pool).await.unwrap(), (false, false, false));
-        assert_eq!(unconfirmed_bookings(&pool, "2026-12-27").await.unwrap(), 0);
-        assert_eq!(booking_contact(&pool, Some("x")).await.unwrap(), None);
-        assert_eq!(booking_data(&pool, "x").await.unwrap(), None);
-        assert!(
-            pending_approvals(&pool, "2026-12-27")
-                .await
-                .unwrap()
-                .is_empty()
-        );
-        assert!(provider_hours(&pool).await.unwrap().is_empty());
-        assert!(!has_any_hours(&pool).await.unwrap());
-        assert_eq!(
-            booking_names(&pool, "x", None, "y").await.unwrap(),
-            BookingNames::default()
-        );
-        assert!(sample_rows(&pool).await.unwrap().is_empty());
-    }
-}

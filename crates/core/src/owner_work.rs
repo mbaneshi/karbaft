@@ -92,6 +92,52 @@ pub trait WaitingCounts: Send + Sync {
 pub trait Readiness: Send + Sync {
     /// Reads only.
     async fn missing(&self) -> anyhow::Result<Missing>;
+
+    /// The module's own steps in the owner's checklist; none unless it says so.
+    async fn owner_steps(&self) -> anyhow::Result<Vec<OwnerStep>> {
+        Ok(Vec::new())
+    }
+}
+
+/// A module's step for its owner: a `key` no other says, `href` its screen.
+#[derive(Clone, Copy)]
+#[non_exhaustive]
+pub struct OwnerStep {
+    pub key: &'static str,
+    pub state: StepState,
+    pub href: &'static str,
+    pub skippable: bool,
+}
+
+#[derive(Clone, Copy)]
+pub enum StepState {
+    Open,
+    Seeded,
+    Done,
+}
+
+impl OwnerStep {
+    pub fn open(key: &'static str, href: &'static str) -> Self {
+        Self::said(StepState::Open, key, href)
+    }
+    pub fn seeded(key: &'static str, href: &'static str) -> Self {
+        Self::said(StepState::Seeded, key, href)
+    }
+    pub fn done(key: &'static str, href: &'static str) -> Self {
+        Self::said(StepState::Done, key, href)
+    }
+    fn said(state: StepState, key: &'static str, href: &'static str) -> Self {
+        Self {
+            key,
+            state,
+            href,
+            skippable: false,
+        }
+    }
+    pub fn skippable(mut self) -> Self {
+        self.skippable = true;
+        self
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -132,6 +178,26 @@ impl Declared {
         said: Arc<dyn Readiness>,
     ) -> anyhow::Result<()> {
         once(&mut self.readiness, module, said, "what it lacks")
+    }
+
+    /// Pages that show another module's rows (`reads`) lack what that lacks.
+    /// Two that say what is missing, itself among them, stop the start.
+    pub(crate) fn share_readiness<'a>(
+        &mut self,
+        modules: impl Iterator<Item = (&'a String, &'a Vec<String>)>,
+    ) -> anyhow::Result<()> {
+        for (reader, reads) in modules.filter(|(_, reads)| !reads.is_empty()) {
+            let says = |(id, _): &&(String, _)| id == reader || reads.contains(id);
+            let said: Vec<_> = self.readiness.iter().filter(says).cloned().collect();
+            anyhow::ensure!(
+                said.len() < 2,
+                "module {reader}: more than one says what its pages lack, of itself and {reads:?}"
+            );
+            if let Some((_, one)) = said.into_iter().find(|(id, _)| id != reader) {
+                self.add_readiness(reader, one)?;
+            }
+        }
+        Ok(())
     }
 
     pub(crate) fn counts(&self) -> Vec<(String, Arc<dyn WaitingCounts>)> {

@@ -28,27 +28,27 @@ The numbers below are the starting numbers, counted on `dev` `67052936f`: the fi
 
 | Row | Where it goes | Lines | Doors | Calls |
 |---|---|---|---|---|
-| Booking | the `appointments` module | 1,706 | 25 | 16 |
-| Shop | the `shop` module | 74 | 0 | 3 |
-| Content plan | the `content` module | 221 | 9 | 3 |
-| Tasks and colleagues' work | the `work` module | 246 | 6 | 3 |
+| Booking | the `appointments` module | 1,684 | 26 | 15 |
+| Shop | the `shop` module | 0 | 0 | 0 |
+| Content plan | the `content` module | 0 | 0 | 0 |
+| Tasks and colleagues' work | the `work` module | 244 | 6 | 3 |
 | Studio | the `studio` module | 619 | 17 | 0 |
-| Keys and MCP | the `mcp` module | 1,438 | 15 | 5 |
-| Search engines | the `seo` module | 396 | 0 | 10 |
+| Keys and MCP | the `mcp` module | 1,453 | 16 | 5 |
+| Search engines | the `seo` module | 397 | 1 | 10 |
 | Control room | the `fleet` module | 2,616 | 22 | 8 |
-| Agent and brief | a consumer of the kernel: the agent loop | 7,266 | 106 | 32 |
+| Agent and brief | a consumer of the kernel: the agent loop | 7,266 | 106 | 33 |
 | Page builder and look | a shared program | 18,564 | 84 | 235 |
-| Visitor numbers | a shared program | 2,935 | 2 | 11 |
+| Visitor numbers | a shared program | 2,935 | 3 | 12 |
 | Members and plans | a shared program | 3,297 | 45 | 16 |
 | Sign-in and staff | a shared program | 2,205 | 39 | 49 |
 | Files | a shared program | 4,233 | 29 | 26 |
-| Languages | a shared program | 2,369 | 34 | 71 |
+| Languages | a shared program | 2,369 | 34 | 70 |
 | Notices and inbox | a shared program | 678 | 13 | 21 |
 | Wallet's shop front | a shared program | 256 | 21 | 5 |
-| Packs and samples | a tool beside the server | 5,708 | 37 | 39 |
-| Dashboard shell | a shared program | 5,777 | 64 | 17 |
-| Stays: server | the program that starts, listens and hands out | 8,305 | – | – |
-| Stays: kernel | the eleven parts and what they stand on | 22,758 | – | – |
+| Packs and samples | a tool beside the server | 5,741 | 35 | 39 |
+| Dashboard shell | a shared program | 5,772 | 63 | 17 |
+| Stays: server | the program that starts, listens and hands out | 8,613 | – | – |
+| Stays: kernel | the eleven parts and what they stand on | 23,737 | – | – |
 | Stays: look, pure | `karb-look`, a library under the kernel | 258 | – | – |
 
 ## Order of the moves
@@ -56,7 +56,7 @@ The numbers below are the starting numbers, counted on `dev` `67052936f`: the fi
 Proposed by F and 5. Each move still needs the founder's own yes.
 
 1. The door with its new names (branch `refactor/owner-work-train`).
-2. **Shop.** The file needs no closed door; it waits for its callers. Five calls in four files today: `api/onboarding.rs` twice, `brief.rs`, `pack.rs`, `readiness.rs`. With the door (`02d73102b`) those of `brief.rs` and `readiness.rs` are gone.
+2. **Shop.** Done: its two setup steps are said through `Readiness::owner_steps`, and the delivery check reads every record type marked `x-sample-text`.
 3. P1 (as `NOW.md` on the branch `supervisor` names it), then the buyer's limits in `action.rs` and `forms.rs`. They are the shop's, but stand in the row "Page builder and look" because the files do. The shop's file does not wait for them.
 4. **Offers, tasks, search engines.** The calls agree with this order: 2, 3 and 5. Two things to know first:
    - Tasks uses a closed door into booking (`booking_facts.rs: unconfirmed_bookings`), so booking has to answer that question through a door before tasks can leave.
@@ -66,8 +66,8 @@ Proposed by F and 5. Each move still needs the founder's own yes.
 ## Files
 
 - **Booking** `server/booking.rs`, `server/booking_facts.rs`
-- **Shop** `server/shop_facts.rs`
-- **Content plan** `server/content_plan.rs`, `server/content_deliver.rs`
+- **Shop** no file left in the server
+- **Content plan** no file left in the server
 - **Tasks and colleagues' work** `server/work_rules.rs`
 - **Studio** `server/api/studio.rs`, `server/studio_brand.rs`
 - **Keys and MCP** `server/api/keyed.rs`, `server/api/mcp.rs`, `server/api/partial.rs`
@@ -84,6 +84,6 @@ Proposed by F and 5. Each move still needs the founder's own yes.
 - **Wallet's shop front** `server/api/wallet.rs`, `server/pay.rs`
 - **Packs and samples** `server/home.rs`, `server/home_links.rs`, `server/opening.rs`, `server/pack.rs`, `server/pack_demo.rs`, `server/pack_demo_remove.rs`, `server/recipe.rs`, `server/sample_site.rs`, `server/sample_text.rs`
 - **Dashboard shell** `server/admin.rs`, `server/api/daftar.rs`, `server/api/onboarding.rs`, `server/api/overview.rs`, `server/api/views.rs`, `server/views.rs`, `server/views/`, `server/whats_new.rs`, `core/view.rs`
-- **Stays: server** `server/addresses.rs`, `server/api/ai_usage.rs`, `server/api/commands.rs`, `server/api/entities.rs`, `server/api/inbound.rs`, `server/api/mod.rs`, `server/api/modules.rs`, `server/api/settings.rs`, `server/api/site.rs`, `server/api/visits.rs`, `server/app.rs`, `server/app_mounts.rs`, `server/contract.rs`, `server/flash.rs`, `server/health.rs`, `server/hooks.rs`, `server/inbound_work.rs`, `server/lib.rs`, `server/live.rs`, `server/main.rs`, `server/maintenance.rs`, `server/module_pages.rs`, `server/origin.rs`, `server/problem.rs`, `server/readiness.rs`, `server/status.rs`, `server/supervise.rs`
-- **Stays: kernel** `core/address.rs`, `core/manifest.rs`, `core/actor.rs`, `core/ai_usage.rs`, `core/auth.rs`, `core/backup.rs`, `core/came_from.rs`, `core/capability/`, `core/clock.rs`, `core/command.rs`, `core/command_error.rs`, `core/config.rs`, `core/ctx.rs`, `core/db.rs`, `core/definition.rs`, `core/entitlement.rs`, `core/entity/`, `core/eventlog.rs`, `core/events.rs`, `core/hash.rs`, `core/ids.rs`, `core/inbound.rs`, `core/inbox_item.rs`, `core/jalali.rs`, `core/jobs.rs`, `core/jobs/`, `core/lane.rs`, `core/lib.rs`, `core/module.rs`, `core/module_db.rs`, `core/money.rs`, `core/outbox.rs`, `core/owner_work.rs`, `core/payment.rs`, `core/policy.rs`, `core/proposal.rs`, `core/proposal/`, `core/public_page.rs`, `core/record_hook.rs`, `core/record_hook_calls.rs`, `core/records.rs`, `core/reserved.rs`, `core/retention.rs`, `core/sdk.rs`, `core/settings/commands.rs`, `core/settings/mod.rs`, `core/shape_stamp.rs`, `core/side_rows.rs`, `core/side_table.rs`, `core/stored_shapes.rs`, `core/subscription.rs`, `core/subscription/`, `core/testkit.rs`, `core/text.rs`, `core/types/`, `core/validate.rs`, `core/wallet.rs`
+- **Stays: server** `server/addresses.rs`, `server/api/ai_usage.rs`, `server/api/commands.rs`, `server/api/entities.rs`, `server/api/inbound.rs`, `server/api/mod.rs`, `server/api/modules.rs`, `server/api/settings.rs`, `server/api/site.rs`, `server/api/visits.rs`, `server/app.rs`, `server/app_mounts.rs`, `server/contract.rs`, `server/flash.rs`, `server/health.rs`, `server/hooks.rs`, `server/inbound_work.rs`, `server/lib.rs`, `server/live.rs`, `server/main.rs`, `server/maintenance.rs`, `server/module_pages.rs`, `server/origin.rs`, `server/problem.rs`, `server/readiness.rs`, `server/send_once.rs`, `server/status.rs`, `server/supervise.rs`
+- **Stays: kernel** `core/address/`, `core/manifest.rs`, `core/actor.rs`, `core/ai_usage.rs`, `core/auth.rs`, `core/backup.rs`, `core/came_from.rs`, `core/capability/`, `core/clock.rs`, `core/command.rs`, `core/command_error.rs`, `core/config.rs`, `core/ctx.rs`, `core/db.rs`, `core/definition.rs`, `core/entitlement.rs`, `core/entity/`, `core/eventlog.rs`, `core/events.rs`, `core/hash.rs`, `core/ids.rs`, `core/inbound.rs`, `core/inbox_item.rs`, `core/jalali.rs`, `core/jobs.rs`, `core/jobs/`, `core/lane.rs`, `core/lib.rs`, `core/module/`, `core/module_db.rs`, `core/money.rs`, `core/named_read.rs`, `core/outbox.rs`, `core/owner_work.rs`, `core/payment.rs`, `core/policy.rs`, `core/proposal.rs`, `core/proposal/`, `core/public_page.rs`, `core/record_hook.rs`, `core/record_hook_calls.rs`, `core/records.rs`, `core/reserved.rs`, `core/retention.rs`, `core/sdk.rs`, `core/settings/commands.rs`, `core/settings/mod.rs`, `core/shape_stamp.rs`, `core/side_rows.rs`, `core/site_facts.rs`, `core/side_table.rs`, `core/stored_shapes.rs`, `core/subscription.rs`, `core/subscription/`, `core/testkit.rs`, `core/text.rs`, `core/types/`, `core/validate.rs`, `core/wallet.rs`, `core/record_type.rs`
 - **Stays: look, pure** `look/color.rs`, `look/lib.rs`, `look/style_use.rs`

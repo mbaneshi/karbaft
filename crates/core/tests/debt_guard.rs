@@ -22,6 +22,7 @@
 mod code_only;
 
 use code_only::code_only as lex;
+use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
 // --- the numbers ---------------------------------------------------------
@@ -30,7 +31,21 @@ use std::path::{Path, PathBuf};
 /// through its own functions; every raw query is one more place the table's
 /// shape is known outside its owner.
 /// By this definition: v0.18.35 / dev b812767b8 / bundle 08924f46 = 346 / 389 / 387.
-const MODULE_RAW_QUERIES: usize = 363;
+const MODULE_RAW_QUERIES: usize = 322;
+/// Places in the modules' source, tests apart, that take the connection
+/// (`.conn()`). Each hands the database itself to a module or to a kernel
+/// function that wants it, so none of them could stand on another store.
+const MODULE_CONNECTIONS_TAKEN: usize = 402;
+/// Calls in the modules' source of functions (the kernel's or a module's) that
+/// are declared to take a connection or a pool, passing one through included,
+/// so that moving `.conn()` into a helper moves nothing out of sight.
+/// **Not exact: read it as a trend, not as a total.** Calls are found by
+/// name. It can miss: a name also declared without a connection (`new`, `get`,
+/// `load`) is left out, so renaming a helper to such a name would hide it; so
+/// are a method of a type that keeps a pool, a closure, a call a macro builds,
+/// and sqlx's own `execute` and `fetch…`, which the raw query count holds. It
+/// can add: another type's method of the same name is counted too.
+const MODULE_CALLS_THAT_TAKE_A_CONNECTION: usize = 379;
 /// Lines of a module's production code that build an `Actor`, call one of its
 /// makers or write one of its fields: who acts comes from the kernel.
 const ACTOR_LINES_IN_MODULES: usize = 0;
@@ -41,8 +56,10 @@ const ACTOR_LINES_IN_MODULES: usize = 0;
 /// of written, and `RecordHook`, a record hook without the connection (F's
 /// reading, the founder's yes, 28 December), to 110 by `Address`, `Answer`,
 /// `Refuse`, `Request`, `Who` and `link_preview`, with `Flow` and
-/// `SourceRead` gone.
-const SDK_NAMES: usize = 110;
+/// `SourceRead` gone, to 111 by `OwnerStep`, and 110 when `link_preview`
+/// became a method of `Request`, to 112 by `Method` and `Takes`, what an
+/// address that takes data says of itself, to 113 by `NamedRead`.
+const SDK_NAMES: usize = 113;
 /// Module crates that depend on another module's crate for `karb-module-crm`.
 /// By this definition: v0.18.35 / dev b812767b8 / bundle 08924f46 = 2 / 3 / 3.
 const MODULES_USING_CRM: usize = 3;
@@ -51,12 +68,12 @@ const MODULES_USING_CRM: usize = 3;
 const LANGUAGE_LINES_OUTSIDE_THE_KERNEL: usize = 68;
 /// Ways to register something in `ModuleBuilder` (`pub fn` of its `impl`).
 /// By this definition: v0.18.35 / dev b812767b8 / bundle 08924f46 = 16 / 16 / 16.
-const WAYS_TO_REGISTER: usize = 18;
+const WAYS_TO_REGISTER: usize = 19;
 /// Server lines that know a module in any of three ways: SQL that names its
 /// table, a typed call (`karb_module_*`), or its id written as a string. One
 /// sum, each line once, so a tie that only changes its kind is no progress.
 /// By this definition: v0.18.35 / dev b812767b8 / bundle 08924f46 = 166 / 160 / 151.
-const SERVER_TO_MODULE_LINES: usize = 123;
+const SERVER_TO_MODULE_LINES: usize = 105;
 
 /// The six numbers that say whether a module stands alone (the table is printed
 /// by `the_six_numbers`). Most are read from the source here; the last changes
@@ -71,7 +88,7 @@ const READS_OF_ANOTHER_MODULE: usize = 0;
 /// Places where a crate names a module's crate as a dependency, except the one
 /// crate whose job that is (`modules/all`) and test-only dependencies. Each
 /// makes a change in that module build and test the other crate too.
-const CRATES_TIED_TO_A_MODULE: usize = 11;
+const CRATES_TIED_TO_A_MODULE: usize = 9;
 /// Module crates some crate depends on without `optional = true`: no build can
 /// leave them out.
 const MODULES_NOT_REMOVABLE: usize = 5;
@@ -80,11 +97,11 @@ const MODULES_NOT_REMOVABLE: usize = 5;
 /// `strftime`, `INSERT OR`, `PRAGMA`, `rowid`, ...). Each is a line that stops
 /// a module from running on another database (the founder's first principle).
 /// By this definition: v0.18.35 / dev b812767b8 / bundle 08924f46 = 420 / 489 / 495.
-const MODULE_SQLITE_ONLY_QUERIES: usize = 491;
+const MODULE_SQLITE_ONLY_QUERIES: usize = 431;
 /// `SqliteConnection` and `SqlitePool` named in the modules' source (code, not
 /// strings): the storage type leaking into a module instead of `Db`/`Read`/`Tx`.
 /// By this definition: v0.18.35 / dev b812767b8 / bundle 08924f46 = 249 / 302 / 304.
-const MODULE_SQLITE_TYPES: usize = 292;
+const MODULE_SQLITE_TYPES: usize = 259;
 /// Lines anywhere that list the languages as a closed set: a match arm on one
 /// `Lang::X`, or two language codes in one string list. A new language means
 /// touching every one.
@@ -281,6 +298,102 @@ fn module_raw_queries() -> usize {
     n
 }
 
+fn module_connections_taken() -> usize {
+    let mut n = 0;
+    for dir in module_dirs() {
+        for file in src_files(&dir) {
+            n += occurrences(&lex(&read(&file), false), ".conn()");
+        }
+    }
+    n
+}
+
+/// `(name, takes a connection or a pool)` for every function declared in `code`.
+fn declared_fns(code: &str) -> Vec<(String, bool)> {
+    let word = |c: char| c.is_ascii_alphanumeric() || c == '_';
+    let mut out = Vec::new();
+    for (at, _) in code.match_indices("fn ") {
+        if code[..at].ends_with(word) {
+            continue;
+        }
+        let rest = &code[at + 3..];
+        let name: String = rest.chars().take_while(|c| word(*c)).collect();
+        // The signature ends where the body starts, or at a `;` in a trait.
+        let end = rest.find(['{', ';']).unwrap_or(rest.len());
+        let signature = &rest[..end];
+        let parameters = signature.split(") ->").next().unwrap_or(signature);
+        let takes = ["SqliteConnection", "SqlitePool", "Executor", "Acquire"];
+        if !name.is_empty() {
+            out.push((name, takes.iter().any(|t| parameters.contains(t))));
+        }
+    }
+    out
+}
+
+/// Calls of one of `names` in `code`: the name, then `(` or `::<`.
+fn calls_of(code: &str, names: &BTreeSet<String>) -> usize {
+    let word = |c: char| c.is_ascii_alphanumeric() || c == '_';
+    let mut n = 0;
+    for name in names {
+        for (at, _) in code.match_indices(name.as_str()) {
+            let before = &code[..at];
+            let after = &code[at + name.len()..];
+            let call = after.starts_with('(') || after.starts_with("::<");
+            // `Box::pin` is not a module's `pin`.
+            let call = call && !before.ends_with("Box::");
+            if call && !before.ends_with(word) && !before.ends_with("fn ") {
+                n += 1;
+            }
+        }
+    }
+    n
+}
+
+fn module_calls_that_take_a_connection() -> usize {
+    const SQLX: [&str; 6] = [
+        "execute",
+        "fetch",
+        "fetch_all",
+        "fetch_one",
+        "fetch_optional",
+        "fetch_many",
+    ];
+    let mut modules = Vec::new();
+    for dir in module_dirs() {
+        modules.extend(src_files(&dir));
+    }
+    let mut declaring = src_files(&root().join("crates/core"));
+    declaring.extend(modules.clone());
+    let (mut takes, mut plain) = (BTreeSet::new(), BTreeSet::new());
+    for file in declaring {
+        for (name, connection) in declared_fns(&lex(&read(&file), false)) {
+            if connection {
+                takes.insert(name);
+            } else {
+                plain.insert(name);
+            }
+        }
+    }
+    let names: BTreeSet<String> = takes
+        .difference(&plain)
+        .filter(|n| !SQLX.contains(&n.as_str()))
+        .cloned()
+        .collect();
+    let code = modules.iter().map(|f| lex(&read(f), false));
+    code.map(|c| calls_of(&c, &names)).sum()
+}
+
+#[test]
+fn a_call_that_takes_a_connection_is_seen() {
+    let code = "async fn helper<'a>(c: &'a mut SqliteConnection) {}\n\
+                fn other(n: u32) -> SqlitePool {}\n\
+                fn go() { helper(c); my_helper(c); helper::<u8>(c); other(1); }";
+    let declared = declared_fns(code);
+    assert!(declared.contains(&("helper".into(), true)));
+    assert!(declared.contains(&("other".into(), false)));
+    assert_eq!(calls_of(code, &BTreeSet::from(["helper".to_owned()])), 2);
+}
+
 /// `a::b::{c, d as e}` -> `[c, e]`; a glob counts as one name.
 fn use_names(tree: &str) -> usize {
     let tree = tree.trim();
@@ -351,7 +464,7 @@ fn language_lines_outside_the_kernel() -> usize {
 
 /// The `pub fn`s directly in `impl ModuleBuilder { ... }`.
 fn ways_to_register() -> usize {
-    let code = lex(&read(&root().join("crates/core/src/module.rs")), false);
+    let code = lex(&read(&root().join("crates/core/src/module/mod.rs")), false);
     let at = code
         .find("impl ModuleBuilder {")
         .expect("impl ModuleBuilder");
@@ -596,6 +709,29 @@ fn raw_queries_in_modules_may_only_fall() {
 }
 
 #[test]
+fn connections_taken_by_modules_may_only_fall() {
+    hold(
+        "places in modules' source that take the connection",
+        module_connections_taken(),
+        MODULE_CONNECTIONS_TAKEN,
+        "read with records() or a SideTable, and ask the kernel for a call that takes no connection",
+    );
+}
+
+/// Printed, not held: the count is a trend and fails no build. Written past the
+/// test harness's capture, so a run's log carries it.
+#[test]
+fn calls_that_take_a_connection_are_printed() {
+    use std::io::Write;
+    let now = module_calls_that_take_a_connection();
+    let _ = writeln!(
+        std::io::stderr(),
+        "calls in modules' source that take a connection or a pool: {now} \
+         ({MODULE_CALLS_THAT_TAKE_A_CONNECTION} when last written)"
+    );
+}
+
+#[test]
 fn the_sdk_may_only_shrink() {
     hold(
         "names core::sdk exports",
@@ -639,27 +775,6 @@ fn languages_named_outside_the_kernel_may_only_fall() {
         LANGUAGE_LINES_OUTSIDE_THE_KERNEL,
         "ask the kernel for the site's language or the words for it; do not match on Lang here",
     );
-}
-
-/// The address form was lent one way to register, to be paid back by the merge
-/// in which the public pages take the form. Until then no other module takes it.
-#[test]
-fn only_offers_uses_addresses_until_the_loan_is_paid() {
-    // Paid when the pages' own way is gone, whatever the number says.
-    let builder = lex(&read(&root().join("crates/core/src/module.rs")), false);
-    if !builder.contains("pub fn public_page(") {
-        return;
-    }
-    let users: Vec<String> = module_dirs()
-        .iter()
-        .filter(|dir| {
-            src_files(dir)
-                .iter()
-                .any(|f| lex(&read(f), false).contains(".address("))
-        })
-        .map(|dir| dir.file_name().unwrap().to_string_lossy().into_owned())
-        .collect();
-    assert_eq!(users, ["crm"], "addresses before the loan is paid");
 }
 
 #[test]
@@ -958,6 +1073,10 @@ fn writes_both_creation_hooks(code: &str) -> bool {
     entity_impls(code).any(|body| body.contains("fn on_created(") && body.contains("fn created("))
 }
 
+fn writes_both_update_hooks(code: &str) -> bool {
+    entity_impls(code).any(|body| body.contains("fn on_updated(") && body.contains("fn updated("))
+}
+
 /// Every Rust source a record type may be written in.
 fn all_sources() -> Vec<PathBuf> {
     let mut dirs = crates_outside_the_kernel();
@@ -978,9 +1097,41 @@ fn no_record_type_writes_both_creation_hooks() {
     assert!(both.is_empty(), "one hook per type: {both:?}");
 }
 
+#[test]
+fn no_record_type_writes_both_update_hooks() {
+    let wrong = "impl Entity for X {\n    async fn on_updated() {}\n    async fn updated() {}\n}\n";
+    assert!(writes_both_update_hooks(wrong), "the test must see this");
+    let both: Vec<PathBuf> = all_sources()
+        .into_iter()
+        .filter(|file| writes_both_update_hooks(&read(file)))
+        .collect();
+    assert!(both.is_empty(), "one hook per type: {both:?}");
+}
+
+/// Record types that still write `on_updated`; `updated` replaces it. This
+/// number may only fall.
+const OLD_UPDATE_HOOKS: usize = 14;
+
+#[test]
+fn types_on_the_old_update_hook_may_only_fall() {
+    let found = all_sources()
+        .iter()
+        .map(|file| {
+            entity_impls(&read(file))
+                .filter(|body| body.contains("fn on_updated("))
+                .count()
+        })
+        .sum::<usize>();
+    assert_eq!(
+        found, OLD_UPDATE_HOOKS,
+        "types on `on_updated`: {found}, {OLD_UPDATE_HOOKS} listed. A new type writes \
+         `updated`; when one moves, lower the number"
+    );
+}
+
 /// Record types that still write `on_created`, which takes the connection.
 /// It is on its way out for `created`: this number may only fall.
-const OLD_CREATION_HOOKS: usize = 19;
+const OLD_CREATION_HOOKS: usize = 15;
 
 #[test]
 fn types_on_the_old_creation_hook_may_only_fall() {
@@ -996,5 +1147,94 @@ fn types_on_the_old_creation_hook_may_only_fall() {
         found, OLD_CREATION_HOOKS,
         "types on `on_created`: {found}, {OLD_CREATION_HOOKS} listed. A new type writes \
          `created`; when one moves, lower the number"
+    );
+}
+
+/// Every field a module gives another one by a named read, and who asks. A
+/// new line is a decision of its owner: the field may be somebody's name or
+/// number, and every asker may show it to its own readers.
+const NAMED_READS: &str = "
+journeys asks licenses.catalogue
+journeys asks licenses.finder
+journeys asks licenses.one
+licenses.catalogue catalogue: filled
+licenses.finder licenses: id title issuer sector_name
+licenses.finder page: q sector filtered total page pages prev_href next_href
+licenses.finder sectors: slug name count
+licenses.one items: kind seq label description amount
+licenses.one licence: id title sector issuer source_url retrieved_at
+";
+
+/// The given fields that are about a person. None yet; one that comes is
+/// written here too, with the asker that needs it.
+const PERSONAL_FIELDS_GIVEN: [&str; 0] = [];
+
+const PERSONAL: [&str; 12] = [
+    "phone",
+    "mobile",
+    "email",
+    "contact",
+    "address",
+    "message",
+    "note",
+    "national_id",
+    "bale_id",
+    "card",
+    "customer",
+    "person",
+];
+
+fn quoted(s: &str) -> Vec<String> {
+    s.split('"').skip(1).step_by(2).map(str::to_owned).collect()
+}
+
+/// The named reads and `asks` lines of every module, as [`NAMED_READS`].
+fn named_reads() -> Vec<String> {
+    let mut out = Vec::new();
+    for dir in module_dirs() {
+        let manifest = read(&dir.join("module.toml"));
+        for name in manifest
+            .split("\nasks = [")
+            .skip(1)
+            .flat_map(|a| quoted(a.split(']').next().unwrap()))
+        {
+            out.push(format!("{} asks {name}", module_id(&dir)));
+        }
+        for file in src_files(&dir) {
+            let code = lex(&read(&file), true);
+            for one in code.split("NamedRead::new(").skip(1) {
+                let name = &quoted(one)[0];
+                let one = one.split(".load(").next().unwrap();
+                let parts = one.split(".value(").flat_map(|p| p.split(".rows(")).skip(1);
+                for part in parts {
+                    let gives = part
+                        .split(".gives(")
+                        .nth(1)
+                        .and_then(|g| g.split(')').next());
+                    let gives = quoted(gives.unwrap_or_default()).join(" ");
+                    out.push(format!("{name} {}: {gives}", quoted(part)[0]));
+                }
+            }
+        }
+    }
+    out.sort();
+    out
+}
+
+#[test]
+fn every_named_read_is_listed_with_its_fields_and_askers() {
+    let found = named_reads();
+    let listed: Vec<&str> = NAMED_READS.trim().lines().collect();
+    assert_eq!(
+        found, listed,
+        "what one module gives another has changed: write it in NAMED_READS"
+    );
+    let personal: Vec<&String> = found
+        .iter()
+        .filter(|l| !l.contains(" asks ") && l.split([' ', '_']).any(|w| PERSONAL.contains(&w)))
+        .collect();
+    assert_eq!(
+        personal, PERSONAL_FIELDS_GIVEN,
+        "a field about a person leaves its module"
     );
 }

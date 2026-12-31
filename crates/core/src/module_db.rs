@@ -14,15 +14,17 @@
 //! A command gets its `Db` once, at boot, through
 //! `ModuleBuilder::command_with(|db| MyCommand { db })`.
 
+use crate::capability::Capabilities;
 use crate::clock::is_db_time;
 use crate::command::CommandError;
 use crate::ctx::Ctx;
 use crate::entity::{EntityDef, EntityStore, ListOrder, create_in, delete_in, update_in};
 use crate::eventlog::{self, NewEvent};
-use crate::records::Records;
+use crate::records::{Find, Records};
 use crate::side_table::SideTable;
 use anyhow::Context;
 use anyhow::anyhow;
+use async_trait::async_trait;
 use serde_json::Value;
 use sqlx::{Sqlite, SqliteConnection, SqlitePool, Transaction};
 use std::sync::Arc;
@@ -31,7 +33,9 @@ struct Inner {
     pool: SqlitePool,
     store: EntityStore,
     module: String,
-    entities: Vec<Arc<EntityDef>>,
+    own: Own,
+    caps: Capabilities,
+    reads: Arc<dyn Answers>,
 }
 
 /// One module's handle on the site database. Cheap to clone.
@@ -45,16 +49,25 @@ impl Db {
         pool: SqlitePool,
         store: EntityStore,
         module: String,
-        entities: Vec<Arc<EntityDef>>,
+        own: Own,
+        caps: Capabilities,
+        reads: Arc<dyn Answers>,
     ) -> Db {
         Db {
             inner: Arc::new(Inner {
                 pool,
                 store,
                 module,
-                entities,
+                own,
+                caps,
+                reads,
             }),
         }
+    }
+
+    /// Whether the site has `name`, in the words of a manifest's `requires`.
+    pub fn has(&self, name: &str) -> bool {
+        self.inner.caps.has(name)
     }
 
     /// The module this handle belongs to.
@@ -65,7 +78,8 @@ impl Db {
     /// One of this module's entity types; `None` for any other type.
     fn def(&self, type_: &str) -> Result<Arc<EntityDef>, CommandError> {
         self.inner
-            .entities
+            .own
+            .0
             .iter()
             .find(|d| d.type_ == type_)
             .cloned()
@@ -81,7 +95,8 @@ impl Db {
     /// rolled back when it drops.
     pub async fn read(&self) -> Result<Read, CommandError> {
         let mut read = Read::begin(&self.inner.pool).await?;
-        read.own.clone_from(&self.inner.entities);
+        let door = (self.inner.reads.clone(), self.inner.module.clone());
+        read.hand = (self.inner.own.clone(), Some(door));
         Ok(read)
     }
 
@@ -132,10 +147,30 @@ async fn total_changes(conn: &mut SqliteConnection) -> Result<i64, CommandError>
         .map_err(anyhow::Error::from)?)
 }
 
+/// Answers [`Read::ask`] for the module `asker`: `named_read`, which this file
+/// does not name.
+#[async_trait]
+pub(crate) trait Answers: Send + Sync {
+    async fn answer(
+        &self,
+        read: &mut Read,
+        asker: &str,
+        name: &str,
+        narrow: Value,
+    ) -> Result<Option<Value>, CommandError>;
+}
+
+/// What is a module's own: its record types and the names of its side tables.
+pub(crate) type Own = (Vec<Arc<EntityDef>>, Vec<&'static str>);
+
+/// Whose read it is: what is the module's own, and whom it asks as which module
+/// (`None`: nobody, it is begun from a pool or is itself answering).
+pub(crate) type Hand = (Own, Option<(Arc<dyn Answers>, String)>);
+
 /// A read snapshot (see [`Db::read`]).
 pub struct Read {
     tx: Transaction<'static, Sqlite>,
-    own: Vec<Arc<EntityDef>>,
+    pub(crate) hand: Hand,
 }
 
 impl Read {
@@ -143,18 +178,36 @@ impl Read {
     /// server's read-only pool).
     pub async fn begin(pool: &SqlitePool) -> Result<Read, CommandError> {
         let tx = pool.begin().await.map_err(anyhow::Error::from)?;
-        let own = Vec::new();
-        Ok(Read { tx, own })
+        Ok(Read {
+            tx,
+            hand: Hand::default(),
+        })
     }
 
     /// The module's own records; none on a read begun from a pool.
     pub fn records(&mut self) -> Records<'_> {
-        Records::new(&mut self.tx, &self.own)
+        Records::new(&mut self.tx, self.hand.0.0.iter().map(|d| d.record_type()))
     }
 
     /// The row of one of the module's side tables under `key`.
     pub async fn row(&mut self, t: &SideTable, key: &str) -> Result<Option<Value>, CommandError> {
-        t.row(&mut self.tx, &self.own, key).await
+        t.row(&mut self.tx, &self.hand.0.1, key).await
+    }
+
+    /// The side rows `find` names.
+    pub async fn rows(&mut self, t: &SideTable, find: &Find) -> Result<Vec<Value>, CommandError> {
+        t.rows(&mut self.tx, &self.hand.0.1, find).await
+    }
+
+    /// Another module's named read `name`, which this module's manifest says
+    /// it `asks`, narrowed by an object of plain values: one key for each part,
+    /// with the fields that are given. `None`: nobody to ask, the owner is off
+    /// or not in this build. That is not an empty list. A call that is dropped
+    /// half way leaves this read the owner's: begin another.
+    pub async fn ask(&mut self, name: &str, narrow: Value) -> Result<Option<Value>, CommandError> {
+        let door = self.hand.1.clone();
+        let (reads, me) = door.ok_or_else(|| anyhow!("{name}: nothing is asked from here"))?;
+        reads.answer(self, &me, name, narrow).await
     }
 
     /// For `sqlx::query(..).fetch_*(read.conn())`.
@@ -224,12 +277,23 @@ impl Tx {
 
     /// The module's own records, as this transaction sees them.
     pub fn records(&mut self) -> Records<'_> {
-        Records::new(&mut self.tx, &self.db.inner.entities)
+        let own = self.db.inner.own.0.iter().map(|d| d.record_type());
+        Records::new(&mut self.tx, own)
     }
 
     /// The row of one of the module's side tables under `key`.
     pub async fn row(&mut self, t: &SideTable, key: &str) -> Result<Option<Value>, CommandError> {
-        t.row(&mut self.tx, &self.db.inner.entities, key).await
+        t.row(&mut self.tx, &self.db.inner.own.1, key).await
+    }
+
+    /// The side rows `find` names.
+    pub async fn rows(&mut self, t: &SideTable, find: &Find) -> Result<Vec<Value>, CommandError> {
+        t.rows(&mut self.tx, &self.db.inner.own.1, find).await
+    }
+
+    /// Takes away every side row `find` names; how many. Not an event.
+    pub async fn drop_rows(&mut self, t: &SideTable, find: &Find) -> Result<u64, CommandError> {
+        t.drop_rows(&mut self.tx, &self.db.inner.own.1, find).await
     }
 
     /// Adds a side row; `false` when one of this key is there. Not an event.
@@ -237,10 +301,9 @@ impl Tx {
         &mut self,
         t: &SideTable,
         key: &str,
-        values: &[(&str, &str)],
+        values: &[(&str, Value)],
     ) -> Result<bool, CommandError> {
-        t.add(&mut self.tx, &self.db.inner.entities, key, values)
-            .await
+        t.add(&mut self.tx, &self.db.inner.own.1, key, values).await
     }
 
     /// Sets columns of a side row; `false` when there is none. Not an event.
@@ -248,10 +311,9 @@ impl Tx {
         &mut self,
         t: &SideTable,
         key: &str,
-        values: &[(&str, &str)],
+        values: &[(&str, Value)],
     ) -> Result<bool, CommandError> {
-        t.set(&mut self.tx, &self.db.inner.entities, key, values)
-            .await
+        t.set(&mut self.tx, &self.db.inner.own.1, key, values).await
     }
 
     /// Logs one event (hash-chained, with this transaction's command and

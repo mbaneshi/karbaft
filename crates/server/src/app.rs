@@ -495,24 +495,27 @@ fn kernel_jobs(caps: &Capabilities) -> Vec<(String, JobDecl)> {
 /// The module name kernel jobs are listed under.
 const KERNEL: &str = "kernel";
 
-/// Makes the queued channel sends one at a time (module content).
-#[cfg(feature = "content")]
-fn spawn_content_delivery(state: &AppState, caps: Capabilities) {
+/// Makes the modules' once-only sends, one at a time.
+fn spawn_once_sends(state: &AppState, caps: Capabilities) {
+    // Asked first: the pairs' rights come from the list of every command.
     if !caps.has("messenger") {
         return;
     }
+    let sends = Arc::new(crate::send_once::sends(state));
+    if sends.is_empty() {
+        return;
+    }
     let state_ = state.clone();
-    supervise_on(&state.tasks, "content-delivery", move || {
-        let (state, caps) = (state_.clone(), caps.clone());
+    supervise_on(&state.tasks, "once-delivery", move || {
+        let (state, caps, sends) = (state_.clone(), caps.clone(), sends.clone());
         async move {
             loop {
                 state.maintenance.open().await;
-                match crate::content_deliver::deliver_once(&state, &caps).await {
+                match crate::send_once::deliver_once(&state, &caps, &sends).await {
                     Ok(true) => continue,
                     Ok(false) => {}
-                    Err(e) => {
-                        tracing::warn!(code = e.code(), "content delivery failed; will retry");
-                    }
+                    // Logged where it failed, with the module's command.
+                    Err(_) => {}
                 }
                 tokio::time::sleep(Duration::from_secs(5)).await;
             }
@@ -834,8 +837,7 @@ pub async fn build_app_with(
     spawn_jobs(&state);
     crate::engine::spawn_engine(&state, engine).await;
     crate::storage::spawn_sweep(&state);
-    #[cfg(feature = "content")]
-    spawn_content_delivery(&state, caps.clone());
+    spawn_once_sends(&state, caps.clone());
     spawn_link_poller(
         &state.tasks,
         state.pool.clone(),
@@ -854,7 +856,6 @@ pub async fn build_app_with(
         .merge(crate::storage::public_routes())
         .merge(crate::plans::public_routes())
         .merge(crate::end_users::routes())
-        .merge(crate::module_pages::routes(&state))
         .merge(crate::app_mounts::routes(&state))
         .merge(public::public_router());
     let app = crate::addresses::mount(&state, app)?
@@ -1112,16 +1113,6 @@ async fn build_parts(
         &modules,
         sources,
     )?;
-    #[cfg(feature = "content")]
-    crate::content_plan::register(
-        &mut commands,
-        crate::content_plan::Parts {
-            pool: pool.clone(),
-            modules: Arc::new(modules.clone()),
-            tz: config.tz(),
-            bot: config.bale.is_some(),
-        },
-    );
     let scan_commands = crate::proactive::register_commands(
         &mut commands,
         &config,
@@ -1360,7 +1351,14 @@ async fn owner_head(State(state): State<AppState>, req: Request, next: Next) -> 
     if !seo::takes_head(&path, is_get, &res) || !karb_modules::seo_on(&state.modules) {
         return res;
     }
-    seo::with_head(&state.read_pool, &state.config.base_url, &path, res).await
+    seo::with_head(
+        &state.modules,
+        &state.read_pool,
+        &state.config.base_url,
+        &path,
+        res,
+    )
+    .await
 }
 
 #[cfg(test)]

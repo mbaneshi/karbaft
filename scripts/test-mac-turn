@@ -1,0 +1,47 @@
+#!/usr/bin/env bash
+# Two worktrees share one build folder: inside a mac-turn turn each must get its
+# own crates and its own include_str! files. Real cargo, a crate of a few lines.
+set -uo pipefail
+here=$(CDPATH='' cd -- "$(dirname "$0")" >/dev/null && pwd)
+t=$(mktemp -d "${TMPDIR:-/tmp}/test-mac-turn.XXXXXX") || exit 1
+export MAC_TURN_DIR=$t/turn CARGO_TARGET_DIR=$t/target MIN_FREE_GB=1 CARGO_INCREMENTAL=0
+export GIT_CONFIG_GLOBAL=$t/gitconfig
+unset MAC_TURN MAC_TURN_CARGO MAC_TURN_SEEN
+printf '[user]\n\tname = t\n\temail = t@example.invalid\n[init]\n\tdefaultBranch = dev\n' >"$GIT_CONFIG_GLOBAL"
+mkdir -p "$t/a/src" "$t/elsewhere"
+printf '[package]\nname = "pick"\nversion = "0.0.0"\nedition = "2021"\n[workspace]\n' >"$t/a/Cargo.toml"
+printf 'fn main() {\n    print!("{} {}", pick::WHO, pick::PAGE.trim());\n}\n' >"$t/a/src/main.rs"
+printf 'pub const WHO: &str = "first";\npub const PAGE: &str = include_str!("page.txt");\n' >"$t/a/src/lib.rs"
+echo first-page >"$t/a/src/page.txt"
+git -C "$t/a" init -q && git -C "$t/a" add -A && git -C "$t/a" commit -qm first
+git -C "$t/a" worktree add -q "$t/b" -b second
+sed -i.bak 's/"first"/"second"/' "$t/b/src/lib.rs" && rm "$t/b/src/lib.rs.bak"
+echo second-page >"$t/b/src/page.txt"
+git -C "$t/b" commit -qam second
+# Sources as old as a worktree nobody has edited for a while.
+old() { find "$t/a" "$t/b" -type f -path '*/src/*' -exec touch -t 202001010000 {} +; }
+run() { (cd "$t/$1" && cargo run -q --offline 2>&1); }
+turn() { (cd "$t/elsewhere" && "$here/mac-turn" bash -c "cd $t/$1 && cargo run -q --offline" 2>&1); }
+
+bad=0
+is() {
+	if [ "$2" = "$3" ]; then echo "ok: $1"; else
+		echo "FAILED: $1: wanted '$3', got '$2'"
+		bad=1
+	fi
+}
+old
+run b >/dev/null
+is "without mac-turn the fault shows (the case is real)" "$(run a)" "second second-page"
+old
+for i in 1 2; do
+	is "turn $i for the first worktree" "$(turn a)" "first first-page"
+	old
+	is "turn $i for the second worktree" "$(turn b)" "second second-page"
+	old
+done
+is "both in one turn, from a folder that is neither" "$(cd "$t/elsewhere" && "$here/mac-turn" bash -c "for w in a b a; do cd $t/\$w && cargo run -q --offline; echo -n ';'; done" 2>&1)" "first first-page;second second-page;first first-page;"
+old
+is "--manifest-path from outside" "$(cd "$t/elsewhere" && "$here/mac-turn" cargo run -q --offline --manifest-path "$t/b/Cargo.toml" 2>&1)" "second second-page"
+[ "$bad" = 0 ] || { echo "see $t"; exit 1; }
+echo "test-mac-turn: all ok"

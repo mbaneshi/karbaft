@@ -49,7 +49,7 @@
 		<button type="button" class="kit-icon-btn drawer-btn" aria-label={KIT.openMenu} aria-expanded={drawer} onclick={() => (drawer = true)}>
 			<Icon name="menu" />
 		</button>
-		<a class="brand" href="{base}/" title={siteName}><span>{siteName}</span></a>
+		<a class="brand" href="{base}/">{siteName}</a>
 		<span class="spacer"></span>
 		<CommandBar sections={groupMenu(menu)} {base} />
 		<ModeToggle />
@@ -137,10 +137,6 @@
 		color: var(--color-text-brand);
 		text-decoration: none;
 		border-radius: var(--radius-control);
-		min-inline-size: 0;
-	}
-	/* The text clips itself: a flex box would cut a long name without the "…". */
-	.brand span {
 		overflow: hidden;
 		text-overflow: ellipsis;
 		white-space: nowrap;
