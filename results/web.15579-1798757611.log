@@ -1,0 +1,236 @@
+Lockfile is up to date, resolution step is skipped
+Already up to date
+
+
+> karb-dashboard@0.0.0 prepare /home/user/mbaneshi/queue-work/tree/web/dashboard
+> svelte-kit sync || echo ''
+
+Done in 1.3s
+
+> karb-dashboard@0.0.0 tokens:check /home/user/mbaneshi/queue-work/tree/web/dashboard
+> node scripts/tokens.mjs --check
+
+tokens up to date
+
+> karb-dashboard@0.0.0 lint:styles /home/user/mbaneshi/queue-work/tree/web/dashboard
+> node scripts/style-lint.mjs
+
+styles use tokens only
+
+> karb-dashboard@0.0.0 check /home/user/mbaneshi/queue-work/tree/web/dashboard
+> svelte-kit sync && svelte-check --tsconfig ./tsconfig.json
+
+1798757631893 START "/home/user/mbaneshi/queue-work/tree/web/dashboard"
+1798757631895 WARNING "src/lib/components/Icon.svelte" 22:3 "`class:` directives are deprecated. Use a `class` attribute with an object or array instead\nhttps://svelte.dev/e/class_directive_deprecated"
+1798757631895 WARNING "src/lib/components/Toggle.svelte" 33:21 "`class:` directives are deprecated. Use a `class` attribute with an object or array instead\nhttps://svelte.dev/e/class_directive_deprecated"
+1798757631895 WARNING "src/lib/components/Toggle.svelte" 41:23 "`class:` directives are deprecated. Use a `class` attribute with an object or array instead\nhttps://svelte.dev/e/class_directive_deprecated"
+1798757631897 WARNING "src/lib/components/JalaliCalendar.svelte" 115:10 "`class:` directives are deprecated. Use a `class` attribute with an object or array instead\nhttps://svelte.dev/e/class_directive_deprecated"
+1798757631897 WARNING "src/lib/components/DatePicker.svelte" 44:11 "`class:` directives are deprecated. Use a `class` attribute with an object or array instead\nhttps://svelte.dev/e/class_directive_deprecated"
+1798757631897 WARNING "src/lib/components/Select.svelte" 40:11 "`class:` directives are deprecated. Use a `class` attribute with an object or array instead\nhttps://svelte.dev/e/class_directive_deprecated"
+1798757631897 WARNING "src/lib/widgets/ImageFile.svelte" 58:23 "`class:` directives are deprecated. Use a `class` attribute with an object or array instead\nhttps://svelte.dev/e/class_directive_deprecated"
+1798757631897 WARNING "src/lib/components/Checkbox.svelte" 13:22 "`class:` directives are deprecated. Use a `class` attribute with an object or array instead\nhttps://svelte.dev/e/class_directive_deprecated"
+1798757631897 WARNING "src/lib/components/DateRangePicker.svelte" 59:11 "`class:` directives are deprecated. Use a `class` attribute with an object or array instead\nhttps://svelte.dev/e/class_directive_deprecated"
+1798757631897 WARNING "src/lib/components/FilePicker.svelte" 49:19 "`class:` directives are deprecated. Use a `class` attribute with an object or array instead\nhttps://svelte.dev/e/class_directive_deprecated"
+1798757631897 WARNING "src/lib/components/FilePicker.svelte" 53:22 "`class:` directives are deprecated. Use a `class` attribute with an object or array instead\nhttps://svelte.dev/e/class_directive_deprecated"
+1798757631897 WARNING "src/lib/components/PhotoCard.svelte" 40:29 "`class:` directives are deprecated. Use a `class` attribute with an object or array instead\nhttps://svelte.dev/e/class_directive_deprecated"
+1798757631898 WARNING "src/lib/components/Stepper.svelte" 37:8 "`class:` directives are deprecated. Use a `class` attribute with an object or array instead\nhttps://svelte.dev/e/class_directive_deprecated"
+1798757631898 WARNING "src/lib/ChangesetCard.svelte" 234:24 "`class:` directives are deprecated. Use a `class` attribute with an object or array instead\nhttps://svelte.dev/e/class_directive_deprecated"
+1798757631898 WARNING "src/lib/widgets/BlockCard.svelte" 229:20 "`class:` directives are deprecated. Use a `class` attribute with an object or array instead\nhttps://svelte.dev/e/class_directive_deprecated"
+1798757631898 WARNING "src/lib/widgets/BlockCard.svelte" 274:4 "`{@const ...}` is deprecated in runes mode. Use declaration tags with `$derived` instead. You can auto-migrate with `npx sv migrate const`\nhttps://svelte.dev/e/const_tag_deprecated"
+1798757631898 WARNING "src/lib/widgets/Blocks.svelte" 215:3 "`{@const ...}` is deprecated in runes mode. Use declaration tags with `$derived` instead. You can auto-migrate with `npx sv migrate const`\nhttps://svelte.dev/e/const_tag_deprecated"
+1798757631898 WARNING "src/lib/widgets/Blocks.svelte" 216:3 "`{@const ...}` is deprecated in runes mode. Use declaration tags with `$derived` instead. You can auto-migrate with `npx sv migrate const`\nhttps://svelte.dev/e/const_tag_deprecated"
+1798757631898 WARNING "src/lib/widgets/Blocks.svelte" 217:3 "`{@const ...}` is deprecated in runes mode. Use declaration tags with `$derived` instead. You can auto-migrate with `npx sv migrate const`\nhttps://svelte.dev/e/const_tag_deprecated"
+1798757631898 WARNING "src/lib/widgets/Items.svelte" 103:4 "`{@const ...}` is deprecated in runes mode. Use declaration tags with `$derived` instead. You can auto-migrate with `npx sv migrate const`\nhttps://svelte.dev/e/const_tag_deprecated"
+1798757631898 WARNING "src/lib/SchemaForm.svelte" 110:3 "`{@const ...}` is deprecated in runes mode. Use declaration tags with `$derived` instead. You can auto-migrate with `npx sv migrate const`\nhttps://svelte.dev/e/const_tag_deprecated"
+1798757631898 WARNING "src/lib/SchemaForm.svelte" 111:3 "`{@const ...}` is deprecated in runes mode. Use declaration tags with `$derived` instead. You can auto-migrate with `npx sv migrate const`\nhttps://svelte.dev/e/const_tag_deprecated"
+1798757631898 WARNING "src/lib/SchemaForm.svelte" 112:3 "`{@const ...}` is deprecated in runes mode. Use declaration tags with `$derived` instead. You can auto-migrate with `npx sv migrate const`\nhttps://svelte.dev/e/const_tag_deprecated"
+1798757631898 WARNING "src/lib/SchemaForm.svelte" 113:3 "`{@const ...}` is deprecated in runes mode. Use declaration tags with `$derived` instead. You can auto-migrate with `npx sv migrate const`\nhttps://svelte.dev/e/const_tag_deprecated"
+1798757631898 WARNING "src/lib/SchemaForm.svelte" 114:3 "`{@const ...}` is deprecated in runes mode. Use declaration tags with `$derived` instead. You can auto-migrate with `npx sv migrate const`\nhttps://svelte.dev/e/const_tag_deprecated"
+1798757631898 WARNING "src/lib/SchemaForm.svelte" 150:4 "`{@const ...}` is deprecated in runes mode. Use declaration tags with `$derived` instead. You can auto-migrate with `npx sv migrate const`\nhttps://svelte.dev/e/const_tag_deprecated"
+1798757631898 WARNING "src/lib/SchemaForm.svelte" 165:3 "`{@const ...}` is deprecated in runes mode. Use declaration tags with `$derived` instead. You can auto-migrate with `npx sv migrate const`\nhttps://svelte.dev/e/const_tag_deprecated"
+1798757631898 WARNING "src/lib/components/patterns/EntityForm.svelte" 314:4 "`{@const ...}` is deprecated in runes mode. Use declaration tags with `$derived` instead. You can auto-migrate with `npx sv migrate const`\nhttps://svelte.dev/e/const_tag_deprecated"
+1798757631898 WARNING "src/lib/components/data/DataTable.svelte" 344:5 "`{@const ...}` is deprecated in runes mode. Use declaration tags with `$derived` instead. You can auto-migrate with `npx sv migrate const`\nhttps://svelte.dev/e/const_tag_deprecated"
+1798757631898 WARNING "src/lib/components/data/DataTable.svelte" 447:5 "`class:` directives are deprecated. Use a `class` attribute with an object or array instead\nhttps://svelte.dev/e/class_directive_deprecated"
+1798757631898 WARNING "src/lib/components/data/DataTable.svelte" 469:9 "`class:` directives are deprecated. Use a `class` attribute with an object or array instead\nhttps://svelte.dev/e/class_directive_deprecated"
+1798757631898 WARNING "src/lib/components/data/DataTable.svelte" 479:30 "`class:` directives are deprecated. Use a `class` attribute with an object or array instead\nhttps://svelte.dev/e/class_directive_deprecated"
+1798757631898 WARNING "src/lib/components/data/DataTable.svelte" 505:8 "`{@const ...}` is deprecated in runes mode. Use declaration tags with `$derived` instead. You can auto-migrate with `npx sv migrate const`\nhttps://svelte.dev/e/const_tag_deprecated"
+1798757631898 WARNING "src/lib/components/data/DataTable.svelte" 507:93 "`class:` directives are deprecated. Use a `class` attribute with an object or array instead\nhttps://svelte.dev/e/class_directive_deprecated"
+1798757631898 WARNING "src/lib/components/data/DataTable.svelte" 514:10 "`{@const ...}` is deprecated in runes mode. Use declaration tags with `$derived` instead. You can auto-migrate with `npx sv migrate const`\nhttps://svelte.dev/e/const_tag_deprecated"
+1798757631898 WARNING "src/lib/components/data/DataTable.svelte" 517:11 "`class:` directives are deprecated. Use a `class` attribute with an object or array instead\nhttps://svelte.dev/e/class_directive_deprecated"
+1798757631898 WARNING "src/lib/components/data/JsonView.svelte" 35:3 "`{@const ...}` is deprecated in runes mode. Use declaration tags with `$derived` instead. You can auto-migrate with `npx sv migrate const`\nhttps://svelte.dev/e/const_tag_deprecated"
+1798757631898 WARNING "src/lib/components/data/JsonView.svelte" 36:3 "`{@const ...}` is deprecated in runes mode. Use declaration tags with `$derived` instead. You can auto-migrate with `npx sv migrate const`\nhttps://svelte.dev/e/const_tag_deprecated"
+1798757631898 WARNING "src/lib/components/data/HistoryDiff.svelte" 62:5 "`{@const ...}` is deprecated in runes mode. Use declaration tags with `$derived` instead. You can auto-migrate with `npx sv migrate const`\nhttps://svelte.dev/e/const_tag_deprecated"
+1798757631898 WARNING "src/lib/components/data/HistoryDiff.svelte" 63:5 "`{@const ...}` is deprecated in runes mode. Use declaration tags with `$derived` instead. You can auto-migrate with `npx sv migrate const`\nhttps://svelte.dev/e/const_tag_deprecated"
+1798757631898 WARNING "src/lib/components/data/HistoryDiff.svelte" 64:5 "`{@const ...}` is deprecated in runes mode. Use declaration tags with `$derived` instead. You can auto-migrate with `npx sv migrate const`\nhttps://svelte.dev/e/const_tag_deprecated"
+1798757631898 WARNING "src/lib/components/data/HistoryDiff.svelte" 101:9 "`{@const ...}` is deprecated in runes mode. Use declaration tags with `$derived` instead. You can auto-migrate with `npx sv migrate const`\nhttps://svelte.dev/e/const_tag_deprecated"
+1798757631898 WARNING "src/lib/components/patterns/ListDetail.svelte" 296:7 "`{@const ...}` is deprecated in runes mode. Use declaration tags with `$derived` instead. You can auto-migrate with `npx sv migrate const`\nhttps://svelte.dev/e/const_tag_deprecated"
+1798757631898 WARNING "src/lib/components/patterns/OnboardingChecklist.svelte" 96:6 "`{@const ...}` is deprecated in runes mode. Use declaration tags with `$derived` instead. You can auto-migrate with `npx sv migrate const`\nhttps://svelte.dev/e/const_tag_deprecated"
+1798757631898 WARNING "src/lib/components/patterns/OnboardingChecklist.svelte" 97:10 "`class:` directives are deprecated. Use a `class` attribute with an object or array instead\nhttps://svelte.dev/e/class_directive_deprecated"
+1798757631898 WARNING "src/lib/components/data/BarChart.svelte" 93:6 "`{@const ...}` is deprecated in runes mode. Use declaration tags with `$derived` instead. You can auto-migrate with `npx sv migrate const`\nhttps://svelte.dev/e/const_tag_deprecated"
+1798757631898 WARNING "src/lib/components/data/BarChart.svelte" 94:9 "`class:` directives are deprecated. Use a `class` attribute with an object or array instead\nhttps://svelte.dev/e/class_directive_deprecated"
+1798757631898 WARNING "src/lib/components/data/BarChart.svelte" 109:7 "`class:` directives are deprecated. Use a `class` attribute with an object or array instead\nhttps://svelte.dev/e/class_directive_deprecated"
+1798757631898 WARNING "src/lib/components/data/DonutChart.svelte" 103:67 "`class:` directives are deprecated. Use a `class` attribute with an object or array instead\nhttps://svelte.dev/e/class_directive_deprecated"
+1798757631898 WARNING "src/lib/components/data/DonutChart.svelte" 110:10 "`class:` directives are deprecated. Use a `class` attribute with an object or array instead\nhttps://svelte.dev/e/class_directive_deprecated"
+1798757631898 WARNING "src/lib/components/data/StackedBarChart.svelte" 105:8 "`class:` directives are deprecated. Use a `class` attribute with an object or array instead\nhttps://svelte.dev/e/class_directive_deprecated"
+1798757631898 WARNING "src/lib/components/data/StatCard.svelte" 61:24 "`class:` directives are deprecated. Use a `class` attribute with an object or array instead\nhttps://svelte.dev/e/class_directive_deprecated"
+1798757631898 WARNING "src/lib/view/StatusList.svelte" 50:6 "`{@const ...}` is deprecated in runes mode. Use declaration tags with `$derived` instead. You can auto-migrate with `npx sv migrate const`\nhttps://svelte.dev/e/const_tag_deprecated"
+1798757631898 WARNING "src/lib/view/ViewStack.svelte" 16:35 "`class:` directives are deprecated. Use a `class` attribute with an object or array instead\nhttps://svelte.dev/e/class_directive_deprecated"
+1798757631898 WARNING "src/lib/components/patterns/ReportPanel.svelte" 82:3 "`{@const ...}` is deprecated in runes mode. Use declaration tags with `$derived` instead. You can auto-migrate with `npx sv migrate const`\nhttps://svelte.dev/e/const_tag_deprecated"
+1798757631898 WARNING "src/lib/components/patterns/ReportPanel.svelte" 83:3 "`{@const ...}` is deprecated in runes mode. Use declaration tags with `$derived` instead. You can auto-migrate with `npx sv migrate const`\nhttps://svelte.dev/e/const_tag_deprecated"
+1798757631898 WARNING "src/lib/components/patterns/ReportPanel.svelte" 84:21 "`class:` directives are deprecated. Use a `class` attribute with an object or array instead\nhttps://svelte.dev/e/class_directive_deprecated"
+1798757631898 WARNING "src/lib/view/ViewTable.svelte" 75:3 "`{@const ...}` is deprecated in runes mode. Use declaration tags with `$derived` instead. You can auto-migrate with `npx sv migrate const`\nhttps://svelte.dev/e/const_tag_deprecated"
+1798757631898 WARNING "src/lib/Revisions.svelte" 25:5 "`{@const ...}` is deprecated in runes mode. Use declaration tags with `$derived` instead. You can auto-migrate with `npx sv migrate const`\nhttps://svelte.dev/e/const_tag_deprecated"
+1798757631898 WARNING "src/lib/view/ViewNode.svelte" 132:2 "`{@const ...}` is deprecated in runes mode. Use declaration tags with `$derived` instead. You can auto-migrate with `npx sv migrate const`\nhttps://svelte.dev/e/const_tag_deprecated"
+1798757631898 WARNING "src/lib/view/ViewNode.svelte" 133:2 "`{@const ...}` is deprecated in runes mode. Use declaration tags with `$derived` instead. You can auto-migrate with `npx sv migrate const`\nhttps://svelte.dev/e/const_tag_deprecated"
+1798757631899 WARNING "src/lib/DocHistory.svelte" 143:5 "`{@const ...}` is deprecated in runes mode. Use declaration tags with `$derived` instead. You can auto-migrate with `npx sv migrate const`\nhttps://svelte.dev/e/const_tag_deprecated"
+1798757631899 WARNING "src/lib/components/data/ChoroplethMap.svelte" 119:5 "`{@const ...}` is deprecated in runes mode. Use declaration tags with `$derived` instead. You can auto-migrate with `npx sv migrate const`\nhttps://svelte.dev/e/const_tag_deprecated"
+1798757631899 WARNING "src/lib/components/data/ChoroplethMap.svelte" 120:5 "`{@const ...}` is deprecated in runes mode. Use declaration tags with `$derived` instead. You can auto-migrate with `npx sv migrate const`\nhttps://svelte.dev/e/const_tag_deprecated"
+1798757631899 WARNING "src/lib/components/data/ChoroplethMap.svelte" 124:6 "`class:` directives are deprecated. Use a `class` attribute with an object or array instead\nhttps://svelte.dev/e/class_directive_deprecated"
+1798757631899 WARNING "src/lib/components/frame/SideNav.svelte" 58:2 "`{@const ...}` is deprecated in runes mode. Use declaration tags with `$derived` instead. You can auto-migrate with `npx sv migrate const`\nhttps://svelte.dev/e/const_tag_deprecated"
+1798757631899 WARNING "src/lib/components/frame/SideNav.svelte" 59:2 "`{@const ...}` is deprecated in runes mode. Use declaration tags with `$derived` instead. You can auto-migrate with `npx sv migrate const`\nhttps://svelte.dev/e/const_tag_deprecated"
+1798757631899 WARNING "src/lib/components/frame/SideNav.svelte" 68:9 "`class:` directives are deprecated. Use a `class` attribute with an object or array instead\nhttps://svelte.dev/e/class_directive_deprecated"
+1798757631899 WARNING "src/lib/components/frame/SideNav.svelte" 70:4 "`{@const ...}` is deprecated in runes mode. Use declaration tags with `$derived` instead. You can auto-migrate with `npx sv migrate const`\nhttps://svelte.dev/e/const_tag_deprecated"
+1798757631899 WARNING "src/lib/components/frame/SideNav.svelte" 80:2 "`{@const ...}` is deprecated in runes mode. Use declaration tags with `$derived` instead. You can auto-migrate with `npx sv migrate const`\nhttps://svelte.dev/e/const_tag_deprecated"
+1798757631899 WARNING "src/lib/components/frame/SideNav.svelte" 105:22 "`class:` directives are deprecated. Use a `class` attribute with an object or array instead\nhttps://svelte.dev/e/class_directive_deprecated"
+1798757631899 WARNING "src/lib/components/frame/SideNav.svelte" 118:5 "`{@const ...}` is deprecated in runes mode. Use declaration tags with `$derived` instead. You can auto-migrate with `npx sv migrate const`\nhttps://svelte.dev/e/const_tag_deprecated"
+1798757631899 WARNING "src/lib/components/frame/SideNav.svelte" 119:5 "`{@const ...}` is deprecated in runes mode. Use declaration tags with `$derived` instead. You can auto-migrate with `npx sv migrate const`\nhttps://svelte.dev/e/const_tag_deprecated"
+1798757631899 WARNING "src/lib/components/frame/SideNav.svelte" 120:5 "`{@const ...}` is deprecated in runes mode. Use declaration tags with `$derived` instead. You can auto-migrate with `npx sv migrate const`\nhttps://svelte.dev/e/const_tag_deprecated"
+1798757631899 WARNING "src/lib/components/patterns/Conversation.svelte" 367:31 "`class:` directives are deprecated. Use a `class` attribute with an object or array instead\nhttps://svelte.dev/e/class_directive_deprecated"
+1798757631899 WARNING "src/lib/components/patterns/Conversation.svelte" 384:5 "`{@const ...}` is deprecated in runes mode. Use declaration tags with `$derived` instead. You can auto-migrate with `npx sv migrate const`\nhttps://svelte.dev/e/const_tag_deprecated"
+1798757631899 WARNING "src/lib/components/patterns/Conversation.svelte" 385:5 "`{@const ...}` is deprecated in runes mode. Use declaration tags with `$derived` instead. You can auto-migrate with `npx sv migrate const`\nhttps://svelte.dev/e/const_tag_deprecated"
+1798757631899 WARNING "src/lib/components/patterns/Conversation.svelte" 386:58 "`class:` directives are deprecated. Use a `class` attribute with an object or array instead\nhttps://svelte.dev/e/class_directive_deprecated"
+1798757631899 WARNING "src/lib/components/patterns/Conversation.svelte" 417:2 "`class:` directives are deprecated. Use a `class` attribute with an object or array instead\nhttps://svelte.dev/e/class_directive_deprecated"
+1798757631900 WARNING "src/routes/crm/FollowUps.svelte" 96:6 "`{@const ...}` is deprecated in runes mode. Use declaration tags with `$derived` instead. You can auto-migrate with `npx sv migrate const`\nhttps://svelte.dev/e/const_tag_deprecated"
+1798757631900 WARNING "src/routes/crm/FollowUps.svelte" 106:6 "`{@const ...}` is deprecated in runes mode. Use declaration tags with `$derived` instead. You can auto-migrate with `npx sv migrate const`\nhttps://svelte.dev/e/const_tag_deprecated"
+1798757631900 WARNING "src/routes/SiteOverview.svelte" 201:5 "`class:` directives are deprecated. Use a `class` attribute with an object or array instead\nhttps://svelte.dev/e/class_directive_deprecated"
+1798757631900 WARNING "src/lib/components/frame/AppShell.svelte" 46:18 "`class:` directives are deprecated. Use a `class` attribute with an object or array instead\nhttps://svelte.dev/e/class_directive_deprecated"
+1798757631900 WARNING "src/routes/agent/+page.svelte" 182:21 "`class:` directives are deprecated. Use a `class` attribute with an object or array instead\nhttps://svelte.dev/e/class_directive_deprecated"
+1798757631900 WARNING "src/routes/agent/+page.svelte" 213:5 "`{@const ...}` is deprecated in runes mode. Use declaration tags with `$derived` instead. You can auto-migrate with `npx sv migrate const`\nhttps://svelte.dev/e/const_tag_deprecated"
+1798757631900 WARNING "src/routes/agent/+page.svelte" 225:6 "`{@const ...}` is deprecated in runes mode. Use declaration tags with `$derived` instead. You can auto-migrate with `npx sv migrate const`\nhttps://svelte.dev/e/const_tag_deprecated"
+1798757631900 WARNING "src/routes/agent/+page.svelte" 227:7 "`{@const ...}` is deprecated in runes mode. Use declaration tags with `$derived` instead. You can auto-migrate with `npx sv migrate const`\nhttps://svelte.dev/e/const_tag_deprecated"
+1798757631900 WARNING "src/routes/appointments/+page.svelte" 161:25 "`class:` directives are deprecated. Use a `class` attribute with an object or array instead\nhttps://svelte.dev/e/class_directive_deprecated"
+1798757631900 WARNING "src/routes/channels/Thread.svelte" 83:5 "`{@const ...}` is deprecated in runes mode. Use declaration tags with `$derived` instead. You can auto-migrate with `npx sv migrate const`\nhttps://svelte.dev/e/const_tag_deprecated"
+1798757631900 WARNING "src/routes/channels/+page.svelte" 146:8 "`{@const ...}` is deprecated in runes mode. Use declaration tags with `$derived` instead. You can auto-migrate with `npx sv migrate const`\nhttps://svelte.dev/e/const_tag_deprecated"
+1798757631900 WARNING "src/routes/channels/+page.svelte" 161:31 "`class:` directives are deprecated. Use a `class` attribute with an object or array instead\nhttps://svelte.dev/e/class_directive_deprecated"
+1798757631900 WARNING "src/routes/channels/+page.svelte" 193:28 "`class:` directives are deprecated. Use a `class` attribute with an object or array instead\nhttps://svelte.dev/e/class_directive_deprecated"
+1798757631900 WARNING "src/routes/crm/+page.svelte" 185:7 "`{@const ...}` is deprecated in runes mode. Use declaration tags with `$derived` instead. You can auto-migrate with `npx sv migrate const`\nhttps://svelte.dev/e/const_tag_deprecated"
+1798757631900 WARNING "src/routes/crm/+page.svelte" 186:7 "`{@const ...}` is deprecated in runes mode. Use declaration tags with `$derived` instead. You can auto-migrate with `npx sv migrate const`\nhttps://svelte.dev/e/const_tag_deprecated"
+1798757631900 WARNING "src/routes/crm/+page.svelte" 200:9 "`{@const ...}` is deprecated in runes mode. Use declaration tags with `$derived` instead. You can auto-migrate with `npx sv migrate const`\nhttps://svelte.dev/e/const_tag_deprecated"
+1798757631900 WARNING "src/routes/crm/import/+page.svelte" 135:7 "`{@const ...}` is deprecated in runes mode. Use declaration tags with `$derived` instead. You can auto-migrate with `npx sv migrate const`\nhttps://svelte.dev/e/const_tag_deprecated"
+1798757631900 WARNING "src/routes/crm/notice/+page.svelte" 226:32 "`class:` directives are deprecated. Use a `class` attribute with an object or array instead\nhttps://svelte.dev/e/class_directive_deprecated"
+1798757631900 WARNING "src/routes/crm/notice/+page.svelte" 233:5 "`{@const ...}` is deprecated in runes mode. Use declaration tags with `$derived` instead. You can auto-migrate with `npx sv migrate const`\nhttps://svelte.dev/e/const_tag_deprecated"
+1798757631901 WARNING "src/routes/crm/queue/+page.svelte" 284:3 "`{@const ...}` is deprecated in runes mode. Use declaration tags with `$derived` instead. You can auto-migrate with `npx sv migrate const`\nhttps://svelte.dev/e/const_tag_deprecated"
+1798757631901 WARNING "src/routes/crm/queue/+page.svelte" 285:3 "`{@const ...}` is deprecated in runes mode. Use declaration tags with `$derived` instead. You can auto-migrate with `npx sv migrate const`\nhttps://svelte.dev/e/const_tag_deprecated"
+1798757631901 WARNING "src/routes/daftar/+page.svelte" 65:22 "`class:` directives are deprecated. Use a `class` attribute with an object or array instead\nhttps://svelte.dev/e/class_directive_deprecated"
+1798757631901 WARNING "src/routes/daftar/t/[table]/+page.svelte" 164:22 "`class:` directives are deprecated. Use a `class` attribute with an object or array instead\nhttps://svelte.dev/e/class_directive_deprecated"
+1798757631901 WARNING "src/routes/e/[type]/[id]/+page.svelte" 386:22 "`class:` directives are deprecated. Use a `class` attribute with an object or array instead\nhttps://svelte.dev/e/class_directive_deprecated"
+1798757631901 WARNING "src/routes/files/+page.svelte" 321:4 "`{@const ...}` is deprecated in runes mode. Use declaration tags with `$derived` instead. You can auto-migrate with `npx sv migrate const`\nhttps://svelte.dev/e/const_tag_deprecated"
+1798757631901 WARNING "src/routes/fleet/+page.svelte" 158:4 "`{@const ...}` is deprecated in runes mode. Use declaration tags with `$derived` instead. You can auto-migrate with `npx sv migrate const`\nhttps://svelte.dev/e/const_tag_deprecated"
+1798757631901 WARNING "src/routes/fleet/+page.svelte" 159:4 "`{@const ...}` is deprecated in runes mode. Use declaration tags with `$derived` instead. You can auto-migrate with `npx sv migrate const`\nhttps://svelte.dev/e/const_tag_deprecated"
+1798757631901 WARNING "src/routes/fleet/+page.svelte" 165:7 "`{@const ...}` is deprecated in runes mode. Use declaration tags with `$derived` instead. You can auto-migrate with `npx sv migrate const`\nhttps://svelte.dev/e/const_tag_deprecated"
+1798757631901 WARNING "src/routes/fleet/+page.svelte" 194:7 "`{@const ...}` is deprecated in runes mode. Use declaration tags with `$derived` instead. You can auto-migrate with `npx sv migrate const`\nhttps://svelte.dev/e/const_tag_deprecated"
+1798757631901 WARNING "src/routes/fleet/+page.svelte" 195:27 "`class:` directives are deprecated. Use a `class` attribute with an object or array instead\nhttps://svelte.dev/e/class_directive_deprecated"
+1798757631901 WARNING "src/routes/fleet/+page.svelte" 209:11 "`{@const ...}` is deprecated in runes mode. Use declaration tags with `$derived` instead. You can auto-migrate with `npx sv migrate const`\nhttps://svelte.dev/e/const_tag_deprecated"
+1798757631901 WARNING "src/routes/fleet/+page.svelte" 210:11 "`{@const ...}` is deprecated in runes mode. Use declaration tags with `$derived` instead. You can auto-migrate with `npx sv migrate const`\nhttps://svelte.dev/e/const_tag_deprecated"
+1798757631901 WARNING "src/routes/fleet/+page.svelte" 211:11 "`{@const ...}` is deprecated in runes mode. Use declaration tags with `$derived` instead. You can auto-migrate with `npx sv migrate const`\nhttps://svelte.dev/e/const_tag_deprecated"
+1798757631901 WARNING "src/routes/fleet/requests/PickCards.svelte" 56:4 "`{@const ...}` is deprecated in runes mode. Use declaration tags with `$derived` instead. You can auto-migrate with `npx sv migrate const`\nhttps://svelte.dev/e/const_tag_deprecated"
+1798757631901 WARNING "src/routes/fleet/requests/PickCards.svelte" 57:22 "`class:` directives are deprecated. Use a `class` attribute with an object or array instead\nhttps://svelte.dev/e/class_directive_deprecated"
+1798757631901 WARNING "src/routes/fleet/requests/+page.svelte" 568:7 "`{@const ...}` is deprecated in runes mode. Use declaration tags with `$derived` instead. You can auto-migrate with `npx sv migrate const`\nhttps://svelte.dev/e/const_tag_deprecated"
+1798757631901 WARNING "src/routes/fleet/requests/+page.svelte" 569:31 "`class:` directives are deprecated. Use a `class` attribute with an object or array instead\nhttps://svelte.dev/e/class_directive_deprecated"
+1798757631901 WARNING "src/routes/fleet/requests/+page.svelte" 583:12 "`{@const ...}` is deprecated in runes mode. Use declaration tags with `$derived` instead. You can auto-migrate with `npx sv migrate const`\nhttps://svelte.dev/e/const_tag_deprecated"
+1798757631901 WARNING "src/routes/fleet/requests/+page.svelte" 584:16 "`class:` directives are deprecated. Use a `class` attribute with an object or array instead\nhttps://svelte.dev/e/class_directive_deprecated"
+1798757631901 WARNING "src/routes/fleet/requests/+page.svelte" 625:10 "`{@const ...}` is deprecated in runes mode. Use declaration tags with `$derived` instead. You can auto-migrate with `npx sv migrate const`\nhttps://svelte.dev/e/const_tag_deprecated"
+1798757631901 WARNING "src/routes/inbox/+page.svelte" 220:5 "`{@const ...}` is deprecated in runes mode. Use declaration tags with `$derived` instead. You can auto-migrate with `npx sv migrate const`\nhttps://svelte.dev/e/const_tag_deprecated"
+1798757631901 WARNING "src/routes/inbox/+page.svelte" 221:5 "`{@const ...}` is deprecated in runes mode. Use declaration tags with `$derived` instead. You can auto-migrate with `npx sv migrate const`\nhttps://svelte.dev/e/const_tag_deprecated"
+1798757631901 WARNING "src/routes/inbox/+page.svelte" 222:5 "`{@const ...}` is deprecated in runes mode. Use declaration tags with `$derived` instead. You can auto-migrate with `npx sv migrate const`\nhttps://svelte.dev/e/const_tag_deprecated"
+1798757631901 WARNING "src/routes/inbox/+page.svelte" 223:5 "`{@const ...}` is deprecated in runes mode. Use declaration tags with `$derived` instead. You can auto-migrate with `npx sv migrate const`\nhttps://svelte.dev/e/const_tag_deprecated"
+1798757631901 WARNING "src/routes/inbox/+page.svelte" 224:5 "`{@const ...}` is deprecated in runes mode. Use declaration tags with `$derived` instead. You can auto-migrate with `npx sv migrate const`\nhttps://svelte.dev/e/const_tag_deprecated"
+1798757631901 WARNING "src/routes/inbox/+page.svelte" 225:5 "`{@const ...}` is deprecated in runes mode. Use declaration tags with `$derived` instead. You can auto-migrate with `npx sv migrate const`\nhttps://svelte.dev/e/const_tag_deprecated"
+1798757631901 WARNING "src/routes/inbox/+page.svelte" 226:5 "`{@const ...}` is deprecated in runes mode. Use declaration tags with `$derived` instead. You can auto-migrate with `npx sv migrate const`\nhttps://svelte.dev/e/const_tag_deprecated"
+1798757631901 WARNING "src/routes/inbox/+page.svelte" 227:5 "`{@const ...}` is deprecated in runes mode. Use declaration tags with `$derived` instead. You can auto-migrate with `npx sv migrate const`\nhttps://svelte.dev/e/const_tag_deprecated"
+1798757631901 WARNING "src/routes/inbox/+page.svelte" 228:5 "`{@const ...}` is deprecated in runes mode. Use declaration tags with `$derived` instead. You can auto-migrate with `npx sv migrate const`\nhttps://svelte.dev/e/const_tag_deprecated"
+1798757631901 WARNING "src/routes/inbox/+page.svelte" 229:5 "`{@const ...}` is deprecated in runes mode. Use declaration tags with `$derived` instead. You can auto-migrate with `npx sv migrate const`\nhttps://svelte.dev/e/const_tag_deprecated"
+1798757631901 WARNING "src/routes/inbox/+page.svelte" 272:8 "`{@const ...}` is deprecated in runes mode. Use declaration tags with `$derived` instead. You can auto-migrate with `npx sv migrate const`\nhttps://svelte.dev/e/const_tag_deprecated"
+1798757631901 WARNING "src/routes/inbox/+page.svelte" 273:8 "`{@const ...}` is deprecated in runes mode. Use declaration tags with `$derived` instead. You can auto-migrate with `npx sv migrate const`\nhttps://svelte.dev/e/const_tag_deprecated"
+1798757631901 WARNING "src/routes/inbox/+page.svelte" 286:7 "`{@const ...}` is deprecated in runes mode. Use declaration tags with `$derived` instead. You can auto-migrate with `npx sv migrate const`\nhttps://svelte.dev/e/const_tag_deprecated"
+1798757631901 WARNING "src/routes/sales/+page.svelte" 314:11 "`{@const ...}` is deprecated in runes mode. Use declaration tags with `$derived` instead. You can auto-migrate with `npx sv migrate const`\nhttps://svelte.dev/e/const_tag_deprecated"
+1798757631901 WARNING "src/routes/settings/ThemePreview.svelte" 93:44 "`class:` directives are deprecated. Use a `class` attribute with an object or array instead\nhttps://svelte.dev/e/class_directive_deprecated"
+1798757631901 WARNING "src/routes/settings/[group]/+page.svelte" 178:23 "`class:` directives are deprecated. Use a `class` attribute with an object or array instead\nhttps://svelte.dev/e/class_directive_deprecated"
+1798757631901 WARNING "src/routes/shop/Seen.svelte" 42:20 "`class:` directives are deprecated. Use a `class` attribute with an object or array instead\nhttps://svelte.dev/e/class_directive_deprecated"
+1798757631901 WARNING "src/routes/shop/Records.svelte" 125:3 "`{@const ...}` is deprecated in runes mode. Use declaration tags with `$derived` instead. You can auto-migrate with `npx sv migrate const`\nhttps://svelte.dev/e/const_tag_deprecated"
+1798757631901 WARNING "src/routes/studio/[id]/+page.svelte" 260:6 "`{@const ...}` is deprecated in runes mode. Use declaration tags with `$derived` instead. You can auto-migrate with `npx sv migrate const`\nhttps://svelte.dev/e/const_tag_deprecated"
+1798757631901 WARNING "src/routes/wallet/+page.svelte" 80:36 "`class:` directives are deprecated. Use a `class` attribute with an object or array instead\nhttps://svelte.dev/e/class_directive_deprecated"
+1798757631902 WARNING "src/routes/dev-kit/catalog/[id]/+page.svelte" 116:5 "`{@const ...}` is deprecated in runes mode. Use declaration tags with `$derived` instead. You can auto-migrate with `npx sv migrate const`\nhttps://svelte.dev/e/const_tag_deprecated"
+1798757631902 WARNING "src/routes/dev-kit/catalog/[id]/+page.svelte" 124:5 "`{@const ...}` is deprecated in runes mode. Use declaration tags with `$derived` instead. You can auto-migrate with `npx sv migrate const`\nhttps://svelte.dev/e/const_tag_deprecated"
+1798757631902 WARNING "src/routes/dev-kit/catalog/[id]/+page.svelte" 125:5 "`{@const ...}` is deprecated in runes mode. Use declaration tags with `$derived` instead. You can auto-migrate with `npx sv migrate const`\nhttps://svelte.dev/e/const_tag_deprecated"
+1798757631902 COMPLETED 1725 FILES 0 ERRORS 142 WARNINGS 63 FILES_WITH_PROBLEMS
+
+> karb-dashboard@0.0.0 test /home/user/mbaneshi/queue-work/tree/web/dashboard
+> vitest run
+
+
+ RUN  v5.1.2 /home/user/mbaneshi/queue-work/tree/web/dashboard
+
+10:53:56 PM [vite-plugin-svelte] src/routes/e/[type]/[id]/+page.svelte:386:21 `class:` directives are deprecated. Use a `class` attribute with an object or array instead
+https://svelte.dev/e/class_directive_deprecated
+Not implemented: navigation to another Document
+Not implemented: navigation to another Document
+10:54:28 PM [vite-plugin-svelte] src/routes/fleet/+page.svelte:158:3 `{@const ...}` is deprecated in runes mode. Use declaration tags with `$derived` instead. You can auto-migrate with `npx sv migrate const`
+https://svelte.dev/e/const_tag_deprecated
+10:54:28 PM [vite-plugin-svelte] src/routes/fleet/+page.svelte:159:3 `{@const ...}` is deprecated in runes mode. Use declaration tags with `$derived` instead. You can auto-migrate with `npx sv migrate const`
+https://svelte.dev/e/const_tag_deprecated
+10:54:28 PM [vite-plugin-svelte] src/routes/fleet/+page.svelte:165:6 `{@const ...}` is deprecated in runes mode. Use declaration tags with `$derived` instead. You can auto-migrate with `npx sv migrate const`
+https://svelte.dev/e/const_tag_deprecated
+10:54:28 PM [vite-plugin-svelte] src/routes/fleet/+page.svelte:194:6 `{@const ...}` is deprecated in runes mode. Use declaration tags with `$derived` instead. You can auto-migrate with `npx sv migrate const`
+https://svelte.dev/e/const_tag_deprecated
+10:54:28 PM [vite-plugin-svelte] src/routes/fleet/+page.svelte:195:26 `class:` directives are deprecated. Use a `class` attribute with an object or array instead
+https://svelte.dev/e/class_directive_deprecated
+10:54:28 PM [vite-plugin-svelte] src/routes/fleet/+page.svelte:209:10 `{@const ...}` is deprecated in runes mode. Use declaration tags with `$derived` instead. You can auto-migrate with `npx sv migrate const`
+https://svelte.dev/e/const_tag_deprecated
+10:54:28 PM [vite-plugin-svelte] src/routes/fleet/+page.svelte:210:10 `{@const ...}` is deprecated in runes mode. Use declaration tags with `$derived` instead. You can auto-migrate with `npx sv migrate const`
+https://svelte.dev/e/const_tag_deprecated
+10:54:28 PM [vite-plugin-svelte] src/routes/fleet/+page.svelte:211:10 `{@const ...}` is deprecated in runes mode. Use declaration tags with `$derived` instead. You can auto-migrate with `npx sv migrate const`
+https://svelte.dev/e/const_tag_deprecated
+Not implemented: navigation to another Document
+ ❯ src/lib/moduleTies.test.ts (5 tests | 1 failed) 82ms
+   ❯ the shared dashboard names no module (3)
+     × writes no module id as a string outside the module's own folder 15ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  src/lib/moduleTies.test.ts > the shared dashboard names no module > writes no module id as a string outside the module's own folder
+AssertionError: expected [ './api/views.ts#views', …(4) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "./api/views.ts#views",
++   "./components/data/fixtures.ts#views",
++   "./components/patterns/Conversation.svelte#views",
++   "./components/patterns/ReportPanel.fixtures.ts#views",
++   "./view/reads.ts#views",
++ ]
+
+ ❯ src/lib/moduleTies.test.ts:71:56
+     69|
+     70|  it('writes no module id as a string outside the module\'s own folder'…
+     71|   expect(ties().filter((t) => !(t in NOT_THE_MODULE))).toEqual([]);
+       |                                                        ^
+     72|  });
+     73|
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed | 187 passed (188)
+      Tests  1 failed | 2446 passed (2447)
+   Start at  22:53:53
+   Duration  105.08s (environment 30%, tests 28%, import 24%, setup 10%, transform 8%)
+
+Environment  jsdom was created 188 times · 86.16s total, 30% of tracked time
+             create it once per worker with pool: 'vmThreads' (keeps per-file isolation) or isolate: false (shares it across files)
+             learn more: https://vitest.dev/guide/improving-performance#test-environments
+
+ ELIFECYCLE  Test failed. See above for more details.
