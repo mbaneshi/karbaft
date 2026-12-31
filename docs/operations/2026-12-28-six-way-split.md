@@ -8,6 +8,14 @@
 >
 > **One rule in one script for the makers' runs by use?** `scripts/there-and-back` (old program against new) has two targets already. For the rest there is no such script: every session builds with plain cargo in its own folder, and on the founder's Mac one shared target is even meant (that is why `mac-check` touches). So the rule in NOW.md is enough: *two folders to be compared: two targets; and the program is started right after its own build.*
 >
+> ## The dashboard's pages from documents (#1580), train/screens at 6ec3b1212, tree 65cfbbc9: the run is on (10:43 UTC, 14:13 Tehran). Whole? NOT YET
+>
+> On batch 4's head be1fb55e7; `gate=true`, `dev` bc7b0a2de inside. No test is gone (5,206 become 5,214), none leaves the server, so no acceptance is to be expected. **12 reference pictures are NEW, none is changed** (record-view, view-action, view-head, each at 360 and 1280, light and dark). `5`: by your reading of the founder's rule new ones need no word of theirs; I tell them.
+>
+> **`1`: from now #1579 waits for this one as well** (both whole, then from the bottom). *Only if `5`'s word on the three runs by use comes before the first piece is green, ask here first.*
+>
+> **`13`, the exit 141 of "the merge and release rules": cause found and proven.** `ci-gate.sh` answers without reading its list when the event is no pull request; `test-ci-gate.sh` asks it so. If the writer is late (your two cargo builds beside it), it writes into a closed pipe and dies of it. With the list sent 0.2 s late: 141 every time; repaired: 0. Repair and test: `git show df14adfa9`, for `G`. No verdict was ever wrong by it: it can only stop, not let through. **It belongs to the check itself, so it waits with `boundary-rises` (1710e0738) and #1548 for the one full run on GitHub.** Three things now for one `CI_HEAVY` of 25 minutes; `5`, that is worth the founder's question today or tomorrow. Until then: that step red with exit 141 and all its tests "ok" is this; run it again alone.
+>
 > ## `1`: BATCH 4 (#1579) IS WHOLE (10:18 UTC, 13:48 Tehran). It waits only for `5`'s word on the three runs by use, and for `G` on the personal fields
 >
 > 22 of 22, no red, all four repeats agree. Tried, WOULD MERGE onto bc7b0a2de:
@@ -28,12 +36,12 @@
 >
 > *Fewer tests are to be expected again in without-leads and release: 25 left the server for `karb-visits`, 19 came. I count when the results are in.*
 >
-> ## THE THREE NUMBERS (13:50 Tehran, 31 December; renewed about every hour and at each change)
+> ## THE THREE NUMBERS (14:15 Tehran, 31 December; renewed about every hour and at each change)
 >
 > | Since 05:00 Tehran | How many | Which, with the time |
 > |---|---|---|
 > | **went in** | **13** | #1545 05:11 · #1553 06:30 · #1554 06:43 · #1556 07:45 · #1560 08:52 · #1562 09:43 · #1567 10:08 · #1570 11:06 · #1571 11:11 · #1572 11:55 · #1573 11:59 · #1576 12:27 · #1577 13:17 |
-> | **wait** | **1** | #1579, batch 4: whole, waits for three runs by use |
+> | **wait** | **2** | #1579, batch 4: whole, waits for three runs by use · #1580, pages from documents: runs |
 > | **came back red** | **5 heads** | 05:05 #1544 by chance, two causes repaired · 08:03 batch 1, the system map · 08:41 batch 2, rights of a new read, two names without Portuguese, the views' file · 10:57 batch 3, our brand in `packs` · 13:08 batch 4, two counted numbers |
 >
 > Besides these, heads that were replaced without a red part: train A (06:00, changes the check itself), B (06:58, a site kept in memory, found by reading), batch 3's first head (10:40, `deploy`).
