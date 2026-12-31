@@ -8,7 +8,7 @@ Written 31 December 2026, 14:11 Tehran. `dev` is `bc7b0a2de`: v0.18.57 and, sinc
 
 | | In plain words | Head, tree | Read by | Second session, by use | Missing before the merge |
 |---|---|---|---|---|---|
-| #1579 `train/4` | batch 4: files and visitor numbers in libraries; crm and booking, the agent's door, the outbox pause, reads for pages, record hooks | `be1fb55e7`, `753e3982` | F, F2, G | the steward's 17 scenarios, files by worker 2; none for the visitor numbers, the MCP tables, the outbox pause and the hooks | whole run; keys and MCP by use, worker 2 runs it (the outbox pause holds; 15 on visitor numbers, files and public side: holds) |
+| #1579 `train/4` | batch 4: files and visitor numbers in libraries; crm and booking, the agent's door, the outbox pause, reads for pages, record hooks | `be1fb55e7`, `753e3982` | F, F2, G | the steward's 17 scenarios, files by worker 2; none for the visitor numbers, the MCP tables, the outbox pause and the hooks | nothing: its runs by use are in, session 5 says its whole run is green |
 | #1580 `train/screens` | four more dashboard pages from documents, every switch off | `6ec3b1212`, `65cfbbc9` | G, F2 on the filter | 15, that nothing changed | that run, whole run |
 
 Both are locked: only the repair of a red is added (the founder's rule of 31 December, 10:57). At most three heads wait.
