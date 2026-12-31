@@ -1,11 +1,5 @@
-//! Public demos: the door `GET /demo/{trade}` and the control room's check.
-//!
-//! The door sends a visitor to a demo only while the row is listed, its
-//! address is one of our own hosts (tested again here), the site is nobody's
-//! prospect and a check of that address, no older than half an hour, found
-//! it ready. A listed demo that is not ready gets a page in this site's frame
-//! that says so, with its still picture and a link to the home page, where
-//! the request form is. Everything else is 404.
+//! The control room's check of the public demos; the door `GET /demo/{trade}`
+//! is the fleet module's.
 //!
 //! The check asks each listed demo for its front page every ten minutes: a
 //! GET with a short time limit, no redirect followed, a bounded read. What
@@ -20,38 +14,25 @@
 
 use super::DemoProbe;
 use crate::app::AppState;
-use crate::public::{base_ctx, fallback, not_found, server_error};
 use crate::sample_site::{INTAKE_DISCARDED, LINE_AR, LINE_EN, LINE_FA, LINE_PT};
 use crate::supervise::supervise_on;
-use axum::{
-    Router,
-    extract::{Path, State},
-    http::{HeaderValue, Method, StatusCode, Uri, header},
-    response::{Html, IntoResponse, Response},
-    routing::get,
-};
 use chrono::{DateTime, Utc};
 use karb_core::auth::Actor;
 use karb_core::clock::to_db;
 use karb_core::ctx::Ctx;
 use karb_module_fleet::{
-    CHECK_CAUSE, CheckResult, DemoRow, Sample, Verdict, demo_code as code, demo_of, inspect,
-    listed_demos, made_for_a_prospect, own_host, provision_zone,
+    CHECK_CAUSE, CHECK_EVERY_SECS, CheckResult, DemoRow, Sample, Verdict, demo_code as code,
+    inspect, listed_demos, made_for_a_prospect, own_host, provision_zone,
 };
-use minijinja::context;
 use serde_json::json;
 use std::sync::Arc;
 use std::time::Duration;
 use tokio::time::MissedTickBehavior;
 
 const DEMO_TASK: &str = "fleet-demos";
-/// How often a listed demo is asked.
-pub const CHECK_EVERY_SECS: i64 = 600;
 /// How often the task looks for a demo that is due (a new row waits no longer).
 const TICK: Duration = Duration::from_secs(60);
 const DOWN_AFTER: u32 = 3;
-/// A passed check older than this opens no door.
-const STALE_AFTER_SECS: i64 = 3 * CHECK_EVERY_SECS;
 const SAMPLE: Sample<'static> = Sample {
     lines: &[LINE_FA, LINE_AR, LINE_EN, LINE_PT],
     intake_discarded: INTAKE_DISCARDED,
@@ -185,68 +166,4 @@ pub fn spawn_demo_checker(state: &AppState, probe: Arc<dyn DemoProbe>) {
             }
         }
     });
-}
-
-pub fn routes() -> Router<AppState> {
-    Router::new().route("/demo/{trade}", get(door))
-}
-
-fn trade_shape_ok(trade: &str) -> bool {
-    (1..=40).contains(&trade.len()) && trade.bytes().all(|b| b.is_ascii_lowercase() || b == b'-')
-}
-
-fn private(mut res: Response) -> Response {
-    let h = res.headers_mut();
-    h.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
-    h.insert("x-robots-tag", HeaderValue::from_static("noindex"));
-    res
-}
-
-async fn door(
-    State(state): State<AppState>,
-    Path(trade): Path<String>,
-    method: Method,
-    uri: Uri,
-) -> Response {
-    // Without the module the address is like any other the site does not have.
-    if !state.modules.is_enabled("fleet") {
-        return fallback(State(state), method, uri).await;
-    }
-    if !trade_shape_ok(&trade) {
-        return private(not_found(&state).await);
-    }
-    let found = async {
-        let row = {
-            let mut conn = state.read_pool.acquire().await?;
-            demo_of(&mut conn, &trade).await?
-        };
-        let Some(row) = row.filter(|r| r.data.listed) else {
-            return Ok(None);
-        };
-        let host = listable_host(&state, &row).await?.ok().map(str::to_owned);
-        anyhow::Ok(host.map(|h| (row, h)))
-    };
-    let (row, host) = match found.await {
-        Ok(Some(found)) => found,
-        Ok(None) => return private(not_found(&state).await),
-        Err(e) => return server_error(&state, "demo door", &e),
-    };
-    let now = state.clock.now();
-    let ready = row.current_check().is_some_and(|c| {
-        c.up && DateTime::parse_from_rfc3339(&c.checked_at)
-            .is_ok_and(|at| (now - at.to_utc()).num_seconds() <= STALE_AFTER_SECS)
-    });
-    if ready {
-        // Built from the validated host: nothing from the request is in it.
-        return private(match HeaderValue::try_from(format!("https://{host}/")) {
-            Ok(to) => (StatusCode::FOUND, [(header::LOCATION, to)]).into_response(),
-            Err(e) => server_error(&state, "demo redirect", &e),
-        });
-    }
-    let (site, theme) = base_ctx(&state).await;
-    let ctx = context! { site, theme, title => row.data.title, still => row.data.still };
-    private(match state.renderer.render("demo_down.html", ctx) {
-        Ok(html) => Html(html).into_response(),
-        Err(e) => server_error(&state, "demo_down.html", &e),
-    })
 }

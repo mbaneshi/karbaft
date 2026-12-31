@@ -18,17 +18,22 @@
 
 mod addresses;
 mod demo;
+mod door;
 mod front;
 mod request;
 mod room;
 mod settings;
+mod sql;
 mod store;
 mod usage;
 
 pub use demo::{
     CHECK_CAUSE, CheckResult, Demo, DemoRefused, DemoRow, LastCheck, code as demo_code, demo_of,
-    listed_demos, made_for_a_prospect, own_host, provision_zone,
+    listed_demos, own_host, provision_zone,
 };
+/// How often a listed demo is asked.
+pub const CHECK_EVERY_SECS: i64 = 600;
+
 pub use front::{MAX_LINKS, Sample, Verdict, inspect};
 pub use request::{
     Accept, CheckCertificate, NEVER_RAN_STEPS, RETRYABLE_STEPS, RequestSite, Resume, Retry,
@@ -36,6 +41,7 @@ pub use request::{
 };
 pub use room::Room;
 pub use settings::{ControlRoomSettings, OutboundHost, valid_zone};
+pub use sql::prospect::made_for_a_prospect;
 pub use store::{
     FleetStore, HostRow, KEEP_PERMISSION, REPORT_MAX, RequestRow, SqliteFleetStore, active_requests,
 };
@@ -551,6 +557,7 @@ impl Module for Fleet {
         m.setup(usage::days_table());
         m.setup(demo::SETUP);
         m.command_with(|db| demo::Record { db });
+        m.address(door::Door);
         m.command_with(|db| store::KeepReport { db });
         m.command_with(|db| RequestSite { db });
         m.command_with(|db| Accept { db });

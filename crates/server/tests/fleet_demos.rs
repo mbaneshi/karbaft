@@ -941,3 +941,35 @@ async fn a_check_and_a_new_address_leave_these_rows() {
         "fleet_demo.created fleet_demo.updated fleet_demo.updated"
     );
 }
+
+/// A question that cannot be read is no "nobody's": the listing is refused.
+#[tokio::test]
+async fn a_row_that_is_no_json_refuses_a_listing() {
+    let w = world().await;
+    let id = w.create(demo("dental", ADDRESS, false)).await.unwrap();
+    // The table's indexes read into a row and refuse such a one themselves;
+    // they go first, as on a database where one got in without them.
+    let indexes: Vec<String> = sqlx::query_scalar(
+        "SELECT name FROM sqlite_master
+          WHERE type = 'index' AND tbl_name = 'fleet_fleet_customer_site' AND sql IS NOT NULL",
+    )
+    .fetch_all(&w.state.pool)
+    .await
+    .unwrap();
+    for name in indexes {
+        sqlx::query(sqlx::AssertSqlSafe(format!("DROP INDEX {name}")))
+            .execute(&w.state.pool)
+            .await
+            .unwrap();
+    }
+    sqlx::query(
+        "INSERT INTO fleet_fleet_customer_site (id, version, data, search_key, created_at, updated_at)
+         VALUES ('broken', 1, 'not json', '', '2026-12-01', '2026-12-01')",
+    )
+    .execute(&w.state.pool)
+    .await
+    .unwrap();
+    let refused = w.set(&id, "listed", json!(true)).await;
+    assert!(refused.is_err(), "{refused:?}");
+    assert_eq!(w.row(&id).await.1["listed"], false);
+}

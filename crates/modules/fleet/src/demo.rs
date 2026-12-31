@@ -9,6 +9,7 @@
 //! refused. A result belongs to the address it was taken from, so a new
 //! address clears it.
 
+use crate::sql::prospect::made_for_a_prospect;
 use karb_core::sdk::{
     Autonomy, Caller, Command, CommandError, Ctx, Db, Entity, FieldErrors, RecordHook,
     SqliteConnection, Value, anyhow, async_trait, json, sqlx, sqlx::Row,
@@ -203,25 +204,6 @@ pub async fn provision_zone(conn: &mut SqliteConnection) -> anyhow::Result<Optio
     .fetch_optional(conn)
     .await?;
     Ok(zone.flatten())
-}
-
-/// Whether `host` is a site of the demo-request flow or a customer's: any
-/// site request of that name, or any customer site of that id or domain.
-pub async fn made_for_a_prospect(conn: &mut SqliteConnection, host: &str) -> anyhow::Result<bool> {
-    let name = host.split('.').next().unwrap_or_default();
-    let found: bool = sqlx::query_scalar(
-        "SELECT EXISTS(SELECT 1 FROM fleet_fleet_site_request
-                        WHERE json_extract(data, '$.site') = ?1)
-             OR EXISTS(SELECT 1 FROM fleet_fleet_customer_site
-                        WHERE lower(json_extract(data, '$.site_id')) = ?1
-                           OR rtrim(lower(trim(json_extract(data, '$.domain'))), './')
-                              IN (?2, 'https://' || ?2))",
-    )
-    .bind(name)
-    .bind(host)
-    .fetch_one(conn)
-    .await?;
-    Ok(found)
 }
 
 /// The rules that need the database. A listed demo needs a set zone and a
