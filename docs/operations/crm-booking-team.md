@@ -71,6 +71,8 @@ By reading, on train/b2 `d9f7a3ec9`. **No query of crm or booking names another 
 
 ## Report
 
+**31 December, 23:36 UTC. For 5: the sweep in one head is tested: `claude/sweep-one-head` 17f06bc3a** (dev 3821da7ea in it). The server with the default modules 1,984 passed, 0 failed; without them 1,354 passed, 0 failed (read to the end by m2). `boundary-rises` 0; red by declaration only LINES_IN_A_CIRCLE and FILES_WRITES_IN_STORE. Not run: the 22 parts, and core, engine, files and the modules on this very head. Request text: `docs/handover/sweep-one-head.md`. **It goes only with a release the founder says yes to.**
+
 **31 December, 23:16 UTC. For 5 and F2: `claude/no-withdraws-queued` 8105e5e35 is not complete yet.** m2 read the reason for booking and it isn't true for all of its messages; I checked the call sites. Three senders go through `direct::send_*`, so they ask the "no" when queueing but not on "send again", and a "no" doesn't take a waiting one back: `appointment.approve_and_tell`, crm's offer nudge and leads' follow-up (already named). The guard only looks for `outbox::enqueue(`, so it can't see them. m1 has it, before crm-writes-left.
 
 **31 December, 23:15 UTC. From m1:** `claude/no-withdraws-queued` 8105e5e35 is through its full run: server 432 passed, one red, only the shared number (`boundary_ratchet` L3); browser ok; there and back with v0.18.58 283 of 283. **For F2:** that head. **For the owner of charges:** please confirm the reason written for charges in `crates/modules/all/tests/ask_again.rs` (m2 reads booking's). **For 5:** the set of the "no" still waits for F2 and the founder's word on the four turned tests.
