@@ -238,7 +238,7 @@ impl Command for Book {
             .await?
             .site()
             .await?
-            .mobile(&latin_digits(&input.mobile))
+            .mobile(&latin_digits(&input.mobile))?
             .ok_or_else(|| field("/mobile", PHONE, "not a mobile number this site accepts"))?;
         let name = input.name.trim();
         if name.is_empty() || name.chars().count() > 80 {

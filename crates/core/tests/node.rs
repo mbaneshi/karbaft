@@ -8,7 +8,7 @@ use karb_core::site::node::{
 };
 use karb_core::site::translatable::page_fields;
 use karb_core::site::{Band, Block, Page, PageDoc, Section, Spacing, Surface};
-use karb_core::theme::scale::{Screen, SpaceStep, WidthStep};
+use karb_theme::scale::{Screen, SpaceStep, WidthStep};
 use serde_json::{Value, json};
 use std::path::Path;
 
