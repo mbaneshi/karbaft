@@ -62,6 +62,29 @@ for (const [lang, [sentence, button]] of Object.entries(SAID).filter(([l]) => l 
 	});
 }
 
+// A file that never answers rejects nothing: after twenty seconds the same window stands, and it goes
+// by itself if the file arrives after all.
+for (const [what, files] of LOSSES) {
+	test(`${what} never answers`, async ({ page, external: _ }) => {
+		let arrive = () => {};
+		const held = new Promise<void>((done) => (arrive = done));
+		await page.route(files, async (route) => {
+			await held;
+			await route.continue();
+		});
+		await page.clock.install();
+		await page.goto('/admin/guide', { waitUntil: 'commit' });
+		await page.locator('template#karb-lost-panel').waitFor({ state: 'attached' });
+		await page.clock.fastForward(19_000);
+		await expect(page.getByText(SAID.fa[0])).toHaveCount(0);
+		await page.clock.fastForward(2_000);
+		await expect(page.getByText(SAID.fa[0])).toBeVisible();
+		arrive();
+		await expect(page.getByText(SAID.fa[0])).toHaveCount(0);
+		await expect(page.locator('h1')).toBeVisible();
+	});
+}
+
 test('an address the dashboard does not have says that, not that a part was lost', async ({ page, external: _ }) => {
 	await page.goto('/admin/no-such-page');
 	await expect(page.getByText('چنین صفحه‌ای در پیشخوان نیست.')).toBeVisible();
