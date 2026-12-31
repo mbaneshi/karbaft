@@ -162,7 +162,7 @@ pub(crate) trait Answers: Send + Sync {
 }
 
 /// What is a module's own: its record types and the names of its side tables.
-pub(crate) type Own = (Vec<Arc<EntityDef>>, Vec<&'static str>, Vec<&'static str>);
+pub(crate) type Own = (Vec<Arc<EntityDef>>, Vec<SideTable>);
 
 /// Whose read it is: what is the module's own, and whom it asks as which module
 /// (`None`: nobody, it is begun from a pool or is itself answering).
@@ -338,14 +338,12 @@ impl Tx {
         key: &str,
         values: &[(&str, Value)],
     ) -> Result<bool, CommandError> {
-        let one = t.keyed(key)?;
+        let one = t.keyed(&self.db.inner.own.1, key)?;
         Ok(self.set_rows(t, &one, values).await? == 1)
     }
 
-    /// Whether the table needs no event is what the module declared at start,
-    /// not what the value given here says.
     fn count(&mut self, t: &SideTable, rows: u64) {
-        if self.db.inner.own.2.contains(&t.name()) {
+        if t.quiet(&self.db.inner.own.1) {
             self.unlogged += i64::try_from(rows).unwrap_or_default();
         }
     }

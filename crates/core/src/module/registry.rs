@@ -507,12 +507,7 @@ impl ModuleRegistry {
         };
         let brought = collected.iter_mut().map(|c| {
             let b = &mut c.builder;
-            let quiet = crate::side_table::unlogged(&b.setup);
-            let own = (
-                take(&mut b.entities),
-                crate::side_table::names(&b.setup),
-                quiet,
-            );
+            let own = (take(&mut b.entities), crate::side_table::tables(&b.setup));
             (&c.manifest, take(&mut b.named_reads), own)
         });
         let reads = crate::named_read::Reads::new(brought, answers)?;

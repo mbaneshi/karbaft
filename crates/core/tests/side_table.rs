@@ -548,3 +548,59 @@ async fn a_record_without_the_field_or_with_null_is_empty() {
         .unwrap();
     assert_eq!(one.len(), 1);
 }
+
+#[tokio::test]
+async fn a_side_call_is_checked_against_the_starts_declaration() {
+    let (_dir, pool, db, _owner) = build(mark()).await.unwrap();
+    // The same name, other columns and kinds: only the name counts.
+    let other = SideTable::new("rec_mark")
+        .key("thing", Column::Id)
+        .required(
+            "at",
+            Column::Machine {
+                max: 200,
+                made_by: "a test",
+            },
+        )
+        .optional(
+            "by",
+            Column::Machine {
+                max: 200,
+                made_by: "a test",
+            },
+        )
+        .goes_with("thing");
+    let mut tx = db.write("rec.other").await.unwrap();
+    let words = json!("not a moment, not an id");
+    assert!(
+        tx.add_row(&other, "x", &[("at", words.clone())])
+            .await
+            .is_err()
+    );
+    let good = [("at", json!(AT))];
+    assert!(tx.add_row(&other, "x", &good).await.unwrap());
+    assert!(tx.set_row(&other, "x", &[("by", words)]).await.is_err());
+    drop(tx);
+    let rows: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM rec_mark")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(rows, 0);
+}
+
+#[tokio::test]
+async fn a_trigger_that_writes_elsewhere_asks_for_an_event() {
+    let (_dir, pool, db, _owner) = build(quiet()).await.unwrap();
+    for sql in [
+        "CREATE TABLE rec_loose (n INTEGER)",
+        "CREATE TRIGGER rec_mark_loose AFTER INSERT ON rec_mark \
+         BEGIN INSERT INTO rec_loose (n) VALUES (1); END",
+    ] {
+        sqlx::query(sql).execute(&pool).await.unwrap();
+    }
+    let mut tx = db.write("rec.claim").await.unwrap();
+    let good = [("at", json!(AT))];
+    assert!(tx.add_row(&quiet(), "x", &good).await.unwrap());
+    let refused = tx.commit().await.unwrap_err();
+    assert!(format!("{refused:?}").contains("logged no event"));
+}
