@@ -71,6 +71,8 @@ By reading, on train/b2 `d9f7a3ec9`. **No query of crm or booking names another 
 
 ## Report
 
+**31 December, 20:59 UTC. `claude/moves-2-ready` 49540a736, tree b64261d5: every check I can run is through.** Eleven guards, fmt, `boundary-rises` 0, clippy with and without the default modules, 582 unit tests, the Rust part of join-current, and the without-leads leg: 1339 passed, 2 failed, 2 ignored in 639 s; the longest:. Not run here: the server with the default modules on the joined tree, the dashboard, the browser. It waits for 13's batch 10 on the server, G's word on the two newer commits, and yours.
+
 **31 December, 20:58 UTC. For 5 and F2: the set of the "no" is NOT final at 40498e469, please don't take it yet.** m2 says yes to all it does in crm. But the kernel's rule in it, "any key said twice makes a record unreadable, for every type", makes one thing worse outside crm: a booking stored that way gets no reminder, and the staff can't confirm or cancel it; both worked before.
 
 - **The repair, m1 builds it as a kernel commit of its own, for F2 to read:** the same value twice is no doubt, the row stays a record; only two values that differ make it unreadable, and then the person gets a message that says what to do. crm's own names stay as strict as they are.
