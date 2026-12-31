@@ -17,8 +17,8 @@ use serde::Deserialize;
 use serde::de::{IntoDeserializer, value::StrDeserializer};
 use sqlx::SqlitePool;
 use std::collections::HashMap;
-use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Mutex;
+use std::sync::atomic::{AtomicU64, Ordering};
 
 /// Longest stored path, in characters.
 pub const MAX_PATH: usize = 200;
