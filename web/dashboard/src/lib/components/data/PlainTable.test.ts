@@ -35,7 +35,9 @@ describe('report panel: rows with an order of their own', () => {
 		expect(screen.queryByText('خالی')).toBeNull();
 		first.unmount();
 		render(ReportPanel, { title: 'x', data: table([]), emptyTitle: 'خالی' });
-		expect(screen.getByText('خالی')).toBeInTheDocument();
+		// One line where a few rows would stand, not the box of an empty report.
+		expect(screen.getByText('خالی').tagName).toBe('P');
+		expect(screen.queryByRole('table')).toBeNull();
 	});
 
 	it('too many rows is an error where it is built, not a cut', () => {

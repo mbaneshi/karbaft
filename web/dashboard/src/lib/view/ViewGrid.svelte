@@ -24,7 +24,7 @@
 </script>
 
 {#snippet grid()}
-	<div class="view-grid gap-{gap} min-{min}">
+	<div class="view-grid gap-{gap} min-{min}" data-cards>
 		{@render children?.()}
 	</div>
 {/snippet}

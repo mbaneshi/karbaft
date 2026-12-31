@@ -152,7 +152,7 @@
 	<Skeleton lines={6} />
 {:else}
 	{#if status.mode === 'free'}<p class="notice" role="status">{USAGE.freeMode}</p>{/if}
-	<div class="stats">
+	<div class="stats" data-cards>
 		<div data-testid="balance"><StatCard label={USAGE.balance} value={status.balance_rial} format="rial" compare={false} /></div>
 		<StatCard label={USAGE.held} value={status.held_rial} format="rial" compare={false} />
 		<StatCard label={USAGE.available} value={status.available_rial} format="rial" compare={false} />

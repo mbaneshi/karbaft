@@ -66,6 +66,10 @@
 		<Skeleton lines={4} />
 	{:else if status === 'error'}
 		<ErrorPanel message={error} {onretry} />
+	{:else if data?.shape === 'table' && empty}
+		<!-- A few rows' place: one line, not a box. -->
+		<p class="note">{emptyTitle}</p>
+		{#if emptyText}<p class="note">{emptyText}</p>{/if}
 	{:else if !data || empty}
 		<EmptyState title={emptyTitle} text={emptyText} icon={emptyIcon} />
 	{:else if data.shape === 'scalar'}

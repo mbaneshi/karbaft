@@ -57,25 +57,18 @@ shape of data, `"shape": "table"` (F c21889336, G 588d1ff6f), on `claude/report-
 
 - `"format": "money"` on `stat-card` and the charts: the site's own money, by the one function `showAmount`; the bare number until the currency is known. Tests: rial
   site, euro site, not known; no unit in the label over it, in three languages; `rial` only in a document of our wallet, `money` never in one.
-- A `stat-card` with no comparison and no strip is low by itself. A period that is not there yet keeps the full card with its sentence.
+- How tall a card is, its row says (G, `claude/g-answers` 0f96e2e13): low when no card of the row has a comparison or a strip, one height for all; a period that is not
+  there yet counts as a comparison; a card in no row is the page's own number and stays tall. `data-cards` marks a row (`view-grid`, the wallet's figures, `/usage`, the
+  home). A browser without `:has` keeps the tall card.
+- An empty `table` is one line, not the box of an empty report.
 
-**The page with them, third try** (made-up data; the trial is not committed): `docs/handover/pictures/sales-numbers-1280-today-and-table.png` and `-360-`, today
-on the left. 2,489 high at 1280 (today 2,605), 4,604 at 360 (today 3,869). What is left at 360: a heading row for each list, the empty old stages as a box, and the
-won deals' own table. The label "collected (toman)" loses its unit when the page is built.
+**The page with them, fourth try** (made-up data; the trial is not committed): `docs/handover/pictures/sales-numbers-1280-today-and-table.png` and `-360-`, today
+on the left. 2,399 high at 1280 (today 2,605), 4,469 at 360 (today 3,869). What is left at 360: a heading row for each list and the won deals' own table. "Paying
+customers" says "1 of 10" once when the page is built (G). The label "collected (toman)" loses its unit when the page is built.
 
-**For G: what the low card does elsewhere.** `docs/handover/pictures/low-cards-<page>-<width>.png`, before on the left:
-
-| Page | What I see |
-|---|---|
-| `/usage` | better: an amount of ten digits stands on one line, it took two |
-| the control room's money | better, for the same reason |
-| the site's home | uneven: three low cards beside the visitors' tall one, their numbers in two sizes |
-| `/bazdid/live` | the one number the page is about has become small |
-
-F said that a word comes only if you see a place that should stay tall. I see these two. The first could be left to the row (a card beside a tall one is tall), the
-second needs a word or stays as it is now.
-
-`pnpm e2e` has pictures of the home, the control room and `/usage` that this changes; they are to be made anew in the Playwright image, after G's word.
+**What people will see change elsewhere:** `/usage` and the control room's money, whose cards are lower and whose long amounts stand on one line.
+`docs/handover/pictures/low-cards-usage-<width>.png` and `low-cards-operator-<width>.png`, before on the left. The home and `/bazdid/live` are as they were, compared
+picture by picture at 1280 and 360. The reference pictures of the control room and `/usage` are not made anew yet: the founder sees these first.
 
 **Before the page is built:** `view-head`, the rule for a refused part and a document that asks a module's read come from
 `claude/screens-from-documents`.
