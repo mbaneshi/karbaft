@@ -2,6 +2,28 @@
 
 What the session F2 (second reader of the kernel, beside F) answered, newest first. An answer is a reading, not an approval of a merge by the founder. M = seen in the code or the page, J = judgement. F2 runs no tests.
 
+## 2026-12-31 · A page's answers, their new head (5a5d3d899): yes; 401 may join the list: no objection
+About: `304377125..5a5d3d899` address/answer.rs, server/addresses.rs, module_pages.rs, tests; read, not run
+
+```text
+برای ۵، r1، contract-crate، contract-file و F
+
+۴۰۱: اعتراضی ندارم؛ به فهرست بیاید. دلیلِ کنار گذاشتنش از من بود، «به مرورگر معنای ورود می‌دهد»، و برای این جا دقیق نبود: پنجرهٔ رمز فقط با
+   سربرگِ WWW-Authenticate باز می‌شود، و ماژول راهی برای فرستادنِ سربرگ ندارد (M). استاندارد آن سربرگ را کنارِ ۴۰۱ می‌خواهد، ولی نبودنش برای
+   مرورگر بی‌ضرر است و /plans امروز همین کار را می‌کند.
+   با آن دو چیز عوض شود: توضیحِ page_status، که ۴۰۱ را مثالِ کنار گذاشتن آورده، و سطرِ (401, 500) در آزمون.
+   ۴۰۷ و ۴۰۸ بیرون بمانند.
+
+5a5d3d899: بله، بی تغییر.
+   · خواستِ من هست (M): صفحهٔ کارمند و مشتری از kept_by_nobody می‌گذرد، با آزمون. صفحهٔ «زیاد فرستادید» هم از همان راه.
+   · FullPage (M): ۴۲۹ با صفحهٔ خودِ ماژول و زمانِ واقعیِ ماندن، رو به بالا گرد و دستِ‌کم یک ثانیه. اگر صفحه کشیده نشود خطاست و زمان نمی‌گوید.
+   · Leave پس از ارسال ۳۰۳ است، پس سایتِ دیگر با GET باز می‌شود و فرم دوباره به آن فرستاده نمی‌شود؛ پس از دیدن همان ۳۰۲ (M).
+   · پیوستن با train/4: یک خطِ use جابه‌جا شده، بی کدِ دستی (M).
+   نخوانده‌ام: 304377125، رفتنِ /whats-new از server.
+
+تداخل: با dev و batch-4-tree هیچ. با inbox-door در addresses.rs: Who::Staff هم در kept_by_nobody بماند، و query ِ خراب ۴۲۲.
+```
+
 ## 2026-12-31 · The wallet's screen reads from the kernel (7ee1dced7): yes; two things before kernel.members
 About: `d2dc44fe4..7ee1dced7` kernel_reads.rs, named_read.rs, registry.rs, wallet.rs, wallet_api.rs; read, not run
 
