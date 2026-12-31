@@ -35,8 +35,8 @@ const MODULE_RAW_QUERIES: usize = 352;
 /// The same calls in `crates/engine`. It is the one exception to "no SQL
 /// outside the kernel", and only in its folder `src/store/`: what stands
 /// there, and what still stands beside it.
-const ENGINE_QUERIES_IN_STORE: usize = 10;
-const ENGINE_QUERIES_BESIDE_STORE: usize = 73;
+const ENGINE_QUERIES_IN_STORE: usize = 11;
+const ENGINE_QUERIES_BESIDE_STORE: usize = 72;
 /// Places in the modules' source, tests apart, that take the connection
 /// (`.conn()`). Each hands the database itself to a module or to a kernel
 /// function that wants it, so none of them could stand on another store.
