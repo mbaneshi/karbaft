@@ -87,6 +87,7 @@ fn fits(prop: &str, field: &str) -> Offer {
     Offer {
         facts: [(prop.to_owned(), vec![field.to_owned()])].into(),
         read: None,
+        ..Offer::default()
     }
 }
 

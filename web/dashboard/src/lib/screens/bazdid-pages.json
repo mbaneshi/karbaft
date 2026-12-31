@@ -1,0 +1,36 @@
+{
+	"shape": 1,
+	"screen": "bazdid-pages",
+	"arguments": {
+		"caption": {
+			"node": "pages",
+			"prop": "caption",
+			"example": "از ۱ آذر تا ۷ آذر"
+		},
+		"note": {
+			"node": "pages",
+			"prop": "note",
+			"example": "۳ ردیف دیگر نشان داده نشده است."
+		}
+	},
+	"root": {
+		"id": "",
+		"type": "view",
+		"props": {},
+		"children": [
+			{
+				"id": "pages",
+				"type": "report-panel",
+				"props": {
+					"title": "text:topPages",
+					"data": "{{item.rows}}",
+					"emptyTitle": "text:emptyTitle",
+					"emptyText": "text:emptyWhy"
+				},
+				"bind": {
+					"from": "bazdid.pages"
+				}
+			}
+		]
+	}
+}
