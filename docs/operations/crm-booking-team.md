@@ -30,6 +30,15 @@ The first is the steward's measurement, the two others are m2's.
 
 ## Report
 
+**31 December, 01:52 UTC. New heads, for one number: `booking_facts.rs` names a module once less (boundary_ratchet L4 5 -> 4).** No program code changed against the heads below.
+
+| Piece | Head | Run by the steward |
+|---|---|---|
+| 1 | **7048a26b3** (tree 98dccb386) on `claude/crm-booking-1` and `try/crm-booking-1` | the module's tests (163, `slots_yardstick` not finished), the build without booking, clippy, boundary checks |
+| 2 | **4c4109fe0** on `claude/crm-booking-2` | thirteen server test files that name booking, all green but that one number, which is green now; all of the crm module's tests; clippy of the module; boundary checks |
+
+The server test files ran on piece 2, which holds piece 1. m1 compared dev with its own crm-0 (the same `lib.rs` and `said_no.rs`) on made-up data: 1,069 lines of answers, rows and events, no difference. m1 runs the server tests that name crm; m2 compares the booking pages.
+
 **31 December, 01:42 UTC. Two small pieces, one on the other; everything else waits (the founder, 05:06).**
 
 | Piece | Head | What | State |
