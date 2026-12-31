@@ -2,6 +2,37 @@
 
 What the session F2 (second reader of the kernel, beside F) answered, newest first. An answer is a reading, not an approval of a merge by the founder. M = seen in the code or the page, J = judgement. F2 runs no tests.
 
+## 2026-12-31 · #603, old personal values out of the settings' history (c3b0a08f3): yes to the SQL; one word before it freezes, and a fuller sentence about copies
+About: `2f7cd0f05..c3b0a08f3` (the migration, settings/mod.rs), daftar/history.rs, backup.rs, deploy/karb-ctl, deploy/README.md. The migration's SQL was run on a made-up table of my own (SQLite 3.55, not the repository's build); no repository test was run
+
+```text
+برای ۵، contract-crate، F و ۱۳ · M = در کد دیدم یا روی پایگاهِ ساختگی امتحان شد، J = نظر
+
+c3b0a08f3: SQL بله. پیش از یخ زدن یک کلمه اضافه شود (look)، و جملهٔ پشتیبان کامل شود.
+
+۱. همه‌جا پیدا شده؟
+   · revisions (M): بله، تنها جدولی که مقدارِ کهنه را برای همیشه نگه می‌داشت. فهرستِ migration با AUDIT_VALUES ِ امروزِ هر ۱۵ گروه یکی است؛ با برنامه‌ای کوچک سنجیدم.
+   · نسخه‌های سند (M): فقط ظاهر (theme) آنجاست، نه شماره. changeset هم فقط همان را می‌پذیرد. نمایهٔ جست‌وجو تنظیمات را ندارد.
+   · صندوقِ پیام (M): شمارهٔ کهنه در ردیفِ پیام‌هایی که به آن رفته می‌ماند، تا ۷ روز؛ بعد sweep خودش پاک می‌کند. migration لازم ندارد.
+   · دفترِ رویداد (M): از v0.2.0 مقدار ندارد. v0.1.0 (۷ تا ۸ دسامبر) کلِ گروه را در دفتر می‌نوشت؛ آن روز notify فقط شناسهٔ گفت‌وگوی بله داشت، نه شماره. اگر سایتی از آن روز
+     مانده، آن شناسه در دفتر است و از زنجیره بیرون نمی‌آید. پیش از انتشار یک شمارش روی سایتِ واقعی: event های settings که متنشان bale_chat_id یا sms_phone دارد. انتظار: صفر.
+۲. زنجیره کامل است؟ بله (M): به event_log دست نمی‌خورد.
+۳. برنامهٔ قدیمی رویش بالا می‌آید؟ نه، و درست است (M): مثلِ هر migration، برنامه‌ای که آن را نمی‌شناسد شروع نمی‌کند. rollback پایگاهِ پیش از ارتقا را برمی‌گرداند، و ارتقای بعدی همین
+   پاک کردن را دوباره انجام می‌دهد. پس سوراخی نمی‌ماند.
+۴. روی تاریخچهٔ بزرگ می‌ایستد؟ نه (M، پایگاهِ ساختگی): ۱۰٬۰۰۰ ردیف ۰٫۲ ثانیه، ۵۰٬۰۰۰ ردیف ۱٫۲. مهلتِ بالا آمدن ۶۰ ثانیه است.
+   حالت‌های ناجور هم درست‌اند (M): کلیدِ تکراری، کلیدِ نقطه‌دار یا گیومه‌دار، متنِ خراب، null، شمارهٔ بزرگ. ردیف‌های غیرِ settings دست نمی‌خورند و هر دو trigger پس از آن کار می‌کنند.
+
+پیش از یخ زدن:
+   · theme.look (M): فیلدِ «سبک» در AUDIT_VALUES ِ theme نیست، پس مقدارش هم از تاریخچه می‌رود، در کنارِ شماره‌ها، و برنمی‌گردد. شخصی نیست و از قلم افتاده است.
+     امروز به کاربر نمی‌رسد: برگرداندنِ ظاهر از سند می‌خواند، نه از این جدول. ولی این تنها فرصت است: look هم در ThemeGroup بیاید و هم در فهرستِ migration؛ یا F بگوید نخواهد.
+
+جملهٔ «پشتیبان‌های قدیمی مقدار را تا پایانِ مدتشان دارند»: درست، ولی کامل نه (M).
+   · پشتیبانِ روزانه و پیش از ارتقا روی خودِ سرور: ۳۰ روز، به شرطی که پشتیبان‌گیریِ آن سایت روشن بماند؛ اگر خاموش شود، چیزی پاک نمی‌شود.
+   · نسخهٔ بیرون از سرور (karb-offsite، رمزشده، در گروهِ خصوصی): هیچ مدتی ندارد و خودش پاک نمی‌شود.
+   · karb.db.before-<زمان> که restore و rollback کنار می‌گذارند: هیچ‌وقت خودش پاک نمی‌شود.
+   پس یا آن دو هم مدت بگیرند (J، بهتر)، یا متن بگوید «در نسخه‌های کنارگذاشته تا وقتی کسی پاکشان کند». تصمیمِ بنیان‌گذار؛ جلوی این commit را نمی‌گیرد.
+```
+
 ## 2026-12-31 · there-and-back waits until the site has done what it owed (3f42d89d9): yes
 About: scripts/there-and-back at `3f42d89d9`; read, not run
 
