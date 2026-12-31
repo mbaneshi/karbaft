@@ -38,6 +38,8 @@ export interface ReadState {
 
 /** What list-detail, data-table and entity-form take from a records read. */
 export interface RecordsSource {
+	/** Its load takes what a person types: in the titles only, or in all text. */
+	searches?: 'names' | 'all';
 	entity: EntityDescription;
 	load: ListLoader;
 	pageSize?: number;

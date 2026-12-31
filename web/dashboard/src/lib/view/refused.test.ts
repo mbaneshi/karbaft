@@ -6,10 +6,12 @@ import type { ViewNode } from '$lib/api/views';
 vi.mock('$app/navigation', () => ({ goto: vi.fn() }));
 vi.mock('$lib/api/auth', () => ({ me: vi.fn() }));
 vi.mock('$lib/api/modules', async (orig) => ({ ...(await orig<object>()), modules: vi.fn() }));
+vi.mock('$lib/api/daftar', async (orig) => ({ ...(await orig<object>()), catalogue: vi.fn(), browse: vi.fn() }));
 vi.mock('$lib/api/entities', async (orig) => ({ ...(await orig<object>()), listEntities: vi.fn() }));
 
 import { Problem } from '$lib/api';
 import * as auth from '$lib/api/auth';
+import * as daftar from '$lib/api/daftar';
 import * as entities from '$lib/api/entities';
 import * as mods from '$lib/api/modules';
 import { KIT } from '$lib/messages/kit';
@@ -85,5 +87,32 @@ describe('a refused part', () => {
 		await vi.waitFor(() => expect(screen.getAllByRole('button', { name: KIT.retry })).toHaveLength(2));
 		expect(line()).toBeNull();
 		expect(screen.queryByText(KIT.noAccess)).toBeNull();
+	});
+
+	it('neither: the tabs to the neighbouring screens stay', async () => {
+		vi.mocked(entities.listEntities).mockRejectedValue(new Problem({ status: 403, code: 'auth.forbidden', title: '', detail: '' }));
+		const tabs: ViewNode = { id: 'tabs', type: 'view-tabs', props: { label: 'بخش‌ها', current: '/a', links: [{ to: '/a', label: 'یکم' }, { to: '/b', label: 'دوم' }] } };
+		render(ViewTree, { props: { root: { ...root, children: [root.children![0], tabs, table('apples')] }, reads: apiReads() } });
+		await screen.findByText(KIT.noAccess);
+		expect(screen.getByRole('link', { name: 'دوم' })).toBeTruthy();
+		expect(screen.getByRole('heading', { level: 1 })).toBeTruthy();
+	});
+
+	it('a 403 with another code is not «no right»: the part is off for this site', async () => {
+		vi.mocked(entities.listEntities).mockRejectedValue(new Problem({ status: 403, code: 'data.forbidden', title: '', detail: '' }));
+		render(ViewTree, { props: { root, reads: apiReads() } });
+		await vi.waitFor(() => expect(entities.listEntities).toHaveBeenCalled());
+		await new Promise((r) => setTimeout(r, 20));
+		expect(screen.queryByText(KIT.noAccess)).toBeNull();
+		expect(line()).toBeNull();
+	});
+
+	it('a data table this person may not read: the list of tables lacks it, its own address says «no right»', async () => {
+		vi.mocked(daftar.catalogue).mockResolvedValue({ tables: [] } as never);
+		vi.mocked(daftar.browse).mockRejectedValue(new Problem({ status: 403, code: 'auth.forbidden', title: '', detail: '' }));
+		const one: ViewNode = { id: 't', type: 'data-table', props: { label: 'x' }, bind: { from: 'daftar.browse', where: { table: 'leads' } } };
+		render(ViewTree, { props: { root: { id: '', type: 'view', children: [one] }, reads: apiReads() } });
+		await screen.findByText(KIT.noAccess);
+		expect(daftar.browse).toHaveBeenCalledWith('leads', { limit: 1 });
 	});
 });

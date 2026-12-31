@@ -53,6 +53,9 @@ export const KIT = bilingual({
 	screenReload: 'بارگذاریِ دوباره',
 	unknownColumns: (names: string) => `این فهرست ستونی خواسته که این نوع ندارد: ${names}`,
 	/** Some parts of a page were refused (403); no part is named. */
+	searchNames: 'فقط در نام‌ها می‌گردد.',
+	searchAll: 'در همهٔ متن‌ها می‌گردد.',
+	searchAndQ: 'این فهرست هم جست‌وجوی ثابت دارد و هم خانهٔ جست‌وجو.',
 	partsHidden: 'بعضی بخش‌ها با دسترسیِ شما نشان داده نمی‌شود.',
 	noAccess: 'دسترسی ندارید',
 	noAccessText: 'این صفحه فقط برای کسی است که اجازه‌اش را دارد.',

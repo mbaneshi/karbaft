@@ -1,4 +1,5 @@
 <script lang="ts">
+	import SearchBox from '$lib/components/data/SearchBox.svelte';
 	import { rowTitle } from '$lib/entityTitle';
 	import { goto } from '$app/navigation';
 	import { base } from '$app/paths';
@@ -8,7 +9,7 @@
 	import { modules } from '$lib/api/modules';
 	import { readOnly, usable } from '$lib/moduleState';
 	import { NETWORK_ERROR, Problem } from '$lib/api';
-	import { Button, EmptyState, ErrorPanel, Link, PageHeader, Skeleton, TextField } from '$lib/components';
+	import { Button, EmptyState, ErrorPanel, Link, PageHeader, Skeleton } from '$lib/components';
 	import { DataTable, type TableColumn, type TableQuery } from '$lib/components/data';
 	import RowPanel from './RowPanel.svelte';
 	import NewFromTemplate from '$lib/widgets/NewFromTemplate.svelte';
@@ -156,15 +157,6 @@
 		return found;
 	}
 
-	function onsearch() {
-		clearTimeout(timer);
-		timer = setTimeout(() => (q = typed.trim()), 300);
-	}
-	function applyNow(e: SubmitEvent) {
-		e.preventDefault();
-		clearTimeout(timer);
-		q = typed.trim();
-	}
 	function clearSearch() {
 		clearTimeout(timer);
 		typed = q = '';
@@ -236,9 +228,7 @@
 		</p>
 	{/if}
 
-	<form class="search" role="search" aria-label={ENTITIES.searchIn(info.label_plural)} onsubmit={applyNow}>
-		<TextField id="entity-search" type="search" label={ENTITIES.search} hint={ENTITIES.searchHint} bind:value={typed} oninput={onsearch} />
-	</form>
+	<SearchBox id="entity-search" label={ENTITIES.searchIn(info.label_plural)} text={ENTITIES.search} hint={ENTITIES.searchHint} bind:typed bind:q />
 
 	{#snippet empty()}
 		{#if q}
@@ -286,9 +276,6 @@
 {/if}
 
 <style>
-	.search {
-		max-inline-size: 24rem;
-	}
 	.table :global(td[data-r]) {
 		cursor: pointer;
 	}

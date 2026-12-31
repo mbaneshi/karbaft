@@ -47,6 +47,9 @@ export const KIT = {
 	screenReload: 'Carregar de novo',
 	unknownColumns: (names: string) => `Esta lista pede uma coluna que este tipo de registo não tem: ${names}`,
 	/** Some parts of a page were refused (403); no part is named. */
+	searchNames: 'Pesquisa só nos nomes.',
+	searchAll: 'Pesquisa em todo o texto.',
+	searchAndQ: 'Esta lista tem uma pesquisa fixa e um campo de pesquisa.',
 	partsHidden: 'Algumas partes não são mostradas com o seu acesso.',
 	noAccess: 'Sem acesso',
 	noAccessText: 'Esta página é só para pessoas com permissão.',

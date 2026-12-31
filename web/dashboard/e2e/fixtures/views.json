@@ -601,6 +601,12 @@
             "type": "integer",
             "x-label": "ردیف در هر صفحه"
           },
+          "search": {
+            "default": false,
+            "type": "boolean",
+            "x-description": "For a screen document: a search field over the table, sent as the read's q. entities.list searches the record's title only, daftar.browse all visible text. Not together with bind.where.q, and not on a read without q.",
+            "x-label": "خانهٔ جست‌وجو"
+          },
           "selectable": {
             "default": false,
             "type": "boolean",
@@ -625,7 +631,8 @@
           "emptyTitle",
           "emptyText",
           "emptyIcon",
-          "offText"
+          "offText",
+          "search"
         ]
       },
       "slots": [],

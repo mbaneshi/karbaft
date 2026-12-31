@@ -7,7 +7,7 @@ export const ENTITIES = {
 	discard: 'Fechar sem guardar',
 	search: 'Pesquisar',
 	searchIn: (plural: string) => `Pesquisar ${plural}`,
-	searchHint: 'Pesquisa em todo o texto. Prima «/» para pesquisar e «N» para um novo item.',
+	searchHint: 'Pesquisa só nos nomes. Prima «/» para pesquisar e «N» para um novo item.',
 	create: (label: string) => `Novo: ${label}`,
 	newTitle: (label: string) => `Novo: ${label}`,
 	intro: (plural: string) => `Todos os itens de ${plural} deste site.`,

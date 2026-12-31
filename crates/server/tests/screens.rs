@@ -426,3 +426,39 @@ fn the_columns_a_document_names_are_fields_of_its_record_type() {
     }
     assert_eq!(checked, 13);
 }
+
+/// A table's search field is the read's own `q`: only on a read that has one,
+/// and never beside a search the document fixed.
+#[test]
+fn a_table_s_search_field_is_the_read_s_own_q() {
+    setup();
+    fn walk(node: &Value, out: &mut Vec<Value>) {
+        if node["type"] == "data-table" && node["props"]["search"] == true {
+            out.push(node.clone());
+        }
+        for c in node["children"].as_array().into_iter().flatten() {
+            walk(c, out);
+        }
+    }
+    for (stem, lang, doc) in documents() {
+        let mut found = vec![];
+        walk(&doc["root"], &mut found);
+        for node in found {
+            let from = node["bind"]["from"].as_str().unwrap_or_default();
+            assert!(
+                ["entities.list", "daftar.browse"].contains(&from),
+                "{}: {from} has no q",
+                name(&stem, &lang)
+            );
+            assert!(
+                node["bind"]["where"]["q"].is_null(),
+                "{}",
+                name(&stem, &lang)
+            );
+        }
+    }
+    for from in ["entities.list", "daftar.browse"] {
+        let read = view::read(from).unwrap_or_else(|| panic!("no read {from}"));
+        assert!(read.filters.contains(&"q"), "{from}");
+    }
+}

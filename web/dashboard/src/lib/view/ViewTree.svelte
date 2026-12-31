@@ -18,7 +18,7 @@
 	const rest = $derived((root.children ?? []).filter((c) => c !== head));
 </script>
 
-{#if head}<ViewNode node={head} {reads} />{/if}{#if screen.denied}<EmptyState title={KIT.noAccess} text={KIT.noAccessText} icon="user" />{:else}{#if screen.refused.size}<p class="hidden-parts" role="status">{KIT.partsHidden}</p>{/if}{#each rest as c (c.id)}<ViewNode node={c} {reads} />{/each}{/if}
+{#if head}<ViewNode node={head} {reads} />{/if}{#if screen.denied}<!-- The way to the neighbouring screens stays. -->{#each rest.filter((c) => c.type === 'view-tabs') as c (c.id)}<ViewNode node={c} {reads} />{/each}<EmptyState title={KIT.noAccess} text={KIT.noAccessText} icon="user" />{:else}{#if screen.refused.size}<p class="hidden-parts" role="status">{KIT.partsHidden}</p>{/if}{#each rest as c (c.id)}<ViewNode node={c} {reads} />{/each}{/if}
 
 <style>
 	.hidden-parts {
