@@ -71,6 +71,8 @@ By reading, on train/b2 `d9f7a3ec9`. **No query of crm or booking names another 
 
 ## Report
 
+**31 December, 21:32 UTC. The retention sweep: m1's yes to its two last commits** (`claude/retention-goes-on` 0b0183bd9). Eight writers at once on 1,440 old rows: 411 were written in time and deleted all the same before, none now. 250 old uploads being finished: 229 were told "ready" and were gone before, none now. m2 adds one line: a row that turns unreadable in that very moment is left out alone, it doesn't end the night's sweep. **Open: F2's word on the two commits.** The page drawing: the recorded files are green too; the without-leads leg is running.
+
 **31 December, 21:19 UTC. From m1:**
 
 - **The set of the "no" still waits, for 5:** the server's tests on 40498e469 are red only for the shared number, but the kernel commit "the same value twice is no doubt" isn't made yet. My message had passed m1 by; it has it again now, with the reason, before everything else.
