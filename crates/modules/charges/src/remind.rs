@@ -17,14 +17,18 @@ const EVERY_DAYS: i64 = 7;
 /// Hours of the site's day a message may go out in.
 const HOURS: std::ops::Range<u32> = 8..21;
 
-/// One row a reminder sent; the week's limit is counted from it. `by_user` is
-/// the sender's `sub` (rows written before held the username).
+/// One row a reminder sent; the week's limit is counted from it.
 pub(crate) fn table() -> SideTable {
+    // Never stricter than what fills it: a sign-in name may hold spaces.
+    let sender = Column::Machine {
+        max: 1000,
+        made_by: "the staff list: the sign-in name of who sent it",
+    };
     SideTable::new("charges_reminder")
         .counted("id")
         .required("tenant_id", Column::Id)
         .required("lease_id", Column::Id)
-        .required("by_user", Column::Id)
+        .required("by_user", sender)
         .required("at", Column::Moment)
         .kept_for_ever("the record that a reminder was sent")
 }
@@ -115,7 +119,7 @@ impl Command for Remind {
         let row = [
             ("tenant_id", json!(p.tenant)),
             ("lease_id", json!(input.lease)),
-            ("by_user", json!(ctx.actor.sub)),
+            ("by_user", json!(ctx.actor.username)),
             ("at", json!(now(ctx))),
         ];
         tx.append(&table(), &row).await?;

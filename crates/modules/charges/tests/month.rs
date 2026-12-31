@@ -228,7 +228,11 @@ async fn a_reminder_is_sent_to_who_owes_once_a_week_and_not_at_night() {
     let out = st.s.run_at(&st.s.agent(), send, remind(0), noon()).await;
     assert!(matches!(out, Err(CommandError::NeedsApproval)), "{out:?}");
 
-    st.run(send, remind(0)).await.unwrap();
+    // A sign-in name may hold a space.
+    let mut desk = st.s.owner().clone();
+    desk.username = "دفتر فروش".into();
+    let out = st.s.run_at(&desk, send, remind(0), noon()).await;
+    out.unwrap();
     assert_eq!(code(st.run(send, remind(0)).await), "too_soon");
     let sent = st.text("SELECT body FROM outbox").await;
     assert_eq!(sent.len(), 1);
@@ -237,11 +241,11 @@ async fn a_reminder_is_sent_to_who_owes_once_a_week_and_not_at_night() {
         "{sent:?}"
     );
     assert!(!sent[0].contains("مستأجر"), "{sent:?}");
-    // One row for one message, the sender named by `sub`.
+    // One row for one message, the sender by sign-in name.
     let kept = st
         .text("SELECT by_user || ' ' || lease_id FROM charges_reminder")
         .await;
-    assert_eq!(kept, [format!("{} {}", st.s.owner().sub, st.leases[0])]);
+    assert_eq!(kept, [format!("دفتر فروش {}", st.leases[0])]);
     assert!(
         st.view()
             .await
