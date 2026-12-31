@@ -46,7 +46,7 @@ pub const LINE_PT: &str = "Este é um site de exemplo, criado para demonstraçã
 /// The answer header, with [`INTAKE_DISCARDED`] as its value, by which a
 /// public sample says it keeps nothing a visitor sends. The control room's demo
 /// check reads it.
-pub const INTAKE_HEADER: &str = "x-karb-sample-intake";
+pub use karb_fleet_net::INTAKE_HEADER;
 pub const INTAKE_DISCARDED: &str = "discarded";
 
 /// «نمونهٔ عمومی»: the switch that closes visitors' forms.

@@ -58,6 +58,7 @@ karb-core = { path = "../core" }
 karb-daftar = { path = "../daftar" }
 karb-docs = { path = "../docs" }
 karb-engine = { path = "../engine" }
+karb-fleet-net = { path = "../fleet-net" }
 karb-fleet-proto = { path = "../fleet-proto" }
 karb-module-appointments = { path = "../modules/appointments", optional = true }
 karb-module-channels = { path = "../modules/channels", optional = true }
@@ -67,6 +68,7 @@ karb-modules = { path = "../modules/all", default-features = false }
 karb-module-shop = { path = "../modules/shop", optional = true }
 karb-module-studio = { path = "../modules/studio", optional = true }
 karb-provider-bale = { path = "../providers/bale" }
+karb-provider-fleet-http = { path = "../providers/fleet_http" }
 karb-provider-kavenegar = { path = "../providers/kavenegar" }
 karb-provider-mellipayamak = { path = "../providers/mellipayamak" }
 karb-provider-s3 = { path = "../providers/s3" }

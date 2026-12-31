@@ -1,0 +1,25 @@
+[package]
+name = "karb-provider-fleet-http"
+description = "The control room's network: signed requests to host agents and the checks of demos and domains."
+edition.workspace = true
+license.workspace = true
+version.workspace = true
+authors.workspace = true
+homepage.workspace = true
+repository.workspace = true
+
+[dependencies]
+anyhow = "1.0.105"
+async-trait = "0.1.92"
+chrono = { version = "0.4.45", default-features = false, features = ["clock"] }
+karb-core = { path = "../../core" }
+karb-fleet-proto = { path = "../../fleet-proto" }
+karb-fleet-net = { path = "../../fleet-net" }
+reqwest = { version = "0.12.28", default-features = false, features = ["rustls-tls", "json"] }
+tokio = { version = "1.54.1", features = ["net", "time"] }
+url = "2.5.9"
+
+[dev-dependencies]
+axum = "0.8.9"
+ring = "0.17"
+tokio = { version = "1.54.1", features = ["rt-multi-thread", "macros", "net", "time"] }
