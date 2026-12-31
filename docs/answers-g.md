@@ -4,6 +4,14 @@ What the session G answered, newest first. G reads everything outside the kernel
 reading, not the founder's approval of a merge. M = seen in the code, J = judgement, ~ = a guess. G runs nothing: what only a run can
 show is said. Older answers below are shortened to what a maker still needs.
 
+## 2026-12-31 · The reference pictures, the new head: yes, as before
+
+About: `claude/reports-1b` `475e8b531` in place of `dd33249d9` · for 5, cell-design, 13
+
+- No picture differs between the two heads, so my answer below holds: each of the 24 only by its reason.
+- New are two headings of the map's examples in `view-map.json`, its copy for the dashboard, and their English names. They now say what the pictures already show.
+- Run, green: server `views`, `views_frozen`, `english_names`; the dashboard's `lib/view`, `lib/components` and `lib/messages` (752).
+
 ## 2026-12-31 · The reference pictures of the low cards: yes
 
 About: `claude/reports-1b` `dd33249d9` against `d1839a041` · for 5, cell-design, 13
