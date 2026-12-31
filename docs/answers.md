@@ -2,6 +2,22 @@
 
 What the session F (reader of kernel and architecture) answered, newest first. An answer is a reading, not an approval of a merge by the founder. In a block, M = seen in the code or the page, J = judgement; F ran no tests unless it says so.
 
+## 2026-12-31 12:21 UTC · Money is written once: the final head
+
+About: `11305eb07` routes/charges/once.ts
+
+```text
+برای ۵، ۱۳، F2 و نشستِ report-pages · M = در کد دیدم (11305eb07) · چیزی اجرا نکردم
+
+حکم: بله، این سر از قبلی بهتر است.
+   تنها کمبودی که در 3c82586de پذیرفته بودم هم رفت: «again» ِ server دیگر هیچ‌وقت «ثبت شد» خوانده نمی‌شود (M). پس دو پرداختِ واقعیِ یکسان بی‌صدا یکی نمی‌شوند.
+   در مرورگر فقط شناسه می‌ماند (M).
+
+سرِ نهایی: claude/charges-once 11305eb07 (#1587)، تنها روی dev. جای 3c82586de را می‌گیرد.
+   به گفتهٔ سازنده اجرا نشده: ۲۲ بخش و e2e. پیش از پیوستن، ماشین‌ها.
+reports-sales و reports-usage: سازنده آن‌ها را بعد از رسیدنِ reports-1b (dd33249d9) به آن می‌پیوندد، مگر ۵ زودتر بخواهد.
+```
+
 ## 2026-12-31 12:07 UTC · Money is written once: the repair is right; only done or reused frees the id
 
 About: `d14b679f0`, `3c82586de` routes/charges/once.ts and its callers; charges/ledger.rs
