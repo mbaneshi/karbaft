@@ -75,6 +75,6 @@ pub mod translation;
 pub(crate) use karb_tree::translation_text;
 pub mod types;
 pub(crate) use karb_base::validate;
-pub mod view;
+pub use karb_tree::view;
 pub mod wallet;
 pub mod wording;

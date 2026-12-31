@@ -517,8 +517,8 @@ const PAGE_BUILDER_TIES: &[(&str, usize, &str)] = &[
     ),
     (
         "lib.rs",
-        3,
-        "re-exports of karb-tree (definition, stored shapes, translation text): kernel paths stay as they are",
+        4,
+        "re-exports of karb-tree (definition, stored shapes, translation text, views): kernel paths stay as they are",
     ),
     (
         "changeset.rs",
@@ -620,7 +620,7 @@ fn the_page_builder_is_named_only_where_listed() {
 ///    appending the event happen in one user transaction; `ctx` holds the actor.
 ///
 /// (for: F)
-const LINES_IN_A_CIRCLE: usize = 14_153;
+const LINES_IN_A_CIRCLE: usize = 12_780;
 
 #[path = "support/code_only.rs"]
 mod code_only_support;

@@ -3,6 +3,7 @@
 
 pub mod action;
 pub mod blocks;
+pub mod change;
 pub mod composition;
 pub mod definition;
 pub mod expand;
@@ -13,3 +14,4 @@ pub mod source;
 pub mod stored_shapes;
 pub mod translatable;
 pub mod translation_text;
+pub mod view;
