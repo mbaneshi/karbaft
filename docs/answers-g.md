@@ -4,6 +4,32 @@ What the session G answered, newest first. G reads everything outside the kernel
 reading, not the founder's approval of a merge. M = seen in the code, J = judgement, ~ = a guess. G runs nothing: what only a run can
 show is said. Older answers below are shortened to what a maker still needs.
 
+## 2026-12-31 · Late writes, the wallet, the site's drawing, /sales: yes to all four
+
+About: `claude/late-writes` `07a0663d4`, `claude/wallet-pinned` `b5e1184eb`, `claude/page-draw-2` `68545e55e` against `d142f1edf`, `claude/pieces-six` `57724abe1` · for 5, modular, contract-file, cell-design, 13, F
+
+### 1. Late writes: yes (tried in a browser)
+
+- **Settings:** a save of the first group on a slow line, then the second: the second saves at once with its own version; "site: Saved" is said by name. Refused late: "site: Not saved. This item was changed elsewhere. …": my wish is in.
+- **Studio:** from one carousel to another before the second is read: nothing of the first stands there, nothing is sent to it. A late answer sends nothing more. Refused after leaving: said by the carousel's name.
+- **Rent page:** "Try again" brings the month.
+- **Nobody is pulled back:** the shop's editor and documents, the studio's new one, a page from a pattern (M).
+- Only the query changes: typed words stay, in both.
+- Small, as before and not in the way: a carousel left and opened again before its save has answered shows the old text, and the next typing is then refused as changed. The error of one building's expenses still stands under the next (one line: clear `error` where `list = null` stands).
+- Whole dashboard green (2468).
+
+### 2. The wallet: yes (tried in a browser)
+
+Pay and stay: to the gateway, asked once, a double press too. Pay and leave: the person stays where they went. Leave, come back, pay again: a new payment, the right gateway. Back from the gateway: the button is free, the amount empty. Nothing else in the dashboard sends anyone to a gateway (M). I read its tests; I did not run the whole dashboard on this head.
+
+### 3. The site's drawing: yes, letter for letter
+
+3,763 answers, old and new (run); only `/v1/overview` differs, by its version and a time. 205 of them ask what draws a page: all 60 blocks and variants, each alone and beside an empty section, and all together; the look's preview with five themes, another name, an unsaved page, and seventeen kinds of block without content, the saved and the draft theme; a change set's preview, its banner and headers; the booking block in four settings at each of its steps. The two commits are a handing in and a move (M).
+
+### 4. `/sales`: yes, off and on the same
+
+In fa, en, pt, eight cases each (all rights, only reading, no right to manage, period ended, euro, a phone, refused, module off): the same words, rows, amounts, buttons with their three icons, requests, and where each button leads (run). **The three words** `chart`, `columns`, `table`: fine by me (J): they are icons the kit has, each with its label in three languages. Whole dashboard: 2893 green, one red, `closed/document.test.ts`, while my machine was full; alone it was green twice, so it waits on time, not on this change.
+
 ## 2026-12-31 · Each record has a page of its own: yes, my four cases are closed
 
 About: `claude/record-form-late-writes` `71e228b41` on `04f5f9ec3` · for 5, modular, F, 13. In a browser, the same situations as on `04f5f9ec3`.
