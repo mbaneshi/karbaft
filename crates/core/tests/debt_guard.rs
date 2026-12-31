@@ -35,7 +35,7 @@ use std::path::{Path, PathBuf};
 /// through its own functions; every raw query is one more place the table's
 /// shape is known outside its owner.
 /// By this definition: v0.18.35 / dev b812767b8 / bundle 08924f46 = 346 / 389 / 387.
-const MODULE_RAW_QUERIES: usize = 276;
+const MODULE_RAW_QUERIES: usize = 261;
 /// The same calls in `crates/engine`. It is the one exception to "no SQL
 /// outside the kernel", and only in its folder `src/store/`: what stands
 /// there, and what still stands beside it.
@@ -59,7 +59,7 @@ const SQLITE_ONLY_LINES_IN_THE_FOLDERS: usize = 57;
 /// Lines outside the kernel, tests apart, whose SQL writes (`INSERT`,
 /// `REPLACE`, `UPDATE x`, `DELETE FROM`). Every write is to go through the
 /// kernel, with its event, its stamp and its right: this number goes to 0.
-const SQL_WRITES_OUTSIDE_THE_KERNEL: usize = 179;
+const SQL_WRITES_OUTSIDE_THE_KERNEL: usize = 162;
 /// The same, of the files service (`crates/files`), which left the kernel on
 /// 31 December with its four old tables. A shared program may write its own
 /// old tables with its own SQL, in one folder, counted (F, 31 December): these
@@ -84,7 +84,7 @@ const ASKS_THE_FILES_TABLES: [(&str, usize); 4] = [
 /// Places in the modules' source, tests and `src/sql` apart, that take the connection
 /// (`.conn()`). Each hands the database itself to a module or to a kernel
 /// function that wants it, so none of them could stand on another store.
-const MODULE_CONNECTIONS_TAKEN: usize = 313;
+const MODULE_CONNECTIONS_TAKEN: usize = 306;
 /// Calls in the modules' source of functions (the kernel's or a module's) that
 /// are declared to take a connection or a pool, passing one through included,
 /// so that moving `.conn()` into a helper moves nothing out of sight.
@@ -108,7 +108,7 @@ const ACTOR_LINES_IN_MODULES: usize = 0;
 /// `SourceRead` gone, to 111 by `OwnerStep`, and 110 when `link_preview`
 /// became a method of `Request`, to 112 by `Method` and `Takes`, what an
 /// address that takes data says of itself, to 113 by `NamedRead`.
-const SDK_NAMES: usize = 114;
+const SDK_NAMES: usize = 117;
 /// Module crates that depend on another module's crate for `karb-module-crm`.
 /// By this definition: v0.18.35 / dev b812767b8 / bundle 08924f46 = 2 / 3 / 3.
 const MODULES_USING_CRM: usize = 3;
@@ -122,7 +122,7 @@ const WAYS_TO_REGISTER: usize = 20;
 /// table, a typed call (`karb_module_*`), or its id written as a string. One
 /// sum, each line once, so a tie that only changes its kind is no progress.
 /// By this definition: v0.18.35 / dev b812767b8 / bundle 08924f46 = 166 / 160 / 151.
-const SERVER_TO_MODULE_LINES: usize = 85;
+const SERVER_TO_MODULE_LINES: usize = 60;
 
 /// The six numbers that say whether a module stands alone (the table is printed
 /// by `the_six_numbers`). Most are read from the source here; the last changes
@@ -146,11 +146,11 @@ const MODULES_NOT_REMOVABLE: usize = 5;
 /// `strftime`, `INSERT OR`, `PRAGMA`, `rowid`, ...). Each is a line that stops
 /// a module from running on another database (the founder's first principle).
 /// By this definition: v0.18.35 / dev b812767b8 / bundle 08924f46 = 420 / 489 / 495.
-const MODULE_SQLITE_ONLY_QUERIES: usize = 336;
+const MODULE_SQLITE_ONLY_QUERIES: usize = 334;
 /// `SqliteConnection` and `SqlitePool` named in the modules' source (code, not
 /// strings): the storage type leaking into a module instead of `Db`/`Read`/`Tx`.
 /// By this definition: v0.18.35 / dev b812767b8 / bundle 08924f46 = 249 / 302 / 304.
-const MODULE_SQLITE_TYPES: usize = 215;
+const MODULE_SQLITE_TYPES: usize = 190;
 /// Lines anywhere that list the languages as a closed set: a match arm on one
 /// `Lang::X`, or two language codes in one string list. A new language means
 /// touching every one.
@@ -579,6 +579,64 @@ fn sql_files() -> Vec<(PathBuf, PathBuf)> {
 fn sql_texts_in_the_folders() -> usize {
     let texts = |file: &Path| texts_of_sql(&lex(&read(file), true)).len();
     sql_files().iter().map(|(_, file)| texts(file)).sum()
+}
+
+/// The argument of every `.write(..)` in `code` that names something.
+fn write_arguments(code: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    for (at, call) in code.match_indices(".write(") {
+        let rest = &code[at + call.len()..];
+        let mut depth = 0;
+        let end = rest.find(|c| {
+            depth += i32::from(c == '(') - i32::from(c == ')');
+            depth < 0
+        });
+        let arg: String = rest[..end.unwrap_or(rest.len())]
+            .split_whitespace()
+            .collect();
+        if !arg.is_empty() {
+            out.push(arg.trim_end_matches(',').to_owned());
+        }
+    }
+    out
+}
+
+/// A record hook lets a command through by the name the write was opened
+/// with, so a module gives `db.write` a command's own `NAME` and no text.
+/// These take it from their callers, who give a `NAME`.
+/// The four quiet writes of module `mcp` are no commands and come under their
+/// own names: they reach no record and no hook (F2, 31 December).
+const WRITES_NAMED_BY_THE_CALLER: [(&str, &str); 7] = [
+    ("crm/src/prospect.rs", "command"),
+    ("fleet/src/request.rs", "command"),
+    ("mcp/src/http.rs", "\"mcp.api.claim\""),
+    ("mcp/src/http.rs", "\"mcp.api.request\""),
+    ("mcp/src/http.rs", "\"mcp.api.settle\""),
+    ("mcp/src/lib.rs", "\"mcp.key.use\""),
+    ("shop/src/order_commands.rs", "command"),
+];
+
+#[test]
+fn a_module_opens_a_write_under_a_commands_own_name() {
+    let is_name = |a: &str| {
+        let path = |c: char| c.is_ascii_alphanumeric() || c == '_' || c == ':';
+        a.ends_with("::NAME") && a.chars().all(path)
+    };
+    let mut others = Vec::new();
+    for dir in held_dirs() {
+        for file in src_files(&dir) {
+            for arg in write_arguments(&lex(&read(&file), true)) {
+                if !is_name(&arg) {
+                    let file = file.to_string_lossy().replace('\\', "/");
+                    let short = file.rsplit("modules/").next().unwrap().to_owned();
+                    others.push((short, arg));
+                }
+            }
+        }
+    }
+    others.sort();
+    let listed = WRITES_NAMED_BY_THE_CALLER.map(|(f, a)| (f.to_owned(), a.to_owned()));
+    assert_eq!(others, listed, "give db.write a command's NAME");
 }
 
 fn module_connections_taken() -> usize {
@@ -1643,7 +1701,7 @@ fn no_record_type_writes_both_update_hooks() {
 
 /// Record types that still write `on_updated`; `updated` replaces it. This
 /// number may only fall.
-const OLD_UPDATE_HOOKS: usize = 13;
+const OLD_UPDATE_HOOKS: usize = 10;
 
 #[test]
 fn types_on_the_old_update_hook_may_only_fall() {
@@ -1664,7 +1722,7 @@ fn types_on_the_old_update_hook_may_only_fall() {
 
 /// Record types that still write `on_created`, which takes the connection.
 /// It is on its way out for `created`: this number may only fall.
-const OLD_CREATION_HOOKS: usize = 14;
+const OLD_CREATION_HOOKS: usize = 11;
 
 #[test]
 fn types_on_the_old_creation_hook_may_only_fall() {
@@ -1731,7 +1789,10 @@ licenses.finder page: q sector filtered total page pages prev_href next_href
 licenses.finder sectors: slug name count
 licenses.one items: kind seq label description amount
 licenses.one licence: id title sector issuer source_url retrieved_at
+pages.look header: stay
+pages.look theme: json
 public asks kernel.sitemap
+public asks pages.look
 public asks seo.head
 public asks seo.hidden
 public asks site.addresses
@@ -1908,7 +1969,11 @@ fn every_named_read_is_listed_with_its_fields_and_askers() {
 /// Every side table whose writes need no event, as `table: why`. A new line
 /// means somebody has seen it: a write there leaves no trace in the log, so
 /// no record's table and no money's table may stand here.
-const UNLOGGED_TABLES: &str = "";
+const UNLOGGED_TABLES: &str = "
+mcp_api_idempotency: The proposal itself has its own event.
+mcp_api_request: The proposal itself has its own event.
+mcp_key_used: The last use: once an hour a key; what the key does has its own events.
+";
 
 #[test]
 fn every_unlogged_table_is_listed_with_its_reason() {

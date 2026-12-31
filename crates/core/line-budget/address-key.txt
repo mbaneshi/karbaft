@@ -1,0 +1,3 @@
+# A caller known by a key (Who::Key), and the agent's door on its request
+# (core-change; the MCP row, on the closed list).
+193

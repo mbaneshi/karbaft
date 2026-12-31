@@ -88,13 +88,6 @@ pub(crate) const SETUP: &str = "
     BEGIN SELECT RAISE(ABORT, 'charges_run.append_only'); END;
     CREATE TRIGGER IF NOT EXISTS charges_run_no_delete BEFORE DELETE ON charges_run
     BEGIN SELECT RAISE(ABORT, 'charges_run.append_only'); END;
-    CREATE TABLE IF NOT EXISTS charges_reminder (
-        id INTEGER PRIMARY KEY,
-        tenant_id TEXT NOT NULL,
-        lease_id TEXT NOT NULL,
-        by_user TEXT NOT NULL,
-        at TEXT NOT NULL
-    );
 ";
 
 /// Who a lease is between.
