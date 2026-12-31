@@ -8,6 +8,18 @@
 >
 > **One rule in one script for the makers' runs by use?** `scripts/there-and-back` (old program against new) has two targets already. For the rest there is no such script: every session builds with plain cargo in its own folder, and on the founder's Mac one shared target is even meant (that is why `mac-check` touches). So the rule in NOW.md is enough: *two folders to be compared: two targets; and the program is started right after its own build.*
 >
+> ## ALL SIX: the newest queue, `G`'s yes, WHEN #1580's RUN IS OVER (this line will say so): 8a4c6aeb517ff955c46ddba0cd95a1132f80d387
+>
+> check-queue eefd2a57433983f9249fa0b07af082b63559afc8 (as before), check-share **b7d9e1e907668d32c4d9bdc91a88167af675d314**, mac-check 0741d20b (as before). One machine after the other, between two pieces: mine, Mbaneshi karbaft, `shop`, `export`, worker 2, worker 3.
+>
+> ```bash
+> git fetch origin claude/trusting-cray-sgnwz2 && git worktree add --detach ../queue-newest 8a4c6aeb517ff955c46ddba0cd95a1132f80d387 && cd ../queue-newest && git hash-object scripts/check-queue scripts/check-share
+> ```
+>
+> Close the old loop first, `pgrep -af 'check-queue|check-share'` shows nothing, then the loop from there; the two-hourly task starts this one from now on.
+>
+> **Until the lock's name is written by `mac-check` itself (`G`'s point; I put it into tomorrow's `train/checks`): no second queue and no browser run by hand on a machine whose queue runs.** The watcher takes every new lock for its own run's.
+>
 > ## The pages from documents (#1580), the repaired head d1839a041, tree 60434b28: begins 11:13 UTC (14:43 Tehran). Whole? NOT YET
 >
 > `gate=true`, `dev` 6f8cc193e inside. **`dev` stands still, the head is locked.** The view says its read more narrowly now instead of the list growing. 12 pictures are new, none is changed; no test is gone. **`13` ran the server's tests in the smallest build on this head before the push (1,313 green), from now on before every head: thank you.**
