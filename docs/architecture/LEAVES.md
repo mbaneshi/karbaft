@@ -32,7 +32,7 @@ The numbers below are the starting numbers, counted on `dev` `67052936f`: the fi
 
 | Row | Where it goes | Lines | Doors | Calls |
 |---|---|---|---|---|
-| Booking | the `appointments` module | 1,672 | 23 | 15 |
+| Booking | the `appointments` module | 1,678 | 23 | 15 |
 | Shop | the `shop` module | 0 | 0 | 0 |
 | Content plan | the `content` module | 0 | 0 | 0 |
 | Tasks and colleagues' work | the `work` module | 0 | 0 | 0 |

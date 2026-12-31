@@ -1044,6 +1044,36 @@ mod cancel_link {
         format!("/b/cancel/{token}")
     }
 
+    /// Several patients may share one mobile address, and one cancel is a look
+    /// and a send: twenty in ten minutes, the twenty-first is asked to wait.
+    #[tokio::test]
+    async fn twenty_looks_at_cancel_links_from_one_address() {
+        let mut t = setup(Setup::default()).await;
+        let path = booked_link(&t).await;
+        // From the address `post` sends from.
+        let peer: std::net::SocketAddr = "203.0.113.7:40000".parse().unwrap();
+        let look = |t: &T| {
+            let from = axum::extract::ConnectInfo(peer);
+            let asked = axum::http::Request::get(&path).extension(from);
+            let asked = asked.body(axum::body::Body::empty()).unwrap();
+            let answer = tower::ServiceExt::oneshot(t.app.clone(), asked);
+            async { read(answer.await.unwrap()).await }
+        };
+        for n in 1..=20 {
+            assert_eq!(look(&t).await.0, StatusCode::OK, "look {n}");
+        }
+        let (s, _, html) = look(&t).await;
+        assert_eq!(s, StatusCode::TOO_MANY_REQUESTS);
+        assert!(!main_of(&html).contains("ویزیت دندان"), "{html}");
+        // The same count holds the send; another address has its own.
+        let (s, _, _) = post(&t, &path, &[]).await;
+        assert_eq!(s, StatusCode::TOO_MANY_REQUESTS);
+        assert_eq!(booking_rows(&t).await[0]["status"], "booked");
+        assert_eq!(get(&t, &path).await.0, StatusCode::OK);
+        advance(&mut t, 11);
+        assert_eq!(look(&t).await.0, StatusCode::OK);
+    }
+
     #[tokio::test]
     async fn cancel_page_has_no_script_and_no_name() {
         let t = setup(Setup::default()).await;

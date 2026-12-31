@@ -79,6 +79,10 @@ pub struct BookingLimits {
     pub codes_site: RateLimiter,
     /// Wrong codes per client address: 20 per 15 minutes.
     pub wrong_by_ip: RateLimiter,
+    /// Looks at a cancel link and cancels per client address: 20 per 10
+    /// minutes. One cancel is two, many phones share one address, and the
+    /// link's own token keeps it from being guessed.
+    pub cancels_by_ip: RateLimiter,
 }
 
 impl BookingLimits {
@@ -87,6 +91,7 @@ impl BookingLimits {
             codes_by_ip: RateLimiter::new(5, Duration::hours(1), 10_000),
             codes_site: RateLimiter::new(codes_per_hour as usize, Duration::hours(1), 1),
             wrong_by_ip: RateLimiter::new(20, Duration::minutes(15), 10_000),
+            cancels_by_ip: RateLimiter::new(20, Duration::minutes(10), 10_000),
         }
     }
 }
@@ -1364,7 +1369,8 @@ async fn run_cancel(state: &AppState, token: &str, client: &str, cancel: bool) -
     if !state.modules.is_enabled(MODULE) {
         return closed(state).await;
     }
-    if !state.intake_limiter.allow(client, state.clock.now()) {
+    let limit = &state.booking_limits.cancels_by_ip;
+    if !limit.allow(client, state.clock.now()) {
         return rate_limited(state).await;
     }
     let input = json!({ "token": token, "cancel": cancel });
