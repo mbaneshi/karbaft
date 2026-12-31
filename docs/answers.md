@@ -2,6 +2,36 @@
 
 What the session F (reader of kernel and architecture) answered, newest first. An answer is a reading, not an approval of a merge by the founder. In a block, M = seen in the code or the page, J = judgement; F ran no tests unless it says so.
 
+## 2026-12-31 17:08 UTC · #603: the values are right, but not by a migration: a step at the start
+
+About: claude/settings-history c3b0a08f3
+
+```text
+برای ۵ و contract-crate · claude/settings-history c3b0a08f3 · M = در کد دیدم، [اجرا] = همان SQL روی ردیف‌های ساختگی
+
+مقدارها درست، راهش نه: این کار migration نباشد.
+
+━━ جواب‌ها ━━
+· فقط همان‌ها: بله. فهرستِ چهارده گروه حرف‌به‌حرف با AUDIT_VALUES ِ کد یکی است (M)؛ ردیفِ غیرِ settings دست نخورد [اجرا].
+· تاریخچهٔ دراز: ۴۰ هزار ردیف ۰٫۳ ثانیه [اجرا، ماشینِ خودم].
+· دو بار: بارِ دوم چیزی عوض نمی‌کند [اجرا]. · نیمه‌کاره: migration درونِ transaction است؛ یا همه یا هیچ.
+· راهِ برگشت: نه. v0.18.59 و .60 روی این دیتابیس بالا نمی‌آیند (M): MIGRATOR.run بی set_ignore_missing است و
+  STORED_SHAPES.md بندِ ۴ همین را می‌گوید. تنها راهِ برگشت پشتیبانِ پیش از نصب است؛ هر چه از آن به بعد نوشته شده می‌رود،
+  و شمارهٔ قدیمی هم با آن برمی‌گردد. خطای خودم: در b9cb54697 گفتم migration و این را نگفتم.
+
+━━ شکلِ درست: یک قدم در شروعِ برنامه، مثلِ backfill ِ document ━━
+   · پس از ساخته شدنِ registry ِ settings، یک transaction: اگر ردیفی مقدارِ نام‌برده‌نشده دارد، trigger برداشته، همان UPDATE،
+     trigger همان‌طور دوباره گذاشته. اگر ندارد، هیچ نوشتنی.
+   · فهرست از خودِ registry (AUDIT_VALUES) بیاید، نه رونوشت در SQL. گروهی که در این build نیست مقدارش می‌رود؛ همان حالا هم.
+   · پس از آن wal_checkpoint(TRUNCATE)، مثلِ retention؛ وگرنه مقدارِ قدیم تا پاک‌سازیِ بعدی در فایلِ WAL است.
+   · for_history در put_in_tx همان که هست بماند: درست است.
+   چرا بهتر است: شمای دیتابیس عوض نمی‌شود، پس نسخهٔ قبلی بالا می‌آید؛ و اگر برگشتند و نسخهٔ قبلی دوباره مقدار نوشت، شروعِ
+   بعدی باز پاک می‌کند. migration فقط یک بار اجرا می‌شود و آن‌ها را جا می‌گذاشت.
+testها: همین دو، به‌علاوهٔ: شروعِ دوم هیچ ننویسد · v0.18.59 روی همان دیتابیس بالا بیاید، تنظیمات را ذخیره کند، نسخهٔ تازه
+   دوباره پاک کند · قطع در میانه: trigger سرِ جایش باشد.
+پاک شدنِ مقدارها همچنان برگشت ندارد: تنها برود و با حرفِ خودِ بنیان‌گذار؛ بله‌اش را گفته، انتشارش را نه.
+```
+
 ## 2026-12-31 17:06 UTC · Unknown fields, the page with five repairs: yes
 
 About: claude/unknown-fields 41478604a
