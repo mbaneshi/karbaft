@@ -61,10 +61,12 @@ async fn screen_read(
             "a filter of the read",
         ));
     }
-    let load = state
-        .modules
-        .screen_reads()
-        .load_screen(&state.read_pool, &name, json!(query));
+    let ctx = crate::module_pages::caller_ctx(&state, actor);
+    let load =
+        state
+            .modules
+            .screen_reads()
+            .load_screen_as(&ctx, &state.read_pool, &name, json!(query));
     Ok(([(CACHE_CONTROL, "no-store")], Json(load.await?)))
 }
 

@@ -1200,5 +1200,11 @@
 	"نام خانه": "Field name",
 	"عنوان ستون": "Column heading",
 	"شکل": "Look",
-	"نشان وضعیت": "State badge"
+	"نشان وضعیت": "State badge",
+	"آخرین استفاده": "Last used",
+	"ساخته‌شده": "Created",
+	"منتشرنشده‌ها را می‌بیند": "Sees unpublished records",
+	"نوع‌ها": "Types",
+	"کارهای مجاز برنامه": "Calls the program may make",
+	"کلیدهای من": "My keys"
 }

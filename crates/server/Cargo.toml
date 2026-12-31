@@ -53,6 +53,8 @@ axum = "0.8.9"
 chrono = { version = "0.4.45", default-features = false, features = ["clock"] }
 chrono-tz = "0.10.4"
 clap = { version = "4.6.10", features = ["derive"] }
+karb-brand = { path = "../brand" }
+karb-sheet = { path = "../sheet" }
 karb-look = { path = "../look" }
 karb-views = { path = "../views" }
 karb-markdown = { path = "../markdown" }

@@ -3,7 +3,7 @@
 
 use crate::occupancy;
 use crate::switches::{BookingSettings, ProviderSwitches, ServiceSwitches};
-use chrono::NaiveDate;
+use chrono::{Datelike, NaiveDate};
 use karb_core::sdk::{Ctx, Entity, PublicRule, RecordHook, Value, anyhow};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -678,16 +678,19 @@ impl Entity for Booking {
     fn check(data: &Value) -> Vec<(String, String)> {
         let mut out = vec![];
         if let (Some(a), Some(b)) = (s(data, "start_at"), s(data, "end_at")) {
-            match (
-                chrono::DateTime::parse_from_rfc3339(a),
-                chrono::DateTime::parse_from_rfc3339(b),
-            ) {
-                (Ok(x), Ok(y)) if x >= y => out.push(err("/end_at", "order")),
-                (Ok(x), Ok(y)) if y - x > chrono::Duration::minutes(occupancy::MAX_SPAN_MIN) => {
+            let at = |v: &str| {
+                let t = chrono::DateTime::parse_from_rfc3339(v).ok();
+                t.filter(|t| occupancy::in_reach(t.to_utc()))
+            };
+            match (at(a), at(b)) {
+                (Some(x), Some(y)) if x >= y => out.push(err("/end_at", "order")),
+                (Some(x), Some(y))
+                    if y - x > chrono::Duration::minutes(occupancy::MAX_SPAN_MIN) =>
+                {
                     out.push(err("/end_at", "span"))
                 }
-                (Err(_), _) => out.push(err("/start_at", "datetime")),
-                (_, Err(_)) => out.push(err("/end_at", "datetime")),
+                (None, _) => out.push(err("/start_at", "datetime")),
+                (_, None) => out.push(err("/end_at", "datetime")),
                 _ => {}
             }
         }
@@ -698,7 +701,11 @@ impl Entity for Booking {
             out.push(err("/switches", "buffer"));
         }
         match s(data, "hold_expires_at") {
-            Some(t) if chrono::DateTime::parse_from_rfc3339(t).is_err() => {
+            // Stored in UTC, with a year of four digits.
+            Some(t)
+                if !chrono::DateTime::parse_from_rfc3339(t)
+                    .is_ok_and(|t| (0..=9999).contains(&t.to_utc().year())) =>
+            {
                 out.push(err("/hold_expires_at", "datetime"))
             }
             None if s(data, "status") == Some("held") => {
