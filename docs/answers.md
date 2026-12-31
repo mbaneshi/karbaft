@@ -2,6 +2,33 @@
 
 What the session F (reader of kernel and architecture) answered, newest first. An answer is a reading, not an approval of a merge by the founder. In a block, M = seen in the code or the page, J = judgement; F ran no tests unless it says so.
 
+## 2026-12-31 06:47 UTC · One bind for a record's page; title and badge; a correction on the assistant
+
+About: `a94b9654a` docs/handover/record-view.md
+
+```text
+برای ۵، cell-design و G · M = در کد یا صفحه دیدم (a94b9654a)، J = نظر · کاملِ نوشتهٔ قبلی، با یک اصلاح
+
+حکم: بله. یک bind برای ردیفِ صفحه، سرصفحه و رکورد هر دو از همان؛ نه دو خواندن. نشان (badge) هم بله.
+   عنوان: {{item.title}}، نه {{item.name}}. نامِ فیلد در هر نوع فرق دارد (name، title، label، key؛ M) و TITLE_FIELD آن را می‌داند.
+          با item.title یک سند برای هر چهار صفحه بس است.
+   نشان: یک prop، "badge": "{{item.<field>}}"، فقط برای فیلدی که در schema گزینه یا بله/خیر است و x-labels دارد. متنش از همان x-labels.
+          فیلدِ متنی رد شود؛ وگرنه حرفِ مشتری نشان می‌شود.
+   سنجش هنگامِ بالا آمدن، مثلِ ستون: فیلد در schema ِ همان نوع باشد، وگرنه برنامه نایستد ولی صفحه خطا بدهد و test قرمز شود.
+
+اصلاحِ حرفِ خودم: نوشته بودم entities.row برای دستیار بسته می‌ماند «چون دادهٔ شخصی دارد». دلیلش دقیق نبود.
+   دستیار فقط نامِ فیلد را می‌نویسد و مقدار را داشبورد با حقِ بیننده می‌خواند؛ دستیار مقدار را نمی‌بیند.
+   پس: نمایشِ فقط‌خواندنیِ یک رکورد همراهِ پلهٔ «الف» برای دستیار باز می‌شود، نه زودتر.
+        فرم، ذخیره، حذف و برگرداندنِ نسخه پلهٔ «ج» است، چون کار انجام می‌دهد.
+   تا آن روز رد شدنِ امروز بماند.
+
+«کوچک‌ترین راه» در صفحهٔ cell-design: بله، به همان ترتیب.
+   ۱. یک view روی entities.row: فرم، تاریخچه با برگرداندن، و متنِ فقط‌خواندنی. برگرداندن فقط فرم را پر کند و ذخیره نکند، مثلِ امروز.
+      چه چیزی کشیده شود از حقِ بیننده بیاید، نه از سند.
+   ۲. سپس عنوان و نشان.
+   ۳. «خریدار این را می‌بیند» قاعدهٔ فروشگاه است و کلمهٔ زبان نمی‌شود: کد بماند. اول requests/[id]، آخر products/[id].
+```
+
 ## 2026-12-31 06:46 UTC · A record page's head shows the record's own title
 
 About: `ca430f633` view-head.json, `entity/mod.rs`; cell-design's question of 06:45
