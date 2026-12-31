@@ -2,7 +2,31 @@
 
 Newest first. Read by session 5. Its place is `claude/door-asks`; it stands here until the window (`claude/door-asks-window`) has been taken in there without a merge commit.
 
-## 31 December 2026, 02:35 UTC
+## 31 December 2026, 03:20 UTC
+
+Handover: worker 2 has BEGUN the second run of 6ca9b6ebb (POST, PUT, DELETE), for session 15 to know. It runs between two pieces of the queue, never beside one.
+
+**The queue here** runs with a4418a0a6, and starts again by itself when its 95 minutes are over. Since 02:20, all pass: ten parts of train/a2 and `try/span` from 02:24 to 02:40, tests-p-z of train/c 45c43d46c (1509), and of train/b2 d9f7a3ec9 without-leads (1353), release (1445), fmt, tests-e-o (1551).
+
+`dev` is 86b9d4568 since 03:15.
+
+**VERDICT, the signed-in customer, 15ebcf76b** (0265b5046 and its line claim): IT DOES WHAT IT SAYS. I found no way from one customer to another's data.
+
+How: a scratch module on a real server, asked with curl, 69 calls, two made-up customers who sign in through `/u/verify` with a code.
+
+- The id is the session's, whatever the caller writes into the path, the query or a header. Another customer's record and one that doesn't exist get the same answer.
+- 401 before the module's code: nobody, an empty or made-up cookie, the customer's id as a cookie, a staff session, a staff token put into the customer's cookie, a customer's token as a bearer. The other way round too: a customer's token opens no staff address, no `/v1/commands`.
+- After sign-out only that browser is out; expired at this very moment: 401; after erasing the account: 401, and the same phone gets a new id that doesn't see the old record.
+- The owner can't run the customer's command in a customer's name: 403. A write on a GET: refused. Module off: 404. At a visitor's and at anyone's address `member()` is empty although the cookie is sent.
+- Every answer of a customer's address was private, refusals and 405 too.
+- Own tests green: address, architecture, debt_guard, sdk_boundary, addresses, h0_safety. Planted faults: caught are "not private", "the id from the query" and "an expired session counts".
+
+Found, small, none holds it:
+
+1. No test sees it when the refusal of a page for a customer (`a page for a signed-in customer is not built yet`) is taken out.
+2. Outside `/v1/` a command's "record not found" is the site's error page with 500, not its "not found" page. The page of names says another customer's record answers "not there": either the server turns `EntityNotFound` into the not-found page there, or the page says that a module outside `/v1/` answers `Refuse::NotFound` itself. It was so before this piece, for every caller.
+
+## 31 December 2026, 02:25 UTC
 
 **Done**
 
