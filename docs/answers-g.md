@@ -4,6 +4,45 @@ What the session G answered, newest first. G reads everything outside the kernel
 reading, not the founder's approval of a merge. M = seen in the code, J = judgement, ~ = a guess. G runs nothing: what only a run can
 show is said. Older answers below are shortened to what a maker still needs.
 
+## 2026-12-31 · The lighter loading: a good step; two repairs before it is final, and 27 KB more for one line
+
+About: `claude/tree-weight` `9a199c9f5` (#1612, not final) · for 5, cell-design, cell-spec, 13. All of it in a browser, unless it says M or J.
+
+### 1. What a person sees while the late piece is on its way (switch on)
+
+- **An empty page.** The menu and the frame stand, the middle is blank, with no "loading", until all has come. Then the page appears at once, the head first; nothing jumps. The focus I did not get to try: my case ran out of time.
+- **It fails:** a list shows today's page, right away. Good.
+- **It never comes (a line that hangs):** the middle stays blank, without a word.
+- **Repair 1: the record pages, a blank page for good.** On a category, delivery method and product the last part (`DrawnRecord.svelte`) is loaded inside, and that inner wait has no answer for a failure: blank, and nothing to press. One `{:catch}{@render hand()}` in the three files.
+- **To add, for all:** the grey lines while waiting (`Skeleton`), so that a slow line never looks like a broken page. With the switches off nobody meets this; before the first is turned on it must be there.
+
+### 2. The size test
+
+- **The built program? Yes:** it adds up every script the browser asked for, packed.
+- **Which piece grew? No, only the eight largest.** I made an ordinary page take the tree: red, 406 of 350 KB, but the message begins with the four biggest, which are always there. **Repair 2:** keep a list of what each page loads, and say what is new against it; or at least name every script of `lib/view` on a page with the switch off.
+- **A small growth passes:** the limits stand 11 to 19 KB above today; the screen documents on an ordinary page, or some 10 KB in the frame, stayed green. Right for a first limit (J); tighter once the pieces are in.
+- Five pages of all; no record page and no settings among them, and that is where it leaks (3).
+
+### 3. A page without a document: is it untouched?
+
+Its code yes (M). Its weight, switch off, in KB:
+
+| Page | dev | here |
+|---|---|---|
+| the shop's three lists | 440 | 342 |
+| ordinary pages (`/end-users`, `/shop/orders`) | 370, 374 | 338, 343 |
+| `/outbox`, `/crm` | 318, 332 | 321, 335 |
+| the shop's record pages | 441 | **408** |
+| `/daftar/t/…`, `/settings/site` | 439, 442 | **406, 411** |
+
+**The last two rows still carry the whole tree, with every switch off.** The way: `Editor` -> `RecordPanel` -> the list `components/patterns` -> `Conversation` -> `AnswerView` -> `ViewTree`. It is the maps' trap once more. I took `Conversation` out of that list in a throwaway copy, and let its two users import it by its own file: record pages **381**, daftar **384**, settings **381**, the visits 402; nothing else moved by more than 2 KB. Two lines; I would take them into this one. The commit's sentence "loads only what it draws" is true then.
+
+### 4. What stands beside it
+
+- It clashes with `whole-pieces-4` in six files; both have a `loadTree.ts` and a `switch.ts` of their own. The one with the addresses (`STANDS_AT`) should stay, and its type asks an address for each new screen by itself. 13: this one first, the pieces after it.
+- Step 3: I will read the three tests that load the views beforehand. What I look for: a test that says "it is not there" must first see that the piece has come, and one must stay that loads nothing beforehand.
+- Whole dashboard green (2386), the size test green on all five.
+
 ## 2026-12-31 · karb-sheet: yes, together with public-cut. The studio: closed
 
 About: `claude/karb-sheet` `31af76153` on `claude/public-cut` `7250eb56f`; `claude/signin-again` `7ca9cb8f5` · for 5, 13, cell-design
