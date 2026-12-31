@@ -28,7 +28,7 @@ use karb_fleet_proto::{
     CHECKIN_PATH, CLOCK_SKEW_SECS, CheckIn, CheckInReply, Command, MAX_CHECKIN_BODY, MAX_COMMANDS,
     PROTOCOL, PublicKey, SignedHeaders, SigningKey, new_nonce, verify_checkin,
 };
-use karb_module_fleet::{FleetStore, SqliteFleetStore};
+use karb_module_fleet::FleetStore;
 use std::collections::{HashMap, VecDeque};
 use std::sync::{Arc, Mutex};
 
@@ -203,7 +203,7 @@ pub async fn checkin(
     }
     // Same row the poller writes: `received_at` and `last_ok_at` are the
     // host's last-seen time.
-    let store = SqliteFleetStore::new(state.pool.clone());
+    let store = super::ReportStore::new(state.pool.clone(), state.commands.clone());
     if let Err(e) = store
         .record_ok(&host_id, &to_db(now), &checkin.status)
         .await

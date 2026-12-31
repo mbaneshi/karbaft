@@ -13,7 +13,7 @@ use karb_core::clock::to_db;
 use karb_core::config::{ControlRoomConfig, FleetHost};
 use karb_core::events::Event;
 use karb_fleet_proto::{PROTOCOL, StatusReport};
-use karb_module_fleet::FleetStore;
+use karb_module_fleet::{FleetStore, HostRow, KEEP_PERMISSION, SqliteFleetStore};
 use std::sync::Arc;
 use std::time::Duration;
 use tokio::sync::broadcast::error::RecvError;
@@ -26,6 +26,49 @@ pub const STATUS_PATH: &str = "/v1/status";
 pub const PROGRESS_EVERY: Duration = Duration::from_secs(5);
 /// Stored when a report parses but names another protocol or host.
 pub const MISMATCH: &str = "mismatch";
+
+/// Keeps what hosts answer by the fleet module's own command, run by the
+/// program.
+pub struct ReportStore {
+    pool: sqlx::SqlitePool,
+    commands: Arc<karb_core::command::Commands>,
+}
+
+impl ReportStore {
+    pub fn new(pool: sqlx::SqlitePool, commands: Arc<karb_core::command::Commands>) -> Self {
+        Self { pool, commands }
+    }
+
+    async fn keep(&self, input: serde_json::Value) -> anyhow::Result<()> {
+        let actor = karb_core::auth::Actor::job(&[KEEP_PERMISSION]);
+        let ctx = karb_core::ctx::Ctx::system(actor);
+        let run = self.commands.run(&ctx, "fleet.report.keep", input);
+        run.await.map_err(anyhow::Error::from)?;
+        Ok(())
+    }
+}
+
+#[async_trait::async_trait]
+impl FleetStore for ReportStore {
+    async fn record_ok(
+        &self,
+        host_id: &str,
+        at: &str,
+        report: &StatusReport,
+    ) -> anyhow::Result<()> {
+        self.keep(serde_json::json!({"host": host_id, "at": at, "report": report}))
+            .await
+    }
+
+    async fn record_err(&self, host_id: &str, at: &str, error: &str) -> anyhow::Result<()> {
+        self.keep(serde_json::json!({"host": host_id, "at": at, "error": error}))
+            .await
+    }
+
+    async fn latest(&self) -> anyhow::Result<Vec<HostRow>> {
+        SqliteFleetStore::new(self.pool.clone()).latest().await
+    }
+}
 
 /// One round, host by host. A host's failure is stored as its error kind
 /// (`unreachable`, `auth`, `http <code>`, `decode` or `mismatch`) and never

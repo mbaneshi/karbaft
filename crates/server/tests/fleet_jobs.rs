@@ -12,8 +12,9 @@ use karb_core::{
     site::SiteModule,
 };
 use karb_fleet_proto::{JobAccepted, JobState, ProvisionRequest, SiteJobRequest};
-use karb_module_fleet::{FleetStore, SqliteFleetStore};
+use karb_module_fleet::FleetStore;
 use karb_server::app::{AppState, build_state};
+use karb_server::fleet::ReportStore;
 use karb_server::fleet::{Transport, TransportError, follow_jobs, spawn_poller};
 use serde_json::{Value, json};
 use std::collections::HashMap;
@@ -902,7 +903,10 @@ async fn an_accepted_request_is_sent_at_once_and_its_steps_arrive() {
         &w.state,
         w.state.config.control_room.as_ref().unwrap(),
         agent.clone(),
-        Arc::new(SqliteFleetStore::new(w.state.pool.clone())),
+        Arc::new(ReportStore::new(
+            w.state.pool.clone(),
+            w.state.commands.clone(),
+        )),
         w.caps.sms(),
     );
     // The poller's first round, over nothing.
@@ -1167,7 +1171,7 @@ async fn built() -> (World, String) {
         sites: Vec::new(),
         offsite: None,
     };
-    SqliteFleetStore::new(w.state.pool.clone())
+    ReportStore::new(w.state.pool.clone(), w.state.commands.clone())
         .record_ok("h1", "2026-12-23T00:00:00Z", &report)
         .await
         .unwrap();

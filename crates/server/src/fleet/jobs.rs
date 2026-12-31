@@ -39,7 +39,7 @@ use karb_fleet_proto::{
     Capabilities, ClientDetails, JobState, ProvisionRequest, SetHostRequest, SiteJobRequest,
     clean_reason, valid_job_id,
 };
-use karb_module_fleet::{FleetStore, RequestRow, RequestState, SqliteFleetStore, active_requests};
+use karb_module_fleet::{RequestRow, RequestState, SqliteFleetStore, active_requests};
 use serde_json::json;
 use std::net::Ipv4Addr;
 use std::sync::atomic::{AtomicBool, Ordering};

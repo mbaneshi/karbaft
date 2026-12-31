@@ -16,8 +16,9 @@ use karb_core::{
     site::SiteModule,
 };
 use karb_fleet_proto::{SigningKey, StatusReport};
-use karb_module_fleet::{FleetStore, SqliteFleetStore};
+use karb_module_fleet::FleetStore;
 use karb_server::app::{AppState, build_app_with};
+use karb_server::fleet::ReportStore;
 use karb_server::fleet::{HttpTransport, Transport, TransportError, poll_once};
 use ring::rand::SystemRandom;
 use ring::signature::Ed25519KeyPair;
@@ -97,14 +98,25 @@ impl Transport for FakeTransport {
     }
 }
 
-async fn store() -> (SqliteFleetStore, tempfile::TempDir) {
-    let dir = tempfile::tempdir().unwrap();
-    let pool = karb_core::db::open(dir.path()).await.unwrap();
-    sqlx::raw_sql(karb_module_fleet::SETUP)
-        .execute(&pool)
+/// The server's own way of keeping reports, on a site with the module on.
+async fn store() -> (ReportStore, tempfile::TempDir) {
+    let (_app, state, dir) = app_with_admin().await;
+    (keeper(&state).await, dir)
+}
+
+async fn keeper(state: &AppState) -> ReportStore {
+    let program = karb_core::auth::Actor::job(&["modules:write"]);
+    let on = json!({"module": "fleet", "enabled": true});
+    state
+        .commands
+        .run(
+            &karb_core::ctx::Ctx::system(program),
+            "modules.set_enabled",
+            on,
+        )
         .await
         .unwrap();
-    (SqliteFleetStore::new(pool), dir)
+    ReportStore::new(state.pool.clone(), state.commands.clone())
 }
 
 fn ok_json(host: &str, sites: &[&str]) -> Answer {
@@ -477,7 +489,8 @@ async fn fleet_status_requires_login() {
 #[tokio::test]
 async fn fleet_status_is_404_off_the_control_room() {
     let (app, state, _d) = app_with_admin().await;
-    SqliteFleetStore::new(state.pool.clone())
+    keeper(&state)
+        .await
         .record_ok("h1", T1, &report("h1", &["alpha"]))
         .await
         .unwrap();
@@ -495,7 +508,7 @@ async fn fleet_status_is_404_off_the_control_room() {
 #[tokio::test]
 async fn fleet_status_lists_hosts_for_admin() {
     let (_app, state, _d) = app_with_admin().await;
-    let store = SqliteFleetStore::new(state.pool.clone());
+    let store = keeper(&state).await;
     store
         .record_ok("h1", T1, &report("h1", &["alpha", "beta"]))
         .await
@@ -518,7 +531,7 @@ async fn fleet_status_lists_hosts_for_admin() {
 #[tokio::test]
 async fn fleet_status_follows_the_configured_hosts() {
     let (_app, state, _d) = app_with_admin().await;
-    let store = SqliteFleetStore::new(state.pool.clone());
+    let store = keeper(&state).await;
     for h in ["h1", "retired"] {
         store
             .record_ok(h, T1, &report(h, &["alpha"]))
@@ -795,7 +808,7 @@ async fn http_transport_caps_the_body() {
 #[tokio::test]
 async fn usage_is_shown_for_today_and_looked_back_by_the_same_readers() {
     let (_app, state, _d) = app_with_admin().await;
-    let store = SqliteFleetStore::new(state.pool.clone());
+    let store = keeper(&state).await;
     let at = karb_core::clock::to_db(state.clock.now());
     let mut r = report("h1", &["alpha", "old"]);
     r.sites[0].usage = Some(karb_fleet_proto::SiteUsage {
@@ -847,7 +860,7 @@ async fn reports_arriving_together_all_count_their_usage() {
     // and the module's tables, as in production.
     let (_app, state, _dir) = app_with_admin().await;
     let pool = state.pool.clone();
-    let store = Arc::new(SqliteFleetStore::new(pool.clone()));
+    let store = Arc::new(keeper(&state).await);
     for round in 0..ROUNDS {
         let mut tasks = Vec::new();
         for h in 0..HOSTS {
@@ -875,4 +888,21 @@ async fn reports_arriving_together_all_count_their_usage() {
         .await
         .unwrap();
     assert_eq!(lines as usize, HOSTS * ROUNDS * 2, "usage lines were lost");
+}
+
+#[tokio::test]
+async fn keeping_a_report_is_in_nobodys_list_of_commands() {
+    let (_app, state, _d) = app_with_admin().await;
+    keeper(&state).await;
+    let owner = karb_core::auth::Actor {
+        sub: "owner".into(),
+        username: "owner".into(),
+        perms: vec!["*:*".into()],
+        kind: karb_core::auth::ActorKind::Human,
+    };
+    for actor in [karb_core::auth::Actor::agent_for(&owner), owner] {
+        let listed = state.commands.list_for(&actor).to_string();
+        assert!(listed.contains("fleet.site.request"), "{:?}", actor.kind);
+        assert!(!listed.contains("fleet.report.keep"), "{:?}", actor.kind);
+    }
 }
