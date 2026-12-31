@@ -28,7 +28,17 @@ Run on the joined tree: `public_same_bytes` 6, `addresses` 22, `site_public_fact
 
 **Red, and not from this join:** `role_reads`, two tests: the route `/reads/{name}` of train/2 has no row there. Neither the route nor the test is touched here.
 
-**Still open:** what the head costs at each visit, with `seo` off and on, old and new (G's number 3).
+**What the head costs at each visit** (G's number 3). The home page of the pack `professional` (46 KB), release builds of `206476e48` (old) and `16ca6fa42` (new), five programs at once, each request going to all five in a random order, 4,000 each, two rounds; the pages are the same to the byte.
+
+| | median, round 1 / 2 | p95, round 1 / 2 |
+|---|---|---|
+| `seo` off, old | 4,955 / 5,033 us | 6,022 / 6,707 us |
+| `seo` off, new | 5,021 / 5,113 | 6,065 / 6,825 |
+| `seo` off, new, a second copy | 5,008 / 5,078 | 6,016 / 6,734 |
+| `seo` on with the owner's rows, old | 5,526 / 5,594 | 6,643 / 7,372 |
+| `seo` on, new | 5,470 / 5,549 | 6,597 / 7,451 |
+
+Off: about 1 to 1.6 % (50 to 80 us) more. On: no more than before. Below G's few per cent, so nothing is kept in memory. Built without link-time optimisation, both alike; measured on a shared machine of four cores.
 
 ## Done
 
