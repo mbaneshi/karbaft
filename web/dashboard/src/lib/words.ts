@@ -8,5 +8,11 @@ import { WORDS_FOR } from './i18n';
 
 type Words = Record<string, any>;
 
-export const EN: Words | null = WORDS_FOR.en ? (await import('virtual:words-en')).default : null;
-export const PT: Words | null = WORDS_FOR.pt ? (await import('virtual:words-pt')).default : null;
+// Both asked for at once: one after the other costs a Portuguese reader a round trip.
+const [en, pt] = await Promise.all([
+	WORDS_FOR.en ? import('virtual:words-en') : null,
+	WORDS_FOR.pt ? import('virtual:words-pt') : null
+]);
+
+export const EN: Words | null = en?.default ?? null;
+export const PT: Words | null = pt?.default ?? null;
