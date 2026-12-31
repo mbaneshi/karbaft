@@ -2,13 +2,13 @@
 
 Kept by session 13 on `claude/upbeat-rubin-1wsjvo`. Session 1, CI throughput and the makers read it here. Session 1 alone merges, and alone takes `dev` into a waiting head. A red sends a piece back to its maker, and only what stands on it waits with it.
 
-Written 31 December 2026, 07:41 Tehran. `dev` is `86b9d4568`: A (#1553) and C (#1554) are in. **Nothing enters `dev` before B; after B the founder picks the first three.**
+Written 31 December 2026, 07:43 Tehran. `dev` is `86b9d4568`: A (#1553) and C (#1554) are in. **Nothing enters `dev` before B; after B the founder picks the first three.**
 
 ## On the machines
 
 | Piece | Request | Head | Tree | Read by | Second session | Missing |
 |---|---|---|---|---|---|---|
-| **B**: a module can give data to a page; side tables; one module asks another by name; the facts of the site in one read | #1556, `train/b2` | `f34ba46ea` | `6ee35c93` | F, F2 | worker 2, contract-crate, r1, 15, accounts; the memory repair: 15, running | one line in the request: what the second session found of the memory repair (22 of 22 parts and the repeats are green) |
+| **B**: a module can give data to a page; side tables; one module asks another by name; the facts of the site in one read | #1556, `train/b2` | `f34ba46ea` | `6ee35c93` | F, F2 | worker 2, contract-crate, r1, 15, accounts; the memory repair: k1, no finding | **nothing: ready for session 1** (22 of 22 parts, the repeats agree) |
 
 B's head changed at 07:13: since the named read every start of a site stayed in memory (once for each start, not for each request). Repaired, with a test. A red or killed `kernel_invariants` on the trees `84070795` or `ef06521e` is that, not chance.
 
