@@ -14,7 +14,8 @@ One batch, one comparison: the same scenarios run on dev (old) and on the whole 
 | `booking-hours.rs.txt` | appointments | the working hours read, checked and set | ready |
 | `booking-pages.py` | two whole programs | the public pages, the brief, onboarding, tasks and cards over HTTP; its use stands at its top | ready |
 | booking, the hourly pass and the reads | appointments | reminders over hours; same key, same mobile, eight at once | from m1 |
-| shop, channels | shop, channels | orders, claims, stock; what is sent | from steward worker 1 |
+| `shop.rs.txt` | shop | orders, claims, notes, the number counter, stock, purchase requests, over-long values | ready |
+| `channels.rs.txt` | channels | sending and answering by SMS and Bale, every refusal, read and unread | ready |
 | content | content | the plan: `../2026-12-31-content-plan-compare/` is another form, over HTTP | to be brought here |
 
 ## How a file runs
