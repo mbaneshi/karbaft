@@ -4,9 +4,9 @@
 
 use karb_core::settings::SettingsGroup;
 use karb_core::site::theme::{BrandPreset, ThemeSettings};
-use karb_core::theme::palette::{self, Palette, Stops, Surface};
-use karb_core::theme::scale::{Blend, Stop, Tone};
-use karb_core::theme::{Input, Mode, Oklch, PAIRS, Rgb, contrast};
+use karb_theme::palette::{self, Palette, Stops, Surface};
+use karb_theme::scale::{Blend, Stop, Tone};
+use karb_theme::{Input, Mode, Oklch, PAIRS, Rgb, contrast};
 use serde_json::{Value, json};
 
 fn hex(c: Rgb) -> String {
@@ -271,7 +271,7 @@ fn a_ground_keeps_every_pair() {
             let mut own = site.clone();
             own.palette.ground = Some(hex(ground));
             assert_eq!(palette::ground(&own), Some(ground), "{ground}");
-            let d = karb_core::theme::derive(&own).unwrap();
+            let d = karb_theme::derive(&own).unwrap();
             assert!(d.all_pass(), "{ground}");
             assert_eq!(d.modes[&Mode::Light].colors["color.surface.page"], ground);
         }
@@ -381,7 +381,7 @@ fn a_tone_or_a_blend_is_one_scheme_for_both_modes() {
     // mode. The root differs by mode, and a ground changes the light root
     // only; neither reaches a palette scheme.
     for site in sites() {
-        let root = karb_core::theme::derive(&site).unwrap();
+        let root = karb_theme::derive(&site).unwrap();
         assert_ne!(root.modes[&Mode::Light], root.modes[&Mode::Dark]);
         let mut own = site.clone();
         own.palette.ground = Some("#FFF8ED".to_owned());

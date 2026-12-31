@@ -451,11 +451,11 @@ fn the_release_image_copies_every_embedded_file() {
     );
 }
 
-/// The page builder (`site/`, `theme/` and `view.rs`) is about a quarter of the
-/// kernel, and every new look lands in it. Kernel code outside those three
-/// should not know it: the page builder registers what it offers, and the rest
+/// The page builder (`site/`, `view.rs` and the `karb-theme` crate under the
+/// kernel) is large, and every new look lands in it. Kernel code outside
+/// `site/` and `view.rs` should not know it: the page builder registers what it offers, and the rest
 /// asks the registrations. This counts the lines outside that name it (a path
-/// that starts `crate::site`, `crate::theme` or `crate::view`, not a comment).
+/// that starts `crate::site`, `karb_theme` or `crate::view`, not a comment).
 /// Each file's number may only fall; a file not listed may have none. When a
 /// tie is turned round, lower its number here (the test says so).
 const PAGE_BUILDER_TIES: &[(&str, usize, &str)] = &[
@@ -507,7 +507,7 @@ fn the_page_builder_is_named_only_where_listed() {
             .unwrap()
             .to_string_lossy()
             .replace('\\', "/");
-        if rel.starts_with("site/") || rel.starts_with("theme/") || rel == "view.rs" {
+        if rel.starts_with("site/") || rel == "view.rs" {
             continue;
         }
         let text = std::fs::read_to_string(&file).unwrap();
@@ -515,7 +515,7 @@ fn the_page_builder_is_named_only_where_listed() {
             .lines()
             .filter(|l| !l.trim_start().starts_with("//"))
             .map(|l| {
-                ["crate::site", "crate::theme", "crate::view"]
+                ["crate::site", "karb_theme", "crate::view"]
                     .iter()
                     .map(|p| {
                         l.match_indices(p)

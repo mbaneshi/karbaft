@@ -2,7 +2,7 @@ use super::blocks::{block_errors, builtin_blocks, question_list_errors};
 use super::node;
 use crate::entity::Entity;
 use crate::public_page::{RESERVED, slug_ok};
-use crate::theme::scale::{Screen, SpaceStep, WidthStep};
+use karb_theme::scale::{Screen, SpaceStep, WidthStep};
 use schemars::{JsonSchema, Schema, SchemaGenerator};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -54,8 +54,8 @@ pub struct Block {
     pub children: Vec<Block>,
 }
 
-pub use crate::theme::Band;
-pub use crate::theme::palette::Surface;
+pub use karb_theme::Band;
+pub use karb_theme::palette::Surface;
 
 /// Vertical room around a section.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
