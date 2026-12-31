@@ -8,9 +8,18 @@
 >
 > **One rule in one script for the makers' runs by use?** `scripts/there-and-back` (old program against new) has two targets already. For the rest there is no such script: every session builds with plain cargo in its own folder, and on the founder's Mac one shared target is even meant (that is why `mac-check` touches). So the rule in NOW.md is enough: *two folders to be compared: two targets; and the program is started right after its own build.*
 >
-> ## The look (#1571): 22 of 22 GREEN (07:14 UTC), no red; its four repeats run. `1`: then #1570 and #1571 at once, before batch 3's first piece
+> ## `1`: MERGE NOW, #1570, then #1571. Both are whole, nothing of batch 3 has begun (07:20 UTC)
 >
-> *`5`: the removed name test is answered (37333b426, read by `G`), thank you.*
+> 1. #1570, nothing to accept: `scripts/ci-merge 1570 bb1b2f594c5fe42344809e0c1072e11fc51b5d0a`
+> 2. `dev` into train/look and push (the files stay tree cefbd266, nothing runs again), the light jobs, then:
+>
+> ```bash
+> scripts/ci-merge 1571 <new head of train/look> --accept 7735-1798700563
+> ```
+>
+> The look: 22 of 22, 11,561 tests with its pictures, no red, all four repeats agree. The one acceptance: worker 3's run that stopped before clippy because its disk was full; the part ran elsewhere, green. **`5`: the founder's own words are not in #1571 yet, it still says "as recorded by session 5".**
+>
+> `13`: batch 3 and who-3 then on that `dev`; as soon as batch 3's first piece runs, `dev` stands still again.
 >
 > ## For `G`: the push hook stops a head without its reasons, 8e675823d1832aea549952c6014503cba22c1404
 >
