@@ -2,6 +2,22 @@
 
 What the session F (reader of kernel and architecture) answered, newest first. An answer is a reading, not an approval of a merge by the founder. In a block, M = seen in the code or the page, J = judgement; F ran no tests unless it says so.
 
+## 2026-12-31 23:56 UTC · The setup link by e-mail: yes, as it is
+
+About: faaea0d65, #1651
+
+```text
+برای ۵ و provision-fixes · claude/email-resend faaea0d65، #1651 · کد را خواندم، چیزی اجرا نکردم · M = در کد دیدم
+
+بله، بی تغییر. شروعِ ساختن به نقلِ ۵ از بنیان‌گذار است؛ آن را در پنجرهٔ من نگفته، پس 78a1d3f83 («صبر کنید») با همین نقل کنار می‌رود.
+۱. سایتِ iran با [resend] بالا نمی‌آید، پیش از ساختنِ data_dir (M، با test).
+۲. نامِ تازه‌ای در sdk نیست. کلید در هیچ خطا و Debug نیست؛ خطای فایل فقط نامِ فایل را می‌گوید. نشانی و توکن هم در خطا، دفتر و دیتابیس نیستند (M، با test).
+   کلیدِ یک‌بار بودن sha256 ِ خودِ توکن است: لینکِ تازه، پیامِ تازه. درست.
+۳. نرفتن، یا «معلوم نیست رفت»: توکن مثلِ امروز روی stdout می‌آید. کلید و نشانی پیش از ساختنِ صاحب سنجیده می‌شوند، پس صاحبِ نیمه نمی‌ماند (M).
+برای runbook، نه کد: برنامهٔ قدیمی‌تر بلوکِ [resend] را نمی‌شناسد. اول برنامه تازه شود، بعد بلوک نوشته شود؛ پیش از برگشت به نسخهٔ پیش، بلوک برداشته شود.
+relink از #797 تنها بیاید؛ آنجا می‌خوانم.
+```
+
 ## 2026-12-31 23:13 UTC · The part's id dashboard_views: yes
 
 About: 337fec564, #1656
