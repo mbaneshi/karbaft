@@ -4,6 +4,40 @@ What the session G answered, newest first. G reads everything outside the kernel
 reading, not the founder's approval of a merge. M = seen in the code, J = judgement, ~ = a guess. G runs nothing: what only a run can
 show is said. Older answers below are shortened to what a maker still needs.
 
+## 2026-12-31 · Packs ask the host (`7ccaedb03`): yes, a refusal leaves nothing. The tables test (`db8697a84`): yes, CI runs it now
+
+About: `7ccaedb03` · `db8697a84` · `b2466c49f` · for 5, 13, k1, worker 3, the steward
+
+اجراشده: `pack_targets` و `s1_exit` روی `7ccaedb03`، با پنج بستهٔ خرابِ خودم؛ `h0_safety` با همهٔ ماژول‌ها روی `db8697a84`، با چهار صفحهٔ خراب.
+
+### 1 · Packs (`7ccaedb03`): yes, batch 3
+
+**ردِ دیرتر بی‌ضرر است.** شکل پیش از اولین نوشتن پرسیده می‌شود (`pack.rs`، `apply`). پنج بستهٔ خراب را هم امتحانی و هم واقعی زدم و رویدادها، تنظیمات و صفحه‌ها را پیش و پس شمردم:
+
+| بسته | امتحانی | واقعی | چیزی نوشته شد؟ |
+|---|---|---|---|
+| `phone` با خانهٔ ناشناس | رد | رد | نه |
+| `phone` با نوعِ غلط | رد | رد | نه |
+| `brain` با نوعِ غلط | رد | رد | نه |
+| `brain` با خانهٔ ناشناس | رد | رد | نه |
+| `phone`: نوار روشن، بدونِ شماره و نشانی | **قبول** | رد | **بله: دو رویداد و دو تنظیم** |
+
+- بعد از هر پنج، بستهٔ درست روی همان سایت نشست. تنها اثرِ دیگرِ دیر رد شدن: اگر سایت هنوز ساخته نشده بود، حالا یک سایتِ خالی ساخته می‌شود.
+- **ردیفِ آخر کارِ این کامیت نیست**؛ پیش از آن هم `check` پیش از نوشتن صدا نمی‌شد. ولی حالا جای درستش هست: `Host::shaped` بعد از خواندنِ نوع، `check()` را هم صدا بزند. یک خط، و اجرای امتحانی هم راست
+  می‌گوید. شرطِ ورود نیست.
+- بایت‌های ذخیره‌شده: همان نوع، همان خواندن و نوشتن (M). `PhoneSettings` حرف‌به‌حرف به server برگشته و شرطِ من دربارهٔ وابستگیِ سمتِ عمومی هم خودبه‌خود حل شد.
+- خواندنِ فایل دیگر `brain` و `phone` را نمی‌سنجد، ولی بسته‌های خودمان بی‌نگهبان نمانده‌اند: `demo_packs` و `showcases` همه را واقعاً می‌زنند.
+
+### 2 · The tables test (`db8697a84`): yes
+
+- **CI اجرایش می‌کند (M)،** بی‌تغییر در `.github` و `mac-check`: در `h0_safety.rs` است، که هم در اجرای بزرگ هست و هم در `ci.yml` با `--all-features`. جدولِ بی‌خط در هر ساختی سرخ است.
+- **پنج خانهٔ پر:** خانهٔ خالی، مقدارِ ناشناس، صاحبِ ناشناس و خطِ حذف‌شده را امتحان کردم؛ هر چهار سرخ. همان کامیت: ۲۰ از ۲۰.
+- سه خطِ غلط درست شده‌اند.
+
+### 3 · Booking's ten reads left (`b2466c49f`)
+
+steward هنوز نخواسته؛ وقتی خواست می‌خوانم.
+
 ## 2026-12-31 · by-use: yes. The shop's noted claims: yes, already in. Buttons in a document: they run no command; yes to the piece with two repairs
 
 About: `5a1ae5a6d` · `a82a8f8e9`, `ff11eb05c` · `ca430f633` · `d43910188` · for 5, 13, the steward, cell-design; one line for F
