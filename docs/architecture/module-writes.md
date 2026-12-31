@@ -40,7 +40,8 @@ The three abilities:
 
 | Group | Lines | Which |
 |---|---|---|
-| The kernel can already | 4 | crm `direct.rs` `queue` (`append`); crm `notice.rs` the price row and `nudge.rs` `crm_offer_seen`'s row (`add_row`/`set_row`); packs `pack_seed` |
+| Done on `claude/kernel-can` | 2 | crm `notice.rs` the price row and `nudge.rs` `crm_offer_seen`'s row; both needed a kernel fix first (a number key took no row) |
+| Something else: written inside another module's transaction | 1 | crm `direct.rs` `queue`: appointments, leads and channels call it, and a side call reaches only the caller's own tables |
 | **fill** | **3** | shop `save`, the claim's line (fill alone frees it: its fields are read from its order); shop `save`, the order's line (also needs the counter and the cart's reads); crm offer reply's rewrite of itself (also needs a hook to read `crm_offer`) |
 | **goes with** | **2** | shop claims leaving with their order; crm `crm_stage_change` leaving with its deal (a counted table) |
 | **set a field** | **3** | shop claim marks its order (a plain set); crm reply's `presses` (adds to a number); crm `said_no` `keep` (also a new version, and appends to notes) |
@@ -49,7 +50,7 @@ The three abilities:
 | Something else: add to a number and read it | 1 | shop `shop_order_counter` |
 | Something else: a hook drops the record it is creating | 1 | crm offer reply |
 | Start-up SQL, repairs for earlier versions | 8 | crm `guard.rs` 3, `history.rs` 2, `said_no.rs` 2, `offer.rs` 1; they stay while those versions are supported |
-| Stays for good | 29 | hub 13 (a program with its own database); visits 10 (its own counters, added in one statement; not a module); server 3 (`heartbeat`, `proactive_case`: no module owns them); daftar 1 (writes any table by its description); knowledge 2 (a full-text index and its trigger) |
+| Stays for good | 30 | hub 13 (a program with its own database); visits 10 (its own counters, added in one statement; not a module); server 3 (`heartbeat`, `proactive_case`: no module owns them); daftar 1 (writes any table by its description); packs `pack_seed` (the kernel's table, written by the pack loader, which is no module); knowledge 2 (a full-text index and its trigger) |
 
 So fill would reach 3 (1 by itself), goes with 2, a field set 3 (1 by itself):
 8 of 89, and 2 more follow them. The largest group, 36, waits on none of the
