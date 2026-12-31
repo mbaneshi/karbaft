@@ -5,9 +5,10 @@
 //!   `outbox_id` and no `decided_at`. Through the generic commands a draft
 //!   is created only undecided, edited only while it stays undecided (the
 //!   founder edits the body in the form) and deleted only while undecided.
-//! - The settings row is written only by `crm.outreach.settings_set`.
+//! - The settings row is written only by `crm.outreach.settings_set`: the
+//!   hook asks which command the write belongs to.
 //!
-//! The outreach commands may do more: right before their own `tx.create` or
+//! For a draft the outreach commands may do more: right before their own `tx.create` or
 //! `tx.update` they write a *seal* row ([`sealed`]), and the entity hook of
 //! that same write consumes it. The seal table is not an entity and has no
 //! command, so nothing outside these commands can write one. A seal lives
@@ -48,8 +49,10 @@
 //! data says decided, and never turns a decided draft back into an open one.
 
 use crate::OutreachDraft;
+use crate::outreach::SetOutreachSettings;
 use karb_core::sdk::{
-    Column, CommandError, Entity, SideTable, SqliteConnection, Value, anyhow, sqlx,
+    Column, Command, CommandError, Entity, RecordHook, SideTable, SqliteConnection, Value, anyhow,
+    sqlx,
 };
 
 pub const SETUP: &str = "
@@ -94,30 +97,14 @@ pub(crate) fn followup_opportunity_table() -> SideTable {
         .goes_with(OutreachDraft::TYPE)
 }
 
-/// What a seal lets through.
-#[derive(Clone, Copy)]
-pub(crate) enum Seal {
-    Draft,
-    Settings,
-}
-
-impl Seal {
-    fn kind(self) -> &'static str {
-        match self {
-            Seal::Draft => "draft",
-            Seal::Settings => "settings",
-        }
-    }
-}
+/// The one kind of seal.
+const DRAFT: &str = "draft";
 
 /// Writes a seal for the one `tx.create` / `tx.update` that follows; call
 /// [`SealGuard::done`] after that write, which fails if it left the seal.
-pub(crate) async fn sealed(
-    conn: &mut SqliteConnection,
-    seal: Seal,
-) -> Result<SealGuard, CommandError> {
+pub(crate) async fn sealed(conn: &mut SqliteConnection) -> Result<SealGuard, CommandError> {
     sqlx::query("INSERT INTO crm_outreach_seal (kind) VALUES (?)")
-        .bind(seal.kind())
+        .bind(DRAFT)
         .execute(&mut *conn)
         .await
         .map_err(anyhow::Error::from)?;
@@ -143,13 +130,13 @@ impl SealGuard {
     }
 }
 
-/// Consumes one seal of `seal`'s kind; whether there was one.
-async fn consume(conn: &mut SqliteConnection, seal: Seal) -> anyhow::Result<bool> {
+/// Consumes one seal; whether there was one.
+async fn consume(conn: &mut SqliteConnection) -> anyhow::Result<bool> {
     let n = sqlx::query(
         "DELETE FROM crm_outreach_seal WHERE rowid =
              (SELECT rowid FROM crm_outreach_seal WHERE kind = ? LIMIT 1)",
     )
-    .bind(seal.kind())
+    .bind(DRAFT)
     .execute(conn)
     .await?
     .rows_affected();
@@ -248,7 +235,7 @@ pub(crate) async fn draft_created(
     id: &str,
     data: &Value,
 ) -> anyhow::Result<()> {
-    let sealed = consume(conn, Seal::Draft).await?;
+    let sealed = consume(conn).await?;
     if !sealed && !undecided(data) {
         anyhow::bail!(
             "outreach guard: a draft is created only undecided (state draft, no outbox_id, no decided_at)"
@@ -266,7 +253,7 @@ pub(crate) async fn draft_updated(
     id: &str,
     data: &Value,
 ) -> anyhow::Result<()> {
-    let sealed = consume(conn, Seal::Draft).await?;
+    let sealed = consume(conn).await?;
     if !sealed && !(was_undecided(conn, id).await? && undecided(data)) {
         anyhow::bail!(
             "outreach guard: only the outreach commands decide a draft, and a decided draft is not edited"
@@ -291,7 +278,7 @@ pub(crate) async fn draft_updated(
 }
 
 pub(crate) async fn draft_deleted(conn: &mut SqliteConnection, id: &str) -> anyhow::Result<()> {
-    let sealed = consume(conn, Seal::Draft).await?;
+    let sealed = consume(conn).await?;
     if !sealed && !was_undecided(conn, id).await? {
         anyhow::bail!("outreach guard: a decided draft is kept");
     }
@@ -309,12 +296,12 @@ pub(crate) async fn draft_deleted(conn: &mut SqliteConnection, id: &str) -> anyh
     Ok(())
 }
 
-pub(crate) async fn settings_written(conn: &mut SqliteConnection) -> anyhow::Result<()> {
-    if !consume(conn, Seal::Settings).await? {
-        anyhow::bail!(
-            "outreach guard: the outreach settings are written only by crm.outreach.settings_set"
-        );
-    }
+/// The settings are made, changed and deleted by one command alone.
+pub(crate) fn settings_written(hook: &RecordHook<'_>) -> anyhow::Result<()> {
+    anyhow::ensure!(
+        hook.command() == SetOutreachSettings::NAME,
+        "outreach guard: the outreach settings are written only by crm.outreach.settings_set"
+    );
     Ok(())
 }
 

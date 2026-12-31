@@ -11,7 +11,8 @@
 use karb_core::sdk::to_db;
 use karb_core::sdk::{
     Autonomy, Command, CommandError, Ctx, Db, Entity, FieldErrors, Find, JobDecl, Lane, Module,
-    ModuleBuilder, Records, SqliteConnection, Value, anyhow, async_trait, json, sqlx, zone_in,
+    ModuleBuilder, RecordHook, Records, SqliteConnection, Value, anyhow, async_trait, json, sqlx,
+    zone_in,
 };
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -1063,30 +1064,26 @@ impl Entity for OutreachSettings {
     }
 
     /// Written only by `crm.outreach.settings_set` (the outreach guard).
-    async fn on_created(
-        tx: &mut karb_core::sdk::SqliteConnection,
-        _ctx: &karb_core::sdk::Ctx,
+    async fn created(
+        hook: &mut RecordHook<'_>,
+        _ctx: &Ctx,
         _id: &str,
         _data: &Value,
     ) -> anyhow::Result<()> {
-        guard::settings_written(tx).await
+        guard::settings_written(hook)
     }
 
-    async fn on_updated(
-        tx: &mut karb_core::sdk::SqliteConnection,
-        _ctx: &karb_core::sdk::Ctx,
+    async fn updated(
+        hook: &mut RecordHook<'_>,
+        _ctx: &Ctx,
         _id: &str,
         _data: &Value,
     ) -> anyhow::Result<()> {
-        guard::settings_written(tx).await
+        guard::settings_written(hook)
     }
 
-    async fn on_deleted(
-        tx: &mut karb_core::sdk::SqliteConnection,
-        _ctx: &karb_core::sdk::Ctx,
-        _id: &str,
-    ) -> anyhow::Result<()> {
-        guard::settings_written(tx).await
+    async fn deleted(hook: &mut RecordHook<'_>, _ctx: &Ctx, _id: &str) -> anyhow::Result<()> {
+        guard::settings_written(hook)
     }
 }
 
