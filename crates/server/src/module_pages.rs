@@ -158,7 +158,8 @@ fn page_route(
                 };
                 return draw(&state, &uri, gave, form, &lane, false).await;
             }
-            let input = page_input(&params, query, &headers, &method, &client);
+            let mut input = page_input(&params, query, &headers, &method, &client);
+            input.counted = refusal.is_some();
             let res = match refusal {
                 Some(r) => refused(&state, &m, &a, &uri, input, r, &lane).await,
                 None => {
@@ -239,7 +240,15 @@ pub(crate) async fn private(mut res: Response) -> Response {
 
 /// What a page is asked with: the loader's input, the caller's agent and
 /// whether it is a HEAD, and the key it is counted by.
-type Asked = (PageInput, String, bool, String);
+#[derive(Clone)]
+struct Asked {
+    input: PageInput,
+    agent: String,
+    head: bool,
+    client: String,
+    /// It shows again what a send, counted already, was told.
+    counted: bool,
+}
 
 fn page_input(
     params: &RawPathParams,
@@ -256,12 +265,20 @@ fn page_input(
     let agent = headers.get(header::USER_AGENT);
     let agent = agent.and_then(|v| v.to_str().ok()).unwrap_or("").to_owned();
     let head = *method == Method::HEAD;
-    (PageInput { params, query }, agent, head, client.to_owned())
+    Asked {
+        input: PageInput { params, query },
+        agent,
+        head,
+        client: client.to_owned(),
+        counted: false,
+    }
 }
 
 /// What a page answered with: something to draw, or another address.
 enum Loaded {
     Draw(Drawing),
+    /// Too many calls, in the site's own words.
+    Full(Duration),
     SeeOther(String),
 }
 
@@ -308,13 +325,22 @@ async fn load(
 ) -> Result<Loaded, PageError> {
     let ctx = asker(state, at, lane);
     let reads = state.read_pool.clone();
-    let (input, agent, head, client) = input;
+    let Asked {
+        input,
+        agent,
+        head,
+        client,
+        counted,
+    } = input;
     let mut request = at.request(ctx, state.commands.clone(), reads, &agent);
     (request.params, request.query) = (input.params, input.query);
     // `forms_closed` is not filled for a page: a view writes nothing, and a
     // send is closed on its own path (`submit`).
     request.head = head;
     request.called_from(&client);
+    if counted {
+        request.counted_before();
+    }
     let fault = |why: String| Err(PageError::Failed(anyhow::anyhow!(why)));
     let mut wait = None;
     let (status, template, data, path) = match at.answer(request).await {
@@ -342,8 +368,7 @@ async fn load(
             wait = Some(long);
             (StatusCode::TOO_MANY_REQUESTS, template, data, None)
         }
-        // A page's view has no caller to count yet, so no limit can be full here.
-        Err(Refuse::Full(_)) => return fault("a full page".to_owned()),
+        Err(Refuse::Full(wait)) => return Ok(Loaded::Full(wait)),
         Err(Refuse::Said { code, .. }) => return fault(format!("a page said {code}")),
     };
     Ok(Loaded::Draw(Drawing {
@@ -433,7 +458,11 @@ async fn asked(
                 false => Ok((drawing, off)),
             }
         }
-        Ok(Loaded::SeeOther(_)) if off => Err(not_found(state).await),
+        Ok(Loaded::SeeOther(_) | Loaded::Full(_)) if off => Err(not_found(state).await),
+        Ok(Loaded::Full(wait)) => {
+            let secs = crate::addresses::whole_seconds(wait);
+            Err(forms::too_many(state, secs).await)
+        }
         Ok(Loaded::SeeOther(to)) => Err(see(state, in_lane(lane, &to))),
         Err(PageError::NotFound) => Err(not_found(state).await),
         Err(PageError::Failed(e)) => {
@@ -504,8 +533,9 @@ async fn send(
     (command, input, fields): (&str, Asked, Vec<(String, String)>),
     lane: &Lane,
 ) -> Response {
-    let params = input.0.params.clone();
-    let again = input.clone();
+    let params = input.input.params.clone();
+    let mut again = input.clone();
+    again.counted = true;
     let blank = FormState::default();
     // The page itself says whether there is something to send to, and takes
     // its limit once.

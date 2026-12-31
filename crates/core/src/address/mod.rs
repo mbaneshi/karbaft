@@ -215,6 +215,7 @@ impl Declared {
             own: self.own.clone(),
             limits: self.limits.clone(),
             caller: String::new(),
+            counted: false,
             inbox: None,
         }
     }
@@ -248,6 +249,8 @@ pub struct Request {
     own: Hand,
     limits: Arc<Limits>,
     caller: String,
+    /// Its use of the limits is counted already.
+    counted: bool,
     inbox: Option<Arc<dyn Waits>>,
     /// What [`Request::agent`] works with; kept without its type, so that
     /// addresses do not reach back to the door built on them.
@@ -277,9 +280,16 @@ impl Request {
         self.caller = opaque(address);
     }
 
+    /// The server says that this call only shows again what a call before it,
+    /// counted then, was told: no limit is asked a second time.
+    pub fn counted_before(&mut self) {
+        self.counted = true;
+    }
+
     /// One use of each `(limit, key)`, all or none. Refused, it is
     /// [`Refuse::Full`] with the longest of the waits.
     pub fn limit(&self, asks: &[(&str, &str)]) -> Result<Used, Refuse> {
+        let asks = if self.counted { &[] } else { asks };
         let taken = self.limits.take(asks, self.ctx.clock.now());
         taken.map_err(|no| match no {
             Refused::Full(wait) => Refuse::Full(wait),

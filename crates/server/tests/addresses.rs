@@ -3147,6 +3147,9 @@ impl Address for Step {
     }
     async fn answer(&self, req: karb_core::sdk::Request) -> Result<Answer, Refuse> {
         let place = req.param("place");
+        if place == "few" {
+            let _ = req.limit(&[("steps", req.caller())])?;
+        }
         Ok(Answer::Page {
             status: if place == "shut" { 410 } else { 200 },
             template: STEP.template,
@@ -3195,6 +3198,7 @@ impl Module for Steps {
     }
     fn register(&self, m: &mut ModuleBuilder) {
         m.command(TakeStep);
+        m.limit("steps", 2, std::time::Duration::from_secs(600));
         m.address(Step(self.0, self.1));
         m.templates(&[(
             "steps/page.html",
@@ -3285,6 +3289,46 @@ async fn a_pages_own_form_runs_its_command_and_shows_what_it_gave() {
     assert_eq!(open(&there).await.0, 404);
     let (status, _, _) = send(&t, posted("/step/a", "n=2")).await;
     assert_eq!(status, StatusCode::NOT_FOUND);
+}
+
+/// Two tries are two, each with its error shown; the third is one too many,
+/// and so is a look then.
+#[tokio::test]
+async fn a_refused_send_counts_once_and_a_full_limit_is_a_429() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut all = modules();
+    all.push(Box::new(Steps(Who::Visitor("steps:take"), true)));
+    let config = Config::minimal(dir.path());
+    let built = build_app_with(config, all, Default::default()).await;
+    let (app, state) = built.unwrap();
+    let t = T {
+        app,
+        state,
+        _dir: dir,
+    };
+    for _ in 0..2 {
+        let (status, headers, _) = send(&t, posted("/step/few", "n=x")).await;
+        assert_eq!(status, StatusCode::SEE_OTHER);
+        let again = headers[header::LOCATION].to_str().unwrap().to_owned();
+        for _ in 0..2 {
+            let (status, _, body) = call(&t, Method::GET, &again, "").await;
+            assert_eq!(status, StatusCode::OK, "{body}");
+            assert_eq!(body, "few,,,,open,x,wrong");
+        }
+    }
+    let third = send(&t, posted("/step/few", "n=x")).await;
+    let look = call(&t, Method::GET, "/step/few", "").await;
+    let made_up = call(&t, Method::GET, "/step/few?again=made-up", "").await;
+    for (status, headers, body) in [third, look, made_up] {
+        assert_eq!(status, StatusCode::TOO_MANY_REQUESTS, "{body}");
+        let wait: u64 = headers[header::RETRY_AFTER]
+            .to_str()
+            .unwrap()
+            .parse()
+            .unwrap();
+        assert!((1..=600).contains(&wait), "{wait}");
+        assert!(body.contains("intake.rate_limited"), "{body}");
+    }
 }
 
 #[tokio::test]
