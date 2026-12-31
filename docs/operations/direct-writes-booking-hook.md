@@ -20,6 +20,19 @@ Tried, not only read: `claude/appt-hook-try` `b33c1bc85` (NOT for joining) adds 
 - **4, if F wants it closed:** the site's zone comes from `hook.site()`, which is there. Only the place's own zone needs the read. Without it the zone would have to be stored in the booking, a change of a stored shape.
 - **5, without it:** the rule of `put` (about 40 lines: keep, move or cancel a job) stands twice, once for the hook and once for `Tx`. A write through this handle is no event, so `commit` still asks for one. The pass logs `booking_jobs.synced` already.
 
+## Where each stands (07:30 UTC)
+
+| # | F's word (`claude/f-answers` `47c82594f`) | Built |
+|---|---|---|
+| 1, 2 | yes; the job's command must be the module's own, else an error | `67d111f08`; I see no check of the command there |
+| 3 | yes: the id alone, after `on_deleted`, on delete, erase and purge | not yet |
+| 4 | yes, 01:32 UTC: `hook.records()` gives all types of the same module, read only | **not yet** |
+| 5 | half: "the same two on `Tx` too; one function, two callers" | **not yet** |
+
+On 5: `at` and `cancel_key` on `Tx` alone still leave two functions, because `Tx` and `RecordHook` are two types with the same names on them. `tx.hook(...)` gives F's one function (11 lines in the try) and then `Tx` needs neither. That is the one open question.
+
+F's conditions for the change, taken over: a `false` of `add_row` ignored is the planted fault, beside the moved booking that keeps its old reminder; a running job is not cancelled and the new time waits, with a test; the time of a day-long booking is measured (8 hours is above, 24 is to be added).
+
 ## Line by line
 
 | Today | With the calls | Kernel |
@@ -70,4 +83,4 @@ So 5 to 13 in 100 slower; for a usual booking 0.3 to 1.3 ms. The runs themselves
 
 The guards and clippy were not run on the try. Eight requests at once and the by-use scenarios were not run on it: they belong to the real change. `forget` is only planned.
 
-**I wait for** the step on `RecordHook` from accounts, and F's word on 3, 4 and 5. Then the change is in `occupancy.rs`, `schedule.rs`, `model.rs` and `due.rs`.
+**I wait for** 3 and 4 from accounts, and F's word on 5. Then the change is in `occupancy.rs`, `schedule.rs`, `model.rs` and `due.rs`.
