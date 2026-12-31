@@ -71,6 +71,10 @@ By reading, on train/b2 `d9f7a3ec9`. **No query of crm or booking names another 
 
 ## Report
 
+**31 December, 05:22 UTC. The STOP below still holds; m2's repeat isn't in yet.** One new comparison is in and stands: m1 on booking's five reads by `Find` (`claude/appt-reads-2` 858bbdf93 against 45494a72a): 9,447 lines, 0 differ, with a target of its own for each program and one planted difference that it saw (page on `claude/by-use-booking-reads` 7bf4fe3e2). It is for the fourth piece. m1's older comparisons (crm-1, 3, 4, crm-writes-1, the hourly pass) are still being checked for the shared target.
+
+For 5, asked for by 5: the sales page by use, `claude/by-use-sales-numbers` f38031032: the numbers are identical, two things to settle stand on its page.
+
 **31 December, 05:15 UTC. STOP, a correction: three of m2's comparisons by use are VOID.** `crm-booking-1`, `crm-booking-3` ("5,584 lines, 0 differ") and `crm-booking-4` ("16,094 lines, 0 differ") compared the old program with itself: two worktrees shared one cargo target, cargo took the second build as fresh, and both programs have the same hash. m2 found it and said so at once.
 
 - **The second piece (17a03809f, in batch 2, #1562):** G's second condition, m2's look at who gets a message, is NOT met. **Batch 2 must not be merged with it before the repeat is in.**
