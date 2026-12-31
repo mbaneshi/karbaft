@@ -27,8 +27,9 @@ use crate::said_no::closed;
 use crate::{Channel, load_settings};
 use karb_core::sdk::to_db;
 use karb_core::sdk::{
-    Audit, Autonomy, Command, CommandError, Ctx, Db, FieldErrors, JobDecl, Lane, ModuleBuilder,
-    Read, SqliteConnection, Tx, Value, anyhow, async_trait, json, normalize_ir_mobile, sqlx,
+    Audit, Autonomy, Column, Command, CommandError, Ctx, Db, FieldErrors, Find, JobDecl, Lane,
+    ModuleBuilder, Read, SideTable, SqliteConnection, Tx, Value, anyhow, async_trait, json,
+    normalize_ir_mobile, sqlx,
 };
 use schemars::JsonSchema;
 use serde::Deserialize;
@@ -60,6 +61,26 @@ pub const SETUP: &str = "
         one INTEGER PRIMARY KEY CHECK (one = 1),
         sms_part_rial INTEGER NOT NULL
     );";
+
+/// Who a notice goes to, and how far it got. [`SETUP`] made the table first,
+/// with its check and its index; this declares it.
+pub(crate) fn to_table() -> SideTable {
+    let word = |max| Column::Machine {
+        max,
+        made_by: "This program names it.",
+    };
+    SideTable::new("crm_notice_to")
+        .key("notice_id", Column::Id)
+        .key("business_id", Column::Id)
+        .required("channel", word(16))
+        .required(
+            "state",
+            Column::Word(&["waiting", "queued", "stopped", "left"]),
+        )
+        .optional("why", word(64))
+        .optional("outbox_id", Column::Id)
+        .kept_for_ever("the record of who a notice went to")
+}
 
 /// Where else the build knows a client from. Set once by the module wiring,
 /// by the module that owns that record, so that this one never reads it.
@@ -566,18 +587,16 @@ impl Command for Feed {
                 }
                 Err(why) => ("left", Some(why), None),
             };
-            sqlx::query(
-                "UPDATE crm_notice_to SET state = ?, why = ?, outbox_id = ?
-                 WHERE notice_id = ? AND business_id = ? AND state = 'waiting'",
-            )
-            .bind(state)
-            .bind(why)
-            .bind(outbox_id)
-            .bind(&notice)
-            .bind(&business)
-            .execute(tx.conn())
-            .await
-            .map_err(other)?;
+            let this = Find::all()
+                .eq("notice_id", notice.clone())
+                .eq("business_id", business)
+                .eq("state", "waiting");
+            let now = [
+                ("state", json!(state)),
+                ("why", json!(why)),
+                ("outbox_id", json!(outbox_id)),
+            ];
+            tx.set_rows(&to_table(), &this, &now).await?;
             changed.push(notice);
         }
         changed.dedup();
@@ -613,14 +632,11 @@ impl Command for Stop {
     async fn execute(&self, ctx: &Ctx, input: NoticeKey) -> Result<Value, CommandError> {
         person(ctx, Self::NAME)?;
         let mut tx = self.db.write(Self::NAME).await?;
-        let stopped = sqlx::query(
-            "UPDATE crm_notice_to SET state = 'stopped' WHERE notice_id = ? AND state = 'waiting'",
-        )
-        .bind(&input.key)
-        .execute(tx.conn())
-        .await
-        .map_err(other)?
-        .rows_affected();
+        let waiting = Find::all()
+            .eq("notice_id", input.key.clone())
+            .eq("state", "waiting");
+        let now = [("state", json!("stopped"))];
+        let stopped = tx.set_rows(&to_table(), &waiting, &now).await?;
         if stopped > 0 {
             audit(&mut tx, ctx, &input.key, "crm.notice.stopped").await?;
             tx.commit().await?;
