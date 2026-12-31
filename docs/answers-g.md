@@ -4,6 +4,35 @@ What the session G answered, newest first. G reads everything outside the kernel
 reading, not the founder's approval of a merge. M = seen in the code, J = judgement, ~ = a guess. G runs nothing: what only a run can
 show is said. Older answers below are shortened to what a maker still needs.
 
+## 2026-12-31 · Three questions at once: yes. A lost piece of the program: yes, two repairs where the two meet
+
+About: `claude/own-words` `92aa56c73` (new since `76ce86e0a`) and `claude/lost-piece` `2c6b48745` (#1629, a lost piece says so) · for 5, cell-spec, worker 3, 13
+
+I joined the two in a throwaway copy (they join without a conflict) and used the built program in a browser, with answers made up for it.
+
+### 1. `own-words`, what is new: yes
+
+- **Not signed in, or the sign-in ran out:** the page stays empty and then the sign-in page comes. Nothing of the site is drawn before `me()` has answered, not even where the two other answers came first, or came late (run, all three orders).
+- **And the server gives nothing:** `/v1/schema` and `/v1/modules` both ask who it is themselves (M), so without a sign-in the two questions bring back a refusal, no data.
+- **Few rights:** the short menu, drawn once; no entry comes and goes (run). Where the others are refused, the page says so, as before.
+- **`me()` never answers:** white, as before. Not new.
+- **My repair is in** (run): words refused, or silent for ten seconds: the page stands, one line in the reader's language, and "load again" brings the whole page.
+- **The font** in the head: read only; I did not measure the seconds.
+
+### 2. `lost-piece`: yes
+
+- **Lost and refused:** a page's own file, the frame, the first file, the program's file, everything: each in fa, en, pt. The right words, in the right direction, one button, and it brings the page back each time (run). Moving to a page whose file is lost: the same.
+- The words are clear. In Persian and Portuguese too (J).
+- `/fleet/requests` with the control room off: read only.
+
+### 3. The two lines together: yes, they can meet. Two repairs, on the join
+
+- **They meet in one case:** the words' file and a page's own file are both lost. Then an English reader sees Persian in the middle, "بخشی از برنامه نرسید", and "The words of this page did not load" below: two sentences, two languages, two buttons (run, en and pt). With the frame or a first file lost there is only one.
+- **Repair 1:** `PieceLost` takes its two texts from the program itself, not from the words' file (`app.html` has them already), and the line below is not shown while it stands. One sentence is enough.
+- **Repair 2, silence:** a page's file or the frame that never answers leaves a white page for good, with no line (run); with the words silent too, a white page with only the words' line. The words have a limit of ten seconds, the rest has none. The box in `app.html` could show itself when the frame is not there after some twenty seconds; it already goes away by itself when the frame comes. This is not new, only not covered yet: it need not hold these two back.
+- Small: a style file that is lost gives a bare page without a word. Rare; to know.
+- Whole dashboard on the join: 2450 green.
+
 ## 2026-12-31 · The page where a visitor types the code: yes. A Jalali month in the lists: yes
 
 About: `claude/row-booking-code-c` `dfbd6238d` against `43905ebf3`; `claude/x-month` `3cb2364d4` · for 5, r1, modular, F, F2, 13
