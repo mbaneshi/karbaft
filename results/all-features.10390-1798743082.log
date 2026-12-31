@@ -1,0 +1,147 @@
+   Compiling karb-countries v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/countries)
+   Compiling karb-look v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/look)
+   Compiling karb-base v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/base)
+   Compiling karb-media v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/media)
+   Compiling karb-theme v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/theme)
+   Compiling karb-fleet-proto v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/fleet-proto)
+   Compiling karb-server v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/server)
+   Compiling karb-docs v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/docs)
+   Compiling karb-markdown v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/markdown)
+   Compiling karb-agent v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/agent)
+   Compiling karb-contract v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/contract)
+   Compiling karb-tree v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/tree)
+   Compiling karb-core v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/core)
+   Compiling karb-module-crm v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/modules/crm)
+   Compiling karb-module-redirects v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/modules/redirects)
+   Compiling karb-module-shop v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/modules/shop)
+   Compiling karb-module-knowledge v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/modules/knowledge)
+   Compiling karb-module-journeys v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/modules/journeys)
+   Compiling karb-module-faq v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/modules/faq)
+   Compiling karb-module-mcp v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/modules/mcp)
+   Compiling karb-module-fleet v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/modules/fleet)
+   Compiling karb-module-studio v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/modules/studio)
+   Compiling karb-module-aliases v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/modules/aliases)
+   Compiling karb-module-charges v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/modules/charges)
+   Compiling karb-words v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/words)
+   Compiling karb-module-cad v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/modules/cad)
+   Compiling karb-fleet-net v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/fleet-net)
+   Compiling karb-files v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/files)
+   Compiling karb-pages v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/pages)
+   Compiling karb-module-seo v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/modules/seo)
+   Compiling karb-module-licenses v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/modules/licenses)
+   Compiling karb-module-content v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/modules/content)
+   Compiling karb-module-work v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/modules/work)
+   Compiling karb-module-blocks v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/modules/blocks)
+   Compiling karb-packs v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/packs)
+   Compiling karb-provider-fleet-http v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/providers/fleet_http)
+   Compiling karb-provider-ifthenpay v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/providers/ifthenpay)
+   Compiling karb-engine v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/engine)
+   Compiling karb-provider-mellipayamak v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/providers/mellipayamak)
+   Compiling karb-public v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/public)
+   Compiling karb-notices v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/notices)
+   Compiling karb-daftar v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/daftar)
+   Compiling karb-provider-bale v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/providers/bale)
+   Compiling karb-provider-stripe v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/providers/stripe)
+   Compiling karb-provider-disk v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/providers/disk)
+   Compiling karb-module-channels v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/modules/channels)
+   Compiling karb-module-leads v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/modules/leads)
+   Compiling karb-module-appointments v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/modules/appointments)
+   Compiling karb-provider-zibal v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/providers/zibal)
+   Compiling karb-provider-smsgate v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/providers/smsgate)
+   Compiling karb-provider-kavenegar v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/providers/kavenegar)
+   Compiling karb-provider-s3 v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/providers/s3)
+   Compiling karb-provider-openai-compat v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/providers/openai_compat)
+   Compiling karb-views v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/views)
+   Compiling karb-visits v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/visits)
+   Compiling karb-provider-zarinpal v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/providers/zarinpal)
+   Compiling karb-modules v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/modules/all)
+    Finished `test` profile [unoptimized] target(s) in 1m 37s
+     Running tests/app_mounts.rs (/home/user/mbaneshi/queue-work/target/debug/deps/app_mounts-3b66a54a83d8d989)
+
+running 19 tests
+test a_directory_inside_the_data_dir_is_served ... ok
+test a_changed_file_is_sent_again ... ok
+test a_directory_that_holds_the_local_storage_is_refused ... ok
+test a_large_file_streams_whole ... ok
+test a_matching_etag_does_not_open_the_gate ... ok
+test a_matching_if_none_match_is_a_304_without_a_body ... ok
+test a_symlink_swapped_to_the_data_dir_is_refused ... ok
+test another_spelling_of_the_data_dir_is_refused ... ok
+test an_index_linked_out_of_the_directory_is_not_served ... ok
+test bare_prefix_redirects ... ok
+test disabled_module_is_not_found ... ok
+test files_carry_a_strong_etag_and_length ... ok
+test hashed_assets_are_immutable_for_the_member_only ... ok
+test member_gets_files_and_spa_fallback ... ok
+test absent_without_config_or_sign_in_or_dir ... ok
+test a_directory_that_holds_the_data_is_refused ... ok
+test signed_out_is_sent_to_sign_in ... ok
+test the_configured_directory_may_be_a_symlink ... ok
+test traversal_is_refused ... ok
+
+test result: ok. 19 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.16s
+
+     Running tests/h0_safety.rs (/home/user/mbaneshi/queue-work/target/debug/deps/h0_safety-21236c45ffb11326)
+
+running 22 tests
+test agent_with_kb_read_can_search ... ok
+test cross_origin_code_sign_in_is_refused ... ok
+test agent_without_kb_read_cannot_search ... ok
+test every_line_of_the_tables_page_is_filled ... ok
+test columns_named_like_a_key_are_hidden ... ok
+test cross_origin_login_is_refused ... ok
+test every_record_type_has_its_answer_for_visitors ... ok
+test every_table_of_a_fresh_site_has_its_line ... ok
+test cross_site_and_mismatched_origin_are_refused ... ok
+test f1_agent_default_deny_over_every_command ... ok
+test f1_agents_read_only_the_reviewed_fields ... ok
+test f1_only_reviewed_record_types_opt_in_to_agent_proposals ... ok
+test f1_visitor_runs_only_the_reviewed_list ... ok
+test module_public_pages_are_reviewed ... ok
+test reads_are_not_checked ... ok
+test public_sources_are_reviewed ... ok
+test same_origin_and_headerless_clients_still_work ... ok
+test sibling_subdomain_cannot_log_out_or_approve ... ok
+test visitor_cannot_check_a_lead ... ok
+test v1_caller_cannot_set_cancel_base ... ok
+test views_write_their_joins_with_on ... ok
+test visitor_cannot_search_knowledge ... ok
+
+test result: ok. 22 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 15.78s
+
+     Running tests/storage_api.rs (/home/user/mbaneshi/queue-work/target/debug/deps/storage_api-20e6a2c5da88013e)
+
+running 30 tests
+test a_hung_up_upload_for_an_erased_account_is_removed ... ok
+test a_member_keeps_at_most_1000_files_however_they_arrive ... ok
+test a_member_holds_one_upload_body_at_a_time ... ok
+test a_dripping_upload_body_hits_the_total_deadline ... ok
+test a_member_may_not_store_nothing ... ok
+test an_abandoned_body_frees_the_members_turn ... ok
+test a_stalled_upload_body_times_out_and_frees_the_turn ... ok
+test an_apps_key_without_a_compiled_mount_opens_nothing ... ok
+test an_upload_that_outlives_its_account_is_removed ... ok
+test a_refused_mount_opens_no_member_storage ... ok
+test a_member_uploads_at_most_120_times_an_hour ... ok
+test deleting_frees_room_under_the_site_cap ... ok
+test as_member_header_beats_dashboard_session ... ok
+test erasing_after_a_hung_up_upload_leaves_no_bytes ... ok
+test end_users_only_reach_their_own_files ... ok
+test member_is_limited ... ok
+test member_is_shut_out_of_the_rest_of_v1 ... ok
+test member_quota_is_100_mib ... ok
+test member_storage_follows_the_module_switch ... ok
+test member_uploads_lists_downloads_deletes_own_file ... ok
+test members_cannot_see_each_others_files ... ok
+test photos_as_site_media_are_served_as_jpeg ... ok
+test no_apps_no_member_storage ... ok
+test private_images_get_a_preview_and_stay_private ... ok
+test quota_and_signin_are_enforced ... ok
+test list_next_cursor_is_present_iff_more_rows_exist ... ok
+test small_files_and_site_media ... ok
+test the_site_cap_counts_every_kind_and_the_multipart_path ... ok
+test the_site_cap_refuses_uploads_over_it_and_accepts_just_under ... ok
+test upload_download_and_share_over_http ... ok
+
+test result: ok. 30 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 4.66s
+
