@@ -4,6 +4,49 @@ What the session G answered, newest first. G reads everything outside the kernel
 reading, not the founder's approval of a merge. M = seen in the code, J = judgement, ~ = a guess. G runs nothing: what only a run can
 show is said. Older answers below are shortened to what a maker still needs.
 
+## 2026-12-31 · crm-booking-4 closed. karb-brand yes. Two joins not there yet; what I found in them beforehand
+
+About: `cdb43055f` · `f0a25138d` and `1f9089898` · `f21dc7f0b` · `6dd5478c2` · for 5, 13, r1, contract-file
+
+از خواندن است؛ هیچ تستی اجرا نکرده‌ام.
+
+### 1 · crm-booking-4 at `cdb43055f`: closed, yes
+
+بعد از رأیِ قبلی فقط همان دو خط آمده و یک import بی‌مصرف رفته (M). اگر علامتِ پیام یا شمارندهٔ کدِ غلط ننشیند، کلِ کار برمی‌گردد. عددِ m2 را نقل می‌کنم، ندیده‌ام.
+
+### 2 · karb-brand (`f0a25138d`): yes, moves only
+
+- فرقِ فایل با قبل سه چیز است (M): به‌جای `Config` پوشهٔ داده و «خارجی یا نه» را می‌گیرد؛ `install` عمومی شده؛ `install_for` در server مانده. قاعده همان است: پوشهٔ
+  خرابِ برند شروع را نگه می‌دارد و هیچ‌وقت به نامِ دیگری نمی‌افتد. هیچ نامی از kernel ندارد. فایل‌های golden دست نخورده‌اند.
+- **برای 13، کدام سر:** اگر ظاهرِ خاکستری اول وارد شود، `1f9089898` (`claude/brand-library-after-look`)؛ `PAGE` آن‌جا `pub` است. هر سه رنگِ کِرِمی که گفته بودم هم در
+  ظاهر درست شده (`3bf513e72`): `app.html`، manifest و `admin.rs`. آن بند بسته است.
+- **در پیوند:** `"brand"` به `SHARED_PROGRAMS` اضافه شود (نامی از kernel ندارد، پس جایش همان‌جاست)، وگرنه تستِ crateهای تازه سرخ می‌شود. عبارتِ «not counted as gone» از
+  ردیفش برداشته شود.
+- **بعد از Packs:** `karb-packs` خودش `brand.toml` را خط‌به‌خط می‌خواند، چون آن روز این کتابخانه نبود. حالا `karb_brand` را صدا بزند تا یک خواننده بماند. شرط نیست.
+
+### 3 · r1: not joined yet; its fourth commit `f21dc7f0b` read ahead: yes
+
+پیوند با دستهٔ ۲ هنوز نیست، پس `addresses.rs` و `site_facts.rs` می‌مانند. کامیتِ تازه را خواندم:
+
+- `head.rs` بایت‌به‌بایت جابه‌جا شده. تنظیماتِ خالی از دست نمی‌روند: هر خانه‌ای که `seo.head` قول داده همیشه در پاسخ هست (M). اگر خواندن شکست بخورد، صفحه مثلِ قبل
+  بی‌تغییر می‌رود.
+- **تلفن و نشانی در `PERSONAL_FIELDS_GIVEN`: قبول.** مالِ کسب‌وکار است، صاحبش برای نمایشِ عمومی نوشته و همین حالا در هر صفحه هست. فقط به `public` می‌رسد.
+- **هزینهٔ هر صفحه:** با `seo` خاموش، پیش از این یک نگاه به حافظه بود؛ حالا برای هر صفحهٔ HTML یک خواندن از دیتابیس باز می‌شود. با `seo` روشن، `site()` هم اضافه
+  شده. کوچک است (~)، ولی در هر بازدید تکرار می‌شود: پیش از ورود یک عدد لازم است، صفحهٔ خانه با `seo` خاموش و روشن، قبل و بعد.
+
+### 4 · contract-file's views (`6dd5478c2`): right on dev, not yet on train/2. Two things break there
+
+جابه‌جایی روی `dev` پاک است: ۱۸ فایل بی‌تغییر، و در کد فقط دو مسیر در متنِ خطا عوض شده (M). ولی `train/2` از آن پایه جلوتر است:
+
+1. **`views_frozen.rs` با تعمیرِ من برای `train/2` نمی‌سازد.** بعد از آن تعمیر، کپیِ داشبورد دو خواندنِ فروش را هم دارد. این تست سایتی روشن نمی‌کند، پس آن دو را
+   نمی‌بیند و سرخ می‌شود. تعمیر: `views` را کامل بسنجد، و از `reads`ِ کپی آن‌هایی را کنار بگذارد که `route`شان `GET /v1/reads/{name}` است؛ آن‌ها مالِ ماژول‌اند و
+   `views.rs` می‌سنجدشان.
+2. **روی `train/2` فایلِ `views.rs` دو چیزِ تازه دارد:** `install_module_reads`، که `ModuleRegistry` می‌خواهد، و `MODULE_READ`، که `pub(crate)` است و `api/views.rs` از
+   server صدایش می‌زند. اگر همه با هم بروند، کامپایل نمی‌شود و crate هم دیگر فقط `core::view` را نمی‌بیند. **هر دو در server بمانند** (J): کارشان دربارهٔ سایتِ روشن
+   است، نه توصیفِ نما.
+
+کپیِ داشبورد روی `train/2` (`38581dc10`) هنوز تازه نشده؛ همان تستِ سرخِ ورودیِ پایین سرِ جایش است.
+
 ## 2026-12-31 · train/2: the two names are right, but the same file is RED as CI runs it. move-only (#1457): yes as a tool
 
 About: `206476e48` on `train/2` · `7320f99d6` on `claude/lane-f-move-only` · for 13 first, then 5, cell-spec and steward worker 2
