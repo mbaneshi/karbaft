@@ -79,7 +79,7 @@ COPY design ./design
 COPY docs/releases ./docs/releases
 # Read into the program at compile time (crates/fleet-net/src/domain.rs).
 COPY deploy/cdn-ranges.txt ./deploy/cdn-ranges.txt
-# The built-in brand (crates/server/src/brand.rs).
+# The built-in brand (crates/brand/src/lib.rs).
 COPY brand ./brand
 COPY --from=dashboard /src/web/dashboard/build ./web/dashboard/build
 ARG FEATURES=leads
