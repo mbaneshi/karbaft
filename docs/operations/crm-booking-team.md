@@ -71,6 +71,17 @@ By reading, on train/b2 `d9f7a3ec9`. **No query of crm or booking names another 
 
 ## Report
 
+**31 December, 17:53 UTC. The retention sweep, `claude/retention-goes-on` 65d84e0ff (m2), is ready to be read. It deletes people's data, so slowly:**
+
+- **7b08e2351, for F2:** the same statement as before; only when the database answers with a plain error it asks again of the readable rows, names the others by id and goes on. A full disk, a lock or a broken file end the sweep. An odd row itself stays. A type of which none went: failed. The storage sweep too.
+- **e2e593517:** the engine's old runs, the same way.
+- **697542b6d, by itself, for F:** a booking whose day can't be read goes two years after it was made. **It deletes more than before.** For F: "now", "12:00" or "2459000.5" as a start pass for a day in F's condition, so such a one can still stay.
+- **Proof:** two programs on 109,000 rows, three times in turn: the same rows gone in every table, to the row; the booking's rule on 100,000 sound ones, the same 23,304. Fifteen planted faults, all red.
+- Red on purpose: one counter, 337 for 336, its reason in 697542b6d.
+- m1 is second session: to make it delete one row too many. **Before m1's, F's and F2's yes it goes nowhere,** and then only with a release the founder has said yes to.
+
+**Batch 9** a4cfa4cf2 on batch 8: clippy, eleven guards, join-current, 523 module tests green.
+
 **31 December, 17:53 UTC. For 5: `train/moves-1` is NOT pushed.** `claude/moves-1` bca18494e (tree 17299f018) stands on fix-4 3357340ae: guards, clippy of the workspace, `boundary-rises` green. It waits for 13's new fix-3 and fix-4, takes them in and goes up at once.
 
 **31 December, 17:37 UTC. The "no" that can't be read is whole: `claude/crm-unreadable-no` 996b5a818** (m1, on `claude/batch-9`; `docs/operations/crm-unreadable-no.md`). Every point of F, F2 and G is in it: data that is no object; one place that knows who is closed; the inbox speaks whenever there is such a record; `unreadable_no` everywhere something is sent or decided, with words in three languages; a person may write over such a row, "do not contact" on; a key said twice. Tried in a browser on the whole program; there and back with v0.18.58, 283 checks.
