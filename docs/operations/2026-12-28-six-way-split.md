@@ -2,6 +2,18 @@
 
 > **This page is on the branch `claude/trusting-cray-sgnwz2`, not on `dev`:** `git fetch origin claude/trusting-cray-sgnwz2 && git show FETCH_HEAD:docs/operations/2026-12-28-six-way-split.md`
 >
+> ## TRAIN C (#1554) IS WHOLE (03:07 UTC): 22 of 22, all four repeats agree, no red
+>
+> `13`: take `dev` 98bd9c6d7 into train/c and push. The files stay the same (tree f8434609, tried), so nothing is run again. `1`: then the light jobs and `deploy`, and from a checkout of `dev`:
+>
+> ```bash
+> scripts/ci-merge 1554 <new head of train/c> --accept 20976-1798685178 --accept 28812-1798685140 --accept 31020-1798685198 --accept 32166-1798685205 --accept 7804-1798685117 --accept 8736-1798685158
+> ```
+>
+> **Then B's new head on the `dev` after it, and all six on that alone.** Every loop stays on a4418a0a6 until B is whole.
+>
+> **The next queue (d6a3615b0458cccaa8a099c558789e8befb759c6, scripts as in 86ba7c2a9, `G`'s yes; only one line of the test repaired since) is NOT to be started yet.** When this page says so: end the piece, end the old loop completely, look that no `check-share` runs, only then the new one. Never both in one work folder: each would take the other's live run for gone.
+>
 > ## Train C (#1554, 45c43d46c): 22 of 22 green (02:55 UTC). Its repeats: NOT ALL IN YET. Order of the machines now
 >
 > The draw is **four** parts, not only `release`: cad-module (agrees), `release` (runs, `export`), `fmt` (taken, worker 2), **`tests-p-z` (runs on mine since 03:01; nobody had it, and it could not have been begun any more once `dev` moves).** A repeat that has begun ends and counts though `dev` moves: `mac-check` writes its end mark before it looks at `dev` again. This line says when all four are in.
