@@ -1,6 +1,7 @@
 # An older version keeps the fields it does not know: a design
 
 For: F. A design only: no code, no migration, nothing stored changes. Read on `dev` `2f7cd0f05`; nothing was run.
+F answered at 14:53 UTC, 31 December (`claude/f-answers` `0984b6d2b`): yes, with five repairs, which are in below.
 It belongs beside the change-of-shape design (`claude/change-of-shape`); the founder has said yes to the aim.
 
 ## Today
@@ -13,18 +14,44 @@ It belongs beside the change-of-shape design (`claude/change-of-shape`); the fou
 
 ## The rule
 
-On every write of an existing record the kernel keeps each **top-level** key of the **stored row** that this version's
+On every write of an existing record, or settings group, the kernel keeps each **top-level** key of the **stored row** that this version's
 type does not have and does not list as retired.
 
 1. **Known** is what the type's schema lists under `properties`, plus the `old` and `new` keys of an open change.
 2. **From the stored row only, never from input.** An unknown key that comes in is not stored. A new record has none.
 3. **Taken off first, put back last.** The kernel takes unknown keys off the stored row before anything reads it
    (merge of a partial change, hooks, checks, the module's code) and adds them to the data as the last step of the
-   write, after validation. So a type that denies unknown fields still saves, and no module code sees them.
+   write, after validation. So a type that denies unknown fields still saves, and module code does not see them
+   through the kernel's doors (a module's own SQL does).
 4. **A version restored** from history gets the unknown keys the row holds now, not those of the old version.
 5. **A deleted record** takes them with it. Nothing of them is kept elsewhere.
-6. **Retired fields** stand in a list on the type, `const RETIRED: &[&str]`. A retired key is dropped at the next save,
-   as today. A name in the list and in the schema stops the start: a retired name is never used again.
+6. **A field is retired one version late.** In version N it leaves the type and nothing else: it is kept like an
+   unknown key, so a way back to N-1 finds it. In N+1 its name goes into `const RETIRED: &[&str]`, and it is dropped
+   at the next save. A name in the list and in the schema stops the start: a retired name is never used again. A test
+   reads the field list of the version before and fails a build where a field is gone and its name stands nowhere.
+
+## Settings
+
+A settings group is not a record and has its own write (`settings/mod.rs`). The same rule stands there. An unknown
+value does not go into the group's history: with the history keeping values only for `AUDIT_VALUES` (#603) this comes
+by itself, so the settings part is built after it.
+
+## A stored version of a record
+
+It holds the whole text, unknown keys too, and keeps it: dropping them would leave the version incomplete. Every
+reading and comparing of a version goes through the door that gives known keys only.
+
+## A computed field
+
+A field computed from others is stale after a way back and forth: the old version changes the price and keeps the
+total it does not know. The kernel cannot tell. The guide for writing a field says: do not store a computed value, or
+compute it again on reading.
+
+## Writes that pass beside the door
+
+`json_set` in modules keeps unknown keys. Three places write the whole of `data`: the shop's `order.rs` (the order and
+the payment claim) and the CRM's `offer.rs` (the reply). Each follows the making of the record, so nothing is lost
+today. A guard names the three and fails a fourth.
 
 ## Personal data
 
@@ -49,22 +76,26 @@ The fourth line is a change to reading: today every door gives the stored JSON. 
 - It helps a way back only to releases that have this rule. It does nothing for v0.18.35 until sites have moved past.
 - Side tables are outside: their columns are next.
 
-## Tables: say at start when a site's table is not the expected one
+## Tables: say when a site's table is not the expected one
+
+A pull request of its own, after the rule.
 
 A module's tables are made with `CREATE TABLE IF NOT EXISTS`, so a changed text never reaches a site that has the
-table. A declared side table is already compared at start (`SideTable::agrees`); a table given as SQL text is not
-(`Setup::Sql`), and that is most of them.
+table. A declared side table is already compared at start (`SideTable::agrees`) and refuses the start, as today; a
+table given as SQL text is not compared (`Setup::Sql`), and that is most of them.
 
-Proposed: no new declaration. At start the kernel runs every setup into an empty database in memory, and compares the
-site's tables with it by what SQLite says of both (`pragma_table_info`, the indexes), not by their text.
+No new declaration. The kernel runs every setup, after its own migrations, into an empty database in memory, and
+compares the site's tables with it by what SQLite says of both (`pragma_table_info`, the indexes), not by their text.
+Once for each new build, not at every start; its time and RAM are measured.
 
-| Found | Said at start |
+| Found | Said |
 | --- | --- |
 | a declared column, key or unique index is missing or differs | the table and the column, by name |
 | a column the setup does not have that may stay empty | a warning: a newer version's |
 | such a column that every row must fill | the table and the column: an old version cannot write there |
 
-Nothing is altered. No value of a row is read or logged.
+It says and goes on: in the log, in the owner's health view and in the answer of an upgrade. Nothing is altered. No
+value of a row is read or logged.
 
 ## Tests
 
@@ -77,9 +108,6 @@ Nothing is altered. No value of a row is read or logged.
 5. `scripts/there-and-back`: the new program writes a new field, the old one saves the record, the new one reads it.
 6. A table made from an older setup text: the start names the column.
 
-## For F to decide
+## Order
 
-1. A difference of a table: say and go on (proposed, as 5 asked: "says so"), or refuse the start as a declared side
-   table does today? Two behaviours for one fault is the cost of going on.
-2. Is keeping the rule for every record right, or only for types that ask? Proposed: every record; a type that asks
-   would be forgotten.
+The rule alone first, before any new field, at most 120 lines without tests. It joins `dev` after the tag of v0.18.59.
