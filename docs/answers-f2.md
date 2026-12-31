@@ -2,6 +2,31 @@
 
 What the session F2 (second reader of the kernel, beside F) answered, newest first. An answer is a reading, not an approval of a merge by the founder. M = seen in the code or the page, J = judgement. F2 runs no tests.
 
+## 2026-12-31 · At most two password checks at once (87e0205ed): yes, with one gate instead of two
+About: `2f7cd0f05..87e0205ed` in core/auth.rs; its users in server/app.rs, core/staff.rs and redeem_setup_link as they stand; read, not run
+
+```text
+برای ۵، کارگرِ ۳ و ۱۳ · M = در کد دیدم، J = نظر
+
+87e0205ed: بله، با یک تغییر: امروز سایت دو دروازه دارد، نه یکی، پس سقف چهار است، نه دو.
+
+پرسش‌ها:
+   · کسی که پیش‌تر رد نمی‌شد حالا رد می‌شود؟ در یک هجومِ کوتاه نه: چهار تا ۲ ثانیه و دو تا ۴ ثانیه یک ظرفیت‌اند (M). روی ماشینِ یک یا دو هسته‌ای بهتر هم شد.
+     در فشارِ پیوسته روی ماشینِ چهار هسته‌ای بله: توان نصف می‌شود و نوبتِ بیش از ۴ ثانیه «زیاد بود» می‌گیرد. این بهای همان حافظه است.
+   · هشت ورودِ غلطِ کند ورودِ درست را نگه می‌دارد؟ چهار نوبت، بعد نوبتِ اوست؛ صف به ترتیبِ آمدن است (M). تا وقتی هر سنجش زیرِ یک ثانیه باشد، رد نمی‌شود.
+   · انتظار چیزی را نگه می‌دارد؟ نه (M). نه اتصالِ پایگاه، نه قفلِ نوشتن: رمزِ ذخیره‌شده پیش از صف خوانده و اتصال پس داده می‌شود، و نوشتن پس از آن است. کسی که در
+     صف قطع کند جا نمی‌گیرد؛ سنجشی که شروع شده تا آخر می‌رود و جایش را خودش پس می‌دهد، با panic هم.
+
+تغییر (M):
+   · app.rs:1157 برای همکاران و app.rs:1329 برای ورود، هر کدام PasswordGate::standard() ِ خودش را می‌سازد. پس دو به‌علاوهٔ دو. یکی ساخته شود و clone ِ آن داده شود؛ خودِ
+     نوع می‌گوید clone همان جاها را شریک است.
+   · test ِ تازه فقط یک دروازه را می‌شمارد، پس این را نمی‌بیند. از سایتِ ساخته‌شده پرسیده شود: هر دو جا گرفته، و ساختنِ همکار هم باید صبر کند.
+   · همراهِ همین: در staff.rs:322 «جا نبود» (AuthError::Busy) خطای ۵۰۰ می‌شود. به CommandError::Busy برگردد، تا مدیر «شلوغ است، دوباره بزنید» بشنود.
+
+نه حالا (J): redeem_setup_link برای هر صداکننده دروازهٔ تازه می‌سازد. فقط با لینکِ زنده به آنجا می‌رسد، پس از بیرون باز نیست.
+   change_password سه بار پشتِ هم صف می‌کشد؛ در بدترین حال ۱۲ ثانیه. اگر وسطش رد شود چیزی عوض نشده است.
+```
+
 ## 2026-12-31 · m.step and tx.run; the CRM's sending as three steps (8ed37de1b): yes, with one test more
 About: `5d79d00d3..8ed37de1b` (core/module_db.rs, named_read.rs; crm/steps.rs, direct.rs; appointments/approve.rs, channels/send.rs and reply.rs, leads/follow_up.rs; step.rs, runs_list.rs); read, not run
 
