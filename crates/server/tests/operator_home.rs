@@ -41,7 +41,7 @@ const ROUTES: [&str; 4] = [
     "/v1/inbox",
     "/v1/fleet/status",
     "/v1/entities/fleet_site_request?sort=updated_at&desc=true&limit=100",
-    "/v1/wallet",
+    "/v1/reads/kernel.wallet",
 ];
 
 /// A password made at run time from the process id and the clock.
@@ -373,8 +373,8 @@ async fn the_operator_reads_all_four_with_the_fields_the_screen_uses() {
 
     let (status, wallet) = get(app, ROUTES[3], owner).await;
     assert_eq!(status, StatusCode::OK, "{wallet}");
-    assert!(wallet["mode"].is_string(), "{wallet}");
-    assert!(wallet["available_rial"].is_number(), "{wallet}");
-    assert!(wallet["held_rial"].is_number(), "{wallet}");
+    assert!(wallet["wallet"]["mode"].is_string(), "{wallet}");
+    assert!(wallet["wallet"]["available_rial"].is_number(), "{wallet}");
+    assert!(wallet["wallet"]["held_rial"].is_number(), "{wallet}");
     assert!(wallet["totals"].is_array(), "{wallet}");
 }

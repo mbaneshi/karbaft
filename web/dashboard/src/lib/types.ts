@@ -335,7 +335,7 @@ export interface ChatReply {
 	};
 }
 
-/** `GET /v1/wallet`: amounts are integer rials. */
+/** The read `kernel.wallet`, with the feature prices: amounts are integer rials. */
 export interface WalletStatus {
 	mode: 'free' | 'prepaid';
 	balance_rial: number;
@@ -356,7 +356,7 @@ export interface PriceList {
 	units: { capability: string; unit: string; rial_per_unit: number }[];
 }
 
-/** One row of `GET /v1/wallet/ledger`. */
+/** One entry of the read `kernel.wallet_ledger`. */
 export interface LedgerEntry {
 	id: number;
 	at: string;
