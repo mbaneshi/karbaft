@@ -71,6 +71,36 @@ describe("a record page's head", () => {
 		await vi.waitFor(() => expect(h1(container)).toEqual(['دوم']));
 	});
 
+	it('takes a newer row over a name saved before it was changed elsewhere', async () => {
+		vi.mocked(entities.revisions).mockResolvedValue([]);
+		vi.mocked(entities.updateEntity).mockResolvedValue({ id: 'r1', version: 3, data: { name: 'نام من' } } as never);
+		const tree = (key: string): ViewNode => {
+			const bind = { from: 'entities.row', where: { type: 'shop_request', key } };
+			return { id: '', type: 'view', children: [{ id: 'h', type: 'view-head', props: { title: 'درخواست‌ها' }, bind }, { id: 'one', type: 'record-view', bind }] };
+		};
+		let others = { version: 2, name: 'اول' };
+		const records: ReadProvider['records'] = async (b) =>
+			({ entity, row: { id: String(b.where?.key), version: b.where?.key === 'r1' ? others.version : 1, value: { name: b.where?.key === 'r1' ? others.name : 'دوم' } } }) as unknown as RecordsSource;
+		const reads = { ...givenReads({}), records };
+		const { container, rerender } = render(ViewTree, { props: { root: tree('r1'), reads } });
+		await fireEvent.input(await within(container).findByLabelText('نام', { exact: false }), { target: { value: 'نام من' } });
+		await fireEvent.click(within(container).getByRole('button', { name: PATTERNS.save }));
+		await vi.waitFor(() => expect(h1(container)).toEqual(['نام من']));
+		await rerender({ root: tree('r2'), reads });
+		await vi.waitFor(() => expect(h1(container)).toEqual(['دوم']));
+		others = { version: 4, name: 'نام دیگری' };
+		await rerender({ root: tree('r1'), reads });
+		await vi.waitFor(() => expect(h1(container)).toEqual(['نام دیگری']));
+	});
+
+	it('takes the name too when the record is asked for again', async () => {
+		const records = vi.fn<ReadProvider['records']>().mockReturnValueOnce(Promise.reject(new Error('نشد'))).mockResolvedValue(source('خریدار'));
+		const { container } = draw(records);
+		await fireEvent.click(await within(container).findByRole('button', { name: /دوباره/ }));
+		await vi.waitFor(() => expect(h1(container)).toEqual(['خریدار']));
+		expect(records).toHaveBeenCalledTimes(2);
+	});
+
 	it('reads again after a read that failed', async () => {
 		const records = vi.fn<ReadProvider['records']>().mockReturnValueOnce(Promise.reject(new Error('نشد'))).mockResolvedValue(source('خریدار'));
 		const once = onceRows({ ...givenReads({}), records });

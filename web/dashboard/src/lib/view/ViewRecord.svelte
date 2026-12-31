@@ -31,7 +31,7 @@
 		if (!row) return;
 		const e = await getEntity(type, row.id);
 		stored = { id: e.id, version: e.version, value: e.data };
-		screen.saved = { id: e.id, value: e.data };
+		screen.saved = { id: e.id, version: e.version, value: e.data };
 		loaded++;
 	}
 </script>
@@ -50,7 +50,7 @@
 			toasts.show(stored ? ENTITIES.saved : ENTITIES.created, 'success');
 			if (!stored) return list();
 			stored = { id: r.id, version: r.version, value: r.data };
-			screen.saved = { id: r.id, value: r.data };
+			screen.saved = { id: r.id, version: r.version, value: r.data };
 			// The server may rewrite its own fields on a save.
 			if (Object.values(info.schema.properties ?? {}).some((f) => f.readOnly)) void reload();
 		}}

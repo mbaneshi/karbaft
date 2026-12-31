@@ -132,7 +132,8 @@ export function viewHead(node: ViewNode, a: ReadAnswer): Props {
 	if (a.state === 'pending') return { ...own, pending: true };
 	if (a.state !== 'records' || !a.source.row) return own;
 	const e = a.source.entity;
-	return { ...own, record: { id: a.source.row.id, value: a.source.row.value, title_field: e.titleColumn, schema: e.schema } };
+	// Without words of its own the line under a record's name is what kind of record it is.
+	return { description: e.label, ...own, record: { id: a.source.row.id, version: a.source.row.version, value: a.source.row.value, title_field: e.titleColumn, schema: e.schema } };
 }
 
 export function recordView(node: ViewNode, a: ReadAnswer): Props | null {

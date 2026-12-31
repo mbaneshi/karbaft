@@ -224,6 +224,9 @@ const BY_THE_TREE: Record<string, Record<string, string>> = {
 		offText: 'ViewNode shows it in place of the table when the module is off',
 		search: 'ViewTable draws the search field over the table',
 		filter: 'ViewTable draws the choice box over the table'
+	},
+	'record-view': {
+		offText: 'ViewNode shows it in place of the record when the module is off'
 	}
 };
 

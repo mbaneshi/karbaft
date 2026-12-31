@@ -1907,7 +1907,7 @@
       "version": 1
     },
     {
-      "description": "One record of the type and key its bind names: the record's form with save and delete, and its version history. What is drawn follows the viewer's rights: without the right to change it the form cannot be saved, and only its text is shown where its module may only be read. Without a key in the bind it creates a new record. keep: a record that must stay, like a site's one settings record, has no delete button.",
+      "description": "One record of the type and key its bind names: the record's form with save and delete, and its version history. What is drawn follows the viewer's rights: without the right to change it the form cannot be saved, and only its text is shown where its module may only be read. Without a key in the bind it creates a new record. keep: a record that must stay, like a site's one settings record, has no delete button. offText: what to say instead when the record type's module is switched off.",
       "fixtures": [
         {
           "id": "one-request",
@@ -1940,12 +1940,17 @@
           "keep": {
             "type": "boolean",
             "x-label": "بدون حذف"
+          },
+          "offText": {
+            "type": "string",
+            "x-label": "متن وقتی این بخش خاموش است"
           }
         },
         "required": [],
         "type": "object",
         "x-order": [
-          "keep"
+          "keep",
+          "offText"
         ]
       },
       "slots": [],
@@ -2911,7 +2916,7 @@
       "version": 1
     },
     {
-      "description": "A button that goes to a page of this dashboard: in the head of a page, or on each row of a table, where {{item.id}} is the row's. Its `href` is an address of this dashboard. Held by a data-table, `{{item.id}}` at the end of the address puts it on every row as that row's button; without it, it is the first button of an empty list. An address ending in /new must name the right it needs in `may`.",
+      "description": "A button that goes to a page of this dashboard: in the head of a page, or on each row of a table, where {{item.id}} is the row's. Its `href` is an address of this dashboard. Held by a data-table, `{{item.id}}` at the end of the address puts it on every row as that row's button; without it, it is the first button of an empty list. An address ending in /new must name the right it needs in `may`. In a head, look \"link\" draws it as a quiet link instead of a button: the way back to the list a record came from.",
       "fixtures": [
         {
           "id": "new",
@@ -2960,6 +2965,18 @@
             "type": "string",
             "x-label": "نوشته"
           },
+          "look": {
+            "enum": [
+              "button",
+              "link"
+            ],
+            "type": "string",
+            "x-label": "شکل",
+            "x-labels": [
+              "دکمه",
+              "پیوند"
+            ]
+          },
           "may": {
             "pattern": "^[a-z_]+:[a-z_]+$",
             "type": "string",
@@ -2975,7 +2992,8 @@
           "label",
           "href",
           "may",
-          "icon"
+          "icon",
+          "look"
         ]
       },
       "slots": [],
@@ -3161,7 +3179,7 @@
     },
     {
       "accepts": "actions",
-      "description": "The page's title, its one line of description and the buttons beside them. The first view of a screen, and its only h1. On a record's page bind it to `entities.row`, as the record below is bound: the record's own title then replaces the title, which stays for a record with no name, a new one, or one that cannot be read.",
+      "description": "The page's title, its one line of description and the buttons beside them. The first view of a screen, and its only h1. On a record's page bind it to `entities.row`, as the record below is bound: the record's own title then replaces the title, which stays for a record with no name, a new one, or one that cannot be read. Over a record, without a description, the line under the title is the record type's name.",
       "fixtures": [
         {
           "id": "with-action",
