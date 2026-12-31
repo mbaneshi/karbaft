@@ -32,7 +32,7 @@ What matters to a practice is one thing: **this patient should have had a remind
 | **2. The morning brief** | **"۲ نوبت امروز یادآوری نگرفت"**, linked to the day's list. No line when there is none | `owner.rs`: a second `WaitingCount` beside "نوبت امروز", with a number and a fixed key, as every line of the brief. It leaves the site by SMS or Bale, so it can hold no name by its shape |
 | **3. The inbox** | **One** item for all of them, not one each: "یادآوریِ ۲ نوبت نرفت", from the evening on | A new `InboxSource` in booking, as the crm's. Its number is in the inbox's notice too, which a job sends the owner |
 
-**My proposal: 1 and 2 now, 3 only if F or the founder wants the owner told in the evening.** With 1 the desk sees it on the evening before, on tomorrow's list, when somebody can still call. With 2 the owner hears it in the morning. The third is the only one that reaches a phone in the evening, through the inbox's notice. But that notice says "N things wait for your **decision**", which this is not, and it goes out once in some hours only, so a waiting draft may have used it up.
+**My proposal: 1 and 2 now, 3 only if F or the founder wants the owner told in the evening.** With 1 the desk sees it on the evening before, on tomorrow's list, when somebody can still call. With 2 the owner hears it in the morning. The third is the only one that reaches a phone in the evening, through the inbox's notice. But that notice says "N things wait for your **decision**", which this is not, and it goes out once in 24 hours at most, so a waiting draft may have used it up.
 
 ## What it doesn't do
 
