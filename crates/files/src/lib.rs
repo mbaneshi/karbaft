@@ -610,20 +610,13 @@ impl Storage {
             .ok_or(StorageError::Blob(BlobError::NotFound))?
             .size;
         if size > declared as u64 {
-            self.blob.delete(&key).await?;
-            self.mark_deleted(ctx, id, "storage.rejected").await?;
-            self.release_hold(ctx, hold_id).await;
-            return Err(StorageError::Invalid(
-                "the uploaded file is larger than declared".into(),
-            ));
+            let why = StorageError::Invalid("the uploaded file is larger than declared".into());
+            return self.reject(ctx, id, hold_id, why).await;
         }
         if r.2 == "media"
             && let Err(e) = self.make_variants(id, &key, &r.5).await
         {
-            self.blob.delete(&key).await?;
-            self.mark_deleted(ctx, id, "storage.rejected").await?;
-            self.release_hold(ctx, hold_id).await;
-            return Err(e);
+            return self.reject(ctx, id, hold_id, e).await;
         }
         // A private image gets its preview sizes too, best effort: a file
         // that does not decode is still a file (it just shows a type icon).
@@ -642,6 +635,24 @@ impl Storage {
             Err(e) => return Err(e),
         }
         self.get(id, Scope::All).await
+    }
+
+    /// Refuses an upload that is still open; its bytes go with the error
+    /// ([`Self::complete_upload`]). One that another finished meanwhile is a
+    /// file, and stays.
+    async fn reject(
+        &self,
+        ctx: &Ctx,
+        id: &str,
+        hold_id: Option<i64>,
+        why: StorageError,
+    ) -> Result<FileView, StorageError> {
+        let open = Some("uploading");
+        if !self.mark_from(open, ctx, id, "storage.rejected").await? {
+            return self.get(id, Scope::All).await;
+        }
+        self.release_hold(ctx, hold_id).await;
+        Err(why)
     }
 
     /// Bytes that came after their row was deleted go too, best effort.
@@ -708,12 +719,28 @@ impl Storage {
     }
 
     async fn mark_deleted(&self, ctx: &Ctx, id: &str, event: &str) -> Result<(), StorageError> {
+        self.mark_from(None, ctx, id, event).await?;
+        Ok(())
+    }
+
+    /// Marks a file deleted, with its event; false: it is not in state `from`.
+    async fn mark_from(
+        &self,
+        from: Option<&str>,
+        ctx: &Ctx,
+        id: &str,
+        event: &str,
+    ) -> Result<bool, StorageError> {
         let mut tx = karb_core::db::begin_write_in(&self.pool).await?;
-        sqlx::query(store::object::DELETED)
+        let marked = sqlx::query(store::object::DELETED)
             .bind(to_db(ctx.clock.now()))
             .bind(id)
+            .bind(from)
             .execute(&mut *tx)
             .await?;
+        if marked.rows_affected() == 0 {
+            return Ok(false);
+        }
         sqlx::query(store::share::CLOSE_ALL)
             .bind(to_db(ctx.clock.now()))
             .bind(id)
@@ -721,7 +748,7 @@ impl Storage {
             .await?;
         log(&mut tx, ctx, event, id, json!({})).await?;
         tx.commit().await?;
-        Ok(())
+        Ok(true)
     }
 
     async fn release_hold(&self, ctx: &Ctx, hold_id: Option<i64>) {

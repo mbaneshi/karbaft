@@ -44,9 +44,10 @@ pub const READY: &str =
              WHERE id = ? AND state = 'uploading'";
 
 /// Why here: one step of a file's life, with its event in the same transaction; the row stays as a mark.
+/// `?3`: only from this state.
 pub const DELETED: &str =
-    "UPDATE storage_object SET state = 'deleted', deleted_at = ?, upload_id = NULL
-             WHERE id = ?";
+    "UPDATE storage_object SET state = 'deleted', deleted_at = ?1, upload_id = NULL
+             WHERE id = ?2 AND (?3 IS NULL OR state = ?3)";
 
 /// What an abort must give back.
 pub const OPEN: &str = "SELECT upload_id, hold_id FROM storage_object WHERE id = ?";

@@ -713,6 +713,49 @@ async fn a_small_picture_that_is_taken_back_leaves_no_size_of_it() {
     assert_eq!(sizes, 0);
 }
 
+/// A second finish that is refused, for its size or its picture, leaves the
+/// file the first one finished.
+#[tokio::test]
+async fn a_refused_second_finish_leaves_the_finished_file() {
+    for (kind, declared) in [(Kind::Media, 100), (Kind::File, 10)] {
+        let t = setup().await;
+        let ctx = human();
+        let mut req = start("user-1", declared);
+        (req.kind, req.content_type) = (kind, "image/png".into());
+        let plan = t.s.start_upload(&ctx, req).await.unwrap();
+        let url = query(&plan.parts[0].url);
+        let (k, u, n) = t.disk.verify_part(&url, Utc::now()).unwrap();
+        let etag = t.disk.write_part(&k, &u, n, &[7; 100]).await.unwrap();
+        let part = CompletedPart {
+            part_number: n,
+            etag,
+        };
+        let id = plan.file.id;
+        let parts = [part];
+        let mut done = Box::pin(t.s.complete_upload(&ctx, &id, Scope::All, &parts));
+        while objects(&t) == 0 {
+            let ready = std::future::poll_fn(|cx| {
+                std::task::Poll::Ready(done.as_mut().poll(cx).is_ready())
+            });
+            assert!(!ready.await, "finished before it could be interrupted");
+            tokio::time::sleep(std::time::Duration::from_millis(1)).await;
+        }
+        sqlx::query("UPDATE storage_object SET state = 'ready', size_bytes = 100")
+            .execute(&t.pool)
+            .await
+            .unwrap();
+
+        assert_eq!(done.await.unwrap().state, "ready");
+        assert_eq!(objects(&t), 1);
+        let rejected = "SELECT COUNT(*) FROM event_log WHERE event = 'storage.rejected'";
+        let n: i64 = sqlx::query_scalar(rejected)
+            .fetch_one(&t.pool)
+            .await
+            .unwrap();
+        assert_eq!(n, 0);
+    }
+}
+
 /// Finished by two at once: one file, one event, one charge, and both are
 /// told of it.
 #[tokio::test]
