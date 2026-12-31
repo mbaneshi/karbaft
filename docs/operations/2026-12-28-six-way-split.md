@@ -2,6 +2,14 @@
 
 > **This page is on the branch `claude/trusting-cray-sgnwz2`, not on `dev`:** `git fetch origin claude/trusting-cray-sgnwz2 && git show FETCH_HEAD:docs/operations/2026-12-28-six-way-split.md`
 >
+> ## Train B (#1556), f34ba46ea, tree 6ee35c93: the run is on since 03:44 UTC. Whole? NOT YET
+>
+> Five are on it (03:46): mine, `shop`, `export`, Mbaneshi karbaft, worker 2. **`steward worker 3` has taken nothing: is its loop off?** I cannot write to it.
+>
+> **For `5`, the repeats: they cannot begin before all 22 are green, and that must stay so.** Which parts are repeated is drawn from the 22 published results; before that nobody knows it, and that is the point of it (nobody can be more careful where the second look will fall). A repeat begun earlier does not count. The queue begins them within a minute after the last green.
+>
+> **What makes it quicker:** only that every loop runs from the first minute and nobody works beside it. More than that needs no order of yours now; the next gain is the building (a third of each tests-* part), after B.
+>
 > ## Train B (#1556): ecb8cdad3 is NOT merged. No new part and no repeat on tree ef06521e; all six wait for the new head
 >
 > It keeps every started site in memory (found by F2; repair: one line and a test). When `13` has pushed the new head of train/b2: all 22 parts and the repeats on that one alone. A loop that runs takes it by itself; on the old tree it would now begin the repeats, so please pause it between two pieces until then.
