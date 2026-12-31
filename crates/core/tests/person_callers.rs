@@ -4,8 +4,9 @@
 
 use std::path::Path;
 
-/// From `crates/` on. None yet: the assistant's part comes with its row.
-const CALLERS: &[&str] = &[];
+/// From `crates/` on. Daftar's reads are `Who::Staff`; its reveal, export and
+/// query are `Who::Person`.
+const CALLERS: &[&str] = &["daftar/src/part.rs"];
 
 fn sources(dir: &Path, out: &mut Vec<std::path::PathBuf>) {
     for entry in std::fs::read_dir(dir).unwrap() {
@@ -32,7 +33,10 @@ fn the_callers_of_person_are_named() {
             continue;
         }
         let code = std::fs::read_to_string(&file).unwrap();
-        if [".person()", "::person("].iter().any(|c| code.contains(c)) {
+        if [".person()", "Request::person("]
+            .iter()
+            .any(|c| code.contains(c))
+        {
             calls.push(path);
         }
     }
