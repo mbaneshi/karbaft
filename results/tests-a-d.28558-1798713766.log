@@ -1,0 +1,92 @@
+   Compiling karb-countries v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/qwork/tree/crates/countries)
+   Compiling karb-look v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/qwork/tree/crates/look)
+   Compiling karb-base v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/qwork/tree/crates/base)
+   Compiling karb-media v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/qwork/tree/crates/media)
+   Compiling karb-theme v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/qwork/tree/crates/theme)
+   Compiling karb-fleet-proto v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/qwork/tree/crates/fleet-proto)
+   Compiling karb-server v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/qwork/tree/crates/server)
+   Compiling karb-markdown v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/qwork/tree/crates/markdown)
+   Compiling karb-docs v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/qwork/tree/crates/docs)
+   Compiling karb-agent v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/qwork/tree/crates/agent)
+   Compiling karb-contract v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/qwork/tree/crates/contract)
+   Compiling karb-tree v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/qwork/tree/crates/tree)
+   Compiling karb-core v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/qwork/tree/crates/core)
+   Compiling karb-module-blocks v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/qwork/tree/crates/modules/blocks)
+   Compiling karb-engine v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/qwork/tree/crates/engine)
+   Compiling karb-module-crm v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/qwork/tree/crates/modules/crm)
+   Compiling karb-module-shop v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/qwork/tree/crates/modules/shop)
+   Compiling karb-files v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/qwork/tree/crates/files)
+   Compiling karb-module-studio v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/qwork/tree/crates/modules/studio)
+   Compiling karb-provider-kavenegar v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/qwork/tree/crates/providers/kavenegar)
+   Compiling karb-module-knowledge v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/qwork/tree/crates/modules/knowledge)
+   Compiling karb-provider-openai-compat v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/qwork/tree/crates/providers/openai_compat)
+   Compiling karb-module-licenses v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/qwork/tree/crates/modules/licenses)
+   Compiling karb-module-journeys v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/qwork/tree/crates/modules/journeys)
+   Compiling karb-module-faq v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/qwork/tree/crates/modules/faq)
+   Compiling karb-provider-bale v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/qwork/tree/crates/providers/bale)
+   Compiling karb-provider-s3 v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/qwork/tree/crates/providers/s3)
+   Compiling karb-module-fleet v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/qwork/tree/crates/modules/fleet)
+   Compiling karb-fleet-net v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/qwork/tree/crates/fleet-net)
+   Compiling karb-provider-smsgate v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/qwork/tree/crates/providers/smsgate)
+   Compiling karb-words v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/qwork/tree/crates/words)
+   Compiling karb-module-seo v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/qwork/tree/crates/modules/seo)
+   Compiling karb-module-work v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/qwork/tree/crates/modules/work)
+   Compiling karb-module-redirects v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/qwork/tree/crates/modules/redirects)
+   Compiling karb-provider-mellipayamak v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/qwork/tree/crates/providers/mellipayamak)
+   Compiling karb-module-aliases v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/qwork/tree/crates/modules/aliases)
+   Compiling karb-packs v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/qwork/tree/crates/packs)
+   Compiling karb-provider-fleet-http v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/qwork/tree/crates/providers/fleet_http)
+   Compiling karb-provider-stripe v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/qwork/tree/crates/providers/stripe)
+   Compiling karb-provider-zibal v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/qwork/tree/crates/providers/zibal)
+   Compiling karb-views v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/qwork/tree/crates/views)
+   Compiling karb-visits v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/qwork/tree/crates/visits)
+   Compiling karb-provider-ifthenpay v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/qwork/tree/crates/providers/ifthenpay)
+   Compiling karb-daftar v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/qwork/tree/crates/daftar)
+   Compiling karb-public v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/qwork/tree/crates/public)
+   Compiling karb-provider-zarinpal v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/qwork/tree/crates/providers/zarinpal)
+   Compiling karb-provider-disk v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/qwork/tree/crates/providers/disk)
+   Compiling karb-module-appointments v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/qwork/tree/crates/modules/appointments)
+   Compiling karb-module-leads v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/qwork/tree/crates/modules/leads)
+   Compiling karb-modules v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/qwork/tree/crates/modules/all)
+    Finished `test` profile [unoptimized] target(s) in 1m 52s
+127 programs in 145 processes, 4 at once
+
+===== contract_matches (exit 101)
+
+running 7 tests
+test a_key_the_types_do_not_carry_is_found_at_any_depth ... ok
+test a_refused_command_reads_as_a_problem_with_its_code ... ok
+test a_record_of_the_contract_file_reads ... ok
+test every_record_schema_reads ... ok
+test every_command_description_reads ... ok
+test every_view_document_reads ... FAILED
+test the_inbox_reads ... ok
+
+failures:
+
+---- every_view_document_reads stdout ----
+
+thread 'every_view_document_reads' (32247) panicked at crates/server/tests/contract_matches.rs:355:5:
+assertion `left == right` failed: the views that take any read of rows
+  left: ["data-table", "entity-form", "list-detail", "record-view"]
+ right: ["data-table", "entity-form", "list-detail"]
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    every_view_document_reads
+
+test result: FAILED. 6 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 4.23s
+
+
+
+1400 passed, 1 failed, 6 ignored in 146 s; the longest:
+      42 s  assistant_parity
+      42 s  cli
+      31 s  booking_flow
+      30 s  assistant
+      27 s  demo_packs every_pack_applies_on_the_demo_build_and_twice_adds_nothing
+      23 s  compositions
+      21 s  assistant_answers
+      20 s  addresses
+not passed: contract_matches
