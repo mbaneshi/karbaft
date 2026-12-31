@@ -112,3 +112,60 @@ last piece; the notices stand in the module already.
 2. Is `view` a new thing or a named read with a visitor's words? A new thing: a
    named read gives plain values, and the times of a day are lists in lists.
 3. May piece 1 begin while 2 and 3 are still open? It needs neither.
+
+## Piece 1 is out: the code page and confirming · `claude/row-booking-code-b`
+
+On `claude/row-booking-facts`. F's yes: `docs/answers.md`, 18:05 UTC. Booking in
+the server: 1,349 -> 1,024 lines. Both addresses stand in the module
+(`code_page.rs`).
+
+**Another way than the draft, for F to read:**
+1. *No `counts_refused`.* The form is sent to `/confirm`, not to its own page,
+   so `runs()` would have changed the address. The second address runs the
+   command itself and counts as F asked: one is taken before the command and
+   given back unless the code was wrong or burnt.
+2. *A page may be a POST with a form*, for a visitor with a right, private and
+   `begun()`: `said()` and `page_stands()` let that through and nothing else.
+   It is asked for the same origin, stands under a second language too, and
+   gives a page or leads on. No new name for it.
+3. `Request::switched_off()`: a page of something begun is asked while its
+   module is off, and has to know it.
+4. `NamedRead::for_the_program()`, F's wish: a module that says it asks such a
+   read stops the start. `contact` and `to_approve` are.
+5. A page that answers 503 says `Retry-After: 5`, by the server.
+6. Taking a time (still in the server) takes from the module's own count of
+   thirty: one count for both, as before.
+
+**Compared, old and new:** 204 answers with their headers, on a Persian and an
+English site, each in a second language too: right, wrong, burnt, empty and
+Persian-digit codes, twice sent, lapsed, every status, a wrong block, no type,
+too large, too many, switched off. 196 are the same to the byte.
+
+**What differs:**
+- eight answers under a language the site does not offer: the site's own
+  not-found page, where it was an empty 404 or "booking is closed";
+- both pages are `no-store` and `noindex`, and their referrer stays on the site;
+- a confirm sent from another site is refused (403);
+- "too many" says the real wait, where it always said ten minutes;
+- a booking that cannot be read is the error page, not "unknown";
+- a site's own copy of `booking/code.html` or `booking/expired.html` is not used;
+- a refused confirm is no longer a line in the log;
+- the link back after a lapsed time names the booking's own service, also where
+  the owner has fixed another one on the block since; the page then shows that.
+
+**A test's set-up changed:** `wrong_codes_from_one_address_are_limited` fills the
+module's count, the server's is gone; what it asserts is as it was. The source
+check of `cancel_base` reads both files, and a new line asserts the site's own
+cancel link in the patient's message. New: three wrong codes at once with one
+use left, two are told to wait.
+
+**Run, green:** 26 programs of the server and the kernel, `karb-modules`, a
+build without booking, clippy, `boundary-check`. **Not run:** the 22 parts,
+`join-current`.
+
+## For the release note (the four of G, as the notes are written)
+
+- در صفحه‌های نوبت (نتیجه، بلیت، لغو و کد)، نشانیِ زبانی که سایت شما ندارد حالا همان صفحهٔ «پیدا نشد» خود سایت را نشان می‌دهد.
+- اگر زبان اصلی سایت را عوض کنید، این صفحه‌ها همان لحظه به زبان تازه حرف می‌زنند.
+- لینک لغوی که قبلاً استفاده شده است یک جملهٔ بیشتر می‌گوید: شاید این نوبت پیش‌تر لغو شده باشد.
+- این صفحه‌ها در مرورگر و موتورهای جستجو نگه داشته نمی‌شوند.

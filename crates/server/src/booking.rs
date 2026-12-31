@@ -7,7 +7,7 @@
 //! types it on the code page, which POSTs `/b/{slug}/{block_id}/confirm`.
 //! The done page is shareable by URL, so it shows no name or mobile.
 //!
-//! Like the lead form: honeypot, per-IP limit (its own `booking_limiter`), a capped
+//! Like the lead form: honeypot, per-IP limit (a count of its own), a capped
 //! body, an anonymous visitor actor, and no logging of anything the visitor
 //! typed (K6): only error codes are logged.
 //!
@@ -19,7 +19,6 @@
 
 use crate::action::{self, field_message};
 use crate::app::AppState;
-use crate::booking_facts::BookingNames;
 use crate::dates;
 use crate::forms::BODY_LIMIT;
 use crate::language;
@@ -32,16 +31,16 @@ use axum::{
     http::{HeaderValue, StatusCode, header},
     middleware::{self, Next},
     response::{Html, IntoResponse, Response},
-    routing::{get, post},
+    routing::post,
 };
-use chrono::{DateTime, Duration, NaiveDate, Utc};
+use chrono::{Duration, NaiveDate};
 use karb_core::text::Lang;
 use karb_core::{
     auth::Actor,
     capability::CapabilityError,
     command::{CommandError, FieldErrors},
     ctx::Ctx,
-    jalali::{latin_digits, persian_digits},
+    jalali::latin_digits,
     portuguese,
     site::{Block, Page},
     types::phone::local_mobile,
@@ -64,12 +63,8 @@ const MAX_NAME: usize = 80;
 /// The longest idempotency key `appointment.hold` takes.
 const MAX_KEY: usize = 100;
 
-/// Booking statuses the done page shows a booking for; a second confirm
-/// finding one of these goes there instead of an error.
-const DONE: &[&str] = &["booked", "confirmed", "pending_approval"];
-
 /// Limits on booking codes by SMS, beside the per-address
-/// `booking_limiter` and the per-phone `end_users.codes_by_phone`.
+/// send count and the per-phone `end_users.codes_by_phone`.
 pub struct BookingLimits {
     /// Codes sent to one client address per hour: 5, so one address cannot
     /// drain the site-wide cap with many numbers.
@@ -77,8 +72,6 @@ pub struct BookingLimits {
     /// Codes sent by the whole site per hour (`[appointments]
     /// codes_per_hour`), one key.
     pub codes_site: RateLimiter,
-    /// Wrong codes per client address: 20 per 15 minutes.
-    pub wrong_by_ip: RateLimiter,
 }
 
 impl BookingLimits {
@@ -86,7 +79,6 @@ impl BookingLimits {
         BookingLimits {
             codes_by_ip: RateLimiter::new(5, Duration::hours(1), 10_000),
             codes_site: RateLimiter::new(codes_per_hour as usize, Duration::hours(1), 1),
-            wrong_by_ip: RateLimiter::new(20, Duration::minutes(15), 10_000),
         }
     }
 }
@@ -97,11 +89,6 @@ pub fn routes() -> Router<AppState> {
             "/b/{slug}/{block_id}/hold",
             post(hold).layer(DefaultBodyLimit::max(BODY_LIMIT)),
         )
-        .route(
-            "/b/{slug}/{block_id}/confirm",
-            post(confirm).layer(DefaultBodyLimit::max(BODY_LIMIT)),
-        )
-        .route("/b/{slug}/{block_id}/code/{booking}", get(code_page))
         .route_layer(middleware::from_fn(base_scope));
     // The same flow under `/{lang}` for a second language (ADR 0028, slice 4).
     let lang = Router::new()
@@ -109,11 +96,6 @@ pub fn routes() -> Router<AppState> {
             "/{lang}/b/{slug}/{block_id}/hold",
             post(hold).layer(DefaultBodyLimit::max(BODY_LIMIT)),
         )
-        .route(
-            "/{lang}/b/{slug}/{block_id}/confirm",
-            post(confirm).layer(DefaultBodyLimit::max(BODY_LIMIT)),
-        )
-        .route("/{lang}/b/{slug}/{block_id}/code/{booking}", get(code_page))
         .route_layer(middleware::from_fn(lang_scope));
     base.merge(lang)
 }
@@ -519,17 +501,6 @@ async fn closed(state: &AppState) -> Response {
     .await
 }
 
-async fn not_found(state: &AppState) -> Response {
-    notice(
-        state,
-        StatusCode::NOT_FOUND,
-        "booking.unknown",
-        w("bk_unknown_t"),
-        w("bk_unknown_m"),
-    )
-    .await
-}
-
 /// The site's name in the request's language (the base name when it has none).
 async fn site_name(state: &AppState) -> String {
     let base = state.live.site().name.clone();
@@ -647,8 +618,8 @@ async fn expired(state: &AppState, page: &Page, block: &Block, q: &BookingQuery)
     page_ctx(
         state,
         StatusCode::GONE,
-        "booking/expired.html",
-        context! { back => href(back) },
+        "appointments/expired.html",
+        context! { data => context! { back } },
     )
     .await
 }
@@ -725,8 +696,13 @@ pub async fn hold(
     }
 
     // 2. Per-address limit; every submission past the honeypot counts.
-    if !state.booking_limiter.allow(&client, state.clock.now()) {
-        return rate_limited(&state).await;
+    // The module's own count, which confirming a code takes from too.
+    if let Err(e) = crate::booking_facts::one_more_send(&state.modules, &client, state.clock.now())
+    {
+        return match e {
+            Some(why) => server_error(&state, "booking limit", &why),
+            None => rate_limited(&state).await,
+        };
     }
 
     // Only these fields are read; anything else (e.g. `cancel_base`) is
@@ -937,35 +913,6 @@ pub async fn hold(
     }
 }
 
-/// The choices behind a booking, for a link back to its day: service,
-/// provider (the one assigned; "any" is not recorded) and local day.
-fn choices_of(row: &serde_json::Value) -> BookingQuery {
-    BookingQuery::new(
-        row["service"].as_str(),
-        row["provider"].as_str(),
-        row["local_date"].as_str(),
-    )
-}
-
-/// One booking row's data, if it exists.
-async fn booking_row(state: &AppState, id: &str) -> Option<serde_json::Value> {
-    match crate::booking_facts::booking_data((&state.modules, &state.pool), id).await {
-        Ok(r) => r,
-        Err(e) => {
-            tracing::warn!(error = %e, "booking lookup failed");
-            None
-        }
-    }
-}
-
-/// What a booking is for, in words: service name, Jalali day and local
-/// time. Never the name or mobile.
-struct Summary {
-    service: Option<String>,
-    day: Option<String>,
-    time: Option<String>,
-}
-
 /// A `YYYY-MM-DD` day as a page that is not Persian shows it: in words on a
 /// Portuguese one, unchanged elsewhere.
 fn plain_day(date: &str) -> String {
@@ -984,236 +931,14 @@ fn plain_time(hm: String) -> String {
     }
 }
 
-/// The names a booking's pages show, read once from the booking module; a
-/// failed read is the server-error page, never a blank field.
-async fn names(state: &AppState, row: &serde_json::Value) -> Result<BookingNames, Response> {
-    let s = |k: &str| row[k].as_str().unwrap_or_default();
-    crate::booking_facts::booking_names(
-        (&state.modules, &state.pool),
-        s("service"),
-        Some(s("location")),
-        s("provider"),
-    )
-    .await
-    .map_err(|e| server_error(state, "booking names lookup", &e))
-}
-
-fn summary(state: &AppState, row: &serde_json::Value, names: &BookingNames) -> Summary {
-    let service = names.service.clone();
-    let tz: chrono_tz::Tz = names
-        .timezone
-        .as_deref()
-        .and_then(|t| t.parse().ok())
-        .unwrap_or_else(|| state.config.tz());
-    let (day, time) = crate::booking_facts::when(cur(), row, tz);
-    Summary { service, day, time }
-}
-
-/// The code page, showing the held service, day and time.
-async fn render_code(
-    state: &AppState,
-    status: StatusCode,
-    slug: &str,
-    block_id: &str,
-    booking: &str,
-    error: Option<String>,
-) -> Response {
-    let held = match booking_row(state, booking).await {
-        Some(row) => match names(state, &row).await {
-            Ok(n) => summary(state, &row, &n),
-            Err(res) => return res,
-        },
-        None => Summary {
-            service: None,
-            day: None,
-            time: None,
-        },
-    };
-    page_ctx(
-        state,
-        status,
-        "booking/code.html",
-        context! {
-            action => href(format!("{}/b/{slug}/{block_id}/confirm", lp())),
-            booking,
-            error,
-            service => held.service,
-            day => held.day,
-            time => held.time,
-        },
-    )
-    .await
-}
-
-pub async fn code_page(
-    State(state): State<AppState>,
-    Path(p): Path<HashMap<String, String>>,
-) -> Response {
-    let (slug, block_id, booking) = (
-        p["slug"].clone(),
-        p["block_id"].clone(),
-        p["booking"].clone(),
-    );
-    if let Some(res) = lang_gate(&state).await {
-        return res;
-    }
-    let (page, block) = match booking_block(&state, &slug, &block_id).await {
-        Ok(Some(found)) if state.modules.is_enabled(MODULE) => found,
-        Ok(_) => return closed(&state).await,
-        Err(res) => return res,
-    };
-    let Some(row) = booking_row(&state, &booking).await else {
-        return not_found(&state).await;
-    };
-    match row["status"].as_str() {
-        Some("held") => {
-            let lapsed = row["hold_expires_at"]
-                .as_str()
-                .and_then(|t| DateTime::parse_from_rfc3339(t).ok())
-                .is_none_or(|t| t.with_timezone(&Utc) <= state.clock.now());
-            if lapsed {
-                return expired(&state, &page, &block, &choices_of(&row)).await;
-            }
-            render_code(&state, StatusCode::OK, &slug, &block_id, &booking, None).await
-        }
-        Some(s) if DONE.contains(&s) => see_other(&state, done_url(&slug, &block_id, &booking)),
-        _ => expired(&state, &page, &block, &choices_of(&row)).await,
-    }
-}
-
-pub async fn confirm(
-    State(state): State<AppState>,
-    Path(p): Path<HashMap<String, String>>,
-    ClientKey(client): ClientKey,
-    Form(fields): Form<Vec<(String, String)>>,
-) -> Response {
-    let (slug, block_id) = (p["slug"].clone(), p["block_id"].clone());
-    if let Some(res) = lang_gate(&state).await {
-        return res;
-    }
-    let (page, block) = match booking_block(&state, &slug, &block_id).await {
-        Ok(Some(found)) => found,
-        Ok(None) => return closed(&state).await,
-        Err(res) => return res,
-    };
-    if !state.modules.is_enabled(MODULE) {
-        return closed(&state).await;
-    }
-    let now = state.clock.now();
-    if !state.booking_limiter.allow(&client, now) {
-        return rate_limited(&state).await;
-    }
-    // Too many wrong codes from this address: refused before confirm runs.
-    if let Some(wait) = state.booking_limits.wrong_by_ip.retry_after(&client, now) {
-        tracing::warn!(code = "booking.wrong_limited", "booking confirm refused");
-        return limited(
-            &state,
-            wait,
-            "booking.wrong_limited",
-            w("bk_many_t"),
-            w("bk_wrongmany_m"),
-        )
-        .await;
-    }
-    let booking = first(&fields, "booking");
-    let input = json!({
-        "booking": booking,
-        "code": first(&fields, "code"),
-        "cancel_base": state.config.base_url.as_str(),
-    });
-    match state
-        .commands
-        .run(&visitor(&state), "appointment.confirm", input)
-        .await
-    {
-        Ok(_) => see_other(&state, done_url(&slug, &block_id, &booking)),
-        Err(CommandError::Invalid(e)) => match root_code(&e) {
-            "hold.unknown" => {
-                // A double submit: the first one already booked it.
-                let status = booking_row(&state, &booking)
-                    .await
-                    .and_then(|r| r["status"].as_str().map(str::to_owned));
-                if status.as_deref().is_some_and(|s| DONE.contains(&s)) {
-                    see_other(&state, done_url(&slug, &block_id, &booking))
-                } else {
-                    not_found(&state).await
-                }
-            }
-            code @ ("hold.expired" | "code.burnt") => {
-                if code == "code.burnt" {
-                    // The last wrong code counts too.
-                    state.booking_limits.wrong_by_ip.record(&client, now);
-                }
-                let q = booking_row(&state, &booking)
-                    .await
-                    .map(|r| choices_of(&r))
-                    .unwrap_or_default();
-                expired(&state, &page, &block, &q).await
-            }
-            "code.wrong" => {
-                state.booking_limits.wrong_by_ip.record(&client, now);
-                // The message is ours (`left=<n>`), not the visitor's.
-                let left = e
-                    .messages
-                    .get("")
-                    .and_then(|m| m.strip_prefix("left="))
-                    .and_then(|n| n.parse::<u32>().ok())
-                    .unwrap_or(0);
-                let n = if cur() == Lang::Fa {
-                    persian_digits(&left.to_string())
-                } else {
-                    left.to_string()
-                };
-                let error = w("bk_wrongcode").replace("{n}", &n);
-                render_code(
-                    &state,
-                    StatusCode::OK,
-                    &slug,
-                    &block_id,
-                    &booking,
-                    Some(error),
-                )
-                .await
-            }
-            code => {
-                tracing::warn!(code = %code, "booking confirm refused");
-                closed(&state).await
-            }
-        },
-        Err(
-            CommandError::Forbidden { .. }
-            | CommandError::NotFound(_)
-            | CommandError::ModuleDisabled
-            | CommandError::ModuleUnknown,
-        ) => closed(&state).await,
-        Err(CommandError::Busy) => {
-            let mut res = render_code(
-                &state,
-                StatusCode::SERVICE_UNAVAILABLE,
-                &slug,
-                &block_id,
-                &booking,
-                Some(w("err_busy").to_owned()),
-            )
-            .await;
-            res.headers_mut()
-                .insert(header::RETRY_AFTER, HeaderValue::from_static("5"));
-            res
-        }
-        Err(e) => server_error(&state, "booking confirm", &e),
-    }
-}
-
 /// [`dates::zone`] of the place a service is given at; a failed read is an
 /// error.
 async fn service_zone(
     state: &AppState,
     service: &str,
 ) -> Result<Option<&'static str>, CommandError> {
-    let names =
-        crate::booking_facts::booking_names((&state.modules, &state.pool), service, None, "")
-            .await?;
-    Ok(names.timezone.as_deref().and_then(dates::zone))
+    let zone = crate::booking_facts::zone((&state.modules, &state.pool), service).await?;
+    Ok(zone.as_deref().and_then(dates::zone))
 }
 
 #[cfg(test)]

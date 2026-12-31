@@ -9,7 +9,7 @@ use crate::notice::missing;
 use crate::rows::{BookingNames, booking_names};
 use chrono::{DateTime, Datelike, NaiveDate};
 use karb_core::sdk::{
-    Address, Answer, Lang, ModuleBuilder, PublicPage, Refuse, Request, Value, Who, anyhow,
+    Address, Answer, Lang, ModuleBuilder, PublicPage, Read, Refuse, Request, Value, Who, anyhow,
     async_trait, jalali, json, portuguese,
 };
 
@@ -35,7 +35,7 @@ static TICKET: PublicPage = page(
 struct Outcome(&'static PublicPage);
 
 /// The day and the time of a booking, in the words of the page's language.
-pub fn when(lang: Lang, booking: &Value, zone: chrono_tz::Tz) -> (Option<String>, Option<String>) {
+fn when(lang: Lang, booking: &Value, zone: chrono_tz::Tz) -> (Option<String>, Option<String>) {
     let (fa, pt) = (lang == Lang::Fa, lang == Lang::Pt);
     let text = |key: &str| booking[key].as_str().unwrap_or_default();
     let day = NaiveDate::parse_from_str(text("local_date"), "%Y-%m-%d").ok();
@@ -67,6 +67,48 @@ pub fn when(lang: Lang, booking: &Value, zone: chrono_tz::Tz) -> (Option<String>
     (day, time)
 }
 
+/// What a booking is for, in words: its names, its day and its time.
+pub(crate) async fn in_words(
+    read: &mut Read,
+    req: &Request,
+    booking: &Value,
+) -> Result<(BookingNames, Option<String>, Option<String>), Refuse> {
+    let text = |key: &str| booking[key].as_str().unwrap_or_default();
+    let (service, place) = (text("service"), Some(text("location")));
+    let provider = text("provider");
+    let names = booking_names(&mut read.records(), service, place, provider).await?;
+    let site = read.site().await?;
+    let zone = names.timezone.as_deref().and_then(|z| z.parse().ok());
+    let zone = match zone {
+        Some(zone) => zone,
+        None => site
+            .zone()
+            .map_err(|e: anyhow::Error| Refuse::Failed(e.to_string()))?,
+    };
+    let (day, time) = when(req.lang().unwrap_or(site.lang), booking, zone);
+    Ok((names, day, time))
+}
+
+/// The site's page the visitor came from, in the language of this one.
+pub(crate) fn page_path(req: &Request, slug: &str) -> String {
+    let prefix = req
+        .lang()
+        .map_or_else(String::new, |l| format!("/{}", l.as_str()));
+    match (slug, prefix.is_empty()) {
+        ("home", true) => "/".to_owned(),
+        ("home", false) => prefix,
+        _ => format!("{prefix}/{slug}"),
+    }
+}
+
+/// Whether the published page holds the booking block the address names.
+pub(crate) async fn on_page(read: &mut Read, req: &Request) -> Result<bool, Refuse> {
+    let (slug, block) = (req.param("slug"), req.param("block_id"));
+    let asked = json!({"slug": slug, "block": block, "type": "booking"});
+    let found = read.ask("site.block", asked).await?.unwrap_or_default();
+    Ok(!found["block"].is_null())
+}
+
 #[async_trait]
 impl Address for Outcome {
     fn path(&self) -> &'static str {
@@ -91,9 +133,7 @@ impl Address for Outcome {
             req.param("booking"),
         );
         let mut read = req.read().await?;
-        let on_page = json!({"slug": slug, "block": block, "type": "booking"});
-        let found = read.ask("site.block", on_page).await?.unwrap_or_default();
-        if found["block"].is_null() {
+        if !on_page(&mut read, &req).await? {
             return Ok(missing("booking.closed", "closed"));
         }
         let unknown = || Ok(missing("booking.unknown", "unknown"));
@@ -107,28 +147,8 @@ impl Address for Outcome {
         if text("tracking_code").is_empty() {
             return unknown();
         }
-        let (service, place) = (text("service"), Some(text("location")));
-        let provider = text("provider");
-        let names = booking_names(&mut read.records(), service, place, provider).await?;
-        let site = read.site().await?;
-        let zone = names.timezone.as_deref().and_then(|z| z.parse().ok());
-        let zone = match zone {
-            Some(zone) => zone,
-            None => site
-                .zone()
-                .map_err(|e: anyhow::Error| Refuse::Failed(e.to_string()))?,
-        };
-        let lang = req.lang().unwrap_or(site.lang);
-        let (day, time) = when(lang, &booking, zone);
-        // The page the visitor came from, in the language of this one.
-        let prefix = req
-            .lang()
-            .map_or_else(String::new, |l| format!("/{}", l.as_str()));
-        let home = match (slug, prefix.is_empty()) {
-            ("home", true) => "/".to_owned(),
-            ("home", false) => prefix,
-            _ => format!("{prefix}/{slug}"),
-        };
+        let (names, day, time) = in_words(&mut read, &req, &booking).await?;
+        let home = page_path(&req, slug);
         let BookingNames {
             service,
             place,

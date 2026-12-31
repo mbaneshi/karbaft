@@ -266,6 +266,7 @@ fn for_the_program(m: &mut ModuleBuilder) {
         NamedRead::new("appointments.contact")
             .value("contact")
             .gives(&["mobile", "local_date"])
+            .for_the_program()
             .narrow_by(&["booking"])
             .load(|read, asked| Box::pin(contact(read, asked))),
     );
@@ -273,6 +274,7 @@ fn for_the_program(m: &mut ModuleBuilder) {
         NamedRead::new("appointments.to_approve")
             .rows("bookings")
             .gives(&["id", "start_at", "mobile", "body"])
+            .for_the_program()
             .narrow_by(&["day"])
             .load(|read, asked| Box::pin(to_approve(read, asked))),
     );

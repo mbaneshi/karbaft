@@ -160,7 +160,12 @@ async fn visitors_writing_on_a_get_and_leaving_the_site_are_listed() {
         .collect();
     let cancel = ("/b/cancel/{token}", "appointment:visit");
     let mut listed = vec![("/d/{tag}", "crm:demo_open")];
-    listed.extend(cfg!(feature = "appointments").then_some(cancel));
+    // The code of a held time, and where its form is sent.
+    let code = ("/b/{slug}/{block_id}/code/{booking}", "appointment:visit");
+    let confirm = ("/b/{slug}/{block_id}/confirm", "appointment:visit");
+    if cfg!(feature = "appointments") {
+        listed.extend([cancel, code, confirm]);
+    }
     listed.sort();
     let mut visitors = visitors;
     visitors.sort();
@@ -185,8 +190,9 @@ async fn visitors_writing_on_a_get_and_leaving_the_site_are_listed() {
     // and these texts of the shared program for the public side.
     let anyone = all.iter().filter(|(_, a)| a.who == Who::Anyone);
     let (pages, texts): (Vec<_>, Vec<_>) = anyone.partition(|(_, a)| a.page.is_some());
-    // A page that runs a command is a visitor's with a right, listed above.
-    let sends = all.iter().filter(|(_, a)| a.runs.is_some()).count();
+    // A page with a form for a command is a visitor's with a right, listed above.
+    let with_right = |a: &karb_core::address::Declared| a.page.is_some() && a.who != Who::Anyone;
+    let sends = all.iter().filter(|(_, a)| with_right(a)).count();
     assert_eq!(pages.len() + sends, t.state.modules.public_pages().len());
     let texts: Vec<_> = texts.iter().map(|(owner, a)| (*owner, a.path)).collect();
     let ours = ["/robots.txt", "/rss.xml", "/sitemap.xml", "/whats-new"];
