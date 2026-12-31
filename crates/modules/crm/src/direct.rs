@@ -325,7 +325,7 @@ pub async fn contact_stopped(
     stopped(conn, contact_id, &closed).await
 }
 
-async fn stopped(
+pub(crate) async fn stopped(
     conn: &mut SqliteConnection,
     contact_id: &str,
     closed: &Closed,

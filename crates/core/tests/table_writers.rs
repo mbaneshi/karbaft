@@ -46,8 +46,8 @@ const SHARED: &[(&str, &[&str], &str)] = &[
     ),
     (
         "outbox",
-        &["core:outbox", "core:retention", "server"],
-        "retention deletes sent rows; server/src/brief.rs queues the owner's brief",
+        &["core:outbox", "core:retention"],
+        "retention deletes sent rows",
     ),
     (
         "proposal",

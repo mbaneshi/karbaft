@@ -1185,13 +1185,16 @@ pub struct ReconcileOutreach {
     pub(crate) db: Db,
 }
 
-/// Queued drafts whose outbox row has settled: `(draft id, "sent" | "failed")`.
+/// Queued drafts whose outbox row has settled: `(draft id, "sent" | "failed")`,
+/// or `"withdrawn"` when it is gone: only a "no" takes one away
+/// ([`crate::take_back`]).
 async fn settled(conn: &mut SqliteConnection) -> Result<Vec<(String, String)>, CommandError> {
     sqlx::query_as(
-        "SELECT d.id, o.status FROM crm_crm_outreach_draft d
-         JOIN outbox o ON o.id = json_extract(d.data, '$.outbox_id')
+        "SELECT d.id, COALESCE(o.status, 'withdrawn') FROM crm_crm_outreach_draft d
+         LEFT JOIN outbox o ON o.id = json_extract(d.data, '$.outbox_id')
          WHERE json_extract(d.data, '$.state') = 'queued'
-           AND o.status IN ('sent', 'failed')
+           AND json_extract(d.data, '$.outbox_id') IS NOT NULL
+           AND COALESCE(o.status, 'withdrawn') IN ('sent', 'failed', 'withdrawn')
          ORDER BY d.id",
     )
     .fetch_all(conn)
@@ -1221,14 +1224,18 @@ impl Command for ReconcileOutreach {
             let (data, version) =
                 rows::record_ref(&mut tx.records(), OutreachDraft::TYPE, &id).await?;
             let draft: OutreachDraft = parse(&data)?;
-            let summary = if status == "sent" {
-                sent += 1;
-                "پیام به سرویس ارسال تحویل شد"
-            } else {
-                failed += 1;
-                "ارسال پیام ناموفق بود"
+            let (state, summary) = match status.as_str() {
+                "sent" => {
+                    sent += 1;
+                    ("sent", "پیام به سرویس ارسال تحویل شد")
+                }
+                "withdrawn" => ("rejected", "پیام پیش از رفتن پس گرفته شد: گفته تماس نگیرید"),
+                _ => {
+                    failed += 1;
+                    ("failed", "ارسال پیام ناموفق بود")
+                }
             };
-            set_draft(&mut tx, ctx, &id, data, version, json!({"state": status})).await?;
+            set_draft(&mut tx, ctx, &id, data, version, json!({"state": state})).await?;
             activity(
                 &mut tx,
                 ctx,

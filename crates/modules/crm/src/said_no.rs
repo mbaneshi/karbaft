@@ -448,6 +448,19 @@ pub(crate) async fn keep(
     Ok(())
 }
 
+/// After a record that says no was written: what is on its way to that person is
+/// taken back, in the same write.
+pub(crate) async fn stop_the_rest(
+    conn: &mut SqliteConnection,
+    ctx: &Ctx,
+    data: &Value,
+) -> anyhow::Result<()> {
+    if data["do_not_contact"] == true {
+        crate::take_back::take_back(conn, ctx).await?;
+    }
+    Ok(())
+}
+
 /// Contacts that had already said no when this rule arrived.
 pub(crate) const SETUP: &str = "
     CREATE TABLE IF NOT EXISTS crm_no_backfill (done INTEGER PRIMARY KEY);

@@ -24,6 +24,7 @@ use crate::direct;
 use crate::outreach::{APPROVE_PERMISSION, other, queued_body};
 use crate::payments::person;
 use crate::said_no::{UNREADABLE, Unreadable, closed, text as bytes_as_text, unreadable};
+use crate::take_back::{closed_unsent, take_back};
 use crate::{Channel, load_settings};
 use karb_core::sdk::to_db;
 use karb_core::sdk::{
@@ -624,6 +625,17 @@ impl Command for Feed {
     type Output = Value;
 
     async fn execute(&self, ctx: &Ctx, _input: FeedInput) -> Result<Value, CommandError> {
+        // First what is on its way to somebody closed: the write that said no may
+        // have found it in the sender's hands.
+        let late = closed_unsent(self.db.read().await?.conn()).await?;
+        if !late.is_empty() {
+            let mut tx = self.db.write(Self::NAME).await?;
+            // None: all of them are in the sender's hands still.
+            if take_back(tx.conn(), ctx).await? > 0 {
+                audit(&mut tx, ctx, "late", "crm.message.taken_back").await?;
+                tx.commit().await?;
+            }
+        }
         let mut tx = self.db.write(Self::NAME).await?;
         let waiting: Vec<(String, String, String, String, String)> = sqlx::query_as(
             "SELECT t.notice_id, t.business_id, t.channel, n.kind, n.body

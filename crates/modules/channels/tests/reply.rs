@@ -26,6 +26,8 @@ const OPTOUT: &str = "لغو ارسال: عدد ۱۱ را بفرستید";
 const PHONE: &str = "09121234567";
 
 async fn site() -> TestSite {
+    // As the build wires the two.
+    let _ = karb_module_crm::take_back::OTHERS.set(karb_module_channels::queued);
     let s = TestSite::new(vec![Box::new(Crm), Box::new(ChannelsForTests)]).await;
     s.run("crm.outreach.settings_set", json!({"optout_line": OPTOUT}))
         .await
@@ -403,5 +405,28 @@ async fn a_reply_to_a_chat_somebody_closed_elsewhere_is_refused() {
     let out = reply(&s, &open, "سلام", DAYTIME).await;
     assert_eq!(out["refused"], Value::Null, "{out}");
     let to: Vec<String> = s.outbox().await.into_iter().map(|o| o.1).collect();
-    assert_eq!(to, ["700", "800"]);
+    // The one that waited for the closed chat was taken back by the "no".
+    assert_eq!(to, ["800"]);
+}
+
+/// What a conversation has queued and hasn't left is taken back by a "no".
+#[tokio::test]
+async fn a_no_takes_back_a_reply_that_waits() {
+    let s = site().await;
+    let one = contact(&s, json!({"phone": PHONE})).await;
+    let two = contact(&s, json!({})).await;
+    for (address, who) in [("700", &one), ("800", &two)] {
+        let t = thread(&s, "bale", address, who, Some(TWO_HOURS_AGO), true).await;
+        let out = reply(&s, &t, "سلام", DAYTIME).await;
+        assert_eq!(out["refused"], Value::Null, "{out}");
+    }
+    assert_eq!(s.outbox().await.len(), 2);
+    // The chat stands on no record: the conversation knows whose it is.
+    let row = s.get("crm_contact", &one).await.unwrap();
+    let mut data = row["data"].clone();
+    data["do_not_contact"] = json!(true);
+    let input = json!({"id": one, "version": row["version"], "data": data});
+    s.run("crm_contact.update", input).await.unwrap();
+    let left: Vec<String> = s.outbox().await.into_iter().map(|o| o.1).collect();
+    assert_eq!(left, ["800"]);
 }

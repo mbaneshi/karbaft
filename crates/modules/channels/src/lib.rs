@@ -10,6 +10,7 @@ pub mod testing;
 mod views;
 
 pub use records::{Message, Thread};
+pub use send::queued;
 
 use karb_core::sdk::{Module, ModuleBuilder};
 
