@@ -1059,6 +1059,8 @@ async fn a_body_from_anyone_or_on_a_get_stops_the_start() {
     let person = Who::Person(&["unbuilt:do"]);
     for (method, takes, who, why) in [
         (Asks::Post, Takes::Json(8), Who::Anyone, "for anyone"),
+        (Asks::Post, Takes::Nothing, Who::Anyone, "for anyone"),
+        (Asks::Put, Takes::Json(8), Who::Anyone, "for anyone"),
         (Asks::Delete, Takes::Nothing, Who::Anyone, "for anyone"),
         (Asks::Get, Takes::Json(8), person, "takes no body"),
         (Asks::Get, Takes::Form(8), person, "takes no body"),
