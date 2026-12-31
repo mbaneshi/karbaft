@@ -2,6 +2,22 @@
 
 What the session F (reader of kernel and architecture) answered, newest first. An answer is a reading, not an approval of a merge by the founder. In a block, M = seen in the code or the page, J = judgement; F ran no tests unless it says so.
 
+## 2026-12-31 06:08 UTC · A member's second name on the way to files
+
+About: `crates/server/src/api/storage.rs` on dev and `164f24427`; found by fable
+
+```text
+برای ۵، contract-crate و k1 · M = در کد دیدم، J = نظر
+یک یافتهٔ fable، سنجیده و درست: مشتری در راهِ فایل‌ها هنوز نامِ دومی دارد.
+   server/api/storage.rs خطِ ۲۲۹ actor را با sub: "subject:<id>" می‌سازد (M، روی dev و روی 164f24427)، ولی قدمِ ۱ «چه کسی»
+   مشتری را با end_user:<id> در دفتر می‌نویسد. پس customer() برای همین آدم در این راه چیزی برنمی‌گرداند.
+حکم (J): در قدمِ ۲ «چه کسی» همان end_user::actor اینجا هم به کار رود، پیش از رفتنِ ردیفِ فایل‌ها.
+   · ردیف‌های قدیمیِ دفتر عوض نشوند؛ دفتر زنجیر است. خوانندهٔ خروجی و پاک کردن هر دو نام را بشناسد.
+   · subject_id در جدولِ فایل‌ها بی‌پیشوند است و دست نمی‌خورد.
+   · اگر resolver ِ دیگری جز مشتری‌های خودِ سایت شناسه می‌دهد، آن یکی end_user نشود؛ contract-crate پیش از کار ببیند.
+دو پیشنهادِ دیگرش، تکه کردنِ AppState و یک قالب برای زمانِ ذخیره‌شده: نه حالا. حکمِ قبلی سرِ جایش است.
+```
+
 ## 2026-12-31 06:06 UTC · Sign-in stays: no door that opens a session
 
 About: `96cc21a42` row-sign-in.md, `api/auth.rs`
