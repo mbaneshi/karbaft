@@ -12,9 +12,8 @@
 //!   after `FROM|INTO|UPDATE|JOIN|TABLE`, or as a quoted name
 //!   (`"appointments_…"`, `"shop_shop_…"`, `"crm_crm_…"`) handed to SQL the server runs itself
 //! - L2  a module crate depending on another module crate (`Cargo.toml`)
-//! - L3  `sqlx::` in module source (`crates/modules/*/src` and the shared
-//!   programs beside them, `crates/core/tests/support/shared_programs.rs`; a
-//!   module's `src/sql` apart)
+//! - L3  `sqlx::` in module source (`crates/modules/*/src`, its `src/sql` apart, and the
+//!   shared programs beside them, `crates/core/tests/support/shared_programs.rs`)
 //! - L4  a module id as a string literal in server source, outside test code;
 //!   a JSON key or an index that spells an id is not counted
 //! - L5  a write (`INSERT INTO`, `UPDATE x`, `DELETE FROM`) in server source,

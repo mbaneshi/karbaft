@@ -780,11 +780,9 @@ fn reads_of_another_module() -> Vec<String> {
     let mut out = Vec::new();
     for dir in held_dirs() {
         // A library has no id and no table: every module's is another's.
-        let has_id = dir.join("module.toml").is_file();
-        let own = if has_id {
-            module_id(&dir)
-        } else {
-            String::new()
+        let own = match dir.join("module.toml").is_file() {
+            true => module_id(&dir),
+            false => String::new(),
         };
         for file in src_files(&dir) {
             for line in lex(&read(&file), true).lines() {
@@ -1562,14 +1560,31 @@ licenses.finder page: q sector filtered total page pages prev_href next_href
 licenses.finder sectors: slug name count
 licenses.one items: kind seq label description amount
 licenses.one licence: id title sector issuer source_url retrieved_at
+public asks kernel.sitemap
+public asks seo.head
+public asks seo.hidden
+public asks site.addresses
+public asks site.feed
+public asks site.post_dates
+seo.head address: path
+seo.head page: title description image noindex canonical jsonld kind
+seo.head site: name defaults logo phone address profiles seal_image seal_link
+seo.head tags: name content
+seo.hidden hidden: path
+seo.hidden marked: count
 work asks appointments.unconfirmed
 work asks leads.new_since
 work asks leads.one
 ";
 
 /// The given fields that are about a person, with the asker that needs each:
-/// `channels` shows whom a conversation is with.
-const PERSONAL_FIELDS_GIVEN: [&str; 1] = ["crm.contact contact: contact_name"];
+/// `channels` shows whom a conversation is with; `public` gets the business's
+/// own telephone and address, which the owner wrote to be shown to search
+/// engines on every page.
+const PERSONAL_FIELDS_GIVEN: [&str; 2] = [
+    "crm.contact contact: contact_name",
+    "seo.head site: name defaults logo phone address profiles seal_image seal_link",
+];
 
 const PERSONAL: [&str; 12] = [
     "phone",

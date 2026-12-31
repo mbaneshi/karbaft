@@ -2495,6 +2495,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "karb-public"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "chrono-tz",
+ "karb-core",
+ "serde_json",
+ "url",
+]
+
+[[package]]
 name = "karb-server"
 version = "0.1.0"
 dependencies = [
@@ -2540,6 +2551,7 @@ dependencies = [
  "karb-provider-stripe",
  "karb-provider-zarinpal",
  "karb-provider-zibal",
+ "karb-public",
  "karb-theme",
  "karb-views",
  "karb-words",
