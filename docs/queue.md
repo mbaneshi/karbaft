@@ -2,9 +2,11 @@
 
 Kept by session 13 on `claude/upbeat-rubin-1wsjvo`. Session 1, CI throughput and the makers read it here. Session 1 alone merges, and alone takes `dev` into a waiting head. A red sends a piece back to its maker, and only what stands on it waits with it.
 
-Written 31 December 2026, 07:47 Tehran. `dev` is `f47975323`, tree `6ee35c93`: A (#1553), C (#1554) and B (#1556) are in; they are v0.18.55. **The founder picks the first three now; until then nothing goes onto `train/`.**
+Written 31 December 2026, 07:51 Tehran. `dev` is `f47975323`, tree `6ee35c93`: A (#1553), C (#1554) and B (#1556) are in; they are v0.18.55. **The founder picks the first three now; until then nothing goes onto `train/`.**
 
 ## Waiting for the choice
+
+**Batch 1, joined on `dev` and not pushed to `train/`:** `dc48b0888`, tree `e8e8d4be`: the other methods, the row Tasks (`6fb669d93`), D, booking switched off. The code of the four does not meet; only counted numbers and the release note did. Missing: the founder's word, G on booking switched off (joined last, so it can be left out), m1's word on the row Tasks, the small check (running), whole run, the image build (`deploy/Dockerfile` changed).
 
 "Stands on" is what must be in `dev` before it. B is in, so a piece that names only B can be chosen alone. Take `dev` as the base now, no longer `train/b2`.
 
@@ -14,7 +16,7 @@ Written 31 December 2026, 07:47 Tehran. `dev` is `f47975323`, tree `6ee35c93`: A
 | **E**, joined on D | the assistant leaves the kernel and the server; nothing to see | `74ca87ed0` | B; D only because it was joined there, it can be put on B alone | F (the loop) | worker 3 | worker 3's word, G on the alerts, whole run |
 | the other methods | a module's address takes data: POST, PUT, DELETE. Many pieces wait for it | `6ca9b6ebb`; joined on `dev`: `47e989957`, tree `06bf1af7` | B | F2 | 15 (POST), worker 2 (all of them): nothing red | small check (running), whole run |
 | files | an address gives and takes a file | `519d148b8` | B, the other methods | F2 | not named | second session, join |
-| **the row Tasks, whole, as one piece** | the first part that leaves the server completely: the task rules live in the work module. Holds three steps other parts wait for too: a module's own settings, which records wait for a decision, tasks ask leads and booking by name | `812d7284e` (`claude/row-work`, B's head inside) | B only: the three steps are inside it. Tried on `f34ba46ea`: one counted number meets, no code | G the row at `ecb2a75e7`; F2 the three steps | m1 runs the row by use; 15: the waiting proposals hold | m1's word, its maker's whole test (running), join, whole run |
+| **the row Tasks, whole, as one piece** | the first part that leaves the server completely: the task rules live in the work module. Holds three steps other parts wait for too: a module's own settings, which records wait for a decision, tasks ask leads and booking by name | `6fb669d93` (`claude/row-work`) | B only: the three steps are inside it. Tried on `f34ba46ea`: one counted number meets, no code | G the row at `ecb2a75e7`; F2 the three steps | m1 runs the row by use; 15: the waiting proposals hold | m1's word, its maker's whole test (running), join, whole run |
 | a signed-in customer | a customer can call an address, reading only. Goes alone: it touches sign-in | `15ebcf76b` | B | F, F2 | worker 2: green | join, whole run |
 | limits | one counter for too many calls, and the shop's three forms on it | `41149e8c5` | B | F2 | not named | the shop's forms, they land together |
 | crm and booking, third step | less SQL of their own in crm and booking | `f557dbb85` | B | G (`0bcfd93d8`; what came after is not seen yet) | not named | join, small check |
