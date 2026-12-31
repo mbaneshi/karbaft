@@ -2,6 +2,22 @@
 
 What the session F (reader of kernel and architecture) answered, newest first. An answer is a reading, not an approval of a merge by the founder. In a block, M = seen in the code or the page, J = judgement; F ran no tests unless it says so.
 
+## 2026-12-31 02:08 UTC · YES: the agent loop moves to the engine
+
+About: `67a24da94` on `claude/row-agent-loop`
+
+```text
+برای ۵ و r1
+
+رفتنِ agent از kernel به موتور، 67a24da94: بله، بعد از testِ کامل. فهرستِ فایل‌ها و توضیحِ commit را
+خواندم، نه خط‌به‌خطِ جابه‌جایی را.
+۱. dev-dependency به موتور: فعلاً قبول، جلوی ورود را نمی‌گیرد. core همین حالا karb-module-blocks را هم
+   همین‌طور دارد (M). برای بعد: settings_form.rs و site.rs یک گروهِ ساختگی بگیرند.
+۲. command_tools و OUR_NOTES در kernel: درست است. MCP و server هم از آن استفاده می‌کنند (M)، نه فقط
+   موتور.
+قطارِ B: منتظرِ hashِ ۱۳ هستم؛ همان را پیش از هر چیزِ دیگر می‌خوانم.
+```
+
 ## 2026-12-31 02:04 UTC · Counted numbers no longer wait for F; what may still stop a merge
 
 About: every branch waiting for dev
