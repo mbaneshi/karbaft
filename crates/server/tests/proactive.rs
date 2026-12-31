@@ -573,6 +573,163 @@ async fn an_expired_offer_makes_no_card() {
     assert!(cards(&site).await.is_empty());
 }
 
+/// What a scan answers, or its error in words.
+async fn try_scan(site: &T, time: DateTime<Utc>) -> Result<Value, String> {
+    let ctx = Ctx {
+        clock: Arc::new(FixedClock(time)),
+        ..Ctx::system(Actor::job(karb_server::proactive::JOB.perms))
+    };
+    let answer = site.state.commands.run(&ctx, "proactive.scan", json!({}));
+    answer.await.map_err(|e| format!("{e:?}"))
+}
+
+async fn sql(site: &T, text: &'static str) {
+    let done = sqlx::query(text).execute(&site.state.pool).await.unwrap();
+    assert!(done.rows_affected() > 0, "{text}");
+}
+
+/// Beside the waiting booking a second one, an hour earlier, whose service has
+/// a number for a name: no message can be written for it.
+async fn odd_booking(site: &T) {
+    sql(
+        site,
+        "INSERT INTO appointments_service (id, search_key, version, data, created_by, created_at, updated_at)
+         SELECT 'odd', '', 1, json_set(data, '$.name', 5), created_by, created_at, updated_at
+         FROM appointments_service LIMIT 1",
+    )
+    .await;
+    sql(
+        site,
+        "INSERT INTO appointments_booking (id, search_key, version, data, created_by, created_at, updated_at)
+         SELECT 'odd', '', 1, json_set(data, '$.service', 'odd', '$.mobile', '09125559999',
+                '$.tracking_code', 'N-odd', '$.idempotency_key', NULL, '$.cancel_token_hash', NULL,
+                '$.start_at', '2026-12-16T05:00:00.000Z'), created_by, created_at, updated_at
+         FROM appointments_booking LIMIT 1",
+    )
+    .await;
+}
+
+#[tokio::test]
+async fn an_odd_booking_takes_nobody_elses_card() {
+    let site = clinic().await;
+    pending_booking(&site).await;
+    odd_booking(&site).await;
+    switch_on(&site, json!({"booking_enabled": true})).await;
+    let out = try_scan(&site, tuesday_evening()).await;
+    assert_eq!(out, Ok(json!({"filed": 1, "skipped": 1})));
+    assert_eq!(cards(&site).await.len(), 1);
+    // Again: no second card, and the odd one is still said.
+    let out = try_scan(&site, tuesday_evening()).await;
+    assert_eq!(out, Ok(json!({"filed": 0, "skipped": 1})));
+}
+
+#[tokio::test]
+async fn an_odd_booking_stops_no_other_rule() {
+    let site = clinic().await;
+    pending_booking(&site).await;
+    odd_booking(&site).await;
+    sql(&site, "DELETE FROM appointments_booking WHERE id != 'odd'").await;
+    // Its day is the scan's tomorrow, and the request is due.
+    sql(
+        &site,
+        "UPDATE appointments_booking SET data = json_set(data, '$.local_date', '2026-12-24',
+                '$.start_at', '2026-12-24T05:00:00.000Z')",
+    )
+    .await;
+    lead(&site, LEAD_PHONE).await;
+    switch_on(
+        &site,
+        json!({"booking_enabled": true, "booking_hour": 8, "lead_enabled": true}),
+    )
+    .await;
+    let out = try_scan(&site, days_later()).await;
+    assert_eq!(out, Ok(json!({"filed": 1, "skipped": 1})));
+    assert_eq!(cards(&site).await[0].1, "lead.followup.send");
+}
+
+#[tokio::test]
+async fn an_odd_request_takes_nobody_elses_card() {
+    let site = clinic().await;
+    // Two of one number, one of them unreadable: whether the number was
+    // answered can't be told, so neither gets a card.
+    lead(&site, OTHER_PHONE).await;
+    lead(&site, OTHER_PHONE).await;
+    sql(
+        &site,
+        "UPDATE leads_lead SET data = json_set(data, '$.status', 7) WHERE id = (SELECT max(id) FROM leads_lead)",
+    )
+    .await;
+    lead(&site, LEAD_PHONE).await;
+    switch_on(&site, json!({"lead_enabled": true})).await;
+    let out = try_scan(&site, days_later()).await;
+    assert_eq!(out, Ok(json!({"filed": 1, "skipped": 1})));
+}
+
+#[tokio::test]
+async fn an_odd_offer_takes_nobody_elses_card() {
+    let site = clinic().await;
+    let (deal, id, path) = sent_offer(&site).await;
+    open(&site, &path, "Mozilla/5.0 (Android 14) Firefox/130.0").await;
+    // A second business with its deal and its opened offer.
+    for text in [
+        "INSERT INTO crm_crm_business (id, search_key, version, data, created_by, created_at, updated_at)
+         SELECT 'odd', '', 1, json_set(data, '$.phone', '09125558888'), created_by, created_at, updated_at FROM crm_crm_business LIMIT 1",
+        "INSERT INTO crm_crm_opportunity (id, search_key, version, data, created_by, created_at, updated_at)
+         SELECT 'odd', '', 1, json_set(data, '$.business', 'odd', '$.demo_tag', ''), created_by, created_at, updated_at FROM crm_crm_opportunity LIMIT 1",
+    ] {
+        sql(&site, text).await;
+    }
+    let columns: Vec<String> = sqlx::query_scalar("SELECT name FROM pragma_table_info('crm_offer') WHERE name NOT IN ('id', 'opportunity_id', 'business_id', 'token')")
+        .fetch_all(&site.state.pool)
+        .await
+        .unwrap();
+    let columns = columns.join(", ");
+    let copy = format!(
+        "INSERT INTO crm_offer (opportunity_id, business_id, token, {columns}) SELECT 'odd', 'odd', 'odd', {columns} FROM crm_offer"
+    );
+    sqlx::query(sqlx::AssertSqlSafe(copy))
+        .execute(&site.state.pool)
+        .await
+        .unwrap();
+    sql(&site, "INSERT INTO crm_offer_seen (offer, opened_at) SELECT id, '2026-12-01T00:00:00.000Z' FROM crm_offer WHERE token = 'odd'").await;
+    // Its business has no number of its own, and its one contact an unreadable one.
+    sql(
+        &site,
+        "UPDATE crm_crm_business SET data = json_remove(data, '$.phone') WHERE id = 'odd'",
+    )
+    .await;
+    let contact = json!({"business": "odd", "name": "ن", "phone": "09125558888"});
+    create(&site.state, "crm_contact", contact).await;
+    sql(
+        &site,
+        "UPDATE crm_crm_contact SET data = json_set(data, '$.phone', 5)",
+    )
+    .await;
+    switch_on(&site, json!({"offer_enabled": true})).await;
+    let out = try_scan(&site, open_after(7)).await;
+    assert_eq!(out, Ok(json!({"filed": 1, "skipped": 1})), "{deal} {id}");
+}
+
+/// When not one of them went, the job has failed; and the database's own
+/// error stops the scan.
+#[tokio::test]
+async fn all_odd_or_a_failing_database_is_a_failed_scan() {
+    let site = clinic().await;
+    pending_booking(&site).await;
+    odd_booking(&site).await;
+    switch_on(&site, json!({"booking_enabled": true})).await;
+    let broken = "CREATE TRIGGER broken BEFORE INSERT ON proactive_case BEGIN SELECT RAISE(ABORT, 'full'); END";
+    sqlx::query(broken).execute(&site.state.pool).await.unwrap();
+    let out = try_scan(&site, tuesday_evening()).await;
+    assert!(out.as_ref().is_err_and(|e| e.contains("full")), "{out:?}");
+    sql(&site, "DELETE FROM appointments_booking WHERE id != 'odd'").await;
+    let out = try_scan(&site, tuesday_evening()).await;
+    assert!(
+        out.as_ref().is_err_and(|e| e.contains("not one of")),
+        "{out:?}"
+    );
+}
+
 #[tokio::test]
 async fn the_morning_brief_counts_the_waiting_cards() {
     let site = clinic().await;

@@ -210,6 +210,70 @@ struct Run {
     day: String,
     daily_max: i64,
     filed: u32,
+    /// The rows that could be looked at, and those that couldn't.
+    went: u32,
+    skipped: u32,
+}
+
+/// A row that can't be read or used, in our own words.
+#[derive(Debug)]
+struct BadRow(&'static str);
+
+impl std::fmt::Display for BadRow {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(self.0)
+    }
+}
+
+impl std::error::Error for BadRow {}
+
+/// `why` when the error is about what a row holds; any other error, the
+/// database's above all, stays what it is and stops the scan.
+fn bad_row(e: CommandError, why: &'static str) -> anyhow::Error {
+    if of_the_row(&e) {
+        return BadRow(why).into();
+    }
+    match e {
+        CommandError::Other(e) => e,
+        e => e.into(),
+    }
+}
+
+/// Whether the error is about what a row holds: a record that is refused, our
+/// own words, or a text that doesn't parse. As in booking's `due.rs`.
+fn of_the_row(e: &CommandError) -> bool {
+    let e = match e {
+        CommandError::Invalid(_) => return true,
+        CommandError::Other(e) => e,
+        _ => return false,
+    };
+    if let Some(inner) = e.downcast_ref::<CommandError>() {
+        return of_the_row(inner);
+    }
+    // Words alone: a remark put before the database's error is not.
+    let words = e.chain().count() == 1 && (e.is::<String>() || e.is::<&'static str>());
+    words || e.is::<serde_json::Error>() || e.is::<chrono::ParseError>()
+}
+
+impl Run {
+    /// Notes how one row went. A bad one is counted and named by its id, and
+    /// the others go on.
+    fn row(
+        &mut self,
+        rule: &'static str,
+        id: &str,
+        went: anyhow::Result<()>,
+    ) -> anyhow::Result<()> {
+        match went {
+            Ok(()) => self.went += 1,
+            Err(e) if e.is::<BadRow>() => {
+                tracing::warn!(rule, %id, reason = %e, "left out of the proactive scan");
+                self.skipped += 1;
+            }
+            Err(e) => return Err(e),
+        }
+        Ok(())
+    }
 }
 
 impl Scan {
@@ -324,35 +388,39 @@ impl Scan {
         )
         .await?;
         for (id, data) in rows {
-            let Some(start) = data["start_at"]
-                .as_str()
-                .and_then(|t| DateTime::parse_from_rfc3339(t).ok())
-            else {
-                continue;
+            let went = async {
+                let Some(start) = data["start_at"]
+                    .as_str()
+                    .and_then(|t| DateTime::parse_from_rfc3339(t).ok())
+                else {
+                    return Err(BadRow("its start is no moment").into());
+                };
+                let ttl = start.with_timezone(&Utc) - now;
+                if ttl <= Duration::zero() {
+                    return Ok(());
+                }
+                use karb_module_appointments::{ID, approval_text};
+                let read = self.modules.read(ID, &self.pool).await;
+                let body = async { approval_text(&mut read?, &data).await }
+                    .await
+                    .map_err(|e| bad_row(e, "its message could not be written"))?;
+                let card = Card {
+                    rule: "booking",
+                    phone: data["mobile"].as_str().unwrap_or_default().to_owned(),
+                    command: "appointment.approve_and_tell",
+                    input: json!({"booking": id, "body": body}),
+                    summary: format!(
+                        "یک نوبتِ فردا هنوز تأیید نشده است. «بفرست» آن را تأیید می‌کند و این پیامک را می‌فرستد:\n{body}"
+                    ),
+                    ttl,
+                    // A card that cannot be sent this evening is no help.
+                    skip_held: &["do_not_contact", "needs_mobile", "quiet_hours"],
+                    subject: id.clone(),
+                };
+                self.file(ctx, run, card).await
             };
-            let ttl = start.with_timezone(&Utc) - now;
-            if ttl <= Duration::zero() {
-                continue;
-            }
-            use karb_module_appointments::{ID, approval_text};
-            let read = self.modules.read(ID, &self.pool).await;
-            let body = async { approval_text(&mut read?, &data).await }
-                .await
-                .map_err(|_| anyhow::anyhow!("a booking's message could not be written"))?;
-            let card = Card {
-                rule: "booking",
-                phone: data["mobile"].as_str().unwrap_or_default().to_owned(),
-                command: "appointment.approve_and_tell",
-                input: json!({"booking": id, "body": body}),
-                summary: format!(
-                    "یک نوبتِ فردا هنوز تأیید نشده است. «بفرست» آن را تأیید می‌کند و این پیامک را می‌فرستد:\n{body}"
-                ),
-                ttl,
-                // A card that cannot be sent this evening is no help.
-                skip_held: &["do_not_contact", "needs_mobile", "quiet_hours"],
-                subject: id,
-            };
-            self.file(ctx, run, card).await?;
+            let went = went.await;
+            run.row("booking", &id, went)?;
         }
         Ok(())
     }
@@ -370,50 +438,54 @@ impl Scan {
             unreminded_offers(&mut conn).await?
         };
         for (id, opened) in rows {
-            let Ok(opened) = DateTime::parse_from_rfc3339(&opened) else {
-                continue;
+            let went = async {
+                let Ok(opened) = DateTime::parse_from_rfc3339(&opened) else {
+                    return Ok(());
+                };
+                let waited = now - opened.with_timezone(&Utc);
+                if waited < Duration::days(i64::from(settings.offer_days)) {
+                    return Ok(());
+                }
+                let read = self.modules.read(ID, &self.pool).await;
+                let target = async { nudge_target(&mut read?, id, now).await }
+                    .await
+                    .map_err(|e| bad_row(e, "it could not be read"))?;
+                let Ok(target) = target else {
+                    return Ok(());
+                };
+                // Until the offer closes.
+                let Some(ttl) = NaiveDate::parse_from_str(&target.valid_until, "%Y-%m-%d")
+                    .ok()
+                    .and_then(|d| d.succ_opt())
+                    .and_then(|d| {
+                        self.tz
+                            .from_local_datetime(&d.and_time(NaiveTime::MIN))
+                            .earliest()
+                    })
+                    .map(|end| end.with_timezone(&Utc) - now)
+                    .filter(|ttl| *ttl > Duration::zero())
+                else {
+                    return Ok(());
+                };
+                let body = NUDGE_TEXT;
+                let card = Card {
+                    rule: "offer",
+                    subject: id.to_string(),
+                    phone: target.phone,
+                    command: "crm.offer.nudge",
+                    input: json!({"id": id, "body": body}),
+                    summary: format!(
+                        "صفحهٔ پیشنهاد «{}» باز شده و {} روز است پاسخی نیامده. متن آماده:\n{body}",
+                        target.business,
+                        persian_digits(&waited.num_days().to_string()),
+                    ),
+                    ttl,
+                    skip_held: NEVER,
+                };
+                self.file(ctx, run, card).await
             };
-            let waited = now - opened.with_timezone(&Utc);
-            if waited < Duration::days(i64::from(settings.offer_days)) {
-                continue;
-            }
-            let read = self.modules.read(ID, &self.pool).await;
-            let target = async { nudge_target(&mut read?, id, now).await }
-                .await
-                .map_err(|_| anyhow::anyhow!("offer {id} could not be read"))?;
-            let Ok(target) = target else {
-                continue;
-            };
-            // Until the offer closes.
-            let Some(ttl) = NaiveDate::parse_from_str(&target.valid_until, "%Y-%m-%d")
-                .ok()
-                .and_then(|d| d.succ_opt())
-                .and_then(|d| {
-                    self.tz
-                        .from_local_datetime(&d.and_time(NaiveTime::MIN))
-                        .earliest()
-                })
-                .map(|end| end.with_timezone(&Utc) - now)
-                .filter(|ttl| *ttl > Duration::zero())
-            else {
-                continue;
-            };
-            let body = NUDGE_TEXT;
-            let card = Card {
-                rule: "offer",
-                subject: id.to_string(),
-                phone: target.phone,
-                command: "crm.offer.nudge",
-                input: json!({"id": id, "body": body}),
-                summary: format!(
-                    "صفحهٔ پیشنهاد «{}» باز شده و {} روز است پاسخی نیامده. متن آماده:\n{body}",
-                    target.business,
-                    persian_digits(&waited.num_days().to_string()),
-                ),
-                ttl,
-                skip_held: NEVER,
-            };
-            self.file(ctx, run, card).await?;
+            let went = went.await;
+            run.row("offer", &id.to_string(), went)?;
         }
         Ok(())
     }
@@ -511,68 +583,72 @@ impl Scan {
         .await?;
         let site = self.settings.get_typed::<SiteSettings>().await?.name;
         for (id, data, created) in rows {
-            let Ok(created) = DateTime::parse_from_rfc3339(&created) else {
-                continue;
-            };
-            let created = created.with_timezone(&Utc);
-            if now - created > Duration::days(LEAD_MAX_AGE_DAYS)
-                || now - created
-                    < Duration::hours(i64::from(settings.lead_wait_hours)) + LEAD_MARGIN
-                || self.followed_up(&id).await?
-            {
-                continue;
-            }
-            let Ok(data) = serde_json::from_str::<Value>(&data) else {
-                continue;
-            };
-            let phone = data["phone"].as_str().unwrap_or_default().to_owned();
-            let card = Card {
-                rule: "lead",
-                subject: id.clone(),
-                phone,
-                command: "lead.followup.send",
-                input: json!({"id": id, "body": ""}),
-                summary: String::new(),
-                ttl: Duration::days(LEAD_MAX_AGE_DAYS),
-                skip_held: NEVER,
-            };
-            // Asked before the claim, so a full day or a known number writes
-            // nothing.
-            if self.taken(run, &card).await? {
-                continue;
-            }
-            let claimed = self
-                .registry()?
-                .run(ctx, "lead.followup.claim", json!({"id": id}))
-                .await
-                .map_err(|_| anyhow::anyhow!("lead {id} could not be claimed"))?;
-            if claimed["claimed"] != true {
-                continue;
-            }
-            // The site's name, unless the send's own rules refuse it.
-            let named =
-                format!("سلام. درخواست شما به {site} رسیده است. چه زمانی با شما تماس بگیریم؟");
-            let plain = "سلام. درخواست شما رسیده است. چه زمانی با شما تماس بگیریم؟".to_owned();
-            let registry = self.registry()?;
-            let mut body = plain;
-            if !site.trim().is_empty()
-                && registry
-                    .dry_run(ctx, card.command, json!({"id": id, "body": named}))
+            let went = async {
+                let Ok(created) = DateTime::parse_from_rfc3339(&created) else {
+                    return Ok(());
+                };
+                let created = created.with_timezone(&Utc);
+                if now - created > Duration::days(LEAD_MAX_AGE_DAYS)
+                    || now - created
+                        < Duration::hours(i64::from(settings.lead_wait_hours)) + LEAD_MARGIN
+                    || self.followed_up(&id).await?
+                {
+                    return Ok(());
+                }
+                let Ok(data) = serde_json::from_str::<Value>(&data) else {
+                    return Err(BadRow("it is no JSON").into());
+                };
+                let phone = data["phone"].as_str().unwrap_or_default().to_owned();
+                let card = Card {
+                    rule: "lead",
+                    subject: id.clone(),
+                    phone,
+                    command: "lead.followup.send",
+                    input: json!({"id": id, "body": ""}),
+                    summary: String::new(),
+                    ttl: Duration::days(LEAD_MAX_AGE_DAYS),
+                    skip_held: NEVER,
+                };
+                // Asked before the claim, so a full day or a known number writes
+                // nothing.
+                if self.taken(run, &card).await? {
+                    return Ok(());
+                }
+                let claimed = self
+                    .registry()?
+                    .run(ctx, "lead.followup.claim", json!({"id": id}))
                     .await
-                    .is_ok()
-            {
-                body = named;
-            }
-            let summary = format!(
-                "یک درخواست بیش از {} ساعت بی‌پاسخ مانده است. متن آماده:\n{body}",
-                persian_digits(&settings.lead_wait_hours.to_string()),
-            );
-            let card = Card {
-                input: json!({"id": id, "body": body}),
-                summary,
-                ..card
+                    .map_err(|e| bad_row(e, "it could not be claimed"))?;
+                if claimed["claimed"] != true {
+                    return Ok(());
+                }
+                // The site's name, unless the send's own rules refuse it.
+                let named =
+                    format!("سلام. درخواست شما به {site} رسیده است. چه زمانی با شما تماس بگیریم؟");
+                let plain = "سلام. درخواست شما رسیده است. چه زمانی با شما تماس بگیریم؟".to_owned();
+                let registry = self.registry()?;
+                let mut body = plain;
+                if !site.trim().is_empty()
+                    && registry
+                        .dry_run(ctx, card.command, json!({"id": id, "body": named}))
+                        .await
+                        .is_ok()
+                {
+                    body = named;
+                }
+                let summary = format!(
+                    "یک درخواست بیش از {} ساعت بی‌پاسخ مانده است. متن آماده:\n{body}",
+                    persian_digits(&settings.lead_wait_hours.to_string()),
+                );
+                let card = Card {
+                    input: json!({"id": id, "body": body}),
+                    summary,
+                    ..card
+                };
+                self.file(ctx, run, card).await
             };
-            self.file(ctx, run, card).await?;
+            let went = went.await;
+            run.row("lead", &id, went)?;
         }
         Ok(())
     }
@@ -598,6 +674,8 @@ impl Command for Scan {
                 .to_string(),
             daily_max: i64::from(settings.daily_max),
             filed: 0,
+            went: 0,
+            skipped: 0,
         };
         // The booking first: it has only this evening.
         #[cfg(feature = "appointments")]
@@ -611,7 +689,16 @@ impl Command for Scan {
         if open && settings.lead_enabled && self.modules.is_enabled("leads") {
             self.leads(ctx, &mut run, &settings).await?;
         }
-        Ok(json!({ "filed": run.filed }))
+        let mut out = json!({ "filed": run.filed });
+        if run.skipped > 0 {
+            if run.went == 0 {
+                let all = run.skipped;
+                let e = anyhow::anyhow!("not one of the {all} rows of this scan could be used");
+                return Err(e.into());
+            }
+            out["skipped"] = json!(run.skipped);
+        }
+        Ok(out)
     }
 }
 

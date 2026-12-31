@@ -39,7 +39,7 @@ mcp.api_sweep: one work | one statement by age
 outbox.delivery: row by row | core/tests/outbox_delivery.rs one_message_nobody_can_answer_for_does_not_keep_the_others_waiting
 outbox.send: row by row | core/tests/outbox.rs invalid_recipient_fails_immediately
 payment.reconcile: owes | each intent by itself, but the first error ends the round
-proactive.scan: owes | the first booking or offer that can't be read ends the round, the rules after it too
+proactive.scan: row by row | server/tests/proactive.rs an_odd_booking_takes_nobody_elses_card
 proposal.sweep: owes | one write for a batch of proposals
 shop.order_retention: owes | one write for a batch of orders
 subscription.scan: owes | one write for the events of every subscription
@@ -48,7 +48,7 @@ work.rules: owes | each task by itself, but the first error ends the round
 ";
 
 /// How many jobs owe the law. It may only fall.
-const OWES: usize = 10;
+const OWES: usize = 9;
 
 fn crates() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("..")
