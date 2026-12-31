@@ -5,13 +5,11 @@
 //! off, the clinic's phone. A cancel frees the cells and burns the token.
 
 use crate::confirm::sha256_hex;
-use crate::messages::{facts, queue_cancelled};
+use crate::messages::{Here, facts, here, queue_cancelled};
 use crate::own::{data_of, versioned};
 use crate::switches::Effective;
 use chrono::{DateTime, Duration, Utc};
-use karb_core::sdk::{
-    Autonomy, Command, CommandError, Ctx, Db, Find, Records, SqliteConnection, Value, async_trait,
-};
+use karb_core::sdk::{Autonomy, Command, CommandError, Ctx, Db, Find, Records, Value, async_trait};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
@@ -109,12 +107,12 @@ async fn phone(records: &mut Records<'_>, b: &Value, now: DateTime<Utc>) -> Opti
 }
 
 async fn out(
-    conn: &mut SqliteConnection,
+    records: &mut Records<'_>,
+    here: &Here,
     b: &Value,
     now: DateTime<Utc>,
-    phone: Option<String>,
 ) -> Result<CancelOut, CommandError> {
-    let f = facts(conn, b).await?;
+    let f = facts(records, here, b).await?;
     Ok(CancelOut {
         service: f.service,
         day_label: f.day,
@@ -122,7 +120,7 @@ async fn out(
         tracking_code: f.code,
         status: b["status"].as_str().unwrap_or_default().to_owned(),
         cancellable: cancellable(b, now),
-        phone,
+        phone: phone(records, b, now).await,
     })
 }
 
@@ -142,22 +140,22 @@ impl Command for CancelByLink {
         if !input.cancel {
             let mut read = self.db.read().await?;
             let (_, b, _) = find(&mut read.records(), token).await?;
-            let phone = phone(&mut read.records(), &b, now).await;
-            return out(read.conn(), &b, now, phone).await;
+            let here = here(read.conn()).await;
+            return out(&mut read.records(), &here, &b, now).await;
         }
         let mut tx = self.db.write(Self::NAME).await?;
         let (id, mut b, version) = find(&mut tx.records(), token).await?;
         if !cancellable(&b, now) {
-            let phone = phone(&mut tx.records(), &b, now).await;
-            return out(tx.conn(), &b, now, phone).await;
+            let here = here(tx.conn()).await;
+            return out(&mut tx.records(), &here, &b, now).await;
         }
         // The update hook frees the cells; the cleared hash burns the link.
         b["status"] = Value::from("cancelled");
         b["cancel_token_hash"] = Value::Null;
         tx.update(ctx, "booking", &id, b.clone(), version).await?;
         queue_cancelled(&mut tx, ctx, &b, true).await?;
-        let phone = phone(&mut tx.records(), &b, now).await;
-        let shown = out(tx.conn(), &b, now, phone).await?;
+        let here = here(tx.conn()).await;
+        let shown = out(&mut tx.records(), &here, &b, now).await?;
         tx.commit().await?;
         Ok(shown)
     }

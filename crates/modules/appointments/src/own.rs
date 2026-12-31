@@ -111,15 +111,15 @@ pub(crate) async fn stored_settings(
     }
 }
 
-/// The booking's location timezone, else the site's; a place that cannot be
-/// read counts as one without a timezone.
+/// The zone a place names; `None` when it names none, is gone or can't be read.
+pub(crate) async fn place_zone(records: &mut Records<'_>, place: &str) -> Option<Tz> {
+    let place = data_of(records, "location", place).await.ok().flatten()?;
+    place["timezone"].as_str()?.parse().ok()
+}
+
+/// The booking's location timezone, else the site's.
 pub(crate) async fn zone_of_place(tx: &mut Tx, location: &str) -> Tz {
-    let place = data_of(&mut tx.records(), "location", location)
-        .await
-        .ok()
-        .flatten();
-    let own = place.and_then(|p| p["timezone"].as_str()?.parse::<Tz>().ok());
-    match own {
+    match place_zone(&mut tx.records(), location).await {
         Some(tz) => tz,
         None => zone_in(tx.conn()).await.unwrap_or(chrono_tz::Asia::Tehran),
     }

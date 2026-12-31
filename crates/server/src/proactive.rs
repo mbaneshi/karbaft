@@ -335,8 +335,9 @@ impl Scan {
                 continue;
             }
             let body = {
-                let mut conn = self.pool.acquire().await?;
-                karb_module_appointments::approval_text(&mut conn, &data)
+                use karb_module_appointments::{ID, approval_text};
+                let read = self.modules.read(ID, &self.pool).await;
+                async { approval_text(&mut read?, &data).await }
                     .await
                     .map_err(|_| anyhow::anyhow!("a booking's message could not be written"))?
             };
