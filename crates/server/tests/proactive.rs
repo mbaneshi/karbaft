@@ -606,3 +606,133 @@ async fn the_morning_brief_counts_the_waiting_cards() {
     let body = queued_to(&site, "09129990000").await.pop().unwrap();
     assert!(body.contains("۱ مورد در صندوق"), "{body}");
 }
+
+/// One waiting card whole: key, input, summary, provenance and how long it
+/// stands. The store stamps both ends with the site's clock, not the scan's.
+async fn whole_card(site: &T) -> (String, Value, String, String, Duration) {
+    let (key, input, summary, provenance, from, ends): (
+        String,
+        String,
+        String,
+        String,
+        String,
+        String,
+    ) = sqlx::query_as(
+        "SELECT key, input, summary, provenance, created_at, expires_at FROM proposal
+         WHERE origin = 'proactive' AND status = 'pending'",
+    )
+    .fetch_one(&site.state.pool)
+    .await
+    .unwrap();
+    let input = serde_json::from_str(&input).unwrap();
+    (key, input, summary, provenance, t(&ends) - t(&from))
+}
+
+/// What the booking's case is today, pinned before it moves to its module:
+/// the card ends when the booking starts.
+#[tokio::test]
+async fn a_booking_card_is_this_whole() {
+    let site = clinic().await;
+    let booking = pending_booking(&site).await;
+    switch_on(&site, json!({"booking_enabled": true})).await;
+    assert_eq!(scan(&site, tuesday_evening()).await, 1);
+    let data: String = sqlx::query_scalar("SELECT data FROM appointments_booking WHERE id = ?")
+        .bind(&booking)
+        .fetch_one(&site.state.pool)
+        .await
+        .unwrap();
+    let data: Value = serde_json::from_str(&data).unwrap();
+    let body = {
+        let mut read = site
+            .state
+            .modules
+            .read("appointments", &site.state.pool)
+            .await
+            .unwrap();
+        karb_module_appointments::approval_text(&mut read, &data)
+            .await
+            .unwrap()
+    };
+    let (key, input, summary, provenance, stands) = whole_card(&site).await;
+    assert_eq!(key, format!("booking:{booking}"));
+    assert_eq!(input, json!({"booking": booking, "body": body}));
+    assert_eq!(
+        summary,
+        format!(
+            "یک نوبتِ فردا هنوز تأیید نشده است. «بفرست» آن را تأیید می‌کند و این پیامک را می‌فرستد:\n{body}"
+        )
+    );
+    assert_eq!(provenance, "internal");
+    let start = t(data["start_at"].as_str().unwrap());
+    assert!(
+        (stands - (start - tuesday_evening())).num_seconds().abs() <= 1,
+        "{stands}"
+    );
+}
+
+/// The same for the offer's case: it ends when the offer's last day does, in
+/// the site's time.
+#[tokio::test]
+async fn an_offer_card_is_this_whole() {
+    let site = clinic().await;
+    let (_, id, path) = sent_offer(&site).await;
+    switch_on(&site, json!({"offer_enabled": true})).await;
+    open(&site, &path, "Mozilla/5.0 Firefox/130.0").await;
+    let later = open_after(7);
+    assert_eq!(scan(&site, later).await, 1);
+    let opened: String = sqlx::query_scalar("SELECT opened_at FROM crm_offer_seen")
+        .fetch_one(&site.state.pool)
+        .await
+        .unwrap();
+    let days = karb_core::jalali::persian_digits(&(later - t(&opened)).num_days().to_string());
+    let text = karb_module_crm::NUDGE_TEXT;
+    let (key, input, summary, provenance, stands) = whole_card(&site).await;
+    assert_eq!(key, format!("offer:{id}"));
+    assert_eq!(input, json!({"id": id, "body": text}));
+    assert_eq!(
+        summary,
+        format!(
+            "صفحهٔ پیشنهاد «آرایشگاه خیالی» باز شده و {days} روز است پاسخی نیامده. متن آماده:\n{text}"
+        )
+    );
+    assert_eq!(provenance, "internal");
+    let until: String = sqlx::query_scalar("SELECT valid_until FROM crm_offer WHERE id = ?")
+        .bind(id)
+        .fetch_one(&site.state.pool)
+        .await
+        .unwrap();
+    let last: chrono::NaiveDate = until.parse().unwrap();
+    // The first moment of the next day in Tehran, three and a half hours
+    // ahead of UTC.
+    let end = last
+        .succ_opt()
+        .unwrap()
+        .and_hms_opt(0, 0, 0)
+        .unwrap()
+        .and_utc()
+        - Duration::minutes(210);
+    assert!(
+        (stands - (end - later)).num_seconds().abs() <= 1,
+        "{stands}"
+    );
+}
+
+/// A booking card that could not be sent this evening is not filed.
+#[tokio::test]
+async fn a_booking_in_quiet_hours_or_not_to_be_contacted_gets_no_card() {
+    let site = clinic().await;
+    pending_booking(&site).await;
+    switch_on(&site, json!({"booking_enabled": true})).await;
+    run(
+        &site,
+        now(),
+        "crm.outreach.settings_set",
+        json!({"optout_line": "برای لغو ۱۱", "quiet_from_hour": 17, "quiet_to_hour": 7}),
+    )
+    .await;
+    assert_eq!(scan(&site, tuesday_evening()).await, 0);
+    allow_sms(&site).await;
+    do_not_contact(&site, MOBILE).await;
+    assert_eq!(scan(&site, tuesday_evening()).await, 0);
+    assert!(cards(&site).await.is_empty());
+}
