@@ -71,6 +71,8 @@ By reading, on train/b2 `d9f7a3ec9`. **No query of crm or booking names another 
 
 ## Report
 
+**31 December, 05:07 UTC. The two paper jobs.** (1) The decisions, FD-100 to FD-130, are on `claude/decisions-1` for G; the evening of 28 December was missing too and is in it. (2) The old open items (161 before 20 December, one of them a pull request) are with steward worker 1 on `claude/old-items-1`; nothing is closed.
+
 **31 December, 04:49 UTC. The hourly pass by use, by m1, dev f47975323 against b194fd0e0: yes.** The same texts to the same people, none twice, none missed: 72 hours with 265 reminders line for line; 7,000 bookings; 120 changes made while the pass waits, 20 times: no cancelled or deleted booking gets one, nine reminders come one pass later; broken rows the same. Two things to know: `booking_jobs.synced` is logged once per small write (95 against 20 in that run), and a pass over 7,000 takes a third longer without holding the lock all that time. Details: the last commit of `claude/crm-writes-1`. Its server tests: 390 passed, one red, a fallen number, written in the third piece.
 
 **31 December, 04:47 UTC. The third piece is closed to new things (45494a72a); what comes now goes into the fourth.** First in it: the day's count in `src/sql`, `claude/appt-count` 33100f725 (m2: 29.1 ms before, 43 with `find`, 27.8 now). The third piece's modules: 592 passed; its server tests and clippy are running.
