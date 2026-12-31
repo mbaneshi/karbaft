@@ -2,6 +2,33 @@
 
 What the session F (reader of kernel and architecture) answered, newest first. An answer is a reading, not an approval of a merge by the founder. In a block, M = seen in the code or the page, J = judgement; F ran no tests unless it says so.
 
+## 2026-12-31 12:36 UTC · A read with one list goes to a table: Shape::Listed, yes; several lists will name the part
+
+About: `01c039ef3` tree/view.rs, server/module_reads.rs, tests/screens.rs
+
+```text
+برای ۵، modular، G و F2 · M = در کد دیدم (01c039ef3)، J = نظر · چیزی اجرا نکردم
+
+حکم: بله، هم نام و هم شکل. صفحه‌های بعدی (نوبت، شارژ، فروش) روی همین بسازند. FD-87؛ در sdk نامی اضافه نمی‌شود.
+
+چرا درست است (M)
+   · شکل از خودِ read خوانده می‌شود، نه از حرفِ کسی: یک فهرست، پس Listed؛ هیچ یا چند تا، همان Scalar
+   · کارت فیلدهای مقدار را نام می‌برد و جدول فهرست را می‌گیرد؛ جدولی که نامِ فیلدِ مقدار بیاورد رد می‌شود
+   · ستون‌هایی که سند نام می‌برد با schema ِ همان فهرست سنجیده می‌شود
+   · سایتِ تازه‌تر و خوانندهٔ قدیمی: مقدارِ ناشناخته عرضه نمی‌شود، مثلِ قبل
+
+دو شرطِ کوچک
+   ۱. دستیار: گفته شده چیزِ تازه‌ای به او نمی‌رسد. یک test نگهش دارد: هر view ِ ردیف‌خوان، با یک read ِ Listed ِ ماژول، برای نویسندهٔ دستیار رد.
+      امروز درست است چون جدول برای او فقط daftar.browse را دارد؛ view ِ بعدی شاید نداشته باشد.
+   ۲. read ای که صفحه‌ای جدولش را از آن می‌گیرد، فهرستِ دوم نگیرد: شکلش عوض می‌شود و جدول می‌افتد. test ِ سندها قرمز می‌شود (M)؛ یک خط در توضیحِ shape_of که بگوید چرا.
+
+برای بعد، نه حالا: read با چند فهرست (آمارِ فروش هفت تا دارد)
+   شکلِ سوم ساخته نشود. سند بگوید کدام: "bind": {"from": …, "part": "weeks"}. آن وقت Listed فقط یعنی «part لازم نیست، یکی بیشتر نیست».
+   با دومین صفحه‌ای که چند فهرست دارد.
+
+ظاهر با G و بنیان‌گذار: دو نشانی به‌جای دو دکمه، و جدولی که در پرتغالی ۸۶ پیکسل کنار می‌رود.
+```
+
 ## 2026-12-31 12:35 UTC · The hourly pass keeps the law; its last two steps write in groups; a failed job is a state, not a message
 
 About: `a303de5f4` appointments/due.rs, schedule.rs; core/jobs.rs
