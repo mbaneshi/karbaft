@@ -1951,6 +1951,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "karb-fleet-net"
+version = "0.1.0"
+dependencies = [
+ "karb-core",
+ "serde",
+ "tempfile",
+ "tracing",
+]
+
+[[package]]
 name = "karb-fleet-proto"
 version = "0.1.0"
 dependencies = [
@@ -2297,6 +2307,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "karb-provider-fleet-http"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "async-trait",
+ "axum",
+ "chrono",
+ "karb-core",
+ "karb-fleet-net",
+ "karb-fleet-proto",
+ "reqwest",
+ "ring",
+ "tokio",
+ "url",
+]
+
+[[package]]
 name = "karb-provider-ifthenpay"
 version = "0.1.0"
 dependencies = [
@@ -2450,6 +2477,7 @@ dependencies = [
  "karb-daftar",
  "karb-docs",
  "karb-engine",
+ "karb-fleet-net",
  "karb-fleet-proto",
  "karb-look",
  "karb-markdown",
@@ -2461,6 +2489,7 @@ dependencies = [
  "karb-module-studio",
  "karb-modules",
  "karb-provider-bale",
+ "karb-provider-fleet-http",
  "karb-provider-ifthenpay",
  "karb-provider-kavenegar",
  "karb-provider-mellipayamak",

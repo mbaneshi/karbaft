@@ -39,7 +39,7 @@ The numbers below are the starting numbers, counted on `dev` `67052936f`: the fi
 | Studio | the `studio` module | 619 | 14 | 0 |
 | Keys and MCP | the `mcp` module | 1,453 | 16 | 5 |
 | Search engines | the `seo` module | 397 | 1 | 10 |
-| Control room | the `fleet` module | 2,616 | 21 | 8 |
+| Control room | the `fleet` module | 1,939 | 20 | 8 |
 | Agent and brief | a consumer of the kernel: the agent loop | 5,131 | 77 | 23 |
 | Page builder and look | a shared program | 15,036 | 85 | 226 |
 | Visitor numbers | a shared program | 2,935 | 3 | 12 |
@@ -49,7 +49,7 @@ The numbers below are the starting numbers, counted on `dev` `67052936f`: the fi
 | Languages | a shared program | 1,560 | 29 | 54 |
 | Notices and inbox | a shared program | 678 | 12 | 20 |
 | Wallet's shop front | a shared program | 256 | 21 | 5 |
-| Packs and samples | a tool beside the server | 5,736 | 32 | 35 |
+| Packs and samples | a tool beside the server | 5,736 | 32 | 34 |
 | Dashboard shell | a shared program | 2,561 | 62 | 15 |
 | Stays: server | the program that starts, listens and hands out | 8,728 | – | – |
 | Stays: kernel | the eleven parts and what they stand on | 24,475 | – | – |
