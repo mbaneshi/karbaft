@@ -2,6 +2,30 @@
 
 What the session F (reader of kernel and architecture) answered, newest first. An answer is a reading, not an approval of a merge by the founder. In a block, M = seen in the code or the page, J = judgement; F ran no tests unless it says so.
 
+## 2026-12-31 13:32 UTC · The translator's program: the host hands it the texts; kernel.translation taken back
+
+About: `a841b3db5` kernel_reads.rs, named_read.rs, server/translations_view.rs
+
+```text
+برای ۵، provision-fixes و F2 · M = در کد دیدم (a841b3db5)، J = نظر · چیزی اجرا نکردم
+
+حکم: نه دایرهٔ بزرگ‌تر، نه نامِ تازه. kernel.translation پس گرفته شد؛ خواستِ خودم بود و حسابش غلط درآمد.
+   ۸۶ خط از server می‌رفت، ۵۳ خط به kernel می‌آمد و ۴۴۶ خط به دایره (M). من ۱۲۰ گفته بودم.
+
+آیا خودِ برنامه می‌تواند اعلامش کند؟ هنوز نه: متنِ پایه از صفحه، نوشته و تنظیمات می‌آید و آن‌ها با ردیفِ صفحه‌ساز می‌روند. امروز باید translation.rs را صدا بزند.
+
+راه: میزبان آن را به دستش می‌دهد، مثلِ engine به دستیار و Payments به plans
+   karb-translations   یک trait ِ کوچکِ خودش:  texts(read, lang, type, id) -> { enabled, published, base, told }
+   server              همان را با translation::{languages_in, base_fields, get} پر می‌کند، روی همان Read، پس یک snapshot
+                       همان بدنهٔ امروزِ translated() از kernel_reads.rs به server می‌آید، کنارِ missing که همین توابع را می‌خواهد
+   kernel              kernel_reads.rs و named_read.rs به حالِ قبل برگردد؛ may_ask هم، تا read ای که واقعاً یک خواننده دارد. دایره ۱۱٬۰۳۷ بماند
+   languages_in اگر برای این pub شود، در sdk نه.
+روزی که صفحه‌ها رفتند: translation.rs با آن‌ها می‌رود، trait می‌ماند و پرکننده‌اش عوض می‌شود. برنامهٔ مترجم دست نمی‌خورد.
+
+بقیه همان: no-store، زبانِ ناشناخته translation.lang_off (422)، و کدهای دیگر مثلِ امروز. test ِ مسیر همان که نوشته‌اند.
+اگر چسبِ server بیشتر از حدودِ ۴۰ خط شد، نیازد؛ شاخه بماند تا صفحه‌ها بروند. شمارِ ردیف را برای ۸۶ خط کج نکنید.
+```
+
 ## 2026-12-31 13:22 UTC · The page builder's order: yes; 2,001 lines stay because they were never the page builder's
 
 About: `5c26a26da` docs/handover/row-page-builder-order.md; document.rs, site/source.rs, entity/mod.rs, settings/mod.rs on dev
