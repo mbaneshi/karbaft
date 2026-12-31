@@ -19,7 +19,7 @@
 //! records only, any other row answers as one that does not exist.
 
 use crate::{
-    auth::Actor,
+    auth::{Actor, ActorKind},
     command::{CommandError, Commands, FieldErrors},
     command_tools::{OUR_NOTES, tool_name},
     ctx::Ctx,
@@ -171,10 +171,14 @@ impl AgentDoor<'_> {
     }
 
     /// Files a call: the change is completed from the stored record and goes
-    /// through [`Proposals::submit`]. Only a command [`AgentDoor::offered`]
-    /// to `ctx.actor` is filed, and with `published_only` a read is held to
-    /// published rows whether or not the caller saw to it.
+    /// through [`Proposals::submit`]. Only an agent's call is filed, since a
+    /// anyone else's change would run at once; only a command
+    /// [`AgentDoor::offered`] to it; and with `published_only` a read is held
+    /// to published rows whether or not the caller saw to it.
     pub async fn submit(&self, ctx: &Ctx, ask: Ask<'_>) -> Result<Submitted, Refused> {
+        if ctx.actor.kind != ActorKind::Agent {
+            return Err(Refused::NotOffered);
+        }
         let unpublished = !ask.published_only;
         if !self
             .offered(&ctx.actor, ask.types, unpublished, ask.also)

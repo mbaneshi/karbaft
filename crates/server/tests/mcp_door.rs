@@ -845,6 +845,28 @@ async fn the_door_files_only_what_it_offers() {
         let said = ask(command, json!({}), types, false).await;
         assert!(matches!(said, Err(Refused::NotOffered)), "{command}");
     }
+    // Anyone else would change at once what an agent only proposes.
+    for kind in [ActorKind::Human, ActorKind::System, ActorKind::Visitor] {
+        let mut not_an_agent = ctx.clone();
+        not_an_agent.actor.kind = kind;
+        let why = Why {
+            origin: "mcp",
+            key: "k",
+            summary: "s",
+            provenance: Provenance::Untrusted,
+        };
+        let ask = Ask {
+            command: "shop_product.find",
+            input: &json!({}),
+            why,
+            types: None,
+            also: &[],
+            published_only: true,
+            share: None,
+        };
+        let said = door.submit(&not_an_agent, ask).await;
+        assert!(matches!(said, Err(Refused::NotOffered)), "{kind:?}");
+    }
     let said = ask("shop_product.find", json!({"rows": "all"}), None, true).await;
     assert!(matches!(said, Err(Refused::OthersAsked)));
     // Nothing said about rows: the door says it, and the draft stays unseen.
