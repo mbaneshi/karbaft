@@ -8,7 +8,7 @@
 >
 > **I had written here "B does NOT have E's trouble". That was WRONG.** I had only looked how large `kernel_invariants` gets on B (1.1 GB at most, my machine kept 11.7 GB free) and took "small enough" for "not there". 22 green parts would not have shown it either: no test asks whether a site is let go. That test comes with the repair.
 >
-> **What tonight is worth:** 19 parts in 11.4 minutes on six machines, all 22 in under 13 (3,153 s of work). Until now the best was 14.6. Nobody waited: the longest first piece took 7 minutes and every machine had the next one within a minute.
+> **What tonight is worth (corrected 03:34 UTC):** 18 parts in 11.4 minutes and 19 in 12.3 on six machines. NOT all 22: binary, browser-site and clippy (worker 2) still ran at 13 minutes, so there is no time for the whole, and nothing to set beside the best whole run (14.6). I had written "all 22 in under 13"; that was not so. Between two pieces a machine lost 30 to 80 seconds. The second run says what the whole takes.
 >
 > **For later, the question about linking:** what the logs show today is only the upper bound, building and linking together, warm: tests-a-d 140 of 344 s, tests-e-o 118 of 402, tests-p-z 136 of 407, release 144 of 340, without-leads 115 of 252. So 2 to 2.4 minutes of a tests-* part, about a third; the rest is the tests themselves. How much of that is the linker alone is NOT measured; after B I measure it on an idle machine by one build with `--timings` (about 5 minutes, no change to any file).
 >
