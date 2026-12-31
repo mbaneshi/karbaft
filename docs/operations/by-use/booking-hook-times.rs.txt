@@ -1,0 +1,88 @@
+//! How long a staff booking, a move, a cancel and a hold take. OUT=<file> gets the rows left.
+use chrono::{DateTime, Duration, Utc};
+use karb_core::sdk::testkit::TestSite;
+use karb_core::sdk::{Actor, Value, json, sqlx};
+use karb_module_appointments::Appointments;
+use std::fmt::Write;
+use std::time::Instant;
+
+#[tokio::test]
+async fn times() {
+    let mut out = String::new();
+    let now: DateTime<Utc> = "2026-12-12T05:00:00Z".parse().unwrap();
+    for (what, minutes, buffer, units) in [("short: 30 min, no room", 30, 0, 0), ("usual: 60 min, 15 around, a room", 60, 15, 1), ("long: 8 h, 60 around, two rooms", 480, 60, 2)] {
+        let s = TestSite::new(vec![Box::new(Appointments)]).await;
+        let make = async |t: &str, d: Value| s.create(t, d).await.unwrap();
+        let l = make("location", json!({"name": "L", "timezone": "Asia/Tehran"})).await;
+        let v = make("service", json!({"name": "S", "duration_min": minutes, "location": l, "horizon_days": 365, "buffer_before_min": buffer, "buffer_after_min": buffer, "min_notice_min": 0, "start_step_min": 30})).await;
+        let days = ["sat", "sun", "mon", "tue", "wed", "thu", "fri"];
+        let mut calendars = Vec::new();
+        if units > 0 {
+            let p = make("resource_pool", json!({"name": "R", "location": l})).await;
+            make("service_requirement", json!({"service": v, "pool": p, "quantity": units})).await;
+            for n in 0..units {
+                calendars.push(("unit", make("resource_unit", json!({"pool": p, "label": format!("U{n}")})).await));
+            }
+        }
+        let p = make("provider", json!({"name": "P", "location": l, "closed_weekdays": []})).await;
+        make("provider_service", json!({"provider": p, "service": v})).await;
+        calendars.push(("provider", p.clone()));
+        for (field, id) in &calendars {
+            for day in days {
+                let mut rule = json!({"weekday": day, "start": "06:00", "end": "22:00"});
+                rule[*field] = json!(id);
+                make("availability_rule", rule).await;
+            }
+        }
+        make("booking_settings", json!({"key": "site", "closed_weekdays": []})).await;
+        let owner = s.owner().clone();
+        let visitor = Actor::visitor(vec!["appointment:visit".to_owned()]);
+        let mut t = std::collections::BTreeMap::<&str, Vec<u128>>::new();
+        let at = |n: i64, h: i64| (now + Duration::days(n)).date_naive().and_hms_opt(4 + h as u32, 30, 0).unwrap().and_utc();
+        for n in 1..=150i64 {
+            let mobile = format!("0912{n:07}");
+            let start = Instant::now();
+            let made = s.run_at(&owner, "appointment.book", json!({"service": v, "provider": p, "start": at(n, 0).to_rfc3339(), "name": "n", "mobile": mobile, "idempotency_key": format!("k{n}")}), now).await.unwrap();
+            t.entry("book").or_default().push(start.elapsed().as_micros());
+            let id = made["booking"].as_str().or(made["id"].as_str()).unwrap().to_owned();
+            let start = Instant::now();
+            let moved = s.run_at(&owner, "appointment.reschedule", json!({"booking": id, "start": at(n, 2).to_rfc3339(), "idempotency_key": format!("m{n}")}), now).await.unwrap();
+            t.entry("move").or_default().push(start.elapsed().as_micros());
+            if n % 3 == 0 {
+                let start = Instant::now();
+                s.run_at(&owner, "appointment.set_status", json!({"booking": moved["booking"], "status": "cancelled"}), now).await.unwrap();
+                t.entry("cancel").or_default().push(start.elapsed().as_micros());
+            }
+            let day = (now + Duration::days(n + 160)).format("%Y-%m-%d").to_string();
+            let free = s.run_at(&visitor, "appointment.find_slots", json!({"service": v, "provider": p, "day": day}), now).await.unwrap();
+            let token = free["slots"][0]["token"].clone();
+            let start = Instant::now();
+            s.run_at(&visitor, "appointment.hold", json!({"token": token, "name": "n", "mobile": format!("0913{n:07}"), "answers": {}}), now).await.unwrap();
+            t.entry("hold").or_default().push(start.elapsed().as_micros());
+        }
+        if minutes == 480 {
+            // The longest booking there is: a whole day, four hours around it.
+            let rooms: Vec<&String> = calendars.iter().filter(|c| c.0 == "unit").map(|c| &c.1).collect();
+            for n in 0..40i64 {
+                let from = now + Duration::days(400 + 3 * n);
+                let whole = json!({"service": v, "provider": p, "location": l, "location_mode": "in_person", "start_at": from.to_rfc3339(), "end_at": (from + Duration::days(1)).to_rfc3339(), "local_date": from.format("%Y-%m-%d").to_string(), "status": "booked", "name": "n", "mobile": "09123456789", "source": "web", "unit_ids": rooms, "switches": {"buffer_before_min": 240, "buffer_after_min": 240}});
+                let start = Instant::now();
+                s.create("booking", whole).await.unwrap();
+                t.entry("whole day written once").or_default().push(start.elapsed().as_micros());
+            }
+        }
+        for q in ["SELECT calendar_id || cell_start || kind || coalesce(expires_at, '-') FROM appointments_occupancy ORDER BY 1", "SELECT substr(key, 1, 4) || run_at FROM appointments_job_at ORDER BY 1", "SELECT substr(key, 1, 4) || status || run_at || command FROM job_once ORDER BY 1", "SELECT event || count(*) FROM event_log GROUP BY event ORDER BY 1"] {
+            let mut rows: Vec<String> = sqlx::query_scalar(q).fetch_all(s.pool()).await.unwrap();
+            for (n, (_, id)) in calendars.iter().enumerate() {
+                rows.iter_mut().for_each(|r| *r = r.replace(id.as_str(), &format!("C{n} ")));
+            }
+            rows.sort();
+            let _ = writeln!(out, "{what} {} rows\n{}", rows.len(), rows.join("\n"));
+        }
+        for (k, mut v) in t {
+            v.sort_unstable();
+            println!("{what}; {k}: median {} us, 9 in 10 under {} us", v[v.len() / 2], v[v.len() * 9 / 10]);
+        }
+    }
+    std::fs::write(std::env::var("OUT").unwrap(), out).unwrap();
+}
