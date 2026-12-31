@@ -13,7 +13,7 @@
 use crate::rules::{CloseInput, EnsureInput, RULE_PERMISSION, close, ensure};
 use crate::{About, Kind, State, TaskRules};
 use chrono::{Duration, NaiveDate};
-use karb_core::sdk::anyhow::anyhow;
+use karb_core::sdk::anyhow::{Context as _, anyhow};
 use karb_core::sdk::jalali::persian_digits;
 use karb_core::sdk::{
     Autonomy, Command, CommandError, Ctx, Db, Find, JobDecl, Lane, Read, SettingsGroup, Value,
@@ -244,9 +244,8 @@ impl Command for RunRules {
         // One snapshot for the whole pass; each task is written on its own.
         let mut read = self.db.read().await?;
         // A stored value that does not read fails the run: it is not "off".
-        let rules: TaskRules = read.settings().await.map_err(|e| {
-            CommandError::Other(anyhow!("settings group {}: {e}", TaskRules::GROUP))
-        })?;
+        let named = || format!("settings group {}", TaskRules::GROUP);
+        let rules: TaskRules = read.settings().await.with_context(named)?;
         let mut round = Round::default();
         if rules.new_request || rules.confirm_bookings {
             let zone = read.site().await?.zone()?;

@@ -32,7 +32,6 @@ core/src/wallet.rs: 3, 1
 modules/charges/src/setup.rs: 1, 1
 modules/crm/src/offer.rs: 1, 1
 modules/redirects/src/lib.rs: 1, 1
-modules/work/src/pass.rs: 1, 1
 ";
 
 /// The names an error goes by.
