@@ -1,6 +1,6 @@
 # Three slow reads (C3)
 
-`claude/files-step-fast-reads`, on `train/6` `5a6b64908`. For after the tag of v0.18.59. **No migration file.** `F` reads the kernel part: `by_creation.rs`, `log_time.rs`, `records.rs`, `entity/`, `entitlement.rs`.
+`claude/files-step-fast-reads`, #1607, with `dev` `11272c829` inside. **No migration file.** `F`: yes, with v0.18.60 (`9df547279`, 16:39 UTC). On this head: `scripts/ci-test -p karb-server --locked --no-default-features`, 223 programs, all passed; clippy on the workspace; the source guards. The times below were measured before `dev` came in.
 
 | | What | How |
 |---|---|---|
@@ -59,7 +59,7 @@ A site with 200,000 requests and 200,000 bookings (210 MB), debug build:
 | later starts | 0.5 s |
 | the file | 210 -> 246 MB |
 
-**The version before runs on it unhurt** (`5a6b64908` on the upgraded data): it starts, signs in, makes and changes a request, makes a place, a service, a doctor and a booking, and answers all lists; then this one again; `integrity_check` is ok. A backup made before is not needed to go back.
+**The version before runs on it unhurt** (`5a6b64908` on the upgraded data): it starts, signs in, makes and changes a request, makes a place, a service, a doctor and a booking, and answers all lists; then this one again; `integrity_check` is ok. There, a search that finds nothing is slower than before, since that version walks the new index (`F`); no answer changes.
 
 ## Counted numbers
 
@@ -67,4 +67,4 @@ A site with 200,000 requests and 200,000 bookings (210 MB), debug build:
 
 ## Not run
 
-The 22 parts, a release build of the program, and a disk slower than this machine's: a first start on a small server will take longer than here, and was not measured.
+The 22 parts, a use by a second session (15 does it), a release build of the program, and a disk slower than this machine's: a first start on a small server will take longer than here, and was not measured.
