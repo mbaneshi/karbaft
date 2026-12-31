@@ -1,0 +1,182 @@
+#!/usr/bin/env python3
+"""Two programs for a comparison by use, and the proof that they are two.
+
+    scripts/by-use <old> <new> [--features=LIST] [--dashboard=none] [--work=DIR] [-- COMMAND ...]
+
+<old> and <new> are commits. Each gets a checkout and a cargo target of its own under --work (default
+target/by-use), every file's time is set to now before the build, and the finished program is copied out
+under a name with its commit. Two checkouts that share one target can hand out the same program twice:
+eight comparisons were void for that (2026-12-31).
+
+It prints both SHA-256 and what `karb --version` says, and STOPS with exit 1 when the programs are the
+same file or one does not name its commit. Then it starts both on free ports with empty data folders,
+prints the addresses, and runs COMMAND with OLD_URL, NEW_URL, OLD_DATA, NEW_DATA, OLD_KARB, NEW_KARB and
+RECORD set; without a COMMAND it waits for Ctrl-C or a TERM. Both are stopped at the end, the data folders
+stay to be read, and the exit code is the COMMAND's. RECORD is the head of the record: commits, hashes,
+times. The comparison itself is yours.
+
+--features=LIST     with `--no-default-features`, as karbaft.ir is built; left out: the default features
+--dashboard=none    an empty page in place of the dashboard, when only the site or the API is compared
+
+A program that is already there is used again when its hash is the one written beside it. The targets are
+deleted once the programs are copied. Test: scripts/test-by-use.
+"""
+import datetime, hashlib, os, re, shutil, signal, socket, subprocess, sys, time, urllib.request
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+
+
+def stop(why):
+    sys.exit(f"by-use: STOP: {why}")
+
+
+def do(*cmd, cwd=ROOT, env=None):
+    print(f"-- {' '.join(map(str, cmd))}  (in {cwd})", flush=True)
+    if subprocess.run(cmd, cwd=cwd, env=env, stdout=sys.stderr).returncode:
+        stop(f"`{' '.join(map(str, cmd[:2]))}` failed")
+
+
+def git(*args, cwd=ROOT):
+    r = subprocess.run(["git", *args], cwd=cwd, capture_output=True, text=True)
+    return r.stdout.strip() if r.returncode == 0 else None
+
+
+def sha(path):
+    with open(path, "rb") as f:
+        return hashlib.file_digest(f, "sha256").hexdigest()
+
+
+def build(commit, work, features, dashboard):
+    """The program of `commit`, from a checkout and a target that nothing else uses."""
+    name = f"karb-{commit[:12]}" + (f"-{hashlib.sha256(f'{features} {dashboard}'.encode()).hexdigest()[:6]}" if features or not dashboard else "")
+    out, noted = work / name, work / f"{name}.sha256"
+    if out.exists() and noted.exists() and noted.read_text() == sha(out):
+        print(f"{name} is there already", flush=True)
+        return out
+    source, target = work / f"src-{name}", work / f"target-{name}"
+    if not source.exists():
+        git("worktree", "prune")
+        do("git", "worktree", "add", "-q", "--detach", source, commit)
+    if git("rev-parse", "HEAD", cwd=source) != commit or git("status", "--porcelain", "-uno", cwd=source):
+        stop(f"{source} is not a clean checkout of {commit[:12]}")
+    do("bash", "-c", "git ls-files -z | xargs -0 touch -c", cwd=source)
+    page = source / "web/dashboard"
+    if dashboard:
+        do("pnpm", "install", "--frozen-lockfile", cwd=page)
+        do("pnpm", "build", cwd=page)
+    else:
+        (page / "build").mkdir(parents=True, exist_ok=True)
+        (page / "build/index.html").write_text("<!doctype html><title>by-use</title>\n")
+    env = {k: v for k, v in os.environ.items() if k not in ("KARB_VERSION", "KARB_BUILD")}
+    env.update(CARGO_TARGET_DIR=str(target), CARGO_PROFILE_DEV_DEBUG="0", CARGO_INCREMENTAL="0")
+    chosen = ["--no-default-features", "--features", features] if features else []
+    do("cargo", "build", "--locked", "-p", "karb-server", "--bin", "karb", *chosen, cwd=source, env=env)
+    shutil.copy2(target / "debug/karb", out)
+    noted.write_text(sha(out))
+    shutil.rmtree(target)
+    return out
+
+
+def names_its_commit(commit, said):
+    """`karb 0.18.54-186-ge83475d1c`, or `karb 0.18.54` when that tag is on the commit itself."""
+    word = said.split()[-1] if said.split() else ""
+    past = re.search(r"-g([0-9a-f]{7,40})$", word)
+    return commit.startswith(past.group(1)) if past else git("rev-parse", "-q", "--verify", f"v{word}^{{commit}}") == commit
+
+
+def judge(pair):
+    """Prints what the two are, and stops when they are not two."""
+    lines = []
+    for side, commit, path in pair:
+        said = subprocess.run([path, "--version"], capture_output=True, text=True, timeout=60).stdout.strip()
+        lines.append((side, commit, sha(path), said))
+        print(f"{side}: {commit[:12]} | sha256 {lines[-1][2]} | {said}", flush=True)
+    if lines[0][2] == lines[1][2]:
+        stop("the two programs are the same file; nothing can be compared with them")
+    for side, commit, _, said in lines:
+        if not names_its_commit(commit, said):
+            stop(f"the {side} program says `{said}`, which is not {commit[:12]}")
+    return lines
+
+
+def serve(side, program, folder):
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        port = s.getsockname()[1]
+    data = folder / side
+    data.mkdir(parents=True)
+    # One base_url for both, so that their pages can be compared.
+    (folder / f"{side}.toml").write_text(f'data_dir = "{data}"\nbind = "127.0.0.1:{port}"\nbase_url = "http://by-use.localhost/"\ntrust_proxy = true\n')
+    log = open(folder / f"{side}.log", "w")
+    running = subprocess.Popen([program, "serve", "--config", folder / f"{side}.toml"], stdout=log, stderr=log, start_new_session=True)
+    return running, f"http://127.0.0.1:{port}", data
+
+
+def up(running, url, log):
+    direct = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+    for _ in range(240):
+        if running.poll() is not None:
+            break
+        try:
+            if direct.open(f"{url}/healthz", timeout=5).status == 200:
+                return
+        except OSError:
+            time.sleep(0.25)
+    stop(f"{url} does not answer; read {log}")
+
+
+def main(args):
+    command = args[args.index("--") + 1:] if "--" in args else []
+    args = args[: args.index("--")] if "--" in args else args
+    given = dict(a[2:].split("=", 1) for a in args if a.startswith("--") and "=" in a)
+    names = [a for a in args if not a.startswith("--")]
+    if len(names) != 2 or len(names) + len(given) != len(args) or set(given) - {"features", "dashboard", "work"} or given.get("dashboard", "none") != "none":
+        print(__doc__)
+        sys.exit(2)
+    commits = [git("rev-parse", "-q", "--verify", n + "^{commit}") or stop(f"there is no commit {n}") for n in names]
+    if commits[0] == commits[1]:
+        stop(f"{names[0]} and {names[1]} are the same commit")
+    work = Path(given.get("work") or ROOT / "target/by-use").resolve()
+    work.mkdir(parents=True, exist_ok=True)
+    began = datetime.datetime.now(datetime.UTC)
+    programs = [build(c, work, given.get("features", ""), "dashboard" not in given) for c in commits]
+    two = judge(list(zip(("old", "new"), commits, programs)))
+    folder = work / f"run-{began:%Y%m%d-%H%M%S-%f}"
+    record = folder / "record.md"
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit(143))
+    started = []
+    try:
+        for side, program in zip(("old", "new"), programs):
+            started.append(serve(side, program, folder))
+        for (running, url, data), side in zip(started, ("old", "new")):
+            up(running, url, folder / f"{side}.log")
+            print(f"{side}: {url} | data {data}", flush=True)
+        rows = "\n".join(f"| {side} | `{commit}` | `{digest}` | `{said}` |" for side, commit, digest, said in two)
+        record.write_text(f"# By use: {commits[0][:12]} against {commits[1][:12]}\n\n| | Commit | SHA-256 of the program | `karb --version` |\n|---|---|---|---|\n{rows}\n\n"
+                          f"Built by `scripts/by-use`, each from its own checkout and target. Features: {given.get('features') or 'the default ones'}. "
+                          f"Dashboard: {given.get('dashboard', 'its own')}. Began {began:%Y-%m-%d %H:%M} UTC, both up {datetime.datetime.now(datetime.UTC):%H:%M} UTC.\n\n")
+        print(f"record: {record}", flush=True)
+        if command:
+            env = dict(os.environ, RECORD=str(record), NO_PROXY="127.0.0.1", no_proxy="127.0.0.1")
+            for (_, url, data), program, side in zip(started, programs, ("OLD", "NEW")):
+                env.update({f"{side}_URL": url, f"{side}_DATA": str(data), f"{side}_KARB": str(program)})
+            return subprocess.run(command, env=env).returncode
+        print("both run until Ctrl-C", flush=True)
+        while all(running.poll() is None for running, _, _ in started):
+            time.sleep(0.5)
+        stop("one of the two has ended by itself")
+    except KeyboardInterrupt:
+        return 0
+    finally:
+        for running, _, _ in started:
+            running.terminate()
+        for running, _, _ in started:
+            try:
+                running.wait(30)
+            except subprocess.TimeoutExpired:
+                running.kill()
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
