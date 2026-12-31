@@ -22,14 +22,14 @@ fn fixture() -> PathBuf {
 /// server's match arms and Portuguese table, and the modules' tables.
 fn keys_in_source() -> BTreeSet<String> {
     let mut keys = BTreeSet::new();
-    for line in include_str!("../src/wording.rs").lines() {
+    for line in include_str!("../../words/src/wording.rs").lines() {
         let line = line.trim_start();
         if let Some((key, _)) = line.strip_prefix('"').and_then(|l| l.split_once("\" => ")) {
             keys.insert(key.to_owned());
         }
     }
     for source in [
-        include_str!("../src/wording_pt.rs"),
+        include_str!("../../words/src/wording_pt.rs"),
         include_str!("../../modules/shop/src/pages.rs"),
         include_str!("../../modules/shop/src/order_pages.rs"),
         include_str!("../../modules/appointments/src/block.rs"),

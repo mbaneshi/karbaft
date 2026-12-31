@@ -36,12 +36,7 @@ use std::path::Path;
 /// The marker's name, directly in the data folder and nowhere else.
 pub const FILE: &str = "sample-site";
 
-/// The line a sample site shows, per language. The control room's demo check
-/// looks for it.
-pub const LINE_FA: &str = "این سایت نمونه است و برای نمایش ساخته شده";
-pub const LINE_AR: &str = "هذا موقع تجريبي أُنشئ للعرض";
-pub const LINE_EN: &str = "This is a sample site, made for demonstration";
-pub const LINE_PT: &str = "Este é um site de exemplo, criado para demonstração";
+pub use karb_words::{LINE_AR, LINE_EN, LINE_FA, LINE_PT};
 
 /// The answer header, with [`INTAKE_DISCARDED`] as its value, by which a
 /// public sample says it keeps nothing a visitor sends. The control room's demo

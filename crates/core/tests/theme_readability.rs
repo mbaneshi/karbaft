@@ -6,9 +6,9 @@
 //! (both hover and selected tests), and a blend's far colours no longer held
 //! (the blend test).
 
-use karb_core::theme::palette::{self, Stops, Surface};
-use karb_core::theme::scale::{Blend, Stop};
-use karb_core::theme::{Input, Mode, PRESETS, Rgb, contrast, derive};
+use karb_theme::palette::{self, Stops, Surface};
+use karb_theme::scale::{Blend, Stop};
+use karb_theme::{Input, Mode, PRESETS, Rgb, contrast, derive};
 
 fn presets() -> Vec<Input> {
     PRESETS

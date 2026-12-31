@@ -31,11 +31,16 @@ use std::path::{Path, PathBuf};
 /// through its own functions; every raw query is one more place the table's
 /// shape is known outside its owner.
 /// By this definition: v0.18.35 / dev b812767b8 / bundle 08924f46 = 346 / 389 / 387.
-const MODULE_RAW_QUERIES: usize = 322;
+const MODULE_RAW_QUERIES: usize = 304;
+/// The same calls in `crates/engine`. It is the one exception to "no SQL
+/// outside the kernel", and only in its folder `src/store/`: what stands
+/// there, and what still stands beside it.
+const ENGINE_QUERIES_IN_STORE: usize = 11;
+const ENGINE_QUERIES_BESIDE_STORE: usize = 72;
 /// Places in the modules' source, tests apart, that take the connection
 /// (`.conn()`). Each hands the database itself to a module or to a kernel
 /// function that wants it, so none of them could stand on another store.
-const MODULE_CONNECTIONS_TAKEN: usize = 402;
+const MODULE_CONNECTIONS_TAKEN: usize = 387;
 /// Calls in the modules' source of functions (the kernel's or a module's) that
 /// are declared to take a connection or a pool, passing one through included,
 /// so that moving `.conn()` into a helper moves nothing out of sight.
@@ -45,7 +50,7 @@ const MODULE_CONNECTIONS_TAKEN: usize = 402;
 /// are a method of a type that keeps a pool, a closure, a call a macro builds,
 /// and sqlx's own `execute` and `fetch…`, which the raw query count holds. It
 /// can add: another type's method of the same name is counted too.
-const MODULE_CALLS_THAT_TAKE_A_CONNECTION: usize = 379;
+const MODULE_CALLS_THAT_TAKE_A_CONNECTION: usize = 346;
 /// Lines of a module's production code that build an `Actor`, call one of its
 /// makers or write one of its fields: who acts comes from the kernel.
 const ACTOR_LINES_IN_MODULES: usize = 0;
@@ -65,15 +70,15 @@ const SDK_NAMES: usize = 113;
 const MODULES_USING_CRM: usize = 3;
 /// Lines outside the kernel that name a language (`Lang::Fa` and so on).
 /// By this definition: v0.18.35 / dev b812767b8 / bundle 08924f46 = 72 / 78 / 78.
-const LANGUAGE_LINES_OUTSIDE_THE_KERNEL: usize = 68;
+const LANGUAGE_LINES_OUTSIDE_THE_KERNEL: usize = 64;
 /// Ways to register something in `ModuleBuilder` (`pub fn` of its `impl`).
 /// By this definition: v0.18.35 / dev b812767b8 / bundle 08924f46 = 16 / 16 / 16.
-const WAYS_TO_REGISTER: usize = 19;
+const WAYS_TO_REGISTER: usize = 20;
 /// Server lines that know a module in any of three ways: SQL that names its
 /// table, a typed call (`karb_module_*`), or its id written as a string. One
 /// sum, each line once, so a tie that only changes its kind is no progress.
 /// By this definition: v0.18.35 / dev b812767b8 / bundle 08924f46 = 166 / 160 / 151.
-const SERVER_TO_MODULE_LINES: usize = 105;
+const SERVER_TO_MODULE_LINES: usize = 89;
 
 /// The six numbers that say whether a module stands alone (the table is printed
 /// by `the_six_numbers`). Most are read from the source here; the last changes
@@ -97,11 +102,11 @@ const MODULES_NOT_REMOVABLE: usize = 5;
 /// `strftime`, `INSERT OR`, `PRAGMA`, `rowid`, ...). Each is a line that stops
 /// a module from running on another database (the founder's first principle).
 /// By this definition: v0.18.35 / dev b812767b8 / bundle 08924f46 = 420 / 489 / 495.
-const MODULE_SQLITE_ONLY_QUERIES: usize = 431;
+const MODULE_SQLITE_ONLY_QUERIES: usize = 398;
 /// `SqliteConnection` and `SqlitePool` named in the modules' source (code, not
 /// strings): the storage type leaking into a module instead of `Db`/`Read`/`Tx`.
 /// By this definition: v0.18.35 / dev b812767b8 / bundle 08924f46 = 249 / 302 / 304.
-const MODULE_SQLITE_TYPES: usize = 259;
+const MODULE_SQLITE_TYPES: usize = 245;
 /// Lines anywhere that list the languages as a closed set: a match arm on one
 /// `Lang::X`, or two language codes in one string list. A new language means
 /// touching every one.
@@ -296,6 +301,22 @@ fn module_raw_queries() -> usize {
         }
     }
     n
+}
+
+/// In `crates/engine`: in its folder `store/`, and beside it.
+fn engine_queries() -> (usize, usize) {
+    let dir = root().join("crates/engine");
+    let store = dir.join("src/store");
+    let (mut inside, mut beside) = (0, 0);
+    for file in src_files(&dir) {
+        let n = occurrences(&lex(&read(&file), false), "sqlx::query");
+        if file.starts_with(&store) {
+            inside += n;
+        } else {
+            beside += n;
+        }
+    }
+    (inside, beside)
 }
 
 fn module_connections_taken() -> usize {
@@ -705,6 +726,23 @@ fn raw_queries_in_modules_may_only_fall() {
         module_raw_queries(),
         MODULE_RAW_QUERIES,
         "put the query in the owning module's one function for that table and call it",
+    );
+}
+
+#[test]
+fn the_engine_s_queries_stand_in_one_folder() {
+    let (inside, beside) = engine_queries();
+    hold(
+        "raw sqlx::query calls of the engine beside src/store",
+        beside,
+        ENGINE_QUERIES_BESIDE_STORE,
+        "put the query in crates/engine/src/store, in the file of its table",
+    );
+    hold(
+        "raw sqlx::query calls in crates/engine/src/store",
+        inside,
+        ENGINE_QUERIES_IN_STORE,
+        "call the function the table has; a query that comes in from beside the folder raises this number and lowers the other",
     );
 }
 
@@ -1154,15 +1192,31 @@ fn types_on_the_old_creation_hook_may_only_fall() {
 /// new line is a decision of its owner: the field may be somebody's name or
 /// number, and every asker may show it to its own readers.
 const NAMED_READS: &str = "
+appointments.unconfirmed day: bookings
+crm.sales_activity activity: demos_presented contacts replies reply_rate
+crm.sales_activity days: day calls messages replies demos
+crm.sales_activity weeks: week calls messages replies demos
+crm.sales_numbers conversion: from to entered moved
+crm.sales_numbers legacy: stage count
+crm.sales_numbers lost_reasons: reason count
+crm.sales_numbers numbers: since qualified conversations demos_prepared proposals negotiations paying unverified collected_rial goal lost open with_demo won won_value_rial
+crm.sales_numbers sources: source deals paying
+crm.sales_numbers stages: stage count
+crm.sales_numbers weeks: week won
 journeys asks licenses.catalogue
 journeys asks licenses.finder
 journeys asks licenses.one
+leads.new_since requests: id drafted
+leads.one request: is_new
 licenses.catalogue catalogue: filled
 licenses.finder licenses: id title issuer sector_name
 licenses.finder page: q sector filtered total page pages prev_href next_href
 licenses.finder sectors: slug name count
 licenses.one items: kind seq label description amount
 licenses.one licence: id title sector issuer source_url retrieved_at
+work asks appointments.unconfirmed
+work asks leads.new_since
+work asks leads.one
 ";
 
 /// The given fields that are about a person. None yet; one that comes is
