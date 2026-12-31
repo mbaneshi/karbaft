@@ -3,7 +3,7 @@
 //!
 //! D6: a person answering within 24 hours of the customer's last message
 //! is answering, not reaching out. That reply goes through the CRM's
-//! [`direct::send_answer`]: no opt-out line and no quiet hours, but still
+//! `crm.message.send` with `answer`: no opt-out line and no quiet hours, but still
 //! refused `do_not_contact` and counted. Every other reply (no message in,
 //! 24 hours or more since, an agent, code, or a person approving an agent's
 //! proposal) keeps every rule through `send_sms`/`send_bale`.
@@ -13,14 +13,13 @@
 use crate::guard;
 use crate::records::Thread;
 use crate::send::{
-    SendOutput, author, chat_started, crm_on, no_contact, too_long, update, write_out,
+    SendOutput, author, chat_started, crm_on, no_contact, reach, send, too_long, update, write_out,
 };
 use chrono::{DateTime, TimeDelta, Utc};
 use karb_core::sdk::{
     ActorKind, Autonomy, Command, CommandError, Ctx, Db, Entity, FieldErrors, Find, Tx, anyhow,
-    async_trait,
+    async_trait, json,
 };
-use karb_module_crm::direct;
 use serde::Deserialize;
 
 /// The count source the CRM records for every reply.
@@ -71,40 +70,29 @@ impl Command for Reply {
             thread.last_in_at.as_deref(),
             ctx.clock.now(),
         );
-        let sent: Result<String, &'static str> = match thread.contact_id.as_deref() {
-            None => Err("no_contact"),
-            Some(contact) if direct::contact_flags(tx.conn(), contact).await?.is_none() => {
-                Err("no_contact")
-            }
+        let contact = thread.contact_id.as_deref();
+        let reached = match contact {
+            Some(contact) => reach(&mut tx, ctx, contact).await?,
+            None => None,
+        };
+        let sent: Result<String, String> = match contact.zip(reached) {
+            None => Err("no_contact".into()),
             // D7 before the Bale rule: a stopped contact hears that first.
-            Some(contact) if direct::contact_stopped(tx.conn(), contact).await? => {
-                Err("do_not_contact")
-            }
+            Some((_, reached)) if reached.stopped => Err("do_not_contact".into()),
             Some(_) if thread.channel == "bale" && !chat_started(&mut tx, &i.thread_id).await? => {
-                Err("needs_started_chat")
+                Err("needs_started_chat".into())
             }
-            Some(contact) if answer => direct::send_answer(
-                tx.conn(),
-                ctx,
-                SOURCE,
-                &thread.channel,
-                contact,
-                &thread.address,
-                &i.body,
-            )
-            .await?
-            .map_err(no_contact),
-            Some(_) if thread.channel == "sms" => {
-                direct::send_sms(tx.conn(), ctx, SOURCE, &thread.address, &i.body).await?
-            }
-            Some(contact) => {
-                direct::send_bale(tx.conn(), ctx, SOURCE, contact, &thread.address, &i.body)
-                    .await?
-                    .map_err(no_contact)
+            Some((contact, _)) => {
+                let message = json!({"source": SOURCE, "channel": &thread.channel,
+                    "to": &thread.address, "body": &i.body, "contact": contact,
+                    "answer": answer});
+                let sent = send(&mut tx, ctx, message).await?;
+                // Only an SMS to a number never answered `contact_gone`.
+                sent.map_err(no_contact)
             }
         };
         let outbox_id = sent.as_ref().ok().cloned();
-        let refused = sent.as_ref().err().map(|c| (*c).to_owned());
+        let refused = sent.as_ref().err().cloned();
         let by = author(tx.conn(), ctx).await?;
         let message_id = write_out(&mut tx, ctx, &i.thread_id, &i.body, &by, None, sent).await?;
         if outbox_id.is_some() {

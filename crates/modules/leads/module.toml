@@ -4,3 +4,4 @@ label = "سرنخ‌ها"
 kernel = ">=0.0.1"
 requires = []
 provides = ["leads"]
+runs = ["crm.message.check", "crm.message.send"]

@@ -1385,6 +1385,9 @@ impl Module for Crm {
         m.setup(guard::pins());
         m.setup(guard::old_reasons());
         m.setup(direct::SETUP);
+        m.step("crm.message.send", steps::send);
+        m.step("crm.message.check", steps::check);
+        m.step("crm.contact.reach", steps::reach);
         m.setup(history::SETUP);
         m.setup(history::change_table());
         m.setup(history::seen_table());
@@ -1449,6 +1452,7 @@ pub mod notice;
 mod nudge;
 mod offer;
 mod payments;
+mod steps;
 pub use nudge::{NUDGE_TEXT, Nudge, nudge_target, unreminded_offers};
 pub use offer::{MAX_VALID_DAYS, OfferReply};
 mod prospect;

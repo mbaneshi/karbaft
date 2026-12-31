@@ -5,3 +5,4 @@ kernel = ">=0.0.1"
 requires = []
 provides = ["channels"]
 asks = ["crm.contact"]
+runs = ["crm.contact.reach", "crm.message.send"]

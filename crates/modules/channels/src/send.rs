@@ -1,6 +1,6 @@
 //! `channels.send`: a person starts a conversation with a CRM contact by SMS
 //! or Bale. The send goes through the CRM's own door
-//! (`karb_module_crm::direct`), so every rule that stops an outreach message
+//! (the step `crm.message.send`), so every rule that stops an outreach message
 //! stops this one too. A refusal is a code on the stored message, never a
 //! silent drop; only when there is no address to hang a thread on (no
 //! contact, no number, no Bale id, the CRM off) is the code returned without
@@ -11,9 +11,10 @@ use crate::records::{Message, Thread};
 use karb_core::sdk::to_db;
 use karb_core::sdk::{
     ActorKind, Autonomy, Command, CommandError, Ctx, Db, Entity, FieldErrors, Find,
-    SqliteConnection, Tx, anyhow, async_trait, json, normalize_ir_mobile, sqlx,
+    SqliteConnection, Tx, Value, anyhow, async_trait, json, normalize_ir_mobile, sqlx,
 };
-use karb_module_crm::direct;
+use karb_module_crm::direct::MAX_SMS_CHARS;
+use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 
 /// The count source the CRM records for every send made here.
@@ -73,7 +74,7 @@ impl Command for Send {
             return Ok(refused_bare("crm_unavailable"));
         }
         let mut tx = self.db.write(Self::NAME).await?;
-        let Some(flags) = direct::contact_flags(tx.conn(), &i.contact_id).await? else {
+        let Some(flags) = reach(&mut tx, ctx, &i.contact_id).await? else {
             return Ok(refused_bare("no_contact"));
         };
         let marketing_refused = i.purpose == "marketing" && !flags.offers_ok;
@@ -92,20 +93,22 @@ impl Command for Send {
         };
         let thread_id =
             open_thread(&mut tx, ctx, &i.channel, &address, Some(&i.contact_id)).await?;
-        let sent: Result<String, &'static str> = if marketing_refused {
-            Err("no_offers_consent")
+        let sent: Result<String, String> = if marketing_refused {
+            Err("no_offers_consent".into())
         } else if i.channel == "sms" {
             let phone = flags.phone.as_deref().unwrap_or_default();
-            direct::send_sms(tx.conn(), ctx, SOURCE, phone, &i.body).await?
+            let message = json!({"source": SOURCE, "channel": "sms", "to": phone,
+                "body": &i.body});
+            send(&mut tx, ctx, message).await?
         } else if !chat_started(&mut tx, &thread_id).await? {
-            Err("needs_started_chat")
+            Err("needs_started_chat".into())
         } else {
-            direct::send_bale(tx.conn(), ctx, SOURCE, &i.contact_id, &address, &i.body)
-                .await?
-                .map_err(no_contact)
+            let message = json!({"source": SOURCE, "channel": "bale", "to": &address,
+                "body": &i.body, "contact": &i.contact_id});
+            send(&mut tx, ctx, message).await?.map_err(no_contact)
         };
         let outbox_id = sent.as_ref().ok().cloned();
-        let refused = sent.as_ref().err().map(|c| (*c).to_owned());
+        let refused = sent.as_ref().err().cloned();
         let by = author(tx.conn(), ctx).await?;
         let message_id = write_out(
             &mut tx,
@@ -152,7 +155,7 @@ fn check_input(i: &SendInput) -> Result<(), CommandError> {
 
 /// The longest body a person may write, in characters: the CRM's own SMS
 /// limit, the same on Bale.
-pub(crate) const MAX_BODY_CHARS: usize = direct::MAX_SMS_CHARS;
+pub(crate) const MAX_BODY_CHARS: usize = MAX_SMS_CHARS;
 
 /// A body past [`MAX_BODY_CHARS`] is refused `body_too_long` before
 /// anything is stored. A body under it can still be refused by the CRM once
@@ -163,12 +166,50 @@ pub(crate) fn too_long(body: &str) -> bool {
 
 /// The CRM's `contact_gone` is this module's `no_contact`; every other code
 /// passes as it is.
-pub(crate) fn no_contact(code: &'static str) -> &'static str {
+pub(crate) fn no_contact(code: String) -> String {
     if code == "contact_gone" {
-        "no_contact"
+        "no_contact".into()
     } else {
         code
     }
+}
+
+/// What `crm.contact.reach` answers.
+#[derive(Deserialize)]
+pub(crate) struct Reach {
+    pub(crate) phone: Option<String>,
+    pub(crate) bale_id: Option<String>,
+    pub(crate) offers_ok: bool,
+    /// The person, or their business, said no.
+    pub(crate) stopped: bool,
+}
+
+/// `None` for a contact that is gone.
+pub(crate) async fn reach(
+    tx: &mut Tx,
+    ctx: &Ctx,
+    contact: &str,
+) -> Result<Option<Reach>, CommandError> {
+    let ran = tx
+        .run(ctx, "crm.contact.reach", json!({"contact": contact}))
+        .await?;
+    answered(ran)
+}
+
+/// The CRM's one outreach path, in this write: the outbox id or its code.
+pub(crate) async fn send(
+    tx: &mut Tx,
+    ctx: &Ctx,
+    message: Value,
+) -> Result<Result<String, String>, CommandError> {
+    let ran = tx.run(ctx, "crm.message.send", message).await?;
+    answered(ran)
+}
+
+/// What a CRM step answered; a build without the CRM answers nothing.
+fn answered<T: DeserializeOwned>(ran: Option<Value>) -> Result<T, CommandError> {
+    let ran = ran.ok_or_else(|| CommandError::Other(anyhow::anyhow!("no crm in this build")))?;
+    serde_json::from_value(ran).map_err(|e| CommandError::Other(e.into()))
 }
 
 /// Who wrote an outbound message.
@@ -301,11 +342,11 @@ pub(crate) async fn write_out(
     body: &str,
     by: &Author,
     purpose: Option<&str>,
-    sent: Result<String, &'static str>,
+    sent: Result<String, String>,
 ) -> Result<String, CommandError> {
     let (outbox_id, refused) = match sent {
         Ok(id) => (Some(id), None),
-        Err(code) => (None, Some(code.to_owned())),
+        Err(code) => (None, Some(code)),
     };
     let queued = outbox_id.is_some();
     let message = Message {

@@ -29,6 +29,7 @@ use karb_core::sdk::{
 use karb_module_crm::direct;
 use schemars::JsonSchema;
 use serde::Deserialize;
+use serde::de::DeserializeOwned;
 
 /// The workflow a follow-up runs, and the role it runs on.
 pub const WORKFLOW: &str = "lead_follow_up";
@@ -361,14 +362,19 @@ impl Command for Send {
         let mut tx = self.db.write(Self::NAME).await?;
         let country = country_in(tx.conn()).await?;
         let (mut lead, version) = waiting(&mut tx, &input.id, country).await?;
-        let soon = ctx.clock.now() + QUIET_MARGIN;
-        if direct::check_sms(tx.conn(), soon, &lead.phone, body).await? == Err("quiet_hours") {
+        let later = json!({"to": &lead.phone, "body": body,
+            "later_seconds": QUIET_MARGIN.as_secs()});
+        let ran = tx.run(ctx, "crm.message.check", later).await?;
+        if answered::<Result<String, String>>(ran)?.is_err_and(|code| code == "quiet_hours") {
             return Err(held("quiet_hours"));
         }
         // The one outreach path: quiet hours, the daily cap, the opt-out
         // line and do-not-contact are the CRM's, and this send counts there.
-        if let Err(code) = direct::send_sms(tx.conn(), ctx, MODULE, &lead.phone, body).await? {
-            return Err(held(code));
+        let message = json!({"source": MODULE, "channel": "sms",
+            "to": &lead.phone, "body": body});
+        let ran = tx.run(ctx, "crm.message.send", message).await?;
+        if let Err(code) = answered::<Result<String, String>>(ran)? {
+            return Err(held(&code));
         }
         let now = ctx.clock.now().to_rfc3339();
         tx.set_row(&table(), &input.id, &[("sent_at", now.into())])
@@ -429,7 +435,13 @@ impl Command for Send {
 /// A send the outreach rules hold back, by their own code (`quiet_hours`,
 /// `cap_daily`, `do_not_contact`, `optout_missing`, ...). Nothing was
 /// queued and the lead is unchanged: it can be approved again later.
-fn held(code: &'static str) -> CommandError {
+/// What a CRM step answered.
+fn answered<T: DeserializeOwned>(ran: Option<Value>) -> Result<T, CommandError> {
+    let ran = ran.unwrap_or_default();
+    serde_json::from_value(ran).map_err(other)
+}
+
+fn held(code: &str) -> CommandError {
     refuse(code, "the outreach rules do not allow this message now")
 }
 

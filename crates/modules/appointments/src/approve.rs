@@ -14,6 +14,7 @@ use karb_core::sdk::{
 use karb_module_crm::direct;
 use schemars::JsonSchema;
 use serde::Deserialize;
+use serde::de::DeserializeOwned;
 
 /// The message a patient gets when their booking is approved.
 pub async fn approval_text(read: &mut Read, booking: &Value) -> Result<String, CommandError> {
@@ -63,6 +64,12 @@ async fn waiting(
     Ok((data, version, mobile))
 }
 
+/// What a CRM step answered.
+fn answered<T: DeserializeOwned>(ran: Option<Value>) -> Result<T, CommandError> {
+    let ran = ran.unwrap_or_default();
+    serde_json::from_value(ran).map_err(|e| CommandError::Other(e.into()))
+}
+
 #[async_trait]
 impl Command for ApproveAndTell {
     const NAME: &'static str = "appointment.approve_and_tell";
@@ -81,12 +88,15 @@ impl Command for ApproveAndTell {
         let mut tx = self.db.write(Self::NAME).await?;
         let here = messages::here(tx.conn()).await;
         let (mut data, version, mobile) = waiting(&mut tx.records(), &here, ctx, &input).await?;
-        let sent = direct::send_sms(tx.conn(), ctx, "appointments", &mobile, &input.body).await?;
+        let message = json!({"source": "appointments", "channel": "sms",
+            "to": &mobile, "body": &input.body});
+        let ran = tx.run(ctx, "crm.message.send", message).await?;
+        let sent: Result<String, String> = answered(ran)?;
         let queued = match sent {
             Ok(id) => id,
             Err(code) => {
                 return Err(root(
-                    code,
+                    &code,
                     "the outreach rules do not allow this message now",
                 ));
             }

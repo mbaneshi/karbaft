@@ -3,7 +3,17 @@
 //! read before it is joined.
 
 /// `(runner, step)`.
-const RUNS: &[(&str, &str)] = &[];
+const RUNS: &[(&str, &str)] = &[
+    // The CRM's one outreach path: the message is counted and kept with the
+    // booking, the conversation or the lead, or not at all.
+    ("appointments", "crm.message.send"),
+    // How a contact may be written to, read in the same write as the send.
+    ("channels", "crm.contact.reach"),
+    ("channels", "crm.message.send"),
+    // A follow-up is held back when quiet hours begin before it can go.
+    ("leads", "crm.message.check"),
+    ("leads", "crm.message.send"),
+];
 
 #[test]
 fn every_step_a_module_runs_is_listed() {
