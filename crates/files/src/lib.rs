@@ -33,7 +33,7 @@ mod caller;
 mod store;
 mod upload;
 
-pub use caller::{Caller, KeepError, MemberLimits, SubjectRefused};
+pub use caller::{Caller, KeepError, MemberLimits, Sees, SubjectRefused};
 pub use upload::{BodyError, MemberTurn, MemberTurns, UploadTimeouts, read_body};
 
 use chrono::{DateTime, Duration, Utc};
