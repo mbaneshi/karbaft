@@ -163,47 +163,26 @@ pub(crate) async fn render_page_in(
         bound.get(id)?[key].as_array().cloned()
     });
     let page = &expanded;
-    // A section whose blocks all draw nothing is left out whole, its style
-    // too. A preview (of a changeset, or of a draft) keeps it.
-    let keep_empty = preview || theme.is_some();
     let mut seen = look(state).await;
     if let Some(t) = theme {
         seen.theme = t.clone();
     }
     let (site, theme_ctx) = base_ctx_of(state, &seen, site_draft, pl).await;
-    let block_site = context! {
-        lang => pl.lang.as_str(),
-        // A form's consent line links the privacy notice only once it is published.
-        privacy_page => site.get_attr("privacy_page").is_ok_and(|p| p.is_true()),
-        home => if pl.prefix.is_empty() { "/" } else { pl.prefix.as_str() },
-        // The page is in a second language of the site (it has a prefix).
-        second => !pl.prefix.is_empty(),
-        // The editor's private preview: a block may say why it is empty.
-        preview => preview,
-        // The page editor's render of an unsaved page: the same, and nothing else.
-        draft => draft,
-        // Someone signed in is drawing the page, never a visitor.
-        signed_in => preview || draft || theme.is_some(),
-    };
-    let cx = RenderCx {
-        renderer: &state.renderer,
+    let shown = Shown {
         form: form.into(),
         bookings: &bookings,
         bound: &bound,
-        site: &block_site,
     };
-    let Sections {
-        sections,
-        uses,
-        surfaces,
-        drawn,
-    } = draw_sections(page, &cx, keep_empty);
-    let page_css = page_css(page, &seen.theme, &uses, surfaces, &drawn);
-    let page_css = Value::from_safe_string(page_css);
-    match state.renderer.render(
-        "page.html",
-        context! { site, theme => theme_ctx, page => context! { slug => &page.slug, title => &page.title }, sections, page_css },
-    ) {
+    let drawn_for = Drawn {
+        lang: pl.lang,
+        prefix: &pl.prefix,
+        preview,
+        draft,
+        theme_draft: theme.is_some(),
+    };
+    let around = (site, theme_ctx);
+    let html = page_html(&state.renderer, page, shown, drawn_for, around, &seen.theme);
+    match html {
         Ok(html) if preview => (
             [
                 (header::HeaderName::from_static("x-robots-tag"), "noindex"),
@@ -215,4 +194,78 @@ pub(crate) async fn render_page_in(
         Ok(html) => ok_html(html),
         Err(e) => server_error(state, "page.html", &e),
     }
+}
+
+/// What the blocks of a page show, read by the host.
+pub(super) struct Shown<'a> {
+    pub form: Filled<'a>,
+    pub bookings: &'a BTreeMap<String, Value>,
+    pub bound: &'a BTreeMap<String, serde_json::Value>,
+}
+
+/// Which page is being drawn, and for whom.
+pub(super) struct Drawn<'a> {
+    pub lang: karb_core::sdk::Lang,
+    /// `/en` for a second language, empty for the site's own.
+    pub prefix: &'a str,
+    pub preview: bool,
+    /// The page editor's render of an unsaved page.
+    pub draft: bool,
+    /// Drawn with a theme that is not the live one.
+    pub theme_draft: bool,
+}
+
+/// The page's HTML from what it shows and the `site` and `theme` contexts
+/// around it.
+pub(super) fn page_html(
+    renderer: &karb_public::render::Renderer,
+    page: &Page,
+    shown: Shown<'_>,
+    drawn_for: Drawn<'_>,
+    (site, theme_ctx): (Value, Value),
+    theme: &ThemeSettings,
+) -> Result<String, minijinja::Error> {
+    let Drawn {
+        lang,
+        prefix,
+        preview,
+        draft,
+        theme_draft,
+    } = drawn_for;
+    // A section whose blocks all draw nothing is left out whole, its style
+    // too. A preview (of a changeset, or of a draft) keeps it.
+    let keep_empty = preview || theme_draft;
+    let block_site = context! {
+        lang => lang.as_str(),
+        // A form's consent line links the privacy notice only once it is published.
+        privacy_page => site.get_attr("privacy_page").is_ok_and(|p| p.is_true()),
+        home => if prefix.is_empty() { "/" } else { prefix },
+        // The page is in a second language of the site (it has a prefix).
+        second => !prefix.is_empty(),
+        // The editor's private preview: a block may say why it is empty.
+        preview => preview,
+        // The page editor's render of an unsaved page: the same, and nothing else.
+        draft => draft,
+        // Someone signed in is drawing the page, never a visitor.
+        signed_in => preview || draft || theme_draft,
+    };
+    let cx = RenderCx {
+        renderer,
+        form: shown.form,
+        bookings: shown.bookings,
+        bound: shown.bound,
+        site: &block_site,
+    };
+    let Sections {
+        sections,
+        uses,
+        surfaces,
+        drawn,
+    } = draw_sections(page, &cx, keep_empty);
+    let page_css = page_css(page, theme, &uses, surfaces, &drawn);
+    let page_css = Value::from_safe_string(page_css);
+    renderer.render(
+        "page.html",
+        context! { site, theme => theme_ctx, page => context! { slug => &page.slug, title => &page.title }, sections, page_css },
+    )
 }
