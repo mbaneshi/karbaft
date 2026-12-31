@@ -102,6 +102,10 @@ def main():
                                  ("a program that ends at once", "ends at once", "does not answer")):
             code, out = run(commits[1], commits[2], "--", "echo", "REACHED", mode=mode, work=mode.replace(" ", "-"))
             report(f"{name} stops it", code == 1 and want in out and "REACHED" not in out and not left(), out)
+        (top / "more.toml").write_text("[storage]\nsite_cap_bytes = 7\n")
+        run(commits[0], commits[1], f"--config={top / 'more.toml'}", "--", "true", work="more")
+        configs = [p.read_text() for p in (top / "more").glob("run-*/*.toml")]
+        report("the given lines stand in both configs", len(configs) == 2 and all(c.endswith("trust_proxy = true\n[storage]\nsite_cap_bytes = 7\n") for c in configs), configs)
         code, out = run(commits[1], commits[1])
         report("one commit twice stops it before any build", code == 1 and "the same commit" in out, out)
         report("an unknown option is refused", run(commits[0], commits[1], "--nope")[0] == 2)
