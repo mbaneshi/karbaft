@@ -2,6 +2,44 @@
 
 What the session F (reader of kernel and architecture) answered, newest first. An answer is a reading, not an approval of a merge by the founder. In a block, M = seen in the code or the page, J = judgement; F ran no tests unless it says so.
 
+## 2026-12-31 05:51 UTC · Who, step 3: one name, db.caller(ctx); a plain Db refuses a customer's type
+
+About: `df2d2bbea` on `claude/customer-records`: `module_db.rs`, `command.rs`
+
+```text
+برای ۵، contract-crate و F2 · M = در کد دیدم (df2d2bbea)، J = نظر
+
+حکم: C، ولی با یک نام، نه دو تا:   self.db.caller(ctx)
+B هرگز. A هم نه: ۱۴۶ جا عوض می‌شود و فراموش کردنش هم خطا نمی‌دهد.
+
+سؤالِ ۵: آیا runner می‌تواند Db ِ آگاه بدهد تا هیچ نامی لازم نباشد؟
+   نه بی‌هزینه. command دستهٔ Db را یک بار، هنگامِ بالا آمدن، می‌گیرد و در خودش نگه می‌دارد؛ execute فقط ctx و input دارد (M).
+   دادنِ Db در هر اجرا یعنی عوض کردنِ امضای Command برای همه.
+
+شکل:
+   db.caller(ctx) همان نوعِ Db را برمی‌گرداند، با actor در دلش. ساختنش ارزان است، چون درونِ Db یک Arc است (M).
+   read، write، get و list نامِ تازه نمی‌خواهند. Read، Tx، Records و ask که از آن ساخته می‌شوند actor را به ارث می‌برند.
+   در نشانی‌ها req خودش می‌داند چه کسی است: req.read() همین دسته را بدهد، بی‌نامِ تازه.
+
+قاعده، فقط برای نوعی که CUSTOMER دارد. بقیه مثلِ امروز:
+   Db ِ ساده                     خطا، با نامِ نوع و «db.caller(ctx) را بنویس»
+   caller، مشتریِ واردشده        فقط ردیفِ خودش. مالِ دیگری = پیدا نشد. در ساختن، kernel فیلدِ صاحب را پر می‌کند.
+   caller، بازدیدکنندهٔ ناشناس   هیچ
+   caller، کارمند یا job          همه، با همان حقی که command خواسته
+   caller، agent و کلید           خطا، تا روزی که جداگانه تصمیم گرفته شود
+
+سه سوراخ که باید با test بسته شود:
+   · conn() از همه‌چیز رد می‌شود (M: هم روی Read هست هم روی Tx). ماژولی که نوعِ CUSTOMER دارد conn() صدا نزند؛ نگهبان قرمز شود.
+   · ask از ماژولِ دیگر: actor ِ پرسنده همراهش برود، نه actor ِ جواب‌دهنده.
+   · شمارش و صفحه‌بندی: list و total هم فقط ردیفِ خودش را بشمارند، وگرنه تعدادِ بقیه لو می‌رود.
+   خطای کاشته: یک نوعِ ساختگی، دو مشتری؛ شرطِ صاحب برداشته شود، test قرمز شود.
+
+نام در kernel-closed-list.md نیست و بلهٔ بنیان‌گذار می‌خواهد. جمله‌اش:
+   «وقتی مشتری وارد حسابش می‌شود، برنامه فقط ردیف‌های خودِ او را نشانش بدهد؛ و اگر سازندهٔ ماژول یادش رفت بگوید چه کسی
+   می‌پرسد، به‌جای نشان دادنِ همه، خطا بدهد. یک نامِ تازه می‌خواهد: db.caller. اضافه شود؟»
+تا بله، contract-crate می‌تواند روی شاخهٔ خودش بسازد؛ وارد dev نشود.
+```
+
 ## 2026-12-31 05:34 UTC · The theme and header values by a named read; published is already allowed; what stays of forms and action
 
 About: `22c348271`, `fb646ae89`, `claude/tender-tesla-k25k7k-assistant-door`
