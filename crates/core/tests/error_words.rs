@@ -5,6 +5,9 @@
 //!
 //! So every place in the modules and the kernel stands in [`KNOWN`], with how
 //! many there are in a file. The list is closed: one more is red.
+//!
+//! Not seen: an error made into words without its name between the marks, as
+//! `anyhow!(e.to_string())` or `anyhow!(format!(…))`; a reader looks for those.
 
 #[path = "support/code_only.rs"]
 mod code_only;
@@ -23,10 +26,9 @@ core/src/config.rs: 1, 0
 core/src/entity/agent_read.rs: 1, 0
 core/src/entity/mod.rs: 3, 0
 core/src/named_read.rs: 1, 0
-core/src/notify.rs: 1, 1
 core/src/settings/mod.rs: 3, 0
 core/src/site/change.rs: 1, 0
-core/src/wallet.rs: 4, 2
+core/src/wallet.rs: 3, 1
 modules/charges/src/setup.rs: 1, 1
 modules/crm/src/offer.rs: 1, 1
 modules/redirects/src/lib.rs: 1, 1

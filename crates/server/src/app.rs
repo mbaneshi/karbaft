@@ -632,7 +632,7 @@ fn spawn_link_poller(
                 let polled = notify::poll_links(&settings, &caps, &ctx, &mut at).await;
                 offset.store(at, Ordering::SeqCst);
                 if let Err(e) = polled {
-                    tracing::warn!(error = %e, "bale link poll failed; will retry");
+                    tracing::warn!(error = %format_args!("{e:#}"), "bale link poll failed; will retry");
                 }
             }
         }
@@ -804,7 +804,9 @@ async fn adopt_open_holds(state: &AppState) {
     match wallet::release_expired(&state.pool, state.clock.clone()).await {
         Ok(0) => {}
         Ok(n) => tracing::info!(released = n, "expired wallet holds released"),
-        Err(e) => tracing::warn!(error = %e, "releasing expired wallet holds failed"),
+        Err(e) => {
+            tracing::warn!(error = %format_args!("{e:#}"), "releasing expired wallet holds failed")
+        }
     }
     let ctx = Ctx {
         lang: None,
