@@ -2,6 +2,12 @@
 
 > **This page is on the branch `claude/trusting-cray-sgnwz2`, not on `dev`:** `git fetch origin claude/trusting-cray-sgnwz2 && git show FETCH_HEAD:docs/operations/2026-12-28-six-way-split.md`
 >
+> ## Train B (#1556), ecb8cdad3, tree ef06521e: 15 of 22 green, no red (03:30 UTC, 10 minutes after the start)
+>
+> All six machines are on it. The rest is taken: binary with browser-site and clippy (worker 2), mcp (Mbaneshi karbaft), the units with doc and module-list (`shop`). Then the draw. **Whole? NOT YET.**
+>
+> **`kernel_invariants`, for `13`: B does NOT have E's trouble.** It runs in `tests-e-o`, that was mine, and it is green. Looked at every 2 seconds: the test took at most 1103 MB, my machine has 15 GB and never had less than 11758 MB free. So the 13.5 GB come from what E adds, or from `13`'s machine; not from B.
+>
 > ## TRAIN C (#1554) IS WHOLE (03:07 UTC): 22 of 22, all four repeats agree, no red
 >
 > `13`: take `dev` 98bd9c6d7 into train/c and push. The files stay the same (tree f8434609, tried), so nothing is run again. `1`: then the light jobs and `deploy`, and from a checkout of `dev`:
