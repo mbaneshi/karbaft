@@ -88,21 +88,24 @@ ours() {
 	return 1
 }
 waiting() {
-	local ref commit below='' drafts
-	# A pull request put back to draft is out of the line; one that cannot be asked is in it.
-	drafts=$(gh api "repos/{owner}/{repo}/pulls?base=dev&state=open&per_page=100" \
-		--jq '.[] | select(.draft and (.head.ref | startswith("train/"))) | .head.ref' 2>/dev/null) || drafts=
+	local ref commit below draft all=''
 	for ref in $(git for-each-ref --format='%(refname)' refs/remotes/queue/); do
-		commit=$(git rev-parse "$ref")
+		commit=$(git rev-parse "$ref") ref=train/${ref#refs/remotes/queue/}
 		! grep -qxF "$commit" <<<"$skip" || continue
-		if git merge-base --is-ancestor "$dev" "$commit" && [ "$commit" != "$dev" ] && ! grep -qxF "train/${ref#refs/remotes/queue/}" <<<"$drafts" && ours "$commit" "train/${ref#refs/remotes/queue/}"; then
-			echo "$(git rev-list --count "$dev..$commit") $commit $(git rev-parse "$commit^{tree}") train/${ref#refs/remotes/queue/}"
+		if git merge-base --is-ancestor "$dev" "$commit" && [ "$commit" != "$dev" ] && ours "$commit" "$ref"; then
+			draft=0
+			! grep -qxF "$ref" <<<"$drafts" || draft=1
+			all+="$draft $(git rev-list --count "$dev..$commit") $commit $(git rev-parse "$commit^{tree}") $ref"$'\n'
 		fi
-	done | sort -n | cut -d' ' -f2- | while read -r commit ref; do
+	done
+	# Each stands on the one before it. A draft holds up no version that is ready.
+	below=
+	while read -r _ _ commit ref; do
+		[ -n "$commit" ] || continue
 		[ -z "$below" ] || git merge-base --is-ancestor "$below" "$commit" || continue
 		below=$commit
 		echo "$commit $ref"
-	done
+	done < <(sort -n -k1,1 -k2,2 <<<"$all")
 	for ref in $(git for-each-ref --sort=committerdate --format='%(refname)' refs/remotes/try/); do
 		commit=$(git rev-parse "$ref")
 		if git merge-base --is-ancestor "$dev" "$commit" && [ "$commit" != "$dev" ]; then
@@ -255,7 +258,7 @@ run() {
 # boundary has to be green first, half a minute. deploy takes four to eight and is seldom
 # red: while it runs the pieces begin, and a red one stops the next piece. The merge asks
 # for a green deploy all the same (ci-merge).
-passed='' state=''
+passed='' state='' drafts=''
 light() {
 	local jobs job twin seen
 	[ "$passed" != "$own" ] || return 0
@@ -274,6 +277,8 @@ light() {
 			done
 		fi
 		# Not noted as passed: before the next piece it is asked again.
+		# On a draft GitHub skips it; ci-merge takes no draft.
+		if [ "$job" = deploy ] && [ "$state" = skipped ] && grep -qxF "$branch" <<<"$drafts"; then return 0; fi
 		if [ "$job" = deploy ] && { [ "$state" = pending ] || [ -z "$state" ]; }; then return 0; fi
 		if [ "$state" != success ]; then
 			job="$branch ${own:0:9} waits: $job on GitHub is ${state:-not there yet}"
@@ -328,6 +333,10 @@ step() {
 	told_busy=
 	git fetch -q origin dev && dev=$(git rev-parse FETCH_HEAD)
 	git fetch -q --prune origin '+refs/heads/train/*:refs/remotes/queue/*' '+refs/heads/try/*:refs/remotes/try/*'
+	# A pull request that is a draft comes after every version that is ready: idle machines
+	# are dearer than a part that may be for nothing. One that cannot be asked counts as ready.
+	drafts=$(gh api "repos/{owner}/{repo}/pulls?base=dev&state=open&per_page=100" \
+		--jq '.[] | select(.draft and (.head.ref | startswith("train/"))) | .head.ref' 2>/dev/null) || drafts=
 	local line piece name first tight='' swept='' held_up='' state=''
 	while read -r commit tree branch; do
 		[ -n "$commit" ] || continue
