@@ -2,28 +2,27 @@
 
 Kept by session 13 on `claude/upbeat-rubin-1wsjvo`. Session 1, CI throughput and the makers read it here. Session 1 alone merges. A red sends a piece back to its maker, and only what stands on it waits with it.
 
-Written 31 December 2026, 23:54 Tehran. `dev` is `3f7c3438d`: v0.18.60 and the lighter first visits (#1623). It is frozen until #1630 is whole.
+Written 1 January 2027, 00:17 Tehran. `dev` is `15b3d2c2f`: v0.18.60, the lighter first visits (#1623) and #1630: the keys, batch 8, the fast lists and the pure moves.
 
 ## The stack, bottom first
 
 | | In plain words | Head, tree | Read by | Second session, by use | Missing before the merge |
 |---|---|---|---|---|---|
-| #1630 `train/keys` | one run for four: the keys, and under them batch 8 (#1625), the fast lists (#1618) and the pure moves (#1621) | `a38efddef`, `7b8d8aa7` | F, F2, G, each in its own text | 15: holds, sections 69, 72, 73, 74 | whole run |
+| #1639 `train/plan-pages` | the plan pages, alone | `0cdaa270e`, `6a266deb` | F2, F | 15: holds, sections 63 and 75 | whole run |
 
 All are locked: only the repair of a red is added (the founder's rule of 31 December, 10:57). At most three heads wait.
 
 ## Behind it, each a head on the one before
 
-Joined by 13 on #1630, each on the one before; none pushed before #1630 is in:
+Joined by 13 on #1639, each on the one before; not pushed:
 
-1. **The plan pages** (`59d4cb647`). 15: holds, section 75. Commit `6398ba4180c2328d72e1ca566f982aeacc69ef69`, tree `6a266debded3753dd40bd4e813f2487685bf5d2f`.
-2. **Batch 9** (`claude/batch-9` `a4cfa4cf2`) with the files door (`f375780a8`), without the wallet's line. 15: holds, at `a4cfa4cf2`. Commit `a37b8e60e2332e63593af22adfbc7e50a9f1980e`, tree `cf31a625f527a70a1a7c668493c81c1d45a1c74e`.
-3. **Batch 10** (`claude/batch-10` `84e6b14f2`) with `claude/x-month` (`3cb2364d4`) and `claude/sign-in-stays` (`89cee448f`, the map; the founder's yes, 31 December 2026, 23:48, to session 5). 15: holds, at `84e6b14f2`. Commit `6e3f431399f9bb9c112a744a6174fe668bf13a3e`, tree `04fba8a0190d4cbdcb0c0357e9007393a2392b84`. 2 and 3 go up as one request.
+2. **Batch 9** (`claude/batch-9` `a4cfa4cf2`) with the files door (`f375780a8`), without the wallet's line. 15: holds, at `a4cfa4cf2`. Commit `5279e760d902781427816345009747a0565482e4`, tree `eb65cb7a32eb4f2ad7e4cab30569be68ff712a6b`.
+3. **Batch 10** (`claude/batch-10` `84e6b14f2`) with `claude/x-month` (`3cb2364d4`) and `claude/sign-in-stays` (`89cee448f`, the map; the founder's yes, 31 December 2026, 23:48, to session 5). 15: holds, at `84e6b14f2`. Commit `16921f793c09f9ebf979bdd9bdf6444469bb35f1`, tree `14fc9161f30ffbdbd64687be77dd437bbcd85ca1`. 2 and 3 go up as one request, when the founder has said yes to one changed expectation in `kernel_invariants.rs` (three commands that refuse on purpose).
 
 4. **The dashboard's own words by language** (`claude/own-words` `eee8e122a`, #1633): final, first of the dashboard's next set, after 1 and 2; not joined yet. Its full browser suite ran at `92aa56c73` (1,112 green), not again after the join with `dev`; the repair for a piece that does not arrive comes on top of it.
 
 5. **The dashboard's next two sets** (`claude/ui-2-join` `08cb37155`, `claude/ui-3-join` `babbbe096`): by the report pages' session, after 3.
-6. **The next set:** r1's booking row (`claude/row-booking-code-c` `dfbd6238d`) with `claude/row-public-side` (`1f0ad4a9a`), `claude/row-cancel-limit-words` (`8870f40eb`) and `claude/row-stop-waits` (`df9f585b2`): joined by 13 on 3, being checked. Then `claude/licenses-writes` (`9fdca6326`, #1631), `claude/ready-roles-on-map` (`8df19d282`), `claude/engine-store` (`eee4bf586`), the home links (`7848aab77`) with the studio (`01a4cc10f`). `claude/shop-writes`, `claude/channels-command` and `claude/shell-views` wait for a reader.
+6. **The next set:** r1's booking row (`claude/row-booking-code-c` `dfbd6238d`) with `claude/row-public-side` (`1f0ad4a9a`), `claude/row-cancel-limit-words` (`8870f40eb`) and `claude/row-stop-waits` (`df9f585b2`): joined by 13 on 3, being checked. Then `claude/licenses-writes` (`9fdca6326`, #1631), `claude/ready-roles-on-map` (`8df19d282`), `claude/engine-store` (`eee4bf586`), the home links (`7848aab77`) with the studio (`01a4cc10f`). Then `claude/channels-command` (`05705b1fa`, #1635) with `claude/shop-writes` (`6f0b0369f`, comments only), the files' map (`claude/files-step-row-map` `e1e1887cd`), and last `claude/shell-views-pin` (`ee0528dbb`), so that it can be left out. The set of the "no" (`26af769be`) goes alone and waits for the founder.
 
 Alone, each: `claude/files-step-gate-time` (`5a76efb28`; F: yes, 15: holds), joined; the wallet's line of batch 9; `claude/mismatch-replay`; `claude/door-asks` (`5acc6bf00`, #1550); proof-doors. `m.step` with #1613.
 
@@ -90,7 +89,7 @@ And the two ways of a screen's read, the kernel's before the modules':
 
 ## For who joins or starts now
 
-- Start from the top of the stack, `a38efddef`. The heads `0c8c9a382`, `9a652c89f`, `18e67e47d`, `7ccaedb03`, `0053dc994` and `dc3658613` are dead as commits: each has a raised number without its reason in its history. Their content is in the stack.
+- Start from the top of the stack, `0cdaa270e`. The heads `0c8c9a382`, `9a652c89f`, `18e67e47d`, `7ccaedb03`, `0053dc994` and `dc3658613` are dead as commits: each has a raised number without its reason in its history. Their content is in the stack.
 - A head that touches a record's schema or labels: also `scripts/ci-test -p karb-server --locked --features karb-server/mcp,karb-server/charges,karb-server/content,karb-server/channels`. With `mcp` alone `api_contract` does not run. A changed description moves `API_VERSION`.
 - `git ls-files | grep -E '\.(orig|rej)$'` prints nothing: a merge's leftover came in once (13's own).
 - A head whose stack below is just being merged waits for the last of those merges.
