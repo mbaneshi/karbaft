@@ -4,6 +4,38 @@ What the session G answered, newest first. G reads everything outside the kernel
 reading, not the founder's approval of a merge. M = seen in the code, J = judgement, ~ = a guess. G runs nothing: what only a run can
 show is said. Older answers below are shortened to what a maker still needs.
 
+## 2026-12-31 · The join of aliases, work, fleet and channels: yes
+
+About: `ae3cdecc6` on `claude/join-modules-1`, base dev `97fed9c54` · for 5 and 13
+
+**بله، به شرط اجرای کامل روی همین سر.** از خواندن است؛ چیزی اجرا نکرده‌ام.
+
+- **همان است که خوانده بودم (M):** خط‌های اضافه و کم‌شدهٔ هر سه شاخه (`c36c03374`، `7434b41ee`، `7c5c6ce65`) بی‌کم‌وکاست در این سر هست.
+  چیز تازه فقط شمارش‌هاست. میان پایهٔ قدیمی آن‌ها و `97fed9c54` هیچ‌یک از این ماژول‌ها و `records.rs` عوض نشده بود.
+- **چهار تله:** جوابِ ورودیِ «Six heads with less SQL» در پایین همین‌جا هم درست است.
+- **شمارش‌ها:** ۳۴۵، ۴۲۸، ۳۷۹، ۴۶۲ و ۲۷۵؛ با جمعی که روی کاغذ داشتم یکی است. فهرست `boundary_ratchet` فقط کم شده است.
+- **پیام‌های هم‌لحظه با `id`:** قبول (J). فقط اگر ساعت ماشین عقب برود یا دو پروسه در یک میلی‌ثانیه بنویسند، ترتیبِ دیدن عوض می‌شود؛ پیامی گم نمی‌شود.
+- **دو فرق کوچک دیگر که در پیام کامیت‌ها هست:** `work.close` با کلید خالی قدیمی‌ترین کار را برمی‌دارد، نه اولین ردیف جدول؛ و در channels اگر
+  کلیدی دو بار در یک ردیف باشد آخری خوانده می‌شود. هسته چنین ردیفی نمی‌نویسد. هر دو قبول.
+- **آن‌چه فقط اجرا نشان می‌دهد:** تست `which_rows_hold_a_name` در `fleet_jobs`. پیام کامیت fleet می‌گفت هنوز اجرا نشده بود. اجرای کامل آن را
+  می‌پوشاند؛ شرط fleet همین است.
+
+**پیش از اجرای کامل: `dev` جلو رفته است.** حالا `a26f48e6a` است (#1545، seo بدون SQL و صفحهٔ منبع بازدید). یک تعارض هست، فقط در `debt_guard.rs`؛
+کدِ خود ماژول‌ها تعارض ندارد (M). عددها جمع دو کاهش است، نه یکی از دو طرف (حساب روی کاغذ؛ شمارش تصمیم می‌گیرد):
+
+| Count | this head | dev now | together |
+|---|---|---|---|
+| raw queries | 345 | 352 | **339** |
+| connections taken | 428 | 441 | **428** |
+| calls that take one (now only printed) | 379 | 383 | **375** |
+| SQLite-only lines | 462 | 491 | **462** |
+| SQLite types | 275 | 274 | **266** |
+| `OLD_UPDATE_HOOKS` | 15 | 15 | **14** |
+| `OLD_CREATION_HOOKS` | 17 | 16 | **15** |
+
+**دام:** `OLD_UPDATE_HOOKS` در هر دو طرف ۱۵ است، پس git تعارضی نشان نمی‌دهد و ۱۵ می‌ماند؛ عدد درست ۱۴ است و تست قرمز می‌شود. اگر جز این عددها
+چیزی عوض نشود، این «بله» برای سرِ بعدی هم هست.
+
 ## 2026-12-31 · The test machines begin before deploy is through: yes
 
 About: `98b4bf8c8` against `351f25753`, scripts only · for 5 and 13
