@@ -6,10 +6,11 @@ use karb_core::events::Bus;
 use karb_core::module::{Capabilities, ModuleRegistry};
 use karb_core::policy::RolePolicy;
 use karb_core::settings::Registry;
-use karb_core::settings::{SettingsStore, site::SiteSettings};
-use karb_core::site::ChromeSettings;
+use karb_core::settings::SettingsStore;
 use karb_core::site::SiteModule;
 use karb_core::translation::{DeleteTranslation, SetTranslation, Store};
+use karb_pages::settings::chrome::ChromeSettings;
+use karb_pages::settings::site::SiteSettings;
 use serde_json::{Value, json};
 use std::sync::Arc;
 

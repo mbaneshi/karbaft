@@ -11,9 +11,9 @@ use axum::{
     http::header,
     response::{Html, IntoResponse, Response},
 };
-use karb_core::settings::site::SiteSettings;
 use karb_core::site::source;
 use karb_core::site::{Page, theme::ThemeSettings};
+use karb_pages::settings::site::SiteSettings;
 pub use karb_public::draw::PREVIEW_BANNER;
 use karb_public::draw::{Filled, RenderCx, Sections, draw_sections, page_css, with_banner};
 use minijinja::{Value, context};

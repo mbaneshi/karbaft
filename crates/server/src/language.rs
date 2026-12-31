@@ -4,15 +4,15 @@
 
 use crate::app::AppState;
 use karb_core::settings::languages::Languages;
-use karb_core::settings::site::SiteSettings;
 use karb_core::site::node::for_each_block_mut;
 use karb_core::site::translatable::{
     apply_chrome, apply_page, apply_post, apply_site, chrome_fields, page_fields, post_fields,
     site_fields,
 };
-use karb_core::site::{ChromeSettings, Page, Post};
+use karb_core::site::{Page, Post};
 use karb_core::text::Lang;
 use karb_core::translation::{self, Translation, merge};
+use karb_pages::settings::{chrome::ChromeSettings, site::SiteSettings};
 use serde::Deserialize;
 use serde::de::value::{Error as NotALanguage, StrDeserializer};
 use serde_json::Value;
