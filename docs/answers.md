@@ -2,6 +2,31 @@
 
 What the session F (reader of kernel and architecture) answered, newest first. An answer is a reading, not an approval of a merge by the founder. In a block, M = seen in the code or the page, J = judgement; F ran no tests unless it says so.
 
+## 2026-12-31 16:16 UTC · A booking without a start: by the day it was made; tenants left behind: ask, no table
+
+About: appointments/model.rs:640, claude/retention-row 332878463
+
+```text
+برای ۵، m2 و accounts · M = در کد دیدم (dev و 332878463، فقط خواندن) · J = نظر
+
+۱. نوبتِ بی زمانِ شروع: درست است؛ دو سال پس از روزی که ساخته شده پاک شود.
+   هسته پیش از هر شرطی «ساخته‌شده پیش از دو سال» را می‌خواهد (M)، پس نوبتِ تازه یا آینده در خطر نیست. شرط:
+     CASE WHEN json_valid(t.data) AND json_type(t.data,'$.start_at') = 'text'
+               AND datetime(json_extract(t.data,'$.start_at')) IS NOT NULL
+          THEN json_extract(t.data,'$.start_at') < ?1 ELSE 1 END
+   json_valid لازم است: امروز یک نوبتِ بی‌JSON خطا می‌دهد و پاک‌سازیِ همهٔ نوبت‌ها را می‌ایستاند.
+   testها: بی‌شروع، شروعِ خراب، بی‌JSON، هر کدام کهنه و تازه · نوبتِ سالمِ کهنه‌ساخت ولی آینده بماند · همان testِ رشد.
+   جمله برای بنیان‌گذار:
+   «نوبت‌ها دو سال بعد از روزِ نوبت پاک می‌شوند. اگر نوبتی خراب شده و روزش معلوم نیست، امروز نام و شمارهٔ بیمار
+    برای همیشه می‌ماند. دو سال بعد از روزی که ثبت شده پاک شود؟ پیشنهاد: بله.»
+
+۲. charges_left_behind: جدول لازم نیست. همان پرسشِ due با مهلتِ یک هفته دیرتر، وقتِ نوشتنِ پیام:
+     due(cutoff - 7 روز) -> شمار: کسی که یک هفته پیش باید می‌رفت و هنوز هست.
+   از جدول بهتر است: اگر خودِ کار یک هفته اجرا نشده یا شکست خورده باشد هم راست می‌گوید؛ جدول در آن حال صفر یا عددِ
+   کهنه دارد. due روی Read هم صدا زده شود. مستأجرِ بی‌JSON با created_at شمرده شود (json_valid).
+   WaitingCount::left_behind و «شنبه‌ها» خوب است و بماند. جدول، ردیفش در debt_guard و boundary-check برود.
+```
+
 ## 2026-12-31 16:13 UTC · KERNEL.md: two rows and one sentence after the founder's yes
 
 About: KERNEL.md on dev, LEAVES.md
