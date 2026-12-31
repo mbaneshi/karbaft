@@ -17,8 +17,8 @@ use serde::Deserialize;
 use serde::de::{IntoDeserializer, value::StrDeserializer};
 use sqlx::SqlitePool;
 use std::collections::HashMap;
-use std::sync::Mutex;
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::Mutex;
 
 /// Longest stored path, in characters.
 pub const MAX_PATH: usize = 200;
@@ -200,7 +200,7 @@ async fn write(pool: &SqlitePool, batch: &HashMap<Key, u64>) -> anyhow::Result<(
 /// `/orders/`, `/checkout/` or `/cart/` is kept, under a language prefix
 /// too: an order's token is a secret and a cart's item list is not a page.
 pub fn normalize_path(raw: &str) -> String {
-    let p = raw.split(['?', '#']).next().unwrap_or("");
+    let p = &*crate::addresses::counted_as(raw);
     if p.starts_with("/b/cancel/") {
         return "/b/cancel".to_owned();
     }
@@ -242,7 +242,7 @@ fn masked(path: &str) -> Option<String> {
 }
 
 /// Whether a path segment is a language's code (`en`).
-fn is_language(code: &str) -> bool {
+pub(crate) fn is_language(code: &str) -> bool {
     let code: StrDeserializer<'_, serde::de::value::Error> = code.into_deserializer();
     Lang::deserialize(code).is_ok()
 }

@@ -407,11 +407,24 @@ async fn an_address_of_the_api_asks_for_the_same_origin() {
 struct Seen;
 
 static SEEN: PublicPage = PublicPage {
-    path: "/seen",
+    path: "/seen/{key}",
     load: |_, _| Box::pin(async { Ok(json!({})) }),
     template: "seen/page.html",
-    intake: None,
+    intake: Some("seen_ask"),
 };
+
+#[derive(serde::Serialize, serde::Deserialize, schemars::JsonSchema)]
+struct Ask {
+    name: String,
+}
+
+impl karb_core::sdk::Entity for Ask {
+    const TYPE: &'static str = "seen_ask";
+    const LABEL: &'static str = "x";
+    const LABEL_PLURAL: &'static str = "x";
+    const TITLE_FIELD: &'static str = "name";
+    const INTAKE_FIELDS: &'static [&'static str] = &["name"];
+}
 
 #[async_trait]
 impl Address for Seen {
@@ -441,6 +454,7 @@ impl Module for Seen {
         "id = \"seen\"\nversion = \"0.1.0\"\nlabel = \"x\"\nkernel = \">=0.1\"\n"
     }
     fn register(&self, m: &mut ModuleBuilder) {
+        m.entity::<Ask>();
         m.address(Seen);
         m.templates(&[(
             "seen/page.html",
@@ -471,7 +485,7 @@ async fn a_page_is_told_who_asks() {
         ("Mozilla/5.0 (Android 14) Firefox/130.0", "person"),
         ("TelegramBot (like TwitterBot)", "robot"),
     ] {
-        let req = Request::get("/seen")
+        let req = Request::get("/seen/k3y")
             .header(header::USER_AGENT, agent)
             .body(Body::empty())
             .unwrap();
@@ -481,10 +495,81 @@ async fn a_page_is_told_who_asks() {
         let want = format!("asked-by-{by}");
         assert!(body.contains(&want), "{agent}: {body}");
     }
+    // A refused send draws the page again: it too is told who asks.
+    let req = Request::post("/seen/k3y")
+        .header(header::USER_AGENT, "TelegramBot (like TwitterBot)")
+        .header(header::CONTENT_TYPE, "application/x-www-form-urlencoded")
+        .body(Body::from(""))
+        .unwrap();
+    let (status, _, body) = send(&t, req).await;
+    assert!(body.contains("asked-by-robot"), "{status}: {body}");
     assert_eq!(ASKED_BY_HEAD.load(Ordering::SeqCst), 0);
-    let (status, _, _) = call(&t, Method::HEAD, "/seen", "").await;
+    let (status, _, _) = call(&t, Method::HEAD, "/seen/k3y", "").await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(ASKED_BY_HEAD.load(Ordering::SeqCst), 1);
+}
+
+/// A key in a private address is kept by no table: not by the server's count,
+/// not by what the browser reports, not by a click on a link to it.
+#[tokio::test]
+async fn a_private_address_is_counted_by_its_pattern() {
+    const KEY: &str = "k3y9f1c07a5e2b84d6a1";
+    let dir = tempfile::tempdir().unwrap();
+    let mut all = modules();
+    all.push(Box::new(Seen));
+    let (app, state) = build_app_with(Config::minimal(dir.path()), all, Default::default())
+        .await
+        .unwrap();
+    let t = T {
+        app,
+        state,
+        _dir: dir,
+    };
+    let browser = "Mozilla/5.0 (Android 14) Firefox/130.0";
+    let req = Request::get(format!("/seen/{KEY}"))
+        .header(header::USER_AGENT, browser)
+        .body(Body::empty())
+        .unwrap();
+    assert_eq!(send(&t, req).await.0, StatusCode::OK);
+    for (page, link) in [
+        (format!("/seen/{KEY}"), "/".to_owned()),
+        ("/".to_owned(), format!("/seen/{KEY}")),
+    ] {
+        let beacon = json!({"p": page, "s": 3, "f": 1, "w": 400, "c": [["l", link]]});
+        let req = Request::post("/a/e")
+            .header(header::USER_AGENT, browser)
+            .header(header::HOST, "here.example")
+            .header(header::ORIGIN, "http://here.example")
+            .body(Body::from(beacon.to_string()))
+            .unwrap();
+        assert_eq!(send(&t, req).await.0, StatusCode::NO_CONTENT);
+    }
+    let (pool, now) = (&t.state.pool, t.state.clock.now());
+    t.state.analytics.flush(pool).await.unwrap();
+    t.state.bazdid.flush(pool, now).await.unwrap();
+    let sql = "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'";
+    let tables: Vec<String> = sqlx::query_scalar(sql).fetch_all(pool).await.unwrap();
+    let mut counted = 0;
+    for table in tables {
+        let columns = format!("SELECT name FROM pragma_table_info('{table}')");
+        let columns: Vec<String> = sqlx::query_scalar(sqlx::AssertSqlSafe(columns))
+            .fetch_all(pool)
+            .await
+            .unwrap();
+        for column in columns {
+            let cells = format!("SELECT CAST(\"{column}\" AS BLOB) FROM \"{table}\"");
+            let cells: Vec<Option<Vec<u8>>> = sqlx::query_scalar(sqlx::AssertSqlSafe(cells))
+                .fetch_all(pool)
+                .await
+                .unwrap();
+            for cell in cells.into_iter().flatten() {
+                let cell = String::from_utf8_lossy(&cell);
+                assert!(!cell.contains(KEY), "{table}.{column}: {cell}");
+                counted += usize::from(cell.contains("/seen/{key}"));
+            }
+        }
+    }
+    assert!(counted > 0, "the private address was counted nowhere");
 }
 
 /// A module whose address is a route the server already has.
