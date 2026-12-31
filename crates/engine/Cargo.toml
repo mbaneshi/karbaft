@@ -25,6 +25,7 @@ tracing = "0.1.44"
 sqlx = { version = "0.9.1", default-features = false, features = ["runtime-tokio", "sqlite"] }
 
 [dev-dependencies]
+karb-pages = { path = "../pages" }
 karb-module-blocks = { path = "../modules/blocks" }
 karb-theme = { path = "../theme" }
 tempfile = "3.27.0"

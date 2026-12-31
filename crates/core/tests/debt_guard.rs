@@ -556,7 +556,11 @@ fn reads_of_another_module() -> Vec<String> {
     for dir in held_dirs() {
         // A library has no id and no table: every module's is another's.
         let has_id = dir.join("module.toml").is_file();
-        let own = has_id.then(|| module_id(&dir)).unwrap_or_default();
+        let own = if has_id {
+            module_id(&dir)
+        } else {
+            String::new()
+        };
         for file in src_files(&dir) {
             for line in lex(&read(&file), true).lines() {
                 if let Some(other) = other_modules_table(line, &own, &ids) {
