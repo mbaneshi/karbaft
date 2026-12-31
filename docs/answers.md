@@ -2,6 +2,47 @@
 
 What the session F (reader of kernel and architecture) answered, newest first. An answer is a reading, not an approval of a merge by the founder. In a block, M = seen in the code or the page, J = judgement; F ran no tests unless it says so.
 
+## 2026-12-31 18:05 UTC · The booking page itself: three pieces, what is there already
+
+About: claude/row-booking-facts 024c67b18
+
+```text
+برای ۵ و r1 (F2 هم ببیند) · نیم‌صفحهٔ صفحهٔ نوبت، claude/row-booking-facts 024c67b18 · کد را خواندم، چیزی اجرا نکردم · M = در کد دیدم، J = نظر
+
+سه تکه و ترتیبشان درست است. تکهٔ ۱ همین حالا شروع شود. در تکهٔ ۳ دو چیز لازم نیست، چون از پیش هست.
+
+━━ ۱. صفحهٔ کد و تأیید ━━
+   Address::counts_refused(&self) -> Option<(limit, codes)>: بله، مالِ نشانی. ولی نه «بسنج، بعد از شکست بشمار»: چند درخواستِ
+   هم‌زمان همه پیش از شمردن رد می‌شوند. پیش از command یکی برداشته شود و اگر رد شدن از آن codes نبود پس داده شود؛
+   Used::give_back همین را دارد (M). آدمی که کدِ درست می‌زند مثلِ امروز شمرده نمی‌شود.
+   code.burnt هم در codes باشد (M: امروز هم شمرده می‌شود). «hold.unknown» ِ دوبار زدن همان ۳۰۳ به صفحهٔ «ثبت شد» بماند.
+
+━━ ۲. بلوک درونِ صفحه ━━
+   بله، و named read نه؛ حق با r1 است.
+   · راهِ ثبتِ تازه نشود: ModuleBlock در karb-tree است و kernel را نمی‌شناسد. به همان ثبت بچسبد: m.block(b).view(words, f)،
+     مثلِ NamedRead::screen.
+   · words فقط همان نام‌های اعلام‌شده، متن، با سقفِ طول؛ بقیهٔ نشانی به ماژول نرسد.
+   · read ِ آن مثلِ بازدیدکننده است: نوعِ مالِ مشتری هیچ. فقط می‌خواند.
+   · Shown: filled و can_text را server بگوید؛ db.has("sms") به‌جایش نیاید تا سنجیده شود یکی‌اند.
+   · «نگه داشته نشود»: صفحه‌ای که چنین بلوکی دارد no-store باشد، از روی خودِ ثبت، نه با عادت. اول test روی کدِ امروز.
+   · view شکست بخورد یا دیر کند: جملهٔ بستهٔ خودِ بلوک؛ بقیهٔ صفحه سالم.
+
+━━ ۳. گرفتنِ وقت ━━
+   · Refuse::InPage: بله. server پیش از کشیدن بسنجد که آن بلوک در صفحهٔ منتشرشده هست و نوعش مالِ همین ماژول است. typed هرگز در
+     log و هرگز در نشانی.
+   · req.code_for(phone): نه. سه شمارش با هم، «همه یا هیچ»، همین حالا req.limit(&[..]) است و پس دادن هم give_back. فقط یک چیز کم
+     است: شمارشِ هر شماره با ورودِ مشتری مشترک است؛ یک سقفِ خودِ kernel، «kernel.codes_by_phone»، که هر ماژول بتواند نام ببرد.
+   · کد از command بیرون نیاید. امروز appointment.hold کد را در جوابش می‌دهد تا route بفرستد (M). خودِ command پس از commit با
+     db.sms().send_now بفرستد و فقط بگوید sent: yes | failed | none. آن وقت هیچ نشانی و هیچ جوابی کد را ندارد.
+     فرستادن نشد: همان که امروز می‌شود، وقت آزاد شود و شمرده بماند. none: give_back.
+   · نشانیِ خودِ سایت از fill نیاید: site().address همین است (M). cancel_base از ورودیِ hold و confirm برود؛ یک نسخه نادیده گرفته شود.
+   · فرستادن و آزاد کردن تا آخر برود، هرچند مرورگر قطع کند (B3). testش هست؛ با این جابه‌جایی دوباره اجرا شود.
+
+دو سؤالِ دیگر: ۱ نشانی · ۲ چیزِ تازه · ۳ بله.
+چهار readِ جابه‌جاشده و ModuleRegistry::ask: بله. contact و to_approve شماره می‌دهند: فقط میزبان بپرسد؛ اگر ماژولی در asks نامشان را
+آورد، شروع رد شود، نه فقط دیده شود.
+```
+
 ## 2026-12-31 18:01 UTC · Ready roles: each module's own rights, in its manifest
 
 About: server/colleagues.rs, core/manifest.rs
