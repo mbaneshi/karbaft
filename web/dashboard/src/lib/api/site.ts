@@ -21,6 +21,8 @@ export interface SiteInfo {
 	currency?: string;
 	/** The site's IANA time zone (`Asia/Tehran`): which day it is there. */
 	timezone?: string;
+	/** The site's country (ISO 3166-1, `IR`), from its config. */
+	country?: string;
 }
 export const siteInfo = () => keepUntilWrite('site/info', () => request<SiteInfo>('GET', '/v1/site/info'));
 

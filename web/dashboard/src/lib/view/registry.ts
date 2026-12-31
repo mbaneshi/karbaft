@@ -14,6 +14,7 @@ import StatusList from './StatusList.svelte';
 import FollowStatus from './FollowStatus.svelte';
 import ViewFootnote from './ViewFootnote.svelte';
 import ViewGrid from './ViewGrid.svelte';
+import ViewMap from './ViewMap.svelte';
 import ViewRange from './ViewRange.svelte';
 import ViewSection from './ViewSection.svelte';
 import WalletFigures from './WalletFigures.svelte';
@@ -49,6 +50,7 @@ export const VIEWS: Record<string, ViewRenderer> = {
 	// The frame of an area's pages: the row of links over them, their date range, the note under them.
 	'view-tabs': { component: ViewTabs, takes: 'none', adapt: plain },
 	'view-range': { component: ViewRange, takes: 'none', adapt: plain },
+	'view-map': { component: ViewMap, takes: 'item', adapt: report },
 	'follow-status': { component: FollowStatus, takes: 'item', container: true, adapt: plain },
 	'view-footnote': { component: ViewFootnote, takes: 'none', adapt: plain }
 };

@@ -4,12 +4,13 @@
  * filled in from the range and the answer; a document takes those it declares.
  * A page over these reads has no code of its own.
  */
-import { clicks, devices, live, pages, paths, type ClickRow, type Count, type Devices, type Live, type PageRow, type Paths, type Report as Rows } from '$lib/api/bazdid';
+import { clicks, devices, live, pages, paths, places, type ClickRow, type Count, type Devices, type Live, type PageRow, type Paths, type PlaceRow, type Report as Rows } from '$lib/api/bazdid';
 import type { RankingData } from '$lib/components/patterns/ReportPanel.data';
+import { provinceName } from '$lib/components/data/choropleth';
 import { faDigits } from '$lib/components/digits';
 import { jalali } from '$lib/jalali';
 import { BAZDID } from '$lib/messages/bazdid';
-import { browserLabel, deviceLabel, moreNote, osLabel, pathLabel, screenLabel } from './labels';
+import { browserLabel, countryName, deviceLabel, moreNote, osLabel, pathLabel, placeLabel, screenLabel } from './labels';
 import { query, rangeText, type BazdidRange } from './range';
 
 export interface Report<T = any> {
@@ -127,6 +128,38 @@ export const REPORTS: Record<string, Report> = {
 			}
 		}),
 		args: (_, r) => ({ flowsCaption: rangeText(r), flowsEmpty: noPaths() })
+	}),
+	'bazdid.places': report<Rows<PlaceRow>>({
+		read: (r) => places(query(r, { limit: 200 })),
+		parts: (d) => {
+			// A row without a city is its province's or country's total: the cities are in it already.
+			const totals = d?.rows.filter((p) => p.city === null);
+			return {
+				countries: totals?.map((p) => ({ key: p.country, value: p.views })),
+				provinces: totals?.filter((p) => p.province).map((p) => ({ key: p.province, value: p.views })),
+				rows: d && {
+					shape: 'ranking',
+					chart: 'none',
+					keyLabel: BAZDID.place,
+					dimensions: [
+						{ key: 'province', label: BAZDID.province },
+						{ key: 'country', label: BAZDID.country }
+					],
+					measures: [
+						{ key: 'views', label: BAZDID.views },
+						{ key: 'visitors', label: BAZDID.visitors }
+					],
+					rows: d.rows.map((p) => ({
+						key: `${p.country}|${p.province}|${p.city ?? ''}`,
+						label: placeLabel(p),
+						values: { views: p.views, visitors: p.visitors },
+						text: { province: p.province ? provinceName(p.province) : '', country: countryName(p.country) }
+					}))
+				}
+			};
+		},
+		// The map leaves out the same rows as the list, so it says so too.
+		args: (d, r) => ({ mapNote: moreNote(d?.more), placesCaption: rangeText(r), placesNote: moreNote(d?.more) })
 	}),
 	'bazdid.clicks': report<Rows<ClickRow>>({
 		read: (r) => clicks(query(r, { limit: 200 })),

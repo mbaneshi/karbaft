@@ -59,6 +59,10 @@ pub struct SiteInfo {
     /// every signed-in person whatever they may read.
     #[serde(default)]
     pub timezone: String,
+    /// The site's country from its config (ISO 3166-1, `IR`): never guessed
+    /// from its zone or its language. A map of the site's own country needs it.
+    #[serde(default)]
+    pub country: String,
 }
 
 /// `GET /v1/version`.
@@ -88,6 +92,7 @@ async fn info(State(state): State<AppState>, CurrentUser(user): CurrentUser) -> 
     Json(SiteInfo {
         currency: currency.code().to_owned(),
         timezone: state.config.timezone.clone(),
+        country: <&'static str>::from(state.config.country).to_owned(),
         site_name: state.live.site().name.clone(),
         language: state
             .settings

@@ -7,6 +7,9 @@ vi.mock('$app/navigation', () => ({ goto: vi.fn() }));
 vi.mock('$app/paths', () => ({ base: '' }));
 vi.mock('$lib/api/bazdid', async (original) => ({ ...(await original<typeof import('$lib/api/bazdid')>()), places: vi.fn() }));
 
+vi.mock('$lib/api/site', () => ({ siteInfo: vi.fn() }));
+
+import { siteInfo } from '$lib/api/site';
 import * as api from '$lib/api/bazdid';
 import { BAZDID } from '$lib/messages/bazdid';
 import { settle } from '$lib/testing/drawing';
@@ -25,8 +28,11 @@ const GERMANY: api.PlaceRow = { province: '', city: null, country: 'DE', views: 
 const answer = (rows: api.PlaceRow[], more = 0) => ({ range, rows, more });
 const NOTES = [BAZDID.placeNote, BAZDID.botNote, BAZDID.attribution];
 
+const site = (country?: string) => vi.mocked(siteInfo).mockResolvedValue({ site_name: 's', operator_name: 'o', bale_bot: false, country });
+
 beforeEach(() => {
 	vi.resetAllMocks();
+	site('IR');
 	nav.url = new URL('http://x/bazdid/places?from=2026-12-02&to=2026-12-08');
 	vi.mocked(api.places).mockResolvedValue(answer([TEHRAN, GERMANY]));
 });
@@ -88,6 +94,41 @@ describe('visit places, as it is today', () => {
 	it('says how many rows were left out', async () => {
 		vi.mocked(api.places).mockResolvedValue(answer([TEHRAN], 12));
 		render(Page);
-		expect(await screen.findByText(BAZDID.more('۱۲'))).toBeInTheDocument();
+		expect((await screen.findAllByText(BAZDID.more('۱۲'))).length).toBeGreaterThan(0);
+	});
+});
+
+/** What is new with the document: the country is the site's own. */
+describe('visit places, by the site it is on', () => {
+	const drawn = async (container: HTMLElement) => {
+		await waitFor(() => expect(container.querySelector('path[data-code="DE"]')).not.toBeNull());
+		expect(screen.getByRole('grid', { name: BAZDID.placeList })).toBeInTheDocument();
+	};
+
+	it('a site in a country without a map here: the world alone, no tab, the list under it', async () => {
+		site('PT');
+		vi.mocked(api.places).mockResolvedValue(answer([TEHRAN, GERMANY, { province: 'PT-11', city: null, country: 'PT', views: 40, visitors: 9 }]));
+		const { container } = render(Page);
+		await drawn(container);
+		expect(screen.queryByRole('tab')).toBeNull();
+		expect(container.querySelector('path[data-code="PT"]')).toHaveAttribute('data-step', '1');
+	});
+
+	it('a server that does not say its country, or cannot be asked: the world alone, no guess', async () => {
+		site(undefined);
+		const first = render(Page);
+		await drawn(first.container);
+		expect(screen.queryByRole('tab')).toBeNull();
+		first.unmount();
+		vi.mocked(siteInfo).mockRejectedValue(new Error('down'));
+		const second = render(Page);
+		await drawn(second.container);
+		expect(screen.queryByRole('tab')).toBeNull();
+	});
+
+	it('the map says it too when rows were left out', async () => {
+		vi.mocked(api.places).mockResolvedValue(answer([TEHRAN], 12));
+		render(Page);
+		await waitFor(() => expect(screen.getAllByText(BAZDID.more('۱۲'))).toHaveLength(2));
 	});
 });

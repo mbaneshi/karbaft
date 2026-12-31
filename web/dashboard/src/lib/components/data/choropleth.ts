@@ -1,4 +1,4 @@
-import { PROVINCES } from './iranProvinces';
+import { PROVINCE_NAMES } from './iranProvinceNames';
 import type { Rank } from './types';
 
 /** Bin a value into one of five sequential steps against the largest value; -1 for no data. */
@@ -9,7 +9,7 @@ export function bin(value: number | undefined, max: number): number {
 
 /** Province name for an ISO 3166-2 code; the code itself when unknown. */
 export function provinceName(code: string): string {
-	return PROVINCES.find((p) => p.code === code)?.name ?? code;
+	return PROVINCE_NAMES[code] ?? code;
 }
 
 /** Sum a ranking by province (Bazdid's places can repeat a province per city). */

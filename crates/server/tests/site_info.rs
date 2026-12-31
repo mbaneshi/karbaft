@@ -92,6 +92,7 @@ async fn site_info_defaults_to_a_neutral_operator() {
     assert_eq!(info["operator_name"], DEFAULT_OPERATOR_NAME);
     assert_eq!(info["language"], "fa", "a new site is written in Persian");
     assert_eq!(info["timezone"], "Asia/Tehran");
+    assert_eq!(info["country"], "IR");
     assert_eq!(
         info["bale_bot"], false,
         "no [bale] in the config: no own bot"

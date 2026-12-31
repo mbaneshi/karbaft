@@ -46,9 +46,12 @@
 	{@render children()}
 </div>
 
-<ViewFootnote {...note} />
+<div class="note"><ViewFootnote {...note} /></div>
 
 <style>
+	.note {
+		margin-block: calc(var(--space-gap-stack) * 2) var(--font-size-sm);
+	}
 	.body {
 		display: flex;
 		flex-direction: column;
