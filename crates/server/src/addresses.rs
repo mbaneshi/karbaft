@@ -3,6 +3,7 @@
 
 use crate::api::auth::CurrentUser;
 use crate::app::AppState;
+use crate::forms::{ClientKey, too_many};
 use crate::problem::Problem;
 use crate::public::{base_ctx, not_found, server_error};
 use axum::{
@@ -203,6 +204,8 @@ async fn serve(state: AppState, module: &str, at: &Declared, request: Request) -
     // Asked only for an address that writes: it alone would note something.
     let writes = !at.writes_on_get().is_empty() || at.method != karb_core::address::Method::Get;
     request.forms_closed = writes && crate::sample_site::forms_closed(&state).await;
+    let Ok(ClientKey(client)) = ClientKey::from_request_parts(parts, &state).await;
+    request.called_from(&client);
     let what = at.path;
     match at.answer(request).await {
         Ok(Answer::Page {
@@ -249,8 +252,12 @@ async fn serve(state: AppState, module: &str, at: &Declared, request: Request) -
             }
         },
         Err(Refuse::Full(wait)) => {
-            let seconds = wait.as_secs() + u64::from(wait.subsec_nanos() > 0);
-            let after = [(header::RETRY_AFTER, seconds.max(1).to_string())];
+            let secs = wait.as_secs() + u64::from(wait.subsec_nanos() > 0);
+            let secs = secs.max(1);
+            if !is_api(what) {
+                return too_many(&state, secs).await;
+            }
+            let after = [(header::RETRY_AFTER, HeaderValue::from(secs))];
             (after, Problem::rate_limited()).into_response()
         }
         Err(Refuse::NotFound) if is_api(what) => nothing_here(),

@@ -1,5 +1,6 @@
 use crate::command::{CommandError, Commands};
 use crate::ctx::Ctx;
+use crate::limits::{Limits, Refused, Used, opaque};
 use crate::module_db::{Hand, Read};
 use crate::public_page::PublicPage;
 use async_trait::async_trait;
@@ -62,6 +63,7 @@ pub struct Declared {
     address: Arc<dyn Address>,
     /// Its module's record types, for [`Request::read`].
     pub(crate) own: Hand,
+    limits: Arc<Limits>,
 }
 
 impl Declared {
@@ -77,7 +79,18 @@ impl Declared {
             writes_on_get: address.writes_on_get(),
             address,
             own: Hand::default(),
+            limits: Arc::default(),
         }
+    }
+
+    /// The limits its module declared.
+    pub(crate) fn limited_by(mut self, limits: Arc<Limits>) -> Declared {
+        self.limits = limits;
+        self
+    }
+
+    pub fn limits(&self) -> &Arc<Limits> {
+        &self.limits
     }
 
     pub fn writes_on_get(&self) -> &'static [&'static str] {
@@ -111,6 +124,8 @@ impl Declared {
             body: Vec::new(),
             reads,
             own: self.own.clone(),
+            limits: self.limits.clone(),
+            caller: String::new(),
         }
     }
 }
@@ -137,6 +152,8 @@ pub struct Request {
     body: Vec<u8>,
     reads: SqlitePool,
     own: Hand,
+    limits: Arc<Limits>,
+    caller: String,
     /// This site's forms note nothing (a public sample). Not filled for a
     /// public page: its view writes nothing and its send is closed on its
     /// own path.
@@ -144,6 +161,28 @@ pub struct Request {
 }
 
 impl Request {
+    /// Who is calling, as a key that names no address. It changes at every start:
+    /// a module never stores it.
+    pub fn caller(&self) -> &str {
+        &self.caller
+    }
+
+    /// The server says where the call came from; only a hash of it is kept.
+    pub fn called_from(&mut self, address: &str) {
+        self.caller = opaque(address);
+    }
+
+    /// One use of each `(limit, key)`, all or none. Refused, it is
+    /// [`Refuse::Full`] with the longest of the waits.
+    pub fn limit(&self, asks: &[(&str, &str)]) -> Result<Used, Refuse> {
+        let taken = self.limits.take(asks, self.ctx.clock.now());
+        taken.map_err(|no| match no {
+            Refused::Full(wait) => Refuse::Full(wait),
+            Refused::Unknown(name) => Refuse::Failed(format!("no limit is declared as {name}")),
+            Refused::NoKey(name) => Refuse::Failed(format!("the limit {name} got an empty key")),
+        })
+    }
+
     pub fn param(&self, name: &str) -> &str {
         self.params.get(name).map_or("", String::as_str)
     }
