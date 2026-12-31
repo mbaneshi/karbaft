@@ -2,6 +2,20 @@
 
 What the session F2 (second reader of the kernel, beside F) answered, newest first. An answer is a reading, not an approval of a merge by the founder. M = seen in the code or the page, J = judgement. F2 runs no tests.
 
+## 2026-12-31 · Tx::forget (97ed6bab9, #1652): yes; it deletes nothing today that wasn't deleted before
+About: 7f9f5507a..97ed6bab9 (core entity/mod.rs, module_db.rs, tests/forget.rs; charges records.rs); read, not run
+
+```text
+برای ۵، contract-crate و F · M = در کد دیدم، J = نظر · چیزی اجرا نکردم
+
+97ed6bab9: بله.
+۱. فقط از پاک کردنِ یک آدم؟ بله (M): تنها صدازننده blank در charges است، برای charges.tenant.erase و برای پاک کردنِ مدت‌دارِ همان مستأجران.
+   آزمونِ فهرست فقط «‎.forget(ctx,» را در modules، server و core می‌جوید (M)؛ صدا زدن با نامِ دیگر، یا از programهای کنار، از آن می‌گذرد. یک خط، نه مانع: «tx.forget(» را در همهٔ crates بجوید.
+۲. امروز بیشتر از پیش حذف می‌کند؟ نه (M). مستأجر نسخه‌دار نیست، پس بخشِ «نسخه‌های پیشین» امروز به هیچ ردیفی نمی‌رسد؛ فقط صفحه و سندِ Studio نسخه‌دارند و هیچ‌کدام forget را صدا نمی‌زنند. کلیدِ ناشناس را
+   هم همان نوشتن تا امروز می‌برد. پس اجازهٔ تازه‌ای از بنیان‌گذار نمی‌خواهد.
+   روزی که یک رکوردِ نسخه‌دار به فهرست بیاید، بیشتر حذف می‌شود؛ آن روز پرسیده شود.
+```
+
 ## 2026-12-31 · Four in one: the sweep's one head (cfaad4c9c) yes, the member list refused in the read itself (84f834621) yes, five refusals with a sentence (b16aa0945, #1654) yes, daftar's step 2 not there yet
 About: 67f1e6426, f3b2e3d2f and the joined crates/files at cfaad4c9c; 15e60ee1d..84f834621 (core named_read.rs, server views.rs); b16aa0945 (core site/library.rs, appointments, fleet, redirects, seo, the dashboard's messages); read, not run
 
