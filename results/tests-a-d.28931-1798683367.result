@@ -1,0 +1,16 @@
+part=tests-a-d
+tree=6769a9d9e6c1eb77e71ca7204a29ac852963d2b3
+commit=419686c5ff5c7d50b18ac9afb7229438692b5d61
+dev=a26f48e6afdea025f851a992d1b45124769064a4
+checker=0741d20b1f144f22798d9a031ad5c15064899d80
+exit=0
+seconds=310
+build_seconds=115
+test_seconds=195
+log=3c62ace05ef2a7421dcc09823c7a13c517c3968f
+passed=1311
+failed=0
+ignored=6
+os=Linux
+machine=Linux x86_64 vm
+node=26.15.1
