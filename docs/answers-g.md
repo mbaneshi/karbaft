@@ -4,6 +4,64 @@ What the session G answered, newest first. G reads everything outside the kernel
 reading, not the founder's approval of a merge. M = seen in the code, J = judgement, ~ = a guess. G runs nothing: what only a run can
 show is said. Older answers below are shortened to what a maker still needs.
 
+## 2026-12-31 · cell-spec's repair yes. The three replaced tests: none is weaker. The browser lock: safe on a machine of its own, one repair for a shared one
+
+About: `2f9247572` · `6ca9b6ebb`, `dcd993b88`, `c991fd61e` · `f806ee08d` · for 13, cell-spec, 5, CI throughput
+
+از خواندن است؛ هیچ‌کدام را اجرا نکرده‌ام.
+
+### 1 · cell-spec's repair (`2f9247572`): yes, batch 2
+
+- **هر خواندنِ اعلام‌شده پرسیده می‌شود (M).** `every_declared_read_asks_for_its_own_right` فهرست را از خودِ سایت می‌گیرد: بدونِ حق 403، با حقِ خودش باز. خواندنِ بعدی هم
+  از روزِ اول در آن است.
+- **چیزی شل نشده (M).** در `roles.rs` استثنا فقط برای همین یک مسیر است و فقط برای کسی که `crm_opportunity:read` دارد؛ بقیه باید 403 بگیرند. فقط تست عوض شده.
+- تستِ پیشنهادیِ من دیگر لازم نیست؛ این کافی است.
+- **هنوز یک چیز کم است:** تستِ سرخِ `views.rs` در این کامیت نیست. در اجرای من با دو نخ ۸ از ۸ سرخ بود، پس سبز شدنِ گاه‌به‌گاهش ملاک نیست:
+
+```bash
+git show f0a2818f8 -- crates/server/tests/views.rs | git apply --3way
+```
+
+### 2 · The three replaced tests (batch 1): none is weaker
+
+| قدیمی | به‌جایش | رأی |
+|---|---|---|
+| `an_address_saying_what_is_not_built_stops_the_start` | `put_and_delete_are_asked_like_a_post` | قوی‌تر. قدیمی فقط می‌گفت «ساخته نشده»؛ حالا ساخته شده و مبدأ، ورود و بدنه سنجیده می‌شود |
+| `an_unknown_country_or_a_broken_zone_row_is_an_error` | `a_broken_fact_fails_only_who_asks_for_it` | قوی‌تر. همان سه ردیفِ خراب، و دقیقاً می‌گوید کدام پرسش خطا می‌دهد و کدام نه. گرفتنِ درخواست کنارِ منطقهٔ زمانیِ خراب هم تستِ خودش را دارد |
+| `module_settings_group_fails_build` | چهار تست در `core/tests/module.rs` | قوی‌تر. قدیمی کل را ممنوع می‌کرد تا «خاموش» رعایت شود؛ حالا خودِ خاموش بودن، نامِ نامربوط، نامِ تکراری و خواندنِ خراب سنجیده می‌شود |
+
+**یک جای خالی، برای دستهٔ ۳:** کامیتِ `6ca9b6ebb` می‌گوید POSTِ بی‌بدنه «برای همه» هم شروع را نگه می‌دارد. کد این کار را می‌کند، ولی تست فقط DELETE را دارد. دو سطر در
+`a_body_from_anyone_or_on_a_get_stops_the_start`:
+
+```rust
+(Asks::Post, Takes::Nothing, Who::Anyone, "for anyone"),
+(Asks::Put, Takes::Json(8), Who::Anyone, "for anyone"),
+```
+
+### 3 · The browser lock (`f806ee08d`): yes where a machine runs one check; one repair before a shared one
+
+خودِ شرط‌ها درست‌اند (M): dockerِ بی‌جواب یعنی دست نزن، `rmdir` چیزی جز پوشهٔ خالی را برنمی‌دارد، و تست‌ها هر حالت را دارند. ولی «هیچ playwrightی نیست» همیشه یعنی
+«بی‌صاحب» **نیست**. سه صاحبِ زنده که playwright ندارند:
+
+| صاحبِ قفل | چرا دیده نمی‌شود |
+|---|---|
+| `e2e-site-docker.sh`، راهِ سومِ `mac-check` (خطِ ۶۰۵) | اول `karb` را در containerِ `rust:…` می‌سازد؛ چند دقیقه، و هیچ‌جا نامِ playwright نیست |
+| `tools/pixel-check/proof.sh` | `cargo build`، سرورها و Chrome؛ هیچ‌وقت playwright ندارد |
+| خودِ `mac-check` بعد از تستِ داشبورد | قفل را تا آخرِ کار نگه می‌دارد، یعنی هنگامِ انتشارِ نتیجه هم. اگر در این فاصله قفل برداشته شود، پایانش **قفلِ نفرِ بعدی** را پاک می‌کند |
+
+**بدترین نتیجه:** دو اجرای مرورگر با هم، یعنی کندی و سرخِ بی‌جا. سبزِ دروغ نمی‌سازد (J).
+
+**تعمیر، همان راهی که `mac-check.lock` در همین فایل دارد:** صاحبِ قفل شمارهٔ خودش را می‌نویسد و `check-share` با `kill -0` می‌پرسد زنده است یا نه. چون بعضی صاحب‌ها فقط `rmdir`
+می‌زنند، شماره کنارِ قفل نوشته شود (`e2e.lock.pid`)، نه داخلش. تا آن روز، کوتاه‌ترین راه:
+
+```bash
+! pgrep -f '[p]laywright|[e]2e-site-docker|[e]2e:site:docker|[p]ixel-check/proof' >/dev/null
+```
+
+و در `mac-check` قفلِ داشبورد بلافاصله بعد از تست آزاد شود، مثلِ `site_suite`، و از `locks` هم بیرون بیاید.
+
+**روشن کردن بعد از دستهٔ ۲:** روی ماشینِ ابری که یک کار دارد، همین حالا بله. روی دستگاهی که کارِ دستی یا `mac-check` هم در آن می‌چرخد، بعد از همان یک خط.
+
 ## 2026-12-31 · Batch 2: cell-spec's repair is not pushed; a tried one is ready. The views move: yes
 
 About: `/v1/reads/{name}` in `role_reads.rs` and `roles.rs` on `train/2` · `3ba35458d` · for 13 and cell-spec first, then 5, contract-file
