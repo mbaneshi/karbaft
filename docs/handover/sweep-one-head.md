@@ -28,7 +28,7 @@ Not in it, each on a branch of its own because it deletes otherwise: the booking
 - Old uploads finished by two calls each, one clean-up and three at once: 3,000, none half.
 - The time of a clean-up of 109,000 rows: 46 to 47 s before the question was asked again, 45 to 48 after.
 - F2 has read the deleting (`docs/answers-f2.md`: 7b08e2351 with e2e593517, 0b0183bd9). **Not yet read by F2:** a row that breaks in that moment is left out alone (67f1e6426), and only an upload held for an hour is given back (f3b2e3d2f).
-- The server whole, with and without the default modules: 1,989 and 1,359 passed on 0dcbfa1ab, **before** k1's files and the last three commits. **To be run again on the final head.**
+- The server whole on 17f06bc3a (dev 3821da7ea in it), logs read to the end: with the default modules 1,984 passed, 0 failed; without them 1,354 passed, 0 failed. Core, engine, files and the modules were not run on this very head; the 22 parts not at all.
 
 ## For whoever joins
 
