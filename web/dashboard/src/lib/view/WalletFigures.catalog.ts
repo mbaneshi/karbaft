@@ -20,7 +20,7 @@ export const entry: CatalogEntry = {
 	variants: ['figures'],
 	slots: [],
 	reads: ['--color-surface-raised', '--color-border-default', '--color-text-muted', '--radius-card', '--space-gap-stack', '--space-gap-inline', '--font-size-sm'],
-	data: { shape: 'scalar', fields: 'figures: Figure[]; note: string | null', source: 'GET /v1/wallet (WalletStatus), through the read wallet.status' },
+	data: { shape: 'scalar', fields: 'figures: Figure[]; note: string | null', source: 'the read kernel.wallet (WalletStatus), through the read wallet.status' },
 	phone: 'As many cards across as fit, each at least 11rem wide so an amount in rial stays on one line: one a row on a phone, three across on a wide screen; a card left alone on the last row takes the whole row.',
 	motion: { none: 'Static.', full: 'Static.' },
 	permissions: ['wallet:read'],

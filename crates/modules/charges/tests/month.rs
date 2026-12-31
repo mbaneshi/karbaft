@@ -618,3 +618,80 @@ async fn the_building_ledger_is_closed_on_a_site_that_is_not_rial() {
         );
     }
 }
+
+/// What a new lease leaves: its row and its events, the title the unit's
+/// label whatever was sent.
+#[tokio::test]
+async fn a_new_lease_carries_its_units_label() {
+    let st = site().await;
+    let data = json!({"unit": st.units[2], "tenant": st.tenants[0], "from": "2026-01-01",
+        "rent_rial": 1, "title": "typed"});
+    let id = st.s.create("charges_lease", data).await.unwrap();
+    let (pool, key) = (st.s.pool(), &id);
+    let row = |sql: &'static str| async move {
+        sqlx::query_scalar::<_, String>(sql)
+            .bind(key)
+            .fetch_all(pool)
+            .await
+            .unwrap()
+    };
+    let kept = row("SELECT data FROM charges_charges_lease WHERE id = ?").await;
+    let want = format!(
+        "{{\"deposit_rial\":0,\"from\":\"2026-01-01\",\"pay_day\":0,\"rent_rial\":1,\
+         \"tenant\":\"{}\",\"title\":\"۳\",\"unit\":\"{}\",\"until\":null}}",
+        st.tenants[0], st.units[2]
+    );
+    assert_eq!(kept, [want]);
+    let rest =
+        row("SELECT version || '|' || search_key FROM charges_charges_lease WHERE id = ?").await;
+    // The key folds digits.
+    assert_eq!(rest, ["1|3"]);
+    let log = row(
+        "SELECT event || '|' || coalesce(changed, '') || '|' || coalesce(after, '')
+         FROM event_log WHERE entity_id = ? ORDER BY seq",
+    )
+    .await;
+    let after = format!(
+        "{{\"deposit_rial\":0,\"from\":\"2026-01-01\",\"pay_day\":0,\"rent_rial\":1,\
+         \"tenant\":\"{}\",\"unit\":\"{}\",\"until\":null}}",
+        st.tenants[0], st.units[2]
+    );
+    let changed =
+        "[\"deposit_rial\",\"from\",\"pay_day\",\"rent_rial\",\"tenant\",\"title\",\"unit\"]";
+    assert_eq!(log, [format!("charges_lease.created|{changed}|{after}")]);
+}
+
+/// F's law for timed jobs: one bad row does not stop the others.
+#[tokio::test]
+async fn a_tenant_whose_record_is_refused_leaves_the_others_to_be_blanked() {
+    let st = site().await;
+    let mut ids = vec![];
+    for name in ["مستأجر پ", "مستأجر ت"] {
+        let data = json!({ "name": name });
+        ids.push(st.s.create("charges_tenant", data).await.unwrap());
+    }
+    ids.sort();
+    // The first in the round no longer passes its form.
+    let spoil = "UPDATE charges_charges_tenant SET data = json_set(data, '$.until', 5)
+                 WHERE id = ?";
+    sqlx::query(spoil)
+        .bind(&ids[0])
+        .execute(st.s.pool())
+        .await
+        .unwrap();
+    // The fixture's two have leases with no end, so they are never due.
+    let later = Utc::now() + chrono::Duration::days(2 * 366 + 1);
+    let run = || {
+        st.s.run_at(st.s.owner(), "charges.retention", json!({}), later)
+    };
+    let name = async |id: &str| {
+        let row = st.s.get("charges_tenant", id).await.unwrap();
+        row["data"]["name"].clone()
+    };
+    let before = name(&ids[0]).await;
+    assert_eq!(run().await.unwrap(), json!({"erased": 1, "left_out": 1}));
+    assert_eq!(name(&ids[0]).await, before);
+    assert_ne!(name(&ids[1]).await, "مستأجر ت");
+    // Only the bad one is left: the job says it failed.
+    assert!(run().await.is_err());
+}

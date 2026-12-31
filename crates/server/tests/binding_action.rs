@@ -275,6 +275,10 @@ async fn render_names_no_block_type_but_booking() {
         include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/src/public/blog.rs")),
         include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/src/public/draw.rs")),
         include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/src/public/frame.rs")),
+        include_str!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../public/src/draw.rs"
+        )),
     );
     assert!(
         !public.contains("\"posts\""),

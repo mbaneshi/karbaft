@@ -9,7 +9,6 @@
 //! `note` activity for it. No recipient, number or body ever goes into an
 //! activity summary, an error or a log line.
 
-use crate::guard::{Seal, sealed};
 use crate::prospect::{finding_refusal, finding_site, findings_said, newest_look};
 use crate::rows;
 use crate::said_no::business_said_no;
@@ -647,10 +646,9 @@ async fn set_draft(
     for (k, v) in fields.as_object().into_iter().flatten() {
         data[k] = v.clone();
     }
-    let seal = sealed(tx.conn(), Seal::Draft).await?;
     tx.update(ctx, OutreachDraft::TYPE, id, data, version)
         .await?;
-    seal.done(tx.conn()).await
+    Ok(())
 }
 
 // ------------------------------------------------------------------ draft
@@ -755,9 +753,7 @@ pub(crate) async fn create_draft(
     if !reason.is_empty() {
         data["reason"] = json!(reason);
     }
-    let seal = sealed(tx.conn(), Seal::Draft).await?;
     let (id, _) = tx.create(ctx, OutreachDraft::TYPE, data).await?;
-    seal.done(tx.conn()).await?;
     Ok(json!({ "id": id }))
 }
 
@@ -1165,10 +1161,8 @@ impl Command for EraseOutreach {
             None,
         )
         .await?;
-        let seal = sealed(tx.conn(), Seal::Draft).await?;
         tx.delete(ctx, OutreachDraft::TYPE, &input.id, version)
             .await?;
-        seal.done(tx.conn()).await?;
         tx.commit().await?;
         Ok(json!({ "erased": input.id }))
     }
@@ -1342,7 +1336,6 @@ impl Command for SetOutreachSettings {
                 data[k] = v;
             }
         }
-        let seal = sealed(tx.conn(), Seal::Settings).await?;
         match existing {
             Some(row) => {
                 let id = row["id"].as_str().unwrap_or_default();
@@ -1354,7 +1347,6 @@ impl Command for SetOutreachSettings {
                 tx.create(ctx, OutreachSettings::TYPE, data).await?;
             }
         }
-        seal.done(tx.conn()).await?;
         let stored = stored_settings(tx.conn()).await?;
         tx.commit().await?;
         Ok(serde_json::to_value(stored).map_err(other)?)

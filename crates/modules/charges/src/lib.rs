@@ -7,6 +7,7 @@
 
 mod book;
 mod ledger;
+mod owner;
 mod reads;
 mod records;
 mod remind;
@@ -55,6 +56,8 @@ impl Module for Charges {
         m.command_with(|db| views::Expenses { db });
         m.command_with(|db| views::LeasesEnding { db });
         m.job(records::retention_job());
+        m.waiting(|db| karb_core::sdk::Waits::counts(owner::LeftBehind { db }));
+        m.wording(owner::WORDS);
     }
 }
 

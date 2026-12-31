@@ -16,7 +16,7 @@ use axum::{
     routing::{get, post},
 };
 use karb_core::policy::Decision;
-use karb_module_fleet::{FleetStore, HostRow, SiteDay, SqliteFleetStore};
+use karb_module_fleet::{HostRow, SiteDay, SqliteFleetStore};
 use karb_provider_fleet_http::resolve;
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -241,5 +241,6 @@ async fn status(
         "hosts": hosts,
         "zone": zone,
         "provision_blockers": blockers,
+        "module_off": !state.modules.is_enabled(crate::pack::FLEET_MODULE),
     })))
 }

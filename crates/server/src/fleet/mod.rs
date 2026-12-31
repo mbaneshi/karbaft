@@ -26,5 +26,5 @@ pub use karb_fleet_net::{
     Answer, BODY_LIMIT, DemoProbe, PROBE_BODY_LIMIT, ProbeFailed, Transport, TransportError, domain,
 };
 pub use karb_provider_fleet_http::{HttpProbe, HttpTransport, load_signing_key};
-pub use poller::{MISMATCH, POLLER_TASK, STATUS_PATH, poll_once, spawn_poller};
+pub use poller::{MISMATCH, POLLER_TASK, ReportStore, STATUS_PATH, poll_once, spawn_poller};
 pub use settings::{ControlRoomSettings, OutboundHost, valid_zone};
