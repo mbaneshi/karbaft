@@ -1,0 +1,51 @@
+{
+  "shape": 1,
+  "screen": "shop-categories",
+  "arguments": {},
+  "root": {
+    "id": "",
+    "type": "view",
+    "props": {},
+    "children": [
+      {
+        "id": "head",
+        "type": "view-head",
+        "props": { "title": "text:SHOP.categories", "description": "text:why" },
+        "children": [
+          {
+            "id": "new",
+            "type": "view-action",
+            "props": { "label": "text:SHOP.newCategory", "href": "/shop/categories/new", "may": "shop_category:write", "icon": "plus" }
+          }
+        ]
+      },
+      {
+        "id": "rows",
+        "type": "data-table",
+        "props": {
+          "label": "text:SHOP.categories",
+          "pageSize": 25,
+          "tools": false,
+          "columns": ["name", "attributes", { "field": "published", "label": "text:SHOP.colStatus" }, "updated_at"],
+          "emptyTitle": "text:SHOP.categoriesEmptyTitle",
+          "emptyText": "text:SHOP.categoriesEmptyText",
+          "emptyIcon": "folder",
+          "offText": "text:SHOP.off"
+        },
+        "bind": { "from": "entities.list", "where": { "type": "shop_category" } },
+        "children": [
+          {
+            "id": "edit",
+            "type": "view-action",
+            "props": { "label": "text:edit", "href": "/shop/categories/{{item.id}}", "icon": "pencil" }
+          },
+          {
+            "id": "first",
+            "type": "view-action",
+            "props": { "label": "text:SHOP.firstCategory", "href": "/shop/categories/new", "may": "shop_category:write", "icon": "plus" }
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -1,13 +1,12 @@
 {
   "data-table": {
-    "reads": "daftar.browse",
     "offer": {
       "facts": {},
-      "read": null
-    }
+      "read": "daftar.browse"
+    },
+    "reads": "daftar.browse"
   },
   "report-panel": {
-    "reads": "bazdid.overview",
     "offer": {
       "facts": {
         "data": [
@@ -15,17 +14,14 @@
         ]
       },
       "read": "bazdid.overview"
-    }
+    },
+    "reads": "bazdid.overview"
   },
   "stat-card": {
-    "reads": "bazdid.overview",
     "offer": {
       "facts": {
-        "value": [
-          "visitors",
-          "views",
-          "avg_seconds",
-          "bounce_rate"
+        "ends": [
+          "ends"
         ],
         "previous": [
           "previous_visitors",
@@ -37,25 +33,29 @@
           "visitors_by_day",
           "views_by_day"
         ],
-        "ends": [
-          "ends"
+        "value": [
+          "visitors",
+          "views",
+          "avg_seconds",
+          "bounce_rate"
         ]
       },
       "read": "bazdid.overview"
-    }
+    },
+    "reads": "bazdid.overview"
   },
   "view-grid": {
-    "reads": null,
     "offer": {
       "facts": {},
       "read": null
-    }
+    },
+    "reads": null
   },
   "view-stack": {
-    "reads": null,
     "offer": {
       "facts": {},
       "read": null
-    }
+    },
+    "reads": null
   }
 }

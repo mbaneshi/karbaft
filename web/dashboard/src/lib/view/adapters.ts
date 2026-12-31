@@ -9,7 +9,7 @@ import { READ, type Item, type ReadState, type RecordsSource } from './reads';
 export type ReadAnswer =
 	| { state: 'none' }
 	| { state: 'pending' }
-	| { state: 'error'; message: string }
+	| { state: 'error'; message: string; off?: boolean }
 	| { state: 'item'; item: Item }
 	| { state: 'records'; source: RecordsSource }
 	| { state: 'items'; items: Item[] };
@@ -58,11 +58,22 @@ const never = () => new Promise<never>(() => {});
 
 export function dataTable(node: ViewNode, a: ReadAnswer): Props | null {
 	const p = node.props ?? {};
-	const own = { label: p.label, pageSize: p.pageSize, selectable: p.selectable, tools: p.tools };
+	const held = node.children?.filter((c) => c.type === 'view-action').map((c) => c.props);
+	const own = { label: p.label, pageSize: p.pageSize, selectable: p.selectable, tools: p.tools, emptyTitle: p.emptyTitle, emptyText: p.emptyText, emptyIcon: p.emptyIcon, actions: held?.length ? held : undefined };
 	if (a.state === 'pending') return defined({ ...own, columns: [], load: never });
 	if (a.state !== 'records') return null;
 	const s = a.source;
-	return defined({ ...own, columns: s.entity.columns, load: s.load, reveal: s.revealSlot });
+	// The document names the columns and their order; a named one is open, even one a list keeps closed.
+	const wanted = (Array.isArray(p.columns) ? p.columns : []) as (string | { field: string; label?: string })[];
+	const named: typeof s.entity.columns = [];
+	for (const w of wanted) {
+		const { field, label } = typeof w === 'string' ? { field: w, label: undefined } : w;
+		const c = s.entity.columns.find((c) => c.key === field);
+		if (c && !named.some((n) => n.key === field)) named.push(label ? { ...c, label } : c);
+	}
+	const columns = named.length ? [...named, ...s.entity.columns.filter((c) => !named.some((n) => n.key === c.key))] : s.entity.columns;
+	const visible = named.length ? named.map((c) => c.key) : undefined;
+	return defined({ ...own, columns, visible, load: s.load, reveal: s.revealSlot });
 }
 
 export function listDetail(node: ViewNode, a: ReadAnswer): Props | null {

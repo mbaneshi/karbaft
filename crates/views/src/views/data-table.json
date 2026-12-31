@@ -2,7 +2,7 @@
   "type": "data-table",
   "label": "جدول داده",
   "hint": "",
-  "description": "Rows of one table with sorting, typed filters, column choice, masked cells and keyset paging.",
+  "description": "Rows of one table or record type with sorting, typed filters, column choice, masked cells and keyset paging. To list records, bind entities.list with bind.where.type. `columns` names the fields, in order, each as a name or as {field, label} where label is a text: key of the screen's words; without it the heading is the field's own label, and each value is written by its field's schema: a choice by its label, money in the site's currency, a date in the site's calendar, a yes/no by the field's two words, a related record by its title, a list as its count. A phone, a long text, a list or a nested value starts closed unless named. It holds view-action buttons only: one whose href has {{item.id}} is drawn on each row, the first other one under the empty words. `emptyTitle`, `emptyText` and `emptyIcon` are what an empty list shows. Someone who may not write gets a view icon for the edit one. When the module is off the table shows offText and the write buttons go.",
   "group": "data",
   "schema": {
     "type": "object",
@@ -10,7 +10,12 @@
       "label",
       "pageSize",
       "selectable",
-      "tools"
+      "tools",
+      "columns",
+      "emptyTitle",
+      "emptyText",
+      "emptyIcon",
+      "offText"
     ],
     "required": [
       "label"
@@ -37,6 +42,70 @@
         "type": "boolean",
         "x-label": "ابزار پالایش و ستون",
         "default": true
+      },
+      "columns": {
+        "type": "array",
+        "x-label": "ستون‌ها، به همین ترتیب",
+        "x-description": "For entities.list: the record fields to show, in this order; updated_at is the last change. Each is a field of the record type, by name or as {field, label}; a label is a text: key, and without one the field's own label heads the column. Fields not named start hidden; the column menu, when tools is on, shows them.",
+        "items": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "object",
+              "required": [
+                "field",
+                "label"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "field": {
+                  "type": "string",
+                  "x-label": "نام خانه"
+                },
+                "label": {
+                  "type": "string",
+                  "pattern": "^text:[A-Za-z0-9_.]+$",
+                  "x-label": "عنوان ستون"
+                }
+              }
+            }
+          ]
+        }
+      },
+      "emptyTitle": {
+        "type": "string",
+        "x-label": "عنوان فهرست خالی",
+        "x-description": "Heading shown when there are no rows."
+      },
+      "emptyText": {
+        "type": "string",
+        "x-label": "متن فهرست خالی",
+        "x-description": "Sentence under that heading; left out for someone who may not write."
+      },
+      "emptyIcon": {
+        "type": "string",
+        "x-label": "نشانهٔ فهرست خالی",
+        "enum": [
+          "table",
+          "folder",
+          "map-pin",
+          "envelope"
+        ],
+        "default": "table",
+        "x-labels": [
+          "جدول",
+          "پوشه",
+          "نشانی",
+          "نامه"
+        ],
+        "x-description": "The sign over the empty words."
+      },
+      "offText": {
+        "type": "string",
+        "x-label": "متن وقتی این بخش خاموش است",
+        "x-description": "Shown in place of the table when the record type's module is switched off."
       }
     }
   },
@@ -60,8 +129,8 @@
       "description": ""
     }
   ],
-  "accepts": "nothing",
-  "reads": "daftar.browse",
+  "accepts": "actions",
+  "reads": "records",
   "fixtures": [
     {
       "id": "leads",

@@ -16,12 +16,14 @@
 	import type { ViewNode as Node } from '$lib/api/views';
 	import { NETWORK_ERROR } from '$lib/api';
 	import type { ReadAnswer } from './adapters';
-	import type { Item, ReadProvider } from './reads';
+	import { type Item, type ReadProvider } from './reads';
 	import { VIEWS, type ViewRenderer } from './registry';
+	import EmptyState from '$lib/components/EmptyState.svelte';
 	import ErrorPanel from '$lib/components/ErrorPanel.svelte';
 	import Skeleton from '$lib/components/Skeleton.svelte';
 	import { KIT } from '$lib/messages/kit';
 	import Self from './ViewNode.svelte';
+	import { useScreen } from './screenState.svelte';
 
 	/** One node of a view tree: its renderer, its read's answer, its children (UI primitives stage 6b-1). */
 	interface Props {
@@ -31,6 +33,7 @@
 	}
 
 	let { node, reads, item }: Props = $props();
+	const screen = useScreen();
 
 	const r: ViewRenderer | undefined = $derived(VIEWS[node.type]);
 
@@ -38,8 +41,12 @@
 		if (!r) warn(node.type);
 	});
 
+	/** Raised by «تلاش دوباره» to read again. */
+	let tries = $state(0);
+
 	/** The answer as the provider gives it: at once, or a promise (Y13). */
 	const asked = $derived.by((): ReadAnswer | Promise<ReadAnswer> => {
+		void tries;
 		if (!r) return { state: 'none' };
 		const b = node.bind;
 		if (!b) return item ? { state: 'item', item } : { state: 'none' };
@@ -57,7 +64,12 @@
 		late = { state: 'pending' };
 		a.then(
 			(v) => live && (late = v),
-			(e: unknown) => live && (late = { state: 'error', message: e instanceof Error && e.message ? e.message : NETWORK_ERROR })
+			(e: unknown) => {
+				if (!live) return;
+				const off = !!(e as { off?: boolean })?.off;
+				if (off) screen.off = true;
+				late = { state: 'error', message: e instanceof Error && e.message ? e.message : NETWORK_ERROR, off };
+			}
 		);
 		return () => {
 			live = false;
@@ -69,15 +81,18 @@
 	const kids = $derived(node.children ?? []);
 </script>
 
-{#if r && answer.state === 'error' && !shown}
-	<ErrorPanel message={answer.message} />
+{#if r && answer.state === 'error' && answer.off && !shown}
+	<EmptyState title={String(node.props?.offText ?? answer.message)} icon="power" />
+{:else if r && answer.state === 'error' && !shown}
+	<!-- Records only: a container's and an item's reads may be kept by their provider. -->
+	<ErrorPanel message={answer.message} onretry={r.takes === 'records' && !r.container ? () => void tries++ : undefined} />
 {:else if r && answer.state === 'pending' && !shown}
 	<div class="view-pending" aria-busy="true" role="status">
 		<span class="kit-visually-hidden">{KIT.loading}</span>
 		<Skeleton lines={3} />
 	</div>
 {:else if r && shown}
-	{@const C = r.component}
+	{@const C = shown.actions || shown.emptyTitle ? (r.acting ?? r.component) : r.component}
 	{#if r.container}
 		<C {...shown}>
 			{#if answer.state === 'items'}
