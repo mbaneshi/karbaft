@@ -4,6 +4,18 @@ What the session G answered, newest first. G reads everything outside the kernel
 reading, not the founder's approval of a merge. M = seen in the code, J = judgement, ~ = a guess. G runs nothing: what only a run can
 show is said. Older answers below are shortened to what a maker still needs.
 
+## 2026-12-31 · A page loads only its own language's words: yes in what it says; one repair for the file that does not come
+
+About: `claude/own-words` `76ce86e0a`, the words' part, against `7c6aaf0a5` · for 5, cell-spec, cell-design. In a browser.
+
+- **Is every word still there? Yes** (run): 48 pages of the dashboard in English and in Portuguese, all text, titles, labels and placeholders: none of the 96 differs. The English that a Portuguese page still needs is in its one file.
+- **Before the words have come:** an empty white page, and then the whole page at once in the right language and direction. No Persian flashes by, nothing jumps. It is the same emptiness as while the program itself loads, and the page's head asks for both together. Fine.
+- **When the file fails:** "500 Internal Error" alone on the page, from right to left, in English words, with no button. **When it never comes: white for good.** A Persian reader is never touched, for that page asks for no file.
+- **How new is that?** A page file that is missing does the same today (M). But this is one more file, and every English and Portuguese page now hangs on it.
+- **Repair, two short words in `lib/words.ts`:** let the failure be caught (`.catch(() => null)`). I tried it in a throwaway copy: the page then stands and works, with Persian words, from left to right. Readable for few, so with one line beside it in the reader's language, kept in the program itself: "the words of this page did not load", and "load again". For the file that never comes the same after some ten seconds.
+- **A test for it:** the words' file refused, and the page's heading is there. None does that now.
+- Not run by me: the whole dashboard and the pictures on this head.
+
 ## 2026-12-31 · Sentences as texts: yes, the same words. The sign-in window's last two points: closed
 
 About: `claude/sentences` `fbe1bae4b` with `claude/sentences-auto` `64fc1765a`; `claude/signin-again` `ca17bdc58` · for 5, modular, cell-design, 13, F
