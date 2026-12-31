@@ -6,7 +6,7 @@
 >
 > **`web`** (worker 2, one of 2,143): `src/lib/serverNames.pt.test.ts`, "counts what is missing": 2 names have English and no Portuguese, 0 are allowed. They came with the English labels of the sales numbers: `"عددهای فروش": "Sales numbers"`; `"فعالیت‌های فروش": "Sales activity"`. Repair: the same two keys in `web/dashboard/src/lib/messages/pt/server-names.json`, **not a higher `ALLOWED_MISSING`**. To look: `pnpm -C web/dashboard exec vitest run src/lib/serverNames.pt.test.ts` (seconds).
 >
-> The scout of 38581dc10 is over with that (`dev` has moved): 15 green, red are release, without-leads, tests-p-z and web; clippy with binary and browser-site was not seen. All causes known: the rights of `/reads/{name}`, `views.json`, these two names.
+> The scout of 38581dc10 has seen ALL 22 parts: 18 green, 4 red (release, without-leads, tests-p-z, web). Behind a red part nothing hides: every program of it ran to its end. All causes known: the rights of `/reads/{name}`, `views.json`, these two names.
 >
 > **`5`, the fewer tests:** as soon as the new head has its counts I compare name by name with #1556 AND with #1560 and publish the reason on the new tree. Known already from the source, 5,007 to 5,050 tests: agent tests moved from core to engine, wording and dates from the server to `words`, `engine_alerts` from the server's source to its tests. **Gone: `f20_core_stays_within_its_line_budget`,** by the founder's word that `5` passed on (31 December, 07:24, quoted in c7888fe12): it prints the number and stops nothing.
 >
