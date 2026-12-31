@@ -1376,7 +1376,7 @@ async fn pack_apply(
     // Hours are only ever added, so a second set would offer the times of
     // both: a site that has some keeps them as they are.
     if vars.open.is_some() {
-        let has = karb_server::booking_facts::has_any_hours(&state.pool).await?;
+        let has = karb_server::booking_facts::has_any_hours(&state.modules, &state.pool).await?;
         if has && pack::without_sample_hours(&mut pack) {
             println!("booking hours: the site already has some; they are left as they are");
         }
