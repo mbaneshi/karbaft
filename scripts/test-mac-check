@@ -208,10 +208,31 @@ check "a head that merging dev in would not change" 0 "MAC CHECK PASS tree $tree
 git -C "$REPO" push -q origin "$(git -C "$REPO" commit-tree "$(printf '100644 blob %s\tonly\n' "$(echo x | git -C "$REPO" hash-object -w --stdin)" | git -C "$REPO" mktree)" -p origin/dev -m more):refs/heads/dev" && git -C "$REPO" fetch -q origin dev
 check "a head that lacks a file of dev" fail "does not contain the dev tip"
 
+# Two that wait and see a dead owner at the same moment: one gets the lock, and keeps it.
+cat >"$t/two" <<'X'
+e2e=$1
+eval "$(sed -n '/^free_e2e() {$/,/^}$/p; /^take_e2e() {$/,/^}$/p; /^give_e2e() {$/,/^}$/p' "$2")"
+take_e2e >/dev/null
+for _ in 1 2 3; do [ "$(cat "$e2e/pid" 2>/dev/null)" = $$ ] || echo robbed; sleep 0.01; done
+give_e2e
+X
+for _ in $(seq 40); do
+	mkdir "$t/race" && echo 999999999 >"$t/race/pid"
+	for _ in 1 2 3; do { MAC_CHECK_E2E_WAIT=0.01 timeout 20 bash "$t/two" "$t/race" "$here/mac-check" || echo "waits for ever"; } & done
+	wait
+	[ ! -e "$t/race" ] || { echo left && rm -r "$t/race"; }
+done >"$t/robbed" 2>&1
+if [ -s "$t/robbed" ]; then echo "FAIL waiters take the lock of one that lives: $(sort "$t/robbed" | uniq -c | head -3)" && exit 1; fi
+echo "ok   of three that see a dead owner at once, none loses the lock it has taken"
+mkdir "$t/race" "$t/race.taking" && echo 999999999 >"$t/race/pid" && touch -d "3 minutes ago" "$t/race.taking"
+MAC_CHECK_E2E_WAIT=0.01 timeout 20 bash "$t/two" "$t/race" "$here/mac-check" && [ ! -e "$t/race" ] && [ ! -e "$t/race.taking" ] ||
+	{ echo "FAIL one killed while it took the lock over holds up the next" && exit 1; }
+echo "ok   one killed while it took the lock over holds up nobody"
+
 # One function for all: what check-holds.sh gives the queue is the one of this mac-check.
 own=$(eval "$(sed -n '/^holds() {$/,/^}$/p' "$here/mac-check")" && declare -f holds)
 given=$(bash -c '. "$1/check-holds.sh" && declare -f holds' sh "$here")
-if [ -n "$own" ] && [ "$own" = "$given" ] && [ "$(cat "$here"/check-queue "$here"/check-share "$here"/mac-check | grep -c '^holds() {$')" = 1 ]; then
+if [ -n "$own" ] && [ "$own" = "$given" ] && [ "$(cat "$here"/check-queue "$here"/check-share "$here"/mac-check "$here"/queue-status 2>/dev/null | grep -c '^holds() {$')" = 1 ]; then
 	echo "ok   check-holds.sh gives the function of mac-check, and there is no other"
 else
 	echo "FAIL check-holds.sh gives another function than mac-check has" && exit 1

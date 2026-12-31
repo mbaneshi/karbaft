@@ -205,15 +205,23 @@ below() {
 # owner's number stands in it, and one whose owner is gone is taken over: a run that was
 # killed in a browser suite left it behind, and the next waited for ever (31 December).
 e2e=$HOME/.local/share/karbaft-ops/e2e.lock
+# free_e2e <number>: takes the lock of that dead run away, one waiter at a time: of two that
+# saw it at once, the second would take the lock that the first has made since.
+free_e2e() {
+	[ -z "$(find "$e2e.taking" -maxdepth 0 -mmin +1 2>/dev/null)" ] || rmdir "$e2e.taking" 2>/dev/null
+	mkdir "$e2e.taking" 2>/dev/null || return 1
+	[ "$(cat "$e2e/pid" 2>/dev/null)" != "$1" ] || { rm -f "$e2e/pid" && rmdir "$e2e" 2>/dev/null; }
+	rmdir "$e2e.taking"
+}
 take_e2e() {
-	local p
+	local p told=
 	until mkdir "$e2e" 2>/dev/null; do
 		p=$(cat "$e2e/pid" 2>/dev/null) || p=
 		if [ -n "$p" ] && ! kill -0 "$p" 2>/dev/null; then
-			echo "taking over the browser lock of run $p, which is gone"
-			rm -f "$e2e/pid"
-			rmdir "$e2e" 2>/dev/null || true
+			if free_e2e "$p"; then echo "taking over the browser lock of run $p, which is gone"; else sleep "${MAC_CHECK_E2E_WAIT:-1}"; fi
 		else
+			[ -n "$told" ] || echo "waiting for the browser lock of ${p:-a run without a number}"
+			told=1
 			sleep "${MAC_CHECK_E2E_WAIT:-5}"
 		fi
 	done
