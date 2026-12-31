@@ -14,6 +14,11 @@ export interface InsideMap {
 	load(): Promise<{ default: Component<any> }>;
 }
 
+/** The world's own map. */
+export const world = (): Promise<{ default: Component<any> }> => import('$lib/components/data/WorldMap.svelte');
+
+export const reload = () => location.reload();
+
 export const INSIDE: Record<string, InsideMap> = {
 	IR: { label: BAZDID.mapIran, description: BAZDID.mapDesc, none: BAZDID.mapIranNone, load: () => import('$lib/components/data/IranMap.svelte') }
 };
