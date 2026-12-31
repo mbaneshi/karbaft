@@ -1885,6 +1885,7 @@ dependencies = [
  "karb-look",
  "karb-media",
  "karb-module-blocks",
+ "karb-pages",
  "karb-provider-disk",
  "karb-theme",
  "rand",
@@ -1951,6 +1952,7 @@ dependencies = [
  "chrono-tz",
  "karb-core",
  "karb-module-blocks",
+ "karb-pages",
  "karb-theme",
  "schemars",
  "serde",
@@ -2329,6 +2331,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "karb-pages"
+version = "0.1.0"
+dependencies = [
+ "karb-core",
+ "schemars",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "karb-provider-bale"
 version = "0.1.0"
 dependencies = [
@@ -2554,6 +2566,7 @@ dependencies = [
  "karb-module-studio",
  "karb-modules",
  "karb-packs",
+ "karb-pages",
  "karb-provider-bale",
  "karb-provider-disk",
  "karb-provider-fleet-http",
