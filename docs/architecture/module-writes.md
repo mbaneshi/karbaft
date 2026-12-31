@@ -22,3 +22,46 @@ table's shape; none of it is tried.
 Not modules, 28: the hub 13 (a program with its own database), the visit counter
 10 (counters added to in one statement), the server 3 (`heartbeat`,
 `proactive_case`: no module owns them), daftar 1, packs 1.
+
+## What would free the writes that are left
+
+Counted again with the guard's rule on a trial join of `claude/batch-9`,
+`claude/batch-10`, `claude/engine-store`, `claude/licenses-writes` and
+`claude/channels-command` (test files' conflicts taken from the later branch;
+the join is not kept): 127 lines, of which the engine's own 38 are not sorted
+here. That leaves 89. Sorted by reading the code; nothing is tried or built.
+
+The three abilities:
+
+- **fill**: a record's own program fields set before its one write
+  (`Entity::fill`, batch 10).
+- **goes with**: rows or records removed with another record.
+- **set a field**: a hook sets one field of another record, with no new version.
+
+| Group | Lines | Which |
+|---|---|---|
+| The kernel can already | 4 | crm `direct.rs` `queue` (`append`); crm `notice.rs` the price row and `nudge.rs` `crm_offer_seen`'s row (`add_row`/`set_row`); packs `pack_seed` |
+| **fill** | **3** | shop `save`, the claim's line (fill alone frees it: its fields are read from its order); shop `save`, the order's line (also needs the counter and the cart's reads); crm offer reply's rewrite of itself (also needs a hook to read `crm_offer`) |
+| **goes with** | **2** | shop claims leaving with their order; crm `crm_stage_change` leaving with its deal (a counted table) |
+| **set a field** | **3** | shop claim marks its order (a plain set); crm reply's `presses` (adds to a number); crm `said_no` `keep` (also a new version, and appends to notes) |
+| Follow, once the shop's claim hook is free | 2 | shop `shop_order_move` |
+| Something else: a person's words, or a number the database gives and the caller needs | 36 | crm 20 (`crm_offer` 11 and its `crm_offer_seen` 2, `crm_next_step` 4, `crm_payment` 2, `crm_notice` 1), charges 8, mcp 3, content 3, knowledge 2 |
+| Something else: add to a number and read it | 1 | shop `shop_order_counter` |
+| Something else: a hook drops the record it is creating | 1 | crm offer reply |
+| Start-up SQL, repairs for earlier versions | 8 | crm `guard.rs` 3, `history.rs` 2, `said_no.rs` 2, `offer.rs` 1; they stay while those versions are supported |
+| Stays for good | 29 | hub 13 (a program with its own database); visits 10 (its own counters, added in one statement; not a module); server 3 (`heartbeat`, `proactive_case`: no module owns them); daftar 1 (writes any table by its description); knowledge 2 (a full-text index and its trigger) |
+
+So fill would reach 3 (1 by itself), goes with 2, a field set 3 (1 by itself):
+8 of 89, and 2 more follow them. The largest group, 36, waits on none of the
+three: it is the rule that a side table holds no person's words, and numbers
+that are not given back. Whether the kernel gets one more ability, or none, is
+F's and the founder's to decide.
+
+Fleet: batch 10 already holds none of its 8 (what is left is in its tests).
+
+## Leftover: a refusal that answers 500
+
+The generic `channels_thread.*` and `channels_message.*` create, update, delete
+and erase are refused by the record's hook, and the caller gets
+`500 internal server error`, before the change of `claude/channels-command` and
+after it. A refusal should be a 4xx with a sentence.
