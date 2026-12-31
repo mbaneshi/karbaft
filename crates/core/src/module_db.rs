@@ -20,7 +20,7 @@ use crate::command::CommandError;
 use crate::ctx::Ctx;
 use crate::entity::{EntityDef, EntityStore, ListOrder, create_in, delete_in, update_in};
 use crate::eventlog::{self, NewEvent};
-use crate::records::Records;
+use crate::records::{Find, Records};
 use crate::side_table::SideTable;
 use anyhow::Context;
 use anyhow::anyhow;
@@ -33,6 +33,8 @@ struct Inner {
     store: EntityStore,
     module: String,
     entities: Vec<Arc<EntityDef>>,
+    /// The names of the side tables the module declared.
+    tables: Vec<&'static str>,
     caps: Capabilities,
 }
 
@@ -47,7 +49,7 @@ impl Db {
         pool: SqlitePool,
         store: EntityStore,
         module: String,
-        entities: Vec<Arc<EntityDef>>,
+        (entities, tables): (Vec<Arc<EntityDef>>, Vec<&'static str>),
         caps: Capabilities,
     ) -> Db {
         Db {
@@ -56,6 +58,7 @@ impl Db {
                 store,
                 module,
                 entities,
+                tables,
                 caps,
             }),
         }
@@ -91,6 +94,7 @@ impl Db {
     pub async fn read(&self) -> Result<Read, CommandError> {
         let mut read = Read::begin(&self.inner.pool).await?;
         read.own.clone_from(&self.inner.entities);
+        read.tables.clone_from(&self.inner.tables);
         Ok(read)
     }
 
@@ -145,6 +149,7 @@ async fn total_changes(conn: &mut SqliteConnection) -> Result<i64, CommandError>
 pub struct Read {
     tx: Transaction<'static, Sqlite>,
     pub(crate) own: Vec<Arc<EntityDef>>,
+    tables: Vec<&'static str>,
 }
 
 impl Read {
@@ -152,8 +157,8 @@ impl Read {
     /// server's read-only pool).
     pub async fn begin(pool: &SqlitePool) -> Result<Read, CommandError> {
         let tx = pool.begin().await.map_err(anyhow::Error::from)?;
-        let own = Vec::new();
-        Ok(Read { tx, own })
+        let (own, tables) = (Vec::new(), Vec::new());
+        Ok(Read { tx, own, tables })
     }
 
     /// The module's own records; none on a read begun from a pool.
@@ -163,7 +168,12 @@ impl Read {
 
     /// The row of one of the module's side tables under `key`.
     pub async fn row(&mut self, t: &SideTable, key: &str) -> Result<Option<Value>, CommandError> {
-        t.row(&mut self.tx, &self.own, key).await
+        t.row(&mut self.tx, &self.tables, key).await
+    }
+
+    /// The side rows `find` names.
+    pub async fn rows(&mut self, t: &SideTable, find: &Find) -> Result<Vec<Value>, CommandError> {
+        t.rows(&mut self.tx, &self.tables, find).await
     }
 
     /// For `sqlx::query(..).fetch_*(read.conn())`.
@@ -239,7 +249,17 @@ impl Tx {
 
     /// The row of one of the module's side tables under `key`.
     pub async fn row(&mut self, t: &SideTable, key: &str) -> Result<Option<Value>, CommandError> {
-        t.row(&mut self.tx, &self.db.inner.entities, key).await
+        t.row(&mut self.tx, &self.db.inner.tables, key).await
+    }
+
+    /// The side rows `find` names.
+    pub async fn rows(&mut self, t: &SideTable, find: &Find) -> Result<Vec<Value>, CommandError> {
+        t.rows(&mut self.tx, &self.db.inner.tables, find).await
+    }
+
+    /// Takes away every side row `find` names; how many. Not an event.
+    pub async fn drop_rows(&mut self, t: &SideTable, find: &Find) -> Result<u64, CommandError> {
+        t.drop_rows(&mut self.tx, &self.db.inner.tables, find).await
     }
 
     /// Adds a side row; `false` when one of this key is there. Not an event.
@@ -247,9 +267,9 @@ impl Tx {
         &mut self,
         t: &SideTable,
         key: &str,
-        values: &[(&str, &str)],
+        values: &[(&str, Value)],
     ) -> Result<bool, CommandError> {
-        t.add(&mut self.tx, &self.db.inner.entities, key, values)
+        t.add(&mut self.tx, &self.db.inner.tables, key, values)
             .await
     }
 
@@ -258,9 +278,9 @@ impl Tx {
         &mut self,
         t: &SideTable,
         key: &str,
-        values: &[(&str, &str)],
+        values: &[(&str, Value)],
     ) -> Result<bool, CommandError> {
-        t.set(&mut self.tx, &self.db.inner.entities, key, values)
+        t.set(&mut self.tx, &self.db.inner.tables, key, values)
             .await
     }
 
