@@ -2,17 +2,19 @@
 //! marks the business rejected so it is not filed again, and stops what is
 //! waiting; choosing any other step takes back that rejection, and only that.
 //!
-//! The choice is also kept in a side table only this module's commands write.
-//! The record's update hook holds the two equal, so a generic create or
-//! update cannot choose a step. The table also remembers which deal's choice
+//! The record's hook lets the step change only in the commands that choose,
+//! so a generic create or update cannot. The choice is also kept in a side
+//! table: the version before asks it, and it remembers which deal's choice
 //! rejected a business.
 
+use crate::first_contact::Sent as FirstContactSent;
+use crate::offer::Sent as OfferSent;
 use crate::outreach::{SQL_BUSINESS, SQL_OPPORTUNITY, fetch, withdraw_waiting};
 use crate::payments::person;
 use crate::{Business, NextStep, Opportunity, Verification};
 use karb_core::sdk::{
-    Autonomy, Column, Command, CommandError, Ctx, Db, Entity, RecordHook, SideTable,
-    SqliteConnection, Tx, Value, anyhow, async_trait, json, sqlx,
+    Autonomy, Command, CommandError, Ctx, Db, Entity, RecordHook, SqliteConnection, Tx, Value,
+    anyhow, async_trait, json, sqlx,
 };
 use schemars::JsonSchema;
 use serde::Deserialize;
@@ -27,27 +29,21 @@ pub const SETUP: &str = "
     );
 ";
 
-/// The choices, declared so that the deal's hook can read them and that they
-/// go with their deal. [`SETUP`] makes the table first. They are written by
-/// the statements of this file alone: a reason is a person's words, which no
-/// column of a side table may take, so none passes through here.
-pub(crate) fn chosen() -> SideTable {
-    SideTable::new("crm_next_step")
-        .key("opportunity_id", Column::Id)
-        .required("business_id", Column::Id)
-        .required("step", Column::Word(&[]))
-        .required("reason", Column::Word(&[]))
-        .required("rejected_business", Column::Flag)
-        .goes_with(Opportunity::TYPE)
-}
+/// The commands that choose a deal's next step, all through [`choose`].
+const CHOOSES: [&str; 3] = [SetNextStep::NAME, FirstContactSent::NAME, OfferSent::NAME];
 
-/// Refuses a record whose step or reason is not what a command last wrote.
-pub(crate) async fn hold(hook: &mut RecordHook<'_>, id: &str, data: &Value) -> anyhow::Result<()> {
-    let row = hook.row(&chosen(), id).await?.unwrap_or_default();
+/// Refuses a write that changes a deal's step or its reason, unless it belongs
+/// to a command that chooses. A new deal has none chosen.
+pub(crate) fn hold(hook: &RecordHook<'_>, data: &Value) -> anyhow::Result<()> {
+    if CHOOSES.contains(&hook.command()) {
+        return Ok(());
+    }
+    let before = hook.before().unwrap_or(&Value::Null);
+    let same = |field: &str, none: &str| {
+        data[field].as_str().unwrap_or(none) == before[field].as_str().unwrap_or(none)
+    };
     anyhow::ensure!(
-        data["next_step"].as_str().unwrap_or("none") == row["step"].as_str().unwrap_or("none")
-            && data["next_step_reason"].as_str().unwrap_or("")
-                == row["reason"].as_str().unwrap_or(""),
+        same("next_step", "none") && same("next_step_reason", ""),
         "the next step is chosen only through crm.next_step.set"
     );
     Ok(())
@@ -66,6 +62,14 @@ pub(crate) async fn release(
             .execute(conn)
             .await?;
     }
+    Ok(())
+}
+
+pub(crate) async fn forget(conn: &mut SqliteConnection, id: &str) -> anyhow::Result<()> {
+    sqlx::query("DELETE FROM crm_next_step WHERE opportunity_id = ?")
+        .bind(id)
+        .execute(conn)
+        .await?;
     Ok(())
 }
 

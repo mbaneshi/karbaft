@@ -557,7 +557,7 @@ impl Entity for Opportunity {
         id: &str,
         data: &Value,
     ) -> anyhow::Result<()> {
-        assess::hold(hook, id, data).await?;
+        assess::hold(hook, data)?;
         history::record(hook, ctx, id, data).await
     }
 
@@ -567,12 +567,13 @@ impl Entity for Opportunity {
         id: &str,
         data: &Value,
     ) -> anyhow::Result<()> {
-        assess::hold(hook, id, data).await?;
+        assess::hold(hook, data)?;
         history::record(hook, ctx, id, data).await
     }
 
     /// Still with a connection: a deal's offers are no records yet.
     async fn on_deleted(tx: &mut SqliteConnection, _ctx: &Ctx, id: &str) -> anyhow::Result<()> {
+        assess::forget(tx, id).await?;
         offer::forget_deal(tx, id).await?;
         history::forget(tx, id).await
     }
@@ -1388,7 +1389,6 @@ impl Module for Crm {
         m.setup(history::change_table());
         m.setup(history::seen_table());
         m.setup(assess::SETUP);
-        m.setup(assess::chosen());
         m.setup(payments::SETUP);
         offer::register(m);
         notice::register(m);
