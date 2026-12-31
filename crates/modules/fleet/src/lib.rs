@@ -30,7 +30,7 @@ pub use request::{
     STOP_AFTER, STOPPED, SetHost, SetHostInput, StopWaiting, Suspend,
 };
 pub use store::{
-    FleetStore, HostRow, KEEP_PERMISSION, RequestRow, SqliteFleetStore, active_requests,
+    FleetStore, HostRow, KEEP_PERMISSION, REPORT_MAX, RequestRow, SqliteFleetStore, active_requests,
 };
 pub use usage::{KEEP_DAYS, MONTH_DAYS, SiteDay, day_of, month, of_day};
 

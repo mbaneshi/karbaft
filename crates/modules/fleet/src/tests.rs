@@ -208,7 +208,7 @@ async fn only_the_program_keeps_a_report() {
 #[tokio::test]
 async fn a_report_over_the_size_limit_is_refused_whole() {
     let (_site, s) = store().await;
-    let big = "x".repeat(karb_fleet_proto::MAX_CHECKIN_BODY);
+    let big = "x".repeat(crate::REPORT_MAX);
     let out = s
         .record_ok("h1", "2026-12-11T10:00:00Z", &report("h1", &[&big]))
         .await;

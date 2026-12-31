@@ -7,13 +7,17 @@ use karb_core::sdk::{
     Autonomy, Caller, Column, Command, CommandError, Ctx, Db, Find, SideTable, Value, anyhow,
     async_trait, json, sqlx,
 };
-use karb_fleet_proto::{MAX_CHECKIN_BODY, StatusReport};
+use karb_fleet_proto::StatusReport;
 use schemars::JsonSchema;
 use serde::Deserialize;
 use sqlx::{Row, SqlitePool};
 
 /// What the program needs to keep a report; no person's role asks for it.
 pub const KEEP_PERMISSION: &str = "fleet_report:write";
+
+/// The longest report kept: all the poller reads of an answer (`BODY_LIMIT` of
+/// the transport); the check-in route takes less.
+pub const REPORT_MAX: usize = 1024 * 1024;
 
 /// One row a host, with the columns the table had before it was declared.
 fn reports() -> SideTable {
@@ -22,7 +26,7 @@ fn reports() -> SideTable {
         made_by: "the poller: the kind of failure",
     };
     let report = Column::Machine {
-        max: MAX_CHECKIN_BODY,
+        max: REPORT_MAX,
         made_by: "the host agent",
     };
     SideTable::new("fleet_host_report")

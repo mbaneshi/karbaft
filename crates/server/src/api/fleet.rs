@@ -241,5 +241,6 @@ async fn status(
         "hosts": hosts,
         "zone": zone,
         "provision_blockers": blockers,
+        "module_off": !state.modules.is_enabled(crate::pack::FLEET_MODULE),
     })))
 }

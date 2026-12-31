@@ -105,18 +105,15 @@ async fn store() -> (ReportStore, tempfile::TempDir) {
 }
 
 async fn keeper(state: &AppState) -> ReportStore {
-    let program = karb_core::auth::Actor::job(&["modules:write"]);
-    let on = json!({"module": "fleet", "enabled": true});
-    state
-        .commands
-        .run(
-            &karb_core::ctx::Ctx::system(program),
-            "modules.set_enabled",
-            on,
-        )
-        .await
-        .unwrap();
     ReportStore::new(state.pool.clone(), state.commands.clone())
+}
+
+async fn switch_fleet(state: &AppState, enabled: bool) {
+    let program = karb_core::auth::Actor::job(&["modules:write"]);
+    let input = json!({"module": "fleet", "enabled": enabled});
+    let ctx = karb_core::ctx::Ctx::system(program);
+    let run = state.commands.run(&ctx, "modules.set_enabled", input);
+    run.await.unwrap();
 }
 
 fn ok_json(host: &str, sites: &[&str]) -> Answer {
@@ -252,6 +249,13 @@ fn config_control_room_defaults_and_limits() {
     assert_eq!(cr.stale_after_secs, 900);
     assert_eq!(cr.hosts[0].transport, "http");
     assert_eq!(cr.signing_key_file, Path::new("/k/fleet.key"));
+
+    let spaced = load(
+        "[control_room]\nsigning_key_file = \"/k/fleet.key\"\n\
+         [[control_room.hosts]]\nid = \"host a\"\nbase_url = \"http://10.0.0.2:7700/\"\n",
+    )
+    .unwrap_err();
+    assert!(format!("{spaced:#}").contains("no spaces"), "{spaced:#}");
 
     let e =
         load("[control_room]\nsigning_key_file = \"/k/fleet.key\"\npoll_secs = 29\n").unwrap_err();
@@ -893,7 +897,6 @@ async fn reports_arriving_together_all_count_their_usage() {
 #[tokio::test]
 async fn keeping_a_report_is_in_nobodys_list_of_commands() {
     let (_app, state, _d) = app_with_admin().await;
-    keeper(&state).await;
     let owner = karb_core::auth::Actor {
         sub: "owner".into(),
         username: "owner".into(),
@@ -904,5 +907,34 @@ async fn keeping_a_report_is_in_nobodys_list_of_commands() {
         let listed = state.commands.list_for(&actor).to_string();
         assert!(listed.contains("fleet.site.request"), "{:?}", actor.kind);
         assert!(!listed.contains("fleet.report.keep"), "{:?}", actor.kind);
+    }
+}
+
+/// A report the check-in would not take, but the poller reads.
+#[tokio::test]
+async fn a_report_of_many_sites_is_kept_from_a_poll() {
+    let (store, _dir) = store().await;
+    let names: Vec<String> = (0..900).map(|n| format!("site-{n}")).collect();
+    let names: Vec<&str> = names.iter().map(String::as_str).collect();
+    let body = serde_json::to_vec(&report("h1", &names)).unwrap();
+    let size = body.len();
+    assert!(size > karb_fleet_proto::MAX_CHECKIN_BODY && size < karb_server::fleet::BODY_LIMIT);
+    let t = FakeTransport::default();
+    t.set("h1", Ok(body));
+    poll_once(&t, &store, &[host("h1")], T1).await;
+    let rows = store.latest().await.unwrap();
+    assert_eq!(rows[0].report.as_ref().unwrap().sites.len(), 900);
+}
+
+#[tokio::test]
+async fn a_control_room_with_the_module_off_says_so() {
+    let (_app, state, _d) = app_with_admin().await;
+    let app = control_room_api(&state, &["h1"]);
+    let owner = login(&app, "owner").await;
+    for on in [false, true] {
+        switch_fleet(&state, on).await;
+        let (status, body) = fleet_status(&app, Some(&owner)).await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(body["module_off"], !on, "{body}");
     }
 }

@@ -141,6 +141,8 @@
 
 <PageHeader title={FLEET.title} description={FLEET.intro} />
 
+{#if status?.module_off}<p role="alert" data-testid="module-off">{FLEET.moduleOff}</p>{/if}
+
 {#if loadError}
 	<ErrorPanel message={loadError} onretry={load} />
 {:else if !status}
