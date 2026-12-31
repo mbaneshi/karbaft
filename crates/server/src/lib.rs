@@ -64,4 +64,11 @@ pub mod translations_import;
 pub mod translations_view;
 pub mod views;
 pub mod whats_new;
-pub use karb_words::wording;
+/// The library's words, with the modules' own from the kernel.
+pub mod wording {
+    pub use karb_words::wording::lang_of;
+
+    pub fn t(lang: karb_core::text::Lang, key: &str) -> &'static str {
+        karb_words::wording::t(lang, key, karb_core::wording::text)
+    }
+}

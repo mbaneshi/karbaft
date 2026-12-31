@@ -3,10 +3,10 @@
 `wording`, `wording_pt`, `dates` and the four sample lines, moved from the server
 to `crates/words`. No word changed. `translation.rs` stays.
 
-**One open point:** `karb-words` sits on `karb-core` (`Lang`, the modules' words,
-the Portuguese days), so it is under the server and not under the kernel. To put
-it under the kernel, `Lang` and the Portuguese days would move too: a change, not
-a move.
+**One open point:** `karb-words` sits on `karb-core`, so it is under the server
+and not under the kernel. All it still takes from there is `Lang` and the
+Portuguese days; a module's own words are handed in by the server as a function
+`(key, language) -> text`. To put it under the kernel, those two would move too.
 
 Run by hand on the commit before the merge of `dev` (same tree as its base): the
 crate's five tests, `wording_same_words`, `end_users`, `fleet_demos`,
