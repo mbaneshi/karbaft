@@ -1849,7 +1849,6 @@ dependencies = [
 name = "karb-base"
 version = "0.1.0"
 dependencies = [
- "anyhow",
  "jsonschema",
  "schemars",
  "serde",

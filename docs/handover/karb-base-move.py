@@ -20,7 +20,7 @@ import sys
 CRATE = "crates/base"
 CORE = "crates/core/src"
 KNOWN_REACH = {"crate::text"}
-DEPS = ["anyhow", "jsonschema", "schemars", "serde", "serde_json", "sha2"]
+DEPS = ["jsonschema", "schemars", "serde", "serde_json", "sha2"]
 
 
 def read(p):
