@@ -1385,6 +1385,7 @@ impl Module for Crm {
     fn register(&self, m: &mut ModuleBuilder) {
         m.address(addresses::OfferPreview);
         m.address(addresses::DemoOpen);
+        m.address(sales_numbers::SalesNumbersAddress);
         m.entity::<Business>();
         m.entity::<Contact>();
         m.entity::<Opportunity>();
@@ -1411,6 +1412,7 @@ impl Module for Crm {
         m.command_with(|db| payments::VoidPayment { db });
         m.command_with(|db| payments::Payments { db });
         m.command_with(|db| history::StageHistory { db });
+        m.command_with(|db| sales_numbers::SalesNumbers { db });
         m.command_with(|db| LogActivity { db });
         m.command_with(|db| AttachDemo { db });
         m.command_with(|db| MarkWon { db });
@@ -1472,6 +1474,7 @@ pub use outreach::check_limits;
 mod pulse;
 mod referral;
 mod rows;
+mod sales_numbers;
 pub use pulse::{FOLLOWUP_REASON, REFERRAL_REASON};
 
 #[cfg(test)]
