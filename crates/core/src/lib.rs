@@ -30,6 +30,7 @@ pub mod inbox;
 pub mod inbox_item;
 pub mod jalali;
 pub mod jobs;
+pub(crate) mod kernel_reads;
 pub(crate) mod lane;
 mod manifest;
 pub mod module;

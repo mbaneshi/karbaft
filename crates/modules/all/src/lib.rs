@@ -243,37 +243,3 @@ pub async fn seo_inject(
         html
     }
 }
-
-/// Addresses the owner marked `noindex` (they leave the sitemap); empty in a
-/// build without the `seo` module and while it is switched off.
-pub async fn seo_noindex(
-    modules: &ModuleRegistry,
-    pool: &karb_core::sdk::sqlx::SqlitePool,
-) -> Vec<String> {
-    #[cfg(feature = "seo")]
-    {
-        if !modules.is_enabled("seo") {
-            return Vec::new();
-        }
-        karb_module_seo::noindex_keys(modules.read("seo", pool).await).await
-    }
-    #[cfg(not(feature = "seo"))]
-    {
-        let _ = (modules, pool);
-        Vec::new()
-    }
-}
-
-/// Whether the address `path` is one the owner marked `noindex`, among the
-/// `keys` of [`seo_noindex`]; never in a build without the `seo` module.
-pub fn seo_hidden(keys: &[String], path: &str) -> bool {
-    #[cfg(feature = "seo")]
-    {
-        karb_module_seo::is_hidden(keys, path)
-    }
-    #[cfg(not(feature = "seo"))]
-    {
-        let _ = (keys, path);
-        false
-    }
-}

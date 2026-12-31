@@ -9,7 +9,8 @@ pub mod head;
 
 use head::{Facts, Meta, Post, Site};
 use karb_core::sdk::{
-    CommandError, Ctx, Entity, Find, Module, ModuleBuilder, Read, RecordHook, Records, anyhow,
+    CommandError, Ctx, Entity, Find, Module, ModuleBuilder, NamedRead, Read, RecordHook, Records,
+    anyhow, json,
 };
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -20,7 +21,7 @@ pub fn address_key(s: &str) -> Option<String> {
     address::key(s)
 }
 
-/// Whether the address `path` is one of `keys` ([`noindex_keys`]); a query or
+/// Whether the address `path` is one of `keys` ([`seo.hidden`]); a query or
 /// fragment does not count, and an empty path is the home page.
 pub fn is_hidden(keys: &[String], path: &str) -> bool {
     let path = path.split(['?', '#']).next().unwrap_or(path);
@@ -387,15 +388,13 @@ async fn load(
     })
 }
 
-/// The matching keys of the addresses the owner marked `noindex`: they
-/// leave `sitemap.xml`.
-pub async fn noindex_keys(read: Result<Read, CommandError>) -> Vec<String> {
+/// `seo.hidden`: which of `paths` (one a line) the owner marked `noindex`, as
+/// they are written there, and how many addresses are marked in all. Rows that
+/// cannot be read mark nothing.
+async fn hidden(read: &mut Read, asked: Value) -> Result<Value, CommandError> {
     let marked = Find::all().eq("noindex", true);
-    let found = match read {
-        Ok(mut read) => rows::<SeoMeta>(&mut read.records(), &marked).await,
-        Err(e) => Err(e),
-    };
-    match found {
+    let found = rows::<SeoMeta>(&mut read.records(), &marked).await;
+    let keys: Vec<String> = match found {
         Ok(found) => found
             .into_iter()
             .filter_map(|m| address_key(&m.address))
@@ -404,7 +403,11 @@ pub async fn noindex_keys(read: Result<Read, CommandError>) -> Vec<String> {
             tracing::warn!(error = ?e, "seo rows failed to load");
             vec![]
         }
-    }
+    };
+    let paths = asked["paths"].as_str().unwrap_or_default().split('\n');
+    let hidden = paths.filter(|p| is_hidden(&keys, p));
+    let hidden: Vec<Value> = hidden.map(|p| json!({ "path": p })).collect();
+    Ok(json!({"marked": {"count": keys.len()}, "hidden": hidden}))
 }
 
 pub struct Seo;
@@ -417,6 +420,15 @@ impl Module for Seo {
         m.entity::<SeoMeta>();
         m.entity::<SeoTag>();
         m.entity::<SeoSite>();
+        m.named_read(
+            NamedRead::new("seo.hidden")
+                .value("marked")
+                .gives(&["count"])
+                .rows("hidden")
+                .gives(&["path"])
+                .narrow_by(&["paths"])
+                .load(|read, asked| Box::pin(hidden(read, asked))),
+        );
     }
 }
 

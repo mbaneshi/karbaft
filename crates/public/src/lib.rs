@@ -3,6 +3,7 @@
 //! kernel through `karb_core::sdk` alone; it depends on no module.
 
 mod address;
+mod hidden;
 mod robots;
 mod rss;
 mod sitemap;
@@ -10,9 +11,8 @@ mod xml;
 
 use address::address_of;
 pub use address::url;
-// Called by the server until both are addresses of this crate.
-pub use rss::{FeedItem, RSS_ITEMS, rss_xml};
-pub use sitemap::sitemap_xml;
+pub use rss::excerpt_of;
+// The head of a page still stands in the server.
 pub use xml::day;
 
 use karb_core::sdk::{Module, ModuleBuilder};
@@ -25,5 +25,7 @@ impl Module for Public {
     }
     fn register(&self, m: &mut ModuleBuilder) {
         m.address(robots::Robots);
+        m.address(rss::Rss);
+        m.address(sitemap::Sitemap);
     }
 }

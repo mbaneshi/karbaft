@@ -142,6 +142,11 @@ impl Request {
         self.params.get(name).map_or("", String::as_str)
     }
 
+    /// The time of the call.
+    pub fn now(&self) -> chrono::DateTime<chrono::Utc> {
+        self.ctx.clock.now()
+    }
+
     /// Whether the caller only fetches the link to show a preview.
     pub fn link_preview(&self) -> bool {
         Request::is_preview(&self.user_agent)

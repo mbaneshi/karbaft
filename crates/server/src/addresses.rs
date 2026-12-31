@@ -241,6 +241,8 @@ async fn serve(state: AppState, module: &str, at: &Declared, parts: &mut Parts) 
             let none = "there is nothing here";
             Problem::new(StatusCode::NOT_FOUND, "not_found", none).into_response()
         }
+        // A text that is not there is no page of the site either.
+        Err(Refuse::NotFound) if what.ends_with(".xml") => StatusCode::NOT_FOUND.into_response(),
         Err(Refuse::NotFound) => not_found(&state).await,
         Err(Refuse::Command(e)) if is_api(what) => Problem::from(e).into_response(),
         Err(Refuse::Command(e)) => server_error(&state, what, &format!("{e:?}")),

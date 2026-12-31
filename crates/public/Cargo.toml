@@ -7,6 +7,7 @@ authors.workspace = true
 
 [dependencies]
 chrono = { version = "0.4.45", default-features = false, features = ["clock"] }
+chrono-tz = "0.10.4"
 karb-core = { path = "../core" }
 url = "2.5.9"
 

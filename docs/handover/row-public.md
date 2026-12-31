@@ -13,9 +13,8 @@
 
 Together about 23 lines in core. For F2: is "no `nosniff` for anyone" right? The bytes stay today's only so; adding the header later would be a change of its own, for all three.
 
-**Since F's closed list of 03:36 UTC** two of these are other sessions' work: the site's `address`, `sample` and `languages` come with `site()` (`provision-fixes`), and the kept text with its tag with `mcp`. So `req.address` is **provisional**: it goes as soon as `site()` says the address. I build no further door here.
+**All of it is there now,** otherwise than guessed: the address, `sample` and `languages` by `site()` (`provision-fixes`), what modules list by `kernel.sitemap`, the kept text as above. New beside the table: `req.now()`.
 
-**One copy to know of:** `seo.hidden` gives keys, and a path must be brought to the same key before it is compared (`seo/src/address.rs`, 20 lines). That would be the third copy, after redirects and seo; the file itself says a kernel helper is due at the third. Until F says so, the program sends its paths as they are written and keeps the copy.
 
 ## Asked by 5: visitor numbers as a crate
 
@@ -26,14 +25,20 @@ Together about 23 lines in core. For F2: is "no `nosniff` for anyone" right? The
 | Step | State |
 |---|---|
 | 0 | `37df12829`: today's answers, six sites. Not touched since |
-| 1 | `/robots.txt` and `url` stand in `crates/public`; the old code is gone. `req.address` is provisional |
-| 2, 3 | the **texts** of `/rss.xml` and `/sitemap.xml` stand in the crate, with `day` and `escape`: moved to the letter, after one commit that leaves the hidden ones out beforehand. Their **addresses** and queries still stand in the server |
-| 4 | the head: not begun |
+| 1 | `/robots.txt` and `url` |
+| 2, 3 | `/rss.xml` and `/sitemap.xml` whole: address, text and data. Nothing of them is left in the server |
+| 4 | the head: `seo.rs`, 80 lines, is all that is left of the row |
 
-`tests/addresses.rs` listed "anyone's addresses are only pages". It now lists the texts beside them by name, `/robots.txt` alone; any other one is red as before.
+"Search engines" in `LEAVES.md`: 397 -> 80 lines.
 
-"Search engines" in `LEAVES.md`: 397 -> 275 lines.
+**How the data comes.** `site.addresses` and `site.posts`: the server's queries, word for word, now in `core/site/reads.rs`. `seo.hidden` takes the paths, one a line, and gives back the hidden ones as they were written; the comparison stays in `seo` alone, so the third copy of the path helper is not needed. `kernel.sitemap`: what the modules list.
 
-**What each step waits for:** rss: the kept text (`mcp`) and `site()`; sitemap: `site()` and what modules list (`req.sitemap()`, about 15 lines in core, in nobody's group on F's list: mine, if F still wants it); the queries: named reads of the part `site`, asked by this crate, with `seo.hidden`; head: `seo.head` in the module `seo`. None of the last three needs a new door, but they can be asked only from an address of the crate, so they come with it.
+**For modular:** `core/kernel_reads.rs` is the home of the kernel's own named reads: a closed list `NAMES` and one `match`. The next one is a name and an arm there. A manifest that asks a `kernel.` name which is not in the list stops the start.
 
-**Small check, green** on `train/b2` `f34ba46e` joined in: `public_same_bytes` 6, `rss_feed`, `feed_addresses`, `seo_head`, `public_site`, `sample_site`, `module_pages`, `addresses`, `licenses_pages`, `entitlement` · a build without `seo` held to the same bytes · `scripts/boundary-check` · clippy with `-D warnings`. At step 1 also `language_public` and `role_reads`. **Not run:** the 22 parts.
+**Numbers that rise,** each with its line in the commit: the kernel by the two queries' file and the first own read; the circle 18,050 -> 18,194 and "Page builder and look" by 120 lines, both because the queries now stand beside the pages. They leave with the pages.
+
+**One rule to know of:** an address that ends in `.xml` and is not there answers a bare 404, not the site's page, as a sample site's `/rss.xml` always did.
+
+`ModuleRegistry::sitemaps()` is called by a test of the kernel alone now; it can go when that test asks `kernel.sitemap`.
+
+**Small check, green:** `public_same_bytes` (also in a build without `seo`), `rss_feed`, `feed_addresses`, `seo_head`, `public_site`, `language_public`, `sample_site`, `module_pages`, `addresses`, `licenses_pages`, `entitlement`, `shop_order_path`, `h0_safety`, `command_list`, `boundary_ratchet`, `kernel_invariants`, `aliases`, `redirects`, the server's own unit tests · core `named_read`, `public_pages`, `module`, `site`, `site_facts`, `address` · `scripts/boundary-check` · clippy with `-D warnings`. **Not run:** the 22 parts.

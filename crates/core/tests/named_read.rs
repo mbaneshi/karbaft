@@ -8,7 +8,7 @@ use karb_core::module::{
     Capabilities, Entitled, Entitlements, Module, ModuleBuilder, ModuleRegistry,
 };
 use karb_core::module_db::Read;
-use karb_core::sdk::{Column, Entity, Find, NamedRead, SideTable};
+use karb_core::sdk::{Column, Entity, Find, NamedRead, PageError, SideTable, SitemapEntry};
 use karb_core::{db, policy::RolePolicy, settings::Registry};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -461,4 +461,65 @@ async fn a_reader_lacks_what_its_one_source_lacks_and_two_stop_the_start() {
             "{e:#}"
         );
     }
+}
+
+/// Lists an address in the sitemap, or fails to.
+struct Lists(&'static str, bool);
+
+impl Module for Lists {
+    fn manifest(&self) -> &'static str {
+        self.0
+    }
+    fn register(&self, m: &mut ModuleBuilder) {
+        if self.1 {
+            m.sitemap(|read| {
+                Box::pin(async move {
+                    // It reads with nothing of the asker's.
+                    let own = read.records().find("visit", &Find::all()).await;
+                    assert!(own.is_err());
+                    Ok(vec![SitemapEntry {
+                        path: "/a".into(),
+                        lastmod: "2026-12-01".into(),
+                    }])
+                })
+            });
+        } else {
+            m.sitemap(|_| Box::pin(async { Err(PageError::NotFound) }));
+        }
+    }
+}
+
+/// The kernel's own read: what a visitor may see, one failure left out, and no
+/// name but those of its list.
+#[tokio::test]
+async fn the_kernel_answers_its_own_reads_from_a_closed_list() {
+    let asks = "id = 'desk'\nversion = '0.1.0'\nlabel = 'd'\nkernel = '>=0.0.1'\nasks = ['kernel.sitemap']";
+    let good = "id = 'good'\nversion = '0.1.0'\nlabel = 'g'\nkernel = '>=0.0.1'";
+    let bad = "id = 'bad'\nversion = '0.1.0'\nlabel = 'b'\nkernel = '>=0.0.1'";
+    let all = || -> Vec<Box<dyn Module>> {
+        vec![
+            Box::new(Lists(bad, false)),
+            Box::new(Desk(asks)),
+            Box::new(Lists(good, true)),
+        ]
+    };
+    let one = json!({"entries": [{"path": "/a", "lastmod": "2026-12-01"}]});
+    let s = site(all()).await.unwrap();
+    let mut read = s.read().await;
+    let got = read.ask("kernel.sitemap", json!({})).await.unwrap();
+    assert_eq!(got, Some(one));
+    // The read is the asker's again.
+    let mine = read.records().find("visit", &Find::all()).await;
+    assert!(mine.unwrap().is_empty());
+    let s = site_unpaid(all(), "module:good").await.unwrap();
+    let got = s.read().await.ask("kernel.sitemap", json!({})).await;
+    assert_eq!(got.unwrap(), Some(json!({"entries": []})));
+
+    let made_up =
+        "id = 'desk'\nversion = '0.1.0'\nlabel = 'd'\nkernel = '>=0.0.1'\nasks = ['kernel.users']";
+    let e = site(vec![Box::new(Desk(made_up))]).await.err().unwrap();
+    assert!(e.to_string().contains("no such read"), "{e:#}");
+    let s = site(vec![Box::new(Desk(SILENT))]).await.unwrap();
+    let e = s.read().await.ask("kernel.sitemap", json!({})).await;
+    assert!(says(e.unwrap_err()).contains("does not say"));
 }

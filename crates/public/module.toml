@@ -3,3 +3,4 @@ version = "0.1.0"
 label = "سمت عمومی"
 kernel = ">=0.0.1"
 requires = []
+asks = ["kernel.sitemap", "seo.hidden", "site.addresses", "site.posts"]
