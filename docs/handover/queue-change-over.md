@@ -1,8 +1,20 @@
 # Changing the queue over to `claude/queue-same-tree`
 
-Do this only on 5's word, after F2 has read it, after #1630 is in `dev`, in a gap with **no tree half done**.
-`mac-check` changes, so its mark does (`0741d20b` now, `47182371` after), and a result of the other mark counts for nothing.
-So all change in the same gap: the six machines **and whoever merges** (`ci-merge` judges by the `mac-check` in its own checkout).
+## The order
+
+`ci-merge` judges with the `mac-check` of `dev`'s own tip, fetched each time (session 1, 31 December). So results of the
+new mark count only once the new `mac-check` is in `dev`, and results of the old mark count for nothing from then on.
+
+1. `claude/holds-on-dev` (from `dev`, only this change) is what gets merged. **`claude/queue-same-tree` is never merged**:
+   it stands on CI's branch, which lacks `by-use`, `join-current` and `move-only` that `dev` has.
+2. F2 reads that head.
+3. It goes in with the repairs of the checks, tested by the unchanged setup, merged in a gap with **no tree half done**.
+   A change of `mac-check` or `check-*` is one "of the check itself" (`ci-gate.sh`): the queue machines take no part of
+   it, only a full run on GitHub counts.
+4. Then the six machines change over, `steward-worker-3` first. They run `claude/queue-same-tree` (the newer queue);
+   its `mac-check` is the same file as in `claude/holds-on-dev`, mark `47182371` (`0741d20b` before).
+
+`dev`'s own `check-queue` has no maker runs and no `queue-status`; it gets the same rule, not those.
 
 ## The lines
 
@@ -12,7 +24,7 @@ Stop first, if the loop runs `check-queue` without `--once`: kill the process of
 A loop that calls `check-queue --once` needs no stop; change over between two pieces.
 
     git -C "$Q" rev-parse HEAD        # note it: the way back
-    git -C "$Q" fetch -q origin claude/queue-same-tree && git -C "$Q" checkout -q --detach 4ca4256ed
+    git -C "$Q" fetch -q origin claude/queue-same-tree && git -C "$Q" checkout -q --detach 4ca4256ed     # after step 3 only
 
 Back:
 
@@ -32,7 +44,7 @@ and the next result the machine publishes has a `checker=` line beginning `47182
 |---|---|
 | `steward-worker-3` | worker 3 (I can; `Q=/home/user/queue-new`, now at `d6a3615b0`, a `--once` loop) |
 | `steward-worker-2`, `shop`, `export`, `ci-throughput`, `mbaneshi-karbaft` | each one's own session or owner; I cannot reach their disks |
-| the merger (session 1) | session 1, the checkout it runs `ci-merge` from |
+| the merger (session 1) | nothing to switch: `ci-merge` takes `mac-check` from `dev` once the change is in |
 
 ## Also comes with it
 
