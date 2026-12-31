@@ -1006,3 +1006,25 @@ fn near_the_limit() {
     };
     assert!(quiet.warnings().is_empty());
 }
+
+#[tokio::test]
+async fn a_site_the_table_would_refuse_is_left_out_alone() {
+    let (site, s) = store().await;
+    let long_run = "r".repeat(5000);
+    let mut report = report("h1", &["a b", "long", "x"]);
+    for site in &mut report.sites {
+        let run = if site.site == "long" {
+            long_run.as_str()
+        } else {
+            "a"
+        };
+        site.usage = Some(counters(run, 1, 0, 0));
+    }
+    s.record_ok("h1", "2026-12-11T06:00:00.000Z", &report)
+        .await
+        .unwrap();
+    for (name, days) in [("a b", 0), ("long", 0), ("x", 1)] {
+        let kept = month(site.pool(), "h1", name).await.unwrap();
+        assert_eq!(kept.len(), days, "{name}");
+    }
+}
