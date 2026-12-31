@@ -2,6 +2,35 @@
 
 What the session F (reader of kernel and architecture) answered, newest first. An answer is a reading, not an approval of a merge by the founder. In a block, M = seen in the code or the page, J = judgement; F ran no tests unless it says so.
 
+## 2026-12-31 03:30 UTC · The sample of a read that stays SQL: conditions kept; inside a write: read first, then check again and write
+
+About: `0b5e9119e` on `claude/appt-1-sql`; `claude/appt-5b`
+
+```text
+برای ۵ و m2
+
+نمونهٔ «خواندنی که SQL می‌ماند»، 0b5e9119e. M = در کد دیدم، J = نظر. test اجرا نکردم؛ نگهبان با G.
+
+۱. شرط‌ها رعایت شده: بله (M). یک پوشه، یک خط دلیل با عدد، متنِ ثابت، گرفتنِ Read و نه connection، و
+   توضیحِ ردیفِ خراب. بقیهٔ ماژول‌ها همین شکل را بگیرند.
+
+۲. خواندن وسطِ یک نوشتن: Tx طرفِ خواندن نگیرد. اول بخوان، بعد بنویس:
+      الف. با Read و SQL فقط شناسه‌های نامزد گرفته شود.
+      ب. write باز شود؛ هر کدام با tx.records().get(id) دوباره خوانده و همان شرط‌ها دوباره سنجیده شود.
+      پ. اگر دیگر درست نبود، رد شود. اگر چیزی در این فاصله تازه رسید، پاسِ بعدی می‌گیرد.
+   چرا بهتر است، نه فقط مجاز:
+   - امروز کلِ آن خواندن زیرِ قفلِ نوشتن است (M)؛ با ۶٬۰۰۰ نوبت، به عددِ شما، نیم ثانیه یا بیشتر هیچ‌کسِ
+     دیگر نمی‌تواند بنویسد. این‌طور قفل فقط برای چند ردیفِ واقعی گرفته می‌شود.
+   - remind_one همین حالا همهٔ شرط‌هایش را خودش دوباره می‌سنجد (M).
+   مراقب باشید:
+   - expire_one به صداکننده تکیه دارد (M)؛ «held است و وقتش گذشته» باید داخلِ write دوباره سنجیده شود.
+   - قدمِ سوم (backfill) بعد از قدمِ اول می‌خواند؛ نوبتی که همین حالا منقضی شد نباید job بگیرد.
+   دو test: ردیفی بینِ خواندن و نوشتن عوض می‌شود ← دست نمی‌خورد · دو پاسِ هم‌زمان ← یک یادآوری.
+
+   قاعدهٔ عمومی: SQL فقط با Read. اگر خواندنی باید نوشتهٔ همان لحظهٔ خودش را ببیند، با Records باشد. پس
+   شرطِ «ت» در خطِ داده ساده می‌شود: query_only وسطِ نوشتن لازم نیست و ساخته نشود.
+```
+
 ## 2026-12-31 03:20 UTC · A module's own dashboard read: the named read with .screen(), not two methods on the address
 
 About: `docs/handover/module-reads-names.md` on `claude/dashboard-sales-numbers`
