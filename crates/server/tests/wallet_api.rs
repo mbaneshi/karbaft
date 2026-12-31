@@ -1,4 +1,4 @@
-//! `GET /v1/wallet` and `/v1/wallet/ledger`, and the agent's 402 (#59).
+//! The kernel's wallet reads, and the agent's 402 (#59).
 
 use axum::{
     Router,
@@ -108,12 +108,12 @@ async fn fund(state: &AppState, rial: i64) {
 #[tokio::test]
 async fn wallet_needs_a_session_and_starts_in_free_mode() {
     let (app, _state, owner, _dir) = setup(Capabilities::default()).await;
-    let (status, _) = call(&app, "GET", "/v1/wallet", None, None).await;
+    let (status, _) = call(&app, "GET", "/v1/reads/kernel.wallet", None, None).await;
     assert_eq!(status, StatusCode::UNAUTHORIZED);
-    let (status, body) = call(&app, "GET", "/v1/wallet", Some(&owner), None).await;
+    let (status, body) = call(&app, "GET", "/v1/reads/kernel.wallet", Some(&owner), None).await;
     assert_eq!(status, StatusCode::OK, "{body}");
-    assert_eq!(body["mode"], "free");
-    assert_eq!(body["balance_rial"], 0);
+    assert_eq!(body["wallet"]["mode"], "free");
+    assert_eq!(body["wallet"]["balance_rial"], 0);
 }
 
 #[tokio::test]
@@ -124,28 +124,35 @@ async fn wallet_and_ledger_show_topups_and_holds() {
     wallet::hold(&WalletCtx::new(&state.pool, &ctx), "sms", "otp-1", 2_000)
         .await
         .unwrap();
-    let (_, body) = call(&app, "GET", "/v1/wallet", Some(&owner), None).await;
-    assert_eq!(body["mode"], "prepaid");
-    assert_eq!(body["balance_rial"], 500_000);
-    assert_eq!(body["held_rial"], 2_000);
-    assert_eq!(body["available_rial"], 498_000);
+    let (_, body) = call(&app, "GET", "/v1/reads/kernel.wallet", Some(&owner), None).await;
+    assert_eq!(body["wallet"]["mode"], "prepaid");
+    assert_eq!(body["wallet"]["balance_rial"], 500_000);
+    assert_eq!(body["wallet"]["held_rial"], 2_000);
+    assert_eq!(body["wallet"]["available_rial"], 498_000);
     assert_eq!(body["holds"][0]["capability"], "sms");
 
-    let (status, body) = call(&app, "GET", "/v1/wallet/ledger?limit=1", Some(&owner), None).await;
-    assert_eq!(status, StatusCode::OK, "{body}");
-    assert_eq!(body["items"].as_array().unwrap().len(), 1);
-    assert_eq!(body["items"][0]["kind"], "hold");
-    let next = body["next"].as_i64().expect("a next cursor");
-    let (_, body) = call(
+    let (status, body) = call(
         &app,
         "GET",
-        &format!("/v1/wallet/ledger?before={next}"),
+        "/v1/reads/kernel.wallet_ledger?limit=1",
         Some(&owner),
         None,
     )
     .await;
-    assert_eq!(body["items"][0]["kind"], "topup");
-    assert_eq!(body["next"], Value::Null);
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["entries"].as_array().unwrap().len(), 1);
+    assert_eq!(body["entries"][0]["kind"], "hold");
+    let next = body["page"]["next"].as_i64().expect("a next cursor");
+    let (_, body) = call(
+        &app,
+        "GET",
+        &format!("/v1/reads/kernel.wallet_ledger?before={next}"),
+        Some(&owner),
+        None,
+    )
+    .await;
+    assert_eq!(body["entries"][0]["kind"], "topup");
+    assert_eq!(body["page"]["next"], Value::Null);
 }
 
 #[tokio::test]
@@ -161,9 +168,16 @@ async fn wallet_is_forbidden_without_permission() {
         .await
         .unwrap();
     let editor = login(&app, "editor").await;
-    let (status, _) = call(&app, "GET", "/v1/wallet", Some(&editor), None).await;
+    let (status, _) = call(&app, "GET", "/v1/reads/kernel.wallet", Some(&editor), None).await;
     assert_eq!(status, StatusCode::FORBIDDEN);
-    let (status, _) = call(&app, "GET", "/v1/wallet/ledger", Some(&editor), None).await;
+    let (status, _) = call(
+        &app,
+        "GET",
+        "/v1/reads/kernel.wallet_ledger",
+        Some(&editor),
+        None,
+    )
+    .await;
     assert_eq!(status, StatusCode::FORBIDDEN);
 }
 
@@ -224,18 +238,161 @@ async fn owner_cannot_change_prices_and_sees_them_read_only() {
         .await;
         assert_eq!(status, StatusCode::NOT_FOUND, "{name}");
     }
-    let (status, _) = call(
-        &app,
-        "PUT",
-        "/v1/wallet",
-        Some(&owner),
-        Some(json!({"prices": {"ai_hold_rial": 0}})),
-    )
-    .await;
-    assert_eq!(status, StatusCode::METHOD_NOT_ALLOWED);
-    let (_, body) = call(&app, "GET", "/v1/wallet", Some(&owner), None).await;
-    assert_eq!(body["prices_source"], "default");
-    assert_eq!(body["prices"]["ai_hold_rial"], 50_000);
+    let (_, body) = call(&app, "GET", "/v1/reads/kernel.wallet", Some(&owner), None).await;
+    assert_eq!(body["wallet"]["prices_source"], "default");
+    assert_eq!(body["wallet"]["ai_hold_rial"], 50_000);
     let (p, _) = wallet::prices(&state.pool, None).await.unwrap();
     assert_eq!(p, wallet::PriceList::default());
+}
+
+/// A module whose pages or jobs ask a read of the kernel's that is a screen's.
+struct Asks(&'static str);
+
+impl karb_core::module::Module for Asks {
+    fn manifest(&self) -> &'static str {
+        self.0
+    }
+    fn register(&self, _: &mut karb_core::module::ModuleBuilder) {}
+}
+
+#[tokio::test]
+async fn a_module_that_asks_for_the_wallet_stops_the_start() {
+    for name in [
+        "kernel.wallet",
+        "kernel.wallet_ledger",
+        "kernel.wallet_features",
+    ] {
+        let dir = tempfile::tempdir().unwrap();
+        let manifest = format!(
+            "id = \"peek\"\nversion = \"0.1.0\"\nlabel = \"x\"\nkernel = \">=0.1\"\nasks = [\"{name}\"]\n"
+        );
+        let modules: Vec<Box<dyn karb_core::module::Module>> =
+            vec![Box::new(Asks(manifest.leak()))];
+        let built = build_app_with(
+            Config::minimal(dir.path()),
+            modules,
+            Capabilities::default(),
+        )
+        .await;
+        let why = format!("{:#}", built.err().expect("the start stops"));
+        assert!(why.contains("no such read"), "{why}");
+    }
+}
+
+/// A wallet with an open hold, with the default prices and with the config's:
+/// the figures, the rights and a broken page number.
+#[tokio::test]
+async fn the_wallet_reads_answer_an_open_hold_and_refuse_the_rest() {
+    for priced in [false, true] {
+        let dir = tempfile::tempdir().unwrap();
+        let mut config = Config::minimal(dir.path());
+        if priced {
+            let prices: wallet::PriceList = serde_json::from_value(json!({
+                "ai_hold_rial": 70_000,
+                "ai_models": [{"model": "*", "prompt_per_1k_rial": 5, "completion_per_1k_rial": 9}],
+                "units": [
+                    {"capability": "sms", "unit": "message", "rial_per_unit": 900},
+                    {"capability": "feature:module:journeys", "unit": "30d", "rial_per_unit": 3},
+                    {"capability": "feature:module:absent", "unit": "30d", "rial_per_unit": 4},
+                ],
+            }))
+            .unwrap();
+            config.wallet = Some(karb_core::config::WalletConfig {
+                prices: Some(prices),
+            });
+        }
+        let (app, state) = build_app_with(config, karb_modules::all(), Capabilities::default())
+            .await
+            .unwrap();
+        create_user(&state.pool, "owner", &test_password(), "admin")
+            .await
+            .unwrap();
+        let owner = login(&app, "owner").await;
+        fund(&state, 500_000).await;
+        let ctx = Ctx::system(Actor::system());
+        wallet::hold(&WalletCtx::new(&state.pool, &ctx), "sms", "otp-1", 2_000)
+            .await
+            .unwrap();
+        let get = async |uri: &str| {
+            let (status, body) = call(&app, "GET", uri, Some(&owner), None).await;
+            assert_eq!(status, StatusCode::OK, "{uri}: {body}");
+            body
+        };
+        let new = get("/v1/reads/kernel.wallet").await;
+        let shown = &new["wallet"];
+        assert_eq!(shown["mode"], "prepaid");
+        assert_eq!(shown["balance_rial"], 500_000);
+        assert_eq!(shown["held_rial"], 2_000);
+        assert_eq!(shown["available_rial"], 498_000);
+        assert_eq!(new["holds"][0]["amount_rial"], 2_000);
+        let (source, hold) = match priced {
+            true => ("config", 70_000),
+            false => ("default", 50_000),
+        };
+        assert_eq!(shown["prices_source"], source);
+        assert_eq!(shown["ai_hold_rial"], hold);
+        // A feature's price is the other read's, and only for one this build has.
+        let features = get("/v1/reads/kernel.wallet_features").await;
+        let capabilities = |list: &Value| -> Vec<String> {
+            let all = list.as_array().unwrap().iter();
+            all.map(|u| u["capability"].as_str().unwrap().to_owned())
+                .collect()
+        };
+        assert!(
+            capabilities(&new["units"])
+                .iter()
+                .all(|c| !c.starts_with("feature:"))
+        );
+        if priced {
+            assert_eq!(capabilities(&new["units"]), ["sms"]);
+            let built: &[&str] = match cfg!(feature = "journeys") {
+                true => &["feature:module:journeys"],
+                false => &[],
+            };
+            assert_eq!(capabilities(&features["features"]), built);
+        }
+        let ledger = get("/v1/reads/kernel.wallet_ledger").await;
+        assert_eq!(ledger["entries"].as_array().unwrap().len(), 2);
+        assert_eq!(ledger["page"]["next"], Value::Null);
+        // The limit is held between 1 and 200.
+        for query in ["limit=0", "limit=1"] {
+            let page = get(&format!("/v1/reads/kernel.wallet_ledger?{query}")).await;
+            assert_eq!(page["entries"].as_array().unwrap().len(), 1, "{query}");
+        }
+        let next = get("/v1/reads/kernel.wallet_ledger?limit=1").await["page"]["next"].clone();
+        let rest = get(&format!("/v1/reads/kernel.wallet_ledger?before={next}")).await;
+        assert_eq!(rest["entries"][0]["kind"], "topup");
+        for (query, field) in [("before=x", "/before"), ("limit=", "/limit")] {
+            let uri = format!("/v1/reads/kernel.wallet_ledger?{query}");
+            let (status, body) = call(&app, "GET", &uri, Some(&owner), None).await;
+            assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{uri}: {body}");
+            assert!(body["error_codes"][field].is_string(), "{body}");
+        }
+        // The rights: each read asks its own, and a module's switch is no part of it.
+        sqlx::query(
+            "INSERT INTO roles (id, name, perms) VALUES ('r-buyer', 'buyer', '[\"entitlement:purchase\"]')",
+        )
+        .execute(&state.pool)
+        .await
+        .unwrap();
+        create_user(&state.pool, "buyer", &test_password(), "buyer")
+            .await
+            .unwrap();
+        let buyer = login(&app, "buyer").await;
+        for (name, buys) in [
+            ("kernel.wallet", false),
+            ("kernel.wallet_ledger", false),
+            ("kernel.wallet_features", true),
+        ] {
+            let uri = format!("/v1/reads/{name}");
+            let (status, _) = call(&app, "GET", &uri, None, None).await;
+            assert_eq!(status, StatusCode::UNAUTHORIZED, "{name}");
+            let (status, _) = call(&app, "GET", &uri, Some(&buyer), None).await;
+            let wanted = match buys {
+                true => StatusCode::OK,
+                false => StatusCode::FORBIDDEN,
+            };
+            assert_eq!(status, wanted, "{name}");
+        }
+    }
 }

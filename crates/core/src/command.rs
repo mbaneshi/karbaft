@@ -428,6 +428,7 @@ impl Commands {
     /// allow and that accept such a caller; no `Never` command for an agent.
     pub fn list_for(&self, actor: &Actor) -> Value {
         self.describe(|c| {
+            // A job's command is in no person's and no assistant's list.
             c.available()
                 && c.callers().contains(&Caller::of(&actor.kind))
                 && matches!(self.policy.check(actor, c.permission()), Decision::Allow)

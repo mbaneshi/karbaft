@@ -319,6 +319,11 @@ async fn a_dashboard_read_names_a_route_that_exists() {
     for r in karb_core::view::reads_json() {
         let route = r["route"].as_str().unwrap();
         let (method, path) = route.split_once(' ').unwrap();
+        // A named read has no line of its own in the route table: ask it.
+        if method == "GET" && path.starts_with("/v1/reads/") && !path.ends_with('}') {
+            t.json(path).await;
+            continue;
+        }
         assert!(
             routes.iter().any(|(m, p)| m == method && p == path),
             "{route} is not a route"
