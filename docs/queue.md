@@ -2,7 +2,7 @@
 
 Kept by session 13 on `claude/upbeat-rubin-1wsjvo`. Session 1, CI throughput and the makers read it here. Session 1 alone merges. A red sends a piece back to its maker, and only what stands on it waits with it.
 
-Written 31 December 2026, 23:38 Tehran. `dev` is `3f7c3438d`: v0.18.60 and the lighter first visits (#1623). It is frozen until #1630 is whole.
+Written 31 December 2026, 23:45 Tehran. `dev` is `3f7c3438d`: v0.18.60 and the lighter first visits (#1623). It is frozen until #1630 is whole.
 
 ## The stack, bottom first
 
@@ -18,7 +18,7 @@ Joined by 13 on #1630, each on the one before; none pushed before #1630 is in:
 
 1. **The plan pages** (`59d4cb647`). 15: holds, section 75. Commit `6398ba4180c2328d72e1ca566f982aeacc69ef69`, tree `6a266debded3753dd40bd4e813f2487685bf5d2f`.
 2. **Batch 9** (`claude/batch-9` `a4cfa4cf2`) with the files door (`f375780a8`), without the wallet's line. 15: holds, at `a4cfa4cf2`. Commit `a37b8e60e2332e63593af22adfbc7e50a9f1980e`, tree `cf31a625f527a70a1a7c668493c81c1d45a1c74e`.
-3. **Batch 10** (`claude/batch-10` `84e6b14f2`) with `claude/x-month` (`3cb2364d4`). Commit `ade923700bfdb7afd3d8cbc25aa4e0dbd9bdec2f`, tree `92719f758b79f818758da98ee10142b0021961a2`. 2 and 3 go up as one request.
+3. **Batch 10** (`claude/batch-10` `84e6b14f2`) with `claude/x-month` (`3cb2364d4`). Commit `cf85d347a26983961ba72a5bcf1f6dc20b6bf343`, tree `e4735f2c8b57c1e6612d3ea4a9b225c4ca1c4bab` (three zeros more in `boundary_ratchet.json` than before). 2 and 3 go up as one request.
 
 4. **The dashboard's own words by language** (`claude/own-words` `eee8e122a`, #1633): final, first of the dashboard's next set, after 1 and 2; not joined yet. Its full browser suite ran at `92aa56c73` (1,112 green), not again after the join with `dev`; the repair for a piece that does not arrive comes on top of it.
 
