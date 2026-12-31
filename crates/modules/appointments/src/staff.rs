@@ -15,13 +15,14 @@ use crate::hold::{
 };
 use crate::messages;
 use crate::occupancy::db_time;
+use crate::own::{booking_of_key, parts, settings, texts, zones};
 use crate::switches::Assignment;
 use chrono::{DateTime, Duration, NaiveDate, Utc};
 use chrono_tz::Tz;
 use karb_core::sdk::jalali::{day_label, latin_digits, persian_digits};
 use karb_core::sdk::{
-    ActorKind, Autonomy, Command, CommandError, Ctx, Db, PHONE, SqliteConnection, Tx, Value,
-    async_trait, json, mobile_in, outbox, sqlx, zone_in,
+    ActorKind, Autonomy, Command, CommandError, Ctx, Db, Find, PHONE, Records, Tx, Value,
+    async_trait, json, mobile_in, outbox, zone_in,
 };
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -38,6 +39,16 @@ pub fn allowed_next(from: &str) -> &'static [&'static str] {
         _ => &[],
     }
 }
+
+/// The statuses the day view shows.
+pub(crate) const SHOWN: &[&str] = &[
+    "booked",
+    "confirmed",
+    "attended",
+    "no_show",
+    "pending_approval",
+    "pending_payment",
+];
 
 /// Statuses a booking can be moved from.
 const MOVABLE: &[&str] = &["booked", "confirmed", "pending_approval"];
@@ -82,22 +93,13 @@ pub struct Booked {
 /// to another booking, or to a visitor's unconfirmed hold, is refused
 /// rather than revealed: staff replays only return finished bookings.
 async fn replay(
-    conn: &mut SqliteConnection,
+    records: &mut Records<'_>,
     key: &str,
     same: impl Fn(&Value) -> bool,
 ) -> Result<Option<Booked>, CommandError> {
-    let row: Option<(String, String)> = sqlx::query_as(
-        "SELECT id, data FROM appointments_booking
-         WHERE json_extract(data, '$.idempotency_key') = ?",
-    )
-    .bind(key)
-    .fetch_optional(&mut *conn)
-    .await
-    .map_err(other)?;
-    let Some((id, text)) = row else {
+    let Some((id, data)) = booking_of_key(records, key).await? else {
         return Ok(None);
     };
-    let data: Value = serde_json::from_str(&text).map_err(other)?;
     if !same(&data) || data["status"].as_str() == Some("held") {
         return Err(root(
             "idempotency.conflict",
@@ -242,7 +244,7 @@ impl Command for Book {
         let key = clean_key(&input.idempotency_key)?;
         let start = parse_start(&input.start)?;
         let mut tx = self.db.write(Self::NAME).await?;
-        if let Some(b) = replay(tx.conn(), &key, |d| {
+        if let Some(b) = replay(&mut tx.records(), &key, |d| {
             d["mobile"].as_str() == Some(mobile.as_str())
         })
         .await?
@@ -332,7 +334,7 @@ impl Command for Reschedule {
         let start = parse_start(&input.start)?;
         let old_id = input.booking.trim().to_owned();
         let mut tx = self.db.write(Self::NAME).await?;
-        if let Some(b) = replay(tx.conn(), &key, |d| {
+        if let Some(b) = replay(&mut tx.records(), &key, |d| {
             d["rescheduled_from"].as_str() == Some(old_id.as_str())
         })
         .await?
@@ -564,55 +566,30 @@ impl Command for Day {
             .map_err(|_| field("/date", "format", "date must be YYYY-MM-DD"))?;
         let redact = ctx.actor.kind == ActorKind::Agent;
         let mut read = self.db.read().await?;
-        let conn = read.conn();
-        let provider_label = crate::browse::settings(conn).await?.provider_label();
+        let provider_label = settings(&mut read.records()).await?.provider_label();
         let location = input.location.as_deref().map(str::trim);
-        let rows: Vec<(String, String)> = sqlx::query_as(
-            "SELECT id, data FROM appointments_booking
-             WHERE json_extract(data, '$.local_date') = ?1
-               AND json_extract(data, '$.status') IN
-                   ('booked','confirmed','attended','no_show','pending_approval','pending_payment')
-               AND (?2 IS NULL OR json_extract(data, '$.location') = ?2)
-             ORDER BY json_extract(data, '$.start_at'), id",
-        )
-        .bind(date.format("%Y-%m-%d").to_string())
-        .bind(location)
-        .fetch_all(&mut *conn)
-        .await
-        .map_err(other)?;
-        let provs: Vec<(String, String)> =
-            sqlx::query_as("SELECT id, data FROM appointments_provider ORDER BY id")
-                .fetch_all(&mut *conn)
-                .await
-                .map_err(other)?;
-        let svcs: HashMap<String, String> = sqlx::query_as::<_, (String, String)>(
-            "SELECT id, json_extract(data, '$.name') FROM appointments_service",
-        )
-        .fetch_all(&mut *conn)
-        .await
-        .map_err(other)?
-        .into_iter()
-        .collect();
-        let site = zone_in(conn).await?;
-        let tzs: HashMap<String, Tz> = sqlx::query_as::<_, (String, String)>(
-            "SELECT id, json_extract(data, '$.timezone') FROM appointments_location",
-        )
-        .fetch_all(&mut *conn)
-        .await
-        .map_err(other)?
-        .into_iter()
-        .filter_map(|(id, z)| z.parse::<Tz>().ok().map(|z| (id, z)))
-        .collect();
+        let mut records = read.records();
+        let mut on_day = Find::all()
+            .eq("local_date", date.format("%Y-%m-%d").to_string())
+            .order_by("start_at");
+        if let Some(l) = location {
+            on_day = on_day.eq("location", l);
+        }
+        let rows = records.find("booking", &on_day).await?;
+        let mut rows = rows.into_iter().map(parts).collect::<Result<Vec<_>, _>>()?;
+        rows.retain(|(_, d)| d["status"].as_str().is_some_and(|s| SHOWN.contains(&s)));
+        let provs = records
+            .find("provider", &Find::all().order_by("id"))
+            .await?;
+        let svcs = texts(&mut records, "service", "name").await?;
+        let tzs = zones(&mut records).await?;
+        let site = zone_in(read.conn()).await?;
 
-        let rows: Vec<(String, Value)> = rows
-            .into_iter()
-            .map(|(id, text)| Ok((id, serde_json::from_str(&text).map_err(other)?)))
-            .collect::<Result<_, CommandError>>()?;
         let sent: Vec<String> = rows
             .iter()
             .filter_map(|(_, d)| Some(d["reminder"]["outbox_id"].as_str()?.to_owned()))
             .collect();
-        let mut stands = outbox::progress(conn, &sent).await.map_err(other)?;
+        let mut stands = outbox::progress(read.conn(), &sent).await.map_err(other)?;
 
         let mut by: HashMap<String, Vec<DayBooking>> = HashMap::new();
         for (id, d) in rows {
@@ -649,8 +626,8 @@ impl Command for Day {
             });
         }
         let mut providers = Vec::new();
-        for (id, text) in provs {
-            let d: Value = serde_json::from_str(&text).map_err(other)?;
+        for row in provs {
+            let (id, d) = parts(row)?;
             let here = location.is_none_or(|l| d["location"].as_str() == Some(l));
             let active = d["active"].as_bool().unwrap_or(true);
             let bookings = by.remove(&id).unwrap_or_default();

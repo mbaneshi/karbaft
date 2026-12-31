@@ -31,15 +31,7 @@ pub async fn day_screen_bookings(
     records: &mut Records<'_>,
     day: &str,
 ) -> Result<i64, CommandError> {
-    let shown = [
-        "booked",
-        "confirmed",
-        "attended",
-        "no_show",
-        "pending_approval",
-        "pending_payment",
-    ];
-    bookings_on(records, day, &shown).await
+    bookings_on(records, day, crate::staff::SHOWN).await
 }
 
 /// The bookings on `day` that still wait for the staff to confirm them

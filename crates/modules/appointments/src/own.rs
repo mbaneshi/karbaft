@@ -70,6 +70,21 @@ pub(crate) fn text(data: &Value, field: &str) -> Result<Option<String>, CommandE
     }
 }
 
+/// The booking an earlier call made with `key`, if any: its id and data. `ge`
+/// and `le` in place of `eq`, which SQLite does not answer from the unique
+/// index on the key (it holds only rows with one): that would read every
+/// booking.
+pub(crate) async fn booking_of_key(
+    records: &mut Records<'_>,
+    key: &str,
+) -> Result<Option<(String, Value)>, CommandError> {
+    let same = Find::all()
+        .ge("idempotency_key", key)
+        .le("idempotency_key", key);
+    let found = records.find("booking", &same).await?;
+    found.into_iter().next().map(parts).transpose()
+}
+
 /// The text in `field` of every record of `type_`, by id; one without it is an
 /// error.
 pub(crate) async fn texts(
