@@ -218,6 +218,7 @@ fn the_built_in_parts_are_the_ones_named_here() {
     let list: String = list.split_once(';').unwrap().0.split_whitespace().collect();
     let named = [
         "Box::new(SiteModule)",
+        "Box::new(karb_pages::Pages)",
         "Box::new(karb_public::Public)",
         "Box::new(events)",
         "Box::new(karb_notices::Notices)",
