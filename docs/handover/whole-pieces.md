@@ -22,9 +22,4 @@ Off and on at 360 and 1280, light, with mocked answers: the same text and one he
 
 In the gallery the buttons that would open a window open none, since the windows send on their own.
 
-## Still missing
-
-Reference pictures in `web/dashboard/e2e/__screenshots__/catalog.spec.ts/`, `{360,1280}-{light,dark}` of each:
-
-- `crm-import`, `charges-setup` (8, from the second batch)
-- `crm-pipeline`, `appointments-day`, `content-week` (12)
+The pictures of these two batches are in.
