@@ -23,7 +23,6 @@ import * as site from '$lib/api/site';
 import * as walletApi from '$lib/api/wallet';
 import type { MenuContext } from '$lib/menu';
 import { problemMessage } from '$lib/messages';
-import { KIT } from '$lib/messages/kit';
 import { HOME } from '$lib/messages/home';
 import { OVERVIEW } from '$lib/messages/overview';
 import { SCREENS } from '$lib/screens';
@@ -265,7 +264,7 @@ describe('the operator home reads for itself', () => {
 
 	it('a read that fails leaves the other three drawn', async () => {
 		as(true, [HOME_PERMISSION, 'fleet_site_request:read']);
-		const refused = new Problem({ status: 500, title: 'broken', detail: 'something inside broke', code: 'internal' });
+		const refused = new Problem({ status: 403, title: 'forbidden', detail: 'you do not have permission', code: 'auth.forbidden' });
 		vi.mocked(walletApi.wallet).mockRejectedValue(refused);
 		render(Home);
 		const regions = await operatorHome();
@@ -278,17 +277,6 @@ describe('the operator home reads for itself', () => {
 		// its heading and its link stay, so the full screen is still one step away
 		expect(within(regions[3]).getByRole('link')).toHaveAttribute('href', '/admin/usage');
 		for (const region of regions.slice(0, 3)) expect(within(region).getAllByRole('listitem').length).toBeGreaterThan(0);
-	});
-
-	it('a read that is refused takes its block, title and all, and the screen says so once', async () => {
-		as(true, [HOME_PERMISSION, 'fleet_site_request:read']);
-		vi.mocked(walletApi.wallet).mockRejectedValue(new Problem({ status: 403, title: 'forbidden', detail: '', code: 'auth.forbidden' }));
-		render(Home);
-		expect(await screen.findByText(KIT.partsHidden)).toBeInTheDocument();
-		await settle();
-		expect(screen.queryByRole('alert')).toBeNull();
-		expect(screen.queryByRole('region', { name: sections()[3].title })).toBeNull();
-		for (const s of sections().slice(0, 3)) expect(screen.getByRole('region', { name: s.title })).toBeInTheDocument();
 	});
 
 	it('a block that waits says so in its own place', async () => {

@@ -6,7 +6,7 @@
  * a page that reads `daftar.browse`, where a phone is masked, stays with it.
  * `where.q` is the search a list starts with; what the person types replaces it.
  */
-import { NETWORK_ERROR, Problem } from '$lib/api';
+import { Problem } from '$lib/api';
 import { me } from '$lib/api/auth';
 import type { Row } from '$lib/api/daftar';
 import { getEntity, listEntities, revisions } from '$lib/api/entities';
@@ -15,25 +15,22 @@ import type { ViewBind } from '$lib/api/views';
 import type { HistoryLoader, PatternColumn } from '$lib/components/patterns';
 import { allowed } from '$lib/menu';
 import { showAmount } from '$lib/money';
-import { problemMessage } from '$lib/messages';
 import { ENTITIES } from '$lib/messages/entities';
 import { UI } from '$lib/messages/ui';
 import { readOnly, usable } from '$lib/moduleState';
 import { enumOptions, orderedFields } from '$lib/schemaFields';
 import { session } from '$lib/session.svelte';
 import type { EntityInfo, EntityRow, FieldSchema } from '$lib/types';
+import { refusalOf } from './screenState.svelte';
 import { commandRunner } from '../../routes/daftar/describe';
 import { excerpt } from '../../routes/shop/logic';
 import type { RecordsSource } from './reads';
 
 export const RECORD_READS = ['entities.list', 'entities.row'];
 
-/** A route's refusal in its own words; anything else is the connection. */
-const refusal = (e: unknown) =>
-	Object.assign(new Error(e instanceof Problem ? problemMessage(e) : NETWORK_ERROR), { off: e instanceof Problem && e.code === 'module.disabled', status: e instanceof Problem ? e.status : undefined });
 const refused = <T>(p: Promise<T>): Promise<T> =>
 	p.catch((e: unknown) => {
-		throw refusal(e);
+		throw refusalOf(e);
 	});
 
 function kindOf(f: FieldSchema): PatternColumn['kind'] {
@@ -115,7 +112,7 @@ export async function recordsOf(bind: ViewBind): Promise<RecordsSource> {
 	if (!home || !info) {
 		// A switched-off module is known here: no route is asked.
 		const held = mods.find((m) => !usable(m) && m.entities.some((e) => e.type === type));
-		if (held) throw refusal(new Problem({ status: 404, code: 'module.disabled', title: '', detail: '' }));
+		if (held) throw refusalOf(new Problem({ status: 404, code: 'module.disabled', title: '', detail: '' }));
 		// The route says why: no such type, no right, or the module is off.
 		await refused(listEntities(type, { limit: 1 }));
 		throw new Error(`no record type ${type}`);
@@ -139,6 +136,7 @@ export async function recordsOf(bind: ViewBind): Promise<RecordsSource> {
 			}))
 		);
 	const source: RecordsSource = {
+		searches: 'names',
 		locked: readOnly(home),
 		entity: {
 			label: known.label,

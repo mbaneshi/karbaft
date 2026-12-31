@@ -1,4 +1,5 @@
 <script lang="ts">
+	import SearchBox from '../data/SearchBox.svelte';
 	import { untrack, type Snippet } from 'svelte';
 	import type { Filter, HistoryEntry, Row } from '$lib/api/daftar';
 	import { NETWORK_ERROR, Problem } from '$lib/api/core';
@@ -9,7 +10,6 @@
 	import Link from '../Link.svelte';
 	import Sheet from '../Sheet.svelte';
 	import Skeleton from '../Skeleton.svelte';
-	import TextField from '../TextField.svelte';
 	import { toasts } from '../toast.svelte';
 	import DataTable from '../data/DataTable.svelte';
 	import HistoryDiff from '../data/HistoryDiff.svelte';
@@ -90,17 +90,6 @@
 	// ---- search (applied after a short pause) and list refresh ----
 	let typed = $state(untrack(() => q));
 	let generation = $state(0);
-	let timer: ReturnType<typeof setTimeout> | undefined;
-	function onsearch() {
-		clearTimeout(timer);
-		timer = setTimeout(() => (q = typed.trim()), 300);
-	}
-	function applyNow(e: SubmitEvent) {
-		e.preventDefault();
-		clearTimeout(timer);
-		q = typed.trim();
-	}
-
 	// The rows on screen, so a click on a cell can open its row.
 	let shownRows: Row[] = [];
 	let lseq = 0;
@@ -257,9 +246,7 @@
 <div class="list-detail">
 	<div class="bar">
 		{#if searchable}
-			<form class="search" role="search" aria-label={PATTERNS.searchIn(entity.labelPlural)} onsubmit={applyNow}>
-				<TextField id="{idPrefix}search" type="search" label={PATTERNS.search} bind:value={typed} oninput={onsearch} />
-			</form>
+			<SearchBox id="{idPrefix}search" label={PATTERNS.searchIn(entity.labelPlural)} text={PATTERNS.search} bind:typed bind:q />
 		{/if}
 		<div class="bar-actions">
 			{@render actions?.({ q, filters, visible })}
@@ -379,11 +366,10 @@
 		justify-content: space-between;
 		gap: var(--space-gap-inline);
 	}
-	.search {
+	.bar :global(.search) {
 		flex: 1 1 14rem;
-		max-inline-size: 24rem;
 	}
-	.search :global(.kit-field) {
+	.bar :global(.search .kit-field) {
 		margin-block-end: 0;
 	}
 	.bar-actions {

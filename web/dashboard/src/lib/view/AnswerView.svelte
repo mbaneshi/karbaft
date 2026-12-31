@@ -79,7 +79,7 @@
 	{:else}
 		<svelte:boundary>
 			<div class="drawn">
-				<ViewTree {root} reads={loaded.reads} />
+				<ViewTree {root} refusals="in-place" reads={loaded.reads} />
 			</div>
 			<p class="note">{AGENT.viewNow}</p>
 			{#snippet failed()}

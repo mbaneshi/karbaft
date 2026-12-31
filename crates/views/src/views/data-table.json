@@ -15,7 +15,8 @@
       "emptyTitle",
       "emptyText",
       "emptyIcon",
-      "offText"
+      "offText",
+      "search"
     ],
     "required": [
       "label"
@@ -106,6 +107,12 @@
         "type": "string",
         "x-label": "متن وقتی این بخش خاموش است",
         "x-description": "Shown in place of the table when the record type's module is switched off."
+      },
+      "search": {
+        "type": "boolean",
+        "x-label": "خانهٔ جست‌وجو",
+        "default": false,
+        "x-description": "For a screen document: a search field over the table, sent as the read's q. entities.list searches the record's title only, daftar.browse all visible text. Not together with bind.where.q, and not on a read without q."
       }
     }
   },

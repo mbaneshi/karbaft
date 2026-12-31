@@ -6,6 +6,10 @@
 	import EmptyState from '$lib/components/EmptyState.svelte';
 	import { ENTITIES } from '$lib/messages/entities';
 	import { MODULES } from '$lib/messages/modules';
+	import SearchBox from '$lib/components/data/SearchBox.svelte';
+	import type { ListLoader } from '$lib/components/patterns/types';
+	import { KIT } from '$lib/messages/kit';
+	import { PATTERNS } from '$lib/messages/patterns';
 	import { useReadOnly } from '$lib/readOnly';
 	import { go, offered, type Action } from './actions';
 
@@ -14,9 +18,15 @@
 	 * address has `{{item.id}}` stands on each row; any other stands under the
 	 * words of the empty list.
 	 */
-	let { actions = [], ...table }: ComponentProps<typeof DataTable> & { actions?: Action[] } = $props();
+	let { actions = [], search, ...table }: ComponentProps<typeof DataTable> & { actions?: Action[]; search?: 'names' | 'all' } = $props();
+	let typed = $state('');
+	let q = $state('');
+	const id = $props.id();
+	const clear = () => (typed = q = '');
 	const readOnly = useReadOnly();
 	const offers = $derived(actions.filter((a) => offered(a, readOnly())));
+	/** A search that found nothing is never «nothing here yet». */
+	const empty = $derived(q ? noMatch : table.emptyTitle ? none : undefined);
 	/** An action that names no row is the empty list's first button. */
 	const shown = $derived(offers.filter((a) => a.href.includes('{{item.id}}')));
 	const first = $derived(offers.find((a) => !shown.includes(a)));
@@ -26,8 +36,9 @@
 	let rows: Row[] = [];
 	const load = $derived.by(() => {
 		const from = table.load;
-		return async (...args: Parameters<typeof from>) => {
-			const page = await from(...args);
+		const asked = q;
+		return async (query: Parameters<typeof from>[0]) => {
+			const page = await (from as ListLoader)(query, asked);
 			rows = page.rows;
 			return page;
 		};
@@ -54,17 +65,27 @@
 	{#if first}<Button variant="primary" icon={first.icon} onclick={() => go(first)}>{first.label}</Button>{/if}
 {/snippet}
 
+{#snippet noMatch()}
+	<EmptyState title={ENTITIES.noMatch(q)} text={ENTITIES.noMatchText} icon="search">
+		{#snippet action()}<Button onclick={clear}>{ENTITIES.clearSearch}</Button>{/snippet}
+	</EmptyState>
+{/snippet}
+
 {#snippet none()}
 	<EmptyState title={table.emptyTitle ?? ''} text={readOnly() ? undefined : table.emptyText} icon={table.emptyIcon ?? 'table'} action={first ? button : undefined} />
 {/snippet}
 
+{#if search}
+	<SearchBox {id} label={PATTERNS.searchIn(table.label)} text={ENTITIES.search} hint={search === 'names' ? KIT.searchNames : KIT.searchAll} bind:typed bind:q />
+{/if}
+
 {#if shown.length}
 	<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
 	<div class="table" {onclick}>
-		<DataTable {...table} {load} empty={table.emptyTitle ? none : undefined} {rowAction} rowActionLabel={ENTITIES.colActions} onrowopen={(row: Row) => go(shown[0], row.key)} />
+		<DataTable {...table} {load} asked={q} {empty} {rowAction} rowActionLabel={ENTITIES.colActions} onrowopen={(row: Row) => go(shown[0], row.key)} />
 	</div>
 {:else}
-	<DataTable {...table} empty={table.emptyTitle ? none : undefined} />
+	<DataTable {...table} {load} asked={q} {empty} />
 {/if}
 
 <style>

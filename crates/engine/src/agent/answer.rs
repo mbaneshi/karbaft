@@ -338,7 +338,14 @@ impl Answer {
 /// of them and an answer that sets one is refused, until they are opened.
 fn closed(view: &str) -> &'static [&'static str] {
     match view {
-        "data-table" => &["columns", "emptyTitle", "emptyText", "emptyIcon", "offText"],
+        "data-table" => &[
+            "columns",
+            "emptyTitle",
+            "emptyText",
+            "emptyIcon",
+            "offText",
+            "search",
+        ],
         _ => &[],
     }
 }

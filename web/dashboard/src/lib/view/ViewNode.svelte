@@ -23,7 +23,7 @@
 	import Skeleton from '$lib/components/Skeleton.svelte';
 	import { KIT } from '$lib/messages/kit';
 	import Self from './ViewNode.svelte';
-	import { statusOf, useScreen } from './screenState.svelte';
+	import { isForbidden, isOff, useScreen } from './screenState.svelte';
 
 	/** One node of a view tree: its renderer, its read's answer, its children (UI primitives stage 6b-1). */
 	interface Props {
@@ -56,7 +56,7 @@
 	});
 
 	let late = $state<ReadAnswer>({ state: 'pending' });
-	/** The route said 403: this part is not drawn, and the screen says so. */
+	/** The route said «no right»: this part is not drawn, and the screen says so. A head never goes. */
 	let forbidden = $state(false);
 
 	$effect(() => {
@@ -65,12 +65,14 @@
 		let live = true;
 		late = { state: 'pending' };
 		forbidden = false;
-		if (node.bind) screen.reading.add(node.id);
-		/** The 403 itself, at the read or at a list's page. */
+		// A head is not one of the parts: it stays and says its own words.
+		const part = !!node.bind && node.type !== 'view-head';
+		if (part) screen.reading.add(node.id);
+		/** The refusal itself, at the read or at a list's page. */
 		const refuse = (e: unknown) => {
-			if (!live || statusOf(e) !== 403) return;
+			if (!live || screen.inPlace || !isForbidden(e)) return;
 			forbidden = true;
-			screen.refused.add(node.id);
+			if (part) screen.refused.add(node.id);
 		};
 		const watched = (v: ReadAnswer): ReadAnswer => {
 			if (v.state !== 'records') return v;
@@ -92,7 +94,7 @@
 				if (!live) return;
 				screen.refused.delete(node.id);
 				refuse(e);
-				const off = !!(e as { off?: boolean })?.off;
+				const off = !!(e as { off?: boolean }).off || isOff(e);
 				if (off) screen.off = true;
 				late = { state: 'error', message: e instanceof Error && e.message ? e.message : NETWORK_ERROR, off };
 			}
@@ -102,7 +104,7 @@
 		};
 	});
 
-	const answer = $derived(asked instanceof Promise ? late : asked);
+	const answer = $derived<ReadAnswer>(forbidden && node.type === 'view-head' ? { state: 'none' } : asked instanceof Promise ? late : asked);
 	const shown = $derived(r ? r.adapt(node, answer) : null);
 	const kids = $derived(node.children ?? []);
 	// A frame whose every reading part was refused goes with them: its title would name the part.
@@ -126,7 +128,7 @@
 		<Skeleton lines={3} />
 	</div>
 {:else if r && shown}
-	{@const C = shown.actions || shown.emptyTitle ? (r.acting ?? r.component) : r.component}
+	{@const C = shown.actions || shown.emptyTitle || shown.search ? (r.acting ?? r.component) : r.component}
 	{#if r.container}
 		<C {...shown}>
 			{#if answer.state === 'items'}

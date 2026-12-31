@@ -11,15 +11,27 @@
 	 * no element; each node finds its renderer by type and takes its facts
 	 * from `reads` at render time.
 	 */
-	let { root, reads }: { root: Node; reads: ReadProvider } = $props();
+	let {
+		root,
+		reads,
+		refusals
+	}: {
+		root: Node;
+		reads: ReadProvider;
+		/** A screen that says a refusal in the refused part's own place, as it did before the screen said it once. */
+		refusals?: 'in-place';
+	} = $props();
 	const screen = provideScreen();
+	$effect.pre(() => {
+		screen.inPlace = refusals === 'in-place';
+	});
 	const shared = $derived(onceRows(reads));
 	// The head stays; the line about hidden parts stands under it.
 	const head = $derived(root.children?.[0]?.type === 'view-head' ? root.children[0] : undefined);
 	const rest = $derived((root.children ?? []).filter((c) => c !== head));
 </script>
 
-{#if head}<ViewNode node={head} reads={shared} />{/if}{#if screen.denied}<EmptyState title={KIT.noAccess} text={KIT.noAccessText} icon="user" />{:else}{#if screen.refused.size}<p class="hidden-parts" role="status">{KIT.partsHidden}</p>{/if}{#each rest as c (c.id)}<ViewNode node={c} reads={shared} />{/each}{/if}
+{#if head}<ViewNode node={head} reads={shared} />{/if}{#if screen.denied}<!-- The way to the neighbouring screens stays. -->{#each rest.filter((c) => c.type === 'view-tabs') as c (c.id)}<ViewNode node={c} reads={shared} />{/each}<EmptyState title={KIT.noAccess} text={KIT.noAccessText} icon="user" />{:else}{#if screen.refused.size}<p class="hidden-parts" role="status">{KIT.partsHidden}</p>{/if}{#each rest as c (c.id)}<ViewNode node={c} reads={shared} />{/each}{/if}
 
 <style>
 	.hidden-parts {

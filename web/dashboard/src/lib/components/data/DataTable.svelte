@@ -56,6 +56,7 @@
 		emptyIcon = 'table',
 		tools = true,
 		reload = 0,
+		asked = '',
 		rowAction,
 		rowActionLabel = '',
 		onrowopen
@@ -85,6 +86,8 @@
 		tools?: boolean;
 		/** Raise it to fetch the current page again, keeping page and sort. */
 		reload?: number;
+		/** What the loader is asked besides: a new one starts again at page one. */
+		asked?: string;
 		onrowopen?: (row: Row) => void;
 		/** A trailing cell per row (e.g. an edit button); receives the row and its name (first column). */
 		rowAction?: Snippet<[{ row: Row; name: string }]>;
@@ -102,7 +105,7 @@
 	let seq = 0;
 
 	const shown = $derived(columns.filter((c) => visible.includes(c.key)));
-	const queryKey = $derived(JSON.stringify([sort, desc, filters, visible]));
+	const queryKey = $derived(JSON.stringify([sort, desc, filters, visible, asked]));
 
 	/**
 	 * Keyset paging state, tied to the query it belongs to: `afters[p]` is the

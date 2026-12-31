@@ -211,6 +211,7 @@ const NOT_REACHED: Record<string, Record<string, string>> = {
 		filters: 'the filters a person set, bound by the screen',
 		selected: 'the rows a person ticked, bound by the screen',
 		reload: 'a counter the screen raises to read again after its own change',
+		asked: 'the text of the screen’s own search field, so that a new one starts at page one',
 		empty: 'drawn content for the empty table, given by the screen',
 		rowActionLabel: 'the header of the action column, which only a screen that draws row actions has',
 		onrowopen: 'a function: what the screen does when a row is opened'
@@ -220,7 +221,8 @@ const NOT_REACHED: Record<string, Record<string, string>> = {
 /** What a Definition sets and the view tree draws itself, not the component, each with where. */
 const BY_THE_TREE: Record<string, Record<string, string>> = {
 	'data-table': {
-		offText: 'ViewNode shows it in place of the table when the module is off'
+		offText: 'ViewNode shows it in place of the table when the module is off',
+		search: 'ViewTable draws the search field over the table'
 	},
 	'record-view': {
 		offText: 'ViewNode shows it in place of the record when the module is off'

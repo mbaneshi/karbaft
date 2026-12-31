@@ -81,7 +81,13 @@ export function dataTable(node: ViewNode, a: ReadAnswer): Props | null {
 	}
 	const columns = named.length ? [...named, ...s.entity.columns.filter((c) => !named.some((n) => n.key === c.key))] : s.entity.columns;
 	const visible = named.length ? named.map((c) => c.key) : undefined;
-	return defined({ ...own, columns, visible, load: s.load, reveal: s.revealSlot });
+	const search = p.search === true ? s.searches : undefined;
+	// What is typed replaces the document's own search, so a narrowed list would open with one letter.
+	if (search && node.bind?.where?.q) {
+		const load = () => Promise.reject(new Error(KIT.searchAndQ));
+		return defined({ ...own, columns, visible, load });
+	}
+	return defined({ ...own, columns, visible, load: s.load, reveal: s.revealSlot, search });
 }
 
 export function listDetail(node: ViewNode, a: ReadAnswer): Props | null {
