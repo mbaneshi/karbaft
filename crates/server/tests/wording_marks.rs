@@ -9,7 +9,7 @@ use karb_core::site::SiteModule;
 use karb_core::text::Lang;
 use karb_server::app::build_state;
 use karb_server::wording::t;
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 /// The keys as the source has them: the server's match arms and Portuguese table, and the modules' tables.
 fn keys_in_source() -> BTreeSet<String> {
@@ -49,6 +49,19 @@ fn keys_in_source() -> BTreeSet<String> {
     keys
 }
 
+/// The words that never had Arabic: the owner's notices and one dashboard
+/// line. A closed list: any other word with Persian has Arabic.
+const WITHOUT_ARABIC: &[&str] = &[
+    "appointments.owner.today",
+    "leads.owner.unanswered",
+    "licenses.not_loaded",
+    "shop.owner.new_requests",
+    "shop.owner.requests",
+    "work.owner.late",
+    "work.owner.tasks",
+    "work.owner.today",
+];
+
 fn marks(text: &str) -> Vec<&str> {
     let mut marks: Vec<&str> = text
         .split('{')
@@ -73,7 +86,27 @@ async fn every_word_has_the_same_marks_in_every_language() {
     )
     .await
     .unwrap();
-    let keys = keys_in_source();
+    // The source's keys, and every word a module registered.
+    let mut keys = keys_in_source();
+    let mut listed: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
+    for table in karb_core::wording::tables() {
+        for (code, texts) in table {
+            for (key, _) in *texts {
+                keys.insert((*key).to_owned());
+                listed.entry(*key).or_default().push(*code);
+            }
+        }
+    }
+    // A module's word with Persian keeps its Arabic: without it the Arabic page
+    // shows English and nothing says so.
+    let no_arabic: Vec<&str> = listed
+        .iter()
+        .filter(|(key, codes)| {
+            codes.contains(&"fa") && !codes.contains(&"ar") && !WITHOUT_ARABIC.contains(key)
+        })
+        .map(|(key, _)| *key)
+        .collect();
+    assert!(no_arabic.is_empty(), "no Arabic for {no_arabic:?}");
     let (mut wrong, mut marked) = (Vec::new(), 0);
     for key in &keys {
         let fa = marks(t(Lang::Fa, key));

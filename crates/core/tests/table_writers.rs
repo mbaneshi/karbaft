@@ -129,7 +129,10 @@ const WRITES_A_RECORD_TABLE: &[(&str, &str)] = &[
 
 /// `<module id>_<TYPE>` of every record type a module declares.
 fn record_tables() -> BTreeSet<String> {
-    let mut tables = BTreeSet::new();
+    // The kernel's own types, whose module is `site`.
+    let mut tables: BTreeSet<String> = ["site_page", "site_post", "site_composition"]
+        .map(str::to_owned)
+        .into();
     for entry in std::fs::read_dir(root().join("crates/modules")).unwrap() {
         let dir = entry.unwrap().path();
         let toml = std::fs::read_to_string(dir.join("module.toml")).unwrap_or_default();

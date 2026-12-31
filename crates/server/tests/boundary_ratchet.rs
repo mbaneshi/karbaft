@@ -224,14 +224,25 @@ fn l3() -> Found {
     found
 }
 
+/// True when the `#[cfg(test)]` at `lines[i]` opens a test module: a lone one
+/// on a function or a constant is one item, and the code after it still counts.
+fn opens_test_module(lines: &[String], i: usize) -> bool {
+    lines[i + 1..]
+        .iter()
+        .map(|l| l.trim())
+        .find(|l| !l.is_empty() && !l.starts_with("#[") && !l.starts_with("//"))
+        .is_some_and(|l| l.starts_with("mod ") || l.starts_with("pub mod "))
+}
+
 /// L4: a module id between double quotes, in server source, outside test
 /// code (as L5 and L6: a test names a module to set up its site).
 fn l4() -> Found {
     let quoted: Vec<String> = module_ids().iter().map(|id| format!("\"{id}\"")).collect();
     let mut found = Found::new();
     for file in server_files() {
-        for (i, line) in lines_of(&file).iter().enumerate() {
-            if line.trim().starts_with("#[cfg(test)]") {
+        let lines = lines_of(&file);
+        for (i, line) in lines.iter().enumerate() {
+            if line.trim().starts_with("#[cfg(test)]") && opens_test_module(&lines, i) {
                 break;
             }
             let code = !line.trim_start().starts_with("//");

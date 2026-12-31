@@ -62,4 +62,6 @@ Kept, because a law, brand or safety rule stands behind the word:
 
 Kept, borderline: `portuguese-texts.test.ts` on the casing of the provider word; `settings.spec.ts` (no English option word on a Persian screen); tests that map an error code to its sentence or compare a whole message sent (`leads/as_today.rs`).
 
+Held too (`wording_marks.rs`): every module word with Persian has Arabic, except eight that never had it (the owner's notices and `licenses.not_loaded`), a closed list.
+
 Not compared: the dashboard's texts built by functions (their values are typed arguments, not `{names}`).
