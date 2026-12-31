@@ -1635,8 +1635,28 @@ fn types_on_the_old_creation_hook_may_only_fall() {
 /// new line is a decision of its owner: the field may be somebody's name or
 /// number, and every asker may show it to its own readers.
 const NAMED_READS: &str = "
+appointments.day bookings: id provider start_label end_label service service_id status name mobile tracking_code movable reminded reminder_stage reminder_why reminder_reason
+appointments.day day: date_label provider_label
+appointments.day moves: booking status
+appointments.day providers: id name
+appointments.hours providers: id name dated_rules
+appointments.hours ranges: provider weekday start end
+appointments.hours week: same extra_openings inactive_with_hours
+appointments.slots free: provider_label any_provider nothing_free
+appointments.slots providers: id name title
+appointments.slots services: id name duration_min
+appointments.slots slots: start label
 appointments.unconfirmed day: bookings
+appointments.upcoming ahead: waiting
+appointments.upcoming bookings: id date day_label start_label service provider name status tracking_code
 channels asks crm.contact
+charges.expenses expenses: id category title amount_rial spent_on reverses reversed
+charges.expenses sum: total_rial
+charges.leases_ending leases: lease unit_label tenant_name until
+charges.month month: month posted expected_rial received_rial owed_rial
+charges.month owing: lease unit unit_label tenant_name has_phone owed_rial reminded_at
+charges.unit_account account: balance_rial
+charges.unit_account lines: id kind lease month amount_rial title paid_on tracking reverses reversed
 crm.contact contact: contact_name
 crm.sales_activity activity: demos_presented contacts replies reply_rate
 crm.sales_activity days: day calls messages replies demos
@@ -1676,16 +1696,39 @@ work asks leads.new_since
 work asks leads.one
 ";
 
-/// The given fields that are about a person, with the asker that needs each:
-/// `channels` shows whom a conversation is with; `public` gets the business's
-/// own telephone and address, which the owner wrote to be shown to search
-/// engines on every page.
-const PERSONAL_FIELDS_GIVEN: [&str; 2] = [
+/// The given fields that may be about a person, with who gets each.
+/// - A booking: the patient's name beside the service, to whoever may read the
+///   bookings (`booking:read`). Their mobile only on the board of one day, from
+///   which the staff call them.
+/// - Who works there (`providers`), as the site's own pages name them; and the
+///   names of services.
+/// - The month of a building says who owes, and the ending leases whose they
+///   are, to whoever may read its ledger: the tenant's name, and whether there
+///   is a number to remind, never the number.
+/// - `crm.contact`: whom a conversation is with, asked by `channels`.
+/// - `seo.head`: the business's own telephone and address, which the owner
+///   wrote to be shown to search engines on every page. Its `tags` have the
+///   name and content of a page's meta tag. No person.
+/// - `licenses.finder`: the name of a sector of trades. No person.
+const PERSONAL_FIELDS_GIVEN: [&str; 13] = [
+    "appointments.day bookings: id provider start_label end_label service service_id status name mobile tracking_code movable reminded reminder_stage reminder_why reminder_reason",
+    "appointments.day providers: id name",
+    "appointments.hours providers: id name dated_rules",
+    "appointments.slots providers: id name title",
+    "appointments.slots services: id name duration_min",
+    "appointments.upcoming bookings: id date day_label start_label service provider name status tracking_code",
+    "charges.leases_ending leases: lease unit_label tenant_name until",
+    "charges.month owing: lease unit unit_label tenant_name has_phone owed_rial reminded_at",
     "crm.contact contact: contact_name",
+    "licenses.finder licenses: id title issuer sector_name",
+    "licenses.finder sectors: slug name count",
     "seo.head site: name defaults logo phone address profiles seal_image seal_link",
+    "seo.head tags: name content",
 ];
 
-const PERSONAL: [&str; 12] = [
+const PERSONAL: [&str; 14] = [
+    "name",
+    "tenant",
     "phone",
     "mobile",
     "email",
@@ -1702,6 +1745,53 @@ const PERSONAL: [&str; 12] = [
 
 fn quoted(s: &str) -> Vec<String> {
     s.split('"').skip(1).step_by(2).map(str::to_owned).collect()
+}
+
+/// The fields of `struct {name}`, which stands in the file of its read. Each is
+/// given under its own name and always: a field that is renamed, laid flat (its
+/// own fields would leave unseen), skipped or named `r#..` is refused.
+fn fields_of(code: &str, name: &str) -> Vec<String> {
+    let start = format!("struct {name} {{");
+    let (before, body) = code
+        .split_once(&start)
+        .unwrap_or_else(|| panic!("struct {name} is not in the file of its read"));
+    let body = body.split("\n}").next().unwrap();
+    let above = before.rsplit("\n\n").next().unwrap();
+    for word in ["rename", "flatten", "skip", "r#"] {
+        let found = above.contains(word) || body.contains(word);
+        assert!(
+            !found,
+            "struct {name}: `{word}` hides a field from NAMED_READS"
+        );
+    }
+    let named = |l: &str| {
+        let l = l.trim().trim_start_matches("pub ");
+        let field = l.split_once(':')?.0;
+        let word = |c: char| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_';
+        (!field.is_empty() && field.chars().all(word)).then(|| field.to_owned())
+    };
+    body.lines().filter_map(named).collect()
+}
+
+#[test]
+fn a_shown_struct_hides_no_field_from_the_list() {
+    let of = |above: &str, field: &str| {
+        let code = format!("fn a() {{}}\n\n{above}\nstruct There {{\n{field}\n    b: u8,\n}}\n");
+        std::panic::catch_unwind(move || fields_of(&code, "There")).ok()
+    };
+    let derive = "#[derive(Serialize)]";
+    let two = Some(vec!["a".to_owned(), "b".to_owned()]);
+    assert_eq!(of(derive, "    pub a: String,"), two);
+    for field in [
+        "    #[serde(rename = \"phone\")]\n    a: String,",
+        "    #[serde(flatten)]\n    a: Person,",
+        "    #[serde(skip_serializing_if = \"Option::is_none\")]\n    a: Option<u8>,",
+        "    r#type: String,",
+    ] {
+        assert_eq!(of(derive, field), None, "{field}");
+    }
+    let all = "#[derive(Serialize)]\n#[serde(rename_all = \"camelCase\")]";
+    assert_eq!(of(all, "    a: String,"), None);
 }
 
 /// The named reads and `asks` lines of every module, as [`NAMED_READS`].
@@ -1730,8 +1820,13 @@ fn named_reads() -> Vec<String> {
                         .split(".gives(")
                         .nth(1)
                         .and_then(|g| g.split(')').next());
-                    let gives = quoted(gives.unwrap_or_default()).join(" ");
-                    out.push(format!("{name} {}: {gives}", quoted(part)[0]));
+                    let typed = part.split(".of::<").nth(1);
+                    let gives = match typed.and_then(|t| t.split('>').next()) {
+                        Some(of) => fields_of(&code, of),
+                        None => quoted(gives.unwrap_or_default()),
+                    };
+                    let key = &quoted(part)[0];
+                    out.push(format!("{name} {key}: {}", gives.join(" ")));
                 }
             }
         }

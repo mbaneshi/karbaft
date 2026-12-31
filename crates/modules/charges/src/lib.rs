@@ -6,6 +6,7 @@
 //! a balance is always the sum of the lines.
 
 mod ledger;
+mod reads;
 mod records;
 mod remind;
 mod run;
@@ -46,6 +47,7 @@ impl Module for Charges {
         m.command_with(|db| remind::Remind { db });
         m.command_with(|db| records::EraseTenant { db });
         m.command_with(|db| records::Retention { db });
+        reads::register(m);
         m.command_with(|db| views::MonthView { db });
         m.command_with(|db| views::Account { db });
         m.command_with(|db| views::Expenses { db });

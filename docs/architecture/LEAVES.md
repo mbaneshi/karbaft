@@ -45,14 +45,14 @@ The numbers below are the starting numbers, counted on `dev` `67052936f`: the fi
 | Visitor numbers | a shared program | 2,935 | 3 | 12 |
 | Members and plans | a shared program | 3,373 | 43 | 19 |
 | Sign-in and staff | a shared program | 2,193 | 37 | 49 |
-| Files | a shared program; its disk adapter (487 lines) is `karb-provider-disk` beside `s3`, not counted here; the kernel's own `end_user.rs` still asks the table `storage_object` whether an account has files | 1,881 | 13 | 29 |
+| Files | a shared program; its disk adapter (487 lines) is `karb-provider-disk` beside `s3`, not counted here; the kernel's own `end_user.rs` still asks the table `storage_object` whether an account has files | 1,876 | 13 | 29 |
 | Languages | a shared program | 1,561 | 26 | 52 |
 | Notices and inbox | a shared program | 678 | 11 | 20 |
 | Wallet's shop front | a shared program | 256 | 21 | 5 |
 | Packs and samples | `crates/packs`; what stands before visitors is still the server's | 259 | 9 | 12 |
-| Dashboard shell | a shared program | 2,561 | 60 | 15 |
+| Dashboard shell | a shared program | 2,585 | 60 | 15 |
 | Stays: server | the program that starts, listens and hands out | 9,190 | – | – |
-| Stays: kernel | the eleven parts and what they stand on | 25,347 | – | – |
+| Stays: kernel | the eleven parts and what they stand on | 25,436 | – | – |
 | Stays: look, pure | `karb-look`, a library under the kernel | 258 | – | – |
 | Stays: theme, pure | `karb-theme`, a library beside `karb-look`; it went under the kernel | 2,376 | – | – |
 | Stays: markdown, pure | `karb-markdown`, a library beside `karb-look`; it went out of the server | 1,115 | – | – |
@@ -61,7 +61,7 @@ The numbers below are the starting numbers, counted on `dev` `67052936f`: the fi
 | Stays: base, pure | `karb-base`, a library under the kernel; it left the kernel's row, not what we carry | 198 | – | – |
 | Stays: files | `karb-files`, the service behind the server's addresses; it went out of the kernel, writes only its four old tables, and is not counted as gone | 1,484 | – | – |
 | Stays: packs | `karb-packs`, a tool of the host that may see `karb-core` (F); it went out of the server | 5,516 | – | – |
-| Dashboard views | part of Dashboard shell; `karb-views`, a crate of its own; it still asks the kernel through names no module may use | 3,286 | 7 | 0 |
+| Dashboard views | part of Dashboard shell; `karb-views`, a crate of its own; it still asks the kernel through names no module may use | 3,315 | 7 | 0 |
 
 ## Order of the moves
 

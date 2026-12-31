@@ -25,9 +25,16 @@ pub fn routes() -> Router<AppState> {
         .route("/sources/{name}", get(items))
 }
 
-/// `{views, reads}`: every view Definition and every dashboard read.
-async fn list(CurrentUser(_): CurrentUser) -> Json<Value> {
-    Json(json!({"views": view::views_json(), "reads": view::reads_json()}))
+/// `{views, reads}`: every view Definition and every dashboard read; a
+/// module's also says how each field of its `parts` is shown.
+async fn list(State(state): State<AppState>, CurrentUser(_): CurrentUser) -> Json<Value> {
+    let mut reads = view::reads_json();
+    for screen in state.modules.screen_reads().screens() {
+        for read in reads.iter_mut().filter(|r| r["name"] == screen.name) {
+            read["parts"] = screen.parts.clone();
+        }
+    }
+    Json(json!({"views": view::views_json(), "reads": reads}))
 }
 
 /// A module's dashboard read (`NamedRead::screen`): signed in, the name, the

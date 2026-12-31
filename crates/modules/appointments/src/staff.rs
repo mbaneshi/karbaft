@@ -21,7 +21,7 @@ use chrono::{DateTime, Duration, NaiveDate, Utc};
 use chrono_tz::Tz;
 use karb_core::sdk::jalali::{day_label, latin_digits, persian_digits};
 use karb_core::sdk::{
-    ActorKind, Autonomy, Command, CommandError, Ctx, Db, Find, PHONE, Records, Tx, Value,
+    ActorKind, Autonomy, Command, CommandError, Ctx, Db, Find, PHONE, Read, Records, Tx, Value,
     async_trait, json, outbox, zone_in,
 };
 use schemars::JsonSchema;
@@ -567,10 +567,21 @@ impl Command for Day {
                 reason: "visitors may not read the schedule".to_owned(),
             });
         }
+        let redact = ctx.actor.kind == ActorKind::Agent;
+        Day::answer(&mut self.db.read().await?, &input, redact).await
+    }
+}
+
+impl Day {
+    /// The command's answer, and a dashboard page's (`reads.rs`). `redact`: for
+    /// an agent, without the patient's name and full mobile.
+    pub(crate) async fn answer(
+        read: &mut Read,
+        input: &DayInput,
+        redact: bool,
+    ) -> Result<DayOut, CommandError> {
         let date = NaiveDate::parse_from_str(input.date.trim(), "%Y-%m-%d")
             .map_err(|_| field("/date", "format", "date must be YYYY-MM-DD"))?;
-        let redact = ctx.actor.kind == ActorKind::Agent;
-        let mut read = self.db.read().await?;
         let provider_label = stored_settings(&mut read.records()).await?.provider_label();
         let location = input.location.as_deref().map(str::trim);
         let mut records = read.records();

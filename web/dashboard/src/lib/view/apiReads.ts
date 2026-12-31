@@ -28,6 +28,7 @@ import {
 } from '../../routes/daftar/describe';
 import { hostsItem, inboxItem, requestsItem, walletItem } from './operatorItems';
 import { bazdidItem, type Item, type ReadProvider, type RecordsSource } from './reads';
+import { RECORD_READS, recordsOf } from './recordReads';
 
 /** What a screen that acts on rows is told of an answer (#852). */
 export interface Seen {
@@ -107,6 +108,7 @@ export function apiReads(context?: { range?: { from: string; to: string } } & Se
 			return overview({ ...range(w.days, context), compare: w.compare === true }).then(bazdidItem);
 		},
 		async records(bind: ViewBind): Promise<RecordsSource> {
+			if (RECORD_READS.includes(bind.from)) return recordsOf(bind);
 			const w = bind.where ?? {};
 			const name = String(w.table ?? '');
 			if (bind.from === 'daftar.browse') {
