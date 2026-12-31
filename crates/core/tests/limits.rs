@@ -51,7 +51,9 @@ fn request(declared: &Declared, clock: &Arc<At>) -> Request {
         ids: Arc::new(karb_core::ids::UuidV7),
         cause: None,
     };
-    declared.request(ctx, Arc::new(Commands::new(Arc::new(RolePolicy))))
+    let commands = Arc::new(Commands::new(Arc::new(RolePolicy)));
+    let reads = sqlx::SqlitePool::connect_lazy("sqlite::memory:").unwrap();
+    declared.request(ctx, commands, reads, "")
 }
 
 fn later(clock: &At, secs: i64) {
@@ -65,8 +67,8 @@ fn wait(refused: Result<karb_core::limits::Used, Refuse>) -> u64 {
     }
 }
 
-#[test]
-fn full_until_the_window_ends_and_a_use_given_back_is_free() {
+#[tokio::test]
+async fn full_until_the_window_ends_and_a_use_given_back_is_free() {
     let (d, clock) = site();
     let r = request(&d, &clock);
     let _kept = r.limit(&[("one", "a")]).unwrap();
@@ -78,8 +80,8 @@ fn full_until_the_window_ends_and_a_use_given_back_is_free() {
     assert_eq!(wait(r.limit(&[("none", "a")])), 5);
 }
 
-#[test]
-fn several_at_once_are_all_or_none_and_the_longest_wait_is_told() {
+#[tokio::test]
+async fn several_at_once_are_all_or_none_and_the_longest_wait_is_told() {
     let (d, clock) = site();
     let r = request(&d, &clock);
     let _a = r.limit(&[("two", "a"), ("one", "a")]).unwrap();
@@ -92,8 +94,8 @@ fn several_at_once_are_all_or_none_and_the_longest_wait_is_told() {
     let _whole = r.limit(&[("two", "c"), ("two", "c")]).unwrap();
 }
 
-#[test]
-fn an_unknown_name_fails_and_takes_nothing() {
+#[tokio::test]
+async fn an_unknown_name_fails_and_takes_nothing() {
     let (d, clock) = site();
     let r = request(&d, &clock);
     let failed = r.limit(&[("one", "a"), ("nine", "a")]);
@@ -101,8 +103,8 @@ fn an_unknown_name_fails_and_takes_nothing() {
     let _free = r.limit(&[("one", "a")]).unwrap();
 }
 
-#[test]
-fn a_full_limit_refuses_a_new_key_until_old_ones_end() {
+#[tokio::test]
+async fn a_full_limit_refuses_a_new_key_until_old_ones_end() {
     let (d, clock) = site();
     let r = request(&d, &clock);
     for i in 0..10_000 {
@@ -114,8 +116,8 @@ fn a_full_limit_refuses_a_new_key_until_old_ones_end() {
     let _room = r.limit(&[("one", "new")]).unwrap();
 }
 
-#[test]
-fn a_caller_is_a_key_that_shows_no_address() {
+#[tokio::test]
+async fn a_caller_is_a_key_that_shows_no_address() {
     let (d, clock) = site();
     let mut a = request(&d, &clock);
     let mut b = request(&d, &clock);
@@ -127,14 +129,14 @@ fn a_caller_is_a_key_that_shows_no_address() {
     assert_ne!(a.caller(), b.caller());
 }
 
-#[test]
+#[tokio::test]
 #[should_panic(expected = "has no window")]
-fn a_window_of_zero_stops_the_start() {
+async fn a_window_of_zero_stops_the_start() {
     site().0.limits().declare("zero", 1, Duration::ZERO);
 }
 
-#[test]
-fn an_empty_key_is_an_error_and_takes_nothing() {
+#[tokio::test]
+async fn an_empty_key_is_an_error_and_takes_nothing() {
     let (d, clock) = site();
     let r = request(&d, &clock);
     // A request the server has not told of its caller has no key.
@@ -147,8 +149,8 @@ fn an_empty_key_is_an_error_and_takes_nothing() {
     let _both = r.limit(&[("two", "a"), ("two", "a")]).unwrap();
 }
 
-#[test]
-fn the_wait_is_rounded_up() {
+#[tokio::test]
+async fn the_wait_is_rounded_up() {
     let (d, clock) = site();
     let r = request(&d, &clock);
     let _used = r.limit(&[("one", "a")]).unwrap();
@@ -156,8 +158,8 @@ fn the_wait_is_rounded_up() {
     assert_eq!(wait(r.limit(&[("one", "a")])), 2);
 }
 
-#[test]
-fn of_many_at_once_exactly_the_number_pass() {
+#[tokio::test]
+async fn of_many_at_once_exactly_the_number_pass() {
     let (d, clock) = site();
     d.limits().declare("ten", 10, Duration::from_secs(60));
     let passed: usize = std::thread::scope(|threads| {
@@ -172,8 +174,8 @@ fn of_many_at_once_exactly_the_number_pass() {
     assert_eq!(passed, 10);
 }
 
-#[test]
+#[tokio::test]
 #[should_panic(expected = "declared twice")]
-fn a_name_given_twice_stops_the_start() {
+async fn a_name_given_twice_stops_the_start() {
     site().0.limits().declare("one", 3, Duration::from_secs(1));
 }
