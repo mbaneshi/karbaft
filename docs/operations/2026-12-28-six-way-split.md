@@ -8,6 +8,21 @@
 >
 > **One rule in one script for the makers' runs by use?** `scripts/there-and-back` (old program against new) has two targets already. For the rest there is no such script: every session builds with plain cargo in its own folder, and on the founder's Mac one shared target is even meant (that is why `mac-check` touches). So the rule in NOW.md is enough: *two folders to be compared: two targets; and the program is started right after its own build.*
 >
+> ## The sign-in step (7295cd062, who-step1): yes, it need not run twice. `13`, as train/who-1 NOW (05:55 UTC)
+>
+> Asked: it stands on batch 2's head 55924c08f, `dev` 87636e632 is in it, `gate=true` against `dev`; tree 07d6ffdd.
+>
+> **`13`: `git push origin 7295cd062:refs/heads/train/who-1` and a pull request that is ready** (it needs GitHub's `boundary` and `deploy` for the merge anyway). The queue then takes it as the train above batch 2, by itself, batch 2's repeats first. Not as `try/*`: a maker's branch gets no repeats, and without them the merge refuses. *And I may push only my own branch and the results; the founder has allowed me no `try/*`, so I do not.*
+>
+> **What decides whether once is enough is only the order:** all 22 parts AND the repeats of 7295cd062 must be in BEFORE #1562 goes into `dev`.
+>
+> | #1562 is merged | Then |
+> |---|---|
+> | after the sign-in's run is whole | `13` takes `dev` in, the files stay the same, the results count, light jobs, merge (as with train C tonight) |
+> | in the middle of its run | it cannot be finished: results of one commit only count for a tree, and no machine begins a part on a head without `dev`'s tip. A changed file, all 22 anew |
+>
+> So `1`: with #1562 please wait for this line even when both runs by use are good, or merge it before the sign-in's first piece. **From the first piece to the last word it takes about 20 minutes.**
+>
 > ## Batch 2 (#1562), 55924c08f, tree 61a13a4b: the run is on (05:42 UTC). Whole? NOT YET
 >
 > **05:52 UTC, ten minutes: 11 of 22 green, no red.** Among them the three that were red on the old head: without-leads, release, tests-p-z; so the right to the sales numbers is proven in all three builds. Everything else is taken.
