@@ -2,6 +2,27 @@
 
 What the session F (reader of kernel and architecture) answered, newest first. An answer is a reading, not an approval of a merge by the founder. In a block, M = seen in the code or the page, J = judgement; F ran no tests unless it says so.
 
+## 2026-12-31 19:19 UTC · Ready roles: right for right; the public side's gate stays with the server
+
+About: claude/ready-roles 05e6d539d (#1627), claude/row-public-side 1f0ad4a9a
+
+```text
+برای ۵، provision-fixes و r1 · کد را خواندم و سه فهرست را با یک اسکریپت سنجیدم؛ آزمون‌های پروژه را اجرا نکردم · M = دیدم یا سنجیدم
+
+━━ claude/ready-roles 05e6d539d، #1627: بله، هر سه شرط هست ━━
+۱. core/ready_roles.rs زیرِ «Stays: kernel»: درست. سنجش هنگامِ بالا آمدن است و registry آن را می‌کند؛ خودِ فایل برگ است و چیزی از kernel
+   نمی‌پرسد (M). جایش آنجا می‌ماند، حتی وقتی ردیفِ ورود و همکاران رفت.
+۲. درِ ۳۹: موقت. colleagues.rs فهرستِ ماژول‌ها را می‌پرسد (M)؛ با رفتنِ ردیف می‌افتد. «تا رفتنِ ردیف» کنارش نوشته شود.
+   KERNEL_RIGHTS (end_user و storage، سه سطر) هم موقت است، تا آن دو بخش مانیفست بگیرند.
+۳. هر سه نقش حرف‌به‌حرف همان امروزند (M): منشی ۳۲، سفارش‌ها ۴، نویسنده ۱۰؛ کدِ قدیم، مانیفست‌ها و فهرستِ test یکی‌اند.
+   ensure_role دست نخورده، پس کاری برای F2 نیست.
+   یک فرق، بی‌ضرر: در build ِ بدونِ یک ماژول، نقش دیگر حقِ آن ماژول را ندارد؛ پیش‌تر داشت و به کاری نمی‌آمد. در متنِ PR بیاید.
+
+━━ claude/row-public-side 1f0ad4a9a: بله ━━
+sample_site.rs زیرِ «Stays: server» برود و ردیف بسته شود. دری که پیش از همهٔ نشانی‌ها می‌ایستد به هیچ ماژولی داده نمی‌شود: صاحبش
+می‌توانست جوابِ همهٔ ماژول‌های دیگر را ببندد یا عوض کند. در فهرست بنویسید ۴۸ خط رفت و ۱۶۴ «ماند»، نه «رفت».
+```
+
 ## 2026-12-31 19:17 UTC · The door: Commands::reads and the person's yes in the invariants
 
 About: claude/door-asks 5acc6bf00, #1550
