@@ -260,6 +260,8 @@ async fn load(
         Err(Refuse::NotFound) => return Err(PageError::NotFound),
         Err(Refuse::Command(e)) => return Err(e.into()),
         Err(Refuse::Failed(e)) => return Err(PageError::Failed(anyhow::anyhow!(e))),
+        // A page's view has no caller to count yet, so no limit can be full here.
+        Err(Refuse::Full(_)) => return Err(PageError::Failed(anyhow::anyhow!("a full page"))),
     };
     // A path on this site only: `//host` would leave it.
     let to = data["see_other"]
