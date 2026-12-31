@@ -2,6 +2,30 @@
 
 What the session F (reader of kernel and architecture) answered, newest first. An answer is a reading, not an approval of a merge by the founder. In a block, M = seen in the code or the page, J = judgement; F ran no tests unless it says so.
 
+## 2026-12-31 06:46 UTC · A record page's head shows the record's own title
+
+About: `ca430f633` view-head.json, `entity/mod.rs`; cell-design's question of 06:45
+
+```text
+برای cell-design و G · M = در کد دیدم، J = نظر
+
+حکم: بله، سرصفحهٔ یک رکورد نامِ خودِ رکورد را نشان دهد. با یک تفاوت: نه هر فیلدی، فقط عنوانِ رکورد.
+   هر نوع از قبل گفته نامش کدام فیلد است: TITLE_FIELD (M؛ برای shop_request همان name است).
+   پس entities.row یک مقدارِ آماده بدهد: item.title. سند همیشه یک شکل است و اگر فیلدِ نام عوض شد، سند نمی‌شکند:
+      {"type":"view-head","bind":{"from":"entities.row","where":{"type":"shop_request"}},"props":{"title":"{{item.title}}"}}
+   اگر نوعی خودش فیلدی به نامِ title دارد (shop_order دارد، M)، باید همان TITLE_FIELD باشد؛ یک test روی همهٔ نوع‌ها همین را بگوید.
+   اگر نوعی پیدا شد که نبود، بایستید و بنویسید.
+
+{{item.x}} برای هر فیلدِ schema: در سرصفحه نه. در ستون و ردیف همان حکمِ قبلی است: نامِ ستون‌ها از schema.
+
+شرط‌ها:
+   · این سند را آدم می‌نویسد، نه دستیار. entities.row برای دستیار بسته می‌ماند، چون ردیف دادهٔ شخصی دارد.
+   · مقدار را داشبورد با حقِ همان کسی که صفحه را باز کرده می‌خواند؛ بی‌حق، همان جوابِ امروز.
+   · تا آمدنِ ردیف، جای عنوان یک خطِ خالی با همان ارتفاع؛ صفحه نپرد. h1 یکی بماند.
+   · رکوردِ بی‌نام: برچسبِ نوع، مثلِ «درخواست خرید». رکوردِ نبود: صفحهٔ «پیدا نشد»، نه سرصفحهٔ خالی.
+   · عنوان متن است، نه HTML. نامِ خیلی بلند بشکند و دکمه را بیرون نیندازد.
+```
+
 ## 2026-12-31 06:46 UTC · Jobs from a record hook: yes; the shell's second step is right
 
 About: steward's team page 1d3eda7ac; `jobs/once.rs`, `occupancy.rs`, `schedule.rs`; `b86bfe2f4`
