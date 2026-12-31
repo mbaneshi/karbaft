@@ -99,6 +99,14 @@ macro_rules! no_in_sql {
 }
 pub(crate) use no_in_sql;
 
+/// Whether a stored text writes a letter of the Latin alphabet as a number
+/// (`\u0074`), as a name in it may be. No program of ours does.
+macro_rules! spelt_in_numbers_in_sql {
+    () => {
+        r"data GLOB '*\u00[4-7]*'"
+    };
+}
+
 /// Whether a stored text may say `$key` twice, by its letters alone.
 macro_rules! maybe_twice_in_sql {
     ($key:literal) => {
@@ -106,14 +114,16 @@ macro_rules! maybe_twice_in_sql {
     };
 }
 
-/// The same for certain. The letters are looked at first: only a text in
-/// question is read as JSON for it.
+/// The same for certain, by the names as they are read. The letters are looked
+/// at first: only a text in question is read as JSON for it.
 macro_rules! twice_in_sql {
     ($key:literal) => {
         concat!(
-            "(",
+            "((",
             maybe_twice_in_sql!($key),
-            " AND (SELECT COUNT(*) FROM json_each(data) WHERE key = '",
+            " OR ",
+            spelt_in_numbers_in_sql!(),
+            ") AND (SELECT COUNT(*) FROM json_each(data) WHERE key = '",
             $key,
             "') > 1)"
         )
@@ -137,6 +147,8 @@ macro_rules! suspect_in_sql {
             maybe_twice_in_sql!("offers_ok"),
             " OR ",
             maybe_twice_in_sql!("bale_id"),
+            " OR ",
+            spelt_in_numbers_in_sql!(),
             " ELSE 1 END"
         )
     };
@@ -167,17 +179,19 @@ macro_rules! no_going_by_in_sql {
 
 /// The indexes of [`suspect_in_sql`]: empty on a sound site.
 ///
-/// **When the condition changes, the name changes with it** (`..._suspect_3`)
+/// **When the condition changes, the name changes with it** (`..._suspect_4`)
 /// and the old one is dropped here: `IF NOT EXISTS` leaves an old site its old
 /// index, the question no longer goes through it, and every message is slow
 /// again without a word.
 pub(crate) const SUSPECTS: &str = concat!(
     "DROP INDEX IF EXISTS crm_crm_business_suspect;
      DROP INDEX IF EXISTS crm_crm_contact_suspect;
-     CREATE INDEX IF NOT EXISTS crm_crm_business_suspect_2 ON crm_crm_business (id) WHERE ",
+     DROP INDEX IF EXISTS crm_crm_business_suspect_2;
+     DROP INDEX IF EXISTS crm_crm_contact_suspect_2;
+     CREATE INDEX IF NOT EXISTS crm_crm_business_suspect_3 ON crm_crm_business (id) WHERE ",
     suspect_in_sql!(),
     ";
-     CREATE INDEX IF NOT EXISTS crm_crm_contact_suspect_2 ON crm_crm_contact (id) WHERE ",
+     CREATE INDEX IF NOT EXISTS crm_crm_contact_suspect_3 ON crm_crm_contact (id) WHERE ",
     suspect_in_sql!(),
     ";"
 );
@@ -207,6 +221,23 @@ pub(crate) struct Unreadable {
     pub created_at: String,
 }
 
+impl Unreadable {
+    /// A business, or else a contact.
+    pub fn of(business: bool, id: String, version: i64, created_at: String) -> Self {
+        let kind = if business {
+            Business::TYPE
+        } else {
+            Contact::TYPE
+        };
+        Unreadable {
+            kind,
+            id,
+            version,
+            created_at,
+        }
+    }
+}
+
 /// Why nothing goes out while there is an [`Unreadable`].
 pub(crate) const UNREADABLE: &str = "unreadable_no";
 
@@ -231,16 +262,8 @@ pub(crate) async fn unreadable(
         .fetch_all(conn)
         .await
         .map_err(other)?;
-    let row = |(business, id, version, created_at)| Unreadable {
-        kind: if business {
-            Business::TYPE
-        } else {
-            Contact::TYPE
-        },
-        id,
-        version,
-        created_at,
-    };
+    let row =
+        |(business, id, version, created_at)| Unreadable::of(business, id, version, created_at);
     Ok(rows.into_iter().map(row).collect())
 }
 
@@ -278,23 +301,28 @@ pub(crate) async fn known(conn: &mut SqliteConnection) -> Result<Option<Closed>,
     if !unreadable(conn).await?.is_empty() {
         return Ok(None);
     }
-    let rows: Vec<ClosedRow> = sqlx::query_as(
-        // Compared and cast in SQL, so a row with an odd value in it is still
-        // read.
+    type Stored = (Option<Vec<u8>>, bool, Option<Vec<u8>>, Option<Vec<u8>>);
+    let rows: Vec<Stored> = sqlx::query_as(
+        // Compared and cast in SQL, and as bytes, so a row with an odd value or
+        // half a letter in it is still read.
         concat!(
-            "SELECT id, ",
+            "SELECT CAST(id AS BLOB), ",
             no_in_sql!(),
-            ", CAST(json_extract(data, '$.phone') AS TEXT), NULL FROM crm_crm_business
+            ", CAST(json_extract(data, '$.phone') AS BLOB), NULL FROM crm_crm_business
              UNION ALL
-             SELECT CAST(json_extract(data, '$.business') AS TEXT), ",
+             SELECT CAST(json_extract(data, '$.business') AS BLOB), ",
             no_in_sql!(),
-            ", CAST(json_extract(data, '$.phone') AS TEXT),
-               CAST(json_extract(data, '$.bale_id') AS TEXT) FROM crm_crm_contact"
+            ", CAST(json_extract(data, '$.phone') AS BLOB),
+               CAST(json_extract(data, '$.bale_id') AS BLOB) FROM crm_crm_contact"
         ),
     )
     .fetch_all(conn)
     .await
     .map_err(other)?;
+    let rows: Vec<ClosedRow> = rows
+        .into_iter()
+        .map(|(whose, no, phone, chat)| (whose.map(text), no, phone.map(text), chat.map(text)))
+        .collect();
     let mut businesses: HashSet<String> = rows
         .iter()
         .filter(|r| r.1)
@@ -340,6 +368,11 @@ fn ways_of(rows: &[ClosedRow], of: &HashSet<String>) -> (HashSet<String>, HashSe
             .filter_map(chat_key)
             .collect(),
     )
+}
+
+/// Bytes that should be text; what is none becomes a mark no number has.
+pub(crate) fn text(bytes: Vec<u8>) -> String {
+    String::from_utf8(bytes).unwrap_or_else(|e| String::from_utf8_lossy(e.as_bytes()).into_owned())
 }
 
 /// Why the business with this id is closed to contact, if it is: it, or a

@@ -284,6 +284,6 @@ async fn the_index_is_the_one_of_this_condition() {
     .unwrap();
     assert_eq!(
         names,
-        ["crm_crm_business_suspect_2", "crm_crm_contact_suspect_2"]
+        ["crm_crm_business_suspect_3", "crm_crm_contact_suspect_3"]
     );
 }

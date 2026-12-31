@@ -694,41 +694,44 @@ async fn revisions_name_the_person_who_saved() {
     assert_eq!(revs[0].actor_name.as_deref(), Some("admin"));
 }
 
-/// Deleting is the way out of a row whose text is no JSON: nothing else can be
-/// done with it. Its event says that it went and nothing of what it held.
+/// Deleting is the way out of a row whose text is no JSON, or no text at all. Its event says that it went and nothing of what it held.
 #[tokio::test]
 async fn a_row_that_is_no_json_can_be_deleted() {
-    let t = setup().await;
-    let made = t
-        .commands
-        .run(&t.admin, "note.create", json!({"data": note("a")}));
-    let id = made.await.unwrap()["id"].as_str().unwrap().to_owned();
-    sqlx::query("UPDATE test_note SET data = '{bad secret' WHERE id = ?")
-        .bind(&id)
-        .execute(&t.pool)
-        .await
-        .unwrap();
-    let stale = json!({"id": id, "version": 2});
-    let stale = t.commands.run(&t.admin, "note.delete", stale).await;
-    assert!(matches!(
-        stale.unwrap_err(),
-        CommandError::EntityConflict { current: 1 }
-    ));
-    let input = json!({"id": id, "version": 1});
-    t.commands
-        .run(&t.admin, "note.delete", input)
-        .await
-        .unwrap();
-    let left: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM test_note")
-        .fetch_one(&t.pool)
-        .await
-        .unwrap();
-    assert_eq!(left, 0);
-    let events: Vec<(String, Option<String>)> =
-        sqlx::query_as("SELECT event, before FROM event_log WHERE entity_id = ? ORDER BY rowid")
+    for stored in ["'{bad secret'", "CAST('{bad secret' AS BLOB)", "x'ff00fe'"] {
+        let t = setup().await;
+        let made = t
+            .commands
+            .run(&t.admin, "note.create", json!({"data": note("a")}));
+        let id = made.await.unwrap()["id"].as_str().unwrap().to_owned();
+        let sql = format!("UPDATE test_note SET data = {stored} WHERE id = ?");
+        sqlx::query(sqlx::AssertSqlSafe(sql))
             .bind(&id)
-            .fetch_all(&t.pool)
+            .execute(&t.pool)
             .await
             .unwrap();
-    assert_eq!(events[1], ("note.deleted".to_owned(), None));
+        let stale = json!({"id": id, "version": 2});
+        let stale = t.commands.run(&t.admin, "note.delete", stale).await;
+        assert!(matches!(
+            stale.unwrap_err(),
+            CommandError::EntityConflict { current: 1 }
+        ));
+        let input = json!({"id": id, "version": 1});
+        t.commands
+            .run(&t.admin, "note.delete", input)
+            .await
+            .unwrap();
+        let left: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM test_note")
+            .fetch_one(&t.pool)
+            .await
+            .unwrap();
+        assert_eq!(left, 0, "{stored}");
+        let events: Vec<(String, Option<String>)> = sqlx::query_as(
+            "SELECT event, before FROM event_log WHERE entity_id = ? ORDER BY rowid",
+        )
+        .bind(&id)
+        .fetch_all(&t.pool)
+        .await
+        .unwrap();
+        assert_eq!(events[1], ("note.deleted".to_owned(), None));
+    }
 }
