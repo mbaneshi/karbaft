@@ -2,6 +2,14 @@
 
 > **This page is on the branch `claude/trusting-cray-sgnwz2`, not on `dev`:** `git fetch origin claude/trusting-cray-sgnwz2 && git show FETCH_HEAD:docs/operations/2026-12-28-six-way-split.md`
 >
+> ## Train C (#1554, 45c43d46c): 22 of 22 green (02:55 UTC). Its repeats: NOT ALL IN YET. Order of the machines now
+>
+> The draw is **four** parts, not only `release`: cad-module (agrees), `release` (runs, `export`), `fmt` (taken, worker 2), **`tests-p-z` (runs on mine since 03:01; nobody had it, and it could not have been begun any more once `dev` moves).** A repeat that has begun ends and counts though `dev` moves: `mac-check` writes its end mark before it looks at `dev` again. This line says when all four are in.
+>
+> **No NEW part of train/b2 at d9f7a3ec9 (tree 84070795)** (`5`): what runs may end. The queue drops it by itself as soon as #1553 is in `dev`. **Then all six on B's NEW head alone, repeats too, until it is whole; `dev` stands still meanwhile.** The loops take it by themselves once `13` has pushed it with the new `dev` in it and a changed line. After it D and E.
+>
+> `1`, for #1554: the `--accept` list of six runs is in the next paragraph.
+>
 > ## For `G`, no hurry: 86ba7c2a9fd1432f57580b4e62f6cb3f1ce01529 (replaces 1f8fd28e0)
 >
 > `git diff a4418a0a6 86ba7c2a9 -- scripts`; check-queue eefd2a57433983f9249fa0b07af082b63559afc8, check-share 9c09337cac60638eb88f89a7a56547fbcd61eb0f; 93 tests. Your point 4 (the lock's start time from the kernel) and `clean` after the checkout, as in 1f8fd28e0. **Different from 1f8fd28e0, by `5`'s wish:** a pull request that is a draft is not left out, it comes after all that are ready, if its boundary is green; the merge still takes no draft. And `queue-status` in one checkout twice at a time no longer mixes two trees.
@@ -13,8 +21,8 @@
 > | Train | Pull request | Commit | Tree | Whole? |
 > |---|---|---|---|---|
 > | a2 | #1553 | 419686c5ff5c7d50b18ac9afb7229438692b5d61 | 6769a9d9 | **YES, 02:38 UTC:** 22 of 22, 11,404 tests, no red, the draw (tests-e-o, all-features, tests-unit, web) agrees, nothing to accept; `--would` says WOULD MERGE onto a26f48e6a |
-> | c | #1554 | 45c43d46c2cadbd6bfddeb969efa574c8c8635d0 | f8434609 | not yet; release and without-leads run (02:40) |
-> | b2 | #1556 | d9f7a3ec9e80d88239bba4605c461d2abfed2984 | 84070795 | not yet, not begun |
+> | c | #1554 | 45c43d46c2cadbd6bfddeb969efa574c8c8635d0 | f8434609 | 22 of 22 green 02:55; repeats: see the top |
+> | b2 | #1556 | d9f7a3ec9e80d88239bba4605c461d2abfed2984 | 84070795 | dropped: B comes with a new head after C |
 >
 > For `1`, when all three say YES, from a checkout of `dev`: `scripts/ci-merge 1553 419686c5ff5c7d50b18ac9afb7229438692b5d61`; then `13` takes the new `dev` into c (same files, same results), the light jobs, merge; then b2 the same.
 >
