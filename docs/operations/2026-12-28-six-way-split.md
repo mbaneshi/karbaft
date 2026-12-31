@@ -8,17 +8,17 @@
 >
 > **One rule in one script for the makers' runs by use?** `scripts/there-and-back` (old program against new) has two targets already. For the rest there is no such script: every session builds with plain cargo in its own folder, and on the founder's Mac one shared target is even meant (that is why `mac-check` touches). So the rule in NOW.md is enough: *two folders to be compared: two targets; and the program is started right after its own build.*
 >
-> ## `13`: PLEASE DO NOT PUSH ANOTHER HEAD OF train/3. b9924595d runs on all six machines since 07:45 UTC
+> ## Batch 3 (#1572): the head is 5d26c9c44, tree dbb045da (07:48 UTC). ALL SIX: break off b9924595d and start again
 >
-> By the founder's rule a running head is locked, only a red's repair is added; the note's move is none. Looked at: nothing at the merge asks for it. `docs/releases/v0.18.57.md` differs by four lines; the tag v0.18.57 is made from `dev` without them, so what is installed does not show them, and **they can move to v0.18.58 with who-3** (#1573, not begun: put that one commit on it now) or with batch 4. A new head of train/3 costs all six about 20 minutes. *Your message "don't start b9924595d" came 07:46, when the first pieces were taken; the queue takes a head as soon as its `boundary` is green.*
+> `13`'s last push came while I asked for none. Its pieces on b9924595d were two minutes old, so it is cheaper to break them off than to end them (publish the reason "train/3 has a new head"; free the claim). Only the release note differs. **From here the head is LOCKED by the founder's rule: nothing but a red's repair.** `dev` d6297c308 stands still. Then #1573 on it.
 >
-> **Order: #1572 at b9924595d (tree 045b1268, `dev` d6297c308 with #1570 and #1571 inside), then #1573 on it. `dev` stands still.** The exception in `brand_only.rs` (one named line, until batch 4) is read and accepted by `G` (b0d37b09e).
+> The exception in `brand_only.rs` (one named line, until batch 4) is read and accepted by `G` (b0d37b09e).
 >
 > ## THE THREE NUMBERS (11:18 Tehran, 31 December; renewed about every hour and at each change)
 >
 > | Since 05:00 Tehran | How many | Which, with the time |
 > |---|---|---|
-> | **went in** | **9** | #1545 05:11 · #1553 06:30 · #1554 06:43 · #1556 07:45 · #1560 08:52 · #1562 09:43 · #1567 10:08 · #1570 and #1571 (between 11:05 and 11:16) |
+> | **went in** | **9** | #1545 05:11 · #1553 06:30 · #1554 06:43 · #1556 07:45 · #1560 08:52 · #1562 09:43 · #1567 10:08 · #1570 11:06 · #1571 11:11 |
 > | **wait** | **2** | #1572: repaired head, runs · #1573: stands on it |
 > | **came back red** | **4 heads** | 05:05 #1544 by chance, two causes repaired · 08:03 batch 1, the system map · 08:41 batch 2, rights of a new read, two names without Portuguese, the views' file · 10:57 batch 3, our brand in `packs` |
 >
