@@ -209,7 +209,8 @@
 		if (folded.some((n) => errorCodes[`/${n}`])) foldOpen = true;
 		await tick();
 		const first = fieldNames.find((n) => errorCodes[`/${n}`]);
-		if (first) control(first)?.focus();
+		// A form that is gone moves no focus: the one after it may have a field by the same name.
+		if (first && actionRow) control(first)?.focus();
 	}
 
 	/**
