@@ -374,26 +374,40 @@ is "a version without the tip of dev is left alone" "$(q shop)" "nothing to do"
 is "and its maker is told" "$(status try/three | grep -c "take dev in and push again")" 1
 git push -q origin ":refs/heads/try/three"
 
-# dev moves by the merge of a version below: the one above takes it in with the same
-# files, but its pieces were begun on the older commit, where none runs any more.
+# A stack whose lower head is merged: the one above does not contain dev's tip, but
+# merging it in would change no file, so it goes on. A head that is in dev does not.
 version train/v20 low
 low=$(git rev-parse HEAD)
 echo high >h && git add h && git commit -qm high && git push -q origin HEAD:refs/heads/train/v21
 high=$(git rev-parse HEAD)
 ONLY=none q shop >/dev/null || true
-git push -q origin ":refs/heads/train/v20"
-GATE=success q shop >/dev/null
-is "the version above has begun" "$(tail -1 "$RAN" | cut -d' ' -f3)" "${high:0:9}"
 merged=$(git commit-tree "$low^{tree}" -p "$(git rev-parse origin/dev)" -p "$low" -m merged)
 git push -q origin "$merged:refs/heads/dev"
-taken=$(git commit-tree "$high^{tree}" -p "$high" -p "$merged" -m "take dev in")
-git push -q origin "$taken:refs/heads/train/v21"
-is "a tree begun before dev moved is left alone, with the reason" "$(GATE=success q shop | grep -c "this tree cannot be finished, change a file\|nothing to do")" 2
-is "and queue-status says it" "$(status train/v21 --wait | grep -c "no machine can finish this tree")" 1
+: >"$RAN"
+GATE=success q shop >/dev/null
+is "the version above a merged one goes on" "$(tail -1 "$RAN" | cut -d' ' -f3)" "${high:0:9}"
+is "and the merged one, still on its branch, is not taken" "$(grep -c "${low:0:9}" "$RAN" || true)" 0
+is "and queue-status does not call it dead" "$(status train/v21 | grep -c "no machine\|take dev in")" 0
+git push -q origin ":refs/heads/train/v20"
+# dev gets one file more than the merge: the tree begun before it cannot be finished.
+git fetch -q origin dev && git checkout -q --detach FETCH_HEAD && echo more >m && git add m && git commit -qm more && git push -q origin HEAD:refs/heads/dev
+before=$(grep -c . "$RAN")
+is "once dev has a file it lacks, the version is left alone" "$(GATE=success q shop) $(grep -c . "$RAN")" "nothing to do $before"
+is "and queue-status says it" "$(status train/v21 --wait | grep -c "take dev in and push again")" 1
+git checkout -q --detach "$high" && git merge -q --no-edit origin/dev && git push -q origin HEAD:refs/heads/train/v21
+taken=$(git rev-parse HEAD)
 git checkout -q --detach "$taken" && echo note >n && git add n && git commit -qm note && git push -q origin HEAD:refs/heads/train/v22
 GATE=success q shop >/dev/null
-is "what stands on it goes on" "$(tail -1 "$RAN" | cut -d' ' -f3)" "$(git rev-parse HEAD | cut -c1-9)"
+is "what stands on it goes on" "$(tail -1 "$RAN" | cut -d' ' -f3)" "${taken:0:9}"
 git push -q origin ":refs/heads/train/v21" ":refs/heads/train/v22"
+# A conflict with dev: not taken.
+git fetch -q origin dev && git checkout -q --detach FETCH_HEAD && echo ours >c && git add c && git commit -qm ours && git push -q origin HEAD:refs/heads/train/v23
+clash=$(git rev-parse HEAD)
+git checkout -q --detach origin/dev && echo theirs >c && git add c && git commit -qm theirs && git push -q origin HEAD:refs/heads/dev
+: >"$RAN"
+is "a version in conflict with dev is left alone" "$(q shop)" "nothing to do"
+is "and nothing of it ran" "$(grep -c "${clash:0:9}" "$RAN" || true)" 0
+git push -q origin ":refs/heads/train/v23"
 
 # A version our parts cannot merge is not in the line, and holds up no other.
 git fetch -q origin dev && git checkout -q --detach FETCH_HEAD

@@ -8,7 +8,8 @@
 #   scripts/check-queue --pieces                         the pieces
 #
 # What waits: every branch train/* on origin, then every branch try/*, and no other name,
-# because its code is run here, that contains the tip of dev and is not in dev.
+# because its code is run here, that contains the tip of dev, or would not change by
+# merging it in, and is not in dev.
 # try/<name> is a maker's own run before they hand over (scripts/queue-status says how it
 # goes): all parts, oldest commit first, each head by itself, without GitHub's jobs and
 # without the drawn share. It is a rehearsal; the merge asks for the run of train/*.
@@ -87,12 +88,22 @@ ours() {
 	}
 	return 1
 }
+# holds <commit> <dev>: the commit's tree is what dev and it make together. Either it
+# contains dev's tip, or merging that tip in would change no file (in a stack, after the
+# lower one is merged): the same tree, so its results stand and ci-merge judges as ever.
+holds() {
+	! git merge-base --is-ancestor "$2" "$1" 2>/dev/null || return 0
+	local made
+	made=$(git merge-tree --write-tree "$1" "$2" 2>/dev/null) && [ "$made" = "$(git rev-parse "$1^{tree}")" ]
+}
+# begun <commit>: it holds dev and is not in dev already.
+begun() { ! git merge-base --is-ancestor "$1" "$dev" && holds "$1" "$dev"; }
 waiting() {
 	local ref commit below draft all=''
 	for ref in $(git for-each-ref --format='%(refname)' refs/remotes/queue/); do
 		commit=$(git rev-parse "$ref") ref=train/${ref#refs/remotes/queue/}
 		! grep -qxF "$commit" <<<"$skip" || continue
-		if git merge-base --is-ancestor "$dev" "$commit" && [ "$commit" != "$dev" ] && ours "$commit" "$ref"; then
+		if begun "$commit" && ours "$commit" "$ref"; then
 			draft=0
 			! grep -qxF "$ref" <<<"$drafts" || draft=1
 			all+="$draft $(git rev-list --count "$dev..$commit") $commit $(git rev-parse "$commit^{tree}") $ref"$'\n'
@@ -108,7 +119,7 @@ waiting() {
 	done < <(sort -n -k1,1 -k2,2 <<<"$all")
 	for ref in $(git for-each-ref --sort=committerdate --format='%(refname)' refs/remotes/try/); do
 		commit=$(git rev-parse "$ref")
-		if git merge-base --is-ancestor "$dev" "$commit" && [ "$commit" != "$dev" ]; then
+		if begun "$commit"; then
 			echo "$commit $(git rev-parse "$commit^{tree}") try/${ref#refs/remotes/try/}"
 		fi
 	done
@@ -238,7 +249,7 @@ run() {
 	if head=$(git ls-remote origin "refs/heads/$branch" 2>/dev/null); then
 		head=${head%%[[:space:]]*}
 		if [ -z "$head" ] || { git fetch -q origin "$head" 2>/dev/null && [ "$(git rev-parse "$head^{tree}")" != "$tree" ]; } ||
-			{ git fetch -q origin dev && ! git merge-base --is-ancestor FETCH_HEAD "$commit"; }; then
+			{ git fetch -q origin dev && ! holds "$commit" FETCH_HEAD; }; then
 			say "$branch or dev has moved on: $1 on ${commit:0:9} is dropped"
 			return 0
 		fi
@@ -353,9 +364,9 @@ step() {
 			told_foreign=$own held_up=1
 			continue
 		fi
-		# Its pieces stay on that commit, and none runs without the tip of dev: dev moved
-		# after the first piece. Nothing here can end this tree; it needs other files.
-		if ! git merge-base --is-ancestor "$dev" "$commit" 2>/dev/null; then
+		# Its pieces stay on that commit, and none runs once dev has files it lacks: dev
+		# moved after the first piece. Nothing here can end this tree; it needs other files.
+		if ! holds "$commit" "$dev"; then
 			[ "$own" = "${told_foreign:-}" ] || say "$branch ${own:0:9} was begun on ${commit:0:9}, before dev moved: this tree cannot be finished, change a file and push again"
 			told_foreign=$own
 			# What stands on it is not held up: it has other files and can bring it in.
