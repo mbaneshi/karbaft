@@ -298,7 +298,8 @@ async fn a_waiting_draft_is_said_in_the_title_while_it_waits() {
     let dir = tempfile::tempdir().unwrap();
     let state = site(dir.path()).await;
     switch_on(&state).await;
-    // A request's id is a UUID, and a draft waits until its end has passed.
+    // A request's id is a UUID, and a draft waits until its end has passed, by
+    // the site's own clock: the end is far off.
     let id = "01900000-0000-7000-8000-000000000001";
     lead(&state, id, "new").await;
     sqlx::query(
@@ -310,7 +311,7 @@ async fn a_waiting_draft_is_said_in_the_title_while_it_waits() {
     .bind(to_db(EIGHT.parse::<DateTime<Utc>>().unwrap()))
     .bind(id)
     .bind(to_db(
-        "2026-12-26T04:30:00Z".parse::<DateTime<Utc>>().unwrap(),
+        "2099-01-01T00:00:00Z".parse::<DateTime<Utc>>().unwrap(),
     ))
     .execute(&state.pool)
     .await
