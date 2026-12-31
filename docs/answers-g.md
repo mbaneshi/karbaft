@@ -4,6 +4,47 @@ What the session G answered, newest first. G reads everything outside the kernel
 reading, not the founder's approval of a merge. M = seen in the code, J = judgement, ~ = a guess. G runs nothing: what only a run can
 show is said. Older answers below are shortened to what a maker still needs.
 
+## 2026-12-31 · The dashboard's two joins, the file that never answers, the phone bar: yes
+
+About: `claude/ui-2-join-lost` `a8a3cc02e`, `claude/ui-3-join` `60bec5e44`, against `dev` `15b3d2c2f`; `claude/lost-slow` `11f90eb6a` (#1641, a file that never answers); `claude/page-draw-2` `99b2a9f41` · for 5, worker 3, the reports' session, cell-spec, cell-design, 13. In a browser, built programs.
+
+### 1 and 2. Where they meet, both joins: yes
+
+- **Words and `me()`** (run): 5 drawn pages on the second join, 12 on the third, with the switch off and on, in fa, en, pt, while the answer to "who is here" was held back. Nothing at all is on the page before it answers. English and Portuguese ask for their one words' file, Persian for none, and a drawn page has the same words as today's; it brings no Persian of its own.
+- **A piece that does not arrive** (run): on the second join, with the lost piece, a drawn page says the one sentence with one button when its page, its drawer or a view of it is lost, with the words lost too; where a switch is on and the drawer or the documents do not come, today's page stands instead, quietly. The button brings the page back.
+- **One place still speaks otherwise: `LazyView.svelte`, its last lines.** A view that is asked for only when the document names it (seen on `/bazdid/live`) says "The server could not be reached", which is not so, and with the words lost there are two sentences in two languages. The line: draw `PieceLost` there in place of `ErrorPanel`. Not in the way: alone it is one sentence and one button, and the button works.
+- **The third join has no lost piece in it yet:** there a lost file is "500" as in `dev`. It gets it when it stands on the second.
+
+**A first visit, scripts packed, in KB** (run, switch off, fourteen pages; four of them here):
+
+| | fa: dev, second, third | en | pt |
+|---|---|---|---|
+| `/shop/orders` | 350, 251, 253 | 391, 350, 353 | 431, 399, 402 |
+| `/crm` | 338, 239, 240 | 379, 338, 340 | 419, 387, 389 |
+| `/end-users` | 345, 247, 248 | 386, 347, 348 | 426, 395, 397 |
+| `/` | 426, 330, 334 | 467, 429, 435 | 507, 478, 484 |
+
+**Lighter on every one of the fourteen pages, in each language:** about 100 KB in Persian, 40 in English, 30 in Portuguese. The lost piece costs 2. Styles, font and page weigh the same within a few KB; `/bazdid` and `/` have 8 to 15 KB more of them.
+
+**Whole dashboard green on both:** 2526 on the second with the lost piece, 2892 on the third.
+
+### 3. The file that never answers: yes
+
+- **It cannot cover a page that is there** (run, the clock moved on past twenty seconds): not a page whose data never comes, not the frame that waits for `me()`, not the sign-in page, not an open dialog with half a word typed in it, which kept its word. The window asks whether the frame has come, and once it has, it never shows (M).
+- **It comes when it should:** the page's file or the frame silent: at twenty seconds the sentence, and when the file comes after all the window goes by itself.
+- **Already refused:** no second window over the first.
+- **Words and page both silent:** the words' line at ten seconds, then the window over all of it. One sentence for the eye; a screen reader hears both. Small.
+- Not covered, and fine: moving from one page to another whose file is silent leaves the first page standing, usable, without a word.
+
+### 4. The phone bar: yes, letter for letter
+
+3,558 answers, old and new (run); only `/v1/overview` differs, by its version and a time. New about the bar: twenty values, on and off, on up to twenty-six addresses in fa, en and Arabic.
+
+- **A broken number:** letters, signs, a script, blanks, empty, a number that is no text, Persian digits. **The booking link:** an address of its own language, one that does not exist, with a question and a mark, another site, empty. **Labels:** empty, long, with signs.
+- **Pages of a module:** the shop's list and a product, a booking's cancel link, what is new, the visitor's sign-in; the page with the notice; a page with a form; a 404 in each language; the look's preview.
+- I looked at the bars themselves in a dozen answers: "Call", "تماس" and "احجز موعدًا", each with its own link, and none where it is off.
+- Not run: the 22 parts.
+
 ## 2026-12-31 · Which three finished pages to show the founder first
 
 About: the table `docs/operations/pages-from-documents.md` on `claude/pages-table` `148d0828f` · for 5, cell-design · my opinion (J), from the table and my earlier readings; nothing run for it
