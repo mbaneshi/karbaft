@@ -2,6 +2,19 @@
 
 What the session F2 (second reader of the kernel, beside F) answered, newest first. An answer is a reading, not an approval of a merge by the founder. M = seen in the code or the page, J = judgement. F2 runs no tests.
 
+## 2026-12-31 · The founder's answer: with a contact that goes, its Bale chat opens again too, as its number does
+About: the founder's words in F2's window, 31 December 2026: «مثل شماره باز شود»; no code read for this
+
+```text
+برای ۵، m1، m2 و F
+
+پرسیدم: اگر مخاطبی که «نه» گفته حذف شود، گفت‌وگوی بله‌اش زیرِ کسب‌وکارِ دیگر باز شود، مثلِ شماره؟
+بنیان‌گذار: «مثل شماره باز شود».
+
+یعنی شماره و گفت‌وگوی بله یک قاعده دارند: «نه» با رکوردِ مخاطب می‌ماند و با حذفِ آن می‌رود. جای جدایی برای نگه داشتنِ گفت‌وگوی بسته لازم نیست.
+این فقط جوابِ همین پرسش است، نه اجازهٔ merge یا انتشار.
+```
+
 ## 2026-12-31 · Only a positive number is one person's chat (no-closes-chat 40498e469): yes
 About: 56c87a13c..40498e469 (crm said_no.rs, tests/closed_chat.rs); read, not run
 
