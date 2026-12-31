@@ -340,7 +340,10 @@ impl Address for Probe {
     }
     async fn answer(&self, _: karb_core::sdk::Request) -> Result<Answer, Refuse> {
         RAN.fetch_add(1, Ordering::SeqCst);
-        Ok(Answer::Leave("https://elsewhere.example/".to_owned()))
+        Ok(Answer::Leave {
+            to: "https://elsewhere.example/".to_owned(),
+            keep: None,
+        })
     }
 }
 
@@ -1204,7 +1207,10 @@ impl Address for Away {
         true
     }
     async fn answer(&self, _: karb_core::sdk::Request) -> Result<Answer, Refuse> {
-        Ok(Answer::Leave("https://elsewhere.example/pay".to_owned()))
+        Ok(Answer::Leave {
+            to: "https://elsewhere.example/pay".to_owned(),
+            keep: matches!(self.1, karb_core::sdk::Method::Get).then_some(300),
+        })
     }
 }
 
@@ -1399,6 +1405,12 @@ async fn a_send_that_leaves_the_site_is_a_303() {
         let (status, headers, _) = call(&t, method.clone(), "/away", "").await;
         assert_eq!(status.as_u16(), sent, "{method}");
         assert_eq!(headers[header::LOCATION], "https://elsewhere.example/pay");
+        assert_eq!(headers[header::REFERRER_POLICY], "no-referrer");
+        let kept = match method {
+            Method::GET => "public, max-age=300",
+            _ => "no-store",
+        };
+        assert_eq!(headers[header::CACHE_CONTROL], kept);
     }
 }
 

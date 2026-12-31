@@ -23,8 +23,9 @@ pub enum Answer {
     /// fault.
     Go(String),
     /// To another site; only from an address that `leaves_site`. 302 after a
-    /// GET, 303 after a send.
-    Leave(String),
+    /// GET, 303 after a send, and the other site is not told from where.
+    /// `keep`: anyone may keep the answer for so many seconds; `None`: nobody.
+    Leave { to: String, keep: Option<u32> },
     /// A status and a JSON body.
     Data { status: u16, body: Value },
     /// A file to keep: always a download, never shown as part of the site.
