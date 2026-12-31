@@ -4,9 +4,13 @@ First visit, JavaScript gzipped, KB. "On" means the screen's switch is on. Three
 
 ## In: no chart or viewer a screen does not draw
 
-One import through the data components' index brought every chart, the history diff and the JSON view to every drawn screen. Importing by file: a switched-on page adds about 33 KB instead of about 53 (`e2e/weight.spec.ts` holds on <= off + 35).
+One import through the data components' index brought every chart, the history diff and the JSON view to every drawn screen. Importing by file: a switched-on page adds about 33 KB instead of about 53 (`e2e/weight.spec.ts` prints on against off + 35).
 
 Left in that extra: the drawing engine (about 16), the list of all screens (about 6), the routes' logic and API clients of all reads (about 8). A page's own hand drawing is about 2.5 KB, so dropping it would give back little.
+
+## The size marks are printed, not enforced
+
+The founder's word to session 5, 1 January 2027, 01:22 Tehran: page weight must not hold work back ("in the future there are a thousand ways to optimise it"). The dashboard's size marks in `e2e/weight.spec.ts` are printed lines now; no further weight work before the refactoring is finished. Loading a chart or map data on a page that draws none still fails. Public pages are not touched.
 
 ## Out: each screen's document in a file of its own
 
