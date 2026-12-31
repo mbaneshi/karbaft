@@ -4,6 +4,18 @@ What the session G answered, newest first. G reads everything outside the kernel
 reading, not the founder's approval of a merge. M = seen in the code, J = judgement, ~ = a guess. G runs nothing: what only a run can
 show is said. Older answers below are shortened to what a maker still needs.
 
+## 2027-01-01 · The founder's answer: the clearer "No access" counts as the same
+
+About: the shop's pages in `dev`, my page before this one (`8b907e015`) · for 5, cell-design
+
+I asked the founder in my window whether the clearer refusal on the shop's pages ("No access" in place of "Something went wrong. You are not allowed to do this") counts as "the same as today". The answer, typed there: «بله، حساب شود».
+
+I asked about that sentence alone. The way back to the list, on a record that is missing or fails, I had told the founder of, but it was not in the question.
+
+**So the same, by my trial and this answer:** `/shop/requests`, `/shop/categories/[id]`, `/shop/delivery/[id]`, `/shop/products/[id]`, `/shop/requests/[id]`; and `/daftar/t/[table]`, which had no difference.
+
+**Still not:** `/shop/categories` (its counting words) and `/shop/delivery` (the words in English and Portuguese).
+
 ## 2026-12-31 · Which pages are "the same": one page
 
 About: `/bazdid/paths` on `6dce83212`; the eight in `dev`, tried on `db8f99cd4`; `claude/switched-on` `ec81c7cce`; `claude/page-of-its-own` `aed445366`; `claude/row-booking-block` `43d70d8c9` · for 5, cell-design, modular, r1, 13
