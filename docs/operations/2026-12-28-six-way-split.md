@@ -8,16 +8,21 @@
 >
 > **One rule in one script for the makers' runs by use?** `scripts/there-and-back` (old program against new) has two targets already. For the rest there is no such script: every session builds with plain cargo in its own folder, and on the founder's Mac one shared target is even meant (that is why `mac-check` touches). So the rule in NOW.md is enough: *two folders to be compared: two targets; and the program is started right after its own build.*
 >
-> ## The purchase grant (#1577), train/pay at 326b4775d, tree 1b15d41e: alone, begins 09:19 UTC (12:49 Tehran). Whole? NOT YET
+> ## Two stacked: the purchase grant (#1577), batch 4 (#1579) on it. `1`: merge NEITHER before both say whole
 >
-> `gate=true`, `dev` 73309119c (with #1576) inside. **`dev` stands still, the head is locked.** Batch 4 can be pushed on top of it at any time; the machines take it when the last piece of this one is taken. Then neither is merged before both are whole.
+> | Train | Pull request | Commit | Tree | Whole? |
+> |---|---|---|---|---|
+> | pay | #1577 | 326b4775d0a754a0cc913f4c79878e6c6b9728fc | 1b15d41e | 19 of 22 green at 09:32 UTC, no red, all pieces taken |
+> | 4 | #1579 | 99ce2aaa48c0bdc680efdac652e912cbdf133842 | cd23b325 | begins now |
 >
-> ## THE THREE NUMBERS (12:49 Tehran, 31 December; renewed about every hour and at each change)
+> Both `gate=true`, `dev` 73309119c inside. **`dev` stands still, both heads are locked** (only a red's repair).
+>
+> ## THE THREE NUMBERS (13:03 Tehran, 31 December; renewed about every hour and at each change)
 >
 > | Since 05:00 Tehran | How many | Which, with the time |
 > |---|---|---|
 > | **went in** | **12** | #1545 05:11 · #1553 06:30 · #1554 06:43 · #1556 07:45 · #1560 08:52 · #1562 09:43 · #1567 10:08 · #1570 11:06 · #1571 11:11 · #1572 11:55 · #1573 11:59 · #1576 12:27 |
-> | **wait** | **1** | #1577, the purchase grant: its run begins |
+> | **wait** | **2** | #1577, the purchase grant: 19 of 22 green · #1579, batch 4: begins |
 > | **came back red** | **4 heads** | 05:05 #1544 by chance, two causes repaired · 08:03 batch 1, the system map · 08:41 batch 2, rights of a new read, two names without Portuguese, the views' file · 10:57 batch 3, our brand in `packs` |
 >
 > Besides these, heads that were replaced without a red part: train A (06:00, changes the check itself), B (06:58, a site kept in memory, found by reading), batch 3's first head (10:40, `deploy`).
