@@ -34,3 +34,5 @@ No planned piece does 2. Either the setup page gets one piece of its own for the
 1. A row's action is given by the route (`ROW_ACTIONS`, `lib/view/rowActions.ts`), one per row; only `StatusList` asks for it, `data-table` does not.
 2. These pages need up to two per row («یادآوری» and «پرداخت شد»), and a text in place of a button (no phone; «برگشت» already done).
 3. So: `data-table` to ask `ROW_ACTIONS`, and a row to be allowed a list of them, each either a button or a word.
+
+For 13, batch 4, tests only: take `web/dashboard/src/routes/charges/setup/setup.test.ts` from `db659b63c` and nothing else; its 10 tests pass on `train/2` at `55924c08f`.
