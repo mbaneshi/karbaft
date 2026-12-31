@@ -12,6 +12,7 @@ mod hidden;
 mod look;
 mod page_head;
 pub mod phone_bar;
+mod post_fields;
 pub mod render;
 mod robots;
 mod rss;
@@ -24,6 +25,7 @@ pub use address::url;
 pub use frame::{Frame, Phone, frame};
 pub use look::{Look, look};
 pub use page_head::{PageHead, page_head, takes_head};
+pub use post_fields::ready_fields;
 pub use rss::excerpt_of;
 pub use whats_new::Fills;
 

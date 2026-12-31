@@ -8,7 +8,6 @@
 
 use karb_core::sdk::{Lang, PageError, PageFuture, Read, SourceDecl, SourceQuery, Value};
 use karb_core::site::Post;
-use karb_public::render::{Host, jalali_filter};
 
 /// Published posts, newest first; in a second language, only posts with a
 /// published translation, translated (as `/en/blog` lists them).
@@ -34,38 +33,17 @@ fn posts<'a>(r: &'a mut Read, q: &'a SourceQuery) -> PageFuture<'a> {
             .take(q.limit as usize)
             .map(|p| {
                 let v = serde_json::to_value(p).map_err(|e| PageError::Failed(e.into()))?;
-                Ok(ready_fields(v, q.lang, portuguese, crate::render::HOST))
+                Ok(karb_public::ready_fields(
+                    v,
+                    q.lang,
+                    portuguese,
+                    crate::render::HOST,
+                ))
             })
             .collect::<Result<_, PageError>>()?;
         Ok(Value::Array(shown))
     })
 }
-
-/// The post with `href` (under the language's prefix), `date` (as the posts
-/// block shows it: the Jalali day on a Persian page, the ISO day otherwise;
-/// absent without a publish time) and `excerpt` (the text of a first body
-/// line `<!--excerpt: ... -->`; absent otherwise).
-fn ready_fields(mut v: Value, lang: Option<Lang>, portuguese: bool, host: Host) -> Value {
-    let prefix = lang.map_or(String::new(), |l| format!("/{}", l.as_str()));
-    let href = format!("{prefix}/blog/{}", v["slug"].as_str().unwrap_or_default());
-    let days = lang.or(portuguese.then_some(Lang::Pt));
-    let date = v["published_at"].as_str().map(|at| match days {
-        Some(Lang::Pt) => (host.full_date)(at),
-        Some(l) if l != Lang::Fa => at.chars().take(10).collect(),
-        _ => jalali_filter(at),
-    });
-    let excerpt = excerpt_of(v["body"].as_str().unwrap_or_default());
-    v["href"] = Value::String(href);
-    if let Some(d) = date {
-        v["date"] = Value::String(d);
-    }
-    if let Some(e) = excerpt {
-        v["excerpt"] = Value::String(e);
-    }
-    v
-}
-
-pub(crate) use karb_public::excerpt_of;
 
 /// Owner "site", record "post", key "posts", the fields the posts block
 /// shows plus the three ready-made ones, no filters, at most 12 (the
@@ -93,7 +71,7 @@ pub(crate) fn decl() -> SourceDecl {
 
 #[cfg(test)]
 mod tests {
-    use super::excerpt_of;
+    use karb_public::excerpt_of;
 
     #[test]
     fn the_excerpt_is_the_first_line_marker_only() {
