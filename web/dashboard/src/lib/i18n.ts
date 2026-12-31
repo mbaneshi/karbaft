@@ -131,11 +131,27 @@ export type Twin<T> = T extends string
 				? { [K in keyof T]: Twin<T[K]> }
 				: T;
 
+/**
+ * What a page knows of the texts: a sentence with places keeps its own words in its type, so a place
+ * forgotten or misspelt where it is filled is a type error (`phrase`). Any other text is just a string.
+ */
+export type Known<T, All = T> = T extends string
+	? T extends `${string}{${string}}${string}`
+		? T
+		: [Exclude<All, undefined>] extends [T] // One of several fixed words (a lesson's module) is no text: kept.
+			? string
+			: T
+	: T extends (...a: never[]) => unknown
+		? T
+		: T extends object
+			? { -readonly [K in keyof T]: Known<T[K]> }
+			: T;
+
 /** A message file's export: Persian source, an English twin and an optional Portuguese twin, all of the same shape. */
-export function bilingual<T>(fa: T, en: Twin<T>, pt?: Twin<T>): T {
+export function bilingual<const T>(fa: T, en: Twin<T>, pt?: Twin<T>): Known<T> {
 	// `env` is missing when Playwright loads a message file in plain Node.
 	if (import.meta.env?.MODE === 'test') REGISTRY.push({ file: callerFile(), fa, en, pt });
-	return resolve(LOCALE, fa, en as unknown as T, pt as unknown as T | undefined);
+	return resolve(LOCALE, fa, en as unknown as T, pt as unknown as T | undefined) as Known<T>;
 }
 
 /** Every `bilingual()` call, with the file it came from, filled only under test, so a test can count what Portuguese still lacks. */

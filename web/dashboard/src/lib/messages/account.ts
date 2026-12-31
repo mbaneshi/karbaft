@@ -1,5 +1,4 @@
 import { bilingual } from '$lib/i18n';
-import type { Counted } from '$lib/phrase';
 import { ACCOUNT as EN_ACCOUNT } from './en/account';
 import { ACCOUNT as PT_ACCOUNT } from './pt/account';
 
@@ -16,7 +15,7 @@ export const ACCOUNT = bilingual({
 	devicesTitle: 'دستگاه‌های دیگر',
 	devicesHint: 'اگر جای دیگری وارد شده‌اید و دیگر به آن دسترسی ندارید، از آن‌جا خارج شوید.',
 	revoke: 'خروج از همه‌ی دستگاه‌های دیگر',
-	revoked: { none: 'دستگاه دیگری وارد نبود.', other: 'از {n} دستگاه دیگر خارج شدید.' } as Counted,
+	revoked: { none: 'دستگاه دیگری وارد نبود.', other: 'از {n} دستگاه دیگر خارج شدید.' },
 	chatTitle: 'اتصال به گفتگو',
 	chatHint: 'یک کد یک‌بارمصرف بسازید و آن را در گفتگوی ربات بفرستید تا حساب شما به آن وصل شود.',
 	chatIssue: 'ساخت کد اتصال',

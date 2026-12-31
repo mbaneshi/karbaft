@@ -14,15 +14,27 @@ export type Places = Record<string, string | number>;
  */
 export type Counted = { none?: string; zero?: string; one?: string; two?: string; few?: string; many?: string; other: string };
 
+/** The places a text names, read out of its type. */
+type NamesIn<T extends string> = T extends `${string}{${infer Name}}${infer Rest}` ? Name | NamesIn<Rest> : never;
+/** Every place of the text and no other; a text known only as a string takes any. */
+type Filled<T extends string> = string extends T ? Places : Record<NamesIn<T>, string | number>;
+
 const plural = new Intl.PluralRules(NUMBER_TAG);
 
 /**
- * The sentence with its places filled. A number is written in the reader's
- * digits; a text goes in as it is. A place with no value stays as `{name}`, to
- * be seen, not hidden.
+ * The sentence with its places filled: plain text, never HTML.
+ *
+ * - A number is an amount, written with thousands in the reader's digits. A year, a phone or a code is no
+ *   amount: give it as text, and it goes in as it is.
+ * - Only `n` chooses the form of a sentence that counts, whatever other numbers stand in it.
+ * - The text is chosen first and filled once: a value is never filled again, whatever it says.
+ * - A place with no value stays as `{name}`, to be seen, not hidden.
+ *
+ * A text's address (`colleagues.offTitle`) is a contract once used: documents, translations and a site's own
+ * words name it. `sentences.json` holds the addresses; `phrase.test.ts` is red when one goes.
  */
-export function phrase(text: string, places: Places): string;
-export function phrase(text: Counted, places: Places & { n: number }): string;
+export function phrase<const T extends string>(text: T, places: Filled<T>): string;
+export function phrase<const T extends Counted>(text: T, places: Filled<T['other']> & { n: number }): string;
 export function phrase(text: string | Counted, places: Places): string {
 	const n = Number(places.n);
 	const sentence = typeof text === 'string' ? text : ((n === 0 ? text.none : undefined) ?? text[plural.select(n)] ?? text.other);
