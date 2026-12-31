@@ -16,7 +16,8 @@
       "emptyText",
       "emptyIcon",
       "offText",
-      "search"
+      "search",
+      "filter"
     ],
     "required": [
       "label"
@@ -113,6 +114,11 @@
         "x-label": "خانهٔ جست‌وجو",
         "default": false,
         "x-description": "For a screen document: a search field over the table, sent as the read's q. entities.list searches the record's title only, daftar.browse all visible text. Not together with bind.where.q, and not on a read without q."
+      },
+      "filter": {
+        "type": "string",
+        "x-label": "پالایش با یک خانه",
+        "x-description": "For a screen document that binds entities.list: the name of one record field with a list of choices, or a yes/no with its two words. A choice box over the table, all first; the choice stays in the address. Any other field is an error."
       }
     }
   },

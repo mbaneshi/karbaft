@@ -87,7 +87,13 @@ export function dataTable(node: ViewNode, a: ReadAnswer): Props | null {
 		const load = () => Promise.reject(new Error(KIT.searchAndQ));
 		return defined({ ...own, columns, visible, load });
 	}
-	return defined({ ...own, columns, visible, load: s.load, reveal: s.revealSlot, search });
+	const filter = typeof p.filter === 'string' ? s.narrow?.(p.filter) : undefined;
+	// A field that cannot filter is said: the list would look whole under its name.
+	if (typeof p.filter === 'string' && s.narrow && !filter) {
+		const load = () => Promise.reject(new Error(KIT.cannotFilter(String(p.filter))));
+		return defined({ ...own, columns, visible, load });
+	}
+	return defined({ ...own, columns, visible, load: s.load, reveal: s.revealSlot, search, filter });
 }
 
 export function listDetail(node: ViewNode, a: ReadAnswer): Props | null {

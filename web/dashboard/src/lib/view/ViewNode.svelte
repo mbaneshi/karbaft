@@ -128,7 +128,7 @@
 		<Skeleton lines={3} />
 	</div>
 {:else if r && shown}
-	{@const C = shown.actions || shown.emptyTitle || shown.search ? (r.acting ?? r.component) : r.component}
+	{@const C = shown.actions || shown.emptyTitle || shown.search || shown.filter ? (r.acting ?? r.component) : r.component}
 	{#if r.container}
 		<C {...shown}>
 			{#if answer.state === 'items'}

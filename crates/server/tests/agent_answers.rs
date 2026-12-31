@@ -506,6 +506,7 @@ async fn a_table_s_document_props_are_closed_to_the_assistant() {
         ("emptyIcon", json!("folder")),
         ("offText", json!("هیچ")),
         ("search", json!(true)),
+        ("filter", json!("published")),
     ];
     let mut script_ = vec![tool("read__views", json!({}))];
     for (key, value) in &closed {

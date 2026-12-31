@@ -36,10 +36,21 @@ export interface ReadState {
 	retry?: () => unknown;
 }
 
+export interface Narrowing {
+	field: string;
+	label: string;
+	/** The field's own choices, in its own words. */
+	options: { value: string; label: string }[];
+	/** The list's load for one choice. */
+	load: (value: string) => ListLoader;
+}
+
 /** What list-detail, data-table and entity-form take from a records read. */
 export interface RecordsSource {
 	/** Its load takes what a person types: in the titles only, or in all text. */
 	searches?: 'names' | 'all';
+	/** The list narrowed by one closed field; `undefined` for a field that is not closed. */
+	narrow?: (field: string) => Narrowing | undefined;
 	entity: EntityDescription;
 	load: ListLoader;
 	pageSize?: number;
