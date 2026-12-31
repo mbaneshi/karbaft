@@ -112,6 +112,10 @@ Measured on `claude/pieces-own-words` dc3da01b6 (the six pages with `own-words` 
 
 The extra on a first visit, 30 to 55 KB, is paid once: a second page is no heavier with the switch on, and sometimes lighter. The pictures are with cell-design.
 
+## Question for F
+
+`view-action`'s `icon` is a closed list of six in its schema (`plus`, `pencil`, `chevron-end`, `phone`, `calendar`, `trash`), and `/sales` needs `chart`, `columns`, `table`. **May `view-action` take any icon of the kit's own list (`design/icons/icons.json`) instead, held against that list, so that no page adds a word for an icon again; or is each icon a word of the language, to be said one by one?**
+
 ## Group 5: a piece of its own, or a view that already does it?
 
 By reading the pages' code, not by trying. "Own" means one view with one document, which counts as from a document.
