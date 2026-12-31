@@ -2,16 +2,54 @@
 
 For F, accounts and steward. By m1, 31 December 2026. crm as in `claude/crm-reads-4` `993c4e445`, the kernel as in `claude/hook-side` `8fc68a3b0` with `claude/hook-add-rows` `13d826120`. **Read, not tried:** no code was written. No table's shape changes here; two columns would hold a digest where they hold a sentence today, and that is asked below.
 
-## Where it stands (31 December, 11:10 UTC, `claude/crm-hooks-2` on `e25140ee5`)
+## Where it stands (31 December, 13:00 UTC, `claude/crm-hooks-5` on `claude/hook-three` `62da60d84`)
 
 | | |
 |---|---|
-| The settings' hook | **whole**, `5c97a4864` |
-| The draft's hook | **whole**, `20466478e`: 7 direct writes gone, 37 -> 30 |
+| The settings' hook | **whole** |
+| The draft's hook | **whole**: 7 direct writes gone. An update that comes without `before()` is refused (F's wish) |
+| The deal's created and updated | **whole**: the stage history by `append`, `set_row` and `add_row`, 2 direct writes gone. 37 -> 28 |
+| The deal's deleted | keeps the connection until the offers are records |
+| `crm_next_step` | compared by `before()` and by the names of the three commands that choose; **still written** for one more version. Then `PROGRAM_FIELDS` takes over |
 | `crm_outreach_direct` | looked at, stays until step 7: next section |
 | The contact's "no" | waits for F's half page on `hook.set` |
-| `crm_next_step` | the next version |
-| The deal, the business, an offer's press | wait for the offers to be a record |
+| The business, an offer's press | wait for the offers to be a record |
+
+**By use**, `62da60d84` against `3e9bec3d1`, a folder and a target each. The seal and the copy of the marked reasons are left out: they differ on purpose.
+
+| Scenario | Lines | Differ | Old program | New program |
+|---|---|---|---|---|
+| `crm-history` (new: every command that moves a deal or chooses its step) | 31,945 | 0 | `53dad5e9d296` | `c6a24b11f9d1` |
+| `crm-generic` | 49,005 | 0 | `4a732d24e43e` | `d9596ec1ff67` |
+| `crm-side-tables` | 52,978 | 0 | `4120ac7170c0` | `ce71e4c99215` |
+| `crm-approve` | 27,850 | 0 | `d9f43b7b5839` | `44257c21818e` |
+| `crm-prospects` | 12,441 | 0 | `555548d0c415` | `1c3bb0bf881b` |
+
+Planted faults, all seen: the guard's row gone before the refusal reads it; the generic update in the list; a changed reason; a moved draft; a pin left behind;
+a command missing in each of the two lists; a wrong `from`; every write noted as a move; the last stage not written; the deal's reason left free.
+
+**There and back on one file,** whole programs, v0.18.58 (`9e149a2cc060`) and this (`d44057de06f0`), in turn: old, new, old, new, old, new. 283 checks, all ok
+(`docs/operations/by-use/crm-old-site.py` on `claude/by-use-m1`). Whichever program made it: a follow-up's text is edited, its reason, deal, state and life are kept; a decided draft stays
+decided; a deal whose step was chosen is edited and moved, its step kept, the move noted once. No start changes a row.
+
+**Times**, 5,000 deals and drafts, old and new in turn, the first one changing each round, 8 rounds; milliseconds, medians (`5daebce69968`, `7a224395ced7`). `before()` is asked in the edit of a draft
+through the form and in every edit of a deal, not in an approval or for the settings:
+
+| | Old | New | Difference per round | Slower in |
+|---|---|---|---|---|
+| form: create | 1.34 | 1.35 | +0.02 | 4 of 8 |
+| form: edit | 1.24 | 1.17 | -0.09 | 2 of 8 |
+| form: delete | 1.21 | 1.19 | -0.05 | 2 of 8 |
+| reject | 1.46 | 1.25 | -0.19 | 0 of 8 |
+| erase | 1.96 | 1.74 | -0.16 | 0 of 8 |
+| settings | 1.47 | 1.25 | -0.21 | 0 of 8 |
+| deal: edit | 1.26 | 1.26 | +0.00 | 4 of 8 |
+| deal: move | 1.22 | 1.23 | +0.00 | 4 of 8 |
+| deal: step | 1.44 | 1.39 | -0.06 | 1 of 8 |
+| approve | 92.36 | 92.54 | -0.62 | 3 of 8 |
+
+**Two things behave otherwise, both wanted.** A deal whose step and copy had come apart could not be saved at all; it can be now, its step unchanged. A draft's old copy of its reason goes with
+the draft at once.
 
 ### `crm_outreach_direct` and `append`: not before step 7
 
@@ -172,4 +210,3 @@ After 1 to 4, 26 of the 37 are left, and none of them waits for a hook alone.
 
 **Watched by** `crm-side-tables` (every side table whole), `crm-approve` (every refusal), `crm-notices`, and the new `crm-generic` (`claude/by-use-m1`): the same records through the **generic** commands. It brings up all nine refusals of these hooks and sees six planted faults on today's code.
 
-**I wait for** `before()`, `command()` and `append` from accounts. Then: the settings' hook, then the draft's.
