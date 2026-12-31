@@ -2,6 +2,27 @@
 
 What the session F2 (second reader of the kernel, beside F) answered, newest first. An answer is a reading, not an approval of a merge by the founder. M = seen in the code or the page, J = judgement. F2 runs no tests.
 
+## 2026-12-31 · Only an open upload becomes a file (65699bb7c): yes, with one line. Three names in the test of the approved runs: yes
+About: 3f7c3438d..65699bb7c (crates/files lib.rs, store/object.rs, tests/storage.rs; disk and s3 beside it); every_approved_run_leaves_its_mark on dev and ALWAYS_REFUSED on claude/batch-9; read, not run. 13's own join of that test is not on GitHub: I read the same form in 05705b1fa
+
+```text
+برای ۵، ۱۳ و سازندهٔ files · M = در کد دیدم، J = نظر · چیزی اجرا نکردم
+
+۱. files، 65699bb7c: بله، با یک خط.
+· READY فقط ردیفِ uploading را می‌گیرد؛ صفر ردیف یعنی «پیدا نشد»، پیش از event و پیش از پول (M).
+· دو نفر با هم: دومی همان فایل را جواب می‌گیرد و دوباره نمی‌شمارد (M).
+· حذف وسطِ کار: ردیف حذف‌شده می‌ماند و هر چه بعد برسد هم می‌رود (M).
+خط: در putِ سرور (‎if let Err(e) = stored.await) هنوز فقط blob.delete(&key) است. mark_ready حالا درونِ همان stored است، پس از ساختنِ اندازه‌های کوچک؛ اگر رد شود، اندازه‌ها می‌مانند و دیگر
+کسی پاکشان نمی‌کند (M). به جایش: let _ = self.drop_bytes(&id, &key).await;
+جدا و از پیش (M): mark_deleted نمی‌پرسد ردیف در چه حالی است. اگر دومی از complete_multipart رد شود و ساختنِ اندازه‌هایش خطا بخورد، فایلی را که اولی تمام کرده حذف می‌کند. روی disk نمی‌شود؛ روی
+S3 شاید (J). درستش: در آن دو راهِ «rejected» فقط ردیفِ uploading حذف شود.
+
+۲. سه نام در every_approved_run_leaves_its_mark: بله.
+· برای بقیه چیزی سست نمی‌شود: هر نامِ دیگر همان راهِ قبل را می‌رود (M).
+· برای این سه سخت‌تر است: رد شدن با همان جمله، هیچ تغییر، هیچ تماس. روزی که یکی‌شان دوباره اجرا شود، قرمز می‌شود (M).
+· سه نام، نه الگو: الگو فرمانِ تازه را بی‌صدا معاف می‌کند. #1635 هشت نامِ channels را هم به همین فهرست می‌آورد؛ در پرسش از بنیان‌گذار گفته شود.
+```
+
 ## 2026-12-31 · The queue's repair from dev (a03a87df4, #1638): yes, with one word in the sort; and one question about which queue the machines run
 About: a03a87df4 (check-queue, check-share, holds.sh, mac-check and their tests), check-verdict and ci-merge beside it; read. The counting was tried on a small repository of mine; no script of the repository was run
 
