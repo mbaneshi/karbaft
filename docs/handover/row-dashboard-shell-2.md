@@ -10,3 +10,7 @@ Branch `claude/row-shell-2` on `train/3` `517e2ecf4`, as `docs/answers.md` on `c
 Old and new programs, built in two target folders with `KARB_BUILD=cmp KARB_VERSION=cmp`, gave the same bytes for `/v1/onboarding`, `/v1/overview`, `/v1/views` and `/v1/reads/{name}` over 23 sites of invented data (booking on, off, half filled, sample site). The one field set aside is a read's `since`, the time of the request. A planted change turns the comparison red.
 
 The row's guarded numbers, `train/3` to here: lines 2,561 to 1,901, doors 62 to 59.
+
+`api/daftar.rs` now asks the policy itself whether someone may pay, in place of a function of `api/wallet.rs`.
+
+Left for later: the checks of `GET /v1/sources/{name}` (`items` in `api/views.rs`: the source, its module on, the filters and the limit) as one function beside `core/site/source.rs`. That folder is another session's.

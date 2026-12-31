@@ -27,7 +27,7 @@ fn require_read(state: &AppState, user: &Actor) -> Result<(), Problem> {
 }
 
 /// Whether `user` may unlock a feature from the wallet.
-pub(crate) fn may_spend(state: &AppState, user: &Actor) -> bool {
+fn may_spend(state: &AppState, user: &Actor) -> bool {
     let permission = <entitlement::Purchase as Command>::PERMISSION;
     matches!(state.policy.check(user, permission), Decision::Allow)
 }
