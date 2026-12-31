@@ -2,19 +2,11 @@
 
 Kept by session 13 on `claude/upbeat-rubin-1wsjvo`. Session 1, CI throughput and the makers read it here. Session 1 alone merges, and alone takes `dev` into a waiting head. A red sends a piece back to its maker, and only what stands on it waits with it.
 
-Written 31 December 2026, 07:43 Tehran. `dev` is `86b9d4568`: A (#1553) and C (#1554) are in. **Nothing enters `dev` before B; after B the founder picks the first three.**
-
-## On the machines
-
-| Piece | Request | Head | Tree | Read by | Second session | Missing |
-|---|---|---|---|---|---|---|
-| **B**: a module can give data to a page; side tables; one module asks another by name; the facts of the site in one read | #1556, `train/b2` | `f34ba46ea` | `6ee35c93` | F, F2 | worker 2, contract-crate, r1, 15, accounts; the memory repair: k1, no finding | **nothing: ready for session 1** (22 of 22 parts, the repeats agree) |
-
-B's head changed at 07:13: since the named read every start of a site stayed in memory (once for each start, not for each request). Repaired, with a test. A red or killed `kernel_invariants` on the trees `84070795` or `ef06521e` is that, not chance.
+Written 31 December 2026, 07:45 Tehran. `dev` is `f47975323`, tree `6ee35c93`: A (#1553), C (#1554) and B (#1556) are in; they are v0.18.55. **The founder picks the first three now; until then nothing goes onto `train/`.**
 
 ## Waiting for the choice
 
-"Stands on" is what must be in `dev` before it. Everything stands on B.
+"Stands on" is what must be in `dev` before it. B is in, so a piece that names only B can be chosen alone. Take `dev` as the base now, no longer `train/b2`.
 
 | Piece | In plain words | Head | Stands on | Read by | Second session | Missing |
 |---|---|---|---|---|---|---|
@@ -46,7 +38,7 @@ The small check of D and E ran on E's head before the memory repair came in: all
 ## What a free session can do
 
 - Second session by use, on the piece's own head: files, limits, Bale, a module's own dashboard read, a page's form.
-- Nothing on `train/`: the machines belong to B until it is in.
+- Nothing on `train/` before the choice.
 - Nobody joins or moves a `train/` branch but 13; session 1 takes `dev` in when it merges.
 
 ## For the makers
