@@ -2,6 +2,63 @@
 
 What the session F2 (second reader of the kernel, beside F) answered, newest first. An answer is a reading, not an approval of a merge by the founder. M = seen in the code or the page, J = judgement. F2 runs no tests.
 
+## 2026-12-31 · A GET gives data
+
+About: `claude/tender-tesla-k25k7k-data`, aacf69d6e. F's own text of 00:48 is not in the repository; the seven conditions are read from mcp's commit 68dee6ebb, which lists them.
+
+```text
+برای ۵، F و mcp
+
+حکم: بله برای GET، بعد از یک اصلاح. سه شرط از هفت شرطِ F ساخته شده؛ چهار تای دیگر مالِ body و POST
+است و تا آن روز در بسته است.
+
+| شرطِ F | حالا (M) |
+|---|---|
+| ۱. حق پیش از خواندنِ body، اندازه هنگامِ خواندن | بعداً؛ body خوانده نمی‌شود |
+| ۲. هر چه GET نیست same-origin، با kernel | بعداً؛ امروز فقط زیرِ /v1/ نصب می‌شود |
+| ۳. «هر کس» فقط با فرمِ یک صفحه body بفرستد | بعداً |
+| ۴. Data فقط ۲۰۰ تا ۲۹۹، خطا یعنی Refuse | هست، با test (۴۰۴ به ۵۰۰ تبدیل می‌شود) |
+| ۵. دادهٔ آدم هرگز cache نشود | هست، با test، حتی بدونِ private() |
+| ۶. GET و PUT روی یک نشانی، دو address | بعداً |
+| ۷. Full یعنی 429 با Retry-After | هست، با test؛ ولی اصلاحِ ۱ را ببینید |
+
+بستنِ آن چهار تا: mount هر address با takes یا methodِ غیر از Get را هنگامِ شروع رد می‌کند
+(addresses.rs، ensure). برای این رد شدن test پیدا نکردم؛ یکی بیاید.
+
+━━ اصلاح، پیش از merge ━━
+۱. Full بیرونِ /v1/ هم JSON می‌دهد، پس بازدیدکننده در مرورگر متنِ خام می‌بیند. بقیهٔ خطاها با is_api
+   جدا شده‌اند، این یکی نه. claude/limits (caf673fd5) همین شاخه را با صفحهٔ درست دارد (too_many). دو
+   نوشتهٔ یک چیز است و در merge آزمایشی conflict داد: صفحه از limits بماند، گرد کردنِ رو به بالا از
+   این‌جا. req.caller() هم از limits؛ این یکی خالی است.
+
+━━ کوچک ━━
+- ماژولِ خاموش زیرِ /v1/ هنوز صفحهٔ HTML می‌دهد (addresses.rs، تابعِ caller). commit می‌گوید 404 زیرِ
+  /v1/ همه‌جا JSON است. یا درست شود یا جمله دقیق شود.
+- پیش‌نمایشِ پیشنهاد زیرِ /v1/ است ولی آدم آن را در مرورگر باز می‌کند. «پیدا نشد» و «خراب شد»ِ آن
+  حالا JSON است؛ قبلاً صفحه بود. کم پیش می‌آید، ولی دیدنی است؛ گفته شود.
+
+برای بنیان‌گذار: بخش‌ها حالا می‌توانند به داشبورد داده بدهند و دادهٔ آدم‌ها در راه نگه داشته نمی‌شود.
+فرستادنِ داده هنوز بسته است و قدمِ بعدی است.
+```
+
+## 2026-12-31 · The door asks: are the three conditions in
+
+About: `claude/door-asks`, 8169ed557, only the difference to 753e947c
+
+```text
+برای steward worker 2 و 13
+
+بله، هر سه هست و هر کدام testی دارد که بدونِ آن سرخ می‌شود (از خواندن، نه اجرا): Auto در command.rs،
+register_erased · تاییدِ کور در decide.rs · before با زمان در content، dry_run. once_lock.rs هم آمده.
+merge فقط همراهِ صفحهٔ برنامهٔ هفته که خودش می‌پرسد؛ تا آن روز نه، همان‌طور که commit می‌گوید.
+
+testها به‌ترتیب: an_effect_an_assistant_reaches_alone_does_not_start ·
+a_proposal_without_a_preview_is_not_approved_blind · a_confirmation_is_for_one_try
+
+برای بنیان‌گذار: سه اصلاحی که خواسته بودم انجام شده است. فقط صفحه‌ای مانده که باید تایید را از آدم
+بپرسد.
+```
+
 ## 2026-12-31 · The named read, its inside; journeys let go of licences' crate
 
 About: `claude/named-read-door`, 09308ccef
