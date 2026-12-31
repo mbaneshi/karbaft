@@ -263,6 +263,9 @@ async fn load(
         Err(Refuse::Failed(e)) => return Err(PageError::Failed(anyhow::anyhow!(e))),
         // A page's view has no caller to count yet, so no limit can be full here.
         Err(Refuse::Full(_)) => return Err(PageError::Failed(anyhow::anyhow!("a full page"))),
+        Err(Refuse::Said { code, .. }) => {
+            return Err(PageError::Failed(anyhow::anyhow!("a page said {code}")));
+        }
     };
     let to = data["see_other"].as_str().filter(|to| on_this_site(to));
     let loaded = match to {
