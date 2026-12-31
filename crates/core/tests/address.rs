@@ -329,3 +329,52 @@ async fn what_a_get_may_write_is_asked_once() {
     }
     assert!(declared.writes_on_get().is_empty());
 }
+
+#[derive(serde::Serialize, serde::Deserialize, schemars::JsonSchema)]
+struct Note {
+    name: String,
+}
+
+impl karb_core::sdk::Entity for Note {
+    const TYPE: &'static str = "aa_note";
+    const LABEL: &'static str = "x";
+    const LABEL_PLURAL: &'static str = "x";
+    const TITLE_FIELD: &'static str = "name";
+}
+
+/// A request's read holds the records of the module that declared the
+/// address, and no other's.
+#[tokio::test]
+async fn an_address_reads_its_own_modules_records() {
+    fn with_note(m: &mut ModuleBuilder) {
+        m.entity::<Note>();
+        with_here(m);
+    }
+    let dir = tempfile::tempdir().unwrap();
+    let pool = db::open(dir.path()).await.unwrap();
+    let registry = ModuleRegistry::build(
+        Vec::new(),
+        vec![Box::new(M("aa", with_note))],
+        pool.clone(),
+        &mut Registry::new(),
+        &mut Commands::new(Arc::new(RolePolicy)),
+        &Capabilities::default(),
+        Arc::new(karb_core::clock::SystemClock),
+        Arc::new(karb_core::ids::UuidV7),
+        karb_core::events::Bus::new(),
+    )
+    .await
+    .unwrap();
+    let ctx = Ctx {
+        lang: None,
+        actor: Actor::visitor(Vec::new()),
+        clock: Arc::new(karb_core::clock::SystemClock),
+        ids: Arc::new(karb_core::ids::UuidV7),
+        cause: None,
+    };
+    let commands = Arc::new(Commands::new(Arc::new(RolePolicy)));
+    let request = registry.addresses()[0].1.request(ctx, commands, pool, "");
+    let mut read = request.read().await.unwrap();
+    assert!(read.records().get("aa_note", "1").await.unwrap().is_none());
+    assert!(read.records().get("bb_note", "1").await.is_err());
+}

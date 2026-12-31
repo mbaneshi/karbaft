@@ -424,7 +424,11 @@ impl Address for Seen {
     fn page(&self) -> Option<&PublicPage> {
         Some(&SEEN)
     }
+    fn private(&self) -> bool {
+        true
+    }
     async fn answer(&self, req: karb_core::sdk::Request) -> Result<Answer, Refuse> {
+        ASKED_BY_HEAD.fetch_add(usize::from(req.head), Ordering::SeqCst);
         Ok(Answer::Published {
             template: SEEN.template,
             data: json!({"preview": req.link_preview()}),
@@ -445,7 +449,11 @@ impl Module for Seen {
     }
 }
 
-/// The page's answer hears the request's own agent.
+/// How often [`Seen`] was asked by a HEAD.
+static ASKED_BY_HEAD: AtomicUsize = AtomicUsize::new(0);
+
+/// The page's answer hears the request's own agent and method, and a page
+/// that says it is private is answered as private.
 #[tokio::test]
 async fn a_page_is_told_who_asks() {
     let dir = tempfile::tempdir().unwrap();
@@ -467,11 +475,16 @@ async fn a_page_is_told_who_asks() {
             .header(header::USER_AGENT, agent)
             .body(Body::empty())
             .unwrap();
-        let (status, _, body) = send(&t, req).await;
+        let (status, headers, body) = send(&t, req).await;
         assert_eq!(status, StatusCode::OK, "{body}");
+        assert_private(&headers, agent);
         let want = format!("asked-by-{by}");
         assert!(body.contains(&want), "{agent}: {body}");
     }
+    assert_eq!(ASKED_BY_HEAD.load(Ordering::SeqCst), 0);
+    let (status, _, _) = call(&t, Method::HEAD, "/seen", "").await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(ASKED_BY_HEAD.load(Ordering::SeqCst), 1);
 }
 
 /// A module whose address is a route the server already has.

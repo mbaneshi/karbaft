@@ -1,5 +1,6 @@
 use crate::command::{CommandError, Commands};
 use crate::ctx::Ctx;
+use crate::entity::EntityDef;
 use crate::module_db::Read;
 use crate::public_page::{PageError, PageInput, PublicPage};
 use async_trait::async_trait;
@@ -65,6 +66,8 @@ pub struct Declared {
     pub page: Option<PublicPage>,
     writes_on_get: &'static [&'static str],
     address: Arc<dyn Address>,
+    /// Its module's record types, for [`Request::read`].
+    pub(crate) own: Vec<Arc<EntityDef>>,
 }
 
 impl Declared {
@@ -77,6 +80,7 @@ impl Declared {
             page: address.page().copied(),
             writes_on_get: address.writes_on_get(),
             address,
+            own: Vec::new(),
         }
     }
 
@@ -107,6 +111,7 @@ impl Declared {
             commands,
             writes: (self.who != Who::Anyone).then_some(self.writes_on_get),
             reads,
+            own: self.own.clone(),
         }
     }
 }
@@ -129,6 +134,7 @@ pub struct Request {
     /// `None` runs no command.
     writes: Option<&'static [&'static str]>,
     reads: SqlitePool,
+    own: Vec<Arc<EntityDef>>,
     /// This site's forms note nothing (a public sample).
     pub forms_closed: bool,
 }
@@ -149,9 +155,11 @@ impl Request {
         PREVIEW_AGENTS.split(' ').any(|p| ua.contains(p))
     }
 
-    /// A snapshot that cannot write.
+    /// A snapshot that cannot write, holding the module's own records.
     pub async fn read(&self) -> Result<Read, CommandError> {
-        Read::begin(&self.reads).await
+        let mut read = Read::begin(&self.reads).await?;
+        read.own.clone_from(&self.own);
+        Ok(read)
     }
 
     /// Runs a command as the caller. A GET writes nothing: only a command that

@@ -151,7 +151,8 @@ pub async fn old_address(
         if !modules.is_enabled("redirects") {
             return None;
         }
-        karb_module_redirects::lookup(pool, path)
+        let read = modules.read("redirects", pool).await;
+        karb_module_redirects::lookup(read, path)
             .await
             .map(|o| match o {
                 Outcome::Moved(to) => OldAddress::Moved(to),

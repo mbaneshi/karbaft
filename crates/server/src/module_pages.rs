@@ -31,7 +31,7 @@ use crate::public::{
 use axum::{
     Form, Router,
     extract::{DefaultBodyLimit, Query, RawPathParams, State},
-    http::{HeaderMap, HeaderValue, StatusCode, Uri, header},
+    http::{HeaderMap, HeaderValue, Method, StatusCode, Uri, header},
     middleware,
     response::{Html, IntoResponse, Response},
     routing::get,
@@ -117,9 +117,11 @@ fn page_route(
     with_lang: bool,
 ) -> axum::routing::MethodRouter<AppState> {
     let (module, m) = (module.to_owned(), module.to_owned());
+    let marked_private = at.private;
     let (at, a) = (at.clone(), at.clone());
     let mut route = get(
         move |State(state): State<AppState>,
+              method: Method,
               uri: Uri,
               params: RawPathParams,
               headers: HeaderMap,
@@ -133,7 +135,7 @@ fn page_route(
                 .get("again")
                 .and_then(|id| state.flash.read(id, uri.path(), state.clock.now()));
             let sent = query.get("sent").is_some_and(|v| v == "1");
-            let input = page_input(&params, query, &headers);
+            let input = page_input(&params, query, &headers, &method);
             let res = match refusal {
                 Some(r) => refused(&state, &m, &a, &uri, input, r, &lane).await,
                 None => {
@@ -159,7 +161,7 @@ fn page_route(
                     Ok(l) => l,
                     Err(res) => return res,
                 };
-                let input = page_input(&params, BTreeMap::new(), &headers);
+                let input = page_input(&params, BTreeMap::new(), &headers, &Method::POST);
                 submit(&state, &module, &at, &uri, input, &client, fields, &lane).await
             },
         );
@@ -171,7 +173,7 @@ fn page_route(
     // too, and its forms need a referrer to this site.
     if crate::analytics::is_private(page.path) {
         route.layer(middleware::map_response(private_to_site))
-    } else if page.path.contains("{token}") {
+    } else if marked_private || page.path.contains("{token}") {
         route.layer(middleware::map_response(private))
     } else {
         route
@@ -201,13 +203,15 @@ pub(crate) async fn private(mut res: Response) -> Response {
     res
 }
 
-/// What a page is asked with: the loader's input and the caller's agent.
-type Asked = (PageInput, String);
+/// What a page is asked with: the loader's input, the caller's agent and
+/// whether it is a HEAD.
+type Asked = (PageInput, String, bool);
 
 fn page_input(
     params: &RawPathParams,
     query: BTreeMap<String, String>,
     headers: &HeaderMap,
+    method: &Method,
 ) -> Asked {
     let params = params
         .iter()
@@ -216,7 +220,7 @@ fn page_input(
         .collect();
     let agent = headers.get(header::USER_AGENT);
     let agent = agent.and_then(|v| v.to_str().ok()).unwrap_or("").to_owned();
-    (PageInput { params, query }, agent)
+    (PageInput { params, query }, agent, *method == Method::HEAD)
 }
 
 /// What a loader answered with: data to draw, or another address.
@@ -244,9 +248,12 @@ async fn load(
 ) -> Result<(&'static str, Loaded), PageError> {
     let ctx = caller_ctx(state, Actor::visitor(Vec::new()));
     let reads = state.read_pool.clone();
-    let (input, agent) = input;
+    let (input, agent, head) = input;
     let mut request = at.request(ctx, state.commands.clone(), reads, &agent);
     (request.params, request.query) = (input.params, input.query);
+    // `forms_closed` is not filled for a page: a view writes nothing, and a
+    // send is closed on its own path (`submit`).
+    request.head = head;
     let (template, data) = match at.answer(request).await {
         Ok(Answer::Published { template, data }) => (template, data),
         Ok(_) => return Err(PageError::Failed(anyhow::anyhow!("not a page's answer"))),

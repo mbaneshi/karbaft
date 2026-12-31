@@ -160,8 +160,9 @@ async fn an_agent_reads_only_the_marked_fields() {
         out,
         json!({"id": t.ids[0], "data": {"topic": "قیمت ایمپلنت", "status": "new", "urgent": true, "priority": 0}})
     );
-    // No name and no phone, anywhere in the answer.
-    let text = out.to_string();
+    // No name and no phone, anywhere in the answer; its random id may hold
+    // four digits by chance.
+    let text = out.to_string().replace(t.ids[0].as_str(), "");
     assert!(!text.contains("مریم") && !text.contains("0912"), "{text}");
     let err = t
         .commands
