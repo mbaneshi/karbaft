@@ -1,0 +1,24 @@
+{
+  "shape": 1,
+  "screen": "account",
+  "arguments": {},
+  "root": {
+    "id": "",
+    "type": "view",
+    "props": {},
+    "children": [
+      {
+        "id": "head",
+        "type": "view-head",
+        "props": {
+          "title": "text:ACCOUNT.title"
+        }
+      },
+      {
+        "id": "body",
+        "type": "account-panels",
+        "props": {}
+      }
+    ]
+  }
+}

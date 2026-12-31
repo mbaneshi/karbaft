@@ -39,8 +39,10 @@ vi.mock('$lib/api/settings', (orig) => sampled(orig as () => Promise<object>, 'g
 vi.mock('$lib/api/wallet', (orig) => sampled(orig as () => Promise<object>, 'wallet', 'walletLedger'));
 vi.mock('$lib/api/aiUsage', (orig) => sampled(orig as () => Promise<object>, 'aiInvocations'));
 vi.mock('$lib/api/endUsers', (orig) => sampled(orig as () => Promise<object>, 'endUsers', 'eraseEndUser'));
-vi.mock('$lib/api/entities', (orig) => sampled(orig as () => Promise<object>, 'listEntities'));
-vi.mock('$lib/api/auth', (orig) => sampled(orig as () => Promise<object>, 'me'));
+vi.mock('$lib/api/entities', (orig) => sampled(orig as () => Promise<object>, 'listEntities', 'createEntity'));
+vi.mock('$lib/api/auth', (orig) => sampled(orig as () => Promise<object>, 'me', 'changePassword', 'revokeSessions', 'requestCurrentPhoneCode', 'requestPhoneCode', 'verifyPhone'));
+vi.mock('$lib/api/bot', (orig) => sampled(orig as () => Promise<object>, 'botLinks', 'issueLinkCode', 'revokeBotLink'));
+vi.mock('$lib/api/fleet', (orig) => sampled(orig as () => Promise<object>, 'fleetStatus', 'listSiteRequests'));
 vi.mock('$lib/api/daftar', (orig) => sampled(orig as () => Promise<object>, 'catalogue'));
 vi.mock('$lib/api/mcp', (orig) => sampled(orig as () => Promise<object>, 'mcpTypes'));
 
@@ -86,7 +88,7 @@ beforeAll(async () => void (await warmViews()));
 describe('ViewTree', () => {
 	it('renders each fixture through its registered component', async () => {
 		gallery.on = true;
-		expect(VIEW_DEFS.length).toBe(44);
+		expect(VIEW_DEFS.length).toBe(47);
 		for (const def of VIEW_DEFS) {
 			const entry = CATALOG.find((e) => e.id === def.type);
 			expect(entry, def.type).toBeTruthy();

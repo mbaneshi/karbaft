@@ -22,7 +22,7 @@ export const SAMPLE = {
 		{ id: 'sample-one', label: 'فروشگاه', enabled: true, entities: [] },
 		{ id: 'sample-two', label: 'وبلاگ', enabled: false, entities: [] }
 	],
-	runCommand: async (name?: string) => (name === 'appointment.hours.get' ? { providers: [{ id: 'p1', name: 'دکتر نمونه', days: [{ weekday: 'sat', ranges: [{ start: '09:00', end: '13:00' }] }], dated_rules: 0 }], same: true, extra_openings: 0, inactive_with_hours: 0 } : {}),
+	runCommand: async (name?: string) => (name === 'crm.notice.clients' ? { clients: [{ business: 'b1', name: 'کلینیک نمونه', category: 'dental', channel: 'sms', why: null }], daily_cap: 50, sms_part_rial: 700 } : name === 'crm.notice.result' ? { key: null, messages: [] } : name === 'appointment.hours.get' ? { providers: [{ id: 'p1', name: 'دکتر نمونه', days: [{ weekday: 'sat', ranges: [{ start: '09:00', end: '13:00' }] }], dated_rules: 0 }], same: true, extra_openings: 0, inactive_with_hours: 0 } : {}),
 	// A preview opens none of a piece's windows, so nothing is written from one.
 	noWindow: () => false,
 	listAll: async (type: string) => ({
@@ -78,6 +78,16 @@ export const SAMPLE = {
 	loadSettings: async () => null,
 	saveSettings: async () => ({ id: 'b1', version: 1 }),
 	siteOverview: async () => ({ services: { sms: { configured: true } } }),
+	changePassword: async () => undefined,
+	revokeSessions: async () => ({ revoked: 0 }),
+	requestCurrentPhoneCode: async () => undefined,
+	requestPhoneCode: async () => undefined,
+	verifyPhone: async () => undefined,
+	botLinks: async () => ({ links: [] }),
+	issueLinkCode: async () => ({ code: '000000', expires_at: '2027-01-01T00:00:00.000Z' }),
+	revokeBotLink: async () => undefined,
+	fleetStatus: async () => ({ hosts: [{ host_id: 'sample-host', ok: false, error: '', received_at: null, last_ok_at: null, report: null }], stale_after_secs: 900 }),
+	listSiteRequests: async () => ({ items: [] }),
 	mcpTypes: async () => ({ items: [{ type: 'page', label: 'صفحه‌ها', read: true, propose: true }] }),
 	apiNames: async () => ({ items: [] }),
 	createKey: async () => ({ id: 'a', key: '…', expires_at: '2027-03-07T10:00:00.000Z' }),

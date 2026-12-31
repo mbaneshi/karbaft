@@ -230,6 +230,26 @@ const NOT_REACHED: Record<string, Record<string, string>> = {
 		overview: 'a function: the piece asks the server by itself; the gallery hands it a sample',
 		run: 'a function: the piece asks the server by itself; the gallery hands it a sample'
 	},
+	'account-panels': {
+		who: 'a function: the piece asks the server by itself; the gallery hands it a sample',
+		change: 'a function: the piece asks the server by itself; the gallery hands it a sample',
+		signOutAll: 'a function: the piece asks the server by itself; the gallery hands it a sample',
+		currentCodeTo: 'a function: the piece asks the server by itself; the gallery hands it a sample',
+		codeTo: 'a function: the piece asks the server by itself; the gallery hands it a sample',
+		verify: 'a function: the piece asks the server by itself; the gallery hands it a sample',
+		linksOf: 'a function: the piece asks the server by itself; the gallery hands it a sample',
+		issueCode: 'a function: the piece asks the server by itself; the gallery hands it a sample',
+		revokeLink: 'a function: the piece asks the server by itself; the gallery hands it a sample'
+	},
+	'client-notice': {
+		run: 'a function: the piece asks the server by itself; the gallery hands it a sample'
+	},
+	'site-fleet': {
+		statusOf: 'a function: the piece asks the server by itself; the gallery hands it a sample',
+		requestsOf: 'a function: the piece asks the server by itself; the gallery hands it a sample',
+		entities: 'a function: the piece asks the server by itself; the gallery hands it a sample',
+		create: 'a function: the piece asks the server by itself; the gallery hands it a sample'
+	},
 	'modules-list': {
 		reload: 'a function: the piece asks the server by itself; the gallery hands it a sample',
 		land: 'a function: the piece asks the server by itself; the gallery hands it a sample',

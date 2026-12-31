@@ -226,6 +226,7 @@ fn every_screen_document_passes_check_view() {
     assert_eq!(
         found,
         [
+            "account",
             "appointments-all",
             "appointments-closed",
             "appointments-day",
@@ -246,12 +247,14 @@ fn every_screen_document_passes_check_view() {
             "colleagues",
             "content-week",
             "crm-import",
+            "crm-notice",
             "crm-pipeline",
             "crm-queue",
             "daftar",
             "daftar-query",
             "daftar-table",
             "end-users",
+            "fleet-sites",
             "guide",
             "languages",
             "mcp-keys",

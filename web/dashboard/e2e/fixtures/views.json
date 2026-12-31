@@ -279,6 +279,42 @@
       "version": 1
     },
     {
+      "description": "One's own account: password, other devices, phone, chat link. A whole piece: it reads and writes by itself and takes no option.",
+      "fixtures": [
+        {
+          "id": "sample",
+          "label": "نمونه",
+          "node": {
+            "id": "sample",
+            "props": {},
+            "type": "account-panels"
+          }
+        }
+      ],
+      "group": "patterns",
+      "hint": "",
+      "icon": null,
+      "kind": "view",
+      "label": "حساب کاربری",
+      "region": "dashboard",
+      "schema": {
+        "additionalProperties": false,
+        "properties": {},
+        "type": "object"
+      },
+      "slots": [],
+      "type": "account-panels",
+      "variants": [
+        {
+          "description": "",
+          "hint": "",
+          "id": "list",
+          "label": "حساب کاربری"
+        }
+      ],
+      "version": 1
+    },
+    {
       "description": "One day's bookings, a column per provider, with its own head, the day picker, each booking's moves and the new-booking window. A whole piece: it reads and writes by itself and takes no option.",
       "fixtures": [
         {
@@ -616,6 +652,42 @@
           "hint": "",
           "id": "setup",
           "label": "راه‌اندازی شارژ"
+        }
+      ],
+      "version": 1
+    },
+    {
+      "description": "One message to several clients: pick, preview, confirm once. A whole piece: it reads and writes by itself and takes no option.",
+      "fixtures": [
+        {
+          "id": "sample",
+          "label": "نمونه",
+          "node": {
+            "id": "sample",
+            "props": {},
+            "type": "client-notice"
+          }
+        }
+      ],
+      "group": "patterns",
+      "hint": "",
+      "icon": null,
+      "kind": "view",
+      "label": "پیام به مشتری‌ها",
+      "region": "dashboard",
+      "schema": {
+        "additionalProperties": false,
+        "properties": {},
+        "type": "object"
+      },
+      "slots": [],
+      "type": "client-notice",
+      "variants": [
+        {
+          "description": "",
+          "hint": "",
+          "id": "list",
+          "label": "پیام به مشتری‌ها"
         }
       ],
       "version": 1
@@ -3546,6 +3618,42 @@
           "hint": "",
           "id": "orders",
           "label": "سفارش‌های فروشگاه"
+        }
+      ],
+      "version": 1
+    },
+    {
+      "description": "The operator's hosts and their sites. A whole piece: it reads and writes by itself and takes no option.",
+      "fixtures": [
+        {
+          "id": "sample",
+          "label": "نمونه",
+          "node": {
+            "id": "sample",
+            "props": {},
+            "type": "site-fleet"
+          }
+        }
+      ],
+      "group": "patterns",
+      "hint": "",
+      "icon": null,
+      "kind": "view",
+      "label": "سایت‌ها و سرورها",
+      "region": "dashboard",
+      "schema": {
+        "additionalProperties": false,
+        "properties": {},
+        "type": "object"
+      },
+      "slots": [],
+      "type": "site-fleet",
+      "variants": [
+        {
+          "description": "",
+          "hint": "",
+          "id": "list",
+          "label": "سایت‌ها و سرورها"
         }
       ],
       "version": 1
