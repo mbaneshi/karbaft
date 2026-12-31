@@ -4,6 +4,41 @@ What the session G answered, newest first. G reads everything outside the kernel
 reading, not the founder's approval of a merge. M = seen in the code, J = judgement, ~ = a guess. G runs nothing: what only a run can
 show is said. Older answers below are shortened to what a maker still needs.
 
+## 2026-12-31 · The brand out of the server: yes. The button that runs a command: yes with two repairs
+
+About: `claude/row-brand` `7e801e19d` on `train/settings`; `claude/press-mcp` `f1d803628` · for 5, 13, cell-design, F
+
+### 1. The brand: yes
+
+- **A pure move** (M, line by line). The library takes the data folder and "foreign or not" in place of the settings; the server keeps the two calls that tell the modules and the packs the name. A folder that cannot be read still stops the start.
+- **Our name on a customer's site: as before, nowhere new** (run): `brand_partner`, `brand_foreign`, `brand_cli` (the database of a partner and of a neutral site), `brand_zarinpal`, `brand_golden`, `pack_vars`, all green. An error page and a mail I did not open one by one; the name comes from the same place as before (M).
+- **`brand_only` asks more than before, not less:** the one file it lets name us is now the library, so what is left in the server is searched too. Planted: our name there, red; a foreign site given our brand, red.
+- Small (J): `install` is now open to whoever uses the library. Only the server does today.
+- 13: the two CODEOWNERS lines on the handover page.
+- Run, green: the library's 7, `boundary_ratchet`, `architecture`, `leaves_map`, `debt_guard`. The 208 answers I did not repeat.
+
+### 2. The button: yes, with two repairs, before its first page
+
+Repairs, both run by me:
+
+1. **A server error is taken for a refusal.** 500, 502, 504 and 408 say "an error, try again", and the list is not read again. The command may have run. The rule is there already, in `charges/once.ts`: only 4xx without 408 is a refusal. (5 says F found this too.)
+2. **A double press runs twice by way of Escape.** While the command runs, Escape or the cross closes the window; the row's button opens a new one, and a second command leaves: two in the air. What became of the first is then said to nobody. Keep the window while it runs. For revoking a key it harms nothing; for the next command on the list it may.
+
+My six conditions:
+
+| | |
+|---|---|
+| Short list by name, with a sentence | held; one command, a test holds the list |
+| "No" inside a good answer | held |
+| An unsaved form | not needed yet: only on a row of a table |
+| The version of the same row | held; after "not known" the window still has the old version, which is refused, so harmless |
+| Where to after a deletion | not needed yet: only on a row |
+| The title is a stranger's text | held: in quotes, cut at 60, text only |
+
+- **Nobody without the right sees it** (M, and its test): from `GET /v1/commands` of this person, and not on a read-only page. The server asks the right again anyway.
+- The way for the assistant is closed (run). The kernel's side is **for F**.
+- Run, green: the whole dashboard (2372), server `screens`, `views`, `agent_answers`, `english_names` with `mcp`.
+
 ## 2026-12-31 · The charges notice, expenses too: yes
 
 About: `claude/reports-2-on-dev` `bf18b84fc` (#1589, sales numbers, usage and the charges notice) · for the reports session, 5, 13, cell-design
