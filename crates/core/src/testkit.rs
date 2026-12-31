@@ -26,8 +26,20 @@ use crate::settings::Registry;
 use serde_json::{Value, json};
 use sqlx::SqlitePool;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 
 pub use sqlx::SqlitePool as Pool;
+
+/// SQLite's steps so far; see [`TestSite::count_steps`].
+#[derive(Default)]
+pub struct Steps(Arc<AtomicU64>);
+
+impl Steps {
+    /// The steps since the last time, or since the counting began.
+    pub fn taken(&self) -> u64 {
+        self.0.swap(0, Ordering::Relaxed)
+    }
+}
 
 /// A throwaway site; the database is deleted when it drops.
 pub struct TestSite {
@@ -236,6 +248,37 @@ impl TestSite {
     /// The site's own time zone, as its config would set it at start.
     pub async fn set_zone(&self, zone: chrono_tz::Tz) {
         crate::settings::store_zone(&self.pool, zone).await.unwrap();
+    }
+
+    /// Every record type of the registered modules.
+    pub fn types(&self) -> Vec<Arc<EntityDef>> {
+        let types = self.registry.parts().flat_map(|m| m.entities.iter());
+        types.cloned().collect()
+    }
+
+    /// The question the retention sweep asks of a type; `?1` is the cutoff.
+    pub fn retention_sql(&self, def: &EntityDef) -> String {
+        crate::retention::candidates_sql(def)
+    }
+
+    /// Counts the steps SQLite takes from here on, on every connection:
+    /// what a query costs, whatever machine it runs on.
+    pub async fn count_steps(&self) -> Steps {
+        let steps = Steps::default();
+        let mut open = Vec::new();
+        // All at once, so that each is another one.
+        for _ in 0..self.pool.options().get_max_connections() {
+            open.push(self.pool.acquire().await.expect("a connection"));
+        }
+        for conn in &mut open {
+            let count = steps.0.clone();
+            let mut handle = conn.lock_handle().await.expect("the connection's handle");
+            handle.set_progress_handler(1, move || {
+                count.fetch_add(1, Ordering::Relaxed);
+                true
+            });
+        }
+        steps
     }
 
     /// The database, for reads the helpers above do not cover.

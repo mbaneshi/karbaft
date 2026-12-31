@@ -12,6 +12,7 @@ import * as commands from '$lib/api/commands';
 import * as entities from '$lib/api/entities';
 import { toasts } from '$lib/components';
 import { KIT } from '$lib/messages/kit';
+import { money, monthLabel, thisMonth } from './logic';
 import { CHARGES } from './messages';
 import Month from './+page.svelte';
 import Unit from './unit/[id]/+page.svelte';
@@ -93,10 +94,11 @@ async function close() {
 }
 const pay = async (nth = 0) => fireEvent.click((await screen.findAllByRole('button', { name: CHARGES.paid }))[nth]);
 
+const about = (name: string) => `${name}: ${KIT.earlier}`;
 const DIALOGS = [
-	{ what: 'a payment', name: 'charges.payment.record', page: Month, reread: 'charges.month.view', open: () => pay(), fill: async () => {} },
+	{ what: 'a payment', name: 'charges.payment.record', names: CHARGES.unit('۱'), page: Month, reread: 'charges.month.view', open: () => pay(), fill: async () => {} },
 	{
-		what: 'an expense', name: 'charges.expense.add', page: Month, reread: 'charges.expense.list',
+		what: 'an expense', name: 'charges.expense.add', names: `نمونه · ${money(1000)}`, page: Month, reread: 'charges.expense.list',
 		open: async () => {
 			await fireEvent.click(await screen.findByRole('tab', { name: CHARGES.expensesTab }));
 			await fireEvent.click(await screen.findByRole('button', { name: CHARGES.addExpense }));
@@ -104,12 +106,12 @@ const DIALOGS = [
 		fill: async () => { await type(CHARGES.expenseTitle, 'نمونه'); await type(CHARGES.amount, '100'); }
 	},
 	{
-		what: 'a charge on a unit', name: 'charges.charge.add', page: Unit, reread: 'charges.unit.account',
+		what: 'a charge on a unit', name: 'charges.charge.add', names: `${CHARGES.unit('۱')} · نمونه · ${money(1000)}`, page: Unit, reread: 'charges.unit.account',
 		open: async () => fireEvent.click(await screen.findByRole('button', { name: CHARGES.addCharge })),
 		fill: async () => { await type(CHARGES.chargeTitle, 'نمونه'); await type(CHARGES.amount, '100'); }
 	},
 	{
-		what: "a month's charges", name: 'charges.month.post', page: Month, reread: 'charges.month.view', label: CHARGES.post,
+		what: "a month's charges", name: 'charges.month.post', names: monthLabel(thisMonth()), page: Month, reread: 'charges.month.view', label: CHARGES.post,
 		open: async () => fireEvent.click(await screen.findByRole('button', { name: CHARGES.newMonth })), fill: async () => {}
 	}
 ];
@@ -125,7 +127,7 @@ describe('money is written once, whatever the line does', () => {
 			expect(new Set(sent(d.name)).size).toBe(1);
 			await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
 			// It had been recorded and this one was not: said, and not as an error.
-			expect(toasts.items.map((t) => [t.text, t.tone])).toEqual([[KIT.earlier, 'info']]);
+			expect(toasts.items.map((t) => [t.text, t.tone])).toEqual([[about(d.names), 'info']]);
 		});
 
 		it(`${d.what}: not known: it says so, and the rows are read again`, async () => {
@@ -157,6 +159,20 @@ describe('money is written once, whatever the line does', () => {
 		expect(rows).toHaveLength(1);
 	});
 
+	it('money is never forgotten, however long ago it was: still one row', async () => {
+		vi.useFakeTimers({ toFake: ['Date'] });
+		vi.setSystemTime(new Date('2026-12-31T10:00:00Z'));
+		render(Month);
+		line = ['answer lost'];
+		await pay(); await save('charges.payment.record');
+		cleanup();
+		vi.setSystemTime(new Date('2027-03-01T10:00:00Z'));
+		render(Month);
+		await pay(); await save('charges.payment.record');
+		vi.useRealTimers();
+		expect(rows).toHaveLength(1);
+	});
+
 	it('a refusal of the second try does not settle the first: still one row', async () => {
 		render(Month);
 		line = ['answer lost', 'refused'];
@@ -178,7 +194,7 @@ describe('money is written once, whatever the line does', () => {
 		line = ['answer lost'];
 		await pay(); await save('charges.payment.record'); await close();
 		await pay(); await type(CHARGES.amount, '50'); await save('charges.payment.record');
-		await waitFor(() => expect(toasts.items.at(-1)?.text).toBe(KIT.earlier));
+		await waitFor(() => expect(toasts.items.at(-1)?.text).toContain(KIT.earlier));
 		await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
 		expect(rows).toHaveLength(1);
 		await pay(); await type(CHARGES.amount, '50'); await save('charges.payment.record');
@@ -191,11 +207,82 @@ describe('money is written once, whatever the line does', () => {
 		const charge = DIALOGS[2];
 		await charge.open(); await charge.fill(); await save(charge.name); await close();
 		await charge.open(); await charge.fill(); await save(charge.name);
-		await waitFor(() => expect(toasts.items.at(-1)?.text).toBe(KIT.earlier));
+		await waitFor(() => expect(toasts.items.at(-1)?.text).toContain(KIT.earlier));
 		expect(rows).toHaveLength(1);
 		await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
 		await charge.open(); await charge.fill(); await save(charge.name);
 		expect(rows).toHaveLength(2);
+	});
+
+	for (const d of DIALOGS.slice(0, 3)) {
+		it(`${d.what}: "this one was not, enter it again" goes once the next is recorded, which is said`, async () => {
+			render(d.page);
+			line = ['answer lost'];
+			await d.open(); await d.fill(); await save(d.name); await close();
+			await d.open(); await d.fill(); await save(d.name);
+			await waitFor(() => expect(toasts.items.map((t) => t.text)).toEqual([about(d.names)]));
+			await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+			await d.open(); await d.fill(); await save(d.name);
+			const amount = money(rows.at(-1)!.input.amount_rial as number);
+			await waitFor(() => expect(toasts.items).toHaveLength(1));
+			expect(toasts.items[0]).toMatchObject({ tone: 'success', text: d.name === 'charges.payment.record' ? CHARGES.recorded(amount) : CHARGES.amountRecorded(amount) });
+			expect(rows).toHaveLength(2);
+		});
+	}
+
+	it("two leases in a row: each notice names its unit, and goes with that lease's own money only", async () => {
+		render(Month);
+		const told = async (nth: number) => {
+			line = ['answer lost'];
+			await pay(nth); await save('charges.payment.record'); await close();
+			await pay(nth); await save('charges.payment.record');
+			await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+		};
+		const standing = () => toasts.items.filter((t) => t.tone === 'info').map((t) => t.text);
+		const [one, two] = ['۱', '۲'].map((n) => about(CHARGES.unit(n)));
+		await told(0);
+		await told(1);
+		expect(standing()).toEqual([one, two]);
+		await pay(1); await save('charges.payment.record');
+		await waitFor(() => expect(standing()).toEqual([one]));
+		await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+		await pay(0); await save('charges.payment.record');
+		await waitFor(() => expect(standing()).toEqual([]));
+		expect(rows.map((r) => r.input.lease)).toEqual(['l1', 'l2', 'l2', 'l1']);
+	});
+
+	for (const d of DIALOGS.slice(1, 3)) {
+		it(`${d.what}, several in a row: the notice says which, and another amount leaves it`, async () => {
+			render(d.page);
+			const label = d.name === 'charges.expense.add' ? CHARGES.expenseTitle : CHARGES.chargeTitle;
+			const enter = async (title: string, amount: string) => {
+				await d.open(); await d.fill(); await type(label, title); await type(CHARGES.amount, amount); await save(d.name);
+			};
+			const standing = () => toasts.items.filter((t) => t.tone === 'info').map((t) => t.text);
+			line = ['answer lost'];
+			await enter('نظافت', '100'); await close();
+			await enter('نظافت', '100');
+			const told = `${d.name === 'charges.expense.add' ? '' : `${CHARGES.unit('۱')} · `}نظافت · ${money(1000)}: ${KIT.earlier}`;
+			await waitFor(() => expect(standing()).toEqual([told]));
+			await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+			await enter('آسانسور', '300');
+			await waitFor(() => expect(rows).toHaveLength(2));
+			await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+			expect(standing()).toEqual([told]);
+			await enter('نظافت', '100');
+			await waitFor(() => expect(standing()).toEqual([]));
+			expect(rows).toHaveLength(3);
+		});
+	}
+
+	it('a next try that is not recorded leaves the notice standing', async () => {
+		render(Month);
+		line = ['answer lost', undefined as never, 'refused'];
+		await pay(); await save('charges.payment.record');
+		await save('charges.payment.record');
+		await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+		await pay(); await save('charges.payment.record');
+		expect(toasts.items.map((t) => t.text)).toEqual([about(CHARGES.unit('۱'))]);
 	});
 
 	it('"again" with nothing kept from before (another tab had the id) is told too, never as recorded', async () => {
@@ -203,7 +290,7 @@ describe('money is written once, whatever the line does', () => {
 		const as = vi.mocked(commands.runCommand).getMockImplementation()!;
 		vi.mocked(commands.runCommand).mockImplementation((async (name: string, input: Input) => (name === 'charges.payment.record' ? { line: 1, again: true } : as(name, input))) as never);
 		await pay(); await save('charges.payment.record');
-		await waitFor(() => expect(toasts.items.map((t) => t.text)).toEqual([KIT.earlier]));
+		await waitFor(() => expect(toasts.items.map((t) => t.text)).toEqual([about(CHARGES.unit('۱'))]));
 		expect(localStorage.length).toBe(0);
 	});
 
@@ -213,7 +300,7 @@ describe('money is written once, whatever the line does', () => {
 		const expense = DIALOGS[1];
 		await expense.open(); await expense.fill(); await save(expense.name); await close();
 		await expense.open(); await expense.fill(); await type(CHARGES.expenseTitle, 'چیز دیگر'); await save(expense.name);
-		await waitFor(() => expect(toasts.items.at(-1)?.text).toBe(KIT.earlier));
+		await waitFor(() => expect(toasts.items.at(-1)?.text).toContain(KIT.earlier));
 	});
 
 	it('a browser that keeps nothing: the payment is written all the same, and once', async () => {

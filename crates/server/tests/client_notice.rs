@@ -396,3 +396,32 @@ async fn a_site_we_run_makes_a_business_a_client() {
     let list = t.run("crm.notice.clients", json!({})).await;
     assert_eq!(list["clients"][0]["channel"], "sms", "{list}");
 }
+
+/// The sender got no clear answer: the outbox says `failed` with its delivery
+/// unknown. The person may have the message, so the list doesn't say it failed.
+#[tokio::test]
+async fn a_message_that_may_have_arrived_is_not_said_to_have_failed() {
+    let t = T::new().await;
+    open_hours(&t, 50).await;
+    let mut ids = vec![];
+    for (name, phone) in [("الف", "09120000001"), ("ب", "09120000002")] {
+        ids.push(business(&t, name, phone, "won").await);
+    }
+    let input = json!({"key": "k1", "body": "سلام", "businesses": ids, "confirmed": 2});
+    assert_eq!(t.run("crm.notice.send", input).await["accepted"], 2);
+    feed(&t).await;
+    for (business, delivery) in [(&ids[0], None), (&ids[1], Some("unknown"))] {
+        let done = sqlx::query(
+            "UPDATE outbox SET status = 'failed', delivery = ?
+             WHERE id = (SELECT outbox_id FROM crm_notice_to WHERE business_id = ?)",
+        )
+        .bind(delivery)
+        .bind(business)
+        .execute(&t.state.pool)
+        .await
+        .unwrap();
+        assert_eq!(done.rows_affected(), 1);
+    }
+    let said: Vec<String> = states(&t).await.into_iter().map(|(_, s, _)| s).collect();
+    assert_eq!(said, ["failed", "unknown"]);
+}

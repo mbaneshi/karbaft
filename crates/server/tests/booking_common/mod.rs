@@ -33,6 +33,9 @@ use tower::ServiceExt;
 pub struct Sms {
     pub sent: Mutex<Vec<(String, String)>>,
     pub down: AtomicBool,
+    /// While set, a message is on its way and not yet taken.
+    pub slow: AtomicBool,
+    pub asked: AtomicBool,
 }
 
 #[async_trait]
@@ -43,6 +46,10 @@ impl SmsProvider for Sms {
     async fn send(&self, to: &str, text: &str) -> Result<String, CapabilityError> {
         if self.down.load(Ordering::SeqCst) {
             return Err(CapabilityError::Unavailable("down".into()));
+        }
+        self.asked.store(true, Ordering::SeqCst);
+        while self.slow.load(Ordering::SeqCst) {
+            tokio::time::sleep(std::time::Duration::from_millis(5)).await;
         }
         let mut s = self.sent.lock().unwrap();
         s.push((to.to_owned(), text.to_owned()));
@@ -90,6 +97,7 @@ fn router(state: &AppState) -> Router {
     karb_server::addresses::mount(state, ours)
         .unwrap()
         .with_state(state.clone())
+        .layer(axum::middleware::from_fn(karb_server::to_the_end::run))
 }
 
 pub fn owner() -> Ctx {
