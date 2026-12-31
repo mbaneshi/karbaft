@@ -1,8 +1,10 @@
 //! The rules that make tasks (#807). Two, each off until the owner switches it
 //! on: a new request becomes "call them", and tomorrow's bookings become one
-//! "confirm them" task. Lives in the server because a rule reads another
-//! module's records, which the `work` module may not (ADR 0022). It writes
-//! only through `work.ensure` and `work.close`, so it is safe to run again.
+//! "confirm them" task. It asks the other modules by name, as the module `work`
+//! (`asks` in its manifest): one that is off or not in this build answers
+//! `None`, and its rule rests. Lives in the server until a module can hold its
+//! own settings. It writes only through `work.ensure` and `work.close`, so it is
+//! safe to run again.
 
 use async_trait::async_trait;
 use chrono::{Duration, NaiveDate};
@@ -90,6 +92,12 @@ impl RunRules {
         Ok(out["changed"].as_u64().unwrap_or(0))
     }
 
+    /// What another module answers `work`; `None` when it is off or not here.
+    async fn ask(&self, name: &str, narrow: Value) -> Result<Option<Value>, CommandError> {
+        let mut read = self.modules.read("work", &self.pool).await?;
+        read.ask(name, narrow).await
+    }
+
     async fn close(&self, ctx: &Ctx, key: &str, state: &str) -> Result<u64, CommandError> {
         self.run(ctx, "work.close", json!({"key": key, "state": state}))
             .await
@@ -99,32 +107,39 @@ impl RunRules {
     /// one, and it says when a drafted message waits for approval.
     async fn requests(&self, ctx: &Ctx, today: NaiveDate) -> Result<u64, CommandError> {
         let mut changed = 0;
-        let over: Vec<(String, Option<String>)> = sqlx::query_as(
-            "SELECT json_extract(t.data, '$.key'), l.id
-             FROM work_work_task t
-             LEFT JOIN leads_lead l ON l.id = json_extract(t.data, '$.about_id')
-             WHERE json_extract(t.data, '$.rule') = ?1
-               AND json_extract(t.data, '$.state') = 'open'
-               AND (l.id IS NULL OR COALESCE(json_extract(l.data, '$.status'), 'new') != 'new')",
+        let open: Vec<(String, String)> = sqlx::query_as(
+            "SELECT json_extract(data, '$.key'), COALESCE(json_extract(data, '$.about_id'), '')
+             FROM work_work_task
+             WHERE json_extract(data, '$.rule') = ?1
+               AND json_extract(data, '$.state') = 'open'",
         )
         .bind(NEW_REQUEST)
         .fetch_all(&self.pool)
         .await
         .map_err(other)?;
-        for (key, lead) in over {
-            let state = if lead.is_some() { "done" } else { "dropped" };
+        for (key, id) in open {
+            let Some(one) = self.ask("leads.one", json!({"id": id})).await? else {
+                break;
+            };
+            let state = match &one["request"]["is_new"] {
+                Value::Null => "dropped",
+                Value::Bool(false) => "done",
+                _ => continue,
+            };
             changed += self.close(ctx, &key, state).await?;
         }
+        let since = json!({"since": to_db(ctx.clock.now() - Duration::days(RECENT_DAYS))});
+        let Some(fresh) = self.ask("leads.new_since", since).await? else {
+            return Ok(changed);
+        };
         // Only the requests whose task is missing or reads differently.
         let due: Vec<(String, bool)> = sqlx::query_as(
             "WITH fresh AS (
-                SELECT l.id, EXISTS (
+                SELECT json_extract(r.value, '$.id') AS id, EXISTS (
                     SELECT 1 FROM proposal p
                     WHERE p.status = 'pending' AND p.command = 'lead.followup.send'
-                      AND json_extract(p.input, '$.id') = l.id) AS drafted
-                FROM leads_lead l
-                WHERE COALESCE(json_extract(l.data, '$.status'), 'new') = 'new'
-                  AND l.created_at >= ?1)
+                      AND json_extract(p.input, '$.id') = json_extract(r.value, '$.id')) AS drafted
+                FROM json_each(?1) r)
              SELECT f.id, f.drafted FROM fresh f
              LEFT JOIN work_work_task t
                ON json_extract(t.data, '$.key') = 'request:' || f.id
@@ -132,7 +147,7 @@ impl RunRules {
                 OR (json_extract(t.data, '$.state') = 'open'
                     AND json_extract(t.data, '$.title') != CASE f.drafted WHEN 1 THEN ?3 ELSE ?2 END)",
         )
-        .bind(to_db(ctx.clock.now() - Duration::days(RECENT_DAYS)))
+        .bind(fresh["requests"].to_string())
         .bind(CALL)
         .bind(DRAFT_WAITS)
         .fetch_all(&self.pool)
@@ -153,18 +168,16 @@ impl RunRules {
         Ok(changed)
     }
 
-    /// How many of `day`'s bookings still wait for a confirmation. Not the same
-    /// query as the brief's count of today's bookings (other status list): do not join them.
-    async fn unconfirmed(&self, day: &str) -> Result<i64, CommandError> {
-        crate::booking_facts::unconfirmed_bookings((&self.modules, &self.pool), day).await
-    }
-
     /// One task a day for tomorrow's unconfirmed bookings; past days' tasks
     /// and a day with none left are closed.
     async fn bookings(&self, ctx: &Ctx, today: NaiveDate) -> Result<u64, CommandError> {
-        let mut changed = 0;
         let tomorrow = today.succ_opt().unwrap_or(today).to_string();
-        let waiting = self.unconfirmed(&tomorrow).await?;
+        let asked = json!({"day": tomorrow});
+        let Some(day) = self.ask("appointments.unconfirmed", asked).await? else {
+            return Ok(0);
+        };
+        let waiting = day["day"]["bookings"].as_i64().unwrap_or(0);
+        let mut changed = 0;
         let open: Vec<String> = sqlx::query_scalar(
             "SELECT json_extract(data, '$.about_id') FROM work_work_task
              WHERE json_extract(data, '$.rule') = ?
@@ -212,10 +225,10 @@ impl Command for RunRules {
         if self.modules.is_enabled("work") {
             let rules: TaskRules = self.settings.get_typed().await?;
             let today = ctx.clock.now().with_timezone(&self.tz).date_naive();
-            if rules.new_request && self.modules.is_enabled("leads") {
+            if rules.new_request {
                 changed += self.requests(ctx, today).await?;
             }
-            if rules.confirm_bookings && self.modules.is_enabled("appointments") {
+            if rules.confirm_bookings {
                 changed += self.bookings(ctx, today).await?;
             }
         }
