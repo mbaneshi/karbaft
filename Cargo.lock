@@ -1869,8 +1869,10 @@ dependencies = [
  "image",
  "jsonschema",
  "karb-core",
+ "karb-countries",
  "karb-look",
  "karb-module-blocks",
+ "karb-theme",
  "rand",
  "schemars",
  "serde",
@@ -1885,6 +1887,13 @@ dependencies = [
  "tracing",
  "url",
  "uuid",
+]
+
+[[package]]
+name = "karb-countries"
+version = "0.1.0"
+dependencies = [
+ "toml",
 ]
 
 [[package]]
@@ -1928,6 +1937,7 @@ dependencies = [
  "chrono-tz",
  "karb-core",
  "karb-module-blocks",
+ "karb-theme",
  "schemars",
  "serde",
  "serde_json",
@@ -1982,6 +1992,13 @@ dependencies = [
 [[package]]
 name = "karb-look"
 version = "0.1.0"
+
+[[package]]
+name = "karb-markdown"
+version = "0.1.0"
+dependencies = [
+ "pulldown-cmark",
+]
 
 [[package]]
 name = "karb-module-aliases"
@@ -2435,6 +2452,7 @@ dependencies = [
  "karb-engine",
  "karb-fleet-proto",
  "karb-look",
+ "karb-markdown",
  "karb-module-appointments",
  "karb-module-channels",
  "karb-module-crm",
@@ -2452,10 +2470,10 @@ dependencies = [
  "karb-provider-stripe",
  "karb-provider-zarinpal",
  "karb-provider-zibal",
+ "karb-theme",
  "lopdf",
  "mime_guess",
  "minijinja",
- "pulldown-cmark",
  "rand",
  "reqwest",
  "ring",
@@ -2473,6 +2491,16 @@ dependencies = [
  "tracing-subscriber",
  "url",
  "zip",
+]
+
+[[package]]
+name = "karb-theme"
+version = "0.1.0"
+dependencies = [
+ "karb-look",
+ "schemars",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]

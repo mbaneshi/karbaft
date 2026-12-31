@@ -1496,7 +1496,7 @@ async fn the_assistant_can_set_a_section_gap() {
     assert_eq!(view.ops[0].command, "page.change");
     assert_eq!(
         view.changes[0].after.doc.sections[0].gap,
-        Some(karb_core::theme::scale::SpaceStep::L)
+        Some(karb_theme::scale::SpaceStep::L)
     );
 }
 

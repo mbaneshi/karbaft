@@ -30,8 +30,6 @@ pub mod inbound_work;
 pub mod language;
 pub mod live;
 pub mod maintenance;
-pub mod markdown;
-pub mod mathml;
 pub mod module_pages;
 pub mod opening;
 pub mod origin;

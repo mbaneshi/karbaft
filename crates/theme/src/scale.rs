@@ -422,14 +422,14 @@ fn v1<T: serde::de::DeserializeOwned>(file: &str) -> T {
 }
 
 static DATA: LazyLock<Data> = LazyLock::new(|| {
-    let mut d: Data = v1(include_str!("../../../../design/tokens/site-scales.json"));
+    let mut d: Data = v1(include_str!("../../../design/tokens/site-scales.json"));
     for (id, f) in &mut d.faces {
         f.id.clone_from(id);
     }
     d
 });
 static LOOKS: LazyLock<Vec<Look>> =
-    LazyLock::new(|| v1(include_str!("../../../../design/tokens/looks.json")));
+    LazyLock::new(|| v1(include_str!("../../../design/tokens/looks.json")));
 
 /// Derivation v1's steps and presets.
 pub fn data() -> &'static Data {

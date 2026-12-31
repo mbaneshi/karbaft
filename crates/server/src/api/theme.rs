@@ -20,12 +20,8 @@ use karb_core::command::{CommandError, FieldErrors};
 use karb_core::entity::Entity;
 use karb_core::settings::site::SiteSettings;
 use karb_core::site::Page;
-use karb_core::{
-    policy::Decision,
-    settings::SettingsError,
-    site::theme::ThemeSettings,
-    theme::{DeriveError, shown_ratio},
-};
+use karb_core::{policy::Decision, settings::SettingsError, site::theme::ThemeSettings};
+use karb_theme::{DeriveError, shown_ratio};
 use minijinja::context;
 use serde::Deserialize;
 use serde_json::{Value, json};

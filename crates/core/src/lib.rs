@@ -68,7 +68,6 @@ pub mod subscription;
 #[cfg(feature = "testkit")]
 pub mod testkit;
 pub mod text;
-pub mod theme;
 pub mod translation;
 pub(crate) mod translation_text;
 pub mod types;
