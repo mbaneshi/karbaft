@@ -2,27 +2,25 @@
 
 Kept by session 13 on `claude/upbeat-rubin-1wsjvo`. Session 1, CI throughput and the makers read it here. Session 1 alone merges. A red sends a piece back to its maker, and only what stands on it waits with it.
 
-Written 31 December 2026, 22:16 Tehran. `dev` is `f3c92dfe8`: v0.18.60, tagged, with three heads of repairs (#1611, #1615, #1616).
+Written 31 December 2026, 23:20 Tehran. `dev` is `3f7c3438d`: v0.18.60 and the lighter first visits (#1623). It is frozen until #1630 is whole.
 
 ## The stack, bottom first
 
 | | In plain words | Head, tree | Read by | Second session, by use | Missing before the merge |
 |---|---|---|---|---|---|
-| #1618 `train/fix-4` | two slow reads made fast; inside it the pure moves (#1621, the steward) and the lighter first visits (#1623, the report pages' session): one run for the three. One pinned line in `as_today.rs`, with the founder's yes | `6b7ac1d96`, `c632ec52` | F; the others in their texts | 15 on the lists: holds | whole run |
+| #1630 `train/keys` | one run for four: the keys, and under them batch 8 (#1625), the fast lists (#1618) and the pure moves (#1621) | `c306a5655`, `7b8d8aa7` | F, F2, G, each in its own text | 15: holds, sections 69, 72, 73, 74 | whole run |
 
 All are locked: only the repair of a red is added (the founder's rule of 31 December, 10:57). At most three heads wait.
 
 ## Behind it, each a head on the one before
 
-Joined by 13, each on the one before, the first on #1618; none pushed:
+Joined by 13 on #1630, each on the one before; none pushed before #1630 is in:
 
-1. **`train/8`**: batch 8 (`claude/batch-8-w3` `7cf0e2d1d`).
-2. **The keys**: `claude/mcp-all` (`d9b97d567`).
-3. **The plan pages** (`59d4cb647`), alone: a signed-in customer is in them.
-4. **Batch 9** (`claude/batch-9` `a4cfa4cf2`) with the files door (`claude/files-step-door-d` `f375780a8`), without the wallet's line.
-5. The wallet's line of batch 9 (the kind of an error at an expired hold), alone, beside money.
+1. **The plan pages** (`59d4cb647`). 15: holds, section 75.
+2. **Batch 9** (`claude/batch-9` `a4cfa4cf2`) with the files door (`f375780a8`), without the wallet's line.
+3. **Batch 10** (`claude/batch-10` `84e6b14f2`) with `claude/x-month` (`3cb2364d4`).
 
-Not joined yet: `claude/row-stop-waits` (`df9f585b2`) with `claude/row-cancel-limit` (`be4bb75f0`); alone, each: proof-doors, `claude/mismatch-replay`, door-asks; `m.step` with #1613.
+Behind them, not joined yet: `claude/row-booking-code-c` (`dfbd6238d`) with `claude/row-public-side` (`1f0ad4a9a`), `claude/row-stop-waits` (`df9f585b2`) and `claude/row-cancel-limit-words` (`8870f40eb`); the studio (`claude/files-step-studio-last` `01a4cc10f`) and the home links (`claude/files-step-home-links` `7848aab77`); `claude/ready-roles` (#1627); `m.step` with #1613. Alone, each: the wallet's line of batch 9; `claude/mismatch-replay`; `claude/door-asks` (`5acc6bf00`, #1550); proof-doors.
 
 For `train/checks`: the lines of `sheet_crate.rs` and `error_words.rs` in `scripts/boundary-check`; three lines of CODEOWNERS (`/crates/brand/`, `/crates/sheet/`, `/crates/pages/`).
 
@@ -33,7 +31,7 @@ Who joins: 13 what changes behaviour, the steward the pure moves, the report pag
 
 ## For who joins or starts now
 
-- Start from the top of the stack, `6b7ac1d96`. The heads `0c8c9a382`, `9a652c89f`, `18e67e47d`, `7ccaedb03`, `0053dc994` and `dc3658613` are dead as commits: each has a raised number without its reason in its history. Their content is in the stack.
+- Start from the top of the stack, `c306a5655`. The heads `0c8c9a382`, `9a652c89f`, `18e67e47d`, `7ccaedb03`, `0053dc994` and `dc3658613` are dead as commits: each has a raised number without its reason in its history. Their content is in the stack.
 - A head that touches a record's schema or labels: also `scripts/ci-test -p karb-server --locked --features karb-server/mcp,karb-server/charges,karb-server/content,karb-server/channels`. With `mcp` alone `api_contract` does not run. A changed description moves `API_VERSION`.
 - `git ls-files | grep -E '\.(orig|rej)$'` prints nothing: a merge's leftover came in once (13's own).
 - A head whose stack below is just being merged waits for the last of those merges.
