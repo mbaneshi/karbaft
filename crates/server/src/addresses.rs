@@ -14,7 +14,7 @@ use axum::{
     body::Body,
     extract::Query,
     extract::{FromRequestParts, RawPathParams, Request, State},
-    http::{HeaderValue, Method, StatusCode, header, request::Parts},
+    http::{HeaderValue, Method, StatusCode, Uri, header, request::Parts},
     middleware::{from_fn, map_response},
     response::{Html, IntoResponse, Response},
     routing::{MethodFilter, on},
@@ -290,6 +290,35 @@ async fn caller(
     }
 }
 
+/// The query as a map. A key that comes twice is refused: taken once, "only
+/// these" would be answered with other than was asked. Reading texts does not
+/// fail today; if it ever does, that is refused too, not taken as no query.
+fn one_of_each(uri: &Uri) -> Result<BTreeMap<String, String>, FieldErrors> {
+    let why = "the query cannot be read";
+    let Ok(Query(pairs)) = Query::<Vec<(String, String)>>::try_from_uri(uri) else {
+        return Err(FieldErrors::root("invalid", why.to_owned()));
+    };
+    let mut query = BTreeMap::new();
+    for (key, value) in pairs {
+        if query.insert(key.clone(), value).is_some() {
+            let mut twice = FieldErrors::default();
+            let why = format!("{why}: this key comes twice");
+            twice.insert(format!("/{key}"), "invalid".to_owned(), why);
+            return Err(twice);
+        }
+    }
+    Ok(query)
+}
+
+/// Whether the call is a signed-in member of staff's. A new kind of caller does
+/// not compile until it is said here.
+fn staffs(who: Who) -> bool {
+    match who {
+        Who::Person(_) | Who::Staff => true,
+        Who::Visitor(_) | Who::Anyone | Who::Member(_) | Who::Key => false,
+    }
+}
+
 /// Whether an answer of such an address is one caller's own. A new kind of
 /// caller does not compile until it is said here.
 fn one_callers_own(who: Who) -> bool {
@@ -368,17 +397,13 @@ async fn serve(state: AppState, module: &str, at: &Declared, request: Request) -
     let house = Arc::new(state.agent_house());
     request.served(env!("KARB_VERSION"), house, holder);
     request.head = parts.method == Method::HEAD;
-    let query = Query::<BTreeMap<String, String>>::try_from_uri(&parts.uri);
-    // A query that cannot be read is refused: taken as none, "only these"
-    // would be answered with all.
-    request.query = match query {
-        Ok(Query(query)) => query,
-        Err(_) => {
-            let why = FieldErrors::root("invalid", "the query cannot be read".to_owned());
-            return Problem::from(CommandError::Invalid(why)).into_response();
-        }
+    request.query = match one_of_each(&parts.uri) {
+        Ok(query) => query,
+        Err(why) => return Problem::from(CommandError::Invalid(why)).into_response(),
     };
-    request.holds_inbox(state.inbox.clone());
+    if staffs(at.who) {
+        request.holds_inbox(state.inbox.clone());
+    }
     let headers = parts.headers.iter();
     // No module is told a session, and only an address for a key the key.
     let headers = headers.filter(|(k, _)| {
