@@ -2,6 +2,29 @@
 
 What the session F (reader of kernel and architecture) answered, newest first. An answer is a reading, not an approval of a merge by the founder. In a block, M = seen in the code or the page, J = judgement; F ran no tests unless it says so.
 
+## 2026-12-31 04:38 UTC · When is the base done? A finish line of six things, for the founder's yes
+
+About: `docs/queue.md`, `NOW.md`, `LEAVES.md` at 04:38 UTC
+
+```text
+برای ۵ · بنیان‌گذار پرسید: ریفکتورِ بنیادی کِی تمام می‌شود تا سراغِ لندینگ، رابط و راه‌اندازیِ خودکار برویم؟
+پیشنهادِ F است و منتظرِ بلهٔ او. M = دیدم (04:38 UTC)، J = نظر.
+
+تعریفِ امروزِ «پایه آماده است» همهٔ ۲۰ row و همهٔ صفحه‌های داشبورد را می‌خواهد. ۴ row رفته یا روی batch 1 است و
+حدودِ ۵۶٬۶۰۰ خط می‌ماند، ۱۸٬۵۰۰ تای آن صفحه‌ساز (M). با این تعریف محصول باید خیلی صبر کند، بی‌آنکه لازم باشد (J).
+
+خطِ پایانِ «بنیاد» را از «بیرون رفتنِ همهٔ کد» جدا کنید. بنیاد تمام است وقتی:
+   ۱. ماژول کامل از راهِ نشانی‌ها کار کند: گرفتنِ داده، فرم، فایل، محدودیت.
+   ۲. نوشتنِ بی‌نامِ ماژول‌ها صفر شود، جز جدول‌های متن‌دار که با نام منتظرِ ۳ هستند. (۹۳ مانده، M از NOW)
+   ۳. تغییرِ شکل یک بار روی نوعِ ساختگی کامل کار کند.
+   ۴. «چه کسی»، قدمِ ۱ و ۳.
+   ۵. ردیفِ MCP و صفحه‌های عمومیِ ساده از server رفته باشند: دو نوعِ متفاوت، پس روش ثابت شده.
+   ۶. یک ماژولِ تازه بدونِ دست زدن به server اضافه شود؛ test.
+بعد از آن محصول شروع می‌شود و بقیهٔ rowها در کنارش می‌روند، هر کدام وقتی کسی به آن بخش دست می‌زند.
+
+پیش از خطِ پایان هم چیزی که به kernel دست نمی‌زند می‌تواند شروع شود: متن و ترتیبِ لندینگ، روی کاغذ.
+```
+
 ## 2026-12-31 04:35 UTC · The founder's yes: warp and weft is the direction of the design
 
 About: samples made by F outside the product, shown to the founder
