@@ -1,6 +1,7 @@
 //! The single list of modules compiled into the binary.
 
 use karb_core::module::{Module, ModuleRegistry};
+use karb_core::sdk::{CommandError, Read};
 
 /// The base block catalogue, installed before any module registers its blocks.
 pub fn install_catalogue() {
@@ -76,10 +77,11 @@ pub async fn mcp_key_user(
     pool: &karb_core::sdk::sqlx::SqlitePool,
     now: chrono::DateTime<chrono::Utc>,
     token: &str,
+    read: impl Future<Output = Result<Read, CommandError>> + Send,
 ) -> karb_core::sdk::anyhow::Result<Option<McpKey>> {
     #[cfg(feature = "mcp")]
     {
-        Ok(karb_module_mcp::resolve(pool, now, token)
+        Ok(karb_module_mcp::resolve(pool, now, token, read)
             .await?
             .map(|k| McpKey {
                 key_id: k.key_id,
@@ -92,6 +94,7 @@ pub async fn mcp_key_user(
     }
     #[cfg(not(feature = "mcp"))]
     {
+        drop(read);
         let _ = (pool, now, token);
         Ok(None)
     }

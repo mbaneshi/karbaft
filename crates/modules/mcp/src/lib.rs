@@ -17,8 +17,8 @@ use chrono::{DateTime, Duration, Utc};
 use karb_core::sdk::sqlx::SqlitePool;
 use karb_core::sdk::to_db;
 use karb_core::sdk::{
-    ActorKind, Audit, Autonomy, Command, CommandError, Ctx, Db, FieldErrors, JobDecl, Lane, Module,
-    ModuleBuilder, Secret, SubscriptionDecl, anyhow, async_trait, sqlx,
+    ActorKind, Audit, Autonomy, Column, Command, CommandError, Ctx, Db, FieldErrors, JobDecl, Lane,
+    Module, ModuleBuilder, Read, Secret, SideTable, SubscriptionDecl, anyhow, async_trait, sqlx,
 };
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -55,9 +55,6 @@ CREATE TABLE IF NOT EXISTS mcp_key (
     types TEXT
 );
 CREATE INDEX IF NOT EXISTS mcp_key_user ON mcp_key (user_id);
--- The keys whose maker chose to show them unpublished records too. A key
--- without a row here sees published records only.
-CREATE TABLE IF NOT EXISTS mcp_key_unpublished (key_id TEXT PRIMARY KEY);
 CREATE TABLE IF NOT EXISTS mcp_api_grant (
     key_id TEXT NOT NULL,
     name TEXT NOT NULL,
@@ -78,6 +75,14 @@ CREATE TABLE IF NOT EXISTS mcp_api_idempotency (
 );
 ";
 
+/// The keys whose maker chose to show them unpublished records too. A key
+/// without a row here sees published records only.
+fn unpublished_table() -> SideTable {
+    SideTable::new("mcp_key_unpublished")
+        .key("key_id", Column::Id)
+        .kept_for_ever("a key is revoked, never deleted")
+}
+
 fn token_hash(token: &str) -> String {
     Secret::hash_of(token)
 }
@@ -91,8 +96,8 @@ fn other(e: impl Into<anyhow::Error>) -> CommandError {
 }
 
 /// `id, user_id, label, last_used_at, types, unpublished` of one key.
-type KeyRow = (String, String, String, Option<String>, Option<String>, bool);
-/// `id, label, created_at, expires_at, last_used_at, types, unpublished` of
+type KeyRow = (String, String, String, Option<String>, Option<String>);
+/// `id, label, created_at, expires_at, last_used_at, types` of
 /// one key.
 type ListRow = (
     String,
@@ -101,7 +106,6 @@ type ListRow = (
     String,
     Option<String>,
     Option<String>,
-    bool,
 );
 
 /// An active key: which one, whose it is, and what its person called it.
@@ -139,21 +143,21 @@ pub async fn resolve(
     pool: &SqlitePool,
     now: DateTime<Utc>,
     token: &str,
+    read: impl Future<Output = Result<Read, CommandError>> + Send,
 ) -> anyhow::Result<Option<KeyOwner>> {
     if !token.starts_with(KEY_PREFIX) {
         return Ok(None);
     }
     let at = to_db(now);
     let row: Option<KeyRow> = sqlx::query_as(
-        "SELECT id, user_id, label, last_used_at, types, \
-         EXISTS(SELECT 1 FROM mcp_key_unpublished u WHERE u.key_id = mcp_key.id) FROM mcp_key \
+        "SELECT id, user_id, label, last_used_at, types FROM mcp_key \
          WHERE token_hash = ? AND revoked_at IS NULL AND expires_at > ?",
     )
     .bind(token_hash(token))
     .bind(&at)
     .fetch_optional(pool)
     .await?;
-    let Some((key_id, user_id, label, last_used, types, unpublished)) = row else {
+    let Some((key_id, user_id, label, last_used, types)) = row else {
         return Ok(None);
     };
     let Ok(types) = stored_types(types) else {
@@ -167,6 +171,9 @@ pub async fn resolve(
             .execute(pool)
             .await?;
     }
+    // Asked for only now: the connection is not held beside the ones above.
+    let mut read = read.await?;
+    let unpublished = read.row(&unpublished_table(), &key_id).await?.is_some();
     let api = grants(pool, &key_id).await?;
     Ok(Some(KeyOwner {
         api,
@@ -342,11 +349,7 @@ impl Command for CreateKey {
         .await
         .map_err(other)?;
         if input.unpublished {
-            sqlx::query("INSERT INTO mcp_key_unpublished (key_id) VALUES (?)")
-                .bind(&id)
-                .execute(tx.conn())
-                .await
-                .map_err(other)?;
+            tx.add_row(&unpublished_table(), &id, &[]).await?;
         }
         for name in api.iter().flatten() {
             sqlx::query("INSERT INTO mcp_api_grant (key_id, name) VALUES (?, ?)")
@@ -417,8 +420,7 @@ impl Command for ListKeys {
     async fn execute(&self, ctx: &Ctx, _input: ListInput) -> Result<Keys, CommandError> {
         let mut read = self.db.read().await?;
         let rows: Vec<ListRow> = sqlx::query_as(
-            "SELECT id, label, created_at, expires_at, last_used_at, types, \
-             EXISTS(SELECT 1 FROM mcp_key_unpublished u WHERE u.key_id = mcp_key.id) \
+            "SELECT id, label, created_at, expires_at, last_used_at, types \
              FROM mcp_key WHERE user_id = ? AND revoked_at IS NULL AND expires_at > ? \
              ORDER BY created_at DESC, id DESC",
         )
@@ -443,11 +445,18 @@ impl Command for ListKeys {
                 .collect();
             (!names.is_empty()).then_some(names)
         };
+        let mut unpublished = Vec::new();
+        for row in &rows {
+            if read.row(&unpublished_table(), &row.0).await?.is_some() {
+                unpublished.push(row.0.clone());
+            }
+        }
         let keys = rows
             .into_iter()
             .map(
-                |(id, label, created_at, expires_at, last_used_at, types, unpublished)| KeyInfo {
+                |(id, label, created_at, expires_at, last_used_at, types)| KeyInfo {
                     api: api_of(&id),
+                    unpublished: unpublished.contains(&id),
                     id,
                     label,
                     created_at,
@@ -456,7 +465,6 @@ impl Command for ListKeys {
                     // Unreadable: the key is refused, so it reaches
                     // nothing. Listed all the same, to be revoked.
                     types: stored_types(types).unwrap_or_else(|_| Some(Vec::new())),
-                    unpublished,
                 },
             )
             .collect();
@@ -642,6 +650,7 @@ impl Module for Mcp {
     }
     fn register(&self, m: &mut ModuleBuilder) {
         m.setup(SETUP);
+        m.setup(unpublished_table());
         m.command_with(|db| CreateKey { db });
         m.command_with(|db| ListKeys { db });
         m.command_with(|db| RevokeKey { db });
