@@ -66,17 +66,17 @@ export function dataTable(node: ViewNode, a: ReadAnswer): Props | null {
 }
 
 /**
- * A screen document reaches no delete: a removal waits for a second yes, and
+ * A screen document reaches no delete (only the gallery's samples keep theirs): a removal waits for a second yes, and
  * until the server asks for it the part drawn from a document has no button.
  */
-const kept = <E extends { commands: { delete?: string } }>(e: E): E => ({ ...e, commands: { ...e.commands, delete: undefined } });
+const kept = ({ entity: e, sample }: RecordsSource) => (sample ? e : { ...e, commands: { ...e.commands, delete: undefined } });
 
 export function listDetail(node: ViewNode, a: ReadAnswer): Props | null {
 	if (a.state !== 'records') return null;
 	const p = node.props ?? {};
 	const s = a.source;
 	return defined({
-		entity: kept(s.entity),
+		entity: kept(s),
 		pageSize: p.pageSize ?? s.pageSize,
 		load: s.load,
 		loadRow: s.loadRow,
@@ -97,7 +97,7 @@ export function entityForm(node: ViewNode, a: ReadAnswer): Props | null {
 	if (a.state !== 'records') return null;
 	const s = a.source;
 	const row = s.row ? { id: s.row.id, version: s.row.version, value: s.row.value, title: s.row.title } : {};
-	return defined({ entity: kept(s.entity), run: s.run, ...row, idPrefix: node.props?.idPrefix });
+	return defined({ entity: kept(s), run: s.run, ...row, idPrefix: node.props?.idPrefix });
 }
 
 /** view-stack and view-grid: their named steps; the children are drawn by the tree. */

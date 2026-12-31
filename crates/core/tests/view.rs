@@ -1024,5 +1024,7 @@ fn the_offer_may_hold_the_assistant_to_some_values_of_a_prop() {
     assert_eq!(view::check_view(&tree("wide"), Writer::Assistant), vec![]);
     // Chosen, not met by chance: a tree in which a person took a value the
     // assistant is not offered stays refused to the assistant as a whole, at
-    // that prop, whatever else it changed.
+    // that prop, whatever else it changed. Not for good: the day a person's
+    // document reaches the assistant, the rule becomes "don't make worse what
+    // was there".
 }
