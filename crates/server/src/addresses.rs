@@ -166,7 +166,7 @@ async fn keyed(
         .map(str::trim)
         .filter(|t| !t.is_empty())
         .ok_or_else(no_key)?;
-    let holder = match at.key(token).await {
+    let holder = match at.key(state.clock.now(), token).await {
         Ok(Some(holder)) => holder,
         Ok(None) => return Err(no_key()),
         Err(e) => {

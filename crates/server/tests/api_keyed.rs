@@ -301,7 +301,10 @@ async fn a_key_is_held_to_its_minute() {
     // one they take seconds, and on a busy machine more than their minute.
     for n in 0..120 {
         if (1..119).contains(&n) {
-            assert!(t.state.mcp_limits.allow(&id, t.state.clock.now()));
+            let mut doors = t.state.modules.addresses().into_iter();
+            let (_, door) = doors.find(|(_, a)| a.path == "/v1/mcp").expect("the door");
+            let asks = [("mcp-calls", id.as_str())];
+            assert!(door.limits().take(&asks, t.state.clock.now()).is_ok());
             continue;
         }
         let (status, _) = command(&t, &k, "shop_product.find", json!({})).await;

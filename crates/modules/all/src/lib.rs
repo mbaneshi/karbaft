@@ -74,14 +74,13 @@ pub struct McpKey {
 /// The key behind an MCP access key's text. `None` for an unknown, expired
 /// or revoked key, and always in a build without the `mcp` module.
 pub async fn mcp_key_user(
-    pool: &karb_core::sdk::sqlx::SqlitePool,
     now: chrono::DateTime<chrono::Utc>,
     token: &str,
     read: impl Future<Output = Result<Read, CommandError>> + Send,
 ) -> karb_core::sdk::anyhow::Result<Option<McpKey>> {
     #[cfg(feature = "mcp")]
     {
-        Ok(karb_module_mcp::resolve(pool, now, token, read)
+        Ok(karb_module_mcp::resolve(now, token, read)
             .await?
             .map(|k| McpKey {
                 key_id: k.key_id,
@@ -95,7 +94,7 @@ pub async fn mcp_key_user(
     #[cfg(not(feature = "mcp"))]
     {
         drop(read);
-        let _ = (pool, now, token);
+        let _ = (now, token);
         Ok(None)
     }
 }

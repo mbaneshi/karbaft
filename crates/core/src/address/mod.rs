@@ -1,9 +1,11 @@
 use crate::command::{CommandError, Commands};
 use crate::ctx::Ctx;
 use crate::limits::{Limits, Refused, Used, opaque};
-use crate::module_db::{Hand, Read};
+use crate::module_db::{Db, Hand, Read};
 use crate::public_page::PublicPage;
+use anyhow::anyhow;
 use async_trait::async_trait;
+use chrono::{DateTime, Utc};
 use serde_json::{Map, Value};
 use sqlx::SqlitePool;
 use std::any::Any;
@@ -42,7 +44,12 @@ pub trait Address: Send + Sync + 'static {
     }
     /// For [`Who::Key`]: whose key `token` is. `None` for any key that does
     /// not work, whatever the reason.
-    async fn key(&self, _token: &str) -> Result<Option<KeyHolder>, CommandError> {
+    async fn key(
+        &self,
+        _db: &Db,
+        _now: DateTime<Utc>,
+        _token: &str,
+    ) -> Result<Option<KeyHolder>, CommandError> {
         Ok(None)
     }
     /// May send the caller to another site.
@@ -82,6 +89,8 @@ pub struct Declared {
     address: Arc<dyn Address>,
     /// Its module's record types, for [`Request::read`].
     pub(crate) own: Hand,
+    /// Its module's data, for [`Declared::key`].
+    pub(crate) db: Option<Db>,
     limits: Arc<Limits>,
 }
 
@@ -98,6 +107,7 @@ impl Declared {
             writes_on_get: address.writes_on_get(),
             address,
             own: Hand::default(),
+            db: None,
             limits: Arc::default(),
         }
     }
@@ -112,8 +122,17 @@ impl Declared {
         &self.limits
     }
 
-    pub async fn key(&self, token: &str) -> Result<Option<KeyHolder>, CommandError> {
-        self.address.key(token).await
+    /// Whose key `token` is, as the module says it at `now`.
+    pub async fn key(
+        &self,
+        now: DateTime<Utc>,
+        token: &str,
+    ) -> Result<Option<KeyHolder>, CommandError> {
+        let db = self
+            .db
+            .as_ref()
+            .ok_or_else(|| anyhow!("no module's data here"))?;
+        self.address.key(db, now, token).await
     }
 
     pub fn fill(&self, sent: &mut Map<String, Value>, path: &str, key: &str) {

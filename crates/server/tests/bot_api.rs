@@ -357,7 +357,21 @@ fn only_the_bot_routes_read_authorization() {
         .map(|f| f.strip_prefix(&root).unwrap().display().to_string())
         .collect();
     readers.sort();
-    assert_eq!(readers, ["api/bot.rs", "api/mcp.rs"]);
+    assert_eq!(readers, ["addresses.rs", "api/bot.rs", "api/keyed.rs"]);
+    // A module's address may read a header: which of the modules read this one.
+    let modules = root.join("../../modules");
+    let mut files = Vec::new();
+    walk(&modules, &mut files);
+    let mut readers: Vec<String> = files
+        .iter()
+        .filter(|f| {
+            let src = std::fs::read_to_string(f).unwrap().to_ascii_lowercase();
+            src.contains("header::authorization") || src.contains("\"authorization\"")
+        })
+        .map(|f| f.strip_prefix(&modules).unwrap().display().to_string())
+        .collect();
+    readers.sort();
+    assert_eq!(readers, ["mcp/src/door.rs"]);
 }
 
 /// Routes that answer the same with or without a session. A bot token must
@@ -389,12 +403,6 @@ const PUBLIC: &[(&str, &str)] = &[
     // credential; every failure is one bare 401. Off the control room it is
     // a 404 problem, like `/v1/fleet/status`.
     ("POST", "/v1/fleet/checkin"),
-    // The MCP door (#459), in a build with its feature: an access key in
-    // the `Authorization` header is the credential and every failure is one
-    // bare 401. On a site without the `mcp` module, as here, it is a 404
-    // problem before any header is read.
-    #[cfg(feature = "mcp")]
-    ("POST", "/v1/mcp"),
 ];
 
 #[tokio::test]
@@ -402,7 +410,19 @@ async fn bot_token_works_only_on_chat() {
     let t = setup().await;
     fund(&t.state, 10_000_000).await;
     let (token, _) = link(&t, "ext:1").await;
-    let routes = v1_routes();
+    let mut routes = v1_routes();
+    // A module's addresses under `/v1/` are routes of the API too.
+    for (_, at) in t.state.modules.addresses() {
+        if let Some(rest) = at.path.strip_prefix("/v1/") {
+            let method = format!("{:?}", at.method).to_ascii_uppercase();
+            let parts = rest.split('/').map(|p| match p.starts_with('{') {
+                true => "x",
+                false => p,
+            });
+            let uri = format!("/v1/{}", parts.collect::<Vec<_>>().join("/"));
+            routes.push((method, uri));
+        }
+    }
     assert!(routes.len() > 60, "{routes:?}");
     assert!(routes.contains(&("POST".into(), "/v1/bot/chat".into())));
     assert!(routes.contains(&("GET".into(), "/v1/ai/invocations".into())));
@@ -445,6 +465,8 @@ async fn bot_token_works_only_on_chat() {
         }
     }
     assert_eq!(public, PUBLIC, "routes that do not require a session");
+    #[cfg(feature = "mcp")]
+    a_bot_token_is_no_key(&token).await;
 
     // The chat route takes the bearer token only, never a session cookie.
     let (status, _) = send(
@@ -820,4 +842,30 @@ async fn concurrent_misses_cannot_pass_the_limit() {
             .all(|s| *s == StatusCode::NOT_FOUND || *s == StatusCode::TOO_MANY_REQUESTS)
     );
     assert_eq!(answered, 20, "{statuses:?}");
+}
+
+/// The MCP door is module `mcp`'s own address, which the site above does not
+/// build. An access key in the `Authorization` header is its credential: a
+/// bot token is none, and is answered like no header at all, one bare 401.
+#[cfg(feature = "mcp")]
+async fn a_bot_token_is_no_key(token: &str) {
+    let dir = tempfile::tempdir().unwrap();
+    let (app, _state) = karb_server::app::build_app_with(
+        karb_core::config::Config::minimal(dir.path()),
+        karb_modules::all(),
+        Default::default(),
+    )
+    .await
+    .unwrap();
+    let ask = async |bearer| {
+        let call = Call {
+            bearer,
+            body: Some(json!({})),
+            ..Call::default()
+        };
+        send_raw(&app, "POST", "/v1/mcp", call).await
+    };
+    let anon = ask(None).await;
+    assert_eq!(anon.0, StatusCode::UNAUTHORIZED, "{}", anon.1);
+    assert_eq!(ask(Some(token)).await, anon);
 }

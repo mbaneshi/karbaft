@@ -888,3 +888,61 @@ async fn the_door_files_only_what_it_offers() {
     assert_eq!(status, StatusCode::OK, "{body}");
     assert_eq!((found(true).await, found(false).await), (1, 2));
 }
+
+/// A key's last use is kept in its own table, beside the column that held it
+/// before and is no longer written.
+#[tokio::test]
+async fn a_keys_last_use_is_noted_once_an_hour_and_the_old_time_still_shows() {
+    let t = setup().await;
+    let (id, token) = new_key(&t).await;
+    let listed = async || {
+        let uri = "/v1/commands/mcp.key.list";
+        let (status, body) = call(&t, "POST", uri, Some(json!({}))).await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        body["keys"][0]["last_used_at"].clone()
+    };
+    let noted = async || -> Option<String> {
+        sqlx::query_scalar("SELECT at FROM mcp_key_used WHERE key_id = ?")
+            .bind(&id)
+            .fetch_optional(&t.state.pool)
+            .await
+            .unwrap()
+    };
+    let column = async || -> Option<String> {
+        sqlx::query_scalar("SELECT last_used_at FROM mcp_key WHERE id = ?")
+            .bind(&id)
+            .fetch_one(&t.state.pool)
+            .await
+            .unwrap()
+    };
+    let before = "2020-01-01T00:00:00.000Z";
+    sqlx::query("UPDATE mcp_key SET last_used_at = ? WHERE id = ?")
+        .bind(before)
+        .bind(&id)
+        .execute(&t.state.pool)
+        .await
+        .unwrap();
+    assert_eq!(listed().await, before, "a key without a row");
+    let mut doors = t.state.modules.addresses().into_iter();
+    let (_, door) = doors.find(|(_, a)| a.path == "/v1/mcp").expect("the door");
+    let now = t.state.clock.now();
+    let used = async |after: i64| {
+        let at = now + chrono::Duration::minutes(after);
+        door.key(at, &token).await.unwrap().is_some()
+    };
+    assert!(used(0).await);
+    let first = noted().await.expect("noted");
+    assert!(used(10).await);
+    assert_eq!(noted().await.as_ref(), Some(&first), "within the hour");
+    assert!(used(61).await);
+    let second = noted().await.expect("noted");
+    assert!(second > first);
+    assert_eq!(listed().await, second.as_str());
+    assert_eq!(column().await.as_deref(), Some(before), "not written again");
+    // A key that no longer works notes nothing, and keeps what it noted.
+    let revoke = Some(json!({"id": id}));
+    let (status, body) = call(&t, "POST", "/v1/commands/mcp.key.revoke", revoke).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert!(!used(200).await);
+    assert_eq!(noted().await, Some(second));
+}

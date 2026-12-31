@@ -53,7 +53,7 @@ const SQLITE_ONLY_LINES_IN_THE_FOLDERS: usize = 32;
 /// Lines outside the kernel, tests apart, whose SQL writes (`INSERT`,
 /// `REPLACE`, `UPDATE x`, `DELETE FROM`). Every write is to go through the
 /// kernel, with its event, its stamp and its right: this number goes to 0.
-const SQL_WRITES_OUTSIDE_THE_KERNEL: usize = 185;
+const SQL_WRITES_OUTSIDE_THE_KERNEL: usize = 184;
 /// Places in the modules' source, tests and `src/sql` apart, that take the connection
 /// (`.conn()`). Each hands the database itself to a module or to a kernel
 /// function that wants it, so none of them could stand on another store.
@@ -95,7 +95,7 @@ const WAYS_TO_REGISTER: usize = 20;
 /// table, a typed call (`karb_module_*`), or its id written as a string. One
 /// sum, each line once, so a tie that only changes its kind is no progress.
 /// By this definition: v0.18.35 / dev b812767b8 / bundle 08924f46 = 166 / 160 / 151.
-const SERVER_TO_MODULE_LINES: usize = 85;
+const SERVER_TO_MODULE_LINES: usize = 77;
 
 /// The six numbers that say whether a module stands alone (the table is printed
 /// by `the_six_numbers`). Most are read from the source here; the last changes
@@ -123,7 +123,7 @@ const MODULE_SQLITE_ONLY_QUERIES: usize = 372;
 /// `SqliteConnection` and `SqlitePool` named in the modules' source (code, not
 /// strings): the storage type leaking into a module instead of `Db`/`Read`/`Tx`.
 /// By this definition: v0.18.35 / dev b812767b8 / bundle 08924f46 = 249 / 302 / 304.
-const MODULE_SQLITE_TYPES: usize = 241;
+const MODULE_SQLITE_TYPES: usize = 239;
 /// Lines anywhere that list the languages as a closed set: a match arm on one
 /// `Lang::X`, or two language codes in one string list. A new language means
 /// touching every one.
@@ -1628,7 +1628,9 @@ fn every_named_read_is_listed_with_its_fields_and_askers() {
 /// Every side table whose writes need no event, as `table: why`. A new line
 /// means somebody has seen it: a write there leaves no trace in the log, so
 /// no record's table and no money's table may stand here.
-const UNLOGGED_TABLES: &str = "";
+const UNLOGGED_TABLES: &str = "
+mcp_key_used: The last use: once an hour a key; what the key does has its own events.
+";
 
 #[test]
 fn every_unlogged_table_is_listed_with_its_reason() {

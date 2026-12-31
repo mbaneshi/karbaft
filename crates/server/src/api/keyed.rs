@@ -10,19 +10,19 @@
 //! reviewed ones ([`surface`]). A call goes through the kernel's agent door
 //! ([`karb_core::agent_door`]): a read runs, a change waits for the owner.
 
-use super::mcp::{McpCaller, PUBLISHED_ONLY};
 use crate::{api::auth::CurrentUser, app::AppState, problem::Problem};
 use axum::{
     Json, Router,
-    extract::{Path, State, rejection::JsonRejection},
-    http::{HeaderMap, HeaderValue, StatusCode, header},
+    extract::{FromRequestParts, Path, State, rejection::JsonRejection},
+    http::{HeaderMap, HeaderValue, StatusCode, header, request::Parts},
     response::{IntoResponse, Response},
     routing::{get, post},
 };
 use chrono::{DateTime, Duration, SecondsFormat::Millis, Utc};
 use karb_core::{
+    address::Declared,
     agent_door::{Ask, Offered, Refused, held_to_published},
-    auth::Actor,
+    auth::{self, Actor, ActorKind},
     command::CommandError,
     ctx::Ctx,
     policy::Decision,
@@ -30,8 +30,91 @@ use karb_core::{
 };
 use serde_json::{Map, Value, json};
 use sqlx::SqlitePool;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::time::Instant;
+
+/// The module that holds the keys and switches this door on for a site.
+const MODULE: &str = "mcp";
+
+/// What a key that sees published records only is told when it asks for more.
+const PUBLISHED_ONLY: &str = "this key sees published records only";
+
+/// The address of the module's own door for keys, which counts the calls of a
+/// key at both doors.
+fn mcp_door(state: &AppState) -> Option<&Declared> {
+    let mut all = state.modules.addresses().into_iter();
+    all.find(|(_, a)| a.path == "/v1/mcp").map(|found| found.1)
+}
+
+/// The person behind `Authorization: Bearer <access key>`, with the key's
+/// id and label. Any failure is a bare 401: the answer never says whether a
+/// key existed, expired or was revoked.
+#[derive(Clone)]
+pub struct McpCaller {
+    pub(crate) user: Actor,
+    pub(crate) key_id: String,
+    pub(crate) label: String,
+    /// Whether the key also sees what is not published.
+    pub(crate) unpublished: bool,
+    /// The commands a key for programs may call over plain HTTP.
+    pub(crate) api: Vec<String>,
+}
+
+fn unauthorized() -> Response {
+    (
+        [(header::WWW_AUTHENTICATE, HeaderValue::from_static("Bearer"))],
+        Problem::unauthorized(),
+    )
+        .into_response()
+}
+
+impl FromRequestParts<AppState> for McpCaller {
+    type Rejection = Response;
+
+    async fn from_request_parts(parts: &mut Parts, state: &AppState) -> Result<Self, Response> {
+        if !state.modules.is_enabled(MODULE) {
+            return Err(Problem::module_disabled().into_response());
+        }
+        let token = parts
+            .headers
+            .get(header::AUTHORIZATION)
+            .and_then(|v| v.to_str().ok())
+            .and_then(|v| v.strip_prefix("Bearer "))
+            .map(str::trim)
+            .filter(|t| !t.is_empty())
+            .ok_or_else(unauthorized)?;
+        // The module's door notes the use, as for a call of its own.
+        let door = mcp_door(state).ok_or_else(unauthorized)?;
+        if let Err(e) = door.key(state.clock.now(), token).await {
+            tracing::warn!(error = %e, "access key lookup failed");
+            return Err(unauthorized());
+        }
+        let read = state.modules.read(MODULE, &state.pool);
+        let key = match karb_modules::mcp_key_user(state.clock.now(), token, read).await {
+            Ok(Some(key)) => key,
+            Ok(None) => return Err(unauthorized()),
+            Err(e) => {
+                tracing::warn!(error = %e, "access key lookup failed");
+                return Err(unauthorized());
+            }
+        };
+        match auth::user_by_id(&state.pool, &key.user_id).await {
+            // A key acts for a person, with the permissions they hold now.
+            Ok(Some(user)) if user.kind == ActorKind::Human => Ok(McpCaller {
+                user,
+                key_id: key.key_id,
+                label: key.label,
+                unpublished: key.unpublished,
+                api: key.api,
+            }),
+            Ok(_) => Err(unauthorized()),
+            Err(e) => {
+                tracing::warn!(error = %e, "access key user lookup failed");
+                Err(unauthorized())
+            }
+        }
+    }
+}
 
 /// The origin of every proposal filed through this door.
 pub const ORIGIN: &str = "api";
@@ -41,7 +124,6 @@ pub const API_VERSION: &str = "1.4.0";
 /// Commands a key may call besides the record reads and proposals. Reviewed:
 /// each answers without personal data.
 const COMMANDS: &[(&str, &str)] = &[("appointment.find_slots", "دیدن وقت‌های خالی نوبت")];
-const MODULE: &str = "mcp";
 /// How long a call that claimed an `Idempotency-Key` may take before another
 /// with the same key may run in its place: longer than any call takes.
 const CLAIM_SECS: i64 = 60;
@@ -50,6 +132,7 @@ const REPLAY_HOURS: i64 = 24;
 
 pub fn routes() -> Router<AppState> {
     Router::new()
+        .route("/mcp/types", get(types))
         .route("/api/openapi.json", get(openapi))
         .route("/api/commands/{name}", post(run))
         .route("/api/proposals/{id}", get(proposal))
@@ -169,23 +252,61 @@ impl IntoResponse for Answer {
 
 /// Counts the call against the key's minute, or says how long to wait.
 fn limited(state: &AppState, caller: &McpCaller) -> Option<Response> {
-    let now = state.clock.now();
-    // One step under one lock: calls at the same moment cannot all pass.
-    if state.mcp_limits.allow(&caller.key_id, now) {
-        return None;
+    let asks = [("mcp-calls", caller.key_id.as_str())];
+    let taken = mcp_door(state)?.limits().take(&asks, state.clock.now());
+    let wait = match taken {
+        Ok(_) => return None,
+        Err(karb_core::limits::Refused::Full(wait)) => wait,
+        Err(_) => std::time::Duration::ZERO,
+    };
+    let secs = wait.as_secs() + u64::from(wait.subsec_nanos() > 0);
+    let after = [(header::RETRY_AFTER, HeaderValue::from(secs.max(1)))];
+    Some((after, Problem::rate_limited()).into_response())
+}
+
+/// `GET /v1/mcp/types`, for the keys screen: the record types a key of the
+/// signed-in person could reach, each with its label and whether an agent
+/// may read it and propose changes to it. Session only; a key never sees it.
+async fn types(
+    State(state): State<AppState>,
+    CurrentUser(user): CurrentUser,
+) -> Result<Json<Value>, Problem> {
+    if !state.modules.is_enabled(MODULE) {
+        return Err(Problem::module_disabled());
     }
-    let wait = state.mcp_limits.retry_after(&caller.key_id, now);
-    let secs = wait.map_or(1, |w| w.num_seconds().max(1)).to_string();
-    Some(
-        (
-            [(
-                header::RETRY_AFTER,
-                HeaderValue::from_str(&secs).expect("digits"),
-            )],
-            Problem::rate_limited(),
-        )
-            .into_response(),
-    )
+    if let Decision::Deny { .. } = state.policy.check(&user, "mcp:manage") {
+        return Err(Problem::forbidden());
+    }
+    let agent = Actor::agent_for(&user);
+    let names: BTreeSet<String> = state
+        .agent_door()
+        .offered(&agent, None, true, &[])
+        .into_iter()
+        .map(|o| o.command)
+        .collect();
+    let has = |type_: &str, verb: &str| names.contains(&format!("{type_}.{verb}"));
+    let mut labels = BTreeMap::new();
+    for def in state
+        .modules
+        .agent_readable()
+        .into_iter()
+        .chain(state.modules.agent_proposed())
+    {
+        labels.insert(def.type_.clone(), def.label_plural.clone());
+    }
+    let items: Vec<Value> = labels
+        .iter()
+        .map(|(type_, label)| {
+            json!({
+                "type": type_,
+                "label": label,
+                "read": has(type_, "read"),
+                "propose": has(type_, "create") || has(type_, "update"),
+            })
+        })
+        .filter(|t| t["read"] == true || t["propose"] == true)
+        .collect();
+    Ok(Json(json!({ "items": items })))
 }
 
 /// The one line every call leaves: which key, what, how it ended and how

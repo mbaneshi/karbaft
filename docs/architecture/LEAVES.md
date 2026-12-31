@@ -37,22 +37,22 @@ The numbers below are the starting numbers, counted on `dev` `67052936f`: the fi
 | Content plan | the `content` module | 0 | 0 | 0 |
 | Tasks and colleagues' work | the `work` module | 0 | 0 | 0 |
 | Studio | the `studio` module | 619 | 14 | 0 |
-| Keys and MCP | the `mcp` module | 1,134 | 12 | 3 |
+| Keys and MCP | the `mcp` module | 866 | 11 | 1 |
 | Search engines | the `seo` module | 397 | 1 | 10 |
 | Control room | the `fleet` module | 1,939 | 20 | 8 |
 | Agent and brief | a consumer of the kernel: the agent loop | 5,131 | 77 | 23 |
-| Page builder and look | a shared program | 15,036 | 85 | 226 |
+| Page builder and look | a shared program | 15,036 | 85 | 225 |
 | Visitor numbers | a shared program | 2,935 | 3 | 12 |
 | Members and plans | a shared program | 3,297 | 42 | 16 |
-| Sign-in and staff | a shared program | 2,193 | 37 | 49 |
+| Sign-in and staff | a shared program | 2,193 | 37 | 48 |
 | Files | a shared program; its disk adapter (487 lines) is `karb-provider-disk` beside `s3`, not counted here | 3,282 | 27 | 26 |
 | Languages | a shared program | 1,560 | 29 | 54 |
 | Notices and inbox | a shared program | 678 | 12 | 20 |
 | Wallet's shop front | a shared program | 256 | 21 | 5 |
 | Packs and samples | a tool beside the server | 5,736 | 32 | 34 |
 | Dashboard shell | a shared program | 2,561 | 62 | 15 |
-| Stays: server | the program that starts, listens and hands out | 8,860 | – | – |
-| Stays: kernel | the eleven parts and what they stand on | 25,133 | – | – |
+| Stays: server | the program that starts, listens and hands out | 8,851 | – | – |
+| Stays: kernel | the eleven parts and what they stand on | 25,153 | – | – |
 | Stays: look, pure | `karb-look`, a library under the kernel | 258 | – | – |
 | Stays: theme, pure | `karb-theme`, a library beside `karb-look`; it went under the kernel | 2,376 | – | – |
 | Stays: markdown, pure | `karb-markdown`, a library beside `karb-look`; it went out of the server | 1,115 | – | – |
@@ -79,7 +79,7 @@ Proposed by F and 5. Each move still needs the founder's own yes.
 - **Content plan** no file left in the server
 - **Tasks and colleagues' work** no file left in the server
 - **Studio** `server/api/studio.rs`, `server/studio_brand.rs`
-- **Keys and MCP** `server/api/keyed.rs`, `server/api/mcp.rs`
+- **Keys and MCP** `server/api/keyed.rs`
 - **Search engines** `server/seo.rs`
 - **Control room** `server/fleet/`, `server/api/fleet.rs`
 - **Agent and brief** `server/api/agent.rs`, `server/api/bot.rs`, `server/api/brief.rs`, `server/brief.rs`, `server/chat_files.rs`, `server/engine.rs`, `server/proactive.rs`, `core/bot_link.rs`, `core/changeset.rs`, `core/changeset_op.rs`, `server/api/changesets.rs`

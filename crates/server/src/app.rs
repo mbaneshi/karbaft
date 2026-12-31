@@ -112,9 +112,6 @@ pub struct AppState {
     pub login_by_user: Arc<RateLimiter>,
     /// Chat link redeem misses per `external_ref` and per site.
     pub bot_limits: Arc<crate::api::bot::BotLimits>,
-    /// Calls per access key at the MCP door (#459).
-    #[cfg(feature = "mcp")]
-    pub mcp_limits: Arc<RateLimiter>,
     /// The public sample switch as last read ([`crate::sample_site`]).
     pub sample_forms: Arc<std::sync::Mutex<Option<bool>>>,
     /// The last audit-chain verification, for `/readyz` (H0-12).
@@ -1218,7 +1215,7 @@ async fn build_parts(
     proposals.limit_each(karb_engine::agent::ASSISTANT_ORIGIN, 20);
     proposals.limit(karb_engine::agent::ASSISTANT_ORIGIN, 60);
     #[cfg(feature = "mcp")]
-    proposals.limit(crate::api::mcp::ORIGIN, karb_core::agent_door::MAX_PENDING);
+    proposals.limit("mcp", karb_core::agent_door::MAX_PENDING);
     #[cfg(feature = "mcp")]
     proposals.limit(
         crate::api::keyed::ORIGIN,
@@ -1295,8 +1292,6 @@ async fn build_parts(
         login_by_ip: Arc::new(RateLimiter::login_by_ip()),
         login_by_user: Arc::new(RateLimiter::login_by_user()),
         bot_limits: Arc::default(),
-        #[cfg(feature = "mcp")]
-        mcp_limits: Arc::new(crate::api::mcp::limiter()),
         audit: Arc::default(),
         analytics: Arc::default(),
         payments,

@@ -10,7 +10,7 @@ use axum::{
 };
 use http_body_util::BodyExt;
 use karb_core::sdk::{Address, Answer, ModuleBuilder, PublicPage, Refuse, Who, async_trait};
-use karb_core::sdk::{AgentRefused, CommandError, KeyHolder, Submitted};
+use karb_core::sdk::{AgentRefused, CommandError, Db, KeyHolder, Submitted};
 use karb_core::sdk::{Method as Asks, Takes};
 use karb_core::{
     auth::{Actor, ActorKind, create_user},
@@ -1476,7 +1476,12 @@ impl Address for Keyed {
     fn method(&self) -> Asks {
         Asks::Post
     }
-    async fn key(&self, token: &str) -> Result<Option<KeyHolder>, CommandError> {
+    async fn key(
+        &self,
+        _db: &Db,
+        _now: chrono::DateTime<chrono::Utc>,
+        token: &str,
+    ) -> Result<Option<KeyHolder>, CommandError> {
         let types = match token {
             "all" => None,
             "narrow" => Some(vec!["shop_category".to_owned()]),
