@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { screenTitle } from '$lib/view/screenState.svelte';
 	import { setReadOnly } from '$lib/readOnly';
 	import { loadBrandName } from '$lib/brand';
 	import '$lib/tokens/tokens.css';
@@ -63,7 +64,7 @@
 		return [home, path === entry.href ? { label: entry.label } : { label: entry.label, href: `${base}${entry.href}` }];
 	});
 
-	const title = $derived(crumbs.length > 1 ? `${crumbs[crumbs.length - 1].label} · ${siteName}` : siteName);
+	const title = $derived(screenTitle.name ? `${screenTitle.name} · ${siteName}` : crumbs.length > 1 ? `${crumbs[crumbs.length - 1].label} · ${siteName}` : siteName);
 
 	$effect(() => {
 		void attempt;

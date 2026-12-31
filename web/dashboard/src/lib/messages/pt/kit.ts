@@ -45,5 +45,16 @@ export const KIT = {
 	// Unread: nobody has read these three yet.
 	screenNewer: 'Esta página foi criada com uma versão mais recente',
 	screenReload: 'Carregar de novo',
+	unknownColumns: (names: string) => `Esta lista pede uma coluna que este tipo de registo não tem: ${names}`,
+	/** Some parts of a page were refused (403); no part is named. */
+	searchNames: 'Pesquisa só nos nomes.',
+	searchAll: 'Pesquisa em todo o texto.',
+	searchAndQ: 'Esta lista tem uma pesquisa fixa e um campo de pesquisa.',
+	cannotFilter: (field: string) => `A lista não pode ser filtrada por: ${field}`,
+	allChoices: 'Tudo',
+	noneOfChoice: 'Nada com esta escolha',
+	partsHidden: 'Algumas partes não são mostradas com o seu acesso.',
+	noAccess: 'Sem acesso',
+	noAccessText: 'Esta página é só para pessoas com permissão.',
 	screenNotShown: (name: string) => `Não foi possível mostrar esta página (${name})`
 };
