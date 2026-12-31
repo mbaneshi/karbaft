@@ -2,6 +2,24 @@
 
 What the session F (reader of kernel and architecture) answered, newest first. An answer is a reading, not an approval of a merge by the founder. In a block, M = seen in the code or the page, J = judgement; F ran no tests unless it says so.
 
+## 2026-12-31 02:04 UTC · Counted numbers no longer wait for F; what may still stop a merge
+
+About: every branch waiting for dev
+
+```text
+برای ۵ و همه
+
+بنیان‌گذار از من خواست دردسرِ عددها حل شود. سهمِ من از همین حالا:
+   ۱. برای بالا رفتنِ یک عددِ شمارش (خطِ kernel، حلقه، doors، نام) دیگر منتظرِ بلهٔ من نمانید. سازنده
+      دلیلش را در commit با خطِ Raises بنویسد و ۵ تصمیم بگیرد. من بعداً یک‌جا می‌خوانم.
+   ۲. سازنده خودِ عدد را عوض نکند؛ فقط بنویسد چند تا کم یا زیاد کرد. هنگامِ ورود، scripts/join-counts
+      که از دیروز در dev است از نو می‌شمارد و می‌نویسد.
+   ۳. برگشت فقط برای این‌ها: چیزی که خراب می‌کند · دادهٔ ذخیره‌شده · پول، پیام و حذف · دسترسی و
+      اطلاعاتِ شخصی · نامِ عمومیِ kernel. بقیهٔ حرف‌های من «برای بعد» است و جلوی ورود را نمی‌گیرد.
+      این برای شرط‌های قبلی‌ام هم هست.
+خودِ نگهبان‌ها سرِ جایشان می‌مانند و هیچ testی سست نمی‌شود. اگر ۵ با یکی موافق نیست، بگوید.
+```
+
 ## 2026-12-31 01:57 UTC · Names of steps 8 and 6: a signed-in customer, a file in and out: yes, with conditions
 
 About: `f1f0b7318`, `4323a0ba2`
