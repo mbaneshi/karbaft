@@ -19,22 +19,22 @@
 //! business, contact or last outreach is gone or cannot be read, or whose
 //! write-back the schema refuses, is skipped as `unreadable_row` and the
 //! rest still run. An opportunity whose stored data is not JSON at all is
-//! no candidate and is counted once per tick, also as
+//! left out of the candidate queries and counted once per tick, also as
 //! `unreadable_row` (#582). Each row's writes sit in a savepoint, so a row skipped
 //! halfway (a draft made, then its stamp refused) leaves nothing behind. A
 //! database error still fails, and rolls back, the whole tick.
 
-use crate::outreach::{create_draft, no_visitors, other, usable_asset};
-use crate::rows::{self, text_or};
+use crate::outreach::{
+    SQL_BUSINESS, SQL_CONTACT, SQL_OPPORTUNITY, create_draft, no_visitors, other, usable_asset,
+};
 use crate::said_no::business_said_no;
 use crate::{
-    Activity, Business, Channel, Contact, Opportunity, OutreachDraft, OutreachSettings,
-    load_settings,
+    Business, Channel, Contact, Opportunity, OutreachDraft, OutreachSettings, load_settings,
 };
 use chrono::{DateTime, Duration, Utc};
 use karb_core::sdk::to_db;
 use karb_core::sdk::{
-    Autonomy, Command, CommandError, Ctx, Db, Entity, Find, Records, Tx, Value, async_trait,
+    Autonomy, Command, CommandError, Ctx, Db, Entity, SqliteConnection, Tx, async_trait,
     country_in, json, sqlx,
 };
 use schemars::JsonSchema;
@@ -52,8 +52,9 @@ pub(crate) const MARKERS: [&str; 2] = [FOLLOWUP_REASON, REFERRAL_REASON];
 /// Follow-up drafts written per tick; the rest wait for the next tick.
 const BATCH: u32 = 20;
 /// Opportunities read per tick: a bound on one tick's work, not a rule.
-const SCAN: usize = 5000;
-/// Stages still worked on; a paid or lost deal is never followed up.
+const SCAN: i64 = 5000;
+/// Stages still worked on; a paid or lost deal is never followed up. The SQL
+/// below repeats the list.
 const OPEN: [&str; 10] = crate::OPEN_STAGES;
 
 #[derive(Debug, Default, Deserialize, JsonSchema)]
@@ -100,13 +101,9 @@ impl Command for PulseRun {
             ran: true,
             ..PulseOut::default()
         };
-        let mut all = deals(&mut tx).await?;
-        follow_ups(&mut tx, ctx, &settings, now, &all, &mut out).await?;
-        // Only a draft moves its deal.
-        if out.drafted > 0 {
-            all = deals(&mut tx).await?;
-        }
-        stale(&mut tx, ctx, &settings, now, all, &mut out).await?;
+        not_json(&mut tx, &mut out).await?;
+        follow_ups(&mut tx, ctx, &settings, now, &mut out).await?;
+        stale(&mut tx, ctx, &settings, now, &mut out).await?;
         // A tick that kept no write is dropped, not committed: there is
         // nothing to keep. Committing it would trip the kernel's
         // no-unlogged-change check (K1) when a rolled-back row had inserted
@@ -131,51 +128,51 @@ impl Command for PulseRun {
     }
 }
 
-/// Every opportunity by id, whole rows. Filtered here and not by `Find`: a
-/// condition on a field reads each row with `json_extract`, which raises an
-/// error on a row that is not JSON and would fail the whole tick (#582).
-/// Such a row comes with `data: null`.
-async fn deals(tx: &mut Tx) -> Result<Vec<Value>, CommandError> {
-    let by_id = Find::all().order_by("id");
-    tx.records().find(Opportunity::TYPE, &by_id).await
-}
-
-/// Whether a deal's stage is still worked on.
-fn is_open(deal: &Value) -> bool {
-    match &deal["stage"] {
-        Value::Null => true, // `discovered`
-        stage => stage.as_str().is_some_and(|s| OPEN.contains(&s)),
+/// Counts the opportunities whose stored data is not JSON at all (#582),
+/// once per tick, as `unreadable_row`. `json_extract` raises an error on
+/// such a row, which would fail the whole query, so the candidate
+/// queries below leave these rows out; this count keeps them visible. The
+/// `CASE` in those queries is what guarantees `json_valid` is checked
+/// before `json_extract` runs (SQLite does not promise an order for `AND`).
+async fn not_json(tx: &mut Tx, out: &mut PulseOut) -> Result<(), CommandError> {
+    let (n,): (i64,) =
+        sqlx::query_as("SELECT COUNT(*) FROM crm_crm_opportunity WHERE NOT json_valid(data)")
+            .fetch_one(tx.conn())
+            .await
+            .map_err(other)?;
+    if n > 0 {
+        *out.skipped.entry(UNREADABLE.to_owned()).or_default() +=
+            u32::try_from(n).unwrap_or(u32::MAX);
     }
+    Ok(())
 }
 
-/// Drafts the due follow-ups, oldest due first, at most [`BATCH`], and counts
-/// the opportunities whose stored data is not JSON at all (#582), once per
-/// tick, as `unreadable_row`: they are no candidates, the count keeps them
-/// visible.
+/// Drafts the due follow-ups, oldest due first, at most [`BATCH`].
 async fn follow_ups(
     tx: &mut Tx,
     ctx: &Ctx,
     settings: &OutreachSettings,
     now: DateTime<Utc>,
-    all: &[Value],
     out: &mut PulseOut,
 ) -> Result<(), CommandError> {
-    let mut waiting = Vec::new();
-    for row in all {
-        let deal = &row["data"];
-        if deal.is_null() {
-            skip(out, UNREADABLE);
-        } else if is_open(deal) {
-            let at = text_or(&deal["next_follow_up"], "")?;
-            if !at.is_empty() {
-                let id = row["id"].as_str().unwrap_or_default();
-                waiting.push((id.to_owned(), at));
-            }
-        }
-    }
+    let rows: Vec<(String, String)> = sqlx::query_as(
+        "SELECT id, json_extract(data, '$.next_follow_up') FROM crm_crm_opportunity
+         WHERE CASE WHEN json_valid(data) THEN
+                   COALESCE(json_extract(data, '$.stage'), 'discovered')
+                       IN ('discovered', 'qualified', 'demo_prepared', 'ready_for_contact',
+                           'contacted', 'responded', 'meeting', 'demo', 'proposal',
+                           'negotiation')
+                   AND json_extract(data, '$.next_follow_up') <> ''
+               ELSE 0 END
+         ORDER BY id LIMIT ?",
+    )
+    .bind(SCAN)
+    .fetch_all(tx.conn())
+    .await
+    .map_err(other)?;
     // "Due" is decided on parsed instants, never on the stored strings.
     let mut due = Vec::new();
-    for (id, at) in waiting.into_iter().take(SCAN) {
+    for (id, at) in rows {
         match at.parse::<DateTime<Utc>>() {
             Ok(at) if at <= now => due.push((at, id)),
             Ok(_) => {}
@@ -207,7 +204,7 @@ async fn follow_up_row(
     id: &str,
 ) -> Result<(), RowErr> {
     draft_one(tx, ctx, settings, id, Kind::FollowUp).await?;
-    let (mut opp, version) = row(&mut tx.records(), Opportunity::TYPE, id).await?;
+    let (mut opp, version) = row(tx.conn(), SQL_OPPORTUNITY, id).await?;
     let days = i64::from(settings.recontact_days.max(1));
     opp["next_follow_up"] = json!(to_db(now + Duration::days(days)));
     tx.update(ctx, Opportunity::TYPE, id, opp, version)
@@ -250,30 +247,35 @@ pub(crate) fn refused_write(e: CommandError) -> RowErr {
 /// One row's `(data, version)` by id, `None` when it is gone. Stored data
 /// that is not JSON is `unreadable_row`; a database error fails the tick.
 pub(crate) async fn row_opt(
-    records: &mut Records<'_>,
-    type_: &str,
+    conn: &mut SqliteConnection,
+    sql: &'static str,
     id: &str,
-) -> Result<Option<(Value, i64)>, RowErr> {
-    let Some(mut row) = records.get(type_, id).await? else {
-        return Ok(None);
-    };
-    let version = row["version"].as_i64().unwrap_or_default();
-    let data = rows::data(&mut row).map_err(unreadable)?;
-    Ok(Some((data, version)))
+) -> Result<Option<(serde_json::Value, i64)>, RowErr> {
+    let found: Option<(String, i64)> = sqlx::query_as(sql)
+        .bind(id)
+        .fetch_optional(conn)
+        .await
+        .map_err(other)?;
+    match found {
+        Some((data, version)) => Ok(Some((
+            serde_json::from_str(&data).map_err(unreadable)?,
+            version,
+        ))),
+        None => Ok(None),
+    }
 }
 
 /// [`row_opt`] for a row that should be there: gone is `unreadable_row`.
 pub(crate) async fn row(
-    records: &mut Records<'_>,
-    type_: &str,
+    conn: &mut SqliteConnection,
+    sql: &'static str,
     id: &str,
-) -> Result<(Value, i64), RowErr> {
-    let found = row_opt(records, type_, id).await?;
-    found.ok_or_else(|| unreadable(()))
+) -> Result<(serde_json::Value, i64), RowErr> {
+    row_opt(conn, sql, id).await?.ok_or_else(|| unreadable(()))
 }
 
 /// Stored data as `T`, else `unreadable_row`.
-fn read<T: serde::de::DeserializeOwned>(data: &Value) -> Result<T, RowErr> {
+fn read<T: serde::de::DeserializeOwned>(data: &serde_json::Value) -> Result<T, RowErr> {
     serde_json::from_value(data.clone()).map_err(unreadable)
 }
 
@@ -341,27 +343,19 @@ pub(crate) enum Kind {
     Referral,
 }
 
-/// What the pulse asks of every draft of a deal.
-#[derive(Default, Deserialize)]
-#[serde(default)]
-struct Drafted {
-    state: Value,
-    reason: Value,
-}
-
-async fn drafts_of(
-    records: &mut Records<'_>,
-    opportunity: &str,
-) -> Result<Vec<Drafted>, CommandError> {
-    let of_deal = Find::all().eq("opportunity", opportunity);
-    rows::typed(records, OutreachDraft::TYPE, &of_deal).await
-}
-
 /// How many of the deal's drafts, in any state, have a reason starting with `tag`.
-async fn drafts_tagged(tx: &mut Tx, opportunity: &str, tag: &str) -> Result<usize, RowErr> {
-    let drafts = drafts_of(&mut tx.records(), opportunity).await?;
-    let tagged = |d: &&Drafted| d.reason.as_str().is_some_and(|r| r.starts_with(tag));
-    Ok(drafts.iter().filter(tagged).count())
+async fn drafts_tagged(tx: &mut Tx, opportunity: &str, tag: &str) -> Result<i64, RowErr> {
+    let (n,): (i64,) = sqlx::query_as(
+        "SELECT COUNT(*) FROM crm_crm_outreach_draft
+         WHERE json_extract(data, '$.opportunity') = ?
+           AND instr(json_extract(data, '$.reason'), ?) = 1",
+    )
+    .bind(opportunity)
+    .bind(tag)
+    .fetch_one(tx.conn())
+    .await
+    .map_err(other)?;
+    Ok(n)
 }
 
 /// One due opportunity: a follow-up or referral draft, or the reason there
@@ -385,53 +379,43 @@ pub(crate) async fn draft_one(
             return no("already_asked");
         }
     }
-    let (opp, _) = row(&mut tx.records(), Opportunity::TYPE, id).await?;
+    let (opp, _) = row(tx.conn(), SQL_OPPORTUNITY, id).await?;
     let biz_id = opp["business"].as_str().unwrap_or("");
     // An unreadable business is reported as such, before anything else.
-    read::<Business>(&row(&mut tx.records(), Business::TYPE, biz_id).await?.0)?;
+    read::<Business>(&row(tx.conn(), SQL_BUSINESS, biz_id).await?.0)?;
     if business_said_no(tx.conn(), biz_id).await? {
         return no("dnc");
     }
-    if open_draft(&mut tx.records(), id).await? {
+    if open_draft(tx.conn(), id).await? {
         return no("open_draft");
     }
     // The channel and contact of the latest decided outreach: a follow-up
     // never opens a cold channel.
-    let newest = Find::all()
-        .eq("opportunity", id)
-        .order_by("decided_at")
-        .descending();
-    let drafts = tx
-        .records()
-        .find_as::<Value>(OutreachDraft::TYPE, &newest)
-        .await?;
-    let decided = |d: &Value| {
-        let state = d["state"].as_str();
-        state.is_some_and(|s| ["sent", "sent_manual", "approved", "queued"].contains(&s))
-    };
-    let mut latest = None;
-    for draft in drafts {
-        let draft = draft.map_err(unreadable)?;
-        if decided(&draft) {
-            latest = Some(draft);
-            break;
-        }
-    }
-    let Some(latest) = latest else {
+    let latest: Option<(String,)> = sqlx::query_as(
+        "SELECT data FROM crm_crm_outreach_draft
+         WHERE json_extract(data, '$.opportunity') = ?
+           AND json_extract(data, '$.state') IN ('sent', 'sent_manual', 'approved', 'queued')
+         ORDER BY json_extract(data, '$.decided_at') DESC, rowid DESC LIMIT 1",
+    )
+    .bind(id)
+    .fetch_optional(tx.conn())
+    .await
+    .map_err(other)?;
+    let Some((latest,)) = latest else {
         return no("no_prior_outreach");
     };
-    let latest: OutreachDraft = read(&latest)?;
+    let latest: OutreachDraft = read(&serde_json::from_str(&latest).map_err(unreadable)?)?;
     // Rejected follow-ups count too (reject keeps the marker first): the
     // cap is on nagging, not on sends. Referral asks are not counted, and a
     // referral ask is not held to it.
     if kind == Kind::FollowUp {
         let sent = drafts_tagged(tx, id, FOLLOWUP_REASON).await?;
-        if sent >= settings.max_followups as usize {
+        if sent >= i64::from(settings.max_followups) {
             return no("max_followups");
         }
     }
     let contact: Option<Contact> = match &latest.contact {
-        Some(cid) => match row_opt(&mut tx.records(), Contact::TYPE, cid).await? {
+        Some(cid) => match row_opt(tx.conn(), SQL_CONTACT, cid).await? {
             Some((c, _)) => Some(read(&c)?),
             None => return no("contact_missing"),
         },
@@ -483,13 +467,17 @@ pub(crate) async fn draft_one(
 
 /// Whether the opportunity has a draft still waiting (`draft`, `approved`
 /// or `queued`).
-async fn open_draft(records: &mut Records<'_>, opportunity: &str) -> Result<bool, CommandError> {
-    // A draft without a state is a `draft`.
-    let open = |d: &Drafted| {
-        let state = d.state.as_str();
-        d.state.is_null() || state.is_some_and(|s| ["draft", "approved", "queued"].contains(&s))
-    };
-    Ok(drafts_of(records, opportunity).await?.iter().any(open))
+async fn open_draft(conn: &mut SqliteConnection, opportunity: &str) -> Result<bool, CommandError> {
+    let (n,): (i64,) = sqlx::query_as(
+        "SELECT COUNT(*) FROM crm_crm_outreach_draft
+         WHERE json_extract(data, '$.opportunity') = ?
+           AND COALESCE(json_extract(data, '$.state'), 'draft') IN ('draft', 'approved', 'queued')",
+    )
+    .bind(opportunity)
+    .fetch_one(conn)
+    .await
+    .map_err(other)?;
+    Ok(n > 0)
 }
 
 /// Sets or clears `stale`, only where it changes. Stale: an open stage, no
@@ -500,23 +488,33 @@ async fn stale(
     ctx: &Ctx,
     settings: &OutreachSettings,
     now: DateTime<Utc>,
-    all: Vec<Value>,
     out: &mut PulseOut,
 ) -> Result<(), CommandError> {
     let cutoff = now - Duration::days(i64::from(settings.stale_days.max(1)));
-    let candidates = all.into_iter().filter(|row| {
-        let (deal, stale) = (&row["data"], &row["data"]["stale"]);
-        !deal.is_null() && (is_open(deal) || *stale == true || *stale == 1)
-    });
-    for mut row in candidates.take(SCAN) {
-        let mut opp = row["data"].take();
-        let id = row["id"].as_str().unwrap_or_default();
-        let created_at = row["created_at"].as_str().unwrap_or_default();
-        let version = row["version"].as_i64().unwrap_or_default();
-        let open = is_open(&opp);
+    let rows: Vec<(String, String, i64, String)> = sqlx::query_as(
+        "SELECT id, data, version, created_at FROM crm_crm_opportunity
+         WHERE CASE WHEN json_valid(data) THEN
+                   COALESCE(json_extract(data, '$.stage'), 'discovered')
+                       IN ('discovered', 'qualified', 'demo_prepared', 'ready_for_contact',
+                           'contacted', 'responded', 'meeting', 'demo', 'proposal',
+                           'negotiation')
+                   OR json_extract(data, '$.stale') = 1
+               ELSE 0 END
+         ORDER BY id LIMIT ?",
+    )
+    .bind(SCAN)
+    .fetch_all(tx.conn())
+    .await
+    .map_err(other)?;
+    for (id, data, version, created_at) in rows {
+        let Ok(mut opp) = serde_json::from_str::<serde_json::Value>(&data) else {
+            skip(out, UNREADABLE);
+            continue;
+        };
+        let open = OPEN.contains(&opp["stage"].as_str().unwrap_or("discovered"));
         let want = open
-            && !open_draft(&mut tx.records(), id).await?
-            && last_activity(&mut tx.records(), id, created_at)
+            && !open_draft(tx.conn(), &id).await?
+            && last_activity(tx.conn(), &id, &created_at)
                 .await?
                 .is_some_and(|at| at < cutoff);
         if opp["stale"].as_bool().unwrap_or(false) == want {
@@ -525,7 +523,7 @@ async fn stale(
         opp["stale"] = json!(want);
         savepoint(tx).await?;
         let written = tx
-            .update(ctx, Opportunity::TYPE, id, opp, version)
+            .update(ctx, Opportunity::TYPE, &id, opp, version)
             .await
             .map(drop)
             .map_err(refused_write);
@@ -542,36 +540,26 @@ async fn stale(
     Ok(())
 }
 
-/// When an activity happened.
-#[derive(Default, Deserialize)]
-#[serde(default)]
-struct Day {
-    occurred_at: Value,
-}
-
 /// The newest activity on the opportunity (its `occurred_at`, or the row's
 /// creation when that is unreadable), else the opportunity's own creation.
 async fn last_activity(
-    records: &mut Records<'_>,
+    conn: &mut SqliteConnection,
     opportunity: &str,
     created_at: &str,
 ) -> Result<Option<DateTime<Utc>>, CommandError> {
+    let rows: Vec<(Option<String>, String)> = sqlx::query_as(
+        "SELECT json_extract(data, '$.occurred_at'), created_at FROM crm_crm_activity
+         WHERE json_extract(data, '$.opportunity') = ?",
+    )
+    .bind(opportunity)
+    .fetch_all(conn)
+    .await
+    .map_err(other)?;
     let read = |s: &str| s.parse::<DateTime<Utc>>().ok();
-    let of_deal = Find::all().eq("opportunity", opportunity);
-    // The day alone is a third of the row; the row's own creation is asked
-    // for only when a day cannot be read.
-    let days = rows::typed::<Day>(records, Activity::TYPE, &of_deal).await?;
-    let mut newest = None;
-    for day in &days {
-        let Some(at) = read(text_or(&day.occurred_at, "")?) else {
-            for row in records.find(Activity::TYPE, &of_deal).await? {
-                let at = row["data"]["occurred_at"].as_str().and_then(read);
-                newest = newest.max(at.or_else(|| row["created_at"].as_str().and_then(read)));
-            }
-            break;
-        };
-        newest = newest.max(Some(at));
-    }
+    let newest = rows
+        .iter()
+        .filter_map(|(occurred, row)| occurred.as_deref().and_then(read).or_else(|| read(row)))
+        .max();
     Ok(newest.or_else(|| read(created_at)))
 }
 
