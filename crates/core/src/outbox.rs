@@ -31,6 +31,9 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use sqlx::{SqliteConnection, SqliteExecutor, SqlitePool};
 use std::collections::{BTreeMap, HashMap};
+use std::future::Future;
+use std::pin::Pin;
+use std::sync::OnceLock;
 use std::sync::{Arc, Mutex};
 
 /// Channels the outbox can deliver, and the capability each one needs.
@@ -846,6 +849,16 @@ pub async fn not_gone_out(
     })
 }
 
+/// Why the message with this id may not be sent again, as a code, asked of the
+/// module that queued it: its person may have said no since. `None`: it may, or
+/// it is not that module's. Set once by the module wiring; without it every
+/// failed message may.
+pub type AskAgain = for<'a> fn(&'a mut SqliteConnection, &'a str) -> WhyNot<'a>;
+/// Its answer.
+pub type WhyNot<'a> =
+    Pin<Box<dyn Future<Output = Result<Option<&'static str>, CommandError>> + Send + 'a>>;
+pub static ASK_AGAIN: OnceLock<AskAgain> = OnceLock::new();
+
 /// `outbox.retry`: puts one failed message back in the queue (K7). Audited;
 /// owner only (`outbox:retry`), never an agent.
 pub struct Retry {
@@ -893,6 +906,14 @@ impl Command for Retry {
             return Err(CommandError::Invalid(FieldErrors::root(
                 "outbox.not_failed",
                 format!("the message is {status}, not failed"),
+            )));
+        }
+        if let Some(ask) = ASK_AGAIN.get()
+            && let Some(code) = ask(&mut tx, &input.id).await?
+        {
+            return Err(CommandError::Invalid(FieldErrors::root(
+                code,
+                "whoever it is for may not be written to".into(),
             )));
         }
         if !has_body {

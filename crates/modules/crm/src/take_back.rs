@@ -10,7 +10,7 @@
 
 use crate::direct::stopped;
 use crate::outreach::other;
-use crate::said_no::known;
+use crate::said_no::{UNREADABLE, known};
 use karb_core::sdk::{CommandError, Ctx, SqliteConnection, json, outbox, sqlx};
 use std::future::Future;
 use std::pin::Pin;
@@ -25,21 +25,58 @@ pub type Theirs<'a> =
     Pin<Box<dyn Future<Output = Result<Vec<(String, Option<String>)>, CommandError>> + Send + 'a>>;
 pub static OTHERS: OnceLock<Queued> = OnceLock::new();
 
+/// A message in the outbox: its id, channel and recipient.
+type Message = (String, String, String);
+
 /// The messages that have not left and whose person, number or chat is closed.
 /// While a "no" can't be read none is: what is on its way isn't taken back for
 /// "I don't know", and nothing new goes out meanwhile.
 pub(crate) async fn closed_unsent(
     conn: &mut SqliteConnection,
 ) -> Result<Vec<String>, CommandError> {
-    let unsent: Vec<(String, String, String)> = sqlx::query_as(
+    let unsent: Vec<Message> = sqlx::query_as(
         "SELECT id, channel, recipient FROM outbox
          WHERE status = 'pending' OR (status = 'failed' AND body != '')",
     )
     .fetch_all(&mut *conn)
     .await
     .map_err(other)?;
+    Ok(match closed_of(conn, &unsent).await? {
+        Ours::Closed(ids) => ids,
+        Ours::Unknown | Ours::None => Vec::new(),
+    })
+}
+
+/// For `outbox.retry`: a failed message of ours is not sent again to somebody
+/// closed, nor while a "no" can't be read.
+pub fn ask_again<'a>(conn: &'a mut SqliteConnection, id: &'a str) -> outbox::WhyNot<'a> {
+    Box::pin(async move {
+        let message: Vec<Message> =
+            sqlx::query_as("SELECT id, channel, recipient FROM outbox WHERE id = ?")
+                .bind(id)
+                .fetch_all(&mut *conn)
+                .await
+                .map_err(other)?;
+        Ok(match closed_of(conn, &message).await? {
+            Ours::Closed(ids) if !ids.is_empty() => Some("do_not_contact"),
+            Ours::Unknown => Some(UNREADABLE),
+            Ours::Closed(_) | Ours::None => None,
+        })
+    })
+}
+
+enum Ours {
+    /// None of them asks about a "no".
+    None,
+    /// Some do, and a "no" can't be read.
+    Unknown,
+    /// Those of ours that are closed.
+    Closed(Vec<String>),
+}
+
+async fn closed_of(conn: &mut SqliteConnection, unsent: &[Message]) -> Result<Ours, CommandError> {
     if unsent.is_empty() {
-        return Ok(Vec::new());
+        return Ok(Ours::None);
     }
     let ids: Vec<String> = unsent.iter().map(|m| m.0.clone()).collect();
     let asked = json!(ids).to_string();
@@ -64,10 +101,10 @@ pub(crate) async fn closed_unsent(
         None => Vec::new(),
     };
     if own.is_empty() && others.is_empty() {
-        return Ok(Vec::new());
+        return Ok(Ours::None);
     }
     let Some(closed) = known(&mut *conn).await? else {
-        return Ok(Vec::new());
+        return Ok(Ours::Unknown);
     };
     let way_closed = |id: &str| {
         let message = unsent.iter().find(|m| m.0 == id);
@@ -91,7 +128,7 @@ pub(crate) async fn closed_unsent(
             out.push(id);
         }
     }
-    Ok(out)
+    Ok(Ours::Closed(out))
 }
 
 /// Takes them back, on the caller's write; how many. A notice's receiver is

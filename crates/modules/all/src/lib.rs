@@ -25,6 +25,8 @@ pub fn all() -> Vec<Box<dyn Module>> {
     // A site we run for a business makes it a client for a service notice.
     // Fleet reads its own record; the CRM is only handed the ids.
     let _ = karb_module_crm::notice::OTHER_CLIENTS.set(karb_module_fleet::client_businesses);
+    // A failed message is not sent again to somebody who said no since.
+    let _ = karb_core::outbox::ASK_AGAIN.set(karb_module_crm::take_back::ask_again);
     modules.push(Box::new(karb_module_knowledge::Knowledge));
     #[cfg(feature = "appointments")]
     modules.push(Box::new(karb_module_appointments::Appointments));

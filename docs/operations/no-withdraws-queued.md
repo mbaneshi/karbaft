@@ -6,9 +6,11 @@ Asked for by session 5 on 31 December 2026, after F2's look at `claude/no-closes
 
 **Now**, in the same write as the "no" (`crm/src/take_back.rs`):
 
-- A message that waits for that person, number or chat is removed. A failed one loses its text, so `outbox.retry` refuses it, as it does with any message without text. `outbox.retry` itself is not changed: the kernel asks no module.
+- A message that waits for that person, number or chat is removed. A failed one loses its text.
 - Who is closed is asked of the same list as before a message is sent: the second business with the same number or chat too.
-- One in the sender's hands at that moment (its lease is two minutes) is left alone. If it fails after all, the notices' job takes it within a minute. In that minute somebody could still send it again by hand.
+- One in the sender's hands at that moment (its lease is two minutes) is left alone. If it fails after all, the notices' job takes it within a minute.
+- **"Send again"** (`outbox.retry`) asks for the "no" first, of the messages in the table below that are taken back: refused with `do_not_contact`, or `unreadable_no` while one can't be read, with words in three languages. For F2: the kernel has one new place for it, `outbox::ASK_AGAIN`, a function the wiring sets once, as `OTHER_CLIENTS` is; without it nothing changes.
+- A "no" taken back brings no message back: what was withdrawn stays withdrawn.
 - While a "no" can't be read, nothing is taken back on a guess. Once it can, the next round does it.
 - A draft becomes "rejected", with a line on the deal that it was taken back; a notice's receiver becomes "left out: said no". What was queued counted for the day, and that stays: the day's cap isn't given back.
 
@@ -26,4 +28,6 @@ Asked for by session 5 on 31 December 2026, after F2's look at `claude/no-closes
 
 - `crm/tests/take_back.rs` (four), `channels/tests/reply.rs` (one). Four faults planted, among them "takes back everybody's": each red.
 - **One test of `claude/no-closes-chat` says something else now**, in `channels/tests/reply.rs`, `a_reply_to_a_chat_somebody_closed_elsewhere_is_refused`: a reply queued before the "no" was still there after it; now it is taken back.
+- `server/tests/no_takes_back.rs` (three), with the real sender. **A message being sent while the "no" comes** has either left, and the draft says "sent", or was taken back, and it says "rejected": 24 rounds, six times over, 7 to 13 left and 11 to 17 taken back, none both, none twice. With the lease ignored on purpose it is red.
+- `crm/tests/closed_chat.rs`: a deleted contact who had said "no" opens chat and number alike, the business's own "no" stays (the founder's word, as 5 and the steward passed it on).
 - Not measured: the time of the write that says "no". It asks for the closed list (about 20 ms with 5,000 and 5,000) only when a message of ours waits or has failed; the job asks the same once a minute.
