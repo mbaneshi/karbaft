@@ -3,6 +3,7 @@
 
 use crate::book;
 use crate::{other, person, refused};
+use karb_core::sdk::sqlx::{Sqlite, query::QueryScalar, sqlite::SqliteArguments};
 use karb_core::sdk::{
     ActorKind, Audit, Autonomy, Column, Command, CommandError, Ctx, Db, Entity, JobDecl, Lane,
     SideTable, SqliteConnection, Value, anyhow, async_trait, sqlx,
@@ -451,13 +452,6 @@ impl Command for Retention {
                 }
             }
         }
-        // Kept for the owner's morning line, before the job may fail.
-        let (table, values) = (left_table(), [("count", Value::from(left))]);
-        let mut tx = self.db.write(Self::NAME).await?;
-        if !tx.add_row(&table, TENANTS, &values).await? {
-            tx.set_row(&table, TENANTS, &values).await?;
-        }
-        tx.commit().await?;
         // Not one went: that is no odd record, the job failed.
         if done == 0 && left > 0 {
             let failed = anyhow::anyhow!("no tenant could be blanked; left out: {left}");
@@ -476,6 +470,25 @@ async fn due(
     cutoff: &str,
     one: Option<&str>,
 ) -> Result<Vec<String>, CommandError> {
+    let all = due_query(cutoff, one).fetch_all(tx.conn()).await;
+    all.map_err(other)
+}
+
+/// Tenants who should have gone a week ago and are still there, whether a
+/// round left them or no round ran.
+pub(crate) async fn left_behind(
+    read: &mut Read,
+    day: chrono::NaiveDate,
+) -> Result<i64, CommandError> {
+    let cutoff = (day - chrono::Duration::days(RETENTION_DAYS + 7)).to_string();
+    let all = due_query(&cutoff, None).fetch_all(read.conn()).await;
+    Ok(all.map_err(other)?.len() as i64)
+}
+
+fn due_query<'q>(
+    cutoff: &'q str,
+    one: Option<&'q str>,
+) -> QueryScalar<'q, Sqlite, String, SqliteArguments> {
     // The last day anything of theirs ran to; a lease with no end keeps.
     sqlx::query_scalar(
         "SELECT t.id FROM charges_charges_tenant t
@@ -491,25 +504,11 @@ async fn due(
             AND coalesce((SELECT SUM(amount_rial) FROM charges_line
                           WHERE tenant_id = t.id), 0) = 0
          ORDER BY t.id",
+    ),
     )
     .bind(cutoff)
     .bind(ERASED)
     .bind(one)
-    .fetch_all(tx.conn())
-    .await
-    .map_err(other)
-}
-
-/// The key of the tenants' row in [`left_table`].
-pub(crate) const TENANTS: &str = "tenants";
-
-/// What the last clean-up had to leave, for the morning line.
-pub(crate) fn left_table() -> SideTable {
-    SideTable::new("charges_left_behind")
-        .key("what", Column::Id)
-        .required("count", Column::Number)
-        .kept_for_ever("one row, the last round's count")
-        .unlogged("a count the daily clean-up writes anew")
 }
 
 pub(crate) fn retention_job() -> JobDecl {

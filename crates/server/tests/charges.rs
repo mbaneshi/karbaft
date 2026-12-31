@@ -64,17 +64,19 @@ async fn a_second_lease_on_a_unit_is_refused_on_its_field() {
 }
 
 /// The owner hears of tenants the clean-up had to leave: by count alone, on
-/// Saturdays, until a round leaves none.
+/// Saturdays, a week after they should have gone, until none is there.
 #[tokio::test]
 async fn a_tenant_left_behind_is_said_on_saturdays() {
     let dir = tempfile::tempdir().unwrap();
     let (_app, state) = build_app(Config::minimal(dir.path())).await.unwrap();
     let on = json!({"module": "charges", "enabled": true});
-    // Long due: one that goes, one that holds no object, one refused.
+    // Long due: one that goes, one that holds no object, one refused. The
+    // last is due, but not yet for a week on the day asked.
     let rows = [
         ("a", r#"{"name":"مستأجر نمونه"}"#),
         ("b", "null"),
         ("c", r#"{"name":"مستأجر نمونه","until":5}"#),
+        ("d", r#"{"name":"مستأجر نمونه","until":"2024-12-29"}"#),
     ];
     let run = async |command: &str, input: Value| {
         let actor = karb_core::auth::Actor::job(&[
@@ -102,14 +104,13 @@ async fn a_tenant_left_behind_is_said_on_saturdays() {
     let (_, charges) = counted.iter().find(|(m, _)| m == "charges").unwrap();
     let said = async |day: &str| charges.counts(day).await.unwrap()[0].count;
     // 2027-01-02 is a Saturday.
-    assert_eq!(said("2027-01-02").await, 0, "no round yet");
+    assert_eq!(said("2027-01-02").await, 3, "no round yet");
     run("charges.retention", json!({})).await;
     assert_eq!(said("2027-01-02").await, 2);
     assert_eq!(said("2027-01-03").await, 0);
-    sqlx::query("DELETE FROM charges_charges_tenant WHERE id <> 'a'")
+    sqlx::query("DELETE FROM charges_charges_tenant WHERE id IN ('b', 'c')")
         .execute(&state.pool)
         .await
         .unwrap();
-    run("charges.retention", json!({})).await;
     assert_eq!(said("2027-01-02").await, 0);
 }

@@ -15,9 +15,7 @@ impl WaitingCounts for LeftBehind {
 
     async fn counts(&self, day: &str) -> anyhow::Result<Vec<WaitingCount>> {
         let mut read = self.db.read().await?;
-        let table = crate::records::left_table();
-        let row = read.row(&table, crate::records::TENANTS).await?;
-        let count = row.and_then(|r| r["count"].as_i64()).unwrap_or_default();
+        let count = crate::records::left_behind(&mut read, day.parse()?).await?;
         let line = WaitingCount::left_behind(
             day,
             count,

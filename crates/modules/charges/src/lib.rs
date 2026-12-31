@@ -54,7 +54,6 @@ impl Module for Charges {
         m.command_with(|db| views::Account { db });
         m.command_with(|db| views::Expenses { db });
         m.command_with(|db| views::LeasesEnding { db });
-        m.setup(records::left_table());
         m.job(records::retention_job());
         m.waiting(|db| karb_core::sdk::Waits::counts(owner::LeftBehind { db }));
         m.wording(owner::WORDS);
