@@ -152,7 +152,8 @@ const LINE_MAX: usize = 4096;
 
 /// Whether the key column takes a host's own name for a site.
 fn fits_key(name: &str) -> bool {
-    !name.is_empty() && name.len() <= 100 && !name.contains(char::is_whitespace)
+    let refused = |c: char| c.is_whitespace() || c.is_control();
+    !name.is_empty() && name.len() <= 100 && !name.contains(refused)
 }
 
 /// Counts one host report into the day's lines. A site without `usage` (an
@@ -169,13 +170,13 @@ pub(crate) async fn record(
     let mut new_day = false;
     let table = days_table();
     let mut tx = db.write(crate::store::KeepReport::NAME).await?;
-    let mut skipped = 0;
+    let mut skipped = Vec::new();
     for site in &report.sites {
         let Some(u) = &site.usage else { continue };
         // What the table would refuse is left out alone: the whole report's
         // count is one write.
         if !fits_key(&site.site) {
-            skipped += 1;
+            skipped.push(site.site.as_str());
             continue;
         }
         let latest = Find::all()
@@ -196,7 +197,7 @@ pub(crate) async fn record(
         new_day |= prev.as_ref().is_none_or(|p| p.day.day != day);
         let line = serde_json::to_string(&next(prev, &day, at, u))?;
         if line.len() > LINE_MAX {
-            skipped += 1;
+            skipped.push(site.site.as_str());
             continue;
         }
         let line = json!(line);
@@ -210,8 +211,8 @@ pub(crate) async fn record(
             tx.set_rows(&table, &this, &[("line_json", line)]).await?;
         }
     }
-    if skipped > 0 {
-        tracing::warn!(host = %host_id, skipped, "fleet usage: sites not counted");
+    for site in skipped {
+        tracing::warn!(host = %host_id, ?site, "fleet usage: a site not counted");
     }
     if new_day
         && let Some(oldest) = chrono::NaiveDate::parse_from_str(&day, "%Y-%m-%d")
