@@ -17,8 +17,8 @@ use crate::schedule::{self, REMINDED};
 use crate::switches::Effective;
 use chrono::{DateTime, Duration, NaiveDate, Timelike, Utc};
 use karb_core::sdk::{
-    Autonomy, Command, CommandError, Ctx, Db, Lang, SqliteConnection, Tx, Value, anyhow,
-    async_trait, base_lang_in, sqlx,
+    Autonomy, Column, Command, CommandError, Ctx, Db, Lang, SideTable, SqliteConnection, Tx, Value,
+    anyhow, async_trait, base_lang_in, sqlx,
 };
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -31,6 +31,14 @@ const BACKFILL: i64 = 5_000;
 /// One row per local day on which the "slots running short" alert went out,
 /// so it goes out once a day, not every five minutes.
 pub const SETUP: &str = "CREATE TABLE IF NOT EXISTS appointments_slot_alert (day TEXT PRIMARY KEY, sent_at TEXT NOT NULL);";
+
+/// The same table, declared.
+pub(crate) fn alerts() -> SideTable {
+    SideTable::new("appointments_slot_alert")
+        .key("day", Column::Day)
+        .required("sent_at", Column::Moment)
+        .kept_for_ever("one day and one moment for each day with an alert, nobody's data")
+}
 
 /// Defaults of the low-slots alert.
 const LOW_THRESHOLD: u32 = 6;
@@ -410,13 +418,7 @@ async fn low_slots(tx: &mut Tx, ctx: &Ctx, now: DateTime<Utc>) -> Result<u32, Co
     let tz = crate::own::zone_of_place(tx, &location).await;
     let today = now.with_timezone(&tz).date_naive();
     let key = today.format("%Y-%m-%d").to_string();
-    let sent: Option<String> =
-        sqlx::query_scalar("SELECT day FROM appointments_slot_alert WHERE day = ?")
-            .bind(&key)
-            .fetch_optional(tx.conn())
-            .await
-            .map_err(other)?;
-    if sent.is_some() {
+    if tx.row(&alerts(), &key).await?.is_some() {
         return Ok(0);
     }
     let Some(cx) = service_ctx_as(tx.conn(), &service, false).await? else {
@@ -445,12 +447,10 @@ async fn low_slots(tx: &mut Tx, ctx: &Ctx, now: DateTime<Utc>) -> Result<u32, Co
     karb_core::sdk::notify::owner_via(tx.conn(), ctx, &text, bale, sms)
         .await
         .map_err(other)?;
-    sqlx::query("INSERT INTO appointments_slot_alert (day, sent_at) VALUES (?, ?)")
-        .bind(&key)
-        .bind(db_time(now))
-        .execute(tx.conn())
-        .await
-        .map_err(other)?;
+    let sent = [("sent_at", db_time(now).into())];
+    if !tx.add_row(&alerts(), &key, &sent).await? {
+        return Err(other(anyhow::anyhow!("today's alert is sent already")));
+    }
     tx.audit(
         ctx,
         karb_core::sdk::Audit {
