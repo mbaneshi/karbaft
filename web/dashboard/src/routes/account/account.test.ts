@@ -32,7 +32,7 @@ beforeEach(() => {
 });
 
 async function fill(current: string, next: string, confirm: string) {
-	await fireEvent.input(screen.getByLabelText(field(ACCOUNT.current)), { target: { value: current } });
+	await fireEvent.input(screen.getByLabelText(field(ACCOUNT.current), { selector: '#current' }), { target: { value: current } });
 	await fireEvent.input(screen.getByLabelText(field(ACCOUNT.next)), { target: { value: next } });
 	await fireEvent.input(screen.getByLabelText(field(ACCOUNT.confirm)), { target: { value: confirm } });
 	await fireEvent.submit(screen.getByRole('button', { name: ACCOUNT.save }).closest('form')!);
@@ -132,7 +132,7 @@ describe('account page', () => {
 		render(Page);
 		expect(await screen.findByText(ACCOUNT.phoneNone)).toBeInTheDocument();
 		await fireEvent.input(screen.getByLabelText(field(ACCOUNT.phoneNew)), { target: { value: '۰۹۱۲۱۲۳۴۵۶۷' } });
-		await fireEvent.input(screen.getByLabelText(field(ACCOUNT.phonePassword)), { target: { value: 'my-pass-1' } });
+		await fireEvent.input(screen.getByLabelText(field(ACCOUNT.phonePassword), { selector: '#phone-password' }), { target: { value: 'my-pass-1' } });
 		await fireEvent.click(screen.getByRole('button', { name: ACCOUNT.phoneSend }));
 		await waitFor(() => expect(api.requestPhoneCode).toHaveBeenCalledWith('09121234567', { password: 'my-pass-1' }));
 		vi.mocked(api.me).mockResolvedValue({ sub: 'u', username: 'owner', perms: [], phone: '•••4567' });
@@ -162,7 +162,7 @@ describe('account page', () => {
 		);
 		render(Page);
 		await fireEvent.input(screen.getByLabelText(field(ACCOUNT.phoneNew)), { target: { value: '09121234567' } });
-		await fireEvent.input(screen.getByLabelText(field(ACCOUNT.phonePassword)), { target: { value: 'my-pass-1' } });
+		await fireEvent.input(screen.getByLabelText(field(ACCOUNT.phonePassword), { selector: '#phone-password' }), { target: { value: 'my-pass-1' } });
 		await fireEvent.click(screen.getByRole('button', { name: ACCOUNT.phoneSend }));
 		expect(await screen.findByText('این شماره برای کاربر دیگری ثبت شده است.')).toBeInTheDocument();
 	});

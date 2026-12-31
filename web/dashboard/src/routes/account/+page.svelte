@@ -255,7 +255,7 @@
 			<form onsubmit={sendPhoneCode}>
 				<TextField id="phone-new" type="tel" label={ACCOUNT.phoneNew} bind:value={phoneInput} autocomplete="tel" inputmode="tel" dir="ltr" required />
 				<p class="hint">{phoneHint ? ACCOUNT.phoneProofOld : ACCOUNT.phoneProof}</p>
-				<TextField id="phone-password" type="password" label={ACCOUNT.phonePassword} bind:value={phonePassword} autocomplete="current-password" />
+				<TextField id="phone-password" type="password" label={ACCOUNT.phonePassword} bind:value={phonePassword} autocomplete="current-password" required={!phoneHint} />
 				{#if phoneHint}
 					<TextField id="phone-current-code" label={ACCOUNT.phoneCurrentCode} bind:value={currentCode} autocomplete="one-time-code" inputmode="numeric" dir="ltr" />
 					<Button onclick={sendCurrentCode} loading={phoneBusy}>{ACCOUNT.phoneCurrentSend}</Button>
