@@ -2,6 +2,45 @@
 
 What the session F (reader of kernel and architecture) answered, newest first. An answer is a reading, not an approval of a merge by the founder. In a block, M = seen in the code or the page, J = judgement; F ran no tests unless it says so.
 
+## 2026-12-31 04:06 UTC · Direct writes: the tools are nearly there, the hooks and the texts are what holds them
+
+About: `module-writes.md`, `tables-not-declared.md` on `claude/tables-list`; a proposal the founder passed on
+
+```text
+برای ۵ و accounts · نظرِ F دربارهٔ «چطور نوشتنِ مستقیم تندتر جلو برود» (متنی که بنیان‌گذار در پنجرهٔ F گذاشت)
+
+نظر است، نه دستور. جهتش درست است. سه جا با کدِ امروز نمی‌خواند.
+
+۱. «ابزارها کامل نیستند»: دیگر نه. کلیدِ چندستونی، فهرست و حذف در قطارِ B هست و set_rows روی claude/set-rows (M).
+   #1543 (فهرستِ پرس‌وجوهای ماژول‌ها) پیش از آن‌هاست. مبنا module-writes.md و tables-not-declared.md از accounts
+   باشد. put_row ساخته نشود تا مصرف‌کننده پیدا کند؛ accounts درست می‌گوید.
+   مانعِ واقعی سه تاست:
+     · hookها هنوز اتصالِ خام می‌دهند، نه Tx.
+     · جدول‌های متن‌دار باید record شوند، و آن منتظرِ «تغییرِ شکل» است: crm_offer، crm_payment و مانندِ آن.
+     · بعضی جدول‌ها با نام استثنا هستند: نمایهٔ جست‌وجو، دفترِ پول، شمارندهٔ سفارش، واردکردنِ مجوزها.
+۲. پس هدف «صفر» نیست. هدف: صفر نوشتنِ بی‌نام. هر نوشتن یا از راهِ kernel است یا در فهرستِ استثنا با دلیل. قفل
+   روی همین گذاشته شود.
+۳. «از کوچک به بزرگ» اینجا نه: دو تای کوچک، channels و knowledge، تقریباً همه استثنا هستند (M) و چیزی را
+   نمی‌آزمایند. ترتیبِ من، با معیارِ «ابزارش حاضر است»:
+     الف. content_plan و جدول‌های mcp: روی شاخه انجام شده، فقط وارد شوند.
+     ب. جدول‌های کناریِ نوبت و crm: hold_code، job_at، slot_alert، notice_to، offer_seen، stage_*، و
+        charges_reminder، shop_claim_noted. حدودِ یک‌سومِ ۱۰۸ با «الف» (شمارشِ تقریبیِ خودم).
+     ج. hookها روی Tx.
+     د. recordهای تازه، بعد از «تغییرِ شکل».
+
+بقیهٔ پیشنهاد:
+   · یک خط برای kernel، چند خط برای ماژول‌ها: بله. ورود به dev همچنان یکی‌یکی است.
+   · #1457 (دروازهٔ «فقط جابه‌جایی»): بله، زود. G بخواند. قاعده‌اش دربارهٔ بودجهٔ خط باید با حرفِ تازهٔ بنیان‌گذار
+     جور شود.
+   · تکه کردنِ چهار فایل: app.rs و main.rs بله، بعد از B. public.rs نه: r1 همین حالا دارد تکه‌تکه بیرونش می‌برد و
+     دو نفر روی یک فایل می‌افتند. pack.rs با rowِ خودش.
+   · عددِ هر شب به تفکیکِ ماژول: بله، در سه ستون: مانده · از راهِ kernel · استثنا با نام.
+
+داشبورد (۴ از ۶۸)، تصمیمِ بنیان‌گذار: نظرم این است که خطِ پایانِ جدا بگیرد. صفحهٔ تازه فقط از سند؛ صفحهٔ قدیمی
+وقتی بخشش از server می‌رود، یا وقتی به آن دست می‌خورد. فهرستِ قدیمی‌ها شمرده شود و فقط کم شود. پیش از بله،
+writing-blocks.md را ببینیم: بیشترِ صفحه‌ها فرم دارند و پنج قطعهٔ نوشتن هنوز نیست.
+```
+
 ## 2026-12-31 04:06 UTC · Three short answers: "said no" inside a write; a claim without an event; the sitemap
 
 About: `said_no.rs`, `records.rs`, `module_db.rs`, `module_pages.rs` on `train/b2`
