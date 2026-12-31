@@ -1,0 +1,16 @@
+part=boundary
+tree=6882ff9a2e67844e96bfd9c27dd7d9a1af2bbcd2
+commit=f17d59bfd2b38c51ec3c673a08f51617d10a40dc
+dev=a26f48e6afdea025f851a992d1b45124769064a4
+checker=0741d20b1f144f22798d9a031ad5c15064899d80
+exit=0
+seconds=6
+build_seconds=0
+test_seconds=6
+log=1b107d1186a5db0c4ad3e527adab1e15b7ee3de5
+passed=0
+failed=0
+ignored=0
+os=Linux
+machine=Linux x86_64 vm
+node=26.15.1
