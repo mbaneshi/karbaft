@@ -1,6 +1,10 @@
 # Now
 
-**Updated: 2026-12-31 06:28 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
+**Updated: 2026-12-31 06:48 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
+
+**NEWEST (the founder's own words to session 5, 31 December, 06:44 and 06:48):** (1) The shared program for the public pages (pages, blog, robots, sitemap, rss, url): YES, after train B is in `dev`. (2) `F` writes the page on the border of the data house after B: paper only, no code, no move. (3) Until B is in, nothing else enters `dev`. When B is in, session 5 brings the founder the waiting pieces in order of importance and THE FOUNDER CHOOSES THE FIRST THREE: so D, E and everything behind them don't enter `dev` before that choice; building, reading, joining and testing on branches goes on. (4) The dashboard's weight in bytes no longer decides anything: nobody measures, shrinks or waits for it; the tests in the repo stay as they are.
+
+C (#1554) is in since 06:44: `dev` = `86b9d4568`. Only B (#1556, `train/b2`) is left.
 
 **FIRST (the founder's own words to session 5, 31 December, 05:06 to 06:26):** (1) Train A (#1553) goes into `dev` now, C (#1554) and then B (#1556) each the moment it is whole; NOTHING ELSE enters `dev` before C and B are in. (2) Whatever makes us faster is allowed, as long as quality doesn't fall: who isn't needed for a train goes on building on a branch. (3) Theme and markdown go into crates of their own, the assistant's chat loop and its alerts into the engine, after the full test: moves only. (4) The thread through a public page: only a picture sample, after line A. (5) A customer who deletes their account: their tickets go with it. (6) As soon as A, C and B are in, session 1 installs on karbaft.ir, while the founder is awake.
 
