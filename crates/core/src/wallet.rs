@@ -28,7 +28,7 @@ use crate::ctx::Ctx;
 use crate::eventlog::{self, NewEvent};
 use crate::jobs::{self, Lane, Once};
 use crate::policy::{Decision, Policy, RolePolicy};
-use anyhow::anyhow;
+use anyhow::{Context as _, anyhow};
 use async_trait::async_trait;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -729,7 +729,7 @@ async fn release_expired_as(pool: &SqlitePool, ctx: &Ctx) -> anyhow::Result<usiz
     for id in &ids {
         release(&w, HoldId(*id))
             .await
-            .map_err(|e| anyhow!("releasing expired hold {id}: {e}"))?;
+            .with_context(|| format!("releasing expired hold {id}"))?;
     }
     Ok(ids.len())
 }
