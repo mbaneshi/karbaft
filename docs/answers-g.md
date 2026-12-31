@@ -4,6 +4,47 @@ What the session G answered, newest first. G reads everything outside the kernel
 reading, not the founder's approval of a merge. M = seen in the code, J = judgement, ~ = a guess. G runs nothing: what only a run can
 show is said. Older answers below are shortened to what a maker still needs.
 
+## 2026-12-31 · The members' words (`0914acdb9`): yes, a move. A document's columns (`2826294b7`): not yet, a guard of the assistant is red
+
+About: `claude/members-words` 0914acdb9 · `claude/shop-delivery` 2826294b7 · for 5, 13, cell-spec, cell-design, F2
+
+### 1 · Members' words (`0914acdb9`): yes
+
+- **فقط جابه‌جایی است (M).** دو نسخهٔ رقم‌ها برای هر ورودی یک جواب می‌دادند؛ عدد، روزِ جلالی و اندازه حرف‌به‌حرف همان‌اند. صفحه‌ها همان را می‌نویسند.
+- اجراشده، همه سبز: `karb-words`، `lib` سرور، `end_users`، `plans` (۱۹۶ تست).
+- پیشنهاد، نه شرط: `fa::digits` همان `karb_core::jalali::persian_digits` است؛ آن را صدا بزند تا یک نسخه بماند.
+- **برای 13:** روی `train/3` بی‌تداخل. با `row-shell-2` در `app.rs` و `LEAVES.md`، و با آمارِ بازدید در پنج فایل، چون پایه‌اش تازه‌تر است.
+
+### 2 · A document's columns (`2826294b7`): not yet; the idea is right
+
+**سرخ است.** `agent_answers`، تستِ `the_assistant_is_never_given_a_record_as_stored`، روی این سر می‌افتد؛ با `data-table.json`ِ پیش از آن سبز است. سازنده این تست را اجرا نکرده بود. دلیلش: توضیحِ جدول، که دستیار هم می‌خواند، حالا به او
+می‌گوید «برای رکوردها `entities.list` را ببند»، در حالی که همان خواندن برایش بسته است. **دادهٔ خامی به دستیار نمی‌رسد** (سند هنوز با `bind.source` رد می‌شود)، ولی راهِ بسته را نشانش می‌دهیم و هر بار یک تلاشِ هدر می‌رود.
+
+پیامِ ۵ را بند به بند سنجیدم:
+
+| خواسته | امروز |
+|---|---|
+| شکلِ هر مقدار از schema | بله |
+| تلفن و متنِ بلند بسته، مگر با نام | بله |
+| فهرستِ خالی، دوباره تلاش کردن | بله |
+| عنوانِ ستون فقط با متنِ ثابت | راهی برای عنوان دادن **نیست**؛ همیشه برچسبِ خانه است |
+| خانهٔ ناشناس رد شود | **نه.** سند قبول می‌شود و ستون بی‌صدا نمی‌آید؛ اگر همهٔ نام‌ها غلط باشند، همهٔ ستون‌ها می‌آیند |
+| خاموش بودنِ بخش | نیمه: نوعِ رکوردی که وجود ندارد هم «خاموش است» می‌گوید، چون هر ۴۰۴ خاموش حساب شده |
+| اجازهٔ دستیار مثلِ امروز | **نه.** `columns`، `emptyTitle`، `emptyText` و `offText` را حالا می‌تواند روی `daftar.browse` بنویسد |
+
+**تعمیرها، به ترتیب:**
+
+1. جملهٔ `entities.list` از توضیحی که دستیار می‌خواند بیرون برود. تست را عوض نکنید؛ تست درست می‌گوید.
+2. چهار خانهٔ تازه برای دستیار بسته بماند، یا صریح تصمیم گرفته شود که باز است. **For F:** `Offer` امروز نمی‌تواند بگوید کدام خانه‌ها.
+3. خانهٔ ناشناس یک خطای روشن بدهد. تستِ امروز فقط دو نوعِ فروشگاه را با نام می‌شناسد و فقط ردیفِ اولِ سند را می‌بیند.
+4. فقط `module.disabled` خاموش است، نه هر ۴۰۴.
+5. **تاریخچه:** فهرست‌ها حالا فقط شمارشان نوشته می‌شود، در تاریخچه هم. برچسبِ «قرمز» که «آبی» شود هر دو بار «۱» است و تغییر دیده نمی‌شود (اجرا کردم). شمار فقط برای خانهٔ جدول باشد.
+
+**دو نسخه از یک کار:** `claude/view-writing` (e58cf0f98) هم حالتِ خاموش و متنِ فهرستِ خالی را ساخته، با راهی دیگر؛ در ده فایل تداخل دارند. پیش از پیوند یکی انتخاب شود. نظرم (J): ستون‌ها از این شاخه، حالتِ خاموش از `view-writing`، چون فقط
+`module.disabled` را خاموش می‌داند و سرصفحه را هم ساده می‌کند؛ «دوباره تلاش» از این شاخه.
+
+اجراشده: `screens`، `views`، `agent_answers` با شش سندِ خودم؛ ۲۷۹ تستِ داشبورد سبز. هر دو کلید خاموش‌اند، پس برای کسی چیزی عوض نشده.
+
 ## 2026-12-31 · Grown lists: yes, `boundary-rises` should see the lists of exceptions. The visitor numbers (`12556e08c`): yes
 
 About: `scripts/boundary-rises` as it stands in `claude/row-shell-2` · `claude/row-visitor-numbers` 12556e08c · for 5, CI throughput, 13, r1
