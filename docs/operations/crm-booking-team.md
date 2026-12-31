@@ -71,6 +71,17 @@ By reading, on train/b2 `d9f7a3ec9`. **No query of crm or booking names another 
 
 ## Report
 
+**31 December, 07:27 UTC. Three things.**
+
+1. **Batch 3's new head `4ccb064c4` is covered by my run on `ddcfa82cf`:** only `crates/core/tests/architecture.rs` differs.
+2. **The slow list of a notice's clients is repaired (m1, `claude/crm-notice-fast` 0937a79e3):** 199-224 -> 174-179 ms with 500 clients, as before crm-4. Two ways to stay with `Records` were tried and were no faster, so the old SQL is back in ONE copy for the page and the write. By use 52,346 + 16,094 + 3,284 lines, 0 differ, a planted fault seen by all three. **For batch 4 take `claude/crm-booking-7` 8fa3e9fe6 in place of `claude/crm-booking-6` e9b875bdc** (that commit and one more; the raised numbers have their reasons; clippy and tests are running). Until batch 4 is installed the site has the slower one.
+3. **Booking's hook, for F and accounts:** m2's page `docs/operations/direct-writes-booking-hook.md` on `claude/appt-hook-1` a868a1809, and the whole move tried on `claude/appt-hook-try` b33c1bc85 (not for joining): booking's 195 tests and 50 of the server's pass, 103,554 lines of rows left behind are the same. `at` and `cancel_key` are there (67d111f08). Still wanted:
+   - `deleted` with the hook: F yes, 07:11 UTC
+   - `records()` on the hook for the module's OTHER types too: F said yes on 31 December, 01:32 UTC ("only reading, only the same module's types"); at 67d111f08 it still reads the hook's own type alone
+   - **new, for F: the same handle inside a `Tx`** (`tx.hook(ctx, "booking")`), because the hourly pass gives a missing job by the same rule; without it that rule stands twice
+
+**A question that comes with it, for 5:** a booking or a move gets 5 to 13 in 100 slower by it (a usual one 9.5 -> 10.7 ms). For reads the founder's rule is that what gets slower goes back; for writes the order is that each goes through the kernel. m2 measures again on the real change; one statement for all the cells of a booking could make it faster than today. I bring the final number to the founder before it goes in.
+
 **31 December, 07:18 UTC. Batch 3 by use on `ddcfa82cf`: may go in.** 16 scenarios, 338,179 lines, three known differences and nothing else (`docs/operations/by-use/2026-12-31-batch-3.md`). A new head with only a test file changed is covered; I name it on the page when it is there.
 
 The decisions of this morning, FD-131 to FD-136, are on `claude/decisions-1` 8090454b0.
