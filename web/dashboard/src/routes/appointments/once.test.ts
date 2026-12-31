@@ -19,7 +19,7 @@ import Page from './+page.svelte';
  * (or the booking moved from) is the same, and does not say that it is the old
  * one; another's is `idempotency.conflict`. Two doctors are free at every time.
  */
-interface Booking { id: string; key: string; mobile: string; name: string; start: string; provider: string; from?: string }
+interface Booking { id: string; key: string; service: string; mobile: string; name: string; start: string; provider: string; from?: string }
 type Input = Record<string, string>;
 let made: Booking[];
 let line: ('answer lost' | 'never arrived' | 'refused')[];
@@ -37,15 +37,15 @@ function write(name: string, i: Input) {
 	let b = old;
 	if (!b) {
 		const free = DOCTORS.filter((d) => !made.some((x) => x.provider === d && x.start === i.start));
-		b = { id: `b${made.length + 10}`, key: i.idempotency_key, mobile: i.mobile ?? '09120000000', name: i.name ?? 'سارا', start: i.start, provider: i.provider ?? free[0], from: i.booking };
+		b = { id: `b${made.length + 10}`, key: i.idempotency_key, service: i.service ?? 's1', mobile: i.mobile ?? '09120000000', name: i.name ?? 'سارا', start: i.start, provider: i.provider ?? free[0], from: i.booking };
 		made.push(b);
 	}
 	if (next === 'answer lost') throw new TypeError('Failed to fetch');
 	return { booking: b.id, status: 'booked', tracking_code: `C-${b.id}` };
 }
 
-const row = (b: { id: string; name: string; start: string; mobile: string }) => ({
-	id: b.id, start_label: LABELS[b.start], end_label: '', service: 'ویزیت', service_id: 's1', status: 'booked', name: b.name, mobile: b.mobile, tracking_code: '', allowed: [], movable: true
+const row = (b: { id: string; service: string; name: string; start: string; mobile: string }) => ({
+	id: b.id, start_label: LABELS[b.start], end_label: '', service: '', service_id: b.service, status: 'booked', name: b.name, mobile: b.mobile, tracking_code: '', allowed: [], movable: true
 });
 
 beforeEach(() => {
@@ -59,12 +59,12 @@ beforeEach(() => {
 	vi.mocked(commands.runCommand).mockImplementation((async (name: string, i: Input) => {
 		if (name === 'appointment.book' || name === 'appointment.reschedule') return write(name, i);
 		if (name === 'appointment.day') {
-			const first = { id: 'b1', name: 'سارا', start: '2026-12-12T05:30:00Z', mobile: '09120000000', provider: 'p1' };
+			const first = { id: 'b1', service: 's1', name: 'سارا', start: '2026-12-12T05:30:00Z', mobile: '09120000000', provider: 'p1' };
 			return { date_label: 'شنبه', providers: DOCTORS.map((id) => ({ id, name: `دکتر ${id}`, bookings: [first, ...made].filter((b) => b.provider === id).map(row) })) };
 		}
 		if (name === 'appointment.find_slots')
 			return {
-				services: i.service ? [] : [{ id: 's1', name: 'ویزیت', duration_min: 30, price_text: '', questions: [] }],
+				services: i.service ? [] : [['s1', 'ویزیت'], ['s2', 'لیزر']].map(([id, name]) => ({ id, name, duration_min: 30, price_text: '', questions: [] })),
 				providers: i.service ? DOCTORS.map((id) => ({ id, name: `پزشک ${id}`, title: '', photo: null })) : [],
 				any_provider: true,
 				days: [],
@@ -77,9 +77,9 @@ beforeEach(() => {
 
 const dialog = async () => within(await screen.findByRole('dialog'));
 const press = async (name: string | RegExp) => fireEvent.click(await (await dialog()).findByRole('button', { name }));
-async function fill(time = '۰۹:۰۰', who = 'علی', mobile = '09120000001') {
+async function fill(time = '۰۹:۰۰', who = 'علی', mobile = '09120000001', service = 'ویزیت') {
 	await fireEvent.click(await screen.findByRole('button', { name: 'نوبت جدید' }));
-	await press('ویزیت');
+	await press(service);
 	await press(APPT.words().any);
 	await press(time);
 	const d = await dialog();
@@ -137,6 +137,17 @@ describe('a booking is made once, whatever the line does', () => {
 		expect(made).toHaveLength(1);
 		await save();
 		expect(made.map((b) => b.start)).toEqual(['2026-12-12T05:30:00Z', '2026-12-12T06:30:00Z']);
+	});
+
+	it('the same patient and time with another service: never told as booked; pressed again it is', async () => {
+		render(Page);
+		line = ['answer lost'];
+		await fill(); await save(); await close();
+		await fill('۰۹:۰۰', 'علی', '09120000001', 'لیزر'); await save();
+		await waitFor(async () => expect((await dialog()).getByRole('alert')).toHaveTextContent(KIT.earlier));
+		expect(said()).toEqual([]);
+		await save();
+		expect(made.map((b) => b.service)).toEqual(['s1', 's2']);
 	});
 
 	it("another patient after a lost answer: told that this one was not booked, and pressed again it is", async () => {
