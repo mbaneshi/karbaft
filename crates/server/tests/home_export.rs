@@ -1208,7 +1208,9 @@ async fn a_switched_off_shop_still_says_what_is_unpublished() {
         done.await.unwrap();
         let mut read = Read::begin(&state.read_pool).await.unwrap();
         let reads = state.modules.screen_reads();
-        let told = reads.ask_as_host(&mut read, "shop.unpublished").await;
+        let told = reads
+            .ask_as_host(&mut read, "shop.unpublished", json!({}))
+            .await;
         let told = told.unwrap().unwrap();
         let mut told: Vec<(String, bool)> = told["products"]
             .as_array()
@@ -1224,8 +1226,15 @@ async fn a_switched_off_shop_still_says_what_is_unpublished() {
             ("shown", false),
         ];
         assert_eq!(told, want.map(|(s, u)| (s.to_owned(), u)), "on: {on}");
-        let none = reads.ask_as_host(&mut read, "nobody.here").await;
+        let none = reads.ask_as_host(&mut read, "nobody.here", json!({})).await;
         assert!(none.unwrap().is_none());
-        assert!(reads.ask_as_host(&mut read, "shop.made_up").await.is_err());
+        let narrowed = reads.ask_as_host(&mut read, "shop.unpublished", json!({"slug": "a"}));
+        assert!(narrowed.await.is_err());
+        assert!(
+            reads
+                .ask_as_host(&mut read, "shop.made_up", json!({}))
+                .await
+                .is_err()
+        );
     }
 }

@@ -6,7 +6,7 @@
 
 use crate::{Host, Site};
 use karb_core::module_db::Read;
-use serde_json::Value;
+use serde_json::{Value, json};
 use sqlx::{AssertSqlSafe, SqliteConnection};
 use std::collections::BTreeSet;
 
@@ -108,7 +108,10 @@ impl Hidden {
             }
         }
         let reads = state.modules.screen_reads();
-        match reads.ask_as_host(read, "shop.unpublished").await? {
+        match reads
+            .ask_as_host(read, "shop.unpublished", json!({}))
+            .await?
+        {
             Some(told) => {
                 for product in told["products"].as_array().into_iter().flatten() {
                     let set = if product["unpublished"] == true {
