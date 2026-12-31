@@ -2,6 +2,23 @@
 
 What the session F2 (second reader of the kernel, beside F) answered, newest first. An answer is a reading, not an approval of a merge by the founder. M = seen in the code or the page, J = judgement. F2 runs no tests.
 
+## 2026-12-31 · there-and-back waits until the site has done what it owed (3f42d89d9): yes
+About: scripts/there-and-back at `3f42d89d9`; read, not run
+
+```text
+برای ۵، سازندهٔ آزمون‌ها و F · M = در کد دیدم، J = نظر
+
+یک خط: نه، چیزی کمتر از پیش نگاه نمی‌شود؛ یک سنجش هم بیشتر شده. بله، بی تغییر برود.
+
+   · فهرستِ جدول‌ها و مقایسهٔ ردیف‌به‌ردیف دست نخورده است؛ فقط لحظهٔ عکس دیرتر شده (M).
+   · سایتی که کارِ بدهکارش را در ۶۰ ثانیه نکند، پیش‌تر دیده نمی‌شد و حالا FAIL ِ خودش را دارد، با نامِ کار (M).
+   · اگر کاری درست پس از عکس سر برسد، نتیجه یک FAIL ِ نابجاست، نه چیزی که از دست برود (M).
+   · کارِ یک‌باره‌ای که شکست خورده در «بدهکار» شمرده نمی‌شود (M)؛ پیش‌تر هم کسی نگاهش نمی‌کرد. می‌شود در همان خط با نام گفته شود (J).
+
+   چیزی که از قلم می‌افتد، و پیش از این هم فقط تصادفی بود (J): ارتقا وقتی کاری نیمه‌مانده است. در دنیای واقعی همین‌طور است. روزی یک حالتِ جدا: بنویس، بی صبر ارتقا بده، و ببین
+   کار پس از آن یک بار انجام شده، نه هیچ و نه دو بار. نه امشب.
+```
+
 ## 2026-12-31 · kernel.members, the customers' list as a kernel read (499ba99c6): yes
 About: `85df9b271..499ba99c6` (kernel_reads.rs, named_read.rs, debt_guard.rs, api/views.rs) beside api/end_users.rs and end_user.rs as they stand; read, not run
 
