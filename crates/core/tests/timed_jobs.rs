@@ -40,7 +40,7 @@ outbox.delivery: row by row | core/tests/outbox_delivery.rs one_message_nobody_c
 outbox.send: row by row | core/tests/outbox.rs invalid_recipient_fails_immediately
 payment.reconcile: owes | each intent by itself, but the first error ends the round
 proactive.scan: row by row | server/tests/proactive.rs an_odd_booking_takes_nobody_elses_card
-proposal.sweep: owes | one write for a batch of proposals
+proposal.sweep: row by row | core/tests/proposal_sweep.rs an_odd_proposal_keeps_no_other_open
 shop.order_retention: owes | one write for a batch of orders
 subscription.scan: owes | one write for the events of every subscription
 wallet.hold.sweep: owes | each hold by itself, but the first error ends the round
@@ -48,7 +48,7 @@ work.rules: row by row | server/tests/work_rules.rs an_odd_request_or_task_takes
 ";
 
 /// How many jobs owe the law. It may only fall.
-const OWES: usize = 7;
+const OWES: usize = 6;
 
 fn crates() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("..")

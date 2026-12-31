@@ -5,20 +5,18 @@ F's law of 31 December, point 2: a row that can't be written doesn't stop the ot
 | Kind | Jobs |
 |---|---|
 | one work (4) | `appointments.low_slots`, `brief.send`, `inbox.notice`, `mcp.api_sweep` |
-| row by row, with its test (6) | `appointments.due`, `crm.pulse`, `outbox.send`, `outbox.delivery`, `proactive.scan`, `crm.notice.feed` |
-| **owes (8)** | below |
+| row by row, with its test (8) | `appointments.due`, `crm.pulse`, `outbox.send`, `outbox.delivery`, `proactive.scan`, `crm.notice.feed`, `work.rules`, `proposal.sweep` |
+| **owes (6)** | below |
 
-They were read in the source, not tried; there were ten. Nobody's change made them so; they were built before the law.
+They were read in the source, not tried; there were ten. Of the four tried since, two did not have the fault (`crm.notice.feed`, `proposal.sweep`). So try first: the test that shows it, then the repair. Nobody's change made them so; they were built before the law.
 
 | Job | What one bad row does today | What a person would notice |
 |---|---|---|
 | `payment.reconcile` | each payment by itself, oldest first, but the first error ends the round | later payments that were left open aren't settled or closed |
 | `wallet.hold.sweep` | the same with held money; each hold also has a job of its own | later holds stay held when their own job was used up |
-| `work.rules` | the first task that can't be written ends the round | later requests get no task |
 | `shop.order_retention` | one write for a batch; a claim that can't be read is an error by name | old orders keep the buyers' data longer than set |
 | `charges.retention` | one write for up to 500 tenants | the same for tenants |
 | `entitlement.expire` | one write for all alerts and all modules | no alert, no switching off, that day |
-| `proposal.sweep` | one write for a batch | old proposals stay open or keep their text |
 | `subscription.scan` | one write for all events | I see no way a single event can fail; the form is against the law all the same |
 
 Each is repaired by the owner of its module (5, 31 December):
@@ -27,10 +25,9 @@ Each is repaired by the owner of its module (5, 31 December):
 |---|---|
 | `shop.order_retention` | `steward` worker 1 (shop) |
 | `charges.retention` | `accounts` |
-| `work.rules` | open; `contract-file` moved Tasks |
 | `payment.reconcile`, `wallet.hold.sweep` | open; money, goes alone |
 | `entitlement.expire` | open; `contract-crate` has Members and plans |
-| `proposal.sweep`, `subscription.scan` | open; nobody has touched the files since 29 December |
+| `subscription.scan` | open |
 
 My order for repair: the two with money, then the two retentions, then the rest. `OWES` in the test may only fall. For whose error it is: `CommandError::row_fault()`.
 
@@ -39,6 +36,10 @@ Not in the list, because they are no `JobDecl`: the kernel's retention sweep, th
 ## Repaired
 
 **`proactive.scan`.** Tried on the code of the day: a waiting booking whose service has no readable name, and a request whose number stands on another request that can't be read, each ended the scan with an error. The other bookings, the offers and the requests got no card, every ten minutes again. Now each row is by itself: a bad one is named by its id in the log and counted as `skipped` in the answer, the others get their cards. Each of the three rules is counted by itself: when not one row of a rule could be used, the other rules are done and the job has failed. Five tests, all red before. A booking whose start is no moment, and a request that is no JSON, were passed over in silence; they are counted now. The scan holds no long write, before or after; with 601 waiting bookings 0.8 to 1.0 s, before and after.
+
+**`work.rules`.** Tried on the code of the day: one request whose data can't be read ended the round every ten minutes. Nobody else's request got its task, no answered one closed its own, and the rule for tomorrow's bookings, which has nothing to do with requests, never had its turn. A task whose kind, title or day is of a wrong kind did the same once its request was answered. Now each is left out, named by its id in the log and counted as `skipped`; when not one row of a rule could be used, the other rule is done and the job has failed. `leads.new_since` says of a request that it is `unreadable`, where it failed for all of them. Three tests: two were red before; the third holds that the database's own error stops the round, which it did before too. Not measured: the writes are the same, one for each task.
+
+**`proposal.sweep`: no fault, my reading was wrong here too.** Fifteen kinds of odd proposal before a sound one (text that is no JSON, bytes that are no text, empty names, an effect key that belongs to another, dates that are none): both expire and lose their text, each time. No code was changed; the fifteen are a test. A column that can't be read at all is the database's own error, and stops the round by F's word. The most it takes at once, 500, is one write of 0.1 s.
 
 **`crm.notice.feed`: I was wrong about it.** I had put it on the list by reading, because it writes a batch of 20 in one write. Tried: the first receiver's rows spoiled in ten ways between the confirmation and the job (its business gone, no record or a list, its name, phone, chat, "no" or stage of a wrong kind, its deal no record). The second receiver gets the message every time, once, also after another round; the first gets it by its next number or is left out with the reason. No code was changed; the ten are a test now.
 
