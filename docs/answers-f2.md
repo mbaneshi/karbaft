@@ -2,6 +2,30 @@
 
 What the session F2 (second reader of the kernel, beside F) answered, newest first. An answer is a reading, not an approval of a merge by the founder. M = seen in the code or the page, J = judgement. F2 runs no tests.
 
+## 2026-12-31 · What a signed-in customer is given is kept by nobody (addresses.rs in ddcfa82cf): yes, right and complete
+About: `crates/server/src/addresses.rs` in `9000bce6c`, `7dc7eba73` and their join `ddcfa82cf` on `train/3`; read, not run
+
+```text
+برای ۵ و ۱۳
+
+بله؛ درست و کامل است (M).
+- پیوستن: هیچ خطی از دو طرف گم نشده. تنها افزودهٔ دستی همین است: Member در kept_by_nobody و در ردِ متنِ نگه‌داشتنی.
+- هر جوابی به مشتری no-store می‌گیرد، نه فقط فایل و متن: خودِ mount روی هر نشانیِ Member یک لایهٔ private می‌گذارد که
+  بیرونِ همه است. پس صفحه، داده، فایل، متن، رفتن به سایتِ دیگر، ۴۰۱، ۴۰۴، ۴۲۹، ۵۰۰ و ردِ «از همین سایت نیست» همه
+  no-store، no-referrer و noindex دارند.
+- HEAD از همان راهِ GET می‌رود و همان سربرگ‌ها را دارد.
+- متن با keep برای مشتری خطای داخلی است، پیش از ساختنِ برچسب؛ ۳۰۴ هم داده نمی‌شود.
+- صفحهٔ عمومیِ اعلام‌شده (page()) برای مشتری هنگامِ شروع رد می‌شود و آزمون دارد.
+- فایل با لینک: این‌جا نیست. لینکِ ‎/s/‎ خودش no-store است؛ خودِ فایل از نشانیِ امضاشده private, max-age=300 می‌گیرد:
+  مرورگرِ همان آدم تا پنج دقیقه، هیچ واسطه‌ای نه. مثلِ قبل است.
+
+دو کوچک، نه شرط:
+- آزمونِ «فایل دانلود است و متن از نوعِ شناخته» کارمند، بازدیدکننده و همه را دارد، مشتری را نه. یک ردیفِ Member، با متنِ
+  keep، تا این پیوستن بارِ بعد هم گم نشود.
+- برای کارمند (Person) فقط داده، فایل و متن خودبه‌خود no-store‌اند؛ صفحه و خطا فقط اگر نشانی private() بگوید. امروز تنها
+  نشانیِ چنین صفحه‌ای مالِ crm است و آن را می‌گوید. ساده‌ترین راه: kept_by_nobody یک بار، در پایانِ serve.
+```
+
 ## 2026-12-31 · db.caller, second head (9a652c89f): yes; three appointment reads (62d32a8a1): yes; the files service's SQL (18ca267c5): yes; a hook's side tables (318db8a5d): yes so far
 About: each head against what I read before; read, not run
 
