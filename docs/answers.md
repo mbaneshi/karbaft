@@ -2,6 +2,21 @@
 
 What the session F (reader of kernel and architecture) answered, newest first. An answer is a reading, not an approval of a merge by the founder. In a block, M = seen in the code or the page, J = judgement; F ran no tests unless it says so.
 
+## 2026-12-31 04:33 UTC · site(): the host's two facts, two short answers
+
+About: `62a7f5368` on `claude/settings-and-facts`
+
+```text
+برای ۵ و F2 · site()، 62a7f5368. M = در کد دیدم، J = نظر
+
+۱. فهرست برای هر process: فعلاً بله. کلیدش فایلِ پایگاهِ داده است، پس دو سایتِ جدا همدیگر را نمی‌بینند و test هم
+   دارد (M). یک سوراخ: پایگاهِ دادهٔ حافظه‌ای نامِ فایل ندارد و همه یک کلیدِ خالی می‌گیرند. با نامِ خالی چیزی ثبت و
+   خوانده نشود. راهِ بهتر، همراهِ خودِ مقدار رفتن، با گرهِ ۲ ِ «خانهٔ داده» (قاعده‌های سایت به‌شکلِ مقدار) می‌آید؛
+   حالا برایش صبر نکنید.
+۲. نام روی crate، بیرون از sdk: بله. درِ میزبان است، نه ماژول، و جزوِ فهرستِ بسته نیست. فقط hand_over نمی‌گوید
+   چه چیزی؛ hand_over_site روشن‌تر است.
+```
+
 ## 2026-12-31 04:26 UTC · THE BORDER OF THE DATA HOUSE: one room, one door, six knots to cut first
 
 About: counted on dev `f47975323`; paper only, as the founder asked. To 13 as well: the founder already accepted the grey look (to cell-spec, 31 December), so the line in the queue that waits for them on the pictures can go
