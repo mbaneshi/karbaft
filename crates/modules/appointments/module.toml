@@ -4,3 +4,21 @@ label = "نوبت‌دهی"
 kernel = ">=0.0.1"
 requires = []
 provides = ["appointments"]
+
+# What the ready roles may do of this part's rights.
+[roles]
+secretary = [
+    "booking:read",
+    "booking:write",
+    "appointment:visit",
+    "booking_settings:read",
+    "service:read",
+    "service_requirement:read",
+    "provider:read",
+    "provider_service:read",
+    "location:read",
+    "availability_rule:read",
+    "availability_override:read",
+    "resource_pool:read",
+    "resource_unit:read",
+]
