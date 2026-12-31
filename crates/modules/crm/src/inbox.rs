@@ -81,3 +81,37 @@ impl InboxSource for DraftsWaiting {
         Ok(u64::try_from(n)?)
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::rows::tests::{put, site};
+    use karb_core::sdk::Actor;
+
+    const TABLE: &str = "crm_crm_outreach_draft";
+
+    #[tokio::test]
+    async fn a_draft_without_a_state_waits_and_the_limit_counts_only_the_waiting() {
+        let (s, db) = site().await;
+        let source = DraftsWaiting { db };
+        let ctx = Ctx::system(Actor::system());
+        let ids = async |limit: u32| {
+            let items = source.waiting(&ctx, limit).await.unwrap();
+            items.into_iter().map(|i| i.id).collect::<Vec<_>>()
+        };
+        put(&s, TABLE, "a", r#"{"state":"sent","body":"x"}"#).await;
+        put(&s, TABLE, "b", r#"{"state":"rejected"}"#).await;
+        put(&s, TABLE, "c", r#"{"body":"x"}"#).await;
+        put(&s, TABLE, "d", r#"{"state":null}"#).await;
+        put(&s, TABLE, "e", r#""only a text""#).await;
+        put(&s, TABLE, "f", r#"{"state":"draft"}"#).await;
+        put(&s, TABLE, "g", r#"{"state":7}"#).await;
+        assert_eq!(ids(10).await, ["c", "d", "f"]);
+        assert_eq!(ids(2).await, ["c", "d"]);
+        assert_eq!(ids(3).await, ["c", "d"], "a row that is no record takes a place");
+        assert_eq!(source.count().await.unwrap(), 4);
+        put(&s, TABLE, "h", "not json").await;
+        assert!(source.waiting(&ctx, 10).await.is_err());
+        assert!(source.count().await.is_err());
+    }
+}

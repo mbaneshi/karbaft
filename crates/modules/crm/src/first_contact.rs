@@ -337,6 +337,7 @@ impl Command for Starters {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::rows::tests::{put, site};
 
     #[test]
     fn a_line_with_nothing_to_say_is_left_out_and_a_name_fills_nothing() {
@@ -356,5 +357,60 @@ mod tests {
         );
         assert_eq!(trade_slug("دندان‌پزشکی"), None);
         assert_eq!(trade_slug(""), None);
+    }
+
+    /// Every kind of contact, on any deal of the business, closes the box.
+    #[tokio::test]
+    async fn contact_on_another_deal_of_the_business_still_counts() {
+        let kinds = ["outreach_sent", "message", "call", "meeting", "reply"];
+        for kind in kinds.into_iter().chain(["note", ""]) {
+            let (s, db) = site().await;
+            let opp = "crm_crm_opportunity";
+            put(&s, opp, "mine", r#"{"business":"a"}"#).await;
+            put(&s, opp, "older", r#"{"business":"a"}"#).await;
+            put(&s, opp, "theirs", r#"{"business":"b"}"#).await;
+            let log = |deal: &str| json!({"opportunity": deal, "kind": kind}).to_string();
+            let act = "crm_crm_activity";
+            put(&s, act, "1", &log("theirs")).await;
+            put(&s, act, "2", &log("gone")).await;
+            put(&s, act, "3", r#"{"opportunity":"older"}"#).await;
+            let answer = async || {
+                let mut read = db.read().await.unwrap();
+                let deal = json!({"next_step": "follow_up"});
+                closed_to_contact(read.conn(), &deal, "a", &json!({}))
+                    .await
+                    .unwrap()
+            };
+            assert_eq!(answer().await, None, "{kind}: not this business");
+            put(&s, act, "4", &log("older")).await;
+            let counts = kinds.contains(&kind);
+            assert_eq!(answer().await, counts.then_some("already_contacted"), "{kind}");
+        }
+    }
+
+    #[tokio::test]
+    async fn the_newest_text_that_is_not_retired_is_taken() {
+        let (s, db) = site().await;
+        let table = "crm_crm_growth_asset";
+        let text = async || {
+            let mut read = db.read().await.unwrap();
+            asset(read.conn(), "message", "t").await.map_err(|_| ())
+        };
+        let row = |body: &str, status: &str| {
+            format!(r#"{{"kind":"message","tag":"t","body":{body}{status}}}"#)
+        };
+        assert_eq!(text().await, Ok(None));
+        put(&s, table, "1", &row(r#""one""#, "")).await;
+        put(&s, table, "2", &row(r#""two""#, r#","status":null"#)).await;
+        put(&s, table, "3", &row(r#""three""#, r#","status":"retired""#)).await;
+        put(&s, table, "4", r#"{"kind":"landing","tag":"t","body":"page"}"#).await;
+        // Equal times: the later id.
+        assert_eq!(text().await, Ok(Some("two".to_owned())));
+        put(&s, table, "5", &row(r#""  ""#, "")).await;
+        assert_eq!(text().await, Ok(None), "a blank newest text is not skipped");
+        put(&s, table, "6", &row("7", "")).await;
+        assert_eq!(text().await, Err(()), "a body that is no text");
+        put(&s, table, "7", r#"{"kind":"message","tag":"t"}"#).await;
+        assert_eq!(text().await, Err(()), "no body");
     }
 }
