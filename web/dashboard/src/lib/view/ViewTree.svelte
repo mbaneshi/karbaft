@@ -1,6 +1,6 @@
 <script lang="ts">
 	import type { ViewNode as Node } from '$lib/api/views';
-	import type { ReadProvider } from './reads';
+	import { onceRows, type ReadProvider } from './reads';
 	import { provideScreen } from './screenState.svelte';
 	import ViewNode from './ViewNode.svelte';
 
@@ -11,8 +11,9 @@
 	 */
 	let { root, reads }: { root: Node; reads: ReadProvider } = $props();
 	provideScreen();
+	const shared = $derived(onceRows(reads));
 </script>
 
 {#each root.children ?? [] as c (c.id)}
-	<ViewNode node={c} {reads} />
+	<ViewNode node={c} reads={shared} />
 {/each}

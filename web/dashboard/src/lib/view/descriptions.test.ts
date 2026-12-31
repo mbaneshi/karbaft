@@ -173,6 +173,7 @@ const FILLED: Record<string, string[]> = {
 	'list-detail': ['entity', 'load', 'loadRow', 'loadHistory', 'reveal', 'loadValue', 'run', 'link', 'filters', 'actions'],
 	'entity-form': ['entity', 'run', 'id', 'version', 'value', 'title'],
 	'data-table': ['columns', 'load', 'reveal'],
+	'view-head': ['pending', 'record'],
 	'record-view': ['type', 'info', 'row']
 };
 

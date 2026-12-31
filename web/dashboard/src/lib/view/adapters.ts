@@ -95,6 +95,16 @@ export function entityForm(node: ViewNode, a: ReadAnswer): Props | null {
 	return defined({ entity: s.entity, run: s.run, ...row, idPrefix: node.props?.idPrefix });
 }
 
+/** The head's words; over a row, what names that row, whatever became of the read. */
+export function viewHead(node: ViewNode, a: ReadAnswer): Props {
+	const own = node.props ?? {};
+	if (!node.bind?.where?.key) return own;
+	if (a.state === 'pending') return { ...own, pending: true };
+	if (a.state !== 'records' || !a.source.row) return own;
+	const e = a.source.entity;
+	return { ...own, record: { value: a.source.row.value, title_field: e.titleColumn, schema: e.schema } };
+}
+
 export function recordView(node: ViewNode, a: ReadAnswer): Props | null {
 	if (a.state !== 'records') return null;
 	const e = a.source.entity;

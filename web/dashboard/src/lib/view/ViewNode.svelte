@@ -46,8 +46,8 @@
 		if (!r) return { state: 'none' };
 		const b = node.bind;
 		if (!b) return item ? { state: 'item', item } : { state: 'none' };
-		if (r.container) return wrap(reads.items(b), (items) => ({ state: 'items', items }));
 		if (r.takes === 'records') return wrap(reads.records(b), (source) => ({ state: 'records', source }));
+		if (r.container) return wrap(reads.items(b), (items) => ({ state: 'items', items }));
 		return wrap(reads.item(b), (it) => (it ? { state: 'item', item: it } : { state: 'pending' }));
 	});
 

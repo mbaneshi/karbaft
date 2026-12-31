@@ -117,3 +117,17 @@ export function bazdidItem(o: Overview): Item {
 		trend
 	};
 }
+
+/** A record page's head and its form name one `entities.row`: it is read once. */
+export function onceRows(reads: ReadProvider): ReadProvider {
+	const asked = new Map<string, ReturnType<ReadProvider['records']>>();
+	return {
+		...reads,
+		records: (bind) => {
+			if (bind.from !== 'entities.row') return reads.records(bind);
+			const key = JSON.stringify(bind);
+			if (!asked.has(key)) asked.set(key, reads.records(bind));
+			return asked.get(key)!;
+		}
+	};
+}

@@ -9,7 +9,7 @@ import type { ViewNode } from '$lib/api/views';
 import { BarChart, DataTable, DonutChart, LineChart, StatCard } from '$lib/components/data';
 import { EntityForm, ListDetail } from '$lib/components/patterns';
 import ReportPanel from '$lib/components/patterns/ReportPanel.svelte';
-import { dataTable, recordView, entityForm, layout, listDetail, plain, report, type Props, type ReadAnswer } from './adapters';
+import { dataTable, recordView, viewHead, entityForm, layout, listDetail, plain, report, type Props, type ReadAnswer } from './adapters';
 import StatusList from './StatusList.svelte';
 import FollowStatus from './FollowStatus.svelte';
 import ViewFootnote from './ViewFootnote.svelte';
@@ -56,7 +56,7 @@ export const VIEWS: Record<string, ViewRenderer> = {
 	'follow-status': { component: FollowStatus, takes: 'item', container: true, adapt: plain },
 	'view-footnote': { component: ViewFootnote, takes: 'none', adapt: plain },
 	// The head of a page and its buttons; a table's rows hold `view-action` too.
-	'view-head': { component: ViewHead, takes: 'none', container: true, adapt: layout },
+	'view-head': { component: ViewHead, takes: 'records', container: true, adapt: viewHead },
 	'view-action': { component: ViewAction, takes: 'none', adapt: plain },
 	'record-view': { component: ViewRecord, takes: 'records', adapt: recordView }
 };
