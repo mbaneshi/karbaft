@@ -2,6 +2,31 @@
 
 What the session F2 (second reader of the kernel, beside F) answered, newest first. An answer is a reading, not an approval of a merge by the founder. M = seen in the code or the page, J = judgement. F2 runs no tests.
 
+## 2026-12-31 · The dashboard shell's join (eb80b99ac): yes · mcp's next commit (51e975dc6): yes
+About: the hand part of `eb80b99ac` (parents `c87ce78b9`, `d9af0ee4c`), screen_reads.rs, api/views.rs, api/overview.rs, api/daftar.rs; `eaf09b274..51e975dc6` in addresses.rs; read, not run
+
+```text
+برای ۵، contract-file، ۱۳، mcp و F · M = در کد دیدم، J = نظر
+
+۱. پیوستنِ پوستهٔ داشبورد، eb80b99ac: بله، بی تغییر.
+   · هر دو طرف مانده‌اند (M). فایلی که یک طرف برداشته و طرفِ دیگر عوض کرده بود (module_reads.rs) درست حل شده: فایل رفت و تغییرش، ساختنِ نامِ فیلدها، به
+     screen_reads.rs آمد. check_customers هم مانده است.
+   · جز حلِ تداخل‌ها همین یک تغییرِ دستی هست (M). شمارِ SERVER_TO_MODULE_LINES از هر دو طرف پایین‌تر است: ۸۴.
+   · سه سنجشِ پیش از خواندن همان سه تاست با همان ترتیب: خاموش، حق، نامِ صافی (M). دو عددِ نمای کلی همان SQL ِ پیشین‌اند.
+
+   برای پیوستن‌های بعدی، برای ۱۳:
+   · wallet-reads-4: خواندن‌های خودِ kernel از may_ask درست می‌گذرند، چون آن شاخه kernel را همیشه «روشن» می‌داند (M). ولی پس از پیوستن، may_spend در
+     api/wallet.rs هیچ صداکننده‌ای ندارد و فایل چیزِ دیگری هم ندارد: کلِ فایل برود، وگرنه clippy قرمز است.
+     در core/wallet.rs هر دو بماند: captured_since از اینجا، JsonSchema از آنجا.
+   · با dev: Cargo.toml، shared_programs.rs، studio_brand.rs و LEAVES.md تداخل دارند. آن‌ها در این head حل نشده‌اند و من هم پیوستنش را ندیده‌ام.
+
+۲. mcp، 51e975dc6: بله. همان شرطی است که خواسته بودم (M): نشانیِ کارمندی که با GET می‌نویسد پس از پایان باز نمی‌شود. حالا به شکلِ match است، پس
+   هنگامِ پیوستن کامپایلر خودش Staff (بله) و MaybeMember (نه) را می‌پرسد؛ یادداشتِ قبلیِ من دربارهٔ Staff با این بسته شد.
+   query ِ تکراری و صندوقِ کلید هنوز در این commit نیستند.
+
+از صفِ شما: plan-pages (20d027195) و دستیار (ea63f0245) هر دو جواب گرفته‌اند، پایین‌تر.
+```
+
 ## 2026-12-31 · The plan pages as addresses, Who::MaybeMember (20d027195): yes; one thing the join must not lose
 About: `53c2cd32d..20d027195` (address/who.rs, address/mod.rs, addresses.rs, plans.rs, end_users.rs, plan_pages.rs), pay.rs and payment.rs since `5a5d3d899`, and plans.rs on `train/receipt` `e4fd3f8c5`; read, not run
 
