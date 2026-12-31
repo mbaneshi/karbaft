@@ -27,7 +27,7 @@ Order: of two messages sent at the same instant the one with the later id counts
 | `outreach.rs` one row by id (`fetch`) | `Find`: `rows::record` exists | goes with its last caller; `evaluate`, `rules` and `finding_refusal` take a connection |
 | `outreach.rs` a usable text (`usable_asset`) | `Find` | easy; its caller `rules` takes a connection |
 | `prospect.rs` the newest look (`latest_finding`) | `Find`; equal times then go by the later id | its callers `finding_refusal` and `offer.rs` take a connection |
-| `lib.rs` the settings (`stored_settings`) | `Find` | called with a connection all over the module, in `direct.rs` for other modules too |
+| `lib.rs` the settings (`stored_settings`) | stays until step 7 | looked at on `claude/crm-reads-4`: see the end of this page |
 | `outreach.rs` decided messages (`count_decided`) | not `src/sql` | a join and optional conditions, inside the write that approves: it must see what that write sees. By several `Find` and a sum in Rust: to be measured |
 | `outreach.rs` queued drafts and what became of them (`settled`) | waits | joins the kernel's `outbox`: a kernel read of what became of a message |
 | `notice.rs` who got a notice (the page) | waits | the same `outbox` |
@@ -47,7 +47,7 @@ Order: of two messages sent at the same instant the one with the later id counts
 | `crm_outreach_seal`, `_draft_guard`, `_followup_opportunity`, `_direct` | `guard.rs` 3, `outreach.rs` 1 | read in hooks and inside the write: a side table's rows, once hooks can have them |
 | `crm_notice`, `crm_notice_to`, `crm_notice_price` | `notice.rs` 5 | the first holds a person's words; the second is declared, but one of its two reads joins the first; the third has a number as key |
 
-**The order I would take:** `rules` and `evaluate` on a `Tx` or `Read` (then `usable_asset`, `latest_finding` and most of `fetch` fall together); `stored_settings`; `history.rs` into `src/sql`; then the public calls of `direct.rs` with their callers.
+**The order I would take:** `rules` and `evaluate` on a `Tx` or `Read` (then `usable_asset`, `latest_finding` and most of `fetch` fall together); `history.rs` into `src/sql`; then the public calls of `direct.rs` with their callers.
 
 ## Gone since, on `claude/crm-reads-3` (from `claude/crm-booking-7` `8fa3e9fe6`)
 
@@ -80,3 +80,18 @@ No read stands out: a check asks at most seven of these, so about 0.2 ms of 84. 
 One program's own runs differ by two to seven ms.
 
 The server's tests that name crm, on `a1a7cd7ab`: all passed but `boundary_ratchet`, for fallen numbers alone (`outreach.rs` 6 -> 5, `prospect.rs` 1 -> 0).
+
+## The settings stay on the connection, whole
+
+`stored_settings` is asked in 14 places, `load_settings` included. Twelve are crm's own and hold a `Read` or a `Tx`: they could ask by `Find`.
+
+| Where | Places |
+|---|---|
+| `notice.rs`: clients, preview, send, feed | 4 |
+| `outreach.rs`: log_sent, create_draft, check, approve, settings_set (2) | 6 |
+| `pulse.rs`, `referral.rs` | 2 |
+| `direct.rs`: `check_sms` (and through it `send_sms`), `send_bale` | 2, on the connection |
+
+The last two run inside the write of channels, leads and booking, which can't ask crm's records before step 7. (`send_answer` and `contact_stopped` read no settings.)
+
+**So nothing was moved.** The twelve would need a second reading of the settings beside the one on the connection, and which daily cap, quiet hours and opt-out line hold must have one source. Nor would a query fall: the SQL stays for those two; only twelve `.conn()` would go, for 0.03 ms more at each. At step 7, when other modules can ask crm by name, all 14 move together.
