@@ -475,7 +475,6 @@ async fn a_bale_message_without_an_answer_is_shown_as_not_known_and_goes_out_onc
     for how in [
         "answers late",
         "cuts off",
-        "is behind a gateway that answers 502",
         "is behind a gateway that answers 504",
     ] {
         let (list, took) = sent_through_a_bale_that(how).await;
@@ -492,13 +491,16 @@ async fn a_bale_message_without_an_answer_is_shown_as_not_known_and_goes_out_onc
     }
 }
 
-/// Nobody answered the door: certainly not sent, so it stays queued.
+/// Nobody answered the door, or a gateway says the server behind it is down:
+/// it stays queued and goes out after the outage.
 #[tokio::test]
 async fn a_bale_message_that_never_left_waits_for_another_try() {
-    let (list, _) = sent_through_a_bale_that("is not there").await;
-    assert_eq!(
-        (&list["total"], &list["waiting"]),
-        (&json!(0), &json!(1)),
-        "{list}"
-    );
+    for how in ["is not there", "is behind a gateway that answers 502"] {
+        let (list, _) = sent_through_a_bale_that(how).await;
+        assert_eq!(
+            (&list["total"], &list["waiting"]),
+            (&json!(0), &json!(1)),
+            "{how}: {list}"
+        );
+    }
 }

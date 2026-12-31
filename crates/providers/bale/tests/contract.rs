@@ -157,18 +157,16 @@ async fn status_mapping() {
     assert!(matches!(e, CapabilityError::Quota), "{e:?}");
     assert_no_token(&e);
 
-    for down in ["500", "503"] {
+    for down in ["500", "502", "503"] {
         let e = bale.send(down, "hi").await.unwrap_err();
         assert!(matches!(e, CapabilityError::Unavailable(_)), "{e:?}");
         assert_no_token(&e);
     }
 
-    // A gateway lost the answer of the server behind it: it may have arrived.
-    for gateway in ["502", "504"] {
-        let e = bale.send(gateway, "hi").await.unwrap_err();
-        assert!(matches!(e, CapabilityError::Unknown(_)), "{e:?}");
-        assert_no_token(&e);
-    }
+    // A gateway waited in vain for the server behind it: it may have arrived.
+    let e = bale.send("504", "hi").await.unwrap_err();
+    assert!(matches!(e, CapabilityError::Unknown(_)), "{e:?}");
+    assert_no_token(&e);
 
     let e = bale.send("404404", "hi").await.unwrap_err();
     assert!(matches!(e, CapabilityError::InvalidRecipient), "{e:?}");
