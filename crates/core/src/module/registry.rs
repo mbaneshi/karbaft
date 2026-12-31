@@ -389,8 +389,8 @@ impl ModuleRegistry {
             module.register(&mut builder);
             check_pages(&builder, &mut claimed)?;
             for a in &builder.addresses {
-                let path = a.path;
-                ensure!(routes.insert(path), "{path} is declared twice");
+                let (path, key) = (a.path, (a.method, a.path));
+                ensure!(routes.insert(key), "{path} is declared twice");
                 ensure!(a.who.names_a_right(), "{path} names no right");
                 let page = a
                     .page
