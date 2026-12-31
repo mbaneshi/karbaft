@@ -105,6 +105,7 @@ export const CRM = {
 	noticeHeldConfirm: 'Eliminar este registo? Não se pode desfazer. Se se lembra de que esta pessoa pediu para não ser contactada, marque-o primeiro na empresa dela.',
 	noticeHeldWrite: 'Escrever de novo',
 	noticeHeldWriting: '«Não contactar» está ligado, porque não se sabe se o pediu. Desligue-o só se tiver a certeza de que não.',
+	noticeHeldNumber: 'Se se lembra do número, escreva-o também; sem ele, as mensagens para esse número voltam a poder sair.',
 	noticeMenu: 'Mensagem aos clientes',
 	followUpsTitle: 'Acompanhamentos de hoje',
 	followUpsNone: 'Não restam acompanhamentos para hoje.',

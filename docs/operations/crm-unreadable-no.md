@@ -11,7 +11,7 @@ An object that lacks things is read: what is missing says nothing.
 |---|---|
 | Nothing goes out | Notices wait, and the job says so without failing. A single message, an answer, a draft, an approval, an offer, a first contact, a follow-up: refused with `unreadable_no`, each screen with the words for it. An offer's address is closed meanwhile, as for a business that said no |
 | The owner knows | The inbox says it once, for as long as there is such a record, whether a notice waits or not. The notice page: how many wait and since when, and the record by its kind, day and id. No name is guessed |
-| The way out | **Write it anew:** the record's own form, "do not contact" **on**; the person turns it off. Its deals and contacts stay. The broken text is gone after it, and stands only in a backup. **Delete it:** when nothing is linked to it; the question asks first whether this person had said no |
+| The way out | **Write it anew:** the record's own form, "do not contact" **on**; the person turns it off. Its deals and contacts stay. The broken text is gone after it, and stands only in a backup. The record had closed its **number** too; the form says that without the number, messages to it are open again. **Delete it:** when nothing is linked to it; the question asks first whether this person had said no |
 | An odd "no" is a "no" | Only a missing one, `null`, `false` and `0` let a message through. Anything else closes that one business. Consent to offers is the other way round: only `true` |
 
 ## In the kernel

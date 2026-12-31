@@ -241,7 +241,10 @@
 						onsaved={() => void repaired()}
 						oncancel={() => (writing = null)}
 					>
-						{#snippet above()}<p role="status">{CRM.noticeHeldWriting}</p>{/snippet}
+						{#snippet above()}
+							<p role="status">{CRM.noticeHeldWriting}</p>
+							<p>{CRM.noticeHeldNumber}</p>
+						{/snippet}
 					</RecordPanel>
 				</div>
 			{/key}

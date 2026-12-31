@@ -124,6 +124,7 @@ describe('a record nobody can read', () => {
 		await fireEvent.click(await screen.findByRole('button', { name: CRM.noticeHeldWrite }));
 		const form = await screen.findByTestId('notice-anew');
 		expect(form).toHaveTextContent(CRM.noticeHeldWriting);
+		expect(form).toHaveTextContent(CRM.noticeHeldNumber);
 		expect(within(form).getByLabelText(/تماس نگیرید/)).toBeChecked();
 		await fireEvent.input(within(form).getByRole('textbox', { name: /نام/ }), { target: { value: 'کلینیک ب' } });
 		await fireEvent.submit(form.querySelector('form')!);
