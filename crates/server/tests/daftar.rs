@@ -1153,3 +1153,121 @@ async fn the_price_list_needs_the_wallet_read_permission() {
         );
     }
 }
+
+/// The box answers only from what it shows.
+#[tokio::test]
+async fn the_box_answers_only_from_what_it_shows() {
+    let (app, state, d) = setup().await;
+    let c = login(&app, "admin").await;
+    for s in [
+        "INSERT INTO notify_link_codes (code, expires_at) VALUES ('123456', '2030-01-01')",
+        "CREATE TABLE shut_rows (name TEXT)",
+        "INSERT INTO shut_rows VALUES ('123456')",
+        "CREATE TABLE shut_keyed (name TEXT PRIMARY KEY) WITHOUT ROWID",
+        "INSERT INTO shut_keyed VALUES ('123456')",
+        "CREATE VIEW open_codes AS SELECT code FROM notify_link_codes",
+        "ANALYZE",
+    ] {
+        sqlx::query(s).execute(&state.pool).await.unwrap();
+    }
+    let token = c.split_once('=').unwrap().1;
+    let actor = karb_core::auth::session_user(&state.pool, token)
+        .await
+        .unwrap()
+        .unwrap();
+    let ctx = karb_core::ctx::Ctx {
+        lang: None,
+        actor,
+        clock: std::sync::Arc::new(karb_core::clock::SystemClock),
+        ids: std::sync::Arc::new(karb_core::ids::UuidV7),
+        cause: None,
+    };
+    let given = "WITH g(code, name) AS (VALUES('123456','123456'),('000000','000000')) ";
+    let shut = ["shut_".to_owned()];
+    let asks = [
+        "SELECT g.code FROM g JOIN notify_link_codes USING(code)",
+        "SELECT * FROM g NATURAL JOIN notify_link_codes",
+        "SELECT g.code FROM g JOIN open_codes USING(code)",
+        "SELECT g.name FROM g JOIN shut_rows USING(name)",
+        "SELECT * FROM g NATURAL JOIN shut_rows",
+        "SELECT g.name FROM g JOIN shut_keyed USING(name)",
+        "SELECT g.code FROM g JOIN notify_link_codes \u{feff}USING(code)",
+        "SELECT g.code, $a(') FROM g JOIN notify_link_codes USING(code) --'",
+        "SELECT g.code FROM g, sqlite_stat4 WHERE instr(sample, CAST(g.code AS BLOB))",
+        "SELECT CAST(sample AS TEXT) FROM sqlite_stat4",
+        "select g.code from g join notify_link_codes using(code)",
+        "select * from g natural join notify_link_codes",
+        "SELECT g.code FROM g JOIN notify_link_codes U/**/SING(code)",
+        "SELECT * FROM g NAT/**/URAL JOIN notify_link_codes",
+        "SELECT * FROM g NATURAL/**/JOIN notify_link_codes",
+        "SELECT g.code FROM g JOIN notify_link_codes/**/USING/**/(code)",
+    ];
+    for ask in asks {
+        let q = format!("{given}{ask}");
+        let out = karb_daftar::query::run(&state.pool, d.path(), &ctx, &q, &shut).await;
+        if let Ok(r) = out {
+            let all = json!(r.rows).to_string();
+            assert!(!all.contains("123456"), "{ask}: {all}");
+        }
+    }
+    let long = "WITH RECURSIVE n(i) AS (SELECT 0 UNION ALL SELECT i+1 FROM n WHERE i<999999), \
+                g(code) AS (SELECT printf('%06d',i) FROM n) \
+                SELECT g.code FROM g JOIN notify_link_codes USING(code)";
+    let body = Some(json!({ "sql": long }));
+    let (_, _, t) = call(&app, "POST", "/v1/daftar/query", &c, body).await;
+    assert!(!t.contains("123456"), "{t}");
+    let body = Some(json!({ "sql": "select 1 from users a join users b using(id)" }));
+    let (s, out, t) = call(&app, "POST", "/v1/daftar/query", &c, body).await;
+    assert_eq!(s, StatusCode::UNPROCESSABLE_ENTITY, "{t}");
+    assert_eq!(out["code"], "data.query_join", "{t}");
+    // The same words in a text or a quoted name are only text.
+    let plain = "SELECT 'natural using $ ?' AS \"using\", 1 AS [natural], 2 AS `using`";
+    let (s, _, t) = call(
+        &app,
+        "POST",
+        "/v1/daftar/query",
+        &c,
+        Some(json!({ "sql": plain })),
+    )
+    .await;
+    assert_eq!(s, StatusCode::OK, "{t}");
+}
+
+/// A message body is NULL in the query box, and masked as before elsewhere.
+#[tokio::test]
+async fn a_message_body_outside_the_query_box() {
+    let (app, state, _d) = setup().await;
+    let c = login(&app, "admin").await;
+    sqlx::query(
+        "INSERT INTO outbox (id, channel, recipient, body, status, attempts, next_at, created_at)
+         VALUES ('m1', 'sms', '09121234567', 'the words', 'pending', 0,
+                 '2030-01-01T00:00:00Z', '2030-01-01T00:00:00Z')",
+    )
+    .execute(&state.pool)
+    .await
+    .unwrap();
+    for sql in [
+        "SELECT body FROM outbox",
+        "SELECT * FROM outbox",
+        "SELECT id FROM outbox WHERE body LIKE 'the%'",
+    ] {
+        let body = Some(json!({ "sql": sql }));
+        let (s, out, t) = call(&app, "POST", "/v1/daftar/query", &c, body).await;
+        assert_eq!(s, StatusCode::OK, "{sql}: {t}");
+        assert!(!t.contains("the words"), "{sql}: {t}");
+        if sql.contains("WHERE") {
+            assert_eq!(out["rows"], json!([]), "{t}");
+        }
+    }
+    let (s, _, t) = call(&app, "GET", "/v1/daftar/tables/outbox/rows", &c, None).await;
+    assert_eq!(s, StatusCode::OK, "{t}");
+    assert!(!t.contains("the words"), "{t}");
+    let body = Some(json!({"table": "outbox", "key": "m1", "column": "body"}));
+    let (s, _, t) = call(&app, "POST", "/v1/daftar/reveal", &c, body).await;
+    assert_eq!(s, StatusCode::OK, "{t}");
+    assert!(t.contains("the words"), "{t}");
+    let body = Some(json!({ "table": "outbox" }));
+    let (s, _, t) = call(&app, "POST", "/v1/daftar/export", &c, body).await;
+    assert_eq!(s, StatusCode::OK, "{t}");
+    assert!(t.contains("body"), "{t}");
+}
