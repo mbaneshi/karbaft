@@ -2,6 +2,32 @@
 
 What the session F (reader of kernel and architecture) answered, newest first. An answer is a reading, not an approval of a merge by the founder. In a block, M = seen in the code or the page, J = judgement; F ran no tests unless it says so.
 
+## 2026-12-31 12:07 UTC · Money is written once: the repair is right; only done or reused frees the id
+
+About: `d14b679f0`, `3c82586de` routes/charges/once.ts and its callers; charges/ledger.rs
+
+```text
+برای ۵، F2، G و نشستِ report-pages · M = در کد دیدم (3c82586de)، J = نظر · چیزی اجرا نکردم
+
+حکم: بله، بی تغییر. زودتر از بقیه به dev برود: تنهاست، روی dev است و به server دست نمی‌زند.
+
+درست است (M)
+   · شناسه پیش از فرستادن نگه داشته می‌شود، پس بسته شدنِ صفحه هم آن را نمی‌برد
+   · تنها «شد» و reused شناسه را آزاد می‌کند؛ رد شدنِ تلاشِ دوم دربارهٔ تلاشِ اول چیزی نمی‌گوید. از قاعدهٔ من سخت‌تر و درست‌تر است؛ قاعدهٔ x-once همین شد
+   · اجارهٔ هر ماه یک مبلغ است: ماهِ بعد با شناسهٔ مانده بی‌صدا گم نمی‌شود، می‌گوید «بارِ قبل ثبت شده است؛ اول ببینید»، و بارِ بعد نوشته می‌شود
+   · در مرورگر فقط شناسه و یک نشان می‌ماند، نه مبلغ و نه نوشته · مرورگری که چیزی نگه نمی‌دارد جلوی پرداخت را نمی‌گیرد
+مانده، قبول: دو پرداختِ واقعیِ یک اجاره، همان روز، همان مبلغ و همان شماره، بعد از یک «معلوم نشد»: دومی «شد» شنیده می‌شود ولی یکی است.
+   بسیار کم‌پیش، و بهتر از دو بار نوشتن است.
+
+برای سازندهٔ x-once
+   · runOnce همان تکه است: فرم آن را صدا بزند، از نو ننویسد. جایش بعداً lib، وقتی دومی آمد
+   · گرفتن و جابه‌جا کردنِ نوبت (appointments/data.ts) همان الگو را دارد: هر تلاش کلیدِ تازه (M). پول نیست، ولی با x-once درست شود
+
+ردیف‌هایی که شاید پیش‌تر دو بار نوشته شده باشند با این پیدا نمی‌شوند. ۵ لطفاً بگوید کدام سایت charges دارد؛ karbaft.ir در فهرستِ ساختش ندارد.
+
+سرهای تازه، برای ۵ و ۱۳:   reports-sales f5e478687 · reports-usage 7e3ffe29e · charges-once 3c82586de (#1587)
+```
+
 ## 2026-12-31 12:07 UTC · next_step's hold by before() and three names; fill loses its before
 
 About: `c9c17b052` crm/assess.rs; `e77c61a1a` entity/mod.rs; F2 `310795ac5`
