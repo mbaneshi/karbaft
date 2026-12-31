@@ -2,21 +2,21 @@
 
 Kept by session 13 on `claude/upbeat-rubin-1wsjvo`. Session 1, CI throughput and the makers read it here. Session 1 alone merges, and alone takes `dev` into a waiting head. A red sends a piece back to its maker, and only what stands on it waits with it.
 
-Written 31 December 2026, 08:01 Tehran. `dev` is `f47975323`, tree `6ee35c93`. A, C and B are in; they are v0.18.55. The founder has agreed to batches, one whole run for each.
+Written 31 December 2026, 08:22 Tehran. `dev` is `f47975323`, tree `6ee35c93`. A, C and B are in; they are v0.18.55. The founder has agreed to batches, one whole run for each.
 
 ## On the machines: batch 1
 
-#1560, `train/1`, head `8021d2b61`, tree `4249519c`: the other methods (`6ca9b6ebb`), the row Tasks (`6fb669d93`), D (`69621b8cd`). Booking switched off was in it for ten minutes and is out again: whoever holds an appointment must see their ticket; a narrower one comes. Missing: whole run, the image build (session 1, after v0.18.55 is tagged), G on the last commit of the row Tasks, the result of the small check.
+#1560, `train/1`, head `756475cee`, tree `b4373bc0`: the other methods (`6ca9b6ebb`), the row Tasks (`6fb669d93`), D (`69621b8cd`). Booking switched off was in it for ten minutes and is out again: whoever holds an appointment must see their ticket; a narrower one comes. Missing: whole run on this one commit, the image build (session 1), G on the last commit of the row Tasks. An earlier head was red because `SYSTEM_MAP.md` was not generated anew.
 
 ## Next: batch 2, joined on batch 1, not on `train/` yet
 
-Head `b328748df`, tree `32904302`. In it, in this order: E (`e3806ee79`), the line budget that only prints (`c2d3785b1`), the ten reads (`f66b7bda8`), crm and booking (`17a03809f`), Bale (`66391b438`), a page's form (`14222e693`), limits with the shop's forms (`175ca0c2d`), the sales numbers (`147a9f0f8`), the words library (`c2253e8b4`), the byte tests of the two doors for keys (`1be4f78b6`).
+Head `206476e48`, tree `41712c95`. In it, in this order: E (`e3806ee79`), the line budget that only prints (`c2d3785b1`), the ten reads (`f66b7bda8`), crm and booking (`17a03809f`), Bale (`66391b438`), a page's form (`14222e693`), limits with the shop's forms (`175ca0c2d`), the sales numbers (`147a9f0f8`), the words library (`c2253e8b4`), the byte tests of the two doors for keys (`1be4f78b6`), booking switched off in its narrower form (`a8ce7b827`).
 
-Missing: its small check; worker 3 on E, G on the alerts; a reader for the words library; a second session, old against new, for the shop's three forms and one for the sales numbers.
+Missing: its small check; worker 3 by use on E; worker 2 on the shop's three forms, old against new; m1 on the sales numbers. G has said yes to the alerts, the words library, crm and booking, booking switched off.
 
 Left out: settings and the site's facts (`62a7f5368`): F has not read what is new in it.
 
-Batch 3, what can be seen: widths and visits, ask before sending. Booking switched off comes as one new commit. Always alone: the signed-in customer (with step 1 of the three steps of WHO), money, a stored shape, the grey look (`5bea9a388`; the founder has accepted it, G reads).
+After it: the grey look (`5bea9a388`), alone, with one small repair; then widths and visits without the step `xl`; ask before sending; the read for pages of one record type (`6e3c732c6`); settings and the site's facts when F has read it. Always alone: the signed-in customer (with step 1 of the three steps of WHO), money, a stored shape.
 
 ## The pieces
 
@@ -57,6 +57,7 @@ The small check of D and E ran on E's head before the memory repair came in: all
 
 ## For the makers
 
+- A piece that adds or moves a command, a named read or a view brings the recorded lists with it: `KARB_UPDATE_MAP=1 cargo test -p karb-modules --test system_map`, `NAMED_READS` in `debt_guard.rs`, the list in `crates/server/tests/views.rs`.
 - Bring a commit with `dev`'s tip inside, exit codes and counts, and the reader's yes in the answers' page.
 - Write your piece's lines for the release note in your hand-over; 13 puts them into the version's one file until #1548 is in `dev`. After that each piece has a file of its own.
 - A piece touches no `scripts/check-*`, `scripts/ci*` or `.github/` (CODEOWNERS too): such a head cannot be merged by the gate (`scripts/ci-gate.sh`).
