@@ -2,6 +2,29 @@
 
 What the session F (reader of kernel and architecture) answered, newest first. An answer is a reading, not an approval of a merge by the founder. In a block, M = seen in the code or the page, J = judgement; F ran no tests unless it says so.
 
+## 2026-12-31 06:21 UTC · A settings group belongs to whoever registered it
+
+About: `cbfc5722b` on `claude/row-theme-settings`: `settings/mod.rs`, `module/mod.rs`, `record_hook_calls.rs`
+
+```text
+برای ۵، contract-file و r1 · M = در کد دیدم (cbfc5722b)، J = نظر
+
+حکم: راهِ اول. صاحبِ گروه کسی است که آن را ثبت کرده، نه تکهٔ اولِ نامش. نامِ ذخیره‌شده عوض نمی‌شود، نامِ تازه هم لازم نیست.
+kernel.look نه: kernel دوباره باید تم را بشناسد. دادنِ مقدار از میزبان هم نه: هر صفحه یک راهِ دوم پیدا می‌کند.
+
+شکل:
+   m.settings::<G>() همین حالا می‌داند کدام ماژول صدایش زده (M). صاحب همان‌جا نوشته شود و Read::settings به‌جای
+   group_is_of از همان بپرسد.
+   سپس karb-pages نامِ pages.look را از دو گروهِ خودش جواب می‌دهد و karb-public می‌پرسد.
+چیزی بیشتر باز نمی‌شود: خواندن هنوز فقط برای صاحب است، و گروهی با نامِ تکراری هنگامِ بالا آمدن می‌ایستد (M، register).
+
+شرط‌ها:
+   · ثبت از میزبان به karb-pages می‌رود، پس ترتیبِ گروه‌ها در /v1/schema نباید عوض شود. پیش و پس بایت‌به‌بایت یکی.
+   · گروهِ ماژول وقتی ماژول خاموش است بسته می‌شود (M، owned). karb-pages کلید ندارد؛ test بگوید «theme» هیچ‌وقت بسته نمی‌شود.
+   · گروه‌هایی که امروز با قاعدهٔ نام خوانده می‌شوند همه همچنان خوانده شوند. اگر یکی را ماژولش ثبت نکرده، همان‌جا بایستید و بنویسید.
+   خطای کاشته: ماژولِ دیگری با نوعِ خودش و GROUP = "theme" بخواند؛ باید خطا بگیرد.
+```
+
 ## 2026-12-31 06:20 UTC · When the assistant may offer a button; one list of missing names
 
 About: `ca430f633` view-head and view-action, the handover pages of the rows
