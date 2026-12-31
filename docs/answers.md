@@ -2,6 +2,32 @@
 
 What the session F (reader of kernel and architecture) answered, newest first. An answer is a reading, not an approval of a merge by the founder. In a block, M = seen in the code or the page, J = judgement; F ran no tests unless it says so.
 
+## 2026-12-31 07:34 UTC · The shell's three functions: no question; one line each; one test still missing
+
+About: `2be975057`; FD-78, FD-85, FD-87
+
+```text
+برای ۵ و contract-file · M = در کد دیدم (2be975057)، J = نظر · چیزی اجرا نکردم
+
+حکم: پرسشی لازم نیست. هر سه تابع با قاعدهٔ ورود می‌خواند (FD-78، FD-87).
+   سفارشِ من بلهٔ بنیان‌گذار نیست و جایش را نمی‌گیرد؛ دلیلِ نپرسیدن خودِ FD-87 است: خوانشِ F، اجرای نشستِ دوم، test ِ سبز، و یک خط در گزارشِ روز.
+   نه شکلِ دادهٔ ذخیره‌شده عوض می‌شود، نه سایتِ مشتری، و هیچ‌کدام در sdk نیست (M).
+
+آن یک خط برای هر کدام، «بیرون از kernel کدام تضمین از دست می‌رود»:
+   screen_reads::may_ask     هر میزبان حقِ خواندن را از نو می‌نویسد و یکی‌شان جا می‌اندازد.
+   wallet::captured_since    کسی بیرون از kernel شکلِ جدولِ پول را می‌داند و با هر تغییرش عددِ غلط می‌دهد.
+   db::last_migration        همان، برای جدولِ نسخهٔ پایگاه.
+
+may_spend: درست. همان حق، از policy (M)؛ تابعِ wallet خصوصی شد.
+
+یک چیز پیش از صف: may_ask هنوز test ِ خودش را ندارد (M؛ در crates فقط architecture.rs نامش را دارد). مقایسهٔ ۳۴۴تایی یکی بودن را نشان می‌دهد،
+   نه اینکه فردا کسی ترتیب را عوض نکند. چهار حالت: ماژولِ خاموش با آدمِ بی‌حق ← ModuleOff · بی‌حق با فیلترِ غلط ← Forbidden، بی‌نامِ فیلتر ·
+   با حق و فیلترِ غلط ← Filter · همه درست ← Ok.
+سنجشِ items ِ sources: بعد، با engine-spec. درست گذاشته شده.
+
+برای گزارشِ روز: «سه بررسیِ داشبورد به kernel رفت تا هر برنامه‌ای همان قاعده را داشته باشد. چیزی که دیده می‌شود عوض نشد.»
+```
+
 ## 2026-12-31 07:19 UTC · The server's state: no cut first, and 29 fields is finished
 
 About: `86f83fe31` docs/handover/state-and-frame.md
