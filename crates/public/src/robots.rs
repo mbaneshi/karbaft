@@ -18,6 +18,7 @@ impl Address for Robots {
         let sitemap = url(&address_of(&site)?, "sitemap.xml");
         Ok(Answer::Text {
             content_type: "text/plain",
+            keep: None,
             body: format!(
                 "User-agent: *\nAllow: /\nDisallow: /admin\nDisallow: /v1/\nDisallow: /f/\n\nSitemap: {sitemap}\n"
             ),

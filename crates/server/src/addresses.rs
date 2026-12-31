@@ -3,6 +3,7 @@
 
 use crate::api::auth::CurrentUser;
 use crate::app::AppState;
+use crate::app_mounts::none_match;
 use crate::problem::Problem;
 use crate::public::{base_ctx, not_found, server_error};
 use axum::{
@@ -126,6 +127,19 @@ fn inert(at: &Declared, content_type: &str, body: impl IntoResponse) -> Response
     kept_by_nobody(at, (headers, body).into_response())
 }
 
+/// A text of the closed list, as `module`'s address sends it.
+fn text(state: &AppState, module: &str, at: &Declared, kind: &str, body: String) -> Response {
+    match text_type(kind) {
+        // The host's own part, never a module: its texts to everyone go out as
+        // they always did.
+        Some(sent_as) if at.who == Who::Anyone && state.modules.is_built_in(module) => {
+            ([(header::CONTENT_TYPE, sent_as)], body).into_response()
+        }
+        Some(sent_as) => inert(at, sent_as, body),
+        None => server_error(state, at.path, &"is not a type of text the kernel sends"),
+    }
+}
+
 async fn serve(state: AppState, module: &str, at: &Declared, parts: &mut Parts) -> Response {
     let (actor, params) = match caller(&state, module, at.who, parts).await {
         Ok(caller) => caller,
@@ -190,15 +204,34 @@ async fn serve(state: AppState, module: &str, at: &Declared, parts: &mut Parts) 
             };
             res
         }
-        Ok(Answer::Text { content_type, body }) => match text_type(content_type) {
-            // The host's own part, never a module: its texts to everyone go
-            // out as they always did.
-            Some(sent_as) if at.who == Who::Anyone && state.modules.is_built_in(module) => {
-                ([(header::CONTENT_TYPE, sent_as)], body).into_response()
+        Ok(Answer::Text { keep: Some(_), .. }) if matches!(at.who, Who::Person(_)) => {
+            server_error(&state, what, &"a person's text is kept by nobody")
+        }
+        Ok(Answer::Text {
+            content_type,
+            body,
+            keep: Some(seconds),
+        }) if text_type(content_type).is_some() => {
+            let tag = crate::public::static_etag(body.as_bytes());
+            let held = parts.headers.get(header::IF_NONE_MATCH);
+            let held = held.and_then(|v| v.to_str().ok());
+            let mut res = match held.is_some_and(|v| none_match(v, &tag)) {
+                true => StatusCode::NOT_MODIFIED.into_response(),
+                false => text(&state, module, at, content_type, body),
+            };
+            let kept = [
+                (header::CACHE_CONTROL, format!("public, max-age={seconds}")),
+                (header::ETAG, tag),
+            ];
+            for (name, value) in kept {
+                let value = HeaderValue::from_str(&value).expect("digits and hex");
+                res.headers_mut().insert(name, value);
             }
-            Some(sent_as) => inert(at, sent_as, body),
-            None => server_error(&state, what, &"is not a type of text the kernel sends"),
-        },
+            res
+        }
+        Ok(Answer::Text {
+            content_type, body, ..
+        }) => text(&state, module, at, content_type, body),
         Err(Refuse::Full(wait)) => {
             let seconds = wait.as_secs() + u64::from(wait.subsec_nanos() > 0);
             let after = [(header::RETRY_AFTER, seconds.max(1).to_string())];

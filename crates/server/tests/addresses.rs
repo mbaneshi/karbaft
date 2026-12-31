@@ -749,11 +749,12 @@ impl Address for Hands {
         let text = |content_type| Answer::Text {
             content_type,
             body: "سلام".into(),
+            keep: (req.param("as") == "kept").then_some(300),
         };
         Ok(match req.param("as") {
             "csv" => file("گزارش.csv", "text/csv"),
             "page" => file("../a\"\r\nx: y.html", "Text/HTML; charset=utf-8"),
-            "plain" => text("text/plain"),
+            "plain" | "kept" => text("text/plain"),
             "map" => text("application/xml"),
             "feed" => text("application/rss+xml"),
             _ => text("text/html"),
@@ -835,6 +836,37 @@ async fn a_file_is_a_download_and_a_text_is_of_a_known_type() {
         }
     }
     let (status, _, body) = call(&t, Method::GET, "/hands/other", "").await;
+    assert_eq!(status, StatusCode::INTERNAL_SERVER_ERROR);
+    assert!(!body.contains("سلام"), "{body}");
+
+    // A text a reader may keep: the kernel makes its tag and says "unchanged".
+    let asked = async |uri: &str, held: Option<&str>| {
+        let mut req = Request::get(uri).header(header::COOKIE, admin.as_str());
+        if let Some(held) = held {
+            req = req.header(header::IF_NONE_MATCH, held);
+        }
+        let res = t.app.clone().oneshot(req.body(Body::empty()).unwrap());
+        let res = res.await.unwrap();
+        let (status, headers) = (res.status(), res.headers().clone());
+        let body = res.into_body().collect().await.unwrap().to_bytes();
+        (status, headers, String::from_utf8_lossy(&body).into_owned())
+    };
+    let (status, headers, body) = asked("/open-hands/kept", None).await;
+    assert_eq!((status, body.as_str()), (StatusCode::OK, "سلام"));
+    assert_eq!(headers[header::CACHE_CONTROL], "public, max-age=300");
+    let tag = headers[header::ETAG].to_str().unwrap().to_owned();
+    for (held, want) in [
+        (tag.clone(), StatusCode::NOT_MODIFIED),
+        (format!("\"x\", W/{tag}"), StatusCode::NOT_MODIFIED),
+        ("\"x\"".to_owned(), StatusCode::OK),
+    ] {
+        let (status, headers, body) = asked("/open-hands/kept", Some(&held)).await;
+        assert_eq!(status, want, "{held}");
+        assert_eq!(body.is_empty(), want == StatusCode::NOT_MODIFIED, "{held}");
+        assert_eq!(headers[header::ETAG], tag.as_str(), "{held}");
+    }
+    // Never a person's.
+    let (status, _, body) = asked("/v1/hands/kept", None).await;
     assert_eq!(status, StatusCode::INTERNAL_SERVER_ERROR);
     assert!(!body.contains("سلام"), "{body}");
 }

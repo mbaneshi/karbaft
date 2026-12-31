@@ -27,9 +27,13 @@ pub enum Answer {
         bytes: Vec<u8>,
     },
     /// Text in UTF-8 of a type [`text_type`] knows; another is a fault.
+    /// With `keep` a reader may keep it for so many seconds and then ask
+    /// whether it changed: the kernel makes the tag and answers. Not for a
+    /// person's text.
     Text {
         content_type: &'static str,
         body: String,
+        keep: Option<u32>,
     },
 }
 
