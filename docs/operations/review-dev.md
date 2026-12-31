@@ -184,6 +184,8 @@ status, headers (not `Date`, `Set-Cookie`) and body compared. No timing. Builds 
 
 **Holds.** Invented data, debug builds, four real programs (v0.18.35, v0.18.54, dev, new). Builds and scripts exit 0.
 The whole workspace was not run.
+**Different programs, checked after (in D):** sha256 begins tdev 35d286ac665e8a7e, tnew 04b29d1f2ff0c5bb, v35 47d53b89afcc9eef, v54 ce7759373b321f61; and dev and new behaved differently (last
+but one point).
 
 - Tables and triggers as text, against dev's: 0 different on a new site and on sites made by v0.18.35 and v0.18.54
   (129 shape triggers), also at a second start, and with 80 records each; records unchanged, a stamp goes with its
@@ -201,7 +203,12 @@ The whole workspace was not run.
   changed, a lock with nothing to make, only the table looked for, a type skipped, the call removed.
   **No test sees** the write lock taken late (`pool.begin()` for `begin_write_in`).
 
-## The assistant's move (74ca87ed0 against 69621b8cd, E): what stands, no verdict
+## The assistant's move (74ca87ed0 against 69621b8cd, E): void, to be run again
+
+**Run it again.** Both worktrees built into one target folder, one after the other, and no hash was kept: I cannot tell
+that the two programs were different. So "no difference" below proves nothing, for the chat, MCP's list and the alerts
+alike. Run with a target folder for each side and both hashes in the record. The chat and the money, token and proposal
+limits are steward worker 1's; I ran no limit.
 
 Handed to steward worker 1 by session 5. Invented data, the tests' fake model, whole app in one test binary with `mcp`
 built in, chat engine switched off and on. The base is train D's head, so the difference is the move alone; **not run
