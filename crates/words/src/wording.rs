@@ -41,6 +41,11 @@ pub fn t(lang: Lang, key: &str, modules: fn(&str, &str) -> Option<&'static str>)
             "رمز الدخول إلى لوحة تحكم {site}: {code}\nلا تعطِ هذا الرمز لأحد.",
             "Your dashboard sign-in code for {site}: {code}\nDo not give this code to anyone.",
         ),
+        "phone_changed" => (
+            "شمارهٔ ورود به پیشخوان {site} عوض شد.\nاگر کار شما نبود، به مدیر سایت خبر دهید.",
+            "تم تغيير رقم الدخول إلى لوحة تحكم {site}.\nإذا لم تكن أنت، فأبلغ مدير الموقع.",
+            "The sign-in phone for your {site} dashboard was changed.\nIf this was not you, tell the site's owner.",
+        ),
         "piece_unread" => (
             "یک قطعهٔ ذخیره‌شده در اینجا خوانده نشد؛ محتوای آن در صفحه نیست.",
             "تعذّرت قراءة قطعة محفوظة هنا؛ محتواها غير موجود في الصفحة.",
