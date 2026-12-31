@@ -86,7 +86,7 @@ export const CRM = {
 	noticeSend: (n: string) => `Send to ${n} clients`,
 	noticeConfirm: (n: string) => `Send to ${n} clients?`,
 	noticeProgress: (sent: string, all: string) => `Sent: ${sent} of ${all}`,
-	noticeState: { waiting: 'waiting', stopped: 'stopped', left: 'left out', pending: 'queued', sent: 'handed to the provider', failed: 'failed' } as Record<string, string>,
+	noticeState: { waiting: 'waiting', stopped: 'stopped', left: 'left out', pending: 'queued', sent: 'handed to the provider', failed: 'failed', unknown: 'not known whether it arrived' } as Record<string, string>,
 	noticeResultHint: '“Handed to the provider” means the provider took it, not that the phone got it. If the server stops between that and our record, one message can go twice.',
 	noticeRefresh: 'Refresh',
 	noticeKind: 'Kind of message',

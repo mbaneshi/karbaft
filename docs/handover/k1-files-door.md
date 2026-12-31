@@ -21,11 +21,8 @@
 
 **Checked on this head** (debug): `site_files` is new (three tests: the second right and the room; taking back; only a public picture). `karb-files`, `disk` and nine test files of the server around them: 135 passed, none failed. Clippy on the workspace, the source guards, `boundary-rises` as CI runs it. Not run: the 22 parts.
 
-## For `F`
+## `F`'s answers (`9df547279`, 16:39 UTC)
 
-1. **Is `picture` narrow enough?** It reads files of the site of the kind `media` only. Today Studio reads the logo from any file at all. A site whose logo is not `media` would lose it on a template page; its own pages do not show such a logo either.
-2. **Inside a `Tx`:** is the comment enough, or should the handle be refused while this module holds one?
-
-**Next, in Studio:** its `Shelf` is filled by this handle, and the export becomes a command. That needs `Refuse::Said`, so it waits for MCP.
-
-3. **The shop's tables in `packs/home_links.rs` (found by `provision-fixes`).** I have not changed it, for two reasons. A named read is asked by a module, and the packs are a tool of the host: there is no door by which they ask. And the code reads the tables on purpose: "a build without the shop still knows which product addresses another build left unpublished". A named read says nothing there, or with the shop switched off, and the export of a home would then carry addresses of hidden products. Proposal: a door for the host (`ModuleRegistry::ask_as_host(name)`) for a built shop, and with no shop in the build the export leaves out every address under `/products/`, the safe side. Which?
+1. `picture` for `media` only: yes. A logo that is none is refused by name (`studio.render.logo`), as Studio does.
+2. Inside a `Tx`: the comment is enough.
+3. The shop's tables in `packs/home_links.rs`: with the shop in the build, on or off, the host asks `shop.unpublished`; without it, files with an address under `/products/` stay in the home as they are. A branch of its own.

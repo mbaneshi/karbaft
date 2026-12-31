@@ -138,7 +138,6 @@ describe('appointments day view', () => {
 	});
 
 	it('new_booking_sends_idempotency_key', async () => {
-		vi.spyOn(crypto, 'randomUUID').mockReturnValue('00000000-0000-4000-8000-000000000001');
 		render(Page);
 		await screen.findByTestId('booking-b1');
 		await fireEvent.click(screen.getByRole('button', { name: 'نوبت جدید' }));
@@ -156,13 +155,12 @@ describe('appointments day view', () => {
 			name: 'علی',
 			mobile: '09120000001',
 			answers: {},
-			idempotency_key: '00000000-0000-4000-8000-000000000001',
+			idempotency_key: expect.stringMatching(/^[0-9a-f]{32}$/),
 			notify: false
 		});
 	});
 
 	it('reschedule_action_moves_with_a_fresh_key', async () => {
-		vi.spyOn(crypto, 'randomUUID').mockReturnValue('00000000-0000-4000-8000-000000000002');
 		render(Page);
 		const card = await screen.findByTestId('booking-b1');
 		await fireEvent.click(within(card).getByRole('button', { name: 'جابه‌جایی' }));
@@ -176,7 +174,7 @@ describe('appointments day view', () => {
 			booking: 'b1',
 			start: '2026-12-12T05:30:00Z',
 			provider: 'p1',
-			idempotency_key: '00000000-0000-4000-8000-000000000002'
+			idempotency_key: expect.stringMatching(/^[0-9a-f]{32}$/)
 		});
 		expect(calls('appointment.book')).toHaveLength(0);
 		// Every read the picker made was the staff view.

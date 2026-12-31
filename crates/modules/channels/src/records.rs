@@ -72,7 +72,7 @@ impl Entity for Thread {
     /// past the cutoff. Messages keep their own 180 days by `created_at`.
     const RETENTION_WHERE: Option<&'static str> = Some(
         "NOT EXISTS (SELECT 1 FROM channels_channels_message m
-                     WHERE json_extract(m.data, '$.thread_id') = t.id)
+                     WHERE json_extract(m.data, '$.thread_id') = +t.id)
          AND MAX(COALESCE(json_extract(t.data, '$.last_out_at'), ''),
                  COALESCE(json_extract(t.data, '$.last_in_at'), ''),
                  t.created_at) < ?1",

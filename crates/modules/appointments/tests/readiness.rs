@@ -5,7 +5,7 @@
 
 mod own_site;
 
-use karb_core::sdk::{CommandError, Db, json};
+use karb_core::sdk::{CommandError, Db, json, sqlx};
 use karb_module_appointments::{first_missing_step, hours_as_seeded};
 
 async fn step(db: &Db) -> Option<&'static str> {
@@ -71,4 +71,41 @@ async fn walks_through_every_step_until_a_visitor_can_book() {
     let hours = json!({"provider": doctor, "weekday": "sat", "start": "09:00", "end": "12:00"});
     s.create("availability_rule", hours).await.unwrap();
     assert_eq!(step(&db).await, None);
+}
+
+/// Twice the services, providers and links, and nobody with hours, so that all
+/// are looked at: about twice the steps of SQLite, not four times as many.
+#[tokio::test]
+async fn asking_what_is_missing_does_not_hold_each_record_against_every_other() {
+    let mut steps = [0.0; 2];
+    for (n, rows) in [200, 400].into_iter().enumerate() {
+        let (s, db) = own_site::site().await;
+        for (table, data) in [
+            ("appointments_location", "json_object('name', 'x')"),
+            ("appointments_service", "json_object('name', 'x')"),
+            ("appointments_provider", "json_object('name', 'x')"),
+            (
+                "appointments_provider_service",
+                "json_object('service', 'appointments_service-' || n, 'provider', 'appointments_provider-' || n)",
+            ),
+            (
+                "appointments_availability_rule",
+                "json_object('provider', 'gone-' || n)",
+            ),
+        ] {
+            let sql = format!(
+                "WITH RECURSIVE n(n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM n WHERE n < {rows})
+                 INSERT INTO {table} (id, data, version, search_key, created_at, updated_at)
+                 SELECT '{table}-' || n, {data}, 1, '', '', '' FROM n"
+            );
+            let done = sqlx::query(sqlx::AssertSqlSafe(sql)).execute(s.pool());
+            done.await.unwrap();
+        }
+        let count = s.count_steps().await;
+        assert_eq!(step(&db).await, Some("/appointments/settings"));
+        steps[n] = count.taken() as f64;
+    }
+    let times = steps[1] / steps[0];
+    println!("{steps:?} steps, {times:.2} times");
+    assert!(times <= 3.0, "{steps:?} steps, {times:.1} times");
 }

@@ -100,6 +100,7 @@ export const PROBLEMS = {
 	'data.table_not_found': 'Esta tabela não foi encontrada.',
 	'data.row_not_found': 'Esta linha não foi encontrada; pode ter sido eliminada.',
 	'data.forbidden': 'Não tem permissão para ver estes dados.',
+	'data.query_join': 'Escreva a condição da junção com ON, como em ON a.x = b.x',
 	'data.query_rejected': 'Só é aceite uma consulta só de leitura (SELECT, WITH ou EXPLAIN).',
 	'data.query_timeout': 'A consulta demorou mais de 2 segundos e foi interrompida. Torne-a mais restrita.',
 	'data.query_failed': 'A consulta não foi executada. Verifique os nomes das tabelas e das colunas.'
