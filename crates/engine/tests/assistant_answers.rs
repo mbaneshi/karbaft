@@ -1,4 +1,4 @@
-//! The engine's twins of `crates/core/tests/agent_answer.rs`: the assistant
+//! The engine's twins of `agent_answer.rs`: the assistant
 //! answers with a view on a run of the engine, and every test with a name
 //! from that file holds there too. The view registry is process-wide: the
 //! test views belong to owner `aa` and are never removed, a test that needs a
