@@ -1,6 +1,7 @@
 //! The public side's fixed words: the wording tables and days in words.
 
 pub mod dates;
+pub mod fa;
 pub mod wording;
 mod wording_pt;
 

@@ -41,7 +41,7 @@ The numbers below are the starting numbers, counted on `dev` `67052936f`: the fi
 | Agent and brief | a consumer of the kernel: the agent loop | 5,146 | 77 | 23 |
 | Page builder and look | a shared program | 15,036 | 85 | 226 |
 | Visitor numbers | a shared program | 2,935 | 3 | 12 |
-| Members and plans | a shared program | 3,373 | 47 | 19 |
+| Members and plans | a shared program | 3,302 | 47 | 19 |
 | Sign-in and staff | a shared program | 2,193 | 37 | 49 |
 | Files | a shared program | 4,228 | 30 | 26 |
 | Languages | a shared program | 1,560 | 29 | 52 |
