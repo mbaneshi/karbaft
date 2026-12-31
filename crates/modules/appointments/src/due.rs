@@ -102,10 +102,12 @@ impl Command for RunDue {
                 tx.commit().await?;
                 sent
             }
-            Err(e) if !of_the_row(&e) => return Err(e),
             Err(e) => {
                 drop(tx);
-                tracing::warn!(reason = %reason(&e), "the low-slots alert was left out of the pass");
+                let Some(reason) = e.row_fault() else {
+                    return Err(e);
+                };
+                tracing::warn!(%reason, "the low-slots alert was left out of the pass");
                 0
             }
         };
@@ -117,10 +119,11 @@ impl Command for RunDue {
         self.each(ctx, Step::Schedule, BACKFILL, &mut tally).await?;
 
         let skipped = tally.skipped.len();
-        if skipped > 0 && tally.went == 0 {
-            // Not one of them went: that is no odd booking, the job failed.
+        if !tally.failed.is_empty() {
+            // Not one of a step's went: that is no odd booking, the job failed.
             return Err(other(anyhow::anyhow!(
-                "none of the bookings of this pass could be written; left out: {skipped}"
+                "none of the bookings of {:?} could be written; left out: {skipped}",
+                tally.failed
             )));
         }
         Ok(RunDueOut {
@@ -142,24 +145,38 @@ enum Step {
     Schedule,
 }
 
+impl Step {
+    /// How many go in one write. A hold or a reminder goes by itself. The jobs
+    /// go in groups: each write of them adds an event, and the log is never
+    /// shortened.
+    fn at_once(self) -> usize {
+        match self {
+            Step::Expire | Step::Remind => 1,
+            Step::Forget | Step::Schedule => 25,
+        }
+    }
+}
+
 /// How a pass went.
 #[derive(Default)]
 struct Tally {
-    /// The bookings that could be looked at and written.
-    went: usize,
+    /// The steps of which none went, though there were some to do.
+    failed: Vec<Step>,
     /// The ids of those left out.
     skipped: BTreeSet<String>,
 }
 
 impl RunDue {
     /// Does `step` with every booking that may need it, at most `limit`; how
-    /// many it did something with. Each in a write of its own: there may be
-    /// thousands, and somebody who books meanwhile gets their turn in between.
+    /// many it did something with. In small writes ([`Step::at_once`]): there
+    /// may be thousands, and somebody who books meanwhile gets their turn in
+    /// between.
     ///
     /// One that fails is left out, its own writes with it, said in the log and
     /// put into `tally`; the others go on. It takes nobody's place: for those
     /// left out as many more are looked at, however many odd ones stand first.
-    /// An error that isn't the booking's ([`of_the_row`]) stops the pass.
+    /// An error that isn't the booking's ([`CommandError::row_fault`]) stops
+    /// the pass.
     async fn each(
         &self,
         ctx: &Ctx,
@@ -169,7 +186,7 @@ impl RunDue {
     ) -> Result<u32, CommandError> {
         let mut seen: BTreeSet<String> = BTreeSet::new();
         let mut places = limit as usize;
-        let mut done = 0;
+        let (mut done, mut went, mut left) = (0, 0, 0);
         while places > 0 {
             let known = u32::try_from(seen.len()).unwrap_or(u32::MAX);
             let mut ids = self
@@ -179,22 +196,35 @@ impl RunDue {
             ids.retain(|id| !seen.contains(id) && !tally.skipped.contains(booking_of(id)));
             ids.truncate(places);
             places = 0;
-            for id in ids {
-                match self.alone(ctx, step, &id).await? {
-                    Ok(did) => {
-                        done += u32::from(did);
-                        tally.went += 1;
-                    }
-                    Err(e) => {
-                        let booking = booking_of(&id);
-                        tracing::warn!(%booking, ?step, reason = %reason(&e), "left out of the hourly pass");
-                        tally.skipped.insert(booking.to_owned());
-                        // A few at a time: the list is read again for them.
-                        places = AT_LEAST;
+            for some in ids.chunks(step.at_once()) {
+                // A group that breaks goes back whole, and again one by one.
+                let whole = self.together(ctx, step, some).await?;
+                if let Ok(did) = whole {
+                    done += did;
+                    went += some.len();
+                    continue;
+                }
+                for id in some {
+                    match self.together(ctx, step, std::slice::from_ref(id)).await? {
+                        Ok(did) => {
+                            done += did;
+                            went += 1;
+                        }
+                        Err(reason) => {
+                            let booking = booking_of(id);
+                            tracing::warn!(%booking, ?step, %reason, "left out of the hourly pass");
+                            tally.skipped.insert(booking.to_owned());
+                            left += 1;
+                            // A few at a time: the list is read again for them.
+                            places = AT_LEAST;
+                        }
                     }
                 }
-                seen.insert(id);
             }
+            seen.extend(ids);
+        }
+        if left > 0 && went == 0 {
+            tally.failed.push(step);
         }
         Ok(done)
     }
@@ -232,25 +262,31 @@ impl RunDue {
         }
     }
 
-    /// Does `step` with one booking in a write of its own. The inner error is
-    /// the booking's, and nothing of the write is kept then.
-    async fn alone(
+    /// Does `step` with these in one write; how many it did something with.
+    /// The inner error is a booking's, in words, and nothing of the write is
+    /// kept then.
+    async fn together(
         &self,
         ctx: &Ctx,
         step: Step,
-        id: &str,
-    ) -> Result<Result<bool, CommandError>, CommandError> {
+        ids: &[String],
+    ) -> Result<Result<u32, String>, CommandError> {
         let mut tx = self.db.write(Self::NAME).await?;
-        let did = match one(&mut tx, ctx, step, id).await {
-            Ok(did) => did,
-            Err(e) if of_the_row(&e) => return Ok(Err(e)),
-            Err(e) => return Err(e),
-        };
-        if did && matches!(step, Step::Forget | Step::Schedule) {
+        let mut done = 0;
+        for id in ids {
+            match one(&mut tx, ctx, step, id).await {
+                Ok(did) => done += u32::from(did),
+                Err(e) => {
+                    drop(tx);
+                    return e.row_fault().map(Err).ok_or(e);
+                }
+            }
+        }
+        if done > 0 && matches!(step, Step::Forget | Step::Schedule) {
             synced(&mut tx, ctx).await?;
         }
         tx.commit().await?;
-        Ok(Ok(did))
+        Ok(Ok(done))
     }
 }
 
@@ -283,48 +319,6 @@ async fn one(tx: &mut Tx, ctx: &Ctx, step: Step, id: &str) -> Result<bool, Comma
         }
         _ => Ok(false),
     }
-}
-
-/// Whether the error is about what a row holds: a record that is refused, or
-/// words of our own (`slot.taken`), or a text that doesn't parse. Any other,
-/// the database's above all, says nothing of the row, and must not pass for
-/// one odd booking.
-fn of_the_row(e: &CommandError) -> bool {
-    let e = match e {
-        CommandError::Invalid(_) => return true,
-        CommandError::Other(e) => e,
-        _ => return false,
-    };
-    // A hook's error comes wrapped.
-    if let Some(inner) = e.downcast_ref::<CommandError>() {
-        return of_the_row(inner);
-    }
-    // Words alone: a remark of ours put before the database's error is not.
-    let words = e.chain().count() == 1 && (e.is::<String>() || e.is::<&'static str>());
-    words || e.is::<serde_json::Error>() || e.is::<chrono::ParseError>()
-}
-
-/// Why a booking failed, for the log: fields and codes of a refused record,
-/// else the error's words without what a person may have written. A message
-/// may quote a value: from the first quotation mark to the last all goes, and
-/// so does every word with more than three digits.
-fn reason(e: &CommandError) -> String {
-    let words = match e {
-        CommandError::Invalid(errors) => {
-            let of = |(field, code): (&String, &String)| format!("{field} {code}");
-            return errors.codes.iter().map(of).collect::<Vec<_>>().join(", ");
-        }
-        CommandError::Other(e) => e.to_string(),
-        e => e.code().to_owned(),
-    };
-    let mark = |c| c == '"' || c == '`';
-    let words = match (words.find(mark), words.rfind(mark)) {
-        (Some(first), Some(last)) => format!("{}…{}", &words[..first], &words[last + 1..]),
-        _ => words,
-    };
-    let number = |w: &str| w.chars().filter(|c| c.is_numeric()).count() > 3;
-    let plain = words.split(' ').map(|w| if number(w) { "…" } else { w });
-    plain.collect::<Vec<_>>().join(" ")
 }
 
 /// Logs that the bookings' own jobs were brought in line.
@@ -632,49 +626,4 @@ async fn low_slots(tx: &mut Tx, ctx: &Ctx, now: DateTime<Utc>) -> Result<u32, Co
     )
     .await?;
     Ok(1)
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn the_log_says_why_and_nothing_a_person_wrote() {
-        let words = |s: &str| reason(&other(anyhow::anyhow!(s.to_owned())));
-        assert_eq!(words("slot.taken"), "slot.taken");
-        assert_eq!(
-            words("invalid type: string \"مریم \\\"م\\\" الف\", expected u32 at line 1"),
-            "invalid type: string …, expected u32 at line 1"
-        );
-        assert_eq!(
-            words("invalid type: integer `912`, expected a string"),
-            "invalid type: integer …, expected a string"
-        );
-        assert_eq!(words("to 09121234567 or ۰۹۱۲۱۲۳ now"), "to … or … now");
-        let mut refused = karb_core::sdk::FieldErrors::default();
-        let message = "912 is not of type \"string\"".to_owned();
-        refused.insert("/data/mobile".into(), "type".into(), message);
-        assert_eq!(reason(&CommandError::Invalid(refused)), "/data/mobile type");
-    }
-
-    #[test]
-    fn only_a_rows_own_error_is_left_out() {
-        let taken = || other(anyhow::anyhow!("slot.taken"));
-        let unread = serde_json::from_str::<u8>("x").unwrap_err();
-        let late = "x".parse::<DateTime<Utc>>().unwrap_err();
-        let refused = CommandError::Invalid(Default::default());
-        for e in [taken(), other(taken()), other(unread), other(late), refused] {
-            assert!(of_the_row(&e), "{e:?}");
-        }
-        let disk = || other(std::io::Error::other("disk"));
-        let said = anyhow::Error::from(std::io::Error::other("disk")).context("the event");
-        for e in [
-            disk(),
-            other(disk()),
-            other(said),
-            CommandError::EntityNotFound,
-        ] {
-            assert!(!of_the_row(&e), "{e:?}");
-        }
-    }
 }
