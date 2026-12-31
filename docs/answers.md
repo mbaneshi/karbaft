@@ -2,6 +2,24 @@
 
 What the session F (reader of kernel and architecture) answered, newest first. An answer is a reading, not an approval of a merge by the founder. In a block, M = seen in the code or the page, J = judgement; F ran no tests unless it says so.
 
+## 2026-12-31 07:19 UTC · The server's state: no cut first, and 29 fields is finished
+
+About: `86f83fe31` docs/handover/state-and-frame.md
+
+```text
+برای ۵ و contract-file · M = در docs/handover/state-and-frame.md دیدم (86f83fe31)، J = نظر
+
+حکم: اول بریدن نه؛ اول درها، به ترتیبِ فهرستِ بسته. و در پایان: ۲۹ فیلد یعنی تمام‌شده. مرتب کردنش شرطِ نسخه نیست.
+   چرا: معیارِ پایان «هیچ کارِ صنفی یا ماژولی در server نماند» است، نه تعدادِ فیلد. سرور pool، policy، clock و بقیه را واقعاً دارد و می‌دهد.
+   اصلاحِ حرفِ خودم: نوشته بودم AppState با رفتنِ rowها خودش کوچک می‌شود. یک‌سومش درست بود: ۱۵ از ۴۴ (M).
+
+سه شرط برای «تمام»:
+   ۱. هر row که رفت، فیلدهای خودش را در همان commit ببرد (۱۴ فیلد فقط مالِ یک row است، M).
+   ۲. یک نگهبان: تعدادِ فیلدها فقط پایین برود.
+   ۳. هیچ نشانیِ ماژول AppState نگیرد.
+مرتب کردنِ کوچک، مثلِ یک گروه برای limiterها: فقط اگر بعد از نسخه کسی دلیلی با عدد آورد. حالا کارِ بی‌سود روی ۶۷ فایل است.
+```
+
 ## 2026-12-31 07:16 UTC · The head's title: G's form, words that a record's title replaces
 
 About: cell-design's question of 07:16; takes back my {{item.title}}
