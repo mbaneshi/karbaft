@@ -156,6 +156,7 @@ async fn languages_in(conn: &mut SqliteConnection) -> Result<Languages, CommandE
             .map_err(db)?;
     Ok(row
         .and_then(|v| serde_json::from_str(&v).ok())
+        .and_then(|v| crate::settings::typed_group(v).ok())
         .unwrap_or_default())
 }
 

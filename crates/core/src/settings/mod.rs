@@ -19,7 +19,9 @@ use serde::{Serialize, de::DeserializeOwned};
 use serde_json::{Value, json};
 use sqlx::{SqliteConnection, SqlitePool};
 use std::any::TypeId;
+use std::collections::HashMap;
 use std::sync::Arc;
+use std::sync::{LazyLock, Mutex, PoisonError};
 
 pub trait SettingsGroup:
     Serialize + DeserializeOwned + JsonSchema + Default + Send + Sync + 'static
@@ -36,6 +38,10 @@ pub trait SettingsGroup:
     /// warning, and read the rest; writing stays strict. A group that a
     /// later release will give a new key says `true` one release earlier.
     const TOLERANT_READ: bool = false;
+    /// Keys this group had once and drops at its next save, as
+    /// [`crate::entity::Entity::RETIRED`]: named one version after the field
+    /// left the type.
+    const RETIRED: &'static [&'static str] = &[];
 
     /// Brings a value stored or sent in an older shape of this group to the
     /// current one (identity by default). Applied on read and before
@@ -100,6 +106,8 @@ struct Entry {
     typed_check: fn(&Value, Country) -> Result<(), FieldErrors>,
     upgrade: fn(Value) -> Value,
     tolerant_read: bool,
+    /// See [`SettingsGroup::RETIRED`].
+    retired: &'static [&'static str],
     /// A module's group says here whether its module is on.
     on: Option<Box<dyn Fn() -> bool + Send + Sync>>,
     /// The type whose registration takes this entry's place (`keep_place`).
@@ -121,11 +129,68 @@ impl Entry {
         }
         v
     }
+
+    /// Takes the keys the type does not have off the stored value and off
+    /// what is about to replace it, and answers those the new row keeps: as
+    /// [`crate::entity::EntityDef`] does for a record.
+    fn set_aside(&self, stored: &mut Value, input: &mut Value) -> serde_json::Map<String, Value> {
+        let mut kept = serde_json::Map::new();
+        let closed = matches!(
+            self.schema.get("additionalProperties"),
+            None | Some(Value::Bool(false))
+        );
+        let (true, Some(known), Some(stored), Some(input)) = (
+            closed,
+            self.schema["properties"].as_object(),
+            stored.as_object_mut(),
+            input.as_object_mut(),
+        ) else {
+            return kept;
+        };
+        input.retain(|key, _| !self.retired.contains(&key.as_str()));
+        stored.retain(|key, value| {
+            if known.contains_key(key) {
+                return true;
+            }
+            input.remove(key);
+            if !self.retired.contains(&key.as_str()) {
+                kept.insert(key.clone(), value.take());
+            }
+            false
+        });
+        kept
+    }
 }
 
 fn warn_left_out(group: &str, key: &str) -> bool {
     tracing::warn!(group, key, "unknown stored setting left out");
     false
+}
+
+/// The schema of a group, built once: building it costs more than
+/// reading the group's row, and every public page reads one.
+fn schema_of<G: SettingsGroup>() -> anyhow::Result<Arc<Value>> {
+    static BUILT: LazyLock<Mutex<HashMap<TypeId, Arc<Value>>>> = LazyLock::new(Default::default);
+    // A poisoned lock still holds whole entries: each is put in one call.
+    let mut built = BUILT.lock().unwrap_or_else(PoisonError::into_inner);
+    if let Some(schema) = built.get(&TypeId::of::<G>()) {
+        return Ok(schema.clone());
+    }
+    let schema = Arc::new(serde_json::to_value(schemars::schema_for!(G))?);
+    built.insert(TypeId::of::<G>(), schema.clone());
+    Ok(schema)
+}
+
+/// A stored group as its type reads it: a key the type does not have, which
+/// a save keeps for a newer version, is left out, so a type that refuses one
+/// still reads.
+pub(crate) fn typed_group<G: SettingsGroup>(value: Value) -> anyhow::Result<G> {
+    let mut value = G::upgrade(value);
+    if let Some(row) = value.as_object_mut() {
+        let schema = schema_of::<G>()?;
+        row.retain(|key, _| schema["properties"].get(key).is_some());
+    }
+    Ok(serde_json::from_value(value)?)
 }
 
 #[derive(Default)]
@@ -156,6 +221,10 @@ impl Registry {
         let schema = serde_json::to_value(schemars::schema_for!(G)).expect("schema serializes");
         let validator = jsonschema::validator_for(&schema).expect("generated schema is valid");
         let default = serde_json::to_value(G::default()).expect("default serializes");
+        for name in G::RETIRED {
+            let used = schema["properties"].get(name).is_some();
+            assert!(!used, "{}: {name:?} is retired and a field", G::GROUP);
+        }
         let entry = Entry {
             group: G::GROUP,
             label: G::LABEL,
@@ -170,6 +239,7 @@ impl Registry {
             },
             upgrade: G::upgrade,
             tolerant_read: G::TOLERANT_READ,
+            retired: G::RETIRED,
             on: None,
             held: None,
         };
@@ -514,7 +584,7 @@ impl SettingsStore {
 
     pub async fn get_typed<G: SettingsGroup>(&self) -> anyhow::Result<G> {
         let (value, _) = self.get(G::GROUP).await?;
-        Ok(serde_json::from_value(value)?)
+        typed_group(value)
     }
 
     /// Only `settings.update` calls this; `Commands` owns the permission check.
@@ -525,9 +595,6 @@ impl SettingsStore {
         value: Value,
         expected_version: i64,
     ) -> Result<i64, SettingsError> {
-        // Validate before taking the write lock.
-        let lang = self.base_lang().await?;
-        self.validated(group, value.clone(), lang)?;
         // IMMEDIATE takes the write lock up front: reading `before` first in a
         // deferred transaction could fail with SQLITE_BUSY_SNAPSHOT, which
         // busy_timeout does not retry.
@@ -564,23 +631,49 @@ impl SettingsStore {
         expected_version: i64,
     ) -> Result<i64, SettingsError> {
         let lang = base_lang_in(&mut *tx).await?;
-        let (value, audit_values) = self.validated(group, value, lang)?;
-        let text = serde_json::to_string(&value).map_err(|e| anyhow!(e))?;
-        let now = crate::clock::to_db(ctx.clock.now());
-        let new_version = expected_version + 1;
-
+        let entry = self
+            .registry
+            .entry(group)
+            .ok_or(SettingsError::UnknownGroup)?;
         let before: Option<String> =
             sqlx::query_scalar(r#"SELECT value FROM settings WHERE "group" = ?"#)
                 .bind(group)
                 .fetch_optional(&mut *tx)
                 .await?;
+        let mut before = before
+            .map(|t| serde_json::from_str::<Value>(&t))
+            .transpose()
+            .map_err(|e| anyhow!("stored settings corrupt: {e}"))?;
+        // Keys of the stored value that the type, after its own upgrade, does
+        // not have stay on the row; history, the check and the event do not
+        // see them.
+        let mut value = value;
+        let kept = match &before {
+            Some(row) => entry.set_aside(&mut (entry.upgrade)(row.clone()), &mut value),
+            None => serde_json::Map::new(),
+        };
+        if let Some(row) = before.as_mut().and_then(Value::as_object_mut) {
+            row.retain(|key, _| !kept.contains_key(key));
+        }
+        let (value, audit_values) = self.validated(group, value, lang)?;
+        let text = serde_json::to_string(&value).map_err(|e| anyhow!(e))?;
+        let mut whole = value.clone();
+        if let Some(whole) = whole.as_object_mut() {
+            for (key, value) in kept {
+                whole.entry(key).or_insert(value);
+            }
+        }
+        let whole = serde_json::to_string(&whole).map_err(|e| anyhow!(e))?;
+        let now = crate::clock::to_db(ctx.clock.now());
+        let new_version = expected_version + 1;
+
         let affected = if expected_version == 0 {
             sqlx::query(
                 r#"INSERT INTO settings ("group", value, version, updated_by, updated_at)
                    VALUES (?, ?, 1, ?, ?) ON CONFLICT("group") DO NOTHING"#,
             )
             .bind(group)
-            .bind(&text)
+            .bind(&whole)
             .bind(&ctx.actor.sub)
             .bind(&now)
             .execute(&mut *tx)
@@ -591,7 +684,7 @@ impl SettingsStore {
                 r#"UPDATE settings SET value = ?, version = ?, updated_by = ?, updated_at = ?
                    WHERE "group" = ? AND version = ?"#,
             )
-            .bind(&text)
+            .bind(&whole)
             .bind(new_version)
             .bind(&ctx.actor.sub)
             .bind(&now)
@@ -636,10 +729,6 @@ impl SettingsStore {
         }
         // The settings write above already holds the write lock, so the
         // chain cannot fork between reading its tip and appending.
-        let before = before
-            .map(|t| serde_json::from_str::<Value>(&t))
-            .transpose()
-            .map_err(|e| anyhow!("stored settings corrupt: {e}"))?;
         eventlog::append(tx, ctx, command, {
             let (before, after, changed) =
                 eventlog::safe_payload(audit_values, before, Some(value));
