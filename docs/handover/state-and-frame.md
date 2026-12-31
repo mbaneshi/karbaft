@@ -150,7 +150,7 @@ From `docs/handover/row-*.md` on the `claude/*` branches. Those pages were read 
 |---|---|---|
 | Booking | limits, a form's body, sending a code, and a module's block drawn inside a page with the visitor's choices (`row-booking.md`) | No. The one tie to the frame runs from `public.rs` to `block_view`; it needs a new way in, not a split. Its frame calls are answered by a module's page address |
 | Members and plans | a hook for what a paid intent grants, an answer that sets the session cookie, a page for a signed-in customer (`row-members-and-plans.md`) | No |
-| Sign-in and staff | `SignedIn`, `send_now`, named reads, `Refuse::Said` (`row-sign-in.md`) | No |
+| Sign-in and staff | nothing: F ruled after that page that it stays (`claude/f-answers`, 06:06 UTC) | No |
 | Control room | network code handed over by the host, job and check-in doors (`row-control-room.md`) | No |
 | Keys and MCP | about six doors more than listed (`row-mcp.md`) | No |
 | Dashboard shell | named reads, the config handed over, every module's owner steps (`row-dashboard-shell.md`) | No. `whats_new` uses the frame, which a page address already gives |
@@ -164,3 +164,16 @@ Visitor numbers reads no field of the state, and its own page reports it at 0 li
 ## For the question put to the kernel session
 
 The reviewer's cut would move code and free nothing that is stuck. The answer "no" holds. Its reason holds in part: the state shrinks by at most 15 fields of 44 as rows leave, so a smaller state for the server itself is a separate wish, to be judged on its own after the rows are out.
+
+## Next missing door, row by row (code of every `claude/*` head, 31 December, about 07:20 UTC)
+
+| Row | Next missing door | On the closed list? | Who builds it | What then moves |
+|---|---|---|---|---|
+| Booking | `Answer::Go` and a page's `status`; later the block inside a page | yes (the block: §2) | nobody seen (`row-booking.md`: asked of k1) | done and ticket pages, about 230 lines, with `req.t` and the site's name |
+| Keys and MCP | `Who::Key`, `Takes::Bytes`, `Refuse::Said`, the agent's door | yes | `mcp`, `claude/tender-tesla-k25k7k-mcp-move` | MCP about 650, with keys 1,453 |
+| Control room | none new for step 1: the host hands over the network code | yes (§4) | `steward worker 3` (`NOW.md`); crates on `claude/row-fleet-network` | settings, domain check, transport: about 690 |
+| Members and plans | a hook for what a paid intent grants | no SDK name (F, 05:56) | nobody seen (row: `contract-crate`, after "who") | plans can then leave; lines not counted |
+| Dashboard shell | none for onboarding's steps to their owners | - | `contract-file`, `claude/row-shell-2` | part of 526; `whats_new` (110) goes with `karb-public`, nobody seen |
+| Page builder and look | no door first: the page tree under the kernel | F's yes (05:12) | `engine-spec` | the tree, 5,320; the drawing and forms after |
+| Notices; wallet | the whole inbox as a read; the wallet's reads | yes | inbox: nobody seen; wallet: `provision-fixes` (not begun, 07:15) | about 83 lines; `status`, `ledger`, `may_spend` |
+| Sign-in and staff | none: it stays (F, 06:06) | - | - | nothing |
