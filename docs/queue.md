@@ -8,7 +8,7 @@ Written 31 December 2026, 12:02 Tehran. `dev` is `c0b45714b`: v0.18.57 and, sinc
 
 | | In plain words | Head, tree | Read by | Second session, by use | Missing before the merge |
 |---|---|---|---|---|---|
-| #1576 `train/tree` | the page tree leaves the kernel for a library, `karb-tree` | `ecfa94df8`, `a6d0c060` | F, F2 | 15, there and back against v0.18.57 | that run, whole run, session 1 on one line of `scripts/boundary-check` |
+| #1576 `train/tree` | the page tree leaves the kernel for a library, `karb-tree` | `ecfa94df8`, `a6d0c060` | F, F2 | 15: holds, there and back with v0.18.57 too (`ce52d81f1`) | whole run, session 1 on one line of `scripts/boundary-check` |
 
 It is locked: only the repair of a red is added (the founder's rule of 31 December, 10:57). At most three heads wait.
 
