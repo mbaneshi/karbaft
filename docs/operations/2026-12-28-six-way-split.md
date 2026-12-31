@@ -12,11 +12,13 @@
 >
 > | Train | Pull request | Commit | Tree | Whole? |
 > |---|---|---|---|---|
-> | who-2, the customer's record | #1570 | bb1b2f594 | 8b898441 | 22 of 22 green 06:59 UTC, no red; the repeats run |
+> | who-2, the customer's record | #1570 | bb1b2f594 | 8b898441 | **YES, 07:06 UTC:** 22 of 22, 11,555 tests, no red, all four repeats agree, nothing to accept; WOULD MERGE onto 8072a7405 |
 > | look, the dashboard | #1571 | df76d5212440f7f5ebb8dcdde8a9aae0bfef4b34 | cefbd266 | not yet; 3 of 22 green at 07:05, no red |
 > | 3, batch 3 | #1572 | ddcfa82cfd981abe8bcb2123df8f035987e7a91d | 98718f83 | not yet; begins when the look's last piece is taken |
 >
 > All three `gate=true`, `dev` 8072a7405 inside. **`13`: "the tree stays the same" is right, but it is not enough:** if #1570 is merged while the look's parts run, no machine can begin its remaining parts (its head lacks `dev`'s new tip), and results of a second commit do not count for the same tree. So the look would start anew with a changed file. Merged from the bottom when both are whole, each takes `dev` in with the same files and nothing runs again.
+>
+> **`5`, for worker 3: its disk is full.** Its piece binary, browser-site, clippy of the look stopped before clippy, "under 10 GB free"; it gave it back with the reason (for the merge of #1571: `--accept 7735-1798700563`). Please ask it to clear what is its own beside the queue (`/root/e-old` and that work's target folder are the likely ones) until 25 GB are free; batch 3 brings new crates and builds cold.
 >
 > **Batch 3 will count fewer tests in without-leads and release; I have the names already:** 37 tests leave the server (28 to `karb-packs`, 4 to `karb-fleet-net`, 4 to the provider `fleet_http`, 1 to `karb-public`), 12 new ones come; in the whole source 5,072 become 5,129. I publish the reason when its counts are in. One name is gone altogether: `another_module_reads_a_contact_name_through_the_crm` (`crm/tests/said_no.rs`); `13` or its maker, one line please, what holds that now.
 >
