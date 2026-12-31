@@ -1,0 +1,52 @@
+   Compiling karb-theme v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/theme)
+   Compiling karb-base v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/base)
+   Compiling karb-media v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/media)
+   Compiling karb-fleet-proto v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/fleet-proto)
+   Compiling karb-tree v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/tree)
+   Compiling karb-core v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/core)
+   Compiling karb-module-knowledge v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/modules/knowledge)
+   Compiling karb-module-fleet v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/modules/fleet)
+   Compiling karb-module-blocks v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/modules/blocks)
+   Compiling karb-module-faq v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/modules/faq)
+   Compiling karb-module-crm v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/modules/crm)
+   Compiling karb-modules v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/modules/all)
+    Finished `test` profile [unoptimized] target(s) in 1m 02s
+     Running unittests src/lib.rs (/home/user/mbaneshi/queue-work/target/debug/deps/karb_modules-6826b03d0bd1e6b3)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/column_sources.rs (/home/user/mbaneshi/queue-work/target/debug/deps/column_sources-67e603b5f3800eee)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/enum_labels.rs (/home/user/mbaneshi/queue-work/target/debug/deps/enum_labels-2da2618e1cf0635e)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/features.rs (/home/user/mbaneshi/queue-work/target/debug/deps/features-a47cbc48b8036b88)
+
+running 3 tests
+test the_shop_is_in_the_build_only_with_its_feature ... ok
+test the_mcp_door_is_in_the_build_only_with_its_feature ... ok
+test the_cad_module_is_in_the_build_only_with_its_feature ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.46s
+
+     Running tests/system_map.rs (/home/user/mbaneshi/queue-work/target/debug/deps/system_map-2f5438e666e6a823)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests karb_modules
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
