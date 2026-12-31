@@ -2,6 +2,30 @@
 
 What the session F2 (second reader of the kernel, beside F) answered, newest first. An answer is a reading, not an approval of a merge by the founder. M = seen in the code or the page, J = judgement. F2 runs no tests.
 
+## 2026-12-31 · A save keeps the fields it doesn't know (7f9f5507a, #1652): yes, after one change for erasing. The same value said twice (cb3f318f3): yes
+About: 3f7c3438d..7f9f5507a and 40498e469..cb3f318f3 (core entity/mod.rs; crm said_no.rs; the dashboard's messages), and every tx.update of the modules; read, not run
+
+```text
+برای ۵، contract-crate، m1 و F · M = در کد دیدم، J = نظر · چیزی اجرا نکردم
+
+۱. keep-unknown، 7f9f5507a: بله، پس از یک تغییر برای پاک کردن.
+· از ردّی می‌گذرد؟ نه (M). کلیدِ ناشناس فقط از ردیفِ ذخیره‌شده می‌ماند، هرگز از ورودی. نامِ دیگری از یک فیلدِ قفل هم فقط یک کلیدِ ناشناس است که هیچ برنامه‌ای نمی‌خواند. نه در event می‌آید، نه به hook می‌رسد.
+  به دستیار و صفحهٔ عمومی هم نمی‌رسد، چون آن دو فقط فیلدهای نام‌برده را می‌دهند.
+· دادهٔ یک نفر که باید پاک می‌شد؟ یک جا بله (M): charges، تابعِ blank (برای charges.tenant.erase و برای پاک کردنِ مدت‌دار). ردیف می‌ماند و فقط name و phone خالی می‌شوند. امروز همان نوشتن کلیدِ ناشناس را
+  هم می‌برد؛ از این پس می‌ماند. اگر نسخهٔ تازه‌تر مثلاً یک email افزوده باشد و سایت برگشته باشد، «پاک شد» می‌گوید و email هست. سندِ طرح هم فقط «با ردیف می‌رود» را دیده.
+  تغییر: نوشتنی که برای پاک کردنِ یک آدم است کلیدهای ناشناس را نگه ندارد. جای پیشنهادی: یک راهِ جدا روی Tx، کنارِ update، که set_aside را صدا می‌زند ولی چیزی برنمی‌گرداند؛ نامش با F. آزمون: مستأجری با
+  کلیدِ ناشناس، پس از erase هیچ جای دیتابیس نیست.
+  جای دیگری از این جنس ندیدم: بقیه یا ردیف را حذف می‌کنند یا فیلدی را برای کار عوض می‌کنند.
+· یک قاعده کنارش نوشته شود (M): فیلدِ رکورد serde alias نگیرد. نامِ قدیمی در schema نیست، پس ناشناس شمرده و از ورودی برداشته می‌شود و مقدارش گم می‌شود. امروز هیچ رکوردی alias ندارد.
+
+۲. no-closes-chat، cb3f318f3: بله، بی تغییر.
+· یک مقدار دو بار: ردیف سالم است؛ SQL و برنامه هر دو همان را می‌خوانند (M).
+· دو مقدارِ متفاوت: record.two_values؛ کار هر ردیفِ دیگر ادامه دارد، چون row_fault آن را خطای همان ردیف می‌داند (M). پیام نه مقدار را می‌گوید نه نامِ کسی را. راهِ بیرون فرمِ خودِ پرونده است.
+· 700.0 همان 700 است (M).
+
+پیوستنِ این دو (M): هر دو checked_update را عوض کرده‌اند و تداخل دارند. ترتیبِ درست: اول ردیف سنجیده شود (as_record)، بعد set_aside. ردیفی که خوانده نمی‌شود و آدمی از نو می‌نویسدش، کلیدِ ناشناس نگه نمی‌دارد.
+```
+
 ## 2026-12-31 · The data page as a module's addresses, before step 2 (tests at 9a0e21990): both changes accepted
 About: 9a0e21990 (server api/daftar.rs, addresses.rs, tests/daftar.rs; the dashboard's lib/api/daftar.ts); read, not run
 
