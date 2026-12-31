@@ -65,6 +65,12 @@ pub trait Entity: Serialize + DeserializeOwned + JsonSchema + Send + Sync + 'sta
     /// row keeps it, as it keeps any key the type does not have, so that the
     /// version before finds it after a way back. A name here is never used
     /// for a field again.
+    ///
+    /// Only first-level keys are kept: a new field inside a nested object or a
+    /// list is still dropped by the version before, so a new field stands at
+    /// the first level (or is a page's block, which has its own way). A
+    /// record's field gets no serde alias: the old name would be kept beside
+    /// the new one.
     const RETIRED: &'static [&'static str] = &[];
     /// How long rows are kept (personal data); `None` = no retention rule.
     const RETENTION_DAYS: Option<u32> = None;
@@ -1429,6 +1435,47 @@ pub(crate) async fn update_in(
     ops: Option<&Value>,
     command: &str,
 ) -> Result<i64, CommandError> {
+    write_update(tx, ctx, def, id, data, expected_version, ops, command, true).await
+}
+
+/// [`update_in`] for erasing: the row keeps no key that the type does not
+/// have, since one that a newer version wrote may name a person.
+#[allow(clippy::too_many_arguments)]
+pub(crate) async fn erase_update_in(
+    tx: &mut SqliteConnection,
+    ctx: &Ctx,
+    def: &EntityDef,
+    id: &str,
+    data: Value,
+    expected_version: i64,
+    command: &str,
+) -> Result<i64, CommandError> {
+    write_update(
+        tx,
+        ctx,
+        def,
+        id,
+        data,
+        expected_version,
+        None,
+        command,
+        false,
+    )
+    .await
+}
+
+#[allow(clippy::too_many_arguments)]
+async fn write_update(
+    tx: &mut SqliteConnection,
+    ctx: &Ctx,
+    def: &EntityDef,
+    id: &str,
+    data: Value,
+    expected_version: i64,
+    ops: Option<&Value>,
+    command: &str,
+    keep: bool,
+) -> Result<i64, CommandError> {
     let Checked {
         before,
         data,
@@ -1449,7 +1496,7 @@ pub(crate) async fn update_in(
     // the checks above do not see them.
     let mut whole = data.clone();
     if let Some(whole) = whole.as_object_mut() {
-        for (key, value) in kept {
+        for (key, value) in kept.into_iter().filter(|_| keep) {
             whole.entry(key).or_insert(value);
         }
     }
