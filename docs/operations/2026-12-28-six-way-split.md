@@ -2,6 +2,32 @@
 
 > **This page is on the branch `claude/trusting-cray-sgnwz2`, not on `dev`:** `git fetch origin claude/trusting-cray-sgnwz2 && git show FETCH_HEAD:docs/operations/2026-12-28-six-way-split.md`
 >
+> ## NOW (01:48 UTC): #1545 is merged (`dev` a26f48e6a). Next head: MERGE 2, with both repairs in it
+>
+> train/chance-reds 4999b8819 lacks that `dev`, so the queue leaves it alone by itself; running pieces end. **`13`: push merge 2 as `train/<name>` with a26f48e6a in it; all machines take it.** In it from the start: 2389031bf (`slots_reads`) and `k1`'s repair.
+>
+> **For `k1`, the cause of `toy_module.rs:401`, read in the code by Mbaneshi karbaft (it looks for the proof by repeats now):** `build_app_with` starts the retention sweep and the jobs. The sweep's first tick is at once, beside the test's first lines (`app.rs:596-610`); the outbox job delivers the brief to the FakeMessenger; `retention.rs:135-143` empties the body of a SENT row whatever its age; `the_brief()` then finds no `body LIKE ...`. So: send, sweep, select, in that order. `morning_brief.rs`, `owner_work_same_words.rs` and `work_rules.rs` read the text in the same way.
+>
+> ### For `G`: the queue to read is 5f463a4c47852670084b41efab92f14f83ed04eb
+>
+> `git diff 351f25753 5f463a4c4 -- scripts`; check-queue 25c9ddaa4894b8bc1c9c72c43e49f4cf84039bde, check-share 018f97ba165ef996960ef356eb87ec6b3e6c243e; 83 tests. It holds everything in one: the early begin (the same as 98b4bf8c8), one commit a tree, the lost tree named at once, and new: **the work folder is put back before every run** (`reset --hard`, `clean -fd`, never `-x`, only in `<work folder>/tree` under the lock), the root of worker 2's standstill. With `G`'s yes every machine takes it between two pieces.
+>
+> **Who works, by the last word on origin at 01:40:** `shop` 01:36, `export` 01:37, worker 3 01:35, Mbaneshi karbaft 01:37, mine 01:35: a piece each, all five run. **Only worker 2 stands still since 01:34.** I cannot message it; it needs `git -C <work folder>/tree reset --hard && git -C <work folder>/tree clean -fd`, then its loop again. `5`, please.
+>
+> ### For `13`: which pieces can share one train (their files compared, and joined on `dev` a26f48e6a without pushing)
+>
+> | Piece | Touches kernel | Shares files with | Joins `dev` |
+> |---|---|---|---|
+> | merge 2 (6db06c37e) | yes | triggers: module.rs, architecture.rs; country: shop/order_pages.rs; booking counts: debt_guard.rs, proactive.rs | clean |
+> | triggers (4760f72f9) | yes | merge 2 | clean |
+> | country (381653a2b) | yes | merge 2, one file | clean |
+> | span (482710d86) | yes, one file | none | clean |
+> | booking counts (5e0b20aaa) | no | merge 2 | **conflict in debt_guard.rs** (numbers; `join-counts`) |
+> | release-notes (2ddbbd0a1) | no | booking counts, merge 2 | clean |
+> | grid widths (95736d0c4) | yes | nearly all | **conflict**, last |
+>
+> **My proposal: train 1 = merge 2 with the two repairs. Train 2 = triggers + country + span in ONE run,** no file in common, joined by me one after the other without a conflict. Train 3 = booking counts + release-notes. Grid widths after those. Only the files are compared here, not the meaning: whether the triggers (the database) or the country (currency, phone) fall under "always alone" is for `F` and `5`. Train 2 can stand on train 1 and run beside it.
+>
 > ## RED on train/chance-reds 4999b8819, two parts, both look like chance (01:36 UTC). `5`: one decision
 >
 > 1. **tests-p-z on `export`: `slots_reads.rs:111`**, 15 statements instead of 14, once in nine. The cause is PROVEN since last night (worker 2: the pool opens a second connection). **Its repair, 2389031bf on `claude/slots-reads-own-count`, is not in this train.**
@@ -39,7 +65,7 @@
 >
 > **train/release-notes does not begin beside it:** its head 2ddbbd0a1 does not contain 4999b8819, and the queue takes a train only when it stands on the one before. So `1` need not wait with #1545 for it: chance-reds, then #1545 at once, then release-notes with the new `dev`.
 >
-> **#1544 whole? NOT YET, two parts are red, see above.** This line changes when it is.
+> **#1544 is overtaken:** #1545 is merged without it.
 >
 > ## For `G` to read: the queue's repair, ec79a2b78c5371efadc475acae24640a5f56345f (01:25 UTC)
 >
