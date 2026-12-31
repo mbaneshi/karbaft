@@ -287,7 +287,7 @@ unsafe extern "C" fn authorize(
                 return ffi::SQLITE_DENY;
             }
             if withheld.iter().any(|p| lower.starts_with(p.as_str()))
-                || super::catalogue::hidden_pairs()
+                || super::catalogue::not_in_query()
                     .any(|(t, c)| t.eq_ignore_ascii_case(table) && c.eq_ignore_ascii_case(column))
             {
                 ffi::SQLITE_IGNORE

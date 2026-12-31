@@ -221,7 +221,7 @@ async fn masking_is_safe_by_default() {
     assert_eq!(column(&cat, "sessions", "token_hash")["mask"], "hidden");
     assert_eq!(column(&cat, "event_log", "after")["mask"], "masked");
     assert_eq!(column(&cat, "event_log", "before")["mask"], "masked");
-    assert_eq!(column(&cat, "outbox", "body")["mask"], "hidden");
+    assert_eq!(column(&cat, "outbox", "body")["mask"], "masked");
     assert_eq!(column(&cat, "revisions", "value")["mask"], "masked");
     assert_eq!(column(&cat, "event_log", "event")["mask"], "visible");
     assert_eq!(table(&cat, "settings")["editable"], false);
@@ -1231,4 +1231,43 @@ async fn the_box_answers_only_from_what_it_shows() {
     )
     .await;
     assert_eq!(s, StatusCode::OK, "{t}");
+}
+
+/// A message body is NULL in the query box, and masked as before elsewhere.
+#[tokio::test]
+async fn a_message_body_outside_the_query_box() {
+    let (app, state, _d) = setup().await;
+    let c = login(&app, "admin").await;
+    sqlx::query(
+        "INSERT INTO outbox (id, channel, recipient, body, status, attempts, next_at, created_at)
+         VALUES ('m1', 'sms', '09121234567', 'the words', 'pending', 0,
+                 '2030-01-01T00:00:00Z', '2030-01-01T00:00:00Z')",
+    )
+    .execute(&state.pool)
+    .await
+    .unwrap();
+    for sql in [
+        "SELECT body FROM outbox",
+        "SELECT * FROM outbox",
+        "SELECT id FROM outbox WHERE body LIKE 'the%'",
+    ] {
+        let body = Some(json!({ "sql": sql }));
+        let (s, out, t) = call(&app, "POST", "/v1/daftar/query", &c, body).await;
+        assert_eq!(s, StatusCode::OK, "{sql}: {t}");
+        assert!(!t.contains("the words"), "{sql}: {t}");
+        if sql.contains("WHERE") {
+            assert_eq!(out["rows"], json!([]), "{t}");
+        }
+    }
+    let (s, _, t) = call(&app, "GET", "/v1/daftar/tables/outbox/rows", &c, None).await;
+    assert_eq!(s, StatusCode::OK, "{t}");
+    assert!(!t.contains("the words"), "{t}");
+    let body = Some(json!({"table": "outbox", "key": "m1", "column": "body"}));
+    let (s, _, t) = call(&app, "POST", "/v1/daftar/reveal", &c, body).await;
+    assert_eq!(s, StatusCode::OK, "{t}");
+    assert!(t.contains("the words"), "{t}");
+    let body = Some(json!({ "table": "outbox" }));
+    let (s, _, t) = call(&app, "POST", "/v1/daftar/export", &c, body).await;
+    assert_eq!(s, StatusCode::OK, "{t}");
+    assert!(t.contains("body"), "{t}");
 }

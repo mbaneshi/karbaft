@@ -1197,7 +1197,8 @@ async fn columns_named_like_a_key_are_hidden() {
                     (table.name.as_str(), name),
                     ("outbox", "body") | ("event_log", "before" | "after")
                 );
-            let named = READABLE.iter().any(|r| (r.0, r.1) == (&table.name, name));
+            let named = READABLE.iter().any(|r| (r.0, r.1) == (&table.name, name))
+                || karb_daftar::catalogue::not_in_query().any(|c| c == (table.name.as_str(), name));
             if key && !named && spec.column.mask != karb_daftar::types::Mask::Hidden {
                 open.push(format!("{}.{name}", table.name));
             }

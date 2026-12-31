@@ -143,7 +143,7 @@ const RULES: &[Rule] = &[
             "delivery",
             "delivery_asked_at",
         ],
-        &["body"],
+        &[],
     ),
     rule(
         "notify_link_codes",
@@ -455,6 +455,15 @@ const ENTITY_VISIBLE: &[&str] = &[
 
 /// `(table, column)` pairs that are never shown anywhere, for the query
 /// box's authorizer.
+/// Masked everywhere else (revealed with its trace, exported by the right),
+/// and NULL in the query box.
+const NOT_IN_QUERY: &[(&str, &str)] = &[("outbox", "body")];
+
+/// What the query box reads as NULL: the hidden columns and [`NOT_IN_QUERY`].
+pub fn not_in_query() -> impl Iterator<Item = (&'static str, &'static str)> {
+    hidden_pairs().chain(NOT_IN_QUERY.iter().copied())
+}
+
 pub(crate) fn hidden_pairs() -> impl Iterator<Item = (&'static str, &'static str)> {
     RULES
         .iter()
