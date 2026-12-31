@@ -27,12 +27,20 @@
 //! }
 //! // .rows("owing").of::<Owing>()
 //! ```
+//!
+//! One with `mine` in place of `screen` is a person's own: its load says
+//! `read.me()` and narrows by the id it is given (F, FD-87). The kernel gives
+//! no answer of a load that did not ask, refuses whoever is not a signed-in
+//! person, and lets no module name it under `asks`. That the load does narrow
+//! by the id only a test with two people shows: each such read has one.
 
+use crate::auth::ActorKind;
 use crate::command::CommandError;
+use crate::ctx::Ctx;
 use crate::definition::check_schema;
 use crate::entity::EntityDef;
 use crate::manifest::Manifest;
-use crate::module_db::{Answers, Groups, Own, Read};
+use crate::module_db::{Answers, Groups, Me, Own, Read};
 use crate::record_type::{Commanded, Kin};
 use crate::side_table::SideTable;
 use anyhow::{Context, anyhow, bail, ensure};
@@ -58,6 +66,7 @@ pub struct NamedRead {
     narrow: Fields,
     load: Option<Load>,
     screen: Option<(&'static str, &'static str)>,
+    mine: bool,
 }
 
 struct Part {
@@ -80,6 +89,7 @@ impl NamedRead {
             narrow,
             load,
             screen: None,
+            mine: false,
         }
     }
 
@@ -149,6 +159,13 @@ impl NamedRead {
         self
     }
 
+    /// [`NamedRead::screen`], of the asker's own rows: the load says
+    /// [`Read::me`].
+    pub fn mine(mut self, label: &'static str, right: &'static str) -> NamedRead {
+        self.mine = true;
+        self.screen(label, right)
+    }
+
     /// What the server lists of a read with a screen: the fields of its one
     /// value, and each of its rows by name.
     fn listed(&self, owner: &str) -> anyhow::Result<Option<ScreenRead>> {
@@ -179,6 +196,7 @@ impl NamedRead {
             right,
             fields: self.parts.iter().flat_map(of).collect(),
             filters: self.narrow,
+            mine: self.mine,
             parts: parts.into(),
         }))
     }
@@ -217,6 +235,8 @@ pub struct ScreenRead {
     pub right: &'static str,
     pub fields: Vec<String>,
     pub filters: Fields,
+    /// Of the asker's own rows ([`NamedRead::mine`]).
+    pub mine: bool,
     /// By key: `{list, schema}`, the schema with a record's words.
     pub parts: Value,
 }
@@ -320,6 +340,11 @@ impl Reads {
             own.insert(m.id.clone(), (records.collect(), tables, commanded, groups));
         }
         for (asker, name) in asks.keys() {
+            let own_only = all.get(name.as_str()).is_some_and(|(_, r)| r.mine);
+            ensure!(
+                !own_only,
+                "module {asker} asks {name}: a person's own read is asked by no module"
+            );
             let absent = name.split_once('.').is_some_and(|n| !own.contains_key(n.0));
             let known = match name.starts_with("kernel.") {
                 true => kernel.has(name),
@@ -349,9 +374,31 @@ impl Reads {
             .collect()
     }
 
-    /// What a screen gets. The caller has asked the person's right.
+    /// What a screen gets. The caller has asked the person's right. It names
+    /// nobody, so a read of one's own refuses it.
     pub async fn load_screen(
         &self,
+        pool: &sqlx::SqlitePool,
+        name: &str,
+        narrow: Value,
+    ) -> Result<Value, CommandError> {
+        self.screen(None, pool, name, narrow).await
+    }
+
+    /// [`Reads::load_screen`] for the person of `ctx`.
+    pub async fn load_screen_as(
+        &self,
+        ctx: &Ctx,
+        pool: &sqlx::SqlitePool,
+        name: &str,
+        narrow: Value,
+    ) -> Result<Value, CommandError> {
+        self.screen(Some(ctx), pool, name, narrow).await
+    }
+
+    async fn screen(
+        &self,
+        ctx: Option<&Ctx>,
         pool: &sqlx::SqlitePool,
         name: &str,
         narrow: Value,
@@ -364,7 +411,24 @@ impl Reads {
         read.hand.0 = self.own(owner);
         // The server has asked the person's right.
         read.sees = crate::record_type::Sees::All;
+        if r.mine {
+            // A customer is a visitor to the dashboard; an agent, a key and
+            // a job are no person.
+            let person = ctx.filter(|c| c.actor.kind == ActorKind::Human);
+            let person = person.ok_or_else(|| {
+                let reason = format!("{name}: a signed-in person reads their own");
+                CommandError::Forbidden { reason }
+            })?;
+            read.me = Some(Me {
+                id: person.actor.sub.clone(),
+                now: person.clock.now(),
+            });
+        }
         let answer = r.load.expect("checked at the start")(&mut read, narrow).await?;
+        if r.mine && !read.asked_me {
+            let fault = anyhow!("{name}: its load did not say read.me(), so nothing is given");
+            return Err(fault.into());
+        }
         Ok(r.given(&answer).context(r.name)?)
     }
 

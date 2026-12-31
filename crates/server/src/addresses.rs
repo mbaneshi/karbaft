@@ -15,7 +15,7 @@ use axum::{
     body::Body,
     extract::Query,
     extract::{FromRequestParts, RawPathParams, Request, State},
-    http::{HeaderValue, Method, StatusCode, header, request::Parts},
+    http::{HeaderValue, Method, StatusCode, Uri, header, request::Parts},
     middleware::{from_fn, map_response},
     response::{Html, IntoResponse, Response},
     routing::{MethodFilter, on},
@@ -234,9 +234,10 @@ async fn keyed(
 async fn caller(
     state: &AppState,
     module: &str,
-    who: Who,
+    at: &Declared,
     parts: &mut Parts,
 ) -> Result<(Actor, RawPathParams), Response> {
+    let who = at.who;
     let mut member = None;
     let person = match who {
         Who::Person(_) | Who::Staff => {
@@ -253,7 +254,10 @@ async fn caller(
     };
     let params = RawPathParams::from_request_parts(parts, state).await;
     let params = params.map_err(IntoResponse::into_response)?;
-    if !state.modules.is_enabled(module) {
+    // After a subscription ends staff still read, as they do the records.
+    let staff_reads =
+        only_reads(who, &parts.method, at.writes_on_get()) && state.modules.open_to_read(module);
+    if !state.modules.is_enabled(module) && !staff_reads {
         // By whom the address is for, not by who happens to be signed in: a
         // public address answers everyone alike.
         return Err(match who {
@@ -291,6 +295,47 @@ async fn caller(
         // Answered by `keyed`, never here.
         (Who::Key, _) => Err(no_key()),
     }
+}
+
+/// The query as a map. Under `/v1/` a key that comes twice is refused: taken
+/// once, "only these" would be answered with other than was asked. At a page's
+/// address the last one counts, as at the pages: a link with a tag twice still
+/// opens. Reading texts does not fail today; if it ever does, that is refused
+/// under `/v1/`, not taken as no query, and a page answers as with none.
+fn one_of_each(uri: &Uri) -> Result<BTreeMap<String, String>, FieldErrors> {
+    let why = "the query cannot be read";
+    let pairs = match Query::<Vec<(String, String)>>::try_from_uri(uri) {
+        Ok(Query(pairs)) => pairs,
+        Err(_) if is_api(uri.path()) => {
+            return Err(FieldErrors::root("invalid", why.to_owned()));
+        }
+        Err(_) => Vec::new(),
+    };
+    let mut query = BTreeMap::new();
+    for (key, value) in pairs {
+        if query.insert(key.clone(), value).is_some() && is_api(uri.path()) {
+            let mut twice = FieldErrors::default();
+            let why = format!("{why}: this key comes twice");
+            twice.insert(format!("/{key}"), "invalid".to_owned(), why);
+            return Err(twice);
+        }
+    }
+    Ok(query)
+}
+
+/// Whether the call is a signed-in member of staff's. A new kind of caller does
+/// not compile until it is said here.
+fn staffs(who: Who) -> bool {
+    match who {
+        Who::Person(_) | Who::Staff => true,
+        Who::Visitor(_) | Who::Anyone | Who::Member(_) | Who::Key => false,
+    }
+}
+
+/// Whether such a call is staff only looking. A new kind of caller does not
+/// compile until it is said here.
+fn only_reads(who: Who, method: &Method, writes_on_get: &[&str]) -> bool {
+    staffs(who) && matches!(*method, Method::GET | Method::HEAD) && writes_on_get.is_empty()
 }
 
 /// Whether an answer of such an address is one caller's own. A new kind of
@@ -397,7 +442,7 @@ async fn serve(state: AppState, module: &str, at: &Declared, request: Request) -
             Err(e) => return e.into_response(),
         }
     } else {
-        match caller(&state, module, at.who, &mut parts).await {
+        match caller(&state, module, at, &mut parts).await {
             Ok((actor, params)) => (actor, params, None),
             Err(res) => return res,
         }
@@ -415,17 +460,13 @@ async fn serve(state: AppState, module: &str, at: &Declared, request: Request) -
     let house = Arc::new(state.agent_house());
     request.served(env!("KARB_VERSION"), house, holder);
     request.head = parts.method == Method::HEAD;
-    let query = Query::<BTreeMap<String, String>>::try_from_uri(&parts.uri);
-    // A query that cannot be read is refused: taken as none, "only these"
-    // would be answered with all.
-    request.query = match query {
-        Ok(Query(query)) => query,
-        Err(_) => {
-            let why = FieldErrors::root("invalid", "the query cannot be read".to_owned());
-            return Problem::from(CommandError::Invalid(why)).into_response();
-        }
+    request.query = match one_of_each(&parts.uri) {
+        Ok(query) => query,
+        Err(why) => return Problem::from(CommandError::Invalid(why)).into_response(),
     };
-    request.holds_inbox(state.inbox.clone());
+    if staffs(at.who) {
+        request.holds_inbox(state.inbox.clone());
+    }
     let headers = parts.headers.iter();
     // No module is told a session, and only an address for a key the key.
     let headers = headers.filter(|(k, _)| {
@@ -672,5 +713,23 @@ mod tests {
         let at = Declared::of(std::sync::Arc::new(Theirs));
         let res = inert(&at, "text/csv", Vec::new());
         assert_eq!(res.headers()[header::CACHE_CONTROL], "no-store");
+    }
+
+    #[test]
+    fn staff_only_look_where_nothing_is_written() {
+        let staff = Who::Person(&["x:read"]);
+        assert!(only_reads(staff, &Method::GET, &[]));
+        assert!(only_reads(staff, &Method::HEAD, &[]));
+        assert!(only_reads(Who::Staff, &Method::GET, &[]));
+        assert!(!only_reads(staff, &Method::POST, &[]));
+        assert!(!only_reads(staff, &Method::GET, &["x.note"]));
+        for who in [
+            Who::Anyone,
+            Who::Key,
+            Who::Visitor("x:see"),
+            Who::Member("x:own"),
+        ] {
+            assert!(!only_reads(who, &Method::GET, &[]));
+        }
     }
 }
