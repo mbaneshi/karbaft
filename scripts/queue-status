@@ -20,8 +20,8 @@ all=$(bash "$here/check-queue" --pieces | tr ',' '\n' | sort)
 tests() {
 	grep -aoE "^test .* \.\.\. FAILED|^not passed: .*|✘ .*|^error(\[[A-Z0-9]+\])?: .*" <<<"$1" | sed 's/^test //; s/ \.\.\. FAILED$//' | sort -u | sed '20q' || true
 }
-# shellcheck source=holds.sh
-. "$here/holds.sh"
+# shellcheck source=check-holds.sh
+. "$here/check-holds.sh"
 while true; do
 	# Two of these can run in one checkout: no FETCH_HEAD, and refs of the tree's own.
 	# A network that fails is not an answer: with --wait it is asked again.

@@ -34,5 +34,9 @@ if [ "${MAC_GATE:-}" = true ] && [ "${EVENT:-}" = pull_request ]; then
 		gate=true
 		[ "$code" = true ] || gate=docs
 	fi
+else
+	# The list is read to its end all the same: a writer that comes late to a closed pipe
+	# dies of it (exit 141), and with it a caller under pipefail.
+	[ -t 0 ] || cat >/dev/null
 fi
 echo "gate=$gate"

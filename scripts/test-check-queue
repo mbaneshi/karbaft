@@ -8,7 +8,7 @@ trap 'rm -rf "$t"' EXIT
 unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE CLAIM_SECONDS
 export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_SYSTEM=/dev/null
 export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@example.invalid GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@example.invalid
-mkdir "$t/s" "$t/bin" && cp "$here/check-queue" "$here/holds.sh" "$here/ci-draw" "$t/s/"
+mkdir "$t/s" "$t/bin" && cp "$here/check-queue" "$here/check-holds.sh" "$here/ci-draw" "$t/s/"
 printf '#!/bin/sh\nexit ${NO_DOCKER:-0}\n' >"$t/bin/docker" && chmod +x "$t/bin/docker"
 # The free disk: $FREE GB, and 20 more when the file $BIG is gone.
 printf '#!/bin/sh\nn=${FREE:-100}; [ -z "${BIG:-}" ] || [ -e "$BIG" ] || n=$((n + 20))\necho head; echo "x 1 1 $((n * 1048576)) 1 /"\n' >"$t/bin/df" && chmod +x "$t/bin/df"
@@ -16,6 +16,7 @@ export PATH=$t/bin:$PATH
 parts=$(bash "$here/check-queue" --pieces | tr ',' '\n')
 # shellcheck disable=SC2086 # one word a part
 printf 'echo "%s: a command"\n' $parts >"$t/s/mac-check"
+sed -n '/^holds() {$/,/^}$/p' "$here/mac-check" >>"$t/s/mac-check"
 printf '#!/bin/sh\n[ -z "${ONLY:-}" ] || [ "$1" = "$ONLY" ] || exit 0; [ "$1" != "${OLDER:-}" ] || GATE=$OLDGATE; echo "${GATE-success} deploy"; echo "${BGATE:-success} boundary"\n' >"$t/s/ci-jobs"
 cp "$here/ci-verdict" "$here/ci-gate.sh" "$t/s/"
 export QUEUE_SECONDS=0.1
@@ -303,7 +304,7 @@ x=$(printf '040000 tree %s\tresults\n' "$(printf '100644 blob %s\tfmt.1-1.result
 git push -q origin "$(git commit-tree "$x" -m r):refs/heads/check-results/$tree/shop/1-1"
 new=$(git commit-tree "$tree" -p "$old" -m again) && git push -q -f origin "$new:refs/heads/try/spoil"
 printf '#!/bin/sh\necho head; echo "x 1 1 99999999 1 /"\n' >"$t/tools/df"
-git clone -q "$(git remote get-url origin)" "$t/sh" && mkdir "$t/sh/scripts" && cp "$here/check-share" "$here/holds.sh" "$here/ci-draw" "$t/sh/scripts/" &&
+git clone -q "$(git remote get-url origin)" "$t/sh" && mkdir "$t/sh/scripts" && cp "$here/check-share" "$here/check-holds.sh" "$here/mac-check" "$here/ci-draw" "$t/sh/scripts/" &&
 	git -C "$t/sh" add scripts && git -C "$t/sh" -c user.name=t -c user.email=t@t commit -qm scripts
 share() { PATH=$t/tools:$PATH MAC_CHECK_PUBLISH=${3-a} bash "$t/sh/scripts/check-share" fmt "$1" "$tree" "$t/work-$2" 2>&1 || true; }
 is "a published run of another commit is refused" "$(share "$new" sp1 | grep -c "this tree has results of ${old:0:9} already")" 1
@@ -358,6 +359,7 @@ echo "got the lock" && sleep "${HOLD:-0}"
 cp "$lock/../e2e.owner" "$HOME/owner.seen" 2>/dev/null
 [ -n "${LEAVE:-}" ] || rmdir "$lock"
 M
+sed -n '/^holds() {$/,/^}$/p' "$here/mac-check" >>"$t/sh/scripts/mac-check"
 git -C "$t/sh" add scripts && git -C "$t/sh" -c user.name=t -c user.email=t@t commit -qm "a mac-check"
 owner=$t/home/.local/share/karbaft-ops/e2e.owner
 browser() { HOME=$t/home PATH=$t/pw:$t/tools:$PATH LOCK_SECONDS=1 MAC_CHECK_PUBLISH=${PUB:-a} bash "$t/sh/scripts/check-share" browser-dashboard "$new" "$tree" "$t/work-${1:-sp2}" 2>&1 || true; }
@@ -375,7 +377,14 @@ is "a living owner keeps it, and the run goes on when it is given back" "$(grep 
 is "a machine that stands says so on its result branch" "$(git ls-remote origin "refs/heads/check-results/$tree/waiter/reason-*" | wc -l | tr -d ' ')" 1
 mkdir "$lock" && touch -d "175 seconds ago" "$lock" && browser >"$t/five"
 is "a lock too young at the start is looked at again while the run waits" "$(grep -c "without an owner is taken away" "$t/five") $(grep -c "got the lock" "$t/five")" "1 1"
-kill "$OTHER"
+# The lock of a mac-check that writes its own number into it.
+rm -f "$owner" && mkdir "$lock" && echo "$OTHER" >"$lock/pid" && browser >"$t/six"
+is "a number in the lock that belongs to another program now is taken over" "$(grep -c "the browser lock of mac-check $OTHER, which is gone, is taken over" "$t/six") $(grep -c "got the lock" "$t/six")" "1 1"
+bash -c 'exec -a scripts/mac-check sleep 900' & living=$!
+sleep 0.5 && mkdir "$lock" && echo "$living" >"$lock/pid" && touch -d "10 minutes ago" "$lock"
+(sleep 6 && rm -f "$lock/pid" && rmdir "$lock") & browser >"$t/seven"
+is "a mac-check that lives keeps it, and gets no owner's file of ours" "$(grep -c "taken" "$t/seven") $(grep -c "got the lock" "$t/seven")" "0 1"
+kill "$OTHER" "$living"
 git push -q origin ":refs/heads/try/lock"
 git push -q origin ":refs/heads/try/spoil"
 version try/three third

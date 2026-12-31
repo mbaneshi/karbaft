@@ -70,8 +70,8 @@ if [ "$(git rev-parse --is-shallow-repository)" = true ]; then git fetch -q --un
 began=$work/began
 checker=$(git hash-object "$here/mac-check")
 say() { echo "$(date -u +%H:%M:%S) $*"; }
-# shellcheck source=holds.sh
-. "$here/holds.sh"
+# shellcheck source=check-holds.sh
+. "$here/check-holds.sh"
 
 # The waiting versions, lowest first: "<commit> <tree> <branch>".
 # ours: would the merge take these 22 parts? A version that changes the check itself needs

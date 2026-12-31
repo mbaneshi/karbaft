@@ -21,8 +21,15 @@ is "a change to a workflow: as before" false pull_request true .github/workflows
 is "a change to a CI script, among others: as before" false pull_request true $'README.md\nscripts/ci-test'
 is "no list of files: as before" false pull_request true ''
 is "a change to the check script: as before" false pull_request true scripts/mac-check
+is "a change to what holds dev means: as before" false pull_request true scripts/check-holds.sh
 is "a lowered test count: as before" false pull_request true scripts/check-counts
 is "documents only: no verdict asked" docs pull_request true $'README.md\ndocs/a.md'
 is "the system map is read by a test" true pull_request true docs/architecture/SYSTEM_MAP.md
 
+# Under load the list can come after the answer is known: that kills no caller (exit 141).
+late=$({ sleep 0.2; echo crates/core/src/lib.rs; } | EVENT=push MAC_GATE=true bash "$here/ci-gate.sh") && rc=0 || rc=$?
+if [ "$rc $late" = "0 gate=false" ]; then echo "ok   a list that comes late"; else
+	echo "FAIL a list that comes late: exit $rc, $late"
+	failed=1
+fi
 exit "$failed"

@@ -30,8 +30,8 @@ parts=$(share "$n")
 stop() { echo "CHECK SHARE $n NOT RUN: $*"; exit 1; }
 here=$(CDPATH='' cd -- "$(dirname "$0")" >/dev/null && pwd)
 began=$(date +%s)
-# shellcheck source=holds.sh
-. "$here/holds.sh"
+# shellcheck source=check-holds.sh
+. "$here/check-holds.sh"
 
 for tool in git node pnpm rustup cargo cc pgrep awk; do command -v "$tool" >/dev/null || stop "$tool is missing"; done
 mkdir -p "$w/.cargo" "$w/tmp" "$w/out"
@@ -134,25 +134,43 @@ e2e=$HOME/.local/share/karbaft-ops/e2e.lock owner=$HOME/.local/share/karbaft-ops
 # builds, the picture check, another mac-check until its result is written.
 holders='playwright|e2e-site-docker|e2e:site:docker|pixel-check/proof|scripts/mac-check'
 lock_id() { stat -c '%i.%Y' "$e2e" 2>/dev/null || stat -f '%i.%m' "$e2e" 2>/dev/null || true; }
+# ours <pid>: is it this run or one of its children?
+ours() {
+	local up=$1
+	while [ "${up:-0}" -gt 1 ] && [ "$up" != "$$" ]; do up=$(ps -o ppid= -p "$up" 2>/dev/null | tr -d ' '); done
+	[ "$up" = "$$" ]
+}
 # others: the processes that may hold the lock and are none of this run.
 others() {
-	local p up
+	local p
 	for p in $(pgrep -f "$holders" 2>/dev/null); do
-		up=$p
-		while [ "${up:-0}" -gt 1 ] && [ "$up" != "$$" ]; do up=$(ps -o ppid= -p "$up" 2>/dev/null | tr -d ' '); done
-		[ "$up" = "$$" ] || ! kill -0 "$p" 2>/dev/null || echo "$p"
+		ours "$p" || ! kill -0 "$p" 2>/dev/null || echo "$p"
 	done
 }
+# left_boxes: what a dead run left in containers works in this folder, which is ours alone.
+left_boxes() {
+	local boxes
+	boxes=$(docker ps -q --filter "volume=$w/target" 2>/dev/null) || boxes=
+	# shellcheck disable=SC2086 # one word for each container
+	[ -z "$boxes" ] || docker kill $boxes >/dev/null 2>&1 || true
+}
 free_lock() {
-	local id boxes
+	local id boxes p
 	id=$(lock_id)
 	[ -n "$id" ] || return 0
+	# mac-check writes its number into the lock and takes a dead one's over by itself. After
+	# a restart of the machine that number can belong to another program: looked at here.
+	if p=$(cat "$e2e/pid" 2>/dev/null) && [ -n "$p" ]; then
+		! ps -o args= -p "$p" 2>/dev/null | grep -F mac-check >/dev/null || return 0
+		left_boxes
+		[ "$(cat "$e2e/pid" 2>/dev/null)" = "$p" ] || return 0
+		rm -f "$e2e/pid"
+		if rmdir "$e2e"; then echo "$(date -u +%H:%M:%S) the browser lock of mac-check $p, which is gone, is taken over"; fi
+		return 0
+	fi
 	if [ "$(sed -n 3p "$owner" 2>/dev/null)" = "$id" ]; then
 		! alive "$owner" || return 0
-		# What the dead run left in containers works in this folder, which is ours alone.
-		boxes=$(docker ps -q --filter "volume=$w/target" 2>/dev/null) || boxes=
-		# shellcheck disable=SC2086 # one word for each container
-		[ -z "$boxes" ] || docker kill $boxes >/dev/null 2>&1 || true
+		left_boxes
 		if rmdir "$e2e"; then echo "$(date -u +%H:%M:%S) the browser lock of process $(head -1 "$owner"), which is gone, is taken over"; fi
 		rm -f "$owner"
 	elif [ -n "$(find "$e2e" -maxdepth 0 -mmin +2)" ] && boxes=$(docker ps --format '{{.Image}}' 2>/dev/null) &&
@@ -166,7 +184,9 @@ watch_lock() {
 	while sleep "${LOCK_SECONDS:-10}" && kill -0 "$$" 2>/dev/null; do
 		id=$(lock_id)
 		if [ -z "$id" ]; then waited=0; continue; fi
-		if [ "$id" != "$1" ]; then
+		if [ -e "$e2e/pid" ]; then
+			if ours "$(cat "$e2e/pid" 2>/dev/null)"; then waited=0; continue; fi
+		elif [ "$id" != "$1" ]; then
 			[ "$(sed -n 3p "$owner" 2>/dev/null)" = "$id" ] || printf '%s\n%s\n%s\n' "$$" "$(started $$)" "$id" >"$owner"
 			continue
 		fi
