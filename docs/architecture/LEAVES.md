@@ -30,7 +30,7 @@ The numbers below are the starting numbers, counted on `dev` `67052936f`: the fi
 
 | Row | Where it goes | Lines | Doors | Calls |
 |---|---|---|---|---|
-| Booking | the `appointments` module | 1,669 | 26 | 14 |
+| Booking | the `appointments` module | 1,669 | 24 | 14 |
 | Shop | the `shop` module | 0 | 0 | 0 |
 | Content plan | the `content` module | 0 | 0 | 0 |
 | Tasks and colleagues' work | the `work` module | 0 | 0 | 0 |
@@ -38,18 +38,18 @@ The numbers below are the starting numbers, counted on `dev` `67052936f`: the fi
 | Keys and MCP | the `mcp` module | 1,453 | 16 | 5 |
 | Search engines | the `seo` module | 397 | 1 | 10 |
 | Control room | the `fleet` module | 2,616 | 21 | 8 |
-| Agent and brief | a consumer of the kernel: the agent loop | 5,146 | 78 | 23 |
-| Page builder and look | a shared program | 15,036 | 88 | 226 |
+| Agent and brief | a consumer of the kernel: the agent loop | 5,146 | 77 | 23 |
+| Page builder and look | a shared program | 15,036 | 85 | 226 |
 | Visitor numbers | a shared program | 2,935 | 3 | 12 |
-| Members and plans | a shared program | 3,297 | 45 | 16 |
-| Sign-in and staff | a shared program | 2,193 | 38 | 49 |
+| Members and plans | a shared program | 3,297 | 42 | 16 |
+| Sign-in and staff | a shared program | 2,193 | 37 | 49 |
 | Files | a shared program | 4,233 | 29 | 26 |
-| Languages | a shared program | 2,369 | 33 | 70 |
+| Languages | a shared program | 1,560 | 29 | 52 |
 | Notices and inbox | a shared program | 678 | 12 | 20 |
 | Wallet's shop front | a shared program | 256 | 21 | 5 |
-| Packs and samples | a tool beside the server | 5,741 | 33 | 39 |
+| Packs and samples | a tool beside the server | 5,736 | 32 | 35 |
 | Dashboard shell | a shared program | 5,827 | 62 | 9 |
-| Stays: server | the program that starts, listens and hands out | 8,718 | – | – |
+| Stays: server | the program that starts, listens and hands out | 8,717 | – | – |
 | Stays: kernel | the eleven parts and what they stand on | 24,394 | – | – |
 | Stays: look, pure | `karb-look`, a library under the kernel | 258 | – | – |
 | Stays: theme, pure | `karb-theme`, a library beside `karb-look`; it went under the kernel, and is not counted as gone | 2,376 | – | – |
@@ -83,7 +83,7 @@ Proposed by F and 5. Each move still needs the founder's own yes.
 - **Members and plans** `server/api/end_users.rs`, `server/api/plans.rs`, `server/end_users.rs`, `server/plans.rs`, `core/end_user.rs`, `core/plans.rs`
 - **Sign-in and staff** `server/api/auth.rs`, `server/api/colleagues.rs`, `server/colleagues.rs`, `server/phone_codes.rs`, `core/otp.rs`, `core/phone_signin.rs`, `core/staff.rs`
 - **Files** `server/api/storage.rs`, `server/storage.rs`, `core/storage/`, `core/storage_config.rs`
-- **Languages** `server/api/translations.rs`, `server/dates.rs`, `server/language.rs`, `server/translations_import.rs`, `server/translations_view.rs`, `server/wording.rs`, `server/wording_pt.rs`, `core/base_lang.rs`, `core/portuguese.rs`, `core/settings/languages.rs`, `core/translation.rs`, `core/translation_text.rs`, `core/wording.rs`
+- **Languages** `server/api/translations.rs`, `server/language.rs`, `server/translations_import.rs`, `server/translations_view.rs`, `core/base_lang.rs`, `core/portuguese.rs`, `core/settings/languages.rs`, `core/translation.rs`, `core/translation_text.rs`, `core/wording.rs`
 - **Notices and inbox** `server/api/inbox.rs`, `server/api/outbox.rs`, `server/sms_alarm.rs`, `core/inbox.rs`, `core/notify.rs`
 - **Wallet's shop front** `server/api/wallet.rs`, `server/pay.rs`
 - **Packs and samples** `server/home.rs`, `server/home_links.rs`, `server/opening.rs`, `server/pack.rs`, `server/pack_demo.rs`, `server/pack_demo_remove.rs`, `server/recipe.rs`, `server/sample_site.rs`, `server/sample_text.rs`
