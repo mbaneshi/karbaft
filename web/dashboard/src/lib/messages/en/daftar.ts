@@ -103,6 +103,7 @@ export const PROBLEMS = {
 	'data.table_not_found': 'This table was not found.',
 	'data.row_not_found': 'This row was not found; it may have been deleted.',
 	'data.forbidden': 'You do not have permission to see this data.',
+	'data.query_join': 'Write the join condition with ON, as in ON a.x = b.x',
 	'data.query_rejected': 'Only a read-only query (SELECT, WITH or EXPLAIN) is accepted.',
 	'data.query_timeout': 'The query took longer than 2 seconds and was stopped. Make it narrower.',
 	'data.query_failed': 'The query did not run. Check the table and column names.'

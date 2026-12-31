@@ -144,7 +144,7 @@ async function openRow(label: string) {
 
 describe('Daftar problem messages', () => {
 	it('has Persian copy for every Daftar problem code, merged into problemMessage', () => {
-		for (const code of ['data.table_not_found', 'data.row_not_found', 'data.forbidden', 'data.query_rejected', 'data.query_timeout', 'data.query_failed']) {
+		for (const code of ['data.table_not_found', 'data.row_not_found', 'data.forbidden', 'data.query_rejected', 'data.query_join', 'data.query_timeout', 'data.query_failed']) {
 			expect(PROBLEMS[code], code).toMatch(/[؀-ۿ]/);
 			expect(problemMessage(new Problem({ status: 400, title: '', detail: '', code }))).toBe(PROBLEMS[code]);
 		}
