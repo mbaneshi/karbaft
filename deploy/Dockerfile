@@ -72,6 +72,8 @@ COPY Cargo.toml Cargo.lock ./
 COPY crates ./crates
 COPY themes ./themes
 COPY packs ./packs
+# The country files, made into constants at compile time (crates/countries).
+COPY countries ./countries
 COPY design ./design
 # The What's new page embeds the release notes at compile time (#456); without this the build fails (v0.18.9).
 COPY docs/releases ./docs/releases
