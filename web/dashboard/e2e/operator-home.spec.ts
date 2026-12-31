@@ -190,7 +190,7 @@ test('every control is at least 44 px tall at 360 px', async ({ page, external }
 test('a block that cannot be read says so and the others still show', async ({ page, external }) => {
 	void external;
 	await mock(page, 'loaded');
-	await page.route('**/v1/wallet', (route) =>
+	await page.route('**/v1/reads/kernel.wallet', (route) =>
 		route.fulfill({ status: 403, json: { status: 403, title: 'forbidden', detail: 'you do not have permission', code: 'auth.forbidden' } })
 	);
 	await open(page, '/', 'light');
@@ -203,13 +203,13 @@ test('a block that cannot be read says so and the others still show', async ({ p
 	for (const i of [0, 1, 2]) await expect(region(page, i).getByRole('listitem').first()).toBeVisible();
 });
 
-test('refresh asks the four routes again', async ({ page, external }) => {
+test('refresh asks every route again', async ({ page, external }) => {
 	void external;
 	await show(page, 'loaded', 'light');
 	const paths = asked(page);
 	await page.getByRole('button', { name: 'تازه‌سازی' }).click();
 	await settled(page);
-	await expect.poll(() => READ_PATHS.map((p) => paths.filter((x) => x === p).length)).toEqual([1, 1, 1, 1]);
+	await expect.poll(() => READ_PATHS.map((p) => paths.filter((x) => x === p).length)).toEqual(READ_PATHS.map(() => 1));
 });
 
 test('the header leads to the overview of this site, which keeps its own address', async ({ page, external }) => {
