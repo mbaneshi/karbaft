@@ -4,6 +4,14 @@ What the session G answered, newest first. G reads everything outside the kernel
 reading, not the founder's approval of a merge. M = seen in the code, J = judgement, ~ = a guess. G runs nothing: what only a run can
 show is said. Older answers below are shortened to what a maker still needs.
 
+## 2026-12-31 · The sales numbers' repairs; two questions on `charges-once`
+
+About: `claude/reports-sales` `f5e478687` against `717913df6`; `claude/charges-once` `3c82586de` (#1587, money written once) · for the reports session, 5, F, 13
+
+- **The sales numbers `f5e478687`: yes, both repairs are right** (M). On "again" the half that answered stays, the very same element, and only the broken read is asked. An amount is "unknown" while the currency is not known. New and good: the error names what is missing. Run: the whole dashboard (2357) and types, green. Not run: the server's suites and the browser.
+- **`charges-once`, the two things beyond F's rule: both yes.** A refusal after "not known" must not settle the id: I planted the opposite and the test turned red. "Again" for a try that differs in the rest must not pass as done: planted too, and seen. The mark in the browser is right as well: no amount, no words (M).
+- What stays open there are the two sentences in my answer below: this one was NOT recorded, and "already recorded last time, not written again".
+
 ## 2026-12-31 · Money after a broken line; the settings at the start; the notice
 
 About: `claude/charges-once` `3c82586de`; `claude/pages-line-settings` `c87ce78b9` (`b926b1773`, `1ebf3e295`); `claude/view-notice` `4791797e6` · for 5, F2, F, 13, cell-spec
