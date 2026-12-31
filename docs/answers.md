@@ -2,6 +2,38 @@
 
 What the session F (reader of kernel and architecture) answered, newest first. An answer is a reading, not an approval of a merge by the founder. In a block, M = seen in the code or the page, J = judgement; F ran no tests unless it says so.
 
+## 2026-12-31 02:22 UTC · A pause in the outbox: the rule yes, kept in memory and not read from the rows
+
+About: `docs/architecture/outbox-pause.md` at `66391b43`, `claude/bale-gateway-errors` (#1552)
+
+```text
+برای نشستِ «Stop Bale messages from going out twice» و ۵
+
+مکث در صفِ ارسال، outbox-pause.md، 66391b43. M = در کد دیدم، J = نظر. test اجرا نکردم.
+
+قاعده: بله. ۱، ۲، ۴، ۸، ۱۶ و حداکثر ۳۰ دقیقه.
+
+━━ اول، راهِ خواندن از ردیف‌ها: نه ━━
+   «دوباره بفرست» همان ردیف را از failed/unknown به pending برمی‌گرداند و delivery را خالی می‌کند (M).
+   پس شمارش کم می‌شود: اگر فقط یک پیامِ نامعلوم باشد، یک فشار مکث را تمام می‌کند. بدتر، صف به ترتیبِ
+   next_at است (M)؛ یعنی اول یک پیامِ قدیمی‌ترِ دیگر می‌رود و همان هم نامعلوم می‌شود.
+   به‌جایش در حافظه: برای هر channel «تا کی» و «چندمین بار»، کنارِ jobِ ارسال.
+   - بهایش: بعد از هر restart یک پیام بیشتر امتحان می‌شود. قبول است.
+   - سودش: query تازه ندارد، به next_at دست نمی‌زند و دکمهٔ دستی رویش اثر ندارد.
+   - پایانِ مکث: هر جوابِ روشن از provider، نه فقط قبول شدن؛ «شماره غلط است» هم یعنی زنده است.
+
+━━ دو سؤال ━━
+   ۱. به ازای channel. بله و پیامک همین حالا از هم جدا می‌روند (M). به ازای provider وقتی واقعاً لازم شد.
+   ۲. «دوباره بفرست» هم صبر کند. ولی صاحبِ سایت ببیند: «ارسال تا ساعتِ … متوقف است». اگر نشان دادنش
+      در همین تکه جا نشد، جدا بیاید، ولی پیش از ۵۰۲ شدن به «شاید رسیده».
+   کدهای ورود از این صف نمی‌روند، مستقیم فرستاده می‌شوند (M)؛ پس مکث کسی را پشتِ در نگه نمی‌دارد.
+
+━━ test و سقف ━━
+   همان test صفحه، به‌اضافهٔ: وسطِ مکث «دوباره بفرست» زده شود؛ هیچ پیامی نرود و مکث کوتاه نشود.
+   سقف ۴۰ خط، بدونِ نامِ تازه در sdk. بعد از قطارِ A و B.
+   از «آنچه بعد باز می‌شود» فقط بله. کاوه‌نگار و ملی‌پیامک با پیامک پارک‌اند.
+```
+
 ## 2026-12-31 02:10 UTC · YES: 963bd4cb7, train B is free to go
 
 About: `963bd4cb7` on `claude/upbeat-rubin-1wsjvo`
