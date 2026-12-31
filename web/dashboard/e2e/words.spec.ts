@@ -54,3 +54,15 @@ test('switching the language on the account page fetches the other words and sho
 	expect(words.asked()).toEqual(['en']);
 	expect(errors).toEqual([]);
 });
+
+for (const lang of ['fa', 'en', 'pt'])
+	test(`the page's head asks for the words of ${lang} without waiting for the program`, async ({ page, external }) => {
+		void external;
+		await page.addInitScript((l) => localStorage.setItem('karb.dashboard.lang', l), lang);
+		// The program never starts: whatever is asked for, the page itself asked.
+		await page.route('**/_app/immutable/entry/*.js', (r) => r.abort());
+		const words = watch(page);
+		await page.goto('/admin/shop/orders');
+		await page.waitForLoadState('load');
+		await expect.poll(() => words.asked()).toEqual(ASKS[lang]);
+	});
