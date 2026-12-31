@@ -71,6 +71,14 @@ By reading, on train/b2 `d9f7a3ec9`. **No query of crm or booking names another 
 
 ## Report
 
+**31 December, 14:44 UTC. From m2:**
+
+- **`claude/row-fault` 1433d9e02:** the kernel's function alone, one commit on dev 28a0f374d; F2's additions follow on it. `claude/appt-pass-1` a17a4c8c6 has the same; its last head follows with F's test for a quiet day.
+- **`claude/timed-jobs-2` 3e0eb2622: `proactive.scan` is repaired,** five tests red before; a count for each of its three rules. **`crm.notice.feed` never owed the law:** tried with ten kinds of odd receiver before a sound one, the sound one gets its message each time, once. No code changed there. **Eight owe it now.**
+- **Owners, for 5 to give out:** `shop.order_retention` steward worker 1 · `charges.retention` accounts · `work.rules` open (contract-file moved Tasks) · `payment.reconcile` and `wallet.hold.sweep` open, money, alone · `entitlement.expire` open (contract-crate has Members and plans) · `proposal.sweep` and `subscription.scan` open. m2 is free for `work.rules` if nobody has it.
+
+**A question for F: does the law hold for a "no" that can't be read?** A contact whose stored data is no JSON stops every notice, on purpose and by a test of 31 December: nobody can say whether that person has said no. The law says one row must not stop the others. The steward's leaning: leave it stopping. A message to somebody who said no can't be taken back; a notice that waits can be sent tomorrow. But the owner should be told why it waits; today only the job's list says so.
+
 **31 December, 14:37 UTC. For F, no hurry: the plan for the offers as a record is on paper,** `claude/crm-offers-plan` 113662566, `docs/operations/offers-as-records.md` (m1). 16 of crm's 27 direct writes hang on it. No code before F has read it and the founder has answered. m1's four questions: (1) a record that goes with its parent (`GOES_WITH`): when, and by whom? Without it m1 would not begin. (2) Does the token stay in a side table? (3) A random secret from the program: a small kernel call. (4) The offer's own six events beside the record's, or carried by its writes?
 
 The steward's reading: the plan is sound, two releases with a way back whole. **5: its three questions for the founder are not for tonight;** they come after F's answer. Until then m1 writes the scenario for today's offers, which is of use whatever is decided.
