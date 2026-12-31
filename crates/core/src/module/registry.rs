@@ -513,6 +513,7 @@ impl ModuleRegistry {
             sitemaps: collected.iter().map(listed).collect(),
             pool: pool.clone(),
             prices: gate.config_prices(),
+            clock: clock.clone(),
             sold: collected
                 .iter()
                 .filter(|c| !c.built_in)

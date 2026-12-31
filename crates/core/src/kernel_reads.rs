@@ -3,7 +3,9 @@
 //! Each is for a module to ask (`NAMES`) or for a dashboard screen
 //! (`screens`, at `/v1/reads/{name}`), never both.
 
+use crate::clock::Clock;
 use crate::command::{CommandError, FieldErrors};
+use crate::end_user;
 use crate::module_db::Read;
 use crate::named_read::{Answering, NamedRead, OwnReads};
 use crate::public_page::Sitemap;
@@ -12,6 +14,7 @@ use anyhow::anyhow;
 use schemars::JsonSchema;
 use serde_json::{Value, json};
 use sqlx::SqlitePool;
+use std::sync::Arc;
 
 const NAMES: [&str; 1] = ["kernel.sitemap"];
 
@@ -24,6 +27,32 @@ pub(crate) struct KernelReads {
     pub prices: Option<wallet::PriceList>,
     /// `feature:<key>` of each thing this build sells.
     pub sold: Vec<String>,
+    pub clock: Arc<dyn Clock>,
+}
+
+/// The one value of `kernel.members`.
+#[derive(JsonSchema)]
+#[allow(dead_code)]
+struct MembersPage {
+    #[schemars(extend("x-label" = "کل اعضا"))]
+    total: i64,
+    /// The `after` of the next page; none on the last.
+    #[schemars(extend("x-label" = "صفحهٔ بعد"))]
+    next: Option<String>,
+}
+
+/// A member as the dashboard lists them: no number, not even a masked one.
+#[derive(JsonSchema)]
+#[allow(dead_code)]
+struct MemberRow {
+    #[schemars(extend("x-label" = "شناسه"))]
+    id: String,
+    #[schemars(extend("x-label" = "تاریخ ثبت"))]
+    created_at: String,
+    #[schemars(extend("x-label" = "آخرین ورود"))]
+    last_seen_at: String,
+    #[schemars(extend("x-label" = "نشست‌های باز"))]
+    sessions: i64,
 }
 
 /// The one value of `kernel.wallet`.
@@ -79,6 +108,10 @@ impl OwnReads for KernelReads {
         NAMES.contains(&name)
     }
 
+    fn rights(&self) -> &'static [&'static str] {
+        &["wallet:read", "end_user:read"]
+    }
+
     fn screens(&self) -> Vec<NamedRead> {
         vec![
             NamedRead::new("kernel.wallet")
@@ -105,6 +138,13 @@ impl OwnReads for KernelReads {
                 .rows("features")
                 .of::<UnitPrice>()
                 .screen("قیمت امکانات", "entitlement:purchase"),
+            NamedRead::new("kernel.members")
+                .value("page")
+                .of::<MembersPage>()
+                .rows("members")
+                .of::<MemberRow>()
+                .narrow_by(&["after", "limit", "phone"])
+                .screen("اعضای سایت", "end_user:read"),
         ]
     }
 
@@ -117,6 +157,7 @@ impl OwnReads for KernelReads {
     ) -> Result<Value, CommandError> {
         match name {
             "kernel.sitemap" => Ok(json!({ "entries": self.sitemap(read, on).await })),
+            "kernel.members" => self.members(&narrow).await,
             "kernel.wallet" => self.wallet().await,
             "kernel.wallet_ledger" => self.ledger(&narrow).await,
             "kernel.wallet_features" => {
@@ -131,6 +172,30 @@ impl OwnReads for KernelReads {
 }
 
 impl KernelReads {
+    /// A number searches the list (whole, or its last four digits) and is
+    /// never in the answer.
+    async fn members(&self, narrow: &Value) -> Result<Value, CommandError> {
+        let limit = number(narrow, "limit")?.unwrap_or(50).clamp(1, 200);
+        let phone = narrow["phone"].as_str().filter(|p| !p.trim().is_empty());
+        let after = narrow["after"].as_str();
+        let now = self.clock.now();
+        let mut items = end_user::list(&self.pool, after, limit + 1, phone, now).await?;
+        let more = items.len() as i64 > limit;
+        items.truncate(limit as usize);
+        let next = items.last().filter(|_| more).map(|u| u.id.clone());
+        let total = end_user::count(&self.pool).await?;
+        let row = |u: end_user::EndUser| {
+            json!({
+                "id": u.id,
+                "created_at": u.created_at,
+                "last_seen_at": u.last_seen_at,
+                "sessions": u.sessions,
+            })
+        };
+        let members: Vec<Value> = items.into_iter().map(row).collect();
+        Ok(json!({ "page": { "total": total, "next": next }, "members": members }))
+    }
+
     async fn wallet(&self) -> Result<Value, CommandError> {
         let held = wallet::status(&self.pool).await?;
         let (mut prices, source) = wallet::prices(&self.pool, self.prices.as_ref()).await?;

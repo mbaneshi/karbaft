@@ -1723,6 +1723,16 @@ crm.sales_numbers weeks: week won
 journeys asks licenses.catalogue
 journeys asks licenses.finder
 journeys asks licenses.one
+kernel.members members: id created_at last_seen_at sessions
+kernel.members page: total next
+kernel.wallet ai_models: model prompt_per_1k_rial completion_per_1k_rial
+kernel.wallet holds: id at amount_rial capability expires_at
+kernel.wallet totals: capability spent_rial quantity uses
+kernel.wallet units: capability unit rial_per_unit
+kernel.wallet wallet: mode balance_rial held_rial available_rial prices_source ai_hold_rial min_charge_rial ai_markup_percent
+kernel.wallet_features features: capability unit rial_per_unit
+kernel.wallet_ledger entries: id at kind amount_rial capability provider unit quantity reference hold_id actor note ref
+kernel.wallet_ledger page: next
 leads.new_since requests: id drafted
 leads.one request: is_new
 licenses.catalogue catalogue: filled
@@ -1762,7 +1772,9 @@ work asks leads.one
 ///   wrote to be shown to search engines on every page. Its `tags` have the
 ///   name and content of a page's meta tag. No person.
 /// - `licenses.finder`: the name of a sector of trades. No person.
-const PERSONAL_FIELDS_GIVEN: [&str; 13] = [
+/// - `kernel.wallet_ledger`: the free note of a money entry, to whoever may
+///   read the wallet. `kernel.members` gives no name and no number.
+const PERSONAL_FIELDS_GIVEN: [&str; 14] = [
     "appointments.day bookings: id provider start_label end_label service service_id status name mobile tracking_code movable reminded reminder_stage reminder_why reminder_reason",
     "appointments.day providers: id name",
     "appointments.hours providers: id name dated_rules",
@@ -1772,6 +1784,7 @@ const PERSONAL_FIELDS_GIVEN: [&str; 13] = [
     "charges.leases_ending leases: lease unit_label tenant_name until",
     "charges.month owing: lease unit unit_label tenant_name has_phone owed_rial reminded_at",
     "crm.contact contact: contact_name",
+    "kernel.wallet_ledger entries: id at kind amount_rial capability provider unit quantity reference hold_id actor note ref",
     "licenses.finder licenses: id title issuer sector_name",
     "licenses.finder sectors: slug name count",
     "seo.head site: name defaults logo phone address profiles seal_image seal_link",
@@ -1846,7 +1859,31 @@ fn a_shown_struct_hides_no_field_from_the_list() {
     assert_eq!(of(all, "    a: String,"), None);
 }
 
-/// The named reads and `asks` lines of every module, as [`NAMED_READS`].
+/// The reads declared in `code`, as lines of [`NAMED_READS`].
+fn reads_in(code: &str, fields: &dyn Fn(&str) -> Vec<String>, out: &mut Vec<String>) {
+    for one in code.split("NamedRead::new(").skip(1) {
+        let name = &quoted(one)[0];
+        let one = one.split(".load(").next().unwrap();
+        let one = one.split(".screen(").next().unwrap();
+        let parts = one.split(".value(").flat_map(|p| p.split(".rows(")).skip(1);
+        for part in parts {
+            let gives = part
+                .split(".gives(")
+                .nth(1)
+                .and_then(|g| g.split(')').next());
+            let typed = part.split(".of::<").nth(1);
+            let gives = match typed.and_then(|t| t.split('>').next()) {
+                Some(of) => fields(of),
+                None => quoted(gives.unwrap_or_default()),
+            };
+            let key = &quoted(part)[0];
+            out.push(format!("{name} {key}: {}", gives.join(" ")));
+        }
+    }
+}
+
+/// The named reads and `asks` lines of every module and of the kernel, as
+/// [`NAMED_READS`].
 fn named_reads() -> Vec<String> {
     let mut out = Vec::new();
     for dir in held_dirs() {
@@ -1863,26 +1900,41 @@ fn named_reads() -> Vec<String> {
         }
         for file in src_files(&dir) {
             let code = lex(&read(&file), true);
-            for one in code.split("NamedRead::new(").skip(1) {
-                let name = &quoted(one)[0];
-                let one = one.split(".load(").next().unwrap();
-                let parts = one.split(".value(").flat_map(|p| p.split(".rows(")).skip(1);
-                for part in parts {
-                    let gives = part
-                        .split(".gives(")
-                        .nth(1)
-                        .and_then(|g| g.split(')').next());
-                    let typed = part.split(".of::<").nth(1);
-                    let gives = match typed.and_then(|t| t.split('>').next()) {
-                        Some(of) => fields_of(&code, of),
-                        None => quoted(gives.unwrap_or_default()),
-                    };
-                    let key = &quoted(part)[0];
-                    out.push(format!("{name} {key}: {}", gives.join(" ")));
-                }
-            }
+            reads_in(&code, &|of| fields_of(&code, of), &mut out);
         }
     }
+    // The kernel's own, whose types may stand in other files of it.
+    let core = root().join("crates/core");
+    let files: Vec<String> = src_files(&core)
+        .iter()
+        .map(|f| lex(&read(f), true))
+        .collect();
+    let code = lex(&read(&core.join("src/kernel_reads.rs")), true);
+    let of = |name: &str| {
+        let at = format!("struct {name} {{");
+        let mut found = files.iter().filter(|f| f.contains(&at));
+        let file = found.next().unwrap_or_else(|| panic!("no struct {name}"));
+        assert!(found.next().is_none(), "two structs {name}");
+        // A field served under another name is listed under both: the list
+        // hides neither. Anything else that hides a field is still refused.
+        let start = file.find(&at).expect("found above");
+        let body = file[start..].split("\n}").next().unwrap();
+        let other = "#[serde(rename = \"";
+        let served = body.lines().filter_map(|l| {
+            let name = l.trim().strip_prefix(other)?;
+            name.strip_suffix("\")]")
+        });
+        let served: Vec<String> = served.map(str::to_owned).collect();
+        let renaming = |l: &str| {
+            let l = l.trim();
+            l.starts_with(other) || l.starts_with("#[sqlx(rename = \"")
+        };
+        let plain: Vec<&str> = file.lines().filter(|l| !renaming(l)).collect();
+        let mut fields = fields_of(&plain.join("\n"), name);
+        fields.extend(served);
+        fields
+    };
+    reads_in(&code, &of, &mut out);
     out.sort();
     out
 }

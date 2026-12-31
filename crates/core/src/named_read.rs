@@ -260,6 +260,10 @@ pub(crate) trait OwnReads: Send + Sync {
     /// Those a dashboard shows, declared as a module's are, with no `load`:
     /// no module asks them.
     fn screens(&self) -> Vec<NamedRead>;
+    /// The rights of those screens that no command asks for.
+    fn rights(&self) -> &'static [&'static str] {
+        &[]
+    }
     async fn answer(
         &self,
         read: &mut Read,
@@ -366,6 +370,12 @@ impl Reads {
             .collect()
     }
 
+    /// Whether only a person may read `name`, never an agent, whatever its
+    /// rights.
+    pub fn people_only(&self, name: &str) -> bool {
+        name == "kernel.members"
+    }
+
     /// What a screen gets. The caller has asked the person's right.
     pub async fn load_screen(
         &self,
@@ -394,9 +404,12 @@ impl Reads {
     /// Every read with a screen names a right that `exists`, so a misspelt one
     /// does not pass unseen by the owner, who holds them all.
     pub(crate) fn checked<F: Fn(&str) -> bool>(&self, exists: F) -> anyhow::Result<F> {
-        for (name, (_, r)) in &self.all {
+        let kernels = self.kernel.screens();
+        let all = self.all.iter().map(|(name, (_, r))| (*name, r));
+        for (name, r) in all.chain(kernels.iter().map(|r| (r.name, r))) {
             if let Some((_, right)) = r.screen {
-                ensure!(exists(right), "named read {name}: no right {right:?}");
+                let known = self.kernel.rights().contains(&right) || exists(right);
+                ensure!(known, "named read {name}: no right {right:?}");
             }
         }
         Ok(exists)
@@ -446,5 +459,50 @@ impl Answers for Reads {
         let answer = r.load.expect("checked at the start")(read, narrow).await;
         read.hand = mine;
         Ok(Some(r.given(&answer?).context(r.name)?))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A kernel screen with a right nobody has.
+    struct Typo;
+
+    #[async_trait::async_trait]
+    impl OwnReads for Typo {
+        fn has(&self, _: &str) -> bool {
+            false
+        }
+
+        fn screens(&self) -> Vec<NamedRead> {
+            #[derive(JsonSchema)]
+            #[allow(dead_code)]
+            struct One {
+                #[schemars(extend("x-label" = "n"))]
+                n: i64,
+            }
+            let read = NamedRead::new("kernel.typo").value("one").of::<One>();
+            vec![read.screen("p", "persn:read")]
+        }
+
+        async fn answer(
+            &self,
+            _: &mut Read,
+            _: &str,
+            _: Value,
+            _: &Answering,
+        ) -> Result<Value, CommandError> {
+            Ok(Value::Null)
+        }
+    }
+
+    #[test]
+    fn a_kernel_screen_with_a_made_up_right_is_refused() {
+        let reads = Reads::new(std::iter::empty(), Box::new(Typo), |_, _| true);
+        let reads = reads.expect("the reads build");
+        let e = reads.checked(|right| right == "person:read").err();
+        let e = format!("{:#}", e.expect("the start must stop"));
+        assert!(e.contains("kernel.typo") && e.contains("persn:read"), "{e}");
     }
 }
