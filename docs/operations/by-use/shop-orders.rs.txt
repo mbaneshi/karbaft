@@ -1,0 +1,178 @@
+//! shop by use: orders, payment claims, the owner's moves, erasing and the
+//! seven writes beside them. Prints every answer to the file named by OUT.
+use chrono::{DateTime, Duration, Utc};
+use karb_core::sdk::testkit::TestSite as Site;
+use karb_core::sdk::{Actor, Value, json, sqlx};
+use karb_module_shop::Shop;
+use std::collections::BTreeMap;
+use std::io::Write;
+
+struct Rng(u64);
+impl Rng {
+    fn n(&mut self, max: usize) -> usize {
+        self.0 = self.0.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+        ((self.0 >> 33) as usize) % max
+    }
+    fn of<'a>(&mut self, xs: &[&'a str]) -> &'a str {
+        xs[self.n(xs.len())]
+    }
+}
+
+const TABLES: [&str; 2] = ["shop_shop_order", "shop_shop_payment_claim"];
+
+async fn dump(s: &Site, out: &mut Vec<String>) {
+    for t in TABLES {
+        let sql = format!("SELECT id || ' v' || version || ' ' || updated_at || ' ' || data FROM {t} ORDER BY rowid");
+        let rows: Vec<(Option<String>,)> =
+            sqlx::query_as(sqlx::AssertSqlSafe(sql)).fetch_all(s.pool()).await.unwrap();
+        out.extend(rows.into_iter().map(|r| format!("{t} {:?}", r.0)));
+    }
+    for sql in [
+        "SELECT 'noted ' || claim FROM shop_claim_noted ORDER BY rowid",
+        "SELECT 'move ' || id FROM shop_order_move ORDER BY rowid",
+        "SELECT 'counter ' || last FROM shop_order_counter",
+        "SELECT 'event ' || event || ' ' || coalesce(entity_id, '') || ' ' || coalesce(before, '') || ' ' || coalesce(after, '') FROM event_log ORDER BY seq",
+    ] {
+        let rows: Vec<(String,)> = sqlx::query_as(sql).fetch_all(s.pool()).await.unwrap();
+        out.extend(rows.into_iter().map(|r| r.0));
+    }
+    out.extend(s.outbox().await.into_iter().map(|m| format!("message {m:?}")));
+}
+
+async fn row(s: &Site, id: &str) -> (Value, i64) {
+    let r: Option<(String, i64)> = sqlx::query_as("SELECT data, version FROM shop_shop_order WHERE id = ?")
+        .bind(id).fetch_optional(s.pool()).await.unwrap();
+    r.map_or((json!({}), 1), |(d, v)| (serde_json_from(&d), v))
+}
+
+fn serde_json_from(d: &str) -> Value {
+    d.parse().unwrap_or(json!({}))
+}
+
+#[tokio::test]
+async fn by_use() {
+    let mut out = Vec::new();
+    let mut seen: BTreeMap<String, u32> = BTreeMap::new();
+    for seed in 1..=24u64 {
+        out.push(format!("== site {seed}"));
+        let mut r = Rng(seed * 7919);
+        let s = Site::new(vec![Box::new(Shop)]).await;
+        if seed % 3 != 0 {
+            s.link_owner_chat("chat-1").await;
+        }
+        let mut now: DateTime<Utc> = "2026-12-20T05:00:00Z".parse().unwrap();
+        let category = s.create("shop_category", json!({"name": "open", "slug": "open", "position": 1, "attributes": [], "published": true})).await.unwrap();
+        for (slug, price, stock) in [("case", 2_500_000, true), ("charger", 4_000_000, true), ("gone", 1_000, false), ("call", 0, true)] {
+            s.create("shop_product", json!({"name": format!("کالای {slug}"), "slug": slug, "code": slug, "category": category,
+                "price_rial": price, "in_stock": stock, "photos": [], "description": "", "attributes": [], "published": true})).await.unwrap();
+        }
+        let courier = s.create("shop_delivery_method", json!({"name": "پیک", "price_rial": 600_000, "position": 2, "active": true})).await.unwrap();
+        s.create("shop_settings", json!({"key": "site", "on_delivery": true, "card": true,
+            "card_number": "6037 9975 9999 9993", "card_holder": "نمونه", "after_note": ""})).await.unwrap();
+        let system = Actor { perms: vec!["shop_order:system".into()], ..Actor::system() };
+        let mut orders: Vec<(String, String)> = Vec::new();
+        let mut claims: Vec<String> = Vec::new();
+        let mut tokens: Vec<String> = Vec::new();
+        for step in 0..300 {
+            let span = if r.n(20) == 0 { 7 } else { 5 };
+            now += Duration::seconds([1, 5, 61, 599, 3600, 86_400, 40 * 86_400][r.n(span)]);
+            let pick = |r: &mut Rng, orders: &Vec<(String, String)>| {
+                if orders.is_empty() || r.n(30) == 0 { ("gone".to_owned(), "f".repeat(48)) } else { orders[r.n(orders.len())].clone() }
+            };
+            let (kind, got) = match r.n(20) {
+                0..=3 => {
+                    let token = if !tokens.is_empty() && r.n(10) == 0 { tokens[r.n(tokens.len())].clone() } else { format!("{:048x}", seed * 100_000 + step) };
+                    let items = if r.n(6) == 0 { r.of(&["case:21", "gone:1", "call:1", "nothing:1", ""]) } else { r.of(&["case:1", "case:2,charger:1", "charger:20"]) };
+                    let qty = |p: &str| items.split(',').filter_map(|l| l.split_once(':')).filter(|(s, _)| *s == p).map(|(_, q)| q.parse::<i64>().unwrap_or(0)).sum::<i64>();
+                    let mut total = qty("case") * 2_500_000 + qty("charger") * 4_000_000 + 600_000;
+                    if r.n(15) == 0 { total += 1; }
+                    let data = json!({"items": items, "delivery": courier, "payment_method": r.of(&["card", "card", "card", "card", "on_delivery", "gold"]),
+                        "name": "مریم آزمایشی", "mobile": r.of(&["۰۹۱۲۱۲۳۴۵۶۷", "09121234567", "09121234567", "09121234567", "09121234567", "123"]), "province": "فارس", "city": r.of(&["شیراز", "مرودشت"]),
+                        "address": "خیابان نمونه، پلاک ۷", "postal_code": "۷۱۳۴۵-۶۷۸۹۰", "note": "زنگ دوم",
+                        "agree": r.of(&["1", "1", "1", "1", "1", "1", "1", "1", "1", ""]), "token": token, "key": token, "quoted": format!("{courier}={total};")});
+                    let who = s.visitor();
+                    let got = s.run_at(&who, "shop_order.intake", json!({"data": data}), now).await;
+                    if let Ok(v) = &got {
+                        orders.push((v["id"].as_str().unwrap().to_owned(), token.clone()));
+                        tokens.push(token);
+                    }
+                    ("intake", got)
+                }
+                4..=6 => {
+                    let (mut id, mut token) = pick(&mut r, &orders);
+                    // Mostly an order that may be claimed: confirmed, by card.
+                    let open: Vec<String> = sqlx::query_scalar("SELECT id FROM shop_shop_order WHERE json_extract(data, '$.state') NOT IN ('new', 'cancelled') AND json_extract(data, '$.payment_method') = 'card' AND json_extract(data, '$.payment_state') IN ('unpaid', 'claimed') ORDER BY rowid")
+                        .fetch_all(s.pool()).await.unwrap();
+                    if !open.is_empty() && r.n(4) != 0 {
+                        let want = open[r.n(open.len())].clone();
+                        if let Some(o) = orders.iter().find(|o| o.0 == want) { (id, token) = o.clone(); }
+                    }
+                    let digits = r.of(&["1234", "4321", "۱۲۳۴", "5555", "9999", "12", "abcd", "123456789012345678901"]);
+                    if r.n(4) == 0 {
+                        let got = s.run_at(s.owner(), "shop_payment_claim.create", json!({"data": {"order": id, "digits": digits}}), now).await;
+                        ("claim_by_owner", got)
+                    } else {
+                        let page = r.of(&["orders/", "orders/", "orders/", "en/orders/", "products/"]);
+                        let who = s.visitor();
+                        let got = s.run_at(&who, "shop_payment_claim.intake", json!({"data": {"page": format!("{page}{token}"), "digits": digits}}), now).await;
+                        ("claim", got)
+                    }
+                }
+                7 => {
+                    let ids: Vec<String> = sqlx::query_scalar("SELECT id FROM shop_shop_payment_claim ORDER BY rowid").fetch_all(s.pool()).await.unwrap();
+                    claims.extend(ids);
+                    let claim = if claims.is_empty() || r.n(8) == 0 { "gone".to_owned() } else { claims[r.n(claims.len())].clone() };
+                    let input = json!({"entity_type": "shop_payment_claim", "entity_id": claim, "event": "shop_payment_claim.created", "at": now.to_rfc3339()});
+                    ("note_claim", s.run_at(&system, "shop_order.note_claim", input, now).await)
+                }
+                k @ 8..=15 => {
+                    let (id, _) = pick(&mut r, &orders);
+                    let (data, _) = row(&s, &id).await;
+                    let mut input = json!({"id": id, "seen_state": data["state"].as_str().unwrap_or("new"), "seen_payment": data["payment_state"].as_str().unwrap_or("unpaid")});
+                    if r.n(15) == 0 { input["seen_state"] = json!("delivered"); }
+                    let command = match k {
+                        8 | 9 | 10 => { let next = match data["state"].as_str() { Some("confirmed") => "packed", Some("packed") => "sent", Some("sent") => "delivered", _ => "confirmed" };
+                        input["state"] = json!(if r.n(5) == 0 { r.of(&["confirmed", "packed", "sent", "delivered", "new"]) } else { next }); if r.n(3) == 0 { input["tracking"] = json!("21130-4455"); } "shop_order.set_state" }
+                        11 => "shop_order.confirm_payment",
+                        12 => { input["reason"] = json!(r.of(&["دیر", "مریم خواست", ""])); "shop_order.cancel" }
+                        13 => { input["step"] = json!(r.of(&["state", "payment"])); input["reason"] = json!("اشتباه"); "shop_order.step_back" }
+                        _ => { input["outcome"] = json!(r.of(&["returned", "none"])); if r.n(2) == 0 { input["day"] = json!("2026-12-21"); } "shop_order.close_money" }
+                    };
+                    (command, s.run_at(s.owner(), command, input, now).await)
+                }
+                16 => {
+                    if r.n(3) != 0 { continue; }
+                    let (id, _) = pick(&mut r, &orders);
+                    let command = r.of(&["shop_order.erase", "shop_order.delete"]);
+                    let (_, version) = row(&s, &id).await;
+                    let input = if command == "shop_order.erase" { json!({"id": id}) } else { json!({"id": id, "version": version}) };
+                    (command, s.run_at(s.owner(), command, input, now).await)
+                }
+                17 => ("retention", s.run_at(s.owner(), "shop_order.retention", json!({"older_than_days": if r.n(2) == 0 { 30 } else { 90 }}), now).await),
+                18 => ("waiting", s.run_at(s.owner(), "shop_order.waiting", json!({}), now).await),
+                _ => {
+                    // A claim's line in a row a hand has spoiled, or a mark taken away.
+                    let what = r.n(4);
+                    if what > 1 && r.n(3) != 0 { continue; }
+                    let sql = [
+                        "DELETE FROM shop_claim_noted WHERE claim = (SELECT claim FROM shop_claim_noted LIMIT 1)",
+                        "UPDATE shop_shop_payment_claim SET data = json_remove(data, '$.digits') WHERE rowid = (SELECT max(rowid) FROM shop_shop_payment_claim)",
+                        "UPDATE shop_shop_payment_claim SET data = json_set(data, '$.order', 'gone') WHERE rowid = (SELECT min(rowid) FROM shop_shop_payment_claim)",
+                        "UPDATE shop_order_counter SET last = last + 5",
+                    ][what];
+                    let done = sqlx::query(sqlx::AssertSqlSafe(sql)).execute(s.pool()).await.map(|d| d.rows_affected()).map_err(|e| e.to_string());
+                    out.push(format!("{step} hand {what} {done:?}"));
+                    continue;
+                }
+            };
+            *seen.entry(format!("{kind} {}", if got.is_ok() { "done" } else { "refused" })).or_default() += 1;
+            out.push(format!("{step} {kind} {got:?}"));
+        }
+        dump(&s, &mut out).await;
+    }
+    for (k, n) in &seen {
+        println!("{n:6} {k}");
+    }
+    let mut f = std::fs::File::create(std::env::var("OUT").unwrap()).unwrap();
+    for l in &out { writeln!(f, "{}", l.replace('\n', "\\n")).unwrap(); }
+}
