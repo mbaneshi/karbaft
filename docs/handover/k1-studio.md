@@ -1,6 +1,6 @@
-# Studio: nothing of it is left in the server. NOT READY: one invariant asks `F`
+# Studio: nothing of it is left in the server. NOT READY: one line of money asks `F`
 
-`claude/files-step-studio-last`, on `claude/files-step-door-d` `fbcc541f4` (`train/settings` `08dc24a71` with the files branch). The row Studio 393 -> 0 lines, 10 -> 0 doors.
+`claude/files-step-studio-last`, on `claude/files-step-door-d` `81eec2d62` (`dev` `182c72021` inside). The row Studio 393 -> 0 lines, 10 -> 0 doors.
 
 | Was in the server | Now |
 |---|---|
@@ -12,14 +12,21 @@
 
 `Shelf` is two functions now and no trait: so nobody names the kernel's type, and `core::sdk` stays at 117 names.
 
-## For `F`: the one red, and the names
+## `F`'s condition for K1 (`9df547279`), written and held: two of three
 
-**`kernel_invariants`, `k1_f3_every_command_is_completely_and_atomically_audited`, part 5:** "`studio_composition.export` with a failure at event_log insert #1 left changes in `storage_object`". The export keeps files one by one, each in its own transaction with its own event, and takes them back when something fails. A file that is taken back leaves its row as a mark (`deleted`), which the sweep removes later. So a command that keeps files can't leave the database as it was, whatever it does. I have not touched the invariant. Two ways:
+`KEEPS_FILES` in `kernel_invariants.rs` is a list by name with a reason, one line. After a failure: no file that is not `deleted`, no file of before gone, no event that says it was done, no other table. It is asked at each event of the export, and it found two things, both mended:
 
-1. **For a command that uses `db.files()`, K1 asks another thing:** after a failure no file is `ready` that was not before, and nothing else has changed. A list by name, one line today. I would build this.
-2. The export stays an address and is no command; then an address needs `db.files()`, and nobody holds it to K1 at all.
+- **`put_small` left a half-made row** ("uploading") when "the file is there" could not be logged; it held its room until the sweep. Now it is taken back like any other failure. In `karb-files`, with a test. For `F2`.
+- **An export whose own event failed** kept silent about files it could not remove. It names them now (`studio.export.partial`).
 
-**New in the kernel, 52 lines, to be read:** `Answer::Picture` and `Held`, `Request::holds`, `Request::picture`, `kernel.packs`, and `Site::logo`, which you did not name: the look needs the logo's id, and the settings group `site` is the kernel's.
+**The injection.** The fault of K1 breaks the log from the n-th event on, for good. Then nothing can be marked deleted either, by anybody. So a command of this list is asked twice: with a log that still takes "taken back", the whole condition; with a log that takes nothing, only that each file left is unfinished (the sweep takes it) or is named in the error.
+
+**The red that is left, at the third event, the export's own:** `ledger_entry`, `wallet_hold` and `job_once` have changed. Every file that went up was metered in the wallet as it was kept, and taking it back returns nothing. It was so before, in every export that failed half way. Which?
+
+1. **It stays:** the bytes did go up, and that is what is paid for. Then these three tables are allowed for this list, with that reason. The smaller change.
+2. **An export that fails costs nothing:** the wallet needs a way to return a captured upload. That touches money: its own piece.
+
+The names (`Answer::Picture`, `Held`, `Request::holds` and `picture`, `kernel.packs`, `Site::logo`): `F` says yes.
 
 ## What answers otherwise
 
@@ -28,8 +35,8 @@
 - The starter's `?story=` takes `true`; anything else is the post. Before, a word that is no yes or no was 400.
 - **Better than before:** an export whose event cannot be written is taken back. Its files stayed, unseen by the log.
 
-## Checked (debug)
+## Checked (debug), on this head
 
-`studio_api` and `studio_queue` as they were, not a line changed: green. `addresses` (a new test for the picture), `named_read` (a new one for the packs), `site_files`, `storage_api`, `roles`, `role_reads`, `bot_api`, `h0_safety`, `command_list`, `names_list`, `boundary_ratchet`, `registration`, `only_read` and the rest of `kernel_invariants`: green, but for the one above. Clippy on the workspace, the source guards; three guarded numbers fell. **Not run:** the 22 parts, and two programs side by side (the preview with and without its tag, an export above the cap): that is still owed before the join.
+Clippy on both builds, the source guards; `karb-files`, `karb-module-studio`, and sixteen test files of the server around it (`studio_api` and `studio_queue` among them, not a line of the two changed): all passed. `kernel_invariants`: part 5, where this command is: three of its four checks pass, the fourth is the red above; the other parts were run on `495df8df5`.
 
-`names.txt` has one new line, the command. In `roles.rs` and `bot_api.rs` the exception for `api/studio.rs` is gone with the file; `role_reads.rs` reads the module's addresses instead.
+**Not run:** the 22 parts, and two programs side by side (the preview with and without its tag, an export above the cap): still owed before the join.

@@ -7,7 +7,9 @@
 
 use chrono::{DateTime, Duration, DurationRound, Utc};
 use karb_core::sdk::to_db;
-use karb_core::sdk::{SqliteConnection, Value, anyhow, sqlx};
+use karb_core::sdk::{
+    Column, Find, RecordHook, SideTable, SqliteConnection, Value, anyhow, json, sqlx,
+};
 
 /// Idempotent DDL run at every boot (`ModuleBuilder::setup`).
 pub const SETUP: &str = "
@@ -152,30 +154,50 @@ fn str_field<'a>(data: &'a Value, key: &str) -> anyhow::Result<&'a str> {
         .ok_or_else(|| anyhow::anyhow!("booking without {key}"))
 }
 
+/// A provider or a room. Our commands write their ids; but a booking's
+/// `unit_ids` is free text in the generic form, of any length, and one such
+/// row must not stop a write that went through before.
+const CALENDAR: Column = Column::Machine {
+    max: usize::MAX,
+    made_by: "an id of a provider or a room, as the booking holds it",
+};
+
+/// The grid, declared: what the hooks write it by. [`SETUP`] makes it first,
+/// with the index on the booking that a declaration can't say.
+pub(crate) fn grid() -> SideTable {
+    SideTable::new("appointments_occupancy")
+        .key("calendar_id", CALENDAR)
+        .key("cell_start", Column::Moment)
+        .required("booking_id", Column::Id)
+        .required("kind", Column::Word(&["work", "buffer"]))
+        .optional("expires_at", Column::Moment)
+        .kept_for_ever(
+            "not for ever: a booking's cells go with it, by its hooks, which name them \
+             by `booking_id`; `goes_with` knows only a key",
+        )
+}
+
 /// Rewrites a booking's cells from its data. An occupying booking first
 /// reclaims lapsed holds on its calendars; a cell another booking owns
 /// fails the write with exactly `slot.taken`.
-pub async fn sync(
-    conn: &mut SqliteConnection,
+pub(crate) async fn sync(
+    hook: &mut RecordHook<'_>,
     booking_id: &str,
     data: &Value,
     now: DateTime<Utc>,
 ) -> anyhow::Result<()> {
-    release(conn, booking_id).await?;
+    release(hook, booking_id).await?;
     let status = data.get("status").and_then(Value::as_str).unwrap_or("");
     if !OCCUPYING.contains(&status) {
         return Ok(());
     }
     let targets = calendars(data);
-    let targets_json = serde_json_array(&targets);
-    sqlx::query(
-        "DELETE FROM appointments_occupancy
-         WHERE calendar_id IN (SELECT value FROM json_each(?1)) AND expires_at < ?2",
-    )
-    .bind(&targets_json)
-    .bind(db_time(now))
-    .execute(&mut *conn)
-    .await?;
+    let now = db_time(now);
+    for calendar in &targets {
+        let lapsed = Find::all().eq("calendar_id", calendar.as_str());
+        let lapsed = lapsed.lt("expires_at", now.as_str());
+        hook.drop_rows(&grid(), &lapsed).await?;
+    }
     let start = parse(str_field(data, "start_at")?)?;
     let end = parse(str_field(data, "end_at")?)?;
     if end <= start || end - start > Duration::minutes(MAX_SPAN_MIN) {
@@ -187,42 +209,31 @@ pub async fn sync(
         ("held", None) => anyhow::bail!("held booking without hold_expires_at"),
         _ => None,
     };
-    let grid = cells(start, end, before, after);
+    let cells = cells(start, end, before, after);
+    let mut rows = Vec::with_capacity(targets.len() * cells.len());
     for calendar in &targets {
-        for (t, kind) in &grid {
-            let r = sqlx::query(
-                "INSERT INTO appointments_occupancy
-                 (calendar_id, cell_start, booking_id, kind, expires_at)
-                 VALUES (?, ?, ?, ?, ?)",
-            )
-            .bind(calendar)
-            .bind(db_time(*t))
-            .bind(booking_id)
-            .bind(*kind)
-            .bind(&expires_at)
-            .execute(&mut *conn)
-            .await;
-            match r {
-                Ok(_) => {}
-                Err(e)
-                    if e.as_database_error()
-                        .is_some_and(|d| d.is_unique_violation()) =>
-                {
-                    anyhow::bail!("slot.taken")
-                }
-                Err(e) => return Err(e.into()),
-            }
+        for (t, kind) in &cells {
+            let cell = vec![
+                ("cell_start", json!(db_time(*t))),
+                ("booking_id", json!(booking_id)),
+                ("kind", json!(kind)),
+                ("expires_at", json!(expires_at)),
+            ];
+            rows.push((calendar.as_str(), cell));
         }
+    }
+    // Fewer than asked: a cell is another booking's. The error takes back
+    // the cells that were written, with the whole write.
+    if hook.add_rows(&grid(), &rows).await? != rows.len() as u64 {
+        anyhow::bail!("slot.taken");
     }
     Ok(())
 }
 
 /// Drops every cell the booking owns.
-pub async fn release(conn: &mut SqliteConnection, booking_id: &str) -> anyhow::Result<()> {
-    sqlx::query("DELETE FROM appointments_occupancy WHERE booking_id = ?")
-        .bind(booking_id)
-        .execute(&mut *conn)
-        .await?;
+pub(crate) async fn release(hook: &mut RecordHook<'_>, booking_id: &str) -> anyhow::Result<()> {
+    let own = Find::all().eq("booking_id", booking_id);
+    hook.drop_rows(&grid(), &own).await?;
     Ok(())
 }
 

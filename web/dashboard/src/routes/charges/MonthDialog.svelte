@@ -1,8 +1,9 @@
 <script lang="ts">
-	import { Button, Dialog, Select, toasts } from '$lib/components';
+	import { Earlier, NotKnown, tellEarlier } from '$lib/once';
+	import { Button, Dialog, Select } from '$lib/components';
 	import { faDigits } from '$lib/components/digits';
 	import { CHARGES } from './messages';
-	import { Earlier, message, money, monthLabel, NotKnown, rials, run } from './logic';
+	import { message, money, monthLabel, rials, run } from './logic';
 	import { runOnce } from './once';
 	import MoneyField from './MoneyField.svelte';
 
@@ -104,7 +105,7 @@
 		} catch (e) {
 			if (e instanceof Earlier) {
 				open = false;
-				toasts.show(message(e), 'info', 0);
+				tellEarlier(e, monthLabel(month));
 			} else error = message(e);
 			if (e instanceof Earlier || e instanceof NotKnown) reread();
 		} finally {

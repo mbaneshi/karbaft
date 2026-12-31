@@ -408,7 +408,7 @@ async fn serve(state: AppState, module: &str, at: &Declared, request: Request) -
     let Ok(ClientKey(client)) = ClientKey::from_request_parts(&mut parts, &state).await;
     request.called_from(&client);
     let what = at.path;
-    match answered(at, request).await {
+    match at.answer(request).await {
         Ok(Answer::Page {
             template,
             data,
@@ -559,19 +559,6 @@ fn said_problem(status: StatusCode, code: &str, text: &str) -> Response {
     });
     let kind = [(header::CONTENT_TYPE, "application/problem+json")];
     (status, kind, body.to_string()).into_response()
-}
-
-/// A GET stops with its caller. What may change something runs to its end,
-/// though the caller hangs up half way.
-async fn answered(at: &Declared, request: karb_core::address::Request) -> Result<Answer, Refuse> {
-    if at.method == karb_core::address::Method::Get {
-        return at.answer(request).await;
-    }
-    let at = at.clone();
-    match tokio::spawn(async move { at.answer(request).await }).await {
-        Ok(answer) => answer,
-        Err(e) => std::panic::resume_unwind(e.into_panic()),
-    }
 }
 
 /// The route patterns of the addresses that say `private()`. Such an address

@@ -2293,7 +2293,6 @@ dependencies = [
  "sha2 0.11.3",
  "takumi",
  "tokio",
- "tracing",
 ]
 
 [[package]]

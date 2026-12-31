@@ -976,6 +976,13 @@ pub async fn build_app_with(
         state.clone(),
         crate::maintenance::gate,
     ));
+    // Around all of it: a write is not left half done with its caller.
+    let app = app.layer(axum::middleware::from_fn(crate::to_the_end::run));
+    // Last, so around everything: a panic anywhere in it, a write included, is answered.
+    let app = app.layer(axum::middleware::from_fn_with_state(
+        state.clone(),
+        crate::faults::answer,
+    ));
     Ok((app, state))
 }
 

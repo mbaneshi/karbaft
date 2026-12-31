@@ -295,27 +295,17 @@ impl Command for Export {
         let kept = kept.map_err(|e| match e {
             ExportError::Draw(e) => no_picture(e),
             ExportError::Keep(e) => e,
-            // The caller must know what is still in storage: ids, nothing else.
-            ExportError::Partial(left) => said(
-                500,
-                "studio.export.partial",
-                format!(
-                    "the export failed and these stored files could not be removed: {}",
-                    left.join(", ")
-                ),
-            ),
+            ExportError::Partial(left) => partial(&left),
         })?;
         if let Err(e) = self.log(ctx, &id, version, kept.len()).await {
             // An export that is not in the log did not happen.
-            for file in &kept {
+            let mut left = Vec::new();
+            for file in kept {
                 if !(shelf.take_back)(file.id.clone()).await {
-                    tracing::warn!(
-                        file = file.id,
-                        "studio export: a stored page is left behind"
-                    );
+                    left.push(file.id);
                 }
             }
-            return Err(e);
+            return Err(if left.is_empty() { e } else { partial(&left) });
         }
         let files: Vec<Value> = (kept.iter().enumerate())
             .map(|(page, f)| {
@@ -326,6 +316,13 @@ impl Command for Export {
             .collect();
         Ok(json!({ "id": id, "version": version, "files": files }))
     }
+}
+
+/// The caller must know what is still in storage: ids, nothing else.
+fn partial(left: &[String]) -> CommandError {
+    let left = left.join(", ");
+    let text = format!("the export failed and these stored files could not be removed: {left}");
+    said(500, "studio.export.partial", text)
 }
 
 impl Export {

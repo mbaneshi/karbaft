@@ -165,6 +165,16 @@ const PROVIDER_CALL_ALLOWED: &[(&str, &str)] = &[
 /// intent open (`retry`), as the reconcile loop always did.
 const LEFT_FOR_NEXT_PASS: &[&str] = &["payment.reconcile"];
 
+/// Commands that keep files of the site (`db.files()`), each with its reason.
+/// Bytes lie outside the transaction, so a file is kept in one of its own and
+/// taken back when the command fails, which leaves its row as a mark until the
+/// sweep. After a failure such a command may leave those marks, `deleted`, and
+/// the files' own events; no other file, and no other table (F, 31 December).
+const KEEPS_FILES: &[(&str, &str)] = &[(
+    "studio_composition.export",
+    "draws every page of a carousel and keeps each as a file",
+)];
+
 /// Infrastructure runs as commands: they change only infrastructure tables
 /// and write no event (K2), so K1's fault injection has nothing to bite on.
 /// `outbox.send`: one outbox delivery pass (#702), as the `outbox.send` job
@@ -536,19 +546,23 @@ async fn world() -> World {
 async fn install_faults(pool: &SqlitePool) {
     sqlx::query(
         "CREATE TABLE k1_fault (target TEXT PRIMARY KEY, fail_at INTEGER NOT NULL,
-                                seen INTEGER NOT NULL)",
+                                seen INTEGER NOT NULL, undo INTEGER NOT NULL DEFAULT 0)",
     )
     .execute(pool)
     .await
     .unwrap();
-    sqlx::query("INSERT INTO k1_fault VALUES ('event_log', 0, 0), ('outbox', 0, 0)")
-        .execute(pool)
-        .await
-        .unwrap();
-    for t in ["event_log", "outbox"] {
+    sqlx::query(
+        "INSERT INTO k1_fault (target, fail_at, seen) VALUES ('event_log', 0, 0), ('outbox', 0, 0)",
+    )
+    .execute(pool)
+    .await
+    .unwrap();
+    let undone = "AND NOT ((SELECT undo FROM k1_fault WHERE target = 'event_log')
+                          AND NEW.event IN ('storage.aborted', 'storage.deleted'))";
+    for (t, spared) in [("event_log", undone), ("outbox", "")] {
         sqlx::query(AssertSqlSafe(format!(
             "CREATE TRIGGER k1_fault_{t} AFTER INSERT ON {t}
-             WHEN (SELECT fail_at FROM k1_fault WHERE target = '{t}') > 0
+             WHEN (SELECT fail_at FROM k1_fault WHERE target = '{t}') > 0 {spared}
              BEGIN
                UPDATE k1_fault SET seen = seen + 1 WHERE target = '{t}';
                SELECT RAISE(ABORT, 'k1: injected failure')
@@ -2978,12 +2992,17 @@ async fn carries_cause(name: &str) -> Option<bool> {
 }
 
 /// Runs `name` with a failure at the `at`-th insert into `target`; the
-/// command must fail and the database must be exactly as before.
-async fn assert_atomic(name: &str, target: &str, at: usize) {
+/// command must fail and the database must be exactly as before. With `undo`
+/// the log still takes that a file was taken back (`KEEPS_FILES`).
+async fn assert_atomic(name: &str, target: &str, at: usize, undo: bool) {
     let w = world().await;
     let input = prepare(&w, name).await;
     let before = snapshot(&w.state.pool).await;
     arm(&w.state.pool, target, at).await;
+    if undo {
+        let spare = "UPDATE k1_fault SET undo = 1 WHERE target = 'event_log'";
+        sqlx::query(spare).execute(&w.state.pool).await.unwrap();
+    }
     let out = w.state.commands.run(&caller(&w, name), name, input).await;
     arm(&w.state.pool, target, 0).await;
     assert!(
@@ -2991,7 +3010,33 @@ async fn assert_atomic(name: &str, target: &str, at: usize) {
         "{name}: a failure at {target} insert #{at} was swallowed: {out:?}"
     );
     let after = snapshot(&w.state.pool).await;
-    let changed = changed_tables(&before, &after);
+    let mut changed = changed_tables(&before, &after);
+    if KEEPS_FILES.iter().any(|(keeps, _)| *keeps == name) {
+        let old = before.get("storage_object").cloned().unwrap_or_default();
+        let lost = old.iter().any(|row| !after["storage_object"].contains(row));
+        assert!(!lost, "{name}: a file of before is gone");
+        let files = "SELECT id, state FROM storage_object WHERE state <> 'deleted'";
+        let files: Vec<(String, String)> = sqlx::query_as(files)
+            .fetch_all(&w.state.pool)
+            .await
+            .unwrap();
+        // Where the log takes nothing at all, no file can be marked deleted:
+        // the sweep takes an unfinished one, and the error names the rest.
+        let said = format!("{out:?}");
+        let told = |(id, state): &(String, String)| state == "uploading" || said.contains(id);
+        assert!(
+            files.is_empty() || !undo && files.iter().all(told),
+            "K1 broken: {name} with a failure at {target} insert #{at} left {files:?}: {said}"
+        );
+        let done = "SELECT COUNT(*) FROM event_log WHERE command = ?";
+        let done: i64 = sqlx::query_scalar(done)
+            .bind(name)
+            .fetch_one(&w.state.pool)
+            .await
+            .unwrap();
+        assert_eq!(done, 0, "{name}: it failed and says that it was done");
+        changed.retain(|t| t != "storage_object" && !AUDIT_TRAIL.contains(&t.as_str()));
+    }
     assert!(
         changed.is_empty(),
         "K1 broken: {name} with a failure at {target} insert #{at} left changes in {changed:?}"
@@ -3070,10 +3115,13 @@ async fn audited(part: usize) {
         // Every event, `changeset.approve` included: an approval applies
         // all its ops or none (audit delta 2026-12-13, item 1).
         for at in 1..=run.events {
-            assert_atomic(&name, "event_log", at).await;
+            assert_atomic(&name, "event_log", at, false).await;
+            if KEEPS_FILES.iter().any(|(keeps, _)| *keeps == name) {
+                assert_atomic(&name, "event_log", at, true).await;
+            }
         }
         for at in 1..=run.outbox {
-            assert_atomic(&name, "outbox", at).await;
+            assert_atomic(&name, "outbox", at, false).await;
         }
         checked += 1;
     }
@@ -3082,6 +3130,54 @@ async fn audited(part: usize) {
 in_parts!(
     k1_f3_every_command_is_completely_and_atomically_audited,
     super::audited
+);
+
+/// D2: a command that needs approval, run so that it takes effect, leaves what
+/// the kernel looks for to know the approval ran (`proposal/decide.rs`,
+/// `RAN_BY`): an event with that run's cause that is not the proposal store's
+/// own. A command that only reads changes nothing and writes no row. A repeat
+/// or a refusal that changes nothing is not held to this.
+async fn approved_runs_leave_their_mark(part: usize) {
+    for name in commands_of(part).await {
+        let w = world().await;
+        let owner = caller(&w, &name);
+        let command = w.state.commands.authorize(&owner, &name);
+        let reads = command.unwrap_or_else(|e| panic!("{name}: {e}")).reads();
+        if reads {
+            let run = run_ok(&name).await;
+            assert!(
+                run.business.is_empty() && run.events == 0 && run.outbox == 0,
+                "{name} says it only reads, and wrote"
+            );
+            continue;
+        }
+        if w.state.commands.autonomy(&name) != Some(karb_core::command::Autonomy::Ask) {
+            continue;
+        }
+        let input = prepare(&w, &name).await;
+        let cause = format!("approval:{name}");
+        let ctx = Ctx {
+            cause: Some(cause.clone()),
+            ..caller(&w, &name)
+        };
+        let out = w.state.commands.run(&ctx, &name, input).await;
+        assert!(out.is_ok(), "{name}: the fixture must succeed: {out:?}");
+        let marks: i64 = sqlx::query_scalar(
+            "SELECT COUNT(*) FROM event_log WHERE cause = ? AND entity_type != 'proposal'",
+        )
+        .bind(&cause)
+        .fetch_one(&w.state.pool)
+        .await
+        .unwrap();
+        assert!(
+            marks > 0,
+            "{name} needs approval and ran, with no event under that run's cause"
+        );
+    }
+}
+in_parts!(
+    every_approved_run_leaves_its_mark,
+    super::approved_runs_leave_their_mark
 );
 
 /// Commands whose events do not carry the caller's cause. The engine cannot
