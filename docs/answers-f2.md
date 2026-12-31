@@ -2,6 +2,42 @@
 
 What the session F2 (second reader of the kernel, beside F) answered, newest first. An answer is a reading, not an approval of a merge by the founder. M = seen in the code or the page, J = judgement. F2 runs no tests.
 
+## 2026-12-31 · before() on demand (62da60d84): yes · fill (d4925f3d3): yes, one thing at the join · the wallet's old routes (138f9f78a): yes, they may go
+About: `50c770b2f..62da60d84` and `d4925f3d3` (entity/mod.rs, record_hook.rs, charges/records.rs); `7ee1dced7..138f9f78a` (api/wallet.rs, auth.rs, views.rs, the dashboard's wallet); read, not run
+
+```text
+برای ۵، accounts، سازندهٔ کیف پول، ۱۳ و F · M = در کد دیدم، J = نظر
+
+۱. hook-three، 62da60d84: بله، بی تغییر.
+   · شکل دادن به ردیفِ قدیمی فقط وقتی می‌شود که hook بپرسد، و یک بار (M). نوشتنی که hook اش نمی‌پرسد چیزی نمی‌پردازد.
+   · ردیفِ خرابِ قدیمی همان‌طور که ذخیره شده به hook می‌رسد؛ ردیفی که JSON نیست مثلِ پیش رد می‌شود. هر دو آزمون دارند (M).
+
+۲. program-fields، d4925f3d3: بله، و یک کار هنگامِ پیوستن با ۱.
+   · همان است که F خواست (M): یک نوشتن، یک نسخه، یک event، سنجشِ کاملِ دوباره، و dry run صدایش نمی‌زند.
+   · اجاره (M): ردیف و event همان است؛ فقط کلیدِ جست‌وجو از همان اول نامِ واحد را دارد. نوشتنِ دومِ بی‌نام با SQL رفت.
+   · هنگامِ پیوستن: fill پارامترِ before را آماده می‌گیرد، پس برای هر ویرایشِ هر نوعی شکل داده می‌شود، حتی نوعی که fill ندارد. این همان
+     هزینه‌ای است که ۱ همین حالا برداشت. git خودش اینجا تداخل می‌دهد (entity/mod.rs)، پس کسی باید دستی تصمیم بگیرد.
+     پیشنهادِ من: fill هم before را از hook.before() بپرسد و پارامترش برود.                                   ← برای F، چون امضای او عوض می‌شود.
+     یک test: نوعی بی fill و بی before() ردیفِ قدیمی را شکل نمی‌دهد.
+   · PROGRAM_FIELDS و hook.set در این سر نیستند (M). تا نیامده‌اند، ویرایشِ اجاره هنوز عنوانِ دیگری می‌پذیرد؛ مثلِ امروز، نه بدتر.
+
+۳. کیف پول، 138f9f78a: بله. دو نشانیِ قدیمی همین حالا می‌توانند بروند و یک نسخه ماندن لازم نیست.
+   چه کسی جز داشبورد می‌توانست بخواندشان؟ هیچ‌کس (M):
+   · هر دو CurrentUser می‌خواستند و آن فقط کوکیِ ورودِ آدم را می‌خواند، نه سربرگِ Authorization. پس کلیدِ برنامه‌ها و MCP هرگز راه نداشتند.
+   · در fleet، agent، hub، scripts و deploy هیچ صداکننده‌ای نیست. تنها صداکننده داشبورد بود. (برنامه‌ای که کسی بیرون از repo با کوکیِ خودش
+     نوشته باشد را از اینجا نمی‌بینم.)
+   · POST /v1/wallet/topup سرِ جایش است.
+   حق‌ها همان است (M): wallet:read برای کیف پول و گردش؛ قیمتِ امکان‌ها فقط با entitlement:purchase، و بی آن داشبورد آن را خالی نشان می‌دهد.
+
+   برگه‌ای که پیش از ارتقا باز مانده (M): خانه و «مصرف» می‌گویند «خطایی رخ داد. دوباره امتحان کنید.» با یک دکمه. فهمیدنی است، ولی راه را غلط
+     نشان می‌دهد: دکمه کمکی نمی‌کند، تازه کردنِ صفحه می‌کند. چیزی از دست نمی‌رود و پولی جابه‌جا نمی‌شود.
+     برای این نسخه یک جمله در یادداشتِ انتشار بس است: «پس از ارتقا صفحهٔ بازِ داشبورد را یک بار تازه کنید.» در این سر هنوز نیست.
+     J: درمانِ درستش یک جمله در خودِ داشبورد است، برای همهٔ صفحه‌ها («برنامه تازه شده، صفحه را تازه کنید»)، چون هر نشانیِ رفته‌ای همین را
+     می‌سازد. کارِ جدا، نه در این ردیف.
+
+تداخل: هر سه با batch-4-tree هیچ؛ با dev فقط یک عدد در architecture.rs.
+```
+
 ## 2026-12-31 · MCP and the keys, joined on batch 4 (5100b65eb): yes; nothing of the second commit is needed first
 About: `d1839a041..5100b65eb`: addresses.rs, agent_door.rs, module_db.rs, mcp screen.rs, the golden answers; read, not run
 
