@@ -12,7 +12,7 @@
 //!   after `FROM|INTO|UPDATE|JOIN|TABLE`, or as a quoted name
 //!   (`"appointments_…"`, `"shop_shop_…"`, `"crm_crm_…"`) handed to SQL the server runs itself
 //! - L2  a module crate depending on another module crate (`Cargo.toml`)
-//! - L3  `sqlx::` in module source (`crates/modules/*/src`)
+//! - L3  `sqlx::` in module source (`crates/modules/*/src`, its `src/sql` apart)
 //! - L4  a module id as a string literal in server source, outside test code;
 //!   a JSON key or an index that spells an id is not counted
 //! - L5  a write (`INSERT INTO`, `UPDATE x`, `DELETE FROM`) in server source,
@@ -132,6 +132,8 @@ fn module_ids() -> Vec<String> {
 fn server_files() -> Vec<PathBuf> {
     let mut files = Vec::new();
     rust_files(&root().join("crates/server/src"), &mut files);
+    // Left the server on 31 December; held to the same lists.
+    rust_files(&root().join("crates/packs/src"), &mut files);
     files
 }
 
@@ -197,6 +199,9 @@ fn l3() -> Found {
             &root().join("crates/modules").join(own).join("src"),
             &mut files,
         );
+        // A module's `src/sql` holds the reads that may stay SQL; their rules and
+        // their number are in `core/tests/debt_guard.rs`.
+        files.retain(|file| !file.parent().is_some_and(|dir| dir.ends_with("src/sql")));
         for file in files {
             for (i, line) in lines_of(&file).iter().enumerate() {
                 if line.contains("sqlx::") {
@@ -325,7 +330,10 @@ fn l5() -> Found {
     for file in server_files() {
         let inside = file
             .strip_prefix(&src)
-            .unwrap()
+            .unwrap_or(
+                file.strip_prefix(root().join("crates/packs/src"))
+                    .unwrap_or(&file),
+            )
             .to_string_lossy()
             .replace('\\', "/");
         if BOOKKEEPING

@@ -22,14 +22,13 @@ use axum::{
 };
 use chrono::Duration;
 use karb_core::{
-    agent,
     auth::{Actor, User},
     bot_link::{self, LinkError},
     config::Config,
     ctx::Ctx,
     policy::Decision,
 };
-use karb_engine::ChatError;
+use karb_engine::{ChatError, agent};
 use serde::Deserialize;
 use serde_json::{Value, json};
 

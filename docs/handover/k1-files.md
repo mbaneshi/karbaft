@@ -27,6 +27,18 @@ In pairs: the row 3,282 -> 1,886 lines, 27 -> 12 doors, 26 calls; the kernel 42,
 
 **Checked** (debug, `1e7e7560c` and this commit): `karb-files` 12, `s3` and `disk` 10, server `storage_api`, `studio_api`, `chat_documents`, `end_users`, `agent_api`, `restore_proof`, `pack_demo`, `boundary_ratchet` 133, core guards; clippy on the whole workspace. Not run: the 22 parts, a release build.
 
-**For the join with Packs:** `crates/packs` names `karb_core::storage::{Storage, Kind, SITE_SUBJECT}`; they are `karb_files::` now.
+## On `train/3`: NOT READY TO JOIN, one guard asks `F` and 5
+
+This branch holds `claude/files-step-packs` `0053dc994` (`train/3` `517e2ecf4` with the row Packs) and the files service on top. The first part (the disk and the pictures) is in `train/3` already.
+
+**`debt_guard`, `sql_that_writes_outside_the_kernel_may_only_fall`, is red: 204, 188 listed.** The guard is new in `train/3`. The 16 writes of the service are the same as yesterday; they stood in the kernel, where the guard does not look. No write is new. I have not touched the number. Three ways:
+
+1. The number goes to 204 with its `Raises:` line. Truthful, but a rise.
+2. As the engine: `F` ruled (03:36 UTC, point 4) that a shared program writes only its named old tables with its own SQL, "in one folder, counted". Then the SQL of `karb-files` goes into `crates/files/src/store/` and has a number of its own: 188 stays, and 16 stands beside it, to fall. I would build this one.
+3. The service waits in the kernel until its tables are records.
+
+F2's two wishes are done: `sdk_boundary` refuses `karb_files` and `karb_packs` in a module; `LEAVES.md` says beside the row that `core/end_user.rs` asks `storage_object` itself.
+
+**By FD-95** this row's move is free once a second session ran it and every answer is the same: `steward worker 2`, with `scripts/by-use`, after the question above.
 
 **Still in this row:** `server/storage.rs` and `server/api/storage.rs`, the addresses. They wait for the doors: an answer that names a stored file, a limit from the config, the customer beside a person, a stalled body cut off.

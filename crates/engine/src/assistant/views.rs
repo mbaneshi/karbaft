@@ -1,16 +1,16 @@
 //! The view a dashboard reply may carry, on a chat run. The two view tools
-//! and their rules are the kernel's ([`karb_core::agent::answer`]); this file
+//! and their rules are the kernel's ([`crate::agent::answer`]); this file
 //! keeps what a turn knows about them where a run can find it again. The
 //! choices the caller offered are in the run's input, and what was shown and
 //! how often a call was refused are worked out again from the journal's
 //! earlier calls, so a run taken up again says what it said before.
 
 use super::history;
+use crate::agent::answer::{Answer, CATALOGUE, SHOW};
+use crate::agent::{Choice, Choices};
 use crate::journal::{StepKind, StepRecord, StepStatus};
 use crate::run::RunRow;
 use anyhow::Context as _;
-use karb_core::agent::answer::{Answer, CATALOGUE, SHOW};
-use karb_core::agent::{Choice, Choices};
 use karb_core::capability::{Message, ToolCall};
 use karb_core::site::node::Node;
 use serde_json::{Value, json};

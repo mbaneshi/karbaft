@@ -4,9 +4,10 @@
 
 use super::history;
 use super::turn::{ChatError, TurnOutcome};
+use crate::agent::{ASSISTANT_ORIGIN, RecordProposals};
 use crate::run::RunId;
+use crate::store::chat::{self, BotTurn};
 use anyhow::Context as _;
-use karb_core::agent::{ASSISTANT_ORIGIN, RecordProposals};
 use sqlx::SqlitePool;
 
 /// The outcome of the turn run `run` filed; `None` when it has filed none.
@@ -47,16 +48,15 @@ pub(super) async fn bot_turn(
     key: &str,
     owner: &str,
 ) -> Result<Option<TurnOutcome>, ChatError> {
-    let found: Option<(String, String, Option<i64>, Option<String>)> = sqlx::query_as(
-        "SELECT conversation_id, state, reply_seq, changeset_id FROM bot_turn WHERE key = ?",
-    )
-    .bind(key)
-    .fetch_optional(pool)
-    .await
-    .context("reading the bot turn")?;
-    let Some((conversation_id, state, seq, changeset_id)) = found else {
+    let Some(turn) = chat::bot_turn(pool, key).await? else {
         return Ok(None);
     };
+    let BotTurn {
+        conversation_id,
+        state,
+        reply_seq: seq,
+        changeset_id,
+    } = turn;
     if state != "done" {
         return Err(ChatError::TurnInProgress);
     }

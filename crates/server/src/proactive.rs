@@ -364,10 +364,11 @@ impl Scan {
         run: &mut Run,
         settings: &ProactiveSettings,
     ) -> anyhow::Result<()> {
+        use karb_module_crm::{ID, NUDGE_TEXT, nudge_target, unreminded_offers};
         let now = ctx.clock.now();
         let rows = {
             let mut conn = self.pool.acquire().await?;
-            karb_module_crm::unreminded_offers(&mut conn).await?
+            unreminded_offers(&mut conn).await?
         };
         for (id, opened) in rows {
             let Ok(opened) = DateTime::parse_from_rfc3339(&opened) else {
@@ -377,12 +378,10 @@ impl Scan {
             if waited < Duration::days(i64::from(settings.offer_days)) {
                 continue;
             }
-            let target = {
-                let mut conn = self.pool.acquire().await?;
-                karb_module_crm::nudge_target(&mut conn, id, now)
-                    .await
-                    .map_err(|_| anyhow::anyhow!("offer {id} could not be read"))?
-            };
+            let read = self.modules.read(ID, &self.pool).await;
+            let target = async { nudge_target(&mut read?, id, now).await }
+                .await
+                .map_err(|_| anyhow::anyhow!("offer {id} could not be read"))?;
             let Ok(target) = target else {
                 continue;
             };
@@ -400,7 +399,7 @@ impl Scan {
             else {
                 continue;
             };
-            let body = karb_module_crm::NUDGE_TEXT;
+            let body = NUDGE_TEXT;
             let card = Card {
                 rule: "offer",
                 subject: id.to_string(),

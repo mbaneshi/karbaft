@@ -15,11 +15,13 @@
 //!
 //! No person's right is asked: the owner chose what leaves, the reader said
 //! in its manifest that it takes it. What it then shows, it answers for.
+//! One with `screen` is a dashboard read too: `GET /v1/reads/{name}`.
 
 use crate::command::CommandError;
 use crate::entity::EntityDef;
 use crate::manifest::Manifest;
 use crate::module_db::{Answers, Own, Read};
+use crate::side_table::SideTable;
 use anyhow::{Context, anyhow, bail, ensure};
 use serde_json::{Map, Value};
 use std::collections::HashMap;
@@ -42,6 +44,7 @@ pub struct NamedRead {
     parts: Vec<(&'static str, bool, Fields)>,
     narrow: Fields,
     load: Option<Load>,
+    screen: Option<(&'static str, &'static str)>,
 }
 
 impl NamedRead {
@@ -54,6 +57,7 @@ impl NamedRead {
             parts,
             narrow,
             load,
+            screen: None,
         }
     }
 
@@ -89,6 +93,32 @@ impl NamedRead {
         self
     }
 
+    /// A dashboard read too, for a person who holds `right`. A filter's value
+    /// from the address is always text (`"3"`, not 3).
+    pub fn screen(mut self, label: &'static str, right: &'static str) -> NamedRead {
+        self.screen = Some((label, right));
+        self
+    }
+
+    /// What the server lists of a read with a screen: the fields of its one
+    /// value, and each of its rows by name.
+    fn listed(&self, owner: &str) -> anyhow::Result<Option<ScreenRead>> {
+        let Some((label, right)) = self.screen else {
+            return Ok(None);
+        };
+        let one = self.parts.iter().filter(|p| !p.1).count() <= 1;
+        ensure!(one, "named read {}: two values", self.name);
+        let of = |p: &(&'static str, bool, Fields)| if p.1 { vec![p.0] } else { p.2.to_vec() };
+        Ok(Some(ScreenRead {
+            owner: owner.to_owned(),
+            name: self.name,
+            label,
+            right,
+            fields: self.parts.iter().flat_map(of).collect(),
+            filters: self.narrow,
+        }))
+    }
+
     /// What is given of `answer`. A given field that is not there is an error.
     fn given(&self, answer: &Value) -> anyhow::Result<Value> {
         let mut out = Map::new();
@@ -115,17 +145,27 @@ impl NamedRead {
     }
 }
 
+/// One dashboard read, as the server lists it among those a screen names.
+pub struct ScreenRead {
+    pub owner: String,
+    pub name: &'static str,
+    pub label: &'static str,
+    pub right: &'static str,
+    pub fields: Vec<&'static str>,
+    pub filters: Fields,
+}
+
 type Answering = dyn Fn(&str, bool) -> bool + Send + Sync;
 
 /// What one module brings: its manifest, its reads and what is its own.
 pub(crate) type Brought<'a> = (
     &'a Manifest,
     Vec<NamedRead>,
-    (Vec<EntityDef>, Vec<&'static str>),
+    (Vec<EntityDef>, Vec<SideTable>),
 );
 
 /// Every named read of the build and who asks it.
-pub(crate) struct Reads {
+pub struct Reads {
     /// By name, with the owner.
     all: HashMap<&'static str, (String, NamedRead)>,
     /// `(asker, read)`, and whether the asker's pages show the owner's rows.
@@ -155,6 +195,7 @@ impl Reads {
                     gives && r.load.is_some(),
                     "named read {name}: gives or loads nothing"
                 );
+                r.listed(&m.id)?;
                 let twice = all.insert(name, (m.id.clone(), r)).is_some();
                 ensure!(!twice, "named read {name}: twice");
             }
@@ -178,6 +219,42 @@ impl Reads {
 
     pub(crate) fn own(&self, module: &str) -> Own {
         self.own.get(module).cloned().unwrap_or_default()
+    }
+}
+
+impl Reads {
+    pub fn screens(&self) -> Vec<ScreenRead> {
+        let all = self.all.values();
+        all.filter_map(|(owner, r)| r.listed(owner).expect("checked at the start"))
+            .collect()
+    }
+
+    /// What a screen gets. The caller has asked the person's right.
+    pub async fn load_screen(
+        &self,
+        pool: &sqlx::SqlitePool,
+        name: &str,
+        narrow: Value,
+    ) -> Result<Value, CommandError> {
+        let found = self.all.get(name);
+        let (owner, r) = found
+            .filter(|(_, r)| r.screen.is_some())
+            .ok_or_else(|| CommandError::NotFound(name.to_owned()))?;
+        let mut read = Read::begin(pool).await?;
+        read.hand.0 = self.own(owner);
+        let answer = r.load.expect("checked at the start")(&mut read, narrow).await?;
+        Ok(r.given(&answer).context(r.name)?)
+    }
+
+    /// Every read with a screen names a right that `exists`, so a misspelt one
+    /// does not pass unseen by the owner, who holds them all.
+    pub(crate) fn checked<F: Fn(&str) -> bool>(&self, exists: F) -> anyhow::Result<F> {
+        for (name, (_, r)) in &self.all {
+            if let Some((_, right)) = r.screen {
+                ensure!(exists(right), "named read {name}: no right {right:?}");
+            }
+        }
+        Ok(exists)
     }
 }
 

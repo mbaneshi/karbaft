@@ -1964,3 +1964,88 @@ async fn the_module_declares_its_pulse_job() {
     assert_eq!(job.every, std::time::Duration::from_secs(10 * 60));
     assert_eq!(job.perms, &["crm:system"]);
 }
+
+/// Removes a field from a stored row: a row of before the field existed.
+async fn without(s: &Site, table: &str, id: &str, field: &str) {
+    let sql = format!("UPDATE {table} SET data = json_remove(data, '$.{field}') WHERE id = ?");
+    let done = sqlx::query(sqlx::AssertSqlSafe(sql))
+        .bind(id)
+        .execute(s.pool())
+        .await
+        .unwrap();
+    assert_eq!(done.rows_affected(), 1);
+}
+
+#[tokio::test]
+async fn a_deal_without_a_stage_is_open_and_a_draft_without_a_state_waits() {
+    let s = site().await;
+    let f = fx_on(&s).await;
+    send_manual(&s, &f).await;
+    without(&s, "crm_crm_opportunity", &f.opp, "stage").await;
+    let waiting = draft_on(&s, &f.opp, TAG, "manual", None).await;
+    without(&s, "crm_crm_outreach_draft", &waiting, "state").await;
+    let out = pulse(&s, DUE).await;
+    assert_eq!(out["drafted"], 0, "{out}");
+    assert_eq!(out["skipped"], json!({"open_draft": 1}), "{out}");
+    // A year on it still waits, so the deal isn't stale.
+    let year = "2027-12-31T09:00:00Z";
+    assert_eq!(pulse(&s, year).await["stale_marked"], 0);
+    let input = json!({"id": waiting, "reason": "x"});
+    let out = run_on(&s, "crm.outreach.reject", input, DUE).await.unwrap();
+    assert!(out["refused"].is_null(), "{out}");
+    let out = pulse(&s, DUE).await;
+    assert_eq!(out["drafted"], 1, "the deal without a stage is due: {out}");
+}
+
+#[tokio::test]
+async fn of_two_messages_decided_at_once_the_later_written_gives_the_channel() {
+    let s = site().await;
+    let f = fx_on(&s).await;
+    let decided = "2026-12-17T09:00:00.000Z";
+    for (n, channel) in [(1, "sms"), (2, "manual")] {
+        let data = json!({"opportunity": f.opp, "asset_tag": TAG, "channel": channel,
+                          "contact": f.contact, "body": "x", "state": "sent",
+                          "decided_at": decided});
+        sqlx::query(
+            "INSERT INTO crm_crm_outreach_draft (id, data, version, search_key, created_at, updated_at)
+             VALUES (?, ?, 1, '', ?3, ?3)",
+        )
+        .bind(format!("sent-{n}"))
+        .bind(data.to_string())
+        .bind(decided)
+        .execute(s.pool())
+        .await
+        .unwrap();
+    }
+    patch(
+        &s,
+        "crm_opportunity",
+        &f.opp,
+        json!({"next_follow_up": decided}),
+    )
+    .await;
+    let out = pulse(&s, DUE).await;
+    assert_eq!(out["drafted"], 1, "{out}");
+    assert_eq!(followups(&s).await[0]["channel"], "manual");
+}
+
+#[tokio::test]
+async fn an_activity_whose_day_cannot_be_read_counts_from_when_it_was_written() {
+    let s = site().await;
+    let f = fx_on(&s).await;
+    let day = async |at: &str| {
+        // Written on the day of the tick, whatever day it names.
+        sqlx::query(
+            "UPDATE crm_crm_activity SET created_at = ?, data = json_set(data, '$.occurred_at', ?)",
+        )
+        .bind("2026-12-31T08:00:00.000Z")
+        .bind(at)
+        .execute(s.pool())
+        .await
+        .unwrap();
+        pulse(&s, DUE).await;
+        opp_field(&s, &f.opp, "stale").await
+    };
+    assert_eq!(day("2026-01-01T00:00:00.000Z").await, true);
+    assert_eq!(day("some day").await, false);
+}

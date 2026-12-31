@@ -7,10 +7,11 @@
 //! recording began, so that a reader can tell "none recorded" from "not
 //! recorded yet".
 
+use crate::Opportunity;
 use karb_core::sdk::to_db;
 use karb_core::sdk::{
-    ActorKind, Autonomy, Command, CommandError, Ctx, Db, SqliteConnection, Value, anyhow,
-    async_trait, json, sqlx,
+    ActorKind, Autonomy, Column, Command, CommandError, Ctx, Db, Entity, Read, SideTable,
+    SqliteConnection, Value, anyhow, async_trait, json, sqlx,
 };
 use schemars::JsonSchema;
 use serde::Deserialize;
@@ -87,14 +88,27 @@ pub(crate) async fn record(
     Ok(())
 }
 
-/// A deleted or erased deal takes its history with it.
+/// The stage a deal was last seen in. [`SETUP`] makes the table first.
+pub(crate) fn seen_table() -> SideTable {
+    SideTable::new("crm_stage_seen")
+        .key("opportunity_id", Column::Id)
+        .required(
+            "stage",
+            Column::Machine {
+                max: 64,
+                made_by: "One of the program's own stages.",
+            },
+        )
+        .goes_with(Opportunity::TYPE)
+}
+
+/// A deleted or erased deal takes its history with it; what it was last seen
+/// in goes by itself ([`seen_table`]).
 pub(crate) async fn forget(conn: &mut SqliteConnection, id: &str) -> anyhow::Result<()> {
-    for sql in [
-        "DELETE FROM crm_stage_change WHERE opportunity_id = ?",
-        "DELETE FROM crm_stage_seen WHERE opportunity_id = ?",
-    ] {
-        sqlx::query(sql).bind(id).execute(&mut *conn).await?;
-    }
+    sqlx::query("DELETE FROM crm_stage_change WHERE opportunity_id = ?")
+        .bind(id)
+        .execute(conn)
+        .await?;
     Ok(())
 }
 
@@ -116,27 +130,34 @@ impl Command for StageHistory {
     type Output = Value;
 
     async fn execute(&self, _ctx: &Ctx, _input: StageHistoryInput) -> Result<Value, CommandError> {
-        type Row = (String, Option<String>, String, String, String, String);
-        let other = |e: sqlx::Error| CommandError::Other(e.into());
         let mut read = self.db.read().await?;
-        let (since,): (String,) = sqlx::query_as("SELECT at FROM crm_stage_since WHERE id = 1")
-            .fetch_one(read.conn())
-            .await
-            .map_err(other)?;
-        let rows: Vec<Row> = sqlx::query_as(
-            "SELECT opportunity_id, from_stage, to_stage, at, actor, actor_kind
-             FROM crm_stage_change ORDER BY id",
-        )
-        .fetch_all(read.conn())
-        .await
-        .map_err(other)?;
-        let changes: Vec<Value> = rows
-            .into_iter()
-            .map(|(opportunity, from, to, at, actor, actor_kind)| {
-                json!({ "opportunity": opportunity, "from": from, "to": to, "at": at,
-                        "actor": actor, "actor_kind": actor_kind })
-            })
-            .collect();
+        let (since, changes) = recorded(&mut read).await?;
         Ok(json!({ "since": since, "changes": changes }))
     }
+}
+
+/// When recording began, and every recorded change, oldest first.
+pub(crate) async fn recorded(read: &mut Read) -> Result<(String, Vec<Value>), CommandError> {
+    let conn = read.conn();
+    type Row = (String, Option<String>, String, String, String, String);
+    let other = |e: sqlx::Error| CommandError::Other(e.into());
+    let (since,): (String,) = sqlx::query_as("SELECT at FROM crm_stage_since WHERE id = 1")
+        .fetch_one(&mut *conn)
+        .await
+        .map_err(other)?;
+    let rows: Vec<Row> = sqlx::query_as(
+        "SELECT opportunity_id, from_stage, to_stage, at, actor, actor_kind
+             FROM crm_stage_change ORDER BY id",
+    )
+    .fetch_all(conn)
+    .await
+    .map_err(other)?;
+    let changes: Vec<Value> = rows
+        .into_iter()
+        .map(|(opportunity, from, to, at, actor, actor_kind)| {
+            json!({ "opportunity": opportunity, "from": from, "to": to, "at": at,
+                        "actor": actor, "actor_kind": actor_kind })
+        })
+        .collect();
+    Ok((since, changes))
 }

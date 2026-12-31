@@ -1,0 +1,13 @@
+[package]
+name = "karb-words"
+description = "The fixed words of karb's public side, in every language it speaks."
+edition.workspace = true
+license.workspace = true
+version.workspace = true
+authors.workspace = true
+homepage.workspace = true
+repository.workspace = true
+
+[dependencies]
+chrono = { version = "0.4.45", default-features = false, features = ["clock"] }
+karb-core = { path = "../core" }

@@ -1,5 +1,6 @@
 //! Durable, governed AI agent runs (engine phase A).
 
+pub mod agent;
 pub mod alert;
 pub mod approval;
 pub mod assistant;
@@ -11,12 +12,14 @@ pub mod credit;
 pub mod gateway;
 pub mod identity;
 pub mod journal;
+mod owner_alerts;
 pub mod park;
 pub mod policy;
 pub mod retention;
 pub mod run;
 pub mod runner;
 pub mod schema;
+mod store;
 pub mod workflow;
 
 pub use alert::{Alert, AlertSink, FakeAlertSink, LogAlertSink};
@@ -43,6 +46,7 @@ pub use journal::{
     Journal, Provenance, StepKind, StepRecord, StepStatus, ToolOutcome, effect_applied,
     effect_cause, effect_key, run_tool,
 };
+pub use owner_alerts::OwnerAlertSink;
 pub use park::{ApprovalLookup, ApprovalStatus, Scheduler, TickReport};
 pub use policy::{GateDecision, check_against_registry, gate};
 pub use retention::{Swept, sweep_records};

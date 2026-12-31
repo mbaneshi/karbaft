@@ -27,6 +27,7 @@ function view(): api.ThreadView {
 	return {
 		thread,
 		contact: { id: 'c1', name: 'سارا' },
+		contacts_on: true,
 		messages: [{ id: 'm1', direction: 'out', origin: 'human', body: 'سلام', at: '2026-12-25T10:00:00Z', stage: 'delivered', why: null, refused: null }]
 	};
 }
@@ -165,6 +166,28 @@ describe('channels screen', () => {
 		vi.mocked(api.channelsThread).mockResolvedValue(nameless);
 		render(Thread, { threadId: 't1' });
 		expect(await screen.findByText(CHANNELS.unnamedContact, { selector: 'a' })).toBeInTheDocument();
+	});
+
+	it('while the CRM is off a conversation shows the number, and on again the name', async () => {
+		vi.mocked(siteOverview).mockResolvedValue(null as never);
+		const said = async (on: boolean) => {
+			const v = view();
+			if (!on) Object.assign(v, { contact: null, contacts_on: false });
+			vi.mocked(api.channelsThread).mockResolvedValue(v);
+			vi.mocked(api.channelsThreads).mockResolvedValue({ items: [item('t1', on ? 'سارا' : null)] });
+			const { unmount } = render(Page);
+			const row = await screen.findByRole('button', { name: on ? /سارا/ : /\+989…67/ });
+			await fireEvent.click(row);
+			const head = await screen.findByText(on ? 'سارا' : '+989…67', { selector: 'header strong *' });
+			expect(head).toBeInTheDocument();
+			expect(screen.queryByText(CHANNELS.contactRemoved)).toBeNull();
+			const names = [...document.querySelectorAll('button strong, header strong')].map((e) => e.textContent?.trim());
+			unmount();
+			return names;
+		};
+		expect(await said(true)).toEqual(['سارا', 'سارا']);
+		expect(await said(false)).toEqual(['+989…67', '+989…67']);
+		expect(await said(true)).toEqual(['سارا', 'سارا']);
 	});
 
 	it('the reply box is capped at 400 characters with a live count', async () => {
