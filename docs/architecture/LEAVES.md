@@ -63,6 +63,23 @@ The numbers below are the starting numbers, counted on `dev` `67052936f`: the fi
 | Dashboard views | part of Dashboard shell; `karb-views`, a crate of its own; it still asks the kernel through names no module may use | 3,286 | 7 | 0 |
 | Stays: pages, the program | `karb-pages`, the shared program of the row "Page builder and look"; what moved there is counted here, not as gone | 73 | – | – |
 
+## The fields of `AppState` that one row reads
+
+The server's state has 44 fields, a number that may only fall (L8 of
+`crates/server/tests/boundary_ratchet.rs`). These 14 are read by one row
+alone. A row that leaves takes its own fields in the same commit. A field
+marked with * is also read by the server itself, so it cannot go until that
+read has gone too. Rows not named here have none.
+
+- Booking: `booking_limiter`, `booking_limits`
+- Control room: `bus` *
+- Agent and brief: `bot_limits`, `agent` *, `assistant` *, `readers` *
+- Keys and MCP: `mcp_limits`
+- Members and plans: `plans`
+- Sign-in and staff: `passwords`, `login_by_ip`, `login_by_user`
+- Notices and inbox: `inbox`
+- Packs and samples: `sample_forms`
+
 ## Order of the moves
 
 Proposed by F and 5. Each move still needs the founder's own yes.
