@@ -45,7 +45,7 @@ They have loops of their own in `server/src`, so the guard doesn't see them. Tri
 
 How likely: no command writes a row that is no JSON. It takes a damaged file, a hand in the database or an old version. In 7 of the 11 types with a rule such a row can't even be written, because an index reads the data.
 
-**A row that keeps only itself.** A booking without a readable start is never taken, because the rule goes by the start: if it holds a name and a number, they stay for good. That is booking, so mine; a rule "or, without a start, by the day it was made" would do it. It changes what is deleted: nobody builds it before F and the founder have said so.
+**A row that keeps only itself.** A booking without a readable start is never taken, because the rule goes by the start: if it holds a name and a number, they stay for good. That is booking, so mine; a rule "or, without a start, by the day it was made" would do it. The founder has said yes (31 December, 16:17 UTC, in F's window); it is on `claude/booking-retention-day`, alone, because it deletes more than before.
 
 **The repair (`claude/retention-goes-on`).**
 
@@ -54,6 +54,8 @@ How likely: no command writes a row that is no JSON. It takes a damaged file, a 
 - A row whose module won't let it go (an error in our own words) stays whole, named; the others go. That is `row_fault`. A full disk, a lock or a broken file still ends the sweep.
 - A type of which something was due and nothing went stands in `Report::failed`, and the log warns with its name, each day until somebody repairs the row.
 - The engine's old runs: the same, inside the one statement. An unreadable chat run stays, counted as `unreadable`, because nobody can say whether it had a document.
+- **The first night on a site that had such a row may delete much at once:** all that the stopped sweep had kept too long. Nothing goes that its type's rule didn't name before.
+- For later (F2): `failed` where a person sees it, on the site's status, not only in the log.
 - The storage sweep: of the expired files, or of the unfinished uploads, none went: the rest is done and the sweep has failed. So a store that can't be reached is a warning now.
 
 It deletes people's data, so:
