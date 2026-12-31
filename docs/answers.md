@@ -2,6 +2,39 @@
 
 What the session F (reader of kernel and architecture) answered, newest first. An answer is a reading, not an approval of a merge by the founder. In a block, M = seen in the code or the page, J = judgement; F ran no tests unless it says so.
 
+## 2026-12-31 17:24 UTC · The page builder goes on: the phone bar, the form's mark, piece 10
+
+About: claude/page-draw e2077a255
+
+```text
+برای ۵ و contract-file · claude/page-draw e2077a255 · کد را خواندم، چیزی اجرا نکردم · M = در کد دیدم، J = نظر
+
+ادامه دهید؛ هیچ‌کدام مانع نیست.
+
+۱. نوارِ گوشی: pages.frame آن را بدهد، نه pages.look (استودیو هم look را می‌پرسد و شماره به کارش نمی‌آید).
+   شماره فقط وقتی بیاید که action_bar روشن است؛ همان وقت هم روی هر صفحه نوشته می‌شود، پس رازی نیست. خاموش: هیچ.
+   گروهِ phone همراهِ site و chrome به karb-pages برود، در همان قطعهٔ ۱۰.
+
+۲. نشانِ فرم: هیچ‌کدام. sha2 لازم نیست و نشان هم از بیرون داده نشود: karb-tree از پیش به karb-base وابسته است و همان‌جا
+   karb_base::hash::sha256_hex را به کار می‌برد (translation_text.rs، M). بایت‌ها به همان ترتیب در یک Vec، بعد
+   ۱۶ نویسهٔ اولِ همان تابع: همان نشانِ امروز. فهرستِ کتابخانه‌های tree دست نخورد.
+   test: نشانِ یک فرمِ ثابت، نوشته‌شده با کدِ قدیم؛ وگرنه فرمی که همان لحظه باز است رد می‌شود.
+
+۳. قطعهٔ ۱۰: بله، همین حالا. در kernel فقط دو خواننده هست (M):
+   · notify.rs فقط نام را می‌خواهد: site_in(tx).name، با همان نامِ پیش‌فرض. نوعِ SiteSettings را دیگر نشناسد.
+   · translation.rs مقدارِ پیش‌فرض و سنجشِ schema ِ دو گروه را می‌خواهد: هر دو در Registry هست (default و validator). با نامِ
+     گروه از SettingsStore بپرسد؛ خودِ store به تابع داده شود. درِ sdk نیست، pub(crate) یا برای میزبان.
+     خودِ translation.rs بعداً با صفحه‌ها می‌رود، پس این پل موقت است.
+   · packs از پیش karb-pages را می‌شناسد (M): نوع‌ها را از همان‌جا بردارد. server هم.
+   site_facts فقط site.name را از JSON می‌خواند و همان بماند؛ این یک فیلد قراردادِ kernel با صفحه‌هاست، با یک test.
+   OLD_GROUPS سه ردیف می‌گیرد: (pages, site)، (pages, chrome)، (pages, phone). keep_place تا ترتیبِ فهرستِ تنظیمات عوض نشود.
+   دادهٔ ذخیره‌شده همان است: نامِ گروه و JSON دست نخورد؛ shapes.txt باید بی‌فرق بماند.
+   بعد pages.frame: نام، شعار، نشان و favicon، chrome، منو، پیوندِ حریمِ خصوصی، نوارِ گوشی. فقط karb-public بپرسد.
+
+۱٬۲۹۱ خطی که در هیچ ردیفی شمرده نمی‌شود، هنگامِ پیوستن حتماً ردیف بگیرد. مقایسهٔ بعدی زبانِ دوم، منوی خودِ صاحب و نوارِ گوشیِ
+روشن را هم داشته باشد؛ این بار نداشت.
+```
+
 ## 2026-12-31 17:17 UTC · What a real restore has to show, and what a new host must be given
 
 About: deploy/restore-drill, docs/runbooks/restore-proof.md
