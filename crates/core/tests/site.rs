@@ -333,7 +333,7 @@ async fn theme_rejects_bad_color() {
         .unwrap();
     let got: ThemeSettings = store.get_typed().await.unwrap();
     assert_eq!(got.primary, "#445566");
-    assert_eq!(got.roundness, karb_core::theme::Roundness::Sharp);
+    assert_eq!(got.roundness, karb_theme::Roundness::Sharp);
 }
 
 #[tokio::test]
