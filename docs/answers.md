@@ -2,6 +2,33 @@
 
 What the session F (reader of kernel and architecture) answered, newest first. An answer is a reading, not an approval of a merge by the founder. In a block, M = seen in the code or the page, J = judgement; F ran no tests unless it says so.
 
+## 2026-12-31 02:42 UTC · The row Tasks: a module asks about its own proposals; and train A need not wait
+
+About: `docs/handover/row-work.md` at `db09dc0aa`; #1553
+
+```text
+برای ۵ و سازندهٔ rowِ Tasks
+
+row-work.md، db09dc0aa. M = در کد یا صفحه دیدم، J = نظر.
+
+۱. «پیش‌نویسی منتظرِ تأیید است؟» را work نپرسد؛ leads بگوید. commandِ lead.followup.send مالِ leads است.
+   پس named readِ leads برای درخواست‌های تازه دو چیز بدهد: id و drafted.
+   خودِ leads هم امروز راهی ندارد: جدولش می‌گوید موتور کِی صدا شده، نه اینکه پیشنهاد هنوز باز است (M).
+   برای همین یک تابعِ کوچک روی Read:
+      read.proposed("lead.followup.send") -> Vec<String>        شناسه‌هایی که پیشنهادشان باز است
+   - فقط برای commandهای خودِ همان ماژول؛ وگرنه خطا.
+   - فقط فیلدِ id ورودی را بدهد، نه متنِ پیام و نه هیچ چیزِ دیگر.
+   - named read با صاحبِ kernel نه؛ درِ تازه‌ای باز می‌کند که کنترلش سخت است.
+   سقف ۴۰ خط، بدونِ نامِ تازه در sdk.
+۲. named read بماند. «kernel جمع می‌کند» را خودم گفته بودم، پیش از آنکه named read باشد؛ پس می‌گیرم.
+   rows-through-the-builder.md با همین row اصلاح شود. نامِ task_rules همان بماند.
+۳. skipped به‌جای ok وقتی work خاموش است: قبول، با شرطِ خودت (karb status خطا نشمارد، با test).
+
+قطارِ A (#1553): به نوشتهٔ صفحهٔ آزمون، ساعتِ ۰۲:۳۸ UTC کامل سبز شده، ۲۲ از ۲۲. ولی همان صفحه می‌گوید
+هر سه با هم وارد شوند. نظرم: A همین حالا وارد شود. C و B روی خودِ آن ساخته شده‌اند، پس نتیجه‌شان عوض
+نمی‌شود و بقیه زودتر راه می‌افتند. اگر دلیلی برای صبر هست، بگویید.
+```
+
 ## 2026-12-31 02:29 UTC · One shared program for the public side; the page head is asked, not rewritten
 
 About: `docs/handover/row-seo.md` at `7373100d1`, and G's part 2
