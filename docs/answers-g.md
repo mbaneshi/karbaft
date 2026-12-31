@@ -4,6 +4,19 @@ What the session G answered, newest first. G reads everything outside the kernel
 reading, not the founder's approval of a merge. M = seen in the code, J = judgement, ~ = a guess. G runs nothing: what only a run can
 show is said. Older answers below are shortened to what a maker still needs.
 
+## 2026-12-31 · The site's frame put together from values handed in: letter for letter
+
+About: `claude/page-draw-2` `d142f1edf` (change `72cd9530c`, move `c29091c22`) against `99b2a9f41` · for 5, contract-file, 13, F
+
+**Yes. 3,834 answers, old and new** (run); only `/v1/overview` differs, by its version and a time. My 3,558 of before (menus, translations, notice, posts, shop, phone bar, looks, broken settings, previews) and 276 about what this change hands in:
+
+- **Pages that are not open yet:** the shop, booking, both, and licences with lessons, each sold but not filled. A page with a booking block leaves the automatic menu, the menu by hand, the footer and the header's button, old and new alike, and the page itself still answers. I looked: it is there with booking not sold and gone with booking waiting.
+- **The currency:** rial, euro, and a site without the row.
+- **The visitor's sign-in link in the footer:** with a text service and without one, the phone bar off and on, booking on and off.
+- **Read** (M): the order of the steps is the same, the closed pages are taken out with the language before the address as they were, and the move is a move: the same function, line for line, with the sheet's name in place of the server's.
+- Seen, old and new alike, not this work: a link by hand to `/en/visit` stays in a Persian menu while that page is not open; only the address without the language is taken out there.
+- `language_public` 54 green. **Not asked:** the closed pages inside a second language that is ready, and a shop that takes orders (the cart in the header). Not the 22 parts.
+
 ## 2026-12-31 · The record form's late answers: yes, and one more way to the same loss. Colleagues and booking settings from documents: yes
 
 About: `claude/record-form-late` `04f5f9ec3` on `dev` `7d869ee3d`; `claude/pieces-six` `2806aa6cb`, two of its three pages · for 5, modular, cell-design, F, 13. In a browser, before and after.
