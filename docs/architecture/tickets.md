@@ -65,26 +65,32 @@ The list and the form show these as «منتظر ما», «پاسخ دادیم»
 
 **Proposal, at most 10 kernel lines:** `Entity::RETENTION_FROM_CHANGE: bool = false` (about 3), its place in the definition (about 3), and the sweep's column, `updated_at` instead of `created_at` (about 3). No SQL in the module; other records as now.
 
-## A customer's own tickets (reading)
+## A customer's own tickets
 
 `GET /v1/tickets/mine` and `GET /v1/tickets/mine/{id}`, for a signed-in
 customer (`Who::Member`, `address-member.md`). A customer is told the subject,
 text, status, replies and times; not who on the staff has it. Another
 customer's ticket, or one typed for a caller, is "not there". The list holds
-the 100 changed last. No page and no writing yet, and nothing fills
-`subject_id` but the owner's edit.
+the 100 changed last.
 
-## What is missing for the customer side (slice 1 stops here)
+`POST /v1/tickets/mine` writes a ticket and `POST /v1/tickets/mine/{id}`
+answers on one: 10 new tickets a day and 30 answers an hour for one customer;
+what is refused does not count. The commands behind them name a customer, so
+only a visitor's request may run them (a test holds this for every command).
 
-As found on 30 December. Since then 1 is built for reading (`claude/who-subject`,
-see above); 2 and 3 stand. On the code as it was, a module could not serve a
-signed-in customer of a site:
+When an account goes, see `tickets-account-deletion.md`: the module's own way
+has a gap, and F has said it belongs in the kernel. No customer's ticket on a
+real site before that is in.
 
-1. An address is for a person of the dashboard or an anonymous visitor (`Who`, `core/src/address.rs`). The signed-in customer is known to the server only (`Subject`, `server/src/end_users.rs`).
-2. An address answers GET only. The one POST a module gets is a public page's intake: anonymous, form-encoded, no file.
-3. No visitor or customer can hand a module a picture.
+No page yet. `tickets-pictures/customer/` is a **sketch** over the real
+addresses on a throwaway site with made-up data, marked «طرح» in the corner:
+list, conversation, writing, sent, and the staff's side; phone and desktop,
+light and dark. The photo is a marked empty place: nothing takes one.
 
-So the customer side needs, in the kernel and the server: a third `Who` that gives the module the subject's id and nothing else; a POST for an address; and one upload bound to that subject. It is not worked around here.
+## What is missing for the customer side
+
+A customer cannot hand a module a picture, and the module has no page of its
+own on the site. The staff's read of one record carries no creation time.
 
 ## The second use: our customers write to us
 
