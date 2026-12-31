@@ -699,6 +699,9 @@ impl Module for Sends {
         m.address(Sending("/v1/sends", Asks::Get, Takes::Nothing, PERSON));
         m.address(Sending("/v1/sends", Asks::Post, json, PERSON));
         m.address(Sending("/sends/form", Asks::Post, Takes::Form(64), PERSON));
+        m.address(Sending("/v1/sends", Asks::Put, json, PERSON));
+        m.address(Sending("/v1/sends", Asks::Delete, Takes::Nothing, PERSON));
+        m.address(Sending("/sends/form", Asks::Delete, Takes::Nothing, PERSON));
     }
 }
 
@@ -850,19 +853,11 @@ async fn refusal(method: Asks, takes: Takes, who: Who) -> String {
 }
 
 #[tokio::test]
-async fn an_address_saying_what_is_not_built_stops_the_start() {
-    let person = Who::Person(&["unbuilt:do"]);
-    for (method, takes) in [(Asks::Put, Takes::Json(8)), (Asks::Delete, Takes::Nothing)] {
-        let refused = refusal(method, takes, person).await;
-        assert!(refused.contains("not built yet"), "{method:?}: {refused}");
-    }
-}
-
-#[tokio::test]
 async fn a_body_from_anyone_or_on_a_get_stops_the_start() {
     let person = Who::Person(&["unbuilt:do"]);
     for (method, takes, who, why) in [
         (Asks::Post, Takes::Json(8), Who::Anyone, "for anyone"),
+        (Asks::Delete, Takes::Nothing, Who::Anyone, "for anyone"),
         (Asks::Get, Takes::Json(8), person, "takes no body"),
         (Asks::Get, Takes::Form(8), person, "takes no body"),
     ] {
@@ -948,6 +943,85 @@ async fn a_page_leads_on_only_within_its_own_site() {
             (StatusCode::OK, "stayed"),
             "{elsewhere}"
         );
+    }
+}
+
+/// PUT and DELETE write, ask for the same origin, and a PUT reads its body.
+#[tokio::test]
+async fn put_and_delete_are_asked_like_a_post() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut all = modules();
+    all.push(Box::new(Sends));
+    let (app, state) = build_app_with(Config::minimal(dir.path()), all, Default::default())
+        .await
+        .unwrap();
+    let t = T {
+        app,
+        state,
+        _dir: dir,
+    };
+    let admin = signed_in(&t, "admin").await;
+    let (here, away) = ("http://here.example", "https://evil.example");
+    for (method, uri, cookie, origin, body, want, holds) in [
+        (Method::PUT, "/v1/sends", "", here, "{\"n\":2}", 401, ""),
+        (
+            Method::PUT,
+            "/v1/sends",
+            &admin,
+            away,
+            "{\"n\":2}",
+            403,
+            "cross_origin",
+        ),
+        (
+            Method::DELETE,
+            "/v1/sends",
+            &admin,
+            away,
+            "",
+            403,
+            "cross_origin",
+        ),
+        (
+            Method::DELETE,
+            "/sends/form",
+            &admin,
+            away,
+            "",
+            403,
+            "cross_origin",
+        ),
+        (
+            Method::PUT,
+            "/v1/sends",
+            &admin,
+            here,
+            "{\"n\":2}",
+            200,
+            "\"n\":2,\"wrote\":true",
+        ),
+        (
+            Method::DELETE,
+            "/v1/sends",
+            &admin,
+            here,
+            "",
+            200,
+            "\"n\":0,\"wrote\":true",
+        ),
+    ] {
+        let req = Request::builder()
+            .method(method.clone())
+            .uri(uri)
+            .header(header::COOKIE, cookie)
+            .header(header::CONTENT_TYPE, "application/json")
+            .header(header::HOST, "here.example")
+            .header(header::ORIGIN, origin)
+            .body(Body::from(body))
+            .unwrap();
+        let (status, _, got) = send(&t, req).await;
+        assert_eq!(status.as_u16(), want, "{method} {uri}: {got}");
+        assert!(got.contains(holds), "{method} {uri}: {got}");
     }
 }
 
