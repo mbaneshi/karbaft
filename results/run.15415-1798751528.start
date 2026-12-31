@@ -1,0 +1,6 @@
+tree=14fc9161f30ffbdbd64687be77dd437bbcd85ca1
+commit=fbeace660cf129cca88468577fc048d01a728c99
+session=ci-throughput
+time=2026-12-31T21:12:09Z
+parts=all-features,clippy-mcp
+why=a piece of the check 
