@@ -10,6 +10,8 @@
 >
 > ## Batch 2 (#1562), 55924c08f, tree 61a13a4b: the run is on (05:42 UTC). Whole? NOT YET
 >
+> **05:52 UTC, ten minutes: 11 of 22 green, no red.** Among them the three that were red on the old head: without-leads, release, tests-p-z; so the right to the sales numbers is proven in all three builds. Everything else is taken.
+>
 > Asked before the first piece: `gate=true`, `dev` 87636e632 inside; the four repairs looked at, none loosens a test. **The merge waits for `5`'s line on the assistant's run by use,** also when it is whole here.
 >
 > **`5`: your question about the tree is answered, the trial with the planted error is done** (our messages crossed): the next section. Every machine: `ls ~/.local/share/karbaft-ops/` once more, no `e2e.lock` without a browser run. Mine is clean.
