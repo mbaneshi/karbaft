@@ -1465,6 +1465,24 @@ fn writes_both_update_hooks(code: &str) -> bool {
     entity_impls(code).any(|body| body.contains("fn on_updated(") && body.contains("fn updated("))
 }
 
+fn declares_a_customer(code: &str) -> bool {
+    entity_impls(code).any(|body| body.contains("const CUSTOMER"))
+}
+
+/// No record type of a module or of the server declares `CUSTOMER` yet: the
+/// first one is a step of its own, which changes this test.
+#[test]
+fn no_real_record_type_declares_a_customer() {
+    let one = "impl Entity for X {\n    const CUSTOMER: Option<Customer> = None;\n}\n";
+    assert!(declares_a_customer(one), "the test must see this");
+    let found: Vec<PathBuf> = crates_outside_the_kernel()
+        .iter()
+        .flat_map(|dir| src_files(dir))
+        .filter(|file| declares_a_customer(&read(file)))
+        .collect();
+    assert!(found.is_empty(), "the first CUSTOMER type: {found:?}");
+}
+
 /// Every Rust source a record type may be written in.
 fn all_sources() -> Vec<PathBuf> {
     let mut dirs = crates_outside_the_kernel();
