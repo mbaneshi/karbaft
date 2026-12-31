@@ -1,8 +1,9 @@
 <script lang="ts">
-	import { Button, Dialog, Select } from '$lib/components';
+	import { Button, Dialog, Select, toasts } from '$lib/components';
 	import { faDigits } from '$lib/components/digits';
 	import { CHARGES } from './messages';
-	import { message, money, monthLabel, requestId, rials, run } from './logic';
+	import { Earlier, message, money, monthLabel, NotKnown, rials, run } from './logic';
+	import { runOnce } from './once';
 	import MoneyField from './MoneyField.svelte';
 
 	interface Item {
@@ -24,8 +25,16 @@
 		open = $bindable(false),
 		building,
 		month,
-		done
-	}: { open?: boolean; building: string; month: string; done: () => void } = $props();
+		done,
+		reread
+	}: {
+		open?: boolean;
+		building: string;
+		month: string;
+		done: () => void;
+		/** As for a payment: the rows again when it is not known whether they were written. */
+		reread: () => void;
+	} = $props();
 
 	let how = $state('total');
 	let total = $state('');
@@ -33,7 +42,6 @@
 	let preview = $state<Preview | null>(null);
 	let error = $state('');
 	let busy = $state(false);
-	let id = '';
 
 	const hows = [
 		{ value: 'total', label: CHARGES.sharedTotal },
@@ -78,7 +86,6 @@
 		each = {};
 		how = 'total';
 		preview = null;
-		id = requestId();
 		void look();
 	});
 
@@ -91,11 +98,15 @@
 		busy = true;
 		error = '';
 		try {
-			await run('charges.month.post', { building, month, ...share, request_id: id });
+			await runOnce('charges.month.post', `${building}:${month}`, { building, month, ...share });
 			open = false;
 			done();
 		} catch (e) {
-			error = message(e);
+			if (e instanceof Earlier) {
+				open = false;
+				toasts.show(message(e), 'info', 0);
+			} else error = message(e);
+			if (e instanceof Earlier || e instanceof NotKnown) reread();
 		} finally {
 			busy = false;
 		}
