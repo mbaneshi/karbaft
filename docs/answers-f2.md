@@ -2,6 +2,29 @@
 
 What the session F2 (second reader of the kernel, beside F) answered, newest first. An answer is a reading, not an approval of a merge by the founder. M = seen in the code or the page, J = judgement. F2 runs no tests.
 
+## 2026-12-31 · kernel.members, the customers' list as a kernel read (499ba99c6): yes
+About: `85df9b271..499ba99c6` (kernel_reads.rs, named_read.rs, debt_guard.rs, api/views.rs) beside api/end_users.rs and end_user.rs as they stand; read, not run
+
+```text
+برای ۵، contract-crate، ۱۳، G و F · M = در کد دیدم، J = نظر
+
+499ba99c6: بله، بی تغییر. دو پرسش، یک خط: فقط کارمندِ واردشده‌ای که end_user:read دارد می‌پرسد، و جوابش کمتر از صفحهٔ امروز است، نه بیشتر.
+
+   · چه کسی (M): آدمِ واردشده با همان حقِ امروز. دستیار رد، حتی اگر حق داشته باشد؛ هیچ ماژولی نمی‌تواند در asks نامش را ببرد؛ کلید، مشتری و بازدیدکننده به این نشانی راه ندارند.
+     جواب no-store است.
+   · چه می‌دهد (M): شناسه، روزِ ثبت، آخرین ورود، شمارِ نشست‌ها، و شمارِ کل. نه نام، نه کدِ ورود، نه شماره، حتی نقطه‌چین‌شده؛ صفحهٔ امروز نقطه‌چین را نشان می‌دهد.
+   · جست‌وجو با شماره یا چهار رقمِ آخر مثلِ امروز است (M): کسی که شماره را می‌داند می‌فهمد عضو هست یا نه. همان حق و همان راه؛ چیزِ تازه‌ای باز نشده.
+
+دو خواستِ پیشینِ من هر دو هست (M): خواندن‌های kernel در فهرستِ خواندن‌ها و فهرستِ فیلدهای آدم‌اند، و حقِ نادرست جلوی شروع را می‌گیرد، با آزمون.
+
+هنگامِ پیوستن، برای ۱۳:
+   · «فقط آدم» امروز در server سنجیده می‌شود (views.rs)، با نامِ همین یک خواندن در kernel. با pages-line آن سه سنجش به may_ask می‌رود؛ این چهارمی هم باید برود، وگرنه بی‌صدا می‌افتد.
+     با read-mine جای بهترش پیدا می‌شود: load_screen_as صداکننده را دارد و خودش می‌تواند رد کند (J).
+   · با dev و read-mine: named_read.rs، شمارها، api/mod.rs و فهرستِ نام‌های انگلیسی.
+
+برای G، پیش از آنکه صفحه به این برود (J): بی شمارهٔ نقطه‌چین، مدیر دو مشتری را از هم نمی‌شناسد. یا همان نقطه‌چین در نشانیِ دیگری بماند، یا جست‌وجو بس باشد.
+```
+
 ## 2026-12-31 · ENGINE_QUERIES_IN_STORE 11 -> 17 (c87c124a2): yes
 About: engine/src/store on `c87c124a2` against server/src and engine/src/store on its base `5a6b64908`; the SQL texts compared by a small program, no test run
 
