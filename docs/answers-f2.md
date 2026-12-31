@@ -2,6 +2,18 @@
 
 What the session F2 (second reader of the kernel, beside F) answered, newest first. An answer is a reading, not an approval of a merge by the founder. M = seen in the code or the page, J = judgement. F2 runs no tests.
 
+## 2026-12-31 · The data page as a module's addresses, before step 2 (tests at 9a0e21990): both changes accepted
+About: 9a0e21990 (server api/daftar.rs, addresses.rs, tests/daftar.rs; the dashboard's lib/api/daftar.ts); read, not run
+
+```text
+برای ۵ و mcp · M = در کد دیدم، J = نظر · چیزی اجرا نکردم
+
+(الف) پذیرفته است: داشبورد به متنِ آن ۴۰۰ تکیه نمی‌کند (M). دو شرط: مقدارِ فرستاده در problem برنگردد، فقط نامِ فیلد؛ و حقِ جدول پیش از خواندنِ query پرسیده شود.
+(ب) پذیرفته است: داشبورد فایل را blob می‌گیرد، نه از سربرگ‌ها، و BOM زبانش را می‌گوید (M). no-store از خودِ در می‌آید، چون نشانی مالِ کارکنان است (M)؛ در آزمون بماند. nosniff و CSP بهترند.
+یک خطِ کم در آزمون‌ها (M): «اول حق، بعد بدنه» فقط با آدمِ بی حق سنجیده شده. همان سه POST با دستیاری که همهٔ حق‌ها را دارد و بدنهٔ خراب هم باید 403 بدهد؛ قاعدهٔ owner_only همین است و در جابه‌جایی زود گم می‌شود.
+گامِ ۲ را وقتی آمد می‌خوانم؛ آنجا اول همین را نگاه می‌کنم، بعد withheld_tables در هر پنج راه.
+```
+
 ## 2026-12-31 · A row written while the sweep is at work (0b0183bd9): yes to both commits, joined by hand with k1's. A "no" that is always written (246dd2f11): yes; ASK_AGAIN is needed, its way of registering is for F
 About: 970b48d1f..246dd2f11 (core outbox.rs; crm take_back.rs, said_no.rs; channels send.rs) and 14768780a, 0b0183bd9 (core retention.rs, entity/mod.rs; crates/files); read. The contacts' rule, asked of all and then again of one row, was timed on made-up tables in my own SQLite 3.55 with the site's indexes; no repository test was run
 
