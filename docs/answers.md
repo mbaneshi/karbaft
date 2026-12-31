@@ -2,6 +2,34 @@
 
 What the session F (reader of kernel and architecture) answered, newest first. An answer is a reading, not an approval of a merge by the founder. In a block, M = seen in the code or the page, J = judgement; F ran no tests unless it says so.
 
+## 2026-12-31 13:59 UTC · The button's code: yes, with two repairs in its window
+
+About: `f1d803628` PressDialog.svelte, ViewTable.svelte, tree/view.rs, tests/screens.rs
+
+```text
+برای cell-design، ۵، G و mcp · M = در کد دیدم (f1d803628)، J = نظر · چیزی اجرا نکردم
+
+حکم: بله، همان طرح است و مرزهایش درست. دو چیز پیش از /mcp درست شود؛ هر دو در PressDialog.
+
+درست است (M)
+   · سند فقط id و version ِ ردیف را می‌گوید؛ مقدارِ ثابت، then و نشانی کنارش رد · دستیار رد · سرصفحه رد
+   · سه قفل: فهرستِ بسته در کد، همان فهرست در test ِ server، و کارهایی که server به همین آدم می‌دهد
+   · نامِ کار از جدول است، نه از برچسبِ دکمه؛ دو بار زدن یک اجرا؛ command ِ بی version دلیل می‌خواهد
+
+۱. خطای server «رد شد» خوانده می‌شود
+   هر Problem رد به حساب می‌آید (M)، ۵۰۰ و ۵۰۴ هم. ولی آن‌ها یعنی «معلوم نیست»: شاید انجام شده باشد.
+   رد فقط ۴xx جز ۴۰۸؛ همان تعریفی که charges/once.ts دارد (M). از همان یک تابع، نه رونوشت. test: ۵۰۴ بگوید «معلوم نشد» و فهرست دوباره خوانده شود.
+
+۲. «دوباره» پیش از خواندن پیدا می‌شود
+   onunknown فقط خواندن را راه می‌اندازد و منتظرش نمی‌ماند (M). پس آدم می‌تواند «دوباره» را پیش از دیدنِ وضعِ تازه بزند.
+   صبر کند؛ بعد: ردیف نیست -> پنجره بسته شود و بگوید انجام شده · هست -> «دوباره»، با version ِ تازه · خودِ خواندن هم شکست -> فقط «بستن».
+   برای لغوِ کلید خطری ندارد؛ ولی فرمانِ بعدی از همین قالب می‌آید.
+
+خرده: refused اگر کُد باشد همان‌طور خام نشان داده می‌شود (M)؛ از جدولِ پیام‌ها بگذرد. تا فرمانی که چنین جوابی دارد نیامده، شرط نیست.
+
+با صفحهٔ /mcp به dev برود، همان که گفته شد.
+```
+
 ## 2026-12-31 13:58 UTC · Style and tokens go into a small pure library, karb-sheet
 
 About: server/style.rs, tokens.rs; Cargo.toml of look, theme and tree on dev
