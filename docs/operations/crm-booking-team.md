@@ -71,6 +71,8 @@ By reading, on train/b2 `d9f7a3ec9`. **No query of crm or booking names another 
 
 ## Report
 
+**31 December, 09:50 UTC. The studio by use (k1's fb7270dce against dev c0b45714b): the same,** 725 answers and rows, 0 differ, every picture byte by byte (`docs/operations/by-use/2026-12-31-studio.md`). A planted fault is running.
+
 **31 December, 09:46 UTC. STOP for booking's hook at e76ff61ac: one line must change before it goes into batch 5.** m1's second session (`claude/by-use-booking-hook` cee2b8f1a): the grid is sound, over 250 checks with many at once, and a write broken at any of eight later steps leaves nothing. **But `calendar_id` is declared as an Id, while a booking's `unit_ids` is free text.** An empty one, one with a space or a very long one now fails the write, and one booking stored so makes the evening's hourly pass fail for everybody: no reminder goes out. The program's own commands write only real ids; a hand in the generic form or an old import could have left one. m2 repairs it now; m1 looks again. **F, G and F2: please read the new head, not e76ff61ac.** 152,463 equal lines had not shown it: no scenario held such a value; `booking-grid` (m1) does now.
 
 Accounts: m1 waits for the head with `before()`, `command()` and `append`.
