@@ -4,12 +4,9 @@
 
 use crate::{app::AppState, problem::Problem};
 use axum::http::StatusCode;
-use karb_core::{
-    settings::site::SiteSettings,
-    site::theme::{FaceId, ThemeSettings},
-    storage::Scope,
-};
+use karb_core::{settings::site::SiteSettings, site::theme::FaceId, storage::Scope};
 use karb_module_studio::{Brand, Composition, Face, Ground, Plate};
+use karb_pages::settings::theme::ThemeGroup;
 use karb_theme::{Mode, scale};
 
 /// The largest stored logo read, and the side it is drawn from.
@@ -62,9 +59,10 @@ pub async fn of(state: &AppState, composition: &Composition) -> Result<Brand, Pr
         .map_err(internal)?;
     let theme = state
         .settings
-        .get_typed::<ThemeSettings>()
+        .get_typed::<ThemeGroup>()
         .await
-        .map_err(internal)?;
+        .map_err(internal)?
+        .0;
 
     let logo = match site.logo_file.as_deref().filter(|id| !id.is_empty()) {
         None => None,

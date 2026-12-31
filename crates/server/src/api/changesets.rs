@@ -17,6 +17,7 @@ use axum::{
 use karb_core::{
     auth::Actor, ctx::Ctx, policy::Decision, settings::SettingsGroup, site::theme::ThemeSettings,
 };
+use karb_pages::settings::theme::ThemeGroup;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
@@ -152,7 +153,7 @@ async fn preview(
     let theme: Option<ThemeSettings> = view
         .settings
         .iter()
-        .find(|s| s.group == ThemeSettings::GROUP)
+        .find(|s| s.group == ThemeGroup::GROUP)
         .map(|s| serde_json::from_value(s.after.clone()))
         .transpose()
         .map_err(|e| Problem::internal(&e.into()))?;

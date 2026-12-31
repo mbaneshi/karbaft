@@ -38,7 +38,7 @@ use karb_core::{
     policy::{Policy, RolePolicy},
     proposal::Proposals,
     settings::{Registry, SettingsStore, site::SiteSettings},
-    site::{ChromeSettings, Post, SiteModule, theme::ThemeSettings},
+    site::{ChromeSettings, Post, SiteModule},
     wallet,
 };
 use karb_engine::agent::{AgentDeps, Brain};
@@ -981,7 +981,7 @@ async fn build_parts(
     let mut registry = Registry::new();
     registry.country = config.country;
     registry.register::<SiteSettings>();
-    registry.register::<ThemeSettings>();
+    registry.register::<karb_pages::settings::theme::ThemeGroup>();
     registry.register::<karb_core::settings::languages::Languages>();
     registry.register::<ChromeSettings>();
     registry.register::<crate::phone_ui::PhoneSettings>();

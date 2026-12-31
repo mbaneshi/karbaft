@@ -13,8 +13,9 @@ pub mod node;
 pub mod page;
 pub mod post;
 pub mod source;
-pub mod theme;
 pub mod translatable;
+
+pub use karb_theme::settings as theme;
 
 pub use blocks::{
     Accepts, BlockData, BlockDef, Catalogue, Layout, ModuleBlock, Owner, Slot, Variant, accepts_of,

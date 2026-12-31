@@ -23,6 +23,7 @@ use karb_core::site::{
     Block, ChromeSettings, Page, Post, Spacing, Surface, block_def, node::Node, props_valid,
     theme::ThemeSettings,
 };
+use karb_pages::settings::theme::ThemeGroup;
 use karb_theme::scale::{Screen, SpaceStep, WidthStep};
 use minijinja::{Value, context, value::Serde};
 use serde::Deserialize;
@@ -238,8 +239,9 @@ pub(crate) fn server_error(state: &AppState, what: &str, e: &dyn std::fmt::Displ
 async fn theme(state: &AppState) -> ThemeSettings {
     state
         .settings
-        .get_typed::<ThemeSettings>()
+        .get_typed::<ThemeGroup>()
         .await
+        .map(|g| g.0)
         .unwrap_or_else(|e| {
             tracing::warn!(error = %e, "theme settings unreadable; using defaults");
             ThemeSettings::default()
