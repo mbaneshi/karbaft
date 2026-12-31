@@ -17,3 +17,20 @@ Read on `claude/charges-reads` 8e481b090. Nothing built.
 | C | The two pages stay Svelte for now | no cost; the pages do not move |
 
 With A, the module-read provider (2) is mine to write. 3 waits for cell-design's pieces and may need one more (a row with its actions).
+
+## `/charges/setup` (added after F's answer: it goes, the other two wait)
+
+Today's behaviour is pinned in `web/dashboard/src/routes/charges/setup/setup.test.ts` (10 tests; it must stay green, unchanged). Its document is **not written**: `view-head` and `view-action` are on no branch yet, so there is nothing to check a document against.
+
+Besides those two, the page is more than one record type. It reads one (`charges_building`), but it also:
+
+1. runs `charges.setup.units` with two typed numbers (a form that runs a command);
+2. reads a pasted spreadsheet table **in the browser** (Jalali days, toman to rials, a heading line, a fault per line), sends it to `charges.setup.leases`, and marks the lines the server refused.
+
+No planned piece does 2. Either the setup page gets one piece of its own for the pasted table, or it stays Svelte with the other two.
+
+## What a list lacks for a row with its own actions (for cell-design)
+
+1. A row's action is given by the route (`ROW_ACTIONS`, `lib/view/rowActions.ts`), one per row; only `StatusList` asks for it, `data-table` does not.
+2. These pages need up to two per row («یادآوری» and «پرداخت شد»), and a text in place of a button (no phone; «برگشت» already done).
+3. So: `data-table` to ask `ROW_ACTIONS`, and a row to be allowed a list of them, each either a button or a word.
