@@ -9,7 +9,8 @@ One batch, one comparison: the same scenarios run on dev (old) and on the whole 
 | `booking.rs.txt` | appointments | book, hold as a visitor, the low-slots alert going out, the counts and names the server asks for | ready |
 | crm-notices | crm | notices and reminders: who gets a message | from m2 |
 | booking, the hourly pass and the reads | appointments | reminders over hours; same key, same mobile, eight at once | from m1 |
-| shop, channels | shop, channels | orders, claims, stock; what is sent | from steward worker 1 |
+| `shop.rs.txt` | shop | orders, claims, notes, the number counter, stock, purchase requests, over-long values | ready |
+| `channels.rs.txt` | channels | sending and answering by SMS and Bale, every refusal, read and unread | ready |
 | content | content | the plan: `../2026-12-31-content-plan-compare/` is another form, over HTTP | to be brought here |
 
 ## How a file runs

@@ -2,7 +2,7 @@
 
 **Verdict: the same.** Old `train/b2` `f34ba46ea`, new `train/3` `517e2ecf4` (holds `ff11eb05c`): 10,389 lines, 0 differ.
 
-Scenario: `shop-orders.rs.txt`. It goes to `crates/modules/shop/tests/by_use_tmp.rs`; how to run it is in `README.md`. Module `karb-module-shop`, made-up data, 24 sites of 300 steps.
+Scenario: `shop.rs.txt` (grown since: see `shop-channels.md`). It goes to `crates/modules/shop/tests/by_use_tmp.rs`; how to run it is in `README.md`. Module `karb-module-shop`, made-up data, 24 sites of 300 steps.
 
 ## The two programs (SHA-256)
 

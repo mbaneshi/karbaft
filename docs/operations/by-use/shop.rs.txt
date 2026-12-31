@@ -1,5 +1,5 @@
-//! shop by use: orders, payment claims, the owner's moves, erasing and the
-//! seven writes beside them. Prints every answer to the file named by OUT.
+//! shop by use: orders, payment claims, the owner's moves, stock, purchase
+//! requests, over-long values, erasing and the writes beside them. Prints every answer to the file named by OUT.
 use chrono::{DateTime, Duration, Utc};
 use karb_core::sdk::testkit::TestSite as Site;
 use karb_core::sdk::{Actor, Value, json, sqlx};
@@ -18,7 +18,7 @@ impl Rng {
     }
 }
 
-const TABLES: [&str; 2] = ["shop_shop_order", "shop_shop_payment_claim"];
+const TABLES: [&str; 4] = ["shop_shop_order", "shop_shop_payment_claim", "shop_shop_request", "shop_shop_product"];
 
 async fn dump(s: &Site, out: &mut Vec<String>) {
     for t in TABLES {
@@ -79,7 +79,23 @@ async fn by_use() {
             let pick = |r: &mut Rng, orders: &Vec<(String, String)>| {
                 if orders.is_empty() || r.n(30) == 0 { ("gone".to_owned(), "f".repeat(48)) } else { orders[r.n(orders.len())].clone() }
             };
-            let (kind, got) = match r.n(20) {
+            let (kind, got) = match r.n(23) {
+                20 => {
+                    // The store runs out of a product, or has it again.
+                    let slug = r.of(&["case", "charger", "gone"]);
+                    let (id, data, version): (String, String, i64) = sqlx::query_as("SELECT id, data, version FROM shop_shop_product WHERE json_extract(data, '$.slug') = ?")
+                        .bind(slug).fetch_one(s.pool()).await.unwrap();
+                    let mut data = serde_json_from(&data);
+                    data["in_stock"] = json!(r.n(3) != 0);
+                    ("stock", s.run_at(s.owner(), "shop_product.update", json!({"id": id, "version": version, "data": data}), now).await)
+                }
+                21 | 22 => {
+                    let who = s.visitor();
+                    let long = |n: usize| "پ".repeat(n);
+                    let mut data = json!({"name": r.of(&["سارا آزمایشی", "", "  "]), "phone": r.of(&["09121234567", "۰۹۱۲۱۲۳۴۵۶۷", "123", ""]), "message": "یک پیام", "page": "home"});
+                    match r.n(10) { 0 => data["name"] = json!(long(81)), 1 => data["message"] = json!(long(2001)), 2 => data["page"] = json!(long(201)), 3 => data["product"] = json!("gone"), 4 => data["status"] = json!("done"), _ => {} }
+                    ("request", s.run_at(&who, "shop_request.intake", json!({"data": data}), now).await)
+                }
                 0..=3 => {
                     let token = if !tokens.is_empty() && r.n(10) == 0 { tokens[r.n(tokens.len())].clone() } else { format!("{:048x}", seed * 100_000 + step) };
                     let items = if r.n(6) == 0 { r.of(&["case:21", "gone:1", "call:1", "nothing:1", ""]) } else { r.of(&["case:1", "case:2,charger:1", "charger:20"]) };
@@ -91,6 +107,11 @@ async fn by_use() {
                         "address": "خیابان نمونه، پلاک ۷", "postal_code": "۷۱۳۴۵-۶۷۸۹۰", "note": "زنگ دوم",
                         "agree": r.of(&["1", "1", "1", "1", "1", "1", "1", "1", "1", ""]), "token": token, "key": token, "quoted": format!("{courier}={total};")});
                     let who = s.visitor();
+                    let mut data = data;
+                    if r.n(12) == 0 {
+                        let field = r.of(&["name", "city", "address", "note", "items", "mobile", "postal_code", "token", "key", "province"]);
+                        data[field] = json!("9".repeat([81, 201, 1001, 5000][r.n(4)]));
+                    }
                     let got = s.run_at(&who, "shop_order.intake", json!({"data": data}), now).await;
                     if let Ok(v) = &got {
                         orders.push((v["id"].as_str().unwrap().to_owned(), token.clone()));
