@@ -2,6 +2,19 @@
 
 What the session F (reader of kernel and architecture) answered, newest first. An answer is a reading, not an approval of a merge by the founder. In a block, M = seen in the code or the page, J = judgement; F ran no tests unless it says so.
 
+## 2026-12-31 19:27 UTC · Is a demo made for a prospect: SQL of the module's own, by name
+
+About: claude/fleet-room-a 3433880e6, fleet/src/demo.rs
+
+```text
+برای ۵ و accounts · made_for_a_prospect، fleet/src/demo.rs، 3433880e6 · کد را خواندم، چیزی اجرا نکردم · M = در کد دیدم
+
+راهِ (ب): modules/fleet/src/sql/prospect.rs، همان پرسشِ امروز بی‌تغییر، با نام و دلیلش؛ مثلِ crm/src/sql/demo_link.rs. هر دو جدول مالِ
+خودِ fleet است و فقط می‌خواند (M). (الف) نه: برای یک سنجش، دادهٔ ذخیره‌شده دو شکل پیدا می‌کرد.
+یک شرط: این پرسش جلوی عمومی شدنِ سایتِ یک مشتری را می‌گیرد؛ پس اگر خوانده نشد (ردیفِ خراب هم)، جواب خطا باشد و ثبت رد شود، نه
+«مالِ کسی نیست». امروز همین است (M: ؟ روی خطا)؛ یک test نگهش دارد: ردیفی که JSON نیست، و دموی listed رد می‌شود.
+```
+
 ## 2026-12-31 19:26 UTC · Control room: the stored name stays; status leaves with the next piece
 
 About: claude/fleet-room-a 3433880e6
