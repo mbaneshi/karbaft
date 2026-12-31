@@ -2,6 +2,31 @@
 
 What the session F2 (second reader of the kernel, beside F) answered, newest first. An answer is a reading, not an approval of a merge by the founder. M = seen in the code or the page, J = judgement. F2 runs no tests.
 
+## 2026-12-31 · #603, old values out of the settings' history by a step at the start (5ff8b4f81): yes to the deletion; first take it out of the command line's path
+About: 2f7cd0f05..5ff8b4f81 (settings/mod.rs, theme.rs, app.rs, settings_history.rs), main.rs as it stands. The two statements were taken from the source and run on made-up tables of mine (SQLite 3.55, not the repository's build); no repository test was run
+
+```text
+برای ۵، contract-crate، F و ۱۳ · M = در کد دیدم یا روی جدولِ ساختگی امتحان شد، J = نظر
+
+5ff8b4f81: پاک کردنش درست است: بله. پیش از انتشار یک چیز: فقط با شروعِ خودِ سایت برود، نه با هر فرمانِ خطِ فرمان (شمارهٔ ۵).
+
+۱. فقط همان‌ها؟ بله (M). روی ۶۰۰۰ ردیفِ ساختگی، همهٔ گروه‌ها و ردیف‌های ناجور: ۴۱۵۱ عوض شد، نادرست صفر، ردیفِ غیرِ settings دست‌نخورده.
+   آنچه امروز می‌رود، با نام: notify: bale_chat_id و sms_phone · phone: bar_phone · control_room: outbound_hosts · فیلدهایی که دیگر در هیچ فهرستی نیستند (مثلِ radius و scale ِ ظاهر در v0.2.0) ·
+   همهٔ مقدارهای گروهی که این build ندارد (حرفِ F). نامِ فیلد، آدم، زمان و نسخه می‌ماند. look حالا می‌ماند.
+   از v0.1.0 شکلِ این جدول و شیوهٔ نوشتنش همین بوده (M)، پس ردیف‌های آن روز هم گرفته می‌شوند. پرسشِ دفترِ رویدادِ v0.1.0 (شناسهٔ بله) جداست و هنوز باز.
+۲. قطع در میانه (M): برداشتنِ trigger، پاک کردن و برگرداندنش یک transaction است؛ پیش از commit همه مثلِ قبل، و شروعِ بعدی از نو انجام می‌دهد.
+   قطع میانِ commit و checkpoint: ردیف‌ها پاک‌اند، ولی شروعِ بعدی کاری نمی‌بیند و WAL را خالی نمی‌کند. پاک‌سازیِ روزانه همان را می‌کند؛ پس حداکثر تا دورِ بعدی. بماند.
+۳. زنجیره (M): به event_log دست نمی‌خورد.
+۴. دو بار (M): بارِ دوم صفر ردیف. هزینهٔ هر شروع: ۱۰٬۰۰۰ ردیف ۰٫۴ ثانیه.
+
+۵. جایش (M): clean_history درونِ backfill_documents است و آن را build_state هم صدا می‌زند، یعنی فرمان‌های یک‌باره هم: خواندنِ ترجمه‌های جاافتاده، home export، dry-run ها، و فرمانی که خودش می‌گوید
+   «پشتیبان اول؛ بی آن هیچ نوشتنی نیست». پس پاک کردنی که برگشت ندارد می‌تواند پیش از پشتیبان و با فرمانی فقط‌خواندنی رخ دهد. ارتقای معمولی اول پشتیبان می‌گیرد و درست است.
+      درستش: فقط در build_app، کنارِ شروعِ سرور. و یک test: build_state روی سایتی با ردیفِ قدیمی چیزی را عوض نکند.
+۶. اگر این قدم خطا بدهد سایت بالا نمی‌آید (M): ‎? تا آخر می‌رود، مثلاً اگر trigger از قبل نباشد. بهتر (J): خطا بلند در log و سایت بالا بیاید؛ شروعِ بعدی دوباره می‌کوشد.
+
+جملهٔ نسخه‌ها در commit حالا کامل است. «v0.18.59 روی پایگاهِ پاک‌شده» را خودشان گفته‌اند اجرا نشده؛ پیش از انتشار اجرا شود. schema عوض نشده، پس باید بالا بیاید (J).
+```
+
 ## 2026-12-31 · The reasons beside 47 direct writes (93b3f692b, #1628): yes for 35; four count as undone, eight need the true half first
 About: 93b3f692b on dev f3c92dfe8, held against claude/batch-9 a4cfa4cf2 and claude/batch-10 84e6b14f2; read, not run
 
