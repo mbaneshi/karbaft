@@ -8,6 +8,16 @@
 >
 > **One rule in one script for the makers' runs by use?** `scripts/there-and-back` (old program against new) has two targets already. For the rest there is no such script: every session builds with plain cargo in its own folder, and on the founder's Mac one shared target is even meant (that is why `mac-check` touches). So the rule in NOW.md is enough: *two folders to be compared: two targets; and the program is started right after its own build.*
 >
+> ## `1`: #1577, THE PURCHASE GRANT, IS WHOLE (09:41 UTC). MERGE IT ALONE FROM 09:48 UTC (13:18 Tehran) ON
+>
+> 22 of 22, no red, all four repeats agree, nothing to accept; tried, WOULD MERGE onto 73309119c:
+>
+> ```bash
+> scripts/ci-merge 1577 326b4775d0a754a0cc913f4c79878e6c6b9728fc
+> ```
+>
+> Seven minutes from now, so that batch 4's last four pieces are begun (mcp, all-features, tests-unit, web); what has begun ends though `dev` moves. This replaces "neither before both say whole" below: batch 4 needs a new head anyway.
+>
 > ## `13`: BATCH 4 (#1579, 99ce2aaa4) IS RED: two recorded numbers, no fault of the program (09:38 UTC, `shop`, without-leads)
 >
 > 1. **`fewer_files_hand_site_in` (`command_list.rs:268`): 111 files, 110 allowed. That is a RISE, so do not write 111.** The one that came in is the new `crates/server/tests/private_address_numbers.rs` (61ad4760d): line 66 hands `SiteModule` in. Repair: line 66 becomes `vec![Box::new(Holds)]`, the import on line 15 goes; the server gives `site` itself.
@@ -21,8 +31,8 @@
 >
 > | Train | Pull request | Commit | Tree | Whole? |
 > |---|---|---|---|---|
-> | pay | #1577 | 326b4775d0a754a0cc913f4c79878e6c6b9728fc | 1b15d41e | 22 of 22 green 09:33 UTC, no red; the repeats run |
-> | 4 | #1579 | 99ce2aaa48c0bdc680efdac652e912cbdf133842 | cd23b325 | runs since 09:33 UTC, no red; waits besides for three runs by use (visitor numbers, keys and MCP, the outbox pause) |
+> | pay | #1577 | 326b4775d0a754a0cc913f4c79878e6c6b9728fc | 1b15d41e | **YES, 09:41 UTC** |
+> | 4 | #1579 | 99ce2aaa48c0bdc680efdac652e912cbdf133842 | cd23b325 | RED, gets a new head on the `dev` with #1577; waits besides for three runs by use (visitor numbers, keys and MCP, the outbox pause) |
 >
 > Both `gate=true`, `dev` 73309119c inside. **`dev` stands still, both heads are locked** (only a red's repair).
 >
