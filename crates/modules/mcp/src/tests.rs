@@ -5,7 +5,7 @@ use karb_core::sdk::{Actor, Value, json};
 /// [`resolve`] on the test site.
 async fn found(site: &TestSite, now: DateTime<Utc>, key: &str) -> anyhow::Result<Option<KeyOwner>> {
     let read = async { Ok(site.read_as("mcp").await) };
-    resolve(site.pool(), now, key, read).await
+    resolve(now, key, read).await
 }
 
 async fn site() -> TestSite {

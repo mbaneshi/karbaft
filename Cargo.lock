@@ -2230,6 +2230,7 @@ dependencies = [
  "serde",
  "serde_json",
  "tokio",
+ "tracing",
 ]
 
 [[package]]
@@ -2329,6 +2330,13 @@ dependencies = [
  "serde_json",
  "tokio",
  "toml",
+]
+
+[[package]]
+name = "karb-notices"
+version = "0.1.0"
+dependencies = [
+ "karb-core",
 ]
 
 [[package]]
@@ -2575,6 +2583,7 @@ dependencies = [
  "karb-module-shop",
  "karb-module-studio",
  "karb-modules",
+ "karb-notices",
  "karb-packs",
  "karb-provider-bale",
  "karb-provider-disk",
