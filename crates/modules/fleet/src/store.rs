@@ -4,7 +4,7 @@
 //! so the dashboard can show "last seen".
 
 use karb_core::sdk::{
-    Autonomy, Caller, Column, Command, CommandError, Ctx, Db, Find, SideTable, Value, anyhow,
+    Autonomy, Caller, Column, Command, CommandError, Ctx, Db, Find, SideTable, Tx, Value, anyhow,
     async_trait, json, sqlx,
 };
 use karb_fleet_proto::StatusReport;
@@ -58,6 +58,42 @@ pub struct KeepInput {
     pub error: Option<String>,
 }
 
+/// The row of a host that answered at `at`.
+pub(crate) fn seen(
+    at: &str,
+    report: &StatusReport,
+) -> Result<Vec<(&'static str, Value)>, CommandError> {
+    let json = serde_json::to_string(report).map_err(anyhow::Error::from)?;
+    Ok(vec![
+        ("received_at", json!(at)),
+        ("ok", json!(true)),
+        ("error", Value::Null),
+        ("report_json", json!(json)),
+        ("last_ok_at", json!(at)),
+    ])
+}
+
+/// Writes `values` in the host's one row, and commits.
+pub(crate) async fn put(
+    mut tx: Tx,
+    host: &str,
+    values: &[(&'static str, Value)],
+) -> Result<(), CommandError> {
+    let table = reports();
+    if !tx.add_row(&table, host, values).await? {
+        tx.set_rows(&table, &Find::all().eq("host_id", host), values)
+            .await?;
+    }
+    tx.commit().await
+}
+
+/// The report is stored either way: metering never silences a host.
+pub(crate) async fn counted(db: &Db, host: &str, at: &str, report: &StatusReport) {
+    if let Err(e) = crate::usage::record(db, host, at, report).await {
+        tracing::warn!(host = %host, error = %e, "fleet usage not counted");
+    }
+}
+
 pub struct KeepReport {
     pub(crate) db: Db,
 }
@@ -83,15 +119,7 @@ impl Command for KeepReport {
             (Some(report), None) => {
                 let report: StatusReport =
                     serde_json::from_value(report).map_err(anyhow::Error::from)?;
-                let json = serde_json::to_string(&report).map_err(anyhow::Error::from)?;
-                let values = vec![
-                    ("received_at", json!(at)),
-                    ("ok", json!(true)),
-                    ("error", Value::Null),
-                    ("report_json", json!(json)),
-                    ("last_ok_at", json!(at)),
-                ];
-                (values, Some(report))
+                (seen(&at, &report)?, Some(report))
             }
             // A failed poll keeps the last good report and `last_ok_at`.
             (None, Some(error)) => {
@@ -104,18 +132,10 @@ impl Command for KeepReport {
             }
             _ => return Err(anyhow::anyhow!("a report or an error").into()),
         };
-        let mut tx = self.db.write(Self::NAME).await?;
-        let table = reports();
-        if !tx.add_row(&table, &host, &values).await? {
-            tx.set_rows(&table, &Find::all().eq("host_id", host.as_str()), &values)
-                .await?;
-        }
-        tx.commit().await?;
-        // The report is stored either way: metering never silences a host.
-        if let Some(report) = report
-            && let Err(e) = crate::usage::record(&self.db, &host, &at, &report).await
-        {
-            tracing::warn!(host = %host, error = %e, "fleet usage not counted");
+        let tx = self.db.write(Self::NAME).await?;
+        put(tx, &host, &values).await?;
+        if let Some(report) = report {
+            counted(&self.db, &host, &at, &report).await;
         }
         Ok(json!({}))
     }

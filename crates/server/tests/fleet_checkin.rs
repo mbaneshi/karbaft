@@ -678,6 +678,7 @@ async fn on_the_whole_app_every_refused_machine_gets_one_answer() {
     let (_, first) = &refused[0];
     assert_eq!(first.0, StatusCode::UNAUTHORIZED);
     assert!(first.2.is_empty());
+    assert_eq!(first.1, ["content-length: 0"]);
     for (why, got) in &refused {
         assert_eq!(got, first, "{why}");
     }

@@ -165,7 +165,7 @@ impl Declared {
         // Nobody signed in at a `MaybeMember` address runs nothing, as for
         // anyone.
         let nobody = matches!(self.who, Who::MaybeMember(_)) && ctx.actor.customer().is_none();
-        let runs = !matches!(self.who, Who::Anyone | Who::Key) && !nobody;
+        let runs = !matches!(self.who, Who::Anyone | Who::Key | Who::Machine) && !nobody;
         Request {
             params: BTreeMap::new(),
             query: BTreeMap::new(),
@@ -175,7 +175,9 @@ impl Declared {
             ctx,
             commands,
             writes: runs.then_some(self.writes_on_get),
-            notes: (self.db.clone()).filter(|_| self.who == Who::Key && self.method != Method::Get),
+            notes: (self.db.clone()).filter(|_| {
+                matches!(self.who, Who::Key | Who::Machine) && self.method != Method::Get
+            }),
             house: None,
             holder: None,
             version: "",
@@ -318,8 +320,8 @@ impl Request {
         Ok(read)
     }
 
-    /// A write of an address for a key that is not a GET: the module's own
-    /// unlogged tables, and nothing else is kept. Recorded as `operation`.
+    /// A write of an address for a key or a machine that is not a GET: the
+    /// module's own unlogged tables, and nothing else is kept. Recorded as `operation`.
     pub async fn write(&self, operation: &str) -> Result<Tx, CommandError> {
         let Some(db) = &self.notes else {
             let reason = format!("{operation}: this address writes by commands");

@@ -3,14 +3,9 @@
 //! `[control_room]` in its config runs any of this; the public demo door
 //! is the fleet module's address and answers wherever that module is on.
 
-mod checkin;
 mod jobs;
 mod poller;
 
-pub use checkin::{
-    COMMAND_TTL_SECS, Outbound, QUEUE_CAP, RATE_PER_MINUTE, READ_VERBS, checkin as checkin_handler,
-    routes_with as checkin_routes_with,
-};
 pub use jobs::{
     BLOCKER_SMS, BLOCKER_ZONE, DNS_NOT_READY, JOB_CAUSE, NO_HOST, REFUSED, Round, follow,
     follow_jobs, provision_blockers,

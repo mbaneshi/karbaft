@@ -12,25 +12,33 @@
 //! body (JSON, shape, protocol, and that it names the host the key is
 //! registered for).
 
-use super::ControlRoomSettings;
-use super::load_signing_key;
-use crate::app::AppState;
-use axum::{
-    Extension, Json, Router,
-    body::to_bytes,
-    extract::{Request, State},
-    http::StatusCode,
-    response::{IntoResponse, Response},
-    routing::post,
+use crate::settings::ControlRoomSettings;
+use crate::{Room, store};
+use karb_core::sdk::{
+    Address, Answer, Method, Refuse, Request, Takes, Who, async_trait, serde_json, to_db,
 };
-use karb_core::clock::to_db;
 use karb_fleet_proto::{
     CHECKIN_PATH, CLOCK_SKEW_SECS, CheckIn, CheckInReply, Command, MAX_CHECKIN_BODY, MAX_COMMANDS,
-    PROTOCOL, PublicKey, SignedHeaders, SigningKey, new_nonce, verify_checkin,
+    PROTOCOL, PublicKey, SignedCommand, SignedHeaders, new_nonce, verify_checkin,
 };
-use karb_module_fleet::FleetStore;
 use std::collections::{HashMap, VecDeque};
 use std::sync::{Arc, Mutex};
+
+/// What signs a command with the control room's key. The key stays with the
+/// server: the module is handed this and nothing else.
+pub trait Signer: Send + Sync {
+    /// `None` when the key cannot be read.
+    fn sign(&self, command: Command) -> Option<SignedCommand>;
+}
+
+/// A program that holds no key: nothing is signed.
+pub struct NoSigner;
+
+impl Signer for NoSigner {
+    fn sign(&self, _: Command) -> Option<SignedCommand> {
+        None
+    }
+}
 
 /// The only verbs this endpoint will ever queue for now: reads.
 /// TODO(lifecycle verbs, spec slice "later"): persist the queue and allow
@@ -46,9 +54,9 @@ pub const QUEUE_CAP: usize = 32;
 const NONCE_TTL_SECS: i64 = 120;
 const NONCE_CAP: usize = 10_000;
 
-/// What the endpoint remembers between requests. One per app instance
-/// (it hangs off the routes, not a global), so apps built in one process do
-/// not share replay caches or queues.
+/// What the address remembers between requests. One per built program (it is
+/// handed in with the [`Room`], not a global), so programs built in one process
+/// do not share replay caches or queues.
 #[derive(Default)]
 pub struct Outbound {
     /// `key_id:nonce` of verified check-ins, to the request timestamp.
@@ -57,9 +65,6 @@ pub struct Outbound {
     rate: Mutex<HashMap<String, (i64, u32)>>,
     /// Commands waiting for each host: `(verb, body)`.
     queue: Mutex<HashMap<String, VecDeque<(String, String)>>>,
-    /// The control room's signing key, read on first use (the app refuses to
-    /// start without a readable one).
-    key: tokio::sync::OnceCell<Arc<SigningKey>>,
 }
 
 impl Outbound {
@@ -117,15 +122,8 @@ impl Outbound {
     }
 }
 
-/// The routes around a given [`Outbound`], so a test can queue commands.
-pub fn routes_with(outbound: Arc<Outbound>) -> Router<AppState> {
-    Router::new()
-        .route("/fleet/checkin", post(checkin))
-        .layer(Extension(outbound))
-}
-
-/// The one answer to every refusal.
-fn refuse(reason: &'static str) -> Response {
+/// The one refusal: the server answers it with an empty 401.
+fn refuse(reason: &'static str) -> Refuse {
     // The kind only: no header, key, nonce or body.
     tracing::warn!(
         path = CHECKIN_PATH,
@@ -133,116 +131,115 @@ fn refuse(reason: &'static str) -> Response {
         reason,
         "fleet check-in"
     );
-    StatusCode::UNAUTHORIZED.into_response()
+    Refuse::NotFound
 }
 
-pub async fn checkin(
-    State(state): State<AppState>,
-    Extension(ob): Extension<Arc<Outbound>>,
-    req: Request,
-) -> Response {
-    let Some(cr) = state.config.control_room.as_ref() else {
-        // The same answer as `/fleet/status` gives off the control room.
-        return crate::problem::Problem::new(StatusCode::NOT_FOUND, "not_found", "not found")
-            .into_response();
-    };
-    let (parts, body) = req.into_parts();
-    let Ok(body) = to_bytes(body, MAX_CHECKIN_BODY).await else {
-        return refuse("body");
-    };
-    let Ok(headers) = SignedHeaders::from_headers(&parts.headers) else {
-        return refuse("headers");
-    };
-    let now = state.clock.now();
-    let now_unix = now.timestamp();
-    // The header is a number the sender chose; compare without overflow.
-    if now_unix.abs_diff(headers.timestamp) > CLOCK_SKEW_SECS.unsigned_abs() {
-        return refuse("window");
+/// `POST /v1/fleet/checkin`.
+pub(crate) struct Checkin(pub(crate) Room);
+
+#[async_trait]
+impl Address for Checkin {
+    fn path(&self) -> &'static str {
+        CHECKIN_PATH
     }
-    // The registered keys, read live so revoking takes effect at once.
-    let Ok(settings) = state.settings.get_typed::<ControlRoomSettings>().await else {
-        return refuse("settings");
-    };
-    let registered: Vec<(String, PublicKey)> = settings
-        .outbound_hosts
-        .iter()
-        .filter_map(|h| Some((h.id.clone(), PublicKey::from_base64(&h.public_key).ok()?)))
-        .collect();
-    let Some((host_id, key)) = registered
-        .into_iter()
-        .find(|(_, k)| k.key_id() == headers.key_id)
-    else {
-        return refuse("key");
-    };
-    if verify_checkin(&[key], &body, &headers).is_err() {
-        return refuse("signature");
+
+    fn who(&self) -> Who {
+        Who::Machine
     }
-    // One id, one transport: a host id that is also in the polled list would
-    // write the polled host's status row. Settings cannot see that list, so the
-    // check lives here.
-    if cr.hosts.iter().any(|p| p.id == host_id) {
-        return refuse("shared_id");
+
+    fn method(&self) -> Method {
+        Method::Post
     }
-    // Only a verified request touches the caches: an attacker who knows a key
-    // id cannot fill them, or spend the host's budget, with garbage.
-    if !ob.take_nonce(&headers.key_id, &headers.nonce, headers.timestamp, now_unix) {
-        return refuse("replay");
+
+    fn takes(&self) -> Takes {
+        Takes::Bytes(MAX_CHECKIN_BODY)
     }
-    if !ob.allow(&headers.key_id, now_unix) {
-        return refuse("rate");
-    }
-    let Ok(checkin) = serde_json::from_slice::<CheckIn>(&body) else {
-        return refuse("json");
-    };
-    if checkin.validate().is_err()
-        || checkin.protocol != PROTOCOL
-        || checkin.status.protocol != PROTOCOL
-        || checkin.host_id != host_id
-    {
-        return refuse("shape");
-    }
-    // Same row the poller writes: `received_at` and `last_ok_at` are the
-    // host's last-seen time.
-    let store = super::ReportStore::new(state.pool.clone(), state.commands.clone());
-    if let Err(e) = store
-        .record_ok(&host_id, &to_db(now), &checkin.status)
-        .await
-    {
-        // Authenticated, so a bare 503 gives nothing away.
-        tracing::warn!(host = %host_id, error = %e, "fleet check-in not stored");
-        return StatusCode::SERVICE_UNAVAILABLE.into_response();
-    }
-    tracing::debug!(host = %host_id, results = checkin.results.len(), "fleet check-in");
-    let queued = ob.drain(&host_id);
-    let mut commands = Vec::with_capacity(queued.len());
-    if !queued.is_empty() {
-        let Ok(key) = ob
-            .key
-            .get_or_try_init(|| async { load_signing_key(&cr.signing_key_file).map(Arc::new) })
-            .await
-        else {
-            tracing::warn!("fleet signing key unreadable");
-            return StatusCode::SERVICE_UNAVAILABLE.into_response();
+
+    async fn answer(&self, req: Request) -> Result<Answer, Refuse> {
+        let (room, ob) = (&self.0, &self.0.outbound);
+        let body = req.bytes().map_err(|_| refuse("body"))?;
+        let headers =
+            SignedHeaders::from_lookup(|name| req.header(name)).map_err(|_| refuse("headers"))?;
+        let now = req.now();
+        let now_unix = now.timestamp();
+        // The header is a number the sender chose; compare without overflow.
+        if now_unix.abs_diff(headers.timestamp) > CLOCK_SKEW_SECS.unsigned_abs() {
+            return Err(refuse("window"));
+        }
+        // The registered keys, read live so revoking takes effect at once.
+        let mut read = req.read().await.map_err(|_| refuse("settings"))?;
+        let settings: ControlRoomSettings =
+            read.settings().await.map_err(|_| refuse("settings"))?;
+        drop(read);
+        let registered = settings
+            .outbound_hosts
+            .iter()
+            .filter_map(|h| Some((h.id.clone(), PublicKey::from_base64(&h.public_key).ok()?)));
+        let Some((host_id, key)) = { registered }.find(|(_, k)| k.key_id() == headers.key_id) else {
+            return Err(refuse("key"));
         };
-        for (verb, body) in queued {
-            commands.push(key.sign_command(Command {
+        if verify_checkin(&[key], body, &headers).is_err() {
+            return Err(refuse("signature"));
+        }
+        // One id, one transport: a host id that is also in the polled list
+        // would write the polled host's status row. Settings cannot see that
+        // list, so the check lives here.
+        if room.polled.contains(&host_id) {
+            return Err(refuse("shared_id"));
+        }
+        // Only a verified request touches the caches: an attacker who knows a
+        // key id cannot fill them, or spend the host's budget, with garbage.
+        if !ob.take_nonce(&headers.key_id, &headers.nonce, headers.timestamp, now_unix) {
+            return Err(refuse("replay"));
+        }
+        if !ob.allow(&headers.key_id, now_unix) {
+            return Err(refuse("rate"));
+        }
+        let Ok(checkin) = serde_json::from_slice::<CheckIn>(body) else {
+            return Err(refuse("json"));
+        };
+        if checkin.validate().is_err()
+            || checkin.protocol != PROTOCOL
+            || checkin.status.protocol != PROTOCOL
+            || checkin.host_id != host_id
+        {
+            return Err(refuse("shape"));
+        }
+        // Same row the poller writes: `received_at` and `last_ok_at` are the
+        // host's last-seen time.
+        let at = to_db(now);
+        let stored = async {
+            let values = store::seen(&at, &checkin.status)?;
+            let tx = req.write("fleet.checkin").await?;
+            store::put(tx, &host_id, &values).await
+        };
+        if let Err(e) = stored.await {
+            return Err(Refuse::Failed(format!("check-in not stored: {e}")));
+        }
+        store::counted(&room.db, &host_id, &at, &checkin.status).await;
+        tracing::debug!(host = %host_id, results = checkin.results.len(), "fleet check-in");
+        let mut commands = Vec::new();
+        for (verb, body) in ob.drain(&host_id) {
+            let command = Command {
                 id: new_nonce(),
                 host_id: host_id.clone(),
                 verb,
                 body,
                 issued_at: now_unix,
                 expires_at: now_unix + COMMAND_TTL_SECS,
-            }));
+            };
+            let Some(signed) = room.signer.sign(command) else {
+                return Err(Refuse::Failed("fleet signing key unreadable".into()));
+            };
+            commands.push(signed);
         }
-    }
-    (
-        StatusCode::OK,
-        Json(CheckInReply {
+        let reply = CheckInReply {
             server_time: now_unix,
             commands,
-        }),
-    )
-        .into_response()
+        };
+        let body = serde_json::to_value(reply).map_err(|e| Refuse::Failed(e.to_string()))?;
+        Ok(Answer::Data { status: 200, body })
+    }
 }
 
 #[cfg(test)]

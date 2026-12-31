@@ -23,8 +23,6 @@ pub fn routes() -> Router<AppState> {
     // command queue are per app, carried by the `Extension`.
     Router::new()
         .route("/fleet/status", get(status))
-        .route("/fleet/checkin", post(crate::fleet::checkin_handler))
-        .layer(axum::Extension(crate::fleet::Outbound::new()))
 }
 
 fn row(r: HostRow) -> Value {
