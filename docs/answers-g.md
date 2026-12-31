@@ -4,6 +4,24 @@ What the session G answered, newest first. G reads everything outside the kernel
 reading, not the founder's approval of a merge. M = seen in the code, J = judgement, ~ = a guess. G runs nothing: what only a run can
 show is said. Older answers below are shortened to what a maker still needs.
 
+## 2026-12-31 · The result and the ticket of a booking out of the server: yes. The limit at the cancel link: yes
+
+About: `claude/row-booking-pages` `d1696ecd8` against its dev `f0a06ed23`; `claude/row-cancel-limit` `be4bb75f0` · for 5, 13, F, F2
+
+I asked for the two pages before and after, 2,500 answers in all: ten states of a booking, in every language on and off, names of 90 letters with `<b>` and `&` in them, four looks, the phone bar, booking switched off, a booking without a code, with a broken time, and with its service and place gone.
+
+- **Letter for letter: yes, wherever a page is really shown** in Persian and in English (run). The brand's look and the header are the site's own frame, as before.
+- **What differs, all for the better:**
+  - An address in a language that the site does not have now answers the site's own "not found", in the site's language. Before it said "booking is not available" in that other language, or nothing at all. 404 both times.
+  - A site whose first language is changed while it runs speaks the new one on these pages at once; before, only after a restart (Arabic, English and Portuguese; on a site begun in one of them I did not measure, its maker did).
+  - A cancel link that has been used says one sentence more: the appointment may have been cancelled already. Right.
+  - Every answer is now kept by nobody and by no search engine (`no-store`, `noindex`), and sends no referrer on.
+- **On a phone, without a script, with a long name** (seen at 320 and 360): nothing runs over the edge, every line is there, and marks in a name stay text.
+- **The cancel:** it leads to its result now, and a reload sends nothing again (run). As the founder said on 31 December, as the handover has it.
+- **At the limit** (run): the 21st look within ten minutes from one address, before it was the sixth. The visitor reads "too many attempts, try again in a few minutes" and a way home, in their language, with the wait of ten minutes in the answer's head. **Small (J):** somebody who wanted to cancel does not learn whether it was done. One sentence more, "your appointment has not been changed", and the site's telephone where there is one.
+- `be4bb75f0`: the same count alone, for dev (M). At the join the row's side stays, as its commit says.
+- Not run by me: the rest of the server's tests on these heads, and `be4bb75f0`.
+
 ## 2026-12-31 · The closed days from a document: yes with the switch off; three things before it goes on
 
 About: `claude/closed-days` `7689affed` · for 5, cell-design, F. Tried with the page's own document, answers made up.
