@@ -62,6 +62,8 @@ export const SAMPLE = {
 	retryOutbox: async () => ({ id: 'a', status: 'pending' }),
 	getSettings: async () => ({ value: { base: 'fa', enabled: [] as string[] }, version: 1 }),
 	listEntities: async () => ({ items: [], next: null }),
+	// The closing form asks a day's bookings too; its preview has none.
+	closingDay: async () => ({ date_label: '', provider_label: '', providers: [] }),
 	translationView: async () => ({ published: false, fields: [] }),
 	setTranslation: async () => ({}),
 	me: async () => ({ sub: 'u', username: 'u', perms: ['data:query', 'crm_outreach:approve'] }),

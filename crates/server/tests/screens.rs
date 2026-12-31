@@ -227,6 +227,7 @@ fn every_screen_document_passes_check_view() {
         found,
         [
             "appointments-all",
+            "appointments-closed",
             "appointments-day",
             "appointments-past",
             "bazdid-clicks",
@@ -478,10 +479,15 @@ fn no_server_source_names_the_documents() {
     assert!(found.is_empty(), "{found:?} names a screen document");
 }
 
-/// Every record type the program serves: name -> (schema, title field), and
-/// every list of a module's read by the read's name.
-#[cfg(feature = "shop")]
-async fn record_types() -> std::collections::BTreeMap<String, (Value, String)> {
+/// What the program's admin may run, as `GET /v1/commands` says it.
+#[cfg(feature = "mcp")]
+async fn served_commands() -> Vec<Value> {
+    served("/v1/commands").await.as_array().unwrap().clone()
+}
+
+/// One answer of the running program, to its admin.
+#[cfg(any(feature = "shop", feature = "mcp"))]
+async fn served(path: &str) -> Value {
     use axum::body::Body;
     use axum::http::{Request, header};
     use http_body_util::BodyExt;
@@ -503,17 +509,20 @@ async fn record_types() -> std::collections::BTreeMap<String, (Value, String)> {
         .unwrap();
     let res = app.clone().oneshot(login).await.unwrap();
     let cookie = res.headers()[header::SET_COOKIE].to_str().unwrap();
-    let get = async |path: &str| -> Value {
-        let get = Request::get(path)
-            .header(header::COOKIE, cookie.split(';').next().unwrap())
-            .body(Body::empty())
-            .unwrap();
-        let res = app.clone().oneshot(get).await.unwrap();
-        assert!(res.status().is_success(), "{path}: {}", res.status());
-        let body = res.into_body().collect().await.unwrap().to_bytes();
-        serde_json::from_slice(&body).unwrap()
-    };
-    let (modules, views) = (get("/v1/modules").await, get("/v1/views").await);
+    let get = Request::get(path)
+        .header(header::COOKIE, cookie.split(';').next().unwrap())
+        .body(Body::empty())
+        .unwrap();
+    let res = app.oneshot(get).await.unwrap();
+    assert!(res.status().is_success(), "{path}: {}", res.status());
+    let body = res.into_body().collect().await.unwrap().to_bytes();
+    serde_json::from_slice(&body).unwrap()
+}
+
+/// Every record type the program serves: name -> (schema, title field).
+#[cfg(feature = "shop")]
+async fn record_types() -> std::collections::BTreeMap<String, (Value, String)> {
+    let (modules, views) = (served("/v1/modules").await, served("/v1/views").await);
     let text = |v: &Value| v.as_str().unwrap_or_default().to_owned();
     modules
         .as_array()
@@ -610,7 +619,7 @@ async fn the_fields_a_document_names_are_fields_of_its_record_type() {
         }
     }
     let of_bookings = if cfg!(feature = "appointments") {
-        16
+        21
     } else {
         0
     };
@@ -681,5 +690,128 @@ fn a_table_s_filter_is_the_entity_route_s() {
                 name(&stem, &lang)
             );
         }
+    }
+}
+
+/// A button that runs a command: the command has a line in a page's
+/// `press.json`, is real, takes no more than the row gives, and a command
+/// without a version says why pressing it twice harms nothing. The list is
+/// closed: a new line is a kernel reviewer's or the second reviewer's yes.
+#[cfg(feature = "mcp")]
+#[tokio::test]
+async fn a_command_a_button_runs_is_on_the_short_list() {
+    let mut lines = std::collections::BTreeMap::new();
+    let routes = dir().join("../../routes");
+    for page in std::fs::read_dir(&routes).unwrap() {
+        let file = page.unwrap().path().join("press.json");
+        let Ok(text) = std::fs::read_to_string(&file) else {
+            continue;
+        };
+        let list: Map<String, Value> = serde_json::from_str(&text).unwrap();
+        for (command, facts) in list {
+            assert!(
+                lines.insert(command.clone(), facts).is_none(),
+                "{command} has two lines"
+            );
+        }
+    }
+    assert_eq!(
+        lines.keys().collect::<Vec<_>>(),
+        ["availability_override.delete", "mcp.key.revoke"],
+        "a new line needs the reviewer's yes: it may send, pay or erase nothing"
+    );
+    // Every command a document names is on the list.
+    fn pressed<'a>(node: &'a Value, out: &mut Vec<&'a str>) {
+        out.extend(node["on"]["press"]["command"].as_str());
+        for child in node["children"].as_array().into_iter().flatten() {
+            pressed(child, out);
+        }
+    }
+    for (stem, lang, doc) in documents() {
+        let mut used = vec![];
+        pressed(&doc["root"], &mut used);
+        for command in used {
+            assert!(
+                lines.contains_key(command),
+                "{}: {command} has no line",
+                name(&stem, &lang)
+            );
+        }
+    }
+    let commands = served_commands().await;
+    for (command, facts) in &lines {
+        let schema = &commands
+            .iter()
+            .find(|c| c["name"] == command.as_str())
+            .unwrap_or_else(|| panic!("{command} is no command"))["input_schema"];
+        let required: Vec<&str> = schema["required"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(Value::as_str)
+            .collect();
+        assert!(
+            required.iter().all(|f| matches!(*f, "id" | "version")),
+            "{command} needs more than a row gives: {required:?}"
+        );
+        assert_eq!(
+            schema["properties"].get("version").is_none(),
+            facts["no_version"]
+                .as_str()
+                .is_some_and(|why| !why.is_empty()),
+            "{command}: a command without a version says why, one with a version does not"
+        );
+    }
+}
+
+/// The kernel's check of a button that runs a command: on a row, for a
+/// person, with the row's id and version and nothing fixed, and without an
+/// address. Every other way of writing it is refused.
+#[test]
+fn a_button_runs_a_command_only_on_a_row_and_never_for_the_assistant() {
+    setup();
+    let press = json!({"press": {"command": "a.b", "input": {"id": "{{item.id}}", "version": "{{item.version}}"}}});
+    let errors = |button: Value, in_head: bool, by: Writer| {
+        let holder = if in_head {
+            json!({"id": "h", "type": "view-head", "props": {"title": "x"}, "children": [button]})
+        } else {
+            json!({"id": "t", "type": "data-table", "props": {"label": "x"},
+                "bind": {"from": "entities.list", "where": {"type": "x"}}, "children": [button]})
+        };
+        let root = json!({"id": "", "type": "view", "props": {}, "children": [holder]});
+        check_view(&node_of(&root), by)
+            .into_iter()
+            .map(|(_, code)| code)
+            .collect::<Vec<_>>()
+    };
+    let button =
+        |on: Value| json!({"id": "b", "type": "view-action", "props": {"label": "x"}, "on": on});
+    assert_eq!(
+        errors(button(press.clone()), false, Writer::Person),
+        [""; 0]
+    );
+    assert!(!errors(button(press.clone()), false, Writer::Assistant).is_empty());
+    assert_eq!(
+        errors(button(press.clone()), true, Writer::Person),
+        ["view.path"]
+    );
+    let mut both = button(press.clone());
+    both["props"]["href"] = json!("/a");
+    assert_eq!(errors(both, false, Writer::Person), ["node.on"]);
+    let neither = json!({"id": "b", "type": "view-action", "props": {"label": "x"}});
+    assert_eq!(errors(neither, false, Writer::Person), ["required"]);
+    for wrong in [
+        json!({"press": {"command": "a.b", "input": {}}}),
+        json!({"press": {"command": "a.b", "input": {"id": "n1"}}}),
+        json!({"press": {"command": "a.b", "input": {"id": "{{item.id}}", "reason": "x"}}}),
+        json!({"press": {"command": "a.b", "input": {"id": "{{item.id}}", "version": "3"}}}),
+        json!({"press": {"command": "a.b", "input": {"id": "{{item.id}}"}, "then": "/x"}}),
+        json!({"submit": {}}),
+    ] {
+        assert_eq!(
+            errors(button(wrong.clone()), false, Writer::Person),
+            ["node.on"],
+            "{wrong}"
+        );
     }
 }

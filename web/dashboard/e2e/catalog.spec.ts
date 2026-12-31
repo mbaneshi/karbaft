@@ -19,6 +19,7 @@ const ENTRIES = [
 	'button',
 	'charges-setup',
 	'checkbox',
+	'closing-form',
 	'combobox',
 	'command-bar',
 	'content-week',

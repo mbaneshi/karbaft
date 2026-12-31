@@ -113,6 +113,13 @@ export const CLOSED = {
 	pickDay: 'Escolha um dia.',
 	times: 'Para um dia aberto, indique as horas de início e de fim.',
 	booked: (n: string) => `Há ${n} marcações no primeiro dia. Encerrá-lo não as cancela; avise essas pessoas diretamente.`,
+	removeName: 'Remover este registo',
+	removeSure: 'Este registo é removido e os seus dias voltam ao horário habitual.',
+	removeYes: 'Remover',
+	colFrom: 'De',
+	colUntil: 'Até',
+	removeNamed: 'Remover {name}',
+	colName: 'Nome',
 	range: (a: string, b: string) => `${a} a ${b}`
 };
 

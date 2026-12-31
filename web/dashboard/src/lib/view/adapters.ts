@@ -59,7 +59,7 @@ const never = () => new Promise<never>(() => {});
 
 export function dataTable(node: ViewNode, a: ReadAnswer): Props | null {
 	const p = node.props ?? {};
-	const held = node.children?.filter((c) => c.type === 'view-action').map((c) => c.props);
+	const held = node.children?.filter((c) => c.type === 'view-action').map((c) => (c.on ? { ...c.props, press: c.on.press } : c.props));
 	const own = { label: p.label, look: p.look, pageSize: p.pageSize, selectable: p.selectable, tools: p.tools, emptyTitle: p.emptyTitle, emptyText: p.emptyText, emptyIcon: p.emptyIcon, actions: held?.length ? held : undefined };
 	if (a.state === 'pending') return defined({ ...own, columns: [], load: never });
 	if (a.state !== 'records') return null;

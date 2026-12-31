@@ -91,7 +91,7 @@ export function moduleReads(chosen: Record<string, string> = {}): { item(bind: V
 					const cell = cells[k];
 					if (cell?.state === 'value') cells[k] = { state: 'value', value: written(f, cell.value) };
 				}
-				return { key: String(r.id ?? i), version: null, cells };
+				return { key: String(r.id ?? i), version: typeof r.version === 'number' ? r.version : null, cells };
 			};
 			return {
 				locked: !!home && readOnly(home),

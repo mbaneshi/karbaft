@@ -549,6 +549,42 @@
       "version": 1
     },
     {
+      "description": "Closing a day, or specially opening it, for everybody or one calendar. A whole piece: it reads and writes by itself and takes no option.",
+      "fixtures": [
+        {
+          "id": "sample",
+          "label": "نمونه",
+          "node": {
+            "id": "sample",
+            "props": {},
+            "type": "closing-form"
+          }
+        }
+      ],
+      "group": "patterns",
+      "hint": "",
+      "icon": null,
+      "kind": "view",
+      "label": "بستنِ روز",
+      "region": "dashboard",
+      "schema": {
+        "additionalProperties": false,
+        "properties": {},
+        "type": "object"
+      },
+      "slots": [],
+      "type": "closing-form",
+      "variants": [
+        {
+          "description": "",
+          "hint": "",
+          "id": "form",
+          "label": "بستنِ روز"
+        }
+      ],
+      "version": 1
+    },
+    {
       "description": "One week of the content plan, Saturday first, with its own head, the planned posts and the windows that plan, move and publish them. A whole piece: it reads and writes by itself and takes no option.",
       "fixtures": [
         {
@@ -3531,7 +3567,7 @@
       "version": 1
     },
     {
-      "description": "A button that goes to a page of this dashboard: in the head of a page, or on each row of a table, where {{item.id}} is the row's. Its `href` is an address of this dashboard. Held by a data-table, `{{item.id}}` at the end of the address puts it on every row as that row's button; without it, it is the first button of an empty list. An address ending in /new must name the right it needs in `may`. In a head, look \"link\" draws it as a quiet link instead of a button: the way back to the list a record came from. On a row it makes the row's own name the link, with no button. Look \"secondary\" draws it as the second, quieter button, with its icon.",
+      "description": "A button that goes to a page of this dashboard: in the head of a page, or on each row of a table, where {{item.id}} is the row's. Its `href` is an address of this dashboard. Held by a data-table, `{{item.id}}` at the end of the address puts it on every row as that row's button; without it, it is the first button of an empty list. An address ending in /new must name the right it needs in `may`. In a head, look \"link\" draws it as a quiet link instead of a button: the way back to the list a record came from. On a row it makes the row's own name the link, with no button. Look \"secondary\" draws it as the second, quieter button, with its icon.\n\nWithout `href` a button on a row may run a command: `on.press` names the command and takes the row's id and version; the person is always asked first.",
       "fixtures": [
         {
           "id": "new",
@@ -3568,7 +3604,8 @@
               "pencil",
               "chevron-end",
               "phone",
-              "calendar"
+              "calendar",
+              "trash"
             ],
             "type": "string",
             "x-label": "نشانه",
@@ -3577,7 +3614,8 @@
               "ویرایش",
               "باز کردن",
               "تلفن",
-              "تقویم"
+              "تقویم",
+              "برداشتن"
             ]
           },
           "label": {
@@ -3605,8 +3643,7 @@
           }
         },
         "required": [
-          "label",
-          "href"
+          "label"
         ],
         "type": "object",
         "x-order": [

@@ -41,6 +41,7 @@ export const MCP = bilingual({
 	scope: 'دسترسی',
 	all: 'هر چه باز است',
 	revoke: 'لغو',
+	revokeName: 'لغو کلید',
 	revokeSure: 'برای همیشه لغو شود؟',
 	revokeYes: 'بله، لغو کن',
 	cancel: 'انصراف',

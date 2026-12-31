@@ -328,3 +328,46 @@ async fn the_three_are_refused_as_their_commands_are() {
         assert_eq!(s.read(&s.boss, name).await.0, 404, "{name}");
     }
 }
+
+#[tokio::test]
+async fn closures_are_those_not_over_by_the_sites_day_with_the_calendars_name() {
+    let s = Site::new().await;
+    let read = "appointments.closures";
+    assert_eq!(s.given(read).await, json!({"closures": []}));
+    put(
+        &s,
+        "appointments_provider",
+        "p",
+        json!({"name": "دکتر نمونه", "location": "l"}),
+    )
+    .await;
+    // The site keeps Tehran's day, three and a half hours ahead of UTC.
+    let today = (Utc::now() + Duration::minutes(210)).date_naive();
+    let day = |n: i64| (today + Duration::days(n)).to_string();
+    for (id, from, until, more) in [
+        ("over", day(-3), day(-1), json!({})),
+        ("last", day(-2), day(0), json!({"note": "یادداشت نمونه"})),
+        (
+            "next",
+            day(5),
+            day(6),
+            json!({"provider": "p", "kind": "open"}),
+        ),
+    ] {
+        let mut data = json!({"location": "l", "from": from, "until": until, "kind": "closed"});
+        data.as_object_mut()
+            .unwrap()
+            .extend(more.as_object().unwrap().clone());
+        put(&s, "appointments_availability_override", id, data).await;
+    }
+    let got = s.given(read).await;
+    let want = json!({"closures": [
+        {"id": "last", "version": 1, "from": day(-2), "until": day(0), "scope": "everybody", "calendar": "",
+         "kind": "closed", "note": "یادداشت نمونه"},
+        {"id": "next", "version": 1, "from": day(5), "until": day(6), "scope": "provider", "calendar": "دکتر نمونه",
+         "kind": "open", "note": ""},
+    ]});
+    assert_eq!(got, want);
+    assert_eq!(s.read(&s.writer, read).await.0, 403);
+    assert_eq!(s.read("", read).await.0, 401);
+}
