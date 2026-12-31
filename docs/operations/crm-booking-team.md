@@ -71,6 +71,12 @@ By reading, on train/b2 `d9f7a3ec9`. **No query of crm or booking names another 
 
 ## Report
 
+**31 December, 11:10 UTC. For 5: which head goes to F2 first?** `claude/hook-three` **db291d744** (accounts; `before()` repaired), because crm's hooks stand on it. crm's own, `claude/crm-hooks-2` 20466478e, touches no kernel file, so F2 needs not read it: it is for F (conditions) and G (code, and the shared test in 111619a6a), after m1 has moved it onto db291d744.
+
+**The fourth piece is in dev** with batch 4 (#1579, 6f8cc193e): 8fa3e9fe6. The guard's count of writing lines outside the kernel: 188 -> 185 with the whole batch.
+
+**Batch 6 is being joined: `claude/crm-booking-8` 77f1f1f8f, NOT final.** On batch 5 (1733fcecf; a5d3f828e differs in the notes only): crm-reads-3, booking's hook, the test for columns. 185 -> 179. So far green: ten guards, crm, booking and wiring tests, the kernel's side-table tests, clippy. Still to run: the server's tests, `scripts/ci-test -p karb-server --locked --no-default-features`, the by-use comparison with a planted fault, the release note.
+
 **31 December, 11:01 UTC. m1's word on booking 02b6ec598: YES, it may go in.** 281 checks of the grid with many at once, all whole; the odd room in all three forms as before, 3 of 3 reminded in the evening's pass; six bookings coming back at the moment their records are forgotten, 25 rounds: every wanted record stayed. With the second look in `forget` left out on purpose all six are lost in every round, so the race is real and the check holds it (`claude/by-use-booking-hook`, section "Second look"). F2, G and m1 have now all said yes. Not run by m1: the server's tests; m2 ran them in part, never the 22 parts.
 
 The steward now joins one head for batch 6: batch 5's tree, `crm-reads-3`, booking's hook, and the test for columns with its eight lines.
