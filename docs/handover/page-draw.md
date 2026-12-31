@@ -116,3 +116,15 @@ passed, 0 failed, 2 ignored) and for `karb-core`, `karb-public`, `karb-pages` (1
 16 with the line without it, **0 differ**; the consent link turned off on purpose: 18 differ. Binaries, SHA-256:
 `10742839525ae61fa645d1d03c6805e46b86781474ff78d8c0ff2f3b956b2d6a` (before),
 `72cdd510b2b2ef6ac4219a447029da698dcc7a0ab1c68e31a914729efd044536` (after).
+
+## Step 1 of `page-rest.md`: the phone bar
+
+`0ff0a5f9e` (change): the bar takes the booking address in the page's language and the words from the renderer.
+`cf1866cb3` (moves only): `server/phone_ui.rs` is `karb_public::phone_bar`; `server/header_ui.rs` is gone and `app.rs`
+names `karb-pages`'s type. The bar's test stays in the server, beside the call. No kernel name and no door. The row's
+lines 5,680 to 5,653.
+
+Served bytes against `e40e26f0a` (the same tree as `d2143f22f`), two separate targets, four sites with the bar on:
+232 answers, **0 differ**; the bar's own words drawn in capitals on purpose: 32 differ. Binaries, SHA-256:
+`617e7bf2dc8f58be4cf2ac38bab2aefab1215f98c3c1b6686f99923f5c0f1ad1` (before),
+`964cf0572015db722add1b9d76d7638fcc4203478cc974f7a4adea360a6180f1` (after).
