@@ -9,7 +9,7 @@
 
 use karb_core::sdk::to_db;
 use karb_core::sdk::{
-    ActorKind, Autonomy, Command, CommandError, Ctx, Db, SqliteConnection, Value, anyhow,
+    ActorKind, Autonomy, Command, CommandError, Ctx, Db, Read, SqliteConnection, Value, anyhow,
     async_trait, json, sqlx,
 };
 use schemars::JsonSchema;
@@ -117,15 +117,14 @@ impl Command for StageHistory {
 
     async fn execute(&self, _ctx: &Ctx, _input: StageHistoryInput) -> Result<Value, CommandError> {
         let mut read = self.db.read().await?;
-        let (since, changes) = recorded(read.conn()).await?;
+        let (since, changes) = recorded(&mut read).await?;
         Ok(json!({ "since": since, "changes": changes }))
     }
 }
 
 /// When recording began, and every recorded change, oldest first.
-pub(crate) async fn recorded(
-    conn: &mut SqliteConnection,
-) -> Result<(String, Vec<Value>), CommandError> {
+pub(crate) async fn recorded(read: &mut Read) -> Result<(String, Vec<Value>), CommandError> {
+    let conn = read.conn();
     type Row = (String, Option<String>, String, String, String, String);
     let other = |e: sqlx::Error| CommandError::Other(e.into());
     let (since,): (String,) = sqlx::query_as("SELECT at FROM crm_stage_since WHERE id = 1")

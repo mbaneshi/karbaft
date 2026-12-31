@@ -249,22 +249,20 @@ impl Command for Payments {
 
     async fn execute(&self, _ctx: &Ctx, _input: PaymentsInput) -> Result<Value, CommandError> {
         let mut read = self.db.read().await?;
-        let payments = verified(read.conn()).await?;
+        let payments = verified(&mut read).await?;
         Ok(json!({ "payments": payments }))
     }
 }
 
 /// The verified payments without the voided ones, oldest first.
-pub(crate) async fn verified(
-    conn: &mut karb_core::sdk::SqliteConnection,
-) -> Result<Vec<Value>, CommandError> {
+pub(crate) async fn verified(read: &mut karb_core::sdk::Read) -> Result<Vec<Value>, CommandError> {
     type Row = (i64, String, String, i64, String, String, String, String);
     let rows: Vec<Row> = sqlx::query_as(
         "SELECT id, opportunity_id, business_id, amount_rial, paid_on, reference,
                     verified_by, verified_at
              FROM crm_payment WHERE voided_at IS NULL ORDER BY id",
     )
-    .fetch_all(conn)
+    .fetch_all(read.conn())
     .await
     .map_err(other)?;
     let payments: Vec<Value> = rows

@@ -38,7 +38,7 @@ async fn screen_read(
     Path(name): Path<String>,
     Query(query): Query<BTreeMap<String, String>>,
 ) -> Result<([(HeaderName, &'static str); 1], Json<Value>), Problem> {
-    let found = view::read(&name).filter(|d| d.route == "GET /v1/reads/{name}");
+    let found = view::read(&name).filter(|d| d.route == crate::views::MODULE_READ);
     let decl = found.ok_or_else(not_found)?;
     let owner = name.split('.').next().unwrap_or_default();
     if !state.modules.is_enabled(owner) && !state.modules.open_to_read(owner) {
@@ -56,7 +56,8 @@ async fn screen_read(
     }
     let load = state
         .modules
-        .load_screen_read(&state.read_pool, &name, json!(query));
+        .screen_reads()
+        .load_screen(&state.read_pool, &name, json!(query));
     Ok(([(CACHE_CONTROL, "no-store")], Json(load.await?)))
 }
 

@@ -428,8 +428,8 @@ async fn rows(read: &mut Read, ty: &str) -> Result<Vec<Row>, CommandError> {
 /// Everything counted as of now, in the site's zone, and when stage changes
 /// began to be recorded. What of it a person gets, each read says.
 async fn counted(read: &mut Read) -> Result<Value, CommandError> {
-    let paid = crate::payments::verified(read.conn()).await?;
-    let (since, changes) = crate::history::recorded(read.conn()).await?;
+    let paid = crate::payments::verified(read).await?;
+    let (since, changes) = crate::history::recorded(read).await?;
     let facts = Facts {
         deals: rows(read, "crm_opportunity").await?,
         activities: Some(rows(read, "crm_activity").await?),

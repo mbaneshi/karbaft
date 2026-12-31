@@ -1131,6 +1131,7 @@ async fn build_parts(
     let subscriptions = karb_core::subscription::Subscriptions::new(pool.clone(), declared)?;
     subscriptions.register_commands(&mut commands);
     modules.check_waiting_rights(&commands)?;
+    crate::views::install_module_reads(&modules)?;
     let commands = Arc::new(commands);
     subscriptions.check(&commands)?;
     #[cfg(feature = "work")]

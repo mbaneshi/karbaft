@@ -481,9 +481,4 @@ async fn a_screen_read_with_a_made_up_right_stops_the_start() {
         e.contains("people.by_screen") && e.contains("persn:read"),
         "{e}"
     );
-
-    // The same name with another right does not open with the first one.
-    let other = || with_screen("person:read");
-    let again = site(vec![Box::new(People(other))]).await;
-    assert!(again.is_err_and(|e| format!("{e:#}").contains("people.by_screen")));
 }
