@@ -32,7 +32,7 @@
 	import { PAGE_PREVIEW } from '$lib/messages/pagePreview';
 	import { PAGE_CONVERSATION, PAGE_EXAMPLES } from '$lib/messages/pageConversation';
 	import { changeset as getChangeset } from '$lib/api/agent';
-	import { Conversation } from '$lib/components/patterns';
+	import Conversation from '$lib/components/patterns/Conversation.svelte';
 	import type { ChangesetView } from '$lib/types';
 	import { PIECE_ACTIONS, type PieceActions } from '$lib/widgets/outline';
 	import { describeRecord } from '../../../daftar/describe';

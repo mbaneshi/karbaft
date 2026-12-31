@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Skeleton from '$lib/components/Skeleton.svelte';
 	import { loadTree } from '$lib/screens/loadTree';
 	import { useTree } from '$lib/screens/switch';
 	import { page } from '$app/state';
@@ -14,12 +15,18 @@
 {/snippet}
 
 {#if tree}
-	{#await loadTree() then { SCREENS, draws }}
+	{#await loadTree()}
+		<Skeleton lines={6} />
+	{:then { SCREENS, draws }}
 		{#if draws(SCREENS['shop-delivery-method'])}
-			{#await import('../../DrawnRecord.svelte') then { default: DrawnRecord }}
+			{#await import('../../DrawnRecord.svelte')}
+				<Skeleton lines={6} />
+			{:then { default: DrawnRecord }}
 				{#key id}
 					<DrawnRecord screen="shop-delivery-method" type="shop_delivery_method" {id} list="/shop/delivery" />
 				{/key}
+			{:catch}
+				{@render hand()}
 			{/await}
 		{:else}
 			{@render hand()}

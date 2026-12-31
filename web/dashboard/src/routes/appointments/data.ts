@@ -1,3 +1,4 @@
+import { once } from '$lib/once';
 import { latinDigits } from '$lib/components/digits';
 /** The appointment screens' I/O: commands for the day, the generic entity API for the switches row. */
 import { DATE_TAG, LATIN } from '$lib/i18n';
@@ -99,18 +100,41 @@ export const findSlots = (input: { service?: string; provider?: string; day?: st
 	runCommand<SlotsOut>('appointment.find_slots', { ...input, staff: true }).then((r) =>
 		LATIN ? { ...r, slots: r.slots.map((s) => ({ ...s, label: latinDigits(s.label) })) } : r
 	);
-/** Moves a booking to `start` (with `provider`, or the same one); a fresh key per attempt. */
-export const reschedule = (m: { booking: string; start: string; provider?: string }) =>
-	runCommand<{ booking: string; tracking_code?: string }>('appointment.reschedule', {
-		...m,
-		idempotency_key: crypto.randomUUID()
+/** What a booking was asked to be, as the day's list shows it. */
+interface Asked {
+	day: string;
+	/** The start as the picker and the list both write it. */
+	label: string;
+	service: string;
+	provider?: string;
+	name?: string;
+}
+type Answer = { booking: string; tracking_code?: string };
+
+/**
+ * A booking is made once (`$lib/once`). The server answers a key it has seen with
+ * the booking of the first try, looking only at the mobile (or at the booking
+ * moved), and does not say that it is the old one. So after a try whose answer
+ * never came, the list of the day says whether what stands is what was asked now:
+ * nobody is told a time that is not theirs.
+ */
+const bookOnce = (name: string, about: string, input: Record<string, unknown>, asked: Asked) =>
+	once<Answer>(name, about, (idempotency_key) => runCommand<Answer>(name, { ...input, idempotency_key }), {
+		conflict: 'idempotency.conflict',
+		mine: async (got, retried) => {
+			if (!retried) return true;
+			for (const p of (await loadDay(asked.day)).providers) {
+				const b = p.bookings.find((x) => x.id === got.booking);
+				if (b) return b.start_label === asked.label && b.service_id === asked.service && (!asked.provider || p.id === asked.provider) && (asked.name === undefined || b.name === asked.name);
+			}
+			return false;
+		}
 	});
-export const book = (b: { service: string; provider?: string; start: string; name: string; mobile: string; notify: boolean }) =>
-	runCommand<{ id?: string; tracking_code?: string }>('appointment.book', {
-		...b,
-		answers: {},
-		idempotency_key: crypto.randomUUID()
-	});
+
+/** Moves a booking to `start` (with `provider`, or the same one). */
+export const reschedule = (m: { booking: string; start: string; provider?: string }, asked: Asked) => bookOnce('appointment.reschedule', m.booking, m, asked);
+export const book = (b: { service: string; provider?: string; start: string; name: string; mobile: string; notify: boolean }, asked: Asked) =>
+	bookOnce('appointment.book', 'new', { ...b, answers: {} }, { ...asked, name: b.name });
 
 /** The one `booking_settings` row, or null before the first save. */
 export async function loadSettings(): Promise<EntityRow | null> {
