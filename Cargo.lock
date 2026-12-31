@@ -1871,6 +1871,7 @@ dependencies = [
  "karb-core",
  "karb-look",
  "karb-module-blocks",
+ "karb-theme",
  "rand",
  "schemars",
  "serde",
@@ -1927,6 +1928,7 @@ dependencies = [
  "chrono-tz",
  "karb-core",
  "karb-module-blocks",
+ "karb-theme",
  "schemars",
  "serde",
  "serde_json",
@@ -2450,6 +2452,7 @@ dependencies = [
  "karb-provider-stripe",
  "karb-provider-zarinpal",
  "karb-provider-zibal",
+ "karb-theme",
  "lopdf",
  "mime_guess",
  "minijinja",
@@ -2471,6 +2474,16 @@ dependencies = [
  "tracing-subscriber",
  "url",
  "zip",
+]
+
+[[package]]
+name = "karb-theme"
+version = "0.1.0"
+dependencies = [
+ "karb-look",
+ "schemars",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]

@@ -26,6 +26,7 @@ tokio = { version = "1.54.1", features = ["rt-multi-thread", "macros", "sync", "
 tracing = "0.1.44"
 hmac = "0.13.0"
 karb-look = { path = "../look" }
+karb-theme = { path = "../theme" }
 image = { version = "0.25.10", default-features = false, features = ["jpeg", "png", "webp", "gif"] }
 tempfile = { version = "3.27.0", optional = true }
 toml = "1.2.3"

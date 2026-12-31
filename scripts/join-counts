@@ -66,7 +66,7 @@ LEAVES = "docs/architecture/LEAVES.md"
 CIRCLE = "LINES_IN_A_CIRCLE"
 KNOWN = (ARCH, DEBT, LEAVES)
 CONST = re.compile(r"\s*(?:pub )?const ([A-Z][A-Z0-9_]*): usize = ([0-9_]+);\s*$")
-ROW = re.compile(r"\| (.+?) \| (.*) \| ([\d,]+) \| (\d+|–) \| (\d+|–) \|\s*$")
+ROW = re.compile(r"\| (.+?) \| (.*?)(?: \| (?:[\d,]+|–))? \| ([\d,]+) \| (\d+|–) \| (\d+|–) \|\s*$")
 LIST = re.compile(r"- \*\*(.+?)\*\* (.*)$")
 REMOVES = re.compile(r"\s*Removes:\s+([A-Z][A-Z0-9_]*):\s*\S")  # the name, a colon, a reason
 RAISES = re.compile(r"\s*Raises:\s+(\S+)\s+([\d,_]+)\s*->\s*([\d,_]+)")

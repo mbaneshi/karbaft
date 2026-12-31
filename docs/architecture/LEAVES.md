@@ -7,8 +7,9 @@ A direction, no leave to move anything: every move is asked for on its own ([`KE
 - **Lines**: what is still at the old place.
 - **Doors**: names the row uses that a module may not use, that is kernel names outside `core::sdk` and names of server files in another row.
 - **Calls**: names of the row that files outside it use, each once per file.
+- **Went under the kernel**: lines of the row that now stand in a library the kernel depends on (`karb-theme`). They are not at the old place, and naming them is not a door.
 
-A row is done only when lines and doors are both zero: code moved to a new folder that still reaches back through closed doors has moved in name only. Calls say what a move breaks for others: each needs a door of its own first.
+A row is done only when lines and doors are both zero and the kernel itself no longer calls what went under it: code moved to a new folder that still reaches back through closed doors has moved in name only. Calls say what a move breaks for others: each needs a door of its own first.
 
 **A shared program** (proposed by F and 5, the founder confirms) is a crate of its own, always built in, not switchable per site, that uses only what the kernel offers in public. What can be switched off is a module.
 
@@ -26,30 +27,30 @@ A row is done only when lines and doors are both zero: code moved to a new folde
 
 The numbers below are the starting numbers, counted on `dev` `67052936f`: the first version in `dev` is the definition. The same table for 10:33 that day: [`2026-12-28-leaves-start.md`](../operations/2026-12-28-leaves-start.md). "Page builder and look" starts at 87 doors; an earlier draft on this branch said 85, because the counter changed since, not the code.
 
-| Row | Where it goes | Lines | Doors | Calls |
-|---|---|---|---|---|
-| Booking | the `appointments` module | 1,696 | 25 | 15 |
-| Shop | the `shop` module | 0 | 0 | 0 |
-| Content plan | the `content` module | 0 | 0 | 0 |
-| Tasks and colleagues' work | the `work` module | 246 | 6 | 3 |
-| Studio | the `studio` module | 619 | 17 | 0 |
-| Keys and MCP | the `mcp` module | 1,453 | 16 | 5 |
-| Search engines | the `seo` module | 396 | 0 | 10 |
-| Control room | the `fleet` module | 2,616 | 22 | 8 |
-| Agent and brief | a consumer of the kernel: the agent loop | 7,269 | 106 | 33 |
-| Page builder and look | a shared program | 18,564 | 84 | 235 |
-| Visitor numbers | a shared program | 2,935 | 2 | 11 |
-| Members and plans | a shared program | 3,297 | 45 | 16 |
-| Sign-in and staff | a shared program | 2,205 | 39 | 49 |
-| Files | a shared program | 4,233 | 29 | 26 |
-| Languages | a shared program | 2,369 | 34 | 71 |
-| Notices and inbox | a shared program | 678 | 13 | 21 |
-| Wallet's shop front | a shared program | 256 | 21 | 5 |
-| Packs and samples | a tool beside the server | 5,741 | 35 | 39 |
-| Dashboard shell | a shared program | 5,760 | 63 | 17 |
-| Stays: server | the program that starts, listens and hands out | 8,406 | – | – |
-| Stays: kernel | the eleven parts and what they stand on | 22,922 | – | – |
-| Stays: look, pure | `karb-look`, a library under the kernel | 258 | – | – |
+| Row | Where it goes | Went under the kernel | Lines | Doors | Calls |
+|---|---|---|---|---|---|
+| Booking | the `appointments` module | – | 1,696 | 25 | 15 |
+| Shop | the `shop` module | – | 0 | 0 | 0 |
+| Content plan | the `content` module | – | 0 | 0 | 0 |
+| Tasks and colleagues' work | the `work` module | – | 246 | 6 | 3 |
+| Studio | the `studio` module | – | 619 | 17 | 0 |
+| Keys and MCP | the `mcp` module | – | 1,453 | 16 | 5 |
+| Search engines | the `seo` module | – | 396 | 0 | 10 |
+| Control room | the `fleet` module | – | 2,616 | 22 | 8 |
+| Agent and brief | a consumer of the kernel: the agent loop | – | 7,269 | 106 | 33 |
+| Page builder and look | a shared program | – | 18,564 | 84 | 235 |
+| Visitor numbers | a shared program | – | 2,935 | 2 | 11 |
+| Members and plans | a shared program | – | 3,297 | 45 | 16 |
+| Sign-in and staff | a shared program | – | 2,205 | 39 | 49 |
+| Files | a shared program | – | 4,233 | 29 | 26 |
+| Languages | a shared program | – | 2,369 | 34 | 71 |
+| Notices and inbox | a shared program | – | 678 | 13 | 21 |
+| Wallet's shop front | a shared program | – | 256 | 21 | 5 |
+| Packs and samples | a tool beside the server | – | 5,741 | 35 | 39 |
+| Dashboard shell | a shared program | – | 5,760 | 63 | 17 |
+| Stays: server | the program that starts, listens and hands out | – | 8,406 | – | – |
+| Stays: kernel | the eleven parts and what they stand on | – | 22,922 | – | – |
+| Stays: look, pure | `karb-look`, a library under the kernel | – | 258 | – | – |
 
 ## Order of the moves
 
@@ -74,7 +75,7 @@ Proposed by F and 5. Each move still needs the founder's own yes.
 - **Search engines** `server/seo.rs`
 - **Control room** `server/fleet/`, `server/api/fleet.rs`
 - **Agent and brief** `server/api/agent.rs`, `server/api/bot.rs`, `server/api/brief.rs`, `server/brief.rs`, `server/chat_files.rs`, `server/engine.rs`, `server/engine_alerts.rs`, `server/proactive.rs`, `server/views_assistant.json`, `core/agent/`, `core/bot_link.rs`, `core/changeset.rs`, `core/changeset_op.rs`, `server/api/changesets.rs`
-- **Page builder and look** `server/api/compositions.rs`, `server/api/theme.rs`, `server/brand.rs`, `server/forms.rs`, `server/action.rs`, `server/header_ui.rs`, `server/phone_ui.rs`, `server/markdown.rs`, `server/mathml.rs`, `server/pages_cli.rs`, `server/posts_source.rs`, `server/public.rs`, `server/render.rs`, `server/style.rs`, `server/tokens.rs`, `core/document.rs`, `core/document/`, `core/settings/layout.rs`, `core/settings/site.rs`, `core/site/`, `core/theme/`
+- **Page builder and look** `server/api/compositions.rs`, `server/api/theme.rs`, `server/brand.rs`, `server/forms.rs`, `server/action.rs`, `server/header_ui.rs`, `server/phone_ui.rs`, `server/markdown.rs`, `server/mathml.rs`, `server/pages_cli.rs`, `server/posts_source.rs`, `server/public.rs`, `server/render.rs`, `server/style.rs`, `server/tokens.rs`, `core/document.rs`, `core/document/`, `core/settings/layout.rs`, `core/settings/site.rs`, `core/site/`, `theme/`
 - **Visitor numbers** `server/carried.rs`, `server/analytics.rs`, `server/api/analytics.rs`, `server/api/bazdid.rs`, `server/bazdid/`
 - **Members and plans** `server/api/end_users.rs`, `server/api/plans.rs`, `server/end_users.rs`, `server/plans.rs`, `core/end_user.rs`, `core/plans.rs`
 - **Sign-in and staff** `server/api/auth.rs`, `server/api/colleagues.rs`, `server/colleagues.rs`, `server/phone_codes.rs`, `core/otp.rs`, `core/phone_signin.rs`, `core/staff.rs`

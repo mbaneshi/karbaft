@@ -8,8 +8,8 @@ use super::blocks::{Accepts, Slot, accepts_of, acts_of, builtin_blocks, module_b
 use super::composition::{self, Region};
 use super::page::{Block, PageDoc, Section, Spacing};
 use crate::command::FieldErrors;
-use crate::theme::palette::Surface;
-use crate::theme::scale::{
+use karb_theme::palette::Surface;
+use karb_theme::scale::{
     Align, Columns, Direction, Enter, Flow, HeightStep, Hover, Justify, RadiusStep, Responsive,
     Screen, Scrim, SizeStep, SpaceStep, Span, SpanRows, Stay, Tracks, WidthStep,
 };
