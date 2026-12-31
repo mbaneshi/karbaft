@@ -59,6 +59,18 @@ function columnsOf(info: EntityInfo): PatternColumn[] {
 	return [...fields, { key: 'updated_at', label: ENTITIES.colUpdated, kind: 'datetime', sortable: true, filterable: false }];
 }
 
+/** A list or a nested value in full, each entry by its fields' labels. */
+function inFull(f: FieldSchema | undefined, value: unknown, root: unknown): string {
+	const ref = f?.$ref?.split('/').pop();
+	const s = (ref ? (root as { $defs?: Record<string, FieldSchema> }).$defs?.[ref] : f) as (FieldSchema & { properties?: Record<string, FieldSchema> }) | undefined;
+	if (Array.isArray(value)) return value.map((v) => inFull(s?.items, v, root)).join('؛ ');
+	if (typeof value !== 'object' || value === null) return String(shownOf(s ?? {}, value) ?? '');
+	return Object.entries(value)
+		.filter(([, v]) => v !== null && v !== '' && !(Array.isArray(v) && !v.length))
+		.map(([k, v]) => `${s?.properties?.[k]?.['x-label'] ?? k}: ${inFull(s?.properties?.[k], v, root)}`)
+		.join('، ');
+}
+
 /** A stored value as a list writes it, by what its field's schema says. */
 export function shownOf(f: FieldSchema, value: unknown, titles?: Record<string, string>): unknown {
 	if (value === null || value === undefined) return null;
@@ -81,7 +93,9 @@ function cellsOf(info: EntityInfo, data: Record<string, unknown>, titles?: Recor
 	const cells: Row['cells'] = {};
 	for (const [key, f] of orderedFields(info.schema)) {
 		const stored = data[key] ?? (then ? null : (f.default ?? null));
-		cells[key] = { state: 'value', value: shownOf(f, stored === '' ? null : stored, titles) };
+		// History says a list in full: a count would hide that an entry changed.
+		const value = then && Array.isArray(stored) ? inFull(f, stored, info.schema) : shownOf(f, stored === '' ? null : stored, titles);
+		cells[key] = { state: 'value', value };
 	}
 	return cells;
 }

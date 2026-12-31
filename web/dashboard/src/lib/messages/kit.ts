@@ -51,5 +51,6 @@ export const KIT = bilingual({
 	/** A screen document this dashboard cannot draw (`ScreenRefused`). */
 	screenNewer: 'این صفحه با نسخهٔ تازه‌تری ساخته شده',
 	screenReload: 'بارگذاریِ دوباره',
+	unknownColumns: (names: string) => `این فهرست ستونی خواسته که این نوع ندارد: ${names}`,
 	screenNotShown: (name: string) => `این صفحه نشان داده نشد (${name})`
 } as const, EN_KIT, PT_KIT);

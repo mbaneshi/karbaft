@@ -6,7 +6,7 @@ import type { ViewNode } from '$lib/api/views';
 vi.mock('$app/navigation', () => ({ goto: vi.fn() }));
 vi.mock('$lib/api/auth', () => ({ me: vi.fn() }));
 vi.mock('$lib/api/modules', async (orig) => ({ ...(await orig<object>()), modules: vi.fn() }));
-vi.mock('$lib/api/entities', async (orig) => ({ ...(await orig<object>()), listEntities: vi.fn() }));
+vi.mock('$lib/api/entities', async (orig) => ({ ...(await orig<object>()), listEntities: vi.fn(), revisions: vi.fn() }));
 
 import { goto } from '$app/navigation';
 import { Problem } from '$lib/api';
@@ -72,8 +72,8 @@ afterEach(() => {
 });
 
 describe('a document’s columns', () => {
-	it('shows the named ones in that order, a phone among them open; a name the type lacks is passed over', async () => {
-		draw({ columns: ['sold', 'phone', 'name', 'gone'] });
+	it('shows the named ones in that order, a phone among them open', async () => {
+		draw({ columns: ['sold', 'phone', 'name'] });
 		await screen.findByText('توپ');
 		expect(heads()).toEqual(['فروش', 'تلفن', 'نام']);
 	});
@@ -82,6 +82,12 @@ describe('a document’s columns', () => {
 		draw({ columns: ['name', { field: 'sold', label: 'وضعیت' }] });
 		await screen.findByText('توپ');
 		expect(heads()).toEqual(['نام', 'وضعیت']);
+	});
+
+	it('says a column that is no field, by name', async () => {
+		draw({ columns: ['name', 'colour'] });
+		expect(await screen.findByText(new RegExp(KIT.unknownColumns('colour')))).toBeTruthy();
+		expect(screen.queryByText('توپ')).toBeNull();
 	});
 
 	it('without them keeps every field, a phone closed', async () => {
@@ -120,5 +126,22 @@ describe('a document’s columns', () => {
 		draw({ offText: 'این بخش خاموش است' });
 		expect(await screen.findByText('این بخش خاموش است')).toBeTruthy();
 		expect(screen.queryByRole('button', { name: 'تازه' })).toBeNull();
+	});
+});
+
+describe('a record’s history', () => {
+	it('says a list in full, so a changed label shows', async () => {
+		const attribute = { type: 'object', properties: { label: { type: 'string', 'x-label': 'برچسب' } } };
+		const bag = { ...toy, type: 'bag', schema: { type: 'object', properties: { parts: { type: 'array', items: { $ref: '#/$defs/Part' } } }, $defs: { Part: attribute } } };
+		vi.mocked(mods.modules).mockResolvedValue([{ id: 'toys', enabled: true, entities: [bag] }] as never);
+		vi.mocked(auth.me).mockResolvedValue({ perms: ['bag:read'] } as never);
+		const at = (version: number, label: string) => ({ version, at: '2026-12-01T00:00:00Z', actor: 'u', event: 'updated', data: { parts: [{ label }] } });
+		vi.mocked(entities.revisions).mockResolvedValue([at(2, 'رنگ'), at(1, 'رنک')] as never);
+		const source = await apiReads().records({ from: 'entities.list', where: { type: 'bag' } });
+		const history = await source.loadHistory!('a');
+		expect(history.map((h) => h.cells.parts)).toEqual([
+			{ state: 'value', value: 'برچسب: رنگ' },
+			{ state: 'value', value: 'برچسب: رنک' }
+		]);
 	});
 });

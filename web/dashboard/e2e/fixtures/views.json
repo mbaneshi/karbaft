@@ -441,7 +441,7 @@
     },
     {
       "accepts": "actions",
-      "description": "Rows of one table or record type with sorting, typed filters, column choice, masked cells and keyset paging. To list records, bind entities.list with bind.where.type. `columns` names the fields, in order, each as a name or as {field, label} where label is a text: key of the screen's words; without it the heading is the field's own label, and each value is written by its field's schema: a choice by its label, money in the site's currency, a date in the site's calendar, a yes/no by the field's two words, a related record by its title, a list as its count. A phone, a long text, a list or a nested value starts closed unless named. It holds view-action buttons only: one whose href has {{item.id}} is drawn on each row, the first other one under the empty words. `emptyTitle`, `emptyText` and `emptyIcon` are what an empty list shows. Someone who may not write gets a view icon for the edit one. When the module is off the table shows offText and the write buttons go.",
+      "description": "Rows of one table with sorting, typed filters, column choice, masked cells and keyset paging. It holds view-action buttons only.",
       "fixtures": [
         {
           "id": "leads",
@@ -554,7 +554,7 @@
               ]
             },
             "type": "array",
-            "x-description": "For entities.list: the record fields to show, in this order; updated_at is the last change. Each is a field of the record type, by name or as {field, label}; a label is a text: key, and without one the field's own label heads the column. Fields not named start hidden; the column menu, when tools is on, shows them.",
+            "x-description": "For a screen document that binds entities.list with bind.where.type: the record fields to show, in this order; updated_at is the last change. Each is a field of the record type, by name or as {field, label}; a label is a text: key, and without one the field's own label heads the column. Each value is written by its field's schema. A name that is no field is an error. A phone, a long text, a list or a nested value starts closed unless named; other fields not named start closed too, and the column menu, when tools is on, shows them.",
             "x-label": "ستون‌ها، به همین ترتیب"
           },
           "emptyIcon": {

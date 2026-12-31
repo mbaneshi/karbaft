@@ -21,7 +21,7 @@ vi.mock('$lib/api/auth', () => ({ me: vi.fn() }));
 vi.mock('$lib/api/modules', () => ({ modules: vi.fn() }));
 vi.mock('$lib/api/entities', async (original) => ({ ...(await original<object>()), listEntities: vi.fn() }));
 
-const type = (name: string) => ({ type: name, label: name, label_plural: name, title_field: 'name', schema: { type: 'object', properties: { name: { type: 'string' } } } });
+const type = (name: string) => ({ type: name, label: name, label_plural: name, title_field: 'name', schema: { type: 'object', properties: { name: { type: 'string' }, attributes: { type: 'array' }, published: { type: 'boolean' } } } });
 /** Today's page knows the shop by its products' type. */
 const shop = (enabled: boolean) => ({ id: 'shop', enabled, entities: ['shop_category', 'shop_product'].map(type) }) as unknown as ModuleInfo;
 
