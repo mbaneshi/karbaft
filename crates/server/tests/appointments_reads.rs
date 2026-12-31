@@ -70,6 +70,11 @@ async fn the_read_says_what_the_command_says_without_the_mobile() {
         assert_eq!(got_ids, ids, "{query}");
         for (row, whole) in rows.iter().zip(said["bookings"].as_array().unwrap()) {
             assert_eq!(whole["mobile"], "09120000001");
+            // The command's every field but the mobile: a column of today's page
+            // would else be lost without a word.
+            let mut fields: Vec<&String> = whole.as_object().unwrap().keys().collect();
+            fields.retain(|f| *f != "mobile");
+            assert_eq!(row.as_object().unwrap().keys().collect::<Vec<_>>(), fields);
             for (field, value) in row.as_object().unwrap() {
                 assert_eq!(value, &whole[field], "{query} {field}");
             }
