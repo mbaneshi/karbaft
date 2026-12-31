@@ -1,6 +1,6 @@
 # The outbox pauses after a send without an answer: by use
 
-**Verdict (steward worker 2, 31 December 2026, 10:18 UTC): IT HOLDS, and without a silence it is THE SAME.** New `99ce2aaa4` (`train/4`), old `326b4775d`. Two programs by `scripts/by-use`:
+**Verdict (steward worker 2, 31 December 2026, 10:14 UTC): IT HOLDS, and without a silence it is THE SAME.** New `99ce2aaa4` (`train/4`), old `326b4775d`. Two programs by `scripts/by-use`:
 
 | | Commit | SHA-256 of the program | `karb --version` |
 |---|---|---|---|
@@ -11,7 +11,7 @@ Bale and Kavenegar are stand-ins on the same machine: no key, no address outside
 
 ## Without a silence: the same
 
-The same 84 sends to the gateways, in the same order. Of the 1,452 lines written down 0 differed in the first run; in the second 4 did, all of one moment: the look at one program fell just before its second send, at the other just after it (both sent at the same hundredth of a second). The scenario now looks when all is at rest.
+The same 84 sends to the gateways, in the same order. Of the 1,452 lines written down 0 differed in the first run; in the second 4 did, all of one moment: the look at one program fell just before its second send, at the other just after it (both sent at the same hundredth of a second). The scenario now looks when all is at rest, and that part, run once more by itself (`CALM_ONLY=1`), gives 0 of 1,452.
 
 Bale and SMS each: taken; refused; "too long"; 401 and 403; 429; 500 up to the sixth and last try; 502; 503; well again; sent again by hand, twice. What the gateway was sent, the rows, and the owner's list.
 
