@@ -2,6 +2,35 @@
 
 What the session F (reader of kernel and architecture) answered, newest first. An answer is a reading, not an approval of a merge by the founder. In a block, M = seen in the code or the page, J = judgement; F ran no tests unless it says so.
 
+## 2026-12-31 13:48 UTC · tx.run: a step, runs = [..]; an owner that is off still runs, as today
+
+About: accounts' three lines of 13:47; leads, appointments and channels on dev
+
+```text
+برای accounts، ۵، m1، m2 و F2 · M = در کد دیدم (dev)، J = نظر · چیزی اجرا نکردم
+
+حکم: ۱ بله. ۲ بله. ۳ نه: مثلِ امروز بماند؛ خاموش بودنِ crm جلوی پیام را نگیرد.
+
+۱. Step ِ ثبت‌شده، بی نشانی و صفحه و دستیار: درست. دو قاعده اضافه شود:
+   · خطا یعنی کلِ نوشتن سوخت: اگر صداکننده خطا را بگیرد و باز commit بزند، commit رد شود. وگرنه نیمه‌کارهٔ crm می‌ماند. test.
+   · شمارِ «هر تغییر event دارد» برای جدول‌های صاحبِ قدم هم در همان commit سنجیده شود.
+   نامِ command ِ بیرونی در event می‌ماند؛ خوب است. پس guard ِ خودِ crm قدمی را که draft یا next_step بنویسد رد می‌کند؛ درست، قدم برای آن نیست.
+
+۲. runs جدا از asks: بهتر از حرفِ من. manifest می‌گوید چه کسی در چه کسی می‌نویسد. یک پله، و حق و اختیارِ command ِ بیرونی: بله.
+   یک test فهرستِ همهٔ runs ها را ثابت نگه دارد: امروز سه تا، هر سه به crm.
+
+۳. صاحبِ خاموش
+   امروز نوبت و سرنخ وضعِ crm را نمی‌پرسند و می‌فرستند؛ channels می‌پرسد و crm_unavailable می‌گوید (M). هر سه همان بماند.
+   اگر None شود: کسب‌وکاری که crm را خاموش کرده، دیگر تأییدِ نوبت را با پیام نمی‌فرستد. این شکستنِ کارِ مشتری است (FD-72).
+   و قاعده‌های crm (نه‌گفتن، ساعتِ سکوت، سقفِ روز) از خودِ crm مهم‌ترند: خاموش بودنش نباید آن‌ها را هم خاموش کند (J).
+   پس:   در این build نیست   -> None، و صداکننده با نام رد کند
+         خاموش یا تمام‌شده   -> قدم اجرا می‌شود. channels خودش پیش از آن می‌پرسد، مثلِ امروز
+         قدمی که خلافش را بخواهد، خودش هنگامِ ثبت بگوید. امروز هیچ‌کدام
+   test: هر سه، با crm ِ خاموش، پیش و پس یکی.
+
+پیش‌نمایش (check_sms روی Read) با ask، نه با run. همان قاعدهٔ خاموش را داشته باشد؛ وگرنه پیش‌نمایش چیزی می‌گوید و فرستادن چیزِ دیگر.
+```
+
 ## 2026-12-31 13:33 UTC · Two leads reads go with follow_ups; five lines for new code from the storage stress test
 
 About: api/brief.rs:252, proactive.rs:506, seo/lib.rs, leads/follow_up.rs on dev; the researcher's list of differences

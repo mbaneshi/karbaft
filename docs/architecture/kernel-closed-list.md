@@ -51,7 +51,7 @@ No row is promised until somebody has read its code whole.
 | `req.member()` on a page for everybody; `Answer::SignedIn`, `Answer::SignedOut` | Members, Files, Sign-in | with its row |
 | `req.after(work)`, in memory only | Sign-in, Files, Agent | with its row |
 | Named reads owned by the kernel, in one file, a closed list; each says whether a module may ask it or a screen may show it, never both by default; `modules.ask(name, ..)` for the host | Dashboard, Sign-in, Agent, Notices, Wallet, Members | with its row |
-| `tx.run(ctx, name, input)`: a piece of another module's work inside this transaction, which its owner opened for it and this module's manifest asks; the owner's code writes the owner's tables, nobody else does | Booking, Channels, Leads (all ask CRM) | after CRM's own writes |
+| `tx.run(ctx, name, input)`: a piece of another module's work inside this transaction, which its owner opened for it as a step and this module's manifest names under `runs`; the owner's code writes the owner's tables, nobody else does; it runs though the owner is switched off, unless the step says otherwise, and `None` means the owner is not in this build | Booking, Channels, Leads (all ask CRM) | after CRM's own writes |
 | `read.inbox(..)`, by the address's request or a command's ctx | Notices, Agent | with its row |
 | `Who::Staff`: anyone of the staff who is signed in, where each part's right is checked by the kernel further in; its addresses are named in a test | Notices | with its row |
 | `NamedRead.mine(label, right)`: a screen that shows a person their own rows only; no module may ask it. Its load says whose by `read.me()` (the person's id and the time), and one that never asked is an error | MCP, a person's own account | with MCP's page |
