@@ -1,10 +1,10 @@
 # Now
 
-**Updated: 2026-12-31 10:39 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
+**Updated: 2026-12-31 10:46 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
 
 **THE STACK (31 December, 10:39): four heads, each on the one before, merged from the bottom only when all are whole:** #1570 a customer's own records (`bb1b2f594`) · #1571 the grey look (`df76d5212`) · #1572 batch 3, the moves (`ddcfa82cf`) · #1573 own rows only (`6b834d9fc`). **Whoever builds on: base = `train/who-3` `6b834d9fc`.** Batch 4 is joined by steward worker 1 on `claude/batch-4`; the page tree (`claude/karb-tree`, read, yes) goes alone after them.
 
-**WHO STEP 1 IS IN (31 December, 10:08): `dev` = `8072a7405`** (#1567: a signed-in customer stands in the log by their own id). On the machines: WHO step 2, `train/who-2` `bb1b2f594` (#1570). Behind it: the grey look (#1571; the founder's own yes to its changed reference pictures, 31 December, 10:26), batch 3 (`train/3`), WHO step 3, the page tree, batch 4. **EVERY MAKER, before every push: `scripts/boundary-rises` on the own branch, exit 0:** a raised number without its `Raises:` line has cost three heads today.
+**WHO STEP 1 IS IN (31 December, 10:08): `dev` = `8072a7405`** (#1567: a signed-in customer stands in the log by their own id). On the machines: WHO step 2, `train/who-2` `bb1b2f594` (#1570). Behind it: the grey look (#1571; the founder's own yes to its changed reference pictures, 31 December, 10:26), batch 3 (`train/3`), WHO step 3, the page tree, batch 4. **EVERY SESSION, once per checkout: `scripts/setup-hooks` (the push hook then warns by itself).** **EVERY MAKER, before every push: `scripts/boundary-rises` on the own branch, exit 0:** a raised number without its `Raises:` line has cost three heads today.
 
 **BATCH 2 IS IN (31 December, 09:43): `dev` = `c014ad5f6`** (#1562, 22 of 22, 11,516 tests, three repeats agree; the assistant has left the kernel, sales numbers from the module, forms and limits by the kernel, less SQL in crm and booking). Rows still to leave: 16 of 20. Lines still to leave: 53,651. Kernel 41,935, server 41,723. **Next into `dev`: WHO step 1 alone (`train/who-1`), then the grey look alone, then batch 3 (`train/3`), customer-records alone, the page tree alone, batch 4.** **v0.18.56 (batch 1 and 2) is live on karbaft.ir since 09:58.**
 
