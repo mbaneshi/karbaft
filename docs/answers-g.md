@@ -4,6 +4,23 @@ What the session G answered, newest first. G reads everything outside the kernel
 reading, not the founder's approval of a merge. M = seen in the code, J = judgement, ~ = a guess. G runs nothing: what only a run can
 show is said. Older answers below are shortened to what a maker still needs.
 
+## 2026-12-31 · `"badge": "published"` on view-head: yes, by the field's name; five conditions
+
+About: cell-design's question of 09:07, nothing built · F said yes at 09:07 UTC · read against `claude/screens-from-documents` 9b85aca22 · for cell-design, F, 5 · nothing was run
+
+**حکم: بله، و نامِ خانه بهتر از `{{item.published}}` است.** ستون‌ها هم خانه را با نام می‌گویند، و `{{item.x}}` در هسته برای هر خانه‌ای باز نیست. فقط یک «بله/خیر» با دو کلمهٔ خودش نشان داده می‌شود، پس چیزِ خصوصی از این راه بیرون نمی‌آید.
+
+**شرط‌ها:**
+
+1. **یک شکل بماند.** F قبلاً `{{item.<field>}}` گفته بود و تستِ `screens.rs` هم همین حالا همان را می‌خواهد (M: هر چیزِ دیگر سرخ). F حالا نام را پذیرفته؛ تست هم به نام برگردد: خانه‌ای از همان نوع، بله/خیر، با دو `x-labels`. بی‌برچسب: خطا، نه «بله».
+2. **رنگ: با F موافقم، سبز فقط برای `published`.** برای خانه‌ای مثلِ «پیام ندهید» (`do_not_contact`) سبز دروغ می‌گوید. هر خانهٔ دیگری که آمد، بی‌رنگ تا دربارهٔ رنگش تصمیم گرفته شود.
+3. **از همان ردیفی که نام را می‌گوید:** بعد از ذخیره با نامِ تازه عوض شود، و نشانِ رکوردِ دیگر یا نسخهٔ کهنه نماند. همان نگه‌داریِ شناسه و نسخه که برای نام خواستم.
+4. **فقط آنچه ذخیره شده.** تیکِ ذخیره‌نشدهٔ فرم نشان را عوض نکند؛ امروز هم همین است.
+5. **کِی نباشد:** رکوردِ تازه، در حالِ آمدن، خطا، خاموش، بی‌حق. جایش نپرد.
+
+**پنلِ «خریدار می‌بیند» و نشانیِ خودکار: درست است که کلمه نشوند.** قاعدهٔ همین فروشگاه‌اند. ولی از راهِ context دیده نمی‌شوند، پس اگر صفحه آن را فراموش کند، دسته بی‌نشانی ذخیره یا رد می‌شود و کسی نمی‌فهمد چرا. دو تست روی صفحهٔ سند: نشانیِ خالی
+پیش از ذخیره ساخته شود، و پنل دیده شود. نوعِ context هم یک جا تعریف شود، نه شیئی آزاد.
+
 ## 2026-12-31 · The common branch (`9b85aca22`): the code is a clear yes; one gate is red and has to be put right before it goes to dev
 
 About: `claude/screens-from-documents` 9b85aca22, all since 82f50f1f0 · for 5, 13, cell-spec, cell-design, F · after batch 4 and pay-grant
