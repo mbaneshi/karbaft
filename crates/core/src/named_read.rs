@@ -21,7 +21,6 @@ use crate::command::CommandError;
 use crate::entity::EntityDef;
 use crate::manifest::Manifest;
 use crate::module_db::{Answers, Own, Read};
-use crate::view::{self, ReadDecl, Shape};
 use anyhow::{Context, anyhow, bail, ensure};
 use serde_json::{Map, Value};
 use std::collections::HashMap;
@@ -39,12 +38,12 @@ type Load = for<'a> fn(&'a mut Read, Value) -> Answer<'a>;
 type Fields = &'static [&'static str];
 
 pub struct NamedRead {
-    name: &'static str,
+    pub(crate) name: &'static str,
     /// The key of each part, whether it is rows, and the fields given.
-    parts: Vec<(&'static str, bool, Fields)>,
-    narrow: Fields,
-    load: Option<Load>,
-    screen: Option<(&'static str, &'static str)>,
+    pub(crate) parts: Vec<(&'static str, bool, Fields)>,
+    pub(crate) narrow: Fields,
+    pub(crate) load: Option<Load>,
+    pub(crate) screen: Option<(&'static str, &'static str)>,
 }
 
 impl NamedRead {
@@ -99,25 +98,8 @@ impl NamedRead {
         self
     }
 
-    /// Lists it among the reads a screen document may name.
-    fn list(&self, owner: &str) -> anyhow::Result<()> {
-        let Some((label, permission)) = self.screen else {
-            return Ok(());
-        };
-        let one = self.parts.iter().filter(|p| !p.1).count() <= 1;
-        ensure!(one, "named read {}: two values", self.name);
-        let of = |p: &(&'static str, bool, Fields)| if p.1 { vec![p.0] } else { p.2.to_vec() };
-        let fields: Vec<_> = self.parts.iter().flat_map(of).collect();
-        let (name, shape, filters) = (self.name, Shape::Scalar, self.narrow);
-        let (fields, route) = (fields.leak(), "GET /v1/reads/{name}");
-        #[rustfmt::skip]
-        let decl = ReadDecl { name, label, shape, filters, fields, route, permission };
-        // Declared once a process: a second build finds it.
-        view::read(name).map_or_else(|| view::register_read(owner, decl), |_| Ok(()))
-    }
-
     /// What is given of `answer`. A given field that is not there is an error.
-    fn given(&self, answer: &Value) -> anyhow::Result<Value> {
+    pub(crate) fn given(&self, answer: &Value) -> anyhow::Result<Value> {
         let mut out = Map::new();
         for &(key, rows, gives) in &self.parts {
             let cut = |v: &Value| -> anyhow::Result<Value> {
@@ -154,7 +136,7 @@ pub(crate) type Brought<'a> = (
 /// Every named read of the build and who asks it.
 pub(crate) struct Reads {
     /// By name, with the owner.
-    all: HashMap<&'static str, (String, NamedRead)>,
+    pub(crate) all: HashMap<&'static str, (String, NamedRead)>,
     /// `(asker, read)`, and whether the asker's pages show the owner's rows.
     asks: HashMap<(String, String), bool>,
     own: HashMap<String, Own>,
@@ -182,7 +164,8 @@ impl Reads {
                     gives && r.load.is_some(),
                     "named read {name}: gives or loads nothing"
                 );
-                r.list(&m.id)?;
+                let one = r.parts.iter().filter(|p| !p.1).count() <= 1;
+                ensure!(r.screen.is_none() || one, "named read {name}: two values");
                 let twice = all.insert(name, (m.id.clone(), r)).is_some();
                 ensure!(!twice, "named read {name}: twice");
             }
@@ -206,25 +189,6 @@ impl Reads {
 
     pub(crate) fn own(&self, module: &str) -> Own {
         self.own.get(module).cloned().unwrap_or_default()
-    }
-}
-
-impl crate::module::ModuleRegistry {
-    /// What a screen gets. The caller has asked the person's right.
-    pub async fn load_screen_read(
-        &self,
-        pool: &sqlx::SqlitePool,
-        name: &str,
-        narrow: Value,
-    ) -> Result<Value, CommandError> {
-        let found = self.inner.reads.all.get(name);
-        let (owner, r) = found
-            .filter(|(_, r)| r.screen.is_some())
-            .ok_or_else(|| CommandError::NotFound(name.to_owned()))?;
-        let mut read = Read::begin(pool).await?;
-        read.hand.0 = self.inner.reads.own(owner);
-        let answer = r.load.expect("checked at the start")(&mut read, narrow).await?;
-        Ok(r.given(&answer).context(r.name)?)
     }
 }
 

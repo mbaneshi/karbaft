@@ -106,3 +106,38 @@ async fn the_sales_numbers_are_read_by_name() {
         .0;
     assert_eq!(nobody, StatusCode::UNAUTHORIZED);
 }
+
+/// A read without a screen answers as a name nobody declared, to the letter,
+/// also with a query and to a person without rights.
+#[tokio::test]
+async fn a_read_without_a_screen_is_not_told_from_no_read() {
+    let dir = tempfile::tempdir().unwrap();
+    let (app, state) = build_app(Config::minimal(dir.path())).await.unwrap();
+    for (user, role) in [("boss", "admin"), ("writer", "writer")] {
+        create_user(&state.pool, user, "pw-123456", role)
+            .await
+            .unwrap();
+    }
+    for user in ["boss", "writer"] {
+        let cookie = login(&app, user).await;
+        for query in ["", "?id=1", "?zz=1"] {
+            let said = async |name: &str| {
+                let uri = format!("/v1/reads/{name}{query}");
+                let (status, _, body) = send(&app, "GET", &uri, Some(&cookie), None).await;
+                (status, body)
+            };
+            let none = said("licenses.nothing").await;
+            assert_eq!(none.0, StatusCode::NOT_FOUND);
+            assert_eq!(said("licenses.one").await, none, "{user} {query}");
+        }
+    }
+    // Nor by the kernel's own door.
+    let pool = &state.read_pool;
+    let load = async |name: &str| {
+        let r = state
+            .modules
+            .load_screen_read(pool, name, json!({"id": "1"}));
+        matches!(r.await, Err(karb_core::command::CommandError::NotFound(_)))
+    };
+    assert!(load("licenses.one").await && load("licenses.nothing").await);
+}

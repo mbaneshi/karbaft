@@ -1049,6 +1049,7 @@ async fn build_parts(
     crate::readiness::refuse_unfillable(&gate, modules.readiness(), config.control_room.is_some());
     // The dashboard's views and reads (stage 6b-1), once every source is in.
     crate::views::install()?;
+    modules.list_screen_reads()?;
     // The site's pieces (UI primitives stage 5c), once their table exists.
     karb_core::site::library::load(&pool).await?;
     let registry = Arc::new(registry);

@@ -470,6 +470,11 @@ const PAGE_BUILDER_TIES: &[(&str, usize, &str)] = &[
         "the same ties as module/mod.rs: the registry's side of them",
     ),
     (
+        "screen_read.rs",
+        1,
+        "a named read with `screen` is listed among the reads a screen document may name; no file names this one",
+    ),
+    (
         "sdk.rs",
         5,
         "re-exports of the block and source types: sdk paths stay as they are",

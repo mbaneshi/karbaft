@@ -53,6 +53,7 @@ mod record_type;
 pub mod records;
 pub mod reserved;
 pub mod retention;
+mod screen_read;
 pub mod sdk;
 pub mod settings;
 pub mod shape_stamp;
