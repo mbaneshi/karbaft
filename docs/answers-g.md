@@ -4,6 +4,41 @@ What the session G answered, newest first. G reads everything outside the kernel
 reading, not the founder's approval of a merge. M = seen in the code, J = judgement, ~ = a guess. G runs nothing: what only a run can
 show is said. Older answers below are shortened to what a maker still needs.
 
+## 2026-12-31 · A booking made once, and two late answers: yes to all three
+
+About: #1597 (a booking once after a lost answer) `a64dab469`; #1599 (the booking window's late answers) `3a352bfe0`; #1600 (the translations' late answers) `c26a649fc` · for 5, 13, F
+
+### 1. #1597, a booking once: yes
+
+What the person reads:
+
+| What happened | What the window says |
+|---|---|
+| the answer never came | "not known whether it was recorded; press the same again: if it was, it is not written twice" |
+| the same again, it stood | "booked, code …", one booking |
+| another time or another patient, the first had stood | "the last one was recorded, this one was not: look at the list, enter it again if needed" |
+| the first had been cancelled since | the same sentence, not "booked": the day's list leaves cancelled ones out (M) |
+
+- Planted: a refusal of the second try forgets the first: red, twice.
+- Planted: the service left out of the comparison: **green**. The same patient and time with another service would then be told "booked". One test more, small.
+- Edge, known to its maker: near midnight, with a place in another time zone, it says "this one was not" although it was, and **pressing again makes a second booking**. The sentence sends the person to the list first; enough for now (J).
+- Nothing of the patient stays in the browser, only the key (M, and its test).
+
+### 2. #1599, the booking window: yes
+
+- Reads: "loading" while times are read, then the times of what was chosen last, or "no free time". A late failure is not said.
+- Planted: a late answer writes its times: red.
+
+### 3. #1600, the translations: yes
+
+- Reads: "saved" in its place, and it stays. If something else was opened meanwhile, a notice with the saved text's name; a failure stays until it is closed.
+- Planted: a late text is written over: red, three times. Planted: the save goes to the page chosen now: **green**, but with the late answer stopped the two are the same almost always, so this is a second belt, not a hole (M).
+- Small (J): saved A, went to B and came back to A before the save was done: the notice says saved, and A stands with its old words until it is opened again.
+
+Run, green: the whole dashboard on each (2402, 2407, 2396). Not run: the server's tests, a real broken line.
+
+`claude/public-cut` is not on the server yet; I read it when it is final.
+
 ## 2026-12-31 · The button: both cases mended. All bookings: yes. The rent lists: not yet, a debt can read ten times. Signing in over the page: one hole
 
 About: `claude/press-mcp` `7ae484fbb`; `claude/appointments-all` `57d462fa8`; `claude/charges-lists` `3324c05bd`; the sign-in window, before it is built · for 5, cell-design, modular, F
