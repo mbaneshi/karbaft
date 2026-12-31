@@ -3,7 +3,7 @@
     "reads": "daftar.browse",
     "offer": {
       "facts": {},
-      "read": null
+      "read": "daftar.browse"
     }
   },
   "report-panel": {

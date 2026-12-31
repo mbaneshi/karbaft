@@ -313,6 +313,9 @@ const READS_ANY: [&str; 5] = [
     "report-panel",
     "stat-card",
 ];
+/// And whichever read of rows, by its name.
+const RECORDS: &str = "records";
+const READS_RECORDS: [&str; 3] = ["data-table", "entity-form", "list-detail"];
 
 #[tokio::test]
 async fn every_view_document_reads() {
@@ -321,6 +324,7 @@ async fn every_view_document_reads() {
     assert!(!views.views.is_empty() && !views.reads.is_empty());
     let mut nodes = 0;
     let mut any = Vec::new();
+    let mut records = Vec::new();
     for def in &views.views {
         assert_eq!(def.kind, view::Kind::View, "{}", def.type_);
         assert!(!def.variants.is_empty(), "{} has no variant", def.type_);
@@ -333,6 +337,10 @@ async fn every_view_document_reads() {
                 any.push(def.type_.as_str());
                 continue;
             }
+            if read == RECORDS {
+                records.push(def.type_.as_str());
+                continue;
+            }
             assert!(
                 views.reads.iter().any(|r| r.name == read),
                 "{} reads {read}, which is not listed",
@@ -343,6 +351,11 @@ async fn every_view_document_reads() {
     assert!(nodes > 0, "no fixture was read as a node");
     any.sort_unstable();
     assert_eq!(any, READS_ANY, "the views that take any one-answer read");
+    records.sort_unstable();
+    assert_eq!(
+        records, READS_RECORDS,
+        "the views that take any read of rows"
+    );
 }
 
 #[tokio::test]

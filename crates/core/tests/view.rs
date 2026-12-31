@@ -975,3 +975,44 @@ fn a_view_that_reads_any_takes_one_answer_reads_and_the_assistant_only_its_offer
     assert_eq!(shown.unwrap().0.reads.as_deref(), Some("any.totals"));
     view::remove("any");
 }
+
+/// The same for a view of rows: any read of rows for a person, one named read
+/// for the assistant, and an offer that forgets it stops the start.
+#[test]
+fn a_view_that_reads_records_takes_reads_of_rows_and_the_assistant_only_its_offered_one() {
+    let _one = one();
+    for name in ["recs.masked", "recs.stored"] {
+        view::register_read("recs", ReadDecl { name, ..rows() }).unwrap();
+    }
+    view::register_read("recs", totals_named("recs.totals")).unwrap();
+    for t in ["recs-table", "recs-form"] {
+        view::register("recs", card_named(t, Some("records"))).unwrap();
+    }
+    let bound = |t: &str, from: &str| {
+        let props = json!({"label": "x"});
+        json!({"id": "a", "type": t, "props": props, "bind": {"from": from}})
+    };
+    let refused = at("/view/children/0/bind/from", "bind.source");
+    for t in ["recs-table", "recs-form"] {
+        assert!(person(vec![bound(t, "recs.masked")]).is_empty());
+        assert!(person(vec![bound(t, "recs.stored")]).is_empty());
+        for from in ["recs.totals", "recs.nothing", "site.posts"] {
+            assert_eq!(person(vec![bound(t, from)]), refused, "{from}");
+        }
+    }
+    let offer = |read: Option<&str>| Offer {
+        read: read.map(str::to_owned),
+        ..Offer::default()
+    };
+    for forgotten in [None, Some("recs.totals"), Some("recs.nothing")] {
+        assert!(view::offer("recs", "recs-table", offer(forgotten)).is_err());
+    }
+    view::offer("recs", "recs-table", offer(Some("recs.masked"))).unwrap();
+    let assistant = |t: &str, from: &str| check(vec![bound(t, from)], Writer::Assistant);
+    assert!(assistant("recs-table", "recs.masked").is_empty());
+    assert_eq!(assistant("recs-table", "recs.stored"), refused);
+    // One that is not offered is not the assistant's at all.
+    assert!(!assistant("recs-form", "recs.stored").is_empty());
+    assert!(!assistant("recs-form", "recs.masked").is_empty());
+    view::remove("recs");
+}

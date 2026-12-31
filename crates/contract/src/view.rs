@@ -4,6 +4,7 @@
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
+use std::collections::BTreeMap;
 
 /// `GET`: the dashboard's view Definitions and reads ([`Views`]).
 pub const VIEWS: &str = "/v1/views";
@@ -149,6 +150,18 @@ pub struct ReadDecl {
     pub route: String,
     /// In words.
     pub permission: String,
+    /// A module's own read: each part of its answer by key.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub parts: Option<BTreeMap<String, ReadPart>>,
+}
+
+/// One part of a module's read: one object, or rows of them.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct ReadPart {
+    /// Rows, not one object.
+    pub list: bool,
+    /// The object schema, with the words a record's has (`x-label`, `x-money`).
+    pub schema: Value,
 }
 
 /// The answer of [`VIEWS`].

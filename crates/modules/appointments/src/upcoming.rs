@@ -4,10 +4,12 @@
 
 use crate::sql::upcoming::{Listed, listed, waiting};
 use crate::staff::mask;
-use chrono::{DateTime, NaiveDate};
+use chrono::{DateTime, NaiveDate, Utc};
 use chrono_tz::Tz;
 use karb_core::sdk::jalali::{day_label, persian_digits};
-use karb_core::sdk::{ActorKind, Autonomy, Command, CommandError, Ctx, Db, async_trait, zone_in};
+use karb_core::sdk::{
+    ActorKind, Autonomy, Command, CommandError, Ctx, Db, Read, async_trait, zone_in,
+};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
@@ -74,47 +76,58 @@ impl Command for Upcoming {
             });
         }
         let redact = ctx.actor.kind == ActorKind::Agent;
-        let limit = match input.limit {
-            0 => 50,
-            n => n.min(MAX_ROWS),
-        };
-        let now = ctx.clock.now().timestamp();
         let mut read = self.db.read().await?;
-        let rows = listed(&mut read, now, input.past, input.live, limit).await?;
-        let waiting = waiting(&mut read, now).await?;
-        let site = zone_in(read.conn()).await?;
-
-        let shown = |b: Listed| {
-            let g = |k: &str| b.data[k].as_str().unwrap_or_default().to_owned();
-            let zone = b.zone.parse::<Tz>().unwrap_or(site);
-            let date = g("local_date");
-            let mobile = g("mobile");
-            UpcomingBooking {
-                day_label: NaiveDate::parse_from_str(&date, "%Y-%m-%d")
-                    .map(day_label)
-                    .unwrap_or_default(),
-                start_label: DateTime::parse_from_rfc3339(&g("start_at"))
-                    .map(|t| persian_digits(&t.with_timezone(&zone).format("%H:%M").to_string()))
-                    .unwrap_or_default(),
-                date,
-                name: if redact {
-                    "بیمار".to_owned()
-                } else {
-                    g("name")
-                },
-                mobile: if redact { mask(&mobile) } else { mobile },
-                status: g("status"),
-                tracking_code: g("tracking_code"),
-                id: b.id,
-                service: b.service,
-                provider: b.provider,
-                updated_at: b.updated_at,
-            }
-        };
-        let bookings = rows.into_iter().map(shown).collect();
-        Ok(UpcomingOut {
-            bookings,
-            waiting: u32::try_from(waiting).unwrap_or(u32::MAX),
-        })
+        answer(&mut read, &input, ctx.clock.now(), redact).await
     }
+}
+
+/// The command's answer, and a dashboard page's (`reads.rs`). `redact`: for an
+/// agent, without the patient's name and full mobile.
+pub(crate) async fn answer(
+    read: &mut Read,
+    input: &UpcomingInput,
+    now: DateTime<Utc>,
+    redact: bool,
+) -> Result<UpcomingOut, CommandError> {
+    let limit = match input.limit {
+        0 => 50,
+        n => n.min(MAX_ROWS),
+    };
+    let now = now.timestamp();
+    let rows = listed(read, now, input.past, input.live, limit).await?;
+    let waiting = waiting(read, now).await?;
+    let site = zone_in(read.conn()).await?;
+
+    let shown = |b: Listed| {
+        let g = |k: &str| b.data[k].as_str().unwrap_or_default().to_owned();
+        let zone = b.zone.parse::<Tz>().unwrap_or(site);
+        let date = g("local_date");
+        let mobile = g("mobile");
+        UpcomingBooking {
+            day_label: NaiveDate::parse_from_str(&date, "%Y-%m-%d")
+                .map(day_label)
+                .unwrap_or_default(),
+            start_label: DateTime::parse_from_rfc3339(&g("start_at"))
+                .map(|t| persian_digits(&t.with_timezone(&zone).format("%H:%M").to_string()))
+                .unwrap_or_default(),
+            date,
+            name: if redact {
+                "بیمار".to_owned()
+            } else {
+                g("name")
+            },
+            mobile: if redact { mask(&mobile) } else { mobile },
+            status: g("status"),
+            tracking_code: g("tracking_code"),
+            id: b.id,
+            service: b.service,
+            provider: b.provider,
+            updated_at: b.updated_at,
+        }
+    };
+    let bookings = rows.into_iter().map(shown).collect();
+    Ok(UpcomingOut {
+        bookings,
+        waiting: u32::try_from(waiting).unwrap_or(u32::MAX),
+    })
 }

@@ -9,11 +9,22 @@ import { KIT_DATA } from '$lib/messages/kit-data';
 import { parseNumber } from '../digits';
 import { valueText } from './format';
 
+/** The columns a table starts with: those neither hidden by the server nor folded; the first one where that leaves none. */
+export function startsWith(columns: TableColumn[]): string[] {
+	const seen = columns.filter((c) => c.mask !== 'hidden');
+	const open = seen.filter((c) => !c.folded);
+	return (open.length ? open : seen.slice(0, 1)).map((c) => c.key);
+}
+
 export interface TableColumn {
 	key: string;
 	label: string;
 	kind: ColumnKind;
 	sortable?: boolean;
+	/** False where the read cannot filter by it: the table then does not offer to. */
+	filterable?: boolean;
+	/** Starts closed: the person opens it under «columns». For a number to call and for long text, which a list does not lay open. */
+	folded?: boolean;
 	/** The column's mask from the catalogue; masked and hidden columns are never sorted or filtered by value. */
 	mask?: Mask;
 }
