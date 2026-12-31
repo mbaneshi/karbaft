@@ -10,6 +10,8 @@
 >
 > ## Four heads stacked: #1570, #1571, #1572, #1573. `1`: merge NONE before all four say whole
 >
+> **07:10 UTC: #1572 and #1573 get new heads in some minutes** (`deploy` is red on both; one test file, `13`). No piece of them has been taken; with a red `deploy` the queue takes none by itself, nobody has to stop anything. #1570 and #1571 are not touched. *If the look is whole before batch 3's first piece begins, `1` can merge #1570 and #1571 then, and batch 3 takes `dev` in before its run: that is the better way now.*
+>
 > | Train | Pull request | Commit | Tree | Whole? |
 > |---|---|---|---|---|
 > | who-2, the customer's record | #1570 | bb1b2f594 | 8b898441 | **YES, 07:06 UTC:** 22 of 22, 11,555 tests, no red, all four repeats agree, nothing to accept; WOULD MERGE onto 8072a7405 |
