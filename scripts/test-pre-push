@@ -1,0 +1,44 @@
+#!/usr/bin/env bash
+# Tests of scripts/git-hooks/pre-push with real pushes, in a repository of its own.
+set -euo pipefail
+here=$(CDPATH='' cd -- "$(dirname "$0")" >/dev/null && pwd)
+t=$(mktemp -d); trap 'rm -rf "$t"' EXIT
+failed=0
+is() { if [ "$2" = "$3" ]; then echo "ok   $1"; else echo "FAIL $1: '$2', not '$3'"; failed=1; fi; }
+export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t GIT_CONFIG_GLOBAL=/dev/null
+unset ALLOW_DEV_PUSH
+git init -q --bare "$t/o" && git init -q "$t/r" && cd "$t/r" && git remote add origin "$t/o"
+mkdir -p scripts crates/core/tests crates/server/tests
+number() { printf 'const LINES_IN_A_CIRCLE: usize = %s;\nconst ALLOWED_MODULE_EDGES: &[(&str, &str)] = &[];\nconst SHOWS_NOTHING_OF: &[(&str, &str)] = &[];\nconst KNOWN_INDUSTRY_TERMS: &[(&str, &str)] = &[];\nconst PAGE_BUILDER_TIES: &[(&str, usize, &str)] = &[];\nconst PERSONAL_FIELDS_GIVEN: [&str; 0] = [];\nconst BOOKKEEPING: &[&str] = &[];\nconst PROVIDER_CALL_ALLOWED: &[(&str, &str)] = &[];\n' "$1" >crates/core/tests/architecture.rs; }
+number 10 && git add . && git commit -qm start && git tag v0.18.35
+cp -R "$here/boundary-rises" "$here/git-hooks" scripts/ && git add . && git commit -qm "the scripts"
+git config core.hooksPath scripts/git-hooks
+base=$(git rev-parse HEAD)
+# push <commit> <branch>: went or stopped, and what the hook said in $t/said.
+push() { git push -q origin "$1:refs/heads/$2" >"$t/said" 2>&1 && echo went || echo stopped; }
+is "nothing raised: it goes, without a word" "$(push "$base" train/a) $(cat "$t/said")" "went "
+number 12 && git commit -qam "a guard grows" && bare=$(git rev-parse HEAD)
+is "a train without the line is stopped" "$(push "$bare" train/b)" stopped
+is "it says the line and the commit" "$(grep -c "Raises: LINES_IN_A_CIRCLE 10 -> 12: <why>" "$t/said") $(grep -c "in ${bare:0:9} a guard grows" "$t/said")" "1 1"
+is "nothing reached the other side" "$(git ls-remote origin refs/heads/train/b | wc -l | tr -d ' ')" 0
+is "a maker's branch for the machines too" "$(push "$bare" try/b)" stopped
+is "any other branch goes, with the line said" "$(push "$bare" claude/b) $(grep -c "Raises: LINES_IN_A_CIRCLE 10 -> 12: <why>" "$t/said")" "went 1"
+# What is pushed is looked at, not what is checked out.
+git checkout -q --detach "$base"
+is "the pushed commit counts, not the checkout" "$(push "$bare" train/c)" stopped
+git checkout -q --detach "$bare"
+is "and the other way round" "$(push "$base" train/d)" went
+handed() { git commit -q --amend -m "a guard grows" -m "Handover: x | for: $1 | run: true"; }
+handed "13" && is "a head handed to 13 is stopped on any branch" "$(push HEAD claude/c)" stopped
+handed "G, 13 (after B)" && is "also when 13 is one of several" "$(push HEAD claude/d)" stopped
+handed "G, 1, 113" && is "1 and 113 are not 13" "$(push HEAD claude/e)" went
+git commit -q --amend -m "a guard grows" -m "Raises: LINES_IN_A_CIRCLE 10 -> 12: the index
+Handover: x | for: 13 | run: true"
+is "with its line it goes, without a word" "$(push HEAD train/e) $(cat "$t/said")" "went "
+# The older rules still hold.
+is "dev is closed as before" "$(push HEAD dev)" stopped
+is "and main" "$(push HEAD main)" stopped
+is "a branch can be deleted" "$(git push -q origin :refs/heads/claude/b 2>&1 && echo went)" went
+# A check that could not look says so.
+git tag -d v0.18.35 >/dev/null && is "without the history it says so and does not look green" "$(push "$bare" train/f) $(grep -c "could not look at train/f" "$t/said")" "went 1"
+exit "$failed"

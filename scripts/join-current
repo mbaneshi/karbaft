@@ -18,6 +18,8 @@
 # Exit 0 all true, 1 something differs or did not build. Uses cargo.
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
+[ "$(git config core.hooksPath || true)" = scripts/git-hooks ] ||
+	echo "join-current: the push hook is not on in this clone, nobody asks for a missing Raises: line. Once: scripts/setup-hooks" >&2
 
 # Exact lists without such a switch: views, rights and roles, names in every language.
 ALSO=(crates/server/tests/views.rs crates/server/tests/names_list.rs crates/server/tests/english_names.rs

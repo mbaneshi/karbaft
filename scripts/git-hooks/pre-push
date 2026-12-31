@@ -10,6 +10,10 @@
 #   2. dev is integration-only: no direct pushes. Work lands on dev via a PR
 #      merged server-side (gh pr merge), not a local push. Escape hatch:
 #      ALLOW_DEV_PUSH=1 git push ...
+#   3. A head that goes to the machines or to session 13 (train/*, try/*, or a head whose
+#      commit says `Handover: … | for: 13`) carries a `Raises:` line for each guard number
+#      it raised. The check refuses it on GitHub anyway, an hour later. On every other
+#      branch a warning: sessions push unfinished work to protect it.
 #
 # stdin lines: <local ref> <local sha> <remote ref> <remote sha>
 set -euo pipefail
@@ -17,10 +21,36 @@ set -euo pipefail
 zero='0000000000000000000000000000000000000000'
 red() { printf '\033[31m%s\033[0m\n' "$1" >&2; }
 
+# without_reason <commit>: "<name>\t<old> -> <new>\t<commit> <its first words>" for each rise
+# without its line, up to that commit; 2 when the script could not look.
+without_reason() {
+  [ -x scripts/boundary-rises ] || return 0
+  local out rc=0
+  out=$(scripts/boundary-rises "v0.18.35..$1" 2>"$errors") || rc=$?
+  [ "$rc" = 0 ] && return 0
+  grep -q 'without a `Raises:` line' "$errors" || return 2
+  printf '%s\n' "$out" | awk '
+    /^[0-9]+-[0-9]+-[0-9]+ / { line = $0 }
+    /^ *NO REASON$/ {
+      n = split(line, w, " "); for (i = 3; i <= n; i++) if (w[i] == "->") break
+      # "a -> b" can stand in the name too (a Cargo.toml -> crate): the last one with numbers.
+      for (j = i; j < n; j++) if (w[j] == "->" && w[j-1] ~ /^-?[0-9]+$/ && w[j+1] ~ /^-?[0-9]+$/) i = j
+      about = line; sub(/^[^[]*\[/, "", about); sub(/\]$/, "", about)
+      print w[i-2] "\t" w[i-1] " -> " w[i+1] "\t" w[2] " " about
+    }'
+}
+errors=$(mktemp) && trap 'rm -f "$errors"' EXIT
+pushed=()
+
 while read -r local_ref local_sha remote_ref remote_sha; do
   # Branch deletions (local sha all-zero) are always fine.
   [ "$local_sha" = "$zero" ] && continue
 
+  # A tag is no head, and main and dev have rules of their own.
+  case "$remote_ref" in
+    refs/heads/main | refs/heads/master | refs/heads/dev | refs/tags/*) ;;
+    refs/heads/*) pushed+=("$local_sha ${remote_ref#refs/heads/}") ;;
+  esac
   case "$remote_ref" in
     refs/heads/main|refs/heads/master)
       # Must point at a v* tag — i.e. it came through the promote flow.
@@ -44,16 +74,31 @@ while read -r local_ref local_sha remote_ref remote_sha; do
   esac
 done
 
-# A WARNING, never a stop: sessions push unfinished work to protect it. The rules that
-# read the source (a few seconds), and the raised numbers that carry no reason.
+for one in ${pushed[@]+"${pushed[@]}"}; do
+  sha=${one%% *} branch=${one#* } rc=0
+  missing=$(without_reason "$sha") || rc=$?
+  if [ "$rc" = 2 ]; then
+    red "! scripts/boundary-rises could not look at $branch: $(head -1 "$errors")"
+  elif [ -n "$missing" ]; then
+    stop=
+    case "$branch" in train/* | try/*) stop=1 ;; esac
+    if grep -qE '^Handover:.*\| *for:([^|]*[^0-9A-Za-z#|])?13([^0-9A-Za-z]|$)' <<<"$(git log -1 --format=%B "$sha")"; then stop=1; fi
+    if [ -n "$stop" ]; then red "✗ Blocked: $branch raises a guard number without a word why."; else
+      printf '\033[33m%s\033[0m\n' "! $branch raises a guard number without a word why (the push goes on; train/*, try/* and a head for 13 are stopped):" >&2
+    fi
+    while IFS=$'\t' read -r name change commit; do
+      printf '    in %s\n      Raises: %s %s: <why>\n' "$commit" "$name" "$change" >&2
+    done <<<"$missing"
+    [ -z "$stop" ] || { red "  Write each line into the message of its own commit, then push again."; exit 1; }
+  fi
+done
+
+# A WARNING, never a stop: the rules that read the source (a few seconds).
 if command -v rustc >/dev/null 2>&1 && [ -x scripts/boundary-check ]; then
   if ! out=$(scripts/boundary-check 2>&1); then
     printf '\033[33m%s\033[0m\n' "! boundary-check: a rule is broken (the push goes on):" >&2
     printf '%s\n' "$out" | grep -E '^(FAIL|thread|boundary:|.* Instead:)' | head -12 >&2 || true
     printf '%s\n' "  run scripts/boundary-check to see it all" >&2
-  fi
-  if [ -x scripts/boundary-rises ] && ! out=$(scripts/boundary-rises 2>&1 >/dev/null); then
-    printf '\033[33m%s\033[0m\n' "! a raised guard number has no 'Raises:' line in its commit (the push goes on): scripts/boundary-rises" >&2
   fi
 fi
 
