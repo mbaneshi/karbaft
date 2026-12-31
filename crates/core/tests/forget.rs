@@ -44,6 +44,24 @@ impl Command for Forget {
     }
 }
 
+struct Seen(Db);
+
+#[async_trait::async_trait]
+impl Command for Seen {
+    const NAME: &'static str = "leaves.seen";
+    const DESCRIPTION: &'static str = "A leaf as the module reads it.";
+    const PERMISSION: &'static str = "leaf:write";
+    const AUTONOMY: Autonomy = Autonomy::Never;
+    type Input = Value;
+    type Output = Value;
+    async fn execute(&self, _: &Ctx, input: Value) -> Result<Value, CommandError> {
+        let id = input["id"].as_str().unwrap_or_default();
+        let mut tx = self.0.write(Self::NAME).await?;
+        let row = tx.records().get(Leaf::TYPE, id).await?;
+        Ok(row.unwrap_or_default())
+    }
+}
+
 struct Leaves;
 
 impl Module for Leaves {
@@ -53,6 +71,7 @@ impl Module for Leaves {
     fn register(&self, m: &mut ModuleBuilder) {
         m.entity::<Leaf>();
         m.command_with(Forget);
+        m.command_with(Seen);
     }
 }
 
@@ -82,6 +101,18 @@ async fn neither_the_row_nor_an_earlier_version_keeps_anything() {
     assert_eq!(held, 0);
 }
 
+#[tokio::test]
+async fn a_module_reads_only_the_keys_its_type_has() {
+    let s = TestSite::new(vec![Box::new(Leaves)]).await;
+    let id = s.create("leaf", json!({"name": "a"})).await.unwrap();
+    sqlx::query("UPDATE leaves_leaf SET data = json_set(data, '$.later', 'x')")
+        .execute(s.pool())
+        .await
+        .unwrap();
+    let seen = s.run("leaves.seen", json!({"id": id})).await.unwrap();
+    assert_eq!(seen["data"], json!({"name": "a"}));
+}
+
 fn callers(dir: &Path, root: &Path, out: &mut Vec<String>) {
     for entry in std::fs::read_dir(dir).unwrap() {
         let path = entry.unwrap().path();
@@ -90,20 +121,21 @@ fn callers(dir: &Path, root: &Path, out: &mut Vec<String>) {
         } else if path.extension().is_some_and(|e| e == "rs") {
             let text = std::fs::read_to_string(&path).unwrap();
             let code: String = text.split_whitespace().collect();
-            for _ in code.matches(".forget(ctx,") {
+            for _ in code.matches("tx.forget(") {
                 out.push(path.strip_prefix(root).unwrap().display().to_string());
             }
         }
     }
 }
 
+/// Who calls it, in every crate. The day a versioned record is to be erased
+/// with `forget` (its earlier versions go with it), the founder is asked
+/// before the caller is added here.
 #[test]
 fn every_caller_of_forget_is_listed() {
     let crates = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
     let mut got = Vec::new();
-    for dir in ["modules", "server/src", "core/src"] {
-        callers(&crates.join(dir), crates, &mut got);
-    }
+    callers(crates, crates, &mut got);
     got.retain(|f| !f.contains("/tests/"));
     got.sort();
     assert_eq!(got, ["modules/charges/src/records.rs"]);

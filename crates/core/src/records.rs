@@ -7,6 +7,7 @@
 
 use crate::by_creation::by_creation;
 use crate::command::CommandError;
+use crate::record_type::known_only;
 use crate::record_type::{RecordType, Sees};
 use anyhow::{anyhow, ensure};
 use serde::de::DeserializeOwned;
@@ -228,8 +229,10 @@ impl<'a> Records<'a> {
     /// know which row it is.
     pub async fn find(&mut self, type_: &str, find: &Find) -> Result<Vec<Value>, CommandError> {
         type Row = (String, i64, String, String, String);
+        let schema = self.def(type_)?.schema;
         let row = |(id, version, data, created_at, updated_at): Row| {
-            let data: Value = serde_json::from_str(&data).unwrap_or(Value::Null);
+            let mut data: Value = serde_json::from_str(&data).unwrap_or(Value::Null);
+            known_only(schema, &mut data);
             json!({"id": id, "version": version, "data": data,
                    "created_at": created_at, "updated_at": updated_at})
         };

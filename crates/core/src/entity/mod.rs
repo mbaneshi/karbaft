@@ -18,6 +18,7 @@ use crate::events::{Bus, Event};
 use crate::record_hook::{Before, RecordHook};
 use crate::record_type::RecordType;
 use crate::record_type::{Commanded, Kin};
+use crate::record_type::{known_only, unknown_key};
 use crate::side_declaration::SideTable;
 use crate::text::{Lang, search_key};
 use crate::types::phone::{Country, local_mobile, normalize_phone};
@@ -558,17 +559,6 @@ impl EntityDef {
         Ok(data)
     }
 
-    /// Whether this build's type has no field `key`. Never true of a type
-    /// whose schema takes keys it does not list: there every key is data.
-    fn unknown(&self, key: &str) -> bool {
-        let open = !matches!(
-            self.schema.get("additionalProperties"),
-            None | Some(Value::Bool(false))
-        );
-        let props = self.schema.get("properties").and_then(Value::as_object);
-        !open && props.is_some_and(|p| !p.contains_key(key))
-    }
-
     /// Takes the keys this type does not have off a stored row and off what
     /// is about to replace it, and answers those the new row keeps: from the
     /// stored row only, so nothing unknown comes in, and none that is retired.
@@ -582,7 +572,7 @@ impl EntityDef {
             return kept;
         };
         stored.retain(|key, value| {
-            if !self.unknown(key) {
+            if !unknown_key(&self.schema, key) {
                 return true;
             }
             input.remove(key);
@@ -1021,7 +1011,11 @@ impl EntityStore {
         };
         let items = rows
             .into_iter()
-            .map(|(id, v, d, u)| row_json(id, v, d, u))
+            .map(|(id, v, d, u)| {
+                let mut row = row_json(id, v, d, u)?;
+                known_only(&def.schema, &mut row["data"]);
+                Ok(row)
+            })
             .collect::<anyhow::Result<Vec<_>>>()?;
         Ok(json!({ "items": items, "next": next }))
     }
@@ -1034,7 +1028,12 @@ impl EntityStore {
         .bind(id)
         .fetch_optional(&self.pool)
         .await?;
-        row.map(|(id, v, d, u)| row_json(id, v, d, u)).transpose()
+        let row = row.map(|(id, v, d, u)| row_json(id, v, d, u));
+        let mut row = row.transpose()?;
+        if let Some(row) = &mut row {
+            known_only(&def.schema, &mut row["data"]);
+        }
+        Ok(row)
     }
 
     /// `op` is the command verb recorded in the log (`create` or `intake`).
