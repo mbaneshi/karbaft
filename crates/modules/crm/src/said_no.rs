@@ -77,6 +77,75 @@ macro_rules! no_in_sql {
 }
 pub(crate) use no_in_sql;
 
+/// Whether a stored text may say `$key` twice, by its letters alone.
+macro_rules! maybe_twice_in_sql {
+    ($key:literal) => {
+        concat!("data GLOB '*\"", $key, "\"*\"", $key, "\"*'")
+    };
+}
+
+/// The same for certain. The letters are looked at first: only a text in
+/// question is read as JSON for it.
+macro_rules! twice_in_sql {
+    ($key:literal) => {
+        concat!(
+            "(",
+            maybe_twice_in_sql!($key),
+            " AND (SELECT COUNT(*) FROM json_each(data) WHERE key = '",
+            $key,
+            "') > 1)"
+        )
+    };
+}
+
+/// A stored text to look at closer: no JSON, no object, or a key perhaps said
+/// twice. An index holds these alone ([`SUSPECTS`]), so asking whether there is
+/// one costs a message nothing, however many businesses there are. `json_type`
+/// fails on what is no JSON: so CASE, not OR.
+macro_rules! suspect_in_sql {
+    () => {
+        concat!(
+            "CASE WHEN json_valid(data) THEN json_type(data) <> 'object' OR ",
+            maybe_twice_in_sql!("do_not_contact"),
+            " OR ",
+            maybe_twice_in_sql!("business"),
+            " OR ",
+            maybe_twice_in_sql!("phone"),
+            " ELSE 1 END"
+        )
+    };
+}
+
+/// Of a suspect: whether there is really no going by it. SQL takes the first
+/// of a key said twice and Rust the last, so neither may be believed: not on
+/// the "no" itself, nor, with a "no", on whose or which number it closes. Of
+/// any other the number is asked again when it is written to.
+macro_rules! no_going_by_in_sql {
+    () => {
+        concat!(
+            "CASE WHEN json_valid(data) THEN json_type(data) <> 'object' OR ",
+            twice_in_sql!("do_not_contact"),
+            " OR (",
+            no_in_sql!(),
+            " AND (",
+            twice_in_sql!("business"),
+            " OR ",
+            twice_in_sql!("phone"),
+            ")) ELSE 1 END"
+        )
+    };
+}
+
+/// The indexes of [`suspect_in_sql`]: empty on a sound site.
+pub(crate) const SUSPECTS: &str = concat!(
+    "CREATE INDEX IF NOT EXISTS crm_crm_business_suspect ON crm_crm_business (id) WHERE ",
+    suspect_in_sql!(),
+    ";
+     CREATE INDEX IF NOT EXISTS crm_crm_contact_suspect ON crm_crm_contact (id) WHERE ",
+    suspect_in_sql!(),
+    ";"
+);
+
 /// The same of a value read into a record's type.
 pub(crate) fn odd_is_no<'de, D: Deserializer<'de>>(d: D) -> Result<bool, D::Error> {
     Ok(match Value::deserialize(d)? {
@@ -87,8 +156,9 @@ pub(crate) fn odd_is_no<'de, D: Deserializer<'de>>(d: D) -> Result<bool, D::Erro
     })
 }
 
-/// A business or a contact whose stored text is no JSON or no object: what it
-/// said, a "no" among it, can't be known, nor whose number it closed. So nobody
+/// A business or a contact whose stored text is no JSON, or no record to go by
+/// ([`no_going_by_in_sql`]): what it said, a "no" among it, can't be known, nor
+/// whose number it closed. So nobody
 /// is written to until a person has written it anew or deleted it. An object
 /// that lacks things is read: what is missing says nothing.
 #[derive(Debug, Clone, Serialize)]
@@ -107,15 +177,18 @@ pub(crate) const UNREADABLE: &str = "unreadable_no";
 pub(crate) async fn unreadable(
     conn: &mut SqliteConnection,
 ) -> Result<Vec<Unreadable>, CommandError> {
-    let rows: Vec<(bool, String, i64, String)> = sqlx::query_as(
-        // `json_type` fails on a text that is no JSON: so CASE, not OR.
-        "SELECT 1, id, version, created_at FROM crm_crm_business
-         WHERE CASE WHEN json_valid(data) THEN json_type(data) <> 'object' ELSE 1 END
-         UNION ALL
-         SELECT 0, id, version, created_at FROM crm_crm_contact
-         WHERE CASE WHEN json_valid(data) THEN json_type(data) <> 'object' ELSE 1 END
-         ORDER BY 4, 2",
-    )
+    let rows: Vec<(bool, String, i64, String)> = sqlx::query_as(concat!(
+        "SELECT 1, id, version, created_at FROM crm_crm_business WHERE ",
+        suspect_in_sql!(),
+        " AND ",
+        no_going_by_in_sql!(),
+        " UNION ALL
+             SELECT 0, id, version, created_at FROM crm_crm_contact WHERE ",
+        suspect_in_sql!(),
+        " AND ",
+        no_going_by_in_sql!(),
+        " ORDER BY 4, 2"
+    ))
     .fetch_all(conn)
     .await
     .map_err(other)?;
@@ -155,31 +228,25 @@ pub(crate) async fn closed(conn: &mut SqliteConnection) -> Result<Closed, Comman
 /// What is closed to contact; `None` while there is an [`Unreadable`]: every
 /// message asks here, so none goes out.
 pub(crate) async fn known(conn: &mut SqliteConnection) -> Result<Option<Closed>, CommandError> {
-    let rows: Vec<(Option<String>, bool, Option<String>, bool)> = sqlx::query_as(
+    if !unreadable(conn).await?.is_empty() {
+        return Ok(None);
+    }
+    let rows: Vec<(Option<String>, bool, Option<String>)> = sqlx::query_as(
         // Compared and cast in SQL, so a row with an odd value in it is still
-        // read. A text that is no JSON is none here: `json_type` fails on it.
+        // read.
         concat!(
             "SELECT id, ",
             no_in_sql!(),
-            ", CAST(json_extract(data, '$.phone') AS TEXT),
-                    COALESCE(json_type(data), '') <> 'object'
-             FROM (SELECT id, CASE WHEN json_valid(data) THEN data END AS data
-                   FROM crm_crm_business)
+            ", CAST(json_extract(data, '$.phone') AS TEXT) FROM crm_crm_business
              UNION ALL
              SELECT CAST(json_extract(data, '$.business') AS TEXT), ",
             no_in_sql!(),
-            ", CAST(json_extract(data, '$.phone') AS TEXT),
-                    COALESCE(json_type(data), '') <> 'object'
-             FROM (SELECT CASE WHEN json_valid(data) THEN data END AS data
-                   FROM crm_crm_contact)"
+            ", CAST(json_extract(data, '$.phone') AS TEXT) FROM crm_crm_contact"
         ),
     )
     .fetch_all(conn)
     .await
     .map_err(other)?;
-    if rows.iter().any(|r| r.3) {
-        return Ok(None);
-    }
     let mut businesses: HashSet<String> = rows
         .iter()
         .filter(|r| r.1)
@@ -193,7 +260,7 @@ pub(crate) async fn known(conn: &mut SqliteConnection) -> Result<Option<Closed>,
             .collect()
     };
     let said = numbers_of(&businesses);
-    for (business, _, phone, _) in &rows {
+    for (business, _, phone) in &rows {
         let phone = phone.as_deref().unwrap_or_default();
         if number_keys(phone).iter().any(|k| said.contains(k)) {
             businesses.extend(business.clone());

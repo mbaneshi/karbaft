@@ -1393,6 +1393,7 @@ impl Module for Crm {
         offer::register(m);
         notice::register(m);
         m.setup(said_no::SETUP);
+        m.setup(said_no::SUSPECTS);
         m.command_with(|db| said_no::ClosedBusinesses { db });
         m.command_with(|db| assess::SetNextStep { db });
         m.command_with(|db| first_contact::Prepare { db });

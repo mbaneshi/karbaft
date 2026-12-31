@@ -1,30 +1,53 @@
 # A "no" that can't be read
 
-By m1, 31 December 2026, on `claude/crm-unreadable-no`. F's answer of 14:48 UTC (`claude/f-answers`), made.
+By m1, 31 December 2026, on `claude/crm-unreadable-no`, on `claude/batch-9`. F's answers of 14:48, 15:37 and 15:44 UTC (`claude/f-answers`) and F2's two repairs (`claude/f2-answers` `7c390c91d`), made.
 
 **The rule:** one bad row holds nobody else up, except a row whose work it is to say no. There "I don't know" is a "no". A message held back can go later; one that went out can't come back.
 
-| F's condition | What happens now |
+**Unreadable** is a stored business or contact whose text is no JSON, or JSON that is no object (`null`, a list, a text, a number), or a record that says the "no" twice, or says "no" and twice whose or which number: SQL takes the first of the two and Rust the last, so neither is believed (G).
+An object that lacks things is read: what is missing says nothing.
+
+| | What happens |
 |---|---|
-| (b) There is a way out | A person deletes the row on the notice page, after a question; the next round of the job sends. **It was not possible before:** the kernel's delete failed on a text that is no JSON. Now it goes, its event says nothing of what it held, and what names it still guards it |
-| (a) The owner knows | On the notice page: how many messages wait, since when, why, and the row by its kind, day and id. No name is guessed. In the inbox one item, not one a round. The job says `held` and does not fail; choosing, previewing and confirming refuse with `unreadable_no`; stopping still works |
-| (c) An odd "no" is a "no" | Only a missing one, `null`, `false` and `0` let a message through. Anything else closes that one business: in the closed list, for a draft, for the channels. Consent to offers stays the other way round: only `true` |
+| Nothing goes out | Notices wait, and the job says so without failing. A single message, an answer, a draft, an approval, an offer, a first contact, a follow-up: refused with `unreadable_no`, each screen with the words for it. An offer's address is closed meanwhile, as for a business that said no |
+| The owner knows | The inbox says it once, for as long as there is such a record, whether a notice waits or not. The notice page: how many wait and since when, and the record by its kind, day and id. No name is guessed |
+| The way out | **Write it anew:** the record's own form, "do not contact" **on**; the person turns it off. Its deals and contacts stay. **Delete it:** when nothing is linked to it; the question asks first whether this person had said no |
+| An odd "no" is a "no" | Only a missing one, `null`, `false` and `0` let a message through. Anything else closes that one business. Consent to offers is the other way round: only `true` |
+
+## In the kernel
+
+1. **Deleting** a row that is no JSON failed with an internal error. It goes now; its event says nothing of what it held; what names it still guards it.
+2. **Writing over** an unreadable row: a person only, whole, with its version, judged as a new record. A job, an agent and a change of some fields are refused. The event is `updated` with no `before`.
+3. The hook gets an empty record as `before()`, never none: none is a creation. Tested on a deal: its step can't be chosen that way.
+
+## What it costs
+
+Nothing one can see: at 5,000 businesses and 5,000 contacts, old and new in turn, 4 rounds, the closed list 80.7 -> 81.5 ms, an approval 91.1 -> 92.8. **Two indexes** hold only the records to look at closer; on a sound site they are empty,
+and a test sees that the question is answered from them. Without them each message cost 4 to 73 ms more, by five ways of asking. The first start builds them; an older program keeps them up without knowing them.
+
+## Tests that ask something else now
+
+Each because of F's rule. None was removed. **The founder is asked before this joins.**
+
+| Where | Before | After | Why |
+|---|---|---|---|
+| `crm/tests/closed.rs`, `odd_values_are_read_and_nobody_is_left_out` | the word "true" is no "no": the business is open, its number too | it is closed, its number too | an odd "no" is a "no" |
+| the same | a business `[1]` and a contact `"a text"` are passed over | with one of them nobody can be asked about: `unreadable_no`; once it is gone, as before | no object is unreadable |
+| `crm/tests/pulse.rs`, `an_unreadable_business_skips_its_row` | an odd "no" is an unreadable row | an odd "no" is `dnc`; the unreadable row is made by a name that is a number, and is skipped as before | an odd "no" is a "no" |
+| `core/tests/hook_three.rs`, `a_broken_old_row_reaches_the_hook_as_stored` | an update of a row that is no JSON fails, asked as a person | it fails, asked as a program | a person may write over it |
+
+**For whoever joins this with `claude/timed-jobs-2`:** `crm/tests/notice_feed.rs`, in the list of `an_odd_receiver_takes_nobody_elses_message`: "its no is a word" turns from `true` to `false` (left out, the other gets its message);
+"its business is no record" (`null`) and "its business is a list" (`[]`) hold **both** receivers now, so they leave that list.
 
 ## What to know
 
-- **A contact** that is no JSON can't exist on a running site: the index on its business refuses it, and a start fails on one. **A business** can. Both are looked at, both can be deleted.
-- A business with a deal can only be deleted after its deals: the kernel says so, and the page shows it.
-- The other doors that ask the closed list (an offer, a first contact, a single message) still answer such a site with an internal error, as before. They send nothing.
-- The inbox's sentence is Persian in every language, as the other sentences a module writes; the page is in three.
-
-## For whoever joins this with `claude/timed-jobs-2`
-
-`crates/modules/crm/tests/notice_feed.rs`, in the list of `an_odd_receiver_takes_nobody_elses_message`: the line **"its no is a word"** turns from `true` to `false`: it is left out, the other receiver still gets its message.
-"its business is no record" (`null`) and "its business is a list" (`[]`) stay `true` for now. If F says that no object is unreadable too, they become "everybody waits".
+- A contact that is no JSON can't exist on a running site: the index on its business refuses it, and a start fails on one. `null` can.
+- The list of businesses in the dashboard answers with an error while one of them is no JSON, as before. The notice page doesn't need it.
+- The inbox's sentence is Persian in every language, as every sentence a module writes; the page and the refusals are in three.
 
 ## Tried
 
-- `crm/tests/unreadable_no.rs`: everybody waits and goes on after the deletion; a contact; fifteen values of a "no" on a business and on a contact; seven values of a consent. On the code before, three of the four are red.
-- `core/tests/entity.rs`: such a row is deleted, with the right version only.
-- The whole program: a business broken by hand, two messages waiting; the job came by, nothing went, the inbox said it once; deleted in a browser on the page, both went.
-- Two older tests ask the new rule: `closed.rs` (the word "true" was no yes) and `pulse.rs` (an odd "no" was an unreadable row; the unreadable row is made by an odd name now).
+- `crm/tests/unreadable_no.rs`, ten tests; `core/tests/entity.rs` and `hook_three.rs`, one each. vitest 2389 passed.
+- **The whole program in a browser** (`crm-unreadable.py` on `claude/by-use-m1`): a business with nothing linked to it is deleted; a client's own record is written anew, "do not contact" left on: the other client gets the message, this one doesn't.
+- There and back with v0.18.58 on one file (`crm-old-site.py`): 283 checks, all ok (`9e149a2cc060`, `1d842af1f990`).
+- By use against `claude/batch-9`: `crm-generic`, `crm-offers`, `crm-reads` 0 differ; `crm-notices` only the new `held` in an answer, and `unreadable_no` where it said "internal error".

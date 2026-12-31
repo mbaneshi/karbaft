@@ -176,6 +176,68 @@ async fn whatever_is_no_record_holds_everybody_and_a_poor_record_does_not() {
     }
 }
 
+/// A text that says a thing twice: SQL would take the first, Rust the last.
+/// Neither is believed, whichever comes first, for a business and a contact.
+#[tokio::test]
+async fn a_record_that_says_it_twice_holds_everybody() {
+    for (data, holds) in [
+        (r#"{B,"do_not_contact":false,"do_not_contact":true}"#, true),
+        (r#"{B,"do_not_contact":true,"do_not_contact":false}"#, true),
+        (
+            r#"{B, "do_not_contact" : false, "do_not_contact" : false}"#,
+            true,
+        ),
+        // A "no", but whose, or which number does it close?
+        (
+            r#"{B,"do_not_contact":true,"phone":"09120000008","phone":"09120000009"}"#,
+            true,
+        ),
+        (r#"{B,"business":"a","do_not_contact":true}"#, true),
+        (r#"{B,"phone":"09120000008","phone":"09120000009"}"#, false),
+        // The same words in a value or further in are no second key.
+        (
+            r#"{B,"do_not_contact":false,"notes":"\"do_not_contact\": true"}"#,
+            false,
+        ),
+        (
+            r#"{B,"phone":"","notes":"phone","more":{"phone":"1"}}"#,
+            false,
+        ),
+    ] {
+        for contact in [false, true] {
+            let s = site().await;
+            let ((one, _), (two, person)) = (client(&s, 1).await, client(&s, 2).await);
+            notice(&s, &[&one, &two]).await;
+            let other = s
+                .create("crm_business", json!({"name": "x"}))
+                .await
+                .unwrap();
+            let (table, id) = if contact {
+                ("crm_contact", &person)
+            } else {
+                ("crm_business", &other)
+            };
+            let own = format!(r#""name":"x","business":"{two}""#);
+            let data = data.replace('B', &own);
+            set(&s, table, id, &format!("'{data}'")).await.unwrap();
+            let queued = feed(&s).await["queued"].clone();
+            assert_eq!(queued, if holds { 0 } else { 2 }, "{table} {data}");
+            let said = inbox(&s, &["crm_outreach:approve"]).await.len();
+            assert_eq!(said, usize::from(holds), "{table} {data}");
+            // A person saves it as it should be, and it says one thing again.
+            if holds {
+                let data = json!({"name": "x", "business": two, "do_not_contact": true});
+                let data = if contact { data } else { json!({"name": "x"}) };
+                let input = json!({"id": id, "version": 1, "data": data});
+                s.run(&format!("{table}.update"), input).await.unwrap();
+                // The contact's no closes its business; the other goes.
+                let queued = feed(&s).await["queued"].clone();
+                assert_eq!(queued, if contact { 1 } else { 2 }, "{table} {data}");
+            }
+        }
+    }
+}
+
 /// Every other way out says the same, and the inbox speaks with no notice
 /// waiting.
 #[tokio::test]
@@ -434,5 +496,27 @@ async fn an_odd_yes_to_offers_is_no_yes() {
         let mut conn = s.pool().acquire().await.unwrap();
         let flags = karb_module_crm::direct::contact_flags(&mut conn, &contact).await;
         assert_eq!(flags.unwrap().unwrap().offers_ok, yes, "{value}");
+    }
+}
+
+/// Asking whether there is such a record must not read every record.
+#[tokio::test]
+async fn the_question_is_answered_from_an_index_that_is_empty() {
+    let s = site().await;
+    client(&s, 1).await;
+    for table in ["crm_crm_business", "crm_crm_contact"] {
+        let name = format!("{table}_suspect");
+        let sql: String = sqlx::query_scalar("SELECT sql FROM sqlite_master WHERE name = ?")
+            .bind(&name)
+            .fetch_one(s.pool())
+            .await
+            .unwrap();
+        let suspect = sql.split_once(" WHERE ").unwrap().1;
+        let ask = format!("EXPLAIN QUERY PLAN SELECT id FROM {table} WHERE {suspect} AND id <> ''");
+        let plan: Vec<(i64, i64, i64, String)> = sqlx::query_as(sqlx::AssertSqlSafe(ask))
+            .fetch_all(s.pool())
+            .await
+            .unwrap();
+        assert!(plan.iter().any(|p| p.3.contains(&name)), "{plan:?}");
     }
 }
