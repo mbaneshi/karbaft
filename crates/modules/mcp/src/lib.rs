@@ -57,14 +57,6 @@ CREATE TABLE IF NOT EXISTS mcp_key (
     types TEXT
 );
 CREATE INDEX IF NOT EXISTS mcp_key_user ON mcp_key (user_id);
-CREATE TABLE IF NOT EXISTS mcp_api_idempotency (
-    key_id TEXT NOT NULL,
-    idempotency_key TEXT NOT NULL,
-    request_hash TEXT NOT NULL,
-    proposal_id TEXT,
-    created_at TEXT NOT NULL,
-    PRIMARY KEY (key_id, idempotency_key)
-);
 ";
 
 /// The keys whose maker chose to show them unpublished records too. A key
@@ -90,6 +82,22 @@ fn request_table() -> SideTable {
         .required("key_id", Column::Id)
         .required("command", Column::Id)
         .kept_for_ever("a key asks after its proposals")
+}
+
+/// Each `Idempotency-Key` a key sent. The server's HTTP door claims and
+/// settles them; the sweep here forgets the old.
+fn repeat_table() -> SideTable {
+    let sent = Column::Machine {
+        max: 200,
+        made_by: "The calling program sends it.",
+    };
+    SideTable::new("mcp_api_idempotency")
+        .key("key_id", Column::Id)
+        .key("idempotency_key", sent)
+        .required("request_hash", Column::Hash)
+        .optional("proposal_id", Column::Id)
+        .required("created_at", Column::Moment)
+        .kept_for_ever("the sweep forgets each after a day")
 }
 
 fn token_hash(token: &str) -> String {
@@ -614,12 +622,9 @@ impl Command for SweepRepeats {
 
     async fn execute(&self, ctx: &Ctx, _input: SweepInput) -> Result<Swept, CommandError> {
         let mut tx = self.db.write(Self::NAME).await?;
-        let removed = sqlx::query("DELETE FROM mcp_api_idempotency WHERE created_at < ?")
-            .bind(to_db(ctx.clock.now() - Duration::hours(REPLAY_HOURS)))
-            .execute(tx.conn())
-            .await
-            .map_err(other)?
-            .rows_affected();
+        let old = to_db(ctx.clock.now() - Duration::hours(REPLAY_HOURS));
+        let old = Find::all().lt("created_at", old);
+        let removed = tx.drop_rows(&repeat_table(), &old).await?;
         if removed > 0 {
             tx.audit(
                 ctx,
@@ -648,6 +653,7 @@ impl Module for Mcp {
         m.setup(unpublished_table());
         m.setup(grant_table());
         m.setup(request_table());
+        m.setup(repeat_table());
         m.command_with(|db| CreateKey { db });
         m.command_with(|db| ListKeys { db });
         m.command_with(|db| RevokeKey { db });
