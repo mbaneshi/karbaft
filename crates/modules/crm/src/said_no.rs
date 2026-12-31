@@ -381,20 +381,19 @@ pub(crate) async fn business_said_no(
     conn: &mut SqliteConnection,
     business: &str,
 ) -> Result<Option<&'static str>, CommandError> {
-    said_no_to(conn, business, None).await
+    said_no_to(conn, business, |_| false).await
 }
 
-/// The same, and of the Bale chat the message would go to.
+/// The same, and of the number or chat the message would go to: `way` says
+/// whether it is closed.
 pub(crate) async fn said_no_to(
     conn: &mut SqliteConnection,
     business: &str,
-    chat: Option<&str>,
+    way: impl Fn(&Closed) -> bool,
 ) -> Result<Option<&'static str>, CommandError> {
     Ok(match known(conn).await? {
         None => Some(UNREADABLE),
-        Some(closed)
-            if closed.businesses.contains(business) || chat.is_some_and(|c| closed.chat(c)) =>
-        {
+        Some(closed) if closed.businesses.contains(business) || way(&closed) => {
             Some("do_not_contact")
         }
         Some(_) => None,

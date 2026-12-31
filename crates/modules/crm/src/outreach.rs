@@ -372,8 +372,12 @@ macro_rules! evaluate {
                 rows::record_ref(&mut side.records(), Opportunity::TYPE, &draft.opportunity)
                     .await?;
             let business = deal["business"].as_str().unwrap_or("");
-            let chat = to.filter(|_| channel == Channel::Bale);
-            let said_no = said_no_to(side.conn(), business, chat).await?;
+            let said_no = said_no_to(side.conn(), business, |closed| match (channel, to) {
+                (Channel::Sms, Some(number)) => closed.number(number),
+                (Channel::Bale, Some(chat)) => closed.chat(chat),
+                _ => false,
+            })
+            .await?;
             let facts = Facts::read(&mut side.records(), draft, contact, deal, said_no).await;
             let mut outcome = judge(facts, settings, draft, channel, recipient, now)?;
             if outcome.is_ok()

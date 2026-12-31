@@ -36,5 +36,5 @@ No table, field or stored shape changes.
 
 ## Tried
 
-- `crm/tests/closed_chat.rs` (eight tests), `channels/tests/reply.rs` (one, through the command). Five faults planted, one for each sender and one for the second business: each red.
-- An older thing seen on the way, not touched: a drafted **SMS** asks whether its business is closed, not whether the number itself is. The chat is asked now, the number of a business two steps away is not.
+- `crm/tests/closed_chat.rs` (nine tests), `channels/tests/reply.rs` (one, through the command). Five faults planted, one for each sender and one for the second business: each red.
+- **A drafted SMS** asks about the very number it goes to now, as the chat is asked. Until then it asked only whether its business is closed, and the number of a business one step from the "no" went through. Tested at the check; the approval asks through the same place.

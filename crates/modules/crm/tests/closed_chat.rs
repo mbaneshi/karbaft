@@ -10,7 +10,7 @@ const NOON: &str = "2026-12-20T09:00:00Z";
 async fn site() -> Site {
     let s = Site::new(vec![Box::new(Crm)]).await;
     let rules = json!({"optout_line": "لغو ۱۱", "quiet_from_hour": 21, "quiet_to_hour": 8,
-                       "recontact_days": 0, "link_base": "https://karbaft.ir"});
+                       "recontact_days": 0, "cold_sms_enabled": true, "link_base": "https://karbaft.ir"});
     s.run("crm.outreach.settings_set", rules).await.unwrap();
     let text = json!({"kind": "message", "title": "x", "tag": "tag1", "status": "approved",
                       "body": "سلام"});
@@ -22,6 +22,7 @@ async fn site() -> Site {
 struct Client {
     business: String,
     contact: String,
+    deal: String,
     draft: Value,
 }
 
@@ -39,6 +40,7 @@ async fn client(s: &Site, phone: Value, chat: Value) -> Client {
     Client {
         business,
         contact,
+        deal,
         draft: draft["id"].clone(),
     }
 }
@@ -134,6 +136,45 @@ async fn a_closed_chat_stops_each_sender_where_the_business_is_open() {
     let ctx = system();
     let sms = direct::send_answer(&mut tx, &ctx, "t", "sms", &far.contact, "09120000003", "x");
     assert!(sms.await.unwrap().is_ok(), "a chat closes no number");
+}
+
+/// A drafted SMS asks about the very number it goes to, as the chat is asked:
+/// a number on a business one step from the "no" is closed for whoever has it.
+#[tokio::test]
+async fn a_drafted_sms_goes_to_no_closed_number() {
+    let s = site().await;
+    let said = client(&s, json!("09120000001"), Value::Null).await;
+    let twin = client(&s, json!("09120000001; 09120000007"), Value::Null).await;
+    let far = client(&s, json!("09120000003"), json!("701")).await;
+    let sms = |phone: &str| {
+        let data = json!({"business": far.business, "name": "ن", "phone": phone});
+        let (s, deal) = (&s, &far.deal);
+        async move {
+            let contact = s.create("crm_contact", data).await.unwrap();
+            let draft = json!({"opportunity": deal, "asset_tag": "tag1", "channel": "sms",
+                               "contact": contact});
+            let draft = s.run("crm.outreach.draft", draft).await.unwrap();
+            draft["id"].clone()
+        }
+    };
+    let open = sms("09120000008").await;
+    let code = async |draft: &Value| {
+        let owner = s.owner().clone();
+        let check = json!({"id": draft});
+        let check = s.run_at(&owner, "crm.outreach.check", check, NOON.parse().unwrap());
+        check.await.unwrap()["code"].clone()
+    };
+    assert_eq!(code(&open).await, Value::Null);
+    says_no(&s, &said).await;
+    assert!(closed(&s).await.contains(&twin.business));
+    assert_eq!(code(&open).await, Value::Null);
+    let shut = sms("۰۹۱۲۰۰۰۰۰۰۷").await;
+    assert_eq!(code(&shut).await, "do_not_contact");
+    assert!(
+        !closed(&s).await.contains(&far.business),
+        "one step, no further"
+    );
+    assert_eq!(code(&open).await, Value::Null, "its other number is open");
 }
 
 /// A notice to clients: none to a closed chat, and the list the owner chooses
