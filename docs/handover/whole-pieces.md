@@ -16,7 +16,7 @@ The pictures of these five are in.
 
 ## The boards: `claude/whole-pieces-3`
 
-`/crm`, `/appointments` and `/content/week`, each one piece that keeps its head. `lib/view/pieceHeads.test.ts` names the five pieces that draw their own head, each with what will end it (`look`, `hidden`, `window`).
+`/crm`, `/appointments` and `/content/week`, each one piece that keeps its head. `lib/view/pieceHeads.test.ts` names the five pieces that draw their own head, each with what will end it (`look`, `readonly`, `right`, `window`).
 
 Off and on at 360 and 1280, light, with mocked answers: the same text and one heading each. Two wide pages differ in a few pixels by at most 4 of 255 (23 on `/appointments`, 5 on `/content/week`). Dark not compared.
 
