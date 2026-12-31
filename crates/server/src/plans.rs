@@ -398,9 +398,12 @@ async fn receipt(
         )
         .await;
     };
-    let message = q.pay.as_deref().and_then(pay_message);
+    // The address is old news: a purchase given back since is not confirmed.
+    let paid = p.status == PurchaseStatus::Paid;
+    let said = q.pay.as_deref().filter(|s| *s != "ok" || paid);
+    let message = said.and_then(pay_message);
     let (terms, refund) = policy_links(&state).await;
-    let ok = q.pay.as_deref() == Some("ok");
+    let ok = said == Some("ok");
     page(
         &state,
         StatusCode::OK,
