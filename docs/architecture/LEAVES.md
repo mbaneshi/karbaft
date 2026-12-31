@@ -52,7 +52,7 @@ The numbers below are the starting numbers, counted on `dev` `67052936f`: the fi
 | Packs and samples | `crates/packs`; closed (`F`, 31 December): its last 212 lines are counted elsewhere, in the row Public side, not gone | 0 | 0 | 0 |
 | Public side | the crate of the public side: the sample site's layer around every public answer, counted under Packs until 31 December | 212 | 9 | 12 |
 | Dashboard shell | a shared program | 1,658 | 39 | 4 |
-| Stays: server | the program that starts, listens and hands out | 10,012 | – | – |
+| Stays: server | the program that starts, listens and hands out | 10,014 | – | – |
 | Stays: kernel | the eleven parts and what they stand on | 26,800 | – | – |
 | Stays: tree, pure | `karb-tree`, the pure part of the page tree, under the kernel beside `karb-theme`; it is not counted as gone | 6,122 | – | – |
 | Stays: look, pure | `karb-look`, a library under the kernel | 258 | – | – |
