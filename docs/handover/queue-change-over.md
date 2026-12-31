@@ -16,6 +16,19 @@ new mark count only once the new `mac-check` is in `dev`, and results of the old
 
 `dev`'s own `check-queue` has no maker runs and no `queue-status`; it gets the same rule, not those.
 
+## Which file from where
+
+The machines run CI's `check-queue` (with `try/*`, drafts and `queue-status`; `dev`'s has none of them). That stays.
+Seen for `steward-worker-3` (`d6a3615b0`); that the other five run the same is not checked from here.
+
+| File | Machines take it from | `dev` gets it from | Same file in both? |
+|---|---|---|---|
+| `mac-check` | `claude/queue-same-tree` | `claude/holds-on-dev` | yes, mark `47182371`; it must be |
+| `holds.sh` | `claude/queue-same-tree` | `claude/holds-on-dev` | yes |
+| `check-queue` | `claude/queue-same-tree` | `claude/holds-on-dev` | no: CI's newer one, `dev`'s older one, the same rule in both |
+| `check-share` | `claude/queue-same-tree` | `claude/holds-on-dev` | no: CI's has more guards; the same `holds` line in both |
+| `queue-status` | `claude/queue-same-tree` | not in `dev` | |
+
 ## The lines
 
 `Q` is the checkout the machine's loop runs `scripts/check-queue` from (the folder the loop `cd`s into).

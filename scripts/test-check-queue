@@ -465,5 +465,16 @@ printf '#!/bin/sh\nexit 1\n' >"$t/bin/gh"
 before=$(grep -c " ${half:0:9}" "$RAN")
 for _ in 1 2 3 4; do GATE=success q export b >/dev/null; [ "$(grep -c " ${half:0:9}" "$RAN")" = "$before" ] || break; done # drawn parts of the ready one come first
 is "GitHub silent: a draft counts as ready" "$(grep -c " ${half:0:9}" "$RAN")" "$((before + 1))"
+# An upper head that has one merge more ties on the commits that are no merges: all commits
+# decide, so the lower one goes first. Its message is chosen so that the hash alone would not.
+git fetch -q origin dev && git checkout -q --detach FETCH_HEAD && echo t >tie && git add tie && git commit -qm tie && git push -q origin HEAD:refs/heads/train/v50
+low=$(git rev-parse HEAD)
+echo t >tie2 && git add tie2 && tree=$(git write-tree) && git reset -q --hard
+for i in $(seq 200); do top=$(git commit-tree "$tree" -p "$low" -p origin/dev -m "merge $i"); [[ $top < $low ]] && break; done
+git push -q origin "$top:refs/heads/train/v51"
+: >"$RAN"
+q shop >/dev/null
+is "of two that tie the lower one goes first" "$(tail -1 "$RAN" | cut -d' ' -f3)" "${low:0:9}"
+git push -q origin ":refs/heads/train/v50" ":refs/heads/train/v51"
 is "the pieces are the real list of parts" "$(sort <<<"$parts")" "$(cd "$here/.." && BROWSER=1 bash "$here/mac-check" --list | sed -n 's/^\([a-z0-9-]*\): .*/\1/p' | sort)"
 exit "$failed"

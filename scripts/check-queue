@@ -100,13 +100,13 @@ waiting() {
 		if begun "$commit" && ours "$commit" "$ref"; then
 			draft=0
 			! grep -qxF "$ref" <<<"$drafts" || draft=1
-			all+="$draft $(git rev-list --no-merges --count "$dev..$commit") $commit $(git rev-parse "$commit^{tree}") $ref"$'\n'
+			all+="$draft $(git rev-list --no-merges --count "$dev..$commit") $(git rev-list --count "$dev..$commit") $commit $(git rev-parse "$commit^{tree}") $ref"$'\n'
 		fi
 	done
 	# Each stands on the one before it: it holds that head, as it holds dev. A draft holds
 	# up no version that is ready.
 	below='' under=''
-	while read -r draft _ commit tree ref; do
+	while read -r draft _ _ commit tree ref; do
 		[ -n "$commit" ] || continue
 		if [ -n "$below" ] && ! holds "$commit" "$below"; then
 			[ "$draft" != 0 ] || [ -e "$work/seen/over-$commit-$below" ] || {
@@ -117,7 +117,7 @@ waiting() {
 		fi
 		below=$commit under=$ref
 		echo "$commit $tree $ref"
-	done < <(sort -n -k1,1 -k2,2 <<<"$all")
+	done < <(sort -n -k1,1 -k2,2 -k3,3 <<<"$all")
 	for ref in $(git for-each-ref --sort=committerdate --format='%(refname)' refs/remotes/try/); do
 		commit=$(git rev-parse "$ref")
 		if begun "$commit"; then
