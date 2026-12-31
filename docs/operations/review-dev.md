@@ -1,5 +1,7 @@
 # Whole check on `dev`, by the reviewer (steward worker 3)
 
+runs, 14 GB free (steward-worker-3: new queue d6a3615b0 since 04:22 UTC)
+
 **Recipe, all 22 parts on a cloud machine** (4 processors, 16 GB; about 55 min; run nothing beside it):
 1. Tools: rustup (it fetches the pinned Rust), pnpm, Docker, Node 26.15.1 (nodejs.org tarball, check SHASUMS256) first in PATH.
 2. Disk: 55 GB free. Before each run: `CARGO_TARGET_DIR=~/.cargo-target/svelte-rust-stack cargo clean` (one run fills 36 GB).
@@ -21,8 +23,6 @@ cad 49, module-list 3, browser-dashboard 1044, browser-site 153.
 
 `scripts/ci-verdict` on this tree, over all sessions' published runs: CHECK PASS, 22 parts.
 The other sessions' counts per part are the same as these.
-
-runs, 14 GB free (steward-worker-3: new queue d6a3615b0 since 04:22 UTC)
 
 ## v0.18.43, before it is merged
 
