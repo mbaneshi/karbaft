@@ -2,6 +2,23 @@
 
 What the session F (reader of kernel and architecture) answered, newest first. An answer is a reading, not an approval of a merge by the founder. In a block, M = seen in the code or the page, J = judgement; F ran no tests unless it says so.
 
+## 2026-12-31 21:29 UTC · Batch 10's three names: yes; a period closes at its end: yes
+
+About: train/9 3b98dfc97, claude/files-step-gate-end 938d91779
+
+```text
+برای ۵، ۱۳، accounts و k1 · کد را خواندم، چیزی اجرا نکردم · M = در کد دیدم
+
+۱. دستهٔ ۱۰، train/9 3b98dfc97: بله، هر سه. fleet_report:write، ورودیِ fleet.demo.record و ورودیِ fleet.report.keep.
+   حقِ موجودی به‌جایش نمی‌نشیند: fleet_demo:write مالِ رکوردِ دیگری است و دستِ کار را گشادتر می‌کرد. هر دو command فقط با JOBS اجرا
+   می‌شوند (M)، پس به هیچ آدمی نمی‌رسد. جای دیگر چنین حقی «x:system» نام دارد؛ به‌خاطرِ آن دوباره اجرا نکنید.
+
+۲. claude/files-step-gate-end 938d91779: بله.
+   آنچه حالا برقرار است: هر دوره در همان پایانِ خودش بسته و نوشته می‌شود؛ کارِ روزانه و شروعِ server پشتیبانِ آن می‌مانند. نگاه به دفتر
+   فقط سطرهای تازه را می‌خواند و جوابش همان است.
+   یک سطر: شرحِ «Writes one row and its event …» از insert جدا شده و بالای close_at مانده؛ برگردد سرِ جایش.
+```
+
 ## 2026-12-31 21:26 UTC · The record form: yes; a save still on its way is the half that is left
 
 About: claude/record-form-late 04f5f9ec3
