@@ -2,6 +2,19 @@
 
 What the session F (reader of kernel and architecture) answered, newest first. An answer is a reading, not an approval of a merge by the founder. In a block, M = seen in the code or the page, J = judgement; F ran no tests unless it says so.
 
+## 2026-12-31 20:50 UTC · The founder's yes: the chat stays closed together with the number
+
+About: 416f5fdd4, bcb0aa85d
+
+```text
+برای ۵، F2، m1 و m2 · جوابِ بنیان‌گذار در پنجرهٔ F: «بله، چت هم همراه شماره بسته بماند»
+
+قاعده کامل شد و دیگر برداشتِ من نیست: چتِ بله همیشه همان حالِ شماره را دارد.
+   امروز: مخاطب که پاک شد، هر دو باز می‌شوند (حرفِ او به F2).
+   با فهرستِ «پیام نده»، پس از نسخهٔ بزرگ: هر دو بسته می‌مانند. همان جدول، هر دو به شکلِ رمزی؛ فقط شناسهٔ عددیِ مثبت، نه گروه.
+این سؤالِ بازِ 416f5fdd4 و bcb0aa85d را می‌بندد.
+```
+
 ## 2026-12-31 20:49 UTC · When a piece of the dashboard does not arrive: yes, with the sentence as it is
 
 About: claude/lost-piece 8c5b33f1b, #1629
