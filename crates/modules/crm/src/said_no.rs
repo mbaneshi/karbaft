@@ -77,8 +77,12 @@ impl Closed {
     }
 }
 
+/// One business or one contact: the business's id, whether this one said no
+/// (1) and the phone field.
+pub(crate) type Said = (Option<String>, Option<i64>, Option<String>);
+
 pub(crate) async fn closed(conn: &mut SqliteConnection) -> Result<Closed, CommandError> {
-    let rows: Vec<(Option<String>, Option<i64>, Option<String>)> = sqlx::query_as(
+    let rows: Vec<Said> = sqlx::query_as(
         // Compared and cast in SQL, so a row with an odd value in it is still
         // read: the callers report such a row themselves.
         "SELECT id, json_extract(data, '$.do_not_contact') = 1,
@@ -93,6 +97,11 @@ pub(crate) async fn closed(conn: &mut SqliteConnection) -> Result<Closed, Comman
     .fetch_all(conn)
     .await
     .map_err(other)?;
+    Ok(close(&rows))
+}
+
+/// The rule itself, on every business and every contact.
+pub(crate) fn close(rows: &[Said]) -> Closed {
     let mut businesses: HashSet<String> = rows
         .iter()
         .filter(|r| r.1 == Some(1))
@@ -106,7 +115,7 @@ pub(crate) async fn closed(conn: &mut SqliteConnection) -> Result<Closed, Comman
             .collect()
     };
     let said = numbers_of(&businesses);
-    for (business, _, phone) in &rows {
+    for (business, _, phone) in rows {
         let phone = phone.as_deref().unwrap_or_default();
         if number_keys(phone).iter().any(|k| said.contains(k)) {
             businesses.extend(business.clone());
@@ -114,10 +123,10 @@ pub(crate) async fn closed(conn: &mut SqliteConnection) -> Result<Closed, Comman
     }
     // The twins' own numbers too, without closing anyone further.
     let numbers = numbers_of(&businesses);
-    Ok(Closed {
+    Closed {
         businesses,
         numbers,
-    })
+    }
 }
 
 /// Whether the business with this id is closed to contact.
