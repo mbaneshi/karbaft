@@ -10,7 +10,7 @@ Written 31 December 2026, 08:01 Tehran. `dev` is `f47975323`, tree `6ee35c93`. A
 
 ## Next: batch 2, joined on batch 1, not on `train/` yet
 
-Head `21f1b484f`, tree `0d79040e`. In it, in this order: E (`e3806ee79`), the line budget that only prints (`c2d3785b1`), the ten reads (`f66b7bda8`), crm and booking (`17a03809f`), Bale (`66391b438`), a page's form (`14222e693`), limits with the shop's forms (`175ca0c2d`), the sales numbers (`147a9f0f8`), the words library (`c2253e8b4`).
+Head `b328748df`, tree `32904302`. In it, in this order: E (`e3806ee79`), the line budget that only prints (`c2d3785b1`), the ten reads (`f66b7bda8`), crm and booking (`17a03809f`), Bale (`66391b438`), a page's form (`14222e693`), limits with the shop's forms (`175ca0c2d`), the sales numbers (`147a9f0f8`), the words library (`c2253e8b4`), the byte tests of the two doors for keys (`1be4f78b6`).
 
 Missing: its small check; worker 3 on E, G on the alerts; a reader for the words library; a second session, old against new, for the shop's three forms and one for the sales numbers.
 
