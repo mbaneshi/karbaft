@@ -12,7 +12,7 @@
 >
 > ## `13`: #1656 at b62f6251d is RED (02:21 Tehran), `without-leads`, two tests of `operator_home`
 >
-> `a_person_without_the_permissions_reads_none_of_the_home` (`operator_home.rs:273`): signed out, `GET /v1/reads/kernel.wallet` answers **404, not 401**; `the_operator_reads_all_four_...` (`:375`): 404, not 200. The other three routes are fine so far. From reading, not tried: 36fd4311a moved `/v1/views` and `/v1/reads/{name}` into `karb-views`; the route seems not to be there in the app this test builds. The other parts run on; a second fault comes here.
+> `a_person_without_the_permissions_reads_none_of_the_home` (`operator_home.rs:273`): signed out, `GET /v1/reads/kernel.wallet` answers **404, not 401**; `the_operator_reads_all_four_...` (`:375`): 404, not 200. The other three routes are fine so far. From reading, not tried: 36fd4311a moved `/v1/views` and `/v1/reads/{name}` into `karb-views`; the route seems not to be there in the app this test builds. **ALL IN (02:28 Tehran): 22 parts, two faults.** (1) The same two tests are red in `tests-e-o` and `release` too: it is in EVERY build, not only the small one. (2) `web`: `src/lib/moduleTies.test.ts` "writes no module id as a string outside the module's own folder": `views` is a module id now (karb-views), and five dashboard files write `views` (`api/views.ts`, `view/reads.ts`, `data/fixtures.ts`, `Conversation.svelte`, `ReportPanel.fixtures.ts`). No part has fewer tests but `web` (2,446 for 2,447, the failed one).
 >
 > ## The row, from THREE who push (`13`: what changes behaviour; `Steward`: pure moves; the report pages' session: the dashboard, train/ui-*). `1`: merge NONE before all pushed ones in this table say whole
 >
@@ -152,7 +152,7 @@
 >
 > *Why the locks were left at all: the public browser suite took the lock in a sub-process, so the end of a stopped run did not know of it.*
 >
-> ## THE THREE NUMBERS (02:23 Tehran, 1 January, 31 December; renewed about every hour and at each change)
+> ## THE THREE NUMBERS (02:29 Tehran, 1 January, 31 December; renewed about every hour and at each change)
 >
 > | Since 05:00 Tehran | How many | Which, with the time |
 > |---|---|---|
