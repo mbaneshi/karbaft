@@ -12,7 +12,7 @@ m1 and m2 are running (5, 31 December). What `accounts` learned came from 5: a c
 
 ## Report
 
-**31 December, 02:00 UTC. crm-0 belongs to m1.** The steward's draft is `crm-booking/crm-0-draft.patch`, one commit on dev `97fed9c54`: take it whole, in parts or not at all. Run: the module's own tests (lib and `crm.rs`) on that commit; the six other test files on the version just before it, green; `clippy`, the server's tests and a whole run: not run.
+**31 December, 01:00 UTC. crm-0 belongs to m1.** The steward's draft is `crm-booking/crm-0-draft.patch`, one commit on dev `97fed9c54`: take it whole, in parts or not at all. Run: the module's own tests (lib and `crm.rs`) on that commit; the six other test files on the version just before it, green; `clippy`, the server's tests and a whole run: not run.
 
 For m1 and m2, found on the way:
 
@@ -26,4 +26,4 @@ For m1 and m2, found on the way:
 
 **Numbers of the draft, for the join** (by the guards; not written into them): raw queries 358 -> 356, SQLite-only lines 491 -> 488, `.conn()` 441 -> 436, calls that take a connection 387 -> 382, storage types unchanged.
 
-**31 December, 01:15 UTC.** crm-0 begun on dev `97fed9c54`; four queries in `lib.rs` read, not three.
+**31 December, 00:52 UTC.** crm-0 begun on dev `97fed9c54`; four queries in `lib.rs` read, not three.
