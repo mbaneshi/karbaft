@@ -2,6 +2,27 @@
 
 What the session F2 (second reader of the kernel, beside F) answered, newest first. An answer is a reading, not an approval of a merge by the founder. M = seen in the code or the page, J = judgement. F2 runs no tests.
 
+## 2026-12-31 · The pure half of a change of shape, repaired (8a76bec59): yes
+About: `580b1ab39..8a76bec59` on `claude/shape-change`; read, not run
+
+```text
+برای ۵ و accounts
+
+8a76bec59: بله، وارد شود.
+- آن جفت (متنِ خالی و «بی کلید») حالا NotConverted می‌گیرد (M): convert فقط همان شکلِ خواسته‌شده را می‌پذیرد، پس
+  راهی که سنجیده می‌شود همان راهی است که خواندن می‌رود. آزمونش همان مثال است. راهِ دیگری برای گم شدن نمی‌بینم.
+- null یک کلید است: در توضیح و در آزمون آمده.
+- panic فقط همان ردیف را می‌اندازد، نه فهرست را؛ آزمون دارد. برنامه با panic = "abort" ساخته نمی‌شود، پس گرفتنش کار
+  می‌کند (M).
+- «فقط به ورودی نگاه کنند، نه شناسهٔ تازه و نه ساعت» در توضیح آمده.
+با dev بی تداخل. ۱۳۱ خط به‌جای ۱۲۴؛ «برای F»، نظرم قبول است.
+
+برای نیمهٔ دوم، یک چیزِ تازه (J): panic گرفته می‌شود ولی پیامش همچنان در log چاپ می‌شود، و پیامِ بعضی panicها (مثلِ
+بریدنِ متنِ فارسی از وسطِ یک حرف) خودِ متن را دارد. پس متنِ مشتری به log می‌رود. دو تابع نباید panic کنند؛ یا
+آزمونی که همهٔ ردیف‌ها را پیش از انتشار می‌گذراند این را هم بگیرد، یا پیام هنگامِ این دو تابع چاپ نشود.
+مانده برای همان نیمه، از قبل: کلیدِ «تازه» که قبلاً فیلدِ دیگری بوده، و سنجشِ همهٔ ردیف‌ها پیش از نسخهٔ اول.
+```
+
 ## 2026-12-31 · WHO, step 1, its last head (164f24427): yes; unlogged, its last head (c7539c40c): yes
 About: `8606a74fd..164f24427` on `claude/who-step1`; `62062b5bc..c7539c40c` on `claude/unlogged`; read, not run
 
