@@ -590,7 +590,12 @@ async fn serve(state: AppState, module: &str, at: &Declared, request: Request) -
             bytes,
         }) => {
             let sent_as = content::normalize_type(&content_type);
-            let mut res = inert(at, content::served_type(&sent_as), bytes);
+            // A table's export is read by its charset too.
+            let served = match sent_as.as_str() {
+                "text/csv" => "text/csv; charset=utf-8",
+                other => content::served_type(other),
+            };
+            let mut res = inert(at, served, bytes);
             let keep = content::content_disposition(false, &name);
             match HeaderValue::from_str(&keep) {
                 Ok(keep) => res.headers_mut().insert(header::CONTENT_DISPOSITION, keep),

@@ -1114,6 +1114,14 @@ async fn build_parts(
             ))
         };
     }
+    // Daftar reads the module list, which is built after the parts.
+    let daftar = karb_daftar::Host {
+        modules: Arc::default(),
+        pool: pool.clone(),
+        data_dir: config.data_dir.clone(),
+        clock: clock.clone(),
+        ids: ids.clone(),
+    };
     // The ones that are their commands alone, sorted by path.
     let built_in: Vec<Box<dyn Module>> = vec![
         Box::new(SiteModule),
@@ -1124,6 +1132,7 @@ async fn build_parts(
         Box::new(events),
         Box::new(karb_notices::Notices),
         Box::new(karb_views::Views),
+        Box::new(karb_daftar::Daftar::new(daftar.clone())),
         part!("colleagues", crate::colleagues::register),
         part!("hooks", crate::hooks::register),
         part!("pay", pay),
@@ -1152,6 +1161,7 @@ async fn build_parts(
         gate.clone(),
     )
     .await?;
+    let _ = daftar.modules.set(modules.clone());
     // A sale is judged by what the module says it lacks, so the refusal is
     // bound once the modules exist; nothing is sold before then.
     crate::readiness::refuse_unfillable(&gate, modules.readiness(), config.control_room.is_some());
