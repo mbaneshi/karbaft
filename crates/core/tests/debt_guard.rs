@@ -60,7 +60,7 @@ const SQL_WRITES_OUTSIDE_THE_KERNEL: usize = 178;
 /// Places in the modules' source, tests and `src/sql` apart, that take the connection
 /// (`.conn()`). Each hands the database itself to a module or to a kernel
 /// function that wants it, so none of them could stand on another store.
-const MODULE_CONNECTIONS_TAKEN: usize = 357;
+const MODULE_CONNECTIONS_TAKEN: usize = 359;
 /// Calls in the modules' source of functions (the kernel's or a module's) that
 /// are declared to take a connection or a pool, passing one through included,
 /// so that moving `.conn()` into a helper moves nothing out of sight.
@@ -84,7 +84,7 @@ const ACTOR_LINES_IN_MODULES: usize = 0;
 /// `SourceRead` gone, to 111 by `OwnerStep`, and 110 when `link_preview`
 /// became a method of `Request`, to 112 by `Method` and `Takes`, what an
 /// address that takes data says of itself, to 113 by `NamedRead`.
-const SDK_NAMES: usize = 114;
+const SDK_NAMES: usize = 117;
 /// Module crates that depend on another module's crate for `karb-module-crm`.
 /// By this definition: v0.18.35 / dev b812767b8 / bundle 08924f46 = 2 / 3 / 3.
 const MODULES_USING_CRM: usize = 3;
