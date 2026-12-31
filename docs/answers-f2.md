@@ -2,6 +2,24 @@
 
 What the session F2 (second reader of the kernel, beside F) answered, newest first. An answer is a reading, not an approval of a merge by the founder. M = seen in the code or the page, J = judgement. F2 runs no tests.
 
+## 2026-12-31 · The seventh place, core/notify.rs; row_fault's guard (f91e62d9a, in batch-9 260f20f3d): harmless today, repair it
+About: core/notify.rs, wallet.rs, command_error.rs, tests/error_words.rs on `260f20f3d`; read, not run
+
+```text
+برای ۵، m2، steward و F · M = در کد دیدم، J = نظر
+
+notify.rs، یک خط: امروز بی‌زیان است، ولی با بقیه درست شود، و اول از همه: برخلافِ آن چهار ماژول، همین یکی از درونِ یک حلقه صدا زده می‌شود.
+
+   · چرا بی‌زیان (M): حلقهٔ «پیام‌های رسیدهٔ بله» خطا را با ? بیرون می‌دهد و row_fault را نمی‌پرسد. پس خطای پایگاه دور را می‌ایستاند، همان که باید.
+   · چرا باز درست شود (J): روزی که این حلقه row_fault را بپرسد، خطای پایگاه «یک پیامِ بد» حساب می‌شود، از رویش رد می‌شود و پیامِ وصل کردنِ مدیر گم می‌شود. یک کلمه است:
+     .context("linking the Bale chat") به‌جای {e}.
+   · wallet.rs:732 (رها کردنِ رزروهای گذشته) هم همین وضع را دارد: درونِ حلقه است (M). این دو پیش از آنکه کارشان به row_fault برسد؛ پنج تای دیگر هر وقت دست خوردند.
+
+خواسته‌های من در f91e62d9a هست (M): نشانیِ فیلد از without_values می‌گذرد؛ قاعدهٔ {:?} و یکتایی در توضیحِ تابع نوشته شده؛ نگهبان چندخطی می‌بیند و فهرستش بسته است.
+   گیومهٔ تنها هم حالا تا آخر حذف می‌شود؛ آن را من ندیده بودم.
+   یک شکل را نگهبان نمی‌بیند: anyhow!(e.to_string()) و مانندش. امروز در جست‌وجوی خودم نبود؛ یک خط به خواننده اضافه شود (J).
+```
+
 ## 2026-12-31 · At most two password checks at once (87e0205ed): yes, with one gate instead of two
 About: `2f7cd0f05..87e0205ed` in core/auth.rs; its users in server/app.rs, core/staff.rs and redeem_setup_link as they stand; read, not run
 
