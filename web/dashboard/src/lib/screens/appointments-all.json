@@ -22,7 +22,7 @@
               "label": "text:APPT.title",
               "href": "/appointments",
               "icon": "calendar",
-              "look": "outline"
+              "look": "secondary"
             }
           }
         ]
