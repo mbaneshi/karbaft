@@ -66,7 +66,9 @@ closed: a piece that comes later moves its file to the next version's folder.
 ## The guard
 
 `scripts/check-release-note vX.Y.Z` exits non-zero when the note is missing or
-has nothing but its heading. `scripts/test-check-release-note` tests it.
+has nothing but its heading. `scripts/check-release-note closed` exits non-zero
+when the note of a tagged version is not as its tag has it (it needs the tags).
+`scripts/test-check-release-note` tests both.
 
 ## Wiring into ship-karb.sh
 

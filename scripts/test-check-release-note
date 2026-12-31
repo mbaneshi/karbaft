@@ -27,4 +27,20 @@ expect "a folder with one piece passes" 0 v2.0.0
 expect "one piece of two without a word fails" 1 v2.0.1
 expect "an empty folder fails" 1 v2.0.2
 expect "a file beside an empty folder passes" 0 v1.0.0
+# closed: a tagged version's note may not change; an open one and an old one may.
+g() { git -C "$tmp" -c user.name=t -c user.email=t@example.test "$@" >/dev/null 2>&1; }
+g init -q && g add -A && g commit -qm one
+expect "closed: no tag here is not a pass" 2 closed
+g tag v0.18.6; g tag v1.0.0; g tag v2.0.0
+expect "closed: nothing changed passes" 0 closed
+printf '# x\n\n- y\n' > "$tmp/docs/releases/v0.18.6.md"
+printf '## برای مدیر سرور\n\n- z\n' > "$tmp/docs/releases/v2.0.1/c.md"
+g add -A; g commit -qm two
+expect "closed: an old and an open version may change" 0 closed
+printf '## برای مدیر سرور\n\n- late\n' > "$tmp/docs/releases/v2.0.0/late.md"
+g add -A; g commit -qm three
+expect "closed: a late piece in a tagged folder fails" 1 closed
+g rm -q docs/releases/v2.0.0/late.md; printf -- '- more\n' >> "$tmp/docs/releases/v1.0.0.md"
+g add -A; g commit -qm four
+expect "closed: a changed file of a tagged version fails" 1 closed
 exit $fail

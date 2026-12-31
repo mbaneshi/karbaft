@@ -92,6 +92,28 @@ fn a_folder_of_pieces_reads_as_the_single_file() {
     assert_eq!(one_note(&[begun, later]), one);
 }
 
+/// Several files lose no line but their titles: every note that is there is
+/// read together with a piece, as if its version got a folder.
+#[test]
+fn a_note_and_a_piece_lose_no_line() {
+    let piece = format!("{SERVER}\n\n- قطعهٔ آزمایشی\n");
+    let mut before_a_heading = 0;
+    for release in releases() {
+        let one = one_note(&[release.body.clone(), piece.clone()]);
+        let lines: Vec<&str> = one.lines().collect();
+        for line in release.body.lines().chain(piece.lines()) {
+            let kept = line.trim().is_empty() || lines.contains(&line);
+            assert!(kept, "v{} loses: {line}", release.version);
+        }
+        let first = release.body.lines().find(|l| !l.trim().is_empty());
+        before_a_heading += usize::from(first.is_some_and(|l| !l.starts_with("## ")));
+    }
+    assert!(
+        before_a_heading > 0,
+        "no note begins with a sentence: the case is not tried"
+    );
+}
+
 /// Every single file that is there reads as it always did: all of it but its
 /// title, not a line moved.
 #[test]
