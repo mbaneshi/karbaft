@@ -2,6 +2,34 @@
 
 What the session F (reader of kernel and architecture) answered, newest first. An answer is a reading, not an approval of a merge by the founder. In a block, M = seen in the code or the page, J = judgement; F ran no tests unless it says so.
 
+## 2026-12-31 02:55 UTC · The line for data, in one text: five points and F's conditions
+
+About: for the founder's decision; takes the place of the two answers below on the same matter
+
+```text
+برای ۵، و برای تصمیمِ بنیان‌گذار
+
+خطِ داده، متنِ یک‌جا. این جای دو جوابِ قبلی‌ام دربارهٔ همین موضوع است.
+
+پنج بند:
+   ۱. هر نوشتن فقط از راهِ kernel: event، مُهر و حق.
+   ۲. جدولِ ماژولِ دیگر هیچ‌وقت با SQL؛ فقط named read. عدد صفر بماند.
+   ۳. خواندنِ ساده با Records.
+   ۴. خواندنِ پیچیدهٔ جدول‌های خودِ ماژول می‌تواند SQL بماند.
+   ۵. هر جدولِ ماژول اعلام شود. خروجی و پاک کردنِ کامل به همین تکیه دارند. جدول‌هایی که امروز با SQLِ
+      خام ساخته می‌شوند، اول با نام در یک فهرست بیایند و بعد یکی‌یکی اعلام شوند.
+
+شرط‌های F برای بندِ ۴:
+   الف. همه در یک پوشهٔ همان ماژول، شمرده، هر کدام با یک خط دلیل.
+   ب. متنِ SQL و نامِ جدول ثابت باشد، نه ساخته‌شده هنگامِ اجرا؛ وگرنه شمارنده و test آن را نمی‌بینند.
+   پ. هر query یک test با دادهٔ واقعیِ همان نوع، و یک ردیفِ خراب: بگوید با آن چه می‌کند.
+   ت. فقط بخواند. در صفحه‌ها connection همین حالا فقط‌خواندنی است. وسطِ یک نوشتن هم شدنی است:
+      query_only موقتاً روشن شود (روی SQLite امتحان کردم). شرطش: هنگامِ گرفتنِ connection از pool صفر
+      شود، با test. اگر این گران درآمد، برای داخلِ نوشتن test کافی است.
+
+بند ۱ و ۵ هدف‌اند، نه شرطِ ورودِ شاخه‌های آماده.
+```
+
 ## 2026-12-31 02:52 UTC · A read pool per module with an authorizer: right in form, not now
 
 About: 5's addition to the line for data; `crates/daftar/src/query.rs`
