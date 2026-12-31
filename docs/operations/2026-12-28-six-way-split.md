@@ -2,6 +2,18 @@
 
 > **This page is on the branch `claude/trusting-cray-sgnwz2`, not on `dev`:** `git fetch origin claude/trusting-cray-sgnwz2 && git show FETCH_HEAD:docs/operations/2026-12-28-six-way-split.md`
 >
+> ## train/redirects (#1542) is whole, green and checked again (00:14 UTC): ready for `1`
+>
+> Commit a496aad1c5610ee1892c799da047b25ffbee4ace, tree 5414c8b608f6f6d7fff37d33d87d82263b33b682: 22 of 22 parts, 11,376 tests, no red, every run ended, nothing to accept. The drawn share (tests-p-z, release, cad-module, fmt) agrees. From a checkout of `dev`:
+>
+> ```bash
+> scripts/ci-merge 1542 a496aad1c5610ee1892c799da047b25ffbee4ace
+> ```
+>
+> `--would` says `WOULD MERGE` onto e5219b721. **14 min 37 s for the 22 parts on six machines, the best so far;** the draw took 9 minutes more. Worker 3's comparison by use (6248195b0) finds nothing different, by its own word.
+>
+> **For `5`, from the founder tonight:** what is used in the next 90 hours counts half, so the line should never stand still. My proposal, yours to decide: (1) `claude/chance-reds` next, it repairs tests that turn red by chance, and three of tonight's four merges needed a second round, mostly for such tests; (2) `13` takes a maker's head unchanged where it can: with the same files the results are there already and only the draw is left; (3) two pieces without a common file in one train. Stored data, money and sign-in stay alone.
+>
 > ## The machines wake by themselves now (the founder's yes, 31 December, about 03:30 Tehran)
 >
 > Four scheduled tasks, every two hours, each starts **only the test queue** of its machine: worker 2 (:05, even hours UTC), CI throughput (:35, even), worker 3 (:05, odd), Mbaneshi karbaft (:35, odd). They end on Monday 4 January, 03:30 Tehran. **`shop` and `export` cannot be woken this way: `5`, please, or the founder.** `train/*` first, then `try/*`, day and night.
