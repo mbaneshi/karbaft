@@ -17,6 +17,7 @@ const ENTRIES = [
 	'bar-chart',
 	'button',
 	'checkbox',
+	'closing-form',
 	'combobox',
 	'command-bar',
 	'conversation',

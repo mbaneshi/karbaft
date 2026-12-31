@@ -1,4 +1,5 @@
 import { request } from '$lib/api/core';
+import type { Row } from '$lib/api/daftar';
 
 /** What a `view-action` says to run: a command, on the row it stands on. */
 export interface Press {
@@ -11,6 +12,8 @@ export interface PressWords {
 	name: () => string;
 	after: () => string;
 	yes: () => string;
+	/** What tells this row from the others, where its title alone does not; never cut short. */
+	about?: (cells: Row['cells']) => string;
 }
 
 /** The closed list: a command that is on no page's list has no button. */
