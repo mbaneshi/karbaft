@@ -9,7 +9,9 @@ use crate::messages::{Here, facts, here, queue_cancelled};
 use crate::own::{data_of, versioned};
 use crate::switches::Effective;
 use chrono::{DateTime, Duration, Utc};
-use karb_core::sdk::{Autonomy, Command, CommandError, Ctx, Db, Find, Records, Value, async_trait};
+use karb_core::sdk::{
+    Autonomy, Command, CommandError, Ctx, Db, Find, Read, Records, Value, async_trait,
+};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
@@ -124,6 +126,17 @@ async fn out(
     })
 }
 
+/// The booking a link names, shown and not touched.
+pub(crate) async fn look(
+    read: &mut Read,
+    token: &str,
+    now: DateTime<Utc>,
+) -> Result<CancelOut, CommandError> {
+    let (_, b, _) = find(&mut read.records(), token.trim()).await?;
+    let here = here(read.conn()).await;
+    out(&mut read.records(), &here, &b, now).await
+}
+
 #[async_trait]
 impl Command for CancelByLink {
     const NAME: &'static str = "appointment.cancel_by_link";
@@ -138,10 +151,7 @@ impl Command for CancelByLink {
         let now = ctx.clock.now();
         let token = input.token.trim();
         if !input.cancel {
-            let mut read = self.db.read().await?;
-            let (_, b, _) = find(&mut read.records(), token).await?;
-            let here = here(read.conn()).await;
-            return out(&mut read.records(), &here, &b, now).await;
+            return look(&mut self.db.read().await?, token, now).await;
         }
         let mut tx = self.db.write(Self::NAME).await?;
         let (id, mut b, version) = find(&mut tx.records(), token).await?;

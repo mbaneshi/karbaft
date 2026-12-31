@@ -34,14 +34,14 @@ use axum::{
     response::{Html, IntoResponse, Response},
     routing::{get, post},
 };
-use chrono::{DateTime, Datelike, Duration, NaiveDate, Utc};
+use chrono::{DateTime, Duration, NaiveDate, Utc};
 use karb_core::text::Lang;
 use karb_core::{
     auth::Actor,
     capability::CapabilityError,
     command::{CommandError, FieldErrors},
     ctx::Ctx,
-    jalali::{day_label, latin_digits, persian_digits},
+    jalali::{latin_digits, persian_digits},
     portuguese,
     site::{Block, Page},
     types::phone::local_mobile,
@@ -102,8 +102,6 @@ pub fn routes() -> Router<AppState> {
             post(confirm).layer(DefaultBodyLimit::max(BODY_LIMIT)),
         )
         .route("/b/{slug}/{block_id}/code/{booking}", get(code_page))
-        .route("/b/{slug}/{block_id}/done/{booking}", get(done_page))
-        .route("/b/{slug}/{block_id}/ticket/{booking}", get(ticket_page))
         .route_layer(middleware::from_fn(base_scope));
     // The same flow under `/{lang}` for a second language (ADR 0028, slice 4).
     let lang = Router::new()
@@ -116,11 +114,6 @@ pub fn routes() -> Router<AppState> {
             post(confirm).layer(DefaultBodyLimit::max(BODY_LIMIT)),
         )
         .route("/{lang}/b/{slug}/{block_id}/code/{booking}", get(code_page))
-        .route("/{lang}/b/{slug}/{block_id}/done/{booking}", get(done_page))
-        .route(
-            "/{lang}/b/{slug}/{block_id}/ticket/{booking}",
-            get(ticket_page),
-        )
         .route_layer(middleware::from_fn(lang_scope));
     base.merge(lang)
 }
@@ -1006,37 +999,13 @@ async fn names(state: &AppState, row: &serde_json::Value) -> Result<BookingNames
 }
 
 fn summary(state: &AppState, row: &serde_json::Value, names: &BookingNames) -> Summary {
-    let s = |k: &str| row[k].as_str().unwrap_or_default();
     let service = names.service.clone();
     let tz: chrono_tz::Tz = names
         .timezone
         .as_deref()
         .and_then(|t| t.parse().ok())
         .unwrap_or_else(|| state.config.tz());
-    let fa = cur() == Lang::Fa;
-    let pt = cur() == Lang::Pt;
-    let day = NaiveDate::parse_from_str(s("local_date"), "%Y-%m-%d")
-        .ok()
-        .map(|d| {
-            if fa {
-                day_label(d)
-            } else if pt {
-                format!("{} de {}", portuguese::weekday_day(d), d.year())
-            } else {
-                d.format("%Y-%m-%d").to_string()
-            }
-        });
-    let time = DateTime::parse_from_rfc3339(s("start_at")).ok().map(|t| {
-        let hm = t.with_timezone(&tz).format("%H:%M").to_string();
-        if fa {
-            persian_digits(&hm)
-        } else {
-            match dates::zone(tz.name()) {
-                Some(zone) if pt => format!("{}, {zone}", plain_time(hm)),
-                _ => plain_time(hm),
-            }
-        }
-    });
+    let (day, time) = crate::booking_facts::when(cur(), row, tz);
     Summary { service, day, time }
 }
 
@@ -1235,17 +1204,6 @@ pub async fn confirm(
     }
 }
 
-fn status_label(status: &str) -> &'static str {
-    match status {
-        "booked" => w("bk_st_booked"),
-        "confirmed" => w("bk_st_confirmed"),
-        "pending_approval" => w("bk_st_pending"),
-        "attended" => w("bk_st_attended"),
-        "cancelled" => w("bk_st_cancelled"),
-        _ => w("bk_st_gone"),
-    }
-}
-
 /// [`dates::zone`] of the place a service is given at; a failed read is an
 /// error.
 async fn service_zone(
@@ -1256,121 +1214,6 @@ async fn service_zone(
         crate::booking_facts::booking_names((&state.modules, &state.pool), service, None, "")
             .await?;
     Ok(names.timezone.as_deref().and_then(dates::zone))
-}
-
-/// The shareable result page: tracking code, status, service, day and time.
-/// Never the name or mobile.
-pub async fn done_page(
-    State(state): State<AppState>,
-    Path(p): Path<HashMap<String, String>>,
-) -> Response {
-    let (slug, block_id, booking) = (
-        p["slug"].clone(),
-        p["block_id"].clone(),
-        p["booking"].clone(),
-    );
-    if let Some(res) = lang_gate(&state).await {
-        return res;
-    }
-    match booking_block(&state, &slug, &block_id).await {
-        Ok(Some(_)) => {}
-        Ok(None) => return closed(&state).await,
-        Err(res) => return res,
-    }
-    let Some(row) = booking_row(&state, &booking).await else {
-        return not_found(&state).await;
-    };
-    let status = row["status"].as_str().unwrap_or_default();
-    if status == "held" {
-        return see_other(&state, code_url(&slug, &block_id, &booking));
-    }
-    let Some(tracking_code) = row["tracking_code"].as_str().filter(|c| !c.is_empty()) else {
-        return not_found(&state).await;
-    };
-    let names = match names(&state, &row).await {
-        Ok(n) => n,
-        Err(res) => return res,
-    };
-    let Summary { service, day, time } = summary(&state, &row, &names);
-    page_ctx(
-        &state,
-        StatusCode::OK,
-        "booking/done.html",
-        context! {
-            tracking_code,
-            status => status,
-            status_label => status_label(status),
-            service,
-            day,
-            time,
-            ticket => href(format!("/b/{slug}/{block_id}/ticket/{booking}")),
-            home => href(page_path(&slug)),
-        },
-    )
-    .await
-}
-
-/// The printable ticket: the clinic, the provider, the service, the Jalali
-/// day and time, the status and the tracking code, on one page. Like the done
-/// page it never shows the patient's name or mobile (K6); a ticket with the
-/// patient's name is the reception's printout from the dashboard.
-pub async fn ticket_page(
-    State(state): State<AppState>,
-    Path(p): Path<HashMap<String, String>>,
-) -> Response {
-    let (slug, block_id, booking) = (
-        p["slug"].clone(),
-        p["block_id"].clone(),
-        p["booking"].clone(),
-    );
-    if let Some(res) = lang_gate(&state).await {
-        return res;
-    }
-    match booking_block(&state, &slug, &block_id).await {
-        Ok(Some(_)) => {}
-        Ok(None) => return closed(&state).await,
-        Err(res) => return res,
-    }
-    let Some(row) = booking_row(&state, &booking).await else {
-        return not_found(&state).await;
-    };
-    let status = row["status"].as_str().unwrap_or_default();
-    if status == "held" {
-        return see_other(&state, code_url(&slug, &block_id, &booking));
-    }
-    let Some(tracking_code) = row["tracking_code"].as_str().filter(|c| !c.is_empty()) else {
-        return not_found(&state).await;
-    };
-    let names = match names(&state, &row).await {
-        Ok(n) => n,
-        Err(res) => return res,
-    };
-    let Summary { service, day, time } = summary(&state, &row, &names);
-    let BookingNames {
-        provider,
-        provider_title,
-        place,
-        address,
-        ..
-    } = names;
-    page_ctx(
-        &state,
-        StatusCode::OK,
-        "booking/ticket.html",
-        context! {
-            tracking_code,
-            status_label => status_label(status),
-            service,
-            day,
-            time,
-            provider,
-            provider_title,
-            place,
-            address,
-            done => href(format!("/b/{slug}/{block_id}/done/{booking}")),
-        },
-    )
-    .await
 }
 
 #[cfg(test)]

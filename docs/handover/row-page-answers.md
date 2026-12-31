@@ -52,3 +52,28 @@ For the join with MCP: `load` in `module_pages.rs` has to answer `Refuse::Said` 
 **Run at the end:** 52 test programs, all green: the server's unit tests, `addresses` 43, `booking_flow` 42, `booking_absent`, `booking_language`, `h0_safety`, `module_pages`, `shop_order_path`, `sample_gate`, `sample_site`, `portuguese`, `offer`, `visits_same_numbers`, `public_same_bytes`, `seo_head`, `entitlement`, `forms`, `role_reads`, `kernel_invariants` and more; all of `karb-module-appointments` and `karb-modules` (the system map); the kernel's `address`, `public_pages`, `module`; `boundary-check`, `boundary-rises`, clippy. **Not run:** the 22 parts, `join-current`.
 
 **Run after the join with train/4:** the server's unit tests, `addresses` 41, `booking_flow`, `forms`, `h0_safety`, `module_pages`, `shop_order_path`, `offer`, `offer_preview_golden`, `public_same_bytes`, `visits_same_numbers`, `seo_head`, `site_public_facts`, `page_snapshots`, `sample_site`, `entitlement`, `boundary_ratchet`, `brand_*`, `whats_new`, `portuguese`, `command_list`, `embed_no_times`, `docker_embeds`; the kernel's `address`, `named_read`, `public_pages`, `site_facts`; `boundary-check`, `boundary-rises`, clippy. The no-store test and the robots-tag test were seen red without their line. **Not run:** the 22 parts, `join-current`.
+
+## Done and ticket, and F's two repairs · `claude/row-booking-pages`
+
+On batch 8 (`claude/batch-8-w3` `e58b1210e`), over everything above. For F, F2, G and 13.
+
+**F's repairs** (`c97191182`), each seen red first, with a limit of two: a page whose own limit is full answers 429 with `Retry-After`, in the site's words; a refused send counts once, and `?again=` counts only when it is made up. The limit of the cancel link is 20 now, a commit of its own (`fix(booking): twenty looks…`), to be taken alone if that is wished. The page of a used link says that the appointment may be cancelled already.
+
+**Looking at a cancel link** reads with `req.read()`; `writes_on_get` is gone, the command only cancels. Its input keeps `cancel` for one version.
+
+**Moved:** `/b/{slug}/{block_id}/done/{booking}` and `…/ticket/{booking}` stand in the `appointments` module (`result_pages.rs`). Booking in `LEAVES.md`: 1,567 -> 1,420 lines.
+
+**Compared old and new, to the byte:** 66 answers: seven statuses, both pages, each in the base language and in a second one, on a Persian site and on an English one; a page without the block, a block that is not there, an unknown booking, one without a code.
+
+**For F to read:**
+1. `site.block`: a named read: does the published page `slug` hold the block `block` of type `type`, pieces opened. It gives the block's id and nothing else.
+2. `req.lang()` is `Option<Lang>`: the second language the page was asked for in; `None` is the site's own, `site().lang`.
+3. An address with `{booking}`, like one that runs a command, is a step of something begun: open while the module is off, not counted as a visit, not held back while the owner has not filled the module. As before.
+4. Where a form's command is off, its page is a 404: the cancel page says "booking is closed" for a good link too, as before.
+5. `portuguese::zone` moved from the words library into the kernel's `portuguese`, which the sdk gives already; the library passes it on.
+
+**Other differences:** both pages are `no-store`, `noindex` and send no referrer now. A site with its own copy of `booking/done.html` or `booking/ticket.html` shows ours.
+
+**What is left of Booking in the server:** the code page, confirm and hold, the block inside a page, and `booking_facts.rs`.
+
+**Run:** 51 test programs, all green: the server's unit tests, `addresses`, `booking_*`, `h0_safety`, `module_pages`, `shop_order_path`, `sample_*`, `portuguese`, `forms`, `offer`, `public_same_bytes`, `visits_same_numbers`, `seo_head`, `entitlement`, `role_reads`, `proactive`, `kernel_invariants` and more; all of `karb-module-appointments`, `karb-modules`, `karb-words`, `karb-public`; `boundary-check`, clippy. **Not run:** the 22 parts, `join-current`.

@@ -114,7 +114,7 @@ const SDK_NAMES: usize = 117;
 const MODULES_USING_CRM: usize = 3;
 /// Lines outside the kernel that name a language (`Lang::Fa` and so on).
 /// By this definition: v0.18.35 / dev b812767b8 / bundle 08924f46 = 72 / 78 / 78.
-const LANGUAGE_LINES_OUTSIDE_THE_KERNEL: usize = 64;
+const LANGUAGE_LINES_OUTSIDE_THE_KERNEL: usize = 63;
 /// Ways to register something in `ModuleBuilder` (`pub fn` of its `impl`).
 /// By this definition: v0.18.35 / dev b812767b8 / bundle 08924f46 = 16 / 16 / 16.
 const WAYS_TO_REGISTER: usize = 20;
@@ -1745,6 +1745,7 @@ fn types_on_the_old_creation_hook_may_only_fall() {
 /// new line is a decision of its owner: the field may be somebody's name or
 /// number, and every asker may show it to its own readers.
 const NAMED_READS: &str = "
+appointments asks site.block
 appointments.day bookings: id provider start_label end_label service service_id status name mobile tracking_code movable reminded reminder_stage reminder_why reminder_reason
 appointments.day day: date_label provider_label
 appointments.day moves: booking status

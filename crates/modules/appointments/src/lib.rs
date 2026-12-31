@@ -20,12 +20,14 @@ pub mod hold;
 pub mod hours;
 pub mod messages;
 pub mod model;
+mod notice;
 pub mod occupancy;
 mod own;
 mod owner;
 pub mod readiness;
 mod reads;
 mod release;
+mod result_pages;
 pub mod rows;
 mod schedule;
 mod sql;
@@ -43,6 +45,7 @@ pub use counts::{
 use karb_core::sdk::{JobDecl, Lane, Module, ModuleBuilder};
 use model::*;
 pub use readiness::first_missing_step;
+pub use result_pages::when;
 pub use rows::{BookingNames, booking_names};
 pub use sql::counts::{day_screen_bookings, unconfirmed_bookings};
 pub use sql::readiness::hours_as_seeded;
@@ -119,6 +122,14 @@ impl Module for Appointments {
         m.setup(schedule::SETUP);
         m.setup(schedule::jobs());
         block::register(m);
+        m.templates(&[
+            (notice::TEMPLATE, include_str!("../templates/notice.html")),
+            (
+                "appointments/sentence.html",
+                include_str!("../templates/sentence.html"),
+            ),
+        ]);
         cancel_page::register(m);
+        result_pages::register(m);
     }
 }

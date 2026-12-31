@@ -716,6 +716,21 @@ const REVIEWED_PUBLIC_PAGES: &[(&str, &str, Option<&str>, bool)] = &[
         None,
         cfg!(feature = "appointments"),
     ),
+    // What became of one booking and its printable ticket, by the booking's
+    // random id: tracking code, status, service, day, time, place and provider;
+    // no name, no mobile; noindex, not stored, no form.
+    (
+        "appointments",
+        "/b/{slug}/{block_id}/done/{booking}",
+        None,
+        cfg!(feature = "appointments"),
+    ),
+    (
+        "appointments",
+        "/b/{slug}/{block_id}/ticket/{booking}",
+        None,
+        cfg!(feature = "appointments"),
+    ),
     // The shop's catalogue: published categories and products only.
     ("shop", "/products", None, cfg!(feature = "shop")),
     // One published product; the request form runs `shop_request.intake`.

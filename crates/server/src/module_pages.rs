@@ -171,9 +171,9 @@ fn page_route(
                 }
             };
             // A step of a visitor's own business is no visit to a page.
-            match a.runs {
-                Some(_) => res,
-                None => counted(&state, &visit, res),
+            match begun(&a) {
+                true => res,
+                false => counted(&state, &visit, res),
             }
         },
     );
@@ -338,6 +338,9 @@ async fn load(
     // send is closed on its own path (`submit`).
     request.head = head;
     request.called_from(&client);
+    if let Lane::Lang(lang, _) = lane {
+        request.asked_in(*lang);
+    }
     if counted {
         request.counted_before();
     }
@@ -426,6 +429,13 @@ async fn view(
     }
 }
 
+/// Whether a page is a step of something its visitor has begun, a booking: its
+/// address opens it, or its form runs a command. It is no visit to a page of
+/// the site, and no way in that waits for the owner.
+fn begun(at: &Declared) -> bool {
+    at.runs.is_some() || at.path.contains("{booking}")
+}
+
 /// What the page has to draw and whether its module is off, or the answer
 /// where it draws nothing.
 async fn asked(
@@ -439,16 +449,19 @@ async fn asked(
     // only when its loader says so (`readable_while_off`): a buyer's open
     // order. Its forms stay refused (`submit`), so the template hides them.
     let off = !state.modules.shows(module);
-    if off && !at.path.contains("{token}") {
+    if off && !at.path.contains("{token}") && !begun(at) {
         return Err(not_found(state).await);
     }
-    // A page that runs a command is a step of something already begun.
-    if at.runs.is_none() && crate::readiness::waiting(state, module).await {
+    if !begun(at) && crate::readiness::waiting(state, module).await {
         let samples = crate::readiness::only_samples(state, module).await;
         return Err(not_open(state, lane, samples).await);
     }
     match load(state, at, input, lane).await {
-        Ok(Loaded::Draw(drawing)) => {
+        Ok(Loaded::Draw(mut drawing)) => {
+            // What its form does is closed: the page says so, and is not there.
+            if off && at.runs.is_some() {
+                drawing.status = StatusCode::NOT_FOUND;
+            }
             let readable = drawing
                 .data
                 .get_attr("readable_while_off")
@@ -458,7 +471,9 @@ async fn asked(
                 false => Ok((drawing, off)),
             }
         }
-        Ok(Loaded::SeeOther(_) | Loaded::Full(_)) if off => Err(not_found(state).await),
+        Ok(Loaded::SeeOther(_) | Loaded::Full(_)) if off && !begun(at) => {
+            Err(not_found(state).await)
+        }
         Ok(Loaded::Full(wait)) => {
             let secs = crate::addresses::whole_seconds(wait);
             Err(forms::too_many(state, secs).await)

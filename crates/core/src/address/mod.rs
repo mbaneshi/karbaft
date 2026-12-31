@@ -5,6 +5,7 @@ use crate::inbox_item::Waits;
 use crate::limits::{Limits, Refused, Used, opaque};
 use crate::module_db::{Db, Hand, Read, Tx};
 use crate::public_page::PublicPage;
+use crate::text::Lang;
 use anyhow::anyhow;
 use async_trait::async_trait;
 use chrono::{DateTime, Utc};
@@ -216,6 +217,7 @@ impl Declared {
             limits: self.limits.clone(),
             caller: String::new(),
             counted: false,
+            lang: None,
             inbox: None,
         }
     }
@@ -249,6 +251,7 @@ pub struct Request {
     own: Hand,
     limits: Arc<Limits>,
     caller: String,
+    lang: Option<Lang>,
     /// Its use of the limits is counted already.
     counted: bool,
     inbox: Option<Arc<dyn Waits>>,
@@ -328,6 +331,17 @@ impl Request {
     /// customer's session, never from what the caller sent.
     pub fn member(&self) -> Option<&str> {
         self.ctx.actor.customer()
+    }
+
+    /// The second language it was asked for in; `None` is the site's own, which
+    /// [`Site::lang`](crate::site_facts::Site) names.
+    pub fn lang(&self) -> Option<Lang> {
+        self.lang
+    }
+
+    /// The server says which.
+    pub fn asked_in(&mut self, lang: Lang) {
+        self.lang = Some(lang);
     }
 
     /// The time of the call.
