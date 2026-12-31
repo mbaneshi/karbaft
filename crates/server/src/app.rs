@@ -216,7 +216,16 @@ pub async fn build_app(config: Config) -> anyhow::Result<(Router, AppState)> {
 /// whatever its owner set.
 async fn fleet_only_on_control_room(state: &AppState) -> anyhow::Result<()> {
     let fleet = crate::pack::FLEET_MODULE;
-    if state.config.control_room.is_some() || !state.modules.is_enabled(fleet) {
+    if state.config.control_room.is_some() {
+        // Not switched on by itself: an owner's switch stays.
+        if !state.modules.is_enabled(fleet) {
+            tracing::error!(
+                "[control_room] is set and the {fleet} module is off: no host's report is kept"
+            );
+        }
+        return Ok(());
+    }
+    if !state.modules.is_enabled(fleet) {
         return Ok(());
     }
     let mut actor = Actor::job(&[]);
@@ -630,7 +639,7 @@ fn spawn_link_poller(
                 let polled = notify::poll_links(&settings, &caps, &ctx, &mut at).await;
                 offset.store(at, Ordering::SeqCst);
                 if let Err(e) = polled {
-                    tracing::warn!(error = %e, "bale link poll failed; will retry");
+                    tracing::warn!(error = %format_args!("{e:#}"), "bale link poll failed; will retry");
                 }
             }
         }
@@ -890,7 +899,10 @@ pub async fn build_app_with(
             &state,
             cr,
             transport,
-            Arc::new(karb_module_fleet::SqliteFleetStore::new(state.pool.clone())),
+            Arc::new(crate::fleet::ReportStore::new(
+                state.pool.clone(),
+                state.commands.clone(),
+            )),
             caps.sms(),
         );
         crate::fleet::spawn_demo_checker(&state, Arc::new(crate::fleet::HttpProbe::new()?));
@@ -1047,7 +1059,14 @@ async fn build_parts(
     // The page blocks every site has, before any page or module block is read.
     karb_modules::install_catalogue();
     let pool = db::open(&config.data_dir).await?;
-    let caps = caps.with_abroad(config.country != Country::Ir);
+    let files = Arc::new(crate::storage::build(&config, pool.clone())?);
+    let shelf = karb_files::SiteShelf {
+        storage: files.storage.clone(),
+        cap: config.storage.site_cap_bytes,
+    };
+    let caps = caps
+        .with_abroad(config.country != Country::Ir)
+        .with_files(Arc::new(shelf));
     karb_core::settings::store_country(&pool, config.country, caps.sms().configured()).await?;
     karb_core::settings::store_zone(&pool, config.tz()).await?;
     report_currency(karb_core::settings::store_currency(&pool, config.currency).await?);
@@ -1294,7 +1313,6 @@ async fn build_parts(
     #[cfg(feature = "mcp")]
     proposals.limit("api", karb_core::agent_door::MAX_PENDING);
     let assistant = crate::engine::assistant(&engine, &pool, &clock, &ids, &agent).await?;
-    let files = Arc::new(crate::storage::build(&config, pool.clone())?);
     let phone_codes = Arc::new(crate::phone_codes::PhoneCodes::new(
         caps.sms(),
         caps.messenger(),

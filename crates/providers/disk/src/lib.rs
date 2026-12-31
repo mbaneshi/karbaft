@@ -12,6 +12,10 @@
 //! built from a [`BlobKey`] or a checked upload id, so nothing a client sends
 //! can name a file outside the root.
 
+mod key;
+
+pub use key::signing_secret;
+
 use async_trait::async_trait;
 use chrono::{DateTime, Duration, TimeZone, Utc};
 use hmac::{Hmac, KeyInit, Mac};

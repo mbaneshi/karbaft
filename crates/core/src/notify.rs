@@ -13,6 +13,7 @@ use crate::settings::site::SiteSettings;
 use crate::settings::{SettingsGroup, SettingsStore};
 use crate::text::search_key;
 use crate::types::phone::{Country, local_mobile};
+use anyhow::Context as _;
 use async_trait::async_trait;
 use chrono::{DateTime, Duration, Utc};
 use rand::Rng;
@@ -245,7 +246,7 @@ async fn link(
             version,
         )
         .await
-        .map_err(|e| anyhow::anyhow!("linking the Bale chat: {e}"))?;
+        .context("linking the Bale chat")?;
 
     let site = read_group::<SiteSettings>(&mut tx)
         .await?

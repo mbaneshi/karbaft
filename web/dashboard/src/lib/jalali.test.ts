@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest';
-import { fromJalali, jalaliMonthLength, toJalali } from './jalali';
+import { describe, expect, it, vi } from 'vitest';
+import { fromJalali, jalaliMonth, jalaliMonthLength, toJalali } from './jalali';
 
 const PAIRS: [[number, number, number], [number, number, number]][] = [
 	[[2024, 3, 20], [1403, 1, 1]],
@@ -30,5 +30,18 @@ describe('Jalali arithmetic', () => {
 		expect(jalaliMonthLength(1405, 9)).toBe(30);
 		expect(jalaliMonthLength(1403, 12)).toBe(30);
 		expect(jalaliMonthLength(1404, 12)).toBe(29);
+	});
+
+	it('says a month in words, and anything else as it is', () => {
+		expect(jalaliMonth('1405-10')).toBe('دی ۱۴۰۵');
+		expect(jalaliMonth('1405-01')).toBe('فروردین ۱۴۰۵');
+		for (const other of ['1405-13', '1405-00', '1405-1', '1405', '1405-10-02', 'بعداً', '']) expect(jalaliMonth(other)).toBe(other);
+	});
+
+	it('names a month in Latin letters and digits on an English dashboard', async () => {
+		localStorage.setItem('karb.dashboard.lang', 'en');
+		vi.resetModules();
+		expect((await import('./jalali')).jalaliMonth('1405-10')).toBe('Dey 1405');
+		localStorage.removeItem('karb.dashboard.lang');
 	});
 });
