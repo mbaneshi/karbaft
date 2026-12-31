@@ -374,6 +374,17 @@ impl Tx {
         Ok(self.set_rows(t, &one, values).await? == 1)
     }
 
+    /// Lends the hook's handle on `type_`.
+    pub fn hook<'a>(
+        &'a mut self,
+        ctx: &'a Ctx,
+        type_: &str,
+    ) -> Result<crate::record_hook::RecordHook<'a>, CommandError> {
+        let def = self.db.inner.own.0.iter().find(|d| d.type_ == type_);
+        let def = def.ok_or_else(|| anyhow!("no type"))?;
+        Ok(def.hook(&mut self.tx, ctx))
+    }
+
     fn count(&mut self, t: &SideTable, rows: u64) {
         if t.quiet(&self.db.inner.own.1) {
             self.unlogged += i64::try_from(rows).unwrap_or_default();

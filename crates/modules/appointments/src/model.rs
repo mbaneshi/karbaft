@@ -4,7 +4,7 @@
 use crate::occupancy;
 use crate::switches::{BookingSettings, ProviderSwitches, ServiceSwitches};
 use chrono::NaiveDate;
-use karb_core::sdk::{Ctx, Entity, PublicRule, SqliteConnection, Value, anyhow};
+use karb_core::sdk::{Ctx, Entity, PublicRule, RecordHook, Value, anyhow};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
@@ -642,8 +642,8 @@ impl Entity for Booking {
 
     /// Claims the booking's cells (the overlap guarantee, `occupancy`) and
     /// schedules its hold and reminder jobs (`schedule`).
-    async fn on_created(
-        tx: &mut SqliteConnection,
+    async fn created(
+        tx: &mut RecordHook<'_>,
         ctx: &Ctx,
         id: &str,
         data: &Value,
@@ -655,8 +655,8 @@ impl Entity for Booking {
 
     /// Re-claims the cells from the new data (a move, a status change) and
     /// cancels, keeps or moves its jobs to match.
-    async fn on_updated(
-        tx: &mut SqliteConnection,
+    async fn updated(
+        tx: &mut RecordHook<'_>,
         ctx: &Ctx,
         id: &str,
         data: &Value,
@@ -668,7 +668,7 @@ impl Entity for Booking {
 
     /// Frees the cells and cancels its jobs; a pending hold code goes with the
     /// row (`hold::codes`).
-    async fn on_deleted(tx: &mut SqliteConnection, ctx: &Ctx, id: &str) -> anyhow::Result<()> {
+    async fn deleted(tx: &mut RecordHook<'_>, ctx: &Ctx, id: &str) -> anyhow::Result<()> {
         occupancy::release(tx, id).await?;
         crate::schedule::drop_all(tx, ctx, id).await
     }

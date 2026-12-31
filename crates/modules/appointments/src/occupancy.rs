@@ -7,7 +7,7 @@
 
 use chrono::{DateTime, Duration, DurationRound, Utc};
 use karb_core::sdk::to_db;
-use karb_core::sdk::{SqliteConnection, Value, anyhow, sqlx};
+use karb_core::sdk::{Column, Find, RecordHook, SideTable, SqliteConnection, Value, anyhow, sqlx};
 
 /// Idempotent DDL run at every boot (`ModuleBuilder::setup`).
 pub const SETUP: &str = "
@@ -152,30 +152,36 @@ fn str_field<'a>(data: &'a Value, key: &str) -> anyhow::Result<&'a str> {
         .ok_or_else(|| anyhow::anyhow!("booking without {key}"))
 }
 
-/// Rewrites a booking's cells from its data. An occupying booking first
-/// reclaims lapsed holds on its calendars; a cell another booking owns
-/// fails the write with exactly `slot.taken`.
+/// The grid, declared; the index on the booking stays in [`SETUP`].
+pub(crate) fn grid() -> SideTable {
+    SideTable::new("appointments_occupancy")
+        .key("calendar_id", Column::Id)
+        .key("cell_start", Column::Moment)
+        .required("booking_id", Column::Id)
+        .required("kind", Column::Word(&["work", "buffer"]))
+        .optional("expires_at", Column::Moment)
+        .kept_for_ever("prototype")
+}
+
 pub async fn sync(
-    conn: &mut SqliteConnection,
+    hook: &mut RecordHook<'_>,
     booking_id: &str,
     data: &Value,
     now: DateTime<Utc>,
 ) -> anyhow::Result<()> {
-    release(conn, booking_id).await?;
+    release(hook, booking_id).await?;
     let status = data.get("status").and_then(Value::as_str).unwrap_or("");
     if !OCCUPYING.contains(&status) {
         return Ok(());
     }
+    let table = grid();
     let targets = calendars(data);
-    let targets_json = serde_json_array(&targets);
-    sqlx::query(
-        "DELETE FROM appointments_occupancy
-         WHERE calendar_id IN (SELECT value FROM json_each(?1)) AND expires_at < ?2",
-    )
-    .bind(&targets_json)
-    .bind(db_time(now))
-    .execute(&mut *conn)
-    .await?;
+    for calendar in &targets {
+        let lapsed = Find::all()
+            .eq("calendar_id", calendar.as_str())
+            .lt("expires_at", db_time(now));
+        hook.drop_rows(&table, &lapsed).await?;
+    }
     let start = parse(str_field(data, "start_at")?)?;
     let end = parse(str_field(data, "end_at")?)?;
     if end <= start || end - start > Duration::minutes(MAX_SPAN_MIN) {
@@ -187,30 +193,18 @@ pub async fn sync(
         ("held", None) => anyhow::bail!("held booking without hold_expires_at"),
         _ => None,
     };
+    let expires_at = Value::from(expires_at);
     let grid = cells(start, end, before, after);
     for calendar in &targets {
         for (t, kind) in &grid {
-            let r = sqlx::query(
-                "INSERT INTO appointments_occupancy
-                 (calendar_id, cell_start, booking_id, kind, expires_at)
-                 VALUES (?, ?, ?, ?, ?)",
-            )
-            .bind(calendar)
-            .bind(db_time(*t))
-            .bind(booking_id)
-            .bind(*kind)
-            .bind(&expires_at)
-            .execute(&mut *conn)
-            .await;
-            match r {
-                Ok(_) => {}
-                Err(e)
-                    if e.as_database_error()
-                        .is_some_and(|d| d.is_unique_violation()) =>
-                {
-                    anyhow::bail!("slot.taken")
-                }
-                Err(e) => return Err(e.into()),
+            let cell = [
+                ("cell_start", Value::from(db_time(*t))),
+                ("booking_id", Value::from(booking_id)),
+                ("kind", Value::from(*kind)),
+                ("expires_at", expires_at.clone()),
+            ];
+            if !hook.add_row(&table, calendar, &cell).await? {
+                anyhow::bail!("slot.taken");
             }
         }
     }
@@ -218,10 +212,8 @@ pub async fn sync(
 }
 
 /// Drops every cell the booking owns.
-pub async fn release(conn: &mut SqliteConnection, booking_id: &str) -> anyhow::Result<()> {
-    sqlx::query("DELETE FROM appointments_occupancy WHERE booking_id = ?")
-        .bind(booking_id)
-        .execute(&mut *conn)
+pub async fn release(hook: &mut RecordHook<'_>, booking_id: &str) -> anyhow::Result<()> {
+    hook.drop_rows(&grid(), &Find::all().eq("booking_id", booking_id))
         .await?;
     Ok(())
 }

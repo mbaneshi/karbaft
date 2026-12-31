@@ -408,6 +408,15 @@ impl ModuleRegistry {
             for def in &builder.entities {
                 crate::definition::ensure_schema(&manifest.id, &def.type_, &def.schema)?;
             }
+            let kin: Vec<_> = builder
+                .entities
+                .iter()
+                .map(|d| (d.type_.clone(), d.table.clone(), d.schema.clone()))
+                .collect();
+            for def in &mut builder.entities {
+                def.others = kin.clone();
+                def.of_module = manifest.id.clone();
+            }
             for setup in crate::side_table::hand_out(&builder.setup, &mut builder.entities)? {
                 crate::reserved::check_module_ddl(&manifest.id, &setup.sql())
                     .map_err(|e| anyhow::anyhow!(e))?;

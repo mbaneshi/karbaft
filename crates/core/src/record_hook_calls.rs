@@ -69,7 +69,15 @@ impl crate::module::ModuleRegistry {
 impl crate::record_hook::RecordHook<'_> {
     /// The module's own records, as this write sees them.
     pub fn records(&mut self) -> crate::records::Records<'_> {
-        crate::records::Records::new(self.conn, [self.own])
+        {
+            let own = self.own;
+            let all = self.others.iter().map(|o| crate::record_type::RecordType {
+                name: &o.0,
+                table: &o.1,
+                schema: &o.2,
+            });
+            crate::records::Records::new(self.conn, all.chain([own]))
+        }
     }
 
     /// The row of one of the module's side tables under `key`.
@@ -116,6 +124,13 @@ impl crate::record_hook::RecordHook<'_> {
     /// Takes away every side row `find` names; how many.
     pub async fn drop_rows(&mut self, t: &SideTable, find: &Find) -> Result<u64, CommandError> {
         t.drop_rows(self.conn, self.tables, find).await
+    }
+
+    pub async fn at(&mut self, once: crate::jobs::Once<'_>) -> anyhow::Result<String> {
+        crate::jobs::at(self.conn, self.ctx, self.module, once).await
+    }
+    pub async fn cancel_key(&mut self, key: &str) -> anyhow::Result<bool> {
+        crate::jobs::cancel_key(self.conn, self.ctx, self.module, key).await
     }
 
     /// The site's facts, as this write sees them.
