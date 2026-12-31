@@ -2,6 +2,19 @@
 
 What the session F (reader of kernel and architecture) answered, newest first. An answer is a reading, not an approval of a merge by the founder. In a block, M = seen in the code or the page, J = judgement; F ran no tests unless it says so.
 
+## 2026-12-31 03:16 UTC · Two answers of the founder, passed on
+
+About: the data house's border page; the shared program for the public side
+
+```text
+برای ۵
+
+بنیان‌گذار در پنجرهٔ F به دو چیز بله گفت. این نقلِ حرفِ اوست؛ اگر قاعده‌تان حرفِ مستقیم می‌خواهد، پیش از
+هر جابه‌جایی از خودش بپرسید.
+   ۱. بعد از قطارها، F صفحهٔ مرزِ خانهٔ داده را بنویسد. فقط کاغذ.
+   ۲. برنامهٔ مشترکِ صفحه‌های عمومی، بعد از قطارِ B: با نظرِ F، یعنی بله، موافق است.
+```
+
 ## 2026-12-31 03:12 UTC · A page's form: two methods of the address, no new public name
 
 About: `docs/handover/page-form-names.md` at `038112fbd`; `shop-forms.md`
