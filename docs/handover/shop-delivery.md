@@ -1,4 +1,4 @@
-# `/shop/delivery` and `/shop/categories` from their documents, switched off
+# `/shop/delivery`, `/shop/categories`, `/shop/requests` from their documents, switched off
 
 Documents: `lib/screens/shop-delivery.json`, `shop-categories.json`. Both switches are off; the pages draw as before until `karb.screens.tree=1`.
 The 8 tests of `routes/shop/delivery/delivery.test.ts` run twice, on the page and on its document; `lib/view/columns.test.ts` covers the pieces with an invented type.
@@ -12,3 +12,4 @@ The 8 tests of `routes/shop/delivery/delivery.test.ts` run twice, on the page an
 - Headings are the schema's: delivery «نام»، «هزینه»، «ترتیب»، «فعال است»; categories «نام دسته»، «ویژگی‌ها»، «منتشر شود»، «آخرین تغییر». The page says «نام روش», «وضعیت».
 - `attributes` shows how many there are.
 - A yes/no with no words of its own stays «بله / خیر».
+- A long text (a `textarea` field) shows its start in a list, as the requests page does; its history keeps the whole.

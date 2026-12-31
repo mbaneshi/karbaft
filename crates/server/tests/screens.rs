@@ -201,6 +201,7 @@ fn every_screen_document_passes_check_view() {
             "operator-home",
             "shop-categories",
             "shop-delivery",
+            "shop-requests",
         ],
         "the screen documents under web/dashboard/src/lib/screens"
     );
@@ -385,6 +386,10 @@ fn the_columns_a_document_names_are_fields_of_its_record_type() {
             "shop_delivery_method",
             schemars::schema_for!(karb_module_shop::DeliveryMethod),
         ),
+        (
+            "shop_request",
+            schemars::schema_for!(karb_module_shop::Request),
+        ),
     ]
     .map(|(name, schema)| (name, serde_json::to_value(schema).unwrap()));
     let mut checked = 0;
@@ -419,5 +424,5 @@ fn the_columns_a_document_names_are_fields_of_its_record_type() {
             }
         }
     }
-    assert_eq!(checked, 8);
+    assert_eq!(checked, 13);
 }

@@ -120,4 +120,4 @@ The last three answer flat, each inner row with the id of the outer one:
 - **`appointments.slots`**: value `free` (the site's word for a provider, is "whoever is free" offered, nothing free) · rows `services`, `providers`, `slots`. Less than was proposed: the staff's dialog shows no questions and no cards of
   days, so the read gives none.
 
-**The lists, by cell-spec (31 December, branch `claude/screens-from-documents`):** drawn from a document, switched off: `/shop/categories`, `/shop/delivery`. Needs columns only and is next, mine: `/shop/requests`. `/shop` (cards, a filter by category and sold out) and `/shop/orders` (a filter by state) wait for a filter on a field. There is no brands page. The record pages (`/[id]`) are cell-design's.
+**The lists, by cell-spec (31 December, branch `claude/screens-from-documents`):** drawn from a document, switched off: `/shop/categories`, `/shop/delivery`, `/shop/requests`. `/shop` (cards, a filter by category and sold out) and `/shop/orders` (a filter by state) wait for a filter on a field. There is no brands page. The record pages (`/[id]`) are cell-design's.
