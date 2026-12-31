@@ -338,20 +338,6 @@ fn menu_pages(pages: Vec<(String, String)>) -> Vec<Value> {
         .collect()
 }
 
-/// Whether the privacy notice is published, so a link to it leads somewhere.
-pub(super) async fn privacy_published(state: &AppState) -> bool {
-    sqlx::query_scalar(
-        "SELECT EXISTS (SELECT 1 FROM site_page
-         WHERE CASE WHEN json_valid(data)
-                    THEN json_extract(data, '$.slug') = 'privacy'
-                         AND json_type(data, '$.published') = 'true'
-                    ELSE 0 END)",
-    )
-    .fetch_one(&state.pool)
-    .await
-    .unwrap_or(false)
-}
-
 /// The business's own way to be reached, from its published pages: the
 /// first phone in a contact block, else the contact page.
 pub(crate) async fn business_contact(state: &AppState) -> Option<String> {

@@ -41,7 +41,7 @@ The numbers below are the starting numbers, counted on `dev` `67052936f`: the fi
 | Search engines | the `seo` module | 0 | 0 | 0 |
 | Control room | the `fleet` module | 1,987 | 21 | 9 |
 | Agent and brief | a consumer of the kernel: the agent loop | 2,629 | 35 | 16 |
-| Page builder and look | a shared program | 5,674 | 65 | 102 |
+| Page builder and look | a shared program | 5,678 | 65 | 102 |
 | Visitor numbers | a shared program | 0 | 0 | 0 |
 | Members and plans | a shared program | 3,331 | 44 | 20 |
 | Sign-in and staff | a shared program | 2,427 | 38 | 44 |
@@ -98,6 +98,10 @@ the three in the kernel stay there by the founder's yes (31 December, as the coo
 versions are of everything, not of pages alone. The 1,464 lines of the
 change sets (`core/changeset.rs`, `core/changeset_op.rs`, `server/api/changesets.rs`) count to "Page builder and look", no longer
 to "Agent and brief".
+
+**No line of the row "Page builder and look" is the kernel's for good** (F, 31 December, 19:36): the host keeps only the
+rendering (`server/render.rs`, 62 lines) and the edge of the routes (about a hundred lines around `public.rs` and
+`public/blog.rs`, to be counted with piece 8).
 
 ## Order of the moves
 
