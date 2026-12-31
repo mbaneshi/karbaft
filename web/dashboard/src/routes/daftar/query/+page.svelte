@@ -1,15 +1,25 @@
 <script lang="ts">
-	import { draws, fill, SCREENS, useTree } from '$lib/screens';
-	import { apiReads } from '$lib/view/apiReads';
+	import { loadTree } from '$lib/screens/loadTree';
+	import { useTree } from '$lib/screens/switch';
 	import DaftarQuery from '$lib/view/DaftarQuery.svelte';
-	import ViewTree from '$lib/view/ViewTree.svelte';
 
-	const doc = SCREENS['daftar-query'];
-	const tree = useTree('daftar-query') && draws(doc);
+	const tree = useTree('daftar-query');
 </script>
 
-{#if tree}
-	<ViewTree root={fill(doc)} reads={apiReads()} />
-{:else}
+{#snippet hand()}
 	<DaftarQuery />
+{/snippet}
+
+{#if tree}
+	{#await loadTree() then { SCREENS, draws, fill, ViewTree, apiReads }}
+		{#if draws(SCREENS['daftar-query'])}
+			<ViewTree root={fill(SCREENS['daftar-query'])} reads={apiReads()} />
+		{:else}
+			{@render hand()}
+		{/if}
+	{:catch}
+		{@render hand()}
+	{/await}
+{:else}
+	{@render hand()}
 {/if}

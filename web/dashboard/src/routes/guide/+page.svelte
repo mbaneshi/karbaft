@@ -1,18 +1,28 @@
 <script lang="ts">
 	import { PageHeader } from '$lib/components';
 	import { GUIDE } from '$lib/messages/guide';
-	import { draws, fill, SCREENS, useTree } from '$lib/screens';
-	import { apiReads } from '$lib/view/apiReads';
+	import { loadTree } from '$lib/screens/loadTree';
+	import { useTree } from '$lib/screens/switch';
 	import GuideLessons from '$lib/view/GuideLessons.svelte';
-	import ViewTree from '$lib/view/ViewTree.svelte';
 
-	const doc = SCREENS['guide'];
-	const tree = useTree('guide') && draws(doc);
+	const tree = useTree('guide');
 </script>
 
-{#if tree}
-	<ViewTree root={fill(doc)} reads={apiReads()} />
-{:else}
+{#snippet hand()}
 	<PageHeader title={GUIDE.title} description={GUIDE.description} />
 	<GuideLessons />
+{/snippet}
+
+{#if tree}
+	{#await loadTree() then { SCREENS, draws, fill, ViewTree, apiReads }}
+		{#if draws(SCREENS['guide'])}
+			<ViewTree root={fill(SCREENS['guide'])} reads={apiReads()} />
+		{:else}
+			{@render hand()}
+		{/if}
+	{:catch}
+		{@render hand()}
+	{/await}
+{:else}
+	{@render hand()}
 {/if}

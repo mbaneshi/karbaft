@@ -1,18 +1,28 @@
 <script lang="ts">
 	import { PageHeader } from '$lib/components';
-	import { draws, fill, SCREENS, useTree } from '$lib/screens';
-	import { apiReads } from '$lib/view/apiReads';
+	import { loadTree } from '$lib/screens/loadTree';
+	import { useTree } from '$lib/screens/switch';
 	import CrmImport from '$lib/view/CrmImport.svelte';
-	import ViewTree from '$lib/view/ViewTree.svelte';
 	import { CRM } from '../messages';
 
-	const doc = SCREENS['crm-import'];
-	const tree = useTree('crm-import') && draws(doc);
+	const tree = useTree('crm-import');
 </script>
 
-{#if tree}
-	<ViewTree root={fill(doc)} reads={apiReads()} />
-{:else}
+{#snippet hand()}
 	<PageHeader title={CRM.importTitle} description={CRM.importIntro} />
 	<CrmImport />
+{/snippet}
+
+{#if tree}
+	{#await loadTree() then { SCREENS, draws, fill, ViewTree, apiReads }}
+		{#if draws(SCREENS['crm-import'])}
+			<ViewTree root={fill(SCREENS['crm-import'])} reads={apiReads()} />
+		{:else}
+			{@render hand()}
+		{/if}
+	{:catch}
+		{@render hand()}
+	{/await}
+{:else}
+	{@render hand()}
 {/if}
