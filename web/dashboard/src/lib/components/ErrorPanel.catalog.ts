@@ -16,7 +16,7 @@ export const entry: CatalogEntry = {
 	],
 	variants: ['plain', 'with retry'],
 	slots: [],
-	reads: ['--color-state-danger', '--color-surface-raised', '--radius-card'],
+	reads: ['--color-state-danger', '--color-border-strong', '--color-surface-raised', '--radius-card'],
 	phone: 'Text wraps; the retry button stays under the message.',
 	motion: { none: 'Static.', full: 'Spinner on the retry button while busy.' },
 	permissions: [],

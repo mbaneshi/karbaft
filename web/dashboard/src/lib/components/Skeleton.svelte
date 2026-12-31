@@ -1,5 +1,9 @@
 <script lang="ts">
-	/** Placeholder while content loads. Hidden from screen readers; the caller announces loading. */
+	/**
+	 * Placeholder while content loads: each line is cloth being woven. Nothing
+	 * shows for the first half second, so a short wait does not blink. Hidden
+	 * from screen readers; the caller announces loading.
+	 */
 	let { lines = 3, height = '1rem', width }: { lines?: number; height?: string; width?: string } = $props();
 </script>
 
@@ -14,30 +18,45 @@
 		display: flex;
 		flex-direction: column;
 		gap: 0.6rem;
+		opacity: 0;
+		animation: appear 0s 0.5s forwards;
 	}
+	@keyframes appear {
+		to {
+			opacity: 1;
+		}
+	}
+	/* the upright threads, and the weft drawn across them */
 	.bar {
 		display: block;
+		position: relative;
 		border-radius: var(--radius-control);
-		background: linear-gradient(
-			90deg,
-			var(--color-surface-sunken) 0%,
-			var(--color-surface-hover) 50%,
-			var(--color-surface-sunken) 100%
-		);
-		background-size: 200% 100%;
-		animation: shimmer 1.4s ease-in-out infinite;
+		background: repeating-linear-gradient(90deg, var(--color-border-strong) 0 1px, transparent 1px 0.6rem);
 	}
-	@keyframes shimmer {
+	.bar::after {
+		content: '';
+		position: absolute;
+		inset-block: 30%;
+		inset-inline-start: 0;
+		inline-size: 100%;
+		background: var(--color-surface-hover);
+		border-block: 1px solid var(--color-border-strong);
+		animation: weave 1.8s ease-in-out infinite;
+	}
+	@keyframes weave {
 		from {
-			background-position: 100% 0;
+			inline-size: 0;
 		}
+		80%,
 		to {
-			background-position: -100% 0;
+			inline-size: 100%;
 		}
 	}
+	/* a still picture: cloth half woven */
 	@media (prefers-reduced-motion: reduce) {
-		.bar {
+		.bar::after {
 			animation: none;
+			inline-size: 60%;
 		}
 	}
 </style>

@@ -1,6 +1,6 @@
 <script lang="ts">
 	import Button from './Button.svelte';
-	import Icon from './Icon.svelte';
+	import Threads from './Threads.svelte';
 	import { KIT } from '$lib/messages/kit';
 
 	/** A failure the person can act on: what happened, and a retry when one makes sense. */
@@ -22,7 +22,7 @@
 </script>
 
 <div class="error-panel" role="alert">
-	<span class="icon"><Icon name="alert" weight="fill" size={24} /></span>
+	<Threads state="torn" />
 	<div class="body">
 		<p class="title">{title}</p>
 		<p class="message">{message}</p>
@@ -40,9 +40,6 @@
 		border-radius: var(--radius-card);
 		background: color-mix(in srgb, var(--color-state-danger) 7%, var(--color-surface-raised));
 		color: var(--color-text-default);
-	}
-	.icon {
-		color: var(--color-state-danger);
 	}
 	.body {
 		display: flex;

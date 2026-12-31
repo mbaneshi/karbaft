@@ -3,6 +3,7 @@
 	import Icon from './Icon.svelte';
 	import { ICONS } from './icons';
 	import { KIT } from '$lib/messages/kit';
+	import Threads from './Threads.svelte';
 
 	let {
 		title = KIT.emptyTitle,
@@ -13,7 +14,11 @@
 </script>
 
 <div class="empty">
-	<span class="art"><Icon name={icon} size={40} weight={ICONS[icon]?.weights.includes('duotone') ? 'duotone' : 'regular'} /></span>
+	{#if icon === 'empty'}
+		<Threads state="warp" />
+	{:else}
+		<span class="art"><Icon name={icon} size={40} weight={ICONS[icon]?.weights.includes('duotone') ? 'duotone' : 'regular'} /></span>
+	{/if}
 	<p class="title">{title}</p>
 	{#if text}<p class="text">{text}</p>{/if}
 	{#if action}<div class="action">{@render action()}</div>{/if}

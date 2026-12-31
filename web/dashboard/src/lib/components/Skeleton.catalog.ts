@@ -16,9 +16,9 @@ export const entry: CatalogEntry = {
 	],
 	variants: ['lines'],
 	slots: [],
-	reads: ['--color-surface-sunken', '--color-surface-hover', '--radius-control'],
+	reads: ['--color-border-strong', '--color-surface-hover', '--radius-control'],
 	phone: 'Full width of its container.',
-	motion: { none: 'Static bars.', full: 'A slow shimmer.' },
+	motion: { none: 'A still, half-woven row.', full: 'The weft is drawn across the upright threads.' },
 	permissions: [],
 	fixtures: [{ id: 'three', label: 'سه خط', props: { lines: 3 } }]
 };
