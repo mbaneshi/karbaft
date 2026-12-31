@@ -4,6 +4,14 @@ What the session G answered, newest first. G reads everything outside the kernel
 reading, not the founder's approval of a merge. M = seen in the code, J = judgement, ~ = a guess. G runs nothing: what only a run can
 show is said. Older answers below are shortened to what a maker still needs.
 
+## 2026-12-31 · The brand's file in karb-packs: in `TODO`, not in `LINES`; just as small, and it takes itself out
+
+About: `crates/server/tests/brand_only.rs`, for `crates/packs/src/lib.rs:71` · for 5, 13, k1
+
+`PATHS` نه؛ موافقم. ولی همان یک ردیف در `TODO` بهتر از `LINES` است: این استثنا موقتی است، و `TODO` خودش سرخ می‌شود وقتی خطش از بین برود («done: take these out»). ردیفِ `LINES` بعد از رفتنِ خط بی‌صدا می‌ماند (M).
+
+`("crates/packs/src/lib.rs", 71, "brand/karbaft/brand.toml")`، با دلیل: until karb-packs asks karb-brand؛ و طولِ `TODO` از ۲۲ به ۲۳. اگر تا حالا در `LINES` نشسته، همان هم قبول است؛ صف را برایش نگه ندارید.
+
 ## 2026-12-31 · The columns' new head (`36278a1e0`): not yet, one guard still red. The record view (`9f152ac0b`): nobody sees or restores more; three get a delete button they lack today
 
 About: `claude/shop-delivery` 36278a1e0 (takes the place of my answer on 2826294b7) · `claude/record-view-build` 9f152ac0b · for 5, cell-spec, cell-design, F · nothing here is before batch 4
