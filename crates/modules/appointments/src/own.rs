@@ -21,6 +21,26 @@ pub(crate) fn parts(mut row: Value) -> Result<(String, Value), CommandError> {
     }
 }
 
+/// A found row's id, data and version, for a write that follows.
+pub(crate) fn versioned(row: Value) -> Result<(String, Value, i64), CommandError> {
+    let version = row["version"].as_i64().unwrap_or_default();
+    let (id, data) = parts(row)?;
+    Ok((id, data, version))
+}
+
+/// The booking `id`'s data and version, if it exists.
+pub(crate) async fn booking(
+    records: &mut Records<'_>,
+    id: &str,
+) -> Result<Option<(Value, i64)>, CommandError> {
+    let row = records
+        .get("booking", id)
+        .await?
+        .map(versioned)
+        .transpose()?;
+    Ok(row.map(|(_, data, version)| (data, version)))
+}
+
 /// The data of the record `id`, if it exists.
 pub(crate) async fn data_of(
     records: &mut Records<'_>,
@@ -91,15 +111,15 @@ pub(crate) async fn stored_settings(
     }
 }
 
-/// The booking's location timezone, else the site's; a place that cannot be
-/// read counts as one without a timezone.
+/// The zone a place names; `None` when it names none, is gone or can't be read.
+pub(crate) async fn place_zone(records: &mut Records<'_>, place: &str) -> Option<Tz> {
+    let place = data_of(records, "location", place).await.ok().flatten()?;
+    place["timezone"].as_str()?.parse().ok()
+}
+
+/// The booking's location timezone, else the site's.
 pub(crate) async fn zone_of_place(tx: &mut Tx, location: &str) -> Tz {
-    let place = data_of(&mut tx.records(), "location", location)
-        .await
-        .ok()
-        .flatten();
-    let own = place.and_then(|p| p["timezone"].as_str()?.parse::<Tz>().ok());
-    match own {
+    match place_zone(&mut tx.records(), location).await {
         Some(tz) => tz,
         None => zone_in(tx.conn()).await.unwrap_or(chrono_tz::Asia::Tehran),
     }

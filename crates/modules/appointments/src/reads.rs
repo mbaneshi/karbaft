@@ -14,10 +14,10 @@ pub(crate) fn register(m: &mut ModuleBuilder) {
 }
 
 /// How many bookings of `day` (a local date) wait for a confirmation.
-/// Not the brief's count of a day's bookings (`counts::day_screen_bookings`,
+/// Not the brief's count of a day's bookings (`sql::counts::day_screen_bookings`,
 /// other status list): do not join them.
 async fn unconfirmed(read: &mut Read, asked: Value) -> Result<Value, CommandError> {
     let day = asked["day"].as_str().unwrap_or_default();
-    let bookings = crate::counts::unconfirmed_bookings(&mut read.records(), day).await?;
+    let bookings = crate::sql::counts::unconfirmed_bookings(read, day).await?;
     Ok(json!({"day": {"bookings": bookings}}))
 }

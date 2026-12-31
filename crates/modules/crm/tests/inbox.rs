@@ -329,3 +329,32 @@ async fn each_call_is_offered_only_with_its_own_permission() {
     assert_eq!(calls(waiting_as(&s, approver, 100).await), (true, false));
     assert_eq!(calls(waiting(&s).await), (true, true));
 }
+
+#[tokio::test]
+async fn a_broken_draft_is_refused_and_where_one_got_in_the_inbox_is_an_error() {
+    let s = site().await;
+    let id = a_draft(&s).await;
+    let break_it = || {
+        sqlx::query("UPDATE crm_crm_outreach_draft SET data = '{broken' WHERE id = ?")
+            .bind(&id)
+            .execute(s.pool())
+    };
+    assert!(break_it().await.is_err(), "the indexes read into the row");
+    let indexes: Vec<String> = sqlx::query_scalar(
+        "SELECT name FROM sqlite_master WHERE type = 'index'
+         AND tbl_name = 'crm_crm_outreach_draft' AND sql LIKE '%json_extract%'",
+    )
+    .fetch_all(s.pool())
+    .await
+    .unwrap();
+    for name in indexes {
+        sqlx::query(sqlx::AssertSqlSafe(format!("DROP INDEX {name}")))
+            .execute(s.pool())
+            .await
+            .unwrap();
+    }
+    break_it().await.unwrap();
+    let reader = Ctx::system(person(&DECIDER));
+    assert!(source(&s).waiting(&reader, 100).await.is_err());
+    assert!(source(&s).count().await.is_err());
+}

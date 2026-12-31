@@ -512,7 +512,7 @@ async fn steps(state: &AppState, user: &karb_core::auth::User) -> Result<Vec<Ste
 /// those hours is still as a pack wrote it, and whether it has a provider.
 /// Only asked while booking is on.
 async fn booking_as_seeded(state: &AppState) -> anyhow::Result<(bool, bool, bool)> {
-    Ok(crate::booking_facts::hours_as_seeded(&state.pool).await?)
+    Ok(crate::booking_facts::hours_as_seeded((&state.modules, &state.pool)).await?)
 }
 
 /// The newest published post the system wrote: the sample to review.
