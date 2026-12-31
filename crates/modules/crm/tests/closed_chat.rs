@@ -100,6 +100,7 @@ async fn a_no_closes_the_chat_under_another_business_too() {
         // The sender reads a number, so these reach the same chat.
         json!("+700"),
         json!("0700"),
+        json!("700.0"),
     ] {
         let s = site().await;
         let said = client(&s, json!("09120000001"), json!("700")).await;

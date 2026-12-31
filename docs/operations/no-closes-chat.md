@@ -14,7 +14,7 @@ The founder's yes: 31 December 2026, 22:43, in session 5's window. How: F, `docs
 - **The way back:** a person takes the "no" off the contact and off its business, which keeps it; then the chat is open again everywhere.
 - **A contact who said "no" is deleted:** their chat opens as their number does, because no list of closed ones is kept beside the records (the founder, 31 December 2026, in F2's window: "let it open, like the number"). The "no" their business was given stays.
 - **The owner's own chat** for notices never closes: those messages don't ask here at all.
-- Compared by what is written: Persian and Arabic digits as Latin ones, spaces and signs nobody sees left out, and then as the number the sender reads: `+700` and `0700` are chat 700.
+- Compared by what is written: Persian and Arabic digits as Latin ones, spaces and signs nobody sees left out, and then as the number the sender reads: `+700`, `0700` and a stored `700.0` are chat 700.
 - A contact whose record says its chat twice can't be gone by, so it holds everybody, like the four others on [the page of the unreadable no](crm-unreadable-no.md). The two small indexes have a new name for it (`..._suspect_3`), the old ones are dropped at the start.
 
 **Who sends to a person on Bale: four, all through crm**; no sender outside crm writes to a customer's chat by itself. Looked for by every call of `outbox::enqueue` and every `"bale"` in the source. Each asks about the very chat the message goes to:
