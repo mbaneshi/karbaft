@@ -481,3 +481,15 @@ async fn an_account_used_since_the_pass_began_is_kept() {
     let swept = end_user::sweep(&s.pool, &defs, Utc::now()).await.unwrap();
     assert_eq!(swept.accounts, 1);
 }
+
+/// The name alone does not make a customer: the actor is a visitor too.
+#[test]
+fn only_a_visitor_is_a_customer() {
+    use karb_core::auth::ActorKind;
+    let mut actor = end_user::actor("one", Vec::new());
+    assert_eq!(actor.customer(), Some("one"));
+    for kind in [ActorKind::Human, ActorKind::System, ActorKind::Agent] {
+        actor.kind = kind;
+        assert_eq!(actor.customer(), None);
+    }
+}

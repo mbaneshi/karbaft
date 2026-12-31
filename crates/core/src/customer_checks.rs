@@ -49,11 +49,10 @@ fn check(def: &EntityDef) -> anyhow::Result<()> {
 }
 
 /// Whether the property can hold no words: a number, yes or no, one of a
-/// list, a reference or a date. Anything else counts as free text.
+/// list or a reference. Anything else counts as free text.
 fn fixed(schema: &Value, p: &Value) -> bool {
     let has = |k: &str| p.get(k).is_some();
-    let date = matches!(p["format"].as_str(), Some("date" | "date-time"));
-    if date || ["enum", "const", "x-ref"].into_iter().any(has) {
+    if ["enum", "const", "x-ref"].into_iter().any(has) {
         return true;
     }
     if let Some(name) = p["$ref"].as_str().and_then(|r| r.rsplit('/').next()) {
