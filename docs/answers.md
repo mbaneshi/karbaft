@@ -2,6 +2,33 @@
 
 What the session F (reader of kernel and architecture) answered, newest first. An answer is a reading, not an approval of a merge by the founder. In a block, M = seen in the code or the page, J = judgement; F ran no tests unless it says so.
 
+## 2026-12-31 19:58 UTC · The period's start: yes; the files' row without a new name
+
+About: claude/files-step-gate-time 5a76efb28, claude/files-step-row-plan e3960a86e
+
+```text
+برای ۵ و k1 · کد را خواندم، چیزی اجرا نکردم · M = در کد دیدم، J = نظر
+
+━━ ۱. claude/files-step-gate-time 5a76efb28: بله ━━
+   آنچه حالا برقرار است: شروعِ هر دوره زمانی است که سایت دیده، جز تمدیدی که از پایانِ دورهٔ پیش شروع می‌شود. خط درست کشیده شده: تنها همان
+   نوشتن می‌تواند شروعی در آینده داشته باشد (M). خوانندهٔ دیگری ندارد (M).
+
+━━ ۲. ردیفِ Files، e3960a86e ━━
+   قدمِ ۱، نقشه: بله، همین حالا.
+   هیچ‌یک از سه نامِ تازه لازم نیست:
+   · Answer::Lent: نه. Answer::Leave همین است (M)، از نشانی‌ای که leaves_site است. دو چیز کم دارد و هر دو در همان نام جا می‌گیرد:
+     no-referrer برای هر Leave، و Leave { to, keep }: /media پنج دقیقه نگه داشته شود مثلِ امروز، /s و preview هیچ.
+   · Who::Either: نه. دو نشانی: کارمند با Who::Person، مشتری با Who::Member زیرِ مسیری درونی. برنامه‌ها چیزی نمی‌بینند: میزبان، با همان
+     تصمیمِ امروز (X-Karb-As، یا نبودنِ نشستِ داشبورد)، درخواست را به نشانیِ مشتری می‌برد. پس مسیرِ عمومی و سرآیند می‌ماند و راهنمای
+     app-mounts درست می‌ماند. سودش: مرزِ «مشتری فقط چیزِ خودش» دو نشانیِ جداست، نه یک if.
+     ردهای امروزِ مشتری (media، چندتکه، اشتراک، تعیینِ سقف) همان کد و همان جواب بماند؛ testش پیش از بریدن.
+   · Takes::Upload: نه. POST /small نزدِ میزبان بماند، زیرِ «Stays: server» کنارِ /blob: سقفش از config است و قطع کردنِ بدنهٔ کُند کارِ
+     کسی است که گوش می‌دهد. قدمِ ۴ حذف می‌شود.
+   wallet: بله، استثنا با نام، تا روزِ پول. فقط همان hold، capture، release و prices؛ شمارِ صدا زدن‌ها فقط پایین بیاید.
+     یازده نامِ دیگر استثنا نیست: begin_write_in، eventlog و policy با db.write و event ِ خودِ Tx و حقِ نشانی جایگزین شوند، در همان
+     قدمی که karb-files برنامهٔ مشترک می‌شود. اگر یکی جایگزین نداشت، همان را بنویسید و بایستید.
+```
+
 ## 2026-12-31 19:55 UTC · Sign-in stays: no pure move, only the map
 
 About: server/api/auth.rs on dev f3c92dfe8
