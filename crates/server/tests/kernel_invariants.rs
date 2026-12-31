@@ -1034,6 +1034,14 @@ async fn ticket(w: &World, status: &str) {
     insert_row(w, "tickets_ticket", "k1-ticket", &data, at).await;
 }
 
+/// A signed-in customer's own ticket.
+async fn own_ticket(w: &World) {
+    let data = json!({"subject": "k1", "body": "متن", "status": "answered",
+        "subject_id": "k1-customer"});
+    let at = "2026-12-10T00:00:00Z";
+    insert_row(w, "tickets_ticket", "k1-own", &data.to_string(), at).await;
+}
+
 /// The outreach rows the S4 samples point at, on top of `crm_parents`: a
 /// contact with a Bale id and an approved message asset (setup only).
 async fn outreach_parents(w: &World) {
@@ -1113,12 +1121,20 @@ fn caller(w: &World, cmd: &str) -> Ctx {
     let job = match cmd {
         "payment.reconcile" => Some("payment:system"),
         "subscription.scan" => Some("subscription:system"),
+        "tickets.forget" => Some("tickets:system"),
         "wallet.hold.expire" | "wallet.hold.sweep" => Some("wallet:system"),
         _ => None,
     };
     if let Some(permission) = job {
         return Ctx {
             actor: Actor::job(&[permission]),
+            ..w.owner.clone()
+        };
+    }
+    // Only a visitor's request may run them: the address fills the customer.
+    if matches!(cmd, "tickets.write" | "tickets.reply") {
+        return Ctx {
+            actor: Actor::visitor(vec!["ticket:own".into()]),
             ..w.owner.clone()
         };
     }
@@ -2011,6 +2027,15 @@ async fn prepare(w: &World, name: &str) -> Value {
         "tickets.resolve" => {
             ticket(w, "open").await;
             json!({"id": "k1-ticket", "version": 1})
+        }
+        "tickets.write" => json!({"customer": "k1-customer", "subject": "k1", "body": "متن"}),
+        "tickets.reply" => {
+            own_ticket(w).await;
+            json!({"customer": "k1-customer", "id": "k1-own", "text": "ممنون"})
+        }
+        "tickets.forget" => {
+            own_ticket(w).await;
+            json!({"entity_type": "end_user", "entity_id": "k1-customer"})
         }
         "tickets.reopen" => {
             ticket(w, "resolved").await;

@@ -412,8 +412,11 @@ command ticket.erase ticket:erase never
 command ticket.update ticket:write ask
 command tickets.answer tickets:answer ask
 command tickets.ask tickets:answer ask
+command tickets.forget tickets:system never
 command tickets.reopen tickets:answer ask
+command tickets.reply ticket:own never
 command tickets.resolve tickets:answer ask
+command tickets.write ticket:own never
 command translation.delete translation:write ask
 command translation.set translation:write ask
 command users.add staff:manage never
