@@ -94,6 +94,8 @@ async fn compare() {
         let now = "2026-12-20T09:00:00Z";
         // Every deal before anything is written; then each text as it may stand.
         sqlx::query("UPDATE crm_crm_opportunity SET data = json_set(data,'$.next_step','follow_up')").execute(s.pool()).await.unwrap();
+        // What the program writes beside every chosen step.
+        sqlx::query("INSERT INTO crm_next_step (opportunity_id, business_id, step, reason) SELECT id, json_extract(data,'$.business'), 'follow_up', '' FROM crm_crm_opportunity").execute(s.pool()).await.unwrap();
         for set in ["data", "json_remove(data,'$.status')", "json_set(data,'$.status','approved','$.kind',CASE WHEN data LIKE '%sample-%' THEN 'landing' ELSE 'message' END,'$.body','متن {business}'||char(10)||'{sample}')", "json_set(data,'$.body',json('{\"a\":[1,2]}'))", "json_set(data,'$.body',json('true'))", "json_set(data,'$.body','  ')", "json_set(data,'$.body','x {sample}','$.status','retired')", "json_set(data,'$.status','draft')"] {
             sqlx::query(sqlx::AssertSqlSafe(format!("UPDATE crm_crm_growth_asset SET data = {set}"))).execute(s.pool()).await.unwrap();
             for i in 0..25 { run(&s, &mut o, "crm.first_contact.prepare", json!({"opportunity": format!("o{i:04}0")}), now).await; }
