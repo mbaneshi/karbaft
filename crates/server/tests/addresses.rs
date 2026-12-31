@@ -322,6 +322,23 @@ impl Address for Turns {
     }
 }
 
+/// A visitor's address that takes one use a minute of each caller.
+struct Once(&'static str);
+
+#[async_trait]
+impl Address for Once {
+    fn path(&self) -> &'static str {
+        self.0
+    }
+    fn who(&self) -> Who {
+        Who::Visitor("probe:see")
+    }
+    async fn answer(&self, req: karb_core::sdk::Request) -> Result<Answer, Refuse> {
+        let _counted = req.limit(&[("once", req.caller())])?;
+        Err(Refuse::NotFound)
+    }
+}
+
 struct Probes;
 
 impl Module for Probes {
@@ -331,6 +348,9 @@ impl Module for Probes {
     fn register(&self, m: &mut ModuleBuilder) {
         m.address(Probe);
         m.address(Turns(AtomicUsize::new(0)));
+        m.address(Once("/v1/once"));
+        m.address(Once("/once"));
+        m.limit("once", 1, std::time::Duration::from_secs(60));
     }
 }
 
@@ -722,6 +742,28 @@ async fn an_address_saying_what_is_not_built_stops_the_start() {
             refused.contains("not built yet"),
             "{method:?} {takes:?}: {refused}"
         );
+    }
+}
+
+#[tokio::test]
+async fn a_used_up_limit_is_a_429_with_the_wait() {
+    let t = probed().await;
+    let get = async |path: &str| call(&t, Method::GET, path, "").await;
+    assert_eq!(get("/v1/once").await.0, StatusCode::NOT_FOUND);
+    // The module's two addresses share the limit; a page and the API say so.
+    for (path, says) in [
+        ("/v1/once", "rate_limited"),
+        ("/once", "intake.rate_limited"),
+    ] {
+        let (status, headers, body) = get(path).await;
+        assert_eq!(status, StatusCode::TOO_MANY_REQUESTS, "{path}");
+        let wait: u64 = headers[header::RETRY_AFTER]
+            .to_str()
+            .unwrap()
+            .parse()
+            .unwrap();
+        assert!((1..=60).contains(&wait), "{wait}");
+        assert!(body.contains(says), "{body}");
     }
 }
 
