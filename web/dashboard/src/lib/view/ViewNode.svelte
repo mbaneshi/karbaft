@@ -18,6 +18,7 @@
 	import type { ReadAnswer } from './adapters';
 	import { type Item, type ReadProvider } from './reads';
 	import { VIEWS, type ViewRenderer } from './registry';
+	import LazyView from './LazyView.svelte';
 	import EmptyState from '$lib/components/EmptyState.svelte';
 	import ErrorPanel from '$lib/components/ErrorPanel.svelte';
 	import Skeleton from '$lib/components/Skeleton.svelte';
@@ -128,8 +129,11 @@
 		<Skeleton lines={3} />
 	</div>
 {:else if r && shown}
-	{@const C = shown.actions || shown.emptyTitle || shown.search || shown.filter ? (r.acting ?? r.component) : r.component}
-	{#if r.container}
+	{@const load = r.acting && (shown.actions || shown.emptyTitle || shown.search || shown.filter) ? r.acting : r.load}
+	{@const C = r.component}
+	{#if load}
+		<LazyView {load} props={shown} />
+	{:else if r.container && C}
 		<C {...shown}>
 			{#if answer.state === 'items'}
 				{#each answer.items as it, i (i)}
@@ -143,7 +147,7 @@
 				{/each}
 			{/if}
 		</C>
-	{:else}
+	{:else if C}
 		<C {...shown} />
 	{/if}
 {/if}

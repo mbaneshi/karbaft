@@ -6,6 +6,8 @@ use crate::command::CommandError;
 use crate::module::ModuleBuilder;
 use crate::module_db::Read;
 use crate::named_read::NamedRead;
+use crate::translation_text::{Translation, merge};
+use karb_tree::translatable::page_fields;
 use serde_json::{Value, json};
 use sqlx::sqlite::SqliteRow;
 use sqlx::{FromRow, SqliteConnection};
@@ -40,6 +42,18 @@ pub(super) fn register(m: &mut ModuleBuilder) {
             .gives(&["slug", "title", "published_at", "first_line"])
             .narrow_by(&["today", "tomorrow", "limit"])
             .load(|read, asked| Box::pin(posts(read, asked))),
+    );
+    // Temporary: it leaves with the pages, when they leave the kernel.
+    m.named_read(
+        NamedRead::new("site.menu")
+            .rows("pages")
+            .gives(&["slug", "title"])
+            .value("privacy")
+            .gives(&["published"])
+            .value("posts")
+            .gives(&["published"])
+            .narrow_by(&["lang"])
+            .load(|read, asked| Box::pin(menu(read, asked))),
     );
     m.named_read(
         NamedRead::new("site.post_dates")
@@ -77,6 +91,115 @@ const TRANSLATED_POSTS: &str =
             FROM record_language r JOIN site_post p ON p.id = r.target_id
             WHERE json_extract(p.data, '$.published') = 1)
          ORDER BY lang, updated_at DESC, slug";
+
+/// Every published page, `(id, slug, title)`, oldest first.
+///
+/// This runs for every public page, the 404 page included, so the database
+/// picks the slug, title and published flag out of each row. Loading the
+/// pages whole here made a site with long pages parse all of its content
+/// (tens of megabytes) for every visitor. The rules are those of
+/// `Page::lenient`: a slug that is text, a title that is text or else empty,
+/// published only when it is `true`; a row that is not JSON is skipped.
+const MENU: &str = "SELECT id, json_extract(data, '$.slug'),
+                CASE WHEN json_type(data, '$.title') = 'text'
+                     THEN json_extract(data, '$.title') ELSE '' END
+         FROM site_page
+         WHERE CASE WHEN json_valid(data)
+                    THEN json_type(data, '$.slug') = 'text'
+                         AND json_type(data, '$.published') = 'true'
+                    ELSE 0 END
+         ORDER BY created_at, id";
+/// Only the title of each translation: the rest is the whole text of the page,
+/// read on every visit otherwise. `NULL` marks a row that is not a JSON object;
+/// one without a title is `{}`, so its page keeps its own.
+const PAGE_WORDS: &str = "SELECT target_id,
+                CASE WHEN json_valid(data) THEN
+                     CASE WHEN json_type(data) != 'object' THEN NULL
+                          WHEN json_type(data, '$.title') IS NULL THEN '{}'
+                          ELSE json_object('title', json_extract(data, '$.title')) END
+                END
+         FROM translation
+         WHERE target_type = 'page' AND lang = ? AND published = 1";
+const HAS_POST: &str = "SELECT EXISTS(SELECT 1 FROM site_post p
+         WHERE json_extract(p.data, '$.published') = 1
+           AND NOT EXISTS (SELECT 1 FROM record_language r WHERE r.target_id = p.id))";
+/// Written in the language, or translated into it.
+const HAS_POST_IN: &str = "SELECT EXISTS(SELECT 1 FROM site_post p
+         WHERE json_extract(p.data, '$.published') = 1
+           AND (EXISTS (SELECT 1 FROM record_language r
+                        WHERE r.target_id = p.id AND r.lang = ?1)
+             OR (NOT EXISTS (SELECT 1 FROM record_language r WHERE r.target_id = p.id)
+                 AND EXISTS (SELECT 1 FROM translation t
+                             WHERE t.target_id = p.id AND t.target_type = 'post'
+                               AND t.lang = ?1 AND t.published = 1))))";
+
+/// What the automatic menu and the blog's link are made of. `pages` leaves out
+/// the home page and the privacy notice, which the footer links. In a second
+/// language: the pages with a published translation, under their translated
+/// titles. A part that cannot be read is left empty and said in the log.
+async fn menu(read: &mut Read, asked: Value) -> Result<Value, CommandError> {
+    let lang = asked["lang"].as_str();
+    let rows: Vec<(String, String, String)> = all(read.conn(), MENU).await.unwrap_or_else(|e| {
+        tracing::warn!(error = %e, "menu pages failed to load");
+        Vec::new()
+    });
+    let privacy = rows.iter().any(|(_, slug, _)| slug == "privacy");
+    let mut pages: Vec<(String, String, String)> = rows;
+    pages.retain(|(_, slug, _)| slug != "home" && slug != "privacy");
+    if let Some(lang) = lang {
+        let words: Vec<(String, Option<String>)> = sqlx::query_as(PAGE_WORDS)
+            .bind(lang)
+            .fetch_all(read.conn())
+            .await
+            .unwrap_or_else(|e| {
+                tracing::warn!(error = %e, "translated menu titles failed to load");
+                Vec::new()
+            });
+        let words: std::collections::BTreeMap<String, String> = words
+            .into_iter()
+            .filter_map(|(id, title)| {
+                if title.is_none() {
+                    tracing::warn!(page = %id, "a page translation cannot be read; left out of the menu");
+                }
+                Some((id, title?))
+            })
+            .collect();
+        pages = pages
+            .into_iter()
+            .filter_map(|(id, slug, title)| {
+                let fields = serde_json::from_str(words.get(&id)?).ok()?;
+                let tr = Translation {
+                    fields,
+                    published: true,
+                };
+                let base = page_fields(&json!({ "title": title }));
+                let title = merge(&base, &tr).values.remove("title");
+                Some((id, slug, title.unwrap_or_default()))
+            })
+            .collect();
+    }
+    let has_post: Result<bool, sqlx::Error> = match lang {
+        None => sqlx::query_scalar(HAS_POST).fetch_one(read.conn()).await,
+        Some(lang) => {
+            sqlx::query_scalar(HAS_POST_IN)
+                .bind(lang)
+                .fetch_one(read.conn())
+                .await
+        }
+    };
+    // In the base language the link stays when the lookup fails, as it always
+    // was.
+    let has_post = has_post.unwrap_or_else(|e| {
+        tracing::warn!(error = %e, "published-post lookup failed");
+        lang.is_none()
+    });
+    let row = |(_, slug, title)| json!({"slug": slug, "title": title});
+    Ok(json!({
+        "pages": pages.into_iter().map(row).collect::<Vec<Value>>(),
+        "privacy": { "published": privacy },
+        "posts": { "published": has_post },
+    }))
+}
 
 async fn all<T>(conn: &mut SqliteConnection, sql: &'static str) -> Result<Vec<T>, CommandError>
 where

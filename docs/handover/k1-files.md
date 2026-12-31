@@ -44,3 +44,29 @@ F2's two wishes are done: `sdk_boundary` refuses `karb_files` and `karb_packs` i
 **By FD-95** this row's move is free once a second session ran it and every answer is the same: `steward worker 2`, with `scripts/by-use`.
 
 **Still in this row:** `server/storage.rs` and `server/api/storage.rs`, the addresses. They wait for the doors: an answer that names a stored file, a limit from the config, the customer beside a person, a stalled body cut off.
+
+## The addresses' piece, step 1 (`claude/files-step-addresses`, on `9d6515b71`)
+
+The server's three reads of `storage_object` are functions of `karb-files`: `bytes_held`, `count_of`, `ids_of`. Same sentences, same pool. The guard's list of who else asks the four tables holds the kernel's question alone now. The row Files 1,886 -> 1,870 lines, Members and plans 3,297 -> 3,291. 120 tests passed, none failed (`karb-files`; server `storage_api`, `studio_api`, `chat_documents`, `end_users`, `agent_api`, `boundary_ratchet`); clippy on both, all source guards.
+
+**What stops the next step:** the addresses themselves (`server/storage.rs`, `server/api/storage.rs`, 1,298 lines) need doors the kernel does not have: an answer from a stored file, a size limit read from the config, a customer beside a person at one address, and a body that stalls being cut off. `F` has named the first for later. Not started.
+
+## The addresses' piece, step 2 (on batch 4, `claude/batch-4` `6d53c27a1`)
+
+What the addresses decide without the web stands in `karb-files` now. **The row Files 1,860 -> 1,636 lines, 13 -> 11 doors; Members and plans 3,367 -> 3,354.**
+
+| Now in | What |
+|---|---|
+| `karb-files`, `caller.rs` | who sees which file; the subject of a new one; a page of the list; a member's small file, with the number of files and an account erased meanwhile |
+| `karb-files`, `upload.rs` | the site's room, a member's one turn, reading a body that stalls or drags on |
+| `karb-provider-disk`, `key.rs` | the key that signs the disk's addresses |
+
+The server keeps the addresses, the rights, the words of a refusal and the headers. No answer, status or order of the checks is meant to change; no test was changed.
+
+**Checked** (debug): `karb-files`, `disk`, `s3`; server `storage_api`, `studio_api`, `chat_documents`, `end_users`, `agent_api`, `restore_proof`: all passed; clippy on the workspace; the source guards. Not run: the 22 parts, and two programs side by side.
+
+**Now on batch 5:** `claude/files-step-door-c`, not `claude/files-step-addresses-b`; why: `k1-files-door.md`. The red of `boundary_ratchet` L4 in batch 4's `6d53c27a1` is gone there.
+
+**Next:** the rest needs doors: an answer from a stored file, `db.files()`, a customer beside a person at one address, and the upload's own limits.
+
+**`F2`'s wish on this step (`3bb521ea2`, part C):** what a dashboard user sees is a struct with two named fields now, `Sees { site_only, every_chat }`, so that a swap can't compile unseen. `storage_api`, `end_users`, `chat_documents` again: 70 passed.

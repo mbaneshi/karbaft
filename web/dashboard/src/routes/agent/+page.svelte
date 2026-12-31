@@ -12,7 +12,7 @@
 	import { NETWORK_ERROR, Problem } from '$lib/api';
 	import ChangesetCard from '$lib/ChangesetCard.svelte';
 	import { Button, ErrorPanel, Link, PageHeader, Sheet, Skeleton } from '$lib/components';
-	import { Conversation } from '$lib/components/patterns';
+	import Conversation from '$lib/components/patterns/Conversation.svelte';
 	import { AGENT, assistantOff } from '$lib/messages/agent';
 	import { PAGE_CONVERSATION } from '$lib/messages/pageConversation';
 	import { problemMessage } from '$lib/messages';

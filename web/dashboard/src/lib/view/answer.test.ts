@@ -1,6 +1,6 @@
 import { fireEvent, render, screen, within } from '@testing-library/svelte';
 import type { Component } from 'svelte';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('$lib/api/core', async (orig) => ({ ...(await orig<typeof import('$lib/api/core')>()), request: vi.fn() }));
 
@@ -20,6 +20,10 @@ import AnswerView from './AnswerView.svelte';
 import { OVERVIEW } from './galleryReads';
 import { bazdidItem, type Item, type ReadProvider, type RecordsSource } from './reads';
 import { VIEWS } from './registry';
+import { warmViews } from './registry';
+
+// The views are asked for by address; here they are all in hand before anything is looked at.
+beforeAll(async () => void (await warmViews()));
 
 // jsdom has no ResizeObserver (Svelte's bind:clientWidth uses it); charts fall back to 640 px.
 globalThis.ResizeObserver ??= class {

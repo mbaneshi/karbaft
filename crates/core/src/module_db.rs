@@ -16,7 +16,7 @@
 
 use crate::asked::Asked;
 use crate::auth::ActorKind;
-use crate::capability::Capabilities;
+use crate::capability::{Capabilities, files::Files};
 use crate::clock::{Clock, is_db_time, to_db};
 use crate::command::{CommandError, ErasedCommand};
 use crate::ctx::Ctx;
@@ -108,6 +108,13 @@ impl Db {
     /// Whether the site has `name`, in the words of a manifest's `requires`.
     pub fn has(&self, name: &str) -> bool {
         self.inner.caps.has(name)
+    }
+
+    /// The site's files, to keep one or read a public picture. Not for an
+    /// address for a key: its handle notes only what needs no event.
+    pub fn files(&self) -> Result<Files, CommandError> {
+        let files = self.inner.caps.files().filter(|_| !self.quiet);
+        files.ok_or_else(|| CommandError::CapabilityMissing("files".into()))
     }
 
     /// The agent's door, for a command that must know what it would offer.
@@ -261,12 +268,24 @@ pub(crate) fn commanded(own: &Own, clock: &Arc<dyn Clock>, built: &[Box<dyn Eras
     own.2.get_or_init(|| (clock.clone(), names));
 }
 
+/// Who a read of one's own is for: from their session, never from what was
+/// sent.
+#[derive(Clone)]
+pub struct Me {
+    /// The person's id.
+    pub id: String,
+    pub now: chrono::DateTime<chrono::Utc>,
+}
+
 /// A read snapshot (see [`Db::read`]).
 pub struct Read {
     tx: Transaction<'static, Sqlite>,
     pub(crate) sees: Sees,
     pub(crate) hand: Hand,
     pub(crate) inbox: Option<Arc<dyn Waits>>,
+    /// Set for a read of one's own, and whether its load asked for it.
+    pub(crate) me: Option<Me>,
+    pub(crate) asked_me: bool,
 }
 
 impl Read {
@@ -279,7 +298,20 @@ impl Read {
             sees: Sees::default(),
             hand: Hand::default(),
             inbox: None,
+            me: None,
+            asked_me: false,
         })
+    }
+
+    /// Who reads their own, in the load of a `NamedRead::mine`: an error
+    /// anywhere else.
+    pub fn me(&mut self) -> Result<Me, CommandError> {
+        let Some(me) = self.me.clone() else {
+            let reason = "read.me() is for a read of one's own".to_owned();
+            return Err(CommandError::Forbidden { reason });
+        };
+        self.asked_me = true;
+        Ok(me)
     }
 
     /// Everything that waits for who asks (`Inbox::waiting`); only a read an

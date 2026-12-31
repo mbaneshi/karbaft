@@ -36,12 +36,13 @@ use karb_core::{
     payment::Payments,
     policy::{Policy, RolePolicy},
     proposal::Proposals,
-    settings::{Registry, SettingsStore, site::SiteSettings},
-    site::{ChromeSettings, SiteModule},
+    settings::{Registry, SettingsStore},
+    site::SiteModule,
     wallet,
 };
 use karb_engine::agent::{AgentDeps, Brain};
 use karb_engine::register_engine_commands;
+use karb_pages::settings::{chrome::ChromeSettings, phone::PhoneSettings, site::SiteSettings};
 use karb_provider_bale::Bale;
 use karb_provider_ifthenpay::Ifthenpay;
 use karb_provider_kavenegar::Kavenegar;
@@ -121,8 +122,6 @@ pub struct AppState {
     pub bazdid: Arc<karb_visits::bazdid::Bazdid>,
     /// Payments through the gateway: wallet top-up (C4), plan purchases (#92).
     pub payments: Payments,
-    /// Plans on the public site: who the end user is, checkout limits (#92).
-    pub plans: Arc<crate::plans::PlansState>,
     /// The background write probe's last success, for `/readyz` (#58).
     pub readiness: Arc<crate::health::Readiness>,
     /// Recent panics of supervised tasks, for `/readyz` (#58).
@@ -176,7 +175,7 @@ impl karb_packs::Host for AppState {
         }
         match group {
             "brain" => of::<karb_engine::agent::Brain>(value),
-            "phone" => of::<crate::phone_ui::PhoneSettings>(value),
+            "phone" => of::<PhoneSettings>(value),
             _ => anyhow::bail!("no settings group {group} for a pack"),
         }
     }
@@ -676,7 +675,7 @@ fn spawn_link_poller(
                 let polled = notify::poll_links(&settings, &caps, &ctx, &mut at).await;
                 offset.store(at, Ordering::SeqCst);
                 if let Err(e) = polled {
-                    tracing::warn!(error = %e, "bale link poll failed; will retry");
+                    tracing::warn!(error = %format_args!("{e:#}"), "bale link poll failed; will retry");
                 }
             }
         }
@@ -985,7 +984,6 @@ pub async fn build_app_with(
         .merge(crate::hooks::routes())
         .merge(api::visits::public_routes())
         .merge(crate::storage::public_routes())
-        .merge(crate::plans::public_routes())
         .merge(crate::end_users::routes())
         .merge(crate::app_mounts::routes(&state))
         .merge(public::public_router());
@@ -1096,17 +1094,24 @@ async fn build_parts(
     // The page blocks every site has, before any page or module block is read.
     karb_modules::install_catalogue();
     let pool = db::open(&config.data_dir).await?;
-    let caps = caps.with_abroad(config.country != Country::Ir);
+    let files = Arc::new(crate::storage::build(&config, pool.clone())?);
+    let shelf = karb_files::SiteShelf {
+        storage: files.storage.clone(),
+        cap: config.storage.site_cap_bytes,
+    };
+    let caps = caps
+        .with_abroad(config.country != Country::Ir)
+        .with_files(Arc::new(shelf));
     karb_core::settings::store_country(&pool, config.country, caps.sms().configured()).await?;
     karb_core::settings::store_zone(&pool, config.tz()).await?;
     report_currency(karb_core::settings::store_currency(&pool, config.currency).await?);
     let mut registry = Registry::new();
     registry.country = config.country;
-    registry.register::<SiteSettings>();
+    registry.keep_place::<SiteSettings>();
     registry.keep_place::<karb_pages::settings::theme::ThemeGroup>();
     registry.register::<karb_core::settings::languages::Languages>();
-    registry.register::<ChromeSettings>();
-    registry.register::<crate::phone_ui::PhoneSettings>();
+    registry.keep_place::<ChromeSettings>();
+    registry.keep_place::<PhoneSettings>();
     registry.keep_place::<crate::header_ui::HeaderSettings>();
     registry.register::<karb_pages::settings::layout::LayoutSettings>();
     registry.register::<Brain>();
@@ -1133,6 +1138,18 @@ async fn build_parts(
     let payments = crate::pay::payments(&config, &pool, &caps)?;
     let paid = payments.clone();
     let pay = move |m: &mut ModuleBuilder, db: &SqlitePool| crate::pay::register(m, db, &paid);
+    // The languages are read once the settings stand, further down.
+    let plans_live = Arc::new(std::sync::OnceLock::new());
+    let host = crate::plans::Host {
+        pool: pool.clone(),
+        payments: payments.clone(),
+        live: plans_live.clone(),
+        sign_in: config.end_users.is_some(),
+        tz: config.tz(),
+        clock: clock.clone(),
+        ids: ids.clone(),
+    };
+    let plan_part = move |m: &mut ModuleBuilder, _: &SqlitePool| crate::plans::register(m, &host);
     macro_rules! part {
         ($id:literal, $register:expr) => {
             Box::new(Part(
@@ -1148,6 +1165,13 @@ async fn build_parts(
             ))
         };
     }
+    // A translation of a settings group is checked against the store, which
+    // is built once every group is registered.
+    let words = karb_core::translation::Store::default();
+    let handed = words.clone();
+    let translations = move |m: &mut ModuleBuilder, db: &SqlitePool| {
+        crate::translations_view::register(m, db, &handed)
+    };
     // The ones that are their commands alone, sorted by path.
     let built_in: Vec<Box<dyn Module>> = vec![
         Box::new(SiteModule),
@@ -1160,9 +1184,9 @@ async fn build_parts(
         part!("colleagues", crate::colleagues::register),
         part!("hooks", crate::hooks::register),
         part!("pay", pay),
-        part!("plans", crate::plans::register),
+        part!("plans", plan_part),
         part!("jobs", crate::supervise::register),
-        part!("translations", crate::translations_view::register),
+        part!("translations", translations),
     ];
     let part = |m: &str| built_in.iter().any(|b| b.manifest() == m);
     let mut modules = modules;
@@ -1198,6 +1222,8 @@ async fn build_parts(
         registry.clone(),
         bus.clone(),
     ));
+    // Set once: nothing else holds the cell.
+    let _ = words.set((*settings).clone());
     // The intake starts in the Iranian lane; the site's own configuration says which it is.
     inbound.set_lane(config.lane.into());
     inbound.set_sink(Arc::new(crate::inbound_work::JobSink::new(
@@ -1293,6 +1319,7 @@ async fn build_parts(
     proposals.bind(&commands);
     let _ = scan_commands.set(Arc::downgrade(&commands));
     let live = Live::load(&settings).await?;
+    let _ = plans_live.set(live.clone());
     let mut renderer = Renderer::with_modules(
         Some(config.data_dir.join("themes/active")),
         &modules.templates(),
@@ -1327,7 +1354,6 @@ async fn build_parts(
     #[cfg(feature = "mcp")]
     proposals.limit("api", karb_core::agent_door::MAX_PENDING);
     let assistant = crate::engine::assistant(&engine, &pool, &clock, &ids, &agent).await?;
-    let files = Arc::new(crate::storage::build(&config, pool.clone())?);
     let phone_codes = Arc::new(crate::phone_codes::PhoneCodes::new(
         caps.sms(),
         caps.messenger(),
@@ -1338,14 +1364,6 @@ async fn build_parts(
         config.end_users.clone(),
         caps.sms(),
     ));
-    // Plans know the buyer through end-user sign-in when it is configured.
-    let plans = Arc::new(crate::plans::PlansState::default());
-    if end_users.enabled() {
-        plans.set_subjects(Arc::new(crate::end_users::MemberSubjects {
-            pool: pool.clone(),
-            clock: clock.clone(),
-        }));
-    }
     // Members keep files only where there is an app for them to do it from
     // (and, per request, while it may be served: `member_storage_open`).
     let mounts = modules.app_mounts();
@@ -1404,7 +1422,6 @@ async fn build_parts(
             crate::api::visits::begins,
         )),
         payments,
-        plans,
         readiness: Arc::default(),
         tasks: Arc::default(),
         end_users,

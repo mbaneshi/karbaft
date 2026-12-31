@@ -75,6 +75,7 @@ pub const VOCABULARY: &[Keyword] = keywords![
     "x-fact", Field, Bool, "a value shown as a fact: a path into a read, never a literal the assistant wrote";
     "x-agent", Field, Bool, "a field an agent may read through the record's generated reads";
     "x-money", Field, Bool, "a whole number in minor units; its currency is the record's own `currency` field if it has one, else the site's";
+    "x-month", Field, Bool, "a Jalali month, YYYY-MM";
 ];
 
 /// The values `x-widget` may name: the dashboard's `WIDGETS`
@@ -93,8 +94,9 @@ pub struct KeywordError {
     /// JSON pointer of the schema node that carries the keyword.
     pub at: String,
     pub keyword: String,
-    /// "keyword.unknown", "keyword.value", "widget.unknown", "type.unknown" or
-    /// "money.type" (`x-money` on a field that is not an integer).
+    /// "keyword.unknown", "keyword.value", "widget.unknown", "type.unknown",
+    /// "money.type" (`x-money` on a field that is not an integer) or
+    /// "month.type" (`x-month` on a field that is not text).
     pub code: &'static str,
 }
 
@@ -147,21 +149,41 @@ fn integer_typed(node: &serde_json::Map<String, Value>) -> bool {
     }
 }
 
+/// A schema node typed `string`, alone or next to `null`.
+fn text_typed(node: &serde_json::Map<String, Value>) -> bool {
+    match node.get("type") {
+        Some(Value::String(t)) => t == "string",
+        Some(Value::Array(types)) => {
+            types.iter().any(|t| t == "string")
+                && types.iter().all(|t| t == "string" || t == "null")
+        }
+        _ => false,
+    }
+}
+
+/// A keyword that is well formed but stands on a field of another type.
+fn type_error(
+    name: &str,
+    v: &Value,
+    node: &serde_json::Map<String, Value>,
+) -> Option<&'static str> {
+    match name {
+        _ if *v != Value::Bool(true) => None,
+        "x-money" if !integer_typed(node) => Some("money.type"),
+        "x-month" if !text_typed(node) => Some("month.type"),
+        _ => None,
+    }
+}
+
 fn walk(node: &Value, at: &str, out: &mut Vec<KeywordError>) {
     let Some(o) = node.as_object() else { return };
     for (key, v) in o {
         if key.starts_with("x-") {
-            if let Some(code) = keyword_error(key, v) {
+            if let Some(code) = keyword_error(key, v).or_else(|| type_error(key, v, o)) {
                 out.push(KeywordError {
                     at: at.to_owned(),
                     keyword: key.clone(),
                     code,
-                });
-            } else if key == "x-money" && *v == Value::Bool(true) && !integer_typed(o) {
-                out.push(KeywordError {
-                    at: at.to_owned(),
-                    keyword: key.clone(),
-                    code: "money.type",
                 });
             }
             continue;

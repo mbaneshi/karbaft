@@ -30,7 +30,7 @@ use std::path::{Path, PathBuf};
 const PAGE: &str = "docs/architecture/LEAVES.md";
 /// The crates whose every file has a row: the server, the kernel, and every
 /// crate that took lines from either since the count began.
-const CRATES: [&str; 20] = [
+const CRATES: [&str; 22] = [
     "server",
     "core",
     "base",
@@ -44,6 +44,8 @@ const CRATES: [&str; 20] = [
     "files",
     "packs",
     "pages",
+    "brand",
+    "sheet",
     "public",
     "visits",
     "notices",
@@ -56,29 +58,41 @@ const CRATES: [&str; 20] = [
 /// A crate older than the count, of which only what came from the server or the
 /// kernel is counted: its own code never stood in a row. Every other crate in
 /// `CRATES` is counted whole.
-const PARTS: [(&str, &[&str]); 1] = [("engine", &["agent/", "owner_alerts.rs", "store/alerts.rs"])];
+const PARTS: [(&str, &[&str]); 1] = [(
+    "engine",
+    &[
+        "agent/",
+        "owner_alerts.rs",
+        "store/alerts.rs",
+        "chat.rs",
+        "brief.rs",
+        "store/brief.rs",
+    ],
+)];
 
 /// The crates that took no line from the server or the kernel since the count
 /// began. A crate that does moves up into `CRATES` and gets a row. The modules
 /// (`crates/modules/`) are not listed: a module is where a row goes.
+/// By their paths: the bare name of one is a folder that no code may read
+/// (`scripts/test-ci-legs.sh`).
 const NO_ROW: [&str; 17] = [
-    "agent",
-    "contract",
-    "countries",
-    "daftar",
-    "docs",
-    "fleet-proto",
-    "hub",
-    "providers/bale",
-    "providers/ifthenpay",
-    "providers/kavenegar",
-    "providers/mellipayamak",
-    "providers/openai_compat",
-    "providers/s3",
-    "providers/smsgate",
-    "providers/stripe",
-    "providers/zarinpal",
-    "providers/zibal",
+    "crates/agent",
+    "crates/contract",
+    "crates/countries",
+    "crates/daftar",
+    "crates/docs",
+    "crates/fleet-proto",
+    "crates/hub",
+    "crates/providers/bale",
+    "crates/providers/ifthenpay",
+    "crates/providers/kavenegar",
+    "crates/providers/mellipayamak",
+    "crates/providers/openai_compat",
+    "crates/providers/s3",
+    "crates/providers/smsgate",
+    "crates/providers/stripe",
+    "crates/providers/zarinpal",
+    "crates/providers/zibal",
 ];
 
 fn root() -> PathBuf {
@@ -594,9 +608,10 @@ fn crates_of_ours() -> BTreeSet<String> {
 /// Lines that move into a crate the count does not know drop out of it.
 #[test]
 fn every_crate_is_counted_or_named_as_outside() {
+    let outside = NO_ROW.map(|k| k.strip_prefix("crates/").expect("a path under crates/"));
     let known: BTreeSet<String> = CRATES
         .iter()
-        .chain(&NO_ROW)
+        .chain(&outside)
         .map(|k| (*k).to_owned())
         .collect();
     assert_eq!(
