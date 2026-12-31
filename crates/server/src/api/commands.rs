@@ -34,11 +34,5 @@ async fn run(
         ids: state.ids.clone(),
         cause: None,
     };
-    // The one door a person makes a key through. The module cannot see which
-    // record types have a public rule; the server can.
-    #[cfg(feature = "mcp")]
-    if name == "mcp.key.create" {
-        crate::api::keyed::check_new_key(&state, &input)?;
-    }
     Ok(Json(state.commands.run(&ctx, &name, input).await?))
 }

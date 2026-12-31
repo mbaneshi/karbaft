@@ -141,6 +141,19 @@ pub struct AppState {
     pub phone_codes: Arc<crate::phone_codes::PhoneCodes>,
 }
 
+impl AppState {
+    /// The kernel's door for an agent that acts for a person.
+    pub fn agent_door(&self) -> karb_core::agent_door::AgentDoor<'_> {
+        karb_core::agent_door::AgentDoor {
+            commands: &self.commands,
+            modules: &self.modules,
+            entities: &self.entities,
+            proposals: &self.proposals,
+            pool: &self.pool,
+        }
+    }
+}
+
 pub async fn build_app(config: Config) -> anyhow::Result<(Router, AppState)> {
     let (caps, gates) = capabilities_and_gates(&config)?;
     let (app, state) = build_app_with(config, karb_modules::all(), caps).await?;
@@ -1181,9 +1194,12 @@ async fn build_parts(
     proposals.limit_each(karb_core::agent::ASSISTANT_ORIGIN, 20);
     proposals.limit(karb_core::agent::ASSISTANT_ORIGIN, 60);
     #[cfg(feature = "mcp")]
-    proposals.limit(crate::api::mcp::ORIGIN, crate::api::mcp::MAX_PENDING);
+    proposals.limit(crate::api::mcp::ORIGIN, karb_core::agent_door::MAX_PENDING);
     #[cfg(feature = "mcp")]
-    proposals.limit(crate::api::keyed::ORIGIN, crate::api::mcp::MAX_PENDING);
+    proposals.limit(
+        crate::api::keyed::ORIGIN,
+        karb_core::agent_door::MAX_PENDING,
+    );
     let assistant = crate::engine::assistant(&engine, &pool, &clock, &ids, &agent).await?;
     let files = Arc::new(crate::storage::build(&config, pool.clone())?);
     let phone_codes = Arc::new(crate::phone_codes::PhoneCodes::new(

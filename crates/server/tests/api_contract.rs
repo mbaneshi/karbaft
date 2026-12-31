@@ -39,12 +39,11 @@ async fn a_changed_input_moves_the_version() {
         kind: ActorKind::Agent,
     };
     let commands: Map<String, Value> = surface(&state, &agent, true)
-        .keys()
-        .map(|name| {
-            // As a door offers it.
-            let schema = state.commands.input_schema(name).unwrap();
-            let schema = karb_server::api::partial::door_schema(&state, name, schema);
-            (name.clone(), content_hash(name, &schema).into())
+        .into_iter()
+        // As a door offers it.
+        .map(|(name, g)| {
+            let hash = content_hash(&name, &g.takes).into();
+            (name, hash)
         })
         .collect();
     let now = json!({"version": API_VERSION, "commands": commands});

@@ -1,6 +1,7 @@
 mod actor;
 pub mod address;
 pub mod agent;
+pub mod agent_door;
 pub(crate) mod ai_usage;
 pub mod auth;
 pub mod backup;

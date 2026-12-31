@@ -188,6 +188,11 @@ fn plain(v: &Value) -> bool {
 
 #[async_trait::async_trait]
 impl Answers for Reads {
+    fn public(&self, type_: &str) -> Option<bool> {
+        let mut defs = self.own.values().flat_map(|own| &own.0);
+        defs.find(|d| d.type_ == type_).map(|d| d.public.is_some())
+    }
+
     async fn answer(
         &self,
         read: &mut Read,
