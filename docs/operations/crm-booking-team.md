@@ -71,6 +71,13 @@ By reading, on train/b2 `d9f7a3ec9`. **No query of crm or booking names another 
 
 ## Report
 
+**31 December, 08:14 UTC.**
+
+- **`add_rows` (F: yes, 07:57 UTC, on `RecordHook` only): m2 makes it**, on top of `claude/hook-side` 8fc68a3b0, on `claude/hook-add-rows`, with F's four conditions, for accounts and F2 to read. `deleted` stays with accounts. Nobody makes either twice.
+- **`claude/crm-reads-3` a1a7cd7ab (m1) waits:** what refuses a message is judged from its facts without a database, the order and words as before; it also puts first contact's old order back (the 375 lines of batch 3's comparison). By use 0 of 92,633 lines differ in three scenarios. But check, approve and first contact are 2 to 4 in 100 slower (82-84 -> 86-87 ms); m1 looks which read it is and puts that one back. It opens the fifth piece.
+- **Batch 4 (`claude/batch-4` 1d3ea841d)** still lacks `claude/crm-booking-7` 8fa3e9fe6; worker 1 knows.
+- **Batch 3 (#1572) is not in dev yet;** 5d26c9c44 is covered by use.
+
 **31 December, 07:53 UTC. Booking's hook: it will make a booking faster, not slower.** m2 has tried one statement for all cells of a booking (`claude/appt-hook-try` 9fc6a6279, not for joining; page `claude/appt-hook-1` 319d89ef0). Medians in ms:
 
 | | Today | A call for each cell | One statement |
