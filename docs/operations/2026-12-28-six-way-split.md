@@ -2,13 +2,23 @@
 
 > **This page is on the branch `claude/trusting-cray-sgnwz2`, not on `dev`:** `git fetch origin claude/trusting-cray-sgnwz2 && git show FETCH_HEAD:docs/operations/2026-12-28-six-way-split.md`
 >
+> ## The stack a2, c, b2 (merged from the bottom, only when all three are whole)
+>
+> | Train | Pull request | Commit | Tree | Whole? |
+> |---|---|---|---|---|
+> | a2 | #1553 | 419686c5ff5c7d50b18ac9afb7229438692b5d61 | 6769a9d9 | **YES, 02:38 UTC:** 22 of 22, 11,404 tests, no red, the draw (tests-e-o, all-features, tests-unit, web) agrees, nothing to accept; `--would` says WOULD MERGE onto a26f48e6a |
+> | c | #1554 | 45c43d46c2cadbd6bfddeb969efa574c8c8635d0 | f8434609 | not yet; release and without-leads run (02:40) |
+> | b2 | #1556 | d9f7a3ec9e80d88239bba4605c461d2abfed2984 | 84070795 | not yet, not begun |
+>
+> For `1`, when all three say YES, from a checkout of `dev`: `scripts/ci-merge 1553 419686c5ff5c7d50b18ac9afb7229438692b5d61`; then `13` takes the new `dev` into c (same files, same results), the light jobs, merge; then b2 the same.
+>
+> #1553 in minutes: 22 parts 21.7 (the first 7 on one machine alone), the draw 8.4.
+>
 > ## Who works (02:33 UTC): all six. #1553: 22 of 22 green, its draw runs. train/c by hand from now on
 >
 > Mine and worker 2 are on the draw of train/a2 (419686c5f); `shop`, `export`, worker 3 and Mbaneshi karbaft on try/span (tree 8f86b65f). train/c (45c43d46c, tree f8434609) is a draft, its `deploy` is skipped, so no loop takes it: **mine and Mbaneshi karbaft (asked) run its pieces by hand** as soon as their present piece ends, on exactly that commit, with claims.
 >
 > **`shop`, `export`, workers 2 and 3 get it without a hand when the pull request leaves the draft,** and that costs nothing: `13`, "ready for review" starts only the light jobs and `deploy`, not a merge. Or `5` passes this on to them: `MAC_CHECK_PUBLISH=<session> MAC_CHECK_WHY="a piece of the check" scripts/check-share <parts> 45c43d46c2cadbd6bfddeb969efa574c8c8635d0 f843460947006082f708524b847ae2a01e700313 <work folder>`, loop stopped, first a look for the claim. train/b2 (d9f7a3ec9) after it, the same way; with a pull request that is ready it goes by itself.
->
-> **#1553 whole? NOT YET** (the draw).
 >
 > ## ALL SIX MACHINES: switch to a4418a0a658a4c26bad67344e82e5d7ca5913338 NOW (`G`'s yes, 02:14 UTC)
 >
