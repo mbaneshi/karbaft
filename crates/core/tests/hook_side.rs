@@ -60,6 +60,25 @@ impl Entity for Note {
     const LABEL: &'static str = "یادداشت";
     const LABEL_PLURAL: &'static str = "یادداشت‌ها";
     const TITLE_FIELD: &'static str = "text";
+    const RETENTION_DAYS: Option<u32> = Some(30);
+
+    async fn deleted(hook: &mut RecordHook<'_>, _: &Ctx, id: &str) -> anyhow::Result<()> {
+        let row = hook
+            .records()
+            .find("note", &Find::all().eq("id", id))
+            .await?;
+        assert!(row.is_empty(), "the record is gone by now");
+        if hook
+            .row(&marks(), id)
+            .await?
+            .is_some_and(|r| r["step"] == 7)
+        {
+            anyhow::bail!("kept");
+        }
+        assert!(hook.cancel_key(&format!("note:{id}")).await?);
+        hook.drop_rows(&marks(), &Find::all().eq("id", id)).await?;
+        Ok(())
+    }
 
     async fn created(
         hook: &mut RecordHook<'_>,
@@ -139,7 +158,14 @@ impl Module for Rec {
     }
 }
 
-async fn site() -> (tempfile::TempDir, Db, Ctx, SqlitePool) {
+async fn site() -> (
+    tempfile::TempDir,
+    Db,
+    Ctx,
+    SqlitePool,
+    Commands,
+    ModuleRegistry,
+) {
     let dir = tempfile::tempdir().unwrap();
     let pool = db::open(dir.path()).await.unwrap();
     let password = format!("pw-{:016x}", rand::random::<u64>());
@@ -147,12 +173,13 @@ async fn site() -> (tempfile::TempDir, Db, Ctx, SqlitePool) {
         .await
         .unwrap();
     let out = Arc::new(Mutex::new(None));
-    ModuleRegistry::build(
+    let mut commands = Commands::new(Arc::new(RolePolicy));
+    let registry = ModuleRegistry::build(
         vec![],
         vec![Box::new(Rec(out.clone()))],
         pool.clone(),
         &mut Registry::new(),
-        &mut Commands::new(Arc::new(RolePolicy)),
+        &mut commands,
         &Capabilities::default(),
         Arc::new(karb_core::clock::SystemClock),
         Arc::new(karb_core::ids::UuidV7),
@@ -161,7 +188,7 @@ async fn site() -> (tempfile::TempDir, Db, Ctx, SqlitePool) {
     .await
     .unwrap();
     let db = out.lock().unwrap().take().unwrap();
-    (dir, db, Ctx::system(owner), pool)
+    (dir, db, Ctx::system(owner), pool, commands, registry)
 }
 
 async fn create(db: &Db, ctx: &Ctx, text: &str) -> Result<String, CommandError> {
@@ -179,7 +206,7 @@ async fn step(db: &Db, id: &str) -> Option<Value> {
 
 #[tokio::test]
 async fn a_hook_writes_its_modules_side_rows_and_jobs() {
-    let (_dir, db, ctx, pool) = site().await;
+    let (_dir, db, ctx, pool, ..) = site().await;
     let id = create(&db, &ctx, "a").await.unwrap();
     assert_eq!(step(&db, &id).await, Some(json!(1)));
     for (version, text, then) in [(1, "b", Some(json!(3))), (2, "drop", None)] {
@@ -199,7 +226,7 @@ async fn a_hook_writes_its_modules_side_rows_and_jobs() {
 
 #[tokio::test]
 async fn a_hook_that_fails_leaves_no_row_job_or_record() {
-    let (_dir, db, ctx, pool) = site().await;
+    let (_dir, db, ctx, pool, ..) = site().await;
     assert!(create(&db, &ctx, "fails").await.is_err());
     let mut read = db.read().await.unwrap();
     assert!(read.rows(&marks(), &Find::all()).await.unwrap().is_empty());
@@ -209,7 +236,83 @@ async fn a_hook_that_fails_leaves_no_row_job_or_record() {
 
 #[tokio::test]
 async fn a_hook_writes_only_what_its_module_declared() {
-    let (_dir, db, ctx, _) = site().await;
+    let (_dir, db, ctx, ..) = site().await;
     let refused = create(&db, &ctx, "foreign").await.unwrap_err();
     assert!(format!("{refused:?}").contains("other_mark"), "{refused:?}");
+}
+
+/// Every way a record goes: `delete`, `erase` and the daily clean-up.
+#[tokio::test]
+async fn a_hook_runs_on_every_removal_and_may_refuse_it() {
+    let (_dir, db, ctx, pool, commands, registry) = site().await;
+    let kept = create(&db, &ctx, "k").await.unwrap();
+    let gone = create(&db, &ctx, "a").await.unwrap();
+    let erased = create(&db, &ctx, "b").await.unwrap();
+    let old = create(&db, &ctx, "c").await.unwrap();
+    let mut tx = db.write("rec.fill").await.unwrap();
+    tx.set_row(&marks(), &kept, &[("step", json!(7))])
+        .await
+        .unwrap();
+    tx.create(&ctx, "note", json!({"text": "z"})).await.unwrap();
+    tx.commit().await.unwrap();
+
+    let erase = |id: &str| commands.run(&ctx, "note.erase", json!({ "id": id }));
+    assert!(erase(&kept).await.is_err());
+    let mut tx = db.write("rec.drop").await.unwrap();
+    assert!(tx.delete(&ctx, "note", &kept, 1).await.is_err());
+    drop(tx);
+    assert_eq!(step(&db, &kept).await, Some(json!(7)));
+    assert!(jobs(&pool).await.iter().all(|s| s == "pending"));
+
+    let mut tx = db.write("rec.drop").await.unwrap();
+    tx.delete(&ctx, "note", &gone, 1).await.unwrap();
+    tx.commit().await.unwrap();
+    erase(&erased).await.unwrap();
+    sqlx::query("UPDATE rec_note SET created_at = '2000-01-01T00:00:00.000Z' WHERE id = ?")
+        .bind(&old)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let defs = registry.retained_entities();
+    let clock = Arc::new(karb_core::clock::SystemClock);
+    let swept = karb_core::retention::sweep(&pool, &defs, clock)
+        .await
+        .unwrap();
+    assert_eq!(swept.purged, 1);
+    for id in [&gone, &erased, &old] {
+        assert_eq!(step(&db, id).await, None);
+    }
+    let mut left = jobs(&pool).await;
+    left.sort();
+    assert_eq!(
+        left,
+        ["cancelled", "cancelled", "cancelled", "pending", "pending"]
+    );
+}
+
+/// The same key in another module is another job.
+#[tokio::test]
+async fn a_hook_cancels_only_its_own_modules_job() {
+    let (_dir, db, ctx, pool, ..) = site().await;
+    let id = create(&db, &ctx, "a").await.unwrap();
+    let key = format!("note:{id}");
+    sqlx::query(
+        "INSERT INTO job_once (id, module, key, command, input, perms, lane, run_at, attempts,
+             max_attempts, status, created_at)
+         SELECT 'x', 'other', key, command, input, perms, lane, run_at, attempts,
+             max_attempts, status, created_at FROM job_once WHERE key = ?",
+    )
+    .bind(&key)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let mut tx = db.write("rec.drop").await.unwrap();
+    tx.delete(&ctx, "note", &id, 1).await.unwrap();
+    tx.commit().await.unwrap();
+    let other: String = sqlx::query_scalar("SELECT status FROM job_once WHERE module = 'other'")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(other, "pending");
+    assert_eq!(jobs(&pool).await, ["cancelled"]);
 }

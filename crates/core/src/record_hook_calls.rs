@@ -63,6 +63,8 @@ impl crate::module::ModuleRegistry {
         let reads = self.inner.reads.clone();
         let own = of.map(|_| reads.own(module));
         read.hand = (own.unwrap_or_default(), Some((reads, module.to_owned())));
+        // A public page is anyone's.
+        read.sees = crate::record_type::Sees::Nothing;
         Ok(read)
     }
 }
@@ -70,7 +72,8 @@ impl crate::module::ModuleRegistry {
 impl crate::record_hook::RecordHook<'_> {
     /// The module's own records, as this write sees them.
     pub fn records(&mut self) -> crate::records::Records<'_> {
-        crate::records::Records::new(self.conn, [self.own])
+        let sees = crate::module_db::sees(self.ctx);
+        crate::records::Records::new(self.conn, [self.own], sees)
     }
 
     /// The row of one of the module's side tables under `key`.
@@ -121,6 +124,10 @@ impl crate::record_hook::RecordHook<'_> {
 
     /// [`crate::jobs::at`] for a job of this module, with this write: set
     /// exactly when the record is saved. Returns the job's id.
+    ///
+    /// Module and key are this module's; the command may be any. A job stays
+    /// when its record goes, unless a hook cancels it: its command ends
+    /// quietly on a row that is not there.
     pub async fn at(&mut self, once: Once<'_>) -> anyhow::Result<String> {
         crate::jobs::at(self.conn, self.ctx, self.module, once).await
     }

@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/svelte';
+import { fireEvent, render, screen, waitFor } from '@testing-library/svelte';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('$app/state', () => ({ page: { url: new URL('http://site.test/admin/settings/notify'), params: { group: 'notify' } } }));
@@ -15,7 +15,7 @@ vi.mock('$lib/api/site', async (orig) => {
 import * as mods from '$lib/api/modules';
 import * as settings from '$lib/api/settings';
 import * as site from '$lib/api/site';
-import { GUIDES, NOTIFY_SHOP_GUIDE } from '$lib/messages/guides';
+import { GUIDES, GUIDE_UI, NOTIFY_SHOP_GUIDE } from '$lib/messages/guides';
 import { SETTINGS } from '$lib/messages/settings';
 import fixture from '../../../e2e/fixtures/settings.json';
 import Page from './[group]/+page.svelte';
@@ -32,6 +32,7 @@ describe('the notifications page', () => {
 	it('keeps its own words on a site without the shop', async () => {
 		vi.mocked(mods.modules).mockResolvedValue([]);
 		render(Page);
+		await fireEvent.click(await screen.findByRole('button', { name: GUIDE_UI.what }));
 		expect(await screen.findByText(GUIDES['/settings/notify'].example)).toBeInTheDocument();
 		await waitFor(() => expect(mods.modules).toHaveBeenCalled());
 		expect(screen.getByText(SETTINGS.description.notify)).toBeInTheDocument();
@@ -43,6 +44,7 @@ describe('the notifications page', () => {
 		vi.mocked(mods.modules).mockResolvedValue([{ id: 'shop', enabled: true, entities: [{ type: 'shop_product' }] } as never]);
 		render(Page);
 		expect(await screen.findByText(SETTINGS.notifyShop)).toBeInTheDocument();
+		await fireEvent.click(await screen.findByRole('button', { name: GUIDE_UI.what }));
 		expect(screen.getByText(NOTIFY_SHOP_GUIDE.example)).toBeInTheDocument();
 		expect(screen.queryByText(GUIDES['/settings/notify'].example)).toBeNull();
 	});
