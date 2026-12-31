@@ -10,7 +10,7 @@
 
 use anyhow::Context as _;
 use karb_core::config::{Config, Lane};
-use karb_core::theme::{Rgb, contrast};
+use karb_theme::{Rgb, contrast};
 use serde::Deserialize;
 use std::collections::BTreeMap;
 use std::path::Path;

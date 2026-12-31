@@ -62,27 +62,53 @@ pub fn normalize_phone(s: &str, allow_foreign: bool) -> Option<String> {
     normalize_ir_mobile(s).or_else(|| allow_foreign.then(|| normalize_international(s)).flatten())
 }
 
-/// The country a site's bare numbers are read as: the config key `country`.
+/// The config key `country`. Iran's rules are code, another's are its file's.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, serde::Deserialize, serde::Serialize)]
-pub enum Country {
-    #[default]
-    #[serde(rename = "IR")]
-    Ir,
-    #[serde(rename = "PT")]
-    Pt,
+#[serde(try_from = "String", into = "&'static str")]
+pub struct Country(Option<&'static karb_countries::Profile>);
+
+#[allow(non_upper_case_globals)]
+impl Country {
+    pub const Ir: Country = Country(None);
+    pub const Pt: Country = Country(Some(&karb_countries::PT));
+
+    /// What a person reads when a number is not taken.
+    pub fn refusal(self) -> String {
+        match self.0 {
+            None => "not an Iranian mobile number".to_owned(),
+            Some(c) => format!(
+                "not a mobile number: enter it with its country code, like {}",
+                c.example
+            ),
+        }
+    }
 }
 
-/// A number typed by a person, as the site stores it. Iran: the Iranian
-/// mobile only. Portugal: a nine-digit mobile starting 9, or any number with
-/// its country code; both stored as `+<digits>`.
-pub fn local_mobile(s: &str, country: Country) -> Option<String> {
-    match country {
-        Country::Ir => normalize_ir_mobile(s),
-        Country::Pt => normalize_international(s).or_else(|| {
-            let n = normalize_international(&format!("+{}", s.trim()))?;
-            (n.len() == 10 && n.starts_with("+9")).then(|| format!("+351{}", &n[1..]))
-        }),
+impl TryFrom<String> for Country {
+    type Error = String;
+    fn try_from(code: String) -> Result<Self, String> {
+        karb_countries::find(&code).map(Country)
     }
+}
+
+impl From<Country> for &'static str {
+    fn from(country: Country) -> &'static str {
+        country.0.map_or("IR", |c| c.code)
+    }
+}
+
+/// A typed number as the site stores it: Iran's mobile only; elsewhere the
+/// country's bare shape or any number with its code, as `+<digits>`.
+pub fn local_mobile(s: &str, country: Country) -> Option<String> {
+    let Some(rule) = country.0 else {
+        return normalize_ir_mobile(s);
+    };
+    normalize_international(s).or_else(|| {
+        let n = normalize_international(&format!("+{}", s.trim()))?;
+        let (bare, shape) = (&n[1..], rule.mobile.bytes());
+        (bare.len() == shape.len() && bare.bytes().zip(shape).all(|(d, m)| m == b'#' || d == m))
+            .then(|| format!("+{}{bare}", rule.phone_country_code))
+    })
 }
 
 #[cfg(test)]

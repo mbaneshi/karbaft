@@ -629,7 +629,7 @@ async fn a_persons_data_is_given_and_never_kept() {
     for (asked, want, holds) in [
         ("mine", 200, "\"n\":42"),
         ("made", 201, "\"n\":42"),
-        ("wrong", 500, ""),
+        ("wrong", 500, "\"code\":\"internal\""),
         ("gone", 404, "\"code\":\"not_found\""),
         ("full", 429, "\"code\":\"rate_limited\""),
         ("broken", 500, "\"code\":\"internal\""),
@@ -646,6 +646,145 @@ async fn a_persons_data_is_given_and_never_kept() {
             assert_eq!(headers[header::RETRY_AFTER], "3");
         }
     }
+}
+
+/// What was sent comes back; a POST may write.
+struct Sends;
+
+#[derive(serde::Deserialize)]
+struct Sent {
+    n: u32,
+}
+
+/// `(path, method, takes, who)`: each is one address.
+struct Sending(&'static str, Asks, Takes, Who);
+
+#[async_trait]
+impl Address for Sending {
+    fn path(&self) -> &'static str {
+        self.0
+    }
+    fn who(&self) -> Who {
+        self.3
+    }
+    fn method(&self) -> Asks {
+        self.1
+    }
+    fn takes(&self) -> Takes {
+        self.2
+    }
+    async fn answer(&self, req: karb_core::sdk::Request) -> Result<Answer, Refuse> {
+        let n = match self.2 {
+            Takes::Nothing => 0,
+            _ => req.body::<Sent>()?.n,
+        };
+        // A command that writes: a POST runs it, a GET does not.
+        let input = json!({"module": "sends", "enabled": true});
+        let wrote = req.run("modules.set_enabled", input).await.is_ok();
+        Ok(Answer::Data {
+            status: 200,
+            body: json!({"n": n, "wrote": wrote}),
+        })
+    }
+}
+
+const PERSON: Who = Who::Person(&["sends:do"]);
+
+impl Module for Sends {
+    fn manifest(&self) -> &'static str {
+        "id = \"sends\"\nversion = \"0.1.0\"\nlabel = \"x\"\nkernel = \">=0.1\"\n"
+    }
+    fn register(&self, m: &mut ModuleBuilder) {
+        let json = Takes::Json(64);
+        m.address(Sending("/v1/sends", Asks::Get, Takes::Nothing, PERSON));
+        m.address(Sending("/v1/sends", Asks::Post, json, PERSON));
+        m.address(Sending("/sends/form", Asks::Post, Takes::Form(64), PERSON));
+        m.address(Sending("/v1/sends", Asks::Put, json, PERSON));
+        m.address(Sending("/v1/sends", Asks::Delete, Takes::Nothing, PERSON));
+        m.address(Sending("/sends/form", Asks::Delete, Takes::Nothing, PERSON));
+    }
+}
+
+#[tokio::test]
+async fn a_post_is_read_within_its_size_after_the_right_is_judged() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut all = modules();
+    all.push(Box::new(Sends));
+    let (app, state) = build_app_with(Config::minimal(dir.path()), all, Default::default())
+        .await
+        .unwrap();
+    let t = T {
+        app,
+        state,
+        _dir: dir,
+    };
+    let admin = signed_in(&t, "admin").await;
+    let long = format!("{{\"n\":1,\"x\":\"{}\"}}", "a".repeat(100));
+    let (json, form) = ("application/json", "application/x-www-form-urlencoded");
+    let ask = |uri: &'static str, cookie: &str, kind: &str, origin: &str, body: &str| {
+        let req = Request::post(uri)
+            .header(header::COOKIE, cookie)
+            .header(header::CONTENT_TYPE, kind)
+            .header(header::HOST, "here.example")
+            .header(header::ORIGIN, origin)
+            .body(Body::from(body.to_owned()))
+            .unwrap();
+        send(&t, req)
+    };
+    let here = "http://here.example";
+    let away = "https://evil.example";
+    let (one, five) = ("{\"n\":1}", "{\"n\":5}");
+    for (uri, cookie, kind, origin, body, want, holds) in [
+        ("/v1/sends", "", json, here, long.as_str(), 401, ""),
+        ("/v1/sends", &admin, json, away, one, 403, "cross_origin"),
+        (
+            "/sends/form",
+            &admin,
+            form,
+            away,
+            "n=1",
+            403,
+            "cross_origin",
+        ),
+        ("/v1/sends", &admin, form, here, "n=1", 415, ""),
+        ("/v1/sends", &admin, json, here, long.as_str(), 413, ""),
+        (
+            "/v1/sends",
+            &admin,
+            json,
+            here,
+            "{\"n\":\"x\"}",
+            422,
+            "validation",
+        ),
+        ("/sends/form", &admin, form, here, "n=x", 422, "validation"),
+        (
+            "/v1/sends",
+            &admin,
+            json,
+            here,
+            five,
+            200,
+            "\"n\":5,\"wrote\":true",
+        ),
+        (
+            "/sends/form",
+            &admin,
+            form,
+            here,
+            "n=7",
+            200,
+            "\"n\":7,\"wrote\":true",
+        ),
+    ] {
+        let (status, _, got) = ask(uri, cookie, kind, origin, body).await;
+        assert_eq!(status.as_u16(), want, "{uri} {body}: {got}");
+        assert!(got.contains(holds), "{uri} {body}: {got}");
+    }
+    // The GET beside it, on the same path, writes nothing.
+    let (status, _, got) = call(&t, Method::GET, "/v1/sends", &admin).await;
+    assert_eq!(status, StatusCode::OK, "{got}");
+    assert!(got.contains("\"wrote\":false"), "{got}");
 }
 
 #[tokio::test]
@@ -674,7 +813,7 @@ async fn a_status_without_a_body_is_answered_alone() {
 }
 
 /// An address that says it takes data, or is asked otherwise than by GET.
-struct Unbuilt(Asks, Takes);
+struct Unbuilt(Asks, Takes, Who);
 
 #[async_trait]
 impl Address for Unbuilt {
@@ -682,7 +821,7 @@ impl Address for Unbuilt {
         "/v1/unbuilt"
     }
     fn who(&self) -> Who {
-        Who::Person(&["unbuilt:do"])
+        self.2
     }
     fn method(&self) -> Asks {
         self.0
@@ -700,28 +839,225 @@ impl Module for Unbuilt {
         "id = \"unbuilt\"\nversion = \"0.1.0\"\nlabel = \"x\"\nkernel = \">=0.1\"\n"
     }
     fn register(&self, m: &mut ModuleBuilder) {
-        m.address(Unbuilt(self.0, self.1));
+        m.address(Unbuilt(self.0, self.1, self.2));
+    }
+}
+
+/// Why the start of a site with this one address is refused.
+async fn refusal(method: Asks, takes: Takes, who: Who) -> String {
+    let dir = tempfile::tempdir().unwrap();
+    let mut all = modules();
+    all.push(Box::new(Unbuilt(method, takes, who)));
+    let built = build_app_with(Config::minimal(dir.path()), all, Default::default()).await;
+    built.map(drop).unwrap_err().to_string()
+}
+
+#[tokio::test]
+async fn a_body_from_anyone_or_on_a_get_stops_the_start() {
+    let person = Who::Person(&["unbuilt:do"]);
+    for (method, takes, who, why) in [
+        (Asks::Post, Takes::Json(8), Who::Anyone, "for anyone"),
+        (Asks::Delete, Takes::Nothing, Who::Anyone, "for anyone"),
+        (Asks::Get, Takes::Json(8), person, "takes no body"),
+        (Asks::Get, Takes::Form(8), person, "takes no body"),
+    ] {
+        let refused = refusal(method, takes, who).await;
+        assert!(refused.contains(why), "{method:?} {takes:?}: {refused}");
+    }
+}
+
+/// Under /v1/ a module that is off answers as JSON too.
+#[tokio::test]
+async fn a_module_that_is_off_refuses_its_data_in_json() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut all = modules();
+    all.push(Box::new(Gives));
+    let (app, state) = build_app_with(Config::minimal(dir.path()), all, Default::default())
+        .await
+        .unwrap();
+    let t = T {
+        app,
+        state,
+        _dir: dir,
+    };
+    let admin = signed_in(&t, "admin").await;
+    let off = json!({"module": "gives", "enabled": false});
+    let (status, out) = command(&t, &admin, "modules.set_enabled", off).await;
+    assert_eq!(status, StatusCode::OK, "{out}");
+    let (status, _, body) = call(&t, Method::GET, "/v1/gives/mine", &admin).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    assert!(body.contains("\"code\":\"not_found\""), "{body}");
+}
+
+/// A page whose answer leads on to what it is asked to.
+struct Onward;
+
+static ONWARD: PublicPage = PublicPage {
+    path: "/onward",
+    load: |_, asked| Box::pin(async move { Ok(json!({"see_other": asked.query.get("to")})) }),
+    template: "onward/page.html",
+    intake: None,
+};
+
+impl Module for Onward {
+    fn manifest(&self) -> &'static str {
+        "id = \"onward\"\nversion = \"0.1.0\"\nlabel = \"x\"\nkernel = \">=0.1\"\n"
+    }
+    fn register(&self, m: &mut ModuleBuilder) {
+        m.address(ONWARD);
+        m.templates(&[("onward/page.html", "stayed")]);
     }
 }
 
 #[tokio::test]
-async fn an_address_saying_what_is_not_built_stops_the_start() {
-    for (method, takes) in [
-        (Asks::Post, Takes::Nothing),
-        (Asks::Put, Takes::Nothing),
-        (Asks::Delete, Takes::Nothing),
-        (Asks::Get, Takes::Json(8)),
-        (Asks::Get, Takes::Form(8)),
+async fn a_page_leads_on_only_within_its_own_site() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut all = modules();
+    all.push(Box::new(Onward));
+    let (app, state) = build_app_with(Config::minimal(dir.path()), all, Default::default())
+        .await
+        .unwrap();
+    let t = T {
+        app,
+        state,
+        _dir: dir,
+    };
+    let (status, headers, _) = call(&t, Method::GET, "/onward?to=%2Fthere", "").await;
+    assert_eq!(status, StatusCode::SEE_OTHER);
+    assert_eq!(headers[header::LOCATION], "/there");
+    for elsewhere in [
+        "%2F%2Fevil.example",
+        "%2F%5Cevil.example",
+        "%5C%5Cevil.example",
+        "https%3A%2F%2Fevil.example",
+        "javascript%3Aalert(1)",
+        "evil.example",
+        "%2F%09%2Fevil.example",
+        "%2F%0A%2Fevil.example",
     ] {
+        let uri = format!("/onward?to={elsewhere}");
+        let (status, headers, body) = call(&t, Method::GET, &uri, "").await;
+        assert!(!headers.contains_key(header::LOCATION), "{elsewhere}");
+        assert_eq!(
+            (status, body.as_str()),
+            (StatusCode::OK, "stayed"),
+            "{elsewhere}"
+        );
+    }
+}
+
+/// PUT and DELETE write, ask for the same origin, and a PUT reads its body.
+#[tokio::test]
+async fn put_and_delete_are_asked_like_a_post() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut all = modules();
+    all.push(Box::new(Sends));
+    let (app, state) = build_app_with(Config::minimal(dir.path()), all, Default::default())
+        .await
+        .unwrap();
+    let t = T {
+        app,
+        state,
+        _dir: dir,
+    };
+    let admin = signed_in(&t, "admin").await;
+    let (here, away) = ("http://here.example", "https://evil.example");
+    for (method, uri, cookie, origin, body, want, holds) in [
+        (Method::PUT, "/v1/sends", "", here, "{\"n\":2}", 401, ""),
+        (
+            Method::PUT,
+            "/v1/sends",
+            &admin,
+            away,
+            "{\"n\":2}",
+            403,
+            "cross_origin",
+        ),
+        (
+            Method::DELETE,
+            "/v1/sends",
+            &admin,
+            away,
+            "",
+            403,
+            "cross_origin",
+        ),
+        (
+            Method::DELETE,
+            "/sends/form",
+            &admin,
+            away,
+            "",
+            403,
+            "cross_origin",
+        ),
+        (
+            Method::PUT,
+            "/v1/sends",
+            &admin,
+            here,
+            "{\"n\":2}",
+            200,
+            "\"n\":2,\"wrote\":true",
+        ),
+        (
+            Method::DELETE,
+            "/v1/sends",
+            &admin,
+            here,
+            "",
+            200,
+            "\"n\":0,\"wrote\":true",
+        ),
+    ] {
+        let req = Request::builder()
+            .method(method.clone())
+            .uri(uri)
+            .header(header::COOKIE, cookie)
+            .header(header::CONTENT_TYPE, "application/json")
+            .header(header::HOST, "here.example")
+            .header(header::ORIGIN, origin)
+            .body(Body::from(body))
+            .unwrap();
+        let (status, _, got) = send(&t, req).await;
+        assert_eq!(status.as_u16(), want, "{method} {uri}: {got}");
+        assert!(got.contains(holds), "{method} {uri}: {got}");
+    }
+}
+
+/// A module of one address under a name of its own.
+struct Lone(&'static str, &'static str, Asks);
+
+impl Module for Lone {
+    fn manifest(&self) -> &'static str {
+        self.0
+    }
+    fn register(&self, m: &mut ModuleBuilder) {
+        let who = Who::Person(&["lone:do"]);
+        m.address(Sending(self.1, self.2, Takes::Nothing, who));
+    }
+}
+
+#[tokio::test]
+async fn two_methods_on_one_path_are_one_modules_own() {
+    const FIRST: &str = "id = \"first\"\nversion = \"0.1.0\"\nlabel = \"x\"\nkernel = \">=0.1\"\n";
+    const SECOND: &str =
+        "id = \"second\"\nversion = \"0.1.0\"\nlabel = \"x\"\nkernel = \">=0.1\"\n";
+    let get = Lone(FIRST, "/v1/shared", Asks::Get);
+    let another: Vec<Box<dyn Module>> = vec![
+        Box::new(get),
+        Box::new(Lone(SECOND, "/v1/shared", Asks::Post)),
+    ];
+    // The server only reads here.
+    let servers: Vec<Box<dyn Module>> = vec![Box::new(Lone(SECOND, "/healthz", Asks::Post))];
+    for (added, path) in [(another, "/v1/shared"), (servers, "/healthz")] {
         let dir = tempfile::tempdir().unwrap();
         let mut all = modules();
-        all.push(Box::new(Unbuilt(method, takes)));
+        all.extend(added);
         let built = build_app_with(Config::minimal(dir.path()), all, Default::default()).await;
         let refused = built.map(drop).unwrap_err().to_string();
-        assert!(
-            refused.contains("not built yet"),
-            "{method:?} {takes:?}: {refused}"
-        );
+        let want = format!("module second: the address {path} is taken by another route");
+        assert_eq!(refused, want);
     }
 }
 

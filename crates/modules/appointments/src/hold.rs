@@ -325,7 +325,7 @@ impl Command for Hold {
             .await?
             .site()
             .await?
-            .mobile(&latin_digits(&input.mobile))
+            .mobile(&latin_digits(&input.mobile))?
             .ok_or_else(|| {
                 field(
                     "/data/mobile",
