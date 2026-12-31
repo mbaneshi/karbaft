@@ -920,6 +920,138 @@ async fn a_customers_address_is_shut_where_sign_in_is_off() {
     assert_eq!(status, StatusCode::UNAUTHORIZED);
 }
 
+/// One record of the customer's, outside `/v1/`: the command says "not there"
+/// for any other id.
+struct OneOfTheirs;
+
+#[async_trait]
+impl Address for OneOfTheirs {
+    fn path(&self) -> &'static str {
+        "/theirs/{id}"
+    }
+    fn who(&self) -> Who {
+        Who::Member("theirs:see")
+    }
+    async fn answer(&self, req: karb_core::sdk::Request) -> Result<Answer, Refuse> {
+        let input = json!({"customer": req.member(), "id": req.param("id")});
+        let body = req.run(TheirRecord::NAME, input).await;
+        let body = body.map_err(Refuse::Command)?;
+        Ok(Answer::Data { status: 200, body })
+    }
+}
+
+struct TheirRecord;
+
+#[async_trait]
+impl Command for TheirRecord {
+    const NAME: &'static str = "theirs.one";
+    const DESCRIPTION: &'static str = "One record of a customer's.";
+    const PERMISSION: &'static str = "theirs:see";
+    const AUTONOMY: Autonomy = Autonomy::Never;
+    const CALLERS: &'static [Caller] = &[Caller::Visitor];
+    fn reads(&self) -> bool {
+        true
+    }
+    type Input = Value;
+    type Output = Value;
+    async fn execute(&self, _: &Ctx, input: Value) -> Result<Value, CommandError> {
+        let own = format!("of-{}", input["customer"].as_str().unwrap_or_default());
+        match input["id"] == json!(own) {
+            true => Ok(input),
+            false => Err(CommandError::EntityNotFound),
+        }
+    }
+}
+
+static THEIR_PAGE: PublicPage = PublicPage {
+    path: "/theirs/page",
+    load: |_, _| Box::pin(async { Ok(json!({})) }),
+    template: "theirs/page.html",
+    intake: None,
+};
+
+struct TheirPage;
+
+#[async_trait]
+impl Address for TheirPage {
+    fn path(&self) -> &'static str {
+        THEIR_PAGE.path
+    }
+    fn who(&self) -> Who {
+        Who::Member("theirs:see")
+    }
+    fn page(&self) -> Option<&PublicPage> {
+        Some(&THEIR_PAGE)
+    }
+    async fn answer(&self, _: karb_core::sdk::Request) -> Result<Answer, Refuse> {
+        Err(Refuse::NotFound)
+    }
+}
+
+struct Pages;
+
+impl Module for Pages {
+    fn manifest(&self) -> &'static str {
+        "id = \"pages\"\nversion = \"0.1.0\"\nlabel = \"x\"\nkernel = \">=0.1\"\n"
+    }
+    fn register(&self, m: &mut ModuleBuilder) {
+        m.address(TheirPage);
+    }
+}
+
+struct Records;
+
+impl Module for Records {
+    fn manifest(&self) -> &'static str {
+        "id = \"records\"\nversion = \"0.1.0\"\nlabel = \"x\"\nkernel = \">=0.1\"\n"
+    }
+    fn register(&self, m: &mut ModuleBuilder) {
+        m.command(TheirRecord);
+        m.address(OneOfTheirs);
+    }
+}
+
+#[tokio::test]
+async fn a_page_for_a_signed_in_customer_stops_the_start() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut all = modules();
+    all.push(Box::new(Customers));
+    all.push(Box::new(Pages));
+    let built = build_app_with(Config::minimal(dir.path()), all, Default::default()).await;
+    let said = format!("{:#}", built.err().expect("the start is refused"));
+    assert!(said.contains("page for a signed-in customer"), "{said}");
+}
+
+#[tokio::test]
+async fn anothers_record_and_a_missing_one_look_the_same() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut all = modules();
+    all.push(Box::new(Customers));
+    all.push(Box::new(Records));
+    let config = Config {
+        end_users: Some(Default::default()),
+        ..Config::minimal(dir.path())
+    };
+    let (app, state) = build_app_with(config, all, Default::default())
+        .await
+        .unwrap();
+    let t = T {
+        app,
+        state,
+        _dir: dir,
+    };
+    let (one, cookie) = customer(&t, "09120000001").await;
+    let (two, _) = customer(&t, "09120000002").await;
+    let ask = async |id: String| {
+        let (status, _, body) = call(&t, Method::GET, &format!("/theirs/{id}"), &cookie).await;
+        (status, body.replace(&id, "ID"))
+    };
+    assert_eq!(ask(format!("of-{one}")).await.0, StatusCode::OK);
+    let another = ask(format!("of-{two}")).await;
+    assert_eq!(another.0, StatusCode::NOT_FOUND);
+    assert_eq!(another, ask("of-nobody".to_owned()).await);
+}
+
 struct Writes;
 
 #[async_trait]

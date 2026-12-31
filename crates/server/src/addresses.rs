@@ -191,6 +191,8 @@ async fn serve(state: AppState, module: &str, at: &Declared, parts: &mut Parts) 
         }
         Err(Refuse::NotFound) => not_found(&state).await,
         Err(Refuse::Command(e)) if is_api(what) => Problem::from(e).into_response(),
+        // What is not there, or not the caller's, is the same page.
+        Err(Refuse::Command(CommandError::EntityNotFound)) => not_found(&state).await,
         Err(Refuse::Command(e)) => server_error(&state, what, &format!("{e:?}")),
         Err(Refuse::Failed(e)) if is_api(what) => {
             Problem::internal(&anyhow::anyhow!("{what}: {e}")).into_response()
