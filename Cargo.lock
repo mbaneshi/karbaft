@@ -2544,6 +2544,8 @@ dependencies = [
  "chrono",
  "chrono-tz",
  "karb-core",
+ "rust-embed",
+ "serde",
  "serde_json",
  "url",
 ]

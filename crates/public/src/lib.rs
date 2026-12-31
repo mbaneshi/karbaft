@@ -9,16 +9,20 @@ mod page_head;
 mod robots;
 mod rss;
 mod sitemap;
+mod whats_new;
 mod xml;
 
 use address::address_of;
 pub use address::url;
 pub use page_head::{PageHead, page_head, takes_head};
 pub use rss::excerpt_of;
+pub use whats_new::Fills;
 
 use karb_core::sdk::{Module, ModuleBuilder};
 
-pub struct Public;
+pub struct Public {
+    pub notes: Fills,
+}
 
 impl Module for Public {
     fn manifest(&self) -> &'static str {
@@ -28,5 +32,6 @@ impl Module for Public {
         m.address(robots::Robots);
         m.address(rss::Rss);
         m.address(sitemap::Sitemap);
+        m.address(whats_new::WhatsNew(self.notes));
     }
 }
