@@ -31,7 +31,7 @@ Tried and taken back: the coming bookings outside new hours (`hours.rs`), 10.6 -
 
 | Read | Way | Why, or what it waits for |
 |---|---|---|
-| `browse.rs` one record (`load`); records with a filter (`load_where`); the settings | `Find`, and `src/sql` for the lists of ids | **a visitor waits on this page**: alone in its set, measured with `slots_yardstick`. `block.rs` calls it too, and a page's source gets a `Read` without the module's records |
+| `browse.rs` one record (`load`); records with a filter (`load_where`); the settings | see below: tried by `Find`, slower | **a visitor waits on this page** |
 | `browse.rs` the taken cells | `src/sql` | `IN` over a changing number of calendars: a fixed form (`json_each`), which the guard refuses today; and `appointments_occupancy` is not declared |
 | `messages.rs` a place's zone (`location_tz`) | `own::zone_of_place` exists | its last callers are `browse.rs` and the booking's hook in `schedule.rs`; the hook waits for F's step |
 | `occupancy.rs` is it free | `rows()` of a side table | inside the write that books: it must see its own write. Waits for the table to be declared |
@@ -40,3 +40,22 @@ Tried and taken back: the coming bookings outside new hours (`hours.rs`), 10.6 -
 | `schedule.rs` the job of a key | waits | `appointments_job_at`, inside the booking's hook |
 
 Seen beside it, not changed: `hours.rs` compares the start with `now` written as `...+00:00`, not in the kernel's form; that can be wrong only within the second in which a booking starts.
+
+## The visitor's page of times: tried, slower, a question to F and G
+
+`claude/appt-browse-try` reads everything but the taken cells by `Find`. The answers are the same (1,503 lines: free times, holds, staff bookings, missing fields). It is slower, so it is not in this branch:
+
+| The median, release build | 3 doctors | 20 doctors | 80 doctors |
+|---|---|---|---|
+| the page with one day's times | 0.6 -> 1.0 ms | 0.8 -> 1.6 | 1.2 -> 3.7 |
+| a booking made | 6.2 -> 6.1 | 4.2 -> 5.0 | 5.8 -> 9.9 |
+
+Why: three reads ask for a list of ids (the doctors of a service, the rooms, their hours). `Find` has no list, and one `Find` for each id is forbidden by a test that is right (`slots_reads.rs`: the reads must not grow with the doctors). So every doctor and every rule of the site is read whole.
+
+The ways I see:
+
+1. **Leave it as it is.** Four raw queries stay, by name, with this page as the reason. Costs nothing.
+2. **The visitor's read into `src/sql`** with `IN (SELECT value FROM json_each(?1))`, a fixed text, on its `Read`; and the check inside the write (`check_slot`) by `Find`, as tried. It keeps F's rule and the page's speed, a booking gets up to 1 ms slower for up to 20 doctors. The price: the same rows are read in two ways, side by side, and the guard has to let `json_each(` through (G: with the first real need; this is it).
+3. A list in `Find`: decided against on 31 December.
+
+My advice: 1 for now. The page is fast, the reads are the module's own, and way 2 buys no speed, only the form.
