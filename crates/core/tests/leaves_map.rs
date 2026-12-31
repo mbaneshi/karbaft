@@ -28,9 +28,57 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
 const PAGE: &str = "docs/architecture/LEAVES.md";
-const CRATES: [&str; 13] = [
-    "server", "core", "base", "tree", "look", "markdown", "theme", "words", "views", "media",
-    "files", "packs", "pages",
+/// The crates whose every file has a row: the server, the kernel, and every
+/// crate that took lines from either since the count began.
+const CRATES: [&str; 20] = [
+    "server",
+    "core",
+    "base",
+    "tree",
+    "look",
+    "markdown",
+    "theme",
+    "words",
+    "views",
+    "media",
+    "files",
+    "packs",
+    "pages",
+    "public",
+    "visits",
+    "notices",
+    "fleet-net",
+    "engine",
+    "providers/disk",
+    "providers/fleet_http",
+];
+
+/// A crate older than the count, of which only what came from the server or the
+/// kernel is counted: its own code never stood in a row. Every other crate in
+/// `CRATES` is counted whole.
+const PARTS: [(&str, &[&str]); 1] = [("engine", &["agent/", "owner_alerts.rs", "store/alerts.rs"])];
+
+/// The crates that took no line from the server or the kernel since the count
+/// began. A crate that does moves up into `CRATES` and gets a row. The modules
+/// (`crates/modules/`) are not listed: a module is where a row goes.
+const NO_ROW: [&str; 17] = [
+    "agent",
+    "contract",
+    "countries",
+    "daftar",
+    "docs",
+    "fleet-proto",
+    "hub",
+    "providers/bale",
+    "providers/ifthenpay",
+    "providers/kavenegar",
+    "providers/mellipayamak",
+    "providers/openai_compat",
+    "providers/s3",
+    "providers/smsgate",
+    "providers/stripe",
+    "providers/zarinpal",
+    "providers/zibal",
 ];
 
 fn root() -> PathBuf {
@@ -58,11 +106,26 @@ fn all_files() -> BTreeSet<String> {
     for krate in CRATES {
         walk(&src(krate), krate, &mut out);
     }
+    out.retain(|file| {
+        PARTS.iter().all(|(krate, parts)| {
+            file.strip_prefix(krate)
+                .and_then(|rest| rest.strip_prefix('/'))
+                .is_none_or(|rest| parts.iter().any(|part| rest.starts_with(part)))
+        })
+    });
     out
 }
 
+/// The crate of `CRATES` a file is in, and its path under `src`.
+fn split(file: &str) -> (&'static str, &str) {
+    CRATES
+        .into_iter()
+        .find_map(|k| Some((k, file.strip_prefix(k)?.strip_prefix('/')?)))
+        .unwrap_or_else(|| panic!("{file}: in no crate of the list"))
+}
+
 fn text_of(file: &str) -> String {
-    let (krate, rest) = file.split_once('/').unwrap();
+    let (krate, rest) = split(file);
     std::fs::read_to_string(src(krate).join(rest)).unwrap()
 }
 
@@ -280,7 +343,7 @@ impl Tree {
     /// Everything `file` names in the two crates.
     fn uses(&self, file: &str) -> BTreeSet<Door> {
         let mut found = BTreeSet::new();
-        let krate = CRATES.into_iter().find(|k| file.starts_with(k)).unwrap();
+        let (krate, _) = split(file);
         let Some((here, _)) = self.modules[krate].iter().find(|(_, f)| *f == file) else {
             return found;
         };
@@ -500,6 +563,52 @@ fn every_file_has_one_place_and_no_row_grows() {
             .map(|r| format!("Raises: {r}: why"))
             .collect::<Vec<_>>()
             .join("\n")
+    );
+}
+
+// --- every crate -----------------------------------------------------------
+
+/// Every folder under `crates/` with a `Cargo.toml`, the modules aside.
+fn crates_of_ours() -> BTreeSet<String> {
+    fn inside(dir: &str) -> Vec<String> {
+        std::fs::read_dir(root().join(dir))
+            .unwrap()
+            .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+            .collect()
+    }
+    let top = inside("crates").into_iter();
+    let providers = inside("crates/providers")
+        .into_iter()
+        .map(|name| format!("providers/{name}"));
+    top.chain(providers)
+        .filter(|name| {
+            root()
+                .join("crates")
+                .join(name)
+                .join("Cargo.toml")
+                .is_file()
+        })
+        .collect()
+}
+
+/// Lines that move into a crate the count does not know drop out of it.
+#[test]
+fn every_crate_is_counted_or_named_as_outside() {
+    let known: BTreeSet<String> = CRATES
+        .iter()
+        .chain(&NO_ROW)
+        .map(|k| (*k).to_owned())
+        .collect();
+    assert_eq!(
+        known.len(),
+        CRATES.len() + NO_ROW.len(),
+        "a crate is in both lists"
+    );
+    assert_eq!(
+        crates_of_ours(),
+        known,
+        "every crate under crates/ (left: the tree, right: the lists) is in CRATES, with a row in {PAGE}, \
+         if it took lines from the server or the kernel, and in NO_ROW if it took none"
     );
 }
 

@@ -55,7 +55,6 @@ pub mod views {
     pub use crate::module_reads::*;
     pub use karb_views::*;
 }
-pub mod whats_new;
 
 /// The packs crate, under the names it had here.
 pub use karb_packs::{home, opening, pack, pack_demo, pack_demo_remove, recipe, sample_text};

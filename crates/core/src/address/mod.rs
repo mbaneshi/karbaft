@@ -20,7 +20,7 @@ mod key;
 mod page;
 mod takes;
 mod who;
-pub use answer::{Answer, Refuse, picture_type, text_type};
+pub use answer::{Answer, Refuse, page_status, picture_type, text_type};
 pub use key::KeyHolder;
 pub use takes::{Method, Takes};
 pub use who::Who;

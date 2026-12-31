@@ -66,7 +66,7 @@ fn refused(e: CommandError) -> Refuse {
 fn not_drawn(e: RenderError) -> CommandError {
     let status = match e {
         RenderError::NoSuchPage { .. } => 404,
-        RenderError::Engine(_) => return anyhow::anyhow!("studio render: {e}").into(),
+        RenderError::Engine(_) => return anyhow::Error::new(e).context("studio render").into(),
         _ => 422,
     };
     said(status, e.code(), e.to_string())

@@ -15,7 +15,7 @@ use crate::ctx::Ctx;
 use crate::customer::Customer;
 use crate::eventlog::{self, NewEvent};
 use crate::events::{Bus, Event};
-use crate::record_hook::RecordHook;
+use crate::record_hook::{Before, RecordHook};
 use crate::record_type::RecordType;
 use crate::record_type::{Commanded, Kin};
 use crate::side_declaration::SideTable;
@@ -29,7 +29,7 @@ use serde_json::{Value, json};
 use sqlx::{AssertSqlSafe, SqliteConnection, SqlitePool};
 use std::future::Future;
 use std::pin::Pin;
-use std::sync::Arc;
+use std::sync::{Arc, LazyLock};
 
 /// Which rows of a record type a visitor may see ([`Entity::PUBLIC`]).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -55,6 +55,10 @@ pub trait Entity: Serialize + DeserializeOwned + JsonSchema + Send + Sync + 'sta
     /// Fields an anonymous visitor may set through `<type>.intake`; a
     /// non-empty list makes this an intake entity (e.g. a lead from a form).
     const INTAKE_FIELDS: &'static [&'static str] = &[];
+    /// Fields only the program writes, each with a serde default: the
+    /// kernel's create, update and intake refuse another value on the field,
+    /// and one not sent stays. A command of the type's module changes them.
+    const PROGRAM_FIELDS: &'static [&'static str] = &[];
     /// The assistant may propose creating and updating rows of this type:
     /// each change waits in the inbox with a preview until a person decides.
     /// Off by default; the reviewed list of types that opt in lives in
@@ -110,6 +114,18 @@ pub trait Entity: Serialize + DeserializeOwned + JsonSchema + Send + Sync + 'sta
         _ctx: &Ctx,
         _id: &str,
         _data: &Value,
+    ) -> impl Future<Output = anyhow::Result<()>> + Send {
+        async { Ok(()) }
+    }
+
+    /// Fills fields the program makes, before a create or an update is
+    /// written, so one write, one version and one event hold them;
+    /// `hook.before()` is `None` on a create. Changed data is checked again whole. An `Err`
+    /// writes nothing. A dry run does not call it.
+    fn fill(
+        _hook: &mut RecordHook<'_>,
+        _ctx: &Ctx,
+        _data: &mut Value,
     ) -> impl Future<Output = anyhow::Result<()>> + Send {
         async { Ok(()) }
     }
@@ -180,6 +196,16 @@ type OnDeleted = for<'a> fn(
     &'a mut SqliteConnection,
     &'a Ctx,
     &'a str,
+    &'a str,
+) -> BoxFuture<'a, anyhow::Result<()>>;
+
+type Fill = for<'a> fn(
+    &'a EntityDef,
+    &'a mut SqliteConnection,
+    &'a Ctx,
+    &'a str,
+    Option<&'a Before<'a>>,
+    &'a mut Value,
 ) -> BoxFuture<'a, anyhow::Result<()>>;
 
 type OnCreated = for<'a> fn(
@@ -187,19 +213,49 @@ type OnCreated = for<'a> fn(
     &'a mut SqliteConnection,
     &'a Ctx,
     &'a str,
+    &'a str,
     &'a Value,
 ) -> BoxFuture<'a, anyhow::Result<()>>;
+
+type OnUpdated = for<'a> fn(
+    &'a EntityDef,
+    &'a mut SqliteConnection,
+    &'a Ctx,
+    &'a str,
+    &'a str,
+    Option<&'a Before<'a>>,
+    &'a Value,
+) -> BoxFuture<'a, anyhow::Result<()>>;
+
+fn fill_of<'a, E: Entity>(
+    def: &'a EntityDef,
+    tx: &'a mut SqliteConnection,
+    ctx: &'a Ctx,
+    command: &'a str,
+    before: Option<&'a Before<'a>>,
+    data: &'a mut Value,
+) -> BoxFuture<'a, anyhow::Result<()>> {
+    Box::pin(async move {
+        let mut hook = def.hook(tx, ctx, command);
+        hook.before = before;
+        E::fill(&mut hook, ctx, data).await
+    })
+}
 
 fn on_updated_of<'a, E: Entity>(
     def: &'a EntityDef,
     tx: &'a mut SqliteConnection,
     ctx: &'a Ctx,
+    command: &'a str,
     id: &'a str,
+    before: Option<&'a Before<'a>>,
     data: &'a Value,
 ) -> BoxFuture<'a, anyhow::Result<()>> {
     Box::pin(async move {
         E::on_updated(tx, ctx, id, data).await?;
-        E::updated(&mut def.hook(tx, ctx), ctx, id, data).await
+        let mut hook = def.hook(tx, ctx, command);
+        hook.before = before;
+        E::updated(&mut hook, ctx, id, data).await
     })
 }
 
@@ -207,11 +263,12 @@ fn on_deleted_of<'a, E: Entity>(
     def: &'a EntityDef,
     tx: &'a mut SqliteConnection,
     ctx: &'a Ctx,
+    command: &'a str,
     id: &'a str,
 ) -> BoxFuture<'a, anyhow::Result<()>> {
     Box::pin(async move {
         E::on_deleted(tx, ctx, id).await?;
-        E::deleted(&mut def.hook(tx, ctx), ctx, id).await
+        E::deleted(&mut def.hook(tx, ctx, command), ctx, id).await
     })
 }
 
@@ -219,12 +276,13 @@ fn on_created_of<'a, E: Entity>(
     def: &'a EntityDef,
     tx: &'a mut SqliteConnection,
     ctx: &'a Ctx,
+    command: &'a str,
     id: &'a str,
     data: &'a Value,
 ) -> BoxFuture<'a, anyhow::Result<()>> {
     Box::pin(async move {
         E::on_created(tx, ctx, id, data).await?;
-        E::created(&mut def.hook(tx, ctx), ctx, id, data).await
+        E::created(&mut def.hook(tx, ctx, command), ctx, id, data).await
     })
 }
 
@@ -242,6 +300,8 @@ pub struct EntityDef {
     pub versioned: bool,
     /// Non-empty for an intake entity (see [`Entity::INTAKE_FIELDS`]).
     pub intake_fields: Vec<String>,
+    /// See [`Entity::PROGRAM_FIELDS`].
+    program_fields: &'static [&'static str],
     /// See [`Entity::AGENT_PROPOSES`].
     pub agent_proposes: bool,
     /// See [`Entity::DELETE_APART`].
@@ -282,8 +342,9 @@ pub struct EntityDef {
     /// stored, so keys the type does not declare are dropped.
     canonical: fn(Value) -> Result<Value, serde_json::Error>,
     check: fn(&Value) -> Vec<(String, String)>,
+    fill: Fill,
     on_created: OnCreated,
-    on_updated: OnCreated,
+    on_updated: OnUpdated,
     on_deleted: OnDeleted,
     /// `(table, key column)` of the side tables whose rows go with a record.
     pub(crate) side: Vec<(&'static str, &'static str)>,
@@ -316,10 +377,13 @@ impl EntityDef {
         &'a self,
         conn: &'a mut SqliteConnection,
         ctx: &'a Ctx,
+        command: &'a str,
     ) -> RecordHook<'a> {
         RecordHook {
             conn,
             ctx,
+            command,
+            before: None,
             kin: &self.kin,
             commanded: &self.commanded,
             module: &self.module,
@@ -373,6 +437,10 @@ impl EntityDef {
         let phone_fields = fields_of_type(&schema, crate::types::PHONE);
         let agent_fields = agent_fields(&schema);
         let money_fields = money_fields(&schema);
+        for field in E::PROGRAM_FIELDS {
+            let known = schema["properties"].get(field).is_some();
+            assert!(known, "{}: {field}: not a field", E::TYPE);
+        }
         let own_currency = schema["properties"].get("currency").is_some();
         let refs = fields_with(&schema, "x-ref")
             .into_iter()
@@ -398,6 +466,7 @@ impl EntityDef {
             version: E::VERSION,
             versioned: E::VERSIONED,
             intake_fields: E::INTAKE_FIELDS.iter().map(|f| (*f).to_owned()).collect(),
+            program_fields: E::PROGRAM_FIELDS,
             agent_proposes: E::AGENT_PROPOSES,
             delete_apart: E::DELETE_APART,
             retention_days: E::RETENTION_DAYS,
@@ -416,6 +485,7 @@ impl EntityDef {
             validator,
             canonical: |v| serde_json::to_value(serde_json::from_value::<E>(v)?),
             check: E::check,
+            fill: fill_of::<E>,
             on_created: on_created_of::<E>,
             on_updated: on_updated_of::<E>,
             on_deleted: on_deleted_of::<E>,
@@ -516,6 +586,15 @@ impl EntityDef {
             return Err(CommandError::Invalid(errors));
         }
         Ok(data)
+    }
+
+    /// `stored` as the type reads it, for a row today's rules refuse: texts
+    /// and phones normalized, then through the type, without schema and check.
+    /// As stored only when the type cannot read it.
+    fn shaped(&self, stored: Value, lang: Lang, phones: (Country, bool)) -> Value {
+        let mut data = normalize_strings(stored.clone(), lang);
+        self.normalize_phones(&mut data, &mut FieldErrors::default(), phones);
+        (self.canonical)(data).unwrap_or(stored)
     }
 
     fn key_of(&self, data: &Value) -> String {
@@ -1036,7 +1115,7 @@ impl EntityStore {
         )
         .await?;
         crate::side_rows::drop_of(&mut tx, &def.side, id).await?;
-        (def.on_deleted)(def, &mut tx, ctx, id).await?;
+        (def.on_deleted)(def, &mut tx, ctx, command, id).await?;
         tx.commit().await?;
         self.changed(def, id, verb);
         Ok(true)
@@ -1067,7 +1146,10 @@ impl EntityStore {
         data: Value,
     ) -> Result<Value, CommandError> {
         let mut conn = self.pool.acquire().await.map_err(anyhow::Error::from)?;
-        Ok(checked_new(&mut conn, ctx, def, data).await?.0)
+        let fields = guarded_fields(def, "", &data);
+        let mut data = checked_new(&mut conn, ctx, def, data).await?.0;
+        keep_program_fields(def, &fields, &mut data, None)?;
+        Ok(data)
     }
 
     /// What `update` would replace and store, without writing.
@@ -1080,7 +1162,14 @@ impl EntityStore {
         expected_version: i64,
     ) -> Result<(Value, Value), CommandError> {
         let mut conn = self.pool.acquire().await.map_err(anyhow::Error::from)?;
-        let (before, after) = checked_update(&mut conn, ctx, def, id, data).await?;
+        let fields = guarded_fields(def, "", &data);
+        let (before, mut after, lang, phones) =
+            checked_update(&mut conn, ctx, def, id, data).await?;
+        if let Some(old) = before.clone().filter(|_| !fields.is_empty()) {
+            let was = def.validate(old.clone(), lang, phones);
+            let was = was.unwrap_or_else(|_| def.shaped(old, lang, phones));
+            keep_program_fields(def, &fields, &mut after, Some(&was))?;
+        }
         check_version(&mut conn, def, id, expected_version).await?;
         Ok((before.ok_or(CommandError::EntityNotFound)?, after))
     }
@@ -1234,6 +1323,58 @@ async fn checked_new(
     Ok((data, lang, base))
 }
 
+/// The program fields `sent` names, when `command` is no command of the
+/// type's module (its `create`, `update` and `intake` are the kernel's).
+fn guarded_fields(def: &EntityDef, command: &str, sent: &Value) -> Vec<(&'static str, bool)> {
+    let own = def.commanded.get().is_some_and(|(_, mine)| {
+        let kernels = ["create", "update", "intake"]
+            .iter()
+            .any(|verb| command == format!("{}.{verb}", def.type_));
+        !kernels && mine.iter().any(|c| c == command)
+    });
+    let fields = if own { &[] } else { def.program_fields };
+    let named = |f: &&'static str| (*f, sent.get(*f).is_some());
+    fields.iter().map(named).collect()
+}
+
+/// Refuses a program field sent with another value than the one it has: in
+/// `was`, or for a new row its default. One not sent keeps it.
+fn keep_program_fields(
+    def: &EntityDef,
+    fields: &[(&'static str, bool)],
+    data: &mut Value,
+    was: Option<&Value>,
+) -> Result<(), CommandError> {
+    let mut errors = FieldErrors::default();
+    for &(field, sent) in fields {
+        let kept = match was {
+            Some(was) => was.get(field).cloned(),
+            None => {
+                let mut bare = data.clone();
+                bare.as_object_mut().map(|o| o.remove(field));
+                (def.canonical)(bare)
+                    .ok()
+                    .and_then(|d| d.get(field).cloned())
+            }
+        };
+        let kept = kept.unwrap_or(Value::Null);
+        if sent && data[field] != kept {
+            errors.insert(
+                format!("/data/{field}"),
+                "field.locked".to_owned(),
+                "the program fills this field".to_owned(),
+            );
+        } else if !sent {
+            data[field] = kept;
+        }
+    }
+    if errors.is_empty() {
+        Ok(())
+    } else {
+        Err(CommandError::Invalid(errors))
+    }
+}
+
 /// What an update would store, with the stored data it replaces (`None`:
 /// no such row). The write and its dry run both call this.
 async fn checked_update(
@@ -1242,7 +1383,7 @@ async fn checked_update(
     def: &EntityDef,
     id: &str,
     data: Value,
-) -> Result<(Option<Value>, Value), CommandError> {
+) -> Result<(Option<Value>, Value, Lang, (Country, bool)), CommandError> {
     let lang = record_lang(tx, id)
         .await?
         .or(ctx.lang)
@@ -1253,7 +1394,7 @@ async fn checked_update(
     refuse_language_slug(def, &data, before.as_ref())?;
     refuse_place_keys(&def.type_, &data, before.as_slice())?;
     check_refs(tx, def, &data, before.as_ref()).await?;
-    Ok((before, data))
+    Ok((before, data, lang, phones))
 }
 
 /// Refuses a version that is not the stored one, as the guarded write does.
@@ -1278,7 +1419,14 @@ pub(crate) async fn create_in(
     data: Value,
     command: &str,
 ) -> Result<(String, i64), CommandError> {
-    let (data, lang, base) = checked_new(tx, ctx, def, data).await?;
+    let fields = guarded_fields(def, command, &data);
+    let (mut data, lang, base) = checked_new(tx, ctx, def, data).await?;
+    keep_program_fields(def, &fields, &mut data, None)?;
+    let mut filled = data.clone();
+    (def.fill)(def, tx, ctx, command, None, &mut filled).await?;
+    if filled != data {
+        data = checked_new(tx, ctx, def, filled).await?.0;
+    }
     let text = serde_json::to_string(&data).map_err(|e| anyhow!(e))?;
     let id = ctx.ids.new_id();
     let now = crate::clock::to_db(ctx.clock.now());
@@ -1317,7 +1465,7 @@ pub(crate) async fn create_in(
     )
     .await?;
     record_version(tx, ctx, def, &id, 1, &data, None).await?;
-    (def.on_created)(def, tx, ctx, &id, &data).await?;
+    (def.on_created)(def, tx, ctx, command, &id, &data).await?;
     Ok((id, 1))
 }
 
@@ -1334,7 +1482,26 @@ pub(crate) async fn update_in(
     ops: Option<&Value>,
     command: &str,
 ) -> Result<i64, CommandError> {
-    let (before, data) = checked_update(tx, ctx, def, id, data).await?;
+    let fields = guarded_fields(def, command, &data);
+    let (before, mut data, lang, phones) = checked_update(tx, ctx, def, id, data).await?;
+    // For the hooks: as it was, shaped as `data` is, so an untouched field is
+    // equal.
+    let was = before.clone().map(|old| {
+        let shape = move || {
+            let valid = def.validate(old.clone(), lang, phones);
+            valid.unwrap_or_else(|_| def.shaped(old, lang, phones))
+        };
+        LazyLock::new(Box::new(shape) as Box<dyn FnOnce() -> Value + Send + '_>)
+    });
+    let was = was.as_ref().map(|w| w as &Before);
+    if let Some(was) = was.filter(|_| !fields.is_empty()) {
+        keep_program_fields(def, &fields, &mut data, Some(was))?;
+    }
+    let mut filled = data.clone();
+    (def.fill)(def, tx, ctx, command, was, &mut filled).await?;
+    if filled != data {
+        data = checked_update(tx, ctx, def, id, filled).await?.1;
+    }
     let text = serde_json::to_string(&data).map_err(|e| anyhow!(e))?;
     let now = crate::clock::to_db(ctx.clock.now());
     let new_version = expected_version + 1;
@@ -1369,7 +1536,7 @@ pub(crate) async fn update_in(
     )
     .await?;
     record_version(tx, ctx, def, id, new_version, &data, ops).await?;
-    (def.on_updated)(def, tx, ctx, id, &data).await?;
+    (def.on_updated)(def, tx, ctx, command, id, was, &data).await?;
     Ok(new_version)
 }
 
@@ -1406,7 +1573,7 @@ pub(crate) async fn delete_in(
     }
     append(tx, ctx, def, "deleted", id, before, None, command).await?;
     crate::side_rows::drop_of(tx, &def.side, id).await?;
-    (def.on_deleted)(def, tx, ctx, id).await?;
+    (def.on_deleted)(def, tx, ctx, command, id).await?;
     Ok(())
 }
 

@@ -248,9 +248,9 @@ async fn verifying_a_phone_needs_its_code_and_a_free_number() {
     // A verify code never signs anyone in.
     let c = ps::check_sign_in(&pool, PHONE, &r.code, t0()).await;
     assert!(matches!(c, Err(CodeError::NoCode)), "{c:?}");
-    let w = ps::confirm_verify(&pool, &sub, PHONE, &wrong(&r.code), t0()).await;
+    let w = ps::confirm_verify(&pool, &sub, PHONE, &wrong(&r.code), none(), t0()).await;
     assert!(matches!(w, Err(CodeError::WrongCode { left: 4 })), "{w:?}");
-    ps::confirm_verify(&pool, &sub, PHONE, &r.code, t0())
+    ps::confirm_verify(&pool, &sub, PHONE, &r.code, none(), t0())
         .await
         .unwrap();
     assert_eq!(
@@ -274,7 +274,7 @@ async fn verifying_a_phone_needs_its_code_and_a_free_number() {
     let r = ps::request_verify(&pool, &other.sub, "09351112233", t0())
         .await
         .unwrap();
-    let x = ps::confirm_verify(&pool, &sub, "09351112233", &r.code, t0()).await;
+    let x = ps::confirm_verify(&pool, &sub, "09351112233", &r.code, none(), t0()).await;
     assert!(matches!(x, Err(CodeError::NoCode)), "{x:?}");
 }
 
@@ -350,4 +350,11 @@ async fn the_sweep_drops_expired_codes() {
     assert_eq!(ps::sweep(&pool, t0()).await.unwrap(), 0);
     let later = t0() + Duration::seconds(ps::CODE_TTL_SECS);
     assert_eq!(ps::sweep(&pool, later).await.unwrap(), 1);
+}
+
+fn none() -> ps::Change<'static> {
+    ps::Change {
+        keep_token: "",
+        notice: "",
+    }
 }

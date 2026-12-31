@@ -2128,6 +2128,7 @@ dependencies = [
  "serde",
  "serde_json",
  "tokio",
+ "tracing",
 ]
 
 [[package]]
@@ -2566,6 +2567,8 @@ dependencies = [
  "chrono-tz",
  "karb-core",
  "karb-theme",
+ "rust-embed",
+ "serde",
  "serde_json",
  "tracing",
  "url",
