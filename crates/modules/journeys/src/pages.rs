@@ -26,13 +26,13 @@ pub const APPLICANTS: [(&str, &str); 3] = [
 const MAX_ID_LEN: usize = 64;
 
 pub(crate) fn register(m: &mut ModuleBuilder) {
-    m.public_page(PublicPage {
+    m.address(PublicPage {
         path: "/assessment",
         load: assessment_page,
         template: "journeys/assessment.html",
         intake: None,
     });
-    m.public_page(PublicPage {
+    m.address(PublicPage {
         path: "/roadmap",
         load: roadmap_page,
         template: "journeys/roadmap.html",
