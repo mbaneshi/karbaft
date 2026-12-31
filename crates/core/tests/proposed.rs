@@ -172,6 +172,17 @@ async fn the_ids_of_the_open_proposals_each_once() {
     assert_eq!(s.proposed("slip.send").await, [id(1), id(2)]);
 }
 
+/// An input may write an id in capitals; a record never does.
+#[tokio::test]
+async fn an_id_comes_back_as_a_record_writes_it() {
+    let s = Site::new().await;
+    let id = "0192f0ab-cdef-7000-8000-00000000abcd";
+    s.propose("a", "slip.send", json!({"id": id.to_uppercase()}))
+        .await;
+    s.propose("b", "slip.send", json!({"id": id})).await;
+    assert_eq!(s.proposed("slip.send").await, [id]);
+}
+
 #[tokio::test]
 async fn decided_and_expired_ones_are_not_open() {
     let s = Site::new().await;

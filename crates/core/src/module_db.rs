@@ -217,8 +217,8 @@ impl Read {
         reads.answer(self, &me, name, narrow).await
     }
 
-    /// Each `input.id` for which a run of `command`, one of this module's own,
-    /// waits for a person. Nothing else of an input is answered, ids only.
+    /// Each `input.id` for which a run of `command`, one of this module's own, waits for a
+    /// person: ids only, as records write them. An engine's stays until it expires, even stale.
     pub async fn proposed(&mut self, command: &str) -> Result<Vec<String>, CommandError> {
         let own = self.hand.0.2.get();
         let own = own.filter(|(_, mine)| mine.iter().any(|c| c == command));
@@ -227,7 +227,7 @@ impl Read {
             return Err(CommandError::Forbidden { reason });
         };
         let ids: Vec<String> = sqlx::query_scalar(
-            "SELECT DISTINCT json_extract(input, '$.id') FROM proposal
+            "SELECT DISTINCT lower(json_extract(input, '$.id')) FROM proposal
              WHERE status = 'pending' AND expires_at > ? AND command = ?
                AND json_type(input, '$.id') = 'text' ORDER BY 1",
         )
