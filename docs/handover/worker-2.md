@@ -2,6 +2,26 @@
 
 Newest first. Read by session 5. Its place is `claude/door-asks`; it stands here until the window (`claude/door-asks-window`) has been taken in there without a merge commit.
 
+## 31 December 2026, 05:45 UTC
+
+**RED, told to 5 at once:** train/2 38581dc10, part web: two names without Portuguese in `messages/pt/server-names.json` ("عددهای فروش", "فعالیت‌های فروش"). Two lines repair it; the version's fault, not the machine's.
+
+**Were my two programs different files?** (asked after steward's page of 05:15)
+
+| Record | Two programs? | Can it be the fault of a shared target? |
+|---|---|---|
+| A GET gives data, cd7650922 (dev) | No, ONE program: a scratch test inside that commit | No. My worktrees did share one target folder, but every `.rs` was touched before each build, and the test names `Takes`, `Method` and `Answer::Data`, which only this work has: with another tree's kernel it doesn't compile. Its planted faults turned red, so the source was the one that was built. |
+| POST, PUT, DELETE, 6ca9b6ebb (batch 2) | No, ONE program | No, the same way: a PUT that starts and answers 200 exists only from this commit on; on its parent the start is refused. Six planted faults red. |
+| The signed-in customer, 15ebcf76b (not in dev or batch 2 to my knowledge) | No, ONE program | No: `Who::Member` exists only there. Three planted faults red. |
+| The triggers in one write, my own measuring of 30 December on v0.18.53 (dev) | YES, two | The two files are gone, so I CANNOT SHOW A HASH. They behaved differently in what was measured: 5.4 s against 0.4 s for the first start, and only the old one was found with a part of the triggers after a kill. So not one file twice. steward worker 3 ran 4760f72f9 on their own; that is the record that counts. |
+| v0.18.49 to v0.18.50 and back (28 December, long out) | YES, two | No: SHA-256, first 16: e6c1e5f59aa85cf6 and e71ceb9207bc4113 (site build), d988df4b8659016a and 74dd29717e91f04b (with mcp). |
+
+None of mine says "0 differ" between an old and a new program of batch 1 or 2, so none has to be run again for this reason. For 15: the shop's forms do compare two programs; the maker's own "equal in both" in `docs/handover/shop-forms.md` doesn't say with which target folders. Mine had one each, and no verdict.
+
+**This machine** was started anew at about 05:32 UTC. The loop runs again since 05:34, docker is up, 20 GB free. Lost: nothing published.
+
+**Triggers' follow-up:** joined with dev 87636e632 on my machine (26d738a47): shape_stamp, as_today, clippy, circle green; `f20` is over by 17 lines (15 of them tests). Batch 2 makes that limit print only, so I push it to #1540 when batch 2 is in dev, not with a claim file now.
+
 ## 31 December 2026, 05:10 UTC
 
 **browser-site stood, it runs since 05:07:33.** `mac-check` waited for `e2e.lock`, left at 01:21 by the browser run that the queue stopped then; the folder was empty, no browser, no container, no other check. Only that lock was removed. It cost the piece some 14 minutes, and the browser-site of ecb8cdad3 at 03:25 stood for the same reason until its head was replaced.
