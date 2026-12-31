@@ -34,7 +34,7 @@ The numbers below are the starting numbers, counted on `dev` `67052936f`: the fi
 | Tasks and colleagues' work | the `work` module | 244 | 6 | 3 |
 | Studio | the `studio` module | 619 | 17 | 0 |
 | Keys and MCP | the `mcp` module | 1,453 | 16 | 5 |
-| Search engines | the `seo` module | 387 | 1 | 8 |
+| Search engines | the `seo` module | 275 | 1 | 6 |
 | Control room | the `fleet` module | 2,616 | 22 | 8 |
 | Agent and brief | a consumer of the kernel: the agent loop | 7,266 | 106 | 33 |
 | Page builder and look | a shared program | 18,563 | 83 | 235 |

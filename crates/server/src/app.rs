@@ -1311,10 +1311,10 @@ pub(crate) async fn rss(State(state): State<AppState>, headers: HeaderMap) -> Re
         Ok(rows) => rows,
         Err(e) => return server_error(&state, "rss", &e),
     };
-    let posts: Vec<seo::FeedItem> = rows
+    let posts: Vec<karb_public::FeedItem> = rows
         .into_iter()
         .filter_map(|d| match serde_json::from_str::<Post>(&d) {
-            Ok(p) => Some(seo::FeedItem {
+            Ok(p) => Some(karb_public::FeedItem {
                 excerpt: crate::posts_source::excerpt_of(&p.body),
                 slug: p.slug,
                 title: p.title,
@@ -1332,7 +1332,7 @@ pub(crate) async fn rss(State(state): State<AppState>, headers: HeaderMap) -> Re
         Err(e) => return server_error(&state, "rss", &anyhow::Error::from(e)),
     };
     let title = site["name"].as_str().unwrap_or_default();
-    let xml = seo::rss_xml(state.config.base_url.as_str(), title, &posts);
+    let xml = karb_public::rss_xml(state.config.base_url.as_str(), title, &posts);
     let etag = public::static_etag(xml.as_bytes());
     let fresh = headers
         .get(header::IF_NONE_MATCH)

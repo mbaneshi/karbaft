@@ -4,8 +4,15 @@
 
 mod address;
 mod robots;
+mod rss;
+mod sitemap;
+mod xml;
 
 pub use address::url;
+// Called by the server until both are addresses of this crate.
+pub use rss::{FeedItem, RSS_ITEMS, rss_xml};
+pub use sitemap::sitemap_xml;
+pub use xml::day;
 
 use karb_core::sdk::{Module, ModuleBuilder};
 

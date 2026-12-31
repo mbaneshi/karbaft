@@ -2413,6 +2413,7 @@ dependencies = [
 name = "karb-public"
 version = "0.1.0"
 dependencies = [
+ "chrono",
  "karb-core",
  "url",
 ]
