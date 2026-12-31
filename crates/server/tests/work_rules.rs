@@ -289,6 +289,13 @@ async fn a_waiting_draft_is_said_in_the_title_while_it_waits() {
         .unwrap();
     assert_eq!(changed(&state, EIGHT).await, 1);
     assert_eq!(tasks(&state).await[0].0, "تماس با درخواست تازه");
+    // A request that is gone is dropped, not done.
+    sqlx::query("DELETE FROM leads_lead")
+        .execute(&state.pool)
+        .await
+        .unwrap();
+    assert_eq!(changed(&state, EIGHT).await, 1);
+    assert_eq!(states(&state).await, ["dropped"]);
 }
 
 /// Seven days back and no further; a day that has come is dropped.
