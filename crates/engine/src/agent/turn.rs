@@ -16,19 +16,20 @@
 use super::answer::{self, Answer, TurnOptions};
 use super::brain::{Brain, brain_prompt};
 use super::record::update_input;
-use super::tools::{command_name, command_tools};
-use crate::capability::{
+use crate::store::chat::{self, BotTurn, Claimed};
+use anyhow::{Context, anyhow};
+use karb_core::capability::{
     AiCall, AiGate, AiGateError, AiRequest, CapabilityError, Message, Redactor, ToolCall, ToolSpec,
 };
-use crate::changeset::{Changesets, FieldErrorsAt, Op, SIMULATED_COMMANDS};
-use crate::command::{Autonomy, CommandError, Commands, FieldErrors};
-use crate::ctx::Ctx;
-use crate::entity::{EntityDef, EntityStore, partial};
-use crate::eventlog::{self, NewEvent};
-use crate::proposal::{Proposals, Provenance, Submitted, Why};
-use crate::settings::SettingsStore;
-use crate::wallet::WalletError;
-use anyhow::{Context, anyhow};
+use karb_core::changeset::{Changesets, FieldErrorsAt, Op, SIMULATED_COMMANDS};
+use karb_core::command::{Autonomy, CommandError, Commands, FieldErrors};
+use karb_core::command_tools::{OUR_NOTES, command_name, command_tools};
+use karb_core::ctx::Ctx;
+use karb_core::entity::{EntityDef, EntityStore, partial};
+use karb_core::eventlog::{self, NewEvent};
+use karb_core::proposal::{Proposals, Provenance, Submitted, Why};
+use karb_core::settings::SettingsStore;
+use karb_core::wallet::WalletError;
 use serde_json::{Value, json};
 use sqlx::SqlitePool;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
@@ -52,7 +53,7 @@ pub const ASSISTANT_ORIGIN: &str = "assistant";
 fn not_queued_note(n: usize) -> String {
     format!(
         "\n\n{} تغییر در صف تأیید ثبت نشد؛ دوباره بخواهید.",
-        crate::jalali::persian_digits(&n.to_string())
+        karb_core::jalali::persian_digits(&n.to_string())
     )
 }
 
@@ -333,12 +334,7 @@ pub async fn conversation_with_views(
     owner: &str,
     id: &str,
 ) -> anyhow::Result<Option<Vec<(Message, Option<Value>)>>> {
-    let rows: Vec<(String, String, Option<String>)> = sqlx::query_as(
-        "SELECT owner, content, view FROM agent_message WHERE conversation_id = ? ORDER BY seq",
-    )
-    .bind(id)
-    .fetch_all(pool)
-    .await?;
+    let rows = chat::messages(pool, id).await?;
     if rows.is_empty() || rows.iter().any(|(o, _, _)| o != owner) {
         return Ok(None);
     }
@@ -461,9 +457,6 @@ const FORM_ONLY: &[&str] = &[
     "x-menu-advanced",
     "x-show-when",
 ];
-
-/// Notes for the server alone: no model and no key is given them.
-pub const OUR_NOTES: &[&str] = &["x-sample-text"];
 
 /// Removes the form-only keywords from a schema, at every depth.
 fn without_form_hints(schema: &mut Value) {
@@ -611,9 +604,9 @@ async fn read_tool(deps: &AgentDeps, name: &str, args: &Value) -> anyhow::Result
             Ok(match deps.entities.get(def, id).await? {
                 Some(mut row) => {
                     // Every section's id, so page__change can name it.
-                    crate::site::node::fill_section_ids(&mut row["data"]["doc"]);
+                    karb_core::site::node::fill_section_ids(&mut row["data"]["doc"]);
                     // Style keys this version cannot read, so it can say so.
-                    let bad = crate::site::node::style_problems(&row["data"]["doc"]);
+                    let bad = karb_core::site::node::style_problems(&row["data"]["doc"]);
                     if !bad.is_empty() {
                         row["style_problems"] = json!(bad);
                     }
@@ -625,7 +618,7 @@ async fn read_tool(deps: &AgentDeps, name: &str, args: &Value) -> anyhow::Result
         "read__brain" => {
             let (value, _) = deps
                 .settings
-                .get(<Brain as crate::settings::SettingsGroup>::GROUP)
+                .get(<Brain as karb_core::settings::SettingsGroup>::GROUP)
                 .await
                 .map_err(|e| anyhow!("{e}"))?;
             Ok(value.to_string())
@@ -681,7 +674,7 @@ async fn run_tool(
 }
 
 fn system_prompt(brain: &Brain) -> String {
-    use crate::stored_shapes::PLACE_HELP;
+    use karb_core::site::node::PLACE_HELP;
     let profile = brain_prompt(brain);
     if profile.is_empty() {
         format!("{INSTRUCTIONS} {PLACE_HELP}\n\nThe business profile is still empty.")
@@ -788,11 +781,7 @@ pub async fn run_bot_turn(
 
 /// Deletes the `running` row of `key`; never touches a `done` row.
 async fn clear_running(pool: &SqlitePool, key: &str) {
-    if let Err(e) = sqlx::query("DELETE FROM bot_turn WHERE key = ? AND state = 'running'")
-        .bind(key)
-        .execute(pool)
-        .await
-    {
+    if let Err(e) = chat::drop_running(pool, key).await {
         tracing::warn!(error = %e, "bot turn record not cleared");
     }
 }
@@ -829,57 +818,32 @@ enum Claim {
     InProgress,
 }
 
-/// Finds or claims the `bot_turn` row for `key` in one immediate
-/// transaction, so two deliveries of one message cannot both claim it.
+/// Claims the turn `key`, or finds what stands there.
 async fn claim(
     deps: &AgentDeps,
     ctx: &Ctx,
     key: &str,
     conversation_id: Option<&str>,
 ) -> Result<Claim, AgentError> {
-    let mut tx = crate::db::begin_write_in(&deps.pool)
-        .await
-        .context("claiming the bot turn")?;
-    let found: Option<(String, String, Option<i64>, Option<String>)> = sqlx::query_as(
-        "SELECT conversation_id, state, reply_seq, changeset_id FROM bot_turn WHERE key = ?",
-    )
-    .bind(key)
-    .fetch_optional(&mut *tx)
-    .await
-    .context("reading the bot turn")?;
-    let Some((conversation, state, reply_seq, changeset_id)) = found else {
-        let conversation = conversation_id.map_or_else(|| ctx.ids.new_id(), str::to_owned);
-        let claimed = sqlx::query(
-            "INSERT INTO bot_turn (key, conversation_id, state, at) VALUES (?, ?, 'running', ?)
-             ON CONFLICT (key) DO NOTHING",
-        )
-        .bind(key)
-        .bind(&conversation)
-        .bind(crate::clock::to_db(ctx.clock.now()))
-        .execute(&mut *tx)
-        .await
-        .context("claiming the bot turn")?
-        .rows_affected();
-        tx.commit().await.context("claiming the bot turn")?;
-        return Ok(if claimed == 1 {
-            Claim::New(conversation)
-        } else {
-            Claim::InProgress
-        });
+    let named = || conversation_id.map_or_else(|| ctx.ids.new_id(), str::to_owned);
+    let now = karb_core::clock::to_db(ctx.clock.now());
+    let BotTurn {
+        conversation_id: conversation,
+        state,
+        reply_seq,
+        changeset_id,
+    } = match chat::claim(&deps.pool, key, named, &now).await? {
+        Claimed::New(conversation) => return Ok(Claim::New(conversation)),
+        Claimed::Taken => return Ok(Claim::InProgress),
+        Claimed::Found(turn) => turn,
     };
-    tx.commit().await.context("reading the bot turn")?;
     if state != "done" {
         return Ok(Claim::InProgress);
     }
     let seq = reply_seq.context("done bot turn without a reply")?;
-    let stored: Option<(String, String)> = sqlx::query_as(
-        "SELECT owner, content FROM agent_message WHERE conversation_id = ? AND seq = ?",
-    )
-    .bind(&conversation)
-    .bind(seq)
-    .fetch_optional(&deps.pool)
-    .await
-    .context("reading the stored reply")?;
+    let stored = chat::message(&deps.pool, &conversation, seq)
+        .await
+        .context("reading the stored reply")?;
     // The key already holds the caller; the owner check is a second lock.
     // A reply removed by retention reads as a conversation that is gone.
     let Some((_, content)) = stored.filter(|(o, _)| o == owner_of(ctx)) else {
@@ -1122,33 +1086,9 @@ async fn store(
     after: Value,
     bot: Option<(&str, Option<&str>)>,
 ) -> anyhow::Result<()> {
-    let now = crate::clock::to_db(ctx.clock.now());
-    let mut tx = crate::db::begin_write_in(&deps.pool).await?;
-    let last: i64 = sqlx::query_scalar(
-        "SELECT COALESCE(MAX(seq), 0) FROM agent_message WHERE conversation_id = ?",
-    )
-    .bind(conversation_id)
-    .fetch_one(&mut *tx)
-    .await?;
-    let mut reply_seq = last;
-    let end = last + i64::try_from(messages.len())?;
-    for (seq, m) in (last + 1..).zip(messages) {
-        reply_seq = seq;
-        let role = serde_json::to_value(m.role)?;
-        sqlx::query(
-            "INSERT INTO agent_message (conversation_id, owner, seq, role, content, at, view)
-             VALUES (?, ?, ?, ?, ?, ?, ?)",
-        )
-        .bind(conversation_id)
-        .bind(owner)
-        .bind(seq)
-        .bind(role.as_str().unwrap_or_default())
-        .bind(serde_json::to_string(m)?)
-        .bind(&now)
-        .bind(view.filter(|_| seq == end).map(Value::to_string))
-        .execute(&mut *tx)
-        .await?;
-    }
+    let now = karb_core::clock::to_db(ctx.clock.now());
+    let mut tx = karb_core::db::begin_write_in(&deps.pool).await?;
+    let reply_seq = chat::append(&mut tx, owner, conversation_id, messages, view, &now).await?;
     eventlog::append(
         &mut tx,
         ctx,
@@ -1164,17 +1104,7 @@ async fn store(
     )
     .await?;
     if let Some((key, changeset_id)) = bot {
-        let done = sqlx::query(
-            "UPDATE bot_turn SET state = 'done', reply_seq = ?, changeset_id = ?
-             WHERE key = ? AND state = 'running'",
-        )
-        .bind(reply_seq)
-        .bind(changeset_id)
-        .bind(key)
-        .execute(&mut *tx)
-        .await?
-        .rows_affected();
-        anyhow::ensure!(done == 1, "bot turn record missing");
+        chat::finish(&mut tx, key, reply_seq, changeset_id).await?;
     }
     tx.commit().await?;
     Ok(())

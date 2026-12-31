@@ -289,7 +289,7 @@ pub fn unread_keys(style: &Value) -> Vec<(&String, &'static str)> {
 pub type Path = Vec<usize>;
 
 impl Node {
-    pub(crate) fn leaf(id: &str, type_: &str, variant: Option<String>, props: Value) -> Node {
+    pub fn leaf(id: &str, type_: &str, variant: Option<String>, props: Value) -> Node {
         Node {
             id: id.to_owned(),
             type_: type_.to_owned(),

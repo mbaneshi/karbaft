@@ -3,7 +3,7 @@
 use chrono::{Datelike, NaiveDate};
 
 /// `15 de janeiro de 2027`.
-pub(crate) fn full(d: NaiveDate) -> String {
+pub fn full(d: NaiveDate) -> String {
     let words = karb_core::portuguese::weekday_day(d);
     let day = words
         .split_once(", ")
@@ -12,7 +12,7 @@ pub(crate) fn full(d: NaiveDate) -> String {
 }
 
 /// [`full`] of a text that starts `YYYY-MM-DD`; anything else unchanged.
-pub(crate) fn full_text(s: &str) -> String {
+pub fn full_text(s: &str) -> String {
     s.get(..10)
         .and_then(|day| NaiveDate::parse_from_str(day, "%Y-%m-%d").ok())
         .map_or_else(|| s.to_owned(), full)
@@ -20,7 +20,7 @@ pub(crate) fn full_text(s: &str) -> String {
 
 /// What a Portuguese page calls the time of a zone; `None` for a zone that is
 /// not Portugal's.
-pub(crate) fn zone(tz: &str) -> Option<&'static str> {
+pub fn zone(tz: &str) -> Option<&'static str> {
     match tz {
         "Europe/Lisbon" => Some("hora de Lisboa"),
         "Atlantic/Azores" => Some("hora dos Açores"),

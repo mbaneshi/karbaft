@@ -1,7 +1,7 @@
 //! The business brain: the kernel settings group `brain`, a profile of the
 //! business that the agent reads before it edits the site.
 
-use crate::settings::SettingsGroup;
+use karb_core::settings::SettingsGroup;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 

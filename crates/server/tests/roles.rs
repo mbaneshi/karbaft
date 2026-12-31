@@ -315,6 +315,8 @@ async fn refused_record_routes(t: &T, cookie: &str, perms: &[&str], path: &str) 
 /// A route with something in each of its places. `None` where no real value
 /// exists to try.
 fn filled(path: &str) -> String {
+    // A real read: an unknown name is 404 before any right is asked.
+    let path = path.replace("/reads/{name}", "/reads/crm.sales_numbers");
     let type_ = if path.starts_with("/compositions") {
         "section"
     } else if path.starts_with("/entities") {
@@ -337,7 +339,9 @@ async fn walk_routes(t: &T, cookie: &str, perms: &[&str], allowed: &[&str]) {
         if ANYONE.contains(&path.as_str()) || NOT_A_SCREEN.contains(&path.as_str()) {
             continue;
         }
-        let may = allowed.contains(&path.as_str());
+        // The read `filled` names asks for the deals right.
+        let may = allowed.contains(&path.as_str())
+            || (path == "/reads/{name}" && perms.contains(&"crm_opportunity:read"));
         // A numbered record.
         let path_filled = if path == "/offers/{id}/preview" {
             "/offers/1/preview".to_owned()

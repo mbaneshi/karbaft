@@ -1,8 +1,8 @@
 //! A record change the assistant proposes: an update says only what to change.
 //! Both turn paths (here and the engine's) use these, so they hold the same.
 
-use crate::command::{CommandError, FieldErrors};
-use crate::entity::{EntityDef, EntityStore, partial};
+use karb_core::command::{CommandError, FieldErrors};
+use karb_core::entity::{EntityDef, EntityStore, partial};
 use serde_json::{Value, json};
 
 /// Nothing written: empty text, an empty list, or nothing.

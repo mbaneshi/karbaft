@@ -1,7 +1,8 @@
-import { render, screen, within } from '@testing-library/svelte';
+import { fireEvent, render, screen, within } from '@testing-library/svelte';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('$app/navigation', () => ({ goto: vi.fn() }));
+vi.mock('$lib/api/reads', () => ({ screenRead: vi.fn() }));
 vi.mock('$lib/api/commands', () => ({ runCommand: vi.fn() }));
 import * as commands from '$lib/api/commands';
 import type { Payment } from '$lib/api/crm';
@@ -13,6 +14,9 @@ vi.mock('$lib/api/entities', async (orig) => {
 
 import * as entities from '$lib/api/entities';
 import * as mods from '$lib/api/modules';
+import * as reads from '$lib/api/reads';
+import { Problem } from '$lib/api';
+import { answer, served } from './answer';
 import { SALES } from '../messages';
 import type { EntityRow, ModuleInfo } from '$lib/types';
 import { DAYS, GOAL_WON, WEEKS, addDays, atStage, bySource, commercial, conversions, daily, lastDays, totals, weekStart, weekly } from './logic';
@@ -164,22 +168,23 @@ const pay = (id: number, opportunity: string, business: string): Payment => ({
 // Three payments on two businesses; p10 and p18 hold them, the other customer stages have none.
 const PAID = [pay(1, 'p10', 'b1'), pay(2, 'p10', 'b1'), pay(3, 'p18', 'b2'), pay(4, 'p18', 'b2')];
 
-const page = (items: unknown[]) => ({ items, next: null, ref_titles: {} });
-function setup(data: Record<string, unknown[] | Error> = {}, paid: Payment[] | Error = [pay(1, 'o3', 'b1'), pay(2, 'o4', 'b2')]) {
-	vi.mocked(commands.runCommand).mockImplementation((async () => {
-		if (paid instanceof Error) throw paid;
-		return { payments: paid, since: '2026-12-22T00:00:00.000Z', changes: [] };
-	}) as never);
+// What the two reads answer for these records: the browser's counting, which
+// `sales_numbers_cases.json` holds equal to the server's.
+function setup(data: Record<string, unknown[] | Error> = {}, paid: Payment[] = [pay(1, 'o3', 'b1'), pay(2, 'o4', 'b2')]) {
 	vi.mocked(mods.modules).mockResolvedValue([
 		{ id: 'crm', enabled: true, entities: [{ type: 'crm_opportunity', schema: { properties: {} } }] } as unknown as ModuleInfo
 	]);
 	const sets: Record<string, unknown[] | Error> = { crm_opportunity: OPPS, crm_activity: ACTIVITIES, ...data };
-	vi.mocked(entities.listEntities).mockImplementation((async (t: string) => {
-		const v = sets[t] ?? [];
-		if (v instanceof Error) throw v;
-		return page(v);
+	vi.mocked(reads.screenRead).mockImplementation((async (name: string) => {
+		const set = sets[name === 'crm.sales_numbers' ? 'crm_opportunity' : 'crm_activity'];
+		if (set instanceof Error) throw set;
+		const deals = sets.crm_opportunity instanceof Error ? [] : (sets.crm_opportunity as typeof OPPS);
+		// The server counts activities whatever the person may read.
+		const activities = sets.crm_activity instanceof Error ? ACTIVITIES : (sets.crm_activity as typeof ACTIVITIES);
+		return served(name, answer({ name, deals, activities, payments: paid, changes: [] }, NOW, TZ));
 	}) as never);
 }
+const refused = () => new Problem({ status: 403, title: 't', detail: 'd' });
 const tile = (root: HTMLElement, name: string) => root.querySelector<HTMLElement>(`[data-tile="${name}"]`)!;
 
 describe('conversion and sources', () => {
@@ -216,12 +221,6 @@ describe('conversion and sources', () => {
 		expect(bySource(opps, paid)).toEqual([{ source: 'unknown', deals: 2, paying: 1 }]);
 	});
 
-	it('shows unknown, not a rate, when the history cannot be read', async () => {
-		setup({}, new Error('down'));
-		render(Numbers);
-		expect(await screen.findByTestId('conversion-unknown')).toHaveTextContent(SALES.unknown);
-		expect(screen.getByTestId('now-at')).toBeInTheDocument();
-	});
 });
 
 describe('sales numbers screen', () => {
@@ -266,6 +265,41 @@ describe('sales numbers screen', () => {
 		expect(tile(com, 'demos-presented')).toHaveTextContent(SALES.unknown);
 		expect(tile(com, 'paying')).toHaveTextContent(SALES.tileWonOf(2, GOAL_WON));
 		expect(screen.getByText(SALES.numbersNoActivities)).toBeInTheDocument();
+	});
+
+	it('shows the deals to a person who may not read activities, with no error', async () => {
+		setup({ crm_activity: refused() });
+		render(Numbers);
+		const tiles = await screen.findByTestId('tiles');
+		expect(tile(tiles, 'won')).toHaveTextContent('۳');
+		expect(tile(tiles, 'contacts')).toHaveTextContent(SALES.unknown);
+		expect(tile(screen.getByTestId('commercial'), 'conversations')).toHaveTextContent(SALES.unknown);
+		expect(screen.queryByTestId('daily')).not.toBeInTheDocument();
+		expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+	});
+
+	it('shows the activities to a person who may not read deals, with no error', async () => {
+		setup({ crm_opportunity: refused() });
+		render(Numbers);
+		const tiles = await screen.findByTestId('tiles');
+		expect(tile(tiles, 'contacts')).toHaveTextContent('۵');
+		expect(tiles.querySelector('[data-tile="won"]')).toBeNull();
+		expect(screen.getByTestId('daily')).toBeInTheDocument();
+		expect(screen.queryByTestId('commercial')).not.toBeInTheDocument();
+		expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+	});
+
+	it('shows an error with a retry for the deals and keeps the activities, when the deals read fails', async () => {
+		setup({ crm_opportunity: new Error('down') });
+		render(Numbers);
+		expect(await screen.findByRole('alert')).toBeInTheDocument();
+		expect(tile(screen.getByTestId('tiles'), 'contacts')).toHaveTextContent('۵');
+		expect(screen.getByTestId('daily')).toBeInTheDocument();
+		expect(screen.queryByTestId('commercial')).not.toBeInTheDocument();
+		setup();
+		await fireEvent.click(within(screen.getByRole('alert')).getByRole('button'));
+		expect(await screen.findByTestId('commercial')).toBeInTheDocument();
+		expect(screen.queryByRole('alert')).not.toBeInTheDocument();
 	});
 
 	it('shows the off note when the CRM is not enabled', async () => {
