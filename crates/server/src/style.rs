@@ -328,6 +328,14 @@ fn primitive(type_: &str) -> &'static [&'static str] {
             RESET,
             ".l-box{display:flex;flex-direction:column;gap:var(--space-gap-stack);padding-block:var(--space-inset-card);padding-inline:var(--space-inset-card)}",
         ],
+        // The link of the box's heading covers the box; what else can be pressed stays above it.
+        "box_linked" => &[
+            ".l-box.card-linked{isolation:isolate}",
+            ".l-box.card-linked .l-heading>a::after{content:'';position:absolute;inset:0;border-radius:var(--radius-card)}",
+            ".l-box.card-linked .l-heading>a:focus-visible{outline:none}",
+            ".l-box.card-linked .l-heading>a:focus-visible::after{outline:2px solid var(--color-border-focus,currentColor);outline-offset:-4px}",
+            ":where(.l-box.card-linked) :where(.btn,.l-paragraph a,.prose a,.facts-list a){position:relative;z-index:1}",
+        ],
         "divider" => {
             &[".l-divider{border:0;border-block-start:1px solid var(--color-border-default)}"]
         }

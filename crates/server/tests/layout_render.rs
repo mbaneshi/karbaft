@@ -1467,3 +1467,99 @@ async fn an_icon_takes_a_size_step() {
     assert!(!css.contains("[id=\"i1\"]{font-size:"), "{css}");
     assert!(main_of(&html).contains("width=\"1.25em\""));
 }
+
+// ---- A card is one link: the address on its heading covers the box ----
+
+#[tokio::test]
+async fn a_linked_heading_covers_its_card_and_only_its_card() {
+    let head = |id: &str, href: Option<&str>| {
+        let mut p = json!({"text": "عنوان", "level": 3});
+        if let Some(h) = href {
+            p["href"] = json!(h);
+        }
+        leaf(id, "heading", p)
+    };
+    let card = |id: &str, kids: Vec<Value>| holder(id, "box", Value::Null, kids);
+    let press = |id: &str| {
+        leaf(
+            id,
+            "button",
+            json!({"label": "تماس", "href": "tel:+989000000000"}),
+        )
+    };
+    let t = setup(section(vec![
+        holder(
+            "g",
+            "grid",
+            Value::Null,
+            vec![
+                card(
+                    "one",
+                    vec![head("h1", Some("/a1")), text("p1"), press("b1")],
+                ),
+                card(
+                    "deep",
+                    vec![holder(
+                        "s",
+                        "stack",
+                        Value::Null,
+                        vec![head("h2", Some("/a2"))],
+                    )],
+                ),
+                card("plain", vec![head("h3", None), press("b3")]),
+                card(
+                    "two",
+                    vec![head("h4", Some("/a4")), head("h5", Some("/a5"))],
+                ),
+                card("outer", vec![card("inner", vec![head("h6", Some("/a6"))])]),
+                card(
+                    "asks",
+                    vec![
+                        head("h7", Some("/a7")),
+                        leaf("f", "form", json!({"target": "lead"})),
+                    ],
+                ),
+            ],
+        ),
+        card("section", vec![head("h8", Some("/a8"))]),
+    ]))
+    .await;
+    let body = t.html("/a").await;
+    let main = main_of(&body);
+    for (id, covered) in [
+        ("one", true),
+        ("deep", true),
+        ("plain", false),
+        ("two", false),
+        ("outer", false),
+        ("inner", true),
+        ("asks", false),
+        ("section", false),
+    ] {
+        let class = if covered { " card-linked" } else { "" };
+        let want = format!(r#"<div id="{id}" class="block l l-box{class}">"#);
+        assert!(main.contains(&want), "{want} in {main}");
+    }
+    // One link per address: the card adds no second stop and no second name.
+    assert_eq!(main.matches(r#"href="/a1""#).count(), 1, "{main}");
+    assert!(main.contains(r#"<a href="/a1">عنوان</a>"#), "{main}");
+    // The other button stays above the cover.
+    let css = page_style(&body).expect("a page with a box has a style");
+    assert!(
+        css.contains(".l-box.card-linked .l-heading>a::after"),
+        "{css}"
+    );
+    assert!(css.contains("z-index:1"), "{css}");
+}
+
+#[tokio::test]
+async fn a_page_without_a_linked_card_has_no_rule_for_one() {
+    let t = setup(section(vec![holder(
+        "g",
+        "grid",
+        Value::Null,
+        vec![holder("x", "box", Value::Null, vec![text("p")])],
+    )]))
+    .await;
+    assert!(!t.html("/a").await.contains(".l-box.card-linked"));
+}

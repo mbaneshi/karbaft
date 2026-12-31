@@ -849,7 +849,7 @@ fn render_node<'a>(
         return None;
     }
     let html = if karb_core::site::is_container(&b.type_) {
-        render_container(state, page, b, cx, uses, count)?
+        render_container(state, page, b, cx, uses, nested, count)?
     } else {
         let html = render_block(state, page, b, cx.form, cx.bookings, cx.bound, cx.site)?;
         match b.type_.as_str() {
@@ -898,6 +898,29 @@ fn render_node<'a>(
     Some(html)
 }
 
+/// Whether the link of a box's heading covers the whole box: exactly one
+/// heading in it has an address, and it holds nothing a visitor writes in or
+/// opens. A box straight on the page is a section, not a card, unless it is
+/// drawn as one. A box inside it answers for its own heading.
+fn heading_covers(b: &Block, nested: bool) -> bool {
+    /// Linked headings in reach, or `None` for a card that must not be covered.
+    fn linked(nodes: &[Block]) -> Option<usize> {
+        nodes.iter().try_fold(0, |n, c| match c.type_.as_str() {
+            "heading" => {
+                Some(n + usize::from(c.props["href"].as_str().is_some_and(|h| !h.is_empty())))
+            }
+            "box" if linked(&c.children)? > 0 => None,
+            "image" | "text" | "paragraph" | "icon" | "divider" | "button" | "facts"
+            | "drawing" => Some(n),
+            t if karb_core::site::is_container(t) => Some(n + linked(&c.children)?),
+            _ => None,
+        })
+    }
+    b.type_ == "box"
+        && (nested || b.variant.as_deref() == Some("card"))
+        && linked(&b.children) == Some(1)
+}
+
 /// A container whose children render: its template, and its style uses.
 fn render_container<'a>(
     state: &AppState,
@@ -905,6 +928,7 @@ fn render_container<'a>(
     b: &'a Block,
     cx: &RenderCx,
     uses: &mut Vec<StyleUse<'a>>,
+    nested: bool,
     count: &mut usize,
 ) -> Option<String> {
     // A stage draws only frames, at most five; anything else is left out.
@@ -945,8 +969,9 @@ fn render_container<'a>(
     } else {
         vec![]
     };
+    let linked = heading_covers(b, nested);
     let ctx = context! {
-        block => context! { id => &b.id, type => &b.type_, variant => variant.id,
+        block => context! { id => &b.id, type => &b.type_, variant => variant.id, linked => linked,
             props => Value::from(Serde(&b.props)), attrs => Value::from(Serde(&attrs)), frames => frames },
         children => children,
         site => cx.site.clone(),
@@ -959,6 +984,11 @@ fn render_container<'a>(
         }
     };
     uses.push(StyleUse::Primitive { type_: def.type_ });
+    if linked {
+        uses.push(StyleUse::Primitive {
+            type_: "box_linked",
+        });
+    }
     // Where each child stands in this container (kind `place`).
     let me = b.style.unwrap_or_default();
     for c in &b.children {
