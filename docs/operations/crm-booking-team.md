@@ -71,6 +71,15 @@ By reading, on train/b2 `d9f7a3ec9`. **No query of crm or booking names another 
 
 ## Report
 
+**31 December, 20:25 UTC. The page drawing, both pieces in one head: `claude/moves-2-on-10` 50cad2318, tree 84782fade,** on `claude/batch-10` 84e6b14f2: moves-2 5a02bbdd7 and page-draw 80580b6ca. In the program's code nothing met; counters, LEAVES.md and the note did. Eleven guards and fmt green; clippy twice, unit tests, recorded files and the server without the default modules (the without-leads leg) are running. A try for the real join: 13's batch 10 (cf85d347a) isn't on the server; when it is, I join on that one.
+
+**For 5 and contract-file, ONE thing would turn the gate red:** `scripts/boundary-rises` (ci.yml, the boundary step) misses a `Raises:` line in two commits of page-draw. A later commit can't give it, the script reads each commit by itself.
+
+- ac329908a: `leaves:studio:lines` 393 -> 394, `leaves:agent-and-brief:lines` 3667 -> 3668
+- 0eeb6af0a: `LINES_IN_A_CIRCLE` 10039 -> 10142, `leaves:page-builder-and-look:lines` 5622 -> 5674, `leaves:languages:doors` 16 -> 17
+
+Two ways: train/checks takes these counters out before my push; or contract-file puts the same trees with the five lines on a NEW branch (`claude/page-draw-2`, from 21f318cb4 on), without force, and I join that. The trees are the same, so the test run and the readers' yeses hold.
+
 **31 December, 20:08 UTC. `claude/crm-no-2` e01fa4bc2 (m1) answers the rest of m2's list; `claude/no-closes-chat` b70495a0b has it merged in.**
 
 - 8aa6b554a, the contact without a business, can still go alone with 26af769be.
