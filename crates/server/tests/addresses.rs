@@ -19,7 +19,7 @@ use karb_core::{
     wallet::{self, PriceList, UnitPrice, WalletCtx},
 };
 use karb_server::app::{AppState, build_app_with};
-use serde_json::{Value, json};
+use serde_json::{Map, Value, json};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use tower::ServiceExt;
 
@@ -496,11 +496,19 @@ async fn a_page_is_told_who_asks() {
         let want = format!("asked-by-{by}");
         assert!(body.contains(&want), "{agent}: {body}");
     }
-    // A refused send draws the page again: it too is told who asks.
+    // A refused send draws the page again: it too is told who asks. A private
+    // page draws it where the send is sent back to.
+    let robot = "TelegramBot (like TwitterBot)";
     let req = Request::post("/seen/k3y")
-        .header(header::USER_AGENT, "TelegramBot (like TwitterBot)")
+        .header(header::USER_AGENT, robot)
         .header(header::CONTENT_TYPE, "application/x-www-form-urlencoded")
         .body(Body::from(""))
+        .unwrap();
+    let (status, headers, body) = send(&t, req).await;
+    assert_eq!(status, StatusCode::SEE_OTHER, "{body}");
+    let req = Request::get(headers[header::LOCATION].to_str().unwrap())
+        .header(header::USER_AGENT, robot)
+        .body(Body::empty())
         .unwrap();
     let (status, _, body) = send(&t, req).await;
     assert!(body.contains("asked-by-robot"), "{status}: {body}");
@@ -1059,6 +1067,149 @@ async fn two_methods_on_one_path_are_one_modules_own() {
         let want = format!("module second: the address {path} is taken by another route");
         assert_eq!(refused, want);
     }
+}
+
+/// A page's form that says what to write into a send and where it leads, by
+/// the address it was posted to.
+struct Told;
+
+static TOLD: PublicPage = PublicPage {
+    path: "/told/{how}",
+    load: |_, _| Box::pin(async { Ok(json!({})) }),
+    template: "told/page.html",
+    intake: Some("told_ask"),
+};
+
+#[derive(serde::Serialize, serde::Deserialize, schemars::JsonSchema)]
+struct ToldAsk {
+    name: String,
+    #[serde(default)]
+    message: String,
+    #[serde(default)]
+    status: String,
+}
+
+impl karb_core::sdk::Entity for ToldAsk {
+    const TYPE: &'static str = "told_ask";
+    const LABEL: &'static str = "x";
+    const LABEL_PLURAL: &'static str = "x";
+    const TITLE_FIELD: &'static str = "name";
+    const INTAKE_FIELDS: &'static [&'static str] = &["name", "message"];
+}
+
+#[async_trait]
+impl Address for Told {
+    fn path(&self) -> &'static str {
+        TOLD.path
+    }
+    fn who(&self) -> Who {
+        Who::Anyone
+    }
+    fn private(&self) -> bool {
+        true
+    }
+    fn page(&self) -> Option<&PublicPage> {
+        Some(&TOLD)
+    }
+    fn fill(&self, sent: &mut Map<String, Value>, path: &str, key: &str) {
+        match path {
+            "/told/foreign" => sent.insert("status".to_owned(), json!("done")),
+            _ => sent.insert("message".to_owned(), json!(key)),
+        };
+    }
+    fn then(&self, sent: &Map<String, Value>, path: &str) -> String {
+        match path {
+            "/told/away" => "//evil.example".to_owned(),
+            _ => format!("/there/{}", sent["message"].as_str().unwrap_or("")),
+        }
+    }
+    async fn answer(&self, req: karb_core::sdk::Request) -> Result<Answer, Refuse> {
+        TOLD.answer(req).await
+    }
+}
+
+impl Module for Told {
+    fn manifest(&self) -> &'static str {
+        "id = \"told\"\nversion = \"0.1.0\"\nlabel = \"x\"\nkernel = \">=0.1\"\n"
+    }
+    fn register(&self, m: &mut ModuleBuilder) {
+        m.entity::<ToldAsk>();
+        m.address(Told);
+        m.templates(&[("told/page.html", "asked")]);
+    }
+}
+
+/// A form posted from the site's own page.
+fn posted(uri: &str, body: &'static str) -> Request<Body> {
+    Request::builder()
+        .method(Method::POST)
+        .uri(uri)
+        .header(header::CONTENT_TYPE, "application/x-www-form-urlencoded")
+        .header(header::HOST, "here.example")
+        .header(header::ORIGIN, "http://here.example")
+        .body(Body::from(body))
+        .unwrap()
+}
+
+#[tokio::test]
+async fn a_pages_form_fills_only_intake_fields_and_leads_only_within_the_site() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut all = modules();
+    all.push(Box::new(Told));
+    let (app, state) = build_app_with(Config::minimal(dir.path()), all, Default::default())
+        .await
+        .unwrap();
+    let t = T {
+        app,
+        state,
+        _dir: dir,
+    };
+    let good = "name=a";
+    let stored = async || {
+        let sql = "SELECT COUNT(*) FROM told_told_ask";
+        let n: i64 = sqlx::query_scalar(sql)
+            .fetch_one(&t.state.pool)
+            .await
+            .unwrap();
+        n
+    };
+    for uri in ["/told/foreign", "/told/away"] {
+        let (status, headers, _) = send(&t, posted(uri, good)).await;
+        assert_eq!(status, StatusCode::INTERNAL_SERVER_ERROR, "{uri}");
+        assert!(!headers.contains_key(header::LOCATION), "{uri}");
+        assert_eq!(stored().await, 0, "{uri}");
+    }
+}
+
+/// One site, few sends: every form has a limit.
+#[tokio::test]
+async fn a_pages_form_is_led_by_what_was_sent() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut all = modules();
+    all.push(Box::new(Told));
+    let (app, state) = build_app_with(Config::minimal(dir.path()), all, Default::default())
+        .await
+        .unwrap();
+    let t = T {
+        app,
+        state,
+        _dir: dir,
+    };
+    let good = "name=a";
+    let mut led = Vec::new();
+    for body in [good, good, "name=b"] {
+        let (status, headers, page) = send(&t, posted("/told/there", body)).await;
+        assert_eq!(status, StatusCode::SEE_OTHER, "{page}");
+        led.push(headers[header::LOCATION].to_str().unwrap().to_owned());
+    }
+    assert_eq!(led[0].len(), "/there/".len() + 48, "{led:?}");
+    assert_eq!(led[0], led[1]);
+    assert_ne!(led[0], led[2]);
+    // A page that says it is private sends a refusal back as a redirect.
+    let (status, headers, _) = send(&t, posted("/told/there", "")).await;
+    assert_eq!(status, StatusCode::SEE_OTHER);
+    let back = headers[header::LOCATION].to_str().unwrap().to_owned();
+    assert!(back.starts_with("/told/there?again="), "{back}");
 }
 
 /// A module whose address is a route the server already has.
