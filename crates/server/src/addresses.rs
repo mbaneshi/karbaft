@@ -7,19 +7,20 @@ use crate::app_mounts::none_match;
 use crate::end_users::Subject;
 use crate::forms::too_many;
 use crate::limiter::ClientKey;
+use crate::module_pages::{on_this_site, see};
 use crate::problem::Problem;
-use crate::public::{base_ctx, not_found, server_error};
+use crate::public::{base_ctx, counted, not_found, server_error};
 use axum::{
     Json, Router,
     body::Body,
     extract::Query,
     extract::{FromRequestParts, RawPathParams, Request, State},
-    http::{HeaderValue, Method, StatusCode, header, request::Parts},
+    http::{HeaderValue, Method, StatusCode, Uri, header, request::Parts},
     middleware::{from_fn, map_response},
     response::{Html, IntoResponse, Response},
     routing::{MethodFilter, on},
 };
-use karb_core::address::{Answer, Declared, KeyHolder, Refuse, Takes, Who, text_type};
+use karb_core::address::{Answer, Declared, KeyHolder, Refuse, Takes, Who, page_status, text_type};
 use karb_core::{
     auth::{self, Actor, ActorKind},
     command::{CommandError, FieldErrors},
@@ -27,12 +28,14 @@ use karb_core::{
     policy::Decision,
     storage::content,
 };
+use karb_visits::analytics::Visit;
 use minijinja::{Value, context};
 use std::borrow::Cow;
 use std::collections::BTreeMap;
 use std::collections::{BTreeSet, HashMap};
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::{Arc, RwLock};
+use std::time::Duration;
 
 /// Adds one route per declared address, whatever the module's state. One
 /// that takes a route already there is refused.
@@ -231,9 +234,10 @@ async fn keyed(
 async fn caller(
     state: &AppState,
     module: &str,
-    who: Who,
+    at: &Declared,
     parts: &mut Parts,
 ) -> Result<(Actor, RawPathParams), Response> {
+    let who = at.who;
     let mut member = None;
     let person = match who {
         Who::Person(_) | Who::Staff => {
@@ -250,7 +254,10 @@ async fn caller(
     };
     let params = RawPathParams::from_request_parts(parts, state).await;
     let params = params.map_err(IntoResponse::into_response)?;
-    if !state.modules.is_enabled(module) {
+    // After a subscription ends staff still read, as they do the records.
+    let staff_reads =
+        only_reads(who, &parts.method, at.writes_on_get()) && state.modules.open_to_read(module);
+    if !state.modules.is_enabled(module) && !staff_reads {
         // By whom the address is for, not by who happens to be signed in: a
         // public address answers everyone alike.
         return Err(match who {
@@ -288,6 +295,47 @@ async fn caller(
         // Answered by `keyed`, never here.
         (Who::Key, _) => Err(no_key()),
     }
+}
+
+/// The query as a map. Under `/v1/` a key that comes twice is refused: taken
+/// once, "only these" would be answered with other than was asked. At a page's
+/// address the last one counts, as at the pages: a link with a tag twice still
+/// opens. Reading texts does not fail today; if it ever does, that is refused
+/// under `/v1/`, not taken as no query, and a page answers as with none.
+fn one_of_each(uri: &Uri) -> Result<BTreeMap<String, String>, FieldErrors> {
+    let why = "the query cannot be read";
+    let pairs = match Query::<Vec<(String, String)>>::try_from_uri(uri) {
+        Ok(Query(pairs)) => pairs,
+        Err(_) if is_api(uri.path()) => {
+            return Err(FieldErrors::root("invalid", why.to_owned()));
+        }
+        Err(_) => Vec::new(),
+    };
+    let mut query = BTreeMap::new();
+    for (key, value) in pairs {
+        if query.insert(key.clone(), value).is_some() && is_api(uri.path()) {
+            let mut twice = FieldErrors::default();
+            let why = format!("{why}: this key comes twice");
+            twice.insert(format!("/{key}"), "invalid".to_owned(), why);
+            return Err(twice);
+        }
+    }
+    Ok(query)
+}
+
+/// Whether the call is a signed-in member of staff's. A new kind of caller does
+/// not compile until it is said here.
+fn staffs(who: Who) -> bool {
+    match who {
+        Who::Person(_) | Who::Staff => true,
+        Who::Visitor(_) | Who::Anyone | Who::Member(_) | Who::Key => false,
+    }
+}
+
+/// Whether such a call is staff only looking. A new kind of caller does not
+/// compile until it is said here.
+fn only_reads(who: Who, method: &Method, writes_on_get: &[&str]) -> bool {
+    staffs(who) && matches!(*method, Method::GET | Method::HEAD) && writes_on_get.is_empty()
 }
 
 /// Whether an answer of such an address is one caller's own. A new kind of
@@ -334,6 +382,50 @@ fn text(state: &AppState, module: &str, at: &Declared, kind: &str, body: String)
     }
 }
 
+/// A wait as `Retry-After` says it: never less than it is, never none.
+pub(crate) fn whole_seconds(wait: Duration) -> u64 {
+    (wait.as_secs() + u64::from(wait.subsec_nanos() > 0)).max(1)
+}
+
+/// `res`, a 429, with how long to wait. A page that could not be drawn is a
+/// fault and says nothing of the kind.
+pub(crate) fn wait_first(wait: Duration, mut res: Response) -> Response {
+    if res.status() == StatusCode::TOO_MANY_REQUESTS {
+        let secs = HeaderValue::from(whole_seconds(wait));
+        res.headers_mut().insert(header::RETRY_AFTER, secs);
+    }
+    res
+}
+
+/// The status of a page, when it is one a page may have.
+pub(crate) fn drawn(status: u16) -> Option<StatusCode> {
+    page_status(status).then(|| StatusCode::from_u16(status).ok())?
+}
+
+/// A module's page in the site's frame: its template, its data, and where the
+/// template is told it is.
+async fn draw(
+    state: &AppState,
+    at: &Declared,
+    parts: &mut Parts,
+    status: StatusCode,
+    (template, data, path): (&'static str, serde_json::Value, &str),
+) -> Response {
+    let data = Value::from(minijinja::value::Serde(&data));
+    let (site, theme) = base_ctx(state).await;
+    let page = context! { path };
+    let ctx = context! { site, theme, data, page, sent => false };
+    match state.renderer.render(template, ctx) {
+        // A page anyone may open counts as one of the site's pages.
+        Ok(html) if at.who == Who::Anyone => {
+            let Ok(visit) = Visit::from_request_parts(parts, state).await;
+            counted(state, &visit, (status, Html(html)).into_response())
+        }
+        Ok(html) => kept_by_nobody(at, (status, Html(html)).into_response()),
+        Err(e) => server_error(state, template, &e),
+    }
+}
+
 async fn serve(state: AppState, module: &str, at: &Declared, request: Request) -> Response {
     let (mut parts, body) = request.into_parts();
     let (actor, params, holder) = if at.who == Who::Key {
@@ -350,7 +442,7 @@ async fn serve(state: AppState, module: &str, at: &Declared, request: Request) -
             Err(e) => return e.into_response(),
         }
     } else {
-        match caller(&state, module, at.who, &mut parts).await {
+        match caller(&state, module, at, &mut parts).await {
             Ok((actor, params)) => (actor, params, None),
             Err(res) => return res,
         }
@@ -368,17 +460,13 @@ async fn serve(state: AppState, module: &str, at: &Declared, request: Request) -
     let house = Arc::new(state.agent_house());
     request.served(env!("KARB_VERSION"), house, holder);
     request.head = parts.method == Method::HEAD;
-    let query = Query::<BTreeMap<String, String>>::try_from_uri(&parts.uri);
-    // A query that cannot be read is refused: taken as none, "only these"
-    // would be answered with all.
-    request.query = match query {
-        Ok(Query(query)) => query,
-        Err(_) => {
-            let why = FieldErrors::root("invalid", "the query cannot be read".to_owned());
-            return Problem::from(CommandError::Invalid(why)).into_response();
-        }
+    request.query = match one_of_each(&parts.uri) {
+        Ok(query) => query,
+        Err(why) => return Problem::from(CommandError::Invalid(why)).into_response(),
     };
-    request.holds_inbox(state.inbox.clone());
+    if staffs(at.who) {
+        request.holds_inbox(state.inbox.clone());
+    }
     let headers = parts.headers.iter();
     // No module is told a session, and only an address for a key the key.
     let headers = headers.filter(|(k, _)| {
@@ -408,23 +496,27 @@ async fn serve(state: AppState, module: &str, at: &Declared, request: Request) -
     let what = at.path;
     match at.answer(request).await {
         Ok(Answer::Page {
+            status,
             template,
             data,
             path,
         }) => {
-            let data = Value::from(minijinja::value::Serde(&data));
-            let (site, theme) = base_ctx(&state).await;
-            let page = context! { path };
-            let ctx = context! { site, theme, data, page, sent => false };
-            match state.renderer.render(template, ctx) {
-                Ok(html) => Html(html).into_response(),
-                Err(e) => server_error(&state, template, &e),
-            }
+            let Some(status) = drawn(status) else {
+                return server_error(&state, what, &format!("{status} is no page's status"));
+            };
+            draw(&state, at, &mut parts, status, (template, data, path)).await
         }
         Ok(Answer::Published { .. }) => server_error(&state, what, &"is not a page"),
+        Ok(Answer::Go(to)) if on_this_site(&to) => kept_by_nobody(at, see(&state, to)),
+        Ok(Answer::Go(_)) => server_error(&state, what, &"may lead on only within the site"),
         Ok(Answer::Leave(url)) => match HeaderValue::from_str(&url) {
             Ok(url) if at.leaves_site => {
-                (StatusCode::FOUND, [(header::LOCATION, url)]).into_response()
+                // After a send the other site is asked with a GET.
+                let status = match at.method {
+                    karb_core::address::Method::Get => StatusCode::FOUND,
+                    _ => StatusCode::SEE_OTHER,
+                };
+                (status, [(header::LOCATION, url)]).into_response()
             }
             _ => server_error(&state, what, &"may not redirect there"),
         },
@@ -489,13 +581,22 @@ async fn serve(state: AppState, module: &str, at: &Declared, request: Request) -
             content_type, body, ..
         }) => text(&state, module, at, content_type, body),
         Err(Refuse::Full(wait)) => {
-            let secs = wait.as_secs() + u64::from(wait.subsec_nanos() > 0);
-            let secs = secs.max(1);
+            let secs = whole_seconds(wait);
             if !is_api(what) {
                 return too_many(&state, secs).await;
             }
             let after = [(header::RETRY_AFTER, HeaderValue::from(secs))];
             (after, Problem::rate_limited()).into_response()
+        }
+        Err(Refuse::FullPage {
+            wait,
+            template,
+            data,
+        }) => {
+            let asked = parts.uri.path().to_owned();
+            let page = (template, data, asked.as_str());
+            let full = StatusCode::TOO_MANY_REQUESTS;
+            wait_first(wait, draw(&state, at, &mut parts, full, page).await)
         }
         Err(Refuse::Said { status, code, text }) => match StatusCode::from_u16(status) {
             Ok(status) if status.is_client_error() || status.is_server_error() => {
@@ -612,5 +713,23 @@ mod tests {
         let at = Declared::of(std::sync::Arc::new(Theirs));
         let res = inert(&at, "text/csv", Vec::new());
         assert_eq!(res.headers()[header::CACHE_CONTROL], "no-store");
+    }
+
+    #[test]
+    fn staff_only_look_where_nothing_is_written() {
+        let staff = Who::Person(&["x:read"]);
+        assert!(only_reads(staff, &Method::GET, &[]));
+        assert!(only_reads(staff, &Method::HEAD, &[]));
+        assert!(only_reads(Who::Staff, &Method::GET, &[]));
+        assert!(!only_reads(staff, &Method::POST, &[]));
+        assert!(!only_reads(staff, &Method::GET, &["x.note"]));
+        for who in [
+            Who::Anyone,
+            Who::Key,
+            Who::Visitor("x:see"),
+            Who::Member("x:own"),
+        ] {
+            assert!(!only_reads(who, &Method::GET, &[]));
+        }
     }
 }

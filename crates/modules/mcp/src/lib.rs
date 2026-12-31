@@ -506,6 +506,58 @@ pub struct Keys {
     pub keys: Vec<KeyInfo>,
 }
 
+/// The keys `user` holds that are neither revoked nor past their end, newest
+/// first.
+pub(crate) async fn own_keys(
+    read: &mut Read,
+    user: &str,
+    now: chrono::DateTime<chrono::Utc>,
+) -> Result<Vec<KeyInfo>, CommandError> {
+    let rows: Vec<ListRow> = sqlx::query_as(
+        "SELECT id, label, created_at, expires_at, last_used_at, types \
+         FROM mcp_key WHERE user_id = ? AND revoked_at IS NULL AND expires_at > ? \
+         ORDER BY created_at DESC, id DESC",
+    )
+    .bind(user)
+    .bind(to_db(now))
+    .fetch_all(read.conn())
+    .await
+    .map_err(other)?;
+    let mut unpublished = Vec::new();
+    let mut api_of = HashMap::new();
+    for row in &rows {
+        if read.row(&unpublished_table(), &row.0).await?.is_some() {
+            unpublished.push(row.0.clone());
+        }
+        let names = grants(read, &row.0).await?;
+        if !names.is_empty() {
+            api_of.insert(row.0.clone(), names);
+        }
+    }
+    let mut last = HashMap::new();
+    for row in &rows {
+        if let Some(at) = newer(read, &row.0, row.4.clone()).await? {
+            last.insert(row.0.clone(), at);
+        }
+    }
+    let keys = rows
+        .into_iter()
+        .map(|(id, label, created_at, expires_at, _, types)| KeyInfo {
+            api: api_of.remove(&id),
+            unpublished: unpublished.contains(&id),
+            last_used_at: last.remove(&id),
+            id,
+            label,
+            created_at,
+            expires_at,
+            // Unreadable: the key is refused, so it reaches
+            // nothing. Listed all the same, to be revoked.
+            types: stored_types(types).unwrap_or_else(|_| Some(Vec::new())),
+        })
+        .collect();
+    Ok(keys)
+}
+
 pub struct ListKeys {
     db: Db,
 }
@@ -522,48 +574,7 @@ impl Command for ListKeys {
 
     async fn execute(&self, ctx: &Ctx, _input: ListInput) -> Result<Keys, CommandError> {
         let mut read = self.db.read().await?;
-        let rows: Vec<ListRow> = sqlx::query_as(
-            "SELECT id, label, created_at, expires_at, last_used_at, types \
-             FROM mcp_key WHERE user_id = ? AND revoked_at IS NULL AND expires_at > ? \
-             ORDER BY created_at DESC, id DESC",
-        )
-        .bind(&ctx.actor.sub)
-        .bind(to_db(ctx.clock.now()))
-        .fetch_all(read.conn())
-        .await
-        .map_err(other)?;
-        let mut unpublished = Vec::new();
-        let mut api_of = HashMap::new();
-        for row in &rows {
-            if read.row(&unpublished_table(), &row.0).await?.is_some() {
-                unpublished.push(row.0.clone());
-            }
-            let names = grants(&mut read, &row.0).await?;
-            if !names.is_empty() {
-                api_of.insert(row.0.clone(), names);
-            }
-        }
-        let mut last = HashMap::new();
-        for row in &rows {
-            if let Some(at) = newer(&mut read, &row.0, row.4.clone()).await? {
-                last.insert(row.0.clone(), at);
-            }
-        }
-        let keys = rows
-            .into_iter()
-            .map(|(id, label, created_at, expires_at, _, types)| KeyInfo {
-                api: api_of.remove(&id),
-                unpublished: unpublished.contains(&id),
-                last_used_at: last.remove(&id),
-                id,
-                label,
-                created_at,
-                expires_at,
-                // Unreadable: the key is refused, so it reaches
-                // nothing. Listed all the same, to be revoked.
-                types: stored_types(types).unwrap_or_else(|_| Some(Vec::new())),
-            })
-            .collect();
+        let keys = own_keys(&mut read, &ctx.actor.sub, ctx.clock.now()).await?;
         Ok(Keys { keys })
     }
 }

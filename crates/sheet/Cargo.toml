@@ -1,0 +1,24 @@
+[package]
+name = "karb-sheet"
+description = "The style sheets of a karb public page, written from a theme and a page's node style."
+edition.workspace = true
+license.workspace = true
+version.workspace = true
+authors.workspace = true
+homepage.workspace = true
+repository.workspace = true
+
+# Pure: no kernel, no web, no database (crates/core/tests/sheet_crate.rs).
+[dependencies]
+karb-look = { path = "../look" }
+karb-theme = { path = "../theme" }
+karb-tree = { path = "../tree" }
+serde_json = "1.0.154"
+tracing = "0.1.44"
+
+[dev-dependencies]
+schemars = "1"
+sha2 = "0.11.3"
+
+[lints.rust]
+unsafe_code = "forbid"

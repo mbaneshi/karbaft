@@ -2,9 +2,15 @@
 //!
 //! - `GET /v1/api/names`: what a key of this person could be given.
 //! - `GET /v1/mcp/types`: the record types one could reach.
+//! - `GET /v1/reads/mcp.keys`: the person's own keys.
 
 use crate::http::{also, surface};
-use karb_core::sdk::{Address, Answer, ModuleBuilder, Refuse, Request, Who, async_trait};
+use karb_core::sdk::{
+    Address, Answer, CommandError, ModuleBuilder, NamedRead, Read, Refuse, Request, Who,
+    async_trait,
+};
+use schemars::JsonSchema;
+use serde::Serialize;
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
 
@@ -13,6 +19,53 @@ const MANAGE: &[&str] = &["mcp:manage"];
 pub(crate) fn register(m: &mut ModuleBuilder) {
     m.address(Types);
     m.address(Names);
+    let keys = NamedRead::new("mcp.keys").rows("keys").of::<KeyRow>();
+    let keys = keys.mine("کلیدهای من", "mcp:manage");
+    m.named_read(keys.load(|read, _| Box::pin(keys_of(read))));
+}
+
+/// A key as `mcp.key.list` gives it, never the key or its hash. A read's field
+/// is one plain value: a list is its names with commas between.
+#[derive(Serialize, JsonSchema)]
+struct KeyRow {
+    #[schemars(extend("x-label" = "شناسه"))]
+    id: String,
+    #[schemars(extend("x-label" = "نام"))]
+    label: String,
+    #[schemars(extend("x-label" = "ساخته‌شده", "x-widget" = "datetime"))]
+    created_at: String,
+    #[schemars(extend("x-label" = "پایان", "x-widget" = "datetime"))]
+    expires_at: String,
+    #[schemars(extend("x-label" = "آخرین استفاده", "x-widget" = "datetime"))]
+    last_used_at: Option<String>,
+    /// Absent for no limit; empty for a key that reaches nothing.
+    #[schemars(extend("x-label" = "نوع‌ها"))]
+    types: Option<String>,
+    #[schemars(extend("x-label" = "منتشرنشده‌ها را می‌بیند"))]
+    unpublished: bool,
+    /// Absent for an MCP key.
+    #[schemars(extend("x-label" = "کارهای مجاز برنامه"))]
+    api: Option<String>,
+}
+
+async fn keys_of(read: &mut Read) -> Result<Value, CommandError> {
+    let me = read.me()?;
+    let keys = crate::own_keys(read, &me.id, me.now).await?;
+    let joined = |names: Vec<String>| names.join(",");
+    let rows: Vec<KeyRow> = keys
+        .into_iter()
+        .map(|k| KeyRow {
+            id: k.id,
+            label: k.label,
+            created_at: k.created_at,
+            expires_at: k.expires_at,
+            last_used_at: k.last_used_at,
+            types: k.types.map(joined),
+            unpublished: k.unpublished,
+            api: k.api.map(joined),
+        })
+        .collect();
+    Ok(json!({ "keys": rows }))
 }
 
 fn ok(items: Vec<Value>) -> Result<Answer, Refuse> {
