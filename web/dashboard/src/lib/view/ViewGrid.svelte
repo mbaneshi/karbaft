@@ -42,6 +42,10 @@
 	.view-grid {
 		display: grid;
 	}
+	/* None of its views has a value yet: no gap is left for them. */
+	.view-grid:empty {
+		display: none;
+	}
 	.min-card {
 		grid-template-columns: repeat(auto-fit, minmax(min(100%, 9.5rem), 1fr));
 	}

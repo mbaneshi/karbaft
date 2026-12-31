@@ -75,7 +75,9 @@
     {
       "fields": [
         "rows",
-        "more"
+        "more",
+        "entries",
+        "exits"
       ],
       "filters": [
         "from",
@@ -85,6 +87,22 @@
       "name": "bazdid.pages",
       "permission": "analytics:read",
       "route": "GET /v1/bazdid/pages",
+      "shape": "scalar"
+    },
+    {
+      "fields": [
+        "sessions",
+        "avg_session_seconds",
+        "flows"
+      ],
+      "filters": [
+        "from",
+        "to"
+      ],
+      "label": "مسیرهای بازدید",
+      "name": "bazdid.paths",
+      "permission": "analytics:read",
+      "route": "GET /v1/bazdid/paths",
       "shape": "scalar"
     },
     {

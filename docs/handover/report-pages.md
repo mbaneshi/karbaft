@@ -1,26 +1,56 @@
-# The visitor-report pages on batch 3
+# The report pages from documents: what stands, and two questions
 
-For G, cell-spec and 13. The report frame (`claude/report-frame`, 8ecf38d8a, F2's yes) had not reached batch 3: it conflicted
-with it. This branch is the two joined; no page's code is new here.
+For F, G, cell-spec and 13. By the reports session, 31 December. Nine pages; `docs/operations/pages-from-documents.md` has the table.
 
 | Page | State |
 |---|---|
 | overview, live, sources | from documents before this |
-| pages, clicks, devices | from documents with this branch, one line each over `ReportScreen` |
-| paths | by hand, on the list of exceptions |
-| places | by hand; needs a decision, below |
+| pages, clicks, devices | from documents, `claude/report-pages` (#1574): the frame of 8ecf38d8a on batch 3 |
+| **paths** | **from its document, `claude/report-pages-2`.** No longer an exception |
+| places | pinned; waits for question 1 |
+| `/sales/numbers` | pinned; waits for question 2 |
 
-**The join.** `view-range.json` moved into `crates/views` with the others. The two other conflicts were counted numbers. They rise by
-what the frame had recorded (`Raises:` lines in the merge): nothing new. `scripts/join-counts` still says RED for them, because it
-looks for the reason in the frame's branch under the new row names.
+**Pinned** means `page.test.ts` beside the page: order, waiting, empty, failed, refused, one read answered before the other. Thirteen small
+faults planted in the three pages were all caught.
 
-**Old beside new.** pages, clicks and devices, each with data, empty and failed, at 360 and 1280, light and dark, in Persian: 36
-pairs of pictures, no difference a person can see (33 the same to the pixel; three differ by at most a shade or so in a few dozen
-pixels). There is no switch: these pages have one drawing, as on the frame's branch.
+## paths: no new name was needed
 
-**places.** Its list is a `report-panel` like the others. Its map is not: no view node draws a map, and no other page has one. Two ways:
+Its two reads interleave (entries, flows, exits), which one read for the whole document could not draw. Now each view of a report page
+gets the read its own `bind` names, with that read's waiting and failure, as on the operator's home. `ReportScreen` asks every read the
+document names, once. The pinned tests are green unchanged. The two totals are left out without a visit, by the rule that is there: a
+card whose value is missing is not drawn; an empty `view-grid` now takes no room.
 
-1. On the list of exceptions, beside `paths`. Nothing new.
-2. A node `view-map`: a new public name, a definition of about 60 lines and its drawing in the shared code, for one page.
+For G to look at: `bazdid.pages` declares two more fields, `entries` and `exits`, which the dashboard makes from `rows`. The test that a
+visit read names only what its route answers lists them beside the sources' `kinds`, as made by the dashboard until the server makes them.
 
-Proposed: 1, until a second page wants a map.
+Pictures, old beside new: all six pages the host draws, with data, empty and failed, 360 and 1280, light and dark: 72 pairs, 63 the same to the
+pixel, nine with a dozen pixels of drawing noise.
+
+## Question 1, places: `view-map`
+
+One read, a map and a list. The list is a `report-panel`. For the map:
+
+```json
+{ "id": "map", "type": "view-map",
+  "props": { "title": "text:map", "data": "{{item.countries}}", "inside": "{{item.provinces}}", "insideOf": "IR",
+             "emptyTitle": "text:emptyTitle", "emptyText": "text:emptyWhy", "insideEmpty": "text:mapIranNone" },
+  "bind": { "from": "bazdid.places" } }
+```
+
+- `data` and `inside` are rows of `{key, value}`: an ISO country, an ISO province. The node draws the world, and a second tab when `insideOf` names a
+  country whose map the program has (today only Iran's). Waiting and failure are its own, as a report panel's.
+- **For F:** the name, and `insideOf`: a country in a document, or the site's own country from its facts? I propose the site's country: then the
+  document names none, and a Portuguese site shows the world alone until there is a map of Portugal. That changes what such a site sees.
+- **For G:** the three notes under the list: three `view-footnote`s, or one with three lines?
+
+## Question 2, `/sales/numbers`: no new view, but it will look different
+
+Today's page has tiles, lists of "5 label" and plain tables, all its own. Existing views can show all of it: `stat-card` in a `view-grid`,
+`report-panel` for the lists and tables, `view-head` and `view-action` (`claude/view-writing-row`) for the head. Then it looks like the visit reports, not
+like today. So the founder sees one picture before it is built. Three things under it:
+
+1. **A read this person may not have.** The page has two reads with two rights, and shows the part one may see. A view whose read is refused (403)
+   would draw nothing, and one line says that the activities are missing. Is "refused draws nothing" a rule for every screen, or a word in the document?
+2. **The weeks** put two reads in one table: calls from the activities, won deals from the deals. One table needs one read. I propose the server answers
+   it: `crm.sales_activity` gives the week's `won` when the person may read deals, else nothing.
+3. **Unknown is not zero.** `stat-card` takes a number or nothing, and nothing is not drawn. Today it says «نامعلوم». A `null` value could say it.

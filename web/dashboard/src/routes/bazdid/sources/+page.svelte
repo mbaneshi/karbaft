@@ -53,7 +53,6 @@
 
 <Screen
 	screen="bazdid-sources"
-	read={r}
-	parts={parts(r.data)}
+	asked={{ 'bazdid.sources': { read: r, parts: parts(r.data) } }}
 	args={{ kindsCaption: rangeText(range), hostsCaption: rangeText(range), hostsNote: moreNote(r.data?.more) }}
 />

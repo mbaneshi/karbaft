@@ -38,7 +38,7 @@ pub const DEFINITIONS: [(&str, &str); 19] = [
 pub const ASSISTANT: &str = include_str!("views_assistant.json");
 
 /// The dashboard reads, as `(owner, read)`: the owner is the name's prefix.
-pub fn reads() -> [(&'static str, ReadDecl); 12] {
+pub fn reads() -> [(&'static str, ReadDecl); 13] {
     [
         (
             "bazdid",
@@ -73,8 +73,20 @@ pub fn reads() -> [(&'static str, ReadDecl); 12] {
                 label: "صفحه‌های پربازدید",
                 shape: Shape::Scalar,
                 filters: &["from", "to"],
-                fields: &["rows", "more"],
+                fields: &["rows", "more", "entries", "exits"],
                 route: "GET /v1/bazdid/pages",
+                permission: "analytics:read",
+            },
+        ),
+        (
+            "bazdid",
+            ReadDecl {
+                name: "bazdid.paths",
+                label: "مسیرهای بازدید",
+                shape: Shape::Scalar,
+                filters: &["from", "to"],
+                fields: &["sessions", "avg_session_seconds", "flows"],
+                route: "GET /v1/bazdid/paths",
                 permission: "analytics:read",
             },
         ),

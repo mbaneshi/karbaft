@@ -1,0 +1,116 @@
+{
+	"shape": 1,
+	"screen": "bazdid-paths",
+	"arguments": {
+		"entriesCaption": {
+			"node": "entries",
+			"prop": "caption",
+			"example": "از ۱ آذر تا ۷ آذر"
+		},
+		"entriesEmpty": {
+			"node": "entries",
+			"prop": "emptyText",
+			"example": "هنوز مسیری ساخته نشده است."
+		},
+		"flowsCaption": {
+			"node": "flows",
+			"prop": "caption",
+			"example": "از ۱ آذر تا ۷ آذر"
+		},
+		"flowsEmpty": {
+			"node": "flows",
+			"prop": "emptyText",
+			"example": "هنوز مسیری ساخته نشده است."
+		},
+		"exitsCaption": {
+			"node": "exits",
+			"prop": "caption",
+			"example": "از ۱ آذر تا ۷ آذر"
+		},
+		"exitsEmpty": {
+			"node": "exits",
+			"prop": "emptyText",
+			"example": "هنوز مسیری ساخته نشده است."
+		}
+	},
+	"root": {
+		"id": "",
+		"type": "view",
+		"props": {},
+		"children": [
+			{
+				"id": "totals",
+				"type": "view-grid",
+				"props": {
+					"min": "figure",
+					"gap": "m"
+				},
+				"children": [
+					{
+						"id": "sessions",
+						"type": "stat-card",
+						"props": {
+							"label": "text:sessionsTitle",
+							"value": "{{item.sessions}}"
+						},
+						"bind": {
+							"from": "bazdid.paths"
+						}
+					},
+					{
+						"id": "length",
+						"type": "stat-card",
+						"props": {
+							"label": "text:avgSession",
+							"value": "{{item.avg_session_seconds}}",
+							"format": "duration"
+						},
+						"bind": {
+							"from": "bazdid.paths"
+						}
+					}
+				]
+			},
+			{
+				"id": "entries",
+				"type": "report-panel",
+				"props": {
+					"title": "text:entryPages",
+					"data": "{{item.entries}}",
+					"emptyTitle": "text:emptyTitle",
+					"emptyText": "text:emptyWhy"
+				},
+				"bind": {
+					"from": "bazdid.pages"
+				}
+			},
+			{
+				"id": "flows",
+				"type": "report-panel",
+				"props": {
+					"title": "text:flows",
+					"data": "{{item.flows}}",
+					"emptyTitle": "text:emptyTitle",
+					"emptyText": "text:emptyWhy",
+					"note": "text:flowsDesc"
+				},
+				"bind": {
+					"from": "bazdid.paths"
+				}
+			},
+			{
+				"id": "exits",
+				"type": "report-panel",
+				"props": {
+					"title": "text:exitPages",
+					"data": "{{item.exits}}",
+					"emptyTitle": "text:emptyTitle",
+					"emptyText": "text:emptyWhy"
+				},
+				"bind": {
+					"from": "bazdid.pages"
+				}
+			}
+		]
+	}
+}

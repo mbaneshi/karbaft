@@ -152,6 +152,7 @@ async fn the_views_route_lists_every_view_as_a_definition() {
             "bazdid.live",
             "bazdid.overview",
             "bazdid.pages",
+            "bazdid.paths",
             "bazdid.sources",
             "crm.sales_activity",
             "crm.sales_numbers",
@@ -401,14 +402,20 @@ async fn a_visit_read_names_only_what_its_route_answers() {
             format!("{path}{days}")
         };
         let body = t.json(&asked).await;
-        // The overview's item is made by the dashboard from a nested answer, and so
-        // are the sources' totals per kind: both wait for the server to make them.
+        // The overview's item is made by the dashboard from a nested answer, and so are
+        // the sources' totals per kind and the pages visits began and ended on, both from
+        // `rows`: all wait for the server to make them.
         if r.name == "bazdid.overview" {
             checked += 1;
             continue;
         }
         for f in r.fields {
-            if r.name == "bazdid.sources" && *f == "kinds" {
+            let made = [
+                ("bazdid.sources", "kinds"),
+                ("bazdid.pages", "entries"),
+                ("bazdid.pages", "exits"),
+            ];
+            if made.contains(&(r.name, *f)) {
                 continue;
             }
             assert!(body.get(f).is_some(), "{}: {path} answers no {f}", r.name);
@@ -420,5 +427,5 @@ async fn a_visit_read_names_only_what_its_route_answers() {
         );
         checked += 1;
     }
-    assert_eq!(checked, 6);
+    assert_eq!(checked, 7);
 }
