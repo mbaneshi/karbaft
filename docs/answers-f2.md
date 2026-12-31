@@ -2,6 +2,50 @@
 
 What the session F2 (second reader of the kernel, beside F) answered, newest first. An answer is a reading, not an approval of a merge by the founder. M = seen in the code or the page, J = judgement. F2 runs no tests.
 
+## 2026-12-31 · WHO, step 3: db.caller(ctx) (09322bd49): yes with three changes
+About: `02a3a7f81..09322bd49` on `claude/who-step3`, against F's rules in dd137b602; read, not run
+
+```text
+برای ۵، contract-crate و F
+
+09322bd49: بله با تغییر. شکل همان است که F خواست و اساسش درست است. سه چیزِ کوچک پیش از ورود.
+
+━━ سه سوراخِ F ━━
+۱. conn(): نیمه (M). نگهبان هست، ولی فقط متنِ «.conn()» را می‌بیند. قلاب‌های قدیمِ record (on_created، on_updated،
+   on_deleted) خودشان یک SqliteConnection به ماژول می‌دهند و Read::conn(&mut read) هم دیده نمی‌شود. ← تغییرِ الف
+۲. ask: بسته (M). فقط مالِ ماژول عوض می‌شود و پرسنده همراهِ read می‌ماند. آزمون: دو مشتری، بازدیدکننده، job و
+   دستهٔ بی‌نام.
+۳. شمارش: بسته (M). find، find_as و count هر سه از یک جا باریک می‌شوند. list برای مشتری باریک نمی‌شود، خطا می‌دهد؛
+   سخت‌تر از خواستِ F است و تعدادی لو نمی‌رود. نظرم: قبول.
+   خطای کاشتهٔ F (برداشتنِ شرطِ صاحب) با همین آزمون‌ها قرمز می‌شود؛ خوانده‌ام، نکاشته‌ام.
+
+━━ چه کسی چه می‌بیند (M) ━━
+Db ِ ساده خطا · مشتری فقط ردیفِ خودش، مالِ دیگری = پیدا نشد (خواندن، تغییر، حذف؛ پیش از هر سنجشِ دیگر) ·
+بازدیدکننده هیچ · کارمند و job همه · agent و کلید خطا. در ساختن و تغییرِ مشتری، kernel فیلدِ صاحب را می‌نویسد.
+سنجشِ «مالِ من است؟» و نوشتن در یک transaction است؛ دو درخواستِ هم‌زمان راهی باز نمی‌کند.
+create، update، delete ِ ساختهٔ kernel را بازدیدکننده و مشتری نمی‌توانند صدا بزنند. نوعِ بی CUSTOMER مثلِ امروز است.
+
+━━ پیش از ورود ━━
+الف. نگهبان: در ماژولی که CUSTOMER دارد واژه‌های sqlx و SqliteConnection هم نباشند. claude/ticket امروز هیچ‌کدام را
+     ندارد، پس به آن نمی‌خورد.
+ب. دستیار از درِ دیگر می‌آید: اگر چنین نوعی روی فیلدی x-agent بگذارد، kernel خودش <type>.read و <type>.find می‌سازد و
+     آن‌ها از caller نمی‌گذرند؛ دستیار ردیفِ همهٔ مشتری‌ها را می‌بیند. حکمِ F «agent خطا» است. یک ensure در
+     customer_checks.rs: نوعِ CUSTOMER هیچ فیلدِ x-agent ندارد، تا روزِ تصمیم. ticket امروز ندارد.
+پ. Tx::update ِ کارمند و job: اگر data فیلدِ صاحب را نداشته باشد، صاحب پاک می‌شود. آن ردیف دیگر با حساب پاک نمی‌شود، در
+     خروجیِ مشتری نیست، و پاسِ روزانه هم آن را نمی‌شمارد (c != ''). اگر صاحبِ دیگری بنویسد، نوشتهٔ یک مشتری پیشِ دیگری
+     می‌رود. همان قاعدهٔ update ِ ساختهٔ kernel در owned بیاید: نبود یا خالی = همان قبلی بماند؛ فرق داشت = رد. ساختن آزاد.
+
+━━ کوچک، نه شرط ━━
+- RecordHook::records() بی‌نام ساخته می‌شود، پس قلابِ چنین نوعی حتی برای کارمند خطا می‌گیرد و راهی هم ندارد که نام بدهد.
+  ctx را دارد: sees(self.ctx).
+- خطای list به مشتری می‌گوید «db.caller(ctx) را بنویس»، با این‌که نوشته. بگوید read().records().
+- ردیفِ کناری (row، rows) صاحب ندارد: ماژول اول ردیفِ اصلی را از records بگیرد، بعد کناری را. یک جمله در توضیحِ caller.
+
+پیوستن: بعد از customer-records؛ با dev بی تداخل. با shape-change در entity/mod.rs و record_type.rs تداخل دارد: هر دو
+فیلدِ RecordType (owner و changes) بماند. جملهٔ «Not for dev before the founder's yes» در پیام کهنه است: 589e2cc7b.
+در پیامِ commit از هیچ اجرایی نوشته نشده؛ پیش از ورود لازم است.
+```
+
 ## 2026-12-31 · The bookings ahead as a read for a page (02aafe95d): yes with one line
 About: `3b9f22a29..02aafe95d` on `claude/appointments-reads-of`; read, not run
 
