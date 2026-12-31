@@ -23,6 +23,10 @@ pub struct Manifest {
     /// as those pages stay open, and not when it is locked.
     #[serde(default)]
     pub asks: Vec<String>,
+    /// The steps of other modules this one runs inside its own writes
+    /// (`<module>.<name>`).
+    #[serde(default)]
+    pub runs: Vec<String>,
 }
 
 pub(crate) fn is_identifier(s: &str) -> bool {

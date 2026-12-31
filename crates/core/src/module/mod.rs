@@ -120,6 +120,7 @@ pub struct ModuleBuilder {
     blocks: Vec<crate::site::ModuleBlock>,
     sources: Vec<crate::site::source::SourceDecl>,
     named_reads: Vec<crate::named_read::NamedRead>,
+    steps: Vec<(&'static str, crate::module_db::Step)>,
     once: Vec<[&'static str; 2]>,
     pub(super) limits: Arc<crate::limits::Limits>,
 }
@@ -198,6 +199,12 @@ impl ModuleBuilder {
     /// What another module may read of this one, by name.
     pub fn named_read(&mut self, read: crate::named_read::NamedRead) {
         self.named_reads.push(read);
+    }
+
+    /// A piece of this module's work another may run inside its own write
+    /// ([`crate::module_db::Tx::run`]), by name.
+    pub fn step(&mut self, name: &'static str, run: crate::module_db::Step) {
+        self.steps.push((name, run));
     }
 
     /// Idempotent DDL for the module's own side tables (e.g. an FTS5 index

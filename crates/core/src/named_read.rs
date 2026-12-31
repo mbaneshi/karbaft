@@ -32,13 +32,13 @@ use crate::command::CommandError;
 use crate::definition::check_schema;
 use crate::entity::EntityDef;
 use crate::manifest::Manifest;
-use crate::module_db::{Answers, Groups, Own, Read};
+use crate::module_db::{Answers, Groups, Own, Read, Step};
 use crate::record_type::{Commanded, Kin};
 use crate::side_table::SideTable;
 use anyhow::{Context, anyhow, bail, ensure};
 use schemars::JsonSchema;
 use serde_json::{Map, Value, json};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 use std::{future::Future, pin::Pin};
 
@@ -265,6 +265,7 @@ pub(crate) type Brought<'a> = (
     &'a Manifest,
     Vec<NamedRead>,
     (Vec<EntityDef>, Vec<SideTable>, Groups),
+    Vec<(&'static str, Step)>,
 );
 
 /// Every named read of the build and who asks it.
@@ -274,6 +275,10 @@ pub struct Reads {
     /// `(asker, read)`, and whether the asker's pages show the owner's rows.
     asks: HashMap<(String, String), bool>,
     own: HashMap<String, Own>,
+    /// By name, with the owner.
+    steps: HashMap<&'static str, (String, Step)>,
+    /// `(runner, step)`.
+    runs: HashSet<(String, String)>,
     on: Box<Answering>,
     kernel: Box<dyn OwnReads>,
 }
@@ -287,7 +292,19 @@ impl Reads {
         on: impl Fn(&str, bool) -> bool + Send + Sync + 'static,
     ) -> anyhow::Result<Arc<Reads>> {
         let (mut all, mut asks, mut own) = (HashMap::new(), HashMap::new(), HashMap::new());
-        for (m, reads, (records, tables, groups)) in modules {
+        let (mut steps, mut runs) = (HashMap::new(), HashSet::new());
+        for (m, reads, (records, tables, groups), opened) in modules {
+            for (name, step) in opened {
+                let mine = name.split('.').next() == Some(&m.id);
+                ensure!(mine, "step {name}: not of {}", m.id);
+                let twice = steps.insert(name, (m.id.clone(), step)).is_some();
+                ensure!(!twice, "step {name}: twice");
+            }
+            for name in &m.runs {
+                let owner = name.split('.').next().unwrap_or_default();
+                ensure!(owner != m.id, "module {owner} runs its own {name}");
+                runs.insert((m.id.clone(), name.clone()));
+            }
             for r in reads {
                 let name = r.name;
                 let gives = !r.parts.is_empty() && r.parts.iter().all(|p| !p.fields.is_empty());
@@ -327,11 +344,18 @@ impl Reads {
             };
             ensure!(known, "module {asker} asks {name}: no such read");
         }
+        for (runner, name) in &runs {
+            let absent = name.split_once('.').is_some_and(|n| !own.contains_key(n.0));
+            let known = absent || steps.contains_key(name.as_str());
+            ensure!(known, "module {runner} runs {name}: no such step");
+        }
         let on = Box::new(on);
         Ok(Arc::new(Reads {
             all,
             asks,
             own,
+            steps,
+            runs,
             on,
             kernel,
         }))
@@ -387,6 +411,15 @@ fn plain(v: &Value) -> bool {
 
 #[async_trait::async_trait]
 impl Answers for Reads {
+    fn step(&self, asker: &str, name: &str) -> anyhow::Result<Option<(Step, String, Own)>> {
+        let said = (asker.to_owned(), name.to_owned());
+        let asked = self.runs.contains(&said);
+        ensure!(asked, "module {asker} does not say that it runs {name}");
+        let found = self.steps.get(name);
+        let on = found.filter(|(owner, _)| (self.on)(owner, false));
+        Ok(on.map(|(owner, step)| (*step, owner.clone(), self.own(owner))))
+    }
+
     fn public(&self, type_: &str) -> Option<bool> {
         let mut defs = self.own.values().flat_map(|own| &own.0);
         defs.find(|d| d.type_ == type_).map(|d| d.public.is_some())

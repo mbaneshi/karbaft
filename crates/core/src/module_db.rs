@@ -34,6 +34,8 @@ use anyhow::anyhow;
 use async_trait::async_trait;
 use serde_json::Value;
 use sqlx::{Sqlite, SqliteConnection, SqlitePool, Transaction};
+use std::future::Future;
+use std::pin::Pin;
 use std::sync::Arc;
 
 struct Inner {
@@ -167,6 +169,7 @@ impl Db {
             events: 0,
             unlogged: 0,
             conned: false,
+            stepping: false,
             emitted: Vec::new(),
         })
     }
@@ -231,9 +234,22 @@ pub(crate) trait Answers: Send + Sync {
         narrow: Value,
     ) -> Result<Option<Value>, CommandError>;
 
+    /// What [`Tx::run`] of the module `asker` runs, with what is its owner's;
+    /// `None`: nobody to run it.
+    fn step(&self, asker: &str, name: &str) -> anyhow::Result<Option<(Step, String, Own)>>;
+
     /// Whether the record type has a public rule; `None`: no such type.
     fn public(&self, type_: &str) -> Option<bool>;
 }
+
+/// A piece of a module's work that another runs inside its own write
+/// ([`Tx::run`]). It gets the write as its owner holds it.
+pub(crate) type Step =
+    for<'a> fn(
+        &'a mut Tx,
+        &'a Ctx,
+        Value,
+    ) -> Pin<Box<dyn Future<Output = Result<Value, CommandError>> + Send + 'a>>;
 
 /// The agent's door from inside a module's command ([`Db::agent`]).
 pub struct ModuleAgent<'a>(&'a dyn Answers);
@@ -406,6 +422,8 @@ pub struct Tx {
     unlogged: i64,
     /// The connection was taken: what it did is not all counted.
     conned: bool,
+    /// A step is running, or one did not end well: nothing more is done.
+    stepping: bool,
     emitted: Vec<(Arc<EntityDef>, String, &'static str)>,
 }
 
@@ -649,10 +667,50 @@ impl Tx {
         Ok(())
     }
 
+    /// Runs `name` (`<module>.<name>`), a step another module opened, named in
+    /// this one's `runs`: its code and its records and tables, in this write,
+    /// one commit, the events under this command's name. It asks no right of
+    /// its own and runs no step itself. `None`: nobody to run it, the owner is
+    /// off or not in this build. After an error nothing of the write is kept.
+    pub async fn run(
+        &mut self,
+        ctx: &Ctx,
+        name: &str,
+        input: Value,
+    ) -> Result<Option<Value>, CommandError> {
+        if self.stepping {
+            return Err(anyhow!("{name}: no step in a step, nor after a failed one").into());
+        }
+        let me = &self.db.inner;
+        let Some((step, owner, own)) = me.reads.step(&me.module, name)? else {
+            return Ok(None);
+        };
+        let mut theirs = Db::new(
+            me.pool.clone(),
+            me.store.clone(),
+            owner,
+            own,
+            me.caps.clone(),
+            me.reads.clone(),
+        );
+        theirs.sees = self.db.sees.clone();
+        theirs.quiet = self.db.quiet;
+        let mine = std::mem::replace(&mut self.db, theirs);
+        self.stepping = true;
+        let out = step(self, ctx, input).await;
+        self.db = mine;
+        self.stepping = out.is_err();
+        out.map(Some)
+    }
+
     /// Commits. Refused (and rolled back) when rows changed but no event
     /// was logged in this transaction (K1), unless every one of them is in a
     /// side table declared unlogged.
     pub async fn commit(mut self) -> Result<(), CommandError> {
+        if self.stepping {
+            let command = &self.command;
+            return Err(anyhow!("{command}: a step did not end well").into());
+        }
         let now = total_changes(&mut self.tx).await?;
         let changed = now - self.baseline;
         // A table made or dropped is no counted change, so a quiet write

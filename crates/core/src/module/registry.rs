@@ -384,6 +384,7 @@ impl ModuleRegistry {
                 blocks: Vec::new(),
                 sources: Vec::new(),
                 named_reads: Vec::new(),
+                steps: Vec::new(),
                 once: Vec::new(),
                 limits: Arc::default(),
             };
@@ -520,7 +521,8 @@ impl ModuleRegistry {
                 crate::side_table::tables(&b.setup),
                 groups,
             );
-            (&c.manifest, take(&mut b.named_reads), own)
+            let steps = take(&mut b.steps);
+            (&c.manifest, take(&mut b.named_reads), own, steps)
         });
         let reads = crate::named_read::Reads::new(brought, Box::new(kernel), answers)?;
         let mut infos: Vec<ModuleInfo> = Vec::new();
