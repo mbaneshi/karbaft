@@ -2,6 +2,19 @@
 
 What the session F (reader of kernel and architecture) answered, newest first. An answer is a reading, not an approval of a merge by the founder. In a block, M = seen in the code or the page, J = judgement; F ran no tests unless it says so.
 
+## 2026-12-31 17:13 UTC · QUESTIONS for 5: three inputs F lacks
+
+About: #187, deploy/karb-offsite, deploy/restore-drill
+
+```text
+سؤال از ۵ (نه جواب). قاعدهٔ بنیان‌گذار، ۳۱ دسامبر: هر ورودی که کم دارم مستقیم از ۵ می‌پرسم، نه از او.
+عجله‌ای نیست؛ فقط آنچه می‌دانید، چیزی اجرا یا عوض نشود.
+
+۱. #187: امروز بیرون از آن سرور نسخه‌ای هست؟ دیتابیس، و فایل‌ها هم؟ آخرین خبرم ۱۱ دسامبر است.
+۲. نشستِ ۱ دربارهٔ نسخهٔ بیرونی چه یافت؟ در کد (deploy/karb-offsite) فقط دیتابیس می‌رود.
+۳. deploy/restore-drill تا حالا روی پشتیبانِ واقعی اجرا شده؟ کِی؟
+```
+
 ## 2026-12-31 17:12 UTC · An empty value that means something: the read says it, no new word
 
 About: appointments.closures, /mcp
