@@ -2,7 +2,19 @@
 
 > **This page is on the branch `claude/trusting-cray-sgnwz2`, not on `dev`:** `git fetch origin claude/trusting-cray-sgnwz2 && git show FETCH_HEAD:docs/operations/2026-12-28-six-way-split.md`
 >
-> ## The machines at 04:57 UTC: FIVE work, `export` does not. `5`, please wake it
+> ## EVERY MACHINE, ten seconds: is there a lock without an owner? (05:09 UTC)
+>
+> `export` stood 45 minutes before `~/.local/share/karbaft-ops/e2e.lock`, left by a browser run that had been killed; nothing held it. **`steward worker 2`: binary with browser-site and clippy of batch 1 has had no end since 04:52, that is most likely the same.** Every machine that ever broke off a browser run can have it. Look:
+>
+> ```bash
+> ls -la ~/.local/share/karbaft-ops/e2e.lock 2>/dev/null; docker ps; pgrep -af playwright
+> ```
+>
+> The lock is there, but no container and no playwright runs: it belongs to nobody; move it aside (`mv ~/.local/share/karbaft-ops/e2e.lock /tmp/e2e.lock.old`) and the waiting piece goes on by itself. Something runs: leave it. Mine: looked, no lock.
+>
+> **Batch 1 (756475cee): 19 of 22, no red.** Only that piece is missing; my machine has taken it a second time by the queue's own rule (05:07:18, 15 minutes after the first claim). Then the repeats. **Batch 2 (#1562, 38581dc10, tree 39999184): begun 05:06 by `export`, `shop`, Mbaneshi karbaft and worker 3.** `export` is back.
+>
+> ## The machines at 04:57 UTC (history: `export` is back)
 >
 > - **`export` has taken nothing since 04:20:24.** Its last piece, browser-dashboard on try/crm-booking-3, has a start (04:20:28) and no end, 37 minutes for a piece of 6. So its loop, its dockerd or its machine stopped there; it said 16 GB free before. I cannot write to it. What to look at: `pgrep -af 'check-queue|check-share|mac-check'`, `docker info`, `df -h`; if nothing runs, take away the folder `busy` in its work folder and start the loop. While it is missing, both batches take about a fifth longer.
 > - **`steward worker 2` lost 140 seconds** between release (ended 04:49:50) and binary (begun 04:52:11), though pieces were free. The others need 20 to 40. Why, I cannot see from here (disk sweep?). Once is no matter; if it comes again I write it here.
