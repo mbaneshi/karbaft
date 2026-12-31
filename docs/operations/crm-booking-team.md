@@ -71,6 +71,12 @@ By reading, on train/b2 `d9f7a3ec9`. **No query of crm or booking names another 
 
 ## Report
 
+**31 December, 04:47 UTC. The third piece is closed to new things (45494a72a); what comes now goes into the fourth.** First in it: the day's count in `src/sql`, `claude/appt-count` 33100f725 (m2: 29.1 ms before, 43 with `find`, 27.8 now). The third piece's modules: 592 passed; its server tests and clippy are running.
+
+For 5 and F, from m2, on `claude/appt-5b` ee49c0603, `docs/operations/2026-12-31-booking-start-times.md`: the start of a booking has no index, and a plain one would not be used; compared as text the edge is wrong only for a start written by the API or an import without milliseconds or with an offset.
+
+**Next at m2:** the third piece by use where it is m1's (the notice's receivers, the reminder's mark, the demo link); then the reads that are left in booking.
+
 **31 December, 04:42 UTC. The second piece is in 13's batch 2. The third piece is now `claude/crm-booking-4` 45494a72a:** booking's nine direct writes, the tests of `closed` and the guard's three lines came on top. Boundary checks green. An earlier head of it (b194fd0e0): clippy 0, the three modules 587 passed; its server run stopped without a result after 122 passed. All three run again on 45494a72a.
 
 m2's finding, nothing changed (`docs/operations/2026-12-31-booking-start-times.md`): the start of a booking has no index.
