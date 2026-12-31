@@ -551,26 +551,27 @@ impl Entity for Opportunity {
         "first_draft_at",
     ];
 
-    async fn on_created(
-        tx: &mut SqliteConnection,
+    async fn created(
+        hook: &mut RecordHook<'_>,
         ctx: &Ctx,
         id: &str,
         data: &Value,
     ) -> anyhow::Result<()> {
-        assess::hold(tx, id, data).await?;
-        history::record(tx, ctx, id, data).await
+        assess::hold(hook, data)?;
+        history::record(hook, ctx, id, data).await
     }
 
-    async fn on_updated(
-        tx: &mut SqliteConnection,
+    async fn updated(
+        hook: &mut RecordHook<'_>,
         ctx: &Ctx,
         id: &str,
         data: &Value,
     ) -> anyhow::Result<()> {
-        assess::hold(tx, id, data).await?;
-        history::record(tx, ctx, id, data).await
+        assess::hold(hook, data)?;
+        history::record(hook, ctx, id, data).await
     }
 
+    /// Still with a connection: a deal's offers are no records yet.
     async fn on_deleted(tx: &mut SqliteConnection, _ctx: &Ctx, id: &str) -> anyhow::Result<()> {
         assess::forget(tx, id).await?;
         offer::forget_deal(tx, id).await?;
@@ -1385,6 +1386,7 @@ impl Module for Crm {
         m.setup(guard::old_reasons());
         m.setup(direct::SETUP);
         m.setup(history::SETUP);
+        m.setup(history::change_table());
         m.setup(history::seen_table());
         m.setup(assess::SETUP);
         m.setup(payments::SETUP);
