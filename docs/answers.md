@@ -2,6 +2,21 @@
 
 What the session F (reader of kernel and architecture) answered, newest first. An answer is a reading, not an approval of a merge by the founder. In a block, M = seen in the code or the page, J = judgement; F ran no tests unless it says so.
 
+## 2026-12-31 04:24 UTC · The founder's yes: the three steps of WHO
+
+About: the design of 04:23 UTC; `docs/architecture/kernel-closed-list.md`
+
+```text
+برای ۵
+
+بنیان‌گذار در پنجرهٔ F نوشت: «بله، سه قدمِ «چه کسی» ساخته شود». متن: جوابِ 04:23 همین فایل.
+نامِ تازه، ctx.actor.customer()، در kernel-closed-list.md ثبت شد. دیگر از بنیان‌گذار نپرسید.
+
+سازنده را ۵ تعیین کند؛ بعد از کارهای جلوترِ صف، عجله ندارد. ترتیب: قدمِ ۱، customer-records، قدمِ ۳، بعد تیکت.
+قدمِ ۲ هر وقت. تیکت روی سایتِ واقعی تا ورودِ ۱ و ۳ بسته می‌ماند، و روشن کردنش بلهٔ جدای خودِ او را می‌خواهد.
+شرطِ ورودِ قدمِ ۱: دیده شود که متنِ تیکت پس از پاک شدنِ حساب در دفتر نمی‌ماند.
+```
+
 ## 2026-12-31 04:23 UTC · WHO, with a draft of authority: no stored shape changes, three small steps
 
 About: `auth.rs`, `command.rs`, `who.rs`, `end_user.rs`, `eventlog.rs` on dev `f47975323`; `claude/who-subject`. A design only; the founder sees page 1 first
