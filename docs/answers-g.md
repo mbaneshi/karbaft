@@ -4,6 +4,48 @@ What the session G answered, newest first. G reads everything outside the kernel
 reading, not the founder's approval of a merge. M = seen in the code, J = judgement, ~ = a guess. G runs nothing: what only a run can
 show is said. Older answers below are shortened to what a maker still needs.
 
+## 2026-12-31 · The common branch (`9b85aca22`): the code is a clear yes; one gate is red and has to be put right before it goes to dev
+
+About: `claude/screens-from-documents` 9b85aca22, all since 82f50f1f0 · for 5, 13, cell-spec, cell-design, F · after batch 4 and pay-grant
+
+### 1 · What is missing: one thing
+
+**`scripts/boundary-rises` روی این شاخه سرخ است (اجرا کردم)، و CI آن را اجرا می‌کند.** سه کامیت عددی را بی‌خطِ `Raises:` بالا برده‌اند:
+
+| کامیت | عدد |
+|---|---|
+| `f0a2818f8` | `leaves:dashboard-shell:lines` 5867 → 5868 |
+| `2826294b7` | `leaves:dashboard-shell:lines` 6023 → 6050 |
+| `90e23a3fb` | `leaves:dashboard-views:lines` 3566 → 3573 |
+
+خط باید در **همان** کامیت باشد، پس نوشتنش در کامیتِ بعدی کافی نیست. راهِ بی‌force: 13 شاخه را به شکلِ یک کامیت بیاورد، با خط‌های `Raises:` ِ همهٔ عددها؛ برای `cdc5e7eb6` هم همین شد.
+
+### 2 · The code: yes
+
+همهٔ خواسته‌ها آمده: خانهٔ جست‌وجو با هر هشت شرط · `auth.forbidden` جدا از `data.forbidden` · زبانه‌ها در صفحهٔ «دسترسی ندارید» · سرصفحه‌ای که نمی‌رود · daftar که از نشانیِ خودش می‌پرسد · نمای رکوردِ تعمیرشده · تستی که خانه‌های هر سند را در هر عمق و در برابرِ همهٔ نوع‌ها می‌سنجد.
+
+اجراشده: **کلِ داشبورد، ۲۲۶۲ از ۲۲۶۲**؛ `svelte-check` بی‌خطا؛ در server `screens`، `views`، `views_frozen`، `answers`، `agent_answers`، `english_names`، `brand_only`، `boundary_ratchet`؛ در هسته `architecture`، `debt_guard`، `leaves_map`، `view`؛ `boundary-check`. کلِ server و عکس‌ها نه.
+
+### 3 · `refusals="in-place"`: yes, small enough and in the right place
+
+- **جایش درست است:** روی `ViewTree`، یعنی حرفِ میزبان، نه کلمه‌ای در سند. پس نه سند می‌تواند قاعده را دور بزند، نه دستیار.
+- **برای جوابِ دستیار همیشگی است:** آن‌جا صفحه نیست؛ «این صفحه فقط برای کسی است که…» زیرِ یک پیام بی‌معنی بود.
+- **برای خانه موقتی است.** خانه کلید ندارد و زنده است، پس بی‌تغییر ماندنش برای این ورود درست است. ولی امروز نامِ بخشِ بی‌حق را می‌گوید و قاعدهٔ F برای هر صفحه است. یک خط در فهرستِ کارها: بعد از دیدنِ بنیان‌گذار، خانه هم به قاعده بیاید.
+
+### 4 · What a person sees with the switches off
+
+1. `/e/[type]`: راهنمای جست‌وجو حالا راست می‌گوید: «فقط در نام‌ها می‌گردد».
+2. دیگر هیچ (M). صفحه‌های فروشگاه، daftar و خانه همان‌اند.
+
+### 5 · Later, none of it stops this
+
+- **دوازده عکسِ خانه با عکسِ مرجع فرق دارند.** سازنده می‌گوید پیش از این هم داشتند. یک نفر یک بار نگاه کند و مرجع را تازه کند؛ عکسی که همیشه فرق دارد چیزی را نگه نمی‌دارد.
+- پیش از روشن شدنِ اولین صفحهٔ رکورد: دو چیزی که در `6bb908420` گفتم (سرصفحه بعد از «دوباره»، و نامِ کهنه).
+- متنِ بلند در فهرست کوتاه می‌شود. اگر روزی `list-detail` روی `entities.list` بیاید، پنجرهٔ جزئیاتش هم همان متنِ کوتاه را نشان می‌دهد (M). امروز هیچ سندی این را ندارد.
+- `lib/view` تابعِ `excerpt` را از پوشهٔ فروشگاه می‌گیرد؛ به `lib` برود.
+
+**برای 13:** با `dev` و pay-grant فقط `architecture.rs` تداخل دارد (یک عدد). با `batch-4` ده فایل، از جمله `recordReads.ts` و `data-table.json`؛ آن‌جا هر دو طرف خوانده شود، نه فقط شمارش.
+
 ## 2026-12-31 · The packs without our name (`db5f0005e`): yes; the row does not go by itself, and the tests are a cost, not a loosening. The record view (`6bb908420`): yes; two small ones left
 
 About: `claude/files-step-packs-brand` db5f0005e · `claude/record-view-build` 6bb908420 · for 5, 13, k1, cell-design · after the queue
