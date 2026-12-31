@@ -71,6 +71,21 @@ By reading, on train/b2 `d9f7a3ec9`. **No query of crm or booking names another 
 
 ## Report
 
+**31 December, 13:28 UTC. Batch 6 is FINAL: `claude/crm-booking-8` 55e0583f6, on dev a665a113a.** In it: `crm-reads-3` 74f3000ce (its 1 to 2 ms accepted by the founder), booking's record hook `appt-hook-1` 706a77b67, the test for columns `column-sources-1` 988e337f5. The note: v0.18.59.md, two lines.
+
+| Run | On | Result |
+|---|---|---|
+| the server whole, default features | 030621265 | 1,933 passed, 0 failed |
+| the server whole, without them | 55e0583f6 | 1,314 passed, 0 failed |
+| crm, booking, the wiring | 0dcbb8cad | 503 passed |
+| clippy of the whole workspace | 0dcbb8cad | clean; with `mcp` and without leads on 9a544fded, clean |
+| fmt, ten guards, `test-ci-features` | 55e0583f6 | green |
+| `join-current`, the Rust part | 030621265 | green |
+| by use, two planted faults | `by-use/2026-12-31-batch-6.md` | 507,437 lines, three differences explained |
+| second sessions | booking by m1 | yes; F2, G yes |
+
+Between 0dcbb8cad and 55e0583f6 one test and no code of the program changed. **Not run:** the tests of the other crates of the workspace, and the dashboard's (batch 6 touches none of it).
+
 **31 December, 13:13 UTC. Batch 6 is not final yet:** this machine's disk was full while the run without the default features was being built; it begins anew, on 55e0583f6 itself.
 
 **For whoever joins batch 7 (04aa034c4) with batch 6: `column_sources` will be red without four lines** for `charges_reminder`, and `debt_guard.rs` conflicts in three numbers. The join is made: `claude/batch-8`, commit ac23fa5b2 (batch 6 + batch 7; the numbers are written in the commit that follows the check). The lines: `tenant_id`, `lease_id` and `at` kernel, `by_user` door core/src/staff.rs "username.chars().count() > MAX_USERNAME".
