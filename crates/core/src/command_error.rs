@@ -94,4 +94,136 @@ impl CommandError {
             CommandError::Other(_) => "internal",
         }
     }
+    /// Why, when the error is about what one row holds; the words are safe for
+    /// a log. `None`: it is not the row's, and whoever goes through rows stops
+    /// there, for the database's own error is no bad row.
+    ///
+    /// The row's are a record that is refused, a record it names that is gone
+    /// or still named, a text that doesn't parse, and words of our own
+    /// (`anyhow!("slot.taken")`). Never put the database's error into such
+    /// words with `format!`: it would pass for the row's.
+    pub fn row_fault(&self) -> Option<String> {
+        match self {
+            CommandError::Invalid(errors) => {
+                let of = |(field, code): (&String, &String)| format!("{field} {code}");
+                let all: Vec<String> = errors.codes.iter().map(of).collect();
+                Some(all.join(", "))
+            }
+            CommandError::EntityNotFound | CommandError::EntityReferenced { .. } => {
+                Some(self.code().to_owned())
+            }
+            CommandError::ChangesetOp { source, .. } => source.row_fault(),
+            CommandError::Other(e) => {
+                // A hook's error comes wrapped.
+                if let Some(inner) = e.downcast_ref::<CommandError>() {
+                    return inner.row_fault();
+                }
+                // Words alone: a remark put before the database's error is not.
+                let words = e.chain().count() == 1 && (e.is::<String>() || e.is::<&'static str>());
+                let unread = e.is::<serde_json::Error>() || e.is::<chrono::ParseError>();
+                (words || unread).then(|| without_values(&e.to_string()))
+            }
+            CommandError::Forbidden { .. }
+            | CommandError::NeedsApproval
+            | CommandError::Conflict { .. }
+            | CommandError::NotFound(_)
+            | CommandError::UnknownGroup
+            | CommandError::EntityConflict { .. }
+            | CommandError::ModuleDisabled
+            | CommandError::SubscriptionEnded
+            | CommandError::ModuleUnknown
+            | CommandError::CapabilityMissing(_)
+            | CommandError::EntitlementMissing(_)
+            | CommandError::ChangesetNotFound
+            | CommandError::ChangesetDecided
+            | CommandError::ChangesetStale
+            | CommandError::PaymentUnavailable
+            | CommandError::Busy => None,
+        }
+    }
+}
+
+/// An error's words without what a person may have written. It may quote a
+/// value: from the first quotation mark to the last all goes, to the end when
+/// it stands alone, and so does every word with more than three digits.
+fn without_values(words: &str) -> String {
+    let mark = |c| c == '"' || c == '`';
+    let words = match (words.find(mark), words.rfind(mark)) {
+        (Some(first), Some(last)) if first < last => {
+            format!("{}…{}", &words[..first], &words[last + 1..])
+        }
+        (Some(only), _) => format!("{}…", &words[..only]),
+        _ => words.to_owned(),
+    };
+    let number = |w: &str| w.chars().filter(|c| c.is_numeric()).count() > 3;
+    let plain = words.split(' ').map(|w| if number(w) { "…" } else { w });
+    plain.collect::<Vec<_>>().join(" ")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use anyhow::anyhow;
+
+    fn other(e: impl Into<anyhow::Error>) -> CommandError {
+        CommandError::Other(e.into())
+    }
+
+    #[test]
+    fn the_reason_holds_nothing_a_person_wrote() {
+        let of = |words: &str| other(anyhow!(words.to_owned())).row_fault().unwrap();
+        assert_eq!(of("slot.taken"), "slot.taken");
+        assert_eq!(
+            of("invalid type: string \"مریم \\\"م\\\" الف\", expected u32 at line 1"),
+            "invalid type: string …, expected u32 at line 1"
+        );
+        assert_eq!(
+            of("invalid type: integer `912`, expected a string"),
+            "invalid type: integer …, expected a string"
+        );
+        assert_eq!(of("cut short: \"مریم الف"), "cut short: …");
+        assert_eq!(of("to 09121234567 or ۰۹۱۲۱۲۳ now"), "to … or … now");
+        let mut refused = FieldErrors::default();
+        let message = "912 is not of type \"string\"".to_owned();
+        refused.insert("/data/mobile".into(), "type".into(), message);
+        let refused = CommandError::Invalid(refused);
+        assert_eq!(refused.row_fault().unwrap(), "/data/mobile type");
+    }
+
+    #[test]
+    fn a_rows_own_error_has_a_reason() {
+        let taken = || other(anyhow!("slot.taken"));
+        let unread = serde_json::from_str::<u8>("x").unwrap_err();
+        let late = "x".parse::<chrono::DateTime<chrono::Utc>>().unwrap_err();
+        for e in [
+            taken(),
+            other(taken()),
+            other(unread),
+            other(late),
+            CommandError::Invalid(FieldErrors::default()),
+            CommandError::EntityNotFound,
+            other(CommandError::EntityNotFound),
+        ] {
+            assert!(e.row_fault().is_some(), "{e:?}");
+        }
+    }
+
+    /// Bare, with a remark before it, and out of a hook.
+    #[test]
+    fn the_databases_error_is_no_rows() {
+        let disk = || sqlx::Error::PoolTimedOut;
+        let said = anyhow::Error::from(disk()).context("the event");
+        let format = anyhow::Error::from(disk()).context(format!("row {}", 7));
+        for e in [
+            other(disk()),
+            other(said),
+            other(format),
+            other(other(disk())),
+            CommandError::Busy,
+            CommandError::EntityConflict { current: 2 },
+            CommandError::ModuleDisabled,
+        ] {
+            assert_eq!(e.row_fault(), None, "{e:?}");
+        }
+    }
 }
