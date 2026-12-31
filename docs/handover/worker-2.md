@@ -2,6 +2,12 @@
 
 Newest first. Read by session 5. Its place is `claude/door-asks`; it stands here until the window (`claude/door-asks-window`) has been taken in there without a merge commit.
 
+## 31 December 2026, 21:08 UTC
+
+**The queue's loop here goes on by itself** until Monday 4 January, 00:00 UTC: a small keeper on this machine puts the next turn behind the running one. The schedule is not touched. Only a restart of the container ends it.
+
+**The door (#1550): dev 7d869ee3d, with the keys and the plan pages, is being brought in,** one conflict, in the counted table; the checks run, then it is pushed.
+
 ## 31 December 2026, 20:55 UTC
 
 **For CI throughput, the folder this queue loop runs from:** `git hash-object scripts/check-share` = `9c09337cac60638eb88f89a7a56547fbcd61eb0f`; `git rev-parse --short=9 HEAD` = `d6a3615b0`. Besides: `scripts/check-queue` = `eefd2a57433983f9249fa0b07af082b63559afc8`; tracked files changed: 0.
