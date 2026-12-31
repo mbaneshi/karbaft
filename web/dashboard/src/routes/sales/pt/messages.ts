@@ -45,6 +45,7 @@ export const SALES = {
 		blocked: 'A oferta está fechada: este negócio já não admite ofertas.',
 		refused: {
 			do_not_contact: 'Esta empresa pediu para não ser contactada.',
+			unreadable_no: 'Há um registo que não se consegue ler e que pode dizer «não contactar»; nenhuma mensagem sai até ser corrigido. Corrija-o em «Mensagem a clientes».',
 			business_rejected: 'Este negócio não é adequado ou está perdido.',
 			not_a_draft: 'Este rascunho já não é um rascunho.'
 		} as Record<string, string>,

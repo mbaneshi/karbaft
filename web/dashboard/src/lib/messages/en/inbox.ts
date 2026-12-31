@@ -38,6 +38,7 @@ export const INBOX = {
 		quiet_hours: 'It is quiet hours, or they are about to start.',
 		cap_daily: 'Today’s message limit is reached.',
 		do_not_contact: 'This number asked not to be contacted.',
+		unreadable_no: 'A record can’t be read and may say “do not contact”; no message goes out until it is repaired. Repair it under “Message to clients”.',
 		optout_missing: 'No opt-out line is set in the message settings.',
 		needs_mobile: 'There is no valid mobile number.',
 		body_too_long: 'The message is too long.'
