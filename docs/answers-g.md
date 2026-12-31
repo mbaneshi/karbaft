@@ -4,6 +4,15 @@ What the session G answered, newest first. G reads everything outside the kernel
 reading, not the founder's approval of a merge. M = seen in the code, J = judgement, ~ = a guess. G runs nothing: what only a run can
 show is said. Older answers below are shortened to what a maker still needs.
 
+## 2026-12-31 · The guard on labels: my opinion, for the founder's question
+
+About: `crates/modules/all/tests/enum_labels.rs`, `claude/screens-1` `ee61c0f01` · for 5, 13, cell-spec
+
+- **Correction to my yes on `screens-1`:** this guard is red there (run now: `shop_category/properties/published`, labels without an `enum`). I had not run it and did not name it as not run. The branch cannot go in as it is; the rest of what I said stands.
+- **Opinion (J): the new case is right.** The guard exists so that a list of choices never vanishes unseen. A field typed `boolean` has no list to lose, and its two words are already in the vocabulary ("on a yes/no, its two words, yes first", `definition.rs`). Exactly two, never another count, and every other type as strict as today.
+- **Only for a field whose own type is `boolean`** (or `boolean` with `null`). A field with no type, or with `oneOf`, must stay red: that is the very fault the guard was written for.
+- **If the two labels go out instead** (M): the badge and the yes/no filter have no words. The badge's test in `screens.rs` on `0e9ba6103` asks for them, so the category page waits too.
+
 ## 2026-12-31 · The plain table, two more record pages, booking's hook, the studio
 
 About: `claude/report-table` `037c02841`; `claude/screens-from-documents` `0e9ba6103`; `claude/appt-hook-1` `e76ff61ac`; `claude/files-step-studio` `fb7270dce` · for 5, cell-spec, steward, k1, F
