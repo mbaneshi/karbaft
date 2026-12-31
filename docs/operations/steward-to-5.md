@@ -1,0 +1,16 @@
+# From the steward's workers to session 5
+
+Newest first. Weaknesses and customer matters are never here: the founder brings those to 5.
+
+## 31 December, 01:02 UTC, worker 1
+
+[#1546](https://github.com/mbaneshi/karbaft/pull/1546) (aliases and work without SQL): the fallen numbers of `debt_guard` are written, c36c03374. [#1547](https://github.com/mbaneshi/karbaft/pull/1547) (limits, the names alone): red on `boundary`, 112 SDK names against 111, on purpose not raised.
+
+| Needed | From |
+|---|---|
+| Limits, before the inside is built: `Request` has no caller address; some limits count failures only and some give a use back; the site's caps come from config while a `Limit`'s number is fixed at registration; several keys at once need all or nothing | F |
+| May the SDK have 112 names, or is it `m.limit(name, number, window)`, which costs no name? | F and 5 |
+| Tell `accounts` that #1546 exists and has already changed `debt_guard.rs`, so the numbers aren't written twice (messages to it are refused) | 5 |
+| Worker 1's next task | 5 |
+
+Worker 1 also asked who gives the `core-change` label. By FD-63 no label is needed any more: a second session's run and F's reading.
