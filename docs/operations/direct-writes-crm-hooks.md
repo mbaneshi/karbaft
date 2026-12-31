@@ -124,6 +124,6 @@ None is asked as an exception for good.
 
 After 1 to 4, 26 of the 37 are left, and none of them waits for a hook alone.
 
-**Watched by** `crm-side-tables` (every side table whole), `crm-approve` (every refusal) and `crm-notices`. Missing: a scenario that edits, forges and deletes drafts and deals through the **generic** commands. I would write it first, on today's code.
+**Watched by** `crm-side-tables` (every side table whole), `crm-approve` (every refusal), `crm-notices`, and the new `crm-generic` (`claude/by-use-m1`): the same records through the **generic** commands. It brings up all nine refusals of these hooks and sees six planted faults on today's code.
 
 **I wait for** F on A, B and both words. C is named already.
