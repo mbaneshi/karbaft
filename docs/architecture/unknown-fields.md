@@ -110,4 +110,4 @@ value of a row is read or logged.
 
 ## Order
 
-The rule alone first, before any new field, at most 120 lines without tests. It joins `dev` after the tag of v0.18.59.
+The rule alone first, before any new field. It joins `dev` after the tag of v0.18.59.
