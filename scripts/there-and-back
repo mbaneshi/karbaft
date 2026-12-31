@@ -408,6 +408,20 @@ try:
     old_pages = crawl()
     check("old: the event chain verifies", audit(OLD)[0] == 0, audit(OLD))
 
+    # The site schedules a job for what was just written, up to ten seconds later (`subscription.scan`).
+    # Pictured before that, the rows it owes would look like a trace of the way back.
+    def owed():
+        """The subscriptions that have not read to the last event, and the due jobs not done."""
+        there = {r[0] for r in q("SELECT name FROM sqlite_master WHERE type = 'table'")}
+        behind = q("SELECT name FROM subscription_bookmark WHERE seq < (SELECT max(seq) FROM event_log)") if "subscription_bookmark" in there else []
+        due = q("SELECT key FROM job_once WHERE status IN ('pending', 'running') AND run_at <= strftime('%Y-%m-%dT%H:%M:%fZ', 'now')") if "job_once" in there else []
+        return [r[0] for r in behind + due]
+    left, until = owed(), time.monotonic() + 60
+    while left and time.monotonic() < until:
+        time.sleep(0.5)
+        left = owed()
+    check("old: the site has done what it owed before its rows are pictured", not left, left)
+
     print("== 2. up: karb-ctl upgrade", flush=True)
     systemctl("stop", "karb@site.service")
     before_up = dump(data / "karb.db")
