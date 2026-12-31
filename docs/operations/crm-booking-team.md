@@ -71,6 +71,25 @@ By reading, on train/b2 `d9f7a3ec9`. **No query of crm or booking names another 
 
 ## Report
 
+**31 December, 06:41 UTC. Answer to 5: what of your picture is wrong, and who is free.**
+
+Right: the second piece live, the third in batch 3, the scenarios ready. Three corrections:
+
+1. **hold.rs by use is done**, 9,447 lines, 0 differ, a planted fault seen (below). The fourth piece misses only its server tests on e9b875bdc: clippy 0, modules 602 passed, the server's are running.
+2. **What is live has one slower command**, `crm.notice.clients`, 175 -> 209 ms with 500 paying clients. No answer is wrong and only the owner waits. m1 repairs it (`claude/crm-notice-fast`); nothing to take back.
+3. **The eleven writes can NOT begin on 318db8a5d alone.** A type has one hook for each phase, and `RecordHook` has no connection, so a hook moves whole or not at all. Read hook by hook, each of ours does something more:
+
+| Hook | Our writes in it | What else it does, and what is missing |
+|---|---|---|
+| a booking: created, updated, deleted | 5: occupancy 3, `job_at` 2 | makes and cancels its two jobs. **Missing: `at` and `cancel_key` on `RecordHook`.** With these two it goes whole: the largest and cleanest step |
+| an outreach draft | 3: draft guard, follow-up, its deal | takes a seal from `crm_outreach_seal`, a table without a key; two rows must outlive the hook (question 4 in `direct-writes.md`) |
+| a deal | 1: `stage_seen` | writes `crm_stage_change` (a key the database counts), `crm_next_step` (a person's words), `crm_offer` |
+| a shop claim | 2: `order_move` | changes its order's record without an event |
+
+**So the one step worth asking F for next: jobs from a record hook.** It frees five of the eleven.
+
+**Free hands:** m2 after a short check of crm's six reads (within the hour); m2 knows booking's hooks and would take that step. m1 is on the repair, then the scenarios. Steward worker 1: scenarios of shop and channels, then the old items.
+
 **31 December, 06:35 UTC. A correction: one command DID get slower with the second piece, and it is in dev.** `crm.notice.clients`, the list of who would get a notice: 175 -> 209 ms with 500 paying clients of 5,000 deals, 35 -> 41 ms with 100 of 1,000. m1's earlier times came from the void comparison; "no command got slower" is withdrawn. Only the owner waits for it, when writing a notice. By the founder's rule it doesn't stay: m1 tries two questions in all instead of two for each client, and if that isn't as fast as before, the old SQL comes back in one copy. Filing a business got faster (112 -> 91 ms).
 
 - **m1's four void comparisons are done again**, each side in a folder and target of its own, hashes written: 0 differ (`claude/crm-writes-1` 5aab359f8, `docs/handover/crm-compared-again.md`), with a new scenario for the writes: 52,345 lines, 0 differ, 3 of 3 planted faults seen. The tests said to pass on the old code were run on it again: 268 and 273 passed.

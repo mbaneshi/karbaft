@@ -70,7 +70,7 @@ Under b) F names six of our tables. By the code on train/b2 three of them don't 
 
 ## What F has said already (31 December, 00:52 UTC, `docs/answers.md`)
 
-- **Side rows inside a hook: yes**, for tables of the same module, together with its first user from crm or booking. The deletion hook gets a new form as well. `goes_with` on the tables comes first: done where it fits (`claude/crm-booking-4`). The first users are ready to name: `appointments_occupancy`, `appointments_job_at`, `crm_outreach_draft_guard`, `crm_stage_seen`, `shop_order_move`. What is missing is a maker for the kernel step (session 5 names one).
+- **Side rows inside a hook: yes**, for tables of the same module, together with its first user from crm or booking. The deletion hook gets a new form as well. `goes_with` on the tables comes first: done where it fits (`claude/crm-booking-4`). The first users are ready to name: `appointments_occupancy`, `appointments_job_at`, `crm_outreach_draft_guard`, `crm_stage_seen`, `shop_order_move`. The calls are written: `claude/hook-side` 318db8a5d (`accounts`), F2 reads. **None of our hooks can move on them alone:** each does something more, and a hook moves whole. The table stands on the team page; the next step to ask F for is `at` and `cancel_key` on `RecordHook`: booking's five.
 - **Rows the database numbers itself** (`crm_stage_change`, `crm_outreach_direct`): SQL stays and is counted. So they belong in the column "exception by name" once F says so by name.
 - **What holds a person's words or money:** a record, after the change of shape.
 
