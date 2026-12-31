@@ -30,4 +30,17 @@ The assistant's turns were not used to press the budget: the engine's money limi
 
 Approvals were made to lapse by setting the expiry time in the database.
 
-Not pressed: withdrawal of an out-of-date brief (the branch's intended change).
+## Withdrawal of an out-of-date brief
+
+The same two builds, a stand-in Bale on the same machine. A brief was queued, then the day was turned by moving the site's time zone forward.
+
+| The brief when the day turns | Old | New |
+|---|---|---|
+| Being sent | Removed, though it arrived | Kept, then shows as sent |
+| Waiting to retry, or left mid-send by a restart | Removed at once | Kept by that pass, removed by one about two minutes later; never sent |
+| Failed | Text removed; "send again" refused | The same |
+| Sent | Text removed | The same |
+
+What a person sees differently: a brief that is on its way when the day turns now stays in the messages and shows as sent, where before it disappeared although it had arrived.
+
+"Being sent" was made with a second process on the same data, the first one still waiting for the messenger.
