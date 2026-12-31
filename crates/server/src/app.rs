@@ -957,6 +957,7 @@ pub async fn build_app_with(
         .merge(crate::hooks::routes())
         .merge(api::visits::public_routes())
         .merge(crate::storage::public_routes())
+        .merge(crate::storage_links::routes())
         .merge(crate::end_users::routes())
         .merge(crate::app_mounts::routes(&state))
         .merge(public::public_router());

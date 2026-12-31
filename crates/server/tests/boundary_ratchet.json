@@ -3,7 +3,6 @@
     "crates/packs/src/home_links.rs": 2,
     "crates/server/src/api/brief.rs": 1,
     "crates/server/src/api/fleet.rs": 1,
-    "crates/server/src/api/studio.rs": 1,
     "crates/server/src/proactive.rs": 3,
     "crates/server/src/problem.rs": 1
   },
@@ -78,14 +77,11 @@
     "crates/visits/src/store/visits.rs": 11
   },
   "L4": {
-    "crates/server/src/api/mod.rs": 2,
-    "crates/server/src/api/studio.rs": 1,
     "crates/server/src/app.rs": 3,
     "crates/server/src/booking.rs": 1,
     "crates/server/src/booking_facts.rs": 4,
     "crates/server/src/fleet/demos.rs": 2,
     "crates/packs/src/pack.rs": 1,
-    "crates/server/src/lib.rs": 1,
     "crates/server/src/proactive.rs": 6,
     "crates/server/src/status.rs": 1
   },

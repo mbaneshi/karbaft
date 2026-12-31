@@ -30,18 +30,24 @@ pub const BY_ID: &str = "SELECT id, subject_id, kind, blob_key, filename, conten
 pub const UPLOAD: &str =
     "SELECT declared_bytes, upload_id, hold_id FROM storage_object WHERE id = ?";
 
+/// Where a file is in its life, the deleted ones too.
+pub const STATE: &str = "SELECT state FROM storage_object WHERE id = ?";
+
 /// For the event of a file that is ready.
 pub const KIND: &str = "SELECT kind, content_type FROM storage_object WHERE id = ?";
 
 /// Why here: one step of a file's life, with its event in the same transaction.
+/// Only an open upload becomes a file.
 pub const READY: &str =
     "UPDATE storage_object SET state = 'ready', size_bytes = ?, declared_bytes = ?,
-                    upload_id = NULL, completed_at = ? WHERE id = ? AND state = 'uploading'";
+                    upload_id = NULL, completed_at = ?
+             WHERE id = ? AND state = 'uploading'";
 
 /// Why here: one step of a file's life, with its event in the same transaction; the row stays as a mark.
+/// `?3`: only from this state.
 pub const DELETED: &str =
-    "UPDATE storage_object SET state = 'deleted', deleted_at = ?, upload_id = NULL
-             WHERE id = ?";
+    "UPDATE storage_object SET state = 'deleted', deleted_at = ?1, upload_id = NULL
+             WHERE id = ?2 AND (?3 IS NULL OR state = ?3)";
 
 /// What an abort must give back.
 pub const OPEN: &str = "SELECT upload_id, hold_id FROM storage_object WHERE id = ?";
