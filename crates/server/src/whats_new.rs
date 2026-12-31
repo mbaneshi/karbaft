@@ -44,7 +44,8 @@ fn parse_version(file: &str) -> Option<[u64; 3]> {
 const FOR_THE_OWNER: &str = "## چه چیزی برای صاحب سایت تغییر کرد";
 
 /// `files` as one note: without their `# ` titles, and what stands under one
-/// heading in several files under that heading once.
+/// heading in several files under that heading once. A line before the first
+/// heading stands at the top.
 pub fn one_note(files: &[String]) -> String {
     let untitled = files.iter().map(|text| {
         let text = text.trim();
@@ -55,6 +56,7 @@ pub fn one_note(files: &[String]) -> String {
     if let [one] = untitled[..] {
         return one.to_owned();
     }
+    let mut before: Vec<&str> = Vec::new();
     let mut sections: Vec<(&str, Vec<&str>)> = Vec::new();
     for text in untitled {
         let mut at = None;
@@ -67,6 +69,8 @@ pub fn one_note(files: &[String]) -> String {
                 });
             } else if let Some(at) = at {
                 sections[at].1.push(line);
+            } else {
+                before.push(line);
             }
         }
     }
@@ -74,7 +78,12 @@ pub fn one_note(files: &[String]) -> String {
     let written = sections
         .iter()
         .map(|(h, lines)| format!("{h}\n\n{}", lines.join("\n")));
-    written.collect::<Vec<_>>().join("\n\n")
+    let before = (!before.is_empty()).then(|| before.join("\n"));
+    before
+        .into_iter()
+        .chain(written)
+        .collect::<Vec<_>>()
+        .join("\n\n")
 }
 
 /// Every embedded note, newest version first.
