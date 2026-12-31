@@ -590,7 +590,9 @@ async fn the_fields_a_document_names_are_fields_of_its_record_type() {
     } else {
         0
     };
-    assert_eq!(checked, 19 + of_bookings);
+    // The access keys' table: eight fields of a key.
+    let of_keys = if cfg!(feature = "mcp") { 8 } else { 0 };
+    assert_eq!(checked, 19 + of_bookings + of_keys);
     // Which fields carry a badge is a short, known list: a colour is decided per field.
     assert_eq!(
         badges,
