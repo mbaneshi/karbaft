@@ -28,12 +28,12 @@ retry-after: <seconds>
 
 == a notification, answered before the count
 202
-headers: content-length
+headers: cache-control content-length
 
 
 == not JSON, answered before the count
 200
-headers: content-length content-type
+headers: cache-control content-length content-type
 content-type: application/json
 {"error":{"code":-32700,"message":"the body is not JSON"},"id":null,"jsonrpc":"2.0"}
 
