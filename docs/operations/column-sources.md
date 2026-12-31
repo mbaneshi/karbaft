@@ -32,3 +32,14 @@ appointments_occupancy.expires_at: program
 ```
 
 That join conflicts in `debt_guard.rs`, `leaves_map.rs` and `LEAVES.md` (numbers and the map only).
+
+## For whoever joins `claude/charges-reminder-append`
+
+Four lines, above `content_plan.id`. Tried on 5924e6200: green. The number the database counts (`counted("id")`) needs none.
+
+```text
+charges_reminder.tenant_id: kernel
+charges_reminder.lease_id: kernel
+charges_reminder.by_user: kernel
+charges_reminder.at: kernel
+```
