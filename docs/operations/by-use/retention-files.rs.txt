@@ -1,0 +1,33 @@
+//! Asks: is an old upload finished while the sweep is at work whole or gone. Goes at the end of a copy of `crates/files/tests/storage.rs` (0b0183bd9 or later).
+
+// ---- by use: many hands and more than one sweep
+async fn state_of(t: &T, id: &str) -> (String, bool) {
+    let st: String = sqlx::query_scalar("SELECT state FROM storage_object WHERE id = ?").bind(id).fetch_optional(&t.pool).await.unwrap().unwrap_or("no row".into());
+    (st, t.disk.head(&BlobKey::object(id).unwrap()).await.unwrap().is_some())
+}
+/// Ten old uploads finished by ten people, two calls for each, while `sweeps` sweeps are at work.
+async fn many(sweeps: usize, rounds: u64) -> (u32, u32, Vec<String>) {
+    let (mut kept, mut gone, mut wrong) = (0, 0, vec![]);
+    for r in 0..rounds {
+        let t = Arc::new(setup().await); let ctx = human(); let mut ups = vec![];
+        for i in 0..10 { let subject = format!("s{i}"); let plan = t.s.start_upload(&ctx, start(&subject, 4)).await.unwrap(); let parts = parts_of(&t, &plan, b"body").await; ups.push((plan.file.id.clone(), parts)); }
+        let later = Arc::new(FixedClock(Utc::now() + Duration::hours(25))); let mut hands = vec![];
+        for k in 0..sweeps { let (t, later) = (t.clone(), later.clone()); hands.push(tokio::spawn(async move { tokio::time::sleep(std::time::Duration::from_micros(700 * k as u64)).await; t.s.sweep(later).await.ok(); })); }
+        let mut calls = vec![];
+        for (n, (id, parts)) in ups.iter().enumerate() { for c in 0..2u64 { let (t, id, parts) = (t.clone(), id.clone(), parts.iter().map(|p| CompletedPart { part_number: p.part_number, etag: p.etag.clone() }).collect::<Vec<_>>()); calls.push((n, tokio::spawn(async move { tokio::time::sleep(std::time::Duration::from_micros((n as u64 * 400 + c * 90 + r * 37) % 5000)).await; t.s.complete_upload(&human(), &id, Scope::All, &parts).await.map(|f| f.state) }))); } }
+        let mut told: Vec<Vec<_>> = (0..10).map(|_| vec![]).collect(); for (n, c) in calls { told[n].push(c.await.unwrap()); }
+        for h in hands { h.await.unwrap(); }
+        for (n, (id, _)) in ups.iter().enumerate() {
+            let (st, bytes) = state_of(&t, id).await; let ok = told[n].iter().any(|r| r.is_ok());
+            match (st.as_str(), bytes, ok) { ("ready", true, _) => kept += 1, ("deleted" | "no row", false, false) => gone += 1, ("uploading", false, false) => gone += 1, other => wrong.push(format!("{other:?} told {:?}", told[n].iter().map(|r| r.as_ref().map_err(|e| e.to_string())).collect::<Vec<_>>())) }
+        }
+        // What is left must be whole after a quiet sweep, too.
+        t.s.sweep(later).await.ok();
+        for (id, _) in &ups { let (st, bytes) = state_of(&t, id).await; if (st == "ready") != bytes { wrong.push(format!("after a quiet sweep: {st}, bytes {bytes}")); } }
+    }
+    (kept, gone, wrong)
+}
+#[tokio::test(flavor = "multi_thread", worker_threads = 6)]
+async fn by_use_one_sweep_and_many_people() { let r = many(1, 25).await; println!("NOTE one sweep: kept {}, gone {}, wrong {}: {:?}", r.0, r.1, r.2.len(), &r.2[..r.2.len().min(4)]); }
+#[tokio::test(flavor = "multi_thread", worker_threads = 6)]
+async fn by_use_three_sweeps_and_many_people() { let r = many(3, 25).await; println!("NOTE three sweeps: kept {}, gone {}, wrong {}: {:?}", r.0, r.1, r.2.len(), &r.2[..r.2.len().min(4)]); }

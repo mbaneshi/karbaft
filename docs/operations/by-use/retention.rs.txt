@@ -1,4 +1,4 @@
-//! Asks: does the daily sweep take one row too many or leave one too few. Starts of a booking in every spelling, by the program's own reader; the edge of the day and of the zone; rules that read two tables beside an odd row in the other; a sweep dropped anywhere and begun again; a row written while the sweep looks at it; a sound old row behind an odd one.
+//! Asks (second look: writers while the sweep is at work): does the daily sweep take one row too many or leave one too few. Starts of a booking in every spelling, by the program's own reader; the edge of the day and of the zone; rules that read two tables beside an odd row in the other; a sweep dropped anywhere and begun again; a row written while the sweep looks at it; a sound old row behind an odd one.
 use chrono::{DateTime, Duration, Utc};
 use karb_core::clock::{FixedClock, to_db};
 use karb_core::retention::sweep;
@@ -135,5 +135,60 @@ async fn g_where_no_json_can_stand() {
     for t in ["crm_crm_contact", "crm_crm_opportunity", "crm_crm_activity", "crm_crm_business", "crm_crm_offer_reply", "channels_channels_message", "channels_channels_thread", "appointments_booking"] {
         let r = sqlx::query(sqlx::AssertSqlSafe(format!("INSERT INTO {t} (id, data, version, search_key, created_at, updated_at) VALUES ('odd', '{{bad', 1, '', '2020', '2020')"))).execute(s.pool()).await;
         say(format!("{t}: {}", if r.is_ok() { "can" } else { "cannot" }));
+    }
+}
+
+/// Eight people write rows while the sweep is at work, each row once: made live, moved to another day, or a message on an old conversation. Whoever's write came before the row went keeps it; none is half gone.
+#[tokio::test(flavor = "multi_thread", worker_threads = 6)]
+async fn h_many_writers_at_once() {
+    let (mut lost, mut stay, mut late, mut untouched_left, mut half) = (0, 0, 0, 0, 0);
+    for r in 0..6u64 {
+        let s = Arc::new(site().await);
+        for i in 0..240 {
+            put(&s, "crm_crm_contact", &format!("c{i:03}"), r#"{"business":"b","name":"n"}"#, &ago(900 + i)).await;
+            put(&s, "appointments_booking", &format!("k{i:03}"), &json!({"start_at": ago(900 + i)}).to_string(), &ago(1000 + i)).await;
+            put(&s, "channels_channels_thread", &format!("t{i:03}"), r#"{"address":"0912"}"#, &ago(500 + i)).await;
+        }
+        if r % 2 == 1 { for t in ["crm_crm_contact", "appointments_booking", "channels_channels_thread"] { put(&s, t, &format!("odd-{t}"), "{bad", &ago(1400)).await; } }
+        let t = s.clone(); let h = tokio::spawn(async move { go(&t, now()).await });
+        let mut hands = vec![];
+        for w in 0..8u64 { let s = s.clone(); hands.push(tokio::spawn(async move {
+            let mut wrote = vec![];
+            tokio::time::sleep(std::time::Duration::from_millis(3 + 4 * r)).await;
+            for i in (w..240).step_by(8) { let i = 239 - i;
+                let (table, id, sql) = match i % 3 {
+                    0 => ("crm_crm_contact", format!("c{i:03}"), "UPDATE crm_crm_contact SET updated_at = ?1 WHERE id = ?2"),
+                    1 => ("appointments_booking", format!("k{i:03}"), "UPDATE appointments_booking SET data = json_set(data, '$.start_at', ?1) WHERE id = ?2"),
+                    _ => ("channels_channels_thread", format!("t{i:03}"), "INSERT INTO channels_channels_message (id, data, version, search_key, created_at, updated_at) SELECT 'm-' || id, json_object('thread_id', id, 'body', 'x'), 1, '', ?1, ?1 FROM channels_channels_thread WHERE id = ?2"),
+                };
+                let done = sqlx::query(sql).bind(ago(0)).bind(&id).execute(s.pool()).await.unwrap().rows_affected();
+                wrote.push((table, id, done == 1));
+            }
+            wrote
+        })); }
+        let mut wrote = vec![]; for h in hands { wrote.extend(h.await.unwrap()); }
+        let end = h.await.unwrap(); assert!(end.starts_with("ok"), "{end}");
+        for (table, id, came) in &wrote { let is = there(&s, table, id).await; match (came, is) { (true, true) => stay += 1, (true, false) => lost += 1, (false, false) => late += 1, (false, true) => half += 1 } }
+        for (table, k) in [("crm_crm_contact", "c"), ("appointments_booking", "k"), ("channels_channels_thread", "t")] { for i in 0..240 { let id = format!("{k}{i:03}"); if !wrote.iter().any(|w| w.1 == id) && there(&s, table, &id).await { untouched_left += 1; } } }
+        let twice: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM (SELECT entity_id FROM event_log WHERE event LIKE '%.purged' GROUP BY 1 HAVING COUNT(*) > 1)").fetch_one(s.pool()).await.unwrap();
+        let ghost: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM event_log e WHERE event LIKE '%.purged' AND (EXISTS (SELECT 1 FROM crm_crm_contact WHERE id = e.entity_id) OR EXISTS (SELECT 1 FROM appointments_booking WHERE id = e.entity_id) OR EXISTS (SELECT 1 FROM channels_channels_thread WHERE id = e.entity_id))").fetch_one(s.pool()).await.unwrap();
+        half += twice + ghost;
+    }
+    say(format!("written and gone: {}; half gone {half}; sound old left behind: {}", if lost > 0 { "SOME, ONE TOO MANY" } else { "none" }, if untouched_left > 0 { "SOME, ONE TOO FEW" } else { "none" }));
+    println!("NOTE many writers: {lost} written and gone, {stay} written and kept, {late} came too late, {untouched_left} left behind");
+}
+/// A row turns unreadable while the sweep is at work: a conversation, which a site can hold so, then one of a table a rule reads. The others go on.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn i_a_row_turns_odd_meanwhile() {
+    for (what, sql) in [("a conversation that is due", "UPDATE channels_channels_thread SET data = '{bad' WHERE id = 't000'"), ("a deal", "INSERT INTO crm_crm_opportunity (id, data, version, search_key, created_at, updated_at) VALUES ('odd', '{bad', 1, '', '2026', '2026-12-31')")] {
+        let s = site().await;
+        for i in 0..5 { put(&s, "crm_crm_contact", &format!("c{i:03}"), r#"{"business":"b","name":"n"}"#, &ago(900 + i)).await; put(&s, "channels_channels_thread", &format!("t{i:03}"), r#"{"address":"0912"}"#, &ago(500 + i)).await; }
+        // Comes with the first row that goes, so surely between the question and the next.
+        let first = if what == "a deal" { "crm_crm_contact" } else { "channels_channels_thread" };
+        sqlx::query(sqlx::AssertSqlSafe(format!("CREATE TRIGGER hand AFTER DELETE ON {first} WHEN OLD.id LIKE '%004' BEGIN {sql}; END"))).execute(s.pool()).await.unwrap();
+        let end = go(&s, now()).await;
+        let mut left = vec![]; for (t, k) in [("crm_crm_contact", "c"), ("channels_channels_thread", "t")] { for i in 0..5 { let id = format!("{k}{i:03}"); if there(&s, t, &id).await { left.push(id); } } }
+        let again = go(&s, now()).await; let mut after = vec![]; for (t, k) in [("crm_crm_contact", "c"), ("channels_channels_thread", "t")] { for i in 0..5 { let id = format!("{k}{i:03}"); if there(&s, t, &id).await { after.push(id); } } }
+        say(format!("{what}: {end}; left {left:?}; the next day {again}, left {after:?}"));
     }
 }
