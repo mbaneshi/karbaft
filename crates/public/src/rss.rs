@@ -33,7 +33,7 @@ impl Address for Rss {
         // Room for every hidden post, so the feed still fills up.
         let limit = RSS_ITEMS as i64 + marked(&mut read).await?;
         let narrow = json!({"today": today, "tomorrow": tomorrow, "limit": limit});
-        let rows = read.ask("site.posts", narrow).await?.unwrap_or_default();
+        let rows = read.ask("site.feed", narrow).await?.unwrap_or_default();
         let text = |v: &karb_core::sdk::Value| v.as_str().map(str::to_owned);
         let rows = rows["posts"].as_array().into_iter().flatten();
         let mut posts: Vec<FeedItem> = rows

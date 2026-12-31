@@ -1232,8 +1232,8 @@ public asks kernel.sitemap
 public asks seo.head
 public asks seo.hidden
 public asks site.addresses
+public asks site.feed
 public asks site.post_dates
-public asks site.posts
 seo.head address: path
 seo.head page: title description image noindex canonical jsonld kind
 seo.head site: name defaults logo phone address profiles seal_image seal_link
