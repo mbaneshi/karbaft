@@ -2,16 +2,20 @@
 	import { Button, DatePicker, Dialog, Select, TextField, ToggleGroup, toasts } from '$lib/components';
 	import { CHARGES } from './messages';
 	import { siteToday } from '$lib/siteDay';
-	import { message, money, requestId, rials, run } from './logic';
+	import { Earlier, message, money, NotKnown, rials, run } from './logic';
+	import { runOnce } from './once';
 	import MoneyField from './MoneyField.svelte';
 
-	/** «پرداخت شد»: what the owner saw arrive. Sent twice with one id, it is recorded once. */
+	/** «پرداخت شد»: what the owner saw arrive. Sent twice for one lease with no answer between, it is recorded once. */
 	let {
 		target = $bindable(null),
-		done
+		done,
+		reread
 	}: {
 		target?: { lease: string; unit: string; owed_rial: number } | null;
 		done: () => void;
+		/** Not known whether it was written: the rows are read again, and nothing on the screen goes if that fails. */
+		reread: () => void;
 	} = $props();
 
 	let open = $state(false);
@@ -22,7 +26,6 @@
 	let tracking = $state('');
 	let error = $state('');
 	let busy = $state(false);
-	let id = '';
 
 	$effect(() => {
 		if (!target) return;
@@ -34,7 +37,6 @@
 		method = 'card';
 		how = 'full';
 		tracking = error = '';
-		id = requestId();
 	});
 	$effect(() => {
 		if (!open) target = null;
@@ -79,13 +81,12 @@
 		busy = true;
 		error = '';
 		try {
-			const made = await run<{ line: number }>('charges.payment.record', {
-				lease: target?.lease,
+			const made = await runOnce<{ line: number; again?: boolean }>('charges.payment.record', target!.lease, {
+				lease: target!.lease,
 				amount_rial: amount,
 				paid_on: paidOn,
 				method,
-				tracking,
-				request_id: id
+				tracking
 			});
 			open = false;
 			toasts.show(CHARGES.recorded(money(amount)), 'success', 10_000, {
@@ -94,7 +95,11 @@
 			});
 			done();
 		} catch (e) {
-			error = message(e);
+			if (e instanceof Earlier) {
+				open = false;
+				toasts.show(message(e), 'danger', 0);
+			} else error = message(e);
+			if (e instanceof Earlier || e instanceof NotKnown) reread();
 		} finally {
 			busy = false;
 		}

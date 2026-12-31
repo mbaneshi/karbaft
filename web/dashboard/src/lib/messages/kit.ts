@@ -19,6 +19,8 @@ export const KIT = bilingual({
 	loading: 'در حال بارگذاری',
 	close: 'بستن',
 	retry: 'تلاش دوباره',
+	/** After a write whose answer never came, where the same sent again is written once. */
+	notKnown: 'معلوم نشد ثبت شد یا نه. همین را دوباره بزنید: اگر ثبت شده باشد، بارِ دوم نوشته نمی‌شود.',
 	errorTitle: 'مشکلی پیش آمد',
 	emptyTitle: 'چیزی اینجا نیست',
 	/** In place of a card's photo when it has none. */

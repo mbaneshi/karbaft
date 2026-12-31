@@ -4,6 +4,7 @@ import { faDigits, parseNumber } from '$lib/components/digits';
 import { jalaliDay, jalaliMonthLength, toJalali } from '$lib/jalali';
 import { LATIN } from '$lib/i18n';
 import { problemMessage } from '$lib/messages';
+import { KIT } from '$lib/messages/kit';
 import { CHARGES } from './messages';
 
 /** The server keeps rials; people here read and type toman. */
@@ -52,8 +53,15 @@ export function requestId(): string {
 	return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
 }
 
+/** The line broke or the server gave no answer: the money may be written, or not (`once.ts`). */
+export class NotKnown extends Error {}
+/** The last try under this id was written after all; what this one says else was not. */
+export class Earlier extends Error {}
+
 /** The words for a refusal, by its field code. */
 export function message(e: unknown): string {
+	if (e instanceof NotKnown) return KIT.notKnown;
+	if (e instanceof Earlier) return CHARGES.errors.reused;
 	if (!(e instanceof Problem)) return NETWORK_ERROR;
 	const code = Object.values(e.error_codes ?? {})[0];
 	const known = (CHARGES.errors as Record<string, string>)[String(code)];
