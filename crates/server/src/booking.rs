@@ -846,7 +846,9 @@ pub async fn hold(
         "cancel_base": state.config.base_url.as_str(),
     });
     // Where this visitor came from: it stands on the booking's first log line.
-    let came = fields.iter().find(|(k, _)| k == crate::carried::FIELD);
+    let came = fields
+        .iter()
+        .find(|(k, _)| k == karb_visits::carried::FIELD);
     let ctx = Ctx {
         cause: Some(karb_core::came_from::cause(came.map(|(_, v)| v.as_str()))),
         ..visitor(&state)

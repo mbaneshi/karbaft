@@ -14,6 +14,7 @@
 //! A command gets its `Db` once, at boot, through
 //! `ModuleBuilder::command_with(|db| MyCommand { db })`.
 
+use crate::asked::Asked;
 use crate::auth::ActorKind;
 use crate::capability::Capabilities;
 use crate::clock::{Clock, is_db_time, to_db};
@@ -23,6 +24,7 @@ use crate::customer::Customer;
 use crate::entity::commands::keep_owner;
 use crate::entity::{EntityDef, EntityStore, ListOrder, create_in, delete_in, update_in};
 use crate::eventlog::{self, NewEvent};
+use crate::inbox_item::{InboxView, Waits};
 use crate::record_hook::RecordHook;
 use crate::record_type::{Commanded, Sees};
 use crate::records::{Find, Records};
@@ -102,6 +104,11 @@ impl Db {
     /// Whether the site has `name`, in the words of a manifest's `requires`.
     pub fn has(&self, name: &str) -> bool {
         self.inner.caps.has(name)
+    }
+
+    /// The agent's door, for a command that must know what it would offer.
+    pub fn agent(&self) -> ModuleAgent<'_> {
+        ModuleAgent(&*self.inner.reads)
     }
 
     /// The module this handle belongs to.
@@ -211,6 +218,20 @@ pub(crate) trait Answers: Send + Sync {
         name: &str,
         narrow: Value,
     ) -> Result<Option<Value>, CommandError>;
+
+    /// Whether the record type has a public rule; `None`: no such type.
+    fn public(&self, type_: &str) -> Option<bool>;
+}
+
+/// The agent's door from inside a module's command ([`Db::agent`]).
+pub struct ModuleAgent<'a>(&'a dyn Answers);
+
+impl ModuleAgent<'_> {
+    /// Whether this record type has a public rule; `None`: no such type. A key
+    /// that sees published records only never reads a type without one.
+    pub fn published(&self, type_: &str) -> Option<bool> {
+        self.0.public(type_)
+    }
 }
 
 /// A module's own record types, side tables, and (once built) commands with the site's clock.
@@ -231,6 +252,7 @@ pub struct Read {
     tx: Transaction<'static, Sqlite>,
     pub(crate) sees: Sees,
     pub(crate) hand: Hand,
+    pub(crate) inbox: Option<Arc<dyn Waits>>,
 }
 
 impl Read {
@@ -242,7 +264,16 @@ impl Read {
             tx,
             sees: Sees::default(),
             hand: Hand::default(),
+            inbox: None,
         })
+    }
+
+    /// Everything that waits for who asks (`Inbox::waiting`); only a read an
+    /// address began holds the inbox.
+    pub async fn inbox(&mut self, asker: &impl Asked) -> Result<InboxView, CommandError> {
+        let inbox = self.inbox.clone();
+        let inbox = inbox.ok_or_else(|| anyhow!("this read holds no inbox"))?;
+        Ok(inbox.answer(asker.asked()).await)
     }
 
     /// The module's own records; none on a read begun from a pool.
@@ -274,7 +305,13 @@ impl Read {
 
     /// Each `input.id` for which a run of `command`, one of this module's own,
     /// waits for a person. Nothing else of an input is answered, ids only.
+    /// Never for a customer or a visitor: a command's name does not say whose
+    /// records its ids are.
     pub async fn proposed(&mut self, command: &str) -> Result<Vec<String>, CommandError> {
+        if matches!(self.sees, Sees::Own(_) | Sees::Nothing) {
+            let reason = format!("{command}: what waits is not for a customer or a visitor");
+            return Err(CommandError::Forbidden { reason });
+        }
         let own = self.hand.0.2.get();
         let own = own.filter(|(_, mine)| mine.iter().any(|c| c == command));
         let Some(now) = own.map(|(clock, _)| to_db(clock.now())) else {

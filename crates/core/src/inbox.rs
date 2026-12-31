@@ -14,7 +14,6 @@ use async_trait::async_trait;
 use chrono::Duration;
 use schemars::JsonSchema;
 use serde::Deserialize;
-use serde::Serialize;
 use serde_json::Value;
 use serde_json::json;
 use sqlx::SqlitePool;
@@ -24,14 +23,7 @@ use std::sync::Arc;
 /// At most this many items come back from one read.
 pub const INBOX_LIMIT: u32 = 100;
 
-pub use crate::inbox_item::{Call, InboxItem, InboxSource};
-
-#[derive(Debug, Serialize)]
-pub struct InboxView {
-    pub items: Vec<InboxItem>,
-    /// Sources that could not be read this time.
-    pub failed: Vec<&'static str>,
-}
+pub use crate::inbox_item::{Call, InboxItem, InboxSource, InboxView, Waits};
 
 #[derive(Clone)]
 pub struct Inbox {
@@ -86,6 +78,13 @@ impl Inbox {
             }
         }
         total
+    }
+}
+
+#[async_trait]
+impl Waits for Inbox {
+    async fn answer(&self, ctx: &Ctx) -> InboxView {
+        self.waiting(ctx).await
     }
 }
 

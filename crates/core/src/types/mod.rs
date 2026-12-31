@@ -7,4 +7,4 @@
 pub mod phone;
 
 /// The `x-type` values the core understands.
-pub const PHONE: &str = "phone";
+pub use karb_base::PHONE;
