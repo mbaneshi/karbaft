@@ -57,13 +57,15 @@ No row is promised until somebody has read its code whole.
 | `m.view(ViewDecl)` | Dashboard, Visitor numbers | with its row |
 | `db.files()`: `keep`, `read` with a cap, `take_back`; the site's own files, the right to files checked by the kernel | Studio, Packs, Agent | now: Studio's turn |
 | `Who::MaybeMember(right)`: anyone may call; a customer who is signed in is known and acts with the right, anyone else is known as nobody and runs no command; its answers are never kept | Members and plans, Booking, Shop | with its row |
+| `PROGRAM_FIELDS` on a record type: fields the program fills; the kernel's own create, update and intake refuse another value. `Entity::fill(hook, ctx, before, data)`: fills them before the row is written, so the row's version and event hold them | Shop, Charges, Control room, CRM | with those rows |
+| `hook.set::<T>(id, fields)`: some fields of another record of the same module, only those checked, with a version and an event; it runs no hook, and its callers are named in a test | CRM, Shop | with those rows |
 | `m.follow_ups(..)`: a module says its own cases that wait for an answer (subject, person, one of its own commands with its input, words); who files them, and how many a day, is not its business | Agent | with its row |
 | `Answer::Picture { kind, bytes, tag }` (png, jpeg, webp), `req.holds(tag)` and `Answer::Held(tag)`: a tag known before the picture is made | Studio | with its row |
 
 Decided before and still to land where they have not: GET, POST, PUT and DELETE addresses, limits, `m.settings`,
 side tables, named reads and `.screen(..)`, files, the signed-in customer, `fill` and `then` of a form, `put_row`,
 `Customer`, other types in a hook, `Entity::deleted` with a `RecordHook`, `at` and `cancel_key` on a `RecordHook`
-(the module's name from the kernel), `tx.hook(ctx, type)`: the same handle inside a `Tx`, `add_rows` on a `RecordHook` (many side rows in one statement, answered by their number), `Column::Origin` (`https://<host>` and nothing after it), `hook.before()` (the record before an update; nothing for a creation or a deletion), `hook.command()`, `append` (a side table whose key the database counts) on a `Tx` and a `RecordHook`, `read.proposed(command)`, `EFFECT` and `OnceBy`, `tx.run` and `Tx::ask`.
+(the module's name from the kernel), `tx.hook(ctx, type)`: the same handle inside a `Tx`, `add_rows` on a `RecordHook` (many side rows in one statement, answered by their number), `hook.before()` (the record before an update; nothing for a creation or a deletion), `hook.command()`, `append` (a side table whose key the database counts) on a `Tx` and a `RecordHook`, `read.proposed(command)`, `EFFECT` and `OnceBy`, `tx.run` and `Tx::ask`.
 
 Big parts, not doors, each with a design of its own: change of shape, then "who", then authority; claim.
 
