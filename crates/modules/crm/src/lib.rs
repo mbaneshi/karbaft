@@ -1398,6 +1398,7 @@ impl Module for Crm {
         m.entity::<prospect::SiteAudit>();
         m.setup(SETUP);
         m.setup(guard::SETUP);
+        m.setup(guard::followup_opportunity_table());
         m.setup(direct::SETUP);
         m.setup(history::SETUP);
         m.setup(assess::SETUP);

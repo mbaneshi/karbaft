@@ -92,3 +92,36 @@ async fn a_notice_takes_any_key_of_64_bytes_and_a_client_once() {
         assert!(s.run("crm.notice.send", of(key)).await.is_err());
     }
 }
+
+/// The pin of a draft's deal goes with the draft, and no other one's does.
+#[tokio::test]
+async fn a_deleted_draft_takes_the_pin_of_its_deal_along() {
+    let s = site().await;
+    let business = json!({"name": "کلینیک"});
+    let business = s.create("crm_business", business).await.unwrap();
+    let deal = json!({"business": business, "title": "یک"});
+    let deal = s.create("crm_opportunity", deal).await.unwrap();
+    let mut drafts = Vec::new();
+    for _ in 0..2 {
+        let draft = json!({"opportunity": deal, "asset_tag": "a-message", "body": "x"});
+        let draft = s.create("crm_outreach_draft", draft).await.unwrap();
+        sqlx::query(
+            "INSERT INTO crm_outreach_followup_opportunity (id, opportunity) VALUES (?, ?)",
+        )
+        .bind(&draft)
+        .bind(&deal)
+        .execute(s.pool())
+        .await
+        .unwrap();
+        drafts.push(draft);
+    }
+    let pin = "SELECT COUNT(*) FROM crm_outreach_followup_opportunity WHERE id = ?";
+    // Refused, for its version: nothing goes.
+    let input = json!({"id": drafts[0], "version": 7});
+    assert!(s.run("crm_outreach_draft.delete", input).await.is_err());
+    assert_eq!(count(&s, pin, &drafts[0]).await, 1);
+    let input = json!({"id": drafts[0], "version": 1});
+    s.run("crm_outreach_draft.delete", input).await.unwrap();
+    assert_eq!(count(&s, pin, &drafts[0]).await, 0);
+    assert_eq!(count(&s, pin, &drafts[1]).await, 1);
+}
