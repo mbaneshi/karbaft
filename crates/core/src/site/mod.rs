@@ -9,7 +9,7 @@ pub mod page;
 pub mod post;
 mod reads;
 pub mod source;
-pub use karb_tree::{blocks, composition, expand, layout, node, translatable};
+pub use karb_tree::{blocks, composition, expand, layout, node, questions, translatable};
 
 pub use karb_theme::settings as theme;
 
