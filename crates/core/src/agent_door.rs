@@ -608,7 +608,7 @@ impl Request {
             return Err(CommandError::Invalid(errors).into());
         }
         let narrow = serde_json::json!(wheres);
-        let load = reads.load_screen_as(ctx, &house.pool, name, narrow);
+        let load = reads.load_screen_as(ctx, self.readers(), name, narrow);
         Ok(Some(load.await?))
     }
 }

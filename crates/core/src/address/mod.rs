@@ -267,6 +267,11 @@ impl Request {
         (self.version, self.house, self.holder) = (version, Some(house), holder);
     }
 
+    /// The pool this call reads from.
+    pub(crate) fn readers(&self) -> &SqlitePool {
+        &self.reads
+    }
+
     pub(crate) fn parts(&self) -> Parts<'_> {
         (self.house.as_deref(), &self.ctx, self.holder.as_ref())
     }

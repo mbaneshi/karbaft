@@ -862,3 +862,40 @@ fn no_module_opens_the_network() {
     }
     assert!(found.is_empty(), "{}", found.join("\n"));
 }
+
+/// `Request::screen` and `screens` answer any module's dashboard read with the
+/// person's rights, past the list of what a module asks. Only `karb-views`
+/// calls them. The builder of a read has a `screen` too: that one is given its
+/// label as a text and is not awaited.
+#[test]
+fn only_karb_views_calls_the_screen_doors() {
+    let root = repo_root().join("crates");
+    let mut sources = Vec::new();
+    files(&root, "rs", &mut sources);
+    assert!(sources.len() > 100, "no sources were read");
+    let mut calls = Vec::new();
+    for file in sources {
+        // From `crates/` on: the root itself is written through `core`.
+        let path = file.strip_prefix(&root).unwrap();
+        let path = path.to_string_lossy().replace('\\', "/");
+        let outside =
+            path.contains("/src/") && !path.starts_with("views/") && !path.starts_with("core/");
+        if !outside {
+            continue;
+        }
+        let code = std::fs::read_to_string(&file).unwrap();
+        let builders = |rest: &str| {
+            let statement = rest.split(';').next().unwrap_or_default();
+            rest.trim_start().starts_with('"') && !statement.contains(".await")
+        };
+        let door = code.split(".screen(").skip(1).any(|rest| !builders(rest));
+        let named = [".screens(", "Request::screen"];
+        if door || named.iter().any(|n| code.contains(n)) {
+            calls.push(path);
+        }
+    }
+    assert!(
+        calls.is_empty(),
+        "only karb-views may call these: {calls:?}"
+    );
+}
