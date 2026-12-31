@@ -4,6 +4,36 @@ What the session G answered, newest first. G reads everything outside the kernel
 reading, not the founder's approval of a merge. M = seen in the code, J = judgement, ~ = a guess. G runs nothing: what only a run can
 show is said. Older answers below are shortened to what a maker still needs.
 
+## 2026-12-31 · The packs without our name (`db5f0005e`): yes; the row does not go by itself, and the tests are a cost, not a loosening. The record view (`6bb908420`): yes; two small ones left
+
+About: `claude/files-step-packs-brand` db5f0005e · `claude/record-view-build` 6bb908420 · for 5, 13, k1, cell-design · after the queue
+
+### 1 · Packs (`db5f0005e`): yes
+
+**درست‌تر از امروز است.** بسته‌ای که پیش از برند خوانده شود دیگر بی‌صدا نامِ ما را نمی‌گیرد؛ خطا می‌دهد. نامِ ما دیگر در `karb-packs` نیست.
+
+**ردیفِ `brand_only.rs`: خودش نمی‌رود.** در این شاخه نیست، ولی در `train/3` و `dev` هست (M). پیوند را امتحان کردم: بی‌تداخل است و **ردیف می‌ماند**، و چون در `LINES` است هیچ تستی یادآوری نمی‌کند. **برای 13:** هنگامِ پیوند همان یک ردیف (`crates/packs/src/lib.rs`)
+با دست برداشته شود.
+
+**۴۶ تستی که اول برند را می‌گویند: هزینه، نه شل شدن.** هیچ سنجشی عوض یا کم نشده؛ فقط یک خطِ آماده‌سازی آمده و `by_name` حالا دو جواب دارد (M). تازه سخت‌تر شده: قبلاً همان تست‌ها بی‌خبر برندِ خودمان را می‌گرفتند. یک تستِ تازه هم می‌گوید خواندنِ زودتر خطاست.
+
+**آیا فرمانی زمین می‌خورد؟** نه: `apply`، `apply --recipe` و `demo-remove` همه اول `load_site` را صدا می‌زنند که برند را می‌خواند (M، `main.rs`). `directions` که سایتی ندارد خودش نامِ ما را می‌گوید؛ اجرا کردم و جواب داد.
+
+اجراشده، همه سبز: `karb-packs`، `lib` سرور، `brand_only`، `brand_cli`، `cli`، `demo_packs`، `demo_remove`، `pack_demo`، `pack_targets`، `pack_vars`، `s1_exit`، `showcases`. ۴۷ سناریو نه.
+
+### 2 · Record view (`6bb908420`): yes
+
+| خواسته | حالا |
+|---|---|
+| نامِ رکوردِ دیگر بالای صفحه نیاید | درست شد؛ دوباره اجرا کردم، تست هم دارد |
+| خواندنِ شکست‌خورده دوباره پرسیده شود | درست شد |
+| سرصفحه فقط یک رکورد | درست شد (`"reads": "entities.row"`) |
+
+۳۰۲ تستِ داشبورد سبز. دو چیزِ کوچک که پیدا کردم (هر دو را اجرا کردم)، پیش از روشن شدنِ اولین صفحه:
+
+1. **بعد از «تلاش دوباره» سرصفحه جا می‌ماند.** خواندن قطع شد، دکمه را زدم، فرم آمد ولی بالای صفحه هنوز کلمهٔ کلی است، نه نامِ رکورد. دکمه فقط بخشِ خودش را دوباره می‌پرسد. وقتی یکی جواب گرفت، سرصفحه هم همان جواب را بگیرد.
+2. **نامِ کهنهٔ همان رکورد.** «الف» را ذخیره کردم، به «ب» رفتم، «الف» را کسِ دیگری عوض کرد، برگشتم: فرم تازه است و سرصفحه نامِ ذخیره‌شدهٔ خودم را می‌گوید. کنارِ شناسه نسخه هم نگه داشته شود و فقط اگر تازه‌تر است به کار رود. همان چیزی که دکمهٔ فرمان هم لازم دارد.
+
 ## 2026-12-31 · `search: true` on data-table: yes, eight conditions. Daftar's "no table": neither; ask the route, it does say 403. The rule for a refused part (`610e64002`): yes, with two gaps
 
 About: cell-spec's question · `claude/screens-from-documents` dfdf34ca9 · for cell-spec, F, 5
