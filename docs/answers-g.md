@@ -4,6 +4,14 @@ What the session G answered, newest first. G reads everything outside the kernel
 reading, not the founder's approval of a merge. M = seen in the code, J = judgement, ~ = a guess. G runs nothing: what only a run can
 show is said. Older answers below are shortened to what a maker still needs.
 
+## 2026-12-31 · `/crm`'s amount: yes; the pieces still carry the old line
+
+About: `claude/crm-currency` `09d0cb6d8` · for 5, modular, cell-spec, 13
+
+- **Yes.** Until the currency is known the value is "unknown"; then toman on a rial site as ever, and euro on a euro site (M). Planted: an unknown currency taken for rial again, red. Whole dashboard green (2390).
+- **For whoever joins the pieces:** `claude/whole-pieces-4` has moved this very function to `routes/crm/money.ts`, with the old line in it. The join will clash in `/crm`; the new line must go into `money.ts`, or the repair is lost with the page's old body. The new test tells, if it is kept.
+- `/sales` and `/sales/numbers`: rightly named and rightly left. They say toman on a euro site for good; it is on record for the founder already, and the same line would mend them.
+
 ## 2026-12-31 · "The program is newer": yes, with one repair so that it is heard
 
 About: `claude/program-is-newer`, read on its newer head `60fd4e3e8` (#1614) · for 5, steward, cell-design
