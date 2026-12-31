@@ -9,11 +9,11 @@ Based on the [survey of 28 December](2026-12-28-dashboard-pages-from-documents.m
 |---|---|---|
 | on | 4 | drawn from its document and by nothing else, in `dev` |
 | in dev, off | 8 | the document is in `dev`; people see the page's own drawing |
-| branch, off | 19 | whole page from its document, on a branch, behind its switch |
+| branch, off | 22 | whole page from its document, on a branch, behind its switch |
 | branch, no switch | 6 | from its document alone on a branch: live when the branch reaches `dev` |
 | begun, off | 2 | a part of the page only; the switch must stay off |
 | pinned | 2 | today's behaviour held by a test; no document |
-| – | 21 | nothing yet |
+| – | 18 | nothing yet |
 
 ## A page's way
 
@@ -70,32 +70,47 @@ One line per page. **Holder**: who has it now; on a line with `–`, whose list 
 | `/account` | cell-design | – |  |  |
 | `/agent` | cell-design | – |  |  |
 | `/channels` | cell-spec | – |  |  |
-| `/colleagues` | cell-spec | – |  |  |
+| `/colleagues` | cell-design | branch, off | `pieces-six` | G; join reaches dev; founder’s look; heavier on a first visit (below) |
 | `/crm/notice` | cell-design | – |  |  |
 | `/e/[type]` | cell-spec | – |  |  |
 | `/e/[type]/[id]` | cell-design | – |  |  |
-| `/end-users` | cell-design | branch, off | `pieces-three` | G; join reaches dev; founder’s look; first visit heavier on (measure) |
+| `/end-users` | cell-design | branch, off | `pieces-three` | G yes (switched off); join reaches dev; founder’s look; heavier on a first visit (below) |
 | `/files` | cell-spec | – |  |  |
 | `/fleet` | cell-design | – |  |  |
 | `/fleet/requests` | cell-design | – |  |  |
 | `/guide/[id]` | cell-design | – |  |  |
 | `/inbox` | cell-design | – |  |  |
-| `/languages` | cell-design | branch, off | `pieces-three` | G; join reaches dev; founder’s look; first visit heavier on (measure) |
+| `/languages` | cell-design | branch, off | `pieces-three` | G yes (switched off); join reaches dev; founder’s look; heavier on a first visit (below) |
 | `/ (site) and /overview` | cell-design | – |  |  |
 | `/plans` | cell-spec | – |  |  |
-| `/sales` | cell-spec | – |  |  |
+| `/sales` | cell-design | branch, off | `pieces-six` | G; join reaches dev; founder’s look; heavier on a first visit (below) |
 | `/settings/[group]` | cell-spec | – |  |  |
 | `/shop` | cell-spec | – |  |  |
 | `/shop/orders/[id]` | cell-design | – |  |  |
 | `/studio/[id]` | cell-design | – |  |  |
-| `/usage` | cell-design | branch, off | `pieces-three` | G; join reaches dev; founder’s look; first visit heavier on (measure) |
-| `/appointments/settings` | modular | – |  |  |
+| `/usage` | cell-design | branch, off | `pieces-three` | G yes (switched off); join reaches dev; founder’s look; heavier on a first visit (below) |
+| `/appointments/settings` | cell-design | branch, off | `pieces-six` | G; join reaches dev; founder’s look; heavier on a first visit (below) |
 | `/wallet` | modular | – |  |  |
 
 - `/` and `/overview` are one screen, so one line: the table has 62 lines for 63 pages. `/` also draws the operator's home (a document already) and a small page for staff.
 - `/shop`: an old trial stands on `claude/ui-count-06-shop-list` (28 December), on another base; counted as nothing yet.
 - `views-by-address` (lighter first visit) is in `ui-3-join`. The weight with a switch on was last measured before it: measure again before any switch.
 - **Hold each column of the page against the read** before the founder looks.
+
+## Weight, and the founder's round
+
+Measured on `claude/pieces-own-words` dc3da01b6 (the six pages with `own-words` inside): JavaScript gzipped, in KB. **First**: the address opened directly. **Second**: reached from a page already open (from `/languages`; `/languages` from `/usage`), with the switch in the same position for both.
+
+| Page | First, off | First, on | Second, off | Second, on | Today beside drawn |
+|---|---|---|---|---|---|
+| `/languages` | 225 | 279 | 2 | 2 | ready: the same |
+| `/usage` | 295 | 325 | 73 | 48 | ready: the same |
+| `/end-users` | 249 | 280 | 26 | 3 | ready: the same |
+| `/sales` | 246 | 297 | 23 | 20 | ready: the same |
+| `/colleagues` | 226 | 281 | 4 | 4 | ready: the same |
+| `/appointments/settings` | 264 | 315 | 41 | 38 | ready: the same |
+
+The extra on a first visit, 30 to 55 KB, is paid once: a second page is no heavier with the switch on, and sometimes lighter. The pictures are with cell-design.
 
 ## Group 5: a piece of its own, or a view that already does it?
 
