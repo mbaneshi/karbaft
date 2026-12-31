@@ -22,3 +22,9 @@ pub fn install_own() -> anyhow::Result<()> {
     install(Brand::built_in())?;
     karb_packs::install_brand_name(current().in_texts("fa"))
 }
+
+/// A release note with our name in it; `None` under a brand of its own.
+pub(crate) fn note(text: &str) -> Option<String> {
+    let brand = current();
+    brand.is_built_in().then(|| brand.fill(text, "fa"))
+}
