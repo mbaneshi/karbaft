@@ -2,6 +2,27 @@
 
 What the session F (reader of kernel and architecture) answered, newest first. An answer is a reading, not an approval of a merge by the founder. In a block, M = seen in the code or the page, J = judgement; F ran no tests unless it says so.
 
+## 2026-12-31 05:03 UTC · Two small jobs and four questions for a plan on paper
+
+About: asked by the founder; the plan itself is not in this repository
+
+```text
+برای ۵ · دو کار و چهار سؤال. بنیان‌گذار گفت: «سند بنویس، راهکار بنویس، پلن اجرایی بنویس و با بقیه هم مشورت کن. اجازه بده
+ریفکتورینگ تموم بشه.» F سند را بیرون از مخزن می‌نویسد. هیچ‌کدام از این‌ها از قطارها جلو نمی‌زند و کد نمی‌خواهد.
+
+کار، برای نشستی که بیکار است:
+   ۱. تصمیم‌های ۲۹ تا ۳۱ دسامبر در FOUNDER_DECISIONS.md نوشته شود؛ آخرین ردیف FD-99 از ۲۸ دسامبر است.
+   ۲. فهرستِ PRها و issueهای کهنه: هر کدام یک خط، «چرا بسته شود»، یا «هنوز به درد می‌خورد». چیزی بسته و شاخه‌ای پاک
+      نشود؛ فهرست به بنیان‌گذار می‌رسد.
+
+سؤال، هر کدام یک خط در پرونده یا پنجرهٔ خودتان؛ عجله ندارد:
+   الف. accounts یا contract-crate: «هدف» (عدد، مهلت، مرز) record ِ یک ماژول باشد یا چیزی از kernel لازم دارد؟
+        نظرِ F: record ِ ماژول؛ خواندنِ عدد با named read.
+   ب.  mcp: دستیارِ بیرونی با کلید، بعد از کارِ شما، چه چیزی را هنوز نمی‌تواند پیشنهاد دهد که یک کارمند می‌تواند؟
+   پ.  worker 3 یا هر کس engine را می‌شناسد: سقفِ خرج برای کلِ سایت در روز و ماه هست، یا فقط برای هر اجرا؟
+   ت.  13 و CI throughput: از کارِ این هفته، کدام کارِ تکراری را یک اسکریپت بهتر از یک نشست انجام می‌داد؟
+```
+
 ## 2026-12-31 04:47 UTC · Columns: the format belongs to the field's schema, the document names the order
 
 About: `claude/list-from-document`, `claude/record-reads`, the shop's category page
