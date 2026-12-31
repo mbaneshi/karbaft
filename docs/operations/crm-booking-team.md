@@ -71,6 +71,10 @@ By reading, on train/b2 `d9f7a3ec9`. **No query of crm or booking names another 
 
 ## Report
 
+**31 December, 12:48 UTC. Taken from F (52fddb97f) and G (384d5a9cf), given to m2:** `claude/appt-pass-1` doesn't join yet: forgetting and scheduling go in groups of a hundred again, a group that breaks one by one, so that the log gets one line for a hundred and not a hundred; expiring and reminding stay one by one; a step none of whose rows went makes the job failed. Measured again at 6,000. The date range has G's yes and is free to join.
+
+The ten jobs that owe the law go to the owners of their modules: m2 takes `proactive.scan` and `crm.notice.feed` and names the owner of each other one on its page.
+
 **31 December, 12:38 UTC. crm's piece of batch 7 is one branch: `claude/crm-hooks-5` 3e9bec3d1 (m1, on `claude/hook-three` 62da60d84). Take neither `-2`, `-3` nor `-4`.** In it: the settings', the draft's and the deal's hook with the stage history.
 
 - F's wish and F's three conditions for the step are kept, with tests in `crm/tests/next_step.rs`.
