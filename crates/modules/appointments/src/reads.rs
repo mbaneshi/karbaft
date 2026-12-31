@@ -42,6 +42,8 @@ struct Booking {
     status: String,
     #[schemars(extend("x-label" = "کد پیگیری"))]
     tracking_code: String,
+    #[schemars(extend("x-label" = "آخرین تغییر", "x-widget" = "datetime"))]
+    updated_at: String,
 }
 
 /// One day of the schedule.
@@ -285,6 +287,7 @@ async fn upcoming(read: &mut Read, asked: Value) -> Result<Value, CommandError> 
         name: b.name,
         status: b.status,
         tracking_code: b.tracking_code,
+        updated_at: b.updated_at,
     };
     let bookings: Vec<Booking> = out.bookings.into_iter().map(shown).collect();
     let ahead = Ahead {
