@@ -301,7 +301,10 @@ async fn a_key_is_held_to_its_minute() {
     // one they take seconds, and on a busy machine more than their minute.
     for n in 0..120 {
         if (1..119).contains(&n) {
-            assert!(t.state.mcp_limits.allow(&id, t.state.clock.now()));
+            let mut doors = t.state.modules.addresses().into_iter();
+            let (_, door) = doors.find(|(_, a)| a.path == "/v1/mcp").expect("the door");
+            let asks = [("mcp-calls", id.as_str())];
+            assert!(door.limits().take(&asks, t.state.clock.now()).is_ok());
             continue;
         }
         let (status, _) = command(&t, &k, "shop_product.find", json!({})).await;
@@ -324,7 +327,7 @@ async fn the_description_holds_what_the_key_may_call_and_nothing_else() {
     let (status, doc) = keyed(&t, &k, "GET", "/v1/api/openapi.json", None, None).await;
     assert_eq!(status, StatusCode::OK, "{doc}");
     assert_eq!(doc["openapi"], "3.1.0");
-    assert_eq!(doc["info"]["version"], karb_server::api::keyed::API_VERSION);
+    assert_eq!(doc["info"]["version"], karb_modules::MCP_API_VERSION);
     let mut paths: Vec<&String> = doc["paths"].as_object().unwrap().keys().collect();
     paths.sort();
     assert_eq!(
@@ -524,6 +527,10 @@ async fn one_key_never_fills_the_queue() {
     let (status, body) = command(&t, &k, name, product(&category, "p10")).await;
     assert_eq!(status, StatusCode::TOO_MANY_REQUESTS, "{body}");
     assert_eq!(body["code"], "api.too_many_waiting");
+    // A read is no part of what waits.
+    let find = json!({"limit": 1});
+    let (status, body) = command(&t, &k, "shop_product.find", find).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
     // The same change as one that waits is not another one.
     let (status, _) = command(&t, &k, name, product(&category, "p0")).await;
     assert_eq!(status, StatusCode::ACCEPTED);
@@ -889,4 +896,149 @@ async fn a_key_is_not_made_to_read_what_it_never_could() {
     input["unpublished"] = json!(true);
     let (status, body) = make(&t, input).await;
     assert_eq!(status, StatusCode::OK, "{body}");
+}
+
+const CREATE: &str = "/v1/api/commands/shop_product.create";
+
+/// The claims kept, and whose proposals the keys may ask after.
+async fn kept(t: &T) -> (i64, i64) {
+    let sql = "SELECT (SELECT COUNT(*) FROM mcp_api_idempotency), \
+               (SELECT COUNT(*) FROM mcp_api_request)";
+    sqlx::query_as(sql).fetch_one(&t.state.pool).await.unwrap()
+}
+
+#[tokio::test]
+async fn the_same_call_sent_at_once_files_one_change() {
+    let t = setup().await;
+    let category = category(&t).await;
+    let (_, k) = key(&t, &GRANTS).await;
+    let tea = Some(product(&category, "tea"));
+    let call = || keyed(&t, &k, "POST", CREATE, tea.clone(), Some("order-1"));
+    let (a, b, c, d) = tokio::join!(call(), call(), call(), call());
+    let mut ids = std::collections::BTreeSet::new();
+    for (status, body) in [a, b, c, d] {
+        if status == StatusCode::ACCEPTED {
+            ids.insert(body["proposal_id"].as_str().unwrap().to_owned());
+        } else {
+            assert_eq!(status, StatusCode::CONFLICT, "{body}");
+            assert_eq!(body["code"], "api.in_progress");
+        }
+    }
+    assert_eq!(ids.len(), 1);
+    assert_eq!(waiting(&t).await, 1);
+    assert_eq!(kept(&t).await, (1, 1));
+}
+
+#[tokio::test]
+async fn an_idempotency_key_is_one_access_keys_own() {
+    let t = setup().await;
+    let category = category(&t).await;
+    let (_, first) = key(&t, &GRANTS).await;
+    let (_, second) = key(&t, &GRANTS).await;
+    let tea = Some(product(&category, "tea"));
+    let a = keyed(&t, &first, "POST", CREATE, tea.clone(), Some("order-1")).await;
+    let b = keyed(&t, &second, "POST", CREATE, tea, Some("order-1")).await;
+    assert_eq!(a.0, StatusCode::ACCEPTED, "{}", a.1);
+    assert_eq!(b.0, StatusCode::ACCEPTED, "{}", b.1);
+    assert_ne!(a.1["proposal_id"], b.1["proposal_id"]);
+    assert_eq!(kept(&t).await, (2, 2));
+}
+
+/// The program stops after the change was filed and before the claim was
+/// finished: the claim is left without the proposal's id.
+#[tokio::test]
+async fn a_stop_between_claim_and_settle_files_nothing_twice() {
+    let t = setup().await;
+    let category = category(&t).await;
+    let (_, k) = key(&t, &GRANTS).await;
+    let tea = product(&category, "tea");
+    let send = || keyed(&t, &k, "POST", CREATE, Some(tea.clone()), Some("order-1"));
+    let first = send().await;
+    assert_eq!(first.0, StatusCode::ACCEPTED, "{}", first.1);
+    for sql in [
+        "UPDATE mcp_api_idempotency SET proposal_id = NULL",
+        "DELETE FROM mcp_api_request",
+    ] {
+        sqlx::query(sql).execute(&t.state.pool).await.unwrap();
+    }
+    // Inside the minute the first call may still be at work.
+    let (status, body) = send().await;
+    assert_eq!(status, StatusCode::CONFLICT, "{body}");
+    // The same key with another body is refused all the same.
+    let coffee = Some(product(&category, "coffee"));
+    let (status, body) = keyed(&t, &k, "POST", CREATE, coffee, Some("order-1")).await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{body}");
+    assert_eq!(body["code"], "api.idempotency_reused");
+    let before = t.state.clock.now() - chrono::Duration::minutes(2);
+    sqlx::query("UPDATE mcp_api_idempotency SET created_at = ?")
+        .bind(karb_core::clock::to_db(before))
+        .execute(&t.state.pool)
+        .await
+        .unwrap();
+    assert_eq!(send().await, first);
+    assert_eq!(waiting(&t).await, 1);
+    assert_eq!(kept(&t).await, (1, 1));
+    let id = first.1["proposal_id"].as_str().unwrap().to_owned();
+    assert_eq!(rows(&t).await, [("order-1".to_owned(), Some(id))]);
+    let at = first.1["status_url"].as_str().unwrap();
+    let (status, body) = keyed(&t, &k, "GET", at, None, None).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+}
+
+/// A claim older than a day counts for nothing, swept or not.
+#[tokio::test]
+async fn an_expired_claim_is_no_claim_to_the_next_call() {
+    let t = setup().await;
+    let category = category(&t).await;
+    let (id, k) = key(&t, &GRANTS).await;
+    let before = t.state.clock.now() - chrono::Duration::hours(25);
+    sqlx::query(
+        "INSERT INTO mcp_api_idempotency \
+         (key_id, idempotency_key, request_hash, proposal_id, created_at) \
+         VALUES (?, 'order-1', 'another call', 'gone', ?)",
+    )
+    .bind(&id)
+    .bind(karb_core::clock::to_db(before))
+    .execute(&t.state.pool)
+    .await
+    .unwrap();
+    let tea = Some(product(&category, "tea"));
+    let (status, body) = keyed(&t, &k, "POST", CREATE, tea, Some("order-1")).await;
+    assert_eq!(status, StatusCode::ACCEPTED, "{body}");
+    let filed = body["proposal_id"].as_str().unwrap().to_owned();
+    assert_eq!(rows(&t).await, [("order-1".to_owned(), Some(filed))]);
+}
+
+#[tokio::test]
+async fn an_idempotency_key_of_a_wrong_length_is_refused_and_claims_nothing() {
+    let t = setup().await;
+    let category = category(&t).await;
+    let (_, k) = key(&t, &GRANTS).await;
+    let tea = Some(product(&category, "tea"));
+    for bad in [String::new(), "x".repeat(201)] {
+        let (status, body) = keyed(&t, &k, "POST", CREATE, tea.clone(), Some(&bad)).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+        assert_eq!(body["code"], "api.idempotency_key");
+    }
+    assert_eq!((waiting(&t).await, kept(&t).await), (0, (0, 0)));
+}
+
+#[tokio::test]
+async fn an_idempotency_key_that_is_no_text_is_refused_like_a_wrong_one() {
+    let t = setup().await;
+    let category = category(&t).await;
+    let (_, k) = key(&t, &GRANTS).await;
+    let raw = header::HeaderValue::from_bytes(b"caf\xc3\xa9").unwrap();
+    let req = Request::builder()
+        .method("POST")
+        .uri(CREATE)
+        .header(header::AUTHORIZATION, format!("Bearer {k}"))
+        .header(header::CONTENT_TYPE, "application/json")
+        .header("Idempotency-Key", raw)
+        .body(Body::from(product(&category, "tea").to_string()))
+        .unwrap();
+    let (status, body) = send(&t.app, req).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+    assert_eq!(body["code"], "api.idempotency_key");
+    assert_eq!((waiting(&t).await, kept(&t).await), (0, (0, 0)));
 }

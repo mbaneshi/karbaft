@@ -100,12 +100,20 @@ impl CommandError {
     ///
     /// The row's are a record that is refused, a record it names that is gone
     /// or still named, a text that doesn't parse, and words of our own
-    /// (`anyhow!("slot.taken")`). Never put the database's error into such
-    /// words with `format!`: it would pass for the row's.
+    /// (`anyhow!("slot.taken")`). For whoever writes such words:
+    ///
+    /// - Never the database's error in them (`{e}`): it would pass for the
+    ///   row's. `.context("…")` keeps it what it is; `error_words.rs` watches.
+    /// - A value with `{:?}`, not `{}`: what is quoted is taken out here.
+    /// - A row that can hit a unique key: turn that error into words of our own
+    ///   where it happens, as `slot.taken`. Left as the database's, that one
+    ///   row stops every round.
     pub fn row_fault(&self) -> Option<String> {
         match self {
             CommandError::Invalid(errors) => {
-                let of = |(field, code): (&String, &String)| format!("{field} {code}");
+                // An address is made of the data's own keys, which may be free.
+                let of =
+                    |(field, code): (&String, &String)| format!("{} {code}", without_values(field));
                 let all: Vec<String> = errors.codes.iter().map(of).collect();
                 Some(all.join(", "))
             }
@@ -186,8 +194,10 @@ mod tests {
         let mut refused = FieldErrors::default();
         let message = "912 is not of type \"string\"".to_owned();
         refused.insert("/data/mobile".into(), "type".into(), message);
+        let free = "/data/answers/09121234567".to_owned();
+        refused.insert(free, "type".into(), "is not a text".into());
         let refused = CommandError::Invalid(refused);
-        assert_eq!(refused.row_fault().unwrap(), "/data/mobile type");
+        assert_eq!(refused.row_fault().unwrap(), "… type, /data/mobile type");
     }
 
     #[test]
