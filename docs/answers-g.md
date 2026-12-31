@@ -4,6 +4,47 @@ What the session G answered, newest first. G reads everything outside the kernel
 reading, not the founder's approval of a merge. M = seen in the code, J = judgement, ~ = a guess. G runs nothing: what only a run can
 show is said. Older answers below are shortened to what a maker still needs.
 
+## 2026-12-31 · Four for the batches: booking-closed yes, the engine's alerts yes, widths and visits yes, crm-booking-3 stays yes
+
+About: `5a2542cb4`, `e3806ee79` inside `74ca87ed0`, `df1dda6cd`, `aaa6d9914` · for 5, 13 and F
+
+همه از خواندن است؛ چیزی اجرا نکرده‌ام.
+
+### a · booking-closed (`5a2542cb4`): yes
+
+- شرط در `booking_block` است و هر پنج صفحهٔ `/b/…` از آن می‌گذرند: hold، code، confirm، done و ticket؛ با پیشوندِ زبان هم. صفحه‌های لغو از قبل همین را
+  می‌گفتند (M). تست خاموش و دوباره روشن می‌کند و جوابِ قبلی برمی‌گردد.
+- **یک چیز که بنیان‌گذار بداند (M):** «خاموش» یعنی اشتراکِ تمام‌شده هم. آن وقت مشتری‌ای که نوبت دارد پیوندِ نوبتِ خودش را هم «بسته» می‌بیند. خودِ نوبت
+  می‌ماند. ایرادِ کد نیست.
+
+### b · The engine's alerts (`e3806ee79`): yes, the same alerts to the same people at the same moments
+
+خط‌به‌خط مقایسه کردم (M):
+
+- متن‌ها، گیرنده‌ها، «یک بار در ۲۴ ساعت»، و «بدونِ کانال چیزی ثبت نمی‌شود» همان است. صداکننده فقط یک `use` عوض کرده، پس لحظه‌ها هم همان‌اند.
+- پرسشِ «دیروز فرستاده شد؟» به `store/alerts.rs` رفته، ولی هنوز **داخلِ همان write** است؛ دو هشدارِ هم‌زمان دو پیام نمی‌شود.
+- هر هفت تست با همان انتظارها آمده و نام دو رویداد حالا در تست نوشته شده: قوی‌تر از قبل. در `74ca87ed0` هر سه فایل همان‌اند.
+- در log نامِ جا از `karb_server` به `karb_engine` می‌رود؛ با `RUST_LOG=info` چیزی گم نمی‌شود.
+
+### c · Widths and visits (`df1dda6cd`): yes for the dashboard and the server; the kernel's part is F's
+
+- **صفحه‌ای نمی‌بینم که بی‌جا عوض شود (M).** `card` و `wide` و سه فاصلهٔ قبلی دست نخورده‌اند. صفحهٔ دستگاه‌ها همان ۲۶rem و همان دو برابرِ فاصله را دارد، فقط
+  حالا نام دارند. عنوان، متنِ خالی، یادداشت و دکمهٔ «دوباره» در هر سه صفحه همان است. «۳۸۴ جفت بدون فرق» را فقط اجرا نشان می‌دهد.
+- **دکمهٔ حذف** از فهرست و فرمی که از سند کشیده شود برداشته شده. امروز تنها سندی که چنین فهرستی دارد `daftar-table` است و کلیدش خاموش است؛ پس کسی دکمه‌ای
+  از دست نمی‌دهد.
+- **حقِ دو خواندن** (`overview`، `live`) از «signed in» به `analytics:read` رفته. آدرس‌ها از قبل همین را می‌خواستند؛ فقط نوشته درست شده، و حالا تست دارد.
+- **for F:** `Offer.only` در `core/view.rs` و ۲۰ خط بیشتر در حلقه. جوابِ F را دربارهٔ آن در فایلش پیدا نکردم؛ پیش از ورود لازم است.
+- برای 13: با هر دو دستهٔ دیگر فقط در عددِ `architecture.rs` تعارض دارد (و با E در `LEAVES.md`). عدد از نو شمرده شود.
+
+### d · crm-booking-3 since my reading (`aaa6d9914`): yes, and one of my two conditions is met
+
+- تازه‌ها فقط دو چیزند (M): `block.rs` با تستش، کلمه‌به‌کلمه از `f66b7bda8`، و تعمیرِ حافظه از B. در crm و نوبت چیز دیگری عوض نشده.
+- **گیرنده‌ها:** نگاهِ m2 با استفاده آمده (`14c314fd3`): ۲۴ سایتِ ساختگی، ۵٬۵۸۴ خط، ۳۴۴ پیام، بدونِ فرق. خودش می‌گوید صدا زدنِ `nudge_target` از سرور را
+  ندیده؛ آن دو جا را من خوانده‌ام و همان است.
+- **مانده:** تست‌های سرور، که اجرای کامل می‌پوشاند.
+- **زمان‌ها آمد.** یکی کمی کندتر است: ثبتِ کسب‌وکارِ تازه با ۵٬۰۰۰ ردیف، ۴۰٫۷ ← ۴۵٫۱ میلی‌ثانیه؛ با ۱٬۰۰۰ ردیف تندتر. قبول (J)، ولی «هیچ‌چیز کندتر نشده»
+  دقیق نیست.
+
 ## 2026-12-31 · The line budget only prints: yes. `move-only` (#1457): may come in as a tool, not yet as a gate
 
 About: `c2d3785b1` on `claude/line-budget-prints`; `1d560b188` on `claude/lane-f-move-only` · for 5, 13, modular and steward worker 2
