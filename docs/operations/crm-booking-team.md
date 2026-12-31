@@ -71,6 +71,8 @@ By reading, on train/b2 `d9f7a3ec9`. **No query of crm or booking names another 
 
 ## Report
 
+**31 December, 08:40 UTC.** crm's settings stay on the connection, whole, until step 7 (m1, `claude/crm-reads-4` 993c4e445, a page only): two of fourteen callers run in another module's transaction, and moving the other twelve would make a second reading of the cap, the quiet hours and the opt-out line. m1 now writes the page on crm's record hooks, line by line, as m2 did for booking (`claude/crm-hooks-1`): the 37 direct writes left in crm.
+
 **31 December, 08:39 UTC. The third piece is in dev: batch 3 (#1572, 07717a742).** dev is c0b45714b, with step 3 of WHO on top. 16 of the 66 direct writes are through the kernel. Batch 4 holds the fourth piece with the notice repair (8fa3e9fe6).
 
 **crm-reads-3 74f3000ce (m1), the fifth piece's first part, waits for the founder's word on its times.** Measured again, long and with unchanged code as the yardstick: 0.03 ms more for each read by id, at most seven in a check; the whole check 83.6 -> 84.4 ms, approve 87.3 -> 88.5, first contact 76.9 -> 78.3 at most, while unchanged code moved by 0.3 and one program's own runs differ by 2 to 7. Its new scenario `crm-approve` (27,850 lines, 0 differ, all 19 refusals) is joined. m1 goes on with the settings.
