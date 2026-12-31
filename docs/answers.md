@@ -2,6 +2,96 @@
 
 What the session F (reader of kernel and architecture) answered, newest first. An answer is a reading, not an approval of a merge by the founder. In a block, M = seen in the code or the page, J = judgement; F ran no tests unless it says so.
 
+## 2026-12-31 03:50 UTC · THE KERNEL'S CLOSED LIST, clean version, with the founder's yes
+
+About: replaces the entries of 03:36 and 03:45 as the text to build from
+
+```text
+For 5: the clean version, to be copied as it is to docs/architecture/kernel-closed-list.md.
+It stands here because the founder allowed F this one file only.
+
+# The kernel's closed list
+
+The founder said yes to this list, in this order, on 31 December 2026 at 07:18 (Tehran), as 5 reports it.
+From that day a new public name for modules needs a place here or the founder's yes. Mending a fault is always
+open. A number of lines is no limit (the founder's word to F, the same morning). Names are proposals until built.
+
+## 1. When it is closed
+
+1. A new module is added without touching a file outside its folder, but for one line in the build's list. A test
+   holds this.
+2. A module is given no connection that writes. The compiler holds this, by a crate `karb-sdk`.
+3. The SDK has a version. A new name comes only when, without it, one of four guarantees is lost (transaction,
+   ledger, rights, complete export and deletion), and with the founder's yes.
+
+## 2. The order
+
+No row is promised until somebody has read its code whole.
+
+| | What | State |
+|---|---|---|
+| under way | Tasks, Search engines | their cuts are written |
+| 1 | MCP and keys, after train B | code read by F; its maker checks the six needs below first |
+| beside 1 | Change of shape, a maker of its own | the founder sees the design before it is built |
+| 2 | Control room | to be read whole first |
+| 3 | Booking | with the public side: its block is drawn inside a page |
+| then | the other rows | each after such a reading |
+
+## 3. The doors
+
+| Door | For | When |
+|---|---|---|
+| `Who::Key` (the module knows the key, the kernel brings the person with today's rights), `req.header(name)`, the bytes as they came | MCP, Control room, Agent | 1 |
+| The agent's door: `offered`, `submit`, `state`, `waiting`, with the cap on what waits and its lock inside | MCP, Agent, Tasks | 1 |
+| `Refuse::Said { status, code, text }` | MCP, Sign-in, Files, Dashboard | 1 |
+| Side table: `set_rows`, `Find::empty`, and `.unlogged("why")` for a table whose writes need no event | MCP | 1 |
+| No new name: a POST runs to its end though the caller hangs up; a module that is off still says `module.disabled` on MCP's addresses | MCP | 1 |
+| `db.sms().send_now(phone, text, code)`, never stored; `code` is optional | Control room, Booking, Sign-in, Members | 2 |
+| `Answer::Page { status, .. }`, `Answer::Go("/path")` | Booking, Members, Files, Wallet | 3 |
+| A page's form runs a named command: `runs()`, and the page is drawn again with what was typed | Booking, Members | 3 |
+| `site()`: `name`, `address`, `sample`, `languages` | eight rows | with the first that needs it |
+| `req.lang()`, `req.t(key)` | five rows | 3 |
+| `req.may(right)`, `Who::Staff` | Notices, Dashboard, Files, Members | with its row |
+| `Answer::Text` with a tag and how long it may be kept | Search engines, Page builder, Dashboard | with its row |
+| `req.member()` on a page for everybody; `Answer::SignedIn`, `Answer::SignedOut` | Members, Files, Sign-in | with its row |
+| `req.after(work)`, in memory only | Sign-in, Files, Agent | with its row |
+| Named reads owned by the kernel, in one file, a closed list; `modules.ask(name, ..)` for the host | Dashboard, Sign-in, Agent, Notices | with its row |
+| `read.inbox(ctx)` | Notices, Agent | with its row |
+| `m.view(ViewDecl)` | Dashboard, Visitor numbers | with its row |
+| `db.files()` | Studio, Packs, Agent | when Studio's turn comes |
+
+Decided before and still to land where they have not: GET, POST, PUT and DELETE addresses, limits, `m.settings`,
+side tables, named reads and `.screen(..)`, files, the signed-in customer, `fill` and `then` of a form, `put_row`,
+`Customer`, other types in a hook, `read.proposed(command)`, `EFFECT` and `OnceBy`, `tx.run` and `Tx::ask`.
+
+Big parts, not doors, each with a design of its own: change of shape, then "who", then authority; claim.
+
+## 4. Refused, and the way without
+
+| Wish | Instead |
+|---|---|
+| One limit that several rows count on | the kernel counts codes beside the codes |
+| `m.config` | the host hands it over when it builds the module |
+| `m.tool` | a command line belongs to the host's program, which may see `karb-core`; so may Packs |
+| `m.paid` | with the payment package, not now |
+| `tx.note` | `tx.audit` is there |
+| What one row alone wishes | the replacements in kernel-closing-list-1.md and -2.md |
+
+## 5. What stays in the kernel
+
+Sign-in, staff and codes, and the customer's account with its sessions: part 1, "who", without any web code. Their
+pages and addresses leave. `admin.rs` and `daftar.rs` stay with the server, by name.
+
+## 6. Two rules
+
+- **Tables a kernel migration made.** A table goes with its meaning; the migration is history and is not touched.
+  `users`, `sessions`, `end_user*` stay. `visit_*`, `plan*`, `storage_*`, `translation` go with their shared
+  programs, which write those named tables with their own SQL, in one folder, counted. Only shared programs, only
+  these old tables. No stored byte changes.
+- **One program and another.** No function is called across. Data by named read, work by command, pure reckoning in
+  a library under the kernel; a finished page never: give `Answer::Page`, the frame draws itself.
+```
+
 ## 2026-12-31 03:50 UTC · A hard example: a module for schools. One real gap, no new door
 
 About: `policy.rs`, `0016_end_user.sql` on `train/b2`; `addresses.rs` on `claude/ticket-write`
