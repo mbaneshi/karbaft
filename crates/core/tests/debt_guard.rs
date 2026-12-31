@@ -32,7 +32,7 @@ use std::path::{Path, PathBuf};
 /// through its own functions; every raw query is one more place the table's
 /// shape is known outside its owner.
 /// By this definition: v0.18.35 / dev b812767b8 / bundle 08924f46 = 346 / 389 / 387.
-const MODULE_RAW_QUERIES: usize = 274;
+const MODULE_RAW_QUERIES: usize = 273;
 /// The same calls in `crates/engine`. It is the one exception to "no SQL
 /// outside the kernel", and only in its folder `src/store/`: what stands
 /// there, and what still stands beside it.
@@ -57,7 +57,7 @@ const SQL_WRITES_OUTSIDE_THE_KERNEL: usize = 188;
 /// Places in the modules' source, tests and `src/sql` apart, that take the connection
 /// (`.conn()`). Each hands the database itself to a module or to a kernel
 /// function that wants it, so none of them could stand on another store.
-const MODULE_CONNECTIONS_TAKEN: usize = 365;
+const MODULE_CONNECTIONS_TAKEN: usize = 361;
 /// Calls in the modules' source of functions (the kernel's or a module's) that
 /// are declared to take a connection or a pool, passing one through included,
 /// so that moving `.conn()` into a helper moves nothing out of sight.
@@ -123,7 +123,7 @@ const MODULE_SQLITE_ONLY_QUERIES: usize = 372;
 /// `SqliteConnection` and `SqlitePool` named in the modules' source (code, not
 /// strings): the storage type leaking into a module instead of `Db`/`Read`/`Tx`.
 /// By this definition: v0.18.35 / dev b812767b8 / bundle 08924f46 = 249 / 302 / 304.
-const MODULE_SQLITE_TYPES: usize = 245;
+const MODULE_SQLITE_TYPES: usize = 242;
 /// Lines anywhere that list the languages as a closed set: a match arm on one
 /// `Lang::X`, or two language codes in one string list. A new language means
 /// touching every one.
@@ -1523,6 +1523,8 @@ fn types_on_the_old_creation_hook_may_only_fall() {
 /// number, and every asker may show it to its own readers.
 const NAMED_READS: &str = "
 appointments.unconfirmed day: bookings
+channels asks crm.contact
+crm.contact contact: contact_name
 crm.sales_activity activity: demos_presented contacts replies reply_rate
 crm.sales_activity days: day calls messages replies demos
 crm.sales_activity weeks: week calls messages replies demos
@@ -1549,9 +1551,9 @@ work asks leads.new_since
 work asks leads.one
 ";
 
-/// The given fields that are about a person. None yet; one that comes is
-/// written here too, with the asker that needs it.
-const PERSONAL_FIELDS_GIVEN: [&str; 0] = [];
+/// The given fields that are about a person, with the asker that needs each:
+/// `channels` shows whom a conversation is with.
+const PERSONAL_FIELDS_GIVEN: [&str; 1] = ["crm.contact contact: contact_name"];
 
 const PERSONAL: [&str; 12] = [
     "phone",

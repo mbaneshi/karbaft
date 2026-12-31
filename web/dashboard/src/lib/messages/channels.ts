@@ -24,7 +24,6 @@ export const CHANNELS = bilingual(
 		emptyText: 'با «گفتگوی تازه» برای یکی از مخاطبان پیام بفرستید.',
 		pick: 'یک گفتگو را باز کنید.',
 		unread: (n: number) => `${n.toLocaleString('fa-IR')} نخوانده`,
-		unknownContact: 'مخاطب نامشخص',
 		unnamedContact: 'مخاطب بی‌نام',
 		contactRemoved: 'مخاطب این گفتگو از فهرست مشتریان حذف شده است.',
 		received: 'پیام دریافتی',
