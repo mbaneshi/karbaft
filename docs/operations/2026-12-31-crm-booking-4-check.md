@@ -1,6 +1,8 @@
 # claude/crm-booking-4 against dev: m1's half, by use
 
-By session m2, 31 December 2026. Old: dev `f47975323`. New: `45494a72a`. The booking part of this head is m2's own; m1 looks at it.
+**Correction, 31 December, 05:40 UTC.** The first run behind this page (f20b4b813) compared the old program with itself: both were built in one shared cargo target, and cargo took the second for fresh. It was done again with a target for each side; the two programs differ (SHA-256), the new one holds the new texts and not the old SQL, and a fault planted in the reminder's rule shows as 56 lines. The result stands. **The page of crm-booking-3 (`14c314fd3`) had the same fault and is void; this one takes its place.**
+
+By session m2, 31 December 2026. Old: dev `f47975323`. New: `45494a72a`, and again the final head `cdb43055f`: the same. The booking part of this head is m2's own; m1 looks at it.
 
 **How:** as in the check of crm-booking-3: the same commands on both, on 24 invented sites with fixed seeds, fields left out or null, odd rows. This time the module's own tables were read at the end as well. **16,094 lines, all the same**; masked is only the test owner's random id.
 
