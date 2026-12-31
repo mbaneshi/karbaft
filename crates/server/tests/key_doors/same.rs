@@ -800,6 +800,11 @@ async fn one_minute_of_one_key_at_both_doors() {
         assert!(seen.starts_with("404"), "{seen}");
     }
     each_route(&mut t, "over the limit", Some(&key)).await;
+    let notice = json!({"jsonrpc": "2.0", "method": "notifications/initialized"});
+    let name = "a notification, answered before the count";
+    record(&mut t, name, rpc(&key, &notice)).await;
+    let req = json_body(bearer("POST", "/v1/mcp", &key), "{");
+    record(&mut t, "not JSON, answered before the count", req).await;
     same("limit", &t.out);
 }
 

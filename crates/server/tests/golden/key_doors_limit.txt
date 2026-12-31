@@ -26,3 +26,14 @@ content-type: application/problem+json
 retry-after: <seconds>
 {"code":"rate_limited","detail":"too many attempts; try again shortly","status":429,"title":"Too Many Requests","type":"/errors/rate_limited"}
 
+== a notification, answered before the count
+202
+headers: content-length
+
+
+== not JSON, answered before the count
+200
+headers: content-length content-type
+content-type: application/json
+{"error":{"code":-32700,"message":"the body is not JSON"},"id":null,"jsonrpc":"2.0"}
+
