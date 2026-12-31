@@ -192,6 +192,86 @@ async fn a_notice_goes_to_no_closed_chat() {
     assert_eq!(way(&open), (json!("bale"), Value::Null));
 }
 
+async fn put(s: &Site, contact: &str, sql: &str) {
+    let sql = format!("UPDATE crm_crm_contact SET data = {sql} WHERE id = ?");
+    let done = sqlx::query(sqlx::AssertSqlSafe(sql)).bind(contact);
+    done.execute(s.pool()).await.unwrap();
+}
+
+/// A chat id another program stored as a number is the same chat, whichever of
+/// the two it is; and a "no" on a contact without a business closes its own.
+#[tokio::test]
+async fn a_number_and_a_text_are_one_chat() {
+    let number = "json_set(data, '$.bale_id', 700)";
+    let alone = "json_remove(json_set(data, '$.do_not_contact', json('true')), '$.business')";
+    for (said_as, twin_as) in [("data", number), (number, "data"), (number, number)] {
+        let s = site().await;
+        let said = client(&s, json!("09120000001"), json!("700")).await;
+        let twin = client(&s, json!("09120000002"), json!("700")).await;
+        put(&s, &said.contact, said_as).await;
+        put(&s, &twin.contact, twin_as).await;
+        put(&s, &said.contact, alone).await;
+        let mut tx = s.pool().begin().await.unwrap();
+        let sent = direct::send_bale(&mut tx, &system(), "t", &twin.contact, "700", "x").await;
+        assert_eq!(sent.unwrap(), Err("do_not_contact"), "{said_as} {twin_as}");
+        drop(tx);
+        assert_eq!(closed(&s).await, [twin.business]);
+    }
+}
+
+/// A group's chat (its id has a minus) several people share: one "no" closes
+/// it for all, as with a shared number. The same digits without it are another.
+#[tokio::test]
+async fn a_shared_group_chat_is_closed_for_all() {
+    let s = site().await;
+    let said = client(&s, json!("09120000001"), json!("-700")).await;
+    let other = client(&s, json!("09120000002"), json!("-700")).await;
+    let person = client(&s, json!("09120000003"), json!("700")).await;
+    says_no(&s, &said).await;
+    assert_eq!(senders(&s, &other, "-700").await, no());
+    assert_eq!(senders(&s, &person, "700").await, [None, None, None]);
+}
+
+/// Taken back by a person, on the contact and on the business that keeps it,
+/// the chat is open again everywhere.
+#[tokio::test]
+async fn a_no_taken_back_opens_the_chat_again() {
+    let s = site().await;
+    let said = client(&s, json!("09120000001"), json!("700")).await;
+    let twin = client(&s, json!("09120000002"), json!("700")).await;
+    says_no(&s, &said).await;
+    for (kind, id) in [
+        ("crm_contact", &said.contact),
+        ("crm_business", &said.business),
+    ] {
+        assert_eq!(senders(&s, &twin, "700").await, no(), "before the {kind}");
+        let row = s.get(kind, id).await.unwrap();
+        let mut data = row["data"].clone();
+        data["do_not_contact"] = json!(false);
+        let input = json!({"id": id, "version": row["version"], "data": data});
+        s.run(&format!("{kind}.update"), input).await.unwrap();
+    }
+    for who in [&said, &twin] {
+        assert_eq!(senders(&s, who, "700").await, [None, None, None]);
+    }
+}
+
+/// The owner's own chat for notices never closes by a contact's "no", though
+/// the same chat stands on a contact.
+#[tokio::test]
+async fn the_owners_own_chat_is_never_closed() {
+    let s = site().await;
+    s.link_owner_chat("700").await;
+    let owner = client(&s, json!("09120000001"), json!("700")).await;
+    says_no(&s, &owner).await;
+    assert_eq!(senders(&s, &owner, "700").await, no());
+    let mut tx = s.pool().begin().await.unwrap();
+    let told = karb_core::sdk::notify::owner(&mut tx, &system(), "یک درخواست رسید").await;
+    assert!(told.unwrap());
+    tx.commit().await.unwrap();
+    assert_eq!(s.outbox().await[0].1, "700");
+}
+
 /// The index of an earlier version goes: its condition was another.
 #[tokio::test]
 async fn the_index_is_the_one_of_this_condition() {

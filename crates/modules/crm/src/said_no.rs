@@ -322,11 +322,13 @@ pub(crate) async fn known(conn: &mut SqliteConnection) -> Result<Option<Closed>,
 /// Whose record it is, whether it says no, its phone and its chat.
 type ClosedRow = (Option<String>, bool, Option<String>, Option<String>);
 
-/// The numbers and the chats on the records of these businesses.
+/// The numbers and the chats on the records of these businesses, and on every
+/// record that says no itself.
 fn ways_of(rows: &[ClosedRow], of: &HashSet<String>) -> (HashSet<String>, HashSet<String>) {
     let theirs = || {
         rows.iter()
-            .filter(|r| r.0.as_ref().is_some_and(|b| of.contains(b)))
+            // Who says no closes their own, with a business or without.
+            .filter(|r| r.1 || r.0.as_ref().is_some_and(|b| of.contains(b)))
     };
     (
         theirs()

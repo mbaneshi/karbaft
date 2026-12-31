@@ -2,7 +2,7 @@
 //! deleting the row lets the rest go. A "no" with an odd value is a "no".
 use karb_core::sdk::testkit::TestSite as Site;
 use karb_core::sdk::{Actor, ActorKind, Ctx, Value, json, sqlx};
-use karb_module_crm::Crm;
+use karb_module_crm::{Crm, direct};
 
 async fn site() -> Site {
     let s = Site::new(vec![Box::new(Crm)]).await;
@@ -286,6 +286,46 @@ async fn no_program_ends_the_hold_by_writing_the_record_again() {
     let input = json!({"id": one, "version": 1, "data": whole});
     s.run("crm_business.update", input).await.unwrap();
     assert_eq!(feed(&s).await["held"], Value::Null);
+}
+
+/// A plain "no" on a contact that belongs to no business, or to one that is
+/// gone, closes the contact's own number: for a business that has it, for an
+/// SMS to it, and for nobody else.
+#[tokio::test]
+async fn a_no_without_a_business_closes_its_own_number() {
+    for whose in [
+        r#""x":1"#,
+        r#""business":null"#,
+        r#""business":"""#,
+        r#""business":"gone""#,
+    ] {
+        let s = site().await;
+        let ((one, _), (two, _)) = (client(&s, 1).await, client(&s, 2).await);
+        notice(&s, &[&one, &two]).await;
+        let loose = json!({"business": two, "name": "ن"});
+        let loose = s.create("crm_contact", loose).await.unwrap();
+        let says = |no: bool| {
+            format!(r#"'{{{whose},"name":"x","phone":"۰۹۱۲۰۰۰۰۰۰۱","do_not_contact":{no}}}'"#)
+        };
+        set(&s, "crm_contact", &loose, &says(false)).await.unwrap();
+        let closed = async || s.run("crm.contact.closed", json!({})).await.unwrap();
+        assert_eq!(closed().await["businesses"], json!([]), "{whose}");
+        set(&s, "crm_contact", &loose, &says(true)).await.unwrap();
+        let ids = closed().await["businesses"].clone();
+        let ids = ids.as_array().unwrap();
+        assert!(ids.contains(&json!(one)), "{whose}: {ids:?}");
+        assert!(!ids.contains(&json!(two)), "{whose}: {ids:?}");
+        let mut conn = s.pool().acquire().await.unwrap();
+        let noon = "2026-12-20T09:00:00Z".parse().unwrap();
+        for (phone, open) in [("09120000001", false), ("09120000002", true)] {
+            let sms = direct::check_sms(&mut conn, noon, phone, "x")
+                .await
+                .unwrap();
+            assert_eq!(sms.is_ok(), open, "{whose} {phone}: {sms:?}");
+        }
+        drop(conn);
+        assert_eq!(feed(&s).await["queued"], 1, "{whose}: the other alone");
+    }
 }
 
 /// Every other way out says the same, and the inbox speaks with no notice
