@@ -61,7 +61,7 @@ On batch 8 (`claude/batch-8-w3` `e58b1210e`), over everything above. For F, F2, 
 
 **Looking at a cancel link** reads with `req.read()`; `writes_on_get` is gone, the command only cancels. Its input keeps `cancel` for one version.
 
-**Moved:** `/b/{slug}/{block_id}/done/{booking}` and `…/ticket/{booking}` stand in the `appointments` module (`result_pages.rs`). Booking in `LEAVES.md`: 1,567 -> 1,420 lines.
+**Moved:** `/b/{slug}/{block_id}/done/{booking}` and `…/ticket/{booking}` stand in the `appointments` module (`result_pages.rs`). Booking in `LEAVES.md`: 1,567 -> 1,418 lines.
 
 **Compared old and new, to the byte:** 66 answers: seven statuses, both pages, each in the base language and in a second one, on a Persian site and on an English one; a page without the block, a block that is not there, an unknown booking, one without a code.
 
