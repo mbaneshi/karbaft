@@ -74,7 +74,7 @@ By reading, on train/b2 `d9f7a3ec9`. **No query of crm or booking names another 
 **31 December, 10:14 UTC. For 5, the two lines for the founder tonight:**
 
 1. *One booking that can't be saved any more stops the hourly pass today as well, but the other customers still get their reminder: each booking has had a job of its own since v0.18.19. Only the odd one goes without, and bookings that have no job of their own.*
-2. *It is rare: a row from before the checks or put in from outside, or a number from abroad after the site's second language was switched off again. The owner sees nothing of it, only the server's log does; that is what we change.*
+2. *It is rare: a row from before the checks or put in from outside, or a number from abroad after the site's second language was switched off again. No message tells the owner; the failure stands in the server's log and in the kernel's list of jobs (`job.list`); that is what we change.*
 
 **Tried with the whole program of dev c0b45714b** (`by-use/odd-row.py`; three bookings for tomorrow, the middle one odd):
 
