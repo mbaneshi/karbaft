@@ -77,3 +77,36 @@ gateway-down, written on the old code.
 
 Line counts inside `pay.rs` are by eye. Whether a named read may see prices that
 come from the config file and not from a table, I have not asked anyone.
+
+## The dashboard half, as named reads
+
+Kernel-owned reads (the closed list's one file), each part typed with
+`NamedRead.of::<T>()`, asked through the screen's door. They replace
+`GET /v1/wallet` and `/v1/wallet/ledger`.
+
+| Read | Part | Value or rows | Fields | Right |
+|---|---|---|---|---|
+| `wallet.summary` | `balance` | value | `mode`, `balance_rial`, `held_rial`, `available_rial` | `wallet:read` |
+| | `holds` | rows (100 at most) | `id`, `at`, `amount_rial`, `capability`, `expires_at` | |
+| | `totals` | rows | `capability`, `spent_rial`, `quantity`, `uses` | |
+| `wallet.ledger` | `entries` | rows | `id`, `at`, `kind`, `amount_rial`, `capability`, `provider`, `unit`, `quantity`, `ref`, `hold_id`, `actor`, `note` | `wallet:read` |
+| `wallet.prices` | `rules` | value | `ai_hold_rial`, `min_charge_rial`, `ai_markup_percent`, `source` | `wallet:read` |
+| | `models` | rows | `model`, `prompt_per_1k_rial`, `completion_per_1k_rial` | |
+| | `units` | rows, without `feature:` | `capability`, `unit`, `rial_per_unit` | |
+| `wallet.features` | `units` | rows, `feature:` of this build's modules | the same three | `entitlement:purchase` |
+
+`wallet.features` is apart because a named read has one right and is not told
+who asks: who may spend gets the second read, the others are refused it. That
+takes `may_spend` out of the answer; `api/daftar.rs` still asks it (`req.may`).
+
+**Missing, four things:**
+1. **Pages of rows.** The ledger takes `before` and `limit`; a named read has
+   neither yet ("page" comes with the screen's step).
+2. **The config's prices.** A read's `load` sees the database; the price list may
+   come from the config file. The kernel's read has to be given it at start.
+3. **Which modules this build has**, inside a kernel read, for `wallet.features`.
+4. **`actor` and `note`** in the ledger are a person's: whether they need the
+   second line in `debt_guard` is for whoever reads the read.
+
+The same answers before and after, field for field, is the test to write first.
+The payment callback waits for F.
