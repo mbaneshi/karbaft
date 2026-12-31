@@ -71,6 +71,8 @@ By reading, on train/b2 `d9f7a3ec9`. **No query of crm or booking names another 
 
 ## Report
 
+**31 December, 22:27 UTC. #1648, the page drawing, is in dev (3821da7ea),** after #1643. The steward's pure moves are all in. Next for the steward: nothing to push until 5 names it; m2 takes dev into `claude/sweep-one-head` and runs the server whole.
+
 **31 December, 22:25 UTC. From m1:**
 
 - **The set of the "no" is ready again from m1's side:** `claude/no-closes-chat` cb3f318f3, the server's tests that name crm red only for the shared number; crm, conversations, booking, leads and shop pass with it. It waits for **F2's** look at cb3f318f3 (m2 said yes) and **the founder's word on the four turned tests** (5 asks).
