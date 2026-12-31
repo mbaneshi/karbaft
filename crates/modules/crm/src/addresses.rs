@@ -30,6 +30,7 @@ impl Address for OfferPreview {
         // The button is shown and does nothing: it has no address yet.
         data["path"] = json!("");
         Ok(Answer::Page {
+            status: 200,
             template: "crm/offer.html",
             data,
             path: "/proposal",

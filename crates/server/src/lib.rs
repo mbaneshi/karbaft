@@ -14,6 +14,7 @@ pub mod contract;
 use karb_words::dates;
 pub mod end_users;
 mod engine;
+mod faults;
 mod flash;
 pub mod fleet;
 pub mod forms;
@@ -48,13 +49,13 @@ pub mod storage;
 pub mod studio_brand;
 pub use karb_sheet::{style, tokens};
 pub mod supervise;
+pub mod to_the_end;
 pub mod translations_import;
 pub mod translations_view;
 pub mod views {
     pub use crate::module_reads::*;
     pub use karb_views::*;
 }
-pub mod whats_new;
 
 /// The packs crate, under the names it had here.
 pub use karb_packs::{home, opening, pack, pack_demo, pack_demo_remove, recipe, sample_text};

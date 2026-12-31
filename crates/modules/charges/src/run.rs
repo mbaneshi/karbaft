@@ -100,12 +100,13 @@ async fn compute(
     if found.is_none() {
         return Err(CommandError::EntityNotFound);
     }
-    // Every active unit, and any unit someone holds.
+    // Every active unit, and any unit someone holds. The `+` lets SQLite use
+    // the leases' index by unit.
     let rows: Vec<UnitRow> = sqlx::query_as(
         "SELECT u.id, json_extract(u.data, '$.label'), l.id, json_extract(l.data, '$.tenant'),
                 json_extract(l.data, '$.rent_rial')
          FROM charges_charges_unit u
-         LEFT JOIN charges_charges_lease l ON json_extract(l.data, '$.unit') = u.id
+         LEFT JOIN charges_charges_lease l ON json_extract(l.data, '$.unit') = +u.id
               AND json_extract(l.data, '$.from') <= ?2
               AND coalesce(nullif(json_extract(l.data, '$.until'), ''), '9999-12-31') >= ?2
          WHERE json_extract(u.data, '$.building') = ?1

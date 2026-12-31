@@ -40,15 +40,22 @@ and SHA-256 of the body: **0 differ**. Planted: one space in the page's CSS gave
 gave 165. Not covered by this comparison: second-language pages with translations, the phone bar, an owner's own menu
 (the snapshot and language tests hold some of these).
 
-## Where the lines are
+## Joined with batch 8
 
-`karb-public` is not in `leaves_map.rs`'s list on this branch (checked); `claude/batch-8-w3` `e58b1210e` adds it, and it
-is not added twice. So "Page builder and look" reads 6,144 (from 7,271) but **1,291 of the moved lines are in
-`karb-public` and counted in no row here**. They are not gone. When joined: run `UPDATE_LEAVES=1
-scripts/boundary-check` and take out the paragraph about this in `LEAVES.md`.
+`claude/batch-8-w3` `7cf0e2d1d` merged into this branch at `e2077a255`. Six files conflicted: `Cargo.lock` and
+`crates/public/Cargo.toml` (both sides' libraries), `server/brand.rs` (the slim file of this side and batch 8's
+`note`), `server/lib.rs` (both changes), `leaves_map.rs` (batch 8's lists, with `brand` and `sheet` counted) and
+`LEAVES.md` (both sides' rows and file lists, numbers measured again).
 
-A trial merge with `claude/batch-9` `f91384ffb` conflicts in `Cargo.lock` and `crates/public/Cargo.toml` (this step's
-new dependencies), and in `leaves_map.rs`, `brand.rs` and `LEAVES.md`.
+`karb-public` is now counted ("Stays: public side", 2,523 lines), so the 1,291 moved lines that stood in no row are
+in that row, and the paragraph about them is gone from `LEAVES.md`. "Page builder and look": 6,143 lines, 67 doors.
+
+Checked on the joined tree: `cargo fmt --all --check`; `scripts/boundary-check`; clippy with `-D warnings` for all
+targets (default, `-p karb-server --no-default-features`, `--workspace --features mcp`); the leads build;
+`scripts/ci-test -p karb-server --locked --no-default-features`: 1,303 passed, 0 failed, 2 ignored (with a built
+dashboard); `scripts/ci-test` for `karb-core`, `karb-public`, `karb-sheet`, `karb-pages` and `karb-brand`: 1,397
+passed, 0 failed, 2 ignored. Not run: the default-features test run, the modules' own tests, CI. The served bytes
+were not compared again.
 
 ## Stopped here: what F has not decided, or needs a piece that is not built
 

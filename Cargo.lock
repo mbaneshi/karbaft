@@ -2580,6 +2580,7 @@ dependencies = [
  "mime_guess",
  "minijinja",
  "rust-embed",
+ "serde",
  "serde_json",
  "tracing",
  "url",
