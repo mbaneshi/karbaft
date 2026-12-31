@@ -2978,3 +2978,18 @@ async fn only_staff_are_handed_the_inbox_and_a_doubled_query_key_is_refused() {
     let body: Value = serde_json::from_str(&body).unwrap();
     assert_eq!(body["query"], json!({"utm_source": "b"}));
 }
+
+#[tokio::test]
+async fn a_link_with_a_tag_twice_still_opens() {
+    let t = site(false).await;
+    let demo = format!("/d/{}", demo_link(&t).await);
+    for (uri, expected) in [
+        ("/robots.txt", StatusCode::OK),
+        ("/rss.xml", StatusCode::OK),
+        (demo.as_str(), StatusCode::FOUND),
+    ] {
+        let twice = format!("{uri}?utm_source=a&utm_source=b");
+        let (status, _, body) = call(&t, Method::GET, &twice, "").await;
+        assert_eq!(status, expected, "{uri}: {body}");
+    }
+}

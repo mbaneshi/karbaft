@@ -294,11 +294,15 @@ async fn caller(
 /// once, "only these" would be answered with other than was asked. At a page's
 /// address the last one counts, as at the pages: a link with a tag twice still
 /// opens. Reading texts does not fail today; if it ever does, that is refused
-/// too, not taken as no query.
+/// under `/v1/`, not taken as no query, and a page answers as with none.
 fn one_of_each(uri: &Uri) -> Result<BTreeMap<String, String>, FieldErrors> {
     let why = "the query cannot be read";
-    let Ok(Query(pairs)) = Query::<Vec<(String, String)>>::try_from_uri(uri) else {
-        return Err(FieldErrors::root("invalid", why.to_owned()));
+    let pairs = match Query::<Vec<(String, String)>>::try_from_uri(uri) {
+        Ok(Query(pairs)) => pairs,
+        Err(_) if is_api(uri.path()) => {
+            return Err(FieldErrors::root("invalid", why.to_owned()));
+        }
+        Err(_) => Vec::new(),
     };
     let mut query = BTreeMap::new();
     for (key, value) in pairs {
