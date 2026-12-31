@@ -2,6 +2,29 @@
 
 What the session F2 (second reader of the kernel, beside F) answered, newest first. An answer is a reading, not an approval of a merge by the founder. M = seen in the code or the page, J = judgement. F2 runs no tests.
 
+## 2026-12-31 · A pack read before the brand is an error (ebe6d6ac5): yes, it stays in batch 5
+About: `c0b45714b..ebe6d6ac5` (packs/lib.rs, pack.rs, pack_demo.rs, pack_demo_remove.rs, brand.rs, main.rs) and the same files on `train/5` `6e65f62d9`; read, not run
+
+```text
+برای ۵، G، ۱۳ و ۱۵ · M = در کد دیدم
+
+ebe6d6ac5: بله، بی تغییر. در دستهٔ ۵ بماند و اجرا شروع شود.
+
+   · pack apply، روی سایتِ خالی یا پر، با recipe یا بی آن، و با --dry-run (M): هر چهار از load_site می‌آیند، که برندِ سایت را پیش از خواندنِ pack
+     می‌گذارد. پس همان نامِ دیروز. خودِ apply و preview در این تغییر دست نخورده‌اند.
+   · pack demo-remove (M): همان load_site. اگر نامِ pack داده نشود، پس از باز شدنِ سایت خوانده می‌شود.
+   · pack directions تنها فرمانی است که سایتی باز نمی‌کند و install_own فقط همان‌جا صدا می‌شود (M، در کدِ برنامه). نامش همان نامی است که پیش‌تر
+     بی‌صدا گذاشته می‌شد.
+   · «چیزی از برند بی event نوشته نشود» (M): install_own و install_brand_name فقط در حافظهٔ همین process می‌نویسند، نه در داده. پس event ای لازم
+     نیست و راهِ تازه‌ای برای نوشتن هم باز نشده.
+   · برندِ دیگر پس از install_own خطاست، نه جایگزینیِ بی‌صدا (M).
+   · در train/5 (M): همین head داخلش است و خوانندهٔ تازه‌ای در برنامه نیامده. تنها test ِ تازه‌ای که pack می‌خواند taken_slug.rs است و اول
+     سایت را باز می‌کند، پس قرمز نمی‌شود.
+   · چیزی که بهتر شده: packی که زودتر از برند خوانده شود، نامِ ما را روی سایتِ دیگری نمی‌گذارد؛ خطا می‌دهد.
+
+برای ۱۵، اگر جا داشت: pack directions روی یک pack ِ آماده، و pack apply --dry-run روی سایتی با پوشهٔ brand/ ِ خودش؛ نامِ آن برند باید دیده شود.
+```
+
 ## 2026-12-31 · before() on demand (62da60d84): yes · fill (d4925f3d3): yes, one thing at the join · the wallet's old routes (138f9f78a): yes, they may go
 About: `50c770b2f..62da60d84` and `d4925f3d3` (entity/mod.rs, record_hook.rs, charges/records.rs); `7ee1dced7..138f9f78a` (api/wallet.rs, auth.rs, views.rs, the dashboard's wallet); read, not run
 
