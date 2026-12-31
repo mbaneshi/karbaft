@@ -1,33 +1,64 @@
 #!/usr/bin/env bash
 # Refuse a release without its note (#456).
 # Usage: scripts/check-release-note vX.Y.Z
-# Passes when docs/releases/vX.Y.Z.md exists and has real content (not just
-# whitespace and a heading). Run from anywhere; paths are relative to the repo.
+#        scripts/check-release-note closed   every tagged version's note is as
+#          its tag has it (from v0.18.25 on; six older ones were changed later)
+# Passes when docs/releases/vX.Y.Z.md, or a file of the folder
+# docs/releases/vX.Y.Z/ (one per piece), exists and each of them has real
+# content (not just whitespace and a heading). Run from anywhere; paths are relative to the repo.
 set -euo pipefail
 
 tag="${1:-}"
+if [[ "$tag" == closed ]]; then
+  cd "${RELEASE_NOTES_ROOT:-$(dirname "${BASH_SOURCE[0]}")/..}"
+  read=0 changed=0
+  while IFS= read -r v; do
+    [[ "$(printf '%s\nv0.18.25\n' "$v" | sort -V | head -1)" == v0.18.25 ]] || continue
+    read=$((read + 1))
+    if ! git diff --quiet "$v" HEAD -- "docs/releases/$v.md" "docs/releases/$v"; then
+      echo "$v is tagged, so its note is closed, and it is changed since: $(git diff --name-only "$v" HEAD -- "docs/releases/$v.md" "docs/releases/$v" | tr '\n' ' ')" >&2
+      changed=1
+    fi
+  done < <(git tag --list 'v[0-9]*.[0-9]*.[0-9]*')
+  if [[ $read -eq 0 ]]; then
+    echo "no tag from v0.18.25 on is here: nothing compared (git fetch --tags)" >&2
+    exit 2
+  fi
+  if [[ $changed -ne 0 ]]; then
+    echo "move the lines to the next version's folder (docs/releases/README.md)." >&2
+    exit 1
+  fi
+  echo "release notes closed: $read tagged versions, each as its tag has it"
+  exit 0
+fi
+
 if [[ ! "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
   echo "usage: check-release-note vX.Y.Z (got '${tag}')" >&2
   exit 2
 fi
 
 root="${RELEASE_NOTES_ROOT:-$(CDPATH= cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)}"
-note="$root/docs/releases/$tag.md"
+notes=()
+for note in "$root/docs/releases/$tag.md" "$root/docs/releases/$tag"/*.md; do
+  [[ -f "$note" ]] && notes+=("$note")
+done
 
-if [[ ! -f "$note" ]]; then
-  echo "release note missing: docs/releases/$tag.md" >&2
+if [[ ${#notes[@]} -eq 0 ]]; then
+  echo "release note missing: docs/releases/$tag.md or docs/releases/$tag/<piece>.md" >&2
   echo "write it (see docs/releases/README.md), merge it to dev, then cut $tag." >&2
   exit 1
 fi
 
-# Content beyond blank lines and the first '# ' heading.
-body="$(grep -v '^[[:space:]]*$' "$note" | grep -v '^# ' || true)"
-if [[ -z "$body" ]]; then
-  echo "release note is empty: docs/releases/$tag.md has no text besides its heading" >&2
-  exit 1
-fi
+for note in "${notes[@]}"; do
+  # Content beyond blank lines and headings.
+  body="$(grep -v '^[[:space:]]*$' "$note" | grep -vE '^#{1,2} ' || true)"
+  if [[ -z "$body" ]]; then
+    echo "release note is empty: ${note#"$root/"} has no text besides its headings" >&2
+    exit 1
+  fi
+done
 
-echo "release note ok: docs/releases/$tag.md"
+echo "release note ok:${notes[*]/#"$root/"/ }"
 
 # The decision-record table lists every record (scripts/adr-index): pull
 # requests do not add their own row, the release pull request does.

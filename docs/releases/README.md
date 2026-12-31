@@ -1,6 +1,9 @@
 # Release notes
 
-One short note per tag, in Persian, at `docs/releases/vX.Y.Z.md`. They are
+One short note per tag, in Persian. A version's note is the files of the folder
+`docs/releases/vX.Y.Z/`, one per piece of work, read together as one note; or,
+as it was until v0.18.55, the single file `docs/releases/vX.Y.Z.md`; or both,
+the file first. They are
 embedded in the `karb` binary and shown, newest first, at `/whats-new`
 (`crates/server/src/whats_new.rs`, `themes/default/whats-new.html`). A note is
 reviewed like code: it goes in a PR to `dev` before the tag is cut.
@@ -34,13 +37,38 @@ Rules:
   "a site that has X" where a feature needs its module.
 - No external links or images (no foreign assets on public pages).
 - Keep it short: a handful of bullets per section; drop a section that is empty.
-- The filename must be exactly `vMAJOR.MINOR.PATCH.md`; anything else is
-  ignored by the page.
+- The file must be exactly `vMAJOR.MINOR.PATCH.md`, or any `.md` in a folder
+  named exactly `vMAJOR.MINOR.PATCH`; anything else is ignored by the page.
+
+## A piece writes its own file
+
+Pieces are merged one by one, and a version is what stands in `dev` when it is
+tagged. So a piece puts its lines into a file of its own in the folder of the
+version that comes next, `docs/releases/vX.Y.Z/<piece>.md`: no two pieces
+change one file. It holds one or both of these headings, a list under each, and
+no title:
+
+```markdown
+## چه چیزی برای صاحب سایت تغییر کرد
+
+- What an owner notices. Nothing to see: leave the heading out.
+
+## برای مدیر سرور
+
+- What the server's manager should know before or after the upgrade.
+```
+
+The page puts what stands under one heading in several files under that heading
+once, the files in the order of their names, the owner's heading first. A test
+(`whats_new`) refuses a file of another form. A version that is tagged is
+closed: a piece that comes later moves its file to the next version's folder.
 
 ## The guard
 
 `scripts/check-release-note vX.Y.Z` exits non-zero when the note is missing or
-has nothing but its heading. `scripts/test-check-release-note` tests it.
+has nothing but its heading. `scripts/check-release-note closed` exits non-zero
+when the note of a tagged version is not as its tag has it (it needs the tags).
+`scripts/test-check-release-note` tests both.
 
 ## Wiring into ship-karb.sh
 
