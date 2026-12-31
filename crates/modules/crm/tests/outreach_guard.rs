@@ -1,8 +1,8 @@
 //! The generic entity commands cannot forge or rewind an outreach decision
 //! (final S4 review, I5): drafts are created only undecided, a decided
 //! draft cannot be reset, decided or deleted, and the settings row is
-//! written only by `crm.outreach.settings_set`. The outreach commands carry
-//! a seal that lives and dies inside their own transaction.
+//! written only by `crm.outreach.settings_set`. The outreach commands are let
+//! through by their names.
 
 use karb_core::sdk::testkit::TestSite as Site;
 use karb_core::sdk::{Actor, ActorKind, CommandError, Value, json, sqlx};
@@ -766,4 +766,133 @@ async fn reject_and_erase_still_work_on_a_followup_draft() {
         .unwrap();
     assert!(s.get("crm_outreach_draft", &id).await.is_none());
     assert_eq!(seals(&s).await, 0);
+}
+
+/// A found business with its look, as the finder hands it in.
+fn found(n: u32) -> Value {
+    json!({"business": {"name": format!("تازه {n}"), "city": "شیراز", "source": "osm",
+                        "website": format!("https://t{n}.example.ir"),
+                        "source_ref": format!("osm:node/{n}")},
+           "audit": {"status": "ok", "https": true, "mobile": false, "booking": false,
+                     "contact": false, "checked_at": "2026-12-16T09:00:00.000Z"},
+           "campaign": "scout", "asset_tag": TAG})
+}
+
+/// The guard lets these write a draft, by name, and here each one does. One
+/// that is missing in its list fails here; one more that writes drafts shows
+/// up in the log and is added to both on purpose.
+#[tokio::test]
+async fn every_command_that_writes_a_draft_is_let_through_by_name() {
+    let s = site().await;
+    let f = fx(&s).await;
+    let system = Actor {
+        perms: vec!["crm:system".into()],
+        ..Actor::system()
+    };
+    // Queued, sent and settled; by hand; rejected; erased.
+    let queued = draft(&s, &f).await;
+    assert_eq!(approve(&s, &queued).await["state"], "queued");
+    sqlx::query("UPDATE outbox SET status = 'sent'")
+        .execute(s.pool())
+        .await
+        .unwrap();
+    let out = run(&s, "crm.outreach.reconcile", json!({})).await.unwrap();
+    assert_eq!(out["sent"], 1);
+    for (cmd, input) in [
+        ("crm.outreach.reject", json!({"reason": "نه"})),
+        ("crm.outreach.erase", json!({})),
+    ] {
+        let mut input = input;
+        input["id"] = json!(draft(&s, &f).await);
+        run(&s, cmd, input).await.unwrap();
+    }
+    // Marked sent by hand, then followed up by the pulse.
+    followup_draft(&s, &f).await;
+    // A closed deal is asked for a referral.
+    run(
+        &s,
+        "crm.outreach.settings_set",
+        json!({"referral_asset_tag": TAG, "referral_after_days": 1}),
+    )
+    .await
+    .unwrap();
+    let won = other_opportunity(&s, &f).await;
+    sent_manual(
+        &s,
+        &Fx {
+            opp: won.clone(),
+            contact: f.contact.clone(),
+        },
+    )
+    .await;
+    let fields = json!({"stage": "active", "won_at": NOON});
+    generic_update(&s, "crm_opportunity", &won, fields)
+        .await
+        .unwrap();
+    let event = json!({"entity_type": "crm_opportunity", "entity_id": won,
+                       "event": "crm_opportunity.updated", "at": NOON});
+    let later = "2026-12-20T09:00:00Z".parse().unwrap();
+    let out = s.run_at(&system, "crm.referral.ask", event, later).await;
+    assert_eq!(out.unwrap()["asked"], true);
+    // Found businesses, one by one and as a list; then one that does not suit.
+    let one = run(&s, "crm.prospect.file", found(1)).await.unwrap();
+    assert!(one["draft"]["id"].is_string(), "{one}");
+    let list = json!({"prospects": [found(2)]});
+    run(&s, "crm.import", list).await.unwrap();
+    let no = json!({"opportunity": one["opportunity"], "step": "not_suitable", "reason": "تعطیل"});
+    run(&s, "crm.next_step.set", no).await.unwrap();
+
+    let wrote: Vec<String> = sqlx::query_scalar(
+        "SELECT DISTINCT command FROM event_log WHERE entity_type = 'crm_outreach_draft'
+         ORDER BY command",
+    )
+    .fetch_all(s.pool())
+    .await
+    .unwrap();
+    let let_through = [
+        "crm.import",
+        "crm.next_step.set",
+        "crm.outreach.approve",
+        "crm.outreach.draft",
+        "crm.outreach.erase",
+        "crm.outreach.mark_sent",
+        "crm.outreach.reconcile",
+        "crm.outreach.reject",
+        "crm.prospect.file",
+        "crm.pulse.run",
+        "crm.referral.ask",
+    ];
+    assert_eq!(wrote, let_through);
+    assert_eq!(seals(&s).await, 0);
+}
+
+/// The copy an earlier version kept of a marked draft's reason is not written
+/// any more, and goes with its draft: a person's words are not left behind.
+#[tokio::test]
+async fn an_old_copy_of_a_reason_goes_with_its_draft_and_no_new_one_is_made() {
+    let s = site().await;
+    let f = fx(&s).await;
+    let id = followup_draft(&s, &f).await;
+    let copies = "SELECT COUNT(*) FROM crm_outreach_followup";
+    let count = || async {
+        let n: i64 = sqlx::query_scalar(copies)
+            .fetch_one(s.pool())
+            .await
+            .unwrap();
+        n
+    };
+    assert_eq!(count().await, 0);
+    for old in [id.as_str(), "another"] {
+        sqlx::query("INSERT INTO crm_outreach_followup (id, reason) VALUES (?, 'حرف کسی')")
+            .bind(old)
+            .execute(s.pool())
+            .await
+            .unwrap();
+    }
+    reboot_backfill(&s).await;
+    assert_eq!(count().await, 2);
+    run(&s, "crm.outreach.erase", json!({"id": id}))
+        .await
+        .unwrap();
+    assert_eq!(count().await, 1);
 }
