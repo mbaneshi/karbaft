@@ -169,3 +169,28 @@ build without booking, clippy, `boundary-check`. **Not run:** the 22 parts,
 - اگر زبان اصلی سایت را عوض کنید، این صفحه‌ها همان لحظه به زبان تازه حرف می‌زنند.
 - لینک لغوی که قبلاً استفاده شده است یک جملهٔ بیشتر می‌گوید: شاید این نوبت پیش‌تر لغو شده باشد.
 - این صفحه‌ها در مرورگر و موتورهای جستجو نگه داشته نمی‌شوند.
+
+## Piece 2: one question before any code · `claude/row-booking-block`
+
+Read in the code, nothing run.
+
+**The block is not the module's.** Its type is `booking`, declared by the base
+catalogue (`crates/modules/blocks`), and stored pages hold that word. A module's
+own block must be called `<module>_…`, so `m.block(b).view(words, f)` has
+nothing to hang on, and a new name would change what is stored.
+
+Proposal, one name: `m.draws("booking", &["s", "p", "d", "w"], view)`. A module
+gives the view of a block the base catalogue declares. The start is refused when
+the type is not in the catalogue, or when two modules draw it. Without the
+module, or with it off, the block says its closed sentence, as today. The rest
+as F wrote: only the named words, as text with a longest length; the read of a
+visitor; `filled` and `can_text` from the server; the same time limit.
+
+**Two things F asked to look at:**
+- *Nobody keeps such a page.* Today a page with this block says nothing about
+  being kept: `render_page_in` sets `no-store` for a preview only. So this is a
+  new header, not a move: `no-store` on every page that holds a block with a
+  `draws`, with a test that is red on today's code.
+- *Can the site send an SMS.* `db.has("sms")` and `sms.configured()` both ask
+  whether the same list of providers is empty. They can stand for each other; I
+  would still let the server say it, as F wishes.
