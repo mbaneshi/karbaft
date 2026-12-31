@@ -13,12 +13,30 @@ commit message
 
 This lists each rise with its commit, date and that line, and marks `NO REASON` where the
 commit has none. Exit 1 when a rise made after this script was added has no reason (older ones are listed only) (so it can run in CI or before a push).
+
+The lists' rule (in every commit that stands on the one that added this paragraph):
+- A list of exceptions (LISTS below) is counted in rows, and one more row is a rise like any
+  other: `Raises: ALLOWED_MODULE_EDGES 5 -> 6: why`. PAGE_BUILDER_TIES also holds a number in
+  each row; their sum is `PAGE_BUILDER_TIES:sum`. A list that asks more with each row is not here.
+- A file that comes new into boundary_ratchet.json rises from 0. One file under two rules (L1,
+  L3) is two numbers, and each needs a line of its own.
+- A merge is held to the highest of its parents: what stands above all of them was raised in the
+  join, and the join says why.
 """
-import re, subprocess, sys
+import json, re, subprocess, sys
 
 FILES = ["crates/core/tests/debt_guard.rs", "crates/core/tests/architecture.rs",
          "crates/server/tests/boundary_ratchet.json", "crates/core/line-budget",
-         "docs/architecture/LEAVES.md"]
+         "docs/architecture/LEAVES.md",
+         "crates/server/tests/boundary_ratchet.rs", "crates/server/tests/kernel_invariants.rs"]
+# Exceptions only: one row more allows more. Found by name in any of FILES.
+LISTS = ["ALLOWED_MODULE_EDGES", "SHOWS_NOTHING_OF", "KNOWN_INDUSTRY_TERMS", "PAGE_BUILDER_TIES",
+         "PERSONAL_FIELDS_GIVEN", "BOOKKEEPING", "PROVIDER_CALL_ALLOWED"]
+SUMS = ["PAGE_BUILDER_TIES"]
+# Read for their lists; a number in them is no guard. The ratchet is read as JSON, below.
+ONLY_LISTS = ["crates/server/tests/boundary_ratchet.rs", "crates/server/tests/kernel_invariants.rs",
+              "crates/server/tests/boundary_ratchet.json"]
+RATCHET = "crates/server/tests/boundary_ratchet.json"
 
 def git(*a, ok=False):
     r = subprocess.run(["git", *a], capture_output=True, text=True)
@@ -45,6 +63,67 @@ def numbers(patch_lines, path):
             out[f"leaves:{row}:lines"], out[f"leaves:{row}:doors"] = int(m[2].replace(",", "")), int(m[3])
     return out
 
+def rows(source, name):
+    """(rows, sum of the numbers in them) of `const NAME: .. = [ .. ];`, None when it is not there."""
+    m = re.search(rf"^\s*(?:pub )?(?:const|static) {name}\b[^=]*=\s*&?\s*\[", source, re.M)
+    if not m: return None
+    depth, count, total, in_row = 1, 0, 0, False
+    for t in re.finditer(r'//[^\n]*|/\*.*?\*/|"(?:\\.|[^"\\])*"|[\[({\])},]|[^\s,\[\](){}"]+', source[m.end():], re.S):
+        w = t[0]
+        if w.startswith(("//", "/*")): continue
+        if w in "])}":
+            depth -= 1
+            if depth == 0: return count, total
+        elif w == ",":
+            if depth == 1: in_row = False
+        else:
+            if depth == 1 and not in_row: count, in_row = count + 1, True
+            if w in "[({": depth += 1
+            elif re.fullmatch(r"[0-9][0-9_]*", w): total += int(w.replace("_", ""))
+    sys.exit(f"boundary-rises: the list {name} has no end")
+
+class Held:
+    """What a commit holds: name -> number, from whole files; each content is read once."""
+    def __init__(self):
+        self.git = subprocess.Popen(["git", "cat-file", "--batch"], stdin=subprocess.PIPE, stdout=subprocess.PIPE)
+        self.seen = {}
+
+    def text(self, commit, path):
+        self.git.stdin.write(f"{commit}:{path}\n".encode()); self.git.stdin.flush()
+        head = self.git.stdout.readline().split()
+        if head[-1:] == [b"missing"]: return None, None
+        if len(head) != 3: sys.exit(f"boundary-rises: git cat-file does not answer for {commit}:{path}")
+        data = self.git.stdout.read(int(head[2])); self.git.stdout.read(1)
+        return head[0], data.decode()
+
+    def __call__(self, commit):
+        out = {}
+        for path in FILES:
+            blob, text = (None, None) if path.endswith("line-budget") else self.text(commit, path)
+            if blob is None: continue
+            if (blob, path) not in self.seen:
+                own = {} if path in ONLY_LISTS else numbers(text.split("\n"), path)
+                if path == RATCHET:
+                    own[RATCHET] = 0  # it is there: a file new in it is a rise
+                    for rule, files in json.loads(text).items():
+                        if isinstance(files, dict):
+                            own.update({f"{rule} {f}": n for f, n in files.items() if isinstance(n, int)})
+                for name in LISTS if path.endswith(".rs") else []:
+                    found = rows(text, name)
+                    if found: own[name] = found[0]
+                    if found and name in SUMS: own[f"{name}:sum"] = found[1]
+                self.seen[blob, path] = own
+            out.update(self.seen[blob, path])
+        return out
+
+def above(held, commit, parents):
+    """(name, before, after) of what stands higher in a commit than in each of its parents."""
+    before = [held(p) for p in parents]
+    for name, v in held(commit).items():
+        old = [b.get(name, 0) for b in before if name in b or (re.match(r"\w+ ", name) and RATCHET in b)]
+        # A guard that is in no parent starts here: a baseline, not a rise.
+        if old and v > max(old): yield name, max(old), v
+
 def main():
     rng = sys.argv[1] if len(sys.argv) > 1 else "v0.18.35..HEAD"
     for end in rng.split(".."):
@@ -54,8 +133,25 @@ def main():
     start = (git("log", "--diff-filter=A", "--format=%H", "--", "scripts/boundary-rises").split() or [""])[-1]
     if not start:
         sys.exit("boundary-rises: cannot find the commit that added this script in the history")
-    bad = 0
+    rule = (git("log", "-S", "The lists' rule (in every commit", "--format=%H", "--", "scripts/boundary-rises").split() or [""])[-1]
+    held, bad = Held(), 0
+    end = held(rng.split("..")[-1] or "HEAD")
+    if rng.endswith("..HEAD") and (gone := [n for n in LISTS if n not in end]):
+        sys.exit(f"boundary-rises: no list {', '.join(gone)} in {', '.join(f for f in FILES if f.endswith('.rs'))}. "
+                 "Under another name or in another file it is counted by nobody: say it in LISTS or FILES")
+    under = set(git("rev-list", "--ancestry-path", f"{rule}..{rng.split('..')[-1] or 'HEAD'}").split()) if rule else set()
+    for line in git("rev-list", "--reverse", "--topo-order", "--parents", rng).splitlines():
+        c, *parents = line.split()
+        if c not in under or not parents: continue
+        subj, date, body = git("log", "-1", "--format=%s%x00%cs%x00%b", c).split("\x00", 2)
+        reasons = [l.strip() for l in body.splitlines() if l.strip().startswith("Raises:")]
+        for name, before, v in above(held, c, parents):
+            why = next((r for r in reasons if r.split()[1:2] == [name.split()[-1]]), None)
+            if why: reasons.remove(why)  # one line for each number
+            bad += why is None
+            print(f"{date} {c[:9]} {name} {before} -> {v}  [{subj[:60]}]\n    {why or 'NO REASON'}")
     for c in commits:
+        # Under the lists' rule only the claim files are left to this, the older way of looking.
         subj, date, body = git("log", "-1", "--format=%s%x00%cs%x00%b", c).split("\x00", 2)
         raises = [l.strip() for l in body.splitlines() if l.strip().startswith("Raises:")]
         patch = git("show", "--format=", "--unified=0", c, "--", *FILES)
@@ -70,6 +166,7 @@ def main():
             o, n = numbers(minus, path), numbers(plus, path)
             for name, v in n.items():
                 claim = name.startswith("claim ")
+                if c in under and not claim: continue
                 if name not in o and not claim:
                     continue  # a guard or a count that starts here is a baseline, not a rise
                 before = o.get(name, 0)

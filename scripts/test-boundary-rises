@@ -1,0 +1,74 @@
+#!/usr/bin/env bash
+# Tests of scripts/boundary-rises: each way a guard can be loosened without a word, in a
+# repository of its own.
+set -euo pipefail
+here=$(CDPATH='' cd -- "$(dirname "$0")" >/dev/null && pwd)
+t=$(mktemp -d); trap 'rm -rf "$t"' EXIT
+failed=0
+is() { if [ "$2" = "$3" ]; then echo "ok   $1"; else echo "FAIL $1: '$2', not '$3'"; failed=1; fi; }
+export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t GIT_CONFIG_GLOBAL=/dev/null
+core=crates/core/tests server=crates/server/tests
+git init -q "$t/r" && cd "$t/r" && mkdir -p $core $server docs/architecture scripts crates/core/line-budget
+# lists <edges> <ties of the first row>: the files with that many edges.
+lists() {
+	{
+		echo 'const ALLOWED_MODULE_EDGES: &[(&str, &str)] = &['
+		for i in $(seq "$1"); do printf '    // a word, with "a string" and ], in a comment\n    ("m%s", "crm"),\n' "$i"; done
+		echo '];'
+		echo 'const SHOWS_NOTHING_OF: &[(&str, &str)] = &[("a", "b")];'
+		echo 'const KNOWN_INDUSTRY_TERMS: &[(&str, &str)] = &[];'
+		printf 'const PAGE_BUILDER_TIES: &[(&str, usize, &str)] = &[\n    ("sdk.rs", %s, "why, 7 of them ]"),\n    ("b.rs", 1_000, "x"),\n];\n' "$2"
+		echo "const LINES_IN_A_CIRCLE: usize = ${3:-18_000};"
+	} >$core/architecture.rs
+}
+lists 2 5
+printf 'const PERSONAL_FIELDS_GIVEN: [&str; 0] = [];\nconst INDUSTRY_TERMS: [&str; 1] = ["a"];\n' >$core/debt_guard.rs
+echo 'const BOOKKEEPING: &[&str] = &["a/", "b.rs"];' >$server/boundary_ratchet.rs
+printf 'const PARTS: usize = 8;\nconst PROVIDER_CALL_ALLOWED: &[(&str, &str)] = &[("a", "b")];\n' >$server/kernel_invariants.rs
+echo '{"L1": {"x.rs": 1}, "L3": {"x.rs": 4}, "_notes": "text"}' >$server/boundary_ratchet.json
+echo '| Files | a crate | 100 | 3 | 4 |' >docs/architecture/LEAVES.md
+git add . && git commit -qm "before the script"
+git tag v0
+cp "$here/boundary-rises" scripts/ && git add . && git commit -qm "the script"
+base=$(git rev-parse HEAD)
+rises() { python3 -I scripts/boundary-rises "${1:-v0..HEAD}" 2>&1; }
+# asks <name>: from here a commit that raises it is refused without a line and passes with one.
+asks() {
+	git add . && git commit -qm "$1 grows" && is "$1: refused without a reason" "$(rises >/dev/null && echo passed || echo refused) $(rises | grep -c "NO REASON")" "refused 1"
+	git commit -q --amend -m "$1 grows" -m "Raises: ${2:-$1} 1 -> 2: because" && is "$1: passes with one" "$(rises >/dev/null && echo passed || echo refused)" passed
+	git reset -q --hard "$base"
+}
+is "nothing raised, nothing asked" "$(rises; echo $?)" 0
+lists 3 5 && asks ALLOWED_MODULE_EDGES
+lists 2 6 && asks PAGE_BUILDER_TIES:sum
+lists 2 5 18_001 && asks LINES_IN_A_CIRCLE
+printf 'const PERSONAL_FIELDS_GIVEN: [&str; 1] = [\n    "crm.contact contact: name",\n];\nconst INDUSTRY_TERMS: [&str; 1] = ["a"];\n' >$core/debt_guard.rs && asks PERSONAL_FIELDS_GIVEN
+echo 'const BOOKKEEPING: &[&str] = &["a/", "b.rs", "c.rs"];' >$server/boundary_ratchet.rs && asks BOOKKEEPING
+printf 'const PARTS: usize = 8;\nconst PROVIDER_CALL_ALLOWED: &[(&str, &str)] = &[("a", "b"), ("c", "d")];\n' >$server/kernel_invariants.rs && asks PROVIDER_CALL_ALLOWED
+echo '{"L1": {"x.rs": 1}, "L3": {"x.rs": 4, "new.rs": 1}, "_notes": "text"}' >$server/boundary_ratchet.json && asks "L3 new.rs" new.rs
+# One file under two rules: the rise of the one is not hidden by the other, and one line is not enough for both.
+echo '{"L1": {"x.rs": 2}, "L3": {"x.rs": 4}, "_notes": "text"}' >$server/boundary_ratchet.json && asks "L1 x.rs" x.rs
+echo '{"L1": {"x.rs": 2}, "L3": {"x.rs": 5}, "_notes": "text"}' >$server/boundary_ratchet.json
+git commit -qam two -m "Raises: x.rs 1 -> 2: because" && is "two rises of one file need two lines" "$(rises | grep -c "NO REASON")" 1
+git reset -q --hard "$base"
+echo '| Files | a crate | 100 | 4 | 4 |' >docs/architecture/LEAVES.md && asks leaves:files:doors
+printf '# why\n5\n' >crates/core/line-budget/a.txt && git add . && git commit -qm claim && is "a claim file carries its reason itself, as before" "$(rises >/dev/null && echo passed || echo refused)" passed
+git reset -q --hard "$base"
+# What asks for nothing.
+printf 'const PERSONAL_FIELDS_GIVEN: [&str; 0] = [];\nconst INDUSTRY_TERMS: [&str; 2] = ["a", "b"];\n' >$core/debt_guard.rs
+printf 'const PARTS: usize = 9;\nconst PROVIDER_CALL_ALLOWED: &[(&str, &str)] = &[("a", "b")];\n' >$server/kernel_invariants.rs
+lists 1 4 && git commit -qam "stricter" && is "fewer rows, a list that asks more, a number that guards nothing" "$(rises; echo $?)" 0
+git reset -q --hard "$base"
+# A join.
+lists 2 5 18_010 && git commit -qam one -m "Raises: LINES_IN_A_CIRCLE 18000 -> 18010: a" && one=$(git rev-parse HEAD)
+git checkout -q --detach "$base" && echo x >x && git add x && git commit -qm two && two=$(git rev-parse HEAD)
+git merge -q --no-edit "$one" && is "a join that raises nothing itself asks for nothing" "$(rises >/dev/null && echo passed || echo refused)" passed
+git checkout -q --detach "$two" && git merge -q --no-commit "$one" 2>/dev/null
+lists 3 5 18_020 && git add . && git commit -qm "the join" && is "a number and a list raised in the join itself" "$(rises | grep -c "NO REASON")" 2
+git commit -q --amend -m "the join" -m "Raises: LINES_IN_A_CIRCLE 18010 -> 18020: x
+Raises: ALLOWED_MODULE_EDGES 2 -> 3: y" && is "with its two lines" "$(rises >/dev/null && echo passed || echo refused)" passed
+git checkout -q --detach "$base"
+# A guard that would see nothing.
+sed -i 's/ALLOWED_MODULE_EDGES/EDGES/' $core/architecture.rs && git commit -qam renamed && is "a list under another name stops it" "$(rises | grep -c "no list ALLOWED_MODULE_EDGES")" 1
+git checkout -q --detach v0 && lists 3 5 && git commit -qam "older" && git merge -q --no-edit "$base" && is "a commit that does not stand on the rule is not judged by it" "$(rises >/dev/null && echo passed || echo refused)" passed
+exit "$failed"
