@@ -110,8 +110,9 @@ async fn every_read_of_ones_own_is_listed_with_its_test() {
     assert_eq!(mine, WITH_TWO_PEOPLE);
 }
 
-/// Two people's keys: each reads their own, with the fields `mcp.key.list`
-/// gives and neither the key nor its hash.
+/// Two people who both hold `mcp:manage`, one an admin, each with a key: each
+/// reads their own, with the fields `mcp.key.list` gives, and nobody's key or
+/// its hash.
 #[cfg(feature = "mcp")]
 #[tokio::test]
 async fn mcp_keys_are_read_by_their_own_person() {
@@ -135,24 +136,35 @@ async fn mcp_keys_are_read_by_their_own_person() {
         assert_eq!(status, StatusCode::OK, "{uri}: {body}");
         body
     };
+    let role = "INSERT INTO roles (id, name, perms) \
+                VALUES ('keys', 'keys', '[\"mcp:manage\"]')";
+    sqlx::query(role).execute(&state.pool).await.unwrap();
     let mut people = Vec::new();
-    for name in ["one", "two"] {
+    for (name, role) in [("one", "admin"), ("two", "keys")] {
         let secret = karb_core::sdk::Secret::generate().text;
-        create_user(&state.pool, name, &secret, "admin")
-            .await
-            .unwrap();
+        create_user(&state.pool, name, &secret, role).await.unwrap();
         let token = login(&state.pool, name, &secret).await.unwrap();
         let cookie = format!("karb_session={token}");
         let input = json!({"label": name});
         let made = call(&cookie, "POST", "/v1/commands/mcp.key.create", input).await;
         people.push((name, cookie, made["key"].as_str().unwrap().to_owned()));
     }
-    for (name, cookie, key) in &people {
+    for (name, cookie, _) in &people {
         let read = call(cookie, "GET", "/v1/reads/mcp.keys", json!({})).await;
         let rows = read["keys"].as_array().unwrap();
         assert_eq!(rows.len(), 1, "{read}");
         assert_eq!(rows[0]["label"], *name);
-        assert!(!read.to_string().contains(key.as_str()), "the key is given");
+        for (_, _, key) in &people {
+            assert!(!read.to_string().contains(key.as_str()), "a key is given");
+        }
+        let hashes: Vec<String> = sqlx::query_scalar("SELECT token_hash FROM mcp_key")
+            .fetch_all(&state.pool)
+            .await
+            .unwrap();
+        assert_eq!(hashes.len(), 2);
+        for hash in &hashes {
+            assert!(!read.to_string().contains(hash.as_str()), "a hash is given");
+        }
         let listed = call(cookie, "POST", "/v1/commands/mcp.key.list", json!({})).await;
         let listed = listed["keys"][0].as_object().unwrap();
         let fields: Vec<&String> = rows[0].as_object().unwrap().keys().collect();
