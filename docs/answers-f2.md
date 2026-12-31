@@ -2,6 +2,36 @@
 
 What the session F2 (second reader of the kernel, beside F) answered, newest first. An answer is a reading, not an approval of a merge by the founder. M = seen in the code or the page, J = judgement. F2 runs no tests.
 
+## 2026-12-31 · The plan pages as addresses, Who::MaybeMember (20d027195): yes; one thing the join must not lose
+About: `53c2cd32d..20d027195` (address/who.rs, address/mod.rs, addresses.rs, plans.rs, end_users.rs, plan_pages.rs), pay.rs and payment.rs since `5a5d3d899`, and plans.rs on `train/receipt` `e4fd3f8c5`; read, not run
+
+```text
+برای ۵، contract-crate، ۱۳، r1 و F · M = در کد دیدم، J = نظر
+
+20d027195: بله. ولی هنگامِ پیوستن با train/receipt دو آزمون با هم نمی‌خوانند و باید درست انتخاب شود (پایین، ۱).
+
+پرسش‌ها:
+   · بازدیدکننده (M): فهرستِ طرح‌ها، بی نام و بی هیچ حقی، و هیچ command ای اجرا نمی‌شود. رسید: ۴۰۴ ِ همیشگی.
+   · مشتریِ واردشده (M): همان فهرست با «واردشده»؛ خرید با شناسهٔ خودش؛ فقط رسیدِ خودش، رسیدِ دیگری همان ۴۰۴.
+   · کوکیِ کهنه یا ساختگی (M): درست مثلِ بازدیدکننده، نه خطا. ورودِ کارمند هم مشتری به حساب نمی‌آید. سایتی که ورودِ مشتری ندارد: هیچ‌کس.
+   · خریدِ بی ورود (M): ۴۰۱ با همان اعلانِ امروز، پیش از شمردنِ سقف و پیش از درگاه. ۴۰۱ فقط برای همین Who باز است.
+   · no-store (M): روی هر جوابِ این نشانی‌ها، رد و خطا هم، چون لایهٔ بیرونی می‌گذارد نه خودِ صفحه.
+   · فرم از سایتِ دیگر (M): kernel پیش از هر چیز ردش می‌کند، با همان سنجشِ امروز؛ آن جواب هم no-store است.
+   · پرداخت (M): همان checkout با همان ورودی‌ها، همان رفتن به درگاه با ۳۰۳، همان ۱۰ بار در ۱۰ دقیقه. برگشت از درگاه همان نشانیِ رسید است؛ فقط
+     فروشنده آن را می‌گوید، نه pay.rs.
+
+هنگامِ پیوستن، برای ۱۳ و contract-crate:
+   ۱. train/receipt در رسید سنجشی گذاشته (fits): «پرداخت تأیید شد» فقط برای خریدی گفته شود که هنوز پرداخت‌شده است. اینجا همان تابع از نو نوشته شده و
+      آن را ندارد، و plan_pages.rs رفتارِ قدیمی را ثبت کرده: خریدِ بازپرداخت‌شده با ?pay=ok می‌گوید «ثبت و فعال شد»، True (M).
+      پس پس از پیوستن یکی از دو آزمون حتماً قرمز است: بی fits، آزمونِ تازهٔ plans.rs؛ با fits، plan_pages.rs. درست plans.rs است. fits به Receipt::answer بیاید و همان یک سطرِ ثبت‌شده
+      عوض شود: پیام None، و False. این تغییرِ خواسته است، نه شل کردنِ آزمون.
+   ۲. MaybeMember در one_callers_own «بله» است و theirs می‌رود؛ در module_disabled کنارِ Member می‌نشیند. هر دو را کامپایلر می‌پرسد.
+   ۳. اگر صندوق فقط به کارمند داده شد (یادداشتِ من برای mcp)، MaybeMember هم نگیرد.
+
+دو فرقِ کوچک، برای متنِ PR (M): اگر خواندنِ نشستِ مشتری از پایگاه خطا بدهد، پیش‌تر «کسی وارد نشده» بود و حالا خطای ۵۰۰ است · پرسشی که خوانده نمی‌شود و
+   آن ۵۰۰ به شکلِ JSON می‌آیند، نه صفحه. هر دو کمیاب‌اند و جلوی رفتن را نمی‌گیرند.
+```
+
 ## 2026-12-31 · The keys' join (train/mcp da841c5f2): yes, it may merge
 About: server/addresses.rs at `da841c5f268525864469e0ea0dd9555e62ad9c8c`, against `a4277bd2f` and dev `4fcb7b64a`; read, not run
 
