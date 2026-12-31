@@ -944,6 +944,51 @@ async fn a_post_is_read_within_its_size_after_the_right_is_judged() {
     assert!(got.contains("\"wrote\":false"), "{got}");
 }
 
+/// Says whether the site's forms are closed.
+struct Closed(Asks);
+
+#[async_trait]
+impl Address for Closed {
+    fn path(&self) -> &'static str {
+        "/v1/closed"
+    }
+    fn who(&self) -> Who {
+        Who::Person(&["closed:see"])
+    }
+    fn method(&self) -> Asks {
+        self.0
+    }
+    async fn answer(&self, req: karb_core::sdk::Request) -> Result<Answer, Refuse> {
+        let body = json!({ "closed": req.forms_closed });
+        Ok(Answer::Data { status: 200, body })
+    }
+}
+
+struct Closing;
+
+impl Module for Closing {
+    fn manifest(&self) -> &'static str {
+        "id = \"closed\"\nversion = \"0.1.0\"\nlabel = \"x\"\nkernel = \">=0.1\"\n"
+    }
+    fn register(&self, m: &mut ModuleBuilder) {
+        m.address(Closed(Asks::Post));
+    }
+}
+
+/// An address asked by POST is told when the site is a public sample.
+#[tokio::test]
+async fn a_post_is_told_that_the_forms_are_closed() {
+    let t = with(Closing).await;
+    let admin = signed_in(&t, "admin").await;
+    let (_, _, body) = post(&t, "/v1/closed", &admin, json!({})).await;
+    assert_eq!(body, r#"{"closed":false}"#);
+    karb_server::sample_site::close_forms(&t.state)
+        .await
+        .unwrap();
+    let (_, _, body) = post(&t, "/v1/closed", &admin, json!({})).await;
+    assert_eq!(body, r#"{"closed":true}"#);
+}
+
 #[tokio::test]
 async fn a_status_without_a_body_is_answered_alone() {
     let dir = tempfile::tempdir().unwrap();
