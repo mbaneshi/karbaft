@@ -102,8 +102,8 @@ const HIDDEN: &[(&str, usize, &str)] = &[
     ),
     (
         "core/src/side_table.rs",
-        2,
-        "a declared side table: the name is checked against the module's own declarations",
+        4,
+        "a declared side table: the name is checked against the module's own declarations (add, set, drop, clear old days)",
     ),
     (
         "daftar/src/put.rs",

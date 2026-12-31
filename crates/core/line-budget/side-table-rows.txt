@@ -1,0 +1,5 @@
+# Side tables grow (core-change): a key of up to three columns, the kinds Day,
+# Number, Flag, Word, Hash and Machine, a table that goes with no record, many
+# rows read, set and dropped by `Find`, and `Find::empty`. F's yes of 30
+# December was for at most 150 lines; this is 318, and is F's to accept.
+318

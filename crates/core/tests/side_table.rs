@@ -71,6 +71,11 @@ async fn build(table: SideTable) -> anyhow::Result<(tempfile::TempDir, SqlitePoo
     let pool = db::open(dir.path()).await?;
     let password = format!("pw-{:016x}", rand::random::<u64>());
     let owner = create_user(&pool, "owner", &password, "admin").await?;
+    let db = start(&pool, table).await?;
+    Ok((dir, pool, db, Ctx::system(owner)))
+}
+
+async fn start(pool: &SqlitePool, table: SideTable) -> anyhow::Result<Db> {
     let out = Arc::new(Mutex::new(None));
     ModuleRegistry::build(
         vec![],
@@ -85,7 +90,7 @@ async fn build(table: SideTable) -> anyhow::Result<(tempfile::TempDir, SqlitePoo
     )
     .await?;
     let db = out.lock().unwrap().take().unwrap();
-    Ok((dir, pool, db, Ctx::system(owner)))
+    Ok(db)
 }
 
 const AT: &str = "2026-01-02T03:04:05+00:00";
@@ -99,15 +104,19 @@ async fn a_row_is_added_once_set_read_and_goes_with_its_record() {
         .await
         .unwrap();
     let t = mark();
-    assert!(!tx.set_row(&t, &id, &[("at", AT)]).await.unwrap());
-    assert!(tx.add_row(&t, &id, &[("at", AT)]).await.unwrap());
+    assert!(!tx.set_row(&t, &id, &[("at", json!(AT))]).await.unwrap());
+    assert!(tx.add_row(&t, &id, &[("at", json!(AT))]).await.unwrap());
     let later = "2027-01-01T00:00:00+00:00";
-    assert!(!tx.add_row(&t, &id, &[("at", later)]).await.unwrap());
+    assert!(!tx.add_row(&t, &id, &[("at", json!(later))]).await.unwrap());
     assert_eq!(
         tx.row(&t, &id).await.unwrap(),
         Some(json!({"at": AT, "by": null}))
     );
-    assert!(tx.set_row(&t, &id, &[("by", "job:one")]).await.unwrap());
+    assert!(
+        tx.set_row(&t, &id, &[("by", json!("job:one"))])
+            .await
+            .unwrap()
+    );
     tx.commit().await.unwrap();
     let mut read = db.read().await.unwrap();
     assert_eq!(
@@ -131,7 +140,11 @@ async fn a_row_is_added_once_set_read_and_goes_with_its_record() {
 async fn a_side_write_is_no_event() {
     let (_dir, _pool, db, owner) = build(mark()).await.unwrap();
     let mut tx = db.write("rec.quiet").await.unwrap();
-    assert!(tx.add_row(&mark(), "x", &[("at", AT)]).await.unwrap());
+    assert!(
+        tx.add_row(&mark(), "x", &[("at", json!(AT))])
+            .await
+            .unwrap()
+    );
     let refused = tx.commit().await.unwrap_err();
     assert!(format!("{refused:?}").contains("logged no event"));
     let mut read = db.read().await.unwrap();
@@ -143,11 +156,15 @@ async fn a_side_write_is_no_event() {
         .create(&owner, "thing", json!({"phone": "0912"}))
         .await
         .unwrap();
-    assert!(tx.add_row(&mark(), &id, &[("at", AT)]).await.unwrap());
+    assert!(
+        tx.add_row(&mark(), &id, &[("at", json!(AT))])
+            .await
+            .unwrap()
+    );
     tx.commit().await.unwrap();
     let mut tx = db.write("rec.quiet").await.unwrap();
     assert!(
-        tx.set_row(&mark(), &id, &[("by", "job:one")])
+        tx.set_row(&mark(), &id, &[("by", json!("job:one"))])
             .await
             .unwrap()
     );
@@ -167,13 +184,13 @@ async fn what_a_row_may_not_hold_and_which_table_may_not_be_reached() {
     let t = mark();
     let long = "a".repeat(101);
     for (key, values) in [
-        ("two words", vec![("at", AT)]),
-        ("", vec![("at", AT)]),
-        (long.as_str(), vec![("at", AT)]),
+        ("two words", vec![("at", json!(AT))]),
+        ("", vec![("at", json!(AT))]),
+        (long.as_str(), vec![("at", json!(AT))]),
         ("x", vec![]),
-        ("x", vec![("at", "yesterday")]),
-        ("x", vec![("at", AT), ("by", "a free note")]),
-        ("x", vec![("at", AT), ("note", "n")]),
+        ("x", vec![("at", json!("yesterday"))]),
+        ("x", vec![("at", json!(AT)), ("by", json!("a free note"))]),
+        ("x", vec![("at", json!(AT)), ("note", json!("n"))]),
     ] {
         assert!(
             tx.add_row(&t, key, &values).await.is_err(),
@@ -190,7 +207,9 @@ async fn what_a_row_may_not_hold_and_which_table_may_not_be_reached() {
         assert!(tx.row(&other, "x").await.is_err(), "{name}");
         assert!(tx.add_row(&other, "x", &[]).await.is_err(), "{name}");
         assert!(
-            tx.set_row(&other, "x", &[("data", "{}")]).await.is_err(),
+            tx.set_row(&other, "x", &[("data", json!("{}"))])
+                .await
+                .is_err(),
             "{name}"
         );
     }
@@ -247,4 +266,199 @@ async fn a_phone_number_is_found_however_it_is_spaced() {
     }
     let unknown = Find::all().phone_ends("nope", "1");
     assert!(tx.records().count("thing", &unknown).await.is_err());
+}
+
+fn days() -> SideTable {
+    SideTable::new("rec_day")
+        .key("host", Column::Id)
+        .key("day", Column::Day)
+        .required("hits", Column::Number)
+        .optional("up", Column::Flag)
+        .optional("state", Column::Word(&["new", "done"]))
+        .optional("mark", Column::Hash)
+        .unique(&["host", "hits"])
+        .kept_for(30, "day")
+}
+
+#[tokio::test]
+async fn rows_under_several_key_columns_are_listed_set_and_dropped() {
+    let (_dir, _pool, db, owner) = build(days()).await.unwrap();
+    let mut tx = db.write("rec.fill").await.unwrap();
+    let t = days();
+    let today = chrono::Utc::now().date_naive();
+    let day = |back: u64| json!((today - chrono::Days::new(back)).to_string());
+    for (host, back, n) in [("b", 1, 2), ("a", 1, 1), ("a", 2, 9)] {
+        let values = [("day", day(back)), ("hits", json!(n))];
+        assert!(tx.add_row(&t, host, &values).await.unwrap());
+        assert!(!tx.add_row(&t, host, &values).await.unwrap(), "once");
+    }
+    let hits = |rows: Vec<Value>| rows.iter().map(|r| r["hits"].clone()).collect::<Vec<_>>();
+    // Equal ones come by the key columns, in the same direction.
+    let all = tx.rows(&t, &Find::all()).await.unwrap();
+    assert_eq!(hits(all), [json!(9), json!(1), json!(2)]);
+    let top = Find::all().ge("hits", 2).order_by("hits").descending();
+    let top = tx.rows(&t, &top.limit(1)).await.unwrap();
+    assert_eq!(hits(top), [json!(9)]);
+
+    let of_a = Find::all().eq("host", "a").empty("state");
+    let done = [("state", json!("done"))];
+    let up = [("up", json!(true))];
+    assert_eq!(tx.set_rows(&t, &of_a, &up).await.unwrap(), 2);
+    assert_eq!(tx.set_rows(&t, &of_a, &done).await.unwrap(), 2);
+    assert_eq!(
+        tx.set_rows(&t, &of_a, &done).await.unwrap(),
+        0,
+        "none empty"
+    );
+    let found = Find::all().eq("state", "done");
+    assert_eq!(tx.rows(&t, &found).await.unwrap()[0]["up"], json!(true));
+    let one = Find::all().eq("host", "b");
+    let unset = [("up", Value::Null)];
+    assert_eq!(tx.set_rows(&t, &one, &unset).await.unwrap(), 1);
+    assert_eq!(tx.rows(&t, &one).await.unwrap()[0]["up"], Value::Null);
+
+    for (column, bad) in [
+        ("hits", json!(1.5)),
+        ("hits", json!("1")),
+        ("hits", Value::Null),
+        ("up", json!(1)),
+        ("state", json!("half")),
+        ("state", json!("")),
+        ("mark", json!("a b")),
+        ("day", json!("2026-01-02")),
+        ("host", json!("c")),
+    ] {
+        let values = [(column, bad)];
+        let refused = tx.set_rows(&t, &one, &values).await;
+        assert!(refused.is_err(), "{values:?}");
+    }
+    // Without a condition nothing is set and nothing goes.
+    assert!(tx.set_rows(&t, &Find::all(), &unset).await.is_err());
+    assert!(tx.drop_rows(&t, &Find::all()).await.is_err());
+    let limited = Find::all().eq("host", "a").limit(1);
+    assert!(tx.drop_rows(&t, &limited).await.is_err());
+    let no_day = [("hits", json!(1))];
+    assert!(tx.add_row(&t, "c", &no_day).await.is_err(), "no day");
+    assert!(tx.row(&t, "a").await.is_err(), "one key is not enough");
+    let down = [("up", json!(false))];
+    assert!(tx.set_row(&t, "a", &down).await.is_err());
+    assert!(tx.rows(&t, &Find::all().eq("nope", 1)).await.is_err());
+    assert!(tx.rows(&t, &Find::all().order_by("nope")).await.is_err());
+    assert_eq!(tx.drop_rows(&t, &of_a).await.unwrap(), 0);
+    let all_a = Find::all().eq("host", "a");
+    assert_eq!(tx.drop_rows(&t, &all_a).await.unwrap(), 2);
+
+    // A row whose days are over goes when the next is added.
+    let old = [("day", json!("2000-01-01")), ("hits", json!(7))];
+    assert!(tx.add_row(&t, "old", &old).await.unwrap());
+    let new = [("day", day(0)), ("hits", json!(1))];
+    assert!(tx.add_row(&t, "new", &new).await.unwrap());
+    let left = Find::all().eq("host", "old");
+    assert!(tx.rows(&t, &left).await.unwrap().is_empty());
+
+    tx.create(&owner, "thing", json!({"phone": "0912"}))
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+}
+
+#[tokio::test]
+async fn a_table_says_how_long_its_rows_stay() {
+    let base = || SideTable::new("rec_mark").key("thing", Column::Id);
+    assert!(
+        build(base().kept_for_ever("the list of kinds"))
+            .await
+            .is_ok()
+    );
+    let two = || base().key("day", Column::Day);
+    for (why, table) in [
+        ("no reason", base().kept_for_ever("")),
+        ("no days", two().kept_for(0, "day")),
+        ("days on an undated column", two().kept_for(1, "thing")),
+        ("two keys go with no record", two().goes_with("thing")),
+        (
+            "four keys",
+            two()
+                .key("a", Column::Id)
+                .key("b", Column::Id)
+                .kept_for_ever("x"),
+        ),
+        (
+            "text from nobody",
+            base()
+                .optional(
+                    "note",
+                    Column::Machine {
+                        max: 9,
+                        made_by: "",
+                    },
+                )
+                .kept_for_ever("x"),
+        ),
+    ] {
+        assert!(build(table).await.is_err(), "{why}");
+    }
+}
+
+/// A site's table made earlier, however it was written, is taken when it means
+/// what is declared, and stops the start when it does not.
+#[tokio::test]
+async fn the_table_a_site_has_must_agree_with_the_declaration() {
+    let declared = || {
+        SideTable::new("rec_mark")
+            .key("thing", Column::Id)
+            .required("n", Column::Number)
+            .optional("by", Column::Id)
+            .unique(&["n", "by"])
+            .kept_for_ever("a test")
+    };
+    const KEY: &str = "thing text primary key";
+    let cases = [
+        (
+            "",
+            "by text, n integer not null, thing text primary key, unique(n, by)".to_owned(),
+        ),
+        ("column by", format!("{KEY}, n integer not null")),
+        (
+            "column n",
+            format!("{KEY}, n text not null, by text, unique(n, by)"),
+        ),
+        (
+            "column n",
+            format!("{KEY}, n integer, by text, unique(n, by)"),
+        ),
+        (
+            "column thing",
+            "thing text, n integer not null, by text, unique(n, by)".to_owned(),
+        ),
+        (
+            "column more",
+            format!("{KEY}, n integer not null, by text, more text, unique(n, by)"),
+        ),
+        (
+            "unique (n,by)",
+            format!("{KEY}, n integer not null, by text"),
+        ),
+        (
+            "unique (by)",
+            format!("{KEY}, n integer not null, by text unique, unique(n, by)"),
+        ),
+    ];
+    for (named, columns) in cases {
+        let dir = tempfile::tempdir().unwrap();
+        let pool = db::open(dir.path()).await.unwrap();
+        let ddl = format!("create table rec_mark({columns})");
+        let made = sqlx::query(sqlx::AssertSqlSafe(ddl)).execute(&pool).await;
+        made.unwrap();
+        match start(&pool, declared()).await {
+            Ok(_) => assert_eq!(named, "", "{columns} was taken"),
+            Err(e) => {
+                let said = format!("{e:#}");
+                assert!(
+                    !named.is_empty() && said.contains(named),
+                    "{columns}: {said}"
+                );
+            }
+        }
+    }
 }

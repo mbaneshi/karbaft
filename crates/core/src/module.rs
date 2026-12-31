@@ -1024,16 +1024,14 @@ impl ModuleRegistry {
                 ready.extend(crud.into_iter().map(guarded));
             }
             for setup in &builder.setup {
-                sqlx::raw_sql(sqlx::AssertSqlSafe(setup.sql().into_owned()))
-                    .execute(&pool)
-                    .await
-                    .with_context(|| format!("module {} setup DDL", manifest.id))?;
+                let said = || format!("module {} setup DDL", manifest.id);
+                setup.apply(&pool).await.with_context(said)?;
             }
             let db = Db::new(
                 pool.clone(),
                 store.clone(),
                 manifest.id.clone(),
-                entities.clone(),
+                (entities.clone(), crate::side_table::names(&builder.setup)),
                 caps.clone(),
             );
             let mut inbox: Vec<Arc<dyn InboxSource>> = Vec::new();
