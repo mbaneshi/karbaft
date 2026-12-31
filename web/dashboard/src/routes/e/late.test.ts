@@ -1,11 +1,21 @@
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/svelte';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
 import { tick } from 'svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 vi.mock('$app/state', async () => await import('$lib/testing/page.svelte'));
 vi.mock('$app/navigation', () => ({ goto: vi.fn(), beforeNavigate: vi.fn(), afterNavigate: vi.fn(), replaceState: vi.fn() }));
 import { forgetModules } from '$lib/api/modules';
+import { ENTITIES } from '$lib/messages/entities';
+import { PATTERNS } from '$lib/messages/patterns';
+import { PUBLISH } from '$lib/messages/publish';
 import { page } from '$lib/testing/page.svelte';
+import Within from '$lib/testing/Within.svelte';
+import { toasts } from '$lib/components';
+import { goto } from '$app/navigation';
 import Form from './[type]/[id]/+page.svelte';
+
+/** The page's layout, which begins it anew for each record. */
+const layouts = import.meta.glob('./[[]type]/[[]id]/+layout.svelte', { eager: true, import: 'default' });
+const shown = { layout: Object.values(layouts)[0], page: Form } as never;
 
 /**
  * From record A to record B before A has answered, and A's answer comes last. The form at B's address must stay
@@ -16,6 +26,8 @@ type Held = { url: string; answer: (body: unknown, status?: number) => Promise<v
 let held: Held[];
 let hold: (url: string) => boolean;
 let answers: (url: string, body: Record<string, unknown>) => unknown;
+/** Writes wait for the test's word too. */
+let slow: boolean;
 let wrote: { url: string; body: unknown }[];
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
 const settled = async () => {
@@ -25,7 +37,9 @@ const settled = async () => {
 
 beforeEach(() => {
 	forgetModules();
-	[held, hold, wrote] = [[], () => false, []];
+	[held, hold, wrote, slow] = [[], () => false, [], false];
+	vi.mocked(goto).mockClear();
+	vi.spyOn(toasts, 'show');
 	answers = () => undefined;
 	vi.stubGlobal(
 		'fetch',
@@ -34,14 +48,13 @@ beforeEach(() => {
 			const url = u.pathname.replace(/^\/v1\//, '') + u.search;
 			const body = init?.body ? (JSON.parse(String(init.body)) as Record<string, unknown>) : {};
 			const key = init?.body ? `${url} ${JSON.stringify(body)}` : url;
-			if (['PUT', 'PATCH'].includes(init?.method ?? '')) {
-				wrote.push({ url, body });
-				return Promise.resolve(json({ version: 9 }));
-			}
-			if (hold(key))
+			const write = ['PUT', 'PATCH', 'DELETE'].includes(init?.method ?? '') || (init?.method === 'POST' && url.startsWith('entities/'));
+			if (write) wrote.push({ url, body });
+			if (write && !slow) return Promise.resolve(json({ version: 9 }));
+			if (write || hold(key))
 				return new Promise<Response>((done) =>
 					held.push({
-						url: key,
+						url: write ? `${init!.method} ${url}` : key,
 						answer: async (b, status) => {
 							done(json(b, status));
 							await settled();
@@ -79,7 +92,7 @@ describe("one record's slow answer", () => {
 		answers = (url) => (url === 'modules' ? modules('notes', 'note') : undefined);
 		hold = (url) => /^entities\/note\/[ab]$/.test(url);
 		await go({ type: 'note', id: 'a' });
-		render(Form);
+		render(Within, shown);
 	});
 
 	it('does not fill the form of the next: what is saved to B is what B held', async () => {
@@ -141,11 +154,113 @@ it("a new record from the service's form (\"who does it\") stays empty and of it
 	answers = (url) => (url === 'modules' ? modules('appointments', 'service', 'provider_service') : undefined);
 	hold = (url) => url === 'entities/service/s1';
 	await go({ type: 'service', id: 's1' });
-	render(Form);
+	render(Within, shown);
 	const service = await waiting('service/s1');
 	await go({ type: 'provider_service', id: 'new' });
 	await waitFor(() => expect(titleField().value).toBe(''));
 	await service.answer(row('s1'));
 	expect(titleField().value).toBe('');
 	expect(wrote).toEqual([]);
+});
+
+/** A is saved, published or deleted on a slow line; the person is at B, which is open, when the answer comes. */
+describe('the answer to a write comes when another record is open', () => {
+	const published = { type: 'object', properties: { title: { type: 'string', 'x-label': 'عنوان' }, published: { type: 'boolean', 'x-label': 'منتشر' } } };
+	const post = (id: string) => ({ ...row(id), data: { title: `متن ${id}`, published: false } });
+	const button = (name: string) => screen.getAllByRole('button', { name })[0];
+	const said = () => vi.mocked(toasts.show).mock.calls.map(([text]) => text);
+	const type = (v: string) => fireEvent.input(titleField(), { target: { value: v } });
+	async function open(id: string) {
+		await go({ type: 'note', id });
+		if (id === 'new') return waitFor(() => expect(titleField().value).toBe(''));
+		await waitFor(() => expect(titleField().value).toBe(`متن ${id}`));
+	}
+	beforeEach(async () => {
+		answers = (url) => (url === 'modules' ? modules('notes', 'note').map((m) => ({ ...m, entities: m.entities.map((e) => ({ ...e, schema: published })) })) : /^entities\/note\/[ab]$/.test(url) ? post(url.slice(-1)) : undefined);
+		slow = true;
+		page.params = { type: 'note', id: 'a' };
+		render(Within, shown);
+		await waitFor(() => expect(titleField().value).toBe('متن a'));
+	});
+
+	it('saved: publishing B sends what B holds', async () => {
+		await type('متن a ۲');
+		await fireEvent.click(button('ذخیره'));
+		const save = await waiting('PUT entities/note/a');
+		await open('b');
+		await save.answer({ version: 1 });
+		expect(screen.getByRole('heading', { level: 1 }).textContent).toContain('متن b');
+		await fireEvent.click(button(PUBLISH.publish));
+		await waiting('PUT entities/note/b');
+		expect(wrote[1]).toMatchObject({ url: 'entities/note/b', body: { data: { title: 'متن b', published: true } } });
+		// What became of A is said, by its name.
+		expect(said()).toContain(`متن a: ${ENTITIES.saved}`);
+	});
+
+	it('saved: a new record being typed is not left', async () => {
+		await type('متن a ۲');
+		await fireEvent.click(button('ذخیره'));
+		const save = await waiting('PUT entities/note/a');
+		await open('new');
+		await type('تازه، نیمه‌کاره');
+		await save.answer({ version: 2 });
+		expect(goto).not.toHaveBeenCalled();
+		expect(titleField().value).toBe('تازه، نیمه‌کاره');
+	});
+
+	it('created: another record being typed is not left', async () => {
+		await open('new');
+		await type('اولی');
+		await fireEvent.click(button('ذخیره'));
+		const create = await waiting('POST entities/note');
+		await open('b');
+		await type('متن b، نیمه‌کاره');
+		await create.answer({ id: 'n1', version: 1 });
+		expect(goto).not.toHaveBeenCalled();
+		expect(titleField().value).toBe('متن b، نیمه‌کاره');
+	});
+
+	it('deleted: B stays open', async () => {
+		await fireEvent.click(button(PATTERNS.delete));
+		const dialog = await screen.findByRole('dialog');
+		await fireEvent.click(within(dialog).getByRole('button', { name: PATTERNS.confirmYes }));
+		const gone = await waiting('DELETE entities/note/a');
+		await open('b');
+		await gone.answer({});
+		expect(goto).not.toHaveBeenCalled();
+		expect(titleField().value).toBe('متن b');
+		expect(said()).toContain(`متن a: ${ENTITIES.deleted}`);
+	});
+
+	it('published: the words typed in B stay', async () => {
+		await fireEvent.click(button(PUBLISH.publish));
+		const publish = await waiting('PUT entities/note/a');
+		await open('b');
+		await type('متن b، نیمه‌کاره');
+		await publish.answer({ version: 2 });
+		expect(titleField().value).toBe('متن b، نیمه‌کاره');
+		expect(screen.queryByText(PUBLISH.see)).toBeNull();
+	});
+
+	it('nobody is moved who left for a page of another kind', async () => {
+		await open('new');
+		await type('اولی');
+		await fireEvent.click(button('ذخیره'));
+		const create = await waiting('POST entities/note');
+		cleanup();
+		await create.answer({ id: 'n1', version: 1 });
+		expect(goto).not.toHaveBeenCalled();
+		expect(said().some((s) => s.endsWith(`: ${ENTITIES.created}`))).toBe(true);
+	});
+
+	it('refused: it is said, by name, and B is not marked', async () => {
+		await type('متن a ۲');
+		await fireEvent.click(button('ذخیره'));
+		const save = await waiting('PUT entities/note/a');
+		await open('b');
+		await save.answer({ title: 'no', status: 409, code: 'entity.conflict', detail: 'no' }, 409);
+		expect(said().some((s) => s.startsWith('متن a: '))).toBe(true);
+		expect(screen.queryByRole('alert')).toBeNull();
+		expect(titleField().value).toBe('متن b');
+	});
 });

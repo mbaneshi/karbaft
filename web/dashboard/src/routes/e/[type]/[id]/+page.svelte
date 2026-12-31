@@ -16,7 +16,7 @@
 	import { readOnly, usable } from '$lib/moduleState';
 	import RecordView from '$lib/RecordView.svelte';
 	import { runCommand } from '$lib/api/commands';
-	import { setContext } from 'svelte';
+	import { onDestroy, setContext } from 'svelte';
 	import { PAGE_JOURNAL, PageJournal, asFormProblem, pageChange, withSectionIds, type Doc } from '$lib/pageOps';
 	import { NETWORK_ERROR, Problem } from '$lib/api';
 	import { Badge, ErrorPanel, Link, PageHeader, Skeleton, toasts } from '$lib/components';
@@ -83,7 +83,7 @@
 	/** A visitor's message can become a site request (control room only). */
 	let canDemo = $state(false);
 	$effect(() => {
-		if (page.params.type === 'lead') mayRequestSite().then((yes) => (canDemo = yes));
+		if (type === 'lead') mayRequestSite().then((yes) => (canDemo = yes));
 	});
 	/** The mounted form, for the header's publish button. */
 	let form = $state<{ saveWith: (patch: Record<string, unknown>) => Promise<boolean> }>();
@@ -106,23 +106,19 @@
 		return () => media.removeEventListener('change', on);
 	});
 
-	const type = $derived(page.params.type ?? '');
-	const id = $derived(page.params.id ?? '');
-	const isNew = $derived(id === 'new');
-	const listHref = $derived(`${base}/e/${type}`);
+	/** This page's record, for good: another one gets a page of its own (`+layout.svelte`). Read once, so a late answer cannot take the next one's address. */
+	const type = page.params.type ?? '';
+	const id = page.params.id ?? '';
+	const isNew = id === 'new';
+	const listHref = `${base}/e/${type}`;
 
-	/**
-	 * Only the record in the address may fill the form. A slow answer for the one before would stand under
-	 * this address, and saving would write it over this record: the version stops that only when they differ.
-	 */
-	let latest = 0;
-	const address = $derived(`${type}/${id}`);
-	/** The address of the record whose text is in the form. */
-	let filled = '';
-	/** A write goes to the record that was read, or not at all. */
-	const stray = () => (filled === address ? null : new Problem({ status: 409, title: '', detail: '', code: 'entity.conflict' }));
+	/** Left for another page: an answer that comes now moves nobody. What became of the write is said by the record's name. */
+	let left = false;
+	onDestroy(() => (left = true));
+	const tell = (text: string, tone: 'success' | 'info' | 'danger' = 'success') => toasts.show(left && title ? `${title}: ${text}` : text, tone, left && tone === 'danger' ? 0 : undefined);
+	const why = (e: unknown) => (e instanceof Problem ? problemMessage(e) : NETWORK_ERROR);
+
 	async function load() {
-		const mine = ++latest;
 		failure = '';
 		restored = false;
 		history = [];
@@ -133,57 +129,47 @@
 			const site = isNew || type !== 'page' ? Promise.resolve(null) : siteInfo().catch(() => null);
 			const user = isNew ? Promise.resolve(null) : me().catch(() => null);
 			const mods = (await modules()).filter(usable);
-			if (mine !== latest) return;
 			locked = mods.some((m) => readOnly(m) && m.entities.some((e) => e.type === type));
 			let found = mods.flatMap((m) => m.entities).find((e) => e.type === type) ?? null;
 			// A module's own folder may adjust its entity's form (`routes/<module>/entity.ts`).
 			for (const { decorateEntity } of Object.values(entityHooks)) if (found) found = await decorateEntity(found, mods);
-			if (mine !== latest) return;
 			if (!found) {
 				failure = ENTITIES.notFound;
 				return;
 			}
-			const row = isNew ? null : await getEntity(type, id);
-			const [siteIs, userIs] = await Promise.all([site, user]);
-			if (mine !== latest) return;
-			if (!row) {
+			if (isNew) {
 				saved = {};
 				version = 0;
 			} else {
+				const row = await getEntity(type, id);
 				// A page's sections carry ids, so a save can name what moved.
 				saved = type === 'page' && row.data.doc ? { ...row.data, doc: withSectionIds(row.data.doc as Doc) } : row.data;
 				version = row.version;
 				if (!locked) void loadHistory();
 			}
-			filled = address;
 			draftStart = saved;
 			journal.reset(docOf(saved));
 			formKey++;
 			liveBase = null;
-			assistant = siteIs?.assistant === true;
-			perms = userIs?.perms ?? [];
+			assistant = (await site)?.assistant === true;
+			perms = (await user)?.perms ?? [];
 			way = openingWay(assistant, rememberedWay());
 			info = found;
 		} catch (e) {
-			if (mine === latest) failure = e instanceof Problem ? problemMessage(e) : NETWORK_ERROR;
+			failure = e instanceof Problem ? problemMessage(e) : NETWORK_ERROR;
 		}
 	}
 
 	/** The history panel is a convenience: a failure here must not hide the form. */
 	async function loadHistory() {
-		const mine = latest;
-		let found: Awaited<ReturnType<typeof fetchRevisions>> | null = null;
 		try {
-			found = await fetchRevisions(type, id);
+			history = (await fetchRevisions(type, id)) ?? [];
 		} catch {
-			// none is shown
+			history = [];
 		}
-		if (mine === latest) history = found ?? [];
 	}
 
 	$effect(() => {
-		void type;
-		void id;
 		load();
 	});
 
@@ -194,10 +180,14 @@
 	);
 
 	/** The form's commands, through the entity's REST routes (which run the same commands on the server). */
-	const run: CommandRunner = async (name, input) => {
+	const run: CommandRunner = (name, input) =>
+		write(name, input).catch((e) => {
+			// The form that would show it is gone.
+			if (left) tell(why(e), 'danger');
+			throw e;
+		});
+	const write: CommandRunner = async (name, input) => {
 		const i = input as { id?: string; data?: Record<string, unknown>; version?: number };
-		const wrong = stray();
-		if (wrong) throw wrong;
 		if (name === 'create') return createEntity(type, i.data ?? {});
 		if (name === 'update' && type === 'page' && !restored) {
 			// A page saves as operations; a restored revision is a whole-page write.
@@ -211,10 +201,8 @@
 
 	/** The saved page again, without hiding the screen (after an approval). */
 	async function reloadSaved() {
-		const mine = latest;
 		try {
 			const row = await getEntity(type, id);
-			if (mine !== latest) return;
 			// As in `load`: a page's sections carry ids, so the next save can name what moved.
 			saved = type === 'page' && row.data.doc ? { ...row.data, doc: withSectionIds(row.data.doc as Doc) } : row.data;
 			version = row.version;
@@ -225,7 +213,7 @@
 			liveBase = null;
 			void loadHistory();
 		} catch (e) {
-			if (mine === latest) failure = e instanceof Problem ? problemMessage(e) : NETWORK_ERROR;
+			failure = e instanceof Problem ? problemMessage(e) : NETWORK_ERROR;
 		}
 	}
 
@@ -238,15 +226,13 @@
 	setContext<PieceActions>(PIECE_ACTIONS, {
 		detach: async (blockId: string) => {
 			try {
-				const wrong = stray();
-				if (wrong) throw wrong;
 				const change = pageChange(saved, live ?? saved, journal.ops);
 				const ops = [...change.ops, { op: 'detach' as const, id: blockId }];
 				await runCommand('page.change', { page_id: id, version, ...change, ops });
-				toasts.show(ENTITIES.saved, 'success');
+				tell(ENTITIES.saved);
 				await reloadSaved();
 			} catch (e) {
-				toasts.show(e instanceof Problem ? problemMessage(e) : NETWORK_ERROR, 'danger');
+				tell(why(e), 'danger');
 			}
 		},
 		reload: () => reloadSaved()
@@ -259,14 +245,15 @@
 	async function ondecided(status: 'approved' | 'rejected') {
 		proposal = null;
 		if (status === 'approved') {
-			toasts.show(PAGE_CONVERSATION.approved, 'success');
+			tell(PAGE_CONVERSATION.approved);
 			await reloadSaved();
-		} else toasts.show(PAGE_CONVERSATION.rejected, 'info');
+		} else tell(PAGE_CONVERSATION.rejected, 'info');
 	}
 
 	async function onsaved(r: { id: string; version: number; data: Record<string, unknown> }) {
 		if (isNew) {
-			toasts.show(ENTITIES.created, 'success');
+			tell(ENTITIES.created);
+			if (left) return;
 			// A new service has no one yet: stay on it and say so (a machine-only one needs no one).
 			const unoffered = type === 'service' && r.data.needs_provider !== false;
 			await goto(unoffered ? `${base}/e/service/${r.id}?unoffered=1` : listHref);
@@ -277,15 +264,16 @@
 		restored = false;
 		journal.reset(docOf(saved));
 		liveBase = live === null ? null : JSON.stringify(live);
-		toasts.show(ENTITIES.saved, 'success');
+		tell(ENTITIES.saved);
+		if (left) return;
 		// The system may rewrite its own fields on a save (a new address clears a check).
 		if (Object.values(info?.schema?.properties ?? {}).some((f) => f.readOnly)) return reloadSaved();
 		void loadHistory();
 	}
 
 	async function ondeleted() {
-		toasts.show(ENTITIES.deleted, 'success');
-		await goto(listHref);
+		tell(ENTITIES.deleted);
+		if (!left) await goto(listHref);
 	}
 
 	/** Loads a revision into the form, unsaved; the version check still applies on save. */
@@ -314,18 +302,18 @@
 		if (publishing) return;
 		publishing = true;
 		justPublished = null;
-		if (await setPublished(false)) toasts.show(PUBLISH.unpublished, 'success');
+		if (await setPublished(false)) tell(PUBLISH.unpublished);
 		publishing = false;
 	}
 
 	async function setPublished(published: boolean): Promise<boolean> {
 		try {
 			await run('update', { id, version, data: { ...saved, published } });
+			if (left && published) tell(PUBLISH.published);
 			await reloadSaved();
 			return true;
 		} catch (e) {
-			const problem = e instanceof Problem ? e : null;
-			toasts.show(problem ? problemMessage(problem) : NETWORK_ERROR, 'danger');
+			if (!left) tell(why(e), 'danger');
 			return false;
 		}
 	}
@@ -380,8 +368,8 @@
 					<Button variant="primary" disabled={publishing} onclick={publish}>{formDirty ? PUBLISH.saveAndPublish : PUBLISH.publish}</Button>
 				{/if}
 			{/if}
-			{#if canDemo && page.params.type === 'lead' && !isNew}
-				<Link href="{base}/fleet/requests?lead={encodeURIComponent(page.params.id ?? '')}">{FLEET_REQUESTS.makeDemo}</Link>
+			{#if canDemo && type === 'lead' && !isNew}
+				<Link href="{base}/fleet/requests?lead={encodeURIComponent(id)}">{FLEET_REQUESTS.makeDemo}</Link>
 			{/if}
 			<Link href={listHref}>{ENTITIES.back(info!.label_plural)}</Link>
 		{/snippet}
