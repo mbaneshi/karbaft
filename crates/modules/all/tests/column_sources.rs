@@ -73,6 +73,54 @@ crm_stage_seen.stage: field crm_opportunity.stage
 leads_follow_up.lead: kernel
 leads_follow_up.asked_at: kernel
 leads_follow_up.sent_at: kernel
+licenses_check.answered_by: door modules/licenses/src/import.rs "check(&input)?"
+licenses_check.is_base_kit: program
+licenses_check.label: door modules/licenses/src/import.rs "check(&input)?"
+licenses_check.license_count: program
+licenses_check.offline: program
+licenses_family.id: door modules/licenses/src/import.rs "check(&input)?"
+licenses_family.sample_title: door modules/licenses/src/import.rs "check(&input)?"
+licenses_family.size: program
+licenses_finder.issue_working_days: program
+licenses_finder.issuer_n: program
+licenses_finder.license_id: door modules/licenses/src/import.rs "l.id.is_empty() || !plain"
+licenses_finder.offline_check_count: program
+licenses_finder.requirement_count: program
+licenses_finder.tags_n: program
+licenses_finder.title_n: program
+licenses_item.amount: door modules/licenses/src/import.rs "check(&input)?"
+licenses_item.description: door modules/licenses/src/import.rs "check(&input)?"
+licenses_item.kind: door modules/licenses/src/import.rs "!KINDS.contains(&it.kind.as_str())"
+licenses_item.label: door modules/licenses/src/import.rs "check(&input)?"
+licenses_item.license_id: door modules/licenses/src/import.rs "l.id.is_empty() || !plain"
+licenses_item.seq: door modules/licenses/src/import.rs "check(&input)?"
+licenses_item_meta.answered_by: door modules/licenses/src/import.rs "check(&input)?"
+licenses_item_meta.gateway: door modules/licenses/src/import.rs "check(&input)?"
+licenses_item_meta.kind: door modules/licenses/src/import.rs "!KINDS.contains(&it.kind.as_str())"
+licenses_item_meta.license_id: door modules/licenses/src/import.rs "l.id.is_empty() || !plain"
+licenses_item_meta.mode: door modules/licenses/src/import.rs "check(&input)?"
+licenses_item_meta.seq: door modules/licenses/src/import.rs "check(&input)?"
+licenses_license.code: door modules/licenses/src/import.rs "check(&input)?"
+licenses_license.guide: door modules/licenses/src/import.rs "check(&input)?"
+licenses_license.id: door modules/licenses/src/import.rs "l.id.is_empty() || !plain"
+licenses_license.introduction: door modules/licenses/src/import.rs "check(&input)?"
+licenses_license.issue_duration: door modules/licenses/src/import.rs "check(&input)?"
+licenses_license.issuer: door modules/licenses/src/import.rs "check(&input)?"
+licenses_license.official_title: door modules/licenses/src/import.rs "check(&input)?"
+licenses_license.receive_method: door modules/licenses/src/import.rs "check(&input)?"
+licenses_license.retrieved_at: door modules/licenses/src/import.rs "check(&input)?"
+licenses_license.sector: door modules/licenses/src/import.rs "check(&input)?"
+licenses_license.source_url: door modules/licenses/src/import.rs "check(&input)?"
+licenses_license.title: door modules/licenses/src/import.rs "check(&input)?"
+licenses_license.validity: door modules/licenses/src/import.rs "check(&input)?"
+licenses_license_meta.family_id: program
+licenses_license_meta.for_company: program
+licenses_license_meta.for_foreign: program
+licenses_license_meta.for_person: program
+licenses_license_meta.license_id: door modules/licenses/src/import.rs "l.id.is_empty() || !plain"
+licenses_license_meta.receiver_types: door modules/licenses/src/import.rs "check(&input)?"
+licenses_sector.name: door modules/licenses/src/import.rs "check(&input)?"
+licenses_sector.slug: door modules/licenses/src/import.rs "check(&input)?"
 mcp_api_grant.key_id: kernel
 mcp_api_grant.name: door modules/mcp/src/lib.rs "(3..=96).contains(&n.len())"
 mcp_api_idempotency.key_id: kernel

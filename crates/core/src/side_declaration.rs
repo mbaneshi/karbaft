@@ -23,7 +23,8 @@ pub enum Column {
     Word(&'static [&'static str]),
     /// A digest: no spaces, at most 128 bytes.
     Hash,
-    /// Text a program made, never a person: `made_by` says which.
+    /// Text a program made, never a person, or from a published source:
+    /// `made_by` says which.
     Machine { max: usize, made_by: &'static str },
 }
 
