@@ -529,6 +529,7 @@ async fn owner_disable_survives_capability_blip() {
 }
 
 #[derive(Serialize, Deserialize, JsonSchema, Default)]
+#[serde(deny_unknown_fields)]
 struct NoteSettings {
     footer: String,
 }
@@ -536,6 +537,7 @@ struct NoteSettings {
 impl karb_core::settings::SettingsGroup for NoteSettings {
     const GROUP: &'static str = "notes";
     const LABEL: &'static str = "یادداشت";
+    const TOLERANT_READ: bool = true;
 }
 
 /// A registry with `notes` and its settings group, and the store over it.
@@ -608,7 +610,7 @@ async fn a_group_of_a_module_that_is_off_is_closed_and_its_row_stays() {
 
 #[tokio::test]
 async fn a_module_reads_its_own_group_typed() {
-    let (t, _, _, modules) = with_group().await;
+    let (t, store, _, modules) = with_group().await;
     let read = async |module: &str| {
         let mut read = modules.read(module, &t.pool).await.unwrap();
         read.settings::<NoteSettings>().await.map(|s| s.footer)
@@ -626,6 +628,10 @@ async fn a_module_reads_its_own_group_typed() {
     row(r#"{"footer":"x"}"#).await;
     assert_eq!(read("notes").await.unwrap(), "x");
     assert!(read("other").await.is_err(), "not another module's to read");
+    // A key this program does not know: both ways leave it out.
+    row(r#"{"footer":"y","later":1}"#).await;
+    assert_eq!(read("notes").await.unwrap(), "y");
+    assert_eq!(store.get("notes").await.unwrap().0, json!({"footer": "y"}));
     row("not json").await;
     assert!(read("notes").await.is_err());
     // The snapshot's other reads do not care.
