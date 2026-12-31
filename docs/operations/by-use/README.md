@@ -8,6 +8,7 @@ One batch, one comparison: the same scenarios run on dev (old) and on the whole 
 | `crm-prospects.rs.txt` | crm | filing and importing found businesses, the first message, the referral ask | ready |
 | `booking.rs.txt` | appointments | book, hold as a visitor, the low-slots alert going out, the counts and names the server asks for | ready |
 | `crm-notices.rs.txt` | crm | notices, reminders, demo links, deletions of deals and marked drafts, the rows left; 24 sites, 30 s | ready |
+| `crm-inbox.rs.txt` | crm | which message a reply answers, the outreach settings, the text for a tag, "not suitable" with several waiting, the draft inbox; rows spoiled; 20 sites, 40 s. Sites 15 to 20 have ids in no order: see `../2026-12-31-crm-inbox-by-use.md` | ready |
 | `booking-lists.rs.txt` | appointments | the day view, the lists of coming and past bookings, for the owner and an agent; one broken place | ready |
 | `booking-pass.rs.txt` | appointments | the hourly pass over 30 hours; says itself who was reminded twice or missed | ready |
 | `booking-words.rs.txt` | appointments | the words of every message and cancel link, Persian and Portuguese | ready |
