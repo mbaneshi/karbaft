@@ -2,6 +2,24 @@
 
 What the session F (reader of kernel and architecture) answered, newest first. An answer is a reading, not an approval of a merge by the founder. In a block, M = seen in the code or the page, J = judgement; F ran no tests unless it says so.
 
+## 2026-12-31 18:42 UTC · Booking retention by the first ten letters: yes
+
+About: claude/booking-retention-day 66d6a5f6b
+
+```text
+برای ۵ و m2 · claude/booking-retention-day 66d6a5f6b · کد را خواندم؛ فقط چند date() را در SQLite زدم · M = در کد دیدم، J = نظر
+
+بله، همان است که خواستم، و ده حرف از پیشنهادِ خودم بهتر است: ساعتِ خراب دیگر روزِ سالم را از کار نمی‌اندازد.
+
+آغازِ دیگر؟ hold و جابه‌جاییِ کارمند هر دو db_time می‌نویسند: UTC، روز اول (M). چیزِ دیگر فقط از فرمِ عمومیِ record می‌آید:
+   · با +03:30: روز باز اول است؛ مقایسهٔ متنی چند ساعت جابه‌جا می‌شود، حداکثر یک روز (M). پس از دو سال مهم نیست (J).
+   · با فاصله یا کلمه در اول: «روزِ ناخوانا»، دو سال پس از ساخته شدن. همان حرفِ بنیان‌گذار.
+   · سالِ جلالی (1405-10-10): SQLite آن را روز می‌داند و «گذشته» حساب می‌شود. زود پاک نمی‌شود، چون retention.rs پیش از این شرط
+     created_at را هم می‌پرسد (M): پس همان دو سال پس از ساخته شدن.
+هیچ نوبتی پیش از دو سال از ساخته شدنش نمی‌رود، هر چه در start_at باشد. همین یک جمله آزمون شود: ردیفی تازه با start_at ِ
+«1405-10-10T09:00:00Z» و ردیفی تازه با «now»، هر دو می‌مانند؛ اگر هست، چیزی کم نیست.
+```
+
 ## 2026-12-31 18:26 UTC · The host's question to a module: one function, not two
 
 About: claude/files-step-home-links 3fb76da04, claude/row-booking-facts
