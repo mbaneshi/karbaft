@@ -1,6 +1,8 @@
 # Now
 
-**Updated: 2026-12-31 09:30 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
+**Updated: 2026-12-31 09:44 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
+
+**BATCH 2 IS IN (31 December, 09:43): `dev` = `c014ad5f6`** (#1562, 22 of 22, 11,516 tests, three repeats agree; the assistant has left the kernel, sales numbers from the module, forms and limits by the kernel, less SQL in crm and booking). Rows still to leave: 16 of 20. Lines still to leave: 53,651. Kernel 41,935, server 41,723. **Next into `dev`: WHO step 1 alone (`train/who-1`), then the grey look alone, then batch 3 (`train/3`), customer-records alone, the page tree alone, batch 4.** v0.18.56 = batch 1 and 2: session 1 tags, builds and stages it; karbaft.ir only after the founder's yes.
 
 **BATCH 1 IS IN (31 December, 08:52): `dev` = `87636e632`** (#1560: POST, PUT and DELETE for modules, the row Tasks, theme and markdown out of the kernel; 22 of 22, three repeats agree). Rows of 20 still to leave: 16. Lines still to leave: 56,583 (60,329 before). Kernel 43,375, server 42,807. **Batch 2 = #1562, `train/2`:** its last head is `55924c08f` (tree `61a13a4b7`, `dev` inside), on the machines since 09:11. **Batch 3 so far: `train/3` `517e2ecf4`, on top of it: makers of moves join THERE themselves.** Its merge waits for one run by use: the assistant. Order after it: the grey look alone, batch 3 (moves), the page tree alone (`engine-spec`), batch 4 (dashboard pages). Nobody but `engine-spec` touches `core/site` until the tree is moved. **karb-base (language, input check, field errors, sha256 out of the kernel): YES, the founder's own words to session 5, 31 December, 09:03.** Rule for every run by use from now on: two target folders, the SHA-256 of both programs in the record, and they differ. Before each build `git ls-files -z | xargs -0 touch -c`; into the queue's own target builds only the queue. **From batch 3 on, proof stands BESIDE the tests, not after them:** the moment `13` pushes a head, three sessions run it by use against `dev`, each its area (`steward`: crm, booking, shop, channels, content; `15`: public pages, addresses, sign-in, search engines; worker 3: assistant, MCP, keys, control room, settings; `provision-fixes`: packs); what `scripts/move-only` calls a pure move needs no run (FD-83). One door into `dev` stays.
 
@@ -26,7 +28,7 @@
 | Members and plans 3,297 | `contract-crate` | after WHO |
 | Booking 1,669 | `contract-file` | with the public side |
 | Agent and brief 7,266 (5,202 after batch 2) | after MCP | |
-| Sign-in and staff 2,205 (1,190 stay, `F`) | not yet | after WHO |
+| Sign-in and staff 2,205 (1,190 stay, `F`) | `contract-file` | reads it now, paper only; building after WHO, each piece alone |
 | Direct writes: crm, booking, shop | `steward` (m1, m2, worker 1) | 16 of 66 done |
 | Direct writes: the rest; change of shape; hooks | `accounts` | the pure half is pushed |
 | WHO, three steps; records that go with a customer | `contract-crate` | step 1 |
