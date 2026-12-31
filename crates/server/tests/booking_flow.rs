@@ -1149,6 +1149,40 @@ mod cancel_link {
         format!("/b/cancel/{token}")
     }
 
+    /// At the limit whoever pressed "cancel" learns that nothing happened, and
+    /// whom to call where the site says a number.
+    #[tokio::test]
+    async fn at_the_limit_the_page_says_that_nothing_changed() {
+        let t = setup(Setup::default()).await;
+        let path = booked_link(&t).await;
+        let at_limit = async || {
+            loop {
+                let (s, _, html) = post(&t, "/b/cancel/made-up", &[]).await;
+                if s == StatusCode::TOO_MANY_REQUESTS {
+                    return html;
+                }
+            }
+        };
+        let html = at_limit().await;
+        let same = "این بار چیزی در نوبت شما تغییر نکرد.";
+        assert!(main_of(&html).contains(same), "{html}");
+        assert!(!main_of(&html).contains("tel:"), "no number is written");
+        let (s, _, _) = post(&t, &path, &[]).await;
+        assert_eq!(s, StatusCode::TOO_MANY_REQUESTS);
+        assert_eq!(booking_rows(&t).await[0]["status"], "booked");
+
+        let contact =
+            serde_json::json!({"id": "c1", "type": "contact", "props": {"phone": "02112345678"}});
+        let page = serde_json::json!({"slug": "contact", "title": "تماس", "published": true,
+                          "doc": {"sections": [{"blocks": [contact]}]}});
+        create(&t.state, "page", page).await;
+        let html = at_limit().await;
+        assert!(
+            main_of(&html).contains(r#"<a href="tel:02112345678"#),
+            "{html}"
+        );
+    }
+
     #[tokio::test]
     async fn cancel_page_has_no_script_and_no_name() {
         let t = setup(Setup::default()).await;
