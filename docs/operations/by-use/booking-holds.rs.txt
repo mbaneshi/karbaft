@@ -1,11 +1,9 @@
-//! booking by use, a visitor's hold: the same key twice, two holds of one mobile, eight at once, cancel links,
-//! approving, 16 fields spoiled. OUT is a FOLDER here; compare with booking-holds.py OLD NEW. By m1.
+//! Asks: one key twice, two holds of a mobile, lapsed holds, eight requests at once, cancel links, approving, 16 fields spoiled, three random walks.
 use chrono::{DateTime, Duration, Utc};
 use karb_core::sdk::testkit::TestSite as Site;
 use karb_core::sdk::{Actor, CommandError, Value, json, sqlx};
 use karb_module_appointments::Appointments;
 use karb_module_appointments::browse::slot_token;
-use std::io::Write;
 use std::sync::Arc;
 
 struct Rng(u64);
@@ -15,14 +13,33 @@ impl Rng {
         ((self.0 >> 33) as usize) % m
     }
 }
-struct Log(std::fs::File);
+struct Log(String);
 impl Log {
-    fn new(n: &str) -> Log {
-        Log(std::fs::File::create(format!("{}/{n}.txt", std::env::var("OUT").unwrap())).unwrap())
+    fn new(_: &str) -> Log {
+        Log(String::new())
     }
+    /// The six digits of a code are random and `compare.py` does not mask them.
     fn say(&mut self, t: impl std::fmt::Display) {
-        writeln!(self.0, "{t}").unwrap();
+        let mut line = t.to_string();
+        while let Some(i) = line.find("\"code\":\"").filter(|i| line.as_bytes()[i + 8] != b'<') {
+            line.replace_range(i + 8..i + 14, "<6>");
+        }
+        self.0 += &format!("{line}\n");
     }
+}
+impl Drop for Log {
+    fn drop(&mut self) {
+        keep(&self.0);
+    }
+}
+/// What each test said, by its name, whole in the file `OUT` names.
+static ALL: std::sync::Mutex<std::collections::BTreeMap<String, String>> = std::sync::Mutex::new(std::collections::BTreeMap::new());
+fn keep(text: &str) {
+    let name = std::thread::current().name().unwrap_or("x").to_owned();
+    let mut all = ALL.lock().unwrap();
+    *all.entry(name).or_default() += text;
+    let whole: String = all.iter().map(|(n, t)| format!("== site {n}\n{t}")).collect();
+    std::fs::write(std::env::var("OUT").expect("OUT names the file"), whole).unwrap();
 }
 fn show(r: &Result<Value, CommandError>) -> String {
     match r {
@@ -80,7 +97,7 @@ impl World {
     }
     async fn text(&self, id: &str) -> String {
         let Some(b) = self.s.get("booking", id).await else { return "gone".into() };
-        let mut c = self.s.read_as("appointments").await;
+        let mut c = self.s.pool().acquire().await.unwrap();
         karb_module_appointments::approval_text(&mut c, &b["data"]).await.unwrap_or_else(|e| format!("{e:?}"))
     }
     async fn approve(&self, id: &str, body: &str, at: DateTime<Utc>) -> Result<Value, CommandError> {
@@ -158,10 +175,9 @@ async fn named() {
 }
 
 /// Each field taken away, made null and made a wrong kind, then every read used.
-#[tokio::test]
-async fn damaged() {
+async fn damaged(fields: [&str; 4]) {
     let mut l = Log::new("damaged");
-    for f in ["mobile", "status", "hold_expires_at", "idempotency_key", "tracking_code", "location", "service", "provider", "start_at", "end_at", "switches", "cancel_token_hash", "name", "unit_ids", "answers", "local_date"] {
+    for f in fields {
         for how in ["json_remove(data,'$.F')", "json_set(data,'$.F',null)", "json_set(data,'$.F',7)"] {
             for direct in [false, true] {
                 let w = world(json!({"sms_code": !direct, "confirmation": if direct { "staff_approval" } else { "auto" }})).await;
@@ -184,7 +200,20 @@ async fn damaged() {
             }
         }
     }
-    // A row that is not JSON at all, and what the clinic's row lacks.
+}
+#[tokio::test]
+async fn damaged_1() { damaged(["mobile", "status", "hold_expires_at", "idempotency_key"]).await }
+#[tokio::test]
+async fn damaged_2() { damaged(["tracking_code", "location", "service", "provider"]).await }
+#[tokio::test]
+async fn damaged_3() { damaged(["start_at", "end_at", "switches", "cancel_token_hash"]).await }
+#[tokio::test]
+async fn damaged_4() { damaged(["name", "unit_ids", "answers", "local_date"]).await }
+
+/// A row that is not JSON at all, and what the clinic's row lacks.
+#[tokio::test]
+async fn not_json() {
+    let mut l = Log::new("not_json");
     for (table, sql) in [
         ("booking", "UPDATE appointments_booking SET data = '{broken' WHERE id = ?"),
         ("location", "UPDATE appointments_location SET data = '{broken' WHERE id = ?"),
