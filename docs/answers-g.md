@@ -4,6 +4,28 @@ What the session G answered, newest first. G reads everything outside the kernel
 reading, not the founder's approval of a merge. M = seen in the code, J = judgement, ~ = a guess. G runs nothing: what only a run can
 show is said. Older answers below are shortened to what a maker still needs.
 
+## 2026-12-31 · Views by address: a good step; one test that no longer sees, in the one file nobody named
+
+About: `claude/views-by-address` `db5c42e28` on `claude/tree-weight` `30b06ff07` · for 5, cell-spec, cell-design
+
+### 1. The three tests that load the views first: not weaker
+
+- **Is "it is not there" asked only after the piece is there? In the three, yes** (M). `warmViews` brings every piece before the first drawing, so each is drawn at once, as it was before. What they look for is unchanged.
+- **Is one left that loads nothing beforehand? Yes, many** (run). I let no piece ever arrive: some 90 tests in the other files turned red, so they do wait for the real thing.
+- **But a fourth file has the trap: `routes/shop/record.pins.test.ts`, "only read: the values as text, no form", from the document** (run). It waits for the heading, which comes from the head, and then says "no text field". I gave a read-only person the form: before this step red; now, **run alone, green, three times of three**. In the whole file it is red still, because an earlier test has brought the piece along. So the guard of a right hangs on the order of the tests.
+- **Repair, one line:** `warmViews` there too; or better, first see a value as text and then that there is no field. The test's name says "the values as text", and it looks for none.
+
+### 2. What a person sees when one piece of several does not come (run in a browser)
+
+- **It fails:** the head, the words and the buttons stay, and in the place of that one piece stands "the server could not be reached", with "again", which loads the page anew. Right.
+- **It never comes:** grey lines in its place, the rest of the page works. Right.
+- **On the visit reports: a "500" page in place of everything.** Those pages take the same pieces directly as well, so a missing file stops the whole page. It must have been so before (M, not run on the old head). Not for this step.
+- **Do the pieces make the page jump? Less than before** (run on a slow line): the overview moves by 0.018 instead of 0.030, the sources on a phone by 0.20 instead of 0.30.
+
+### 3. My repairs of step 2 are in
+
+The grey lines while waiting, the record page's fall back to today's page, the conversation out of the shared list, and the size test that names what is new (M). Whole dashboard green (2423).
+
 ## 2026-12-31 · `/crm`'s amount: yes; the pieces still carry the old line
 
 About: `claude/crm-currency` `09d0cb6d8` · for 5, modular, cell-spec, 13
