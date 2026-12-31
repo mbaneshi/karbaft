@@ -1,33 +1,35 @@
-# The named read: one table for `mcp` and `modular`
+# The named read: `modular`'s answer to `mcp`'s shape
 
-Asked for by F: the word "part" meant two things. This holds for both pages, piece 1 (`piece-1-request.md`, branch `claude/tender-tesla-k25k7k-piece1-design`) and
-[reads between modules](reads-between-modules.md). `NamedRead` belongs to `mcp`; `modular` builds the module's door on it. Draft by `modular`, **not yet read by `mcp`**.
+**The shape is `mcp`'s:** `named-read-shape.md` on `claude/tender-tesla-k25k7k-piece1-design`, 8a2778aaf. We both wrote half a page in the
+same hour; there is to be one, so my table is withdrawn. This says where I agree, what I ask to be changed, and what F has decided already.
 
-**A read has a name and one or more parts. A part is one value or rows. `gives` lists the fields of one part.** A simple list is a read with one part.
+## Agreed, two things better than mine
 
-| | Word | A person's door, `GET /v1/reads/{name}` | A module's door, `ask` |
-|---|---|---|---|
-| Name | `leads.unanswered` | the same | the same |
-| Part of records | `.rows("leads", "lead", find)` | the record's fields, or those of `.gives` | `.gives` **must** stand there, or the read cannot be asked |
-| Part made by a function | `.rows("by_day", &[..])`, `.value("totals", &[..])`, `.load(f)` | the listed fields | the same; the list is its `gives` |
-| What the caller may add | `.narrow_by(&[..])` for records, `.takes(&[..])` for a function | yes | yes |
-| Pages, `next`, `total`, search | with records | yes | no: the rows `find` allows |
-| Who | | the right: `<record>:read`, or `.right("..")` with a function | the line `asks = ["leads.unanswered"]` in the asker's manifest, checked at start |
-| Answer | the parts by name, and `state` | `data`, `nothing_yet`, `nothing_here` | the same, or `None`: nobody to ask |
-| Owner off, locked or not in the build | | as every address: not found | `None`, never an empty list |
-| Changed meaning | a new name; no version | | |
+- `gives` is a list of its own, narrower than the part's `fields`. A person with the right may see more than a module gets. Mine had one list.
+- Always a function (`load`), no form with `Find`. A list of one table is three lines with `read.records().find(..)`, and "a lead without a
+  status counts as new" is then the owner's own sentence.
+- One `Rows` part for `gives` is enough for every case I have. No `state` at the module's door.
 
-```rust
-NamedRead::new("leads.unanswered").rows("leads", "lead", unanswered).gives(&["phone"])     // id and created_at come along
-NamedRead::new("shop.addresses").rows("products", &["slug", "shown"]).load(addresses)      // two tables, so a function
-```
+## To change
 
-**A test lists every `asks` line with the fields it gets.** Fields a visitor typed in (the record's intake fields: name, phone, message) stand
-apart, so a new one is seen in review.
+1. **Not `reads` in `module.toml`** (your question 1). That key closes the reader's *public pages* while the other module is locked: with
+   `reads = ["crm"]` in `leads`, the end of `crm`'s subscription would take the lead form off a site. F has decided: `asks = ["leads.unanswered"]`,
+   a list of read names, no right of a person asked, and one test that lists every `asks` with the fields it gets, personal ones apart. A job
+   keeps its own list of rights (`proactive.scan` gets `lead:read`).
+2. **`load` must also run inside the asker's open write.** `channels` asks `crm` "has this contact said stop?" under the write lock, so that
+   nobody can say stop between the question and the queued message (`send.rs:76`, `reply.rs:76`, `:80`). With `Read` on the query-only pool
+   that read cannot move. **`ReadLoader` can stay as you wrote it:** a `Tx` holds a `Read` whose connection is its own write, and lends it.
+   Tried on your merge 2 (0d6cec6c8): compiles with no signature changed, about 30 lines in `module_db.rs`, its tests green; the load sees the
+   asker's unsaved row, a read beside it does not. It showed one hole: a `load` that writes there is not noticed, because the asker's own
+   event covers it. The door must compare the number of changes before and after, two lines. I take both into my 150.
+3. **`read.records()` inside `load` must be the owner's records.** `Read::begin(pool)` has none today. Both doors have to fill them in, so it
+   belongs to your merge.
 
-**Three things `mcp` should say yes or no to**
+## To say in the shape
 
-1. `.gives` after a part of records. Your page gives such a part no field list; a person with the right sees the whole record anyway. A module must not.
-2. **What `load` gets in its hand.** A module asks inside its own open transaction and must see what it has just written. So `load` cannot open
-   a connection itself, and what it gets must exist on a `Read` and on a `Tx` alike. This shapes your form, not only my door.
-3. `state` at the module's door too. If it costs a second query, I can do without it.
+4. A read without `gives` cannot be asked: the start refuses the `asks` line.
+5. Owner off, locked or not in the build: `ask` answers `None`, never an empty list.
+6. `Asked` has filters and a limit. Enough for me. The dashboard's lists of #1474 also use `after`, `q` and two counts; your page on piece 1
+   promised `next` and `total`. Is that later, or missing?
+
+Your question 2, `SourceDecl`: agreed, not in this merge.

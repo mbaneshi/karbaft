@@ -51,8 +51,8 @@ connection, so it does not see what the caller's open transaction has just writt
 
 ## The form
 
-Fixed for both pages in [`named-read.md`](named-read.md): a read has one or more **parts**, a part is a value or rows, `gives` lists the fields
-of one part, and a function is `load`. `NamedRead` belongs to `mcp` (piece 1).
+The shape is `mcp`'s, `named-read-shape.md` on its branch; my answer to it is [`named-read.md`](named-read.md). A read has **parts**, each a
+value or rows; `gives` lists the fields of one part of rows that another module gets; a function, `load`, makes the answer.
 
 - **Name.** `<module>.<name>`, checked at start. Permanent, as every stored name (ADR 0022): a screen's document holds it.
 - **What leaves the module** is what `gives` lists, nothing else.
