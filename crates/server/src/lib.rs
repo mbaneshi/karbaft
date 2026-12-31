@@ -36,6 +36,7 @@ pub mod plans;
 mod posts_source;
 pub mod proactive;
 pub mod problem;
+pub mod program;
 pub mod public;
 pub mod readiness;
 pub mod render;

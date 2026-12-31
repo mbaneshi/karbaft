@@ -971,6 +971,8 @@ pub async fn build_app_with(
     } else {
         app
     };
+    // Every `/v1` answer says which program gave it (`crate::program`).
+    let app = app.layer(axum::middleware::from_fn(crate::program::mark));
     // Outermost: a closed site answers before anything else reads or writes.
     let app = app.layer(axum::middleware::from_fn_with_state(
         state.clone(),

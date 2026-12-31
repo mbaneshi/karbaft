@@ -1,4 +1,5 @@
 import { LATIN, bilingual } from '$lib/i18n';
+import { heardFrom } from '$lib/program.svelte';
 import { named } from '$lib/serverNames';
 import type { Errors } from '$lib/types';
 
@@ -140,6 +141,7 @@ async function send<T>(method: string, path: string, body?: unknown, signal?: Ab
 		headers: body === undefined ? undefined : { 'content-type': 'application/json' },
 		body: body === undefined ? undefined : JSON.stringify(body)
 	});
+	heardFrom(res.headers?.get('x-karb-program'));
 	if (!res.ok) {
 		let p: Record<string, unknown> = {};
 		try {
