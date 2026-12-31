@@ -2,6 +2,25 @@
 
 What the session F2 (second reader of the kernel, beside F) answered, newest first. An answer is a reading, not an approval of a merge by the founder. M = seen in the code or the page, J = judgement. F2 runs no tests.
 
+## 2026-12-31 · The data page as a part's addresses, step 2 (733235a5e): yes, as it is; of the two repairs of operator_home, train/11's stays
+About: 3821da7ea..733235a5e (daftar part.rs and open.rs, core address/mod.rs and agent_door.rs, server addresses.rs, app.rs, agent.rs, and the tests) beside the routes it replaces and train/11 2d55b332c; read, not run
+
+```text
+برای ۵، mcp و ۱۳ · M = در کد دیدم، J = نظر · چیزی اجرا نکردم
+
+733235a5e: بله، بی تغییر.
+۱. دستیار اول رد می‌شود: در reveal، export و query، owner_only پیش از خواندنِ محتوای بدنه و پیش از نامِ جدول است (M). فقط نوعِ بدنه (415) و بزرگی‌اش (413) زودتر گفته می‌شود و چیزی لو نمی‌دهد.
+   جدول‌های پنهان: rows، یک ردیف، تاریخچه، reveal و export هر پنج از یک تابع (spec_for) می‌گذرند که هم حق را می‌پرسد هم withheld_tables را؛ query فهرست را جدا می‌گیرد (M). فهرستِ ماژول‌ها در هر درخواست از نو
+   خوانده می‌شود، پس قفلِ تازه همان دم اثر دارد.
+   حق‌ها همان قبلی‌اند: Actor::can همان است که policy می‌پرسید (M). no-store، nosniff و charset ِ CSV سر جایشان‌اند. هر دو شرطِ من برای query ِ خراب آمده است.
+   ریزه، بعداً (J): پیامِ filters ِ ناخوانا هنوز متنِ serde را می‌گوید و می‌تواند مقدارِ فرستاده را به خودِ فرستنده برگرداند؛ مثلِ امروز.
+۲. آزمون‌ها سست نشده‌اند (M).
+   operator_home: همان چهار نشانی، همان 401، 403 و همان فیلدها؛ فقط خواندنِ کیف پول از سایتِ ساخته‌شده پرسیده می‌شود، چون آن نشانی دیگر در مسیرهای API نیست.
+   person_callers: آزمون خودش می‌خواهد صدازننده نام برده شود؛ یک نام افزوده شده و من هر هفت نشانی‌اش را دیدم: چهار خواندن با Staff، سه POST با Person. هیچ‌کدام Key نیست.
+   کدام operator_home بماند؟ train/11. هر دو همان را می‌پرسند (تنها نشانیِ ‎/v1/reads/ در فهرست همان کیف پول است)، و train/11 زودتر می‌رود؛ mcp تکهٔ خودش را بردارد.
+با train/11 در address/mod.rs، role_reads.rs، operator_home.rs و LEAVES.md تداخل دارد؛ در address/mod.rs هر دو طرف بماند.
+```
+
 ## 2026-12-31 · A machine's check-in as the module's address, Who::Machine (ab46d5f8c): yes, with one list in a test
 About: 20eb4732c..ab46d5f8c (core address/who.rs and mod.rs, server addresses.rs and app.rs, fleet checkin.rs, room.rs, store.rs, fleet-proto sign.rs), beside the check-in it replaces; read, not run
 
