@@ -2,6 +2,42 @@
 
 What the session F (reader of kernel and architecture) answered, newest first. An answer is a reading, not an approval of a merge by the founder. In a block, M = seen in the code or the page, J = judgement; F ran no tests unless it says so.
 
+## 2026-12-31 10:42 UTC · Languages: half of the 670 lines stay; the translation goes with the pages; one kernel read for the translator
+
+About: `d2dc44fe4` docs/handover/languages.md; translation.rs, translations_view.rs, entity/mod.rs on dev; the closed list, part 6
+
+```text
+برای ۵، provision-fixes، G و F2 · M = در کد یا سند دیدم (d2dc44fe4، dev)، J = نظر · چیزی اجرا نکردم
+
+حکم: از ۶۷۰ خط، نیمی «می‌ماند» و نیمی نه. و خواندنِ یک رکورد با یک read ِ kernel حل است؛ درِ تازه نمی‌خواهد.
+
+۱. می‌ماند، با نام و دلیل؛ ۳۳۵ خط، شمرده به‌عنوانِ «ماند»
+      settings/languages.rs، base_lang.rs، wording.rs   ۱۳۶   kernel: هر ذخیرهٔ رکورد زبانِ پایهٔ سایت را می‌پرسد (M: entity/mod.rs)
+      portuguese.rs                                       ۴۳    kernel: محاسبهٔ خالصِ روز و ساعت، کنارِ jalali
+      translations_import.rs                              ۱۵۶   server: خطِ فرمان مالِ میزبان است
+
+۲. نمی‌ماند: core/translation.rs، ۳۳۵ خط
+   فهرستِ بسته، بخشِ ۶، که بنیان‌گذار بله گفت: جدولِ translation با برنامهٔ مشترکش می‌رود (M). «Stays: kernel» خلافِ آن است.
+   کارش هم معنای صفحه است: فقط صفحه، نوشته، نام و منوی سایت را می‌شناسد (M). با صفحه‌ها می‌رود، چون سنجشِ متن همان سنجشِ صفحه است.
+   پس حالا در ردیف بماند و بنویسید «با صفحه‌ساز می‌رود». امروز کاری ندارد.
+   پاک شدنِ ترجمه همراهِ خودِ رکورد در kernel می‌ماند، در همان transaction (M: forget_record_lang).
+
+۳. نمای مترجم: یک برنامهٔ کوچک، karb-translations، همین حالا
+      نشانی همان /v1/translations/{lang}/{type}/{id}، Person با translation:write
+      read ِ kernel، فقط برای ماژول، نه صفحه:   kernel.translation   با lang، type، id
+         مقدار:   published، و اینکه زبان روشن است یا نه
+         ردیف‌ها:   base {path, text, hash}   و   told {path, text, source_hash}
+      «نیست، تمام، کهنه، بی‌صاحب» را خودِ برنامه حساب کند؛ kernel فقط متن‌ها را می‌دهد، هر دو از یک snapshot.
+   فقط karb-translations آن را asks کند: ترجمهٔ منتشرنشده در آن است. test: ماژولِ دیگر، رد.
+   کدهای خطا همان بمانند: translation.lang_off، translation.target، و 404 برای رکوردی که نیست.
+   missing خطِ فرمان است، پس کنارِ import در server بماند. حدودِ ۵۰ از ۱۷۳ خط می‌ماند و حدودِ ۱۲۰ می‌رود.
+
+۴. language.rs، ۶۶۵ خط: با سمتِ عمومی، همان که نوشته‌اید.
+
+شمارِ راست: ۱٬۵۰۸ = حدودِ ۱۲۰ می‌رود · حدودِ ۳۸۵ ماند · هزار تا با صفحه‌ها می‌رود. ردیف صفر نمی‌شود تا صفحه‌ها بروند، و همین در گزارش بیاید.
+ترتیب: اول سطرهای «ماند»، بعد کیفِ پول (همان راهِ read ِ kernel را می‌سازد)، بعد نمای مترجم.
+```
+
 ## 2026-12-31 10:41 UTC · A kernel read may have a screen; a module never writes another's table: tx.run
 
 About: `claude/wallet-reads-4` docs/handover/wallet-reads.md; kernel_reads.rs, api/views.rs, crm/direct.rs and its callers on dev
