@@ -14,6 +14,7 @@ use crate::eventlog::{self, NewEvent};
 use crate::events::{Bus, Event};
 use crate::record_hook::RecordHook;
 use crate::record_type::RecordType;
+use crate::shape_change::Change;
 use crate::text::{Lang, search_key};
 use crate::types::phone::{Country, local_mobile, normalize_phone};
 use crate::validate::{normalize_strings, schema_errors};
@@ -75,6 +76,10 @@ pub trait Entity: Serialize + DeserializeOwned + JsonSchema + Send + Sync + 'sta
     /// migration of stored rows; the migration hook arrives with the first
     /// record that needs one.
     const VERSION: u32 = 1;
+    /// The changes of this record's shape, oldest first
+    /// (`docs/architecture/change-of-shape.md`). The struct is the shape this
+    /// program writes; the kernel converts what is read and what is given.
+    const CHANGES: &'static [Change] = &[];
     /// Every saved change keeps a document version (stage 7, #725): kind
     /// `TYPE`, id the row's id, version the row's version, body the stored
     /// `data`. Written in the save's own transaction; a delete erases the
@@ -251,6 +256,7 @@ pub struct EntityDef {
     /// filled by the registry. A row they point at cannot be deleted.
     pub referenced_by: Vec<Backref>,
     held_by: &'static [(&'static str, &'static str)],
+    pub(crate) changes: &'static [Change],
     validator: jsonschema::Validator,
     /// Round-trips through the Rust type: the canonical form that gets
     /// stored, so keys the type does not declare are dropped.
@@ -277,7 +283,54 @@ impl EntityDef {
             name: &self.type_,
             table: &self.table,
             schema: &self.schema,
+            changes: self.changes,
         }
+    }
+
+    /// Panics on a chain the kernel cannot hold: a wiring bug. While two
+    /// shapes are stored, no key of either may be one that SQL or a rule
+    /// reads (the first version of a change).
+    fn assert_changes(&self) {
+        crate::shape_change::assert_type(&self.type_, self.changes, &self.schema, |key| {
+            let condition = self.retention_where.as_deref();
+            key == self.title_field
+                || self.refs.iter().any(|r| r.field == key)
+                || self.phone_fields.iter().any(|f| f == key)
+                || self.intake_fields.iter().any(|f| f == key)
+                || self.agent_fields.iter().any(|f| f == key)
+                || self.money_fields.iter().any(|f| f == key)
+                || condition.is_some_and(|c| c.contains(key))
+                || self.public.as_ref().is_some_and(|p| {
+                    p.flag == Some(key) || p.through.contains(&key) || p.fields.contains(&key)
+                })
+        });
+    }
+
+    /// A stored or given value in the shape this program works in.
+    pub(crate) fn opened(&self, data: Value) -> Result<Value, CommandError> {
+        opened(&self.type_, self.changes, data)
+    }
+
+    /// No key of a shape this program does not write, and there and back.
+    fn may_store(&self, data: &Value) -> Result<(), CommandError> {
+        crate::shape_change::storable(self.changes, data).map_err(|(field, why)| {
+            let mut errors = FieldErrors::default();
+            errors.insert(
+                format!("/data/{field}"),
+                "shape".to_owned(),
+                format!("this cannot be stored in both shapes ({why:?})"),
+            );
+            CommandError::Invalid(errors)
+        })
+    }
+
+    /// The stamp of a changed type's row, after the write that dropped it.
+    async fn stamp(&self, tx: &mut SqliteConnection, id: &str) -> Result<(), CommandError> {
+        if !self.changes.is_empty() {
+            let shape = crate::shape_change::written(self.changes);
+            crate::shape_stamp::write(tx, &self.type_, id, shape).await?;
+        }
+        Ok(())
     }
 
     /// [`Entity::HELD_BY`]: the module tables whose rows hold one of these.
@@ -335,7 +388,7 @@ impl EntityDef {
                 target_table: String::new(),
             })
             .collect();
-        EntityDef {
+        let def = EntityDef {
             module: module.to_owned(),
             type_: E::TYPE.to_owned(),
             table: format!("{module}_{}", E::TYPE),
@@ -360,6 +413,7 @@ impl EntityDef {
             refs,
             referenced_by: Vec::new(),
             held_by: E::HELD_BY,
+            changes: E::CHANGES,
             validator,
             canonical: |v| serde_json::to_value(serde_json::from_value::<E>(v)?),
             check: E::check,
@@ -367,7 +421,9 @@ impl EntityDef {
             on_updated: on_updated_of::<E>,
             on_deleted: on_deleted_of::<E>,
             side: Vec::new(),
-        }
+        };
+        def.assert_changes();
+        def
     }
 
     /// Replaces each present, non-null phone field with its canonical form,
@@ -607,10 +663,24 @@ pub struct Revision {
     pub data: Option<Value>,
 }
 
-fn row_json(id: String, version: i64, data: String, updated_at: String) -> anyhow::Result<Value> {
+/// [`EntityDef::opened`], for who holds only the chain.
+pub(crate) fn opened(type_: &str, changes: &[Change], data: Value) -> Result<Value, CommandError> {
+    crate::shape_change::read(changes, data)
+        .map_err(|why| anyhow!("{type_}: a row this program cannot read ({why:?})").into())
+}
+
+/// `Ok(None)`: a shape this program cannot read. The row stays as stored.
+fn row_json(
+    def: &EntityDef,
+    (id, version, data, updated_at): (String, i64, String, String),
+) -> anyhow::Result<Option<Value>> {
     let data: Value =
         serde_json::from_str(&data).map_err(|e| anyhow!("stored entity corrupt: {e}"))?;
-    Ok(json!({ "id": id, "version": version, "data": data, "updated_at": updated_at }))
+    let Ok(data) = crate::shape_change::read(def.changes, data) else {
+        return Ok(None);
+    };
+    let row = json!({ "id": id, "version": version, "data": data, "updated_at": updated_at });
+    Ok(Some(row))
 }
 
 /// The order of an entity list.
@@ -850,11 +920,18 @@ impl EntityStore {
         } else {
             None
         };
+        let all = rows.len();
         let items = rows
             .into_iter()
-            .map(|(id, v, d, u)| row_json(id, v, d, u))
+            .filter_map(|row| row_json(def, row).transpose())
             .collect::<anyhow::Result<Vec<_>>>()?;
-        Ok(json!({ "items": items, "next": next }))
+        let unreadable = all - items.len();
+        let mut list = json!({ "items": items, "next": next });
+        // Said, so that a short list is not taken for a whole one.
+        if unreadable > 0 {
+            list["unreadable"] = unreadable.into();
+        }
+        Ok(list)
     }
 
     pub async fn get(&self, def: &EntityDef, id: &str) -> anyhow::Result<Option<Value>> {
@@ -865,7 +942,12 @@ impl EntityStore {
         .bind(id)
         .fetch_optional(&self.pool)
         .await?;
-        row.map(|(id, v, d, u)| row_json(id, v, d, u)).transpose()
+        let Some(row) = row else {
+            return Ok(None);
+        };
+        row_json(def, row)?
+            .map(Some)
+            .ok_or_else(|| anyhow!("{}: a row this program cannot read", def.type_))
     }
 
     /// `op` is the command verb recorded in the log (`create` or `intake`).
@@ -994,7 +1076,8 @@ impl EntityStore {
         let mut conn = self.pool.acquire().await.map_err(anyhow::Error::from)?;
         let (before, after) = checked_update(&mut conn, ctx, def, id, data).await?;
         check_version(&mut conn, def, id, expected_version).await?;
-        Ok((before.ok_or(CommandError::EntityNotFound)?, after))
+        let before = def.opened(before.ok_or(CommandError::EntityNotFound)?)?;
+        Ok((before, after))
     }
 
     /// What `delete` would remove, without writing.
@@ -1138,7 +1221,8 @@ async fn checked_new(
     let base = crate::settings::base_lang_in(tx).await?;
     let lang = ctx.lang.unwrap_or(base);
     let phones = phones_in(tx).await?;
-    let data = def.validate(data, lang, phones)?;
+    let data = def.validate(def.opened(data)?, lang, phones)?;
+    def.may_store(&data)?;
     refuse_language_slug(def, &data, None)?;
     let carried = piece_versions(tx, def, &data).await?;
     refuse_place_keys(&def.type_, &data, &carried)?;
@@ -1160,11 +1244,14 @@ async fn checked_update(
         .or(ctx.lang)
         .unwrap_or(crate::settings::base_lang_in(tx).await?);
     let phones = phones_in(tx).await?;
-    let data = def.validate(data, lang, phones)?;
+    let data = def.validate(def.opened(data)?, lang, phones)?;
+    def.may_store(&data)?;
     let before = fetch_data(tx, def, id).await?;
-    refuse_language_slug(def, &data, before.as_ref())?;
-    refuse_place_keys(&def.type_, &data, before.as_slice())?;
-    check_refs(tx, def, &data, before.as_ref()).await?;
+    // A row this program cannot read is not saved over.
+    let was = before.clone().map(|b| def.opened(b)).transpose()?;
+    refuse_language_slug(def, &data, was.as_ref())?;
+    refuse_place_keys(&def.type_, &data, was.as_slice())?;
+    check_refs(tx, def, &data, was.as_ref()).await?;
     Ok((before, data))
 }
 
@@ -1230,6 +1317,7 @@ pub(crate) async fn create_in(
     .await?;
     record_version(tx, ctx, def, &id, 1, &data, None).await?;
     (def.on_created)(def, tx, ctx, &id, &data).await?;
+    def.stamp(tx, &id).await?;
     Ok((id, 1))
 }
 
@@ -1282,6 +1370,7 @@ pub(crate) async fn update_in(
     .await?;
     record_version(tx, ctx, def, id, new_version, &data, ops).await?;
     (def.on_updated)(def, tx, ctx, id, &data).await?;
+    def.stamp(tx, id).await?;
     Ok(new_version)
 }
 
@@ -1431,7 +1520,17 @@ async fn append(
     command: &str,
 ) -> Result<(), CommandError> {
     // The data write above already holds the write lock, so the chain cannot fork.
-    let (before, after, changed) = eventlog::safe_payload(&def.audit_values, before, after);
+    // `before` is logged as it was stored; what changed is told between two
+    // values of one shape, or a first save would name what nobody changed.
+    let was = before
+        .clone()
+        .map(|b| def.opened(b))
+        .transpose()
+        .ok()
+        .flatten();
+    let changed = eventlog::safe_payload(&def.audit_values, was, after.clone()).2;
+    let (before, after, raw) = eventlog::safe_payload(&def.audit_values, before, after);
+    let changed = if def.changes.is_empty() { raw } else { changed };
     let event = format!("{}.{verb}", def.type_);
     eventlog::append(
         tx,

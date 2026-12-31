@@ -58,8 +58,9 @@ const ACTOR_LINES_IN_MODULES: usize = 0;
 /// `Refuse`, `Request`, `Who` and `link_preview`, with `Flow` and
 /// `SourceRead` gone, to 111 by `OwnerStep`, and 110 when `link_preview`
 /// became a method of `Request`, to 112 by `Method` and `Takes`, what an
-/// address that takes data says of itself, to 113 by `NamedRead`.
-const SDK_NAMES: usize = 113;
+/// address that takes data says of itself, to 113 by `NamedRead`, to 114 by
+/// `Change`, what a record type says of a change of its shape.
+const SDK_NAMES: usize = 114;
 /// Module crates that depend on another module's crate for `karb-module-crm`.
 /// By this definition: v0.18.35 / dev b812767b8 / bundle 08924f46 = 2 / 3 / 3.
 const MODULES_USING_CRM: usize = 3;

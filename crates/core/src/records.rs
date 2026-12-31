@@ -193,8 +193,12 @@ impl<'a> Records<'a> {
     /// know which row it is.
     pub async fn find(&mut self, type_: &str, find: &Find) -> Result<Vec<Value>, CommandError> {
         type Row = (String, i64, String, String, String);
+        let changes = self.def(type_)?.changes;
+        // `null`, as for a row that is not JSON, when this program cannot read it.
         let row = |(id, version, data, created_at, updated_at): Row| {
-            let data: Value = serde_json::from_str(&data).unwrap_or(Value::Null);
+            let data = serde_json::from_str(&data).ok();
+            let data = data.and_then(|d| crate::shape_change::read(changes, d).ok());
+            let data: Value = data.unwrap_or(Value::Null);
             json!({"id": id, "version": version, "data": data,
                    "created_at": created_at, "updated_at": updated_at})
         };
@@ -220,7 +224,17 @@ impl<'a> Records<'a> {
         let query = bind!(query, find.values());
         let rows = query.fetch_all(&mut *self.conn).await;
         let rows = rows.map_err(anyhow::Error::from)?;
-        Ok(rows.iter().map(|d| serde_json::from_str(d)).collect())
+        let changes = self.def(type_)?.changes;
+        let one = |d: &String| {
+            if changes.is_empty() {
+                return serde_json::from_str(d);
+            }
+            let data = serde_json::from_str(d)?;
+            let data = crate::shape_change::read(changes, data)
+                .map_err(|why| serde::de::Error::custom(format!("{why:?}")))?;
+            serde_json::from_value(data)
+        };
+        Ok(rows.iter().map(one).collect())
     }
 
     /// How many rows the conditions match; order and limit play no part.

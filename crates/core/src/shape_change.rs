@@ -45,6 +45,61 @@ enum Shape {
     Neither,
 }
 
+/// The shape a program of this chain writes: what its stamp says.
+pub fn written(changes: &[Change]) -> u32 {
+    changes.iter().rfind(|c| c.writes).map_or(1, |c| c.to)
+}
+
+/// Every key a chain names, of either shape.
+fn keys(changes: &[Change]) -> impl Iterator<Item = &'static str> + '_ {
+    changes
+        .iter()
+        .flat_map(|c| c.old.iter().chain(c.new))
+        .copied()
+}
+
+/// Panics unless the type can hold its chain: a wiring bug, found at start.
+/// `schema` is the struct's; `named` says which keys are read by name.
+pub(crate) fn assert_type(
+    type_: &str,
+    changes: &[Change],
+    schema: &Value,
+    named: impl Fn(&str) -> bool,
+) {
+    if let Err(why) = declared(changes) {
+        panic!("{type_}: {why}");
+    }
+    // The struct is the shape this program writes. A new key that was another
+    // field's would make that field's old rows look converted.
+    let has = |k: &&str| schema["properties"].get(*k).is_some();
+    for c in changes {
+        let (mine, other) = if c.writes {
+            (c.new, c.old)
+        } else {
+            (c.old, c.new)
+        };
+        assert!(
+            mine.iter().all(has) && !other.iter().any(has),
+            "{type_}: the struct holds the shape this program writes, and it alone"
+        );
+    }
+    for key in keys(changes) {
+        assert!(
+            !named(key),
+            "{type_}: {key} is read by name; it cannot change shape"
+        );
+    }
+}
+
+/// [`check_write`], naming the field as this program knows it.
+pub(crate) fn storable(changes: &[Change], row: &Value) -> Result<(), (&'static str, Unfit)> {
+    for c in changes {
+        let field = if c.writes { c.new } else { c.old }[0];
+        check_write(std::slice::from_ref(c), row).map_err(|why| (field, why))?;
+    }
+    Ok(())
+}
+
 /// Checks a type's chain at start. The error says what is wrong with it.
 pub fn declared(changes: &[Change]) -> Result<(), &'static str> {
     let mut used: Vec<&str> = Vec::new();

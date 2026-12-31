@@ -1,0 +1,3 @@
+# change of shape, the door (core-change): the store converts on read and write,
+# stamps the row and tells what changed from equal shapes. Founder yes, 31 December.
+187

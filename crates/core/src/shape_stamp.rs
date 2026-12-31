@@ -1,11 +1,11 @@
 //! The shape a record's data is in, kept beside the record. The database drops
 //! a record's stamp on any write of its data, so a program that knows nothing
 //! of stamps cannot leave a wrong one behind. No row means 0: not known.
-//! Nothing writes a stamp yet: a release reads it before one does. Whoever
-//! writes one does it in the transaction of the data write and AFTER it:
-//! written before, the trigger removes it again.
+//! Only a type with [`crate::entity::Entity::CHANGES`] is stamped. A stamp is
+//! written in the transaction of the data write and AFTER it: written before,
+//! the trigger removes it again.
 
-use sqlx::{AssertSqlSafe, SqlitePool};
+use sqlx::{AssertSqlSafe, SqliteConnection, SqlitePool};
 
 /// The stamps' table, and the triggers that keep `kind`'s records in `table`
 /// from holding a stale one. `INSERT OR REPLACE` removes a row without running
@@ -37,6 +37,21 @@ pub(crate) async fn ensure(pool: &SqlitePool, table: &str, kind: &str) -> anyhow
         .execute(pool)
         .await?;
     }
+    Ok(())
+}
+
+pub(crate) async fn write(
+    tx: &mut SqliteConnection,
+    kind: &str,
+    id: &str,
+    shape: u32,
+) -> anyhow::Result<()> {
+    sqlx::query("INSERT OR REPLACE INTO record_shape (kind, id, shape) VALUES (?, ?, ?)")
+        .bind(kind)
+        .bind(id)
+        .bind(shape)
+        .execute(tx)
+        .await?;
     Ok(())
 }
 
