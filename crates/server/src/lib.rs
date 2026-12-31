@@ -14,10 +14,9 @@ pub mod carried;
 mod chat_files;
 pub mod colleagues;
 pub mod contract;
-mod dates;
+use karb_words::dates;
 pub mod end_users;
 mod engine;
-mod engine_alerts;
 mod flash;
 pub mod fleet;
 pub mod forms;
@@ -56,8 +55,7 @@ pub mod translations_import;
 pub mod translations_view;
 pub mod views;
 pub mod whats_new;
-pub mod wording;
-mod wording_pt;
 
 /// The packs crate, under the names it had here.
 pub use karb_packs::{home, opening, pack, pack_demo, pack_demo_remove, recipe, sample_text};
+pub use karb_words::wording;

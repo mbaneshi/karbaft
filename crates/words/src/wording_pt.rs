@@ -5,7 +5,7 @@
 //! below names every key that is missing.
 
 pub const PT: &[(&str, &str)] = &[
-    ("sample_site", crate::sample_site::LINE_PT),
+    ("sample_site", crate::LINE_PT),
     (
         "sample_discarded",
         "Este é um site de exemplo; o seu pedido não foi registado em lado nenhum.",

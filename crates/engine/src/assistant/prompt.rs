@@ -1,7 +1,7 @@
 //! The assistant's fixed words and its system message, as the kernel's
 //! turn had them: what the owner and the model read does not change.
 
-use karb_core::agent::{Brain, brain_prompt};
+use crate::agent::{Brain, brain_prompt};
 
 /// The final reply to a message delivered again after its turn was stopped
 /// for good.

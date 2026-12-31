@@ -16,11 +16,7 @@ pub fn t(lang: Lang, key: &str) -> &'static str {
     }
     let (fa, ar, en) = match key {
         "nav_products" => ("محصولات", "المنتجات", "Products"),
-        "sample_site" => (
-            crate::sample_site::LINE_FA,
-            crate::sample_site::LINE_AR,
-            crate::sample_site::LINE_EN,
-        ),
+        "sample_site" => (crate::LINE_FA, crate::LINE_AR, crate::LINE_EN),
         "sample_discarded" => (
             "این یک سایت نمونه است؛ درخواست شما جایی ثبت نشد.",
             "هذا موقع تجريبي؛ لم يُسجَّل طلبك في أي مكان.",

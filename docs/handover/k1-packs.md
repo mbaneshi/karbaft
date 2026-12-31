@@ -2,9 +2,9 @@
 
 The founder's yes to all five steps: 31 December. The plan: `packs-the-cut.md` on `claude/files-step-closing-list`. `F` (03:36 UTC): a command line tool belongs to the host and may see `karb-core`.
 
-**All five steps are done on this branch, on `train/1` `756475cee`** (`dev` `f47975323` with batch 2). `G` (`64f37758b`): yes.
+**All five steps are done on this branch, on `train/2` `55924c08f`** (`dev` `87636e632` inside). `G` (`64f37758b`): yes. A second session by use, `provision-fixes` (`7323252b2` on `claude/packs-by-use`): 47 scenarios, no difference.
 
-In pairs: **5,741 -> 258 lines in the server, and 5,609 in `crates/packs`**, which has a row of its own now. 34 -> 10 doors: the others left the count, not the code. 39 -> 17 calls.
+In pairs: **5,741 -> 258 lines in the server, and 5,604 in `crates/packs`**, which has a row of its own now. 34 -> 10 doors: the others left the count, not the code. 39 -> 17 calls.
 
 What still ties the server's half, `sample_site.rs` (258 lines, what stands before visitors):
 
@@ -30,10 +30,11 @@ What still ties the server's half, `sample_site.rs` (258 lines, what stands befo
 
 The 31 queries moved along, none is gone: a second job.
 
-## For the join with batch 2's second half (13, r1)
+## On `train/2`
 
-- `karb-words` and `OTHER_CRATES` are not in `train/1` yet, so two of `G`'s points wait for them: the four sample sentences then go out of `packs/src/sample_site.rs`, and `packs` goes into `OTHER_CRATES`.
-- Already done here: `"packs"` in `CRATES` of `leaves_map.rs`, with its row.
+The sample sentences are taken from `karb-words`, no second copy. `Brain` is the engine's now, so `karb-packs` depends on `karb-engine`. `OTHER_CRATES` (r1's public row) is not in yet: `packs` goes into it at that join. When `karb-brand` (`1f9089898`) is in, `fill_brand` asks it and reads no `brand.toml` of its own (`G`'s wish).
+
+The row Page builder is 75 lines shorter here only because the phone group's shape stands in `packs`: not a gain.
 
 ## Checked
 

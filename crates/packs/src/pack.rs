@@ -38,13 +38,13 @@ use crate::{Host, Site};
 use anyhow::{Context, anyhow, bail};
 use karb_core::site::acts_of;
 use karb_core::{
-    agent::Brain,
     auth::Actor,
     clock::to_db,
     ctx::Ctx,
     settings::{SettingsGroup, languages::Languages, site::SiteSettings},
     site::{ChromeSettings, Page, Post, theme::ThemeSettings},
 };
+use karb_engine::agent::Brain;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet};
