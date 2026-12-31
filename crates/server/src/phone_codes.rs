@@ -35,6 +35,8 @@ pub struct PhoneCodes {
     by_phone_day: RateLimiter,
     by_ip: RateLimiter,
     site: RateLimiter,
+    /// Passwords given to change a phone, per user, counted before judged.
+    pub proofs: RateLimiter,
     /// Wrong codes (and operators' wrong passwords) per client address.
     pub wrong_by_ip: RateLimiter,
 }
@@ -55,6 +57,7 @@ impl PhoneCodes {
             by_phone_day: RateLimiter::new(10, Duration::days(1), 10_000),
             by_ip: RateLimiter::new(10, Duration::hours(1), 10_000),
             site: RateLimiter::new(per_day as usize, Duration::days(1), 1),
+            proofs: RateLimiter::new(10, Duration::minutes(15), 10_000),
             wrong_by_ip: RateLimiter::new(20, Duration::minutes(15), 10_000),
         }
     }

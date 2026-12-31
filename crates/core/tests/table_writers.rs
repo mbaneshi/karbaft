@@ -66,7 +66,7 @@ const SHARED: &[(&str, &[&str], &str)] = &[
     ),
     (
         "user_code",
-        &["core:phone_signin", "core:staff"],
+        &["core:phone_signin", "core:staff", "core:user_code"],
         "switching a colleague off ends their sign-in codes in the same transaction",
     ),
     (

@@ -18,6 +18,7 @@ const BASE_PROBLEMS: Record<string, string> = bilingual<Record<string, string>>(
 	'auth.unauthenticated': 'لطفاً دوباره وارد شوید.',
 	'auth.invalid_credentials': 'نام کاربری یا رمز عبور درست نیست.',
 	'auth.wrong_password': 'رمز عبور فعلی درست نیست.',
+	'auth.proof_required': 'رمز عبور فعلی یا کد شمارهٔ فعلی را بنویسید.',
 	'auth.too_many_attempts': 'تلاش‌های ناموفق زیاد بود؛ چند دقیقهٔ دیگر دوباره امتحان کنید.',
 	'auth.weak_password': 'رمز عبور تازه باید دست‌کم ۸ حرف باشد و با رمز عبور فعلی فرق کند.',
 	'auth.forbidden': 'اجازه‌ی این کار را ندارید.',

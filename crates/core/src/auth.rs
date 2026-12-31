@@ -361,13 +361,7 @@ impl PasswordGate {
             .bind(user_id)
             .execute(&mut *tx)
             .await?;
-        let ended = sqlx::query("DELETE FROM sessions WHERE user_id = ? AND token_hash != ?")
-            .bind(user_id)
-            .bind(Secret::hash_of(keep_token))
-            .execute(&mut *tx)
-            .await?
-            .rows_affected();
-        crate::bot_link::revoke_all_in(&mut tx, user_id).await?;
+        let ended = sign_out_elsewhere(&mut tx, user_id, keep_token).await?;
         let actor = Actor {
             sub: user_id.to_owned(),
             username: String::new(),
@@ -388,14 +382,25 @@ pub async fn revoke_other_sessions(
     keep_token: &str,
 ) -> anyhow::Result<u64> {
     let mut tx = crate::db::begin_write_in(pool).await?;
+    let ended = sign_out_elsewhere(&mut tx, user_id, keep_token).await?;
+    tx.commit().await?;
+    Ok(ended)
+}
+
+/// Ends `user_id`'s sessions except `keep_token`'s, chat links and codes.
+pub(crate) async fn sign_out_elsewhere(
+    tx: &mut sqlx::SqliteConnection,
+    user_id: &str,
+    keep_token: &str,
+) -> anyhow::Result<u64> {
     let ended = sqlx::query("DELETE FROM sessions WHERE user_id = ? AND token_hash != ?")
         .bind(user_id)
         .bind(Secret::hash_of(keep_token))
         .execute(&mut *tx)
         .await?
         .rows_affected();
-    crate::bot_link::revoke_all_in(&mut tx, user_id).await?;
-    tx.commit().await?;
+    crate::bot_link::revoke_all_in(tx, user_id).await?;
+    crate::user_code::drop_codes(tx, user_id).await?;
     Ok(ended)
 }
 
@@ -415,12 +420,7 @@ pub async fn set_password(pool: &SqlitePool, username: &str, new: &str) -> anyho
         .bind(&id)
         .execute(&mut *tx)
         .await?;
-    let ended = sqlx::query("DELETE FROM sessions WHERE user_id = ?")
-        .bind(&id)
-        .execute(&mut *tx)
-        .await?
-        .rows_affected();
-    crate::bot_link::revoke_all_in(&mut tx, &id).await?;
+    let ended = sign_out_elsewhere(&mut tx, &id, "").await?;
     password_event(&mut tx, &Ctx::system(Actor::system()), &id).await?;
     tx.commit().await?;
     Ok(ended)
