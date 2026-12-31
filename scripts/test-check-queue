@@ -350,16 +350,22 @@ self=$(git rev-parse HEAD)
 git checkout -q --detach origin/dev && mkdir -p docs && echo x >docs/x.md && git add docs && git commit -qm "docs only" && git push -q origin HEAD:refs/heads/train/v31
 git checkout -q --detach origin/dev && for i in 1 2 3; do echo "$i" >plain && git add plain && git commit -qm "plain $i"; done && git push -q origin HEAD:refs/heads/train/v32
 plain=$(git rev-parse HEAD)
-git checkout -q --detach origin/dev && echo half >half && git add half && git commit -qm half && git push -q origin HEAD:refs/heads/train/v33
+git checkout -q --detach "$plain" && echo half >half && git add half && git commit -qm half && git push -q origin HEAD:refs/heads/train/v33
 half=$(git rev-parse HEAD)
 printf '#!/bin/sh\necho train/v33\n' >"$t/bin/gh" && chmod +x "$t/bin/gh"
 said=$(GATE=success q shop)
-is "a pull request put back to draft is out of the line" "$(grep -c "${half:0:9}" "$RAN" || true)" 0
+is "a draft waits while a version that is ready has free pieces" "$(grep -c "${half:0:9}" "$RAN" || true)" 0
 is "a version that changes the check itself, and one of documents only, are left out with the reason" "$(grep -c "v30 ${self:0:9} changes the check itself: only a full run on GitHub counts\|train/v31 .* documents only" <<<"$said")" 2
 is "and one that does not stand on them goes on" "$(tail -1 "$RAN" | cut -d' ' -f3)" "${plain:0:9}"
 is "queue-status says it to whoever pushed it" "$(status train/v30 | grep -c "only a full run on GitHub of this head")" 1
 is "the reason is said once" "$(GATE=success q shop | grep -c "changes the check itself")" 0
+for _ in $(seq $((2 * total + 4))); do for m in shop export; do GATE=success OLDER=$half OLDGATE=skipped q "$m" "$([ "$m" = shop ] && echo a || echo b)" >/dev/null; done; ! grep -q "${half:0:9}" "$RAN" || break; done
+is "the ready one is whole by then" "$(status train/v32 | grep -c "ALL GREEN")" 1
+is "a draft comes when the ready one has none for this machine, its deploy skipped" "$(grep -q " ${half:0:9}" "$RAN" && echo yes)" yes
+is "a draft with a red boundary does not" "$(BGATE=failure GATE=skipped OLDER=$half OLDGATE=skipped q export b >/dev/null; wc -l <"$RAN")" "$(wc -l <"$RAN")"
 printf '#!/bin/sh\nexit 1\n' >"$t/bin/gh"
-GATE=success q shop >/dev/null; is "GitHub silent: it is in the line, as before" "$(tail -1 "$RAN" | cut -d' ' -f3)" "${half:0:9}"
+before=$(grep -c " ${half:0:9}" "$RAN")
+for _ in 1 2 3 4; do GATE=success q export b >/dev/null; [ "$(grep -c " ${half:0:9}" "$RAN")" = "$before" ] || break; done # drawn parts of the ready one come first
+is "GitHub silent: a draft counts as ready" "$(grep -c " ${half:0:9}" "$RAN")" "$((before + 1))"
 is "the pieces are the real list of parts" "$(sort <<<"$parts")" "$(cd "$here/.." && BROWSER=1 bash "$here/mac-check" --list | sed -n 's/^\([a-z0-9-]*\): .*/\1/p' | sort)"
 exit "$failed"
