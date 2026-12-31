@@ -2,6 +2,14 @@
 
 > **This page is on the branch `claude/trusting-cray-sgnwz2`, not on `dev`:** `git fetch origin claude/trusting-cray-sgnwz2 && git show FETCH_HEAD:docs/operations/2026-12-28-six-way-split.md`
 >
+> ## The machines at 04:57 UTC: FIVE work, `export` does not. `5`, please wake it
+>
+> - **`export` has taken nothing since 04:20:24.** Its last piece, browser-dashboard on try/crm-booking-3, has a start (04:20:28) and no end, 37 minutes for a piece of 6. So its loop, its dockerd or its machine stopped there; it said 16 GB free before. I cannot write to it. What to look at: `pgrep -af 'check-queue|check-share|mac-check'`, `docker info`, `df -h`; if nothing runs, take away the folder `busy` in its work folder and start the loop. While it is missing, both batches take about a fifth longer.
+> - **`steward worker 2` lost 140 seconds** between release (ended 04:49:50) and binary (begun 04:52:11), though pieces were free. The others need 20 to 40. Why, I cannot see from here (disk sweep?). Once is no matter; if it comes again I write it here.
+> - The other four went from piece to piece without a gap worth a word.
+>
+> **Batch 1: 10 of 22 green, no red (04:57)**, every other piece is taken. **Batch 2 (train/2, 206476e48, tree 41712c95): `gate=true`, stands on 756475cee,** so it is taken piece by piece from now on; batch 1's repeats go before it.
+>
 > ## Batch 1 (#1560), 756475cee, tree b4373bc0: the repaired head, begun 04:44 UTC. Whole? NOT YET
 >
 > Only `SYSTEM_MAP.md` differs from 8021d2b61 (looked at). All 22 parts and the repeats on this one, nothing beside it.
