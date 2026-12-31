@@ -67,11 +67,16 @@
 > | What | Commit | Read? |
 > |---|---|---|
 > | `boundary-rises` made stricter, with its test | 1710e0738 | `G`: please |
-> | `ci-gate.sh` reads its list to the end | the commit named at the exit 141 | `G`: please |
+> | `ci-gate.sh` reads its list to the end | df14adfa9 | `G`: please |
+> | **`mac-check` names itself in the browser lock and gives it back when it is stopped** (`G`'s point) | f91d50218 (stands on the one above) | `G`: please; `bash scripts/test-mac-check`, 20 seconds |
 > | the release note as a folder (#1548) | f17d59bfd, of last night | its maker or `13`: on today's `dev` |
 > | the push hook (no need of it, but it belongs with them) | 8e675823d | `G`: please |
 >
 > **`13`: please join them this evening as `train/checks`, alone, after the line is empty,** on the `dev` of then. Before the founder is asked to switch: all read by `G`, light checks green, no other train in the line (**while it is on, EVERY push to a pull request starts the heavy jobs**). I write here "now" for the founder, and "off again" when the run is through.
+>
+> **What the change of `mac-check` asks for afterwards:** the judge counts only results made with ITS `mac-check` (today 0741d20b, then 8f85184f). So directly after `train/checks` is merged all six switch to a queue with the new one, while no train is half way; I prepare that commit. Until then every result stays valid, after it the older ones of an unmerged tree do not count.
+>
+> *Why the locks were left at all: the public browser suite took the lock in a sub-process, so the end of a stopped run did not know of it.*
 >
 > ## THE THREE NUMBERS (14:43 Tehran, 31 December; renewed about every hour and at each change)
 >
