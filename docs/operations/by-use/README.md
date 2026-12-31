@@ -12,6 +12,7 @@ One batch, one comparison: the same scenarios run on dev (old) and on the whole 
 | `booking-pass.rs.txt` | appointments | the hourly pass over 30 hours; says itself who was reminded twice or missed | ready |
 | `booking-words.rs.txt` | appointments | the words of every message and cancel link, Persian and Portuguese | ready |
 | `booking-hours.rs.txt` | appointments | the working hours read, checked and set | ready |
+| `booking-slots.rs.txt` | appointments | the free times a visitor sees, holds and staff bookings on them, 3 to 80 doctors, fields missing; prints times (run it with `--release` for those) | ready |
 | `booking-pages.py` | two whole programs | the public pages, the brief, onboarding, tasks and cards over HTTP; its use stands at its top | ready |
 | booking, the hourly pass and the reads | appointments | reminders over hours; same key, same mobile, eight at once | from m1 |
 | shop, channels | shop, channels | orders, claims, stock; what is sent | from steward worker 1 |

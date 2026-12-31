@@ -1,0 +1,252 @@
+//! Asks: the free times a visitor sees, and a hold and a staff booking made on them, in clinics of 3, 20 and 80 doctors with shared rooms, dated hours, absences and taken times; then with hours, doctors, links and rooms whose fields are missing. Prints the times.
+
+use chrono::{DateTime, Duration, Utc};
+use karb_core::auth::Actor;
+use karb_core::sdk::testkit::TestSite;
+use karb_core::sdk::{Value, json, sqlx};
+use karb_module_appointments::Appointments;
+use std::fmt::Write;
+use std::time::Instant;
+
+struct Dice(u64);
+
+impl Dice {
+    fn n(&mut self, m: u64) -> u64 {
+        self.0 = self
+            .0
+            .wrapping_mul(6364136223846793005)
+            .wrapping_add(1442695040888963407);
+        (self.0 >> 33) % m
+    }
+}
+
+#[tokio::test]
+async fn by_use() {
+    let mut out = String::new();
+    let mut tally = std::collections::BTreeMap::<String, usize>::new();
+    let now: DateTime<Utc> = "2026-12-12T05:00:00Z".parse().unwrap();
+    let days = ["sat", "sun", "mon", "tue", "wed", "thu"];
+    for doctors in [3u64, 20, 80] {
+        let _ = writeln!(out, "== site {doctors}");
+        let s = TestSite::new(vec![Box::new(Appointments)]).await;
+        let mut d = Dice(doctors);
+        let mut w = s.pool().begin_with("BEGIN IMMEDIATE").await.unwrap();
+        let mut rows: Vec<(&str, String, Value)> = Vec::new();
+        for (i, zone) in ["Asia/Tehran", "", "Europe/Lisbon"].iter().enumerate() {
+            rows.push((
+                "location",
+                format!("l{i}"),
+                json!({"name": "L", "timezone": zone}),
+            ));
+            rows.push((
+                "resource_pool",
+                format!("o{i}"),
+                json!({"name": "R", "location": format!("l{i}")}),
+            ));
+            for u in 0..3 {
+                rows.push((
+                    "resource_unit",
+                    format!("u{i}{u}"),
+                    json!({"pool": format!("o{i}"), "label": "U", "active": u != 2}),
+                ));
+            }
+        }
+        for i in 0..6 {
+            rows.push(("service", format!("s{i}"), json!({"name": format!("S{i}"), "duration_min": 20 + 10 * (i % 3), "location": format!("l{}", i % 3), "active": i != 5,
+                "online": if i == 4 { json!(false) } else { Value::Null }, "sms_code": i % 2 == 0, "min_notice_min": 60})));
+            if i % 2 == 1 {
+                rows.push(("service_requirement", format!("q{i}"), json!({"service": format!("s{i}"), "pool": format!("o{}", i % 3), "quantity": 1})));
+            }
+        }
+        rows.push((
+            "booking_settings",
+            "set".into(),
+            json!({"key": "site", "horizon_days": 40, "any_provider": true}),
+        ));
+        for p in 0..doctors {
+            rows.push(("provider", format!("p{p:02}"), json!({"name": format!("P{p}"), "title": "t", "location": format!("l{}", p % 3), "active": p % 9 != 8, "photo": "/media/".to_owned() + &"x".repeat(40)})));
+            for i in 0..6 {
+                if d.n(2) == 0 {
+                    let longer = if d.n(4) == 0 { json!(50) } else { Value::Null };
+                    rows.push(("provider_service", format!("k{p:02}{i}"), json!({"provider": format!("p{p:02}"), "service": format!("s{i}"), "duration_override_min": longer})));
+                }
+            }
+            for (n, day) in days.iter().enumerate() {
+                if d.n(5) != 0 {
+                    let from = 8 + d.n(3);
+                    let dated = d.n(6) == 0;
+                    rows.push(("availability_rule", format!("r{:03}{p:02}{n}", d.n(999)), json!({"provider": format!("p{p:02}"), "weekday": day, "start": format!("{from:02}:00"), "end": format!("{:02}:00", from + 4 + d.n(4)),
+                        "valid_from": if dated { json!("2026-12-16") } else { Value::Null }, "valid_until": if dated { json!("2026-12-28") } else { Value::Null }})));
+                }
+            }
+            if d.n(4) == 0 {
+                rows.push(("availability_override", format!("v{p:02}"), json!({"location": format!("l{}", d.n(3)), "provider": format!("p{p:02}"), "kind": (["closed", "open"][d.n(2) as usize]), "from": "2026-12-14", "until": "2026-12-15", "start": "10:00", "end": "11:00"})));
+            }
+        }
+        rows.push(("availability_override", "vv".into(), json!({"location": "l0", "kind": "closed", "from": "2026-12-20", "until": "2026-12-20"})));
+        for i in 0..3 {
+            for u in 0..3 {
+                for day in days {
+                    rows.push(("availability_rule", format!("x{i}{u}{day}"), json!({"unit": format!("u{i}{u}"), "weekday": day, "start": "08:00", "end": "16:00"})));
+                }
+            }
+        }
+        for (n, (table, id, data)) in rows.into_iter().enumerate() {
+            let sql = format!(
+                "INSERT INTO appointments_{table} (id, search_key, version, data, created_by, created_at, updated_at) VALUES (?, '', 1, ?, 'x', ?, '2026-01-02T00:00:00Z')"
+            );
+            sqlx::query(sqlx::AssertSqlSafe(sql))
+                .bind(id)
+                .bind(data.to_string())
+                .bind(format!("2026-01-01T00:00:00.{:03}Z", (n * 37) % 1000))
+                .execute(&mut *w)
+                .await
+                .unwrap();
+        }
+        for p in 0..doctors {
+            for _ in 0..60 {
+                let cell = now + Duration::minutes(5 * d.n(12 * 24 * 30) as i64);
+                sqlx::query("INSERT OR IGNORE INTO appointments_occupancy (calendar_id, cell_start, booking_id, kind) VALUES (?, ?, 'b', 'work')").bind(format!("p{p:02}")).bind(cell.format("%Y-%m-%dT%H:%M:%S%.3fZ").to_string()).execute(&mut *w).await.unwrap();
+            }
+        }
+        w.commit().await.unwrap();
+        let visitor = Actor::visitor(vec!["appointment:visit".to_owned()]);
+        let owner = s.owner().clone();
+        let mut times = std::collections::BTreeMap::<&str, Vec<u128>>::new();
+        let mut tokens = Vec::new();
+        for round in 0..3 {
+            let first = json!({});
+            let mut asks = vec![("services", first)];
+            for i in 0..7 {
+                asks.push(("doctors", json!({"service": format!("s{i}")})));
+                for who in ["any", "p00", "p01", "p02", "nobody"] {
+                    asks.push(("days", json!({"service": format!("s{i}"), "provider": who})));
+                    for day in ["2026-12-14", "2026-12-20", "2027-01-05"] {
+                        asks.push((
+                            "times",
+                            json!({"service": format!("s{i}"), "provider": who, "day": day}),
+                        ));
+                    }
+                }
+            }
+            for (what, input) in asks {
+                for (actor, staff) in [(&visitor, false), (&owner, true)] {
+                    let mut input = input.clone();
+                    input["staff"] = json!(staff);
+                    let start = Instant::now();
+                    let answer = s
+                        .run_at(actor, "appointment.find_slots", input.clone(), now)
+                        .await;
+                    times
+                        .entry(what)
+                        .or_default()
+                        .push(start.elapsed().as_micros());
+                    if round > 0 {
+                        continue;
+                    }
+                    if let Ok(answer) = &answer {
+                        let slots = answer["slots"].as_array().unwrap();
+                        *tally.entry(format!("{what}: free times")).or_default() += slots.len();
+                        tokens.extend(
+                            slots
+                                .iter()
+                                .step_by(9)
+                                .filter(|_| !staff)
+                                .map(|t| (input.clone(), t.clone())),
+                        );
+                    }
+                    let _ = writeln!(out, "{what} {input} {answer:?}");
+                }
+            }
+        }
+        for (n, (input, slot)) in tokens.iter().take(120).enumerate() {
+            let mobile = format!("0912{n:07}");
+            let start = Instant::now();
+            let answer = if n % 2 == 0 {
+                s.run_at(
+                    &visitor,
+                    "appointment.hold",
+                    json!({"token": slot["token"], "name": "n", "mobile": mobile, "answers": {}}),
+                    now,
+                )
+                .await
+                .map(|a| a["status"].clone())
+            } else {
+                let who = if input["provider"] == "any" {
+                    Value::Null
+                } else {
+                    input["provider"].clone()
+                };
+                s.run_at(&owner, "appointment.book", json!({"service": input["service"], "provider": who, "start": slot["start"], "name": "n", "mobile": mobile, "idempotency_key": format!("k{n}")}), now).await.map(|a| a["status"].clone())
+            };
+            times
+                .entry("book")
+                .or_default()
+                .push(start.elapsed().as_micros());
+            *tally
+                .entry(format!("book: {}", answer.is_ok()))
+                .or_default() += 1;
+            let _ = writeln!(out, "book {n} {answer:?}");
+        }
+        let made: Vec<String> = sqlx::query_scalar("SELECT json_extract(data, '$.provider') || ' ' || json_extract(data, '$.start_at') || ' ' || json_extract(data, '$.unit_ids') FROM appointments_booking ORDER BY 1").fetch_all(s.pool()).await.unwrap();
+        let _ = writeln!(out, "made {made:?}");
+        for (what, mut t) in times {
+            t.sort_unstable();
+            println!(
+                "{doctors} doctors, {what}: median {} us, longest {} us",
+                t[t.len() / 2],
+                t[t.len() - 1]
+            );
+        }
+        // Fields missing: in what is asked for, and in what is not.
+        for (what, sql) in [
+            (
+                "hours of p01",
+                "UPDATE appointments_availability_rule SET data = json_remove(data, '$.start') WHERE json_extract(data, '$.provider') = 'p01'",
+            ),
+            (
+                "p02 has no name",
+                "UPDATE appointments_provider SET data = json_remove(data, '$.name') WHERE id = 'p02'",
+            ),
+            (
+                "a room without a label",
+                "UPDATE appointments_resource_unit SET data = json_remove(data, '$.label') WHERE id = 'u10'",
+            ),
+            (
+                "a link without a doctor",
+                "UPDATE appointments_provider_service SET data = json_remove(data, '$.provider') WHERE id = (SELECT min(id) FROM appointments_provider_service WHERE json_extract(data, '$.service') = 's0')",
+            ),
+            (
+                "s3 has no name",
+                "UPDATE appointments_service SET data = json_remove(data, '$.name') WHERE id = 's3'",
+            ),
+        ] {
+            sqlx::query(sql).execute(s.pool()).await.unwrap();
+            let _ = writeln!(out, "missing: {what}");
+            for service in ["s0", "s1", "s2", "s3"] {
+                for who in ["any", "p00", "p01", "p02"] {
+                    for staff in [false, true] {
+                        let input = json!({"service": service, "provider": who, "day": "2026-12-14", "staff": staff});
+                        let answer = s
+                            .run_at(
+                                if staff { &owner } else { &visitor },
+                                "appointment.find_slots",
+                                input,
+                                now,
+                            )
+                            .await;
+                        *tally
+                            .entry(format!(
+                                "missing, {}",
+                                if answer.is_ok() { "answered" } else { "error" }
+                            ))
+                            .or_default() += 1;
+                        let _ = writeln!(out, "{service} {who} {staff} {answer:?}");
+                    }
+                }
+            }
+        }
+    }
+    println!("{tally:?}");
+    std::fs::write(std::env::var("OUT").unwrap(), out).unwrap();
+}
