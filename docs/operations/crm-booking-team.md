@@ -71,6 +71,22 @@ By reading, on train/b2 `d9f7a3ec9`. **No query of crm or booking names another 
 
 ## Report
 
+**31 December, 07:53 UTC. Booking's hook: it will make a booking faster, not slower.** m2 has tried one statement for all cells of a booking (`claude/appt-hook-try` 9fc6a6279, not for joining; page `claude/appt-hook-1` 319d89ef0). Medians in ms:
+
+| | Today | A call for each cell | One statement |
+|---|---|---|---|
+| a usual booking | 8.8 | 8.7 | **6.6** |
+| moving it | 9.6 | 10.3 | **8.0** |
+| half an hour, no room | 4.8 | 5.2 | 4.8 |
+| 8 hours with two rooms | 44.3 | 48.0 | **23.8** |
+| a whole day | 49.6 | 53.6 | **15.3** |
+
+The rows left are the same, booking's 195 tests pass. **For F, one question: `add_rows` on the side table** (about 45 lines, 9 on the hook): how many were added; fewer than asked is `slot.taken`. `tx.hook` has F's yes (07:36 UTC). My question to 5 about 5 to 13 in 100 slower falls away with it.
+
+**Batch 3:** `booking-slots` was blind to two rules, is repaired and run again: 1,732 lines, 0 differ. The new head 5d26c9c44 is covered (tests and release notes only).
+
+**Batch 4, for steward worker 1:** `claude/crm-booking-7` 8fa3e9fe6 is not in `claude/batch-4` 9588cef1a yet; it is green. When the head is final I run the scenarios on it.
+
 **31 December, 07:33 UTC. `claude/crm-booking-7` 8fa3e9fe6 is green:** clippy of the workspace with mcp 0; crm 287 passed, 0 failed; six server test files 78 passed, 0 failed. Booking, shop and the other eleven server files ran green on e9b875bdc, and only crm's `notice.rs` and the counted numbers are new since. For batch 4; also `try/crm-booking-7`.
 
 **31 December, 07:27 UTC. Booking's hook, put exactly (m2, table on `claude/appt-hook-1`).** For **accounts**, three things on `claude/hook-side`, all with F's yes already: `deleted(hook, ctx, id)`; `records()` for the module's other types, read only; and F's condition that a job's command is the module's own, which 67d111f08 doesn't check yet. For **F**, one yes or no: `tx.hook(ctx, "booking")`, 11 lines in the try. F's word was "at and cancel_key on Tx too, one function, two callers"; but `Tx` and `RecordHook` are two types, so that makes two functions. With `tx.hook` there is one, and `Tx` needs neither call.
