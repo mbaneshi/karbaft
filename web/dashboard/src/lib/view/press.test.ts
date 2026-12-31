@@ -156,10 +156,10 @@ describe('a button that runs a command', () => {
 	});
 
 	it('is drawn for no command that has no line, and no command has two', () => {
-		expect(Object.keys(PRESS)).toEqual(['mcp.key.revoke']);
+		expect(Object.keys(PRESS).sort()).toEqual(['availability_override.delete', 'mcp.key.revoke']);
 		const line = PRESS['mcp.key.revoke'];
 		expect(() => gather({ a: { x: line }, b: { x: line } })).toThrow('has a line already');
 		const facts = Object.values(import.meta.glob<Record<string, unknown>>('/src/routes/**/press.json', { eager: true, import: 'default' }));
-		expect(facts.flatMap((f) => Object.keys(f))).toEqual(Object.keys(PRESS));
+		expect(facts.flatMap((f) => Object.keys(f)).sort()).toEqual(Object.keys(PRESS).sort());
 	});
 });

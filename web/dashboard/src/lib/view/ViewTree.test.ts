@@ -66,7 +66,7 @@ afterEach(() => {
 describe('ViewTree', () => {
 	it('renders each fixture through its registered component', async () => {
 		gallery.on = true;
-		expect(VIEW_DEFS.length).toBe(26);
+		expect(VIEW_DEFS.length).toBe(27);
 		for (const def of VIEW_DEFS) {
 			const entry = CATALOG.find((e) => e.id === def.type);
 			expect(entry, def.type).toBeTruthy();

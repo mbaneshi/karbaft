@@ -35,6 +35,7 @@ import daftarTable from './daftar-table.json';
 import operatorHome from './operator-home.json';
 import appointmentsAll from './appointments-all.json';
 import appointmentsPast from './appointments-past.json';
+import appointmentsClosed from './appointments-closed.json';
 import shopCategories from './shop-categories.json';
 import shopDelivery from './shop-delivery.json';
 import shopRequests from './shop-requests.json';
@@ -51,10 +52,10 @@ import daftar from './daftar.json';
 import daftarQuery from './daftar-query.json';
 import { TRANSLATIONS } from '$lib/messages/translations';
 import { guideFor } from '$lib/messages/guides';
-import { APPT } from '../../routes/appointments/messages';
+import { APPT, CLOSED } from '../../routes/appointments/messages';
 import { ORDERS, SHOP } from '../../routes/shop/messages';
 
-export type ScreenName = 'bazdid-live' | 'bazdid-overview' | 'bazdid-sources' | 'daftar-table' | 'operator-home' | 'shop-categories' | 'shop-delivery' | 'shop-requests' | 'shop-request' | 'guide' | 'outbox' | 'translations' | 'daftar' | 'daftar-query' | 'shop-category' | 'shop-delivery-method' | 'appointments-all' | 'appointments-past' | 'shop-product';
+export type ScreenName = 'bazdid-live' | 'bazdid-overview' | 'bazdid-sources' | 'daftar-table' | 'operator-home' | 'shop-categories' | 'shop-delivery' | 'shop-requests' | 'shop-request' | 'guide' | 'outbox' | 'translations' | 'daftar' | 'daftar-query' | 'shop-category' | 'shop-delivery-method' | 'appointments-all' | 'appointments-past' | 'appointments-closed' | 'shop-product';
 
 export { localTree, TREE_KEY, TREE_SCREENS, useTree } from './switch';
 
@@ -127,6 +128,7 @@ export const SCREENS: Record<ScreenName, ScreenDocument> = {
 	'shop-request': document(worded(shopRequest, { SHOP, back: SHOP.back(SHOP.requests) })),
 	'appointments-all': document(worded(appointmentsAll, { APPT })),
 	'appointments-past': document(worded(appointmentsPast, { APPT })),
+	'appointments-closed': document(worded(appointmentsClosed, { APPT, CLOSED })),
 	'guide': document(worded(guide, { GUIDE })),
 	'outbox': document(worded(outbox, { OUTBOX })),
 	translations: document(worded(translations, { T: TRANSLATIONS })),

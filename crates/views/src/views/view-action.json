@@ -39,13 +39,15 @@
           "plus",
           "pencil",
           "chevron-end",
-          "calendar"
+          "calendar",
+          "trash"
         ],
         "x-labels": [
           "افزودن",
           "ویرایش",
           "باز کردن",
-          "تقویم"
+          "تقویم",
+          "برداشتن"
         ]
       },
       "look": {

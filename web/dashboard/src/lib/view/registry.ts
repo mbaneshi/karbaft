@@ -69,5 +69,6 @@ export const VIEWS: Record<string, ViewRenderer> = {
 	'daftar-tables': piece(() => import('./DaftarTables.svelte')),
 	'translation-editor': piece(() => import('./TranslationEditor.svelte')),
 	'outbox-cards': piece(() => import('./OutboxCards.svelte')),
-	'guide-lessons': piece(() => import('./GuideLessons.svelte'))
+	'guide-lessons': piece(() => import('./GuideLessons.svelte')),
+	'closing-form': piece(() => import('./ClosingForm.svelte'))
 };

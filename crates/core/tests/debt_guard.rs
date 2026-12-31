@@ -1687,7 +1687,7 @@ fn types_on_the_old_creation_hook_may_only_fall() {
 /// new line is a decision of its owner: the field may be somebody's name or
 /// number, and every asker may show it to its own readers.
 const NAMED_READS: &str = "
-appointments.closures closures: id version from until who kind note
+appointments.closures closures: id version from until scope name kind note
 appointments.day bookings: id provider start_label end_label service service_id status name mobile tracking_code movable reminded reminder_stage reminder_why reminder_reason
 appointments.day day: date_label provider_label
 appointments.day moves: booking status
@@ -1771,7 +1771,7 @@ work asks leads.one
 ///   overrides (`availability_override:read`). No module asks it (F,
 ///   2026-12-31).
 const PERSONAL_FIELDS_GIVEN: [&str; 14] = [
-    "appointments.closures closures: id version from until who kind note",
+    "appointments.closures closures: id version from until scope name kind note",
     "appointments.day bookings: id provider start_label end_label service service_id status name mobile tracking_code movable reminded reminder_stage reminder_why reminder_reason",
     "appointments.day providers: id name",
     "appointments.hours providers: id name dated_rules",

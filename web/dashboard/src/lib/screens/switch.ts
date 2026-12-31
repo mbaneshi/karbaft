@@ -26,6 +26,7 @@ export const TREE_SCREENS: Record<SwitchedScreen, boolean> = {
 	'shop-delivery-method': false,
 	'appointments-all': false,
 	'appointments-past': false,
+	'appointments-closed': false,
 	'shop-product': false
 };
 

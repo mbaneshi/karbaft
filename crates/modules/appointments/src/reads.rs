@@ -188,6 +188,17 @@ struct Slot {
     label: String,
 }
 
+/// Whose calendar an override is for. The record says it by which of its two
+/// fields is empty; a page says it in words.
+#[derive(Serialize, JsonSchema)]
+#[serde(rename_all = "lowercase")]
+#[schemars(inline, extend("x-labels" = ["همه", "یک نفر", "یک منبع"]))]
+enum Scope {
+    Everybody,
+    Provider,
+    Unit,
+}
+
 /// A day, or a run of days, closed or specially open, that is not over.
 #[derive(Serialize, JsonSchema)]
 struct Closure {
@@ -199,9 +210,11 @@ struct Closure {
     from: String,
     #[schemars(extend("x-label" = "تا تاریخ", "x-widget" = "date"))]
     until: String,
-    /// The calendar's name; empty: everybody.
     #[schemars(extend("x-label" = "برای"))]
-    who: String,
+    scope: Scope,
+    /// The calendar's name; empty for everybody.
+    #[schemars(extend("x-label" = "نام"))]
+    name: String,
     #[schemars(with = "OverrideKind", extend("x-label" = "نوع"))]
     kind: OverrideKind,
     /// Free text: given to the holder of the override's own right only.
@@ -222,20 +235,28 @@ async fn closures(read: &mut Read, now: DateTime<Utc>) -> Result<Value, CommandE
         .collect();
     let units = load::<ResourceUnit>(records).await?.into_iter();
     names.extend(units.map(|(id, _, u)| (id, u.label)));
-    let name = |id: String| {
+    let name_of = |id: String| {
         let found = names.iter().find(|(known, _)| *known == id);
         found.map_or(id, |(_, name)| name.clone())
     };
     let rows: Vec<Closure> = ahead
         .into_iter()
-        .map(|(id, version, o)| Closure {
-            id,
-            version,
-            from: o.from,
-            until: o.until,
-            who: o.provider.or(o.unit).map(name).unwrap_or_default(),
-            kind: o.kind,
-            note: o.note,
+        .map(|(id, version, o)| {
+            let (scope, calendar) = match (o.provider, o.unit) {
+                (Some(provider), _) => (Scope::Provider, Some(provider)),
+                (None, Some(unit)) => (Scope::Unit, Some(unit)),
+                (None, None) => (Scope::Everybody, None),
+            };
+            Closure {
+                id,
+                version,
+                from: o.from,
+                until: o.until,
+                scope,
+                name: calendar.map(name_of).unwrap_or_default(),
+                kind: o.kind,
+                note: o.note,
+            }
         })
         .collect();
     Ok(json!({"closures": rows}))

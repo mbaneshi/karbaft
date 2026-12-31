@@ -211,6 +211,7 @@ fn every_screen_document_passes_check_view() {
         found,
         [
             "appointments-all",
+            "appointments-closed",
             "appointments-past",
             "bazdid-live",
             "bazdid-overview",
@@ -584,7 +585,7 @@ async fn the_fields_a_document_names_are_fields_of_its_record_type() {
         }
     }
     let of_bookings = if cfg!(feature = "appointments") {
-        16
+        21
     } else {
         0
     };
@@ -681,7 +682,7 @@ async fn a_command_a_button_runs_is_on_the_short_list() {
     }
     assert_eq!(
         lines.keys().collect::<Vec<_>>(),
-        ["mcp.key.revoke"],
+        ["availability_override.delete", "mcp.key.revoke"],
         "a new line needs the reviewer's yes: it may send, pay or erase nothing"
     );
     // Every command a document names is on the list.

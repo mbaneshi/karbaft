@@ -202,6 +202,11 @@ const NOT_REACHED: Record<string, Record<string, string>> = {
 		read: 'a function: the piece asks the server by itself; the gallery hands it a sample',
 		send: 'a function: the piece asks the server by itself; the gallery hands it a sample'
 	},
+	'closing-form': {
+		list: 'a function: the piece reads by itself; the gallery hands it a sample',
+		send: 'a function: the piece writes by itself; the gallery hands it one that writes nothing',
+		dayOf: 'a function: the piece reads by itself; the gallery hands it a sample'
+	},
 	'guide-lessons': { load: 'a function: the piece reads by itself; the gallery hands it a sample' },
 	'outbox-cards': {
 		load: 'a function: the piece reads by itself; the gallery hands it a sample',

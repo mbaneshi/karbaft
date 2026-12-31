@@ -362,9 +362,9 @@ async fn closures_are_those_not_over_by_the_sites_day_with_the_calendars_name() 
     }
     let got = s.given(read).await;
     let want = json!({"closures": [
-        {"id": "last", "version": 1, "from": day(-2), "until": day(0), "who": "",
+        {"id": "last", "version": 1, "from": day(-2), "until": day(0), "scope": "everybody", "name": "",
          "kind": "closed", "note": "یادداشت نمونه"},
-        {"id": "next", "version": 1, "from": day(5), "until": day(6), "who": "دکتر نمونه",
+        {"id": "next", "version": 1, "from": day(5), "until": day(6), "scope": "provider", "name": "دکتر نمونه",
          "kind": "open", "note": ""},
     ]});
     assert_eq!(got, want);
