@@ -102,14 +102,16 @@ impl FromRequestParts<AppState> for McpCaller {
             .map(str::trim)
             .filter(|t| !t.is_empty())
             .ok_or_else(unauthorized)?;
-        let key = match karb_modules::mcp_key_user(&state.pool, state.clock.now(), token).await {
-            Ok(Some(key)) => key,
-            Ok(None) => return Err(unauthorized()),
-            Err(e) => {
-                tracing::warn!(error = %e, "access key lookup failed");
-                return Err(unauthorized());
-            }
-        };
+        let read = state.modules.read(MODULE, &state.pool);
+        let key =
+            match karb_modules::mcp_key_user(&state.pool, state.clock.now(), token, read).await {
+                Ok(Some(key)) => key,
+                Ok(None) => return Err(unauthorized()),
+                Err(e) => {
+                    tracing::warn!(error = %e, "access key lookup failed");
+                    return Err(unauthorized());
+                }
+            };
         match auth::user_by_id(&state.pool, &key.user_id).await {
             // A key acts for a person, with the permissions they hold now.
             Ok(Some(user)) if user.kind == ActorKind::Human => Ok(McpCaller {
