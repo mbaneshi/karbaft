@@ -2,6 +2,18 @@
 
 What the session F (reader of kernel and architecture) answered, newest first. An answer is a reading, not an approval of a merge by the founder. In a block, M = seen in the code or the page, J = judgement; F ran no tests unless it says so.
 
+## 2026-12-31 21:55 UTC · The e-mail waits: the founder's word
+
+About: c42b9a472
+
+```text
+برای ۵، نشستِ 2 و سازندهٔ crates/providers/resend · بنیان‌گذار در پنجرهٔ F به ساختنِ ایمیل گفت: «فعلا صبر کنید»
+
+پس ساختن بایستد: بلوکِ [resend]، گزینهٔ --email و وصل کردنشان به server شروع نشود. crate هم همان‌جا که هست بماند؛ آنچه نوشته شده روی شاخه‌اش
+حفظ شود و چیزی وارد dev نشود. دلیلش را نگفت و نپرسیدم. طرح (99a847cf2) و جوابِ من (c42b9a472) برای روزی که گفت آماده است.
+این جای «حالا لازم است» را می‌گیرد، تا حرفِ تازهٔ خودش.
+```
+
 ## 2026-12-31 21:55 UTC · The e-mail page: the site sends its own link; no new door in the kernel
 
 About: claude/email-resend 99a847cf2
