@@ -8,6 +8,10 @@
 >
 > **One rule in one script for the makers' runs by use?** `scripts/there-and-back` (old program against new) has two targets already. For the rest there is no such script: every session builds with plain cargo in its own folder, and on the founder's Mac one shared target is even meant (that is why `mac-check` touches). So the rule in NOW.md is enough: *two folders to be compared: two targets; and the program is started right after its own build.*
 >
+> ## The customer's record (#1570), train/who-2 at bb1b2f594, tree 8b898441: the run is on since 06:46 UTC. Whole? NOT YET
+>
+> `gate=true`, `dev` 8072a7405 (with #1567) inside. **`dev` stands still until this line says whole.** `13`: a head put on top of bb1b2f594 now, with its pull request, is taken in about eight minutes, without a gap.
+>
 > ## THE SIGN-IN STEP (#1567) IS WHOLE (06:32 UTC): 22 of 22, 11541 tests, no red, all three repeats agree
 >
 > `1`, from a checkout of `dev`; nothing to accept, tried, it says WOULD MERGE onto c014ad5f6:
