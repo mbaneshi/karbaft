@@ -103,17 +103,23 @@ async fn callback(
 }
 
 /// The payer-facing status of an intent that was already settled: `ok` only
-/// when it was verified; a closed unpaid, mismatched or expired one is
+/// when it was verified; one closed for not matching its order is `mismatch`
+/// again, since money may have been taken; a closed unpaid or expired one is
 /// `failed`; one still open (another request is settling it) is `pending`.
 async fn settled_status(state: &AppState, intent_id: &str) -> &'static str {
-    let row: Result<Option<String>, _> =
-        sqlx::query_scalar("SELECT state FROM payment_intent WHERE id = ?")
-            .bind(intent_id)
-            .fetch_optional(&state.pool)
-            .await;
+    let row: Result<Option<(String, bool)>, _> = sqlx::query_as(
+        "SELECT state, EXISTS(SELECT 1 FROM event_log WHERE entity_type = 'payment_intent'
+             AND entity_id = payment_intent.id AND event IN
+             ('payment_intent.amount_mismatch', 'payment_intent.order_mismatch'))
+         FROM payment_intent WHERE id = ?",
+    )
+    .bind(intent_id)
+    .fetch_optional(&state.pool)
+    .await;
     match row {
-        Ok(Some(s)) if s == "verified" => "ok",
-        Ok(Some(s)) if s == "failed" || s == "expired" => "failed",
+        Ok(Some((s, _))) if s == "verified" => "ok",
+        Ok(Some((s, true))) if s == "failed" => "mismatch",
+        Ok(Some((s, _))) if s == "failed" || s == "expired" => "failed",
         Ok(_) => "pending",
         Err(e) => {
             tracing::warn!(error = %e, "reading a settled intent failed");

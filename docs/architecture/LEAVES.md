@@ -48,7 +48,7 @@ The numbers below are the starting numbers, counted on `dev` `67052936f`: the fi
 | Files | a shared program; its disk adapter (487 lines) is `karb-provider-disk` beside `s3`, not counted here | 3,277 | 28 | 30 |
 | Languages | a shared program | 1,508 | 17 | 51 |
 | Notices and inbox | a shared program | 678 | 11 | 20 |
-| Wallet's shop front | a shared program | 256 | 21 | 5 |
+| Wallet's shop front | a shared program | 262 | 21 | 5 |
 | Packs and samples | `crates/packs`; what stands before visitors is still the server's | 259 | 9 | 12 |
 | Dashboard shell | a shared program | 1,746 | 45 | 5 |
 | Stays: server | the program that starts, listens and hands out | 9,182 | – | – |
