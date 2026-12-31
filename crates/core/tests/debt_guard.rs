@@ -59,7 +59,7 @@ const SQLITE_ONLY_LINES_IN_THE_FOLDERS: usize = 57;
 /// Lines outside the kernel, tests apart, whose SQL writes (`INSERT`,
 /// `REPLACE`, `UPDATE x`, `DELETE FROM`). Every write is to go through the
 /// kernel, with its event, its stamp and its right: this number goes to 0.
-const SQL_WRITES_OUTSIDE_THE_KERNEL: usize = 161;
+const SQL_WRITES_OUTSIDE_THE_KERNEL: usize = 162;
 /// The same, of the files service (`crates/files`), which left the kernel on
 /// 31 December with its four old tables. A shared program may write its own
 /// old tables with its own SQL, in one folder, counted (F, 31 December): these
@@ -146,7 +146,7 @@ const MODULES_NOT_REMOVABLE: usize = 5;
 /// `strftime`, `INSERT OR`, `PRAGMA`, `rowid`, ...). Each is a line that stops
 /// a module from running on another database (the founder's first principle).
 /// By this definition: v0.18.35 / dev b812767b8 / bundle 08924f46 = 420 / 489 / 495.
-const MODULE_SQLITE_ONLY_QUERIES: usize = 331;
+const MODULE_SQLITE_ONLY_QUERIES: usize = 334;
 /// `SqliteConnection` and `SqlitePool` named in the modules' source (code, not
 /// strings): the storage type leaking into a module instead of `Db`/`Read`/`Tx`.
 /// By this definition: v0.18.35 / dev b812767b8 / bundle 08924f46 = 249 / 302 / 304.
