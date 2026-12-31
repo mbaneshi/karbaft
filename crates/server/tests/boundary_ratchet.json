@@ -7,7 +7,6 @@
     "crates/server/src/api/studio.rs": 1,
     "crates/server/src/end_users.rs": 1,
     "crates/server/src/proactive.rs": 3,
-    "crates/server/src/readiness.rs": 1,
     "crates/server/src/storage.rs": 1
   },
   "L2": {
@@ -93,7 +92,6 @@
     "crates/packs/src/pack.rs": 1,
     "crates/server/src/lib.rs": 1,
     "crates/server/src/proactive.rs": 6,
-    "crates/server/src/readiness.rs": 1,
     "crates/server/src/status.rs": 1
   },
   "L5": {

@@ -93,6 +93,12 @@ pub trait Readiness: Send + Sync {
     /// Reads only.
     async fn missing(&self) -> anyhow::Result<Missing>;
 
+    /// "I have rows, but none of them is real": only a demo's samples. Reads
+    /// only; false unless the module says otherwise.
+    async fn only_samples(&self) -> anyhow::Result<bool> {
+        Ok(false)
+    }
+
     /// The module's own steps in the owner's checklist; none unless it says so.
     async fn owner_steps(&self) -> anyhow::Result<Vec<OwnerStep>> {
         Ok(Vec::new())

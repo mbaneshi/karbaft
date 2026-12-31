@@ -173,7 +173,7 @@ const OWNED: &[(&str, &str)] = &[
 /// - leads: `api/brief.rs` (who gets the morning card) and `proactive.rs` (the
 ///   unanswered enquiries). No named read for them: they go with
 ///   `m.follow_ups`, in the assistant's row, which asks for the same two.
-/// - licences: `readiness.rs`. Fleet: `api/fleet.rs`. Shop: `home_links.rs`.
+/// - fleet: `api/fleet.rs`. Shop: `home_links.rs`.
 /// - files: `storage.rs`, `api/storage.rs`, `end_users.rs`.
 /// - packs: `api/studio.rs`. The engine: two lines of `proactive.rs`.
 fn l1() -> Found {

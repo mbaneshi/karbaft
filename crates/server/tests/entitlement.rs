@@ -1235,6 +1235,44 @@ async fn pages_holding_only_samples_say_so() {
     assert!(page.contains("فعلاً فقط نمونه‌ها"), "{page}");
 }
 
+/// Journeys show the licences' rows, so they say of them what the licences do.
+/// One real licence, and they are not only samples.
+#[cfg(all(feature = "licenses", feature = "journeys"))]
+#[tokio::test]
+async fn journeys_holding_only_samples_say_so_until_one_is_real() {
+    let t = on_sale(&["licenses", "journeys"]).await;
+    let operator = Ctx::system(Actor::job(&["entitlement:grant", "licenses:manage"]));
+    for module in ["licenses", "journeys"] {
+        grant(&t, module).await;
+    }
+    let licence = |id: &str| {
+        json!({"licenses": [{
+            "id": id, "title": "پروانه نمونه", "sector": "صنفی",
+            "source_url": "https://example.test/1", "retrieved_at": "2026-11-25T19:06:48Z",
+            "items": [{"kind": "document", "seq": 1, "label": "شرط"}],
+        }]})
+    };
+    let says = async |module: &str| {
+        let work = t.state.modules.readiness();
+        let (_, work) = work.into_iter().find(|(id, _)| id == module).unwrap();
+        work.only_samples().await.unwrap()
+    };
+    // Nothing at all is not "only samples".
+    assert!(!says("journeys").await);
+    let sample = licence("nemooneh-01");
+    let run = t.state.commands.run(&operator, "licenses.import", sample);
+    run.await.unwrap();
+    let (status, page) = text(&t, "/assessment?l=nemooneh-01", None).await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(page.contains("فعلاً فقط نمونه‌ها"), "{page}");
+
+    let real = licence("real-01");
+    let run = t.state.commands.run(&operator, "licenses.import", real);
+    run.await.unwrap();
+    assert!(!says("licenses").await);
+    assert!(!says("journeys").await);
+}
+
 /// A demo writes nothing into a locked module, and says which rows it left
 /// out, so removing the demo leaves nothing behind after a purchase.
 #[cfg(all(
