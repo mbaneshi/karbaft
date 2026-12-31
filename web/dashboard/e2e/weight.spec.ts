@@ -15,12 +15,13 @@ import { expect, open, quiet, test } from './fixtures';
  */
 const LIMITS: { name: string; path: string; tree: boolean; kb: number }[] = [
 	{ name: "the shop's list", path: '/shop/categories', tree: false, kb: 355 },
-	{ name: "the shop's list, from its document", path: '/shop/categories', tree: true, kb: 425 },
+	{ name: "the shop's list, from its document", path: '/shop/categories', tree: true, kb: 385 },
 	{ name: 'a daftar table', path: '/daftar/t/note', tree: false, kb: 400 },
 	{ name: 'a daftar table, from its document', path: '/daftar/t/note', tree: true, kb: 425 },
 	{ name: 'an ordinary page', path: '/end-users', tree: false, kb: 350 },
 	{ name: "a record of the shop", path: '/shop/categories/1', tree: false, kb: 395 },
-	{ name: 'the site settings', path: '/settings/site', tree: false, kb: 395 }
+	{ name: 'the site settings', path: '/settings/site', tree: false, kb: 395 },
+	{ name: 'a visit report', path: '/bazdid', tree: false, kb: 370 }
 ];
 
 /** What each page's scripts held when the list was last written. */
