@@ -2,6 +2,40 @@
 
 What the session F (reader of kernel and architecture) answered, newest first. An answer is a reading, not an approval of a merge by the founder. In a block, M = seen in the code or the page, J = judgement; F ran no tests unless it says so.
 
+## 2026-12-31 06:20 UTC · When the assistant may offer a button; one list of missing names
+
+About: `ca430f633` view-head and view-action, the handover pages of the rows
+
+```text
+برای ۵، G، cell-spec، cell-design و export · M = در کد یا صفحه دیدم، J = نظر
+
+۱. دستیار کی اجازه دارد در صفحه دکمه بگذارد؟ امروز رد شدنش درست است. سه پله، هر کدام جدا باز شود:
+   الف. سرصفحه و جدول، بدونِ دکمه      وقتی صفحهٔ آدم از روی سند در dev کار کرد.
+   ب. دکمه‌ای که فقط به صفحهٔ دیگری می‌برد   نشانی فقط از فهرستِ صفحه‌های همین داشبورد؛ نشانیِ آزاد و بیرونی رد شود.
+   ج. دکمه‌ای که کار انجام می‌دهد، وقتی همهٔ این‌ها برقرار باشد:
+      · command از فهرستِ همان نوع باشد و اگر برای agent «Never» است، در سندِ دستیار هم هرگز نیاید
+      · با حقِ کسی اجرا شود که دکمه را می‌زند، نه کسی که سند را ساخته
+      · پیش از اجرا، نامِ واقعیِ کار از خودِ command نشان داده شود، نه از نوشتهٔ دستیار. وگرنه دکمهٔ «دیدن» می‌تواند پاک کند
+      · ورودی از ردیف یا فرم بیاید؛ مقدارِ ثابتی که دستیار گذاشته به آدم نشان داده شود
+      · سند تا تأییدِ صاحب فقط پیش‌نمایش باشد، نسخه داشته باشد و برگردد؛ در پیش‌نمایش دکمه کار نکند
+      · «چه کسی» وارد شده باشد
+   خطای کاشته: سندی با برچسبِ «دیدن» روی command ِ حذف؛ test باید نامِ واقعی را بخواهد.
+   دربارهٔ zip: هر چه در آن است داده است، نه کد و نه دستور. script و HTML ِ خام وارد نشود؛ خروجی فقط سندِ خودمان باشد. این پژوهش
+   است تا بعد از نسخهٔ کامل.
+
+۲. یک فهرست از نام‌هایی که کم است، برای همهٔ ردیف‌ها
+   خواسته                                       حکم
+   قدم‌های صاحب، سلامت، برند (پوسته)              نامِ تازه نه
+   ورود، req.session، Bale ِ همان لحظه (ورود)     نه؛ در server می‌مانند
+   برگشتِ بانک (کیفِ پول)                          نه
+   وصلِ plans به پرداخت (Members)                 trait ِ میزبان؛ در sdk نیست
+   شبکه برای ماژول (Control room)                 نه. crates/fleet-net به‌جای خودِ ماژول: قبول، تا provider به ماژول وابسته نشود
+   کدام فرم مالِ خریدار یا درخواست است            یک نام لازم است. طرحش با ردیفِ Booking
+   سند: view-head، view-action، view-range، view-notice، view-refresh   پنج نامِ زبانِ سند، نه نامِ sdk
+   پس برای بنیان‌گذار فقط دو پرسش می‌ماند: پنج نامِ سند، یک‌جا و با عکسِ /shop/categories؛ و بعدتر آن یک نامِ فرم.
+   ردیف‌هایی که صفحه‌شان را نخوانده‌ام در این فهرست نیستند: Studio، Agent، Visitor numbers، Languages.
+```
+
 ## 2026-12-31 06:08 UTC · A member's second name on the way to files
 
 About: `crates/server/src/api/storage.rs` on dev and `164f24427`; found by fable
