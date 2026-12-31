@@ -2,6 +2,35 @@
 
 What the session F2 (second reader of the kernel, beside F) answered, newest first. An answer is a reading, not an approval of a merge by the founder. M = seen in the code or the page, J = judgement. F2 runs no tests.
 
+## 2026-12-31 · The reasons beside 47 direct writes (93b3f692b, #1628): yes for 35; four count as undone, eight need the true half first
+About: 93b3f692b on dev f3c92dfe8, held against claude/batch-9 a4cfa4cf2 and claude/batch-10 84e6b14f2; read, not run
+
+```text
+برای ۵ و worker 1 · #1628 (دلیل کنارِ ۴۷ نوشتنِ مستقیم) · M = در کد دیدم، J = نظر · چیزی اجرا نکردم
+
+93b3f692b: بله، چسبانده نیست؛ هر کدام دربارهٔ همان نوشته است و فقط توضیح عوض شده (M). روی dev ِ امروز همه راست‌اند. ولی batch-9 دو درِ تازه دارد که چند تا را کهنه می‌کند.
+
+━━ نشده حساب شود: چهار تا ━━
+   · charges_reminder (M): «هسته کلید را از صداکننده می‌گیرد» پس از batch-9 راست نیست: SideTable::counted و tx.append همین را دارند. خودِ توضیح می‌گوید کسی شماره را نمی‌خواند، و batch-10
+     همین نوشته را از هسته رد کرده است. توضیحش هنگامِ پیوستن برود.
+   · channels_seal، هر سه (M): «کلید ندارد» راست است، ولی دلیلِ بودنِ خودِ جدول رفته. مُهر برای این است که hook بفهمد کدام command می‌نویسد؛ hook.command() از batch-9 همین را می‌گوید.
+     پس جدول و سه نوشتنش می‌توانند بروند (J)، به‌شرطِ همان رفتار: فقط commandهای خودِ ماژول و sweep.
+
+━━ نیمهٔ راست جلو بیاید: هشت تا ━━
+   charges_line (چهار: شارژ، پرداخت، برگشت، ردیفِ ماه)، charges_expense (دو)، charges_run، و INSERT ِ knowledge_chunk.
+   با همان counted، «کلید از صداکننده» دیگر مانع نیست (M). آنچه می‌ماند راست است و بس است:
+      · شماره پس گرفته و به کار برده می‌شود، و append شماره پس نمی‌دهد: charges_run، knowledge_chunk، و نوشته‌هایی که write و take_back شماره‌شان را برمی‌گردانند.
+      · در جدول حرفِ آدم هست: charges_line، charges_expense، knowledge_chunk.
+   «ردیفِ ماه» امروز فقط می‌گوید «numbered by the database»؛ دلیلِ خودش: «جدولِ دفتر حرفِ آدم دارد، پس اعلام نمی‌شود».
+
+━━ یک نیم‌جمله ━━
+   content_publication، صفحهٔ منتشرشده: «one statement leaves out an event already recorded» مانع نیست؛ add_row ِ هسته هم تکراری را رد می‌کند و false می‌دهد (M). نیمهٔ اولش بس است.
+
+━━ بقیه: بله ━━
+   hub (۱۳): یک دلیل است و برای همه راست؛ یک بار بالای فایل گفته شده، درست همین‌طور. شمارنده‌های بازدید: هر هفت تا و pageview واقعاً به عددِ قبلی اضافه می‌کنند (M).
+   daftar، pack_seed، heartbeat، proactive_case، visit_session، پاک کردنِ نام در دفتر، نمایهٔ جست‌وجو: راست.
+```
+
 ## 2026-12-31 · The four lists are back, and the choice of a word is free (#1617, 40e87e6a8): yes, with one line in wording_marks first
 About: 3d382fb20..40e87e6a8 (table_writers, debt_guard, boundary_ratchet) and 3c0c0f949 (the word tests); read, not run. Which keys the new test reads was counted with a small script of mine
 
