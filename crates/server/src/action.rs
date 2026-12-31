@@ -232,6 +232,17 @@ fn admit<'a>(
     limits.take(&asks, now)
 }
 
+/// The command a page's own form names ([`karb_core::sdk::Address::runs`]),
+/// as the visitor the page was asked by.
+pub(crate) async fn run_named(
+    state: &AppState,
+    ctx: &Ctx,
+    command: &str,
+    sent: serde_json::Map<String, Value>,
+) -> Result<Value, CommandError> {
+    state.commands.run(ctx, command, sent.into()).await
+}
+
 /// The steps, in this order. `lang` is the language the page was shown in.
 pub(crate) async fn run(
     state: &AppState,
