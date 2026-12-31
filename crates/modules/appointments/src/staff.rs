@@ -17,7 +17,7 @@ use crate::messages;
 use crate::occupancy::db_time;
 use crate::own::{booking_of_key, parts, stored_settings, texts, zones};
 use crate::switches::Assignment;
-use chrono::{DateTime, Duration, NaiveDate, Utc};
+use chrono::{DateTime, Datelike, Duration, NaiveDate, Utc};
 use chrono_tz::Tz;
 use karb_core::sdk::jalali::{day_label, latin_digits, persian_digits};
 use karb_core::sdk::{
@@ -581,7 +581,9 @@ impl Day {
         redact: bool,
     ) -> Result<DayOut, CommandError> {
         let date = NaiveDate::parse_from_str(input.date.trim(), "%Y-%m-%d")
-            .map_err(|_| field("/date", "format", "date must be YYYY-MM-DD"))?;
+            .ok()
+            .filter(|day| (0..=9999).contains(&day.year()))
+            .ok_or_else(|| field("/date", "format", "date must be YYYY-MM-DD"))?;
         let provider_label = stored_settings(&mut read.records()).await?.provider_label();
         let location = input.location.as_deref().map(str::trim);
         let mut records = read.records();

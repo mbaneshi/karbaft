@@ -70,9 +70,18 @@ fn parse(v: &str) -> anyhow::Result<DateTime<Utc>> {
     Ok(DateTime::parse_from_rfc3339(v)?.with_timezone(&Utc))
 }
 
+/// Whether the grid can count a booking at `t`, with whatever is kept free
+/// around it: a day to both sides.
+pub(crate) fn in_reach(t: DateTime<Utc>) -> bool {
+    let day = Duration::days(1);
+    [t - day, t + day]
+        .iter()
+        .all(|t| t.duration_trunc(cell()).is_ok())
+}
+
 fn floor(t: DateTime<Utc>) -> DateTime<Utc> {
     t.duration_trunc(cell())
-        .expect("5 minutes divides any timestamp")
+        .expect("`Booking::check` refuses a time out of reach")
 }
 
 fn ceil(t: DateTime<Utc>) -> DateTime<Utc> {
