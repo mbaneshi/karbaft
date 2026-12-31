@@ -1177,7 +1177,7 @@ impl EntityStore {
         }
         check_version(&mut conn, def, id, expected_version).await?;
         let stored = stored.ok_or(CommandError::EntityNotFound)?;
-        Ok(serde_json::from_str(&stored).unwrap_or_default())
+        Ok(serde_json::from_slice(&stored).unwrap_or_default())
     }
 
     /// IMMEDIATE: takes the write lock up front (see SettingsStore::put:
@@ -1374,7 +1374,7 @@ async fn checked_update(
 /// The record in a stored text, if it is one: an object that says each thing
 /// once. Of a key said twice SQL reads the first and Rust the last, so what
 /// such a row says nobody can tell.
-fn as_record(text: &str) -> Option<Value> {
+fn as_record(text: &[u8]) -> Option<Value> {
     struct Once;
     impl<'de> Visitor<'de> for Once {
         type Value = Map<String, Value>;
@@ -1391,7 +1391,7 @@ fn as_record(text: &str) -> Option<Value> {
             Ok(record)
         }
     }
-    let mut text = serde_json::Deserializer::from_str(text);
+    let mut text = serde_json::Deserializer::from_slice(text);
     let record = text.deserialize_map(Once).ok()?;
     text.end().ok()?;
     Some(Value::Object(record))
@@ -1579,7 +1579,7 @@ pub(crate) async fn delete_in(
     if stored.is_some() {
         check_unreferenced(tx, def, id).await?;
     }
-    let before = stored.and_then(|text| serde_json::from_str(&text).ok());
+    let before = stored.and_then(|text| serde_json::from_slice(&text).ok());
     let affected = sqlx::query(AssertSqlSafe(format!(
         "DELETE FROM {} WHERE id = ? AND version = ?",
         def.table
@@ -1662,13 +1662,15 @@ fn write_error(def: &EntityDef, e: sqlx::Error) -> CommandError {
     CommandError::Other(e.into())
 }
 
+/// What is stored, as bytes: a row that is no text can then be judged and
+/// deleted too, in place of an error of the database's.
 async fn stored_text(
     tx: &mut sqlx::SqliteConnection,
     def: &EntityDef,
     id: &str,
-) -> Result<Option<String>, CommandError> {
+) -> Result<Option<Vec<u8>>, CommandError> {
     let text = sqlx::query_scalar(AssertSqlSafe(format!(
-        "SELECT data FROM {} WHERE id = ?",
+        "SELECT CAST(data AS BLOB) FROM {} WHERE id = ?",
         def.table
     )))
     .bind(id)

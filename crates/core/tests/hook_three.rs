@@ -330,12 +330,18 @@ async fn a_broken_old_row_reaches_the_hook_as_stored() {
 async fn a_person_writes_over_a_row_nobody_can_read() {
     // The last says a thing twice, once by another spelling of its name.
     let twice = r#"{"text":"secret","mark":true,"mar\u006b":false}"#;
-    for stored in ["{bad secret", "null", "[1]", "\"secret\"", "7", twice] {
+    let bytes: [&[u8]; 2] = [b"{bad secret", b"{\"text\":\"\xff\"}"];
+    let texts = ["{bad secret", "null", "[1]", "\"secret\"", "7", twice];
+    let texts = texts.map(|t| ("CAST(? AS TEXT)".to_owned(), t.as_bytes()));
+    let bytes = bytes.map(|b| ("?".to_owned(), b));
+    for (how, stored) in texts.into_iter().chain(bytes) {
         let s = site().await;
         let data = json!({"data": {"text": "a"}});
         let made = s.commands.run(&s.owner, "note.create", data).await.unwrap();
         let id = made["id"].as_str().unwrap();
-        sqlx::query("UPDATE rec_note SET data = ? WHERE id = ?")
+        let sql = format!("UPDATE rec_note SET data = {how} WHERE id = ?");
+        let stored_as = String::from_utf8_lossy(stored);
+        sqlx::query(sqlx::AssertSqlSafe(sql))
             .bind(stored)
             .bind(id)
             .execute(&s.pool)
@@ -359,12 +365,12 @@ async fn a_person_writes_over_a_row_nobody_can_read() {
         let mut tx = s.db.write("rec.fill").await.unwrap();
         let job = Ctx::system(Actor::system());
         let done = tx.update(&job, "note", id, whole(), 1).await;
-        assert!(matches!(done, Err(CommandError::Other(_))), "{stored}");
+        assert!(matches!(done, Err(CommandError::Other(_))), "{stored_as}");
         // Nor a module's own write when it is a person who runs its command.
         let done = tx.update(&s.owner, "note", id, whole(), 1).await;
-        assert!(matches!(done, Err(CommandError::Other(_))), "{stored}");
+        assert!(matches!(done, Err(CommandError::Other(_))), "{stored_as}");
         drop(tx);
-        assert_eq!(seen(&s).await.len(), 1, "{stored}: nothing was written");
+        assert_eq!(seen(&s).await.len(), 1, "{stored_as}: nothing was written");
 
         let input = change(whole(), 1);
         let done = s
@@ -389,6 +395,6 @@ async fn a_person_writes_over_a_row_nobody_can_read() {
         .fetch_one(&s.pool)
         .await
         .unwrap();
-        assert_eq!(event, ("note.updated".to_owned(), None), "{stored}");
+        assert_eq!(event, ("note.updated".to_owned(), None), "{stored_as}");
     }
 }
