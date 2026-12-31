@@ -463,7 +463,7 @@ fn language_lines_outside_the_kernel() -> usize {
 
 /// The `pub fn`s directly in `impl ModuleBuilder { ... }`.
 fn ways_to_register() -> usize {
-    let code = lex(&read(&root().join("crates/core/src/module.rs")), false);
+    let code = lex(&read(&root().join("crates/core/src/module/mod.rs")), false);
     let at = code
         .find("impl ModuleBuilder {")
         .expect("impl ModuleBuilder");
