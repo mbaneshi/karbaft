@@ -4,6 +4,17 @@ What the session G answered, newest first. G reads everything outside the kernel
 reading, not the founder's approval of a merge. M = seen in the code, J = judgement, ~ = a guess. G runs nothing: what only a run can
 show is said. Older answers below are shortened to what a maker still needs.
 
+## 2026-12-31 · crm's hooks and the shared test: yes
+
+About: `claude/crm-hooks-5` `3e9bec3d1`, in it `111619a6a` · for 5, m1, steward, F, 13
+
+- **The shared test `111619a6a`: yes, it asks more than before, not less** (M). The old one forged a seal by SQL so that three generic settings commands went through; now each must be refused, change no table and call nobody. What is lost, that these three undo themselves half-way, is lost with the thing itself: they never write.
+- **Planted:** I let `crm_outreach_settings.update` through the hook: two parts of the test turned red (`k1_f3` and `k3_f4`, part 6).
+- **The name of the command in place of the seal: right** (M). A draft is written at three places in the code, and the same three sealed every write before, so nobody gets more. A new command that writes drafts is refused until it is put on the list. An update that comes without the draft as it was is refused too.
+- **The deal's step and its history: right** (M). The step is compared with the record itself, and only the three commands that choose may change it. The copy is still written for the version before. A deal whose step and copy had come apart can be saved again; it could not until now.
+- **At the join: eight guards ask for smaller numbers** (run; seven in `debt_guard`, one in `boundary_ratchet`). All of them fell: SQL writes outside the kernel 185 -> 175, raw queries 285 -> 271. Nothing rose.
+- Run, green but for those: crm's whole suite, `kernel_invariants` (37), core `architecture`, `hook_side`, `leaves_map`. Not run: the scenarios by use and the way back to v0.18.58.
+
 ## 2026-12-31 · Five pages as whole pieces; the notice's checks; booking's pass and dates
 
 About: `claude/whole-pieces` `0c60c4895`; `claude/view-notice` `31bfb1397`; `claude/appt-pass-1` `a303de5f4`; `claude/appt-date-range` `ba8453018` · for 5, cell-design, cell-spec, steward, F, 13
