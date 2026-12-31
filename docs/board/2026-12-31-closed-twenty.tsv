@@ -1,0 +1,21 @@
+number	title	status	lives on in
+3	Rung 1: core CMS — pages, posts, Persian SEO, media, admin login, one-command deploy	closed: consolidated	The one part not done, a live test on one of our own sites, lives on in #550.
+189	EPIC: customer sites as a product: control room ↔ sites, sign-up, demos, three brands	closed: consolidated	What is not built yet lives on in #190, #193, #194, #195 and #196.
+202	Onboarding, in-product guidance and the academy on karbaft.ir	closed: consolidated	The academy is not built and lives on in #458, progress in the customer portal in #198.
+235	Engine: risk tier R3 means two things, so a role reading untrusted and sensitive data cannot hold any write command	closed: completed	Nothing is left open here.
+257	EPIC: a demo for every licensed business in Iran (mojavez.ir catalogue → industry packs → demo sites → trial → onboarding)	closed: consolidated	It lives on, part by part, in #259, #260, #261, #262, #263, #264 and #265.
+283	Research (RFC): business classification standards and a backbone for Karbaft	closed: consolidated	The survey, the choice of a backbone and the crosswalk live on in #280.
+284	Research (RFC): business profiles for the first five families, as they work in Iran	closed: consolidated	The profiles of the first five business families live on in #280.
+285	Research: how global platforms model core, modules, packs and provisioning	closed: consolidated	The comparison of the leading platforms lives on in #281.
+286	Research: the Iranian market for SMB software (accounting, CRM, site builders, booking, مودیان)	closed: consolidated	The Iranian market entries and price notes live on in #281.
+288	RFC: AI-generated UI — state of the art vs our catalog (research)	closed: deferred	The full prompt is kept in `docs/research/chatgpt-prompts.md` (prompt 1).
+289	Research: a Persian/RTL design language that could win internationally	closed: deferred	The full prompt is kept in `docs/research/chatgpt-prompts.md` (prompt 2).
+290	RFC: modern UX patterns for the owner dashboard (research)	closed: deferred	The full prompt is kept in `docs/research/chatgpt-prompts.md` (prompt 3).
+291	Research: break the five-year UI feature list into issues	closed: deferred	The prompt is kept in `docs/research/chatgpt-prompts.md` (prompt 4), the list in `docs/ui-five-year-features.md`.
+292	Research: close the gaps in our design-award research	closed: deferred	The full prompt is kept in `docs/research/chatgpt-prompts.md` (prompt 5).
+337	Idea (parked): Karbaft companion app for Android/iOS — SMS gateway, notification capture, branded per business	closed: deferred	The idea is kept in `docs/superpowers/specs/2026-12-17-android-owner-app-design.md` and listed in `PARKING.md`.
+361	Content engine: each site plans, writes, publishes (site + Bale) and measures its own content	closed: consolidated	Each slice lives on in its own issue: #387, #388, #389, #390 and #391.
+422	Port 1: native rebuild kit, from a frozen copy to editable blocks (pilot: taban)	closed: completed	The pilot site itself, its preview and its report live on in #425.
+447	NC-31: large file sharing module (resumable upload to 50 GB, public links with expiry, traffic quota, plans, abuse tools)	closed: deferred	The design, its slices and the open questions to the founder are kept in `docs/superpowers/specs/2026-12-17-transfer-module-design.md`.
+459	Design: an MCP server for Karbaft, and how an agent learns a business's context	closed: completed	The slices not built yet are described in that design.
+547	Language layer 2b: translate list items (stable ids) and a dashboard translation view	closed: completed	Nothing is left open here.
