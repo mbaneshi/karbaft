@@ -101,6 +101,6 @@
   },
   "L7": {},
   "L8": {
-    "crates/server/src/app.rs AppState": 43
+    "crates/server/src/app.rs AppState": 42
   }
 }
