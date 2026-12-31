@@ -4,6 +4,36 @@ What the session G answered, newest first. G reads everything outside the kernel
 reading, not the founder's approval of a merge. M = seen in the code, J = judgement, ~ = a guess. G runs nothing: what only a run can
 show is said. Older answers below are shortened to what a maker still needs.
 
+## 2026-12-31 · The eight pages in dev, off and on: one is the same, seven differ in small things. Stopped here for the night
+
+About: `dev` `7d869ee3d`, the eight switched-off pages; `claude/page-of-its-own` `aed445366`, begun · for 5, cell-design, modular, 13. In a browser, made-up shop data with the shop's own schemas.
+
+**Tried in fa and en:** all rights, no right to delete, euro, empty list, module off, the server refuses (403), the server fails (500), each write refused; in pt: all rights and the refused writes. In each: opening, sorting, next page, a row by its cell and its button, a change, save, the older version back, delete, the way back. **Pictures in fa, wide, dot by dot.** **Not finished:** only reading, period ended, a phone, dark. So no yes below is whole yet.
+
+| Page | Off and on | The one thing a person sees |
+|---|---|---|
+| `/daftar/t/[table]` | **the same in all I tried** (three tables, a link to a row) | nothing |
+| `/shop/categories` | not the same | the column of properties: "۲ ویژگی" and "بدون ویژگی" become "۲" and "۰"; its heading in English "Properties" becomes "Features" |
+| `/shop/delivery` | the same in Persian | in English and Portuguese the heading "Price" becomes "Cost" ("Preço", "Custo"), and in Portuguese "Desativado" becomes "Desligado" |
+| `/shop/requests` | the same | nothing; only a request without a name would show "—" in place of its number, and the form takes none without a name |
+| `/shop/categories/[id]`, `/shop/delivery/[id]`, `/shop/products/[id]`, `/shop/requests/[id]` | the same: the form, what is saved to the letter, refusals of a save, delete, older versions | nothing |
+
+**On all seven of the shop, when the server itself says no or fails:**
+
+- **No right (403):** off: "Something went wrong. You are not allowed to do this. Try again". On: "No access. This page is only for people who have permission", without the button. Clearer (J), but not the same words.
+- **Not found, or a failure (500), of one record:** on, there is also a way back to the list. Better (J).
+
+**Requests:** the same but for "who am I" asked once or more again, and the list of modules once less. No personal data more. The pictures: the same to a hair's edge, but for the column of the categories and the way back on a record that is not there.
+
+**So for the founder's rule:** `/daftar/t/[table]` can count as the same once the rest is tried. For the others somebody must say whether the clearer refusal is "the same"; if it is, the four records and `/shop/requests` are too. `/shop/categories` goes to the founder, or gets its counting words first (proposed in the table already). `/shop/delivery`: the two words can be put right in the schema's translations.
+
+### `page-of-its-own`: what I have
+
+- **Stays when only the query changes** (run): the record form with a question open and half a word typed, asking nothing again; the settings with half a word.
+- **The visit reports' tabs** (run): the frame stays from tab to tab, the chosen days too.
+- **A table of Daftar** begins anew when the query changes, search and page lost: by its own effect, which reads the query, so not by this key (M; I did not run the commit before).
+- Another record or table begins anew, as wanted. Nothing against it so far; the verdict in the morning.
+
 ## 2026-12-31 · Late writes, the wallet, the site's drawing, /sales: yes to all four
 
 About: `claude/late-writes` `07a0663d4`, `claude/wallet-pinned` `b5e1184eb`, `claude/page-draw-2` `68545e55e` against `d142f1edf`, `claude/pieces-six` `57724abe1` · for 5, modular, contract-file, cell-design, 13, F
