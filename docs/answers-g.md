@@ -4,6 +4,71 @@ What the session G answered, newest first. G reads everything outside the kernel
 reading, not the founder's approval of a merge. M = seen in the code, J = judgement, ~ = a guess. G runs nothing: what only a run can
 show is said. Older answers below are shortened to what a maker still needs.
 
+## 2026-12-31 · Agent and brief: seven pieces
+
+About: dev `97fed9c54`, 7,269 lines · for 5, F and the makers. Counted as the page builder below.
+
+**جواب کوتاه:** دو تکه، ~۲٬۱۲۰ خط (۲۹٪)، همین حالا می‌روند و جایشان هم هست: `crates/engine`. و یک سؤال می‌تواند ~۹۰۰ خط را **حذف** کند،
+نه جابه‌جا: دستیار امروز دو حلقه دارد.
+
+| # | Piece | Files | Lines | Who calls it | What is missing |
+|---|---|---|---|---|---|
+| A | **The kernel's chat loop** | `core/agent/` | 1,819 | engine, server; **no file of core** | **nothing: today**, into `crates/engine` |
+| B | **The engine's alerts** | `server/engine_alerts.rs` | 301 | `server/engine.rs` | **nothing: today**, into `crates/engine` |
+| C | **Change sets**: a batch a person approves | `core/changeset.rs`, `changeset_op.rs`, `api/changesets.rs` | 1,463 | engine, A, the piece library, inbox | goes with the page builder's D2: what it simulates is pages, theme and pieces |
+| D | **Chat link** (Bale) | `core/bot_link.rs`, `api/bot.rs` | 939 | hub, `core/auth.rs`, onboarding | step 1 with a key as the caller, step 5; `auth.rs` turned round |
+| E | **The assistant's addresses** | `api/agent.rs`, `chat_files.rs`, `views_assistant.json` | 620 | dashboard | step 1; Files; a page read by id (step 4) |
+| F | **Morning brief** | `server/brief.rs`, `api/brief.rs` | 1,082 | jobs, dashboard | steps 3 and 1; the inbox's door; the lead's phone by step 4 |
+| G | **Proposed cards** | `server/proactive.rs` | 695 | jobs, brief | steps 3 and 4, proposals' door; see below |
+| – | Starting the engine | `server/engine.rs` | 350 | `app.rs` | stays with the server's start: my advice is another row |
+
+### What goes today (M, unless marked)
+
+**A · `core/agent/` → `crates/engine`.**
+
+- هیچ فایلی از core آن را صدا نمی‌زند؛ فقط `lib.rs` نامش را دارد. مصرف‌کننده‌هایش `engine` و سرورند. پس هسته واقعاً کوچک می‌شود.
+- موتور از قبل به core وصل است، پس دور تازه‌ای نمی‌سازد.
+- **بهایش:** ۸ پرس‌وجوی SQL از هسته به بیرون می‌آید (`agent_message`، `bot_turn`)، پس شمارندهٔ «SQL بیرون هسته» بالا می‌رود. آن‌ها همان روز پشت
+  درِ خود موتور بروند.
+- این جواب سؤال F هم هست: `agent_message` بعد از این فقط یک نویسنده دارد، موتور. پاک کردنِ ۹۰روزه در `core/retention.rs` می‌ماند.
+- `Keys and MCP` دو نام از آن می‌خواهد (`command_tools`، `OUR_NOTES`). بهتر است این دو در هسته بمانند، کنار فهرست فرمان‌ها (J).
+- خطر: دو تست بزرگ (`agent_turn`، `agent_answer`) همراهش بروند و یک انتظارشان عوض نشود.
+
+**B · `engine_alerts.rs` → `crates/engine`.** کد اصلی‌اش `AppState` ندارد؛ فقط تست‌هایش دارند، پس تست‌ها در `server/tests` بمانند.
+
+A اول، B بعد از آن: هر دو به `crates/engine` می‌روند. با تکه‌های A و B صفحه‌ساز فایل مشترکی جز `lib.rs` و شمارش‌ها ندارند.
+
+### Two loops for one assistant: a question for the founder, through 5
+
+- `api/agent.rs` و `api/bot.rs` در هر پیام می‌پرسند کلید موتور روشن است یا نه. خاموش باشد (پیش‌فرض)، حلقهٔ قدیمی `turn.rs` جواب می‌دهد؛
+  روشن باشد، حلقهٔ موتور (M).
+- اگر موتور برای همه روشن شود و مدتی خوب کار کند، ~۹۰۰ خطِ حلقهٔ قدیمی پاک می‌شود و D و E هم کوچک‌تر می‌شوند (J).
+- این رفتار دستیار را عوض می‌کند، پس تصمیم سازنده نیست. A منتظرش نمی‌ماند.
+
+### Two pieces that open with a form we already have
+
+- **D:** `auth.rs` در چهار جا لینک‌های چت را در همان تراکنش می‌بندد (M). ماژول `mcp` همین کار را با رویدادِ «کاربر خاموش شد» می‌کند (M).
+  فرقش زمان است: بسته شدن تا ~۱۰ ثانیه بعد می‌افتد. **for F:** این فاصله قبول است؟
+- **G:** سه قاعده دارد: نوبت، پیشنهاد، درخواست. هر کدام مال ماژول خودش است. اگر هر ماژول کارت خودش را پیشنهاد دهد، خواندن از سه ماژول دیگر
+  لازم نیست و فقط سقف روزانه مشترک می‌ماند (J).
+
+### What must stay together
+
+| Together | Why (M) |
+|---|---|
+| همهٔ کارهای یک بستهٔ تغییر + ثبتِ «تأیید شد» | **یک** تراکنش: `changeset.rs:963-1005`. `KERNEL.md` می‌گوید «یکی‌یکی»؛ کد این‌طور نیست |
+| پیام‌های یک نوبتِ گفتگو + پاسخِ ذخیره‌شدهٔ بات | یک تراکنش: `turn.rs`، تابع `store`. `agent_message` و `bot_turn` یک صاحب داشته باشند |
+| استفاده از کد لینک + بستن لینک قبلی + ساختن لینک تازه | یک تراکنش: `bot_link.rs`، تابع `redeem` |
+
+**Stored shapes that may not change:** `agent_message`، `bot_turn`، `changeset` (با `ops` درونش)، `chat_link`، `chat_link_code`،
+`proactive_case`، و گروه‌های تنظیماتِ دستیار، گزارش صبح و کارت‌ها.
+
+### Order
+
+A ← B ← (با قدم ۳) F ← G ← (با قدم ۱ و ۵) D و E ← C همراه D2ِ صفحه‌ساز.
+
+**کجا حدس زده‌ام:** ~۹۰۰ خطِ حلقهٔ قدیمی از فهرست تابع‌هاست، نه از حذف واقعی. ممکن است یکی دو نام هنگام ساختن باید `pub` شوند.
+
 ## 2026-12-31 · Page builder and look: the other five pieces (part 2)
 
 About: dev `97fed9c54` · part 1, with the table of the pieces, stands just below. The steps by number are the ones I could find in F's
