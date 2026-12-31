@@ -2,6 +2,18 @@
 
 What the session F (reader of kernel and architecture) answered, newest first. An answer is a reading, not an approval of a merge by the founder. In a block, M = seen in the code or the page, J = judgement; F ran no tests unless it says so.
 
+## 2026-12-31 21:46 UTC · The founder's yes: the first e-mail is the owner's setup link
+
+About: 013b956de
+
+```text
+برای ۵ · جوابِ بنیان‌گذار در پنجرهٔ F: «بله، اول لینک»
+
+اولین کارِ ایمیل در خطِ خارج: فرستادنِ لینکِ راه‌اندازی به صاحبِ سایت. کدِ ورود و خبرِ نوبت بعد از آن.
+متنِ کار را خودش به نشستی می‌دهد که طرح را آورده بود: یک صفحه طرح برای شما، و crates/providers/resend تنها. بعد می‌ایستد.
+بخشِ core پس از طرح و با «بله»ی جدای او به نام‌ها.
+```
+
 ## 2026-12-31 21:45 UTC · req.person and the brief's test: yes; e-mail: what it is for
 
 About: claude/request-person 23aa017cb, claude/brief-race dfe18ff52 (#1647)
