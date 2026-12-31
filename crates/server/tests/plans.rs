@@ -790,3 +790,41 @@ async fn a_receipt_says_confirmed_only_of_a_purchase_that_is_paid() {
     assert!(html.contains(r#"data-status="refunded""#), "{html}");
     assert!(!html.contains(confirmed), "{html}");
 }
+
+#[tokio::test]
+async fn a_receipt_says_only_what_fits_the_purchase() {
+    let sms = Arc::new(Sms::default());
+    let t = setup_with(Some(sms.clone())).await;
+    create_plan(&t).await;
+    let me = member_sign_in(&t, &sms, "09121234567").await;
+    let shown = async |path: &str, said: &str| {
+        let uri = format!("{path}?pay={said}");
+        text(send(&t, "GET", &uri, &[("cookie", &me)], None).await).await
+    };
+    let sentences = [
+        ("ok", "خرید شما ثبت و فعال شد"),
+        ("pending", "خودکار بررسی می‌شود"),
+        ("failed", "مبلغی کسر نشده است"),
+        ("mismatch", "با این سفارش جور نبود"),
+    ];
+    let fit = async |path: &str, fits: &[&str]| {
+        for (said, sentence) in sentences {
+            let html = shown(path, said).await;
+            assert_eq!(
+                html.contains(sentence),
+                fits.contains(&said),
+                "{said}: {html}"
+            );
+        }
+    };
+
+    let track = member_buy(&t, &me).await;
+    t.gateway.pay(&track);
+    let receipt = callback_with(&t, &format!("trackId={track}&success=1&status=2")).await;
+    fit(receipt.split('?').next().unwrap(), &["ok"]).await;
+
+    let cancelled = member_buy(&t, &me).await;
+    t.gateway.with(&cancelled, |p| p.status = 3);
+    let receipt = callback_with(&t, &format!("trackId={cancelled}&success=0&status=3")).await;
+    fit(receipt.split('?').next().unwrap(), &["failed", "mismatch"]).await;
+}

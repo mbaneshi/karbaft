@@ -342,6 +342,15 @@ fn status_label(s: PurchaseStatus) -> &'static str {
     }
 }
 
+/// Whether the callback's `pay=<said>` is still true of a purchase.
+fn fits(said: &str, status: PurchaseStatus) -> bool {
+    use PurchaseStatus::{Expired, Failed, Paid, Pending};
+    matches!(
+        (said, status),
+        ("ok", Paid) | ("pending", Pending) | ("failed", Failed | Expired) | ("mismatch", Failed)
+    )
+}
+
 /// What the gateway callback's `pay=<status>` tells the payer.
 fn pay_message(s: &str) -> Option<&'static str> {
     Some(match s {
@@ -398,9 +407,9 @@ async fn receipt(
         )
         .await;
     };
-    // The address is old news: a purchase given back since is not confirmed.
-    let paid = p.status == PurchaseStatus::Paid;
-    let said = q.pay.as_deref().filter(|s| *s != "ok" || paid);
+    // The address is old news: each sentence is said only of a purchase it
+    // still fits.
+    let said = q.pay.as_deref().filter(|s| fits(s, p.status));
     let message = said.and_then(pay_message);
     let (terms, refund) = policy_links(&state).await;
     let ok = said == Some("ok");

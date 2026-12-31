@@ -43,7 +43,7 @@ The numbers below are the starting numbers, counted on `dev` `67052936f`: the fi
 | Agent and brief | a consumer of the kernel: the agent loop | 5,131 | 76 | 23 |
 | Page builder and look | a shared program | 10,271 | 66 | 170 |
 | Visitor numbers | a shared program | 2,935 | 3 | 12 |
-| Members and plans | a shared program | 3,376 | 47 | 19 |
+| Members and plans | a shared program | 3,385 | 47 | 19 |
 | Sign-in and staff | a shared program | 2,193 | 37 | 49 |
 | Files | a shared program; its disk adapter (487 lines) is `karb-provider-disk` beside `s3`, not counted here | 3,277 | 28 | 30 |
 | Languages | a shared program | 1,508 | 17 | 51 |
