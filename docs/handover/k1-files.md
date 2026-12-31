@@ -1,5 +1,7 @@
 # The row Files, first part: the disk and the picture work leave the kernel
 
+**Take `claude/files-step-files-b`, not `claude/files-step-files`:** the same tree as `9d6515b71`. The old branch holds a commit of the row Packs without its `Raises:` line, which would stop a train (`k1-packs.md` on `claude/files-step-packs-b`).
+
 By k1, on `train/1` `756475cee`. Moves only. No stored file, address or table changes. Entering `dev` is the founder's choice (session 5).
 
 | From | To | Lines |
@@ -15,4 +17,30 @@ In pairs: the row 4,233 -> 3,282 lines, 29 -> 27 doors, 26 calls; the kernel 43,
 
 **Checked** (debug): the two crates 12, core `storage` 12, `architecture`, `debt_guard`, `leaves_map`, `sdk_boundary` 47; server `storage_api`, `studio_api`, `chat_documents`, `restore_proof`, `stored_time_form` 64; clippy. Not run: the 22 parts, a release build, an upgrade with real files.
 
-**Next in this row,** by the closed list: `Answer::Stored`, uploads with a limit from the config, the customer beside a person on one address, the wallet's hold. Each waits for its door; none is begun.
+# Second part: the service leaves the kernel
+
+Branch `claude/files-step-files`, on the first part with `dev` `87636e632` inside. F2 said yes to the first part (batch 3).
+
+`core/storage/mod.rs` is `crates/files` (`karb-files`), its 12 tests with it. In the kernel stays the door: `blob.rs` (what a store of bytes must do), `content.rs` (safe names and types, which the kernel's own answers use) and the config.
+
+In pairs: the row 3,282 -> 1,886 lines, 27 -> 12 doors, 26 calls; the kernel 42,425 -> 41,030 lines (claimed); 1,484 in `karb-files` with its folder, with a row of its own. It writes the four old tables with its own SQL, as `F` ruled for shared programs (03:36 UTC, 4). `core/` had no caller of it.
+
+**Not a pure move:** use lines; three places say `Actor::job(&[])` where they said `Actor::system()`: the same actor, by the way open to code outside the kernel (`debt_guard` asks for it).
+
+**Checked on this head** (debug): `karb-files`, `s3`, `disk` and server `storage_api`, `studio_api`, `chat_documents`, `end_users`, `agent_api`, `boundary_ratchet`: 130 passed, none failed; all source guards; clippy on the workspace.
+
+**Checked before, on `d5653edfd`:** `karb-files` 12, `s3` and `disk` 10, server `storage_api`, `studio_api`, `chat_documents`, `end_users`, `agent_api`, `restore_proof`, `pack_demo`, `boundary_ratchet` 133, core guards; clippy on the whole workspace. Not run: the 22 parts, a release build.
+
+## On `train/3`
+
+This branch holds `claude/files-step-packs-b` `784b835a6` (`train/3` `517e2ecf4` with the row Packs) and the files service on top. The first part (the disk and the pictures) is in `train/3` already.
+
+**The guard for SQL that writes outside the kernel** (new in `train/3`) would have gone from 188 to 204. By `F`'s rule and 5's word the service's SQL now stands in one folder, `crates/files/src/store/`, all thirty texts, letter for letter the same: **188 stays, and 16 stand beside it with a guard of their own**, named one by one in `docs/architecture/files-writes.md`. Planted, each found: a seventeenth, another table, one without a reason, SQL beside the folder.
+
+**`F`'s conditions (`47b09a839`):** the guard knows the four tables by name; no sentence and no transaction border changed; the kernel's question in `end_user.rs` stays and is counted by name, with the server's three reads (`api/storage.rs`, `end_users.rs`, `storage.rs`), which become functions of `karb-files` with the addresses. A new reader, or a write by one of the four, is red. Planted again on this head: a fifth table, a write outside `store/`, a new reader.
+
+F2's two wishes are done: `sdk_boundary` refuses `karb_files` and `karb_packs` in a module; `LEAVES.md` says beside the row that `core/end_user.rs` asks `storage_object` itself.
+
+**By FD-95** this row's move is free once a second session ran it and every answer is the same: `steward worker 2`, with `scripts/by-use`.
+
+**Still in this row:** `server/storage.rs` and `server/api/storage.rs`, the addresses. They wait for the doors: an answer that names a stored file, a limit from the config, the customer beside a person, a stalled body cut off.

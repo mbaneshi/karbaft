@@ -3,7 +3,7 @@
 //! whoever may read every chat (`data:read`). A file of the site's own that
 //! is attached to a chat stays where it is; the chat only points to it.
 
-use karb_core::storage::CHAT_SUBJECT;
+use karb_files::CHAT_SUBJECT;
 
 pub(crate) fn subject(person: &str) -> String {
     format!("{CHAT_SUBJECT}{person}")

@@ -24,7 +24,7 @@ use axum::{
     routing::get,
 };
 use karb_core::config::Config;
-use karb_core::storage::Backend;
+use karb_files::Backend;
 use std::collections::BTreeMap;
 use std::io::ErrorKind;
 use std::path::{Path as FsPath, PathBuf};

@@ -21,7 +21,7 @@ use karb_core::auth::{Actor, ActorKind};
 use karb_core::clock::FixedClock;
 use karb_core::ctx::Ctx;
 use karb_core::storage::blob::{BlobKey, BlobStore, CompletedPart};
-use karb_core::storage::{Kind, Limits, Scope, StartUpload, Storage, StorageError};
+use karb_files::{Kind, Limits, Scope, StartUpload, Storage, StorageError};
 use karb_provider_s3::S3Store;
 use sha2::{Digest, Sha256};
 use std::collections::{BTreeMap, HashMap};

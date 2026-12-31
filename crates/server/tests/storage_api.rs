@@ -19,8 +19,8 @@ use karb_core::{
     module::{Capabilities, Module},
     sdk::{AppMount, ModuleBuilder},
     site::SiteModule,
-    storage::StorageConfig,
 };
+use karb_files::StorageConfig;
 use karb_server::app::{AppState, build_app_with};
 use karb_server::storage::{MemberLimits, SubjectResolver};
 use serde_json::{Value, json};
@@ -1443,7 +1443,7 @@ async fn list_next_cursor_is_present_iff_more_rows_exist() {
             .put_small(
                 &ctx,
                 "site",
-                karb_core::storage::Kind::File,
+                karb_files::Kind::File,
                 &format!("f{i}.txt"),
                 "text/plain",
                 b"x".to_vec(),

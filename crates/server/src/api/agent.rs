@@ -21,11 +21,11 @@ use karb_core::{
     command_tools::command_tools,
     ctx::Ctx,
     policy::Decision,
-    storage::{CHAT_SUBJECT, SITE_SUBJECT, Scope, StorageError},
 };
 use karb_docs::{Limits, Note, Refusal, sandbox::Sandbox};
 use karb_engine::agent::{self, AgentError};
 use karb_engine::{ChatError, MAX_DOCUMENT_CHARS, TurnDocument, TurnOutcome, TurnProgress};
+use karb_files::{CHAT_SUBJECT, SITE_SUBJECT, Scope, StorageError};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
