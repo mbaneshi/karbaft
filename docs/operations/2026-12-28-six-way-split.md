@@ -2,6 +2,15 @@
 
 > **This page is on the branch `claude/trusting-cray-sgnwz2`, not on `dev`:** `git fetch origin claude/trusting-cray-sgnwz2 && git show FETCH_HEAD:docs/operations/2026-12-28-six-way-split.md`
 >
+> ## train/a2 (#1553), 419686c5f, tree 6769a9d9: begun by hand (02:12 UTC); whole? NOT YET
+>
+> The loops on 351f25753 pass it over: train/release-notes and train/a stand before it, and that queue knows no drafts. So my machine takes its pieces by hand since now, with claims; Mbaneshi karbaft is asked for the same. **`shop`, `export`, workers 2 and 3 work for nothing meanwhile (tree d1fa3f13).** Either of two ends that:
+>
+> 1. **`G`'s yes to 1f8fd28e0** (below), then every machine switches between two pieces, and nobody runs by hand any more;
+> 2. or `13` pushes the same commit once more as a maker's branch: `git push origin 419686c5f:refs/heads/try/a2`. The old queue takes it when train/a has no free piece.
+>
+> *The makers' old branches* (site-facts, country-step-1, join-modules-1, crm-booking-1 and -2, mcp-piece1) need no list in the queue: a `try/*` comes only after every train, and without the tip of `dev` it is not taken at all. The merge of #1553 puts them all out; their makers only should NOT take `dev` in again.
+>
 > ## For `G`: 1f8fd28e015d63a9e2369c114ca8e2524a299ee5, only the difference to your yes at 5f463a4c4 (02:15 UTC)
 >
 > `git diff 5f463a4c4 1f8fd28e0 -- scripts`. Sums: check-queue f6798d17e5f4532aa01824e1205c3e17d5c6d22e, check-share 9c09337cac60638eb88f89a7a56547fbcd61eb0f. 90 tests.
