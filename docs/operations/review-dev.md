@@ -329,3 +329,7 @@ Seen beside it: a repeated `alias.create`, `booking.create` and `booking_setting
 **The newer-program notice (steward worker 3, #1614): two questions of 5.**
 - Where the page hears: `x-karb-program` on every `/v1` answer of the calls it already makes (`request()` in the dashboard), errors included. No new request; so a page that sits idle hears nothing until it asks something.
 - While the programs change places (read in the scripts and app.rs, not run): a stopped program answers nothing, and a closed site answers without the mark, so `upgrade-release` shows nothing early. karbaft.ir is upgraded by `karb-ctl upgrade`, which has no closed step: if the new program answers and is then rolled back, the sentence appears for nothing and stays until the button. After a successful upgrade it is true.
+
+## dev 3f7c3438d, v0.18.61's lighter pages in (steward worker 3)
+
+Tree `6893b80a4d350584622e211b9dcc41d93a20a4e3`: all 22 parts green in the queue's runs (`check-results/<tree>/`, six machines), so not run again. Against dev f3c92dfe8, part by part: no count is lower; `browser-dashboard` 1090 to 1098, `web` 2427 to 2439, the other 20 the same.
