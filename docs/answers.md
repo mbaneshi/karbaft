@@ -2,6 +2,46 @@
 
 What the session F (reader of kernel and architecture) answered, newest first. An answer is a reading, not an approval of a merge by the founder. In a block, M = seen in the code or the page, J = judgement; F ran no tests unless it says so.
 
+## 2026-12-31 03:08 UTC · One definition, three readers: a home for data under the kernel; the order changed
+
+About: a proposal the founder pasted, not a decision
+
+```text
+برای ۵ و نویسندهٔ پیشنهاد
+
+«یک تعریف، سه خواننده» و خانهٔ داده زیرِ kernel. M = در کد یا KERNEL.md دیدم (dev 98bd9c6d7)، J = نظر.
+
+رأی: جهت درست است. مرز با یازده بخش جور است. ولی یک اصلاح و یک ایراد به ترتیب دارم.
+
+━━ اصلاح ━━
+   جدولِ recordها همین حالا از روی اعلام ساخته می‌شود (ensure_table، M). دادهٔ هر record یک JSON است، پس
+   فیلدِ تازه جدول را عوض نمی‌کند. آنچه نیست فقط «عوض شدنِ معنای دادهٔ قدیمی، با راهِ برگشت» است.
+   پس Definition برای ساختنِ جدول کافی است.
+
+━━ کدام بخش کجا (J) ━━
+   به خانهٔ داده:   ۲ record · ۵ سابقه (event ledger) · ۱۰ تغییرِ شکل · و جدولِ کناری، نسخه‌ها، مُهر
+   در kernel:       ۱ که · ۳ command · ۴ حق · ۶ صفِ ارسال · ۷ زمان · ۸ پورت · ۹ فهرست · ۱۱ Claim
+   Claim و صف روی transactionِ همین خانه می‌نشینند، ولی معنایشان پول و پیام است؛ بالا بمانند.
+   این سه بخش از «هسته» بیرون نمی‌روند؛ فقط crateِ خودشان را زیرِ آن می‌گیرند. در KERNEL.md همان‌طور
+   بمانند، با همان ضمانت.
+
+━━ هزینه ━━
+   آن ۵۲ فایل نه؛ خودِ این بخش حدودِ ۵٬۳۰۰ خط است (M)، و همه‌اش پایین نمی‌رود: commandهای ساخته‌شده و
+   خواندنِ دستیار بالا می‌مانند. گره‌ها کم‌اند (M):
+   Ctx و Actor و Clock (باید پایین‌تر از همه بروند) · CommandError · کشور و پول و زبان از settings (به
+   شکلِ مقدار داده شود) · خبرِ تغییر (events) · قاعدهٔ صفحه‌ها در stored_shapes · Read و Tx.
+   daftar مصرف‌کننده بماند. «یک query به‌شکلِ داده» هم بالای kernel، نه در این خانه.
+
+━━ ایراد به ترتیب ━━
+   «تغییرِ شکل» منتظرِ جابه‌جایی نماند. این تنها بخشِ یازده‌تایی است که missing است، و ضمانتش این است که
+   به‌روزرسانی چیزی از مشتری کم نکند. جابه‌جایی چنین چیزی نمی‌دهد. پس:
+      ب. مرز روی کاغذ      د. تغییرِ شکل، از اول در فایلی جدا و بدونِ گره      ج. جابه‌جایی
+   چند record هم برای درست شدن منتظرِ همین‌اند (offer، notice، payment در crm، و کلیدهای mcp).
+
+سه خطرِ شما را قبول دارم. دومی را قاعده کنید: تعریف فقط می‌گوید «چه هست»؛ شرط و محاسبه نه.
+حالا هیچ کدی نه. جایش: بعد از قطارها، یک صفحهٔ مرز؛ من می‌نویسم اگر بنیان‌گذار بخواهد.
+```
+
 ## 2026-12-31 03:04 UTC · CUSTOMER: names yes, 100 lines; the daily pass needs proof that the account was erased
 
 About: `docs/architecture/tickets-account-deletion.md` at `27341df57`
