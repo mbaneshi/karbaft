@@ -19,7 +19,7 @@ pub struct ControlRoomSettings {
     #[schemars(extend(
         "x-label" = "دامنهٔ سایت‌های تازه",
         "x-widget" = "text",
-        "x-hint" = "مثلاً karbaft.ir؛ باید با PROVISION_ZONE سرور یکی باشد"
+        "x-hint" = "مثلاً example.ir؛ باید با PROVISION_ZONE سرور یکی باشد"
     ))]
     pub provision_zone: Option<String>,
     /// Hosts that call the control room instead of being polled (the agent's
@@ -67,7 +67,7 @@ impl SettingsGroup for ControlRoomSettings {
         {
             return Err(FieldErrors::root(
                 "pattern",
-                "provision_zone: a lower-case domain such as karbaft.ir".into(),
+                "provision_zone: a lower-case domain such as example.ir".into(),
             ));
         }
         let mut seen = std::collections::BTreeSet::new();
