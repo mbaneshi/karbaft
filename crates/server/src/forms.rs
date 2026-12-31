@@ -19,7 +19,6 @@ use chrono::{DateTime, Duration, Utc};
 use karb_core::site::Page;
 use karb_core::text::Lang;
 use minijinja::context;
-use sha2::{Digest, Sha256};
 use std::collections::{BTreeMap, HashMap, VecDeque};
 use std::convert::Infallible;
 use std::net::{IpAddr, SocketAddr};
@@ -177,86 +176,6 @@ impl RateLimiter {
     }
 }
 
-/// The limits of what a buyer sends on the store's pages: an order, a purchase
-/// request, a note of payment. Many phones share one address, so what fills up
-/// is narrow and only what was stored counts.
-///
-/// Per 10 minutes:
-/// - 5 new records per address and subject (the cart, the product or the
-///   order's page);
-/// - 20 new orders and requests per address, whatever the subject, so a
-///   different cart each time is no way round;
-/// - 60 sends per address in all, stored or refused.
-pub struct BuyerLimits {
-    sends: RateLimiter,
-    purchases: RateLimiter,
-    subjects: RateLimiter,
-}
-
-/// What [`BuyerLimits::admit`] set aside, to give back when nothing was stored.
-pub struct Admitted {
-    client: String,
-    subject: String,
-    purchase: bool,
-}
-
-impl BuyerLimits {
-    pub fn new() -> BuyerLimits {
-        let window = Duration::minutes(10);
-        BuyerLimits {
-            sends: RateLimiter::new(60, window, 10_000),
-            purchases: RateLimiter::new(20, window, 10_000),
-            subjects: RateLimiter::new(5, window, 10_000),
-        }
-    }
-
-    /// `None` when over a bound. `purchase`: the send makes a new order or
-    /// request, not a note on one.
-    pub fn admit(
-        &self,
-        client: &str,
-        subject: &str,
-        purchase: bool,
-        now: DateTime<Utc>,
-    ) -> Option<Admitted> {
-        if !self.sends.allow(client, now) {
-            return None;
-        }
-        // Hashed: a key stays short whatever was posted, and holds no words.
-        let subject: String = Sha256::digest(subject.as_bytes())
-            .iter()
-            .map(|b| format!("{b:02x}"))
-            .collect();
-        let subject = format!("{client} {subject}");
-        if !self.subjects.allow(&subject, now) {
-            return None;
-        }
-        if purchase && !self.purchases.allow(client, now) {
-            self.subjects.refund(&subject);
-            return None;
-        }
-        Some(Admitted {
-            client: client.to_owned(),
-            subject,
-            purchase,
-        })
-    }
-
-    /// Nothing was stored: only the send itself still counts.
-    pub fn release(&self, admitted: Admitted) {
-        self.subjects.refund(&admitted.subject);
-        if admitted.purchase {
-            self.purchases.refund(&admitted.client);
-        }
-    }
-}
-
-impl Default for BuyerLimits {
-    fn default() -> BuyerLimits {
-        BuyerLimits::new()
-    }
-}
-
 /// The rate-limit key: the TCP peer, or with `trust_proxy` the last
 /// `X-Forwarded-For` entry (the address our own proxy saw; earlier entries
 /// are client-supplied). IPv6 is keyed by its /64, which one client
@@ -363,6 +282,11 @@ pub(crate) async fn rate_limited(state: &AppState, client: &str) -> Option<Respo
     if state.intake_limiter.allow(client, state.clock.now()) {
         return None;
     }
+    Some(too_many(state, 600).await)
+}
+
+/// The 429 notice, to be tried again in `secs`.
+pub(crate) async fn too_many(state: &AppState, secs: u64) -> Response {
     let (title, message) = if state.live.base() == Lang::Pt {
         (
             "Demasiadas tentativas",
@@ -383,8 +307,8 @@ pub(crate) async fn rate_limited(state: &AppState, client: &str) -> Option<Respo
     )
     .await;
     res.headers_mut()
-        .insert(header::RETRY_AFTER, HeaderValue::from_static("600"));
-    Some(res)
+        .insert(header::RETRY_AFTER, HeaderValue::from(secs));
+    res
 }
 
 /// The page again with a form's errors, in the second language `lang`

@@ -105,6 +105,15 @@ impl Module for Shop {
             delay: Duration::ZERO,
             perms: &["shop_order:system"],
         });
+        // What a buyer sends, per 10 minutes. Many phones share one address,
+        // so what fills up is narrow and only what was stored counts, but for
+        // `sends`: every order, request and payment note, stored or refused.
+        // `subjects`: new records per caller and cart, product or order page.
+        // `purchases`: new orders and requests, whatever the subject.
+        let ten_minutes = std::time::Duration::from_secs(10 * 60);
+        m.limit("sends", 60, ten_minutes);
+        m.limit("subjects", 5, ten_minutes);
+        m.limit("purchases", 20, ten_minutes);
         pages::register(m);
         order_pages::register(m);
     }

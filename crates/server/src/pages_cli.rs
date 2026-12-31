@@ -10,7 +10,7 @@ use karb_core::ctx::Ctx;
 use karb_core::site::change::{ChangeOp, apply};
 use karb_core::site::composition::{has_template, is_instance};
 use karb_core::site::{Page, is_container};
-use karb_core::theme::scale::WidthStep;
+use karb_theme::scale::WidthStep;
 use serde_json::{Value, json};
 
 /// What flatten did, or would do, to one page.

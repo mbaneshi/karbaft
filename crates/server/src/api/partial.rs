@@ -17,7 +17,7 @@
 //! records only, any other row answers as one that does not exist.
 
 use crate::app::AppState;
-use karb_core::agent::turn::OUR_NOTES;
+use karb_core::command_tools::OUR_NOTES;
 use karb_core::{
     command::{CommandError, FieldErrors},
     ctx::Ctx,

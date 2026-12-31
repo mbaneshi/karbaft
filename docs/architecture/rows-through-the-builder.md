@@ -78,13 +78,19 @@ sdk. `build_gated` keeps its shape: it sees only the trait of the gate, and the 
 
 ## The others
 
-Four files of the server still take `&mut Commands`:
+Three files of the server still take `&mut Commands`:
 
 | Row | Way | What stands in front |
 |---|---|---|
 | `content_plan` | whole into the `content` module | whether the site has a bot: the sdk has no way to ask. The site's time zone: the same |
-| `brief`, `proactive`, `work_rules` | wait | setting values come with piece 3, running another command with piece 5b, the inbox and proposals with the row Agent and brief |
+| `brief`, `proactive` | wait | setting values come with piece 3, running another command with piece 5b, the inbox and proposals with the row Agent and brief |
 
-`work_rules` is not the case of `content_plan`: it reads the records of `leads` and the bookings, which the `work` module may not (ADR 0022).
-F: no code now. It leaves with the row Tasks, after pieces 3 and 5b and the row Booking: `leads` and `appointments` say "this waits for a
-person", the kernel gathers, `work` makes the task. The settings key stays `task_rules`.
+## Gone: the task rules, `work_rules.rs`
+
+They are the `work` module's now (`pass.rs`, the job `work.rules`). The plan written here before, that `leads` and `appointments` say "this waits
+for a person" and the kernel gathers, is withdrawn. `work` asks by name (`leads.new_since`, `leads.one`, `appointments.unconfirmed`; see
+[`named-read.md`](named-read.md)), and each answer is its owner's: whether a drafted follow-up waits is said by `leads`, which asks
+`Read::proposed` about its own command. The pass takes one `Read`; each task is written on its own, under `work.ensure` or `work.close`. The
+settings key stays `task_rules`.
+
+With `work` off the job is refused and ends `skipped`, which counts as no failure.

@@ -23,7 +23,7 @@ use karb_core::site::{
     Block, ChromeSettings, Page, Post, Spacing, Surface, block_def, node::Node, props_valid,
     theme::ThemeSettings,
 };
-use karb_core::theme::scale::{Screen, SpaceStep, WidthStep};
+use karb_theme::scale::{Screen, SpaceStep, WidthStep};
 use minijinja::{Value, context, value::Serde};
 use serde::Deserialize;
 use std::collections::{BTreeMap, BTreeSet};
@@ -404,7 +404,7 @@ pub(crate) async fn base_ctx_in(
     // Every scale value is a checked `Css` (no `;`, braces, quotes or `<`),
     // so it is safe inside a `<style>`.
     let scales = theme.scales();
-    let safe = |c: &karb_core::theme::scale::Css| Value::from_safe_string(c.as_str().to_owned());
+    let safe = |c: &karb_theme::scale::Css| Value::from_safe_string(c.as_str().to_owned());
     let theme = Value::from(std::collections::BTreeMap::from([
         ("css", Value::from_safe_string(css.to_string())),
         ("preset", Value::from(theme.preset.id())),
@@ -1318,11 +1318,11 @@ pub(crate) async fn render_page_in(
             let named = f.props.get("tone").and_then(|t| t.as_str());
             let tone = named
                 .and_then(|n| {
-                    karb_core::theme::scale::Tone::ALL
+                    karb_theme::scale::Tone::ALL
                         .into_iter()
                         .find(|x| x.name() == n)
                 })
-                .or(karb_core::theme::scale::Tone::ALL.get(i).copied());
+                .or(karb_theme::scale::Tone::ALL.get(i).copied());
             surfaces.extend(tone.map(Surface::Tone));
         }
     }
@@ -1333,7 +1333,7 @@ pub(crate) async fn render_page_in(
             .filter(|b| b.type_ == "frame")
             .filter_map(|b| b.props.get("tone")?.as_str())
             .filter_map(|t| {
-                karb_core::theme::scale::Tone::ALL
+                karb_theme::scale::Tone::ALL
                     .into_iter()
                     .find(|x| x.name() == t)
             })

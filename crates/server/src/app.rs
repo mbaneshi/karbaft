@@ -2,7 +2,7 @@ use crate::supervise::{TaskBoard, supervise_on};
 use crate::{
     admin, api,
     flash::Flash,
-    forms::{BuyerLimits, RateLimiter},
+    forms::RateLimiter,
     health,
     live::{Live, spawn_reloader},
     maintenance::Maintenance,
@@ -19,7 +19,6 @@ use axum::{
 };
 use karb_core::types::phone::Country;
 use karb_core::{
-    agent::{AgentDeps, Brain},
     auth::{Actor, PasswordGate},
     changeset::Changesets,
     clock::{Clock, SystemClock},
@@ -41,6 +40,7 @@ use karb_core::{
     site::{ChromeSettings, SiteModule, theme::ThemeSettings},
     wallet,
 };
+use karb_engine::agent::{AgentDeps, Brain};
 use karb_engine::register_engine_commands;
 use karb_provider_bale::Bale;
 use karb_provider_ifthenpay::Ifthenpay;
@@ -99,8 +99,6 @@ pub struct AppState {
     pub intake_limiter: Arc<RateLimiter>,
     /// Refused sends waiting for their redirect to be read ([`Flash`]).
     pub flash: Arc<Flash>,
-    /// The store's order, request and payment-note sends ([`BuyerLimits`]).
-    pub buyer_limits: Arc<BuyerLimits>,
     /// Per-IP limit for booking holds and code confirms (separate budget).
     pub booking_limiter: Arc<RateLimiter>,
     /// Booking codes by SMS: the site-wide hourly cap and wrong codes per
@@ -475,10 +473,6 @@ fn kernel_jobs(caps: &Capabilities) -> Vec<(String, JobDecl)> {
             },
         ),
     ];
-    // The task rules (`crate::work_rules`): each off until switched on. A build
-    // without the tasks has neither the rules nor their settings.
-    #[cfg(feature = "work")]
-    jobs.push((KERNEL.to_owned(), crate::work_rules::JOB));
     if caps.has("messenger") || caps.has("sms") {
         jobs.push((KERNEL.to_owned(), OUTBOX_JOB));
     }
@@ -581,6 +575,30 @@ fn spawn_link_poller(
 }
 
 const RETENTION_EVERY: Duration = Duration::from_secs(24 * 60 * 60);
+
+const LIMITS_FORGET_EVERY: Duration = Duration::from_secs(60);
+
+/// Drops what the modules' limits counted once its window is over, so that no
+/// key waits for another call to leave the memory.
+fn spawn_limits_keeping(
+    tasks: &Arc<TaskBoard>,
+    modules: Arc<ModuleRegistry>,
+    clock: Arc<dyn Clock>,
+) {
+    supervise_on(tasks, "limits-keeping", move || {
+        let (modules, clock) = (modules.clone(), clock.clone());
+        async move {
+            let mut tick = tokio::time::interval(LIMITS_FORGET_EVERY);
+            tick.set_missed_tick_behavior(MissedTickBehavior::Delay);
+            loop {
+                tick.tick().await;
+                for (_, address) in modules.addresses() {
+                    address.limits().forget(clock.now());
+                }
+            }
+        }
+    });
+}
 
 /// Runs the retention sweep at start-up and then daily (H0-4). Errors are
 /// logged and retried at the next tick; a panic restarts it (H0-5).
@@ -822,6 +840,7 @@ pub async fn build_app_with(
     crate::health::spawn_audit_verifier(state.clone());
     spawn_visit_flushes(&state);
     crate::health::spawn_write_probe(state.clone());
+    spawn_limits_keeping(&state.tasks, state.modules.clone(), state.clock.clone());
     spawn_retention_sweep(
         &state.tasks,
         state.pool.clone(),
@@ -973,8 +992,6 @@ async fn build_parts(
     registry.register::<crate::proactive::ProactiveSettings>();
     registry.register::<crate::sample_site::PublicSample>();
     registry.register::<crate::brief::BriefSettings>();
-    #[cfg(feature = "work")]
-    registry.register::<crate::work_rules::TaskRules>();
     if config.control_room.is_some() {
         registry.register::<crate::fleet::ControlRoomSettings>();
     }
@@ -1122,19 +1139,15 @@ async fn build_parts(
         &proposals,
     )
     .await?;
-    #[cfg(feature = "work")]
-    let task_commands =
-        crate::work_rules::register_commands(&mut commands, &config, &pool, &settings, &modules);
     // registration: end
     let mut declared = modules.subscriptions();
     declared.extend(crate::colleagues::subscriptions());
     let subscriptions = karb_core::subscription::Subscriptions::new(pool.clone(), declared)?;
     subscriptions.register_commands(&mut commands);
     modules.check_waiting_rights(&commands)?;
+    crate::views::install_module_reads(&modules)?;
     let commands = Arc::new(commands);
     subscriptions.check(&commands)?;
-    #[cfg(feature = "work")]
-    let _ = task_commands.set(Arc::downgrade(&commands));
     // A broken job declaration stops the boot with its message. This only
     // checks: `build_app_with` writes the rows.
     let jobs = Arc::new(karb_core::jobs::Jobs::new(
@@ -1180,8 +1193,8 @@ async fn build_parts(
     .with_record_proposals(proposals.clone(), modules.agent_proposed());
     // At most this many of the assistant's proposals wait at once: from one
     // person, and on the whole site.
-    proposals.limit_each(karb_core::agent::ASSISTANT_ORIGIN, 20);
-    proposals.limit(karb_core::agent::ASSISTANT_ORIGIN, 60);
+    proposals.limit_each(karb_engine::agent::ASSISTANT_ORIGIN, 20);
+    proposals.limit(karb_engine::agent::ASSISTANT_ORIGIN, 60);
     #[cfg(feature = "mcp")]
     proposals.limit(crate::api::mcp::ORIGIN, crate::api::mcp::MAX_PENDING);
     #[cfg(feature = "mcp")]
@@ -1251,7 +1264,6 @@ async fn build_parts(
         inbound,
         intake_limiter: Arc::new(RateLimiter::intake()),
         flash: Arc::default(),
-        buyer_limits: Arc::new(BuyerLimits::new()),
         booking_limiter: Arc::new(RateLimiter::booking()),
         booking_limits,
         beacon_limiter: Arc::new(RateLimiter::new(60, chrono::Duration::minutes(1), 10_000)),

@@ -39,7 +39,6 @@ use axum::{
 use karb_core::owner_work::StepState;
 use karb_core::site::Page;
 use karb_core::{
-    agent::Brain,
     ctx::Ctx,
     eventlog::{self, NewEvent},
     notify::NotifySettings,
@@ -47,6 +46,7 @@ use karb_core::{
     settings::{SettingsGroup, site::SiteSettings},
     site::ChromeSettings,
 };
+use karb_engine::agent::Brain;
 use serde::Serialize;
 use serde_json::Value;
 
