@@ -4,7 +4,7 @@ By the steward, for session 5. Newest first. Work list: `2026-12-31-crm-booking-
 
 ## Needed
 
-Two answers from 5: the doors of row Booking (01:34), and the price of appt-1 (newest report). The founder allowed the steward to push to `claude/crm-*`, `claude/appt-*` and `try/*` (31 December, in the steward's window; no force, no deleting, no merging).
+Nothing at the moment. The founder allowed the steward to push to `claude/crm-*`, `claude/appt-*` and `try/*` (31 December, in the steward's window; no force, no deleting, no merging).
 
 m1 and m2 are running (5, 31 December). What `accounts` learned came from 5: a count by reading is off by one or two; `OR`, `IN` and `lower` become one or two finds and a filter in Rust; a tie once broken by rowid is now broken by id, write it down; an unfinished branch that is pushed is worth more than a finished one nobody sees.
 
@@ -16,9 +16,30 @@ m1 and m2 are running (5, 31 December). What `accounts` learned came from 5: a c
 | the demo link's query (`crm.demo_link.open`) | `Find::filled(field)`, written as `{field} != ''` without a parameter, at most 10 lines, after the side table (F) |
 | `said_no::keep`: a contact's no is written on the business with raw SQL and no event | its own turn; it gets an event then. Don't touch it now |
 
+**Three places that want a read of chosen fields** (for F, when the line is empty). Each reads whole rows today where a field or two would do. Times in an optimised build, today's SQL against `find`:
+
+| Place | How often | Before -> with `find` |
+|---|---|---|
+| `said_no::closed` (crm) | with every message sent | one in fifty said no: 4.9 -> 8.0 ms at 400 businesses, 52.7 -> 87.5 ms at 4,000. Stays SQL |
+| the day's count of bookings (`counts::bookings_on`) | the morning brief and the task rules | 29 -> 43 ms at 20,000 bookings. In the first piece |
+| coming and past bookings (`upcoming.rs`, appt-1) | the staff's list | 13 -> 25 ms at 2,000 bookings, 90 -> 230 ms at 20,000. Waits |
+
+The first is the steward's measurement, the two others are m2's.
+
 **For every maker:** a query that leans on an index with a `WHERE` gets an `EXPLAIN` before it moves; write the plan before and after in the commit.
 
 ## Report
+
+**31 December, 01:42 UTC. Two small pieces, one on the other; everything else waits (the founder, 05:06).**
+
+| Piece | Head | What | State |
+|---|---|---|---|
+| 1 | `claude/crm-booking-1`, `try/crm-booking-1` 5e0b20aaa | appt-0 | 5 has said yes to 26 doors. Module tests: 163 passed, none failed, `slots_yardstick` stopped by the steward before its end. Build without booking green. Whole run asked for |
+| 2 | `claude/crm-booking-2` d73dbfc03, on piece 1 | crm-0, repaired by the steward: only what has a caller, own names, `closed` as today | all boundary checks and the module's clippy green; lib and `crm.rs` 85 passed; the rest running. Goes on `try/` when piece 1 is through |
+
+Raw queries over both: 358 -> 350 -> 348.
+
+Waiting, pushed as they stand: appt-1 b118ac7c2, appt-2 78331a6ae, crm-1 3fd798659, crm-2 6eeb713b8, crm-3 a0133c6ae, crm-4 890734bc6. The crm sets must take piece 2 in before they go on: `rows::fetch` is `rows::record` there, and `closed` keeps its callers.
 
 **31 December, 01:36 UTC. The first piece is pushed: `claude/crm-booking-1` and `try/crm-booking-1`, 5e0b20aaa** (tree 043a8ef67, on dev `97fed9c54`). Clippy with `mcp` and all eight boundary checks green; the module's tests and the build without booking are running; the whole run is asked of the test machines. Numbers written: raw queries 358 -> 350, `.conn()` 441 -> 439, calls with a connection 387 -> 381, SQLite-only lines 491 -> 470, storage types 283 -> 277, server lines that name a module 106 -> 105, Booking lines 1,696 -> 1,684, doors 25 -> 26 (asked).
 
