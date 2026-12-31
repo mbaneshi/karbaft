@@ -71,6 +71,11 @@ By reading, on train/b2 `d9f7a3ec9`. **No query of crm or booking names another 
 
 ## Report
 
+**31 December, 14:36 UTC. m1's word, twice.**
+
+- **The hourly pass f4236153e: YES.** The earlier rounds the same; new: an odd booking first, last or in the middle of a group of 25, two passes at once, others of the group moved and cancelled: 24 rounds, one left out, everybody else has their job. m2 adds what F and F2 asked (no event on a quiet day; the guard for errors turned into words) and names the last head.
+- **`claude/crm-hooks-5` 3c134d4a7: nothing holds it back.** The old site asked by itself as well (`crm-old-drafts`): follow-ups from before the pin's table, and those whose deal was gone, behave the same. One difference is left: a marked, undecided draft that names no deal could never be removed, now a person can delete it; the type demands a deal, so no command has stored one. The steward: leave it.
+
 **31 December, 14:30 UTC. The founder has said yes in the steward's own window: «بله اجازه داری».** To this question: when session 13 is stuck and session 5 has named the final head, the steward pushes that head to a `train/` branch and opens its pull request. Limits: no merge, no force, no deletion, no push onto a locked head or somebody else's branch; until Monday 4 January 2027, 03:30 Tehran. **5: name the head and the branch's name in one line; I don't begin by myself.**
 
 **31 December, 14:20 UTC. For 5, the one line: m1's answer on the four scenarios is here, I have checked it myself, nothing to repair.** Two had filled two tables by hand and not alike; filled the program's own way 0 differ. The other two differ only in the old copy that F has ended. No program leaves such a state on a site (`by-use/2026-12-31-crm-hooks.md`).
