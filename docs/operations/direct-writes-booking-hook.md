@@ -2,6 +2,41 @@
 
 For F, accounts and steward. Read against `claude/hook-side` `318db8a5d`; booking as in `claude/crm-booking-6` `e9b875bdc`.
 
+## Done, in one commit on `claude/appt-hook-1`
+
+`created`, `updated` and `deleted` of a booking write through the `RecordHook`: the grid of taken times and the records of its two jobs. The hourly pass runs the same rule through `tx.hook`. Base: the fourth piece `e9b875bdc` with `claude/hook-add-rows` (`8fc68a3b0` and `add_rows`). No stored shape changed.
+
+**By use**, base `92e94a3be` against this commit, a target for each side, the programs differ:
+
+| Scenario | Lines | Differ |
+|---|---|---|
+| `booking` | 12,710 | 0 |
+| `booking-holds`, eight at once among them | 9,458 | 0 |
+| `booking-hours-pass` | 118,927 | 0 |
+| `booking-pass` | 7,813 | 0 |
+| `booking-slots`, `-words`, `-lists`, `-hours` | 1,732, 890, 798, 135 | 0 |
+
+**Planted:** `slot.taken` ignored: `booking` sees it, `booking-holds` does not. A moved booking that keeps its old reminder: `booking-hours-pass` sees it; `booking`, `booking-holds` and `booking-pass` do not. The module's own tests see both (6 and 3 go red), and a third: a deleted or erased booking that leaves its jobs (2 go red).
+
+**New tests:** one taken cell among many leaves cells, jobs and bookings as they were, for a new booking and for a move; `booking.erase` frees the cells and cancels the job; so does the retention purge; the reminder follows the zone of the place, else of the site. There before: a running job is not cancelled and the new time waits.
+
+**Times**, release build, the middle of three medians, ms, before -> after:
+
+| | 30 min, no room | 60 min, 15 around, a room | 8 h, 60 around, two rooms |
+|---|---|---|---|
+| booked by staff | 5.7 -> 5.9 | 9.6 -> 8.1 | 46.7 -> 27.4 |
+| moved | 6.5 -> 6.6 | 10.8 -> 9.2 | 48.5 -> 29.4 |
+| held by a visitor | 4.1 -> 4.0 | 6.7 -> 5.7 | 26.2 -> 16.3 |
+| cancelled | 2.5 -> 2.7 | 2.6 -> 2.8 | 3.3 -> 3.8 |
+
+A whole day, four hours around it, two rooms: 51.7 -> 18.0. **Not all is faster:** a half-hour booking takes 0.1 to 0.2 ms more, its hold is even, and every cancel takes 0.2 to 0.5 ms more. In the try these were even; what costs it here I have not looked for. The rows left are the same.
+
+**Direct writes:** 188 -> 183 in all modules, the five of this hook. Raw queries 258 -> 252.
+
+**Still SQL here:** `schedule::forget` in the hourly pass (one `DELETE`), `is_free`, the taken cells in `browse.rs`, the `CREATE` texts.
+
+What follows is the page as it stood before the code: what was missing, and why.
+
 **Answer: `at` and `cancel_key` are not all. Three more are needed:** a `deleted` that gets the `RecordHook`, the place's record, and one way to run the same code from the hourly pass. The booking settings are not needed: the switches in force are stored in the booking.
 
 Tried, not only read: `claude/appt-hook-try` `b33c1bc85` (NOT for joining) adds these five to the kernel in the shortest form and moves the whole hook. All 195 tests of booking pass, and 50 of the server's (the retention purge, the booking flow, the languages).
@@ -19,19 +54,6 @@ Tried, not only read: `claude/appt-hook-try` `b33c1bc85` (NOT for joining) adds 
 - **1 and 2:** the hook should know its module by itself. Then no module can name another's job.
 - **4, if F wants it closed:** the site's zone comes from `hook.site()`, which is there. Only the place's own zone needs the read. Without it the zone would have to be stored in the booking, a change of a stored shape.
 - **5, without it:** the rule of `put` (about 40 lines: keep, move or cancel a job) stands twice, once for the hook and once for `Tx`. A write through this handle is no event, so `commit` still asks for one. The pass logs `booking_jobs.synced` already.
-
-## Where each stands (07:30 UTC)
-
-| # | F's word (`claude/f-answers` `47c82594f`) | Built |
-|---|---|---|
-| 1, 2 | yes; the job's command must be the module's own, else an error | `67d111f08`; I see no check of the command there |
-| 3 | yes: the id alone, after `on_deleted`, on delete, erase and purge | not yet |
-| 4 | yes, 01:32 UTC: `hook.records()` gives all types of the same module, read only | **not yet** |
-| 5 | yes, 07:36 UTC: `tx.hook`, and `at` and `cancel_key` do not come on `Tx`. Its description says, and a test shows, that a write through it still needs an event; the error names the type | **not yet** |
-
-Open is only `add_rows`, below.
-
-F's conditions for the change, taken over: a `false` of `add_row` ignored is the planted fault (`booking.rs.txt` sees it, `booking-holds` does not), beside the moved booking that keeps its old reminder; a running job is not cancelled and the new time waits, with a test; the time of a day-long booking is measured (8 and 24 hours are below).
 
 ## Line by line
 
@@ -98,14 +120,12 @@ The write lock is held for that long, so everybody else who books waits less too
 
 About 45 lines in `side_table.rs` and 9 on the hook. `add_row` could become a call of it with one row; not tried.
 
-**The question to F:** may `add_rows` come with this change? Without it a booking gets 5 to 13 in 100 slower.
+F said yes at 07:57 UTC.
 
 ## What stays SQL after it
 
 `occupancy::is_free` (a read inside the write, lists of calendars and cells), the taken cells in `browse.rs` (settled: they stay), and the `CREATE` texts.
 
-## Not done
+## Not done in the try
 
 The guards and clippy were not run on the try. Eight requests at once and the by-use scenarios were not run on it: they belong to the real change. `forget` is only planned.
-
-**I wait for** 3, 4, 5 and the check of the job's command from accounts, and F's word on `add_rows`. Then the change is in `occupancy.rs`, `schedule.rs`, `model.rs` and `due.rs`.

@@ -139,7 +139,7 @@ impl Command for RunDue {
                 if let Some((data, _)) = load(&mut tx, id).await?
                     && still_wants_a_job(&data, &now_db)
                 {
-                    scheduled |= schedule::sync(tx.conn(), ctx, id, &data)
+                    scheduled |= schedule::sync(&mut tx.hook(ctx, "booking")?, id, &data, now)
                         .await
                         .map_err(other)?;
                 }
