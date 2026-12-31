@@ -23,7 +23,8 @@ use crate::customer::Customer;
 use crate::entity::commands::keep_owner;
 use crate::entity::{EntityDef, EntityStore, ListOrder, create_in, delete_in, update_in};
 use crate::eventlog::{self, NewEvent};
-use crate::record_type::Sees;
+use crate::record_hook::RecordHook;
+use crate::record_type::{Commanded, Sees};
 use crate::records::{Find, Records};
 use crate::side_table::SideTable;
 use anyhow::Context;
@@ -31,7 +32,7 @@ use anyhow::anyhow;
 use async_trait::async_trait;
 use serde_json::Value;
 use sqlx::{Sqlite, SqliteConnection, SqlitePool, Transaction};
-use std::sync::{Arc, OnceLock};
+use std::sync::Arc;
 
 struct Inner {
     pool: SqlitePool,
@@ -233,7 +234,6 @@ impl ModuleAgent<'_> {
 
 /// A module's own record types, side tables, and (once built) commands with the site's clock.
 pub(crate) type Own = (Vec<Arc<EntityDef>>, Vec<SideTable>, Arc<Commanded>);
-pub(crate) type Commanded = OnceLock<(Arc<dyn Clock>, Vec<String>)>;
 
 /// Whose read it is: what is the module's own, and whom it asks as which module
 /// (`None`: nobody, it is begun from a pool or is itself answering).
@@ -387,6 +387,23 @@ impl Tx {
     /// an entity write in this transaction, or [`Tx::commit`] refuses.
     pub fn conn(&mut self) -> &mut SqliteConnection {
         &mut self.tx
+    }
+
+    /// [`Tx::hook`], which stands with the hook's calls.
+    pub(crate) fn hooked<'a>(
+        &'a mut self,
+        ctx: &'a Ctx,
+        type_: &str,
+    ) -> Result<RecordHook<'a>, CommandError> {
+        let inner = &self.db.inner;
+        let def = inner.own.0.iter().find(|d| d.type_ == type_);
+        let def = def.ok_or_else(|| {
+            anyhow!(
+                "module {} has no entity type {type_:?} (a hook is of its own)",
+                inner.module
+            )
+        })?;
+        Ok(def.hook(&mut self.tx, ctx))
     }
 
     /// The module's own records, as this transaction sees them.

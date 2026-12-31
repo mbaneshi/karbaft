@@ -1577,6 +1577,21 @@ fn writes_both_update_hooks(code: &str) -> bool {
     entity_impls(code).any(|body| body.contains("fn on_updated(") && body.contains("fn updated("))
 }
 
+fn writes_both_deletion_hooks(code: &str) -> bool {
+    entity_impls(code).any(|body| body.contains("fn on_deleted(") && body.contains("fn deleted("))
+}
+
+#[test]
+fn no_record_type_writes_both_deletion_hooks() {
+    let wrong = "impl Entity for X {\n    async fn on_deleted() {}\n    async fn deleted() {}\n}\n";
+    assert!(writes_both_deletion_hooks(wrong), "the test must see this");
+    let both: Vec<PathBuf> = all_sources()
+        .into_iter()
+        .filter(|file| writes_both_deletion_hooks(&read(file)))
+        .collect();
+    assert!(both.is_empty(), "one hook per type: {both:?}");
+}
+
 /// Every Rust source a record type may be written in.
 fn all_sources() -> Vec<PathBuf> {
     let mut dirs = crates_outside_the_kernel();
