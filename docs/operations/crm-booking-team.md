@@ -71,6 +71,14 @@ By reading, on train/b2 `d9f7a3ec9`. **No query of crm or booking names another 
 
 ## Report
 
+**31 December, 10:15 UTC. Booking's new head: `claude/appt-hook-1` 02b6ec598 (m2). Read it, not e76ff61ac.**
+
+- **The repair:** a room is a text of any length in the grid, as the schema has it. Tests: seven odd texts through the generic form; three odd rooms stored, and all four customers still get their reminder.
+- **`schedule::forget` goes through the kernel too (9dba630ff):** keys read first, each looked at again in the write, 100 to a write. 148,908 lines by use, 0 differ. Slower only with many records to forget at once: 600 about 10 -> 75 ms, 5,000 about 15 -> 590, in short writes. **With this no statement of booking writes past the kernel** (15 -> 0; its CREATE texts stay).
+- **An old site, there and back:** made by v0.18.35 and by v0.18.57, started by the new program (at e76ff61ac), used, and taken back to v0.18.57: no refused start, no row changed. Not asked: sites older than v0.18.35.
+
+I have read both commits: yes. **Before batch 5:** m1's short second look at this head (asked now); F2 on `hook-add-rows` and `hook-three`; G and F on this head; the cause of the cancel's 0.5 ms (m2, for G); the founder's word on the small slowdowns. "One row must not stop the pass" comes on a branch of its own on top, so that it holds nobody up. Not run: the 22 parts.
+
 **31 December, 10:14 UTC. For 5, the two lines for the founder tonight:**
 
 1. *One booking that can't be saved any more stops the hourly pass today as well, but the other customers still get their reminder: each booking has had a job of its own since v0.18.19. Only the odd one goes without, and bookings that have no job of their own.*
