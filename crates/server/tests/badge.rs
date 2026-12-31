@@ -143,18 +143,19 @@ async fn a_badge_is_one_element_with_its_text_escaped() {
 }
 
 #[tokio::test]
-async fn each_fill_writes_its_attribute_and_full_writes_none() {
+async fn outline_writes_its_attribute_and_solid_writes_none() {
     karb_core::site::node::write_look_in_tests();
-    let t = setup(page_of(
-        ["full", "half", "outline"]
-            .map(|f| badge(f, json!({"text": "x", "fill": f}), Value::Null))
-            .to_vec(),
-    ))
+    let text = json!({"text": "x"});
+    let t = setup(page_of(vec![
+        badge("plain", text.clone(), Value::Null),
+        badge("solid", text.clone(), json!({"fill": "solid"})),
+        badge("outline", text, json!({"fill": "outline"})),
+    ]))
     .await;
     let html = t.html().await;
     for want in [
-        r#"<span id="full" class="block l-badge"><span>"#,
-        r#"<span id="half" class="block l-badge" data-fill="half"><span>"#,
+        r#"<span id="plain" class="block l-badge"><span>"#,
+        r#"<span id="solid" class="block l-badge"><span>"#,
         r#"<span id="outline" class="block l-badge" data-fill="outline"><span>"#,
     ] {
         assert!(html.contains(want), "{want}\n{html}");

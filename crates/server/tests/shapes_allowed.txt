@@ -8,10 +8,11 @@
 + page style.span*
 + page style.stay*
 # Only read in this release: the look (the style keys `shadow`, `sequence`,
-# `connector`, `text_fill`, the `hover` steps `grow`, `underline` and `bar`, and
+# `connector`, `text_fill`, `fill`, the `hover` steps `grow`, `underline` and `bar`, and
 # the `badge` block; node::WRITES_LOOK is off; tests/only_read.rs tries to write them).
 + block badge*
 + page style.connector*
++ page style.fill*
 + page style.hover = "bar"
 + page style.hover = "grow"
 + page style.hover = "underline"

@@ -11,7 +11,7 @@ use crate::command::FieldErrors;
 use crate::style_labels::{STYLE_LABELS, offer_default as steps};
 use crate::theme::palette::Surface;
 use crate::theme::scale::{
-    Align, Blend, Columns, Connector, Direction, Enter, Flow, HeightStep, Hover, Justify,
+    Align, Blend, Columns, Connector, Direction, Enter, Fill, Flow, HeightStep, Hover, Justify,
     RadiusStep, Responsive, Screen, Scrim, Scroll, Sequence, Shadow, SizeStep, SpaceStep, Span,
     SpanRows, Stay, Tracks, WidthStep,
 };
@@ -146,6 +146,9 @@ pub struct Style {
     /// Kind `place`. Whether the block stays in view while its parent scrolls, per screen.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub stay: Option<Responsive<Stay>>,
+    /// A block that declares it: filled (the default) or only its outline.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fill: Option<Fill>,
     /// A heading: its letters are filled with one of the site's blends (the
     /// solid text colour stays under it); only at size `xl` or larger.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -153,7 +156,7 @@ pub struct Style {
 }
 
 pub use crate::stored_shapes::{
-    LOOK_BLOCKS, PLACE_STYLE, WRITES_PLACE_KEYS, refuse_unwritten, style_help, writes_look,
+    PLACE_STYLE, WRITES_PLACE_KEYS, refuse_unwritten, style_help, writes_look,
 };
 #[cfg(feature = "testkit")]
 pub use crate::stored_shapes::{write_look_in_tests, write_scroll_in_tests};
@@ -167,11 +170,7 @@ pub(crate) fn kept_keys() -> Vec<&'static str> {
     crate::stored_shapes::unwritten_keys()
 }
 
-/// The block types a stored page may hold that the editor keeps and can edit
-/// or remove, but does not offer to add.
-pub(crate) fn kept_blocks() -> &'static [&'static str] {
-    if writes_look() { &[] } else { &LOOK_BLOCKS }
-}
+pub(crate) use crate::stored_shapes::kept_blocks;
 
 impl Style {
     /// The keys set, by name.

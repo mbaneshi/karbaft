@@ -602,9 +602,9 @@ async fn page_change_schema_lists_the_kinds_and_the_catalogue() {
         .collect();
     // A block that is only read in this release is not offered to whoever
     // changes a page (`server/tests/only_read.rs`).
-    use karb_core::site::node::{LOOK_BLOCKS, writes_look};
+    use karb_core::site::node::writes_look;
     for b in karb_core::site::builtin_blocks() {
-        let read_only = !writes_look() && LOOK_BLOCKS.contains(&b.type_);
+        let read_only = !writes_look() && b.layout.read_only;
         if b.slot == karb_core::site::Slot::Page {
             assert_eq!(types.contains(&b.type_), !read_only, "{}", b.type_);
         }

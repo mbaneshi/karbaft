@@ -157,6 +157,12 @@ steps!(
     #[schemars(extend("x-labels" = ["بدون سایه", "ملایم", "عمیق", "سخت"]))]
     Shadow { None = "none", Soft = "soft", Deep = "deep", Hard = "hard" }
 );
+// How a painted block is filled; absent is `solid`. A word can be added later,
+// not taken away.
+steps!(
+    #[schemars(extend("x-labels" = ["پر", "دورخط"]))]
+    Fill { Solid = "solid", Outline = "outline" }
+);
 // A container: its blocks that carry `enter` come in one after another.
 steps!(
     #[schemars(extend("x-labels" = ["تند", "آرام"]))]

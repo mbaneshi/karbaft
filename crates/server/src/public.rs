@@ -23,7 +23,7 @@ use karb_core::site::{
     Block, ChromeSettings, Page, Post, Spacing, Surface, block_def, node::Node, props_valid,
     theme::ThemeSettings,
 };
-use karb_core::theme::scale::{Connector, Screen, Sequence, SpaceStep, WidthStep};
+use karb_core::theme::scale::{Connector, Fill, Screen, Sequence, SpaceStep, WidthStep};
 use minijinja::{Value, context, value::Serde};
 use serde::Deserialize;
 use std::collections::{BTreeMap, BTreeSet};
@@ -907,10 +907,14 @@ fn render_node<'a>(
 /// leaf's `surface`.
 fn layout_attrs(b: &Block) -> (Vec<crate::style::LayoutStep>, Vec<[String; 2]>) {
     let steps = crate::style::layout_steps(&b.style.unwrap_or_default());
-    let attrs: Vec<[String; 2]> = steps
+    let mut attrs: Vec<[String; 2]> = steps
         .iter()
         .map(|(key, screen, step)| [crate::style::layout_attr(key, screen), (*step).to_owned()])
         .collect();
+    // Solid is what a block is without it.
+    if b.style.and_then(|s| s.fill) == Some(Fill::Outline) {
+        attrs.push(["data-fill".to_owned(), "outline".to_owned()]);
+    }
     (steps, attrs)
 }
 

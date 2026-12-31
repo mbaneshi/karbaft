@@ -144,6 +144,7 @@ async fn a_module_container_is_refused() {
                     layout: Layout {
                         accepts: Accepts::PageBlocks,
                         style: &[],
+                        read_only: false,
                     },
                 },
                 group_label: "کادرها",
@@ -181,6 +182,7 @@ fn text_with(style: &'static [&'static str]) -> Catalogue {
         layout: Layout {
             accepts: Accepts::PageBlocks,
             style,
+            read_only: false,
         },
     };
     Catalogue {
@@ -234,7 +236,7 @@ fn a_leaf_may_declare_only_look_keys() {
         let e = install(c).unwrap_err().to_string();
         assert!(!e.contains(why) && !e.contains("style key"), "{e}");
     }
-    assert_eq!(LEAF_STYLE, ["size", "surface", "text_fill"]);
+    assert_eq!(LEAF_STYLE, ["size", "surface", "text_fill", "fill"]);
     assert_eq!(SHARED_STYLE, ["surface"]);
 }
 
@@ -310,7 +312,7 @@ fn the_primitives_declare_their_layout() {
         ("paragraph", &["size"][..]),
         ("icon", &["size"][..]),
         ("divider", &[][..]),
-        ("badge", &["size", "surface"][..]),
+        ("badge", &["size", "surface", "fill"][..]),
     ] {
         let b = def(t);
         assert_eq!(b.group, "layout", "{t}");

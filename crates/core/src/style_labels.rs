@@ -19,13 +19,13 @@ pub const BLOCK_STYLE: [&str; 3] = ["space_after", "hide_below", "hide_from"];
 pub const MOTION_STYLE: [&str; 3] = ["enter", "hover", "scroll"];
 /// The look keys a leaf block may declare on its entry (#670 package 1), in
 /// form order.
-pub const LEAF_STYLE: [&str; 3] = ["size", "surface", "text_fill"];
+pub const LEAF_STYLE: [&str; 4] = ["size", "surface", "text_fill", "fill"];
 /// The keys of [`LEAF_STYLE`] a container may declare too. Every other key
 /// of that list is a leaf's alone, and every key outside it a container's.
 pub const SHARED_STYLE: [&str; 1] = ["surface"];
 /// Every style key: a section's, then `space_after`, then a container's own,
 /// then the motion keys, then a leaf's look keys.
-pub const STYLE_KEYS: [&str; 28] = [
+pub const STYLE_KEYS: [&str; 29] = [
     "surface",
     "space_block",
     "gap",
@@ -51,12 +51,13 @@ pub const STYLE_KEYS: [&str; 28] = [
     "scroll",
     "size",
     "text_fill",
+    "fill",
     "span",
     "span_rows",
     "stay",
 ];
 
-pub(crate) const STYLE_LABELS: [(&str, &str); 28] = [
+pub(crate) const STYLE_LABELS: [(&str, &str); 29] = [
     ("surface", "رنگ زمینه"),
     ("space_block", "فاصلهٔ بالا و پایین"),
     ("gap", "فاصلهٔ میان بلوک‌ها"),
@@ -82,6 +83,7 @@ pub(crate) const STYLE_LABELS: [(&str, &str); 28] = [
     ("connector", "خط پیوند"),
     ("size", "اندازهٔ نوشته"),
     ("text_fill", "پر کردن نوشته با آمیزه"),
+    ("fill", "پرشدگی"),
     ("span", "چند ستون"),
     ("span_rows", "چند ردیف"),
     ("stay", "ماندن در دید"),

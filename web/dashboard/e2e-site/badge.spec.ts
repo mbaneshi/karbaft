@@ -12,8 +12,8 @@ import brands from './brands.json' with { type: 'json' };
  *
  * Under the three brands × light/dark × 360/1280 px: right to left, no
  * sideways scroll, axe clean, nothing from another host, the same
- * accessibility tree for every brand, every full or outline number badge a circle with its
- * digits inside it, a half badge's label inside its filled half, and no
+ * accessibility tree for every brand, every solid or outline number badge a circle with its
+ * digits inside it, and no
  * badge stretched by what holds it. Baselines on the brand `karbaft`.
  */
 
@@ -22,7 +22,7 @@ const SITES = brands as unknown as Record<string, Site>;
 const BRANDS = ['karbaft', 'law', 'light-accent'] as const;
 const origin = (id: string) => `http://127.0.0.1:${SITES[id].port}`;
 
-const FILLS = ['full', 'half', 'outline'] as const;
+const FILLS = ['solid', 'outline'] as const;
 const VARIANTS = ['default', 'number', 'sticker'] as const;
 const GROUNDS = [undefined, 'muted', 'tone-1', 'blend-1'] as const;
 const DIGITS = ['۱', '۱۰', '۱۰۰'];
@@ -32,8 +32,8 @@ const badge = (id: string, text: string, variant: string, fill: string, style: R
 	id,
 	type: 'badge',
 	variant,
-	props: { text, fill },
-	style
+	props: { text },
+	style: { ...style, fill }
 });
 const row = (id: string, children: unknown[]) => ({ id, type: 'stack', props: {}, style: { direction: 'row', gap: 'm' }, children });
 const label = (variant: string) => (variant === 'number' ? '۱' : variant === 'sticker' ? 'رایگان' : 'اکنون');
@@ -48,9 +48,8 @@ const sections = [
 			)
 		)
 	})),
-	{ blocks: SIZES.map((size) => row(`row-n-${size ?? 'none'}`, DIGITS.map((d, i) => badge(`n${i + 1}-${size ?? 'none'}`, d, 'number', 'full', size ? { size } : {})))) },
-	{ blocks: [badge('half-xl', 'در حال ساخت', 'default', 'half', { size: 'xl' })] },
-	{ blocks: [{ id: 'centred', type: 'box', props: {}, style: { align: 'center', pad: 'l' }, children: [badge('alone', '۱۰', 'number', 'full', { size: 'display' })] }] },
+	{ blocks: SIZES.map((size) => row(`row-n-${size ?? 'none'}`, DIGITS.map((d, i) => badge(`n${i + 1}-${size ?? 'none'}`, d, 'number', 'solid', size ? { size } : {})))) },
+	{ blocks: [{ id: 'centred', type: 'box', props: {}, style: { align: 'center', pad: 'l' }, children: [badge('alone', '۱۰', 'number', 'solid', { size: 'display' })] }] },
 	{
 		blocks: [
 			{
@@ -65,15 +64,15 @@ const sections = [
 					props: {},
 					style: { pad: 'l' },
 					children: [
-						badge(`card-n${n}`, DIGITS[n - 1], 'number', 'full', { surface: 'tone-1', size: 'lg' }),
+						badge(`card-n${n}`, DIGITS[n - 1], 'number', 'solid', { surface: 'tone-1', size: 'lg' }),
 						{ id: `card-h${n}`, type: 'heading', props: { text: 'یک گام', level: 2 } }
 					]
 				}))
 			},
-			{ id: 'cells', type: 'grid', props: {}, style: { columns: '2' }, children: [badge('cell-n', '۲', 'number', 'full'), badge('cell-p', 'نو', 'default', 'full')] }
+			{ id: 'cells', type: 'grid', props: {}, style: { columns: '2' }, children: [badge('cell-n', '۲', 'number', 'solid'), badge('cell-p', 'نو', 'default', 'solid')] }
 		]
 	},
-	{ blocks: [badge('first', 'یکم', 'default', 'full'), badge('second', 'دوم', 'default', 'outline')] }
+	{ blocks: [badge('first', 'یکم', 'default', 'solid'), badge('second', 'دوم', 'default', 'outline')] }
 ];
 
 async function ensurePage(request: APIRequestContext, id: string) {
@@ -92,14 +91,11 @@ const badges = (page: Page) =>
 			const text = document.createRange();
 			text.selectNodeContents(span);
 			const t = text.getBoundingClientRect();
-			const s = span.getBoundingClientRect();
 			const parent = el.parentElement!.getBoundingClientRect();
 			return {
 				id: el.id,
 				number: el.classList.contains('l-badge-number'),
 				digits: span.textContent!.trim().length,
-				oneLine: t.height < parseFloat(getComputedStyle(span).fontSize) * 2,
-				half: el.dataset.fill === 'half',
 				left: r.left,
 				right: r.right,
 				top: r.top,
@@ -107,10 +103,6 @@ const badges = (page: Page) =>
 				width: r.width,
 				height: r.height,
 				inside: t.left >= r.left - 0.5 && t.right <= r.right + 0.5 && t.top >= r.top - 0.5 && t.bottom <= r.bottom + 0.5,
-				inHalf: t.left >= s.left - 0.5 && t.right <= s.right + 0.5,
-				halfWidth: s.width,
-				// The filled half reaches the outline above, below and at the start side.
-				halfFills: Math.abs(s.top - r.top - 2) <= 0.5 && Math.abs(r.bottom - s.bottom - 2) <= 0.5 && Math.abs(r.right - s.right - 2) <= 0.5,
 				parentMiddle: (parent.left + parent.right) / 2,
 				parentWidth: parent.width
 			};
@@ -159,17 +151,8 @@ for (const mode of ['light', 'dark'] as const)
 				for (const b of all) {
 					expect(b.inside, `${id}: ${b.id}: the label is not clipped`).toBe(true);
 					// One and two digits stand in a circle; a third makes it a pill of the same height.
-					if (b.number && !b.half && b.digits < 3) expect(Math.abs(b.width - b.height), `${id}: ${b.id} is a circle (${b.width} × ${b.height})`).toBeLessThanOrEqual(0.5);
-					if (b.number && !b.half && b.digits >= 3) expect(b.width, `${id}: ${b.id} is a pill (${b.width} × ${b.height})`).toBeGreaterThan(b.height + 1);
-					if (b.half) {
-						expect(b.inHalf, `${id}: ${b.id}: the label is in the filled half`).toBe(true);
-						expect(b.halfFills, `${id}: ${b.id}: the half is filled to the outline`).toBe(true);
-						// The label stands on one line; its half is one half where there is room, and
-						// where there is not, the badge fills its line and the pale half keeps a width.
-						expect(b.oneLine, `${id}: ${b.id}: the label is on one line`).toBe(true);
-						if (b.width < b.parentWidth - 1) expect(b.halfWidth, `${id}: ${b.id}: one half`).toBeLessThan(b.width / 2 + 1);
-						expect(b.width - b.halfWidth, `${id}: ${b.id}: the pale half is there`).toBeGreaterThanOrEqual(16);
-					}
+					if (b.number && b.digits < 3) expect(Math.abs(b.width - b.height), `${id}: ${b.id} is a circle (${b.width} × ${b.height})`).toBeLessThanOrEqual(0.5);
+					if (b.number && b.digits >= 3) expect(b.width, `${id}: ${b.id} is a pill (${b.width} × ${b.height})`).toBeGreaterThan(b.height + 1);
 				}
 				// Alone in a centred box it is centred; a grid cell and a card do not stretch it.
 				expect(Math.abs((by.alone.left + by.alone.right) / 2 - by.alone.parentMiddle), `${id}: centred in its box`).toBeLessThanOrEqual(1);

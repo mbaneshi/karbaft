@@ -65,8 +65,7 @@ approves it; say so in your reply. \
 Page versions are handled for you: do not send a version.";
 
 pub(super) fn system_prompt(brain: &Brain) -> String {
-    use karb_core::site::node::style_help;
-    let help = style_help();
+    let help = karb_core::site::node::style_help();
     let profile = brain_prompt(brain);
     if profile.is_empty() {
         format!("{INSTRUCTIONS} {help}\n\nThe business profile is still empty.")

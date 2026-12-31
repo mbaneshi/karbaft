@@ -386,7 +386,7 @@ async fn page_schema_enumerates_blocks_for_the_editor() {
     // hold while they are only read (`server/tests/only_read.rs`).
     let kept: Vec<_> = doc["x-blocks-kept"].as_array().unwrap().iter().collect();
     let kept: Vec<_> = kept.iter().map(|b| b["type"].as_str().unwrap()).collect();
-    assert_eq!(kept, karb_core::site::node::LOOK_BLOCKS);
+    assert_eq!(kept, ["badge"]);
     let want: Vec<_> = builtin_blocks().iter().map(|b| b.type_).collect();
     let both: Vec<_> = types.iter().chain(&kept).copied().collect();
     assert_eq!(both, want);

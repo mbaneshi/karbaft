@@ -633,11 +633,6 @@ fn primitive(type_: &str) -> &'static [&'static str] {
             ".l-badge[data-band][data-fill=\"outline\"]{border-color:var(--color-surface-page)}",
             // A blend is still painted under an outline, so its own text colour stays.
             ".l-badge[data-band^=\"blend\"][data-fill=\"outline\"]{color:var(--color-text-default)}",
-            ".block.l-badge[data-fill=\"half\"]{display:grid;align-items:stretch;grid-template-columns:minmax(max-content,1fr) minmax(1.5em,1fr);padding-inline:0;overflow:hidden;background-color:transparent;border-color:var(--color-surface-inverse)}",
-            ".l-badge[data-band][data-fill=\"half\"]{border-color:var(--color-surface-page)}",
-            ".l-badge[data-fill=\"half\"]>span{display:flex;align-items:center;justify-content:center;padding-inline:var(--space-gap-stack);background-color:var(--color-surface-inverse);color:var(--color-text-on-inverse)}",
-            ".l-badge[data-band][data-fill=\"half\"]>span{background-color:var(--color-surface-page);color:var(--color-text-default)}",
-            ".l-badge[data-fill=\"half\"]::after{content:\"\"}",
         ],
         "drawing" => &[
             ".drawing{display:block;inline-size:100%;max-block-size:80svh;stroke-linecap:round;stroke-linejoin:round}\

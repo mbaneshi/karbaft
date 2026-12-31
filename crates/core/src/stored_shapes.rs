@@ -32,12 +32,25 @@ pub const PLACE_HELP: &str = if WRITES_PLACE_KEYS {
 };
 
 /// The style keys of the look: a box's shadow, a container's sequence and
-/// connector, a heading's fill. [`WRITES_LOOK`] says whether they are written.
-pub const LOOK_STYLE: [&str; 4] = ["shadow", "sequence", "connector", "text_fill"];
+/// connector, a heading's fill, a badge's fill. [`WRITES_LOOK`] says whether they are written.
+pub const LOOK_STYLE: [&str; 5] = ["shadow", "sequence", "connector", "text_fill", "fill"];
 /// The steps of `hover` that came with them; the key itself is written.
 pub const LOOK_HOVERS: [&str; 3] = ["grow", "underline", "bar"];
-/// The block types that came with them.
-pub const LOOK_BLOCKS: [&str; 1] = ["badge"];
+/// The block types that declare themselves read, not yet written: the page
+/// builder fills it, so no block is named here.
+static READ_ONLY_BLOCKS: std::sync::RwLock<Vec<&str>> = std::sync::RwLock::new(Vec::new());
+
+pub(crate) fn read_only_block(type_: &'static str) {
+    READ_ONLY_BLOCKS.write().expect("block lock").push(type_);
+}
+
+/// Those of them this release does not write: kept and edited, never added.
+pub(crate) fn kept_blocks() -> Vec<&'static str> {
+    if writes_look() {
+        return vec![];
+    }
+    READ_ONLY_BLOCKS.read().expect("block lock").clone()
+}
 
 /// Whether this release writes the look. `false`: read, drawn, kept and
 /// removable, never added or changed, as for [`WRITES_PLACE_KEYS`].
@@ -110,9 +123,9 @@ pub(crate) fn unwritten_keys() -> Vec<&'static str> {
 /// What the assistant is told about the look.
 fn look_help() -> &'static str {
     if writes_look() {
-        "A box may take a shadow (soft, deep, hard, none): a card's depth; never write a shadow value. A badge is a small label: variant default (a pill), number (a circle) or sticker; its fill is full, half or outline, and it may take size and surface. hover may also be grow; underline or bar marks the link under a pointer or the keyboard. A stack, a grid or a box may take sequence (quick, calm): its blocks that carry enter come in one after another. A stack or a grid may take connector (line, dashed): a line that joins its blocks. A heading of size xl or larger may take text_fill (blend-1 to blend-3): its letters filled with one of the site's blends."
+        "A box may take a shadow (soft, deep, hard, none): a card's depth; never write a shadow value. A badge is a small label: variant default (a pill), number (a circle) or sticker; it may take size, surface and fill (solid, or outline: only its edge). hover may also be grow; underline or bar marks the link under a pointer or the keyboard. A stack, a grid or a box may take sequence (quick, calm): its blocks that carry enter come in one after another. A stack or a grid may take connector (line, dashed): a line that joins its blocks. A heading of size xl or larger may take text_fill (blend-1 to blend-3): its letters filled with one of the site's blends."
     } else {
-        "A block may already hold shadow, sequence, connector or text_fill, or hover grow, underline or bar, and a page may hold a badge block. Leave them exactly as they are when you save: adding or changing one is refused in this release; only removing one, when the owner asks, is accepted."
+        "A block may already hold shadow, sequence, connector, text_fill or fill, or hover grow, underline or bar, and a page may hold a badge block. Leave them exactly as they are when you save: adding or changing one is refused in this release; only removing one, when the owner asks, is accepted."
     }
 }
 
@@ -166,7 +179,7 @@ fn unwritten_uses<'a>(
             }
             if let Some(x) = o.get("type")
                 && !writes_look()
-                && x.as_str().is_some_and(|t| LOOK_BLOCKS.contains(&t))
+                && x.as_str().is_some_and(|t| kept_blocks().contains(&t))
             {
                 out.push((format!("{at}/type"), id, "type", x));
             }

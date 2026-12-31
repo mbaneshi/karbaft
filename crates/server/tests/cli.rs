@@ -2002,7 +2002,7 @@ async fn seed_badges(dir: &Path) -> PathBuf {
             "style": {"size": "lg", "surface": "tone-1", "space_after": "l"}},
         {"id": "b", "type": "box", "props": {}, "children": [
             {"id": "h", "type": "heading", "props": {"text": "تیتر", "level": 2}},
-            {"id": "s", "type": "badge", "props": {"text": "نو", "href": "/x", "fill": "half"}}]}
+            {"id": "s", "type": "badge", "props": {"text": "نو", "href": "/x"}, "style": {"fill": "outline"}}]}
     ]}]});
     let b = json!({"sections": [{"blocks": [
         {"id": "t", "type": "text", "props": {"markdown": "یک"}}]}]});

@@ -681,8 +681,7 @@ async fn run_tool(
 }
 
 fn system_prompt(brain: &Brain) -> String {
-    use crate::stored_shapes::style_help;
-    let help = style_help();
+    let help = crate::stored_shapes::style_help();
     let profile = brain_prompt(brain);
     if profile.is_empty() {
         format!("{INSTRUCTIONS} {help}\n\nThe business profile is still empty.")

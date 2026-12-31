@@ -88,12 +88,15 @@ pub struct Layout {
     pub accepts: Accepts,
     /// Style keys beyond `node::BLOCK_STYLE`, in form order (a container's own).
     pub style: &'static [&'static str],
+    /// Read, not yet written: drawn and kept, not offered and not added.
+    pub read_only: bool,
 }
 
 impl Layout {
     pub const LEAF: Layout = Layout {
         accepts: Accepts::Nothing,
         style: &[],
+        read_only: false,
     };
 }
 
@@ -249,6 +252,9 @@ static TABLE: RwLock<Table> = RwLock::new(Table {
 const KERNEL_TYPES: [&str; 5] = ["header", "footer", "page", "section", "slot"];
 
 fn entry(owner: Owner, b: ModuleBlock) -> Entry {
+    if b.def.layout.read_only {
+        crate::stored_shapes::read_only_block(b.def.type_);
+    }
     let signature = describe_entry(&b.def, &b.fixture).to_string() + b.group_label;
     Entry {
         owner,

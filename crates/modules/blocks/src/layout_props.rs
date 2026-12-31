@@ -314,24 +314,10 @@ pub(crate) struct DrawingProps {
     pace: Option<DrawingPace>,
 }
 
-/// How much of a badge is filled.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
-#[serde(rename_all = "snake_case")]
-#[schemars(inline, extend("x-labels" = ["پر", "نیمه", "دورخط"]))]
-enum BadgeFill {
-    Full,
-    Half,
-    Outline,
-}
-
-fn full() -> BadgeFill {
-    BadgeFill::Full
-}
-
 /// A small label.
 #[derive(Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
-#[schemars(extend("x-order" = ["text", "href", "fill"]))]
+#[schemars(extend("x-order" = ["text", "href"]))]
 pub(crate) struct BadgeProps {
     #[schemars(
         length(min = 1, max = 40),
@@ -341,9 +327,6 @@ pub(crate) struct BadgeProps {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[schemars(regex(pattern = HREF), extend("x-label" = "پیوند", "x-widget" = "link"))]
     href: Option<String>,
-    #[serde(default = "full")]
-    #[schemars(default = "full", extend("x-label" = "پرشدگی"))]
-    fill: BadgeFill,
 }
 
 // `primary` is filled with the accent colour, `brand` with the site's primary

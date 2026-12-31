@@ -1359,7 +1359,7 @@
   },
   {
     "definition": {
-      "description": "A small label of up to 40 characters that may link somewhere (href). Its variant says its shape: a pill, a number circle or a larger sticker. fill is full, half or outline; style may take size and surface.",
+      "description": "A small label of up to 40 characters that may link somewhere (href). Its variant says its shape: a pill, a number circle or a larger sticker. style may take size, surface and fill (solid or outline).",
       "fixtures": [
         {
           "text": "جدید"
@@ -1376,22 +1376,6 @@
         "additionalProperties": false,
         "description": "A small label.",
         "properties": {
-          "fill": {
-            "default": "full",
-            "description": "How much of a badge is filled.",
-            "enum": [
-              "full",
-              "half",
-              "outline"
-            ],
-            "type": "string",
-            "x-label": "پرشدگی",
-            "x-labels": [
-              "پر",
-              "نیمه",
-              "دورخط"
-            ]
-          },
           "href": {
             "pattern": "^(#|/|https?://|mailto:|tel:|sms:)",
             "type": [
@@ -1416,14 +1400,14 @@
         "type": "object",
         "x-order": [
           "text",
-          "href",
-          "fill"
+          "href"
         ]
       },
       "slots": [],
       "style": [
         "size",
-        "surface"
+        "surface",
+        "fill"
       ],
       "type": "badge",
       "variants": [

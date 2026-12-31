@@ -40,18 +40,21 @@ fn variant(
 const SIZED: Layout = Layout {
     accepts: Accepts::Nothing,
     style: &["size"],
+    read_only: false,
 };
 
 /// A heading: `size`, and `text_fill`, its letters filled with a blend.
 const HEADED: Layout = Layout {
     accepts: Accepts::Nothing,
     style: &["size", "text_fill"],
+    read_only: false,
 };
 
 fn container(style: &'static [&'static str]) -> Layout {
     Layout {
         accepts: Accepts::PageBlocks,
         style,
+        read_only: false,
     }
 }
 
@@ -344,7 +347,7 @@ pub(crate) fn defs() -> Vec<BlockDef> {
             "نشان",
             "یک برچسب یا شمارهٔ کوچک.",
             "check-circle",
-            "A small label of up to 40 characters that may link somewhere (href). Its variant says its shape: a pill, a number circle or a larger sticker. fill is full, half or outline; style may take size and surface.",
+            "A small label of up to 40 characters that may link somewhere (href). Its variant says its shape: a pill, a number circle or a larger sticker. style may take size, surface and fill (solid or outline).",
             schema_of::<BadgeProps>(),
             Box::leak(Box::new([
                 variant(
@@ -371,7 +374,8 @@ pub(crate) fn defs() -> Vec<BlockDef> {
             ])),
             Layout {
                 accepts: Accepts::Nothing,
-                style: &["size", "surface"],
+                style: &["size", "surface", "fill"],
+                read_only: true,
             },
         ),
     ]
