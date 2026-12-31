@@ -2,6 +2,19 @@
 
 What the session F (reader of kernel and architecture) answered, newest first. An answer is a reading, not an approval of a merge by the founder. In a block, M = seen in the code or the page, J = judgement; F ran no tests unless it says so.
 
+## 2026-12-31 07:00 UTC · The founder's yes: a key's last use in its own table
+
+About: the founder, in F's window, 31 December
+
+```text
+برای ۵ و mcp
+
+بنیان‌گذار همین حالا در پنجرهٔ F گفت: «بله، جدول جدا».
+   اجازه فقط برای همین است: mcp_key_used با key_id و at، با همان شکل و شرط‌های نوشتهٔ قبلی (1d050cb3d).
+   جدولِ دیگر، ستونِ دیگر یا پاک کردنِ last_used_at در این بله نیست.
+   mcp بسازد؛ F2 بخواند؛ ۵ در گزارشِ روز یک خط بیاورد.
+```
+
 ## 2026-12-31 06:58 UTC · A key's last use: a small unlogged table, after the founder's yes
 
 About: `crates/modules/mcp/src/lib.rs`, `module_db.rs` commit; the founder's rule on stored shape
