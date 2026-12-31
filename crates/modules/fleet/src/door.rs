@@ -29,12 +29,7 @@ async fn demo_of(read: &mut Read, trade: &str) -> Result<Option<DemoRow>, Comman
     let Some(row) = rows.into_iter().next() else {
         return Ok(None);
     };
-    let (Some(id), Some(version)) = (row["id"].as_str(), row["version"].as_i64()) else {
-        return Ok(None);
-    };
-    let id = id.to_owned();
-    let data = serde_json::from_value::<Demo>(row["data"].clone());
-    Ok(data.ok().map(|data| DemoRow::new(id, version, data)))
+    Ok(DemoRow::parse(&row))
 }
 
 /// The listed demo of a trade and the host it may send a visitor to. Without

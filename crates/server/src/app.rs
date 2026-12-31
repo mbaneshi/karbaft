@@ -223,9 +223,26 @@ pub fn modules(config: &Config) -> Vec<Box<dyn Module>> {
 /// The modules with the control room's parts, whatever the config says: what
 /// lists names and shapes asks for all of them.
 pub fn modules_of_a_room(data_dir: &std::path::Path) -> Vec<Box<dyn Module>> {
+    modules_with_probe(
+        data_dir,
+        Arc::new(karb_provider_fleet_http::Probe::default()),
+    )
+}
+
+/// [`modules_of_a_room`] whose check of the demos asks `probe`.
+pub fn modules_with_probe(
+    data_dir: &std::path::Path,
+    probe: Arc<dyn crate::fleet::DemoProbe>,
+) -> Vec<Box<dyn Module>> {
+    use crate::sample_site::{INTAKE_DISCARDED, LINE_AR, LINE_EN, LINE_FA, LINE_PT};
     karb_modules::all_with(Some(karb_modules::Room {
         names: Arc::new(karb_provider_fleet_http::Dns),
         data_dir: data_dir.to_owned(),
+        probe,
+        sample: karb_modules::Sample {
+            lines: &[LINE_FA, LINE_AR, LINE_EN, LINE_PT],
+            intake_discarded: INTAKE_DISCARDED,
+        },
     }))
 }
 
@@ -925,7 +942,6 @@ pub async fn build_app_with(
             )),
             caps.sms(),
         );
-        crate::fleet::spawn_demo_checker(&state, Arc::new(crate::fleet::HttpProbe::new()?));
     }
     spawn_reloader(
         &state.tasks,

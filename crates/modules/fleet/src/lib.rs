@@ -17,6 +17,7 @@
 //! A [`Demo`] is one public demo of a trade (see `demo`).
 
 mod addresses;
+mod check;
 mod demo;
 mod door;
 mod front;
@@ -27,14 +28,11 @@ mod sql;
 mod store;
 mod usage;
 
-pub use demo::{
-    CHECK_CAUSE, CheckResult, Demo, DemoRefused, DemoRow, LastCheck, code as demo_code,
-    listed_demos, made_for_a_prospect, own_host, provision_zone,
-};
+pub use demo::{CHECK_CAUSE, CheckResult, Demo, DemoRefused, code as demo_code, own_host};
 /// How often a listed demo is asked.
 pub const CHECK_EVERY_SECS: i64 = 600;
 
-pub use front::{MAX_LINKS, Sample, Verdict, inspect};
+pub use front::{MAX_LINKS, Sample};
 pub use request::{
     Accept, CheckCertificate, NEVER_RAN_STEPS, RETRYABLE_STEPS, RequestSite, Resume, Retry,
     STOP_AFTER, STOPPED, SetHost, SetHostInput, StopWaiting, Suspend,
@@ -46,8 +44,11 @@ pub use store::{
 };
 pub use usage::{KEEP_DAYS, MONTH_DAYS, SiteDay, day_of, of_day};
 
+use std::time::Duration;
+
 use karb_core::sdk::{
-    CommandError, Entity, Module, ModuleBuilder, SqliteConnection, Value, anyhow, sqlx,
+    CommandError, Entity, JobDecl, Lane, Module, ModuleBuilder, SqliteConnection, Value, anyhow,
+    sqlx,
 };
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -555,7 +556,11 @@ impl Module for Fleet {
         m.setup(store::report_table());
         m.setup(usage::days_table());
         m.setup(demo::SETUP);
-        m.command_with(|db| demo::Record { db });
+        let room_of_check = self.room.clone();
+        m.command_with(move |db| check::Check {
+            db,
+            room: room_of_check.clone(),
+        });
         m.address(door::Door {
             room: self.room.is_some(),
         });
@@ -570,6 +575,13 @@ impl Module for Fleet {
         m.command_with(|db| Resume { db });
         if let Some(room) = &self.room {
             m.settings::<ControlRoomSettings>();
+            m.job(JobDecl {
+                name: "fleet.demo_check",
+                command: "fleet.demo.check",
+                every: Duration::from_secs(60),
+                perms: &["fleet_demo:write"],
+                lane: Lane::Network,
+            });
             m.address(addresses::Usage);
             m.address(addresses::Domain(room.clone()));
         }

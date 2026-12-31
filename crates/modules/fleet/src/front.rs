@@ -15,6 +15,7 @@ use std::time::Duration;
 use url::Url;
 
 /// What a sample site says of itself; the server writes it, so it names it.
+#[derive(Clone, Copy)]
 pub struct Sample<'a> {
     /// The sample line, one of these.
     pub lines: &'a [&'a str],
@@ -29,7 +30,7 @@ const LINKS_TIMEOUT: Duration = Duration::from_secs(20);
 
 /// What one check found wrong; no codes means ready.
 #[derive(Default)]
-pub struct Verdict {
+pub(crate) struct Verdict {
     pub codes: Vec<&'static str>,
     /// Down at once, without waiting for three in a row.
     pub at_once: bool,
@@ -43,7 +44,14 @@ impl Verdict {
     }
 
     /// Something a visitor must not be sent to.
-    pub fn broke(&mut self, code: &'static str) {
+    /// What broke a rule without a page being asked.
+    pub(crate) fn broken(code: &'static str) -> Verdict {
+        let mut verdict = Verdict::default();
+        verdict.broke(code);
+        verdict
+    }
+
+    fn broke(&mut self, code: &'static str) {
         self.note(code);
         self.at_once = true;
     }
@@ -180,7 +188,7 @@ async fn ask_links(
 }
 
 /// Every rule of a ready demo, on the host the caller has validated.
-pub async fn inspect(probe: &dyn DemoProbe, host: &str, sample: &Sample<'_>) -> Verdict {
+pub(crate) async fn inspect(probe: &dyn DemoProbe, host: &str, sample: &Sample<'_>) -> Verdict {
     let Ok(front) = Url::parse(&format!("https://{host}/")) else {
         return Verdict::missed(code::UNREACHABLE);
     };

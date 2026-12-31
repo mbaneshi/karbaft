@@ -21,20 +21,19 @@ use karb_core::{
     site::SiteModule,
 };
 use karb_server::app::{AppState, build_app_with};
-use karb_server::fleet::{
-    Answer, DemoProbe, HttpProbe, MAX_LINKS, PROBE_BODY_LIMIT, ProbeFailed, check_demos,
-};
+use karb_server::fleet::{Answer, DemoProbe, HttpProbe, MAX_LINKS, PROBE_BODY_LIMIT, ProbeFailed};
 use karb_server::problem::Problem;
 use karb_server::sample_site;
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 use tower::ServiceExt;
 
 const ZONE: &str = "demo.example.test";
 const ADDRESS: &str = "https://dental.demo.example.test";
 
 struct World {
+    probe: Arc<Asked>,
     app: Router,
     state: AppState,
     owner: Ctx,
@@ -58,7 +57,11 @@ async fn site(sample: bool) -> World {
     let mut modules: Vec<Box<dyn Module>> = vec![Box::new(SiteModule)];
     // The room's parts, so that the zone is read; no `[control_room]` in the
     // config, which would also start the real checker.
-    modules.extend(karb_server::app::modules_of_a_room(dir.path()));
+    let probe = Arc::new(Asked::default());
+    modules.extend(karb_server::app::modules_with_probe(
+        dir.path(),
+        probe.clone(),
+    ));
     let (app, state) = build_app_with(
         Config::minimal(dir.path()),
         modules,
@@ -66,8 +69,14 @@ async fn site(sample: bool) -> World {
     )
     .await
     .unwrap();
+    // The job runs by hand here, at the time a test names.
+    sqlx::query("UPDATE job_state SET paused = 1 WHERE name = 'fleet.demo_check'")
+        .execute(&state.pool)
+        .await
+        .unwrap();
     let owner = Ctx::system(actor(ActorKind::Human, &["*:*"]));
     World {
+        probe,
         app,
         state,
         owner,
@@ -140,8 +149,19 @@ impl World {
         .unwrap();
     }
 
-    async fn check(&self, probe: &dyn DemoProbe, now: DateTime<Utc>) {
-        check_demos(&self.state, probe, now).await;
+    async fn check<P: DemoProbe + Clone + 'static>(&self, probe: &P, now: DateTime<Utc>) {
+        *self.probe.0.lock().unwrap() = Some(Arc::new(probe.clone()));
+        let mut ctx = Ctx::system(actor(ActorKind::System, &["fleet_demo:write"]));
+        ctx.clock = Arc::new(karb_core::clock::FixedClock(now));
+        match self
+            .state
+            .commands
+            .run(&ctx, "fleet.demo.check", json!({}))
+            .await
+        {
+            Ok(_) | Err(CommandError::ModuleDisabled) => {}
+            Err(e) => panic!("the check did not run: {e:?}"),
+        }
     }
 
     async fn get(&self, uri: &str) -> (StatusCode, HeaderMap, String) {
@@ -172,17 +192,33 @@ fn ready_page() -> String {
     format!("<p>{}</p>{PRIVACY}", sample_site::LINE_FA)
 }
 
+/// The probe the site was built with: it asks whichever a check names.
+#[derive(Default)]
+struct Asked(Mutex<Option<Arc<dyn DemoProbe>>>);
+
+#[async_trait]
+impl DemoProbe for Asked {
+    async fn get(&self, url: &str) -> Result<Answer, ProbeFailed> {
+        let probe = self.0.lock().unwrap().clone();
+        match probe {
+            Some(probe) => probe.get(url).await,
+            None => Err(ProbeFailed::Unreachable),
+        }
+    }
+}
+
 /// A demo answered in memory; it records what it was asked for.
+#[derive(Clone)]
 struct Fake {
     answer: Option<Answer>,
-    asked: Mutex<Vec<String>>,
+    asked: Arc<Mutex<Vec<String>>>,
 }
 
 impl Fake {
     fn new(answer: Option<Answer>) -> Fake {
         Fake {
             answer,
-            asked: Mutex::default(),
+            asked: Arc::default(),
         }
     }
     fn good() -> Fake {
@@ -211,6 +247,7 @@ impl DemoProbe for Fake {
 }
 
 /// The pages of a real site of this build, served in memory.
+#[derive(Clone)]
 struct Served(Router);
 
 #[async_trait]
@@ -236,10 +273,11 @@ impl DemoProbe for Served {
 }
 
 /// A front page, and what other paths answer (200 unless said otherwise).
+#[derive(Clone)]
 struct Pages {
     front: Answer,
     other: BTreeMap<&'static str, Result<(u16, &'static str), ProbeFailed>>,
-    asked: Mutex<Vec<String>>,
+    asked: Arc<Mutex<Vec<String>>>,
 }
 
 impl Pages {
@@ -253,7 +291,7 @@ impl Pages {
                 ..Answer::default()
             },
             other: BTreeMap::new(),
-            asked: Mutex::default(),
+            asked: Arc::default(),
         }
     }
     /// A ready page with `extra` after it.
@@ -442,6 +480,7 @@ async fn a_slow_or_oversized_answer_is_not_ready() {
     pages.front.truncated = true;
     fails_as(pages, "too_large").await;
 
+    #[derive(Clone)]
     struct Slow;
     #[async_trait]
     impl DemoProbe for Slow {
@@ -991,4 +1030,28 @@ async fn a_door_of_a_switched_off_module_follows_an_old_address() {
     let (status, headers, body) = w.get("/demo/dental").await;
     assert_eq!(status, StatusCode::MOVED_PERMANENTLY, "{body}");
     assert_eq!(headers[header::LOCATION], "/about");
+}
+
+/// The module's job is what runs the check on a control room.
+#[tokio::test]
+async fn the_modules_job_runs_the_check() {
+    let w = world().await;
+    sqlx::query(
+        "UPDATE job_state SET paused = 0, next_due_at = '2000-01-01T00:00:00.000Z'
+          WHERE name = 'fleet.demo_check'",
+    )
+    .execute(&w.state.pool)
+    .await
+    .unwrap();
+    w.state
+        .jobs
+        .run_due_in(karb_core::jobs::Lane::Network)
+        .await
+        .unwrap();
+    let outcome: Option<String> =
+        sqlx::query_scalar("SELECT last_outcome FROM job_state WHERE name = 'fleet.demo_check'")
+            .fetch_one(&w.state.pool)
+            .await
+            .unwrap();
+    assert_eq!(outcome.as_deref(), Some("ok"));
 }

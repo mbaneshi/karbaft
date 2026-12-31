@@ -2,7 +2,8 @@
 //! with no `[control_room]` gives none: no settings group and no address of
 //! the room, while the records and commands stand everywhere.
 
-use karb_fleet_net::Names;
+use crate::Sample;
+use karb_fleet_net::{DemoProbe, Names};
 use std::path::PathBuf;
 use std::sync::Arc;
 
@@ -12,4 +13,8 @@ pub struct Room {
     pub names: Arc<dyn Names>,
     /// Where an operator's own list of CDNs may lie.
     pub data_dir: PathBuf,
+    /// Asks a demo for a page.
+    pub probe: Arc<dyn DemoProbe>,
+    /// What a sample site of this program writes of itself.
+    pub sample: Sample<'static>,
 }

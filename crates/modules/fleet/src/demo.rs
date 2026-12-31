@@ -3,16 +3,15 @@
 //! the control room's `control_room.provision_zone`, over https. A site the
 //! demo-request flow made for a prospect is never listed.
 //!
-//! The control room's check (in the server) writes its result through
-//! `fleet.demo.record`, with cause [`CHECK_CAUSE`]. The result's fields are
+//! The control room's check (`fleet.demo.check`) writes its result with cause
+//! [`CHECK_CAUSE`]. The result's fields are
 //! the program's ([`Entity::PROGRAM_FIELDS`]): another value sent on them is
 //! refused. A result belongs to the address it was taken from, so a new
 //! address clears it.
 
 use crate::sql::prospect::{PROSPECT, name_of};
 use karb_core::sdk::{
-    Autonomy, Caller, Command, CommandError, Ctx, Db, Entity, FieldErrors, RecordHook,
-    SqliteConnection, Value, anyhow, async_trait, json, sqlx, sqlx::Row,
+    Ctx, Entity, FieldErrors, RecordHook, SqliteConnection, Value, anyhow, json, sqlx,
 };
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -344,51 +343,6 @@ CREATE TABLE IF NOT EXISTS fleet_demo_check (
 );
 ";
 
-/// The check's result, for [`Record`].
-#[derive(Debug, Deserialize, JsonSchema)]
-#[serde(deny_unknown_fields)]
-pub struct Found {
-    pub id: String,
-    pub version: i64,
-    pub check_result: CheckResult,
-    pub failed: String,
-    pub advice: String,
-    pub failures: u32,
-    pub checked_at: String,
-}
-
-/// `fleet.demo.record`: what the control room's check found on a demo.
-pub struct Record {
-    pub(crate) db: Db,
-}
-
-#[async_trait]
-impl Command for Record {
-    const NAME: &'static str = "fleet.demo.record";
-    const DESCRIPTION: &'static str = "Record what the control room's check found on a demo.";
-    const PERMISSION: &'static str = "fleet_demo:write";
-    const AUTONOMY: Autonomy = Autonomy::Never;
-    const CALLERS: &'static [Caller] = Caller::JOBS;
-    type Input = Found;
-    type Output = Value;
-
-    async fn execute(&self, ctx: &Ctx, found: Found) -> Result<Value, CommandError> {
-        let mut tx = self.db.write(Self::NAME).await?;
-        let row = tx.records().get(Demo::TYPE, &found.id).await?;
-        let mut data = row.ok_or(CommandError::EntityNotFound)?["data"].take();
-        data["check_result"] = json!(found.check_result);
-        data["failed"] = json!(found.failed);
-        data["advice"] = json!(found.advice);
-        data["failures"] = json!(found.failures);
-        data["checked_at"] = json!(found.checked_at);
-        let version = tx
-            .update(ctx, Demo::TYPE, &found.id, data, found.version)
-            .await?;
-        tx.commit().await?;
-        Ok(json!({ "version": version }))
-    }
-}
-
 /// What the check last found.
 #[derive(Debug, Clone, PartialEq)]
 pub struct LastCheck {
@@ -408,6 +362,14 @@ pub struct DemoRow {
 }
 
 impl DemoRow {
+    /// A row as the records give it; one that does not parse is `None`, never
+    /// half-read.
+    pub(crate) fn parse(row: &Value) -> Option<DemoRow> {
+        let (id, version) = (row["id"].as_str()?, row["version"].as_i64()?);
+        let data = serde_json::from_value::<Demo>(row["data"].clone()).ok()?;
+        Some(DemoRow::new(id.to_owned(), version, data))
+    }
+
     /// The row with the check its record holds.
     pub(crate) fn new(id: String, version: i64, data: Demo) -> DemoRow {
         let last = data.checked_at.clone().map(|checked_at| LastCheck {
@@ -430,35 +392,6 @@ impl DemoRow {
             .as_ref()
             .filter(|c| c.address == self.data.address)
     }
-}
-
-const SELECT: &str = "SELECT d.id, d.version, d.data FROM fleet_fleet_demo d";
-
-/// A row that does not parse is `None`, never half-read.
-fn demo_row(r: &sqlx::sqlite::SqliteRow) -> anyhow::Result<Option<DemoRow>> {
-    let Ok(data) = serde_json::from_str::<Demo>(r.try_get("data")?) else {
-        return Ok(None);
-    };
-    Ok(Some(DemoRow::new(
-        r.try_get("id")?,
-        r.try_get("version")?,
-        data,
-    )))
-}
-
-/// Every listed demo, by trade.
-pub async fn listed_demos(conn: &mut SqliteConnection) -> anyhow::Result<Vec<DemoRow>> {
-    let rows = sqlx::query(sqlx::AssertSqlSafe(format!(
-        "{SELECT} WHERE json_extract(d.data, '$.listed') = 1
-         ORDER BY json_extract(d.data, '$.trade')"
-    )))
-    .fetch_all(conn)
-    .await?;
-    let mut out = Vec::new();
-    for r in &rows {
-        out.extend(demo_row(r)?);
-    }
-    Ok(out)
 }
 
 #[cfg(test)]

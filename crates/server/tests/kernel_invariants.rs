@@ -180,6 +180,8 @@ const INFRA_RUNS: &[&str] = &[
     "outbox.delivery",
     "inbound.process",
     "fleet.report.keep",
+    // Without the control room's parts there is nothing to check.
+    "fleet.demo.check",
 ];
 
 // ---------------------------------------------------------------- fakes
@@ -1115,7 +1117,7 @@ fn caller(w: &World, cmd: &str) -> Ctx {
         "payment.reconcile" => Some("payment:system"),
         "subscription.scan" => Some("subscription:system"),
         "wallet.hold.expire" | "wallet.hold.sweep" => Some("wallet:system"),
-        "fleet.demo.record" => Some("fleet_demo:write"),
+        "fleet.demo.check" => Some("fleet_demo:write"),
         "fleet.report.keep" => Some("fleet_report:write"),
         _ => None,
     };
@@ -2300,17 +2302,7 @@ async fn prepare(w: &World, name: &str) -> Value {
         "fleet.site.set_host" => {
             json!({"id": site_request(w, "ready").await, "host": "k1.example.ir"})
         }
-        "fleet.demo.record" => {
-            let input = json!({"data": sample("fleet_demo", 1)});
-            let out = w
-                .state
-                .commands
-                .run(&w.owner, "fleet_demo.create", input)
-                .await
-                .unwrap_or_else(|e| panic!("creating a demo: {e:?}"));
-            json!({"id": out["id"], "version": 1, "check_result": "up", "failed": "",
-                "advice": "", "failures": 0, "checked_at": "2026-12-11T10:00:00.000Z"})
-        }
+        "fleet.demo.check" => json!({}),
         "fleet.site.check_certificate" => {
             let mut data = sample("fleet_site_request", 1);
             data["state"] = json!("ready");
@@ -3156,6 +3148,8 @@ const KNOWN_CAUSE_GAPS: [&str; 0] = [];
 /// Adding a command here is a reviewed act: it exempts that command from
 /// `k1_every_change_carries_the_callers_cause`.
 const CAUSE_NOT_APPLICABLE: &[&str] = &[
+    // Without the control room's parts there is no demo to check.
+    "fleet.demo.check",
     // The rent module's views and its preview of a month: they write nothing.
     #[cfg(feature = "charges")]
     "charges.expense.list",
