@@ -1,0 +1,98 @@
+   Compiling karb-look v0.1.0 (/root/karb-share/tree/crates/look)
+   Compiling karb-countries v0.1.0 (/root/karb-share/tree/crates/countries)
+   Compiling karb-base v0.1.0 (/root/karb-share/tree/crates/base)
+   Compiling karb-media v0.1.0 (/root/karb-share/tree/crates/media)
+   Compiling karb-theme v0.1.0 (/root/karb-share/tree/crates/theme)
+   Compiling karb-fleet-proto v0.1.0 (/root/karb-share/tree/crates/fleet-proto)
+   Compiling karb-markdown v0.1.0 (/root/karb-share/tree/crates/markdown)
+   Compiling karb-docs v0.1.0 (/root/karb-share/tree/crates/docs)
+   Compiling karb-server v0.1.0 (/root/karb-share/tree/crates/server)
+   Compiling karb-agent v0.1.0 (/root/karb-share/tree/crates/agent)
+   Compiling karb-contract v0.1.0 (/root/karb-share/tree/crates/contract)
+   Compiling karb-tree v0.1.0 (/root/karb-share/tree/crates/tree)
+   Compiling karb-brand v0.1.0 (/root/karb-share/tree/crates/brand)
+   Compiling karb-core v0.1.0 (/root/karb-share/tree/crates/core)
+   Compiling karb-sheet v0.1.0 (/root/karb-share/tree/crates/sheet)
+   Compiling karb-words v0.1.0 (/root/karb-share/tree/crates/words)
+   Compiling karb-files v0.1.0 (/root/karb-share/tree/crates/files)
+   Compiling karb-module-fleet v0.1.0 (/root/karb-share/tree/crates/modules/fleet)
+   Compiling karb-fleet-net v0.1.0 (/root/karb-share/tree/crates/fleet-net)
+   Compiling karb-module-faq v0.1.0 (/root/karb-share/tree/crates/modules/faq)
+   Compiling karb-module-crm v0.1.0 (/root/karb-share/tree/crates/modules/crm)
+   Compiling karb-module-knowledge v0.1.0 (/root/karb-share/tree/crates/modules/knowledge)
+   Compiling karb-pages v0.1.0 (/root/karb-share/tree/crates/pages)
+   Compiling karb-module-blocks v0.1.0 (/root/karb-share/tree/crates/modules/blocks)
+   Compiling karb-packs v0.1.0 (/root/karb-share/tree/crates/packs)
+   Compiling karb-engine v0.1.0 (/root/karb-share/tree/crates/engine)
+   Compiling karb-provider-fleet-http v0.1.0 (/root/karb-share/tree/crates/providers/fleet_http)
+   Compiling karb-views v0.1.0 (/root/karb-share/tree/crates/views)
+   Compiling karb-visits v0.1.0 (/root/karb-share/tree/crates/visits)
+   Compiling karb-provider-stripe v0.1.0 (/root/karb-share/tree/crates/providers/stripe)
+   Compiling karb-provider-disk v0.1.0 (/root/karb-share/tree/crates/providers/disk)
+   Compiling karb-daftar v0.1.0 (/root/karb-share/tree/crates/daftar)
+   Compiling karb-provider-zibal v0.1.0 (/root/karb-share/tree/crates/providers/zibal)
+   Compiling karb-provider-smsgate v0.1.0 (/root/karb-share/tree/crates/providers/smsgate)
+   Compiling karb-provider-kavenegar v0.1.0 (/root/karb-share/tree/crates/providers/kavenegar)
+   Compiling karb-public v0.1.0 (/root/karb-share/tree/crates/public)
+   Compiling karb-provider-s3 v0.1.0 (/root/karb-share/tree/crates/providers/s3)
+   Compiling karb-provider-openai-compat v0.1.0 (/root/karb-share/tree/crates/providers/openai_compat)
+   Compiling karb-provider-zarinpal v0.1.0 (/root/karb-share/tree/crates/providers/zarinpal)
+   Compiling karb-provider-ifthenpay v0.1.0 (/root/karb-share/tree/crates/providers/ifthenpay)
+   Compiling karb-provider-mellipayamak v0.1.0 (/root/karb-share/tree/crates/providers/mellipayamak)
+   Compiling karb-provider-bale v0.1.0 (/root/karb-share/tree/crates/providers/bale)
+   Compiling karb-notices v0.1.0 (/root/karb-share/tree/crates/notices)
+   Compiling karb-module-studio v0.1.0 (/root/karb-share/tree/crates/modules/studio)
+   Compiling karb-modules v0.1.0 (/root/karb-share/tree/crates/modules/all)
+    Finished `test` profile [unoptimized] target(s) in 2m 07s
+227 programs in 285 processes, 4 at once
+
+===== operator_home (exit 101)
+
+running 3 tests
+test a_person_without_the_permissions_reads_none_of_the_home ... FAILED
+test a_customer_site_does_not_serve_the_fleet_status ... ok
+test the_operator_reads_all_four_with_the_fields_the_screen_uses ... FAILED
+
+failures:
+
+---- a_person_without_the_permissions_reads_none_of_the_home stdout ----
+
+thread 'a_person_without_the_permissions_reads_none_of_the_home' (13696) panicked at crates/server/tests/operator_home.rs:273:9:
+assertion `left == right` failed: /v1/reads/kernel.wallet
+  left: 404
+ right: 401
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+---- the_operator_reads_all_four_with_the_fields_the_screen_uses stdout ----
+
+thread 'the_operator_reads_all_four_with_the_fields_the_screen_uses' (13781) panicked at crates/server/tests/operator_home.rs:375:5:
+assertion `left == right` failed: null
+  left: 404
+ right: 200
+
+
+failures:
+    a_person_without_the_permissions_reads_none_of_the_home
+    the_operator_reads_all_four_with_the_fields_the_screen_uses
+
+test result: FAILED. 1 passed; 2 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.89s
+
+
+
+1353 passed, 2 failed, 2 ignored in 167 s; the longest:
+      22 s  cli
+      21 s  assistant_parity
+      20 s  addresses
+      16 s  language_public
+      14 s  fleet_demos
+      13 s  fleet_jobs
+      11 s  home_export
+      11 s  phone_signin_api
+not passed: operator_home
+    Finished `test` profile [unoptimized] target(s) in 0.18s
+   Doc-tests karb_server
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
