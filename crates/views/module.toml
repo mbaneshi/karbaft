@@ -1,4 +1,4 @@
-id = "views"
+id = "dashboard_views"
 version = "0.1.0"
 label = "نماهای داشبورد"
 kernel = ">=0.0.1"
