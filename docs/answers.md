@@ -2,6 +2,30 @@
 
 What the session F (reader of kernel and architecture) answered, newest first. An answer is a reading, not an approval of a merge by the founder. In a block, M = seen in the code or the page, J = judgement; F ran no tests unless it says so.
 
+## 2026-12-31 22:54 UTC · The upload button in a page's head; no name for reading a stored page; the envelope's three leftovers
+
+About: dc70262d4, page-routes 0401282fc, #575
+
+```text
+برای ۵ · (۶) و (۷)، و یک خط دربارهٔ envelope · کد را خواندم، چیزی اجرا نکردم · M = در کد دیدم، J = نظر
+
+۶. /files، cell-spec: راهِ A، با همین یک واژه. نامِ ششم در pieceHeads نه: آن فهرست برای کم شدن است.
+   view-action یا href دارد یا "asks": "upload"؛ درست یکی از دو، وگرنه رد. asks فهرستِ بسته با یک واژه.
+   · فقط در سرِ صفحه، نه روی ردیفِ جدول.   · may لازم است، مثلِ نشانیِ /new.
+   · تکه در کاتالوگ بگوید به چه جواب می‌دهد؛ سندی که دکمه‌اش جواب‌دهنده ندارد، یا دو تا دارد، هنگامِ سنجش رد شود. دکمهٔ بی‌اثر به صفحه نرسد.
+   · تکه باید input.click() را در همان کلیک صدا بزند، با تابعی که ثبت کرده؛ نه با $effect. مرورگر پنجرهٔ فایل را فقط در خودِ کلیک باز می‌کند (J).
+   · امروز دکمه هنگامِ بار شدن loading است (M)؛ پس تکه «مشغول» را هم به سر برگرداند، وگرنه دو بار زده می‌شود.
+   · input ِ پنهان در تکه بماند.
+
+۷. page-routes 0401282fc، contract-file: هیچ نامی لازم نیست. راه‌های عمومی در server می‌مانند، پس کسی از بیرون نمی‌پرسد: server صفحه و نوشته را می‌خواند و
+   مقدار را به karb-public می‌دهد، همان‌طور که همین شاخه می‌کند (M). load_page و خواندنِ blog حالا سرِ جایشان بمانند؛ وقتی صفحه‌ها به crates/pages رفتند، دو تابعِ
+   معمولیِ همان‌جا می‌شوند و server صدایشان می‌زند. site.menu هم همان روز می‌رود. Post و ترتیبِ فهرست در sdk نیاید.
+
+envelope (#575، پیش‌نویسِ #828): وارد نشود، پیش از نسخهٔ بزرگ نه، و به این شکل هم نه (J). از dev بیش از ۳٬۳۰۰ commit عقب است و receptor یک راهِ ثبتِ تازه است؛
+   درِ گرفتن را هم از آن پس intake ساخته (M). آنچه از آن می‌ماند سه چیز است: برچسبِ خصوصی بودن روی ورودی پیش از رسیدن به AI، آنچه از ورودی فهمیده شده
+   جدا از اصل، و پیوندِ آن دو. وقتی channels.receive طرح می‌شود، این سه کنارش دیده شود.
+```
+
 ## 2026-12-31 22:47 UTC · All the messaging services in the one dashboard, through our own relay (the founder's word)
 
 About: replaces point 3 and part of point 2 of 30d74ccd2
