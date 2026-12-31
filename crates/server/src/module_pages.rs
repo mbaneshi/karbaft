@@ -27,7 +27,8 @@ use crate::forms;
 use crate::language::{self, PageLang};
 use crate::limiter::ClientKey;
 use crate::public::{
-    FormState, base_ctx, base_ctx_in, business_contact, counted, not_found, server_error,
+    FormState, base_ctx, base_ctx_in, business_contact, counted, not_found, old_address_or,
+    server_error,
 };
 use axum::{
     Form, Router,
@@ -136,6 +137,10 @@ fn page_route(
               visit: karb_visits::analytics::Visit| async move {
             let lane = match lane(&state, with_lang, &params, &uri).await {
                 Ok(l) => l,
+                Err(res) if crate::addresses::may_be_old(&a) => {
+                    let res = old_address_or(&state, &uri, res).await;
+                    return counted(&state, &visit, res);
+                }
                 Err(res) => return counted(&state, &visit, res),
             };
             let refusal = query
@@ -172,6 +177,10 @@ fn page_route(
                     };
                     view(&state, &m, &a, &uri, input, form, &lane).await
                 }
+            };
+            let res = match crate::addresses::may_be_old(&a) {
+                true => old_address_or(&state, &uri, res).await,
+                false => res,
             };
             // A step of a visitor's own business is no visit to a page.
             match a.begun {

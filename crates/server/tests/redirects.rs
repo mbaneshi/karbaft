@@ -396,3 +396,83 @@ async fn an_unreadable_rule_silences_only_itself() {
     assert_eq!(location.as_deref(), Some("/new"));
     assert_eq!(get(&app, "GET", "/broken").await.0, StatusCode::NOT_FOUND);
 }
+
+async fn switch(app: &Router, cookie: &str, module: &str, on: bool) {
+    let to = json!({"module": module, "enabled": on});
+    let (status, body) = post(app, cookie, "/v1/commands/modules.set_enabled", to).await;
+    assert!(status.is_success(), "{status} {body}");
+}
+
+/// A module's page is asked like the site's own: where it is not there, its
+/// module on or off, the owner's list answers; what stands is never hidden.
+#[tokio::test]
+#[cfg(feature = "shop")]
+async fn a_modules_missing_page_asks_the_list_on_and_off() {
+    let (app, cookie, _dir) = site().await;
+    let made = async |type_: &str, data: Value| {
+        let uri = format!("/v1/entities/{type_}");
+        let (status, body) = post(&app, &cookie, &uri, json!({"data": data})).await;
+        assert!(status.is_success(), "{status} {body}");
+        serde_json::from_str::<Value>(&body).unwrap()["id"].clone()
+    };
+    let things = json!({"name": "c", "slug": "things", "position": 1, "attributes": [],
+                        "published": true});
+    let things = made("shop_category", things).await;
+    let lamp = json!({"name": "x", "slug": "lamp", "code": "C1", "category": things,
+                      "price_rial": 1000, "in_stock": true, "photos": [], "description": "",
+                      "attributes": [], "published": true});
+    made("shop_product", lamp).await;
+    for from in ["/products/gone", "/products/lamp", "/en/products/gone"] {
+        let to = "/blog/new";
+        assert!(rule(&app, &cookie, from, to, "moved").await.0.is_success());
+    }
+    let moved = (StatusCode::MOVED_PERMANENTLY, Some("/blog/new".to_owned()));
+    let seen = async |method: &str, uri: &str| {
+        let (status, location, _) = get(&app, method, uri).await;
+        (status, location)
+    };
+    for method in ["GET", "HEAD"] {
+        assert_eq!(seen(method, "/products/gone").await, moved, "{method}");
+        assert_eq!(seen(method, "/en/products/gone").await, moved, "{method}");
+        let none = (StatusCode::NOT_FOUND, None);
+        assert_eq!(seen(method, "/products/other").await, none, "{method}");
+        // The page that stands wins over its own rule.
+        assert_eq!(seen(method, "/products/lamp").await, (StatusCode::OK, None));
+    }
+    switch(&app, &cookie, "shop", false).await;
+    assert_eq!(seen("GET", "/products/gone").await, moved);
+    assert_eq!(seen("GET", "/products/lamp").await, moved);
+    let none = (StatusCode::NOT_FOUND, None);
+    assert_eq!(seen("GET", "/products/other").await, none);
+}
+
+/// An address that is one visitor's own, or the API's, never asks the list: a
+/// wide rule leads nobody away from a cancel link or an order.
+#[tokio::test]
+async fn a_visitors_own_address_never_asks_the_list() {
+    let (app, cookie, _dir) = site().await;
+    for from in ["/b/*", "/orders/*", "/proposal/*", "/v1/*"] {
+        assert!(
+            rule(&app, &cookie, from, "/blog/new", "moved")
+                .await
+                .0
+                .is_success()
+        );
+    }
+    let mut own = vec!["/v1/nothing"];
+    if cfg!(feature = "appointments") {
+        own.extend([
+            "/b/cancel/wrong",
+            "/b/home/bk/code/x",
+            "/b/home/bk/done/x",
+            "/b/home/bk/ticket/x",
+        ]);
+    }
+    if cfg!(feature = "shop") {
+        own.push("/orders/wrong");
+    }
+    for uri in own {
+        let (status, location, _) = get(&app, "GET", uri).await;
+        assert_eq!((status, location), (StatusCode::NOT_FOUND, None), "{uri}");
+    }
+}
