@@ -8,15 +8,16 @@
 >
 > **One rule in one script for the makers' runs by use?** `scripts/there-and-back` (old program against new) has two targets already. For the rest there is no such script: every session builds with plain cargo in its own folder, and on the founder's Mac one shared target is even meant (that is why `mac-check` touches). So the rule in NOW.md is enough: *two folders to be compared: two targets; and the program is started right after its own build.*
 >
-> ## Three heads stacked: who-2 (#1570), the look (#1571), batch 3 (#1572). `1`: merge NONE before all three say whole
+> ## Four heads stacked: #1570, #1571, #1572, #1573. `1`: merge NONE before all four say whole
 >
 > | Train | Pull request | Commit | Tree | Whole? |
 > |---|---|---|---|---|
 > | who-2, the customer's record | #1570 | bb1b2f594 | 8b898441 | **YES, 07:06 UTC:** 22 of 22, 11,555 tests, no red, all four repeats agree, nothing to accept; WOULD MERGE onto 8072a7405 |
 > | look, the dashboard | #1571 | df76d5212440f7f5ebb8dcdde8a9aae0bfef4b34 | cefbd266 | not yet; 3 of 22 green at 07:05, no red |
 > | 3, batch 3 | #1572 | ddcfa82cfd981abe8bcb2123df8f035987e7a91d | 98718f83 | not yet; begins when the look's last piece is taken |
+> | who-3, step 3 | #1573 | 6b834d9fc4539f70b27a3b9e6b17d40a8014f9e2 | 0b6971e4 | not yet; begins when batch 3's last piece is taken |
 >
-> All three `gate=true`, `dev` 8072a7405 inside. **`13`: "the tree stays the same" is right, but it is not enough:** if #1570 is merged while the look's parts run, no machine can begin its remaining parts (its head lacks `dev`'s new tip), and results of a second commit do not count for the same tree. So the look would start anew with a changed file. Merged from the bottom when both are whole, each takes `dev` in with the same files and nothing runs again.
+> All four `gate=true`, `dev` 8072a7405 inside. **`13`: four is enough for now;** every head on top keeps the finished ones below waiting, and a red below costs all above. A fifth comes after the merge. **`13`: "the tree stays the same" is right, but it is not enough:** if #1570 is merged while the look's parts run, no machine can begin its remaining parts (its head lacks `dev`'s new tip), and results of a second commit do not count for the same tree. So the look would start anew with a changed file. Merged from the bottom when both are whole, each takes `dev` in with the same files and nothing runs again.
 >
 > **`5`, for worker 3: its disk is full.** Its piece binary, browser-site, clippy of the look stopped before clippy, "under 10 GB free"; it gave it back with the reason (for the merge of #1571: `--accept 7735-1798700563`). Please ask it to clear what is its own beside the queue (`/root/e-old` and that work's target folder are the likely ones) until 25 GB are free; batch 3 brings new crates and builds cold.
 >
