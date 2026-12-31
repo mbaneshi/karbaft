@@ -12,7 +12,6 @@ use karb_core::{
     config::Config,
     module::{Capabilities, Module, ModuleBuilder},
     sdk::{Address, Answer, Refuse, Who, async_trait, json},
-    site::SiteModule,
 };
 use karb_server::app::build_app_with;
 use tower::ServiceExt;
@@ -63,7 +62,7 @@ async fn beacon(app: &Router, body: serde_json::Value) {
 #[tokio::test]
 async fn a_key_in_a_private_address_is_never_stored() {
     let dir = tempfile::tempdir().unwrap();
-    let modules: Vec<Box<dyn Module>> = vec![Box::new(SiteModule), Box::new(Holds)];
+    let modules: Vec<Box<dyn Module>> = vec![Box::new(Holds)];
     let config = Config::minimal(dir.path());
     let (app, state) = build_app_with(config, modules, Capabilities::default())
         .await
