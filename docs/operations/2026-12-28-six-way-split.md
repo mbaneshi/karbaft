@@ -16,7 +16,7 @@
 >
 > 1 and 2 are lists of the build with `mcp`, charges, content and channels: `cargo test -p karb-server --features mcp,charges,content,channels --test names_list --test charges --test api_contract` before a push that brings a command or a right. Two of today's reds came from that build alone.
 >
-> The other parts run on; a second fault comes here.
+> **ALL IN (00:59 Tehran): 21 of 22 green, only `mcp` red with these three. Push the next head; no part has fewer tests than the last merge.**
 >
 > ## The row, from THREE who push (`13`: what changes behaviour; `Steward`: pure moves; the report pages' session: the dashboard, train/ui-*). `1`: merge NONE before all pushed ones in this table say whole
 >
