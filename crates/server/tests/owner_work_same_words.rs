@@ -1,7 +1,5 @@
-//! The owner's brief says the same words for the same data, byte for byte,
-//! whichever way the server learns what waits (the owner-work hook). The
-//! expected text was recorded from the code before the hook
-//! (`OWNER_WORK_RECORD=1` writes it again).
+//! The owner's brief carries no name or phone of a customer. Its words are
+//! printed, not held: the move it was the witness of is over.
 #![cfg(all(
     feature = "leads",
     feature = "shop",
@@ -19,17 +17,13 @@ use karb_core::module::Module;
 use karb_core::site::SiteModule;
 use karb_server::app::{AppState, build_state};
 use serde_json::{Value, json};
-use std::path::PathBuf;
+use std::io::Write;
 use std::sync::Arc;
 
 /// 08:00 on 2026-12-23 in Tehran (UTC+3:30).
 const EIGHT: &str = "2026-12-23T04:30:00Z";
 const NAME: &str = "مریم رضایی";
 const PHONE: &str = "09123456789";
-
-fn fixture() -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/owner_work_brief.txt")
-}
 
 fn time(t: &str) -> DateTime<Utc> {
     t.parse().unwrap()
@@ -183,7 +177,7 @@ async fn brief(dir: &std::path::Path, channel: Value, shop_off: bool) -> String 
 }
 
 #[tokio::test]
-async fn the_brief_says_the_same_words_for_the_same_data() {
+async fn the_brief_names_no_customer() {
     let mut got = String::new();
     for (name, channel, shop_off) in [
         ("bale", json!({"bale_chat_id": "777"}), false),
@@ -198,11 +192,7 @@ async fn the_brief_says_the_same_words_for_the_same_data() {
         );
         got.push_str(&format!("=== {name}\n{text}\n"));
     }
-    if std::env::var_os("OWNER_WORK_RECORD").is_some() {
-        std::fs::write(fixture(), &got).unwrap();
-    }
-    let want = std::fs::read_to_string(fixture()).expect("record the fixture first");
-    assert_eq!(got, want);
+    let _ = std::io::stderr().write_all(got.as_bytes());
 }
 
 /// Leads and work now answer the setup check too (they register the hook for

@@ -35,3 +35,26 @@ One line more in a listed place is not seen; a new place is red.
 - `scripts/boundary-rises` is a stub until its step leaves `ci.yml`. It stands in this head (`CI throughput`: yours can be set on it).
 - `scripts/boundary-check` still says `boundary_ratchet.rs` needs the server to run. It no longer does; adding it there is a change to the gate's own file, left for another day.
 - Older pages under `docs/` name the old numbers; they are history.
+
+## Words: a choice of word is printed, not held
+The founder's yes, 31 December 2026, 21:33, in session 5 (as session 5 reports it). Red stays for a sentence missing in a language and for a `{name}` that differs between languages (`wording_marks.rs`, new: nothing compared all four before).
+
+No longer held:
+- `words/wording_pt.rs`: Brazilian words in Portuguese lines and the Portuguese showcase.
+- `messages/portuguese-texts.test.ts`, `serverNames.pt.test.ts`: the same on the dashboard.
+- `shop/pages.rs`: "request", never cart, order or checkout, in the wording and four templates.
+- `wording_same_words.rs` with 1,125 recorded lines: removed, the move it witnessed is over.
+- `owner_work_same_words.rs`: the brief's words (that it names no customer still holds).
+- `moduleTexts.test.ts`: word for word against the old shared files (that each text is there still holds).
+- `messages.test.ts`: the four Persian field messages. `notify.test.ts`: a phrase the notice dropped. `ScreenGuide.test.ts`: two plain-language phrases.
+
+Kept, because a law, brand or safety rule stands behind the word:
+- Consent text stored with a lead or an order, and the lead form's "not asked" hint.
+- `client_templates.rs`: no promise of a guarantee, a return or anything free; no price. `pack_vars.rs`: the advertising directive. `plans.rs`: no "instant activation".
+- `shop_order_path.rs`: the privacy text says how long a request is kept.
+- `brand_*.rs`: whose name may appear. No internal names or raw server errors on a screen.
+- `crm/prospect.rs`: a claim about a site says only its first page was read.
+
+Kept, borderline: `portuguese-texts.test.ts` on the casing of the provider word; `settings.spec.ts` (no English option word on a Persian screen); tests that map an error code to its sentence or compare a whole message sent (`leads/as_today.rs`).
+
+Not compared: the dashboard's texts built by functions (their values are typed arguments, not `{names}`).

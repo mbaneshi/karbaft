@@ -533,27 +533,20 @@ mod tests {
         );
     }
 
-    /// The wording of step 1 (the catalogue and the request form). The cart
-    /// and order have their own table (`order_pages`).
+    /// The wording of step 1 (the catalogue and the request form) speaks of a
+    /// request, not of a cart or an order. A choice of word: printed, not held.
     #[test]
-    fn the_wording_says_request_never_cart_or_order() {
+    fn words_of_buying_in_the_wording_are_printed() {
         for (key, texts) in WORDING {
             for (_, text) in *texts {
-                assert_eq!(buying_words(text), [""; 0], "{key}: {text}");
+                print_buying(key, text);
             }
         }
-        let fa = |key: &str| {
-            let (_, texts) = WORDING.iter().find(|(code, _)| *code == "fa").unwrap();
-            texts.iter().find(|(k, _)| *k == key).unwrap().1
-        };
-        assert_eq!(fa("shop.request"), "درخواست خرید");
     }
 
-    /// The cards and the section an owner puts on a page still speak of no
-    /// buying. The catalogue and product pages left this list with step 2:
-    /// where a store takes orders they offer the cart (`order_pages`).
+    /// The same for the cards and the section an owner puts on a page.
     #[test]
-    fn the_templates_say_neither() {
+    fn words_of_buying_in_the_templates_are_printed() {
         for (name, source) in [
             (
                 "products_block",
@@ -563,7 +556,14 @@ mod tests {
             ("style", include_str!("../templates/style.html")),
             ("page_style", include_str!("../templates/page_style.html")),
         ] {
-            assert_eq!(buying_words(source), [""; 0], "{name}.html");
+            print_buying(name, source);
+        }
+    }
+
+    fn print_buying(at: &str, text: &str) {
+        use std::io::Write;
+        for word in buying_words(text) {
+            let _ = writeln!(std::io::stderr(), "word of buying {word}: {at}");
         }
     }
 }

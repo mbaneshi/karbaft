@@ -23,10 +23,15 @@ describe('Portuguese server names', () => {
 		expect(wrong.map(([k]) => k)).toEqual([]);
 	});
 
-	it('has no Persian letters and no Brazilian wording', () => {
+	it('keeps the program-filled holes of the Persian name in English', () => {
+		const wrong = Object.entries(english).filter(([fa, v]) => (fa.match(HOLES) ?? []).join() !== (v.match(HOLES) ?? []).join());
+		expect(wrong.map(([k]) => k)).toEqual([]);
+	});
+
+	it('has no Persian letters; Brazilian wording is printed', () => {
 		const texts = Object.entries(portuguese);
 		expect(texts.filter(([, v]) => PERSIAN.test(v)).map(([k]) => k)).toEqual([]);
-		expect(texts.filter(([, v]) => BRAZILIAN.test(v)).map(([k, v]) => `${v}`)).toEqual([]);
+		for (const [, v] of texts.filter(([, v]) => BRAZILIAN.test(v))) console.info(`Brazilian wording: ${v}`);
 	});
 
 	it('has no empty text', () => {

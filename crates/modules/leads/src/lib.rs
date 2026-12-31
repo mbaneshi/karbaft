@@ -294,6 +294,13 @@ mod tests {
     /// Off means the form never asked, not that the visitor refused; the
     /// owner reading a lead has to be told so.
     #[test]
+    fn the_alert_counts_in_every_language() {
+        for lang in [Lang::Fa, Lang::Ar, Lang::En, Lang::Pt] {
+            assert!(words(lang).counted.contains("{n}"), "{}", lang.as_str());
+        }
+    }
+
+    #[test]
     fn consent_explains_that_off_means_not_asked() {
         let schema = serde_json::to_value(schemars::schema_for!(Lead)).unwrap();
         let hint = schema["properties"]["consent"]["x-hint"]
