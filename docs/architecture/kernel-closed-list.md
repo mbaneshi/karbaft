@@ -52,6 +52,12 @@ No row is promised until somebody has read its code whole.
 | `m.view(ViewDecl)` | Dashboard, Visitor numbers | with its row |
 | `db.files()` | Studio, Packs, Agent | when Studio's turn comes |
 
+**Waiting for the founder's yes:**
+
+| Name | For |
+|---|---|
+| `NamedRead.of::<T>()`: a part's fields and how each is shown, taken from a Rust type | dashboard pages that show sums and counts |
+
 Decided before and still to land where they have not: GET, POST, PUT and DELETE addresses, limits, `m.settings`,
 side tables, named reads and `.screen(..)`, files, the signed-in customer, `fill` and `then` of a form, `put_row`,
 `Customer`, other types in a hook, `read.proposed(command)`, `EFFECT` and `OnceBy`, `tx.run` and `Tx::ask`.
