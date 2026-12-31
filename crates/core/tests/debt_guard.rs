@@ -381,8 +381,8 @@ fn texts_of_sql(code: &str) -> Vec<(String, String)> {
     code.split("const ").skip(1).filter_map(one).collect()
 }
 
-/// The names after `FROM` and `JOIN` in `sql`, and after each comma of that
-/// part. A name in quotes, with its schema or behind a comment comes back as
+/// The names after `FROM` and `JOIN` in `sql`, after each comma of that part,
+/// and after `IN` without a bracket (SQLite reads a table there too). A name in quotes, with its schema or behind a comment comes back as
 /// something no module declares.
 fn tables_named(sql: &str) -> Vec<String> {
     const ENDS: [&str; 9] = [
@@ -400,6 +400,7 @@ fn tables_named(sql: &str) -> Vec<String> {
     let mut out = Vec::new();
     // How deep in brackets we are, and at which depths a FROM is open.
     let (mut depth, mut open, mut awaited) = (0, Vec::new(), false);
+    let mut after_in = false;
     let mut rest = sql;
     while let Some(first) = rest.chars().next() {
         let len = match first {
@@ -412,7 +413,11 @@ fn tables_named(sql: &str) -> Vec<String> {
         if token.trim().is_empty() {
             continue;
         }
+        if std::mem::take(&mut after_in) && token != "(" {
+            out.push(token.to_owned());
+        }
         match token {
+            "IN" => after_in = true,
             "(" => {
                 depth += 1;
                 if awaited {
@@ -462,6 +467,9 @@ fn faults_of_sql_file(source: &str, declared: &BTreeSet<String>) -> Vec<String> 
             out.push(format!("`{word}`: a function here takes a `Read`"));
         }
     }
+    if code.contains("sqlx as ") {
+        out.push("`sqlx as`: a query is written `sqlx::query`".to_owned());
+    }
     // 1. A query takes the name of one whole text of this file.
     for call in code.split("sqlx::").skip(1) {
         let named = call.starts_with("query").then(|| call.split_once('('));
@@ -478,9 +486,12 @@ fn faults_of_sql_file(source: &str, declared: &BTreeSet<String>) -> Vec<String> 
     for (name, text) in &texts {
         let words: Vec<&str> = text.split_whitespace().collect();
         let sql = words.join(" ").to_uppercase();
-        // 2. One SELECT.
-        if !sql.starts_with("SELECT ") || sql.contains(';') {
-            out.push(format!("{name}: it is one SELECT, without `;`"));
+        // 2. One SELECT, without a comment, which could hide a name.
+        let hides = ["/*", "--", ";"].iter().any(|mark| sql.contains(mark));
+        if !sql.starts_with("SELECT ") || hides {
+            out.push(format!(
+                "{name}: it is one SELECT, without `;` or a comment"
+            ));
         }
         // 3. Only the module's own declared tables.
         for table in tables_named(&sql) {
@@ -989,6 +1000,9 @@ fn a_fault_in_a_sql_folder_is_seen() {
         "SELECT 1 FROM shop_order UNION SELECT 1 FROM shop_item, crm_deal",
         "SELECT 1 FROM main.shop_order",
         "SELECT 1 FROM /* own */ crm_deal",
+        "SELECT 1 FROM shop_order /* WHERE */ , crm_deal",
+        "SELECT 1 FROM shop_order -- WHERE\n, crm_deal",
+        "SELECT 1 FROM shop_order WHERE id IN crm_deal",
         // Anything that is not one read.
         "INSERT\nINTO shop_order VALUES (1)",
         "UPDATE\nshop_order SET data = ''",
@@ -1015,6 +1029,7 @@ fn a_fault_in_a_sql_folder_is_seen() {
         "const A: &str = concat!(\"DEL\", \"ETE FROM shop_order\"); fn a() { sqlx::query(A); }",
         "use karb_core::sdk::sqlx::query; fn a(text: &'static str) { query(text); }",
         "fn a() { sqlx::raw_sql(A); }",
+        "use karb_core::sdk::sqlx as s; fn a(text: &'static str) { s::query(text); }",
         // A handle that could write.
         "fn a(c: &mut SqliteConnection) {}",
         "fn a(tx: &mut Tx) {}",
