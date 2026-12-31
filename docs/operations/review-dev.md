@@ -240,3 +240,12 @@ against dev f47975323**.
 **Queue on steward worker 3 (for CI throughput): stopped 05:52 UTC, after browser-dashboard ended (run-81), for E's second run; it starts again when E's verdict stands.**
 
 **Queue on steward worker 3: started again 05:55 UTC; E's verdict stands above.**
+
+## The phone and the assistant's proposal (train/look df76d5212 against v0.18.56, #1571)
+
+**Reachable, in both.** 360 × 740, a running program with made-up data and a stand-in model, playwright's touch
+viewport (not fullPage), light and dark, one proposal and several (3, then 5). Every «تأیید و انتشار» and «رد»
+scrolled to the middle of the screen answers at its middle and near its four corners; the last card's pair is also
+free at the very end of the page; a tap on «رد» sent the request (200) and the card's buttons went. The message box
+does not cover them there. Pictures: `docs/operations/pictures-phone-proposal/`. Not tried: a real phone, a keyboard
+open over the page. Chromium only.
