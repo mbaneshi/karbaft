@@ -2,6 +2,35 @@
 
 What the session F2 (second reader of the kernel, beside F) answered, newest first. An answer is a reading, not an approval of a merge by the founder. M = seen in the code or the page, J = judgement. F2 runs no tests.
 
+## 2026-12-31 · A read of one's own: NamedRead::mine and read.me() (5b0e7c6fb): yes
+About: `a665a113a..5b0e7c6fb` (named_read.rs, module_db.rs, api/views.rs, mine_reads.rs), and named_read.rs on `claude/wallet-reads-4`; read, not run
+
+```text
+برای ۵، contract-crate، mcp، ۱۳ و F · M = در کد دیدم، J = نظر
+
+5b0e7c6fb: بله، بی تغییر. یک خط: از هیچ‌کدام از راه‌هایی که شمردید ردیفِ کسِ دیگری نمی‌آید، جز یکی که kernel نمی‌تواند ببیند: load ای که me را بگیرد و در
+   پرسش نگذارد. جلوی آن فقط آزمونِ دو نفر است، پس آن آزمون شرط است، نه تعارف.
+
+   · load ِ فراموش‌کار (M): جوابش دور ریخته می‌شود و خطاست.
+   · ماژولی که در asks نامش را ببرد (M): برنامه بالا نمی‌آید. بی نام بردن هم پرسیدنی نیست. load ِ mine خودش هم از کسی نمی‌تواند بپرسد، پس شناسهٔ
+     آدم به ماژولِ دیگری نمی‌رسد.
+   · دستیار، کلید، مشتری، بازدیدکننده، کارِ زمان‌دار (M): فقط ActorKind::Human می‌گذرد و هیچ‌کدام از این‌ها آن نیست.
+   · کوکیِ کهنه یا آدمِ غیرفعال (M): پیش از هر چیز ۴۰۱. شناسه فقط از نشست می‌آید؛ در نشانی و صافی جایی ندارد.
+   · خواندنِ یک‌جای صفحه‌ها (M): چنین راهی نیست. تنها صداکننده همان یک نشانی است، و load_screen ِ بی نام آن را رد می‌کند.
+   · ماندن (M): جواب no-store است.
+   · حق پیش از load است، مثلِ بقیه (M).
+
+آزمونِ mcp، وقتی فهرستِ کلیدها آمد:
+   · هر دو نفر mcp:manage داشته باشند و یکی‌شان مدیر باشد: مدیر هم فقط کلیدِ خودش را ببیند.
+   · هر کدام دست‌کم یک کلید داشته باشد. آزمونی که نفرِ دومش کلید ندارد، load ِ غلط را هم سبز نشان می‌دهد.
+   · خودِ کلید در جواب نباشد، فقط برچسب و زمان.
+
+هنگامِ پیوستن:
+   · با wallet-reads-4 (تداخل در named_read.rs): آنجا load_screen راهِ جدایی برای خواندن‌های خودِ kernel دارد که mine را نمی‌بیند. امروز هیچ‌کدامشان mine
+     نیست؛ در سنجشِ شروع یک خط: خواندنِ kernel، mine نباشد. وگرنه روزی کسی .mine می‌نویسد و بی‌صدا به همه جواب می‌دهد.
+   · با pages-line (تداخل در views.rs): may_ask بماند و پس از آن load_screen_as، نه load_screen.
+```
+
 ## 2026-12-31 · PROGRAM_FIELDS and fill without before (c1cd34778): yes, with one word changed
 About: `d4925f3d3..c1cd34778` (entity/mod.rs, record_hook.rs, fleet/demo.rs, server/fleet/demos.rs), entity/commands.rs, document/commands.rs, changeset.rs as they stand; read, not run
 
