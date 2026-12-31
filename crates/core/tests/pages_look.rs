@@ -86,12 +86,12 @@ async fn site(
     let mut commands = Commands::new(Arc::new(RolePolicy));
     let mut registry = Registry::new();
     if held {
-        registry.keep_place::<SiteSettings>();
         registry.keep_place::<ThemeGroup>();
+        registry.register::<karb_pages::settings::layout::LayoutSettings>();
+        registry.keep_place::<HeaderSettings>();
+        registry.keep_place::<SiteSettings>();
         registry.keep_place::<ChromeSettings>();
         registry.keep_place::<PhoneSettings>();
-        registry.keep_place::<HeaderSettings>();
-        registry.register::<karb_pages::settings::layout::LayoutSettings>();
     }
     let modules = ModuleRegistry::build(
         built_in,
@@ -173,9 +173,10 @@ async fn the_theme_is_never_closed_and_keeps_its_place() {
         .iter()
         .map(|g| g["group"].as_str().unwrap().to_owned())
         .collect();
+    // The server's own order is app.rs's: each keeps the place it had there.
     assert_eq!(
         listed,
-        ["site", "theme", "chrome", "phone", "header", "layout"]
+        ["theme", "layout", "header", "site", "chrome", "phone"]
     );
     let off = json!({"module": "pages", "enabled": false});
     let refused = site.commands.run(&site.admin, "modules.set_enabled", off);
