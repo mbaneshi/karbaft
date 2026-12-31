@@ -16,7 +16,7 @@ export PATH=$t/bin:$PATH
 parts=$(bash "$here/check-queue" --pieces | tr ',' '\n')
 # shellcheck disable=SC2086 # one word a part
 printf 'echo "%s: a command"\n' $parts >"$t/s/mac-check"
-printf '#!/bin/sh\n[ -z "${ONLY:-}" ] || [ "$1" = "$ONLY" ] || exit 0; [ "$1" != "${OLDER:-}" ] || GATE=$OLDGATE; echo "${GATE:-success} deploy"; echo "success boundary"\n' >"$t/s/ci-jobs"
+printf '#!/bin/sh\n[ -z "${ONLY:-}" ] || [ "$1" = "$ONLY" ] || exit 0; [ "$1" != "${OLDER:-}" ] || GATE=$OLDGATE; echo "${GATE-success} deploy"; echo "${BGATE:-success} boundary"\n' >"$t/s/ci-jobs"
 cp "$here/ci-verdict" "$t/s/"
 export QUEUE_SECONDS=0.1
 # The run of a piece: publishes green results, red for $RED, none with $DIES.
@@ -227,13 +227,16 @@ twelve=$(git rev-parse HEAD)
 GATE=success q shop >/dev/null; is "a version goes before it" "$(tail -1 "$RAN" | cut -d' ' -f3)" "${twelve:0:9}"
 ONLY=none q shop >/dev/null; is "nor one GitHub has no job of yet, for ten minutes" "$(wc -l <"$RAN" | tr -d ' ')" 2
 is "after that a maker's run begins" "$(ONLY=none YOUNG_MINUTES=0 q export b >/dev/null; tail -1 "$RAN")" "export release ${mine:0:9}"
-GATE=pending q shop >/dev/null; is "a version whose deploy runs keeps the machines free" "$(wc -l <"$RAN" | tr -d ' ')" 3
-q shop >/dev/null; is "a version GitHub refuses does not hold it up" "$(tail -1 "$RAN")" "shop tests-p-z ${mine:0:9}"
-RED=browser-dashboard q shop >/dev/null || true
-is "its maker sees the red part at once" "$(status try/one --wait | grep -c "RED browser-dashboard on shop") $(status try/one >/dev/null; echo $?)" "1 1"
+BGATE=pending q shop >/dev/null; is "a version whose boundary runs keeps the machines free" "$(wc -l <"$RAN" | tr -d ' ')" 3
+BGATE=failure GATE=pending q shop >/dev/null; is "a red boundary stops the version, not its maker's neighbour" "$(tail -1 "$RAN" | cut -d' ' -f3)" "${mine:0:9}"
+GATE=pending q shop >/dev/null; is "a version begins while its deploy runs" "$(tail -1 "$RAN" | cut -d' ' -f3)" "${twelve:0:9}"
+GATE='' q shop >/dev/null; is "and before GitHub shows that job" "$(tail -1 "$RAN" | cut -d' ' -f3)" "${twelve:0:9}"
+q shop >/dev/null; is "a version GitHub refuses does not hold it up" "$(tail -1 "$RAN")" "shop browser-dashboard ${mine:0:9}"
+RED=tests-a-d q shop >/dev/null || true
+is "its maker sees the red part at once" "$(timeout 60 bash "$t/s/queue-status" try/one --wait | grep -c "RED tests-a-d on shop") $(status try/one >/dev/null; echo $?)" "1 1"
 version try/two other
 other=$(git rev-parse HEAD)
-for _ in $(seq $((total - 4))); do q shop >/dev/null; done
+for _ in $(seq $((total - 5))); do q shop >/dev/null; done
 is "a red one still gets all its pieces" "$(grep -c "${mine:0:9}" "$RAN")" "$total"
 for _ in $(seq "$total"); do q export b >/dev/null; done
 is "then the next one" "$(grep -c "${other:0:9}" "$RAN")" "$total"
