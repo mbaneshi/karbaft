@@ -13,3 +13,7 @@ The 8 tests of `routes/shop/delivery/delivery.test.ts` run twice, on the page an
 - `attributes` shows how many there are.
 - A yes/no with no words of its own stays «بله / خیر».
 - A long text (a `textarea` field) shows its start in a list, as the requests page does; its history keeps the whole.
+
+## The shop fixture and the pictures
+
+e51a57770 (`e2e/fixtures/shop.json` written from the module’s schemas) changes no picture: all 88 of `shop` and `shop-orders` are the same under the old fixture and the new, taken on one machine.
