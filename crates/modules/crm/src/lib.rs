@@ -852,34 +852,30 @@ impl Entity for OutreachDraft {
         "decided_at",
     ];
 
-    /// The outreach guard (`guard.rs`): created only undecided unless an
-    /// outreach command sealed the write.
-    async fn on_created(
-        tx: &mut karb_core::sdk::SqliteConnection,
-        _ctx: &karb_core::sdk::Ctx,
+    /// The outreach guard (`guard.rs`): created only undecided unless one of the
+    /// outreach commands writes it.
+    async fn created(
+        hook: &mut RecordHook<'_>,
+        _ctx: &Ctx,
         id: &str,
         data: &Value,
     ) -> anyhow::Result<()> {
-        guard::draft_created(tx, id, data).await
+        guard::draft_created(hook, id, data).await
     }
 
     /// Edited through the form only while it stays undecided.
-    async fn on_updated(
-        tx: &mut karb_core::sdk::SqliteConnection,
-        _ctx: &karb_core::sdk::Ctx,
+    async fn updated(
+        hook: &mut RecordHook<'_>,
+        _ctx: &Ctx,
         id: &str,
         data: &Value,
     ) -> anyhow::Result<()> {
-        guard::draft_updated(tx, id, data).await
+        guard::draft_updated(hook, id, data).await
     }
 
     /// A decided draft is kept.
-    async fn on_deleted(
-        tx: &mut karb_core::sdk::SqliteConnection,
-        _ctx: &karb_core::sdk::Ctx,
-        id: &str,
-    ) -> anyhow::Result<()> {
-        guard::draft_deleted(tx, id).await
+    async fn deleted(hook: &mut RecordHook<'_>, _ctx: &Ctx, id: &str) -> anyhow::Result<()> {
+        guard::draft_deleted(hook, id).await
     }
 }
 
@@ -1384,7 +1380,9 @@ impl Module for Crm {
         m.entity::<prospect::SiteAudit>();
         m.setup(SETUP);
         m.setup(guard::SETUP);
-        m.setup(guard::followup_opportunity_table());
+        m.setup(guard::draft_guard());
+        m.setup(guard::pins());
+        m.setup(guard::old_reasons());
         m.setup(direct::SETUP);
         m.setup(history::SETUP);
         m.setup(history::seen_table());
