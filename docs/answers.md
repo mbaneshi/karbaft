@@ -2,6 +2,23 @@
 
 What the session F (reader of kernel and architecture) answered, newest first. An answer is a reading, not an approval of a merge by the founder. In a block, M = seen in the code or the page, J = judgement; F ran no tests unless it says so.
 
+## 2026-12-31 21:45 UTC · req.person and the brief's test: yes; e-mail: what it is for
+
+About: claude/request-person 23aa017cb, claude/brief-race dfe18ff52 (#1647)
+
+```text
+برای ۵ · کد را خواندم، چیزی اجرا نکردم · M = در کد دیدم، J = نظر
+
+claude/request-person 23aa017cb: بله. همان نام و شکل؛ بازدیدکننده، مشتری و کارِ سرور رد می‌شوند.
+claude/brief-race dfe18ff52، #1647: بله؛ چیزی سست نمی‌شود. سنجش‌ها همان‌اند، فقط دو کارِ خودکار پیش از شروع ایستاده‌اند (M).
+
+ایمیل، روشن‌تر (حرفِ بنیان‌گذار در این پنجره): دامنه و کلید آماده است؛ برای پرتغال همان نقشِ پیامک در ایران را دارد، تا راه‌اندازیِ مشتری
+   آماده باشد. هنوز مشتری‌ای نیست. پس شتابِ یک مشتری ندارد، ولی طرح و crate ِ جدا همین حالا.
+   اولین استفاده‌کننده (J): لینکِ راه‌اندازیِ صاحبِ سایت، که امروز فقط پیامک است و بی پیامک کار می‌ایستد (fleet/jobs.rs، M). یک گیرنده، یک متن.
+   بعد: کدِ ورود (تنها، با خوانشِ F2)، و بعد خبرهای نوبت، که فیلدِ ایمیل در فرم می‌خواهد؛ امروز فرم فقط موبایل می‌گیرد (M).
+   بخشِ core پس از طرح و با «بله»ی او به نام‌ها.
+```
+
 ## 2026-12-31 21:41 UTC · E-mail for a site of the foreign lane: the founder says it is needed now
 
 About: the founder's words in F's window; nothing built
