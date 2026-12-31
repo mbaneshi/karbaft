@@ -432,15 +432,15 @@ impl Command for Send {
     }
 }
 
-/// A send the outreach rules hold back, by their own code (`quiet_hours`,
-/// `cap_daily`, `do_not_contact`, `optout_missing`, ...). Nothing was
-/// queued and the lead is unchanged: it can be approved again later.
 /// What a CRM step answered.
 fn answered<T: DeserializeOwned>(ran: Option<Value>) -> Result<T, CommandError> {
     let ran = ran.unwrap_or_default();
     serde_json::from_value(ran).map_err(other)
 }
 
+/// A send the outreach rules hold back, by their own code (`quiet_hours`,
+/// `cap_daily`, `do_not_contact`, `optout_missing`, ...). Nothing was
+/// queued and the lead is unchanged: it can be approved again later.
 fn held(code: &str) -> CommandError {
     refuse(code, "the outreach rules do not allow this message now")
 }

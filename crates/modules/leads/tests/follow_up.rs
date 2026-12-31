@@ -555,3 +555,14 @@ async fn an_unreadable_lead_of_the_same_number_stops_the_follow_up() {
     assert!(out.is_err(), "{out:?}");
     assert!(jobs(&s).await.is_empty());
 }
+
+/// Switched off, the CRM still does its part of another module's write.
+#[tokio::test]
+async fn a_follow_up_goes_with_the_crm_switched_off() {
+    let s = site().await;
+    let id = due_lead(&s).await;
+    s.set_enabled("crm", false).await;
+    let out = send_at(&s, &id, TEXT, DAYTIME).await.unwrap();
+    assert_eq!(out, json!({"queued": true}));
+    assert_eq!(sms_count(&s).await, 1);
+}

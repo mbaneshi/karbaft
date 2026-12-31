@@ -282,6 +282,36 @@ async fn an_early_approval_does_not_take_the_reminder_away() {
     assert_eq!(queued_to(&site, MOBILE).await.len(), told + 1);
 }
 
+/// Switched off, the CRM still does its part of another module's write.
+#[tokio::test]
+async fn a_booking_is_approved_and_told_with_the_crm_switched_off() {
+    let site = clinic().await;
+    let booking = pending_booking(&site).await;
+    let data: String = sqlx::query_scalar("SELECT data FROM appointments_booking WHERE id = ?")
+        .bind(&booking)
+        .fetch_one(&site.state.pool)
+        .await
+        .unwrap();
+    let mut read = site
+        .state
+        .modules
+        .read("appointments", &site.state.pool)
+        .await
+        .unwrap();
+    let data = serde_json::from_str(&data).unwrap();
+    let body = karb_module_appointments::approval_text(&mut read, &data)
+        .await
+        .unwrap();
+    drop(read);
+    let off = json!({"module": "crm", "enabled": false});
+    run(&site, t("2026-12-13T08:00:00Z"), "modules.set_enabled", off).await;
+    let before = queued_to(&site, MOBILE).await.len();
+    let input = json!({"booking": booking, "body": body});
+    let at = t("2026-12-13T08:00:00Z");
+    run(&site, at, "appointment.approve_and_tell", input).await;
+    assert_eq!(queued_to(&site, MOBILE).await.len(), before + 1);
+}
+
 #[tokio::test]
 async fn a_booking_approved_elsewhere_makes_the_card_send_nothing() {
     let site = clinic().await;
