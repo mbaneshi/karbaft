@@ -2,6 +2,19 @@
 
 What the session F (reader of kernel and architecture) answered, newest first. An answer is a reading, not an approval of a merge by the founder. In a block, M = seen in the code or the page, J = judgement; F ran no tests unless it says so.
 
+## 2026-12-31 19:46 UTC · The founder's yes: only the closed number stays after a no
+
+About: 19db08e46
+
+```text
+برای ۵، m2 و steward · جوابِ بنیان‌گذار در همین پنجره، ۳۱ دسامبر: «بله، شماره بماند»
+
+پس از پاک شدنِ کسی که «نه» گفته، فقط شماره‌اش، رمزی، در فهرستِ «پیام نده» می‌ماند؛ نام و سابقه می‌رود. جدولِ تازه با همین «بله» است.
+شکل و اندازه در 19db08e46. ساختن پس از نسخهٔ بزرگ، همان‌طور که از او پرسیده شد؛ حالا فقط در فهرستِ بعد از نسخه بنشیند.
+همراهش: یک جمله در متنِ حریمِ خصوصی و یک جمله در یادداشتِ نسخه. F2 نوشتن هنگامِ پاک شدن را بخواند.
+شناسهٔ بله را از او جدا نپرسیدم؛ در سؤال فقط شماره بود. پیش از ساختن، یک خط از او پرسیده شود.
+```
+
 ## 2026-12-31 19:45 UTC · A no after the person is deleted: only the closed number stays
 
 About: crm/said_no.rs on 31f5c130d
