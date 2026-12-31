@@ -41,12 +41,12 @@ The numbers below are the starting numbers, counted on `dev` `67052936f`: the fi
 | Search engines | the `seo` module | 0 | 0 | 0 |
 | Control room | the `fleet` module | 1,939 | 20 | 8 |
 | Agent and brief | a consumer of the kernel: the agent loop | 5,131 | 72 | 23 |
-| Page builder and look | a shared program | 9,038 | 63 | 158 |
+| Page builder and look | a shared program | 9,093 | 63 | 158 |
 | Visitor numbers | a shared program | 0 | 0 | 0 |
 | Members and plans | a shared program | 3,331 | 44 | 17 |
 | Sign-in and staff | a shared program | 2,193 | 37 | 45 |
 | Files | a shared program; its disk adapter (487 lines) is `karb-provider-disk` beside `s3`, not counted here; the kernel's own `end_user.rs` still asks the table `storage_object` whether an account has files | 1,876 | 13 | 29 |
-| Languages | a shared program | 1,508 | 17 | 51 |
+| Languages | a shared program | 1,508 | 17 | 53 |
 | Notices and inbox | `crates/notices`; settled as staying (`F`, 31 December, 05:29 and 09:13 UTC): `inbox.rs` and `notify.rs` in the kernel, about 550 lines, not gone; the founder is asked on 31 December | 0 | 0 | 0 |
 | Wallet's shop front | a shared program | 257 | 20 | 5 |
 | Packs and samples | `crates/packs`; closed (`F`, 31 December): its last 212 lines are counted elsewhere, in the row Public side, not gone | 0 | 0 | 0 |
@@ -106,7 +106,7 @@ Proposed by F and 5. Each move still needs the founder's own yes.
 - **Search engines** no file left in the server
 - **Control room** `server/fleet/`, `server/api/fleet.rs`
 - **Agent and brief** `server/api/agent.rs`, `server/api/bot.rs`, `server/api/brief.rs`, `server/brief.rs`, `server/chat_files.rs`, `server/engine.rs`, `server/proactive.rs`, `core/bot_link.rs`, `core/changeset.rs`, `core/changeset_op.rs`, `server/api/changesets.rs`
-- **Page builder and look** `server/api/compositions.rs`, `server/api/theme.rs`, `server/forms.rs`, `server/action.rs`, `server/header_ui.rs`, `server/phone_ui.rs`, `server/pages_cli.rs`, `server/posts_source.rs`, `server/public.rs`, `server/render.rs`, `server/style.rs`, `server/tokens.rs`, `core/document.rs`, `core/document/`, `core/settings/site.rs`, `core/site/`
+- **Page builder and look** `server/api/compositions.rs`, `server/api/theme.rs`, `server/forms.rs`, `server/action.rs`, `server/header_ui.rs`, `server/phone_ui.rs`, `server/pages_cli.rs`, `server/posts_source.rs`, `server/public.rs`, `server/public/`, `server/render.rs`, `server/style.rs`, `server/tokens.rs`, `core/document.rs`, `core/document/`, `core/settings/site.rs`, `core/site/`
 - **Visitor numbers** no file left in the server
 - **Members and plans** `server/api/end_users.rs`, `server/api/plans.rs`, `server/end_users.rs`, `server/plans.rs`, `core/end_user.rs`, `core/plans.rs`
 - **Sign-in and staff** `server/api/auth.rs`, `server/api/colleagues.rs`, `server/colleagues.rs`, `server/phone_codes.rs`, `core/otp.rs`, `core/phone_signin.rs`, `core/staff.rs`
