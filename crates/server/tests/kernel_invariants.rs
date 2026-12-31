@@ -29,8 +29,8 @@ use karb_core::{
     notify, outbox,
     site::SiteModule,
 };
-use karb_server::analytics::Visit;
 use karb_server::app::{AppState, build_state};
+use karb_visits::analytics::Visit;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use sqlx::{AssertSqlSafe, SqlitePool};
@@ -1386,9 +1386,14 @@ async fn waiting_booking(w: &World) -> Value {
         .fetch_one(&w.state.pool)
         .await
         .unwrap();
-    let mut conn = w.state.pool.acquire().await.unwrap();
+    let mut read = w
+        .state
+        .modules
+        .read("appointments", &w.state.pool)
+        .await
+        .unwrap();
     let body =
-        karb_module_appointments::approval_text(&mut conn, &serde_json::from_str(&data).unwrap())
+        karb_module_appointments::approval_text(&mut read, &serde_json::from_str(&data).unwrap())
             .await
             .unwrap();
     json!({"booking": id, "body": body})
@@ -3547,7 +3552,7 @@ async fn k2_heartbeat_and_analytics_never_change_business_state() {
 
     let now = w.state.clock.now();
     w.state.bazdid.view(
-        &karb_server::bazdid::View {
+        &karb_visits::bazdid::View {
             path: "/",
             source: None,
             user_agent: Some("Mozilla/5.0 (X11; Linux x86_64) Firefox/130.0"),

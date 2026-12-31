@@ -4,7 +4,7 @@
 use crate::occupancy;
 use crate::switches::{BookingSettings, ProviderSwitches, ServiceSwitches};
 use chrono::NaiveDate;
-use karb_core::sdk::{Ctx, Entity, PublicRule, SqliteConnection, Value, anyhow};
+use karb_core::sdk::{Ctx, Entity, PublicRule, RecordHook, Value, anyhow};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
@@ -642,35 +642,37 @@ impl Entity for Booking {
 
     /// Claims the booking's cells (the overlap guarantee, `occupancy`) and
     /// schedules its hold and reminder jobs (`schedule`).
-    async fn on_created(
-        tx: &mut SqliteConnection,
+    async fn created(
+        hook: &mut RecordHook<'_>,
         ctx: &Ctx,
         id: &str,
         data: &Value,
     ) -> anyhow::Result<()> {
-        occupancy::sync(tx, id, data, ctx.clock.now()).await?;
-        crate::schedule::sync(tx, ctx, id, data).await?;
+        let now = ctx.clock.now();
+        occupancy::sync(hook, id, data, now).await?;
+        crate::schedule::sync(hook, id, data, now).await?;
         Ok(())
     }
 
     /// Re-claims the cells from the new data (a move, a status change) and
     /// cancels, keeps or moves its jobs to match.
-    async fn on_updated(
-        tx: &mut SqliteConnection,
+    async fn updated(
+        hook: &mut RecordHook<'_>,
         ctx: &Ctx,
         id: &str,
         data: &Value,
     ) -> anyhow::Result<()> {
-        occupancy::sync(tx, id, data, ctx.clock.now()).await?;
-        crate::schedule::sync(tx, ctx, id, data).await?;
+        let now = ctx.clock.now();
+        occupancy::sync(hook, id, data, now).await?;
+        crate::schedule::sync(hook, id, data, now).await?;
         Ok(())
     }
 
     /// Frees the cells and cancels its jobs; a pending hold code goes with the
     /// row (`hold::codes`).
-    async fn on_deleted(tx: &mut SqliteConnection, ctx: &Ctx, id: &str) -> anyhow::Result<()> {
-        occupancy::release(tx, id).await?;
-        crate::schedule::drop_all(tx, ctx, id).await
+    async fn deleted(hook: &mut RecordHook<'_>, _: &Ctx, id: &str) -> anyhow::Result<()> {
+        occupancy::release(hook, id).await?;
+        crate::schedule::drop_all(hook, id).await
     }
 
     fn check(data: &Value) -> Vec<(String, String)> {

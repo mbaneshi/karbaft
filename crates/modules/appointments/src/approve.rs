@@ -4,23 +4,21 @@
 //! outreach door: do-not-contact, quiet hours and the opt-out line apply.
 
 use crate::confirm::hook_error;
-use crate::hold::{other, root};
+use crate::hold::root;
 use crate::messages;
 use crate::occupancy::db_time;
+use crate::own::booking;
 use karb_core::sdk::{
-    ActorKind, Autonomy, Command, CommandError, Ctx, Db, SqliteConnection, Value, async_trait,
-    json, sqlx,
+    ActorKind, Autonomy, Command, CommandError, Ctx, Db, Read, Records, Value, async_trait, json,
 };
 use karb_module_crm::direct;
 use schemars::JsonSchema;
 use serde::Deserialize;
 
 /// The message a patient gets when their booking is approved.
-pub async fn approval_text(
-    conn: &mut SqliteConnection,
-    booking: &Value,
-) -> Result<String, CommandError> {
-    let f = messages::facts(conn, booking).await?;
+pub async fn approval_text(read: &mut Read, booking: &Value) -> Result<String, CommandError> {
+    let here = messages::here(read.conn()).await;
+    let f = messages::facts(&mut read.records(), &here, booking).await?;
     Ok(messages::booked_body(&f, None))
 }
 
@@ -44,25 +42,21 @@ fn stale() -> CommandError {
 /// The booking, its version and the patient's mobile, if it still waits for
 /// approval, has not started and would still get the same words.
 async fn waiting(
-    conn: &mut SqliteConnection,
+    records: &mut Records<'_>,
+    here: &messages::Here,
     ctx: &Ctx,
     input: &ApproveInput,
 ) -> Result<(Value, i64, String), CommandError> {
-    let row: Option<(String, i64)> =
-        sqlx::query_as("SELECT data, version FROM appointments_booking WHERE id = ?")
-            .bind(&input.booking)
-            .fetch_optional(&mut *conn)
-            .await
-            .map_err(other)?;
-    let Some((text, version)) = row else {
-        return Err(stale());
-    };
-    let data: Value = serde_json::from_str(&text).map_err(other)?;
+    let found = booking(records, &input.booking).await?;
+    let (data, version) = found.ok_or_else(stale)?;
     let now = db_time(ctx.clock.now());
     if data["status"] != "pending_approval"
         || data["start_at"].as_str().is_none_or(|t| t <= now.as_str())
-        || approval_text(conn, &data).await? != input.body
     {
+        return Err(stale());
+    }
+    let f = messages::facts(records, here, &data).await?;
+    if messages::booked_body(&f, None) != input.body {
         return Err(stale());
     }
     let mobile = data["mobile"].as_str().unwrap_or_default().to_owned();
@@ -85,7 +79,8 @@ impl Command for ApproveAndTell {
             });
         }
         let mut tx = self.db.write(Self::NAME).await?;
-        let (mut data, version, mobile) = waiting(tx.conn(), ctx, &input).await?;
+        let here = messages::here(tx.conn()).await;
+        let (mut data, version, mobile) = waiting(&mut tx.records(), &here, ctx, &input).await?;
         let sent = direct::send_sms(tx.conn(), ctx, "appointments", &mobile, &input.body).await?;
         let queued = match sent {
             Ok(id) => id,
@@ -99,7 +94,7 @@ impl Command for ApproveAndTell {
         data["status"] = Value::from("booked");
         // Only the evening before does it stand for the reminder; approved
         // earlier, the booking still gets its own.
-        if crate::due::is_eve(tx.conn(), &data, ctx.clock.now()).await {
+        if crate::due::is_eve(&mut tx, &data, ctx.clock.now()).await {
             data["reminded_at"] = Value::from(db_time(ctx.clock.now()));
             data["reminder"] = messages::reminder_note(Some(queued), true);
         }
@@ -112,7 +107,8 @@ impl Command for ApproveAndTell {
 
     async fn dry_run(&self, ctx: &Ctx, input: ApproveInput) -> Result<Option<Value>, CommandError> {
         let mut read = self.db.read().await?;
-        let (data, _, mobile) = waiting(read.conn(), ctx, &input).await?;
+        let here = messages::here(read.conn()).await;
+        let (data, _, mobile) = waiting(&mut read.records(), &here, ctx, &input).await?;
         let mut preview = json!({
             "before": { "status": "pending_approval" },
             "after": { "status": "booked" },

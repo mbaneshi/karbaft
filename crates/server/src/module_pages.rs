@@ -15,7 +15,7 @@
 //!   order) a refusal is a redirect too (`crate::flash`), so Back and reload
 //!   never offer to send again.
 //! - A page at an address that belongs to one visitor
-//!   (`crate::analytics::is_private`, or a path holding `{token}`) is never
+//!   (`karb_visits::analytics::is_private`, or a path holding `{token}`) is never
 //!   stored and never indexed, whatever it answers. An order, checkout or
 //!   cart page sends its address to this site only; any other `{token}` page
 //!   sends no referrer at all.
@@ -126,7 +126,7 @@ fn page_route(
               params: RawPathParams,
               headers: HeaderMap,
               Query(query): Query<BTreeMap<String, String>>,
-              visit: crate::analytics::Visit| async move {
+              visit: karb_visits::analytics::Visit| async move {
             let lane = match lane(&state, with_lang, &params, &uri).await {
                 Ok(l) => l,
                 Err(res) => return counted(&state, &visit, res),
@@ -172,7 +172,7 @@ fn page_route(
     // The shop's addresses are asked first: `/orders/{token}` holds a token
     // too. A private page with a form needs a referrer to this site, or a
     // browser that says no origin but that sends `null` and is refused.
-    if crate::analytics::is_private(page.path) || (marked_private && page.intake.is_some()) {
+    if karb_visits::analytics::is_private(page.path) || (marked_private && page.intake.is_some()) {
         route.layer(middleware::map_response(private_to_site))
     } else if marked_private || page.path.contains("{token}") {
         route.layer(middleware::map_response(private))
@@ -263,6 +263,9 @@ async fn load(
         Err(Refuse::Failed(e)) => return Err(PageError::Failed(anyhow::anyhow!(e))),
         // A page's view has no caller to count yet, so no limit can be full here.
         Err(Refuse::Full(_)) => return Err(PageError::Failed(anyhow::anyhow!("a full page"))),
+        Err(Refuse::Said { code, .. }) => {
+            return Err(PageError::Failed(anyhow::anyhow!("a page said {code}")));
+        }
     };
     let to = data["see_other"].as_str().filter(|to| on_this_site(to));
     let loaded = match to {
@@ -448,7 +451,7 @@ async fn answer_refusal(
     refusal: Refusal,
     lane: &Lane,
 ) -> Response {
-    if at.private || crate::analytics::is_private(at.path) {
+    if at.private || karb_visits::analytics::is_private(at.path) {
         let path = uri.path();
         let id = state.flash.keep(path, refusal, state.clock.now());
         return see(state, format!("{path}?again={id}"));

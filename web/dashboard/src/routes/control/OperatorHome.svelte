@@ -77,7 +77,7 @@
 {#key attempt}
 	<NewRequests demo />
 	<ScreenRefused screen="operator-home" ok={draws(doc)}>
-		<ViewTree {root} reads={apiReads({ onRequested: (r) => (requested = r) })} />
+		<ViewTree {root} refusals="in-place" reads={apiReads({ onRequested: (r) => (requested = r) })} />
 	</ScreenRefused>
 {/key}
 

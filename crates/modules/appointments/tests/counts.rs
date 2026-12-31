@@ -16,15 +16,11 @@ async fn count_nothing_on_an_empty_site_on_or_off() {
         s.set_enabled("appointments", enabled).await;
         let mut conn = db.read().await.unwrap();
         assert_eq!(
-            day_screen_bookings(&mut conn.records(), "2026-12-27")
-                .await
-                .unwrap(),
+            day_screen_bookings(&mut conn, "2026-12-27").await.unwrap(),
             0
         );
         assert_eq!(
-            unconfirmed_bookings(&mut conn.records(), "2026-12-27")
-                .await
-                .unwrap(),
+            unconfirmed_bookings(&mut conn, "2026-12-27").await.unwrap(),
             0
         );
     }
@@ -136,17 +132,9 @@ async fn the_figures_of_a_full_day_on_or_off() {
     for enabled in [true, false] {
         s.set_enabled("appointments", enabled).await;
         let mut c = db.read().await.unwrap();
-        assert_eq!(day_screen_bookings(&mut c.records(), day).await.unwrap(), 7);
-        assert_eq!(
-            unconfirmed_bookings(&mut c.records(), day).await.unwrap(),
-            3
-        );
-        assert_eq!(
-            unconfirmed_bookings(&mut c.records(), "2026-12-28")
-                .await
-                .unwrap(),
-            1
-        );
+        assert_eq!(day_screen_bookings(&mut c, day).await.unwrap(), 7);
+        assert_eq!(unconfirmed_bookings(&mut c, day).await.unwrap(), 3);
+        assert_eq!(unconfirmed_bookings(&mut c, "2026-12-28").await.unwrap(), 1);
         let waiting = pending_approvals(&mut c.records(), day).await.unwrap();
         let order: Vec<&str> = waiting.iter().map(|(id, _)| id.as_str()).collect();
         assert_eq!(order, [early.as_str(), ids["pending_approval"].as_str()]);
@@ -197,6 +185,41 @@ async fn the_hours_are_a_providers_and_still_valid() {
         provider_hours(&mut c.records()).await.unwrap(),
         [row("sun", "09:00", "12:00"), row("mon", "10:00", "13:00")]
     );
+}
+
+/// The database refuses a booking or a provider that is not JSON, so no count
+/// meets one; a booking without the fields it is counted by is left out.
+#[tokio::test]
+async fn a_broken_row_is_not_stored_and_a_bare_one_not_counted() {
+    let (s, db) = own_site::site().await;
+    let loc = s.create("location", json!({"name": "مطب"})).await.unwrap();
+    let service = json!({"name": "ویزیت", "duration_min": 10, "location": loc});
+    let service = s.create("service", service).await.unwrap();
+    let provider = json!({"name": "الف", "location": loc});
+    let provider = s.create("provider", provider).await.unwrap();
+    let day = "2026-12-27";
+    let row = json!({
+        "service": service, "provider": provider, "location": loc,
+        "location_mode": "in_person", "local_date": day, "status": "booked",
+        "start_at": format!("{day}T08:00:00.000Z"),
+        "end_at": format!("{day}T08:10:00.000Z"),
+        "name": "نمونه", "mobile": "09120000000", "source": "staff",
+    });
+    s.create("booking", row).await.unwrap();
+    for broken in [
+        "UPDATE appointments_booking SET data = '{'",
+        "UPDATE appointments_provider SET data = '{'",
+    ] {
+        assert!(sqlx::query(broken).execute(s.pool()).await.is_err());
+    }
+    let mut c = db.read().await.unwrap();
+    assert_eq!(unconfirmed_bookings(&mut c, day).await.unwrap(), 1);
+    drop(c);
+    let bare = "UPDATE appointments_booking SET data = json_remove(data, '$.status')";
+    sqlx::query(bare).execute(s.pool()).await.unwrap();
+    let mut c = db.read().await.unwrap();
+    assert_eq!(unconfirmed_bookings(&mut c, day).await.unwrap(), 0);
+    assert_eq!(day_screen_bookings(&mut c, day).await.unwrap(), 0);
 }
 
 /// A stored rule without a field it should have is read with an empty text;

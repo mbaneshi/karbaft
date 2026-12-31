@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
-import { createRawSnippet } from 'svelte';
+import { createRawSnippet, mount, unmount } from 'svelte';
 import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('$app/paths', () => ({ base: '/admin' }));
@@ -17,6 +17,7 @@ vi.mock('$lib/api/site', () => ({
 }));
 
 import Layout from './+layout.svelte';
+import ViewHead from '$lib/view/ViewHead.svelte';
 import { schema } from '$lib/api/settings';
 import { siteInfo } from '$lib/api/site';
 import { FLEET } from '$lib/messages/fleet';
@@ -50,6 +51,20 @@ describe('dashboard shell', () => {
 		expect(await screen.findByText('۰.۹.۰')).toBeInTheDocument();
 		expect(screen.getByRole('button', { name: /حساب کاربری/ })).toHaveTextContent('admin');
 		expect(screen.getByText('child')).toBeInTheDocument();
+	});
+
+	it('never names the tab after a record: a title may be a person’s name', async () => {
+		const record = { id: 'r1', version: 1, value: { name: 'خریدار نمونه' }, title_field: 'name', schema: { type: 'object', properties: { name: { type: 'string' } } } };
+		const page = createRawSnippet(() => ({
+			render: () => '<div></div>',
+			setup: (target) => {
+				const head = mount(ViewHead, { target, props: { title: 'درخواست‌ها', record } });
+				return () => void unmount(head);
+			}
+		}));
+		render(Layout, { children: page });
+		expect(await screen.findByRole('heading', { level: 1, name: 'خریدار نمونه' })).toBeInTheDocument();
+		await waitFor(() => expect(document.title).toBe(`${AGENT.nav} · کافه نمونه`));
 	});
 
 	it('adds the fleet page on the control room', async () => {

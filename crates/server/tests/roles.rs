@@ -38,8 +38,9 @@ const ANYONE: &[&str] = &[
 ];
 
 /// GET routes a role opens beside [`ANYONE`].
-// The offer's preview is the secretary's: offers go with the customers.
-const SECRETARY_ROUTES: &[&str] = &["/end-users", "/offers/{id}/preview"];
+// The offer's preview is the secretary's: offers go with the customers, and so
+// do the numbers of their deals (`crm_opportunity:read`).
+const SECRETARY_ROUTES: &[&str] = &["/end-users", "/offers/{id}/preview", "/reads/{name}"];
 const WRITER_ROUTES: &[&str] = &[
     "/compositions/shipped",
     "/compositions/{type}/uses",
@@ -345,6 +346,8 @@ async fn walk_routes(t: &T, cookie: &str, perms: &[&str], allowed: &[&str]) {
         // A numbered record.
         let path_filled = if path == "/offers/{id}/preview" {
             "/offers/1/preview".to_owned()
+        } else if path == "/reads/{name}" {
+            "/reads/crm.sales_numbers".to_owned()
         } else {
             filled(&path.replace("{page}", "0"))
         };

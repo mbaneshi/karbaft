@@ -5,9 +5,13 @@
 //! person; an assistant and an app have none yet.
 //! `sales_numbers_cases.json` holds made-up data with the answers both give.
 
-use crate::{CUSTOMER_STAGES, LEGACY_STAGES};
+use crate::{AcquisitionSource, CUSTOMER_STAGES, LEGACY_STAGES, Stage};
 use chrono::{DateTime, Datelike, Days, NaiveDate, Utc};
-use karb_core::sdk::{CommandError, Find, ModuleBuilder, NamedRead, Read, Value, json, zone_in};
+use karb_core::sdk::{
+    CommandError, Find, ModuleBuilder, NamedRead, Read, Value, anyhow, json, zone_in,
+};
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use std::collections::{BTreeMap, HashMap, HashSet};
 
 /// The pioneer goal of #377: ten paying clinics.
@@ -360,6 +364,155 @@ fn numbers(facts: &Facts, now: DateTime<Utc>, tz: chrono_tz::Tz) -> Value {
     })
 }
 
+/// The deals as they stand now.
+#[derive(Serialize, Deserialize, JsonSchema)]
+struct Numbers {
+    #[schemars(extend("x-label" = "ثبت تغییر مرحله از", "x-widget" = "datetime"))]
+    since: String,
+    #[schemars(extend("x-label" = "مشتری بالقوهٔ مناسب"))]
+    qualified: u64,
+    #[schemars(extend("x-label" = "گفت‌وگو"))]
+    conversations: Option<u64>,
+    #[schemars(extend("x-label" = "دموی آماده"))]
+    demos_prepared: u64,
+    #[schemars(extend("x-label" = "پیشنهاد فرستاده‌شده"))]
+    proposals: u64,
+    #[schemars(extend("x-label" = "در مذاکره"))]
+    negotiations: u64,
+    #[schemars(extend("x-label" = "مشتری پرداخت‌کرده"))]
+    paying: u64,
+    #[schemars(extend("x-label" = "در مرحلهٔ پرداخت یا بعد از آن، بدون پرداخت ثبت‌شده"))]
+    unverified: u64,
+    #[schemars(extend("x-label" = "مبلغ دریافت‌شده", "x-money" = true))]
+    collected_rial: i64,
+    #[schemars(extend("x-label" = "هدف مشتری"))]
+    goal: u64,
+    #[schemars(extend("x-label" = "از دست رفته"))]
+    lost: u64,
+    #[schemars(extend("x-label" = "فرصت باز"))]
+    open: u64,
+    #[schemars(extend("x-label" = "فرصت با دمو"))]
+    with_demo: u64,
+    #[schemars(extend("x-label" = "فرصت در مرحلهٔ مشتری"))]
+    won: u64,
+    #[schemars(extend("x-label" = "ارزش قراردادها", "x-money" = true))]
+    won_value_rial: i64,
+}
+
+/// How many deals stand at a stage.
+#[derive(Serialize, Deserialize, JsonSchema)]
+struct AtStage {
+    #[schemars(with = "Stage", extend("x-label" = "مرحله"))]
+    stage: String,
+    #[schemars(extend("x-label" = "تعداد"))]
+    count: u64,
+}
+
+/// How many deals were lost for a reason; empty: none was written.
+#[derive(Serialize, Deserialize, JsonSchema)]
+struct LostReason {
+    #[schemars(extend("x-label" = "چرا از دست رفت"))]
+    reason: String,
+    #[schemars(extend("x-label" = "تعداد"))]
+    count: u64,
+}
+
+/// From one stage to a later one, by recorded changes.
+#[derive(Serialize, Deserialize, JsonSchema)]
+struct Conversion {
+    #[schemars(with = "Stage", extend("x-label" = "از مرحله"))]
+    from: String,
+    #[schemars(with = "Stage", extend("x-label" = "به مرحله"))]
+    to: String,
+    #[schemars(extend("x-label" = "رسیده به مرحلهٔ اول"))]
+    entered: u64,
+    #[schemars(extend("x-label" = "رفته به مرحلهٔ دوم"))]
+    moved: u64,
+}
+
+/// Deals and paying businesses by how they came.
+#[derive(Serialize, Deserialize, JsonSchema)]
+struct Source {
+    #[schemars(with = "AcquisitionSource", extend("x-label" = "از چه راهی آمد"))]
+    source: String,
+    #[schemars(extend("x-label" = "فرصت"))]
+    deals: u64,
+    #[schemars(extend("x-label" = "پرداخت‌کرده"))]
+    paying: u64,
+}
+
+/// Deals won in a week, by its Saturday.
+#[derive(Serialize, Deserialize, JsonSchema)]
+struct WonWeek {
+    #[schemars(extend("x-label" = "هفته (از شنبه)", "x-widget" = "date"))]
+    week: String,
+    #[schemars(extend("x-label" = "به مشتری رسید"))]
+    won: u64,
+}
+
+/// What was done over the last days; no rate when no message went out.
+#[derive(Serialize, Deserialize, JsonSchema)]
+struct Activity {
+    #[schemars(extend("x-label" = "دموی نمایش‌داده"))]
+    demos_presented: Option<u64>,
+    #[schemars(extend("x-label" = "تماس و پیام"))]
+    contacts: Option<u64>,
+    #[schemars(extend("x-label" = "پاسخ"))]
+    replies: Option<u64>,
+    #[schemars(extend("x-label" = "نرخ پاسخ (درصد)"))]
+    reply_rate: Option<u64>,
+}
+
+/// One day's activities.
+#[derive(Serialize, Deserialize, JsonSchema)]
+struct ActiveDay {
+    #[schemars(extend("x-label" = "روز", "x-widget" = "date"))]
+    day: String,
+    #[schemars(extend("x-label" = "تماس"))]
+    calls: u64,
+    #[schemars(extend("x-label" = "پیام"))]
+    messages: u64,
+    #[schemars(extend("x-label" = "پاسخ"))]
+    replies: u64,
+    #[schemars(extend("x-label" = "نمایش محصول"))]
+    demos: u64,
+}
+
+/// One week's activities, by its Saturday.
+#[derive(Serialize, Deserialize, JsonSchema)]
+struct ActiveWeek {
+    #[schemars(extend("x-label" = "هفته (از شنبه)", "x-widget" = "date"))]
+    week: String,
+    #[schemars(extend("x-label" = "تماس"))]
+    calls: u64,
+    #[schemars(extend("x-label" = "پیام"))]
+    messages: u64,
+    #[schemars(extend("x-label" = "پاسخ"))]
+    replies: u64,
+    #[schemars(extend("x-label" = "نمایش محصول"))]
+    demos: u64,
+}
+
+/// What the deals' read answers: of all that is counted, these and no more.
+#[derive(Serialize, Deserialize)]
+struct Deals {
+    numbers: Numbers,
+    stages: Vec<AtStage>,
+    legacy: Vec<AtStage>,
+    lost_reasons: Vec<LostReason>,
+    conversion: Vec<Conversion>,
+    sources: Vec<Source>,
+    weeks: Vec<WonWeek>,
+}
+
+/// What the activities' read answers.
+#[derive(Serialize, Deserialize)]
+struct Activities {
+    activity: Activity,
+    days: Vec<ActiveDay>,
+    weeks: Vec<ActiveWeek>,
+}
+
 /// The two dashboard reads. Each asks one right, so what needs activities is
 /// its own read: a person without them still gets the deals' numbers.
 pub(crate) fn register(m: &mut ModuleBuilder) {
@@ -369,46 +522,30 @@ pub(crate) fn register(m: &mut ModuleBuilder) {
     m.named_read(
         NamedRead::new("crm.sales_numbers")
             .value("numbers")
-            .gives(&[
-                "since",
-                "qualified",
-                "conversations",
-                "demos_prepared",
-                "proposals",
-                "negotiations",
-                "paying",
-                "unverified",
-                "collected_rial",
-                "goal",
-                "lost",
-                "open",
-                "with_demo",
-                "won",
-                "won_value_rial",
-            ])
+            .of::<Numbers>()
             .rows("stages")
-            .gives(&["stage", "count"])
+            .of::<AtStage>()
             .rows("legacy")
-            .gives(&["stage", "count"])
+            .of::<AtStage>()
             .rows("lost_reasons")
-            .gives(&["reason", "count"])
+            .of::<LostReason>()
             .rows("conversion")
-            .gives(&["from", "to", "entered", "moved"])
+            .of::<Conversion>()
             .rows("sources")
-            .gives(&["source", "deals", "paying"])
+            .of::<Source>()
             .rows("weeks")
-            .gives(&["week", "won"])
+            .of::<WonWeek>()
             .screen("عددهای فروش", "crm_opportunity:read")
             .load(|read, _| Box::pin(deal_numbers(read))),
     );
     m.named_read(
         NamedRead::new("crm.sales_activity")
             .value("activity")
-            .gives(&["demos_presented", "contacts", "replies", "reply_rate"])
+            .of::<Activity>()
             .rows("days")
-            .gives(&["day", "calls", "messages", "replies", "demos"])
+            .of::<ActiveDay>()
             .rows("weeks")
-            .gives(&["week", "calls", "messages", "replies", "demos"])
+            .of::<ActiveWeek>()
             .screen("فعالیت‌های فروش", "crm_activity:read")
             .load(|read, _| Box::pin(activity_numbers(read))),
     );
@@ -452,15 +589,11 @@ async fn counted(read: &mut Read) -> Result<Value, CommandError> {
     Ok(out)
 }
 
-/// `all[key]` of each row, for the rows a read gives.
-fn only(rows: &Value, keys: &[&str]) -> Value {
-    let cut = |r: &Value| {
-        keys.iter()
-            .map(|k| ((*k).to_owned(), r[*k].clone()))
-            .collect()
-    };
-    let rows = rows.as_array().into_iter().flatten();
-    Value::Array(rows.map(|r| Value::Object(cut(r))).collect())
+/// `counts` as the type a read is declared `of`: what that lacks is left out,
+/// what it has must be there.
+fn filled<T: Serialize + DeserializeOwned>(counts: Value) -> Result<Value, CommandError> {
+    let typed = serde_json::from_value::<T>(counts).map_err(anyhow::Error::from)?;
+    Ok(serde_json::to_value(typed).map_err(anyhow::Error::from)?)
 }
 
 /// The counts as the deals' read answers them.
@@ -493,7 +626,7 @@ fn deal_parts(all: &Value) -> Value {
         "lost_reasons": com["lost_reasons"],
         "conversion": all["conversion"],
         "sources": all["sources"],
-        "weeks": only(&all["weeks"], &["week", "won"]),
+        "weeks": all["weeks"],
     })
 }
 
@@ -513,11 +646,11 @@ fn activity_parts(all: &Value) -> Value {
 }
 
 async fn deal_numbers(read: &mut Read) -> Result<Value, CommandError> {
-    Ok(deal_parts(&counted(read).await?))
+    filled::<Deals>(deal_parts(&counted(read).await?))
 }
 
 async fn activity_numbers(read: &mut Read) -> Result<Value, CommandError> {
-    Ok(activity_parts(&counted(read).await?))
+    filled::<Activities>(activity_parts(&counted(read).await?))
 }
 
 #[cfg(test)]

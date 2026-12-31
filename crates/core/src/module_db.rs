@@ -14,6 +14,7 @@
 //! A command gets its `Db` once, at boot, through
 //! `ModuleBuilder::command_with(|db| MyCommand { db })`.
 
+use crate::asked::Asked;
 use crate::auth::ActorKind;
 use crate::capability::Capabilities;
 use crate::clock::{Clock, is_db_time, to_db};
@@ -23,7 +24,9 @@ use crate::customer::Customer;
 use crate::entity::commands::keep_owner;
 use crate::entity::{EntityDef, EntityStore, ListOrder, create_in, delete_in, update_in};
 use crate::eventlog::{self, NewEvent};
-use crate::record_type::Sees;
+use crate::inbox_item::{InboxView, Waits};
+use crate::record_hook::RecordHook;
+use crate::record_type::{Commanded, Sees};
 use crate::records::{Find, Records};
 use crate::side_table::SideTable;
 use anyhow::Context;
@@ -31,7 +34,7 @@ use anyhow::anyhow;
 use async_trait::async_trait;
 use serde_json::Value;
 use sqlx::{Sqlite, SqliteConnection, SqlitePool, Transaction};
-use std::sync::{Arc, OnceLock};
+use std::sync::Arc;
 
 struct Inner {
     pool: SqlitePool,
@@ -58,6 +61,8 @@ pub(crate) fn sees(ctx: &Ctx) -> Sees {
 #[derive(Clone)]
 pub struct Db {
     inner: Arc<Inner>,
+    /// Every change of a write must be in the module's unlogged tables.
+    quiet: bool,
     sees: Sees,
 }
 
@@ -71,6 +76,7 @@ impl Db {
         reads: Arc<dyn Answers>,
     ) -> Db {
         Db {
+            quiet: false,
             sees: Sees::default(),
             inner: Arc::new(Inner {
                 pool,
@@ -94,6 +100,7 @@ impl Db {
         let sees = sees(ctx);
         Db {
             inner: self.inner.clone(),
+            quiet: self.quiet,
             sees,
         }
     }
@@ -101,6 +108,11 @@ impl Db {
     /// Whether the site has `name`, in the words of a manifest's `requires`.
     pub fn has(&self, name: &str) -> bool {
         self.inner.caps.has(name)
+    }
+
+    /// The agent's door, for a command that must know what it would offer.
+    pub fn agent(&self) -> ModuleAgent<'_> {
+        ModuleAgent(&*self.inner.reads)
     }
 
     /// The module this handle belongs to.
@@ -134,6 +146,13 @@ impl Db {
         Ok(read)
     }
 
+    /// This handle as an address for a key holds it: it writes the module's
+    /// unlogged tables and nothing else, whatever event it logs.
+    pub(crate) fn quiet_only(mut self) -> Db {
+        self.quiet = true;
+        self
+    }
+
     /// A write transaction for the command `command` (recorded on every
     /// event it logs). Holds the database write lock until commit or drop
     /// (drop = rollback), so keep it short and never await a provider in it.
@@ -147,6 +166,7 @@ impl Db {
             baseline,
             events: 0,
             unlogged: 0,
+            conned: false,
             emitted: Vec::new(),
         })
     }
@@ -210,11 +230,26 @@ pub(crate) trait Answers: Send + Sync {
         name: &str,
         narrow: Value,
     ) -> Result<Option<Value>, CommandError>;
+
+    /// Whether the record type has a public rule; `None`: no such type.
+    fn public(&self, type_: &str) -> Option<bool>;
 }
 
-/// A module's own record types, side tables, and (once built) commands with the site's clock.
-pub(crate) type Own = (Vec<Arc<EntityDef>>, Vec<SideTable>, Arc<Commanded>);
-pub(crate) type Commanded = OnceLock<(Arc<dyn Clock>, Vec<String>)>;
+/// The agent's door from inside a module's command ([`Db::agent`]).
+pub struct ModuleAgent<'a>(&'a dyn Answers);
+
+impl ModuleAgent<'_> {
+    /// Whether this record type has a public rule; `None`: no such type. A key
+    /// that sees published records only never reads a type without one.
+    pub fn published(&self, type_: &str) -> Option<bool> {
+        self.0.public(type_)
+    }
+}
+
+/// A module's own record types, side tables, (once built) commands with the site's clock, and the
+/// settings groups it declares.
+pub(crate) type Own = (Vec<Arc<EntityDef>>, Vec<SideTable>, Arc<Commanded>, Groups);
+pub(crate) type Groups = Vec<&'static str>;
 
 /// Whose read it is: what is the module's own, and whom it asks as which module
 /// (`None`: nobody, it is begun from a pool or is itself answering).
@@ -231,6 +266,7 @@ pub struct Read {
     tx: Transaction<'static, Sqlite>,
     pub(crate) sees: Sees,
     pub(crate) hand: Hand,
+    pub(crate) inbox: Option<Arc<dyn Waits>>,
 }
 
 impl Read {
@@ -242,7 +278,16 @@ impl Read {
             tx,
             sees: Sees::default(),
             hand: Hand::default(),
+            inbox: None,
         })
+    }
+
+    /// Everything that waits for who asks (`Inbox::waiting`); only a read an
+    /// address began holds the inbox.
+    pub async fn inbox(&mut self, asker: &impl Asked) -> Result<InboxView, CommandError> {
+        let inbox = self.inbox.clone();
+        let inbox = inbox.ok_or_else(|| anyhow!("this read holds no inbox"))?;
+        Ok(inbox.answer(asker.asked()).await)
     }
 
     /// The module's own records; none on a read begun from a pool.
@@ -274,7 +319,13 @@ impl Read {
 
     /// Each `input.id` for which a run of `command`, one of this module's own,
     /// waits for a person. Nothing else of an input is answered, ids only.
+    /// Never for a customer or a visitor: a command's name does not say whose
+    /// records its ids are.
     pub async fn proposed(&mut self, command: &str) -> Result<Vec<String>, CommandError> {
+        if matches!(self.sees, Sees::Own(_) | Sees::Nothing) {
+            let reason = format!("{command}: what waits is not for a customer or a visitor");
+            return Err(CommandError::Forbidden { reason });
+        }
         let own = self.hand.0.2.get();
         let own = own.filter(|(_, mine)| mine.iter().any(|c| c == command));
         let Some(now) = own.map(|(clock, _)| to_db(clock.now())) else {
@@ -353,6 +404,8 @@ pub struct Tx {
     events: usize,
     /// Rows changed by side calls on tables declared unlogged.
     unlogged: i64,
+    /// The connection was taken: what it did is not all counted.
+    conned: bool,
     emitted: Vec<(Arc<EntityDef>, String, &'static str)>,
 }
 
@@ -361,7 +414,25 @@ impl Tx {
     /// Every change made through it must be covered by an [`Tx::audit`] or
     /// an entity write in this transaction, or [`Tx::commit`] refuses.
     pub fn conn(&mut self) -> &mut SqliteConnection {
+        self.conned = true;
         &mut self.tx
+    }
+
+    /// [`Tx::hook`], which stands with the hook's calls.
+    pub(crate) fn hooked<'a>(
+        &'a mut self,
+        ctx: &'a Ctx,
+        type_: &str,
+    ) -> Result<RecordHook<'a>, CommandError> {
+        let inner = &self.db.inner;
+        let def = inner.own.0.iter().find(|d| d.type_ == type_);
+        let def = def.ok_or_else(|| {
+            anyhow!(
+                "module {} has no entity type {type_:?} (a hook is of its own)",
+                inner.module
+            )
+        })?;
+        Ok(def.hook(&mut self.tx, ctx))
     }
 
     /// The module's own records, as this transaction sees them.
@@ -583,7 +654,16 @@ impl Tx {
     /// side table declared unlogged.
     pub async fn commit(mut self) -> Result<(), CommandError> {
         let now = total_changes(&mut self.tx).await?;
-        if now - self.baseline > self.unlogged && self.events == 0 {
+        let changed = now - self.baseline;
+        // A table made or dropped is no counted change, so a quiet write
+        // takes no connection either.
+        if self.db.quiet && (self.conned || changed != self.unlogged) {
+            return Err(CommandError::Other(anyhow!(
+                "{}: an address for a key writes only unlogged tables",
+                self.command
+            )));
+        }
+        if changed > self.unlogged && self.events == 0 {
             return Err(CommandError::Other(anyhow!(
                 "{}: the transaction changed rows but logged no event; call Tx::audit (K1)",
                 self.command
