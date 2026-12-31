@@ -3,99 +3,42 @@
 //! gateway, `GET /plans/receipt/{id}` is the payer's receipt (where the
 //! gateway callback lands them).
 //!
-//! **Who is buying.** End users are subjects, issued by end-user sign-in
-//! (#91), read through [`SubjectSource`]. With `[end_users]` configured the
-//! app attaches [`crate::end_users::MemberSubjects`]; without it nobody is
-//! signed in: the page lists plans, and checkout refuses. Tests may attach a
-//! stub source instead.
+//! **Who is buying.** The customer signed in to the site (#91). Without
+//! `[end_users]` nobody is signed in: the page lists plans, and checkout
+//! refuses.
 //!
 //! The page links to sign-in (returning to `/plans`) and to the site's
 //! `terms` and `refund` pages when those are published.
 
-use crate::{
-    app::AppState,
-    limiter::{ClientKey, RateLimiter},
-    public::{base_ctx, server_error},
-};
+use crate::live::Live;
 use async_trait::async_trait;
-use axum::{
-    Router,
-    extract::{Path, Query, State},
-    http::{HeaderMap, HeaderValue, StatusCode, header},
-    middleware,
-    response::{Html, IntoResponse, Response},
-    routing::{get, post},
-};
 use chrono::{DateTime, Datelike};
 use karb_core::sdk::{Address, Answer, Refuse, Who};
 use karb_core::{
     address::{Method, Takes},
     auth::Actor,
+    clock::Clock,
     command::{CommandError, FieldErrors},
     ctx::Ctx,
+    ids::IdGen,
+    payment::Payments,
     plans::{self, Plan, Purchase, PurchaseStatus, Quotas, quota},
 };
-use minijinja::{Value, context};
-use serde::Deserialize;
-use serde_json::json;
+use serde_json::{Value, json};
 use std::sync::{Arc, OnceLock};
 
-/// Who the end user on this request is: an opaque subject id, or `None`
-/// when nobody is signed in. Implemented by end-user sign-in (#91).
-#[async_trait]
-pub trait SubjectSource: Send + Sync {
-    async fn subject(&self, headers: &HeaderMap) -> Option<String>;
-}
-
-/// The default without `[end_users]`: nobody is signed in.
-pub struct NoSubjects;
-
-#[async_trait]
-impl SubjectSource for NoSubjects {
-    async fn subject(&self, _headers: &HeaderMap) -> Option<String> {
-        None
-    }
-}
-
-/// Server state for plans: the subject source (attached once) and the
-/// per-address checkout limit.
-pub struct PlansState {
-    subjects: OnceLock<Arc<dyn SubjectSource>>,
-    checkout_limiter: RateLimiter,
-}
-
-impl Default for PlansState {
-    fn default() -> PlansState {
-        PlansState {
-            subjects: OnceLock::new(),
-            // 10 checkouts per address per 10 minutes: each one calls the gateway.
-            checkout_limiter: RateLimiter::new(10, chrono::Duration::minutes(10), 10_000),
-        }
-    }
-}
-
-impl PlansState {
-    /// Attaches the subject source; false if one was already attached.
-    pub fn set_subjects(&self, s: Arc<dyn SubjectSource>) -> bool {
-        self.subjects.set(s).is_ok()
-    }
-
-    pub async fn subject(&self, headers: &HeaderMap) -> Option<String> {
-        match self.subjects.get() {
-            Some(s) => s.subject(headers).await,
-            None => NoSubjects.subject(headers).await,
-        }
-    }
-}
-
-pub fn public_routes() -> Router<AppState> {
-    Router::new()
-        .route("/plans", get(list))
-        .route(
-            "/plans/{slug}/buy",
-            post(buy).layer(middleware::from_fn(crate::origin::same_origin)),
-        )
-        .route("/plans/receipt/{id}", get(receipt))
+/// What the plan pages are given by the server.
+#[derive(Clone)]
+pub struct Host {
+    pub pool: sqlx::SqlitePool,
+    pub payments: Payments,
+    /// Set once the languages are read, before the first request.
+    pub live: Arc<OnceLock<Arc<Live>>>,
+    /// Whether customers can sign in here.
+    pub sign_in: bool,
+    pub tz: chrono_tz::Tz,
+    pub clock: Arc<dyn Clock>,
+    pub ids: Arc<dyn IdGen>,
 }
 
 // ------------------------------------------------------------- formatting
@@ -172,168 +115,23 @@ pub fn quota_lines(q: &Quotas) -> Vec<String> {
 }
 
 fn plan_ctx(p: &Plan) -> Value {
-    context! {
-        slug => p.slug.clone(),
-        name => p.name.clone(),
-        description => p.description.clone(),
-        price => toman(p.price_rial),
-        duration => format!("{} روز", fa_number(p.duration_days)),
-        quotas => quota_lines(&p.quotas),
-    }
+    json!({
+        "slug": p.slug,
+        "name": p.name,
+        "description": p.description,
+        "price": toman(p.price_rial),
+        "duration": format!("{} روز", fa_number(p.duration_days)),
+        "quotas": quota_lines(&p.quotas),
+    })
 }
 
-// ------------------------------------------------------------- handlers
+// ------------------------------------------------------------- pages
 
-async fn page(state: &AppState, status: StatusCode, name: &str, extra: Value) -> Response {
-    let (site, theme) = base_ctx(state).await;
-    let ctx = context! { site, theme, ..extra };
-    match state.renderer.render(name, ctx) {
-        Ok(html) => {
-            let mut res = (status, Html(html)).into_response();
-            res.headers_mut()
-                .insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
-            res
-        }
-        Err(e) => server_error(state, name, &e),
-    }
-}
+/// The right a signed-in customer buys and reads receipts with.
+const BUYS: &str = "plans:buy";
 
-async fn notice(
-    state: &AppState,
-    status: StatusCode,
-    code: &str,
-    title: &str,
-    message: &str,
-) -> Response {
-    page(
-        state,
-        status,
-        "notice.html",
-        context! { code, title, message },
-    )
-    .await
-}
-
-/// The words of the plan pages are Persian so far: a Portuguese site does not
-/// serve them. One place, for the list, the purchase and the receipt.
-fn persian_words_only(state: &AppState) -> bool {
-    state.live.base() == karb_core::text::Lang::Pt
-}
-
-async fn list(State(state): State<AppState>, headers: HeaderMap) -> Response {
-    if persian_words_only(&state) {
-        return crate::public::not_found(&state).await;
-    }
-    let items = match plans::list_plans(&state.pool, false).await {
-        Ok(p) => p,
-        Err(e) => return server_error(&state, "plan list", &e),
-    };
-    let signed_in = state.plans.subject(&headers).await.is_some();
-    let can_pay = state.payments.has_provider();
-    let sign_in = state.end_users.enabled();
-    let (terms, refund) = policy_links(&state).await;
-    let items: Vec<Value> = items.iter().map(plan_ctx).collect();
-    page(
-        &state,
-        StatusCode::OK,
-        "plans.html",
-        context! { plans => items, signed_in, can_pay, sign_in, terms, refund },
-    )
-    .await
-}
-
-/// Paths of the published purchase-terms and refund pages, when the site
-/// has them (pages with the slugs `terms` and `refund`).
-async fn policy_links(state: &AppState) -> (Option<&'static str>, Option<&'static str>) {
-    let has = |slug: &'static str| async move {
-        crate::public::load_page(state, slug)
-            .await
-            .ok()
-            .flatten()
-            .is_some()
-    };
-    (
-        has("terms").await.then_some("/terms"),
-        has("refund").await.then_some("/refund"),
-    )
-}
-
-async fn buy(
-    State(state): State<AppState>,
-    Path(slug): Path<String>,
-    ClientKey(client): ClientKey,
-    headers: HeaderMap,
-) -> Response {
-    if persian_words_only(&state) {
-        return crate::public::not_found(&state).await;
-    }
-    let Some(subject) = state.plans.subject(&headers).await else {
-        return notice(
-            &state,
-            StatusCode::UNAUTHORIZED,
-            "plans.sign_in",
-            "ابتدا وارد شوید",
-            "برای خرید طرح ابتدا وارد حساب خود شوید.",
-        )
-        .await;
-    };
-    let now = state.clock.now();
-    if !state.plans.checkout_limiter.allow(&client, now) {
-        let mut res = notice(
-            &state,
-            StatusCode::TOO_MANY_REQUESTS,
-            "plans.rate_limited",
-            "تلاش‌ها زیاد بود",
-            "تلاش‌ها زیاد بود؛ چند دقیقه بعد دوباره امتحان کنید.",
-        )
-        .await;
-        res.headers_mut()
-            .insert(header::RETRY_AFTER, HeaderValue::from_static("600"));
-        return res;
-    }
-    let ctx = Ctx {
-        lang: None,
-        actor: Actor::visitor(vec![]),
-        clock: state.clock.clone(),
-        ids: state.ids.clone(),
-        cause: Some("plans:checkout".into()),
-    };
-    match plans::checkout(&state.payments, &state.pool, &ctx, &subject, &slug).await {
-        Ok(start) => match HeaderValue::try_from(start.redirect_url) {
-            Ok(to) => (StatusCode::SEE_OTHER, [(header::LOCATION, to)]).into_response(),
-            Err(e) => server_error(&state, "checkout redirect", &e),
-        },
-        Err(CommandError::NotFound(_)) => {
-            notice(
-                &state,
-                StatusCode::NOT_FOUND,
-                "plans.not_found",
-                "این طرح در دسترس نیست",
-                "این طرح دیگر فروخته نمی‌شود یا وجود ندارد.",
-            )
-            .await
-        }
-        Err(CommandError::CapabilityMissing(_) | CommandError::PaymentUnavailable) => {
-            notice(
-                &state,
-                StatusCode::SERVICE_UNAVAILABLE,
-                "payment.unavailable",
-                "درگاه پرداخت در دسترس نیست",
-                "اکنون امکان پرداخت نیست؛ مبلغی کسر نشده است. کمی بعد دوباره امتحان کنید.",
-            )
-            .await
-        }
-        Err(e) => {
-            tracing::warn!(error = %e, "checkout failed");
-            server_error(&state, "checkout", &e)
-        }
-    }
-}
-
-#[derive(Deserialize)]
-struct ReceiptQuery {
-    pay: Option<String>,
-}
+/// Checkouts from one address: each one calls the gateway.
+const CHECKOUTS: &str = "plans.checkout";
 
 fn status_label(s: PurchaseStatus) -> &'static str {
     match s {
@@ -358,63 +156,218 @@ fn pay_message(s: &str) -> Option<&'static str> {
 
 fn receipt_ctx(p: &Purchase, tz: chrono_tz::Tz) -> Value {
     let day = |t: &Option<String>| t.as_deref().map(|t| jalali_day(t, tz));
-    context! {
-        id => p.id.clone(),
-        receipt_no => p.receipt_no.map(fa_number),
-        plan_name => p.plan_name.clone(),
-        amount => toman(p.amount_rial),
-        status => serde_json::to_value(p.status).ok().and_then(|v| v.as_str().map(str::to_owned)),
-        status_label => status_label(p.status),
-        at => jalali_day(&p.at, tz),
-        paid_at => day(&p.paid_at),
-        ref_number => p.ref_number.as_deref().map(fa_digits),
-        starts_at => day(&p.starts_at),
-        expires_at => day(&p.expires_at),
-        refund => p.refund_rial.map(toman),
-        refunded_at => day(&p.refunded_at),
-        quotas => quota_lines(&p.quotas),
+    json!({
+        "id": p.id,
+        "receipt_no": p.receipt_no.map(fa_number),
+        "plan_name": p.plan_name,
+        "amount": toman(p.amount_rial),
+        "status": p.status,
+        "status_label": status_label(p.status),
+        "at": jalali_day(&p.at, tz),
+        "paid_at": day(&p.paid_at),
+        "ref_number": p.ref_number.as_deref().map(fa_digits),
+        "starts_at": day(&p.starts_at),
+        "expires_at": day(&p.expires_at),
+        "refund": p.refund_rial.map(toman),
+        "refunded_at": day(&p.refunded_at),
+        "quotas": quota_lines(&p.quotas),
+    })
+}
+
+fn page(status: u16, template: &'static str, data: Value) -> Answer {
+    Answer::Page {
+        status,
+        template,
+        data,
+        path: "/plans",
     }
 }
 
-/// Only the subject who bought it sees a receipt; anyone else gets 404.
-async fn receipt(
-    State(state): State<AppState>,
-    Path(id): Path<String>,
-    Query(q): Query<ReceiptQuery>,
-    headers: HeaderMap,
-) -> Response {
-    if persian_words_only(&state) {
-        return crate::public::not_found(&state).await;
+fn said(code: &str, title: &str, message: &str) -> Value {
+    json!({ "code": code, "title": title, "message": message })
+}
+
+fn notice(status: u16, code: &str, title: &str, message: &str) -> Answer {
+    page(status, "notice.html", said(code, title, message))
+}
+
+impl Host {
+    /// The words of the plan pages are Persian so far: a Portuguese site does
+    /// not serve them. One place, for the list, the purchase and the receipt.
+    fn persian_words_only(&self) -> Result<(), Refuse> {
+        let pt = karb_core::text::Lang::Pt;
+        match self.live.get().is_some_and(|live| live.base() == pt) {
+            true => Err(Refuse::NotFound),
+            false => Ok(()),
+        }
     }
-    let subject = state.plans.subject(&headers).await;
-    let found = match plans::purchase(&state.pool, &id).await {
-        Ok(p) => p,
-        Err(e) => return server_error(&state, "receipt", &e),
-    };
-    let Some(p) = found.filter(|p| subject.as_deref() == Some(p.subject_id.as_str())) else {
-        return notice(
-            &state,
-            StatusCode::NOT_FOUND,
-            "plans.receipt_not_found",
-            "رسید پیدا نشد",
-            "این رسید وجود ندارد یا برای حساب شما نیست.",
+
+    /// Paths of the published purchase-terms and refund pages, when the site
+    /// has them (pages with the slugs `terms` and `refund`).
+    async fn policy_links(&self) -> (Option<&'static str>, Option<&'static str>) {
+        let has = |slug: &'static str| async move {
+            let found = crate::public::published_page(&self.pool, slug).await;
+            found.ok().flatten().is_some()
+        };
+        (
+            has("terms").await.then_some("/terms"),
+            has("refund").await.then_some("/refund"),
         )
-        .await;
-    };
-    let message = q.pay.as_deref().and_then(pay_message);
-    let (terms, refund) = policy_links(&state).await;
-    let ok = q.pay.as_deref() == Some("ok");
-    page(
-        &state,
-        StatusCode::OK,
-        "receipt.html",
-        context! { receipt => receipt_ctx(&p, state.config.tz()), message, ok, terms, refund },
-    )
-    .await
+    }
 }
 
-/// Saving a plan, and giving a purchase back.
-pub(crate) fn register(m: &mut karb_core::module::ModuleBuilder, pool: &sqlx::SqlitePool) {
+/// `GET /plans`.
+struct List(Host);
+
+#[async_trait]
+impl Address for List {
+    fn path(&self) -> &'static str {
+        "/plans"
+    }
+    fn who(&self) -> Who {
+        Who::MaybeMember(BUYS)
+    }
+    async fn answer(&self, req: karb_core::sdk::Request) -> Result<Answer, Refuse> {
+        let host = &self.0;
+        host.persian_words_only()?;
+        let items = plans::list_plans(&host.pool, false).await.map_err(failed)?;
+        let items: Vec<Value> = items.iter().map(plan_ctx).collect();
+        let (terms, refund) = host.policy_links().await;
+        let data = json!({
+            "plans": items,
+            "signed_in": req.member().is_some(),
+            "can_pay": host.payments.has_provider(),
+            "sign_in": host.sign_in,
+            "terms": terms,
+            "refund": refund,
+        });
+        Ok(page(200, "plans.html", data))
+    }
+}
+
+/// `POST /plans/{slug}/buy`.
+struct Buy(Host);
+
+#[async_trait]
+impl Address for Buy {
+    fn path(&self) -> &'static str {
+        "/plans/{slug}/buy"
+    }
+    fn who(&self) -> Who {
+        Who::MaybeMember(BUYS)
+    }
+    fn method(&self) -> Method {
+        Method::Post
+    }
+    fn leaves_site(&self) -> bool {
+        true
+    }
+    async fn answer(&self, req: karb_core::sdk::Request) -> Result<Answer, Refuse> {
+        let host = &self.0;
+        host.persian_words_only()?;
+        let Some(subject) = req.member() else {
+            return Ok(notice(
+                401,
+                "plans.sign_in",
+                "ابتدا وارد شوید",
+                "برای خرید طرح ابتدا وارد حساب خود شوید.",
+            ));
+        };
+        match req.limit(&[(CHECKOUTS, req.caller())]) {
+            // The uses stay counted.
+            Ok(_) => {}
+            Err(Refuse::Full(wait)) => {
+                let data = said(
+                    "plans.rate_limited",
+                    "تلاش‌ها زیاد بود",
+                    "تلاش‌ها زیاد بود؛ چند دقیقه بعد دوباره امتحان کنید.",
+                );
+                return Err(Refuse::FullPage {
+                    wait,
+                    template: "notice.html",
+                    data,
+                });
+            }
+            Err(other) => return Err(other),
+        }
+        let ctx = Ctx {
+            lang: None,
+            actor: Actor::visitor(vec![]),
+            clock: host.clock.clone(),
+            ids: host.ids.clone(),
+            cause: Some("plans:checkout".into()),
+        };
+        let slug = req.param("slug");
+        match plans::checkout(&host.payments, &host.pool, &ctx, subject, slug).await {
+            Ok(start) => Ok(Answer::Leave(start.redirect_url)),
+            Err(CommandError::NotFound(_)) => Ok(notice(
+                404,
+                "plans.not_found",
+                "این طرح در دسترس نیست",
+                "این طرح دیگر فروخته نمی‌شود یا وجود ندارد.",
+            )),
+            Err(CommandError::CapabilityMissing(_) | CommandError::PaymentUnavailable) => {
+                Ok(notice(
+                    503,
+                    "payment.unavailable",
+                    "درگاه پرداخت در دسترس نیست",
+                    "اکنون امکان پرداخت نیست؛ مبلغی کسر نشده است. کمی بعد دوباره امتحان کنید.",
+                ))
+            }
+            Err(e) => {
+                tracing::warn!(error = %e, "checkout failed");
+                Err(Refuse::Failed(e.to_string()))
+            }
+        }
+    }
+}
+
+/// `GET /plans/receipt/{id}`. Only the customer who bought it sees a receipt;
+/// anyone else, signed in or not, gets the same 404.
+struct Receipt(Host);
+
+#[async_trait]
+impl Address for Receipt {
+    fn path(&self) -> &'static str {
+        "/plans/receipt/{id}"
+    }
+    fn who(&self) -> Who {
+        Who::MaybeMember(BUYS)
+    }
+    async fn answer(&self, req: karb_core::sdk::Request) -> Result<Answer, Refuse> {
+        let host = &self.0;
+        host.persian_words_only()?;
+        let found = plans::purchase(&host.pool, req.param("id")).await;
+        let found = found.map_err(failed)?;
+        let theirs = |p: &Purchase| req.member() == Some(p.subject_id.as_str());
+        let Some(p) = found.filter(theirs) else {
+            return Ok(notice(
+                404,
+                "plans.receipt_not_found",
+                "رسید پیدا نشد",
+                "این رسید وجود ندارد یا برای حساب شما نیست.",
+            ));
+        };
+        let pay = req.query.get("pay").map(String::as_str);
+        let (terms, refund) = host.policy_links().await;
+        let data = json!({
+            "receipt": receipt_ctx(&p, host.tz),
+            "message": pay.and_then(pay_message),
+            "ok": pay == Some("ok"),
+            "terms": terms,
+            "refund": refund,
+        });
+        Ok(page(200, "receipt.html", data))
+    }
+}
+
+/// The public pages, saving a plan, and giving a purchase back.
+pub(crate) fn register(m: &mut karb_core::module::ModuleBuilder, host: &Host) {
+    let pool = &host.pool;
+    m.limit(CHECKOUTS, 10, std::time::Duration::from_secs(600));
+    m.address(List(host.clone()));
+    m.address(Buy(host.clone()));
+    m.address(Receipt(host.clone()));
     m.command(karb_core::plans::SavePlan::new(pool.clone()));
     m.command(karb_core::plans::RefundPurchase::new(pool.clone()));
     for asked in [Asked::Plans, Asked::Purchases, Asked::Held] {

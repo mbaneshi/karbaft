@@ -722,10 +722,18 @@ async fn published_pages(state: &AppState) -> Vec<(String, String)> {
 }
 
 pub(crate) async fn load_page(state: &AppState, slug: &str) -> anyhow::Result<Option<Page>> {
+    published_page(&state.pool, slug).await
+}
+
+/// [`load_page`] for who holds the database alone.
+pub(crate) async fn published_page(
+    pool: &sqlx::SqlitePool,
+    slug: &str,
+) -> anyhow::Result<Option<Page>> {
     let row: Option<(String,)> =
         sqlx::query_as("SELECT data FROM site_page WHERE json_extract(data, '$.slug') = ?")
             .bind(slug)
-            .fetch_optional(&state.pool)
+            .fetch_optional(pool)
             .await?;
     let Some((data,)) = row else { return Ok(None) };
     let v: serde_json::Value = serde_json::from_str(&data)?;

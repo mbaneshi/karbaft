@@ -130,10 +130,9 @@ async fn subject_of(parts: &Parts, state: &AppState) -> Result<Option<String>, P
         .map_err(|e| Problem::internal(&e))
 }
 
-/// End-user sign-in as the plans' [`SubjectSource`](crate::plans::SubjectSource)
-/// and file storage's [`SubjectResolver`]: whoever holds a live `karb_member`
-/// session. `build_app_with` attaches it to plans when `[end_users]` is
-/// configured, and to storage when `[apps]` names a mounted module too.
+/// End-user sign-in as file storage's [`SubjectResolver`]: whoever holds a
+/// live `karb_member` session. `build_app_with` attaches it when `[apps]`
+/// names a mounted module too.
 pub struct MemberSubjects {
     pub pool: sqlx::SqlitePool,
     pub clock: std::sync::Arc<dyn karb_core::clock::Clock>,
@@ -150,13 +149,6 @@ impl MemberSubjects {
                 None
             }
         }
-    }
-}
-
-#[async_trait::async_trait]
-impl crate::plans::SubjectSource for MemberSubjects {
-    async fn subject(&self, headers: &HeaderMap) -> Option<String> {
-        self.signed_in(headers).await
     }
 }
 

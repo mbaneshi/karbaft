@@ -41,9 +41,9 @@ The numbers below are the starting numbers, counted on `dev` `67052936f`: the fi
 | Search engines | the `seo` module | 0 | 0 | 0 |
 | Control room | the `fleet` module | 1,939 | 20 | 8 |
 | Agent and brief | a consumer of the kernel: the agent loop | 5,130 | 72 | 23 |
-| Page builder and look | a shared program | 10,276 | 63 | 167 |
+| Page builder and look | a shared program | 10,284 | 63 | 164 |
 | Visitor numbers | a shared program | 0 | 0 | 0 |
-| Members and plans | a shared program | 2,717 | 50 | 11 |
+| Members and plans | a shared program | 2,662 | 51 | 11 |
 | Sign-in and staff | a shared program | 2,045 | 43 | 41 |
 | Files | a shared program; its disk adapter (487 lines) is `karb-provider-disk` beside `s3`, not counted here; the kernel's own `end_user.rs` still asks the table `storage_object` whether an account has files | 1,876 | 13 | 29 |
 | Languages | a shared program | 1,508 | 17 | 51 |
@@ -51,8 +51,8 @@ The numbers below are the starting numbers, counted on `dev` `67052936f`: the fi
 | Wallet's shop front | a shared program | 257 | 20 | 5 |
 | Packs and samples | `crates/packs`; what stands before visitors is still the server's | 259 | 9 | 12 |
 | Dashboard shell | a shared program | 1,648 | 40 | 4 |
-| Stays: server | the program that starts, listens and hands out | 9,356 | – | – |
-| Stays: kernel | the eleven parts and what they stand on | 26,205 | – | – |
+| Stays: server | the program that starts, listens and hands out | 9,419 | – | – |
+| Stays: kernel | the eleven parts and what they stand on | 26,215 | – | – |
 | Stays: tree, pure | `karb-tree`, the pure part of the page tree, under the kernel beside `karb-theme`; it is not counted as gone | 6,106 | – | – |
 | Stays: look, pure | `karb-look`, a library under the kernel | 258 | – | – |
 | Stays: theme, pure | `karb-theme`, a library beside `karb-look`; it went under the kernel | 2,376 | – | – |

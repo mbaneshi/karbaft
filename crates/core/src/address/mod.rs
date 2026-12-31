@@ -129,6 +129,10 @@ impl Declared {
         reads: SqlitePool,
         user_agent: &str,
     ) -> Request {
+        // Nobody signed in at a `MaybeMember` address runs nothing, as for
+        // anyone.
+        let nobody = matches!(self.who, Who::MaybeMember(_)) && ctx.actor.customer().is_none();
+        let runs = self.who != Who::Anyone && !nobody;
         Request {
             params: BTreeMap::new(),
             query: BTreeMap::new(),
@@ -137,7 +141,7 @@ impl Declared {
             forms_closed: false,
             ctx,
             commands,
-            writes: (self.who != Who::Anyone).then_some(self.writes_on_get),
+            writes: runs.then_some(self.writes_on_get),
             method: self.method,
             takes: self.takes,
             body: Vec::new(),
@@ -206,8 +210,8 @@ impl Request {
         self.params.get(name).map_or("", String::as_str)
     }
 
-    /// The signed-in customer's id, on a [`Who::Member`] address; `None` on
-    /// every other. An opaque id: no name, no phone. It comes from the
+    /// The signed-in customer's id, on a [`Who::Member`] or
+    /// [`Who::MaybeMember`] address; `None` on every other. An opaque id: no name, no phone. It comes from the
     /// customer's session, never from what the caller sent.
     pub fn member(&self) -> Option<&str> {
         self.ctx.actor.customer()

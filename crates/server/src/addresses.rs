@@ -4,7 +4,7 @@
 use crate::api::auth::CurrentUser;
 use crate::app::AppState;
 use crate::app_mounts::none_match;
-use crate::end_users::Subject;
+use crate::end_users::{MaybeSubject, Subject};
 use crate::forms::too_many;
 use crate::limiter::ClientKey;
 use crate::module_pages::{on_this_site, see};
@@ -20,7 +20,13 @@ use axum::{
     routing::{MethodFilter, on},
 };
 use karb_core::address::{Answer, Declared, Refuse, Takes, Who, page_status, text_type};
-use karb_core::{auth::Actor, command::CommandError, end_user, policy::Decision, storage::content};
+use karb_core::{
+    auth::Actor,
+    command::{CommandError, FieldErrors},
+    end_user,
+    policy::Decision,
+    storage::content,
+};
 use karb_visits::analytics::Visit;
 use minijinja::{Value, context};
 use std::borrow::Cow;
@@ -50,6 +56,7 @@ pub fn mount(state: &AppState, mut app: Router<AppState>) -> anyhow::Result<Rout
             None => free(&app, route).map_err(refused)?,
         }
         let member = matches!(address.who, Who::Member(_));
+        let may_be = matches!(address.who, Who::MaybeMember(_));
         if let Some(page) = address.page {
             let routes = crate::module_pages::routes(&module, &address, page);
             let merged = catch_unwind(AssertUnwindSafe(move || app.merge(routes)));
@@ -79,6 +86,9 @@ pub fn mount(state: &AppState, mut app: Router<AppState>) -> anyhow::Result<Rout
         // What a customer is told is theirs alone, declared or not.
         if private || member {
             one = one.layer(map_response(crate::module_pages::private));
+        } else if may_be {
+            // The answer hangs on who asked, refusals and faults too.
+            one = one.layer(map_response(not_kept));
         }
         let merged = catch_unwind(AssertUnwindSafe(move || app.merge(one)));
         app = merged.map_err(refused)?;
@@ -90,7 +100,7 @@ pub fn mount(state: &AppState, mut app: Router<AppState>) -> anyhow::Result<Rout
 /// a visitor is out of everyone else's reach by it.
 fn rights_apart(all: &[(&str, &Declared)]) -> anyhow::Result<()> {
     for (_, member) in all {
-        let Who::Member(right) = member.who else {
+        let (Who::Member(right) | Who::MaybeMember(right)) = member.who else {
             continue;
         };
         let path = member.path;
@@ -139,7 +149,7 @@ fn said(at: &Declared) -> Result<(), &'static str> {
     if at.who == Who::Anyone && !(reads && bare) {
         return Err("is for anyone, who changes nothing but by a page's form");
     }
-    let member = matches!(at.who, Who::Member(_));
+    let member = matches!(at.who, Who::Member(_) | Who::MaybeMember(_));
     // A customer writes by POST, never by opening a link.
     if member && !at.writes_on_get().is_empty() {
         return Err("is a customer's address, which writes nothing on a GET");
@@ -201,6 +211,12 @@ async fn caller(
             member = Some(subject.map_err(IntoResponse::into_response)?.0);
             None
         }
+        // The same session, when there is one.
+        Who::MaybeMember(_) => {
+            let subject = MaybeSubject::from_request_parts(parts, state).await;
+            member = subject.map_err(IntoResponse::into_response)?.0;
+            None
+        }
     };
     let params = RawPathParams::from_request_parts(parts, state).await;
     let params = params.map_err(IntoResponse::into_response)?;
@@ -230,15 +246,35 @@ async fn caller(
             };
             Ok((actor, params))
         }
+        // Nobody signed in holds no right.
+        (Who::MaybeMember(right), _) => {
+            let actor = match member {
+                Some(id) => end_user::actor(&id, vec![right.to_owned()]),
+                None => Actor::visitor(Vec::new()),
+            };
+            Ok((actor, params))
+        }
         // A page is mounted by `module_pages`; anyone runs no command here.
         (Who::Anyone, _) => Ok((Actor::visitor(Vec::new()), params)),
         (Who::Person(_), None) => Err(Problem::unauthorized().into_response()),
     }
 }
 
+/// Whether what is answered hangs on who asked.
+fn theirs(who: Who) -> bool {
+    matches!(who, Who::Person(_) | Who::Member(_) | Who::MaybeMember(_))
+}
+
+/// Never kept by anyone on the way.
+async fn not_kept(mut res: Response) -> Response {
+    let none = HeaderValue::from_static("no-store");
+    res.headers_mut().insert(header::CACHE_CONTROL, none);
+    res
+}
+
 /// A person's data is never kept by anyone on the way.
 fn kept_by_nobody(at: &Declared, mut res: Response) -> Response {
-    if matches!(at.who, Who::Person(_) | Who::Member(_)) {
+    if theirs(at.who) {
         let none = HeaderValue::from_static("no-store");
         res.headers_mut().insert(header::CACHE_CONTROL, none);
     }
@@ -291,6 +327,10 @@ pub(crate) fn drawn(status: u16) -> Option<StatusCode> {
     page_status(status).then(|| StatusCode::from_u16(status).ok())?
 }
 
+/// The templates a site may already have its own copy of: their data stands at
+/// the top too, under the names it had. The list does not grow (F).
+const OWN_COPIES: [&str; 3] = ["plans.html", "receipt.html", "notice.html"];
+
 /// A module's page in the site's frame: its template, its data, and where the
 /// template is told it is.
 async fn draw(
@@ -300,10 +340,22 @@ async fn draw(
     status: StatusCode,
     (template, data, path): (&'static str, serde_json::Value, &str),
 ) -> Response {
+    let own = OWN_COPIES.contains(&template);
+    let taken = ["site", "theme", "data"];
+    if own && let Some(name) = taken.iter().find(|n| data.get(n).is_some()) {
+        let why = format!("{name} is a name of the frame");
+        return server_error(state, template, &why);
+    }
     let data = Value::from(minijinja::value::Serde(&data));
     let (site, theme) = base_ctx(state).await;
-    let page = context! { path };
-    let ctx = context! { site, theme, data, page, sent => false };
+    let ctx = match own {
+        // Their values by name, as a site's own copy has them.
+        true => {
+            let top = data.clone();
+            context! { site, theme, data, ..top }
+        }
+        false => context! { site, theme, data, page => context! { path }, sent => false },
+    };
     match state.renderer.render(template, ctx) {
         // A page anyone may open counts as one of the site's pages.
         Ok(html) if at.who == Who::Anyone => {
@@ -330,7 +382,15 @@ async fn serve(state: AppState, module: &str, at: &Declared, request: Request) -
     request.params = params.collect();
     request.head = parts.method == Method::HEAD;
     let query = Query::<BTreeMap<String, String>>::try_from_uri(&parts.uri);
-    request.query = query.map(|q| q.0).unwrap_or_default();
+    // A query that cannot be read is refused: taken as none, "only these"
+    // would be answered with all.
+    request.query = match query {
+        Ok(Query(query)) => query,
+        Err(_) => {
+            let why = FieldErrors::root("invalid", "the query cannot be read".to_owned());
+            return Problem::from(CommandError::Invalid(why)).into_response();
+        }
+    };
     // Only now: who may not call has no body read.
     match received(at.takes, &parts, body).await {
         Ok(body) => request.receive(body),
@@ -349,7 +409,11 @@ async fn serve(state: AppState, module: &str, at: &Declared, request: Request) -
             data,
             path,
         }) => {
-            let Some(status) = drawn(status) else {
+            // 401 asks a browser for nothing without a challenge, and only
+            // the page for a customer who may be signed in says it.
+            let asks = matches!(at.who, Who::MaybeMember(_)) && status == 401;
+            let asks = asks.then_some(StatusCode::UNAUTHORIZED);
+            let Some(status) = asks.or_else(|| drawn(status)) else {
                 return server_error(&state, what, &format!("{status} is no page's status"));
             };
             draw(&state, at, &mut parts, status, (template, data, path)).await
@@ -399,9 +463,7 @@ async fn serve(state: AppState, module: &str, at: &Declared, request: Request) -
             };
             res
         }
-        Ok(Answer::Text { keep: Some(_), .. })
-            if matches!(at.who, Who::Person(_) | Who::Member(_)) =>
-        {
+        Ok(Answer::Text { keep: Some(_), .. }) if theirs(at.who) => {
             server_error(&state, what, &"a person's text is kept by nobody")
         }
         Ok(Answer::Text {
