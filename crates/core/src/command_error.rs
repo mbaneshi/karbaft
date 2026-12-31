@@ -144,12 +144,15 @@ impl CommandError {
 }
 
 /// An error's words without what a person may have written. It may quote a
-/// value: from the first quotation mark to the last all goes, and so does
-/// every word with more than three digits.
+/// value: from the first quotation mark to the last all goes, to the end when
+/// it stands alone, and so does every word with more than three digits.
 fn without_values(words: &str) -> String {
     let mark = |c| c == '"' || c == '`';
     let words = match (words.find(mark), words.rfind(mark)) {
-        (Some(first), Some(last)) => format!("{}…{}", &words[..first], &words[last + 1..]),
+        (Some(first), Some(last)) if first < last => {
+            format!("{}…{}", &words[..first], &words[last + 1..])
+        }
+        (Some(only), _) => format!("{}…", &words[..only]),
         _ => words.to_owned(),
     };
     let number = |w: &str| w.chars().filter(|c| c.is_numeric()).count() > 3;
@@ -178,6 +181,7 @@ mod tests {
             of("invalid type: integer `912`, expected a string"),
             "invalid type: integer …, expected a string"
         );
+        assert_eq!(of("cut short: \"مریم الف"), "cut short: …");
         assert_eq!(of("to 09121234567 or ۰۹۱۲۱۲۳ now"), "to … or … now");
         let mut refused = FieldErrors::default();
         let message = "912 is not of type \"string\"".to_owned();
